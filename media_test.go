@@ -1,0 +1,247 @@
+package mila_test
+
+import (
+	"fmt"
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+	"image"
+	"testing"
+)
+
+func TestImagePreviewFitOutsideManualZoomBounds(t *testing.T) {
+	for _, width := range []int{390, 1280} {
+		for _, size := range []int{16, 4096} {
+			t.Run(fmt.Sprintf("%dx%d-source-%d", width, 844, size), func(t *testing.T) {
+				var p mila.ImagePreview
+				p.Open(mila.MediaItem{
+					Name:    "缩放边界合成图",
+					Picture: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, size, size))),
+				})
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(mila.Theme(width == 1280))
+					mila.ImagePreviewSurface(c, &p)
+				}, width, 844)
+				defer func() { p.Close(); tt.Frame() }()
+				fit, ok := tt.AccessByRole(ui.RoleImage, "缩放边界合成图")
+				if !ok {
+					t.Fatal("fit picture absent")
+				}
+				blocked, allowed := "放大", "缩小"
+				if size == 4096 {
+					blocked, allowed = allowed, blocked
+				}
+				button, ok := tt.AccessByRole(ui.RoleButton, blocked)
+				if !ok {
+					t.Fatal("zoom action absent")
+				}
+				// A pointer press at the limit must not reverse direction or
+				// turn a fully visible fit into overflowing content.
+				tt.ClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+				after, _ := tt.AccessByRole(ui.RoleImage, "缩放边界合成图")
+				if after.Bounds.W != fit.Bounds.W || after.Bounds.H != fit.Bounds.H {
+					t.Fatalf("%s at fit limit changed picture: before=%+v after=%+v", blocked, fit.Bounds, after.Bounds)
+				}
+				if !button.Disabled {
+					t.Fatal("unavailable zoom direction is not disabled")
+				}
+				if p.Scroll.MaxX != 0 || p.Scroll.MaxY != 0 {
+					t.Fatalf("fit limit introduced overflow: %+v", p.Scroll)
+				}
+				if err := tt.Click(allowed); err != nil {
+					t.Fatal(err)
+				}
+				after, _ = tt.AccessByRole(ui.RoleImage, "缩放边界合成图")
+				if size == 16 && after.Bounds.W >= fit.Bounds.W || size == 4096 && after.Bounds.W <= fit.Bounds.W {
+					t.Fatalf("available %s did not move in its direction: before=%+v after=%+v", allowed, fit.Bounds, after.Bounds)
+				}
+				if err := tt.Click("适合"); err != nil {
+					t.Fatal(err)
+				}
+				after, _ = tt.AccessByRole(ui.RoleImage, "缩放边界合成图")
+				if after.Bounds.W != fit.Bounds.W || after.Bounds.H != fit.Bounds.H {
+					t.Fatalf("fit did not restore the picture: before=%+v after=%+v", fit.Bounds, after.Bounds)
+				}
+			})
+		}
+	}
+}
+
+func TestImagePreviewIdentityAndEvents(t *testing.T) {
+	for _, width := range []int{390, 1280} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			picture := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1440, 960)))
+			a := mila.MediaItem{Ref: mila.MediaRef{Window: "w1", Target: "a", Message: "m", Position: "0"}, Name: "同名.png", Picture: picture}
+			b := a
+			b.Ref.Position = "1"
+			b.Ref.Target = "b"
+			var p mila.ImagePreview
+			var pending mila.MediaRequest
+			var downloads []mila.MediaRef
+			current := a
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(true))
+				ui.Button(c, "打开原位置").OnClick(func() { pending = p.Open(current) })
+				mila.ImagePreviewSurface(c, &p)
+			}, width, 844)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			if !p.IsOpen() || p.Request().Ref != a.Ref {
+				t.Fatal("keyboard did not open original reference")
+			}
+			current = b
+			for range 3 {
+				tt.Frame()
+			}
+			if p.Request().Ref != a.Ref {
+				t.Fatal("rebuild rebound to current object")
+			}
+			if err := tt.Click("原尺寸"); err != nil {
+				t.Fatal(err)
+			}
+			if p.Scroll.MaxX <= 0 || p.Scroll.MaxY <= 0 {
+				t.Fatalf("large picture does not overflow: %+v", p.Scroll)
+			}
+			before, ok := tt.AccessByRole(ui.RoleDialog, "图片预览")
+			if !ok {
+				t.Fatal("no modal")
+			}
+			// Scroll over the image body rather than changing the enclosing window.
+			tt.Scroll(float32(width)/2, 520, 120, 150)
+			tt.Frame()
+			if p.Scroll.X == 0 && p.Scroll.Y == 0 {
+				t.Fatal("pointer wheel did not scroll picture")
+			}
+			savedX, savedY := p.Scroll.X, p.Scroll.Y
+			for range 3 {
+				tt.Frame()
+			}
+			if p.Scroll.X != savedX || p.Scroll.Y != savedY {
+				t.Fatal("ordinary rebuild lost picture scroll")
+			}
+			oldMax := p.Scroll.MaxX
+			if err := tt.Click("放大"); err != nil {
+				t.Fatal(err)
+			}
+			after, _ := tt.AccessByRole(ui.RoleDialog, "图片预览")
+			if before.Bounds != after.Bounds {
+				t.Fatal("image zoom enlarged dialog")
+			}
+			if p.Scroll.MaxX <= oldMax {
+				t.Fatal("local zoom did not enlarge scroll content")
+			}
+			if err := tt.Click("适合"); err != nil {
+				t.Fatal(err)
+			}
+			if p.Scroll.X != 0 || p.Scroll.Y != 0 {
+				t.Fatal("fit did not reset scroll")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if p.IsOpen() || !tt.Focused("打开原位置") {
+				t.Fatal("dismiss/focus restoration failed")
+			}
+			if p.Apply(pending, a) {
+				t.Fatal("dismissed result resurrected preview")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if p.Apply(pending, a) {
+				t.Fatal("old opening accepted into new object")
+			}
+			latest := p.Request()
+			b.Download = func(ref mila.MediaRef) { downloads = append(downloads, ref) }
+			if !p.Apply(latest, b) {
+				t.Fatal("valid original result rejected")
+			}
+			tt.Frame()
+			if err := tt.Click("下载原对象"); err != nil {
+				t.Fatal(err)
+			}
+			if len(downloads) != 1 || downloads[0] != b.Ref {
+				t.Fatal("download lost original occurrence")
+			}
+			p.Invalidate(b.Ref)
+			tt.Frame()
+			if p.Apply(latest, b) || p.IsOpen() {
+				t.Fatal("invalid window/target revived")
+			}
+		})
+	}
+}
+
+func TestMediaCardCallbacks(t *testing.T) {
+	var calls []string
+	var got []mila.MediaRef
+	items := []mila.MediaItem{}
+	for _, position := range []string{"first", "second", "repeat"} {
+		items = append(items, mila.MediaItem{Ref: mila.MediaRef{Message: "m", Position: position}, Name: "same.png", Source: position, Metadata: "大小未知"})
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		ui.Column(c).Fill().Children(func() {
+			for _, item := range items {
+				item.Preview = func(ref mila.MediaRef) { calls = append(calls, "preview"); got = append(got, ref) }
+				item.Download = func(ref mila.MediaRef) { calls = append(calls, "download"); got = append(got, ref) }
+				c.Key(item.Ref)
+				mila.MediaCard(c, item)
+			}
+		})
+	}, 600, 900)
+	// Each card's native Tab sequence: full name, preview, download.
+	for _, item := range items {
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyEnter)
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeySpace)
+		if len(got) < 2 || got[len(got)-1] != item.Ref || got[len(got)-2] != item.Ref {
+			t.Fatalf("wrong occurrence: %v", got)
+		}
+	}
+	if len(calls) != 6 {
+		t.Fatalf("action count: %v", calls)
+	}
+	for i := range calls {
+		if calls[i] != []string{"preview", "download"}[i%2] {
+			t.Fatal("download and preview crossed")
+		}
+	}
+}
+
+func TestMediaAvailabilityIndependentCapabilities(t *testing.T) {
+	for i, label := range []string{"已有内容", "读取中", "内容缺失", "读取失败", "无权限", "不支持预览", "部分内容"} {
+		t.Run(label, func(t *testing.T) {
+			count := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(false))
+				mila.MediaCard(c, mila.MediaItem{Name: "file.unknown", Metadata: "大小未知", Availability: mila.MediaAvailability(i), Detail: "明确范围", Download: func(mila.MediaRef) { count++ }})
+			}, 390, 400)
+			if !tt.HasText(label+" · 明确范围") || !tt.HasText("大小未知") {
+				t.Fatal("availability lost")
+			}
+			if err := tt.Click("下载"); err != nil {
+				t.Fatal(err)
+			}
+			if count != 1 {
+				t.Fatal("availability incorrectly suppressed explicit download capability")
+			}
+			if err := tt.Click("预览"); err == nil && count != 1 {
+				t.Fatal("preview routed to download")
+			}
+		})
+	}
+}
+
+func TestPreviewNewWindowRejectsOldWindow(t *testing.T) {
+	oldItem := mila.MediaItem{Ref: mila.MediaRef{Window: "incarnation-1", Target: "a", Message: "m", Position: "0"}}
+	var oldWindow, newWindow mila.ImagePreview
+	old := oldWindow.Open(oldItem)
+	oldWindow.Close()
+	newItem := oldItem
+	newItem.Ref.Window = "incarnation-2"
+	current := newWindow.Open(newItem)
+	if newWindow.Apply(old, oldItem) || oldWindow.Apply(old, oldItem) {
+		t.Fatal("closed window reply revived or hit replacement window")
+	}
+	if !newWindow.Apply(current, newItem) {
+		t.Fatal("replacement window result rejected")
+	}
+}
