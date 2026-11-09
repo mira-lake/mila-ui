@@ -36,7 +36,7 @@ func TestSplitEventsAndIdentity(t *testing.T) {
 			shot(t, tt, fmt.Sprintf("split-%v-wide-drag", dark))
 			// Leave pointer focus first, then reach the actual divider with Tab.
 			tt.Key(0, ui.KeyTab)
-			for i := 0; i < 40 && !tt.Focused("Divider"); i++ {
+			for i := 0; i < len(pageNames)+20 && !tt.Focused("Divider"); i++ {
 				tt.Key(0, ui.KeyTab)
 			}
 			if !tt.Focused("Divider") {
@@ -130,7 +130,7 @@ func TestSplitEventsAndIdentity(t *testing.T) {
 			}
 			// Clicking a field would reposition its caret. Tab to it instead and insert
 			// at the old caret (after d), proving editor identity rather than string copy.
-			for i := 0; i < 40 && !tt.Focused("说明面板本地稿"); i++ {
+			for i := 0; i < len(pageNames)+20 && !tt.Focused("说明面板本地稿"); i++ {
 				tt.Key(0, ui.KeyTab)
 			}
 			if !tt.Focused("说明面板本地稿") {

@@ -1,0 +1,183 @@
+package mila
+
+import "github.com/egoist/mygo/ui"
+
+// ObjectAction is a caller-provided capability. Section order is organizing,
+// context/tools, lifecycle, details (0..3); order within a section is preserved.
+// Supply recovery/resource actions before archive/delete. Command and Icon must
+// describe the real native capability; empty means a workbench-only action.
+// ConfirmLabel requires two distinct activations at the same item, never an OS
+// double-click. Invoke receives the original ObjectID, not the selected object.
+type ObjectAction struct {
+	ID, Label, Command, Reason, ConfirmLabel string
+	Section                                  int
+	Danger, Disabled                         bool
+	Icon                                     func(*ui.Context)
+	Children                                 []ObjectAction
+	Invoke                                   func(string)
+}
+
+// ObjectMenuState is keyed by object ID and window, and stores no UI elements.
+// Dispatched suppresses repeated confirmation in one opening; close/reopen starts
+// a fresh user intent. Caller outcomes (including unknown) never retry themselves.
+type ObjectMenuState struct {
+	Open, ContextOpen bool
+	Armed, Dispatched string
+	objectID          string
+}
+
+// ObjectMenuOptions contains caller copy and authoritative actions/outcome.
+// Outcome may report failure/unknown but
+// the library never interprets it as execution or removes the original row.
+type ObjectMenuOptions struct {
+	ObjectID, Title, Detail, TriggerLabel, CancelLabel, Outcome string
+	Actions                                                     []ObjectAction
+}
+
+// ObjectMenu builds the same row-owned native menu for button and context input.
+// Call inside the row's Children to place the trigger. Menu opening does not
+// select the row. contextTarget is the current-build row or a zero Element.
+// Native parts own outside/Escape/repress/submenu focus behavior.
+func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextTarget ui.Element) ui.Element {
+	if s.objectID != o.ObjectID || (!s.Open && !s.ContextOpen) {
+		s.Armed, s.Dispatched = "", ""
+		s.objectID = o.ObjectID
+	}
+	m := ui.MenuBase(c, &s.Open)
+	trigger := StyleButton(c, m.Trigger, ButtonStyle{Size: Small, Variant: Quiet}).Label(o.TriggerLabel)
+	trigger.Children(func() { ui.Text(c, "⋯") })
+	build := func(m ui.MenuParts) {
+		m.Popup(func(panel ui.Element) {
+			w, _ := c.Size()
+			StyleMenuPanel(c, panel).Width(min(280, w-24))
+			ui.Text(c, o.Title).FontWeight(600).Padding(8, 10)
+			if o.Detail != "" {
+				ui.Text(c, o.Detail).FontSize(FontCaption).Padding(4, 10)
+			}
+			var actions func([]ObjectAction)
+			actions = func(list []ObjectAction) {
+				shown := false
+				for section := 0; section < 4; section++ {
+					has := false
+					for _, a := range list {
+						if a.Section == section {
+							has = true
+						}
+					}
+					if !has {
+						continue
+					}
+					if shown {
+						ui.Box(c).Height(1).Margin(4).Background(c.Theme().Border)
+					}
+					shown = true
+					for _, a := range list {
+						if a.Section != section {
+							continue
+						}
+						c.Key(a.ID)
+						var item ui.Element
+						if len(a.Children) > 0 {
+							item = m.SubmenuItem()
+						} else {
+							item = m.Item()
+						}
+						label := a.Label
+						if s.Armed == a.ID {
+							label = a.ConfirmLabel
+						}
+						if a.ConfirmLabel != "" {
+							item.KeepOpen()
+						}
+						StyleMenuItem(c, item).Label(label).Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
+						if a.Danger && !item.Highlighted() {
+							item.TextColor(c.Theme().Danger)
+						}
+						item.Children(func() {
+							if a.Icon != nil {
+								a.Icon(c)
+							}
+							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+								caption := label
+								if a.Command != "" {
+									caption = a.Command + "  " + label
+								}
+								ui.Text(c, caption)
+								if a.Reason != "" {
+									ui.Text(c, a.Reason).FontSize(FontCaption)
+								}
+							})
+						})
+						if len(a.Children) > 0 {
+							m.Submenu(item, func(p ui.Element) { StyleMenuPanel(c, p); actions(a.Children) })
+						} else {
+							item.OnClick(func() {
+								if a.ConfirmLabel != "" && s.Armed != a.ID {
+									s.Armed = a.ID
+									return
+								}
+								s.Armed = ""
+								if a.ConfirmLabel != "" {
+									s.Dispatched = a.ID
+								}
+								if a.Invoke != nil {
+									a.Invoke(o.ObjectID)
+								}
+							})
+						}
+					}
+				}
+			}
+			actions(o.Actions)
+			if s.Armed != "" {
+				c.Key("cancel-confirmation")
+				StyleMenuItem(c, m.Item().KeepOpen()).Label(o.CancelLabel).Children(func() { ui.Text(c, o.CancelLabel) }).OnClick(func() { s.Armed = "" })
+			}
+			if o.Outcome != "" {
+				ui.Text(c, o.Outcome).Role(ui.RoleStatus).Padding(8, 10)
+			}
+		})
+	}
+	build(m)
+	if contextTarget.Valid() {
+		c.Key("context")
+		build(ui.ContextMenuBase(c, contextTarget, &s.ContextOpen))
+	}
+	return trigger
+}
+
+// NavigationSearchState keeps the same native search editor while collapsed,
+// retaining its query, editing history and focus handle. No shortcut is assumed.
+type NavigationSearchState struct {
+	Open  bool
+	Query string
+	input ui.Handle
+}
+
+// NavigationSearch renders a bottom search toggle and explicit clear action.
+// The caller filters results from Query and owns scope/selection. Copy is supplied
+// as open/close/query/clear labels; reopening requests native editor focus.
+func NavigationSearch(c *ui.Context, s *NavigationSearchState, openLabel, closeLabel, queryLabel, clearLabel string) {
+	ui.Column(c).Gap(SpaceMicro).Children(func() {
+		label := openLabel
+		if s.Open {
+			label = closeLabel
+		}
+		c.Key("search-toggle")
+		StyleButton(c, ui.Button(c, label), ButtonStyle{Size: Small, Variant: Quiet}).OnClick(func() {
+			s.Open = !s.Open
+			if s.Open {
+				s.input.Focus(c)
+			}
+		})
+		ui.Column(c).Hidden(!s.Open).Children(func() {
+			c.Key("navigation-query")
+			StyleInput(c, ui.SearchField(c, &s.Query)).Bind(&s.input).Label(queryLabel)
+		})
+		if s.Query != "" {
+			ui.Text(c, s.Query).FontSize(FontCaption)
+			c.Key("search-clear")
+			StyleButton(c, ui.Button(c, clearLabel), ButtonStyle{Size: Small, Variant: Quiet}).OnClick(func() { s.Query = "" })
+		}
+	})
+}
