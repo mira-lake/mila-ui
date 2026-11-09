@@ -1,6 +1,7 @@
 package mila
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -81,6 +82,7 @@ type activityReader struct {
 	Markdown      markdown.Options
 	ready         bool
 	Code          editor.State
+	json          jsonPresentation
 }
 
 // BeginRead emits no I/O. A caller capability must explicitly consume the token.
@@ -127,6 +129,19 @@ func (s *ActivityState) Close() {
 	s.Loading = false
 	s.pending = ActivityRead{}
 	s.generation++
+}
+
+// ForgetParts releases local readers for part IDs the host has permanently
+// removed from this original source. Parts still present in Detail are retained.
+// Do not call for temporary hiding or a partial reading window. Apply source
+// invalidation separately so obsolete reads cannot restore removed content.
+// Call on the owning UI thread; this does not alter content or tool execution.
+func (s *ActivityState) ForgetParts(ids ...string) {
+	for _, id := range ids {
+		if !slices.ContainsFunc(s.Detail.Parts, func(p ActivityPart) bool { return p.ID == id }) {
+			delete(s.partReaders, id)
+		}
+	}
 }
 
 // ActivityOptions contains truthful caller copy and an optional read capability.
@@ -232,6 +247,9 @@ func ActivityCard(c *ui.Context, s *ActivityState, o ActivityOptions) ui.Element
 }
 
 func activityText(c *ui.Context, r *activityReader, p ActivityText, fallback string, o ActivityOptions) {
+	if p.Coverage != ActivityComplete || p.Language != "json" {
+		r.json = jsonPresentation{}
+	}
 	label := p.Label
 	if label == "" {
 		label = fallback
@@ -260,9 +278,7 @@ func activityText(c *ui.Context, r *activityReader, p ActivityText, fallback str
 		formatted := p.Text
 		jsonOK := false
 		if p.Coverage == ActivityComplete && p.Language == "json" {
-			var err error
-			formatted, err = FormatJSON(p.Text)
-			jsonOK = err == nil
+			formatted, jsonOK = r.json.format(p.Text)
 		}
 		canFormat := jsonOK || p.Markdown || (p.Language != "" && p.Language != "json")
 		if canFormat {

@@ -275,3 +275,64 @@ func TestActivityNewBodyRetainsOriginalCardAndReaders(t *testing.T) {
 		t.Fatal("replacement body remounted or lost the reader")
 	}
 }
+
+func TestActivityJSONReplacementAndAvailability(t *testing.T) {
+	s, o := activityFixture()
+	s.Detail = ActivityDetail{Complete: true, Result: ActivityText{Coverage: ActivityComplete, Language: "json", Text: `{"n":111111111111111111111,"x":1,"x":2}`}}
+	tt := ui.NewTester(func(c *ui.Context) { ActivityCard(c, s, o) }, 600, 700)
+	if err := tt.Click("格式化 · 结果"); err != nil {
+		t.Fatal(err)
+	}
+	s.Detail.Result.Text = `{"n":222222222222222222222,"x":3,"x":4}`
+	tt.Frame()
+	if !tt.HasText("222222222222222222222") || tt.HasText("111111111111111111111") {
+		t.Fatal("same reader displayed an obsolete JSON transformation")
+	}
+	s.Detail.Result.Text = "BROKEN-NEW-SOURCE"
+	tt.Frame()
+	if !tt.HasText("BROKEN-NEW-SOURCE") || tt.HasText("格式化 · 结果") || tt.HasText("222222222222222222222") {
+		t.Fatal("invalid replacement failed to return to its exact raw source")
+	}
+	s.Detail.Result.Text = `{"fresh":123.45000}`
+	tt.Frame()
+	if !tt.HasText("123.45000") || !s.readers[2].Formatted {
+		t.Fatal("valid replacement lost exact bytes or retained format preference")
+	}
+	for _, coverage := range []ActivityCoverage{ActivityPartial, ActivityMissing, ActivityEmpty} {
+		s.Detail.Result.Coverage = coverage
+		tt.Frame()
+		if s.readers[2].json.source != "" || tt.HasText("格式化 · 结果") {
+			t.Fatal("unavailable/partial JSON retained a complete-source presentation")
+		}
+	}
+}
+
+func TestActivityForgetOnlyPermanentlyRemovedParts(t *testing.T) {
+	s, o := activityFixture()
+	s.Detail = ActivityDetail{Complete: true, Parts: []ActivityPart{
+		{ID: "removed", Text: ActivityText{Label: "旧段", Text: `{"old":1}`, Language: "json", Coverage: ActivityComplete}},
+		{ID: "retained", Text: ActivityText{Text: "Current original part", Coverage: ActivityComplete}},
+	}}
+	tt := ui.NewTester(func(c *ui.Context) { ActivityCard(c, s, o) }, 600, 900)
+	if err := tt.Click("格式化 · 旧段"); err != nil {
+		t.Fatal(err)
+	}
+	removed, retained := s.partReaders["removed"], s.partReaders["retained"]
+	s.Close()
+	s.Open = true
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	if s.partReaders["removed"] != removed || !removed.Formatted {
+		t.Fatal("temporary closing discarded reading state")
+	}
+	s.Detail.Parts = s.Detail.Parts[1:]
+	tt.Frame()
+	if len(s.partReaders) != 2 {
+		t.Fatal("a partial/changed reading window implicitly discarded a reader")
+	}
+	s.ForgetParts("removed", "retained", "unknown")
+	tt.Frame()
+	if len(s.partReaders) != 1 || s.partReaders["retained"] != retained || !tt.HasText("Current original part") || tt.HasText(`"old"`) {
+		t.Fatal("permanent removal cleared an active neighbor or retained the old reader")
+	}
+}

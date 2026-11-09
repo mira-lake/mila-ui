@@ -31,6 +31,7 @@ type ApprovalDetails struct {
 	generation                     uint64
 	pending                        ApprovalRead
 	stale                          bool
+	json                           jsonPresentation
 }
 
 // BeginRead captures intent only; callers decide how to fetch existing bytes.
@@ -113,7 +114,7 @@ func ApprovalRequestDetails(c *ui.Context, s *ApprovalDetails, r ApprovalRequest
 			body := s.Raw
 			showFormatted := false
 			if s.Coverage == ApprovalComplete {
-				if formatted, err := FormatJSON(s.Raw); err == nil {
+				if formatted, valid := s.json.format(s.Raw); valid {
 					c.Key("approval-format")
 					ui.Checkbox(c, &s.Formatted, "格式化 JSON")
 					if s.Formatted {
@@ -121,6 +122,8 @@ func ApprovalRequestDetails(c *ui.Context, s *ApprovalDetails, r ApprovalRequest
 						showFormatted = true
 					}
 				}
+			} else {
+				s.json = jsonPresentation{}
 			}
 			if s.Coverage == ApprovalPartial || s.Coverage == ApprovalComplete {
 				scroll := &s.RawScroll

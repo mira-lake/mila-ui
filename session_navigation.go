@@ -121,22 +121,24 @@ func ProjectNavigation(c *ui.Context, s *ProjectNavigationState, o ProjectNaviga
 		ui.Collapsible(c, o.DetailLabel, &s.DetailOpen, func() { ui.Text(c, o.Prefix+o.Name+"\n"+o.Directory).Selectable() })
 		visible := map[string]bool{}
 		present := map[string]bool{}
+		// Rebuild adjacency from this snapshot, preserving source order. Do not
+		// rescan the entire directory for every visited (including leaf) row.
+		var children map[string][]SessionRow
+		if o.Children && !o.FlatResults {
+			children = make(map[string][]SessionRow)
+		}
 		for _, r := range o.Rows {
 			present[r.ID] = true
+			if children != nil {
+				children[r.ParentID] = append(children[r.ParentID], r)
+			}
 		}
 		tree := ui.TreeBase(c)
 		tree.Root.FillWidth().Children(func() {
 			var node func(SessionRow)
 			node = func(r SessionRow) {
 				visible[r.ID] = true
-				kids := []SessionRow{}
-				if o.Children && !o.FlatResults {
-					for _, x := range o.Rows {
-						if x.ParentID == r.ID {
-							kids = append(kids, x)
-						}
-					}
-				}
+				kids := children[r.ID]
 				var open *bool
 				if len(kids) > 0 {
 					if s.Expanded[r.ID] == nil {

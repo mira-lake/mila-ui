@@ -8,6 +8,41 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestProjectSnapshotOrderAndReparenting(t *testing.T) {
+	open := true
+	s := ProjectNavigationState{Expanded: map[string]*bool{"p": &open, "q": &open}}
+	rows := []SessionRow{{ID: "p", Title: "Project P"}, {ID: "a", ParentID: "p", Title: "Alpha"}, {ID: "b", ParentID: "p", Title: "Beta"}, {ID: "q", Title: "Project Q"}}
+	selected := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		ProjectNavigation(c, &s, ProjectNavigationOptions{Name: "Navigation", Rows: rows, Children: true, Select: func(id string) { selected = id }})
+	}, 600, 900)
+	alpha, _ := tt.Find("Alpha")
+	beta, _ := tt.Find("Beta")
+	if beta.Y <= alpha.Y {
+		t.Fatal("initial source order lost")
+	}
+	rows = []SessionRow{rows[0], rows[2], rows[1], rows[3]}
+	tt.Frame()
+	alpha, _ = tt.Find("Alpha")
+	beta, _ = tt.Find("Beta")
+	if alpha.Y <= beta.Y {
+		t.Fatal("snapshot reorder reused stale adjacency")
+	}
+	rows[1].ParentID = "q"
+	tt.Frame()
+	q, _ := tt.Find("Project Q")
+	beta, _ = tt.Find("Beta")
+	if beta.Y <= q.Y {
+		t.Fatal("snapshot reparent reused the previous parent")
+	}
+	if err := tt.Click("Beta ·  ·  ·  ·  ·  · "); err != nil {
+		t.Fatal(err)
+	}
+	if selected != "b" {
+		t.Fatal("reparented row selected a different original ID")
+	}
+}
+
 func TestSessionWindowKeepsCurrentOrder(t *testing.T) {
 	rows := []SessionRow{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}
 	got := SessionWindow(rows, "d", 2)

@@ -59,8 +59,13 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					ui.Text(c, copyOr(o.ErrorPrefix, "目录读取失败：")+o.Error).Padding(8, 12).TextColor(t.Danger)
 				}
 				count, group := 0, ""
+				filtering := cb.Filtering()
+				needle := ""
+				if filtering {
+					needle = strings.ToLower(*query)
+				}
 				for _, option := range options {
-					if cb.Filtering() && !strings.Contains(strings.ToLower(option.ID+" "+option.Label+" "+option.Group+" "+o.Detail[option.ID]), strings.ToLower(*query)) {
+					if filtering && !strings.Contains(strings.ToLower(option.ID+" "+option.Label+" "+option.Group+" "+o.Detail[option.ID]), needle) {
 						continue
 					}
 					if option.Group != group {
