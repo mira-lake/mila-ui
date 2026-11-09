@@ -18,7 +18,7 @@ func TestCollectionEvents(t *testing.T) {
 				focused := false
 				tt := ui.NewTester(func(c *ui.Context) { s.View(c); focused = d.List.Handle.Focused(c) }, 1280, 900)
 				// Choose by the native list's actual keyboard model, not assigning selection.
-				for i := 0; i < 45 && !focused; i++ {
+				for i := 0; i < len(pageNames)+16 && !focused; i++ {
 					tt.Key(0, ui.KeyTab)
 				}
 				if !focused {
