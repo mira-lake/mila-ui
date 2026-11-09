@@ -14,14 +14,14 @@ func main() {
 	height := flag.Int("height", 900, "window height")
 	light := flag.Bool("light", false, "light theme")
 	buttons := flag.Bool("buttons", true, "open buttons page")
-	page := flag.Int("page", -1, "gallery page 0–36; overrides buttons")
+	page := flag.Int("page", -1, "gallery page 0–37; overrides buttons")
 	flag.Parse()
 	s := gallery.New()
 	s.Dark = !*light
 	if *buttons {
 		s.Page = 1
 	}
-	if *page >= 0 && *page <= 36 {
+	if *page >= 0 && *page <= 37 {
 		s.Page = *page
 	}
 	mygo.App.SetName("Mila UI Gallery")
