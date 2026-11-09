@@ -1,0 +1,119 @@
+package mila
+
+import "github.com/egoist/mygo/ui"
+
+// PanelHeaderOptions supplies optional actions. Nil actions render no control.
+// Expand must change the consumer's local presentation; Close only dismisses it.
+type PanelHeaderOptions struct {
+	Title, Status    string
+	Narrow, Expanded bool
+	Actions          func()
+	Expand, Close    func()
+}
+
+var panelClose = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m6 6 12 12M18 6 6 18"/></svg>`))
+var panelExpand = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>`))
+var panelRestore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>`))
+
+// PanelHeader builds the shared 44 DIP header. Titles truncate visually; activating the title
+// opens the full text for pointer and keyboard users. Actions precede expand/close.
+// Actions are built now; do not retain Elements or Parts in a callback.
+func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
+	return ui.Row(c).Height(44).Shrink(0).Padding(0, 12).Gap(4).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() {
+		c.Key("panel-title")
+		title := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(32).Justify(ui.Start).Label("查看完整标题：" + o.Title)
+		show := ui.Local(title, "full-title", func() bool { return false })
+		title.Children(func() { ui.Text(c, o.Title).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *show = !*show })
+		Popover(c, title, show, func() { ui.Text(c, o.Title).Selectable() })
+		if o.Status != "" {
+			ui.Text(c, o.Status).FontSize(12).TextColor(Colors(c.Theme().Dark).Secondary).SingleLine().MaxWidth(90)
+		}
+		if o.Actions != nil {
+			o.Actions()
+		}
+		iconAction := func(key, label string, icon *ui.SVG, fn func()) {
+			c.Key(key)
+			b := StyleButton(c, ui.Button(c, ""), ButtonStyle{Variant: Quiet, Size: Small, IconOnly: true}).Label(label).Description(label)
+			if o.Narrow {
+				b.Size(32, 32)
+			}
+			b.Children(func() { ui.Icon(c, icon).Size(16, 16) }).OnClick(fn)
+		}
+		if o.Expand != nil {
+			label, icon := "放大面板", panelExpand
+			if o.Expanded {
+				label, icon = "恢复面板", panelRestore
+			}
+			iconAction("panel-expand", label, icon, o.Expand)
+		}
+		if o.Close != nil {
+			iconAction("panel-close", "关闭面板", panelClose, o.Close)
+		}
+	})
+}
+
+// StylePopover styles a native PopoverBase panel as a surface. Build a ui.Scroll child for long content; AttachTo keeps the native edge/available-height constraints.
+func StylePopover(c *ui.Context, panel ui.Element) ui.Element {
+	w, h := c.Size()
+	return panel.Column().Width(min(340, w-24)).MaxHeight(max(80, h-24)).MinWidth(0).
+		AttachEdgeMargin(12).Margin(6, 0, 0, 0).Padding(16).Gap(12).Radius(RadiusPanel).
+		Background(c.Theme().Surface).Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .2))
+}
+
+// SurfaceOptions selects local dialog/drawer geometry without changing identity.
+// Narrow drawers and Expanded surfaces fill the viewport. Label names the dialog.
+type SurfaceOptions struct {
+	Label            string
+	Drawer, Expanded bool
+}
+
+// Surface uses native DialogBase for modal focus, top-layer dismissal and return
+// focus. It only changes *open; submission, cancellation and persistence belong
+// to the caller. Key before calling; body callbacks run only while open.
+func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer func(), scroll *ui.ScrollState) ui.Element {
+	w, h := c.Size()
+	return ui.DialogBase(c, open, func(back, panel ui.Element) {
+		back.Background(ui.RGBA(0, 0, 0, .4))
+		pw, ph := min(float32(560), w-24), min(float32(620), h-24)
+		full := o.Expanded || (o.Drawer && w < 720)
+		if o.Drawer {
+			pw, ph = min(float32(460), w), h
+			back.AlignItems(ui.End).Justify(ui.Start)
+		}
+		if full {
+			pw, ph = w, h
+		}
+		panel.Column().Size(pw, ph).MinWidth(0).Label(o.Label).Background(c.Theme().Background).Border(1, c.Theme().Border).Radius(RadiusPanel)
+		if o.Drawer || full {
+			panel.Radius(0)
+		}
+		if header != nil {
+			header()
+		}
+		c.Key("surface-body")
+		ui.Scroll(c).TrackScroll(scroll).Grow(1).MinHeight(0).Padding(20).Gap(12).Children(body)
+		if footer != nil {
+			ui.Column(c).Shrink(0).Padding(12, 20).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(footer)
+		}
+	})
+}
+
+// InfoCard is a neutral local disclosure container. Supply a native Collapsible
+// or Accordion inside it; open, loading/error and body data remain independent.
+func InfoCard(c *ui.Context) ui.Element {
+	return ui.Column(c).Gap(12).Padding(12).Radius(RadiusPanel).Border(1, c.Theme().Border).Background(c.Theme().Surface)
+}
+
+// Popover builds interactive content in a native anchored popover with a
+// scrolling body limited to the larger available side of the anchor.
+// Key the anchor first and keep open/draft data on the window model.
+func Popover(c *ui.Context, anchor ui.Element, open *bool, body func()) ui.Element {
+	_, h := c.Size()
+	r := anchor.Bounds()
+	room := max(r.Y, h-r.Y-r.H) - 62
+	return ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
+		StylePopover(c, panel)
+		ui.Scroll(c).MaxHeight(max(24, room)).MinHeight(0).Gap(12).Children(body)
+	})
+}

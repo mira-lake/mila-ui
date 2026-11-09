@@ -15,9 +15,10 @@ type State struct {
 	Disabled, Busy, Reduced bool
 	Count                   int
 	Last                    string
-	Scroll                  [9]ui.ScrollState
+	Scroll                  [12]ui.ScrollState
 	Fields                  fieldState
 	Navigation              navigationState
+	Overlays                overlayState
 }
 
 // New returns the initial gallery model.
@@ -25,7 +26,7 @@ func New() *State {
 	return &State{Dark: true, Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation()}
 }
 
-var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单"}
+var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部"}
 
 var plus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`))
 
@@ -117,8 +118,10 @@ func (s *State) View(c *ui.Context) {
 					s.buttons(c)
 				} else if s.Page < 5 {
 					s.fields(c, narrow)
-				} else {
+				} else if s.Page < 9 {
 					s.navigation(c)
+				} else {
+					s.overlays(c)
 				}
 				text(c, "mila-ui · MyGo 0.8.3 · 本地组件示例", 12, p.Tertiary)
 			})
