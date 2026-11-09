@@ -15,20 +15,22 @@ type State struct {
 	Disabled, Busy, Reduced bool
 	Count                   int
 	Last                    string
-	Scroll                  [13]ui.ScrollState
+	Scroll                  [16]ui.ScrollState
 	Fields                  fieldState
 	Navigation              navigationState
 	Overlays                overlayState
 	Split                   splitState
 	NavScroll               ui.ScrollState
+	Collections             [2]collectionDemo
+	Tree                    treeDemo
 }
 
 // New returns the initial gallery model.
 func New() *State {
-	return &State{Dark: true, Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}}
+	return &State{Dark: true, Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree()}
 }
 
-var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复"}
+var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复", "列表与查询分页", "数据表与完整字段", "层级树与文件行"}
 
 var plus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`))
 
@@ -122,6 +124,10 @@ func (s *State) View(c *ui.Context) {
 					s.fields(c, narrow)
 				} else if s.Page < 9 {
 					s.navigation(c)
+				} else if s.Page == 15 {
+					s.fileTree(c)
+				} else if s.Page >= 13 {
+					s.collections(c)
 				} else if s.Page == 12 {
 					s.splits(c)
 				} else {
