@@ -24,6 +24,7 @@ type PreferenceChange struct {
 // PreferenceField retains one field's draft and receipts. Initialize once from
 // the responsible host, outside rendering. Unknown is not a default value.
 type PreferenceField[T comparable] struct {
+	closed          bool
 	Ref             PreferenceRef
 	ID              string
 	Value           T
@@ -43,6 +44,9 @@ type PreferenceField[T comparable] struct {
 
 // Edit invalidates older receipts, including when the user returns to an old value.
 func (f *PreferenceField[T]) Edit(v T) {
+	if f.closed {
+		return
+	}
 	uncertain := f.State == SaveUnknown
 	f.Value = v
 	f.Version++
@@ -55,7 +59,7 @@ func (f *PreferenceField[T]) Edit(v T) {
 // Begin captures this exact draft version; unknown results must be reconciled by
 // the host with this original token rather than automatically dispatched again.
 func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
-	if f.State == SaveUnknown {
+	if f.closed || f.State == SaveUnknown {
 		return PreferenceChange{}
 	}
 	f.request++
@@ -68,7 +72,7 @@ func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
 // Receive runs on the original Window.Update. A newer edit or different owner
 // cannot be marked saved. Applied is independent evidence supplied by the host.
 func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detail, applied string) bool {
-	if r != f.pending || r.Ref != f.Ref || r.Field != f.ID || r.Request == 0 {
+	if f.closed || r != f.pending || r.Ref != f.Ref || r.Field != f.ID || r.Request == 0 {
 		return false
 	}
 	if state != Confirmed && state != SaveFailed && state != SaveUnknown {
@@ -103,6 +107,19 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 
 // PreferencePageOptions carries no persistence engine. OnAction expresses reads,
 // resets and navigation separately from individual field write intents.
+// Close permanently disposes a field and rejects late receipts. Temporary
+// hiding keeps the field open. The host separately owns its original operation.
+func (f *PreferenceField[T]) Close() {
+	f.closed = true
+	f.pending = PreferenceRequest{}
+	var zero T
+	f.pendingValue = zero
+	if _, secret := any(f.Value).(SecretEdit); secret {
+		f.Value = zero
+		f.secretEpoch++
+	}
+}
+
 type PreferencePageOptions struct {
 	Width           float32
 	Change          func(PreferenceChange)
