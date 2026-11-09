@@ -1,0 +1,205 @@
+package mila
+
+import (
+	"github.com/egoist/mygo/ui"
+	"strings"
+)
+
+// MetricsRef identifies the original observation and its local ending slot.
+// Window must distinguish simultaneously open windows.
+type MetricsRef struct{ Session, Thread, Round, Window string }
+
+// Metric is a caller-formatted exact value. ID is stable and unique in a
+// snapshot. Missing distinguishes unknown, unavailable and end-only data.
+// Quality carries partial/estimated/stale wording; none is inferred by the UI.
+type Metric struct {
+	ID, Label, Value, Compact, Unit, Missing    string
+	Known                                       bool
+	Quality, Source, Observed, Coverage, Detail string
+}
+
+func (m Metric) value(compact bool) string {
+	v := m.Missing
+	if m.Known {
+		v = m.Value
+		if compact && m.Compact != "" {
+			v = m.Compact
+		}
+		if m.Unit != "" {
+			v += " " + m.Unit
+		}
+	}
+	return v
+}
+func (m Metric) summary() string {
+	v := m.Label + " " + m.value(true)
+	if m.Quality != "" {
+		v += " · " + m.Quality
+	}
+	return v
+}
+
+// MetricsSnapshot is an immutable caller-owned observation. Terminal is true
+// only on native confirmation of a real round ending, never an intermediate
+// reply or pending plan. Outcome is caller text (including failure/interruption).
+// RequestCount and SpeedBasis preserve the same request scope as the values.
+type MetricsSnapshot struct {
+	Ref                                                           MetricsRef
+	Metrics                                                       []Metric
+	Terminal                                                      bool
+	Outcome, Source, Observed, Coverage, RequestCount, SpeedBasis string
+}
+
+// MetricStripOptions selects caller IDs in caller order. nil selects the given
+// defaults in the containing component; an empty slice means all off.
+// Scroll is optional window-local state; only this strip can scroll.
+type MetricStripOptions struct {
+	Metrics []Metric
+	IDs     []string
+	Scroll  *ui.ScrollState
+}
+
+func selectedMetrics(metrics []Metric, ids []string) []Metric {
+	result := make([]Metric, 0, len(ids))
+	for _, id := range ids {
+		for _, m := range metrics {
+			if m.ID == id {
+				result = append(result, m)
+				break
+			}
+		}
+	}
+	return result
+}
+
+// MetricStrip draws one horizontally scrolling secondary-text row. It performs
+// no calculations and never owns adjacent actions or detail controls.
+func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
+	return ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(36).Grow(1).MinWidth(0).Gap(SpaceInline).AlignItems(ui.Center).Children(func() {
+		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
+			c.Key(m.ID)
+			ui.Text(c, m.summary()).SingleLine().Shrink(0).MinWidth(112).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+		}
+	})
+}
+
+// MetricsOptions binds a snapshot to its original local slot. Mismatched slots
+// display nothing. Settings sends original identity and location intent only;
+// nil means no settings action. Actions builds caller controls immediately.
+// Details are local to this keyed component/ref and never fetch asynchronously.
+type MetricsOptions struct {
+	Snapshot MetricsSnapshot
+	Slot     MetricsRef
+	IDs      []string
+	Scroll   *ui.ScrollState
+	Actions  func()
+	Settings func(MetricsRef, string)
+}
+
+func metricProvenance(m Metric) string {
+	var parts []string
+	for _, part := range []string{m.Detail, m.Source, m.Observed, m.Coverage} {
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOptions, location string) {
+	basisOpen := ui.Local(anchor, "speed-open", func() bool { return false })
+	Popover(c, anchor, open, func() {
+		s := o.Snapshot
+		ui.Text(c, "第 "+s.Ref.Round+" 轮 · "+s.Outcome).FontWeight(600)
+		ui.Text(c, s.Source+" · "+s.Observed+" · "+s.Coverage).FontSize(FontCaption).Selectable()
+		for _, m := range s.Metrics {
+			c.Key(m.ID)
+			StableValue(c, ValueOptions{Label: m.Label, Known: m.Known, Value: m.value(false), Missing: m.Missing, Quality: m.Quality, Detail: metricProvenance(m)})
+		}
+		if s.RequestCount != "" {
+			ui.Text(c, "本轮请求 · "+s.RequestCount).Selectable()
+		}
+		if s.SpeedBasis != "" {
+			ui.Collapsible(c, "速度依据", basisOpen, func() { ui.Text(c, s.SpeedBasis).Selectable() })
+		}
+		if o.Settings != nil {
+			c.Key("metrics-settings")
+			StyleButton(c, ui.Button(c, "显示项目"), ButtonStyle{Size: Small, Variant: Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
+		}
+	})
+}
+func metricsDetailButton(c *ui.Context, open *bool) ui.Element {
+	c.Key("metrics-detail")
+	return StyleButton(c, ui.Button(c, "详情"), ButtonStyle{Size: Small, Variant: Quiet}).Width(52).Padding(0, 6).OnClick(func() { *open = !*open })
+}
+
+// WorkingBarOptions controls a reserved 36 DIP slot. Visible=false removes
+// Working content/focus while retaining geometry. Host actions belong outside
+// this slot and remain usable after stopping. Status must describe real facts;
+// disconnected/inactive consumers supply truthful stale wording and values.
+// Text is static: MyGo 0.8.3 has no shared text-shimmer primitive.
+type WorkingBarOptions struct {
+	MetricsOptions
+	Visible bool
+	Status  string
+}
+
+// WorkingBar keeps status, the scrolling metrics and fixed detail in one row.
+func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
+	root := ui.Row(c).Height(36).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(SpaceInline)
+	root.Key(struct {
+		Kind string
+		Ref  MetricsRef
+	}{"working", o.Snapshot.Ref})
+	open := ui.Local(root, "metrics-open", func() bool { return false })
+	return root.Children(func() {
+		if !o.Visible || o.Slot != o.Snapshot.Ref {
+			return
+		}
+		ui.Text(c, o.Status).Width(92).Shrink(0).SingleLine().FontSize(FontCaption).Role(ui.RoleStatus)
+		ids := o.IDs
+		if ids == nil {
+			ids = []string{"elapsed", "total", "speed"}
+		}
+		c.Key(o.Snapshot.Ref)
+		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
+			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll})
+			b := metricsDetailButton(c, open)
+			metricDetails(c, b, open, o.MetricsOptions, "working")
+		})
+	})
+}
+
+// RoundMetrics renders only a caller-confirmed ending in the matching original
+// slot. Caller keys each instance by original ref and retains its snapshot.
+// Summary truncates without wrapping/scrolling; actions and detail stay fixed.
+func RoundMetrics(c *ui.Context, o MetricsOptions) ui.Element {
+	if !o.Snapshot.Terminal || o.Slot != o.Snapshot.Ref {
+		return ui.Element{}
+	}
+	root := ui.Row(c).Height(36).FillWidth().MinWidth(0).Gap(SpaceInline).AlignItems(ui.Center)
+	root.Key(struct {
+		Kind string
+		Ref  MetricsRef
+	}{"round", o.Snapshot.Ref})
+	open := ui.Local(root, "metrics-open", func() bool { return false })
+	return root.Children(func() {
+		if o.Actions != nil {
+			o.Actions()
+		}
+		ids := o.IDs
+		if ids == nil {
+			ids = []string{"model", "thinking", "elapsed", "total", "speed", "hit"}
+		}
+		var parts []string
+		for _, m := range selectedMetrics(o.Snapshot.Metrics, ids) {
+			parts = append(parts, m.summary())
+		}
+		if o.Snapshot.Outcome != "" {
+			parts = append([]string{o.Snapshot.Outcome}, parts...)
+		}
+		ui.Text(c, strings.Join(parts, " · ")).SingleLine().TextAlign(ui.End).Grow(1).MinWidth(0).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+		b := metricsDetailButton(c, open)
+		metricDetails(c, b, open, o, "round")
+	})
+}

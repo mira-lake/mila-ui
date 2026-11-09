@@ -45,7 +45,11 @@ func (s *State) status(c *ui.Context) {
 	if s.Page == 16 && d.Key != 0 {
 		c.OnWindowShortcut(0, d.Key, trigger)
 	}
-	ui.Text(c, pageNames[s.Page]).FontSize(mila.FontTitle).FontWeight(600)
+	title := pageNames[s.Page]
+	if s.Page == 18 {
+		title = "稳定值与时间来源"
+	}
+	ui.Text(c, title).FontSize(mila.FontTitle).FontWeight(600)
 	switch s.Page {
 	case 16:
 		section(c, "文字说明状态", "静态标记没有点击动作；合成数量未知与真0分别表达。", func() {
