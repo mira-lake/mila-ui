@@ -81,7 +81,7 @@ func TestContextGalleryConditions(t *testing.T) {
 	if s.ContextCapacity.Last != "拒绝把旧阅读意图投给当前对象" {
 		t.Fatal("old intent rebound")
 	}
-	if len(pageNames) != 44 {
+	if len(pageNames) < 44 || pageNames[43] != "上下文容量与分类" {
 		t.Fatal("lost previous gallery entries")
 	}
 }
