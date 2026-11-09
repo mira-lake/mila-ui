@@ -76,11 +76,19 @@ type ButtonStyle struct {
 // Call once per build; never retain the element across build passes.
 func StyleButton(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 	t := c.Theme()
-	b.Disabled(o.Disabled || o.Busy).Busy(o.Busy).Height(o.Size.Height()).Shrink(0).
-		Padding(0, t.Space(3)).Gap(SpaceInline).Radius(t.Radius).FontSize(t.FontSize).FontWeight(500)
+	b.Height(o.Size.Height()).Padding(0, t.Space(3)).Gap(SpaceInline)
 	if o.IconOnly {
 		b.Width(o.Size.Height()).Padding(0)
 	}
+	return styleButtonFace(c, b, o)
+}
+
+// styleButtonFace shares appearance and feedback with content-height navigation
+// rows, whose geometry cannot use the fixed height of ordinary actions.
+func styleButtonFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
+	t := c.Theme()
+	b.Disabled(o.Disabled || o.Busy).Busy(o.Busy).Shrink(0).
+		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500)
 	bg, fg, edge := t.Surface, t.Text, t.Border
 	hover, press := t.SurfaceHover, t.SurfacePressed
 	switch o.Variant {
