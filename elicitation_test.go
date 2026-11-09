@@ -193,3 +193,33 @@ func TestElicitationHistoryShowsActualAnswersWithoutDraftFallback(t *testing.T) 
 		t.Fatal("missing historical answer was replaced with draft")
 	}
 }
+
+func TestElicitationHistoryRetainsUnselectedOriginalOptions(t *testing.T) {
+	for _, hasAnswer := range []bool{true, false} {
+		s := testElicitation()
+		s.Draft["multi"] = FormValue{Present: true, Selected: []string{"y"}}
+		result := ElicitationResult{Status: ElicitationDone}
+		if hasAnswer {
+			result.Values = map[string]FormValue{"multi": {Present: true, Selected: []string{"x"}}}
+		}
+		s.Observe(s.Request().Ref, result)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(Theme(false))
+			ui.Column(c).Fill().Padding(20).Children(func() {
+				ElicitationCard(c, s, ElicitationOptions{Ref: s.Request().Ref})
+			})
+		}, 390, 1200)
+		for _, option := range []string{"同名", "另项"} {
+			if !tt.HasText(option) {
+				t.Errorf("original option missing after Done: %q, actual answer present=%v", option, hasAnswer)
+			}
+		}
+		answer := "未提供实际答案"
+		if hasAnswer {
+			answer = "同名"
+		}
+		if !tt.HasText(answer) || s.Draft["multi"].Selected[0] != "y" {
+			t.Fatal("actual answer or retained draft changed")
+		}
+	}
+}

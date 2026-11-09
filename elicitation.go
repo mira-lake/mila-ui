@@ -426,6 +426,13 @@ func ElicitationCard(c *ui.Context, s *ElicitationState, o ElicitationOptions) u
 						answer := elicitationAnswer(f, value, known)
 						SettingRow(c, FieldOptions{Label: f.Label, Help: f.Help, Stacked: true}, func() ui.Element {
 							return ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+								if f.Kind == FormMulti {
+									ui.Text(c, "原选项").FontSize(FontCaption).TextColor(c.Theme().TextMuted)
+									for _, option := range f.Options {
+										ui.Text(c, option.Label).Selectable().LineHeight(1.55).TextColor(c.Theme().TextMuted)
+									}
+									ui.Text(c, "实际选择").FontSize(FontCaption).TextColor(c.Theme().TextMuted)
+								}
 								ui.Text(c, answer).Selectable().LineHeight(1.55)
 							})
 						})
