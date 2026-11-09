@@ -15,11 +15,12 @@ type State struct {
 	Disabled, Busy, Reduced bool
 	Count                   int
 	Last                    string
-	Scroll                  [2]ui.ScrollState
+	Scroll                  [5]ui.ScrollState
+	Fields                  fieldState
 }
 
 // New returns the initial gallery model.
-func New() *State { return &State{Dark: true, Last: "尚未触发示例动作"} }
+func New() *State { return &State{Dark: true, Last: "尚未触发示例动作", Fields: newFields()} }
 
 var plus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`))
 
@@ -77,7 +78,7 @@ func (s *State) View(c *ui.Context) {
 				if !narrow {
 					text(c, "组件目录", 12, p.Tertiary)
 				}
-				for i, name := range []string{"主题与尺度", "按钮与动作组"} {
+				for i, name := range []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存"} {
 					v := mila.Quiet
 					if i == s.Page {
 						v = mila.Neutral
@@ -85,7 +86,7 @@ func (s *State) View(c *ui.Context) {
 					action(c, fmt.Sprint("nav", i), name, mila.ButtonStyle{Variant: v}, func() { s.Page = i })
 				}
 				if !narrow {
-					text(c, "本批  /  01—02", 12, p.Tertiary)
+					text(c, "基础 / 字段 / 设置", 12, p.Tertiary)
 				}
 			})
 			pad := float32(32)
@@ -96,8 +97,10 @@ func (s *State) View(c *ui.Context) {
 			ui.Scroll(c).TrackScroll(&s.Scroll[s.Page]).Grow(1).MinWidth(0).Padding(pad).Gap(28).Children(func() {
 				if s.Page == 0 {
 					s.foundation(c)
-				} else {
+				} else if s.Page == 1 {
 					s.buttons(c)
+				} else {
+					s.fields(c, narrow)
 				}
 				text(c, "mila-ui · MyGo 0.8.3 · 本地组件示例", 12, p.Tertiary)
 			})
