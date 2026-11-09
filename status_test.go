@@ -72,3 +72,23 @@ func TestCollectionNoticeDoesNotInventRetainedRows(t *testing.T) {
 		t.Fatal("retained error lost existing semantics")
 	}
 }
+
+func TestCompositionTrackRejectsInvalidWithoutLosingBarLegends(t *testing.T) {
+	for _, tc := range []struct {
+		total, amount float64
+		valid         bool
+	}{{100, 46.4, true}, {100, 0, true}, {0, 0, false}, {math.NaN(), 1, false}, {math.Inf(1), 1, false}, {100, -1, false}, {100, math.NaN(), false}, {100, math.Inf(1), false}, {100, 101, false}} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Children(func() {
+				mila.CompositionTrack(c, tc.total, []mila.CompositionPart{{Text: "track legend", Amount: tc.amount, Color: c.Theme().Accent}}, "invalid track")
+				mila.CompositionBar(c, tc.total, []mila.CompositionPart{{Text: "bar legend", Amount: tc.amount, Color: c.Theme().Accent}}, "invalid bar")
+			})
+		}, 390, 300)
+		if tt.HasText("invalid track") == tc.valid || tt.HasText("invalid bar") == tc.valid {
+			t.Fatalf("validation differs: %+v", tc)
+		}
+		if tt.HasText("track legend") || !tt.HasText("bar legend") {
+			t.Fatal("legend responsibility changed")
+		}
+	}
+}

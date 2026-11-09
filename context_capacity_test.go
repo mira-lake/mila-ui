@@ -1,0 +1,202 @@
+package mila
+
+import (
+	"github.com/egoist/mygo/ui"
+	"math"
+	"testing"
+	"time"
+)
+
+func contextTestSnapshot() ContextSnapshot {
+	return ContextSnapshot{Ref: ContextRef{Program: "p", Session: "s", Window: "w", Snapshot: "1", Source: "native"}, Scope: "程序 · 会话", Basis: "最近确认快照", At: "14:30 +08:00", Body: "原生仅提供统计", Percent: "46.4%", Used: ContextAmount{Known: true, Amount: 464, Text: "464"}, Window: ContextAmount{Known: true, Amount: 1000, Text: "1000"}, Remaining: ContextAmount{Known: true, Amount: 536, Text: "536"}, CategoriesComparable: true, Readable: true, Categories: []ContextCategory{{ID: "tools", Name: "工具定义", Value: ContextAmount{Known: true, Amount: 100, Text: "≈100", Quality: "估算"}, Percent: "10%", Readable: true}}}
+}
+func TestContextRatio(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		used, window  float64
+		uk, wk, valid bool
+		ratio         float64
+	}{
+		{"near half", 464, 1000, true, true, true, .464}, {"zero", 0, 1000, true, true, true, 0}, {"unknown use", 464, 1000, false, true, false, 0}, {"unknown window", 464, 1000, true, false, false, 0}, {"no window", 464, 0, true, true, false, 0}, {"NaN", math.NaN(), 1000, true, true, false, 0}, {"infinite window", 464, math.Inf(1), true, true, false, 0}, {"negative use", -1, 1000, true, true, false, 0}, {"over window", 1100, 1000, true, true, true, 1.1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := contextTestSnapshot()
+			v.Used.Amount = tc.used
+			v.Window.Amount = tc.window
+			v.Used.Known = tc.uk
+			v.Window.Known = tc.wk
+			r, ok := contextRatio(v)
+			if ok != tc.valid || r != tc.ratio {
+				t.Fatalf("ratio=%v/%v want %v/%v", r, ok, tc.ratio, tc.valid)
+			}
+		})
+	}
+}
+func TestContextOriginalIntentAndUpdate(t *testing.T) {
+	v := contextTestSnapshot()
+	s := NewContextCapacityState(v)
+	var reads []ContextRead
+	var callback func(ContextRead) = func(r ContextRead) { reads = append(reads, r) }
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(Theme(false))
+		ui.Column(c).Padding(20).Children(func() { ContextCapacity(c, s, callback) })
+	}, 390, 844)
+	for range 4 {
+		tt.Frame()
+	}
+	if len(reads) != 0 {
+		t.Fatal("render dispatched")
+	}
+	if err := tt.Click("上下文容量 46.4%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("464") || !tt.HasText("536") {
+		t.Fatal("missing quantities")
+	}
+	if err := tt.Click("查看完整上下文"); err != nil {
+		t.Fatal(err)
+	}
+	if len(reads) != 1 || reads[0] != (ContextRead{Ref: v.Ref}) {
+		t.Fatalf("wrong full read: %+v", reads)
+	}
+	if err := tt.Click("分类明细"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	next := s.Snapshot()
+	next.Used.Text = "464.0"
+	if !s.Update(v.Ref, next) {
+		t.Fatal("same snapshot rejected")
+	}
+	tt.Frame()
+	if !s.expanded {
+		t.Fatal("update reset disclosure")
+	}
+	if err := tt.Click("工具定义 · ≈100 · 估算 · 占窗 10%"); err != nil {
+		t.Fatal(err)
+	}
+	if reads[1] != (ContextRead{Ref: v.Ref, Category: "tools"}) {
+		t.Fatal("wrong category intent")
+	}
+	next.Ref.Snapshot = "2"
+	if !s.Update(v.Ref, next) {
+		t.Fatal("new snapshot rejected")
+	}
+	if s.Update(v.Ref, v) {
+		t.Fatal("obsolete update accepted")
+	}
+	other := next
+	other.Ref.Window = "new-window"
+	if s.Update(next.Ref, other) {
+		t.Fatal("window crossed")
+	}
+	other = next
+	other.Ref.Session = "other"
+	if s.Update(next.Ref, other) {
+		t.Fatal("session crossed")
+	}
+	next.Categories[0].Name = "mutated"
+	if s.Snapshot().Categories[0].Name == "mutated" {
+		t.Fatal("borrowed categories")
+	}
+	callback = nil
+	tt.Frame()
+	_ = tt.Click("查看完整上下文")
+	if len(reads) != 2 {
+		t.Fatal("nil capability dispatched")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if s.open {
+		t.Fatal("Escape did not dismiss")
+	}
+	var focused bool
+	check := ui.NewTester(func(c *ui.Context) { ContextCapacity(c, s, nil); focused = s.anchor.Focused(c) }, 390, 844)
+	_ = check.Click("上下文容量 46.4%")
+	check.Key(0, ui.KeyEscape)
+	check.Frame()
+	if !focused {
+		t.Fatal("focus did not return to original native anchor")
+	}
+}
+
+func TestContextIndependentReadingCapabilities(t *testing.T) {
+	v := contextTestSnapshot()
+	v.Readable = false
+	s := NewContextCapacityState(v)
+	var reads []ContextRead
+	tt := ui.NewTester(func(c *ui.Context) { ContextCapacity(c, s, func(r ContextRead) { reads = append(reads, r) }) }, 390, 844)
+	if err := tt.Click("上下文容量 46.4%"); err != nil {
+		t.Fatal(err)
+	}
+	_ = tt.Click("查看完整上下文")
+	if len(reads) != 0 {
+		t.Fatal("unavailable full reading emitted")
+	}
+	if err := tt.Click("分类明细"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if err := tt.Click("工具定义 · ≈100 · 估算 · 占窗 10%"); err != nil {
+		t.Fatal(err)
+	}
+	if len(reads) != 1 || reads[0].Category != "tools" {
+		t.Fatal("independent category reading blocked")
+	}
+}
+
+func TestContextTrackUsesWindowWithoutNormalizingEstimates(t *testing.T) {
+	v := contextTestSnapshot()
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(Theme(false))
+		ui.Column(c).FillWidth().Children(func() { contextCapacityTrack(c, v) })
+	}, 1000, 80)
+	// The estimate is 100/1000, while native usage is 464/1000. Inspect the
+	// painted capacity, not just the input helper, to catch stretching/double count.
+	accent := tt.Image().At(50, 4)
+	base := tt.Image().At(200, 4)
+	if accent == base {
+		t.Fatal("estimate was normalized, duplicated, or not painted")
+	}
+	if tt.Image().At(460, 4) != base {
+		t.Fatal("native total added to estimate")
+	}
+	v.Categories = nil
+	tt.Frame()
+	if tt.Image().At(200, 4) == base {
+		t.Fatal("native fallback capacity missing")
+	}
+	v.Window.Known = false
+	tt.Frame()
+	if !tt.HasText("容量比例未知或超出窗口") {
+		t.Fatal("unknown denominator fabricated a track")
+	}
+}
+
+func TestContextShortScreenAndLongChinese(t *testing.T) {
+	v := contextTestSnapshot()
+	v.Scope = "长中文来源与会话说明：这是为了核对较短窗口中的完整来源文字与可达入口，不应裁掉必要操作或改成另一个浮层"
+	s := NewContextCapacityState(v)
+	reads := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Padding(12).Children(func() { ContextCapacity(c, s, func(ContextRead) { reads++ }) })
+	}, 390, 320)
+	if err := tt.Click("上下文容量 46.4%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Scroll(200, 200, 0, 500)
+	tt.Frame()
+	if err := tt.Click("查看完整上下文"); err != nil {
+		t.Fatal(err)
+	}
+	if reads != 1 {
+		t.Fatal("short screen reading action unreachable")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if s.open {
+		t.Fatal("short screen Escape failed")
+	}
+}

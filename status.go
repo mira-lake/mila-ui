@@ -56,6 +56,21 @@ type CompositionPart struct {
 // unused space. Invalid, unknown or over-total input renders only fallback and
 // legends, never a fabricated ratio. It is a composition, not task progress.
 func CompositionBar(c *ui.Context, total float64, parts []CompositionPart, fallback string) ui.Element {
+	return ui.Column(c).Gap(SpaceInline).Children(func() {
+		CompositionTrack(c, total, parts, fallback)
+		for _, p := range parts {
+			ui.Row(c).Gap(SpaceInline).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(8, 8).Background(p.Color).Shrink(0)
+				ui.Text(c, p.Text).MinWidth(0).FontFeatures("tnum").Selectable()
+			})
+		}
+	})
+}
+
+// CompositionTrack draws only the capacity track, using the same validation and
+// geometry as CompositionBar. Caller supplies adjacent values and text legends.
+// Invalid values render fallback; parts are never normalized to fit the total.
+func CompositionTrack(c *ui.Context, total float64, parts []CompositionPart, fallback string) ui.Element {
 	valid := total > 0 && !math.IsInf(total, 0)
 	sum := float64(0)
 	for _, p := range parts {
@@ -63,23 +78,14 @@ func CompositionBar(c *ui.Context, total float64, parts []CompositionPart, fallb
 		sum += p.Amount
 	}
 	valid = valid && sum <= total
-	return ui.Column(c).Gap(SpaceInline).Children(func() {
-		if valid {
-			ui.Row(c).FillWidth().Height(8).Radius(4).Clip().Background(c.Theme().Border).Children(func() {
-				for _, p := range parts {
-					if p.Amount > 0 {
-						ui.Box(c).WidthPercent(float32(p.Amount / total * 100)).Height(8).Background(p.Color)
-					}
-				}
-			})
-		} else {
-			ui.Text(c, fallback).Role(ui.RoleStatus)
-		}
+	if !valid {
+		return ui.Text(c, fallback).Role(ui.RoleStatus)
+	}
+	return ui.Row(c).FillWidth().Height(8).Radius(4).Clip().Background(c.Theme().Border).Children(func() {
 		for _, p := range parts {
-			ui.Row(c).Gap(SpaceInline).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(8, 8).Background(p.Color).Shrink(0)
-				ui.Text(c, p.Text).MinWidth(0).FontFeatures("tnum").Selectable()
-			})
+			if p.Amount > 0 {
+				ui.Box(c).WidthPercent(float32(p.Amount / total * 100)).Height(8).Background(p.Color)
+			}
 		}
 	})
 }
