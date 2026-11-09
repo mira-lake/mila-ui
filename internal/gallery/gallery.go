@@ -15,7 +15,7 @@ type State struct {
 	Disabled, Busy, Reduced bool
 	Count                   int
 	Last                    string
-	Scroll                  [20]ui.ScrollState
+	Scroll                  [24]ui.ScrollState
 	Fields                  fieldState
 	Navigation              navigationState
 	Overlays                overlayState
@@ -24,14 +24,15 @@ type State struct {
 	Collections             [2]collectionDemo
 	Tree                    treeDemo
 	Status                  statusDemo
+	Reading                 *readingDemo
 }
 
 // New returns the initial gallery model.
 func New() *State {
-	return &State{Dark: true, Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
+	return &State{Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
 }
 
-var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复", "列表与查询分页", "数据表与完整字段", "层级树与文件行", "徽标与绑定键", "度量组成与进度", "稳定值与时间来源", "加载空错与局部反馈"}
+var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复", "列表与查询分页", "数据表与完整字段", "层级树与文件行", "徽标与绑定键", "度量组成与进度", "稳定值与时间来源", "加载空错与局部反馈", "Markdown与源码阅读", "代码与独立复制", "JSON与精确原文", "媒体与正文可用性"}
 
 var plus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`))
 
@@ -125,6 +126,8 @@ func (s *State) View(c *ui.Context) {
 					s.fields(c, narrow)
 				} else if s.Page < 9 {
 					s.navigation(c)
+				} else if s.Page >= 20 {
+					s.reading(c)
 				} else if s.Page >= 16 {
 					s.status(c)
 				} else if s.Page == 15 {
