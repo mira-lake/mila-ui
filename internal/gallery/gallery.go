@@ -9,6 +9,7 @@ import (
 
 // State holds only this window's local demonstration state.
 type State struct {
+	Archive                 archiveDemo
 	Preparation             preparationDemo
 	Directory               directoryDemo
 	Names                   nameDemo
@@ -19,7 +20,7 @@ type State struct {
 	Disabled, Busy, Reduced bool
 	Count                   int
 	Last                    string
-	Scroll                  [34]ui.ScrollState
+	Scroll                  [35]ui.ScrollState
 	Fields                  fieldState
 	Navigation              navigationState
 	Overlays                overlayState
@@ -35,10 +36,10 @@ type State struct {
 
 // New returns the initial gallery model.
 func New() *State {
-	return &State{Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
+	return &State{Archive: newArchive(), Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
 }
 
-var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复", "列表与查询分页", "数据表与完整字段", "层级树与文件行", "徽标与绑定键", "度量组成与进度", "稳定值与时间来源", "加载空错与局部反馈", "Markdown与源码阅读", "代码与独立复制", "JSON与精确原文", "媒体与正文可用性", "设置目录与定位", "条件与高级设置", "日期与可取消过滤", "明确时间范围", "普通报告周期", "项目与会话导航", "行对象菜单与确认", "名称前缀与表情", "服务器目录与位置", "程序与准备选择"}
+var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复", "列表与查询分页", "数据表与完整字段", "层级树与文件行", "徽标与绑定键", "度量组成与进度", "稳定值与时间来源", "加载空错与局部反馈", "Markdown与源码阅读", "代码与独立复制", "JSON与精确原文", "媒体与正文可用性", "设置目录与定位", "条件与高级设置", "日期与可取消过滤", "明确时间范围", "普通报告周期", "项目与会话导航", "行对象菜单与确认", "名称前缀与表情", "服务器目录与位置", "程序与准备选择", "归档列表与分项结果"}
 
 var plus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`))
 
@@ -138,7 +139,9 @@ func (s *State) View(c *ui.Context) {
 					s.settings(c, available, narrow)
 					return
 				}
-				if s.Page == 33 {
+				if s.Page == 34 {
+					s.archive(c)
+				} else if s.Page == 33 {
 					s.preparation(c, width < 1000)
 				} else if s.Page == 32 {
 					s.directory(c)
