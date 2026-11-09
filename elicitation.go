@@ -395,7 +395,7 @@ func ElicitationCard(c *ui.Context, s *ElicitationState, o ElicitationOptions) u
 	r := s.request
 	matched := !s.closed && o.Ref == r.Ref && s.definitionValid()
 	edit := matched && o.CanSubmit && o.Submit != nil && s.result.Status == ElicitationWaiting
-	return InfoCard(c).FillWidth().MinWidth(0).Padding(20).Gap(SpaceControl).Children(func() {
+	return card(c, cardRequest).FillWidth().MinWidth(0).Children(func() {
 		title := r.Title
 		if title == "" {
 			title = "待处理请求"

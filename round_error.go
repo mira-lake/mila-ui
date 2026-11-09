@@ -147,7 +147,7 @@ func RoundErrorCard(c *ui.Context, s *RoundErrorState, o RoundErrorOptions) ui.E
 			s.Close()
 		}
 		p.Panel(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceControl).Children(func() {
 				ui.Text(c, "原生错误详情").FontSize(FontCaption).TextColor(t.TextMuted)
 				if s.stale {
 					ui.Text(c, "新版待读 · 保留上次已加载详情").FontSize(FontCaption)

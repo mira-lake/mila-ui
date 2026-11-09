@@ -33,7 +33,7 @@ func (s *State) statisticsPreferences(c *ui.Context) {
 	ui.Text(c, "统计显示偏好").FontSize(mila.FontTitle).FontWeight(600)
 	ui.Text(c, "选择显示项目与顺序，修改即时用于本窗预览。").TextColor(c.Theme().TextMuted)
 	seg := ui.SegmentedBase(c, &d.Tab, 3)
-	seg.Track.Wrap().Gap(4).Label("统计显示位置").Children(func() {
+	seg.Track.Wrap().Gap(mila.SpaceMicro).Label("统计显示位置").Children(func() {
 		for i, label := range []string{"工作中", "轮尾结算", "会话统计"} {
 			mila.StyleChoice(c, seg.Segment(i), d.Tab == i).Label(label).Children(func() { ui.Text(c, label) })
 		}

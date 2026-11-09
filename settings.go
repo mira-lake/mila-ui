@@ -72,7 +72,7 @@ func SettingsLayout(c *ui.Context, s *SettingsLayoutState, o SettingsLayoutOptio
 			} else {
 				nav.Width(220).Shrink(0).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border)
 			}
-			nav.Padding(12).Gap(12).Children(func() {
+			nav.Padding(12).Gap(SpaceControl).Children(func() {
 				c.Key("search")
 				ui.SearchField(c, o.Query).Label(o.SearchLabel).Placeholder(o.SearchLabel).Bind(&s.search).FillWidth()
 				c.Key("directory-scroll")
@@ -96,7 +96,7 @@ func SettingsLayout(c *ui.Context, s *SettingsLayoutState, o SettingsLayoutOptio
 							b.MinHeight(92)
 						}
 						b.Children(func() {
-							ui.Column(c).MinWidth(0).Gap(4).Children(func() {
+							ui.Column(c).MinWidth(0).Gap(SpaceMicro).Children(func() {
 								ui.Text(c, e.Label).LineHeight(1.5)
 								if e.Detail != "" {
 									ui.Text(c, e.Detail).FontSize(FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
@@ -114,7 +114,7 @@ func SettingsLayout(c *ui.Context, s *SettingsLayoutState, o SettingsLayoutOptio
 					} else {
 						for _, group := range o.Sections {
 							c.Key(group.ID)
-							ui.Column(c).Gap(6).Children(func() {
+							ui.Column(c).Gap(SpaceInline).Children(func() {
 								ui.Text(c, group.Label).FontSize(FontCaption).TextColor(c.Theme().TextMuted).Padding(12, 0, 4, 0)
 								for _, e := range group.Entries {
 									entry(e)
@@ -196,7 +196,7 @@ type ConditionalOptions struct {
 // retains children while hidden and disables all input and Tab access when the
 // parent is off/unknown, read-only or unavailable. It never clears child values.
 func ConditionalSettings(c *ui.Context, o ConditionalOptions, body func()) ui.Element {
-	return ui.Column(c).Hidden(!o.Visible).Gap(12).Padding(0, 0, 0, 16).BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border).Children(func() {
+	return ui.Column(c).Hidden(!o.Visible).Gap(SpaceControl).Padding(0, 0, 0, 16).BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border).Children(func() {
 		if o.Reason != "" {
 			ui.Text(c, o.Reason).FontSize(FontCaption).LineHeight(1.55).TextColor(c.Theme().TextMuted)
 		}
@@ -210,7 +210,7 @@ func ConditionalSettings(c *ui.Context, o ConditionalOptions, body func()) ui.El
 // is immediate; hidden fields cannot focus or receive shortcuts. The caller owns
 // open. Key this group before calling; never move its fields to another parent.
 func AdvancedSettings(c *ui.Context, label string, open *bool, body func()) ui.Element {
-	return ui.Column(c).Gap(12).Children(func() {
+	return ui.Column(c).Gap(SpaceControl).Children(func() {
 		p := ui.CollapsibleBase(c, open)
 		p.Trigger.Padding(8, 0).Children(func() {
 			arrow := "›"

@@ -173,7 +173,7 @@ type QuestionCardOptions struct {
 func QuestionCard(c *ui.Context, draft *QuestionDraft, state *QuestionState, o QuestionCardOptions) ui.Element {
 	matched := draft.Ref == o.Ref && state.Ref == o.Ref
 	editable := matched && state.Result.Status == QuestionWaiting
-	return ui.Column(c).Padding(20).Gap(SpaceControl).Radius(RadiusPanel).Background(c.Theme().Surface).Children(func() {
+	return card(c, cardQuestion).Children(func() {
 		ui.Text(c, o.Title).FontSize(FontSection).FontWeight(600)
 		ui.Text(c, o.Source).Selectable().FontSize(FontCaption).TextColor(c.Theme().TextMuted)
 		if o.Description != "" {

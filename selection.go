@@ -71,7 +71,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 					}
 					c.Key(option.ID)
 					if reason := o.BlockedReason[option.ID]; reason != "" {
-						ui.Column(c).Padding(8, 12).Gap(4).Children(func() {
+						ui.Column(c).Padding(8, 12).Gap(SpaceMicro).Children(func() {
 							ui.Text(c, option.Label).TextColor(t.TextMuted)
 							if detail := o.Detail[option.ID]; detail != "" {
 								ui.Text(c, detail).FontSize(FontCaption).TextColor(t.TextMuted)
@@ -86,7 +86,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 						item.Background(t.Accent).TextColor(t.AccentText)
 					}
 					item.Children(func() {
-						ui.Column(c).MinWidth(0).Grow(1).Gap(4).Children(func() {
+						ui.Column(c).MinWidth(0).Grow(1).Gap(SpaceMicro).Children(func() {
 							ui.Text(c, option.Label)
 							if detail := o.Detail[option.ID]; detail != "" {
 								ui.Text(c, detail).FontSize(FontCaption)

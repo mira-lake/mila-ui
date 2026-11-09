@@ -56,9 +56,8 @@ func mediaStatus(s MediaAvailability) string {
 // order. Key the card by occurrence before construction; never deduplicate by
 // asset or name. Each callback captures this build's original reference.
 func MediaCard(c *ui.Context, item MediaItem) ui.Element {
-	return ui.Column(c).MinWidth(0).Padding(16).Gap(SpaceControl).Radius(RadiusPanel).
-		Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+	return card(c, cardMedia).MinWidth(0).Children(func() {
+		ui.Row(c).Gap(SpaceControl).AlignItems(ui.Center).Children(func() {
 			if item.Picture != nil {
 				c.Key("thumbnail")
 				StyleButton(c, ui.Button(c, ""), ButtonStyle{Variant: Quiet, Disabled: item.Preview == nil}).Size(72, 56).Padding(0).
@@ -71,7 +70,7 @@ func MediaCard(c *ui.Context, item MediaItem) ui.Element {
 			} else {
 				ui.Text(c, "文件").FontSize(FontCaption).TextColor(c.Theme().TextMuted).Width(48)
 			}
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(SpaceMicro).Children(func() {
 				c.Key("name")
 				b := StyleButton(c, ui.Button(c, ""), ButtonStyle{Variant: Quiet}).FillWidth().MinWidth(0).Justify(ui.Start).Label("查看完整名称：" + item.Name)
 				full := ui.Local(b, "full-name", func() bool { return false })

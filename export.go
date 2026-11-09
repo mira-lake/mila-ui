@@ -133,7 +133,7 @@ func ExportForm(c *ui.Context, p *ExportParameters, s *ExportState, o ExportOpti
 		SettingRow(c, FieldOptions{Label: l.Destination, Stacked: o.Narrow}, func() ui.Element {
 			c.Key("export-destination")
 			parts := ui.SegmentedBase(c, &p.Destination, 2)
-			parts.Track.Wrap().Gap(6).MinWidth(0).Children(func() {
+			parts.Track.Wrap().Gap(SpaceInline).MinWidth(0).Children(func() {
 				for i, label := range l.Destinations {
 					StyleChoice(c, parts.Segment(i), p.Destination == i).Label(label).Children(func() { ui.Text(c, label) })
 				}
@@ -141,7 +141,7 @@ func ExportForm(c *ui.Context, p *ExportParameters, s *ExportState, o ExportOpti
 			return parts.Track.OnChange(changed)
 		})
 		SettingRow(c, FieldOptions{Label: l.Scope, Help: l.ScopeHelp, Stacked: true}, func() ui.Element {
-			return ui.Row(c).Wrap().Gap(6).Children(func() {
+			return ui.Row(c).Wrap().Gap(SpaceInline).Children(func() {
 				for i, label := range l.Scopes {
 					c.Key(i)
 					ui.Checkbox(c, &p.Scope[i], label).MinWidth(0).MaxWidthPercent(100).OnChange(changed)
@@ -164,7 +164,7 @@ func ExportForm(c *ui.Context, p *ExportParameters, s *ExportState, o ExportOpti
 		})
 		if p.Destination == 1 {
 			SettingRow(c, FieldOptions{Label: l.Directory, Stacked: o.Narrow}, func() ui.Element {
-				return ui.Column(c).Gap(6).Children(func() {
+				return ui.Column(c).Gap(SpaceInline).Children(func() {
 					c.Key("export-directory")
 					StyleInput(c, ui.TextInput(c, &p.Directory)).Label(l.Directory).OnChange(changed)
 					if o.Browse != nil {

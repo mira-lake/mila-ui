@@ -236,7 +236,7 @@ func activityText(c *ui.Context, r *activityReader, p ActivityText, fallback str
 	if label == "" {
 		label = fallback
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceInline).Children(func() {
 		ui.Text(c, label).FontWeight(600)
 		switch p.Coverage {
 		case ActivityMissing:

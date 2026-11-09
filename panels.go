@@ -19,7 +19,7 @@ var panelRestore = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/sv
 // opens the full text for pointer and keyboard users. Actions precede expand/close.
 // Actions are built now; do not retain Elements or Parts in a callback.
 func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
-	return ui.Row(c).Height(44).Shrink(0).Padding(0, 12).Gap(4).AlignItems(ui.Center).
+	return ui.Row(c).Height(44).Shrink(0).Padding(0, 12).Gap(SpaceMicro).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() {
 		c.Key("panel-title")
 		title := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(32).Justify(ui.Start).Label("查看完整标题：" + o.Title)
@@ -27,7 +27,7 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 		title.Children(func() { ui.Text(c, o.Title).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *show = !*show })
 		Popover(c, title, show, func() { ui.Text(c, o.Title).Selectable() })
 		if o.Status != "" {
-			ui.Text(c, o.Status).FontSize(12).TextColor(Colors(c.Theme().Dark).Secondary).SingleLine().MaxWidth(90)
+			ui.Text(c, o.Status).FontSize(FontCaption).TextColor(Colors(c.Theme().Dark).Secondary).SingleLine().MaxWidth(90)
 		}
 		if o.Actions != nil {
 			o.Actions()
@@ -57,7 +57,7 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 func StylePopover(c *ui.Context, panel ui.Element) ui.Element {
 	w, h := c.Size()
 	return panel.Column().Width(min(340, w-24)).MaxHeight(max(80, h-24)).MinWidth(0).
-		AttachEdgeMargin(12).Margin(6, 0, 0, 0).Padding(16).Gap(12).Radius(RadiusPanel).
+		AttachEdgeMargin(12).Margin(6, 0, 0, 0).Padding(16).Gap(SpaceControl).Radius(RadiusPanel).
 		Background(c.Theme().Surface).Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .2))
 }
 
@@ -92,7 +92,7 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 			header()
 		}
 		c.Key("surface-body")
-		ui.Scroll(c).TrackScroll(scroll).Grow(1).MinHeight(0).Padding(20).Gap(12).Children(body)
+		ui.Scroll(c).TrackScroll(scroll).Grow(1).MinHeight(0).Padding(20).Gap(SpaceControl).Children(body)
 		if footer != nil {
 			ui.Column(c).Shrink(0).Padding(12, 20).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(footer)
 		}
@@ -102,7 +102,33 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 // InfoCard is a neutral local disclosure container. Supply a native Collapsible
 // or Accordion inside it; open, loading/error and body data remain independent.
 func InfoCard(c *ui.Context) ui.Element {
-	return ui.Column(c).Gap(12).Padding(12).Radius(RadiusPanel).Border(1, c.Theme().Border).Background(c.Theme().Surface)
+	return card(c, cardInfo)
+}
+
+// These are the library's existing card roles, not arbitrary styling options.
+// Keep their shared surface here and retain each role's established density.
+type cardKind uint8
+
+const (
+	cardInfo cardKind = iota
+	cardMedia
+	cardRequest
+	cardQuestion
+)
+
+func card(c *ui.Context, kind cardKind) ui.Element {
+	padding := SpaceControl
+	switch kind {
+	case cardMedia:
+		padding = 16
+	case cardRequest, cardQuestion:
+		padding = 20
+	}
+	e := ui.Column(c).Gap(SpaceControl).Padding(padding).Radius(RadiusPanel).Background(c.Theme().Surface)
+	if kind != cardQuestion {
+		e.Border(1, c.Theme().Border)
+	}
+	return e
 }
 
 // Popover builds interactive content in a native anchored popover with a
@@ -114,6 +140,6 @@ func Popover(c *ui.Context, anchor ui.Element, open *bool, body func()) ui.Eleme
 	room := max(r.Y, h-r.Y-r.H) - 62
 	return ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
 		StylePopover(c, panel)
-		ui.Scroll(c).MaxHeight(max(24, room)).MinHeight(0).Gap(12).Children(body)
+		ui.Scroll(c).MaxHeight(max(24, room)).MinHeight(0).Gap(SpaceControl).Children(body)
 	})
 }

@@ -118,7 +118,7 @@ type PeriodLabels struct{ Select, Previous, Next string }
 // no collection, time arithmetic, persistence or subscription calculations.
 func PeriodSelect(c *ui.Context, query *string, selectedID, currentDetail string, periods []ReportPeriod, labels PeriodLabels) (string, bool) {
 	next, chosen := selectedID, false
-	ui.Column(c).Gap(12).MinWidth(0).Children(func() {
+	ui.Column(c).Gap(SpaceControl).MinWidth(0).Children(func() {
 		options := make([]SearchOption, 0, len(periods))
 		var current ReportPeriod
 		known := make(map[string]bool, len(periods))

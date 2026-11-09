@@ -234,7 +234,7 @@ type ApprovalOptions struct {
 func ApprovalCard(c *ui.Context, s *ApprovalState, o ApprovalOptions) ui.Element {
 	r := s.request
 	matched := o.Ref == r.Ref && s.valid() && !s.closed
-	return InfoCard(c).FillWidth().MinWidth(0).Padding(20).Gap(SpaceControl).Children(func() {
+	return card(c, cardRequest).FillWidth().MinWidth(0).Children(func() {
 		titles := []string{"命令执行确认", "文件修改确认", "权限请求"}
 		title := "未知审批类型"
 		if r.Kind <= ApprovalPermissions {
