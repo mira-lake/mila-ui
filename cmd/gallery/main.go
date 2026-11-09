@@ -26,7 +26,10 @@ func main() {
 	}
 	mygo.App.SetName("Mila UI Gallery")
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{Title: "Mila UI · 组件展厅", Width: *width, Height: *height, MinWidth: 360, MinHeight: 540, Content: ui.View(s.View)})
+		window := mygo.NewWindow(mygo.WindowOptions{Title: "Mila UI · 组件展厅", Width: *width, Height: *height, MinWidth: 360, MinHeight: 540, Content: ui.View(s.View)})
+		s.Usage.Publish = func(fn func()) { window.Update(fn) }
+		s.ManagedAgents.Update = func(fn func()) { window.Update(fn) }
+		s.ManagedResources.Update = func(fn func()) { window.Update(fn) }
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
