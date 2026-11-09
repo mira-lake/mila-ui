@@ -1,0 +1,206 @@
+// Package gallery is the interactive consumer used by the gallery command.
+package gallery
+
+import (
+	"fmt"
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+// State holds only this window's local demonstration state.
+type State struct {
+	Dark                    bool
+	Page                    int
+	Size                    mila.Size
+	Disabled, Busy, Reduced bool
+	Count                   int
+	Last                    string
+	Scroll                  [2]ui.ScrollState
+}
+
+// New returns the initial gallery model.
+func New() *State { return &State{Dark: true, Last: "尚未触发示例动作"} }
+
+var plus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`))
+
+func action(c *ui.Context, key, label string, o mila.ButtonStyle, fn func()) {
+	c.Key(key)
+	mila.StyleButton(c, ui.Button(c, label), o).OnClick(fn)
+}
+
+func text(c *ui.Context, s string, size float32, color ui.Color) {
+	ui.Text(c, s).FontSize(size).TextColor(color).LineHeight(1.55)
+}
+func section(c *ui.Context, title, description string, body func()) {
+	ui.Column(c).Gap(12).Children(func() {
+		ui.Text(c, title).FontSize(mila.FontSection).FontWeight(600)
+		text(c, description, mila.FontBody, mila.Colors(c.Theme().Dark).Secondary)
+		ui.Column(c).Padding(20).Gap(16).Radius(mila.RadiusPanel).Background(c.Theme().Surface).Children(body)
+	})
+}
+func code(c *ui.Context, s string) {
+	ui.Text(c, s).Font("monospace").FontSize(12).LineHeight(1.6).Padding(16).
+		Background(mila.Colors(c.Theme().Dark).Inset).Radius(6).Selectable()
+}
+
+// View builds the same public library on desktop, in tests and on Wasm.
+func (s *State) View(c *ui.Context) {
+	c.SetTheme(mila.Theme(s.Dark))
+	t := c.Theme()
+	p := mila.Colors(s.Dark)
+	width, _ := c.Size()
+	narrow := width < 720
+	ui.Column(c).Fill().Background(t.Background).Children(func() {
+		ui.Row(c).Padding(16, 24).Gap(12).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.5)).Children(func() {
+			ui.Column(c).Grow(1).Children(func() {
+				ui.Text(c, "mila / ui").FontSize(20).FontWeight(600).TextColor(p.Brand)
+				text(c, "组件展厅 · 基础操作", 12, p.Tertiary)
+			})
+			label := "浅色主题"
+			if !s.Dark {
+				label = "深色主题"
+			}
+			action(c, "theme", label, mila.ButtonStyle{}, func() { s.Dark = !s.Dark })
+		})
+		layout := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
+		if narrow {
+			layout.Column()
+		}
+		layout.Children(func() {
+			nav := ui.Column(c).Padding(24, 20).Gap(12)
+			if narrow {
+				nav.Row().Wrap().Padding(12, 20)
+			} else {
+				nav.Width(208).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(.5))
+			}
+			nav.Children(func() {
+				if !narrow {
+					text(c, "组件目录", 12, p.Tertiary)
+				}
+				for i, name := range []string{"主题与尺度", "按钮与动作组"} {
+					v := mila.Quiet
+					if i == s.Page {
+						v = mila.Neutral
+					}
+					action(c, fmt.Sprint("nav", i), name, mila.ButtonStyle{Variant: v}, func() { s.Page = i })
+				}
+				if !narrow {
+					text(c, "本批  /  01—02", 12, p.Tertiary)
+				}
+			})
+			pad := float32(32)
+			if narrow {
+				pad = 20
+			}
+			c.Key(fmt.Sprint("page", s.Page))
+			ui.Scroll(c).TrackScroll(&s.Scroll[s.Page]).Grow(1).MinWidth(0).Padding(pad).Gap(28).Children(func() {
+				if s.Page == 0 {
+					s.foundation(c)
+				} else {
+					s.buttons(c)
+				}
+				text(c, "mila-ui · MyGo 0.8.3 · 本地组件示例", 12, p.Tertiary)
+			})
+		})
+	})
+}
+func (s *State) foundation(c *ui.Context) {
+	t := c.Theme()
+	p := mila.Colors(s.Dark)
+	ui.Column(c).Gap(8).Children(func() {
+		text(c, "FOUNDATION / 01", 12, p.Brand)
+		ui.Text(c, "安静的底色，清楚的操作。").FontSize(mila.FontTitle).FontWeight(600)
+		text(c, "共用主题与尺度，让下一块配件自然接上。", 14, p.Secondary)
+	})
+	section(c, "颜色有各自的职责", "暖中性色组织内容；clay承载品牌，blue标记交互。", func() {
+		mila.ActionGroup(c).Gap(20).Children(func() {
+			for _, x := range []struct {
+				name string
+				col  ui.Color
+			}{{"品牌 · clay", p.Brand}, {"交互 · blue", t.Accent}, {"危险", t.Danger}, {"成功", t.Success}, {"提示", t.Warning}} {
+				ui.Column(c).Gap(8).Children(func() { ui.Box(c).Size(44, 24).Radius(6).Background(x.col); text(c, x.name, 12, p.Secondary) })
+			}
+		})
+	})
+	section(c, "文字与空间", "采用系统字体与CJK回退；数值均为MyGo DIP。", func() {
+		ui.Text(c, "标题 / 清楚表达当前任务").FontSize(mila.FontTitle).FontWeight(600)
+		ui.Text(c, "区块 / 让相关内容靠近").FontSize(mila.FontSection).FontWeight(600)
+		text(c, "正文 14 · 主要说明与长中文内容", 14, t.Text)
+		text(c, "辅助 · 标签、说明与次要信息", 14, p.Secondary)
+		text(c, "元信息 12 · 来源与版本", 12, p.Tertiary)
+		text(c, "不可用文字 · 与控件禁用状态配合", 12, p.Muted)
+		text(c, "间距 4 / 6 / 12 / 24 / 32     圆角 6 / 12", 12, p.Secondary)
+	})
+	section(c, "实际控件尺度", "紧凑用于密集指针界面，标准用于普通操作，触屏选择44。", func() {
+		mila.ActionGroup(c).Children(func() {
+			for _, x := range []struct {
+				size mila.Size
+				name string
+			}{{mila.Small, "紧凑 · 28"}, {mila.Medium, "标准 · 36"}, {mila.Large, "触屏 · 44"}} {
+				action(c, x.name, x.name, mila.ButtonStyle{Size: x.size}, func() { s.Last = x.name })
+			}
+		})
+		text(c, "本地示例："+s.Last, 12, p.Tertiary)
+		code(c, "c.SetTheme(mila.Theme(dark))\n// c.Theme().Space(3) = 12 DIP\n// mila.FontBody / mila.IconDefault")
+	})
+}
+func (s *State) buttons(c *ui.Context) {
+	p := mila.Colors(s.Dark)
+	ui.Column(c).Gap(8).Children(func() {
+		text(c, "COMPONENT / 02", 12, p.Brand)
+		ui.Text(c, "按钮与动作组").FontSize(mila.FontTitle).FontWeight(600)
+		text(c, "按动作的重要程度选用；行为始终来自原生按钮。", 14, p.Secondary)
+	})
+	section(c, "试一试", "这些动作只更新下方的本地示例记录。", func() {
+		mila.ActionGroup(c).Children(func() {
+			for _, v := range []struct {
+				v     mila.Variant
+				label string
+			}{{mila.Primary, "主要动作"}, {mila.Neutral, "普通动作"}, {mila.Quiet, "弱操作"}, {mila.Danger, "移除示例"}} {
+				action(c, v.label, v.label, mila.ButtonStyle{Variant: v.v, Size: s.Size, Disabled: s.Disabled, Busy: s.Busy, ReduceMotion: s.Reduced}, func() { s.Count++; s.Last = v.label })
+			}
+		})
+		ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+			c.Key("icon-action")
+			b := mila.StyleButton(c, ui.Button(c, ""), mila.ButtonStyle{Size: s.Size, IconOnly: true, Disabled: s.Disabled, Busy: s.Busy, ReduceMotion: s.Reduced}).Label("增加示例计数").Tooltip("增加示例计数")
+			b.Children(func() { ui.Icon(c, plus).Size(s.Size.IconSize(), s.Size.IconSize()) }).OnClick(func() { s.Count++; s.Last = "图标动作" })
+			c.Key("long-action")
+			b = mila.StyleButton(c, ui.Button(c, ""), mila.ButtonStyle{Size: s.Size, Disabled: s.Disabled, Busy: s.Busy, ReduceMotion: s.Reduced}).Label("添加一项中文示例")
+			b.Children(func() {
+				ui.Icon(c, plus).Size(s.Size.IconSize(), s.Size.IconSize())
+				ui.Text(c, "添加一项中文示例").SingleLine()
+			}).OnClick(func() { s.Count++; s.Last = "添加一项中文示例" })
+		})
+		ui.Text(c, fmt.Sprintf("本地示例计数：%03d", s.Count)).FontFeatures("tnum").FontWeight(600)
+		status := "可操作"
+		if s.Disabled {
+			status = "已禁用"
+		}
+		if s.Busy {
+			status = "处理中 · 仅演示状态，不运行任务"
+		}
+		text(c, status+"\n最近动作："+s.Last, 12, p.Secondary)
+	})
+	section(c, "状态与尺寸", "可用Tab / Shift+Tab移动，Enter / Space激活；禁用与处理中不接收动作。", func() {
+		mila.ActionGroup(c).Children(func() {
+			for _, x := range []struct {
+				size  mila.Size
+				label string
+			}{{mila.Small, "紧凑 28"}, {mila.Medium, "标准 36"}, {mila.Large, "触屏 44"}} {
+				v := mila.Quiet
+				if s.Size == x.size {
+					v = mila.Neutral
+				}
+				action(c, x.label, x.label, mila.ButtonStyle{Variant: v}, func() { s.Size = x.size })
+			}
+		})
+		ui.Checkbox(c, &s.Disabled, "禁用示例按钮")
+		ui.Checkbox(c, &s.Busy, "处理中（手动切换）")
+		ui.Checkbox(c, &s.Reduced, "减少按压动效")
+		text(c, "处理中保留文字与占位。真实任务的开始、结束和错误由调用方管理。", 12, p.Secondary)
+	})
+	section(c, "使用同一份库", "主操作每区一个；删除等危险动作使用明确动词。图标动作需提供名称和提示。", func() {
+		code(c, "c.Key(\"confirm\")\nb := ui.Button(c, \"确认\")\nstyle := mila.ButtonStyle{\n    Variant: mila.Primary,\n    Busy: state.Working,\n}\nmila.StyleButton(c, b, style).\n    OnClick(confirm)")
+		text(c, "组合：mila.ActionGroup(c).Children(...)\n完整用法：docs/buttons.md\n源码：button.go / theme.go", 12, p.Secondary)
+	})
+}
