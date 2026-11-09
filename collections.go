@@ -23,9 +23,17 @@ type CollectionStatus struct {
 func CollectionNotice(c *ui.Context, s CollectionStatus) {
 	switch {
 	case s.Error != "":
-		ui.Text(c, "读取失败："+s.Error+"；保留已有内容").Role(ui.RoleStatus).TextColor(c.Theme().Danger)
+		suffix := "；尚无可显示内容"
+		if s.Count > 0 {
+			suffix = "；保留已有内容"
+		}
+		ui.Text(c, "读取失败："+s.Error+suffix).Role(ui.RoleStatus).TextColor(c.Theme().Danger)
 	case s.Loading:
-		ui.Text(c, "正在读取；已有内容仍可查看").Role(ui.RoleStatus)
+		label := "正在读取；等待内容"
+		if s.Count > 0 {
+			label = "正在读取；已有内容仍可查看"
+		}
+		ui.Text(c, label).Role(ui.RoleStatus)
 	case s.Unknown:
 		ui.Text(c, "内容尚未读取；数量未知").Role(ui.RoleStatus)
 	case s.Count == 0:
