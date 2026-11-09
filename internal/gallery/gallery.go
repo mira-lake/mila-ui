@@ -9,67 +9,77 @@ import (
 
 // State holds only this window's local demonstration state.
 type State struct {
-	Files                   *filesDemo
-	TaskPanel               taskPanelDemo
-	Runtime                 runtimeDemo
-	Notifications           notificationInboxDemo
-	OperationFeedback       operationFeedbackDemo
-	MessageFlow             *messageFlowDemo
-	MessageHistory          *messageHistoryDemo
-	Chapters                *chaptersDemo
-	Compression             *compressionDemo
-	PendingQueue            pendingQueueDemo
-	NativeQueue             nativeQueueDemo
-	RequestReader           requestReaderDemo
-	Goals                   goalsDemo
-	Recaps                  recapsDemo
-	Sidechat                sidechatDemo
-	Environment             environmentDemo
-	ContextReader           contextReaderDemo
-	Proposal                *proposalDemo
-	ContextCapacity         contextDemo
-	Preferences             statisticsPreferencesDemo
-	SessionStatistics       sessionStatisticsDemo
-	WorkingMetrics          workingMetricsDemo
-	Elicitation             elicitationDemo
-	Approvals               approvalDemo
-	RoundError              roundErrorDemo
-	Activity                activityDemo
-	Tasks                   taskDemo
-	Questions               questionDemo
-	Media                   mediaDemo
-	Export                  exportDemo
-	Archive                 archiveDemo
-	Preparation             preparationDemo
-	Directory               directoryDemo
-	Names                   nameDemo
-	Sessions                sessionDemo
-	Dark                    bool
-	Page                    int
-	Size                    mila.Size
-	Disabled, Busy, Reduced bool
-	Count                   int
-	Last                    string
-	Scroll                  []ui.ScrollState
-	Fields                  fieldState
-	Navigation              navigationState
-	Overlays                overlayState
-	Split                   splitState
-	NavScroll               ui.ScrollState
-	Collections             [2]collectionDemo
-	Tree                    treeDemo
-	Status                  statusDemo
-	Reading                 *readingDemo
-	Dates                   dateDemo
-	Settings                [2]*settingsDemo
+	Appearance               *mila.Appearance
+	GitPanel                 *gitPanelDemo
+	GitDiff                  *gitDiffDemo
+	GitHistory               *gitHistoryDemo
+	SettingsGeneral          *settingsGeneralDemo
+	SettingsAppearance       *settingsAppearanceDemo
+	SettingsChat             *settingsChatDemo
+	SettingsShortcuts        *settingsShortcutsDemo
+	SettingsNotifications    *settingsNotificationsDemo
+	SettingsSessionsFilesGit *settingsSessionsFilesGitDemo
+	Files                    *filesDemo
+	TaskPanel                taskPanelDemo
+	Runtime                  runtimeDemo
+	Notifications            notificationInboxDemo
+	OperationFeedback        operationFeedbackDemo
+	MessageFlow              *messageFlowDemo
+	MessageHistory           *messageHistoryDemo
+	Chapters                 *chaptersDemo
+	Compression              *compressionDemo
+	PendingQueue             pendingQueueDemo
+	NativeQueue              nativeQueueDemo
+	RequestReader            requestReaderDemo
+	Goals                    goalsDemo
+	Recaps                   recapsDemo
+	Sidechat                 sidechatDemo
+	Environment              environmentDemo
+	ContextReader            contextReaderDemo
+	Proposal                 *proposalDemo
+	ContextCapacity          contextDemo
+	Preferences              statisticsPreferencesDemo
+	SessionStatistics        sessionStatisticsDemo
+	WorkingMetrics           workingMetricsDemo
+	Elicitation              elicitationDemo
+	Approvals                approvalDemo
+	RoundError               roundErrorDemo
+	Activity                 activityDemo
+	Tasks                    taskDemo
+	Questions                questionDemo
+	Media                    mediaDemo
+	Export                   exportDemo
+	Archive                  archiveDemo
+	Preparation              preparationDemo
+	Directory                directoryDemo
+	Names                    nameDemo
+	Sessions                 sessionDemo
+	Dark                     bool
+	Page                     int
+	Size                     mila.Size
+	Disabled, Busy, Reduced  bool
+	Count                    int
+	Last                     string
+	Scroll                   []ui.ScrollState
+	Fields                   fieldState
+	Navigation               navigationState
+	Overlays                 overlayState
+	Split                    splitState
+	NavScroll                ui.ScrollState
+	Collections              [2]collectionDemo
+	Tree                     treeDemo
+	Status                   statusDemo
+	Reading                  *readingDemo
+	Dates                    dateDemo
+	Settings                 [2]*settingsDemo
 }
 
 // New returns the initial gallery model.
 func New() *State {
-	return &State{Files: newFilesDemo(), TaskPanel: newTaskPanelDemo(), Runtime: newRuntimeDemo(), Notifications: newNotificationInboxDemo(), OperationFeedback: newOperationFeedbackDemo(), MessageFlow: newMessageFlow(), MessageHistory: newMessageHistory(), Chapters: newChapters(), Compression: newCompression(), PendingQueue: newPendingQueueDemo(), NativeQueue: newNativeQueueDemo(), RequestReader: newRequestReaderDemo(), Goals: newGoalsDemo(), Recaps: newRecapsDemo(), Sidechat: newSidechatDemo(), Environment: newEnvironmentDemo(), ContextReader: newContextReaderDemo(), Proposal: newProposalDemo(), Scroll: make([]ui.ScrollState, PageCount()), ContextCapacity: newContextDemo(), Preferences: newStatisticsPreferences(), SessionStatistics: newSessionStatistics(), Elicitation: newElicitation(), Approvals: newApprovals(), RoundError: newRoundError(), Activity: newActivity(), Tasks: newTasks(), Questions: newQuestions(), Media: newMedia(), Export: newExport(), Archive: newArchive(), Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
+	return &State{Appearance: mila.NewAppearance(mila.AppearanceOptions{Mode: mila.AppearanceDark}), GitPanel: newGitPanelDemo(), GitDiff: newGitDiffDemo(), GitHistory: newGitHistoryDemo(), SettingsGeneral: newSettingsGeneralDemo(), SettingsAppearance: newSettingsAppearanceDemo(), SettingsChat: newSettingsChatDemo(), SettingsShortcuts: newSettingsShortcutsDemo(), SettingsNotifications: newSettingsNotificationsDemo(), SettingsSessionsFilesGit: newSettingsSessionsFilesGitDemo(), Files: newFilesDemo(), TaskPanel: newTaskPanelDemo(), Runtime: newRuntimeDemo(), Notifications: newNotificationInboxDemo(), OperationFeedback: newOperationFeedbackDemo(), MessageFlow: newMessageFlow(), MessageHistory: newMessageHistory(), Chapters: newChapters(), Compression: newCompression(), PendingQueue: newPendingQueueDemo(), NativeQueue: newNativeQueueDemo(), RequestReader: newRequestReaderDemo(), Goals: newGoalsDemo(), Recaps: newRecapsDemo(), Sidechat: newSidechatDemo(), Environment: newEnvironmentDemo(), ContextReader: newContextReaderDemo(), Proposal: newProposalDemo(), Scroll: make([]ui.ScrollState, PageCount()), ContextCapacity: newContextDemo(), Preferences: newStatisticsPreferences(), SessionStatistics: newSessionStatistics(), Elicitation: newElicitation(), Approvals: newApprovals(), RoundError: newRoundError(), Activity: newActivity(), Tasks: newTasks(), Questions: newQuestions(), Media: newMedia(), Export: newExport(), Archive: newArchive(), Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
 }
 
-var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复", "列表与查询分页", "数据表与完整字段", "层级树与文件行", "徽标与绑定键", "度量组成与进度", "Working与原轮结算", "加载空错与局部反馈", "Markdown与源码阅读", "代码与独立复制", "JSON与精确原文", "媒体与正文可用性", "设置目录与定位", "条件与高级设置", "日期与可取消过滤", "明确时间范围", "普通报告周期", "项目与会话导航", "行对象菜单与确认", "名称前缀与表情", "服务器目录与位置", "程序与准备选择", "归档、导出与分项结果", "附件与图片预览", "问题待答卡", "任务列表与四类详情", "工具与公开思考详情", "原生终轮错误", "命令、文件与权限审批", "表单、链接与不支持请求", "统计显示偏好", "上下文容量与分类", "计划阅读与提案审阅", "完整上下文阅读器", "持续目标与等待提示", "原轮即时回顾", "独立侧聊与来源", "执行环境", "消息、过程与原轮末", "历史阅读与真实最新", "轮次与章节目录", "每次独立原位压缩", "待发队列与整组操作", "原生队列与会话偏好", "一般请求与完成态阅读", "文件树与版本化正文", "完整任务面板", "运行总览与资源归属", "异常收件箱与出口结果", "后台操作与本窗反馈"}
+var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复", "列表与查询分页", "数据表与完整字段", "层级树与文件行", "徽标与绑定键", "度量组成与进度", "Working与原轮结算", "加载空错与局部反馈", "Markdown与源码阅读", "代码与独立复制", "JSON与精确原文", "媒体与正文可用性", "设置目录与定位", "条件与高级设置", "日期与可取消过滤", "明确时间范围", "普通报告周期", "项目与会话导航", "行对象菜单与确认", "名称前缀与表情", "服务器目录与位置", "程序与准备选择", "归档、导出与分项结果", "附件与图片预览", "问题待答卡", "任务列表与四类详情", "工具与公开思考详情", "原生终轮错误", "命令、文件与权限审批", "表单、链接与不支持请求", "统计显示偏好", "上下文容量与分类", "计划阅读与提案审阅", "完整上下文阅读器", "持续目标与等待提示", "原轮即时回顾", "独立侧聊与来源", "执行环境", "消息、过程与原轮末", "历史阅读与真实最新", "轮次与章节目录", "每次独立原位压缩", "待发队列与整组操作", "原生队列与会话偏好", "一般请求与完成态阅读", "文件树与版本化正文", "完整任务面板", "运行总览与资源归属", "异常收件箱与出口结果", "后台操作与本窗反馈", "Git仓库与改动", "Git连续差异阅读", "Git提交记录", "常规设置 N01", "外观与字体 N02", "对话与输入 N03", "快捷键 N04", "通知 N05", "会话文件Git N06—08"}
 
 // PageCount reports the available entries for command-line navigation.
 func PageCount() int { return len(pageNames) }
@@ -98,7 +108,19 @@ func code(c *ui.Context, s string) {
 
 // View builds the same public library on desktop, in tests and on Wasm.
 func (s *State) View(c *ui.Context) {
-	c.SetTheme(mila.Theme(s.Dark))
+	if s.SettingsAppearance.Adopted && s.SettingsAppearance.Style != nil {
+		s.Appearance = s.SettingsAppearance.Style
+		s.Dark = s.Appearance.Theme.Dark
+	}
+	if s.Appearance == nil || s.Appearance.Theme.Dark != s.Dark {
+		mode := mila.AppearanceLight
+		if s.Dark {
+			mode = mila.AppearanceDark
+		}
+		s.Appearance = mila.NewAppearance(mila.AppearanceOptions{Mode: mode})
+	}
+	s.SettingsAppearance.PreviewAppearance = s.Appearance
+	c.SetTheme(s.Appearance.Theme)
 	t := c.Theme()
 	p := mila.Colors(s.Dark)
 	width, _ := c.Size()
@@ -113,7 +135,15 @@ func (s *State) View(c *ui.Context) {
 			if !s.Dark {
 				label = "深色主题"
 			}
-			action(c, "theme", label, mila.ButtonStyle{}, func() { s.Dark = !s.Dark })
+			action(c, "theme", label, mila.ButtonStyle{}, func() {
+				s.Dark = !s.Dark
+				s.SettingsAppearance.Adopted = false
+				mode := mila.AppearanceLight
+				if s.Dark {
+					mode = mila.AppearanceDark
+				}
+				s.Appearance = mila.NewAppearance(mila.AppearanceOptions{Mode: mode})
+			})
 		})
 		layout := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
 		if narrow {
@@ -158,13 +188,13 @@ func (s *State) View(c *ui.Context) {
 			}
 			c.Key(fmt.Sprint("page", s.Page))
 			var container ui.Element
-			if (s.Page < 24 || s.Page >= 26) && s.Page != 44 && s.Page != 45 && s.Page != 48 && s.Page != 51 && s.Page != 52 && s.Page < 58 {
+			if (s.Page < 24 || s.Page >= 26) && s.Page != 44 && s.Page != 45 && s.Page != 48 && s.Page != 51 && s.Page != 52 && (s.Page < 58 || (s.Page >= 62 && s.Page <= 64)) {
 				container = ui.Scroll(c).TrackScroll(&s.Scroll[s.Page]).Grow(1).MinWidth(0).Padding(pad).Gap(28)
 			} else {
 				container = ui.Column(c).Grow(1).MinWidth(0).MinHeight(0)
 			}
 			container.Children(func() {
-				if s.Page >= 58 {
+				if (s.Page >= 58 && s.Page <= 61) || s.Page >= 65 {
 					available := width - 208 - 2*pad
 					if narrow {
 						available = width - 2*pad
@@ -179,6 +209,24 @@ func (s *State) View(c *ui.Context) {
 							s.Notifications.View(c)
 						case 61:
 							s.OperationFeedback.View(c)
+						case 65:
+							s.SettingsGeneral.Host.Width = available - 40
+							s.SettingsGeneral.View(c)
+						case 66:
+							s.SettingsAppearance.Host.Width = available - 40
+							s.SettingsAppearance.View(c)
+						case 67:
+							s.SettingsChat.Host.Width = available - 40
+							s.SettingsChat.View(c)
+						case 68:
+							s.SettingsShortcuts.Width = available - 40
+							s.SettingsShortcuts.View(c)
+						case 69:
+							s.SettingsNotifications.Host.Width = available - 40
+							s.SettingsNotifications.View(c)
+						case 70:
+							s.SettingsSessionsFilesGit.Host.Width = available - 40
+							s.SettingsSessionsFilesGit.View(c)
 						}
 					})
 					return
@@ -213,7 +261,15 @@ func (s *State) View(c *ui.Context) {
 					s.settings(c, available, narrow)
 					return
 				}
-				if s.Page == 57 {
+				if s.Page == 62 {
+					s.GitPanel.View(c)
+				} else if s.Page == 63 {
+					s.GitDiff.Appearance = s.Appearance
+					s.GitDiff.View(c)
+				} else if s.Page == 64 {
+					s.GitHistory.Appearance = s.Appearance
+					s.GitHistory.View(c)
+				} else if s.Page == 57 {
 					s.Files.View(c)
 				} else if s.Page == 50 {
 					s.MessageFlow.View(c)

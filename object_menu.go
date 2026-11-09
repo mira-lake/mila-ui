@@ -30,6 +30,7 @@ type ObjectMenuState struct {
 // Outcome may report failure/unknown but
 // the library never interprets it as execution or removes the original row.
 type ObjectMenuOptions struct {
+	Appearance                                                  *Appearance
 	ObjectID, Title, Detail, TriggerLabel, CancelLabel, Outcome string
 	Actions                                                     []ObjectAction
 }
@@ -49,7 +50,7 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 	build := func(m ui.MenuParts) {
 		m.Popup(func(panel ui.Element) {
 			w, _ := c.Size()
-			StyleMenuPanel(c, panel).Width(min(280, w-24))
+			StyleMenuPanel(c, panel, o.Appearance).Width(min(280, w-24))
 			ui.Text(c, o.Title).FontWeight(600).Padding(8, 10)
 			if o.Detail != "" {
 				ui.Text(c, o.Detail).FontSize(FontCaption).Padding(4, 10)

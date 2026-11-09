@@ -14,6 +14,7 @@ type SearchOption struct{ ID, Label, Group string }
 // Loading and Error suppress candidates unless RetainOptions is explicit;
 // neither changes the selection.
 type SearchOptions struct {
+	Appearance        *Appearance
 	Label             string
 	Disabled, Loading bool
 	Error             string
@@ -44,7 +45,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	t := c.Theme()
 	width, height := c.Size()
 	cb.Popup(func(panel ui.Element) {
-		panel.Width(min(480, width-40)).Padding(4).Radius(t.Radius).Background(t.Background).Border(1, t.Border)
+		styleOverlaySurface(panel, t.Background, []*Appearance{o.Appearance}).Width(min(480, width-40)).Padding(4).Radius(t.Radius).Border(1, t.Border)
 		ui.Scroll(c).MaxHeight(min(280, height-24)).Children(func() {
 			switch {
 			case o.Loading && !o.RetainOptions:
@@ -140,9 +141,9 @@ func StyleChoice(c *ui.Context, item ui.Element, selected bool) ui.Element {
 // StyleMenuPanel styles a native MenuBase or ContextMenuBase panel. In narrow
 // windows each level uses at most half the available width, leaving room for a
 // submenu on either side. MyGo owns positioning, scrolling, keys and focus.
-func StyleMenuPanel(c *ui.Context, panel ui.Element) ui.Element {
+func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*Appearance) ui.Element {
 	w, _ := c.Size()
-	return panel.Width(min(280, (w-48)/2)).Padding(4).Radius(c.Theme().Radius+2).Background(c.Theme().Background).Border(1, c.Theme().Border)
+	return styleOverlaySurface(panel, c.Theme().Background, appearance).Width(min(280, (w-48)/2)).Padding(4).Radius(c.Theme().Radius+2).Border(1, c.Theme().Border)
 }
 
 // StyleMenuItem styles an item created by native menu parts. Label supplies its

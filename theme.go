@@ -2,7 +2,11 @@
 // Controls retain MyGo's input, focus and accessibility behavior.
 package mila
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"math"
+)
 
 // Palette adds roles not represented separately by ui.Theme.
 type Palette struct {
@@ -84,3 +88,78 @@ const (
 	IconDefault  float32 = 16
 	IconLarge    float32 = 20
 )
+
+// AppearanceMode is a resolved window appearance. The host resolves system
+// preference from actual system observations before constructing an appearance.
+type AppearanceMode string
+
+const (
+	AppearanceLight AppearanceMode = "light"
+	AppearanceDark  AppearanceMode = "dark"
+	AppearanceBlack AppearanceMode = "black"
+)
+
+// AppearanceOptions are visual roles, separate from saved preference receipts.
+// OverlayOpacity zero selects opaque; explicit values clamp to 0.5–1.
+type AppearanceOptions struct {
+	Mode             AppearanceMode
+	HighContrast     bool
+	OverlayOpacity   float32
+	HighContrastDiff bool
+}
+
+// Appearance owns one coherent native UI, overlay face and native editor theme.
+// Keep it per window, rebuild on actual adoption, set Theme on Context and pass
+// this same value to overlay/menu/diff consumers. No global registry is used.
+type Appearance struct {
+	Theme   *ui.Theme
+	Overlay ui.Color
+	Editor  *editor.Theme
+}
+
+func NewAppearance(o AppearanceOptions) *Appearance {
+	t := Theme(o.Mode == AppearanceDark || o.Mode == AppearanceBlack)
+	if o.Mode == AppearanceBlack {
+		t.Background = ui.Hex("#000000")
+		t.Surface = ui.Hex("#0b0b0b")
+		t.SurfaceHover = ui.Hex("#1a1a1a")
+		t.SurfacePressed = ui.Hex("#252525")
+	}
+	if o.HighContrast {
+		if t.Dark {
+			t.Text = ui.Hex("#ffffff")
+			t.TextMuted = ui.Hex("#cacaca")
+			t.Border = ui.Hex("#888888")
+		} else {
+			t.Text = ui.Hex("#000000")
+			t.TextMuted = ui.Hex("#444444")
+			t.Border = ui.Hex("#666666")
+		}
+		t.Scrollbar = t.TextMuted
+		t.FocusRingWidth = 3
+	}
+	alpha := o.OverlayOpacity
+	if alpha == 0 || math.IsNaN(float64(alpha)) {
+		alpha = 1
+	}
+	alpha = max(.5, min(1, alpha))
+	ed := editor.DefaultTheme(t)
+	if o.HighContrastDiff {
+		if t.Dark {
+			ed.Added = ui.Hex("#8ee6a1")
+			ed.Deleted = ui.Hex("#ffaaaa")
+			ed.Modified = ui.Hex("#a5cfff")
+		} else {
+			ed.Added = ui.Hex("#125a2b")
+			ed.Deleted = ui.Hex("#92232f")
+			ed.Modified = ui.Hex("#064c8e")
+		}
+	}
+	return &Appearance{Theme: t, Overlay: t.Surface.Alpha(alpha), Editor: ed}
+}
+func overlayColor(fallback ui.Color, appearances []*Appearance) ui.Color {
+	if len(appearances) > 0 && appearances[0] != nil {
+		return appearances[0].Overlay
+	}
+	return fallback
+}

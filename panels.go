@@ -1,6 +1,9 @@
 package mila
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/ui"
+)
 
 // PanelHeaderOptions supplies optional actions. Nil actions render no control.
 // Expand must change the consumer's local presentation; Close only dismisses it.
@@ -54,11 +57,12 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 }
 
 // StylePopover styles a native PopoverBase panel as a surface. Build a ui.Scroll child for long content; AttachTo keeps the native edge/available-height constraints.
-func StylePopover(c *ui.Context, panel ui.Element) ui.Element {
+func StylePopover(c *ui.Context, panel ui.Element, appearance ...*Appearance) ui.Element {
 	w, h := c.Size()
+	panel = styleOverlaySurface(panel, c.Theme().Surface, appearance)
 	return panel.Column().Width(min(340, w-24)).MaxHeight(max(80, h-24)).MinWidth(0).
 		AttachEdgeMargin(12).Margin(6, 0, 0, 0).Padding(16).Gap(SpaceControl).Radius(RadiusPanel).
-		Background(c.Theme().Surface).Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .2))
+		Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .2))
 }
 
 // SurfaceOptions selects local dialog/drawer geometry without changing identity.
@@ -66,6 +70,7 @@ func StylePopover(c *ui.Context, panel ui.Element) ui.Element {
 type SurfaceOptions struct {
 	Label            string
 	Drawer, Expanded bool
+	Appearance       *Appearance
 }
 
 // Surface uses native DialogBase for modal focus, top-layer dismissal and return
@@ -84,7 +89,7 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 		if full {
 			pw, ph = w, h
 		}
-		panel.Column().Size(pw, ph).MinWidth(0).Label(o.Label).Background(c.Theme().Background).Border(1, c.Theme().Border).Radius(RadiusPanel)
+		styleOverlaySurface(panel, c.Theme().Background, []*Appearance{o.Appearance}).Column().Size(pw, ph).MinWidth(0).Label(o.Label).Border(1, c.Theme().Border).Radius(RadiusPanel)
 		if o.Drawer || full {
 			panel.Radius(0)
 		}
@@ -134,12 +139,23 @@ func card(c *ui.Context, kind cardKind) ui.Element {
 // Popover builds interactive content in a native anchored popover with a
 // scrolling body limited to the larger available side of the anchor.
 // Key the anchor first and keep open/draft data on the window model.
-func Popover(c *ui.Context, anchor ui.Element, open *bool, body func()) ui.Element {
+func Popover(c *ui.Context, anchor ui.Element, open *bool, body func(), appearance ...*Appearance) ui.Element {
 	_, h := c.Size()
 	r := anchor.Bounds()
 	room := max(r.Y, h-r.Y-r.H) - 62
 	return ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
-		StylePopover(c, panel)
+		StylePopover(c, panel, appearance...)
 		ui.Scroll(c).MaxHeight(max(24, room)).MinHeight(0).Gap(SpaceControl).Children(body)
 	})
+}
+
+// Frost translucent overlay backgrounds without blurring the child controls.
+// This official material has both software and GPU renderer implementations.
+func styleOverlaySurface(panel ui.Element, fallback ui.Color, appearance []*Appearance) ui.Element {
+	color := overlayColor(fallback, appearance)
+	panel.Background(color)
+	if color.A < 255 {
+		panel.Material(glass.Blur{Radius: 12})
+	}
+	return panel
 }
