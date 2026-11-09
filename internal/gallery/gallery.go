@@ -15,12 +15,17 @@ type State struct {
 	Disabled, Busy, Reduced bool
 	Count                   int
 	Last                    string
-	Scroll                  [5]ui.ScrollState
+	Scroll                  [9]ui.ScrollState
 	Fields                  fieldState
+	Navigation              navigationState
 }
 
 // New returns the initial gallery model.
-func New() *State { return &State{Dark: true, Last: "尚未触发示例动作", Fields: newFields()} }
+func New() *State {
+	return &State{Dark: true, Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation()}
+}
+
+var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单"}
 
 var plus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`))
 
@@ -75,10 +80,21 @@ func (s *State) View(c *ui.Context) {
 				nav.Width(208).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(.5))
 			}
 			nav.Children(func() {
+				if narrow {
+					label := pageNames[s.Page]
+					ui.Select(c, &label, pageNames).Label("组件目录").FillWidth().OnChange(func() {
+						for i, n := range pageNames {
+							if n == label {
+								s.Page = i
+							}
+						}
+					})
+					return
+				}
 				if !narrow {
 					text(c, "组件目录", 12, p.Tertiary)
 				}
-				for i, name := range []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存"} {
+				for i, name := range pageNames {
 					v := mila.Quiet
 					if i == s.Page {
 						v = mila.Neutral
@@ -99,8 +115,10 @@ func (s *State) View(c *ui.Context) {
 					s.foundation(c)
 				} else if s.Page == 1 {
 					s.buttons(c)
-				} else {
+				} else if s.Page < 5 {
 					s.fields(c, narrow)
+				} else {
+					s.navigation(c)
 				}
 				text(c, "mila-ui · MyGo 0.8.3 · 本地组件示例", 12, p.Tertiary)
 			})

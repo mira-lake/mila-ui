@@ -72,14 +72,28 @@ func TestGallerySizesAndThemes(t *testing.T) {
 				if s.Count != 1 {
 					t.Fatal("busy demo activated")
 				}
-				if err := tt.Click("主题与尺度"); err != nil {
+				if width == 390 {
+					if err := tt.Click("组件目录"); err != nil {
+						t.Fatal(err)
+					}
+					if err := tt.Click("主题与尺度"); err != nil {
+						t.Fatal(err)
+					}
+				} else if err := tt.Click("主题与尺度"); err != nil {
 					t.Fatal(err)
 				}
 				if s.Page != 0 {
 					t.Fatal("navigation failed")
 				}
 				shot(t, tt, fmt.Sprintf("foundation-dark%v-%.0f", dark, width))
-				if err := tt.Click("按钮与动作组"); err != nil {
+				if width == 390 {
+					if err := tt.Click("组件目录"); err != nil {
+						t.Fatal(err)
+					}
+					if err := tt.Click("按钮与动作组"); err != nil {
+						t.Fatal(err)
+					}
+				} else if err := tt.Click("按钮与动作组"); err != nil {
 					t.Fatal(err)
 				}
 				if !s.Busy {
