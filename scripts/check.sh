@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-official}" in
+  official) check_go=(go) ;;
+  enhanced) check_go=(python3 enhancements/mygo-v0.8.3/build.py) ;;
+  *) echo 'usage: scripts/check.sh [official|enhanced]' >&2; exit 2 ;;
+esac
+export CGO_ENABLED=0
+formatting="$(git ls-files '*.go' ':!:enhancements/**' | xargs gofmt -l)"
+if [[ -n "$formatting" ]]; then
+  printf '%s\n' "$formatting" >&2
+  exit 1
+fi
+python3 scripts/check-sdk.py
+"${check_go[@]}" vet ./...
+"${check_go[@]}" test ./...
+"${check_go[@]}" tool mygo vet .
+check_output="$(mktemp -d "${TMPDIR:-/tmp}/mila-ui-check.XXXXXX")"
+trap 'rm -rf -- "$check_output"' EXIT
+printf '%s\n' 'Temporary native/Wasm compiler outputs for Mila UI checks; removed on exit.' > "$check_output/README.md"
+"${check_go[@]}" build -o "$check_output/gallery" ./cmd/gallery
+GOOS=js GOARCH=wasm "${check_go[@]}" build -o "$check_output/gallery.wasm" ./cmd/gallery
