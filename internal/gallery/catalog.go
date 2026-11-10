@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// CatalogEntry registers one primary example and its retained numeric alias.
+// CatalogEntry registers one discoverable form and its retained numeric alias.
 type CatalogEntry struct {
 	ID                                      string
 	Index                                   int

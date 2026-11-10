@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if !e.Legacy && e.NavigationModule == "按钮与动作" {
+		s.buttonFamilyPreview(c, e.ID)
+		return
+	}
 	ui.Column(c).FillWidth().Gap(14).Children(func() {
 		switch e.Index {
 		case 0:

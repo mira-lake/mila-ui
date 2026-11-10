@@ -249,7 +249,7 @@ func TestComponentsOnlyOmitsArchivedAssemblyRoutes(t *testing.T) {
 			mustClick(t, tt, "组件目录")
 		}
 		mustClick(t, tt, "搜索名称或用途")
-		tt.Type("按钮")
+		tt.Type("按钮与动作组")
 		if width < 900 {
 			tt.Key(0, ui.KeyEscape)
 		}

@@ -1,0 +1,144 @@
+package mila_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
+
+func TestLoadingButtonKeepsGeometryAndBlocksDuplicateActivation(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, iconOnly := range []bool{false, true} {
+			t.Run(fmt.Sprintf("dark=%v/icon=%v", dark, iconOnly), func(t *testing.T) {
+				busy, activations := false, 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(mila.Theme(dark))
+					c.Key("submit")
+					mila.LoadingButton(c, "Submit", mila.ButtonOptions{Style: mila.ButtonStyle{Busy: busy, IconOnly: iconOnly, ReduceMotion: true}, Icon: icons.Download()}).
+						OnClick(func() { busy = true; activations++ })
+				}, 390, 200)
+				before, _ := tt.AccessByRole(ui.RoleButton, "Submit")
+				if err := tt.Click("Submit"); err != nil {
+					t.Fatal(err)
+				}
+				after, ok := tt.AccessByRole(ui.RoleButton, "Submit")
+				if !ok || !after.Busy || !after.Disabled || !busy || activations != 1 {
+					t.Fatal("busy state not exposed or applied")
+				}
+				if before.Bounds.W != after.Bounds.W || before.Bounds.H != after.Bounds.H {
+					t.Fatalf("loading changed geometry: %v -> %v", before.Bounds, after.Bounds)
+				}
+				_ = tt.Click("Submit")
+				tt.Key(0, ui.KeySpace)
+				if activations != 1 {
+					t.Fatal("busy button dispatched again")
+				}
+				busy = false
+				tt.Frame()
+				tt.Key(0, ui.KeyTab)
+				tt.Key(0, ui.KeyEnter)
+				if activations != 2 {
+					t.Fatal("button did not recover after host cleared busy")
+				}
+			})
+		}
+	}
+}
+
+func TestButtonToggleAndInPlaceModePreserveNativeStateAndFocus(t *testing.T) {
+	on, second, disabled := false, false, false
+	var mode ui.Handle
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		ui.Column(c).Gap(16).Children(func() {
+			c.Key("fast")
+			mila.ToggleButton(c, &on, "Fast", mila.ButtonOptions{Icon: icons.Zap(), Style: mila.ButtonStyle{Disabled: disabled, ReduceMotion: true}})
+			c.Key("mode")
+			mila.ModeButton(c, &second,
+				mila.ButtonMode{Label: "Plan", Icon: icons.Lightbulb()},
+				mila.ButtonMode{Label: "Build mode", Icon: icons.Wrench(), Variant: mila.Primary},
+				mila.ButtonStyle{Disabled: disabled, ReduceMotion: true},
+			).Bind(&mode).OnChange(func() { changes++ })
+		})
+	}, 390, 300)
+	if err := tt.Click("Fast"); err != nil {
+		t.Fatal(err)
+	}
+	fast, _ := tt.AccessByRole(ui.RoleToggleButton, "Fast")
+	if !on || !fast.Checked {
+		t.Fatal("toggle lacks persistent pressed semantics")
+	}
+	tt.Key(0, ui.KeySpace)
+	if on {
+		t.Fatal("Space did not switch off")
+	}
+	tt.Key(0, ui.KeyTab)
+	before, _ := tt.AccessByRole(ui.RoleToggleButton, "Plan, switch to Build mode")
+	tt.Key(0, ui.KeySpace)
+	after, ok := tt.AccessByRole(ui.RoleToggleButton, "Build mode, switch to Plan")
+	if !ok || !after.Checked || !after.Focused || !second || changes != 1 {
+		t.Fatalf("mode replacement lost native state/focus: %+v changes=%d", after, changes)
+	}
+	if before.Bounds.W != after.Bounds.W {
+		t.Fatal("mode replacement moved neighboring content")
+	}
+	tt.Key(0, ui.KeySpace)
+	if second || changes != 2 {
+		t.Fatal("second activation did not restore first mode")
+	}
+	disabled = true
+	tt.Frame()
+	_ = tt.Click("Plan, switch to Build mode")
+	if second || changes != 2 {
+		t.Fatal("disabled mode changed")
+	}
+}
+
+func TestSplitButtonKeepsMainActionSeparateFromNativeMenu(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprint(rtl), func(t *testing.T) {
+			open, main, alternative := false, 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(true))
+				direction := ui.LeftToRight
+				if rtl {
+					direction = ui.RightToLeft
+				}
+				ui.Column(c).Direction(direction).Padding(20).Children(func() {
+					c.Key("export")
+					action, menu := mila.SplitButton(c, &open, "Export", "Export options", mila.ButtonOptions{Icon: icons.Download()})
+					action.OnClick(func() { main++ })
+					menu.Popup(func(panel ui.Element) {
+						mila.StyleMenuPanel(c, panel)
+						mila.StyleMenuItem(c, menu.Item()).Label("JSON").Children(func() { ui.Text(c, "JSON") }).OnClick(func() { alternative++ })
+					})
+				})
+			}, 390, 400)
+			if err := tt.Click("Export"); err != nil {
+				t.Fatal(err)
+			}
+			if main != 1 || open || alternative != 0 {
+				t.Fatal("main action opened/executed menu")
+			}
+			if err := tt.Click("Export options"); err != nil {
+				t.Fatal(err)
+			}
+			if !open || main != 1 || alternative != 0 {
+				t.Fatal("menu trigger executed main action")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if open || !tt.Focused("Export options") {
+				t.Fatal("Escape did not close menu and restore trigger focus")
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Key(0, ui.KeyEnter)
+			if open || main != 1 || alternative != 1 {
+				t.Fatal("keyboard menu choice did not execute only the alternative")
+			}
+		})
+	}
+}

@@ -58,11 +58,14 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/sidebar-navigation")
+			s.RestoreBrowserLocation("#components/button")
 			tt := ui.NewTester(s.View, width, 844)
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
+			// The selected foundation now contains multiple button forms. Collapse
+			// it before locating the later families, as a user can do.
+			mustClick(t, tt, "基础控件")
 			lastY := float32(-1)
 			for _, group := range browserGroups {
 				label := group

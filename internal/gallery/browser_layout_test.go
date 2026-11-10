@@ -21,6 +21,8 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	if !s.Browser.NavigationOpen {
 		t.Fatal("navigation did not open")
 	}
+	// Collapse the expanded new foundation before choosing the retained group.
+	mustClick(t, tt, "基础控件")
 	mustClick(t, tt, browserName(catalogEntry(1)))
 	if s.Browser.NavigationOpen || s.Page != 1 || s.Mode != "" {
 		t.Fatal("navigation did not select and dismiss")

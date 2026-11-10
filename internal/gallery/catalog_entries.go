@@ -145,4 +145,13 @@ var catalogEntries = []CatalogEntry{
 	}},
 	{Legacy: true, ID: "terminal-session", Index: 84, Name: "同会话CLI与独立Shell", ShortName: "同会话CLI与独立Shell", Category: "阅读与媒体", Purpose: "区分同会话 CLI 与独立 Shell 的呈现。", Doc: "docs/terminal-session.md", Measure: MeasureWide, LivePreview: false, frame: insetFrame, render: func(s *State, c *ui.Context, d demoSize) { s.Terminal.View(c) }},
 	{Legacy: false, NavigationGroup: "基础控件", NavigationModule: "导航", ID: "sidebar-navigation", Index: 85, Name: "分组侧栏", ShortName: "分组侧栏", Category: "导航与组织", Purpose: "按组浏览目的地，保持统一选中与原生键盘导航。", Doc: "docs/sidebar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.sidebar(c, d.ContentWidth) }, sections: func(s *State) []documentSection { return s.sidebarSections() }},
+	buttonCatalogEntry(86, "button", "文字按钮", "用清楚的文字执行一次动作，区分主要、普通、轻量和危险操作。"),
+	buttonCatalogEntry(87, "button-icon-text", "图文按钮", "分别查看前置与后置图标，保持图形和动作文字协调。"),
+	buttonCatalogEntry(88, "button-icon", "图标按钮", "用紧凑图标执行动作，保留明确名称、提示和方形命中区域。"),
+	buttonCatalogEntry(89, "button-toggle", "开关按钮", "同一个功能持续开启或关闭，以 Fast 和收藏为例。"),
+	buttonCatalogEntry(90, "button-mode", "模式切换按钮", "点击后在原位置整体切成另一种模式，例如 Plan 与 Build。"),
+	buttonCatalogEntry(91, "button-menu", "菜单按钮", "通过文字或更多图标打开属于当前对象的动作菜单。"),
+	buttonCatalogEntry(92, "button-split", "分裂按钮", "主按钮执行默认动作，旁边的独立区域展开其他选项。"),
+	buttonCatalogEntry(93, "button-loading", "加载按钮", "分别查看文字加载、原图标替换和纯图标加载，处理中阻止重复操作。"),
+	buttonCatalogEntry(94, "button-motion", "图标动效按钮", "图标随点击或状态变化转动，文字和按钮位置保持稳定。"),
 }

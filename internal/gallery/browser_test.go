@@ -142,7 +142,7 @@ func TestBrowserNavigationAndPreviewIsolation(t *testing.T) {
 			if err := tt.Click("搜索名称或用途"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Type("按钮")
+			tt.Type("按钮与动作组")
 			if width < 900 {
 				tt.Key(0, ui.KeyEscape)
 			}
@@ -180,7 +180,7 @@ func TestBrowserNavigationAndPreviewIsolation(t *testing.T) {
 			}
 			s.BrowserBack()
 			tt.Frame()
-			if s.Mode != "catalog" || s.Query != "按钮" || s.Browser.PreviewCount != 1 {
+			if s.Mode != "catalog" || s.Query != "按钮与动作组" || s.Browser.PreviewCount != 1 {
 				t.Fatal("back lost catalog context")
 			}
 			s.BrowserForward()
@@ -191,7 +191,7 @@ func TestBrowserNavigationAndPreviewIsolation(t *testing.T) {
 			if err := tt.Click("返回目录"); err != nil {
 				t.Fatal(err)
 			}
-			if s.Mode != "catalog" || s.Query != "按钮" {
+			if s.Mode != "catalog" || s.Query != "按钮与动作组" {
 				t.Fatal("return discarded query")
 			}
 			if err := tt.Click("清除筛选"); err != nil {
@@ -303,12 +303,17 @@ func TestBrowserResizeRetainsCatalogAndDraft(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.Mode = "catalog"
+	// Keep the input preview in view while retaining enough results to scroll.
+	s.Query = "输入与选择"
 	tt := ui.NewTester(s.View, 1440, 900)
 	mustClick(t, tt, "预览项目名称")
 	tt.Type("目录里的当前稿")
 	tt.Scroll(800, 650, 0, 600)
 	tt.Frame()
 	offset := s.Browser.CatalogScroll.Y
+	if offset <= 0 {
+		t.Fatal("test did not exercise a scrolled directory")
+	}
 	for _, width := range []int{1180, 768, 390, 1440} {
 		tt.SetSize(width, 844)
 		tt.Frame()

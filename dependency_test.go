@@ -42,8 +42,12 @@ func TestProductionDependencyBoundaries(t *testing.T) {
 			if public && (strings.HasPrefix(target, module+"/internal/") || strings.HasPrefix(target, module+"/cmd/")) {
 				t.Errorf("production library %s imports consumer/private %s", path, target)
 			}
-			if filepath.Dir(path) == "." && strings.HasPrefix(target, module+"/") {
+			// The embedded icon vocabulary is a leaf resource, not a domain.
+			if filepath.Dir(path) == "." && strings.HasPrefix(target, module+"/") && target != module+"/icons" {
 				t.Errorf("foundation root %s imports a higher project package %s", path, target)
+			}
+			if filepath.Dir(path) == "icons" && (target == module || strings.HasPrefix(target, module+"/")) {
+				t.Errorf("icon resource %s imports a higher project package %s", path, target)
 			}
 			if strings.HasPrefix(target, module+"/internal/testutil") {
 				t.Errorf("production %s imports test helper %s", path, target)

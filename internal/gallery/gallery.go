@@ -90,6 +90,7 @@ type State struct {
 	Fields                   fieldState
 	Navigation               navigationState
 	Sidebar                  sidebarDemo
+	ButtonFamily             buttonFamilyDemo
 	Overlays                 overlayState
 	Split                    splitState
 	NavScroll                ui.ScrollState
