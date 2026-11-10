@@ -90,6 +90,44 @@ func TestSettingsEscapeLayersAndStableTargets(t *testing.T) {
 		t.Fatalf("stable target=%+v", selected)
 	}
 }
+
+func TestSettingsRecorderCanSuspendAncestorEscape(t *testing.T) {
+	for _, suspend := range []bool{false, true} {
+		t.Run(fmt.Sprint(suspend), func(t *testing.T) {
+			var layout SettingsLayoutState
+			var query string
+			returns := 0
+			model := ShortcutsSettingsState{Known: true, Actions: []SettingsShortcut{{ID: "send", Label: "发送消息"}}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				SettingsLayout(c, &layout, SettingsLayoutOptions{Width: 900, Query: &query,
+					SuspendEscape: suspend && model.Recording != "", OnReturn: func() { returns++ }}, func(float32) {
+					ShortcutsSettings(c, &model, ShortcutsSettingsOptions{Width: 640})
+					ui.Button(c, "普通焦点")
+				}).FillHeight()
+			}, 900, 844)
+			if err := tt.Click("未绑定"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if !suspend {
+				if returns != 1 || model.Recording == "" {
+					t.Fatal("baseline ancestor priority changed")
+				}
+				return
+			}
+			if returns != 0 || model.Recording != "" {
+				t.Fatal("Escape escaped the visible recorder")
+			}
+			if err := tt.Click("普通焦点"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if returns != 1 {
+				t.Fatal("ordinary Escape was not restored")
+			}
+		})
+	}
+}
 func TestFeedbackGeometryAndLocationCancel(t *testing.T) {
 	state := Unchanged
 	tt := ui.NewTester(func(c *ui.Context) {

@@ -33,7 +33,10 @@ type SettingsLayoutState struct {
 // Results verbatim. The library builds no search index or routing service.
 // All labels, including recovery and empty-state text, are caller supplied.
 type SettingsLayoutOptions struct {
-	Width                                                float32
+	Width float32
+	// SuspendEscape lets an active child recorder consume Escape itself.
+	// The host sets it only while that visible child owns keyboard input.
+	SuspendEscape                                        bool
 	Current                                              string
 	Query                                                *string
 	Sections                                             []SettingsSection
@@ -133,7 +136,7 @@ func SettingsLayout(c *ui.Context, s *SettingsLayoutState, o SettingsLayoutOptio
 				body(max(0, w))
 			})
 		})
-		if s.root.FocusWithin(c) {
+		if !o.SuspendEscape && s.root.FocusWithin(c) {
 			c.OnWindowShortcut(0, ui.KeyEscape, func() {
 				if narrow && s.DirectoryOpen {
 					s.DirectoryOpen = false
