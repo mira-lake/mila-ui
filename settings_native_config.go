@@ -54,10 +54,16 @@ func NativeConfigSettings(c *ui.Context, s *NativeConfigState, o NativeConfigOpt
 	settingsCoreAction(c, "重新读取原生配置", o.Reload)
 	ui.Text(c, s.ParsedFact).Selectable()
 	ui.Checkbox(c, &s.FullText, "编辑原文全文")
+	structured := o.Preferences
+	if s.FullText {
+		// The retained structured editors are absent from the visible form.
+		// Do not consume their location requests while editing raw text.
+		structured.Locate = nil
+	}
 	c.Key("structured")
 	ui.Column(c).Hidden(s.FullText).Disabled(s.Operation.Busy() || s.Operation.State == Unsaved || s.Operation.State == SaveFailed || !s.Writable).Children(func() {
 		for _, g := range nativeConfigGroups {
-			settingsPreferenceGroup(c, o.Preferences, g.ID, g.Title, "", func() {
+			settingsPreferenceGroup(c, structured, g.ID, g.Title, "", func() {
 				for _, d := range g.Fields {
 					f := s.Fields[d.ID]
 					if f == nil {
@@ -72,7 +78,7 @@ func NativeConfigSettings(c *ui.Context, s *NativeConfigState, o NativeConfigOpt
 						ui.Text(c, d.Label+" · "+fact)
 						continue
 					}
-					po := o.Preferences
+					po := structured
 					po.Change = func(change PreferenceChange) {
 						if o.Change != nil {
 							if r, ok := s.Operation.Begin("field:" + change.Field); ok {
@@ -81,7 +87,7 @@ func NativeConfigSettings(c *ui.Context, s *NativeConfigState, o NativeConfigOpt
 							}
 						}
 					}
-					if o.Change == nil {
+					if o.Change == nil || s.FullText {
 						po.Change = nil
 					}
 					// Parent-off children retain their values and native identity.
