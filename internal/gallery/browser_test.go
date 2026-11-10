@@ -97,8 +97,8 @@ func TestGenerateBrowserPreviews(t *testing.T) {
 }
 
 func TestBrowserTaxonomyAndAssets(t *testing.T) {
-	if len(browserPurposes) != PageCount() {
-		t.Fatalf("purpose count %d != %d", len(browserPurposes), PageCount())
+	if len(Catalog()) != PageCount() {
+		t.Fatal("catalogue/page count mismatch")
 	}
 	seen := map[int]bool{}
 	for _, group := range browserGroups {

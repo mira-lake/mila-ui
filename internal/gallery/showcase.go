@@ -2,61 +2,9 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 )
-
-// CatalogEntry locates one stable primary example and its version-matched usage.
-type CatalogEntry struct {
-	Index                        int
-	Name, Category, Purpose, Doc string
-}
-
-var catalogCategories = browserGroups
-
-// Catalog returns independent metadata; indices remain the original -page values.
-func Catalog() []CatalogEntry {
-	entries := make([]CatalogEntry, len(pageNames))
-	for i, name := range pageNames {
-		doc := catalogDoc(i)
-		entries[i] = CatalogEntry{i, name, browserGroup(i), browserPurposes[i], "docs/" + doc + ".md"}
-	}
-	return entries
-}
-
-var catalogDocs = [...]string{"foundation", "buttons", "fields", "fields", "fields", "navigation", "navigation", "navigation", "navigation", "panels", "panels", "panels", "split", "collections", "collections", "collections", "status", "status", "working-metrics", "status", "reading", "reading", "reading", "reading", "settings-layouts", "settings-layouts", "dates", "dates", "dates", "sessions", "sessions", "name-editing", "directory", "preparation", "archive", "media", "questions", "tasks", "activity", "round-error", "approvals", "elicitation", "statistics-preferences", "context-capacity", "proposal", "context-reader", "goals", "recaps", "sidechat", "environment", "message-flow", "message-history", "chapters", "compression", "pending-queue", "native-queue", "request-reader", "files", "task-panel", "runtime", "notifications", "operation-feedback", "git-panel", "git-diff", "git-history", "settings-general", "settings-appearance", "settings-chat", "settings-shortcuts", "settings-notifications", "settings-session-files-git", "usage-report", "managed-agents", "managed-resources", "settings-workspace", "settings-storage", "settings-access", "settings-about", "settings-programs", "settings-accounts", "settings-native-config", "settings-native-resources", "settings-plugins-sync", "command-output", "terminal-session"}
-
-func catalogDoc(i int) string { return catalogDocs[i] }
-
-// SearchCatalog matches names, uses, categories, documentation and stable indices.
-func SearchCatalog(query, category string) []CatalogEntry {
-	// Keep the earlier internal category names as search aliases.
-	aliases := map[string]string{"基础": "基础与动作", "交互": "输入与选择", "布局": "布局与容器", "阅读": "阅读与媒体", "工作台": "Mila 专用组合", "设置": "Mila 专用组合"}
-	if alias, ok := aliases[category]; ok {
-		category = alias
-	}
-	words := strings.Fields(strings.ToLower(query))
-	var out []CatalogEntry
-	for _, e := range Catalog() {
-		if category != "" && category != "全部分类" && category != e.Category {
-			continue
-		}
-		haystack := strings.ToLower(fmt.Sprintf("%d %s %s %s %s", e.Index, e.Name, e.Category, e.Purpose, e.Doc))
-		match := true
-		for _, word := range words {
-			if !strings.Contains(haystack, word) {
-				match = false
-				break
-			}
-		}
-		if match {
-			out = append(out, e)
-		}
-	}
-	return out
-}
 
 // View keeps each full-page consumer under the same native parent while hidden.
 func (s *State) View(c *ui.Context) {

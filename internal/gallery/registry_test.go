@@ -1,0 +1,107 @@
+package gallery
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Record rendered compatibility before and after structural changes. This is
+// evidence of preserved output, never acceptance of the rejected visual design.
+func TestRegistryRenderEvidence(t *testing.T) {
+	dir := os.Getenv("MILA_REGISTRY_EVIDENCE")
+	if dir == "" {
+		t.Skip("explicit structural comparison only")
+	}
+	results := map[string]string{}
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{1440, 1180, 768, 390} {
+			for _, page := range []int{1, 2, 5, 8, 10, 18, 20, 24, 45, 62, 65, 84} {
+				s := New()
+				s.ComponentsOnly = true
+				s.Dark = dark
+				s.Page = page
+				tt := ui.NewTester(s.View, width, 844)
+				key := fmt.Sprintf("page-%02d-width-%d-dark-%v", page, width, dark)
+				img := tt.Image()
+				results[key] = fmt.Sprintf("%x", sha256.Sum256(img.Pix))
+				if !dark && (width == 1440 || width == 390) && (page == 2 || page == 45) {
+					f, err := os.Create(filepath.Join(dir, key+".png"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					err = png.Encode(f, img)
+					closeErr := f.Close()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if closeErr != nil {
+						t.Fatal(closeErr)
+					}
+				}
+				s.Close()
+			}
+		}
+	}
+	raw, err := json.MarshalIndent(results, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pixels.json"), append(raw, '\n'), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRegistryIdentityAndCompatibility(t *testing.T) {
+	ids := map[string]bool{}
+	indices := map[int]bool{}
+	for _, entry := range Catalog() {
+		if entry.ID == "" || ids[entry.ID] || indices[entry.Index] {
+			t.Fatalf("duplicate/empty registration: %s %d", entry.ID, entry.Index)
+		}
+		ids[entry.ID] = true
+		indices[entry.Index] = true
+		if entry.Purpose == "" || entry.Doc == "" || entry.ShortName == "" || entry.render == nil {
+			t.Fatalf("incomplete registration %s", entry.ID)
+		}
+		if entry.Measure > MeasureWide || entry.frame > insetFrame {
+			t.Fatalf("invalid frame/measure %s", entry.ID)
+		}
+		s := New()
+		s.RestoreBrowserLocation("#components/" + entry.ID)
+		if s.Mode != "" || s.Page != entry.Index {
+			t.Fatalf("stable ID route %s", entry.ID)
+		}
+		s.RestoreBrowserLocation(fmt.Sprintf("#components/%d", entry.Index))
+		if s.Mode != "" || s.Page != entry.Index {
+			t.Fatal("legacy route changed")
+		}
+		s.Close()
+	}
+	for i := 0; i < PageCount(); i++ {
+		if !indices[i] {
+			t.Fatalf("missing legacy page %d", i)
+		}
+	}
+	// Registration source order is not the public numeric identity or routing.
+	original := append([]CatalogEntry(nil), catalogEntries...)
+	expected := map[int]string{}
+	for _, entry := range original {
+		expected[entry.Index] = entry.ID
+	}
+	defer func() { catalogEntries = original }()
+	for i, j := 0, len(catalogEntries)-1; i < j; i, j = i+1, j-1 {
+		catalogEntries[i], catalogEntries[j] = catalogEntries[j], catalogEntries[i]
+	}
+	for i, e := range Catalog() {
+		if e.Index != i || catalogEntry(i).ID != expected[i] {
+			t.Fatal("physical row order changed routing")
+		}
+	}
+}

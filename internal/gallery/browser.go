@@ -55,7 +55,14 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 	page := -1
 	if n, found := strings.CutPrefix(u.Path, "components/"); found {
 		parsed, err := strconv.Atoi(n)
-		if err != nil || parsed < 0 || parsed >= PageCount() {
+		if err != nil {
+			entry, ok := LookupCatalogID(n)
+			if !ok {
+				return
+			}
+			parsed = entry.Index
+		}
+		if parsed < 0 || parsed >= PageCount() {
 			return
 		}
 		page = parsed

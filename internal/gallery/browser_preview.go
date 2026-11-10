@@ -11,13 +11,7 @@ import (
 //go:embed preview-assets
 var browserPreviewFiles embed.FS
 
-func liveBrowserPreview(page int) bool {
-	switch page {
-	case 0, 1, 2, 4, 6, 16, 17:
-		return true
-	}
-	return false
-}
+func liveBrowserPreview(page int) bool { return catalogEntry(page).LivePreview }
 
 // Only small primitives run in directory cards. Complex consumers are rendered
 // once as explicit static excerpts; their original body runs on selection only.

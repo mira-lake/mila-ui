@@ -9,17 +9,21 @@ const (
 	settingsExampleMeasure float32 = 840
 )
 
+// MeasureKind records the responsibility of the example's viewport.
+type MeasureKind uint8
+
+const (
+	MeasureReading MeasureKind = iota
+	MeasureForm
+	MeasureWide
+)
+
 func componentViewportWidth(page int, available, padding float32) float32 {
 	available = max(0, available)
-	switch {
-	case page >= 65 && page <= 70, page >= 74 && page <= 82:
+	switch catalogEntry(page).Measure {
+	case MeasureForm:
 		return min(available, settingsExampleMeasure+2*padding)
-	case page == 12, page == 14, page == 24, page == 25,
-		page == 44, page == 45, page == 48, page == 51, page == 52,
-		page == 57, page >= 62 && page <= 64, page >= 71 && page <= 73,
-		page == 83, page == 84:
-		// Split/editor surfaces, dense tables, reports and terminals need room
-		// to inspect data or compare panes rather than a prose/form measure.
+	case MeasureWide:
 		return available
 	default:
 		return min(available, exampleMeasure+2*padding)

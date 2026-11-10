@@ -115,7 +115,10 @@ func New() *State {
 	return s
 }
 
-var pageNames = []string{"主题与尺度", "按钮与动作组", "文本与正文", "数字与只写密钥", "选择与保存", "搜索选择", "分段与过滤", "页签导航", "菜单与子菜单", "提示与交互浮层", "弹窗与侧抽屉", "独立披露与面板头部", "分栏与恢复", "列表与查询分页", "数据表与完整字段", "层级树与文件行", "徽标与绑定键", "度量组成与进度", "Working与原轮结算", "加载空错与局部反馈", "Markdown与源码阅读", "代码与独立复制", "JSON与精确原文", "媒体与正文可用性", "设置目录与定位", "条件与高级设置", "日期与可取消过滤", "明确时间范围", "普通报告周期", "项目与会话导航", "行对象菜单与确认", "名称前缀与表情", "服务器目录与位置", "程序与准备选择", "归档、导出与分项结果", "附件与图片预览", "问题待答卡", "任务列表与四类详情", "工具与公开思考详情", "原生终轮错误", "命令、文件与权限审批", "表单、链接与不支持请求", "统计显示偏好", "上下文容量与分类", "计划阅读与提案审阅", "完整上下文阅读器", "持续目标与等待提示", "原轮即时回顾", "独立侧聊与来源", "执行环境", "消息、过程与原轮末", "历史阅读与真实最新", "轮次与章节目录", "每次独立原位压缩", "待发队列与整组操作", "原生队列与会话偏好", "一般请求与完成态阅读", "文件树与版本化正文", "完整任务面板", "运行总览与资源归属", "异常收件箱与出口结果", "后台操作与本窗反馈", "Git仓库与改动", "Git连续差异阅读", "Git提交记录", "常规设置 N01", "外观与字体 N02", "对话与输入 N03", "快捷键 N04", "通知 N05", "会话文件Git N06—08", "Token报告与年度活动", "Agent与共享资源", "受管资源库", "工作区 N12", "存储 N13", "数据访问与远程 N14—15", "检测与关于 N16", "程序与共享图标", "原生账号与登录阶段", "原生固定配置与稳定默认", "CLI原生五类资源与直通", "工作台插件与记忆同步", "命令结果与独立原文", "同会话CLI与独立Shell"}
+// pageNames is a derived compatibility view for the original demo bodies.
+var pageNames []string
+
+func init() { pageNames = legacyPageNames() }
 
 // PageCount reports the available entries for command-line navigation.
 func PageCount() int { return len(pageNames) }
@@ -212,202 +215,24 @@ func (s *State) componentView(c *ui.Context) {
 
 // componentBody retains the original interactive example under the showcase shell.
 func (s *State) componentBody(c *ui.Context, viewportWidth, pad float32, narrow bool) {
-	p := mila.Colors(s.Dark)
-	contentWidth := max(float32(0), viewportWidth-2*pad)
+	entry := catalogEntry(s.Page)
+	size := demoSize{viewportWidth, max(float32(0), viewportWidth-2*pad), pad, narrow}
 	c.Key(fmt.Sprint("page", s.Page))
 	var container ui.Element
-	if (s.Page < 24 || s.Page >= 26) && s.Page != 44 && s.Page != 45 && s.Page != 48 && s.Page != 51 && s.Page != 52 && (s.Page < 58 || (s.Page >= 62 && s.Page <= 64)) {
+	if entry.frame == scrollFrame {
 		container = ui.Scroll(c).TrackScroll(&s.Scroll[s.Page]).Grow(1).MinWidth(0).Padding(pad).Gap(28)
 	} else {
 		container = ui.Column(c).Grow(1).MinWidth(0).MinHeight(0)
 	}
-	container.MaxWidth(viewportWidth)
-	container.Children(func() {
-		if (s.Page >= 58 && s.Page <= 61) || s.Page >= 65 {
-			available := contentWidth
-			ui.Column(c).Fill().Padding(pad).Children(func() {
-				switch s.Page {
-				case 58:
-					s.TaskPanel.view(c, available)
-				case 59:
-					s.Runtime.View(c)
-				case 60:
-					s.Notifications.View(c)
-				case 61:
-					s.OperationFeedback.View(c)
-				case 65:
-					s.SettingsGeneral.Host.Width = available - 40
-					s.SettingsGeneral.View(c)
-				case 66:
-					s.SettingsAppearance.Host.Width = available - 40
-					s.SettingsAppearance.View(c)
-				case 67:
-					s.SettingsChat.Host.Width = available - 40
-					s.SettingsChat.View(c)
-				case 68:
-					s.SettingsShortcuts.Width = available - 40
-					s.SettingsShortcuts.View(c)
-				case 69:
-					s.SettingsNotifications.Host.Width = available - 40
-					s.SettingsNotifications.View(c)
-				case 70:
-					s.SettingsSessionsFilesGit.Host.Width = available - 40
-					s.SettingsSessionsFilesGit.View(c)
-				case 71:
-					s.Usage.Appearance = s.Appearance
-					s.Usage.View(c)
-				case 72:
-					s.ManagedAgents.Appearance = s.Appearance
-					s.ManagedAgents.View(c)
-				case 73:
-					s.ManagedResources.View(c)
-				case 74:
-					s.SettingsWorkspace.Host.Width = available - 40
-					s.SettingsWorkspace.View(c)
-				case 75:
-					s.SettingsStorage.Host.Width = available - 40
-					s.SettingsStorage.View(c)
-				case 76:
-					s.SettingsAccess.Host.Width = available - 40
-					s.SettingsAccess.View(c)
-				case 77:
-					s.SettingsAbout.Host.Width = available - 40
-					s.SettingsAbout.Appearance = s.Appearance
-					s.SettingsAbout.View(c)
-				case 78:
-					s.SettingsPrograms.Host.Width = available - 40
-					s.SettingsPrograms.View(c)
-				case 79:
-					s.SettingsAccounts.Host.Width = available - 40
-					s.SettingsAccounts.View(c)
-				case 80:
-					s.SettingsNativeConfig.Host.Width = available - 40
-					s.SettingsNativeConfig.View(c)
-				case 81:
-					s.SettingsNativeResources.Host.Width = available - 40
-					s.SettingsNativeResources.View(c)
-				case 82:
-					s.SettingsPluginsSync.Host.Width = available - 40
-					s.SettingsPluginsSync.View(c)
-				case 83:
-					ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().TrackScroll(&s.Scroll[83]).Children(func() { s.CommandOutput.View(c) })
-				case 84:
-					s.Terminal.View(c)
-				}
-			})
+	container.MaxWidth(viewportWidth).Children(func() {
+		if entry.frame == insetFrame {
+			ui.Column(c).Fill().Padding(pad).Children(func() { entry.render(s, c, size) })
 			return
 		}
-		if s.Page == 51 || s.Page == 52 {
-			ui.Column(c).Fill().Padding(pad).Children(func() {
-				if s.Page == 51 {
-					s.MessageHistory.View(c)
-				} else {
-					s.Chapters.View(c)
-				}
-			})
-			return
+		entry.render(s, c, size)
+		if entry.frame == scrollFrame {
+			text(c, "mila-ui · MyGo 0.8.3 · 本地组件示例", 12, mila.Colors(s.Dark).Tertiary)
 		}
-		if s.Page == 48 {
-			ui.Column(c).Fill().Padding(pad).Children(func() { s.Sidechat.View(c) })
-			return
-		}
-		if s.Page == 45 {
-			ui.Column(c).Fill().Padding(pad).Children(func() { s.ContextReader.View(c) })
-			return
-		}
-		if s.Page == 44 {
-			ui.Column(c).Fill().Padding(pad).Children(func() { s.Proposal.View(c) })
-			return
-		}
-		if s.Page >= 24 && s.Page <= 25 {
-			s.settings(c, viewportWidth, narrow)
-			return
-		}
-		if s.Page == 62 {
-			s.GitPanel.View(c)
-		} else if s.Page == 63 {
-			s.GitDiff.Appearance = s.Appearance
-			s.GitDiff.View(c)
-		} else if s.Page == 64 {
-			s.GitHistory.Appearance = s.Appearance
-			s.GitHistory.View(c)
-		} else if s.Page == 57 {
-			s.Files.View(c)
-		} else if s.Page == 50 {
-			s.MessageFlow.View(c)
-		} else if s.Page == 53 {
-			s.Compression.View(c)
-		} else if s.Page == 54 {
-			s.PendingQueue.View(c)
-		} else if s.Page == 55 {
-			s.NativeQueue.View(c)
-		} else if s.Page == 56 {
-			s.RequestReader.View(c)
-		} else if s.Page == 46 {
-			s.Goals.View(c)
-		} else if s.Page == 47 {
-			s.Recaps.View(c)
-		} else if s.Page == 49 {
-			s.Environment.View(c)
-		} else if s.Page == 43 {
-			s.contextCapacity(c)
-		} else if s.Page == 42 {
-			s.statisticsPreferences(c)
-		} else if s.Page == 41 {
-			s.elicitation(c)
-		} else if s.Page == 40 {
-			s.approvals(c)
-		} else if s.Page == 39 {
-			s.roundError(c)
-		} else if s.Page == 38 {
-			s.activity(c)
-		} else if s.Page == 37 {
-			s.tasks(c)
-		} else if s.Page == 36 {
-			s.questions(c)
-		} else if s.Page == 35 {
-			s.media(c)
-		} else if s.Page == 34 {
-			s.archive(c)
-			s.export(c)
-		} else if s.Page == 33 {
-			s.preparation(c, contentWidth < 720)
-		} else if s.Page == 32 {
-			s.directory(c)
-		} else if s.Page == 31 {
-			s.nameEditing(c)
-		} else if s.Page >= 29 {
-			s.sessions(c)
-		} else if s.Page >= 26 {
-			s.dates(c)
-		} else if s.Page == 0 {
-			s.foundation(c)
-		} else if s.Page == 1 {
-			s.buttons(c)
-		} else if s.Page < 5 {
-			s.fields(c, contentWidth < 640)
-		} else if s.Page < 9 {
-			s.navigation(c)
-		} else if s.Page >= 20 {
-			s.reading(c)
-		} else if s.Page >= 16 {
-			if s.Page == 18 {
-				s.workingMetrics(c)
-				s.status(c)
-				s.sessionStatistics(c)
-			} else {
-				s.status(c)
-			}
-		} else if s.Page == 15 {
-			s.fileTree(c)
-		} else if s.Page >= 13 {
-			s.collections(c)
-		} else if s.Page == 12 {
-			s.splits(c)
-		} else {
-			s.overlays(c)
-		}
-		text(c, "mila-ui · MyGo 0.8.3 · 本地组件示例", 12, p.Tertiary)
 	})
 }
 
