@@ -9,10 +9,10 @@ import (
 )
 
 type sidebarExample struct {
-	Selected       string
-	Basic, Reading bool
-	Changes        int
-	WithIcons      bool
+	Selected                string
+	Basic, Reading, Buttons bool
+	Changes                 int
+	WithIcons               bool
 }
 
 type sidebarDemo struct {
@@ -36,8 +36,8 @@ var sidebarIcons = func() []*ui.SVG {
 	return icons
 }()
 
-func (s *State) sidebar(c *ui.Context, width float32) {
-	for _, section := range s.sidebarSections() {
+func (s *State) sidebar(c *ui.Context, width float32, withIcons bool) {
+	for _, section := range s.sidebarSections(withIcons) {
 		c.Key(section.ID)
 		ui.Column(c).FillWidth().Gap(14).Children(func() {
 			ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
@@ -48,7 +48,7 @@ func (s *State) sidebar(c *ui.Context, width float32) {
 
 func sidebarOptions(d *sidebarExample, extended bool) mila.SidebarOptions {
 	if d.Selected == "" {
-		d.Selected, d.Basic, d.Reading, d.WithIcons = "buttons", true, true, extended
+		d.Selected, d.Basic, d.Reading, d.Buttons, d.WithIcons = "buttons", true, true, true, extended
 	}
 	icon := func(i int) *ui.SVG {
 		if d.WithIcons {
@@ -59,9 +59,11 @@ func sidebarOptions(d *sidebarExample, extended bool) mila.SidebarOptions {
 	o := mila.SidebarOptions{
 		Label: "侧栏示例",
 		Items: []mila.SidebarEntry{{ID: "overview", Label: "全部组件", Icon: icon(0)}},
-		Groups: []mila.SidebarGroup{{ID: "basic", Label: "基础控件", Open: &d.Basic, Entries: []mila.SidebarEntry{
-			{ID: "buttons", Label: "按钮与动作", Icon: icon(1)},
-			{ID: "fields", Label: "文本输入", Icon: icon(2)},
+		Groups: []mila.SidebarGroup{{ID: "basic", Label: "基础控件", Open: &d.Basic, Groups: []mila.SidebarGroup{
+			{ID: "actions", Label: "按钮", Open: &d.Buttons, Entries: []mila.SidebarEntry{
+				{ID: "buttons", Label: "文字按钮", Icon: icon(1)},
+				{ID: "fields", Label: "图文按钮", Icon: icon(2)},
+			}},
 		}}},
 		Select: func(string) { d.Changes++ },
 	}
@@ -74,28 +76,31 @@ func sidebarOptions(d *sidebarExample, extended bool) mila.SidebarOptions {
 	return o
 }
 
-func (s *State) sidebarSections() []documentSection {
-	return []documentSection{
-		{ID: "basic", Title: "基础用法", Body: func(c *ui.Context, width float32) {
+func (s *State) sidebarSections(withIcons bool) []documentSection {
+	id, title, label, height := "basic", "三级分组", "基础侧栏示例", 352
+	if withIcons {
+		id, title, label, height = "icons", "图标版本", "图标侧栏示例", 480
+	}
+	sections := []documentSection{
+		{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
 			d := &s.Sidebar.Text
-			o := sidebarOptions(d, false)
-			o.Label = "基础侧栏示例"
-			s.documentExample(c, documentExampleOptions{ID: "sidebar-basic", Label: "基础用法", Code: sidebarCode(o, 260), Preview: func() {
+			if withIcons {
+				d = &s.Sidebar.sidebarExample
+			}
+			o := sidebarOptions(d, withIcons)
+			o.Label = label
+			if withIcons {
+				ui.Text(c, "同一列线图标辅助辨认；分组、子组与条目各有清楚层级。").FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
+			}
+			example := documentExampleOptions{ID: "sidebar-" + id, Label: title, Code: sidebarCode(o, height), Preview: func() {
 				ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					mila.Sidebar(c, &d.Selected, o).Width(min(float32(280), max(float32(0), width-48))).Height(260)
+					mila.Sidebar(c, &d.Selected, o).Width(min(float32(280), max(float32(0), width-48))).Height(float32(height))
 				})
-			}})
-		}},
-		{ID: "icons", Title: "图标版本", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, "用同一列线图标辅助识别；选中时图标与文字一起强调。").FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
-			d := &s.Sidebar.sidebarExample
-			o := sidebarOptions(d, true)
-			o.Label = "图标侧栏示例"
-			s.documentExample(c, documentExampleOptions{ID: "sidebar-icons", Label: "图标版本", Code: sidebarCode(o, 384), Preview: func() {
-				ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					mila.Sidebar(c, &d.Selected, o).Width(min(float32(280), max(float32(0), width-48))).Height(384)
-				})
-			}, Settings: func() { ui.Checkbox(c, &d.WithIcons, "显示图标") }})
+			}}
+			if withIcons {
+				example.Settings = func() { ui.Checkbox(c, &d.WithIcons, "显示图标") }
+			}
+			s.documentExample(c, example)
 		}},
 		{ID: "selection", Title: "分组与选择", Body: func(c *ui.Context, width float32) {
 			ui.Text(c, "点击组标题只展开或收起该组；点击条目才切换当前目的地。").FontSize(mila.FontBody).LineHeight(1.6)
@@ -115,7 +120,7 @@ func (s *State) sidebarSections() []documentSection {
 			for _, row := range [][2]string{
 				{"selected · *string", "当前条目的稳定 ID；宿主持有并持续复用。"},
 				{"SidebarEntry", "ID、Label 与可选装饰 Icon；条目 ID 在整栏唯一。"},
-				{"SidebarGroup", "ID、Label、Entries；Open 指向宿主持有的开关，nil 表示始终展开。"},
+				{"SidebarGroup", "ID、Label、Entries 与嵌套 Groups；各层 Open 指向宿主开关，nil 表示始终展开。"},
 				{"SidebarOptions", "Label 提供可访问名称，Items 与 Groups 提供目的地；Select 接收新选择的 ID。"},
 			} {
 				ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
@@ -125,6 +130,7 @@ func (s *State) sidebarSections() []documentSection {
 			}
 		}},
 	}
+	return sections
 }
 
 // The preview and its usage share the same entry/group data. Demo settings and
@@ -137,24 +143,54 @@ func sidebarCode(o mila.SidebarOptions, height int) string {
 		out.WriteString("// icons contains the host's loaded SVG assets.\n")
 	}
 	fmt.Fprintf(&out, "mila.Sidebar(c, &selected, mila.SidebarOptions{\n    Label: %q,\n    Items: []mila.SidebarEntry{\n", o.Label)
-	entry := func(e mila.SidebarEntry) {
-		fmt.Fprintf(&out, "        {ID: %q, Label: %q", e.ID, e.Label)
+	entry := func(e mila.SidebarEntry, depth int) {
+		fmt.Fprintf(&out, "%s{ID: %q, Label: %q", strings.Repeat("    ", depth), e.ID, e.Label)
 		if e.Icon != nil {
 			fmt.Fprintf(&out, ", Icon: icons[%q]", e.ID)
 		}
 		out.WriteString("},\n")
 	}
 	for _, e := range o.Items {
-		entry(e)
+		entry(e, 2)
 	}
 	out.WriteString("    },\n    Groups: []mila.SidebarGroup{\n")
-	for _, g := range o.Groups {
-		fmt.Fprintf(&out, "        {ID: %q, Label: %q, Open: &%sOpen, Entries: []mila.SidebarEntry{\n", g.ID, g.Label, g.ID)
-		for _, e := range g.Entries {
-			entry(e)
+	var group func(mila.SidebarGroup, int)
+	group = func(g mila.SidebarGroup, depth int) {
+		indent := strings.Repeat("    ", depth)
+		fmt.Fprintf(&out, "%s{ID: %q, Label: %q", indent, g.ID, g.Label)
+		if g.Open != nil {
+			fmt.Fprintf(&out, ", Open: &%sOpen", g.ID)
 		}
-		out.WriteString("        }},\n")
+		out.WriteString(",\n")
+		if len(g.Entries) > 0 {
+			fmt.Fprintf(&out, "%s    Entries: []mila.SidebarEntry{\n", indent)
+			for _, e := range g.Entries {
+				entry(e, depth+2)
+			}
+			fmt.Fprintf(&out, "%s    },\n", indent)
+		}
+		if len(g.Groups) > 0 {
+			fmt.Fprintf(&out, "%s    Groups: []mila.SidebarGroup{\n", indent)
+			for _, child := range g.Groups {
+				group(child, depth+2)
+			}
+			fmt.Fprintf(&out, "%s    },\n", indent)
+		}
+		fmt.Fprintf(&out, "%s},\n", indent)
+	}
+	for _, g := range o.Groups {
+		group(g, 2)
 	}
 	fmt.Fprintf(&out, "    },\n    Select: navigate, // optional host action\n}).Width(min(float32(280), availableWidth)).Height(%d)", height)
 	return out.String()
+}
+
+func sidebarCatalogEntry(index int, id, name string, withIcons bool) CatalogEntry {
+	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name,
+		NavigationGroup: "基础控件", NavigationModule: "分组侧栏", Category: "导航与组织",
+		Purpose: "按大组、控件类型、具体形态三级浏览目的地，保留原生选择与展开状态。",
+		Doc:     "docs/sidebar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		render:   func(s *State, c *ui.Context, d demoSize) { s.sidebar(c, d.ContentWidth, withIcons) },
+		sections: func(s *State) []documentSection { return s.sidebarSections(withIcons) },
+	}
 }

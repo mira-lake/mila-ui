@@ -15,7 +15,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/sidebar-navigation")
+			s.RestoreBrowserLocation("#components/sidebar-icons")
 			var heading, viewport ui.Rect
 			tt := ui.NewTester(func(c *ui.Context) {
 				s.View(c)
@@ -48,7 +48,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			}
 			mustClick(t, tt, "代码展示")
 			mustClick(t, tt, "显示图标")
-			if s.Sidebar.Selected != "code" || s.Sidebar.Text.Selected != "buttons" || tt.HasText("icons[") {
+			if s.Sidebar.Selected != "code" || s.Sidebar.Text.Selected != "" || tt.HasText("icons[") {
 				t.Fatal("variant state leaked or its matching usage did not update")
 			}
 			if tt.HasText("已切换") || tt.HasText("用法节选") {
@@ -58,7 +58,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			if d.Active != "api" {
 				t.Fatal("API target does not match current page section")
 			}
-			jump("基础用法")
+			jump("图标版本")
 			tt.Scroll(viewport.X+viewport.W-8, viewport.Y+100, 0, 10000)
 			tt.Frame()
 			tt.Frame()

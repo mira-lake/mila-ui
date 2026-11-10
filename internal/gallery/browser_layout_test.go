@@ -21,8 +21,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	if !s.Browser.NavigationOpen {
 		t.Fatal("navigation did not open")
 	}
-	// Collapse the expanded new foundation before choosing the retained group.
-	mustClick(t, tt, "基础控件")
+	// The active retained family opens without unrelated foundation modules.
 	mustClick(t, tt, browserName(catalogEntry(1)))
 	if s.Browser.NavigationOpen || s.Page != 1 || s.Mode != "" {
 		t.Fatal("navigation did not select and dismiss")
@@ -95,7 +94,7 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/sidebar-navigation")
+	s.RestoreBrowserLocation("#components/sidebar-icons")
 	tt := ui.NewTester(s.View, 390, 844)
 	mustClick(t, tt, "本页目录")
 	mustClick(t, tt, "跳转到图标版本")
@@ -104,7 +103,7 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	mustClick(t, tt, "代码展示")
 	for range 2 {
 		mustClick(t, tt, "显示图标")
-		if s.Sidebar.Selected != "code" || s.Sidebar.Changes != 1 || !s.Sidebar.Basic || !s.Sidebar.Reading || s.Page != 85 {
+		if s.Sidebar.Selected != "code" || s.Sidebar.Changes != 1 || !s.Sidebar.Basic || !s.Sidebar.Reading || s.Page != 95 {
 			t.Fatal("icon presentation changed navigation, disclosure or callback count")
 		}
 	}

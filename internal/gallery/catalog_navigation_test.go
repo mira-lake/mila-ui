@@ -26,8 +26,8 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 		t.Fatal("navigation lost an existing example")
 	}
 	entries := browserMatches("导航", "基础控件")
-	if len(entries) != 1 || entries[0].ID != "sidebar-navigation" || entries[0].Legacy {
-		t.Fatal("the new sidebar is missing from foundation navigation")
+	if len(entries) != 2 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[0].Legacy || entries[1].Legacy {
+		t.Fatal("the two sidebar forms are missing from foundation navigation")
 	}
 	if navigationGroup(CatalogEntry{NavigationGroup: "unknown"}) != pendingGroup {
 		t.Fatal("unmapped work disappeared instead of entering the holding group")
@@ -37,7 +37,7 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	}
 	ordered := []CatalogEntry{
 		{ID: "navigation", Index: 0, NavigationGroup: "基础控件", NavigationModule: "导航"},
-		{ID: "buttons", Index: 99, NavigationGroup: "基础控件", NavigationModule: "按钮与动作"},
+		{ID: "buttons", Index: 99, NavigationGroup: "基础控件", NavigationModule: "按钮"},
 		{ID: "retained", Index: 1, Legacy: true},
 	}
 	sortNavigationEntries(ordered)

@@ -22,6 +22,7 @@ type browserState struct {
 	PreviewChecked            bool
 	PreviewSegment            int
 	PreviewSidebarID          string
+	PreviewSidebarIconID      string
 	Images                    map[int]ui.ImageSource
 	ImageDark                 bool
 	History                   []string
@@ -105,6 +106,26 @@ func (s *State) ConfigureBrowserNavigation(navigate func(string, bool), goHistor
 
 func (s *State) expandGroup(group string) {
 	*s.browserGroupOpen(group) = true
+	entry := catalogEntry(s.Page)
+	if group != pendingGroup && group == navigationGroup(entry) && entry.NavigationModule != "" {
+		*s.browserModuleOpen(group, entry.NavigationModule) = true
+	}
+}
+
+func (s *State) browserModuleOpen(group, module string) *bool {
+	key := group + "/" + module
+	if s.Browser.Expanded == nil {
+		s.Browser.Expanded = make(map[string]*bool)
+	}
+	if s.Browser.Expanded[key] == nil {
+		open := module == catalogEntry(s.Page).NavigationModule
+		if s.Mode == "catalog" {
+			entries := browserMatches("", group)
+			open = len(entries) > 0 && entries[0].NavigationModule == module
+		}
+		s.Browser.Expanded[key] = &open
+	}
+	return s.Browser.Expanded[key]
 }
 
 func (s *State) browserGroupOpen(group string) *bool {
@@ -112,7 +133,10 @@ func (s *State) browserGroupOpen(group string) *bool {
 		s.Browser.Expanded = make(map[string]*bool)
 	}
 	if s.Browser.Expanded[group] == nil {
-		open := group == browserGroups[0] || group == browserGroup(s.Page)
+		open := group == browserGroup(s.Page)
+		if s.Mode == "catalog" {
+			open = group == browserGroups[0]
+		}
 		s.Browser.Expanded[group] = &open
 	}
 	return s.Browser.Expanded[group]
@@ -336,8 +360,25 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		if s.Query != "" {
 			g.Open = nil
 		}
-		for _, e := range entries {
-			g.Entries = append(g.Entries, mila.SidebarEntry{ID: e.ID, Label: browserName(e)})
+		if group == pendingGroup {
+			for _, e := range entries {
+				g.Entries = append(g.Entries, mila.SidebarEntry{ID: e.ID, Label: browserName(e)})
+			}
+		} else {
+			for _, module := range navigationModules[group] {
+				child := mila.SidebarGroup{ID: module, Label: module, Open: s.browserModuleOpen(group, module)}
+				if s.Query != "" {
+					child.Open = nil
+				}
+				for _, e := range entries {
+					if e.NavigationModule == module {
+						child.Entries = append(child.Entries, mila.SidebarEntry{ID: e.ID, Label: browserName(e)})
+					}
+				}
+				if len(child.Entries) > 0 {
+					g.Groups = append(g.Groups, child)
+				}
+			}
 		}
 		groups = append(groups, g)
 	}

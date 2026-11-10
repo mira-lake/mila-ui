@@ -1,11 +1,70 @@
 package mila_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 )
+
+func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+			selected, outer, inner, changes := "text", true, true, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(dark))
+				mila.Sidebar(c, &selected, mila.SidebarOptions{
+					Label: "Nested navigation",
+					Items: []mila.SidebarEntry{{ID: "all", Label: "All"}},
+					Groups: []mila.SidebarGroup{{ID: "foundation", Label: "Foundation", Open: &outer,
+						Groups: []mila.SidebarGroup{{ID: "buttons", Label: "Buttons", Open: &inner,
+							Entries: []mila.SidebarEntry{{ID: "text", Label: "Text button"}, {ID: "icon", Label: "Icon button"}}}},
+					}},
+					Select: func(string) { changes++ },
+				}).Width(280).Height(440)
+			}, 390, 500)
+			root, _ := tt.Find("Foundation")
+			module, _ := tt.Find("Buttons")
+			leaf, _ := tt.Find("Text button")
+			if !(root.X < module.X && module.X < leaf.X) {
+				t.Fatalf("levels have no progressive indent: %v / %v / %v", root, module, leaf)
+			}
+			if err := tt.Click("Buttons"); err != nil {
+				t.Fatal(err)
+			}
+			if inner || !outer || selected != "text" || changes != 0 {
+				t.Fatal("folding a subgroup navigated or changed its parent")
+			}
+			if err := tt.Click("Foundation"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Foundation"); err != nil {
+				t.Fatal(err)
+			}
+			if inner || selected != "text" || changes != 0 {
+				t.Fatal("reopening parent reset subgroup state")
+			}
+			if err := tt.Click("Buttons"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Text button"); err != nil {
+				t.Fatal(err)
+			}
+			if changes != 0 {
+				t.Fatal("selecting current leaf dispatched again")
+			}
+			tt.Key(0, ui.KeyDown)
+			if selected != "icon" || changes != 1 {
+				t.Fatal("native keys did not traverse nested leaves")
+			}
+			tt.Key(0, ui.KeyHome)
+			if selected != "all" || changes != 2 {
+				t.Fatal("nested sidebar stopped acting as one native navigation list")
+			}
+		})
+	}
+}
 
 func TestSidebarNativeSelectionAndDisclosure(t *testing.T) {
 	glyph := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="14" rx="2"/></svg>`))

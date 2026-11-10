@@ -3,15 +3,18 @@
 package gallery
 
 var browserUsage = map[string]string{
-	"docs/sidebar.md": `// Persistent host state: selected string, basicOpen bool.
+	"docs/sidebar.md": `// Persistent host state: selected string; basicOpen and buttonsOpen bools.
 mila.Sidebar(c, &selected, mila.SidebarOptions{
     Label: "Components",
     Groups: []mila.SidebarGroup{{
-        ID: "basic", Label: "Basics", Open: &basicOpen,
-        Entries: []mila.SidebarEntry{
-            {ID: "buttons", Label: "Buttons"},
-            {ID: "fields", Label: "Fields"},
-        },
+        ID: "basic", Label: "Foundation", Open: &basicOpen,
+        Groups: []mila.SidebarGroup{{
+            ID: "buttons", Label: "Buttons", Open: &buttonsOpen,
+            Entries: []mila.SidebarEntry{
+                {ID: "text", Label: "Text button"},
+                {ID: "icon", Label: "Icon button"},
+            },
+        }},
     }},
     Select: navigate,
 }).Width(240).Height(500)`,

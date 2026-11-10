@@ -43,7 +43,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
-	if !e.Legacy && e.NavigationModule == "按钮与动作" {
+	if !e.Legacy && e.NavigationModule == "按钮" {
 		s.buttonFamilyPreview(c, e.ID)
 		return
 	}
@@ -91,10 +91,16 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 				ui.Text(c, "64%").FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			ui.Progress(c, .64).FillWidth().Label("示例完成进度")
-		case 85:
-			mila.Sidebar(c, &b.PreviewSidebarID, mila.SidebarOptions{
+		case 85, 95:
+			selected := &b.PreviewSidebarID
+			var first, second *ui.SVG
+			if e.Index == 95 {
+				selected = &b.PreviewSidebarIconID
+				first, second = sidebarIcons[0], sidebarIcons[1]
+			}
+			mila.Sidebar(c, selected, mila.SidebarOptions{
 				Label: "侧栏预览",
-				Items: []mila.SidebarEntry{{ID: "overview", Label: "概览", Icon: sidebarIcons[0]}, {ID: "components", Label: "组件", Icon: sidebarIcons[1]}},
+				Items: []mila.SidebarEntry{{ID: "overview", Label: "概览", Icon: first}, {ID: "components", Label: "组件", Icon: second}},
 			}).FillWidth().Height(152)
 		}
 	})

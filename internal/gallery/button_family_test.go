@@ -15,7 +15,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 	firstAction := map[string]string{"button": "保存", "button-icon-text": "添加项目", "button-icon": "复制示例", "button-toggle": "Fast", "button-mode": "Plan, switch to Build", "button-menu": "操作", "button-split": "导出", "button-loading": "提交", "button-motion": "转动图标"}
 	for _, id := range forms {
 		entry, ok := LookupCatalogID(id)
-		if !ok || entry.Legacy || entry.NavigationModule != "按钮与动作" || entry.sections == nil || !entry.LivePreview {
+		if !ok || entry.Legacy || entry.NavigationModule != "按钮" || entry.sections == nil || !entry.LivePreview {
 			t.Fatalf("missing explicit form: %s", id)
 		}
 		for _, width := range []int{1440, 390} {
