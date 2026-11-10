@@ -76,10 +76,10 @@ func TestGallerySizesAndThemes(t *testing.T) {
 					if err := tt.Click("组件目录"); err != nil {
 						t.Fatal(err)
 					}
-					if err := tt.Click("主题与尺度"); err != nil {
+					if err := tt.Click(catalogLabel(catalogEntry(0), catalogEntry(0).Name)); err != nil {
 						t.Fatal(err)
 					}
-				} else if err := tt.Click("主题与尺度"); err != nil {
+				} else if err := tt.Click(catalogLabel(catalogEntry(0), catalogEntry(0).Name)); err != nil {
 					t.Fatal(err)
 				}
 				if s.Page != 0 {
@@ -90,10 +90,10 @@ func TestGallerySizesAndThemes(t *testing.T) {
 					if err := tt.Click("组件目录"); err != nil {
 						t.Fatal(err)
 					}
-					if err := tt.Click("按钮与动作组"); err != nil {
+					if err := tt.Click(catalogLabel(catalogEntry(1), catalogEntry(1).Name)); err != nil {
 						t.Fatal(err)
 					}
-				} else if err := tt.Click("按钮与动作组"); err != nil {
+				} else if err := tt.Click(catalogLabel(catalogEntry(1), catalogEntry(1).Name)); err != nil {
 					t.Fatal(err)
 				}
 				if !s.Busy {
