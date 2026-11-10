@@ -151,3 +151,46 @@ func BenchmarkActivityRemovedPartReaders(b *testing.B) {
 	b.StopTimer()
 	b.ReportMetric(float64(len(s.partReaders)), "retained-readers")
 }
+
+func BenchmarkSelectFiltering(b *testing.B) {
+	for _, size := range []int{64, 256, 1024} {
+		choices := make([]SelectOption, size)
+		for i := range choices {
+			choices[i] = SelectOption{ID: fmt.Sprint(i), Label: fmt.Sprintf("候选 Candidate %d", i), Description: "A finite provider catalog"}
+		}
+		choices[size-1].Label += " NEEDLE"
+		for _, query := range []string{"", " NEEDLE "} {
+			b.Run(fmt.Sprintf("%d/query=%q", size, query), func(b *testing.B) {
+				b.ReportAllocs()
+				for range b.N {
+					needle := strings.ToLower(strings.TrimSpace(query))
+					matches := 0
+					for _, choice := range choices {
+						if selectMatch(choice, needle) {
+							matches++
+						}
+					}
+					if matches == 0 {
+						b.Fatal("no matching choice")
+					}
+				}
+			})
+		}
+	}
+}
+
+func BenchmarkTextAreaRebuild(b *testing.B) {
+	for _, size := range []int{1024, 64 << 10} {
+		b.Run(fmt.Sprint(size), func(b *testing.B) {
+			value := strings.Repeat("中文 draft line\n", size/len("中文 draft line\n"))
+			tt := benchmarkView(func(c *ui.Context) {
+				TextArea(c, &value, TextAreaOptions{Label: "Draft", MinLines: 3, MaxLines: 8}).FillWidth()
+			})
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				tt.Frame()
+			}
+		})
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // CatalogEntry registers one discoverable form and its retained numeric alias.
@@ -105,9 +106,7 @@ func browserMatches(query, group string) []CatalogEntry {
 	if group == "全部组件" {
 		group = ""
 	}
-	entries := SearchCatalog(query, group)
-	sortNavigationEntries(entries)
-	return entries
+	return searchCatalog(query, group, true)
 }
 
 func sortNavigationEntries(entries []CatalogEntry) {
@@ -127,6 +126,33 @@ func sortNavigationEntries(entries []CatalogEntry) {
 
 // SearchCatalog matches names, uses, categories, documentation and stable indices.
 func SearchCatalog(query, category string) []CatalogEntry {
+	return searchCatalog(query, category, false)
+}
+
+// Registration and embedded translations are immutable for the process. Keep
+// one bounded derived index, not per-query results or retained UI/model state.
+var catalogSearch struct {
+	once       sync.Once
+	numeric    []CatalogEntry
+	navigation []CatalogEntry
+	text       map[string]string
+}
+
+func prepareCatalogSearch() {
+	catalogSearch.once.Do(func() {
+		catalogSearch.numeric = Catalog()
+		catalogSearch.navigation = slices.Clone(catalogSearch.numeric)
+		sortNavigationEntries(catalogSearch.navigation)
+		catalogSearch.text = make(map[string]string, len(catalogSearch.numeric))
+		for _, e := range catalogSearch.numeric {
+			english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose")
+			catalogSearch.text[e.ID] = strings.ToLower(english + " " + fmt.Sprintf("%d %s %s %s %s %s %s %s", e.Index, e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule))
+		}
+	})
+}
+
+func searchCatalog(query, category string, navigation bool) []CatalogEntry {
+	prepareCatalogSearch()
 	// Keep the earlier internal category names as search aliases.
 	aliases := map[string]string{"基础": "基础与动作", "交互": "输入与选择", "布局": "布局与容器", "阅读": "阅读与媒体", "工作台": "Mila 专用组合", "设置": "Mila 专用组合"}
 	if alias, ok := aliases[category]; ok {
@@ -137,19 +163,24 @@ func SearchCatalog(query, category string) []CatalogEntry {
 	for _, group := range browserGroups {
 		navigationFilter = navigationFilter || category == group
 	}
+	entries := catalogSearch.numeric
+	if navigation {
+		entries = catalogSearch.navigation
+	}
+	if len(words) == 0 && (category == "" || category == "全部分类") {
+		return slices.Clone(entries)
+	}
 	var out []CatalogEntry
-	for _, e := range Catalog() {
+	for _, e := range entries {
 		if navigationFilter && navigationGroup(e) != category {
 			continue
 		}
 		if !navigationFilter && category != "" && category != "全部分类" && category != e.Category {
 			continue
 		}
-		english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose")
-		haystack := strings.ToLower(english + " " + fmt.Sprintf("%d %s %s %s %s %s %s %s", e.Index, e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule))
 		match := true
 		for _, word := range words {
-			if !strings.Contains(haystack, word) {
+			if !strings.Contains(catalogSearch.text[e.ID], word) {
 				match = false
 				break
 			}

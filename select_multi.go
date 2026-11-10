@@ -2,6 +2,7 @@ package mila
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/icons"
@@ -99,7 +100,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			group, count := "", 0
 			needle := ""
 			if cb.Filtering() {
-				needle = *query
+				needle = strings.ToLower(strings.TrimSpace(*query))
 			}
 			for _, choice := range choices {
 				if !selectMatch(choice, needle) {

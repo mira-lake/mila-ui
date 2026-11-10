@@ -1,0 +1,90 @@
+package gallery
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestBrowserIdleDoesNotRebuild(t *testing.T) {
+	for _, route := range []string{"#components", "#components?q=保持", "#components/textarea-fixed", "#components/status-indicator", "#components/switch-autosave"} {
+		t.Run(route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation(route)
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+			tt.Advance(time.Second)
+			before := builds
+			tt.Advance(2 * time.Second)
+			if builds != before || tt.FramePending() {
+				t.Fatalf("idle browser keeps rebuilding: %d -> %d, pending=%v", before, builds, tt.FramePending())
+			}
+			// The visited detail remains under a hidden native parent. Its
+			// spinner/timers must not turn returning to the catalog into a loop.
+			s.browserNavigate(-1, "~")
+			tt.Frame()
+			tt.Advance(time.Second)
+			before = builds
+			tt.Advance(2 * time.Second)
+			if builds != before || tt.FramePending() {
+				t.Fatal("hidden detail keeps rebuilding the catalog")
+			}
+		})
+	}
+}
+
+func TestLocalHistoryBranchReleasesDiscardedRoutes(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for _, page := range []int{111, 112, 113, 114} {
+		s.browserNavigate(page, "~")
+	}
+	storage := s.Browser.History
+	s.BrowserBack()
+	s.BrowserBack()
+	s.browserNavigate(115, "~")
+	for _, discarded := range storage[len(s.Browser.History):] {
+		if discarded != "" {
+			t.Fatal("discarded forward route retained by the history backing array")
+		}
+	}
+	s.BrowserForward()
+	if s.Page != 115 {
+		t.Fatal("forward entered a discarded branch")
+	}
+	s.BrowserBack()
+	if s.Page != 112 {
+		t.Fatal("new branch lost its original back destination")
+	}
+}
+
+func TestPlatformHistoryDoesNotRetainDuplicateJournal(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.browserRemember(false)
+	var published string
+	delta := 0
+	s.ConfigureBrowserNavigation(func(location string, replace bool) { published = location }, func(d int) { delta = d })
+	for i := range 1000 {
+		s.Query = fmt.Sprint("query-", i)
+		s.browserNavigate(111+i%2, "~")
+	}
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.Frame()
+	if len(s.Browser.History) != 0 || published != s.BrowserLocation() {
+		t.Fatal("platform navigation retained a duplicate history or lost its current route")
+	}
+	s.BrowserBack()
+	if delta != -1 {
+		t.Fatal("back did not use platform history")
+	}
+	s.BrowserForward()
+	if delta != 1 {
+		t.Fatal("forward did not use platform history")
+	}
+}

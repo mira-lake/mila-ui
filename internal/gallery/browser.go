@@ -103,6 +103,10 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 func (s *State) ConfigureBrowserNavigation(navigate func(string, bool), goHistory func(int)) {
 	s.Browser.Navigate = navigate
 	s.Browser.Go = goHistory
+	if goHistory != nil {
+		s.Browser.History = nil
+		s.Browser.HistoryAt = 0
+	}
 }
 
 func (s *State) expandGroup(group string) {
@@ -166,12 +170,21 @@ func (s *State) browserNavigate(page int, group string) {
 func (s *State) browserRemember(replace bool) {
 	b := &s.Browser
 	loc := s.BrowserLocation()
+	// A platform-owned history is the navigation authority. Keeping an unused
+	// second journal here retains every visited query for the window lifetime.
+	if b.Go != nil {
+		if b.Navigate != nil {
+			b.Navigate(loc, replace)
+		}
+		return
+	}
 	if len(b.History) == 0 {
 		b.History = []string{loc}
 		b.HistoryAt = 0
 	} else if replace {
 		b.History[b.HistoryAt] = loc
 	} else if b.History[b.HistoryAt] != loc {
+		clear(b.History[b.HistoryAt+1:])
 		b.History = append(b.History[:b.HistoryAt+1], loc)
 		b.HistoryAt++
 	}
@@ -223,7 +236,7 @@ func (s *State) browserView(c *ui.Context) {
 	if !narrow {
 		b.NavigationOpen = false
 	}
-	if len(b.History) == 0 {
+	if b.Go == nil && len(b.History) == 0 {
 		b.History = []string{s.BrowserLocation()}
 	}
 	ui.Column(c).Fill().AlignItems(ui.Center).Background(c.Theme().Background).Children(func() {

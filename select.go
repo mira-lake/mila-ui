@@ -115,8 +115,11 @@ func selectStatus(c *ui.Context, o SelectOptions) bool {
 	}
 	return false
 }
-func selectMatch(choice SelectOption, query string) bool {
-	return strings.Contains(strings.ToLower(choice.ID+" "+choice.Label+" "+choice.Group+" "+choice.Description), strings.ToLower(strings.TrimSpace(query)))
+
+// needle is normalized once for the popup, never once per candidate. An open
+// unfiltered menu needs no temporary search strings at all.
+func selectMatch(choice SelectOption, needle string) bool {
+	return needle == "" || strings.Contains(strings.ToLower(choice.ID+" "+choice.Label+" "+choice.Group+" "+choice.Description), needle)
 }
 func selectHeading(c *ui.Context, group string) {
 	ui.Text(c, group).Padding(8, 12, 4).FontSize(FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted).Role(ui.RoleHeading)
