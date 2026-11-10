@@ -70,6 +70,9 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 		if entry.Purpose == "" || entry.Doc == "" || entry.ShortName == "" || entry.render == nil {
 			t.Fatalf("incomplete registration %s", entry.ID)
 		}
+		if filepath.ToSlash(filepath.Dir(entry.Doc)) != "docs" || filepath.Ext(entry.Doc) != ".md" {
+			t.Fatalf("component doc must live flat under docs/<name>.md: %s -> %s", entry.ID, entry.Doc)
+		}
 		if entry.Measure > MeasureWide || entry.frame > insetFrame {
 			t.Fatalf("invalid frame/measure %s", entry.ID)
 		}
