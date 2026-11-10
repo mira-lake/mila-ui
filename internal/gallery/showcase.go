@@ -14,59 +14,29 @@ type CatalogEntry struct {
 	Name, Category, Purpose, Doc string
 }
 
-var catalogCategories = []string{"基础", "布局", "阅读", "交互", "工作台", "设置"}
+var catalogCategories = browserGroups
 
 // Catalog returns independent metadata; indices remain the original -page values.
 func Catalog() []CatalogEntry {
 	entries := make([]CatalogEntry, len(pageNames))
 	for i, name := range pageNames {
-		category, purpose, doc := catalogLocation(i)
-		entries[i] = CatalogEntry{i, name, category, purpose, "docs/" + doc + ".md"}
+		doc := catalogDoc(i)
+		entries[i] = CatalogEntry{i, name, browserGroup(i), browserPurposes[i], "docs/" + doc + ".md"}
 	}
 	return entries
 }
 
-func catalogLocation(i int) (string, string, string) {
-	switch {
-	case i == 0:
-		return "基础", "主题 字体 颜色 深浅 尺度", "foundation"
-	case i == 1:
-		return "基础", "确认 取消 按钮 忙碌 禁用 动作", "buttons"
-	case i <= 4:
-		return "交互", "输入 编辑 表单 保存 密钥 数字 选择", "fields"
-	case i <= 8:
-		return "交互", "搜索 导航 过滤 选择 菜单", "navigation"
-	case i <= 11:
-		return "布局", "浮层 提示 弹窗 抽屉 披露 面板", "panels"
-	case i == 12:
-		return "布局", "分栏 拖动 展开 恢复", "split"
-	case i <= 15:
-		return "布局", "列表 数据表 文件树 查询 分页", "collections"
-	case i == 18:
-		return "工作台", "原轮 Working 用量 结算", "working-metrics"
-	case i <= 19:
-		return "基础", "状态 徽标 快捷键 进度 加载 空 错误", "status"
-	case i <= 23:
-		return "阅读", "Markdown 源码 JSON 原文 复制 媒体", "reading"
-	case i <= 25:
-		return "设置", "设置目录 定位 条件 高级 字段", "settings-layouts"
-	case i <= 28:
-		return "交互", "日期 时间 报告 周期 范围 取消", "dates"
-	}
-	docs := []string{"sessions", "sessions", "name-editing", "directory", "preparation", "archive", "media", "questions", "tasks", "activity", "round-error", "approvals", "elicitation", "statistics-preferences", "context-capacity", "proposal", "context-reader", "goals", "recaps", "sidechat", "environment", "message-flow", "message-history", "chapters", "compression", "pending-queue", "native-queue", "request-reader", "files", "task-panel", "runtime", "notifications", "operation-feedback", "git-panel", "git-diff", "git-history", "settings-general", "settings-appearance", "settings-chat", "settings-shortcuts", "settings-notifications", "settings-session-files-git", "usage-report", "managed-agents", "managed-resources", "settings-workspace", "settings-storage", "settings-access", "settings-about", "settings-programs", "settings-accounts", "settings-native-config", "settings-native-resources", "settings-plugins-sync", "command-output", "terminal-session"}
-	category := "工作台"
-	if i >= 65 && i != 71 && i != 72 && i != 73 && i < 83 {
-		category = "设置"
-	}
-	if i >= 44 && i <= 45 || i >= 50 && i <= 53 || i == 56 || i == 63 || i >= 83 {
-		category = "阅读"
-	}
-	doc := docs[i-29]
-	return category, pageNames[i] + " · 合成资料 · 原对象交互、详情与回执", doc
-}
+var catalogDocs = [...]string{"foundation", "buttons", "fields", "fields", "fields", "navigation", "navigation", "navigation", "navigation", "panels", "panels", "panels", "split", "collections", "collections", "collections", "status", "status", "working-metrics", "status", "reading", "reading", "reading", "reading", "settings-layouts", "settings-layouts", "dates", "dates", "dates", "sessions", "sessions", "name-editing", "directory", "preparation", "archive", "media", "questions", "tasks", "activity", "round-error", "approvals", "elicitation", "statistics-preferences", "context-capacity", "proposal", "context-reader", "goals", "recaps", "sidechat", "environment", "message-flow", "message-history", "chapters", "compression", "pending-queue", "native-queue", "request-reader", "files", "task-panel", "runtime", "notifications", "operation-feedback", "git-panel", "git-diff", "git-history", "settings-general", "settings-appearance", "settings-chat", "settings-shortcuts", "settings-notifications", "settings-session-files-git", "usage-report", "managed-agents", "managed-resources", "settings-workspace", "settings-storage", "settings-access", "settings-about", "settings-programs", "settings-accounts", "settings-native-config", "settings-native-resources", "settings-plugins-sync", "command-output", "terminal-session"}
+
+func catalogDoc(i int) string { return catalogDocs[i] }
 
 // SearchCatalog matches names, uses, categories, documentation and stable indices.
 func SearchCatalog(query, category string) []CatalogEntry {
+	// Keep the earlier internal category names as search aliases.
+	aliases := map[string]string{"基础": "基础与动作", "交互": "输入与选择", "布局": "布局与容器", "阅读": "阅读与媒体", "工作台": "Mila 专用组合", "设置": "Mila 专用组合"}
+	if alias, ok := aliases[category]; ok {
+		category = alias
+	}
 	words := strings.Fields(strings.ToLower(query))
 	var out []CatalogEntry
 	for _, e := range Catalog() {
@@ -112,6 +82,10 @@ func (s *State) View(c *ui.Context) {
 	}
 	s.SettingsAppearance.PreviewAppearance = s.Appearance
 	c.SetTheme(s.Appearance.Theme)
+	if s.ComponentsOnly {
+		s.browserView(c)
+		return
+	}
 	w, h := c.Size()
 	// The fixed host toolbar owns 64 DIP; consumers receive only the remainder.
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {

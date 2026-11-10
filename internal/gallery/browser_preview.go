@@ -1,0 +1,98 @@
+package gallery
+
+import (
+	"embed"
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+//go:embed preview-assets
+var browserPreviewFiles embed.FS
+
+func liveBrowserPreview(page int) bool {
+	switch page {
+	case 0, 1, 2, 4, 6, 16, 17:
+		return true
+	}
+	return false
+}
+
+// Only small primitives run in directory cards. Complex consumers are rendered
+// once as explicit static excerpts; their original body runs on selection only.
+func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
+	b := &s.Browser
+	if !liveBrowserPreview(e.Index) {
+		if b.Images == nil || b.ImageDark != s.Dark {
+			b.Images = make(map[int]ui.ImageSource)
+			b.ImageDark = s.Dark
+		}
+		src := b.Images[e.Index]
+		if src == nil {
+			mode := "light"
+			if s.Dark {
+				mode = "dark"
+			}
+			data, err := browserPreviewFiles.ReadFile(fmt.Sprintf("preview-assets/%s-%02d.png", mode, e.Index))
+			if err == nil {
+				src, err = ui.DecodeImage(data)
+				if err == nil {
+					b.Images[e.Index] = src
+				}
+			}
+		}
+		if src != nil {
+			ui.Image(c, src).FillWidth().Height(152)
+		} else {
+			ui.Text(c, "打开交互示例").FontSize(14).TextColor(c.Theme().TextMuted)
+		}
+		return
+	}
+	ui.Column(c).FillWidth().Gap(14).Children(func() {
+		switch e.Index {
+		case 0:
+			ui.Text(c, "Aa  清楚的层级").FontSize(22).FontWeight(600)
+			ui.Row(c).Gap(8).Children(func() {
+				for _, color := range []ui.Color{c.Theme().Text, mila.Colors(s.Dark).Secondary, mila.Colors(s.Dark).Brand, c.Theme().Accent} {
+					ui.Box(c).Size(38, 26).Radius(6).Background(color)
+				}
+			})
+			ui.Text(c, "标题 / 正文 / 辅助").FontSize(12).TextColor(c.Theme().TextMuted)
+		case 1:
+			mila.ActionGroup(c).Gap(8).Children(func() {
+				action(c, "preview-primary", "主要动作", mila.ButtonStyle{Variant: mila.Primary}, func() { b.PreviewCount++ })
+				action(c, "preview-secondary", "普通动作", mila.ButtonStyle{}, func() { b.PreviewCount++ })
+			})
+			ui.Text(c, fmt.Sprintf("已操作 %d 次", b.PreviewCount)).FontSize(12).TextColor(c.Theme().TextMuted)
+		case 2:
+			ui.Text(c, "项目名称").FontSize(12).TextColor(mila.Colors(s.Dark).Secondary)
+			c.Key("preview-draft")
+			mila.StyleInput(c, ui.TextInput(c, &b.PreviewDraft)).Label("预览项目名称").Placeholder("写下一个名字…").FillWidth()
+		case 4:
+			c.Key("preview-checkbox")
+			ui.Checkbox(c, &b.PreviewChecked, "接收更新提醒")
+			c.Key("preview-toggle")
+			ui.Switch(c, &b.PreviewChecked).Label("更新提醒")
+		case 6:
+			ui.Text(c, "显示方式").FontSize(12).TextColor(c.Theme().TextMuted)
+			c.Key("preview-segment")
+			seg := ui.SegmentedBase(c, &b.PreviewSegment, 2)
+			seg.Track.Gap(4).Children(func() {
+				for i, label := range []string{"列表", "详情"} {
+					mila.StyleChoice(c, seg.Segment(i), b.PreviewSegment == i).Label(label).Children(func() { ui.Text(c, label) })
+				}
+			})
+		case 16:
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { ui.Badge(c, "已观测"); ui.Badge(c, "数量未知") })
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { ui.Text(c, "搜索").FontSize(12); mila.Kbd(c, "⌘ K") })
+		case 17:
+			ui.Row(c).FillWidth().Children(func() {
+				ui.Text(c, "完成进度").FontSize(12)
+				ui.Box(c).Grow(1)
+				ui.Text(c, "64%").FontSize(12).TextColor(c.Theme().TextMuted)
+			})
+			ui.Progress(c, .64).FillWidth().Label("示例完成进度")
+		}
+	})
+}

@@ -157,6 +157,8 @@ func (s *State) Close() {
 	s.RoundError.Unknown.Close()
 	s.Media.Preview.Close()
 	// Release remaining local-only editor buffers, drafts and callback histories.
+	s.Browser.Images = nil
+	s.Browser.History = nil
 	s.Reading = nil
 	s.Tasks.Reading = nil
 	s.Tasks.Details = nil

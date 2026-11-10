@@ -8,13 +8,12 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 	"github.com/mira-lake/mila-ui/internal/gallery"
 	"log"
-	"runtime"
 )
 
 var previewVersion string
 
 func main() {
-	componentsOnly := flag.Bool("components-only", runtime.GOOS == "js", "show components without archived page assemblies")
+	componentsOnly := flag.Bool("components-only", true, "show components without archived page assemblies")
 	width := flag.Int("width", 1280, "window width")
 	height := flag.Int("height", 900, "window height")
 	light := flag.Bool("light", false, "light theme")
@@ -54,7 +53,8 @@ func main() {
 	mygo.App.WhenReady(func() {
 		window := mygo.NewWindow(mygo.WindowOptions{Title: "Mila UI · 组件展厅", Width: *width, Height: *height, MinWidth: 360, MinHeight: 540, Content: ui.View(s.View)})
 		s.ConfigureHost(terminalFactory(*vt), func(fn func()) { window.Update(fn) })
-		window.OnClosed(s.Close)
+		closeNavigation := configureNavigation(s, func(fn func()) { window.Update(fn) })
+		window.OnClosed(func() { closeNavigation(); s.Close() })
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

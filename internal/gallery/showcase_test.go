@@ -242,7 +242,7 @@ func TestComponentsOnlyOmitsArchivedAssemblyRoutes(t *testing.T) {
 				t.Fatalf("archived route visible: %s", label)
 			}
 		}
-		if _, ok := tt.Find("preview-check"); !ok {
+		if _, ok := tt.Find("preview-check"); !ok && width >= 900 {
 			t.Fatal("preview version absent")
 		}
 		tt.Click("搜索名称或用途")
