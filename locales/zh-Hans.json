@@ -44,5 +44,37 @@
         "type": "String"
       }
     }
+  },
+  "indicatorUnknown": "状态未知",
+  "@indicatorUnknown": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
+  },
+  "indicatorPending": "等待中",
+  "@indicatorPending": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
+  },
+  "indicatorRunning": "处理中",
+  "@indicatorRunning": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
+  },
+  "indicatorDone": "已完成",
+  "@indicatorDone": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
+  },
+  "indicatorFailed": "失败",
+  "@indicatorFailed": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
+  },
+  "indicatorAccessible": "{label}，{state}",
+  "@indicatorAccessible": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
   }
 }

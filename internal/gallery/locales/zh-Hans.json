@@ -1605,5 +1605,81 @@
   "textAreaOwnership": "Label 是可访问名称；可见标签、帮助和错误说明复用 SettingRow。保留 value 与稳定的 Key；大小和外观变化不重建编辑器。",
   "@textAreaOwnership": {
     "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "catalog_status_indicator_name": "任务状态指示器",
+  "@catalog_status_indicator_name": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "catalog_status_indicator_purpose": "用圆形标记展示等待、处理、完成或失败，动效跟随调用方状态。",
+  "@catalog_status_indicator_purpose": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorChangesTitle": "状态变化",
+  "@indicatorChangesTitle": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorChangesDescription": "用下方演示设置切换状态，观察处理中转动、完成勾的轻微过渡。这里只改变本地示例，不执行删除、改名或更新任务。",
+  "@indicatorChangesDescription": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorSample": "更新任务",
+  "@indicatorSample": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorReduceMotion": "减少此示例的动效",
+  "@indicatorReduceMotion": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorDoneTitle": "已完成",
+  "@indicatorDoneTitle": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorDoneDescription": "绿色圆形勾表示调用方已确认完成。首次显示已完成状态直接呈现；从其他状态切入时轻微过渡。",
+  "@indicatorDoneDescription": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorPendingTitle": "等待中",
+  "@indicatorPendingTitle": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorPendingDescription": "静态时钟标记表示尚在等待，不转动，不推算等待时间。",
+  "@indicatorPendingDescription": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorRunningTitle": "处理中",
+  "@indicatorRunningTitle": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorRunningDescription": "原生旋转标记表示正在处理，不表达百分比，也不会到时自动成功。减少动效时使用静态标记。",
+  "@indicatorRunningDescription": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorFailedTitle": "失败",
+  "@indicatorFailedTitle": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorFailedDescription": "红色叉表示调用方报告失败。重试、取消和错误详情由外层组合提供。",
+  "@indicatorFailedDescription": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorUnknownTitle": "状态未知",
+  "@indicatorUnknownTitle": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorUnknownDescription": "未传状态或不认识的值显示中性横线，避免把未知事实显示为已完成。",
+  "@indicatorUnknownDescription": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorContractTitle": "使用边界",
+  "@indicatorContractTitle": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorContract": "这是不可点击的状态显示，不是复选框或提交按钮，不占用 Tab 焦点。调用方传入真实状态和任务文字；动画不执行任务、不更改状态、不产生成功回执。图形与状态名称共同表达含义，支持明暗主题及系统减少动效；删除／改名弹框与 Todo 列表以后组合使用。",
+  "@indicatorContract": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "indicatorPreview": "任务已完成",
+  "@indicatorPreview": {
+    "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
   }
 }

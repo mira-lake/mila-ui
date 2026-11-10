@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if e.ID == "status-indicator" {
+		mila.StatusIndicator(c, mila.StatusIndicatorOptions{State: mila.StatusDone, Label: galleryText(c.Locale(), "indicatorPreview")})
+		return
+	}
 	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		s.inputPreview(c, e)
 		return

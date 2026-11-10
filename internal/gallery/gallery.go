@@ -94,6 +94,7 @@ type State struct {
 	Sidebar                  sidebarDemo
 	ButtonFamily             buttonFamilyDemo
 	InputFamily              inputFamilyDemo
+	StatusIndicator          statusIndicatorDemo
 	Overlays                 overlayState
 	Split                    splitState
 	NavScroll                ui.ScrollState

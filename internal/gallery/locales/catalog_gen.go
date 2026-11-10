@@ -3191,3 +3191,155 @@ func TextAreaOwnership() string { return In(i18n.Locale()).TextAreaOwnership() }
 func (msgs Messages) TextAreaOwnership() string {
 	return Catalog.Format(msgs.locale, "textAreaOwnership", nil)
 }
+
+// CatalogStatusIndicatorName returns a localized message.
+func CatalogStatusIndicatorName() string { return In(i18n.Locale()).CatalogStatusIndicatorName() }
+
+// CatalogStatusIndicatorName returns a localized message.
+func (msgs Messages) CatalogStatusIndicatorName() string {
+	return Catalog.Format(msgs.locale, "catalog_status_indicator_name", nil)
+}
+
+// CatalogStatusIndicatorPurpose returns a localized message.
+func CatalogStatusIndicatorPurpose() string { return In(i18n.Locale()).CatalogStatusIndicatorPurpose() }
+
+// CatalogStatusIndicatorPurpose returns a localized message.
+func (msgs Messages) CatalogStatusIndicatorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_status_indicator_purpose", nil)
+}
+
+// IndicatorChangesTitle returns a localized message.
+func IndicatorChangesTitle() string { return In(i18n.Locale()).IndicatorChangesTitle() }
+
+// IndicatorChangesTitle returns a localized message.
+func (msgs Messages) IndicatorChangesTitle() string {
+	return Catalog.Format(msgs.locale, "indicatorChangesTitle", nil)
+}
+
+// IndicatorChangesDescription returns a localized message.
+func IndicatorChangesDescription() string { return In(i18n.Locale()).IndicatorChangesDescription() }
+
+// IndicatorChangesDescription returns a localized message.
+func (msgs Messages) IndicatorChangesDescription() string {
+	return Catalog.Format(msgs.locale, "indicatorChangesDescription", nil)
+}
+
+// IndicatorSample returns a localized message.
+func IndicatorSample() string { return In(i18n.Locale()).IndicatorSample() }
+
+// IndicatorSample returns a localized message.
+func (msgs Messages) IndicatorSample() string {
+	return Catalog.Format(msgs.locale, "indicatorSample", nil)
+}
+
+// IndicatorReduceMotion returns a localized message.
+func IndicatorReduceMotion() string { return In(i18n.Locale()).IndicatorReduceMotion() }
+
+// IndicatorReduceMotion returns a localized message.
+func (msgs Messages) IndicatorReduceMotion() string {
+	return Catalog.Format(msgs.locale, "indicatorReduceMotion", nil)
+}
+
+// IndicatorDoneTitle returns a localized message.
+func IndicatorDoneTitle() string { return In(i18n.Locale()).IndicatorDoneTitle() }
+
+// IndicatorDoneTitle returns a localized message.
+func (msgs Messages) IndicatorDoneTitle() string {
+	return Catalog.Format(msgs.locale, "indicatorDoneTitle", nil)
+}
+
+// IndicatorDoneDescription returns a localized message.
+func IndicatorDoneDescription() string { return In(i18n.Locale()).IndicatorDoneDescription() }
+
+// IndicatorDoneDescription returns a localized message.
+func (msgs Messages) IndicatorDoneDescription() string {
+	return Catalog.Format(msgs.locale, "indicatorDoneDescription", nil)
+}
+
+// IndicatorPendingTitle returns a localized message.
+func IndicatorPendingTitle() string { return In(i18n.Locale()).IndicatorPendingTitle() }
+
+// IndicatorPendingTitle returns a localized message.
+func (msgs Messages) IndicatorPendingTitle() string {
+	return Catalog.Format(msgs.locale, "indicatorPendingTitle", nil)
+}
+
+// IndicatorPendingDescription returns a localized message.
+func IndicatorPendingDescription() string { return In(i18n.Locale()).IndicatorPendingDescription() }
+
+// IndicatorPendingDescription returns a localized message.
+func (msgs Messages) IndicatorPendingDescription() string {
+	return Catalog.Format(msgs.locale, "indicatorPendingDescription", nil)
+}
+
+// IndicatorRunningTitle returns a localized message.
+func IndicatorRunningTitle() string { return In(i18n.Locale()).IndicatorRunningTitle() }
+
+// IndicatorRunningTitle returns a localized message.
+func (msgs Messages) IndicatorRunningTitle() string {
+	return Catalog.Format(msgs.locale, "indicatorRunningTitle", nil)
+}
+
+// IndicatorRunningDescription returns a localized message.
+func IndicatorRunningDescription() string { return In(i18n.Locale()).IndicatorRunningDescription() }
+
+// IndicatorRunningDescription returns a localized message.
+func (msgs Messages) IndicatorRunningDescription() string {
+	return Catalog.Format(msgs.locale, "indicatorRunningDescription", nil)
+}
+
+// IndicatorFailedTitle returns a localized message.
+func IndicatorFailedTitle() string { return In(i18n.Locale()).IndicatorFailedTitle() }
+
+// IndicatorFailedTitle returns a localized message.
+func (msgs Messages) IndicatorFailedTitle() string {
+	return Catalog.Format(msgs.locale, "indicatorFailedTitle", nil)
+}
+
+// IndicatorFailedDescription returns a localized message.
+func IndicatorFailedDescription() string { return In(i18n.Locale()).IndicatorFailedDescription() }
+
+// IndicatorFailedDescription returns a localized message.
+func (msgs Messages) IndicatorFailedDescription() string {
+	return Catalog.Format(msgs.locale, "indicatorFailedDescription", nil)
+}
+
+// IndicatorUnknownTitle returns a localized message.
+func IndicatorUnknownTitle() string { return In(i18n.Locale()).IndicatorUnknownTitle() }
+
+// IndicatorUnknownTitle returns a localized message.
+func (msgs Messages) IndicatorUnknownTitle() string {
+	return Catalog.Format(msgs.locale, "indicatorUnknownTitle", nil)
+}
+
+// IndicatorUnknownDescription returns a localized message.
+func IndicatorUnknownDescription() string { return In(i18n.Locale()).IndicatorUnknownDescription() }
+
+// IndicatorUnknownDescription returns a localized message.
+func (msgs Messages) IndicatorUnknownDescription() string {
+	return Catalog.Format(msgs.locale, "indicatorUnknownDescription", nil)
+}
+
+// IndicatorContractTitle returns a localized message.
+func IndicatorContractTitle() string { return In(i18n.Locale()).IndicatorContractTitle() }
+
+// IndicatorContractTitle returns a localized message.
+func (msgs Messages) IndicatorContractTitle() string {
+	return Catalog.Format(msgs.locale, "indicatorContractTitle", nil)
+}
+
+// IndicatorContract returns a localized message.
+func IndicatorContract() string { return In(i18n.Locale()).IndicatorContract() }
+
+// IndicatorContract returns a localized message.
+func (msgs Messages) IndicatorContract() string {
+	return Catalog.Format(msgs.locale, "indicatorContract", nil)
+}
+
+// IndicatorPreview returns a localized message.
+func IndicatorPreview() string { return In(i18n.Locale()).IndicatorPreview() }
+
+// IndicatorPreview returns a localized message.
+func (msgs Messages) IndicatorPreview() string {
+	return Catalog.Format(msgs.locale, "indicatorPreview", nil)
+}

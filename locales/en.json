@@ -4,5 +4,11 @@
   "passwordHide": "Hide password",
   "codePosition": "{label}, digit {position}",
   "modeSwitch": "{current}, switch to {next}",
-  "modeHint": "{current} → {next}"
+  "modeHint": "{current} → {next}",
+  "indicatorUnknown": "Status unknown",
+  "indicatorPending": "Pending",
+  "indicatorRunning": "In progress",
+  "indicatorDone": "Completed",
+  "indicatorFailed": "Failed",
+  "indicatorAccessible": "{label}, {state}"
 }

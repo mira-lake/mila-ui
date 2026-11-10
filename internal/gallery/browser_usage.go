@@ -3,6 +3,11 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/status-indicator.md": `c.Key(taskWindowKey)
+mila.StatusIndicator(c, mila.StatusIndicatorOptions{
+    State: currentState, // supplied by the host, never advanced by animation
+    Label: taskLabel,
+})`,
 	"docs/textarea.md": `c.Key("draft")
 mila.TextArea(c, &draft, mila.TextAreaOptions{
     Label: "Draft", Placeholder: "Write multiple lines…",
