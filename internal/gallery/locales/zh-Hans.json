@@ -1,0 +1,1553 @@
+{
+  "@@locale": "zh-Hans",
+  "inputSpecPlainTitle": "普通输入",
+  "@inputSpecPlainTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPlainDescription": "编辑单行文字，原生选择、撤销与键盘操作保持可用。",
+  "@inputSpecPlainDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecIconTitle": "前置图标",
+  "@inputSpecIconTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecIconDescription": "用搜索图标辅助识别，图标不是输入值。",
+  "@inputSpecIconDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecEndIconTitle": "后置图标",
+  "@inputSpecEndIconTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecEndIconDescription": "后置图标提供装饰信息，点击动作另用按钮表达。",
+  "@inputSpecEndIconDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPrefixTitle": "文字前缀",
+  "@inputSpecPrefixTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPrefixDescription": "固定美元符号保持在编辑内容之前，不参与可编辑值。",
+  "@inputSpecPrefixDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecAffixesTitle": "文字前后缀",
+  "@inputSpecAffixesTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecAffixesDescription": "前置币种符号与后置单位共同说明当前字段。",
+  "@inputSpecAffixesDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPlaceholderTitle": "占位提示",
+  "@inputSpecPlaceholderTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPlaceholderDescription": "空时显示 sk-… 提示，输入后消失；提示不算已填写或已保存的值。",
+  "@inputSpecPlaceholderDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecLabelHelpTitle": "标签与说明",
+  "@inputSpecLabelHelpTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecLabelHelpDescription": "标签说明要填什么，常驻帮助说明约束；它们不占用输入值。",
+  "@inputSpecLabelHelpDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecTooltipTitle": "悬浮提示",
+  "@inputSpecTooltipTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecTooltipDescription": "悬停查看补充提示，字段本身仍有明确名称。",
+  "@inputSpecTooltipDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPasswordTitle": "内置显示切换",
+  "@inputSpecPasswordTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPasswordDescription": "眼睛按钮只切换当前本地密码的呈现，保留编辑内容。",
+  "@inputSpecPasswordDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPasswordOutsideTitle": "外置显示按钮",
+  "@inputSpecPasswordOutsideTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPasswordOutsideDescription": "同一原生输入搭配独立按钮，展示另一种明确的排列。",
+  "@inputSpecPasswordOutsideDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPasswordDisabledTitle": "禁用密码输入",
+  "@inputSpecPasswordDisabledTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecPasswordDisabledDescription": "不可编辑时保留密码遮罩；此处为合成演示内容。",
+  "@inputSpecPasswordDisabledDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecOutlinedTitle": "轮廓外观",
+  "@inputSpecOutlinedTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecOutlinedDescription": "以弱边界界定字段，焦点与错误状态有明确反馈。",
+  "@inputSpecOutlinedDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecFilledTitle": "填充外观",
+  "@inputSpecFilledTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecFilledDescription": "用表面色区分输入区，聚焦和错误仍可辨认。",
+  "@inputSpecFilledDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecUnderlinedTitle": "底线外观",
+  "@inputSpecUnderlinedTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecUnderlinedDescription": "以底边界表达字段，保留同一原生编辑行为。",
+  "@inputSpecUnderlinedDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecCustomEdgeTitle": "局部边框颜色",
+  "@inputSpecCustomEdgeTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecCustomEdgeDescription": "自定义只影响静止边框，焦点与错误颜色继续优先。",
+  "@inputSpecCustomEdgeDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecTextareaTitle": "多行外观",
+  "@inputSpecTextareaTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecTextareaDescription": "长文字使用真实原生文本域；它有自己的行数与编辑语义。",
+  "@inputSpecTextareaDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecSegmentsTitle": "分段字段输入组",
+  "@inputSpecSegmentsTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecSegmentsDescription": "区号与号码各自编辑，值和焦点分别保留，不是分段选择器。",
+  "@inputSpecSegmentsDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecActionTextTitle": "输入与文字按钮",
+  "@inputSpecActionTextTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecActionTextDescription": "输入框与提交按钮紧凑衔接；Enter 和点击使用同一入口。",
+  "@inputSpecActionTextDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecActionPrefixTitle": "协议前缀与搜索按钮",
+  "@inputSpecActionPrefixTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecActionPrefixDescription": "固定协议、可编辑地址及独立搜索动作各有自己的职责。",
+  "@inputSpecActionPrefixDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecSelectTitle": "选择与文本输入",
+  "@inputSpecSelectTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecSelectDescription": "选择省份不会清空地址，两份值分别由宿主持有。",
+  "@inputSpecSelectDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecLoadingIconTitle": "图标操作加载",
+  "@inputSpecLoadingIconTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecLoadingIconDescription": "搜索动作处理中使用前轮的加载按钮，继续编辑不覆盖已提交内容。",
+  "@inputSpecLoadingIconDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecLoadingTextTitle": "文字操作加载",
+  "@inputSpecLoadingTextTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecLoadingTextDescription": "文字按钮保留自己的进度槽，处理中阻止重复提交。",
+  "@inputSpecLoadingTextDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecCodeDigitsTitle": "六位数字验证码",
+  "@inputSpecCodeDigitsTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecCodeDigitsDescription": "逐格输入或粘贴完整验证码，填满后等待明确操作。",
+  "@inputSpecCodeDigitsDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecCodeUppercaseTitle": "字母数字与大写格式",
+  "@inputSpecCodeUppercaseTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecCodeUppercaseDescription": "接受字母数字，输入小写时转为大写，不执行登录或订阅请求。",
+  "@inputSpecCodeUppercaseDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecNumberTitle": "整数步进",
+  "@inputSpecNumberTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecNumberDescription": "减／加操作收在同一个输入外框内，也可用上下键调整；范围为 0 到 10。",
+  "@inputSpecNumberDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecDecimalTitle": "精确小数步进",
+  "@inputSpecDecimalTitle": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputSpecDecimalDescription": "同一内嵌布局，步长为 0.05；精确调整小数值。",
+  "@inputSpecDecimalDescription": {
+    "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
+  },
+  "inputOptions01": "输入示例",
+  "@inputOptions01": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions02": "请输入内容",
+  "@inputOptions02": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions03": "项目名称",
+  "@inputOptions03": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions04": "请输入项目名称",
+  "@inputOptions04": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions05": "按名称搜索",
+  "@inputOptions05": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions06": "搜索项目",
+  "@inputOptions06": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions07": "邮箱地址",
+  "@inputOptions07": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions08": "金额（美元）",
+  "@inputOptions08": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions09": "输入金额",
+  "@inputOptions09": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions10": "金额（人民币）",
+  "@inputOptions10": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions11": "新的 API Key",
+  "@inputOptions11": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions12": "项目名称",
+  "@inputOptions12": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions13": "例如 mila-ui",
+  "@inputOptions13": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions14": "补充提示示例",
+  "@inputOptions14": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions15": "输入一个编号",
+  "@inputOptions15": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions16": "本地密码",
+  "@inputOptions16": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions17": "输入密码",
+  "@inputOptions17": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions18": "外置切换密码",
+  "@inputOptions18": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions19": "输入密码",
+  "@inputOptions19": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions20": "禁用密码",
+  "@inputOptions20": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions21": "自定义边框",
+  "@inputOptions21": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions22": "提交内容",
+  "@inputOptions22": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions23": "输入后提交",
+  "@inputOptions23": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions24": "网站地址（不含协议）",
+  "@inputOptions24": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions25": "详细地址",
+  "@inputOptions25": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions26": "输入街道地址",
+  "@inputOptions26": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions27": "搜索内容",
+  "@inputOptions27": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputOptions28": "输入搜索内容",
+  "@inputOptions28": {
+    "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
+  },
+  "inputSections01": "禁用此示例",
+  "@inputSections01": {
+    "description": "internal/gallery/input_family.go · inputSections; keep API identifiers unchanged."
+  },
+  "inputSections02": "只读此示例",
+  "@inputSections02": {
+    "description": "internal/gallery/input_family.go · inputSections; keep API identifiers unchanged."
+  },
+  "inputSections03": "模拟处理中",
+  "@inputSections03": {
+    "description": "internal/gallery/input_family.go · inputSections; keep API identifiers unchanged."
+  },
+  "inputSections04": "展示错误状态",
+  "@inputSections04": {
+    "description": "internal/gallery/input_family.go · inputSections; keep API identifiers unchanged."
+  },
+  "inputSections05": "操作约定",
+  "@inputSections05": {
+    "description": "internal/gallery/input_family.go · inputSections; keep API identifiers unchanged."
+  },
+  "renderInputExample01": "请核对项目名称。",
+  "@renderInputExample01": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample02": "项目名称",
+  "@renderInputExample02": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample03": "使用便于辨认的名称。",
+  "@renderInputExample03": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample04": "编号可以包含数字和字母。",
+  "@renderInputExample04": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample05": "显示",
+  "@renderInputExample05": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample06": "隐藏",
+  "@renderInputExample06": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample07": "多行正文",
+  "@renderInputExample07": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample08": "写下多行内容…",
+  "@renderInputExample08": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample09": "联系电话",
+  "@renderInputExample09": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample10": "区号",
+  "@renderInputExample10": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample11": "区号",
+  "@renderInputExample11": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample12": "电话号码",
+  "@renderInputExample12": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample13": "电话号码",
+  "@renderInputExample13": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample14": "省份",
+  "@renderInputExample14": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample15": "提交",
+  "@renderInputExample15": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample16": "搜索",
+  "@renderInputExample16": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample17": "搜索",
+  "@renderInputExample17": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample18": "已记录本次“{action}”示例操作。",
+  "@renderInputExample18": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "保存"
+      }
+    }
+  },
+  "renderInputExample20": "数字验证码",
+  "@renderInputExample20": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample21": "字母数字验证码",
+  "@renderInputExample21": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample22": "已填写 6 位；等待明确验证操作。",
+  "@renderInputExample22": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample23": "数量",
+  "@renderInputExample23": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "renderInputExample24": "精确金额",
+  "@renderInputExample24": {
+    "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
+  },
+  "inputContract01": "粘贴完整验证码从首格分配；短粘贴从当前格开始。输入推进焦点，空格退格返回上一位；左右键换格，Tab 依次经过。只接受明确字符范围，填满不自动提交。各格使用原生编辑／撤销，跨格分配不冒称一次原子撤销。",
+  "@inputContract01": {
+    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
+  },
+  "inputContract02": "直接复用 MyGo 精确十进制输入：加减及上下键按步长变更，范围外／精度不符的文字保持并标错。合法值失焦后格式化，清空后失焦会恢复上一值；它与允许长期空白的普通文本草稿合同不同。",
+  "@inputContract02": {
+    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
+  },
+  "inputContract03": "显示切换只改变本地密码的呈现，不读取存量凭证、不清空当前文字。隐藏时保留原生密码的剪贴板／输入法保护；只有主动显示后才按普通文本呈现。示例不执行登录或持久保存。",
+  "@inputContract03": {
+    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
+  },
+  "inputContract04": "点击和 Enter 共用一个明确提交入口；处理中阻止重复操作，仍可编辑下一份当前输入。提交时刻的内容由宿主持有，加载结束不自动宣称成功或清空新稿。",
+  "@inputContract04": {
+    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
+  },
+  "inputContract05": "各字段及选择值分别由宿主持有，改变一项不自动清空另一项。Tab／原生选择键保持各控件语义，整体布局不吞掉字段的焦点、名称或错误状态。",
+  "@inputContract05": {
+    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
+  },
+  "inputContract06": "输入值是宿主持有的一份当前草稿。图标、前后缀、占位、标签和帮助分别属于展示／说明，不自动拼进值。保留原生选择、撤销、输入法与 Enter；只读可选中，禁用不可编辑，错误不覆盖输入内容。",
+  "@inputContract06": {
+    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
+  },
+  "inputAPI01": "NewCodeInput(6) 创建一次；Value() 读取当前格，Complete() 检查是否填满。",
+  "@inputAPI01": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "inputAPI02": "CodeInputOptions：Label、Alphanumeric、Uppercase、Disabled、ReadOnly；无自动提交。",
+  "@inputAPI02": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "inputAPI03": "DecimalInputOptions：Label、Min、Max、Step、Disabled；步长为正的精确十进制，默认 1。",
+  "@inputAPI03": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "inputAPI04": "编辑、格式化、边界及加减步进行为由原生 MyGo DecimalInput 提供。",
+  "@inputAPI04": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "inputAPI05": "Input(c, value *string, InputOptions) → ui.Element（真实编辑器）",
+  "@inputAPI05": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "inputAPI06": "PasswordInput(c, value *string, InputOptions) → ui.Element；Reveal 指向宿主持有的显示状态",
+  "@inputAPI06": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "inputAPI07": "InputGroup(c, label, []InputSegment) → ui.Element；每段独立 ID／Value／Options／Width／Handle",
+  "@inputAPI07": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "inputAPI08": "ActionInput(c, value, ActionInputOptions) → ui.Element；Submit(string)、Busy、Progress 由宿主接线",
+  "@inputAPI08": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "inputAPI09": "先设置稳定 c.Key，再构造控件；仅保存值、模型与 ui.Handle，不跨帧保存返回的 ui.Element。",
+  "@inputAPI09": {
+    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
+  },
+  "buttonSpecimen01": "禁用此示例",
+  "@buttonSpecimen01": {
+    "description": "internal/gallery/button_family.go · buttonSpecimen; keep API identifiers unchanged."
+  },
+  "buttonSpecimen02": "减少此示例动效",
+  "@buttonSpecimen02": {
+    "description": "internal/gallery/button_family.go · buttonSpecimen; keep API identifiers unchanged."
+  },
+  "buttonSections01": "动作层级",
+  "@buttonSections01": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections02": "用文字清楚表达动作。主要动作、普通动作、轻操作和危险动作分别展示。",
+  "@buttonSections02": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections03": "尺寸",
+  "@buttonSections03": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections04": "紧凑、标准和宽松三种高度；同一行的图标与文字沿用对应尺度。",
+  "@buttonSections04": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections05": "禁用",
+  "@buttonSections05": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections06": "不可执行时保留动作名称，并停止鼠标和键盘触发。",
+  "@buttonSections06": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections07": "暂不可保存",
+  "@buttonSections07": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections08": "前置图标",
+  "@buttonSections08": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections09": "图标帮助辨认动作，名称仍由文字表达。",
+  "@buttonSections09": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections10": "添加项目",
+  "@buttonSections10": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections11": "已触发添加项目示例；未创建真实项目。",
+  "@buttonSections11": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections12": "后置图标",
+  "@buttonSections12": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections13": "后置箭头表达继续或前往，保持文字与图标的统一间距。",
+  "@buttonSections13": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections14": "继续",
+  "@buttonSections14": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections15": "已触发继续示例；当前页面保持不变。",
+  "@buttonSections15": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections16": "图标动作",
+  "@buttonSections16": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections17": "复制、刷新与移除使用相同的方形命中区域；悬停显示动作名。",
+  "@buttonSections17": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections18": "复制示例",
+  "@buttonSections18": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections19": "刷新示例",
+  "@buttonSections19": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections20": "撤销示例",
+  "@buttonSections20": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections21": "重做示例",
+  "@buttonSections21": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections22": "移除示例",
+  "@buttonSections22": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections24": "已触发“{action}”；仅更新本地示例。",
+  "@buttonSections24": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "保存"
+      }
+    }
+  },
+  "buttonSections26": "文字与图标开关",
+  "@buttonSections26": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections27": "Fast 名称保持不变，按下后持续高亮，再点关闭。",
+  "@buttonSections27": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections28": "纯图标开关",
+  "@buttonSections28": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections29": "收藏图标保留同一个动作名称，以持续按下状态表达开启。",
+  "@buttonSections29": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections30": "收藏",
+  "@buttonSections30": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections31": "原位切换",
+  "@buttonSections31": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections32": "点击 Plan 后，原位置整体变成 Build；再点切回。名称、图标和外观一起更新。",
+  "@buttonSections32": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections33": "文字菜单按钮",
+  "@buttonSections33": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections34": "点击整个按钮打开菜单；方向键选择，Escape 关闭并返回触发按钮。",
+  "@buttonSections34": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections35": "操作",
+  "@buttonSections35": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections36": "纯图标菜单按钮",
+  "@buttonSections36": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections37": "更多图标只展开菜单，本身不执行列表内的动作。",
+  "@buttonSections37": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections38": "更多操作",
+  "@buttonSections38": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections39": "主动作与独立菜单",
+  "@buttonSections39": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections40": "左侧直接执行导出示例；右侧只打开其他导出选项。两个区域各自获得焦点。",
+  "@buttonSections40": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections41": "导出",
+  "@buttonSections41": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections42": "其他导出选项",
+  "@buttonSections42": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections43": "已触发默认导出示例；未写入真实文件。",
+  "@buttonSections43": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections44": "导出 Markdown",
+  "@buttonSections44": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections45": "导出 JSON",
+  "@buttonSections45": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections46": "已选择“{action}”示例；未写入真实文件。",
+  "@buttonSections46": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "保存"
+      }
+    }
+  },
+  "buttonSections48": "文字与加载图标",
+  "@buttonSections48": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections49": "点击提交进入本地处理中状态，使用下方设置结束；没有真实任务。",
+  "@buttonSections49": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections50": "原图标替换为加载",
+  "@buttonSections50": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections51": "提交后用加载指示替换原图标，文字、宽度和位置保持稳定。",
+  "@buttonSections51": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections52": "纯图标加载",
+  "@buttonSections52": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections53": "加载占用原图标位置，保留方形命中区域和可访问名称。",
+  "@buttonSections53": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections54": "图标转动",
+  "@buttonSections54": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections55": "点击让刷新图标转动一圈，文字保持静止；只演示动效，不发起请求。",
+  "@buttonSections55": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections56": "转动图标",
+  "@buttonSections56": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections57": "图标随状态转向",
+  "@buttonSections57": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections58": "同一按钮切换展开状态，箭头在原位转向；减少动效后立即呈现新方向。",
+  "@buttonSections58": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections59": "展开详情",
+  "@buttonSections59": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonSections60": "操作约定",
+  "@buttonSections60": {
+    "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
+  },
+  "buttonAPI01": "Variant、Size、Disabled、Busy、ReduceMotion；统一外观与可用状态。",
+  "@buttonAPI01": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "buttonAPI02": "Style、Icon、EndIcon、Progress、IconAngle；图标为装饰，宿主持有资源与动效目标。",
+  "@buttonAPI02": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "buttonAPI03": "on 为持续复用的 *bool；原生按下状态，OnChange 观察切换后的值。",
+  "@buttonAPI03": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "buttonAPI04": "second 为宿主持有的 *bool；first / alternate 是 ButtonMode（Label、Icon、Variant），名称与外观原位切换。",
+  "@buttonAPI04": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "buttonAPI05": "open 为宿主持有的 *bool；在同一构建内填写 Popup 和原生菜单项，不跨帧保存 parts。",
+  "@buttonAPI05": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "buttonAPI06": "分别返回默认动作按钮和原生菜单 parts；只在当前构建接线，不跨帧保存。",
+  "@buttonAPI06": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "buttonAPI07": "始终预留进度槽；Style.Busy 决定是否处理中，Style.IconOnly 选择纯图标形态。",
+  "@buttonAPI07": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "buttonAPI08": "label 同时提供可访问名称与提示；方形目标中保留图标／处理中指示的位置。",
+  "@buttonAPI08": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "buttonAPI09": "普通原生动作；OnClick 接宿主回调。EndIcon 为后置图标，IconAngle 为前置图标的旋转目标。",
+  "@buttonAPI09": {
+    "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
+  },
+  "renderButtonFaces01": "保存",
+  "@renderButtonFaces01": {
+    "description": "internal/gallery/button_family.go · renderButtonFaces; keep API identifiers unchanged."
+  },
+  "renderButtonFaces02": "取消",
+  "@renderButtonFaces02": {
+    "description": "internal/gallery/button_family.go · renderButtonFaces; keep API identifiers unchanged."
+  },
+  "renderButtonFaces03": "稍后处理",
+  "@renderButtonFaces03": {
+    "description": "internal/gallery/button_family.go · renderButtonFaces; keep API identifiers unchanged."
+  },
+  "renderButtonFaces04": "移除",
+  "@renderButtonFaces04": {
+    "description": "internal/gallery/button_family.go · renderButtonFaces; keep API identifiers unchanged."
+  },
+  "renderButtonFaces05": "已触发“{action}”示例；不改变真实数据。",
+  "@renderButtonFaces05": {
+    "description": "internal/gallery/button_family.go · renderButtonFaces; keep API identifiers unchanged.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "保存"
+      }
+    }
+  },
+  "renderButtonSizes01": "紧凑",
+  "@renderButtonSizes01": {
+    "description": "internal/gallery/button_family.go · renderButtonSizes; keep API identifiers unchanged."
+  },
+  "renderButtonSizes02": "标准",
+  "@renderButtonSizes02": {
+    "description": "internal/gallery/button_family.go · renderButtonSizes; keep API identifiers unchanged."
+  },
+  "renderButtonSizes03": "宽松",
+  "@renderButtonSizes03": {
+    "description": "internal/gallery/button_family.go · renderButtonSizes; keep API identifiers unchanged."
+  },
+  "renderButtonSizes04": "已触发“{action}”尺寸示例。",
+  "@renderButtonSizes04": {
+    "description": "internal/gallery/button_family.go · renderButtonSizes; keep API identifiers unchanged.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "保存"
+      }
+    }
+  },
+  "buttonMenu01": "复制链接",
+  "@buttonMenu01": {
+    "description": "internal/gallery/button_family.go · buttonMenu; keep API identifiers unchanged."
+  },
+  "buttonMenu02": "重命名",
+  "@buttonMenu02": {
+    "description": "internal/gallery/button_family.go · buttonMenu; keep API identifiers unchanged."
+  },
+  "buttonMenu03": "归档",
+  "@buttonMenu03": {
+    "description": "internal/gallery/button_family.go · buttonMenu; keep API identifiers unchanged."
+  },
+  "buttonMenu04": "已选择“{action}”；仅记录本地示例意图。",
+  "@buttonMenu04": {
+    "description": "internal/gallery/button_family.go · buttonMenu; keep API identifiers unchanged.",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "保存"
+      }
+    }
+  },
+  "loadingSpec01": "提交",
+  "@loadingSpec01": {
+    "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
+  },
+  "loadingSpec02": "提交",
+  "@loadingSpec02": {
+    "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
+  },
+  "loadingSpec03": "模拟处理中",
+  "@loadingSpec03": {
+    "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
+  },
+  "loadingSpec04": "减少此示例动效",
+  "@loadingSpec04": {
+    "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
+  },
+  "buttonContract01": "宿主持有开关值；Space 或点击切换，Tab / Shift+Tab 移动焦点。高亮表示持续开启，原生按下语义提供状态，不能只凭鼠标按住判断。",
+  "@buttonContract01": {
+    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
+  },
+  "buttonContract02": "宿主持有当前模式。点击或 Space 原位切换，保持同一控件身份、焦点及足以容纳两种名称的宽度。可访问名称同时说明当前模式和下一模式；它不是同时展示多个选项的分段选择器。",
+  "@buttonContract02": {
+    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
+  },
+  "buttonContract03": "原生菜单处理 Enter / Space / 向下打开、方向键选择、Escape 关闭与焦点返回。菜单选择和主动作分别接线；未选择、关闭或重复打开不能执行动作。",
+  "@buttonContract03": {
+    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
+  },
+  "buttonContract04": "处理中阻止重复激活，进度槽始终保留。宿主负责实际任务及完成／失败，按钮不启动计时器，不自行宣称成功。减少动画保留静态处理中提示。",
+  "@buttonContract04": {
+    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
+  },
+  "buttonContract05": "只移动图标，文字和命中区域保持稳定。动效由显式状态变化触发；遵循系统及局部减少动画设置，不用持续转动冒充真实任务。此页是原生旋转，未接入图形形变引擎。",
+  "@buttonContract05": {
+    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
+  },
+  "buttonContract06": "Tab / Shift+Tab 移动焦点，Enter / Space 执行动作。禁用和处理中不接收激活。纯图标必须有明确名称与提示；图标继承当前文字颜色，业务执行与结果由宿主负责。",
+  "@buttonContract06": {
+    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview01": "保存",
+  "@buttonFamilyPreview01": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview02": "取消",
+  "@buttonFamilyPreview02": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview03": "添加项目",
+  "@buttonFamilyPreview03": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview04": "复制示例",
+  "@buttonFamilyPreview04": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview05": "刷新示例",
+  "@buttonFamilyPreview05": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview06": "操作",
+  "@buttonFamilyPreview06": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview07": "导出",
+  "@buttonFamilyPreview07": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview08": "其他导出选项",
+  "@buttonFamilyPreview08": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview09": "已触发默认导出示例；未写入真实文件。",
+  "@buttonFamilyPreview09": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview10": "处理中",
+  "@buttonFamilyPreview10": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "buttonFamilyPreview11": "转动图标",
+  "@buttonFamilyPreview11": {
+    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
+  },
+  "sidebarOptions01": "侧栏示例",
+  "@sidebarOptions01": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarOptions02": "全部组件",
+  "@sidebarOptions02": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarOptions03": "基础控件",
+  "@sidebarOptions03": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarOptions04": "按钮",
+  "@sidebarOptions04": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarOptions05": "文字按钮",
+  "@sidebarOptions05": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarOptions06": "图文按钮",
+  "@sidebarOptions06": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarOptions07": "专业组件",
+  "@sidebarOptions07": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarOptions08": "Markdown 阅读器",
+  "@sidebarOptions08": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarOptions09": "代码展示",
+  "@sidebarOptions09": {
+    "description": "internal/gallery/sidebar.go · sidebarOptions; keep API identifiers unchanged."
+  },
+  "sidebarSections01": "三级分组",
+  "@sidebarSections01": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections02": "基础侧栏示例",
+  "@sidebarSections02": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections03": "图标版本",
+  "@sidebarSections03": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections04": "图标侧栏示例",
+  "@sidebarSections04": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections05": "同一列线图标辅助辨认；分组、子组与条目各有清楚层级。",
+  "@sidebarSections05": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections06": "显示图标",
+  "@sidebarSections06": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections07": "分组与选择",
+  "@sidebarSections07": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections08": "点击组标题只展开或收起该组；点击条目才切换当前目的地。",
+  "@sidebarSections08": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections09": "选择与展开状态由宿主持有。重新选择当前项不重复派发 Select；折叠分组保留当前选择。",
+  "@sidebarSections09": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections10": "键盘操作",
+  "@sidebarSections10": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections11": "进入或离开侧栏，整栏占一个 Tab 停靠点。",
+  "@sidebarSections11": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections12": "在当前可见的条目之间选择。",
+  "@sidebarSections12": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections13": "选择第一个或最后一个可见条目。",
+  "@sidebarSections13": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections14": "分组标题的键盘展开能力沿当前 MyGo 实现；这里不另造键盘系统。",
+  "@sidebarSections14": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections15": "当前条目的稳定 ID；宿主持有并持续复用。",
+  "@sidebarSections15": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections16": "ID、Label 与可选装饰 Icon；条目 ID 在整栏唯一。",
+  "@sidebarSections16": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections17": "ID、Label、Entries、嵌套 Groups 与可选标题 Icon；各层 Open 指向宿主开关，nil 表示始终展开。",
+  "@sidebarSections17": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarSections18": "Label 提供可访问名称，Items 与 Groups 提供目的地；Select 接收新选择的 ID。",
+  "@sidebarSections18": {
+    "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
+  },
+  "sidebarCatalogEntry01": "按大组、控件类型、具体形态三级浏览目的地，保留原生选择与展开状态。",
+  "@sidebarCatalogEntry01": {
+    "description": "internal/gallery/sidebar.go · sidebarCatalogEntry; keep API identifiers unchanged."
+  },
+  "documentSections01": "交互示例",
+  "@documentSections01": {
+    "description": "internal/gallery/browser_document.go · documentSections; keep API identifiers unchanged."
+  },
+  "documentSections02": "用法",
+  "@documentSections02": {
+    "description": "internal/gallery/browser_document.go · documentSections; keep API identifiers unchanged."
+  },
+  "documentSections03": "用法",
+  "@documentSections03": {
+    "description": "internal/gallery/browser_document.go · documentSections; keep API identifiers unchanged."
+  },
+  "browserContents01": "跳转到{section}",
+  "@browserContents01": {
+    "description": "internal/gallery/browser_document.go · browserContents; keep API identifiers unchanged."
+  },
+  "documentCode01": "展开代码",
+  "@documentCode01": {
+    "description": "internal/gallery/browser_document.go · documentCode; keep API identifiers unchanged."
+  },
+  "documentCode02": "收起代码",
+  "@documentCode02": {
+    "description": "internal/gallery/browser_document.go · documentCode; keep API identifiers unchanged."
+  },
+  "documentExample01": "演示设置",
+  "@documentExample01": {
+    "description": "internal/gallery/browser_document.go · documentExample; keep API identifiers unchanged."
+  },
+  "documentExample02": "操作反馈",
+  "@documentExample02": {
+    "description": "internal/gallery/browser_document.go · documentExample; keep API identifiers unchanged."
+  },
+  "documentLink01": "查看示例源码",
+  "@documentLink01": {
+    "description": "internal/gallery/browser_document.go · documentLink; keep API identifiers unchanged."
+  },
+  "catalog_sidebar_navigation_name": "普通分组侧栏",
+  "@catalog_sidebar_navigation_name": {
+    "description": "Catalogue display name; route ID stays sidebar-navigation"
+  },
+  "catalog_button_name": "文字按钮",
+  "@catalog_button_name": {
+    "description": "Catalogue display name; route ID stays button"
+  },
+  "catalog_button_purpose": "用清楚的文字执行一次动作，区分主要、普通、轻量和危险操作。",
+  "@catalog_button_purpose": {
+    "description": "Catalogue purpose for button"
+  },
+  "catalog_button_icon_text_name": "图文按钮",
+  "@catalog_button_icon_text_name": {
+    "description": "Catalogue display name; route ID stays button-icon-text"
+  },
+  "catalog_button_icon_text_purpose": "分别查看前置与后置图标，保持图形和动作文字协调。",
+  "@catalog_button_icon_text_purpose": {
+    "description": "Catalogue purpose for button-icon-text"
+  },
+  "catalog_button_icon_name": "图标按钮",
+  "@catalog_button_icon_name": {
+    "description": "Catalogue display name; route ID stays button-icon"
+  },
+  "catalog_button_icon_purpose": "用紧凑图标执行动作，保留明确名称、提示和方形命中区域。",
+  "@catalog_button_icon_purpose": {
+    "description": "Catalogue purpose for button-icon"
+  },
+  "catalog_button_toggle_name": "开关按钮",
+  "@catalog_button_toggle_name": {
+    "description": "Catalogue display name; route ID stays button-toggle"
+  },
+  "catalog_button_toggle_purpose": "同一个功能持续开启或关闭，以 Fast 和收藏为例。",
+  "@catalog_button_toggle_purpose": {
+    "description": "Catalogue purpose for button-toggle"
+  },
+  "catalog_button_mode_name": "模式切换按钮",
+  "@catalog_button_mode_name": {
+    "description": "Catalogue display name; route ID stays button-mode"
+  },
+  "catalog_button_mode_purpose": "点击后在原位置整体切成另一种模式，例如 Plan 与 Build。",
+  "@catalog_button_mode_purpose": {
+    "description": "Catalogue purpose for button-mode"
+  },
+  "catalog_button_menu_name": "菜单按钮",
+  "@catalog_button_menu_name": {
+    "description": "Catalogue display name; route ID stays button-menu"
+  },
+  "catalog_button_menu_purpose": "通过文字或更多图标打开属于当前对象的动作菜单。",
+  "@catalog_button_menu_purpose": {
+    "description": "Catalogue purpose for button-menu"
+  },
+  "catalog_button_split_name": "分裂按钮",
+  "@catalog_button_split_name": {
+    "description": "Catalogue display name; route ID stays button-split"
+  },
+  "catalog_button_split_purpose": "主按钮执行默认动作，旁边的独立区域展开其他选项。",
+  "@catalog_button_split_purpose": {
+    "description": "Catalogue purpose for button-split"
+  },
+  "catalog_button_loading_name": "加载按钮",
+  "@catalog_button_loading_name": {
+    "description": "Catalogue display name; route ID stays button-loading"
+  },
+  "catalog_button_loading_purpose": "分别查看文字加载、原图标替换和纯图标加载，处理中阻止重复操作。",
+  "@catalog_button_loading_purpose": {
+    "description": "Catalogue purpose for button-loading"
+  },
+  "catalog_button_motion_name": "图标动效按钮",
+  "@catalog_button_motion_name": {
+    "description": "Catalogue display name; route ID stays button-motion"
+  },
+  "catalog_button_motion_purpose": "图标随点击或状态变化转动，文字和按钮位置保持稳定。",
+  "@catalog_button_motion_purpose": {
+    "description": "Catalogue purpose for button-motion"
+  },
+  "catalog_sidebar_icons_name": "图标分组侧栏",
+  "@catalog_sidebar_icons_name": {
+    "description": "Catalogue display name; route ID stays sidebar-icons"
+  },
+  "catalog_input_text_name": "普通输入框",
+  "@catalog_input_text_name": {
+    "description": "Catalogue display name; route ID stays input-text"
+  },
+  "catalog_input_text_purpose": "填写普通单行文字，保留原生编辑与当前草稿。",
+  "@catalog_input_text_purpose": {
+    "description": "Catalogue purpose for input-text"
+  },
+  "catalog_input_icon_name": "图标输入框",
+  "@catalog_input_icon_name": {
+    "description": "Catalogue display name; route ID stays input-icon"
+  },
+  "catalog_input_icon_purpose": "分别查看前置与后置装饰图标。",
+  "@catalog_input_icon_purpose": {
+    "description": "Catalogue purpose for input-icon"
+  },
+  "catalog_input_prefix_name": "文字前缀输入框",
+  "@catalog_input_prefix_name": {
+    "description": "Catalogue display name; route ID stays input-prefix"
+  },
+  "catalog_input_prefix_purpose": "固定字符说明输入含义，编辑值独立保留。",
+  "@catalog_input_prefix_purpose": {
+    "description": "Catalogue purpose for input-prefix"
+  },
+  "catalog_input_affixes_name": "前后缀输入框",
+  "@catalog_input_affixes_name": {
+    "description": "Catalogue display name; route ID stays input-affixes"
+  },
+  "catalog_input_affixes_purpose": "用字符前缀与后缀共同说明单位或格式。",
+  "@catalog_input_affixes_purpose": {
+    "description": "Catalogue purpose for input-affixes"
+  },
+  "catalog_input_placeholder_name": "占位提示输入框",
+  "@catalog_input_placeholder_name": {
+    "description": "Catalogue display name; route ID stays input-placeholder"
+  },
+  "catalog_input_placeholder_purpose": "空时提示预期内容，提示不冒充已填写的值。",
+  "@catalog_input_placeholder_purpose": {
+    "description": "Catalogue purpose for input-placeholder"
+  },
+  "catalog_input_label_help_name": "标签与说明输入框",
+  "@catalog_input_label_help_name": {
+    "description": "Catalogue display name; route ID stays input-label-help"
+  },
+  "catalog_input_label_help_purpose": "用常驻标签、帮助及错误说明当前字段。",
+  "@catalog_input_label_help_purpose": {
+    "description": "Catalogue purpose for input-label-help"
+  },
+  "catalog_input_tooltip_name": "悬浮提示输入框",
+  "@catalog_input_tooltip_name": {
+    "description": "Catalogue display name; route ID stays input-tooltip"
+  },
+  "catalog_input_tooltip_purpose": "以原生短提示补充字段说明。",
+  "@catalog_input_tooltip_purpose": {
+    "description": "Catalogue purpose for input-tooltip"
+  },
+  "catalog_input_password_name": "密码输入框",
+  "@catalog_input_password_name": {
+    "description": "Catalogue display name; route ID stays input-password"
+  },
+  "catalog_input_password_purpose": "分别查看内置、外置显示切换与禁用密码。",
+  "@catalog_input_password_purpose": {
+    "description": "Catalogue purpose for input-password"
+  },
+  "catalog_input_appearance_name": "外观变体输入框",
+  "@catalog_input_appearance_name": {
+    "description": "Catalogue display name; route ID stays input-appearance"
+  },
+  "catalog_input_appearance_purpose": "查看轮廓、填充、底线及局部边框变化。",
+  "@catalog_input_appearance_purpose": {
+    "description": "Catalogue purpose for input-appearance"
+  },
+  "catalog_input_segments_name": "分段字段输入组",
+  "@catalog_input_segments_name": {
+    "description": "Catalogue display name; route ID stays input-segments"
+  },
+  "catalog_input_segments_purpose": "区号与电话号码分开编辑，在一行紧凑组合。",
+  "@catalog_input_segments_purpose": {
+    "description": "Catalogue purpose for input-segments"
+  },
+  "catalog_input_action_name": "附按钮输入框",
+  "@catalog_input_action_name": {
+    "description": "Catalogue display name; route ID stays input-action"
+  },
+  "catalog_input_action_purpose": "组合文字按钮或协议前缀与图标操作。",
+  "@catalog_input_action_purpose": {
+    "description": "Catalogue purpose for input-action"
+  },
+  "catalog_input_select_name": "选择与输入组合",
+  "@catalog_input_select_name": {
+    "description": "Catalogue display name; route ID stays input-select"
+  },
+  "catalog_input_select_purpose": "保持选择值与可编辑文本的独立状态。",
+  "@catalog_input_select_purpose": {
+    "description": "Catalogue purpose for input-select"
+  },
+  "catalog_input_loading_name": "加载操作输入框",
+  "@catalog_input_loading_name": {
+    "description": "Catalogue display name; route ID stays input-loading"
+  },
+  "catalog_input_loading_purpose": "复用加载按钮，处理中保留当前编辑内容。",
+  "@catalog_input_loading_purpose": {
+    "description": "Catalogue purpose for input-loading"
+  },
+  "catalog_input_code_name": "分格验证码输入",
+  "@catalog_input_code_name": {
+    "description": "Catalogue display name; route ID stays input-code"
+  },
+  "catalog_input_code_purpose": "逐格输入或整段粘贴数字和字母验证码。",
+  "@catalog_input_code_purpose": {
+    "description": "Catalogue purpose for input-code"
+  },
+  "catalog_input_number_name": "步进数字输入框",
+  "@catalog_input_number_name": {
+    "description": "Catalogue display name; route ID stays input-number"
+  },
+  "catalog_input_number_purpose": "使用原生加减与精确小数步进。",
+  "@catalog_input_number_purpose": {
+    "description": "Catalogue purpose for input-number"
+  },
+  "navFoundation": "基础控件",
+  "@navFoundation": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navSpecialized": "专业组件",
+  "@navSpecialized": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navCompositions": "场景组合",
+  "@navCompositions": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navPages": "完整页面",
+  "@navPages": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navPending": "待整理",
+  "@navPending": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navButtons": "按钮",
+  "@navButtons": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navInputs": "输入框",
+  "@navInputs": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navCombinedInputs": "组合输入框",
+  "@navCombinedInputs": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navCodeInputs": "验证码输入",
+  "@navCodeInputs": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navNumbers": "数字输入",
+  "@navNumbers": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navChoices": "选择控件",
+  "@navChoices": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navMenus": "菜单",
+  "@navMenus": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navNavigation": "导航",
+  "@navNavigation": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navSidebars": "分组侧栏",
+  "@navSidebars": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navTypography": "排版",
+  "@navTypography": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navData": "数据展示",
+  "@navData": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navFeedback": "状态与反馈",
+  "@navFeedback": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navOverlays": "弹层",
+  "@navOverlays": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navLayout": "布局与容器",
+  "@navLayout": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navMarkdown": "Markdown 阅读器",
+  "@navMarkdown": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navCodeDisplay": "代码展示",
+  "@navCodeDisplay": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navCodeEditor": "代码编辑器",
+  "@navCodeEditor": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navTerminal": "终端",
+  "@navTerminal": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navDates": "日期与时间",
+  "@navDates": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navCharts": "数据图表",
+  "@navCharts": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navForms": "表单与设置",
+  "@navForms": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navSessions": "项目与会话导航",
+  "@navSessions": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navMessages": "消息与过程",
+  "@navMessages": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navComposer": "会话输入区",
+  "@navComposer": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navApprovals": "问答与审批",
+  "@navApprovals": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navTasks": "任务与计划",
+  "@navTasks": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navFiles": "文件与 Git",
+  "@navFiles": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navResources": "模型与资源管理",
+  "@navResources": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navUsage": "上下文与用量",
+  "@navUsage": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navWorkbenchShell": "工作台外壳",
+  "@navWorkbenchShell": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navWorkbench": "工作台",
+  "@navWorkbench": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navSettings": "设置页面",
+  "@navSettings": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "navResourcePages": "资源管理页面",
+  "@navResourcePages": {
+    "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "shellDirectory": "组件目录",
+  "@shellDirectory": {
+    "description": "Component browser"
+  },
+  "shellLibrary": "组件库",
+  "@shellLibrary": {
+    "description": "Component browser"
+  },
+  "shellDark": "深色",
+  "@shellDark": {
+    "description": "Component browser"
+  },
+  "shellLight": "浅色",
+  "@shellLight": {
+    "description": "Component browser"
+  },
+  "shellBack": "返回目录",
+  "@shellBack": {
+    "description": "Component browser"
+  },
+  "shellContents": "本页目录",
+  "@shellContents": {
+    "description": "Component browser"
+  },
+  "shellSearchLabel": "搜索名称或用途",
+  "@shellSearchLabel": {
+    "description": "Component browser"
+  },
+  "shellSearchPlaceholder": "搜索组件或用途…",
+  "@shellSearchPlaceholder": {
+    "description": "Component browser"
+  },
+  "shellCategory": "按用途分类",
+  "@shellCategory": {
+    "description": "Component browser"
+  },
+  "shellBrowse": "按用途浏览组件",
+  "@shellBrowse": {
+    "description": "Component browser"
+  },
+  "shellClear": "清除筛选",
+  "@shellClear": {
+    "description": "Component browser"
+  },
+  "shellNoResults": "没有找到相关组件",
+  "@shellNoResults": {
+    "description": "Component browser"
+  },
+  "shellNoResultsHelp": "换一个用途词，或清除筛选查看全部组件。",
+  "@shellNoResultsHelp": {
+    "description": "Component browser"
+  },
+  "shellTry": "试用 ↗",
+  "@shellTry": {
+    "description": "Component browser"
+  },
+  "shellOpen": "打开示例 ↗",
+  "@shellOpen": {
+    "description": "Component browser"
+  },
+  "shellStatic": "静态节选 · 打开后可操作",
+  "@shellStatic": {
+    "description": "Component browser"
+  },
+  "legacyMark": "（旧）",
+  "@legacyMark": {
+    "description": "Component browser"
+  },
+  "legacyName": "{name}（旧）",
+  "@legacyName": {
+    "description": "Component browser"
+  },
+  "emptyGroup": "{group}（暂无条目）",
+  "@emptyGroup": {
+    "description": "Component browser"
+  },
+  "shellAll": "全部组件",
+  "@shellAll": {
+    "description": "Component browser"
+  },
+  "shellComponents": "组件",
+  "@shellComponents": {
+    "description": "Component browser"
+  },
+  "exampleCount": "{count} 个示例",
+  "@exampleCount": {
+    "description": "Component browser",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "searchQuery": "搜索「{query}」",
+  "@searchQuery": {
+    "description": "Component browser"
+  },
+  "shellLanguage": "语言",
+  "@shellLanguage": {
+    "description": "Component browser"
+  },
+  "codeAction": "{action}：{example}",
+  "@codeAction": {
+    "description": "Component browser"
+  },
+  "windowTitle": "Mila UI · 组件展厅",
+  "@windowTitle": {
+    "description": "Component browser"
+  },
+  "inputOptionsReference": "InputOptions：Label、Placeholder、Icon／EndIcon、Prefix／Suffix、Size、Appearance、BorderColor、Disabled／ReadOnly／Invalid、Password／Reveal。",
+  "@inputOptionsReference": {
+    "description": "Public InputOptions fields; preserve API names."
+  }
+}

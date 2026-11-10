@@ -12,7 +12,7 @@ import (
 
 func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 	forms := []string{"button", "button-icon-text", "button-icon", "button-toggle", "button-mode", "button-menu", "button-split", "button-loading", "button-motion"}
-	firstAction := map[string]string{"button": "保存", "button-icon-text": "添加项目", "button-icon": "复制示例", "button-toggle": "Fast", "button-mode": "Plan, switch to Build", "button-menu": "操作", "button-split": "导出", "button-loading": "提交", "button-motion": "转动图标"}
+	firstAction := map[string]string{"button": "保存", "button-icon-text": "添加项目", "button-icon": "复制示例", "button-toggle": "Fast", "button-mode": "Plan，切换到Build", "button-menu": "操作", "button-split": "导出", "button-loading": "提交", "button-motion": "转动图标"}
 	for _, id := range forms {
 		entry, ok := LookupCatalogID(id)
 		if !ok || entry.Legacy || entry.NavigationModule != "按钮" || entry.sections == nil || !entry.LivePreview {
@@ -70,7 +70,7 @@ func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/button-mode")
 	tt := ui.NewTester(s.View, 1440, 844)
-	mustClick(t, tt, "Plan, switch to Build")
+	mustClick(t, tt, "Plan，切换到Build")
 	state := buttonExampleState(&s.ButtonFamily.Examples, "button-plan-build")
 	if !state.Build || s.Mode != "" {
 		t.Fatal("document mode did not switch in place")
@@ -81,7 +81,7 @@ func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {
 	if state := buttonExampleState(&s.ButtonFamily.Previews, "button-mode"); state.Build {
 		t.Fatal("document mode leaked into card")
 	}
-	mustClick(t, tt, "Plan, switch to Build")
+	mustClick(t, tt, "Plan，切换到Build")
 	if s.Mode != "catalog" || !strings.Contains(s.Query, "模式") {
 		t.Fatal("card control navigated away")
 	}

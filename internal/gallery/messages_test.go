@@ -1,0 +1,83 @@
+package gallery
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
+	for _, width := range []int{1440, 390} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/%v", width, dark), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly, s.Dark = true, dark
+				s.RestoreBrowserLocation("#components/input-text")
+				tt := ui.NewTester(s.View, width, 844)
+				mustClick(t, tt, "项目名称")
+				tt.Type("中文 draft")
+				d := inputExampleState(&s.InputFamily.Examples, "plain")
+				doc := s.documentState()
+				open := s.browserModuleOpen("基础控件", "输入框")
+				*open = false
+				route := s.BrowserLocation()
+				tt.SetLocale("en")
+				if !tt.Focused("Project name") || d.Value != "中文 draft" || *open || s.documentState() != doc || s.BrowserLocation() != route {
+					t.Fatal("translation replaced current editor, draft, disclosure or route")
+				}
+				if !tt.HasText("Plain input") || !tt.HasText("Demo settings") || !strings.Contains(inputCode("plain", d, "en"), `Label: "Project name"`) {
+					t.Fatal("English page or matching usage not translated")
+				}
+				tt.Key(ui.Ctrl, ui.KeyZ)
+				if d.Value == "中文 draft" {
+					t.Fatal("translation reset native undo")
+				}
+				for _, label := range []string{"Language", map[bool]string{true: "Light", false: "Dark"}[dark]} {
+					control, ok := tt.Access(label)
+					if !ok || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > float32(width) || control.Bounds.Y+control.Bounds.H > 56 {
+						t.Fatalf("toolbar clipped %s: %+v", label, control.Bounds)
+					}
+				}
+				tt.SetLocale("zh-Hans")
+				if !tt.Focused("项目名称") {
+					t.Fatal("returning to Chinese lost focus")
+				}
+			})
+		}
+	}
+}
+
+func TestGalleryLanguageActionFallbackAndTranslatedSearch(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/input-text")
+	requested := ""
+	s.ConfigureLanguage(func(tag string) { requested = tag })
+	tt := ui.NewTester(s.View, 390, 844)
+	mustClick(t, tt, "语言")
+	mustClick(t, tt, "English")
+	if requested != "en" {
+		t.Fatalf("language action dispatched %q", requested)
+	}
+	tt.SetLocale(requested)
+	if !tt.HasText("Plain input") {
+		t.Fatal("host locale did not reach the page")
+	}
+	if got := galleryText("en", "inputSpecPrefixTitle"); got != "文字前缀" {
+		t.Fatalf("missing translation did not fall back: %q", got)
+	}
+	if got := galleryText("en", "exampleCount", map[string]any{"count": 1}); got != "1 example" {
+		t.Fatal(got)
+	}
+	if got := galleryText("en", "exampleCount", map[string]any{"count": 2}); got != "2 examples" {
+		t.Fatal(got)
+	}
+	entries := SearchCatalog("plain input", "")
+	if len(entries) != 1 || entries[0].ID != "input-text" {
+		t.Fatal("translated search changed identity or cannot find English name")
+	}
+}

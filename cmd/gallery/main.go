@@ -4,6 +4,7 @@ package main
 import (
 	"flag"
 	"github.com/egoist/mygo"
+	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 	"github.com/mira-lake/mila-ui/internal/gallery"
@@ -25,6 +26,7 @@ func main() {
 	settings := flag.Bool("settings", false, "open complete N01–N20 settings")
 	flag.Parse()
 	s := gallery.New()
+	s.ConfigureLanguage(mygo.App.SetLocale)
 	s.ComponentsOnly = *componentsOnly
 	if s.ComponentsOnly {
 		s.PreviewVersion = previewVersion
@@ -57,10 +59,11 @@ func main() {
 	}
 	mygo.App.SetName("Mila UI Gallery")
 	mygo.App.WhenReady(func() {
-		window := mygo.NewWindow(mygo.WindowOptions{Title: "Mila UI · 组件展厅", Width: *width, Height: *height, MinWidth: 360, MinHeight: 540, Content: ui.View(s.View)})
+		window := mygo.NewWindow(mygo.WindowOptions{Title: gallery.WindowTitle(mygo.App.Locale()), Width: *width, Height: *height, MinWidth: 360, MinHeight: 540, Content: ui.View(s.View)})
+		closeLocale := mygo.App.OnLocaleChanged(func(language string) { window.SetTitle(gallery.WindowTitle(language)) })
 		s.ConfigureHost(terminalFactory(*vt), func(fn func()) { window.Update(fn) })
 		closeNavigation := configureNavigation(s, func(fn func()) { window.Update(fn) })
-		window.OnClosed(func() { closeNavigation(); s.Close() })
+		window.OnClosed(func() { closeLocale(); closeNavigation(); s.Close() })
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

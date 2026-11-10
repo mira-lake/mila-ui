@@ -1,0 +1,13 @@
+{
+  "name": "Mila UI Gallery",
+  "version": "0.1.0",
+  "identifier": "dev.withmila.ui.gallery",
+  "linux": {
+    "webview": false
+  },
+  "i18n": {
+    "dir": "internal/gallery/locales",
+    "source": "zh-Hans"
+  },
+  "main": "./cmd/gallery"
+}

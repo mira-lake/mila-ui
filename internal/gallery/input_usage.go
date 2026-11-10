@@ -7,8 +7,8 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
-func inputOptionCode(id string, d *inputExample) string {
-	o := inputOptions(id, d)
+func inputOptionCode(id string, d *inputExample, lang ...string) string {
+	o := inputOptions(id, d, lang...)
 	var b strings.Builder
 	b.WriteString("mila.InputOptions{\n")
 	fmt.Fprintf(&b, "    Label: %q, Placeholder: %q,\n", o.Label, o.Placeholder)
@@ -46,8 +46,8 @@ func inputOptionCode(id string, d *inputExample) string {
 	return b.String()
 }
 
-func inputCode(id string, d *inputExample) string {
-	options := inputOptionCode(id, d)
+func inputCode(id string, d *inputExample, lang ...string) string {
+	options := inputOptionCode(id, d, lang...)
 	prefix := "// value and flags belong to the retained host model.\nc.Key(\"" + id + "\")\n"
 	switch id {
 	case "segments":

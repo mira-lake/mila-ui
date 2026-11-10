@@ -110,9 +110,9 @@ func TestButtonToggleAndInPlaceModePreserveNativeStateAndFocus(t *testing.T) {
 		t.Fatal("Space did not switch off")
 	}
 	tt.Key(0, ui.KeyTab)
-	before, _ := tt.AccessByRole(ui.RoleToggleButton, "Plan, switch to Build mode")
+	before, _ := tt.AccessByRole(ui.RoleToggleButton, "Plan，切换到Build mode")
 	tt.Key(0, ui.KeySpace)
-	after, ok := tt.AccessByRole(ui.RoleToggleButton, "Build mode, switch to Plan")
+	after, ok := tt.AccessByRole(ui.RoleToggleButton, "Build mode，切换到Plan")
 	if !ok || !after.Checked || !after.Focused || !second || changes != 1 {
 		t.Fatalf("mode replacement lost native state/focus: %+v changes=%d", after, changes)
 	}
@@ -125,7 +125,7 @@ func TestButtonToggleAndInPlaceModePreserveNativeStateAndFocus(t *testing.T) {
 	}
 	disabled = true
 	tt.Frame()
-	_ = tt.Click("Plan, switch to Build mode")
+	_ = tt.Click("Plan，切换到Build mode")
 	if second || changes != 2 {
 		t.Fatal("disabled mode changed")
 	}

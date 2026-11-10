@@ -68,6 +68,9 @@ def main():
     env = dict(os.environ)
     if config.get('go_binary'):
         env['PATH'] = str(Path(config['go_binary']).parent) + os.pathsep + env.get('PATH', '')
+    # Validate the same embedded messages used by direct Go/Wasm compilation,
+    # before consuming a build number or uploading anything.
+    subprocess.run(['python3', str(ROOT/'scripts/check-locales.py')], cwd=ROOT, env=env, check=True)
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT).strip())
     now = datetime.now(timezone.utc)

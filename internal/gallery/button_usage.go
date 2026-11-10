@@ -7,7 +7,7 @@ func buttonCode(id string) string {
 `
 	switch id {
 	case "faces":
-		return base + `for _, action := range []struct {
+		return base + `for i, action := range []struct {
     label string
     variant mila.Variant
     run func()
@@ -17,16 +17,16 @@ func buttonCode(id string) string {
     {"稍后处理", mila.Quiet, deferAction},
     {"移除", mila.Danger, remove},
 } {
-    c.Key(action.label)
+    c.Key(i)
     mila.Button(c, action.label, mila.ButtonOptions{
         Style: mila.ButtonStyle{Variant: action.variant, Disabled: disabled},
     }).OnClick(action.run)
 }`
 	case "sizes":
-		return `for _, item := range []struct { label string; size mila.Size }{
+		return `for i, item := range []struct { label string; size mila.Size }{
     {"紧凑", mila.Small}, {"标准", mila.Medium}, {"宽松", mila.Large},
 } {
-    c.Key(item.label)
+    c.Key(i)
     mila.Button(c, item.label, mila.ButtonOptions{
         Style: mila.ButtonStyle{Size: item.size},
     }).OnClick(run)
@@ -49,7 +49,7 @@ mila.Button(c, "继续", mila.ButtonOptions{
     Style: mila.ButtonStyle{Disabled: disabled, ReduceMotion: reduced},
 }).OnClick(continueAction)`
 	case "icon":
-		return `for _, action := range []struct {
+		return `for i, action := range []struct {
     label string; icon *ui.SVG; variant mila.Variant; run func()
 }{
     {"复制示例", icons.Copy(), mila.Quiet, copyAction},
@@ -58,7 +58,7 @@ mila.Button(c, "继续", mila.ButtonOptions{
     {"重做示例", icons.Redo2(), mila.Quiet, redo},
     {"移除示例", icons.Trash(), mila.Danger, remove},
 } {
-    c.Key(action.label)
+    c.Key(i)
     mila.IconButton(c, action.label, action.icon, mila.ButtonStyle{
         Variant: action.variant, Disabled: disabled, ReduceMotion: reduced,
     }).OnClick(action.run)
@@ -100,10 +100,10 @@ c.Key("object-actions")
 ` + start + `
 menu.Popup(func(panel ui.Element) {
     mila.StyleMenuPanel(c, panel, appearance)
-    for _, action := range []struct { label string; run func() }{
+    for i, action := range []struct { label string; run func() }{
         {"复制链接", copyLink}, {"重命名", rename}, {"归档", archive},
     } {
-        c.Key(action.label)
+        c.Key(i)
         mila.StyleMenuItem(c, menu.Item()).Label(action.label).
             Children(func() { ui.Text(c, action.label) }).OnClick(action.run)
     }
@@ -118,10 +118,10 @@ action, menu := mila.SplitButton(c, &exportOpen, "导出", "其他导出选项",
 action.OnClick(exportDefault)
 menu.Popup(func(panel ui.Element) {
     mila.StyleMenuPanel(c, panel, appearance)
-    for _, action := range []struct { label string; run func() }{
+    for i, action := range []struct { label string; run func() }{
         {"导出 Markdown", exportMarkdown}, {"导出 JSON", exportJSON},
     } {
-        c.Key(action.label)
+        c.Key(i)
         mila.StyleMenuItem(c, menu.Item()).Label(action.label).
             Children(func() { ui.Text(c, action.label) }).OnClick(action.run)
     }

@@ -1,0 +1,8 @@
+{
+  "@@locale": "en",
+  "passwordShow": "Show password",
+  "passwordHide": "Hide password",
+  "codePosition": "{label}, digit {position}",
+  "modeSwitch": "{current}, switch to {next}",
+  "modeHint": "{current} → {next}"
+}

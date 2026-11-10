@@ -8,6 +8,7 @@ import (
 
 // View keeps each full-page consumer under the same native parent while hidden.
 func (s *State) View(c *ui.Context) {
+	s.locale = c.Locale()
 	if s.closed {
 		return
 	}

@@ -41,8 +41,8 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 	style.Variant = current.Variant
 	style.IconOnly = false
 	b := StyleButton(c, ui.ToggleBase(c, second), style).
-		Label(current.Label + ", switch to " + next.Label).
-		Tooltip(current.Label + " → " + next.Label)
+		Label(componentText(c, "modeSwitch", map[string]any{"current": current.Label, "next": next.Label})).
+		Tooltip(componentText(c, "modeHint", map[string]any{"current": current.Label, "next": next.Label}))
 	// Match the actual text styling rather than estimating string length.
 	width := float32(0)
 	for _, mode := range []ButtonMode{first, alternate} {

@@ -49,9 +49,9 @@ func TestComponentMeasures(t *testing.T) {
 						if width == 1920 && r.W != wideSelectWidth {
 							t.Fatalf("form grew beyond its content cap: 1440=%v 1920=%v", wideSelectWidth, r.W)
 						}
-						if err := tt.Click(label); err != nil {
-							t.Fatal(err)
-						}
+						// Use the measured native trigger: both the toolbar and
+						// the static field label can display the same language.
+						tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 						if err := tt.Click("English"); err != nil {
 							t.Fatal(err)
 						}

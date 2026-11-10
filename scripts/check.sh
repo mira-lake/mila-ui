@@ -7,6 +7,7 @@ case "${1:-official}" in
   *) echo 'usage: scripts/check.sh [official|enhanced]' >&2; exit 2 ;;
 esac
 export CGO_ENABLED=0
+python3 scripts/check-locales.py
 formatting="$(git ls-files '*.go' ':!:enhancements/**' | xargs gofmt -l)"
 if [[ -n "$formatting" ]]; then
   printf '%s\n' "$formatting" >&2

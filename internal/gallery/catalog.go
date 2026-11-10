@@ -145,7 +145,8 @@ func SearchCatalog(query, category string) []CatalogEntry {
 		if !navigationFilter && category != "" && category != "全部分类" && category != e.Category {
 			continue
 		}
-		haystack := strings.ToLower(fmt.Sprintf("%d %s %s %s %s %s %s %s", e.Index, e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule))
+		english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose")
+		haystack := strings.ToLower(english + " " + fmt.Sprintf("%d %s %s %s %s %s %s %s", e.Index, e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule))
 		match := true
 		for _, word := range words {
 			if !strings.Contains(haystack, word) {

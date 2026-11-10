@@ -1,0 +1,101 @@
+package gallery
+
+import (
+	"strings"
+
+	"github.com/mira-lake/mila-ui/internal/gallery/locales"
+)
+
+// The generated application catalog declares gallery languages and embeds JSON;
+// direct Go builds and the Wasm publisher consume the same checked-in accessors.
+var galleryCatalog = locales.Catalog
+
+func exampleLocale(tags []string) string {
+	if len(tags) > 0 && tags[0] != "" {
+		return tags[0]
+	}
+	return "zh-Hans"
+}
+
+func galleryText(language, key string, args ...map[string]any) string {
+	if language == "" {
+		language = "zh-Hans"
+	}
+	var values map[string]any
+	if len(args) > 0 {
+		values = args[0]
+	}
+	return galleryCatalog.Format(language, key, values)
+}
+
+var navigationMessageKeys = map[string]string{
+	"基础控件":         "navFoundation",
+	"专业组件":         "navSpecialized",
+	"场景组合":         "navCompositions",
+	"完整页面":         "navPages",
+	"待整理":          "navPending",
+	"按钮":           "navButtons",
+	"输入框":          "navInputs",
+	"组合输入框":        "navCombinedInputs",
+	"验证码输入":        "navCodeInputs",
+	"数字输入":         "navNumbers",
+	"选择控件":         "navChoices",
+	"菜单":           "navMenus",
+	"导航":           "navNavigation",
+	"分组侧栏":         "navSidebars",
+	"排版":           "navTypography",
+	"数据展示":         "navData",
+	"状态与反馈":        "navFeedback",
+	"弹层":           "navOverlays",
+	"布局与容器":        "navLayout",
+	"Markdown 阅读器": "navMarkdown",
+	"代码展示":         "navCodeDisplay",
+	"代码编辑器":        "navCodeEditor",
+	"终端":           "navTerminal",
+	"日期与时间":        "navDates",
+	"数据图表":         "navCharts",
+	"表单与设置":        "navForms",
+	"项目与会话导航":      "navSessions",
+	"消息与过程":        "navMessages",
+	"会话输入区":        "navComposer",
+	"问答与审批":        "navApprovals",
+	"任务与计划":        "navTasks",
+	"文件与 Git":      "navFiles",
+	"模型与资源管理":      "navResources",
+	"上下文与用量":       "navUsage",
+	"工作台外壳":        "navWorkbenchShell",
+	"工作台":          "navWorkbench",
+	"设置页面":         "navSettings",
+	"资源管理页面":       "navResourcePages",
+}
+
+func navigationText(language, identity string) string {
+	if key, ok := navigationMessageKeys[identity]; ok {
+		return galleryText(language, key)
+	}
+	return identity
+}
+func catalogText(language string, entry CatalogEntry, field string) string {
+	key := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_") + "_" + field
+	if _, _, ok := galleryCatalog.Message("zh-Hans", key); ok {
+		return galleryText(language, key)
+	}
+	if field == "purpose" {
+		return entry.Purpose
+	}
+	return entry.ShortName
+}
+func displayName(language string, entry CatalogEntry) string {
+	name := catalogText(language, entry, "name")
+	if entry.Legacy {
+		return galleryText(language, "legacyName", map[string]any{"name": name})
+	}
+	return name
+}
+
+// ConfigureLanguage connects the application-owned locale switch. No component
+// or view changes global language/persistence on its own.
+func (s *State) ConfigureLanguage(change func(string)) { s.setLocale = change }
+
+// WindowTitle localizes the host-owned native window title.
+func WindowTitle(language string) string { return galleryText(language, "windowTitle") }

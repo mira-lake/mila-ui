@@ -15,6 +15,9 @@ func TestSplitEventsAndIdentity(t *testing.T) {
 			s.Dark = dark
 			var anchor, caret int
 			tt := ui.NewTester(func(c *ui.Context) { s.View(c); anchor, caret = c.Resolve(s.Split.Docs[1].Editor).TextAnchorCaret() }, 1280, 900)
+			// This regression names the SDK's stock splitter in English;
+			// gallery catalogs now also register native Chinese translations.
+			tt.SetLocale("en")
 			check := func() {
 				t.Helper()
 				tt.Frame()

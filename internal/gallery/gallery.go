@@ -10,6 +10,8 @@ import (
 // State holds only this window's local demonstration state.
 type State struct {
 	// ComponentsOnly omits the archived full-page assemblies from public previews.
+	locale          string
+	setLocale       func(string)
 	Browser         browserState
 	ComponentsOnly  bool
 	PreviewVersion  string

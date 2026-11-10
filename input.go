@@ -95,9 +95,9 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 		}
 		if o.Password && o.Reveal != nil {
 			c.Key("reveal")
-			label, glyph := "显示密码", icons.Eye()
+			label, glyph := componentText(c, "passwordShow", nil), icons.Eye()
 			if *o.Reveal {
-				label, glyph = "隐藏密码", icons.EyeOff()
+				label, glyph = componentText(c, "passwordHide", nil), icons.EyeOff()
 			}
 			IconButton(c, label, glyph, ButtonStyle{Variant: Quiet, Size: o.Size, Disabled: o.Disabled, ReduceMotion: true}).
 				Size(o.Size.Height()-2, o.Size.Height()-2).Border(0, ui.Transparent).OnClick(func() { *o.Reveal = !*o.Reveal })

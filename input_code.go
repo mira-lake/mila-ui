@@ -1,7 +1,6 @@
 package mila
 
 import (
-	"fmt"
 	"strings"
 	"unicode"
 
@@ -93,7 +92,7 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 	root.Children(func() {
 		for i := range s.Cells {
 			c.Key(i)
-			label := fmt.Sprintf("%s第%d位", o.Label, i+1)
+			label := componentText(c, "codePosition", map[string]any{"label": o.Label, "position": i + 1})
 			input := StyleInput(c, ui.TextInput(c, &s.Cells[i])).Width(36).Padding(0, 8).TextAlign(ui.Center).
 				Label(label).MaxLength(1).Bind(&s.handles[i]).Disabled(o.Disabled).ReadOnly(o.ReadOnly)
 			if newlyFocused && focused == i {

@@ -13,27 +13,27 @@ func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 	mila.ActionGroup(c).Gap(12).Children(func() {
 		switch id {
 		case "button":
-			mila.Button(c, "保存", mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Primary}})
-			mila.Button(c, "取消", mila.ButtonOptions{})
+			mila.Button(c, galleryText(c.Locale(), "buttonFamilyPreview01"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Primary}})
+			mila.Button(c, galleryText(c.Locale(), "buttonFamilyPreview02"), mila.ButtonOptions{})
 		case "button-icon-text":
-			mila.Button(c, "添加项目", mila.ButtonOptions{Icon: icons.Plus()})
+			mila.Button(c, galleryText(c.Locale(), "buttonFamilyPreview03"), mila.ButtonOptions{Icon: icons.Plus()})
 		case "button-icon":
-			mila.IconButton(c, "复制示例", icons.Copy(), mila.ButtonStyle{Variant: mila.Quiet})
-			mila.IconButton(c, "刷新示例", icons.RefreshCw(), mila.ButtonStyle{Variant: mila.Quiet})
+			mila.IconButton(c, galleryText(c.Locale(), "buttonFamilyPreview04"), icons.Copy(), mila.ButtonStyle{Variant: mila.Quiet})
+			mila.IconButton(c, galleryText(c.Locale(), "buttonFamilyPreview05"), icons.RefreshCw(), mila.ButtonStyle{Variant: mila.Quiet})
 		case "button-toggle":
 			mila.ToggleButton(c, &d.On, "Fast", mila.ButtonOptions{Icon: icons.Zap()})
 		case "button-mode":
 			mila.ModeButton(c, &d.Build, mila.ButtonMode{Label: "Plan", Icon: icons.Lightbulb()}, mila.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: mila.Primary}, mila.ButtonStyle{})
 		case "button-menu":
-			s.buttonMenu(c, mila.MenuButton(c, &d.Open, "操作", mila.ButtonOptions{}), d)
+			s.buttonMenu(c, mila.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview06"), mila.ButtonOptions{}), d)
 		case "button-split":
-			action, menu := mila.SplitButton(c, &d.Open, "导出", "其他导出选项", mila.ButtonOptions{})
-			action.OnClick(func() { d.Last = "已触发默认导出示例；未写入真实文件。" })
+			action, menu := mila.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonFamilyPreview07"), galleryText(c.Locale(), "buttonFamilyPreview08"), mila.ButtonOptions{})
+			action.OnClick(func() { d.Last, d.LastArgs = "buttonFamilyPreview09", nil })
 			s.buttonMenu(c, menu, d)
 		case "button-loading":
-			mila.LoadingButton(c, "处理中", mila.ButtonOptions{Style: mila.ButtonStyle{Busy: true, Variant: mila.Primary}, Icon: icons.Download()})
+			mila.LoadingButton(c, galleryText(c.Locale(), "buttonFamilyPreview10"), mila.ButtonOptions{Style: mila.ButtonStyle{Busy: true, Variant: mila.Primary}, Icon: icons.Download()})
 		case "button-motion":
-			mila.Button(c, "转动图标", mila.ButtonOptions{Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
+			mila.Button(c, galleryText(c.Locale(), "buttonFamilyPreview11"), mila.ButtonOptions{Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
 		}
 	})
 }

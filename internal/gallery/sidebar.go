@@ -48,7 +48,8 @@ func (s *State) sidebar(c *ui.Context, width float32, withIcons bool) {
 	}
 }
 
-func sidebarOptions(d *sidebarExample, extended bool) mila.SidebarOptions {
+func sidebarOptions(d *sidebarExample, extended bool, lang ...string) mila.SidebarOptions {
+	language := exampleLocale(lang)
 	if d.Selected == "" {
 		d.Selected, d.Basic, d.Reading, d.Buttons, d.WithIcons = "buttons", true, true, true, extended
 	}
@@ -59,29 +60,29 @@ func sidebarOptions(d *sidebarExample, extended bool) mila.SidebarOptions {
 		return nil
 	}
 	o := mila.SidebarOptions{
-		Label: "侧栏示例",
-		Items: []mila.SidebarEntry{{ID: "overview", Label: "全部组件", Icon: icon(0)}},
-		Groups: []mila.SidebarGroup{{ID: "basic", Label: "基础控件", Open: &d.Basic, Groups: []mila.SidebarGroup{
-			{ID: "actions", Label: "按钮", Open: &d.Buttons, Entries: []mila.SidebarEntry{
-				{ID: "buttons", Label: "文字按钮", Icon: icon(1)},
-				{ID: "fields", Label: "图文按钮", Icon: icon(2)},
+		Label: galleryText(language, "sidebarOptions01"),
+		Items: []mila.SidebarEntry{{ID: "overview", Label: galleryText(language, "sidebarOptions02"), Icon: icon(0)}},
+		Groups: []mila.SidebarGroup{{ID: "basic", Label: galleryText(language, "sidebarOptions03"), Open: &d.Basic, Groups: []mila.SidebarGroup{
+			{ID: "actions", Label: galleryText(language, "sidebarOptions04"), Open: &d.Buttons, Entries: []mila.SidebarEntry{
+				{ID: "buttons", Label: galleryText(language, "sidebarOptions05"), Icon: icon(1)},
+				{ID: "fields", Label: galleryText(language, "sidebarOptions06"), Icon: icon(2)},
 			}},
 		}}},
 		Select: func(string) { d.Changes++ },
 	}
 	if extended {
-		o.Groups = append(o.Groups, mila.SidebarGroup{ID: "reading", Label: "专业组件", Open: &d.Reading, Entries: []mila.SidebarEntry{
-			{ID: "markdown", Label: "Markdown 阅读器", Icon: icon(3)},
-			{ID: "code", Label: "代码展示", Icon: icon(4)},
+		o.Groups = append(o.Groups, mila.SidebarGroup{ID: "reading", Label: galleryText(language, "sidebarOptions07"), Open: &d.Reading, Entries: []mila.SidebarEntry{
+			{ID: "markdown", Label: galleryText(language, "sidebarOptions08"), Icon: icon(3)},
+			{ID: "code", Label: galleryText(language, "sidebarOptions09"), Icon: icon(4)},
 		}})
 	}
 	return o
 }
 
 func (s *State) sidebarSections(withIcons bool) []documentSection {
-	id, title, label, height := "basic", "三级分组", "基础侧栏示例", 352
+	id, title, label, height := "basic", galleryText(s.locale, "sidebarSections01"), galleryText(s.locale, "sidebarSections02"), 352
 	if withIcons {
-		id, title, label, height = "icons", "图标版本", "图标侧栏示例", 480
+		id, title, label, height = "icons", galleryText(s.locale, "sidebarSections03"), galleryText(s.locale, "sidebarSections04"), 480
 	}
 	sections := []documentSection{
 		{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
@@ -89,10 +90,10 @@ func (s *State) sidebarSections(withIcons bool) []documentSection {
 			if withIcons {
 				d = &s.Sidebar.sidebarExample
 			}
-			o := sidebarOptions(d, withIcons)
+			o := sidebarOptions(d, withIcons, c.Locale())
 			o.Label = label
 			if withIcons {
-				ui.Text(c, "同一列线图标辅助辨认；分组、子组与条目各有清楚层级。").FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
+				ui.Text(c, galleryText(c.Locale(), "sidebarSections05")).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
 			}
 			example := documentExampleOptions{ID: "sidebar-" + id, Label: title, Code: sidebarCode(o, height), Preview: func() {
 				ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
@@ -100,30 +101,30 @@ func (s *State) sidebarSections(withIcons bool) []documentSection {
 				})
 			}}
 			if withIcons {
-				example.Settings = func() { ui.Checkbox(c, &d.WithIcons, "显示图标") }
+				example.Settings = func() { ui.Checkbox(c, &d.WithIcons, galleryText(c.Locale(), "sidebarSections06")) }
 			}
 			s.documentExample(c, example)
 		}},
-		{ID: "selection", Title: "分组与选择", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, "点击组标题只展开或收起该组；点击条目才切换当前目的地。").FontSize(mila.FontBody).LineHeight(1.6)
-			ui.Text(c, "选择与展开状态由宿主持有。重新选择当前项不重复派发 Select；折叠分组保留当前选择。").FontSize(mila.FontBody).LineHeight(1.6)
+		{ID: "selection", Title: galleryText(s.locale, "sidebarSections07"), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, galleryText(c.Locale(), "sidebarSections08")).FontSize(mila.FontBody).LineHeight(1.6)
+			ui.Text(c, galleryText(c.Locale(), "sidebarSections09")).FontSize(mila.FontBody).LineHeight(1.6)
 		}},
-		{ID: "keyboard", Title: "键盘操作", Body: func(c *ui.Context, width float32) {
-			for _, row := range [][2]string{{"Tab / Shift+Tab", "进入或离开侧栏，整栏占一个 Tab 停靠点。"}, {"↑ / ↓", "在当前可见的条目之间选择。"}, {"Home / End", "选择第一个或最后一个可见条目。"}} {
+		{ID: "keyboard", Title: galleryText(s.locale, "sidebarSections10"), Body: func(c *ui.Context, width float32) {
+			for _, row := range [][2]string{{"Tab / Shift+Tab", galleryText(c.Locale(), "sidebarSections11")}, {"↑ / ↓", galleryText(c.Locale(), "sidebarSections12")}, {"Home / End", galleryText(c.Locale(), "sidebarSections13")}} {
 				ui.Column(c).FillWidth().Gap(6).Children(func() {
 					ui.Text(c, row[0]).FontSize(mila.FontBody).FontWeight(600)
 					ui.Text(c, row[1]).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
 				})
 			}
-			ui.Text(c, "分组标题的键盘展开能力沿当前 MyGo 实现；这里不另造键盘系统。").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, galleryText(c.Locale(), "sidebarSections14")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 			ui.Text(c, "Sidebar(c, selected, options) ui.Element").Font("monospace").FontSize(13).Selectable()
 			for _, row := range [][2]string{
-				{"selected · *string", "当前条目的稳定 ID；宿主持有并持续复用。"},
-				{"SidebarEntry", "ID、Label 与可选装饰 Icon；条目 ID 在整栏唯一。"},
-				{"SidebarGroup", "ID、Label、Entries、嵌套 Groups 与可选标题 Icon；各层 Open 指向宿主开关，nil 表示始终展开。"},
-				{"SidebarOptions", "Label 提供可访问名称，Items 与 Groups 提供目的地；Select 接收新选择的 ID。"},
+				{"selected · *string", galleryText(c.Locale(), "sidebarSections15")},
+				{"SidebarEntry", galleryText(c.Locale(), "sidebarSections16")},
+				{"SidebarGroup", galleryText(c.Locale(), "sidebarSections17")},
+				{"SidebarOptions", galleryText(c.Locale(), "sidebarSections18")},
 			} {
 				ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
 					ui.Text(c, row[0]).Font("monospace").FontSize(13)
@@ -193,7 +194,7 @@ func sidebarCode(o mila.SidebarOptions, height int) string {
 func sidebarCatalogEntry(index int, id, name string, withIcons bool) CatalogEntry {
 	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name,
 		NavigationGroup: "基础控件", NavigationModule: "分组侧栏", Category: "导航与组织",
-		Purpose: "按大组、控件类型、具体形态三级浏览目的地，保留原生选择与展开状态。",
+		Purpose: galleryText("zh-Hans", "sidebarCatalogEntry01"),
 		Doc:     "docs/sidebar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render:   func(s *State, c *ui.Context, d demoSize) { s.sidebar(c, d.ContentWidth, withIcons) },
 		sections: func(s *State) []documentSection { return s.sidebarSections(withIcons) },

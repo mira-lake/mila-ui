@@ -1,13 +1,13 @@
 package gallery
 
 import (
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/icons"
 )
 
 type browserState struct {
@@ -211,6 +211,10 @@ func (s *State) browserView(c *ui.Context) {
 		s.Category = ""
 	}
 	toolbarHeight := float32(56)
+	toolbarPad, toolbarGap := float32(24), float32(12)
+	if narrow {
+		toolbarPad, toolbarGap = 16, 8
+	}
 	if !narrow {
 		b.NavigationOpen = false
 	}
@@ -219,12 +223,13 @@ func (s *State) browserView(c *ui.Context) {
 	}
 	ui.Column(c).Fill().AlignItems(ui.Center).Background(c.Theme().Background).Children(func() {
 		ui.Column(c).FillWidth().Height(toolbarHeight).AlignItems(ui.Center).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-			ui.Row(c).Width(workspaceWidth).Height(36).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Width(workspaceWidth).Height(36).Padding(0, toolbarPad).Gap(toolbarGap).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(mila.Colors(s.Dark).Brand)
 				if narrow {
-					action(c, "browser-home", "组件目录", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { b.NavigationOpen = true })
+					c.Key("browser-home")
+					mila.IconButton(c, galleryText(c.Locale(), "shellDirectory"), icons.Menu(), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).OnClick(func() { b.NavigationOpen = true })
 				} else {
-					action(c, "browser-home", "组件库", mila.ButtonStyle{Variant: mila.Quiet}, func() { s.browserNavigate(-1, "~") })
+					action(c, "browser-home", galleryText(c.Locale(), "shellLibrary"), mila.ButtonStyle{Variant: mila.Quiet}, func() { s.browserNavigate(-1, "~") })
 				}
 				if !narrow {
 					s.browserSearch(c)
@@ -233,18 +238,43 @@ func (s *State) browserView(c *ui.Context) {
 				if !narrow && s.PreviewVersion != "" {
 					ui.Text(c, strings.Replace(s.PreviewVersion, "build-", "build ", 1)).FontSize(12).TextColor(c.Theme().TextMuted)
 				}
-				theme := "深色"
-				if s.Dark {
-					theme = "浅色"
+				c.Key("gallery-language")
+				language := "简体中文"
+				if strings.HasPrefix(c.Locale(), "en") {
+					language = "English"
 				}
-				action(c, "showcase-theme", theme, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() {
+				ui.Select(c, &language, []string{"简体中文", "English"}).Width(96).Height(28).
+					Label(galleryText(c.Locale(), "shellLanguage")).Disabled(s.setLocale == nil).OnChange(func() {
+					tag := "zh-Hans"
+					if language == "English" {
+						tag = "en"
+					}
+					if s.setLocale != nil {
+						s.setLocale(tag)
+					}
+				})
+				theme := galleryText(c.Locale(), "shellDark")
+				if s.Dark {
+					theme = galleryText(c.Locale(), "shellLight")
+				}
+				switchTheme := func() {
 					s.SettingsAppearance.Adopted = false
 					mode := mila.AppearanceDark
 					if s.Dark {
 						mode = mila.AppearanceLight
 					}
 					s.AdoptAppearance(mila.NewAppearance(mila.AppearanceOptions{Mode: mode}))
-				})
+				}
+				if narrow {
+					glyph := icons.Moon()
+					if s.Dark {
+						glyph = icons.Sun()
+					}
+					c.Key("showcase-theme")
+					mila.IconButton(c, theme, glyph, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).OnClick(switchTheme)
+				} else {
+					action(c, "showcase-theme", theme, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, switchTheme)
+				}
 			})
 		})
 		ui.Row(c).Width(workspaceWidth).Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
@@ -267,13 +297,13 @@ func (s *State) browserView(c *ui.Context) {
 				c.Key("browser-detail")
 				ui.Column(c).Hidden(s.Mode != "").FillWidth().Grow(1).MinHeight(0).Children(func() {
 					ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
-						action(c, "browser-return", "返回目录", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(-1, "~") })
+						action(c, "browser-return", galleryText(c.Locale(), "shellBack"), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(-1, "~") })
 						if catalogEntry(s.Page).Legacy {
-							ui.Text(c, "（旧）").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 						}
 						ui.Box(c).Grow(1)
 						if !wide {
-							action(c, "browser-info-open", "本页目录", mila.ButtonStyle{Size: mila.Small}, func() { b.InfoOpen = true })
+							action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), mila.ButtonStyle{Size: mila.Small}, func() { b.InfoOpen = true })
 						}
 					})
 					s.browserDocument(c, available, sections)
@@ -282,15 +312,15 @@ func (s *State) browserView(c *ui.Context) {
 			if s.Mode == "" && wide {
 				c.Key("browser-info")
 				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(24, 16).Gap(2).TrackScroll(&b.InfoScroll).BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
-					ui.Text(c, "本页目录").FontSize(mila.FontBody).FontWeight(600).Margin(0, 0, 12, 0)
+					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(mila.FontBody).FontWeight(600).Margin(0, 0, 12, 0)
 					s.browserContents(c, sections)
 				})
 			}
 		})
 		if narrow {
 			c.Key("browser-navigation-surface")
-			mila.Surface(c, &b.NavigationOpen, mila.SurfaceOptions{Label: "组件目录", Drawer: true, Appearance: s.Appearance}, func() {
-				mila.PanelHeader(c, mila.PanelHeaderOptions{Title: "组件目录", Narrow: true, Close: func() { b.NavigationOpen = false }})
+			mila.Surface(c, &b.NavigationOpen, mila.SurfaceOptions{Label: galleryText(c.Locale(), "shellDirectory"), Drawer: true, Appearance: s.Appearance}, func() {
+				mila.PanelHeader(c, mila.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellDirectory"), Narrow: true, Close: func() { b.NavigationOpen = false }})
 			}, func() {
 				s.browserSearch(c)
 				// Surface header, body padding, field, gap and panel borders.
@@ -300,8 +330,8 @@ func (s *State) browserView(c *ui.Context) {
 		}
 		if !wide {
 			c.Key("browser-info-surface")
-			mila.Surface(c, &b.InfoOpen, mila.SurfaceOptions{Label: "本页目录", Drawer: true, Appearance: s.Appearance}, func() {
-				mila.PanelHeader(c, mila.PanelHeaderOptions{Title: "本页目录", Narrow: narrow, Close: func() { b.InfoOpen = false }})
+			mila.Surface(c, &b.InfoOpen, mila.SurfaceOptions{Label: galleryText(c.Locale(), "shellContents"), Drawer: true, Appearance: s.Appearance}, func() {
+				mila.PanelHeader(c, mila.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, Close: func() { b.InfoOpen = false }})
 			}, func() { s.browserContents(c, sections) }, nil, &b.InfoScroll)
 		}
 	})
@@ -309,7 +339,7 @@ func (s *State) browserView(c *ui.Context) {
 
 func (s *State) browserSearch(c *ui.Context) {
 	c.Key("catalog-search")
-	mila.StyleInput(c, ui.TextInput(c, &s.Query)).Label("搜索名称或用途").Placeholder("搜索组件或用途…").Grow(1).MinWidth(0).MaxWidth(420).OnChange(func() {
+	mila.StyleInput(c, ui.TextInput(c, &s.Query)).Label(galleryText(c.Locale(), "shellSearchLabel")).Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).Grow(1).MinWidth(0).MaxWidth(420).OnChange(func() {
 		s.Mode = "catalog"
 		s.Browser.CatalogScroll.Y = 0
 		s.browserRemember(true)
@@ -318,18 +348,26 @@ func (s *State) browserSearch(c *ui.Context) {
 
 func (s *State) browserCategoryControl(c *ui.Context) {
 	ui.Row(c).FillWidth().Padding(8, 24).Gap(8).AlignItems(ui.Center).Children(func() {
-		categories := append([]string{"全部组件"}, browserGroups...)
-		label := s.Category
-		if label == "" {
-			label = "全部组件"
+		identities := append([]string{""}, browserGroups...)
+		options := make([]string, len(identities))
+		label := ""
+		for i, group := range identities {
+			options[i] = navigationText(c.Locale(), group)
+			if group == "" {
+				options[i] = galleryText(c.Locale(), "shellAll")
+			}
+			if s.Category == group {
+				label = options[i]
+			}
 		}
 		c.Key("browser-category")
-		ui.Select(c, &label, categories).Label("按用途分类").Grow(1).MinWidth(0).OnChange(func() {
-			group := label
-			if group == "全部组件" {
-				group = ""
+		ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Grow(1).MinWidth(0).OnChange(func() {
+			for i, option := range options {
+				if label == option {
+					s.browserNavigate(-1, identities[i])
+					return
+				}
 			}
-			s.browserNavigate(-1, group)
 		})
 	})
 }
@@ -352,9 +390,9 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		if len(entries) == 0 && s.Query != "" {
 			continue
 		}
-		g := mila.SidebarGroup{ID: group, Label: group, Open: s.browserGroupOpen(group)}
+		g := mila.SidebarGroup{ID: group, Label: navigationText(c.Locale(), group), Open: s.browserGroupOpen(group)}
 		if len(entries) == 0 {
-			g.Label += "（暂无条目）"
+			g.Label = galleryText(c.Locale(), "emptyGroup", map[string]any{"group": g.Label})
 			g.Open = nil
 		}
 		if s.Query != "" {
@@ -362,11 +400,11 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		}
 		if group == pendingGroup {
 			for _, e := range entries {
-				g.Entries = append(g.Entries, mila.SidebarEntry{ID: e.ID, Label: browserName(e)})
+				g.Entries = append(g.Entries, mila.SidebarEntry{ID: e.ID, Label: displayName(c.Locale(), e)})
 			}
 		} else {
 			for _, module := range navigationModules[group] {
-				child := mila.SidebarGroup{ID: module, Label: module, Open: s.browserModuleOpen(group, module)}
+				child := mila.SidebarGroup{ID: module, Label: navigationText(c.Locale(), module), Open: s.browserModuleOpen(group, module)}
 				switch module {
 				case "按钮":
 					child.Icon = sidebarIcons[1]
@@ -380,7 +418,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				}
 				for _, e := range entries {
 					if e.NavigationModule == module {
-						child.Entries = append(child.Entries, mila.SidebarEntry{ID: e.ID, Label: browserName(e)})
+						child.Entries = append(child.Entries, mila.SidebarEntry{ID: e.ID, Label: displayName(c.Locale(), e)})
 					}
 				}
 				if len(child.Entries) > 0 {
@@ -392,8 +430,8 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}
 	c.Key("component-sidebar")
 	return mila.Sidebar(c, &b.NavigationSelected, mila.SidebarOptions{
-		Label:  "按用途浏览组件",
-		Items:  []mila.SidebarEntry{{ID: "catalog-overview", Label: "全部组件"}},
+		Label:  galleryText(c.Locale(), "shellBrowse"),
+		Items:  []mila.SidebarEntry{{ID: "catalog-overview", Label: galleryText(c.Locale(), "shellAll")}},
 		Groups: groups,
 		Select: func(id string) {
 			if id == "catalog-overview" {
@@ -407,25 +445,25 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 
 func (s *State) browserCatalog(c *ui.Context, width float32) {
 	matches := browserMatches(s.Query, s.Category)
-	title := s.Category
+	title := navigationText(c.Locale(), s.Category)
 	if title == "" {
-		title = "组件"
+		title = galleryText(c.Locale(), "shellComponents")
 	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
 		ui.Text(c, title).FontSize(28).FontWeight(600)
-		ui.Text(c, fmt.Sprintf("%d 个示例", len(matches))).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": len(matches)})).FontSize(12).TextColor(c.Theme().TextMuted)
 	})
 	if s.Query != "" || s.Category != "" {
 		ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 			if s.Query != "" {
-				ui.Text(c, "搜索「"+s.Query+"」").FontSize(14).TextColor(mila.Colors(s.Dark).Secondary)
+				ui.Text(c, galleryText(c.Locale(), "searchQuery", map[string]any{"query": s.Query})).FontSize(14).TextColor(mila.Colors(s.Dark).Secondary)
 			}
-			action(c, "browser-reset", "清除筛选", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.Query = ""; s.browserNavigate(-1, "") })
+			action(c, "browser-reset", galleryText(c.Locale(), "shellClear"), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.Query = ""; s.browserNavigate(-1, "") })
 		})
 	}
 	if len(matches) == 0 {
-		ui.Text(c, "没有找到相关组件").FontSize(18)
-		ui.Text(c, "换一个用途词，或清除筛选查看全部组件。").FontSize(14).TextColor(c.Theme().TextMuted)
+		ui.Text(c, galleryText(c.Locale(), "shellNoResults")).FontSize(18)
+		ui.Text(c, galleryText(c.Locale(), "shellNoResultsHelp")).FontSize(14).TextColor(c.Theme().TextMuted)
 		return
 	}
 	columns := max(1, int((width+16)/316))
@@ -443,7 +481,7 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 		c.Key(group)
 		ui.Column(c).FillWidth().Gap(14).Children(func() {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, group).FontSize(18).FontWeight(600)
+				ui.Text(c, navigationText(c.Locale(), group)).FontSize(18).FontWeight(600)
 				ui.Text(c, strconv.Itoa(len(entries))).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
@@ -453,16 +491,16 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 						ui.Column(c).FillWidth().Height(184).Clip().Radius(mila.RadiusPanel).Border(1, c.Theme().Border.Alpha(.45)).Background(mila.Colors(s.Dark).Inset).Padding(16).Center().Children(func() { s.browserPreview(c, e) })
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 							c.Key("open")
-							mila.StyleButton(c, ui.Button(c, browserName(e)), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Grow(1).MinWidth(0).Justify(ui.Start).Padding(0).OnClick(func() { s.browserNavigate(e.Index, "~") })
-							label := "试用 ↗"
+							mila.StyleButton(c, ui.Button(c, displayName(c.Locale(), e)), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Grow(1).MinWidth(0).Justify(ui.Start).Padding(0).OnClick(func() { s.browserNavigate(e.Index, "~") })
+							label := galleryText(c.Locale(), "shellTry")
 							if !liveBrowserPreview(e.Index) {
-								label = "打开示例 ↗"
+								label = galleryText(c.Locale(), "shellOpen")
 							}
 							action(c, "example", label, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(e.Index, "~") })
 						})
-						ui.Text(c, e.Purpose).FontSize(12).TextColor(mila.Colors(s.Dark).Secondary).MinHeight(34)
+						ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(mila.Colors(s.Dark).Secondary).MinHeight(34)
 						if !liveBrowserPreview(e.Index) {
-							ui.Text(c, "静态节选 · 打开后可操作").FontSize(12).TextColor(c.Theme().TextMuted)
+							ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)
 						}
 					})
 				}

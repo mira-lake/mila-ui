@@ -59,14 +59,14 @@ func (s *State) documentSections() []documentSection {
 	// Retained examples keep their original body and its local scrolling.
 	// Only the surrounding document and usage placement change here.
 	return []documentSection{
-		{ID: "example", Title: "交互示例", Body: func(c *ui.Context, width float32) {
+		{ID: "example", Title: galleryText(s.locale, "documentSections01"), Body: func(c *ui.Context, width float32) {
 			_, height := c.Size()
 			ui.Column(c).FillWidth().Height(max(float32(360), min(float32(680), height-160))).Children(func() {
 				s.componentBody(c, componentViewportWidth(s.Page, width, 16), 16, width < 720)
 			})
 		}},
-		{ID: "usage", Title: "用法", Body: func(c *ui.Context, width float32) {
-			s.documentCode(c, "usage", "用法", browserUsage[entry.Doc])
+		{ID: "usage", Title: galleryText(s.locale, "documentSections02"), Body: func(c *ui.Context, width float32) {
+			s.documentCode(c, "usage", galleryText(c.Locale(), "documentSections03"), browserUsage[entry.Doc])
 		}},
 	}
 }
@@ -81,8 +81,8 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(24, pad).Gap(32).TrackScroll(&d.Scroll).Children(func() {
 		if !catalogEntry(s.Page).Legacy {
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, browserName(catalogEntry(s.Page))).FontSize(mila.FontTitle).FontWeight(600)
-				ui.Text(c, catalogEntry(s.Page).Purpose).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
+				ui.Text(c, displayName(c.Locale(), catalogEntry(s.Page))).FontSize(mila.FontTitle).FontWeight(600)
+				ui.Text(c, catalogText(c.Locale(), catalogEntry(s.Page), "purpose")).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
 			})
 		}
 		for _, section := range sections {
@@ -125,7 +125,7 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 		c.Key(section.ID)
 		current := section.ID == d.Active
 		button := mila.StyleButton(c, ui.Button(c, section.Title), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, ReduceMotion: true}).
-			Label("跳转到"+section.Title).FillWidth().Justify(ui.Start).Height(36).Padding(8, 12).Selected(current)
+			Label(galleryText(c.Locale(), "browserContents01", map[string]any{"section": section.Title})).FillWidth().Justify(ui.Start).Height(36).Padding(8, 12).Selected(current)
 		if current {
 			color := c.Theme().Accent
 			if s.Dark {
@@ -150,11 +150,11 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 		ui.Text(c, "Go").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 		ui.Box(c).Grow(1)
 		if len(lines) > 7 {
-			text := "展开代码"
+			text := galleryText(c.Locale(), "documentCode01")
 			if *open {
-				text = "收起代码"
+				text = galleryText(c.Locale(), "documentCode02")
 			}
-			mila.StyleButton(c, ui.Button(c, text), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Label(text + "：" + label).OnClick(func() { *open = !*open })
+			mila.StyleButton(c, ui.Button(c, text), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": text, "example": label})).OnClick(func() { *open = !*open })
 		}
 	})
 	if !*open && len(lines) > 7 {
@@ -174,14 +174,14 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		if o.Settings != nil {
 			c.Key("settings")
 			ui.Column(c).FillWidth().Padding(16, 20).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-				ui.Text(c, "演示设置").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Settings()
 			})
 		}
 		if o.Feedback != nil {
 			c.Key("feedback")
 			ui.Column(c).FillWidth().Padding(12, 20).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-				ui.Text(c, "操作反馈").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Feedback()
 			})
 		}
@@ -198,7 +198,7 @@ func (s *State) documentLink(c *ui.Context, entry CatalogEntry) {
 	if ref == "" {
 		ref = "main"
 	}
-	action(c, "document-source", "完整用法文档 ↗", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() {
+	action(c, "document-source", galleryText(c.Locale(), "documentLink01"), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() {
 		service.OpenURL("https://github.com/mira-lake/mila-ui/blob/" + ref + "/" + entry.Doc)
 	})
 }

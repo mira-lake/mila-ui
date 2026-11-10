@@ -1,0 +1,48 @@
+{
+  "@@locale": "zh-Hans",
+  "passwordShow": "显示密码",
+  "passwordHide": "隐藏密码",
+  "codePosition": "{label}第{position}位",
+  "modeSwitch": "{current}，切换到{next}",
+  "modeHint": "{current} → {next}",
+  "@passwordShow": {
+    "description": "Inline password reveal action."
+  },
+  "@passwordHide": {
+    "description": "Inline password conceal action."
+  },
+  "@codePosition": {
+    "description": "Accessible name of a code slot; position starts at one.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "position": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "@modeSwitch": {
+    "description": "Accessible name of current mode and the next mode.",
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "next": {
+        "type": "String"
+      }
+    }
+  },
+  "@modeHint": {
+    "description": "Tooltip naming the current and next mode.",
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "next": {
+        "type": "String"
+      }
+    }
+  }
+}
