@@ -12,13 +12,15 @@ type settingsGeneralHost struct {
 	Closers                    []func()
 	Width                      float32
 	Composed, Active, TestOpen bool
-	Update                     func(func())
-	Route                      func(string)
-	Adopt                      func(mila.PreferenceChange)
-	Pending                    []mila.PreferenceChange
-	Fields                     map[string]func(mila.PreferenceRequest, mila.SaveState, string, string) bool
-	LastAction                 string
-	Scroll                     ui.ScrollState
+	// Inactive is set by a retaining host without changing the demo's layout.
+	Inactive   bool
+	Update     func(func())
+	Route      func(string)
+	Adopt      func(mila.PreferenceChange)
+	Pending    []mila.PreferenceChange
+	Fields     map[string]func(mila.PreferenceRequest, mila.SaveState, string, string) bool
+	LastAction string
+	Scroll     ui.ScrollState
 }
 
 func settingsGeneralInit[T comparable](h *settingsGeneralHost, f *mila.PreferenceField[T], id string, v T, scope string) {
@@ -46,11 +48,12 @@ func (h *settingsGeneralHost) options(c *ui.Context) mila.PreferencePageOptions 
 			h.Route(id)
 		}
 	}}
-	if h.Composed && !h.Active {
+	o.Locate = h.Locate
+	if h.Inactive || (h.Composed && !h.Active) {
 		o.Change = nil
 		o.Action = nil
+		o.Locate = nil
 	}
-	o.Locate = h.Locate
 	return o
 }
 func (h *settingsGeneralHost) controls(c *ui.Context) {

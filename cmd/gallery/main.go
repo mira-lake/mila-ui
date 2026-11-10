@@ -14,11 +14,23 @@ func main() {
 	width := flag.Int("width", 1280, "window width")
 	height := flag.Int("height", 900, "window height")
 	light := flag.Bool("light", false, "light theme")
-	buttons := flag.Bool("buttons", true, "open buttons page")
+	buttons := flag.Bool("buttons", false, "open buttons page")
 	vt := flag.Bool("terminal-vt", false, "enable synthetic VT with an explicit verified MYGO_GHOSTTY_VT resource")
 	page := flag.Int("page", -1, "gallery page index; overrides buttons")
+	workbench := flag.Bool("workbench", false, "open the retained ABC / W1–W8 workbench")
+	settings := flag.Bool("settings", false, "open complete N01–N20 settings")
 	flag.Parse()
 	s := gallery.New()
+	s.Mode = "catalog"
+	if *buttons || *page >= 0 {
+		s.Mode = ""
+	}
+	if *workbench {
+		s.Mode = "workbench"
+	}
+	if *settings {
+		s.Mode = "settings"
+	}
 	mode := mila.AppearanceDark
 	if *light {
 		mode = mila.AppearanceLight
@@ -33,16 +45,8 @@ func main() {
 	mygo.App.SetName("Mila UI Gallery")
 	mygo.App.WhenReady(func() {
 		window := mygo.NewWindow(mygo.WindowOptions{Title: "Mila UI · 组件展厅", Width: *width, Height: *height, MinWidth: 360, MinHeight: 540, Content: ui.View(s.View)})
-		s.ConfigureTerminals(terminalFactory(*vt), func(fn func()) { window.Update(fn) })
-		window.OnClosed(func() { s.CommandOutput.Close(); s.Terminal.Close() })
-		s.SettingsPrograms.Host.Update = func(fn func()) { window.Update(fn) }
-		s.SettingsAccounts.Host.Update = func(fn func()) { window.Update(fn) }
-		s.SettingsNativeConfig.Host.Update = func(fn func()) { window.Update(fn) }
-		s.SettingsNativeResources.Host.Update = func(fn func()) { window.Update(fn) }
-		s.SettingsPluginsSync.Host.Update = func(fn func()) { window.Update(fn) }
-		s.Usage.Publish = func(fn func()) { window.Update(fn) }
-		s.ManagedAgents.Update = func(fn func()) { window.Update(fn) }
-		s.ManagedResources.Update = func(fn func()) { window.Update(fn) }
+		s.ConfigureHost(terminalFactory(*vt), func(fn func()) { window.Update(fn) })
+		window.OnClosed(s.Close)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

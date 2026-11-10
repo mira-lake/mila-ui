@@ -19,11 +19,13 @@ type ProgramNativeHost struct {
 	Closers                    []func()
 	Width                      float32
 	Composed, Active, TestOpen bool
-	Update                     func(func())
-	Scroll                     ui.ScrollState
-	Pending                    []func(mila.SaveState)
-	Fields                     map[string]func(mila.PreferenceRequest, mila.SaveState, string, string) bool
-	Last                       string
+	// Inactive follows the retaining host, independently of test-control layout.
+	Inactive bool
+	Update   func(func())
+	Scroll   ui.ScrollState
+	Pending  []func(mila.SaveState)
+	Fields   map[string]func(mila.PreferenceRequest, mila.SaveState, string, string) bool
+	Last     string
 }
 
 func (h *ProgramNativeHost) operation(id string) *mila.ManagedOperation {
@@ -56,11 +58,12 @@ func (h *ProgramNativeHost) prefs(c *ui.Context) mila.PreferencePageOptions {
 			}
 		})
 	}, Action: func(id string) { h.Last = id }}
-	if h.Composed && !h.Active {
+	o.Locate = h.Locate
+	if h.Inactive || (h.Composed && !h.Active) {
 		o.Change = nil
 		o.Action = nil
+		o.Locate = nil
 	}
-	o.Locate = h.Locate
 	return o
 }
 func (h *ProgramNativeHost) options(c *ui.Context, receive func(mila.ProgramIntent, mila.SaveState)) mila.ProgramsOptions {

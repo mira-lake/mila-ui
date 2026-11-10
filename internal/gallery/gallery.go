@@ -9,6 +9,13 @@ import (
 
 // State holds only this window's local demonstration state.
 type State struct {
+	FullSettings    *SettingsPagesDemo
+	Workbench       *WorkbenchScenesDemo
+	Mode            string
+	Query, Category string
+	closed          bool
+	update          func(func())
+
 	CommandOutput            *CommandOutputDemo
 	Terminal                 *TerminalSessionDemo
 	SettingsPrograms         *SettingsProgramsDemo
@@ -91,6 +98,15 @@ type State struct {
 // New returns the initial gallery model.
 func New() *State {
 	s := &State{CommandOutput: NewCommandOutputDemo(nil), Terminal: NewTerminalSessionDemo(nil, nil), SettingsPrograms: NewSettingsProgramsDemo(), SettingsAccounts: NewSettingsAccountsDemo(), SettingsNativeConfig: NewSettingsNativeConfigDemo(), SettingsNativeResources: NewSettingsNativeResourcesDemo(), SettingsPluginsSync: NewSettingsPluginsSyncDemo(), SettingsWorkspace: newSettingsWorkspaceDemo(), SettingsStorage: newSettingsStorageDemo(), SettingsAccess: newSettingsAccessDemo(), SettingsAbout: newSettingsAboutDemo(), Usage: NewUsageReportDemo(), ManagedAgents: NewManagedAgentDemo(), ManagedResources: NewManagedResourceDemo(), Appearance: mila.NewAppearance(mila.AppearanceOptions{Mode: mila.AppearanceDark}), GitPanel: newGitPanelDemo(), GitDiff: newGitDiffDemo(), GitHistory: newGitHistoryDemo(), SettingsGeneral: newSettingsGeneralDemo(), SettingsAppearance: newSettingsAppearanceDemo(), SettingsChat: newSettingsChatDemo(), SettingsShortcuts: newSettingsShortcutsDemo(), SettingsNotifications: newSettingsNotificationsDemo(), SettingsSessionsFilesGit: newSettingsSessionsFilesGitDemo(), Files: newFilesDemo(), TaskPanel: newTaskPanelDemo(), Runtime: newRuntimeDemo(), Notifications: newNotificationInboxDemo(), OperationFeedback: newOperationFeedbackDemo(), MessageFlow: newMessageFlow(), MessageHistory: newMessageHistory(), Chapters: newChapters(), Compression: newCompression(), PendingQueue: newPendingQueueDemo(), NativeQueue: newNativeQueueDemo(), RequestReader: newRequestReaderDemo(), Goals: newGoalsDemo(), Recaps: newRecapsDemo(), Sidechat: newSidechatDemo(), Environment: newEnvironmentDemo(), ContextReader: newContextReaderDemo(), Proposal: newProposalDemo(), Scroll: make([]ui.ScrollState, PageCount()), ContextCapacity: newContextDemo(), Preferences: newStatisticsPreferences(), SessionStatistics: newSessionStatistics(), Elicitation: newElicitation(), Approvals: newApprovals(), RoundError: newRoundError(), Activity: newActivity(), Tasks: newTasks(), Questions: newQuestions(), Media: newMedia(), Export: newExport(), Archive: newArchive(), Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
+	s.FullSettings = NewSettingsPagesDemo()
+	s.FullSettings.OnReturn = func() { s.Mode = "workbench" }
+	s.FullSettings.AdoptAppearance = func(a *mila.Appearance) {
+		s.SettingsAppearance.Adopted = false
+		s.AdoptAppearance(a)
+		if s.Workbench != nil {
+			s.Workbench.SetAppearance(a)
+		}
+	}
 	s.bindTerminalAppearance()
 	return s
 }
@@ -123,44 +139,12 @@ func code(c *ui.Context, s string) {
 }
 
 // View builds the same public library on desktop, in tests and on Wasm.
-func (s *State) View(c *ui.Context) {
-	if s.SettingsAppearance.Adopted && s.SettingsAppearance.Style != nil {
-		s.Appearance = s.SettingsAppearance.Style
-		s.Dark = s.Appearance.Theme.Dark
-	}
-	if s.Appearance == nil || s.Appearance.Theme.Dark != s.Dark {
-		mode := mila.AppearanceLight
-		if s.Dark {
-			mode = mila.AppearanceDark
-		}
-		s.Appearance = mila.NewAppearance(mila.AppearanceOptions{Mode: mode})
-	}
-	s.SettingsAppearance.PreviewAppearance = s.Appearance
-	c.SetTheme(s.Appearance.Theme)
+func (s *State) componentView(c *ui.Context) {
 	t := c.Theme()
 	p := mila.Colors(s.Dark)
 	width, _ := c.Size()
 	narrow := width < 720
 	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		ui.Row(c).Padding(16, 24).Gap(12).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(.5)).Children(func() {
-			ui.Column(c).Grow(1).Children(func() {
-				ui.Text(c, "mila / ui").FontSize(20).FontWeight(600).TextColor(p.Brand)
-				text(c, "组件展厅 · 基础操作", 12, p.Tertiary)
-			})
-			label := "浅色主题"
-			if !s.Dark {
-				label = "深色主题"
-			}
-			action(c, "theme", label, mila.ButtonStyle{}, func() {
-				s.Dark = !s.Dark
-				s.SettingsAppearance.Adopted = false
-				mode := mila.AppearanceLight
-				if s.Dark {
-					mode = mila.AppearanceDark
-				}
-				s.AdoptAppearance(mila.NewAppearance(mila.AppearanceOptions{Mode: mode}))
-			})
-		})
 		layout := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
 		if narrow {
 			layout.Column()
@@ -187,13 +171,21 @@ func (s *State) View(c *ui.Context) {
 				if !narrow {
 					text(c, "组件目录", 12, p.Tertiary)
 				}
-				for i, name := range pageNames {
+				mila.StyleInput(c, ui.TextInput(c, &s.Query)).Label("搜索名称或用途").FillWidth()
+				categories := append([]string{"全部分类"}, catalogCategories...)
+				if s.Category == "" {
+					s.Category = "全部分类"
+				}
+				ui.Select(c, &s.Category, categories).Label("分类").FillWidth()
+				for _, entry := range SearchCatalog(s.Query, s.Category) {
+					i := entry.Index
 					v := mila.Quiet
 					if i == s.Page {
 						v = mila.Neutral
 					}
-					action(c, fmt.Sprint("nav", i), name, mila.ButtonStyle{Variant: v}, func() { s.Page = i })
+					action(c, fmt.Sprint("nav", i), entry.Name, mila.ButtonStyle{Variant: v}, func() { s.Page = i })
 				}
+
 				if !narrow {
 					text(c, "基础 / 字段 / 设置", 12, p.Tertiary)
 				}
