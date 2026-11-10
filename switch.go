@@ -63,7 +63,8 @@ func switchFace(c *ui.Context, owner ui.Element, on bool, o SwitchOptions) {
 	_, ink := checkboxColors(c, trackColor)
 	track := ui.Box(c).Size(width, 24).Shrink(0).Radius(12).Background(trackColor).AccessHidden(true)
 	if o.Invalid {
-		track.Border(1, t.Danger)
+		// Validation decorates the track without changing its positioning box.
+		track.Draw(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Danger, 12, 1) })
 	}
 	track.Children(func() {
 		if text != "" || o.TrackIcon && glyph != nil {
