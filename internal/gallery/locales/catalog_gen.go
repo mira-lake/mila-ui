@@ -3925,3 +3925,349 @@ func CatalogCheckboxNestedPurpose() string { return In(i18n.Locale()).CatalogChe
 func (msgs Messages) CatalogCheckboxNestedPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_checkbox_nested_purpose", nil)
 }
+
+// NavSwitch returns a localized message.
+func NavSwitch() string { return In(i18n.Locale()).NavSwitch() }
+
+// NavSwitch returns a localized message.
+func (msgs Messages) NavSwitch() string {
+	return Catalog.Format(msgs.locale, "navSwitch", nil)
+}
+
+// NavSwitchSettings returns a localized message.
+func NavSwitchSettings() string { return In(i18n.Locale()).NavSwitchSettings() }
+
+// NavSwitchSettings returns a localized message.
+func (msgs Messages) NavSwitchSettings() string {
+	return Catalog.Format(msgs.locale, "navSwitchSettings", nil)
+}
+
+// SwitchLabel returns a localized message.
+func SwitchLabel() string { return In(i18n.Locale()).SwitchLabel() }
+
+// SwitchLabel returns a localized message.
+func (msgs Messages) SwitchLabel() string {
+	return Catalog.Format(msgs.locale, "switchLabel", nil)
+}
+
+// SwitchNotifications returns a localized message.
+func SwitchNotifications() string { return In(i18n.Locale()).SwitchNotifications() }
+
+// SwitchNotifications returns a localized message.
+func (msgs Messages) SwitchNotifications() string {
+	return Catalog.Format(msgs.locale, "switchNotifications", nil)
+}
+
+// SwitchDescription returns a localized message.
+func SwitchDescription() string { return In(i18n.Locale()).SwitchDescription() }
+
+// SwitchDescription returns a localized message.
+func (msgs Messages) SwitchDescription() string {
+	return Catalog.Format(msgs.locale, "switchDescription", nil)
+}
+
+// SwitchAutoDescription returns a localized message.
+func SwitchAutoDescription() string { return In(i18n.Locale()).SwitchAutoDescription() }
+
+// SwitchAutoDescription returns a localized message.
+func (msgs Messages) SwitchAutoDescription() string {
+	return Catalog.Format(msgs.locale, "switchAutoDescription", nil)
+}
+
+// SwitchAcrossDevices returns a localized message.
+func SwitchAcrossDevices() string { return In(i18n.Locale()).SwitchAcrossDevices() }
+
+// SwitchAcrossDevices returns a localized message.
+func (msgs Messages) SwitchAcrossDevices() string {
+	return Catalog.Format(msgs.locale, "switchAcrossDevices", nil)
+}
+
+// SwitchAcrossDescription returns a localized message.
+func SwitchAcrossDescription() string { return In(i18n.Locale()).SwitchAcrossDescription() }
+
+// SwitchAcrossDescription returns a localized message.
+func (msgs Messages) SwitchAcrossDescription() string {
+	return Catalog.Format(msgs.locale, "switchAcrossDescription", nil)
+}
+
+// SwitchRequired returns a localized message.
+func SwitchRequired() string { return In(i18n.Locale()).SwitchRequired() }
+
+// SwitchRequired returns a localized message.
+func (msgs Messages) SwitchRequired() string {
+	return Catalog.Format(msgs.locale, "switchRequired", nil)
+}
+
+// SwitchRequiredError returns a localized message.
+func SwitchRequiredError() string { return In(i18n.Locale()).SwitchRequiredError() }
+
+// SwitchRequiredError returns a localized message.
+func (msgs Messages) SwitchRequiredError() string {
+	return Catalog.Format(msgs.locale, "switchRequiredError", nil)
+}
+
+// SwitchNumeric returns a localized message.
+func SwitchNumeric() string { return In(i18n.Locale()).SwitchNumeric() }
+
+// SwitchNumeric returns a localized message.
+func (msgs Messages) SwitchNumeric() string {
+	return Catalog.Format(msgs.locale, "switchNumeric", nil)
+}
+
+// SwitchHappy returns a localized message.
+func SwitchHappy() string { return In(i18n.Locale()).SwitchHappy() }
+
+// SwitchHappy returns a localized message.
+func (msgs Messages) SwitchHappy() string {
+	return Catalog.Format(msgs.locale, "switchHappy", nil)
+}
+
+// SwitchSad returns a localized message.
+func SwitchSad() string { return In(i18n.Locale()).SwitchSad() }
+
+// SwitchSad returns a localized message.
+func (msgs Messages) SwitchSad() string {
+	return Catalog.Format(msgs.locale, "switchSad", nil)
+}
+
+// SwitchUsage returns a localized message.
+func SwitchUsage() string { return In(i18n.Locale()).SwitchUsage() }
+
+// SwitchUsage returns a localized message.
+func (msgs Messages) SwitchUsage() string {
+	return Catalog.Format(msgs.locale, "switchUsage", nil)
+}
+
+// SwitchDisable returns a localized message.
+func SwitchDisable() string { return In(i18n.Locale()).SwitchDisable() }
+
+// SwitchDisable returns a localized message.
+func (msgs Messages) SwitchDisable() string {
+	return Catalog.Format(msgs.locale, "switchDisable", nil)
+}
+
+// SwitchReduced returns a localized message.
+func SwitchReduced() string { return In(i18n.Locale()).SwitchReduced() }
+
+// SwitchReduced returns a localized message.
+func (msgs Messages) SwitchReduced() string {
+	return Catalog.Format(msgs.locale, "switchReduced", nil)
+}
+
+// SwitchSimulateFailure returns a localized message.
+func SwitchSimulateFailure() string { return In(i18n.Locale()).SwitchSimulateFailure() }
+
+// SwitchSimulateFailure returns a localized message.
+func (msgs Messages) SwitchSimulateFailure() string {
+	return Catalog.Format(msgs.locale, "switchSimulateFailure", nil)
+}
+
+// SwitchSimulateUnknown returns a localized message.
+func SwitchSimulateUnknown() string { return In(i18n.Locale()).SwitchSimulateUnknown() }
+
+// SwitchSimulateUnknown returns a localized message.
+func (msgs Messages) SwitchSimulateUnknown() string {
+	return Catalog.Format(msgs.locale, "switchSimulateUnknown", nil)
+}
+
+// SwitchMockReceipt returns a localized message.
+func SwitchMockReceipt() string { return In(i18n.Locale()).SwitchMockReceipt() }
+
+// SwitchMockReceipt returns a localized message.
+func (msgs Messages) SwitchMockReceipt() string {
+	return Catalog.Format(msgs.locale, "switchMockReceipt", nil)
+}
+
+// SwitchMockChecked returns a localized message.
+func SwitchMockChecked() string { return In(i18n.Locale()).SwitchMockChecked() }
+
+// SwitchMockChecked returns a localized message.
+func (msgs Messages) SwitchMockChecked() string {
+	return Catalog.Format(msgs.locale, "switchMockChecked", nil)
+}
+
+// SwitchContractTitle returns a localized message.
+func SwitchContractTitle() string { return In(i18n.Locale()).SwitchContractTitle() }
+
+// SwitchContractTitle returns a localized message.
+func (msgs Messages) SwitchContractTitle() string {
+	return Catalog.Format(msgs.locale, "switchContractTitle", nil)
+}
+
+// SwitchContract returns a localized message.
+func SwitchContract() string { return In(i18n.Locale()).SwitchContract() }
+
+// SwitchContract returns a localized message.
+func (msgs Messages) SwitchContract() string {
+	return Catalog.Format(msgs.locale, "switchContract", nil)
+}
+
+// SwitchAutoContract returns a localized message.
+func SwitchAutoContract() string { return In(i18n.Locale()).SwitchAutoContract() }
+
+// SwitchAutoContract returns a localized message.
+func (msgs Messages) SwitchAutoContract() string {
+	return Catalog.Format(msgs.locale, "switchAutoContract", nil)
+}
+
+// CatalogSwitchName returns a localized message.
+func CatalogSwitchName() string { return In(i18n.Locale()).CatalogSwitchName() }
+
+// CatalogSwitchName returns a localized message.
+func (msgs Messages) CatalogSwitchName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_name", nil)
+}
+
+// CatalogSwitchPurpose returns a localized message.
+func CatalogSwitchPurpose() string { return In(i18n.Locale()).CatalogSwitchPurpose() }
+
+// CatalogSwitchPurpose returns a localized message.
+func (msgs Messages) CatalogSwitchPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_purpose", nil)
+}
+
+// CatalogSwitchColorName returns a localized message.
+func CatalogSwitchColorName() string { return In(i18n.Locale()).CatalogSwitchColorName() }
+
+// CatalogSwitchColorName returns a localized message.
+func (msgs Messages) CatalogSwitchColorName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_color_name", nil)
+}
+
+// CatalogSwitchColorPurpose returns a localized message.
+func CatalogSwitchColorPurpose() string { return In(i18n.Locale()).CatalogSwitchColorPurpose() }
+
+// CatalogSwitchColorPurpose returns a localized message.
+func (msgs Messages) CatalogSwitchColorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_color_purpose", nil)
+}
+
+// CatalogSwitchIconName returns a localized message.
+func CatalogSwitchIconName() string { return In(i18n.Locale()).CatalogSwitchIconName() }
+
+// CatalogSwitchIconName returns a localized message.
+func (msgs Messages) CatalogSwitchIconName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_icon_name", nil)
+}
+
+// CatalogSwitchIconPurpose returns a localized message.
+func CatalogSwitchIconPurpose() string { return In(i18n.Locale()).CatalogSwitchIconPurpose() }
+
+// CatalogSwitchIconPurpose returns a localized message.
+func (msgs Messages) CatalogSwitchIconPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_icon_purpose", nil)
+}
+
+// CatalogSwitchIconStateName returns a localized message.
+func CatalogSwitchIconStateName() string { return In(i18n.Locale()).CatalogSwitchIconStateName() }
+
+// CatalogSwitchIconStateName returns a localized message.
+func (msgs Messages) CatalogSwitchIconStateName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_icon_state_name", nil)
+}
+
+// CatalogSwitchIconStatePurpose returns a localized message.
+func CatalogSwitchIconStatePurpose() string { return In(i18n.Locale()).CatalogSwitchIconStatePurpose() }
+
+// CatalogSwitchIconStatePurpose returns a localized message.
+func (msgs Messages) CatalogSwitchIconStatePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_icon_state_purpose", nil)
+}
+
+// CatalogSwitchTextName returns a localized message.
+func CatalogSwitchTextName() string { return In(i18n.Locale()).CatalogSwitchTextName() }
+
+// CatalogSwitchTextName returns a localized message.
+func (msgs Messages) CatalogSwitchTextName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_text_name", nil)
+}
+
+// CatalogSwitchTextPurpose returns a localized message.
+func CatalogSwitchTextPurpose() string { return In(i18n.Locale()).CatalogSwitchTextPurpose() }
+
+// CatalogSwitchTextPurpose returns a localized message.
+func (msgs Messages) CatalogSwitchTextPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_text_purpose", nil)
+}
+
+// CatalogSwitchTextIconName returns a localized message.
+func CatalogSwitchTextIconName() string { return In(i18n.Locale()).CatalogSwitchTextIconName() }
+
+// CatalogSwitchTextIconName returns a localized message.
+func (msgs Messages) CatalogSwitchTextIconName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_text_icon_name", nil)
+}
+
+// CatalogSwitchTextIconPurpose returns a localized message.
+func CatalogSwitchTextIconPurpose() string { return In(i18n.Locale()).CatalogSwitchTextIconPurpose() }
+
+// CatalogSwitchTextIconPurpose returns a localized message.
+func (msgs Messages) CatalogSwitchTextIconPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_text_icon_purpose", nil)
+}
+
+// CatalogSwitchDescriptionName returns a localized message.
+func CatalogSwitchDescriptionName() string { return In(i18n.Locale()).CatalogSwitchDescriptionName() }
+
+// CatalogSwitchDescriptionName returns a localized message.
+func (msgs Messages) CatalogSwitchDescriptionName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_description_name", nil)
+}
+
+// CatalogSwitchDescriptionPurpose returns a localized message.
+func CatalogSwitchDescriptionPurpose() string {
+	return In(i18n.Locale()).CatalogSwitchDescriptionPurpose()
+}
+
+// CatalogSwitchDescriptionPurpose returns a localized message.
+func (msgs Messages) CatalogSwitchDescriptionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_description_purpose", nil)
+}
+
+// CatalogSwitchAutosaveName returns a localized message.
+func CatalogSwitchAutosaveName() string { return In(i18n.Locale()).CatalogSwitchAutosaveName() }
+
+// CatalogSwitchAutosaveName returns a localized message.
+func (msgs Messages) CatalogSwitchAutosaveName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_autosave_name", nil)
+}
+
+// CatalogSwitchAutosavePurpose returns a localized message.
+func CatalogSwitchAutosavePurpose() string { return In(i18n.Locale()).CatalogSwitchAutosavePurpose() }
+
+// CatalogSwitchAutosavePurpose returns a localized message.
+func (msgs Messages) CatalogSwitchAutosavePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_autosave_purpose", nil)
+}
+
+// CatalogSwitchCardName returns a localized message.
+func CatalogSwitchCardName() string { return In(i18n.Locale()).CatalogSwitchCardName() }
+
+// CatalogSwitchCardName returns a localized message.
+func (msgs Messages) CatalogSwitchCardName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_card_name", nil)
+}
+
+// CatalogSwitchCardPurpose returns a localized message.
+func CatalogSwitchCardPurpose() string { return In(i18n.Locale()).CatalogSwitchCardPurpose() }
+
+// CatalogSwitchCardPurpose returns a localized message.
+func (msgs Messages) CatalogSwitchCardPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_card_purpose", nil)
+}
+
+// CatalogSwitchErrorName returns a localized message.
+func CatalogSwitchErrorName() string { return In(i18n.Locale()).CatalogSwitchErrorName() }
+
+// CatalogSwitchErrorName returns a localized message.
+func (msgs Messages) CatalogSwitchErrorName() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_error_name", nil)
+}
+
+// CatalogSwitchErrorPurpose returns a localized message.
+func CatalogSwitchErrorPurpose() string { return In(i18n.Locale()).CatalogSwitchErrorPurpose() }
+
+// CatalogSwitchErrorPurpose returns a localized message.
+func (msgs Messages) CatalogSwitchErrorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_switch_error_purpose", nil)
+}

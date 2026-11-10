@@ -1982,5 +1982,177 @@
   "catalog_checkbox_nested_purpose": "按父子层级组织有限选项，分支与总选项共享同一套半选与批量选择规则。",
   "@catalog_checkbox_nested_purpose": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "navSwitch": "开关",
+  "@navSwitch": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "navSwitchSettings": "设置开关",
+  "@navSwitchSettings": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchLabel": "自动换行",
+  "@switchLabel": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchNotifications": "启用通知",
+  "@switchNotifications": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchDescription": "任务完成或需要你处理时显示通知，可随时关闭。",
+  "@switchDescription": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchAutoDescription": "切换后立即发出保存请求，等待宿主回执。",
+  "@switchAutoDescription": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchAcrossDevices": "在设备间共享",
+  "@switchAcrossDevices": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchAcrossDescription": "在你的其他设备上同步此项设置。",
+  "@switchAcrossDescription": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchRequired": "接受使用条款",
+  "@switchRequired": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchRequiredError": "需要接受使用条款后才能继续。",
+  "@switchRequiredError": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchNumeric": "数字状态",
+  "@switchNumeric": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchHappy": "开心",
+  "@switchHappy": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchSad": "难过",
+  "@switchSad": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchUsage": "用法与交互",
+  "@switchUsage": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchDisable": "禁用当前示例",
+  "@switchDisable": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchReduced": "减少动效",
+  "@switchReduced": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchSimulateFailure": "下次模拟保存失败",
+  "@switchSimulateFailure": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchSimulateUnknown": "下次模拟结果未知（优先于失败）",
+  "@switchSimulateUnknown": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchMockReceipt": "内存宿主的模拟回执；未写入真实设置。",
+  "@switchMockReceipt": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchMockChecked": "已核对原请求的内存记录；未重发保存。",
+  "@switchMockChecked": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchContractTitle": "使用边界",
+  "@switchContractTitle": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchContract": "点击开关或整行标题，或聚焦后按空格切换。状态属于调用方；图标、文字和动效只表达当前值，不执行保存。禁用时保留值且退出键盘焦点顺序。适合立即生效的设置；随表单提交的多选用复选框。",
+  "@switchContract": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "switchAutoContract": "本例切换后自动向内存宿主发出请求，700 毫秒后模拟回执，不写真实设置。保存中阻止重复切换；失败保留尝试值并提供重试；结果未知先核对原请求。只有宿主确认后才显示已确认。未加载的值不冒充关闭。真实产品负责持久化、原窗口回执与释放。",
+  "@switchAutoContract": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_name": "基础开关",
+  "@catalog_switch_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_purpose": "原生点击、空格、焦点与禁用行为。",
+  "@catalog_switch_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_color_name": "彩色开关",
+  "@catalog_switch_color_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_color_purpose": "自定义开启颜色，共享轨道与滑块。",
+  "@catalog_switch_color_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_icon_name": "带图标开关",
+  "@catalog_switch_icon_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_icon_purpose": "轨道内固定图标，和滑块位置共同表达状态。",
+  "@catalog_switch_icon_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_icon_state_name": "图标变化开关",
+  "@catalog_switch_icon_state_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_icon_state_purpose": "太阳与月亮随状态变化。",
+  "@catalog_switch_icon_state_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_text_name": "带文字开关",
+  "@catalog_switch_text_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_text_purpose": "On／Off 与 1／0，切换时宽度保持稳定。",
+  "@catalog_switch_text_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_text_icon_name": "文字与图标开关",
+  "@catalog_switch_text_icon_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_text_icon_purpose": "轨道文字与图标同时变化。",
+  "@catalog_switch_text_icon_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_description_name": "带说明开关",
+  "@catalog_switch_description_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_description_purpose": "标题与说明自然换行，整行是一个开关。",
+  "@catalog_switch_description_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_autosave_name": "自动保存开关",
+  "@catalog_switch_autosave_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_autosave_purpose": "保存中、成功回执、失败重试与未知结果核对。",
+  "@catalog_switch_autosave_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_card_name": "设置卡片开关",
+  "@catalog_switch_card_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_card_purpose": "带边框的设置行，开启时表面联动。",
+  "@catalog_switch_card_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_error_name": "错误提示开关",
+  "@catalog_switch_error_name": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "catalog_switch_error_purpose": "关联校验文案，错误不只依赖红色。",
+  "@catalog_switch_error_purpose": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
   }
 }

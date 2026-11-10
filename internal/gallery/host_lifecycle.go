@@ -43,6 +43,7 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
+	s.Switches.close()
 	s.FullSettings.Close()
 	if s.Workbench != nil {
 		s.Workbench.Close()

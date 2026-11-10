@@ -14,5 +14,41 @@
   "checklistLabel": "Task checklist",
   "checklistSummary": "This list: {done} of {total} completed",
   "checklistEmpty": "No checklist items supplied",
-  "checklistAction": "{action}: {task}"
+  "checklistAction": "{action}: {task}",
+  "saveUnchanged": "Unchanged",
+  "@saveUnchanged": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveUnsaved": "Unsaved changes",
+  "@saveUnsaved": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveSaving": "Saving · awaiting receipt",
+  "@saveSaving": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveConfirmed": "Confirmed",
+  "@saveConfirmed": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveFailed": "Save failed · changes retained",
+  "@saveFailed": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveUnknown": "Result unknown · reconcile before continuing",
+  "@saveUnknown": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "switchNotLoaded": "Current setting has not been loaded",
+  "@switchNotLoaded": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "switchRetry": "Retry save",
+  "@switchRetry": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "switchCheck": "Check save result",
+  "@switchCheck": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  }
 }

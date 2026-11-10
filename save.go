@@ -20,18 +20,18 @@ const (
 // It does not disable other controls or clear drafts. Use Saving with
 // ButtonStyle.Busy on the corresponding action to block duplicate activation.
 func SaveFeedback(c *ui.Context, state SaveState, detail string) ui.Element {
-	label, color := "未修改", c.Theme().TextMuted
+	label, color := componentText(c, "saveUnchanged", nil), c.Theme().TextMuted
 	switch state {
 	case Unsaved:
-		label = "有未保存修改"
+		label = componentText(c, "saveUnsaved", nil)
 	case Saving:
-		label = "保存中 · 等待回执"
+		label = componentText(c, "saveSaving", nil)
 	case Confirmed:
-		label, color = "已确认", c.Theme().Success
+		label, color = componentText(c, "saveConfirmed", nil), c.Theme().Success
 	case SaveFailed:
-		label, color = "保存失败 · 修改仍保留", c.Theme().Danger
+		label, color = componentText(c, "saveFailed", nil), c.Theme().Danger
 	case SaveUnknown:
-		label, color = "结果未知 · 请核对后再操作", c.Theme().Warning
+		label, color = componentText(c, "saveUnknown", nil), c.Theme().Warning
 	}
 	return ui.Column(c).Gap(SpaceMicro).Role(ui.RoleStatus).Label(label).Busy(state == Saving).Children(func() {
 		ui.Text(c, label).FontSize(FontCaption).TextColor(color)

@@ -108,5 +108,41 @@
         "type": "String"
       }
     }
+  },
+  "saveUnchanged": "未修改",
+  "@saveUnchanged": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveUnsaved": "有未保存修改",
+  "@saveUnsaved": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveSaving": "保存中 · 等待回执",
+  "@saveSaving": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveConfirmed": "已确认",
+  "@saveConfirmed": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveFailed": "保存失败 · 修改仍保留",
+  "@saveFailed": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "saveUnknown": "结果未知 · 请核对后再操作",
+  "@saveUnknown": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "switchNotLoaded": "尚未读取当前设置",
+  "@switchNotLoaded": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "switchRetry": "重试保存",
+  "@switchRetry": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "switchCheck": "核对保存结果",
+  "@switchCheck": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   }
 }

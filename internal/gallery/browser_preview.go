@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := switchIndex(e.ID); index >= 0 {
+		renderSwitch(c, index, &s.Switches.Previews[index], true)
+		return
+	}
 	if index := checkboxIndex(e.ID); index >= 0 {
 		s.checkboxPreview(c, index)
 		return
