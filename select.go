@@ -1,0 +1,167 @@
+package mila
+
+import (
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
+
+// SelectOption is a finite caller-owned choice. IDs are unique and nonempty;
+// labels may repeat. Contiguous groups receive nonselectable headings.
+// Icons are read-only; business/provider identity remains with the host.
+type SelectOption struct {
+	ID, Label, Group, Description string
+	Icon                          *ui.SVG
+	Disabled                      bool
+}
+
+// SelectOptions styles both single and multiple choice fields. Query enables
+// native editable search when non-nil; retain it outside rendering. Typing is
+// not selection and never creates a new option. Clearable enables an explicit
+// clear action. MissingLabels retains host-known names of out-of-catalog IDs.
+// Loading/Error suppress candidates without changing existing selections.
+type SelectOptions struct {
+	OnChange                              func()
+	Label, Placeholder                    string
+	Query                                 *string
+	Clearable, Disabled, Invalid, Loading bool
+	Error                                 string
+	MissingLabels                         map[string]string
+	Appearance                            *Appearance
+}
+
+// MultiSelectOptions adds individually removable selected chips to the shared
+// field. Without Removable the field shows a compact comma-separated summary.
+// The caller retains the ordered unique IDs; unavailable choices are preserved.
+type MultiSelectOptions struct {
+	SelectOptions
+	Removable bool
+}
+
+func selectLabel(c *ui.Context, id string, choices []SelectOption, o SelectOptions) (string, *ui.SVG) {
+	for _, choice := range choices {
+		if choice.ID == id {
+			return choice.Label, choice.Icon
+		}
+	}
+	if label := o.MissingLabels[id]; label != "" {
+		return label, nil
+	}
+	return id, nil
+}
+func selectSummary(c *ui.Context, ids []string, choices []SelectOption, o SelectOptions) string {
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		label, _ := selectLabel(c, id, choices, o)
+		names = append(names, label)
+	}
+	return strings.Join(names, ", ")
+}
+func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
+	return ui.Row(c).FillWidth().MinWidth(0).MinHeight(Medium.Height()).AlignItems(ui.Center).Gap(SpaceMicro).
+		Radius(c.Theme().Radius).Background(Colors(c.Theme().Dark).Inset).Border(1, c.Theme().Border).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
+}
+func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions) {
+	edge := c.Theme().Border
+	if frame.FocusWithin() {
+		edge = c.Theme().Focus
+	}
+	if o.Invalid || o.Error != "" {
+		edge = c.Theme().Danger
+	}
+	frame.BorderColor(edge)
+}
+func selectPlaceholder(c *ui.Context, o SelectOptions) string {
+	if o.Placeholder != "" {
+		return o.Placeholder
+	}
+	return componentText(c, "selectPlaceholder", nil)
+}
+func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool) ui.Element {
+	return IconButton(c, label, glyph, ButtonStyle{Variant: Quiet, Size: Small, Disabled: disabled, ReduceMotion: true}).
+		Size(28, 28).Padding(0).BorderWidth(0).KeepFocus()
+}
+func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string, clear func()) {
+	if o.Clearable && len(ids) > 0 {
+		c.Key("clear")
+		selectAction(c, componentText(c, "selectClear", nil), icons.CircleX(), o.Disabled || o.Loading).
+			OnClick(func() { clear(); selectChanged(o) })
+	}
+}
+func selectPopup(c *ui.Context, panel, frame ui.Element, o SelectOptions, body func()) {
+	w, h := c.Size()
+	width := min(max(float32(160), frame.Bounds().W), max(float32(80), w-32))
+	styleOverlaySurface(panel, c.Theme().Surface, []*Appearance{o.Appearance}).MinWidth(0).Width(width).
+		AttachTo(frame, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
+	ui.Scroll(c).FillWidth().MaxHeight(max(float32(64), min(float32(280), h-40))).Children(body)
+}
+func selectStatus(c *ui.Context, o SelectOptions) bool {
+	if o.Loading {
+		ui.Row(c).Padding(8, 12).Gap(8).Role(ui.RoleStatus).Busy(true).Children(func() {
+			if c.Preferences().ReduceMotion {
+				ui.Icon(c, icons.LoaderCircle()).Size(16, 16).AccessHidden(true)
+			} else {
+				ui.Spinner(c).Size(16, 16).AccessHidden(true)
+			}
+			ui.Text(c, componentText(c, "selectLoading", nil)).FontSize(FontBody).TextColor(c.Theme().TextMuted)
+		})
+		return true
+	}
+	if o.Error != "" {
+		ui.Text(c, o.Error).Padding(8, 12).FontSize(FontBody).TextColor(c.Theme().Danger).Role(ui.RoleStatus)
+		return true
+	}
+	return false
+}
+func selectMatch(choice SelectOption, query string) bool {
+	return strings.Contains(strings.ToLower(choice.ID+" "+choice.Label+" "+choice.Group+" "+choice.Description), strings.ToLower(strings.TrimSpace(query)))
+}
+func selectHeading(c *ui.Context, group string) {
+	ui.Text(c, group).Padding(8, 12, 4).FontSize(FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted).Role(ui.RoleHeading)
+}
+func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi bool) {
+	t := c.Theme()
+	item.Label(choice.Label).Description(choice.Description).Padding(8, 12).MinHeight(36).MinWidth(0).FillWidth().Gap(SpaceControl).Radius(t.Radius).
+		Checked(selected).Disabled(choice.Disabled)
+	if selected {
+		item.Background(t.Accent.Alpha(.14))
+	}
+	if item.Highlighted() {
+		item.Background(t.Accent).TextColor(t.AccentText)
+	}
+	item.Children(func() {
+		if multi {
+			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(3).Border(1, t.Border.Mix(t.Text, .25)).Center().AccessHidden(true)
+			if selected {
+				mark.Background(t.Accent).BorderColor(t.Accent).Children(func() { ui.Icon(c, icons.Check()).Size(12, 12).TextColor(t.AccentText).AccessHidden(true) })
+			}
+		}
+		if choice.Icon != nil {
+			ui.Icon(c, choice.Icon).Size(IconDefault, IconDefault).Shrink(0).AccessHidden(true)
+		}
+		ui.Column(c).Grow(1).MinWidth(0).Gap(SpaceMicro).Children(func() {
+			ui.Text(c, choice.Label).FontSize(FontBody).LineHeight(1.5).AccessHidden(true)
+			if choice.Description != "" {
+				ui.Text(c, choice.Description).FontSize(FontCaption).LineHeight(1.5).AccessHidden(true)
+			}
+		})
+		if selected && !multi {
+			ui.Icon(c, icons.Check()).Size(16, 16).Shrink(0).AccessHidden(true)
+		}
+	})
+}
+func selectToggle(ids *[]string, id string) {
+	if i := slices.Index(*ids, id); i >= 0 {
+		*ids = slices.Delete(*ids, i, i+1)
+	} else {
+		*ids = append(*ids, id)
+	}
+}
+
+func selectChanged(o SelectOptions) {
+	if o.OnChange != nil {
+		o.OnChange()
+	}
+}

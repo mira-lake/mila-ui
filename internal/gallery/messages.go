@@ -60,6 +60,7 @@ var navigationMessageKeys = map[string]string{
 	"消息与过程":        "navMessages",
 	"会话输入区":        "navComposer",
 	"问答与审批":        "navApprovals",
+	"选择器":          "navSelect",
 	"开关":           "navSwitch",
 	"设置开关":         "navSwitchSettings",
 	"复选框":          "navCheckbox",

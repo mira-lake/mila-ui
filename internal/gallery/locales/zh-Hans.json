@@ -2154,5 +2154,109 @@
   "catalog_switch_error_purpose": "关联校验文案，错误不只依赖红色。",
   "@catalog_switch_error_purpose": {
     "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "navSelect": "选择器",
+  "@navSelect": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectLabel": "服务提供方",
+  "@selectLabel": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectPlaceholder": "请选择服务提供方",
+  "@selectPlaceholder": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectUsage": "用法与交互",
+  "@selectUsage": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectDisabled": "禁用当前示例",
+  "@selectDisabled": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectLoading": "模拟读取选项",
+  "@selectLoading": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectFailed": "模拟目录失败",
+  "@selectFailed": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectFailure": "选项目录读取失败；当前选择仍保留。",
+  "@selectFailure": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectContractTitle": "选择与搜索边界",
+  "@selectContractTitle": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "selectContract": "上下方向键移动，Enter 确认，Escape 关闭。搜索词不是选择值，不会创建新选项；多选确认后保持列表打开，再次确认同项可取消。禁用项可读但不能选中。清空和标签移除是明确动作；目录加载、失败或缺少原选项都不会悄悄替换已有选择。演示使用本地选项，不接实际模型服务或用量查询。",
+  "@selectContract": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_name": "基础选择器",
+  "@catalog_select_name": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_purpose": "有限选项单选，原生键盘与焦点。",
+  "@catalog_select_purpose": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_search_name": "可搜索选择器",
+  "@catalog_select_search_name": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_search_purpose": "输入搜索词筛选，明确确认后才改选择。",
+  "@catalog_select_search_purpose": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_multiple_name": "多选选择器",
+  "@catalog_select_multiple_name": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_multiple_purpose": "复选式候选与紧凑已选摘要。",
+  "@catalog_select_multiple_purpose": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_grouped_name": "分组选择器",
+  "@catalog_select_grouped_name": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_grouped_purpose": "分组标题不可选，候选仍以原 ID 选择。",
+  "@catalog_select_grouped_purpose": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_clear_name": "可清空选择器",
+  "@catalog_select_clear_name": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_clear_purpose": "独立清空动作，恢复到未选择状态。",
+  "@catalog_select_clear_purpose": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_tags_name": "可移除标签选择器",
+  "@catalog_select_tags_name": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_tags_purpose": "已选标签可逐项移除，其他选择保留。",
+  "@catalog_select_tags_purpose": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_icons_name": "带图标选择器",
+  "@catalog_select_icons_name": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_icons_purpose": "候选和已选标签共享模型标志，适合筛选。",
+  "@catalog_select_icons_purpose": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_multiple_search_name": "可搜索多选",
+  "@catalog_select_multiple_search_name": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "catalog_select_multiple_search_purpose": "搜索与多选结合，搜索词独立于选项 ID。",
+  "@catalog_select_multiple_search_purpose": {
+    "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
   }
 }

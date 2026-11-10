@@ -50,5 +50,34 @@
   "switchCheck": "Check save result",
   "@switchCheck": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "selectPlaceholder": "Select…",
+  "@selectPlaceholder": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectEmpty": "No matching options",
+  "@selectEmpty": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectLoading": "Loading options…",
+  "@selectLoading": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectClear": "Clear selection",
+  "@selectClear": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectOpen": "Toggle options",
+  "@selectOpen": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectRemove": "Remove {label}",
+  "@selectRemove": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   }
 }

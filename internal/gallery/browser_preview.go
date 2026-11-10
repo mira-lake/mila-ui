@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := selectIndex(e.ID); index >= 0 {
+		renderSelect(c, index, &s.Selects.Previews[index])
+		return
+	}
 	if index := switchIndex(e.ID); index >= 0 {
 		renderSwitch(c, index, &s.Switches.Previews[index], true)
 		return

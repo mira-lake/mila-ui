@@ -1,0 +1,73 @@
+package mila
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
+
+// Select edits a single caller-owned ID. Without Query it uses SelectBase;
+// editable search uses ComboboxBase. Arrows highlight, Enter confirms and Escape
+// dismisses. Empty ID means no choice. No first-option fallback or free creation
+// occurs. Key before construction, and observe options OnChange for selection
+// changes only. Query editing alone never reports a selection change.
+func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOptions) ui.Element {
+	if o.Query != nil {
+		return selectCombo(c, selected, nil, choices, o, false)
+	}
+	frame := selectFrame(c, o)
+	var sel ui.SelectParts[string]
+	frame.Children(func() {
+		c.Key("trigger")
+		sel = ui.SelectBase(c, selected)
+		label, glyph := selectLabel(c, *selected, choices, o)
+		sel.Trigger.MinWidth(0).Grow(1).Height(Medium.Height()-2).Padding(0, 12).Gap(8).Label(o.Label).Value(label).
+			Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
+			OnChange(func() { selectChanged(o) }).Children(func() {
+			if glyph != nil {
+				ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+			}
+			text := label
+			if *selected == "" {
+				text = selectPlaceholder(c, o)
+			}
+			value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
+			if *selected == "" {
+				value.TextColor(c.Theme().TextMuted)
+			}
+			ui.Icon(c, icons.ChevronDown()).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
+		})
+		ids := []string(nil)
+		if *selected != "" {
+			ids = []string{*selected}
+		}
+		selectClear(c, frame, o, ids, func() { *selected = ""; sel.SetOpen(false) })
+	})
+	if o.Disabled {
+		sel.SetOpen(false)
+	}
+	sel.Popup(func(panel ui.Element) {
+		selectPopup(c, panel, frame, o, func() {
+			if selectStatus(c, o) {
+				return
+			}
+			group, count := "", 0
+			for _, choice := range choices {
+				if choice.Group != group {
+					group = choice.Group
+					if group != "" {
+						selectHeading(c, group)
+					}
+				}
+				c.Key(choice.ID)
+				item := sel.Item(choice.ID)
+				selectOptionFace(c, item, choice, *selected == choice.ID, false)
+				count++
+			}
+			if count == 0 {
+				ui.Text(c, componentText(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+			}
+		})
+	})
+	selectFrameState(c, frame, o)
+	return frame
+}

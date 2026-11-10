@@ -4271,3 +4271,215 @@ func CatalogSwitchErrorPurpose() string { return In(i18n.Locale()).CatalogSwitch
 func (msgs Messages) CatalogSwitchErrorPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_switch_error_purpose", nil)
 }
+
+// NavSelect returns a localized message.
+func NavSelect() string { return In(i18n.Locale()).NavSelect() }
+
+// NavSelect returns a localized message.
+func (msgs Messages) NavSelect() string {
+	return Catalog.Format(msgs.locale, "navSelect", nil)
+}
+
+// SelectLabel returns a localized message.
+func SelectLabel() string { return In(i18n.Locale()).SelectLabel() }
+
+// SelectLabel returns a localized message.
+func (msgs Messages) SelectLabel() string {
+	return Catalog.Format(msgs.locale, "selectLabel", nil)
+}
+
+// SelectPlaceholder returns a localized message.
+func SelectPlaceholder() string { return In(i18n.Locale()).SelectPlaceholder() }
+
+// SelectPlaceholder returns a localized message.
+func (msgs Messages) SelectPlaceholder() string {
+	return Catalog.Format(msgs.locale, "selectPlaceholder", nil)
+}
+
+// SelectUsage returns a localized message.
+func SelectUsage() string { return In(i18n.Locale()).SelectUsage() }
+
+// SelectUsage returns a localized message.
+func (msgs Messages) SelectUsage() string {
+	return Catalog.Format(msgs.locale, "selectUsage", nil)
+}
+
+// SelectDisabled returns a localized message.
+func SelectDisabled() string { return In(i18n.Locale()).SelectDisabled() }
+
+// SelectDisabled returns a localized message.
+func (msgs Messages) SelectDisabled() string {
+	return Catalog.Format(msgs.locale, "selectDisabled", nil)
+}
+
+// SelectLoading returns a localized message.
+func SelectLoading() string { return In(i18n.Locale()).SelectLoading() }
+
+// SelectLoading returns a localized message.
+func (msgs Messages) SelectLoading() string {
+	return Catalog.Format(msgs.locale, "selectLoading", nil)
+}
+
+// SelectFailed returns a localized message.
+func SelectFailed() string { return In(i18n.Locale()).SelectFailed() }
+
+// SelectFailed returns a localized message.
+func (msgs Messages) SelectFailed() string {
+	return Catalog.Format(msgs.locale, "selectFailed", nil)
+}
+
+// SelectFailure returns a localized message.
+func SelectFailure() string { return In(i18n.Locale()).SelectFailure() }
+
+// SelectFailure returns a localized message.
+func (msgs Messages) SelectFailure() string {
+	return Catalog.Format(msgs.locale, "selectFailure", nil)
+}
+
+// SelectContractTitle returns a localized message.
+func SelectContractTitle() string { return In(i18n.Locale()).SelectContractTitle() }
+
+// SelectContractTitle returns a localized message.
+func (msgs Messages) SelectContractTitle() string {
+	return Catalog.Format(msgs.locale, "selectContractTitle", nil)
+}
+
+// SelectContract returns a localized message.
+func SelectContract() string { return In(i18n.Locale()).SelectContract() }
+
+// SelectContract returns a localized message.
+func (msgs Messages) SelectContract() string {
+	return Catalog.Format(msgs.locale, "selectContract", nil)
+}
+
+// CatalogSelectName returns a localized message.
+func CatalogSelectName() string { return In(i18n.Locale()).CatalogSelectName() }
+
+// CatalogSelectName returns a localized message.
+func (msgs Messages) CatalogSelectName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_name", nil)
+}
+
+// CatalogSelectPurpose returns a localized message.
+func CatalogSelectPurpose() string { return In(i18n.Locale()).CatalogSelectPurpose() }
+
+// CatalogSelectPurpose returns a localized message.
+func (msgs Messages) CatalogSelectPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_purpose", nil)
+}
+
+// CatalogSelectSearchName returns a localized message.
+func CatalogSelectSearchName() string { return In(i18n.Locale()).CatalogSelectSearchName() }
+
+// CatalogSelectSearchName returns a localized message.
+func (msgs Messages) CatalogSelectSearchName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_search_name", nil)
+}
+
+// CatalogSelectSearchPurpose returns a localized message.
+func CatalogSelectSearchPurpose() string { return In(i18n.Locale()).CatalogSelectSearchPurpose() }
+
+// CatalogSelectSearchPurpose returns a localized message.
+func (msgs Messages) CatalogSelectSearchPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_search_purpose", nil)
+}
+
+// CatalogSelectMultipleName returns a localized message.
+func CatalogSelectMultipleName() string { return In(i18n.Locale()).CatalogSelectMultipleName() }
+
+// CatalogSelectMultipleName returns a localized message.
+func (msgs Messages) CatalogSelectMultipleName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_multiple_name", nil)
+}
+
+// CatalogSelectMultiplePurpose returns a localized message.
+func CatalogSelectMultiplePurpose() string { return In(i18n.Locale()).CatalogSelectMultiplePurpose() }
+
+// CatalogSelectMultiplePurpose returns a localized message.
+func (msgs Messages) CatalogSelectMultiplePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_multiple_purpose", nil)
+}
+
+// CatalogSelectGroupedName returns a localized message.
+func CatalogSelectGroupedName() string { return In(i18n.Locale()).CatalogSelectGroupedName() }
+
+// CatalogSelectGroupedName returns a localized message.
+func (msgs Messages) CatalogSelectGroupedName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_grouped_name", nil)
+}
+
+// CatalogSelectGroupedPurpose returns a localized message.
+func CatalogSelectGroupedPurpose() string { return In(i18n.Locale()).CatalogSelectGroupedPurpose() }
+
+// CatalogSelectGroupedPurpose returns a localized message.
+func (msgs Messages) CatalogSelectGroupedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_grouped_purpose", nil)
+}
+
+// CatalogSelectClearName returns a localized message.
+func CatalogSelectClearName() string { return In(i18n.Locale()).CatalogSelectClearName() }
+
+// CatalogSelectClearName returns a localized message.
+func (msgs Messages) CatalogSelectClearName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_clear_name", nil)
+}
+
+// CatalogSelectClearPurpose returns a localized message.
+func CatalogSelectClearPurpose() string { return In(i18n.Locale()).CatalogSelectClearPurpose() }
+
+// CatalogSelectClearPurpose returns a localized message.
+func (msgs Messages) CatalogSelectClearPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_clear_purpose", nil)
+}
+
+// CatalogSelectTagsName returns a localized message.
+func CatalogSelectTagsName() string { return In(i18n.Locale()).CatalogSelectTagsName() }
+
+// CatalogSelectTagsName returns a localized message.
+func (msgs Messages) CatalogSelectTagsName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_tags_name", nil)
+}
+
+// CatalogSelectTagsPurpose returns a localized message.
+func CatalogSelectTagsPurpose() string { return In(i18n.Locale()).CatalogSelectTagsPurpose() }
+
+// CatalogSelectTagsPurpose returns a localized message.
+func (msgs Messages) CatalogSelectTagsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_tags_purpose", nil)
+}
+
+// CatalogSelectIconsName returns a localized message.
+func CatalogSelectIconsName() string { return In(i18n.Locale()).CatalogSelectIconsName() }
+
+// CatalogSelectIconsName returns a localized message.
+func (msgs Messages) CatalogSelectIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_icons_name", nil)
+}
+
+// CatalogSelectIconsPurpose returns a localized message.
+func CatalogSelectIconsPurpose() string { return In(i18n.Locale()).CatalogSelectIconsPurpose() }
+
+// CatalogSelectIconsPurpose returns a localized message.
+func (msgs Messages) CatalogSelectIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_icons_purpose", nil)
+}
+
+// CatalogSelectMultipleSearchName returns a localized message.
+func CatalogSelectMultipleSearchName() string {
+	return In(i18n.Locale()).CatalogSelectMultipleSearchName()
+}
+
+// CatalogSelectMultipleSearchName returns a localized message.
+func (msgs Messages) CatalogSelectMultipleSearchName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_multiple_search_name", nil)
+}
+
+// CatalogSelectMultipleSearchPurpose returns a localized message.
+func CatalogSelectMultipleSearchPurpose() string {
+	return In(i18n.Locale()).CatalogSelectMultipleSearchPurpose()
+}
+
+// CatalogSelectMultipleSearchPurpose returns a localized message.
+func (msgs Messages) CatalogSelectMultipleSearchPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_multiple_search_purpose", nil)
+}

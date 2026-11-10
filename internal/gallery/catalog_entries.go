@@ -190,4 +190,12 @@ var catalogEntries = []CatalogEntry{
 	switchCatalogEntry(7, "switch-autosave"),
 	switchCatalogEntry(8, "switch-card"),
 	switchCatalogEntry(9, "switch-error"),
+	selectCatalogEntry(0, "select"),
+	selectCatalogEntry(1, "select-search"),
+	selectCatalogEntry(2, "select-multiple"),
+	selectCatalogEntry(3, "select-grouped"),
+	selectCatalogEntry(4, "select-clear"),
+	selectCatalogEntry(5, "select-tags"),
+	selectCatalogEntry(6, "select-icons"),
+	selectCatalogEntry(7, "select-multiple-search"),
 }

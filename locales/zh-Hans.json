@@ -144,5 +144,34 @@
   "switchCheck": "核对保存结果",
   "@switchCheck": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "selectPlaceholder": "请选择…",
+  "@selectPlaceholder": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectEmpty": "没有匹配项",
+  "@selectEmpty": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectLoading": "正在读取选项…",
+  "@selectLoading": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectClear": "清空选择",
+  "@selectClear": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectOpen": "展开或收起选项",
+  "@selectOpen": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "selectRemove": "移除 {label}",
+  "@selectRemove": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   }
 }
