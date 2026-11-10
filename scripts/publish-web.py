@@ -59,6 +59,16 @@ def api(path, token, method='GET', payload=None, content_type=None):
     return data.get('result')
 
 
+def confirms_version(url, expected):
+    """Confirm an immutable deployment or latest alias against this artifact."""
+    request = urllib.request.Request(url.rstrip('/')+'/version.json?check='+expected['version'],
+                                     headers={'Cache-Control': 'no-cache', 'User-Agent': 'MilaUI-Publisher/1.0'})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        served = json.load(response)
+    return all(served.get(key) == expected[key]
+               for key in ('version', 'commit', 'working_tree_dirty', 'wasm_sha256'))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-only', action='store_true', help='build without publishing')
@@ -158,9 +168,8 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
     verified = False
     for _ in range(15):
         try:
-            request = urllib.request.Request(info['url']+'version.json?check='+version, headers={'Cache-Control': 'no-cache', 'User-Agent': 'MilaUI-Publisher/1.0'})
-            with urllib.request.urlopen(request, timeout=15) as response:
-                verified = json.load(response).get('version') == version
+            verified = (confirms_version(info['deployment_url'], info)
+                        and confirms_version(info['url'], info))
             if verified:
                 break
         except (urllib.error.URLError, ValueError):
@@ -168,7 +177,8 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
         time.sleep(1)
     if not verified:
         raise RuntimeError('Published, but public version is not yet confirmed; inspect latest.json before publishing again')
-    print(info['url'], flush=True)
+    print('Latest:', info['url'], flush=True)
+    print('Review:', info['deployment_url'], flush=True)
     print('Version:', version, flush=True)
 
 
