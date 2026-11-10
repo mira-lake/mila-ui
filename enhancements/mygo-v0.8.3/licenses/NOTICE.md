@@ -1,11 +1,8 @@
-MyGo v0.8.3 unchanged source is resolved from the consumer's official module
-cache. Its MIT license is preserved verbatim in MyGo-LICENSE. Named derived
-files retain upstream notices. SDK changes combine Mira's supplied R57/native
-reader and motion candidates. Additional independent regression files are
-retained from those candidates and identified in the SHA manifest.
+MyGo v0.8.3 is resolved from the consumer's official module cache. Its MIT
+license is preserved verbatim in MyGo-LICENSE. Only the named SDK differences
+and their regression tests are supplied. Original source notices are retained.
+Changes provide native source mapping, selection restoration, consumed scrolling
+and text motion; they are downstream changes, not an upstream release.
 
-Mila source is the fixed private candidate supplied for this task (eb6ea90 plus
-G16's eight exact inputs and named derived overlays). The tracked baseline has
-no top-level LICENSE grant; this delivery does not invent a public license or
-authorize publication. Existing tracked source attribution is preserved verbatim.
-Root must decide adoption and licensing before any public distribution.
+The Mila library has no top-level public license grant yet. This internal
+preview and its build helper do not grant publication or change that status.
