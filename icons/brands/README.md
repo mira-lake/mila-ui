@@ -1,0 +1,12 @@
+# Brand icons
+
+Embedded monochrome SVG marks for AI models and providers derived from
+[`@lobehub/icons-static-svg` 1.94.0](https://github.com/lobehub/lobe-icons)
+(`Claude`, `Kimi`, `OpenAI`, `OpenCode`, `Qwen`, `Volcengine`).
+
+## License and trademark notice
+
+- **SVG Path Code**: MIT License © LobeHub (see [LICENSE](LICENSE)).
+- **Trademarks**: All brand logos and trademarks are the property of their
+  respective owners and are included solely for nominative identification
+  purposes.

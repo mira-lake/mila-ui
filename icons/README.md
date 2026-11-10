@@ -1,12 +1,25 @@
 # Shared icons
 
-A selected, embedded subset of [Lucide 1.47.0](https://www.npmjs.com/package/lucide/v/1.47.0).
+Full embedded vocabulary of [Lucide 1.66.0](https://www.npmjs.com/package/lucide-react/v/1.66.0)
+(2,015 primary icons plus 276 historical aliases and 2 Studio status shapes).
 The SVGs retain the 24×24 grid, 2-unit round strokes and `currentColor`.
 They are normalized static assets; no JavaScript binding or morphing engine is
 included. ISC and applicable Feather MIT notices are in [LICENSE](LICENSE).
 
-Use `icons.Plus()`, `icons.Copy()` and the other named functions with native
-`ui.Icon` or Mila button options. Returned SVGs are shared read-only resources.
+AI model and provider brand marks live in the separate [`icons/brands`](brands/README.md)
+subpackage under [LobeHub MIT attribution](brands/LICENSE) with a nominative
+trademark notice.
+
+## Usage
+
+Use typed functions (`icons.Plus()`, `icons.Copy()`, `icons.Search()`, `icons.SlidersHorizontal()`)
+or dynamic lookup (`icons.ByName("sliders-horizontal")`) with native `ui.Icon`
+or Mila button/input/sidebar options. Returned `*ui.SVG` values are lazily parsed
+on first use and shared read-only across the process.
+
 Button labels belong to the action, not the decorative glyph. Keep color and
-rendered size with the consuming component. Add a glyph only for a real use;
-keep the same visual vocabulary across a surface.
+rendered size with the consuming component. To add or regenerate SVG wrappers,
+place normalized `.svg` files in `svg/` (or `brands/svg/`) and run `go run ./cmd/icon-gen`.
+Pinned aliases and retained semantic descriptions live in `metadata.json`; the
+generator reads only these repository inputs and needs no private workspace.
+Run it twice and compare the generated files to check reproducibility.
