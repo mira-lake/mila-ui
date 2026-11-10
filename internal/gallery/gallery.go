@@ -186,7 +186,9 @@ func (s *State) componentView(c *ui.Context) {
 					if i == s.Page {
 						v = mila.Neutral
 					}
-					action(c, fmt.Sprint("nav", i), entry.Name, mila.ButtonStyle{Variant: v}, func() { s.Page = i })
+					c.Key(fmt.Sprint("nav", i))
+					mila.StyleButton(c, ui.Button(c, entry.Name), mila.ButtonStyle{Variant: v}).
+						FillWidth().Justify(ui.Start).OnClick(func() { s.Page = i })
 				}
 
 				if !narrow {
