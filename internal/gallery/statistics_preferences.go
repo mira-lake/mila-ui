@@ -49,7 +49,7 @@ func (s *State) statisticsPreferences(c *ui.Context) {
 		}
 		c.Key("preferences-working")
 		ui.Column(c).FillWidth().Hidden(d.Tab != 0).Children(func() {
-			mila.WorkingBar(c, mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: d.Working, Slot: d.Working.Ref, IDs: d.Profiles[0].IDs(), Scroll: &d.Scroll, Settings: settings}, Visible: true, Status: "Working"})
+			mila.WorkingBar(c, mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: d.Working, Slot: d.Working.Ref, IDs: d.Profiles[0].IDs(), Scroll: &d.Scroll, Settings: settings}, Visible: true, Status: "Working", AnimateActivity: d.Tab == 0})
 		})
 		c.Key("preferences-round")
 		ui.Column(c).FillWidth().Hidden(d.Tab != 1).Children(func() {

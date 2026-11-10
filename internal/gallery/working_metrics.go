@@ -7,6 +7,7 @@ import (
 )
 
 type workingMetricsDemo struct {
+	Reduced                                  bool
 	Current                                  int
 	Stopped, Disconnected, All, Off, Updated bool
 	Next                                     string
@@ -45,6 +46,7 @@ func (s *State) workingMetrics(c *ui.Context) {
 		ui.Checkbox(c, &d.Disconnected, "断线末次")
 		ui.Checkbox(c, &d.All, "显示13项")
 		ui.Checkbox(c, &d.Off, "全部关闭")
+		ui.Checkbox(c, &d.Reduced, "减少动画")
 	})
 	var ids []string
 	if d.All {
@@ -84,7 +86,7 @@ func (s *State) workingMetrics(c *ui.Context) {
 	}
 	ui.Text(c, "当前轮 "+current.Ref.Round+" · 下次预选 "+d.Next).FontSize(mila.FontCaption)
 	c.Key("current-working")
-	mila.WorkingBar(c, mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: current, Slot: current.Ref, IDs: ids, Scroll: &d.Scroll[d.Current], Settings: settings}, Visible: !d.Stopped, Status: status})
+	mila.WorkingBar(c, mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: current, Slot: current.Ref, IDs: ids, Scroll: &d.Scroll[d.Current], Settings: settings}, Visible: !d.Stopped, Status: status, AnimateActivity: !d.Stopped && !d.Disconnected && !d.Reduced})
 	mila.ActionGroup(c).Children(func() {
 		for _, label := range []string{"步骤", "目标", "侧聊"} {
 			action(c, "metrics-host-"+label, label, mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet}, func() { d.Last = "调用方入口 · " + label })

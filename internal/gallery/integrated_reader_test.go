@@ -89,3 +89,67 @@ func TestIntegratedWLocateBindsReplacementBeforeAnchor(t *testing.T) {
 		t.Fatalf("replacement geometry %+v viewport %+v", row, viewport)
 	}
 }
+
+func TestIntegratedWExplicitAcceptedTailEvent(t *testing.T) {
+	d := NewWorkbenchScenesDemo(nil, func(fn func()) { fn() })
+	defer d.Close()
+	d.Home = false
+	d.Pane = mila.WorkbenchConversation
+	d.ToolClosed = true
+	original := d.Sessions[0]
+	original.History.State.Window = mila.HistoryWindow{Latest: true, EndLoaded: true}
+	original.History.State.Following = true
+	tt := ui.NewTester(d.View, 390, 844)
+	tt.Frame()
+	flow := original.History.Flow.Flows[0]
+	before := flow.Rounds[len(flow.Rounds)-1].Records
+	other := d.Sessions[1].History.Flow.Flows[0]
+	otherText := other.Rounds[len(other.Rounds)-1].Records[len(other.Rounds[len(other.Rounds)-1].Records)-1].Text
+	original.History.Flow.appendBody(flow)
+	tt.Frame()
+	after := flow.Rounds[len(flow.Rounds)-1].Records
+	p := after[len(after)-1]
+	if !strings.HasPrefix(p.Text, before[len(before)-1].Text) || !p.Reveal.AppendTail || p.Reveal.Historical || p.Reveal.Revision == "initial" {
+		t.Fatal("not an explicit original append")
+	}
+	if other.Rounds[len(other.Rounds)-1].Records[len(other.Rounds[len(other.Rounds)-1].Records)-1].Text != otherText {
+		t.Fatal("other session changed")
+	}
+	if !tt.FramePending() {
+		t.Fatal("visible accepted append has no live motion")
+	}
+	d.Reading.ReduceMotion = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("host reduce motion did not stop the live tail")
+	}
+	d.Reading.ReduceMotion = false
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("reenable replayed the same accepted event")
+	}
+}
+
+func TestGalleryWorkingConsumesActiveAndStopFacts(t *testing.T) {
+	s := &State{}
+	tt := ui.NewTester(func(c *ui.Context) { s.workingMetrics(c) }, 390, 844)
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("active synthetic Working never sweeps")
+	}
+	s.WorkingMetrics.Disconnected = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("disconnected Working still animates")
+	}
+	s.WorkingMetrics.Disconnected = false
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("active Working not resumed")
+	}
+	s.WorkingMetrics.Reduced = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("reduced Working still animates")
+	}
+}

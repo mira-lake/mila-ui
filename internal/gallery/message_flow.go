@@ -4,15 +4,18 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
+	"slices"
 )
 
 // messageFlowDemo owns synthetic objects; State/registration remain root-owned.
 type messageFlowDemo struct {
-	Flows    [2]*mila.MessageFlowState
-	Target   int
-	Question questionDemo
-	Media    activityDemo
-	Last     string
+	Flows        [2]*mila.MessageFlowState
+	Target       int
+	Question     questionDemo
+	Media        activityDemo
+	Last         string
+	AppendSerial uint64
+	Reduced      bool
 }
 
 func newMessageFlow() *messageFlowDemo {
@@ -66,7 +69,7 @@ func newMessageFlow() *messageFlowDemo {
 				cs := &mila.CompressionState{Ref: mila.CompressionRef{Session: ref.Session, Round: id, Operation: "compression-1", Window: ref.Window}, Snapshot: mila.CompressionSnapshot{Phase: mila.CompressionComplete, Before: "128000 token", After: "24000 token", Elapsed: "2.4 秒", Detail: "已完成，正式记录待读取"}}
 				records = append(records, mila.MessageRecord{Key: "compression", Kind: mila.MessageSlot, Slot: func(c *ui.Context) { mila.CompressionCard(c, cs, false) }})
 			}
-			records = append(records, mila.MessageRecord{Key: "body", Kind: mila.MessageAssistant, Text: "已核对原记录。**正文保持可读。**后续文字不改变前面的手动选择。", Copy: func() { d.Last = "单条正文复制意图" }})
+			records = append(records, mila.MessageRecord{Key: "body", Kind: mila.MessageAssistant, Text: "已核对原记录。**正文保持可读。**后续文字不改变前面的手动选择。", Reveal: mila.MessageReveal{Revision: "initial", Historical: true}, Copy: func() { d.Last = "单条正文复制意图" }})
 			originalRound := id
 			originalSession := ref.Session
 			records[0].Revert = func() {
@@ -118,6 +121,8 @@ func (d *messageFlowDemo) View(c *ui.Context) {
 				action(c, "flow-"+m.label, m.label, mila.ButtonStyle{Variant: mila.Quiet}, func() { f.SetMode(m.mode) })
 			}
 			action(c, "flow-target", "切换对象", mila.ButtonStyle{Variant: mila.Quiet}, func() { d.Target = 1 - d.Target })
+			action(c, "flow-append", "追加合成正文", mila.ButtonStyle{Variant: mila.Quiet}, func() { d.appendBody(f) })
+			ui.Checkbox(c, &d.Reduced, "减少动画")
 		})
 		mila.ActionGroup(c).Children(func() {
 			for _, v := range []struct {
@@ -129,8 +134,34 @@ func (d *messageFlowDemo) View(c *ui.Context) {
 		})
 		for target, flow := range d.Flows {
 			c.Key(flow.Ref)
-			ui.Column(c).FillWidth().MinWidth(0).Hidden(target != d.Target).Children(func() { mila.MessageFlow(c, flow, mila.MessageFlowOptions{}) })
+			ui.Column(c).FillWidth().MinWidth(0).Hidden(target != d.Target).Children(func() {
+				mila.MessageFlow(c, flow, mila.MessageFlowOptions{BodyRenderer: mila.RevealMessageBody, ReduceMotion: d.Reduced})
+			})
 		}
 		ui.Text(c, d.Last).FontSize(mila.FontCaption)
 	})
+}
+
+// appendBody is an explicit accepted synthetic event, not a rendering heuristic.
+func (d *messageFlowDemo) appendBody(f *mila.MessageFlowState) {
+	if len(f.Rounds) == 0 {
+		return
+	}
+	rounds := slices.Clone(f.Rounds)
+	last := &rounds[len(rounds)-1]
+	last.Records = slices.Clone(last.Records)
+	for i := len(last.Records) - 1; i >= 0; i-- {
+		p := &last.Records[i]
+		if p.Kind != mila.MessageAssistant {
+			continue
+		}
+		d.AppendSerial++
+		p.Text += " 本次接受的新尾文字，原正文和原选择保留。"
+		p.Reveal.Revision = fmt.Sprint("accepted-", d.AppendSerial)
+		p.Reveal.AppendTail, p.Reveal.Historical, p.Reveal.Flush = true, false, false
+		if f.Sync(f.Ref, rounds) {
+			d.Last = "已接受合成追加 " + p.Reveal.Revision
+		}
+		return
+	}
 }

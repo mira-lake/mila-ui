@@ -41,6 +41,8 @@ func (d *WorkbenchScenesDemo) testControls(c *ui.Context) {
 				})
 				s := d.Sessions[d.Current]
 				mila.QueryBar(c, func() {
+					action(c, "wb-append", "追加合成正文", mila.ButtonStyle{Size: mila.Small}, func() { s.History.Flow.appendBody(s.History.Flow.Flows[0]) })
+					ui.Checkbox(c, &d.Reading.ReduceMotion, "减少动画")
 					action(c, "wb-history-reply", "原历史读取回包", mila.ButtonStyle{Size: mila.Small}, func() {
 						q := s.History.Pending
 						d.publish(func() {
