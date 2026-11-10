@@ -22,7 +22,7 @@ def api(path, token, method='GET', payload=None, content_type=None):
     if isinstance(payload, (dict, list)):
         payload = json.dumps(payload).encode()
         content_type = 'application/json'
-    headers = {'Authorization': 'Bearer ' + token}
+    headers = {'Authorization': 'Bearer ' + token, 'User-Agent': 'MilaUI-Publisher/1.0'}
     if content_type:
         headers['Content-Type'] = content_type
     request = urllib.request.Request('https://api.cloudflare.com/client/v4' + path, data=payload, headers=headers, method=method)
@@ -135,7 +135,7 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
     verified = False
     for _ in range(15):
         try:
-            request = urllib.request.Request(info['url']+'version.json?check='+version, headers={'Cache-Control': 'no-cache'})
+            request = urllib.request.Request(info['url']+'version.json?check='+version, headers={'Cache-Control': 'no-cache', 'User-Agent': 'MilaUI-Publisher/1.0'})
             with urllib.request.urlopen(request, timeout=15) as response:
                 verified = json.load(response).get('version') == version
             if verified:
