@@ -1,0 +1,204 @@
+package gallery
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+// Section renderers and navigation share this one ordered source.
+type documentSection struct {
+	ID, Title string
+	Body      func(*ui.Context, float32)
+}
+
+type documentState struct {
+	Scroll       ui.ScrollState
+	Headings     map[string]*ui.Handle
+	CodeOpen     map[string]*bool
+	Pending      string
+	Active       string
+	LastY, Width float32
+}
+
+type documentExampleOptions struct {
+	ID, Label, Code             string
+	Preview, Settings, Feedback func()
+}
+
+func (s *State) documentState() *documentState {
+	if s.Browser.Documents == nil {
+		s.Browser.Documents = make(map[int]*documentState)
+	}
+	if s.Browser.Documents[s.Page] == nil {
+		s.Browser.Documents[s.Page] = &documentState{Headings: make(map[string]*ui.Handle), CodeOpen: make(map[string]*bool)}
+	}
+	return s.Browser.Documents[s.Page]
+}
+
+func (d *documentState) heading(id string) *ui.Handle {
+	if d.Headings[id] == nil {
+		d.Headings[id] = &ui.Handle{}
+	}
+	return d.Headings[id]
+}
+
+func (d *documentState) expanded(id string) *bool {
+	if d.CodeOpen[id] == nil {
+		d.CodeOpen[id] = new(bool)
+	}
+	return d.CodeOpen[id]
+}
+
+func (s *State) documentSections() []documentSection {
+	entry := catalogEntry(s.Page)
+	if entry.sections != nil {
+		return entry.sections(s)
+	}
+	// Retained examples keep their original body and its local scrolling.
+	// Only the surrounding document and usage placement change here.
+	return []documentSection{
+		{ID: "example", Title: "交互示例", Body: func(c *ui.Context, width float32) {
+			_, height := c.Size()
+			ui.Column(c).FillWidth().Height(max(float32(360), min(float32(680), height-160))).Children(func() {
+				s.componentBody(c, componentViewportWidth(s.Page, width, 16), 16, width < 720)
+			})
+		}},
+		{ID: "usage", Title: "用法", Body: func(c *ui.Context, width float32) {
+			s.documentCode(c, "usage", "用法", browserUsage[entry.Doc])
+		}},
+	}
+}
+
+func (s *State) browserDocument(c *ui.Context, width float32, sections []documentSection) {
+	d := s.documentState()
+	c.Key("document-scroll")
+	pad := float32(24)
+	if width < 720 {
+		pad = 20
+	}
+	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(24, pad).Gap(32).TrackScroll(&d.Scroll).Children(func() {
+		if !catalogEntry(s.Page).Legacy {
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
+				ui.Text(c, browserName(catalogEntry(s.Page))).FontSize(mila.FontTitle).FontWeight(600)
+				ui.Text(c, catalogEntry(s.Page).Purpose).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
+			})
+		}
+		for _, section := range sections {
+			c.Key(section.ID)
+			ui.Column(c).FillWidth().Gap(14).Children(func() {
+				c.Key("heading")
+				heading := ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600).Role(ui.RoleHeading).Bind(d.heading(section.ID))
+				if d.Pending == section.ID {
+					heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+					d.Pending = ""
+				}
+				section.Body(c, max(float32(0), width-2*pad))
+			})
+		}
+		s.documentLink(c, catalogEntry(s.Page))
+	})
+	// Read committed geometry, then schedule one settling frame after scrolling
+	// or resizing. No paint callback mutates state or keeps the UI spinning.
+	viewport := d.Scroll.Bounds(c)
+	active := sections[0].ID
+	for _, section := range sections {
+		r := d.heading(section.ID).Bounds(c)
+		if r.H > 0 && r.Y <= viewport.Y+40 {
+			active = section.ID
+		}
+	}
+	if d.Scroll.MaxY > 0 && d.Scroll.Y >= d.Scroll.MaxY-1 {
+		active = sections[len(sections)-1].ID
+	}
+	d.Active = active
+	if d.LastY != d.Scroll.Y || d.Width != width {
+		d.LastY, d.Width = d.Scroll.Y, width
+		c.After(0)
+	}
+}
+
+func (s *State) browserContents(c *ui.Context, sections []documentSection) {
+	d := s.documentState()
+	for _, section := range sections {
+		c.Key(section.ID)
+		current := section.ID == d.Active
+		button := mila.StyleButton(c, ui.Button(c, section.Title), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, ReduceMotion: true}).
+			Label("跳转到"+section.Title).FillWidth().Justify(ui.Start).Height(36).Padding(8, 12).Selected(current)
+		if current {
+			color := c.Theme().Accent
+			if s.Dark {
+				color = c.Theme().Focus
+			}
+			button.Background(c.Theme().Accent.Alpha(.12)).TextColor(color)
+		}
+		button.OnClick(func() {
+			d.Pending = section.ID
+			s.Browser.InfoOpen = false
+		})
+	}
+}
+
+func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
+	if snippet == "" {
+		return
+	}
+	open := s.documentState().expanded(id)
+	lines := strings.Split(snippet, "\n")
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Text(c, "Go").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Box(c).Grow(1)
+		if len(lines) > 7 {
+			text := "展开代码"
+			if *open {
+				text = "收起代码"
+			}
+			mila.StyleButton(c, ui.Button(c, text), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Label(text + "：" + label).OnClick(func() { *open = !*open })
+		}
+	})
+	if !*open && len(lines) > 7 {
+		snippet = strings.Join(lines[:7], "\n") + "\n// …"
+	}
+	ui.ScrollHorizontal(c).FillWidth().Padding(16).Background(mila.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Children(func() {
+		ui.Text(c, snippet).Font("monospace").FontSize(12).LineHeight(1.5).Selectable()
+	})
+}
+
+// The same frame owns preview, optional settings and usage for new examples.
+func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
+	c.Key(o.ID)
+	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
+		c.Key("preview")
+		ui.Column(c).FillWidth().Padding(24).Children(o.Preview)
+		if o.Settings != nil {
+			c.Key("settings")
+			ui.Column(c).FillWidth().Padding(16, 20).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+				ui.Text(c, "演示设置").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				o.Settings()
+			})
+		}
+		if o.Feedback != nil {
+			c.Key("feedback")
+			ui.Column(c).FillWidth().Padding(12, 20).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+				ui.Text(c, "操作反馈").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				o.Feedback()
+			})
+		}
+		c.Key("code")
+		ui.Column(c).FillWidth().Padding(12, 16, 16).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			s.documentCode(c, o.ID, o.Label, o.Code)
+		})
+	})
+}
+
+func (s *State) documentLink(c *ui.Context, entry CatalogEntry) {
+	service := c.Services()
+	ref := s.PreviewCommit
+	if ref == "" {
+		ref = "main"
+	}
+	action(c, "document-source", "完整用法文档 ↗", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() {
+		service.OpenURL("https://github.com/mira-lake/mila-ui/blob/" + ref + "/" + entry.Doc)
+	})
+}

@@ -77,6 +77,19 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 			t.Fatalf("invalid frame/measure %s", entry.ID)
 		}
 		s := New()
+		if entry.sections != nil {
+			seen := map[string]bool{}
+			sections := entry.sections(s)
+			if len(sections) == 0 {
+				t.Fatalf("empty document: %s", entry.ID)
+			}
+			for _, section := range sections {
+				if section.ID == "" || section.Title == "" || section.Body == nil || seen[section.ID] {
+					t.Fatalf("invalid/duplicate section %s in %s", section.ID, entry.ID)
+				}
+				seen[section.ID] = true
+			}
+		}
 		s.RestoreBrowserLocation("#components/" + entry.ID)
 		if s.Mode != "" || s.Page != entry.Index {
 			t.Fatalf("stable ID route %s", entry.ID)

@@ -11,7 +11,6 @@ import (
 )
 
 type browserState struct {
-	UsageExpanded             bool
 	Expanded                  map[string]*bool
 	NavigationSelected        string
 	NavigationRoute           string
@@ -29,6 +28,7 @@ type browserState struct {
 	HistoryAt                 int
 	Navigate                  func(string, bool)
 	Go                        func(int)
+	Documents                 map[int]*documentState
 }
 
 // BrowserLocation is a stable fragment; page indices retain their CLI meaning.
@@ -79,7 +79,6 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 	if page >= 0 {
 		if page != s.Page {
 			s.Browser.InfoScroll.Y = 0
-			s.Browser.UsageExpanded = false
 		}
 		s.Mode = ""
 		s.Page = page
@@ -125,7 +124,6 @@ func (s *State) browserNavigate(page int, group string) {
 	if page >= 0 {
 		if page != s.Page {
 			s.Browser.InfoScroll.Y = 0
-			s.Browser.UsageExpanded = false
 		}
 		s.Page = page
 		s.Mode = ""
@@ -179,10 +177,12 @@ func (s *State) browserView(c *ui.Context) {
 	// Keep navigation, the bounded example and its context adjacent. Spare
 	// monitor width belongs outside their shared workspace, not between them.
 	const navigationWidth = 232
-	workspaceWidth := min(w, navigationWidth+exampleMeasure+48+288)
+	const contentsWidth = 208
+	workspaceWidth := min(w, navigationWidth+exampleMeasure+48+contentsWidth)
 	narrow := w < 900
 	wide := w >= 1200
 	b := &s.Browser
+	sections := s.documentSections()
 	if s.Category == "全部分类" {
 		s.Category = ""
 	}
@@ -232,7 +232,7 @@ func (s *State) browserView(c *ui.Context) {
 				available -= navigationWidth
 			}
 			if s.Mode == "" && wide {
-				available -= 288
+				available -= contentsWidth
 			}
 			ui.Column(c).Width(available).MinWidth(0).MinHeight(0).Children(func() {
 				if s.Mode == "catalog" {
@@ -249,15 +249,18 @@ func (s *State) browserView(c *ui.Context) {
 						}
 						ui.Box(c).Grow(1)
 						if !wide {
-							action(c, "browser-info-open", "组件用法", mila.ButtonStyle{Size: mila.Small}, func() { b.InfoOpen = true })
+							action(c, "browser-info-open", "本页目录", mila.ButtonStyle{Size: mila.Small}, func() { b.InfoOpen = true })
 						}
 					})
-					s.componentBody(c, componentViewportWidth(s.Page, available, 24), 24, available < 720)
+					s.browserDocument(c, available, sections)
 				})
 			})
 			if s.Mode == "" && wide {
 				c.Key("browser-info")
-				ui.Scroll(c).Width(288).HeightPercent(100).Padding(24, 20).Gap(18).TrackScroll(&b.InfoScroll).BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() { s.browserInfo(c) })
+				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(24, 16).Gap(2).TrackScroll(&b.InfoScroll).BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
+					ui.Text(c, "本页目录").FontSize(mila.FontBody).FontWeight(600).Margin(0, 0, 12, 0)
+					s.browserContents(c, sections)
+				})
 			}
 		})
 		if narrow {
@@ -273,9 +276,9 @@ func (s *State) browserView(c *ui.Context) {
 		}
 		if !wide {
 			c.Key("browser-info-surface")
-			mila.Surface(c, &b.InfoOpen, mila.SurfaceOptions{Label: "当前组件用法", Drawer: true, Appearance: s.Appearance}, func() {
-				mila.PanelHeader(c, mila.PanelHeaderOptions{Title: "组件用法", Narrow: narrow, Close: func() { b.InfoOpen = false }})
-			}, func() { s.browserInfo(c) }, nil, &b.InfoScroll)
+			mila.Surface(c, &b.InfoOpen, mila.SurfaceOptions{Label: "本页目录", Drawer: true, Appearance: s.Appearance}, func() {
+				mila.PanelHeader(c, mila.PanelHeaderOptions{Title: "本页目录", Narrow: narrow, Close: func() { b.InfoOpen = false }})
+			}, func() { s.browserContents(c, sections) }, nil, &b.InfoScroll)
 		}
 	})
 }
@@ -413,38 +416,4 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 			})
 		})
 	}
-}
-
-func (s *State) browserInfo(c *ui.Context) {
-	e := browserEntry(s.Page)
-	ui.Text(c, "当前组件").FontSize(12).TextColor(c.Theme().TextMuted)
-	ui.Text(c, browserName(e)).FontSize(18).FontWeight(600)
-	ui.Text(c, e.Purpose).FontSize(14).TextColor(mila.Colors(s.Dark).Secondary)
-	ui.Text(c, e.Category).FontSize(12).TextColor(c.Theme().Accent)
-	ui.Text(c, "示例与状态").FontSize(14).FontWeight(600)
-	ui.Text(c, "在示例中尝试已有变体、键盘操作和反馈。示例数据为本地合成数据。").FontSize(12).TextColor(mila.Colors(s.Dark).Secondary)
-	ui.Text(c, "用法节选").FontSize(14).FontWeight(600)
-	snippet := browserUsage[e.Doc]
-	if snippet != "" {
-		lines := strings.Split(snippet, "\n")
-		excerpt := snippet
-		if len(lines) > 10 {
-			excerpt = strings.Join(lines[:10], "\n") + "\n// … 完整用法见下方"
-		}
-		showCode := func(value string) {
-			ui.ScrollBoth(c).FillWidth().MaxHeight(280).Padding(12).Background(mila.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Children(func() { ui.Text(c, value).Font("monospace").FontSize(12).Selectable() })
-		}
-		showCode(excerpt)
-		if len(lines) > 10 {
-			ui.Collapsible(c, "展开完整用法", &s.Browser.UsageExpanded, func() { showCode(snippet) })
-		}
-	} else {
-		ui.Text(c, "完整类型与接线示例见下方文档。").FontSize(12)
-	}
-	service := c.Services()
-	ref := s.PreviewCommit
-	if ref == "" {
-		ref = "main"
-	}
-	action(c, "browser-doc", "打开完整文档 ↗", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { service.OpenURL("https://github.com/mira-lake/mila-ui/blob/" + ref + "/" + e.Doc) })
 }

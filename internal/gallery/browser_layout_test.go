@@ -95,17 +95,25 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/sidebar-navigation")
 	tt := ui.NewTester(s.View, 390, 844)
-	mustClick(t, tt, "文本输入")
+	mustClick(t, tt, "本页目录")
+	mustClick(t, tt, "跳转到图标版本")
+	tt.Frame()
+	tt.Frame()
+	mustClick(t, tt, "代码展示")
 	for range 2 {
 		mustClick(t, tt, "显示图标")
-		if s.Sidebar.Selected != "fields" || s.Sidebar.Changes != 1 || !s.Sidebar.Basic || !s.Sidebar.Reading || s.Page != 85 {
+		if s.Sidebar.Selected != "code" || s.Sidebar.Changes != 1 || !s.Sidebar.Basic || !s.Sidebar.Reading || s.Page != 85 {
 			t.Fatal("icon presentation changed navigation, disclosure or callback count")
 		}
 	}
 	tt.SetSize(1440, 900)
 	tt.Frame()
-	if !s.Sidebar.WithIcons || s.Sidebar.Selected != "fields" {
+	if !s.Sidebar.WithIcons || s.Sidebar.Selected != "code" {
 		t.Fatal("responsive layout discarded the selected variant or item")
+	}
+	mustClick(t, tt, "浅色")
+	if s.Sidebar.Selected != "code" || !s.Sidebar.WithIcons {
+		t.Fatal("theme change discarded the example state")
 	}
 }
 
@@ -165,7 +173,7 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		if !ok {
 			t.Fatal("example missing")
 		}
-		info, ok := tt.Find("当前组件")
+		info, ok := tt.Find("本页目录")
 		if !ok {
 			t.Fatal("context missing")
 		}

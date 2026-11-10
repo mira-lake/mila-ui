@@ -17,6 +17,7 @@ type CatalogEntry struct {
 	Legacy                                  bool
 	frame                                   exampleFrame
 	render                                  func(*State, *ui.Context, demoSize)
+	sections                                func(*State) []documentSection
 }
 
 type exampleFrame uint8

@@ -168,7 +168,7 @@ func TestBrowserNavigationAndPreviewIsolation(t *testing.T) {
 				t.Fatal("original interactive body lost")
 			}
 			if width < 1380 {
-				if err := tt.Click("组件用法"); err != nil {
+				if err := tt.Click("本页目录"); err != nil {
 					t.Fatal(err)
 				}
 				if !s.Browser.InfoOpen {
@@ -178,7 +178,7 @@ func TestBrowserNavigationAndPreviewIsolation(t *testing.T) {
 				if s.Browser.InfoOpen {
 					t.Fatal("Escape did not dismiss usage")
 				}
-			} else if _, ok := tt.Find("当前组件"); !ok {
+			} else if _, ok := tt.Find("本页目录"); !ok {
 				t.Fatal("wide context missing")
 			}
 			s.BrowserBack()
