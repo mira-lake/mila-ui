@@ -249,7 +249,7 @@ func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG,
 			style.Busy = d.Busy
 			style.Variant = mila.Primary
 			style.IconOnly = iconOnly
-			button := mila.LoadingButton(c, "提交", mila.ButtonOptions{Style: style, Icon: icon})
+			button := mila.LoadingButton(c, "提交", mila.ButtonOptions{Style: style, Icon: icon}).AlignSelf(ui.Start)
 			if iconOnly {
 				button.Tooltip("提交")
 			}

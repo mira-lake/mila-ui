@@ -91,3 +91,26 @@ func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {
 		t.Fatal("returning discarded document state")
 	}
 }
+
+func TestLoadingSpecimensKeepContentWidthWhenBusy(t *testing.T) {
+	for _, width := range []int{1440, 390} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/%v", width, dark), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly, s.Dark = true, dark
+				s.RestoreBrowserLocation("#components/button-loading")
+				tt := ui.NewTester(s.View, width, 844)
+				before, ok := tt.AccessByRole(ui.RoleButton, "提交")
+				if !ok || before.Bounds.W < 60 || before.Bounds.W > 120 {
+					t.Fatalf("text loading specimen stretched beyond its content: %+v", before.Bounds)
+				}
+				mustClick(t, tt, "提交")
+				after, _ := tt.AccessByRole(ui.RoleButton, "提交")
+				if !after.Busy || before.Bounds.W != after.Bounds.W {
+					t.Fatal("loading changed the specimen width")
+				}
+			})
+		}
+	}
+}

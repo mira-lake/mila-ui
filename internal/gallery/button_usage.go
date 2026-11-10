@@ -139,7 +139,7 @@ menu.Popup(func(panel ui.Element) {
 c.Key("submit")
 mila.LoadingButton(c, "提交", mila.ButtonOptions{
 ` + icon + `    Style: mila.ButtonStyle{Variant: mila.Primary, ` + square + `Busy: busy, ReduceMotion: reduced},
-}).OnClick(start)`
+}).AlignSelf(ui.Start).OnClick(start)`
 	case "motion":
 		return `// angle is persistent; only an explicit action changes its target.
 c.Key("rotate-icon")
