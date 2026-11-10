@@ -7,6 +7,7 @@ import (
 )
 
 type messageHistoryDemo struct {
+	reader  integratedReader
 	State   *mila.MessageHistoryState
 	Pending mila.HistoryRequest
 	Last    string

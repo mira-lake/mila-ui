@@ -2,6 +2,7 @@ package mila
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -98,10 +99,15 @@ type MessageReveal struct {
 	AppendTail, Historical, Flush bool
 	Revision                      string
 }
-type messageRecordUI struct{ markdown markdown.Options }
+type messageRecordUI struct {
+	markdown markdown.Options
+	handle   ui.Handle
+	height   float32
+}
 type messageGroupUI struct {
 	Open, Manual, Animate bool
 	Peak                  int
+	ExpandedHeight        float32
 	Handle                ui.Handle
 }
 
@@ -283,8 +289,12 @@ func (s *MessageFlowState) Forget(round, key string) { delete(s.records, message
 // immediate native Markdown, without claiming streaming motion conformance.
 type MessageFlowOptions struct {
 	BodyRenderer func(*ui.Context, MessageRecord, *markdown.Options)
-	Availability CollectionStatus
-	Retry        func()
+	ReduceMotion bool
+	// ViewportHeight is the committed height of the containing clipped reader,
+	// in DIPs. Unknown or nonfinite measurements disable group motion.
+	ViewportHeight float32
+	Availability   CollectionStatus
+	Retry          func()
 }
 
 func MessageFlow(c *ui.Context, s *MessageFlowState, o MessageFlowOptions) ui.Element {
@@ -365,12 +375,24 @@ func (s *MessageFlowState) segmentView(c *ui.Context, r MessageRound, seg messag
 		}
 	}
 	bounds := g.Handle.Bounds(c)
-	_, viewport := c.Size()
-	short := bounds.H > 0 && bounds.H < viewport && !c.Preferences().ReduceMotion
+	viewport := o.ViewportHeight
+	if g.Open && bounds.H > 0 {
+		g.ExpandedHeight = max(g.ExpandedHeight, bounds.H)
+	}
+	short := viewport > 0 && !math.IsInf(float64(viewport), 0) && g.ExpandedHeight > 0 && g.ExpandedHeight < viewport && !c.Preferences().ReduceMotion && !o.ReduceMotion
 	c.Key(seg.key)
 	root := ui.Column(c).Bind(&g.Handle).FillWidth().MinWidth(0).Gap(SpaceInline)
-	if g.Animate {
-		root.Transition(ui.ElementTransition{Height: true, Animation: &ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}})
+	target := float32(0)
+	if g.Open {
+		target = 1
+	}
+	duration := time.Nanosecond
+	if g.Animate && short {
+		duration = 180 * time.Millisecond
+	}
+	alpha := root.AnimateTo("manual-fold", target, ui.Animation{Duration: duration, Ease: ui.EaseOut})
+	if !g.Animate || !short {
+		alpha = target
 	}
 	root.Children(func() {
 		// Header and every record always retain this same parent, even before folding.
@@ -387,7 +409,12 @@ func (s *MessageFlowState) segmentView(c *ui.Context, r MessageRound, seg messag
 			StyleButton(c, ui.Button(c, arrow+" "+label), ButtonStyle{Variant: Quiet, Size: Small}).FillWidth().OnClick(func() { g.Open = !g.Open; g.Manual = true; g.Animate = short; s.cancelHiddenReads() })
 		})
 		for _, p := range r.Records[seg.start:seg.end] {
-			s.recordView(c, r.ID, p, s.grouped(p, seg) && !g.Open, o)
+			grouped := s.grouped(p, seg)
+			if grouped && g.Animate && short {
+				s.recordViewMotion(c, r.ID, p, !g.Open, alpha, o)
+			} else {
+				s.recordView(c, r.ID, p, grouped && !g.Open, o)
+			}
 		}
 		// A compact slot, never the height of hidden expanded details. Released once
 		// at the real boundary/round ending; historical ranges have no live reserve.
@@ -398,8 +425,29 @@ func (s *MessageFlowState) segmentView(c *ui.Context, r MessageRound, seg messag
 	})
 }
 func (s *MessageFlowState) recordView(c *ui.Context, round string, p MessageRecord, hidden bool, o MessageFlowOptions) {
+	s.recordViewMotion(c, round, p, hidden, -1, o)
+}
+func (s *MessageFlowState) recordViewMotion(c *ui.Context, round string, p MessageRecord, hidden bool, alpha float32, o MessageFlowOptions) {
+	state := s.records[messageFlowKey(round, p.Key)]
 	c.Key(p.Key)
-	ui.Column(c).FillWidth().MinWidth(0).Hidden(hidden).Gap(SpaceInline).Children(func() {
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceInline)
+	if state != nil {
+		b := state.handle.Bounds(c)
+		if alpha < 0 || alpha >= 0.999 {
+			if b.H > 0 {
+				state.height = b.H
+			}
+		}
+		root.Bind(&state.handle)
+	}
+	if alpha >= 0 && alpha < 0.999 && state != nil {
+		root.Height(state.height * alpha).Clip().Opacity(alpha).Disabled(hidden)
+		// Leave native children mounted; explicit close already cancels their reads.
+		root.Hidden(alpha <= 0.001 && hidden)
+	} else {
+		root.Hidden(hidden)
+	}
+	root.Children(func() {
 		switch p.Kind {
 		case MessageUser, MessageAssistant:
 			if p.Text == "" {
@@ -410,8 +458,15 @@ func (s *MessageFlowState) recordView(c *ui.Context, round string, p MessageReco
 				return
 			}
 			if o.BodyRenderer != nil {
+				if o.ReduceMotion {
+					// Override presentation evidence on this copy only. The original
+					// accepted record still belongs to the host.
+					p.Reveal.AppendTail = false
+					p.Reveal.Flush = true
+				}
 				o.BodyRenderer(c, p, &state.markdown)
 			} else {
+				clearMessageTail(&state.markdown)
 				markdown.View(c, p.Text, &state.markdown)
 			}
 			if p.Copy != nil || p.Fork != nil || p.Revert != nil {
@@ -461,4 +516,13 @@ func (s *MessageFlowState) cancelHiddenReads() {
 			}
 		}
 	}
+}
+
+// RecordHandle returns the retained original record identity for host geometry.
+// It is empty until Sync accepts that exact round/key; it never searches text.
+func (s *MessageFlowState) RecordHandle(round, key string) ui.Handle {
+	if state := s.records[messageFlowKey(round, key)]; state != nil {
+		return state.handle
+	}
+	return ui.Handle{}
 }

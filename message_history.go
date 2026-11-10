@@ -133,6 +133,7 @@ func (s *MessageHistoryState) Pause() {
 // directly without another navigation request. Host restoration limits only
 // explicit navigations to at most three target rounds, never deletes history.
 func (s *MessageHistoryState) Latest() (HistoryRequest, bool) {
+	clearReadAnchor(&s.Scroll)
 	s.CloseRequests()
 	if s.Window.Latest && s.Window.EndLoaded {
 		s.Following = true
@@ -275,6 +276,7 @@ func LatestButton(c *ui.Context, s *MessageHistoryState, binding *LatestBinding,
 // real main-reader motion into Read from the host's routed input adapter.
 func MessageHistoryPane(c *ui.Context, s *MessageHistoryState, body func()) ui.Element {
 	if s.Following {
+		clearReadAnchor(&s.Scroll)
 		s.Scroll.Y = math.MaxFloat32
 	}
 	return ui.Scroll(c).TrackScroll(&s.Scroll).FillWidth().Grow(1).MinHeight(0).Children(func() { ui.Column(c).FillWidth().MinWidth(0).Selectable().Children(body) })

@@ -159,6 +159,7 @@ func (d *WorkbenchScenesDemo) Close() {
 			s.Requests.close()
 			s.Command.Close()
 			s.History.State.CloseRequests()
+			s.History.closeReader()
 			for _, f := range s.History.Flow.Flows {
 				f.Close()
 			}

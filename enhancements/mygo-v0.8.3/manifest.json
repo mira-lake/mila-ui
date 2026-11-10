@@ -1,0 +1,139 @@
+{
+  "module": "github.com/egoist/mygo",
+  "version": "v0.8.3",
+  "license": "licenses/MyGo-LICENSE",
+  "files": [
+    {
+      "kind": "sdk-derived",
+      "path": "ui/element.go",
+      "before": "07b0b5166459c985bb43673e69040f551816c72894f6150de6e012dca3b6bfc5",
+      "after": "278a135a9609c3b8104cbba09131764413f2a24cbf7da7cbd386be44373117d8"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/input.go",
+      "before": "c7fc6a27a9e5a58663a0a60c29274eef3cdc39c0fc9da27df63ee8438b38d7d9",
+      "after": "82df58289b2533aaaa9f734408df0c34c0929810c34910684b6d13178d6fe1bc"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/layout.go",
+      "before": "a371b46278a9320cf468bf5e90ffa3e021b9082391ab469b41c85193c40c3da8",
+      "after": "ab4c242432e48a539a5229eeb3e670e812c712f6b0c11adf50438f550996e146"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/layoutcache_test.go",
+      "before": "5e8b3c09e32d0f27f1d7ed854a7ef841a5c0e68a62ae3b44e49ae3a34f36119c",
+      "after": "9c4f0e4808e2ca0bd21beb5aaa913d0d158cf8a63a710a47fcbd2eaa29e50cc3"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/review_motion_test.go",
+      "before": null,
+      "after": "0722a4d38dcd93d2215f804eb06685245a8b2fb5e5f14cbf4804a9fffb29127f"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/root_tail_nil_test.go",
+      "before": null,
+      "after": "186d2744be48e39a6c2366f07f3c41d4c545c7485ff1a5a6302893b5e336e10f"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/spans.go",
+      "before": "c1ef9f281deb42fa2cbbe7d1ec33adf0c8c549998b4e461167b00f21b55edf36",
+      "after": "75689404f13b8e984ffe39876cc24581930b1a17943d7bf6ada83a522da91d27"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/tail.go",
+      "before": null,
+      "after": "1221155ad3724f01e3776867435cee0318299af72d24e5afaf1a3679ebf76add"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/tail_test.go",
+      "before": null,
+      "after": "ce1e6f73b8d22dffd86ad199c83c6b1fa77a0865eea91a88233a4fc998cfb09a"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/view.go",
+      "before": "21cdde4f7a969bfeeba771835f638b45304417eb9cc0bc2e673c2c912563295a",
+      "after": "51bd6abdf21afca69463c40d928894f5bc88ceed4131126114541275329a7409"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/view_test.go",
+      "before": "d2221845614c64b72ec49597930c6e9aaecf06581cce5a084e9eafbc4274adff",
+      "after": "0567ebe12e2c42a24822782383f221f5dff60874f0e3e1eb23ed3addd2ac0a3e"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/paint.go",
+      "before": "a0c306155158b942012e0108eadfd39d4636d2d9507353e0d0839ff73b92df98",
+      "after": "7b58febdf76a7cb90a4a18aecf9726218d97f0ae7a3a19c2bea079dc066d4835"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/reading_route_test.go",
+      "before": null,
+      "after": "8e9351d388d07a2f50d530d67d3bc0f751d617df7a378f423152990e78ea72fb"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/review_independent_test.go",
+      "before": null,
+      "after": "e07389e68fee3a284bcf922c1ca5cd6d2c68ad7c76b3d11124f26818e8e93214"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/richtext.go",
+      "before": "1d0d145fc7f87a54d5632fc7bb404dcc82c57366367afd1ac572627114c509aa",
+      "after": "36b039a588df5e372655e945f757176c2ce16a25eb60255aa9ff789c20af880b"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/root_reading_test.go",
+      "before": null,
+      "after": "51194cfcb6f5ae4af44d159a48a47dba420dc9008c0bb4a3e9cb409028882160"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/runtime.go",
+      "before": "03dcc09c177589d4356a80b3af20bddc5ab778e511449755a4654750d319cac9",
+      "after": "53835d008e378f85db012e01d0cc63b284985864fb6cf717205332d2f8dbbb38"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/scroll.go",
+      "before": "f22c8705218a05c22241b5731497519f42ec954d25d8eaf93d46aba2e5a3a8f5",
+      "after": "8ec438790c7a791d0751ecb22874607356c5463715cf1b3e9cc0013d31e9cbb7"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/text_input_client.go",
+      "before": "ad5e3d2158bef9a6e0ba11a82dbc5ea67af98624c86337787844b21c39de2aab",
+      "after": "a285d312edca1b3345b0d96f728b59b591c6fe9a52ef0a6dbe8993a34b9a6165"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/textselection.go",
+      "before": "75cbb24d0e1c25eaf44741e1c14b6e2f31554b7124fe115ee6bc1093d6ca1ef1",
+      "after": "4d3b0be95c52a9066425f8974a2bda6c74b21d8482e5bc953b6023d276e165b4"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/textselection_test.go",
+      "before": "d3db93ea8021cf1edff1e9a8cdc9c01ae1d80894d15208b188c50d9384577fb4",
+      "after": "2016a1d0663b6a786f99954710cc7117dc3a0b75fb8e9a18326a3e0a506d683a"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/wheel.go",
+      "before": "170c28f84a1d628d21673d72a5fc5f4d1eb8e2cb1015dd18d25806ca14f1730b",
+      "after": "49c7565e0aeb9fa93d8c94e97542a194a3be7cbfede464209159df36530934bf"
+    }
+  ]
+}

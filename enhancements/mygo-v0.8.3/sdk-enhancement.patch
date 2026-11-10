@@ -1,0 +1,3126 @@
+--- a/ui/element.go
++++ b/ui/element.go
+@@ -332,19 +332,21 @@
+ // Common input queries return false or zero for nil or cleared elements;
+ // this does not make references to reused storage safe.
+ type node struct {
+-	epoch      uint64
+-	key        any
+-	valueInput func(*node)
+-	c          *context
+-	id         uint64
+-	flags      uint32
+-	parent     *node
+-	first      *node
+-	last       *node
+-	next       *node
+-	nchild     int
+-	depth      int
+-	st         *state
++	decorations []TextDecoration
++	revealText  *ParagraphRange
++	epoch       uint64
++	key         any
++	valueInput  func(*node)
++	c           *context
++	id          uint64
++	flags       uint32
++	parent      *node
++	first       *node
++	last        *node
++	next        *node
++	nchild      int
++	depth       int
++	st          *state
+ 	// track is the ScrollState of a scroll container (TrackScroll).
+ 	track *ScrollState
+ 
+--- a/ui/input.go
++++ b/ui/input.go
+@@ -298,6 +298,7 @@
+ func (rt *engine) pointerMove(x, y float32) {
+ 	if d := &rt.scrollDrag; d.st != nil {
+ 		s := d.st
++		fromY := s.scrollY
+ 		g := d.bars(s.barWidth)
+ 		lx, ly := s.local(x, y)
+ 		lx += s.x
+@@ -314,6 +315,9 @@
+ 		} else if travel := g.vTrack.H - 4 - g.v.H; travel > 0 {
+ 			s.scrollTo(s.scrollX, dragTo(d.from, ly-d.start, travel, d.contentH-float64(s.h), s.contentH-float64(s.h)))
+ 		}
++		if s.scrollY != fromY {
++			rt.consumedScroll(s, "scrollbar", fromY, s.scrollY, 0)
++		}
+ 		rt.pointerX, rt.pointerY = x, y
+ 		rt.requestFrame()
+ 		return
+@@ -497,6 +501,7 @@
+ 		return
+ 	}
+ 	if target.editor != nil {
++		rt.readerGesture++ // a standalone editor selection supersedes a pending reader restore
+ 		target.editor.pressMods = mods
+ 		target.editor.press(target.pressX, target.pressY, clicks, button)
+ 	}
+@@ -723,6 +728,25 @@
+ }
+ 
+ func (rt *engine) scroll(dx, dy float32, mods Modifiers, precise, momentum bool) {
++	// Allocate before routing: a tail may move from an inner scroller to its
++	// parent, or begin at a boundary. Zero-distance packets do not start actions.
++	sequence := rt.readTouchpadSequence
++	if dx != 0 || dy != 0 {
++		if !precise || !momentum || sequence == 0 {
++			sequence = rt.nextReadSequence()
++			if precise {
++				rt.readTouchpadSequence = sequence
++			}
++		}
++	}
++	source := "wheel"
++	if precise {
++		source = "trackpad"
++	}
++	if precise && momentum {
++		source = "trackpad-momentum"
++	}
++
+ 	chain := rt.appendHitChain(rt.chain[:0], rt.pointerX, rt.pointerY)
+ 	rt.chain = chain[:0]
+ 	// From the innermost element out, the first handling its input to
+@@ -767,12 +791,17 @@
+ 		if glide {
+ 			if wheelMoves(s, sx, sy) {
+ 				rt.wheelScroll(s, sx, sy)
++				s.wheel.readSequence = sequence
++				_, ahead := s.wheel.ahead()
++				rt.consumedScroll(s, "wheel", s.scrollY, s.scrollY+ahead, sequence)
+ 				return
+ 			}
+ 			continue
+ 		}
+ 		s.wheel = nil
++		fromY := s.scrollY
+ 		if scrollBy(s, sx, sy) {
++			rt.consumedScroll(s, source, fromY, s.scrollY, sequence)
+ 			if s.snap != nil {
+ 				// It rests at a place once the fingers, and the momentum
+ 				// of their fling, settle.
+@@ -782,6 +811,7 @@
+ 			return
+ 		}
+ 	}
++	rt.readBoundary(chain, dy, "wheel-boundary", sequence)
+ }
+ 
+ // zoom gives a pinch to the element under the pointer that handles its
+@@ -891,12 +921,14 @@
+ 			}
+ 			continue
+ 		}
++		fromY := s.scrollY
+ 		if scrollBy(s, dx, dy) {
++			rt.consumedScroll(s, "keyboard", fromY, s.scrollY, 0)
+ 			rt.requestFrame()
+ 			return true
+ 		}
+ 	}
+-	return false
++	return rt.readBoundary(chain, dy, "keyboard-boundary", 0)
+ }
+ 
+ // focusChain returns the focused element and its ancestors, innermost
+@@ -989,6 +1021,7 @@
+ 			rt.requestFrame()
+ 			return false
+ 		}
++		rt.readerGesture++
+ 		s.editor.queue = append(s.editor.queue, editEvent{kind: editKey, mods: mods, key: key})
+ 		rt.blinkStart = rt.now()
+ 		rt.requestFrame()
+@@ -1284,6 +1317,9 @@
+ 			handled = rt.deliver(h, InputEvent{Kind: kind, Text: "paste"})
+ 		}
+ 		if handled {
++			if readerEditGesture(ev) {
++				rt.readerGesture++
++			}
+ 			rt.blinkStart = rt.now()
+ 		} else {
+ 			rt.commandKey(ev, nil)
+@@ -1306,11 +1342,29 @@
+ 	if ev.kind == editCommand && rt.textSelectionCommand(s, ev.text) {
+ 		rt.requestFrame()
+ 		return true
++	}
++	if readerEditGesture(ev) {
++		rt.readerGesture++
+ 	}
+ 	s.editor.queue = append(s.editor.queue, ev)
+ 	rt.blinkStart = rt.now()
+ 	rt.requestFrame()
+ 	return true
++}
++
++// readerEditGesture identifies accepted editing and selection commands. Copy
++// and unrelated commands do not supersede a pending selection restoration.
++func readerEditGesture(ev editEvent) bool {
++	if ev.kind == editInsert || ev.kind == editCompose {
++		return true
++	}
++	if ev.kind == editCommand {
++		switch ev.text {
++		case "selectAll", "cut", "paste", "pasteAndMatchStyle", "delete", "undo", "redo":
++			return true
++		}
++	}
++	return false
+ }
+ 
+ // commandKeys are the keys of the Edit menu's commands.
+@@ -1931,6 +1985,7 @@
+ 		ly += s.y
+ 		g := scrollBars(Rect{s.x, s.y, s.w, s.h}, s.barInset, float32(s.contentW), float32(s.contentH), float32(s.scrollX), float32(s.scrollY), s.flags, s.barWidth, s.rtl)
+ 		d := &rt.scrollDrag
++		fromY := s.scrollY
+ 		w, h := float64(s.w), float64(s.h)
+ 		s.wheel = nil
+ 		s.haltSnap()
+@@ -1978,6 +2033,9 @@
+ 		default:
+ 			continue
+ 		}
++		if s.scrollY != fromY {
++			rt.consumedScroll(s, "scrollbar", fromY, s.scrollY, 0)
++		}
+ 		rt.requestFrame()
+ 		return true
+ 	}
+--- a/ui/layout.go
++++ b/ui/layout.go
+@@ -144,6 +144,7 @@
+ 		// page gives way to a shorter one, or the app asked for the end:
+ 		// keep the offset within it.
+ 		e.adoptScroll()
++		preserveReadAnchor(e)
+ 		s := e.st
+ 		mx, my := e.maxScroll()
+ 		if sx, sy := max(0, min(s.scrollX, mx)), max(0, min(s.scrollY, my)); sx != s.scrollX || sy != s.scrollY {
+--- a/ui/layoutcache_test.go
++++ b/ui/layoutcache_test.go
+@@ -461,7 +461,7 @@
+ 		"keyShortcuts accGrid accSet " +
+ 		"setPos setSize choosesItems search description invalid describedBy errorMessage followX sort level expandable " +
+ 		"chooseMany serial ignoreInput accessHidden accessDisabled themed lift ringOffset ringColor ringSet clipping zIndex zOrder " +
+-		"roleDescription controls hasPopup"
++		"roleDescription controls hasPopup decorations revealText"
+ 	known := map[string]bool{}
+ 	for _, f := range strings.Fields(read + " " + other) {
+ 		known[f] = true
+--- /dev/null
++++ b/ui/markdown/review_motion_test.go
+@@ -0,0 +1,25 @@
++package markdown
++import("testing";"time";"fmt";"strings";"github.com/egoist/mygo/ui")
++func TestReviewTailEvents(t *testing.T){
++ for _,chunks:=range [][]string{{"e","\u0301","中"},{"👩","\u200d","👩","\u200d👧\u200d👦","!"},{"🇨","🇳","🇺","🇸"}}{
++ var s tailState;now:=time.Unix(100,0);src:="old ";s.step(now,src,AcceptedTail{Historical:true,Event:"h"},false)
++ for i,x:=range chunks{src+=x;e:=AcceptedTail{Append:true,Event:fmt.Sprint(i)};s.step(now,src,e,false);before:=append([]tailMark{},s.marks...);s.step(now.Add(time.Millisecond),src,e,false);if fmt.Sprint(before)!=fmt.Sprint(s.marks){t.Fatal("same-event replay")}}
++ if s.step(now.Add(3*time.Second),src,AcceptedTail{Append:true,Event:"last"},false)!=nil{t.Fatal("unsettled")}
++ }
++}
++func TestReviewTailSyntaxSource(t *testing.T){
++ for _,suffix:=range []string{" **粗体** [link](https://example.com)"," `inline` é","\n\n```go\nsecret\n```","\n\n| a | b |\n|---|---|\n| x | y |"}{
++ src:="original";o:=Options{Tail:&AcceptedTail{Event:"h",Historical:true}};tt,get:=rvView(&src,&o);src+=suffix;o.Tail=&AcceptedTail{Event:"a",Append:true};tt.Frame();if get().doc.Source()!=src{t.Fatal("source changed")};tt.Advance(3*time.Second);if len(get().tail.marks)!=0{t.Fatal("unsettled")}
++ }
++}
++func BenchmarkReviewTailBuildFrame(b *testing.B){
++ for _,n:=range []int{20,200,2000}{for _,live:=range []bool{false,true}{b.Run(fmt.Sprintf("paras=%d/live=%v",n,live),func(b *testing.B){
++ src:=strings.Repeat("历史中文 **bold** 与 `code`。\n\n",n);o:=Options{Tail:&AcceptedTail{Historical:true,Event:"h"}};builds:=0
++ tt:=ui.NewTester(func(c *ui.Context){builds++;View(c,src,&o)},700,900)
++ if live{src+="新尾";o.Tail=&AcceptedTail{Append:true,Event:"a"};tt.Frame()};builds=0;b.ReportAllocs();b.ResetTimer()
++ for b.Loop(){tt.Frame()};b.StopTimer();b.ReportMetric(float64(builds)/float64(b.N),"builds/op")
++ })}}
++}
++func TestReviewInactiveFlushNoReplay(t *testing.T){
++ src:="old";o:=Options{Tail:&AcceptedTail{Historical:true,Event:"h"}};tt,get:=rvView(&src,&o);src+=" new tail";o.Tail=&AcceptedTail{Append:true,Event:"a"};tt.Frame();if len(get().tail.marks)==0{t.Fatal("no marks")};tt.SetWindowActive(false);tt.Frame();if len(get().tail.marks)>0 || tt.FramePending(){t.Fatal("inactive animates")};tt.SetWindowActive(true);tt.Frame();if len(get().tail.marks)>0{t.Fatal("replayed on activation")};src+=" next";o.Tail=&AcceptedTail{Append:true,Event:"b"};tt.Frame();o.Tail=&AcceptedTail{Flush:true,Event:"c"};tt.Frame();if len(get().tail.marks)>0 || tt.FramePending(){t.Fatal("flush animates")}
++}
+--- /dev/null
++++ b/ui/markdown/root_tail_nil_test.go
+@@ -0,0 +1,40 @@
++package markdown
++
++import (
++	"testing"
++	"time"
++
++	"github.com/egoist/mygo/ui"
++)
++
++func TestRootRemovingAcceptedTailClearsAnimation(t *testing.T) {
++	source := "old"
++	event := AcceptedTail{Event: "history", Historical: true}
++	options := Options{Tail: &event}
++	tt := ui.NewTester(func(c *ui.Context) { View(c, source, &options) }, 700, 400)
++	source += " new tail"
++	event = AcceptedTail{Event: "append", Append: true}
++	tt.Frame()
++	if !tt.FramePending() {
++		t.Fatal("tail was not active")
++	}
++	options.Tail = nil
++	tt.Frame()
++	tt.Advance(2 * time.Second)
++	if tt.FramePending() {
++		t.Fatal("removed tail retained a permanent redraw loop")
++	}
++	source += " while disabled"
++	tt.Frame()
++	options.Tail = &event
++	tt.Frame()
++	if tt.FramePending() {
++		t.Fatal("removed event replayed on re-attachment")
++	}
++	source += " next"
++	event = AcceptedTail{Event: "next-append", Append: true}
++	tt.Frame()
++	if !tt.FramePending() {
++		t.Fatal("new accepted append did not animate")
++	}
++}
+--- a/ui/markdown/spans.go
++++ b/ui/markdown/spans.go
+@@ -72,14 +72,15 @@
+ }
+ 
+ type spanBuilder struct {
+-	d     *parser.Document
+-	th    *Theme
+-	block int
+-	in    []parser.Inline
+-	p     *para
+-	cur   *piece
+-	fade  func(src int) float32 // the opacity of text at a source offset, while revealing
+-	style spanStyle
++	d        *parser.Document
++	th       *Theme
++	block    int
++	in       []parser.Inline
++	p        *para
++	cur      *piece
++	tailBlur bool
++	fade     func(src int) float32 // the opacity of text at a source offset, while revealing
++	style    spanStyle
+ 	// html is the stack of inline HTML tags open, as <b>.
+ 	html []string
+ 	// notes numbers footnotes by their definitions' order.
+@@ -205,6 +206,7 @@
+ }
+ 
+ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, link int, alpha float32) {
++	rawAlpha := alpha
+ 	th := sb.th
+ 	sp := ui.Span{Text: text, Font: th.Font, Size: th.FontSize, Weight: s.weight, Italic: s.italic, Strikethrough: s.strike, Underline: s.underline}
+ 	if s.size != 0 {
+@@ -251,6 +253,12 @@
+ 	}
+ 	if sb.fade != nil {
+ 		sb.p.fading = sb.p.fading || alpha < 1
++	}
++	if sb.tailBlur && alpha < 1 {
++		// Paint the glyph mask itself through the native Gaussian shadow atlas.
++		// No foreground is drawn until the blur settles; sigma is in DIPs.
++		sp.RevealBlur = 6 * (1 - rawAlpha)
++		sp.Shadow = ui.NewTextShadow(0, 0, 2*sp.RevealBlur, sp.Color)
+ 	}
+ 	pc := sb.piece(link)
+ 	pc.spans = append(pc.spans, sp)
+@@ -312,11 +320,7 @@
+ 			cs.code = true
+ 			// The code's text is its source's bytes but for the spaces
+ 			// stripped at its ends and line endings as spaces.
+-			a, z := codeStart(sb.d.Source(), n), n.End-(codeStart(sb.d.Source(), n)-n.Start)
+-			if z-a == len(n.Text)+2 && sb.d.Source()[a] == ' ' {
+-				a++
+-			}
+-			sb.add(n.Text, a, min(a+len(n.Text), z), z-a == len(n.Text), cs, link)
++			sb.addCodeAligned(n, cs, link)
+ 		case parser.Emphasis:
+ 			cs := s
+ 			cs.italic = true
+@@ -356,7 +360,7 @@
+ 			}
+ 			sb.add("["+alt+"]", n.Start, n.End, false, cs, link)
+ 		case parser.HTML:
+-			if !sb.inlineHTML(n.Text) {
++			if !sb.inlineHTML(n.Text, n.Start, n.End) {
+ 				sb.add(n.Text, n.Start, n.End, true, s, link)
+ 			}
+ 		case parser.Math:
+@@ -487,7 +491,7 @@
+ // inlineHTML applies the inline HTML tags of formatting language models
+ // write, <b>, <i>, <code>, <br> and the like, and reports whether tag was
+ // one: others show as text.
+-func (sb *spanBuilder) inlineHTML(tag string) bool {
++func (sb *spanBuilder) inlineHTML(tag string, start, end int) bool {
+ 	t := strings.ToLower(strings.Trim(tag, "<>/ \t\n"))
+ 	if i := strings.IndexAny(t, " \t\n"); i >= 0 {
+ 		t = t[:i]
+@@ -495,7 +499,7 @@
+ 	closing := strings.HasPrefix(tag, "</")
+ 	switch t {
+ 	case "br":
+-		sb.add("\n", 0, 0, false, sb.style, -1)
++		sb.add("\n", start, end, false, sb.style, -1)
+ 		return true
+ 	case "b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "code", "kbd", "samp", "mark", "sub", "sup", "small":
+ 	default:
+@@ -591,3 +595,79 @@
+ 	}
+ 	return off
+ }
++
++// addCodeAligned normalizes line endings before CommonMark's optional one-space trim.
++// Each normalized newline remains an atomic source span, ordinary runes stay exact.
++func (sb *spanBuilder) addCodeAligned(n *parser.Inline, style spanStyle, link int) {
++	src := sb.d.Source()
++	sourceA := codeStart(src, n)
++	sourceZ := n.End - (sourceA - n.Start)
++	a, z := sourceA, sourceZ
++	// Already-normalized ordinary code needs one source run, not per-rune units.
++	if src[a:z] == n.Text {
++		sb.add(n.Text, a, z, true, style, link)
++		return
++	}
++	// The parser removes exactly one normalized space at both ends when the
++	// content is not entirely spaces. CRLF is one normalization atom.
++	if z-a-strings.Count(src[a:z], "\r\n") == len(n.Text)+2 {
++		switch src[a] {
++		case ' ':
++			a++
++		case '\n':
++			a++
++		case '\r':
++			a++
++			if a < z && src[a] == '\n' {
++				a++
++			}
++		}
++		if z > a {
++			switch src[z-1] {
++			case ' ':
++				z--
++			case '\n':
++				z--
++				if z > a && src[z-1] == '\r' {
++					z--
++				}
++			case '\r':
++				z--
++			}
++		}
++	}
++	next := func(i int) (int, string, bool) {
++		if src[i] == '\r' || src[i] == '\n' {
++			end := i + 1
++			if src[i] == '\r' && end < z && src[end] == '\n' {
++				end++
++			}
++			return end, " ", false
++		}
++		if off := strings.IndexAny(src[i:z], "\r\n"); off >= 0 {
++			return i + off, src[i : i+off], true
++		}
++		return z, src[i:z], true
++	}
++	// Validate before emitting any spans, so an unsupported parser shape falls
++	// back as one atomic mapping rather than partially appending wrong runs.
++	offset := 0
++	for i := a; i < z; {
++		end, text, _ := next(i)
++		if offset+len(text) > len(n.Text) || n.Text[offset:offset+len(text)] != text {
++			sb.add(n.Text, sourceA, sourceZ, false, style, link)
++			return
++		}
++		offset += len(text)
++		i = end
++	}
++	if offset != len(n.Text) {
++		sb.add(n.Text, sourceA, sourceZ, false, style, link)
++		return
++	}
++	for i := a; i < z; {
++		end, text, exact := next(i)
++		sb.add(text, i, end, exact, style, link)
++		i = end
++	}
++}
+--- /dev/null
++++ b/ui/markdown/tail.go
+@@ -0,0 +1,131 @@
++package markdown
++
++import (
++	"github.com/go-text/typesetting/segmenter"
++	"strings"
++	"time"
++	"unicode/utf8"
++)
++
++// AcceptedTail is evidence of an accepted source event, not a text comparison
++// used to infer live activity. Event must change for each accepted append.
++// History, restore, revision, stop/flush and reduced motion paint directly.
++type AcceptedTail struct {
++	Event                     string
++	Append, Historical, Flush bool
++}
++type tailMark struct {
++	start, end int
++	at         time.Time
++}
++type tailState struct {
++	source, event string
++	last          int
++	marks         []tailMark
++}
++
++// step retains at most 64 active graphemes. Bursts paint their earlier part
++// directly; no semantic text is withheld from layout, selection or copying.
++func (s *tailState) step(now time.Time, src string, e AcceptedTail, reduced bool) func(int) float32 {
++	direct := reduced || e.Historical || e.Flush || !e.Append
++	if e.Event != s.event || src != s.source {
++		old := len(s.source)
++		appendOK := len(src) > old && strings.HasPrefix(src, s.source) && e.Event != s.event
++		start := 0
++		if appendOK {
++			start = s.last
++		}
++		s.marks = pruneTail(s.marks, now)
++		if direct || !appendOK {
++			s.marks = s.marks[:0]
++		}
++		// Bound the segmentation input too. Unusually large unfinished clusters
++		// and oversized chunks take the immediate path rather than retaining work.
++		if len(src)-start > 16384 {
++			s.marks = s.marks[:0]
++			s.last = lastGrapheme(src)
++		} else {
++			var seg segmenter.Segmenter
++			seg.Init([]rune(src[start:]))
++			it := seg.GraphemeIterator()
++			off := start
++			index := 0
++			for it.Next() {
++				g := it.Grapheme()
++				end := off
++				for _, r := range g.Text {
++					end += utf8.RuneLen(r)
++				}
++				if appendOK && !direct && off >= old {
++					if len(s.marks) == 64 {
++						copy(s.marks, s.marks[1:])
++						s.marks = s.marks[:63]
++					}
++					s.marks = append(s.marks, tailMark{off, end, now.Add(time.Duration(index) * 30 * time.Millisecond)})
++					index++
++				} else if off < old && end > old {
++					// A combining/ZWJ continuation revises a previously accepted cluster.
++					// Paint the entire extended cluster directly, never split its glyph.
++					for len(s.marks) > 0 && s.marks[len(s.marks)-1].end > off {
++						s.marks = s.marks[:len(s.marks)-1]
++					}
++				}
++				s.last = off
++				off = end
++			}
++			if index > 64 {
++				for i := range s.marks {
++					s.marks[i].at = now.Add(time.Duration(i) * 30 * time.Millisecond)
++				}
++			}
++		}
++		// A giant unbroken paragraph would rebuild its span conversion each frame.
++		// Paint it directly; ordinary multi-paragraph histories keep their native cache.
++		if len(src)-strings.LastIndex(src, "\n\n") > 16384 {
++			s.marks = s.marks[:0]
++		}
++
++		s.source, s.event = src, e.Event
++	}
++	if direct {
++		s.marks = s.marks[:0]
++	}
++	s.marks = pruneTail(s.marks, now)
++	if len(s.marks) == 0 {
++		return nil
++	}
++	marks := s.marks
++	return func(at int) float32 {
++		for _, m := range marks {
++			if at >= m.start && at < m.end {
++				return min(1, max(0, float32(now.Sub(m.at))/float32(90*time.Millisecond)))
++			}
++		}
++		return 1
++	}
++}
++func pruneTail(m []tailMark, now time.Time) []tailMark {
++	n := 0
++	for _, v := range m {
++		if now.Sub(v.at) < 90*time.Millisecond {
++			m[n] = v
++			n++
++		}
++	}
++	return m[:n]
++}
++
++// Only an accepted oversized snapshot needs this scan, never an animation frame.
++func lastGrapheme(src string) int {
++	var seg segmenter.Segmenter
++	seg.Init([]rune(src))
++	it := seg.GraphemeIterator()
++	offset, last := 0, 0
++	for it.Next() {
++		last = offset
++		for _, r := range it.Grapheme().Text {
++			offset += utf8.RuneLen(r)
++		}
++	}
++	return last
++}
+--- /dev/null
++++ b/ui/markdown/tail_test.go
+@@ -0,0 +1,177 @@
++package markdown
++
++import (
++	"fmt"
++	"github.com/egoist/mygo/ui"
++	"strings"
++	"testing"
++	"time"
++)
++
++func TestTailAcceptedGraphemesAndEvents(t *testing.T) {
++	now := time.Unix(100, 0)
++	var s tailState
++	s.step(now, "old", AcceptedTail{Event: "history", Historical: true}, false)
++	src := "old👩‍👩‍👧‍👦中é"
++	f := s.step(now, src, AcceptedTail{Event: "a", Append: true}, false)
++	if len(s.marks) != 3 || f(0) != 1 {
++		t.Fatalf("marks=%+v", s.marks)
++	}
++	for _, m := range s.marks {
++		for i := m.start; i < m.end; i++ {
++			if f(i) != f(m.start) {
++				t.Fatal("split glyph")
++			}
++		}
++	}
++	at := s.marks[0].at
++	s.step(now.Add(20*time.Millisecond), src, AcceptedTail{Event: "a", Append: true}, false)
++	if s.marks[0].at != at {
++		t.Fatal("same event replayed")
++	}
++	src += "新"
++	s.step(now.Add(25*time.Millisecond), src, AcceptedTail{Event: "b", Append: true}, false)
++	if s.marks[0].at != at {
++		t.Fatal("append restarted old tail")
++	}
++	if s.step(now.Add(time.Second), src, AcceptedTail{Event: "b", Append: true}, false) != nil {
++		t.Fatal("not settled")
++	}
++	for _, e := range []AcceptedTail{{Event: "history2", Historical: true}, {Event: "flush", Flush: true}, {Event: "revision"}} {
++		if s.step(now, src+"x", e, false) != nil {
++			t.Fatal("replayed direct event")
++		}
++	}
++}
++func TestTailCrossChunkCombiningAndZWJ(t *testing.T) {
++	for _, chunks := range [][]string{{"e", "́", "中"}, {"👩", "‍", "👩", "‍👧‍👦", "中"}, {"🇨", "🇳", "文"}} {
++		var s tailState
++		src := "old"
++		now := time.Unix(1, 0)
++		s.step(now, src, AcceptedTail{Historical: true, Event: "h"}, false)
++		for i, v := range chunks {
++			old := len(src)
++			src += v
++			f := s.step(now, src, AcceptedTail{Append: true, Event: string(rune('a' + i))}, false)
++			for _, m := range s.marks {
++				if m.start < old && m.end > old {
++					t.Fatal("partial extended cluster animated")
++				}
++			}
++			_ = f
++		}
++	}
++}
++func TestTailBoundedLongSourceAndReduced(t *testing.T) {
++	var s tailState
++	now := time.Unix(1, 0)
++	src := strings.Repeat("long 中文\n\n", 100000)
++	s.step(now, src, AcceptedTail{Event: "h", Historical: true}, false)
++	src += "新尾"
++	s.step(now, src, AcceptedTail{Event: "a", Append: true}, false)
++	if len(s.marks) != 2 {
++		t.Fatalf("long-source marks %d", len(s.marks))
++	}
++	src += strings.Repeat("x", 2000)
++	s.step(now, src, AcceptedTail{Event: "b", Append: true}, false)
++	if len(s.marks) > 64 {
++		t.Fatal("unbounded")
++	}
++	if s.step(now, src, AcceptedTail{Event: "b", Append: true}, true) != nil {
++		t.Fatal("reduce motion")
++	}
++}
++func TestTailNativeSpansSourceAndSelection(t *testing.T) {
++	src := "old **中文**"
++	o := Options{Tail: &AcceptedTail{Event: "h", Historical: true}}
++	tt, get := rvView(&src, &o)
++	src += "👩‍👩‍👧‍👦é中"
++	o.Tail = &AcceptedTail{Event: "a", Append: true}
++	tt.Frame()
++	st := get()
++	if st.doc.Source() != src {
++		t.Fatal("semantic source withheld")
++	}
++	if len(st.tail.marks) != 3 {
++		t.Fatal("bad graphemes")
++	}
++	found := false
++	for _, pc := range st.paras {
++		for _, piece := range pc.p.pieces {
++			for _, sp := range piece.spans {
++				found = found || sp.RevealBlur > 0
++			}
++		}
++	}
++	if !found {
++		t.Fatal("no real glyph blur")
++	}
++	tt.Advance(time.Second)
++	if len(get().tail.marks) != 0 {
++		t.Fatal("unsettled")
++	}
++	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
++	src += "末"
++	o.Tail = &AcceptedTail{Event: "b", Append: true}
++	tt.Frame()
++	if get().fade != nil {
++		t.Fatal("reduced animated")
++	}
++}
++func BenchmarkTailLongStableFrame(b *testing.B) {
++	s := tailState{}
++	now := time.Unix(1, 0)
++	src := strings.Repeat("正文", 500000)
++	e := AcceptedTail{Event: "h", Historical: true}
++	s.step(now, src, e, false)
++	b.ReportAllocs()
++	b.ResetTimer()
++	for b.Loop() {
++		s.step(now, src, e, false)
++	}
++}
++
++func TestTailReadReceiptAndSourceMap(t *testing.T) {
++	src := "old"
++	o := Options{Tail: &AcceptedTail{Event: "h", Historical: true}}
++	revealed := false
++	tt := ui.NewTester(func(c *ui.Context) {
++		e := View(c, src, &o)
++		revealed = Revealed(e)
++		if _, err := SourceRangeRects(e, src, ByteRange{Start: 0, End: 3}); err != nil && !strings.Contains(err.Error(), "layout not ready") {
++			t.Fatal(err)
++		}
++	}, 700, 400)
++	if !revealed {
++		t.Fatal("history not direct")
++	}
++	src += "新尾"
++	o.Tail = &AcceptedTail{Event: "a", Append: true}
++	tt.Frame()
++	if revealed {
++		t.Fatal("unsettled tail marked read")
++	}
++	tt.Advance(300 * time.Millisecond)
++	if !revealed {
++		t.Fatal("settled tail not revealed")
++	}
++}
++func BenchmarkTailMarkdownFrame(b *testing.B) {
++	for _, live := range []bool{false, true} {
++		b.Run(fmt.Sprint("live=", live), func(b *testing.B) {
++			src := strings.Repeat("历史中文 **bold** 与 `code`。\n\n", 2000)
++			o := Options{Tail: &AcceptedTail{Historical: true, Event: "h"}}
++			tt := ui.NewTester(func(c *ui.Context) { View(c, src, &o) }, 700, 900)
++			if live {
++				src += "新尾"
++				o.Tail = &AcceptedTail{Append: true, Event: "a"}
++				tt.Frame()
++			}
++			b.ReportAllocs()
++			b.ResetTimer()
++			for b.Loop() {
++				tt.Frame()
++			}
++		})
++	}
++}
+--- a/ui/markdown/view.go
++++ b/ui/markdown/view.go
+@@ -1,9 +1,11 @@
+ package markdown
+ 
+ import (
++	"errors"
+ 	"slices"
+ 	"strings"
+ 	"sync"
++	"unicode/utf8"
+ 
+ 	"github.com/egoist/mygo/internal/l10n"
+ 	"github.com/egoist/mygo/ui"
+@@ -99,6 +101,9 @@
+ 
+ 	// Reveal is how Stream shows text as it comes: DefaultReveal when nil.
+ 	Reveal *Reveal
++	// Tail enables accepted-event tail painting without pacing or changing parsed source.
++	// Setting it to nil cancels existing marks without replaying them on reattachment.
++	Tail *AcceptedTail
+ 	// ShareSelection leaves the selection to a Selectable container around
+ 	// the view, as one across a chat's messages, rather than giving the
+ 	// view one of its own.
+@@ -175,7 +180,13 @@
+ // until View shows it. It is false for an element neither returned.
+ func Revealed(el ui.Element) bool {
+ 	st := ui.Local(el, stateKey{}, func() *viewState { return nil })
+-	return st != nil && *st != nil && (*st).reveal.revealed()
++	if st == nil || *st == nil {
++		return false
++	}
++	if (*st).o.Tail != nil {
++		return len((*st).tail.marks) == 0
++	}
++	return (*st).reveal.revealed()
+ }
+ 
+ // stateKey keys a view's state among its root's.
+@@ -203,6 +214,7 @@
+ 	notes         map[string]int
+ 	sb            spanBuilder
+ 	fade          func(src int) float32
++	tail          tailState
+ }
+ 
+ type paraCache struct {
+@@ -241,7 +253,17 @@
+ 	st.theme(c)
+ 	th := &st.th
+ 
+-	shown, revealing := st.reveal.step(c, src, streaming, o.Reveal)
++	shown, revealing := len(src), false
++	if o.Tail == nil {
++		if st.tail.source != "" || st.tail.event != "" || len(st.tail.marks) > 0 {
++			st.tail.step(c.Now(), src, AcceptedTail{Event: st.tail.event, Flush: true}, true)
++		}
++		shown, revealing = st.reveal.step(c, src, streaming, o.Reveal)
++	} else {
++		st.reveal.src = src
++		st.reveal.shown = len(src)
++		st.reveal.marks = nil
++	}
+ 	st.doc.SetStreaming(streaming || revealing)
+ 	if !strings.HasPrefix(src[:shown], st.doc.Source()) {
+ 		// Another text, not more of it: blocks where blocks were may
+@@ -255,6 +277,9 @@
+ 	}
+ 	st.anchor, st.anchorVersion = o.Anchor, o.AnchorVersion
+ 	st.fade = st.reveal.fader(c, o.Reveal)
++	if o.Tail != nil {
++		st.fade = st.tail.step(c.Now(), src, *o.Tail, c.Preferences().ReduceMotion || !c.WindowActive())
++	}
+ 
+ 	root.FontSize(th.FontSize).LineHeight(th.LineHeight).TextColor(th.Text)
+ 	if th.Font != "" {
+@@ -279,7 +304,7 @@
+ 		st.blocks(c, 0, false, spanStyle{})
+ 		st.footnotes(c)
+ 	})
+-	if revealing || st.reveal.fading() {
++	if revealing || st.reveal.fading() || len(st.tail.marks) > 0 {
+ 		c.AnimationFrame()
+ 	}
+ 	return root
+@@ -461,7 +486,7 @@
+ // spans, and the rest of blocks, as a code block's box or a table's
+ // lines, by their opacity.
+ func (st *viewState) fadeIn(el ui.Element, b *parser.Block) {
+-	if st.fade == nil {
++	if st.fade == nil || st.o.Tail != nil {
+ 		return
+ 	}
+ 	switch b.Kind {
+@@ -490,6 +515,7 @@
+ 	sb := &st.sb
+ 	sb.block = i
+ 	sb.fade = st.fade
++	sb.tailBlur = st.o.Tail != nil
+ 	sb.notes = st.noteNumber
+ 	sb.math = st.o.InlineMath
+ 	sb.linkIcon = st.o.LinkIcon
+@@ -800,3 +826,437 @@
+ 		})
+ 	}
+ }
++
++// ByteRange is a half-open range in the original source UTF-8 bytes.
++type ByteRange struct{ Start, End int }
++
++// SourcePart maps a selected rendered segment to a source envelope. Expanded
++// means a nonexact atom was included; its visible runes do not own separate bytes.
++type SourcePart struct {
++	ID                   uint64
++	RunesStart, RunesEnd int
++	Bytes                ByteRange
++	Expanded             bool
++}
++
++// SourceDecoration paints source-backed glyphs; IDs and revisions remain caller data.
++type SourceDecoration struct {
++	Bytes ByteRange
++	Color ui.Color
++}
++
++var errNoSourceGlyph = errors.New("markdown: source has no mapped glyph")
++
++type sourceAtom struct {
++	a, z  int
++	bytes ByteRange
++	exact bool
++}
++
++func sourceState(view ui.Element, expected string) (*viewState, error) {
++	if !view.Valid() {
++		return nil, errors.New("markdown: expired view")
++	}
++	p := ui.Local(view, stateKey{}, func() *viewState { return nil })
++	if p == nil || *p == nil || (*p).doc == nil {
++		return nil, errors.New("markdown: not a view")
++	}
++	st := *p
++	if st.doc.Source() != expected {
++		return nil, errors.New("markdown: stale source or unrevealed prefix")
++	}
++	return st, nil
++}
++func validBytes(src string, r ByteRange) bool {
++	return r.Start >= 0 && r.End >= r.Start && r.End <= len(src) && (r.Start == len(src) || utf8.RuneStart(src[r.Start])) && (r.End == len(src) || utf8.RuneStart(src[r.End]))
++}
++
++// sourceAtoms validates against the actual current paragraph, not copied Markdown.
++func (st *viewState) sourceAtoms(info elemInfo, text string) ([]sourceAtom, error) {
++	src := st.doc.Source()
++	b := st.doc.Block(info.block)
++	var out []sourceAtom
++	appendRun := func(a, z, start, end int, exact bool) {
++		out = append(out, sourceAtom{a, z, ByteRange{start, end}, exact})
++	}
++	switch b.Kind {
++	case parser.CodeBlock, parser.HTMLBlock, parser.MathBlock:
++		var rendered strings.Builder
++		runes := 0
++		lastEnd := 0
++		end := st.doc.LineCount(info.block)
++		if b.Kind == parser.CodeBlock {
++			end = min(end, info.line+chunkLines)
++		}
++		for k := max(info.line, 0); k < end; k++ {
++			line, at := st.doc.Line(info.block, k)
++			if k > max(info.line, 0) {
++				// The source newline is directly after the previous segment, before indentation.
++				z := lastEnd
++				if z < len(src) && src[z] == '\r' {
++					z++
++				}
++				if z < len(src) && src[z] == '\n' {
++					z++
++				}
++				if z == lastEnd {
++					return nil, errors.New("markdown: unmapped block newline")
++				}
++				appendRun(runes, runes+1, lastEnd, z, false)
++				runes++
++				rendered.WriteByte('\n')
++			}
++			pad := linePad(src, line, at)
++			if pad > 0 {
++				if at == 0 || src[at-1] != '\t' {
++					return nil, errors.New("markdown: unsupported indentation padding")
++				}
++				appendRun(runes, runes+pad, at-1, at, false)
++				runes += pad
++			}
++			raw := line[pad:]
++			if at+len(raw) > len(src) || src[at:at+len(raw)] != raw {
++				return nil, errors.New("markdown: block text mismatch")
++			}
++			n := utf8.RuneCountInString(raw)
++			if n > 0 {
++				appendRun(runes, runes+n, at, at+len(raw), true)
++			}
++			runes += n
++			lastEnd = at + len(raw)
++			rendered.WriteString(line)
++		}
++		if rendered.String() != text {
++			return nil, errors.New("markdown: synthetic or unsupported block text")
++		}
++	default:
++		if info.block >= len(st.paras) || !st.paras[info.block].ok {
++			return nil, errors.New("markdown: unmapped paragraph")
++		}
++		p := &st.paras[info.block].p
++		var rendered strings.Builder
++		for _, piece := range p.pieces {
++			for _, s := range piece.spans {
++				rendered.WriteString(s.Text)
++			}
++		}
++		if rendered.String() != text {
++			return nil, errors.New("markdown: current paragraph mismatch")
++		}
++		for i, m := range p.marks {
++			z := p.runes
++			if i+1 < len(p.marks) {
++				z = p.marks[i+1].rune
++			}
++			if !validBytes(src, ByteRange{m.src, m.end}) {
++				return nil, errors.New("markdown: invalid source atom")
++			}
++			appendRun(m.rune, z, m.src, m.end, m.exact)
++		}
++	}
++	return out, nil
++}
++func runeByte(src string, a, z, n int) int {
++	for ; n > 0 && a < z; n-- {
++		_, w := utf8.DecodeRuneInString(src[a:z])
++		a += w
++	}
++	return a
++}
++
++// SelectedSourceRanges recognizes only this view's IDs, rejects stale text and
++// unsupported owned paragraphs, and preserves render order (including footnotes).
++func SelectedSourceRanges(view ui.Element, expectedSource string, parts []ui.SelectedText) ([]SourcePart, error) {
++	st, err := sourceState(view, expectedSource)
++	if err != nil {
++		return nil, err
++	}
++	var out []SourcePart
++	for _, p := range parts {
++		info, ok := st.elem(p.ID)
++		if !ok {
++			continue
++		}
++		_, text, ok := ui.TextParagraph(view, p.ID)
++		if !ok || text != p.Text || p.Start < 0 || p.End < p.Start || p.End > utf8.RuneCountInString(text) {
++			return nil, errors.New("markdown: stale selection text/runes")
++		}
++		if p.Start == p.End {
++			continue
++		}
++		atoms, err := st.sourceAtoms(info, text)
++		if err != nil {
++			return nil, err
++		}
++		r := ByteRange{len(expectedSource), 0}
++		expanded := false
++		covered := 0
++		for _, a := range atoms {
++			lo, hi := max(p.Start, a.a), min(p.End, a.z)
++			if lo >= hi {
++				continue
++			}
++			if a.bytes.Start == a.bytes.End {
++				continue
++			}
++			start, end := a.bytes.Start, a.bytes.End
++			if a.exact {
++				start = runeByte(expectedSource, start, end, lo-a.a)
++				end = runeByte(expectedSource, a.bytes.Start, end, hi-a.a)
++			} else {
++				expanded = true
++			}
++			r.Start = min(r.Start, start)
++			r.End = max(r.End, end)
++			covered += hi - lo
++		}
++		if covered == 0 || r.Start >= r.End {
++			return nil, errors.New("markdown: selection has no source glyph")
++		}
++		out = append(out, SourcePart{p.ID, p.Start, p.End, r, expanded})
++	}
++	return out, nil
++}
++
++// projectionText is scoped to one marks call in the current build. It must not
++// be retained in viewState: Elements expire before the next build pass.
++type projectionText struct {
++	element ui.Element
++	text    string
++	atoms   []sourceAtom
++	ready   bool
++}
++
++func sourceProjection(st *viewState, view ui.Element, r ByteRange, current map[uint64]*projectionText) ([]ui.ParagraphRange, error) {
++	if !validBytes(st.doc.Source(), r) || r.Start == r.End {
++		return nil, errors.New("markdown: invalid byte range")
++	}
++	var out []ui.ParagraphRange
++	for _, info := range st.elems {
++		b := st.doc.Block(info.block)
++		if b.End <= r.Start || b.Start >= r.End {
++			continue
++		}
++		var atoms []sourceAtom
++		if current != nil {
++			entry := current[info.id]
++			if entry == nil || !entry.element.Valid() {
++				continue
++			}
++			if !entry.ready {
++				var err error
++				entry.atoms, err = st.sourceAtoms(info, entry.text)
++				if err != nil {
++					return nil, err
++				}
++				entry.ready = true
++			}
++			atoms = entry.atoms
++		} else {
++			_, txt, ok := ui.TextParagraph(view, info.id)
++			if !ok {
++				continue
++			}
++			var err error
++			atoms, err = st.sourceAtoms(info, txt)
++			if err != nil {
++				return nil, err
++			}
++		}
++		for _, a := range atoms {
++			if a.bytes.Start >= r.End || a.bytes.End <= r.Start || a.bytes.Start == a.bytes.End {
++				continue
++			}
++			lo, hi := a.a, a.z
++			if a.exact {
++				lo += utf8.RuneCountInString(st.doc.Source()[a.bytes.Start:max(a.bytes.Start, r.Start)])
++				hi = a.a + utf8.RuneCountInString(st.doc.Source()[a.bytes.Start:min(a.bytes.End, r.End)])
++			}
++			if lo < hi {
++				// Adjacent atoms of one source mark cover one continuous glyph
++				// range. Keep synthetic gaps separate, and never merge marks.
++				if last := len(out) - 1; last >= 0 && out[last].ID == info.id && lo <= out[last].End {
++					out[last].Start = min(out[last].Start, lo)
++					out[last].End = max(out[last].End, hi)
++				} else {
++					out = append(out, ui.ParagraphRange{ID: info.id, Start: lo, End: hi})
++				}
++			}
++		}
++	}
++	if len(out) == 0 {
++		return nil, errNoSourceGlyph
++	}
++	return out, nil
++}
++
++// ViewWithSourceMarks uses View's renderer. Marks are per build and never change
++// native selection or copy data. An unsupported mapping returns an error.
++func ViewWithSourceMarks(c *ui.Context, src string, o *Options, marks []SourceDecoration) (ui.Element, error) {
++	view := View(c, src, o)
++	if len(marks) == 0 {
++		return view, nil
++	}
++	st, err := sourceState(view, src)
++	if err != nil {
++		return view, err
++	}
++	// Gather only paragraphs touched by marks, then resolve their Elements once.
++	// All source-atom projections in this call share those current-build values.
++	current := map[uint64]*projectionText{}
++	for _, info := range st.elems {
++		block := st.doc.Block(info.block)
++		for _, mark := range marks {
++			if block.End > mark.Bytes.Start && block.Start < mark.Bytes.End {
++				current[info.id] = &projectionText{}
++				break
++			}
++		}
++	}
++	resolveProjectionTexts(view, current)
++	byID := map[uint64][]ui.TextDecoration{}
++	for _, m := range marks {
++		ranges, err := sourceProjection(st, view, m.Bytes, current)
++		if err != nil {
++			return view, err
++		}
++		for _, r := range ranges {
++			byID[r.ID] = append(byID[r.ID], ui.TextDecoration{Start: r.Start, End: r.End, Color: m.Color})
++		}
++	}
++	for id, ds := range byID {
++		el := current[id].element
++		if err := ui.DecorateText(el, ds); err != nil {
++			return view, err
++		}
++	}
++	return view, nil
++}
++
++// resolveProjectionTexts holds Elements only for this synchronous call.
++func resolveProjectionTexts(view ui.Element, current map[uint64]*projectionText) {
++	ui.WalkTextParagraphs(view, func(element ui.Element, text string) bool {
++		if entry := current[element.ID()]; entry != nil {
++			entry.element = element
++			entry.text = text
++		}
++		return true
++	})
++}
++
++// SourceRectResult is one requested source range's visible geometry or error.
++// Results preserve request order; an unsupported range does not hide other ranges.
++type SourceRectResult struct {
++	Rects []ui.Rect
++	Err   error
++}
++
++// SourceRangesRects resolves multiple marks together in the current build.
++// It shares paragraph/source projections without retaining Elements or indexes
++// across builds. A single-range caller may continue using SourceRangeRects.
++func SourceRangesRects(view ui.Element, expectedSource string, ranges []ByteRange) ([]SourceRectResult, error) {
++	st, err := sourceState(view, expectedSource)
++	if err != nil {
++		return nil, err
++	}
++	out := make([]SourceRectResult, len(ranges))
++	if len(ranges) == 0 {
++		return out, nil
++	}
++	current := map[uint64]*projectionText{}
++	for _, info := range st.elems {
++		block := st.doc.Block(info.block)
++		for _, r := range ranges {
++			if block.End > r.Start && block.Start < r.End {
++				current[info.id] = &projectionText{}
++				break
++			}
++		}
++	}
++	resolveProjectionTexts(view, current)
++	for i, r := range ranges {
++		projected, err := sourceProjection(st, view, r, current)
++		if err != nil {
++			out[i].Err = err
++			continue
++		}
++		for _, part := range projected {
++			entry := current[part.ID]
++			if entry == nil || !entry.element.Valid() {
++				out[i].Err = errors.New("markdown: paragraph outside current view")
++				break
++			}
++			// The paragraph itself is a valid root. Avoid walking the entire
++			// document again for each projected fragment of every mark.
++			rects, err := ui.ParagraphRangeRects(entry.element, []ui.ParagraphRange{part})
++			if err != nil {
++				out[i].Err = err
++				break
++			}
++			out[i].Rects = append(out[i].Rects, rects...)
++		}
++		if out[i].Err != nil {
++			out[i].Rects = nil
++		}
++	}
++	return out, nil
++}
++
++// SourceRangeRects returns visible glyph fragments from the existing layout.
++func SourceRangeRects(view ui.Element, expectedSource string, r ByteRange) ([]ui.Rect, error) {
++	st, err := sourceState(view, expectedSource)
++	if err != nil {
++		return nil, err
++	}
++	ranges, err := sourceProjection(st, view, r, nil)
++	if err != nil {
++		return nil, err
++	}
++	return ui.ParagraphRangeRects(view, ranges)
++}
++
++// RevealSourceRange reveals the first source-backed fragment, through native
++// horizontal code and vertical ancestor scroll containers. Syntax-only ranges fail.
++func RevealSourceRange(view ui.Element, expectedSource string, r ByteRange) error {
++	st, err := sourceState(view, expectedSource)
++	if err != nil {
++		return err
++	}
++	ranges, err := sourceProjection(st, view, r, nil)
++	if errors.Is(err, errNoSourceGlyph) {
++		// Syntax has no glyph. Use the nearest real atom of the same block,
++		// keeping footnote rendering order separate from source order.
++		best := len(expectedSource) + 1
++		for _, info := range st.elems {
++			b := st.doc.Block(info.block)
++			if r.Start < b.Start || r.Start >= b.End {
++				continue
++			}
++			_, txt, ok := ui.TextParagraph(view, info.id)
++			if !ok {
++				continue
++			}
++			atoms, e := st.sourceAtoms(info, txt)
++			if e != nil {
++				return e
++			}
++			for _, atom := range atoms {
++				if atom.bytes.Start == atom.bytes.End || atom.a == atom.z {
++					continue
++				}
++				d := max(atom.bytes.Start-r.End, r.Start-atom.bytes.End, 0)
++				if d < best {
++					best = d
++					ranges = []ui.ParagraphRange{{ID: info.id, Start: atom.a, End: atom.a + 1}}
++				}
++			}
++		}
++		if len(ranges) > 0 {
++			err = nil
++		}
++	}
++	if err != nil {
++		return err
++	}
++	return ui.RevealParagraphRange(view, ranges[0])
++}
+--- a/ui/markdown/view_test.go
++++ b/ui/markdown/view_test.go
+@@ -1,6 +1,8 @@
+ package markdown
+ 
+ import (
++	"fmt"
++	"image/png"
+ 	"os"
+ 	"slices"
+ 	"strings"
+@@ -9,6 +11,7 @@
+ 	"unicode/utf8"
+ 
+ 	"github.com/egoist/mygo/ui"
++"github.com/egoist/mygo/ui/markdown/parser"
+ )
+ 
+ const sample = "# Title\n\nSome **bold** and a [link](https://go.dev), `code`.\n\n" +
+@@ -422,3 +425,415 @@
+ 		t.Errorf("done, shows %q", got)
+ 	}
+ }
++
++func TestReaderCandidateMapping(t *testing.T) {
++	cases := []struct {
++		name, src, visible, quote string
++		a, z                      int
++		expanded                  bool
++	}{
++		{"repeat", "same\n\nsame", "same", "same", 0, 4, false},
++		{"unicode", "甲🙂乙", "甲🙂乙", "🙂", 1, 2, false},
++		{"entity", "a&NotEqualTilde;b", "a≂̸b", "&NotEqualTilde;", 2, 3, true},
++		{"br", "a<br>b", "a\nb", "<br>", 1, 2, true},
++		{"code-normal", "` 甲\r\n乙 `", "甲 乙", "\r\n", 1, 2, true},
++		{"code-exact", "` 甲\r\n乙 `", "甲 乙", "乙", 2, 3, false},
++		{"code-block", "```\r\n  中🙂\r\nlast\r\n```", "  中🙂\nlast", "中🙂", 2, 4, false},
++		{"tab-padding", "  ```\n\tX\n  ```", "  X", "\t", 0, 1, true},
++		{"footnote", "ref[^x]\n\n[^x]: same\n\nend", "same", "same", 0, 4, false},
++	}
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			var root ui.Handle
++			var parts []ui.SelectedText
++			var mapped []SourcePart
++			var mappingErr error
++			query := false
++			tt := ui.NewTester(func(c *ui.Context) {
++				owner := ui.Column(c).Selectable().Bind(&root)
++				var view ui.Element
++				owner.Children(func() { view = View(c, tc.src, &Options{ShareSelection: true}) })
++				parts = owner.SelectedTexts()
++				if query {
++					var chosen []ui.SelectedText
++					for _, p := range parts {
++						if p.Text == tc.visible {
++							p.Start, p.End = tc.a, tc.z
++							chosen = append(chosen, p)
++						}
++					}
++					if len(chosen) == 0 {
++						t.Errorf("missing visible %q in %#v", tc.visible, parts)
++						return
++					}
++					mapped, mappingErr = SelectedSourceRanges(view, tc.src, chosen)
++					if _, err := SelectedSourceRanges(view, tc.src+"stale", chosen); err == nil {
++						t.Error("stale source accepted")
++					}
++					chosen[0].Text += "stale"
++					if _, err := SelectedSourceRanges(view, tc.src, chosen); err == nil {
++						t.Error("stale rendered text accepted")
++					}
++				}
++			}, 700, 500)
++			r, ok := tt.Find(tc.visible)
++			if !ok {
++				t.Fatalf("missing %q in %q", tc.visible, tt.Texts())
++			}
++			tt.ClickAt(r.X+2, r.Y+r.H/2)
++			tt.Command("selectAll")
++			query = true
++			tt.Frame()
++			if mappingErr != nil {
++				t.Fatal(mappingErr)
++			}
++			if len(mapped) == 0 {
++				t.Fatal("no mapping")
++			}
++			for _, p := range mapped {
++				if got := tc.src[p.Bytes.Start:p.Bytes.End]; got != tc.quote || p.Expanded != tc.expanded {
++					t.Fatalf("part %+v quote=%q want=%q", p, got, tc.quote)
++				}
++			}
++			if tc.name == "repeat" && (len(mapped) != 2 || mapped[0].Bytes.Start == mapped[1].Bytes.Start) {
++				t.Fatalf("repeated source identity %+v", mapped)
++			}
++		})
++	}
++}
++
++// This is a public-API composition harness, executed with real Tester pointer/key
++// events and native software painting. The host owns revision, marks and requests.
++func TestReaderCandidateHarness(t *testing.T) {
++	src := "# Reader candidate\n\n中文🙂 repeated text\n\n中文🙂 repeated text\n\n```go\nfunc main() { println(42) }\n```"
++	mark := false
++	hidden := false
++	save := false
++	restore := false
++	reveal := false
++	var snap ui.SelectionSnapshot
++	var ticket ui.SelectionRestore
++	var status ui.RestoreStatus
++	var parts []ui.SelectedText
++	var ranges []SourcePart
++	var rects []ui.Rect
++	var lastErr error
++	start := strings.Index(src, "repeated")
++	target := ByteRange{start, start + len("repeated")}
++	tt := ui.NewTester(func(c *ui.Context) {
++		owner := ui.Column(c).Selectable()
++		var view ui.Element
++		owner.Children(func() {
++			c.Key("retained")
++			ui.Column(c).Hidden(hidden).Children(func() {
++				var marks []SourceDecoration
++				if mark {
++					marks = []SourceDecoration{{target, ui.RGBA(255, 210, 30, 0.65)}}
++				}
++				view, lastErr = ViewWithSourceMarks(c, src, &Options{ShareSelection: true}, marks)
++			})
++		})
++		parts = owner.SelectedTexts()
++		if len(parts) > 0 {
++			ranges, lastErr = SelectedSourceRanges(view, src, parts)
++		}
++		if save {
++			snap, _ = ui.SnapshotSelection(owner)
++			save = false
++		}
++		if restore {
++			ticket, lastErr = ui.RestoreSelection(owner, snap)
++			restore = false
++		}
++		status = ui.SelectionRestoreStatus(owner, ticket)
++		if reveal {
++			lastErr = RevealSourceRange(view, src, target)
++			reveal = false
++		}
++		if !hidden {
++			rects, _ = SourceRangeRects(view, src, target)
++		}
++	}, 760, 420)
++	r, ok := tt.Find("中文🙂 repeated text")
++	if !ok {
++		t.Fatal("paragraph missing")
++	}
++	tt.ClickAt(r.X+2, r.Y+r.H/2)
++	tt.Command("selectAll")
++	tt.Frame()
++	tt.SetClipboard("")
++	tt.Command("copy")
++	want := tt.Clipboard()
++	if want == "" {
++		t.Fatal("empty copy")
++	}
++	mark = true
++	tt.Frame()
++	if lastErr != nil {
++		t.Fatal(lastErr)
++	}
++	if len(rects) == 0 {
++		t.Fatal("no native range geometry")
++	}
++	out := os.Getenv("READER_CANDIDATE_OUT")
++	saveImage := func(name string) {
++		if out == "" {
++			return
++		}
++		f, err := os.Create(out + "/" + name)
++		if err != nil {
++			t.Fatal(err)
++		}
++		defer f.Close()
++		if err := png.Encode(f, tt.Image()); err != nil {
++			t.Fatal(err)
++		}
++	}
++	saveImage("marked-active.png")
++	mark = false
++	tt.Frame()
++	tt.SetClipboard("")
++	tt.Command("copy")
++	if tt.Clipboard() != want {
++		t.Fatal("mark removal changed copy")
++	}
++	save = true
++	tt.Frame()
++	hidden = true
++	tt.Frame()
++	restore = true
++	tt.Frame()
++	hidden = false
++	tt.Frame()
++	tt.Frame()
++	if status != ui.RestoreApplied {
++		t.Fatalf("restore status=%v", status)
++	}
++	tt.SetClipboard("")
++	tt.Command("copy")
++	if tt.Clipboard() != want {
++		t.Fatal("hidden restore did not copy fresh text")
++	}
++	if len(ranges) == 0 {
++		t.Fatal("no source ranges")
++	}
++	t.Logf("source ranges=%+v native fragments=%v fresh clipboard=%q", ranges, rects, tt.Clipboard())
++	tt.ClickAt(1, 1)
++	mark = true
++	reveal = true
++	tt.Frame()
++	if lastErr != nil {
++		t.Fatal(lastErr)
++	}
++	saveImage("marked.png")
++	_ = ui.TextRange{} // old API continues to compile
++	_ = fmt.Sprint(parts)
++}
++
++func TestReaderCandidateReveal(t *testing.T) {
++	for _, code := range []bool{false, true} {
++		t.Run(fmt.Sprint(code), func(t *testing.T) {
++			prefix := strings.Repeat("word ", 160)
++			src := prefix + "TARGET suffix"
++			if code {
++				src = "```go\n" + prefix + "TARGET suffix\n```"
++			}
++			at := strings.Index(src, "TARGET")
++			target := ByteRange{at, at + 6}
++			reveal := false
++			var scroll ui.ScrollState
++			var rects []ui.Rect
++			var err error
++			tt := ui.NewTester(func(c *ui.Context) {
++				ui.Scroll(c).Size(280, 110).TrackScroll(&scroll).Children(func() {
++					view := View(c, src, nil)
++					if reveal {
++						err = RevealSourceRange(view, src, target)
++						reveal = false
++					}
++					rects, _ = SourceRangeRects(view, src, target)
++				})
++			}, 320, 160)
++			tt.Frame()
++			if len(rects) != 0 {
++				t.Fatalf("distant target already visible %v", rects)
++			}
++			reveal = true
++			tt.Frame()
++			tt.Frame()
++			if err != nil {
++				t.Fatal(err)
++			}
++			if len(rects) == 0 {
++				t.Fatalf("range reveal did not show target, scroll %+v", scroll)
++			}
++			for _, r := range rects {
++				if r.X < 0 || r.Y < 0 || r.X+r.W > 281 || r.Y+r.H > 111 {
++					t.Fatalf("unclipped rect %v", r)
++				}
++			}
++			if !code && scroll.Y == 0 {
++				t.Fatal("long paragraph did not scroll vertically")
++			}
++			t.Logf("code=%v fragments=%v scrollY=%v", code, rects, scroll.Y)
++		})
++	}
++}
++
++func TestReaderCandidateLegacyPixels(t *testing.T) {
++	src := "# Legacy\n\n**bold** and `inline code` with [link](#legacy)\n\n```go\nfunc main() {}\n```"
++	legacy := ui.NewTester(func(c *ui.Context) { View(c, src, nil) }, 650, 300)
++	empty := ui.NewTester(func(c *ui.Context) {
++		if _, err := ViewWithSourceMarks(c, src, nil, nil); err != nil {
++			t.Error(err)
++		}
++	}, 650, 300)
++	a, b := legacy.Image(), empty.Image()
++	if !slices.Equal(a.Pix, b.Pix) {
++		t.Fatal("nil mark path changed pixels")
++	}
++	if out := os.Getenv("READER_CANDIDATE_OUT"); out != "" {
++		f, err := os.Create(out + "/legacy.png")
++		if err != nil {
++			t.Fatal(err)
++		}
++		defer f.Close()
++		if err := png.Encode(f, a); err != nil {
++			t.Fatal(err)
++		}
++	}
++}
++
++func TestReaderCandidateCodeChunks(t *testing.T) {
++	var lines []string
++	for i := 0; i < 40; i++ {
++		lines = append(lines, fmt.Sprintf("line%02d 中🙂", i))
++	}
++	src := "```\r\n" + strings.Join(lines, "\r\n") + "\r\n```"
++	query := false
++	var ranges []SourcePart
++	var err error
++	tt := ui.NewTester(func(c *ui.Context) {
++		owner := ui.Column(c).Selectable()
++		var view ui.Element
++		owner.Children(func() { view = View(c, src, &Options{ShareSelection: true}) })
++		if query {
++			parts := owner.SelectedTexts()
++			ranges, err = SelectedSourceRanges(view, src, parts)
++		}
++	}, 500, 1200)
++	r, ok := tt.Find(strings.Join(lines[:32], "\n"))
++	if !ok {
++		t.Fatal("first chunk missing")
++	}
++	tt.ClickAt(r.X+1, r.Y+5)
++	tt.Command("selectAll")
++	query = true
++	tt.Frame()
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(ranges) != 2 {
++		t.Fatalf("chunks %+v", ranges)
++	}
++	if got := src[ranges[1].Bytes.Start:ranges[1].Bytes.End]; got != strings.Join(lines[32:], "\r\n") {
++		t.Fatalf("chunk source %q", got)
++	}
++}
++
++func TestReaderCandidateUnsupported(t *testing.T) {
++	src := "[link](https://example.invalid)"
++	query := false
++	var gotError bool
++	opts := &Options{ShareSelection: true, LinkIcon: func(string, float32) (InlineObject, bool) { return InlineObject{Width: 10, Height: 10}, true }}
++	tt := ui.NewTester(func(c *ui.Context) {
++		owner := ui.Column(c).Selectable()
++		var view ui.Element
++		owner.Children(func() { view = View(c, src, opts) })
++		if query {
++			parts := owner.SelectedTexts()
++			if len(parts) != 1 {
++				t.Fatalf("parts %v", parts)
++			}
++			parts[0].Start = 0
++			parts[0].End = 1
++			_, err := SelectedSourceRanges(view, src, parts)
++			gotError = err != nil
++		}
++	}, 500, 150)
++	tt.ClickAt(200, 10)
++	tt.Command("selectAll")
++	query = true
++	tt.Frame()
++	if !gotError {
++		t.Fatal("synthetic icon accepted as source")
++	}
++}
++
++func TestReaderCandidateSyntaxReveal(t *testing.T) {
++	var err error
++	ui.NewTester(func(c *ui.Context) {
++		view := View(c, "**bold**", nil)
++		err = RevealSourceRange(view, "**bold**", ByteRange{0, 2})
++	}, 300, 120)
++	if err != nil {
++		t.Fatalf("syntax nearest glyph: %v", err)
++	}
++}
++
++// Independent review probes. No production replacement is made here.
++func TestIndependentMappingCorpus(t *testing.T) {
++ for _, src := range []string{
++  "- **one**\n- [two](#x)\n\n> quote\\*\n> next",
++  "| a | b |\n|---|---|\n| 中🙂 | &amp; |",
++  "a  \nb\n\nc\\\nd\n\ne\r\nf",
++  "` a\nb ` and `` x`y `` and `   `",
++  "ref[^x] end\n\n[^x]: first\n\n    second",
++  "> ```\n> alpha\n> beta\n> ```",
++  "- ```\n  alpha\n  beta\n  ```",
++ } {
++  t.Run(src,func(t *testing.T){
++   query:=false; var err error; var parts []ui.SelectedText; var mapped []SourcePart
++   tt:=ui.NewTester(func(c *ui.Context){
++    owner:=ui.Column(c).Selectable(); var view ui.Element
++    owner.Children(func(){view=View(c,src,&Options{ShareSelection:true})})
++    if query {parts=owner.SelectedTexts(); mapped,err=SelectedSourceRanges(view,src,parts)}
++   },700,900)
++   // Select a real paragraph, then native owner Select All.
++   for _,txt:=range tt.Texts(){ if r,ok:=tt.Find(txt);ok {tt.ClickAt(r.X+2,r.Y+r.H/2);tt.Command("selectAll");query=true;tt.Frame();if len(parts)>0 {break}} }
++   query=true;tt.Frame()
++   if err!=nil {t.Fatal(err)}
++   if len(parts)==0 || len(mapped)!=len(parts){t.Fatalf("coverage parts=%+v mapped=%+v",parts,mapped)}
++   for _,p:=range mapped{ if !validBytes(src,p.Bytes) || p.Bytes.Start>=p.Bytes.End {t.Fatalf("bad %+v",p)} }
++   t.Logf("parts=%+v maps=%+v",parts,mapped)
++  })
++ }
++}
++
++func BenchmarkIndependentReader(b *testing.B){
++ for _,n:=range []int{16,128,512}{
++  var text strings.Builder
++  for i:=0;i<n;i++ {fmt.Fprintf(&text,"Paragraph %04d: 中文🙂 ordinary words and **bold** plus `inline code`.\n\n",i)}
++  src:=text.String()
++  for _,mode:=range []string{"default","nil","one","sixteen","wide16"}{
++   b.Run(fmt.Sprintf("P%d/%s",n,mode),func(b *testing.B){
++    var marks []SourceDecoration
++    count:=0;if mode=="one"{count=1};if mode=="sixteen"||mode=="wide16"{count=16}
++    for i:=0;i<count;i++ {at:=strings.Index(src,fmt.Sprintf("Paragraph %04d",i*(n-1)/max(count-1,1)));r:=ByteRange{at,at+9};if mode=="wide16"{r=ByteRange{0,len(src)}};marks=append(marks,SourceDecoration{r,ui.RGBA(255,180,0,.4)})}
++    tt:=ui.NewTester(func(c *ui.Context){if mode=="default" {View(c,src,nil)} else if _,err:=ViewWithSourceMarks(c,src,nil,marks);err!=nil {b.Fatal(err)}},700,500)
++    b.ReportAllocs();b.ResetTimer()
++    for i:=0;i<b.N;i++ {tt.Frame()}
++   })
++  }
++ }
++}
++
++func BenchmarkIndependentCodeBuild(b *testing.B){
++ for _,n:=range []int{128,4096,16384}{b.Run(fmt.Sprint(n),func(b *testing.B){
++  d:=parser.New(parser.Default);d.Set("`"+strings.Repeat("a",n)+"`")
++  th:=DefaultTheme(ui.LightTheme());sb:=spanBuilder{d:d,th:th,block:1};var p para
++  sb.build(&p,spanStyle{});if p.runes!=n{b.Fatalf("empty or invalid probe: %d != %d",p.runes,n)}
++  b.ReportAllocs();b.ResetTimer()
++  for i:=0;i<b.N;i++ {sb.build(&p,spanStyle{})}
++ })}
++}
+--- a/ui/paint.go
++++ b/ui/paint.go
+@@ -861,6 +861,11 @@
+ 	// Content transitions also paint the old layout; only the current text
+ 	// carries its selection, in the same position, clip and opacity as its glyphs.
+ 	if e := p.inline; e != nil && e.tl == l {
++		for _, d := range e.decorations {
++			for _, r := range l.Selection(d.Start, d.End) {
++				p.Fill(Rect{x + r.X, y + r.Y, r.W, r.H}, d.Color, 0)
++			}
++		}
+ 		if ed := e.st.editor; ed != nil && e.flags&flagSelectable != 0 && p.rt.textSelectionVisible(e.st) {
+ 			if a, b := ed.selection(); a != b {
+ 				for _, r := range l.Selection(a, b) {
+@@ -978,6 +983,12 @@
+ 				continue
+ 			}
+ 			ix := float32(math.Floor(float64(pen)))
++			if sp != nil {
++				k := sp.at(g.Cluster)
++				if k >= 0 && sp.spans[k].RevealBlur > 0 {
++					continue
++				}
++			}
+ 			glyphColor, glyphShade := color, shade
+ 			if sp != nil {
+ 				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
+@@ -990,6 +1001,25 @@
+ 			gi := sys.Glyph(g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves)
+ 			if !gi.OK {
+ 				continue
++			}
++			if sp != nil {
++				k := sp.at(g.Cluster)
++				if k >= 0 && sp.spans[k].Sweep != nil {
++					sw := sp.spans[k].Sweep
++					period := sw.Period
++					if period <= 0 {
++						period = 1800 * time.Millisecond
++					}
++					phase := float32(p.Now().UnixNano()%int64(period)) / float32(period)
++					x := g.X / max(line.Width, 1)
++					band := max(float32(0), 1-float32(math.Abs(float64(x-(phase*1.6-0.3))))/0.22)
++					strength := min(max(sw.Strength, 0), 1) * band
++					mix := func(a, b uint8) uint8 { return uint8(float32(a) + (float32(b)-float32(a))*strength) }
++					glyphColor.R = mix(glyphColor.R, sw.Target.R)
++					glyphColor.G = mix(glyphColor.G, sw.Target.G)
++					glyphColor.B = mix(glyphColor.B, sw.Target.B)
++					p.AnimationFrameRate(30)
++				}
+ 			}
+ 			glyphColor = glyphColor.Alpha(p.opacity)
+ 			sg := scene.Glyph{
+--- /dev/null
++++ b/ui/reading_route_test.go
+@@ -0,0 +1,97 @@
++package ui
++
++import (
++	"testing"
++	"time"
++)
++
++func TestCandidateConsumedRoutes(t *testing.T) {
++	var s ScrollState
++	var events []ConsumedScroll
++	tt := NewTester(func(c *Context) {
++		s.UserScroll = func(e ConsumedScroll) { events = append(events, e) }
++		Scroll(c).TrackScroll(&s).Size(250, 200).KeepScrollbars(true).Children(func() { Box(c).Size(200, 1800) })
++	}, 300, 250)
++	tt.Wheel(80, 80, 0, 180)
++	tt.Advance(300 * time.Millisecond)
++	if len(events) < 2 || events[0].Source != "wheel" || s.Y <= 0 {
++		t.Fatalf("wheel %+v y%g", events, s.Y)
++	}
++	events = nil
++	s.ScrollTo(0, 500, Smooth)
++	tt.Frame()
++	tt.Advance(time.Second)
++	if len(events) > 0 {
++		t.Fatal("ScrollTo misclassified")
++	}
++	tt.Move(80, 80)
++	tt.Key(0, KeyPageUp)
++	if len(events) != 1 || events[0].Source != "keyboard" {
++		t.Fatal("keyboard missing")
++	}
++	events = nil
++	var st *state
++	for _, v := range tt.rt.states {
++		if v.track == &s {
++			st = v
++		}
++	}
++	if st == nil {
++		t.Fatal("state missing")
++	}
++	g := scrollBars(Rect{st.x, st.y, st.w, st.h}, st.barInset, float32(st.contentW), float32(st.contentH), float32(st.scrollX), float32(st.scrollY), st.flags, st.barWidth, st.rtl)
++	x, y := g.v.X+g.v.W/2, g.v.Y+g.v.H/2
++	tt.Press(x, y)
++	tt.Move(x, y+30)
++	tt.Release(x, y+30)
++	if len(events) == 0 || events[0].Source != "scrollbar" {
++		t.Fatalf("scrollbar missing: g%+v events%+v", g, events)
++	}
++	events = nil
++	s.Y = 0
++	tt.Frame()
++	tt.Scroll(80, 80, 0, -50)
++	if len(events) != 1 || events[0].Source != "wheel-boundary" {
++		t.Fatal("boundary retry missing")
++	}
++}
++func TestCandidateAnchorIdentity(t *testing.T) {
++	var s ScrollState
++	var row Handle
++	before := float32(100)
++	removed := false
++	tt := NewTester(func(c *Context) {
++		Scroll(c).TrackScroll(&s).Size(250, 200).Children(func() {
++			Column(c).Children(func() {
++				Box(c).Height(before)
++				if !removed {
++					c.Key("exact")
++					Text(c, "same text").Bind(&row)
++				}
++				Text(c, "same text")
++				Box(c).Height(600)
++			})
++		})
++	}, 300, 250)
++	s.ReadAnchor = &ScrollReadAnchor{Target: row, Offset: 30}
++	tt.Frame()
++	if !s.ReadAnchor.Found {
++		t.Fatal("missing anchor")
++	}
++	old := s.Y
++	before += 85
++	tt.Frame()
++	if s.Y != old+85 {
++		t.Fatalf("prepend %g -> %g", old, s.Y)
++	}
++	tt.SetSize(180, 250)
++	tt.Frame()
++	if !s.ReadAnchor.Found {
++		t.Fatal("resize lost anchor")
++	}
++	removed = true
++	tt.Frame()
++	if s.ReadAnchor.Found {
++		t.Fatal("matched duplicate text")
++	}
++}
+--- /dev/null
++++ b/ui/review_independent_test.go
+@@ -0,0 +1,66 @@
++package ui
++import (
++ "testing"
++ "time"
++ "github.com/egoist/mygo/internal/platform"
++)
++func TestReviewHorizontalKeepsVerticalAnchor(t *testing.T) {
++ var s ScrollState; var h Handle
++ before:=float32(100); calls:=0
++ tt:=NewTester(func(c *Context){
++  s.UserScroll=func(e ConsumedScroll){calls++;t.Logf("horizontal callback %+v",e)}
++  ScrollBoth(c).Size(250,200).TrackScroll(&s).Children(func(){Column(c).Width(800).Children(func(){Box(c).Height(before);Text(c,"exact row").Bind(&h);Box(c).Height(700)})})
++ },300,250)
++ s.ReadAnchor=&ScrollReadAnchor{Target:h,Offset:30};tt.Frame()
++ old:=s.Y
++ tt.Scroll(80,80,60,0)
++ before+=100;tt.Frame()
++ if s.ReadAnchor==nil || s.Y!=old+100 {t.Fatalf("horizontal input discarded vertical anchor: callbacks=%d anchor=%v Y=%g expected=%g",calls,s.ReadAnchor,s.Y,old+100)}
++}
++func TestReviewMomentumSingleSequence(t *testing.T){
++ var s ScrollState;var events []ConsumedScroll
++ tt:=coreNewTester(func(c *context){s.UserScroll=func(e ConsumedScroll){events=append(events,e)};coreScroll(c).Size(250,200).TrackScroll(&s).Children(func(){coreBox(c).Size(200,1200)})},300,250)
++ tt.Scroll(80,80,0,100)
++ tt.send(platform.SurfaceEvent{Kind:platform.PointerScroll,X:80,Y:80,DY:50,Precise:true,Momentum:true})
++ tt.send(platform.SurfaceEvent{Kind:platform.PointerScroll,X:80,Y:80,DY:25,Precise:true,Momentum:true})
++ t.Logf("finger + momentum events: %+v",events)
++ for _,e:=range events[1:] {if e.Sequence!=events[0].Sequence {t.Fatalf("one trackpad gesture has distinct pagination sequences: %+v",events)}}
++}
++func TestReviewProgramAndNestedAnchorNegative(t *testing.T){
++ var s,inner ScrollState;var h Handle;events:=0;hidden:=false
++ tt:=NewTester(func(c *Context){s.UserScroll=func(e ConsumedScroll){events++};Scroll(c).TrackScroll(&s).Size(250,200).Children(func(){Column(c).Children(func(){Scroll(c).TrackScroll(&inner).Size(200,100).Hidden(hidden).Children(func(){Text(c,"nested target").Bind(&h);Box(c).Height(500)});Box(c).Height(1500)})})},300,250)
++ s.ReadAnchor=&ScrollReadAnchor{Target:h};tt.Frame();if s.ReadAnchor.Found{t.Fatal("nested target accepted")}
++ hidden=true;tt.Frame();if s.ReadAnchor.Found{t.Fatal("hidden nested accepted")}
++ s.ReadAnchor=nil;s.ScrollTo(0,500,Smooth);tt.Frame();tt.Advance(time.Second)
++ if events!=0 || s.Y<499.5 || s.Y>500.5 {t.Fatalf("programmatic animation events=%d Y=%g",events,s.Y)}
++}
++func TestReviewWheelContinuationSequences(t *testing.T){
++ var s ScrollState;var es []ConsumedScroll
++ tt:=NewTester(func(c *Context){s.UserScroll=func(e ConsumedScroll){es=append(es,e)};Scroll(c).Size(250,200).TrackScroll(&s).Children(func(){Box(c).Size(200,1200)})},300,250)
++ tt.Wheel(80,80,0,200);tt.Advance(50*time.Millisecond);tt.Advance(50*time.Millisecond);tt.Advance(100*time.Millisecond)
++ if s.Y!=200 {t.Fatalf("wheel final %g",s.Y)}
++ for _,e:=range es {if e.Sequence!=es[0].Sequence{t.Fatalf("sequence %+v",es)}}
++ t.Logf("wheel events %+v",es)
++}
++func TestReviewMomentumPagesOnce(t *testing.T){
++ var s ScrollState; height:=float32(1200);var last uint64;pages:=0
++ tt:=coreNewTester(func(c *context){
++  s.UserScroll=func(e ConsumedScroll){
++   if e.ToY<e.FromY && e.Y<=0 && e.Sequence!=last {last=e.Sequence;pages++;height+=100;s.Y=100}
++  }
++  coreScroll(c).Size(250,200).TrackScroll(&s).Children(func(){coreBox(c).Size(200,height)})
++ },300,250)
++ tt.Scroll(80,80,0,-2000)
++ tt.send(platform.SurfaceEvent{Kind:platform.PointerScroll,X:80,Y:80,DY:-120,Precise:true,Momentum:true})
++ tt.send(platform.SurfaceEvent{Kind:platform.PointerScroll,X:80,Y:80,DY:-120,Precise:true,Momentum:true})
++ if pages!=1 {t.Fatalf("single finger action plus two Momentum=true packets issued %d pages",pages)}
++}
++func TestReviewExactAnchorHideVariableHeightClamp(t *testing.T){
++ var s ScrollState;var h Handle;before:=float32(150);hidden:=false
++ tt:=NewTester(func(c *Context){Scroll(c).Size(250,200).TrackScroll(&s).Children(func(){Column(c).Children(func(){Box(c).Height(before);Text(c,"identical").Key("original").Bind(&h).Hidden(hidden);Text(c,"identical").Key("other");Box(c).Height(900)})})},300,250)
++ a:=&ScrollReadAnchor{Target:h,Offset:25};s.ReadAnchor=a;tt.Frame();if !a.Found || s.Y!=125{t.Fatalf("initial %+v Y=%g",a,s.Y)}
++ before=300;tt.Frame();if !a.Found || s.Y!=275 {t.Fatal("variable-height lost exact offset")}
++ hidden=true;tt.Frame();if a.Found{t.Fatal("hidden original matched duplicate")}
++ hidden=false;tt.Frame();if !a.Found || s.Y!=275{t.Fatal("visible identity did not recover")}
++ a.Offset=1000;tt.Frame();if s.Y!=0{t.Fatal("negative offset not clamped")}
++}
+--- a/ui/richtext.go
++++ b/ui/richtext.go
+@@ -4,6 +4,7 @@
+ 	"math"
+ 	"slices"
+ 	"strings"
++	"time"
+ 	"unicode/utf8"
+ 
+ 	"github.com/egoist/mygo/internal/text"
+@@ -12,7 +13,19 @@
+ // Span is a run of a RichText with a style of its own. What it leaves
+ // zero takes the style of the text around it, and Italic, Underline,
+ // WavyUnderline, DottedUnderline and Strikethrough only turn those on.
++// TextSweep shades complete glyphs on one shared frame clock. It never alters
++// shaping, selection or measured width. The host clears it when activity stops.
++type TextSweep struct {
++	Period   time.Duration
++	Target   Color
++	Strength float32
++}
++
+ type Span struct {
++	Sweep *TextSweep
++	// RevealBlur suppresses the sharp foreground while a matching glyph shadow paints.
++	// Intended for native source-mapped tail effects, not background blur.
++	RevealBlur      float32
+ 	Text            string
+ 	Font            string // a family, as for Element.Font
+ 	Size            float32
+@@ -239,7 +252,7 @@
+ 	paints := false
+ 	for i, s := range spans {
+ 		end += utf8.RuneCountInString(s.Text)
+-		paints = paints || s.Color.A > 0 || s.colorSet || s.Underline || s.WavyUnderline || s.DottedUnderline || s.Strikethrough || s.Background.A > 0 || s.strokeSet || s.shadowSet || s.Shadow.color.A > 0
++		paints = paints || s.Sweep != nil || s.Color.A > 0 || s.colorSet || s.Underline || s.WavyUnderline || s.DottedUnderline || s.Strikethrough || s.Background.A > 0 || s.strokeSet || s.shadowSet || s.Shadow.color.A > 0
+ 		same = same && sc.styles[i] == spanStyle(s, end)
+ 	}
+ 	sc.paints = paints
+--- /dev/null
++++ b/ui/root_reading_test.go
+@@ -0,0 +1,69 @@
++package ui
++
++import (
++	"github.com/egoist/mygo/internal/platform"
++	"testing"
++	"time"
++)
++
++func TestRootMomentumRetainsActionAcrossConsumers(t *testing.T) {
++	var outer, inner ScrollState
++	var out, in []ConsumedScroll
++	tt := coreNewTester(func(c *context) {
++		outer.UserScroll = func(e ConsumedScroll) { out = append(out, e) }
++		inner.UserScroll = func(e ConsumedScroll) { in = append(in, e) }
++		coreScroll(c).Size(300, 250).TrackScroll(&outer).Children(func() {
++			coreColumn(c).Children(func() {
++				coreScroll(c).Size(180, 100).TrackScroll(&inner).Children(func() { coreBox(c).Size(180, 300) })
++				coreBox(c).Size(280, 1400)
++			})
++		})
++	}, 350, 300)
++	tt.Scroll(250, 160, 0, 20)
++	if len(out) != 1 {
++		t.Fatal("missing prior main action")
++	}
++	previous := out[0].Sequence
++	outer.ScrollTo(0, 0, Animation{})
++	tt.Frame()
++	tt.Scroll(80, 40, 0, 120)
++	tt.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 80, Y: 40, Precise: true})
++	for i := 0; i < 2; i++ {
++		tt.send(platform.SurfaceEvent{Kind: platform.PointerScroll, X: 80, Y: 40, DY: 120, Precise: true, Momentum: true})
++	}
++	if len(in) < 2 || len(out) < 2 {
++		t.Fatalf("missing routed events inner=%+v outer=%+v", in, out)
++	}
++	if in[0].Sequence == previous || out[len(out)-1].Sequence != in[0].Sequence {
++		t.Fatalf("tail lost original action across consumer change inner=%+v outer=%+v", in, out)
++	}
++}
++
++func TestRootOtherScrollCannotRelabelWheelContinuation(t *testing.T) {
++	var outer, inner ScrollState
++	var out, in []ConsumedScroll
++	tt := coreNewTester(func(c *context) {
++		outer.UserScroll = func(e ConsumedScroll) { out = append(out, e) }
++		inner.UserScroll = func(e ConsumedScroll) { in = append(in, e) }
++		coreScroll(c).Size(300, 250).TrackScroll(&outer).Children(func() {
++			coreColumn(c).Children(func() {
++				coreScroll(c).Size(180, 100).TrackScroll(&inner).Children(func() { coreBox(c).Size(180, 400) })
++				coreBox(c).Size(280, 1400)
++			})
++		})
++	}, 350, 300)
++	tt.Wheel(250, 160, 0, 200)
++	tt.Scroll(80, 40, 0, 20)
++	tt.Advance(60 * time.Millisecond)
++	if len(out) < 2 || len(in) != 1 {
++		t.Fatalf("missing wheel/inner fixture outer=%+v inner=%+v", out, in)
++	}
++	for _, e := range out {
++		if e.Sequence != out[0].Sequence {
++			t.Fatalf("wheel continuation relabeled %+v", out)
++		}
++	}
++	if in[0].Sequence <= out[0].Sequence {
++		t.Fatal("new direct action not monotonic")
++	}
++}
+--- a/ui/runtime.go
++++ b/ui/runtime.go
+@@ -103,6 +103,13 @@
+ // the view function, lays them out, paints them and routes input to the
+ // elements of the last frame. Main thread only, except where noted.
+ type engine struct {
++	// Reading actions are window-local and monotonic. Touchpad momentum keeps
++	// the preceding direct packet's sequence, even when its consumer changes.
++	readInputSequence, readTouchpadSequence uint64
++
++	readerRestorePending bool
++	readerWindow         uint64
++	readerGesture        uint64
+ 	// inlineRects is placeInline's scratch, kept from frame to frame.
+ 	inlineRects []text.Rect
+ 	// byPosition holds the keys whose press stood for its physical key
+@@ -786,6 +793,7 @@
+ 	clear(rt.texts)
+ 	rt.texts = rt.texts[:0]
+ 	rt.collectSelectable(root, false)
++	rt.applySelectionRestores(root)
+ 	rt.syncTextSelection()
+ 	rt.stats.lap(phaseLayout)
+ 	rt.insp.lap(1)
+--- a/ui/scroll.go
++++ b/ui/scroll.go
+@@ -15,7 +15,13 @@
+ 	// out: Y is MaxY at the end. The container sets them.
+ 	MaxX, MaxY float32
+ 
+-	glide *scrollGlide
++	// UserScroll reports routed vertical movement or boundary attempts only.
++	// It must not retain build values. Programmatic movement never calls it.
++	UserScroll func(ConsumedScroll)
++	// ReadAnchor preserves this exact bound descendant through layout. Clear on
++	// new reading/navigation; the host owns original record/version validation.
++	ReadAnchor *ScrollReadAnchor
++	glide      *scrollGlide
+ }
+ 
+ // scrollGlide is a ScrollTo on its way: to x and y, as a says.
+@@ -335,7 +341,14 @@
+ 		e = e.parent
+ 	}
+ 	x, y, w, h := e.x, e.y, e.w, e.h
+-	if r, ok := clientCaret(e); ok {
++	if e.revealText != nil && e.tl != nil {
++		r := e.revealText
++		rects := e.tl.Selection(r.Start, r.End)
++		if len(rects) > 0 {
++			q := rects[0]
++			x, y, w, h = x+e.contentX()+q.X, y+e.contentY()+q.Y, max(q.W, 1), q.H
++		}
++	} else if r, ok := clientCaret(e); ok {
+ 		// An app's text field shows its caret: the text it edits may be
+ 		// taller than the view, as a code editor as high as its lines.
+ 		x, y, w, h = x+r.X, y+r.Y, max(r.W, 1), r.H
+@@ -489,3 +502,89 @@
+ 	e.followX = scroller
+ 	return e
+ }
++
++// ConsumedScroll is a routed native action or its wheel continuation.
++// Y is actual; ToY includes queued wheel travel. Bounds are the last commit.
++// Sequence is window-local and monotonic for direct actions; reported touchpad
++// momentum and mouse-wheel continuation keep their original action sequence.
++type ConsumedScroll struct {
++	Sequence            uint64
++	Source              string
++	FromY, Y, ToY, MaxY float32
++}
++type ScrollReadAnchor struct {
++	Target Handle
++	Offset float32
++	Found  bool
++}
++
++func (rt *engine) nextReadSequence() uint64 {
++	rt.readInputSequence++
++	return rt.readInputSequence
++}
++
++// consumedScroll reports vertical movement or a routed vertical boundary
++// attempt. Horizontal motion must not cancel a vertical reading anchor.
++func (rt *engine) consumedScroll(s *state, source string, from, to float64, sequence uint64) {
++	if s.track == nil || s.track.UserScroll == nil || from == to {
++		return
++	}
++	s.track.ReadAnchor = nil
++	if sequence == 0 {
++		sequence = rt.nextReadSequence()
++	}
++	s.track.UserScroll(ConsumedScroll{Sequence: sequence, Source: source, FromY: float32(from), Y: float32(s.scrollY), ToY: float32(to), MaxY: float32(max(0, s.contentH-float64(s.h)))})
++}
++
++// preserveReadAnchor uses this layout's exact descendant identity, before place.
++func preserveReadAnchor(e *node) {
++	t := e.track
++	if t == nil || t.ReadAnchor == nil {
++		return
++	}
++	a := t.ReadAnchor
++	a.Found = false
++	b := a.Target.binding(e.c.rt, false)
++	if b == nil {
++		return
++	}
++	var walk func(*node, float32)
++	walk = func(n *node, y float32) {
++		if n.hidden {
++			return
++		}
++		y += n.y
++		if n.id == b.id {
++			a.Found = true
++			e.st.scrollTo(e.st.scrollX, float64(y-a.Offset))
++			return
++		}
++		// A reading anchor belongs to the main flow, not a nested scroller.
++		if n.scrolls() {
++			return
++		}
++		for ch := n.first; ch != nil; ch = ch.next {
++			walk(ch, y)
++		}
++	}
++	for ch := e.first; ch != nil; ch = ch.next {
++		walk(ch, 0)
++	}
++}
++
++// A final routed boundary attempt belongs to the registered outer reader only
++// after every inner consumer declined it; this permits same-direction retry.
++func (rt *engine) readBoundary(chain []uint64, dy float32, source string, sequence uint64) bool {
++	if dy == 0 {
++		return false
++	}
++	for i := len(chain) - 1; i >= 0; i-- {
++		s := rt.states[chain[i]]
++		if s != nil && s.flags&flagScrollY != 0 && s.track != nil && s.track.UserScroll != nil {
++			rt.consumedScroll(s, source, s.scrollY, s.scrollY+float64(dy), sequence)
++			rt.requestFrame()
++			return true
++		}
++	}
++	return false
++}
+--- a/ui/text_input_client.go
++++ b/ui/text_input_client.go
+@@ -123,7 +123,13 @@
+ 	}
+ 	return platform.TextRange{}, false
+ }
+-func (a *textInputAdapter) changed() { a.rt.requestFrame(); a.rt.updateTextInput() }
++func (a *textInputAdapter) changed() {
++	// Native text services can mutate a focused client without editEvent.
++	// Only accepted client mutations arrive here; queries and stale adapters do not.
++	a.rt.readerGesture++
++	a.rt.requestFrame()
++	a.rt.updateTextInput()
++}
+ func (a *textInputAdapter) ReplaceText(r *platform.TextRange, s string) {
+ 	if c, _ := a.client(); c != nil {
+ 		c.ReplaceText(r, s)
+--- a/ui/textselection.go
++++ b/ui/textselection.go
+@@ -1,8 +1,11 @@
+ package ui
+ 
+ import (
++	"crypto/sha256"
++	"errors"
+ 	"runtime"
+ 	"strings"
++	"sync/atomic"
+ )
+ 
+ // textPoint identifies a rune of a paragraph by its stable element ID.
+@@ -297,6 +300,7 @@
+ 	if p.id == 0 {
+ 		return false
+ 	}
++	rt.readerGesture++
+ 	t := &rt.selection
+ 	if t.scope != scope || mods&Shift == 0 || rt.textPointIndex(t.anchor) < 0 {
+ 		*t = textSelection{scope: scope, anchor: p, caret: p}
+@@ -319,6 +323,7 @@
+ }
+ 
+ func (rt *engine) moveTextSelection(x, y float32) {
++	rt.readerGesture++
+ 	t := &rt.selection
+ 	p := rt.textSelectionAt(t.scope, x, y)
+ 	if p.id == 0 {
+@@ -348,6 +353,7 @@
+ 	}
+ 	switch name {
+ 	case "selectAll":
++		rt.readerGesture++
+ 		var first, last *state
+ 		for _, p := range rt.texts {
+ 			if p.textScope == s.textScope {
+@@ -444,6 +450,7 @@
+ 		}
+ 		return rt.textSelectionCommand(s, name)
+ 	}
++	rt.readerGesture++
+ 	t := &rt.selection
+ 	if t.scope != s.textScope || rt.textPointIndex(t.caret) < 0 {
+ 		p := textPoint{s.id, s.editor.caret}
+@@ -519,6 +526,7 @@
+ }
+ 
+ func (rt *engine) textSelectionMenu(s *state, x, y float32) bool {
++	rt.readerGesture++
+ 	if s.textScope == 0 {
+ 		return false
+ 	}
+@@ -530,3 +538,350 @@
+ 	rt.focused, rt.focusVisible = s.id, false
+ 	return true
+ }
++
++// SelectionSnapshot is window-local, pure data for a retained Selectable owner.
++// It preserves anchor/caret direction. It cannot survive an unmount or text edit.
++type SelectionSnapshot struct {
++	window, scope, born, gesture uint64
++	anchor, caret                textPoint
++	guards                       []selectionGuard
++}
++type selectionGuard struct {
++	id, born uint64
++	hash     [32]byte
++}
++type selectionRestoreKey struct{}
++type selectionRestoreState struct {
++	ticket uint64
++	saved  SelectionSnapshot
++	status RestoreStatus
++}
++
++// SelectionRestore identifies one request in a retained owner. It contains no engine pointer.
++type SelectionRestore struct{ window, scope, born, ticket uint64 }
++
++// RestoreStatus is the committed outcome of a restore request.
++type RestoreStatus uint8
++
++const (
++	RestoreInvalid RestoreStatus = iota
++	RestorePending
++	RestoreApplied
++	RestoreCanceled
++)
++
++var readerSerial atomic.Uint64
++
++func readerOwner(owner Element) *node {
++	n := owner.node()
++	if n == nil || n.kind != kindBox || n.flags&flagSelectable == 0 || n.st == nil {
++		return nil
++	}
++	return n
++}
++func readerWindow(rt *engine) uint64 {
++	if rt.readerWindow == 0 {
++		rt.readerWindow = readerSerial.Add(1)
++	}
++	return rt.readerWindow
++}
++
++// SnapshotSelection reads the committed shared selection without mutating it.
++func SnapshotSelection(owner Element) (SelectionSnapshot, bool) {
++	n := readerOwner(owner)
++	if n == nil {
++		return SelectionSnapshot{}, false
++	}
++	rt := n.c.rt
++	a, b, ok := rt.textSelectionBounds()
++	if !ok || rt.selection.scope != n.id {
++		return SelectionSnapshot{}, false
++	}
++	s := SelectionSnapshot{window: readerWindow(rt), scope: n.id, born: n.st.born, gesture: rt.readerGesture, anchor: rt.selection.anchor, caret: rt.selection.caret}
++	for i := rt.textPointIndex(a); i <= rt.textPointIndex(b); i++ {
++		p := rt.texts[i]
++		if p.textScope == n.id {
++			s.guards = append(s.guards, selectionGuard{p.id, p.born, sha256.Sum256([]byte(p.editor.source))})
++		}
++	}
++	return s, true
++}
++
++// RestoreSelection queues one restore for commit. Hidden retained text stays Pending.
++// A new user selection after the snapshot cancels it. Applied restores focus to
++// the caret paragraph so the native copy command works; no clipboard write occurs.
++func RestoreSelection(owner Element, s SelectionSnapshot) (SelectionRestore, error) {
++	n := readerOwner(owner)
++	if n == nil {
++		return SelectionRestore{}, errors.New("ui: restore requires current Selectable owner")
++	}
++	rt := n.c.rt
++	if s.window != readerWindow(rt) || s.scope != n.id || s.born != n.st.born || len(s.guards) == 0 {
++		return SelectionRestore{}, errors.New("ui: snapshot owner/window expired")
++	}
++	st := coreLocal(n, selectionRestoreKey{}, func() selectionRestoreState { return selectionRestoreState{} })
++	st.ticket = readerSerial.Add(1)
++	st.saved = s
++	st.status = RestorePending
++	rt.readerRestorePending = true
++	return SelectionRestore{s.window, s.scope, s.born, st.ticket}, nil
++}
++func restoreState(owner Element, t SelectionRestore) *selectionRestoreState {
++	n := readerOwner(owner)
++	if n == nil || t.window != readerWindow(n.c.rt) || t.scope != n.id || t.born != n.st.born {
++		return nil
++	}
++	s, ok := n.st.locals[selectionRestoreKey{}].(*selectionRestoreState)
++	if !ok || s.ticket != t.ticket {
++		return nil
++	}
++	return s
++}
++
++// SelectionRestoreStatus reads the outcome; an unrelated or expired ticket is Invalid.
++func SelectionRestoreStatus(owner Element, t SelectionRestore) RestoreStatus {
++	if s := restoreState(owner, t); s != nil {
++		return s.status
++	}
++	return RestoreInvalid
++}
++
++// CancelSelectionRestore releases this request's saved data and prevents later application.
++func CancelSelectionRestore(owner Element, t SelectionRestore) {
++	if s := restoreState(owner, t); s != nil {
++		s.saved = SelectionSnapshot{}
++		s.status = RestoreCanceled
++	}
++}
++func (rt *engine) applySelectionRestores(root *node) {
++	if !rt.readerRestorePending {
++		return
++	}
++	rt.readerRestorePending = false
++	var walk func(*node)
++	walk = func(n *node) {
++		if n.st != nil {
++			if s, ok := n.st.locals[selectionRestoreKey{}].(*selectionRestoreState); ok && s.status == RestorePending {
++				rt.applySelectionRestore(n, s)
++				if s.status == RestorePending {
++					rt.readerRestorePending = true
++				}
++			}
++		}
++		for ch := n.first; ch != nil; ch = ch.next {
++			walk(ch)
++		}
++	}
++	walk(root)
++}
++func (rt *engine) applySelectionRestore(n *node, request *selectionRestoreState) {
++	s := request.saved
++	finish := func(status RestoreStatus) {
++		request.status = status
++		rt.animating = true
++		request.saved = SelectionSnapshot{}
++	}
++	if rt.readerGesture != s.gesture {
++		finish(RestoreCanceled)
++		return
++	}
++	if n.flags&flagSelectable == 0 || n.st.born != s.born {
++		finish(RestoreInvalid)
++		return
++	}
++	pending := false
++	for _, g := range s.guards {
++		p := rt.states[g.id]
++		if p == nil || p.born != g.born || p.seen != rt.frame || p.textScope != s.scope || p.editor == nil || sha256.Sum256([]byte(p.editor.source)) != g.hash || p.flags&flagDisabled != 0 {
++			finish(RestoreInvalid)
++			return
++		}
++		visible := false
++		for _, v := range rt.texts {
++			if v.id == g.id {
++				visible = true
++				break
++			}
++		}
++		pending = pending || !visible
++	}
++	if pending {
++		return
++	}
++	// Compare the full interval: a newly inserted paragraph must not be silently selected.
++	first, last := -1, -1
++	for i, p := range rt.texts {
++		if p.id == s.anchor.id {
++			first = i
++		}
++		if p.id == s.caret.id {
++			last = i
++		}
++	}
++	if first < 0 || last < 0 {
++		finish(RestoreInvalid)
++		return
++	}
++	if first > last {
++		first, last = last, first
++	}
++	index := 0
++	for _, p := range rt.texts[first : last+1] {
++		if p.textScope != s.scope {
++			continue
++		}
++		if index >= len(s.guards) || s.guards[index].id != p.id {
++			finish(RestoreInvalid)
++			return
++		}
++		index++
++	}
++	if index != len(s.guards) {
++		finish(RestoreInvalid)
++		return
++	}
++	for _, p := range []textPoint{s.anchor, s.caret} {
++		ed := rt.states[p.id].editor
++		if p.at < 0 || p.at > ed.buf.n {
++			finish(RestoreInvalid)
++			return
++		}
++	}
++	rt.selection = textSelection{scope: s.scope, anchor: s.anchor, caret: s.caret}
++	rt.focused, rt.focusVisible = s.caret.id, false
++	finish(RestoreApplied)
++}
++
++// ParagraphRange addresses runes of a current paragraph; IDs are not source offsets.
++type ParagraphRange struct {
++	ID         uint64
++	Start, End int
++}
++
++// TextDecoration is a per-build background below active selection and foreground.
++type TextDecoration struct {
++	Start, End int
++	Color      Color
++}
++
++// WalkTextParagraphs visits current-build, non-inline text paragraphs under root.
++// The callback and Elements are valid only during this build; returning false stops.
++func WalkTextParagraphs(root Element, visit func(Element, string) bool) {
++	n := root.node()
++	if n == nil || visit == nil {
++		return
++	}
++	var walk func(*node) bool
++	walk = func(p *node) bool {
++		if p.kind == kindText && !p.isInline() && !visit(wrapElement(p), p.text) {
++			return false
++		}
++		for child := p.first; child != nil; child = child.next {
++			if !walk(child) {
++				return false
++			}
++		}
++		return true
++	}
++	walk(n)
++}
++
++// TextParagraph returns a current paragraph's full text. It never returns an inline child.
++func TextParagraph(root Element, id uint64) (Element, string, bool) {
++	var found Element
++	var text string
++	WalkTextParagraphs(root, func(element Element, value string) bool {
++		if element.ID() == id {
++			found, text = element, value
++			return false
++		}
++		return true
++	})
++	return found, text, found.Valid()
++}
++
++// DecorateText copies this build's decorations without changing focus or selection.
++func DecorateText(paragraph Element, ranges []TextDecoration) error {
++	n := paragraph.node()
++	if n == nil || n.kind != kindText || n.isInline() {
++		return errors.New("ui: not a paragraph")
++	}
++	if readerInlineTransforms(n) {
++		return errors.New("ui: transformed inline ranges unsupported")
++	}
++	count := len([]rune(n.text))
++	for _, r := range ranges {
++		if r.Start < 0 || r.End < r.Start || r.End > count {
++			return errors.New("ui: invalid rune range")
++		}
++	}
++	n.decorations = append([]TextDecoration(nil), ranges...)
++	return nil
++}
++
++// ParagraphRangeRects uses the committed native layout and clip in window DIPs.
++// Rebuilt text without a matching committed layout returns an error; hidden text returns no rects.
++func ParagraphRangeRects(root Element, ranges []ParagraphRange) ([]Rect, error) {
++	var out []Rect
++	for _, r := range ranges {
++		el, txt, ok := TextParagraph(root, r.ID)
++		if !ok {
++			return nil, errors.New("ui: paragraph outside root")
++		}
++		n := el.node()
++		if readerInlineTransforms(n) {
++			return nil, errors.New("ui: transformed inline ranges unsupported")
++		}
++		s := n.st
++		if r.Start < 0 || r.End < r.Start || r.End > len([]rune(txt)) {
++			return nil, errors.New("ui: invalid rune range")
++		}
++		hidden := false
++		for p := n; p != nil; p = p.parent {
++			hidden = hidden || p.hidden || p.ignoreInput || p.flags&(flagInvisible|flagInert|flagDisabled) != 0
++		}
++		if hidden || s != nil && s.invisible {
++			continue
++		}
++		if s == nil || s.editor == nil || s.editor.source != txt || !s.editor.laidOut() {
++			return nil, errors.New("ui: layout not ready")
++		}
++		for _, q := range s.editor.layout.Selection(r.Start, r.End) {
++			v := intersect(transformRect(s.world, Rect{s.x + s.editor.originX + q.X, s.y + s.editor.originY + q.Y, q.W, q.H}), Rect{s.vx, s.vy, s.vw, s.vh})
++			if v.W > 0 && v.H > 0 {
++				out = append(out, v)
++			}
++		}
++	}
++	return out, nil
++}
++
++// RevealParagraphRange queues a rune fragment for the existing nested scroll pipeline.
++// Unlike paragraph reveal it can show text in the middle of a long paragraph.
++func RevealParagraphRange(root Element, r ParagraphRange) error {
++	el, txt, ok := TextParagraph(root, r.ID)
++	if !ok {
++		return errors.New("ui: paragraph outside root")
++	}
++	if r.Start < 0 || r.End <= r.Start || r.End > len([]rune(txt)) {
++		return errors.New("ui: invalid rune range")
++	}
++	n := el.node()
++	if readerInlineTransforms(n) {
++		return errors.New("ui: transformed inline ranges unsupported")
++	}
++	n.revealText = &r
++	n.ScrollIntoView()
++	return nil
++}
++
++// Inline child transforms move glyphs independently of the paragraph layout.
++// Reject that unsupported geometry rather than returning misleading fragments.
++func readerInlineTransforms(n *node) bool {
++	for ch := n.first; ch != nil; ch = ch.next {
++		if ch.transform.set() || ch.translatePct != [2]float32{} || readerInlineTransforms(ch) {
++			return true
++		}
++	}
++	return false
++}
+--- a/ui/textselection_test.go
++++ b/ui/textselection_test.go
+@@ -769,3 +769,451 @@
+ 		tt.rt.close()
+ 	}
+ }
++
++func TestReaderCandidateRestore(t *testing.T) {
++	for _, reverse := range []bool{false, true} {
++		t.Run(fmt.Sprint(reverse), func(t *testing.T) {
++			hidden, save, request := false, false, false
++			var snap SelectionSnapshot
++			var ticket SelectionRestore
++			var status RestoreStatus
++			var selected []SelectedText
++			tt := NewTester(func(c *Context) {
++				root := Column(c).Selectable()
++				root.Children(func() {
++					c.Key("retained")
++					Column(c).Hidden(hidden).Children(func() { Text(c, "中文🙂 alpha"); Text(c, "second text") })
++				})
++				if save {
++					var ok bool
++					snap, ok = SnapshotSelection(root)
++					if !ok {
++						t.Error("snapshot missing")
++					}
++					save = false
++				}
++				if request {
++					var err error
++					ticket, err = RestoreSelection(root, snap)
++					if err != nil {
++						t.Error(err)
++					}
++					request = false
++				}
++				status = SelectionRestoreStatus(root, ticket)
++				selected = root.SelectedTexts()
++			}, 500, 250)
++			if reverse {
++				selectBetween(t, tt, "second text", 8, "中文🙂 alpha", 1)
++			} else {
++				selectBetween(t, tt, "中文🙂 alpha", 1, "second text", 8)
++			}
++			tt.SetClipboard("")
++			tt.Command("copy")
++			want := tt.Clipboard()
++			if want == "" {
++				t.Fatal("empty initial copy")
++			}
++			save = true
++			tt.Frame()
++			original := snap
++			hidden = true
++			tt.Frame()
++			request = true
++			tt.Frame()
++			if status != RestorePending {
++				t.Fatalf("hidden status %v", status)
++			}
++			hidden = false
++			tt.Frame()
++			tt.Frame()
++			if status != RestoreApplied {
++				t.Fatalf("visible status %v", status)
++			}
++			tt.SetClipboard("")
++			tt.Command("copy")
++			if tt.Clipboard() != want {
++				t.Fatalf("restored copy %q want %q", tt.Clipboard(), want)
++			}
++			save = true
++			tt.Frame()
++			if snap.anchor != original.anchor || snap.caret != original.caret {
++				t.Fatal("direction lost")
++			}
++			if len(selected) != 2 {
++				t.Fatalf("parts %v", selected)
++			}
++			// New pointer gesture wins over an old saved request.
++			tt.ClickAt(3, 10)
++			snap = original
++			request = true
++			tt.Frame()
++			tt.Frame()
++			if status != RestoreCanceled {
++				t.Fatalf("new gesture status %v", status)
++			}
++			// Same key in another engine must not accept the snapshot.
++			NewTester(func(c *Context) {
++				root := Column(c).Selectable().Children(func() { Text(c, "中文🙂 alpha"); Text(c, "second text") })
++				if _, err := RestoreSelection(root, original); err == nil {
++					t.Error("cross-window snapshot accepted")
++				}
++			}, 500, 250)
++		})
++	}
++}
++
++func TestReaderCandidateRestoreGuards(t *testing.T) {
++	for _, mode := range []string{"changed", "removed", "disabled", "canceled"} {
++		t.Run(mode, func(t *testing.T) {
++			text := "guard text"
++			hidden, disabled, removed, save, restore, cancel := false, false, false, false, false, false
++			var snap SelectionSnapshot
++			var ticket SelectionRestore
++			var status RestoreStatus
++			tt := NewTester(func(c *Context) {
++				root := Column(c).Selectable()
++				root.Children(func() {
++					c.Key("text")
++					Column(c).Hidden(hidden).Disabled(disabled).Children(func() {
++						if !removed {
++							Text(c, text)
++						}
++					})
++				})
++				if save {
++					snap, _ = SnapshotSelection(root)
++					save = false
++				}
++				if restore {
++					var err error
++					ticket, err = RestoreSelection(root, snap)
++					if err != nil {
++						t.Error(err)
++					}
++					restore = false
++				}
++				if cancel {
++					CancelSelectionRestore(root, ticket)
++					cancel = false
++				}
++				status = SelectionRestoreStatus(root, ticket)
++			}, 300, 100)
++			selectBetween(t, tt, text, 0, text, 5)
++			save = true
++			tt.Frame()
++			hidden = true
++			tt.Frame()
++			restore = true
++			tt.Frame()
++			switch mode {
++			case "changed":
++				text = "other text"
++			case "removed":
++				removed = true
++			case "disabled":
++				disabled = true
++			case "canceled":
++				cancel = true
++			}
++			tt.Frame()
++			hidden = false
++			tt.Frame()
++			tt.Frame()
++			want := RestoreInvalid
++			if mode == "canceled" {
++				want = RestoreCanceled
++			}
++			if status != want {
++				t.Fatalf("status=%v want=%v", status, want)
++			}
++		})
++	}
++}
++
++func TestReaderCandidateGeometry(t *testing.T) {
++	var rects []Rect
++	var err error
++	inline := false
++	tt := NewTester(func(c *Context) {
++		root := Column(c).Selectable().Size(160, 60).Clip().Translate(20, 15)
++		var p Element
++		root.Children(func() {
++			p = RichText(c, Span{Text: "first "})
++			p.Children(func() {
++				part := Text(c, "second")
++				if inline {
++					part.Translate(4, 0)
++				}
++			})
++		})
++		rects, err = ParagraphRangeRects(root, []ParagraphRange{{ID: p.ID(), Start: 0, End: 4}})
++	}, 250, 130)
++	tt.Frame()
++	if err != nil || len(rects) == 0 {
++		t.Fatalf("geometry %v %v", rects, err)
++	}
++	if rects[0].X < 20 || rects[0].Y < 15 {
++		t.Fatalf("lost world transform %v", rects)
++	}
++	inline = true
++	tt.Frame()
++	if err == nil {
++		t.Fatal("transformed inline silently accepted")
++	}
++}
++
++func TestReaderCandidateStandaloneGesture(t *testing.T) {
++	hidden, save, restore := false, false, false
++	value := "other editor"
++	var snap SelectionSnapshot
++	var ticket SelectionRestore
++	var status RestoreStatus
++	var input Handle
++	tt := NewTester(func(c *Context) {
++		Column(c).Children(func() {
++			c.Key("owner")
++			owner := Column(c).Selectable().Children(func() { Column(c).Hidden(hidden).Children(func() { Text(c, "reader text") }) })
++			TextInput(c, &value).Bind(&input)
++			if save {
++				snap, _ = SnapshotSelection(owner)
++				save = false
++			}
++			if restore {
++				var err error
++				ticket, err = RestoreSelection(owner, snap)
++				if err != nil {
++					t.Error(err)
++				}
++				restore = false
++			}
++			status = SelectionRestoreStatus(owner, ticket)
++		})
++	}, 400, 200)
++	selectBetween(t, tt, "reader text", 0, "reader text", 6)
++	save = true
++	tt.Frame()
++	hidden = true
++	tt.Frame()
++	restore = true
++	tt.Frame()
++	// Pointer input in an independent text editor must cancel the waiting restore.
++	for _, s := range tt.rt.states {
++		if s.editor != nil && s.flags&flagEditable != 0 {
++			tt.ClickAt(s.x+5, s.y+s.h/2)
++			break
++		}
++	}
++	tt.Key(Cmd, KeyA)
++	hidden = false
++	tt.Frame()
++	tt.Frame()
++	if status != RestoreCanceled {
++		t.Fatalf("standalone editor lost priority: %v", status)
++	}
++}
++
++func TestIndependentRestoreStructure(t *testing.T) {
++	for _, mode := range []string{"insert", "recreate-node", "recreate-owner", "cancel"} {
++		t.Run(mode, func(t *testing.T) {
++			hidden, save, restore, changed, cancel := false, false, false, false, false
++			var snap SelectionSnapshot
++			var ticket SelectionRestore
++			var status RestoreStatus
++			tt := NewTester(func(c *Context) {
++				key := "owner"
++				if changed && mode == "recreate-owner" {
++					key = "new-owner"
++				}
++				c.Key(key)
++				owner := Column(c).Selectable().Children(func() {
++					Column(c).Hidden(hidden).Children(func() {
++						c.Key("a")
++						Text(c, "alpha")
++						if changed && mode == "insert" {
++							c.Key("insert")
++							Text(c, "inserted")
++						}
++						key := "b"
++						if changed && mode == "recreate-node" {
++							key = "new-b"
++						}
++						c.Key(key)
++						Text(c, "bravo")
++					})
++				})
++				if save {
++					snap, _ = SnapshotSelection(owner)
++					save = false
++				}
++				if restore {
++					var err error
++					ticket, err = RestoreSelection(owner, snap)
++					if mode == "recreate-owner" && changed {
++						if err == nil {
++							t.Error("new owner accepted old snapshot")
++						}
++					} else if err != nil {
++						t.Error(err)
++					}
++					restore = false
++				}
++				if cancel {
++					CancelSelectionRestore(owner, ticket)
++					cancel = false
++				}
++				status = SelectionRestoreStatus(owner, ticket)
++			}, 400, 200)
++			selectBetween(t, tt, "alpha", 1, "bravo", 4)
++			save = true
++			tt.Frame()
++			hidden = true
++			tt.Frame()
++			restore = true
++			tt.Frame()
++			if status != RestorePending {
++				t.Fatalf("pending=%v", status)
++			}
++			changed = true
++			if mode == "cancel" {
++				cancel = true
++			}
++			tt.Frame()
++			hidden = false
++			tt.Frame()
++			tt.Frame()
++			want := RestoreInvalid
++			if mode == "cancel" {
++				want = RestoreCanceled
++			}
++			if status != want {
++				t.Fatalf("got %v want %v", status, want)
++			}
++			if mode == "recreate-owner" {
++				restore = true
++				tt.Frame()
++			}
++		})
++	}
++}
++
++func TestIndependentEditorCommandPriority(t *testing.T) {
++	for _, action := range []string{"key", "command", "type", "compose"} {
++		t.Run(action, func(t *testing.T) {
++			hidden, save, restore, focus := false, false, false, false
++			value := "other editor"
++			var input Handle
++			var snap SelectionSnapshot
++			var ticket SelectionRestore
++			var status RestoreStatus
++			tt := NewTester(func(c *Context) {
++				Column(c).Children(func() {
++					c.Key("owner")
++					owner := Column(c).Selectable().Children(func() { Column(c).Hidden(hidden).Children(func() { Text(c, "reader text") }) })
++					TextInput(c, &value).Bind(&input)
++					if save {
++						snap, _ = SnapshotSelection(owner)
++						save = false
++					}
++					if restore {
++						ticket, _ = RestoreSelection(owner, snap)
++						restore = false
++					}
++					if focus {
++						input.Focus(c)
++						focus = false
++					}
++					status = SelectionRestoreStatus(owner, ticket)
++				})
++			}, 400, 200)
++			selectBetween(t, tt, "reader text", 0, "reader text", 6)
++			save = true
++			tt.Frame()
++			hidden = true
++			tt.Frame()
++			tt.Key(0, KeyTab)
++			restore = true
++			tt.Frame()
++			tt.Frame()
++			if status != RestorePending {
++				t.Fatalf("not pending %v", status)
++			}
++			switch action {
++			case "key":
++				tt.Key(Cmd, KeyA)
++			case "command":
++				tt.Command("selectAll")
++			case "type":
++				tt.Type("X")
++			case "compose":
++				tt.Compose("中", 1)
++			}
++			t.Logf("after input action=%s value=%q", action, value)
++			hidden = false
++			tt.Frame()
++			tt.Frame()
++			if status != RestoreCanceled {
++				t.Errorf("new editor %s lost priority: status=%v want Canceled", action, status)
++			}
++			tt.SetClipboard("")
++			tt.Command("copy")
++			t.Logf("after show clipboard=%q", tt.Clipboard())
++		})
++	}
++}
++
++// Native IME clients are also invoked directly by platform text services.
++func TestRootNativeClientSupersedesReaderRestore(t *testing.T) {
++	for _, mode := range []string{"insert", "compose"} {
++		t.Run(mode, func(t *testing.T) {
++			client := &primitiveClient{text: "old"}
++			hidden, save, restore := false, false, false
++			var snap SelectionSnapshot
++			var ticket SelectionRestore
++			var status RestoreStatus
++			tt := NewTester(func(c *Context) {
++				Column(c).Children(func() {
++					c.Key("owner")
++					owner := Column(c).Selectable().Children(func() { Column(c).Hidden(hidden).Children(func() { Text(c, "reader text") }) })
++					c.Key("native-client")
++					Box(c).Size(200, 40).HandleTextInput(client)
++					if save {
++						snap, _ = SnapshotSelection(owner)
++						save = false
++					}
++					if restore {
++						ticket, _ = RestoreSelection(owner, snap)
++						restore = false
++					}
++					status = SelectionRestoreStatus(owner, ticket)
++				})
++			}, 400, 200)
++			selectBetween(t, tt, "reader text", 0, "reader text", 6)
++			save = true
++			tt.Frame()
++			hidden = true
++			tt.Frame()
++			tt.Key(0, KeyTab)
++			restore = true
++			tt.Frame()
++			tt.Frame()
++			if status != RestorePending || tt.h.ime.Client == nil {
++				t.Fatalf("pending=%v/client=%v", status, tt.h.ime.Client)
++			}
++			if mode == "insert" {
++				tt.h.ime.Client.ReplaceText(nil, "中")
++			} else {
++				tt.h.ime.Client.SetMarkedText(nil, "中", TextInputRange{Start: 1, End: 1})
++			}
++			if client.changes == 0 {
++				t.Fatal("native client did not accept mutation")
++			}
++			hidden = false
++			tt.Frame()
++			tt.Frame()
++			if status != RestoreCanceled {
++				t.Fatalf("native %s stole focus: %v", mode, status)
++			}
++		})
++	}
++}
+--- a/ui/wheel.go
++++ b/ui/wheel.go
+@@ -17,6 +17,8 @@
+ // content meanwhile, as a List measuring its rows, does not throw it off.
+ // reveal tells a ScrollIntoView gliding there instead (glideScroll).
+ type wheelGlide struct {
++	// Keep this glide tied to its original routed action across other inputs.
++	readSequence uint64
+ 	x, y         channel
+ 	doneX, doneY float64
+ 	reveal       bool
+@@ -120,7 +122,11 @@
+ 		g.y.advance(now)
+ 		dx, dy := g.x.value-g.doneX, g.y.value-g.doneY
+ 		g.doneX, g.doneY = g.x.value, g.y.value
++		fromY := s.scrollY
+ 		moved := scrollBy(s, float32(dx), float32(dy))
++		if moved && !g.reveal {
++			rt.consumedScroll(s, "wheel-step", fromY, s.scrollY, g.readSequence)
++		}
+ 		if !moved && (dx != 0 || dy != 0) || !g.x.moving && !g.x.pending && !g.y.moving && !g.y.pending {
+ 			// At the end of the content, or there.
+ 			s.wheel = nil

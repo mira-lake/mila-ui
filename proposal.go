@@ -84,6 +84,7 @@ type ProposalState struct {
 	md                           markdown.Options
 	serial, nextAnnotation       uint64
 	sent                         ProposalSnapshot
+	selection                    proposalSelection
 	disposed                     bool
 }
 
@@ -235,8 +236,19 @@ func ProposalCard(c *ui.Context, s *ProposalState, o ProposalOptions) ui.Element
 			for i := range s.Annotations {
 				a := &s.Annotations[i]
 				c.Key(a.ID)
-				ui.Column(c).Gap(SpaceInline).FillWidth().MinWidth(0).Children(func() {
-					ui.Text(c, a.Range.Quote).Selectable().TextColor(c.Theme().TextMuted)
+				row := ui.Column(c).Gap(SpaceInline).FillWidth().MinWidth(0)
+				if s.selection.active == a.ID {
+					row.ScrollIntoView()
+					s.selection.active = 0
+				}
+				row.Children(func() {
+					if nativeSelectionAvailable {
+						ui.ButtonBase(c).FillWidth().MinWidth(0).Justify(ui.Start).Label("定位原文 " + proposalNumber(a.ID)).Children(func() {
+							ui.Text(c, proposalNumber(a.ID)+" · "+a.Range.Quote).TextColor(c.Theme().TextMuted)
+						}).OnClick(func() { s.locateAnnotation(a.Range) })
+					} else {
+						ui.Text(c, a.Range.Quote).Selectable().TextColor(c.Theme().TextMuted)
+					}
 					errorText := ""
 					if s.canDecide() && strings.TrimSpace(a.Opinion) == "" {
 						errorText = "请填写意见，或移除此批注。"
@@ -247,9 +259,14 @@ func ProposalCard(c *ui.Context, s *ProposalState, o ProposalOptions) ui.Element
 						return StyleInput(c, ui.TextArea(c, &a.Opinion)).Height(88).ReadOnly(!s.canDecide())
 					})
 					ActionGroup(c).Children(func() {
-						if o.Locate != nil {
+						if nativeSelectionAvailable || o.Locate != nil {
 							r := a.Range
-							proposalAction(c, "locate", "定位原文", !s.ValidRange(r), Quiet, func() { o.Locate(r) })
+							proposalAction(c, "locate", "定位原文", !s.ValidRange(r), Quiet, func() {
+								s.locateAnnotation(r)
+								if o.Locate != nil {
+									o.Locate(r)
+								}
+							})
 						}
 						id := a.ID
 						proposalAction(c, "remove", "移除批注", !s.canDecide(), Quiet, func() { s.Remove(id) })
@@ -302,9 +319,8 @@ func proposalSend(s *ProposalState, o ProposalOptions, i ProposalIntent) {
 // ProposalReader builds an inline C-area panel, not another dialog. The host
 // owns single-panel routing/available space and keeps this subtree keyed while
 // temporarily hidden. Expanded is a presentation intent for that host layout.
-// Native Markdown selection/copy is available; source-range selection, persistent
-// marks and exact-range scrolling require the shared reader extension documented
-// in docs/proposal.md and are not simulated here.
+// Retain keyed subtrees while hidden. The explicit mila_enhanced build adds
+// native source mapping and selection restoration; ordinary builds keep reading.
 func ProposalReader(c *ui.Context, s *ProposalState, o ProposalOptions) ui.Element {
 	w, _ := c.Size()
 	return ui.Column(c).Fill().MinWidth(0).Children(func() {
@@ -319,20 +335,7 @@ func ProposalReader(c *ui.Context, s *ProposalState, o ProposalOptions) ui.Eleme
 			}
 			proposalAction(c, "proposal-reader-edit", "查看意见", false, Quiet, func() { s.Editing = true; s.Open = false })
 		})
-		c.Key("proposal-rendered")
-		ui.Scroll(c).Hidden(s.Raw).TrackScroll(&s.Scroll).Grow(1).MinHeight(0).FillWidth().Padding(SpaceControl).Children(func() {
-			if s.document.Markdown == "" {
-				ui.Text(c, "尚无方案正文")
-			} else {
-				// Links always return to the host; no implicit OS URL opening.
-				s.md.OnLink = func(url string) {
-					if o.OpenLink != nil {
-						o.OpenLink(s.document, url)
-					}
-				}
-				markdown.View(c, s.document.Markdown, &s.md)
-			}
-		})
+		proposalRendered(c, s, o)
 		c.Key("proposal-source")
 		ui.Column(c).Hidden(!s.Raw).FillWidth().MinWidth(0).Children(func() { RawBlock(c, s.document.Markdown, &s.RawScroll, 360) })
 	})

@@ -44,7 +44,7 @@ func ReadingMarkdown() markdown.Options {
 		CodeBlock: func(c *ui.Context, b *markdown.CodeBlockView) {
 			ui.Column(c).MinWidth(0).Gap(SpaceInline).Children(func() {
 				if b.Language != "" {
-					ui.Text(c, b.Language).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, b.Language).Unselectable().FontSize(FontCaption).TextColor(c.Theme().TextMuted)
 				}
 				b.Body(c)
 			})

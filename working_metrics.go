@@ -57,6 +57,7 @@ type MetricStripOptions struct {
 	Metrics []Metric
 	IDs     []string
 	Scroll  *ui.ScrollState
+	sweep   bool
 }
 
 func selectedMetrics(metrics []Metric, ids []string) []Metric {
@@ -78,7 +79,7 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 	return ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(36).Grow(1).MinWidth(0).Gap(SpaceInline).AlignItems(ui.Center).Children(func() {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			c.Key(m.ID)
-			ui.Text(c, m.summary()).SingleLine().Shrink(0).MinWidth(112).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			motionText(c, m.summary(), o.sweep).SingleLine().Shrink(0).MinWidth(112).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 		}
 	})
 }
@@ -137,11 +138,13 @@ func metricsDetailButton(c *ui.Context, open *bool) ui.Element {
 // Working content/focus while retaining geometry. Host actions belong outside
 // this slot and remain usable after stopping. Status must describe real facts;
 // disconnected/inactive consumers supply truthful stale wording and values.
-// Text is static: MyGo 0.8.3 has no shared text-shimmer primitive.
+// Activity uses a shared native text-only sweep; values remain caller facts.
 type WorkingBarOptions struct {
 	MetricsOptions
 	Visible bool
 	Status  string
+	// AnimateActivity is true only for connected, active, genuinely working rounds.
+	AnimateActivity bool
 }
 
 // WorkingBar keeps status, the scrolling metrics and fixed detail in one row.
@@ -156,14 +159,15 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		if !o.Visible || o.Slot != o.Snapshot.Ref {
 			return
 		}
-		ui.Text(c, o.Status).Width(92).Shrink(0).SingleLine().FontSize(FontCaption).Role(ui.RoleStatus)
+		sweep := o.AnimateActivity && c.WindowActive() && !o.Snapshot.Terminal && !c.Preferences().ReduceMotion
+		motionText(c, o.Status, sweep).Width(92).Shrink(0).SingleLine().FontSize(FontCaption).Role(ui.RoleStatus)
 		ids := o.IDs
 		if ids == nil {
 			ids = []string{"elapsed", "total", "speed"}
 		}
 		c.Key(o.Snapshot.Ref)
 		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll})
+			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, sweep: sweep})
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})

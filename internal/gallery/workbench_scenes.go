@@ -132,7 +132,7 @@ func (d *WorkbenchScenesDemo) conversation(c *ui.Context) {
 						action(c, "wb-reading-"+mode.label, mode.label, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { original.History.Flow.Flows[0].SetMode(mode.value) })
 					}
 				})
-				mila.MessageHistoryPane(c, original.History.State, func() { mila.MessageFlow(c, original.History.Flow.Flows[0], d.Reading) })
+				d.integratedHistory(c, original)
 				if i == d.Current && !d.Home && !original.CLI {
 					mila.LatestButton(c, original.History.State, nil, func(r mila.HistoryRequest) {
 						original.History.request(r)
