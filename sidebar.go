@@ -83,11 +83,18 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 		}
 		for _, group := range o.Groups {
 			c.Key(group.ID)
-			ui.SidebarSection(c, group.Label, group.Open, func() {
-				for _, entry := range group.Entries {
-					item(entry, true)
-				}
-			}).Gap(SpaceMicro).Margin(SpaceSection, 0, 0)
+			// Pinned MyGo section labels use Theme.FontSize - 1. Scope that
+			// theme to the section: its heading is 16, while item sets 14.
+			sectionTheme := *t
+			sectionTheme.FontSize = 17
+			sectionTheme.TextMuted = t.Text
+			ui.Themed(c, &sectionTheme).FillWidth().MinWidth(0).Shrink(0).Background(ui.Transparent).Children(func() {
+				ui.SidebarSection(c, group.Label, group.Open, func() {
+					for _, entry := range group.Entries {
+						item(entry, true)
+					}
+				}).Gap(SpaceMicro).Margin(SpaceSection, 0, 0)
+			})
 		}
 	}).Label(o.Label).Background(t.Background).MinWidth(0).Padding(20, 12).Gap(SpaceMicro)
 	if o.Select != nil {
