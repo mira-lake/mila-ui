@@ -1,0 +1,142 @@
+package gallery
+
+import (
+	"fmt"
+	"strings"
+
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func inputOptionCode(id string, d *inputExample) string {
+	o := inputOptions(id, d)
+	var b strings.Builder
+	b.WriteString("mila.InputOptions{\n")
+	fmt.Fprintf(&b, "    Label: %q, Placeholder: %q,\n", o.Label, o.Placeholder)
+	if o.Prefix != "" {
+		fmt.Fprintf(&b, "    Prefix: %q,\n", o.Prefix)
+	}
+	if o.Suffix != "" {
+		fmt.Fprintf(&b, "    Suffix: %q,\n", o.Suffix)
+	}
+	if o.Icon != nil {
+		b.WriteString("    Icon: icons.Search(),\n")
+	}
+	if o.EndIcon != nil {
+		b.WriteString("    EndIcon: icons.Mail(),\n")
+	}
+	switch o.Appearance {
+	case mila.InputFilled:
+		b.WriteString("    Appearance: mila.InputFilled,\n")
+	case mila.InputUnderlined:
+		b.WriteString("    Appearance: mila.InputUnderlined,\n")
+	}
+	if id == "custom-edge" {
+		b.WriteString("    BorderColor: &edge,\n")
+	}
+	if o.Password {
+		b.WriteString("    Password: true,\n")
+	}
+	if o.Reveal != nil {
+		b.WriteString("    Reveal: &visible,\n")
+	}
+	fmt.Fprintf(&b, "    Disabled: %t, ReadOnly: %t, Invalid: %t,\n", o.Disabled, o.ReadOnly, o.Invalid)
+	b.WriteString("}")
+	return b.String()
+}
+
+func inputCode(id string, d *inputExample) string {
+	options := inputOptionCode(id, d)
+	prefix := "// value and flags belong to the retained host model.\nc.Key(\"" + id + "\")\n"
+	switch id {
+	case "segments":
+		return fmt.Sprintf(`// area and phone are independent persistent strings.
+c.Key("phone-group")
+mila.InputGroup(c, "联系电话", []mila.InputSegment{
+    {ID: "area", Value: &area, Width: 88, Options: mila.InputOptions{
+        Label: "区号", Placeholder: "区号", Disabled: %t, ReadOnly: %t, Invalid: %t,
+    }},
+    {ID: "phone", Value: &phone, Options: mila.InputOptions{
+        Label: "电话号码", Placeholder: "电话号码", Disabled: %t, ReadOnly: %t, Invalid: %t,
+    }},
+})`, d.Disabled, d.ReadOnly, d.Invalid, d.Disabled, d.ReadOnly, d.Invalid)
+	case "select":
+		return prefix + `mila.SelectInput(c, &province, []string{"浙江", "江苏", "上海"}, &address,
+    mila.SelectInputOptions{SelectLabel: "省份", Input: ` + options + `})`
+	case "action-text", "action-prefix", "loading-icon", "loading-text":
+		action, iconOnly, progress := "提交", false, false
+		icon := ""
+		variant := "mila.Primary"
+		if id == "action-prefix" || id == "loading-icon" {
+			action, iconOnly, icon = "搜索", true, "    Icon: icons.Search(),\n"
+		}
+		if id == "loading-text" {
+			action = "搜索"
+		}
+		if id == "loading-icon" || id == "loading-text" {
+			progress = true
+		}
+		if id == "action-prefix" {
+			variant = "mila.Neutral"
+		}
+		return prefix + fmt.Sprintf(`mila.ActionInput(c, &value, mila.ActionInputOptions{
+    Input: %s,
+    Action: %q, Variant: %s,
+%s    IconOnly: %t, Progress: %t, Busy: busy,
+    Submit: start, // func(string): owns the submitted snapshot and real work
+})`, options, action, variant, icon, iconOnly, progress)
+	case "code-digits", "code-uppercase":
+		label := "数字验证码"
+		if id == "code-uppercase" {
+			label = "字母数字验证码"
+		}
+		return fmt.Sprintf(`// Initialize once outside the view: code := mila.NewCodeInput(6).
+c.Key("verification-code")
+mila.CodeInput(c, code, mila.CodeInputOptions{
+    Label: %q, Uppercase: %t,
+    Disabled: %t, ReadOnly: %t,
+})
+// code.Complete() checks slots; code.Value() reads current text.
+// Completion does not perform verification or submit automatically.`, label, id == "code-uppercase", d.Disabled, d.ReadOnly)
+	case "number", "decimal":
+		lo, hi, step, label := "0", "10", "1", "数量"
+		if id == "decimal" {
+			lo, hi, step, label = "0.00", "100.00", "0.05", "精确金额"
+		}
+		return prefix + fmt.Sprintf(`mila.DecimalInput(c, &value, mila.DecimalInputOptions{
+    Label: %q, Min: %q, Max: %q, Step: %q, Disabled: %t,
+})`, label, lo, hi, step, d.Disabled)
+	case "label-help":
+		errorText := ""
+		if d.Invalid {
+			errorText = "请核对项目名称。"
+		}
+		return prefix + fmt.Sprintf(`mila.SettingRow(c, mila.FieldOptions{
+    Label: "项目名称", Help: "使用便于辨认的名称。", Error: %q, Stacked: true,
+}, func() ui.Element {
+    return mila.Input(c, &value, %s)
+})`, errorText, options)
+	case "tooltip":
+		return prefix + `mila.Input(c, &value, ` + options + `).Tooltip("编号可以包含数字和字母。")`
+	case "password", "password-disabled":
+		return prefix + `mila.PasswordInput(c, &value, ` + options + `)`
+	case "password-outside":
+		return prefix + `ui.Row(c).FillWidth().Gap(8).Children(func() {
+    ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+        mila.Input(c, &value, ` + options + `)
+    })
+    label := "显示"
+    if visible { label = "隐藏" }
+    mila.Button(c, label, mila.ButtonOptions{
+        Style: mila.ButtonStyle{Disabled: disabled},
+    }).OnClick(func() { visible = !visible })
+}) // The next build's Password flag follows visible; editor identity is stable.`
+	case "custom-edge":
+		return "edge := mila.Colors(c.Theme().Dark).Brand.Alpha(.6)\n" + prefix + `mila.Input(c, &value, ` + options + `)`
+	case "textarea":
+		return prefix + fmt.Sprintf(`mila.StyleInput(c, ui.TextArea(c, &value)).Height(100).
+    Label("多行正文").Placeholder("写下多行内容…").
+    Disabled(%t).ReadOnly(%t).Invalid(%t)`, d.Disabled, d.ReadOnly, d.Invalid)
+	default:
+		return prefix + `mila.Input(c, &value, ` + options + `)`
+	}
+}

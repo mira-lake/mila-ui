@@ -3,6 +3,8 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/inputs.md": `c.Key("name")
+mila.Input(c, &name, mila.InputOptions{Label: "Name", Placeholder: "Project name"})`,
 	"docs/sidebar.md": `// Persistent host state: selected string; basicOpen and buttonsOpen bools.
 mila.Sidebar(c, &selected, mila.SidebarOptions{
     Label: "Components",

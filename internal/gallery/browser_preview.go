@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if !e.Legacy && e.Doc == "docs/inputs.md" {
+		s.inputPreview(c, e)
+		return
+	}
 	if !e.Legacy && e.NavigationModule == "按钮" {
 		s.buttonFamilyPreview(c, e.ID)
 		return

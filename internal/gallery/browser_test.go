@@ -305,6 +305,7 @@ func TestBrowserResizeRetainsCatalogAndDraft(t *testing.T) {
 	s.Mode = "catalog"
 	// Keep the input preview in view while retaining enough results to scroll.
 	s.Query = "输入与选择"
+	s.Category = pendingGroup
 	tt := ui.NewTester(s.View, 1440, 900)
 	mustClick(t, tt, "预览项目名称")
 	tt.Type("目录里的当前稿")

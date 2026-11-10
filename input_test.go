@@ -1,0 +1,247 @@
+package mila_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
+
+func TestInputDecorationsDoNotChangeDraftAndRetainNativeUndo(t *testing.T) {
+	value := ""
+	icon := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		ui.Column(c).Width(330).Children(func() {
+			c.Key("amount")
+			o := mila.InputOptions{Label: "Amount", Prefix: "¥", Suffix: "RMB", Placeholder: "Enter amount"}
+			if icon {
+				o.Icon = icons.Search()
+			}
+			mila.Input(c, &value, o)
+		})
+	}, 390, 200)
+	if value != "" {
+		t.Fatal("placeholder or decorations became a value")
+	}
+	if err := tt.Click("Amount"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("12.50")
+	if value != "12.50" {
+		t.Fatalf("decorated value=%q", value)
+	}
+	icon = false
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if value == "12.50" {
+		t.Fatal("decoration change replaced native undo state")
+	}
+}
+
+func TestActionInputCapturesCurrentValueAndBusyKeepsNewDraft(t *testing.T) {
+	value := "first"
+	busy := false
+	var sent []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(330).Children(func() {
+			c.Key("search")
+			mila.ActionInput(c, &value, mila.ActionInputOptions{Input: mila.InputOptions{Label: "Query", Prefix: "https://"}, Action: "Search", Icon: icons.Search(), Progress: true, Busy: busy, Submit: func(s string) { sent = append(sent, s); busy = true }})
+		})
+	}, 390, 200)
+	if err := tt.Click("Query"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(sent) != 1 || sent[0] != "first" || !busy {
+		t.Fatal("Enter did not submit current draft once")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("second")
+	_ = tt.Click("Search")
+	tt.Key(0, ui.KeyEnter)
+	if value != "second" || len(sent) != 1 {
+		t.Fatal("busy action erased editing or submitted again")
+	}
+	busy = false
+	tt.Frame()
+	if err := tt.Click("Search"); err != nil {
+		t.Fatal(err)
+	}
+	if len(sent) != 2 || sent[1] != "second" {
+		t.Fatal("button and Enter do not share value ownership")
+	}
+}
+
+func TestPasswordRevealPreservesValueAndNativeEditor(t *testing.T) {
+	value := "local-example"
+	visible := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(300).Children(func() {
+			c.Key("password")
+			mila.PasswordInput(c, &value, mila.InputOptions{Label: "Password", Reveal: &visible})
+		})
+	}, 390, 200)
+	before, _ := tt.Access("Password")
+	if !before.Password {
+		t.Fatal("not masked initially")
+	}
+	if err := tt.Click("显示密码"); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := tt.Access("Password")
+	if !visible || after.Password || value != "local-example" || before.Bounds.W != after.Bounds.W {
+		t.Fatal("reveal changed value or geometry")
+	}
+	if err := tt.Click("隐藏密码"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Password"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Ctrl, ui.KeyC)
+	if tt.Clipboard() == value {
+		t.Fatal("masked password was exposed through copy")
+	}
+}
+
+func TestCodeInputTypingPasteBackspaceAndNoAutomaticSubmit(t *testing.T) {
+	state := mila.NewCodeInput(6)
+	tt := ui.NewTester(func(c *ui.Context) { mila.CodeInput(c, state, mila.CodeInputOptions{Label: "Code", Uppercase: true}) }, 390, 150)
+	if err := tt.Click("Code第1位"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("a")
+	if state.Cells[0] != "A" || !tt.Focused("Code第2位") {
+		t.Fatal("typing did not normalize and advance")
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if state.Cells[0] != "" || !tt.Focused("Code第1位") {
+		t.Fatal("empty backspace did not clear and return")
+	}
+	if err := tt.Click("Code第3位"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetClipboard("ab-12 cd")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	if state.Value() != "AB12CD" || !state.Complete() {
+		t.Fatalf("full paste=%q", state.Value())
+	}
+	if !tt.Focused("Code第6位") {
+		t.Fatal("paste focus not on final slot")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if state.Value() != "AB12CD" {
+		t.Fatal("Enter changed a completed code")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("z")
+	if state.Cells[5] != "Z" {
+		t.Fatal("selected final slot could not be replaced")
+	}
+}
+
+func TestCodeInputRejectsInvalidPasteAndDisabledEditing(t *testing.T) {
+	state := mila.NewCodeInput(6)
+	disabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.CodeInput(c, state, mila.CodeInputOptions{Label: "Digits", Disabled: disabled})
+	}, 390, 150)
+	if err := tt.Click("Digits第1位"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetClipboard("12x456")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	if state.Value() != "" {
+		t.Fatal("invalid paste was silently partially accepted")
+	}
+	tt.SetClipboard("123456")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	disabled = true
+	tt.Frame()
+	tt.Type("9")
+	tt.Key(0, ui.KeyBackspace)
+	if state.Value() != "123456" {
+		t.Fatal("disabled code was edited")
+	}
+}
+
+func TestDecimalInputUsesExactNativeStepsAndBounds(t *testing.T) {
+	value := "0.10"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(240).Children(func() {
+			mila.DecimalInput(c, &value, mila.DecimalInputOptions{Label: "Price", Min: "0.00", Max: "0.30", Step: "0.10"})
+		})
+	}, 390, 200)
+	if err := tt.Click("Increase"); err != nil {
+		t.Fatal(err)
+	}
+	if value != "0.20" {
+		t.Fatalf("first step=%q", value)
+	}
+	if err := tt.Click("Increase"); err != nil {
+		t.Fatal(err)
+	}
+	_ = tt.Click("Increase")
+	if value != "0.30" {
+		t.Fatal("native maximum not respected")
+	}
+}
+
+func TestInputGroupAndSelectKeepIndependentValues(t *testing.T) {
+	area, phone, province, address := "0571", "12345678", "浙江", "西湖区"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(340).Gap(20).Children(func() {
+			c.Key("phone")
+			mila.InputGroup(c, "Phone", []mila.InputSegment{
+				{ID: "area", Value: &area, Width: 88, Options: mila.InputOptions{Label: "Area"}},
+				{ID: "number", Value: &phone, Options: mila.InputOptions{Label: "Phone number"}},
+			})
+			c.Key("address")
+			mila.SelectInput(c, &province, []string{"浙江", "江苏"}, &address, mila.SelectInputOptions{SelectLabel: "Province", Input: mila.InputOptions{Label: "Address"}})
+		})
+	}, 390, 300)
+	if err := tt.Click("Area"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("021")
+	if area != "021" || phone != "12345678" {
+		t.Fatal("editing one segment changed its neighbor")
+	}
+	if err := tt.Click("Province"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("江苏"); err != nil {
+		t.Fatal(err)
+	}
+	if province != "江苏" || address != "西湖区" {
+		t.Fatal("choice change replaced typed address")
+	}
+}
+
+func TestActionInputDoesNotSubmitWhileIMEComposes(t *testing.T) {
+	value := ""
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(320).Children(func() {
+			mila.ActionInput(c, &value, mila.ActionInputOptions{Input: mila.InputOptions{Label: "IME query"}, Action: "Go", Submit: func(string) { calls++ }})
+		})
+	}, 390, 200)
+	if err := tt.Click("IME query"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Compose("中文", 2)
+	tt.Key(0, ui.KeyEnter)
+	if calls != 0 {
+		t.Fatal("composition Enter submitted a job")
+	}
+	tt.Compose("", 0)
+	tt.Type("中文内容")
+	tt.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatal("normal Enter did not submit after composition")
+	}
+}
