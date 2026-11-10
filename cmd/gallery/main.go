@@ -8,9 +8,13 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 	"github.com/mira-lake/mila-ui/internal/gallery"
 	"log"
+	"runtime"
 )
 
+var previewVersion string
+
 func main() {
+	componentsOnly := flag.Bool("components-only", runtime.GOOS == "js", "show components without archived page assemblies")
 	width := flag.Int("width", 1280, "window width")
 	height := flag.Int("height", 900, "window height")
 	light := flag.Bool("light", false, "light theme")
@@ -21,6 +25,10 @@ func main() {
 	settings := flag.Bool("settings", false, "open complete N01–N20 settings")
 	flag.Parse()
 	s := gallery.New()
+	s.ComponentsOnly = *componentsOnly
+	if s.ComponentsOnly {
+		s.PreviewVersion = previewVersion
+	}
 	s.Mode = "catalog"
 	if *buttons || *page >= 0 {
 		s.Mode = ""

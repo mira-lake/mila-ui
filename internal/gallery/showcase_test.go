@@ -225,3 +225,37 @@ func TestShowcaseHiddenStandalonePreservesDraftWithoutSaving(t *testing.T) {
 		t.Fatal("hidden original receipt rejected")
 	}
 }
+
+func TestComponentsOnlyOmitsArchivedAssemblyRoutes(t *testing.T) {
+	for _, width := range []int{1280, 390} {
+		s := New()
+		s.ComponentsOnly = true
+		s.PreviewVersion = "preview-check"
+		s.Mode = "settings"
+		tt := ui.NewTester(s.View, width, 844)
+		tt.Frame()
+		if s.Mode != "catalog" {
+			t.Fatal("archived mode entered")
+		}
+		for _, label := range []string{"探索完整工作台", "浏览 N01—N20 设置", "返回工作台"} {
+			if _, ok := tt.Find(label); ok {
+				t.Fatalf("archived route visible: %s", label)
+			}
+		}
+		if _, ok := tt.Find("preview-check"); !ok {
+			t.Fatal("preview version absent")
+		}
+		tt.Click("搜索名称或用途")
+		tt.Type("按钮")
+		if err := tt.Click("按钮与动作组"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("主要动作"); err != nil {
+			t.Fatal(err)
+		}
+		if s.Count != 1 {
+			t.Fatal("component action unavailable")
+		}
+		s.Close()
+	}
+}

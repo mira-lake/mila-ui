@@ -9,6 +9,9 @@ import (
 
 // State holds only this window's local demonstration state.
 type State struct {
+	// ComponentsOnly omits the archived full-page assemblies from public previews.
+	ComponentsOnly  bool
+	PreviewVersion  string
 	FullSettings    *SettingsPagesDemo
 	Workbench       *WorkbenchScenesDemo
 	Mode            string

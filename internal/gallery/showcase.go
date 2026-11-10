@@ -93,6 +93,9 @@ func (s *State) View(c *ui.Context) {
 	if s.closed {
 		return
 	}
+	if s.ComponentsOnly && s.Mode != "" && s.Mode != "catalog" {
+		s.Mode = "catalog"
+	}
 	s.componentActivity(s.Mode == "")
 	if s.SettingsAppearance.Adopted && s.SettingsAppearance.Style != nil && s.Appearance != s.SettingsAppearance.Style {
 		s.AdoptAppearance(s.SettingsAppearance.Style)
@@ -114,8 +117,13 @@ func (s *State) View(c *ui.Context) {
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
 		ui.Row(c).Height(64).FillWidth().Padding(mila.SpaceControl).Gap(mila.SpaceInline).AlignItems(ui.Center).Children(func() {
 			action(c, "showcase-home", "mila / ui", mila.ButtonStyle{Variant: mila.Quiet}, func() { s.Mode = "catalog" })
-			action(c, "showcase-workbench", "工作台", mila.ButtonStyle{Variant: mila.Quiet}, func() { s.Mode = "workbench" })
-			action(c, "showcase-settings", "设置", mila.ButtonStyle{Variant: mila.Quiet}, func() { s.Mode = "settings" })
+			if !s.ComponentsOnly {
+				action(c, "showcase-workbench", "工作台", mila.ButtonStyle{Variant: mila.Quiet}, func() { s.Mode = "workbench" })
+				action(c, "showcase-settings", "设置", mila.ButtonStyle{Variant: mila.Quiet}, func() { s.Mode = "settings" })
+			}
+			if s.PreviewVersion != "" {
+				ui.Text(c, s.PreviewVersion).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+			}
 			themeLabel := "浅色主题"
 			if !s.Dark {
 				themeLabel = "深色主题"
@@ -157,12 +165,14 @@ func (s *State) View(c *ui.Context) {
 func (s *State) catalogView(c *ui.Context, width float32) {
 	p := mila.Colors(s.Dark)
 	ui.Text(c, "把界面，放回使用之中。").FontSize(mila.FontTitle).FontWeight(600)
-	text(c, "Mila UI · 85 个真实组件示例，一套原生工作台。", mila.FontSection, p.Secondary)
+	text(c, fmt.Sprintf("Mila UI · %d 个可操作组件示例。", PageCount()), mila.FontSection, p.Secondary)
 	text(c, "从用途寻找部件，在同一程序里体验交互、设置与阅读。全部数据为合成示例。", mila.FontBody, p.Tertiary)
-	mila.ActionGroup(c).Children(func() {
-		action(c, "catalog-workbench", "探索完整工作台", mila.ButtonStyle{Variant: mila.Primary}, func() { s.Mode = "workbench" })
-		action(c, "catalog-settings", "浏览 N01—N20 设置", mila.ButtonStyle{}, func() { s.Mode = "settings" })
-	})
+	if !s.ComponentsOnly {
+		mila.ActionGroup(c).Children(func() {
+			action(c, "catalog-workbench", "探索完整工作台", mila.ButtonStyle{Variant: mila.Primary}, func() { s.Mode = "workbench" })
+			action(c, "catalog-settings", "浏览 N01—N20 设置", mila.ButtonStyle{}, func() { s.Mode = "settings" })
+		})
+	}
 	c.Key("catalog-search")
 	mila.StyleInput(c, ui.TextInput(c, &s.Query)).Label("搜索名称或用途").Placeholder("例如：保存、Markdown、快捷键、终端").FillWidth()
 	categories := append([]string{"全部分类"}, catalogCategories...)
