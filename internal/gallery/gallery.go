@@ -199,6 +199,12 @@ func (s *State) componentView(c *ui.Context) {
 			if narrow {
 				pad = 20
 			}
+			viewportWidth := width
+			if !narrow {
+				viewportWidth -= 208
+			}
+			viewportWidth = componentViewportWidth(s.Page, viewportWidth, pad)
+			contentWidth := max(0, viewportWidth-2*pad)
 			c.Key(fmt.Sprint("page", s.Page))
 			var container ui.Element
 			if (s.Page < 24 || s.Page >= 26) && s.Page != 44 && s.Page != 45 && s.Page != 48 && s.Page != 51 && s.Page != 52 && (s.Page < 58 || (s.Page >= 62 && s.Page <= 64)) {
@@ -206,12 +212,10 @@ func (s *State) componentView(c *ui.Context) {
 			} else {
 				container = ui.Column(c).Grow(1).MinWidth(0).MinHeight(0)
 			}
+			container.MaxWidth(viewportWidth)
 			container.Children(func() {
 				if (s.Page >= 58 && s.Page <= 61) || s.Page >= 65 {
-					available := width - 208 - 2*pad
-					if narrow {
-						available = width - 2*pad
-					}
+					available := contentWidth
 					ui.Column(c).Fill().Padding(pad).Children(func() {
 						switch s.Page {
 						case 58:
@@ -307,11 +311,7 @@ func (s *State) componentView(c *ui.Context) {
 					return
 				}
 				if s.Page >= 24 && s.Page <= 25 {
-					available := width - 208
-					if narrow {
-						available = width
-					}
-					s.settings(c, available, narrow)
+					s.settings(c, viewportWidth, narrow)
 					return
 				}
 				if s.Page == 62 {
@@ -362,7 +362,7 @@ func (s *State) componentView(c *ui.Context) {
 					s.archive(c)
 					s.export(c)
 				} else if s.Page == 33 {
-					s.preparation(c, width < 1000)
+					s.preparation(c, contentWidth < 720)
 				} else if s.Page == 32 {
 					s.directory(c)
 				} else if s.Page == 31 {
@@ -376,7 +376,7 @@ func (s *State) componentView(c *ui.Context) {
 				} else if s.Page == 1 {
 					s.buttons(c)
 				} else if s.Page < 5 {
-					s.fields(c, narrow)
+					s.fields(c, contentWidth < 640)
 				} else if s.Page < 9 {
 					s.navigation(c)
 				} else if s.Page >= 20 {
