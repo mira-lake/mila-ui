@@ -7,6 +7,8 @@ import (
 	"github.com/mira-lake/mila-ui/icons"
 )
 
+const statusIndicatorSize float32 = 24
+
 // StatusState is a caller-supplied fact, not a selection or an execution command.
 // Zero and unrecognized values display an unknown state, never completion.
 type StatusState uint8
@@ -61,7 +63,7 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 	row.Children(func() {
 		// The 24-DIP marker keeps every phase aligned with ordinary body text.
 		c.Key("marker")
-		marker := ui.Box(c).Size(24, 24).Shrink(0).Radius(12).Center().Background(color.Alpha(.14)).AccessHidden(true)
+		marker := ui.Box(c).Size(statusIndicatorSize, statusIndicatorSize).Shrink(0).Radius(statusIndicatorSize / 2).Center().Background(color.Alpha(.14)).AccessHidden(true)
 		target := float32(0)
 		if o.State == StatusDone {
 			target = 1

@@ -1681,5 +1681,138 @@
   "indicatorPreview": "任务已完成",
   "@indicatorPreview": {
     "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
+  },
+  "catalog_task_checklist_name": "任务清单组合",
+  "@catalog_task_checklist_name": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "catalog_task_checklist_purpose": "把状态标记、任务文字、说明与行操作放进一份清晰的任务清单。",
+  "@catalog_task_checklist_purpose": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistTitle": "界面整理清单",
+  "@checklistTitle": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistDescription": "让状态、说明和行操作保持清楚的层级。",
+  "@checklistDescription": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistNarrowTitle": "当前待办",
+  "@checklistNarrowTitle": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistTaskcopy": "核对文案与图标",
+  "@checklistTaskcopy": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistTasklayout": "检查窄屏布局",
+  "@checklistTasklayout": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistTaskfeedback": "核对保存反馈",
+  "@checklistTaskfeedback": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistTaskspacing": "回看整体间距",
+  "@checklistTaskspacing": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistDetailcopy": "按钮名称与图标含义已对齐。",
+  "@checklistDetailcopy": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistDetaillayout": "确认说明换行后，图标与操作仍然对齐。",
+  "@checklistDetaillayout": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistDetailfeedback": "示例检查未通过，需要补齐错误提示。",
+  "@checklistDetailfeedback": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistDetailspacing": "等待本轮排版调整。",
+  "@checklistDetailspacing": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistLongTask": "检查任务标题和说明在窄容器内换行后的对齐",
+  "@checklistLongTask": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistView": "查看",
+  "@checklistView": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistStandardTitle": "标准任务清单",
+  "@checklistStandardTitle": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistStandardDescription": "四个本地示例展示不同状态；切换设置看说明和行操作如何排布。更新按钮只改变“检查窄屏布局”这一项，不执行真实任务。",
+  "@checklistStandardDescription": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistNarrowExample": "窄容器清单",
+  "@checklistNarrowExample": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistNarrowDescription": "在较窄空间中使用同一组合，长标题自动换行。这里的状态和设置与上方示例独立。",
+  "@checklistNarrowDescription": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistControl": "{control}：{example}",
+  "@checklistControl": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples.",
+    "placeholders": {
+      "control": {
+        "type": "String"
+      },
+      "example": {
+        "type": "String"
+      }
+    }
+  },
+  "checklistShowDetails": "显示说明",
+  "@checklistShowDetails": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistShowActions": "显示行操作",
+  "@checklistShowActions": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistReduced": "减少动效",
+  "@checklistReduced": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistMarkDone": "标记当前项完成",
+  "@checklistMarkDone": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistMarkRunning": "恢复处理中",
+  "@checklistMarkRunning": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistReverse": "反转顺序",
+  "@checklistReverse": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistReset": "重置状态",
+  "@checklistReset": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistFeedback": "本地示例收到“{task}”的查看意图；任务状态未改变。",
+  "@checklistFeedback": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples.",
+    "placeholders": {
+      "task": {
+        "type": "String"
+      }
+    }
+  },
+  "checklistContract": "清单条目、顺序、状态和操作能力归调用方。摘要只数当前传入条目中已完成的个数；不代表服务总量或任务百分比。状态标记不可点击，行按钮只传出原条目 ID 的意图；动画和查看不会执行、重试或完成任务。这里是小型清单组合，不是派工历史列表、Todo 工具或删除／改名业务。",
+  "@checklistContract": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "checklistPreviewTitle": "本次任务",
+  "@checklistPreviewTitle": {
+    "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
   }
 }

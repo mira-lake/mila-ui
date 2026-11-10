@@ -173,4 +173,5 @@ var catalogEntries = []CatalogEntry{
 	inputCatalogEntry(111, "textarea-fixed", galleryText("zh-Hans", "catalog_textarea_fixed_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_fixed_purpose")),
 	inputCatalogEntry(112, "textarea-auto", galleryText("zh-Hans", "catalog_textarea_auto_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_auto_purpose")),
 	statusIndicatorCatalogEntry(),
+	checklistCatalogEntry(),
 }

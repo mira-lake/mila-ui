@@ -3343,3 +3343,245 @@ func IndicatorPreview() string { return In(i18n.Locale()).IndicatorPreview() }
 func (msgs Messages) IndicatorPreview() string {
 	return Catalog.Format(msgs.locale, "indicatorPreview", nil)
 }
+
+// CatalogTaskChecklistName returns a localized message.
+func CatalogTaskChecklistName() string { return In(i18n.Locale()).CatalogTaskChecklistName() }
+
+// CatalogTaskChecklistName returns a localized message.
+func (msgs Messages) CatalogTaskChecklistName() string {
+	return Catalog.Format(msgs.locale, "catalog_task_checklist_name", nil)
+}
+
+// CatalogTaskChecklistPurpose returns a localized message.
+func CatalogTaskChecklistPurpose() string { return In(i18n.Locale()).CatalogTaskChecklistPurpose() }
+
+// CatalogTaskChecklistPurpose returns a localized message.
+func (msgs Messages) CatalogTaskChecklistPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_task_checklist_purpose", nil)
+}
+
+// ChecklistTitle returns a localized message.
+func ChecklistTitle() string { return In(i18n.Locale()).ChecklistTitle() }
+
+// ChecklistTitle returns a localized message.
+func (msgs Messages) ChecklistTitle() string {
+	return Catalog.Format(msgs.locale, "checklistTitle", nil)
+}
+
+// ChecklistDescription returns a localized message.
+func ChecklistDescription() string { return In(i18n.Locale()).ChecklistDescription() }
+
+// ChecklistDescription returns a localized message.
+func (msgs Messages) ChecklistDescription() string {
+	return Catalog.Format(msgs.locale, "checklistDescription", nil)
+}
+
+// ChecklistNarrowTitle returns a localized message.
+func ChecklistNarrowTitle() string { return In(i18n.Locale()).ChecklistNarrowTitle() }
+
+// ChecklistNarrowTitle returns a localized message.
+func (msgs Messages) ChecklistNarrowTitle() string {
+	return Catalog.Format(msgs.locale, "checklistNarrowTitle", nil)
+}
+
+// ChecklistTaskcopy returns a localized message.
+func ChecklistTaskcopy() string { return In(i18n.Locale()).ChecklistTaskcopy() }
+
+// ChecklistTaskcopy returns a localized message.
+func (msgs Messages) ChecklistTaskcopy() string {
+	return Catalog.Format(msgs.locale, "checklistTaskcopy", nil)
+}
+
+// ChecklistTasklayout returns a localized message.
+func ChecklistTasklayout() string { return In(i18n.Locale()).ChecklistTasklayout() }
+
+// ChecklistTasklayout returns a localized message.
+func (msgs Messages) ChecklistTasklayout() string {
+	return Catalog.Format(msgs.locale, "checklistTasklayout", nil)
+}
+
+// ChecklistTaskfeedback returns a localized message.
+func ChecklistTaskfeedback() string { return In(i18n.Locale()).ChecklistTaskfeedback() }
+
+// ChecklistTaskfeedback returns a localized message.
+func (msgs Messages) ChecklistTaskfeedback() string {
+	return Catalog.Format(msgs.locale, "checklistTaskfeedback", nil)
+}
+
+// ChecklistTaskspacing returns a localized message.
+func ChecklistTaskspacing() string { return In(i18n.Locale()).ChecklistTaskspacing() }
+
+// ChecklistTaskspacing returns a localized message.
+func (msgs Messages) ChecklistTaskspacing() string {
+	return Catalog.Format(msgs.locale, "checklistTaskspacing", nil)
+}
+
+// ChecklistDetailcopy returns a localized message.
+func ChecklistDetailcopy() string { return In(i18n.Locale()).ChecklistDetailcopy() }
+
+// ChecklistDetailcopy returns a localized message.
+func (msgs Messages) ChecklistDetailcopy() string {
+	return Catalog.Format(msgs.locale, "checklistDetailcopy", nil)
+}
+
+// ChecklistDetaillayout returns a localized message.
+func ChecklistDetaillayout() string { return In(i18n.Locale()).ChecklistDetaillayout() }
+
+// ChecklistDetaillayout returns a localized message.
+func (msgs Messages) ChecklistDetaillayout() string {
+	return Catalog.Format(msgs.locale, "checklistDetaillayout", nil)
+}
+
+// ChecklistDetailfeedback returns a localized message.
+func ChecklistDetailfeedback() string { return In(i18n.Locale()).ChecklistDetailfeedback() }
+
+// ChecklistDetailfeedback returns a localized message.
+func (msgs Messages) ChecklistDetailfeedback() string {
+	return Catalog.Format(msgs.locale, "checklistDetailfeedback", nil)
+}
+
+// ChecklistDetailspacing returns a localized message.
+func ChecklistDetailspacing() string { return In(i18n.Locale()).ChecklistDetailspacing() }
+
+// ChecklistDetailspacing returns a localized message.
+func (msgs Messages) ChecklistDetailspacing() string {
+	return Catalog.Format(msgs.locale, "checklistDetailspacing", nil)
+}
+
+// ChecklistLongTask returns a localized message.
+func ChecklistLongTask() string { return In(i18n.Locale()).ChecklistLongTask() }
+
+// ChecklistLongTask returns a localized message.
+func (msgs Messages) ChecklistLongTask() string {
+	return Catalog.Format(msgs.locale, "checklistLongTask", nil)
+}
+
+// ChecklistView returns a localized message.
+func ChecklistView() string { return In(i18n.Locale()).ChecklistView() }
+
+// ChecklistView returns a localized message.
+func (msgs Messages) ChecklistView() string {
+	return Catalog.Format(msgs.locale, "checklistView", nil)
+}
+
+// ChecklistStandardTitle returns a localized message.
+func ChecklistStandardTitle() string { return In(i18n.Locale()).ChecklistStandardTitle() }
+
+// ChecklistStandardTitle returns a localized message.
+func (msgs Messages) ChecklistStandardTitle() string {
+	return Catalog.Format(msgs.locale, "checklistStandardTitle", nil)
+}
+
+// ChecklistStandardDescription returns a localized message.
+func ChecklistStandardDescription() string { return In(i18n.Locale()).ChecklistStandardDescription() }
+
+// ChecklistStandardDescription returns a localized message.
+func (msgs Messages) ChecklistStandardDescription() string {
+	return Catalog.Format(msgs.locale, "checklistStandardDescription", nil)
+}
+
+// ChecklistNarrowExample returns a localized message.
+func ChecklistNarrowExample() string { return In(i18n.Locale()).ChecklistNarrowExample() }
+
+// ChecklistNarrowExample returns a localized message.
+func (msgs Messages) ChecklistNarrowExample() string {
+	return Catalog.Format(msgs.locale, "checklistNarrowExample", nil)
+}
+
+// ChecklistNarrowDescription returns a localized message.
+func ChecklistNarrowDescription() string { return In(i18n.Locale()).ChecklistNarrowDescription() }
+
+// ChecklistNarrowDescription returns a localized message.
+func (msgs Messages) ChecklistNarrowDescription() string {
+	return Catalog.Format(msgs.locale, "checklistNarrowDescription", nil)
+}
+
+// ChecklistControl returns a localized message.
+func ChecklistControl(control string, example string) string {
+	return In(i18n.Locale()).ChecklistControl(control, example)
+}
+
+// ChecklistControl returns a localized message.
+func (msgs Messages) ChecklistControl(control string, example string) string {
+	return Catalog.Format(msgs.locale, "checklistControl", map[string]any{"control": control, "example": example})
+}
+
+// ChecklistShowDetails returns a localized message.
+func ChecklistShowDetails() string { return In(i18n.Locale()).ChecklistShowDetails() }
+
+// ChecklistShowDetails returns a localized message.
+func (msgs Messages) ChecklistShowDetails() string {
+	return Catalog.Format(msgs.locale, "checklistShowDetails", nil)
+}
+
+// ChecklistShowActions returns a localized message.
+func ChecklistShowActions() string { return In(i18n.Locale()).ChecklistShowActions() }
+
+// ChecklistShowActions returns a localized message.
+func (msgs Messages) ChecklistShowActions() string {
+	return Catalog.Format(msgs.locale, "checklistShowActions", nil)
+}
+
+// ChecklistReduced returns a localized message.
+func ChecklistReduced() string { return In(i18n.Locale()).ChecklistReduced() }
+
+// ChecklistReduced returns a localized message.
+func (msgs Messages) ChecklistReduced() string {
+	return Catalog.Format(msgs.locale, "checklistReduced", nil)
+}
+
+// ChecklistMarkDone returns a localized message.
+func ChecklistMarkDone() string { return In(i18n.Locale()).ChecklistMarkDone() }
+
+// ChecklistMarkDone returns a localized message.
+func (msgs Messages) ChecklistMarkDone() string {
+	return Catalog.Format(msgs.locale, "checklistMarkDone", nil)
+}
+
+// ChecklistMarkRunning returns a localized message.
+func ChecklistMarkRunning() string { return In(i18n.Locale()).ChecklistMarkRunning() }
+
+// ChecklistMarkRunning returns a localized message.
+func (msgs Messages) ChecklistMarkRunning() string {
+	return Catalog.Format(msgs.locale, "checklistMarkRunning", nil)
+}
+
+// ChecklistReverse returns a localized message.
+func ChecklistReverse() string { return In(i18n.Locale()).ChecklistReverse() }
+
+// ChecklistReverse returns a localized message.
+func (msgs Messages) ChecklistReverse() string {
+	return Catalog.Format(msgs.locale, "checklistReverse", nil)
+}
+
+// ChecklistReset returns a localized message.
+func ChecklistReset() string { return In(i18n.Locale()).ChecklistReset() }
+
+// ChecklistReset returns a localized message.
+func (msgs Messages) ChecklistReset() string {
+	return Catalog.Format(msgs.locale, "checklistReset", nil)
+}
+
+// ChecklistFeedback returns a localized message.
+func ChecklistFeedback(task string) string { return In(i18n.Locale()).ChecklistFeedback(task) }
+
+// ChecklistFeedback returns a localized message.
+func (msgs Messages) ChecklistFeedback(task string) string {
+	return Catalog.Format(msgs.locale, "checklistFeedback", map[string]any{"task": task})
+}
+
+// ChecklistContract returns a localized message.
+func ChecklistContract() string { return In(i18n.Locale()).ChecklistContract() }
+
+// ChecklistContract returns a localized message.
+func (msgs Messages) ChecklistContract() string {
+	return Catalog.Format(msgs.locale, "checklistContract", nil)
+}
+
+// ChecklistPreviewTitle returns a localized message.
+func ChecklistPreviewTitle() string { return In(i18n.Locale()).ChecklistPreviewTitle() }
+
+// ChecklistPreviewTitle returns a localized message.
+func (msgs Messages) ChecklistPreviewTitle() string {
+	return Catalog.Format(msgs.locale, "checklistPreviewTitle", nil)
+}

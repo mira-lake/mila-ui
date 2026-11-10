@@ -76,5 +76,37 @@
         "type": "String"
       }
     }
+  },
+  "checklistLabel": "任务清单",
+  "@checklistLabel": {
+    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned."
+  },
+  "checklistSummary": "当前清单：{done} / {total} 已完成",
+  "@checklistSummary": {
+    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "checklistEmpty": "未提供清单条目",
+  "@checklistEmpty": {
+    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned."
+  },
+  "checklistAction": "{action}：{task}",
+  "@checklistAction": {
+    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "task": {
+        "type": "String"
+      }
+    }
   }
 }

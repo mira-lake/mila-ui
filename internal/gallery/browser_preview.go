@@ -43,6 +43,13 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if e.ID == "task-checklist" {
+		mila.TaskChecklist(c, mila.TaskChecklistOptions{Title: galleryText(c.Locale(), "checklistPreviewTitle"), Items: []mila.TaskChecklistItem{
+			{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: mila.StatusDone},
+			{ID: "second", Title: galleryText(c.Locale(), "checklistTaskspacing"), State: mila.StatusPending},
+		}})
+		return
+	}
 	if e.ID == "status-indicator" {
 		mila.StatusIndicator(c, mila.StatusIndicatorOptions{State: mila.StatusDone, Label: galleryText(c.Locale(), "indicatorPreview")})
 		return

@@ -3,6 +3,11 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/task-checklist.md": `c.Key(taskGroupWindowKey)
+mila.TaskChecklist(c, mila.TaskChecklistOptions{
+    Title: title, Items: currentItems, ShowSummary: true,
+    Action: inspectOriginalTask, // receives the original item ID
+})`,
 	"docs/status-indicator.md": `c.Key(taskWindowKey)
 mila.StatusIndicator(c, mila.StatusIndicatorOptions{
     State: currentState, // supplied by the host, never advanced by animation

@@ -10,5 +10,9 @@
   "indicatorRunning": "In progress",
   "indicatorDone": "Completed",
   "indicatorFailed": "Failed",
-  "indicatorAccessible": "{label}, {state}"
+  "indicatorAccessible": "{label}, {state}",
+  "checklistLabel": "Task checklist",
+  "checklistSummary": "This list: {done} of {total} completed",
+  "checklistEmpty": "No checklist items supplied",
+  "checklistAction": "{action}: {task}"
 }
