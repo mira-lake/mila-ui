@@ -46,6 +46,9 @@ func (s *TerminalSurface) SetTheme(t *ui.Theme) {
 type TerminalSurfaceOptions struct {
 	Ref                TerminalRef
 	Title, Unavailable string
+	// Header carries the owning panel's presentation actions. Title is the
+	// fallback when Header.Title is empty; input and connection actions stay below.
+	Header PanelHeaderOptions
 	// Actions capture the original Ref, never a current-tab lookup.
 	Fit, Reconnect, Release func(TerminalRef)
 }
@@ -58,7 +61,11 @@ func (s *TerminalSurface) View(c *ui.Context, o TerminalSurfaceOptions) ui.Eleme
 			ui.Text(c, "终端来源与原窗口不匹配").Role(ui.RoleStatus)
 			return
 		}
-		PanelHeader(c, PanelHeaderOptions{Title: o.Title})
+		header := o.Header
+		if header.Title == "" {
+			header.Title = o.Title
+		}
+		PanelHeader(c, header)
 		f := s.Session.Facts
 		ui.Column(c).FillWidth().MinWidth(0).Padding(SpaceControl).Gap(SpaceMicro).Children(func() {
 			ui.Text(c, o.Ref.CoreOrShell+" · "+o.Ref.Source+" · "+o.Ref.Version).FontWeight(600).Selectable()
@@ -97,7 +104,7 @@ func (s *TerminalSurface) View(c *ui.Context, o TerminalSurfaceOptions) ui.Eleme
 			ui.Text(c, o.Unavailable).Role(ui.RoleStatus)
 		default:
 			c.Key(s.Session.Ref)
-			terminal.View(c, s.term).Disabled(!s.Session.InputReady()).FillWidth().Grow(1).MinHeight(0).Label(o.Title)
+			terminal.View(c, s.term).Disabled(!s.Session.InputReady()).FillWidth().Grow(1).MinHeight(0).Label(header.Title)
 		}
 	})
 }
