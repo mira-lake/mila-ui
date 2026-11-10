@@ -35,7 +35,7 @@ type SidebarOptions struct {
 	Select func(string)
 }
 
-// Sidebar composes native MyGo sidebar sections and items with a relaxed
+// Sidebar composes native MyGo disclosure rows and sidebar items with a relaxed
 // navigation rhythm. MyGo owns scrolling, selection, pointer/keyboard focus and
 // disclosure arrows. If any entry has an icon, all entries reserve its column.
 // The returned element accepts the caller's width, height and scroll tracking;
@@ -56,11 +56,11 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 		}
 	}
 	scanIcons(o.Groups)
-	item := func(entry SidebarEntry, level int) {
+	item := func(entry SidebarEntry, level int, indent float32) {
 		c.Key(entry.ID)
 		row := ui.SidebarItem(c, entry.ID, nil, entry.Label).
 			Height(40).Padding(0, 8).FontSize(FontBody).Level(level)
-		start := float32(8)
+		start := indent + 8
 		if level > 1 {
 			start += 8
 		}
@@ -90,40 +90,40 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 			})
 		}
 	}
-	var sections func([]SidebarGroup, int)
-	sections = func(groups []SidebarGroup, depth int) {
+	var sections func([]SidebarGroup, int, float32)
+	sections = func(groups []SidebarGroup, depth int, ancestorIndent float32) {
 		for _, group := range groups {
 			c.Key(group.ID)
-			// Pinned MyGo section labels use Theme.FontSize - 1. Scope that
-			// theme to the section: its heading is 16, while item sets 14.
+			// Scope heading typography to the section: top-level text is 16,
+			// nested text is 15, while item sets 14.
 			sectionTheme := *t
 			sectionTheme.FontSize = 17
 			sectionTheme.TextMuted = t.Text
-			margin, indent := float32(SpaceSection), float32(0)
+			margin, indent := float32(SpaceSection), ancestorIndent
 			if depth > 0 {
 				sectionTheme.FontSize = 16
-				margin, indent = 12, 8
+				margin, indent = 12, indent+8
 			}
-			ui.Themed(c, &sectionTheme).FillWidth().MinWidth(0).Shrink(0).PaddingStart(indent).Background(ui.Transparent).Children(func() {
+			ui.Themed(c, &sectionTheme).FillWidth().MinWidth(0).Shrink(0).Background(ui.Transparent).Children(func() {
+				bodyIndent := indent
+				if group.Icon != nil {
+					bodyIndent += IconDefault + 8
+				}
 				body := func() {
 					for _, entry := range group.Entries {
-						item(entry, depth+2)
+						item(entry, depth+2, bodyIndent)
 					}
-					sections(group.Groups, depth+1)
+					sections(group.Groups, depth+1, bodyIndent)
 				}
-				if group.Icon != nil {
-					sidebarIconSection(c, group, depth, margin, body)
-				} else {
-					ui.SidebarSection(c, group.Label, group.Open, body).Gap(SpaceMicro).Margin(margin, 0, 0)
-				}
+				sidebarSection(c, group, depth, margin, indent, body)
 			})
 		}
 	}
 	root := ui.Sidebar(c, selected, func() {
 		for _, entry := range o.Items {
-			item(entry, 1)
+			item(entry, 1, 0)
 		}
-		sections(o.Groups, 0)
+		sections(o.Groups, 0, 0)
 	}).Label(o.Label).Background(t.Background).MinWidth(0).Padding(20, 12).Gap(SpaceMicro)
 	if o.Select != nil {
 		root.OnChange(func() { o.Select(*selected) })
@@ -133,7 +133,7 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 
 // Native disclosure owns input and binding; this only composes heading content.
 // The trigger is not an additional Tab stop in the sidebar's native list.
-func sidebarIconSection(c *ui.Context, group SidebarGroup, depth int, margin float32, body func()) {
+func sidebarSection(c *ui.Context, group SidebarGroup, depth int, margin, indent float32, body func()) {
 	t := c.Theme()
 	disclosure := ui.TreeBase(c)
 	disclosure.Root.Role(ui.RoleNone).TabStop(false).FocusGroup(0).FillWidth().MinWidth(0).Gap(SpaceMicro).Margin(margin, 0, 0).Children(func() {
@@ -153,13 +153,15 @@ func sidebarIconSection(c *ui.Context, group SidebarGroup, depth int, margin flo
 		} else {
 			header = ui.Row(c)
 		}
-		header.FillWidth().MinWidth(0).AlignItems(ui.Center).Padding(t.Space(1), t.Space(2)).Gap(8).
+		header.FillWidth().MinWidth(0).Height(40).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + indent).Gap(8).
 			Radius(t.Radius).Role(ui.RoleTreeItem).Level(depth + 1)
 		if header.Hovered() && group.Open != nil {
 			header.Background(t.SurfaceHover)
 		}
 		header.Children(func() {
-			ui.Icon(c, group.Icon).Size(IconDefault, IconDefault).TextColor(t.TextMuted).AccessHidden(true)
+			if group.Icon != nil {
+				ui.Icon(c, group.Icon).Size(IconDefault, IconDefault).TextColor(t.TextMuted).AccessHidden(true)
+			}
 			ui.Text(c, group.Label).FontSize(t.FontSize - 1).FontWeight(600).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
 			if group.Open != nil {
 				angle := -90 * (1 - progress)
@@ -173,7 +175,7 @@ func sidebarIconSection(c *ui.Context, group SidebarGroup, depth int, margin flo
 			}
 		})
 		if group.Open == nil || *group.Open {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceMicro).PaddingStart(IconDefault + 8).Children(body)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceMicro).Children(body)
 		}
 	})
 }

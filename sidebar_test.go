@@ -36,6 +36,12 @@ func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testi
 			if !ok {
 				t.Fatal("icon heading lost its accessible name")
 			}
+			for _, label := range []string{"Foundation", "Text button", "Icon button"} {
+				row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+				if !ok || row.Bounds.X != heading.Bounds.X || row.Bounds.W != heading.Bounds.W || row.Bounds.H != heading.Bounds.H {
+					t.Fatalf("row backgrounds have different bounds: %s=%v heading=%v", label, row.Bounds, heading.Bounds)
+				}
+			}
 			// Hit the decorative icon, not only the label beside it.
 			tt.ClickAt(heading.Bounds.X+16, heading.Bounds.Y+heading.Bounds.H/2)
 			if inner || !outer || selected != "text" || changes != 0 {
