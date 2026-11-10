@@ -165,6 +165,9 @@ func (s *State) browserGo(delta int) {
 
 func (s *State) browserView(c *ui.Context) {
 	w, h := c.Size()
+	// Keep navigation, the bounded example and its context adjacent. Spare
+	// monitor width belongs outside their shared workspace, not between them.
+	workspaceWidth := min(w, 216+exampleMeasure+48+288)
 	narrow := w < 900
 	wide := w >= 1200
 	b := &s.Browser
@@ -181,9 +184,9 @@ func (s *State) browserView(c *ui.Context) {
 	if len(b.History) == 0 {
 		b.History = []string{s.BrowserLocation()}
 	}
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		ui.Column(c).FillWidth().Height(toolbarHeight).Padding(10, 24).Gap(8).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).Fill().AlignItems(ui.Center).Background(c.Theme().Background).Children(func() {
+		ui.Column(c).FillWidth().Height(toolbarHeight).AlignItems(ui.Center).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			ui.Row(c).Width(workspaceWidth).Height(36).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "mila").FontSize(18).FontWeight(600).TextColor(mila.Colors(s.Dark).Brand)
 				if narrow {
 					action(c, "browser-home", "组件目录", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { b.NavigationOpen = true })
@@ -211,11 +214,11 @@ func (s *State) browserView(c *ui.Context) {
 				})
 			})
 		})
-		ui.Row(c).FillWidth().Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Width(workspaceWidth).Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
 			if !narrow {
 				s.browserNavigation(c)
 			}
-			available := w
+			available := workspaceWidth
 			if !narrow {
 				available -= 216
 			}
@@ -312,10 +315,10 @@ func (s *State) browserNavigationItems(c *ui.Context) {
 				action(c, fmt.Sprintf("expand-%d", gi), arrow, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.Browser.Expanded[group] = !s.Browser.Expanded[group] })
 				c.Key("group-filter")
 				variant := mila.Quiet
-				if s.Category == group {
+				if s.Mode == "catalog" && s.Category == group {
 					variant = mila.Primary
 				}
-				mila.StyleButton(c, ui.Button(c, group), mila.ButtonStyle{Variant: variant, Size: mila.Small}).Grow(1).Justify(ui.Start).OnClick(func() { s.expandGroup(group); s.browserNavigate(-1, group) })
+				mila.StyleButton(c, ui.Button(c, group), mila.ButtonStyle{Variant: variant, Size: mila.Small}).Grow(1).Justify(ui.Start).Selected(s.Mode == "catalog" && s.Category == group).OnClick(func() { s.expandGroup(group); s.browserNavigate(-1, group) })
 				ui.Text(c, strconv.Itoa(len(entries))).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			if s.Browser.Expanded[group] || s.Query != "" {

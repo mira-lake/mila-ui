@@ -83,3 +83,56 @@ func TestBrowserLayoutEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserUltrawideEvidence(t *testing.T) {
+	if os.Getenv("MILA_EVIDENCE") == "" {
+		t.Skip("explicit visual capture only")
+	}
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{1440, 1920, 2160, 2560, 390} {
+			s := New()
+			s.ComponentsOnly, s.Dark, s.Page = true, dark, 1
+			s.Category = browserGroups[0]
+			tt := ui.NewTester(s.View, width, 900)
+			shot(t, tt, fmt.Sprintf("wide-dark%v-%d", dark, width))
+			s.Close()
+		}
+	}
+}
+
+func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly, s.Page = true, 1
+	s.Category = browserGroups[0]
+	tt := ui.NewTester(s.View, 1920, 900)
+	var distance float32
+	for _, width := range []int{1920, 2160, 2560} {
+		tt.SetSize(width, 900)
+		tt.Frame()
+		example, ok := tt.Find("主要动作")
+		if !ok {
+			t.Fatal("example missing")
+		}
+		info, ok := tt.Find("当前组件")
+		if !ok {
+			t.Fatal("context missing")
+		}
+		if width == 1920 {
+			distance = info.X - example.X
+		} else if info.X-example.X != distance {
+			t.Fatal("surplus monitor width separated example from usage")
+		}
+		mustClick(t, tt, "主要动作")
+	}
+	group, _ := tt.AccessByRole(ui.RoleButton, browserGroups[0])
+	component, _ := tt.AccessByRole(ui.RoleButton, "按钮与动作组")
+	if group.Selected || group.Checked || !(component.Selected || component.Checked) {
+		t.Fatal("group and current component selection are ambiguous")
+	}
+	mustClick(t, tt, "返回目录")
+	group, _ = tt.AccessByRole(ui.RoleButton, browserGroups[0])
+	if s.Category != browserGroups[0] || !(group.Selected || group.Checked) || s.Count != 3 {
+		t.Fatal("overview lost the retained group filter or original example state")
+	}
+}
