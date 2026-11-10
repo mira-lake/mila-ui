@@ -144,5 +144,5 @@ var catalogEntries = []CatalogEntry{
 		ui.Scroll(c).Grow(1).MinHeight(0).FillWidth().TrackScroll(&s.Scroll[83]).Children(func() { s.CommandOutput.View(c) })
 	}},
 	{Legacy: true, ID: "terminal-session", Index: 84, Name: "同会话CLI与独立Shell", ShortName: "同会话CLI与独立Shell", Category: "阅读与媒体", Purpose: "区分同会话 CLI 与独立 Shell 的呈现。", Doc: "docs/terminal-session.md", Measure: MeasureWide, LivePreview: false, frame: insetFrame, render: func(s *State, c *ui.Context, d demoSize) { s.Terminal.View(c) }},
-	{Legacy: true, ID: "sidebar-navigation", Index: 85, Name: "分组侧栏", ShortName: "分组侧栏", Category: "导航与组织", Purpose: "按组浏览目的地，保持统一选中与原生键盘导航。", Doc: "docs/sidebar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.sidebar(c, d.ContentWidth) }},
+	{Legacy: false, ID: "sidebar-navigation", Index: 85, Name: "分组侧栏", ShortName: "分组侧栏", Category: "导航与组织", Purpose: "按组浏览目的地，保持统一选中与原生键盘导航。", Doc: "docs/sidebar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.sidebar(c, d.ContentWidth) }},
 }
