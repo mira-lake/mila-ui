@@ -76,7 +76,7 @@ func inputSpecs(kind string) []inputSpec {
 	case "input-code":
 		return []inputSpec{{"code-digits", "六位数字验证码", "逐格输入或粘贴完整验证码，填满后等待明确操作。"}, {"code-uppercase", "字母数字与大写格式", "接受字母数字，输入小写时转为大写，不执行登录或订阅请求。"}}
 	case "input-number":
-		return []inputSpec{{"number", "整数步进", "原生减／加按钮与上下键步进，示例范围为 0 到 10。"}, {"decimal", "精确小数步进", "直接复用原生精确十进制，步长 0.05，不以浮点数近似金额。"}}
+		return []inputSpec{{"number", "整数步进", "减／加操作收在同一个输入外框内，也可用上下键调整；范围为 0 到 10。"}, {"decimal", "精确小数步进", "同一内嵌布局，步长为 0.05；精确调整小数值。"}}
 	}
 	return nil
 }

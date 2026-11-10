@@ -245,3 +245,46 @@ func TestActionInputDoesNotSubmitWhileIMEComposes(t *testing.T) {
 		t.Fatal("normal Enter did not submit after composition")
 	}
 }
+
+func TestDecimalInputContainsNativeControlsInOneField(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		value := "5"
+		disabled := false
+		var handle ui.Handle
+		var frame ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			theme := mila.Theme(dark)
+			c.SetTheme(theme)
+			ui.Column(c).Width(240).Children(func() {
+				mila.DecimalInput(c, &value, mila.DecimalInputOptions{Label: "Quantity", Min: "0", Max: "10", Disabled: disabled}).Bind(&handle)
+				frame = handle.Bounds(c)
+				if c.Theme() != theme || theme.Border.A == 0 {
+					t.Fatal("numeric field changed the surrounding theme")
+				}
+			})
+		}, 390, 200)
+		tt.Frame()
+		if frame.H != mila.Medium.Height() {
+			t.Fatalf("missing enclosing input face: %+v", frame)
+		}
+		for _, label := range []string{"Decrease", "Increase"} {
+			button, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || button.Bounds.Y < frame.Y+3 || button.Bounds.Y+button.Bounds.H > frame.Y+frame.H-3 || button.Bounds.X < frame.X+3 || button.Bounds.X+button.Bounds.W > frame.X+frame.W-3 {
+				t.Fatalf("%s is outside the field's inset: field=%+v button=%+v", label, frame, button.Bounds)
+			}
+		}
+		if err := tt.Click("Quantity"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyUp)
+		if value != "6" {
+			t.Fatal("inset layout lost native keyboard stepping")
+		}
+		disabled = true
+		tt.Frame()
+		button, ok := tt.AccessByRole(ui.RoleButton, "Increase")
+		if !ok || !button.Disabled {
+			t.Fatal("disabled field left the inset action enabled")
+		}
+	}
+}
