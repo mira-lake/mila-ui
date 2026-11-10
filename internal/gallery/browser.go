@@ -178,7 +178,8 @@ func (s *State) browserView(c *ui.Context) {
 	w, h := c.Size()
 	// Keep navigation, the bounded example and its context adjacent. Spare
 	// monitor width belongs outside their shared workspace, not between them.
-	workspaceWidth := min(w, 216+exampleMeasure+48+288)
+	const navigationWidth = 232
+	workspaceWidth := min(w, navigationWidth+exampleMeasure+48+288)
 	narrow := w < 900
 	wide := w >= 1200
 	b := &s.Browser
@@ -224,11 +225,11 @@ func (s *State) browserView(c *ui.Context) {
 		})
 		ui.Row(c).Width(workspaceWidth).Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
 			if !narrow {
-				s.browserNavigation(c)
+				s.browserSidebar(c).Width(navigationWidth).HeightPercent(100).TrackScroll(&s.NavScroll).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5))
 			}
 			available := workspaceWidth
 			if !narrow {
-				available -= 216
+				available -= navigationWidth
 			}
 			if s.Mode == "" && wide {
 				available -= 288
@@ -301,10 +302,6 @@ func (s *State) browserCategoryControl(c *ui.Context) {
 			s.browserNavigate(-1, group)
 		})
 	})
-}
-
-func (s *State) browserNavigation(c *ui.Context) {
-	s.browserSidebar(c).Width(216).HeightPercent(100).TrackScroll(&s.NavScroll).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5))
 }
 
 // Both presentations use the same grouped index and original selection.

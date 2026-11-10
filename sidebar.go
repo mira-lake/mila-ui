@@ -3,6 +3,7 @@ package mila
 import "github.com/egoist/mygo/ui"
 
 // SidebarEntry is a navigation destination with a stable caller-owned identity.
+// Icon is optional and decorative; Label remains the accessible name.
 type SidebarEntry struct {
 	ID, Label string
 	Icon      *ui.SVG
@@ -26,27 +27,69 @@ type SidebarOptions struct {
 	Select func(string)
 }
 
-// Sidebar composes native MyGo sidebar sections and items. MyGo owns scrolling,
-// selection, pointer/keyboard focus and disclosure arrows. The returned element
-// accepts the caller's width, height and scroll tracking; do not retain it.
+// Sidebar composes native MyGo sidebar sections and items with a relaxed
+// navigation rhythm. MyGo owns scrolling, selection, pointer/keyboard focus and
+// disclosure arrows. If any entry has an icon, all entries reserve its column.
+// The returned element accepts the caller's width, height and scroll tracking;
+// do not retain it.
 func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
-	item := func(entry SidebarEntry) {
+	t := c.Theme()
+	icons := false
+	for _, entry := range o.Items {
+		icons = icons || entry.Icon != nil
+	}
+	for _, group := range o.Groups {
+		for _, entry := range group.Entries {
+			icons = icons || entry.Icon != nil
+		}
+	}
+	item := func(entry SidebarEntry, grouped bool) {
 		c.Key(entry.ID)
-		ui.SidebarItem(c, entry.ID, entry.Icon, entry.Label)
+		row := ui.SidebarItem(c, entry.ID, nil, entry.Label).
+			Height(40).Padding(0, 8).FontSize(FontBody)
+		start := float32(8)
+		if grouped {
+			start += 8
+		}
+		color := t.TextMuted
+		if *selected == entry.ID {
+			color = t.Accent
+			if t.Dark {
+				color = t.Focus
+			}
+			row.Background(t.Accent.Alpha(.14)).TextColor(color)
+		}
+		if icons {
+			row.PaddingStart(start + IconDefault + 10)
+		} else {
+			row.PaddingStart(start)
+		}
+		if entry.Icon != nil {
+			// Paint only the decorative glyph; native SidebarItem retains its
+			// hit region, accessible name and keyboard focus-ring renderer.
+			rtl := c.Direction() == ui.RightToLeft
+			row.Draw(func(p *ui.Painter, r ui.Rect) {
+				x := r.X + start
+				if rtl {
+					x = r.X + r.W - start - IconDefault
+				}
+				p.Icon(entry.Icon, ui.Rect{X: x, Y: r.Y + (r.H-IconDefault)/2, W: IconDefault, H: IconDefault}, color)
+			})
+		}
 	}
 	root := ui.Sidebar(c, selected, func() {
 		for _, entry := range o.Items {
-			item(entry)
+			item(entry, false)
 		}
 		for _, group := range o.Groups {
 			c.Key(group.ID)
 			ui.SidebarSection(c, group.Label, group.Open, func() {
 				for _, entry := range group.Entries {
-					item(entry)
+					item(entry, true)
 				}
-			})
+			}).Gap(SpaceMicro).Margin(SpaceSection, 0, 0)
 		}
-	}).Label(o.Label).Background(c.Theme().Background).MinWidth(0)
+	}).Label(o.Label).Background(t.Background).MinWidth(0).Padding(20, 12).Gap(SpaceMicro)
 	if o.Select != nil {
 		root.OnChange(func() { o.Select(*selected) })
 	}

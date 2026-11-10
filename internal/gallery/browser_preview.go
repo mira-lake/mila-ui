@@ -90,7 +90,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		case 85:
 			mila.Sidebar(c, &b.PreviewSidebarID, mila.SidebarOptions{
 				Label: "侧栏预览",
-				Items: []mila.SidebarEntry{{ID: "overview", Label: "概览"}, {ID: "components", Label: "组件"}, {ID: "usage", Label: "用法"}},
+				Items: []mila.SidebarEntry{{ID: "overview", Label: "概览", Icon: sidebarIcons[0]}, {ID: "components", Label: "组件", Icon: sidebarIcons[1]}},
 			}).FillWidth().Height(152)
 		}
 	})

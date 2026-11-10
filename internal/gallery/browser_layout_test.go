@@ -89,6 +89,26 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	}
 }
 
+func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/sidebar-navigation")
+	tt := ui.NewTester(s.View, 390, 844)
+	mustClick(t, tt, "文本输入")
+	for range 2 {
+		mustClick(t, tt, "显示图标")
+		if s.Sidebar.Selected != "fields" || s.Sidebar.Changes != 1 || !s.Sidebar.Basic || !s.Sidebar.Reading || s.Page != 85 {
+			t.Fatal("icon presentation changed navigation, disclosure or callback count")
+		}
+	}
+	tt.SetSize(1440, 900)
+	tt.Frame()
+	if !s.Sidebar.WithIcons || s.Sidebar.Selected != "fields" {
+		t.Fatal("responsive layout discarded the selected variant or item")
+	}
+}
+
 func TestBrowserLayoutEvidence(t *testing.T) {
 	if os.Getenv("MILA_EVIDENCE") == "" {
 		t.Skip("explicit visual capture only")
