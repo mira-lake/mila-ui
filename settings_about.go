@@ -83,7 +83,7 @@ type AboutSettingsOptions struct {
 }
 
 func AboutSettings(c *ui.Context, s *AboutSettingsState, o AboutSettingsOptions) {
-	SettingsGroup(c, "功能检测", "开页不运行检测。开始不等于通过；历史报告只说明原版本、原范围。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "about/detection", "功能检测", "开页不运行检测。开始不等于通过；历史报告只说明原版本、原范围。", func() {
 		c.Key("detection-agent")
 		PreparationChoice(c, &s.AgentQuery, o.Agent)
 		c.Key("detection-environment")
@@ -151,7 +151,7 @@ func AboutSettings(c *ui.Context, s *AboutSettingsState, o AboutSettingsOptions)
 			}
 		})
 	})
-	SettingsGroup(c, "版本与诊断", "版本文字、连接、路径与程序检查是独立来源事实。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "about/diagnostics", "版本与诊断", "版本文字、连接、路径与程序检查是独立来源事实。", func() {
 		for _, f := range s.Facts {
 			c.Key(f.ID)
 			ui.Text(c, f.Label+" · "+f.Value).Selectable()
@@ -172,9 +172,9 @@ func AboutSettings(c *ui.Context, s *AboutSettingsState, o AboutSettingsOptions)
 		})
 	})
 	if o.Runtime != nil {
-		SettingsGroup(c, "运行总览", "使用同一 RuntimeOverview；采样由宿主提供。", func() { ui.Column(c).Height(400).Children(func() { o.Runtime(c) }) })
+		settingsPreferenceGroup(c, o.PreferencePageOptions, "about/runtime", "运行总览", "使用同一 RuntimeOverview；采样由宿主提供。", func() { ui.Column(c).Height(400).Children(func() { o.Runtime(c) }) })
 	}
-	SettingsGroup(c, "帮助与许可", "许可按原文阅读；打开帮助只交给宿主明确URL意图。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "about/licenses", "帮助与许可", "许可按原文阅读；打开帮助只交给宿主明确URL意图。", func() {
 		settingsCoreAction(c, "打开工作台帮助", settingsWorkspaceCallback(o.OpenHelp, o.HelpURL))
 		if s.LicenseOpen == nil {
 			s.LicenseOpen = map[string]bool{}

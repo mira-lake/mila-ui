@@ -43,7 +43,7 @@ type NotificationsSettingsState struct {
 // NotificationsSettings presents forty cells when supplied the eight-source
 // catalog. Outlets stay individually labelled and horizontally reachable.
 func NotificationsSettings(c *ui.Context, s *NotificationsSettingsState, o PreferencePageOptions) {
-	SettingsGroup(c, "本机通知", "偏好、系统权限、音频解锁与送达结果分别确认。", func() {
+	settingsPreferenceGroup(c, o, "notifications/local", "本机通知", "偏好、系统权限、音频解锁与送达结果分别确认。", func() {
 		settingsCoreAction(c, "重新读取通知设置", settingsCoreIntent(o, "reload-notifications"))
 		settingsCoreBool(c, "系统通知", &s.System, o)
 		ui.Text(c, "本机权限："+s.Permission)
@@ -51,7 +51,7 @@ func NotificationsSettings(c *ui.Context, s *NotificationsSettingsState, o Prefe
 		ui.Text(c, "声音："+s.SoundFact)
 		settingsCoreAction(c, "明确试听意图", settingsCoreIntent(o, "preview-sound"))
 	})
-	SettingsGroup(c, "事件来源与出口", "关闭来源保留已选出口；正常完成与待答不进入异常箱。横向滚动可达全部出口。", func() {
+	settingsPreferenceGroup(c, o, "notifications/routes", "事件来源与出口", "关闭来源保留已选出口；正常完成与待答不进入异常箱。横向滚动可达全部出口。", func() {
 		ui.ScrollHorizontal(c).TrackScroll(&s.MatrixScroll).FillWidth().Children(func() {
 			ui.Column(c).Width(920).Gap(SpaceControl).Children(func() {
 				ui.Row(c).Gap(SpaceControl).Children(func() {
@@ -67,7 +67,7 @@ func NotificationsSettings(c *ui.Context, s *NotificationsSettingsState, o Prefe
 						ui.Row(c).Gap(SpaceControl).Children(func() {
 							ui.Column(c).Width(180).Children(func() {
 								if r.Enabled.Known {
-									ui.Switch(c, &r.Enabled.Value).Label(r.Label).Disabled(r.Enabled.ReadOnly).OnChange(func() { r.Enabled.Edit(r.Enabled.Value); settingsCoreSend(&r.Enabled, o) })
+									settingsPreferenceAnchor(o, SettingsTarget{Field: r.Enabled.ID}, ui.Switch(c, &r.Enabled.Value).Label(r.Label).Disabled(r.Enabled.ReadOnly).OnChange(func() { r.Enabled.Edit(r.Enabled.Value); settingsCoreSend(&r.Enabled, o) }))
 								} else {
 									ui.Text(c, "来源状态未知").Role(ui.RoleStatus)
 								}
@@ -81,9 +81,9 @@ func NotificationsSettings(c *ui.Context, s *NotificationsSettingsState, o Prefe
 									blocked := j == 0 && r.Normal
 									if !f.Known {
 										unknown := ui.CheckMixed
-										ui.CheckboxState(c, &unknown, r.Label+" · "+label).Disabled(true)
+										settingsPreferenceAnchor(o, SettingsTarget{Field: f.ID}, ui.CheckboxState(c, &unknown, r.Label+" · "+label).Disabled(true))
 									} else {
-										ui.Checkbox(c, &f.Value, r.Label+" · "+label).Disabled(blocked || !r.Enabled.Known || !r.Enabled.Value || f.ReadOnly).OnChange(func() { f.Edit(f.Value); settingsCoreSend(f, o) })
+										settingsPreferenceAnchor(o, SettingsTarget{Field: f.ID}, ui.Checkbox(c, &f.Value, r.Label+" · "+label).Disabled(blocked || !r.Enabled.Known || !r.Enabled.Value || f.ReadOnly).OnChange(func() { f.Edit(f.Value); settingsCoreSend(f, o) }))
 									}
 									if blocked {
 										ui.Text(c, "正常不收录").FontSize(FontCaption)
@@ -108,7 +108,7 @@ func NotificationsSettings(c *ui.Context, s *NotificationsSettingsState, o Prefe
 			})
 		})
 	})
-	SettingsGroup(c, "工具与记录", "保留数只影响以后发布，不回收正常通知历史。", func() {
+	settingsPreferenceGroup(c, o, "notifications/tools", "工具与记录", "保留数只影响以后发布，不回收正常通知历史。", func() {
 		settingsCoreBool(c, "允许模型使用通知工具", &s.Tool, o)
 		settingsCoreText(c, "收件箱保留数量", &s.Retention, o, settingsAppearanceNumber(1, 100000), false)
 	})
@@ -125,7 +125,11 @@ func settingsNotificationsConnection(c *ui.Context, s *NotificationConnectionSet
 	} else {
 		c.Key(label)
 	}
-	SettingsGroup(c, label, "保存、测试接管、实际发送分别反馈；本组件只表达意图。", func() {
+	group := "notifications/bark"
+	if email {
+		group = "notifications/mail"
+	}
+	settingsPreferenceGroup(c, o, group, label, "保存、测试接管、实际发送分别反馈；本组件只表达意图。", func() {
 		settingsCoreBool(c, "启用 · "+label, &s.Enabled, o)
 		AdvancedSettings(c, "配置连接 · "+label, &s.Open, func() {
 			ConditionalSettings(c, ConditionalOptions{Known: s.Enabled.Known, Enabled: s.Enabled.Value, Available: true, Visible: true, ReadOnly: s.Enabled.ReadOnly, Reason: "停用时保留所有子字段"}, func() {
@@ -285,6 +289,7 @@ func settingsNotificationsSecret(c *ui.Context, label string, f *PreferenceField
 	}
 	SettingRow(c, FieldOptions{Label: label, Help: "只写新值；留空保留，清除连接另行操作。", Stacked: o.Width < 640}, func() ui.Element {
 		c.Key(f.secretEpoch)
-		return StyleInput(c, ui.TextInput(c, &f.Value.NewValue)).Password().Disabled(!f.Known || f.ReadOnly).OnChange(func() { f.Edit(f.Value) })
+		input := StyleInput(c, ui.TextInput(c, &f.Value.NewValue)).Password().Disabled(!f.Known || f.ReadOnly).OnChange(func() { f.Edit(f.Value) })
+		return settingsPreferenceAnchor(o, SettingsTarget{Field: f.ID}, input)
 	})
 }

@@ -110,7 +110,7 @@ type StorageSettingsOptions struct {
 }
 
 func StorageSettings(c *ui.Context, s *StorageSettingsState, o StorageSettingsOptions) {
-	SettingsGroup(c, "工作台存储", "库内可复用页供以后写入使用，不等于释放磁盘。原生CLI目录不纳入此清理权限。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "storage/observation", "工作台存储", "库内可复用页供以后写入使用，不等于释放磁盘。原生CLI目录不纳入此清理权限。", func() {
 		ui.Text(c, "观察时点 · "+s.ObservedAt).Selectable()
 		if s.RefreshError != "" {
 			ui.Text(c, "刷新失败，保留旧观察 · "+s.RefreshError).Role(ui.RoleStatus)
@@ -153,7 +153,7 @@ func StorageSettings(c *ui.Context, s *StorageSettingsState, o StorageSettingsOp
 			}
 		})
 	})
-	SettingsGroup(c, "归档保留", "保存偏好不追清旧档。仅清理工作台副本；原生文件、共享附件、项目文件与主体记忆不在此范围。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "storage/retention", "归档保留", "保存偏好不追清旧档。仅清理工作台副本；原生文件、共享附件、项目文件与主体记忆不在此范围。", func() {
 		settingsCoreBool(c, "归档后清理", &s.ArchiveClean, o.PreferencePageOptions)
 		settingsCoreSelect(c, "保留内容", &s.Retention, []string{"完整保留", "仅保留对话", "清空会话内容"}, o.PreferencePageOptions)
 		settingsCoreBool(c, "清理被弃内容的独占附件", &s.Exclusive, o.PreferencePageOptions)
@@ -171,7 +171,7 @@ func StorageSettings(c *ui.Context, s *StorageSettingsState, o StorageSettingsOp
 			settingsCoreAction(c, "显式重建历史", settingsCoreIntent(o.PreferencePageOptions, "rebuild-history"))
 		})
 	})
-	SettingsGroup(c, "立即清理", "直接按本次范围执行。不会删除正常会话；删除残留只补收尾，不重发原生删除。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "storage/cleanup", "立即清理", "直接按本次范围执行。不会删除正常会话；删除残留只补收尾，不重发原生删除。", func() {
 		SettingRow(c, FieldOptions{Label: "清理范围", Stacked: o.Width < 640}, func() ui.Element {
 			return StyleInput(c, ui.Select(c, &s.Scope.Range, []string{"已删除会话及残留", "已归档", "两者"}))
 		})

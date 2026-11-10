@@ -126,6 +126,12 @@ type PreferencePageOptions struct {
 	Action          func(string)
 	Connection      func(SettingsConnectionChange)
 	CheckConnection func(SettingsConnectionChange)
+	// Locate runs synchronously for a current-build field or semantic group.
+	// Target.Page is empty: the containing host supplies its original page ID.
+	// enabled includes disabled ancestors, not visibility. Reveal the target and
+	// gate on the active page before calling SettingsLocation.Arrive. Never retain
+	// the supplied Element or schedule focus from a hidden/inactive page.
+	Locate func(target SettingsTarget, element ui.Element, enabled bool)
 }
 
 func settingsCoreAction(c *ui.Context, label string, fn func()) {
@@ -182,7 +188,8 @@ func settingsCoreSelect(c *ui.Context, label string, f *PreferenceField[string],
 	}
 	ui.Column(c).Gap(SpaceInline).Children(func() {
 		SettingRow(c, FieldOptions{Label: label, Stacked: o.Width < 640}, func() ui.Element {
-			return StyleInput(c, ui.Select(c, &f.Value, choices)).Disabled(!f.Known || f.ReadOnly || f.State == SaveUnknown).OnChange(func() { f.Edit(f.Value); settingsCoreSend(f, o) })
+			input := StyleInput(c, ui.Select(c, &f.Value, choices)).Disabled(!f.Known || f.ReadOnly || f.State == SaveUnknown).OnChange(func() { f.Edit(f.Value); settingsCoreSend(f, o) })
+			return settingsPreferenceAnchor(o, SettingsTarget{Field: f.ID}, input)
 		})
 		settingsCoreFeedback(c, f, o)
 	})
@@ -196,9 +203,14 @@ func settingsCoreBool(c *ui.Context, label string, f *PreferenceField[bool], o P
 	ui.Column(c).Gap(SpaceInline).Children(func() {
 		SettingRow(c, FieldOptions{Label: label, Stacked: o.Width < 640}, func() ui.Element {
 			if !f.Known {
-				return ui.Text(c, "未知 · 尚未读取").Role(ui.RoleStatus)
+				status := ui.Text(c, "未知 · 尚未读取").Role(ui.RoleStatus)
+				if o.Locate != nil && f.ID != "" {
+					o.Locate(SettingsTarget{Field: f.ID}, status, false)
+				}
+				return status
 			}
-			return ui.Switch(c, &f.Value).Disabled(!f.Known || f.ReadOnly || f.State == SaveUnknown).OnChange(func() { f.Edit(f.Value); settingsCoreSend(f, o) })
+			input := ui.Switch(c, &f.Value).Disabled(!f.Known || f.ReadOnly || f.State == SaveUnknown).OnChange(func() { f.Edit(f.Value); settingsCoreSend(f, o) })
+			return settingsPreferenceAnchor(o, SettingsTarget{Field: f.ID}, input)
 		})
 		settingsCoreFeedback(c, f, o)
 	})
@@ -236,7 +248,7 @@ func settingsCoreText(c *ui.Context, label string, f *PreferenceField[string], o
 					settingsCoreEndText(f, o, validate)
 				})
 			}
-			return in
+			return settingsPreferenceAnchor(o, SettingsTarget{Field: f.ID}, in)
 		})
 		if body {
 			settingsCoreAction(c, "结束编辑 · "+label, func() {
@@ -264,16 +276,16 @@ type GeneralSettingsState struct {
 
 // GeneralSettings renders SET01–02; reset and default-home changes never navigate.
 func GeneralSettings(c *ui.Context, s *GeneralSettingsState, o PreferencePageOptions, programs, agents []string) {
-	SettingsGroup(c, "基本设置", "语言由宿主翻译；选择英语不代表整库已翻译。", func() {
+	settingsPreferenceGroup(c, o, "general/basic", "基本设置", "语言由宿主翻译；选择英语不代表整库已翻译。", func() {
 		settingsCoreSelect(c, "界面语言", &s.Language, []string{"简体中文", "English"}, o)
 		settingsCoreSelect(c, "时间格式", &s.Time, []string{"跟随系统", "12小时", "24小时"}, o)
 		settingsCoreSelect(c, "默认首页", &s.Home, []string{"欢迎页", "新建会话"}, o)
 	})
-	SettingsGroup(c, "新会话默认", "仅预填以后新建，不改变旧会话或当前页面。", func() {
+	settingsPreferenceGroup(c, o, "general/new-session", "新会话默认", "仅预填以后新建，不改变旧会话或当前页面。", func() {
 		settingsCoreSelect(c, "默认执行程序", &s.Program, programs, o)
 		settingsCoreSelect(c, "默认Agent", &s.Agent, agents, o)
 	})
-	SettingsGroup(c, "辅助命名", "只保存配置，不请求模型，不自动改名。", func() {
+	settingsPreferenceGroup(c, o, "general/naming", "辅助命名", "只保存配置，不请求模型，不自动改名。", func() {
 		AdvancedSettings(c, "接口与提示词", &s.NamingOpen, func() {
 			settingsCoreText(c, "服务地址", &s.Address, o, nil, false)
 			settingsCoreText(c, "模型", &s.Model, o, nil, false)
@@ -283,7 +295,7 @@ func GeneralSettings(c *ui.Context, s *GeneralSettingsState, o PreferencePageOpt
 			settingsCoreAction(c, "读取当前设置", settingsCoreIntent(o, "reload-naming"))
 		})
 	})
-	SettingsGroup(c, "本机界面默认", "只恢复本机界面偏好，保留当前页面与草稿。", func() { settingsCoreAction(c, "恢复界面默认", settingsCoreIntent(o, "restore-interface")) })
+	settingsPreferenceGroup(c, o, "general/local-defaults", "本机界面默认", "只恢复本机界面偏好，保留当前页面与草稿。", func() { settingsCoreAction(c, "恢复界面默认", settingsCoreIntent(o, "restore-interface")) })
 }
 func settingsGeneralSecret(c *ui.Context, label string, f *PreferenceField[SecretEdit], o PreferencePageOptions) {
 	if f.ID != "" {
@@ -294,7 +306,8 @@ func settingsGeneralSecret(c *ui.Context, label string, f *PreferenceField[Secre
 	ui.Column(c).Gap(SpaceInline).Children(func() {
 		SettingRow(c, FieldOptions{Label: label, Help: "只写新密钥；留空保留已有密钥。", Stacked: o.Width < 640}, func() ui.Element {
 			c.Key(f.secretEpoch)
-			return StyleInput(c, ui.TextInput(c, &f.Value.NewValue)).Password().Disabled(!f.Known || f.ReadOnly).OnChange(func() { f.Edit(f.Value) })
+			input := StyleInput(c, ui.TextInput(c, &f.Value.NewValue)).Password().Disabled(!f.Known || f.ReadOnly).OnChange(func() { f.Edit(f.Value) })
+			return settingsPreferenceAnchor(o, SettingsTarget{Field: f.ID}, input)
 		})
 		ActionGroup(c).Disabled(f.State == SaveUnknown).Children(func() {
 			settingsCoreAction(c, "保存 · "+label, func() { settingsCoreSend(f, o) })

@@ -104,7 +104,7 @@ type AccessSettingsOptions struct {
 }
 
 func AccessSettings(c *ui.Context, s *AccessSettingsState, o AccessSettingsOptions) {
-	SettingsGroup(c, "材料与记录", "入口只表达导航意图，不导入文件或接回执行。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "access/materials", "材料与记录", "入口只表达导航意图，不导入文件或接回执行。", func() {
 		ActionGroup(c).Children(func() {
 			for _, x := range []struct{ id, label string }{{"import-resources", "导入管理资源"}, {"archive", "查找归档"}, {"storage", "工作区存储"}, {"codex-config", "打开Codex配置"}, {"export-records", "导出记录"}, {"memory-sync", "打开记忆同步插件"}} {
 				if x.id == "export-records" && o.ExportReason != "" {
@@ -116,7 +116,7 @@ func AccessSettings(c *ui.Context, s *AccessSettingsState, o AccessSettingsOptio
 			}
 		})
 	})
-	SettingsGroup(c, "工作台访问", "单账号访问。开关保存、凭据应用和实际认证是三个独立事实；新密码留空保留，移除必须明确选择。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "access/login", "工作台访问", "单账号访问。开关保存、凭据应用和实际认证是三个独立事实；新密码留空保留，移除必须明确选择。", func() {
 		c.Key("access-login")
 		SettingRow(c, FieldOptions{Label: "启用登录", Stacked: o.Width < 640}, func() ui.Element {
 			return ui.Switch(c, &s.Login.Value).Disabled(s.State == Saving || s.State == SaveUnknown || !s.Login.Known || s.Login.ReadOnly || s.Login.State == SaveUnknown || s.Login.State == Saving || (!s.Login.Value && (!s.Configured || s.Draft.Username == ""))).OnChange(func() { s.Login.Edit(s.Login.Value); settingsCoreSend(&s.Login, o.PreferencePageOptions) })
@@ -154,7 +154,7 @@ func AccessSettings(c *ui.Context, s *AccessSettingsState, o AccessSettingsOptio
 			settingsCoreAction(c, "核对原凭据请求", settingsWorkspaceCallback(o.Check, s.Pending.Token))
 		}
 	})
-	SettingsGroup(c, "消息渠道", "", func() { ui.Text(c, "待实现 · 消息渠道的配置与投递尚未接入。") })
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "access/channels", "消息渠道", "", func() { ui.Text(c, "待实现 · 消息渠道的配置与投递尚未接入。") })
 }
 
 // RemoteSettings preserves three pending groups without inventing connection forms.

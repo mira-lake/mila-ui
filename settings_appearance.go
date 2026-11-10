@@ -49,19 +49,19 @@ func settingsAppearanceFont(c *ui.Context, label string, f *SettingsFontPreferen
 // AppearanceSettings supplies preference controls and native text previews only.
 // Host adoption uses NewAppearance with resolved system facts and stored values.
 func AppearanceSettings(c *ui.Context, s *AppearanceSettingsState, o PreferencePageOptions, fontCatalog []string) {
-	SettingsGroup(c, "界面外观", "已存偏好、当前预览与全局实际采用分别由宿主确认。", func() {
+	settingsPreferenceGroup(c, o, "appearance/interface", "界面外观", "已存偏好、当前预览与全局实际采用分别由宿主确认。", func() {
 		settingsCoreSelect(c, "主题", &s.Theme, []string{"浅色", "深色", "纯黑"}, o)
 		settingsCoreBool(c, "跟随系统主题", &s.FollowSystem, o)
 		settingsCoreSelect(c, "界面对比度", &s.Contrast, []string{"标准", "高"}, o)
 		settingsCoreText(c, "菜单与弹层不透明度 · %", &s.Transparency, o, settingsAppearanceNumber(50, 100), false)
 		settingsCoreSelect(c, "差异颜色", &s.DiffColors, []string{"标准", "高"}, o)
 	})
-	SettingsGroup(c, "列表与阅读", "标识不删除程序身份、状态或未读事实。", func() {
+	settingsPreferenceGroup(c, o, "appearance/reading", "列表与阅读", "标识不删除程序身份、状态或未读事实。", func() {
 		settingsCoreSelect(c, "会话列表标识", &s.Labels, []string{"图标和名称", "仅图标", "仅名称", "隐藏"}, o)
 		settingsCoreBool(c, "子会话未读提示", &s.ChildUnread, o)
 		settingsCoreSelect(c, "对话宽度", &s.Width, []string{"标准", "加宽", "铺满"}, o)
 	})
-	SettingsGroup(c, "字体", "字体目录由宿主提供；未知平台字体不冒充已安装。", func() {
+	settingsPreferenceGroup(c, o, "appearance/fonts", "字体", "字体目录由宿主提供；未知平台字体不冒充已安装。", func() {
 		settingsAppearanceFont(c, "界面字体", &s.Interface, o, false, fontCatalog)
 		settingsAppearanceFont(c, "等宽字体", &s.Mono, o, false, fontCatalog)
 		AdvancedSettings(c, "高级字体", &s.Advanced, func() {
@@ -76,7 +76,7 @@ func AppearanceSettings(c *ui.Context, s *AppearanceSettingsState, o PreferenceP
 		ui.Text(c, "代码与差异 · + added / − removed").Font(settingsAppearanceInherited(s.Code, s.Mono, "monospace")).FontSize(settingsAppearanceSize(s.Code, 13)).Selectable()
 		ui.Text(c, "终端预览 · $ echo hello\nhello").Font(settingsAppearanceInherited(s.Terminal, s.Mono, "monospace")).FontSize(settingsAppearanceSize(s.Terminal, 13)).Selectable()
 	})
-	SettingsGroup(c, "动效", "减少动态沿系统偏好，保存时长不证明所有面板已采用。", func() {
+	settingsPreferenceGroup(c, o, "appearance/motion", "动效", "减少动态沿系统偏好，保存时长不证明所有面板已采用。", func() {
 		settingsCoreText(c, "面板动效时长 · ms", &s.Duration, o, settingsAppearanceNumber(0, 500), false)
 	})
 }

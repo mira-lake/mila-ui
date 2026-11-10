@@ -41,13 +41,13 @@ type NativeConfigOptions struct {
 }
 
 var nativeConfigGroups = []struct {
-	Title  string
-	Fields []struct{ ID, Label, Kind string }
+	ID, Title string
+	Fields    []struct{ ID, Label, Kind string }
 }{
-	{"模型与回答", []struct{ ID, Label, Kind string }{{"model", "原生型号", "select"}, {"effort", "思考力度", "select"}, {"plan_effort", "计划力度", "select"}, {"service_tier", "服务档", "select"}, {"verbosity", "回答详略", "select"}, {"summary", "思考摘要", "select"}}},
-	{"权限与命令执行", []struct{ ID, Label, Kind string }{{"profile", "命名权限方案", "select"}, {"approval", "审批策略", "select"}, {"sandbox", "文件访问范围", "select"}, {"search", "网络搜索", "select"}, {"login_shell", "登录式命令行", "bool"}, {"tool_path", "工具路径", "text"}, {"approval_sandbox", "沙箱越界审批", "bool"}, {"approval_rules", "规则命中审批", "bool"}, {"approval_mcp", "MCP审批", "bool"}, {"approval_request", "请求权限审批", "bool"}, {"approval_exec", "执行策略审批", "bool"}}},
-	{"上下文与原生记忆", []struct{ ID, Label, Kind string }{{"context_window", "上下文窗口 Token", "number"}, {"compact_threshold", "压缩阈值 Token", "number"}, {"memory", "原生记忆总开关", "bool"}, {"memory_generate", "生成原生记忆", "bool"}, {"memory_use", "使用原生记忆", "bool"}}},
-	{"隐私与程序行为", []struct{ ID, Label, Kind string }{{"analytics", "统计收集", "bool"}, {"feedback", "反馈", "bool"}, {"check_update", "启动检查更新", "bool"}}},
+	{"native/model", "模型与回答", []struct{ ID, Label, Kind string }{{"model", "原生型号", "select"}, {"effort", "思考力度", "select"}, {"plan_effort", "计划力度", "select"}, {"service_tier", "服务档", "select"}, {"verbosity", "回答详略", "select"}, {"summary", "思考摘要", "select"}}},
+	{"native/permissions", "权限与命令执行", []struct{ ID, Label, Kind string }{{"profile", "命名权限方案", "select"}, {"approval", "审批策略", "select"}, {"sandbox", "文件访问范围", "select"}, {"search", "网络搜索", "select"}, {"login_shell", "登录式命令行", "bool"}, {"tool_path", "工具路径", "text"}, {"approval_sandbox", "沙箱越界审批", "bool"}, {"approval_rules", "规则命中审批", "bool"}, {"approval_mcp", "MCP审批", "bool"}, {"approval_request", "请求权限审批", "bool"}, {"approval_exec", "执行策略审批", "bool"}}},
+	{"native/context", "上下文与原生记忆", []struct{ ID, Label, Kind string }{{"context_window", "上下文窗口 Token", "number"}, {"compact_threshold", "压缩阈值 Token", "number"}, {"memory", "原生记忆总开关", "bool"}, {"memory_generate", "生成原生记忆", "bool"}, {"memory_use", "使用原生记忆", "bool"}}},
+	{"native/privacy", "隐私与程序行为", []struct{ ID, Label, Kind string }{{"analytics", "统计收集", "bool"}, {"feedback", "反馈", "bool"}, {"check_update", "启动检查更新", "bool"}}},
 }
 
 func NativeConfigSettings(c *ui.Context, s *NativeConfigState, o NativeConfigOptions) {
@@ -57,7 +57,7 @@ func NativeConfigSettings(c *ui.Context, s *NativeConfigState, o NativeConfigOpt
 	c.Key("structured")
 	ui.Column(c).Hidden(s.FullText).Disabled(s.Operation.Busy() || s.Operation.State == Unsaved || s.Operation.State == SaveFailed || !s.Writable).Children(func() {
 		for _, g := range nativeConfigGroups {
-			SettingsGroup(c, g.Title, "", func() {
+			settingsPreferenceGroup(c, o.Preferences, g.ID, g.Title, "", func() {
 				for _, d := range g.Fields {
 					f := s.Fields[d.ID]
 					if f == nil {
@@ -131,7 +131,7 @@ func NativeConfigSettings(c *ui.Context, s *NativeConfigState, o NativeConfigOpt
 		settingsCoreAction(c, "解析当前稿", settingsWorkspaceCallback(o.Parse, s.Raw))
 	})
 	memoryOp := &s.MemoryOperation
-	SettingsGroup(c, "原生记忆正文", "与主体记忆及会话同步独立", func() {
+	settingsPreferenceGroup(c, o.Preferences, "native/memory", "原生记忆正文", "与主体记忆及会话同步独立", func() {
 		managedText(c, "memory-body", "公开示例原生记忆", &s.Memory, true, !s.Writable, memoryOp.Edited)
 		managedButton(c, "save-memory", "保存原生记忆正文", func() {
 			if o.Change != nil {
@@ -171,7 +171,7 @@ type NativeModelRow struct {
 }
 
 func NativeDefaultsSettings(c *ui.Context, s *NativeDefaults, o PreferencePageOptions, models, efforts, modes, permissions, fast []string) {
-	SettingsGroup(c, "全局新会话默认", s.CatalogFact, func() {
+	settingsPreferenceGroup(c, o, "native/defaults", "全局新会话默认", s.CatalogFact, func() {
 		ui.Text(c, "当前会话："+s.CurrentSession).Selectable()
 		settingsCoreSelect(c, "默认模型", &s.Model, appendCurrent(models, s.Model.Value), programPreferenceOptions(o, &s.Model))
 		for _, x := range []struct {
@@ -185,7 +185,7 @@ func NativeDefaultsSettings(c *ui.Context, s *NativeDefaults, o PreferencePageOp
 		}
 		settingsCoreAction(c, "刷新官方模型目录", settingsCoreIntent(o, "refresh-models"))
 	})
-	SettingsGroup(c, "容量不足自动续聊", "", func() {
+	settingsPreferenceGroup(c, o, "native/continuation", "容量不足自动续聊", "", func() {
 		settingsCoreBool(c, "启用自动续聊", &s.Capacity, programPreferenceOptions(o, &s.Capacity))
 		for i := range s.Intervals {
 			f := &s.Intervals[i]
@@ -209,7 +209,7 @@ func NativeDefaultsSettings(c *ui.Context, s *NativeDefaults, o PreferencePageOp
 		}
 
 	})
-	SettingsGroup(c, "模型目录管理", "隐藏不影响当前已采用值", func() {
+	settingsPreferenceGroup(c, o, "native/models", "模型目录管理", "隐藏不影响当前已采用值", func() {
 		StyleInput(c, ui.TextInput(c, &s.Query)).Placeholder("搜索模型")
 		for _, batch := range []struct {
 			label  string

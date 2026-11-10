@@ -42,7 +42,7 @@ func WorkbenchPluginOverview(c *ui.Context, s *PluginsSyncState, o PluginsSyncOp
 		settingsCoreAction(c, "重新读取同步状态", o.Refresh)
 	})
 	if containsFold("记忆同步", s.PluginQuery) {
-		SettingsGroup(c, "工作台插件", "与CLI原生插件独立", func() {
+		settingsPreferenceGroup(c, o.Preferences, "plugins/overview", "工作台插件", "与CLI原生插件独立", func() {
 			settingsCoreAction(c, "记忆同步", func() {
 				if o.OpenSync != nil {
 					o.OpenSync()
@@ -61,7 +61,7 @@ func WorkbenchPluginOverview(c *ui.Context, s *PluginsSyncState, o PluginsSyncOp
 // MemorySyncSettings renders the same retained N20 rules and sources without
 // adding another overview or requiring the inline disclosure to be open.
 func MemorySyncSettings(c *ui.Context, s *PluginsSyncState, o PluginsSyncOptions) {
-	SettingsGroup(c, "记忆同步规则", s.Summary, func() {
+	settingsPreferenceGroup(c, o.Preferences, "sync/rules", "记忆同步规则", s.Summary, func() {
 		StyleInput(c, ui.TextInput(c, &s.Query)).Placeholder("搜索同步来源").OnChange(func() {
 			if o.Query != nil {
 				o.Query(s.Query, s.Filter)

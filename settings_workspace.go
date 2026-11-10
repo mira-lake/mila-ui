@@ -77,7 +77,7 @@ func WorkspaceSettings(c *ui.Context, s *WorkspaceSettingsState, o WorkspaceSett
 			}
 		}
 	}
-	SettingsGroup(c, "新会话工作区", "偏好只用于以后新建；目录选择不代表工作树已创建。", func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "workspace/default", "新会话工作区", "偏好只用于以后新建；目录选择不代表工作树已创建。", func() {
 		settingsCoreSelect(c, "新会话工作区", &s.Default, []string{"当前检出目录", "新工作树"}, o.PreferencePageOptions)
 		settingsCoreSelect(c, "基线", &s.Baseline, []string{"本地分支", "远端对应分支"}, o.PreferencePageOptions)
 		settingsCoreSelect(c, "子模块", &s.Submodules, []string{"递归", "仅顶层", "跳过"}, o.PreferencePageOptions)
@@ -85,8 +85,8 @@ func WorkspaceSettings(c *ui.Context, s *WorkspaceSettingsState, o WorkspaceSett
 		settingsCoreAction(c, "选择创建位置", func() { s.PickerDraft = s.Location.Value; s.PickerOpen = true })
 		StyleButton(c, ui.Button(c, "创建新工作树"), ButtonStyle{Disabled: o.Intent == nil || s.Location.Value == "" || s.Result == Saving || s.Result == SaveUnknown}).OnClick(func() { send("create", WorkspaceTree{}) })
 	})
-	SettingsGroup(c, "当前执行位置", "创建候选与实际执行目标独立。", func() { ui.Text(c, s.ExecutionTarget).Selectable(); ui.Text(c, s.ExecutionPath).Selectable() })
-	SettingsGroup(c, "工作树", s.Status, func() {
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "workspace/current", "当前执行位置", "创建候选与实际执行目标独立。", func() { ui.Text(c, s.ExecutionTarget).Selectable(); ui.Text(c, s.ExecutionPath).Selectable() })
+	settingsPreferenceGroup(c, o.PreferencePageOptions, "workspace/worktrees", "工作树", s.Status, func() {
 		for _, tree := range s.Trees {
 			c.Key(tree.ID)
 			InfoCard(c).FillWidth().Children(func() {

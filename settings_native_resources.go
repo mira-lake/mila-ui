@@ -126,7 +126,7 @@ func NativeResourcesSettings(c *ui.Context, s *NativeResourcesState, o NativeRes
 			Pagination(c, cat.Page)
 		})
 	}
-	SettingsGroup(c, "CLI 原生直通", "", func() {
+	settingsPreferenceGroup(c, o.Preferences, "native/direct", "CLI 原生直通", "", func() {
 		settingsCoreBool(c, "原生队列", &s.Queue, programPreferenceOptions(o.Preferences, &s.Queue))
 		settingsCoreBool(c, "会话原生偏好", &s.SessionPreference, programPreferenceOptions(o.Preferences, &s.SessionPreference))
 		settingsCoreSelect(c, "CLI 闲置自动回收", &s.Idle, []string{"不询问", "5分钟", "15分钟", "30分钟", "60分钟"}, programPreferenceOptions(o.Preferences, &s.Idle))
