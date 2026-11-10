@@ -131,49 +131,71 @@ func (d *SettingsNativeConfigDemo) adoptRaw(raw string, apply bool) bool {
 	return true
 }
 func (d *SettingsNativeConfigDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		mila.StyleInput(c, ui.Select(c, &d.Section, []string{"原生配置", "模型与默认"}))
-		c.Key("config")
-		ui.Column(c).Hidden(d.Section != "原生配置").Children(func() {
-			mila.NativeConfigSettings(c, &d.Model, mila.NativeConfigOptions{Preferences: d.Host.prefs(c), Change: func(x mila.NativeConfigChange) {
-				d.Host.Pending = append(d.Host.Pending, func(state mila.SaveState) {
-					if x.Preference == nil && !x.Memory && state == mila.Confirmed {
-						if !d.adoptRaw(x.Text, false) {
-							state = mila.SaveFailed
-						}
-					}
-					op := &d.Model.Operation
-					if x.Memory {
-						op = &d.Model.MemoryOperation
-					}
-					current := x.Request.Draft == op.Revision
-					if !op.Receive(x.Request, state, op.Version+1, "公开合成回执") {
-						return
-					}
-					if x.Preference != nil {
-						p := x.Preference
-						d.Host.Fields[p.Field](p.PreferenceRequest, state, "公开合成回执", "真实采用未验证")
-						if state == mila.Confirmed && current {
-							d.Model.Raw = d.snapshot()
-						}
-					}
-					if x.Preference == nil && !x.Memory && state == mila.Confirmed && current {
-						d.adoptRaw(x.Text, true)
-					}
-				})
-			}, Check: func(r mila.ManagedRequest) { d.Host.Last = "核对原配置请求 " + r.Operation }, Reload: func() { d.Host.Last = "重读意图；保留现有稿" }, Parse: func(raw string) {
-				if d.adoptRaw(raw, false) {
-					d.Model.ParsedFact = "公开合成稿解析有效；保存后才替换权威快照"
-				} else {
-					d.Model.ParsedFact = "合成稿解析失败；保留原文与权威快照"
-				}
-			}})
-		})
-		c.Key("defaults")
-		ui.Column(c).Hidden(d.Section != "模型与默认").Children(func() {
-			mila.NativeDefaultsSettings(c, &d.Defaults, d.Host.prefs(c), []string{"model-0", "model-1", "model-2"}, []string{"low", "medium"}, []string{"普通", "计划"}, []string{"只读", "按需询问"}, nil)
-		})
-		d.Host.controls(c)
-	})
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
 }
+
+func (d *SettingsNativeConfigDemo) content(c *ui.Context) {
+
+	mila.StyleInput(c, ui.Select(c, &d.Section, []string{"原生配置", "模型与默认"}))
+	c.Key("config")
+	ui.Column(c).Hidden(d.Section != "原生配置").Children(func() {
+		prefs := d.preferences(c, "原生配置")
+		change := d.change
+		if prefs.Change == nil {
+			change = nil
+		}
+		mila.NativeConfigSettings(c, &d.Model, mila.NativeConfigOptions{Preferences: prefs, Change: change, Check: func(r mila.ManagedRequest) { d.Host.Last = "核对原配置请求 " + r.Operation }, Reload: func() { d.Host.Last = "重读意图；保留现有稿" }, Parse: func(raw string) {
+			if d.adoptRaw(raw, false) {
+				d.Model.ParsedFact = "公开合成稿解析有效；保存后才替换权威快照"
+			} else {
+				d.Model.ParsedFact = "合成稿解析失败；保留原文与权威快照"
+			}
+		}})
+	})
+	c.Key("defaults")
+	ui.Column(c).Hidden(d.Section != "模型与默认").Children(func() {
+		mila.NativeDefaultsSettings(c, &d.Defaults, d.preferences(c, "模型与默认"), []string{"model-0", "model-1", "model-2"}, []string{"low", "medium"}, []string{"普通", "计划"}, []string{"只读", "按需询问"}, nil)
+	})
+	d.Host.controls(c)
+}
+
 func (*SettingsNativeConfigDemo) Title() string { return "原生固定配置与稳定默认" }
+
+// Each retained alternative owns its current write and location callbacks.
+// Hiding preserves pending receipts and editor state, but cannot end an edit.
+func (d *SettingsNativeConfigDemo) preferences(c *ui.Context, section string) mila.PreferencePageOptions {
+	o := d.Host.prefs(c)
+	if d.Section != section {
+		o.Change, o.Action, o.Locate = nil, nil, nil
+	}
+	return o
+}
+
+func (d *SettingsNativeConfigDemo) change(x mila.NativeConfigChange) {
+	d.Host.Pending = append(d.Host.Pending, func(state mila.SaveState) {
+		if x.Preference == nil && !x.Memory && state == mila.Confirmed {
+			if !d.adoptRaw(x.Text, false) {
+				state = mila.SaveFailed
+			}
+		}
+		op := &d.Model.Operation
+		if x.Memory {
+			op = &d.Model.MemoryOperation
+		}
+		current := x.Request.Draft == op.Revision
+		if !op.Receive(x.Request, state, op.Version+1, "公开合成回执") {
+			return
+		}
+		if x.Preference != nil {
+			p := x.Preference
+			d.Host.Fields[p.Field](p.PreferenceRequest, state, "公开合成回执", "真实采用未验证")
+			if state == mila.Confirmed && current {
+				d.Model.Raw = d.snapshot()
+			}
+		}
+		if x.Preference == nil && !x.Memory && state == mila.Confirmed && current {
+			d.adoptRaw(x.Text, true)
+		}
+	})
+
+}

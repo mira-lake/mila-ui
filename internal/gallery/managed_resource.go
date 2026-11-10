@@ -9,17 +9,18 @@ import (
 
 // ManagedResourceDemo retains all three editors and their native input subtrees.
 type ManagedResourceDemo struct {
-	Update                   func(func())
-	Selected                 map[mila.ManagedKind]string
-	Failed, Loading, Unknown bool
-	List                     mila.ManagedResourceListState
-	Editors                  []*mila.ManagedResourceEditorState
-	Scroll                   ui.ScrollState
-	Extract                  mila.ManagedExtractionState
-	Pending                  []mila.ManagedResourceChange
-	Extraction               []mila.ManagedExtractionChange
-	Page                     int
-	Intent                   string
+	Composed, Active, TestOpen bool
+	Update                     func(func())
+	Selected                   map[mila.ManagedKind]string
+	Failed, Loading, Unknown   bool
+	List                       mila.ManagedResourceListState
+	Editors                    []*mila.ManagedResourceEditorState
+	Scroll                     ui.ScrollState
+	Extract                    mila.ManagedExtractionState
+	Pending                    []mila.ManagedResourceChange
+	Extraction                 []mila.ManagedExtractionChange
+	Page                       int
+	Intent                     string
 }
 
 func NewManagedResourceDemo() *ManagedResourceDemo {
@@ -42,42 +43,54 @@ func NewManagedResourceDemo() *ManagedResourceDemo {
 	return d
 }
 func (d *ManagedResourceDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Scroll, func() {
+	mila.SettingsPage(c, true, &d.Scroll, func() { d.content(c) })
+}
+
+func (d *ManagedResourceDemo) content(c *ui.Context) {
+	if !d.Composed {
 		ui.Text(c, "受管资源库").FontSize(mila.FontTitle).FontWeight(600)
-		rows := []mila.ManagedResourceRow{}
-		for _, s := range d.Editors {
-			if s.Kind == d.List.Kind && strings.Contains(s.Draft.Name, d.List.Query) {
-				rows = append(rows, mila.ManagedResourceRow{Operation: &s.Operation, Ref: s.Operation.Ref, Version: s.Operation.Version, Kind: s.Kind, Name: s.Draft.Name, SourceText: s.Draft.Source, Users: "合成主控、合成审查（全范围）", Availability: "可编辑"})
-			}
+	}
+	rows := []mila.ManagedResourceRow{}
+	for _, s := range d.Editors {
+		if s.Kind == d.List.Kind && strings.Contains(s.Draft.Name, d.List.Query) {
+			rows = append(rows, mila.ManagedResourceRow{Operation: &s.Operation, Ref: s.Operation.Ref, Version: s.Operation.Version, Kind: s.Kind, Name: s.Draft.Name, SourceText: s.Draft.Source, Users: "合成主控、合成审查（全范围）", Availability: "可编辑"})
 		}
-		total := len(rows)
-		start := min(max(0, d.Page-1)*5, total)
-		end := min(start+5, total)
-		rows = rows[start:end]
-		mila.ManagedResourceList(c, &d.List, mila.ManagedResourceListOptions{Rows: rows, Status: mila.CollectionStatus{Loading: d.Loading, Unknown: d.Unknown, Error: func() string {
-			if d.Failed {
-				return "合成读取失败"
-			}
-			return ""
-		}()}, QueryChanged: func(k mila.ManagedKind, q string) { d.Page = 1 }, Counts: map[mila.ManagedKind]int{mila.ManagedRole: 1, mila.ManagedSkill: 13, mila.ManagedMCP: 1}, Page: mila.PageOptions{Page: d.Page, PageSize: 5, Loaded: len(rows), Total: total, HasMore: end < total, Previous: func() { d.Page-- }, Next: func() { d.Page++ }}, New: func() { d.Intent = "新建意图" }, Reload: func() { d.Intent = "刷新意图" }, Extract: func() { d.Extract.Open = true }, Open: func(r mila.ManagedResourceRow) { d.Intent = "编辑 " + r.Ref.ID; d.Selected[r.Kind] = r.Ref.ID }, Remove: func(r mila.ManagedResourceRow) {
-			for _, s := range d.Editors {
-				if s.Operation.Ref == r.Ref {
-					if req, ok := s.Operation.Begin("delete"); ok {
-						d.Pending = append(d.Pending, mila.ManagedResourceChange{Request: req, Draft: s.Draft.Clone()})
-					}
+	}
+	total := len(rows)
+	start := min(max(0, d.Page-1)*5, total)
+	end := min(start+5, total)
+	rows = rows[start:end]
+	mila.ManagedResourceList(c, &d.List, mila.ManagedResourceListOptions{Rows: rows, Status: mila.CollectionStatus{Loading: d.Loading, Unknown: d.Unknown, Error: func() string {
+		if d.Failed {
+			return "合成读取失败"
+		}
+		return ""
+	}()}, QueryChanged: func(k mila.ManagedKind, q string) { d.Page = 1 }, Counts: map[mila.ManagedKind]int{mila.ManagedRole: 1, mila.ManagedSkill: 13, mila.ManagedMCP: 1}, Page: mila.PageOptions{Page: d.Page, PageSize: 5, Loaded: len(rows), Total: total, HasMore: end < total, Previous: func() { d.Page-- }, Next: func() { d.Page++ }}, New: func() { d.Intent = "新建意图" }, Reload: func() { d.Intent = "刷新意图" }, Extract: func() { d.Extract.Open = true }, Open: func(r mila.ManagedResourceRow) { d.Intent = "编辑 " + r.Ref.ID; d.Selected[r.Kind] = r.Ref.ID }, Remove: func(r mila.ManagedResourceRow) {
+		for _, s := range d.Editors {
+			if s.Operation.Ref == r.Ref {
+				if req, ok := s.Operation.Begin("delete"); ok {
+					d.Pending = append(d.Pending, mila.ManagedResourceChange{Request: req, Draft: s.Draft.Clone()})
 				}
 			}
-		}})
-		for _, s := range d.Editors {
-			c.Key(s.Operation.Ref)
-			ui.Column(c).Hidden(s.Kind != d.List.Kind || s.Operation.Ref.ID != d.Selected[s.Kind]).Gap(mila.SpaceSection).Children(func() {
-				mila.ManagedResourceEditor(c, s, mila.ManagedResourceEditorOptions{Change: func(x mila.ManagedResourceChange) { d.Pending = append(d.Pending, x); d.Intent = x.Request.Operation }, Check: func(r mila.ManagedRequest) { d.Intent = "核对原请求" }, Cancel: func() { d.Intent = "取消意图；由宿主负责离开保护" }})
-			})
 		}
-		mila.ManagedExtraction(c, &d.Extract, mila.ManagedExtractionOptions{SourceFact: "全部为合成候选；提取不代表保存、同步或加载。", ReplaceID: "resource-1", Destination: &d.Editors[1].Operation, Change: func(x mila.ManagedExtractionChange) {
-			d.Extraction = append(d.Extraction, x)
-			d.Intent = x.Request.Operation
-		}, Check: func(r mila.ManagedRequest) { d.Intent = "核对原提取请求" }})
+	}})
+	for _, s := range d.Editors {
+		c.Key(s.Operation.Ref)
+		ui.Column(c).Hidden(s.Kind != d.List.Kind || s.Operation.Ref.ID != d.Selected[s.Kind]).Gap(mila.SpaceSection).Children(func() {
+			mila.ManagedResourceEditor(c, s, mila.ManagedResourceEditorOptions{Change: func(x mila.ManagedResourceChange) {
+				if d.Composed && !d.Active {
+					return
+				}
+				d.Pending = append(d.Pending, x)
+				d.Intent = x.Request.Operation
+			}, Check: func(r mila.ManagedRequest) { d.Intent = "核对原请求" }, Cancel: func() { d.Intent = "取消意图；由宿主负责离开保护" }})
+		})
+	}
+	mila.ManagedExtraction(c, &d.Extract, mila.ManagedExtractionOptions{SourceFact: "全部为合成候选；提取不代表保存、同步或加载。", ReplaceID: "resource-1", Destination: &d.Editors[1].Operation, Change: func(x mila.ManagedExtractionChange) {
+		d.Extraction = append(d.Extraction, x)
+		d.Intent = x.Request.Operation
+	}, Check: func(r mila.ManagedRequest) { d.Intent = "核对原提取请求" }})
+	tools := func() {
 		mila.ActionGroup(c).Children(func() {
 			for _, item := range []struct {
 				label string
@@ -122,5 +135,10 @@ func (d *ManagedResourceDemo) View(c *ui.Context) {
 			ui.Checkbox(c, &d.Unknown, "合成未知目录")
 		})
 		ui.Text(c, d.Intent).Selectable()
-	})
+	}
+	if d.Composed {
+		mila.AdvancedSettings(c, "演示与回执测试", &d.TestOpen, tools)
+	} else {
+		tools()
+	}
 }

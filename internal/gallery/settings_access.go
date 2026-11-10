@@ -24,22 +24,29 @@ func newSettingsAccessDemo() *settingsAccessDemo {
 	return d
 }
 func (d *settingsAccessDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		mila.AccessSettings(c, &d.Model, mila.AccessSettingsOptions{PreferencePageOptions: d.Host.options(c), Apply: func(x mila.AccessIntent) { d.Last = x }, Check: func(mila.PreferenceRequest) { d.Host.LastAction = "核对原凭据号（不含密码）" }, ExportReason: "请先指定记录目标"})
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c); mila.RemoteSettings(c) })
+}
+
+func (d *settingsAccessDemo) content(c *ui.Context) {
+
+	mila.AccessSettings(c, &d.Model, mila.AccessSettingsOptions{PreferencePageOptions: d.Host.options(c), Apply: func(x mila.AccessIntent) { d.Last = x }, Check: func(mila.PreferenceRequest) { d.Host.LastAction = "核对原凭据号（不含密码）" }, ExportReason: "请先指定记录目标"})
+	d.Host.test(c, func() {
 		mila.ActionGroup(c).Children(func() {
 			for _, r := range []struct {
 				label string
 				state mila.SaveState
 			}{{"合成凭据已应用", mila.Confirmed}, {"合成凭据失败", mila.SaveFailed}, {"合成凭据未知", mila.SaveUnknown}} {
 				action(c, r.label, r.label, mila.ButtonStyle{}, func() {
-					d.Model.Receive(d.Last.Token, r.state, "合成原稿回执", "仅合成应用证据", "实际认证未验证")
-					if r.state != mila.SaveUnknown {
-						d.Last = mila.AccessIntent{}
-					}
+					sent := d.Last
+					d.Host.publish(func() {
+						d.Model.Receive(sent.Token, r.state, "合成原稿回执", "仅合成应用证据", "实际认证未验证")
+						if d.Last.Token == sent.Token && r.state != mila.SaveUnknown {
+							d.Last = mila.AccessIntent{}
+						}
+					})
 				})
 			}
 		})
-		d.Host.controls(c)
-		mila.RemoteSettings(c)
+		d.Host.receipts(c)
 	})
 }

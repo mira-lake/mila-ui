@@ -66,17 +66,22 @@ func newSettingsNotificationsDemo() *settingsNotificationsDemo {
 	return d
 }
 func (d *settingsNotificationsDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		o := d.Host.options(c)
-		o.Connection = func(x mila.SettingsConnectionChange) {
-			if x.Request != 0 {
-				d.Connections = append(d.Connections, x)
-			}
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
+}
+
+func (d *settingsNotificationsDemo) content(c *ui.Context) {
+
+	o := d.Host.options(c)
+	o.Connection = func(x mila.SettingsConnectionChange) {
+		if x.Request != 0 {
+			d.Connections = append(d.Connections, x)
 		}
-		o.CheckConnection = func(x mila.SettingsConnectionChange) {
-			d.Host.LastAction = fmt.Sprintf("只读核对原连接 %s / 请求 %d", x.ID, x.Request)
-		}
-		mila.NotificationsSettings(c, &d.Model, o)
+	}
+	o.CheckConnection = func(x mila.SettingsConnectionChange) {
+		d.Host.LastAction = fmt.Sprintf("只读核对原连接 %s / 请求 %d", x.ID, x.Request)
+	}
+	mila.NotificationsSettings(c, &d.Model, o)
+	d.Host.test(c, func() {
 		for _, x := range []struct {
 			label string
 			state mila.SaveState
@@ -89,10 +94,10 @@ func (d *settingsNotificationsDemo) View(c *ui.Context) {
 					if q.ID == "email" {
 						target = &d.Model.Mail
 					}
-					target.Receive(q, x.state, "合成回执；未实际联网或发送")
+					d.Host.publish(func() { target.Receive(q, x.state, "合成回执；未实际联网或发送") })
 				}
 			})
 		}
-		d.Host.controls(c)
+		d.Host.receipts(c)
 	})
 }

@@ -9,17 +9,18 @@ import (
 
 // ManagedAgentDemo is a self-contained synthetic consumer for gallery registration.
 type ManagedAgentDemo struct {
-	Update     func(func())
-	Appearance *mila.Appearance
-	Model      mila.ManagedAgentState
-	Models     []*mila.ManagedAgentState
-	Selected   string
-	List       mila.ManagedAgentListState
-	Scroll     ui.ScrollState
-	Pending    []mila.ManagedAgentChange
-	Rows       []mila.ManagedAgentRow
-	Open       bool
-	Intent     string
+	Composed, Active, TestOpen bool
+	Update                     func(func())
+	Appearance                 *mila.Appearance
+	Model                      mila.ManagedAgentState
+	Models                     []*mila.ManagedAgentState
+	Selected                   string
+	List                       mila.ManagedAgentListState
+	Scroll                     ui.ScrollState
+	Pending                    []mila.ManagedAgentChange
+	Rows                       []mila.ManagedAgentRow
+	Open                       bool
+	Intent                     string
 }
 
 func NewManagedAgentDemo() *ManagedAgentDemo {
@@ -41,29 +42,44 @@ func NewManagedAgentDemo() *ManagedAgentDemo {
 	return d
 }
 func (d *ManagedAgentDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Scroll, func() {
+	mila.SettingsPage(c, true, &d.Scroll, func() { d.content(c) })
+}
+
+func (d *ManagedAgentDemo) content(c *ui.Context) {
+	if !d.Composed {
 		ui.Text(c, "Agent 与共享资源").FontSize(mila.FontTitle).FontWeight(600)
 		ui.Text(c, "合成示例 · 保存、同步与实际加载分开")
-		rows := []mila.ManagedAgentRow{}
-		for _, r := range d.Rows {
-			if strings.Contains(r.Name+r.Ref.ID, d.List.Query) {
-				rows = append(rows, r)
+	}
+	rows := []mila.ManagedAgentRow{}
+	for _, r := range d.Rows {
+		if strings.Contains(r.Name+r.Ref.ID, d.List.Query) {
+			rows = append(rows, r)
+		}
+	}
+	mila.ManagedAgentList(c, &d.List, mila.ManagedAgentListOptions{Rows: rows, New: func() { d.Intent = "新建意图" }, Reload: func() { d.Intent = "重读目录意图" }, Open: func(r mila.ManagedAgentRow) { d.Intent = "编辑 " + r.Ref.ID; d.Selected = r.Ref.ID; d.Open = true }, Change: func(r mila.ManagedRequest) {
+		if d.Composed && !d.Active {
+			return
+		}
+		d.Intent = r.Operation + " " + r.Ref.ID
+		for _, s := range d.Models {
+			if s.Operation.Ref == r.Ref {
+				d.Pending = append(d.Pending, mila.ManagedAgentChange{Request: r, Draft: s.Draft.Clone()})
 			}
 		}
-		mila.ManagedAgentList(c, &d.List, mila.ManagedAgentListOptions{Rows: rows, New: func() { d.Intent = "新建意图" }, Reload: func() { d.Intent = "重读目录意图" }, Open: func(r mila.ManagedAgentRow) { d.Intent = "编辑 " + r.Ref.ID; d.Selected = r.Ref.ID; d.Open = true }, Change: func(r mila.ManagedRequest) {
-			d.Intent = r.Operation + " " + r.Ref.ID
-			for _, s := range d.Models {
-				if s.Operation.Ref == r.Ref {
-					d.Pending = append(d.Pending, mila.ManagedAgentChange{Request: r, Draft: s.Draft.Clone()})
+	}, Check: func(r mila.ManagedRequest) { d.Intent = "核对 " + r.Ref.ID }})
+	for _, model := range d.Models {
+		c.Key(model.Operation.Ref)
+		ui.Column(c).Hidden(!d.Open || model.Operation.Ref.ID != d.Selected).Gap(mila.SpaceSection).Children(func() {
+			mila.ManagedAgentEditor(c, model, mila.ManagedAgentOptions{Appearance: d.Appearance, Roles: []mila.ManagedChoice{{ID: "role-a", Label: "公共角色", Detail: "受管 Role"}, {ID: "role-b", Label: "公共角色", Detail: "另一来源"}}, Skills: []mila.ManagedChoice{{ID: "skill-a", Label: "文档技能"}, {ID: "skill-missing", Label: "不可用技能", Unavailable: "当前目标不支持"}}, MCP: []mila.ManagedChoice{{ID: "mcp-a", Label: "合成只读工具"}}, Targets: []mila.ManagedChoice{{ID: "codex-local", Label: "Codex · 合成本机", Detail: "官方能力目录 · 合成机器"}, {ID: "other-machine", Label: "另一家族 · 合成远端", Unavailable: "多机后置"}}, CatalogFact: "合成家族 / 机器目录；不启动程序", Change: func(x mila.ManagedAgentChange) {
+				if d.Composed && !d.Active {
+					return
 				}
-			}
-		}, Check: func(r mila.ManagedRequest) { d.Intent = "核对 " + r.Ref.ID }})
-		for _, model := range d.Models {
-			c.Key(model.Operation.Ref)
-			ui.Column(c).Hidden(!d.Open || model.Operation.Ref.ID != d.Selected).Gap(mila.SpaceSection).Children(func() {
-				mila.ManagedAgentEditor(c, model, mila.ManagedAgentOptions{Appearance: d.Appearance, Roles: []mila.ManagedChoice{{ID: "role-a", Label: "公共角色", Detail: "受管 Role"}, {ID: "role-b", Label: "公共角色", Detail: "另一来源"}}, Skills: []mila.ManagedChoice{{ID: "skill-a", Label: "文档技能"}, {ID: "skill-missing", Label: "不可用技能", Unavailable: "当前目标不支持"}}, MCP: []mila.ManagedChoice{{ID: "mcp-a", Label: "合成只读工具"}}, Targets: []mila.ManagedChoice{{ID: "codex-local", Label: "Codex · 合成本机", Detail: "官方能力目录 · 合成机器"}, {ID: "other-machine", Label: "另一家族 · 合成远端", Unavailable: "多机后置"}}, CatalogFact: "合成家族 / 机器目录；不启动程序", Change: func(x mila.ManagedAgentChange) { d.Pending = append(d.Pending, x); d.Intent = x.Request.Operation }, Check: func(r mila.ManagedRequest) { d.Intent = "核对原请求" }, Cancel: func() { d.Open = false }})
-			})
-		}
+				d.Pending = append(d.Pending, x)
+				d.Intent = x.Request.Operation
+			}, Check: func(r mila.ManagedRequest) { d.Intent = "核对原请求" }, Cancel: func() { d.Open = false }})
+		})
+	}
+	tools := func() {
 		mila.ActionGroup(c).Children(func() {
 			for _, item := range []struct {
 				label string
@@ -107,5 +123,10 @@ func (d *ManagedAgentDemo) View(c *ui.Context) {
 			action(c, "show-agent", "显示 / 隐藏编辑器", mila.ButtonStyle{Size: mila.Small}, func() { d.Open = !d.Open })
 		})
 		ui.Text(c, d.Intent).Selectable()
-	})
+	}
+	if d.Composed {
+		mila.AdvancedSettings(c, "演示与回执测试", &d.TestOpen, tools)
+	} else {
+		tools()
+	}
 }

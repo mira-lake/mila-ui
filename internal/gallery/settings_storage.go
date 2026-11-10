@@ -28,9 +28,14 @@ func newSettingsStorageDemo() *settingsStorageDemo {
 	return d
 }
 func (d *settingsStorageDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		o := mila.StorageSettingsOptions{PreferencePageOptions: d.Host.options(c), Cleanup: func(x mila.StorageCleanupIntent) { d.Last = x }, Check: func(x mila.StorageCleanupIntent) { d.Host.LastAction = "核对原清理号" }, ReadArchive: func(id string) { d.Host.LastAction = "阅读原记录 " + id }}
-		mila.StorageSettings(c, &d.Model, o)
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
+}
+
+func (d *settingsStorageDemo) content(c *ui.Context) {
+
+	o := mila.StorageSettingsOptions{PreferencePageOptions: d.Host.options(c), Cleanup: func(x mila.StorageCleanupIntent) { d.Last = x }, Check: func(x mila.StorageCleanupIntent) { d.Host.LastAction = "核对原清理号" }, ReadArchive: func(id string) { d.Host.LastAction = "阅读原记录 " + id }}
+	mila.StorageSettings(c, &d.Model, o)
+	d.Host.test(c, func() {
 		mila.ActionGroup(c).Children(func() {
 			action(c, "storage-partial", "合成部分完成", mila.ButtonStyle{}, func() {
 				d.Model.ReceiveCleanup(d.Last.Token, mila.SaveFailed, "2个目标，1个未完成（去重）", "中心完成，节点未清；保留余项", []mila.LifecyclePart{{ID: "center", Name: "中心记录与附件", Status: "已完成", State: mila.LifecycleSucceeded, Detail: "合成收尾；无实际删除"}, {ID: "node", Name: "节点记录与附件", Status: "未完成", State: mila.LifecycleFailed, Detail: "合成节点离线；归属未知附件保留"}})
@@ -43,6 +48,6 @@ func (d *settingsStorageDemo) View(c *ui.Context) {
 				d.Model.ApplyRead(r, nil, "不可采用的新时点", "合成离线")
 			})
 		})
-		d.Host.controls(c)
+		d.Host.receipts(c)
 	})
 }

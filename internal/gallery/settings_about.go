@@ -26,12 +26,17 @@ func newSettingsAboutDemo() *settingsAboutDemo {
 	return d
 }
 func (d *settingsAboutDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		choice := func(label, id string, set func(string)) mila.PreparationChoiceOptions {
-			return mila.PreparationChoiceOptions{Field: mila.FieldOptions{Label: label, Stacked: d.Host.options(c).Width < 640}, Current: mila.SearchOption{ID: id, Label: id}, Candidates: []mila.SearchOption{{ID: id, Label: id}}, Select: set, Search: mila.SearchOptions{Appearance: d.Appearance, Label: label}}
-		}
-		o := mila.AboutSettingsOptions{Appearance: d.Appearance, PreferencePageOptions: d.Host.options(c), Permissions: []string{"只读", "宿主提供的受限权限"}, Agent: choice("Agent", d.Model.Draft.Agent, func(id string) { d.Model.Draft.Agent = id }), Environment: choice("执行环境", d.Model.Draft.Environment, func(id string) { d.Model.Draft.Environment = id }), Start: func(x mila.DetectionIntent) { d.Last = x }, Cancel: func(x mila.DetectionIntent) { d.Host.LastAction = "取消原检测请求；等待收尾回执" }, Check: func(x mila.DetectionIntent) { d.Host.LastAction = "核对原检测号" }, More: func(x mila.DetectionIntent) { d.Host.LastAction = "查看原操作" }, ReadReport: func(id string) { d.Host.LastAction = "重读原报告 " + id }, ReadLog: func(id string) { d.Host.LastAction = "读日志意图 " + id }, HelpURL: "https://example.invalid/help", OpenHelp: func(url string) { d.Host.LastAction = "帮助URL意图（未打开）" }, Runtime: func(c *ui.Context) { mila.RuntimeOverview(c, &d.Runtime, mila.RuntimeOptions{}) }}
-		mila.AboutSettings(c, &d.Model, o)
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
+}
+
+func (d *settingsAboutDemo) content(c *ui.Context) {
+
+	choice := func(label, id string, set func(string)) mila.PreparationChoiceOptions {
+		return mila.PreparationChoiceOptions{Field: mila.FieldOptions{Label: label, Stacked: d.Host.options(c).Width < 640}, Current: mila.SearchOption{ID: id, Label: id}, Candidates: []mila.SearchOption{{ID: id, Label: id}}, Select: set, Search: mila.SearchOptions{Appearance: d.Appearance, Label: label}}
+	}
+	o := mila.AboutSettingsOptions{Appearance: d.Appearance, PreferencePageOptions: d.Host.options(c), Permissions: []string{"只读", "宿主提供的受限权限"}, Agent: choice("Agent", d.Model.Draft.Agent, func(id string) { d.Model.Draft.Agent = id }), Environment: choice("执行环境", d.Model.Draft.Environment, func(id string) { d.Model.Draft.Environment = id }), Start: func(x mila.DetectionIntent) { d.Last = x }, Cancel: func(x mila.DetectionIntent) { d.Host.LastAction = "取消原检测请求；等待收尾回执" }, Check: func(x mila.DetectionIntent) { d.Host.LastAction = "核对原检测号" }, More: func(x mila.DetectionIntent) { d.Host.LastAction = "查看原操作" }, ReadReport: func(id string) { d.Host.LastAction = "重读原报告 " + id }, ReadLog: func(id string) { d.Host.LastAction = "读日志意图 " + id }, HelpURL: "https://example.invalid/help", OpenHelp: func(url string) { d.Host.LastAction = "帮助URL意图（未打开）" }, Runtime: func(c *ui.Context) { mila.RuntimeOverview(c, &d.Runtime, mila.RuntimeOptions{}) }}
+	mila.AboutSettings(c, &d.Model, o)
+	d.Host.test(c, func() {
 		mila.ActionGroup(c).Children(func() {
 			action(c, "detection-progress", "合成逐项进度", mila.ButtonStyle{}, func() {
 				d.Model.Receive(d.Last.Token, mila.Saving, "原范围第1项运行中；未验项目仍未验", nil)
@@ -41,6 +46,6 @@ func (d *settingsAboutDemo) View(c *ui.Context) {
 				d.Model.Receive(d.Last.Token, mila.Confirmed, "已取消并收尾（合成）；未验不是通过", &mila.DetectionReport{ID: "cancelled", At: "本次合成时点", Source: "原窗口原请求", Scope: d.Last.Draft.Scope, Status: "取消完成", Items: []mila.DetectionItem{{ID: "one", Name: "基本聊天", State: "未验", Reason: "取消，未调用模型"}}, Body: "合成取消与资源收尾报告；没有真实检测执行。"})
 			})
 		})
-		d.Host.controls(c)
+		d.Host.receipts(c)
 	})
 }

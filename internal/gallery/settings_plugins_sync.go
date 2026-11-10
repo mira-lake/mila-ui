@@ -38,23 +38,15 @@ func NewSettingsPluginsSyncDemo() *SettingsPluginsSyncDemo {
 	return d
 }
 func (d *SettingsPluginsSyncDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		mila.PluginsSyncSettings(c, &d.Model, mila.PluginsSyncOptions{SelectedSources: d.All, Query: func(q, filter string) { d.Model.Page.Page = 1; d.applyPage() }, Preferences: d.Host.prefs(c), ProgramsOptions: d.Host.options(c, func(x mila.ProgramIntent, state mila.SaveState) {
-			for _, r := range d.All {
-				if r.Ref == x.Request.Ref {
-					programNativeReceive(r.Operation, x, state, func() {
-						r.Version = r.Operation.Version
-						if x.Request.Operation == "select-source" {
-							r.Selected = x.Value == "true"
-						}
-						r.Progress = "仅原来源合成回执；真实进度未观测"
-					})
-				}
-			}
-		})})
-		d.Host.controls(c)
-	})
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
 }
+
+func (d *SettingsPluginsSyncDemo) content(c *ui.Context) {
+
+	mila.PluginsSyncSettings(c, &d.Model, d.options(c))
+	d.Host.controls(c)
+}
+
 func (*SettingsPluginsSyncDemo) Title() string { return "工作台插件与记忆同步" }
 
 func (d *SettingsPluginsSyncDemo) applyPage() {
@@ -77,4 +69,20 @@ func (d *SettingsPluginsSyncDemo) applyPage() {
 	d.Model.Sources = all[start:end]
 	d.Model.Page.Loaded = end - start
 	d.Model.Page.HasMore = end < len(all)
+}
+
+func (d *SettingsPluginsSyncDemo) options(c *ui.Context) mila.PluginsSyncOptions {
+	return mila.PluginsSyncOptions{SelectedSources: d.All, Query: func(q, filter string) { d.Model.Page.Page = 1; d.applyPage() }, Preferences: d.Host.prefs(c), ProgramsOptions: d.Host.options(c, func(x mila.ProgramIntent, state mila.SaveState) {
+		for _, r := range d.All {
+			if r.Ref == x.Request.Ref {
+				programNativeReceive(r.Operation, x, state, func() {
+					r.Version = r.Operation.Version
+					if x.Request.Operation == "select-source" {
+						r.Selected = x.Value == "true"
+					}
+					r.Progress = "仅原来源合成回执；真实进度未观测"
+				})
+			}
+		}
+	})}
 }

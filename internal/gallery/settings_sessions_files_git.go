@@ -54,32 +54,43 @@ func (d *settingsSessionsFilesGitDemo) View(c *ui.Context) {
 	for i := 0; i < 3; i++ {
 		c.Key(i)
 		mila.SettingsPage(c, d.Page == i, &d.Scroll[i], func() {
-			switch i {
-			case 0:
-				o := d.Host.options(c)
-				o.Action = func(id string) {
-					d.Host.LastAction = id
-					switch id {
-					case "archive":
-						d.ArchiveOpen = true
-					case "directory":
-						d.DirectoryOriginal = d.Sessions.Start.Ref
-						d.DirectoryVersion = d.Sessions.Start.Version
-						d.DirectoryDraft = d.Sessions.Start.Value
-						d.DirectoryListing = ""
-						d.DirectoryConfirmed = false
-						d.DirectoryOpen = true
-					}
-				}
-				mila.SessionsSettings(c, &d.Sessions, o)
-			case 1:
-				mila.FilesSettings(c, &d.Files, d.Host.options(c))
-			case 2:
-				mila.GitSettings(c, &d.Git, d.Host.options(c))
-			}
+			d.content(c, i)
 			d.Host.controls(c)
 		})
 	}
+	d.surfaces(c)
+}
+
+func (d *settingsSessionsFilesGitDemo) content(c *ui.Context, i int) {
+	switch i {
+	case 0:
+		o := d.Host.options(c)
+		o.Action = func(id string) {
+			d.Host.LastAction = id
+			switch id {
+			case "archive":
+				d.ArchiveOpen = true
+			case "directory":
+				d.DirectoryOriginal = d.Sessions.Start.Ref
+				d.DirectoryVersion = d.Sessions.Start.Version
+				d.DirectoryDraft = d.Sessions.Start.Value
+				d.DirectoryListing = ""
+				d.DirectoryConfirmed = false
+				d.DirectoryOpen = true
+			}
+		}
+		if d.Host.Composed && !d.Host.Active {
+			o.Action = nil
+		}
+		mila.SessionsSettings(c, &d.Sessions, o)
+	case 1:
+		mila.FilesSettings(c, &d.Files, d.Host.options(c))
+	case 2:
+		mila.GitSettings(c, &d.Git, d.Host.options(c))
+	}
+}
+
+func (d *settingsSessionsFilesGitDemo) surfaces(c *ui.Context) {
 	c.Key("sessions-start-picker")
 	mila.DirectoryPicker(c, &d.DirectoryOpen, &d.DirectoryDraft, &d.DirectoryState, mila.DirectoryOptions{
 		Labels: mila.DirectoryLabels{Title: "添加项目的起始目录", Server: "合成节点", Purpose: "用途", Path: "服务器绝对路径", Go: "读取此位置", Parent: "上一级", Close: "关闭", Cancel: "取消", Use: "使用此目录", Position: "候选", Adopted: "已存起点", Listing: "列表所属", Status: "合成宿主 · 只手动回包"},

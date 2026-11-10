@@ -7,10 +7,12 @@ import (
 )
 
 type settingsShortcutsDemo struct {
-	Width   float32
-	Model   mila.ShortcutsSettingsState
-	Pending []mila.SettingsShortcutChange
-	Scroll  ui.ScrollState
+	Update             func(func())
+	Width              float32
+	Composed, TestOpen bool
+	Model              mila.ShortcutsSettingsState
+	Pending            []mila.SettingsShortcutChange
+	Scroll             ui.ScrollState
 }
 
 func newSettingsShortcutsDemo() *settingsShortcutsDemo {
@@ -38,14 +40,19 @@ func newSettingsShortcutsDemo() *settingsShortcutsDemo {
 	return d
 }
 func (d *settingsShortcutsDemo) View(c *ui.Context) {
+	mila.SettingsPage(c, true, &d.Scroll, func() { d.content(c) })
+}
+
+func (d *settingsShortcutsDemo) content(c *ui.Context) {
 	w, _ := c.Size()
-	mila.SettingsPage(c, true, &d.Scroll, func() {
-		mila.ShortcutsSettings(c, &d.Model, mila.ShortcutsSettingsOptions{Width: func() float32 {
-			if d.Width > 0 {
-				return d.Width
-			}
-			return w - 80
-		}(), Format: func(b mila.SettingsBinding) string { return settingsShortcutsLabel(b) }, Change: func(x mila.SettingsShortcutChange) { d.Pending = append(d.Pending, x) }})
+
+	mila.ShortcutsSettings(c, &d.Model, mila.ShortcutsSettingsOptions{Width: func() float32 {
+		if d.Width > 0 {
+			return d.Width
+		}
+		return w - 80
+	}(), Format: func(b mila.SettingsBinding) string { return settingsShortcutsLabel(b) }, Change: func(x mila.SettingsShortcutChange) { d.Pending = append(d.Pending, x) }})
+	tools := func() {
 		for _, x := range []struct {
 			label string
 			state mila.SaveState
@@ -53,11 +60,22 @@ func (d *settingsShortcutsDemo) View(c *ui.Context) {
 			x := x
 			action(c, x.label, x.label, mila.ButtonStyle{}, func() {
 				if len(d.Pending) > 0 {
-					d.Model.Receive(d.Pending[len(d.Pending)-1], x.state, "合成宿主回执")
+					sent := d.Pending[len(d.Pending)-1]
+					apply := func() { d.Model.Receive(sent, x.state, "合成宿主回执") }
+					if d.Update != nil {
+						d.Update(apply)
+					} else {
+						apply()
+					}
 				}
 			})
 		}
-	})
+	}
+	if d.Composed {
+		mila.AdvancedSettings(c, "演示与回执测试", &d.TestOpen, tools)
+	} else {
+		tools()
+	}
 }
 
 func settingsShortcutsLabel(b mila.SettingsBinding) string {

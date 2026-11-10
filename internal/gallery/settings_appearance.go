@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 	"strconv"
+	"strings"
 )
 
 type settingsAppearanceDemo struct {
@@ -51,7 +52,13 @@ func newSettingsAppearanceDemo() *settingsAppearanceDemo {
 	return d
 }
 func (d *settingsAppearanceDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
+}
+
+func (d *settingsAppearanceDemo) content(c *ui.Context) {
+
+	mila.AppearanceSettings(c, &d.Model, d.Host.options(c), []string{"Mila默认", "系统字体", "浏览器字体"})
+	d.Host.test(c, func() {
 		mila.SettingsGroup(c, "本窗口实际采用", "只有原号保存确认后采用；系统事实未知时保留原外观。浮层只改变背景透明度，文字保持不透明。", func() {
 			if d.Adopted {
 				ui.Text(c, "本展厅已采用已确认外观")
@@ -66,8 +73,7 @@ func (d *settingsAppearanceDemo) View(c *ui.Context) {
 			}, a)
 			mila.GitDiff(c, d.Preview, mila.GitDiffOptions{Height: 200, Appearance: a})
 		})
-		mila.AppearanceSettings(c, &d.Model, d.Host.options(c), []string{"Mila默认", "系统字体", "浏览器字体"})
-		d.Host.controls(c)
+		d.Host.receipts(c)
 	})
 }
 
@@ -75,7 +81,9 @@ func (d *settingsAppearanceDemo) adopt(change mila.PreferenceChange) {
 	switch change.Field {
 	case "d.Model.Theme", "d.Model.Contrast", "d.Model.Transparency", "d.Model.DiffColors", "d.Model.FollowSystem":
 	default:
-		return
+		if !strings.HasPrefix(change.Field, "d.Model.Interface.") {
+			return
+		}
 	}
 	mode := mila.AppearanceDark
 	switch d.Model.Theme.Stored {
@@ -100,6 +108,12 @@ func (d *settingsAppearanceDemo) adopt(change mila.PreferenceChange) {
 		opacity = 100
 	}
 	d.Style = mila.NewAppearance(mila.AppearanceOptions{Mode: mode, HighContrast: d.Model.Contrast.Stored == "高", OverlayOpacity: float32(opacity) / 100, HighContrastDiff: d.Model.DiffColors.Stored == "高"})
+	if d.Model.Interface.Mode.Stored == "自定义" {
+		d.Style.Theme.Font = d.Model.Interface.Custom.Stored
+	}
+	if n, err := strconv.Atoi(d.Model.Interface.Size.Stored); err == nil && n >= 12 && n <= 22 {
+		d.Style.Theme.FontSize = float32(n)
+	}
 	d.Adopted = true
 	d.Host.LastAction = "已在本窗口采用Mila统一Theme/浮层/原生diff；持久化回执为合成"
 }

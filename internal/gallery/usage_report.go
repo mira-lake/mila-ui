@@ -13,7 +13,9 @@ import (
 // Publish must schedule on this demo's original Window.Update. Nil is synchronous
 // Tester-only adoption; it is never a transport or real usage collector.
 type UsageReportDemo struct {
+	HostActive              bool
 	Publish                 func(func())
+	Composed, TestOpen      bool
 	FilterQuery             string
 	FilterOpen              bool
 	FilterIDs, FilterSearch [5]string
@@ -97,6 +99,9 @@ func (d *UsageReportDemo) resetRange() {
 	d.Range = mila.UsageRangeDraft{Start: r.Start, End: r.End}
 }
 func (d *UsageReportDemo) read(ref mila.UsageRef, mode string) {
+	if d.Composed && !d.HostActive {
+		return
+	}
 	s := &d.Sources[d.Active]
 	if s.Ref != ref {
 		d.Detail = false
@@ -178,42 +183,54 @@ func (d *UsageReportDemo) Close() {
 // View needs a bounded width and height; no common gallery registration is made.
 func (d *UsageReportDemo) View(c *ui.Context) {
 	s := &d.Sources[d.Active]
-	ui.Column(c).Fill().Padding(mila.SpaceControl).Gap(mila.SpaceControl).Children(func() {
-		mila.QueryBar(c, func() {
-			action(c, "usage-source", "切换两源 / 两会话", mila.ButtonStyle{}, func() {
-				d.SavedCurrent[d.Active] = d.Current
-				d.Active = 1 - d.Active
-				d.Detail = false
-				d.Details = d.SavedDetails[d.Active]
-				d.Current = d.SavedCurrent[d.Active]
-				d.FilterQuery = d.Sources[d.Active].Ref.Query
-				d.FilterIDs = [5]string{}
-				d.Stack = nil
-				d.Filter = mila.DateFilterValue{Mode: mila.DateUnfiltered}
-				d.BeforeDate = d.Sources[d.Active].Ref
-				d.resetRange()
-			})
-			action(c, "usage-mode", "报告 / 明细", mila.ButtonStyle{}, func() {
-				if !d.Detail {
-					q := d.Current
-					if q.Page < 1 {
-						q = mila.UsageDetailQuery{Page: 1, PageSize: 3}
-					}
-					d.detail(s.Ref, q)
-				} else {
+	column := ui.Column(c).FillWidth().Grow(1).MinHeight(0).Gap(mila.SpaceControl)
+	if !d.Composed {
+		column.Padding(mila.SpaceControl)
+	}
+	column.Children(func() {
+		tools := func() {
+			mila.QueryBar(c, func() {
+				action(c, "usage-source", "切换两源 / 两会话", mila.ButtonStyle{}, func() {
+					d.SavedCurrent[d.Active] = d.Current
+					d.Active = 1 - d.Active
 					d.Detail = false
-				}
+					d.Details = d.SavedDetails[d.Active]
+					d.Current = d.SavedCurrent[d.Active]
+					d.FilterQuery = d.Sources[d.Active].Ref.Query
+					d.FilterIDs = [5]string{}
+					d.Stack = nil
+					d.Filter = mila.DateFilterValue{Mode: mila.DateUnfiltered}
+					d.BeforeDate = d.Sources[d.Active].Ref
+					d.resetRange()
+				})
+				action(c, "usage-mode", "报告 / 明细", mila.ButtonStyle{}, func() {
+					if !d.Detail {
+						q := d.Current
+						if q.Page < 1 {
+							q = mila.UsageDetailQuery{Page: 1, PageSize: 3}
+						}
+						d.detail(s.Ref, q)
+					} else {
+						d.Detail = false
+					}
+				})
+				action(c, "usage-hold", "保留旧读请求", mila.ButtonStyle{}, func() { d.read(s.Ref, "hold") })
+				action(c, "usage-revise", "切换版本并重读", mila.ButtonStyle{}, func() { ref := s.Ref; ref.Version += "+"; d.read(ref, "") })
+				action(c, "usage-reply", "送回最早请求", mila.ButtonStyle{}, func() { d.reply("") })
+				action(c, "usage-fail", "失败保旧", mila.ButtonStyle{}, func() { d.reply("fail") })
+				action(c, "usage-empty", "成功真空", mila.ButtonStyle{}, func() { d.reply("empty") })
 			})
-			action(c, "usage-hold", "保留旧读请求", mila.ButtonStyle{}, func() { d.read(s.Ref, "hold") })
-			action(c, "usage-revise", "切换版本并重读", mila.ButtonStyle{}, func() { ref := s.Ref; ref.Version += "+"; d.read(ref, "") })
-			action(c, "usage-reply", "送回最早请求", mila.ButtonStyle{}, func() { d.reply("") })
-			action(c, "usage-fail", "失败保旧", mila.ButtonStyle{}, func() { d.reply("fail") })
-			action(c, "usage-empty", "成功真空", mila.ButtonStyle{}, func() { d.reply("empty") })
-		})
+		}
+		if d.Composed {
+			mila.AdvancedSettings(c, "演示与回执测试", &d.TestOpen, tools)
+		} else {
+			tools()
+		}
 		if len(d.Events) > 0 {
 			ui.Text(c, d.Events[len(d.Events)-1]).Role(ui.RoleStatus)
 		}
-		if d.Detail {
+		c.Key("usage-detail")
+		ui.Column(c).Hidden(!d.Detail).Grow(1).MinHeight(0).Children(func() {
 			st := d.Details[d.Current]
 			if st != nil {
 				mila.UsageDetails(c, st, mila.UsageDetailsOptions{Read: d.detail, Open: func(ref mila.UsageRef, row mila.UsageDetailRow) {
@@ -228,72 +245,72 @@ func (d *UsageReportDemo) View(c *ui.Context) {
 					}
 				}}).Grow(1).MinHeight(0)
 			}
-		} else {
-			ui.Scroll(c).Clip().TrackScroll(&d.ReportScroll).FillWidth().Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
-					mila.QueryBar(c, func() {
-						mila.StyleInput(c, ui.TextInput(c, &d.FilterQuery)).Label("程序 / 账号 / 模型 / 渠道 / 项目筛选").Placeholder("宿主结构化查询的合成标识").Width(320).MaxWidthPercent(100)
-						action(c, "usage-filter", "应用同范围筛选", mila.ButtonStyle{}, func() {
-							ref := s.Ref
-							ref.Query = fmt.Sprintf("%s | program=%s account=%s model=%s channel=%s project=%s", d.FilterQuery, d.FilterIDs[0], d.FilterIDs[1], d.FilterIDs[2], d.FilterIDs[3], d.FilterIDs[4])
-							d.read(ref, "")
-						})
-						action(c, "usage-filter-open", "展开 / 收起低频筛选", mila.ButtonStyle{Variant: mila.Quiet}, func() { d.FilterOpen = !d.FilterOpen })
-						action(c, "usage-filter-clear", "移除筛选", mila.ButtonStyle{Variant: mila.Quiet}, func() { d.FilterQuery = ""; d.FilterIDs = [5]string{}; ref := s.Ref; ref.Query = ""; d.read(ref, "") })
-					})
-					if d.FilterOpen {
-						for i, label := range []string{"程序", "账号", "模型", "渠道", "项目"} {
-							c.Key(fmt.Sprintf("usage-filter-%d", i))
-							_, id, chosen := mila.SearchSelect(c, &d.FilterSearch[i], d.FilterIDs[i], []mila.SearchOption{{ID: "", Label: "全部" + label}, {ID: fmt.Sprintf("%d-a", i), Label: label + "甲（合成）"}, {ID: fmt.Sprintf("%d-b", i), Label: label + "乙（合成）"}}, mila.SearchOptions{Appearance: d.Appearance, Label: label + "筛选"})
-							if chosen {
-								d.FilterIDs[i] = id
-							}
-						}
-					}
-					c.Key("usage-date")
-					if next, ok := mila.DateFilter(c, &d.Picker, d.Filter, s.Ref.Start, mila.DateFilterLabels{Unknown: "日期未知", Unfiltered: "全部日期", Open: "筛选日期", Browsing: "候选日期", BrowseHelp: "浏览不应用；取消保留原范围", Adopt: "采用日期", Cancel: "取消浏览", Clear: "清除日期筛选", NoSeed: "无可用日期"}); ok {
+		})
+		c.Key("usage-report")
+		ui.Scroll(c).Hidden(d.Detail).Clip().TrackScroll(&d.ReportScroll).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
+				mila.QueryBar(c, func() {
+					mila.StyleInput(c, ui.TextInput(c, &d.FilterQuery)).Label("程序 / 账号 / 模型 / 渠道 / 项目筛选").Placeholder("宿主结构化查询的合成标识").Width(320).MaxWidthPercent(100)
+					action(c, "usage-filter", "应用同范围筛选", mila.ButtonStyle{}, func() {
 						ref := s.Ref
-						if next.Mode == mila.DateSelected {
-							if d.Filter.Mode != mila.DateSelected {
-								d.BeforeDate = ref
-							}
-							ref.Start = time.Date(next.Day.Year(), next.Day.Month(), next.Day.Day(), 0, 0, 0, 0, next.Day.Location())
-							ref.End = ref.Start.AddDate(0, 0, 1)
-						} else {
-							ref.Start = d.BeforeDate.Start
-							ref.End = d.BeforeDate.End
-						}
-						d.Filter = next
-						d.read(ref, "")
-					}
-					c.Key("usage-range")
-					mila.UsageRange(c, &d.Range, s.Ref, func(ref mila.UsageRef) {
-						d.Filter = mila.DateFilterValue{Mode: mila.DateUnfiltered}
-						d.BeforeDate = ref
+						ref.Query = fmt.Sprintf("%s | program=%s account=%s model=%s channel=%s project=%s", d.FilterQuery, d.FilterIDs[0], d.FilterIDs[1], d.FilterIDs[2], d.FilterIDs[3], d.FilterIDs[4])
 						d.read(ref, "")
 					})
-					c.Key("usage-period")
-					if id, ok := mila.PeriodSelect(c, &d.PeriodQuery, s.Ref.Period, "年度目录由宿主提供；2024含闰日，完整日历不等完整覆盖", []mila.ReportPeriod{{ID: "2024", Label: "2024 年", NextID: "2025"}, {ID: "2025", Label: "2025 年", PreviousID: "2024"}}, mila.PeriodLabels{Select: "报告年度", Previous: "上一年", Next: "下一年"}); ok {
-						ref := s.Ref
-						ref.Period = id
-						d.Filter = mila.DateFilterValue{Mode: mila.DateUnfiltered}
-						if id == "2024" {
-							ref.Year = 2024
-						} else {
-							ref.Year = 2025
-						}
-						ref.Start = time.Date(ref.Year, 1, 1, 0, 0, 0, 0, ref.Start.Location())
-						ref.End = ref.Start.AddDate(1, 0, 0)
-						d.Range.Start = ref.Start
-						d.Range.End = ref.End
-						d.read(ref, "")
-					}
-					// The outer host scroll owns the complete report and filter viewport.
-					mila.UsageReport(c, s, mila.UsageReportOptions{Refresh: func(ref mila.UsageRef) { d.read(ref, "") }, Day: func(ref mila.UsageRef, day mila.UsageDay) {
-						d.detail(ref, mila.UsageDetailQuery{Day: day.ID, Page: 1, PageSize: 3})
-					}})
+					action(c, "usage-filter-open", "展开 / 收起低频筛选", mila.ButtonStyle{Variant: mila.Quiet}, func() { d.FilterOpen = !d.FilterOpen })
+					action(c, "usage-filter-clear", "移除筛选", mila.ButtonStyle{Variant: mila.Quiet}, func() { d.FilterQuery = ""; d.FilterIDs = [5]string{}; ref := s.Ref; ref.Query = ""; d.read(ref, "") })
 				})
+				if d.FilterOpen {
+					for i, label := range []string{"程序", "账号", "模型", "渠道", "项目"} {
+						c.Key(fmt.Sprintf("usage-filter-%d", i))
+						_, id, chosen := mila.SearchSelect(c, &d.FilterSearch[i], d.FilterIDs[i], []mila.SearchOption{{ID: "", Label: "全部" + label}, {ID: fmt.Sprintf("%d-a", i), Label: label + "甲（合成）"}, {ID: fmt.Sprintf("%d-b", i), Label: label + "乙（合成）"}}, mila.SearchOptions{Appearance: d.Appearance, Label: label + "筛选"})
+						if chosen {
+							d.FilterIDs[i] = id
+						}
+					}
+				}
+				c.Key("usage-date")
+				if next, ok := mila.DateFilter(c, &d.Picker, d.Filter, s.Ref.Start, mila.DateFilterLabels{Unknown: "日期未知", Unfiltered: "全部日期", Open: "筛选日期", Browsing: "候选日期", BrowseHelp: "浏览不应用；取消保留原范围", Adopt: "采用日期", Cancel: "取消浏览", Clear: "清除日期筛选", NoSeed: "无可用日期"}); ok {
+					ref := s.Ref
+					if next.Mode == mila.DateSelected {
+						if d.Filter.Mode != mila.DateSelected {
+							d.BeforeDate = ref
+						}
+						ref.Start = time.Date(next.Day.Year(), next.Day.Month(), next.Day.Day(), 0, 0, 0, 0, next.Day.Location())
+						ref.End = ref.Start.AddDate(0, 0, 1)
+					} else {
+						ref.Start = d.BeforeDate.Start
+						ref.End = d.BeforeDate.End
+					}
+					d.Filter = next
+					d.read(ref, "")
+				}
+				c.Key("usage-range")
+				mila.UsageRange(c, &d.Range, s.Ref, func(ref mila.UsageRef) {
+					d.Filter = mila.DateFilterValue{Mode: mila.DateUnfiltered}
+					d.BeforeDate = ref
+					d.read(ref, "")
+				})
+				c.Key("usage-period")
+				if id, ok := mila.PeriodSelect(c, &d.PeriodQuery, s.Ref.Period, "年度目录由宿主提供；2024含闰日，完整日历不等完整覆盖", []mila.ReportPeriod{{ID: "2024", Label: "2024 年", NextID: "2025"}, {ID: "2025", Label: "2025 年", PreviousID: "2024"}}, mila.PeriodLabels{Select: "报告年度", Previous: "上一年", Next: "下一年"}); ok {
+					ref := s.Ref
+					ref.Period = id
+					d.Filter = mila.DateFilterValue{Mode: mila.DateUnfiltered}
+					if id == "2024" {
+						ref.Year = 2024
+					} else {
+						ref.Year = 2025
+					}
+					ref.Start = time.Date(ref.Year, 1, 1, 0, 0, 0, 0, ref.Start.Location())
+					ref.End = ref.Start.AddDate(1, 0, 0)
+					d.Range.Start = ref.Start
+					d.Range.End = ref.End
+					d.read(ref, "")
+				}
+				// The outer host scroll owns the complete report and filter viewport.
+				mila.UsageReport(c, s, mila.UsageReportOptions{Refresh: func(ref mila.UsageRef) { d.read(ref, "") }, Day: func(ref mila.UsageRef, day mila.UsageDay) {
+					d.detail(ref, mila.UsageDetailQuery{Day: day.ID, Page: 1, PageSize: 3})
+				}})
 			})
-		}
+		})
 	})
 }

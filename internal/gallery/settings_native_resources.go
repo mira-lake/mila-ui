@@ -58,25 +58,35 @@ func NewSettingsNativeResourcesDemo() *SettingsNativeResourcesDemo {
 	return d
 }
 func (d *SettingsNativeResourcesDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		mila.StyleInput(c, ui.Select(c, &d.Scenario, []string{"正常", "读取中", "目录失败保旧", "未知", "空目录", "不支持"})).OnChange(func() { d.applyPage(d.Model.Kind) })
-		mila.NativeResourcesSettings(c, &d.Model, mila.NativeResourcesOptions{Query: func(kind mila.NativeResourceKind, q string, catalog bool) {
-			d.Model.Categories[kind].Page.Page = 1
-			d.applyPage(kind)
-		}, Preferences: d.Host.prefs(c), ProgramsOptions: d.Host.options(c, func(x mila.ProgramIntent, state mila.SaveState) {
-			for _, dataset := range []map[mila.NativeResourceKind][]*mila.NativeResourceRow{d.Installed, d.Catalog} {
-				for _, rows := range dataset {
-					for _, r := range rows {
-						if r.Ref == x.Request.Ref {
-							programNativeReceive(r.Operation, x, state, func() { r.Version = r.Operation.Version; r.Enabled = "合成确认：" + x.Request.Operation })
-						}
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
+}
+
+func (d *SettingsNativeResourcesDemo) content(c *ui.Context) {
+
+	if !d.Host.Composed {
+		d.scenario(c)
+	}
+	mila.NativeResourcesSettings(c, &d.Model, mila.NativeResourcesOptions{Query: func(kind mila.NativeResourceKind, q string, catalog bool) {
+		d.Model.Categories[kind].Page.Page = 1
+		d.applyPage(kind)
+	}, Preferences: d.Host.prefs(c), ProgramsOptions: d.Host.options(c, func(x mila.ProgramIntent, state mila.SaveState) {
+		for _, dataset := range []map[mila.NativeResourceKind][]*mila.NativeResourceRow{d.Installed, d.Catalog} {
+			for _, rows := range dataset {
+				for _, r := range rows {
+					if r.Ref == x.Request.Ref {
+						programNativeReceive(r.Operation, x, state, func() { r.Version = r.Operation.Version; r.Enabled = "合成确认：" + x.Request.Operation })
 					}
 				}
 			}
-		})})
+		}
+	})})
+	if d.Host.Composed {
+		d.Host.test(c, func() { d.scenario(c); d.Host.receipts(c) })
+	} else {
 		d.Host.controls(c)
-	})
+	}
 }
+
 func (*SettingsNativeResourcesDemo) Title() string { return "CLI原生五类资源与直通" }
 
 func (d *SettingsNativeResourcesDemo) applyPage(kind mila.NativeResourceKind) {
@@ -117,4 +127,8 @@ func (d *SettingsNativeResourcesDemo) applyPage(kind mila.NativeResourceKind) {
 		cat.Unavailable = "此合成来源不支持本类；保留先前只读观察"
 	}
 
+}
+
+func (d *SettingsNativeResourcesDemo) scenario(c *ui.Context) {
+	mila.StyleInput(c, ui.Select(c, &d.Scenario, []string{"正常", "读取中", "目录失败保旧", "未知", "空目录", "不支持"})).OnChange(func() { d.applyPage(d.Model.Kind) })
 }

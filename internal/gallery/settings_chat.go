@@ -28,8 +28,13 @@ func newSettingsChatDemo() *settingsChatDemo {
 	return d
 }
 func (d *settingsChatDemo) View(c *ui.Context) {
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		mila.ChatSettings(c, &d.Model, mila.ChatSettingsOptions{PreferencePageOptions: d.Host.options(c), Working: d.Preview.Working, Round: d.Preview.Round, Session: d.Preview.Session, SessionState: d.Preview.SessionState, MetricsScroll: &d.Preview.Scroll, SendKeyHint: "Ctrl / ⌘ + Enter", StatisticsChange: func(x mila.StatisticsPreferenceChange) { d.Preview.Events = append(d.Preview.Events, x) }})
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
+}
+
+func (d *settingsChatDemo) content(c *ui.Context) {
+
+	mila.ChatSettings(c, &d.Model, mila.ChatSettingsOptions{PreferencePageOptions: d.Host.options(c), Working: d.Preview.Working, Round: d.Preview.Round, Session: d.Preview.Session, SessionState: d.Preview.SessionState, MetricsScroll: &d.Preview.Scroll, SendKeyHint: "Ctrl / ⌘ + Enter", StatisticsChange: func(x mila.StatisticsPreferenceChange) { d.Preview.Events = append(d.Preview.Events, x) }})
+	d.Host.test(c, func() {
 		mila.ActionGroup(c).Children(func() {
 			for _, x := range []struct {
 				label string
@@ -41,13 +46,13 @@ func (d *settingsChatDemo) View(c *ui.Context) {
 					for i := len(d.Preview.Events) - 1; i >= 0; i-- {
 						r := d.Preview.Events[i]
 						if r.Location == p.Snapshot().Location {
-							p.Receive(r, x.state, "合成原号统计偏好回执")
+							d.Host.publish(func() { p.Receive(r, x.state, "合成原号统计偏好回执") })
 							break
 						}
 					}
 				})
 			}
 		})
-		d.Host.controls(c)
+		d.Host.receipts(c)
 	})
 }

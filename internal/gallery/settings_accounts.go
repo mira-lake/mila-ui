@@ -23,6 +23,10 @@ func NewSettingsAccountsDemo() *SettingsAccountsDemo {
 	return d
 }
 func (d *SettingsAccountsDemo) View(c *ui.Context) {
+	mila.SettingsPage(c, true, &d.Host.Scroll, func() { d.content(c) })
+}
+
+func (d *SettingsAccountsDemo) content(c *ui.Context) {
 	o := d.Host.options(c, func(x mila.ProgramIntent, state mila.SaveState) {
 		for _, r := range d.Model.Rows {
 			if r.Ref != x.Request.Ref {
@@ -65,9 +69,9 @@ func (d *SettingsAccountsDemo) View(c *ui.Context) {
 			}
 		}
 	}
-	mila.SettingsPage(c, true, &d.Host.Scroll, func() {
-		mila.AccountsSettings(c, &d.Model, mila.AccountsOptions{Preferences: d.Host.prefs(c), ProgramsOptions: o})
-		d.Host.controls(c)
-	})
+
+	mila.AccountsSettings(c, &d.Model, mila.AccountsOptions{Preferences: d.Host.prefs(c), ProgramsOptions: o})
+	d.Host.controls(c)
 }
+
 func (*SettingsAccountsDemo) Title() string { return "原生账号与登录阶段" }
