@@ -15,6 +15,7 @@ type browserState struct {
 	Expanded                  map[string]bool
 	CatalogScroll, InfoScroll ui.ScrollState
 	InfoOpen                  bool
+	NavigationOpen            bool
 	PreviewCount              int
 	PreviewDraft              string
 	PreviewChecked            bool
@@ -66,7 +67,9 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 			return
 		}
 		page = parsed
-	} else if u.Path != "" && u.Path != "components" {
+	} else if u.Path == "" {
+		page = 1
+	} else if u.Path != "components" {
 		return
 	}
 	s.Mode = "catalog"
@@ -89,6 +92,7 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		s.expandGroup(browserGroup(page))
 	}
 	s.Browser.InfoOpen = false
+	s.Browser.NavigationOpen = false
 }
 
 // ConfigureBrowserNavigation connects only the showcase route to the platform.
@@ -121,6 +125,7 @@ func (s *State) browserNavigate(page int, group string) {
 		s.Browser.CatalogScroll.Y = 0
 	}
 	s.Browser.InfoOpen = false
+	s.Browser.NavigationOpen = false
 	s.browserRemember(false)
 }
 
@@ -161,7 +166,7 @@ func (s *State) browserGo(delta int) {
 func (s *State) browserView(c *ui.Context) {
 	w, h := c.Size()
 	narrow := w < 900
-	wide := w >= 1380
+	wide := w >= 1200
 	b := &s.Browser
 	if b.Expanded == nil {
 		b.Expanded = map[string]bool{browserGroups[0]: true}
@@ -169,18 +174,22 @@ func (s *State) browserView(c *ui.Context) {
 	if s.Category == "全部分类" {
 		s.Category = ""
 	}
-	toolbarHeight := float32(64)
-	if narrow {
-		toolbarHeight = 108
+	toolbarHeight := float32(56)
+	if !narrow {
+		b.NavigationOpen = false
 	}
 	if len(b.History) == 0 {
 		b.History = []string{s.BrowserLocation()}
 	}
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		ui.Column(c).FillWidth().Height(toolbarHeight).Padding(12, 24).Gap(8).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+		ui.Column(c).FillWidth().Height(toolbarHeight).Padding(10, 24).Gap(8).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "mila").FontSize(18).FontWeight(600).TextColor(mila.Colors(s.Dark).Brand)
-				action(c, "browser-home", "组件库", mila.ButtonStyle{Variant: mila.Quiet}, func() { s.browserNavigate(-1, "~") })
+				if narrow {
+					action(c, "browser-home", "组件目录", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { b.NavigationOpen = true })
+				} else {
+					action(c, "browser-home", "组件库", mila.ButtonStyle{Variant: mila.Quiet}, func() { s.browserNavigate(-1, "~") })
+				}
 				if !narrow {
 					s.browserSearch(c)
 				}
@@ -201,9 +210,6 @@ func (s *State) browserView(c *ui.Context) {
 					s.AdoptAppearance(mila.NewAppearance(mila.AppearanceOptions{Mode: mode}))
 				})
 			})
-			if narrow {
-				s.browserSearch(c)
-			}
 		})
 		ui.Row(c).FillWidth().Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
 			if !narrow {
@@ -211,20 +217,20 @@ func (s *State) browserView(c *ui.Context) {
 			}
 			available := w
 			if !narrow {
-				available -= 224
+				available -= 216
 			}
 			if s.Mode == "" && wide {
 				available -= 288
 			}
 			ui.Column(c).Width(available).MinWidth(0).MinHeight(0).Children(func() {
-				if narrow {
+				if narrow && s.Mode == "catalog" {
 					s.browserCategoryControl(c)
 				}
 				c.Key("browser-catalog")
 				ui.Scroll(c).Hidden(s.Mode != "catalog").TrackScroll(&b.CatalogScroll).FillWidth().Grow(1).MinHeight(0).Padding(24).Gap(24).Children(func() { s.browserCatalog(c, available-48) })
 				c.Key("browser-detail")
 				ui.Column(c).Hidden(s.Mode != "").FillWidth().Grow(1).MinHeight(0).Children(func() {
-					ui.Row(c).FillWidth().Padding(12, 24).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
 						action(c, "browser-return", "返回目录", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(-1, "~") })
 						ui.Box(c).Grow(1)
 						if !wide {
@@ -239,6 +245,15 @@ func (s *State) browserView(c *ui.Context) {
 				ui.Scroll(c).Width(288).HeightPercent(100).Padding(24, 20).Gap(18).TrackScroll(&b.InfoScroll).BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() { s.browserInfo(c) })
 			}
 		})
+		if narrow {
+			c.Key("browser-navigation-surface")
+			mila.Surface(c, &b.NavigationOpen, mila.SurfaceOptions{Label: "组件目录", Drawer: true, Appearance: s.Appearance}, func() {
+				mila.PanelHeader(c, mila.PanelHeaderOptions{Title: "组件目录", Narrow: true, Close: func() { b.NavigationOpen = false }})
+			}, func() {
+				s.browserSearch(c)
+				s.browserNavigationItems(c)
+			}, nil, &s.NavScroll)
+		}
 		if !wide {
 			c.Key("browser-info-surface")
 			mila.Surface(c, &b.InfoOpen, mila.SurfaceOptions{Label: "当前组件用法", Drawer: true, Appearance: s.Appearance}, func() {
@@ -276,37 +291,42 @@ func (s *State) browserCategoryControl(c *ui.Context) {
 }
 
 func (s *State) browserNavigation(c *ui.Context) {
-	ui.Scroll(c).Width(224).HeightPercent(100).TrackScroll(&s.NavScroll).Padding(20, 12).Gap(16).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-		s.browserNavButton(c, "browser-all", fmt.Sprintf("全部组件  %d", PageCount()), s.Mode == "catalog" && s.Category == "", func() { s.browserNavigate(-1, "") })
-		ui.Text(c, "按用途浏览").FontSize(12).TextColor(c.Theme().TextMuted).Padding(0, 12)
-		for gi, group := range browserGroups {
-			entries := browserMatches(s.Query, group)
-			c.Key(group)
-			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-					arrow := "›"
-					if s.Browser.Expanded[group] {
-						arrow = "⌄"
-					}
-					action(c, fmt.Sprintf("expand-%d", gi), arrow, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.Browser.Expanded[group] = !s.Browser.Expanded[group] })
-					c.Key("group-filter")
-					variant := mila.Quiet
-					if s.Category == group {
-						variant = mila.Primary
-					}
-					mila.StyleButton(c, ui.Button(c, group), mila.ButtonStyle{Variant: variant, Size: mila.Small}).Grow(1).Justify(ui.Start).OnClick(func() { s.expandGroup(group); s.browserNavigate(-1, group) })
-					ui.Text(c, strconv.Itoa(len(entries))).FontSize(12).TextColor(c.Theme().TextMuted)
-				})
-				if s.Browser.Expanded[group] || s.Query != "" {
-					ui.Column(c).FillWidth().Padding(0, 0, 0, 24).Gap(2).Children(func() {
-						for _, e := range entries {
-							s.browserNavButton(c, fmt.Sprintf("nav%d", e.Index), browserName(e), s.Mode == "" && s.Page == e.Index, func() { s.browserNavigate(e.Index, "~") })
-						}
-					})
-				}
-			})
-		}
+	ui.Scroll(c).Width(216).HeightPercent(100).TrackScroll(&s.NavScroll).Padding(20, 12).Gap(16).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+		s.browserNavigationItems(c)
 	})
+}
+
+// Both presentations use the same grouped index and original selection.
+func (s *State) browserNavigationItems(c *ui.Context) {
+	s.browserNavButton(c, "browser-all", fmt.Sprintf("全部组件  %d", PageCount()), s.Mode == "catalog" && s.Category == "", func() { s.browserNavigate(-1, "") })
+	ui.Text(c, "按用途浏览").FontSize(12).TextColor(c.Theme().TextMuted).Padding(0, 12)
+	for gi, group := range browserGroups {
+		entries := browserMatches(s.Query, group)
+		c.Key(group)
+		ui.Column(c).FillWidth().Gap(4).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				arrow := "›"
+				if s.Browser.Expanded[group] {
+					arrow = "⌄"
+				}
+				action(c, fmt.Sprintf("expand-%d", gi), arrow, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.Browser.Expanded[group] = !s.Browser.Expanded[group] })
+				c.Key("group-filter")
+				variant := mila.Quiet
+				if s.Category == group {
+					variant = mila.Primary
+				}
+				mila.StyleButton(c, ui.Button(c, group), mila.ButtonStyle{Variant: variant, Size: mila.Small}).Grow(1).Justify(ui.Start).OnClick(func() { s.expandGroup(group); s.browserNavigate(-1, group) })
+				ui.Text(c, strconv.Itoa(len(entries))).FontSize(12).TextColor(c.Theme().TextMuted)
+			})
+			if s.Browser.Expanded[group] || s.Query != "" {
+				ui.Column(c).FillWidth().Padding(0, 0, 0, 24).Gap(2).Children(func() {
+					for _, e := range entries {
+						s.browserNavButton(c, fmt.Sprintf("nav%d", e.Index), browserName(e), s.Mode == "" && s.Page == e.Index, func() { s.browserNavigate(e.Index, "~") })
+					}
+				})
+			}
+		})
+	}
 }
 
 func (s *State) browserNavButton(c *ui.Context, key, label string, selected bool, click func()) {

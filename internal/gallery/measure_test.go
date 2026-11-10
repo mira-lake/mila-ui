@@ -12,7 +12,7 @@ import (
 func TestComponentMeasures(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		var wideSelectWidth float32
-		for _, width := range []int{390, 900, 1280, 1920} {
+		for _, width := range []int{390, 900, 1280, 1440, 1920} {
 			for _, page := range []int{8, 65} {
 				t.Run(fmt.Sprintf("page%d-dark%v-%d", page, dark, width), func(t *testing.T) {
 					s := New()
@@ -35,17 +35,19 @@ func TestComponentMeasures(t *testing.T) {
 					if !ok || r.X < 0 || r.W <= 0 || r.X+r.W > float32(width) {
 						t.Fatalf("%s outside available width: %+v", label, r)
 					}
-					if width == 1920 && r.X+r.W > 1220 {
-						t.Fatalf("example stretched into spare desktop space: %+v", r)
+					if info, visible := tt.Find("当前组件"); visible && r.X+r.W > info.X {
+						t.Fatalf("example overlaps its contextual information: %+v", r)
 					}
 					t.Logf("%s: x=%v width=%v right=%v", label, r.X, r.W, r.X+r.W)
 					shot(t, tt, fmt.Sprintf("measure-page%d-dark%v-%d", page, dark, width))
 					if page == 65 {
-						if width == 1280 {
+						// Both larger viewports have room for the capped form
+						// beside navigation and usage; 1280 must compress it.
+						if width == 1440 {
 							wideSelectWidth = r.W
 						}
 						if width == 1920 && r.W != wideSelectWidth {
-							t.Fatalf("form grew with the monitor: 1280=%v 1920=%v", wideSelectWidth, r.W)
+							t.Fatalf("form grew beyond its content cap: 1440=%v 1920=%v", wideSelectWidth, r.W)
 						}
 						if err := tt.Click(label); err != nil {
 							t.Fatal(err)

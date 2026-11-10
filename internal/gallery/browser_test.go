@@ -139,10 +139,16 @@ func TestBrowserNavigationAndPreviewIsolation(t *testing.T) {
 			s.ComponentsOnly = true
 			s.Mode = "catalog"
 			tt := ui.NewTester(s.View, width, 844)
+			if width < 900 {
+				mustClick(t, tt, "组件目录")
+			}
 			if err := tt.Click("搜索名称或用途"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Type("按钮")
+			if width < 900 {
+				tt.Key(0, ui.KeyEscape)
+			}
 			if err := tt.Click("主要动作"); err != nil {
 				t.Fatal(err)
 			}
