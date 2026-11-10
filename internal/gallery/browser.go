@@ -11,6 +11,7 @@ import (
 )
 
 type browserState struct {
+	CatalogBuilt, DetailBuilt bool
 	Expanded                  map[string]*bool
 	NavigationSelected        string
 	NavigationRoute           string
@@ -71,9 +72,7 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 			return
 		}
 		page = parsed
-	} else if u.Path == "" {
-		page = 1
-	} else if u.Path != "components" {
+	} else if u.Path != "" && u.Path != "components" {
 		return
 	}
 	s.Mode = "catalog"
@@ -206,6 +205,10 @@ func (s *State) browserView(c *ui.Context) {
 	narrow := w < 900
 	wide := w >= 1200
 	b := &s.Browser
+	// Hidden preserves native editor state but still runs Children. Delay an
+	// unseen surface; after its first visit keep its subtree alive while hidden.
+	b.CatalogBuilt = b.CatalogBuilt || s.Mode == "catalog"
+	b.DetailBuilt = b.DetailBuilt || s.Mode == ""
 	sections := s.documentSections()
 	if s.Category == "全部分类" {
 		s.Category = ""
@@ -293,9 +296,16 @@ func (s *State) browserView(c *ui.Context) {
 					s.browserCategoryControl(c)
 				}
 				c.Key("browser-catalog")
-				ui.Scroll(c).Hidden(s.Mode != "catalog").TrackScroll(&b.CatalogScroll).FillWidth().Grow(1).MinHeight(0).Padding(24).Gap(24).Children(func() { s.browserCatalog(c, available-48) })
+				ui.Scroll(c).Hidden(s.Mode != "catalog").TrackScroll(&b.CatalogScroll).FillWidth().Grow(1).MinHeight(0).Padding(24).Gap(24).Children(func() {
+					if b.CatalogBuilt {
+						s.browserCatalog(c, available-48)
+					}
+				})
 				c.Key("browser-detail")
 				ui.Column(c).Hidden(s.Mode != "").FillWidth().Grow(1).MinHeight(0).Children(func() {
+					if !b.DetailBuilt {
+						return
+					}
 					ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
 						action(c, "browser-return", galleryText(c.Locale(), "shellBack"), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(-1, "~") })
 						if catalogEntry(s.Page).Legacy {

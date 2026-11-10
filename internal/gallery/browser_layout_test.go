@@ -46,16 +46,20 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	}
 }
 
-func TestBrowserEmptyHistoryReturnsToInitialExample(t *testing.T) {
+func TestBrowserEmptyHistoryReturnsToCatalog(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.RestoreBrowserLocation("")
-	if s.Mode != "" || s.Page != 1 {
-		t.Fatal("empty URL did not restore the initial example")
+	if s.Mode != "catalog" {
+		t.Fatal("empty URL did not restore the catalog")
 	}
 	s.RestoreBrowserLocation("#components")
 	if s.Mode != "catalog" {
 		t.Fatal("explicit overview deep link changed")
+	}
+	s.RestoreBrowserLocation("#components/1")
+	if s.Mode != "" || s.Page != 1 {
+		t.Fatal("explicit legacy example no longer opens")
 	}
 }
 

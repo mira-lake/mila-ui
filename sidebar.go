@@ -135,13 +135,21 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 // The trigger is not an additional Tab stop in the sidebar's native list.
 func sidebarIconSection(c *ui.Context, group SidebarGroup, depth int, margin float32, body func()) {
 	t := c.Theme()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceMicro).Margin(margin, 0, 0).Children(func() {
+	disclosure := ui.TreeBase(c)
+	disclosure.Root.Role(ui.RoleNone).TabStop(false).FocusGroup(0).FillWidth().MinWidth(0).Gap(SpaceMicro).Margin(margin, 0, 0).Children(func() {
 		var header ui.Element
 		progress := float32(1)
 		if group.Open != nil {
-			p := ui.CollapsibleBase(c, group.Open)
-			header, progress = p.Trigger.TabStop(false), p.Progress()
-			header.Expanded(*group.Open)
+			// TreeItem owns expandable metadata and native AccessExpand/Collapse;
+			// setting Expanded on CollapsibleBase alone does not provide either.
+			p := disclosure.Item(group.Open)
+			header = p.Row.TabStop(false)
+			header.OnClick(func() { *group.Open = !*group.Open })
+			target := float32(0)
+			if *group.Open {
+				target = 1
+			}
+			progress = header.AnimateTo("sidebar-disclosure", target, ui.Smooth)
 		} else {
 			header = ui.Row(c)
 		}

@@ -75,6 +75,33 @@ func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testi
 	}
 }
 
+func TestSidebarIconsPreserveExpandableSemantics(t *testing.T) {
+	for _, icon := range []*ui.SVG{nil, glyphForSidebar()} {
+		open, selected := false, "leaf"
+		tt := ui.NewTester(func(c *ui.Context) {
+			mila.Sidebar(c, &selected, mila.SidebarOptions{Groups: []mila.SidebarGroup{{
+				ID: "group", Label: "Group", Open: &open, Icon: icon,
+				Entries: []mila.SidebarEntry{{ID: "leaf", Label: "Leaf"}},
+			}}}).Width(260).Height(400)
+		}, 390, 500)
+		header, ok := tt.AccessByRole(ui.RoleTreeItem, "Group")
+		if !ok || !header.Expandable || header.Expanded || tt.HasText("Leaf") {
+			t.Fatalf("closed group lost native disclosure: %+v", header)
+		}
+		if err := tt.Click("Group"); err != nil {
+			t.Fatal(err)
+		}
+		header, _ = tt.AccessByRole(ui.RoleTreeItem, "Group")
+		if !open || !header.Expandable || !header.Expanded || !tt.HasText("Leaf") {
+			t.Fatal("opening lost native disclosure state")
+		}
+	}
+}
+
+func glyphForSidebar() *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="8"/></svg>`))
+}
+
 func TestSidebarNativeSelectionAndDisclosure(t *testing.T) {
 	glyph := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="14" rx="2"/></svg>`))
 	for name, icon := range map[string]*ui.SVG{"text": nil, "icons": glyph} {

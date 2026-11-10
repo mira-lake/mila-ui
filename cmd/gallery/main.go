@@ -33,10 +33,6 @@ func main() {
 		s.PreviewCommit = previewCommit
 	}
 	s.Mode = "catalog"
-	if s.ComponentsOnly {
-		s.Mode = ""
-		s.Page = 1
-	}
 	if *buttons || *page >= 0 {
 		s.Mode = ""
 	}
