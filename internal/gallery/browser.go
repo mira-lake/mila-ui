@@ -187,7 +187,7 @@ func (s *State) browserView(c *ui.Context) {
 	ui.Column(c).Fill().AlignItems(ui.Center).Background(c.Theme().Background).Children(func() {
 		ui.Column(c).FillWidth().Height(toolbarHeight).AlignItems(ui.Center).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 			ui.Row(c).Width(workspaceWidth).Height(36).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "mila").FontSize(18).FontWeight(600).TextColor(mila.Colors(s.Dark).Brand)
+				ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(mila.Colors(s.Dark).Brand)
 				if narrow {
 					action(c, "browser-home", "组件目录", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { b.NavigationOpen = true })
 				} else {
@@ -198,7 +198,7 @@ func (s *State) browserView(c *ui.Context) {
 				}
 				ui.Box(c).Grow(1)
 				if !narrow && s.PreviewVersion != "" {
-					ui.Text(c, s.PreviewVersion).FontSize(12).TextColor(c.Theme().TextMuted)
+					ui.Text(c, strings.Replace(s.PreviewVersion, "build-", "build ", 1)).FontSize(12).TextColor(c.Theme().TextMuted)
 				}
 				theme := "深色"
 				if s.Dark {

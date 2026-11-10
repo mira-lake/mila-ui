@@ -3,6 +3,7 @@
 import argparse
 import base64
 from datetime import datetime, timezone
+import fcntl
 import gzip
 import hashlib
 import json
@@ -16,6 +17,24 @@ import urllib.request
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def next_build_number(output_root):
+    """Reserve a persistent build number, including build-only/failed attempts."""
+    output_root.mkdir(parents=True, exist_ok=True)
+    with (output_root/'build-counter.json').open('a+') as counter:
+        fcntl.flock(counter, fcntl.LOCK_EX)
+        counter.seek(0)
+        previous = counter.read()
+        last = json.loads(previous)['last_build'] if previous else len(list(output_root.glob('*/public/version.json')))
+        number = last + 1
+        counter.seek(0)
+        counter.truncate()
+        json.dump({'last_build': number}, counter)
+        counter.write('\n')
+        counter.flush()
+        os.fsync(counter.fileno())
+    return number
 
 
 def api(path, token, method='GET', payload=None, content_type=None):
@@ -52,7 +71,8 @@ def main():
     commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT).strip())
     now = datetime.now(timezone.utc)
-    version = commit[:7] + ('-w' if dirty else '') + '-' + now.strftime('%H%M%S')
+    build_number = next_build_number(Path(config['output']))
+    version = 'build-' + str(build_number)
     output = Path(config['output']) / version
     public = output / 'public'
     assets = public / 'assets'
@@ -79,7 +99,7 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
 }catch(error){const p=document.createElement('div');p.id='error';p.textContent='组件展厅暂时未能载入，请刷新重试。\\n'+error;document.body.replaceChildren(p)}})();
 </script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('WASM', wasm_name)
     (public/'index.html').write_text(html)
-    info = {'version': version, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty}
+    info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty}
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')
     (public/'_headers').write_text('/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/version.json\n  Cache-Control: no-store\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
     (output/'README.md').write_text('Reproducible Mila UI web preview build '+version+'. Public output contains only the Wasm app, loader/runtime and version. No backend. Rebuild using scripts/publish-web.py; retained public release is on Pages. This build directory may be removed after its receipt is retained and it is no longer needed.\n')
