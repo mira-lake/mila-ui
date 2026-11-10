@@ -1,6 +1,9 @@
 package mila
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
 
 // SidebarEntry is a navigation destination with a stable caller-owned identity.
 // Icon is optional and decorative; Label remains the accessible name.
@@ -13,7 +16,9 @@ type SidebarEntry struct {
 type SidebarGroup struct {
 	ID, Label string
 	Open      *bool
-	Entries   []SidebarEntry
+	// Icon decorates this heading only; it does not add icons to its leaves.
+	Icon    *ui.SVG
+	Entries []SidebarEntry
 	// Groups nests further nonselectable sections below this group's entries.
 	// Keep group IDs stable and sibling IDs unique. The host owns every Open.
 	Groups []SidebarGroup
@@ -51,12 +56,12 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 		}
 	}
 	scanIcons(o.Groups)
-	item := func(entry SidebarEntry, grouped bool) {
+	item := func(entry SidebarEntry, level int) {
 		c.Key(entry.ID)
 		row := ui.SidebarItem(c, entry.ID, nil, entry.Label).
-			Height(40).Padding(0, 8).FontSize(FontBody)
+			Height(40).Padding(0, 8).FontSize(FontBody).Level(level)
 		start := float32(8)
-		if grouped {
+		if level > 1 {
 			start += 8
 		}
 		color := t.TextMuted
@@ -100,18 +105,23 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 				margin, indent = 12, 8
 			}
 			ui.Themed(c, &sectionTheme).FillWidth().MinWidth(0).Shrink(0).PaddingStart(indent).Background(ui.Transparent).Children(func() {
-				ui.SidebarSection(c, group.Label, group.Open, func() {
+				body := func() {
 					for _, entry := range group.Entries {
-						item(entry, true)
+						item(entry, depth+2)
 					}
 					sections(group.Groups, depth+1)
-				}).Gap(SpaceMicro).Margin(margin, 0, 0)
+				}
+				if group.Icon != nil {
+					sidebarIconSection(c, group, depth, margin, body)
+				} else {
+					ui.SidebarSection(c, group.Label, group.Open, body).Gap(SpaceMicro).Margin(margin, 0, 0)
+				}
 			})
 		}
 	}
 	root := ui.Sidebar(c, selected, func() {
 		for _, entry := range o.Items {
-			item(entry, false)
+			item(entry, 1)
 		}
 		sections(o.Groups, 0)
 	}).Label(o.Label).Background(t.Background).MinWidth(0).Padding(20, 12).Gap(SpaceMicro)
@@ -119,4 +129,43 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 		root.OnChange(func() { o.Select(*selected) })
 	}
 	return root
+}
+
+// Native disclosure owns input and binding; this only composes heading content.
+// The trigger is not an additional Tab stop in the sidebar's native list.
+func sidebarIconSection(c *ui.Context, group SidebarGroup, depth int, margin float32, body func()) {
+	t := c.Theme()
+	ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceMicro).Margin(margin, 0, 0).Children(func() {
+		var header ui.Element
+		progress := float32(1)
+		if group.Open != nil {
+			p := ui.CollapsibleBase(c, group.Open)
+			header, progress = p.Trigger.TabStop(false), p.Progress()
+			header.Expanded(*group.Open)
+		} else {
+			header = ui.Row(c)
+		}
+		header.FillWidth().MinWidth(0).AlignItems(ui.Center).Padding(t.Space(1), t.Space(2)).Gap(8).
+			Radius(t.Radius).Role(ui.RoleTreeItem).Level(depth + 1)
+		if header.Hovered() && group.Open != nil {
+			header.Background(t.SurfaceHover)
+		}
+		header.Children(func() {
+			ui.Icon(c, group.Icon).Size(IconDefault, IconDefault).TextColor(t.TextMuted).AccessHidden(true)
+			ui.Text(c, group.Label).FontSize(t.FontSize - 1).FontWeight(600).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+			if group.Open != nil {
+				angle := -90 * (1 - progress)
+				if c.Direction() == ui.RightToLeft {
+					angle = -angle
+				}
+				arrow := ui.Icon(c, icons.ChevronDown()).Size(12, 12).Rotate(angle).TextColor(t.TextMuted).AccessHidden(true)
+				if !header.Hovered() {
+					arrow.Opacity(0)
+				}
+			}
+		})
+		if group.Open == nil || *group.Open {
+			ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceMicro).PaddingStart(IconDefault + 8).Children(body)
+		}
+	})
 }

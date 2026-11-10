@@ -36,6 +36,8 @@ var sidebarIcons = func() []*ui.SVG {
 	return icons
 }()
 
+var sidebarHeadingIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5.5 8h1M5.5 12h1M5.5 16h1"/></svg>`))
+
 func (s *State) sidebar(c *ui.Context, width float32, withIcons bool) {
 	for _, section := range s.sidebarSections(withIcons) {
 		c.Key(section.ID)
@@ -120,7 +122,7 @@ func (s *State) sidebarSections(withIcons bool) []documentSection {
 			for _, row := range [][2]string{
 				{"selected · *string", "当前条目的稳定 ID；宿主持有并持续复用。"},
 				{"SidebarEntry", "ID、Label 与可选装饰 Icon；条目 ID 在整栏唯一。"},
-				{"SidebarGroup", "ID、Label、Entries 与嵌套 Groups；各层 Open 指向宿主开关，nil 表示始终展开。"},
+				{"SidebarGroup", "ID、Label、Entries、嵌套 Groups 与可选标题 Icon；各层 Open 指向宿主开关，nil 表示始终展开。"},
 				{"SidebarOptions", "Label 提供可访问名称，Items 与 Groups 提供目的地；Select 接收新选择的 ID。"},
 			} {
 				ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
@@ -158,6 +160,9 @@ func sidebarCode(o mila.SidebarOptions, height int) string {
 	group = func(g mila.SidebarGroup, depth int) {
 		indent := strings.Repeat("    ", depth)
 		fmt.Fprintf(&out, "%s{ID: %q, Label: %q", indent, g.ID, g.Label)
+		if g.Icon != nil {
+			fmt.Fprintf(&out, ", Icon: icons[%q]", g.ID)
+		}
 		if g.Open != nil {
 			fmt.Fprintf(&out, ", Open: &%sOpen", g.ID)
 		}

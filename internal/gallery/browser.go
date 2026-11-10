@@ -367,6 +367,12 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		} else {
 			for _, module := range navigationModules[group] {
 				child := mila.SidebarGroup{ID: module, Label: module, Open: s.browserModuleOpen(group, module)}
+				switch module {
+				case "按钮":
+					child.Icon = sidebarIcons[1]
+				case "分组侧栏":
+					child.Icon = sidebarHeadingIcon
+				}
 				if s.Query != "" {
 					child.Open = nil
 				}

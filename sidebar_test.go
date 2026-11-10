@@ -9,6 +9,7 @@ import (
 )
 
 func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testing.T) {
+	glyph := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="6" width="18" height="12" rx="2"/></svg>`))
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			selected, outer, inner, changes := "text", true, true, 0
@@ -18,11 +19,12 @@ func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testi
 					Label: "Nested navigation",
 					Items: []mila.SidebarEntry{{ID: "all", Label: "All"}},
 					Groups: []mila.SidebarGroup{{ID: "foundation", Label: "Foundation", Open: &outer,
-						Groups: []mila.SidebarGroup{{ID: "buttons", Label: "Buttons", Open: &inner,
+						Groups: []mila.SidebarGroup{{ID: "buttons", Label: "Buttons", Open: &inner, Icon: glyph,
 							Entries: []mila.SidebarEntry{{ID: "text", Label: "Text button"}, {ID: "icon", Label: "Icon button"}}}},
 					}},
 					Select: func(string) { changes++ },
 				}).Width(280).Height(440)
+				ui.Button(c, "After sidebar")
 			}, 390, 500)
 			root, _ := tt.Find("Foundation")
 			module, _ := tt.Find("Buttons")
@@ -30,11 +32,18 @@ func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testi
 			if !(root.X < module.X && module.X < leaf.X) {
 				t.Fatalf("levels have no progressive indent: %v / %v / %v", root, module, leaf)
 			}
-			if err := tt.Click("Buttons"); err != nil {
-				t.Fatal(err)
+			heading, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+			if !ok {
+				t.Fatal("icon heading lost its accessible name")
 			}
+			// Hit the decorative icon, not only the label beside it.
+			tt.ClickAt(heading.Bounds.X+16, heading.Bounds.Y+heading.Bounds.H/2)
 			if inner || !outer || selected != "text" || changes != 0 {
 				t.Fatal("folding a subgroup navigated or changed its parent")
+			}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("After sidebar") {
+				t.Fatal("icon heading added an extra Tab stop")
 			}
 			if err := tt.Click("Foundation"); err != nil {
 				t.Fatal(err)
