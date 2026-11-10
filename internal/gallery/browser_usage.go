@@ -3,7 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
-	"docs/components/sidebar.md": `// Persistent host state: selected string, basicOpen bool.
+	"docs/sidebar.md": `// Persistent host state: selected string, basicOpen bool.
 mila.Sidebar(c, &selected, mila.SidebarOptions{
     Label: "Components",
     Groups: []mila.SidebarGroup{{
