@@ -36,6 +36,7 @@ var navigationMessageKeys = map[string]string{
 	"待整理":          "navPending",
 	"按钮":           "navButtons",
 	"输入框":          "navInputs",
+	"多行输入框":        "navTextAreas",
 	"组合输入框":        "navCombinedInputs",
 	"验证码输入":        "navCodeInputs",
 	"数字输入":         "navNumbers",

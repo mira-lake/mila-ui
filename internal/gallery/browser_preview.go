@@ -43,7 +43,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
-	if !e.Legacy && e.Doc == "docs/inputs.md" {
+	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		s.inputPreview(c, e)
 		return
 	}

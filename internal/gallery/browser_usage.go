@@ -3,6 +3,11 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/textarea.md": `c.Key("draft")
+mila.TextArea(c, &draft, mila.TextAreaOptions{
+    Label: "Draft", Placeholder: "Write multiple lines…",
+    MinLines: 3, MaxLines: 8,
+})`,
 	"docs/inputs.md": `c.Key("name")
 mila.Input(c, &name, mila.InputOptions{Label: "Name", Placeholder: "Project name"})`,
 	"docs/sidebar.md": `// Persistent host state: selected string; basicOpen and buttonsOpen bools.

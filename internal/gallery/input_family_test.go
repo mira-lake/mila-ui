@@ -16,10 +16,15 @@ func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 		{"input-placeholder", "新的 API Key"}, {"input-label-help", "项目名称"}, {"input-tooltip", "补充提示示例"}, {"input-password", "本地密码"},
 		{"input-appearance", "输入示例"}, {"input-segments", "区号"}, {"input-action", "提交内容"}, {"input-select", "详细地址"}, {"input-loading", "搜索内容"},
 		{"input-code", "数字验证码第1位"}, {"input-number", "Increase"},
+		{"textarea-fixed", "多行正文"}, {"textarea-auto", "多行正文"},
 	}
 	for _, item := range cases {
 		entry, ok := LookupCatalogID(item.id)
-		if !ok || entry.Legacy || entry.sections == nil || entry.Doc != "docs/inputs.md" {
+		doc := "docs/inputs.md"
+		if strings.HasPrefix(item.id, "textarea-") {
+			doc = "docs/textarea.md"
+		}
+		if !ok || entry.Legacy || entry.sections == nil || entry.Doc != doc {
 			t.Fatal("missing discoverable form: " + item.id)
 		}
 		for _, width := range []int{1440, 390} {
@@ -94,5 +99,46 @@ func TestInputDocumentSettingsAndCardDraftsStayIndependent(t *testing.T) {
 	tt.Frame()
 	if d.Value != "123" || !d.ReadOnly {
 		t.Fatal("returning lost the original field state")
+	}
+}
+
+func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/textarea-auto")
+	tt := ui.NewTester(s.View, 390, 844)
+	mustClick(t, tt, "多行正文")
+	tt.Type("中文 draft")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("second line")
+	d := inputExampleState(&s.InputFamily.Examples, "textarea-auto")
+	if d.Value != "中文 draft\nsecond line" {
+		t.Fatalf("multiline gallery did not edit current draft: %q", d.Value)
+	}
+	tt.SetLocale("en") // Untranslated form copy uses the Chinese fallback.
+	if !tt.Focused("多行正文") || !tt.HasText("随内容增高") {
+		t.Fatal("locale fallback replaced the native editor")
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if d.Value == "中文 draft\nsecond line" {
+		t.Fatal("locale change lost native multiline undo")
+	}
+	tt.SetLocale("zh-Hans")
+	mustClick(t, tt, "只读此示例")
+	if !strings.Contains(inputCode("textarea-auto", d), "ReadOnly: true") || !strings.Contains(inputCode("textarea-auto", d), "MinLines: 3, MaxLines: 8") {
+		t.Fatal("multiline usage does not match the actual options")
+	}
+	retained := d.Value
+	s.RestoreBrowserLocation("#components/textarea-fixed")
+	tt.Frame()
+	fixed := inputExampleState(&s.InputFamily.Examples, "textarea-fixed")
+	if fixed.Value != "" || fixed.ReadOnly {
+		t.Fatal("auto-growing form leaked its draft or settings into the fixed form")
+	}
+	s.RestoreBrowserLocation("#components/textarea-auto")
+	tt.Frame()
+	if d.Value != retained || !d.ReadOnly {
+		t.Fatal("navigation discarded the host-owned multiline draft")
 	}
 }

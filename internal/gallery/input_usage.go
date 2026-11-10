@@ -50,6 +50,8 @@ func inputCode(id string, d *inputExample, lang ...string) string {
 	options := inputOptionCode(id, d, lang...)
 	prefix := "// value and flags belong to the retained host model.\nc.Key(\"" + id + "\")\n"
 	switch id {
+	case "textarea-fixed", "textarea-auto":
+		return textAreaCode(id, d, exampleLocale(lang))
 	case "segments":
 		return fmt.Sprintf(`// area and phone are independent persistent strings.
 c.Key("phone-group")

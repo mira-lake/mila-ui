@@ -3079,3 +3079,115 @@ func InputOptionsReference() string { return In(i18n.Locale()).InputOptionsRefer
 func (msgs Messages) InputOptionsReference() string {
 	return Catalog.Format(msgs.locale, "inputOptionsReference", nil)
 }
+
+// NavTextAreas returns a localized message.
+func NavTextAreas() string { return In(i18n.Locale()).NavTextAreas() }
+
+// NavTextAreas returns a localized message.
+func (msgs Messages) NavTextAreas() string {
+	return Catalog.Format(msgs.locale, "navTextAreas", nil)
+}
+
+// CatalogTextareaFixedName returns a localized message.
+func CatalogTextareaFixedName() string { return In(i18n.Locale()).CatalogTextareaFixedName() }
+
+// CatalogTextareaFixedName returns a localized message.
+func (msgs Messages) CatalogTextareaFixedName() string {
+	return Catalog.Format(msgs.locale, "catalog_textarea_fixed_name", nil)
+}
+
+// CatalogTextareaFixedPurpose returns a localized message.
+func CatalogTextareaFixedPurpose() string { return In(i18n.Locale()).CatalogTextareaFixedPurpose() }
+
+// CatalogTextareaFixedPurpose returns a localized message.
+func (msgs Messages) CatalogTextareaFixedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_textarea_fixed_purpose", nil)
+}
+
+// CatalogTextareaAutoName returns a localized message.
+func CatalogTextareaAutoName() string { return In(i18n.Locale()).CatalogTextareaAutoName() }
+
+// CatalogTextareaAutoName returns a localized message.
+func (msgs Messages) CatalogTextareaAutoName() string {
+	return Catalog.Format(msgs.locale, "catalog_textarea_auto_name", nil)
+}
+
+// CatalogTextareaAutoPurpose returns a localized message.
+func CatalogTextareaAutoPurpose() string { return In(i18n.Locale()).CatalogTextareaAutoPurpose() }
+
+// CatalogTextareaAutoPurpose returns a localized message.
+func (msgs Messages) CatalogTextareaAutoPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_textarea_auto_purpose", nil)
+}
+
+// TextAreaFixedTitle returns a localized message.
+func TextAreaFixedTitle() string { return In(i18n.Locale()).TextAreaFixedTitle() }
+
+// TextAreaFixedTitle returns a localized message.
+func (msgs Messages) TextAreaFixedTitle() string {
+	return Catalog.Format(msgs.locale, "textAreaFixedTitle", nil)
+}
+
+// TextAreaFixedDescription returns a localized message.
+func TextAreaFixedDescription() string { return In(i18n.Locale()).TextAreaFixedDescription() }
+
+// TextAreaFixedDescription returns a localized message.
+func (msgs Messages) TextAreaFixedDescription() string {
+	return Catalog.Format(msgs.locale, "textAreaFixedDescription", nil)
+}
+
+// TextAreaAutoTitle returns a localized message.
+func TextAreaAutoTitle() string { return In(i18n.Locale()).TextAreaAutoTitle() }
+
+// TextAreaAutoTitle returns a localized message.
+func (msgs Messages) TextAreaAutoTitle() string {
+	return Catalog.Format(msgs.locale, "textAreaAutoTitle", nil)
+}
+
+// TextAreaAutoDescription returns a localized message.
+func TextAreaAutoDescription() string { return In(i18n.Locale()).TextAreaAutoDescription() }
+
+// TextAreaAutoDescription returns a localized message.
+func (msgs Messages) TextAreaAutoDescription() string {
+	return Catalog.Format(msgs.locale, "textAreaAutoDescription", nil)
+}
+
+// TextAreaLabel returns a localized message.
+func TextAreaLabel() string { return In(i18n.Locale()).TextAreaLabel() }
+
+// TextAreaLabel returns a localized message.
+func (msgs Messages) TextAreaLabel() string {
+	return Catalog.Format(msgs.locale, "textAreaLabel", nil)
+}
+
+// TextAreaPlaceholder returns a localized message.
+func TextAreaPlaceholder() string { return In(i18n.Locale()).TextAreaPlaceholder() }
+
+// TextAreaPlaceholder returns a localized message.
+func (msgs Messages) TextAreaPlaceholder() string {
+	return Catalog.Format(msgs.locale, "textAreaPlaceholder", nil)
+}
+
+// TextAreaContract returns a localized message.
+func TextAreaContract() string { return In(i18n.Locale()).TextAreaContract() }
+
+// TextAreaContract returns a localized message.
+func (msgs Messages) TextAreaContract() string {
+	return Catalog.Format(msgs.locale, "textAreaContract", nil)
+}
+
+// TextAreaAPI returns a localized message.
+func TextAreaAPI() string { return In(i18n.Locale()).TextAreaAPI() }
+
+// TextAreaAPI returns a localized message.
+func (msgs Messages) TextAreaAPI() string {
+	return Catalog.Format(msgs.locale, "textAreaAPI", nil)
+}
+
+// TextAreaOwnership returns a localized message.
+func TextAreaOwnership() string { return In(i18n.Locale()).TextAreaOwnership() }
+
+// TextAreaOwnership returns a localized message.
+func (msgs Messages) TextAreaOwnership() string {
+	return Catalog.Format(msgs.locale, "textAreaOwnership", nil)
+}

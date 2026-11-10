@@ -1549,5 +1549,61 @@
   "inputOptionsReference": "InputOptions：Label、Placeholder、Icon／EndIcon、Prefix／Suffix、Size、Appearance、BorderColor、Disabled／ReadOnly／Invalid、Password／Reveal。",
   "@inputOptionsReference": {
     "description": "Public InputOptions fields; preserve API names."
+  },
+  "navTextAreas": "多行输入框",
+  "@navTextAreas": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "catalog_textarea_fixed_name": "普通多行输入框",
+  "@catalog_textarea_fixed_name": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "catalog_textarea_fixed_purpose": "固定可见高度，较长正文在输入框内部滚动。",
+  "@catalog_textarea_fixed_purpose": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "catalog_textarea_auto_name": "自适应多行输入框",
+  "@catalog_textarea_auto_name": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "catalog_textarea_auto_purpose": "随实际换行增高，到上限后内部滚动，删短后自动缩回。",
+  "@catalog_textarea_auto_purpose": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaFixedTitle": "固定高度",
+  "@textAreaFixedTitle": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaFixedDescription": "可见高度固定为 4 行。试着输入或粘贴一段长文，超出的正文在框内滚动；Enter 换行。",
+  "@textAreaFixedDescription": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaAutoTitle": "随内容增高",
+  "@textAreaAutoTitle": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaAutoDescription": "从 3 行增高到最多 8 行，手动换行和自动折行都会计算。超过后在框内滚动，删短后高度会缩回。",
+  "@textAreaAutoDescription": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaLabel": "多行正文",
+  "@textAreaLabel": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaPlaceholder": "写下多行内容…",
+  "@textAreaPlaceholder": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaContract": "Enter 插入换行，不触发发送。支持原生选择、复制、粘贴、撤销与重做；只读仍可选择复制，禁用时不可编辑。高度上限不限制正文长度。当前稿与所属对象由调用方持有，按钮、附件和发送流程由后续组合接入。",
+  "@textAreaContract": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaAPI": "MinLines／MaxLines 按实际折行计算可见高度，默认 3／8；二者相同即固定高度。非正数使用默认值，MaxLines 小于 MinLines 时按 MinLines 处理。",
+  "@textAreaAPI": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
+  },
+  "textAreaOwnership": "Label 是可访问名称；可见标签、帮助和错误说明复用 SettingRow。保留 value 与稳定的 Key；大小和外观变化不重建编辑器。",
+  "@textAreaOwnership": {
+    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
   }
 }

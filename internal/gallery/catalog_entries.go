@@ -170,4 +170,6 @@ var catalogEntries = []CatalogEntry{
 	inputCatalogEntry(108, "input-loading", galleryText("zh-Hans", "catalog_input_loading_name"), "组合输入框", galleryText("zh-Hans", "catalog_input_loading_purpose")),
 	inputCatalogEntry(109, "input-code", galleryText("zh-Hans", "catalog_input_code_name"), "验证码输入", galleryText("zh-Hans", "catalog_input_code_purpose")),
 	inputCatalogEntry(110, "input-number", galleryText("zh-Hans", "catalog_input_number_name"), "数字输入", galleryText("zh-Hans", "catalog_input_number_purpose")),
+	inputCatalogEntry(111, "textarea-fixed", galleryText("zh-Hans", "catalog_textarea_fixed_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_fixed_purpose")),
+	inputCatalogEntry(112, "textarea-auto", galleryText("zh-Hans", "catalog_textarea_auto_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_auto_purpose")),
 }

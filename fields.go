@@ -55,8 +55,13 @@ func SettingsGroup(c *ui.Context, title, description string, build func()) ui.El
 // It does not change editing, submission, focus, disabled or read-only policy.
 // Call before attaching actions. Text areas should set their height afterward.
 func StyleInput(c *ui.Context, input ui.Element) ui.Element {
+	return styleInputFace(c, input).Height(Medium.Height())
+}
+
+// styleInputFace shares the field appearance without imposing a single-line height.
+func styleInputFace(c *ui.Context, input ui.Element) ui.Element {
 	t := c.Theme()
-	return input.MinWidth(0).FillWidth().Height(Medium.Height()).Padding(8, 12).
+	return input.MinWidth(0).FillWidth().Padding(8, 12).
 		Background(Colors(t.Dark).Inset).Border(1, t.Border).Radius(t.Radius).FontSize(FontBody)
 }
 

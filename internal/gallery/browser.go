@@ -420,7 +420,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 					child.Icon = sidebarIcons[1]
 				case "分组侧栏":
 					child.Icon = sidebarHeadingIcon
-				case "输入框", "组合输入框", "验证码输入", "数字输入":
+				case "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入":
 					child.Icon = sidebarIcons[2]
 				}
 				if s.Query != "" {

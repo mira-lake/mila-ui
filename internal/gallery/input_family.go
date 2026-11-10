@@ -49,6 +49,10 @@ type inputSpec struct{ ID, Title, Description string }
 func inputSpecs(kind string, lang ...string) []inputSpec {
 	language := exampleLocale(lang)
 	switch kind {
+	case "textarea-fixed":
+		return []inputSpec{{"textarea-fixed", galleryText(language, "textAreaFixedTitle"), galleryText(language, "textAreaFixedDescription")}}
+	case "textarea-auto":
+		return []inputSpec{{"textarea-auto", galleryText(language, "textAreaAutoTitle"), galleryText(language, "textAreaAutoDescription")}}
 	case "input-text":
 		return []inputSpec{{"plain", galleryText(language, "inputSpecPlainTitle"), galleryText(language, "inputSpecPlainDescription")}}
 	case "input-icon":
@@ -133,8 +137,12 @@ func (s *State) inputSections(kind string) []documentSection {
 		sections = append(sections, documentSection{ID: spec.ID, Title: spec.Title, Body: func(c *ui.Context, width float32) {
 			d := inputExampleState(&s.InputFamily.Examples, spec.ID)
 			ui.Text(c, spec.Description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+			previewWidth := float32(420)
+			if kind == "textarea-fixed" || kind == "textarea-auto" {
+				previewWidth = 560
+			}
 			o := documentExampleOptions{ID: spec.ID, Label: spec.Title, Code: inputCode(spec.ID, d, c.Locale()), Preview: func() {
-				ui.Column(c).Width(min(float32(420), max(float32(0), width-48))).MinWidth(0).Gap(12).Children(func() { renderInputExample(c, spec.ID, d) })
+				ui.Column(c).Width(min(previewWidth, max(float32(0), width-48))).MinWidth(0).Gap(12).Children(func() { renderInputExample(c, spec.ID, d) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					ui.Checkbox(c, &d.Disabled, galleryText(c.Locale(), "inputSections01"))
@@ -169,6 +177,8 @@ func (s *State) inputSections(kind string) []documentSection {
 func renderInputExample(c *ui.Context, id string, d *inputExample) {
 	o := inputOptions(id, d, c.Locale())
 	switch id {
+	case "textarea-fixed", "textarea-auto":
+		mila.TextArea(c, &d.Value, textAreaOptions(id, d, c.Locale()))
 	case "label-help":
 		errorText := ""
 		if d.Invalid {
@@ -246,7 +256,11 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 }
 
 func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry {
-	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Doc: "docs/inputs.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	doc := "docs/inputs.md"
+	if id == "textarea-fixed" || id == "textarea-auto" {
+		doc = "docs/textarea.md"
+	}
+	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.inputSections(id) {
 				c.Key(section.ID)
@@ -270,6 +284,8 @@ func (s *State) inputPreview(c *ui.Context, entry CatalogEntry) {
 func inputContract(kind string, lang ...string) string {
 	language := exampleLocale(lang)
 	switch kind {
+	case "textarea-fixed", "textarea-auto":
+		return galleryText(language, "textAreaContract")
 	case "input-code":
 		return galleryText(language, "inputContract01")
 	case "input-number":
@@ -286,6 +302,9 @@ func inputContract(kind string, lang ...string) string {
 }
 func inputAPI(kind string, lang ...string) []string {
 	language := exampleLocale(lang)
+	if kind == "textarea-fixed" || kind == "textarea-auto" {
+		return []string{"TextArea(c, value *string, TextAreaOptions) → ui.Element", galleryText(language, "textAreaAPI"), galleryText(language, "textAreaOwnership")}
+	}
 	if kind == "input-code" {
 		return []string{"CodeInput(c, *CodeInputState, CodeInputOptions) → ui.Element", galleryText(language, "inputAPI01"), galleryText(language, "inputAPI02")}
 	}
