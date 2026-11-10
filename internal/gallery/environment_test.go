@@ -14,7 +14,7 @@ func TestG02EnvironmentDemo(t *testing.T) {
 				c.SetTheme(mila.Theme(dark))
 				ui.Column(c).Fill().Padding(mila.SpaceControl).Gap(mila.SpaceControl).Children(func() { d.View(c) })
 			}, w, 844)
-			if e := tt.Click("执行环境 · Codex · Nora · West"); e != nil {
+			if e := tt.Click("执行环境 · Codex · Builder · node-b"); e != nil {
 				t.Fatal(e)
 			}
 			tt.Click("切换合成会话")

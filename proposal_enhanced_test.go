@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestReviewR57CombinedFocusHideReselect(t *testing.T) {
+func TestProposalEnhancedCombinedFocusHideReselect(t *testing.T) {
 	s := NewProposalState(ProposalDocument{Ref: ProposalRef{Window: "review", Version: "one"}, Markdown: "Review exact paragraph 中文🙂."}, true)
 	s.Open = true
 	other := ""

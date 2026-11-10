@@ -431,5 +431,5 @@ func (s *State) browserInfo(c *ui.Context) {
 		ui.Text(c, "完整类型与接线示例见下方文档。").FontSize(12)
 	}
 	service := c.Services()
-	action(c, "browser-doc", "打开完整文档 ↗", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { service.OpenURL("https://github.com/mira-lake/mila-ui/blob/failed-start-2026-11-10/" + e.Doc) })
+	action(c, "browser-doc", "打开完整文档 ↗", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { service.OpenURL("https://github.com/mira-lake/mila-ui/blob/main/" + e.Doc) })
 }
