@@ -101,7 +101,9 @@ func (s *State) sidebarSections(withIcons bool) []documentSection {
 				})
 			}}
 			if withIcons {
-				example.Settings = func() { ui.Checkbox(c, &d.WithIcons, galleryText(c.Locale(), "sidebarSections06")) }
+				example.Settings = func() {
+					mila.Checkbox(c, &d.WithIcons, mila.CheckboxOptions{Label: galleryText(c.Locale(), "sidebarSections06")})
+				}
 			}
 			s.documentExample(c, example)
 		}},

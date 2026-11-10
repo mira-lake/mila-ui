@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
 )
 
 func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
@@ -85,5 +87,88 @@ func TestSidebarDocumentUsageIsGoSyntax(t *testing.T) {
 		if _, err := parser.ParseFile(token.NewFileSet(), "sidebar-example.go", source, 0); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Related regions align their visible content, while nested code retains a
+// deliberate reading inset and text actions keep a separate usable hit area.
+func TestExampleReadingFlowContentAnchors(t *testing.T) {
+	for _, width := range []int{320, 960} {
+		for _, dark := range []bool{false, true} {
+			s := &State{}
+			primary, setting := false, false
+			clicks := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(dark))
+				ui.Column(c).Width(float32(width)).Children(func() {
+					s.documentExample(c, documentExampleOptions{ID: "alignment", Label: "Alignment", Code: "value := true", Preview: func() {
+						mila.Checkbox(c, &primary, mila.CheckboxOptions{Label: "Primary visible label"}).Label("Primary control")
+					}, Settings: func() {
+						ui.Column(c).Children(func() {
+							mila.Checkbox(c, &setting, mila.CheckboxOptions{Label: "Setting visible label"}).Label("Setting control")
+							documentTextButton(c, "Reset", ui.Start).Label("Reset action").OnClick(func() { primary = false; clicks++ })
+						})
+					}, Feedback: func() { ui.Text(c, "Feedback text") }})
+				})
+			}, width, 700)
+			get := func(name string) ui.Rect {
+				r, ok := tt.Find(name)
+				if !ok {
+					t.Fatalf("missing %s", name)
+				}
+				return r
+			}
+			choice, _ := tt.AccessByRole(ui.RoleCheckBox, "Primary control")
+			control, _ := tt.AccessByRole(ui.RoleCheckBox, "Setting control")
+			for name, r := range map[string]ui.Rect{"settings control": control.Bounds, "settings heading": get("演示设置"), "reset visible text": get("Reset"), "code heading": get("Go"), "feedback text": get("Feedback text")} {
+				if math.Abs(float64(r.X-choice.Bounds.X)) > .1 {
+					t.Fatalf("%s edge=%g differs from preview=%g", name, r.X, choice.Bounds.X)
+				}
+			}
+			if get("Primary visible label").X != get("Setting visible label").X {
+				t.Fatal("same-density checkbox label columns differ")
+			}
+			code := get("value := true")
+			if code.X <= get("Go").X || code.X+code.W > float32(width) {
+				t.Fatalf("nested code reading inset=%v", code)
+			}
+			action, _ := tt.AccessByRole(ui.RoleButton, "Reset action")
+			text := get("Reset")
+			if action.Bounds.W < 44 || action.Bounds.X > text.X || action.Bounds.X+action.Bounds.W < text.X+text.W {
+				t.Fatal("visible alignment sacrificed text-action hit area")
+			}
+			if err := tt.Click("Primary control"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Setting control"); err != nil {
+				t.Fatal(err)
+			}
+			if !primary || !setting {
+				t.Fatal("settings/preview no longer operate independently")
+			}
+			if err := tt.Click("Reset action"); err != nil {
+				t.Fatal(err)
+			}
+			if primary || !setting || clicks != 1 {
+				t.Fatal("reset targeted another setting or dispatched twice")
+			}
+		}
+	}
+}
+
+func TestCheckboxActualPageUsesSharedContentAnchors(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/checkbox")
+		tt := ui.NewTester(s.View, width, 844)
+		preview, pok := tt.AccessByRole(ui.RoleCheckBox, "显示行号")
+		settings, sok := tt.AccessByRole(ui.RoleCheckBox, "禁用当前示例")
+		reset, rok := tt.Find("恢复初始选项")
+		code, cok := tt.Find("Go")
+		if !pok || !sok || !rok || !cok || preview.Bounds.X != settings.Bounds.X || preview.Bounds.X != reset.X || preview.Bounds.X != code.X {
+			t.Fatalf("actual page anchors at%d: preview=%v setting=%v reset=%v code=%v", width, preview.Bounds, settings.Bounds, reset, code)
+		}
+		s.Close()
 	}
 }

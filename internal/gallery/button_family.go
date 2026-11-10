@@ -55,8 +55,8 @@ func (s *State) buttonSpecimen(id, title, description, snippet string, preview f
 		if settings {
 			o.Settings = func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					ui.Checkbox(c, &d.Disabled, galleryText(c.Locale(), "buttonSpecimen01"))
-					ui.Checkbox(c, &d.Reduced, galleryText(c.Locale(), "buttonSpecimen02"))
+					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+					mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen02")})
 				})
 			}
 		}
@@ -270,8 +270,8 @@ func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG,
 			button.OnClick(func() { d.Busy = true })
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				ui.Checkbox(c, &d.Busy, galleryText(c.Locale(), "loadingSpec03"))
-				ui.Checkbox(c, &d.Reduced, galleryText(c.Locale(), "loadingSpec04"))
+				mila.Checkbox(c, &d.Busy, mila.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec03")})
+				mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec04")})
 			})
 		}})
 	}}

@@ -60,7 +60,7 @@ func (s *State) statusIndicatorSections() []documentSection {
 						OnClick(func() { d.State = spec.State })
 				}
 			})
-			ui.Checkbox(c, &d.ReduceMotion, galleryText(c.Locale(), "indicatorReduceMotion"))
+			mila.Checkbox(c, &d.ReduceMotion, mila.CheckboxOptions{Label: galleryText(c.Locale(), "indicatorReduceMotion")})
 		}})
 	}}}
 	for _, spec := range indicatorSpecs {

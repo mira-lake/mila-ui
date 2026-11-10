@@ -145,14 +145,14 @@ func (s *State) inputSections(kind string) []documentSection {
 				ui.Column(c).Width(min(previewWidth, max(float32(0), width-48))).MinWidth(0).Gap(12).Children(func() { renderInputExample(c, spec.ID, d) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					ui.Checkbox(c, &d.Disabled, galleryText(c.Locale(), "inputSections01"))
+					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections01")})
 					if kind != "input-number" {
-						ui.Checkbox(c, &d.ReadOnly, galleryText(c.Locale(), "inputSections02"))
+						mila.Checkbox(c, &d.ReadOnly, mila.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections02")})
 					}
 					if kind == "input-loading" {
-						ui.Checkbox(c, &d.Busy, galleryText(c.Locale(), "inputSections03"))
+						mila.Checkbox(c, &d.Busy, mila.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections03")})
 					} else if kind != "input-code" && kind != "input-number" {
-						ui.Checkbox(c, &d.Invalid, galleryText(c.Locale(), "inputSections04"))
+						mila.Checkbox(c, &d.Invalid, mila.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections04")})
 					}
 				})
 			}}

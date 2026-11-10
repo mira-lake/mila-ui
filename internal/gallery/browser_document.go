@@ -154,7 +154,7 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 			if *open {
 				text = galleryText(c.Locale(), "documentCode02")
 			}
-			mila.StyleButton(c, ui.Button(c, text), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": text, "example": label})).OnClick(func() { *open = !*open })
+			documentTextButton(c, text, ui.End).Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": text, "example": label})).OnClick(func() { *open = !*open })
 		}
 	})
 	if !*open && len(lines) > 7 {
@@ -165,28 +165,40 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 	})
 }
 
+// documentExampleInset is the shared content edge of related example regions.
+// Nested code keeps its own reading padding inside that aligned surface.
+const documentExampleInset = mila.SpaceSection
+
+// documentTextButton aligns a bare text action with its reading-flow anchor.
+// Ordinary button padding stays with the public button; this frame-owned form
+// retains the native small height and a minimum pointer target width.
+func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element {
+	return mila.Button(c, label, mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).
+		Padding(0).BorderWidth(0).MinWidth(mila.Large.Height()).AlignSelf(ui.Start).Justify(align)
+}
+
 // The same frame owns preview, optional settings and usage for new examples.
 func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 	c.Key(o.ID)
 	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
 		c.Key("preview")
-		ui.Column(c).FillWidth().Padding(24).Children(o.Preview)
+		ui.Column(c).FillWidth().Padding(24, documentExampleInset).Children(o.Preview)
 		if o.Settings != nil {
 			c.Key("settings")
-			ui.Column(c).FillWidth().Padding(16, 20).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			ui.Column(c).FillWidth().Padding(16, documentExampleInset).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 				ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Settings()
 			})
 		}
 		if o.Feedback != nil {
 			c.Key("feedback")
-			ui.Column(c).FillWidth().Padding(12, 20).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			ui.Column(c).FillWidth().Padding(12, documentExampleInset).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Feedback()
 			})
 		}
 		c.Key("code")
-		ui.Column(c).FillWidth().Padding(12, 16, 16).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+		ui.Column(c).FillWidth().Padding(12, documentExampleInset, 16).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 			s.documentCode(c, o.ID, o.Label, o.Code)
 		})
 	})

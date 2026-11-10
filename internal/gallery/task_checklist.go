@@ -92,7 +92,7 @@ func (s *State) taskChecklistSections() []documentSection {
 						Value *bool
 					}{{"checklistShowDetails", &d.Details}, {"checklistShowActions", &d.Actions}, {"checklistReduced", &d.Reduced}} {
 						text := galleryText(c.Locale(), control.Key)
-						ui.Checkbox(c, control.Value, text).Label(controlLabel(text))
+						mila.Checkbox(c, control.Value, mila.CheckboxOptions{Label: text}).Label(controlLabel(text))
 					}
 				})
 				mila.ActionGroup(c).Children(func() {
