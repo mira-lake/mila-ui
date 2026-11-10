@@ -37,7 +37,7 @@ def api(path, token, method='GET', payload=None, content_type=None):
         raise RuntimeError(f'Cloudflare HTTP {error.code}, codes={codes}') from None
     if not data.get('success'):
         raise RuntimeError('Cloudflare did not accept the request')
-    return data['result']
+    return data.get('result')
 
 
 def main():
