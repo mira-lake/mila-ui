@@ -21,7 +21,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	if !s.Browser.NavigationOpen {
 		t.Fatal("navigation did not open")
 	}
-	mustClick(t, tt, "按钮与动作组")
+	mustClick(t, tt, browserName(catalogEntry(1)))
 	if s.Browser.NavigationOpen || s.Page != 1 || s.Mode != "" {
 		t.Fatal("navigation did not select and dismiss")
 	}
@@ -71,13 +71,13 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	// Search exposes matches without overwriting the saved folded state.
 	s.Query = "按钮"
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "按钮与动作组"); !ok || *s.browserGroupOpen(browserGroups[0]) {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, browserName(catalogEntry(1))); !ok || *s.browserGroupOpen(browserGroups[0]) {
 		t.Fatal("search did not expose the match independently of saved disclosure")
 	}
 	s.Query = ""
 	tt.Frame()
 	mustClick(t, tt, browserGroups[0])
-	mustClick(t, tt, "主题与尺度")
+	mustClick(t, tt, browserName(catalogEntry(0)))
 	tt.Key(0, ui.KeyDown)
 	if s.Page != 1 || s.Browser.NavigationSelected != "buttons-actions" {
 		t.Fatal("native keyboard selection did not navigate the matching component")
@@ -177,7 +177,7 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		mustClick(t, tt, "主要动作")
 	}
 	group, _ := tt.AccessByRole(ui.RoleTreeItem, browserGroups[0])
-	component, _ := tt.AccessByRole(ui.RoleTreeItem, "按钮与动作组")
+	component, _ := tt.AccessByRole(ui.RoleTreeItem, browserName(catalogEntry(1)))
 	if group.Selected || group.Checked || !(component.Selected || component.Checked) {
 		t.Fatal("group and current component selection are ambiguous")
 	}

@@ -14,6 +14,7 @@ type CatalogEntry struct {
 	Name, ShortName, Category, Purpose, Doc string
 	Measure                                 MeasureKind
 	LivePreview                             bool
+	Legacy                                  bool
 	frame                                   exampleFrame
 	render                                  func(*State, *ui.Context, demoSize)
 }
@@ -70,7 +71,15 @@ func legacyPageNames() []string {
 }
 func browserEntry(page int) CatalogEntry { return catalogEntry(page) }
 func browserGroup(page int) string       { return catalogEntry(page).Category }
-func browserName(e CatalogEntry) string  { return e.ShortName }
+func browserName(e CatalogEntry) string  { return catalogLabel(e, e.ShortName) }
+
+// Labels carry lifecycle annotations without changing names or route identity.
+func catalogLabel(e CatalogEntry, name string) string {
+	if e.Legacy {
+		return name + "（旧）"
+	}
+	return name
+}
 func browserMatches(query, group string) []CatalogEntry {
 	if group == "全部组件" {
 		group = ""
@@ -91,7 +100,7 @@ func SearchCatalog(query, category string) []CatalogEntry {
 		if category != "" && category != "全部分类" && category != e.Category {
 			continue
 		}
-		haystack := strings.ToLower(fmt.Sprintf("%d %s %s %s %s", e.Index, e.Name, e.Category, e.Purpose, e.Doc))
+		haystack := strings.ToLower(fmt.Sprintf("%d %s %s %s %s %s", e.Index, e.Name, browserName(e), e.Category, e.Purpose, e.Doc))
 		match := true
 		for _, word := range words {
 			if !strings.Contains(haystack, word) {

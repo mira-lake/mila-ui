@@ -244,6 +244,9 @@ func (s *State) browserView(c *ui.Context) {
 				ui.Column(c).Hidden(s.Mode != "").FillWidth().Grow(1).MinHeight(0).Children(func() {
 					ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
 						action(c, "browser-return", "返回目录", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(-1, "~") })
+						if catalogEntry(s.Page).Legacy {
+							ui.Text(c, "（旧）").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+						}
 						ui.Box(c).Grow(1)
 						if !wide {
 							action(c, "browser-info-open", "组件用法", mila.ButtonStyle{Size: mila.Small}, func() { b.InfoOpen = true })

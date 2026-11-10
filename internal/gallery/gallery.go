@@ -167,9 +167,13 @@ func (s *State) componentView(c *ui.Context) {
 			}
 			nav.Children(func() {
 				if narrow {
-					label := pageNames[s.Page]
-					ui.Select(c, &label, pageNames).Label("组件目录").FillWidth().OnChange(func() {
-						for i, n := range pageNames {
+					labels := make([]string, PageCount())
+					for _, entry := range Catalog() {
+						labels[entry.Index] = catalogLabel(entry, entry.Name)
+					}
+					label := labels[s.Page]
+					ui.Select(c, &label, labels).Label("组件目录").FillWidth().OnChange(func() {
+						for i, n := range labels {
 							if n == label {
 								s.Page = i
 							}
@@ -193,7 +197,7 @@ func (s *State) componentView(c *ui.Context) {
 						v = mila.Neutral
 					}
 					c.Key(fmt.Sprint("nav", i))
-					mila.StyleButton(c, ui.Button(c, entry.Name), mila.ButtonStyle{Variant: v}).
+					mila.StyleButton(c, ui.Button(c, catalogLabel(entry, entry.Name)), mila.ButtonStyle{Variant: v}).
 						FillWidth().Justify(ui.Start).OnClick(func() { s.Page = i })
 				}
 

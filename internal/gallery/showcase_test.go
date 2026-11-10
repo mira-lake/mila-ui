@@ -53,7 +53,7 @@ func TestShowcaseSearchAndRetainedHost(t *testing.T) {
 					t.Fatal(err)
 				}
 				tt.Type("按钮")
-				if err := tt.Click("按钮与动作组"); err != nil {
+				if err := tt.Click(browserName(catalogEntry(1))); err != nil {
 					t.Fatal(err)
 				}
 				if s.Page != 1 || s.Mode != "" {
@@ -247,7 +247,7 @@ func TestComponentsOnlyOmitsArchivedAssemblyRoutes(t *testing.T) {
 		}
 		tt.Click("搜索名称或用途")
 		tt.Type("按钮")
-		if err := tt.Click("按钮与动作组"); err != nil {
+		if err := tt.Click(browserName(catalogEntry(1))); err != nil {
 			t.Fatal(err)
 		}
 		if err := tt.Click("主要动作"); err != nil {

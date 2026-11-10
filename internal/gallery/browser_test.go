@@ -155,7 +155,7 @@ func TestBrowserNavigationAndPreviewIsolation(t *testing.T) {
 			if s.Mode != "catalog" || s.Browser.PreviewCount != 1 || s.Count != 0 {
 				t.Fatal("card control navigated or contaminated full demo")
 			}
-			if err := tt.Click("按钮与动作组"); err != nil {
+			if err := tt.Click(browserName(catalogEntry(1))); err != nil {
 				t.Fatal(err)
 			}
 			if s.Mode != "" || s.Page != 1 {

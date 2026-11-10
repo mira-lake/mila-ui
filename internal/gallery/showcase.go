@@ -130,7 +130,7 @@ func (s *State) catalogView(c *ui.Context, width float32) {
 						cardWidth = max(0, width-2*mila.SpaceSection)
 					}
 					mila.InfoCard(c).Width(cardWidth).Padding(mila.SpaceControl).Gap(mila.SpaceInline).Children(func() {
-						action(c, fmt.Sprintf("catalog-%d", e.Index), e.Name, mila.ButtonStyle{Variant: mila.Quiet}, func() { s.Page = e.Index; s.Mode = "" })
+						action(c, fmt.Sprintf("catalog-%d", e.Index), catalogLabel(e, e.Name), mila.ButtonStyle{Variant: mila.Quiet}, func() { s.Page = e.Index; s.Mode = "" })
 						text(c, e.Purpose, mila.FontCaption, p.Secondary)
 						text(c, fmt.Sprintf("-page %d · %s", e.Index, e.Doc), mila.FontCaption, p.Tertiary)
 					})
