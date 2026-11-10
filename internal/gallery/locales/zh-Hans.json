@@ -2258,5 +2258,9 @@
   "catalog_select_multiple_search_purpose": "搜索与多选结合，搜索词独立于选项 ID。",
   "@catalog_select_multiple_search_purpose": {
     "description": "Finite local select gallery example; provider names/logos identify choices, without service integration."
+  },
+  "shellClearSearch": "清空搜索",
+  "@shellClearSearch": {
+    "description": "Accessible name for the catalog query clear action."
   }
 }

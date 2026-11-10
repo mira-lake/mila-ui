@@ -53,10 +53,10 @@ func TestCatalogSearchClearReturnsToUnfilteredResults(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=保持")
 	tt := ui.NewTester(s.View, 1440, 900)
-	// Native SearchField supplies the clear action and its input notice.
-	a, ok := tt.AccessByRole(ui.RoleButton, "清除")
+	// Clear follows the same routing update as native editor changes.
+	a, ok := tt.AccessByRole(ui.RoleButton, "清空搜索")
 	if !ok {
-		t.Fatal("missing native search clear")
+		t.Fatal("missing search clear")
 	}
 	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
 	if s.Query != "" || s.Mode != "catalog" || s.BrowserLocation() != "#components" {

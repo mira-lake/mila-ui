@@ -4483,3 +4483,11 @@ func CatalogSelectMultipleSearchPurpose() string {
 func (msgs Messages) CatalogSelectMultipleSearchPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_select_multiple_search_purpose", nil)
 }
+
+// ShellClearSearch returns a localized message.
+func ShellClearSearch() string { return In(i18n.Locale()).ShellClearSearch() }
+
+// ShellClearSearch returns a localized message.
+func (msgs Messages) ShellClearSearch() string {
+	return Catalog.Format(msgs.locale, "shellClearSearch", nil)
+}

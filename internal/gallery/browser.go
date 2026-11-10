@@ -351,11 +351,32 @@ func (s *State) browserView(c *ui.Context) {
 
 func (s *State) browserSearch(c *ui.Context) {
 	c.Key("catalog-search")
-	mila.StyleInput(c, ui.SearchField(c, &s.Query)).Label(galleryText(c.Locale(), "shellSearchLabel")).Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).Grow(1).MinWidth(0).MaxWidth(420).OnChange(func() {
+	changed := func() {
 		s.Mode = "catalog"
 		s.Browser.CatalogScroll.Y = 0
 		s.browserRemember(true)
+	}
+	// Keep ordinary editor Escape semantics so the surrounding drawer can
+	// dismiss without clearing its query. The separate native button clears it.
+	frame := mila.StyleInput(c, ui.Row(c)).Grow(1).MaxWidth(420).Padding(0, 8, 0, 12).AlignItems(ui.Center)
+	frame.Children(func() {
+		c.Key("editor")
+		editor := ui.TextInputBase(c, &s.Query).Grow(1).MinWidth(0).Height(mila.Medium.Height() - 2).
+			FontSize(mila.FontBody).FocusRing(false).Label(galleryText(c.Locale(), "shellSearchLabel")).
+			Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).OnChange(changed)
+		if s.Query != "" {
+			c.Key("clear")
+			mila.IconButton(c, galleryText(c.Locale(), "shellClearSearch"), icons.X(), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, ReduceMotion: true}).
+				Size(28, 28).Padding(0).BorderWidth(0).KeepFocus().OnClick(func() {
+				s.Query = ""
+				editor.Focus()
+				changed()
+			})
+		}
 	})
+	if frame.FocusWithin() {
+		frame.BorderColor(c.Theme().Focus)
+	}
 }
 
 func (s *State) browserCategoryControl(c *ui.Context) {
