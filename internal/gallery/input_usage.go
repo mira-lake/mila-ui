@@ -33,7 +33,9 @@ func inputOptionCode(id string, d *inputExample) string {
 	if id == "custom-edge" {
 		b.WriteString("    BorderColor: &edge,\n")
 	}
-	if o.Password {
+	if id == "password-outside" {
+		b.WriteString("    Password: !visible,\n")
+	} else if o.Password {
 		b.WriteString("    Password: true,\n")
 	}
 	if o.Reveal != nil {

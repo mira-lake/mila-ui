@@ -1,13 +1,46 @@
 package mila_test
 
 import (
+	"bytes"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 	"github.com/mira-lake/mila-ui/icons"
 )
+
+func TestSplitButtonProgressRespectsMotionPreference(t *testing.T) {
+	for _, mode := range []string{"animated", "local-reduced", "system-reduced"} {
+		t.Run(mode, func(t *testing.T) {
+			open := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(true))
+				ui.Column(c).Padding(20).Children(func() {
+					_, menu := mila.SplitButton(c, &open, "Save", "Save options", mila.ButtonOptions{
+						Style: mila.ButtonStyle{Busy: true, ReduceMotion: mode == "local-reduced"}, Progress: true,
+					})
+					menu.Popup(func(ui.Element) {})
+				})
+			}, 300, 120)
+			if mode == "system-reduced" {
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			}
+			before := append([]byte(nil), tt.Image().Pix...)
+			tt.Advance(150 * time.Millisecond)
+			moved := !bytes.Equal(before, tt.Image().Pix)
+			if moved != (mode == "animated") {
+				t.Fatalf("progress animation=%v for %s", moved, mode)
+			}
+			main, _ := tt.Access("Save")
+			menu, _ := tt.Access("Save options")
+			if !main.Busy || !main.Disabled || main.Bounds.X+main.Bounds.W != menu.Bounds.X {
+				t.Fatal("busy state or joined geometry lost")
+			}
+		})
+	}
+}
 
 func TestLoadingButtonKeepsGeometryAndBlocksDuplicateActivation(t *testing.T) {
 	for _, dark := range []bool{false, true} {

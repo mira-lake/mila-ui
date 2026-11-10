@@ -30,12 +30,12 @@ func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o ButtonOpt
 	ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
 		c.Key("main-action")
 		main := o
-		main.Style.ReduceMotion = true // Joined halves must not scale apart.
-		action = Button(c, label, main)
+		action = Button(c, label, main).Scale(1, 1) // Fix the seam without suppressing progress.
 		c.Key("menu-action")
 		menu := ButtonOptions{Style: main.Style, Icon: icons.ChevronDown()}
 		menu.Style.IconOnly = true
 		menuParts = MenuButton(c, open, menuLabel, menu)
+		menuParts.Trigger.Scale(1, 1)
 		r := c.Theme().Radius
 		if c.Direction() == ui.RightToLeft {
 			action.Radius(0, r, r, 0)
