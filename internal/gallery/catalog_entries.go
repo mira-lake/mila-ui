@@ -174,4 +174,10 @@ var catalogEntries = []CatalogEntry{
 	inputCatalogEntry(112, "textarea-auto", galleryText("zh-Hans", "catalog_textarea_auto_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_auto_purpose")),
 	statusIndicatorCatalogEntry(),
 	checklistCatalogEntry(),
+	checkboxCatalogEntry(0, "checkbox"),
+	checkboxCatalogEntry(1, "checkbox-description"),
+	checkboxCatalogEntry(2, "checkbox-color"),
+	checkboxCatalogEntry(3, "checkbox-icon"),
+	checkboxCatalogEntry(4, "checkbox-all"),
+	checkboxCatalogEntry(5, "checkbox-nested"),
 }

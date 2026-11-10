@@ -1814,5 +1814,173 @@
   "checklistPreviewTitle": "本次任务",
   "@checklistPreviewTitle": {
     "description": "Reusable finite task checklist composition and its separate wide/narrow local examples."
+  },
+  "navCheckbox": "复选框",
+  "@navCheckbox": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "navCheckboxGroup": "复选组合",
+  "@navCheckboxGroup": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkUsage": "用法与交互",
+  "@checkUsage": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkLabel": "显示行号",
+  "@checkLabel": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkDescriptionLabel": "启用桌面通知",
+  "@checkDescriptionLabel": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkDescriptionText": "仅在需要关注时提醒你；关闭后仍可在会话中查看更新。",
+  "@checkDescriptionText": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkMail": "邮件通知",
+  "@checkMail": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkDesktop": "桌面通知",
+  "@checkDesktop": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkLocked": "系统通知（固定）",
+  "@checkLocked": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkAllLabel": "全选通知渠道",
+  "@checkAllLabel": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkParentLabel": "通知偏好",
+  "@checkParentLabel": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkDelivery": "消息通知",
+  "@checkDelivery": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkSystem": "系统提醒",
+  "@checkSystem": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkMention": "提及我的消息",
+  "@checkMention": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkFavorite": "收藏",
+  "@checkFavorite": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkBookmark": "书签",
+  "@checkBookmark": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkColor0": "天蓝",
+  "@checkColor0": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkColor1": "紫色",
+  "@checkColor1": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkColor2": "绿色",
+  "@checkColor2": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkColor3": "灰色",
+  "@checkColor3": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkColor4": "玫红",
+  "@checkColor4": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkDisable": "禁用当前示例",
+  "@checkDisable": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkReverse": "反转分组顺序",
+  "@checkReverse": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkReset": "恢复初始选项",
+  "@checkReset": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkStates": "禁用状态",
+  "@checkStates": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkDisabledOn": "已选中，不可修改",
+  "@checkDisabledOn": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkDisabledOff": "未选中，不可修改",
+  "@checkDisabledOff": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkContractTitle": "行为与边界",
+  "@checkContractTitle": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkContract": "点击标记或文字均可切换；Tab 聚焦，空格切换。选中状态由调用方保存，禁用时保留原值。图标形态仍是复选框，轮廓和填充区分选中状态。",
+  "@checkContract": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "checkGroupContract": "全选与父级由可用叶项实时计算：全部选中、部分选中、全部未选。点击半选会选中全部可用叶项，禁用项与禁用分支保持原值；没有可用叶项时父级禁用。层级展示不包含折叠或树形方向键导航。",
+  "@checkGroupContract": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_name": "普通复选框",
+  "@catalog_checkbox_name": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_purpose": "选择或取消一个独立选项，保留原生点击、空格与禁用行为。",
+  "@catalog_checkbox_purpose": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_description_name": "带说明复选框",
+  "@catalog_checkbox_description_name": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_description_purpose": "在选项下面放置随宽度换行的说明，并关联到同一复选框。",
+  "@catalog_checkbox_description_purpose": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_color_name": "颜色复选框",
+  "@catalog_checkbox_color_name": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_color_purpose": "为选中标记设定颜色，勾选形状与原生语义保持一致。",
+  "@catalog_checkbox_color_purpose": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_icon_name": "图标复选框",
+  "@catalog_checkbox_icon_name": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_icon_purpose": "以心形或书签的轮廓／填充表达同一个选项的未选与选中。",
+  "@catalog_checkbox_icon_purpose": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_all_name": "全选复选组合",
+  "@catalog_checkbox_all_name": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_all_purpose": "让全选、半选与各个可用子项保持联动，禁用项保留原值。",
+  "@catalog_checkbox_all_purpose": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_nested_name": "层级复选组合",
+  "@catalog_checkbox_nested_name": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
+  },
+  "catalog_checkbox_nested_purpose": "按父子层级组织有限选项，分支与总选项共享同一套半选与批量选择规则。",
+  "@catalog_checkbox_nested_purpose": {
+    "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   }
 }

@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := checkboxIndex(e.ID); index >= 0 {
+		s.checkboxPreview(c, index)
+		return
+	}
 	if e.ID == "task-checklist" {
 		mila.TaskChecklist(c, mila.TaskChecklistOptions{Title: galleryText(c.Locale(), "checklistPreviewTitle"), Items: []mila.TaskChecklistItem{
 			{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: mila.StatusDone},

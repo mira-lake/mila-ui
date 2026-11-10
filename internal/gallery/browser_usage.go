@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/checkbox.md": `mila.Checkbox(c, &checked, mila.CheckboxOptions{Label: "Enable notifications"})`,
 	"docs/task-checklist.md": `c.Key(taskGroupWindowKey)
 mila.TaskChecklist(c, mila.TaskChecklistOptions{
     Title: title, Items: currentItems, ShowSummary: true,

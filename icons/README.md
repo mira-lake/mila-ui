@@ -23,3 +23,7 @@ place normalized `.svg` files in `svg/` (or `brands/svg/`) and run `go run ./cmd
 Pinned aliases and retained semantic descriptions live in `metadata.json`; the
 generator reads only these repository inputs and needs no private workspace.
 Run it twice and compare the generated files to check reproducibility.
+
+`HeartFilled()` and `BookmarkFilled()` are lazy read-only filled selection
+derivatives of the pinned outline path resources. They do not change the shared
+outline glyphs or the generated source inventory.

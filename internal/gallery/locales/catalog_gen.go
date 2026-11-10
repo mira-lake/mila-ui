@@ -3585,3 +3585,343 @@ func ChecklistPreviewTitle() string { return In(i18n.Locale()).ChecklistPreviewT
 func (msgs Messages) ChecklistPreviewTitle() string {
 	return Catalog.Format(msgs.locale, "checklistPreviewTitle", nil)
 }
+
+// NavCheckbox returns a localized message.
+func NavCheckbox() string { return In(i18n.Locale()).NavCheckbox() }
+
+// NavCheckbox returns a localized message.
+func (msgs Messages) NavCheckbox() string {
+	return Catalog.Format(msgs.locale, "navCheckbox", nil)
+}
+
+// NavCheckboxGroup returns a localized message.
+func NavCheckboxGroup() string { return In(i18n.Locale()).NavCheckboxGroup() }
+
+// NavCheckboxGroup returns a localized message.
+func (msgs Messages) NavCheckboxGroup() string {
+	return Catalog.Format(msgs.locale, "navCheckboxGroup", nil)
+}
+
+// CheckUsage returns a localized message.
+func CheckUsage() string { return In(i18n.Locale()).CheckUsage() }
+
+// CheckUsage returns a localized message.
+func (msgs Messages) CheckUsage() string {
+	return Catalog.Format(msgs.locale, "checkUsage", nil)
+}
+
+// CheckLabel returns a localized message.
+func CheckLabel() string { return In(i18n.Locale()).CheckLabel() }
+
+// CheckLabel returns a localized message.
+func (msgs Messages) CheckLabel() string {
+	return Catalog.Format(msgs.locale, "checkLabel", nil)
+}
+
+// CheckDescriptionLabel returns a localized message.
+func CheckDescriptionLabel() string { return In(i18n.Locale()).CheckDescriptionLabel() }
+
+// CheckDescriptionLabel returns a localized message.
+func (msgs Messages) CheckDescriptionLabel() string {
+	return Catalog.Format(msgs.locale, "checkDescriptionLabel", nil)
+}
+
+// CheckDescriptionText returns a localized message.
+func CheckDescriptionText() string { return In(i18n.Locale()).CheckDescriptionText() }
+
+// CheckDescriptionText returns a localized message.
+func (msgs Messages) CheckDescriptionText() string {
+	return Catalog.Format(msgs.locale, "checkDescriptionText", nil)
+}
+
+// CheckMail returns a localized message.
+func CheckMail() string { return In(i18n.Locale()).CheckMail() }
+
+// CheckMail returns a localized message.
+func (msgs Messages) CheckMail() string {
+	return Catalog.Format(msgs.locale, "checkMail", nil)
+}
+
+// CheckDesktop returns a localized message.
+func CheckDesktop() string { return In(i18n.Locale()).CheckDesktop() }
+
+// CheckDesktop returns a localized message.
+func (msgs Messages) CheckDesktop() string {
+	return Catalog.Format(msgs.locale, "checkDesktop", nil)
+}
+
+// CheckLocked returns a localized message.
+func CheckLocked() string { return In(i18n.Locale()).CheckLocked() }
+
+// CheckLocked returns a localized message.
+func (msgs Messages) CheckLocked() string {
+	return Catalog.Format(msgs.locale, "checkLocked", nil)
+}
+
+// CheckAllLabel returns a localized message.
+func CheckAllLabel() string { return In(i18n.Locale()).CheckAllLabel() }
+
+// CheckAllLabel returns a localized message.
+func (msgs Messages) CheckAllLabel() string {
+	return Catalog.Format(msgs.locale, "checkAllLabel", nil)
+}
+
+// CheckParentLabel returns a localized message.
+func CheckParentLabel() string { return In(i18n.Locale()).CheckParentLabel() }
+
+// CheckParentLabel returns a localized message.
+func (msgs Messages) CheckParentLabel() string {
+	return Catalog.Format(msgs.locale, "checkParentLabel", nil)
+}
+
+// CheckDelivery returns a localized message.
+func CheckDelivery() string { return In(i18n.Locale()).CheckDelivery() }
+
+// CheckDelivery returns a localized message.
+func (msgs Messages) CheckDelivery() string {
+	return Catalog.Format(msgs.locale, "checkDelivery", nil)
+}
+
+// CheckSystem returns a localized message.
+func CheckSystem() string { return In(i18n.Locale()).CheckSystem() }
+
+// CheckSystem returns a localized message.
+func (msgs Messages) CheckSystem() string {
+	return Catalog.Format(msgs.locale, "checkSystem", nil)
+}
+
+// CheckMention returns a localized message.
+func CheckMention() string { return In(i18n.Locale()).CheckMention() }
+
+// CheckMention returns a localized message.
+func (msgs Messages) CheckMention() string {
+	return Catalog.Format(msgs.locale, "checkMention", nil)
+}
+
+// CheckFavorite returns a localized message.
+func CheckFavorite() string { return In(i18n.Locale()).CheckFavorite() }
+
+// CheckFavorite returns a localized message.
+func (msgs Messages) CheckFavorite() string {
+	return Catalog.Format(msgs.locale, "checkFavorite", nil)
+}
+
+// CheckBookmark returns a localized message.
+func CheckBookmark() string { return In(i18n.Locale()).CheckBookmark() }
+
+// CheckBookmark returns a localized message.
+func (msgs Messages) CheckBookmark() string {
+	return Catalog.Format(msgs.locale, "checkBookmark", nil)
+}
+
+// CheckColor0 returns a localized message.
+func CheckColor0() string { return In(i18n.Locale()).CheckColor0() }
+
+// CheckColor0 returns a localized message.
+func (msgs Messages) CheckColor0() string {
+	return Catalog.Format(msgs.locale, "checkColor0", nil)
+}
+
+// CheckColor1 returns a localized message.
+func CheckColor1() string { return In(i18n.Locale()).CheckColor1() }
+
+// CheckColor1 returns a localized message.
+func (msgs Messages) CheckColor1() string {
+	return Catalog.Format(msgs.locale, "checkColor1", nil)
+}
+
+// CheckColor2 returns a localized message.
+func CheckColor2() string { return In(i18n.Locale()).CheckColor2() }
+
+// CheckColor2 returns a localized message.
+func (msgs Messages) CheckColor2() string {
+	return Catalog.Format(msgs.locale, "checkColor2", nil)
+}
+
+// CheckColor3 returns a localized message.
+func CheckColor3() string { return In(i18n.Locale()).CheckColor3() }
+
+// CheckColor3 returns a localized message.
+func (msgs Messages) CheckColor3() string {
+	return Catalog.Format(msgs.locale, "checkColor3", nil)
+}
+
+// CheckColor4 returns a localized message.
+func CheckColor4() string { return In(i18n.Locale()).CheckColor4() }
+
+// CheckColor4 returns a localized message.
+func (msgs Messages) CheckColor4() string {
+	return Catalog.Format(msgs.locale, "checkColor4", nil)
+}
+
+// CheckDisable returns a localized message.
+func CheckDisable() string { return In(i18n.Locale()).CheckDisable() }
+
+// CheckDisable returns a localized message.
+func (msgs Messages) CheckDisable() string {
+	return Catalog.Format(msgs.locale, "checkDisable", nil)
+}
+
+// CheckReverse returns a localized message.
+func CheckReverse() string { return In(i18n.Locale()).CheckReverse() }
+
+// CheckReverse returns a localized message.
+func (msgs Messages) CheckReverse() string {
+	return Catalog.Format(msgs.locale, "checkReverse", nil)
+}
+
+// CheckReset returns a localized message.
+func CheckReset() string { return In(i18n.Locale()).CheckReset() }
+
+// CheckReset returns a localized message.
+func (msgs Messages) CheckReset() string {
+	return Catalog.Format(msgs.locale, "checkReset", nil)
+}
+
+// CheckStates returns a localized message.
+func CheckStates() string { return In(i18n.Locale()).CheckStates() }
+
+// CheckStates returns a localized message.
+func (msgs Messages) CheckStates() string {
+	return Catalog.Format(msgs.locale, "checkStates", nil)
+}
+
+// CheckDisabledOn returns a localized message.
+func CheckDisabledOn() string { return In(i18n.Locale()).CheckDisabledOn() }
+
+// CheckDisabledOn returns a localized message.
+func (msgs Messages) CheckDisabledOn() string {
+	return Catalog.Format(msgs.locale, "checkDisabledOn", nil)
+}
+
+// CheckDisabledOff returns a localized message.
+func CheckDisabledOff() string { return In(i18n.Locale()).CheckDisabledOff() }
+
+// CheckDisabledOff returns a localized message.
+func (msgs Messages) CheckDisabledOff() string {
+	return Catalog.Format(msgs.locale, "checkDisabledOff", nil)
+}
+
+// CheckContractTitle returns a localized message.
+func CheckContractTitle() string { return In(i18n.Locale()).CheckContractTitle() }
+
+// CheckContractTitle returns a localized message.
+func (msgs Messages) CheckContractTitle() string {
+	return Catalog.Format(msgs.locale, "checkContractTitle", nil)
+}
+
+// CheckContract returns a localized message.
+func CheckContract() string { return In(i18n.Locale()).CheckContract() }
+
+// CheckContract returns a localized message.
+func (msgs Messages) CheckContract() string {
+	return Catalog.Format(msgs.locale, "checkContract", nil)
+}
+
+// CheckGroupContract returns a localized message.
+func CheckGroupContract() string { return In(i18n.Locale()).CheckGroupContract() }
+
+// CheckGroupContract returns a localized message.
+func (msgs Messages) CheckGroupContract() string {
+	return Catalog.Format(msgs.locale, "checkGroupContract", nil)
+}
+
+// CatalogCheckboxName returns a localized message.
+func CatalogCheckboxName() string { return In(i18n.Locale()).CatalogCheckboxName() }
+
+// CatalogCheckboxName returns a localized message.
+func (msgs Messages) CatalogCheckboxName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_name", nil)
+}
+
+// CatalogCheckboxPurpose returns a localized message.
+func CatalogCheckboxPurpose() string { return In(i18n.Locale()).CatalogCheckboxPurpose() }
+
+// CatalogCheckboxPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_purpose", nil)
+}
+
+// CatalogCheckboxDescriptionName returns a localized message.
+func CatalogCheckboxDescriptionName() string {
+	return In(i18n.Locale()).CatalogCheckboxDescriptionName()
+}
+
+// CatalogCheckboxDescriptionName returns a localized message.
+func (msgs Messages) CatalogCheckboxDescriptionName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_description_name", nil)
+}
+
+// CatalogCheckboxDescriptionPurpose returns a localized message.
+func CatalogCheckboxDescriptionPurpose() string {
+	return In(i18n.Locale()).CatalogCheckboxDescriptionPurpose()
+}
+
+// CatalogCheckboxDescriptionPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxDescriptionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_description_purpose", nil)
+}
+
+// CatalogCheckboxColorName returns a localized message.
+func CatalogCheckboxColorName() string { return In(i18n.Locale()).CatalogCheckboxColorName() }
+
+// CatalogCheckboxColorName returns a localized message.
+func (msgs Messages) CatalogCheckboxColorName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_color_name", nil)
+}
+
+// CatalogCheckboxColorPurpose returns a localized message.
+func CatalogCheckboxColorPurpose() string { return In(i18n.Locale()).CatalogCheckboxColorPurpose() }
+
+// CatalogCheckboxColorPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxColorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_color_purpose", nil)
+}
+
+// CatalogCheckboxIconName returns a localized message.
+func CatalogCheckboxIconName() string { return In(i18n.Locale()).CatalogCheckboxIconName() }
+
+// CatalogCheckboxIconName returns a localized message.
+func (msgs Messages) CatalogCheckboxIconName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_icon_name", nil)
+}
+
+// CatalogCheckboxIconPurpose returns a localized message.
+func CatalogCheckboxIconPurpose() string { return In(i18n.Locale()).CatalogCheckboxIconPurpose() }
+
+// CatalogCheckboxIconPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxIconPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_icon_purpose", nil)
+}
+
+// CatalogCheckboxAllName returns a localized message.
+func CatalogCheckboxAllName() string { return In(i18n.Locale()).CatalogCheckboxAllName() }
+
+// CatalogCheckboxAllName returns a localized message.
+func (msgs Messages) CatalogCheckboxAllName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_all_name", nil)
+}
+
+// CatalogCheckboxAllPurpose returns a localized message.
+func CatalogCheckboxAllPurpose() string { return In(i18n.Locale()).CatalogCheckboxAllPurpose() }
+
+// CatalogCheckboxAllPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxAllPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_all_purpose", nil)
+}
+
+// CatalogCheckboxNestedName returns a localized message.
+func CatalogCheckboxNestedName() string { return In(i18n.Locale()).CatalogCheckboxNestedName() }
+
+// CatalogCheckboxNestedName returns a localized message.
+func (msgs Messages) CatalogCheckboxNestedName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_nested_name", nil)
+}
+
+// CatalogCheckboxNestedPurpose returns a localized message.
+func CatalogCheckboxNestedPurpose() string { return In(i18n.Locale()).CatalogCheckboxNestedPurpose() }
+
+// CatalogCheckboxNestedPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxNestedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_nested_purpose", nil)
+}
