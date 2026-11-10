@@ -45,7 +45,7 @@ func selectChoices(index int) []mila.SelectOption {
 	return choices
 }
 func selectDemoOptions(index int, d *selectDemo, language string) mila.SelectOptions {
-	o := mila.SelectOptions{Label: galleryText(language, "selectLabel"), Placeholder: galleryText(language, "selectPlaceholder"), Disabled: d.Disabled, Loading: d.Loading, Clearable: index == 4 || index >= 5}
+	o := mila.SelectOptions{Label: galleryText(language, "selectLabel"), Placeholder: galleryText(language, "selectPlaceholder"), Disabled: d.Disabled, Loading: d.Loading, Clearable: index == 1 || index == 4 || index >= 5}
 	if index == 1 || index == 6 || index == 7 {
 		o.Query = &d.Query
 	}

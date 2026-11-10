@@ -13,6 +13,8 @@ import (
 type browserState struct {
 	CatalogBuilt, DetailBuilt bool
 	Expanded                  map[string]*bool
+	SearchExpanded            map[string]*bool
+	SearchDisclosureQuery     string
 	NavigationSelected        string
 	NavigationRoute           string
 	CatalogScroll, InfoScroll ui.ScrollState
@@ -349,7 +351,7 @@ func (s *State) browserView(c *ui.Context) {
 
 func (s *State) browserSearch(c *ui.Context) {
 	c.Key("catalog-search")
-	mila.StyleInput(c, ui.TextInput(c, &s.Query)).Label(galleryText(c.Locale(), "shellSearchLabel")).Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).Grow(1).MinWidth(0).MaxWidth(420).OnChange(func() {
+	mila.StyleInput(c, ui.SearchField(c, &s.Query)).Label(galleryText(c.Locale(), "shellSearchLabel")).Placeholder(galleryText(c.Locale(), "shellSearchPlaceholder")).Grow(1).MinWidth(0).MaxWidth(420).OnChange(func() {
 		s.Mode = "catalog"
 		s.Browser.CatalogScroll.Y = 0
 		s.browserRemember(true)
@@ -385,6 +387,20 @@ func (s *State) browserCategoryControl(c *ui.Context) {
 // Both presentations use the same grouped index and original selection.
 func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	b := &s.Browser
+	if b.SearchDisclosureQuery != s.Query {
+		b.SearchDisclosureQuery = s.Query
+		b.SearchExpanded = nil
+	}
+	searchOpen := func(key string) *bool {
+		if b.SearchExpanded == nil {
+			b.SearchExpanded = make(map[string]*bool)
+		}
+		if b.SearchExpanded[key] == nil {
+			open := true
+			b.SearchExpanded[key] = &open
+		}
+		return b.SearchExpanded[key]
+	}
 	target := "catalog-overview"
 	if s.Mode == "" {
 		target = catalogEntry(s.Page).ID
@@ -406,7 +422,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 			g.Open = nil
 		}
 		if s.Query != "" {
-			g.Open = nil
+			g.Open = searchOpen(group)
 		}
 		if group == pendingGroup {
 			for _, e := range entries {
@@ -430,7 +446,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 					child.Icon = sidebarIcons[2]
 				}
 				if s.Query != "" {
-					child.Open = nil
+					child.Open = searchOpen(group + "/" + module)
 				}
 				for _, e := range entries {
 					if e.NavigationModule == module {
