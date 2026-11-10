@@ -11,6 +11,10 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+if os.name == "posix":
+    sys.path.insert(0, str(ROOT.parents[1] / "scripts"))
+    from build_job import active_job, run_owned
 
 
 def go_output(*args, env):
@@ -18,6 +22,8 @@ def go_output(*args, env):
 
 
 def main():
+    if os.name == "posix" and not active_job():
+        return run_owned([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]])
     args = sys.argv[1:]
     if not args or args[0] not in {"build", "test", "vet", "tool", "list"}:
         raise SystemExit("usage: python3 build.py build|test|vet|tool|list [Go arguments]")

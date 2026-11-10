@@ -6,6 +6,9 @@ case "${1:-official}" in
   enhanced) check_go=(python3 enhancements/mygo-v0.8.3/build.py) ;;
   *) echo 'usage: scripts/check.sh [official|enhanced]' >&2; exit 2 ;;
 esac
+if ! python3 scripts/build_job.py --is-active; then
+  exec python3 scripts/build_job.py -- bash scripts/check.sh "${1:-official}"
+fi
 export CGO_ENABLED=0
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 scripts/check-locales.py

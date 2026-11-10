@@ -15,6 +15,10 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+import sys
+import tempfile
+sys.dont_write_bytecode = True
+from build_job import active_job, run_owned
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -86,7 +90,10 @@ def main():
     now = datetime.now(timezone.utc)
     build_number = next_build_number(Path(config['output']))
     version = 'build-' + str(build_number)
-    output = Path(config['output']) / version
+    record = Path(config['output']) / version
+    record.mkdir()
+    # Published payloads are disposable; only explicit build-only output persists.
+    output = record if args.build_only else Path(tempfile.mkdtemp(prefix="preview-", dir=os.environ["TMPDIR"]))
     public = output / 'public'
     assets = public / 'assets'
     assets.mkdir(parents=True)
@@ -114,8 +121,10 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
     (public/'index.html').write_text(html)
     info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty}
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')
+    if not args.build_only:
+        (record/'version.json').write_text(json.dumps(info, indent=2)+'\n')
     (public/'_headers').write_text('/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/version.json\n  Cache-Control: no-store\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
-    (output/'README.md').write_text('Reproducible Mila UI web preview build '+version+'. Public output contains only the Wasm app, loader/runtime and version. No backend. Rebuild using scripts/publish-web.py; retained public release is on Pages. This build directory may be removed after its receipt is retained and it is no longer needed.\n')
+    (record/'README.md').write_text('Mila UI preview '+version+'. Source and version metadata are persistent. Published payload/compiler scratch are reclaimed by the owning build job; deployment.json retains the immutable URL and hashes. Explicit --build-only output is retained as a requested local artifact.\n')
     print('Built:', len(wasm), 'Wasm bytes;', len(compressed), 'download bytes', flush=True)
     if args.build_only:
         print(public)
@@ -163,7 +172,7 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
     if status != 'success':
         raise RuntimeError('Deployment did not reach success; inspect before retrying')
     info.update(project=project, deployment_id=deployment['id'], deployment_url=deployment['url'], url='https://'+project+'.pages.dev/', files={str(p.relative_to(public)): hashlib.sha256(p.read_bytes()).hexdigest() for p in public.rglob('*') if p.is_file()})
-    (output/'deployment.json').write_text(json.dumps(info, indent=2)+'\n')
+    (record/'deployment.json').write_text(json.dumps(info, indent=2)+'\n')
     Path(config['output']).joinpath('latest.json').write_text(json.dumps(info, indent=2)+'\n')
     verified = False
     for _ in range(15):
@@ -183,4 +192,10 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
 
 
 if __name__ == '__main__':
-    main()
+    if active_job():
+        main()
+    else:
+        try:
+            raise SystemExit(run_owned([sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]]))
+        except KeyboardInterrupt:
+            raise SystemExit(130)
