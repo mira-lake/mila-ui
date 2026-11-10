@@ -245,8 +245,14 @@ func TestComponentsOnlyOmitsArchivedAssemblyRoutes(t *testing.T) {
 		if _, ok := tt.Find("preview-check"); !ok && width >= 900 {
 			t.Fatal("preview version absent")
 		}
-		tt.Click("搜索名称或用途")
+		if width < 900 {
+			mustClick(t, tt, "组件目录")
+		}
+		mustClick(t, tt, "搜索名称或用途")
 		tt.Type("按钮")
+		if width < 900 {
+			tt.Key(0, ui.KeyEscape)
+		}
 		if err := tt.Click(browserName(catalogEntry(1))); err != nil {
 			t.Fatal(err)
 		}

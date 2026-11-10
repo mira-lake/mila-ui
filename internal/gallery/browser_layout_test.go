@@ -64,19 +64,19 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	s.ComponentsOnly, s.Page = true, 1
 	tt := ui.NewTester(s.View, 1440, 900)
 	before := s.BrowserLocation()
-	mustClick(t, tt, browserGroups[0])
-	if *s.browserGroupOpen(browserGroups[0]) || s.BrowserLocation() != before {
+	mustClick(t, tt, browserGroup(1))
+	if *s.browserGroupOpen(browserGroup(1)) || s.BrowserLocation() != before {
 		t.Fatal("section disclosure navigated or failed to fold")
 	}
 	// Search exposes matches without overwriting the saved folded state.
 	s.Query = "按钮"
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, browserName(catalogEntry(1))); !ok || *s.browserGroupOpen(browserGroups[0]) {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, browserName(catalogEntry(1))); !ok || *s.browserGroupOpen(browserGroup(1)) {
 		t.Fatal("search did not expose the match independently of saved disclosure")
 	}
 	s.Query = ""
 	tt.Frame()
-	mustClick(t, tt, browserGroups[0])
+	mustClick(t, tt, browserGroup(1))
 	mustClick(t, tt, browserName(catalogEntry(0)))
 	tt.Key(0, ui.KeyDown)
 	if s.Page != 1 || s.Browser.NavigationSelected != "buttons-actions" {
@@ -151,7 +151,7 @@ func TestBrowserUltrawideEvidence(t *testing.T) {
 		for _, width := range []int{1440, 1920, 2160, 2560, 390} {
 			s := New()
 			s.ComponentsOnly, s.Dark, s.Page = true, dark, 1
-			s.Category = browserGroups[0]
+			s.Category = browserGroup(1)
 			tt := ui.NewTester(s.View, width, 900)
 			shot(t, tt, fmt.Sprintf("wide-dark%v-%d", dark, width))
 			s.Close()
@@ -163,7 +163,7 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly, s.Page = true, 1
-	s.Category = browserGroups[0]
+	s.Category = browserGroup(1)
 	tt := ui.NewTester(s.View, 1920, 900)
 	var distance float32
 	for _, width := range []int{1920, 2160, 2560} {
@@ -184,14 +184,14 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		}
 		mustClick(t, tt, "主要动作")
 	}
-	group, _ := tt.AccessByRole(ui.RoleTreeItem, browserGroups[0])
+	group, _ := tt.AccessByRole(ui.RoleTreeItem, browserGroup(1))
 	component, _ := tt.AccessByRole(ui.RoleTreeItem, browserName(catalogEntry(1)))
 	if group.Selected || group.Checked || !(component.Selected || component.Checked) {
 		t.Fatal("group and current component selection are ambiguous")
 	}
 	mustClick(t, tt, "返回目录")
 	overview, _ := tt.AccessByRole(ui.RoleTreeItem, "全部组件")
-	if s.Category != browserGroups[0] || !(overview.Selected || overview.Checked) || s.Count != 3 {
+	if s.Category != browserGroup(1) || !(overview.Selected || overview.Checked) || s.Count != 3 {
 		t.Fatal("overview lost the retained group filter or original example state")
 	}
 }

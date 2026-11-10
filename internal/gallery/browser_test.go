@@ -103,9 +103,6 @@ func TestBrowserTaxonomyAndAssets(t *testing.T) {
 	seen := map[int]bool{}
 	for _, group := range browserGroups {
 		entries := browserMatches("", group)
-		if len(entries) == 0 {
-			t.Fatalf("empty group %s", group)
-		}
 		for _, e := range entries {
 			if seen[e.Index] {
 				t.Fatalf("duplicate %d", e.Index)

@@ -85,7 +85,7 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 	}
 	s.Query = u.Query().Get("q")
 	s.Category = ""
-	for _, group := range browserGroups {
+	for _, group := range append(append([]string(nil), browserGroups...), catalogCategories...) {
 		if u.Query().Get("group") == group {
 			s.Category = group
 		}
@@ -112,7 +112,7 @@ func (s *State) browserGroupOpen(group string) *bool {
 		s.Browser.Expanded = make(map[string]*bool)
 	}
 	if s.Browser.Expanded[group] == nil {
-		open := group == browserGroups[0]
+		open := group == browserGroups[0] || group == browserGroup(s.Page)
 		s.Browser.Expanded[group] = &open
 	}
 	return s.Browser.Expanded[group]
@@ -325,10 +325,14 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	var groups []mila.SidebarGroup
 	for _, group := range browserGroups {
 		entries := browserMatches(s.Query, group)
-		if len(entries) == 0 {
+		if len(entries) == 0 && s.Query != "" {
 			continue
 		}
 		g := mila.SidebarGroup{ID: group, Label: group, Open: s.browserGroupOpen(group)}
+		if len(entries) == 0 {
+			g.Label += "（暂无条目）"
+			g.Open = nil
+		}
 		if s.Query != "" {
 			g.Open = nil
 		}
@@ -380,7 +384,7 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 	for _, group := range browserGroups {
 		var entries []CatalogEntry
 		for _, e := range matches {
-			if e.Category == group {
+			if navigationGroup(e) == group {
 				entries = append(entries, e)
 			}
 		}
