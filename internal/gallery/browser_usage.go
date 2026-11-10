@@ -3,6 +3,18 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/sidebar.md": `// Persistent host state: selected string, basicOpen bool.
+mila.Sidebar(c, &selected, mila.SidebarOptions{
+    Label: "Components",
+    Groups: []mila.SidebarGroup{{
+        ID: "basic", Label: "Basics", Open: &basicOpen,
+        Entries: []mila.SidebarEntry{
+            {ID: "buttons", Label: "Buttons"},
+            {ID: "fields", Label: "Fields"},
+        },
+    }},
+    Select: navigate,
+}).Width(240).Height(500)`,
 	"docs/activity.md":                   "// Initialize outside the view, once for this original occurrence.\nref := mila.ActivityRef{Session: \"s\", Turn: \"t\", Call: \"c\", Window: \"w-incarnation\"}\nstate := &mila.ActivityState{Ref: ref, Source: \"saved-event/call-c\"}\n// In the view:\nc.Key(ref)\nmila.ActivityCard(c, state, mila.ActivityOptions{\n    Ref: ref, Source: state.Source, Name: \"native.tool\", Status: \"Waiting\",\n    Read: requestOriginalDetail,\n})",
 	"docs/approvals.md":                  "state := mila.NewApprovalState(original) // outside View\n// In View, keyed by original.Ref:\nmila.ApprovalCard(c, state, mila.ApprovalOptions{\n    Ref: original.Ref, CanSubmit: originalStillAvailable,\n    Submit: func(sent mila.ApprovalSnapshot) {\n        // Capture sent and the original owning window. Begin already guarded\n        // repeats. Perform authorized host work outside the UI thread.\n        // owner.Update(func() { state.Accept(sent, actualReceipt) })\n    },\n})",
 	"docs/archive.md":                    "c.Key(\"archives\")\nmila.ArchiveList(c, &state.List, mila.ArchiveListOptions{\n    Label: \"Archived sessions\", Rows: visible, Height: 300,\n    Menus: func(c *ui.Context, entry mila.ArchiveEntry, row ui.Element) {\n        // menuStates is keyed by entry.ID, per window.\n        mila.ObjectMenu(c, menuStates[entry.ID], mila.ObjectMenuOptions{\n            ObjectID: entry.ID, Title: entry.Name, Detail: entry.Detail,\n            TriggerLabel: \"Actions\", CancelLabel: \"Cancel confirmation\",\n            Actions: capabilitiesFor(entry.ID),\n        }, row)\n    },\n})",

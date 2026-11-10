@@ -87,6 +87,11 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 				ui.Text(c, "64%").FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			ui.Progress(c, .64).FillWidth().Label("示例完成进度")
+		case 85:
+			mila.Sidebar(c, &b.PreviewSidebarID, mila.SidebarOptions{
+				Label: "侧栏预览",
+				Items: []mila.SidebarEntry{{ID: "overview", Label: "概览"}, {ID: "components", Label: "组件"}, {ID: "usage", Label: "用法"}},
+			}).FillWidth().Height(152)
 		}
 	})
 }

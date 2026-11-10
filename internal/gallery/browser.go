@@ -12,7 +12,9 @@ import (
 
 type browserState struct {
 	UsageExpanded             bool
-	Expanded                  map[string]bool
+	Expanded                  map[string]*bool
+	NavigationSelected        string
+	NavigationRoute           string
 	CatalogScroll, InfoScroll ui.ScrollState
 	InfoOpen                  bool
 	NavigationOpen            bool
@@ -20,6 +22,7 @@ type browserState struct {
 	PreviewDraft              string
 	PreviewChecked            bool
 	PreviewSegment            int
+	PreviewSidebarID          string
 	Images                    map[int]ui.ImageSource
 	ImageDark                 bool
 	History                   []string
@@ -102,10 +105,18 @@ func (s *State) ConfigureBrowserNavigation(navigate func(string, bool), goHistor
 }
 
 func (s *State) expandGroup(group string) {
+	*s.browserGroupOpen(group) = true
+}
+
+func (s *State) browserGroupOpen(group string) *bool {
 	if s.Browser.Expanded == nil {
-		s.Browser.Expanded = map[string]bool{browserGroups[0]: true}
+		s.Browser.Expanded = make(map[string]*bool)
 	}
-	s.Browser.Expanded[group] = true
+	if s.Browser.Expanded[group] == nil {
+		open := group == browserGroups[0]
+		s.Browser.Expanded[group] = &open
+	}
+	return s.Browser.Expanded[group]
 }
 
 func (s *State) browserNavigate(page int, group string) {
@@ -171,9 +182,6 @@ func (s *State) browserView(c *ui.Context) {
 	narrow := w < 900
 	wide := w >= 1200
 	b := &s.Browser
-	if b.Expanded == nil {
-		b.Expanded = map[string]bool{browserGroups[0]: true}
-	}
 	if s.Category == "全部分类" {
 		s.Category = ""
 	}
@@ -226,7 +234,7 @@ func (s *State) browserView(c *ui.Context) {
 				available -= 288
 			}
 			ui.Column(c).Width(available).MinWidth(0).MinHeight(0).Children(func() {
-				if narrow && s.Mode == "catalog" {
+				if s.Mode == "catalog" {
 					s.browserCategoryControl(c)
 				}
 				c.Key("browser-catalog")
@@ -254,8 +262,10 @@ func (s *State) browserView(c *ui.Context) {
 				mila.PanelHeader(c, mila.PanelHeaderOptions{Title: "组件目录", Narrow: true, Close: func() { b.NavigationOpen = false }})
 			}, func() {
 				s.browserSearch(c)
-				s.browserNavigationItems(c)
-			}, nil, &s.NavScroll)
+				// Surface header, body padding, field, gap and panel borders.
+				navigationHeight := max(float32(0), h-44-40-mila.Medium.Height()-mila.SpaceControl-2)
+				s.browserSidebar(c).FillWidth().Height(navigationHeight).TrackScroll(&s.NavScroll)
+			}, nil, nil)
 		}
 		if !wide {
 			c.Key("browser-info-surface")
@@ -294,51 +304,49 @@ func (s *State) browserCategoryControl(c *ui.Context) {
 }
 
 func (s *State) browserNavigation(c *ui.Context) {
-	ui.Scroll(c).Width(216).HeightPercent(100).TrackScroll(&s.NavScroll).Padding(20, 12).Gap(16).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-		s.browserNavigationItems(c)
-	})
+	s.browserSidebar(c).Width(216).HeightPercent(100).TrackScroll(&s.NavScroll).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5))
 }
 
 // Both presentations use the same grouped index and original selection.
-func (s *State) browserNavigationItems(c *ui.Context) {
-	s.browserNavButton(c, "browser-all", fmt.Sprintf("全部组件  %d", PageCount()), s.Mode == "catalog" && s.Category == "", func() { s.browserNavigate(-1, "") })
-	ui.Text(c, "按用途浏览").FontSize(12).TextColor(c.Theme().TextMuted).Padding(0, 12)
-	for gi, group := range browserGroups {
+func (s *State) browserSidebar(c *ui.Context) ui.Element {
+	b := &s.Browser
+	target := "catalog-overview"
+	if s.Mode == "" {
+		target = catalogEntry(s.Page).ID
+	}
+	// Sync only when the route changes. A native choice must survive the next
+	// frame long enough for Sidebar's Changed/OnChange dispatch.
+	if target != b.NavigationRoute {
+		b.NavigationSelected, b.NavigationRoute = target, target
+	}
+	var groups []mila.SidebarGroup
+	for _, group := range browserGroups {
 		entries := browserMatches(s.Query, group)
-		c.Key(group)
-		ui.Column(c).FillWidth().Gap(4).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				arrow := "›"
-				if s.Browser.Expanded[group] {
-					arrow = "⌄"
-				}
-				action(c, fmt.Sprintf("expand-%d", gi), arrow, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.Browser.Expanded[group] = !s.Browser.Expanded[group] })
-				c.Key("group-filter")
-				variant := mila.Quiet
-				if s.Mode == "catalog" && s.Category == group {
-					variant = mila.Primary
-				}
-				mila.StyleButton(c, ui.Button(c, group), mila.ButtonStyle{Variant: variant, Size: mila.Small}).Grow(1).Justify(ui.Start).Selected(s.Mode == "catalog" && s.Category == group).OnClick(func() { s.expandGroup(group); s.browserNavigate(-1, group) })
-				ui.Text(c, strconv.Itoa(len(entries))).FontSize(12).TextColor(c.Theme().TextMuted)
-			})
-			if s.Browser.Expanded[group] || s.Query != "" {
-				ui.Column(c).FillWidth().Padding(0, 0, 0, 24).Gap(2).Children(func() {
-					for _, e := range entries {
-						s.browserNavButton(c, fmt.Sprintf("nav%d", e.Index), browserName(e), s.Mode == "" && s.Page == e.Index, func() { s.browserNavigate(e.Index, "~") })
-					}
-				})
+		if len(entries) == 0 {
+			continue
+		}
+		g := mila.SidebarGroup{ID: group, Label: group, Open: s.browserGroupOpen(group)}
+		if s.Query != "" {
+			g.Open = nil
+		}
+		for _, e := range entries {
+			g.Entries = append(g.Entries, mila.SidebarEntry{ID: e.ID, Label: browserName(e)})
+		}
+		groups = append(groups, g)
+	}
+	c.Key("component-sidebar")
+	return mila.Sidebar(c, &b.NavigationSelected, mila.SidebarOptions{
+		Label:  "按用途浏览组件",
+		Items:  []mila.SidebarEntry{{ID: "catalog-overview", Label: "全部组件"}},
+		Groups: groups,
+		Select: func(id string) {
+			if id == "catalog-overview" {
+				s.browserNavigate(-1, "")
+			} else if entry, ok := LookupCatalogID(id); ok {
+				s.browserNavigate(entry.Index, "~")
 			}
-		})
-	}
-}
-
-func (s *State) browserNavButton(c *ui.Context, key, label string, selected bool, click func()) {
-	c.Key(key)
-	variant := mila.Quiet
-	button := mila.StyleButton(c, ui.Button(c, label), mila.ButtonStyle{Variant: variant, Size: mila.Small}).FillWidth().Justify(ui.Start).OnClick(click)
-	if selected {
-		button.Background(c.Theme().Accent.Alpha(.1)).TextColor(c.Theme().Accent).Selected(true)
-	}
+		},
+	})
 }
 
 func (s *State) browserCatalog(c *ui.Context, width float32) {
@@ -434,5 +442,9 @@ func (s *State) browserInfo(c *ui.Context) {
 		ui.Text(c, "完整类型与接线示例见下方文档。").FontSize(12)
 	}
 	service := c.Services()
-	action(c, "browser-doc", "打开完整文档 ↗", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { service.OpenURL("https://github.com/mira-lake/mila-ui/blob/main/" + e.Doc) })
+	ref := s.PreviewCommit
+	if ref == "" {
+		ref = "main"
+	}
+	action(c, "browser-doc", "打开完整文档 ↗", mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { service.OpenURL("https://github.com/mira-lake/mila-ui/blob/" + ref + "/" + e.Doc) })
 }

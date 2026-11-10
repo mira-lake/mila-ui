@@ -11,6 +11,7 @@ import (
 )
 
 var previewVersion string
+var previewCommit string
 
 func main() {
 	componentsOnly := flag.Bool("components-only", true, "show components without archived page assemblies")
@@ -27,6 +28,7 @@ func main() {
 	s.ComponentsOnly = *componentsOnly
 	if s.ComponentsOnly {
 		s.PreviewVersion = previewVersion
+		s.PreviewCommit = previewCommit
 	}
 	s.Mode = "catalog"
 	if s.ComponentsOnly {

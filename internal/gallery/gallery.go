@@ -13,6 +13,7 @@ type State struct {
 	Browser         browserState
 	ComponentsOnly  bool
 	PreviewVersion  string
+	PreviewCommit   string
 	FullSettings    *SettingsPagesDemo
 	Workbench       *WorkbenchScenesDemo
 	Mode            string
@@ -88,6 +89,7 @@ type State struct {
 	Scroll                   []ui.ScrollState
 	Fields                   fieldState
 	Navigation               navigationState
+	Sidebar                  sidebarDemo
 	Overlays                 overlayState
 	Split                    splitState
 	NavScroll                ui.ScrollState

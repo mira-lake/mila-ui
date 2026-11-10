@@ -58,6 +58,37 @@ func TestBrowserEmptyHistoryReturnsToInitialExample(t *testing.T) {
 	}
 }
 
+func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly, s.Page = true, 1
+	tt := ui.NewTester(s.View, 1440, 900)
+	before := s.BrowserLocation()
+	mustClick(t, tt, browserGroups[0])
+	if *s.browserGroupOpen(browserGroups[0]) || s.BrowserLocation() != before {
+		t.Fatal("section disclosure navigated or failed to fold")
+	}
+	// Search exposes matches without overwriting the saved folded state.
+	s.Query = "按钮"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "按钮与动作组"); !ok || *s.browserGroupOpen(browserGroups[0]) {
+		t.Fatal("search did not expose the match independently of saved disclosure")
+	}
+	s.Query = ""
+	tt.Frame()
+	mustClick(t, tt, browserGroups[0])
+	mustClick(t, tt, "主题与尺度")
+	tt.Key(0, ui.KeyDown)
+	if s.Page != 1 || s.Browser.NavigationSelected != "buttons-actions" {
+		t.Fatal("native keyboard selection did not navigate the matching component")
+	}
+	s.RestoreBrowserLocation("#components/sidebar-navigation")
+	tt.Frame()
+	if s.Page != 85 || s.Browser.NavigationSelected != "sidebar-navigation" {
+		t.Fatal("new component deep link and navigation disagree")
+	}
+}
+
 func TestBrowserLayoutEvidence(t *testing.T) {
 	if os.Getenv("MILA_EVIDENCE") == "" {
 		t.Skip("explicit visual capture only")
@@ -125,14 +156,14 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		}
 		mustClick(t, tt, "主要动作")
 	}
-	group, _ := tt.AccessByRole(ui.RoleButton, browserGroups[0])
-	component, _ := tt.AccessByRole(ui.RoleButton, "按钮与动作组")
+	group, _ := tt.AccessByRole(ui.RoleTreeItem, browserGroups[0])
+	component, _ := tt.AccessByRole(ui.RoleTreeItem, "按钮与动作组")
 	if group.Selected || group.Checked || !(component.Selected || component.Checked) {
 		t.Fatal("group and current component selection are ambiguous")
 	}
 	mustClick(t, tt, "返回目录")
-	group, _ = tt.AccessByRole(ui.RoleButton, browserGroups[0])
-	if s.Category != browserGroups[0] || !(group.Selected || group.Checked) || s.Count != 3 {
+	overview, _ := tt.AccessByRole(ui.RoleTreeItem, "全部组件")
+	if s.Category != browserGroups[0] || !(overview.Selected || overview.Checked) || s.Count != 3 {
 		t.Fatal("overview lost the retained group filter or original example state")
 	}
 }

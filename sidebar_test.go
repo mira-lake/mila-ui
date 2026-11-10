@@ -1,0 +1,55 @@
+package mila_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestSidebarNativeSelectionAndDisclosure(t *testing.T) {
+	selected, open, changes := "buttons", true, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		mila.Sidebar(c, &selected, mila.SidebarOptions{
+			Label: "组件导航",
+			Items: []mila.SidebarEntry{{ID: "all", Label: "全部组件"}},
+			Groups: []mila.SidebarGroup{{ID: "basic", Label: "基础控件", Open: &open,
+				Entries: []mila.SidebarEntry{{ID: "buttons", Label: "按钮"}, {ID: "fields", Label: "输入框"}}}},
+			Select: func(id string) {
+				if id != selected {
+					t.Error("selection callback did not receive the native choice")
+				}
+				changes++
+			},
+		}).Width(240).Height(400)
+		ui.Button(c, "导航之后")
+	}, 480, 500)
+	if err := tt.Click("基础控件"); err != nil {
+		t.Fatal(err)
+	}
+	if open || selected != "buttons" || changes != 0 {
+		t.Fatal("folding a section changed the selected destination")
+	}
+	if err := tt.Click("基础控件"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("按钮"); err != nil {
+		t.Fatal(err)
+	}
+	if changes != 0 {
+		t.Fatal("choosing the current destination dispatched again")
+	}
+	tt.Key(0, ui.KeyDown)
+	if selected != "fields" || changes != 1 {
+		t.Fatalf("native keyboard choice: selected=%q callbacks=%d", selected, changes)
+	}
+	tt.Key(0, ui.KeyHome)
+	if selected != "all" || changes != 2 {
+		t.Fatal("Home did not select the first visible destination")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("导航之后") {
+		t.Fatal("sidebar did not behave as one Tab stop")
+	}
+}

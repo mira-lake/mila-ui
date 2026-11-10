@@ -79,7 +79,7 @@ def main():
     assets.mkdir(parents=True)
     print('Building component preview', version, flush=True)
     build_env = dict(env, GOOS='js', GOARCH='wasm')
-    subprocess.run(['python3', str(ROOT/'enhancements/mygo-v0.8.3/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=ROOT, env=build_env, check=True)
+    subprocess.run(['python3', str(ROOT/'enhancements/mygo-v0.8.3/build.py'), 'build', '-trimpath', '-tags=mygo_noinspector', '-ldflags=-s -w -X main.previewVersion='+version+' -X main.previewCommit='+commit, '-o', str(output/'app.wasm'), './cmd/gallery'], cwd=ROOT, env=build_env, check=True)
     wasm = (output/'app.wasm').read_bytes()
     compressed = gzip.compress(wasm, compresslevel=6, mtime=0)
     wasm_name = 'app.' + hashlib.sha256(wasm).hexdigest()[:12] + '.wasm.gz'
