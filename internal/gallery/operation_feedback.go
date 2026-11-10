@@ -6,6 +6,7 @@ import (
 )
 
 type operationFeedbackDemo struct {
+	Header  mila.PanelHeaderOptions
 	State   mila.OperationFeedbackState
 	Samples []mila.OperationFeedback
 	Intents []mila.OperationIntent
@@ -28,7 +29,7 @@ func (d *operationFeedbackDemo) refresh() {
 	d.State.Apply(r, d.Samples, "")
 }
 func (d *operationFeedbackDemo) View(c *ui.Context) {
-	mila.OperationFeedbackPanel(c, &d.State, mila.OperationFeedbackOptions{Refresh: d.refresh, ReadDetail: func(ref mila.OperationRef) {
+	mila.OperationFeedbackPanel(c, &d.State, mila.OperationFeedbackOptions{Header: d.Header, Refresh: d.refresh, ReadDetail: func(ref mila.OperationRef) {
 		for _, v := range d.Samples {
 			if v.Ref == ref {
 				r := d.State.BeginDetail(ref, "synthetic-detail")

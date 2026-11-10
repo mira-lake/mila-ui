@@ -7,8 +7,9 @@ import (
 )
 
 type taskPanelDemo struct {
-	Panel mila.TaskPanelState
-	Tasks taskDemo
+	Header mila.PanelHeaderOptions
+	Panel  mila.TaskPanelState
+	Tasks  taskDemo
 }
 
 func newTaskPanelDemo() taskPanelDemo {
@@ -49,7 +50,7 @@ func (d *taskPanelDemo) View(c *ui.Context) {
 	d.view(c, w)
 }
 func (d *taskPanelDemo) view(c *ui.Context, w float32) {
-	mila.TaskPanel(c, &d.Panel, mila.TaskPanelOptions{Width: w, Statuses: []string{"全部状态", "进行中", "待处理", "已结束"}, StatusChanged: func(string) { d.filter() }, Sources: []string{"全部来源", "Mila 子会话", "原生 agent", "原生问题", "后台 command"}, Read: d.filter, QueryChanged: func(q, source string) { d.filter() }, DetailBody: func(c *ui.Context, ref mila.TaskRef) {
+	mila.TaskPanel(c, &d.Panel, mila.TaskPanelOptions{Header: d.Header, Width: w, Statuses: []string{"全部状态", "进行中", "待处理", "已结束"}, StatusChanged: func(string) { d.filter() }, Sources: []string{"全部来源", "Mila 子会话", "原生 agent", "原生问题", "后台 command"}, Read: d.filter, QueryChanged: func(q, source string) { d.filter() }, DetailBody: func(c *ui.Context, ref mila.TaskRef) {
 		detail, ok := d.Tasks.Details[ref]
 		if !ok {
 			return

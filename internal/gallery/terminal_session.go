@@ -133,6 +133,10 @@ func NewTerminalSessionDemo(factory TerminalFactory, update func(func())) *Termi
 }
 func (d *TerminalSessionDemo) newPane(kind string) *terminalDemoPane {
 	ref := mila.TerminalRef{Server: "synthetic-node", Session: "original", Window: "demo-window", CoreOrShell: kind, Source: kind + fmt.Sprint(d.version), Version: fmt.Sprint(d.version)}
+	return d.newPaneRef(ref)
+}
+
+func (d *TerminalSessionDemo) newPaneRef(ref mila.TerminalRef) *terminalDemoPane {
 	p := &terminalDemoPane{failure: "未提供官方 VT 运行资源"}
 	p.conn = newTerminalFixture(ref, d.update)
 	if d.factory != nil {

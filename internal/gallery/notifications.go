@@ -7,6 +7,7 @@ import (
 )
 
 type notificationInboxDemo struct {
+	Header  mila.PanelHeaderOptions
 	State   mila.InboxState
 	Samples []mila.Notification
 	Intents []mila.InboxIntent
@@ -44,7 +45,7 @@ func (d *notificationInboxDemo) read(id string) {
 	}
 }
 func (d *notificationInboxDemo) View(c *ui.Context) {
-	mila.NotificationInbox(c, &d.State, mila.InboxOptions{Refresh: d.refresh, QueryChanged: func(q, k, t string) { d.refresh() }, ReadDetail: d.read, Intent: func(v mila.InboxIntent) {
+	mila.NotificationInbox(c, &d.State, mila.InboxOptions{Header: d.Header, Refresh: d.refresh, QueryChanged: func(q, k, t string) { d.refresh() }, ReadDetail: d.read, Intent: func(v mila.InboxIntent) {
 		d.Intents = append(d.Intents, v)
 		if v.Action == "mark-read" {
 			for i := range d.Samples {
