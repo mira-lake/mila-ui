@@ -174,7 +174,7 @@ func switchCode(index int, d *switchDemo, language string) string {
 	}
 	o := switchOptions(index, d, language)
 	if index == 0 || index >= 6 {
-		title, description, errText := galleryText(language, "switchLabel"), "", ""
+		title, description, errorExpr := galleryText(language, "switchLabel"), "", `""`
 		if index == 6 {
 			title = galleryText(language, "switchNotifications")
 			description = galleryText(language, "switchDescription")
@@ -185,11 +185,10 @@ func switchCode(index int, d *switchDemo, language string) string {
 		}
 		if index == 9 {
 			title = galleryText(language, "switchRequired")
-			if !d.Values[0] {
-				errText = galleryText(language, "switchRequiredError")
-			}
+			fmt.Fprintf(&b, "validationError := \"\"\nif !model.Values[0] {\n    validationError = %q\n}\n", galleryText(language, "switchRequiredError"))
+			errorExpr = "validationError"
 		}
-		fmt.Fprintf(&b, "mila.SwitchRow(c, &model.Values[0], mila.SwitchRowOptions{\n    Title: %q, Description: %q, Error: %q, Card: %t,\n    Switch: mila.SwitchOptions{Disabled: %t, ReduceMotion: %t},\n})", title, description, errText, index == 8, d.Disabled, d.Reduced)
+		fmt.Fprintf(&b, "mila.SwitchRow(c, &model.Values[0], mila.SwitchRowOptions{\n    Title: %q, Description: %q, Error: %s, Card: %t,\n    Switch: mila.SwitchOptions{Disabled: %t, ReduceMotion: %t},\n})", title, description, errorExpr, index == 8, d.Disabled, d.Reduced)
 		return b.String()
 	}
 	write := func(i int, color, onIcon, offIcon string, opts mila.SwitchOptions) {

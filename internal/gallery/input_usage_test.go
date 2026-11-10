@@ -33,6 +33,11 @@ func TestCopiedPasswordVisibility(t *testing.T) {
  }
 }
 `
+	testCopiedUsage(t, source, "TestCopiedPasswordVisibility")
+}
+
+func testCopiedUsage(t *testing.T, source, testName string) {
+	t.Helper()
 	dir := t.TempDir()
 	file := filepath.Join(dir, "usage_test.go")
 	if err := os.WriteFile(file, []byte(source), 0600); err != nil {
@@ -42,7 +47,7 @@ func TestCopiedPasswordVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{filepath.Join(root, "copied_password_usage_test.go"): file}})
+	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{filepath.Join(root, "copied_usage_test.go"): file}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,9 +55,9 @@ func TestCopiedPasswordVisibility(t *testing.T) {
 	if err := os.WriteFile(path, overlay, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("go", "test", "-overlay="+path, ".", "-run", "^TestCopiedPasswordVisibility$", "-count=1")
+	cmd := exec.Command("go", "test", "-overlay="+path, ".", "-run", "^"+testName+"$", "-count=1")
 	cmd.Dir = root
 	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("copyable password usage: %v\n%s", err, output)
+		t.Fatalf("copyable usage: %v\n%s", err, output)
 	}
 }

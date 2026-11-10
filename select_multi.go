@@ -35,7 +35,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(SpaceMicro).Padding(4, 8).AlignItems(ui.Center).Children(func() {
 			if removable {
 				for _, id := range ids {
-					c.Key(id)
+					c.Key("tag:" + id)
 					label, glyph := selectLabel(c, id, choices, o)
 					ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(28).Gap(4).PaddingStart(8).Radius(4).Background(c.Theme().SurfacePressed).AlignItems(ui.Center).Children(func() {
 						if glyph != nil {
@@ -89,6 +89,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 	if o.Disabled {
 		cb.SetOpen(false)
 	}
+	highlighted := ""
 	cb.Popup(func(panel ui.Element) {
 		panel.Role(ui.RoleListBox).Multiselectable(multiple != nil).Label(o.Label)
 		selectPopup(c, panel, frame, o, func() {
@@ -117,6 +118,9 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				} else {
 					item = cb.Item(choice.ID).Role(ui.RoleOption)
 				}
+				if !choice.Disabled && item.Highlighted() {
+					highlighted = choice.ID
+				}
 				selectOptionFace(c, item, choice, slices.Contains(ids, choice.ID), multiple != nil)
 				count++
 			}
@@ -125,7 +129,14 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			}
 		})
 	})
-	if id, chosen := cb.Chosen(); chosen && !o.Disabled && !o.Loading && o.Error == "" {
+	id, chosen := cb.Chosen()
+	// The native read-only editor does not emit Submitted on Enter. Keep its
+	// navigation/highlight, and confirm that highlighted option via its shortcut.
+	if o.Query == nil && cb.Open() && highlighted != "" && cb.Input.Shortcut(0, ui.KeyEnter) {
+		id, chosen = highlighted, true
+		cb.SetOpen(false)
+	}
+	if chosen && !o.Disabled && !o.Loading && o.Error == "" {
 		for _, choice := range choices {
 			if choice.ID == id && !choice.Disabled {
 				if multiple != nil {
