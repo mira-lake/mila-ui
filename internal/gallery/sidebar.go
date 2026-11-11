@@ -37,6 +37,10 @@ type sidebarCodeKey struct {
 
 type sidebarForm struct {
 	Nodes                    []mila.SidebarNode
+	Projects                 []mila.SessionProject
+	Scope                    mila.SessionScope
+	SearchOpen               bool
+	SearchQuery              string
 	Selected, Last, language string
 	Changes                  int
 	Disabled, WithIcons      bool
@@ -87,18 +91,8 @@ func newSidebarForm(index int) sidebarForm {
 		d.syncIcons(index)
 	case 6:
 		d.Selected = "session-ui"
-		d.Nodes = []mila.SidebarNode{
-			{ID: "project-workbench", Icon: icons.Folder(), Badge: "3", Expanded: true, Children: []mila.SidebarNode{
-				{ID: "session-ui", Icon: icons.Bot(), Status: "active"},
-				{ID: "session-review", Icon: icons.Bot(), Status: "unread"},
-				{ID: "session-plan", Icon: icons.Bot()},
-			}},
-			{ID: "project-runtime", Icon: icons.Folder(), Badge: "2", Expanded: true, Children: []mila.SidebarNode{
-				{ID: "session-build", Icon: icons.Bot(), Status: "running"},
-				{ID: "session-tests", Icon: icons.Bot()},
-			}},
-			{ID: "project-empty", Icon: icons.Folder(), Badge: "0", Expanded: true, Children: []mila.SidebarNode{}},
-		}
+		d.Scope = mila.ScopeAll
+		d.Projects = newSessionSidebarProjects()
 	default:
 		d.Nodes = []mila.SidebarNode{
 			{ID: "overview", Icon: icons.LayoutDashboard()},
@@ -264,7 +258,7 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	case 1:
 		return 460
 	case 6:
-		return 576
+		return 680
 	default:
 		return 360
 	}
@@ -277,6 +271,10 @@ func (d *sidebarForm) localize(index int, language string) {
 	}
 	d.language = language
 	d.labels = make(map[string]string)
+	if index == 6 {
+		d.localizeSessionSidebar(language)
+		return
+	}
 	var walk func([]mila.SidebarNode)
 	walk = func(nodes []mila.SidebarNode) {
 		for i := range nodes {
@@ -328,6 +326,10 @@ func (d *sidebarForm) trailing(c *ui.Context, id string, row ui.Element) {
 
 func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.localize(index, c.Locale())
+	if index == 6 {
+		renderSessionSidebarForm(c, d, compact)
+		return
+	}
 	d.syncIcons(index)
 	o := mila.SidebarOptions{
 		Label:         sidebarFormLabel(index, c.Locale()),
@@ -374,6 +376,9 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 func sidebarFormCode(index int, d *sidebarForm, language string) string {
 	language = exampleLocale([]string{language})
 	return d.code.get(sidebarCodeKey{index, language, d.Disabled, d.WithIcons}, func() string {
+		if index == 6 {
+			return sessionSidebarCode(d, language)
+		}
 		var b strings.Builder
 		b.WriteString("// Retain model.Nodes ([]mila.SidebarNode) with this original window;\n// initialize once so Expanded values persist across builds.\nif model.Nodes == nil {\n    model.Nodes = []mila.SidebarNode{\n")
 		var writeNodes func([]mila.SidebarNode, int)
@@ -508,13 +513,23 @@ func (s *State) sidebarSections(index int) []documentSection {
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 			ui.Text(c, navCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
-			ui.Text(c, "Sidebar(c, nodes, options) ui.Element").Font("monospace").FontSize(13).Selectable()
-			for _, row := range [][2]string{
+			sig := "Sidebar(c, nodes, options) ui.Element"
+			rows := [][2]string{
 				{"nodes · []SidebarNode", galleryText(c.Locale(), "sidebarSections16")},
 				{"SidebarOptions", galleryText(c.Locale(), "sidebarSections18")},
 				{"SelectOnFocus · bool", galleryText(c.Locale(), "sidebarSections15")},
 				{"StyleNavigationRow", galleryText(c.Locale(), "sidebarSections17")},
-			} {
+			}
+			if index == 6 {
+				sig = "SessionSidebar(c, projects, options) ui.Element"
+				rows = [][2]string{
+					{"projects · []SessionProject", "项目分组切片，保留 Expanded 折叠态与 ShowAll 全量展开态，空项目自动渲染引导新建入口。"},
+					{"SessionItem", "单条会话元数据（程序图标、标题、语义状态圆点 Tone、未读态与可选子会话树 Children）。"},
+					{"SessionSidebarOptions", "固定品牌与筛选首部、项目组标题快捷动作、右键 ObjectMenu 槽位（Trailing）与底部工作区资料栏。"},
+				}
+			}
+			ui.Text(c, sig).Font("monospace").FontSize(13).Selectable()
+			for _, row := range rows {
 				ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
 					ui.Text(c, row[0]).Font("monospace").FontSize(13)
 					ui.Text(c, row[1]).FontSize(mila.FontBody).LineHeight(1.5).TextColor(mila.Colors(s.Dark).Secondary)

@@ -28,15 +28,15 @@ func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
 			s.RestoreBrowserLocation("#components/" + code)
 			tt := ui.NewTester(s.View, width, 1000)
 			d := &s.Sidebar.Forms[index]
-			if d.Nodes[0].Label == "" {
-				t.Fatal("empty default labels")
-			}
 			if index == 6 {
+				if len(d.Projects) == 0 || d.Projects[0].Name == "" {
+					t.Fatal("empty default session sidebar projects")
+				}
 				original := d.Selected
-				if _, hasTrigger := tt.AccessByRole(ui.RoleMenuButton, "对象菜单 · 复核性能规则与资源寿命"); hasTrigger {
+				if _, hasTrigger := tt.AccessByRole(ui.RoleMenuButton, "对象菜单 · workspace-右键对象菜单收敛"); hasTrigger {
 					t.Fatal("session sidebar rendered redundant inline ⋯ button")
 				}
-				sessionTarget := "复核性能规则与资源寿命 · 未读"
+				sessionTarget := "workspace-右键对象菜单收敛 · 未读"
 				for range 4 {
 					a, ok := tt.AccessByRole(ui.RoleTreeItem, sessionTarget)
 					if !ok || (a.Bounds.Y >= 100 && a.Bounds.Y+a.Bounds.H <= 976) {
@@ -55,26 +55,41 @@ func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
 				}
 				stepperClick(t, tt, width, 1000, "重命名")
 				if d.Last != "rename · session-review" || d.Selected != original {
-					t.Fatal("wrong original action")
+					t.Fatalf("wrong original action: last=%q selected=%q", d.Last, d.Selected)
 				}
 				if s.Sidebar.Previews[index].Last != "" {
 					t.Fatal("preview state shared")
 				}
 				// The independent project add action must not collapse/select its row.
-				stepperClick(t, tt, width, 1000, "新建会话 · Mila Workbench")
-				if !d.Nodes[0].Expanded || d.Selected != original || d.Last != "create · project-workbench" {
-					t.Fatal("nested project action disclosed or navigated")
+				stepperClick(t, tt, width, 1000, "新建会话 · workspace")
+				if !d.Projects[0].Expanded || d.Selected != original || d.Last != "create · project-workbench" {
+					t.Fatalf("nested project action disclosed or navigated: expanded=%v selected=%q last=%q", d.Projects[0].Expanded, d.Selected, d.Last)
 				}
-			}
-			selected := d.Selected
-			expanded := d.Nodes[1].Expanded
-			tt.SetLocale("en")
-			if !tt.HasText("Usage and interaction") || d.Selected != selected || d.Nodes[1].Expanded != expanded {
-				t.Fatal("locale reset model or left headings untranslated")
-			}
-			for _, n := range d.Nodes {
-				if n.Label == "" || strings.HasPrefix(n.Label, "navDemo") || strings.HasPrefix(n.Label, "sidebar") {
-					t.Fatalf("sample copy absent: %q", n.Label)
+				selected := d.Selected
+				expanded := d.Projects[1].Expanded
+				tt.SetLocale("en")
+				if !tt.HasText("Usage and interaction") || d.Selected != selected || d.Projects[1].Expanded != expanded {
+					t.Fatal("locale reset session sidebar model or left headings untranslated")
+				}
+				for _, p := range d.Projects {
+					if p.Name == "" || strings.HasPrefix(p.Name, "project-") {
+						t.Fatalf("project sample copy absent: %q", p.Name)
+					}
+				}
+			} else {
+				if d.Nodes[0].Label == "" {
+					t.Fatal("empty default labels")
+				}
+				selected := d.Selected
+				expanded := d.Nodes[1].Expanded
+				tt.SetLocale("en")
+				if !tt.HasText("Usage and interaction") || d.Selected != selected || d.Nodes[1].Expanded != expanded {
+					t.Fatal("locale reset model or left headings untranslated")
+				}
+				for _, n := range d.Nodes {
+					if n.Label == "" || strings.HasPrefix(n.Label, "navDemo") || strings.HasPrefix(n.Label, "sidebar") {
+						t.Fatalf("sample copy absent: %q", n.Label)
+					}
 				}
 			}
 			s.Close()
@@ -99,14 +114,22 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(code, "mila.Sidebar(") || !strings.Contains(code, "SelectedID: selectedID") || !strings.Contains(code, "OnSelect: navigateOriginalDestination") {
-				t.Fatal("unified sidebar selection contract absent")
+			wantCall := "mila.Sidebar("
+			if index == 6 {
+				wantCall = "mila.SessionSidebar("
+			}
+			if !strings.Contains(code, wantCall) || !strings.Contains(code, "SelectedID: selectedID") || !strings.Contains(code, "OnSelect: navigateOriginalDestination") {
+				t.Fatalf("sidebar selection contract absent for index %d", index)
 			}
 			if index == 6 && !strings.Contains(code, "Trailing: buildOriginalObjectActions") {
 				t.Fatal("object slot absent")
 			}
 			d.Selected = "another"
-			d.Nodes[1].Expanded = !d.Nodes[1].Expanded
+			if index == 6 {
+				d.Projects[1].Expanded = !d.Projects[1].Expanded
+			} else {
+				d.Nodes[1].Expanded = !d.Nodes[1].Expanded
+			}
 			d.Last = "feedback"
 			if code != sidebarFormCode(index, &d, language) {
 				t.Fatal("interaction regenerated initialization example")

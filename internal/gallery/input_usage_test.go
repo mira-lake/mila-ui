@@ -74,6 +74,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 	"github.com/mira-lake/mila-ui/icons"
+	"github.com/mira-lake/mila-ui/icons/brands"
 )
 func TestCopiedMilestoneSnippets(t *testing.T) {
 	t.Run("tabs", func(t *testing.T) {
@@ -114,9 +115,12 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 	})
 	t.Run("session-sidebar", func(t *testing.T) {
 		model := struct {
-			Nodes  []mila.SidebarNode
-			Menus  map[string]*mila.ObjectMenuState
-			Labels map[string]string
+			Projects    []mila.SessionProject
+			Menus       map[string]*mila.ObjectMenuState
+			Labels      map[string]string
+			Scope       mila.SessionScope
+			SearchOpen  bool
+			SearchQuery string
 		}{}
 		selectedID := "session-ui"
 		lastAction := ""
@@ -124,8 +128,8 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + sidebarFormCode(6, &sessionDemo, "zh-Hans") + `
-		}, 420, 680)
-		if err := tt.RightClick("侧栏组件与交互设计"); err != nil {
+		}, 420, 880)
+		if err := tt.RightClick("workspace-ui设计"); err != nil {
 			t.Fatal(err)
 		}
 		if err := tt.Click("重命名"); err != nil {
@@ -134,12 +138,13 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		if lastAction != "rename:session-ui" {
 			t.Fatalf("unexpected object action %q", lastAction)
 		}
-		if err := tt.Click("Mila Workbench · 3"); err != nil {
+		if err := tt.Click("workspace · 6"); err != nil {
 			t.Fatal(err)
 		}
-		if model.Nodes[0].Expanded {
-			t.Fatal("copied session sidebar reset node disclosure on rebuild")
+		if model.Projects[0].Expanded {
+			t.Fatal("copied session sidebar reset project disclosure on rebuild")
 		}
+		_ = brands.OpenAI
 	})
 	t.Run("stepper", func(t *testing.T) {
 		var model mila.StepperState
