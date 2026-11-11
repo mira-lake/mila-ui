@@ -90,7 +90,8 @@ func TestLinkNativeActivationDisabledAndFocus(t *testing.T) {
 }
 
 func TestLinkInlineWrapAndRouterOriginalTarget(t *testing.T) {
-	const label = "阅读项目文档中的完整使用说明与交互约定"
+	// Repeat the text so both system CJK fonts and CI fallback fonts wrap at 390 DIP.
+	label := strings.Repeat("阅读项目文档中的完整使用说明与交互约定", 2)
 	for _, width := range []int{180, 390} {
 		tt := ui.NewTester(func(c *ui.Context) {
 			ui.RichText(c).Width(float32(width) - 24).Margin(12).FontSize(16).Children(func() {
