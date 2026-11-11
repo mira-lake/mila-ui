@@ -3090,7 +3090,7 @@
   "@catalog_tabs_scrollable_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
-  "catalog_tabs_scrollable_purpose": "标签较多时横向滚动，键盘选择会带入当前标签。",
+  "catalog_tabs_scrollable_purpose": "20 个标签让宽屏下也能看到横向溢出；在标签栏上用 Shift＋滚轮或触控板横滑，方向键选择。",
   "@catalog_tabs_scrollable_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -3110,5 +3110,57 @@
         "type": "String"
       }
     }
+  },
+  "tabsSearch": "搜索",
+  "@tabsSearch": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsResources": "资源",
+  "@tabsResources": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsModels": "模型",
+  "@tabsModels": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsMembers": "成员",
+  "@tabsMembers": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsPermissions": "权限",
+  "@tabsPermissions": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsIntegrations": "集成",
+  "@tabsIntegrations": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsReports": "报表",
+  "@tabsReports": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsNotifications": "通知",
+  "@tabsNotifications": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsAudit": "审计",
+  "@tabsAudit": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsVersions": "版本",
+  "@tabsVersions": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsBranches": "分支",
+  "@tabsBranches": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsChanges": "变更",
+  "@tabsChanges": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsConsole": "控制台",
+  "@tabsConsole": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
   }
 }

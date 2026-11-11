@@ -235,7 +235,7 @@
   "@catalog_tabs_scrollable_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
-  "catalog_tabs_scrollable_purpose": "Scroll a long strip horizontally and reveal keyboard-selected tabs.",
+  "catalog_tabs_scrollable_purpose": "Twenty tabs show overflow even in wide windows. Use Shift+wheel or swipe horizontally over the strip; arrow keys select tabs.",
   "@catalog_tabs_scrollable_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -255,5 +255,57 @@
         "type": "String"
       }
     }
+  },
+  "tabsSearch": "Search",
+  "@tabsSearch": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsResources": "Resources",
+  "@tabsResources": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsModels": "Models",
+  "@tabsModels": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsMembers": "Members",
+  "@tabsMembers": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsPermissions": "Permissions",
+  "@tabsPermissions": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsIntegrations": "Integrations",
+  "@tabsIntegrations": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsReports": "Reports",
+  "@tabsReports": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsNotifications": "Notifications",
+  "@tabsNotifications": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsAudit": "Audit",
+  "@tabsAudit": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsVersions": "Versions",
+  "@tabsVersions": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsBranches": "Branches",
+  "@tabsBranches": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsChanges": "Changes",
+  "@tabsChanges": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "tabsConsole": "Console",
+  "@tabsConsole": {
+    "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
   }
 }

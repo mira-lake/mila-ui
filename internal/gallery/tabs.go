@@ -39,7 +39,7 @@ func newTabsDemo(index int) tabsDemo {
 	d := tabsDemo{Selected: "overview", next: 1}
 	keys := []string{"Overview", "Plan", "Notes"}
 	if index == 4 {
-		keys = append(keys, "Files", "Activity", "Settings", "History")
+		keys = append(keys, "Files", "Activity", "Settings", "History", "Search", "Resources", "Models", "Members", "Permissions", "Integrations", "Reports", "Notifications", "Audit", "Versions", "Branches", "Changes", "Console")
 	}
 	for _, key := range keys {
 		d.Pages = append(d.Pages, &tabsPage{ID: strings.ToLower(key), Key: key})
@@ -124,6 +124,9 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 	key := tabsCodeKey{index, language, d.Disabled, d.DisableLast, d.Notice}
 	return d.code.get(key, func() string {
 		var b strings.Builder
+		if index == 4 {
+			b.WriteString("// Supply enough pages to overflow the strip; this example uses 20.\n")
+		}
 		b.WriteString("// Retain model.Pages (stable IDs, localized labels, drafts) and SelectedID with the window.\nitems := make([]mila.TabItem, len(model.Pages))\nfor i, page := range model.Pages {\n    items[i] = mila.TabItem{ID: page.ID, Label: page.Label,\n")
 		if d.DisableLast {
 			b.WriteString("        Disabled: i == len(model.Pages)-1,\n")

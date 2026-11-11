@@ -114,7 +114,7 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 	}
 }
 func TestTabsMessagesHaveBothLanguages(t *testing.T) {
-	for _, key := range []string{"navTabs", "tabsOverview", "tabsPlan", "tabsNotes", "tabsFiles", "tabsActivity", "tabsSettings", "tabsHistory", "tabsNewPage", "tabsNavigation", "tabsBody", "tabsPreviewBody", "tabsDraft", "tabsDraftHint", "tabsPlanNotice", "tabsEmpty", "tabsUsage", "tabsDisabled", "tabsDisableLast", "tabsMarkPlan", "tabsOpenPlan", "tabsClearNotice", "tabsContractTitle", "tabsContract"} {
+	for _, key := range []string{"navTabs", "tabsOverview", "tabsPlan", "tabsNotes", "tabsFiles", "tabsActivity", "tabsSettings", "tabsHistory", "tabsSearch", "tabsResources", "tabsModels", "tabsMembers", "tabsPermissions", "tabsIntegrations", "tabsReports", "tabsNotifications", "tabsAudit", "tabsVersions", "tabsBranches", "tabsChanges", "tabsConsole", "tabsNewPage", "tabsNavigation", "tabsBody", "tabsPreviewBody", "tabsDraft", "tabsDraftHint", "tabsPlanNotice", "tabsEmpty", "tabsUsage", "tabsDisabled", "tabsDisableLast", "tabsMarkPlan", "tabsOpenPlan", "tabsClearNotice", "tabsContractTitle", "tabsContract"} {
 		for _, lang := range []string{"zh-Hans", "en"} {
 			if _, actual, ok := galleryCatalog.Message(lang, key); !ok || actual != lang {
 				t.Fatalf("%s missing %s", lang, key)
