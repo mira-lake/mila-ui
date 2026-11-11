@@ -11,14 +11,15 @@ import (
 // Palette adds roles not represented separately by ui.Theme.
 type Palette struct {
 	Brand, Secondary, Tertiary, Muted, Inset ui.Color
+	DestructiveFill, OnDestructive           ui.Color
 }
 
 // Colors returns the warm neutral and clay roles for an appearance.
 func Colors(dark bool) Palette {
 	if dark {
-		return Palette{ui.Hex("#d97757"), ui.Hex("#c2bfb6"), ui.Hex("#a19e95"), ui.Hex("#77756e"), ui.Hex("#191918")}
+		return Palette{ui.Hex("#d97757"), ui.Hex("#c2bfb6"), ui.Hex("#a19e95"), ui.Hex("#77756e"), ui.Hex("#191918"), ui.Hex("#a6303c"), ui.Hex("#ffffff")}
 	}
-	return Palette{ui.Hex("#a64e35"), ui.Hex("#58564f"), ui.Hex("#706d65"), ui.Hex("#969188"), ui.Hex("#eeece6")}
+	return Palette{ui.Hex("#a64e35"), ui.Hex("#58564f"), ui.Hex("#706d65"), ui.Hex("#969188"), ui.Hex("#eeece6"), ui.Hex("#a6303c"), ui.Hex("#ffffff")}
 }
 
 // Theme returns an independent MyGo theme. Font remains the system family,

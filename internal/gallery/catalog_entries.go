@@ -204,4 +204,13 @@ var catalogEntries = []CatalogEntry{
 	sliderCatalogEntry(3, "slider-marks"),
 	sliderCatalogEntry(4, "slider-range"),
 	sliderCatalogEntry(5, "slider-input"),
+	menuCatalogEntry(0, "menu-basic"),
+	menuCatalogEntry(1, "menu-grouped"),
+	menuCatalogEntry(2, "menu-hover"),
+	menuCatalogEntry(3, "menu-placement"),
+	menuCatalogEntry(4, "menu-style"),
+	menuCatalogEntry(5, "menu-scroll"),
+	menuCatalogEntry(6, "menu-decoration"),
+	menuCatalogEntry(7, "menu-submenu"),
+	menuCatalogEntry(8, "menu-session"),
 }

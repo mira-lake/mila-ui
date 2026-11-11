@@ -2350,5 +2350,270 @@
   "navSlider": "滑块",
   "@navSlider": {
     "description": "Foundation navigation module for horizontal sliders."
+  },
+  "menuTrigger": "打开菜单",
+  "@menuTrigger": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuUsage": "用法与交互",
+  "@menuUsage": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuDisabled": "禁用当前示例",
+  "@menuDisabled": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuContractTitle": "操作说明",
+  "@menuContractTitle": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuNew": "新建会话",
+  "@menuNew": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuRename": "重命名",
+  "@menuRename": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuExport": "导出会话",
+  "@menuExport": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuTimestamps": "显示时间",
+  "@menuTimestamps": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuDelete": "删除会话",
+  "@menuDelete": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuGroupEdit": "会话操作",
+  "@menuGroupEdit": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuGroupView": "显示",
+  "@menuGroupView": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuSettings": "设置",
+  "@menuSettings": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuDetails": "会话详情",
+  "@menuDetails": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuUnavailable": "暂不可用",
+  "@menuUnavailable": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuUnavailableReason": "当前对象没有此项操作权限。",
+  "@menuUnavailableReason": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuMove": "移到项目",
+  "@menuMove": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuMoreProjects": "更多项目",
+  "@menuMoreProjects": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuProjects": "常用项目",
+  "@menuProjects": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuDirection": "展开方向",
+  "@menuDirection": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuPlacement0": "下方，起点对齐",
+  "@menuPlacement0": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuPlacement1": "下方，末端对齐",
+  "@menuPlacement1": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuPlacement2": "上方，起点对齐",
+  "@menuPlacement2": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuPlacement3": "上方，末端对齐",
+  "@menuPlacement3": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuPlacement4": "后侧",
+  "@menuPlacement4": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuPlacement5": "前侧",
+  "@menuPlacement5": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuCustom": "自定义设置项强调色",
+  "@menuCustom": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuTaller": "将最大展开高度改为 320",
+  "@menuTaller": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuShowHints": "显示快捷键提示",
+  "@menuShowHints": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuSessionLabel": "会话标记",
+  "@menuSessionLabel": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuPin": "置顶",
+  "@menuPin": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuCwd": "切换工作目录",
+  "@menuCwd": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuAddDir": "附加目录",
+  "@menuAddDir": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuFork": "分叉会话",
+  "@menuFork": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuConfig": "会话原生偏好",
+  "@menuConfig": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuQueue": "原生队列",
+  "@menuQueue": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuResume": "接回会话",
+  "@menuResume": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuQuit": "释放运行资源",
+  "@menuQuit": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuArchive": "归档会话",
+  "@menuArchive": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuDeleteConfirm": "确认删除这条示例会话",
+  "@menuDeleteConfirm": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuCancelConfirm": "取消确认",
+  "@menuCancelConfirm": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuSessionTitle": "Codex · mila-ui：组件与菜单布局设计讨论",
+  "@menuSessionTitle": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuSessionTrigger": "示例会话菜单",
+  "@menuSessionTrigger": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuContract": "点击或用 Enter／空格打开菜单；方向键、Home／End 和输入首字定位，回车选择，Escape 逐层关闭并返回触发按钮。菜单接近边缘时自动避让；限高菜单可滚动，键盘定位会带出隐藏项。右侧提示由宿主的真实快捷键绑定提供。演示只记录操作请求。",
+  "@menuContract": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuHoverContract": "鼠标停留约 120ms 打开；从按钮移入菜单不会关闭，离开两者约 200ms 才收起。点击与键盘仍可使用；键盘接管后按 Escape 关闭。无悬浮能力的设备保留点击入口。演示只记录操作请求。",
+  "@menuHoverContract": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuSessionContract": "菜单沿会话操作、环境工具、生命周期和详情分组。命令前缀放在左侧正文前，淡色快捷键和程序标志放在右侧。F2 与 Alt+E 对应当前示例的重命名／导出请求；删除需要在同一项再次明确确认。只演示原对象的操作意图，不执行真实会话操作。",
+  "@menuSessionContract": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuCandidate": "候选项目 {number}",
+  "@menuCandidate": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "menuIntent": "已请求：{action}",
+  "@menuIntent": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_basic_name": "基础菜单",
+  "@catalog_menu_basic_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_basic_purpose": "用点击或键盘展开对象操作，禁用项保留可读说明。",
+  "@catalog_menu_basic_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_grouped_name": "分组菜单",
+  "@catalog_menu_grouped_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_grouped_purpose": "将动作分组并加入独立勾选项，分隔关系清楚。",
+  "@catalog_menu_grouped_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_hover_name": "悬浮触发菜单",
+  "@catalog_menu_hover_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_hover_purpose": "鼠标停留展开，移入菜单保持打开，也支持点击与键盘。",
+  "@catalog_menu_hover_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_placement_name": "菜单展开方向",
+  "@catalog_menu_placement_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_placement_purpose": "选择上方、下方或侧边，并在窗口边缘自动避让。",
+  "@catalog_menu_placement_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_style_name": "菜单强调样式",
+  "@catalog_menu_style_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_style_purpose": "普通行可自定义强调色，删除项使用红底突出。",
+  "@catalog_menu_style_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_scroll_name": "限高滚动菜单",
+  "@catalog_menu_scroll_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_scroll_purpose": "限制展开高度，滚动或用键盘找到后续操作。",
+  "@catalog_menu_scroll_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_decoration_name": "菜单图标与快捷键",
+  "@catalog_menu_decoration_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_decoration_purpose": "图标、命令前缀、淡色快捷键与程序标志各有位置。",
+  "@catalog_menu_decoration_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_submenu_name": "多级菜单",
+  "@catalog_menu_submenu_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_submenu_purpose": "在原生子菜单中逐层选择项目，关闭后返回上一级。",
+  "@catalog_menu_submenu_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_session_name": "会话操作菜单",
+  "@catalog_menu_session_name": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "catalog_menu_session_purpose": "沿用 Workspace02 的紧凑分组，补上前缀和快捷键位置。",
+  "@catalog_menu_session_purpose": {
+    "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   }
 }

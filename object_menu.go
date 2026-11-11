@@ -13,6 +13,9 @@ type ObjectAction struct {
 	Section                                  int
 	Danger, Disabled                         bool
 	Icon                                     func(*ui.Context)
+	Shortcut                                 *MenuShortcut
+	TrailingIcon                             *ui.SVG
+	Highlight                                *MenuHighlight
 	Children                                 []ObjectAction
 	Invoke                                   func(string)
 }
@@ -29,10 +32,14 @@ type ObjectMenuState struct {
 // ObjectMenuOptions contains caller copy and authoritative actions/outcome.
 // Outcome may report failure/unknown but
 // the library never interprets it as execution or removes the original row.
+// HeaderIcon decorates Title; positive MaxHeight caps the native scrolling panel.
+// Zero retains the existing viewport-constrained height.
 type ObjectMenuOptions struct {
 	Appearance                                                  *Appearance
 	ObjectID, Title, Detail, TriggerLabel, CancelLabel, Outcome string
 	Actions                                                     []ObjectAction
+	HeaderIcon                                                  *ui.SVG
+	MaxHeight                                                   float32
 }
 
 // ObjectMenu builds the same row-owned native menu for button and context input.
@@ -49,12 +56,17 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 	trigger.Children(func() { ui.Text(c, "⋯") })
 	build := func(m ui.MenuParts) {
 		m.Popup(func(panel ui.Element) {
-			w, _ := c.Size()
-			StyleMenuPanel(c, panel, o.Appearance).Width(min(280, w-24))
-			ui.Text(c, o.Title).FontWeight(600).Padding(8, 10)
-			if o.Detail != "" {
-				ui.Text(c, o.Detail).FontSize(FontCaption).Padding(4, 10)
+			height := o.MaxHeight
+			if height <= 0 {
+				_, h := c.Size()
+				height = max(float32(0), h-24)
 			}
+			nested := false
+			for _, a := range o.Actions {
+				nested = nested || len(a.Children) > 0
+			}
+			styleMenuPopup(c, panel, menuPanelWidth(c, 280, nested), height, o.Appearance).Label(o.TriggerLabel)
+			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
 			var actions func([]ObjectAction)
 			actions = func(list []ObjectAction) {
 				shown := false
@@ -69,7 +81,7 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 						continue
 					}
 					if shown {
-						ui.Box(c).Height(1).Margin(4).Background(c.Theme().Border)
+						menuSeparator(c)
 					}
 					shown = true
 					for _, a := range list {
@@ -90,27 +102,13 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 						if a.ConfirmLabel != "" {
 							item.KeepOpen()
 						}
-						StyleMenuItem(c, item).Label(label).Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
-						if a.Danger && !item.Highlighted() {
-							item.TextColor(c.Theme().Danger)
-						}
-						item.Children(func() {
-							if a.Icon != nil {
-								a.Icon(c)
-							}
-							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-								caption := label
-								if a.Command != "" {
-									caption = a.Command + "  " + label
-								}
-								ui.Text(c, caption)
-								if a.Reason != "" {
-									ui.Text(c, a.Reason).FontSize(FontCaption)
-								}
-							})
-						})
+						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
+						menuEntryContent(c, item, MenuEntry{Label: label, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0)
 						if len(a.Children) > 0 {
-							m.Submenu(item, func(p ui.Element) { StyleMenuPanel(c, p); actions(a.Children) })
+							m.Submenu(item, func(p ui.Element) {
+								styleMenuPopup(c, p, menuPanelWidth(c, 280, true), height, o.Appearance)
+								actions(a.Children)
+							})
 						} else {
 							item.OnClick(func() {
 								if a.ConfirmLabel != "" && s.Armed != a.ID {
@@ -132,7 +130,9 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 			actions(o.Actions)
 			if s.Armed != "" {
 				c.Key("cancel-confirmation")
-				StyleMenuItem(c, m.Item().KeepOpen()).Label(o.CancelLabel).Children(func() { ui.Text(c, o.CancelLabel) }).OnClick(func() { s.Armed = "" })
+				item := m.Item().KeepOpen()
+				menuEntryContent(c, item, MenuEntry{Label: o.CancelLabel}, nil, false)
+				item.OnClick(func() { s.Armed = "" })
 			}
 			if o.Outcome != "" {
 				ui.Text(c, o.Outcome).Role(ui.RoleStatus).Padding(8, 10)
