@@ -33,7 +33,23 @@ func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
 			}
 			if index == 6 {
 				original := d.Selected
-				stepperClick(t, tt, width, 1000, "对象菜单 · 复核性能规则与资源寿命")
+				if _, hasTrigger := tt.AccessByRole(ui.RoleMenuButton, "对象菜单 · 复核性能规则与资源寿命"); hasTrigger {
+					t.Fatal("session sidebar rendered redundant inline ⋯ button")
+				}
+				sessionTarget := "复核性能规则与资源寿命 · 未读"
+				for range 4 {
+					a, ok := tt.AccessByRole(ui.RoleTreeItem, sessionTarget)
+					if !ok || (a.Bounds.Y >= 100 && a.Bounds.Y+a.Bounds.H <= 976) {
+						break
+					}
+					tt.Scroll(float32(width)/2, 500, 0, a.Bounds.Y-500)
+				}
+				a, ok := tt.AccessByRole(ui.RoleTreeItem, sessionTarget)
+				if !ok {
+					t.Fatal("session tree item missing")
+				}
+				tt.RightClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+				tt.Frame()
 				if d.Selected != original {
 					t.Fatal("menu selected another session")
 				}

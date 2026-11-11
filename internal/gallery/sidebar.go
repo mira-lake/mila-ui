@@ -322,6 +322,7 @@ func (d *sidebarForm) trailing(c *ui.Context, id string, row ui.Element) {
 		TriggerLabel: navCopy(language, "Actions") + " · " + d.labels[id],
 		CancelLabel:  navCopy(language, "Cancel"),
 		Actions:      actions,
+		ContextOnly:  true,
 	}, row)
 }
 
@@ -355,7 +356,7 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 			}
 			o.Footer = func(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(8).Padding(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
-					mila.Button(c, navCopy(c.Locale(), "Archive"), mila.ButtonOptions{Icon: icons.Archive(), Style: mila.ButtonStyle{Variant: mila.Quiet}}).OnClick(func() { d.Last = "archive" })
+					mila.Button(c, navCopy(c.Locale(), "Archive"), mila.ButtonOptions{Icon: icons.Archive(), Style: mila.ButtonStyle{Variant: mila.Quiet}}).FillWidth().Justify(ui.Start).OnClick(func() { d.Last = "archive" })
 					ui.Text(c, navCopy(c.Locale(), "Account")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 				})
 			}
@@ -457,7 +458,7 @@ buildProjectHeader := func(c *ui.Context) {
 }
 buildAccountFooter := func(c *ui.Context) {
     ui.Column(c).FillWidth().Gap(8).Padding(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
-        mila.Button(c, %q, mila.ButtonOptions{Icon: icons.Archive(), Style: mila.ButtonStyle{Variant: mila.Quiet}})
+        mila.Button(c, %q, mila.ButtonOptions{Icon: icons.Archive(), Style: mila.ButtonStyle{Variant: mila.Quiet}}).FillWidth().Justify(ui.Start)
     })
 }
 buildOriginalObjectActions := func(c *ui.Context, id string, row ui.Element) {
@@ -467,6 +468,7 @@ buildOriginalObjectActions := func(c *ui.Context, id string, row ui.Element) {
     c.Key("actions")
     mila.ObjectMenu(c, model.Menus[id], mila.ObjectMenuOptions{
         ObjectID: id, Title: model.Labels[id], TriggerLabel: %q + " · " + model.Labels[id], CancelLabel: %q,
+        ContextOnly: true,
         Actions: []mila.ObjectAction{
             {ID: "rename", Label: %q, Invoke: func(original string) { requestOriginalObject(original, "rename") }},
             {ID: "delete", Label: %q, Section: 1, Danger: true, ConfirmLabel: %q, Invoke: func(original string) { requestOriginalObject(original, "delete") }},

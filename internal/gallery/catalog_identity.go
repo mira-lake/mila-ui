@@ -69,9 +69,9 @@ var navigationEnglishNames = map[string]string{
 }
 
 type catalogNames struct {
-	title, sidebar, local, purpose, short   string
-	id, code, english, rawPurpose, rawShort string
-	legacy                                  bool
+	title, sidebar, sidebarLabel, sidebarBadge, local, purpose, short string
+	id, code, english, rawPurpose, rawShort                           string
+	legacy                                                            bool
 }
 
 func (n catalogNames) matches(entry CatalogEntry) bool {
@@ -135,29 +135,39 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 	purpose := rawCatalogText(language, entry, "purpose")
 	short := rawCatalogText(language, entry, "short")
 	title := bilingualName(language, entry.EnglishName, local)
-	sidebar := entry.Code + "（" + local + "）"
+	leaf := local
 	if (language == "en" || strings.HasPrefix(language, "en-")) && entry.EnglishName != "" {
-		sidebar = entry.Code + " (" + entry.EnglishName + ")"
+		leaf = entry.EnglishName
 	}
-	if entry.Code == "" {
-		sidebar = title
+	if leaf == "" {
+		leaf = title
+	}
+	badge := entry.Code
+	if _, suffix, ok := strings.Cut(entry.Code, "-"); ok && suffix != "" {
+		badge = suffix
 	}
 	if entry.Legacy {
 		title = galleryText(language, "legacyName", map[string]any{"name": title})
-		sidebar = galleryText(language, "legacyName", map[string]any{"name": sidebar})
+		leaf = galleryText(language, "legacyName", map[string]any{"name": leaf})
+	}
+	sidebar := leaf
+	if badge != "" {
+		sidebar = leaf + " · " + badge
 	}
 	return catalogNames{
-		title:      title,
-		sidebar:    sidebar,
-		local:      local,
-		purpose:    purpose,
-		short:      short,
-		id:         entry.ID,
-		code:       entry.Code,
-		english:    entry.EnglishName,
-		rawPurpose: entry.Purpose,
-		rawShort:   entry.ShortName,
-		legacy:     entry.Legacy,
+		title:        title,
+		sidebar:      sidebar,
+		sidebarLabel: leaf,
+		sidebarBadge: badge,
+		local:        local,
+		purpose:      purpose,
+		short:        short,
+		id:           entry.ID,
+		code:         entry.Code,
+		english:      entry.EnglishName,
+		rawPurpose:   entry.Purpose,
+		rawShort:     entry.ShortName,
+		legacy:       entry.Legacy,
 	}
 }
 func componentNames(language string, entry CatalogEntry) catalogNames {
@@ -176,6 +186,12 @@ func componentNames(language string, entry CatalogEntry) catalogNames {
 }
 func sidebarName(language string, entry CatalogEntry) string {
 	return componentNames(language, entry).sidebar
+}
+func sidebarLabel(language string, entry CatalogEntry) string {
+	return componentNames(language, entry).sidebarLabel
+}
+func sidebarBadge(entry CatalogEntry) string {
+	return componentNames("en", entry).sidebarBadge
 }
 
 // LookupCatalogCode resolves an exact component code independently of locale,

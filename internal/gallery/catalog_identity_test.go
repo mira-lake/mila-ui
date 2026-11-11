@@ -57,7 +57,7 @@ func TestCatalogIdentitiesAreUniqueAndResolvable(t *testing.T) {
 func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 	entry, _ := LookupCatalogCode("MenuBar-01")
 	for _, language := range []string{"zh-Hans", "en"} {
-		if !strings.HasPrefix(displayName(language, entry), "Basic Menu Bar") || !strings.HasPrefix(sidebarName(language, entry), "MenuBar-01") {
+		if !strings.HasPrefix(displayName(language, entry), "Basic Menu Bar") {
 			t.Fatal("canonical identity depends on translation")
 		}
 		if !strings.HasPrefix(navigationText(language, "菜单栏"), "Menu Bar") {
@@ -70,16 +70,21 @@ func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 	if displayName("en", entry) != "Basic Menu Bar" {
 		t.Fatal("English identity duplicates a translated label")
 	}
-	if sidebarName("en", entry) != "MenuBar-01 (Basic Menu Bar)" {
+	if sidebarLabel("zh-Hans", entry) != "基础菜单栏" || sidebarBadge(entry) != "01" || sidebarName("zh-Hans", entry) != "基础菜单栏 · 01" {
+		t.Fatalf("Chinese sidebar leaf label/badge unexpected: label=%q badge=%q full=%q", sidebarLabel("zh-Hans", entry), sidebarBadge(entry), sidebarName("zh-Hans", entry))
+	}
+	if sidebarLabel("en", entry) != "Basic Menu Bar" || sidebarName("en", entry) != "Basic Menu Bar · 01" {
 		t.Fatalf("English sidebar label leaked non-English or full-width copy: %q", sidebarName("en", entry))
 	}
 	legacy, _ := LookupCatalogCode("Legacy-001")
-	if sidebarName("en", legacy) != "Legacy-001 (Theme and Scales) (Legacy)" {
+	if sidebarName("en", legacy) != "Theme and Scales (Legacy) · 001" {
 		t.Fatalf("English legacy sidebar label unexpected: %q", sidebarName("en", legacy))
 	}
 	// These are immutable, bounded labels; unchanged calls do no formatting work.
 	if allocs := testing.AllocsPerRun(100, func() {
 		displayName("zh-Hans", entry)
+		sidebarLabel("zh-Hans", entry)
+		sidebarBadge(entry)
 		sidebarName("en", entry)
 		navigationText("zh-Hans", "菜单栏")
 	}); allocs != 0 {

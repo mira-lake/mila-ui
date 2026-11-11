@@ -500,7 +500,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 			if group == pendingGroup {
 				g.Children = make([]mila.SidebarNode, 0, len(entries))
 				for _, e := range entries {
-					g.Children = append(g.Children, mila.SidebarNode{ID: e.ID, Label: sidebarName(locale, e)})
+					g.Children = append(g.Children, mila.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
 				}
 			} else {
 				for _, module := range navigationModules[group] {
@@ -561,7 +561,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 					}
 					for _, e := range entries {
 						if e.NavigationModule == module {
-							child.Children = append(child.Children, mila.SidebarNode{ID: e.ID, Label: sidebarName(locale, e)})
+							child.Children = append(child.Children, mila.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
 						}
 					}
 					if len(child.Children) > 0 {

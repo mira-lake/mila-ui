@@ -45,6 +45,9 @@ type ObjectMenuOptions struct {
 	Actions                                                     []ObjectAction
 	HeaderIcon                                                  *ui.SVG
 	MaxHeight                                                   float32
+	// ContextOnly omits the inline ⋯ trigger button when contextTarget is valid,
+	// keeping right-click / context activation on the row without trailing chrome.
+	ContextOnly bool
 }
 
 // ObjectMenu builds the same row-owned native menu for button and context input.
@@ -56,12 +59,19 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 		s.Armed, s.Dispatched = "", ""
 		s.objectID = o.ObjectID
 	}
-	buttonWasOpen, contextWasOpen := s.Open, s.ContextOpen
-	m := ui.MenuBase(c, &s.Open)
-	trigger := StyleButton(c, m.Trigger, ButtonStyle{Size: Small, Variant: Quiet}).Label(o.TriggerLabel)
-	trigger.Children(func() { ui.Text(c, "⋯") })
-	var context ui.MenuParts
 	hasContext := contextTarget.Valid()
+	showTrigger := !o.ContextOnly || !hasContext
+	buttonWasOpen, contextWasOpen := s.Open, s.ContextOpen
+	var m ui.MenuParts
+	var trigger ui.Element
+	if showTrigger {
+		m = ui.MenuBase(c, &s.Open)
+		trigger = StyleButton(c, m.Trigger, ButtonStyle{Size: Small, Variant: Quiet}).Label(o.TriggerLabel)
+		trigger.Children(func() { ui.Text(c, "⋯") })
+	} else {
+		s.Open = false
+	}
+	var context ui.MenuParts
 	if hasContext {
 		c.Key("context")
 		context = ui.ContextMenuBase(c, contextTarget, &s.ContextOpen)
@@ -69,8 +79,8 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 	// Both entry points describe one menu for this original object. A new
 	// opening replaces the other entry and starts a fresh confirmation intent.
 	// Give the new overlay a surviving opener, rather than the removed panel.
-	if s.Open && !buttonWasOpen {
-		if contextWasOpen {
+	if showTrigger && s.Open && !buttonWasOpen {
+		if contextWasOpen && trigger.Valid() {
 			trigger.Focus()
 		}
 		s.ContextOpen = false
@@ -78,7 +88,7 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 	} else if s.ContextOpen {
 		s.Open = false
 		if !contextWasOpen {
-			if buttonWasOpen {
+			if buttonWasOpen && trigger.Valid() {
 				trigger.Focus()
 			}
 			s.Armed, s.Dispatched = "", ""
@@ -170,7 +180,9 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 			}
 		})
 	}
-	build(m)
+	if showTrigger {
+		build(m)
+	}
 	if hasContext {
 		build(context)
 	}
