@@ -15,6 +15,12 @@ var switchIDs = []string{"switch", "switch-color", "switch-icon", "switch-icon-s
 
 func switchIndex(id string) int { return slices.Index(switchIDs, id) }
 
+type switchCodeKey struct {
+	index             int
+	language          string
+	disabled, reduced bool
+}
+
 type switchDemo struct {
 	Values                           [5]bool
 	Disabled, Reduced, Fail, Unknown bool
@@ -22,6 +28,7 @@ type switchDemo struct {
 	pending                          mila.PreferenceRequest
 	due                              time.Time
 	outcome                          mila.SaveState
+	code                             exampleCodeCache[switchCodeKey]
 }
 type switchFamily struct{ Forms, Previews [10]switchDemo }
 
@@ -166,6 +173,11 @@ func renderSwitch(c *ui.Context, index int, d *switchDemo, preview bool) {
 	}
 }
 func switchCode(index int, d *switchDemo, language string) string {
+	key := switchCodeKey{index: index, language: language, disabled: d.Disabled, reduced: d.Reduced}
+	return d.code.get(key, func() string { return buildSwitchCode(index, d, language) })
+}
+
+func buildSwitchCode(index int, d *switchDemo, language string) string {
 	var b strings.Builder
 	b.WriteString("// Keep model.Values [5]bool and model.Preference in the caller, outside the view.\nc.Key(\"setting\") // stable instance/window identity\n")
 	if index == 7 {

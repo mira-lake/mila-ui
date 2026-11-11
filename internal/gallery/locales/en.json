@@ -578,5 +578,6 @@
   "catalog_session_sidebar_purpose": "Fixed header/footer, project groups, session states and independent object actions.",
   "navDemoConfirmDelete": "Confirm simulated deletion",
   "navDemoCancel": "Cancel",
-  "navDemoUpdated": "Updated"
+  "navDemoUpdated": "Updated",
+  "previewOpenExample": "Open interactive example"
 }

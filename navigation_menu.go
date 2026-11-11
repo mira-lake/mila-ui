@@ -40,8 +40,10 @@ func NavigationMenu(c *ui.Context, nodes []NavigationNode, o NavigationMenuOptio
 	t := c.Theme()
 	return ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceMicro).Disabled(o.Disabled).Children(func() {
 		if o.Header != nil {
+			c.Key("header")
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Header(c) })
 		}
+		c.Key("scroll")
 		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 			tree := ui.TreeBase(c)
 			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(SpaceMicro).Children(func() {
@@ -117,6 +119,7 @@ func NavigationMenu(c *ui.Context, nodes []NavigationNode, o NavigationMenuOptio
 			})
 		})
 		if o.Footer != nil {
+			c.Key("footer")
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Footer(c) })
 		}
 	})

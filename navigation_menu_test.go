@@ -202,3 +202,38 @@ func TestNavigationMenuDisabledBranchBlocksDescendantsAndActions(t *testing.T) {
 		t.Fatal("disabled branch let child navigate, act or disclose")
 	}
 }
+
+func TestNavigationMenuHeaderTogglePreservesTreeFocus(t *testing.T) {
+	nodes := []mila.NavigationNode{{ID: "p", Label: "Project", Expanded: true, Children: []mila.NavigationNode{{ID: "one", Label: "First"}, {ID: "two", Label: "Second"}}}}
+	selected := "one"
+	showHeader, showFooter := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		var header, footer func(*ui.Context)
+		if showHeader {
+			header = func(c *ui.Context) { ui.Text(c, "Workspace") }
+		}
+		if showFooter {
+			footer = func(c *ui.Context) { ui.Text(c, "Account") }
+		}
+		mila.NavigationMenu(c, nodes, mila.NavigationMenuOptions{
+			Label: "Projects", SelectedID: selected, Header: header, Footer: footer,
+			OnSelect: func(id string) { selected = id },
+		}).Width(280).Height(360)
+	}, 360, 440)
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("First") {
+		t.Fatal("initial focus failed")
+	}
+	showHeader, showFooter = true, true
+	tt.Frame()
+	if !tt.Focused("First") {
+		t.Fatal("toggling header/footer lost tree item focus")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if selected != "two" {
+		t.Fatalf("keyboard navigation after header toggle failed: selected=%q", selected)
+	}
+}

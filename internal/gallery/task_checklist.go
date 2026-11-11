@@ -9,10 +9,18 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
+type taskChecklistCodeKey struct {
+	narrow                              bool
+	language                            string
+	states                              [4]mila.StatusState
+	details, actions, reduced, reversed bool
+}
+
 type taskChecklistDemo struct {
 	States                              [4]mila.StatusState
 	Details, Actions, Reduced, Reversed bool
 	LastID                              string
+	code                                exampleCodeCache[taskChecklistCodeKey]
 }
 
 type taskChecklistFamily struct{ Standard, Narrow taskChecklistDemo }
@@ -48,6 +56,17 @@ func checklistOptions(d *taskChecklistDemo, language string, narrow bool) mila.T
 	return o
 }
 
+func checklistDemoCode(d *taskChecklistDemo, language string, narrow bool) string {
+	key := taskChecklistCodeKey{narrow: narrow, language: language, states: d.States, details: d.Details, actions: d.Actions, reduced: d.Reduced, reversed: d.Reversed}
+	return d.code.get(key, func() string {
+		o := checklistOptions(d, language, narrow)
+		if d.Actions {
+			o.Action = func(string) {}
+		}
+		return checklistCode(o)
+	})
+}
+
 func checklistCode(o mila.TaskChecklistOptions) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "c.Key(taskGroupWindowKey)\nmila.TaskChecklist(c, mila.TaskChecklistOptions{\n    Title: %q, Description: %q,\n    ShowSummary: %t, ReduceMotion: %t,\n    Items: []mila.TaskChecklistItem{\n", o.Title, o.Description, o.ShowSummary, o.ReduceMotion)
@@ -80,7 +99,7 @@ func (s *State) taskChecklistSections() []documentSection {
 			o := checklistOptions(d, c.Locale(), narrow)
 			o.Action = func(id string) { d.LastID = id }
 			ui.Text(c, galleryText(c.Locale(), descriptionKey)).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			example := documentExampleOptions{ID: id, Label: title, Code: checklistCode(o), Preview: func() {
+			example := documentExampleOptions{ID: id, Label: title, Code: checklistDemoCode(d, c.Locale(), narrow), Preview: func() {
 				ui.Column(c).FillWidth().MaxWidth(limit).MinWidth(0).Children(func() { mila.TaskChecklist(c, o) })
 			}, Settings: func() {
 				controlLabel := func(control string) string {

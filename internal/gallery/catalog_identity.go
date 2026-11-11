@@ -103,6 +103,9 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 	local := catalogText(language, entry, "name")
 	title := bilingualName(language, entry.EnglishName, local)
 	sidebar := entry.Code + "（" + local + "）"
+	if (language == "en" || strings.HasPrefix(language, "en-")) && entry.EnglishName != "" {
+		sidebar = entry.Code + " (" + entry.EnglishName + ")"
+	}
 	if entry.Code == "" {
 		sidebar = title
 	}

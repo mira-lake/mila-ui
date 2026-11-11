@@ -14,10 +14,17 @@ var selectIDs = []string{"select", "select-search", "select-multiple", "select-g
 
 func selectIndex(id string) int { return slices.Index(selectIDs, id) }
 
+type selectCodeKey struct {
+	index                     int
+	language                  string
+	disabled, loading, failed bool
+}
+
 type selectDemo struct {
 	Single, Query             string
 	Multiple                  []string
 	Disabled, Loading, Failed bool
+	code                      exampleCodeCache[selectCodeKey]
 }
 type selectFamily struct{ Forms, Previews [8]selectDemo }
 
@@ -64,6 +71,11 @@ func renderSelect(c *ui.Context, index int, d *selectDemo) {
 	}
 }
 func selectCode(index int, d *selectDemo, language string) string {
+	key := selectCodeKey{index: index, language: language, disabled: d.Disabled, loading: d.Loading, failed: d.Failed}
+	return d.code.get(key, func() string { return buildSelectCode(index, d, language) })
+}
+
+func buildSelectCode(index int, d *selectDemo, language string) string {
 	o := selectDemoOptions(index, d, language)
 	var b strings.Builder
 	b.WriteString("// Retain model.Single, model.Multiple and model.Query outside the view.\nc.Key(\"provider-filter\")\nchoices := []mila.SelectOption{\n")

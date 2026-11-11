@@ -70,6 +70,13 @@ func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 	if displayName("en", entry) != "Basic Menu Bar" {
 		t.Fatal("English identity duplicates a translated label")
 	}
+	if sidebarName("en", entry) != "MenuBar-01 (Basic Menu Bar)" {
+		t.Fatalf("English sidebar label leaked non-English or full-width copy: %q", sidebarName("en", entry))
+	}
+	legacy, _ := LookupCatalogCode("Legacy-001")
+	if sidebarName("en", legacy) != "Legacy-001 (Theme and Scales) (Legacy)" {
+		t.Fatalf("English legacy sidebar label unexpected: %q", sidebarName("en", legacy))
+	}
 	// These are immutable, bounded labels; unchanged calls do no formatting work.
 	if allocs := testing.AllocsPerRun(100, func() {
 		displayName("zh-Hans", entry)
@@ -147,6 +154,18 @@ func TestCatalogDocumentationMatchesRegisteredCodes(t *testing.T) {
 	data, err := os.ReadFile("../../docs/catalog-identities.md")
 	if err != nil {
 		t.Fatal(err)
+	}
+	currentCount, legacyCount := 0, 0
+	for _, entry := range Catalog() {
+		if entry.Legacy {
+			legacyCount++
+		} else {
+			currentCount++
+		}
+	}
+	summaryLine := "The " + strconv.Itoa(currentCount) + " current forms use named families. The " + strconv.Itoa(legacyCount) + " retained examples"
+	if !strings.Contains(string(data), summaryLine) {
+		t.Fatalf("identity documentation summary count is stale, wanted %q", summaryLine)
 	}
 	for _, entry := range Catalog() {
 		row := "| `" + entry.Code + "` | " + entry.EnglishName + " | `" + entry.ID + "` | " + strconv.Itoa(entry.Index) + " |"

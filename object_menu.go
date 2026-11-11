@@ -23,6 +23,11 @@ type ObjectAction struct {
 // ObjectMenuState is keyed by object ID and window, and stores no UI elements.
 // Dispatched suppresses repeated confirmation in one opening; close/reopen starts
 // a fresh user intent. Caller outcomes (including unknown) never retry themselves.
+type objectMenuKey struct {
+	id     string
+	cancel bool
+}
+
 type ObjectMenuState struct {
 	Open, ContextOpen bool
 	Armed, Dispatched string
@@ -114,7 +119,7 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 						if a.Section != section {
 							continue
 						}
-						c.Key(a.ID)
+						c.Key(objectMenuKey{id: a.ID})
 						var item ui.Element
 						if len(a.Children) > 0 {
 							item = m.SubmenuItem()
@@ -155,7 +160,7 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 			}
 			actions(o.Actions)
 			if s.Armed != "" {
-				c.Key("cancel-confirmation")
+				c.Key(objectMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
 				menuEntryContent(c, item, MenuEntry{Label: o.CancelLabel}, nil, false)
 				item.OnClick(func() { s.Armed = "" })

@@ -7,9 +7,17 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
+type statusIndicatorCodeKey struct {
+	language     string
+	state        mila.StatusState
+	reduceMotion bool
+}
+
 type statusIndicatorDemo struct {
 	State        mila.StatusState
 	ReduceMotion bool
+	code         exampleCodeCache[statusIndicatorCodeKey]
+	phaseCode    [5]string
 }
 
 type indicatorSpec struct {
@@ -45,7 +53,10 @@ func (s *State) statusIndicatorSections() []documentSection {
 			}
 		}
 		ui.Text(c, galleryText(c.Locale(), "indicatorChangesDescription")).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-		s.documentExample(c, documentExampleOptions{ID: "changes", Label: galleryText(c.Locale(), "indicatorChangesTitle"), Code: indicatorCode(symbol, label, d.ReduceMotion), Preview: func() {
+		currentCode := d.code.get(statusIndicatorCodeKey{language: c.Locale(), state: d.State, reduceMotion: d.ReduceMotion}, func() string {
+			return indicatorCode(symbol, label, d.ReduceMotion)
+		})
+		s.documentExample(c, documentExampleOptions{ID: "changes", Label: galleryText(c.Locale(), "indicatorChangesTitle"), Code: currentCode, Preview: func() {
 			c.Key("current")
 			mila.StatusIndicator(c, mila.StatusIndicatorOptions{State: d.State, Label: label, ReduceMotion: d.ReduceMotion})
 		}, Settings: func() {
@@ -63,10 +74,13 @@ func (s *State) statusIndicatorSections() []documentSection {
 			mila.Checkbox(c, &d.ReduceMotion, mila.CheckboxOptions{Label: galleryText(c.Locale(), "indicatorReduceMotion")})
 		}})
 	}}}
-	for _, spec := range indicatorSpecs {
+	for i, spec := range indicatorSpecs {
 		sections = append(sections, documentSection{ID: spec.ID, Title: galleryText(s.locale, spec.TitleKey), Body: func(c *ui.Context, width float32) {
+			if d.phaseCode[i] == "" {
+				d.phaseCode[i] = indicatorCode(spec.Symbol, "", false)
+			}
 			ui.Text(c, galleryText(c.Locale(), spec.DescriptionKey)).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
-			s.documentExample(c, documentExampleOptions{ID: spec.ID, Label: galleryText(c.Locale(), spec.TitleKey), Code: indicatorCode(spec.Symbol, "", false), Preview: func() {
+			s.documentExample(c, documentExampleOptions{ID: spec.ID, Label: galleryText(c.Locale(), spec.TitleKey), Code: d.phaseCode[i], Preview: func() {
 				mila.StatusIndicator(c, mila.StatusIndicatorOptions{State: spec.State})
 			}})
 		}})

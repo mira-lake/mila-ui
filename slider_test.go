@@ -320,3 +320,31 @@ func TestSliderMarksAlignWithNativeThumbInset(t *testing.T) {
 		t.Fatalf("marks do not match native scale: slider=%+v low=%+v mid=%+v high=%+v", s, low, mid, high)
 	}
 }
+
+func TestSliderStartIconTogglePreservesFocus(t *testing.T) {
+	v := 40.0
+	decorated := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		var start, end *ui.SVG
+		if decorated {
+			start, end = icons.Volume1(), icons.Volume2()
+		}
+		mila.Slider(c, &v, 0, 100, mila.SliderOptions{Label: "Volume", Step: 10, StartIcon: start, EndIcon: end})
+	}, 320, 120)
+	if err := tt.Click("Volume"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Volume") {
+		t.Fatal("slider did not receive focus")
+	}
+	decorated = true
+	tt.Frame()
+	if !tt.Focused("Volume") {
+		t.Fatal("toggling endpoint icons dropped native slider focus")
+	}
+	before := v
+	tt.Key(0, ui.KeyRight)
+	if v <= before {
+		t.Fatalf("keyboard step failed after icon toggle: before=%g after=%g", before, v)
+	}
+}

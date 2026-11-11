@@ -199,7 +199,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 	key := stepCodeKey{index, language, d.revision, d.Disabled, d.Details, d.Reduced}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Retain this state with the original task group/window; initialize once.\nvar model mila.StepperState\nif err := model.Replace([]mila.StepItem{\n")
+		b.WriteString("// Retain model (mila.StepperState) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n    if err := model.Replace([]mila.StepItem{\n")
 		for _, item := range stepperItems(index, d) {
 			symbol := "mila.StatusUnknown"
 			switch item.State {
@@ -219,7 +219,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 			}
 			b.WriteString("},\n")
 		}
-		fmt.Fprintf(&b, "}, %q); err != nil { panic(err) }\n\n// View: read supplied facts. Never initialize/reset the model in each build.\n", d.Model.CurrentID)
+		fmt.Fprintf(&b, "    }, %q); err != nil { panic(err) }\n}\n\n// View: read supplied facts. Never reset the retained model in each build.\n", d.Model.CurrentID)
 		if index == 7 {
 			b.WriteString("items := make([]mila.TaskChecklistItem, len(model.Items))\nfor i, step := range model.Items {\n")
 			fmt.Fprintf(&b, "    items[i] = mila.TaskChecklistItem{ID: step.ID, Title: step.Title, Detail: step.Detail, State: step.State, ActionLabel: %q}\n}\n", stepCopy(language, "Inspect"))

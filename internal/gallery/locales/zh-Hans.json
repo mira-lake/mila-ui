@@ -3433,5 +3433,6 @@
   "catalog_session_sidebar_purpose": "固定首尾、项目分组、会话状态与独立对象菜单。",
   "navDemoConfirmDelete": "确认模拟删除",
   "navDemoCancel": "取消",
-  "navDemoUpdated": "已修改"
+  "navDemoUpdated": "已修改",
+  "previewOpenExample": "打开交互示例"
 }

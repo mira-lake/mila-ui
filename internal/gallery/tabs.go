@@ -127,7 +127,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		if index == 4 {
 			b.WriteString("// Supply enough pages to overflow the strip; this example uses 20.\n")
 		}
-		b.WriteString("// Retain model.Pages (stable IDs, localized labels, drafts) and SelectedID with the window.\nitems := make([]mila.TabItem, len(model.Pages))\nfor i, page := range model.Pages {\n    items[i] = mila.TabItem{ID: page.ID, Label: page.Label,\n")
+		b.WriteString("// Retain model.Pages (stable IDs, localized labels, drafts) and SelectedID with the window.\nitems := make([]mila.TabItem, len(model.Pages))\nfor i := range model.Pages {\n    page := &model.Pages[i]\n    items[i] = mila.TabItem{ID: page.ID, Label: page.Label,\n")
 		if d.DisableLast {
 			b.WriteString("        Disabled: i == len(model.Pages)-1,\n")
 		}

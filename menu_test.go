@@ -346,3 +346,25 @@ func TestDropdownMenuResizeKeepsHighlightAndFitsWindow(t *testing.T) {
 		t.Fatalf("resize changed highlighted action %q", selected)
 	}
 }
+
+func TestObjectMenuCancelConfirmationActionIDDoesNotCollide(t *testing.T) {
+	var state mila.ObjectMenuState
+	invoked := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ObjectMenu(c, &state, mila.ObjectMenuOptions{
+			ObjectID: "run-1", Title: "Run 1", TriggerLabel: "Run actions", CancelLabel: "Keep running",
+			Actions: []mila.ObjectAction{
+				{ID: "cancel-confirmation", Label: "Cancel run", Danger: true, ConfirmLabel: "Confirm cancel run", Invoke: func(id string) { invoked = id }},
+			},
+		}, ui.Element{})
+	}, 360, 280)
+	menuClick(t, tt, "Run actions")
+	menuClick(t, tt, "Cancel run")
+	if state.Armed != "cancel-confirmation" || invoked != "" {
+		t.Fatalf("expected armed confirmation, got armed=%q invoked=%q", state.Armed, invoked)
+	}
+	menuClick(t, tt, "Keep running")
+	if state.Armed != "" || invoked != "" {
+		t.Fatalf("cancel confirmation item failed: armed=%q invoked=%q", state.Armed, invoked)
+	}
+}

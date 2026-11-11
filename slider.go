@@ -61,21 +61,23 @@ func RangeSlider(c *ui.Context, low, high *float64, min, max float64, o SliderOp
 
 func sliderLayout(c *ui.Context, min, max float64, o SliderOptions, build func()) {
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(SpaceControl).Children(func() {
-		endpoint := func(icon *ui.SVG) {
+		endpoint := func(key string, icon *ui.SVG) {
 			if icon != nil {
+				c.Key(key)
 				ui.Box(c).Size(IconLarge, 36).Center().Children(func() {
 					ui.Icon(c, icon).Size(IconLarge, IconLarge).TextColor(c.Theme().TextMuted).AccessHidden(true)
 				})
 			}
 		}
-		endpoint(o.StartIcon)
+		endpoint("start", o.StartIcon)
+		c.Key("track")
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).MinHeight(36).AlignItems(ui.Center).Children(build)
 			if len(o.Marks) > 0 {
 				sliderMarks(c, min, max, o.Marks)
 			}
 		})
-		endpoint(o.EndIcon)
+		endpoint("end", o.EndIcon)
 	})
 }
 

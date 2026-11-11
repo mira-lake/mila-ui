@@ -39,7 +39,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		if src != nil {
 			ui.Image(c, src).FillWidth().Height(152)
 		} else {
-			ui.Text(c, "打开交互示例").FontSize(14).TextColor(c.Theme().TextMuted)
+			ui.Text(c, galleryText(c.Locale(), "previewOpenExample")).FontSize(14).TextColor(c.Theme().TextMuted)
 		}
 		return
 	}

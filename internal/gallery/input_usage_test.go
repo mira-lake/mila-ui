@@ -61,3 +61,85 @@ func testCopiedUsage(t *testing.T, source, testName string) {
 		t.Fatalf("copyable usage: %v\n%s", err, output)
 	}
 }
+
+func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
+	tabDemo := newTabsDemo(0)
+	navDemo := newNavigationDemo(4)
+	stepDemo := newStepperDemo(0)
+	source := `package mila_test
+import (
+	"strings"
+	"testing"
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
+func TestCopiedMilestoneSnippets(t *testing.T) {
+	t.Run("tabs", func(t *testing.T) {
+		type page struct { ID, Label, Description, Draft string }
+		model := struct {
+			Pages      []page
+			SelectedID string
+		}{
+			Pages:      []page{{ID: "overview", Label: "概览", Description: "第一页"}, {ID: "plan", Label: "计划", Description: "第二页"}},
+			SelectedID: "overview",
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+` + tabsCode(0, &tabDemo, "zh-Hans") + `
+		}, 480, 320)
+		if err := tt.Click("本页备注"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("kept draft")
+		if model.Pages[0].Draft != "kept draft" {
+			t.Fatalf("copied tabs snippet discarded value-slice draft: %q", model.Pages[0].Draft)
+		}
+	})
+	t.Run("session-sidebar", func(t *testing.T) {
+		model := struct {
+			Nodes  []mila.NavigationNode
+			Menus  map[string]*mila.ObjectMenuState
+			Labels map[string]string
+		}{}
+		selectedID := "session-ui"
+		lastAction := ""
+		navigateOriginalDestination := func(id string) { selectedID = id }
+		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
+		tt := ui.NewTester(func(c *ui.Context) {
+` + navigationMenuCode(4, &navDemo, "zh-Hans") + `
+		}, 420, 680)
+		if err := tt.Click("对象菜单 · 侧栏组件与交互设计"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("重命名"); err != nil {
+			t.Fatalf("copied session sidebar menu closed or reset across frames: %v", err)
+		}
+		if lastAction != "rename:session-ui" {
+			t.Fatalf("unexpected object action %q", lastAction)
+		}
+		if err := tt.Click("Mila Workbench · 3"); err != nil {
+			t.Fatal(err)
+		}
+		if model.Nodes[0].Expanded {
+			t.Fatal("copied session sidebar reset node disclosure on rebuild")
+		}
+	})
+	t.Run("stepper", func(t *testing.T) {
+		var model mila.StepperState
+		tt := ui.NewTester(func(c *ui.Context) {
+` + stepperCode(0, &stepDemo, "zh-Hans") + `
+		}, 720, 240)
+		if !model.Update("verify", mila.StatusDone, "校验通过") || !model.SetCurrent("pay") {
+			t.Fatal("stepper update failed")
+		}
+		tt.Frame()
+		if model.CurrentID != "pay" || !tt.HasText("校验通过") {
+			t.Fatalf("copied stepper snippet reset host state on rebuild: current=%q", model.CurrentID)
+		}
+		_ = strings.TrimSpace
+		_ = icons.Plus
+	})
+}
+`
+	testCopiedUsage(t, source, "TestCopiedMilestoneSnippets")
+}

@@ -7137,3 +7137,11 @@ func NavDemoUpdated() string { return In(i18n.Locale()).NavDemoUpdated() }
 func (msgs Messages) NavDemoUpdated() string {
 	return Catalog.Format(msgs.locale, "navDemoUpdated", nil)
 }
+
+// PreviewOpenExample returns a localized message.
+func PreviewOpenExample() string { return In(i18n.Locale()).PreviewOpenExample() }
+
+// PreviewOpenExample returns a localized message.
+func (msgs Messages) PreviewOpenExample() string {
+	return Catalog.Format(msgs.locale, "previewOpenExample", nil)
+}

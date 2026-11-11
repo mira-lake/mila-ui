@@ -162,7 +162,7 @@ func navigationMenuCode(index int, d *navigationDemo, language string) string {
 	d.localize(language)
 	return d.code.get(navigationCodeKey{index, language, d.Disabled}, func() string {
 		var b strings.Builder
-		b.WriteString("// Initialize this original window's persistent nodes once.\n// Expanded values belong to these IDs; do not reset them in each view.\nnodes := []mila.NavigationNode{\n")
+		b.WriteString("// Retain model.Nodes ([]mila.NavigationNode) with this original window;\n// initialize once so Expanded values persist across builds.\nif model.Nodes == nil {\n    model.Nodes = []mila.NavigationNode{\n")
 		var nodes func([]mila.NavigationNode, int)
 		nodes = func(items []mila.NavigationNode, depth int) {
 			for _, n := range items {
@@ -183,13 +183,13 @@ func navigationMenuCode(index int, d *navigationDemo, language string) string {
 		// The initialization example is a fresh model; live expansion is retained by the host.
 		initial := newNavigationDemo(index)
 		initial.localize(language)
-		nodes(initial.Nodes, 1)
-		b.WriteString("}\n\n")
+		nodes(initial.Nodes, 2)
+		b.WriteString("    }\n}\n\n")
 		if index == 4 {
 			navigationSlotCode(&b, language)
 		}
 		b.WriteString("// View: selectedID is the host's current destination, not keyboard focus.\n")
-		fmt.Fprintf(&b, "mila.NavigationMenu(c, nodes, mila.NavigationMenuOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t, Accordion: %t,\n    OnSelect: navigateOriginalDestination,\n", navCopy(language, "Label"), d.Disabled, index == 1)
+		fmt.Fprintf(&b, "mila.NavigationMenu(c, model.Nodes, mila.NavigationMenuOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t, Accordion: %t,\n    OnSelect: navigateOriginalDestination,\n", navCopy(language, "Label"), d.Disabled, index == 1)
 		if index == 4 {
 			b.WriteString("    Header: buildProjectHeader, Footer: buildAccountFooter,\n    Trailing: buildOriginalObjectActions,\n")
 		}
@@ -259,21 +259,25 @@ func navigationIconName(id string) string {
 
 // Slot source is derived only when this demo's configuration changes.
 func navigationSlotCode(b *strings.Builder, language string) {
-	b.WriteString(`// Retain menu owners with this window. Use the same object for button/context.
-menus := map[string]*mila.ObjectMenuState{}
-labels := map[string]string{}
-var collectLabels func([]mila.NavigationNode)
-collectLabels = func(nodes []mila.NavigationNode) {
-    for _, node := range nodes { labels[node.ID] = node.Label; collectLabels(node.Children) }
+	b.WriteString(`// Retain menu owners and label index with this window; use the same object for button/context.
+if model.Menus == nil {
+    model.Menus = map[string]*mila.ObjectMenuState{}
 }
-collectLabels(nodes)
+if model.Labels == nil {
+    model.Labels = map[string]string{}
+    var collectLabels func([]mila.NavigationNode)
+    collectLabels = func(nodes []mila.NavigationNode) {
+        for _, node := range nodes { model.Labels[node.ID] = node.Label; collectLabels(node.Children) }
+    }
+    collectLabels(model.Nodes)
+}
 buildOriginalObjectActions := func(c *ui.Context, id string, row ui.Element) {
     if strings.HasPrefix(id, "project-") {
         c.Key("create")
 `)
-	fmt.Fprintf(b, "        mila.Button(c, %q, mila.ButtonOptions{Icon: icons.Plus(), Style: mila.ButtonStyle{IconOnly: true, Variant: mila.Quiet, Size: mila.Small}}).Label(%q + labels[id]).OnClick(func() { requestOriginalObject(id, \"create\") })\n    }\n", navCopy(language, "Create"), navCopy(language, "Create")+" · ")
-	b.WriteString("    if menus[id] == nil { menus[id] = new(mila.ObjectMenuState) }\n    c.Key(\"actions\")\n    mila.ObjectMenu(c, menus[id], mila.ObjectMenuOptions{ObjectID: id, Title: labels[id],\n")
-	fmt.Fprintf(b, "        TriggerLabel: %q + labels[id], CancelLabel: %q,\n        Actions: []mila.ObjectAction{\n", navCopy(language, "Actions")+" · ", navCopy(language, "Cancel"))
+	fmt.Fprintf(b, "        mila.Button(c, %q, mila.ButtonOptions{Icon: icons.Plus(), Style: mila.ButtonStyle{IconOnly: true, Variant: mila.Quiet, Size: mila.Small}}).Label(%q + model.Labels[id]).OnClick(func() { requestOriginalObject(id, \"create\") })\n    }\n", navCopy(language, "Create"), navCopy(language, "Create")+" · ")
+	b.WriteString("    if model.Menus[id] == nil { model.Menus[id] = new(mila.ObjectMenuState) }\n    c.Key(\"actions\")\n    mila.ObjectMenu(c, model.Menus[id], mila.ObjectMenuOptions{ObjectID: id, Title: model.Labels[id],\n")
+	fmt.Fprintf(b, "        TriggerLabel: %q + model.Labels[id], CancelLabel: %q,\n        Actions: []mila.ObjectAction{\n", navCopy(language, "Actions")+" · ", navCopy(language, "Cancel"))
 	for _, spec := range []struct {
 		id, key string
 		section int

@@ -10,9 +10,17 @@ import (
 	"github.com/mira-lake/mila-ui/icons"
 )
 
+type checkboxCodeKey struct {
+	index              int
+	language           string
+	disabled, reversed bool
+}
+
 type checkboxDemo struct {
 	Values             [5]bool
 	Disabled, Reversed bool
+	code               exampleCodeCache[checkboxCodeKey]
+	statesCode         exampleCodeCache[string]
 }
 type checkboxFamily struct {
 	Forms    [6]checkboxDemo
@@ -93,6 +101,11 @@ func renderCheckbox(c *ui.Context, index int, d *checkboxDemo) {
 var checkboxDemoColors = []string{"#86c5f4", "#c38bd5", "#63b879", "#a7aeb4", "#cf1760"}
 
 func checkboxCode(index int, d *checkboxDemo, language string) string {
+	key := checkboxCodeKey{index: index, language: language, disabled: d.Disabled, reversed: d.Reversed}
+	return d.code.get(key, func() string { return buildCheckboxCode(index, d, language) })
+}
+
+func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 	var b strings.Builder
 	fmt.Fprint(&b, "// Keep selection.Values [5]bool in the caller model, outside the view.\nc.Key(\"choices\") // stable per instance and window\n")
 	if index >= 4 {
@@ -167,7 +180,10 @@ func (s *State) checkboxSections(index int) []documentSection {
 	}}}
 	if index == 0 {
 		sections = append(sections, documentSection{ID: "states", Title: galleryText(s.locale, "checkStates"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "states", Label: galleryText(c.Locale(), "checkStates"), Code: fmt.Sprintf("on, off := true, false\nmila.Checkbox(c, &on, mila.CheckboxOptions{Label: %q, Disabled: true})\nmila.Checkbox(c, &off, mila.CheckboxOptions{Label: %q, Disabled: true})", galleryText(c.Locale(), "checkDisabledOn"), galleryText(c.Locale(), "checkDisabledOff")), Preview: func() {
+			statesSnippet := d.statesCode.get(c.Locale(), func() string {
+				return fmt.Sprintf("on, off := true, false\nmila.Checkbox(c, &on, mila.CheckboxOptions{Label: %q, Disabled: true})\nmila.Checkbox(c, &off, mila.CheckboxOptions{Label: %q, Disabled: true})", galleryText(c.Locale(), "checkDisabledOn"), galleryText(c.Locale(), "checkDisabledOff"))
+			})
+			s.documentExample(c, documentExampleOptions{ID: "states", Label: galleryText(c.Locale(), "checkStates"), Code: statesSnippet, Preview: func() {
 				on, off := true, false
 				ui.Column(c).Gap(mila.SpaceControl).Children(func() {
 					mila.Checkbox(c, &on, mila.CheckboxOptions{Label: galleryText(c.Locale(), "checkDisabledOn"), Disabled: true})
