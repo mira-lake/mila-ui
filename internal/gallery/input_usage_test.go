@@ -64,7 +64,9 @@ func testCopiedUsage(t *testing.T, source, testName string) {
 
 func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	tabDemo := newTabsDemo(0)
-	navDemo := newNavigationDemo(4)
+	navDemo := newSidebarTreeDemo(4)
+	secDemo := sidebarExample{}
+	secNodes, secOpts := sidebarNodesAndOptions(&secDemo, false, "zh-Hans")
 	stepDemo := newStepperDemo(0)
 	source := `package mila_test
 import (
@@ -95,9 +97,26 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			t.Fatalf("copied tabs snippet discarded value-slice draft: %q", model.Pages[0].Draft)
 		}
 	})
+	t.Run("grouped-sidebar", func(t *testing.T) {
+		var model struct {
+			Nodes []mila.SidebarNode
+		}
+		selectedID := "buttons"
+		availableWidth := float32(320)
+		navigate := func(id string) { selectedID = id }
+		tt := ui.NewTester(func(c *ui.Context) {
+` + sidebarCode(secNodes, secOpts, 352) + `
+		}, 360, 420)
+		if err := tt.Click("图文按钮"); err != nil {
+			t.Fatal(err)
+		}
+		if selectedID != "fields" {
+			t.Fatalf("copied grouped sidebar did not update selectedID: %q", selectedID)
+		}
+	})
 	t.Run("session-sidebar", func(t *testing.T) {
 		model := struct {
-			Nodes  []mila.NavigationNode
+			Nodes  []mila.SidebarNode
 			Menus  map[string]*mila.ObjectMenuState
 			Labels map[string]string
 		}{}
@@ -106,7 +125,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		navigateOriginalDestination := func(id string) { selectedID = id }
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
 		tt := ui.NewTester(func(c *ui.Context) {
-` + navigationMenuCode(4, &navDemo, "zh-Hans") + `
+` + sidebarTreeCode(4, &navDemo, "zh-Hans") + `
 		}, 420, 680)
 		if err := tt.Click("对象菜单 · 侧栏组件与交互设计"); err != nil {
 			t.Fatal(err)

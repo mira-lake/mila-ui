@@ -3,17 +3,16 @@
 package gallery
 
 var browserUsage = map[string]string{
-	"docs/navigation-menu.md": `mila.NavigationMenu(c, nodes, mila.NavigationMenuOptions{SelectedID: selectedID, OnSelect: navigate}).Width(320).Height(500)`,
-	"docs/stepper.md":         `mila.Stepper(c, model.Items, mila.StepperOptions{CurrentID: model.CurrentID})`,
-	"docs/tabs.md":            `mila.Tabs(c, &model.SelectedID, pages, mila.TabsOptions{Label: "Content tabs"})`,
-	"docs/breadcrumb.md":      `mila.Breadcrumb(c, items, mila.BreadcrumbOptions{Label: "Page path"})`,
-	"docs/link.md":            `mila.Link(c, "Project", "https://github.com/mira-lake/mila-ui", mila.LinkOptions{Underline: true})`,
-	"docs/menubar.md":         `mila.MenuBar(c, &model.OpenMenuID, menus, mila.MenuBarOptions{Label: "Application", OnAction: requestAction})`,
-	"docs/menu.md":            `mila.DropdownMenu(c, &model.Open, groups, mila.MenuOptions{Label: "Actions", OnAction: requestAction})`,
-	"docs/slider.md":          `mila.Slider(c, &model.Level, 0, 100, mila.SliderOptions{Label: "Level", Step: 10})`,
-	"docs/select.md":          `mila.Select(c, &model.ID, choices, mila.SelectOptions{Label: "Provider"})`,
-	"docs/switch.md":          `mila.Switch(c, &enabled, mila.SwitchOptions{Label: "Enable notifications"})`,
-	"docs/checkbox.md":        `mila.Checkbox(c, &checked, mila.CheckboxOptions{Label: "Enable notifications"})`,
+	"docs/stepper.md":    `mila.Stepper(c, model.Items, mila.StepperOptions{CurrentID: model.CurrentID})`,
+	"docs/tabs.md":       `mila.Tabs(c, &model.SelectedID, pages, mila.TabsOptions{Label: "Content tabs"})`,
+	"docs/breadcrumb.md": `mila.Breadcrumb(c, items, mila.BreadcrumbOptions{Label: "Page path"})`,
+	"docs/link.md":       `mila.Link(c, "Project", "https://github.com/mira-lake/mila-ui", mila.LinkOptions{Underline: true})`,
+	"docs/menubar.md":    `mila.MenuBar(c, &model.OpenMenuID, menus, mila.MenuBarOptions{Label: "Application", OnAction: requestAction})`,
+	"docs/menu.md":       `mila.DropdownMenu(c, &model.Open, groups, mila.MenuOptions{Label: "Actions", OnAction: requestAction})`,
+	"docs/slider.md":     `mila.Slider(c, &model.Level, 0, 100, mila.SliderOptions{Label: "Level", Step: 10})`,
+	"docs/select.md":     `mila.Select(c, &model.ID, choices, mila.SelectOptions{Label: "Provider"})`,
+	"docs/switch.md":     `mila.Switch(c, &enabled, mila.SwitchOptions{Label: "Enable notifications"})`,
+	"docs/checkbox.md":   `mila.Checkbox(c, &checked, mila.CheckboxOptions{Label: "Enable notifications"})`,
 	"docs/task-checklist.md": `c.Key(taskGroupWindowKey)
 mila.TaskChecklist(c, mila.TaskChecklistOptions{
     Title: title, Items: currentItems, ShowSummary: true,
@@ -31,21 +30,12 @@ mila.TextArea(c, &draft, mila.TextAreaOptions{
 })`,
 	"docs/inputs.md": `c.Key("name")
 mila.Input(c, &name, mila.InputOptions{Label: "Name", Placeholder: "Project name"})`,
-	"docs/sidebar.md": `// Persistent host state: selected string; basicOpen and buttonsOpen bools.
-mila.Sidebar(c, &selected, mila.SidebarOptions{
-    Label: "Components",
-    Groups: []mila.SidebarGroup{{
-        ID: "basic", Label: "Foundation", Open: &basicOpen,
-        Groups: []mila.SidebarGroup{{
-            ID: "buttons", Label: "Buttons", Open: &buttonsOpen,
-            Entries: []mila.SidebarEntry{
-                {ID: "text", Label: "Text button"},
-                {ID: "icon", Label: "Icon button"},
-            },
-        }},
-    }},
-    Select: navigate,
-}).Width(240).Height(500)`,
+	"docs/sidebar.md": `// Retain nodes ([]mila.SidebarNode) and selectedID with this window.
+mila.Sidebar(c, nodes, mila.SidebarOptions{
+    Label:      "Components",
+    SelectedID: selectedID,
+    OnSelect:   navigate,
+}).Width(280).Height(500)`,
 	"docs/activity.md":                   "// Initialize outside the view, once for this original occurrence.\nref := mila.ActivityRef{Session: \"s\", Turn: \"t\", Call: \"c\", Window: \"w-incarnation\"}\nstate := &mila.ActivityState{Ref: ref, Source: \"saved-event/call-c\"}\n// In the view:\nc.Key(ref)\nmila.ActivityCard(c, state, mila.ActivityOptions{\n    Ref: ref, Source: state.Source, Name: \"native.tool\", Status: \"Waiting\",\n    Read: requestOriginalDetail,\n})",
 	"docs/approvals.md":                  "state := mila.NewApprovalState(original) // outside View\n// In View, keyed by original.Ref:\nmila.ApprovalCard(c, state, mila.ApprovalOptions{\n    Ref: original.Ref, CanSubmit: originalStillAvailable,\n    Submit: func(sent mila.ApprovalSnapshot) {\n        // Capture sent and the original owning window. Begin already guarded\n        // repeats. Perform authorized host work outside the UI thread.\n        // owner.Update(func() { state.Accept(sent, actualReceipt) })\n    },\n})",
 	"docs/archive.md":                    "c.Key(\"archives\")\nmila.ArchiveList(c, &state.List, mila.ArchiveListOptions{\n    Label: \"Archived sessions\", Rows: visible, Height: 300,\n    Menus: func(c *ui.Context, entry mila.ArchiveEntry, row ui.Element) {\n        // menuStates is keyed by entry.ID, per window.\n        mila.ObjectMenu(c, menuStates[entry.ID], mila.ObjectMenuOptions{\n            ObjectID: entry.ID, Title: entry.Name, Detail: entry.Detail,\n            TriggerLabel: \"Actions\", CancelLabel: \"Cancel confirmation\",\n            Actions: capabilitiesFor(entry.ID),\n        }, row)\n    },\n})",

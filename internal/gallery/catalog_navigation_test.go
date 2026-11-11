@@ -25,9 +25,9 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	if len(seen) != PageCount() {
 		t.Fatal("navigation lost an existing example")
 	}
-	entries := browserMatches("分组侧栏", "基础控件")
-	if len(entries) != 2 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[0].Legacy || entries[1].Legacy {
-		t.Fatal("the two sidebar forms are missing from foundation navigation")
+	entries := browserMatches("侧边栏", "基础控件")
+	if len(entries) != 6 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[2].ID != "navigation-nested" || entries[5].ID != "navigation-scroll" {
+		t.Fatalf("unified sidebar module entries unexpected: %d", len(entries))
 	}
 	if navigationGroup(CatalogEntry{NavigationGroup: "unknown"}) != pendingGroup {
 		t.Fatal("unmapped work disappeared instead of entering the holding group")

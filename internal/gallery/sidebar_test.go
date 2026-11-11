@@ -2,29 +2,32 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"go/parser"
 	"go/token"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
-func TestNavigationGalleryIdentityLocaleAndMenus(t *testing.T) {
-	for index, id := range navigationMenuIDs {
+func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
+	for index, id := range sidebarTreeIDs {
 		entry, ok := LookupCatalogID(id)
 		code := fmt.Sprintf("NavigationMenu-%02d", index+1)
+		wantModule := "侧边栏"
 		if index == 4 {
 			code = "SessionSidebar-01"
+			wantModule = "项目与会话导航"
 		}
-		if !ok || entry.Index != 182+index || entry.Code != code || entry.Legacy {
-			t.Fatal("identity")
+		if !ok || entry.Index != 182+index || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule {
+			t.Fatalf("identity %s: %+v", id, entry)
 		}
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
 			tt := ui.NewTester(s.View, width, 1000)
-			d := &s.NavigationMenus.Forms[index]
+			d := &s.Sidebar.Forms[index]
 			if d.Nodes[0].Label == "" {
 				t.Fatal("empty default labels")
 			}
@@ -38,7 +41,7 @@ func TestNavigationGalleryIdentityLocaleAndMenus(t *testing.T) {
 				if d.Last != "rename · session-review" || d.Selected != original {
 					t.Fatal("wrong original action")
 				}
-				if s.NavigationMenus.Previews[index].Last != "" {
+				if s.Sidebar.Previews[index].Last != "" {
 					t.Fatal("preview state shared")
 				}
 				// The independent project add action must not collapse/select its row.
@@ -62,16 +65,17 @@ func TestNavigationGalleryIdentityLocaleAndMenus(t *testing.T) {
 		}
 	}
 }
-func TestNavigationCodeConfigurationAndCache(t *testing.T) {
-	for index := range navigationMenuIDs {
-		d := newNavigationDemo(index)
+
+func TestSidebarCodeConfigurationAndCache(t *testing.T) {
+	for index := range sidebarTreeIDs {
+		d := newSidebarTreeDemo(index)
 		for _, language := range []string{"zh-Hans", "en"} {
-			code := navigationMenuCode(index, &d, language)
+			code := sidebarTreeCode(index, &d, language)
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(code, "SelectedID: selectedID") || !strings.Contains(code, "OnSelect: navigateOriginalDestination") {
-				t.Fatal("host selection contract absent")
+			if !strings.Contains(code, "mila.Sidebar(") || !strings.Contains(code, "SelectedID: selectedID") || !strings.Contains(code, "OnSelect: navigateOriginalDestination") {
+				t.Fatal("unified sidebar selection contract absent")
 			}
 			if index == 4 && !strings.Contains(code, "Trailing: buildOriginalObjectActions") {
 				t.Fatal("object slot absent")
@@ -79,17 +83,32 @@ func TestNavigationCodeConfigurationAndCache(t *testing.T) {
 			d.Selected = "another"
 			d.Nodes[0].Expanded = !d.Nodes[0].Expanded
 			d.Last = "feedback"
-			if code != navigationMenuCode(index, &d, language) {
+			if code != sidebarTreeCode(index, &d, language) {
 				t.Fatal("interaction regenerated initialization example")
 			}
-			if allocs := testing.AllocsPerRun(100, func() { navigationMenuCode(index, &d, language) }); allocs != 0 {
+			if allocs := testing.AllocsPerRun(100, func() { sidebarTreeCode(index, &d, language) }); allocs != 0 {
 				t.Fatalf("unchanged source allocates: %v", allocs)
 			}
 			d.Disabled = true
-			if !strings.Contains(navigationMenuCode(index, &d, language), "Disabled: true") {
+			if !strings.Contains(sidebarTreeCode(index, &d, language), "Disabled: true") {
 				t.Fatal("source settings stale")
 			}
 			d.Disabled = false
 		}
+	}
+}
+
+func TestSidebarUnifiedEvidence(t *testing.T) {
+	for _, code := range []string{"Sidebar-02", "NavigationMenu-01", "NavigationMenu-03", "SessionSidebar-01"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + code)
+		tt := ui.NewTester(s.View, 1440, 900)
+		if row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "侧边栏")); ok && row.Bounds.Y > 600 {
+			s.NavScroll.Y = row.Bounds.Y - 180
+			tt.Frame()
+		}
+		shot(t, tt, "unified-"+code)
+		s.Close()
 	}
 }

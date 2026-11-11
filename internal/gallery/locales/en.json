@@ -15,7 +15,7 @@
   "navChoices": "Choices",
   "navMenus": "Menus",
   "navNavigation": "Navigation",
-  "navSidebars": "Grouped sidebars",
+  "navSidebars": "Sidebar",
   "navTypography": "Typography",
   "navData": "Data display",
   "navFeedback": "Status and feedback",
@@ -526,7 +526,7 @@
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
   },
   "navNavigationMenu": "Navigation Menu",
-  "navDemoLabel": "Navigation menu",
+  "navDemoLabel": "Sidebar navigation",
   "navDemoUsage": "Usage and interaction",
   "navDemoIntent": "Local simulated intent",
   "navDemoDisabled": "Disable this navigation",

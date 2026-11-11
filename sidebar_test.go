@@ -6,23 +6,29 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/icons"
 )
 
-func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testing.T) {
+func TestSidebarThreeLevelSectionsRetainSelectionAndIndependentDisclosure(t *testing.T) {
 	glyph := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="6" width="18" height="12" rx="2"/></svg>`))
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			selected, outer, inner, changes := "text", true, true, 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(mila.Theme(dark))
-				mila.Sidebar(c, &selected, mila.SidebarOptions{
-					Label: "Nested navigation",
-					Items: []mila.SidebarEntry{{ID: "all", Label: "All"}},
-					Groups: []mila.SidebarGroup{{ID: "foundation", Label: "Foundation", Open: &outer,
-						Groups: []mila.SidebarGroup{{ID: "buttons", Label: "Buttons", Open: &inner, Icon: glyph,
-							Entries: []mila.SidebarEntry{{ID: "text", Label: "Text button"}, {ID: "icon", Label: "Icon button"}}}},
+				mila.Sidebar(c, []mila.SidebarNode{
+					{ID: "all", Label: "All"},
+					{ID: "foundation", Label: "Foundation", Section: true, Open: &outer, Children: []mila.SidebarNode{
+						{ID: "buttons", Label: "Buttons", Section: true, Open: &inner, Icon: glyph, Children: []mila.SidebarNode{
+							{ID: "text", Label: "Text button"},
+							{ID: "icon", Label: "Icon button"},
+						}},
 					}},
-					Select: func(string) { changes++ },
+				}, mila.SidebarOptions{
+					Label:         "Nested navigation",
+					SelectedID:    selected,
+					SelectOnFocus: true,
+					OnSelect:      func(id string) { selected = id; changes++ },
 				}).Width(280).Height(440)
 				ui.Button(c, "After sidebar")
 			}, 390, 500)
@@ -43,7 +49,7 @@ func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testi
 				}
 			}
 			// Hit the decorative icon, not only the label beside it.
-			tt.ClickAt(heading.Bounds.X+16, heading.Bounds.Y+heading.Bounds.H/2)
+			tt.ClickAt(heading.Bounds.X+20, heading.Bounds.Y+heading.Bounds.H/2)
 			if inner || !outer || selected != "text" || changes != 0 {
 				t.Fatal("folding a subgroup navigated or changed its parent")
 			}
@@ -71,25 +77,31 @@ func TestSidebarThreeLevelGroupsRetainSelectionAndIndependentDisclosure(t *testi
 			}
 			tt.Key(0, ui.KeyDown)
 			if selected != "icon" || changes != 1 {
-				t.Fatal("native keys did not traverse nested leaves")
+				t.Fatalf("native keys did not traverse nested leaves: selected=%q changes=%d", selected, changes)
 			}
 			tt.Key(0, ui.KeyHome)
 			if selected != "all" || changes != 2 {
-				t.Fatal("nested sidebar stopped acting as one native navigation list")
+				t.Fatalf("nested sidebar stopped acting as one native navigation list: selected=%q changes=%d", selected, changes)
 			}
 		})
 	}
 }
 
-func TestSidebarIconsPreserveExpandableSemantics(t *testing.T) {
+func TestSidebarIconsAndFixedSectionsPreserveSemantics(t *testing.T) {
 	for _, icon := range []*ui.SVG{nil, glyphForSidebar()} {
 		open, selected := false, "leaf"
 		tt := ui.NewTester(func(c *ui.Context) {
-			mila.Sidebar(c, &selected, mila.SidebarOptions{Groups: []mila.SidebarGroup{{
-				ID: "group", Label: "Group", Open: &open, Icon: icon,
-				Entries: []mila.SidebarEntry{{ID: "leaf", Label: "Leaf"}},
-			}}}).Width(260).Height(400)
+			mila.Sidebar(c, []mila.SidebarNode{
+				{ID: "fixed", Label: "Empty Fixed", Section: true, Fixed: true, Children: []mila.SidebarNode{}},
+				{ID: "group", Label: "Group", Section: true, Open: &open, Icon: icon, Children: []mila.SidebarNode{
+					{ID: "leaf", Label: "Leaf"},
+				}},
+			}, mila.SidebarOptions{SelectedID: selected}).Width(260).Height(400)
 		}, 390, 500)
+		fixedHeader, ok := tt.AccessByRole(ui.RoleTreeItem, "Empty Fixed")
+		if !ok || fixedHeader.Expandable {
+			t.Fatalf("fixed section was marked expandable: %+v", fixedHeader)
+		}
 		header, ok := tt.AccessByRole(ui.RoleTreeItem, "Group")
 		if !ok || !header.Expandable || header.Expanded || tt.HasText("Leaf") {
 			t.Fatalf("closed group lost native disclosure: %+v", header)
@@ -101,6 +113,15 @@ func TestSidebarIconsPreserveExpandableSemantics(t *testing.T) {
 		if !open || !header.Expandable || !header.Expanded || !tt.HasText("Leaf") {
 			t.Fatal("opening lost native disclosure state")
 		}
+		// Unified TreeBase also supports keyboard collapse/expand on section headings.
+		tt.Key(0, ui.KeyLeft)
+		if open || tt.HasText("Leaf") {
+			t.Fatal("keyboard Left did not fold section heading")
+		}
+		tt.Key(0, ui.KeyRight)
+		if !open || !tt.HasText("Leaf") {
+			t.Fatal("keyboard Right did not expand section heading")
+		}
 	}
 }
 
@@ -108,22 +129,25 @@ func glyphForSidebar() *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="8"/></svg>`))
 }
 
-func TestSidebarNativeSelectionAndDisclosure(t *testing.T) {
+func TestSidebarSelectOnFocusAndSingleTabStop(t *testing.T) {
 	glyph := ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="14" rx="2"/></svg>`))
 	for name, icon := range map[string]*ui.SVG{"text": nil, "icons": glyph} {
 		t.Run(name, func(t *testing.T) {
 			selected, open, changes := "buttons", true, 0
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(mila.Theme(false))
-				mila.Sidebar(c, &selected, mila.SidebarOptions{
-					Label: "组件导航",
-					Items: []mila.SidebarEntry{{ID: "all", Label: "全部组件"}},
-					Groups: []mila.SidebarGroup{{ID: "basic", Label: "基础控件", Open: &open,
-						Entries: []mila.SidebarEntry{{ID: "buttons", Label: "按钮", Icon: icon}, {ID: "fields", Label: "输入框"}}}},
-					Select: func(id string) {
-						if id != selected {
-							t.Error("selection callback did not receive the native choice")
-						}
+				mila.Sidebar(c, []mila.SidebarNode{
+					{ID: "all", Label: "全部组件"},
+					{ID: "basic", Label: "基础控件", Section: true, Open: &open, Children: []mila.SidebarNode{
+						{ID: "buttons", Label: "按钮", Icon: icon},
+						{ID: "fields", Label: "输入框"},
+					}},
+				}, mila.SidebarOptions{
+					Label:         "组件导航",
+					SelectedID:    selected,
+					SelectOnFocus: true,
+					OnSelect: func(id string) {
+						selected = id
 						changes++
 					},
 				}).Width(240).Height(400)
@@ -157,5 +181,276 @@ func TestSidebarNativeSelectionAndDisclosure(t *testing.T) {
 				t.Fatal("sidebar did not behave as one Tab stop")
 			}
 		})
+	}
+}
+
+func TestSidebarNativeTreeDisclosureFocusAndIndependentSelection(t *testing.T) {
+	for _, accordion := range []bool{false, true} {
+		t.Run(fmt.Sprint(accordion), func(t *testing.T) {
+			nodes := []mila.SidebarNode{
+				{ID: "a", Label: "Project A", Expanded: true, Children: []mila.SidebarNode{{ID: "a1", Label: "Session A"}}},
+				{ID: "b", Label: "Project B", Children: []mila.SidebarNode{{ID: "b1", Label: "Session B"}}},
+			}
+			selected := "a1"
+			calls := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				mila.Sidebar(c, nodes, mila.SidebarOptions{
+					Label: "Projects", SelectedID: selected, Accordion: accordion,
+					OnSelect: func(id string) { selected = id; calls++ },
+				}).Width(280).Height(360)
+			}, 390, 440)
+			if err := tt.Click("Project B"); err != nil {
+				t.Fatal(err)
+			}
+			if !nodes[1].Expanded || nodes[0].Expanded == accordion || calls != 0 || selected != "a1" {
+				t.Fatal("disclosure navigated or ignored sibling policy")
+			}
+			tt.Key(0, ui.KeyRight)
+			if !tt.Focused("Session B") {
+				t.Fatal("native Right did not focus child")
+			}
+			if selected != "a1" || calls != 0 {
+				t.Fatal("moving focus navigated")
+			}
+			tt.Key(0, ui.KeyEnter)
+			if selected != "b1" || calls != 1 {
+				t.Fatal("native activation lost destination")
+			}
+			tt.Key(0, ui.KeyLeft)
+			tt.Key(0, ui.KeyLeft)
+			if nodes[1].Expanded || selected != "b1" || calls != 1 {
+				t.Fatal("fold changed hidden current destination")
+			}
+			if err := tt.Click("Project A"); err != nil {
+				t.Fatal(err)
+			}
+			// Native right-key opening also enforces the same sibling policy.
+			if nodes[0].Expanded {
+				tt.Key(0, ui.KeyLeft)
+			}
+			nodes[1].Expanded = true
+			tt.Frame()
+			tt.Key(0, ui.KeyRight)
+			if !nodes[0].Expanded || nodes[1].Expanded == accordion {
+				t.Fatal("keyboard disclosure disagrees with pointer policy")
+			}
+		})
+	}
+}
+
+func TestSidebarRowActionsAndContextRetainOriginalID(t *testing.T) {
+	nodes := []mila.SidebarNode{{
+		ID: "p", Label: "Project", Expanded: true,
+		Children: []mila.SidebarNode{
+			{ID: "a", Label: "Same title", Icon: icons.Bot()},
+			{ID: "b", Label: "Another", Status: "Unread"},
+		},
+	}}
+	current, last := "a", ""
+	menu := new(mila.ObjectMenuState)
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.Sidebar(c, nodes, mila.SidebarOptions{
+			SelectedID: current,
+			OnSelect:   func(id string) { current = id },
+			Trailing: func(c *ui.Context, id string, row ui.Element) {
+				if id == "b" {
+					mila.ObjectMenu(c, menu, mila.ObjectMenuOptions{
+						ObjectID: id, TriggerLabel: "Actions B", Title: "Another",
+						Actions: []mila.ObjectAction{{ID: "pin", Label: "Pin B", Invoke: func(original string) { last = original }}},
+					}, row)
+				}
+			},
+		}).Width(300).Height(320)
+	}, 390, 400)
+	if err := tt.Click("Actions B"); err != nil {
+		t.Fatal(err)
+	}
+	if current != "a" {
+		t.Fatal("opening menu selected row")
+	}
+	if err := tt.Click("Pin B"); err != nil {
+		t.Fatal(err)
+	}
+	if last != "b" || current != "a" {
+		t.Fatal("action lost original object or navigated")
+	}
+	// Context entry uses native pointer targeting; it does not choose the row.
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Another · Unread")
+	if !ok {
+		t.Fatal("status missing from accessible row name")
+	}
+	tt.RightClickAt(row.Bounds.X+70, row.Bounds.Y+20)
+	if current != "a" || !tt.HasText("Pin B") {
+		t.Fatal("context entry selected or failed to open")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Click("Another")
+	if current != "b" {
+		t.Fatal("destination failed after menu dismissal")
+	}
+	tt.Key(ui.Shift, ui.KeyF10)
+	if !tt.HasText("Pin B") || current != "b" {
+		t.Fatal("keyboard context entry lost original row")
+	}
+	tt.Key(0, ui.KeyEscape)
+}
+
+func TestSidebarWidthsFooterDisabledScrollAndIdentity(t *testing.T) {
+	for _, width := range []int{230, 390, 1440} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprint(width, dark), func(t *testing.T) {
+				nodes := []mila.SidebarNode{
+					{ID: "one", Label: "Very long destination title 目的地目的地目的地", Badge: "12"},
+					{ID: "off", Label: "Unavailable", Disabled: true},
+					{ID: "empty", Label: "Empty project", Children: []mila.SidebarNode{}},
+				}
+				for i := 0; i < 30; i++ {
+					nodes = append(nodes, mila.SidebarNode{ID: fmt.Sprint(i), Label: fmt.Sprintf("Resource %02d", i)})
+				}
+				selected := "one"
+				disabled := false
+				var scroll ui.ScrollState
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(mila.Theme(dark))
+					mila.Sidebar(c, nodes, mila.SidebarOptions{
+						Label: "Navigation", SelectedID: selected, Disabled: disabled, Scroll: &scroll,
+						Header:   func(c *ui.Context) { ui.Text(c, "Header") },
+						Footer:   func(c *ui.Context) { ui.Button(c, "Footer") },
+						OnSelect: func(id string) { selected = id },
+					}).Width(min(float32(width), 320)).Height(300)
+				}, width, 400)
+				header, _ := tt.Find("Header")
+				footer, _ := tt.Find("Footer")
+				if footer.Y+footer.H > 301 || header.Y < 0 {
+					t.Fatal("fixed slots escaped bounded pane")
+				}
+				tt.Click("Unavailable")
+				if selected != "one" {
+					t.Fatal("disabled row selected")
+				}
+				first, _ := tt.AccessByRole(ui.RoleTreeItem, nodes[0].Label+" · 12")
+				tt.ClickAt(first.Bounds.X+50, first.Bounds.Y+20)
+				tt.Key(0, ui.KeyEnd)
+				if selected != "one" || !tt.Focused("Resource 29") || scroll.Y <= 0 {
+					t.Fatalf("End selected, missed focus or failed to track scroll: selected=%q scrollY=%v", selected, scroll.Y)
+				}
+				tt.Key(0, ui.KeySpace)
+				if selected != "29" {
+					t.Fatalf("Space did not select focused row: %q", selected)
+				}
+				disabled = true
+				tt.Frame()
+				tt.Click("Resource 28")
+				if selected != "29" {
+					t.Fatal("disabled sidebar navigated")
+				}
+			})
+		}
+	}
+}
+
+func BenchmarkSidebarBuild(b *testing.B) {
+	for _, count := range []int{30, 300} {
+		b.Run(fmt.Sprint(count), func(b *testing.B) {
+			nodes := make([]mila.SidebarNode, count)
+			for i := range nodes {
+				nodes[i] = mila.SidebarNode{ID: fmt.Sprint(i), Label: "Session"}
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				mila.Sidebar(c, nodes, mila.SidebarOptions{Label: "Sessions"}).Width(300).Height(600)
+			}, 390, 700)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestSidebarRTLAndReorderedOriginalNodes(t *testing.T) {
+	nodes := []mila.SidebarNode{{
+		ID: "branch", Label: "Branch",
+		Children: []mila.SidebarNode{{ID: "one", Label: "Same"}, {ID: "two", Label: "Same"}},
+	}}
+	selected := "one"
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.Sidebar(c, nodes, mila.SidebarOptions{SelectedID: selected, OnSelect: func(id string) { selected = id }}).Width(300).Height(360)
+	}, 390, 440)
+	tt.SetDirection(ui.RightToLeft)
+	tt.Click("Branch")
+	tt.Key(0, ui.KeyLeft)
+	if !tt.Focused("Same") || selected != "one" {
+		t.Fatal("RTL child focus navigated")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeySpace)
+	if selected != "two" {
+		t.Fatal("duplicate labels became identities")
+	}
+	nodes[0].Children[0], nodes[0].Children[1] = nodes[0].Children[1], nodes[0].Children[0]
+	tt.Frame()
+	if selected != "two" || !nodes[0].Expanded {
+		t.Fatal("reorder lost supplied identity or expansion")
+	}
+}
+
+func TestSidebarDisabledBranchBlocksDescendantsAndActions(t *testing.T) {
+	nodes := []mila.SidebarNode{{
+		ID: "off", Label: "Disabled project", Disabled: true, Expanded: true,
+		Children: []mila.SidebarNode{{ID: "child", Label: "Child"}},
+	}}
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.Sidebar(c, nodes, mila.SidebarOptions{
+			OnSelect: func(string) { calls++ },
+			Trailing: func(c *ui.Context, id string, row ui.Element) {
+				ui.Button(c, "Action "+id).OnClick(func() { calls++ })
+			},
+		}).Width(300).Height(300)
+	}, 390, 400)
+	tt.Click("Child")
+	tt.Click("Action child")
+	tt.Click("Disabled project")
+	if calls != 0 || !nodes[0].Expanded {
+		t.Fatal("disabled branch let child navigate, act or disclose")
+	}
+}
+
+func TestSidebarHeaderTogglePreservesTreeFocus(t *testing.T) {
+	nodes := []mila.SidebarNode{{
+		ID: "p", Label: "Project", Expanded: true,
+		Children: []mila.SidebarNode{{ID: "one", Label: "First"}, {ID: "two", Label: "Second"}},
+	}}
+	selected := "one"
+	showHeader, showFooter := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		var header, footer func(*ui.Context)
+		if showHeader {
+			header = func(c *ui.Context) { ui.Text(c, "Workspace") }
+		}
+		if showFooter {
+			footer = func(c *ui.Context) { ui.Text(c, "Account") }
+		}
+		mila.Sidebar(c, nodes, mila.SidebarOptions{
+			Label: "Projects", SelectedID: selected, Header: header, Footer: footer,
+			OnSelect: func(id string) { selected = id },
+		}).Width(280).Height(360)
+	}, 360, 440)
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("First") {
+		t.Fatal("initial focus failed")
+	}
+	showHeader, showFooter = true, true
+	tt.Frame()
+	if !tt.Focused("First") {
+		t.Fatal("toggling header/footer lost tree item focus")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if selected != "two" {
+		t.Fatalf("keyboard navigation after header toggle failed: selected=%q", selected)
 	}
 }

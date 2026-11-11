@@ -82,8 +82,8 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 func TestSidebarDocumentUsageIsGoSyntax(t *testing.T) {
 	for _, extended := range []bool{false, true} {
 		d := &sidebarExample{}
-		o := sidebarOptions(d, extended)
-		source := "package example\nfunc view(c *ui.Context) {\n" + sidebarCode(o, 260) + "\n}"
+		nodes, o := sidebarNodesAndOptions(d, extended)
+		source := "package example\nfunc view(c *ui.Context) {\n" + sidebarCode(nodes, o, 260) + "\n}"
 		if _, err := parser.ParseFile(token.NewFileSet(), "sidebar-example.go", source, 0); err != nil {
 			t.Fatal(err)
 		}

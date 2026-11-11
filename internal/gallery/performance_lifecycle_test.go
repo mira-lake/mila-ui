@@ -9,7 +9,7 @@ import (
 )
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
-	routes := []string{"#components", "#components?q=保持", "#components/textarea-fixed", "#components/status-indicator", "#components/task-checklist", "#components/sidebar", "#components/sidebar-icons"}
+	routes := []string{"#components", "#components?q=保持", "#components/textarea-fixed", "#components/status-indicator", "#components/task-checklist", "#components/sidebar-navigation", "#components/sidebar-icons"}
 	for _, id := range append(append(append([]string{}, checkboxIDs...), switchIDs...), selectIDs...) {
 		routes = append(routes, "#components/"+id)
 	}
@@ -19,7 +19,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range append(append(append([]string{}, linkIDs...), breadcrumbIDs...), tabsIDs...) {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, id := range append(append([]string{}, stepperIDs...), navigationMenuIDs...) {
+	for _, id := range append(append([]string{}, stepperIDs...), sidebarTreeIDs...) {
 		routes = append(routes, "#components/"+id)
 	}
 	for _, route := range routes {

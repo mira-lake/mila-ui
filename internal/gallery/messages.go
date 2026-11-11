@@ -49,6 +49,7 @@ var navigationMessageKeys = map[string]string{
 	"导航菜单":         "navNavigationMenu",
 	"步骤条":          "navSteppers",
 	"导航":           "navNavigation",
+	"侧边栏":          "navSidebars",
 	"分组侧栏":         "navSidebars",
 	"排版":           "navTypography",
 	"数据展示":         "navData",

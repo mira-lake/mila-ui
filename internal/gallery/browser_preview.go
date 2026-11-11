@@ -43,8 +43,8 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
-	if index := navigationMenuIndex(e.ID); index >= 0 {
-		renderNavigationMenu(c, index, &s.NavigationMenus.Previews[index], true)
+	if index := sidebarTreeIndex(e.ID); index >= 0 {
+		renderSidebarTree(c, index, &s.Sidebar.Previews[index], true)
 		return
 	}
 	if index := stepperIndex(e.ID); index >= 0 {
@@ -153,10 +153,18 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 				selected = &b.PreviewSidebarIconID
 				first, second = sidebarIcons[0], sidebarIcons[1]
 			}
-			mila.Sidebar(c, selected, mila.SidebarOptions{
-				Label: "侧栏预览",
-				Items: []mila.SidebarEntry{{ID: "overview", Label: "概览", Icon: first}, {ID: "components", Label: "组件", Icon: second}},
-			}).FillWidth().Height(152)
+			if *selected == "" {
+				*selected = "overview"
+			}
+			mila.Sidebar(c, []mila.SidebarNode{
+				{ID: "overview", Label: "概览", Icon: first},
+				{ID: "components", Label: "组件", Icon: second},
+			}, mila.SidebarOptions{
+				Label:         "侧栏预览",
+				SelectedID:    *selected,
+				SelectOnFocus: true,
+				OnSelect:      func(id string) { *selected = id },
+			}).Background(c.Theme().Background).Padding(12).FillWidth().Height(152)
 		}
 	})
 }

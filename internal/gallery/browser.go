@@ -17,7 +17,6 @@ type browserState struct {
 	SearchExpanded                                          map[string]*bool
 	SearchDisclosureQuery                                   string
 	NavigationSelected                                      string
-	NavigationRoute                                         string
 	CatalogScroll, InfoScroll                               ui.ScrollState
 	InfoOpen                                                bool
 	NavigationOpen                                          bool
@@ -292,7 +291,7 @@ func (s *State) browserView(c *ui.Context) {
 		})
 		ui.Row(c).Width(workspaceWidth).Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
 			if !narrow {
-				s.browserSidebar(c).Width(navigationWidth).HeightPercent(100).TrackScroll(&s.NavScroll).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5))
+				s.browserSidebar(c).Width(navigationWidth).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(c.Theme().Border.Alpha(.5))
 			}
 			available := workspaceWidth
 			if !narrow {
@@ -346,7 +345,7 @@ func (s *State) browserView(c *ui.Context) {
 				s.browserSearch(c)
 				// Surface header, body padding, field, gap and panel borders.
 				navigationHeight := max(float32(0), h-44-40-mila.Medium.Height()-mila.SpaceControl-2)
-				s.browserSidebar(c).FillWidth().Height(navigationHeight).TrackScroll(&s.NavScroll)
+				s.browserSidebar(c).FillWidth().Height(navigationHeight)
 			}, nil, nil)
 		}
 		if !wide {
@@ -440,32 +439,40 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	if s.Mode == "" {
 		target = catalogEntry(s.Page).ID
 	}
-	// Sync only when the route changes. A native choice must survive the next
-	// frame long enough for Sidebar's Changed/OnChange dispatch.
-	if target != b.NavigationRoute {
-		b.NavigationSelected, b.NavigationRoute = target, target
-	}
-	var groups []mila.SidebarGroup
+	b.NavigationSelected = target
+
+	nodes := []mila.SidebarNode{{ID: "catalog-overview", Label: galleryText(c.Locale(), "shellAll")}}
 	for _, group := range browserGroups {
 		entries := browserMatches(s.Query, group)
 		if len(entries) == 0 && s.Query != "" {
 			continue
 		}
-		g := mila.SidebarGroup{ID: group, Label: navigationText(c.Locale(), group), Open: s.browserGroupOpen(group)}
+		g := mila.SidebarNode{
+			ID:       group,
+			Label:    navigationText(c.Locale(), group),
+			Section:  true,
+			Open:     s.browserGroupOpen(group),
+			Children: []mila.SidebarNode{},
+		}
 		if len(entries) == 0 {
 			g.Label = galleryText(c.Locale(), "emptyGroup", map[string]any{"group": g.Label})
+			g.Fixed = true
 			g.Open = nil
-		}
-		if s.Query != "" {
+		} else if s.Query != "" {
 			g.Open = searchOpen(group)
 		}
 		if group == pendingGroup {
 			for _, e := range entries {
-				g.Entries = append(g.Entries, mila.SidebarEntry{ID: e.ID, Label: sidebarName(c.Locale(), e)})
+				g.Children = append(g.Children, mila.SidebarNode{ID: e.ID, Label: sidebarName(c.Locale(), e)})
 			}
 		} else {
 			for _, module := range navigationModules[group] {
-				child := mila.SidebarGroup{ID: module, Label: navigationText(c.Locale(), module), Open: s.browserModuleOpen(group, module)}
+				child := mila.SidebarNode{
+					ID:      group + "/" + module,
+					Label:   navigationText(c.Locale(), module),
+					Section: true,
+					Open:    s.browserModuleOpen(group, module),
+				}
 				switch module {
 				case "步骤条":
 					child.Icon = icons.ListOrdered()
@@ -487,7 +494,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 					child.Icon = icons.SquareCheck()
 				case "按钮":
 					child.Icon = sidebarIcons[1]
-				case "分组侧栏":
+				case "侧边栏":
 					child.Icon = sidebarHeadingIcon
 				case "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入":
 					child.Icon = sidebarIcons[2]
@@ -497,31 +504,32 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				}
 				for _, e := range entries {
 					if e.NavigationModule == module {
-						child.Entries = append(child.Entries, mila.SidebarEntry{ID: e.ID, Label: sidebarName(c.Locale(), e)})
+						child.Children = append(child.Children, mila.SidebarNode{ID: e.ID, Label: sidebarName(c.Locale(), e)})
 					}
 				}
-				if len(child.Entries) > 0 {
-					g.Groups = append(g.Groups, child)
+				if len(child.Children) > 0 {
+					g.Children = append(g.Children, child)
 				}
 			}
 		}
-		groups = append(groups, g)
+		nodes = append(nodes, g)
 	}
 	c.Key("component-sidebar")
-	return mila.Sidebar(c, &b.NavigationSelected, mila.SidebarOptions{
-		Label:  galleryText(c.Locale(), "shellBrowse"),
-		Items:  []mila.SidebarEntry{{ID: "catalog-overview", Label: galleryText(c.Locale(), "shellAll")}},
-		Groups: groups,
-		Select: func(id string) {
+	return mila.Sidebar(c, nodes, mila.SidebarOptions{
+		Label:         galleryText(c.Locale(), "shellBrowse"),
+		SelectedID:    target,
+		SelectOnFocus: true,
+		Scroll:        &s.NavScroll,
+		OnSelect: func(id string) {
+			b.NavigationSelected = id
 			if id == "catalog-overview" {
 				s.browserNavigate(-1, "")
 			} else if entry, ok := LookupCatalogID(id); ok {
 				s.browserNavigate(entry.Index, "~")
 			}
 		},
-	})
+	}).Background(c.Theme().Background).Padding(20, 12)
 }
-
 func (s *State) browserCatalog(c *ui.Context, width float32) {
 	matches := browserMatches(s.Query, s.Category)
 	title := navigationText(c.Locale(), s.Category)

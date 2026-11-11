@@ -1016,31 +1016,31 @@
   "@sidebarSections11": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
-  "sidebarSections12": "在当前可见的条目之间选择。",
+  "sidebarSections12": "在可见分支与条目之间移动焦点；开启 SelectOnFocus 时在叶子目的地间直接切换。",
   "@sidebarSections12": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
-  "sidebarSections13": "选择第一个或最后一个可见条目。",
+  "sidebarSections13": "跳到第一个或最后一个可见项。",
   "@sidebarSections13": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
-  "sidebarSections14": "分组标题的键盘展开能力沿当前 MyGo 实现；这里不另造键盘系统。",
+  "sidebarSections14": "展开或收起分组／分支，并在父级与子项之间移动焦点。",
   "@sidebarSections14": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
-  "sidebarSections15": "当前条目的稳定 ID；宿主持有并持续复用。",
+  "sidebarSections15": "可选策略：开启后键盘焦点移至可用叶子时立即触发 OnSelect；关闭时仅在 Enter／Space 或点击时导航。",
   "@sidebarSections15": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
-  "sidebarSections16": "ID、Label 与可选装饰 Icon；条目 ID 在整栏唯一。",
+  "sidebarSections16": "递归节点切片：Children 为 nil 表示叶子目的地，非 nil 表示分支或分组（Section: true 为分组标题，Fixed: true 为固定展开）。",
   "@sidebarSections16": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
-  "sidebarSections17": "ID、Label、Entries、嵌套 Groups 与可选标题 Icon；各层 Open 指向宿主开关，nil 表示始终展开。",
+  "sidebarSections17": "40 DIP 全宽导航行样式入口，统一悬停、当前选中与键盘焦点环。",
   "@sidebarSections17": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
-  "sidebarSections18": "Label 提供可访问名称，Items 与 Groups 提供目的地；Select 接收新选择的 ID。",
+  "sidebarSections18": "Label、SelectedID、OnSelect、Accordion、SelectOnFocus、Scroll 与可选 Header／Footer／Trailing 槽位。",
   "@sidebarSections18": {
     "description": "internal/gallery/sidebar.go · sidebarSections; keep API identifiers unchanged."
   },
@@ -1336,7 +1336,7 @@
   "@navNavigation": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
-  "navSidebars": "分组侧栏",
+  "navSidebars": "侧边栏",
   "@navSidebars": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
   },
@@ -3381,7 +3381,7 @@
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
   },
   "navNavigationMenu": "导航菜单",
-  "navDemoLabel": "导航菜单",
+  "navDemoLabel": "侧边栏导航",
   "navDemoUsage": "用法与交互",
   "navDemoIntent": "本地模拟意图",
   "navDemoDisabled": "禁用此导航",

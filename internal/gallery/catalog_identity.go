@@ -38,6 +38,7 @@ var navigationEnglishNames = map[string]string{
 	"导航菜单":         "Navigation Menu",
 	"步骤条":          "Stepper",
 	"导航":           "Navigation",
+	"侧边栏":          "Sidebar",
 	"分组侧栏":         "Sidebar",
 	"排版":           "Typography",
 	"数据展示":         "Data Display",
