@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := linkIndex(e.ID); index >= 0 {
+		renderLink(c, index, &s.Links.Previews[index])
+		return
+	}
 	if index := menuIndex(e.ID); index >= 0 {
 		renderMenu(c, index, &s.Menus.Previews[index])
 		return

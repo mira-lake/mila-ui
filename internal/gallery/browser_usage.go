@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/link.md":     `mila.Link(c, "Project", "https://github.com/mira-lake/mila-ui", mila.LinkOptions{Underline: true})`,
 	"docs/menubar.md":  `mila.MenuBar(c, &model.OpenMenuID, menus, mila.MenuBarOptions{Label: "Application", OnAction: requestAction})`,
 	"docs/menu.md":     `mila.DropdownMenu(c, &model.Open, groups, mila.MenuOptions{Label: "Actions", OnAction: requestAction})`,
 	"docs/slider.md":   `mila.Slider(c, &model.Level, 0, 100, mila.SliderOptions{Label: "Level", Step: 10})`,

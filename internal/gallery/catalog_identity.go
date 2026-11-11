@@ -32,6 +32,7 @@ var navigationEnglishNames = map[string]string{
 	"选择控件":         "Choice",
 	"菜单":           "Menu",
 	"菜单栏":          "Menu Bar",
+	"链接":           "Link",
 	"导航":           "Navigation",
 	"分组侧栏":         "Sidebar",
 	"排版":           "Typography",

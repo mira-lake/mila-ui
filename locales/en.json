@@ -87,5 +87,9 @@
   "sliderNumberStepInvalid": "Enter a valid value from {min} to {max}, in steps of {step}.",
   "@sliderNumberStepInvalid": {
     "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
+  },
+  "linkExternal": "External link",
+  "@linkExternal": {
+    "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
   }
 }

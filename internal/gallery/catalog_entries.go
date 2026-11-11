@@ -219,4 +219,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("MenuBar-02", "Nested Menu Bar", menuCatalogEntry(12, "menubar-submenu")),
 	catalogIdentity("MenuBar-03", "Icon Menu Bar", menuCatalogEntry(13, "menubar-icons")),
 	catalogIdentity("MenuBar-04", "Stateful Menu Bar", menuCatalogEntry(14, "menubar-checks")),
+	catalogIdentity("Link-01", "Basic Link", linkCatalogEntry(0, "link-basic")),
+	catalogIdentity("Link-02", "Inline Link", linkCatalogEntry(1, "link-inline")),
+	catalogIdentity("Link-03", "Icon and External Link", linkCatalogEntry(2, "link-icons")),
 }

@@ -2787,5 +2787,73 @@
   "menuBarDelete": "删除…",
   "@menuBarDelete": {
     "description": "Application menu bar action; keep action ID unchanged."
+  },
+  "navLinks": "链接",
+  "@navLinks": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkLabel": "查看项目仓库",
+  "@linkLabel": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkInlineLabel": "项目使用说明",
+  "@linkInlineLabel": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkBefore": "使用组件前，可以先阅读",
+  "@linkBefore": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkAfter": "，了解用法与交互约定，再选择适合当前任务的形态。",
+  "@linkAfter": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkUsage": "用法与交互",
+  "@linkUsage": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkDisabled": "禁用当前示例",
+  "@linkDisabled": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkUnderline": "始终显示下划线",
+  "@linkUnderline": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkExternal": "显示外链标记",
+  "@linkExternal": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkContractTitle": "导航与交互",
+  "@linkContractTitle": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "linkContract": "点击或按 Tab 聚焦后按 Enter 打开真实项目仓库；空格保留原生滚动语义。禁用或没有目标时不导航。正文链接随段落换行，各行都可点击；图标款用于独立链接，外链标记只说明资源在应用外部，具体打开方式由宿主决定。关闭“始终显示下划线”后，悬浮时仍显示原生下划线。",
+  "@linkContract": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "catalog_link_basic_name": "基础链接",
+  "@catalog_link_basic_name": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "catalog_link_basic_purpose": "以轻量文字跳转到目标，统一悬浮、焦点、禁用及下划线状态。",
+  "@catalog_link_basic_purpose": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "catalog_link_inline_name": "正文链接",
+  "@catalog_link_inline_name": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "catalog_link_inline_purpose": "将链接放入真实段落，在窄宽度下随文字自然换行。",
+  "@catalog_link_inline_purpose": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "catalog_link_icons_name": "图标与外链",
+  "@catalog_link_icons_name": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "catalog_link_icons_purpose": "前置图标辅助识别，末端外链标记说明资源位于当前应用之外。",
+  "@catalog_link_icons_purpose": {
+    "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
   }
 }

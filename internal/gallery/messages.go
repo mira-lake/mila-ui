@@ -43,6 +43,7 @@ var navigationMessageKeys = map[string]string{
 	"选择控件":         "navChoices",
 	"菜单":           "navMenus",
 	"菜单栏":          "navMenubars",
+	"链接":           "navLinks",
 	"导航":           "navNavigation",
 	"分组侧栏":         "navSidebars",
 	"排版":           "navTypography",

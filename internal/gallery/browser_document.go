@@ -207,13 +207,23 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 	})
 }
 
-func (s *State) documentLink(c *ui.Context, entry CatalogEntry) {
-	service := c.Services()
+// Keep only the current version/document target. Locale and pointer frames do
+// not rebuild this invariant URL; navigation/version changes invalidate it.
+func (s *State) documentTarget(entry CatalogEntry) string {
 	ref := s.PreviewCommit
 	if ref == "" {
 		ref = "main"
 	}
-	action(c, "document-source", galleryText(c.Locale(), "documentLink01"), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() {
-		service.OpenURL("https://github.com/mira-lake/mila-ui/blob/" + ref + "/" + entry.Doc)
-	})
+	b := &s.Browser
+	if b.DocumentSourceURL == "" || b.DocumentSourceRef != ref || b.DocumentSourceDoc != entry.Doc {
+		b.DocumentSourceRef, b.DocumentSourceDoc = ref, entry.Doc
+		b.DocumentSourceURL = "https://github.com/mira-lake/mila-ui/blob/" + ref + "/" + entry.Doc
+	}
+	return b.DocumentSourceURL
+}
+
+func (s *State) documentLink(c *ui.Context, entry CatalogEntry) {
+	c.Key("document-source")
+	mila.Link(c, galleryText(c.Locale(), "documentLink01"), s.documentTarget(entry),
+		mila.LinkOptions{Underline: true, External: true})
 }

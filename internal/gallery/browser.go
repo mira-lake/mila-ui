@@ -11,28 +11,29 @@ import (
 )
 
 type browserState struct {
-	CatalogBuilt, DetailBuilt bool
-	Expanded                  map[string]*bool
-	SearchExpanded            map[string]*bool
-	SearchDisclosureQuery     string
-	NavigationSelected        string
-	NavigationRoute           string
-	CatalogScroll, InfoScroll ui.ScrollState
-	InfoOpen                  bool
-	NavigationOpen            bool
-	PreviewCount              int
-	PreviewDraft              string
-	PreviewChecked            bool
-	PreviewSegment            int
-	PreviewSidebarID          string
-	PreviewSidebarIconID      string
-	Images                    map[int]ui.ImageSource
-	ImageDark                 bool
-	History                   []string
-	HistoryAt                 int
-	Navigate                  func(string, bool)
-	Go                        func(int)
-	Documents                 map[int]*documentState
+	DocumentSourceRef, DocumentSourceDoc, DocumentSourceURL string
+	CatalogBuilt, DetailBuilt                               bool
+	Expanded                                                map[string]*bool
+	SearchExpanded                                          map[string]*bool
+	SearchDisclosureQuery                                   string
+	NavigationSelected                                      string
+	NavigationRoute                                         string
+	CatalogScroll, InfoScroll                               ui.ScrollState
+	InfoOpen                                                bool
+	NavigationOpen                                          bool
+	PreviewCount                                            int
+	PreviewDraft                                            string
+	PreviewChecked                                          bool
+	PreviewSegment                                          int
+	PreviewSidebarID                                        string
+	PreviewSidebarIconID                                    string
+	Images                                                  map[int]ui.ImageSource
+	ImageDark                                               bool
+	History                                                 []string
+	HistoryAt                                               int
+	Navigate                                                func(string, bool)
+	Go                                                      func(int)
+	Documents                                               map[int]*documentState
 }
 
 // BrowserLocation is a stable fragment; page indices retain their CLI meaning.
@@ -466,6 +467,8 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 			for _, module := range navigationModules[group] {
 				child := mila.SidebarGroup{ID: module, Label: navigationText(c.Locale(), module), Open: s.browserModuleOpen(group, module)}
 				switch module {
+				case "链接":
+					child.Icon = icons.Link()
 				case "菜单", "菜单栏":
 					child.Icon = icons.Menu()
 				case "滑块":

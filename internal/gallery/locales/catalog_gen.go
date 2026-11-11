@@ -5537,3 +5537,139 @@ func MenuBarDelete() string { return In(i18n.Locale()).MenuBarDelete() }
 func (msgs Messages) MenuBarDelete() string {
 	return Catalog.Format(msgs.locale, "menuBarDelete", nil)
 }
+
+// NavLinks returns a localized message.
+func NavLinks() string { return In(i18n.Locale()).NavLinks() }
+
+// NavLinks returns a localized message.
+func (msgs Messages) NavLinks() string {
+	return Catalog.Format(msgs.locale, "navLinks", nil)
+}
+
+// LinkLabel returns a localized message.
+func LinkLabel() string { return In(i18n.Locale()).LinkLabel() }
+
+// LinkLabel returns a localized message.
+func (msgs Messages) LinkLabel() string {
+	return Catalog.Format(msgs.locale, "linkLabel", nil)
+}
+
+// LinkInlineLabel returns a localized message.
+func LinkInlineLabel() string { return In(i18n.Locale()).LinkInlineLabel() }
+
+// LinkInlineLabel returns a localized message.
+func (msgs Messages) LinkInlineLabel() string {
+	return Catalog.Format(msgs.locale, "linkInlineLabel", nil)
+}
+
+// LinkBefore returns a localized message.
+func LinkBefore() string { return In(i18n.Locale()).LinkBefore() }
+
+// LinkBefore returns a localized message.
+func (msgs Messages) LinkBefore() string {
+	return Catalog.Format(msgs.locale, "linkBefore", nil)
+}
+
+// LinkAfter returns a localized message.
+func LinkAfter() string { return In(i18n.Locale()).LinkAfter() }
+
+// LinkAfter returns a localized message.
+func (msgs Messages) LinkAfter() string {
+	return Catalog.Format(msgs.locale, "linkAfter", nil)
+}
+
+// LinkUsage returns a localized message.
+func LinkUsage() string { return In(i18n.Locale()).LinkUsage() }
+
+// LinkUsage returns a localized message.
+func (msgs Messages) LinkUsage() string {
+	return Catalog.Format(msgs.locale, "linkUsage", nil)
+}
+
+// LinkDisabled returns a localized message.
+func LinkDisabled() string { return In(i18n.Locale()).LinkDisabled() }
+
+// LinkDisabled returns a localized message.
+func (msgs Messages) LinkDisabled() string {
+	return Catalog.Format(msgs.locale, "linkDisabled", nil)
+}
+
+// LinkUnderline returns a localized message.
+func LinkUnderline() string { return In(i18n.Locale()).LinkUnderline() }
+
+// LinkUnderline returns a localized message.
+func (msgs Messages) LinkUnderline() string {
+	return Catalog.Format(msgs.locale, "linkUnderline", nil)
+}
+
+// LinkExternal returns a localized message.
+func LinkExternal() string { return In(i18n.Locale()).LinkExternal() }
+
+// LinkExternal returns a localized message.
+func (msgs Messages) LinkExternal() string {
+	return Catalog.Format(msgs.locale, "linkExternal", nil)
+}
+
+// LinkContractTitle returns a localized message.
+func LinkContractTitle() string { return In(i18n.Locale()).LinkContractTitle() }
+
+// LinkContractTitle returns a localized message.
+func (msgs Messages) LinkContractTitle() string {
+	return Catalog.Format(msgs.locale, "linkContractTitle", nil)
+}
+
+// LinkContract returns a localized message.
+func LinkContract() string { return In(i18n.Locale()).LinkContract() }
+
+// LinkContract returns a localized message.
+func (msgs Messages) LinkContract() string {
+	return Catalog.Format(msgs.locale, "linkContract", nil)
+}
+
+// CatalogLinkBasicName returns a localized message.
+func CatalogLinkBasicName() string { return In(i18n.Locale()).CatalogLinkBasicName() }
+
+// CatalogLinkBasicName returns a localized message.
+func (msgs Messages) CatalogLinkBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_link_basic_name", nil)
+}
+
+// CatalogLinkBasicPurpose returns a localized message.
+func CatalogLinkBasicPurpose() string { return In(i18n.Locale()).CatalogLinkBasicPurpose() }
+
+// CatalogLinkBasicPurpose returns a localized message.
+func (msgs Messages) CatalogLinkBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_link_basic_purpose", nil)
+}
+
+// CatalogLinkInlineName returns a localized message.
+func CatalogLinkInlineName() string { return In(i18n.Locale()).CatalogLinkInlineName() }
+
+// CatalogLinkInlineName returns a localized message.
+func (msgs Messages) CatalogLinkInlineName() string {
+	return Catalog.Format(msgs.locale, "catalog_link_inline_name", nil)
+}
+
+// CatalogLinkInlinePurpose returns a localized message.
+func CatalogLinkInlinePurpose() string { return In(i18n.Locale()).CatalogLinkInlinePurpose() }
+
+// CatalogLinkInlinePurpose returns a localized message.
+func (msgs Messages) CatalogLinkInlinePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_link_inline_purpose", nil)
+}
+
+// CatalogLinkIconsName returns a localized message.
+func CatalogLinkIconsName() string { return In(i18n.Locale()).CatalogLinkIconsName() }
+
+// CatalogLinkIconsName returns a localized message.
+func (msgs Messages) CatalogLinkIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_link_icons_name", nil)
+}
+
+// CatalogLinkIconsPurpose returns a localized message.
+func CatalogLinkIconsPurpose() string { return In(i18n.Locale()).CatalogLinkIconsPurpose() }
+
+// CatalogLinkIconsPurpose returns a localized message.
+func (msgs Messages) CatalogLinkIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_link_icons_purpose", nil)
+}

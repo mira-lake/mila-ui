@@ -13,6 +13,9 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range append(append([]string{}, sliderIDs...), menuIDs...) {
 		routes = append(routes, "#components/"+id)
 	}
+	for _, id := range linkIDs {
+		routes = append(routes, "#components/"+id)
+	}
 	for _, route := range routes {
 		t.Run(route, func(t *testing.T) {
 			s := New()
