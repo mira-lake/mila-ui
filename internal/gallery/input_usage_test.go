@@ -125,7 +125,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + sidebarFormCode(6, &sessionDemo, "zh-Hans") + `
 		}, 420, 680)
-		if err := tt.Click("对象菜单 · 侧栏组件与交互设计"); err != nil {
+		if err := tt.RightClick("侧栏组件与交互设计"); err != nil {
 			t.Fatal(err)
 		}
 		if err := tt.Click("重命名"); err != nil {
