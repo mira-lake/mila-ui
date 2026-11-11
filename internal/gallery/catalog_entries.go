@@ -215,4 +215,8 @@ var catalogEntries = []CatalogEntry{
 	menuCatalogEntry(8, "menu-session"),
 	menuCatalogEntry(9, "menu-context"),
 	menuCatalogEntry(10, "menu-session-context"),
+	menuCatalogEntry(11, "menubar-basic"),
+	menuCatalogEntry(12, "menubar-submenu"),
+	menuCatalogEntry(13, "menubar-icons"),
+	menuCatalogEntry(14, "menubar-checks"),
 }

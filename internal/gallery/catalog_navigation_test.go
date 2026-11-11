@@ -25,7 +25,7 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	if len(seen) != PageCount() {
 		t.Fatal("navigation lost an existing example")
 	}
-	entries := browserMatches("导航", "基础控件")
+	entries := browserMatches("分组侧栏", "基础控件")
 	if len(entries) != 2 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[0].Legacy || entries[1].Legacy {
 		t.Fatal("the two sidebar forms are missing from foundation navigation")
 	}

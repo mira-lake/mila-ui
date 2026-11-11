@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/icons/brands"
 )
 
-var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placement", "menu-style", "menu-scroll", "menu-decoration", "menu-submenu", "menu-session", "menu-context", "menu-session-context"}
+var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placement", "menu-style", "menu-scroll", "menu-decoration", "menu-submenu", "menu-session", "menu-context", "menu-session-context", "menubar-basic", "menubar-submenu", "menubar-icons", "menubar-checks"}
 var menuPlacements = []string{"below-start", "below-end", "above-start", "above-end", "after", "before"}
 
 func menuIndex(id string) int { return slices.Index(menuIDs, id) }
@@ -20,12 +20,12 @@ func menuIndex(id string) int { return slices.Index(menuIDs, id) }
 type menuDemo struct {
 	code                                             exampleCodeCache[menuCodeKey]
 	Open, Disabled, Checked, Custom, Tall, ShowHints bool
-	Placement, Last                                  string
+	Placement, Last, BarOpen                         string
 	Object                                           mila.ObjectMenuState
 	Rows                                             [2]mila.ObjectMenuState
 	Current                                          string
 }
-type menuFamily struct{ Forms, Previews [11]menuDemo }
+type menuFamily struct{ Forms, Previews [15]menuDemo }
 
 func newMenuFamily() menuFamily {
 	var f menuFamily
@@ -115,6 +115,10 @@ func menuBindHints(c *ui.Context, entries []mila.MenuGroup, invoke func(string))
 	}
 }
 func renderMenu(c *ui.Context, index int, d *menuDemo) {
+	if index >= 11 {
+		renderMenuBar(c, index, d)
+		return
+	}
 	if index == 9 {
 		renderContextMenu(c, d)
 		return
@@ -161,7 +165,7 @@ var menuIconNames = sync.OnceValue(func() map[*ui.SVG]string {
 		name string
 		get  func() *ui.SVG
 	}{
-		{"icons.Plus()", icons.Plus}, {"icons.Pencil()", icons.Pencil}, {"icons.Download()", icons.Download}, {"icons.Trash2()", icons.Trash2}, {"icons.Settings()", icons.Settings}, {"icons.Info()", icons.Info}, {"icons.Lock()", icons.Lock}, {"icons.Folder()", icons.Folder}, {"icons.FolderOpen()", icons.FolderOpen}, {"icons.Pin()", icons.Pin}, {"icons.Smile()", icons.Smile}, {"icons.GitBranch()", icons.GitBranch}, {"icons.SlidersHorizontal()", icons.SlidersHorizontal}, {"icons.ListOrdered()", icons.ListOrdered}, {"icons.RotateCcw()", icons.RotateCcw}, {"icons.Square()", icons.Square}, {"icons.Archive()", icons.Archive}, {"brands.OpenAI()", brands.OpenAI},
+		{"icons.Save()", icons.Save}, {"icons.Plus()", icons.Plus}, {"icons.Pencil()", icons.Pencil}, {"icons.Download()", icons.Download}, {"icons.Trash2()", icons.Trash2}, {"icons.Settings()", icons.Settings}, {"icons.Info()", icons.Info}, {"icons.Lock()", icons.Lock}, {"icons.Folder()", icons.Folder}, {"icons.FolderOpen()", icons.FolderOpen}, {"icons.Pin()", icons.Pin}, {"icons.Smile()", icons.Smile}, {"icons.GitBranch()", icons.GitBranch}, {"icons.SlidersHorizontal()", icons.SlidersHorizontal}, {"icons.ListOrdered()", icons.ListOrdered}, {"icons.RotateCcw()", icons.RotateCcw}, {"icons.Square()", icons.Square}, {"icons.Archive()", icons.Archive}, {"brands.OpenAI()", brands.OpenAI},
 	} {
 		names[x.get()] = x.name
 	}
@@ -219,6 +223,9 @@ func menuGroupsCode(b *strings.Builder, groups []mila.MenuGroup) {
 	b.WriteString("}")
 }
 func buildMenuCode(c *ui.Context, index int, d *menuDemo) string {
+	if index >= 11 {
+		return buildMenuBarCode(c, index, d)
+	}
 	if index == 9 {
 		return contextMenuCode(c, d)
 	}
@@ -245,6 +252,12 @@ func buildMenuCode(c *ui.Context, index int, d *menuDemo) string {
 func (s *State) menuSections(index int) []documentSection {
 	d := &s.Menus.Forms[index]
 	return []documentSection{{ID: "usage", Title: menuCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
+		var feedback func()
+		if d.Last != "" {
+			feedback = func() {
+				ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus).FontSize(mila.FontBody)
+			}
+		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: menuCopy(c.Locale(), "Usage"), Code: menuCode(c, index, d), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderMenu(c, index, d) })
 		}, Settings: func() {
@@ -270,13 +283,12 @@ func (s *State) menuSections(index int) []documentSection {
 					mila.Checkbox(c, &d.Tall, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Taller")})
 				}
 			})
-		}, Feedback: func() {
-			if d.Last != "" {
-				ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus).FontSize(mila.FontBody)
-			}
-		}})
+		}, Feedback: feedback})
 	}}, {ID: "contract", Title: menuCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
 		key := "Contract"
+		if index >= 11 {
+			key = "BarContract"
+		}
 		if index == 2 {
 			key = "HoverContract"
 		}
@@ -295,10 +307,17 @@ func (s *State) menuSections(index int) []documentSection {
 func menuCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	group, module := "基础控件", "菜单"
+	if index >= 11 {
+		module = "菜单栏"
+	}
 	if index == 8 || index == 10 {
 		group, module = "场景组合", "项目与会话导航"
 	}
-	return CatalogEntry{Index: 145 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Doc: "docs/menu.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	doc := "docs/menu.md"
+	if index >= 11 {
+		doc = "docs/menubar.md"
+	}
+	return CatalogEntry{Index: 145 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.menuSections(index) {
 				c.Key(section.ID)

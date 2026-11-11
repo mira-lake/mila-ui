@@ -5313,3 +5313,227 @@ func CatalogMenuSessionContextPurpose() string {
 func (msgs Messages) CatalogMenuSessionContextPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_menu_session_context_purpose", nil)
 }
+
+// MenuBarFile returns a localized message.
+func MenuBarFile() string { return In(i18n.Locale()).MenuBarFile() }
+
+// MenuBarFile returns a localized message.
+func (msgs Messages) MenuBarFile() string {
+	return Catalog.Format(msgs.locale, "menuBarFile", nil)
+}
+
+// MenuBarEdit returns a localized message.
+func MenuBarEdit() string { return In(i18n.Locale()).MenuBarEdit() }
+
+// MenuBarEdit returns a localized message.
+func (msgs Messages) MenuBarEdit() string {
+	return Catalog.Format(msgs.locale, "menuBarEdit", nil)
+}
+
+// MenuBarMore returns a localized message.
+func MenuBarMore() string { return In(i18n.Locale()).MenuBarMore() }
+
+// MenuBarMore returns a localized message.
+func (msgs Messages) MenuBarMore() string {
+	return Catalog.Format(msgs.locale, "menuBarMore", nil)
+}
+
+// MenuBarView returns a localized message.
+func MenuBarView() string { return In(i18n.Locale()).MenuBarView() }
+
+// MenuBarView returns a localized message.
+func (msgs Messages) MenuBarView() string {
+	return Catalog.Format(msgs.locale, "menuBarView", nil)
+}
+
+// MenuBarSync returns a localized message.
+func MenuBarSync() string { return In(i18n.Locale()).MenuBarSync() }
+
+// MenuBarSync returns a localized message.
+func (msgs Messages) MenuBarSync() string {
+	return Catalog.Format(msgs.locale, "menuBarSync", nil)
+}
+
+// MenuBarNew returns a localized message.
+func MenuBarNew() string { return In(i18n.Locale()).MenuBarNew() }
+
+// MenuBarNew returns a localized message.
+func (msgs Messages) MenuBarNew() string {
+	return Catalog.Format(msgs.locale, "menuBarNew", nil)
+}
+
+// MenuBarOpen returns a localized message.
+func MenuBarOpen() string { return In(i18n.Locale()).MenuBarOpen() }
+
+// MenuBarOpen returns a localized message.
+func (msgs Messages) MenuBarOpen() string {
+	return Catalog.Format(msgs.locale, "menuBarOpen", nil)
+}
+
+// MenuBarSave returns a localized message.
+func MenuBarSave() string { return In(i18n.Locale()).MenuBarSave() }
+
+// MenuBarSave returns a localized message.
+func (msgs Messages) MenuBarSave() string {
+	return Catalog.Format(msgs.locale, "menuBarSave", nil)
+}
+
+// MenuBarHelp returns a localized message.
+func MenuBarHelp() string { return In(i18n.Locale()).MenuBarHelp() }
+
+// MenuBarHelp returns a localized message.
+func (msgs Messages) MenuBarHelp() string {
+	return Catalog.Format(msgs.locale, "menuBarHelp", nil)
+}
+
+// MenuBarFind returns a localized message.
+func MenuBarFind() string { return In(i18n.Locale()).MenuBarFind() }
+
+// MenuBarFind returns a localized message.
+func (msgs Messages) MenuBarFind() string {
+	return Catalog.Format(msgs.locale, "menuBarFind", nil)
+}
+
+// MenuBarFindIn returns a localized message.
+func MenuBarFindIn() string { return In(i18n.Locale()).MenuBarFindIn() }
+
+// MenuBarFindIn returns a localized message.
+func (msgs Messages) MenuBarFindIn() string {
+	return Catalog.Format(msgs.locale, "menuBarFindIn", nil)
+}
+
+// MenuBarCurrent returns a localized message.
+func MenuBarCurrent() string { return In(i18n.Locale()).MenuBarCurrent() }
+
+// MenuBarCurrent returns a localized message.
+func (msgs Messages) MenuBarCurrent() string {
+	return Catalog.Format(msgs.locale, "menuBarCurrent", nil)
+}
+
+// MenuBarWorkspace returns a localized message.
+func MenuBarWorkspace() string { return In(i18n.Locale()).MenuBarWorkspace() }
+
+// MenuBarWorkspace returns a localized message.
+func (msgs Messages) MenuBarWorkspace() string {
+	return Catalog.Format(msgs.locale, "menuBarWorkspace", nil)
+}
+
+// MenuBarNext returns a localized message.
+func MenuBarNext() string { return In(i18n.Locale()).MenuBarNext() }
+
+// MenuBarNext returns a localized message.
+func (msgs Messages) MenuBarNext() string {
+	return Catalog.Format(msgs.locale, "menuBarNext", nil)
+}
+
+// MenuBarPrevious returns a localized message.
+func MenuBarPrevious() string { return In(i18n.Locale()).MenuBarPrevious() }
+
+// MenuBarPrevious returns a localized message.
+func (msgs Messages) MenuBarPrevious() string {
+	return Catalog.Format(msgs.locale, "menuBarPrevious", nil)
+}
+
+// MenuBarLabel returns a localized message.
+func MenuBarLabel() string { return In(i18n.Locale()).MenuBarLabel() }
+
+// MenuBarLabel returns a localized message.
+func (msgs Messages) MenuBarLabel() string {
+	return Catalog.Format(msgs.locale, "menuBarLabel", nil)
+}
+
+// MenuBarContract returns a localized message.
+func MenuBarContract() string { return In(i18n.Locale()).MenuBarContract() }
+
+// MenuBarContract returns a localized message.
+func (msgs Messages) MenuBarContract() string {
+	return Catalog.Format(msgs.locale, "menuBarContract", nil)
+}
+
+// CatalogMenubarBasicName returns a localized message.
+func CatalogMenubarBasicName() string { return In(i18n.Locale()).CatalogMenubarBasicName() }
+
+// CatalogMenubarBasicName returns a localized message.
+func (msgs Messages) CatalogMenubarBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_menubar_basic_name", nil)
+}
+
+// CatalogMenubarBasicPurpose returns a localized message.
+func CatalogMenubarBasicPurpose() string { return In(i18n.Locale()).CatalogMenubarBasicPurpose() }
+
+// CatalogMenubarBasicPurpose returns a localized message.
+func (msgs Messages) CatalogMenubarBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menubar_basic_purpose", nil)
+}
+
+// CatalogMenubarSubmenuName returns a localized message.
+func CatalogMenubarSubmenuName() string { return In(i18n.Locale()).CatalogMenubarSubmenuName() }
+
+// CatalogMenubarSubmenuName returns a localized message.
+func (msgs Messages) CatalogMenubarSubmenuName() string {
+	return Catalog.Format(msgs.locale, "catalog_menubar_submenu_name", nil)
+}
+
+// CatalogMenubarSubmenuPurpose returns a localized message.
+func CatalogMenubarSubmenuPurpose() string { return In(i18n.Locale()).CatalogMenubarSubmenuPurpose() }
+
+// CatalogMenubarSubmenuPurpose returns a localized message.
+func (msgs Messages) CatalogMenubarSubmenuPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menubar_submenu_purpose", nil)
+}
+
+// CatalogMenubarIconsName returns a localized message.
+func CatalogMenubarIconsName() string { return In(i18n.Locale()).CatalogMenubarIconsName() }
+
+// CatalogMenubarIconsName returns a localized message.
+func (msgs Messages) CatalogMenubarIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_menubar_icons_name", nil)
+}
+
+// CatalogMenubarIconsPurpose returns a localized message.
+func CatalogMenubarIconsPurpose() string { return In(i18n.Locale()).CatalogMenubarIconsPurpose() }
+
+// CatalogMenubarIconsPurpose returns a localized message.
+func (msgs Messages) CatalogMenubarIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menubar_icons_purpose", nil)
+}
+
+// CatalogMenubarChecksName returns a localized message.
+func CatalogMenubarChecksName() string { return In(i18n.Locale()).CatalogMenubarChecksName() }
+
+// CatalogMenubarChecksName returns a localized message.
+func (msgs Messages) CatalogMenubarChecksName() string {
+	return Catalog.Format(msgs.locale, "catalog_menubar_checks_name", nil)
+}
+
+// CatalogMenubarChecksPurpose returns a localized message.
+func CatalogMenubarChecksPurpose() string { return In(i18n.Locale()).CatalogMenubarChecksPurpose() }
+
+// CatalogMenubarChecksPurpose returns a localized message.
+func (msgs Messages) CatalogMenubarChecksPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menubar_checks_purpose", nil)
+}
+
+// NavMenubars returns a localized message.
+func NavMenubars() string { return In(i18n.Locale()).NavMenubars() }
+
+// NavMenubars returns a localized message.
+func (msgs Messages) NavMenubars() string {
+	return Catalog.Format(msgs.locale, "navMenubars", nil)
+}
+
+// MenuBarExport returns a localized message.
+func MenuBarExport() string { return In(i18n.Locale()).MenuBarExport() }
+
+// MenuBarExport returns a localized message.
+func (msgs Messages) MenuBarExport() string {
+	return Catalog.Format(msgs.locale, "menuBarExport", nil)
+}
+
+// MenuBarDelete returns a localized message.
+func MenuBarDelete() string { return In(i18n.Locale()).MenuBarDelete() }
+
+// MenuBarDelete returns a localized message.
+func (msgs Messages) MenuBarDelete() string {
+	return Catalog.Format(msgs.locale, "menuBarDelete", nil)
+}

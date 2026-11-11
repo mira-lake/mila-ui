@@ -68,6 +68,7 @@ func TestMenuCodeCacheTracksConfiguration(t *testing.T) {
 				tt.Frame()
 			}
 			key := d.code.key
+			d.BarOpen = "file"
 			d.Open = !d.Open
 			d.Checked = !d.Checked
 			d.Last = "new intent"

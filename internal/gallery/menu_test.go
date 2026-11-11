@@ -36,7 +36,7 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 			}
 			tt2 := ui.NewTester(func(c *ui.Context) {
 				code := menuCode(c, index, d)
-				if (index < 8 || index == 9) && !strings.Contains(code, "Disabled: true") {
+				if (index < 8 || index == 9 || index >= 11) && !strings.Contains(code, "Disabled: true") {
 					t.Fatal("usage disabled mismatch")
 				}
 				if (index == 8 || index == 10) && strings.Contains(code, "Hint: \"F2\"") {

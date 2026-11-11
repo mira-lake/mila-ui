@@ -2675,5 +2675,117 @@
   "catalog_menu_session_context_purpose": "会话行右键与更多按钮共用操作，保持原对象归属。",
   "@catalog_menu_session_context_purpose": {
     "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuBarFile": "文件",
+  "menuBarEdit": "编辑",
+  "menuBarMore": "更多",
+  "menuBarView": "视图",
+  "menuBarSync": "同步",
+  "menuBarNew": "新建文件",
+  "menuBarOpen": "打开文件夹",
+  "menuBarSave": "保存",
+  "menuBarHelp": "帮助",
+  "menuBarFind": "查找",
+  "menuBarFindIn": "查找范围",
+  "menuBarCurrent": "当前文件",
+  "menuBarWorkspace": "工作区",
+  "menuBarNext": "查找下一个",
+  "menuBarPrevious": "查找上一个",
+  "menuBarLabel": "应用菜单栏",
+  "menuBarContract": "菜单栏聚合当前窗口的操作。Tab 进入后，左右键在顶层菜单间移动；Enter、空格或上下键打开。展开时可滑过其他顶层菜单连续切换；根层左右键切换菜单，向右方向键优先打开当前子菜单，子菜单里的返回键仍返回父级。Escape 逐级关闭并返回触发项，外部点击关闭。快捷键提示对应本示例的真实作用域绑定；动作仅记录意图，不执行文件或会话操作。窄容器中菜单栏保持单行并可横向滚动。",
+  "catalog_menubar_basic_name": "基础菜单栏",
+  "catalog_menubar_basic_purpose": "将文件、编辑与更多操作汇集在一条菜单栏，支持点击、连续滑过切换和键盘操作。",
+  "catalog_menubar_submenu_name": "多级菜单栏",
+  "catalog_menubar_submenu_purpose": "展开编辑中的查找，再进入查找范围；多级子菜单沿用相同的分组与方向导航。",
+  "catalog_menubar_icons_name": "图标菜单栏",
+  "catalog_menubar_icons_purpose": "顶层和菜单项都可带图标，更多菜单中的删除项使用危险态强调。",
+  "catalog_menubar_checks_name": "状态菜单栏",
+  "catalog_menubar_checks_purpose": "在视图菜单中切换勾选设置，并展示不可用条目与禁用的顶层菜单。",
+  "navMenubars": "菜单栏",
+  "@menuBarFile": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarEdit": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarMore": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarView": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarSync": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarNew": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarOpen": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarSave": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarHelp": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarFind": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarFindIn": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarCurrent": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarWorkspace": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarNext": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarPrevious": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarLabel": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@menuBarContract": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@catalog_menubar_basic_name": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@catalog_menubar_basic_purpose": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@catalog_menubar_submenu_name": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@catalog_menubar_submenu_purpose": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@catalog_menubar_icons_name": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@catalog_menubar_icons_purpose": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@catalog_menubar_checks_name": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@catalog_menubar_checks_purpose": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "@navMenubars": {
+    "description": "In-window application menu bar example; keep API and action IDs unchanged."
+  },
+  "menuBarExport": "导出…",
+  "@menuBarExport": {
+    "description": "Application menu bar action; keep action ID unchanged."
+  },
+  "menuBarDelete": "删除…",
+  "@menuBarDelete": {
+    "description": "Application menu bar action; keep action ID unchanged."
   }
 }

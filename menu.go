@@ -91,6 +91,11 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) 
 }
 
 func buildMenuPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool) bool {
+	return buildMenuPopupNavigation(c, m, groups, o, button, nil)
+}
+
+// navigate only extends the root level; native submenus keep their own keys.
+func buildMenuPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool)) bool {
 	inside := false
 	m.Popup(func(panel ui.Element) {
 		width := menuPanelWidth(c, o.Width, menuHasChildren(groups))
@@ -101,8 +106,9 @@ func buildMenuPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOpt
 		panel.Label(o.Label)
 		inside = panel.Hovered()
 		menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
-		var build func([]MenuGroup)
-		build = func(groups []MenuGroup) {
+		rootSubmenu := false
+		var build func([]MenuGroup, bool)
+		build = func(groups []MenuGroup, root bool) {
 			shown := false
 			for _, group := range groups {
 				if len(group.Items) == 0 {
@@ -139,10 +145,17 @@ func buildMenuPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOpt
 						}
 						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0)
 						if len(entry.Children) > 0 {
+							if root && item.Highlighted() && !disabled {
+								rootSubmenu = true
+							}
 							m.Submenu(item, func(panel ui.Element) {
-								styleMenuPopup(c, panel, menuPanelWidth(c, o.Width, true), o.MaxHeight, o.Appearance)
+								width := menuPanelWidth(c, o.Width, true)
+								styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
+								// Equal edge anchors also permit native shifting when
+								// neither side of an offset parent has enough room.
+								panel.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(width)
 								inside = inside || panel.Hovered()
-								build(entry.Children)
+								build(entry.Children, false)
 							})
 						} else {
 							item.OnClick(func() {
@@ -161,7 +174,10 @@ func buildMenuPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOpt
 				})
 			}
 		}
-		build(groups)
+		build(groups, true)
+		if navigate != nil {
+			navigate(panel, rootSubmenu)
+		}
 	})
 	return inside
 }
