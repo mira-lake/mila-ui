@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := navigationMenuIndex(e.ID); index >= 0 {
+		renderNavigationMenu(c, index, &s.NavigationMenus.Previews[index], true)
+		return
+	}
 	if index := stepperIndex(e.ID); index >= 0 {
 		renderStepper(c, index, &s.Steppers.Previews[index])
 		return

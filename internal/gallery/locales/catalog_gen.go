@@ -6693,3 +6693,447 @@ func CatalogTaskPlanUpdatesPurpose() string { return In(i18n.Locale()).CatalogTa
 func (msgs Messages) CatalogTaskPlanUpdatesPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_task_plan_updates_purpose", nil)
 }
+
+// NavNavigationMenu returns a localized message.
+func NavNavigationMenu() string { return In(i18n.Locale()).NavNavigationMenu() }
+
+// NavNavigationMenu returns a localized message.
+func (msgs Messages) NavNavigationMenu() string {
+	return Catalog.Format(msgs.locale, "navNavigationMenu", nil)
+}
+
+// NavDemoLabel returns a localized message.
+func NavDemoLabel() string { return In(i18n.Locale()).NavDemoLabel() }
+
+// NavDemoLabel returns a localized message.
+func (msgs Messages) NavDemoLabel() string {
+	return Catalog.Format(msgs.locale, "navDemoLabel", nil)
+}
+
+// NavDemoUsage returns a localized message.
+func NavDemoUsage() string { return In(i18n.Locale()).NavDemoUsage() }
+
+// NavDemoUsage returns a localized message.
+func (msgs Messages) NavDemoUsage() string {
+	return Catalog.Format(msgs.locale, "navDemoUsage", nil)
+}
+
+// NavDemoIntent returns a localized message.
+func NavDemoIntent() string { return In(i18n.Locale()).NavDemoIntent() }
+
+// NavDemoIntent returns a localized message.
+func (msgs Messages) NavDemoIntent() string {
+	return Catalog.Format(msgs.locale, "navDemoIntent", nil)
+}
+
+// NavDemoDisabled returns a localized message.
+func NavDemoDisabled() string { return In(i18n.Locale()).NavDemoDisabled() }
+
+// NavDemoDisabled returns a localized message.
+func (msgs Messages) NavDemoDisabled() string {
+	return Catalog.Format(msgs.locale, "navDemoDisabled", nil)
+}
+
+// NavDemoContractTitle returns a localized message.
+func NavDemoContractTitle() string { return In(i18n.Locale()).NavDemoContractTitle() }
+
+// NavDemoContractTitle returns a localized message.
+func (msgs Messages) NavDemoContractTitle() string {
+	return Catalog.Format(msgs.locale, "navDemoContractTitle", nil)
+}
+
+// NavDemoContract returns a localized message.
+func NavDemoContract() string { return In(i18n.Locale()).NavDemoContract() }
+
+// NavDemoContract returns a localized message.
+func (msgs Messages) NavDemoContract() string {
+	return Catalog.Format(msgs.locale, "navDemoContract", nil)
+}
+
+// NavDemooverview returns a localized message.
+func NavDemooverview() string { return In(i18n.Locale()).NavDemooverview() }
+
+// NavDemooverview returns a localized message.
+func (msgs Messages) NavDemooverview() string {
+	return Catalog.Format(msgs.locale, "navDemooverview", nil)
+}
+
+// NavDemocomponents returns a localized message.
+func NavDemocomponents() string { return In(i18n.Locale()).NavDemocomponents() }
+
+// NavDemocomponents returns a localized message.
+func (msgs Messages) NavDemocomponents() string {
+	return Catalog.Format(msgs.locale, "navDemocomponents", nil)
+}
+
+// NavDemoactions returns a localized message.
+func NavDemoactions() string { return In(i18n.Locale()).NavDemoactions() }
+
+// NavDemoactions returns a localized message.
+func (msgs Messages) NavDemoactions() string {
+	return Catalog.Format(msgs.locale, "navDemoactions", nil)
+}
+
+// NavDemobuttons returns a localized message.
+func NavDemobuttons() string { return In(i18n.Locale()).NavDemobuttons() }
+
+// NavDemobuttons returns a localized message.
+func (msgs Messages) NavDemobuttons() string {
+	return Catalog.Format(msgs.locale, "navDemobuttons", nil)
+}
+
+// NavDemomenus returns a localized message.
+func NavDemomenus() string { return In(i18n.Locale()).NavDemomenus() }
+
+// NavDemomenus returns a localized message.
+func (msgs Messages) NavDemomenus() string {
+	return Catalog.Format(msgs.locale, "navDemomenus", nil)
+}
+
+// NavDemoinputs returns a localized message.
+func NavDemoinputs() string { return In(i18n.Locale()).NavDemoinputs() }
+
+// NavDemoinputs returns a localized message.
+func (msgs Messages) NavDemoinputs() string {
+	return Catalog.Format(msgs.locale, "navDemoinputs", nil)
+}
+
+// NavDemofields returns a localized message.
+func NavDemofields() string { return In(i18n.Locale()).NavDemofields() }
+
+// NavDemofields returns a localized message.
+func (msgs Messages) NavDemofields() string {
+	return Catalog.Format(msgs.locale, "navDemofields", nil)
+}
+
+// NavDemoselects returns a localized message.
+func NavDemoselects() string { return In(i18n.Locale()).NavDemoselects() }
+
+// NavDemoselects returns a localized message.
+func (msgs Messages) NavDemoselects() string {
+	return Catalog.Format(msgs.locale, "navDemoselects", nil)
+}
+
+// NavDemoresources returns a localized message.
+func NavDemoresources() string { return In(i18n.Locale()).NavDemoresources() }
+
+// NavDemoresources returns a localized message.
+func (msgs Messages) NavDemoresources() string {
+	return Catalog.Format(msgs.locale, "navDemoresources", nil)
+}
+
+// NavDemofiles returns a localized message.
+func NavDemofiles() string { return In(i18n.Locale()).NavDemofiles() }
+
+// NavDemofiles returns a localized message.
+func (msgs Messages) NavDemofiles() string {
+	return Catalog.Format(msgs.locale, "navDemofiles", nil)
+}
+
+// NavDemoarchive returns a localized message.
+func NavDemoarchive() string { return In(i18n.Locale()).NavDemoarchive() }
+
+// NavDemoarchive returns a localized message.
+func (msgs Messages) NavDemoarchive() string {
+	return Catalog.Format(msgs.locale, "navDemoarchive", nil)
+}
+
+// NavDemotrash returns a localized message.
+func NavDemotrash() string { return In(i18n.Locale()).NavDemotrash() }
+
+// NavDemotrash returns a localized message.
+func (msgs Messages) NavDemotrash() string {
+	return Catalog.Format(msgs.locale, "navDemotrash", nil)
+}
+
+// NavDemoResource returns a localized message.
+func NavDemoResource() string { return In(i18n.Locale()).NavDemoResource() }
+
+// NavDemoResource returns a localized message.
+func (msgs Messages) NavDemoResource() string {
+	return Catalog.Format(msgs.locale, "navDemoResource", nil)
+}
+
+// NavDemoNew returns a localized message.
+func NavDemoNew() string { return In(i18n.Locale()).NavDemoNew() }
+
+// NavDemoNew returns a localized message.
+func (msgs Messages) NavDemoNew() string {
+	return Catalog.Format(msgs.locale, "navDemoNew", nil)
+}
+
+// NavDemoUnread returns a localized message.
+func NavDemoUnread() string { return In(i18n.Locale()).NavDemoUnread() }
+
+// NavDemoUnread returns a localized message.
+func (msgs Messages) NavDemoUnread() string {
+	return Catalog.Format(msgs.locale, "navDemoUnread", nil)
+}
+
+// NavDemoRunning returns a localized message.
+func NavDemoRunning() string { return In(i18n.Locale()).NavDemoRunning() }
+
+// NavDemoRunning returns a localized message.
+func (msgs Messages) NavDemoRunning() string {
+	return Catalog.Format(msgs.locale, "navDemoRunning", nil)
+}
+
+// NavDemoprojectWorkbench returns a localized message.
+func NavDemoprojectWorkbench() string { return In(i18n.Locale()).NavDemoprojectWorkbench() }
+
+// NavDemoprojectWorkbench returns a localized message.
+func (msgs Messages) NavDemoprojectWorkbench() string {
+	return Catalog.Format(msgs.locale, "navDemoproject_workbench", nil)
+}
+
+// NavDemoprojectRuntime returns a localized message.
+func NavDemoprojectRuntime() string { return In(i18n.Locale()).NavDemoprojectRuntime() }
+
+// NavDemoprojectRuntime returns a localized message.
+func (msgs Messages) NavDemoprojectRuntime() string {
+	return Catalog.Format(msgs.locale, "navDemoproject_runtime", nil)
+}
+
+// NavDemoprojectEmpty returns a localized message.
+func NavDemoprojectEmpty() string { return In(i18n.Locale()).NavDemoprojectEmpty() }
+
+// NavDemoprojectEmpty returns a localized message.
+func (msgs Messages) NavDemoprojectEmpty() string {
+	return Catalog.Format(msgs.locale, "navDemoproject_empty", nil)
+}
+
+// NavDemosessionUi returns a localized message.
+func NavDemosessionUi() string { return In(i18n.Locale()).NavDemosessionUi() }
+
+// NavDemosessionUi returns a localized message.
+func (msgs Messages) NavDemosessionUi() string {
+	return Catalog.Format(msgs.locale, "navDemosession_ui", nil)
+}
+
+// NavDemosessionReview returns a localized message.
+func NavDemosessionReview() string { return In(i18n.Locale()).NavDemosessionReview() }
+
+// NavDemosessionReview returns a localized message.
+func (msgs Messages) NavDemosessionReview() string {
+	return Catalog.Format(msgs.locale, "navDemosession_review", nil)
+}
+
+// NavDemosessionPlan returns a localized message.
+func NavDemosessionPlan() string { return In(i18n.Locale()).NavDemosessionPlan() }
+
+// NavDemosessionPlan returns a localized message.
+func (msgs Messages) NavDemosessionPlan() string {
+	return Catalog.Format(msgs.locale, "navDemosession_plan", nil)
+}
+
+// NavDemosessionBuild returns a localized message.
+func NavDemosessionBuild() string { return In(i18n.Locale()).NavDemosessionBuild() }
+
+// NavDemosessionBuild returns a localized message.
+func (msgs Messages) NavDemosessionBuild() string {
+	return Catalog.Format(msgs.locale, "navDemosession_build", nil)
+}
+
+// NavDemosessionTests returns a localized message.
+func NavDemosessionTests() string { return In(i18n.Locale()).NavDemosessionTests() }
+
+// NavDemosessionTests returns a localized message.
+func (msgs Messages) NavDemosessionTests() string {
+	return Catalog.Format(msgs.locale, "navDemosession_tests", nil)
+}
+
+// NavDemoCreate returns a localized message.
+func NavDemoCreate() string { return In(i18n.Locale()).NavDemoCreate() }
+
+// NavDemoCreate returns a localized message.
+func (msgs Messages) NavDemoCreate() string {
+	return Catalog.Format(msgs.locale, "navDemoCreate", nil)
+}
+
+// NavDemoActions returns a localized message.
+func NavDemoActions() string { return In(i18n.Locale()).NavDemoActions() }
+
+// NavDemoActions returns a localized message.
+func (msgs Messages) NavDemoActions() string {
+	return Catalog.Format(msgs.locale, "navDemoActions", nil)
+}
+
+// NavDemoRename returns a localized message.
+func NavDemoRename() string { return In(i18n.Locale()).NavDemoRename() }
+
+// NavDemoRename returns a localized message.
+func (msgs Messages) NavDemoRename() string {
+	return Catalog.Format(msgs.locale, "navDemoRename", nil)
+}
+
+// NavDemoPin returns a localized message.
+func NavDemoPin() string { return In(i18n.Locale()).NavDemoPin() }
+
+// NavDemoPin returns a localized message.
+func (msgs Messages) NavDemoPin() string {
+	return Catalog.Format(msgs.locale, "navDemoPin", nil)
+}
+
+// NavDemoDelete returns a localized message.
+func NavDemoDelete() string { return In(i18n.Locale()).NavDemoDelete() }
+
+// NavDemoDelete returns a localized message.
+func (msgs Messages) NavDemoDelete() string {
+	return Catalog.Format(msgs.locale, "navDemoDelete", nil)
+}
+
+// NavDemoLocalSample returns a localized message.
+func NavDemoLocalSample() string { return In(i18n.Locale()).NavDemoLocalSample() }
+
+// NavDemoLocalSample returns a localized message.
+func (msgs Messages) NavDemoLocalSample() string {
+	return Catalog.Format(msgs.locale, "navDemoLocalSample", nil)
+}
+
+// NavDemoProjects returns a localized message.
+func NavDemoProjects() string { return In(i18n.Locale()).NavDemoProjects() }
+
+// NavDemoProjects returns a localized message.
+func (msgs Messages) NavDemoProjects() string {
+	return Catalog.Format(msgs.locale, "navDemoProjects", nil)
+}
+
+// NavDemoNewProject returns a localized message.
+func NavDemoNewProject() string { return In(i18n.Locale()).NavDemoNewProject() }
+
+// NavDemoNewProject returns a localized message.
+func (msgs Messages) NavDemoNewProject() string {
+	return Catalog.Format(msgs.locale, "navDemoNewProject", nil)
+}
+
+// NavDemoArchive returns a localized message.
+func NavDemoArchive() string { return In(i18n.Locale()).NavDemoArchive() }
+
+// NavDemoArchive returns a localized message.
+func (msgs Messages) NavDemoArchive() string {
+	return Catalog.Format(msgs.locale, "navDemoArchive", nil)
+}
+
+// NavDemoAccount returns a localized message.
+func NavDemoAccount() string { return In(i18n.Locale()).NavDemoAccount() }
+
+// NavDemoAccount returns a localized message.
+func (msgs Messages) NavDemoAccount() string {
+	return Catalog.Format(msgs.locale, "navDemoAccount", nil)
+}
+
+// CatalogNavigationNestedName returns a localized message.
+func CatalogNavigationNestedName() string { return In(i18n.Locale()).CatalogNavigationNestedName() }
+
+// CatalogNavigationNestedName returns a localized message.
+func (msgs Messages) CatalogNavigationNestedName() string {
+	return Catalog.Format(msgs.locale, "catalog_navigation_nested_name", nil)
+}
+
+// CatalogNavigationNestedPurpose returns a localized message.
+func CatalogNavigationNestedPurpose() string {
+	return In(i18n.Locale()).CatalogNavigationNestedPurpose()
+}
+
+// CatalogNavigationNestedPurpose returns a localized message.
+func (msgs Messages) CatalogNavigationNestedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_navigation_nested_purpose", nil)
+}
+
+// CatalogNavigationAccordionName returns a localized message.
+func CatalogNavigationAccordionName() string {
+	return In(i18n.Locale()).CatalogNavigationAccordionName()
+}
+
+// CatalogNavigationAccordionName returns a localized message.
+func (msgs Messages) CatalogNavigationAccordionName() string {
+	return Catalog.Format(msgs.locale, "catalog_navigation_accordion_name", nil)
+}
+
+// CatalogNavigationAccordionPurpose returns a localized message.
+func CatalogNavigationAccordionPurpose() string {
+	return In(i18n.Locale()).CatalogNavigationAccordionPurpose()
+}
+
+// CatalogNavigationAccordionPurpose returns a localized message.
+func (msgs Messages) CatalogNavigationAccordionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_navigation_accordion_purpose", nil)
+}
+
+// CatalogNavigationDecoratedName returns a localized message.
+func CatalogNavigationDecoratedName() string {
+	return In(i18n.Locale()).CatalogNavigationDecoratedName()
+}
+
+// CatalogNavigationDecoratedName returns a localized message.
+func (msgs Messages) CatalogNavigationDecoratedName() string {
+	return Catalog.Format(msgs.locale, "catalog_navigation_decorated_name", nil)
+}
+
+// CatalogNavigationDecoratedPurpose returns a localized message.
+func CatalogNavigationDecoratedPurpose() string {
+	return In(i18n.Locale()).CatalogNavigationDecoratedPurpose()
+}
+
+// CatalogNavigationDecoratedPurpose returns a localized message.
+func (msgs Messages) CatalogNavigationDecoratedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_navigation_decorated_purpose", nil)
+}
+
+// CatalogNavigationScrollName returns a localized message.
+func CatalogNavigationScrollName() string { return In(i18n.Locale()).CatalogNavigationScrollName() }
+
+// CatalogNavigationScrollName returns a localized message.
+func (msgs Messages) CatalogNavigationScrollName() string {
+	return Catalog.Format(msgs.locale, "catalog_navigation_scroll_name", nil)
+}
+
+// CatalogNavigationScrollPurpose returns a localized message.
+func CatalogNavigationScrollPurpose() string {
+	return In(i18n.Locale()).CatalogNavigationScrollPurpose()
+}
+
+// CatalogNavigationScrollPurpose returns a localized message.
+func (msgs Messages) CatalogNavigationScrollPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_navigation_scroll_purpose", nil)
+}
+
+// CatalogSessionSidebarName returns a localized message.
+func CatalogSessionSidebarName() string { return In(i18n.Locale()).CatalogSessionSidebarName() }
+
+// CatalogSessionSidebarName returns a localized message.
+func (msgs Messages) CatalogSessionSidebarName() string {
+	return Catalog.Format(msgs.locale, "catalog_session_sidebar_name", nil)
+}
+
+// CatalogSessionSidebarPurpose returns a localized message.
+func CatalogSessionSidebarPurpose() string { return In(i18n.Locale()).CatalogSessionSidebarPurpose() }
+
+// CatalogSessionSidebarPurpose returns a localized message.
+func (msgs Messages) CatalogSessionSidebarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_session_sidebar_purpose", nil)
+}
+
+// NavDemoConfirmDelete returns a localized message.
+func NavDemoConfirmDelete() string { return In(i18n.Locale()).NavDemoConfirmDelete() }
+
+// NavDemoConfirmDelete returns a localized message.
+func (msgs Messages) NavDemoConfirmDelete() string {
+	return Catalog.Format(msgs.locale, "navDemoConfirmDelete", nil)
+}
+
+// NavDemoCancel returns a localized message.
+func NavDemoCancel() string { return In(i18n.Locale()).NavDemoCancel() }
+
+// NavDemoCancel returns a localized message.
+func (msgs Messages) NavDemoCancel() string {
+	return Catalog.Format(msgs.locale, "navDemoCancel", nil)
+}
+
+// NavDemoUpdated returns a localized message.
+func NavDemoUpdated() string { return In(i18n.Locale()).NavDemoUpdated() }
+
+// NavDemoUpdated returns a localized message.
+func (msgs Messages) NavDemoUpdated() string {
+	return Catalog.Format(msgs.locale, "navDemoUpdated", nil)
+}

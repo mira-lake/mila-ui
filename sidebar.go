@@ -58,8 +58,8 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 	scanIcons(o.Groups)
 	item := func(entry SidebarEntry, level int, indent float32) {
 		c.Key(entry.ID)
-		row := ui.SidebarItem(c, entry.ID, nil, entry.Label).
-			Height(40).Padding(0, 8).FontSize(FontBody).Level(level).Tooltip(entry.Label)
+		row := StyleNavigationRow(c, ui.SidebarItem(c, entry.ID, nil, entry.Label), 0, *selected == entry.ID).
+			FontSize(FontBody).Level(level).Tooltip(entry.Label)
 		start := indent + 8
 		if level > 1 {
 			start += 8
