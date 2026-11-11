@@ -5187,3 +5187,129 @@ func CatalogMenuSessionPurpose() string { return In(i18n.Locale()).CatalogMenuSe
 func (msgs Messages) CatalogMenuSessionPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_menu_session_purpose", nil)
 }
+
+// MenuContextTarget returns a localized message.
+func MenuContextTarget() string { return In(i18n.Locale()).MenuContextTarget() }
+
+// MenuContextTarget returns a localized message.
+func (msgs Messages) MenuContextTarget() string {
+	return Catalog.Format(msgs.locale, "menuContextTarget", nil)
+}
+
+// MenuContextHint returns a localized message.
+func MenuContextHint() string { return In(i18n.Locale()).MenuContextHint() }
+
+// MenuContextHint returns a localized message.
+func (msgs Messages) MenuContextHint() string {
+	return Catalog.Format(msgs.locale, "menuContextHint", nil)
+}
+
+// MenuContextLabel returns a localized message.
+func MenuContextLabel() string { return In(i18n.Locale()).MenuContextLabel() }
+
+// MenuContextLabel returns a localized message.
+func (msgs Messages) MenuContextLabel() string {
+	return Catalog.Format(msgs.locale, "menuContextLabel", nil)
+}
+
+// MenuContextContract returns a localized message.
+func MenuContextContract() string { return In(i18n.Locale()).MenuContextContract() }
+
+// MenuContextContract returns a localized message.
+func (msgs Messages) MenuContextContract() string {
+	return Catalog.Format(msgs.locale, "menuContextContract", nil)
+}
+
+// MenuContextSessionContract returns a localized message.
+func MenuContextSessionContract() string { return In(i18n.Locale()).MenuContextSessionContract() }
+
+// MenuContextSessionContract returns a localized message.
+func (msgs Messages) MenuContextSessionContract() string {
+	return Catalog.Format(msgs.locale, "menuContextSessionContract", nil)
+}
+
+// MenuContextSessionDesign returns a localized message.
+func MenuContextSessionDesign() string { return In(i18n.Locale()).MenuContextSessionDesign() }
+
+// MenuContextSessionDesign returns a localized message.
+func (msgs Messages) MenuContextSessionDesign() string {
+	return Catalog.Format(msgs.locale, "menuContextSessionDesign", nil)
+}
+
+// MenuContextSessionRelease returns a localized message.
+func MenuContextSessionRelease() string { return In(i18n.Locale()).MenuContextSessionRelease() }
+
+// MenuContextSessionRelease returns a localized message.
+func (msgs Messages) MenuContextSessionRelease() string {
+	return Catalog.Format(msgs.locale, "menuContextSessionRelease", nil)
+}
+
+// MenuContextSessionList returns a localized message.
+func MenuContextSessionList() string { return In(i18n.Locale()).MenuContextSessionList() }
+
+// MenuContextSessionList returns a localized message.
+func (msgs Messages) MenuContextSessionList() string {
+	return Catalog.Format(msgs.locale, "menuContextSessionList", nil)
+}
+
+// MenuContextCurrent returns a localized message.
+func MenuContextCurrent(name string) string { return In(i18n.Locale()).MenuContextCurrent(name) }
+
+// MenuContextCurrent returns a localized message.
+func (msgs Messages) MenuContextCurrent(name string) string {
+	return Catalog.Format(msgs.locale, "menuContextCurrent", map[string]any{"name": name})
+}
+
+// MenuContextObjectIntent returns a localized message.
+func MenuContextObjectIntent(action string, name string) string {
+	return In(i18n.Locale()).MenuContextObjectIntent(action, name)
+}
+
+// MenuContextObjectIntent returns a localized message.
+func (msgs Messages) MenuContextObjectIntent(action string, name string) string {
+	return Catalog.Format(msgs.locale, "menuContextObjectIntent", map[string]any{"action": action, "name": name})
+}
+
+// MenuContextSessionActions returns a localized message.
+func MenuContextSessionActions(name string) string {
+	return In(i18n.Locale()).MenuContextSessionActions(name)
+}
+
+// MenuContextSessionActions returns a localized message.
+func (msgs Messages) MenuContextSessionActions(name string) string {
+	return Catalog.Format(msgs.locale, "menuContextSessionActions", map[string]any{"name": name})
+}
+
+// CatalogMenuContextName returns a localized message.
+func CatalogMenuContextName() string { return In(i18n.Locale()).CatalogMenuContextName() }
+
+// CatalogMenuContextName returns a localized message.
+func (msgs Messages) CatalogMenuContextName() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_context_name", nil)
+}
+
+// CatalogMenuContextPurpose returns a localized message.
+func CatalogMenuContextPurpose() string { return In(i18n.Locale()).CatalogMenuContextPurpose() }
+
+// CatalogMenuContextPurpose returns a localized message.
+func (msgs Messages) CatalogMenuContextPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_context_purpose", nil)
+}
+
+// CatalogMenuSessionContextName returns a localized message.
+func CatalogMenuSessionContextName() string { return In(i18n.Locale()).CatalogMenuSessionContextName() }
+
+// CatalogMenuSessionContextName returns a localized message.
+func (msgs Messages) CatalogMenuSessionContextName() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_session_context_name", nil)
+}
+
+// CatalogMenuSessionContextPurpose returns a localized message.
+func CatalogMenuSessionContextPurpose() string {
+	return In(i18n.Locale()).CatalogMenuSessionContextPurpose()
+}
+
+// CatalogMenuSessionContextPurpose returns a localized message.
+func (msgs Messages) CatalogMenuSessionContextPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_session_context_purpose", nil)
+}

@@ -51,9 +51,35 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 		s.Armed, s.Dispatched = "", ""
 		s.objectID = o.ObjectID
 	}
+	buttonWasOpen, contextWasOpen := s.Open, s.ContextOpen
 	m := ui.MenuBase(c, &s.Open)
 	trigger := StyleButton(c, m.Trigger, ButtonStyle{Size: Small, Variant: Quiet}).Label(o.TriggerLabel)
 	trigger.Children(func() { ui.Text(c, "⋯") })
+	var context ui.MenuParts
+	hasContext := contextTarget.Valid()
+	if hasContext {
+		c.Key("context")
+		context = ui.ContextMenuBase(c, contextTarget, &s.ContextOpen)
+	}
+	// Both entry points describe one menu for this original object. A new
+	// opening replaces the other entry and starts a fresh confirmation intent.
+	// Give the new overlay a surviving opener, rather than the removed panel.
+	if s.Open && !buttonWasOpen {
+		if contextWasOpen {
+			trigger.Focus()
+		}
+		s.ContextOpen = false
+		s.Armed, s.Dispatched = "", ""
+	} else if s.ContextOpen {
+		s.Open = false
+		if !contextWasOpen {
+			if buttonWasOpen {
+				trigger.Focus()
+			}
+			s.Armed, s.Dispatched = "", ""
+		}
+	}
+
 	build := func(m ui.MenuParts) {
 		m.Popup(func(panel ui.Element) {
 			height := o.MaxHeight
@@ -140,9 +166,8 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 		})
 	}
 	build(m)
-	if contextTarget.Valid() {
-		c.Key("context")
-		build(ui.ContextMenuBase(c, contextTarget, &s.ContextOpen))
+	if hasContext {
+		build(context)
 	}
 	return trigger
 }

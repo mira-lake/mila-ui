@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/icons/brands"
 )
 
-var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placement", "menu-style", "menu-scroll", "menu-decoration", "menu-submenu", "menu-session"}
+var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placement", "menu-style", "menu-scroll", "menu-decoration", "menu-submenu", "menu-session", "menu-context", "menu-session-context"}
 var menuPlacements = []string{"below-start", "below-end", "above-start", "above-end", "after", "before"}
 
 func menuIndex(id string) int { return slices.Index(menuIDs, id) }
@@ -21,13 +21,15 @@ type menuDemo struct {
 	Open, Disabled, Checked, Custom, Tall, ShowHints bool
 	Placement, Last                                  string
 	Object                                           mila.ObjectMenuState
+	Rows                                             [2]mila.ObjectMenuState
+	Current                                          string
 }
-type menuFamily struct{ Forms, Previews [9]menuDemo }
+type menuFamily struct{ Forms, Previews [11]menuDemo }
 
 func newMenuFamily() menuFamily {
 	var f menuFamily
 	for i := range f.Forms {
-		f.Forms[i] = menuDemo{Placement: "below-start", Custom: true, ShowHints: true}
+		f.Forms[i] = menuDemo{Placement: "below-start", Custom: true, ShowHints: true, Current: "design"}
 		f.Previews[i] = f.Forms[i]
 	}
 	return f
@@ -112,6 +114,14 @@ func menuBindHints(c *ui.Context, entries []mila.MenuGroup, invoke func(string))
 	}
 }
 func renderMenu(c *ui.Context, index int, d *menuDemo) {
+	if index == 9 {
+		renderContextMenu(c, d)
+		return
+	}
+	if index == 10 {
+		renderSessionContextMenu(c, d)
+		return
+	}
 	if index == 8 {
 		renderSessionMenu(c, d)
 		return
@@ -208,6 +218,12 @@ func menuGroupsCode(b *strings.Builder, groups []mila.MenuGroup) {
 	b.WriteString("}")
 }
 func menuCode(c *ui.Context, index int, d *menuDemo) string {
+	if index == 9 {
+		return contextMenuCode(c, d)
+	}
+	if index == 10 {
+		return sessionContextMenuCode(c, d)
+	}
 	if index == 8 {
 		return sessionMenuCode(c, d)
 	}
@@ -232,7 +248,7 @@ func (s *State) menuSections(index int) []documentSection {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderMenu(c, index, d) })
 		}, Settings: func() {
 			ui.Column(c).Gap(mila.SpaceControl).Children(func() {
-				if index == 8 {
+				if index == 8 || index == 10 {
 					mila.Checkbox(c, &d.ShowHints, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "ShowHints")})
 				} else {
 					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Disabled")})
@@ -263,6 +279,12 @@ func (s *State) menuSections(index int) []documentSection {
 		if index == 2 {
 			key = "HoverContract"
 		}
+		if index == 9 {
+			key = "ContextContract"
+		}
+		if index == 10 {
+			key = "ContextSessionContract"
+		}
 		if index == 8 {
 			key = "SessionContract"
 		}
@@ -272,7 +294,7 @@ func (s *State) menuSections(index int) []documentSection {
 func menuCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	group, module := "基础控件", "菜单"
-	if index == 8 {
+	if index == 8 || index == 10 {
 		group, module = "场景组合", "项目与会话导航"
 	}
 	return CatalogEntry{Index: 145 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Doc: "docs/menu.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,

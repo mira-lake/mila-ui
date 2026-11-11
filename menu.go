@@ -84,78 +84,86 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) 
 	root.Children(func() {
 		m := MenuButton(c, open, o.Label, o.Trigger)
 		trigger = m.Trigger
-		m.Popup(func(panel ui.Element) {
-			width := menuPanelWidth(c, o.Width, menuHasChildren(groups))
-			styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
-			attachMenu(panel, trigger, width, o.Placement)
-			panel.Label(o.Label)
-			inside = panel.Hovered()
-			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
-			var build func([]MenuGroup)
-			build = func(groups []MenuGroup) {
-				shown := false
-				for _, group := range groups {
-					if len(group.Items) == 0 {
-						continue
-					}
-					c.Key(group.ID)
-					groupBox := ui.Column(c).FillWidth().MinWidth(0)
-					if group.Label != "" {
-						groupBox.Role(ui.RoleGroup).Label(group.Label)
-					}
-					groupBox.Children(func() {
-						if shown {
-							menuSeparator(c)
-						}
-						shown = true
-						if group.Label != "" {
-							ui.Text(c, group.Label).Padding(6, 10).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
-						}
-						for _, entry := range group.Items {
-							c.Key(entry.ID)
-							var item ui.Element
-							switch {
-							case len(entry.Children) > 0:
-								item = m.SubmenuItem()
-							case entry.Checked != nil:
-								item = m.CheckItem(*entry.Checked)
-							default:
-								item = m.Item()
-							}
-							disabled := entry.Disabled || (len(entry.Children) == 0 && entry.Checked == nil && o.OnAction == nil)
-							item.Disabled(disabled)
-							if entry.KeepOpen {
-								item.KeepOpen()
-							}
-							menuEntryContent(c, item, entry, nil, len(entry.Children) > 0)
-							if len(entry.Children) > 0 {
-								m.Submenu(item, func(panel ui.Element) {
-									styleMenuPopup(c, panel, menuPanelWidth(c, o.Width, true), o.MaxHeight, o.Appearance)
-									inside = inside || panel.Hovered()
-									build(entry.Children)
-								})
-							} else {
-								item.OnClick(func() {
-									if disabled {
-										return
-									}
-									if entry.Checked != nil {
-										*entry.Checked = !*entry.Checked
-									}
-									if o.OnAction != nil {
-										o.OnAction(entry.ID)
-									}
-								})
-							}
-						}
-					})
-				}
-			}
-			build(groups)
-		})
+		inside = buildMenuPopup(c, m, groups, o, true)
 	})
 	hover.after(c, open, hoverEnabled, over || inside)
 	return trigger
+}
+
+func buildMenuPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool) bool {
+	inside := false
+	m.Popup(func(panel ui.Element) {
+		width := menuPanelWidth(c, o.Width, menuHasChildren(groups))
+		styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
+		if button {
+			attachMenu(panel, m.Trigger, width, o.Placement)
+		}
+		panel.Label(o.Label)
+		inside = panel.Hovered()
+		menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
+		var build func([]MenuGroup)
+		build = func(groups []MenuGroup) {
+			shown := false
+			for _, group := range groups {
+				if len(group.Items) == 0 {
+					continue
+				}
+				c.Key(group.ID)
+				groupBox := ui.Column(c).FillWidth().MinWidth(0)
+				if group.Label != "" {
+					groupBox.Role(ui.RoleGroup).Label(group.Label)
+				}
+				groupBox.Children(func() {
+					if shown {
+						menuSeparator(c)
+					}
+					shown = true
+					if group.Label != "" {
+						ui.Text(c, group.Label).Padding(6, 10).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
+					}
+					for _, entry := range group.Items {
+						c.Key(entry.ID)
+						var item ui.Element
+						switch {
+						case len(entry.Children) > 0:
+							item = m.SubmenuItem()
+						case entry.Checked != nil:
+							item = m.CheckItem(*entry.Checked)
+						default:
+							item = m.Item()
+						}
+						disabled := entry.Disabled || (len(entry.Children) == 0 && entry.Checked == nil && o.OnAction == nil)
+						item.Disabled(disabled)
+						if entry.KeepOpen {
+							item.KeepOpen()
+						}
+						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0)
+						if len(entry.Children) > 0 {
+							m.Submenu(item, func(panel ui.Element) {
+								styleMenuPopup(c, panel, menuPanelWidth(c, o.Width, true), o.MaxHeight, o.Appearance)
+								inside = inside || panel.Hovered()
+								build(entry.Children)
+							})
+						} else {
+							item.OnClick(func() {
+								if disabled {
+									return
+								}
+								if entry.Checked != nil {
+									*entry.Checked = !*entry.Checked
+								}
+								if o.OnAction != nil {
+									o.OnAction(entry.ID)
+								}
+							})
+						}
+					}
+				})
+			}
+		}
+		build(groups)
+	})
+	return inside
 }
 
 func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appearance *Appearance) ui.Element {

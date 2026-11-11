@@ -2615,5 +2615,65 @@
   "catalog_menu_session_purpose": "沿用 Workspace02 的紧凑分组，补上前缀和快捷键位置。",
   "@catalog_menu_session_purpose": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
+  },
+  "menuContextTarget": "示例右键区域",
+  "@menuContextTarget": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextHint": "在此区域右键打开菜单；也可以点击或用 Tab 聚焦，再按 Shift+F10。",
+  "@menuContextHint": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextLabel": "区域操作",
+  "@menuContextLabel": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextContract": "右键在指针附近打开同一套菜单，接近窗口边缘时自动避让。点击或 Tab 聚焦目标后可按 Shift+F10 打开；Escape 关闭并返回原焦点，点击外部只关闭菜单。禁用右键入口不禁用目标本身。演示只记录操作请求。",
+  "@menuContextContract": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextSessionContract": "左键选择当前示例会话；右键和行尾按钮打开同一组原对象操作，右键本身不切换当前会话。可以先保留“设计讨论”为当前项，再右键“发布准备”验证请求归属。删除仍需二次明确确认，不执行真实删除。",
+  "@menuContextSessionContract": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextSessionDesign": "设计讨论",
+  "@menuContextSessionDesign": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextSessionRelease": "发布准备",
+  "@menuContextSessionRelease": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextSessionList": "示例会话列表",
+  "@menuContextSessionList": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextCurrent": "当前会话：{name}",
+  "@menuContextCurrent": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextObjectIntent": "{action} · {name}",
+  "@menuContextObjectIntent": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "menuContextSessionActions": "{name}的操作",
+  "@menuContextSessionActions": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "catalog_menu_context_name": "右键菜单",
+  "@catalog_menu_context_name": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "catalog_menu_context_purpose": "右键区域打开菜单，也支持 Shift+F10 与上下文菜单键。",
+  "@catalog_menu_context_purpose": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "catalog_menu_session_context_name": "会话行右键菜单",
+  "@catalog_menu_session_context_name": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
+  },
+  "catalog_menu_session_context_purpose": "会话行右键与更多按钮共用操作，保持原对象归属。",
+  "@catalog_menu_session_context_purpose": {
+    "description": "Right-click menu trigger or synthetic object-ownership demonstration."
   }
 }

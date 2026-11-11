@@ -213,4 +213,6 @@ var catalogEntries = []CatalogEntry{
 	menuCatalogEntry(6, "menu-decoration"),
 	menuCatalogEntry(7, "menu-submenu"),
 	menuCatalogEntry(8, "menu-session"),
+	menuCatalogEntry(9, "menu-context"),
+	menuCatalogEntry(10, "menu-session-context"),
 }
