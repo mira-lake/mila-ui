@@ -17,6 +17,7 @@ func sliderIndex(id string) int { return slices.Index(sliderIDs, id) }
 type sliderDemo struct {
 	Value, Low, High float64
 	Disabled         bool
+	code             exampleCodeCache[sliderCodeKey]
 }
 
 type sliderFamily struct{ Forms, Previews [6]sliderDemo }
@@ -73,7 +74,7 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 	})
 }
 
-func sliderCode(index int, d *sliderDemo, language string) string {
+func buildSliderCode(index int, d *sliderDemo, language string) string {
 	o := sliderDemoOptions(index, d, language)
 	var b strings.Builder
 	b.WriteString("// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\n")

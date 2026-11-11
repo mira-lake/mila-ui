@@ -9,7 +9,11 @@ import (
 )
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
-	for _, route := range []string{"#components", "#components?q=保持", "#components/textarea-fixed", "#components/status-indicator", "#components/switch-autosave"} {
+	routes := []string{"#components", "#components?q=保持", "#components/textarea-fixed", "#components/status-indicator", "#components/switch-autosave"}
+	for _, id := range append(append([]string{}, sliderIDs...), menuIDs...) {
+		routes = append(routes, "#components/"+id)
+	}
+	for _, route := range routes {
 		t.Run(route, func(t *testing.T) {
 			s := New()
 			defer s.Close()

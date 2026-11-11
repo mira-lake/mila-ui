@@ -18,6 +18,7 @@ var menuPlacements = []string{"below-start", "below-end", "above-start", "above-
 func menuIndex(id string) int { return slices.Index(menuIDs, id) }
 
 type menuDemo struct {
+	code                                             exampleCodeCache[menuCodeKey]
 	Open, Disabled, Checked, Custom, Tall, ShowHints bool
 	Placement, Last                                  string
 	Object                                           mila.ObjectMenuState
@@ -217,7 +218,7 @@ func menuGroupsCode(b *strings.Builder, groups []mila.MenuGroup) {
 	}
 	b.WriteString("}")
 }
-func menuCode(c *ui.Context, index int, d *menuDemo) string {
+func buildMenuCode(c *ui.Context, index int, d *menuDemo) string {
 	if index == 9 {
 		return contextMenuCode(c, d)
 	}

@@ -145,7 +145,8 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 		return
 	}
 	open := s.documentState().expanded(id)
-	lines := strings.Split(snippet, "\n")
+	// Only the first seven lines and whether another exists are needed here.
+	lines := strings.SplitN(snippet, "\n", 8)
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, "Go").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 		ui.Box(c).Grow(1)
