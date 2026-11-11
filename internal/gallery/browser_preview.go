@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := stepperIndex(e.ID); index >= 0 {
+		renderStepper(c, index, &s.Steppers.Previews[index])
+		return
+	}
 	if index := tabsIndex(e.ID); index >= 0 {
 		renderTabs(c, index, &s.Tabs.Previews[index], true)
 		return

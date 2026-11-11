@@ -109,7 +109,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 							}
 							ui.Text(c, item.Label).MinWidth(0).SingleLine()
 							if item.Attention != "" {
-								ui.Text(c, "•").TextColor(tabAccent(c, o.Accent)).Shrink(0).AccessHidden(true)
+								ui.Text(c, "•").TextColor(emphasisColor(c, o.Accent)).Shrink(0).AccessHidden(true)
 							}
 							if item.Closable {
 								c.Key("close")
@@ -182,18 +182,10 @@ func enabledTabIndex(items []TabItem, from int) int {
 	}
 	return -1
 }
-func tabAccent(c *ui.Context, color ui.Color) ui.Color {
-	if color.A != 0 {
-		return color
-	}
-	if c.Theme().Dark {
-		return c.Theme().Focus
-	}
-	return c.Theme().Accent
-}
+
 func styleTab(c *ui.Context, tab ui.Element, on bool, o TabsOptions) {
 	t := c.Theme()
-	color := tabAccent(c, o.Accent)
+	color := emphasisColor(c, o.Accent)
 	maxWidth := o.MaxTabWidth
 	if maxWidth <= 0 {
 		maxWidth = 260

@@ -210,5 +210,22 @@
   "tabsAdd": "新增标签页",
   "@tabsAdd": {
     "description": "Native content tab actions."
+  },
+  "stepperLabel": "步骤进度",
+  "@stepperLabel": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  },
+  "stepperEmpty": "尚无步骤",
+  "@stepperEmpty": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  },
+  "stepperNumber": "步骤 {number}",
+  "@stepperNumber": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
   }
 }

@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/stepper.md":    `mila.Stepper(c, model.Items, mila.StepperOptions{CurrentID: model.CurrentID})`,
 	"docs/tabs.md":       `mila.Tabs(c, &model.SelectedID, pages, mila.TabsOptions{Label: "Content tabs"})`,
 	"docs/breadcrumb.md": `mila.Breadcrumb(c, items, mila.BreadcrumbOptions{Label: "Page path"})`,
 	"docs/link.md":       `mila.Link(c, "Project", "https://github.com/mira-lake/mila-ui", mila.LinkOptions{Underline: true})`,

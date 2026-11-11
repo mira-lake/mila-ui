@@ -1,0 +1,174 @@
+package gallery
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
+	for index, id := range stepperIDs {
+		entry, ok := LookupCatalogID(id)
+		code := fmt.Sprintf("Stepper-%02d", index+1)
+		if index == 7 {
+			code = "TaskChecklist-02"
+		}
+		if !ok || entry.Code != code || entry.Index != 174+index || entry.Legacy {
+			t.Fatal("step registration")
+		}
+		for _, width := range []int{390, 1440} {
+			s := New()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := ui.NewTester(s.View, width, 1000)
+			d := &s.Steppers.Forms[index]
+			if d.Model.Items[0].Title == "" {
+				t.Fatal("default locale left sample labels empty")
+			}
+			original := d.Model.CurrentID
+			stepperClick(t, tt, width, 1000, stepCopy("zh-Hans", "Fail"))
+			if d.Model.CurrentID != original {
+				t.Fatal("failure moved current step")
+			}
+			found := false
+			for _, item := range d.Model.Items {
+				if item.ID == original {
+					found = true
+					if item.State != mila.StatusFailed || item.Detail != stepCopy("zh-Hans", "Failure") {
+						t.Fatal("host failure did not reach original step")
+					}
+				}
+			}
+			if !found {
+				t.Fatal("original step absent")
+			}
+			if s.Steppers.Previews[index].Model.Items[1].State == mila.StatusFailed && index != 4 {
+				t.Fatal("form update changed preview owner")
+			}
+			tt.SetLocale("en")
+			if !tt.HasText("Usage and interaction") || !tt.HasText("Update by original ID") || d.Model.CurrentID != original {
+				t.Fatal("locale changed state or left untranslated headings")
+			}
+			for _, item := range d.Model.Items {
+				if item.ID == original && item.Detail != stepCopy("en", "Failure") {
+					t.Fatal("failure detail not localized")
+				}
+			}
+			stepperClick(t, tt, width, 1000, "Simulate retry")
+			stepperClick(t, tt, width, 1000, "Simulate completion and advance")
+			for _, item := range d.Model.Items {
+				if item.ID == original && item.State != mila.StatusDone {
+					t.Fatal("explicit completion missed target")
+				}
+			}
+			if d.Model.CurrentID == original {
+				t.Fatal("host advance did not adopt next ID")
+			}
+			if index == 5 {
+				before := d.Model.Items[0].State
+				stepperClick(t, tt, width, 1000, "Login")
+				if d.InspectedID != "login" || d.Model.Items[0].State != before || !tt.HasText("Viewing: Login") {
+					t.Fatal("selection completed a task or lost original ID")
+				}
+				stepperClick(t, tt, width, 1000, "Disable viewing actions")
+				d.InspectedID = ""
+				stepperClick(t, tt, width, 1000, "Verification")
+				if d.InspectedID != "" {
+					t.Fatal("disabled selection delivered")
+				}
+			}
+			stepperClick(t, tt, width, 1000, "Reload example")
+			if d.Model.CurrentID != newStepperDemo(index).Model.CurrentID {
+				t.Fatal("snapshot replacement did not restore original flow")
+			}
+			s.Close()
+		}
+	}
+}
+func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
+	for index := range stepperIDs {
+		d := newStepperDemo(index)
+		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
+			d.localize(language)
+			for _, change := range []func(){func() { d.Details = !d.Details }, func() { d.Disabled = !d.Disabled }, func() { d.Reduced = !d.Reduced }, func() { d.updateCurrent(mila.StatusFailed) }, d.advance} {
+				change()
+				code := stepperCode(index, &d, language)
+				if !strings.Contains(code, "ReduceMotion: "+strconv.FormatBool(d.Reduced)) {
+					t.Fatal("motion source differs from preview")
+				}
+				if index != 7 && !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled)) {
+					t.Fatal("disabled source differs")
+				}
+				if index == 7 && !strings.Contains(code, ").Disabled("+strconv.FormatBool(d.Disabled)+")") {
+					t.Fatal("checklist disabled source differs")
+				}
+				if index == 1 && !strings.Contains(code, "icons.UserRound()") {
+					t.Fatal("icon code missing")
+				}
+				if !strings.Contains(code, strconv.Quote(d.Model.CurrentID)) {
+					t.Fatal("source retained old current ID")
+				}
+				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
+					t.Fatal(err)
+				}
+				if allocations := testing.AllocsPerRun(100, func() { stepperCode(index, &d, language) }); allocations != 0 {
+					t.Fatal("unchanged source regenerates")
+				}
+			}
+		}
+	}
+	// Lookup success alone permits fallback; require the actual owning language.
+	for _, key := range []string{"navSteppers", "stepFlowLabel", "stepTodoTitle", "stepTodoDescription", "stepInspect", "stepUsage", "stepDetails", "stepReduced", "stepDisabled", "stepUpdateLabel", "stepAdvance", "stepFail", "stepRetry", "stepReplace", "stepInspectFeedback", "stepUpdating", "stepFailure", "stepUpdatesTitle", "stepUpdatesContract", "stepContractTitle", "stepContract"} {
+		for _, language := range []string{"zh-Hans", "en"} {
+			if _, actual, ok := galleryCatalog.Message(language, key); !ok || actual != language {
+				t.Fatalf("missing %s/%s", language, key)
+			}
+		}
+	}
+	for _, id := range stepperIDs {
+		for _, suffix := range []string{"_name", "_purpose"} {
+			key := "catalog_" + strings.ReplaceAll(id, "-", "_") + suffix
+			for _, language := range []string{"zh-Hans", "en"} {
+				if _, actual, ok := galleryCatalog.Message(language, key); !ok || actual != language {
+					t.Fatalf("missing %s/%s", language, key)
+				}
+			}
+		}
+	}
+}
+func TestStepperClearedDetailSurvivesLocaleAndInspectionDoesNotRegenerateCode(t *testing.T) {
+	d := newStepperDemo(5)
+	d.localize("zh-Hans")
+	d.advance()
+	completed := d.Model.Items[1].ID
+	d.localize("en")
+	for _, item := range d.Model.Items {
+		if item.ID == completed && item.Detail != "" {
+			t.Fatal("locale restored an explicitly cleared detail")
+		}
+	}
+	before := stepperCode(5, &d, "en")
+	d.InspectedID = "login"
+	after := stepperCode(5, &d, "en")
+	if before != after {
+		t.Fatal("view feedback changed source")
+	}
+}
+
+func stepperClick(t *testing.T, tt *ui.Tester, width, height int, label string) {
+	t.Helper()
+	for range 4 {
+		a, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || (a.Bounds.Y >= 100 && a.Bounds.Y+a.Bounds.H <= float32(height)-24) {
+			break
+		}
+		tt.Scroll(float32(width)/2, float32(height)/2, 0, a.Bounds.Y-float32(height)/2)
+	}
+	mustClick(t, tt, label)
+}

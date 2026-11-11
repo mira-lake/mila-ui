@@ -307,5 +307,222 @@
   "tabsConsole": "Console",
   "@tabsConsole": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "navSteppers": "Stepper",
+  "@navSteppers": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepFlowLabel": "Process steps",
+  "@stepFlowLabel": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTodoTitle": "Implementation plan",
+  "@stepTodoTitle": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTodoDescription": "Local facts for the current task group, demonstrating host Todo updates.",
+  "@stepTodoDescription": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepInspect": "View",
+  "@stepInspect": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepUsage": "Usage and interaction",
+  "@stepUsage": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetails": "Show descriptions",
+  "@stepDetails": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepReduced": "Reduce motion",
+  "@stepReduced": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDisabled": "Disable viewing actions",
+  "@stepDisabled": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepUpdateLabel": "Host update demonstration (local simulation)",
+  "@stepUpdateLabel": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepAdvance": "Simulate completion and advance",
+  "@stepAdvance": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepFail": "Simulate current failure",
+  "@stepFail": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepRetry": "Simulate retry",
+  "@stepRetry": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepReplace": "Reload example",
+  "@stepReplace": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepInspectFeedback": "Viewing: {title}",
+  "@stepInspectFeedback": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stepUpdating": "The host updated this original step.",
+  "@stepUpdating": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepFailure": "Verification failed. Wait for the host to confirm a retry.",
+  "@stepFailure": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepUpdatesTitle": "Update by original ID",
+  "@stepUpdatesTitle": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepUpdatesContract": "StepperState.Replace validates and copies a complete snapshot. Update changes state and detail by original ID; an empty detail clears it. SetCurrent only marks the current step. Missing IDs never update another item, and changing the current step completes no earlier tasks. Adopt background results through the original Window.Update after host identity/version checks. These buttons simulate local updates; no real Todo or Agent tool is connected.",
+  "@stepUpdatesContract": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepContractTitle": "Interaction contract",
+  "@stepContractTitle": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepContract": "Steps display supplied facts and never infer completion from position. Read-only steps add no Tab stops. Selectable steps use native buttons: Tab reaches enabled steps, Enter or Space requests viewing, and disabled items are skipped. Running uses a native spinner; reduced motion keeps a static running symbol. Horizontal sequences scroll when needed; vertical descriptions wrap. Both layouts share status symbols and state.",
+  "@stepContract": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitlelogin": "Login",
+  "@stepTitlelogin": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetaillogin": "Confirm the account and access scope.",
+  "@stepDetaillogin": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitleverify": "Verification",
+  "@stepTitleverify": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailverify": "Verify identity and the original request.",
+  "@stepDetailverify": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitlepay": "Pay",
+  "@stepTitlepay": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailpay": "Wait for the original payment result.",
+  "@stepDetailpay": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitledone": "Done",
+  "@stepTitledone": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetaildone": "Confirm the actual outcomes of all steps.",
+  "@stepDetaildone": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitlereview": "Review scope",
+  "@stepTitlereview": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailreview": "Check task scope and completion criteria.",
+  "@stepDetailreview": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitlebuild": "Build changes",
+  "@stepTitlebuild": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailbuild": "Implement the components in this plan.",
+  "@stepDetailbuild": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitletest": "Verify results",
+  "@stepTitletest": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailtest": "Verify interaction and presentation.",
+  "@stepDetailtest": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitleship": "Deliver for review",
+  "@stepTitleship": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailship": "Present the actual result for review.",
+  "@stepDetailship": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_basic_name": "Horizontal Stepper",
+  "@catalog_stepper_basic_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_basic_purpose": "Display explicit states in order without inferring completion from position.",
+  "@catalog_stepper_basic_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_icons_name": "Icon Stepper",
+  "@catalog_stepper_icons_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_icons_purpose": "Connect login, verification, payment and completion icons; a native spinner marks running work.",
+  "@catalog_stepper_icons_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_below_name": "Alternative Label Stepper",
+  "@catalog_stepper_below_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_below_purpose": "Place labels and descriptions below markers with centered connectors.",
+  "@catalog_stepper_below_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_vertical_name": "Vertical Stepper",
+  "@catalog_stepper_vertical_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_vertical_purpose": "Show connected step titles and descriptions vertically for narrow areas.",
+  "@catalog_stepper_vertical_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_error_name": "Error Stepper",
+  "@catalog_stepper_error_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_error_purpose": "Show failure and its reason; simulate retry and completion through host updates.",
+  "@catalog_stepper_error_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_selectable_name": "Selectable Stepper",
+  "@catalog_stepper_selectable_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_selectable_purpose": "Request viewing an original step with pointer or keyboard without changing completion.",
+  "@catalog_stepper_selectable_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_dots_name": "Dot Stepper",
+  "@catalog_stepper_dots_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_dots_purpose": "Use compact dots and explicit text states for a process sequence.",
+  "@catalog_stepper_dots_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_task_plan_updates_name": "Live Task Plan",
+  "@catalog_task_plan_updates_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_task_plan_updates_purpose": "Reuse TaskChecklist and stable-ID updates for simulated advance, failure, retry or snapshot replacement.",
+  "@catalog_task_plan_updates_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
   }
 }

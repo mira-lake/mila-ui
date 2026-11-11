@@ -164,3 +164,14 @@ func overlayColor(fallback ui.Color, appearances []*Appearance) ui.Color {
 	}
 	return fallback
 }
+
+// emphasisColor chooses readable emphasis text for the current appearance.
+func emphasisColor(c *ui.Context, color ui.Color) ui.Color {
+	if color.A != 0 {
+		return color
+	}
+	if c.Theme().Dark {
+		return c.Theme().Focus
+	}
+	return c.Theme().Accent
+}

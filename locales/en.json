@@ -116,5 +116,22 @@
   "tabsAdd": "Add tab",
   "@tabsAdd": {
     "description": "Native content tab actions."
+  },
+  "stepperLabel": "Step progress",
+  "@stepperLabel": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  },
+  "stepperEmpty": "No steps supplied",
+  "@stepperEmpty": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  },
+  "stepperNumber": "Step {number}",
+  "@stepperNumber": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
   }
 }

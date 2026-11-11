@@ -3162,5 +3162,222 @@
   "tabsConsole": "控制台",
   "@tabsConsole": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "navSteppers": "步骤条",
+  "@navSteppers": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepFlowLabel": "流程步骤",
+  "@stepFlowLabel": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTodoTitle": "实现计划",
+  "@stepTodoTitle": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTodoDescription": "当前任务组的本地状态，供 Todo 宿主更新演示。",
+  "@stepTodoDescription": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepInspect": "查看",
+  "@stepInspect": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepUsage": "用法与交互",
+  "@stepUsage": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetails": "显示说明",
+  "@stepDetails": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepReduced": "减少动效",
+  "@stepReduced": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDisabled": "禁用查看动作",
+  "@stepDisabled": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepUpdateLabel": "宿主更新演示（仅本地模拟）",
+  "@stepUpdateLabel": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepAdvance": "模拟完成并推进",
+  "@stepAdvance": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepFail": "模拟当前失败",
+  "@stepFail": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepRetry": "模拟重试",
+  "@stepRetry": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepReplace": "重新载入示例",
+  "@stepReplace": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepInspectFeedback": "正在查看：{title}",
+  "@stepInspectFeedback": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stepUpdating": "宿主已更新当前步骤的状态。",
+  "@stepUpdating": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepFailure": "校验未通过，等待宿主确认后重试。",
+  "@stepFailure": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepUpdatesTitle": "按 ID 更新",
+  "@stepUpdatesTitle": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepUpdatesContract": "StepperState.Replace 验证并复制整组快照；Update 按原 ID 更新状态和说明，空说明表示清空；SetCurrent 只标记当前步骤。缺失 ID 不会更新其它项，设置当前步骤不会完成前面的任务。后台结果应沿原窗口的 Window.Update 采用，并由宿主核对任务组与版本。本页按钮只是本地模拟，没有连接真实 Todo 或 Agent 工具。",
+  "@stepUpdatesContract": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepContractTitle": "交互约定",
+  "@stepContractTitle": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepContract": "步骤条展示宿主提供的事实，不从位置推断完成。只读形态不占键盘焦点；可点击形态用原生按钮，Tab 逐项到达可用步骤，Enter 或空格请求查看，禁用项跳过。进行中使用原生旋转指示器，减少动效后保留静态运行标记。横向不足时滚动，纵向说明自然换行；两种布局共用状态与图标底层。",
+  "@stepContract": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitlelogin": "登录",
+  "@stepTitlelogin": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetaillogin": "确认账号与访问范围。",
+  "@stepDetaillogin": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitleverify": "验证",
+  "@stepTitleverify": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailverify": "核对身份与当前请求。",
+  "@stepDetailverify": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitlepay": "支付",
+  "@stepTitlepay": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailpay": "等待当前支付结果。",
+  "@stepDetailpay": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitledone": "完成",
+  "@stepTitledone": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetaildone": "确认全部步骤的实际回执。",
+  "@stepDetaildone": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitlereview": "分析需求",
+  "@stepTitlereview": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailreview": "核对任务边界与完成条件。",
+  "@stepDetailreview": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitlebuild": "实现功能",
+  "@stepTitlebuild": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailbuild": "实现当前计划中的组件。",
+  "@stepDetailbuild": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitletest": "验证结果",
+  "@stepTitletest": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailtest": "核对交互与展示效果。",
+  "@stepDetailtest": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepTitleship": "交付验收",
+  "@stepTitleship": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "stepDetailship": "交由用户确认最终效果。",
+  "@stepDetailship": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_basic_name": "横向编号步骤",
+  "@catalog_stepper_basic_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_basic_purpose": "按顺序展示显式步骤状态，当前位置不会推断其它任务完成。",
+  "@catalog_stepper_basic_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_icons_name": "图标连线步骤",
+  "@catalog_stepper_icons_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_icons_purpose": "用登录、验证、支付与完成图标配横向连接线，进行中显示原生旋转标记。",
+  "@catalog_stepper_icons_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_below_name": "标题下置步骤",
+  "@catalog_stepper_below_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_below_purpose": "把标题和说明放在标记下方，连接线连接各步骤中心。",
+  "@catalog_stepper_below_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_vertical_name": "纵向说明步骤",
+  "@catalog_stepper_vertical_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_vertical_purpose": "在竖向连接线上展示任务标题与说明，适合侧栏或较窄区域。",
+  "@catalog_stepper_vertical_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_error_name": "错误与重试步骤",
+  "@catalog_stepper_error_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_error_purpose": "明确展示失败步骤与原因，使用宿主更新演示重试和完成。",
+  "@catalog_stepper_error_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_selectable_name": "可查看步骤",
+  "@catalog_stepper_selectable_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_selectable_purpose": "点击或用键盘请求查看某个原始步骤，查看不会改变完成状态。",
+  "@catalog_stepper_selectable_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_dots_name": "点状步骤",
+  "@catalog_stepper_dots_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_stepper_dots_purpose": "用紧凑点状标记和文字状态展示当前流程。",
+  "@catalog_stepper_dots_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_task_plan_updates_name": "Todo 状态更新",
+  "@catalog_task_plan_updates_name": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
+  },
+  "catalog_task_plan_updates_purpose": "复用原任务清单，按稳定 ID 模拟推进、失败、重试或整组快照替换。",
+  "@catalog_task_plan_updates_purpose": {
+    "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
   }
 }

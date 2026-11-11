@@ -6267,3 +6267,429 @@ func TabsConsole() string { return In(i18n.Locale()).TabsConsole() }
 func (msgs Messages) TabsConsole() string {
 	return Catalog.Format(msgs.locale, "tabsConsole", nil)
 }
+
+// NavSteppers returns a localized message.
+func NavSteppers() string { return In(i18n.Locale()).NavSteppers() }
+
+// NavSteppers returns a localized message.
+func (msgs Messages) NavSteppers() string {
+	return Catalog.Format(msgs.locale, "navSteppers", nil)
+}
+
+// StepFlowLabel returns a localized message.
+func StepFlowLabel() string { return In(i18n.Locale()).StepFlowLabel() }
+
+// StepFlowLabel returns a localized message.
+func (msgs Messages) StepFlowLabel() string {
+	return Catalog.Format(msgs.locale, "stepFlowLabel", nil)
+}
+
+// StepTodoTitle returns a localized message.
+func StepTodoTitle() string { return In(i18n.Locale()).StepTodoTitle() }
+
+// StepTodoTitle returns a localized message.
+func (msgs Messages) StepTodoTitle() string {
+	return Catalog.Format(msgs.locale, "stepTodoTitle", nil)
+}
+
+// StepTodoDescription returns a localized message.
+func StepTodoDescription() string { return In(i18n.Locale()).StepTodoDescription() }
+
+// StepTodoDescription returns a localized message.
+func (msgs Messages) StepTodoDescription() string {
+	return Catalog.Format(msgs.locale, "stepTodoDescription", nil)
+}
+
+// StepInspect returns a localized message.
+func StepInspect() string { return In(i18n.Locale()).StepInspect() }
+
+// StepInspect returns a localized message.
+func (msgs Messages) StepInspect() string {
+	return Catalog.Format(msgs.locale, "stepInspect", nil)
+}
+
+// StepUsage returns a localized message.
+func StepUsage() string { return In(i18n.Locale()).StepUsage() }
+
+// StepUsage returns a localized message.
+func (msgs Messages) StepUsage() string {
+	return Catalog.Format(msgs.locale, "stepUsage", nil)
+}
+
+// StepDetails returns a localized message.
+func StepDetails() string { return In(i18n.Locale()).StepDetails() }
+
+// StepDetails returns a localized message.
+func (msgs Messages) StepDetails() string {
+	return Catalog.Format(msgs.locale, "stepDetails", nil)
+}
+
+// StepReduced returns a localized message.
+func StepReduced() string { return In(i18n.Locale()).StepReduced() }
+
+// StepReduced returns a localized message.
+func (msgs Messages) StepReduced() string {
+	return Catalog.Format(msgs.locale, "stepReduced", nil)
+}
+
+// StepDisabled returns a localized message.
+func StepDisabled() string { return In(i18n.Locale()).StepDisabled() }
+
+// StepDisabled returns a localized message.
+func (msgs Messages) StepDisabled() string {
+	return Catalog.Format(msgs.locale, "stepDisabled", nil)
+}
+
+// StepUpdateLabel returns a localized message.
+func StepUpdateLabel() string { return In(i18n.Locale()).StepUpdateLabel() }
+
+// StepUpdateLabel returns a localized message.
+func (msgs Messages) StepUpdateLabel() string {
+	return Catalog.Format(msgs.locale, "stepUpdateLabel", nil)
+}
+
+// StepAdvance returns a localized message.
+func StepAdvance() string { return In(i18n.Locale()).StepAdvance() }
+
+// StepAdvance returns a localized message.
+func (msgs Messages) StepAdvance() string {
+	return Catalog.Format(msgs.locale, "stepAdvance", nil)
+}
+
+// StepFail returns a localized message.
+func StepFail() string { return In(i18n.Locale()).StepFail() }
+
+// StepFail returns a localized message.
+func (msgs Messages) StepFail() string {
+	return Catalog.Format(msgs.locale, "stepFail", nil)
+}
+
+// StepRetry returns a localized message.
+func StepRetry() string { return In(i18n.Locale()).StepRetry() }
+
+// StepRetry returns a localized message.
+func (msgs Messages) StepRetry() string {
+	return Catalog.Format(msgs.locale, "stepRetry", nil)
+}
+
+// StepReplace returns a localized message.
+func StepReplace() string { return In(i18n.Locale()).StepReplace() }
+
+// StepReplace returns a localized message.
+func (msgs Messages) StepReplace() string {
+	return Catalog.Format(msgs.locale, "stepReplace", nil)
+}
+
+// StepInspectFeedback returns a localized message.
+func StepInspectFeedback(title string) string { return In(i18n.Locale()).StepInspectFeedback(title) }
+
+// StepInspectFeedback returns a localized message.
+func (msgs Messages) StepInspectFeedback(title string) string {
+	return Catalog.Format(msgs.locale, "stepInspectFeedback", map[string]any{"title": title})
+}
+
+// StepUpdating returns a localized message.
+func StepUpdating() string { return In(i18n.Locale()).StepUpdating() }
+
+// StepUpdating returns a localized message.
+func (msgs Messages) StepUpdating() string {
+	return Catalog.Format(msgs.locale, "stepUpdating", nil)
+}
+
+// StepFailure returns a localized message.
+func StepFailure() string { return In(i18n.Locale()).StepFailure() }
+
+// StepFailure returns a localized message.
+func (msgs Messages) StepFailure() string {
+	return Catalog.Format(msgs.locale, "stepFailure", nil)
+}
+
+// StepUpdatesTitle returns a localized message.
+func StepUpdatesTitle() string { return In(i18n.Locale()).StepUpdatesTitle() }
+
+// StepUpdatesTitle returns a localized message.
+func (msgs Messages) StepUpdatesTitle() string {
+	return Catalog.Format(msgs.locale, "stepUpdatesTitle", nil)
+}
+
+// StepUpdatesContract returns a localized message.
+func StepUpdatesContract() string { return In(i18n.Locale()).StepUpdatesContract() }
+
+// StepUpdatesContract returns a localized message.
+func (msgs Messages) StepUpdatesContract() string {
+	return Catalog.Format(msgs.locale, "stepUpdatesContract", nil)
+}
+
+// StepContractTitle returns a localized message.
+func StepContractTitle() string { return In(i18n.Locale()).StepContractTitle() }
+
+// StepContractTitle returns a localized message.
+func (msgs Messages) StepContractTitle() string {
+	return Catalog.Format(msgs.locale, "stepContractTitle", nil)
+}
+
+// StepContract returns a localized message.
+func StepContract() string { return In(i18n.Locale()).StepContract() }
+
+// StepContract returns a localized message.
+func (msgs Messages) StepContract() string {
+	return Catalog.Format(msgs.locale, "stepContract", nil)
+}
+
+// StepTitlelogin returns a localized message.
+func StepTitlelogin() string { return In(i18n.Locale()).StepTitlelogin() }
+
+// StepTitlelogin returns a localized message.
+func (msgs Messages) StepTitlelogin() string {
+	return Catalog.Format(msgs.locale, "stepTitlelogin", nil)
+}
+
+// StepDetaillogin returns a localized message.
+func StepDetaillogin() string { return In(i18n.Locale()).StepDetaillogin() }
+
+// StepDetaillogin returns a localized message.
+func (msgs Messages) StepDetaillogin() string {
+	return Catalog.Format(msgs.locale, "stepDetaillogin", nil)
+}
+
+// StepTitleverify returns a localized message.
+func StepTitleverify() string { return In(i18n.Locale()).StepTitleverify() }
+
+// StepTitleverify returns a localized message.
+func (msgs Messages) StepTitleverify() string {
+	return Catalog.Format(msgs.locale, "stepTitleverify", nil)
+}
+
+// StepDetailverify returns a localized message.
+func StepDetailverify() string { return In(i18n.Locale()).StepDetailverify() }
+
+// StepDetailverify returns a localized message.
+func (msgs Messages) StepDetailverify() string {
+	return Catalog.Format(msgs.locale, "stepDetailverify", nil)
+}
+
+// StepTitlepay returns a localized message.
+func StepTitlepay() string { return In(i18n.Locale()).StepTitlepay() }
+
+// StepTitlepay returns a localized message.
+func (msgs Messages) StepTitlepay() string {
+	return Catalog.Format(msgs.locale, "stepTitlepay", nil)
+}
+
+// StepDetailpay returns a localized message.
+func StepDetailpay() string { return In(i18n.Locale()).StepDetailpay() }
+
+// StepDetailpay returns a localized message.
+func (msgs Messages) StepDetailpay() string {
+	return Catalog.Format(msgs.locale, "stepDetailpay", nil)
+}
+
+// StepTitledone returns a localized message.
+func StepTitledone() string { return In(i18n.Locale()).StepTitledone() }
+
+// StepTitledone returns a localized message.
+func (msgs Messages) StepTitledone() string {
+	return Catalog.Format(msgs.locale, "stepTitledone", nil)
+}
+
+// StepDetaildone returns a localized message.
+func StepDetaildone() string { return In(i18n.Locale()).StepDetaildone() }
+
+// StepDetaildone returns a localized message.
+func (msgs Messages) StepDetaildone() string {
+	return Catalog.Format(msgs.locale, "stepDetaildone", nil)
+}
+
+// StepTitlereview returns a localized message.
+func StepTitlereview() string { return In(i18n.Locale()).StepTitlereview() }
+
+// StepTitlereview returns a localized message.
+func (msgs Messages) StepTitlereview() string {
+	return Catalog.Format(msgs.locale, "stepTitlereview", nil)
+}
+
+// StepDetailreview returns a localized message.
+func StepDetailreview() string { return In(i18n.Locale()).StepDetailreview() }
+
+// StepDetailreview returns a localized message.
+func (msgs Messages) StepDetailreview() string {
+	return Catalog.Format(msgs.locale, "stepDetailreview", nil)
+}
+
+// StepTitlebuild returns a localized message.
+func StepTitlebuild() string { return In(i18n.Locale()).StepTitlebuild() }
+
+// StepTitlebuild returns a localized message.
+func (msgs Messages) StepTitlebuild() string {
+	return Catalog.Format(msgs.locale, "stepTitlebuild", nil)
+}
+
+// StepDetailbuild returns a localized message.
+func StepDetailbuild() string { return In(i18n.Locale()).StepDetailbuild() }
+
+// StepDetailbuild returns a localized message.
+func (msgs Messages) StepDetailbuild() string {
+	return Catalog.Format(msgs.locale, "stepDetailbuild", nil)
+}
+
+// StepTitletest returns a localized message.
+func StepTitletest() string { return In(i18n.Locale()).StepTitletest() }
+
+// StepTitletest returns a localized message.
+func (msgs Messages) StepTitletest() string {
+	return Catalog.Format(msgs.locale, "stepTitletest", nil)
+}
+
+// StepDetailtest returns a localized message.
+func StepDetailtest() string { return In(i18n.Locale()).StepDetailtest() }
+
+// StepDetailtest returns a localized message.
+func (msgs Messages) StepDetailtest() string {
+	return Catalog.Format(msgs.locale, "stepDetailtest", nil)
+}
+
+// StepTitleship returns a localized message.
+func StepTitleship() string { return In(i18n.Locale()).StepTitleship() }
+
+// StepTitleship returns a localized message.
+func (msgs Messages) StepTitleship() string {
+	return Catalog.Format(msgs.locale, "stepTitleship", nil)
+}
+
+// StepDetailship returns a localized message.
+func StepDetailship() string { return In(i18n.Locale()).StepDetailship() }
+
+// StepDetailship returns a localized message.
+func (msgs Messages) StepDetailship() string {
+	return Catalog.Format(msgs.locale, "stepDetailship", nil)
+}
+
+// CatalogStepperBasicName returns a localized message.
+func CatalogStepperBasicName() string { return In(i18n.Locale()).CatalogStepperBasicName() }
+
+// CatalogStepperBasicName returns a localized message.
+func (msgs Messages) CatalogStepperBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_basic_name", nil)
+}
+
+// CatalogStepperBasicPurpose returns a localized message.
+func CatalogStepperBasicPurpose() string { return In(i18n.Locale()).CatalogStepperBasicPurpose() }
+
+// CatalogStepperBasicPurpose returns a localized message.
+func (msgs Messages) CatalogStepperBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_basic_purpose", nil)
+}
+
+// CatalogStepperIconsName returns a localized message.
+func CatalogStepperIconsName() string { return In(i18n.Locale()).CatalogStepperIconsName() }
+
+// CatalogStepperIconsName returns a localized message.
+func (msgs Messages) CatalogStepperIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_icons_name", nil)
+}
+
+// CatalogStepperIconsPurpose returns a localized message.
+func CatalogStepperIconsPurpose() string { return In(i18n.Locale()).CatalogStepperIconsPurpose() }
+
+// CatalogStepperIconsPurpose returns a localized message.
+func (msgs Messages) CatalogStepperIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_icons_purpose", nil)
+}
+
+// CatalogStepperBelowName returns a localized message.
+func CatalogStepperBelowName() string { return In(i18n.Locale()).CatalogStepperBelowName() }
+
+// CatalogStepperBelowName returns a localized message.
+func (msgs Messages) CatalogStepperBelowName() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_below_name", nil)
+}
+
+// CatalogStepperBelowPurpose returns a localized message.
+func CatalogStepperBelowPurpose() string { return In(i18n.Locale()).CatalogStepperBelowPurpose() }
+
+// CatalogStepperBelowPurpose returns a localized message.
+func (msgs Messages) CatalogStepperBelowPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_below_purpose", nil)
+}
+
+// CatalogStepperVerticalName returns a localized message.
+func CatalogStepperVerticalName() string { return In(i18n.Locale()).CatalogStepperVerticalName() }
+
+// CatalogStepperVerticalName returns a localized message.
+func (msgs Messages) CatalogStepperVerticalName() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_vertical_name", nil)
+}
+
+// CatalogStepperVerticalPurpose returns a localized message.
+func CatalogStepperVerticalPurpose() string { return In(i18n.Locale()).CatalogStepperVerticalPurpose() }
+
+// CatalogStepperVerticalPurpose returns a localized message.
+func (msgs Messages) CatalogStepperVerticalPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_vertical_purpose", nil)
+}
+
+// CatalogStepperErrorName returns a localized message.
+func CatalogStepperErrorName() string { return In(i18n.Locale()).CatalogStepperErrorName() }
+
+// CatalogStepperErrorName returns a localized message.
+func (msgs Messages) CatalogStepperErrorName() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_error_name", nil)
+}
+
+// CatalogStepperErrorPurpose returns a localized message.
+func CatalogStepperErrorPurpose() string { return In(i18n.Locale()).CatalogStepperErrorPurpose() }
+
+// CatalogStepperErrorPurpose returns a localized message.
+func (msgs Messages) CatalogStepperErrorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_error_purpose", nil)
+}
+
+// CatalogStepperSelectableName returns a localized message.
+func CatalogStepperSelectableName() string { return In(i18n.Locale()).CatalogStepperSelectableName() }
+
+// CatalogStepperSelectableName returns a localized message.
+func (msgs Messages) CatalogStepperSelectableName() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_selectable_name", nil)
+}
+
+// CatalogStepperSelectablePurpose returns a localized message.
+func CatalogStepperSelectablePurpose() string {
+	return In(i18n.Locale()).CatalogStepperSelectablePurpose()
+}
+
+// CatalogStepperSelectablePurpose returns a localized message.
+func (msgs Messages) CatalogStepperSelectablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_selectable_purpose", nil)
+}
+
+// CatalogStepperDotsName returns a localized message.
+func CatalogStepperDotsName() string { return In(i18n.Locale()).CatalogStepperDotsName() }
+
+// CatalogStepperDotsName returns a localized message.
+func (msgs Messages) CatalogStepperDotsName() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_dots_name", nil)
+}
+
+// CatalogStepperDotsPurpose returns a localized message.
+func CatalogStepperDotsPurpose() string { return In(i18n.Locale()).CatalogStepperDotsPurpose() }
+
+// CatalogStepperDotsPurpose returns a localized message.
+func (msgs Messages) CatalogStepperDotsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_stepper_dots_purpose", nil)
+}
+
+// CatalogTaskPlanUpdatesName returns a localized message.
+func CatalogTaskPlanUpdatesName() string { return In(i18n.Locale()).CatalogTaskPlanUpdatesName() }
+
+// CatalogTaskPlanUpdatesName returns a localized message.
+func (msgs Messages) CatalogTaskPlanUpdatesName() string {
+	return Catalog.Format(msgs.locale, "catalog_task_plan_updates_name", nil)
+}
+
+// CatalogTaskPlanUpdatesPurpose returns a localized message.
+func CatalogTaskPlanUpdatesPurpose() string { return In(i18n.Locale()).CatalogTaskPlanUpdatesPurpose() }
+
+// CatalogTaskPlanUpdatesPurpose returns a localized message.
+func (msgs Messages) CatalogTaskPlanUpdatesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_task_plan_updates_purpose", nil)
+}
