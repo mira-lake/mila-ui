@@ -68,8 +68,8 @@ func Theme(dark bool) *ui.Theme {
 	t.Spacing = 4
 	t.Radius = 6
 	t.FontSize = 14
-	t.Scrollbar = t.Text.Alpha(.25)
-	t.ScrollbarWidth = 5
+	t.Scrollbar = t.Text.Alpha(.16)
+	t.ScrollbarWidth = 4
 	return t
 }
 

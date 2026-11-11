@@ -577,10 +577,11 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}
 	c.Key("component-sidebar")
 	return mila.Sidebar(c, b.navNodes, mila.SidebarOptions{
-		Label:         galleryText(c.Locale(), "shellBrowse"),
-		SelectedID:    target,
-		SelectOnFocus: true,
-		Scroll:        &s.NavScroll,
+		Label:          galleryText(c.Locale(), "shellBrowse"),
+		SelectedID:     target,
+		SelectOnFocus:  true,
+		ContentPadding: [4]float32{16, 12, 16, 12},
+		Scroll:         &s.NavScroll,
 		OnSelect: func(id string) {
 			b.NavigationSelected = id
 			if id == "catalog-overview" {
@@ -589,7 +590,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				s.browserNavigate(entry.Index, "~")
 			}
 		},
-	}).Background(c.Theme().Background).Padding(20, 12)
+	}).Background(c.Theme().Background)
 }
 func (s *State) browserCatalog(c *ui.Context, width float32) {
 	total, groupEntries := browserCatalogGroupEntries(s.Query, s.Category)

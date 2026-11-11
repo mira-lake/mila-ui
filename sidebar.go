@@ -51,10 +51,14 @@ type SidebarOptions struct {
 	Label, SelectedID   string
 	Disabled, Accordion bool
 	SelectOnFocus       bool
-	Scroll              *ui.ScrollState
-	OnSelect            func(string)
-	Header, Footer      func(*ui.Context)
-	Trailing            func(*ui.Context, string, ui.Element)
+	// ContentPadding insets the scrollable tree (top, right, bottom, left) inside
+	// the full-bleed scroll pane so the right-edge scrollbar never overlaps rows.
+	// Leave zero for the default SpaceControl (12 DIP) inset on all sides.
+	ContentPadding [4]float32
+	Scroll         *ui.ScrollState
+	OnSelect       func(string)
+	Header, Footer func(*ui.Context)
+	Trailing       func(*ui.Context, string, ui.Element)
 }
 
 func initSidebarFocusID() string { return "" }
@@ -87,15 +91,22 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 	t := c.Theme()
 	p := Colors(t.Dark)
 
+	pad := o.ContentPadding
+	if pad == ([4]float32{}) {
+		pad = [4]float32{SpaceControl, SpaceControl, SpaceControl, SpaceControl}
+	}
+
 	var pendingSelect string
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceMicro).Disabled(o.Disabled)
+	root := ui.Column(c).FillWidth().MinWidth(0).Disabled(o.Disabled)
 	root.Children(func() {
 		if o.Header != nil {
 			c.Key("header")
 			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Header(c) })
 		}
 		c.Key("scroll")
-		scroller := ui.Scroll(c).FillWidth().Grow(1).MinHeight(0)
+		scroller := ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).
+			Padding(pad[0], pad[1], pad[2], pad[3]).
+			ScrollbarInsets(4, 0, 4, 0)
 		if o.Scroll != nil {
 			scroller.TrackScroll(o.Scroll)
 		}

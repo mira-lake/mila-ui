@@ -454,3 +454,34 @@ func TestSidebarHeaderTogglePreservesTreeFocus(t *testing.T) {
 		t.Fatalf("keyboard navigation after header toggle failed: selected=%q", selected)
 	}
 }
+
+func TestSidebarScrollerBleedKeepsScrollbarOutsideRows(t *testing.T) {
+	nodes := make([]mila.SidebarNode, 20)
+	for i := range nodes {
+		nodes[i] = mila.SidebarNode{ID: fmt.Sprint(i), Label: fmt.Sprintf("Item %02d", i), Badge: "01"}
+	}
+	var scroll ui.ScrollState
+	var scrollBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(true))
+		mila.Sidebar(c, nodes, mila.SidebarOptions{
+			Label:      "Nav",
+			SelectedID: "0",
+			Scroll:     &scroll,
+		}).Width(276).Height(320)
+		scrollBounds = scroll.Bounds(c)
+	}, 320, 400)
+	tt.Frame()
+	item, ok := tt.AccessByRole(ui.RoleTreeItem, "Item 00 · 01")
+	if !ok {
+		t.Fatal("missing tree item")
+	}
+	// Scroll pane must span the full 276 DIP sidebar width so its scrollbar sits
+	// at the outer right edge, while rows stay inset by ContentPadding (12 DIP).
+	if scrollBounds.W != 276 {
+		t.Fatalf("scroller width = %v, want full 276", scrollBounds.W)
+	}
+	if item.Bounds.X != 12 || item.Bounds.X+item.Bounds.W > 276-12 {
+		t.Fatalf("row bounds %+v overlap outer scrollbar gutter", item.Bounds)
+	}
+}

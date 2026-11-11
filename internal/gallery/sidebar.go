@@ -344,8 +344,9 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	if index == 6 {
 		o.Trailing = d.trailing
 		if !compact {
+			o.ContentPadding = [4]float32{8, 12, 12, 12}
 			o.Header = func(c *ui.Context) {
-				ui.Column(c).FillWidth().Gap(8).Padding(8).Children(func() {
+				ui.Column(c).FillWidth().Gap(8).Padding(16, 16, 8, 16).Children(func() {
 					ui.Text(c, "mila workbench").FontSize(20).FontWeight(600)
 					ui.Text(c, navCopy(c.Locale(), "LocalSample")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
@@ -355,7 +356,7 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 				})
 			}
 			o.Footer = func(c *ui.Context) {
-				ui.Column(c).FillWidth().Gap(8).Padding(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+				ui.Column(c).FillWidth().Gap(8).Padding(10, 12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 					mila.Button(c, navCopy(c.Locale(), "Archive"), mila.ButtonOptions{Icon: icons.Archive(), Style: mila.ButtonStyle{Variant: mila.Quiet}}).FillWidth().Justify(ui.Start).OnClick(func() { d.Last = "archive" })
 					ui.Text(c, navCopy(c.Locale(), "Account")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 				})
@@ -366,7 +367,7 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	c.Key("sidebar")
 	pane := mila.Sidebar(c, d.Nodes, o).Width(320).MaxWidthPercent(100).Height(height)
 	if !compact {
-		pane.Background(c.Theme().Background).Padding(12).Radius(mila.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
+		pane.Background(c.Theme().Background).Radius(mila.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
 	}
 }
 
@@ -448,7 +449,7 @@ func sidebarSlotCode(b *strings.Builder, language string) {
     indexLabels(model.Nodes)
 }
 buildProjectHeader := func(c *ui.Context) {
-    ui.Column(c).FillWidth().Gap(8).Padding(8).Children(func() {
+    ui.Column(c).FillWidth().Gap(8).Padding(16, 16, 8, 16).Children(func() {
         ui.Text(c, "mila workbench").FontSize(20).FontWeight(600)
         ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
             ui.Text(c, %q).Grow(1).FontSize(mila.FontCaption)
@@ -457,7 +458,7 @@ buildProjectHeader := func(c *ui.Context) {
     })
 }
 buildAccountFooter := func(c *ui.Context) {
-    ui.Column(c).FillWidth().Gap(8).Padding(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+    ui.Column(c).FillWidth().Gap(8).Padding(10, 12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
         mila.Button(c, %q, mila.ButtonOptions{Icon: icons.Archive(), Style: mila.ButtonStyle{Variant: mila.Quiet}}).FillWidth().Justify(ui.Start)
     })
 }
