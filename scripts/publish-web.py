@@ -171,7 +171,8 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
         time.sleep(1)
     if status != 'success':
         raise RuntimeError('Deployment did not reach success; inspect before retrying')
-    info.update(project=project, deployment_id=deployment['id'], deployment_url=deployment['url'], url='https://'+project+'.pages.dev/', files={str(p.relative_to(public)): hashlib.sha256(p.read_bytes()).hexdigest() for p in public.rglob('*') if p.is_file()})
+    public_url = (config.get('public_url') or ('https://'+project+'.pages.dev/')).rstrip('/') + '/'
+    info.update(project=project, deployment_id=deployment['id'], deployment_url=deployment['url'], url=public_url, files={str(p.relative_to(public)): hashlib.sha256(p.read_bytes()).hexdigest() for p in public.rglob('*') if p.is_file()})
     (record/'deployment.json').write_text(json.dumps(info, indent=2)+'\n')
     Path(config['output']).joinpath('latest.json').write_text(json.dumps(info, indent=2)+'\n')
     verified = False
