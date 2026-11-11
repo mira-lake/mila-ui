@@ -1,0 +1,262 @@
+package mila_test
+
+import (
+	"fmt"
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestTabsNativeSelectionAndCloseIsolation(t *testing.T) {
+	selected := "one"
+	ids := []string{"one", "two", "three"}
+	closed := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		items := make([]mila.TabItem, len(ids))
+		for i, id := range ids {
+			items[i] = mila.TabItem{ID: id, Label: id, Disabled: id == "two", Closable: true, Content: func(c *ui.Context) { ui.Text(c, "panel "+id) }}
+		}
+		mila.Tabs(c, &selected, items, mila.TabsOptions{OnClose: func(id string) { closed = id }})
+	}, 390, 300)
+	if selected != "one" {
+		t.Fatal(selected)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("one") {
+		t.Fatal("Tab entry")
+	}
+	tt.Key(0, ui.KeyRight)
+	if selected != "three" || !tt.Focused("three") {
+		t.Fatalf("native arrow: %q", selected)
+	}
+	tt.Key(0, ui.KeyHome)
+	if selected != "one" {
+		t.Fatal("Home")
+	}
+	if err := tt.Click("关闭three"); err != nil {
+		t.Fatal(err)
+	}
+	if closed != "three" || selected != "one" {
+		t.Fatalf("close selected inactive tab: %q %q", closed, selected)
+	}
+	selected = "three"
+	tt.Frame()
+	if !tt.HasText("panel three") || tt.HasText("panel one") {
+		t.Fatal("host selection")
+	}
+}
+
+func TestTabsKeepNativeDraftUndoAcrossSwitchReorderAndLocale(t *testing.T) {
+	selected := "one"
+	order := []string{"one", "two", "three"}
+	drafts := [3]string{}
+	notice := ""
+	renamed := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		items := make([]mila.TabItem, len(order))
+		for i, id := range order {
+			idx := map[string]int{"one": 0, "two": 1, "three": 2}[id]
+			label := id
+			if renamed {
+				label = "renamed " + id
+			}
+			items[i] = mila.TabItem{ID: id, Label: label, Content: func(c *ui.Context) { mila.Input(c, &drafts[idx], mila.InputOptions{Label: "notes " + id}) }}
+			if id == "two" {
+				items[i].Attention = notice
+			}
+		}
+		mila.Tabs(c, &selected, items, mila.TabsOptions{})
+	}, 390, 260)
+	if err := tt.Click("notes one"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("first draft")
+	if err := tt.Click("two"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("notes two"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("second draft")
+	tt.Click("one")
+	tt.Click("notes one")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if drafts[0] != "" || drafts[1] != "second draft" {
+		t.Fatalf("switch discarded native undo: %#v", drafts)
+	}
+	tt.Type("retained")
+	notice = "Plan updated"
+	tt.Frame()
+	if selected != "one" || !tt.Focused("notes one") {
+		t.Fatal("attention stole selection/focus")
+	}
+	a, ok := tt.AccessByRole(ui.RoleTab, "two")
+	if !ok || !strings.Contains(a.Description, notice) || a.Checked {
+		t.Fatalf("attention metadata or selection: ok=%t tab=%+v", ok, a)
+	}
+	order = []string{"three", "two", "one"}
+	renamed = true
+	tt.Frame()
+	tt.SetLocale("en")
+	if selected != "one" || drafts[0] != "retained" || !tt.Focused("notes one") {
+		t.Fatal("reorder/rename/locale replaced original editor")
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if drafts[0] != "" {
+		t.Fatal("reorder or locale discarded undo")
+	}
+	selected = "two"
+	tt.Frame()
+	if !tt.HasText("notes two") || tt.HasText("notes one") || drafts[1] != "second draft" {
+		t.Fatal("host selection lost original panel")
+	}
+}
+
+func TestTabsCloseActiveInactiveLastAndAdd(t *testing.T) {
+	selected := "two"
+	ids := []string{"one", "two", "three"}
+	closed := []string{}
+	next := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			items := make([]mila.TabItem, len(ids))
+			for i, id := range ids {
+				items[i] = mila.TabItem{ID: id, Label: id, Closable: true}
+			}
+			mila.Tabs(c, &selected, items, mila.TabsOptions{OnClose: func(id string) {
+				closed = append(closed, id)
+				for i, x := range ids {
+					if x == id {
+						ids = append(ids[:i], ids[i+1:]...)
+						break
+					}
+				}
+			}, OnAdd: func() { next++; id := fmt.Sprintf("extra-%d", next); ids = append(ids, id); selected = id }})
+			ui.Button(c, "Outside")
+		})
+	}, 390, 240)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("two") {
+		t.Fatal("native group did not enter selected tab")
+	}
+	tt.Key(0, ui.KeyDelete)
+	if selected != "three" || len(ids) != 2 || closed[0] != "two" || !tt.Focused("three") {
+		t.Fatalf("active close fallback/focus: %q %v", selected, ids)
+	}
+	if err := tt.Click("关闭one"); err != nil {
+		t.Fatal(err)
+	}
+	if selected != "three" || closed[1] != "one" || !tt.Focused("three") {
+		t.Fatal("inactive close changed page")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("新增标签页") {
+		t.Fatal("close buttons added unwanted Tab stops")
+	}
+	tt.Click("关闭three")
+	if selected != "" || len(ids) != 0 || !tt.Focused("新增标签页") {
+		t.Fatal("last close did not return to add")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if selected != "extra-1" || len(ids) != 1 {
+		t.Fatal("host add not reflected")
+	}
+}
+
+func TestTabsDisabledMissingSelectionAndOverflow(t *testing.T) {
+	for _, width := range []int{180, 390, 1440} {
+		selected := "missing"
+		disabled, allDisabled := false, false
+		closes := 0
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				items := make([]mila.TabItem, 10)
+				for i := range items {
+					items[i] = mila.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Page %d long label", i), Disabled: allDisabled || i == 1, Closable: true, Content: func(c *ui.Context) { ui.Text(c, fmt.Sprintf("body %d", i)) }}
+				}
+				mila.Tabs(c, &selected, items, mila.TabsOptions{MaxTabWidth: float32(width) - 24, Disabled: disabled, OnClose: func(string) { closes++ }})
+			})
+		}, width, 300)
+		if selected != "0" {
+			t.Fatal("unknown selection was not normalized")
+		}
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyRight)
+		if selected != "2" {
+			t.Fatal("did not skip disabled tab")
+		}
+		tt.Key(0, ui.KeyEnd)
+		tt.Advance(time.Second)
+		a, ok := tt.AccessByRole(ui.RoleTab, "Page 9 long label")
+		if selected != "9" || !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) {
+			t.Fatalf("selected tab not scrolled into host %d: %+v", width, a)
+		}
+		disabled = true
+		tt.Frame()
+		tt.Key(0, ui.KeyHome)
+		tt.Key(0, ui.KeyDelete)
+		if selected != "9" || closes != 0 {
+			t.Fatal("disabled component handled navigation/close")
+		}
+		disabled = false
+		allDisabled = true
+		tt.Frame()
+		if selected != "" || tt.HasText("body 0") || tt.HasText("body 9") {
+			t.Fatal("all-disabled tabs exposed an active page")
+		}
+		allDisabled = false
+		tt.Frame()
+		tt.SetDirection(ui.RightToLeft)
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyHome)
+		tt.Key(0, ui.KeyLeft)
+		if selected != "2" {
+			t.Fatal("RTL native navigation")
+		}
+		tt.Advance(time.Second)
+		before := builds
+		tt.Advance(time.Second)
+		if builds != before || tt.FramePending() {
+			t.Fatal("idle tabs keep rebuilding")
+		}
+	}
+}
+
+func TestTabsCloseRequestPreservesHostSelectionAndCanBeDeclined(t *testing.T) {
+	selected := "two"
+	ids := []string{"one", "two", "three"}
+	accept := false
+	requests := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		items := make([]mila.TabItem, len(ids))
+		for i, id := range ids {
+			items[i] = mila.TabItem{ID: id, Label: id, Closable: true}
+		}
+		mila.Tabs(c, &selected, items, mila.TabsOptions{OnClose: func(id string) {
+			requests++
+			if accept {
+				for i, x := range ids {
+					if x == id {
+						ids = append(ids[:i], ids[i+1:]...)
+						break
+					}
+				}
+				selected = "one"
+			}
+		}})
+	}, 390, 200)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyDelete)
+	if requests != 1 || selected != "two" || len(ids) != 3 {
+		t.Fatal("component removed a declined page")
+	}
+	accept = true
+	tt.Key(0, ui.KeyDelete)
+	if requests != 2 || selected != "one" || len(ids) != 2 || !tt.Focused("one") {
+		t.Fatal("component overwrote host-selected close destination")
+	}
+}

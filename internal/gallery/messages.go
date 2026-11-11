@@ -45,6 +45,7 @@ var navigationMessageKeys = map[string]string{
 	"菜单栏":          "navMenubars",
 	"链接":           "navLinks",
 	"面包屑":          "navBreadcrumbs",
+	"标签页":          "navTabs",
 	"导航":           "navNavigation",
 	"分组侧栏":         "navSidebars",
 	"排版":           "navTypography",

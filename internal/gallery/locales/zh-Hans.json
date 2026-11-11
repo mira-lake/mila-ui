@@ -2951,5 +2951,164 @@
   "catalog_breadcrumb_collapsed_purpose": "将中间祖先收进省略号菜单，保留首页和当前页。",
   "@catalog_breadcrumb_collapsed_purpose": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "navTabs": "标签页",
+  "@navTabs": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsOverview": "概览",
+  "@tabsOverview": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsPlan": "计划",
+  "@tabsPlan": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsNotes": "备注",
+  "@tabsNotes": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsFiles": "文件",
+  "@tabsFiles": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsActivity": "动态",
+  "@tabsActivity": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsSettings": "设置",
+  "@tabsSettings": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsHistory": "历史",
+  "@tabsHistory": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsNewPage": "标签页 {number}",
+  "@tabsNewPage": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "tabsNavigation": "本地内容页",
+  "@tabsNavigation": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsBody": "当前内容：{label}。切换标签后可返回继续编辑。",
+  "@tabsBody": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "tabsDraft": "本页备注",
+  "@tabsDraft": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsDraftHint": "输入内容，切页后再回来",
+  "@tabsDraftHint": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsPlanNotice": "计划有更新",
+  "@tabsPlanNotice": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsEmpty": "所有页面已关闭，可用加号新增页面。",
+  "@tabsEmpty": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsUsage": "用法与交互",
+  "@tabsUsage": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsDisabled": "禁用标签页",
+  "@tabsDisabled": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsDisableLast": "禁用最后一页",
+  "@tabsDisableLast": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsMarkPlan": "提示计划更新",
+  "@tabsMarkPlan": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsOpenPlan": "展开计划",
+  "@tabsOpenPlan": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsClearNotice": "清除提示",
+  "@tabsClearNotice": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsContractTitle": "交互约定",
+  "@tabsContractTitle": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsContract": "标签页只切换本地内容。方向键、Home 和 End 选择页面并跳过禁用项；切页保留输入与撤销。叉号或标签上的 Delete 发出关闭请求，宿主决定是否移除；加号由宿主新增页面。提示标记独立于选中项，外部控制由宿主在 UI 线程执行，这里不接真实 Agent 工具。",
+  "@tabsContract": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_basic_name": "普通标签页",
+  "@catalog_tabs_basic_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_basic_purpose": "在同一区域切换内容，输入与原生撤销随页面保留。",
+  "@catalog_tabs_basic_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_icons_name": "图标标签页",
+  "@catalog_tabs_icons_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_icons_purpose": "用前置图标辅助识别页面，文字名称与原生导航保持可用。",
+  "@catalog_tabs_icons_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_accent_name": "自定义选中强调",
+  "@catalog_tabs_accent_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_accent_purpose": "为选中标签指定强调色，保持深浅主题下的文字与下划线一致。",
+  "@catalog_tabs_accent_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_closable_name": "可关闭标签页",
+  "@catalog_tabs_closable_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_closable_purpose": "使用叉号或 Delete 请求关闭页面，用加号新增独立页面。",
+  "@catalog_tabs_closable_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_scrollable_name": "可滚动标签页",
+  "@catalog_tabs_scrollable_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_scrollable_purpose": "标签较多时横向滚动，键盘选择会带入当前标签。",
+  "@catalog_tabs_scrollable_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_controlled_name": "宿主控制标签页",
+  "@catalog_tabs_controlled_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_controlled_purpose": "分别尝试提示更新与展开计划，提示状态不会自动切页。",
+  "@catalog_tabs_controlled_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsPreviewBody": "当前页面：{label}",
+  "@tabsPreviewBody": {
+    "description": "Compact live card preview of the selected tab; editing is in the full example.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   }
 }

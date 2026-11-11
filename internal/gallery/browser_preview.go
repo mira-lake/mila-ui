@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := tabsIndex(e.ID); index >= 0 {
+		renderTabs(c, index, &s.Tabs.Previews[index], true)
+		return
+	}
 	if index := breadcrumbIndex(e.ID); index >= 0 {
 		renderBreadcrumb(c, index, &s.Breadcrumbs.Previews[index])
 		return

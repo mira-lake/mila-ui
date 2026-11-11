@@ -5875,3 +5875,291 @@ func CatalogBreadcrumbCollapsedPurpose() string {
 func (msgs Messages) CatalogBreadcrumbCollapsedPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_breadcrumb_collapsed_purpose", nil)
 }
+
+// NavTabs returns a localized message.
+func NavTabs() string { return In(i18n.Locale()).NavTabs() }
+
+// NavTabs returns a localized message.
+func (msgs Messages) NavTabs() string {
+	return Catalog.Format(msgs.locale, "navTabs", nil)
+}
+
+// TabsOverview returns a localized message.
+func TabsOverview() string { return In(i18n.Locale()).TabsOverview() }
+
+// TabsOverview returns a localized message.
+func (msgs Messages) TabsOverview() string {
+	return Catalog.Format(msgs.locale, "tabsOverview", nil)
+}
+
+// TabsPlan returns a localized message.
+func TabsPlan() string { return In(i18n.Locale()).TabsPlan() }
+
+// TabsPlan returns a localized message.
+func (msgs Messages) TabsPlan() string {
+	return Catalog.Format(msgs.locale, "tabsPlan", nil)
+}
+
+// TabsNotes returns a localized message.
+func TabsNotes() string { return In(i18n.Locale()).TabsNotes() }
+
+// TabsNotes returns a localized message.
+func (msgs Messages) TabsNotes() string {
+	return Catalog.Format(msgs.locale, "tabsNotes", nil)
+}
+
+// TabsFiles returns a localized message.
+func TabsFiles() string { return In(i18n.Locale()).TabsFiles() }
+
+// TabsFiles returns a localized message.
+func (msgs Messages) TabsFiles() string {
+	return Catalog.Format(msgs.locale, "tabsFiles", nil)
+}
+
+// TabsActivity returns a localized message.
+func TabsActivity() string { return In(i18n.Locale()).TabsActivity() }
+
+// TabsActivity returns a localized message.
+func (msgs Messages) TabsActivity() string {
+	return Catalog.Format(msgs.locale, "tabsActivity", nil)
+}
+
+// TabsSettings returns a localized message.
+func TabsSettings() string { return In(i18n.Locale()).TabsSettings() }
+
+// TabsSettings returns a localized message.
+func (msgs Messages) TabsSettings() string {
+	return Catalog.Format(msgs.locale, "tabsSettings", nil)
+}
+
+// TabsHistory returns a localized message.
+func TabsHistory() string { return In(i18n.Locale()).TabsHistory() }
+
+// TabsHistory returns a localized message.
+func (msgs Messages) TabsHistory() string {
+	return Catalog.Format(msgs.locale, "tabsHistory", nil)
+}
+
+// TabsNewPage returns a localized message.
+func TabsNewPage(number int) string { return In(i18n.Locale()).TabsNewPage(number) }
+
+// TabsNewPage returns a localized message.
+func (msgs Messages) TabsNewPage(number int) string {
+	return Catalog.Format(msgs.locale, "tabsNewPage", map[string]any{"number": number})
+}
+
+// TabsNavigation returns a localized message.
+func TabsNavigation() string { return In(i18n.Locale()).TabsNavigation() }
+
+// TabsNavigation returns a localized message.
+func (msgs Messages) TabsNavigation() string {
+	return Catalog.Format(msgs.locale, "tabsNavigation", nil)
+}
+
+// TabsBody returns a localized message.
+func TabsBody(label string) string { return In(i18n.Locale()).TabsBody(label) }
+
+// TabsBody returns a localized message.
+func (msgs Messages) TabsBody(label string) string {
+	return Catalog.Format(msgs.locale, "tabsBody", map[string]any{"label": label})
+}
+
+// TabsDraft returns a localized message.
+func TabsDraft() string { return In(i18n.Locale()).TabsDraft() }
+
+// TabsDraft returns a localized message.
+func (msgs Messages) TabsDraft() string {
+	return Catalog.Format(msgs.locale, "tabsDraft", nil)
+}
+
+// TabsDraftHint returns a localized message.
+func TabsDraftHint() string { return In(i18n.Locale()).TabsDraftHint() }
+
+// TabsDraftHint returns a localized message.
+func (msgs Messages) TabsDraftHint() string {
+	return Catalog.Format(msgs.locale, "tabsDraftHint", nil)
+}
+
+// TabsPlanNotice returns a localized message.
+func TabsPlanNotice() string { return In(i18n.Locale()).TabsPlanNotice() }
+
+// TabsPlanNotice returns a localized message.
+func (msgs Messages) TabsPlanNotice() string {
+	return Catalog.Format(msgs.locale, "tabsPlanNotice", nil)
+}
+
+// TabsEmpty returns a localized message.
+func TabsEmpty() string { return In(i18n.Locale()).TabsEmpty() }
+
+// TabsEmpty returns a localized message.
+func (msgs Messages) TabsEmpty() string {
+	return Catalog.Format(msgs.locale, "tabsEmpty", nil)
+}
+
+// TabsUsage returns a localized message.
+func TabsUsage() string { return In(i18n.Locale()).TabsUsage() }
+
+// TabsUsage returns a localized message.
+func (msgs Messages) TabsUsage() string {
+	return Catalog.Format(msgs.locale, "tabsUsage", nil)
+}
+
+// TabsDisabled returns a localized message.
+func TabsDisabled() string { return In(i18n.Locale()).TabsDisabled() }
+
+// TabsDisabled returns a localized message.
+func (msgs Messages) TabsDisabled() string {
+	return Catalog.Format(msgs.locale, "tabsDisabled", nil)
+}
+
+// TabsDisableLast returns a localized message.
+func TabsDisableLast() string { return In(i18n.Locale()).TabsDisableLast() }
+
+// TabsDisableLast returns a localized message.
+func (msgs Messages) TabsDisableLast() string {
+	return Catalog.Format(msgs.locale, "tabsDisableLast", nil)
+}
+
+// TabsMarkPlan returns a localized message.
+func TabsMarkPlan() string { return In(i18n.Locale()).TabsMarkPlan() }
+
+// TabsMarkPlan returns a localized message.
+func (msgs Messages) TabsMarkPlan() string {
+	return Catalog.Format(msgs.locale, "tabsMarkPlan", nil)
+}
+
+// TabsOpenPlan returns a localized message.
+func TabsOpenPlan() string { return In(i18n.Locale()).TabsOpenPlan() }
+
+// TabsOpenPlan returns a localized message.
+func (msgs Messages) TabsOpenPlan() string {
+	return Catalog.Format(msgs.locale, "tabsOpenPlan", nil)
+}
+
+// TabsClearNotice returns a localized message.
+func TabsClearNotice() string { return In(i18n.Locale()).TabsClearNotice() }
+
+// TabsClearNotice returns a localized message.
+func (msgs Messages) TabsClearNotice() string {
+	return Catalog.Format(msgs.locale, "tabsClearNotice", nil)
+}
+
+// TabsContractTitle returns a localized message.
+func TabsContractTitle() string { return In(i18n.Locale()).TabsContractTitle() }
+
+// TabsContractTitle returns a localized message.
+func (msgs Messages) TabsContractTitle() string {
+	return Catalog.Format(msgs.locale, "tabsContractTitle", nil)
+}
+
+// TabsContract returns a localized message.
+func TabsContract() string { return In(i18n.Locale()).TabsContract() }
+
+// TabsContract returns a localized message.
+func (msgs Messages) TabsContract() string {
+	return Catalog.Format(msgs.locale, "tabsContract", nil)
+}
+
+// CatalogTabsBasicName returns a localized message.
+func CatalogTabsBasicName() string { return In(i18n.Locale()).CatalogTabsBasicName() }
+
+// CatalogTabsBasicName returns a localized message.
+func (msgs Messages) CatalogTabsBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_basic_name", nil)
+}
+
+// CatalogTabsBasicPurpose returns a localized message.
+func CatalogTabsBasicPurpose() string { return In(i18n.Locale()).CatalogTabsBasicPurpose() }
+
+// CatalogTabsBasicPurpose returns a localized message.
+func (msgs Messages) CatalogTabsBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_basic_purpose", nil)
+}
+
+// CatalogTabsIconsName returns a localized message.
+func CatalogTabsIconsName() string { return In(i18n.Locale()).CatalogTabsIconsName() }
+
+// CatalogTabsIconsName returns a localized message.
+func (msgs Messages) CatalogTabsIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_icons_name", nil)
+}
+
+// CatalogTabsIconsPurpose returns a localized message.
+func CatalogTabsIconsPurpose() string { return In(i18n.Locale()).CatalogTabsIconsPurpose() }
+
+// CatalogTabsIconsPurpose returns a localized message.
+func (msgs Messages) CatalogTabsIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_icons_purpose", nil)
+}
+
+// CatalogTabsAccentName returns a localized message.
+func CatalogTabsAccentName() string { return In(i18n.Locale()).CatalogTabsAccentName() }
+
+// CatalogTabsAccentName returns a localized message.
+func (msgs Messages) CatalogTabsAccentName() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_accent_name", nil)
+}
+
+// CatalogTabsAccentPurpose returns a localized message.
+func CatalogTabsAccentPurpose() string { return In(i18n.Locale()).CatalogTabsAccentPurpose() }
+
+// CatalogTabsAccentPurpose returns a localized message.
+func (msgs Messages) CatalogTabsAccentPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_accent_purpose", nil)
+}
+
+// CatalogTabsClosableName returns a localized message.
+func CatalogTabsClosableName() string { return In(i18n.Locale()).CatalogTabsClosableName() }
+
+// CatalogTabsClosableName returns a localized message.
+func (msgs Messages) CatalogTabsClosableName() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_closable_name", nil)
+}
+
+// CatalogTabsClosablePurpose returns a localized message.
+func CatalogTabsClosablePurpose() string { return In(i18n.Locale()).CatalogTabsClosablePurpose() }
+
+// CatalogTabsClosablePurpose returns a localized message.
+func (msgs Messages) CatalogTabsClosablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_closable_purpose", nil)
+}
+
+// CatalogTabsScrollableName returns a localized message.
+func CatalogTabsScrollableName() string { return In(i18n.Locale()).CatalogTabsScrollableName() }
+
+// CatalogTabsScrollableName returns a localized message.
+func (msgs Messages) CatalogTabsScrollableName() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_scrollable_name", nil)
+}
+
+// CatalogTabsScrollablePurpose returns a localized message.
+func CatalogTabsScrollablePurpose() string { return In(i18n.Locale()).CatalogTabsScrollablePurpose() }
+
+// CatalogTabsScrollablePurpose returns a localized message.
+func (msgs Messages) CatalogTabsScrollablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_scrollable_purpose", nil)
+}
+
+// CatalogTabsControlledName returns a localized message.
+func CatalogTabsControlledName() string { return In(i18n.Locale()).CatalogTabsControlledName() }
+
+// CatalogTabsControlledName returns a localized message.
+func (msgs Messages) CatalogTabsControlledName() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_controlled_name", nil)
+}
+
+// CatalogTabsControlledPurpose returns a localized message.
+func CatalogTabsControlledPurpose() string { return In(i18n.Locale()).CatalogTabsControlledPurpose() }
+
+// CatalogTabsControlledPurpose returns a localized message.
+func (msgs Messages) CatalogTabsControlledPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_controlled_purpose", nil)
+}
+
+// TabsPreviewBody returns a localized message.
+func TabsPreviewBody(label string) string { return In(i18n.Locale()).TabsPreviewBody(label) }
+
+// TabsPreviewBody returns a localized message.
+func (msgs Messages) TabsPreviewBody(label string) string {
+	return Catalog.Format(msgs.locale, "tabsPreviewBody", map[string]any{"label": label})
+}

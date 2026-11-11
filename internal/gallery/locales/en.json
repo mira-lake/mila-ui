@@ -96,5 +96,164 @@
   "navBreadcrumbs": "Breadcrumb",
   "@navBreadcrumbs": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "navTabs": "Tabs",
+  "@navTabs": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsOverview": "Overview",
+  "@tabsOverview": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsPlan": "Plan",
+  "@tabsPlan": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsNotes": "Notes",
+  "@tabsNotes": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsFiles": "Files",
+  "@tabsFiles": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsActivity": "Activity",
+  "@tabsActivity": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsSettings": "Settings",
+  "@tabsSettings": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsHistory": "History",
+  "@tabsHistory": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsNewPage": "Tab {number}",
+  "@tabsNewPage": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "tabsNavigation": "Local content pages",
+  "@tabsNavigation": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsBody": "Current content: {label}. Switch tabs and return to continue editing.",
+  "@tabsBody": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "tabsDraft": "Page notes",
+  "@tabsDraft": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsDraftHint": "Type, switch pages, then return",
+  "@tabsDraftHint": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsPlanNotice": "Plan updated",
+  "@tabsPlanNotice": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsEmpty": "All pages are closed. Use the plus button to add a page.",
+  "@tabsEmpty": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsUsage": "Usage and interaction",
+  "@tabsUsage": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsDisabled": "Disable tabs",
+  "@tabsDisabled": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsDisableLast": "Disable the last page",
+  "@tabsDisableLast": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsMarkPlan": "Mark plan updated",
+  "@tabsMarkPlan": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsOpenPlan": "Reveal plan",
+  "@tabsOpenPlan": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsClearNotice": "Clear notice",
+  "@tabsClearNotice": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsContractTitle": "Interaction contract",
+  "@tabsContractTitle": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsContract": "Tabs switch local content only. Arrows, Home and End select pages, skipping disabled items. Switching preserves input and undo. Close buttons or Delete on a tab request closing; the host decides whether to remove it. The plus button asks the host to add a page. Attention is independent of selection. External control runs on the host UI thread; this example connects no real Agent tools.",
+  "@tabsContract": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_basic_name": "Basic Tabs",
+  "@catalog_tabs_basic_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_basic_purpose": "Switch content in one area while preserving each page’s input and native undo.",
+  "@catalog_tabs_basic_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_icons_name": "Icon Tabs",
+  "@catalog_tabs_icons_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_icons_purpose": "Add leading icons while keeping meaningful names and native navigation.",
+  "@catalog_tabs_icons_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_accent_name": "Custom Accent Tabs",
+  "@catalog_tabs_accent_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_accent_purpose": "Customize selected text and underline colors in both appearances.",
+  "@catalog_tabs_accent_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_closable_name": "Closable Tabs",
+  "@catalog_tabs_closable_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_closable_purpose": "Request closing with the close button or Delete, and add independent pages with the plus button.",
+  "@catalog_tabs_closable_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_scrollable_name": "Scrollable Tabs",
+  "@catalog_tabs_scrollable_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_scrollable_purpose": "Scroll a long strip horizontally and reveal keyboard-selected tabs.",
+  "@catalog_tabs_scrollable_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_controlled_name": "Controlled Tabs",
+  "@catalog_tabs_controlled_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_controlled_purpose": "Try marking an update and revealing a plan separately; attention does not automatically switch pages.",
+  "@catalog_tabs_controlled_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsPreviewBody": "Current page: {label}",
+  "@tabsPreviewBody": {
+    "description": "Compact live card preview of the selected tab; editing is in the full example.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   }
 }

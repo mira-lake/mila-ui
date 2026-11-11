@@ -99,5 +99,22 @@
   "breadcrumbMore": "More ancestors",
   "@breadcrumbMore": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "tabsLabel": "Content tabs",
+  "@tabsLabel": {
+    "description": "Native content tab actions."
+  },
+  "tabsClose": "Close {label}",
+  "@tabsClose": {
+    "description": "Native tab list, close and add actions. Close label names the original tab.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "tabsAdd": "Add tab",
+  "@tabsAdd": {
+    "description": "Native content tab actions."
   }
 }

@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/tabs.md":       `mila.Tabs(c, &model.SelectedID, pages, mila.TabsOptions{Label: "Content tabs"})`,
 	"docs/breadcrumb.md": `mila.Breadcrumb(c, items, mila.BreadcrumbOptions{Label: "Page path"})`,
 	"docs/link.md":       `mila.Link(c, "Project", "https://github.com/mira-lake/mila-ui", mila.LinkOptions{Underline: true})`,
 	"docs/menubar.md":    `mila.MenuBar(c, &model.OpenMenuID, menus, mila.MenuBarOptions{Label: "Application", OnAction: requestAction})`,

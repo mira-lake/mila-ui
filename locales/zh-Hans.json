@@ -193,5 +193,22 @@
   "breadcrumbMore": "更多层级",
   "@breadcrumbMore": {
     "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "tabsLabel": "内容标签页",
+  "@tabsLabel": {
+    "description": "Native content tab actions."
+  },
+  "tabsClose": "关闭{label}",
+  "@tabsClose": {
+    "description": "Native tab list, close and add actions. Close label names the original tab.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "tabsAdd": "新增标签页",
+  "@tabsAdd": {
+    "description": "Native content tab actions."
   }
 }
