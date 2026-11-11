@@ -1,0 +1,170 @@
+package gallery
+
+import (
+	"encoding/json"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestCatalogIdentitiesAreUniqueAndResolvable(t *testing.T) {
+	codes := map[string]bool{}
+	pattern := regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*-[0-9]{2,}$`)
+	for _, entry := range Catalog() {
+		if !pattern.MatchString(entry.Code) || entry.EnglishName == "" || codes[strings.ToLower(entry.Code)] {
+			t.Fatalf("invalid/duplicate identity: %+v", entry)
+		}
+		codes[strings.ToLower(entry.Code)] = true
+		found, ok := LookupCatalogCode(" " + strings.ToLower(entry.Code) + " ")
+		if !ok || found.ID != entry.ID {
+			t.Fatal("code does not resolve original component")
+		}
+		for _, locator := range []string{entry.Code, entry.ID, strconv.Itoa(entry.Index)} {
+			var state State
+			state.RestoreBrowserLocation("#components/" + locator)
+			if state.Page != entry.Index || state.Mode != "" {
+				t.Fatal("locator changes component identity")
+			}
+		}
+	}
+	for code, id := range map[string]string{"Button-01": "button", "MenuBar-01": "menubar-basic", "MenuBar-02": "menubar-submenu", "Switch-01": "switch", "Legacy-001": "foundation"} {
+		entry, ok := LookupCatalogCode(code)
+		if !ok || entry.ID != id {
+			t.Fatalf("stable assignment changed: %s", code)
+		}
+	}
+	for _, code := range []string{"MenuBar", "MenuBar-99", "159.1", "", "MenuBar-01 x"} {
+		if _, ok := LookupCatalogCode(code); ok {
+			t.Fatalf("partial/unknown code accepted %q", code)
+		}
+	}
+	// Explicitly requested export is a small delivery artifact, never build scratch.
+	if path := os.Getenv("MILA_CATALOG_IDENTITIES"); path != "" {
+		data, err := json.MarshalIndent(Catalog(), "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
+	entry, _ := LookupCatalogCode("MenuBar-01")
+	for _, language := range []string{"zh-Hans", "en"} {
+		if !strings.HasPrefix(displayName(language, entry), "Basic Menu Bar") || !strings.HasPrefix(sidebarName(language, entry), "MenuBar-01") {
+			t.Fatal("canonical identity depends on translation")
+		}
+		if !strings.HasPrefix(navigationText(language, "菜单栏"), "Menu Bar") {
+			t.Fatal("module canonical name translates")
+		}
+	}
+	if !strings.Contains(displayName("zh-Hans", entry), "基础菜单栏") {
+		t.Fatal("localized description missing")
+	}
+	if displayName("en", entry) != "Basic Menu Bar" {
+		t.Fatal("English identity duplicates a translated label")
+	}
+	// These are immutable, bounded labels; unchanged calls do no formatting work.
+	if allocs := testing.AllocsPerRun(100, func() {
+		displayName("zh-Hans", entry)
+		sidebarName("en", entry)
+		navigationText("zh-Hans", "菜单栏")
+	}); allocs != 0 {
+		t.Fatalf("invariant labels allocate each build: %g", allocs)
+	}
+}
+
+func TestCatalogExactSearchSubmitAndLanguagePreserveOriginal(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/input-text")
+		tt := ui.NewTester(s.View, width, 844)
+		mustClick(t, tt, "项目名称")
+		tt.Type("原输入保留")
+		if width < 900 {
+			mustClick(t, tt, "组件目录")
+		}
+		mustClick(t, tt, galleryText("zh-Hans", "shellSearchLabel"))
+		tt.Type("menubar-02")
+		if s.Mode != "catalog" {
+			t.Fatal("typing a code navigated without explicit submit")
+		}
+		tt.Key(0, ui.KeyEnter)
+		if s.Page != 157 || s.Mode != "" || s.Browser.NavigationOpen {
+			t.Fatal("exact code did not open original component")
+		}
+		if !strings.HasPrefix(s.BrowserLocation(), "#components/MenuBar-02") {
+			t.Fatal("current URL does not expose stable code")
+		}
+		before := s.BrowserLocation()
+		tt.SetLocale("en")
+		if s.BrowserLocation() != before || !tt.HasText("MenuBar-02") || !tt.HasText("Nested Menu Bar") {
+			t.Fatal("locale replaced identity or route")
+		}
+		if inputExampleState(&s.InputFamily.Examples, "plain").Value != "原输入保留" {
+			t.Fatal("search navigation replaced hidden editor state")
+		}
+		s.RestoreBrowserLocation("#components/156")
+		tt.Frame()
+		if s.Page != 156 {
+			t.Fatal("numeric alias stopped working")
+		}
+		tt.SetLocale("zh-Hans")
+		s.RestoreBrowserLocation("#components/Input-01")
+		tt.Frame()
+		if inputExampleState(&s.InputFamily.Examples, "plain").Value != "原输入保留" {
+			t.Fatal("returning by code lost the original draft")
+		}
+		s.Close()
+	}
+}
+
+func TestCatalogPartialAndUnknownLocatorsRemainFilters(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.Mode = "catalog"
+	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { s.browserSearch(c) }) }, 600, 120)
+	mustClick(t, tt, galleryText("zh-Hans", "shellSearchLabel"))
+	for _, query := range []string{"MenuBar", "MenuBar-99", "MenuBar-01 extra"} {
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type(query)
+		tt.Key(0, ui.KeyEnter)
+		if s.Mode != "catalog" || s.Query != query {
+			t.Fatalf("partial/unknown locator navigated: %q", query)
+		}
+	}
+}
+
+func TestCatalogDocumentationMatchesRegisteredCodes(t *testing.T) {
+	data, err := os.ReadFile("../../docs/catalog-identities.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range Catalog() {
+		row := "| `" + entry.Code + "` | " + entry.EnglishName + " | `" + entry.ID + "` | " + strconv.Itoa(entry.Index) + " |"
+		if !strings.Contains(string(data), row) {
+			t.Fatalf("identity documentation is stale for %s", entry.ID)
+		}
+	}
+}
+
+func TestCatalogNavigationHasFixedNamesForEveryDeclaredModule(t *testing.T) {
+	for _, group := range browserGroups {
+		if navigationEnglishNames[group] == "" {
+			t.Fatal("group has no canonical name")
+		}
+		for _, module := range navigationModules[group] {
+			if navigationEnglishNames[module] == "" {
+				t.Fatalf("module has no canonical name: %s", module)
+			}
+		}
+	}
+}

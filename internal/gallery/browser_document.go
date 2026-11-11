@@ -79,10 +79,12 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 		pad = 20
 	}
 	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(24, pad).Gap(32).TrackScroll(&d.Scroll).Children(func() {
-		if !catalogEntry(s.Page).Legacy {
+		entry := catalogEntry(s.Page)
+		if !entry.Legacy {
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, displayName(c.Locale(), catalogEntry(s.Page))).FontSize(mila.FontTitle).FontWeight(600)
-				ui.Text(c, catalogText(c.Locale(), catalogEntry(s.Page), "purpose")).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
+				ui.Text(c, entry.Code).Font("monospace").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+				ui.Text(c, displayName(c.Locale(), entry)).FontSize(mila.FontTitle).FontWeight(600)
+				ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
 			})
 		}
 		for _, section := range sections {

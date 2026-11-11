@@ -53,7 +53,7 @@ func TestShowcaseSearchAndRetainedHost(t *testing.T) {
 					t.Fatal(err)
 				}
 				tt.Type("按钮")
-				if err := tt.Click(browserName(catalogEntry(1))); err != nil {
+				if err := tt.Click(catalogLabel(catalogEntry(1), catalogEntry(1).Name)); err != nil {
 					t.Fatal(err)
 				}
 				if s.Page != 1 || s.Mode != "" {

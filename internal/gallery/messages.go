@@ -77,7 +77,7 @@ var navigationMessageKeys = map[string]string{
 	"资源管理页面":       "navResourcePages",
 }
 
-func navigationText(language, identity string) string {
+func navigationLocalizedText(language, identity string) string {
 	if key, ok := navigationMessageKeys[identity]; ok {
 		return galleryText(language, key)
 	}
@@ -94,11 +94,19 @@ func catalogText(language string, entry CatalogEntry, field string) string {
 	return entry.ShortName
 }
 func displayName(language string, entry CatalogEntry) string {
-	name := catalogText(language, entry, "name")
-	if entry.Legacy {
-		return galleryText(language, "legacyName", map[string]any{"name": name})
+	return componentNames(language, entry).title
+}
+
+func navigationText(language, identity string) string {
+	if language == "" {
+		language = galleryCatalog.Source()
 	}
-	return name
+	if names, ok := catalogNameIndex()[language]; ok {
+		if label, ok := names.navigation[identity]; ok {
+			return label
+		}
+	}
+	return bilingualName(language, navigationEnglishNames[identity], navigationLocalizedText(language, identity))
 }
 
 // ConfigureLanguage connects the application-owned locale switch. No component

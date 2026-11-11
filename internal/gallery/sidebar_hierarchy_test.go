@@ -18,18 +18,18 @@ func TestBrowserUsesFamilyModuleAndFormWithoutNavigatingOnDisclosure(t *testing.
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
-			for _, name := range []string{"基础控件", "按钮", "图文按钮"} {
+			for _, name := range []string{navigationText("zh-Hans", "基础控件"), navigationText("zh-Hans", "按钮"), sidebarName("zh-Hans", catalogEntry(87))} {
 				if _, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok {
 					t.Fatalf("missing navigation level %q", name)
 				}
 			}
 			before := s.BrowserLocation()
-			mustClick(t, tt, "按钮")
+			mustClick(t, tt, navigationText("zh-Hans", "按钮"))
 			if s.BrowserLocation() != before || *s.browserModuleOpen("基础控件", "按钮") {
 				t.Fatal("module disclosure navigated")
 			}
-			mustClick(t, tt, "按钮")
-			mustClick(t, tt, "图文按钮")
+			mustClick(t, tt, navigationText("zh-Hans", "按钮"))
+			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(87)))
 			if s.Page != 87 || s.Browser.NavigationOpen {
 				t.Fatal("leaf did not navigate to its own form")
 			}
@@ -39,7 +39,7 @@ func TestBrowserUsesFamilyModuleAndFormWithoutNavigatingOnDisclosure(t *testing.
 			*s.browserModuleOpen("基础控件", "按钮") = false
 			s.Query = "图文按钮"
 			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RoleTreeItem, "图文按钮"); !ok || *s.browserModuleOpen("基础控件", "按钮") {
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(87))); !ok || *s.browserModuleOpen("基础控件", "按钮") {
 				t.Fatal("search hid a match or overwrote saved disclosure")
 			}
 			s.Query = ""

@@ -22,7 +22,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 		t.Fatal("navigation did not open")
 	}
 	// The active retained family opens without unrelated foundation modules.
-	mustClick(t, tt, browserName(catalogEntry(1)))
+	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(1)))
 	if s.Browser.NavigationOpen || s.Page != 1 || s.Mode != "" {
 		t.Fatal("navigation did not select and dismiss")
 	}
@@ -69,20 +69,20 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	s.ComponentsOnly, s.Page = true, 1
 	tt := ui.NewTester(s.View, 1440, 900)
 	before := s.BrowserLocation()
-	mustClick(t, tt, browserGroup(1))
+	mustClick(t, tt, navigationText("zh-Hans", browserGroup(1)))
 	if *s.browserGroupOpen(browserGroup(1)) || s.BrowserLocation() != before {
 		t.Fatal("section disclosure navigated or failed to fold")
 	}
 	// Search exposes matches without overwriting the saved folded state.
 	s.Query = "按钮"
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, browserName(catalogEntry(1))); !ok || *s.browserGroupOpen(browserGroup(1)) {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(1))); !ok || *s.browserGroupOpen(browserGroup(1)) {
 		t.Fatal("search did not expose the match independently of saved disclosure")
 	}
 	s.Query = ""
 	tt.Frame()
-	mustClick(t, tt, browserGroup(1))
-	mustClick(t, tt, browserName(catalogEntry(0)))
+	mustClick(t, tt, navigationText("zh-Hans", browserGroup(1)))
+	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(0)))
 	tt.Key(0, ui.KeyDown)
 	if s.Page != 1 || s.Browser.NavigationSelected != "buttons-actions" {
 		t.Fatal("native keyboard selection did not navigate the matching component")
@@ -189,8 +189,8 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		}
 		mustClick(t, tt, "主要动作")
 	}
-	group, _ := tt.AccessByRole(ui.RoleTreeItem, browserGroup(1))
-	component, _ := tt.AccessByRole(ui.RoleTreeItem, browserName(catalogEntry(1)))
+	group, _ := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(1)))
+	component, _ := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(1)))
 	if group.Selected || group.Checked || !(component.Selected || component.Checked) {
 		t.Fatal("group and current component selection are ambiguous")
 	}

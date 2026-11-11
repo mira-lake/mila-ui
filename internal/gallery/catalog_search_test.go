@@ -10,7 +10,7 @@ import (
 func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 	// An independent scan verifies current descriptors, translated aliases,
 	// multi-word matching, retained categories and both ordering contracts.
-	for _, query := range []string{"", "保持", "INPUT", "  Input  docs/inputs.md ", "111", "（旧）", "not-a-component"} {
+	for _, query := range []string{"", "保持", "INPUT", "  Input  docs/inputs.md ", "111", "MenuBar-01", "menubar-basic", "Menu Bar", "Unsorted", "（旧）", "not-a-component"} {
 		for _, category := range []string{"", "全部分类", "基础控件", "待整理", "基础", "输入与选择", "unknown"} {
 			var want []string
 			for _, e := range Catalog() {
@@ -25,7 +25,7 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 				} else if filter != "" && filter != "全部分类" && e.Category != filter {
 					continue
 				}
-				text := strings.ToLower(strings.Join([]string{fmt.Sprint(e.Index), e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule, catalogText("en", e, "name"), catalogText("en", e, "purpose")}, " "))
+				text := strings.ToLower(strings.Join([]string{fmt.Sprint(e.Index), e.ID, e.Code, e.EnglishName, navigationEnglishNames[navigationGroup(e)], navigationEnglishNames[e.NavigationModule], e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule, catalogText("en", e, "name"), catalogText("en", e, "purpose")}, " "))
 				matches := true
 				for _, word := range strings.Fields(strings.ToLower(query)) {
 					matches = matches && strings.Contains(text, word)

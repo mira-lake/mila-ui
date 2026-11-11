@@ -9,9 +9,11 @@ import (
 	"sync"
 )
 
-// CatalogEntry registers one discoverable form and its retained numeric alias.
+// CatalogEntry registers one discoverable form, its fixed English name, stable
+// component code, original slug and retained numeric alias.
 type CatalogEntry struct {
 	ID                                      string
+	Code, EnglishName                       string
 	Index                                   int
 	Name, ShortName, Category, Purpose, Doc string
 	NavigationGroup, NavigationModule       string
@@ -93,7 +95,7 @@ func legacyPageNames() []string {
 }
 func browserEntry(page int) CatalogEntry { return catalogEntry(page) }
 func browserGroup(page int) string       { return navigationGroup(catalogEntry(page)) }
-func browserName(e CatalogEntry) string  { return catalogLabel(e, e.ShortName) }
+func browserName(e CatalogEntry) string  { return displayName("zh-Hans", e) }
 
 // Labels carry lifecycle annotations without changing names or route identity.
 func catalogLabel(e CatalogEntry, name string) string {
@@ -145,7 +147,7 @@ func prepareCatalogSearch() {
 		sortNavigationEntries(catalogSearch.navigation)
 		catalogSearch.text = make(map[string]string, len(catalogSearch.numeric))
 		for _, e := range catalogSearch.numeric {
-			english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose")
+			english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose") + " " + e.EnglishName + " " + e.Code + " " + e.ID + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]
 			catalogSearch.text[e.ID] = strings.ToLower(english + " " + fmt.Sprintf("%d %s %s %s %s %s %s %s", e.Index, e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule))
 		}
 	})

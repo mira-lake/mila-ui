@@ -47,7 +47,7 @@
   "shellBack": "Back to catalogue",
   "shellContents": "On this page",
   "shellSearchLabel": "Search names or purposes",
-  "shellSearchPlaceholder": "Search components…",
+  "shellSearchPlaceholder": "Search name, purpose or code; Enter to open",
   "shellCategory": "Filter by purpose",
   "shellBrowse": "Browse components by purpose",
   "shellClear": "Clear filters",

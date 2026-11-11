@@ -16,7 +16,8 @@ func TestFilteredSidebarKeepsInteractiveDisclosureAndRestoresPriorState(t *testi
 	s.Query = "图文按钮"
 	tt := ui.NewTester(s.View, 1440, 900)
 	before := s.BrowserLocation()
-	for _, name := range []string{"按钮", "基础控件"} {
+	for _, identity := range []string{"按钮", "基础控件"} {
+		name := navigationText("zh-Hans", identity)
 		a, ok := tt.AccessByRole(ui.RoleTreeItem, name)
 		if !ok || !a.Expanded {
 			t.Fatalf("filtered heading %q is not expanded", name)
@@ -41,7 +42,7 @@ func TestFilteredSidebarKeepsInteractiveDisclosureAndRestoresPriorState(t *testi
 	}
 	s.Query = ""
 	tt.Frame()
-	a, _ := tt.AccessByRole(ui.RoleTreeItem, "基础控件")
+	a, _ := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "基础控件"))
 	if a.Expanded {
 		t.Fatal("clearing search did not restore saved fold")
 	}

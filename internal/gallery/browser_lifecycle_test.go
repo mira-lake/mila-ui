@@ -27,7 +27,7 @@ func TestDetailDoesNotBuildUnvisitedCatalog(t *testing.T) {
 	if detail == card || detail.Value != "detail draft" || card.Value != "card draft" {
 		t.Fatal("catalog and detail drafts crossed owners")
 	}
-	mustClick(t, tt, "普通输入框")
+	mustClick(t, tt, displayName("zh-Hans", catalogEntry(96)))
 	mustClick(t, tt, "项目名称")
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if detail.Value != "" || card.Value != "card draft" {

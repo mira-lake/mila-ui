@@ -65,12 +65,12 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			}
 			// The selected foundation now contains multiple button forms. Collapse
 			// it before locating the later families, as a user can do.
-			mustClick(t, tt, "基础控件")
+			mustClick(t, tt, navigationText("zh-Hans", "基础控件"))
 			lastY := float32(-1)
 			for _, group := range browserGroups {
-				label := group
+				label := navigationText("zh-Hans", group)
 				if len(browserMatches("", group)) == 0 {
-					label += "（暂无条目）"
+					label = galleryText("zh-Hans", "emptyGroup", map[string]any{"group": label})
 				}
 				heading, ok := tt.AccessByRole(ui.RoleTreeItem, label)
 				if !ok || heading.Bounds.Y <= lastY {
@@ -78,8 +78,8 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 				}
 				lastY = heading.Bounds.Y
 			}
-			mustClick(t, tt, pendingGroup)
-			mustClick(t, tt, browserName(catalogEntry(1)))
+			mustClick(t, tt, navigationText("zh-Hans", pendingGroup))
+			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(1)))
 			if s.Page != 1 || s.Browser.NavigationOpen {
 				t.Fatal("retained example cannot be opened from the holding group")
 			}

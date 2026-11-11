@@ -59,7 +59,7 @@ func Sidebar(c *ui.Context, selected *string, o SidebarOptions) ui.Element {
 	item := func(entry SidebarEntry, level int, indent float32) {
 		c.Key(entry.ID)
 		row := ui.SidebarItem(c, entry.ID, nil, entry.Label).
-			Height(40).Padding(0, 8).FontSize(FontBody).Level(level)
+			Height(40).Padding(0, 8).FontSize(FontBody).Level(level).Tooltip(entry.Label)
 		start := indent + 8
 		if level > 1 {
 			start += 8
@@ -154,7 +154,7 @@ func sidebarSection(c *ui.Context, group SidebarGroup, depth int, margin, indent
 			header = ui.Row(c)
 		}
 		header.FillWidth().MinWidth(0).Height(40).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + indent).Gap(8).
-			Radius(t.Radius).Role(ui.RoleTreeItem).Level(depth + 1)
+			Radius(t.Radius).Role(ui.RoleTreeItem).Level(depth + 1).Tooltip(group.Label)
 		if header.Hovered() && group.Open != nil {
 			header.Background(t.SurfaceHover)
 		}

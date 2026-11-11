@@ -1,0 +1,155 @@
+package gallery
+
+import (
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Canonical names and component codes are registration data, not translations.
+// Codes are explicit allocations: never derive them from Index or row order.
+func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
+	entry.Code, entry.EnglishName = code, english
+	return entry
+}
+
+var navigationEnglishNames = map[string]string{
+	"基础控件":         "Foundation",
+	"专业组件":         "Specialized",
+	"场景组合":         "Compositions",
+	"完整页面":         "Pages",
+	"待整理":          "Unsorted",
+	"按钮":           "Button",
+	"输入框":          "Input",
+	"多行输入框":        "Text Area",
+	"组合输入框":        "Input Group",
+	"验证码输入":        "Code Input",
+	"数字输入":         "Number Input",
+	"复选框":          "Checkbox",
+	"开关":           "Switch",
+	"选择器":          "Select",
+	"滑块":           "Slider",
+	"选择控件":         "Choice",
+	"菜单":           "Menu",
+	"菜单栏":          "Menu Bar",
+	"导航":           "Navigation",
+	"分组侧栏":         "Sidebar",
+	"排版":           "Typography",
+	"数据展示":         "Data Display",
+	"状态与反馈":        "Status & Feedback",
+	"弹层":           "Overlay",
+	"布局与容器":        "Layout",
+	"Markdown 阅读器": "Markdown Reader",
+	"代码展示":         "Code Display",
+	"代码编辑器":        "Code Editor",
+	"终端":           "Terminal",
+	"日期与时间":        "Date & Time",
+	"数据图表":         "Chart",
+	"复选组合":         "Checkbox Group",
+	"设置开关":         "Setting Switch",
+	"表单与设置":        "Form & Settings",
+	"项目与会话导航":      "Projects & Sessions",
+	"消息与过程":        "Message Flow",
+	"会话输入区":        "Composer",
+	"问答与审批":        "Questions & Approvals",
+	"任务与计划":        "Tasks & Plans",
+	"文件与 Git":      "Files & Git",
+	"模型与资源管理":      "Models & Resources",
+	"上下文与用量":       "Context & Usage",
+	"工作台外壳":        "Workbench Shell",
+	"工作台":          "Workbench",
+	"设置页面":         "Settings Page",
+	"资源管理页面":       "Resource Page",
+}
+
+type catalogNames struct{ title, sidebar string }
+type catalogLocaleNames struct {
+	entries    map[string]catalogNames
+	navigation map[string]string
+}
+
+// Embedded translations/registrations are immutable. Retain only labels for
+// declared languages, with no query history, model pointers or build values.
+var catalogNameIndex = sync.OnceValue(func() map[string]catalogLocaleNames {
+	result := make(map[string]catalogLocaleNames)
+	for _, language := range galleryCatalog.Languages() {
+		names := catalogLocaleNames{entries: make(map[string]catalogNames, len(catalogEntries)), navigation: make(map[string]string, len(navigationEnglishNames))}
+		for _, entry := range catalogEntries {
+			names.entries[entry.ID] = buildCatalogNames(language, entry)
+		}
+		for id, english := range navigationEnglishNames {
+			names.navigation[id] = bilingualName(language, english, navigationLocalizedText(language, id))
+		}
+		result[language] = names
+	}
+	return result
+})
+
+func bilingualName(language, english, localized string) string {
+	if english == "" {
+		return localized
+	}
+	if localized == "" || strings.EqualFold(english, localized) || language == "en" || strings.HasPrefix(language, "en-") {
+		return english
+	}
+	return english + "（" + localized + "）"
+}
+func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
+	local := catalogText(language, entry, "name")
+	title := bilingualName(language, entry.EnglishName, local)
+	sidebar := entry.Code + "（" + local + "）"
+	if entry.Code == "" {
+		sidebar = title
+	}
+	if entry.Legacy {
+		title = galleryText(language, "legacyName", map[string]any{"name": title})
+		sidebar = galleryText(language, "legacyName", map[string]any{"name": sidebar})
+	}
+	return catalogNames{title: title, sidebar: sidebar}
+}
+func componentNames(language string, entry CatalogEntry) catalogNames {
+	if language == "" {
+		language = galleryCatalog.Source()
+	}
+	if names, ok := catalogNameIndex()[language]; ok {
+		if label, ok := names.entries[entry.ID]; ok {
+			return label
+		}
+	}
+	return buildCatalogNames(language, entry)
+}
+func sidebarName(language string, entry CatalogEntry) string {
+	return componentNames(language, entry).sidebar
+}
+
+// LookupCatalogCode resolves an exact component code independently of locale,
+// current classification, display order or retained numeric page aliases.
+func LookupCatalogCode(code string) (CatalogEntry, bool) {
+	code = strings.TrimSpace(code)
+	for _, entry := range catalogEntries {
+		if entry.Code != "" && strings.EqualFold(entry.Code, code) {
+			return entry, true
+		}
+	}
+	return CatalogEntry{}, false
+}
+
+// Explicit locators accept current codes, original slugs and numeric aliases.
+// Partial names remain filters and never silently open an arbitrary first match.
+func catalogLocator(value string) (CatalogEntry, bool) {
+	value = strings.TrimSpace(value)
+	if entry, ok := LookupCatalogCode(value); ok {
+		return entry, true
+	}
+	if entry, ok := LookupCatalogID(value); ok {
+		return entry, true
+	}
+	if index, err := strconv.Atoi(value); err == nil {
+		for _, entry := range catalogEntries {
+			if entry.Index == index {
+				return entry, true
+			}
+		}
+	}
+	return CatalogEntry{}, false
+}
