@@ -91,5 +91,13 @@
   "linkExternal": "External link",
   "@linkExternal": {
     "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
+  },
+  "breadcrumbLabel": "Breadcrumb",
+  "@breadcrumbLabel": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbMore": "More ancestors",
+  "@breadcrumbMore": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   }
 }

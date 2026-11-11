@@ -5673,3 +5673,205 @@ func CatalogLinkIconsPurpose() string { return In(i18n.Locale()).CatalogLinkIcon
 func (msgs Messages) CatalogLinkIconsPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_link_icons_purpose", nil)
 }
+
+// NavBreadcrumbs returns a localized message.
+func NavBreadcrumbs() string { return In(i18n.Locale()).NavBreadcrumbs() }
+
+// NavBreadcrumbs returns a localized message.
+func (msgs Messages) NavBreadcrumbs() string {
+	return Catalog.Format(msgs.locale, "navBreadcrumbs", nil)
+}
+
+// BreadcrumbHome returns a localized message.
+func BreadcrumbHome() string { return In(i18n.Locale()).BreadcrumbHome() }
+
+// BreadcrumbHome returns a localized message.
+func (msgs Messages) BreadcrumbHome() string {
+	return Catalog.Format(msgs.locale, "breadcrumbHome", nil)
+}
+
+// BreadcrumbComponents returns a localized message.
+func BreadcrumbComponents() string { return In(i18n.Locale()).BreadcrumbComponents() }
+
+// BreadcrumbComponents returns a localized message.
+func (msgs Messages) BreadcrumbComponents() string {
+	return Catalog.Format(msgs.locale, "breadcrumbComponents", nil)
+}
+
+// BreadcrumbCurrent returns a localized message.
+func BreadcrumbCurrent() string { return In(i18n.Locale()).BreadcrumbCurrent() }
+
+// BreadcrumbCurrent returns a localized message.
+func (msgs Messages) BreadcrumbCurrent() string {
+	return Catalog.Format(msgs.locale, "breadcrumbCurrent", nil)
+}
+
+// BreadcrumbWorkspace returns a localized message.
+func BreadcrumbWorkspace() string { return In(i18n.Locale()).BreadcrumbWorkspace() }
+
+// BreadcrumbWorkspace returns a localized message.
+func (msgs Messages) BreadcrumbWorkspace() string {
+	return Catalog.Format(msgs.locale, "breadcrumbWorkspace", nil)
+}
+
+// BreadcrumbDesign returns a localized message.
+func BreadcrumbDesign() string { return In(i18n.Locale()).BreadcrumbDesign() }
+
+// BreadcrumbDesign returns a localized message.
+func (msgs Messages) BreadcrumbDesign() string {
+	return Catalog.Format(msgs.locale, "breadcrumbDesign", nil)
+}
+
+// BreadcrumbDocumentation returns a localized message.
+func BreadcrumbDocumentation() string { return In(i18n.Locale()).BreadcrumbDocumentation() }
+
+// BreadcrumbDocumentation returns a localized message.
+func (msgs Messages) BreadcrumbDocumentation() string {
+	return Catalog.Format(msgs.locale, "breadcrumbDocumentation", nil)
+}
+
+// BreadcrumbThemes returns a localized message.
+func BreadcrumbThemes() string { return In(i18n.Locale()).BreadcrumbThemes() }
+
+// BreadcrumbThemes returns a localized message.
+func (msgs Messages) BreadcrumbThemes() string {
+	return Catalog.Format(msgs.locale, "breadcrumbThemes", nil)
+}
+
+// BreadcrumbRepository returns a localized message.
+func BreadcrumbRepository() string { return In(i18n.Locale()).BreadcrumbRepository() }
+
+// BreadcrumbRepository returns a localized message.
+func (msgs Messages) BreadcrumbRepository() string {
+	return Catalog.Format(msgs.locale, "breadcrumbRepository", nil)
+}
+
+// BreadcrumbNavigation returns a localized message.
+func BreadcrumbNavigation() string { return In(i18n.Locale()).BreadcrumbNavigation() }
+
+// BreadcrumbNavigation returns a localized message.
+func (msgs Messages) BreadcrumbNavigation() string {
+	return Catalog.Format(msgs.locale, "breadcrumbNavigation", nil)
+}
+
+// BreadcrumbUsage returns a localized message.
+func BreadcrumbUsage() string { return In(i18n.Locale()).BreadcrumbUsage() }
+
+// BreadcrumbUsage returns a localized message.
+func (msgs Messages) BreadcrumbUsage() string {
+	return Catalog.Format(msgs.locale, "breadcrumbUsage", nil)
+}
+
+// BreadcrumbDisabled returns a localized message.
+func BreadcrumbDisabled() string { return In(i18n.Locale()).BreadcrumbDisabled() }
+
+// BreadcrumbDisabled returns a localized message.
+func (msgs Messages) BreadcrumbDisabled() string {
+	return Catalog.Format(msgs.locale, "breadcrumbDisabled", nil)
+}
+
+// BreadcrumbContractTitle returns a localized message.
+func BreadcrumbContractTitle() string { return In(i18n.Locale()).BreadcrumbContractTitle() }
+
+// BreadcrumbContractTitle returns a localized message.
+func (msgs Messages) BreadcrumbContractTitle() string {
+	return Catalog.Format(msgs.locale, "breadcrumbContractTitle", nil)
+}
+
+// BreadcrumbContract returns a localized message.
+func BreadcrumbContract() string { return In(i18n.Locale()).BreadcrumbContract() }
+
+// BreadcrumbContract returns a localized message.
+func (msgs Messages) BreadcrumbContract() string {
+	return Catalog.Format(msgs.locale, "breadcrumbContract", nil)
+}
+
+// CatalogBreadcrumbBasicName returns a localized message.
+func CatalogBreadcrumbBasicName() string { return In(i18n.Locale()).CatalogBreadcrumbBasicName() }
+
+// CatalogBreadcrumbBasicName returns a localized message.
+func (msgs Messages) CatalogBreadcrumbBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_basic_name", nil)
+}
+
+// CatalogBreadcrumbBasicPurpose returns a localized message.
+func CatalogBreadcrumbBasicPurpose() string { return In(i18n.Locale()).CatalogBreadcrumbBasicPurpose() }
+
+// CatalogBreadcrumbBasicPurpose returns a localized message.
+func (msgs Messages) CatalogBreadcrumbBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_basic_purpose", nil)
+}
+
+// CatalogBreadcrumbSeparatorName returns a localized message.
+func CatalogBreadcrumbSeparatorName() string {
+	return In(i18n.Locale()).CatalogBreadcrumbSeparatorName()
+}
+
+// CatalogBreadcrumbSeparatorName returns a localized message.
+func (msgs Messages) CatalogBreadcrumbSeparatorName() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_separator_name", nil)
+}
+
+// CatalogBreadcrumbSeparatorPurpose returns a localized message.
+func CatalogBreadcrumbSeparatorPurpose() string {
+	return In(i18n.Locale()).CatalogBreadcrumbSeparatorPurpose()
+}
+
+// CatalogBreadcrumbSeparatorPurpose returns a localized message.
+func (msgs Messages) CatalogBreadcrumbSeparatorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_separator_purpose", nil)
+}
+
+// CatalogBreadcrumbIconsName returns a localized message.
+func CatalogBreadcrumbIconsName() string { return In(i18n.Locale()).CatalogBreadcrumbIconsName() }
+
+// CatalogBreadcrumbIconsName returns a localized message.
+func (msgs Messages) CatalogBreadcrumbIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_icons_name", nil)
+}
+
+// CatalogBreadcrumbIconsPurpose returns a localized message.
+func CatalogBreadcrumbIconsPurpose() string { return In(i18n.Locale()).CatalogBreadcrumbIconsPurpose() }
+
+// CatalogBreadcrumbIconsPurpose returns a localized message.
+func (msgs Messages) CatalogBreadcrumbIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_icons_purpose", nil)
+}
+
+// CatalogBreadcrumbDropdownName returns a localized message.
+func CatalogBreadcrumbDropdownName() string { return In(i18n.Locale()).CatalogBreadcrumbDropdownName() }
+
+// CatalogBreadcrumbDropdownName returns a localized message.
+func (msgs Messages) CatalogBreadcrumbDropdownName() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_dropdown_name", nil)
+}
+
+// CatalogBreadcrumbDropdownPurpose returns a localized message.
+func CatalogBreadcrumbDropdownPurpose() string {
+	return In(i18n.Locale()).CatalogBreadcrumbDropdownPurpose()
+}
+
+// CatalogBreadcrumbDropdownPurpose returns a localized message.
+func (msgs Messages) CatalogBreadcrumbDropdownPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_dropdown_purpose", nil)
+}
+
+// CatalogBreadcrumbCollapsedName returns a localized message.
+func CatalogBreadcrumbCollapsedName() string {
+	return In(i18n.Locale()).CatalogBreadcrumbCollapsedName()
+}
+
+// CatalogBreadcrumbCollapsedName returns a localized message.
+func (msgs Messages) CatalogBreadcrumbCollapsedName() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_collapsed_name", nil)
+}
+
+// CatalogBreadcrumbCollapsedPurpose returns a localized message.
+func CatalogBreadcrumbCollapsedPurpose() string {
+	return In(i18n.Locale()).CatalogBreadcrumbCollapsedPurpose()
+}
+
+// CatalogBreadcrumbCollapsedPurpose returns a localized message.
+func (msgs Messages) CatalogBreadcrumbCollapsedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_breadcrumb_collapsed_purpose", nil)
+}

@@ -467,6 +467,8 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 			for _, module := range navigationModules[group] {
 				child := mila.SidebarGroup{ID: module, Label: navigationText(c.Locale(), module), Open: s.browserModuleOpen(group, module)}
 				switch module {
+				case "面包屑":
+					child.Icon = icons.ChevronsRight()
 				case "链接":
 					child.Icon = icons.Link()
 				case "菜单", "菜单栏":

@@ -92,5 +92,9 @@
   "navSlider": "Sliders",
   "@navSlider": {
     "description": "Foundation navigation module for horizontal sliders."
+  },
+  "navBreadcrumbs": "Breadcrumb",
+  "@navBreadcrumbs": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   }
 }

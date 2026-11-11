@@ -96,6 +96,7 @@ type State struct {
 	InputFamily              inputFamilyDemo
 	StatusIndicator          statusIndicatorDemo
 	TaskChecklist            taskChecklistFamily
+	Breadcrumbs              breadcrumbFamily
 	Links                    linkFamily
 	Menus                    menuFamily
 	Sliders                  sliderFamily

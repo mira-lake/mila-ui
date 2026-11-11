@@ -2855,5 +2855,101 @@
   "catalog_link_icons_purpose": "前置图标辅助识别，末端外链标记说明资源位于当前应用之外。",
   "@catalog_link_icons_purpose": {
     "description": "Native link gallery example or contract; keep IDs and URLs unchanged."
+  },
+  "navBreadcrumbs": "面包屑",
+  "@navBreadcrumbs": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbHome": "首页",
+  "@breadcrumbHome": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbComponents": "组件",
+  "@breadcrumbComponents": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbCurrent": "面包屑",
+  "@breadcrumbCurrent": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbWorkspace": "工作区",
+  "@breadcrumbWorkspace": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbDesign": "设计规范",
+  "@breadcrumbDesign": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbDocumentation": "文档",
+  "@breadcrumbDocumentation": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbThemes": "主题",
+  "@breadcrumbThemes": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbRepository": "代码仓库",
+  "@breadcrumbRepository": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbNavigation": "页面路径",
+  "@breadcrumbNavigation": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbUsage": "用法与交互",
+  "@breadcrumbUsage": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbDisabled": "禁用导航",
+  "@breadcrumbDisabled": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbContractTitle": "交互约定",
+  "@breadcrumbContractTitle": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbContract": "面包屑表示当前页面的层级路径。祖先可返回，最后一项是当前页；菜单提供同层目的地，省略号保留折叠的祖先。Tab 到达链接与菜单，Enter 激活，菜单使用方向键选择、Escape 关闭。窄窗口保留路径并换行；禁用不会触发导航。",
+  "@breadcrumbContract": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_basic_name": "普通面包屑",
+  "@catalog_breadcrumb_basic_name": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_basic_purpose": "显示当前层级，点击祖先返回对应位置。",
+  "@catalog_breadcrumb_basic_purpose": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_separator_name": "自定义分隔符",
+  "@catalog_breadcrumb_separator_name": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_separator_purpose": "用圆点替换默认箭头，路径层级保持不变。",
+  "@catalog_breadcrumb_separator_purpose": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_icons_name": "图标面包屑",
+  "@catalog_breadcrumb_icons_name": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_icons_purpose": "在位置名称前显示辅助图标，当前页保持清晰。",
+  "@catalog_breadcrumb_icons_purpose": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_dropdown_name": "节点下拉菜单",
+  "@catalog_breadcrumb_dropdown_name": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_dropdown_purpose": "从层级节点打开菜单，选择文档、主题或代码仓库。",
+  "@catalog_breadcrumb_dropdown_purpose": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_collapsed_name": "折叠层级菜单",
+  "@catalog_breadcrumb_collapsed_name": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "catalog_breadcrumb_collapsed_purpose": "将中间祖先收进省略号菜单，保留首页和当前页。",
+  "@catalog_breadcrumb_collapsed_purpose": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   }
 }

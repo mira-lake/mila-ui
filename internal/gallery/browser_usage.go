@@ -3,13 +3,14 @@
 package gallery
 
 var browserUsage = map[string]string{
-	"docs/link.md":     `mila.Link(c, "Project", "https://github.com/mira-lake/mila-ui", mila.LinkOptions{Underline: true})`,
-	"docs/menubar.md":  `mila.MenuBar(c, &model.OpenMenuID, menus, mila.MenuBarOptions{Label: "Application", OnAction: requestAction})`,
-	"docs/menu.md":     `mila.DropdownMenu(c, &model.Open, groups, mila.MenuOptions{Label: "Actions", OnAction: requestAction})`,
-	"docs/slider.md":   `mila.Slider(c, &model.Level, 0, 100, mila.SliderOptions{Label: "Level", Step: 10})`,
-	"docs/select.md":   `mila.Select(c, &model.ID, choices, mila.SelectOptions{Label: "Provider"})`,
-	"docs/switch.md":   `mila.Switch(c, &enabled, mila.SwitchOptions{Label: "Enable notifications"})`,
-	"docs/checkbox.md": `mila.Checkbox(c, &checked, mila.CheckboxOptions{Label: "Enable notifications"})`,
+	"docs/breadcrumb.md": `mila.Breadcrumb(c, items, mila.BreadcrumbOptions{Label: "Page path"})`,
+	"docs/link.md":       `mila.Link(c, "Project", "https://github.com/mira-lake/mila-ui", mila.LinkOptions{Underline: true})`,
+	"docs/menubar.md":    `mila.MenuBar(c, &model.OpenMenuID, menus, mila.MenuBarOptions{Label: "Application", OnAction: requestAction})`,
+	"docs/menu.md":       `mila.DropdownMenu(c, &model.Open, groups, mila.MenuOptions{Label: "Actions", OnAction: requestAction})`,
+	"docs/slider.md":     `mila.Slider(c, &model.Level, 0, 100, mila.SliderOptions{Label: "Level", Step: 10})`,
+	"docs/select.md":     `mila.Select(c, &model.ID, choices, mila.SelectOptions{Label: "Provider"})`,
+	"docs/switch.md":     `mila.Switch(c, &enabled, mila.SwitchOptions{Label: "Enable notifications"})`,
+	"docs/checkbox.md":   `mila.Checkbox(c, &checked, mila.CheckboxOptions{Label: "Enable notifications"})`,
 	"docs/task-checklist.md": `c.Key(taskGroupWindowKey)
 mila.TaskChecklist(c, mila.TaskChecklistOptions{
     Title: title, Items: currentItems, ShowSummary: true,

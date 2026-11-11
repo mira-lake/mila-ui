@@ -185,5 +185,13 @@
   "linkExternal": "外部链接",
   "@linkExternal": {
     "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
+  },
+  "breadcrumbLabel": "页面路径",
+  "@breadcrumbLabel": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "breadcrumbMore": "更多层级",
+  "@breadcrumbMore": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   }
 }

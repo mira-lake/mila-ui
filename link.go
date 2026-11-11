@@ -20,6 +20,12 @@ type LinkOptions struct {
 // and a stable key. An empty destination is disabled. Click and Enter activate;
 // Space retains native scrolling. Returned elements expire after this build.
 func Link(c *ui.Context, label, url string, o LinkOptions) ui.Element {
+	return navigationLink(c, label, url, o, false)
+}
+
+// navigationLink shares the native target and painted icon color with muted
+// ancestor navigation, while the public standalone Link keeps its emphasis.
+func navigationLink(c *ui.Context, label, url string, o LinkOptions, muted bool) ui.Element {
 	link := ui.Link(c, label, url).Label(label).Disabled(o.Disabled || url == "").AlignSelf(ui.Start).MaxWidthPercent(100)
 	t := c.Theme()
 	color, hover, pressed := t.Accent, t.AccentHover, t.AccentPressed
@@ -30,9 +36,15 @@ func Link(c *ui.Context, label, url string, o LinkOptions) ui.Element {
 		hover = t.Focus.Mix(t.Text, .15)
 		pressed = t.Focus.Mix(t.Background, .1)
 	}
+	if muted {
+		color, hover, pressed = t.TextMuted, t.Text, t.Text
+	}
 	switch {
 	case link.IsDisabled():
 		color = t.TextMuted
+		if muted {
+			color = color.Alpha(.55)
+		}
 		link.Cursor(ui.CursorDefault)
 	case link.Pressed():
 		color = pressed
