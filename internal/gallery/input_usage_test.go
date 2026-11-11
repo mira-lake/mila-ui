@@ -64,9 +64,8 @@ func testCopiedUsage(t *testing.T, source, testName string) {
 
 func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	tabDemo := newTabsDemo(0)
-	navDemo := newSidebarTreeDemo(4)
-	secDemo := sidebarExample{}
-	secNodes, secOpts := sidebarNodesAndOptions(&secDemo, false, "zh-Hans")
+	groupedDemo := newSidebarForm(0)
+	sessionDemo := newSidebarForm(6)
 	stepDemo := newStepperDemo(0)
 	source := `package mila_test
 import (
@@ -102,10 +101,9 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			Nodes []mila.SidebarNode
 		}
 		selectedID := "buttons"
-		availableWidth := float32(320)
-		navigate := func(id string) { selectedID = id }
+		navigateOriginalDestination := func(id string) { selectedID = id }
 		tt := ui.NewTester(func(c *ui.Context) {
-` + sidebarCode(secNodes, secOpts, 352) + `
+` + sidebarFormCode(0, &groupedDemo, "zh-Hans") + `
 		}, 360, 420)
 		if err := tt.Click("图文按钮"); err != nil {
 			t.Fatal(err)
@@ -125,7 +123,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		navigateOriginalDestination := func(id string) { selectedID = id }
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
 		tt := ui.NewTester(func(c *ui.Context) {
-` + sidebarTreeCode(4, &navDemo, "zh-Hans") + `
+` + sidebarFormCode(6, &sessionDemo, "zh-Hans") + `
 		}, 420, 680)
 		if err := tt.Click("对象菜单 · 侧栏组件与交互设计"); err != nil {
 			t.Fatal(err)

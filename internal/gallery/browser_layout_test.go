@@ -101,23 +101,23 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	s.RestoreBrowserLocation("#components/sidebar-icons")
 	tt := ui.NewTester(s.View, 390, 844)
 	mustClick(t, tt, "本页目录")
-	mustClick(t, tt, "跳转到图标版本")
+	mustClick(t, tt, "跳转到用法与交互")
 	tt.Frame()
 	tt.Frame()
 	mustClick(t, tt, "代码展示")
 	for range 2 {
 		mustClick(t, tt, "显示图标")
-		if s.Sidebar.Selected != "code" || s.Sidebar.Changes != 1 || !s.Sidebar.Basic || !s.Sidebar.Reading || s.Page != 95 {
+		if s.Sidebar.Forms[1].Selected != "code" || s.Sidebar.Forms[1].Changes != 1 || !s.Sidebar.Forms[1].Nodes[1].Expanded || !s.Sidebar.Forms[1].Nodes[2].Expanded || s.Page != 95 {
 			t.Fatal("icon presentation changed navigation, disclosure or callback count")
 		}
 	}
 	tt.SetSize(1440, 900)
 	tt.Frame()
-	if !s.Sidebar.WithIcons || s.Sidebar.Selected != "code" {
+	if !s.Sidebar.Forms[1].WithIcons || s.Sidebar.Forms[1].Selected != "code" {
 		t.Fatal("responsive layout discarded the selected variant or item")
 	}
 	mustClick(t, tt, "浅色")
-	if s.Sidebar.Selected != "code" || !s.Sidebar.WithIcons {
+	if s.Sidebar.Forms[1].Selected != "code" || !s.Sidebar.Forms[1].WithIcons {
 		t.Fatal("theme change discarded the example state")
 	}
 }

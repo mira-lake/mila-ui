@@ -11,15 +11,15 @@ import (
 )
 
 func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
-	for index, id := range sidebarTreeIDs {
+	for index, id := range sidebarFormIDs {
 		entry, ok := LookupCatalogID(id)
-		code := fmt.Sprintf("NavigationMenu-%02d", index+1)
+		code := fmt.Sprintf("Sidebar-%02d", index+1)
 		wantModule := "侧边栏"
-		if index == 4 {
+		if index == 6 {
 			code = "SessionSidebar-01"
 			wantModule = "项目与会话导航"
 		}
-		if !ok || entry.Index != 182+index || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule {
+		if !ok || entry.Index != sidebarFormIndices[index] || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule {
 			t.Fatalf("identity %s: %+v", id, entry)
 		}
 		for _, width := range []int{390, 1440} {
@@ -31,7 +31,7 @@ func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
 			if d.Nodes[0].Label == "" {
 				t.Fatal("empty default labels")
 			}
-			if index == 4 {
+			if index == 6 {
 				original := d.Selected
 				stepperClick(t, tt, width, 1000, "对象菜单 · 复核性能规则与资源寿命")
 				if d.Selected != original {
@@ -57,40 +57,49 @@ func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
 				t.Fatal("locale reset model or left headings untranslated")
 			}
 			for _, n := range d.Nodes {
-				if n.Label == "" || strings.HasPrefix(n.Label, "navDemo") {
-					t.Fatal("sample copy absent")
+				if n.Label == "" || strings.HasPrefix(n.Label, "navDemo") || strings.HasPrefix(n.Label, "sidebar") {
+					t.Fatalf("sample copy absent: %q", n.Label)
 				}
 			}
 			s.Close()
 		}
 	}
+	// Legacy NavigationMenu-01..04 codes resolve cleanly to unified Sidebar-03..06.
+	for i := 1; i <= 4; i++ {
+		oldCode := fmt.Sprintf("NavigationMenu-%02d", i)
+		wantCode := fmt.Sprintf("Sidebar-%02d", i+2)
+		entry, ok := LookupCatalogCode(oldCode)
+		if !ok || entry.Code != wantCode {
+			t.Fatalf("legacy alias %s did not resolve to %s: %+v", oldCode, wantCode, entry)
+		}
+	}
 }
 
 func TestSidebarCodeConfigurationAndCache(t *testing.T) {
-	for index := range sidebarTreeIDs {
-		d := newSidebarTreeDemo(index)
+	for index := range sidebarFormIDs {
+		d := newSidebarForm(index)
 		for _, language := range []string{"zh-Hans", "en"} {
-			code := sidebarTreeCode(index, &d, language)
+			code := sidebarFormCode(index, &d, language)
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(code, "mila.Sidebar(") || !strings.Contains(code, "SelectedID: selectedID") || !strings.Contains(code, "OnSelect: navigateOriginalDestination") {
 				t.Fatal("unified sidebar selection contract absent")
 			}
-			if index == 4 && !strings.Contains(code, "Trailing: buildOriginalObjectActions") {
+			if index == 6 && !strings.Contains(code, "Trailing: buildOriginalObjectActions") {
 				t.Fatal("object slot absent")
 			}
 			d.Selected = "another"
-			d.Nodes[0].Expanded = !d.Nodes[0].Expanded
+			d.Nodes[1].Expanded = !d.Nodes[1].Expanded
 			d.Last = "feedback"
-			if code != sidebarTreeCode(index, &d, language) {
+			if code != sidebarFormCode(index, &d, language) {
 				t.Fatal("interaction regenerated initialization example")
 			}
-			if allocs := testing.AllocsPerRun(100, func() { sidebarTreeCode(index, &d, language) }); allocs != 0 {
+			if allocs := testing.AllocsPerRun(100, func() { sidebarFormCode(index, &d, language) }); allocs != 0 {
 				t.Fatalf("unchanged source allocates: %v", allocs)
 			}
 			d.Disabled = true
-			if !strings.Contains(sidebarTreeCode(index, &d, language), "Disabled: true") {
+			if !strings.Contains(sidebarFormCode(index, &d, language), "Disabled: true") {
 				t.Fatal("source settings stale")
 			}
 			d.Disabled = false
@@ -99,14 +108,16 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 }
 
 func TestSidebarUnifiedEvidence(t *testing.T) {
-	for _, code := range []string{"Sidebar-02", "NavigationMenu-01", "NavigationMenu-03", "SessionSidebar-01"} {
+	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "SessionSidebar-01"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + code)
 		tt := ui.NewTester(s.View, 1440, 900)
-		if row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "侧边栏")); ok && row.Bounds.Y > 600 {
-			s.NavScroll.Y = row.Bounds.Y - 180
-			tt.Frame()
+		if strings.HasPrefix(code, "Sidebar-") {
+			if row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "侧边栏")); ok && row.Bounds.Y > 560 {
+				s.NavScroll.Y = row.Bounds.Y - 160
+				tt.Frame()
+			}
 		}
 		shot(t, tt, "unified-"+code)
 		s.Close()

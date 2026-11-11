@@ -133,8 +133,18 @@ func sidebarName(language string, entry CatalogEntry) string {
 
 // LookupCatalogCode resolves an exact component code independently of locale,
 // current classification, display order or retained numeric page aliases.
+var legacySidebarCodeAliases = map[string]string{
+	"navigationmenu-01": "Sidebar-03",
+	"navigationmenu-02": "Sidebar-04",
+	"navigationmenu-03": "Sidebar-05",
+	"navigationmenu-04": "Sidebar-06",
+}
+
 func LookupCatalogCode(code string) (CatalogEntry, bool) {
 	code = strings.TrimSpace(code)
+	if canonical, ok := legacySidebarCodeAliases[strings.ToLower(code)]; ok {
+		code = canonical
+	}
 	for _, entry := range catalogEntries {
 		if entry.Code != "" && strings.EqualFold(entry.Code, code) {
 			return entry, true

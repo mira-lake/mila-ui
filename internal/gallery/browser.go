@@ -24,8 +24,6 @@ type browserState struct {
 	PreviewDraft                                            string
 	PreviewChecked                                          bool
 	PreviewSegment                                          int
-	PreviewSidebarID                                        string
-	PreviewSidebarIconID                                    string
 	Images                                                  map[int]ui.ImageSource
 	ImageDark                                               bool
 	History                                                 []string
@@ -441,7 +439,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}
 	b.NavigationSelected = target
 
-	nodes := []mila.SidebarNode{{ID: "catalog-overview", Label: galleryText(c.Locale(), "shellAll")}}
+	nodes := []mila.SidebarNode{{ID: "catalog-overview", Label: galleryText(c.Locale(), "shellAll"), Icon: icons.LayoutGrid()}}
 	for _, group := range browserGroups {
 		entries := browserMatches(s.Query, group)
 		if len(entries) == 0 && s.Query != "" {
@@ -468,10 +466,9 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		} else {
 			for _, module := range navigationModules[group] {
 				child := mila.SidebarNode{
-					ID:      group + "/" + module,
-					Label:   navigationText(c.Locale(), module),
-					Section: true,
-					Open:    s.browserModuleOpen(group, module),
+					ID:    group + "/" + module,
+					Label: navigationText(c.Locale(), module),
+					Open:  s.browserModuleOpen(group, module),
 				}
 				switch module {
 				case "步骤条":
@@ -493,11 +490,17 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				case "复选框", "复选组合":
 					child.Icon = icons.SquareCheck()
 				case "按钮":
-					child.Icon = sidebarIcons[1]
+					child.Icon = icons.MousePointerClick()
 				case "侧边栏":
-					child.Icon = sidebarHeadingIcon
+					child.Icon = icons.PanelLeft()
 				case "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入":
-					child.Icon = sidebarIcons[2]
+					child.Icon = icons.TextCursorInput()
+				case "状态与反馈":
+					child.Icon = icons.Activity()
+				case "项目与会话导航":
+					child.Icon = icons.Folder()
+				case "任务与计划":
+					child.Icon = icons.ListTodo()
 				}
 				if s.Query != "" {
 					child.Open = searchOpen(group + "/" + module)

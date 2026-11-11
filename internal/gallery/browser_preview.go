@@ -43,8 +43,8 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
-	if index := sidebarTreeIndex(e.ID); index >= 0 {
-		renderSidebarTree(c, index, &s.Sidebar.Previews[index], true)
+	if index := sidebarIndex(e.ID); index >= 0 {
+		renderSidebarForm(c, index, &s.Sidebar.Previews[index], true)
 		return
 	}
 	if index := stepperIndex(e.ID); index >= 0 {
@@ -146,25 +146,7 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 				ui.Text(c, "64%").FontSize(12).TextColor(c.Theme().TextMuted)
 			})
 			ui.Progress(c, .64).FillWidth().Label("示例完成进度")
-		case 85, 95:
-			selected := &b.PreviewSidebarID
-			var first, second *ui.SVG
-			if e.Index == 95 {
-				selected = &b.PreviewSidebarIconID
-				first, second = sidebarIcons[0], sidebarIcons[1]
-			}
-			if *selected == "" {
-				*selected = "overview"
-			}
-			mila.Sidebar(c, []mila.SidebarNode{
-				{ID: "overview", Label: "概览", Icon: first},
-				{ID: "components", Label: "组件", Icon: second},
-			}, mila.SidebarOptions{
-				Label:         "侧栏预览",
-				SelectedID:    *selected,
-				SelectOnFocus: true,
-				OnSelect:      func(id string) { *selected = id },
-			}).Background(c.Theme().Background).Padding(12).FillWidth().Height(152)
+
 		}
 	})
 }

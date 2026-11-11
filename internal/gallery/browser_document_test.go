@@ -22,7 +22,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				s.View(c)
 				d := s.documentState()
-				heading, viewport = d.heading("icons").Bounds(c), d.Scroll.Bounds(c)
+				heading, viewport = d.heading("usage").Bounds(c), d.Scroll.Bounds(c)
 			}, width, 844)
 			jump := func(title string) {
 				if width < 1200 {
@@ -32,9 +32,9 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 				tt.Frame()
 				tt.Frame()
 			}
-			jump("图标版本")
+			jump("用法与交互")
 			d := s.documentState()
-			if d.Active != "icons" || s.Browser.InfoOpen {
+			if d.Active != "usage" || s.Browser.InfoOpen {
 				t.Fatalf("page navigation did not arrive: active=%s drawer=%v", d.Active, s.Browser.InfoOpen)
 			}
 			if heading.Y < viewport.Y-1 || heading.Y > viewport.Y+40 {
@@ -50,7 +50,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			}
 			mustClick(t, tt, "代码展示")
 			mustClick(t, tt, "显示图标")
-			if s.Sidebar.Selected != "code" || s.Sidebar.Text.Selected != "" || tt.HasText("icons[") {
+			if s.Sidebar.Forms[1].Selected != "code" || s.Sidebar.Forms[0].Selected != "buttons" || tt.HasText("Icon: icons.") {
 				t.Fatal("variant state leaked or its matching usage did not update")
 			}
 			if tt.HasText("已切换") || tt.HasText("用法节选") {
@@ -60,7 +60,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			if d.Active != "api" {
 				t.Fatal("API target does not match current page section")
 			}
-			jump("图标版本")
+			jump("用法与交互")
 			tt.Scroll(viewport.X+viewport.W-8, viewport.Y+100, 0, 10000)
 			tt.Frame()
 			tt.Frame()
@@ -72,7 +72,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			tt.Frame()
 			s.BrowserBack()
 			tt.Frame()
-			if s.Sidebar.Selected != "code" || s.Sidebar.WithIcons || s.documentState() != d || d.Scroll.Y != offset {
+			if s.Sidebar.Forms[1].Selected != "code" || s.Sidebar.Forms[1].WithIcons || s.documentState() != d || d.Scroll.Y != offset {
 				t.Fatal("returning discarded the document or example state")
 			}
 		})
@@ -80,10 +80,9 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 }
 
 func TestSidebarDocumentUsageIsGoSyntax(t *testing.T) {
-	for _, extended := range []bool{false, true} {
-		d := &sidebarExample{}
-		nodes, o := sidebarNodesAndOptions(d, extended)
-		source := "package example\nfunc view(c *ui.Context) {\n" + sidebarCode(nodes, o, 260) + "\n}"
+	for index := range sidebarFormIDs {
+		d := newSidebarForm(index)
+		source := "package example\nfunc view(c *ui.Context) {\n" + sidebarFormCode(index, &d, "zh-Hans") + "\n}"
 		if _, err := parser.ParseFile(token.NewFileSet(), "sidebar-example.go", source, 0); err != nil {
 			t.Fatal(err)
 		}
