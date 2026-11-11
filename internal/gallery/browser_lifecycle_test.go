@@ -62,6 +62,78 @@ func TestEmptyBrowserLocationOpensCatalogAndPreservesLegacyRoutes(t *testing.T) 
 	}
 }
 
+func TestComponentsOnlyStartupSkipsArchivedDemos(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	if s.MessageFlow != nil || s.MessageHistory != nil || s.FullSettings != nil || s.Workbench != nil || len(s.Media.Items) != 0 {
+		t.Fatal("New eagerly constructed lazy archived or synthetic bitmap models")
+	}
+	s.ConfigureHost(nil, func(fn func()) { fn() })
+	if s.Workbench != nil || s.FullSettings != nil || s.MessageFlow != nil || s.MessageHistory != nil || len(s.Media.Items) != 0 {
+		t.Fatal("ComponentsOnly ConfigureHost constructed unused workbench or archived models")
+	}
+	s.RestoreBrowserLocation("#components")
+	tt := ui.NewTester(s.View, 1280, 900)
+	s.RestoreBrowserLocation("#components/sidebar-navigation")
+	tt.Frame()
+	if s.Workbench != nil || s.FullSettings != nil || s.MessageFlow != nil || s.MessageHistory != nil || len(s.Media.Items) != 0 {
+		t.Fatal("component browsing constructed archived demos")
+	}
+}
+
+func TestHiddenCatalogRetainsStatefulPreviewsAndModelState(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components")
+	tt := ui.NewTester(s.View, 1440, 844)
+	s.Browser.CatalogScroll.Y = 320
+	s.Browser.PreviewCount = 3
+	tt.Frame()
+	if s.Browser.CatalogScroll.Y != 320 {
+		t.Fatalf("initial catalog scroll clamped: %v", s.Browser.CatalogScroll.Y)
+	}
+	s.RestoreBrowserLocation("#components/button-primary")
+	tt.Frame()
+	if s.Browser.CatalogScroll.Y != 320 {
+		t.Fatalf("hidden catalog clamped scroll offset: %v", s.Browser.CatalogScroll.Y)
+	}
+	s.RestoreBrowserLocation("#components")
+	tt.Frame()
+	if s.Browser.PreviewCount != 3 || s.Browser.CatalogScroll.Y != 320 {
+		t.Fatalf("catalog model state lost across detail visit: count=%d scroll=%v", s.Browser.PreviewCount, s.Browser.CatalogScroll.Y)
+	}
+	s.RestoreBrowserLocation("#components?q=Slider-06")
+	s.Browser.CatalogScroll.Y = 0
+	tt.Frame()
+	inp, ok := tt.AccessByRole(ui.RoleTextField, galleryText("zh-Hans", "sliderInputLabel"))
+	if !ok {
+		t.Fatal("missing slider-input preview text box")
+	}
+	tt.ClickAt(inp.Bounds.X+inp.Bounds.W/2, inp.Bounds.Y+inp.Bounds.H/2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("72")
+	tt.Key(0, ui.KeyEnter)
+	if s.Sliders.Previews[5].Value != 72 {
+		t.Fatalf("slider-input preview did not commit typed value: %v", s.Sliders.Previews[5].Value)
+	}
+	s.RestoreBrowserLocation("#components/button-primary")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components?q=Slider-06")
+	tt.Frame()
+	inp, ok = tt.AccessByRole(ui.RoleTextField, galleryText("zh-Hans", "sliderInputLabel"))
+	if !ok {
+		t.Fatal("slider-input preview missing on return")
+	}
+	tt.ClickAt(inp.Bounds.X+inp.Bounds.W/2, inp.Bounds.Y+inp.Bounds.H/2)
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Key(0, ui.KeyEnter)
+	if s.Sliders.Previews[5].Value == 72 {
+		t.Fatal("hidden catalog discarded slider-input native editor undo")
+	}
+}
+
 func BenchmarkBrowserDirectInput(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {

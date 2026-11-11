@@ -67,6 +67,10 @@ func Catalog() []CatalogEntry {
 }
 
 func catalogEntry(page int) CatalogEntry {
+	prepareCatalogSearch()
+	if page >= 0 && page < len(catalogSearch.numeric) && catalogSearch.numeric[page].Index == page {
+		return catalogSearch.numeric[page]
+	}
 	for _, e := range catalogEntries {
 		if e.Index == page {
 			return e
@@ -137,7 +141,17 @@ var catalogSearch struct {
 	once       sync.Once
 	numeric    []CatalogEntry
 	navigation []CatalogEntry
+	byGroup    map[string][]CatalogEntry
 	text       map[string]string
+}
+
+var searchCategoryAliases = map[string]string{
+	"基础":  "基础与动作",
+	"交互":  "输入与选择",
+	"布局":  "布局与容器",
+	"阅读":  "阅读与媒体",
+	"工作台": "Mila 专用组合",
+	"设置":  "Mila 专用组合",
 }
 
 func prepareCatalogSearch() {
@@ -145,6 +159,11 @@ func prepareCatalogSearch() {
 		catalogSearch.numeric = Catalog()
 		catalogSearch.navigation = slices.Clone(catalogSearch.numeric)
 		sortNavigationEntries(catalogSearch.navigation)
+		catalogSearch.byGroup = make(map[string][]CatalogEntry, len(browserGroups))
+		for _, e := range catalogSearch.navigation {
+			g := navigationGroup(e)
+			catalogSearch.byGroup[g] = append(catalogSearch.byGroup[g], e)
+		}
 		catalogSearch.text = make(map[string]string, len(catalogSearch.numeric))
 		for _, e := range catalogSearch.numeric {
 			english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose") + " " + e.EnglishName + " " + e.Code + " " + e.ID + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]
@@ -153,11 +172,42 @@ func prepareCatalogSearch() {
 	})
 }
 
+func browserCatalogGroupEntries(query, category string) (int, func(string) []CatalogEntry) {
+	prepareCatalogSearch()
+	if category == "全部组件" || category == "全部分类" {
+		category = ""
+	}
+	if strings.TrimSpace(query) == "" {
+		if category == "" {
+			return len(catalogSearch.navigation), func(group string) []CatalogEntry {
+				return catalogSearch.byGroup[group]
+			}
+		}
+		if slices.Contains(browserGroups, category) {
+			entries := catalogSearch.byGroup[category]
+			return len(entries), func(group string) []CatalogEntry {
+				if group == category {
+					return entries
+				}
+				return nil
+			}
+		}
+	}
+	matches := browserMatches(query, category)
+	grouped := make(map[string][]CatalogEntry, len(browserGroups))
+	for _, e := range matches {
+		g := navigationGroup(e)
+		grouped[g] = append(grouped[g], e)
+	}
+	return len(matches), func(group string) []CatalogEntry {
+		return grouped[group]
+	}
+}
+
 func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 	prepareCatalogSearch()
 	// Keep the earlier internal category names as search aliases.
-	aliases := map[string]string{"基础": "基础与动作", "交互": "输入与选择", "布局": "布局与容器", "阅读": "阅读与媒体", "工作台": "Mila 专用组合", "设置": "Mila 专用组合"}
-	if alias, ok := aliases[category]; ok {
+	if alias, ok := searchCategoryAliases[category]; ok {
 		category = alias
 	}
 	words := strings.Fields(strings.ToLower(query))

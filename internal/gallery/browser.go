@@ -31,6 +31,25 @@ type browserState struct {
 	Navigate                                                func(string, bool)
 	Go                                                      func(int)
 	Documents                                               map[int]*documentState
+	navNodes                                                []mila.SidebarNode
+	navLocale, navQuery                                     string
+}
+
+var browserModuleKeys = func() map[[2]string]string {
+	keys := make(map[[2]string]string)
+	for group, modules := range navigationModules {
+		for _, module := range modules {
+			keys[[2]string{group, module}] = group + "/" + module
+		}
+	}
+	return keys
+}()
+
+func browserModuleKey(group, module string) string {
+	if key, ok := browserModuleKeys[[2]string{group, module}]; ok {
+		return key
+	}
+	return group + "/" + module
 }
 
 // BrowserLocation is a stable fragment; page indices retain their CLI meaning.
@@ -110,7 +129,7 @@ func (s *State) expandGroup(group string) {
 }
 
 func (s *State) browserModuleOpen(group, module string) *bool {
-	key := group + "/" + module
+	key := browserModuleKey(group, module)
 	if s.Browser.Expanded == nil {
 		s.Browser.Expanded = make(map[string]*bool)
 	}
@@ -303,7 +322,11 @@ func (s *State) browserView(c *ui.Context) {
 					s.browserCategoryControl(c)
 				}
 				c.Key("browser-catalog")
-				ui.Scroll(c).Hidden(s.Mode != "catalog").TrackScroll(&b.CatalogScroll).FillWidth().Grow(1).MinHeight(0).Padding(24).Gap(24).Children(func() {
+				catalogScroll := ui.Scroll(c).Hidden(s.Mode != "catalog").FillWidth().Grow(1).MinHeight(0).Padding(24).Gap(24)
+				if s.Mode == "catalog" {
+					catalogScroll.TrackScroll(&b.CatalogScroll)
+				}
+				catalogScroll.Children(func() {
 					if b.CatalogBuilt {
 						s.browserCatalog(c, available-48)
 					}
@@ -419,19 +442,14 @@ func (s *State) browserCategoryControl(c *ui.Context) {
 // Both presentations use the same grouped index and original selection.
 func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	b := &s.Browser
+	locale := c.Locale()
+	if locale == "" {
+		locale = galleryCatalog.Source()
+	}
 	if b.SearchDisclosureQuery != s.Query {
 		b.SearchDisclosureQuery = s.Query
 		b.SearchExpanded = nil
-	}
-	searchOpen := func(key string) *bool {
-		if b.SearchExpanded == nil {
-			b.SearchExpanded = make(map[string]*bool)
-		}
-		if b.SearchExpanded[key] == nil {
-			open := true
-			b.SearchExpanded[key] = &open
-		}
-		return b.SearchExpanded[key]
+		b.navNodes = nil
 	}
 	target := "catalog-overview"
 	if s.Mode == "" {
@@ -439,86 +457,110 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}
 	b.NavigationSelected = target
 
-	nodes := []mila.SidebarNode{{ID: "catalog-overview", Label: galleryText(c.Locale(), "shellAll"), Icon: icons.LayoutGrid()}}
-	for _, group := range browserGroups {
-		entries := browserMatches(s.Query, group)
-		if len(entries) == 0 && s.Query != "" {
-			continue
-		}
-		g := mila.SidebarNode{
-			ID:       group,
-			Label:    navigationText(c.Locale(), group),
-			Section:  true,
-			Open:     s.browserGroupOpen(group),
-			Children: []mila.SidebarNode{},
-		}
-		if len(entries) == 0 {
-			g.Label = galleryText(c.Locale(), "emptyGroup", map[string]any{"group": g.Label})
-			g.Fixed = true
-			g.Open = nil
-		} else if s.Query != "" {
-			g.Open = searchOpen(group)
-		}
-		if group == pendingGroup {
-			for _, e := range entries {
-				g.Children = append(g.Children, mila.SidebarNode{ID: e.ID, Label: sidebarName(c.Locale(), e)})
+	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || (s.Query == "" && b.Expanded == nil) {
+		prepareCatalogSearch()
+		searchOpen := func(key string) *bool {
+			if b.SearchExpanded == nil {
+				b.SearchExpanded = make(map[string]*bool)
 			}
-		} else {
-			for _, module := range navigationModules[group] {
-				child := mila.SidebarNode{
-					ID:    group + "/" + module,
-					Label: navigationText(c.Locale(), module),
-					Open:  s.browserModuleOpen(group, module),
-				}
-				switch module {
-				case "步骤条":
-					child.Icon = icons.ListOrdered()
-				case "标签页":
-					child.Icon = icons.PanelsTopLeft()
-				case "面包屑":
-					child.Icon = icons.ChevronsRight()
-				case "链接":
-					child.Icon = icons.Link()
-				case "菜单", "菜单栏":
-					child.Icon = icons.Menu()
-				case "滑块":
-					child.Icon = icons.SlidersHorizontal()
-				case "选择器":
-					child.Icon = icons.ListFilter()
-				case "开关", "设置开关":
-					child.Icon = icons.ToggleRight()
-				case "复选框", "复选组合":
-					child.Icon = icons.SquareCheck()
-				case "按钮":
-					child.Icon = icons.MousePointerClick()
-				case "侧边栏":
-					child.Icon = icons.PanelLeft()
-				case "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入":
-					child.Icon = icons.TextCursorInput()
-				case "状态与反馈":
-					child.Icon = icons.Activity()
-				case "项目与会话导航":
-					child.Icon = icons.Folder()
-				case "任务与计划":
-					child.Icon = icons.ListTodo()
-				}
-				if s.Query != "" {
-					child.Open = searchOpen(group + "/" + module)
-				}
+			if b.SearchExpanded[key] == nil {
+				open := true
+				b.SearchExpanded[key] = &open
+			}
+			return b.SearchExpanded[key]
+		}
+		nodes := make([]mila.SidebarNode, 0, 1+len(browserGroups))
+		nodes = append(nodes, mila.SidebarNode{ID: "catalog-overview", Label: galleryText(locale, "shellAll"), Icon: icons.LayoutGrid()})
+		for _, group := range browserGroups {
+			var entries []CatalogEntry
+			if s.Query == "" {
+				entries = catalogSearch.byGroup[group]
+			} else {
+				entries = browserMatches(s.Query, group)
+			}
+			if len(entries) == 0 && s.Query != "" {
+				continue
+			}
+			g := mila.SidebarNode{
+				ID:       group,
+				Label:    navigationText(locale, group),
+				Section:  true,
+				Open:     s.browserGroupOpen(group),
+				Children: []mila.SidebarNode{},
+			}
+			if len(entries) == 0 {
+				g.Label = galleryText(locale, "emptyGroup", map[string]any{"group": g.Label})
+				g.Fixed = true
+				g.Open = nil
+			} else if s.Query != "" {
+				g.Open = searchOpen(group)
+			}
+			if group == pendingGroup {
+				g.Children = make([]mila.SidebarNode, 0, len(entries))
 				for _, e := range entries {
-					if e.NavigationModule == module {
-						child.Children = append(child.Children, mila.SidebarNode{ID: e.ID, Label: sidebarName(c.Locale(), e)})
+					g.Children = append(g.Children, mila.SidebarNode{ID: e.ID, Label: sidebarName(locale, e)})
+				}
+			} else {
+				for _, module := range navigationModules[group] {
+					modKey := browserModuleKey(group, module)
+					child := mila.SidebarNode{
+						ID:    modKey,
+						Label: navigationText(locale, module),
+						Open:  s.browserModuleOpen(group, module),
+					}
+					switch module {
+					case "步骤条":
+						child.Icon = icons.ListOrdered()
+					case "标签页":
+						child.Icon = icons.PanelsTopLeft()
+					case "面包屑":
+						child.Icon = icons.ChevronsRight()
+					case "链接":
+						child.Icon = icons.Link()
+					case "菜单", "菜单栏":
+						child.Icon = icons.Menu()
+					case "滑块":
+						child.Icon = icons.SlidersHorizontal()
+					case "选择器":
+						child.Icon = icons.ListFilter()
+					case "开关", "设置开关":
+						child.Icon = icons.ToggleRight()
+					case "复选框", "复选组合":
+						child.Icon = icons.SquareCheck()
+					case "按钮":
+						child.Icon = icons.MousePointerClick()
+					case "侧边栏":
+						child.Icon = icons.PanelLeft()
+					case "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入":
+						child.Icon = icons.TextCursorInput()
+					case "状态与反馈":
+						child.Icon = icons.Activity()
+					case "项目与会话导航":
+						child.Icon = icons.Folder()
+					case "任务与计划":
+						child.Icon = icons.ListTodo()
+					}
+					if s.Query != "" {
+						child.Open = searchOpen(modKey)
+					}
+					for _, e := range entries {
+						if e.NavigationModule == module {
+							child.Children = append(child.Children, mila.SidebarNode{ID: e.ID, Label: sidebarName(locale, e)})
+						}
+					}
+					if len(child.Children) > 0 {
+						g.Children = append(g.Children, child)
 					}
 				}
-				if len(child.Children) > 0 {
-					g.Children = append(g.Children, child)
-				}
 			}
+			nodes = append(nodes, g)
 		}
-		nodes = append(nodes, g)
+		b.navNodes = nodes
+		b.navLocale = locale
+		b.navQuery = s.Query
 	}
 	c.Key("component-sidebar")
-	return mila.Sidebar(c, nodes, mila.SidebarOptions{
+	return mila.Sidebar(c, b.navNodes, mila.SidebarOptions{
 		Label:         galleryText(c.Locale(), "shellBrowse"),
 		SelectedID:    target,
 		SelectOnFocus: true,
@@ -534,14 +576,42 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}).Background(c.Theme().Background).Padding(20, 12)
 }
 func (s *State) browserCatalog(c *ui.Context, width float32) {
-	matches := browserMatches(s.Query, s.Category)
+	total, groupEntries := browserCatalogGroupEntries(s.Query, s.Category)
+	if s.Mode != "catalog" {
+		if total == 0 {
+			return
+		}
+		for _, group := range browserGroups {
+			entries := groupEntries(group)
+			if len(entries) == 0 {
+				continue
+			}
+			c.Key(group)
+			ui.Column(c).Children(func() {
+				c.Key("cards")
+				ui.Row(c).Children(func() {
+					for _, e := range entries {
+						if !s.retainsHiddenCatalogPreview(e) {
+							continue
+						}
+						c.Key(e.Index)
+						ui.Column(c).Children(func() {
+							c.Key("preview")
+							ui.Column(c).Children(func() { s.browserPreview(c, e) })
+						})
+					}
+				})
+			})
+		}
+		return
+	}
 	title := navigationText(c.Locale(), s.Category)
 	if title == "" {
 		title = galleryText(c.Locale(), "shellComponents")
 	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
 		ui.Text(c, title).FontSize(28).FontWeight(600)
-		ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": len(matches)})).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)
 	})
 	if s.Query != "" || s.Category != "" {
 		ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
@@ -551,7 +621,7 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 			action(c, "browser-reset", galleryText(c.Locale(), "shellClear"), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.Query = ""; s.browserNavigate(-1, "") })
 		})
 	}
-	if len(matches) == 0 {
+	if total == 0 {
 		ui.Text(c, galleryText(c.Locale(), "shellNoResults")).FontSize(18)
 		ui.Text(c, galleryText(c.Locale(), "shellNoResultsHelp")).FontSize(14).TextColor(c.Theme().TextMuted)
 		return
@@ -559,12 +629,7 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 	columns := max(1, int((width+16)/316))
 	cardWidth := (width - float32(columns-1)*16) / float32(columns)
 	for _, group := range browserGroups {
-		var entries []CatalogEntry
-		for _, e := range matches {
-			if navigationGroup(e) == group {
-				entries = append(entries, e)
-			}
-		}
+		entries := groupEntries(group)
 		if len(entries) == 0 {
 			continue
 		}
@@ -574,23 +639,26 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 				ui.Text(c, navigationText(c.Locale(), group)).FontSize(18).FontWeight(600)
 				ui.Text(c, strconv.Itoa(len(entries))).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
+			c.Key("cards")
 			ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
 				for _, e := range entries {
 					c.Key(e.Index)
 					ui.Column(c).Width(cardWidth).Gap(10).Children(func() {
+						c.Key("preview")
 						ui.Column(c).FillWidth().Height(184).Clip().Radius(mila.RadiusPanel).Border(1, c.Theme().Border.Alpha(.45)).Background(mila.Colors(s.Dark).Inset).Padding(16).Center().Children(func() { s.browserPreview(c, e) })
 						ui.Text(c, e.Code).Font("monospace").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 							c.Key("open")
-							mila.StyleButton(c, ui.Button(c, displayName(c.Locale(), e)).Tooltip(displayName(c.Locale(), e)), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Grow(1).MinWidth(0).Justify(ui.Start).Padding(0).OnClick(func() { s.browserNavigate(e.Index, "~") })
+							name := displayName(c.Locale(), e)
+							mila.StyleButton(c, ui.Button(c, name).Tooltip(name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Grow(1).MinWidth(0).Justify(ui.Start).Padding(0).OnClick(func() { s.browserNavigate(e.Index, "~") })
 							label := galleryText(c.Locale(), "shellTry")
-							if !liveBrowserPreview(e.Index) {
+							if !e.LivePreview {
 								label = galleryText(c.Locale(), "shellOpen")
 							}
 							action(c, "example", label, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(e.Index, "~") })
 						})
 						ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(mila.Colors(s.Dark).Secondary).MinHeight(34)
-						if !liveBrowserPreview(e.Index) {
+						if !e.LivePreview {
 							ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)
 						}
 					})

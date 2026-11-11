@@ -14,7 +14,7 @@ func TestMediaManualReplyAndOriginalModels(t *testing.T) {
 		t.Fatal("original directory removed")
 	}
 	s.Page = mediaPage
-	d := &s.Media
+	d := s.ensureMedia()
 	first := d.Items[0].Picture
 	if first == d.Items[1].Picture || first != d.Items[2].Picture {
 		t.Fatal("fixture does not distinguish shared reference and other object")

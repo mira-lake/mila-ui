@@ -89,7 +89,7 @@ func navigationLocalizedText(language, identity string) string {
 	}
 	return identity
 }
-func catalogText(language string, entry CatalogEntry, field string) string {
+func rawCatalogText(language string, entry CatalogEntry, field string) string {
 	key := "catalog_" + strings.ReplaceAll(entry.ID, "-", "_") + "_" + field
 	if _, _, ok := galleryCatalog.Message("zh-Hans", key); ok {
 		return galleryText(language, key)
@@ -98,6 +98,19 @@ func catalogText(language string, entry CatalogEntry, field string) string {
 		return entry.Purpose
 	}
 	return entry.ShortName
+}
+
+func catalogText(language string, entry CatalogEntry, field string) string {
+	switch field {
+	case "name":
+		return componentNames(language, entry).local
+	case "purpose":
+		return componentNames(language, entry).purpose
+	case "short":
+		return componentNames(language, entry).short
+	default:
+		return rawCatalogText(language, entry, field)
+	}
 }
 func displayName(language string, entry CatalogEntry) string {
 	return componentNames(language, entry).title

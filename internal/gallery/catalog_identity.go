@@ -68,8 +68,24 @@ var navigationEnglishNames = map[string]string{
 	"资源管理页面":       "Resource Page",
 }
 
-type catalogNames struct{ title, sidebar string }
+type catalogNames struct {
+	title, sidebar, local, purpose, short   string
+	id, code, english, rawPurpose, rawShort string
+	legacy                                  bool
+}
+
+func (n catalogNames) matches(entry CatalogEntry) bool {
+	return n.id != "" &&
+		n.id == entry.ID &&
+		n.code == entry.Code &&
+		n.english == entry.EnglishName &&
+		n.rawPurpose == entry.Purpose &&
+		n.rawShort == entry.ShortName &&
+		n.legacy == entry.Legacy
+}
+
 type catalogLocaleNames struct {
+	byIndex    []catalogNames
 	entries    map[string]catalogNames
 	navigation map[string]string
 }
@@ -77,11 +93,25 @@ type catalogLocaleNames struct {
 // Embedded translations/registrations are immutable. Retain only labels for
 // declared languages, with no query history, model pointers or build values.
 var catalogNameIndex = sync.OnceValue(func() map[string]catalogLocaleNames {
+	maxIndex := -1
+	for _, entry := range catalogEntries {
+		if entry.Index > maxIndex {
+			maxIndex = entry.Index
+		}
+	}
 	result := make(map[string]catalogLocaleNames)
 	for _, language := range galleryCatalog.Languages() {
-		names := catalogLocaleNames{entries: make(map[string]catalogNames, len(catalogEntries)), navigation: make(map[string]string, len(navigationEnglishNames))}
+		names := catalogLocaleNames{
+			byIndex:    make([]catalogNames, maxIndex+1),
+			entries:    make(map[string]catalogNames, len(catalogEntries)),
+			navigation: make(map[string]string, len(navigationEnglishNames)),
+		}
 		for _, entry := range catalogEntries {
-			names.entries[entry.ID] = buildCatalogNames(language, entry)
+			built := buildCatalogNames(language, entry)
+			names.entries[entry.ID] = built
+			if entry.Index >= 0 && entry.Index < len(names.byIndex) {
+				names.byIndex[entry.Index] = built
+			}
 		}
 		for id, english := range navigationEnglishNames {
 			names.navigation[id] = bilingualName(language, english, navigationLocalizedText(language, id))
@@ -101,7 +131,9 @@ func bilingualName(language, english, localized string) string {
 	return english + "（" + localized + "）"
 }
 func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
-	local := catalogText(language, entry, "name")
+	local := rawCatalogText(language, entry, "name")
+	purpose := rawCatalogText(language, entry, "purpose")
+	short := rawCatalogText(language, entry, "short")
 	title := bilingualName(language, entry.EnglishName, local)
 	sidebar := entry.Code + "（" + local + "）"
 	if (language == "en" || strings.HasPrefix(language, "en-")) && entry.EnglishName != "" {
@@ -114,14 +146,29 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 		title = galleryText(language, "legacyName", map[string]any{"name": title})
 		sidebar = galleryText(language, "legacyName", map[string]any{"name": sidebar})
 	}
-	return catalogNames{title: title, sidebar: sidebar}
+	return catalogNames{
+		title:      title,
+		sidebar:    sidebar,
+		local:      local,
+		purpose:    purpose,
+		short:      short,
+		id:         entry.ID,
+		code:       entry.Code,
+		english:    entry.EnglishName,
+		rawPurpose: entry.Purpose,
+		rawShort:   entry.ShortName,
+		legacy:     entry.Legacy,
+	}
 }
 func componentNames(language string, entry CatalogEntry) catalogNames {
 	if language == "" {
 		language = galleryCatalog.Source()
 	}
 	if names, ok := catalogNameIndex()[language]; ok {
-		if label, ok := names.entries[entry.ID]; ok {
+		if entry.Index >= 0 && entry.Index < len(names.byIndex) && names.byIndex[entry.Index].matches(entry) {
+			return names.byIndex[entry.Index]
+		}
+		if label, ok := names.entries[entry.ID]; ok && label.matches(entry) {
 			return label
 		}
 	}

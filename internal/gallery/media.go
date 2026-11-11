@@ -6,6 +6,7 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 	"image"
 	"image/color"
+	"sync"
 )
 
 type mediaDemo struct {
@@ -15,14 +16,12 @@ type mediaDemo struct {
 	Previews, Downloads int
 	Last                string
 	Window              int
+	closed              bool
 }
 
-// Synthetic geometric fixtures are generated once with the standard library.
-// No file, network, personal image or encoded-media cache is involved.
-func newMedia() mediaDemo {
-	d := mediaDemo{Window: 1}
-	pics := make([]*ui.Bitmap, 2)
-	for n := range pics {
+var syntheticMediaImages = sync.OnceValue(func() [2]*image.RGBA {
+	var imgs [2]*image.RGBA
+	for n := range imgs {
 		img := image.NewRGBA(image.Rect(0, 0, 1440, 960))
 		for y := 0; y < 960; y++ {
 			for x := 0; x < 1440; x++ {
@@ -41,8 +40,23 @@ func newMedia() mediaDemo {
 				img.SetRGBA(x, y, col)
 			}
 		}
-		pics[n] = ui.NewBitmap(img)
+		imgs[n] = img
 	}
+	return imgs
+})
+
+// Synthetic geometric fixtures are generated once with the standard library.
+// Per-window bitmaps materialize on first media access; no file, network,
+// personal image or encoded-media cache is involved.
+func newMedia() mediaDemo { return mediaDemo{Window: 1} }
+
+func (d *mediaDemo) ensureItems() {
+	if d.closed || d.Items != nil {
+		return
+	}
+	imgs := syntheticMediaImages()
+	pics := [2]*ui.Bitmap{ui.NewBitmap(imgs[0]), ui.NewBitmap(imgs[1])}
+	d.Items = make([]mila.MediaItem, 0, 8)
 	for i := range 8 {
 		name := "山色.png"
 		if i == 3 {
@@ -76,10 +90,15 @@ func newMedia() mediaDemo {
 		}
 		d.Items = append(d.Items, item)
 	}
-	return d
 }
+
+func (s *State) ensureMedia() *mediaDemo {
+	s.Media.ensureItems()
+	return &s.Media
+}
+
 func (s *State) media(c *ui.Context) {
-	d := &s.Media
+	d := s.ensureMedia()
 	ui.Text(c, "附件与图片预览").FontSize(mila.FontTitle).FontWeight(600)
 	ui.Text(c, "文字、图片和文件保留原位置；同名两图与第一张的重复引用各有独立入口。")
 	manual := func() {
@@ -131,6 +150,7 @@ func (s *State) media(c *ui.Context) {
 }
 
 func (d *mediaDemo) item(i int) mila.MediaItem {
+	d.ensureItems()
 	item := d.Items[i]
 	item.Ref.Window = fmt.Sprint("window-", d.Window)
 	if i < 3 || i == 4 || i == 7 {

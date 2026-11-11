@@ -118,18 +118,58 @@ type State struct {
 
 // New returns the initial gallery model.
 func New() *State {
-	s := &State{Sidebar: newSidebarDemo(), Steppers: newStepperFamily(), Tabs: newTabsFamily(), Links: newLinkFamily(), Menus: newMenuFamily(), Sliders: newSliderFamily(), Selects: newSelectFamily(), Switches: newSwitchFamily(), Checkboxes: newCheckboxFamily(), TaskChecklist: newTaskChecklists(), CommandOutput: NewCommandOutputDemo(nil), Terminal: NewTerminalSessionDemo(nil, nil), SettingsPrograms: NewSettingsProgramsDemo(), SettingsAccounts: NewSettingsAccountsDemo(), SettingsNativeConfig: NewSettingsNativeConfigDemo(), SettingsNativeResources: NewSettingsNativeResourcesDemo(), SettingsPluginsSync: NewSettingsPluginsSyncDemo(), SettingsWorkspace: newSettingsWorkspaceDemo(), SettingsStorage: newSettingsStorageDemo(), SettingsAccess: newSettingsAccessDemo(), SettingsAbout: newSettingsAboutDemo(), Usage: NewUsageReportDemo(), ManagedAgents: NewManagedAgentDemo(), ManagedResources: NewManagedResourceDemo(), Appearance: mila.NewAppearance(mila.AppearanceOptions{Mode: mila.AppearanceDark}), GitPanel: newGitPanelDemo(), GitDiff: newGitDiffDemo(), GitHistory: newGitHistoryDemo(), SettingsGeneral: newSettingsGeneralDemo(), SettingsAppearance: newSettingsAppearanceDemo(), SettingsChat: newSettingsChatDemo(), SettingsShortcuts: newSettingsShortcutsDemo(), SettingsNotifications: newSettingsNotificationsDemo(), SettingsSessionsFilesGit: newSettingsSessionsFilesGitDemo(), Files: newFilesDemo(), TaskPanel: newTaskPanelDemo(), Runtime: newRuntimeDemo(), Notifications: newNotificationInboxDemo(), OperationFeedback: newOperationFeedbackDemo(), MessageFlow: newMessageFlow(), MessageHistory: newMessageHistory(), Chapters: newChapters(), Compression: newCompression(), PendingQueue: newPendingQueueDemo(), NativeQueue: newNativeQueueDemo(), RequestReader: newRequestReaderDemo(), Goals: newGoalsDemo(), Recaps: newRecapsDemo(), Sidechat: newSidechatDemo(), Environment: newEnvironmentDemo(), ContextReader: newContextReaderDemo(), Proposal: newProposalDemo(), Scroll: make([]ui.ScrollState, PageCount()), ContextCapacity: newContextDemo(), Preferences: newStatisticsPreferences(), SessionStatistics: newSessionStatistics(), Elicitation: newElicitation(), Approvals: newApprovals(), RoundError: newRoundError(), Activity: newActivity(), Tasks: newTasks(), Questions: newQuestions(), Media: newMedia(), Export: newExport(), Archive: newArchive(), Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
-	s.FullSettings = NewSettingsPagesDemo()
-	s.FullSettings.OnReturn = func() { s.Mode = "workbench" }
-	s.FullSettings.AdoptAppearance = func(a *mila.Appearance) {
-		s.SettingsAppearance.Adopted = false
-		s.AdoptAppearance(a)
-		if s.Workbench != nil {
-			s.Workbench.SetAppearance(a)
-		}
-	}
+	s := &State{Sidebar: newSidebarDemo(), Steppers: newStepperFamily(), Tabs: newTabsFamily(), Links: newLinkFamily(), Menus: newMenuFamily(), Sliders: newSliderFamily(), Selects: newSelectFamily(), Switches: newSwitchFamily(), Checkboxes: newCheckboxFamily(), TaskChecklist: newTaskChecklists(), CommandOutput: NewCommandOutputDemo(nil), Terminal: NewTerminalSessionDemo(nil, nil), SettingsPrograms: NewSettingsProgramsDemo(), SettingsAccounts: NewSettingsAccountsDemo(), SettingsNativeConfig: NewSettingsNativeConfigDemo(), SettingsNativeResources: NewSettingsNativeResourcesDemo(), SettingsPluginsSync: NewSettingsPluginsSyncDemo(), SettingsWorkspace: newSettingsWorkspaceDemo(), SettingsStorage: newSettingsStorageDemo(), SettingsAccess: newSettingsAccessDemo(), SettingsAbout: newSettingsAboutDemo(), Usage: NewUsageReportDemo(), ManagedAgents: NewManagedAgentDemo(), ManagedResources: NewManagedResourceDemo(), Appearance: mila.NewAppearance(mila.AppearanceOptions{Mode: mila.AppearanceDark}), GitPanel: newGitPanelDemo(), GitDiff: newGitDiffDemo(), GitHistory: newGitHistoryDemo(), SettingsGeneral: newSettingsGeneralDemo(), SettingsAppearance: newSettingsAppearanceDemo(), SettingsChat: newSettingsChatDemo(), SettingsShortcuts: newSettingsShortcutsDemo(), SettingsNotifications: newSettingsNotificationsDemo(), SettingsSessionsFilesGit: newSettingsSessionsFilesGitDemo(), Files: newFilesDemo(), TaskPanel: newTaskPanelDemo(), Runtime: newRuntimeDemo(), Notifications: newNotificationInboxDemo(), OperationFeedback: newOperationFeedbackDemo(), Chapters: newChapters(), Compression: newCompression(), PendingQueue: newPendingQueueDemo(), NativeQueue: newNativeQueueDemo(), RequestReader: newRequestReaderDemo(), Goals: newGoalsDemo(), Recaps: newRecapsDemo(), Sidechat: newSidechatDemo(), Environment: newEnvironmentDemo(), ContextReader: newContextReaderDemo(), Proposal: newProposalDemo(), Scroll: make([]ui.ScrollState, PageCount()), ContextCapacity: newContextDemo(), Preferences: newStatisticsPreferences(), SessionStatistics: newSessionStatistics(), Elicitation: newElicitation(), Approvals: newApprovals(), RoundError: newRoundError(), Activity: newActivity(), Tasks: newTasks(), Questions: newQuestions(), Media: newMedia(), Export: newExport(), Archive: newArchive(), Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
 	s.bindTerminalAppearance()
 	return s
+}
+
+func (s *State) ensureMessageFlow() *messageFlowDemo {
+	if s.MessageFlow == nil {
+		d := newMessageFlow()
+		if s.closed {
+			for _, r := range d.Flows {
+				r.Close()
+			}
+		}
+		s.MessageFlow = d
+	}
+	return s.MessageFlow
+}
+
+func (s *State) ensureMessageHistory() *messageHistoryDemo {
+	if s.MessageHistory == nil {
+		d := newMessageHistory()
+		if s.closed {
+			d.State.CloseRequests()
+			for _, r := range d.Flow.Flows {
+				r.Close()
+			}
+		}
+		s.MessageHistory = d
+	}
+	return s.MessageHistory
+}
+
+func (s *State) ensureFullSettings() *SettingsPagesDemo {
+	if s.FullSettings == nil {
+		d := NewSettingsPagesDemo()
+		d.OnReturn = func() { s.Mode = "workbench" }
+		d.AdoptAppearance = func(a *mila.Appearance) {
+			s.SettingsAppearance.Adopted = false
+			s.AdoptAppearance(a)
+			if s.Workbench != nil {
+				s.Workbench.SetAppearance(a)
+			}
+		}
+		if s.update != nil {
+			d.Update = s.publish
+		}
+		if s.closed {
+			d.Close()
+		}
+		s.FullSettings = d
+	}
+	return s.FullSettings
 }
 
 // pageNames is a derived compatibility view for the original demo bodies.

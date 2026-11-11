@@ -13,11 +13,34 @@ var browserPreviewFiles embed.FS
 
 func liveBrowserPreview(page int) bool { return catalogEntry(page).LivePreview }
 
+// retainsHiddenCatalogPreview reports whether a directory card mounts native
+// widget state (editors, local scrollbars or open searchable popups) that must
+// stay in the hidden tree across detail visits. Model-bound controls already
+// persist on State.
+func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
+	if !e.LivePreview {
+		return false
+	}
+	if e.Index == 2 || e.ID == "slider-input" {
+		return true
+	}
+	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
+		return true
+	}
+	if sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 {
+		return true
+	}
+	if e.ID == "select-search" || e.ID == "select-multiple-search" {
+		return true
+	}
+	return false
+}
+
 // Only small primitives run in directory cards. Complex consumers are rendered
 // once as explicit static excerpts; their original body runs on selection only.
 func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	b := &s.Browser
-	if !liveBrowserPreview(e.Index) {
+	if !e.LivePreview {
 		if b.Images == nil || b.ImageDark != s.Dark {
 			b.Images = make(map[int]ui.ImageSource)
 			b.ImageDark = s.Dark

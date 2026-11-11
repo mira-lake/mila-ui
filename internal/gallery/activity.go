@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/draw"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
@@ -19,6 +20,13 @@ type activityDemo struct {
 	Last         string
 	BodyRevision int
 }
+
+var syntheticActivityImage = sync.OnceValue(func() *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, 48, 32))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{217, 119, 87, 255}), image.Point{}, draw.Src)
+	draw.Draw(img, image.Rect(24, 0, 48, 32), image.NewUniform(color.RGBA{80, 124, 150, 255}), image.Point{}, draw.Src)
+	return img
+})
 
 func newActivity() activityDemo {
 	d := activityDemo{Last: "仅合成读意图；不执行工具"}
@@ -41,10 +49,7 @@ func newActivity() activityDemo {
 	d.Options[3].Overview = ""
 	d.Options[3].Status = "无正文"
 	d.Cards[3].Detail = mila.ActivityDetail{Complete: true, Summary: mila.ActivityText{Coverage: mila.ActivityEmpty}}
-	img := image.NewRGBA(image.Rect(0, 0, 48, 32))
-	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{217, 119, 87, 255}), image.Point{}, draw.Src)
-	draw.Draw(img, image.Rect(24, 0, 48, 32), image.NewUniform(color.RGBA{80, 124, 150, 255}), image.Point{}, draw.Src)
-	media := mila.MediaItem{Ref: mila.MediaRef{Window: d.Cards[4].Ref.Window, Target: d.Cards[4].Ref.Call, Message: d.Cards[4].Ref.Turn, Position: "first"}, Name: "合成图.png", Metadata: "48 × 32 · 大小未知", Source: "原引用位置一", Picture: ui.NewBitmap(img)}
+	media := mila.MediaItem{Ref: mila.MediaRef{Window: d.Cards[4].Ref.Window, Target: d.Cards[4].Ref.Call, Message: d.Cards[4].Ref.Turn, Position: "first"}, Name: "合成图.png", Metadata: "48 × 32 · 大小未知", Source: "原引用位置一", Picture: ui.NewBitmap(syntheticActivityImage())}
 	repeat := media
 	repeat.Ref.Position, repeat.Source = "repeat", "原引用位置二 · 同一图片的另一次引用"
 	d.Options[4].Name, d.Options[4].Title, d.Options[4].Overview = "synthetic.capture", "原位图文详情", "文字与重复图片按原顺序显示"

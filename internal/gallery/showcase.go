@@ -70,8 +70,12 @@ func (s *State) View(c *ui.Context) {
 		ui.Column(c).Hidden(s.Mode != "").FillWidth().Height(remaining).MinHeight(0).Children(func() { s.componentView(c) })
 		c.Key("showcase-settings")
 		ui.Column(c).Hidden(s.Mode != "settings").FillWidth().Height(remaining).MinHeight(0).Children(func() {
-			s.FullSettings.Visible = s.Mode == "settings"
-			s.FullSettings.View(c, w, remaining, s.Appearance)
+			if s.Mode != "settings" && s.FullSettings == nil {
+				return
+			}
+			d := s.ensureFullSettings()
+			d.Visible = s.Mode == "settings"
+			d.View(c, w, remaining, s.Appearance)
 		})
 		if s.Workbench != nil {
 			c.Key("showcase-workbench")

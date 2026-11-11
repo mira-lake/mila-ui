@@ -10,9 +10,13 @@ func (s *State) ConfigureHost(factory TerminalFactory, update func(func())) {
 	}
 	s.update = update
 	s.ConfigureTerminals(factory, s.publish)
-	s.Workbench = NewWorkbenchScenesDemo(factory, s.publish)
-	s.Workbench.SetAppearance(s.Appearance)
-	s.FullSettings.Update = s.publish
+	if !s.ComponentsOnly {
+		s.Workbench = NewWorkbenchScenesDemo(factory, s.publish)
+		s.Workbench.SetAppearance(s.Appearance)
+	}
+	if s.FullSettings != nil {
+		s.FullSettings.Update = s.publish
+	}
 	for _, h := range s.preferenceHosts() {
 		h.Update = s.publish
 	}
@@ -44,7 +48,9 @@ func (s *State) Close() {
 	}
 	s.closed = true
 	s.Switches.close()
-	s.FullSettings.Close()
+	if s.FullSettings != nil {
+		s.FullSettings.Close()
+	}
 	if s.Workbench != nil {
 		s.Workbench.Close()
 	}
@@ -132,9 +138,14 @@ func (s *State) Close() {
 	s.Runtime.State.Close()
 	s.Notifications.State.Close()
 	s.OperationFeedback.State.Close()
-	s.MessageHistory.State.CloseRequests()
-	for _, d := range []*messageFlowDemo{s.MessageFlow, s.MessageHistory.Flow} {
-		for _, r := range d.Flows {
+	if s.MessageHistory != nil {
+		s.MessageHistory.State.CloseRequests()
+		for _, r := range s.MessageHistory.Flow.Flows {
+			r.Close()
+		}
+	}
+	if s.MessageFlow != nil {
+		for _, r := range s.MessageFlow.Flows {
 			r.Close()
 		}
 	}
@@ -160,6 +171,7 @@ func (s *State) Close() {
 	// Release remaining local-only editor buffers, drafts and callback histories.
 	s.Browser.Images = nil
 	s.Browser.History = nil
+	s.Browser.navNodes = nil
 	s.Reading = nil
 	s.Tasks.Reading = nil
 	s.Tasks.Details = nil
@@ -168,6 +180,7 @@ func (s *State) Close() {
 	s.TaskPanel.Tasks.Details = nil
 	s.TaskPanel.Tasks.Questions = nil
 	s.Navigation = navigationState{}
+	s.Media.closed = true
 	s.Media.Items = nil
 	// Keep the original dispatcher immutable: a terminal worker can still enqueue
 	// its final callback, which the closed UI-thread guard rejects.
