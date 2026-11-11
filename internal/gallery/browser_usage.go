@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/slider.md":   `mila.Slider(c, &model.Level, 0, 100, mila.SliderOptions{Label: "Level", Step: 10})`,
 	"docs/select.md":   `mila.Select(c, &model.ID, choices, mila.SelectOptions{Label: "Provider"})`,
 	"docs/switch.md":   `mila.Switch(c, &enabled, mila.SwitchOptions{Label: "Enable notifications"})`,
 	"docs/checkbox.md": `mila.Checkbox(c, &checked, mila.CheckboxOptions{Label: "Enable notifications"})`,

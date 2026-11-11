@@ -88,5 +88,9 @@
   "documentExample02": "Action feedback",
   "documentLink01": "View example source",
   "inputOptionsReference": "InputOptions: Label, Placeholder, Icon/EndIcon, Prefix/Suffix, Size, Appearance, BorderColor, Disabled/ReadOnly/Invalid, Password/Reveal.",
-  "shellClearSearch": "Clear search"
+  "shellClearSearch": "Clear search",
+  "navSlider": "Sliders",
+  "@navSlider": {
+    "description": "Foundation navigation module for horizontal sliders."
+  }
 }

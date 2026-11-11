@@ -43,6 +43,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := sliderIndex(e.ID); index >= 0 {
+		renderSlider(c, index, &s.Sliders.Previews[index])
+		return
+	}
 	if index := selectIndex(e.ID); index >= 0 {
 		renderSelect(c, index, &s.Selects.Previews[index])
 		return

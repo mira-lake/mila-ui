@@ -2262,5 +2262,93 @@
   "shellClearSearch": "清空搜索",
   "@shellClearSearch": {
     "description": "Accessible name for the catalog query clear action."
+  },
+  "sliderLabel": "音量",
+  "@sliderLabel": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "sliderRangeLabel": "消耗范围",
+  "@sliderRangeLabel": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "sliderInputLabel": "音量数值",
+  "@sliderInputLabel": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "sliderUsage": "用法与交互",
+  "@sliderUsage": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "sliderDisabled": "禁用当前示例",
+  "@sliderDisabled": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "sliderContractTitle": "操作说明",
+  "@sliderContractTitle": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "sliderContract": "拖动滑块或点击滑轨调整。聚焦后可用方向键、Page Up／Down 和 Home／End；步进形态只停在刻度值。上方显示当前值，图标仅作两端提示。",
+  "@sliderContract": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "sliderRangeContract": "两个滑块分别设置下限和上限，始终保持下限不大于上限。点击滑轨移动较近的一端；Tab 切换端点，方向键、Home／End 调整当前端点。",
+  "@sliderRangeContract": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "sliderInputContract": "滑块和右侧数值框共享音量。0–100 的整数立即生效；空白、未完成或无效输入暂留在数值框，保留上次有效值。回车或离开数值框后显示错误；调整滑块会重新同步数值。这里只调整本地值。",
+  "@sliderInputContract": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_name": "基础滑块",
+  "@catalog_slider_name": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_purpose": "连续调整单个数值，适合音量、强度等设置。",
+  "@catalog_slider_purpose": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_icons_name": "两端图标滑块",
+  "@catalog_slider_icons_name": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_icons_purpose": "用两端图标表达由低到高的量级。",
+  "@catalog_slider_icons_purpose": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_step_name": "步进刻度滑块",
+  "@catalog_slider_step_name": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_step_purpose": "每次调整 10，只停在固定刻度值。",
+  "@catalog_slider_step_purpose": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_marks_name": "带标签刻度滑块",
+  "@catalog_slider_marks_name": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_marks_purpose": "在固定刻度上标出关键数值，方便快速辨认。",
+  "@catalog_slider_marks_purpose": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_range_name": "区间滑块",
+  "@catalog_slider_range_name": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_range_purpose": "双滑块共同限定消耗筛选范围。",
+  "@catalog_slider_range_purpose": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_input_name": "滑块与数值输入",
+  "@catalog_slider_input_name": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "catalog_slider_input_purpose": "拖动粗调，输入整数精确调整同一个数值。",
+  "@catalog_slider_input_purpose": {
+    "description": "Horizontal slider gallery form, interaction or host label; no service integration."
+  },
+  "navSlider": "滑块",
+  "@navSlider": {
+    "description": "Foundation navigation module for horizontal sliders."
   }
 }

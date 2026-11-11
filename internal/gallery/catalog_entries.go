@@ -198,4 +198,10 @@ var catalogEntries = []CatalogEntry{
 	selectCatalogEntry(5, "select-tags"),
 	selectCatalogEntry(6, "select-icons"),
 	selectCatalogEntry(7, "select-multiple-search"),
+	sliderCatalogEntry(0, "slider"),
+	sliderCatalogEntry(1, "slider-icons"),
+	sliderCatalogEntry(2, "slider-step"),
+	sliderCatalogEntry(3, "slider-marks"),
+	sliderCatalogEntry(4, "slider-range"),
+	sliderCatalogEntry(5, "slider-input"),
 }

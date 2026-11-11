@@ -79,5 +79,13 @@
         "type": "String"
       }
     }
+  },
+  "sliderNumberInvalid": "Enter a valid value from {min} to {max}.",
+  "@sliderNumberInvalid": {
+    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
+  },
+  "sliderNumberStepInvalid": "Enter a valid value from {min} to {max}, in steps of {step}.",
+  "@sliderNumberStepInvalid": {
+    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
   }
 }

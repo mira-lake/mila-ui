@@ -4491,3 +4491,179 @@ func ShellClearSearch() string { return In(i18n.Locale()).ShellClearSearch() }
 func (msgs Messages) ShellClearSearch() string {
 	return Catalog.Format(msgs.locale, "shellClearSearch", nil)
 }
+
+// SliderLabel returns a localized message.
+func SliderLabel() string { return In(i18n.Locale()).SliderLabel() }
+
+// SliderLabel returns a localized message.
+func (msgs Messages) SliderLabel() string {
+	return Catalog.Format(msgs.locale, "sliderLabel", nil)
+}
+
+// SliderRangeLabel returns a localized message.
+func SliderRangeLabel() string { return In(i18n.Locale()).SliderRangeLabel() }
+
+// SliderRangeLabel returns a localized message.
+func (msgs Messages) SliderRangeLabel() string {
+	return Catalog.Format(msgs.locale, "sliderRangeLabel", nil)
+}
+
+// SliderInputLabel returns a localized message.
+func SliderInputLabel() string { return In(i18n.Locale()).SliderInputLabel() }
+
+// SliderInputLabel returns a localized message.
+func (msgs Messages) SliderInputLabel() string {
+	return Catalog.Format(msgs.locale, "sliderInputLabel", nil)
+}
+
+// SliderUsage returns a localized message.
+func SliderUsage() string { return In(i18n.Locale()).SliderUsage() }
+
+// SliderUsage returns a localized message.
+func (msgs Messages) SliderUsage() string {
+	return Catalog.Format(msgs.locale, "sliderUsage", nil)
+}
+
+// SliderDisabled returns a localized message.
+func SliderDisabled() string { return In(i18n.Locale()).SliderDisabled() }
+
+// SliderDisabled returns a localized message.
+func (msgs Messages) SliderDisabled() string {
+	return Catalog.Format(msgs.locale, "sliderDisabled", nil)
+}
+
+// SliderContractTitle returns a localized message.
+func SliderContractTitle() string { return In(i18n.Locale()).SliderContractTitle() }
+
+// SliderContractTitle returns a localized message.
+func (msgs Messages) SliderContractTitle() string {
+	return Catalog.Format(msgs.locale, "sliderContractTitle", nil)
+}
+
+// SliderContract returns a localized message.
+func SliderContract() string { return In(i18n.Locale()).SliderContract() }
+
+// SliderContract returns a localized message.
+func (msgs Messages) SliderContract() string {
+	return Catalog.Format(msgs.locale, "sliderContract", nil)
+}
+
+// SliderRangeContract returns a localized message.
+func SliderRangeContract() string { return In(i18n.Locale()).SliderRangeContract() }
+
+// SliderRangeContract returns a localized message.
+func (msgs Messages) SliderRangeContract() string {
+	return Catalog.Format(msgs.locale, "sliderRangeContract", nil)
+}
+
+// SliderInputContract returns a localized message.
+func SliderInputContract() string { return In(i18n.Locale()).SliderInputContract() }
+
+// SliderInputContract returns a localized message.
+func (msgs Messages) SliderInputContract() string {
+	return Catalog.Format(msgs.locale, "sliderInputContract", nil)
+}
+
+// CatalogSliderName returns a localized message.
+func CatalogSliderName() string { return In(i18n.Locale()).CatalogSliderName() }
+
+// CatalogSliderName returns a localized message.
+func (msgs Messages) CatalogSliderName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_name", nil)
+}
+
+// CatalogSliderPurpose returns a localized message.
+func CatalogSliderPurpose() string { return In(i18n.Locale()).CatalogSliderPurpose() }
+
+// CatalogSliderPurpose returns a localized message.
+func (msgs Messages) CatalogSliderPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_purpose", nil)
+}
+
+// CatalogSliderIconsName returns a localized message.
+func CatalogSliderIconsName() string { return In(i18n.Locale()).CatalogSliderIconsName() }
+
+// CatalogSliderIconsName returns a localized message.
+func (msgs Messages) CatalogSliderIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_icons_name", nil)
+}
+
+// CatalogSliderIconsPurpose returns a localized message.
+func CatalogSliderIconsPurpose() string { return In(i18n.Locale()).CatalogSliderIconsPurpose() }
+
+// CatalogSliderIconsPurpose returns a localized message.
+func (msgs Messages) CatalogSliderIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_icons_purpose", nil)
+}
+
+// CatalogSliderStepName returns a localized message.
+func CatalogSliderStepName() string { return In(i18n.Locale()).CatalogSliderStepName() }
+
+// CatalogSliderStepName returns a localized message.
+func (msgs Messages) CatalogSliderStepName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_step_name", nil)
+}
+
+// CatalogSliderStepPurpose returns a localized message.
+func CatalogSliderStepPurpose() string { return In(i18n.Locale()).CatalogSliderStepPurpose() }
+
+// CatalogSliderStepPurpose returns a localized message.
+func (msgs Messages) CatalogSliderStepPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_step_purpose", nil)
+}
+
+// CatalogSliderMarksName returns a localized message.
+func CatalogSliderMarksName() string { return In(i18n.Locale()).CatalogSliderMarksName() }
+
+// CatalogSliderMarksName returns a localized message.
+func (msgs Messages) CatalogSliderMarksName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_marks_name", nil)
+}
+
+// CatalogSliderMarksPurpose returns a localized message.
+func CatalogSliderMarksPurpose() string { return In(i18n.Locale()).CatalogSliderMarksPurpose() }
+
+// CatalogSliderMarksPurpose returns a localized message.
+func (msgs Messages) CatalogSliderMarksPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_marks_purpose", nil)
+}
+
+// CatalogSliderRangeName returns a localized message.
+func CatalogSliderRangeName() string { return In(i18n.Locale()).CatalogSliderRangeName() }
+
+// CatalogSliderRangeName returns a localized message.
+func (msgs Messages) CatalogSliderRangeName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_range_name", nil)
+}
+
+// CatalogSliderRangePurpose returns a localized message.
+func CatalogSliderRangePurpose() string { return In(i18n.Locale()).CatalogSliderRangePurpose() }
+
+// CatalogSliderRangePurpose returns a localized message.
+func (msgs Messages) CatalogSliderRangePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_range_purpose", nil)
+}
+
+// CatalogSliderInputName returns a localized message.
+func CatalogSliderInputName() string { return In(i18n.Locale()).CatalogSliderInputName() }
+
+// CatalogSliderInputName returns a localized message.
+func (msgs Messages) CatalogSliderInputName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_input_name", nil)
+}
+
+// CatalogSliderInputPurpose returns a localized message.
+func CatalogSliderInputPurpose() string { return In(i18n.Locale()).CatalogSliderInputPurpose() }
+
+// CatalogSliderInputPurpose returns a localized message.
+func (msgs Messages) CatalogSliderInputPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_input_purpose", nil)
+}
+
+// NavSlider returns a localized message.
+func NavSlider() string { return In(i18n.Locale()).NavSlider() }
+
+// NavSlider returns a localized message.
+func (msgs Messages) NavSlider() string {
+	return Catalog.Format(msgs.locale, "navSlider", nil)
+}
