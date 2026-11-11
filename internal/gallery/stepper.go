@@ -266,11 +266,11 @@ func (s *State) stepperSections(index int) []documentSection {
 					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: stepCopy(c.Locale(), "Disabled")})
 				})
 				ui.Text(c, stepCopy(c.Locale(), "UpdateLabel")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
-				ui.Row(c).Wrap().Gap(mila.SpaceControl).Children(func() {
+				ui.Row(c).Wrap().Gap(8).Children(func() {
 					mila.Button(c, stepCopy(c.Locale(), "Advance"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).Disabled(d.Model.CurrentID == "").OnClick(d.advance)
-					mila.Button(c, stepCopy(c.Locale(), "Fail"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(mila.StatusFailed) })
-					mila.Button(c, stepCopy(c.Locale(), "Retry"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(mila.StatusRunning) })
-					mila.Button(c, stepCopy(c.Locale(), "Replace"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet}}).OnClick(func() {
+					mila.Button(c, stepCopy(c.Locale(), "Fail"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(mila.StatusFailed) })
+					mila.Button(c, stepCopy(c.Locale(), "Retry"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(mila.StatusRunning) })
+					mila.Button(c, stepCopy(c.Locale(), "Replace"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() {
 						reduced, details, disabled, revision := d.Reduced, d.Details, d.Disabled, d.revision
 						*d = newStepperDemo(index)
 						d.Reduced, d.Details, d.Disabled, d.revision = reduced, details, disabled, revision+1

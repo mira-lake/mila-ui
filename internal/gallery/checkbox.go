@@ -166,10 +166,12 @@ func (s *State) checkboxSections(index int) []documentSection {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderCheckbox(c, index, d) })
 		}, Settings: func() {
 			ui.Column(c).Gap(mila.SpaceControl).Children(func() {
-				mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "checkDisable")})
-				if index >= 4 {
-					mila.Checkbox(c, &d.Reversed, mila.CheckboxOptions{Label: galleryText(c.Locale(), "checkReverse")})
-				}
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "checkDisable")})
+					if index >= 4 {
+						mila.Checkbox(c, &d.Reversed, mila.CheckboxOptions{Label: galleryText(c.Locale(), "checkReverse")})
+					}
+				})
 				documentTextButton(c, galleryText(c.Locale(), "checkReset"), ui.Start).OnClick(func() {
 					disabled, reversed := d.Disabled, d.Reversed
 					*d = newCheckboxFamily().Forms[index]

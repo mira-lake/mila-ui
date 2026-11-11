@@ -294,15 +294,15 @@ func (s *State) browserView(c *ui.Context) {
 					}
 					s.AdoptAppearance(mila.NewAppearance(mila.AppearanceOptions{Mode: mode}))
 				}
+				glyph := icons.Moon()
+				if s.Dark {
+					glyph = icons.Sun()
+				}
+				c.Key("showcase-theme")
 				if narrow {
-					glyph := icons.Moon()
-					if s.Dark {
-						glyph = icons.Sun()
-					}
-					c.Key("showcase-theme")
 					mila.IconButton(c, theme, glyph, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).OnClick(switchTheme)
 				} else {
-					action(c, "showcase-theme", theme, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, switchTheme)
+					mila.Button(c, theme, mila.ButtonOptions{Icon: glyph, Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).OnClick(switchTheme)
 				}
 			})
 		})
@@ -337,7 +337,8 @@ func (s *State) browserView(c *ui.Context) {
 						return
 					}
 					ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
-						action(c, "browser-return", galleryText(c.Locale(), "shellBack"), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(-1, "~") })
+						c.Key("browser-return")
+						mila.Button(c, galleryText(c.Locale(), "shellBack"), mila.ButtonOptions{Icon: icons.ArrowLeft(), Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
 						if catalogEntry(s.Page).Legacy {
 							ui.Text(c, catalogEntry(s.Page).Code).Font("monospace").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
@@ -414,7 +415,8 @@ func (s *State) browserSearch(c *ui.Context) {
 }
 
 func (s *State) browserCategoryControl(c *ui.Context) {
-	ui.Row(c).FillWidth().Padding(8, 24).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Padding(8, 24).Gap(10).AlignItems(ui.Center).Background(c.Theme().Background).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
+		ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 		identities := append([]string{""}, browserGroups...)
 		options := make([]string, len(identities))
 		label := ""
@@ -428,7 +430,7 @@ func (s *State) browserCategoryControl(c *ui.Context) {
 			}
 		}
 		c.Key("browser-category")
-		ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Grow(1).MinWidth(0).OnChange(func() {
+		ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Grow(1).MaxWidth(240).MinWidth(0).OnChange(func() {
 			for i, option := range options {
 				if label == option {
 					s.browserNavigate(-1, identities[i])
@@ -517,22 +519,36 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 						child.Icon = icons.ChevronsRight()
 					case "链接":
 						child.Icon = icons.Link()
-					case "菜单", "菜单栏":
+					case "菜单":
 						child.Icon = icons.Menu()
+					case "菜单栏":
+						child.Icon = icons.PanelTop()
 					case "滑块":
 						child.Icon = icons.SlidersHorizontal()
 					case "选择器":
 						child.Icon = icons.ListFilter()
-					case "开关", "设置开关":
+					case "开关":
+						child.Icon = icons.ToggleLeft()
+					case "设置开关":
 						child.Icon = icons.ToggleRight()
-					case "复选框", "复选组合":
+					case "复选框":
 						child.Icon = icons.SquareCheck()
+					case "复选组合":
+						child.Icon = icons.ListChecks()
 					case "按钮":
 						child.Icon = icons.MousePointerClick()
 					case "侧边栏":
 						child.Icon = icons.PanelLeft()
-					case "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入":
+					case "输入框":
 						child.Icon = icons.TextCursorInput()
+					case "多行输入框":
+						child.Icon = icons.AlignLeft()
+					case "组合输入框":
+						child.Icon = icons.Group()
+					case "验证码输入":
+						child.Icon = icons.KeyRound()
+					case "数字输入":
+						child.Icon = icons.Hash()
 					case "状态与反馈":
 						child.Icon = icons.Activity()
 					case "项目与会话导航":
@@ -646,17 +662,19 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 					ui.Column(c).Width(cardWidth).Gap(10).Children(func() {
 						c.Key("preview")
 						ui.Column(c).FillWidth().Height(184).Clip().Radius(mila.RadiusPanel).Border(1, c.Theme().Border.Alpha(.45)).Background(mila.Colors(s.Dark).Inset).Padding(16).Center().Children(func() { s.browserPreview(c, e) })
-						ui.Text(c, e.Code).Font("monospace").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-							c.Key("open")
-							name := displayName(c.Locale(), e)
-							mila.StyleButton(c, ui.Button(c, name).Tooltip(name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Grow(1).MinWidth(0).Justify(ui.Start).Padding(0).OnClick(func() { s.browserNavigate(e.Index, "~") })
+							ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
+							ui.Box(c).Grow(1)
 							label := galleryText(c.Locale(), "shellTry")
 							if !e.LivePreview {
 								label = galleryText(c.Locale(), "shellOpen")
 							}
-							action(c, "example", label, mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}, func() { s.browserNavigate(e.Index, "~") })
+							c.Key("example")
+							mila.StyleButton(c, ui.Button(c, label), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).FontSize(12).TextColor(c.Theme().TextMuted).Height(22).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
 						})
+						c.Key("open")
+						name := displayName(c.Locale(), e)
+						mila.StyleButton(c, ui.Button(c, name).Tooltip(name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
 						ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(mila.Colors(s.Dark).Secondary).MinHeight(34)
 						if !e.LivePreview {
 							ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)

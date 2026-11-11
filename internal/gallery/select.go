@@ -106,7 +106,7 @@ func (s *State) selectSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "selectUsage"), Code: selectCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSelect(c, index, d) })
 		}, Settings: func() {
-			ui.Column(c).Gap(mila.SpaceControl).Children(func() {
+			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 				mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "selectDisabled")})
 				mila.Checkbox(c, &d.Loading, mila.CheckboxOptions{Label: galleryText(c.Locale(), "selectLoading")})
 				mila.Checkbox(c, &d.Failed, mila.CheckboxOptions{Label: galleryText(c.Locale(), "selectFailed")})

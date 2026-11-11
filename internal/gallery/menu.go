@@ -262,11 +262,16 @@ func (s *State) menuSections(index int) []documentSection {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderMenu(c, index, d) })
 		}, Settings: func() {
 			ui.Column(c).Gap(mila.SpaceControl).Children(func() {
-				if index == 8 || index == 10 {
-					mila.Checkbox(c, &d.ShowHints, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "ShowHints")})
-				} else {
-					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Disabled")})
-				}
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					if index == 8 || index == 10 {
+						mila.Checkbox(c, &d.ShowHints, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "ShowHints")})
+					} else {
+						mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Disabled")})
+					}
+					if index == 4 {
+						mila.Checkbox(c, &d.Custom, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Custom")})
+					}
+				})
 				if index == 3 {
 					choices := make([]mila.SelectOption, len(menuPlacements))
 					for i, id := range menuPlacements {
@@ -275,9 +280,6 @@ func (s *State) menuSections(index int) []documentSection {
 					ui.Box(c).Width(220).Children(func() {
 						mila.Select(c, &d.Placement, choices, mila.SelectOptions{Label: menuCopy(c.Locale(), "Direction")})
 					})
-				}
-				if index == 4 {
-					mila.Checkbox(c, &d.Custom, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Custom")})
 				}
 				if index == 5 {
 					mila.Checkbox(c, &d.Tall, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Taller")})

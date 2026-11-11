@@ -184,8 +184,13 @@ func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element 
 func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 	c.Key(o.ID)
 	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
+		stage := ui.Hex("#fcfbf9")
+		if c.Theme().Dark {
+			stage = ui.Hex("#161615")
+		}
+		r := max(float32(0), mila.RadiusPanel-1)
 		c.Key("preview")
-		ui.Column(c).FillWidth().Padding(24, documentExampleInset).Children(o.Preview)
+		ui.Column(c).FillWidth().Padding(24, documentExampleInset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
 		if o.Settings != nil {
 			c.Key("settings")
 			ui.Column(c).FillWidth().Padding(16, documentExampleInset).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {

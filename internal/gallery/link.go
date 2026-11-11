@@ -81,7 +81,7 @@ func (s *State) linkSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: linkCopy(c.Locale(), "Usage"), Code: linkCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderLink(c, index, d) })
 		}, Settings: func() {
-			ui.Column(c).Gap(mila.SpaceControl).Children(func() {
+			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 				mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: linkCopy(c.Locale(), "Disabled")})
 				mila.Checkbox(c, &d.Underline, mila.CheckboxOptions{Label: linkCopy(c.Locale(), "Underline")})
 				if index == 2 {

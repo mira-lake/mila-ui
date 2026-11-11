@@ -77,11 +77,7 @@ func (d *tabsDemo) add() {
 func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) mila.TabsOptions {
 	o := mila.TabsOptions{Label: tabsCopy(c.Locale(), "Navigation"), Disabled: d.Disabled}
 	if index == 2 {
-		if c.Theme().Dark {
-			o.Accent = ui.Hex("#d8a0e5")
-		} else {
-			o.Accent = ui.Hex("#854694")
-		}
+		o.Accent = mila.Colors(c.Theme().Dark).Brand
 	}
 	if index == 3 {
 		o.Variant = mila.TabsCard
@@ -144,7 +140,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		b.WriteString("}\n")
 		fmt.Fprintf(&b, "options := mila.TabsOptions{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled)
 		if index == 2 {
-			b.WriteString("options.Accent = ui.Hex(\"#854694\")\nif c.Theme().Dark { options.Accent = ui.Hex(\"#d8a0e5\") }\n")
+			b.WriteString("options.Accent = mila.Colors(c.Theme().Dark).Brand\n")
 		}
 		if index == 3 {
 			b.WriteString("options.Variant = mila.TabsCard\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
@@ -163,13 +159,15 @@ func (s *State) tabsSections(index int) []documentSection {
 			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).Children(func() { renderTabs(c, index, d, false) })
 		}, Settings: func() {
 			ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
-				mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: tabsCopy(c.Locale(), "Disabled")})
-				mila.Checkbox(c, &d.DisableLast, mila.CheckboxOptions{Label: tabsCopy(c.Locale(), "DisableLast")})
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: tabsCopy(c.Locale(), "Disabled")})
+					mila.Checkbox(c, &d.DisableLast, mila.CheckboxOptions{Label: tabsCopy(c.Locale(), "DisableLast")})
+				})
 				if index == 5 {
-					ui.Row(c).Wrap().Gap(mila.SpaceControl).Children(func() {
+					ui.Row(c).Wrap().Gap(8).Children(func() {
 						mila.Button(c, tabsCopy(c.Locale(), "MarkPlan"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Notice = true })
 						mila.Button(c, tabsCopy(c.Locale(), "OpenPlan"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Selected = "plan"; d.Notice = false })
-						mila.Button(c, tabsCopy(c.Locale(), "ClearNotice"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet}}).OnClick(func() { d.Notice = false })
+						mila.Button(c, tabsCopy(c.Locale(), "ClearNotice"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Notice = false })
 					})
 				}
 			})
