@@ -38,11 +38,11 @@ func newSessionSidebarProjects() []mila.SessionProject {
 		{
 			ID: "project-workbench", Directory: "/workspace/workspace", Expanded: true,
 			Sessions: []mila.SessionItem{
-				{ID: "session-tree", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
+				{ID: "session-tree", Icon: brands.OpenAI(), Tone: mila.SessionWaiting},
 				{ID: "session-status", Icon: brands.Claude(), Tone: mila.SessionIdle},
 				{ID: "session-review", Icon: brands.Claude(), Tone: mila.SessionUnread, Unread: true},
-				{ID: "session-ui", Icon: brands.OpenAI(), Tone: mila.SessionIdle},
-				{ID: "session-switch", Icon: icons.Sparkles(), Tone: mila.SessionWaiting},
+				{ID: "session-ui", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
+				{ID: "session-switch", Icon: icons.Sparkles(), Tone: mila.SessionIdle},
 				{ID: "session-archive", Icon: brands.Kimi(), Tone: mila.SessionIdle},
 			},
 		},
@@ -54,7 +54,7 @@ func newSessionSidebarProjects() []mila.SessionProject {
 			},
 		},
 		{
-			ID: "project-integration", Directory: "/workspace/integration-tests", Expanded: false,
+			ID: "project-integration", Directory: "/workspace/integration-tests", Expanded: true,
 			Sessions: []mila.SessionItem{
 				{ID: "integration-runtime", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
 				{ID: "integration-approval", Icon: brands.OpenAI(), Tone: mila.SessionAgents},
@@ -65,7 +65,7 @@ func newSessionSidebarProjects() []mila.SessionProject {
 			},
 		},
 		{
-			ID: "project-empty", Directory: "/workspace/studio-soviet-territory", Expanded: true,
+			ID: "project-empty", Directory: "/workspace/studio-soviet-territory", Expanded: false,
 			Sessions: []mila.SessionItem{},
 		},
 	}
@@ -92,9 +92,9 @@ func sessionCopy(language, key string) string {
 		return "workspace-会话列表与项目树交互"
 	case "session-status":
 		if en {
-			return "workspace-provider icons and status dots"
+			return "workspace-frontend and backend perf survey"
 		}
-		return "workspace-多程序图标与状态点对齐"
+		return "workspace-前端后端性能调研及优化"
 	case "session-review":
 		if en {
 			return "workspace-context menu convergence"
@@ -129,7 +129,7 @@ func sessionCopy(language, key string) string {
 		if en {
 			return "Check current workspace runtime status"
 		}
-		return "现在 workspace 运行态联调检查"
+		return "助手现在 workspace 运行态联调检查"
 	case "integration-approval":
 		if en {
 			return "Codex auto and manual approval test"
@@ -144,12 +144,12 @@ func sessionCopy(language, key string) string {
 		if en {
 			return "Check response delivery"
 		}
-		return "我们做个测试 随意回我一句"
+		return "检查消息返回"
 	case "integration-todo":
 		if en {
 			return "Review task capabilities"
 		}
-		return "Workspace 你是否有 todo 工具可用"
+		return "检查任务能力"
 	case "integration-draft":
 		if en {
 			return "Cross-window draft and queue cancel"
@@ -169,7 +169,7 @@ func sessionCopy(language, key string) string {
 		if en {
 			return "Active"
 		}
-		return "活跃"
+		return "有动态"
 	case "ScopeUnread":
 		if en {
 			return "Unread"
@@ -210,41 +210,11 @@ func sessionCopy(language, key string) string {
 			return "All sessions"
 		}
 		return "全部会话"
-	case "EmptyProject":
+	case "Archived":
 		if en {
-			return "No sessions yet"
+			return "Archived"
 		}
-		return "暂无会话"
-	case "CreateHere":
-		if en {
-			return "Create session here"
-		}
-		return "在此新建会话"
-	case "EmptyFilter":
-		if en {
-			return "No matching sessions"
-		}
-		return "没有匹配的会话"
-	case "ResetFilter":
-		if en {
-			return "Reset filters"
-		}
-		return "重置筛选"
-	case "ProfileMenu":
-		if en {
-			return "Workspace menu · Alex"
-		}
-		return "工作区菜单 · Alex"
-	case "Usage":
-		if en {
-			return "Subscription usage"
-		}
-		return "用量概览"
-	case "Search":
-		if en {
-			return "Search sessions"
-		}
-		return "搜索会话"
+		return "已归档"
 	case "StatusRunning":
 		if en {
 			return "Running"
@@ -361,16 +331,8 @@ func renderSessionSidebarForm(c *ui.Context, d *sidebarForm, compact bool) {
 		AddProjectLabel:     sessionCopy(language, "AddProject"),
 		NewInProjectLabel:   sessionCopy(language, "NewSession"),
 		AllSessionsLabel:    sessionCopy(language, "AllSessions"),
-		EmptyProjectText:    sessionCopy(language, "EmptyProject"),
-		CreateHereLabel:     sessionCopy(language, "CreateHere"),
-		EmptyFilterText:     sessionCopy(language, "EmptyFilter"),
-		ResetFilterLabel:    sessionCopy(language, "ResetFilter"),
-		ProfileInitial:      "L",
-		ProfileName:         "Alex",
-		ProfileMachine:      "West",
-		ProfileLabel:        sessionCopy(language, "ProfileMenu"),
-		UsageLabel:          sessionCopy(language, "Usage"),
-		SearchLabel:         sessionCopy(language, "Search"),
+		ArchiveLabel:        sessionCopy(language, "Archived"),
+		ArchiveCount:        78,
 		OnHome:              func() { d.Last = "home" },
 		OnToggleSidebar:     func() { d.Last = "toggle-sidebar" },
 		OnNewSession:        func() { d.Last = "new-session" },
@@ -378,18 +340,17 @@ func renderSessionSidebarForm(c *ui.Context, d *sidebarForm, compact bool) {
 		OnAddProject:        func() { d.Last = "add-project" },
 		OnNewInProject:      func(projectID string) { d.Last = "create · " + projectID },
 		OnShowAll:           func(projectID string) { d.Last = "show-all · " + projectID },
+		OnArchive:           func() { d.Last = "archive" },
 		OnSelect: func(id string) {
 			d.Selected = id
 			d.Changes++
 			d.Last = "view · " + id
 		},
-		OnProfile: func() { d.Last = "profile-menu" },
-		OnUsage:   func() { d.Last = "usage" },
-		Trailing:  d.sessionObjectMenu,
+		Trailing: d.sessionObjectMenu,
 	}
 	height := sidebarFormHeight(6, compact)
 	c.Key("sidebar")
-	pane := mila.SessionSidebar(c, d.Projects, o).Width(290).MaxWidthPercent(100).Height(height)
+	pane := mila.SessionSidebar(c, d.Projects, o).Width(340).MaxWidthPercent(100).Height(height)
 	if !compact {
 		pane.Radius(mila.RadiusPanel).Clip().BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.55))
 	}
@@ -482,11 +443,11 @@ buildOriginalObjectActions := func(c *ui.Context, id string, row ui.Element) {
 mila.SessionSidebar(c, model.Projects, mila.SessionSidebarOptions{
     Label: %q, SelectedID: selectedID, Disabled: %t,
     Scope: &model.Scope, SearchOpen: &model.SearchOpen, SearchQuery: &model.SearchQuery,
-    NewInProjectLabel: %q,
+    NewInProjectLabel: %q, ArchiveLabel: %q, ArchiveCount: 78,
     OnSelect: navigateOriginalDestination,
     OnNewInProject: func(projectID string) { requestOriginalObject(projectID, "create") },
     Trailing: buildOriginalObjectActions,
-}).Width(290).MaxWidthPercent(100).Height(%d)
-`, navCopy(language, "Actions"), navCopy(language, "Cancel"), navCopy(language, "Rename"), navCopy(language, "Delete"), navCopy(language, "ConfirmDelete"), sidebarFormLabel(6, language), d.Disabled, sessionCopy(language, "NewSession"), int(sidebarFormHeight(6, false)))
+}).Width(340).MaxWidthPercent(100).Height(%d)
+`, navCopy(language, "Actions"), navCopy(language, "Cancel"), navCopy(language, "Rename"), navCopy(language, "Delete"), navCopy(language, "ConfirmDelete"), sidebarFormLabel(6, language), d.Disabled, sessionCopy(language, "NewSession"), sessionCopy(language, "Archived"), int(sidebarFormHeight(6, false)))
 	return b.String()
 }

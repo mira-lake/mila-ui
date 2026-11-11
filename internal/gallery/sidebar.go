@@ -258,7 +258,7 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	case 1:
 		return 460
 	case 6:
-		return 680
+		return 890
 	default:
 		return 360
 	}
@@ -523,9 +523,9 @@ func (s *State) sidebarSections(index int) []documentSection {
 			if index == 6 {
 				sig = "SessionSidebar(c, projects, options) ui.Element"
 				rows = [][2]string{
-					{"projects · []SessionProject", "项目分组切片，保留 Expanded 折叠态与 ShowAll 全量展开态，空项目自动渲染引导新建入口。"},
+					{"projects · []SessionProject", "项目分组切片，宿主自持 Expanded 折叠态与 ShowAll 全量展开态。"},
 					{"SessionItem", "单条会话元数据（程序图标、标题、语义状态圆点 Tone、未读态与可选子会话树 Children）。"},
-					{"SessionSidebarOptions", "固定品牌与筛选首部、项目组标题快捷动作、右键 ObjectMenu 槽位（Trailing）与底部工作区资料栏。"},
+					{"SessionSidebarOptions", "固定品牌与筛选首部、项目组标题快捷动作、右键 ObjectMenu 槽位（Trailing）与可选归档入口。"},
 				}
 			}
 			ui.Text(c, sig).Font("monospace").FontSize(13).Selectable()

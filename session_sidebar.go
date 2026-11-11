@@ -9,7 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/icons"
 )
 
-// SessionTone identifies the semantic status indicator shown on a session row.
+// SessionTone classifies the semantic live status dot rendered at the trailing
+// edge of a session row in SessionSidebar.
 type SessionTone string
 
 const (
@@ -20,11 +21,11 @@ const (
 	SessionAgents       SessionTone = "agents"
 	SessionUnread       SessionTone = "unread"
 	SessionOffline      SessionTone = "offline"
-	SessionError        SessionTone = "error"
 	SessionUnknown      SessionTone = "unknown"
+	SessionError        SessionTone = "error"
 )
 
-// SessionScope filters visible conversations inside SessionSidebar.
+// SessionScope selects which conversation subset is shown in SessionSidebar.
 type SessionScope string
 
 const (
@@ -33,8 +34,9 @@ const (
 	ScopeUnread SessionScope = "unread"
 )
 
-// SessionItem is caller-owned metadata for one conversation row in SessionSidebar.
-// Non-empty Children form an expandable nested sub-session branch.
+// SessionItem describes one conversation entry (and optional nested subagent or
+// child sessions) inside a SessionProject. Retain []SessionProject with the
+// window or host model so Expanded states persist across rebuilds.
 type SessionItem struct {
 	ID         string
 	Title      string
@@ -43,34 +45,34 @@ type SessionItem struct {
 	Tone       SessionTone
 	StatusText string
 	Unread     bool
+	Pinned     bool
 	Disabled   bool
 	Expanded   bool
 	Children   []SessionItem
 }
 
-// SessionProject is caller-owned metadata for one project section in SessionSidebar.
-// Disclosure and "show all" overflow state live on Expanded and ShowAll so caller
-// slices retain presentation across rebuilds.
+// SessionProject groups conversations under one workspace directory or project
+// heading in SessionSidebar. Retain []SessionProject with the host model so
+// Expanded and ShowAll states persist across rebuilds.
 type SessionProject struct {
 	ID         string
 	Name       string
 	Directory  string
-	TotalCount int
 	Expanded   bool
 	ShowAll    bool
 	Unassigned bool
 	Disabled   bool
+	// TotalCount overrides len(Sessions) when the host only loads a partial window.
+	TotalCount int
 	Sessions   []SessionItem
 }
 
-// SessionSidebarOptions configures a Workbench project and session navigation rail.
-// Action menus attach through Trailing / ProjectTrailing (for example ObjectMenu
-// with ContextOnly: true) so rows stay clean without inline overflow triggers.
+// SessionSidebarOptions configures the Mila Workbench v0.2 project and session
+// navigation rail.
 type SessionSidebarOptions struct {
 	Label               string
 	SelectedID          string
 	Disabled            bool
-	VisibleLimit        int
 	BrandImage          ui.ImageSource
 	BrandIcon           *ui.SVG
 	BrandTitle          string
@@ -90,19 +92,10 @@ type SessionSidebarOptions struct {
 	ProjectLibraryLabel string
 	AddProjectLabel     string
 	NewInProjectLabel   string
+	VisibleLimit        int
 	AllSessionsLabel    string
-	EmptyProjectText    string
-	CreateHereLabel     string
-	EmptyFilterText     string
-	ResetFilterLabel    string
 	ArchiveLabel        string
 	ArchiveCount        int
-	ProfileInitial      string
-	ProfileName         string
-	ProfileMachine      string
-	ProfileLabel        string
-	UsageLabel          string
-	SearchLabel         string
 	Scroll              *ui.ScrollState
 
 	OnHome           func()
@@ -115,18 +108,14 @@ type SessionSidebarOptions struct {
 	OnShowAll        func(projectID string)
 	OnSelect         func(sessionID string)
 	OnArchive        func()
-	OnProfile        func()
-	OnUsage          func()
-	OnSearch         func()
 	Trailing         func(c *ui.Context, sessionID string, row ui.Element)
 	ProjectTrailing  func(c *ui.Context, projectID string, row ui.Element)
 }
 
 type sessionSidebarPalette struct {
 	bg, selectedBg, hoverBg, scopeBg ui.Color
-	clay, clayText                   ui.Color
+	clay                             ui.Color
 	fg, secondary, muted, faint      ui.Color
-	avatarBg, avatarFg               ui.Color
 	running, waiting, agents, unread ui.Color
 	danger                           ui.Color
 }
@@ -143,13 +132,10 @@ func sessionPalette(t *ui.Theme) sessionSidebarPalette {
 			hoverBg:    ui.Hex("#ffffff").Alpha(.055),
 			scopeBg:    ui.Hex("#30302e"),
 			clay:       ui.Hex("#d97757"),
-			clayText:   ui.Hex("#d97757"),
 			fg:         ui.Hex("#e8e6e0"),
 			secondary:  ui.Hex("#c2bfb6"),
 			muted:      ui.Hex("#a6a49b"),
 			faint:      ui.Hex("#929087"),
-			avatarBg:   ui.Hex("#987f65").Alpha(.18),
-			avatarFg:   ui.Hex("#c6ac93"),
 			running:    ui.Hex("#75a9dd"),
 			waiting:    ui.Hex("#d6aa62"),
 			agents:     ui.Hex("#ae93de"),
@@ -162,14 +148,11 @@ func sessionPalette(t *ui.Theme) sessionSidebarPalette {
 		selectedBg: ui.Hex("#eae9e4"),
 		hoverBg:    ui.Hex("#292825").Alpha(.045),
 		scopeBg:    ui.Hex("#e5e4df"),
-		clay:       ui.Hex("#d97757"),
-		clayText:   ui.Hex("#b8593b"),
+		clay:       ui.Hex("#c6613f"),
 		fg:         ui.Hex("#292825"),
-		secondary:  ui.Hex("#4f4d46"),
-		muted:      ui.Hex("#78756c"),
-		faint:      ui.Hex("#96938a"),
-		avatarBg:   ui.Hex("#987f65").Alpha(.16),
-		avatarFg:   ui.Hex("#8a6849"),
+		secondary:  ui.Hex("#59574f"),
+		muted:      ui.Hex("#6d6b64"),
+		faint:      ui.Hex("#8a877e"),
 		running:    ui.Hex("#327bb4"),
 		waiting:    ui.Hex("#a97221"),
 		agents:     ui.Hex("#8561bb"),
@@ -247,9 +230,11 @@ func sessionIconButton(c *ui.Context, pal sessionSidebarPalette, icon *ui.SVG, i
 	if active {
 		fg = pal.clay
 		btn.Background(pal.clay.Alpha(.12))
-	} else if btn.Hovered() || btn.FocusVisible() {
+	} else if btn.Hovered() {
 		fg = pal.fg
 		btn.Background(pal.hoverBg)
+	} else {
+		btn.Background(ui.Transparent)
 	}
 	focusStroke(btn, c.Theme().Focus, 6)
 	if onClick != nil {
@@ -288,7 +273,7 @@ func renderSessionStatusDot(c *ui.Context, pal sessionSidebarPalette, tone Sessi
 		case SessionUnknown:
 			dot.Background(ui.Transparent).BorderWidth(1).BorderColor(pal.faint)
 		default:
-			dot.Background(pal.muted.Alpha(.48))
+			dot.Background(pal.muted.Alpha(.45))
 		}
 	})
 }
@@ -318,7 +303,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 	homeLabel := defaultStr(o.HomeLabel, brandTitle+" "+brandSubtitle)
 	toggleLabel := defaultStr(o.ToggleSidebarLabel, "收起侧栏")
 	scopeAllLabel := defaultStr(o.ScopeAllLabel, "全部")
-	scopeActiveLabel := defaultStr(o.ScopeActiveLabel, "活跃")
+	scopeActiveLabel := defaultStr(o.ScopeActiveLabel, "有动态")
 	scopeUnreadLabel := defaultStr(o.ScopeUnreadLabel, "未读")
 	newSessionLabel := defaultStr(o.NewSessionLabel, "新建会话")
 	searchPlaceholder := defaultStr(o.SearchPlaceholder, "搜索会话…")
@@ -328,19 +313,6 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 	addProjectLabel := defaultStr(o.AddProjectLabel, "添加项目")
 	newInProjectLabel := defaultStr(o.NewInProjectLabel, "新建会话")
 	allSessionsLabel := defaultStr(o.AllSessionsLabel, "全部会话")
-	emptyProjectText := defaultStr(o.EmptyProjectText, "暂无会话")
-	createHereLabel := defaultStr(o.CreateHereLabel, "在此新建会话")
-	emptyFilterText := defaultStr(o.EmptyFilterText, "没有匹配的会话")
-	resetFilterLabel := defaultStr(o.ResetFilterLabel, "重置筛选")
-	profileInitial := defaultStr(o.ProfileInitial, "L")
-	profileName := defaultStr(o.ProfileName, "Alex")
-	profileMachine := o.ProfileMachine
-	if o.ProfileName == "" && profileMachine == "" {
-		profileMachine = "West"
-	}
-	profileLabel := defaultStr(o.ProfileLabel, "工作区菜单 · "+profileName)
-	usageLabel := defaultStr(o.UsageLabel, "用量概览")
-	searchLabel := defaultStr(o.SearchLabel, "搜索会话")
 
 	scope := ScopeAll
 	if o.Scope != nil && *o.Scope != "" {
@@ -355,37 +327,37 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Background(pal.bg).Disabled(o.Disabled)
 	root.Children(func() {
-		// 1. Header: brand line + scope filters + optional search bar.
+		// 1. Header: editorial brand line + scope filters + optional search bar.
 		c.Key("header")
 		ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 12, 8, 12).Children(func() {
 			c.Key("brand-line")
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row(c).FillWidth().MinHeight(40).AlignItems(ui.Center).Gap(8).Padding(0, 2, 0, 4).Children(func() {
 				c.Key("brand-home")
-				brandRow := ui.Row(c).AlignItems(ui.Center).Gap(9).Grow(1).MinWidth(0).Radius(6).Padding(2, 4)
+				brandRow := ui.Row(c).AlignItems(ui.Center).Gap(9).Grow(1).MinWidth(0).MinHeight(38).Radius(6).Padding(0, 4, 0, 0).Background(ui.Transparent)
 				if o.OnHome != nil {
 					brandRow.Focusable().Role(ui.RoleButton).Label(homeLabel).OnClick(o.OnHome)
-					if brandRow.Hovered() || brandRow.FocusVisible() {
+					if brandRow.Hovered() {
 						brandRow.Background(pal.hoverBg)
 					}
 					focusStroke(brandRow, c.Theme().Focus, 6)
 				}
 				brandRow.Children(func() {
 					if o.BrandImage != nil {
-						ui.Image(c, o.BrandImage).Size(34, 34).Fit(ui.Contain).Shrink(0)
+						ui.Image(c, o.BrandImage).Size(36, 36).Fit(ui.Contain).Shrink(0)
 					} else {
 						mark := o.BrandIcon
 						if mark == nil {
 							mark = icons.Bird()
 						}
-						ui.Row(c).Size(32, 32).Radius(8).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).
+						ui.Row(c).Size(34, 34).Radius(8).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).
 							Background(pal.clay.Alpha(.14)).AccessHidden(true).Children(func() {
 							ui.Icon(c, mark).Size(18, 18).TextColor(pal.clay)
 						})
 					}
-					ui.Row(c).AlignItems(ui.Baseline).Gap(6).MinWidth(0).Children(func() {
-						ui.Text(c, brandTitle).Font("serif").FontSize(24).FontWeight(500).TextColor(pal.fg).NoWrap()
+					ui.Row(c).AlignItems(ui.Baseline).Gap(7).MinWidth(0).Children(func() {
+						ui.Text(c, brandTitle).Font("Georgia, Times New Roman, serif").FontSize(26).FontWeight(400).LetterSpacing(-0.8).TextColor(pal.fg).NoWrap()
 						if brandSubtitle != "" {
-							ui.Text(c, brandSubtitle).FontSize(11).TextColor(pal.muted).NoWrap()
+							ui.Text(c, brandSubtitle).FontSize(11).LetterSpacing(0.25).TextColor(pal.muted).NoWrap()
 						}
 					})
 				})
@@ -394,7 +366,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 			})
 
 			c.Key("filters")
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Margin(10, 0, 0, 0).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(6).Margin(15, 0, 0, 0).Padding(0, 2, 0, 0).Children(func() {
 				c.Key("scopes")
 				ui.Row(c).AlignItems(ui.Center).Gap(2).Children(func() {
 					for _, entry := range []struct {
@@ -408,11 +380,13 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 						c.Key(string(entry.id))
 						active := scope == entry.id
 						pill := ui.Row(c).Height(26).Padding(0, 9).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
-							Focusable().Role(ui.RoleButton).Label(entry.label).Selected(active)
+							Focusable().Role(ui.RoleButton).Label(entry.label).AccessSelected(active)
 						if active {
 							pill.Background(pal.scopeBg)
-						} else if pill.Hovered() || pill.FocusVisible() {
+						} else if pill.Hovered() {
 							pill.Background(pal.hoverBg)
+						} else {
+							pill.Background(ui.Transparent)
 						}
 						focusStroke(pill, c.Theme().Focus, 6)
 						targetScope := entry.id
@@ -426,12 +400,10 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 						})
 						pill.Children(func() {
 							color := pal.muted
-							weight := 400
-							if active {
+							if active || pill.Hovered() {
 								color = pal.fg
-								weight = 500
 							}
-							ui.Text(c, entry.label).FontSize(11).FontWeight(weight).TextColor(color).NoWrap().AccessHidden(true)
+							ui.Text(c, entry.label).FontSize(11).TextColor(color).NoWrap().AccessHidden(true)
 						})
 					}
 				})
@@ -445,7 +417,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 					AlignItems(ui.Center).Background(t.Surface).BorderWidth(1).BorderColor(t.Border.Alpha(.7)).Children(func() {
 					ui.Icon(c, icons.Search()).Size(13, 13).TextColor(pal.muted).Shrink(0).AccessHidden(true)
 					c.Key("query")
-					StyleInput(c, ui.TextInput(c, o.SearchQuery).Placeholder(searchPlaceholder).Label(searchLabel)).
+					StyleInput(c, ui.TextInput(c, o.SearchQuery).Placeholder(searchPlaceholder).Label(projectsHeading)).
 						Grow(1).MinWidth(0).Height(28).Background(ui.Transparent).BorderWidth(0).Padding(0, 2).FontSize(12)
 					c.Key("clear")
 					sessionIconButton(c, pal, icons.X(), 13, 22, 22, clearSearchLabel, false, func() {
@@ -461,22 +433,21 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 		// 2. Scrollable project & session content.
 		c.Key("scroll")
 		scroller := ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).
-			Padding(2, 9, 14, 9).
+			Padding(4, 10, 14, 10).
 			ScrollbarInsets(4, 0, 4, 0)
 		if o.Scroll != nil {
 			scroller.TrackScroll(o.Scroll)
 		}
 		scroller.Children(func() {
 			c.Key("list-heading")
-			ui.Row(c).FillWidth().Height(26).AlignItems(ui.Center).Gap(2).Padding(0, 2, 0, 8).Children(func() {
+			ui.Row(c).FillWidth().MinHeight(28).AlignItems(ui.Center).Gap(2).Padding(2, 1, 3, 6).Children(func() {
 				ui.Text(c, projectsHeading).FontSize(11).TextColor(pal.faint).Grow(1).MinWidth(0).NoWrap()
 				c.Key("library")
-				sessionIconButton(c, pal, icons.FolderOpen(), 13, 23, 23, libraryLabel, false, o.OnProjectLibrary)
+				sessionIconButton(c, pal, icons.FolderOpen(), 13, 24, 24, libraryLabel, false, o.OnProjectLibrary)
 				c.Key("add-project")
-				sessionIconButton(c, pal, icons.Plus(), 13, 23, 23, addProjectLabel, false, o.OnAddProject)
+				sessionIconButton(c, pal, icons.Plus(), 13, 24, 24, addProjectLabel, false, o.OnAddProject)
 			})
 
-			matchedTotal := 0
 			renderedProjects := 0
 			for pi := range projects {
 				p := &projects[pi]
@@ -486,7 +457,6 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 						matched = append(matched, si)
 					}
 				}
-				matchedTotal += len(matched)
 				if filtered && len(matched) == 0 {
 					continue
 				}
@@ -508,22 +478,24 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 				renderedProjects++
 
 				projCol.Children(func() {
-					// Project group heading: left chevron + Folder + Name + Count + Plus
+					// Project group heading: left chevron (11) + Folder (13) + Name + Count + Plus (24x26)
 					c.Key("heading")
-					headingRow := ui.Row(c).FillWidth().MinHeight(30).AlignItems(ui.Center).Gap(2).Padding(1, 2)
+					headingRow := ui.Row(c).FillWidth().MinHeight(32).AlignItems(ui.Center).Gap(2).Padding(2, 0)
 					headingRow.Children(func() {
 						c.Key("toggle")
 						expanded := p.Expanded || filtered
 						toggleLabel := fmt.Sprintf("%s · %d", p.Name, displayCount)
-						btn := ui.Row(c).Grow(1).MinWidth(0).Height(28).Padding(0, 5, 0, 4).Gap(6).Radius(6).
-							AlignItems(ui.Center).Focusable().Role(ui.RoleButton).Label(toggleLabel).Selected(expanded)
+						btn := ui.Row(c).Grow(1).MinWidth(0).Height(30).Padding(0, 6, 0, 5).Gap(6).Radius(6).
+							AlignItems(ui.Center).Focusable().Role(ui.RoleButton).Label(toggleLabel).Expanded(expanded)
 						if p.Directory != "" {
 							btn.Tooltip(p.Directory)
 						} else {
 							btn.Tooltip(p.Name)
 						}
-						if btn.Hovered() || btn.FocusVisible() {
+						if btn.Hovered() {
 							btn.Background(pal.hoverBg)
+						} else {
+							btn.Background(ui.Transparent)
 						}
 						focusStroke(btn, c.Theme().Focus, 6)
 						if !filtered {
@@ -548,14 +520,14 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								nameColor = pal.fg
 							}
 							ui.Text(c, p.Name).FontSize(12).TextColor(nameColor).Grow(1).MinWidth(0).NoWrap().Ellipsis("…").AccessHidden(true)
-							ui.Text(c, strconv.Itoa(displayCount)).FontSize(11).TextColor(pal.faint).Shrink(0).NoWrap().AccessHidden(true)
+							ui.Text(c, strconv.Itoa(displayCount)).FontSize(11).FontFeatures("tnum").TextColor(pal.faint).Shrink(0).NoWrap().AccessHidden(true)
 						})
 
 						if !p.Unassigned {
 							c.Key("new-in-project")
 							projID := p.ID
 							addLabel := newInProjectLabel + " · " + p.Name
-							sessionIconButton(c, pal, icons.Plus(), 13, 22, 26, addLabel, false, func() {
+							sessionIconButton(c, pal, icons.Plus(), 13, 24, 26, addLabel, false, func() {
 								if o.OnNewInProject != nil {
 									o.OnNewInProject(projID)
 								}
@@ -568,7 +540,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 
 					expanded := p.Expanded || filtered
 					if !expanded {
-						// Even when collapsed, keep the active session visible.
+						// Even when collapsed, keep an active session inside the project visible.
 						hasSelected := false
 						for _, idx := range matched {
 							s := &p.Sessions[idx]
@@ -583,27 +555,6 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 					}
 
 					if len(matched) == 0 {
-						c.Key("empty")
-						ui.Column(c).FillWidth().Padding(6, 4, 8, 23).Gap(3).Children(func() {
-							ui.Text(c, emptyProjectText).FontSize(11).TextColor(pal.muted)
-							c.Key("create-here")
-							projID := p.ID
-							link := ui.Row(c).Height(22).Padding(0, 4, 0, 0).Radius(4).AlignItems(ui.Center).
-								Focusable().Role(ui.RoleButton).Label(createHereLabel + " · " + p.Name)
-							focusStroke(link, c.Theme().Focus, 6)
-							link.OnClick(func() {
-								if o.OnNewInProject != nil {
-									o.OnNewInProject(projID)
-								}
-							})
-							link.Children(func() {
-								color := pal.clayText
-								if link.Hovered() {
-									color = pal.clay
-								}
-								ui.Text(c, createHereLabel).FontSize(11).FontWeight(500).TextColor(color).AccessHidden(true)
-							})
-						})
 						return
 					}
 
@@ -620,7 +571,6 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 						}
 					} else if !p.ShowAll && !filtered && len(matched) > limit {
 						visibleIndices = append([]int(nil), matched[:limit]...)
-						// Keep selected session visible inside the window if beyond limit.
 						for pos := limit; pos < len(matched); pos++ {
 							idx := matched[pos]
 							s := &p.Sessions[idx]
@@ -658,13 +608,21 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								rowLabel += " · 未读"
 							}
 
-							row := part.Row.FillWidth().MinWidth(0).MinHeight(34).Padding(0, 6, 0, 2).Gap(6).
+							// Column grid matches project heading exactly:
+							// PadLeft 5 -> Fold (11) + Gap (6) -> Icon (13) + Gap (6) -> Title -> Dot (12) + PadRight (6).
+							row := part.Row.FillWidth().MinWidth(0).MinHeight(35).Padding(0, 6, 0, 5).Gap(6).
 								Radius(7).AlignItems(ui.Center).Level(depth + 1).Disabled(item.Disabled).
-								Label(rowLabel).Tooltip(item.Title).Selected(selected)
+								Label(rowLabel).Tooltip(item.Title).AccessSelected(selected)
 							if selected {
 								row.Background(pal.selectedBg)
-							} else if row.Hovered() || row.FocusVisible() {
+								clay := pal.clay
+								row.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+									pt.Fill(ui.Rect{X: r.X, Y: r.Y + (r.H-15)/2, W: 2.5, H: 15}, clay, 1.5)
+								})
+							} else if row.Hovered() {
 								row.Background(pal.hoverBg)
+							} else {
+								row.Background(ui.Transparent)
 							}
 							focusStroke(row, c.Theme().Focus, 6)
 							sessionID := item.ID
@@ -675,24 +633,18 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							})
 
 							row.Children(func() {
-								// Left 2.5x15 clay bar on selected row,
-								// keeping identical X alignment on unselected rows.
-								barColor := ui.Transparent
-								if selected {
-									barColor = pal.clay
-								}
-								ui.Box(c).Size(2.5, 15).Radius(2).Shrink(0).Background(barColor).AccessHidden(true)
-
 								if depth > 0 {
-									ui.Box(c).Size(float32(depth)*12, 1).Shrink(0).AccessHidden(true)
+									ui.Box(c).Size(float32(depth)*14, 1).Shrink(0).AccessHidden(true)
 								}
 
 								if open != nil {
 									c.Key("fold")
-									foldBtn := ui.Row(c).Size(14, 24).Shrink(0).Radius(4).AlignItems(ui.Center).Justify(ui.Center).
+									foldBtn := ui.Row(c).Size(11, 24).Shrink(0).Radius(4).AlignItems(ui.Center).Justify(ui.Center).
 										OnClick(func() { *open = !*open }).AccessHidden(true)
 									if foldBtn.Hovered() {
 										foldBtn.Background(pal.hoverBg)
+									} else {
+										foldBtn.Background(ui.Transparent)
 									}
 									glyph := icons.ChevronRight()
 									if *open {
@@ -702,22 +654,19 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 										ui.Icon(c, glyph).Size(11, 11).TextColor(pal.muted)
 									})
 								} else {
-									// Align leaf session provider icon directly beneath project folder column.
-									ui.Box(c).Size(12, 1).Shrink(0).AccessHidden(true)
+									ui.Box(c).Size(11, 1).Shrink(0).AccessHidden(true)
 								}
 
-								// Program mark (icon slot, 18px wide).
+								// Provider mark aligned directly beneath project Folder icon (13x13, neutral tone).
 								markIcon := item.Icon
 								if markIcon == nil {
 									markIcon = icons.MessageSquare()
 								}
 								iconColor := pal.muted
 								if selected {
-									iconColor = pal.fg
-								} else if item.Unread || item.Tone == SessionUnread {
-									iconColor = pal.unread
+									iconColor = pal.secondary
 								}
-								ui.Row(c).Size(18, 18).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).Children(func() {
+								ui.Row(c).Size(13, 18).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).Children(func() {
 									ui.Icon(c, markIcon).Size(13, 13).TextColor(iconColor)
 								})
 
@@ -726,7 +675,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 									titleText = item.Emoji + " " + titleText
 								}
 								titleColor := pal.secondary
-								if selected {
+								if selected || row.Hovered() {
 									titleColor = pal.fg
 								}
 								ui.Text(c, titleText).FontSize(13).TextColor(titleColor).
@@ -759,10 +708,12 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 						c.Key("show-all")
 						projID := p.ID
 						moreCopy := fmt.Sprintf("%s · %d", allSessionsLabel, totalCount)
-						moreBtn := ui.Row(c).Height(28).Margin(2, 0, 0, 0).Padding(0, 8, 0, 21).Gap(4).Radius(6).
+						moreBtn := ui.Row(c).Height(28).Margin(2, 0, 0, 0).Padding(0, 8, 0, 22).Gap(4).Radius(6).
 							AlignItems(ui.Center).Focusable().Role(ui.RoleButton).Label(moreCopy + " · " + p.Name)
-						if moreBtn.Hovered() || moreBtn.FocusVisible() {
+						if moreBtn.Hovered() {
 							moreBtn.Background(pal.hoverBg)
+						} else {
+							moreBtn.Background(ui.Transparent)
 						}
 						focusStroke(moreBtn, c.Theme().Focus, 6)
 						moreBtn.OnClick(func() {
@@ -776,96 +727,38 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							if moreBtn.Hovered() {
 								color = pal.fg
 							}
-							ui.Text(c, moreCopy).FontSize(11).TextColor(color).NoWrap().AccessHidden(true)
+							ui.Text(c, moreCopy).FontSize(12).TextColor(color).NoWrap().AccessHidden(true)
 							ui.Icon(c, icons.ChevronRight()).Size(11, 11).TextColor(pal.faint).AccessHidden(true)
 						})
 					}
 				})
 			}
 
-			if filtered && matchedTotal == 0 {
-				c.Key("no-matches")
-				ui.Column(c).FillWidth().Padding(28, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.Search()).Size(18, 18).TextColor(pal.faint).AccessHidden(true)
-					ui.Text(c, emptyFilterText).FontSize(12).TextColor(pal.muted)
-					c.Key("reset-filters")
-					StyleButton(c, ui.Button(c, resetFilterLabel), ButtonStyle{Size: Small, Variant: Quiet}).OnClick(func() {
-						if o.Scope != nil {
-							*o.Scope = ScopeAll
-						}
-						if o.SearchQuery != nil {
-							*o.SearchQuery = ""
-						}
-						if o.OnScopeChange != nil {
-							o.OnScopeChange(ScopeAll)
-						}
-					})
-				})
-			}
-
 			if o.ArchiveLabel != "" {
 				c.Key("archive-footer")
-				ui.Column(c).FillWidth().Margin(16, 0, 0, 0).Padding(6, 2, 2, 2).
+				ui.Column(c).FillWidth().Margin(16, 0, 0, 0).Padding(8, 0, 2, 0).
 					BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.45)).Children(func() {
-					arch := ui.Row(c).FillWidth().Height(30).Padding(0, 6).Gap(7).Radius(6).
+					arch := ui.Row(c).FillWidth().Height(32).Padding(0, 6, 0, 5).Gap(7).Radius(6).
 						AlignItems(ui.Center).Focusable().Role(ui.RoleButton).Label(o.ArchiveLabel)
-					if arch.Hovered() || arch.FocusVisible() {
+					if arch.Hovered() {
 						arch.Background(pal.hoverBg)
+					} else {
+						arch.Background(ui.Transparent)
 					}
 					focusStroke(arch, c.Theme().Focus, 6)
 					if o.OnArchive != nil {
 						arch.OnClick(o.OnArchive)
 					}
 					arch.Children(func() {
+						ui.Box(c).Size(11, 1).Shrink(0).AccessHidden(true)
 						ui.Icon(c, icons.Archive()).Size(13, 13).Shrink(0).TextColor(pal.muted).AccessHidden(true)
 						ui.Text(c, o.ArchiveLabel).FontSize(12).TextColor(pal.muted).Grow(1).MinWidth(0).NoWrap().Ellipsis("…").AccessHidden(true)
 						if o.ArchiveCount > 0 {
-							ui.Text(c, strconv.Itoa(o.ArchiveCount)).FontSize(11).TextColor(pal.faint).Shrink(0).AccessHidden(true)
+							ui.Text(c, strconv.Itoa(o.ArchiveCount)).FontSize(11).FontFeatures("tnum").TextColor(pal.faint).Shrink(0).AccessHidden(true)
 						}
 					})
 				})
 			}
-		})
-
-		// 3. Footer: Workspace profile bar + Usage & Search triggers.
-		c.Key("footer")
-		ui.Row(c).FillWidth().Shrink(0).AlignItems(ui.Center).Gap(4).Padding(8, 10, 10, 10).Children(func() {
-			c.Key("profile")
-			prof := ui.Row(c).Grow(1).MinWidth(0).Height(36).Padding(0, 6).Gap(7).Radius(7).
-				AlignItems(ui.Center).Focusable().Role(ui.RoleButton).Label(profileLabel)
-			if prof.Hovered() || prof.FocusVisible() {
-				prof.Background(pal.hoverBg)
-			}
-			focusStroke(prof, c.Theme().Focus, 6)
-			if o.OnProfile != nil {
-				prof.OnClick(o.OnProfile)
-			}
-			prof.Children(func() {
-				ui.Row(c).Size(24, 24).Radius(12).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).
-					Background(pal.avatarBg).AccessHidden(true).Children(func() {
-					ui.Text(c, profileInitial).FontSize(12).FontWeight(500).TextColor(pal.avatarFg).NoWrap()
-				})
-				ui.Text(c, profileName).FontSize(13).FontWeight(500).TextColor(pal.fg).Shrink(0).NoWrap().AccessHidden(true)
-				if profileMachine != "" {
-					ui.Text(c, profileMachine).FontSize(11).TextColor(pal.muted).Grow(1).MinWidth(0).NoWrap().Ellipsis("…").AccessHidden(true)
-				} else {
-					ui.Box(c).Grow(1).AccessHidden(true)
-				}
-				ui.Icon(c, icons.ChevronDown()).Size(12, 12).Shrink(0).TextColor(pal.muted).AccessHidden(true)
-			})
-
-			c.Key("usage")
-			sessionIconButton(c, pal, icons.Gauge(), 17, 30, 34, usageLabel, false, o.OnUsage)
-
-			c.Key("search")
-			sessionIconButton(c, pal, icons.Search(), 17, 30, 34, searchLabel, searchVisible || query != "", func() {
-				if o.SearchOpen != nil {
-					*o.SearchOpen = !*o.SearchOpen
-				}
-				if o.OnSearch != nil {
-					o.OnSearch()
-				}
-			})
 		})
 	})
 	return root

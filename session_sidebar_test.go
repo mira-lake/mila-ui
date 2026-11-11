@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/icons/brands"
 )
 
-func TestSessionSidebarSelectionScopesOverflowAndEmptyProject(t *testing.T) {
+func TestSessionSidebarSelectionScopesOverflowAndCleanEmptyProject(t *testing.T) {
 	projects := []mila.SessionProject{
 		{
 			ID: "p-main", Name: "workspace", Directory: "/workspace/workspace", Expanded: true,
@@ -17,7 +17,7 @@ func TestSessionSidebarSelectionScopesOverflowAndEmptyProject(t *testing.T) {
 				{ID: "s1", Title: "会话一", Icon: brands.OpenAI(), Tone: mila.SessionRunning, StatusText: "运行中"},
 				{ID: "s2", Title: "会话二", Icon: brands.Claude(), Tone: mila.SessionIdle},
 				{ID: "s3", Title: "会话三", Icon: brands.Claude(), Tone: mila.SessionUnread, Unread: true, StatusText: "未读"},
-				{ID: "s4", Title: "workspace-ui设计", Icon: brands.OpenAI(), Tone: mila.SessionIdle},
+				{ID: "s4", Title: "workspace-ui设计", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
 				{ID: "s5", Title: "会话五", Icon: icons.Sparkles(), Tone: mila.SessionWaiting, StatusText: "等待输入"},
 				{ID: "s6", Title: "第六条折叠会话", Icon: brands.Kimi(), Tone: mila.SessionIdle},
 			},
@@ -38,12 +38,14 @@ func TestSessionSidebarSelectionScopesOverflowAndEmptyProject(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(mila.Theme(false))
 		mila.SessionSidebar(c, projects, mila.SessionSidebarOptions{
-			Label:       "项目会话侧栏",
-			SelectedID:  selected,
-			Scope:       &scope,
-			SearchOpen:  &searchOpen,
-			SearchQuery: &query,
-			OnSelect:    func(id string) { selected = id },
+			Label:        "项目会话侧栏",
+			SelectedID:   selected,
+			Scope:        &scope,
+			SearchOpen:   &searchOpen,
+			SearchQuery:  &query,
+			ArchiveLabel: "已归档",
+			ArchiveCount: 78,
+			OnSelect:     func(id string) { selected = id },
 			OnNewInProject: func(projectID string) {
 				createdIn = projectID
 			},
@@ -60,18 +62,18 @@ func TestSessionSidebarSelectionScopesOverflowAndEmptyProject(t *testing.T) {
 					},
 				}, row)
 			},
-		}).Width(290).Height(860)
-	}, 340, 900)
+		}).Width(340).Height(890)
+	}, 380, 940)
 
 	// Top 5 sessions shown initially; 6th folded behind "全部会话 · 6".
 	if tt.HasText("第六条折叠会话") || !tt.HasText("全部会话 · 6") {
 		t.Fatal("expected 6th session folded behind show-all button initially")
 	}
-	// Empty project shows empty prompt and create-here button.
-	if !tt.HasText("暂无会话") || !tt.HasText("在此新建会话") {
-		t.Fatal("expected empty project guidance")
+	// Empty project must not render defensive placeholder prose.
+	if tt.HasText("暂无会话") || tt.HasText("在此新建会话") {
+		t.Fatal("empty project rendered unexpected defensive placeholder prose")
 	}
-	if err := tt.Click("在此新建会话 · studio-soviet-territory"); err != nil {
+	if err := tt.Click("新建会话 · studio-soviet-territory"); err != nil {
 		t.Fatal(err)
 	}
 	if createdIn != "p-empty" {

@@ -128,7 +128,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + sidebarFormCode(6, &sessionDemo, "zh-Hans") + `
-		}, 420, 880)
+		}, 420, 940)
 		if err := tt.RightClick("workspace-ui设计"); err != nil {
 			t.Fatal(err)
 		}
