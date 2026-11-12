@@ -98,7 +98,9 @@ func (s *State) taskChecklistSections() []documentSection {
 			title := galleryText(c.Locale(), titleKey)
 			o := checklistOptions(d, c.Locale(), narrow)
 			o.Action = func(id string) { d.LastID = id }
-			ui.Text(c, galleryText(c.Locale(), descriptionKey)).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			if !s.Browser.ModuleStageOnly {
+				ui.Text(c, galleryText(c.Locale(), descriptionKey)).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			}
 			example := documentExampleOptions{ID: id, Label: title, Code: checklistDemoCode(d, c.Locale(), narrow), Preview: func() {
 				ui.Column(c).FillWidth().MaxWidth(limit).MinWidth(0).Children(func() { mila.TaskChecklist(c, o) })
 			}, Settings: func() {

@@ -136,7 +136,9 @@ func (s *State) inputSections(kind string) []documentSection {
 	for _, spec := range inputSpecs(kind, s.locale) {
 		sections = append(sections, documentSection{ID: spec.ID, Title: spec.Title, Body: func(c *ui.Context, width float32) {
 			d := inputExampleState(&s.InputFamily.Examples, spec.ID)
-			ui.Text(c, spec.Description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+			if !s.Browser.ModuleStageOnly {
+				ui.Text(c, spec.Description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+			}
 			previewWidth := float32(420)
 			if kind == "textarea-fixed" || kind == "textarea-auto" {
 				previewWidth = 560

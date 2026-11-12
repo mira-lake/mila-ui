@@ -172,7 +172,7 @@ func TestCheckboxActualPageUsesSharedContentAnchors(t *testing.T) {
 	}
 }
 
-func TestBrowserModulePageRendersAllVariantsAndCopyCode(t *testing.T) {
+func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing.T) {
 	for _, width := range []int{1440, 390} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			s := New()
@@ -189,19 +189,16 @@ func TestBrowserModulePageRendersAllVariantsAndCopyCode(t *testing.T) {
 			}
 			for _, id := range badgeIDs {
 				e, _ := LookupCatalogID(id)
-				code := e.Code
-				if !tt.HasText(code) {
-					t.Fatalf("missing badge variant %s on module page", code)
+				if !tt.HasText(e.Code) {
+					t.Fatalf("missing badge variant %s on module page", e.Code)
 				}
 			}
-			// Copy code on a collapsed >7-line snippet at top of module page copies the full snippet
-			mustClick(t, tt, "复制代码")
-			tt.Frame()
-			if len(clipped) < 80 || !tt.HasText("已复制") {
-				t.Fatalf("copy code did not write full snippet or show feedback: len=%d", len(clipped))
+			// Level-2 module page showcases pure control styles only — no settings, code blocks, or contract prose.
+			if tt.HasText("复制代码") || tt.HasText("演示设置") || tt.HasText("控件合同") {
+				t.Fatal("Level-2 module page leaked Level-3 usage settings, code block, or contract prose")
 			}
 
-			// Jump via C-zone / contents drawer to variant 05, then back to variant 01
+			// C-zone / contents drawer still navigates smoothly across variants on the Level-2 page.
 			if width < 1200 {
 				mustClick(t, tt, "本页目录")
 			}
@@ -220,12 +217,34 @@ func TestBrowserModulePageRendersAllVariantsAndCopyCode(t *testing.T) {
 			tt.Frame()
 			tt.Frame()
 
-			// Open single variant from module page, then step siblings, then jump back to module page
-			mustClick(t, tt, "单独查看")
+			// Clicking 查看用法 (or the variant heading) opens the Level-3 single page for usage & code.
+			mustClick(t, tt, "查看用法")
 			tt.Frame()
 			if s.Mode != "" || s.BrowserLocation() != "#components/Badge-01" {
 				t.Fatalf("open-single did not navigate to Badge-01: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 			}
+			if !tt.HasText("mila.BadgeBox") || !tt.HasText("收起代码") || !tt.HasText("复制代码") {
+				t.Fatal("Level-3 detail page missing open Go code or utility buttons")
+			}
+
+			// Clicking 收起代码 truly collapses and hides the code block; 复制代码 still copies full source; 展开代码 reopens it.
+			mustClick(t, tt, "收起代码")
+			tt.Frame()
+			if tt.HasText("mila.BadgeBox") || !tt.HasText("展开代码") {
+				t.Fatal("clicking 收起代码 on Level-3 page did not collapse the code box")
+			}
+			mustClick(t, tt, "复制代码")
+			tt.Frame()
+			if len(clipped) < 80 || !tt.HasText("已复制") {
+				t.Fatalf("copy code while collapsed failed: len=%d", len(clipped))
+			}
+			mustClick(t, tt, "展开代码")
+			tt.Frame()
+			if !tt.HasText("mila.BadgeBox") || !tt.HasText("收起代码") {
+				t.Fatal("clicking 展开代码 did not reopen the code box")
+			}
+
+			// Step siblings and return to Level-2 module page.
 			mustClick(t, tt, "下一项")
 			tt.Frame()
 			if s.BrowserLocation() != "#components/Badge-02" {

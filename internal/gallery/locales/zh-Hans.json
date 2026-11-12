@@ -3597,11 +3597,7 @@
       }
     }
   },
-  "moduleSummary": "在同一页面连续查看并操作本控件的全部变种，也可打开单项独立页。",
-  "@moduleSummary": {
-    "description": "Component browser · level-2 module overview subtitle"
-  },
-  "moduleOpenForm": "单独查看",
+  "moduleOpenForm": "查看用法",
   "@moduleOpenForm": {
     "description": "Component browser · open single variant page from module page"
   },

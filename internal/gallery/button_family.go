@@ -48,7 +48,9 @@ func buttonCatalogEntry(index int, id, name, purpose string) CatalogEntry {
 func (s *State) buttonSpecimen(id, title, description, snippet string, preview func(*ui.Context, *buttonExample), settings bool) documentSection {
 	return documentSection{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
 		d := buttonExampleState(&s.ButtonFamily.Examples, id)
-		ui.Text(c, description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+		if !s.Browser.ModuleStageOnly {
+			ui.Text(c, description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+		}
 		o := documentExampleOptions{ID: id, Label: title, Code: snippet, Preview: func() {
 			mila.ActionGroup(c).Gap(12).Children(func() { preview(c, d) })
 		}}
@@ -257,7 +259,9 @@ func (s *State) buttonMenu(c *ui.Context, menu ui.MenuParts, d *buttonExample) {
 func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG, iconOnly bool) documentSection {
 	return documentSection{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
 		d := buttonExampleState(&s.ButtonFamily.Examples, id)
-		ui.Text(c, description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+		if !s.Browser.ModuleStageOnly {
+			ui.Text(c, description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+		}
 		s.documentExample(c, documentExampleOptions{ID: id, Label: title, Code: buttonCode(codeID), Preview: func() {
 			style := buttonStyle(d)
 			style.Busy = d.Busy

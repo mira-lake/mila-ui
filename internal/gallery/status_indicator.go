@@ -52,7 +52,9 @@ func (s *State) statusIndicatorSections() []documentSection {
 				symbol = spec.Symbol
 			}
 		}
-		ui.Text(c, galleryText(c.Locale(), "indicatorChangesDescription")).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+		if !s.Browser.ModuleStageOnly {
+			ui.Text(c, galleryText(c.Locale(), "indicatorChangesDescription")).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+		}
 		currentCode := d.code.get(statusIndicatorCodeKey{language: c.Locale(), state: d.State, reduceMotion: d.ReduceMotion}, func() string {
 			return indicatorCode(symbol, label, d.ReduceMotion)
 		})
@@ -79,7 +81,9 @@ func (s *State) statusIndicatorSections() []documentSection {
 			if d.phaseCode[i] == "" {
 				d.phaseCode[i] = indicatorCode(spec.Symbol, "", false)
 			}
-			ui.Text(c, galleryText(c.Locale(), spec.DescriptionKey)).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			if !s.Browser.ModuleStageOnly {
+				ui.Text(c, galleryText(c.Locale(), spec.DescriptionKey)).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			}
 			s.documentExample(c, documentExampleOptions{ID: spec.ID, Label: galleryText(c.Locale(), spec.TitleKey), Code: d.phaseCode[i], Preview: func() {
 				mila.StatusIndicator(c, mila.StatusIndicatorOptions{State: spec.State})
 			}})

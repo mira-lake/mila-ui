@@ -80,23 +80,39 @@ func TestMenuCodeCacheTracksConfiguration(t *testing.T) {
 	}
 }
 
-func TestDocumentCodeFoldPreservesExpandedSource(t *testing.T) {
-	for _, lines := range []int{1, 7, 8, 1024} {
+func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T) {
+	for _, lines := range []int{1, 7, 8, 9, 64} {
 		t.Run(fmt.Sprint(lines), func(t *testing.T) {
 			source := strings.Repeat("// original line\n", lines-1) + "// final"
 			s := &State{}
-			tt := ui.NewTester(func(c *ui.Context) { s.documentCode(c, "usage", "Example", source) }, 600, 400)
-			want := source
-			if lines > 7 {
-				want = strings.Join(strings.Split(source, "\n")[:7], "\n") + "\n// …"
+			var clipped string
+			tt := ui.NewTester(func(c *ui.Context) {
+				s.documentCode(c, "usage", "Example", source)
+				clipped = c.Services().ReadClipboard()
+			}, 600, 400)
+			if !tt.HasText(source) || !tt.HasText("收起代码") {
+				t.Fatal("default open code block missing source or collapse button")
 			}
-			if !tt.HasText(want) {
-				t.Fatal("folded code changed")
+			if err := tt.Click("收起代码"); err != nil {
+				t.Fatal(err)
 			}
-			*s.documentState().expanded("usage") = true
 			tt.Frame()
-			if !tt.HasText(source) {
-				t.Fatal("expanded code lost original content")
+			if tt.HasText("// final") || !tt.HasText("展开代码") {
+				t.Fatal("clicking 收起代码 did not truly hide the code block")
+			}
+			if err := tt.Click("复制代码"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if clipped != source || !tt.HasText("已复制") {
+				t.Fatal("copying while collapsed did not copy full source")
+			}
+			if err := tt.Click("展开代码"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !tt.HasText(source) || !tt.HasText("收起代码") {
+				t.Fatal("clicking 展开代码 did not restore full source")
 			}
 		})
 	}

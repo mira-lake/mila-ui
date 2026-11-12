@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 	"github.com/mira-lake/mila-ui/icons"
@@ -15,13 +13,14 @@ type documentSection struct {
 }
 
 type documentState struct {
-	Scroll       ui.ScrollState
-	Headings     map[string]*ui.Handle
-	CodeOpen     map[string]*bool
-	CopiedID     string
-	Pending      string
-	Active       string
-	LastY, Width float32
+	Scroll        ui.ScrollState
+	Headings      map[string]*ui.Handle
+	CodeCollapsed map[string]*bool
+	CopiedID      string
+	CopiedCode    string
+	Pending       string
+	Active        string
+	LastY, Width  float32
 }
 
 type documentExampleOptions struct {
@@ -45,12 +44,19 @@ func (s *State) withDocPage(page int, fn func()) {
 	fn()
 }
 
+func (s *State) withModuleStage(page int, fn func()) {
+	prevStage := s.Browser.ModuleStageOnly
+	s.Browser.ModuleStageOnly = true
+	defer func() { s.Browser.ModuleStageOnly = prevStage }()
+	s.withDocPage(page, fn)
+}
+
 func (s *State) documentStateFor(page int) *documentState {
 	if s.Browser.Documents == nil {
 		s.Browser.Documents = make(map[int]*documentState)
 	}
 	if s.Browser.Documents[page] == nil {
-		s.Browser.Documents[page] = &documentState{Headings: make(map[string]*ui.Handle), CodeOpen: make(map[string]*bool)}
+		s.Browser.Documents[page] = &documentState{Headings: make(map[string]*ui.Handle), CodeCollapsed: make(map[string]*bool)}
 	}
 	return s.Browser.Documents[page]
 }
@@ -64,7 +70,7 @@ func (s *State) moduleDocumentState(modKey string) *documentState {
 		s.Browser.ModuleDocuments = make(map[string]*documentState)
 	}
 	if s.Browser.ModuleDocuments[modKey] == nil {
-		s.Browser.ModuleDocuments[modKey] = &documentState{Headings: make(map[string]*ui.Handle), CodeOpen: make(map[string]*bool)}
+		s.Browser.ModuleDocuments[modKey] = &documentState{Headings: make(map[string]*ui.Handle), CodeCollapsed: make(map[string]*bool)}
 	}
 	return s.Browser.ModuleDocuments[modKey]
 }
@@ -76,11 +82,11 @@ func (d *documentState) heading(id string) *ui.Handle {
 	return d.Headings[id]
 }
 
-func (d *documentState) expanded(id string) *bool {
-	if d.CodeOpen[id] == nil {
-		d.CodeOpen[id] = new(bool)
+func (d *documentState) collapsed(id string) *bool {
+	if d.CodeCollapsed[id] == nil {
+		d.CodeCollapsed[id] = new(bool)
 	}
-	return d.CodeOpen[id]
+	return d.CodeCollapsed[id]
 }
 
 func (s *State) entrySections(entry CatalogEntry) []documentSection {
@@ -115,7 +121,7 @@ func (s *State) moduleSections(modKey string) []documentSection {
 	if len(entries) == 0 {
 		return nil
 	}
-	sections := make([]documentSection, 0, len(entries)+2)
+	sections := make([]documentSection, 0, len(entries))
 	for _, entry := range entries {
 		e := entry
 		tocTitle := sidebarLabel(s.locale, e)
@@ -126,45 +132,28 @@ func (s *State) moduleSections(modKey string) []documentSection {
 			ID:    e.ID,
 			Title: tocTitle,
 			Body: func(c *ui.Context, width float32) {
-				s.withDocPage(e.Index, func() {
-					all := s.entrySections(e)
-					var specimens []documentSection
-					for _, sec := range all {
-						if sec.ID != "contract" && sec.ID != "api" {
-							specimens = append(specimens, sec)
+				stage := ui.Hex("#fcfbf9")
+				if c.Theme().Dark {
+					stage = ui.Hex("#161615")
+				}
+				stageInset := float32(28)
+				if width < 720 {
+					stageInset = 20
+				}
+				ui.Column(c).FillWidth().Padding(28, stageInset).Gap(20).Background(stage).
+					Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
+					s.withModuleStage(e.Index, func() {
+						for _, sec := range s.entrySections(e) {
+							if sec.ID == "contract" || sec.ID == "api" {
+								continue
+							}
+							c.Key(sec.ID)
+							sec.Body(c, max(float32(0), width-2*stageInset))
 						}
-					}
-					if len(specimens) == 1 && (specimens[0].ID == "usage" || specimens[0].ID == "example") {
-						c.Key(specimens[0].ID)
-						specimens[0].Body(c, width)
-						return
-					}
-					for _, sec := range specimens {
-						c.Key(sec.ID)
-						ui.Column(c).FillWidth().Gap(12).Children(func() {
-							ui.Text(c, sec.Title).FontSize(15).FontWeight(600)
-							sec.Body(c, width)
-						})
-					}
+					})
 				})
 			},
 		})
-	}
-	// Deduplicate shared family contract and API notes at the bottom of the module page.
-	first := entries[0]
-	for _, sec := range s.entrySections(first) {
-		if sec.ID == "contract" || sec.ID == "api" {
-			shared := sec
-			sections = append(sections, documentSection{
-				ID:    "shared-" + shared.ID,
-				Title: shared.Title,
-				Body: func(c *ui.Context, width float32) {
-					s.withDocPage(first.Index, func() {
-						shared.Body(c, width)
-					})
-				},
-			})
-		}
 	}
 	return sections
 }
@@ -234,15 +223,15 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 	group, module := splitBrowserModuleKey(modKey)
 	d := s.moduleDocumentState(modKey)
 	c.Key("module-scroll:" + modKey)
-	pad := float32(24)
+	pad := float32(28)
 	if width < 720 {
 		pad = 20
 	}
 	contentWidth := max(float32(0), width-2*pad)
 	p := mila.Colors(s.Dark)
 
-	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(24, pad, 36).Gap(28).TrackScroll(&d.Scroll).Children(func() {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
+	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(28, pad, 44).Gap(36).TrackScroll(&d.Scroll).Children(func() {
+		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			ui.Text(c, navigationText(c.Locale(), group)).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
 				ui.Text(c, navigationText(c.Locale(), module)).FontSize(mila.FontTitle).FontWeight(600)
@@ -250,51 +239,42 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 					ui.Text(c, galleryText(c.Locale(), "moduleFormCount", map[string]any{"count": len(entries)})).FontSize(mila.FontCaption).FontWeight(500).TextColor(p.Brand)
 				})
 			})
-			ui.Text(c, galleryText(c.Locale(), "moduleSummary")).FontSize(mila.FontBody).TextColor(p.Secondary).LineHeight(1.6)
 		})
 
 		for i, section := range sections {
-			c.Key(section.ID)
-			if i < len(entries) {
-				entry := entries[i]
-				ui.Column(c).FillWidth().Gap(14).Padding(22, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
-						c.Key("heading")
-						heading := ui.Text(c, displayName(c.Locale(), entry)).FontSize(mila.FontSection).FontWeight(600).Role(ui.RoleHeading).Bind(d.heading(section.ID))
-						if d.Pending == section.ID {
-							heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-							d.Pending = ""
-						}
-						if entry.Code != "" {
-							ui.Row(c).Padding(2, 8).Radius(6).Background(p.Inset).Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
-								ui.Text(c, entry.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
-							})
-						}
-						ui.Box(c).Grow(1)
-						c.Key("open-single")
-						mila.Button(c, galleryText(c.Locale(), "moduleOpenForm"), mila.ButtonOptions{
-							EndIcon: icons.ArrowRight(),
-							Style:   mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small},
-						}).OnClick(func() { s.browserNavigate(entry.Index, "~") })
-					})
-					if purpose := catalogText(c.Locale(), entry, "purpose"); purpose != "" {
-						ui.Text(c, purpose).FontSize(mila.FontBody).TextColor(p.Secondary).LineHeight(1.6)
-					}
-					section.Body(c, contentWidth)
-				})
-			} else {
-				ui.Column(c).FillWidth().Gap(14).Padding(22, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
-					c.Key("heading")
-					heading := ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600).Role(ui.RoleHeading).Bind(d.heading(section.ID))
-					if d.Pending == section.ID {
-						heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
-						d.Pending = ""
-					}
-					section.Body(c, contentWidth)
-				})
+			if i >= len(entries) {
+				break
 			}
+			entry := entries[i]
+			c.Key(section.ID)
+			ui.Column(c).FillWidth().Gap(14).Children(func() {
+				row := ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Bind(d.heading(section.ID))
+				if d.Pending == section.ID {
+					row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
+					d.Pending = ""
+				}
+				row.Children(func() {
+					c.Key("heading")
+					name := displayName(c.Locale(), entry)
+					mila.StyleButton(c, ui.Button(c, name).Tooltip(name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, ReduceMotion: true}).
+						MinWidth(0).Justify(ui.Start).Padding(0, 6).Margin(0, 0, 0, -6).Height(28).
+						FontSize(mila.FontSection).FontWeight(600).TextColor(c.Theme().Text).
+						OnClick(func() { s.browserNavigate(entry.Index, "~") })
+					if entry.Code != "" {
+						ui.Row(c).Padding(2, 8).Radius(6).Background(p.Inset).Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
+							ui.Text(c, entry.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
+						})
+					}
+					ui.Box(c).Grow(1)
+					c.Key("open-single")
+					mila.Button(c, galleryText(c.Locale(), "moduleOpenForm"), mila.ButtonOptions{
+						EndIcon: icons.ArrowRight(),
+						Style:   mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small},
+					}).TextColor(p.Secondary).OnClick(func() { s.browserNavigate(entry.Index, "~") })
+				})
+				section.Body(c, contentWidth)
+			})
 		}
-		s.documentLink(c, entries[0])
 	})
 	s.trackDocumentScroll(c, d, width, sections)
 }
@@ -327,43 +307,83 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 	}
 }
 
+func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool) ui.Element {
+	t := c.Theme()
+	p := mila.Colors(t.Dark)
+	b := mila.StyleButton(c, ui.Button(c, ""), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, ReduceMotion: true}).
+		Height(26).Padding(0, 9).Gap(5).Radius(t.Radius)
+	fg := p.Secondary
+	edge := t.Border.Alpha(.55)
+	bg := t.Surface.Alpha(.55)
+	if positive {
+		fg = t.Success
+		edge = t.Success.Alpha(.38)
+		bg = t.Success.Alpha(.09)
+	}
+	if !b.IsDisabled() {
+		if b.Pressed() {
+			bg = t.SurfacePressed
+			fg = t.Text
+		} else if b.Hovered() {
+			bg = t.SurfaceHover
+			if !positive {
+				fg = t.Text
+			}
+		}
+	}
+	b.Background(bg).TextColor(fg).Border(1, edge).FontSize(mila.FontCaption).FontWeight(500)
+	b.Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).Size(13, 13).AccessHidden(true)
+		}
+		ui.Text(c, label).FontSize(mila.FontCaption).FontWeight(500).SingleLine()
+	})
+	return b
+}
+
 func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 	if snippet == "" {
 		return
 	}
 	fullSnippet := snippet
 	d := s.documentState()
-	open := d.expanded(id)
-	// Only the first seven lines and whether another exists are needed here.
-	lines := strings.SplitN(snippet, "\n", 8)
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Text(c, "Go").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+	collapsed := d.collapsed(id)
+	copied := d.CopiedID == id && d.CopiedCode == fullSnippet
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Text(c, "Go").FontSize(mila.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
 		ui.Box(c).Grow(1)
 		copyKey := "documentCodeCopy"
-		if d.CopiedID == id {
+		copyIcon := icons.Copy()
+		if copied {
 			copyKey = "documentCodeCopied"
+			copyIcon = icons.Check()
 		}
 		copyText := galleryText(c.Locale(), copyKey)
 		c.Key("copy")
-		documentTextButton(c, copyText, ui.End).Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": copyText, "example": label})).OnClick(func() {
-			c.Services().WriteClipboard(fullSnippet)
-			d.CopiedID = id
-		})
-		if len(lines) > 7 {
-			text := galleryText(c.Locale(), "documentCode01")
-			if *open {
-				text = galleryText(c.Locale(), "documentCode02")
-			}
-			c.Key("toggle")
-			documentTextButton(c, text, ui.End).Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": text, "example": label})).OnClick(func() { *open = !*open })
+		documentCodeButton(c, copyIcon, copyText, copied).
+			Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": copyText, "example": label})).
+			OnClick(func() {
+				c.Services().WriteClipboard(fullSnippet)
+				d.CopiedID = id
+				d.CopiedCode = fullSnippet
+			})
+		toggleKey := "documentCode02"
+		toggleIcon := icons.ChevronUp()
+		if *collapsed {
+			toggleKey = "documentCode01"
+			toggleIcon = icons.ChevronDown()
 		}
+		toggleText := galleryText(c.Locale(), toggleKey)
+		c.Key("toggle")
+		documentCodeButton(c, toggleIcon, toggleText, false).
+			Label(galleryText(c.Locale(), "codeAction", map[string]any{"action": toggleText, "example": label})).
+			OnClick(func() { *collapsed = !*collapsed })
 	})
-	if !*open && len(lines) > 7 {
-		snippet = strings.Join(lines[:7], "\n") + "\n// …"
+	if !*collapsed {
+		ui.ScrollHorizontal(c).FillWidth().Padding(16).Background(mila.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Children(func() {
+			ui.Text(c, snippet).Font("monospace").FontSize(12).LineHeight(1.5).Selectable()
+		})
 	}
-	ui.ScrollHorizontal(c).FillWidth().Padding(16).Background(mila.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Children(func() {
-		ui.Text(c, snippet).Font("monospace").FontSize(12).LineHeight(1.5).Selectable()
-	})
 }
 
 // documentExampleInset is the shared content edge of related example regions.
@@ -380,6 +400,11 @@ func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element 
 
 // The same frame owns preview, optional settings and usage for new examples.
 func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
+	if s.Browser.ModuleStageOnly {
+		c.Key(o.ID)
+		ui.Column(c).FillWidth().MinWidth(0).Children(o.Preview)
+		return
+	}
 	c.Key(o.ID)
 	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
 		stage := ui.Hex("#fcfbf9")
@@ -403,8 +428,12 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 				o.Feedback()
 			})
 		}
+		bottomPad := float32(16)
+		if *s.documentState().collapsed(o.ID) {
+			bottomPad = 12
+		}
 		c.Key("code")
-		ui.Column(c).FillWidth().Padding(12, documentExampleInset, 16).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+		ui.Column(c).FillWidth().Padding(12, documentExampleInset, bottomPad).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 			s.documentCode(c, o.ID, o.Label, o.Code)
 		})
 	})

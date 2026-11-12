@@ -35,6 +35,7 @@ type browserState struct {
 	ModuleDocuments                                         map[string]*documentState
 	HasDocOverride                                          bool
 	DocOverridePage                                         int
+	ModuleStageOnly                                         bool
 	navNodes                                                []mila.SidebarNode
 	navLocale, navQuery                                     string
 }

@@ -8322,14 +8322,6 @@ func (msgs Messages) ModuleFormCount(count int) string {
 	return Catalog.Format(msgs.locale, "moduleFormCount", map[string]any{"count": count})
 }
 
-// ModuleSummary returns a localized message.
-func ModuleSummary() string { return In(i18n.Locale()).ModuleSummary() }
-
-// ModuleSummary returns a localized message.
-func (msgs Messages) ModuleSummary() string {
-	return Catalog.Format(msgs.locale, "moduleSummary", nil)
-}
-
 // ModuleOpenForm returns a localized message.
 func ModuleOpenForm() string { return In(i18n.Locale()).ModuleOpenForm() }
 
