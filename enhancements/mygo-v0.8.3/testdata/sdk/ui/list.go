@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 )
 
 // A List builds only the rows in view, and keeps its place by a row, its
@@ -31,6 +32,9 @@ const listMaxRows = 4096
 // listSearch is how far from where it was a List looks for an item's key
 // when its rows changed.
 const listSearch = 1000
+
+var listRowRevealEnter = Motion{Y: -6}
+var listRowRevealExit = Motion{Y: -6}
 
 // ListState is a List's place among its rows, how it behaves, and what it
 // knows of the heights of its rows, kept in the app's state. Give each
@@ -73,6 +77,11 @@ type ListState struct {
 	// cancel row movement so input stays direct. Nil keeps the native immediate
 	// behavior. It does not animate row height, insertion or removal.
 	ReorderAnimation *Animation
+	// RevealRows also fades materialized rows in/out on data changes. It uses
+	// ReorderAnimation for entering and a short exit; scrolling cancels these
+	// copies so virtualized rows never leave ghost trails. Nil animation or
+	// false flushes outgoing copies. This does not animate data or row height.
+	RevealRows bool
 	// RowBackground is the base fill of each row, transparent by default.
 	// Supply the collection's opaque surface when rows move across each other
 	// so text from different rows does not bleed through. Native selection
@@ -229,6 +238,7 @@ type ListState struct {
 	followBase       channel
 	followFrame      uint64
 	laidOut          bool
+	rowRevealActive  bool
 	rowMotionFrame   uint64
 	rowMotionInstant bool
 	rowMotionScroll  float64
@@ -519,7 +529,25 @@ const (
 	gridList
 )
 
+// cancelListRowExits also removes already departing rows, which no longer
+// occur in s.rows. Scope by their native parent so other lists keep animating.
+func cancelListRowExits(rt *engine, e *node) {
+	for id, r := range rt.trans {
+		if r.parent != e.id {
+			continue
+		}
+		if r.ghost != nil {
+			delete(rt.trans, id)
+		} else {
+			r.t.Exit = nil
+		}
+	}
+}
+
 func buildList(c *context, e, owner *node, s *ListState, n int, row func(i int), kind listKind) {
+	if s.rowRevealActive && (!s.RevealRows || s.ReorderAnimation == nil) {
+		cancelListRowExits(c.rt, e)
+	}
 	flat, tree := kind == tableList || kind == treeTableList, kind == treeList || kind == treeTableList
 	rt := c.rt
 	f := &s.frame
@@ -1594,6 +1622,10 @@ func (e *node) layoutList(w, h float32) {
 	if s.rowMotionFrame != 0 && (scroll != s.rowMotionScroll || float32(cw) != s.rowMotionWidth) {
 		s.rowMotionInstant = true
 	}
+	if s.rowMotionInstant {
+		cancelListRowExits(e.c.rt, e)
+	}
+	s.rowRevealActive = s.RevealRows && s.ReorderAnimation != nil
 	s.rowMotionScroll, s.rowMotionWidth = scroll, cw
 	var prev *node
 	link := func(ch *node) {
@@ -1612,6 +1644,10 @@ func (e *node) layoutList(w, h float32) {
 		layoutBox(r.e, cw, float32(ht(r.i)))
 		if s.ReorderAnimation != nil {
 			motion := ElementTransition{Position: true, Animation: s.ReorderAnimation}
+			if s.RevealRows && !s.rowMotionInstant {
+				motion.Enter, motion.Exit = &listRowRevealEnter, &listRowRevealExit
+				motion.ExitDuration = 120 * time.Millisecond
+			}
 			if s.rowMotionInstant {
 				motion.Animation, motion.Duration = nil, -1
 			}

@@ -274,5 +274,16 @@
     }
   },
   "holdConfirmed": "已确认",
-  "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。"
+  "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
+  "treeTableSelectRow": "选择 {name}",
+  "@treeTableSelectRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "treeTableLoading": "正在读取子项…",
+  "treeTableRetry": "重试读取",
+  "treeTableLoad": "读取子项"
 }

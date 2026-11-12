@@ -17,8 +17,12 @@ type TableOptions struct {
 func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o TableOptions) ui.Element {
 	SetRowMotion(state, o.ReduceMotion || c.Preferences().ReduceMotion)
 	setTableSurfaces(state, c.Theme().Background, c.Theme().Surface)
-	return ui.Table(c, state, columns, count, cell).
+	return styleTable(c, ui.Table(c, state, columns, count, cell), o.Label)
+}
+
+func styleTable(c *ui.Context, table ui.Element, label string) ui.Element {
+	return table.
 		FillWidth().MinWidth(0).FontSize(FontBody).
 		Background(c.Theme().Background).Border(1, c.Theme().Border).
-		Radius(c.Theme().Radius).Label(o.Label)
+		Radius(c.Theme().Radius).Label(label)
 }

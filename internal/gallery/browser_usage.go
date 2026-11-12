@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/tree-table.md": `mila.TreeTable(c, model, columns, renderCell, mila.TreeTableOptions{Label: "Resources", Compare: compareValues}).Height(480)`,
 	"docs/table.md":      `mila.Table(c, &model.List, columns, len(rows), cell, mila.TableOptions{Label: "Projects"}).Height(318)`,
 	"docs/stepper.md":    `mila.Stepper(c, model.Items, mila.StepperOptions{CurrentID: model.CurrentID})`,
 	"docs/tabs.md":       `mila.Tabs(c, &model.SelectedID, pages, mila.TabsOptions{Label: "Content tabs"})`,

@@ -8737,3 +8737,231 @@ func TablePending() string { return In(i18n.Locale()).TablePending() }
 func (msgs Messages) TablePending() string {
 	return Catalog.Format(msgs.locale, "tablePending", nil)
 }
+
+// TreeTableCaption returns a localized message.
+func TreeTableCaption() string { return In(i18n.Locale()).TreeTableCaption() }
+
+// TreeTableCaption returns a localized message.
+func (msgs Messages) TreeTableCaption() string {
+	return Catalog.Format(msgs.locale, "treeTableCaption", nil)
+}
+
+// TreeTableName returns a localized message.
+func TreeTableName() string { return In(i18n.Locale()).TreeTableName() }
+
+// TreeTableName returns a localized message.
+func (msgs Messages) TreeTableName() string {
+	return Catalog.Format(msgs.locale, "treeTableName", nil)
+}
+
+// TreeTableOwner returns a localized message.
+func TreeTableOwner() string { return In(i18n.Locale()).TreeTableOwner() }
+
+// TreeTableOwner returns a localized message.
+func (msgs Messages) TreeTableOwner() string {
+	return Catalog.Format(msgs.locale, "treeTableOwner", nil)
+}
+
+// TreeTableResources returns a localized message.
+func TreeTableResources() string { return In(i18n.Locale()).TreeTableResources() }
+
+// TreeTableResources returns a localized message.
+func (msgs Messages) TreeTableResources() string {
+	return Catalog.Format(msgs.locale, "treeTableResources", nil)
+}
+
+// TreeTableMonthly returns a localized message.
+func TreeTableMonthly() string { return In(i18n.Locale()).TreeTableMonthly() }
+
+// TreeTableMonthly returns a localized message.
+func (msgs Messages) TreeTableMonthly() string {
+	return Catalog.Format(msgs.locale, "treeTableMonthly", nil)
+}
+
+// TreeTableExpandLoaded returns a localized message.
+func TreeTableExpandLoaded() string { return In(i18n.Locale()).TreeTableExpandLoaded() }
+
+// TreeTableExpandLoaded returns a localized message.
+func (msgs Messages) TreeTableExpandLoaded() string {
+	return Catalog.Format(msgs.locale, "treeTableExpandLoaded", nil)
+}
+
+// TreeTableCollapseAll returns a localized message.
+func TreeTableCollapseAll() string { return In(i18n.Locale()).TreeTableCollapseAll() }
+
+// TreeTableCollapseAll returns a localized message.
+func (msgs Messages) TreeTableCollapseAll() string {
+	return Catalog.Format(msgs.locale, "treeTableCollapseAll", nil)
+}
+
+// TreeTableSelectAll returns a localized message.
+func TreeTableSelectAll() string { return In(i18n.Locale()).TreeTableSelectAll() }
+
+// TreeTableSelectAll returns a localized message.
+func (msgs Messages) TreeTableSelectAll() string {
+	return Catalog.Format(msgs.locale, "treeTableSelectAll", nil)
+}
+
+// TreeTableSelectedSummary returns a localized message.
+func TreeTableSelectedSummary(count int, monthly string) string {
+	return In(i18n.Locale()).TreeTableSelectedSummary(count, monthly)
+}
+
+// TreeTableSelectedSummary returns a localized message.
+func (msgs Messages) TreeTableSelectedSummary(count int, monthly string) string {
+	return Catalog.Format(msgs.locale, "treeTableSelectedSummary", map[string]any{"count": count, "monthly": monthly})
+}
+
+// TreeTablePendingSelection returns a localized message.
+func TreeTablePendingSelection() string { return In(i18n.Locale()).TreeTablePendingSelection() }
+
+// TreeTablePendingSelection returns a localized message.
+func (msgs Messages) TreeTablePendingSelection() string {
+	return Catalog.Format(msgs.locale, "treeTablePendingSelection", nil)
+}
+
+// TreeTableUsage returns a localized message.
+func TreeTableUsage() string { return In(i18n.Locale()).TreeTableUsage() }
+
+// TreeTableUsage returns a localized message.
+func (msgs Messages) TreeTableUsage() string {
+	return Catalog.Format(msgs.locale, "treeTableUsage", nil)
+}
+
+// TreeTableReduceMotion returns a localized message.
+func TreeTableReduceMotion() string { return In(i18n.Locale()).TreeTableReduceMotion() }
+
+// TreeTableReduceMotion returns a localized message.
+func (msgs Messages) TreeTableReduceMotion() string {
+	return Catalog.Format(msgs.locale, "treeTableReduceMotion", nil)
+}
+
+// TreeTableFailFirst returns a localized message.
+func TreeTableFailFirst() string { return In(i18n.Locale()).TreeTableFailFirst() }
+
+// TreeTableFailFirst returns a localized message.
+func (msgs Messages) TreeTableFailFirst() string {
+	return Catalog.Format(msgs.locale, "treeTableFailFirst", nil)
+}
+
+// TreeTableMockFailure returns a localized message.
+func TreeTableMockFailure() string { return In(i18n.Locale()).TreeTableMockFailure() }
+
+// TreeTableMockFailure returns a localized message.
+func (msgs Messages) TreeTableMockFailure() string {
+	return Catalog.Format(msgs.locale, "treeTableMockFailure", nil)
+}
+
+// TreeTableContractTitle returns a localized message.
+func TreeTableContractTitle() string { return In(i18n.Locale()).TreeTableContractTitle() }
+
+// TreeTableContractTitle returns a localized message.
+func (msgs Messages) TreeTableContractTitle() string {
+	return Catalog.Format(msgs.locale, "treeTableContractTitle", nil)
+}
+
+// TreeTableContract returns a localized message.
+func TreeTableContract() string { return In(i18n.Locale()).TreeTableContract() }
+
+// TreeTableContract returns a localized message.
+func (msgs Messages) TreeTableContract() string {
+	return Catalog.Format(msgs.locale, "treeTableContract", nil)
+}
+
+// TreeTableBasicName returns a localized message.
+func TreeTableBasicName() string { return In(i18n.Locale()).TreeTableBasicName() }
+
+// TreeTableBasicName returns a localized message.
+func (msgs Messages) TreeTableBasicName() string {
+	return Catalog.Format(msgs.locale, "treeTableBasicName", nil)
+}
+
+// TreeTableBasicPurpose returns a localized message.
+func TreeTableBasicPurpose() string { return In(i18n.Locale()).TreeTableBasicPurpose() }
+
+// TreeTableBasicPurpose returns a localized message.
+func (msgs Messages) TreeTableBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "treeTableBasicPurpose", nil)
+}
+
+// TreeTableSelectionName returns a localized message.
+func TreeTableSelectionName() string { return In(i18n.Locale()).TreeTableSelectionName() }
+
+// TreeTableSelectionName returns a localized message.
+func (msgs Messages) TreeTableSelectionName() string {
+	return Catalog.Format(msgs.locale, "treeTableSelectionName", nil)
+}
+
+// TreeTableSelectionPurpose returns a localized message.
+func TreeTableSelectionPurpose() string { return In(i18n.Locale()).TreeTableSelectionPurpose() }
+
+// TreeTableSelectionPurpose returns a localized message.
+func (msgs Messages) TreeTableSelectionPurpose() string {
+	return Catalog.Format(msgs.locale, "treeTableSelectionPurpose", nil)
+}
+
+// TreeTableLazyName returns a localized message.
+func TreeTableLazyName() string { return In(i18n.Locale()).TreeTableLazyName() }
+
+// TreeTableLazyName returns a localized message.
+func (msgs Messages) TreeTableLazyName() string {
+	return Catalog.Format(msgs.locale, "treeTableLazyName", nil)
+}
+
+// TreeTableLazyPurpose returns a localized message.
+func TreeTableLazyPurpose() string { return In(i18n.Locale()).TreeTableLazyPurpose() }
+
+// TreeTableLazyPurpose returns a localized message.
+func (msgs Messages) TreeTableLazyPurpose() string {
+	return Catalog.Format(msgs.locale, "treeTableLazyPurpose", nil)
+}
+
+// CatalogTreeTableBasicName returns a localized message.
+func CatalogTreeTableBasicName() string { return In(i18n.Locale()).CatalogTreeTableBasicName() }
+
+// CatalogTreeTableBasicName returns a localized message.
+func (msgs Messages) CatalogTreeTableBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_tree_table_basic_name", nil)
+}
+
+// CatalogTreeTableBasicPurpose returns a localized message.
+func CatalogTreeTableBasicPurpose() string { return In(i18n.Locale()).CatalogTreeTableBasicPurpose() }
+
+// CatalogTreeTableBasicPurpose returns a localized message.
+func (msgs Messages) CatalogTreeTableBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tree_table_basic_purpose", nil)
+}
+
+// CatalogTreeTableSelectionName returns a localized message.
+func CatalogTreeTableSelectionName() string { return In(i18n.Locale()).CatalogTreeTableSelectionName() }
+
+// CatalogTreeTableSelectionName returns a localized message.
+func (msgs Messages) CatalogTreeTableSelectionName() string {
+	return Catalog.Format(msgs.locale, "catalog_tree_table_selection_name", nil)
+}
+
+// CatalogTreeTableSelectionPurpose returns a localized message.
+func CatalogTreeTableSelectionPurpose() string {
+	return In(i18n.Locale()).CatalogTreeTableSelectionPurpose()
+}
+
+// CatalogTreeTableSelectionPurpose returns a localized message.
+func (msgs Messages) CatalogTreeTableSelectionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tree_table_selection_purpose", nil)
+}
+
+// CatalogTreeTableLazyName returns a localized message.
+func CatalogTreeTableLazyName() string { return In(i18n.Locale()).CatalogTreeTableLazyName() }
+
+// CatalogTreeTableLazyName returns a localized message.
+func (msgs Messages) CatalogTreeTableLazyName() string {
+	return Catalog.Format(msgs.locale, "catalog_tree_table_lazy_name", nil)
+}
+
+// CatalogTreeTableLazyPurpose returns a localized message.
+func CatalogTreeTableLazyPurpose() string { return In(i18n.Locale()).CatalogTreeTableLazyPurpose() }
+
+// CatalogTreeTableLazyPurpose returns a localized message.
+func (msgs Messages) CatalogTreeTableLazyPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tree_table_lazy_purpose", nil)
+}

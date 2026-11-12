@@ -262,4 +262,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Button-11", "Hold to Delete Button", buttonCatalogEntry(200, "button-hold-delete", holdCopy("zh-Hans", "DeleteTitle"), holdCopy("zh-Hans", "DeletePurpose"))),
 	catalogIdentity("Button-12", "Custom Hold Duration Button", buttonCatalogEntry(201, "button-hold-duration", holdCopy("zh-Hans", "DurationTitle"), holdCopy("zh-Hans", "DurationPurpose"))),
 	catalogIdentity("Table-01", "Sortable Data Table", tableCatalogEntry()),
+	catalogIdentity("TreeTable-01", "Hierarchical Resource Table", treeTableCatalogEntry(0)),
+	catalogIdentity("TreeTable-02", "Cascading Selection Tree Table", treeTableCatalogEntry(1)),
+	catalogIdentity("TreeTable-03", "Lazy Loading Tree Table", treeTableCatalogEntry(2)),
 }

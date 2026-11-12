@@ -66,6 +66,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := treeTableIndex(e.ID); index >= 0 {
+		renderTreeTable(c, index, s.TreeTables.demo(index, true, false), true)
+		return
+	}
 	if e.ID == "table-sortable" {
 		renderTable(c, s.Tables.demo(true), true)
 		return

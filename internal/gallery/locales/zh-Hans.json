@@ -3673,5 +3673,43 @@
   "tableActive": "进行中",
   "tableRisk": "有风险",
   "tableDone": "已完成",
-  "tablePending": "待开始"
+  "tablePending": "待开始",
+  "treeTableCaption": "资源目录",
+  "treeTableName": "名称",
+  "treeTableOwner": "负责人",
+  "treeTableResources": "资源数",
+  "treeTableMonthly": "每月费用",
+  "treeTableExpandLoaded": "展开已载入",
+  "treeTableCollapseAll": "全部收起",
+  "treeTableSelectAll": "选择全部",
+  "treeTableSelectedSummary": "已选 {count} 个已载入叶项 · ${monthly}／月",
+  "@treeTableSelectedSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "monthly": {
+        "type": "String"
+      }
+    }
+  },
+  "treeTablePendingSelection": "包含尚未读取的子项",
+  "treeTableUsage": "展开与比较",
+  "treeTableReduceMotion": "减少动画",
+  "treeTableFailFirst": "首次读取模拟失败",
+  "treeTableMockFailure": "示例读取失败",
+  "treeTableContractTitle": "控件合同",
+  "treeTableContract": "点击箭头或用左右键展开／收起；上下键移动当前行，Enter 展开父项；叶项查看可由宿主接入。排序只比较同一父级下的节点，不拆散父子关系；主排序列保留浅底。勾选与当前行分开，父项全选／半选由可用子项派生，收起不丢选择；汇总只计已载入叶项，不重复累计父项，未知子项单独提示。按需读取为本地延迟示例，首次失败可重试，不连接真实服务器；真实宿主持有数据与异步执行，旧回执或关闭后回执会被拒绝。增强 SDK 自动响应原生展开请求并提供行显隐／位移，普通 SDK 可在展开后点击读取子项。",
+  "treeTableBasicName": "层级资源表格",
+  "treeTableBasicPurpose": "展开分组查看资源，按名称、负责人、资源数或费用比较同级节点。",
+  "treeTableSelectionName": "父子勾选与汇总",
+  "treeTableSelectionPurpose": "勾选父项或叶项，观察半选、收起后保留选择与避免父子重复计费的汇总。",
+  "treeTableLazyName": "按需读取与重试",
+  "treeTableLazyPurpose": "展开 Legacy services 读取子项；可以先勾选父项，再体验首次失败、重试和新子项继承选择。",
+  "catalog_tree_table_basic_name": "层级资源表格",
+  "catalog_tree_table_basic_purpose": "展开分组查看资源，按名称、负责人、资源数或费用比较同级节点。",
+  "catalog_tree_table_selection_name": "父子勾选与汇总",
+  "catalog_tree_table_selection_purpose": "勾选父项或叶项，观察半选、收起后保留选择与避免父子重复计费的汇总。",
+  "catalog_tree_table_lazy_name": "按需读取与重试",
+  "catalog_tree_table_lazy_purpose": "展开 Legacy services 读取子项；可以先勾选父项，再体验首次失败、重试和新子项继承选择。"
 }

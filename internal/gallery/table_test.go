@@ -110,8 +110,11 @@ func TestTableSourceCacheDoesNotRebuildDuringMovement(t *testing.T) {
 }
 
 func saveTableEvidence(t *testing.T, tt *ui.Tester, name string) {
+	saveNativeEvidence(t, tt, os.Getenv("MILA_TABLE_EVIDENCE"), name)
+}
+
+func saveNativeEvidence(t *testing.T, tt *ui.Tester, dir, name string) {
 	t.Helper()
-	dir := os.Getenv("MILA_TABLE_EVIDENCE")
 	if dir == "" {
 		return
 	}

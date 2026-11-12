@@ -139,7 +139,7 @@
       "kind": "sdk-derived",
       "path": "ui/list.go",
       "before": "e10dcfe58e256a43f181650c7d0094f0b01133bc4e5f4d0712c3aaecfc042f9a",
-      "after": "031815ceecb0231f01201daddcc60998551523e178867ca7d51508a207324651"
+      "after": "1d14ae16f990850f3f9f099f3aee07153fba33ccfb6e2caae3b30163729b7aa1"
     },
     {
       "kind": "sdk-derived",
@@ -158,6 +158,18 @@
       "path": "ui/table_sort_background_test.go",
       "before": null,
       "after": "cc2dd189d31c08a829e1dc0ff4814ebe4b006785dcced9413a82f859de9f99a6"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/outline.go",
+      "before": "a69d3a44fba57b61e5d0c3db000f315d48e1106da039f7c6842138e69b3ab4cd",
+      "after": "f1d14d7d6cf2e1914cca45ac9d749f57bb583144edb85b6495b3ea97b5095f63"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/outline_reveal_test.go",
+      "before": null,
+      "after": "e9fcc473fdbc2ea6a44ba149e0b8a3ccd7341c63850e22a9f398dcc696094e6a"
     }
   ]
 }

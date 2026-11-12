@@ -87,7 +87,7 @@ func checkboxColors(c *ui.Context, color ui.Color) (ui.Color, ui.Color) {
 
 func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOptions, glyph *ui.SVG) ui.Element {
 	t := c.Theme()
-	color, ink := checkboxColors(c, o.Color)
+	color, _ := checkboxColors(c, o.Color)
 	e.Label(o.Label).MinWidth(0).MaxWidthPercent(100).Gap(SpaceControl).AlignItems(ui.Start).MinHeight(36).Radius(t.Radius)
 	e.Children(func() {
 		if glyph != nil {
@@ -102,28 +102,7 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOp
 			ui.Icon(c, glyph).Size(IconLarge, IconLarge).TextColor(tone).AccessHidden(true)
 			return
 		}
-		mark := ui.Box(c).Size(18, 18).Shrink(0).Margin(9, 0).Radius(4).Center().AccessHidden(true)
-		border := t.Border.Mix(t.Text, .25)
-		if o.Invalid {
-			border = t.Danger
-		} else if e.Hovered() {
-			border = color
-		}
-		if state == ui.CheckOn || state == ui.CheckMixed {
-			mark.Background(color)
-			if o.Invalid {
-				mark.Border(1, t.Danger)
-			}
-			mark.Children(func() {
-				shape := icons.Check()
-				if state == ui.CheckMixed {
-					shape = icons.Minus()
-				}
-				ui.Icon(c, shape).Size(14, 14).TextColor(ink).AccessHidden(true)
-			})
-		} else {
-			mark.Background(t.Background).Border(1, border)
-		}
+		checkboxSquare(c, e, state, o)
 		ui.Column(c).Grow(1).MinWidth(0).Padding(7, 0).Gap(SpaceMicro).Children(func() {
 			ui.Text(c, o.Label).FontSize(FontBody).LineHeight(1.5).AccessHidden(true)
 			if o.Description != "" {
@@ -133,4 +112,31 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOp
 		})
 	})
 	return e
+}
+
+func checkboxSquare(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOptions) {
+	t := c.Theme()
+	color, ink := checkboxColors(c, o.Color)
+	mark := ui.Box(c).Size(18, 18).Shrink(0).Margin(9, 0).Radius(4).Center().AccessHidden(true)
+	border := t.Border.Mix(t.Text, .25)
+	if o.Invalid {
+		border = t.Danger
+	} else if e.Hovered() {
+		border = color
+	}
+	if state == ui.CheckOn || state == ui.CheckMixed {
+		mark.Background(color)
+		if o.Invalid {
+			mark.Border(1, t.Danger)
+		}
+		mark.Children(func() {
+			shape := icons.Check()
+			if state == ui.CheckMixed {
+				shape = icons.Minus()
+			}
+			ui.Icon(c, shape).Size(14, 14).TextColor(ink).AccessHidden(true)
+		})
+	} else {
+		mark.Background(t.Background).Border(1, border)
+	}
 }
