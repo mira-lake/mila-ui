@@ -263,7 +263,8 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 									}
 									p.Fill(r, fill, 2)
 									if selected {
-										p.Stroke(r, focusColor, 2, 1.5)
+										// Selection stays inside the cell; native keyboard focus owns the blue outer ring.
+										p.Stroke(r, t.Text, 2, 1)
 									}
 									if progress < 1 {
 										p.AnimationFrameRate(60)
