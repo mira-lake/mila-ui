@@ -275,4 +275,11 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("RadioCards-05", "Preview Radio Cards", radioCardCatalogEntry(4)),
 	catalogIdentity("RadioCards-06", "Unavailable Radio Cards", radioCardCatalogEntry(5)),
 	catalogIdentity("AppearanceCards-01", "Appearance Cards", radioCardCatalogEntry(6)),
+	catalogIdentity("UsageMeter-01", "Basic Usage Meter", usageMeterCatalogEntry(0)),
+	catalogIdentity("UsageMeter-02", "Segmented Usage Meter", usageMeterCatalogEntry(1)),
+	catalogIdentity("UsageMeter-03", "Compact Usage Meter", usageMeterCatalogEntry(2)),
+	catalogIdentity("UsageMeter-04", "Near-limit Usage Meter", usageMeterCatalogEntry(3)),
+	catalogIdentity("UsageMeter-05", "Over-limit Usage Meter", usageMeterCatalogEntry(4)),
+	catalogIdentity("UsageMeter-06", "Unknown Usage Meter", usageMeterCatalogEntry(5)),
+	catalogIdentity("ContextUsage-01", "Context Usage Breakdown", usageMeterCatalogEntry(6)),
 }

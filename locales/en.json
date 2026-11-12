@@ -181,5 +181,31 @@
   },
   "holdConfirmed": "Confirmed",
   "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel.",
-  "notificationClose": "Close notification"
+  "notificationClose": "Close notification",
+  "usageUnknown": "Usage unavailable",
+  "usageUsed": "used",
+  "usageRemaining": "{amount} remaining",
+  "usageOver": "{amount} over limit · marker shows the limit",
+  "usageNear": "Approaching the limit",
+  "usageMismatch": "Breakdown differs from total; the bar shows total usage only.",
+  "usageContext": "Context",
+  "usageContextOver": "Over the context window; the bar represents total usage.",
+  "usageEstimates": "Readable composition · estimated",
+  "usageEstimateScope": "Segments use window capacity; blank space is not actual remaining capacity.",
+  "usageNotComparable": "Categories cannot be combined into a ratio; values remain available.",
+  "usageBreakdown": "Breakdown",
+  "@usageRemaining": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

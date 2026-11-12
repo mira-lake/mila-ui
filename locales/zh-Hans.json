@@ -275,5 +275,31 @@
   },
   "holdConfirmed": "已确认",
   "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
-  "notificationClose": "关闭通知"
+  "notificationClose": "关闭通知",
+  "usageUnknown": "用量未知",
+  "usageUsed": "已使用",
+  "usageRemaining": "剩余 {amount}",
+  "usageOver": "超出额度 {amount} · 竖线为额度上限",
+  "usageNear": "接近额度上限",
+  "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
+  "usageContext": "上下文",
+  "usageContextOver": "已超过上下文窗口；条形按总用量展示。",
+  "usageEstimates": "可读内容组成 · 粗估",
+  "usageEstimateScope": "分段占窗口容量；留白不代表实际剩余。",
+  "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",
+  "usageBreakdown": "分类明细",
+  "@usageRemaining": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  }
 }

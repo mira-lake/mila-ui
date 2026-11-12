@@ -9639,3 +9639,259 @@ func CatalogAppearanceCardsPurpose() string { return In(i18n.Locale()).CatalogAp
 func (msgs Messages) CatalogAppearanceCardsPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_appearance_cards_purpose", nil)
 }
+
+// UsageBasicName returns a localized message.
+func UsageBasicName() string { return In(i18n.Locale()).UsageBasicName() }
+
+// UsageBasicName returns a localized message.
+func (msgs Messages) UsageBasicName() string {
+	return Catalog.Format(msgs.locale, "usageBasicName", nil)
+}
+
+// UsageSegmentedName returns a localized message.
+func UsageSegmentedName() string { return In(i18n.Locale()).UsageSegmentedName() }
+
+// UsageSegmentedName returns a localized message.
+func (msgs Messages) UsageSegmentedName() string {
+	return Catalog.Format(msgs.locale, "usageSegmentedName", nil)
+}
+
+// UsageCompactName returns a localized message.
+func UsageCompactName() string { return In(i18n.Locale()).UsageCompactName() }
+
+// UsageCompactName returns a localized message.
+func (msgs Messages) UsageCompactName() string {
+	return Catalog.Format(msgs.locale, "usageCompactName", nil)
+}
+
+// UsageNearName returns a localized message.
+func UsageNearName() string { return In(i18n.Locale()).UsageNearName() }
+
+// UsageNearName returns a localized message.
+func (msgs Messages) UsageNearName() string {
+	return Catalog.Format(msgs.locale, "usageNearName", nil)
+}
+
+// UsageOverName returns a localized message.
+func UsageOverName() string { return In(i18n.Locale()).UsageOverName() }
+
+// UsageOverName returns a localized message.
+func (msgs Messages) UsageOverName() string {
+	return Catalog.Format(msgs.locale, "usageOverName", nil)
+}
+
+// UsageUnknownName returns a localized message.
+func UsageUnknownName() string { return In(i18n.Locale()).UsageUnknownName() }
+
+// UsageUnknownName returns a localized message.
+func (msgs Messages) UsageUnknownName() string {
+	return Catalog.Format(msgs.locale, "usageUnknownName", nil)
+}
+
+// UsageContextName returns a localized message.
+func UsageContextName() string { return In(i18n.Locale()).UsageContextName() }
+
+// UsageContextName returns a localized message.
+func (msgs Messages) UsageContextName() string {
+	return Catalog.Format(msgs.locale, "usageContextName", nil)
+}
+
+// UsageBasicDescription returns a localized message.
+func UsageBasicDescription() string { return In(i18n.Locale()).UsageBasicDescription() }
+
+// UsageBasicDescription returns a localized message.
+func (msgs Messages) UsageBasicDescription() string {
+	return Catalog.Format(msgs.locale, "usageBasicDescription", nil)
+}
+
+// UsageSegmentedDescription returns a localized message.
+func UsageSegmentedDescription() string { return In(i18n.Locale()).UsageSegmentedDescription() }
+
+// UsageSegmentedDescription returns a localized message.
+func (msgs Messages) UsageSegmentedDescription() string {
+	return Catalog.Format(msgs.locale, "usageSegmentedDescription", nil)
+}
+
+// UsageCompactDescription returns a localized message.
+func UsageCompactDescription() string { return In(i18n.Locale()).UsageCompactDescription() }
+
+// UsageCompactDescription returns a localized message.
+func (msgs Messages) UsageCompactDescription() string {
+	return Catalog.Format(msgs.locale, "usageCompactDescription", nil)
+}
+
+// UsageNearDescription returns a localized message.
+func UsageNearDescription() string { return In(i18n.Locale()).UsageNearDescription() }
+
+// UsageNearDescription returns a localized message.
+func (msgs Messages) UsageNearDescription() string {
+	return Catalog.Format(msgs.locale, "usageNearDescription", nil)
+}
+
+// UsageOverDescription returns a localized message.
+func UsageOverDescription() string { return In(i18n.Locale()).UsageOverDescription() }
+
+// UsageOverDescription returns a localized message.
+func (msgs Messages) UsageOverDescription() string {
+	return Catalog.Format(msgs.locale, "usageOverDescription", nil)
+}
+
+// UsageUnknownDescription returns a localized message.
+func UsageUnknownDescription() string { return In(i18n.Locale()).UsageUnknownDescription() }
+
+// UsageUnknownDescription returns a localized message.
+func (msgs Messages) UsageUnknownDescription() string {
+	return Catalog.Format(msgs.locale, "usageUnknownDescription", nil)
+}
+
+// UsageContextDescription returns a localized message.
+func UsageContextDescription() string { return In(i18n.Locale()).UsageContextDescription() }
+
+// UsageContextDescription returns a localized message.
+func (msgs Messages) UsageContextDescription() string {
+	return Catalog.Format(msgs.locale, "usageContextDescription", nil)
+}
+
+// UsageStorage returns a localized message.
+func UsageStorage() string { return In(i18n.Locale()).UsageStorage() }
+
+// UsageStorage returns a localized message.
+func (msgs Messages) UsageStorage() string {
+	return Catalog.Format(msgs.locale, "usageStorage", nil)
+}
+
+// UsageDocuments returns a localized message.
+func UsageDocuments() string { return In(i18n.Locale()).UsageDocuments() }
+
+// UsageDocuments returns a localized message.
+func (msgs Messages) UsageDocuments() string {
+	return Catalog.Format(msgs.locale, "usageDocuments", nil)
+}
+
+// UsagePhotos returns a localized message.
+func UsagePhotos() string { return In(i18n.Locale()).UsagePhotos() }
+
+// UsagePhotos returns a localized message.
+func (msgs Messages) UsagePhotos() string {
+	return Catalog.Format(msgs.locale, "usagePhotos", nil)
+}
+
+// UsageBackups returns a localized message.
+func UsageBackups() string { return In(i18n.Locale()).UsageBackups() }
+
+// UsageBackups returns a localized message.
+func (msgs Messages) UsageBackups() string {
+	return Catalog.Format(msgs.locale, "usageBackups", nil)
+}
+
+// UsageTools returns a localized message.
+func UsageTools() string { return In(i18n.Locale()).UsageTools() }
+
+// UsageTools returns a localized message.
+func (msgs Messages) UsageTools() string {
+	return Catalog.Format(msgs.locale, "usageTools", nil)
+}
+
+// UsageInstructions returns a localized message.
+func UsageInstructions() string { return In(i18n.Locale()).UsageInstructions() }
+
+// UsageInstructions returns a localized message.
+func (msgs Messages) UsageInstructions() string {
+	return Catalog.Format(msgs.locale, "usageInstructions", nil)
+}
+
+// UsageMessages returns a localized message.
+func UsageMessages() string { return In(i18n.Locale()).UsageMessages() }
+
+// UsageMessages returns a localized message.
+func (msgs Messages) UsageMessages() string {
+	return Catalog.Format(msgs.locale, "usageMessages", nil)
+}
+
+// UsageSkills returns a localized message.
+func UsageSkills() string { return In(i18n.Locale()).UsageSkills() }
+
+// UsageSkills returns a localized message.
+func (msgs Messages) UsageSkills() string {
+	return Catalog.Format(msgs.locale, "usageSkills", nil)
+}
+
+// UsageFiles returns a localized message.
+func UsageFiles() string { return In(i18n.Locale()).UsageFiles() }
+
+// UsageFiles returns a localized message.
+func (msgs Messages) UsageFiles() string {
+	return Catalog.Format(msgs.locale, "usageFiles", nil)
+}
+
+// UsageEnvironment returns a localized message.
+func UsageEnvironment() string { return In(i18n.Locale()).UsageEnvironment() }
+
+// UsageEnvironment returns a localized message.
+func (msgs Messages) UsageEnvironment() string {
+	return Catalog.Format(msgs.locale, "usageEnvironment", nil)
+}
+
+// UsageOther returns a localized message.
+func UsageOther() string { return In(i18n.Locale()).UsageOther() }
+
+// UsageOther returns a localized message.
+func (msgs Messages) UsageOther() string {
+	return Catalog.Format(msgs.locale, "usageOther", nil)
+}
+
+// UsageContextScope returns a localized message.
+func UsageContextScope() string { return In(i18n.Locale()).UsageContextScope() }
+
+// UsageContextScope returns a localized message.
+func (msgs Messages) UsageContextScope() string {
+	return Catalog.Format(msgs.locale, "usageContextScope", nil)
+}
+
+// UsageExample returns a localized message.
+func UsageExample() string { return In(i18n.Locale()).UsageExample() }
+
+// UsageExample returns a localized message.
+func (msgs Messages) UsageExample() string {
+	return Catalog.Format(msgs.locale, "usageExample", nil)
+}
+
+// UsageKnown returns a localized message.
+func UsageKnown() string { return In(i18n.Locale()).UsageKnown() }
+
+// UsageKnown returns a localized message.
+func (msgs Messages) UsageKnown() string {
+	return Catalog.Format(msgs.locale, "usageKnown", nil)
+}
+
+// UsageAdd returns a localized message.
+func UsageAdd() string { return In(i18n.Locale()).UsageAdd() }
+
+// UsageAdd returns a localized message.
+func (msgs Messages) UsageAdd() string {
+	return Catalog.Format(msgs.locale, "usageAdd", nil)
+}
+
+// UsageContractTitle returns a localized message.
+func UsageContractTitle() string { return In(i18n.Locale()).UsageContractTitle() }
+
+// UsageContractTitle returns a localized message.
+func (msgs Messages) UsageContractTitle() string {
+	return Catalog.Format(msgs.locale, "usageContractTitle", nil)
+}
+
+// UsageContract returns a localized message.
+func UsageContract() string { return In(i18n.Locale()).UsageContract() }
+
+// UsageContract returns a localized message.
+func (msgs Messages) UsageContract() string {
+	return Catalog.Format(msgs.locale, "usageContract", nil)
+}
+
+// NavUsageMeter returns a localized message.
+func NavUsageMeter() string { return In(i18n.Locale()).NavUsageMeter() }
+
+// NavUsageMeter returns a localized message.
+func (msgs Messages) NavUsageMeter() string {
+	return Catalog.Format(msgs.locale, "navUsageMeter", nil)
+}
