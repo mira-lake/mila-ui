@@ -200,5 +200,11 @@
   "fileTreeNewDirectory": "New folder",
   "fileTreeRename": "Rename",
   "fileTreeCopyPath": "Copy path",
-  "fileTreeDelete": "Delete…"
+  "fileTreeDelete": "Delete…",
+  "heatmapLoading": "Updating…",
+  "heatmapEmpty": "No activity data",
+  "heatmapLess": "Less",
+  "heatmapMore": "More",
+  "heatmapLevel": "Highlight level {level}",
+  "heatmapSelected": "Selected date"
 }

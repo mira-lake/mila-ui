@@ -276,4 +276,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("FileTree-06", "File Action Tree", fileTreeCatalogEntry(5)),
 	catalogIdentity("FileTree-07", "Compact File Tree", fileTreeCatalogEntry(6)),
 	catalogIdentity("FileTree-08", "Large File Tree", fileTreeCatalogEntry(7)),
+	catalogIdentity("ActivityHeatmap-01", "Annual Activity Heatmap", heatmapCatalogEntry(0)),
+	catalogIdentity("ActivityHeatmap-02", "Annual Token Heatmap", heatmapCatalogEntry(1)),
+	catalogIdentity("ActivityHeatmap-03", "Heatmap Level Highlight", heatmapCatalogEntry(2)),
+	catalogIdentity("ActivityHeatmap-04", "Custom Color Heatmap", heatmapCatalogEntry(3)),
+	catalogIdentity("ActivityHeatmap-05", "Quarter Activity Heatmap", heatmapCatalogEntry(4)),
+	catalogIdentity("ActivityHeatmap-06", "Heatmap Data States", heatmapCatalogEntry(5)),
 }

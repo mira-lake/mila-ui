@@ -48,6 +48,7 @@ var navigationEnglishNames = map[string]string{
 	"状态与反馈":        "Status & Feedback",
 	"弹层":           "Overlay",
 	"布局与容器":        "Layout",
+	"活动热力图":        "Activity Heatmap",
 	"文件树":          "File Tree",
 	"Markdown 阅读器": "Markdown Reader",
 	"代码展示":         "Code Display",

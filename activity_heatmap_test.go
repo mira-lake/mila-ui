@@ -1,0 +1,209 @@
+package mila_test
+
+import (
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestActivityHeatmapCivilSnapshotAndAtomicRejection(t *testing.T) {
+	var s mila.ActivityHeatmapState
+	days := []mila.HeatmapDay{{Date: "2024-02-28", Value: 4}, {Date: "2024-02-29", Value: 8}, {Date: "2024-03-02", Value: 2}}
+	if err := s.Replace("2024-02-28", "2024-03-02", days); err != nil {
+		t.Fatal(err)
+	}
+	summary := s.Summary()
+	if summary.Total != 14 || summary.ActiveDays != 3 || summary.LongestStreak != 2 || summary.Peak.Date != "2024-02-29" {
+		t.Fatalf("wrong leap-day summary: %+v", summary)
+	}
+	s.Selected = "2024-02-29"
+	days[0].Value = 100
+	if s.Summary() != summary {
+		t.Fatal("input slice aliased")
+	}
+	for name, bad := range map[string][]mila.HeatmapDay{
+		"negative": {{Date: "2024-02-29", Value: -1}}, "nan": {{Date: "2024-02-29", Value: math.NaN()}}, "infinity": {{Date: "2024-02-29", Value: math.Inf(1)}}, "invalid date": {{Date: "2024-02-30", Value: 1}}, "outside": {{Date: "2025-01-01", Value: 1}}, "duplicate": {{Date: "2024-02-29"}, {Date: "2024-02-29"}},
+	} {
+		if err := s.Replace("2024-02-28", "2024-03-02", bad); err == nil {
+			t.Fatal("accepted " + name)
+		}
+		if s.Summary() != summary || s.Selected != "2024-02-29" {
+			t.Fatal("rejection changed original data")
+		}
+	}
+	for _, bounds := range [][2]string{{"2023-01-01", "2024-01-02"}, {"2024-03-02", "2024-02-28"}, {"bad", "2024-01-01"}} {
+		if err := s.Replace(bounds[0], bounds[1], nil); err == nil {
+			t.Fatal("accepted bad range")
+		}
+	}
+	if err := s.Replace("2025-01-01", "2025-12-31", nil); err != nil {
+		t.Fatal(err)
+	}
+	if s.Selected != "" || s.Summary().Total != 0 {
+		t.Fatal("range changed original selection")
+	}
+}
+
+func TestActivityHeatmapNativeDayWeekSelectionAndStatus(t *testing.T) {
+	var s mila.ActivityHeatmapState
+	if err := s.Replace("2024-02-25", "2024-03-12", nil); err != nil {
+		t.Fatal(err)
+	}
+	var selected string
+	options := mila.ActivityHeatmapOptions{Label: "Activity", ShowLegend: true, OnSelect: func(day mila.HeatmapDay) { selected = day.Date }}
+	tt := ui.NewTester(func(c *ui.Context) { mila.ActivityHeatmap(c, &s, options) }, 390, 300)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("2024-02-25 · 0") {
+		t.Fatal("native group entry")
+	}
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused("2024-02-26 · 0") || s.Selected != "" {
+		t.Fatal("day focus changed selection")
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("2024-03-04 · 0") {
+		t.Fatal("week movement")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if selected != "2024-03-04" || s.Selected != selected {
+		t.Fatal("keyboard original date")
+	}
+	tt.Key(0, ui.KeyEnd)
+	if !tt.Focused("2024-03-12 · 0") {
+		t.Fatal("native End")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "2024-03-12 · 0"); !ok {
+		t.Fatal("focused readout missing")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "2024-03-12 · 0"); ok {
+		t.Fatal("Escape did not dismiss readout")
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeySpace)
+	if selected != "2024-02-25" {
+		t.Fatal("native Home / Space")
+	}
+	tt.Key(0, ui.KeyTab)
+	if tt.Focused("2024-02-26 · 0") {
+		t.Fatal("days were separate tab stops")
+	}
+	for _, status := range []string{"loading", "failed", "disabled"} {
+		options.Loading, options.Disabled, options.Error = status == "loading", status == "disabled", ""
+		if status == "failed" {
+			options.Error = "Could not update"
+		}
+		tt.Frame()
+		selected = ""
+		if err := tt.Click("2024-02-26 · 0"); err != nil {
+			t.Fatal(err)
+		}
+		if selected != "" || s.Selected != "2024-02-25" {
+			t.Fatal("unavailable chart activated a day")
+		}
+	}
+}
+
+func TestActivityHeatmapPaintMotionSettlesWithoutRebuilding(t *testing.T) {
+	var s mila.ActivityHeatmapState
+	s.Replace("2025-01-01", "2025-12-31", []mila.HeatmapDay{{Date: "2025-01-01", Value: 8}})
+	builds := 0
+	reduced, hidden := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Hidden(hidden).Children(func() {
+			mila.ActivityHeatmap(c, &s, mila.ActivityHeatmapOptions{Label: "Activity", ReduceMotion: reduced})
+		})
+	}, 850, 300)
+	_ = tt.Image()
+	before := builds
+	tt.Advance(150 * time.Millisecond)
+	_ = tt.Image()
+	if builds != before {
+		t.Fatal("painting rebuilt the view")
+	}
+	s.Replace("2024-01-01", "2024-12-31", []mila.HeatmapDay{{Date: "2024-02-29", Value: 12}})
+	tt.Frame()
+	tt.Advance(time.Second)
+	before = builds
+	tt.Advance(2 * time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("finite wave kept rebuilding")
+	}
+	reduced = true
+	tt.Frame()
+	_ = tt.Image()
+	before = builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("reduced motion kept rebuilding")
+	}
+	hidden = true
+	tt.Frame()
+	_ = tt.Image()
+	before = builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("hidden chart kept rebuilding")
+	}
+}
+
+func TestActivityHeatmapLegendToggleMetadataAndSnapshotIsolation(t *testing.T) {
+	var s mila.ActivityHeatmapState
+	s.Replace("2025-01-01", "2025-12-31", []mila.HeatmapDay{{Date: "2025-01-01", Value: 12}})
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ActivityHeatmap(c, &s, mila.ActivityHeatmapOptions{Label: "Activity", ShowLegend: true, Thresholds: [3]float64{3, 6, 10}})
+	}, 850, 300)
+	label := "突出色阶 4: > 10"
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	node, found := tt.Access(label)
+	if !found || !node.Checked {
+		t.Fatal("legend is not a native pressed toggle")
+	}
+	if s.Summary().Total != 12 || s.Selected != "" {
+		t.Fatal("legend changed authoritative data")
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	node, found = tt.Access(label)
+	if !found || node.Checked {
+		t.Fatal("legend did not toggle off")
+	}
+}
+
+func BenchmarkActivityHeatmapYear(b *testing.B) {
+	var s mila.ActivityHeatmapState
+	s.Replace("2024-01-01", "2024-12-31", nil)
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ActivityHeatmap(c, &s, mila.ActivityHeatmapOptions{Label: "Activity", ShowLegend: true, ReduceMotion: true})
+	}, 850, 300)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		tt.Frame()
+	}
+}
+
+func TestActivityHeatmapUnavailableIsDifferentFromKnownZero(t *testing.T) {
+	var s mila.ActivityHeatmapState
+	tt := ui.NewTester(func(c *ui.Context) { mila.ActivityHeatmap(c, &s, mila.ActivityHeatmapOptions{Label: "Activity"}) }, 390, 300)
+	if !tt.HasText("尚无活动数据") || tt.HasText("0") {
+		t.Fatal("unavailable data was presented as a zero total")
+	}
+	if err := s.Replace("2025-01-01", "2025-01-01", nil); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("尚无活动数据") {
+		t.Fatal("known zero date was presented as unavailable")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "2025-01-01 · 0"); !ok {
+		t.Fatal("known zero day is not readable")
+	}
+}

@@ -31,13 +31,16 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range notificationIDs {
 		routes = append(routes, "#components/"+id)
 	}
+	for _, id := range heatmapIDs {
+		routes = append(routes, "#components/"+id)
+	}
 	for _, id := range fileTreeIDs {
 		routes = append(routes, "#components/"+id)
 	}
 	for _, id := range badgeIDs {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "file-tree"} {
+	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "file-tree", "activity-heatmap"} {
 		routes = append(routes, "#components/module/"+slug)
 	}
 	for _, route := range routes {
