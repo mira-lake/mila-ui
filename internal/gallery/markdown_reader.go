@@ -49,6 +49,7 @@ type markdownReaderDemo struct {
 	Due, PausedAt                               time.Time
 	List                                        ui.ListState
 	code                                        exampleCodeCache[markdownReaderCodeKey]
+	surfaceTheme                                *ui.Theme
 }
 
 const markdownBasic = "# 阅读有自己的节奏\n\n在工作台里读一份说明，也值得有清楚的层次与舒服的留白。**重要的结论**靠字重表达，链接与代码各有自己的位置。\n\n## 先看结论\n\n保留原始内容，复用原生阅读与选择，再把它接入真实文档。\n\n### 下一步\n\n从一个完整组件开始，让它能被多个产品使用。\n"
@@ -69,7 +70,7 @@ var markdownPartial = []struct{ ID, Open, Closed string }{
 }
 
 func newMarkdownReaderDemo(i int) *markdownReaderDemo {
-	d := &markdownReaderDemo{Source: markdownBasic, Style: "mila", Mode: "auto", Body: "14", Choice: "emphasis", Reveal: "word", Done: true}
+	d := &markdownReaderDemo{Source: markdownBasic, Style: "mila", Mode: "auto", Body: "16", Choice: "emphasis", Reveal: "word", Done: true}
 	samples := []string{markdownBasic, markdownInline, markdownLists, markdownQuotes, markdownTables, markdownLinks, markdownCode, markdownLongCode, markdownCode, "# 原始文稿\r\n\r\n保留尾空格。  \r\n\t原有制表符\r\n\r\n```go\r\nvalue := 42\r\n```\r\n", "## 图片与透明回退\n\n![未提供图像字节时显示的替代文字](https://example.test/image.png)\n\n## 原始HTML\n\n<div data-example=\"raw\">原始 HTML 块按文本展示。</div>\n\n## 公式与图表源码\n\n\\[E = mc^2\\]\n\n```mermaid\nflowchart LR\n  Read --> Understand\n```\n\n本示例未配置图片加载器、公式或图表服务。\n"}
 	if i < len(samples) {
 		d.Source = samples[i]
@@ -162,9 +163,41 @@ func (d *markdownReaderDemo) advance(c *ui.Context, active bool) {
 }
 func (d *markdownReaderDemo) options(c *ui.Context, i int, active bool) mila.MarkdownReaderOptions {
 	body, _ := strconv.ParseFloat(d.Body, 32)
-	return mila.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: 340, BodySize: float32(body), Style: mila.CodeStyle(d.Style), ColorMode: mila.CodeColorMode(d.Mode), Controls: true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8, Streaming: i >= 12 && !d.Done, Paused: !active}
+	return mila.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: markdownReaderHeight(i), BodySize: float32(body), Style: mila.CodeStyle(d.Style), ColorMode: mila.CodeColorMode(d.Mode), Controls: true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8, Streaming: i >= 12 && !d.Done, Paused: !active}
 }
+
+// Short documents flow naturally. Long documents and replies keep a stable
+// viewport so appending content does not move the demo controls out of reach.
+func markdownReaderHeight(i int) float32 {
+	switch i {
+	case 4, 6, 8, 11:
+		return 340
+	case 9:
+		return 220
+	case 12, 14:
+		return 300
+	case 13:
+		return 200
+	default:
+		return 0
+	}
+}
+
 func renderMarkdownReader(c *ui.Context, i int, d *markdownReaderDemo, active bool) {
+	face := c.Theme()
+	if d.Mode == "light" || d.Mode == "dark" {
+		dark := d.Mode == "dark"
+		if d.surfaceTheme == nil || d.surfaceTheme.Dark != dark {
+			d.surfaceTheme = mila.Theme(dark)
+		}
+		face = d.surfaceTheme
+	}
+	ui.Themed(c, face).FillWidth().MinWidth(0).Padding(20).Radius(8).Children(func() {
+		renderMarkdownReaderBody(c, i, d, active)
+	})
+}
+
+func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, active bool) {
 	d.advance(c, active)
 	if i == 5 {
 		locale := c.Locale()
@@ -189,14 +222,14 @@ func renderMarkdownReader(c *ui.Context, i int, d *markdownReaderDemo, active bo
 				local.Paused = local.Paused || d.Raw
 				mila.MarkdownReader(c, &d.Reader, d.Source, local).Bind(&d.Handles[0])
 			})
-			ui.Column(c.Key("raw")).FillWidth().Hidden(!d.Raw).Children(func() { mila.RawBlock(c, d.Source, &d.SourceScroll, 340) })
+			ui.Column(c.Key("raw")).FillWidth().Hidden(!d.Raw).Children(func() { mila.RawBlock(c, d.Source, &d.SourceScroll, 260) })
 		})
 		return
 	}
 	if i == 15 {
 		ui.Column(c).FillWidth().Height(380).Selectable().Children(func() {
 			ui.List(c, &d.List, 3, func(j int) {
-				ui.Column(c).FillWidth().MinWidth(0).Padding(8, 0).Children(func() {
+				ui.Column(c).FillWidth().MinWidth(0).Padding(16, 0).Children(func() {
 					local := o
 					local.Height = 0
 					local.HideHeader = true
@@ -257,10 +290,13 @@ var sourceScroll ui.ScrollState
 showSource := false
 // In View:
 ui.Column(c.Key("rendered")).Hidden(showSource).Children(func() {
-    mila.MarkdownReader(c, &reader, originalSource, mila.MarkdownReaderOptions{Height:340, Paused:showSource, CopySource:true})
+    mila.MarkdownReader(c, &reader, originalSource, mila.MarkdownReaderOptions{
+        Title:"README.md", Height:220, BodySize:16,
+        Controls:true, Paused:showSource, CopySource:true,
+    })
 })
 ui.Column(c.Key("source")).Hidden(!showSource).Children(func() {
-    mila.RawBlock(c, originalSource, &sourceScroll, 340)
+    mila.RawBlock(c, originalSource, &sourceScroll, 260)
 })
 // Original-source export preserves CRLF/tabs/spaces. Native rendered selection
 // is independent and clears when hidden; returning requires selecting again.`
@@ -286,8 +322,10 @@ list.Key = func(i int) any { return messages[i].ID }
 ui.Column(c).Height(380).Selectable().Children(func() {
     ui.List(c, &list, len(messages), func(i int) {
         m := &messages[i]
-        mila.MarkdownReader(c, &readers[i], m.Source, mila.MarkdownReaderOptions{
-            Streaming:!m.Done, Paused:!active, HideHeader:true,
+        ui.Column(c).FillWidth().Padding(16, 0).Children(func() {
+            mila.MarkdownReader(c, &readers[i], m.Source, mila.MarkdownReaderOptions{
+                BodySize:16, Streaming:!m.Done, Paused:!active, HideHeader:true,
+            })
         })
     }).Grow(1)
 })
@@ -295,7 +333,9 @@ ui.Column(c).Height(380).Selectable().Children(func() {
 // Ctrl+C copies rendered selections, not exact original Markdown.`
 		}
 		streaming := "false"
+		title := "README.md"
 		if i >= 12 {
+			title = "reply.md"
 			streaming = "!message.Done"
 			extra += `// The host appends to the SAME message's source and dispatches on its window.
 // Use the same key for Stream → completed View; no parser/state reset.
@@ -304,11 +344,11 @@ ui.Column(c).Height(380).Selectable().Children(func() {
 		}
 		out := intro + extra + fmt.Sprintf(`// In View; original source is never formatted or rewritten:
 view := mila.MarkdownReader(c.Key("original-document"), &reader, %s, mila.MarkdownReaderOptions{
-    Title:"README.md", Height:340, Controls:true, CopySource:true, CopyCode:%t,
+    Title:%q, Height:%g, Controls:true, CopySource:true, CopyCode:%t,
     BodySize:%s, Style:mila.%s, ColorMode:mila.%s,
     Streaming:%s, Paused:!active,
 })
-_ = view // Current-build native element, not persistent app state.`, source, i == 6 || i == 7 || i == 8, d.Body, codeStyleConstant(mila.CodeStyle(d.Style)), codeColorConstant(mila.CodeColorMode(d.Mode)), streaming)
+_ = view // Current-build native element, not persistent app state.`, source, title, markdownReaderHeight(i), i == 6 || i == 7 || i == 8, d.Body, codeStyleConstant(mila.CodeStyle(d.Style)), codeColorConstant(mila.CodeColorMode(d.Mode)), streaming)
 		if i >= 12 {
 			out += "\nif message.Done && markdown.Revealed(view) { showDeliveredMetadata(c) }\n// Do not equate parser/reveal completion with saved or executed business work."
 		}
@@ -328,8 +368,12 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 		active = s.Mode == "module"
 	}
 	return []documentSection{{ID: "usage", Title: markdownCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
+		available := width - 2
+		if !module {
+			available -= 2 * documentExampleInset
+		}
 		o := documentExampleOptions{ID: "usage", Label: markdownCopy(c.Locale(), "Usage"), Code: markdownReaderUsage(i, d), Preview: func() {
-			ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderMarkdownReader(c, i, d, active) })
+			ui.Column(c).Width(min(float32(760), max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).Children(func() { renderMarkdownReader(c, i, d, active) })
 		}}
 		if i == 8 || i == 11 || i >= 12 {
 			o.Settings = func() {

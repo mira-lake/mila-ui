@@ -67,7 +67,7 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 		s.Native.Reveal = &markdownStillReveal
 	}
 	defer func() { s.Native.Reveal = reveal }()
-	root := ui.Themed(c, s.face).FillWidth().MinWidth(0)
+	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent)
 	if o.ColorMode == CodeColorLight || o.ColorMode == CodeColorDark {
 		root.Background(s.face.Background).Radius(8)
 	}
@@ -100,10 +100,10 @@ var markdownStillReveal = markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 
 func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) {
 	t, now, services := c.Theme(), c.Now(), c.Services()
-	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(32).Padding(0, 0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(32).Padding(0, 0, 16).Gap(6).AlignItems(ui.Center).Children(func() {
 		if o.Title != "" {
 			ui.Icon(c, icons.FileText()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-			ui.Text(c, o.Title).FontSize(FontBody).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Title)
+			ui.Text(c, o.Title).FontSize(FontCaption).FontWeight(500).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Title)
 		} else {
 			ui.Spacer(c)
 		}
