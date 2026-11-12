@@ -1,0 +1,241 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func saveEditorImage(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	dir := os.Getenv("MILA_CODE_EDITOR_EVIDENCE")
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = png.Encode(f, tt.Image())
+	f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func focusGalleryEditor(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	a, ok := tt.AccessByRole(ui.RoleTextField, label)
+	if !ok {
+		t.Fatalf("missing native editor %q", label)
+	}
+	tt.Press(a.Bounds.X+80, a.Bounds.Y+20)
+	tt.Release(a.Bounds.X+80, a.Bounds.Y+20)
+}
+func TestCodeEditorGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
+	for index, id := range codeEditorIDs {
+		code := fmt.Sprintf("CodeEditor-%02d", index+1)
+		entry, ok := LookupCatalogCode(code)
+		if !ok || entry.ID != id || entry.NavigationModule != "代码编辑器" || entry.NavigationGroup != "专业组件" {
+			t.Fatalf("invalid code editor registration: %+v", entry)
+		}
+		for _, width := range []int{390, 1440} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly, s.Dark = true, dark
+					s.RestoreBrowserLocation("#components/" + code)
+					tt := ui.NewTester(s.View, width, 1050)
+					if !tt.HasText(code) {
+						t.Fatal("missing stable editor identity")
+					}
+					// Target the editor rather than the wide shell's search input.
+					d := s.CodeEditors.Forms[index]
+					label := codeBlockFilename(d.Language)
+					switch index {
+					case 7:
+						label = "playground.go"
+					case 8, 10:
+						label = "main.go"
+					case 9:
+						label = "shared-1.go"
+					}
+					body, ok := tt.AccessByRole(ui.RoleTextField, label)
+					if !ok || body.Bounds.W < 100 || body.Bounds.X < 0 || body.Bounds.X+body.Bounds.W > float32(width)+1 {
+						t.Fatalf("unreachable native editor: %+v", body)
+					}
+					saveEditorImage(t, tt, fmt.Sprintf("%s-%d-dark-%t", code, width, dark))
+				})
+			}
+		}
+	}
+}
+func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
+	d := newCodeEditorDemo(5)
+	tt := ui.NewTester(func(c *ui.Context) { renderCodeEditor(c, 5, d) }, 620, 480)
+	// Native command through the same state is also used by the demo settings.
+	focusGalleryEditor(t, tt, "report.tsx")
+	d.Views[0].Select(15, 19)
+	d.Views[0].Run(editor.SelectAllMatches)
+	tt.Frame()
+	tt.Type("value")
+	if strings.Count(d.Views[0].Buffer.String(), "value") != 3 {
+		t.Fatal("native multi-cursor edit did not update all occurrences")
+	}
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-09")
+	tt = ui.NewTester(s.View, 1440, 1000)
+	d = s.CodeEditors.Forms[8]
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("original draft")
+	if err := tt.Click("config.json"); err != nil {
+		t.Fatal(err)
+	}
+	focusGalleryEditor(t, tt, "config.json")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("config draft")
+	tt.Click("main.go")
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if d.Views[0].Buffer.String() != codeBlockSamples["go"] || d.Views[1].Buffer.String() != "config draft" {
+		t.Fatal("tab switch lost independent native undo")
+	}
+	s.RestoreBrowserLocation("#components/FileTree-01")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/CodeEditor-09")
+	tt.Frame()
+	if d != s.CodeEditors.Forms[8] || !d.Views[0].Buffer.CanRedo() {
+		t.Fatal("hidden route discarded original document history")
+	}
+}
+func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
+	d := newCodeEditorDemo(10)
+	tt := ui.NewTester(func(c *ui.Context) { renderCodeEditor(c, 10, d) }, 620, 480)
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("submitted\n")
+	tt.Click("保存编辑内容")
+	if d.Pending == nil {
+		t.Fatal("save action did not freeze an original file request")
+	}
+	frozen := d.Pending.Token
+	tt.Type("newer")
+	tt.Advance(time.Second)
+	if d.Document.Disk.Text != frozen.Text || !strings.Contains(frozen.Text, "\r\n") || !d.Document.Dirty() || !d.Views[0].Buffer.CanUndo() {
+		t.Fatal("receipt replaced newer typing, undo, or CRLF original")
+	}
+	d.Outcome = "failed"
+	tt.Click("保存编辑内容")
+	tt.Advance(time.Second)
+	if d.Document.Feedback != mila.SaveFailed || !d.Document.Dirty() {
+		t.Fatal("failed save discarded current draft")
+	}
+	d.Outcome = "unknown"
+	tt.Click("保存编辑内容")
+	tt.Advance(time.Second)
+	token, ok := d.Document.PendingSave()
+	if !ok {
+		t.Fatal("unknown receipt discarded original pending request")
+	}
+	tt.Key(ui.Ctrl, ui.KeyS)
+	if d.Pending != nil {
+		t.Fatal("unknown request was resent")
+	}
+	// Explicitly reconcile the frozen request; newer typing must remain.
+	tt.Type("later")
+	if !d.Document.ApplySave(token, mila.FileSaveReply{State: mila.Confirmed, Version: "reconciled"}) || !d.Document.Dirty() || d.Views[0].Buffer.String() == strings.ReplaceAll(token.Text, "\r\n", "\n") {
+		t.Fatal("original reconciliation overwrote newer current draft")
+	}
+	saveEditorImage(t, tt, "save-reconciled-newer-draft")
+}
+func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
+	d := newCodeEditorDemo(12)
+	tt := ui.NewTester(func(c *ui.Context) { renderCodeEditor(c, 12, d) }, 620, 480)
+	focusGalleryEditor(t, tt, "greet.go")
+	d.Views[0].Select(0, 0)
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeySpace)
+	if !tt.HasText("Println") {
+		t.Fatal("host completion items did not reach native menu")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !strings.HasPrefix(d.Views[0].Buffer.String(), "Println") {
+		t.Fatal("native completion did not insert the host candidate")
+	}
+	saveEditorImage(t, tt, "host-completion-inserted")
+	d = newCodeEditorDemo(11)
+	tt = ui.NewTester(func(c *ui.Context) { renderCodeEditor(c, 11, d) }, 620, 480)
+	focusGalleryEditor(t, tt, "report.tsx")
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Type(" // edited")
+	if !strings.HasSuffix(d.Views[0].Buffer.String(), " // edited") || !d.Views[0].Buffer.CanUndo() {
+		t.Fatal("large native editor truncated final-line editing")
+	}
+	saveEditorImage(t, tt, "large-editor-end")
+}
+func TestCodeEditorUsageTracksSettingsAndCache(t *testing.T) {
+	d := newCodeEditorDemo(7)
+	first := codeEditorUsage(7, d)
+	d.Style, d.ColorMode = "catppuccin", "dark"
+	d.Views[0].SoftWrap = true
+	after := codeEditorUsage(7, d)
+	if first == after || !strings.Contains(after, "CodeStyleCatppuccin") || !strings.Contains(after, "CodeColorDark") || !strings.Contains(after, "SoftWrap: true") || codeEditorUsage(7, d) != after {
+		t.Fatal("usage cache failed to follow visible settings")
+	}
+}
+
+func TestCodeEditorNativePanelsAndModule(t *testing.T) {
+	d := newCodeEditorDemo(4)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(true))
+		renderCodeEditor(c, 4, d)
+	}, 300, 480)
+	if err := tt.Click("查找与替换"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("hello")
+	if err := tt.Click("替换内容"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("你好")
+	saveEditorImage(t, tt, "narrow-native-replace-panel")
+	tt.Key(0, ui.KeyEscape)
+	tt.Click("跳转到行")
+	tt.Type("4")
+	saveEditorImage(t, tt, "narrow-native-go-to-line")
+	tt.Key(0, ui.KeyEnter)
+	d.Views[0].Fold(2)
+	tt.Frame()
+	saveEditorImage(t, tt, "narrow-native-folded")
+	// Reusing the same native state under a different code palette retains its draft.
+	d.Style, d.ColorMode = "catppuccin", "light"
+	tt.Frame()
+	saveEditorImage(t, tt, "narrow-native-local-light-palette")
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/code-editor")
+	tt = ui.NewTester(s.View, 1440, 1050)
+	if d := s.moduleDocumentState(s.Browser.Module); d.Scroll.Y != 0 {
+		t.Fatalf("document tabs scrolled the module past its first form: %v", d.Scroll.Y)
+	}
+	if !tt.HasText("Basic Code Editor") || tt.HasText("演示设置") || tt.HasText("组件合同") {
+		t.Fatal("editor module is missing its pure-style showcase")
+	}
+	saveEditorImage(t, tt, "module-code-editor")
+}

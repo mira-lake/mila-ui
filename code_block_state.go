@@ -23,9 +23,7 @@ type CodeBlockState struct {
 	revision, copiedRevision     uint64
 	copiedAt                     time.Time
 	language                     string
-	themeKey                     codeThemeKey
-	theme                        *editor.Theme
-	face                         *ui.Theme
+	appearance                   codeAppearanceState
 	highlights                   []CodeLineRange
 	highlightLines               int
 	highlightColor               ui.Color
@@ -65,7 +63,7 @@ func (s *CodeBlockState) SetSource(source string) {
 			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
 			NoScrollPastEnd: true, KeepScrollbars: true, Whitespace: editor.WhitespaceNone,
 			Font: ui.Font{Family: "monospace", Size: 13}, LineHeight: 1.5,
-			RenderFindBar: codeBlockFindBar}
+			RenderFindBar: codeFindBar}
 	} else {
 		s.view.Buffer.Reset(source)
 	}

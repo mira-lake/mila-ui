@@ -3,6 +3,8 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/code-editor.md": `// Retain editor.State and Buffer outside View; preserve stable object identity.
+mila.CodeEditor(c, &view, mila.CodeEditorOptions{Title: "main.go", Controls: true})`,
 	"docs/code-block.md": `// Retain state per original object and window.
 state := mila.CodeBlockState{LineNumbers: true}
 // In View, with a stable key:

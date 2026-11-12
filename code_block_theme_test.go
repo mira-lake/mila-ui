@@ -39,12 +39,12 @@ func TestCodeBlockPresetModesPreserveReadingAndScope(t *testing.T) {
 					if mode == CodeColorDark {
 						wantDark = true
 					}
-					if s.face.Dark != wantDark || s.view.Buffer != buffer || s.SelectedSource() != selected || s.view.ScrollY() <= 0 {
+					if s.appearance.face.Dark != wantDark || s.view.Buffer != buffer || s.SelectedSource() != selected || s.view.ScrollY() <= 0 {
 						t.Fatal("theme adoption lost native reading state or resolved wrong appearance")
 					}
-					firstFace, firstSyntax := s.face, s.view.Theme
+					firstFace, firstSyntax := s.appearance.face, s.view.Theme
 					tt.Frame()
-					if s.face != firstFace || s.view.Theme != firstSyntax {
+					if s.appearance.face != firstFace || s.view.Theme != firstSyntax {
 						t.Fatal("unchanged palette was rebuilt")
 					}
 					// Native query opens under the code block's theme, then returns focus.
@@ -92,7 +92,7 @@ func TestCodeBlockNativeCustomThemeScopesChrome(t *testing.T) {
 		c.SetTheme(Theme(false))
 		CodeBlock(c, &s, "let value = 42;", CodeBlockOptions{Title: "custom.ts", Language: "typescript", Theme: custom, Controls: true})
 	}, 420, 300)
-	if !s.face.Dark || s.face.Background != custom.Background || s.face.Text != custom.Text || s.view.Theme != custom {
+	if !s.appearance.face.Dark || s.appearance.face.Background != custom.Background || s.appearance.face.Text != custom.Text || s.view.Theme != custom {
 		t.Fatal("custom dark palette kept light window chrome or mutated caller theme")
 	}
 	tt.Click("查找代码")
@@ -104,7 +104,7 @@ func TestCodeBlockNativeCustomThemeScopesChrome(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	custom.Text = ui.Hex("#eeeeee")
 	tt.Frame()
-	if s.face.Text != custom.Text {
+	if s.appearance.face.Text != custom.Text {
 		t.Fatal("in-place native theme update did not reach chrome")
 	}
 }
@@ -117,7 +117,7 @@ func TestCodeBlockUnknownStyleAndPartialNativeTheme(t *testing.T) {
 		CodeBlock(c, &s, "plain", CodeBlockOptions{Theme: custom, Style: "unknown", ColorMode: "unknown"})
 	}, 400, 220)
 	tt.Frame()
-	if s.face.Background != Colors(false).Inset || s.face.Dark || s.view.Theme != custom {
+	if s.appearance.face.Background != Colors(false).Inset || s.appearance.face.Dark || s.view.Theme != custom {
 		t.Fatal("unknown preset or partial native palette lost fallback")
 	}
 }
@@ -161,7 +161,7 @@ func TestCodeBlockPaletteKeepsHostMetrics(t *testing.T) {
 		c.SetTheme(parent)
 		CodeBlock(c, &s, "plain", CodeBlockOptions{Style: CodeStyleClassic, ColorMode: CodeColorDark})
 	}, 400, 220)
-	if s.face.Font != parent.Font || s.face.FontSize != parent.FontSize || s.face.Spacing != parent.Spacing || s.face.Radius != parent.Radius || s.face.FocusRingWidth != parent.FocusRingWidth || s.face.FocusRingOffset != parent.FocusRingOffset || s.face.ScrollbarWidth != parent.ScrollbarWidth {
+	if s.appearance.face.Font != parent.Font || s.appearance.face.FontSize != parent.FontSize || s.appearance.face.Spacing != parent.Spacing || s.appearance.face.Radius != parent.Radius || s.appearance.face.FocusRingWidth != parent.FocusRingWidth || s.appearance.face.FocusRingOffset != parent.FocusRingOffset || s.appearance.face.ScrollbarWidth != parent.ScrollbarWidth {
 		t.Fatal("local appearance replaced host metrics")
 	}
 }

@@ -15,7 +15,7 @@ const (
 	CodeStyleCatppuccin CodeStyle = "catppuccin"
 )
 
-// CodeColorMode chooses the appearance of one code block, without changing
+// CodeColorMode chooses the appearance of one code surface, without changing
 // its window. Empty and unknown values follow the enclosing UI theme.
 type CodeColorMode string
 
@@ -135,14 +135,21 @@ type codeThemeKey struct {
 	custom [5]ui.Color
 }
 
-func (s *CodeBlockState) codeAppearance(parent *ui.Theme, o CodeBlockOptions) (*ui.Theme, *editor.Theme) {
-	key := codeThemeKey{window: *parent, style: resolvedCodeStyle(o.Style), mode: o.ColorMode}
-	if o.Theme != nil {
-		key.custom = [5]ui.Color{o.Theme.Background, o.Theme.Text, o.Theme.LineNumber, o.Theme.Cursor, o.Theme.Selection}
+// codeAppearanceState caches one reading/editing surface's complete local palette.
+type codeAppearanceState struct {
+	themeKey codeThemeKey
+	face     *ui.Theme
+	theme    *editor.Theme
+}
+
+func (s *codeAppearanceState) resolve(parent *ui.Theme, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (*ui.Theme, *editor.Theme) {
+	key := codeThemeKey{window: *parent, style: resolvedCodeStyle(style), mode: mode}
+	if custom != nil {
+		key.custom = [5]ui.Color{custom.Background, custom.Text, custom.LineNumber, custom.Cursor, custom.Selection}
 	}
 	if s.theme == nil || s.themeKey != key {
 		dark := parent.Dark
-		switch o.ColorMode {
+		switch mode {
 		case CodeColorLight:
 			dark = false
 		case CodeColorDark:
@@ -158,13 +165,13 @@ func (s *CodeBlockState) codeAppearance(parent *ui.Theme, o CodeBlockOptions) (*
 				*field = key.custom[i]
 			}
 		}
-		if o.Theme != nil {
+		if custom != nil {
 			face.Focus = face.Accent
 		}
 		s.themeKey, s.face, s.theme = key, face, CodeThemeFor(face, key.style)
 	}
-	if o.Theme != nil {
-		return s.face, o.Theme
+	if custom != nil {
+		return s.face, custom
 	}
 	return s.face, s.theme
 }

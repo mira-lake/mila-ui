@@ -46,6 +46,8 @@ type tabsLocal struct {
 	shownID         string
 	index           int
 	selected        ui.Handle
+	strip           ui.ScrollState
+	reveal          bool
 	focusAfterClose bool
 }
 
@@ -78,7 +80,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 		c.Key("strip")
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(SpaceMicro).Border(1, c.Theme().Border).BorderWidth(0, 0, 1, 0).Children(func() {
 			c.Key("scroll")
-			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Children(func() {
+			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&local.strip).Children(func() {
 				c.Key("list")
 				tabs := ui.TabsBase(c, &index, len(items))
 				label := o.Label
@@ -151,7 +153,28 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 		elements[selected].Bind(&local.selected)
 	}
 	if selected >= 0 && (local.shownID != *selectedID || previousIndex != selected) {
-		elements[selected].ScrollIntoView()
+		// Wait for committed geometry, then reveal only inside this strip.
+		// ScrollIntoView would also move an enclosing page on first mount.
+		local.reveal = true
+		c.After(0)
+	} else if local.reveal && selected >= 0 {
+		viewport, tab := local.strip.Bounds(c), local.selected.Bounds(c)
+		if viewport.W > 0 && tab.W > 0 {
+			delta := float32(0)
+			if tab.X < viewport.X {
+				delta = tab.X - viewport.X
+			} else if tab.X+tab.W > viewport.X+viewport.W {
+				delta = tab.X + tab.W - viewport.X - viewport.W
+			}
+			if c.Direction() == ui.RightToLeft {
+				delta = -delta
+			}
+			local.strip.X += delta
+			local.reveal = false
+			if delta != 0 {
+				c.After(0)
+			}
+		}
 	}
 	local.shownID = *selectedID
 	if local.focusAfterClose {

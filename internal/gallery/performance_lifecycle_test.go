@@ -34,13 +34,16 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range fileTreeIDs {
 		routes = append(routes, "#components/"+id)
 	}
+	for _, id := range codeEditorIDs {
+		routes = append(routes, "#components/"+id)
+	}
 	for _, id := range codeBlockIDs {
 		routes = append(routes, "#components/"+id)
 	}
 	for _, id := range badgeIDs {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "file-tree", "code-display"} {
+	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "file-tree", "code-display", "code-editor"} {
 		routes = append(routes, "#components/module/"+slug)
 	}
 	for _, route := range routes {
@@ -51,6 +54,12 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			s.RestoreBrowserLocation(route)
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+			if route == "#components?q=保持" {
+				// This search starts with an intentionally busy loading preview.
+				// Freeze its paint animation for this idle assertion; normal
+				// paint-only and offscreen behavior has a separate probe below.
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+			}
 			tt.Advance(time.Second)
 			before := builds
 			tt.Advance(2 * time.Second)
@@ -68,6 +77,33 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 				t.Fatal("hidden detail keeps rebuilding the catalog")
 			}
 		})
+	}
+}
+
+func TestCatalogVisibleLoadingPaintsWithoutRebuildAndStopsOffscreen(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=保持")
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+	loading, ok := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "buttonFamilyPreview10"))
+	if !ok || !loading.Busy || loading.Bounds.Y < 0 || loading.Bounds.Y > 900 {
+		t.Fatal("loading preview must actually be active and visible")
+	}
+	tt.Advance(time.Second)
+	before := builds
+	tt.Advance(2 * time.Second)
+	if builds != before || !tt.FramePending() {
+		t.Fatal("visible loading must paint without rebuilding")
+	}
+	s.Browser.CatalogScroll.Y = s.Browser.CatalogScroll.MaxY
+	tt.Frame()
+	tt.Advance(time.Second)
+	before = builds
+	tt.Advance(2 * time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("offscreen loading must stop drawing")
 	}
 }
 

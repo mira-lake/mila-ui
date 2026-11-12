@@ -9733,3 +9733,375 @@ func CodeBlockModeDark() string { return In(i18n.Locale()).CodeBlockModeDark() }
 func (msgs Messages) CodeBlockModeDark() string {
 	return Catalog.Format(msgs.locale, "codeBlockModeDark", nil)
 }
+
+// CatalogCodeEditorBasicName returns a localized message.
+func CatalogCodeEditorBasicName() string { return In(i18n.Locale()).CatalogCodeEditorBasicName() }
+
+// CatalogCodeEditorBasicName returns a localized message.
+func (msgs Messages) CatalogCodeEditorBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_basic_name", nil)
+}
+
+// CatalogCodeEditorBasicPurpose returns a localized message.
+func CatalogCodeEditorBasicPurpose() string { return In(i18n.Locale()).CatalogCodeEditorBasicPurpose() }
+
+// CatalogCodeEditorBasicPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_basic_purpose", nil)
+}
+
+// CatalogCodeEditorReadonlyName returns a localized message.
+func CatalogCodeEditorReadonlyName() string { return In(i18n.Locale()).CatalogCodeEditorReadonlyName() }
+
+// CatalogCodeEditorReadonlyName returns a localized message.
+func (msgs Messages) CatalogCodeEditorReadonlyName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_readonly_name", nil)
+}
+
+// CatalogCodeEditorReadonlyPurpose returns a localized message.
+func CatalogCodeEditorReadonlyPurpose() string {
+	return In(i18n.Locale()).CatalogCodeEditorReadonlyPurpose()
+}
+
+// CatalogCodeEditorReadonlyPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorReadonlyPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_readonly_purpose", nil)
+}
+
+// CatalogCodeEditorWrapName returns a localized message.
+func CatalogCodeEditorWrapName() string { return In(i18n.Locale()).CatalogCodeEditorWrapName() }
+
+// CatalogCodeEditorWrapName returns a localized message.
+func (msgs Messages) CatalogCodeEditorWrapName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_wrap_name", nil)
+}
+
+// CatalogCodeEditorWrapPurpose returns a localized message.
+func CatalogCodeEditorWrapPurpose() string { return In(i18n.Locale()).CatalogCodeEditorWrapPurpose() }
+
+// CatalogCodeEditorWrapPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorWrapPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_wrap_purpose", nil)
+}
+
+// CatalogCodeEditorGutterName returns a localized message.
+func CatalogCodeEditorGutterName() string { return In(i18n.Locale()).CatalogCodeEditorGutterName() }
+
+// CatalogCodeEditorGutterName returns a localized message.
+func (msgs Messages) CatalogCodeEditorGutterName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_gutter_name", nil)
+}
+
+// CatalogCodeEditorGutterPurpose returns a localized message.
+func CatalogCodeEditorGutterPurpose() string {
+	return In(i18n.Locale()).CatalogCodeEditorGutterPurpose()
+}
+
+// CatalogCodeEditorGutterPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorGutterPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_gutter_purpose", nil)
+}
+
+// CatalogCodeEditorFindName returns a localized message.
+func CatalogCodeEditorFindName() string { return In(i18n.Locale()).CatalogCodeEditorFindName() }
+
+// CatalogCodeEditorFindName returns a localized message.
+func (msgs Messages) CatalogCodeEditorFindName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_find_name", nil)
+}
+
+// CatalogCodeEditorFindPurpose returns a localized message.
+func CatalogCodeEditorFindPurpose() string { return In(i18n.Locale()).CatalogCodeEditorFindPurpose() }
+
+// CatalogCodeEditorFindPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorFindPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_find_purpose", nil)
+}
+
+// CatalogCodeEditorCursorsName returns a localized message.
+func CatalogCodeEditorCursorsName() string { return In(i18n.Locale()).CatalogCodeEditorCursorsName() }
+
+// CatalogCodeEditorCursorsName returns a localized message.
+func (msgs Messages) CatalogCodeEditorCursorsName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_cursors_name", nil)
+}
+
+// CatalogCodeEditorCursorsPurpose returns a localized message.
+func CatalogCodeEditorCursorsPurpose() string {
+	return In(i18n.Locale()).CatalogCodeEditorCursorsPurpose()
+}
+
+// CatalogCodeEditorCursorsPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorCursorsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_cursors_purpose", nil)
+}
+
+// CatalogCodeEditorFoldingName returns a localized message.
+func CatalogCodeEditorFoldingName() string { return In(i18n.Locale()).CatalogCodeEditorFoldingName() }
+
+// CatalogCodeEditorFoldingName returns a localized message.
+func (msgs Messages) CatalogCodeEditorFoldingName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_folding_name", nil)
+}
+
+// CatalogCodeEditorFoldingPurpose returns a localized message.
+func CatalogCodeEditorFoldingPurpose() string {
+	return In(i18n.Locale()).CatalogCodeEditorFoldingPurpose()
+}
+
+// CatalogCodeEditorFoldingPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorFoldingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_folding_purpose", nil)
+}
+
+// CatalogCodeEditorThemesName returns a localized message.
+func CatalogCodeEditorThemesName() string { return In(i18n.Locale()).CatalogCodeEditorThemesName() }
+
+// CatalogCodeEditorThemesName returns a localized message.
+func (msgs Messages) CatalogCodeEditorThemesName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_themes_name", nil)
+}
+
+// CatalogCodeEditorThemesPurpose returns a localized message.
+func CatalogCodeEditorThemesPurpose() string {
+	return In(i18n.Locale()).CatalogCodeEditorThemesPurpose()
+}
+
+// CatalogCodeEditorThemesPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorThemesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_themes_purpose", nil)
+}
+
+// CatalogCodeEditorDocumentsName returns a localized message.
+func CatalogCodeEditorDocumentsName() string {
+	return In(i18n.Locale()).CatalogCodeEditorDocumentsName()
+}
+
+// CatalogCodeEditorDocumentsName returns a localized message.
+func (msgs Messages) CatalogCodeEditorDocumentsName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_documents_name", nil)
+}
+
+// CatalogCodeEditorDocumentsPurpose returns a localized message.
+func CatalogCodeEditorDocumentsPurpose() string {
+	return In(i18n.Locale()).CatalogCodeEditorDocumentsPurpose()
+}
+
+// CatalogCodeEditorDocumentsPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorDocumentsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_documents_purpose", nil)
+}
+
+// CatalogCodeEditorSharedName returns a localized message.
+func CatalogCodeEditorSharedName() string { return In(i18n.Locale()).CatalogCodeEditorSharedName() }
+
+// CatalogCodeEditorSharedName returns a localized message.
+func (msgs Messages) CatalogCodeEditorSharedName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_shared_name", nil)
+}
+
+// CatalogCodeEditorSharedPurpose returns a localized message.
+func CatalogCodeEditorSharedPurpose() string {
+	return In(i18n.Locale()).CatalogCodeEditorSharedPurpose()
+}
+
+// CatalogCodeEditorSharedPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorSharedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_shared_purpose", nil)
+}
+
+// CatalogCodeEditorSaveName returns a localized message.
+func CatalogCodeEditorSaveName() string { return In(i18n.Locale()).CatalogCodeEditorSaveName() }
+
+// CatalogCodeEditorSaveName returns a localized message.
+func (msgs Messages) CatalogCodeEditorSaveName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_save_name", nil)
+}
+
+// CatalogCodeEditorSavePurpose returns a localized message.
+func CatalogCodeEditorSavePurpose() string { return In(i18n.Locale()).CatalogCodeEditorSavePurpose() }
+
+// CatalogCodeEditorSavePurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorSavePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_save_purpose", nil)
+}
+
+// CatalogCodeEditorLargeName returns a localized message.
+func CatalogCodeEditorLargeName() string { return In(i18n.Locale()).CatalogCodeEditorLargeName() }
+
+// CatalogCodeEditorLargeName returns a localized message.
+func (msgs Messages) CatalogCodeEditorLargeName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_large_name", nil)
+}
+
+// CatalogCodeEditorLargePurpose returns a localized message.
+func CatalogCodeEditorLargePurpose() string { return In(i18n.Locale()).CatalogCodeEditorLargePurpose() }
+
+// CatalogCodeEditorLargePurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorLargePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_large_purpose", nil)
+}
+
+// CatalogCodeEditorServicesName returns a localized message.
+func CatalogCodeEditorServicesName() string { return In(i18n.Locale()).CatalogCodeEditorServicesName() }
+
+// CatalogCodeEditorServicesName returns a localized message.
+func (msgs Messages) CatalogCodeEditorServicesName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_services_name", nil)
+}
+
+// CatalogCodeEditorServicesPurpose returns a localized message.
+func CatalogCodeEditorServicesPurpose() string {
+	return In(i18n.Locale()).CatalogCodeEditorServicesPurpose()
+}
+
+// CatalogCodeEditorServicesPurpose returns a localized message.
+func (msgs Messages) CatalogCodeEditorServicesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_editor_services_purpose", nil)
+}
+
+// CodeEditorUsage returns a localized message.
+func CodeEditorUsage() string { return In(i18n.Locale()).CodeEditorUsage() }
+
+// CodeEditorUsage returns a localized message.
+func (msgs Messages) CodeEditorUsage() string {
+	return Catalog.Format(msgs.locale, "codeEditorUsage", nil)
+}
+
+// CodeEditorDocuments returns a localized message.
+func CodeEditorDocuments() string { return In(i18n.Locale()).CodeEditorDocuments() }
+
+// CodeEditorDocuments returns a localized message.
+func (msgs Messages) CodeEditorDocuments() string {
+	return Catalog.Format(msgs.locale, "codeEditorDocuments", nil)
+}
+
+// CodeEditorReadOnly returns a localized message.
+func CodeEditorReadOnly() string { return In(i18n.Locale()).CodeEditorReadOnly() }
+
+// CodeEditorReadOnly returns a localized message.
+func (msgs Messages) CodeEditorReadOnly() string {
+	return Catalog.Format(msgs.locale, "codeEditorReadOnly", nil)
+}
+
+// CodeEditorSelectAllMatches returns a localized message.
+func CodeEditorSelectAllMatches() string { return In(i18n.Locale()).CodeEditorSelectAllMatches() }
+
+// CodeEditorSelectAllMatches returns a localized message.
+func (msgs Messages) CodeEditorSelectAllMatches() string {
+	return Catalog.Format(msgs.locale, "codeEditorSelectAllMatches", nil)
+}
+
+// CodeEditorFoldGreet returns a localized message.
+func CodeEditorFoldGreet() string { return In(i18n.Locale()).CodeEditorFoldGreet() }
+
+// CodeEditorFoldGreet returns a localized message.
+func (msgs Messages) CodeEditorFoldGreet() string {
+	return Catalog.Format(msgs.locale, "codeEditorFoldGreet", nil)
+}
+
+// CodeEditorSuccess returns a localized message.
+func CodeEditorSuccess() string { return In(i18n.Locale()).CodeEditorSuccess() }
+
+// CodeEditorSuccess returns a localized message.
+func (msgs Messages) CodeEditorSuccess() string {
+	return Catalog.Format(msgs.locale, "codeEditorSuccess", nil)
+}
+
+// CodeEditorFailed returns a localized message.
+func CodeEditorFailed() string { return In(i18n.Locale()).CodeEditorFailed() }
+
+// CodeEditorFailed returns a localized message.
+func (msgs Messages) CodeEditorFailed() string {
+	return Catalog.Format(msgs.locale, "codeEditorFailed", nil)
+}
+
+// CodeEditorUnknown returns a localized message.
+func CodeEditorUnknown() string { return In(i18n.Locale()).CodeEditorUnknown() }
+
+// CodeEditorUnknown returns a localized message.
+func (msgs Messages) CodeEditorUnknown() string {
+	return Catalog.Format(msgs.locale, "codeEditorUnknown", nil)
+}
+
+// CodeEditorOutcome returns a localized message.
+func CodeEditorOutcome() string { return In(i18n.Locale()).CodeEditorOutcome() }
+
+// CodeEditorOutcome returns a localized message.
+func (msgs Messages) CodeEditorOutcome() string {
+	return Catalog.Format(msgs.locale, "codeEditorOutcome", nil)
+}
+
+// CodeEditorReconcile returns a localized message.
+func CodeEditorReconcile() string { return In(i18n.Locale()).CodeEditorReconcile() }
+
+// CodeEditorReconcile returns a localized message.
+func (msgs Messages) CodeEditorReconcile() string {
+	return Catalog.Format(msgs.locale, "codeEditorReconcile", nil)
+}
+
+// CodeEditorCompletion returns a localized message.
+func CodeEditorCompletion() string { return In(i18n.Locale()).CodeEditorCompletion() }
+
+// CodeEditorCompletion returns a localized message.
+func (msgs Messages) CodeEditorCompletion() string {
+	return Catalog.Format(msgs.locale, "codeEditorCompletion", nil)
+}
+
+// CodeEditorSavedSimulation returns a localized message.
+func CodeEditorSavedSimulation() string { return In(i18n.Locale()).CodeEditorSavedSimulation() }
+
+// CodeEditorSavedSimulation returns a localized message.
+func (msgs Messages) CodeEditorSavedSimulation() string {
+	return Catalog.Format(msgs.locale, "codeEditorSavedSimulation", nil)
+}
+
+// CodeEditorFailureSimulation returns a localized message.
+func CodeEditorFailureSimulation() string { return In(i18n.Locale()).CodeEditorFailureSimulation() }
+
+// CodeEditorFailureSimulation returns a localized message.
+func (msgs Messages) CodeEditorFailureSimulation() string {
+	return Catalog.Format(msgs.locale, "codeEditorFailureSimulation", nil)
+}
+
+// CodeEditorUnknownSimulation returns a localized message.
+func CodeEditorUnknownSimulation() string { return In(i18n.Locale()).CodeEditorUnknownSimulation() }
+
+// CodeEditorUnknownSimulation returns a localized message.
+func (msgs Messages) CodeEditorUnknownSimulation() string {
+	return Catalog.Format(msgs.locale, "codeEditorUnknownSimulation", nil)
+}
+
+// CodeEditorReconciledSimulation returns a localized message.
+func CodeEditorReconciledSimulation() string {
+	return In(i18n.Locale()).CodeEditorReconciledSimulation()
+}
+
+// CodeEditorReconciledSimulation returns a localized message.
+func (msgs Messages) CodeEditorReconciledSimulation() string {
+	return Catalog.Format(msgs.locale, "codeEditorReconciledSimulation", nil)
+}
+
+// CodeEditorSaveSimulation returns a localized message.
+func CodeEditorSaveSimulation() string { return In(i18n.Locale()).CodeEditorSaveSimulation() }
+
+// CodeEditorSaveSimulation returns a localized message.
+func (msgs Messages) CodeEditorSaveSimulation() string {
+	return Catalog.Format(msgs.locale, "codeEditorSaveSimulation", nil)
+}
+
+// CodeEditorContractTitle returns a localized message.
+func CodeEditorContractTitle() string { return In(i18n.Locale()).CodeEditorContractTitle() }
+
+// CodeEditorContractTitle returns a localized message.
+func (msgs Messages) CodeEditorContractTitle() string {
+	return Catalog.Format(msgs.locale, "codeEditorContractTitle", nil)
+}
+
+// CodeEditorContract returns a localized message.
+func CodeEditorContract() string { return In(i18n.Locale()).CodeEditorContract() }
+
+// CodeEditorContract returns a localized message.
+func (msgs Messages) CodeEditorContract() string {
+	return Catalog.Format(msgs.locale, "codeEditorContract", nil)
+}
