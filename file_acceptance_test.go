@@ -69,7 +69,8 @@ func TestFileTreeMatchingAndRetentionIdentity(t *testing.T) {
 	leaf := &FileNode{ID: "same", Name: "needle", Path: "/a"}
 	other := &FileNode{ID: "same", Name: "other", Path: "/b"}
 	parent := &FileNode{ID: "root", Directory: true, Children: []*FileNode{leaf, other}}
-	m := fileTreeMatches([]*FileNode{parent}, "needle")
+	state := FileTreeState{Nodes: []*FileNode{parent}}
+	m := state.prepare(false).matches(state.Nodes, "needle")
 	if !m[parent] || !m[leaf] || m[other] || parent.Expanded {
 		t.Fatal("match/expansion/identity changed")
 	}

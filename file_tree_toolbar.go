@@ -1,0 +1,58 @@
+package mila
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
+
+func (s *FileTreeState) fileRefreshRef() FileRef {
+	ref := s.Ref
+	ref.Path = s.CWD
+	if ref.Path == "" {
+		ref.Path = ref.Root
+	}
+	return ref
+}
+
+func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOptions) {
+	m, t := s.model(), c.Theme()
+	services := c.Services()
+	ref := s.fileRefreshRef()
+	ui.Row(c).FillWidth().MinWidth(0).Height(34).Padding(0, 8).Gap(2).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, icons.FolderTree()).Size(16, 16).TextColor(t.TextMuted).AccessHidden(true).Margin(0, 5, 0, 0)
+		ui.Text(c, label).FontSize(FontBody).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+		button := func(key, name string, glyph *ui.SVG, disabled bool, action func()) {
+			c.Key(key)
+			IconButton(c, fileTreeText(c, name), glyph, ButtonStyle{Variant: Quiet, Size: Small, Disabled: disabled}).Size(24, 24).OnClick(action)
+		}
+		if o.Action != nil {
+			parent := m.directory(m.current())
+			if parent == (FileTreeItem{}) {
+				parent = m.directory(o.Active)
+			}
+			n := m.index[parent]
+			disabled := n == nil || n.ReadOnly || o.ReadOnly || m.pending != nil
+			button("new-file", "NewFile", icons.FilePlus(), disabled, func() { s.Edit(parent, FileTreeNewFile) })
+			button("new-directory", "NewDirectory", icons.FolderPlus(), disabled, func() { s.Edit(parent, FileTreeNewDirectory) })
+		}
+		if o.Refresh != nil {
+			c.Key("refresh")
+			IconButton(c, fileTreeText(c, "Refresh"), icons.RefreshCw(), ButtonStyle{Variant: Quiet, Size: Small, Busy: o.Refreshing}).Size(24, 24).OnClick(func() { o.Refresh(ref) })
+		}
+		active := o.Active
+		button("reveal", "Reveal", icons.LocateFixed(), !m.revealable(active), func() { s.Reveal(active) })
+		button("collapse", "CollapseAll", icons.ListCollapse(), len(m.roots) == 0, func() {
+			s.CollapseAll()
+		})
+		if !m.menuOpen {
+			m.menu = m.current()
+		}
+		key := m.menu
+		c.Key("actions")
+		DropdownMenu(c, &m.menuOpen, s.fileMenu(c, key, o), MenuOptions{
+			Label: fileTreeText(c, "Actions"), Title: s.fileName(key),
+			Trigger:  ButtonOptions{Style: ButtonStyle{Variant: Quiet, Size: Small, IconOnly: true}, Icon: icons.Ellipsis()},
+			OnAction: func(action string) { s.fileAction(services, key, action, o) },
+		})
+	})
+}

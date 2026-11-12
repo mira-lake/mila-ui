@@ -3735,5 +3735,15 @@
   "fileTreeFailNext": "下一次操作模拟失败",
   "fileTreeContractTitle": "组件合同",
   "fileTreeContract": "一套原生 Outline 文件树，共享展开、键盘与多选。搜索仅覆盖已加载节点；加载、Git 标记与权限由宿主提供。文件操作示例只修改内存，操作意图与真实文件变更分开；失败保留草稿与原有节点。",
-  "navigation_file_tree": "文件树"
+  "navigation_file_tree": "文件树",
+  "catalog_file_tree_explorer_name": "资源管理器细节",
+  "catalog_file_tree_explorer_purpose": "紧凑浏览 MJS／JSON 与深层目录，体验引导线、工具栏和状态细节。",
+  "fileTreeComfortable": "舒适行高",
+  "fileTreeNoGuides": "隐藏引导线",
+  "fileTreeMonochrome": "单色图标",
+  "fileTreeSortNames": "目录优先与自然排序",
+  "fileTreeHideIgnored": "隐藏忽略项",
+  "fileTreeHideDotFiles": "隐藏点文件",
+  "fileTreeFollowActive": "跟随当前文件",
+  "fileTreeRefreshed": "已重新发布当前内存目录快照。"
 }

@@ -1,10 +1,6 @@
 package mila
 
-import (
-	"strings"
-
-	"github.com/egoist/mygo/ui"
-)
+import "github.com/egoist/mygo/ui"
 
 type FileNode struct {
 	ID, Name, Path                       string
@@ -18,7 +14,10 @@ type FileNode struct {
 	Status, StatusLabel string
 	StatusTone          FileTreeStatusTone
 	Icon                *ui.SVG
-	request             uint64
+	// These are host facts, not inferred filesystem or Git results.
+	Ignored, Modified, ContainsChanges bool
+	LinkTarget                         string
+	request                            uint64
 }
 
 // FileTreeRead captures the original directory and source; Apply retains on failure.
@@ -130,30 +129,6 @@ func fileRetainNodes(old, next []*FileNode) {
 			}
 		}
 	}
-}
-
-// Match each loaded node once per query/build. No elements or persistent index
-// survive this call; closed branches retain their native expansion state.
-func fileTreeMatches(nodes []*FileNode, query string) map[*FileNode]bool {
-	if query == "" {
-		return nil
-	}
-	matches := make(map[*FileNode]bool)
-	var visit func(*FileNode) bool
-	visit = func(n *FileNode) bool {
-		match := strings.Contains(strings.ToLower(n.Name+" "+n.Path), query)
-		for _, child := range n.Children {
-			if visit(child) {
-				match = true
-			}
-		}
-		matches[n] = match
-		return match
-	}
-	for _, n := range nodes {
-		visit(n)
-	}
-	return matches
 }
 
 // CancelReads rejects pending directory results but preserves loaded rows/expansion.

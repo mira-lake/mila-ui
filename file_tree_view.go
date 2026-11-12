@@ -3,6 +3,8 @@ package mila
 import (
 	"path/filepath"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/icons"
@@ -24,6 +26,17 @@ type FileTreeOptions struct {
 	Compact     bool
 	Search      bool
 	ReadOnly    bool
+	// Active is the document shown by the host, independently of selection.
+	Active          FileTreeItem
+	AutoReveal      bool
+	Refresh         func(FileRef)
+	Refreshing      bool
+	Density         FileTreeDensity
+	Sort            FileTreeSort
+	HideGuides      bool
+	MonochromeIcons bool
+	HideIgnored     bool
+	HideDotFiles    bool
 }
 
 type fileTreeDrag struct {
@@ -39,7 +52,29 @@ func fileTreeText(c *ui.Context, key string) string {
 // FileTree composes a virtualized native Outline and original-object actions.
 // Retain State and use Replace/Apply/Invalidate when host snapshots change.
 func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
+	m0 := s.model()
+	if m0.sort != o.Sort || m0.hideIgnored != o.HideIgnored || m0.hideDotFiles != o.HideDotFiles {
+		m0.sort, m0.hideIgnored, m0.hideDotFiles = o.Sort, o.HideIgnored, o.HideDotFiles
+		m0.projectionDirty = true
+	}
 	m := s.prepare(o.Compact)
+	if o.AutoReveal && (!m.autoReveal || o.Active != m.lastActive) {
+		m.followPending = o.Active
+	}
+	if !o.AutoReveal {
+		m.followPending = FileTreeItem{}
+	}
+	m.autoReveal, m.lastActive = o.AutoReveal, o.Active
+	if target := m.followPending; target != (FileTreeItem{}) && m.revealable(target) {
+		if _, visible := m.aliases[target]; m.query != "" && visible {
+			s.Selected, m.reveal = target.ID, target
+		} else {
+			s.Reveal(target)
+			m = s.prepare(o.Compact)
+		}
+		m.followPending = FileTreeItem{}
+	}
+	m.activeDir = m.directory(o.Active)
 	height := o.Height
 	if height <= 0 {
 		height = 340
@@ -49,24 +84,23 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 		label = fileTreeText(c, "Label")
 	}
 	t := c.Theme()
-	services := c.Services()
+	refreshRef := s.fileRefreshRef()
+	readOnlyLabel, modifiedLabel, linkLabel, changedLabel := fileTreeText(c, "ReadOnly"), fileTreeText(c, "Modified"), fileTreeText(c, "Link"), fileTreeText(c, "ContainsChanges")
+	ignoredLabel := fileTreeText(c, "Ignored")
+	// Keep the rename editor under its native keyed Outline row even when
+	// filtering/collapse/removal hides the original object. Reparenting the
+	// input into a separate dock would discard its native selection and undo.
+	docked := m.edit != (FileTreeItem{}) && m.editAction == FileTreeRename && !m.inlineEdit()
+	roots := m.roots
+	if docked {
+		roots = append([]FileTreeItem{m.edit}, roots...)
+	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Border(1, t.Border).Radius(8).Clip().Gap(0)
+	if m.edit != (FileTreeItem{}) && m.pending == nil {
+		root.OnShortcut(0, ui.KeyEscape, s.CancelEdit)
+	}
 	root.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Height(40).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.FolderTree()).Size(16, 16).TextColor(t.TextMuted).AccessHidden(true)
-			ui.Text(c, label).FontSize(FontBody).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-			if o.Action != nil {
-				if !m.menuOpen {
-					m.menu = m.current()
-				}
-				key := m.menu
-				DropdownMenu(c, &m.menuOpen, s.fileMenu(c, key, o), MenuOptions{
-					Label: fileTreeText(c, "Actions"), Title: s.fileName(key),
-					Trigger:  ButtonOptions{Style: ButtonStyle{Variant: Quiet, Size: Small, IconOnly: true}, Icon: icons.Ellipsis()},
-					OnAction: func(action string) { s.fileAction(services, key, action, o) },
-				})
-			}
-		})
+		s.fileTreeHeader(c, label, o)
 		if o.Search {
 			ui.Column(c).FillWidth().Padding(0, 10, 8).Children(func() {
 				StyleInput(c, ui.SearchField(c, &s.Query)).Label(fileTreeText(c, "Search")).Placeholder(fileTreeText(c, "Search")).FillWidth()
@@ -74,7 +108,10 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 		}
 		if m.edit != (FileTreeItem{}) && m.editAction != FileTreeRename {
 			ui.Column(c).FillWidth().Padding(4, 10, 8).Gap(4).Children(func() {
-				ui.Text(c, s.fileName(m.edit)).FontSize(FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, m.edit.Ref.Path).FontSize(FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+				if m.index[m.edit] == nil {
+					ui.Text(c, fileTreeText(c, "Missing")).FontSize(FontCaption).TextColor(t.Danger)
+				}
 				s.fileNameEditor(c, o)
 			})
 		}
@@ -84,7 +121,35 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			m.outline.List.Selection = &m.chosen
 		}
 		m.outline.List.MenuKeepsSelection = true
-		m.outline.List.Label = func(i int) string { return m.rows[m.outline.Item(i)].label }
+		m.outline.List.Label = func(i int) string {
+			key := m.outline.Item(i)
+			if docked && key == m.edit {
+				return m.edit.Ref.Path
+			}
+			n := m.index[key]
+			parts := []string{m.rows[key].label}
+			if n.Ignored {
+				parts = append(parts, ignoredLabel)
+			}
+			if n.StatusLabel != "" {
+				parts = append(parts, n.StatusLabel)
+			} else if n.Status != "" {
+				parts = append(parts, n.Status)
+			}
+			if n.ReadOnly {
+				parts = append(parts, readOnlyLabel)
+			}
+			if n.Modified {
+				parts = append(parts, modifiedLabel)
+			}
+			if n.LinkTarget != "" {
+				parts = append(parts, linkLabel+": "+n.LinkTarget)
+			}
+			if n.ContainsChanges {
+				parts = append(parts, changedLabel)
+			}
+			return strings.Join(parts, " · ")
+		}
 		m.outline.List.DragRows = nil
 		if o.Action != nil && !o.ReadOnly {
 			m.outline.List.DragRows = func(rows []int) any {
@@ -96,8 +161,8 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			}
 		}
 		m.outline.Prefix = func(r ui.OutlineRow) {
-			ui.Box(c).Width(6 + 16*float32(r.Depth)).Shrink(0)
-			r.Arrow().Size(20, 32).Shrink(0).Children(func() {
+			ui.Box(c).Width(6 + fileTreeIndent*float32(r.Depth)).Shrink(0)
+			r.Arrow().Size(fileTreeArrow, fileTreeRowHeight(o.Density)).Shrink(0).Children(func() {
 				if r.Branch {
 					glyph := icons.ChevronRight()
 					if r.Open {
@@ -107,9 +172,19 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 				}
 			}).Center()
 		}
-		out := ui.Outline(c.Key("outline"), &m.outline, m.roots, func(key FileTreeItem) []FileTreeItem {
+		// Retain native row selection and focus, with a quiet selection fill
+		// that leaves language glyphs and status colors readable.
+		quiet := *t
+		quiet.Accent, quiet.AccentText = t.Surface.Mix(t.Accent, .14), t.Text
+		quiet.InactiveAccent = t.SurfaceHover
+		c.SetTheme(&quiet)
+		out := ui.Outline(c.Key("outline"), &m.outline, roots, func(key FileTreeItem) []FileTreeItem {
+			if docked && key == m.edit {
+				return nil
+			}
 			return m.rows[key].children
-		}, func(key FileTreeItem) { s.fileRow(c, key, o) }).Grow(1).MinHeight(0).FillWidth().Label(label)
+		}, func(key FileTreeItem) { s.fileRow(c, key, o, t, docked && key == m.edit) }).Grow(1).MinHeight(0).FillWidth().Label(label)
+		c.SetTheme(t)
 		out.OnChange(func() {
 			key := m.current()
 			if m.index[key] == nil {
@@ -128,6 +203,12 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 		out.OnShortcut(0, ui.KeyF2, func() {
 			if !o.ReadOnly && o.Action != nil {
 				s.Edit(m.current(), FileTreeRename)
+			}
+		})
+		out.OnShortcut(ui.Shift, ui.KeyF10, func() { m.menu, m.menuOpen = m.current(), true })
+		out.OnShortcut(0, ui.KeyF5, func() {
+			if o.Refresh != nil && !o.Refreshing {
+				o.Refresh(refreshRef)
 			}
 		})
 		if m.restore != (FileTreeItem{}) {
@@ -149,10 +230,14 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			}
 			for i := range m.outline.Rows() {
 				key := m.outline.Item(i)
+				if docked && key == m.edit {
+					continue
+				}
 				if (m.reveal != (FileTreeItem{}) && key == m.aliases[m.reveal]) || (m.reveal == (FileTreeItem{}) && key.ID == s.Selected) {
 					m.cursor = i
 					m.chosen.Clear()
 					m.chosen.Add(key)
+					s.Selected = key.ID
 					m.outline.List.ScrollIntoView(i)
 					c.Invalidate()
 					break
@@ -164,6 +249,9 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 		if m.query == "" {
 			for i := range m.outline.Rows() {
 				key := m.outline.Item(i)
+				if docked && key == m.edit {
+					continue
+				}
 				row := m.rows[key]
 				n := m.index[key]
 				open := m.outline.Open.Has(key)
@@ -220,38 +308,67 @@ func (s *FileTreeState) fileActivate(key FileTreeItem, permanent bool, o FileTre
 	}
 }
 
-func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptions) {
+func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptions, t *ui.Theme, docked bool) {
 	m := s.model()
 	n, row := m.index[key], m.rows[key]
-	t := c.Theme()
-	content := ui.Row(c).Grow(1).MinWidth(0).MinHeight(32).Padding(0, 10, 0, 2).Gap(7).AlignItems(ui.Center).Tooltip(n.Path)
+	missing := n == nil
+	if missing {
+		n = &FileNode{Name: filepath.Base(key.Ref.Path), Path: key.Ref.Path}
+	}
+	if docked {
+		row.depth = 0
+	}
+	content := ui.Row(c).Grow(1).MinWidth(0).MinHeight(fileTreeRowHeight(o.Density)).Padding(0, 10, 0, 2).Gap(6).AlignItems(ui.Center).Tooltip(n.Path)
+	if n.Ignored {
+		content.Tooltip(n.Path + "\n" + fileTreeText(c, "Ignored"))
+	}
+	if !o.HideGuides {
+		m.drawGuides(content, row, t)
+	}
+	if m.current() == key && m.outline.List.Focused(c) && c.WindowActive() {
+		fileTreeRowRing(content, row.depth, t.Focus)
+	}
 	content.Children(func() {
-		glyph := n.Icon
-		if glyph == nil {
-			glyph = icons.File()
-			if n.Directory {
-				glyph = icons.Folder()
-			} else {
-				switch strings.ToLower(filepath.Ext(n.Name)) {
-				case ".go", ".rs", ".js", ".ts", ".tsx", ".json", ".css", ".html":
-					glyph = icons.FileCode()
-				case ".md", ".txt":
-					glyph = icons.FileText()
-				case ".png", ".jpg", ".svg":
-					glyph = icons.FileImage()
-				}
-			}
-		}
-		ui.Icon(c, glyph).Size(16, 16).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+		fileTreeDrawGlyph(c, fileTreeNodeGlyph(n, m.outline.Open.Has(key), o.MonochromeIcons, t))
 		if m.edit == key && m.editAction == FileTreeRename {
-			s.fileNameEditor(c, o)
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				s.fileNameEditor(c, o)
+				if docked {
+					ui.Text(c, key.Ref.Path).FontSize(FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").FillWidth()
+					if missing {
+						ui.Text(c, fileTreeText(c, "Missing")).FontSize(FontCaption).TextColor(t.Danger)
+					}
+				}
+			})
 		} else {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, row.label).FontSize(FontBody).SingleLine().Ellipsis("…").FillWidth()
+				color := t.Text
+				if n.Ignored {
+					color = t.TextMuted
+				} else if n.Status != "" && n.StatusTone != FileTreeStatusNormal {
+					color = fileTreeTone(t, n.StatusTone)
+				}
+				weight := 400
+				if n.Directory || key == o.Active {
+					weight = 500
+				}
+				ui.RichText(c, fileTreeSpans(row.label, m.query, t.Selection.Alpha(.4))...).FontSize(FontBody).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
+				if m.query != "" && !n.Directory {
+					ui.RichText(c, fileTreeSpans(filepath.Dir(n.Path), m.query, t.Selection.Alpha(.4))...).FontSize(FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").FillWidth()
+				}
 				if n.Error != "" {
 					ui.Text(c, n.Error).FontSize(FontCaption).TextColor(t.Danger).FillWidth()
 				}
 			})
+		}
+		if n.LinkTarget != "" {
+			ui.Icon(c, icons.Link2()).Size(12, 12).TextColor(t.TextMuted).Tooltip(n.LinkTarget).Label(fileTreeText(c, "Link") + ": " + n.LinkTarget).Shrink(0)
+		}
+		if n.Modified {
+			ui.Box(c).Size(6, 6).Radius(3).Background(t.TextMuted).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified")).Shrink(0)
+		}
+		if n.Directory && n.ContainsChanges {
+			ui.Box(c).Size(5, 5).Radius(3).Background(t.Warning).Tooltip(fileTreeText(c, "ContainsChanges")).Label(fileTreeText(c, "ContainsChanges")).Shrink(0)
 		}
 		if n.Loading {
 			ui.Spinner(c).Size(12, 12).Label(fileTreeText(c, "Loading"))
@@ -280,7 +397,13 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 			Badge(c, BadgeOptions{Text: n.Status, Tone: tone, Size: BadgeSmall}).Tooltip(n.StatusLabel).Label(n.StatusLabel)
 		}
 	})
+	if docked {
+		return
+	}
 	var menuOpen = ui.Local(content, "menu", func() *bool { return new(bool) })
+	if **menuOpen {
+		fileTreeRowRing(content, row.depth, t.Focus)
+	}
 	services := c.Services()
 	ContextMenu(c, content, *menuOpen, s.fileMenu(c, key, o), ContextMenuOptions{
 		Title: n.Name, Label: fileTreeText(c, "Actions"), OnAction: func(action string) { s.fileAction(services, key, action, o) },
@@ -293,8 +416,31 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 			color := t.Danger
 			if valid(drag) {
 				color = t.Accent
+				if !m.outline.Open.Has(key) {
+					if m.hover != key {
+						m.hover, m.hoverDue = key, c.Now().Add(600*time.Millisecond)
+					}
+					if c.Now().Before(m.hoverDue) {
+						c.After(m.hoverDue.Sub(c.Now()))
+					} else {
+						m.outline.Open.Add(key)
+						n.Expanded = true
+						m.hover = FileTreeItem{}
+						if (!n.Loaded || n.Partial) && !n.Loading && o.Read != nil {
+							o.Read(s.Begin(n))
+						}
+						c.Invalidate()
+					}
+				}
+			} else {
+				content.Cursor(ui.CursorNotAllowed)
+				if m.hover == key {
+					m.hover = FileTreeItem{}
+				}
 			}
-			content.Border(1, color).Radius(4)
+			fileTreeRowRing(content, row.depth, color)
+		} else if m.hover == key {
+			m.hover = FileTreeItem{}
 		}
 		if drag, dropped := ui.Drop[fileTreeDrag](content); dropped && valid(drag) {
 			if q, ok := s.request(FileTreeMove, key, drag.Items, ""); ok {
@@ -308,7 +454,7 @@ func (s *FileTreeState) fileNameEditor(c *ui.Context, o FileTreeOptions) {
 	m := s.model()
 	invalidName := fileTreeText(c, "InvalidName")
 	n := m.index[m.edit]
-	readOnly := o.ReadOnly || n == nil || n.ReadOnly || m.pending != nil
+	readOnly := o.ReadOnly || o.Action == nil || n == nil || n.ReadOnly || m.pending != nil
 	commit := func() {
 		if readOnly || o.Action == nil {
 			return
@@ -325,6 +471,13 @@ func (s *FileTreeState) fileNameEditor(c *ui.Context, o FileTreeOptions) {
 		input := StyleInput(c, ui.TextInput(c.Key(m.edit), &m.name)).Height(28).Grow(1).MinWidth(0).ReadOnly(readOnly).Label(fileTreeText(c, "Name"))
 		if m.focusEdit {
 			input.AutoFocus()
+			end := utf8.RuneCountInString(m.name)
+			if m.editAction == FileTreeRename && n != nil && !n.Directory {
+				if dot := strings.LastIndex(m.name, "."); dot > 0 {
+					end = utf8.RuneCountInString(m.name[:dot])
+				}
+			}
+			input.SetTextSelection(0, end)
 			m.focusEdit = false
 		}
 		input.OnSubmit(commit).OnShortcut(0, ui.KeyEscape, s.CancelEdit)
@@ -337,11 +490,12 @@ func (s *FileTreeState) fileMenu(c *ui.Context, key FileTreeItem, o FileTreeOpti
 	m := s.model()
 	n := m.index[key]
 	writable := n != nil && !n.ReadOnly && !o.ReadOnly && o.Action != nil && m.pending == nil
-	directory := n != nil && n.Directory
+	parent := m.index[m.directory(key)]
+	create := parent != nil && !parent.ReadOnly && !o.ReadOnly && o.Action != nil && m.pending == nil
 	return []MenuGroup{{ID: "files", Items: []MenuEntry{
-		{ID: string(FileTreeNewFile), Label: fileTreeText(c, "NewFile"), Icon: icons.FilePlus(), Disabled: !writable || !directory},
-		{ID: string(FileTreeNewDirectory), Label: fileTreeText(c, "NewDirectory"), Icon: icons.FolderPlus(), Disabled: !writable || !directory},
-		{ID: string(FileTreeRename), Label: fileTreeText(c, "Rename"), Icon: icons.Pencil(), Disabled: !writable},
+		{ID: string(FileTreeNewFile), Label: fileTreeText(c, "NewFile"), Icon: icons.FilePlus(), Disabled: !create},
+		{ID: string(FileTreeNewDirectory), Label: fileTreeText(c, "NewDirectory"), Icon: icons.FolderPlus(), Disabled: !create},
+		{ID: string(FileTreeRename), Label: fileTreeText(c, "Rename"), Icon: icons.Pencil(), Shortcut: &MenuShortcut{Hint: "F2", Key: ui.KeyF2}, Disabled: !writable},
 		{ID: "copy-path", Label: fileTreeText(c, "CopyPath"), Icon: icons.Copy(), Disabled: n == nil},
 		{ID: string(FileTreeDelete), Label: fileTreeText(c, "Delete"), Icon: icons.Trash2(), Danger: true, Disabled: !writable},
 	}}}
@@ -356,6 +510,9 @@ func (s *FileTreeState) fileAction(services ui.Services, key FileTreeItem, actio
 		return
 	}
 	if FileTreeAction(action) != FileTreeDelete {
+		if FileTreeAction(action) == FileTreeNewFile || FileTreeAction(action) == FileTreeNewDirectory {
+			key = s.model().directory(key)
+		}
 		s.Edit(key, FileTreeAction(action))
 		return
 	}

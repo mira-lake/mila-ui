@@ -200,5 +200,13 @@
   "fileTreeNewDirectory": "New folder",
   "fileTreeRename": "Rename",
   "fileTreeCopyPath": "Copy path",
-  "fileTreeDelete": "Delete…"
+  "fileTreeDelete": "Delete…",
+  "fileTreeRefresh": "Refresh files",
+  "fileTreeReveal": "Reveal active file",
+  "fileTreeCollapseAll": "Collapse all folders",
+  "fileTreeLink": "Symbolic link",
+  "fileTreeModified": "Unsaved changes",
+  "fileTreeContainsChanges": "Contains changed files",
+  "fileTreeMissing": "This object is unavailable. Cancel this draft to choose another object.",
+  "fileTreeIgnored": "Ignored"
 }

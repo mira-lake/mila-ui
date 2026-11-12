@@ -294,5 +294,13 @@
   "fileTreeNewDirectory": "新建文件夹",
   "fileTreeRename": "重命名",
   "fileTreeCopyPath": "复制路径",
-  "fileTreeDelete": "删除…"
+  "fileTreeDelete": "删除…",
+  "fileTreeRefresh": "刷新文件",
+  "fileTreeReveal": "定位当前文件",
+  "fileTreeCollapseAll": "全部折叠",
+  "fileTreeLink": "符号链接",
+  "fileTreeModified": "未保存修改",
+  "fileTreeContainsChanges": "包含变化的文件",
+  "fileTreeMissing": "此对象已不可用，可取消草稿后重新选择。",
+  "fileTreeIgnored": "已忽略"
 }

@@ -11,21 +11,34 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
-var fileTreeIDs = []string{"file-tree-basic", "file-tree-multiple", "file-tree-loading", "file-tree-search", "file-tree-status", "file-tree-actions", "file-tree-compact", "file-tree-large"}
+var fileTreeIDs = []string{"file-tree-basic", "file-tree-multiple", "file-tree-loading", "file-tree-search", "file-tree-status", "file-tree-actions", "file-tree-compact", "file-tree-large", "file-tree-explorer"}
 
 func fileTreeIndex(id string) int { return slices.Index(fileTreeIDs, id) }
 
-type fileTreeFamily struct{ Forms, Previews [8]*fileTreeDemo }
+type fileTreeFamily struct{ Forms, Previews [9]*fileTreeDemo }
 
 type fileTreeDemo struct {
-	Tree       mila.FileTreeState
-	Read       *mila.FileTreeRead
-	Due        time.Time
-	FailRead   bool
-	FailAction bool
-	ReadOnly   bool
-	Last       string
-	code       exampleCodeCache[bool]
+	Tree                                                                            mila.FileTreeState
+	Reads                                                                           map[mila.FileTreeItem]fileTreeDemoRead
+	RefreshDue                                                                      time.Time
+	FailRead                                                                        bool
+	FailAction                                                                      bool
+	ReadOnly                                                                        bool
+	Last                                                                            string
+	Active                                                                          mila.FileTreeItem
+	Comfortable, NoGuides, Mono, SortNames, HideIgnored, HideDotFiles, FollowActive bool
+	code                                                                            exampleCodeCache[fileTreeCodeConfig]
+}
+
+type fileTreeDemoRead struct {
+	Token mila.FileTreeRead
+	Due   time.Time
+	Fail  bool
+}
+
+type fileTreeCodeConfig struct {
+	Index                                                                                     int
+	ReadOnly, Comfortable, NoGuides, Mono, SortNames, HideIgnored, HideDotFiles, FollowActive bool
 }
 
 func (f *fileTreeFamily) form(index int, preview bool) *fileTreeDemo {
@@ -42,7 +55,7 @@ func (f *fileTreeFamily) form(index int, preview bool) *fileTreeDemo {
 func fileTreeCopy(language, key string) string { return galleryText(language, "fileTree"+key) }
 
 func newFileTreeDemo(index int) *fileTreeDemo {
-	d := &fileTreeDemo{FailRead: index == 2}
+	d := &fileTreeDemo{FailRead: index == 2, Reads: map[mila.FileTreeItem]fileTreeDemoRead{}, SortNames: index == 8}
 	d.Tree.Ref = mila.FileRef{Server: "sample", Session: "project", Root: "/workspace/mila-ui", Source: "memory", Window: fmt.Sprintf("tree-%d", index)}
 	d.Tree.CWD = d.Tree.Ref.Root
 	leaf := func(name string) *mila.FileNode {
@@ -70,6 +83,14 @@ func newFileTreeDemo(index int) *fileTreeDemo {
 		src.Children[1].StatusTone = mila.FileTreeStatusSuccess
 		src.Children[2].StatusTone = mila.FileTreeStatusDanger
 		d.Tree.Nodes[3].ReadOnly = true
+		src.ContainsChanges = true
+		src.Children[0].Modified = true
+		ignored := dir("node_modules", leaf("cached.js"))
+		ignored.Ignored = true
+		ignored.Children[0].Ignored = true
+		link := dir("shared")
+		link.LinkTarget = "/workspace/shared"
+		d.Tree.Nodes = append(d.Tree.Nodes, ignored, link, leaf(".env"))
 	}
 	if index == 6 {
 		a := dir("src", dir("components", dir("tree", leaf("view.go"), leaf("state.go"))))
@@ -84,6 +105,23 @@ func newFileTreeDemo(index int) *fileTreeDemo {
 		d.Tree.Nodes = files
 	}
 
+	if index == 8 {
+		diagnostics := dir("diagnostics", leaf("basic-probes.test.mjs"), leaf("check-artifact.test.mjs"), leaf("check-launch.test.mjs"), leaf("check-session.test.mjs"), leaf("functional-check-http.test.mjs"), leaf("functional-checks.test.mjs"), leaf("sync-probe.test.mjs"))
+		fixtures := dir("fixtures", leaf("archive-native.mjs"), leaf("codex-background-output-native-0.163.json"), leaf("codex-guardian-native-0.163.json"), leaf("codex-guardian-permissions-native-0.146.json"), leaf("codex-plan-native-0.163.json"), leaf("codex-rate-estimate-0.57.json"), leaf("parallel-parent.mjs"))
+		tree := dir("src", dir("components", dir("tree", leaf("view.tsx"), leaf("theme.css"), leaf("schema.json"), leaf("state.rs"), leaf("task.py"))))
+		diagnostics.Expanded, fixtures.Expanded = true, true
+		tree.Expanded, tree.Children[0].Expanded, tree.Children[0].Children[0].Expanded = true, true, true
+		fixtures.ContainsChanges = true
+		fixtures.Children[1].Status, fixtures.Children[1].StatusLabel, fixtures.Children[1].StatusTone = "M", "Modified", mila.FileTreeStatusWarning
+		diagnostics.Children[0].Modified = true
+		ignored := dir("node_modules", leaf("index.cjs"))
+		ignored.Ignored = true
+		ignored.Children[0].Ignored = true
+		link := dir("shared")
+		link.LinkTarget = "/workspace/shared"
+		d.Tree.Nodes = []*mila.FileNode{diagnostics, fixtures, tree, ignored, link, leaf(".env"), leaf("README.md"), leaf("go.mod")}
+	}
+
 	var locate func([]*mila.FileNode, string)
 	locate = func(nodes []*mila.FileNode, parent string) {
 		for _, node := range nodes {
@@ -92,6 +130,13 @@ func newFileTreeDemo(index int) *fileTreeDemo {
 		}
 	}
 	locate(d.Tree.Nodes, d.Tree.CWD)
+	first := d.Tree.Nodes[0]
+	if first.Directory && len(first.Children) > 0 {
+		first = first.Children[0]
+	}
+	active := d.Tree.Ref
+	active.Path = first.Path
+	d.Active = mila.FileTreeItem{Ref: active, ID: first.ID}
 	return d
 }
 
@@ -187,28 +232,58 @@ func (d *fileTreeDemo) apply(q mila.FileTreeActionRequest) {
 		}
 		target.Expanded = true
 	}
+	var followActive func([]*mila.FileNode)
+	followActive = func(nodes []*mila.FileNode) {
+		for _, n := range nodes {
+			if n.ID == d.Active.ID {
+				d.Active.Ref.Path = n.Path
+			}
+			followActive(n.Children)
+		}
+	}
+	followActive(d.Tree.Nodes)
 	d.Tree.Invalidate()
 	d.Tree.ResolveAction(q, "")
 	d.Last = string(q.Action) + " · " + q.Target.Ref.Path
 }
 
 func renderFileTree(c *ui.Context, index int, d *fileTreeDemo) {
-	if d.Read != nil {
-		if c.Now().Before(d.Due) {
-			c.After(d.Due.Sub(c.Now()))
+	for key, pending := range d.Reads {
+		if c.Now().Before(pending.Due) {
+			c.After(pending.Due.Sub(c.Now()))
+			continue
+		}
+		delete(d.Reads, key)
+		if pending.Fail {
+			d.Tree.Apply(pending.Token, nil, "模拟连接失败；可重试。")
 		} else {
-			q := *d.Read
-			d.Read = nil
-			if d.FailRead {
-				d.FailRead = false
-				d.Tree.Apply(q, nil, "模拟连接失败；可重试。")
-			} else {
-				d.Tree.Apply(q, []*mila.FileNode{{ID: "remote-guide", Name: "guide.md", Path: path.Join(q.Item.Ref.Path, "guide.md")}}, "")
-			}
+			d.Tree.Apply(pending.Token, []*mila.FileNode{{ID: pending.Token.Node + "-guide", Name: "guide.md", Path: path.Join(key.Ref.Path, "guide.md")}}, "")
 		}
 	}
-	o := mila.FileTreeOptions{Label: "mila-ui", Height: 352, Multiple: index == 1 || index == 5, Compact: index == 6, Search: index == 3 || index == 7, ReadOnly: d.ReadOnly}
+	if !d.RefreshDue.IsZero() {
+		if c.Now().Before(d.RefreshDue) {
+			c.After(d.RefreshDue.Sub(c.Now()))
+		} else {
+			d.RefreshDue = time.Time{}
+			d.Tree.Replace(slices.Clone(d.Tree.Nodes))
+			d.Last = fileTreeCopy(c.Locale(), "Refreshed")
+		}
+	}
+	o := mila.FileTreeOptions{Label: "mila-ui", Height: 352, Multiple: index == 1 || index == 5 || index == 8, Compact: index == 6, Search: index == 3 || index == 7 || index == 8, ReadOnly: d.ReadOnly,
+		Active: d.Active, AutoReveal: d.FollowActive, HideGuides: d.NoGuides, MonochromeIcons: d.Mono, HideIgnored: d.HideIgnored, HideDotFiles: d.HideDotFiles, Refreshing: !d.RefreshDue.IsZero()}
+	if d.Comfortable {
+		o.Density = mila.FileTreeDensityComfortable
+	}
+	if d.SortNames {
+		o.Sort = mila.FileTreeSortName
+	}
+	if index == 8 {
+		o.Height = 416
+	}
+	now := c.Now()
+	o.Refresh = func(ref mila.FileRef) { d.RefreshDue = now.Add(450 * time.Millisecond) }
 	o.Activate = func(item mila.FileTreeItem, permanent bool) {
+		d.Active = item
 		mode := "preview"
 		if permanent {
 			mode = "open"
@@ -216,20 +291,39 @@ func renderFileTree(c *ui.Context, index int, d *fileTreeDemo) {
 		d.Last = mode + " · " + item.Ref.Path
 	}
 	if index == 2 {
-		now := c.Now()
-		o.Read = func(q mila.FileTreeRead) { d.Read, d.Due = &q, now.Add(600*time.Millisecond) }
+		o.Read = func(q mila.FileTreeRead) {
+			d.Reads[q.Item] = fileTreeDemoRead{Token: q, Due: now.Add(600 * time.Millisecond), Fail: d.FailRead}
+			d.FailRead = false
+		}
 	}
-	if index == 5 {
+	if index == 5 || index == 8 {
 		o.Action = d.apply
 	}
 	mila.FileTree(c, &d.Tree, o)
 }
 
 func fileTreeCode(index int, d *fileTreeDemo) string {
-	return d.code.get(d.ReadOnly, func() string {
-		return fmt.Sprintf("// Keep this state per tree/window; populate nodes from the host.\nstate := mila.FileTreeState{Ref: source, Nodes: nodes}\n\n// In the view, under a stable key:\nmila.FileTree(c, &state, mila.FileTreeOptions{\n    Label: \"mila-ui\", Height: 352, Multiple: %t,\n    Compact: %t, Search: %t, ReadOnly: %t,\n    Activate: activateOriginal, // item and permanent-open intent\n%s%s})", index == 1 || index == 5, index == 6, index == 3 || index == 7, d.ReadOnly,
-			map[bool]string{true: "    Read: readOriginalDirectory, // state.Apply(token, nodes, errorText)\n"}[index == 2],
-			map[bool]string{true: "    Action: requestOriginalOperation, // state.ResolveAction(request, result)\n"}[index == 5])
+	config := fileTreeCodeConfig{index, d.ReadOnly, d.Comfortable, d.NoGuides, d.Mono, d.SortNames, d.HideIgnored, d.HideDotFiles, d.FollowActive}
+	return d.code.get(config, func() string {
+		density, sort := "mila.FileTreeDensityCompact", "mila.FileTreeSortHost"
+		if d.Comfortable {
+			density = "mila.FileTreeDensityComfortable"
+		}
+		if d.SortNames {
+			sort = "mila.FileTreeSortName"
+		}
+		height := 352
+		if index == 8 {
+			height = 416
+		}
+		callbacks := ""
+		if index == 2 {
+			callbacks += "    Read: readOriginalDirectory, // state.Apply(token, nodes, errorText)\n"
+		}
+		if index == 5 || index == 8 {
+			callbacks += "    Action: requestOriginalOperation, // state.ResolveAction(request, result)\n"
+		}
+		return fmt.Sprintf("// Keep this state per tree/window; populate nodes from the host.\nstate := mila.FileTreeState{Ref: source, Nodes: nodes}\n\n// In the view, under a stable key:\nmila.FileTree(c, &state, mila.FileTreeOptions{\n    Label: \"mila-ui\", Height: %d, Multiple: %t,\n    Compact: %t, Search: %t, ReadOnly: %t,\n    Density: %s, Sort: %s,\n    HideGuides: %t, MonochromeIcons: %t,\n    HideIgnored: %t, HideDotFiles: %t,\n    Active: activeOriginalFile, AutoReveal: %t,\n    Refresh: refreshOriginalTree, Refreshing: isRefreshing,\n    Activate: activateOriginal, // item and permanent-open intent\n%s})", height, index == 1 || index == 5 || index == 8, index == 6, index == 3 || index == 7 || index == 8, d.ReadOnly, density, sort, d.NoGuides, d.Mono, d.HideIgnored, d.HideDotFiles, d.FollowActive, callbacks)
 	})
 }
 
@@ -240,8 +334,23 @@ func (s *State) fileTreeSections(index int) []documentSection {
 			ID: "usage", Label: fileTreeCopy(c.Locale(), "Usage"), Code: fileTreeCode(index, d),
 			Preview: func() { ui.Column(c).FillWidth().MaxWidth(620).Children(func() { renderFileTree(c, index, d) }) },
 		}
-		if index == 3 || index == 5 {
+		if index == 0 || index == 3 || index == 4 || index == 5 || index == 8 {
 			o.Settings = func() {
+				if index == 0 || index == 8 {
+					ui.Row(c).Wrap().Gap(16).Children(func() {
+						mila.Checkbox(c, &d.Comfortable, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "Comfortable")})
+						mila.Checkbox(c, &d.NoGuides, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "NoGuides")})
+						mila.Checkbox(c, &d.Mono, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "Monochrome")})
+						mila.Checkbox(c, &d.FollowActive, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "FollowActive")})
+					})
+				}
+				if index == 3 || index == 4 || index == 8 {
+					ui.Row(c).Wrap().Gap(16).Children(func() {
+						mila.Checkbox(c, &d.SortNames, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "SortNames")})
+						mila.Checkbox(c, &d.HideIgnored, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "HideIgnored")})
+						mila.Checkbox(c, &d.HideDotFiles, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "HideDotFiles")})
+					})
+				}
 				if index == 3 {
 					mila.Button(c, fileTreeCopy(c.Locale(), "Locate"), mila.ButtonOptions{}).OnClick(func() {
 						ref := d.Tree.Ref
@@ -249,7 +358,7 @@ func (s *State) fileTreeSections(index int) []documentSection {
 						d.Tree.Reveal(mila.FileTreeItem{Ref: ref, ID: "accessibility.md"})
 					})
 				}
-				if index == 5 {
+				if index == 5 || index == 8 {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
 						mila.Checkbox(c, &d.ReadOnly, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "ReadOnly")})
 						mila.Checkbox(c, &d.FailAction, mila.CheckboxOptions{Label: fileTreeCopy(c.Locale(), "FailNext")})

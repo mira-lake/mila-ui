@@ -1,8 +1,10 @@
 package mila
 
 import (
+	"cmp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -49,37 +51,64 @@ type FileTreeActionRequest struct {
 
 type fileTreeRow struct {
 	item     FileTreeItem
+	parent   FileTreeItem
+	depth    int
 	chain    []FileTreeItem
 	label    string
+	sortName string
 	children []FileTreeItem
 }
 
+type fileTreeStableItem struct {
+	ref FileRef
+	id  string
+}
+
+func fileTreeStableKey(item FileTreeItem) fileTreeStableItem {
+	ref := item.Ref
+	ref.Path = ""
+	return fileTreeStableItem{ref, item.ID}
+}
+
 type fileTreeModel struct {
-	ref        FileRef
-	rootsInput []*FileNode
-	dirty      bool
-	index      map[FileTreeItem]*FileNode
-	parent     map[FileTreeItem]FileTreeItem
-	order      []FileTreeItem
-	rows       map[FileTreeItem]fileTreeRow
-	aliases    map[FileTreeItem]FileTreeItem
-	roots      []FileTreeItem
-	query      string
-	compact    bool
-	outline    ui.OutlineState[FileTreeItem]
-	chosen     ui.Selection[FileTreeItem]
-	cursor     int
-	selected   string
-	reveal     FileTreeItem
-	restore    FileTreeItem
-	menu       FileTreeItem
-	menuOpen   bool
-	edit       FileTreeItem
-	editAction FileTreeAction
-	name       string
-	errorText  string
-	focusEdit  bool
-	pending    *FileTreeActionRequest
+	ref             FileRef
+	rootsInput      []*FileNode
+	dirty           bool
+	index           map[FileTreeItem]*FileNode
+	parent          map[FileTreeItem]FileTreeItem
+	order           []FileTreeItem
+	folded          map[FileTreeItem]string
+	searchText      map[*FileNode]string
+	unique          map[fileTreeStableItem]FileTreeItem
+	rows            map[FileTreeItem]fileTreeRow
+	aliases         map[FileTreeItem]FileTreeItem
+	roots           []FileTreeItem
+	query           string
+	compact         bool
+	sort            FileTreeSort
+	hideIgnored     bool
+	hideDotFiles    bool
+	projectionDirty bool
+	outline         ui.OutlineState[FileTreeItem]
+	chosen          ui.Selection[FileTreeItem]
+	cursor          int
+	selected        string
+	reveal          FileTreeItem
+	restore         FileTreeItem
+	lastActive      FileTreeItem
+	followPending   FileTreeItem
+	autoReveal      bool
+	activeDir       FileTreeItem
+	hover           FileTreeItem
+	hoverDue        time.Time
+	menu            FileTreeItem
+	menuOpen        bool
+	edit            FileTreeItem
+	editAction      FileTreeAction
+	name            string
+	errorText       string
+	focusEdit       bool
+	pending         *FileTreeActionRequest
 }
 
 func (s *FileTreeState) item(n *FileNode) FileTreeItem {
@@ -115,12 +144,16 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 	m := s.model()
 	changed := m.dirty || !slices.Equal(m.rootsInput, s.Nodes)
 	query := strings.ToLower(strings.TrimSpace(s.Query))
-	if !changed && m.query == query && m.compact == compact {
+	if !changed && !m.projectionDirty && m.query == query && m.compact == compact {
 		return m
 	}
 	previous := m.current()
 	if changed {
+		oldUnique := m.unique
 		m.index, m.parent = map[FileTreeItem]*FileNode{}, map[FileTreeItem]FileTreeItem{}
+		m.folded, m.searchText = map[FileTreeItem]string{}, map[*FileNode]string{}
+		m.unique = map[fileTreeStableItem]FileTreeItem{}
+		clear(m.order)
 		m.order = m.order[:0]
 		var visit func([]*FileNode, FileTreeItem)
 		visit = func(nodes []*FileNode, parent FileTreeItem) {
@@ -136,40 +169,72 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 					panic("mila: FileTree contains a duplicate source, ID and path")
 				}
 				m.index[key], m.parent[key] = n, parent
+				stable := fileTreeStableKey(key)
+				if _, exists := m.unique[stable]; exists {
+					m.unique[stable] = FileTreeItem{}
+				} else {
+					m.unique[stable] = key
+				}
+				m.folded[key] = strings.ToLower(n.Name)
+				m.searchText[n] = strings.ToLower(n.Name + " " + n.Path)
 				m.order = append(m.order, key)
 				visit(n.Children, key)
 			}
 		}
 		visit(s.Nodes, FileTreeItem{})
+		clear(m.rootsInput)
 		m.rootsInput = append(m.rootsInput[:0], s.Nodes...)
+		follow := func(key FileTreeItem) FileTreeItem {
+			if m.index[key] != nil {
+				return key
+			}
+			stable := fileTreeStableKey(key)
+			if oldUnique[stable] != key {
+				return FileTreeItem{}
+			}
+			return m.unique[stable]
+		}
 		for key := range m.chosen.All() {
 			if m.index[key] == nil {
 				m.chosen.Remove(key)
+				if next := follow(key); next != (FileTreeItem{}) {
+					m.chosen.Add(next)
+				}
 			}
 		}
+		if next := follow(previous); next != (FileTreeItem{}) && next != previous {
+			previous, m.restore = next, next
+		}
 	}
-	m.query, m.compact, m.dirty = query, compact, false
+	m.query, m.compact, m.dirty, m.projectionDirty = query, compact, false, false
 	m.rows, m.aliases = map[FileTreeItem]fileTreeRow{}, map[FileTreeItem]FileTreeItem{}
-	matches := fileTreeMatches(s.Nodes, query)
-	var project func([]*FileNode) []FileTreeItem
-	project = func(nodes []*FileNode) []FileTreeItem {
+	matches := m.matches(s.Nodes, query)
+	var project func([]*FileNode, FileTreeItem, int) []FileTreeItem
+	project = func(nodes []*FileNode, parent FileTreeItem, depth int) []FileTreeItem {
 		out := make([]FileTreeItem, 0, len(nodes))
 		for _, first := range nodes {
+			if m.excluded(first) {
+				continue
+			}
 			if query != "" && !matches[first] {
 				continue
 			}
 			n := first
 			chain, names := []FileTreeItem{s.item(n)}, []string{n.Name}
-			for compact && query == "" && n.Directory && n.Loaded && !n.Partial && !n.Loading && n.Error == "" && n.Status == "" && !n.ReadOnly && len(n.Children) == 1 && n.Children[0].Directory && n.Ref == n.Children[0].Ref {
+			for compact && query == "" && n.Directory && n.Loaded && !n.Partial && !n.Loading && n.Error == "" && n.Status == "" && !n.ReadOnly && !n.Modified && !n.ContainsChanges && !n.Ignored && n.LinkTarget == "" && len(n.Children) == 1 && n.Children[0].Directory && !m.excluded(n.Children[0]) && n.Ref == n.Children[0].Ref {
 				n = n.Children[0]
 				chain, names = append(chain, s.item(n)), append(names, n.Name)
 			}
 			key := s.item(n)
-			row := fileTreeRow{item: key, chain: chain, label: strings.Join(names, " / ")}
+			row := fileTreeRow{item: key, parent: parent, depth: depth, chain: chain, label: strings.Join(names, " / "), sortName: m.folded[s.item(first)]}
 			if n.Directory {
-				row.children = project(n.Children)
-				if row.children == nil {
-					row.children = []FileTreeItem{}
+				row.children = project(n.Children, key, depth+1)
+				if len(row.children) == 0 {
+					if !n.Loaded || n.Partial || n.Loading || n.Error != "" {
+						row.children = []FileTreeItem{}
+					} else {
+						row.children = nil
+					}
 				}
 			}
 			m.rows[key] = row
@@ -178,23 +243,46 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 			}
 			out = append(out, key)
 		}
+		if m.sort == FileTreeSortName {
+			slices.SortStableFunc(out, func(a, b FileTreeItem) int {
+				if m.index[a].Directory != m.index[b].Directory {
+					if m.index[a].Directory {
+						return -1
+					}
+					return 1
+				}
+				return fileTreeNaturalCompare(m.rows[a].sortName, m.rows[b].sortName)
+			})
+		}
 		return out
 	}
-	m.roots = project(s.Nodes)
+	m.roots = project(s.Nodes, FileTreeItem{}, 0)
 	for key := range m.chosen.All() {
 		if alias, ok := m.aliases[key]; ok && alias != key {
 			m.chosen.Remove(key)
 			m.chosen.Add(alias)
 		}
 	}
-	if alias, ok := m.aliases[previous]; ok && alias != previous && s.Selected == m.selected && m.reveal == (FileTreeItem{}) {
-		m.restore = alias
-		s.Selected, m.selected = alias.ID, alias.ID
-	}
 	m.outline.Open.Clear()
 	for key, row := range m.rows {
 		if query != "" || m.index[row.chain[0]].Expanded {
 			m.outline.Open.Add(key)
+		}
+	}
+	if alias, ok := m.aliases[previous]; ok && s.Selected == m.selected && m.reveal == (FileTreeItem{}) {
+		visible := alias
+		for p := m.rows[alias].parent; p != (FileTreeItem{}); p = m.rows[p].parent {
+			if !m.outline.Open.Has(p) {
+				visible = p
+			}
+		}
+		if visible != previous {
+			if m.chosen.Has(alias) {
+				m.chosen.Remove(alias)
+				m.chosen.Add(visible)
+			}
+			m.restore = visible
+			s.Selected, m.selected = visible.ID, visible.ID
 		}
 	}
 	return m
@@ -205,7 +293,7 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 // the missing chain and call Reveal again.
 func (s *FileTreeState) Reveal(item FileTreeItem) bool {
 	m := s.prepare(false)
-	if m.index[item] == nil {
+	if !m.revealable(item) {
 		return false
 	}
 	for p := m.parent[item]; p != (FileTreeItem{}); p = m.parent[p] {
@@ -214,6 +302,18 @@ func (s *FileTreeState) Reveal(item FileTreeItem) bool {
 	s.Query, s.Selected = "", item.ID
 	m.reveal = item
 	m.dirty = true
+	return true
+}
+
+func (m *fileTreeModel) revealable(item FileTreeItem) bool {
+	if m.index[item] == nil {
+		return false
+	}
+	for key := item; key != (FileTreeItem{}); key = m.parent[key] {
+		if m.excluded(m.index[key]) {
+			return false
+		}
+	}
 	return true
 }
 
@@ -292,7 +392,7 @@ func (s *FileTreeState) ResolveAction(q FileTreeActionRequest, detail string) bo
 func (s *FileTreeState) canMove(items []FileTreeItem, target FileTreeItem) bool {
 	m := s.model()
 	n := m.index[target]
-	if n == nil || !n.Directory || n.ReadOnly || len(items) == 0 || m.pending != nil {
+	if n == nil || !n.Directory || n.ReadOnly || n.LinkTarget != "" || len(items) == 0 || m.pending != nil {
 		return false
 	}
 	for _, item := range items {
@@ -309,6 +409,112 @@ func (s *FileTreeState) canMove(items []FileTreeItem, target FileTreeItem) bool 
 		}
 	}
 	return true
+}
+
+func (m *fileTreeModel) excluded(n *FileNode) bool {
+	return m.hideIgnored && n.Ignored || m.hideDotFiles && strings.HasPrefix(n.Name, ".")
+}
+
+func (m *fileTreeModel) matches(nodes []*FileNode, query string) map[*FileNode]bool {
+	if query == "" {
+		return nil
+	}
+	matches := make(map[*FileNode]bool)
+	var visit func(*FileNode) bool
+	visit = func(n *FileNode) bool {
+		if m.excluded(n) {
+			return false
+		}
+		match := strings.Contains(m.searchText[n], query)
+		for _, child := range n.Children {
+			match = visit(child) || match
+		}
+		matches[n] = match
+		return match
+	}
+	for _, n := range nodes {
+		visit(n)
+	}
+	return matches
+}
+
+// CollapseAll closes loaded directories and returns the cursor to its root.
+// The host's active document and unsent name draft remain unchanged.
+func (s *FileTreeState) CollapseAll() {
+	m := s.prepare(s.model().compact)
+	key := m.current()
+	for p := m.parent[key]; p != (FileTreeItem{}); p = m.parent[key] {
+		key = p
+	}
+	for _, n := range m.index {
+		n.Expanded = false
+	}
+	m.outline.Open.Clear()
+	m.chosen.Clear()
+	if key != (FileTreeItem{}) {
+		m.chosen.Add(key)
+		s.Selected = key.ID
+		m.reveal = key
+	}
+	m.selected = ""
+	s.Query = ""
+	m.projectionDirty = true
+}
+
+func (m *fileTreeModel) directory(key FileTreeItem) FileTreeItem {
+	if n := m.index[key]; n != nil && n.Directory {
+		return key
+	}
+	return m.parent[key]
+}
+
+func (m *fileTreeModel) inlineEdit() bool {
+	if m.editAction != FileTreeRename {
+		return false
+	}
+	row, exists := m.rows[m.edit]
+	if !exists {
+		return false
+	}
+	for p := row.parent; p != (FileTreeItem{}); p = m.rows[p].parent {
+		if !m.outline.Open.Has(p) {
+			return false
+		}
+	}
+	return true
+}
+
+// Compare digit runs by magnitude without parsing machine-sized integers.
+func fileTreeNaturalCompare(a, b string) int {
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		if a[i] >= '0' && a[i] <= '9' && b[j] >= '0' && b[j] <= '9' {
+			x, y := i, j
+			for i < len(a) && a[i] >= '0' && a[i] <= '9' {
+				i++
+			}
+			for j < len(b) && b[j] >= '0' && b[j] <= '9' {
+				j++
+			}
+			left, right := strings.TrimLeft(a[x:i], "0"), strings.TrimLeft(b[y:j], "0")
+			if n := cmp.Compare(len(left), len(right)); n != 0 {
+				return n
+			}
+			if n := strings.Compare(left, right); n != 0 {
+				return n
+			}
+			continue
+		}
+		if n := cmp.Compare(a[i], b[j]); n != 0 {
+			return n
+		}
+		i++
+		j++
+		if i == len(a) || j == len(b) {
+			return cmp.Compare(len(a)-i, len(b)-j)
+		}
+	}
+	return cmp.Compare(len(a)-i, len(b)-j)
 }
 
 func (m *fileTreeModel) topItems(items []FileTreeItem) []FileTreeItem {

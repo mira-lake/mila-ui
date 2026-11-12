@@ -276,4 +276,5 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("FileTree-06", "File Action Tree", fileTreeCatalogEntry(5)),
 	catalogIdentity("FileTree-07", "Compact File Tree", fileTreeCatalogEntry(6)),
 	catalogIdentity("FileTree-08", "Large File Tree", fileTreeCatalogEntry(7)),
+	catalogIdentity("FileTree-09", "Explorer File Tree", fileTreeCatalogEntry(8)),
 }

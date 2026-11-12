@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
 )
 
 func TestFileTreeGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
@@ -63,11 +64,11 @@ func TestFileTreeGalleryReadFailureRetryAndIndependentState(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyRight)
-	if d.Read == nil {
+	if len(d.Reads) != 1 {
 		t.Fatal("expansion did not request original directory")
 	}
 	tt.Advance(time.Second)
-	if d.Read != nil || !tt.HasText("模拟连接失败；可重试。") {
+	if len(d.Reads) != 0 || !tt.HasText("模拟连接失败；可重试。") {
 		t.Fatal("failed read lost visible failure")
 	}
 	if err := tt.Click("重试"); err != nil {
@@ -86,6 +87,61 @@ func TestFileTreeUsageFollowsConfiguration(t *testing.T) {
 	next := fileTreeCode(5, d)
 	if !strings.Contains(first, "ReadOnly: false") || !strings.Contains(next, "ReadOnly: true") || !strings.Contains(next, "Action:") {
 		t.Fatal("usage did not follow the displayed form")
+	}
+}
+
+func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
+	d := newFileTreeDemo(8)
+	initial := fileTreeCode(8, d)
+	d.Comfortable, d.NoGuides, d.Mono, d.FollowActive = true, true, true, true
+	d.SortNames, d.HideIgnored, d.HideDotFiles, d.ReadOnly = false, true, true, true
+	code := fileTreeCode(8, d)
+	for _, want := range []string{"FileTreeDensityComfortable", "FileTreeSortHost", "HideGuides: true", "MonochromeIcons: true", "AutoReveal: true", "HideIgnored: true", "HideDotFiles: true", "ReadOnly: true", "Height: 416"} {
+		if !strings.Contains(code, want) {
+			t.Fatalf("usage missing %q", want)
+		}
+	}
+	if initial == code || fileTreeCode(8, d) != code {
+		t.Fatal("usage cache did not track the complete configuration")
+	}
+}
+
+func TestFileTreeGalleryConcurrentReadsAndRefreshRetainRenameUndo(t *testing.T) {
+	d := newFileTreeDemo(2)
+	tt := ui.NewTester(func(c *ui.Context) { renderFileTree(c, 2, d) }, 500, 500)
+	for _, label := range []string{"remote-docs", "partial-docs"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyRight)
+	}
+	if len(d.Reads) != 2 {
+		t.Fatal("one directory read displaced another")
+	}
+	tt.Advance(time.Second)
+	if len(d.Reads) != 0 || !tt.HasText("模拟连接失败；可重试。") || !tt.HasText("guide.md") {
+		t.Fatal("independent read results did not settle")
+	}
+	d = newFileTreeDemo(8)
+	tt = ui.NewTester(func(c *ui.Context) { renderFileTree(c, 8, d) }, 500, 600)
+	tt.Click("basic-probes.test.mjs")
+	tt.Key(0, ui.KeyF2)
+	tt.Type("draft")
+	if err := tt.Click("刷新文件"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !d.RefreshDue.IsZero() {
+		t.Fatal("refresh remained pending")
+	}
+	tt.Click("名称")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Key(0, ui.KeyEnter)
+	if got := d.Tree.Nodes[0].Children[0].Name; got != "basic-probes.test.mjs" {
+		t.Fatalf("refresh discarded native name undo: %s", got)
+	}
+	if d.Tree.Ref.Source != "memory" || d.Active == (mila.FileTreeItem{}) {
+		t.Fatal("demo changed its original source or active document")
 	}
 }
 

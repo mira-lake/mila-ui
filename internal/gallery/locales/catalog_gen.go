@@ -9307,3 +9307,85 @@ func NavigationFileTree() string { return In(i18n.Locale()).NavigationFileTree()
 func (msgs Messages) NavigationFileTree() string {
 	return Catalog.Format(msgs.locale, "navigation_file_tree", nil)
 }
+
+// CatalogFileTreeExplorerName returns a localized message.
+func CatalogFileTreeExplorerName() string { return In(i18n.Locale()).CatalogFileTreeExplorerName() }
+
+// CatalogFileTreeExplorerName returns a localized message.
+func (msgs Messages) CatalogFileTreeExplorerName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_explorer_name", nil)
+}
+
+// CatalogFileTreeExplorerPurpose returns a localized message.
+func CatalogFileTreeExplorerPurpose() string {
+	return In(i18n.Locale()).CatalogFileTreeExplorerPurpose()
+}
+
+// CatalogFileTreeExplorerPurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeExplorerPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_explorer_purpose", nil)
+}
+
+// FileTreeComfortable returns a localized message.
+func FileTreeComfortable() string { return In(i18n.Locale()).FileTreeComfortable() }
+
+// FileTreeComfortable returns a localized message.
+func (msgs Messages) FileTreeComfortable() string {
+	return Catalog.Format(msgs.locale, "fileTreeComfortable", nil)
+}
+
+// FileTreeNoGuides returns a localized message.
+func FileTreeNoGuides() string { return In(i18n.Locale()).FileTreeNoGuides() }
+
+// FileTreeNoGuides returns a localized message.
+func (msgs Messages) FileTreeNoGuides() string {
+	return Catalog.Format(msgs.locale, "fileTreeNoGuides", nil)
+}
+
+// FileTreeMonochrome returns a localized message.
+func FileTreeMonochrome() string { return In(i18n.Locale()).FileTreeMonochrome() }
+
+// FileTreeMonochrome returns a localized message.
+func (msgs Messages) FileTreeMonochrome() string {
+	return Catalog.Format(msgs.locale, "fileTreeMonochrome", nil)
+}
+
+// FileTreeSortNames returns a localized message.
+func FileTreeSortNames() string { return In(i18n.Locale()).FileTreeSortNames() }
+
+// FileTreeSortNames returns a localized message.
+func (msgs Messages) FileTreeSortNames() string {
+	return Catalog.Format(msgs.locale, "fileTreeSortNames", nil)
+}
+
+// FileTreeHideIgnored returns a localized message.
+func FileTreeHideIgnored() string { return In(i18n.Locale()).FileTreeHideIgnored() }
+
+// FileTreeHideIgnored returns a localized message.
+func (msgs Messages) FileTreeHideIgnored() string {
+	return Catalog.Format(msgs.locale, "fileTreeHideIgnored", nil)
+}
+
+// FileTreeHideDotFiles returns a localized message.
+func FileTreeHideDotFiles() string { return In(i18n.Locale()).FileTreeHideDotFiles() }
+
+// FileTreeHideDotFiles returns a localized message.
+func (msgs Messages) FileTreeHideDotFiles() string {
+	return Catalog.Format(msgs.locale, "fileTreeHideDotFiles", nil)
+}
+
+// FileTreeFollowActive returns a localized message.
+func FileTreeFollowActive() string { return In(i18n.Locale()).FileTreeFollowActive() }
+
+// FileTreeFollowActive returns a localized message.
+func (msgs Messages) FileTreeFollowActive() string {
+	return Catalog.Format(msgs.locale, "fileTreeFollowActive", nil)
+}
+
+// FileTreeRefreshed returns a localized message.
+func FileTreeRefreshed() string { return In(i18n.Locale()).FileTreeRefreshed() }
+
+// FileTreeRefreshed returns a localized message.
+func (msgs Messages) FileTreeRefreshed() string {
+	return Catalog.Format(msgs.locale, "fileTreeRefreshed", nil)
+}
