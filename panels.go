@@ -159,3 +159,13 @@ func styleOverlaySurface(panel ui.Element, fallback ui.Color, appearance []*Appe
 	}
 	return panel
 }
+
+// styleFloatingSurface keeps dropdowns on the same floating material.
+func styleFloatingSurface(c *ui.Context, panel ui.Element, appearance []*Appearance) ui.Element {
+	alpha := float32(.12)
+	if c.Theme().Dark {
+		alpha = .4
+	}
+	return styleOverlaySurface(panel, overlaySurfaceColor(c.Theme()), appearance).
+		Shadow(0, 4, 14, 0, ui.RGBA(0, 0, 0, alpha))
+}

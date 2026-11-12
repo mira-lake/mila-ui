@@ -98,7 +98,7 @@ func renderCheckbox(c *ui.Context, index int, d *checkboxDemo) {
 	}
 }
 
-var checkboxDemoColors = []string{"#86c5f4", "#c38bd5", "#63b879", "#a7aeb4", "#cf1760"}
+var checkboxDemoColors = []string{"#3987be", "#9562b9", "#3e9266", "#c58021", "#be4774"}
 
 func checkboxCode(index int, d *checkboxDemo, language string) string {
 	key := checkboxCodeKey{index: index, language: language, disabled: d.Disabled, reversed: d.Reversed}

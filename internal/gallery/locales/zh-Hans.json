@@ -172,7 +172,7 @@
   "@inputSpecLoadingTextTitle": {
     "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
   },
-  "inputSpecLoadingTextDescription": "文字按钮保留自己的进度槽，处理中阻止重复提交。",
+  "inputSpecLoadingTextDescription": "文字按钮用外沿细线显示处理中，内容不移动，并阻止重复提交。",
   "@inputSpecLoadingTextDescription": {
     "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
   },
@@ -694,7 +694,7 @@
       }
     }
   },
-  "buttonSections48": "文字与加载图标",
+  "buttonSections48": "文字与外沿加载线",
   "@buttonSections48": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -702,11 +702,11 @@
   "@buttonSections49": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections50": "原图标替换为加载",
+  "buttonSections50": "图标与外沿加载线",
   "@buttonSections50": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections51": "提交后用加载指示替换原图标，文字、宽度和位置保持稳定。",
+  "buttonSections51": "加载时细线沿按钮外轮廓绕行，原图标、文字、尺寸和位置保持不变。",
   "@buttonSections51": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -714,7 +714,7 @@
   "@buttonSections52": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections53": "加载占用原图标位置，保留方形命中区域和可访问名称。",
+  "buttonSections53": "加载细线沿方形按钮的圆角外框绕行，原图标、命中区域和可访问名称保持。",
   "@buttonSections53": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -770,7 +770,7 @@
   "@buttonAPI06": {
     "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
   },
-  "buttonAPI07": "始终预留进度槽；Style.Busy 决定是否处理中，Style.IconOnly 选择纯图标形态。",
+  "buttonAPI07": "Style.Busy 控制外沿加载细线，不插入内部进度槽；Style.IconOnly 选择纯图标形态。",
   "@buttonAPI07": {
     "description": "internal/gallery/button_family.go · buttonAPI; keep API identifiers unchanged."
   },
@@ -880,7 +880,7 @@
   "@buttonContract03": {
     "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
   },
-  "buttonContract04": "处理中阻止重复激活，进度槽始终保留。宿主负责实际任务及完成／失败，按钮不启动计时器，不自行宣称成功。减少动画保留静态处理中提示。",
+  "buttonContract04": "处理中阻止重复激活，细线沿外框绕行，原文字和图标保持。宿主负责实际任务及完成／失败，按钮不启动业务计时器，不自行宣称成功。减少动画时保留静态外框提示。",
   "@buttonContract04": {
     "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
   },
@@ -1148,7 +1148,7 @@
   "@catalog_button_loading_name": {
     "description": "Catalogue display name; route ID stays button-loading"
   },
-  "catalog_button_loading_purpose": "分别查看文字加载、原图标替换和纯图标加载，处理中阻止重复操作。",
+  "catalog_button_loading_purpose": "分别查看文字、图文和纯图标按钮的外沿加载细线，内容保持不动，处理中阻止重复操作。",
   "@catalog_button_loading_purpose": {
     "description": "Catalogue purpose for button-loading"
   },
@@ -1444,11 +1444,11 @@
   "@shellLibrary": {
     "description": "Component browser"
   },
-  "shellDark": "深色",
+  "shellDark": "月之暗面",
   "@shellDark": {
     "description": "Component browser"
   },
-  "shellLight": "浅色",
+  "shellLight": "月之亮面",
   "@shellLight": {
     "description": "Component browser"
   },
@@ -1488,7 +1488,7 @@
   "@shellNoResultsHelp": {
     "description": "Component browser"
   },
-  "shellTry": "试用 ↗",
+  "shellTry": "试用 →",
   "@shellTry": {
     "description": "Component browser"
   },
@@ -1879,7 +1879,7 @@
   "@checkBookmark": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
-  "checkColor0": "天蓝",
+  "checkColor0": "湖蓝",
   "@checkColor0": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
@@ -1891,7 +1891,7 @@
   "@checkColor2": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
-  "checkColor3": "灰色",
+  "checkColor3": "琥珀橙",
   "@checkColor3": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },

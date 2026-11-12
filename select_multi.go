@@ -33,7 +33,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 	summary := selectSummary(c, ids, choices, o)
 	var cb ui.ComboboxParts
 	frame.Children(func() {
-		ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(SpaceMicro).Padding(4, 8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(SpaceMicro).Padding(4, 12).AlignItems(ui.Center).Children(func() {
 			if removable {
 				for _, id := range ids {
 					c.Key("tag:" + id)
@@ -66,7 +66,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			if len(ids) > 0 {
 				placeholder = ""
 			}
-			cb.Input.MinWidth(36).Grow(1).Height(28).Padding(0, 4).FontSize(FontBody).Label(o.Label).Description(summary).
+			cb.Input.MinWidth(36).Grow(1).Height(28).Padding(0).FontSize(FontBody).Label(o.Label).Description(summary).
 				Placeholder(placeholder).ReadOnly(o.Query == nil).Disabled(o.Disabled).Busy(o.Loading).Invalid(o.Invalid || o.Error != "").FocusRing(false).AutoComplete(ui.AutoCompleteList)
 		})
 		selectClear(c, frame, o, ids, func() {

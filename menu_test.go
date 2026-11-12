@@ -368,3 +368,31 @@ func TestObjectMenuCancelConfirmationActionIDDoesNotCollide(t *testing.T) {
 		t.Fatalf("cancel confirmation item failed: armed=%q invoked=%q", state.Armed, invoked)
 	}
 }
+
+func TestMenuCommandsStayLeadingAndPreserveHints(t *testing.T) {
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.DropdownMenu(c, &open, []mila.MenuGroup{{ID: "commands", Items: []mila.MenuEntry{
+			{ID: "cwd", Label: "切换工作目录", Prefix: "/cd", TrailingIcon: brands.OpenAI()},
+			{ID: "export", Label: "导出会话", Prefix: "/export", TrailingIcon: brands.OpenAI(), Shortcut: &mila.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
+			{ID: "queue", Label: "原生队列", Prefix: "codex queue"},
+		}}}, mila.MenuOptions{Label: "Actions", OnAction: func(string) {}})
+	}, 600, 500)
+	var start float32
+	for _, pair := range [][2]string{{"/cd", "切换工作目录"}, {"/export", "导出会话"}, {"codex queue", "原生队列"}} {
+		command, cok := tt.Find(pair[0])
+		label, lok := tt.Find(pair[1])
+		if !cok || !lok || command.W <= 0 || label.W <= 0 {
+			t.Fatalf("missing command/label: %v %v", command, label)
+		}
+		if start == 0 {
+			start = command.X
+		}
+		if command.X != start {
+			t.Fatal("commands no longer share the leading anchor")
+		}
+	}
+	if _, ok := tt.Find("Alt+E"); !ok {
+		t.Fatal("shortcut lost")
+	}
+}

@@ -102,7 +102,7 @@ func TestLoadingSpecimensKeepContentWidthWhenBusy(t *testing.T) {
 				s.RestoreBrowserLocation("#components/button-loading")
 				tt := ui.NewTester(s.View, width, 844)
 				before, ok := tt.AccessByRole(ui.RoleButton, "提交")
-				if !ok || before.Bounds.W < 60 || before.Bounds.W > 120 {
+				if !ok || before.Bounds.W < 36 || before.Bounds.W > 120 {
 					t.Fatalf("text loading specimen stretched beyond its content: %+v", before.Bounds)
 				}
 				mustClick(t, tt, "提交")

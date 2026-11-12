@@ -116,7 +116,7 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	if !s.Sidebar.Forms[1].WithIcons || s.Sidebar.Forms[1].Selected != "code" {
 		t.Fatal("responsive layout discarded the selected variant or item")
 	}
-	mustClick(t, tt, "浅色")
+	mustClick(t, tt, "月之亮面")
 	if s.Sidebar.Forms[1].Selected != "code" || !s.Sidebar.Forms[1].WithIcons {
 		t.Fatal("theme change discarded the example state")
 	}

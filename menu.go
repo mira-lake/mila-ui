@@ -99,7 +99,12 @@ func buildMenuPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOpt
 func buildMenuPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool)) bool {
 	inside := false
 	m.Popup(func(panel ui.Element) {
-		width := menuPanelWidth(c, o.Width, menuHasChildren(groups))
+		_, commandPanelWidth := menuCommandLayout(c, groups)
+		requestedWidth := o.Width
+		if requestedWidth <= 0 {
+			requestedWidth = max(float32(280), commandPanelWidth)
+		}
+		width := menuPanelWidth(c, requestedWidth, menuHasChildren(groups))
 		styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
 		if button {
 			attachMenu(panel, m.Trigger, width, o.Placement)
@@ -110,6 +115,7 @@ func buildMenuPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup,
 		rootSubmenu := false
 		var build func([]MenuGroup, bool)
 		build = func(groups []MenuGroup, root bool) {
+			prefixWidth, _ := menuCommandLayout(c, groups)
 			shown := false
 			for _, group := range groups {
 				if len(group.Items) == 0 {
@@ -144,13 +150,18 @@ func buildMenuPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup,
 						if entry.KeepOpen {
 							item.KeepOpen()
 						}
-						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0)
+						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, prefixWidth)
 						if len(entry.Children) > 0 {
 							if root && item.Highlighted() && !disabled {
 								rootSubmenu = true
 							}
 							m.Submenu(item, func(panel ui.Element) {
-								width := menuPanelWidth(c, o.Width, true)
+								_, commandWidth := menuCommandLayout(c, entry.Children)
+								requested := o.Width
+								if requested <= 0 {
+									requested = max(float32(280), commandWidth)
+								}
+								width := menuPanelWidth(c, requested, true)
 								styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
 								// Equal edge anchors also permit native shifting when
 								// neither side of an offset parent has enough room.

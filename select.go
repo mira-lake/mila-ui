@@ -93,7 +93,7 @@ func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string,
 func selectPopup(c *ui.Context, panel, frame ui.Element, o SelectOptions, body func()) {
 	w, h := c.Size()
 	width := min(max(float32(160), frame.Bounds().W), max(float32(80), w-32))
-	styleOverlaySurface(panel, c.Theme().Surface, []*Appearance{o.Appearance}).MinWidth(0).Width(width).
+	styleFloatingSurface(c, panel, []*Appearance{o.Appearance}).MinWidth(0).Width(width).
 		AttachTo(frame, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
 	ui.Scroll(c).FillWidth().MaxHeight(max(float32(64), min(float32(280), h-40))).Children(body)
 }

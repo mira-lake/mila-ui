@@ -345,7 +345,7 @@ func TestBrowserSmallPreviewsKeepNativeSelection(t *testing.T) {
 	if s.Browser.PreviewSegment != 1 || s.Mode != "catalog" {
 		t.Fatal("preview radio selection was lost or navigated")
 	}
-	mustClick(t, tt, "浅色")
+	mustClick(t, tt, "月之亮面")
 	if s.Browser.PreviewSegment != 1 {
 		t.Fatal("theme reset preview selection")
 	}

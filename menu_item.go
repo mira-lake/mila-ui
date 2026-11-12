@@ -9,7 +9,7 @@ import (
 
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
-func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon func(*ui.Context), submenu bool) {
+func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon func(*ui.Context), submenu bool, prefixWidth float32) {
 	t := c.Theme()
 	StyleMenuItem(c, item).Label(e.Label).Gap(SpaceInline).MinHeight(34).AlignItems(ui.Center)
 	foreground, secondary := t.Text, t.TextMuted
@@ -85,7 +85,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 		ui.Column(c).Grow(1).MinWidth(0).Gap(SpaceMicro).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(SpaceInline).Children(func() {
 				if e.Prefix != "" {
-					ui.Text(c, e.Prefix).Font("monospace").FontSize(FontCaption).TextColor(secondary).Shrink(0).AccessHidden(true)
+					ui.Text(c, e.Prefix).Font("monospace").FontSize(FontCaption).TextColor(foreground).Width(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
 				}
 				ui.Text(c, e.Label).MinWidth(0).Shrink(1).SingleLine()
 			})
@@ -133,4 +133,45 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 			ui.Icon(c, e.TrailingIcon).Size(IconSmall, IconSmall).Shrink(0).TextColor(secondary).AccessHidden(true)
 		}
 	})
+}
+
+func menuCommandWidth(c *ui.Context, command string) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: command, Font: "monospace", Size: FontCaption})
+	return w
+}
+
+func menuCommandRowWidth(c *ui.Context, e MenuEntry, prefixWidth float32) float32 {
+	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: c.Theme().FontSize})
+	// Row padding, leading icon slot, panel padding/border and scrollbar allowance.
+	w := float32(20) + IconDefault + SpaceInline + label + 22
+	if e.Prefix != "" {
+		w += prefixWidth + SpaceInline
+	}
+	if e.Shortcut != nil && e.Shortcut.Hint != "" {
+		hint, _ := c.MeasureText(0, ui.Span{Text: e.Shortcut.Hint, Font: c.Theme().Font, Size: FontCaption})
+		w += hint + SpaceInline
+	}
+	if e.TrailingIcon != nil || len(e.Children) > 0 {
+		w += IconSmall + SpaceInline
+	}
+	return w
+}
+
+func menuCommandLayout(c *ui.Context, groups []MenuGroup) (prefixWidth, panelWidth float32) {
+	for _, group := range groups {
+		for _, e := range group.Items {
+			if e.Prefix != "" {
+				prefixWidth = max(prefixWidth, menuCommandWidth(c, e.Prefix))
+			}
+		}
+	}
+	if prefixWidth == 0 {
+		return
+	}
+	for _, group := range groups {
+		for _, e := range group.Items {
+			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth))
+		}
+	}
+	return
 }

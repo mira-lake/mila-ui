@@ -133,3 +133,41 @@ func TestSelectRetainsUnknownAndUnavailableSelections(t *testing.T) {
 		t.Fatal("unmatched query created/replaced a value")
 	}
 }
+
+func TestSelectClearAndSearchShareValueAnchor(t *testing.T) {
+	var anchors []float32
+	for _, search := range []bool{false, true} {
+		selected, query := "openai", ""
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				o := mila.SelectOptions{Label: "Choice", Clearable: true}
+				if search {
+					o.Query = &query
+				}
+				mila.Select(c, &selected, []mila.SelectOption{{ID: "openai", Label: "OpenAI"}}, o)
+			})
+		}, 520, 120)
+		text, ok := tt.Find("OpenAI")
+		if !ok {
+			t.Fatal("value missing")
+		}
+		anchors = append(anchors, text.X)
+		clear, ok := tt.Find("清空选择")
+		if !ok {
+			t.Fatal("clear missing")
+		}
+		arrow, ok := tt.Find("展开或收起选项")
+		if !ok || arrow.X <= clear.X {
+			t.Fatalf("search=%v: clear=%v arrow=%v", search, clear, arrow)
+		}
+		if err := tt.Click("清空选择"); err != nil {
+			t.Fatal(err)
+		}
+		if selected != "" {
+			t.Fatal("clear did not clear original value")
+		}
+	}
+	if anchors[0] != anchors[1] {
+		t.Fatalf("value starts differ: %v", anchors)
+	}
+}

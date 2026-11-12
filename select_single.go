@@ -34,13 +34,13 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 			if *selected == "" {
 				value.TextColor(c.Theme().TextMuted)
 			}
-			ui.Icon(c, icons.ChevronDown()).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
 		})
 		ids := []string(nil)
 		if *selected != "" {
 			ids = []string{*selected}
 		}
 		selectClear(c, frame, o, ids, func() { *selected = ""; sel.SetOpen(false) })
+		selectAction(c, componentText(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled).TabStop(false).OnClick(func() { sel.SetOpen(!sel.Open()) })
 	})
 	if o.Disabled {
 		sel.SetOpen(false)

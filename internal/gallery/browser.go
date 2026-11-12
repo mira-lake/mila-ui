@@ -644,7 +644,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				s.browserNavigateModule(modKey)
 			}
 		},
-	}).Background(c.Theme().Background)
+	}).Background(browserNavigationColor(s.Dark))
 }
 
 type catalogSubsection struct {
@@ -787,7 +787,11 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 									})
 									c.Key("open")
 									name := displayName(c.Locale(), e)
-									mila.StyleButton(c, ui.Button(c, name).Tooltip(name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
+									title := mila.StyleButton(c, ui.Button(c, name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
+									textWidth, _ := c.MeasureText(0, ui.Span{Text: name, Font: c.Theme().Font, Size: 14, Weight: 600})
+									if textWidth > cardWidth-32 {
+										title.Tooltip(name)
+									}
 									ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(mila.Colors(s.Dark).Secondary).MinHeight(34)
 									if !e.LivePreview {
 										ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)
@@ -901,4 +905,11 @@ func browserModuleIcon(module string) *ui.SVG {
 	default:
 		return nil
 	}
+}
+
+func browserNavigationColor(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#1a1a18")
+	}
+	return ui.Hex("#f2f1ec")
 }

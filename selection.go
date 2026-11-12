@@ -45,7 +45,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	t := c.Theme()
 	width, height := c.Size()
 	cb.Popup(func(panel ui.Element) {
-		styleOverlaySurface(panel, t.Background, []*Appearance{o.Appearance}).Width(min(480, width-40)).Padding(4).Radius(t.Radius).Border(1, t.Border)
+		styleFloatingSurface(c, panel, []*Appearance{o.Appearance}).Width(min(480, width-40)).Padding(4).Radius(t.Radius).Border(1, t.Border)
 		ui.Scroll(c).MaxHeight(min(280, height-24)).Children(func() {
 			switch {
 			case o.Loading && !o.RetainOptions:
@@ -143,7 +143,7 @@ func StyleChoice(c *ui.Context, item ui.Element, selected bool) ui.Element {
 // submenu on either side. MyGo owns positioning, scrolling, keys and focus.
 func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*Appearance) ui.Element {
 	w, _ := c.Size()
-	return styleOverlaySurface(panel, c.Theme().Background, appearance).Width(min(280, (w-48)/2)).Padding(4).Radius(c.Theme().Radius+2).Border(1, c.Theme().Border)
+	return styleFloatingSurface(c, panel, appearance).Width(min(280, (w-48)/2)).Padding(4).Radius(c.Theme().Radius+2).Border(1, c.Theme().Border)
 }
 
 // StyleMenuItem styles an item created by native menu parts. Label supplies its

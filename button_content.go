@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/icons"
 )
 
 // ButtonOptions selects content for an ordinary action, independently of its face.
@@ -12,8 +11,8 @@ import (
 type ButtonOptions struct {
 	Style         ButtonStyle
 	Icon, EndIcon *ui.SVG
-	// Progress reserves a leading slot at rest and shows a spinner while Busy.
-	// With reduced motion it shows a static indicator instead. It never starts work.
+	// Progress paints a traveling line on the outline while Busy, without changing content.
+	// Reduced motion uses a static outline. It never starts work.
 	Progress bool
 	// IconAngle is a target rotation in degrees, animated through native MyGo.
 	// The caller owns the target. Reduced motion applies it immediately.
@@ -33,13 +32,13 @@ func Button(c *ui.Context, label string, o ButtonOptions) ui.Element {
 }
 
 // IconButton builds a square action with a required meaningful label and tooltip.
-// Busy replaces the glyph with progress without changing the target's geometry.
+// Busy keeps the glyph and paints progress around the outline.
 func IconButton(c *ui.Context, label string, icon *ui.SVG, style ButtonStyle) ui.Element {
 	style.IconOnly = true
 	return Button(c, label, ButtonOptions{Style: style, Icon: icon, Progress: true})
 }
 
-// LoadingButton reserves a progress slot in both idle and busy states. It shares
+// LoadingButton paints progress on the outline without inserting content. It shares
 // Button's native action semantics; the host owns Busy and the actual outcome.
 func LoadingButton(c *ui.Context, label string, o ButtonOptions) ui.Element {
 	o.Progress = true
@@ -48,7 +47,7 @@ func LoadingButton(c *ui.Context, label string, o ButtonOptions) ui.Element {
 
 func buttonContent(c *ui.Context, b ui.Element, label string, o ButtonOptions) {
 	b.Children(func() {
-		if o.Icon != nil || o.Progress || o.Style.IconOnly {
+		if o.Icon != nil || o.Style.IconOnly {
 			buttonIcon(c, o)
 		}
 		if !o.Style.IconOnly {
@@ -58,20 +57,15 @@ func buttonContent(c *ui.Context, b ui.Element, label string, o ButtonOptions) {
 			}
 		}
 	})
+	if o.Progress && o.Style.Busy {
+		buttonProgress(c, b, o.Style)
+	}
 }
 
 func buttonIcon(c *ui.Context, o ButtonOptions) {
 	size := o.Style.Size.IconSize()
 	c.Key("button-icon")
 	ui.Box(c).Size(size, size).Shrink(0).Center().AccessHidden(true).Children(func() {
-		if o.Style.Busy && o.Progress {
-			if o.Style.ReduceMotion || c.Preferences().ReduceMotion {
-				ui.Icon(c, icons.LoaderCircle()).Size(size, size).AccessHidden(true)
-			} else {
-				ui.Spinner(c).Size(size, size).AccessHidden(true)
-			}
-			return
-		}
 		if o.Icon != nil {
 			glyph := ui.Icon(c, o.Icon).Size(size, size).AccessHidden(true)
 			angle := o.IconAngle

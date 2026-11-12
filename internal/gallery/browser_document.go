@@ -132,10 +132,7 @@ func (s *State) moduleSections(modKey string) []documentSection {
 			ID:    e.ID,
 			Title: tocTitle,
 			Body: func(c *ui.Context, width float32) {
-				stage := ui.Hex("#fcfbf9")
-				if c.Theme().Dark {
-					stage = ui.Hex("#161615")
-				}
+				stage := browserStageColor(c.Theme().Dark)
 				stageInset := float32(28)
 				if width < 720 {
 					stageInset = 20
@@ -407,10 +404,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 	}
 	c.Key(o.ID)
 	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
-		stage := ui.Hex("#fcfbf9")
-		if c.Theme().Dark {
-			stage = ui.Hex("#161615")
-		}
+		stage := browserStageColor(c.Theme().Dark)
 		r := max(float32(0), mila.RadiusPanel-1)
 		c.Key("preview")
 		ui.Column(c).FillWidth().Padding(24, documentExampleInset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
@@ -458,4 +452,11 @@ func (s *State) documentLink(c *ui.Context, entry CatalogEntry) {
 	c.Key("document-source")
 	mila.Link(c, galleryText(c.Locale(), "documentLink01"), s.documentTarget(entry),
 		mila.LinkOptions{Underline: true, External: true})
+}
+
+func browserStageColor(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#222220")
+	}
+	return ui.Hex("#fcfbf9")
 }

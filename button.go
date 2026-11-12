@@ -102,6 +102,9 @@ func styleButtonFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 		fg, edge = t.Danger, t.Danger.Alpha(.28)
 		hover, press = t.Danger.Alpha(.16), t.Danger.Alpha(.24)
 	}
+	if o.IconOnly && o.Variant != Primary {
+		bg, edge = ui.Transparent, ui.Transparent
+	}
 	if !b.IsDisabled() {
 		if b.Pressed() {
 			bg = press

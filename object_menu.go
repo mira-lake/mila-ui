@@ -106,10 +106,12 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 			for _, a := range o.Actions {
 				nested = nested || len(a.Children) > 0
 			}
-			styleMenuPopup(c, panel, menuPanelWidth(c, 280, nested), height, o.Appearance).Label(o.TriggerLabel)
+			_, commandPanelWidth := objectMenuCommandLayout(c, o.Actions)
+			styleMenuPopup(c, panel, menuPanelWidth(c, max(float32(280), commandPanelWidth), nested), height, o.Appearance).Label(o.TriggerLabel)
 			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
 			var actions func([]ObjectAction)
 			actions = func(list []ObjectAction) {
+				prefixWidth, _ := objectMenuCommandLayout(c, list)
 				shown := false
 				for section := 0; section < 4; section++ {
 					has := false
@@ -144,10 +146,11 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
-						menuEntryContent(c, item, MenuEntry{Label: label, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0)
+						menuEntryContent(c, item, MenuEntry{Label: label, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, prefixWidth)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
-								styleMenuPopup(c, p, menuPanelWidth(c, 280, true), height, o.Appearance)
+								_, commandPanelWidth := objectMenuCommandLayout(c, a.Children)
+								styleMenuPopup(c, p, menuPanelWidth(c, max(float32(280), commandPanelWidth), true), height, o.Appearance)
 								actions(a.Children)
 							})
 						} else {
@@ -172,7 +175,7 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 			if s.Armed != "" {
 				c.Key(objectMenuKey{cancel: true})
 				item := m.Item().KeepOpen()
-				menuEntryContent(c, item, MenuEntry{Label: o.CancelLabel}, nil, false)
+				menuEntryContent(c, item, MenuEntry{Label: o.CancelLabel}, nil, false, 0)
 				item.OnClick(func() { s.Armed = "" })
 			}
 			if o.Outcome != "" {
@@ -223,4 +226,24 @@ func NavigationSearch(c *ui.Context, s *NavigationSearchState, openLabel, closeL
 			StyleButton(c, ui.Button(c, clearLabel), ButtonStyle{Size: Small, Variant: Quiet}).OnClick(func() { s.Query = "" })
 		}
 	})
+}
+
+func objectMenuCommandLayout(c *ui.Context, actions []ObjectAction) (prefixWidth, panelWidth float32) {
+	for _, action := range actions {
+		if action.Command != "" {
+			prefixWidth = max(prefixWidth, menuCommandWidth(c, action.Command))
+		}
+	}
+	if prefixWidth == 0 {
+		return
+	}
+	for _, action := range actions {
+		e := MenuEntry{Label: action.Label, Prefix: action.Command, Shortcut: action.Shortcut, TrailingIcon: action.TrailingIcon}
+		panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth))
+		if action.ConfirmLabel != "" {
+			e.Label = action.ConfirmLabel
+			panelWidth = max(panelWidth, menuCommandRowWidth(c, e, prefixWidth))
+		}
+	}
+	return
 }

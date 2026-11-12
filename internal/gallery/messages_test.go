@@ -35,7 +35,7 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 				if d.Value == "中文 draft" {
 					t.Fatal("translation reset native undo")
 				}
-				for _, label := range []string{"Language", map[bool]string{true: "Light", false: "Dark"}[dark]} {
+				for _, label := range []string{"Language", map[bool]string{true: "Bright Side of the Moon", false: "Dark Side of the Moon"}[dark]} {
 					control, ok := tt.Access(label)
 					if !ok || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > float32(width) || control.Bounds.Y+control.Bounds.H > 56 {
 						t.Fatalf("toolbar clipped %s: %+v", label, control.Bounds)

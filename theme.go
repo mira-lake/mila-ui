@@ -156,7 +156,7 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 			ed.Modified = ui.Hex("#064c8e")
 		}
 	}
-	return &Appearance{Theme: t, Overlay: t.Surface.Alpha(alpha), Editor: ed}
+	return &Appearance{Theme: t, Overlay: overlaySurfaceColor(t).Alpha(alpha), Editor: ed}
 }
 func overlayColor(fallback ui.Color, appearances []*Appearance) ui.Color {
 	if len(appearances) > 0 && appearances[0] != nil {
@@ -174,4 +174,12 @@ func emphasisColor(c *ui.Context, color ui.Color) ui.Color {
 		return c.Theme().Focus
 	}
 	return c.Theme().Accent
+}
+
+// overlaySurfaceColor separates floating content from both the page and inset fields.
+func overlaySurfaceColor(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return ui.Hex("#2a2a27")
+	}
+	return ui.Hex("#ffffff")
 }
