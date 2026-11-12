@@ -244,6 +244,8 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								}
 								level := heatmapLevel(day.Value, thresholds)
 								focusColor := c.Theme().Focus
+								// Handle.Focus preserves pointer-origin focus visibility for week shortcuts.
+								shortcutFocus := focused && motion.keyboardReadout && !cell.FocusVisible()
 								cell.Draw(func(p *ui.Painter, r ui.Rect) {
 									progress := heatmapProgress(p.Now(), motion.started, col, columns, reduced)
 									fill := motion.from[i].Mix(motion.to[i], progress)
@@ -265,6 +267,9 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 									if selected {
 										// Selection stays inside the cell; native keyboard focus owns the blue outer ring.
 										p.Stroke(r, t.Text, 2, 1)
+									}
+									if shortcutFocus && !disabled {
+										p.FocusRing(r, [4]float32{2, 2, 2, 2})
 									}
 									if progress < 1 {
 										p.AnimationFrameRate(60)

@@ -1,6 +1,7 @@
 package mila_test
 
 import (
+	"image"
 	"math"
 	"strings"
 	"testing"
@@ -319,5 +320,49 @@ func TestActivityHeatmapReadoutFollowsLatestPointerOrKeyboard(t *testing.T) {
 	}
 	if s.Selected != "2025-01-01" {
 		t.Fatal("reading moved the original date selection")
+	}
+}
+
+func TestActivityHeatmapWeekShortcutShowsOneFocusRingAfterPointerSelection(t *testing.T) {
+	var s mila.ActivityHeatmapState
+	s.Replace("2025-01-01", "2025-01-31", nil)
+	theme := mila.Theme(true)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme)
+		ui.Column(c).Fill().Padding(24).Children(func() { mila.ActivityHeatmap(c, &s, mila.ActivityHeatmapOptions{ReduceMotion: true, ShowLegend: true}) })
+	}, 390, 300)
+	if err := tt.Click("2025-01-01 · 0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(5, 5)
+	tt.Key(0, ui.KeyRight)
+	target, ok := tt.Find("2025-01-08 · 0")
+	if !ok || !tt.Focused("2025-01-08 · 0") || s.Selected != "2025-01-01" {
+		t.Fatal("week browsing changed selected date or lost focus")
+	}
+	fallback := tt.Image()
+	count := func(img image.Image) int {
+		n := 0
+		for y := int(target.Y) - 4; y < int(target.Y+target.H)+4; y++ {
+			for x := int(target.X) - 4; x < int(target.X+target.W)+4; x++ {
+				r, g, b, _ := img.At(x, y).RGBA()
+				if r == uint32(theme.Focus.R)*257 && g == uint32(theme.Focus.G)*257 && b == uint32(theme.Focus.B)*257 {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	if count(fallback) == 0 {
+		t.Fatal("week shortcut has no visible keyboard ring after a pointer click")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(ui.ModShift, ui.KeyTab)
+	if !tt.Focused("2025-01-08 · 0") {
+		t.Fatal("native Tab did not return to the original roving target")
+	}
+	native := tt.Image()
+	if count(native) != count(fallback) {
+		t.Fatalf("native and shortcut ring differ, possibly doubled: %d vs %d", count(native), count(fallback))
 	}
 }
