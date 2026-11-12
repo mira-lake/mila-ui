@@ -9619,3 +9619,323 @@ func WorkingResetReadings() string { return In(i18n.Locale()).WorkingResetReadin
 func (msgs Messages) WorkingResetReadings() string {
 	return Catalog.Format(msgs.locale, "workingResetReadings", nil)
 }
+
+// NavDescriptions returns a localized message.
+func NavDescriptions() string { return In(i18n.Locale()).NavDescriptions() }
+
+// NavDescriptions returns a localized message.
+func (msgs Messages) NavDescriptions() string {
+	return Catalog.Format(msgs.locale, "navDescriptions", nil)
+}
+
+// DescriptionsUsage returns a localized message.
+func DescriptionsUsage() string { return In(i18n.Locale()).DescriptionsUsage() }
+
+// DescriptionsUsage returns a localized message.
+func (msgs Messages) DescriptionsUsage() string {
+	return Catalog.Format(msgs.locale, "descriptionsUsage", nil)
+}
+
+// DescriptionsContractTitle returns a localized message.
+func DescriptionsContractTitle() string { return In(i18n.Locale()).DescriptionsContractTitle() }
+
+// DescriptionsContractTitle returns a localized message.
+func (msgs Messages) DescriptionsContractTitle() string {
+	return Catalog.Format(msgs.locale, "descriptionsContractTitle", nil)
+}
+
+// DescriptionsContract returns a localized message.
+func DescriptionsContract() string { return In(i18n.Locale()).DescriptionsContract() }
+
+// DescriptionsContract returns a localized message.
+func (msgs Messages) DescriptionsContract() string {
+	return Catalog.Format(msgs.locale, "descriptionsContract", nil)
+}
+
+// DescriptionsTitle0 returns a localized message.
+func DescriptionsTitle0() string { return In(i18n.Locale()).DescriptionsTitle0() }
+
+// DescriptionsTitle0 returns a localized message.
+func (msgs Messages) DescriptionsTitle0() string {
+	return Catalog.Format(msgs.locale, "descriptionsTitle0", nil)
+}
+
+// DescriptionsTitle1 returns a localized message.
+func DescriptionsTitle1() string { return In(i18n.Locale()).DescriptionsTitle1() }
+
+// DescriptionsTitle1 returns a localized message.
+func (msgs Messages) DescriptionsTitle1() string {
+	return Catalog.Format(msgs.locale, "descriptionsTitle1", nil)
+}
+
+// DescriptionsTitle2 returns a localized message.
+func DescriptionsTitle2() string { return In(i18n.Locale()).DescriptionsTitle2() }
+
+// DescriptionsTitle2 returns a localized message.
+func (msgs Messages) DescriptionsTitle2() string {
+	return Catalog.Format(msgs.locale, "descriptionsTitle2", nil)
+}
+
+// DescriptionsTitle3 returns a localized message.
+func DescriptionsTitle3() string { return In(i18n.Locale()).DescriptionsTitle3() }
+
+// DescriptionsTitle3 returns a localized message.
+func (msgs Messages) DescriptionsTitle3() string {
+	return Catalog.Format(msgs.locale, "descriptionsTitle3", nil)
+}
+
+// DescriptionsTitle4 returns a localized message.
+func DescriptionsTitle4() string { return In(i18n.Locale()).DescriptionsTitle4() }
+
+// DescriptionsTitle4 returns a localized message.
+func (msgs Messages) DescriptionsTitle4() string {
+	return Catalog.Format(msgs.locale, "descriptionsTitle4", nil)
+}
+
+// DescriptionsTitle5 returns a localized message.
+func DescriptionsTitle5() string { return In(i18n.Locale()).DescriptionsTitle5() }
+
+// DescriptionsTitle5 returns a localized message.
+func (msgs Messages) DescriptionsTitle5() string {
+	return Catalog.Format(msgs.locale, "descriptionsTitle5", nil)
+}
+
+// DescriptionsDescription0 returns a localized message.
+func DescriptionsDescription0() string { return In(i18n.Locale()).DescriptionsDescription0() }
+
+// DescriptionsDescription0 returns a localized message.
+func (msgs Messages) DescriptionsDescription0() string {
+	return Catalog.Format(msgs.locale, "descriptionsDescription0", nil)
+}
+
+// DescriptionsDescription1 returns a localized message.
+func DescriptionsDescription1() string { return In(i18n.Locale()).DescriptionsDescription1() }
+
+// DescriptionsDescription1 returns a localized message.
+func (msgs Messages) DescriptionsDescription1() string {
+	return Catalog.Format(msgs.locale, "descriptionsDescription1", nil)
+}
+
+// DescriptionsDescription2 returns a localized message.
+func DescriptionsDescription2() string { return In(i18n.Locale()).DescriptionsDescription2() }
+
+// DescriptionsDescription2 returns a localized message.
+func (msgs Messages) DescriptionsDescription2() string {
+	return Catalog.Format(msgs.locale, "descriptionsDescription2", nil)
+}
+
+// DescriptionsDescription3 returns a localized message.
+func DescriptionsDescription3() string { return In(i18n.Locale()).DescriptionsDescription3() }
+
+// DescriptionsDescription3 returns a localized message.
+func (msgs Messages) DescriptionsDescription3() string {
+	return Catalog.Format(msgs.locale, "descriptionsDescription3", nil)
+}
+
+// DescriptionsDescription4 returns a localized message.
+func DescriptionsDescription4() string { return In(i18n.Locale()).DescriptionsDescription4() }
+
+// DescriptionsDescription4 returns a localized message.
+func (msgs Messages) DescriptionsDescription4() string {
+	return Catalog.Format(msgs.locale, "descriptionsDescription4", nil)
+}
+
+// DescriptionsDescription5 returns a localized message.
+func DescriptionsDescription5() string { return In(i18n.Locale()).DescriptionsDescription5() }
+
+// DescriptionsDescription5 returns a localized message.
+func (msgs Messages) DescriptionsDescription5() string {
+	return Catalog.Format(msgs.locale, "descriptionsDescription5", nil)
+}
+
+// DescriptionsProfile returns a localized message.
+func DescriptionsProfile() string { return In(i18n.Locale()).DescriptionsProfile() }
+
+// DescriptionsProfile returns a localized message.
+func (msgs Messages) DescriptionsProfile() string {
+	return Catalog.Format(msgs.locale, "descriptionsProfile", nil)
+}
+
+// DescriptionsName returns a localized message.
+func DescriptionsName() string { return In(i18n.Locale()).DescriptionsName() }
+
+// DescriptionsName returns a localized message.
+func (msgs Messages) DescriptionsName() string {
+	return Catalog.Format(msgs.locale, "descriptionsName", nil)
+}
+
+// DescriptionsModel returns a localized message.
+func DescriptionsModel() string { return In(i18n.Locale()).DescriptionsModel() }
+
+// DescriptionsModel returns a localized message.
+func (msgs Messages) DescriptionsModel() string {
+	return Catalog.Format(msgs.locale, "descriptionsModel", nil)
+}
+
+// DescriptionsMode returns a localized message.
+func DescriptionsMode() string { return In(i18n.Locale()).DescriptionsMode() }
+
+// DescriptionsMode returns a localized message.
+func (msgs Messages) DescriptionsMode() string {
+	return Catalog.Format(msgs.locale, "descriptionsMode", nil)
+}
+
+// DescriptionsRegion returns a localized message.
+func DescriptionsRegion() string { return In(i18n.Locale()).DescriptionsRegion() }
+
+// DescriptionsRegion returns a localized message.
+func (msgs Messages) DescriptionsRegion() string {
+	return Catalog.Format(msgs.locale, "descriptionsRegion", nil)
+}
+
+// DescriptionsReadings returns a localized message.
+func DescriptionsReadings() string { return In(i18n.Locale()).DescriptionsReadings() }
+
+// DescriptionsReadings returns a localized message.
+func (msgs Messages) DescriptionsReadings() string {
+	return Catalog.Format(msgs.locale, "descriptionsReadings", nil)
+}
+
+// DescriptionsElapsed returns a localized message.
+func DescriptionsElapsed() string { return In(i18n.Locale()).DescriptionsElapsed() }
+
+// DescriptionsElapsed returns a localized message.
+func (msgs Messages) DescriptionsElapsed() string {
+	return Catalog.Format(msgs.locale, "descriptionsElapsed", nil)
+}
+
+// DescriptionsTokens returns a localized message.
+func DescriptionsTokens() string { return In(i18n.Locale()).DescriptionsTokens() }
+
+// DescriptionsTokens returns a localized message.
+func (msgs Messages) DescriptionsTokens() string {
+	return Catalog.Format(msgs.locale, "descriptionsTokens", nil)
+}
+
+// DescriptionsSpeed returns a localized message.
+func DescriptionsSpeed() string { return In(i18n.Locale()).DescriptionsSpeed() }
+
+// DescriptionsSpeed returns a localized message.
+func (msgs Messages) DescriptionsSpeed() string {
+	return Catalog.Format(msgs.locale, "descriptionsSpeed", nil)
+}
+
+// DescriptionsCache returns a localized message.
+func DescriptionsCache() string { return In(i18n.Locale()).DescriptionsCache() }
+
+// DescriptionsCache returns a localized message.
+func (msgs Messages) DescriptionsCache() string {
+	return Catalog.Format(msgs.locale, "descriptionsCache", nil)
+}
+
+// DescriptionsCost returns a localized message.
+func DescriptionsCost() string { return In(i18n.Locale()).DescriptionsCost() }
+
+// DescriptionsCost returns a localized message.
+func (msgs Messages) DescriptionsCost() string {
+	return Catalog.Format(msgs.locale, "descriptionsCost", nil)
+}
+
+// DescriptionsUnknown returns a localized message.
+func DescriptionsUnknown() string { return In(i18n.Locale()).DescriptionsUnknown() }
+
+// DescriptionsUnknown returns a localized message.
+func (msgs Messages) DescriptionsUnknown() string {
+	return Catalog.Format(msgs.locale, "descriptionsUnknown", nil)
+}
+
+// DescriptionsVersion returns a localized message.
+func DescriptionsVersion() string { return In(i18n.Locale()).DescriptionsVersion() }
+
+// DescriptionsVersion returns a localized message.
+func (msgs Messages) DescriptionsVersion() string {
+	return Catalog.Format(msgs.locale, "descriptionsVersion", nil)
+}
+
+// DescriptionsUpdated returns a localized message.
+func DescriptionsUpdated() string { return In(i18n.Locale()).DescriptionsUpdated() }
+
+// DescriptionsUpdated returns a localized message.
+func (msgs Messages) DescriptionsUpdated() string {
+	return Catalog.Format(msgs.locale, "descriptionsUpdated", nil)
+}
+
+// DescriptionsEnvironment returns a localized message.
+func DescriptionsEnvironment() string { return In(i18n.Locale()).DescriptionsEnvironment() }
+
+// DescriptionsEnvironment returns a localized message.
+func (msgs Messages) DescriptionsEnvironment() string {
+	return Catalog.Format(msgs.locale, "descriptionsEnvironment", nil)
+}
+
+// DescriptionsPlatform returns a localized message.
+func DescriptionsPlatform() string { return In(i18n.Locale()).DescriptionsPlatform() }
+
+// DescriptionsPlatform returns a localized message.
+func (msgs Messages) DescriptionsPlatform() string {
+	return Catalog.Format(msgs.locale, "descriptionsPlatform", nil)
+}
+
+// DescriptionsWorkspace returns a localized message.
+func DescriptionsWorkspace() string { return In(i18n.Locale()).DescriptionsWorkspace() }
+
+// DescriptionsWorkspace returns a localized message.
+func (msgs Messages) DescriptionsWorkspace() string {
+	return Catalog.Format(msgs.locale, "descriptionsWorkspace", nil)
+}
+
+// DescriptionsNote returns a localized message.
+func DescriptionsNote() string { return In(i18n.Locale()).DescriptionsNote() }
+
+// DescriptionsNote returns a localized message.
+func (msgs Messages) DescriptionsNote() string {
+	return Catalog.Format(msgs.locale, "descriptionsNote", nil)
+}
+
+// DescriptionsLongValue returns a localized message.
+func DescriptionsLongValue() string { return In(i18n.Locale()).DescriptionsLongValue() }
+
+// DescriptionsLongValue returns a localized message.
+func (msgs Messages) DescriptionsLongValue() string {
+	return Catalog.Format(msgs.locale, "descriptionsLongValue", nil)
+}
+
+// DescriptionsSupporting returns a localized message.
+func DescriptionsSupporting() string { return In(i18n.Locale()).DescriptionsSupporting() }
+
+// DescriptionsSupporting returns a localized message.
+func (msgs Messages) DescriptionsSupporting() string {
+	return Catalog.Format(msgs.locale, "descriptionsSupporting", nil)
+}
+
+// DescriptionsConnection returns a localized message.
+func DescriptionsConnection() string { return In(i18n.Locale()).DescriptionsConnection() }
+
+// DescriptionsConnection returns a localized message.
+func (msgs Messages) DescriptionsConnection() string {
+	return Catalog.Format(msgs.locale, "descriptionsConnection", nil)
+}
+
+// DescriptionsStatus returns a localized message.
+func DescriptionsStatus() string { return In(i18n.Locale()).DescriptionsStatus() }
+
+// DescriptionsStatus returns a localized message.
+func (msgs Messages) DescriptionsStatus() string {
+	return Catalog.Format(msgs.locale, "descriptionsStatus", nil)
+}
+
+// DescriptionsConnected returns a localized message.
+func DescriptionsConnected() string { return In(i18n.Locale()).DescriptionsConnected() }
+
+// DescriptionsConnected returns a localized message.
+func (msgs Messages) DescriptionsConnected() string {
+	return Catalog.Format(msgs.locale, "descriptionsConnected", nil)
+}
+
+// DescriptionsEndpoint returns a localized message.
+func DescriptionsEndpoint() string { return In(i18n.Locale()).DescriptionsEndpoint() }
+
+// DescriptionsEndpoint returns a localized message.
+func (msgs Messages) DescriptionsEndpoint() string {
+	return Catalog.Format(msgs.locale, "descriptionsEndpoint", nil)
+}

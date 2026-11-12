@@ -133,10 +133,19 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 		if len(source) > 0 {
 			ui.Text(c, strings.Join(source, " · ")).FontSize(FontCaption).Selectable()
 		}
+		items := make([]DescriptionItem, 0, len(s.Metrics))
 		for _, m := range s.Metrics {
-			c.Key(m.ID)
-			StableValue(c, ValueOptions{Label: m.Label, Known: m.Known, Value: m.value(false), Missing: m.Missing, Quality: m.Quality, Detail: metricProvenance(m)})
+			detail := metricProvenance(m)
+			if m.Quality != "" {
+				if detail != "" {
+					detail = m.Quality + " · " + detail
+				} else {
+					detail = m.Quality
+				}
+			}
+			items = append(items, DescriptionItem{ID: m.ID, Label: m.Label, Value: m.value(false), Detail: detail})
 		}
+		Descriptions(c, DescriptionsOptions{Label: title, Items: items, Compact: true, ValueEnd: true, LabelWidth: 104})
 		if s.RequestCount != "" {
 			ui.Text(c, componentText(c, "metricsRequests", map[string]any{"count": s.RequestCount})).Selectable()
 		}

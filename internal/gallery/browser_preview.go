@@ -86,6 +86,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderTag(c, index, &s.Tags.Previews[index], true)
 		return
 	}
+	if index := descriptionsIndex(e.ID); index >= 0 {
+		renderDescriptions(c, index)
+		return
+	}
 	if index := workingIndex(e.ID); index >= 0 {
 		renderWorkingBar(c, index, &s.WorkingBars.Previews[index])
 		return

@@ -1,0 +1,92 @@
+package gallery
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
+	for i, id := range descriptionsIDs {
+		e, ok := LookupCatalogCode(fmt.Sprintf("Descriptions-%02d", i+1))
+		if !ok || e.ID != id || navigationGroup(e) != "基础控件" {
+			t.Fatal("missing discoverable descriptions form")
+		}
+		for _, language := range galleryCatalog.Languages() {
+			source := descriptionsSource(i, language)
+			if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil {
+				t.Fatal(err)
+			}
+			if n := testing.AllocsPerRun(20, func() { descriptionsSource(i, language) }); n != 0 {
+				t.Fatalf("cached source allocated: %v", n)
+			}
+		}
+		for _, width := range []int{300, 820} {
+			for _, dark := range []bool{false, true} {
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(mila.Theme(dark))
+					ui.Column(c).Fill().Padding(16).Children(func() { renderDescriptions(c, i) })
+				}, width, 760)
+				saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-%02d-%d-dark-%v", i+1, width, dark))
+			}
+		}
+	}
+	s := New()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/descriptions")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	if s.Mode != "module" || tt.HasText(descCopy("zh-Hans", "Contract")) || tt.HasText("复制代码") {
+		t.Fatal("module leaked usage controls")
+	}
+	for i := range descriptionsIDs {
+		if !tt.HasText(descCopy("zh-Hans", fmt.Sprintf("Title%d", i))) {
+			t.Fatal("module omitted a form")
+		}
+	}
+	saveDescriptionsEvidence(t, tt, "module-descriptions")
+	s.RestoreBrowserLocation("#components/Descriptions-06")
+	tt.Frame()
+	if !tt.HasText("复制代码") || !tt.HasText(descCopy("zh-Hans", "ContractTitle")) {
+		t.Fatal("detail lost matched usage")
+	}
+	s.Close()
+}
+
+func TestWorkingDescriptionsDetailEvidence(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		for _, dark := range []bool{false, true} {
+			s := New()
+			s.ComponentsOnly, s.Dark = true, dark
+			s.WorkingBars.Forms[4].Live = false
+			s.RestoreBrowserLocation("#components/Working-05")
+			tt := ui.NewTester(s.View, width, 1000)
+			mustClick(t, tt, "详情")
+			if !tt.HasText("24,800 Token") || !tt.HasText("0 Token") || !tt.HasText("85.7142857143 %") {
+				t.Fatal("compact details lost exact readings")
+			}
+			saveDescriptionsEvidence(t, tt, fmt.Sprintf("working-detail-%d-dark-%v", width, dark))
+			s.Close()
+		}
+	}
+}
+
+func saveDescriptionsEvidence(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	if path := os.Getenv("DESCRIPTIONS_EVIDENCE"); path != "" {
+		file, err := os.Create(filepath.Join(path, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		if err := png.Encode(file, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
