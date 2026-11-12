@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -123,5 +124,50 @@ func TestWorkingSimulationKeepsSourceCacheIndependentOfReadings(t *testing.T) {
 	}
 	if d.source(4, "zh-Hans") != source {
 		t.Fatal("source changed with live values")
+	}
+}
+
+func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Working-08")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	d := &s.WorkingBars.Forms[7]
+	clickPhase := func(label string) {
+		t.Helper()
+		button, ok := tt.AccessByRole(ui.RoleButton, workCopy("zh-Hans", label))
+		if !ok {
+			t.Fatalf("missing phase control %s", label)
+		}
+		tt.ClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+	}
+	tt.Advance(time.Second)
+	clickPhase("Thinking")
+	tt.Advance(time.Second)
+	if d.Mode != 1 || d.Tick != 2 {
+		t.Fatal("thinking phase stopped the observation clock")
+	}
+	clickPhase("Paused")
+	tt.Advance(3 * time.Second)
+	if d.Mode != 3 || d.Tick != 2 {
+		t.Fatal("paused phase continued the observation clock")
+	}
+	clickPhase("Running")
+	mustClick(t, tt, "详情")
+	ref := d.fixture.Ref
+	tt.Advance(time.Second)
+	if d.Tick != 3 || d.fixture.Ref != ref || !tt.HasText("87.000 s") {
+		t.Fatal("orb resume lost the original readings or open detail")
+	}
+	if !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbWorking") {
+		t.Fatal("usage did not follow phase selection")
+	}
+	tt.Key(0, ui.KeyEscape)
+	s.RestoreBrowserLocation("#components/Working-09")
+	tt.Frame()
+	clickPhase("Paused")
+	if s.WorkingBars.Forms[8].Mode != 3 || d.Mode != 0 {
+		t.Fatal("static material control mutated the dynamic form")
 	}
 }

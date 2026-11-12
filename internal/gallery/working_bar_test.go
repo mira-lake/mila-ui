@@ -22,7 +22,11 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + id)
 			tt := ui.NewTester(s.View, width, 1000)
-			if !tt.HasText(fmt.Sprintf("Working-%02d", i+1)) || !tt.HasText(workCopy("zh-Hans", "Running")) {
+			status := "Running"
+			if i == 8 {
+				status = "Resting"
+			}
+			if !tt.HasText(fmt.Sprintf("Working-%02d", i+1)) || !tt.HasText(workCopy("zh-Hans", status)) {
 				t.Fatal("missing working form")
 			}
 			if workingHasReadings(i) {
@@ -97,6 +101,22 @@ func saveWorkingEvidence(t *testing.T, tt *ui.Tester, name string) {
 		defer file.Close()
 		if err := png.Encode(file, tt.Image()); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestWorkingOrbGalleryNativeEvidence(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		for _, dark := range []bool{false, true} {
+			s := New()
+			s.ComponentsOnly, s.Dark = true, dark
+			for _, code := range []string{"Working-08", "Working-09"} {
+				s.RestoreBrowserLocation("#components/" + code)
+				tt := ui.NewTester(s.View, width, 1000)
+				tt.Advance(600 * time.Millisecond)
+				saveWorkingEvidence(t, tt, fmt.Sprintf("%s-%d-dark-%v", code, width, dark))
+			}
+			s.Close()
 		}
 	}
 }

@@ -22,6 +22,8 @@ const (
 	WorkingGemini
 	// WorkingRaster retains Mila's original five-line activity mark.
 	WorkingRaster
+	// WorkingOrb keeps a circular silhouette around flowing pearl-like folds.
+	WorkingOrb
 )
 
 // WorkingActivityOptions supplies the host's actual activity and visual choice.
@@ -30,6 +32,8 @@ type WorkingActivityOptions struct {
 	Variant      WorkingActivityVariant
 	Active       bool
 	ReduceMotion bool
+	// OrbPhase affects only WorkingOrb; Active independently gates motion.
+	OrbPhase WorkingOrbPhase
 }
 
 // WorkingActivity draws a fixed 28 by 20 DIP decorative mark. Provide an
@@ -41,7 +45,15 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	if o.Variant == WorkingCodex {
 		color = c.Theme().Accent.Mix(c.Theme().Text, .65)
 	}
-	return ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
+	if o.Variant == WorkingOrb {
+		motion := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
+		ink := c.Theme().Text.Mix(c.Theme().Surface, .24)
+		return root.Draw(func(p *ui.Painter, r ui.Rect) {
+			drawWorkingOrb(p, r, ink, o.OrbPhase, active, motion)
+		})
+	}
+	return root.Draw(func(p *ui.Painter, r ui.Rect) {
 		drawWorkingActivity(p, r, o.Variant, color, active)
 	})
 }

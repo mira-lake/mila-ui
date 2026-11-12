@@ -168,6 +168,8 @@ type WorkingBarOptions struct {
 	AnimateActivity bool
 	Activity        WorkingActivityVariant
 	ReduceMotion    bool
+	// OrbPhase affects only WorkingOrb and does not infer the host status.
+	OrbPhase WorkingOrbPhase
 }
 
 // WorkingBar keeps status, the scrolling metrics and fixed detail in one row.
@@ -184,8 +186,8 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 			return
 		}
 		sweep := o.AnimateActivity && c.WindowActive() && !o.Snapshot.Terminal && !o.ReduceMotion && !c.Preferences().ReduceMotion
-		// WorkingCodex concentrates motion inside its dot.
-		accentMotion := sweep && o.Activity != WorkingCodex
+		// Both circular presentations concentrate motion inside their marker.
+		accentMotion := sweep && o.Activity != WorkingCodex && o.Activity != WorkingOrb
 		root.Padding(0, 9).Radius(8).Background(c.Theme().Surface).Border(1, c.Theme().Border)
 		if accentMotion {
 			color := Colors(c.Theme().Dark).Brand
@@ -197,7 +199,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 			})
 		}
 		c.Key("activity")
-		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: sweep, ReduceMotion: o.ReduceMotion})
+		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: sweep, ReduceMotion: o.ReduceMotion, OrbPhase: o.OrbPhase})
 		c.Key("status")
 		motionText(c, o.Status, accentMotion).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(o.Status).FontSize(FontBody).FontWeight(500).TextColor(Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {

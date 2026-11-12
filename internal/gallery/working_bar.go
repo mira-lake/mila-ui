@@ -10,12 +10,12 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
-var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster"}
-var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini", "mila.WorkingCodex", "mila.WorkingCodex", "mila.WorkingRaster"}
+var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "working-orb-static"}
+var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini", "mila.WorkingCodex", "mila.WorkingCodex", "mila.WorkingRaster", "mila.WorkingOrb", "mila.WorkingOrb"}
 var workingMetricIDs = []string{"round", "model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
 
 func workingIndex(id string) int           { return slices.Index(workingIDs, id) }
-func workingHasReadings(index int) bool    { return index == 4 || index == 5 }
+func workingHasReadings(index int) bool    { return index == 4 || index == 5 || index == 7 }
 func workCopy(language, key string) string { return galleryText(language, "working"+key) }
 
 type workingCodeKey struct {
@@ -37,13 +37,14 @@ type workingBarDemo struct {
 	code                                   exampleCodeCache[workingCodeKey]
 }
 
-type workingBarFamily struct{ Forms, Previews, Modules [7]workingBarDemo }
+type workingBarFamily struct{ Forms, Previews, Modules [9]workingBarDemo }
 
 func newWorkingBarFamily() workingBarFamily {
 	var f workingBarFamily
-	for _, i := range []int{4, 5} {
+	for _, i := range []int{4, 5, 7} {
 		f.Forms[i].Live, f.Modules[i].Live = true, true
 	}
+	f.Forms[8].Mode, f.Modules[8].Mode, f.Previews[8].Mode = 2, 2, 2
 	return f
 }
 
@@ -126,11 +127,24 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 	} else if index == 6 {
 		variant = mila.WorkingRaster
 	}
+	phase := mila.OrbWorking
+	if index >= 7 {
+		mode := d.orbMode(index)
+		variant, phase, active = mila.WorkingOrb, mila.WorkingOrbPhase(mode), mode < 2
+		status = workCopy(language, []string{"Running", "Thinking", "Resting", "Paused"}[mode])
+	}
 	var ids []string
 	if d.All {
 		ids = workingMetricIDs
 	}
-	return mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: &d.Scroll}, Visible: visible, Status: status, Activity: variant, AnimateActivity: active, ReduceMotion: d.Reduced}
+	return mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: &d.Scroll}, Visible: visible, Status: status, Activity: variant, OrbPhase: phase, AnimateActivity: active, ReduceMotion: d.Reduced}
+}
+
+func (d *workingBarDemo) orbMode(index int) int {
+	if index == 8 {
+		return max(2, min(d.Mode, 3))
+	}
+	return max(0, min(d.Mode, 3))
 }
 
 func renderWorkingBar(c *ui.Context, index int, d *workingBarDemo) {
@@ -161,6 +175,9 @@ func (d *workingBarDemo) source(index int, language string) string {
 			}
 			source.WriteString("},\n")
 		}
+		if index >= 7 {
+			fmt.Fprintf(&source, "    OrbPhase: mila.%s,\n", []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[d.orbMode(index)])
+		}
 		fmt.Fprintf(&source, "    Visible: %t, Status: %q, Activity: %s,\n    AnimateActivity: %t, ReduceMotion: %t,\n})", o.Visible, o.Status, variant, o.AnimateActivity, d.Reduced)
 		return source.String()
 	})
@@ -185,7 +202,7 @@ func (s *State) workingBarSections(index int) []documentSection {
 					ui.Column(c).FillWidth().Gap(12).Children(func() {
 						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 							mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: workCopy(c.Locale(), "ReduceMotion")})
-							if index != 5 {
+							if index != 5 && index < 7 {
 								mila.Checkbox(c, &d.Paused, mila.CheckboxOptions{Label: workCopy(c.Locale(), "PauseMotion")})
 							}
 							if workingHasReadings(index) {
@@ -200,6 +217,21 @@ func (s *State) workingBarSections(index int) []documentSection {
 								})
 							}
 						})
+						if index >= 7 {
+							ui.Row(c).Wrap().Gap(8).Children(func() {
+								for i, label := range []string{"Running", "Thinking", "Resting", "Paused"} {
+									if index == 8 && i < 2 {
+										continue
+									}
+									c.Key(i)
+									variant := mila.Neutral
+									if d.orbMode(index) == i {
+										variant = mila.Primary
+									}
+									mila.Button(c, workCopy(c.Locale(), label), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.Mode = i })
+								}
+							})
+						}
 						if index == 5 {
 							ui.Row(c).Wrap().Gap(8).Children(func() {
 								for i, label := range []string{"Running", "Paused", "Disconnected", "Idle"} {
@@ -224,8 +256,8 @@ func (s *State) workingBarSections(index int) []documentSection {
 
 func workingBarCatalogEntry(index int) CatalogEntry {
 	page := 209 + index
-	if index == 6 {
-		page = 221
+	if index >= 6 {
+		page = 215 + index
 	}
 	return CatalogEntry{Index: page, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: "场景组合", NavigationModule: "工作状态条", Category: "Mila 专用组合", Doc: "docs/working-bar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {

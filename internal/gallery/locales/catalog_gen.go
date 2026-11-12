@@ -9979,3 +9979,67 @@ func CatalogWorkingRasterPurpose() string { return In(i18n.Locale()).CatalogWork
 func (msgs Messages) CatalogWorkingRasterPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_working_raster_purpose", nil)
 }
+
+// WorkingTitle7 returns a localized message.
+func WorkingTitle7() string { return In(i18n.Locale()).WorkingTitle7() }
+
+// WorkingTitle7 returns a localized message.
+func (msgs Messages) WorkingTitle7() string {
+	return Catalog.Format(msgs.locale, "workingTitle7", nil)
+}
+
+// WorkingPurpose7 returns a localized message.
+func WorkingPurpose7() string { return In(i18n.Locale()).WorkingPurpose7() }
+
+// WorkingPurpose7 returns a localized message.
+func (msgs Messages) WorkingPurpose7() string {
+	return Catalog.Format(msgs.locale, "workingPurpose7", nil)
+}
+
+// WorkingDescription7 returns a localized message.
+func WorkingDescription7() string { return In(i18n.Locale()).WorkingDescription7() }
+
+// WorkingDescription7 returns a localized message.
+func (msgs Messages) WorkingDescription7() string {
+	return Catalog.Format(msgs.locale, "workingDescription7", nil)
+}
+
+// WorkingTitle8 returns a localized message.
+func WorkingTitle8() string { return In(i18n.Locale()).WorkingTitle8() }
+
+// WorkingTitle8 returns a localized message.
+func (msgs Messages) WorkingTitle8() string {
+	return Catalog.Format(msgs.locale, "workingTitle8", nil)
+}
+
+// WorkingPurpose8 returns a localized message.
+func WorkingPurpose8() string { return In(i18n.Locale()).WorkingPurpose8() }
+
+// WorkingPurpose8 returns a localized message.
+func (msgs Messages) WorkingPurpose8() string {
+	return Catalog.Format(msgs.locale, "workingPurpose8", nil)
+}
+
+// WorkingDescription8 returns a localized message.
+func WorkingDescription8() string { return In(i18n.Locale()).WorkingDescription8() }
+
+// WorkingDescription8 returns a localized message.
+func (msgs Messages) WorkingDescription8() string {
+	return Catalog.Format(msgs.locale, "workingDescription8", nil)
+}
+
+// WorkingThinking returns a localized message.
+func WorkingThinking() string { return In(i18n.Locale()).WorkingThinking() }
+
+// WorkingThinking returns a localized message.
+func (msgs Messages) WorkingThinking() string {
+	return Catalog.Format(msgs.locale, "workingThinking", nil)
+}
+
+// WorkingResting returns a localized message.
+func WorkingResting() string { return In(i18n.Locale()).WorkingResting() }
+
+// WorkingResting returns a localized message.
+func (msgs Messages) WorkingResting() string {
+	return Catalog.Format(msgs.locale, "workingResting", nil)
+}

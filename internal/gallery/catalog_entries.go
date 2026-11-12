@@ -275,6 +275,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Working-05", "Working Metrics", workingBarCatalogEntry(4)),
 	catalogIdentity("Working-06", "Working State and Reserved Space", workingBarCatalogEntry(5)),
 	catalogIdentity("Working-07", "Mila Five-Line Working Bar", workingBarCatalogEntry(6)),
+	catalogIdentity("Working-08", "Fluid Orb Working Bar", workingBarCatalogEntry(7)),
+	catalogIdentity("Working-09", "Static Orb Working Bar", workingBarCatalogEntry(8)),
 	catalogIdentity("Descriptions-01", "Basic Descriptions", descriptionsCatalogEntry(0)),
 	catalogIdentity("Descriptions-02", "Compact Descriptions", descriptionsCatalogEntry(1)),
 	catalogIdentity("Descriptions-03", "Bordered Descriptions", descriptionsCatalogEntry(2)),
