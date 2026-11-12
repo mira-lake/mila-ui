@@ -1,0 +1,141 @@
+package mila_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestObjectMenuHoldPointerAndKeys(t *testing.T) {
+	for _, context := range []bool{false, true} {
+		for _, key := range []ui.Key{ui.KeyUnknown, ui.KeySpace, ui.KeyEnter} {
+			state := mila.ObjectMenuState{}
+			calls := []string{}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(20).Children(func() {
+					target := ui.ButtonBase(c).Size(300, 48).Label("Session")
+					target.Children(func() {
+						ui.Text(c, "Session").Grow(1)
+						mila.ObjectMenu(c, &state, mila.ObjectMenuOptions{ObjectID: "original", Title: "Session", TriggerLabel: "Actions", Actions: []mila.ObjectAction{
+							{ID: "rename", Label: "Rename", Invoke: func(id string) { calls = append(calls, "rename "+id) }},
+							{ID: "delete", Label: "Hold delete", Danger: true, Section: 2, HoldDuration: 600 * time.Millisecond, ConfirmLabel: "Must not arm", Invoke: func(id string) { calls = append(calls, id) }},
+						}}, target)
+					})
+				})
+			}, 600, 400)
+			open := func() {
+				if context {
+					if err := tt.RightClick("Session"); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					menuClick(t, tt, "Actions")
+				}
+			}
+			open()
+			menuClick(t, tt, "Hold delete")
+			if len(calls) != 0 || (!state.Open && !state.ContextOpen) {
+				t.Fatal("short click fired or closed the menu")
+			}
+			r := menuAccess(t, tt, ui.RoleMenuItem, "Hold delete").Bounds
+			if key == ui.KeyUnknown {
+				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+			} else {
+				tt.Key(0, ui.KeyEnd)
+				tt.KeyDown(key)
+			}
+			tt.Advance(599 * time.Millisecond)
+			if len(calls) != 0 {
+				t.Fatal("confirmation fired early")
+			}
+			if key != ui.KeyUnknown {
+				tt.KeyRepeat(0, key)
+			}
+			tt.Advance(time.Millisecond)
+			tt.Frame()
+			if len(calls) != 1 || calls[0] != "original" {
+				t.Fatalf("context=%v key=%v calls=%v", context, key, calls)
+			}
+			if state.Open || state.ContextOpen {
+				t.Fatal("completed hold did not close menu")
+			}
+			tt.Advance(time.Second)
+			if len(calls) != 1 {
+				t.Fatal("held input fired again")
+			}
+			if key == ui.KeyUnknown {
+				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+			} else {
+				tt.KeyUp(key)
+			}
+			open()
+			menuClick(t, tt, "Rename")
+			if len(calls) != 2 || calls[1] != "rename original" {
+				t.Fatal("ordinary menu item behavior changed")
+			}
+		}
+	}
+}
+
+func TestObjectMenuHoldCancellationAndOwnership(t *testing.T) {
+	for _, mode := range []string{"release", "leave", "escape", "tab", "up", "disabled", "close", "switch-object", "window-hidden"} {
+		t.Run(mode, func(t *testing.T) {
+			state := mila.ObjectMenuState{}
+			objectID := "original"
+			calls := []string{}
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(20).Children(func() {
+					mila.ObjectMenu(c, &state, mila.ObjectMenuOptions{ObjectID: objectID, TriggerLabel: "Actions", Actions: []mila.ObjectAction{
+						{ID: "rename", Label: "Rename", Invoke: func(string) {}},
+						{ID: "delete", Label: "Hold delete", Danger: true, Disabled: disabled, HoldDuration: 600 * time.Millisecond, Invoke: func(id string) { calls = append(calls, id) }},
+					}}, ui.Element{})
+				})
+			}, 600, 400)
+			menuClick(t, tt, "Actions")
+			r := menuAccess(t, tt, ui.RoleMenuItem, "Hold delete").Bounds
+			keyboard := mode == "up"
+			if keyboard {
+				tt.Key(0, ui.KeyEnd)
+				tt.KeyDown(ui.KeySpace)
+			} else {
+				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+			}
+			tt.Advance(300 * time.Millisecond)
+			switch mode {
+			case "release":
+				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+			case "leave":
+				tt.Move(550, 350)
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			case "escape":
+				tt.Key(0, ui.KeyEscape)
+			case "tab":
+				tt.Key(0, ui.KeyTab)
+			case "up":
+				tt.Key(0, ui.KeyUp)
+			case "disabled":
+				disabled = true
+			case "close":
+				state.Open = false
+			case "switch-object":
+				objectID = "replacement"
+			case "window-hidden":
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			if len(calls) != 0 {
+				t.Fatalf("canceled hold invoked %v", calls)
+			}
+			tt.CancelPress()
+			tt.KeyUp(ui.KeySpace)
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("canceled hold keeps scheduling")
+			}
+		})
+	}
+}

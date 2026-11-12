@@ -22,9 +22,9 @@ func holdOptions(c *ui.Context, id string, d *buttonExample) (string, mila.HoldB
 		o.Style.Variant, o.Icon = mila.Danger, icons.Trash2()
 	} else if index == 2 {
 		o.Style.Variant, o.Icon = mila.Primary, icons.ShieldOff()
-		o.Duration = 2 * time.Second
+		o.Duration = time.Second
 		if d.HoldLong {
-			o.Duration = 3 * time.Second
+			o.Duration = 1500 * time.Millisecond
 		}
 	}
 	return holdCopy(c.Locale(), kind+"Label"), o
@@ -92,15 +92,15 @@ func (d *buttonExample) holdCode(id, language string) string {
 		index := slices.Index(holdButtonIDs, id)
 		kind := []string{"Archive", "Delete", "Duration"}[index]
 		icon, variant, action := "Archive", "Neutral", "requestArchive"
-		duration := "1200 * time.Millisecond"
+		duration := "600 * time.Millisecond"
 		if index == 1 {
 			icon, variant, action = "Trash2", "Danger", "requestDelete"
 		}
 		if index == 2 {
 			icon, variant, action = "ShieldOff", "Primary", "requestRevoke"
-			duration = "2 * time.Second"
+			duration = "time.Second"
 			if d.HoldLong {
-				duration = "3 * time.Second"
+				duration = "1500 * time.Millisecond"
 			}
 		}
 		return fmt.Sprintf(`// Keep confirmed with the original object and window.

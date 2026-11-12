@@ -1,6 +1,10 @@
 package mila
 
-import "github.com/egoist/mygo/ui"
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // ObjectAction is a caller-provided capability. Section order is organizing,
 // context/tools, lifecycle, details (0..3); order within a section is preserved.
@@ -10,22 +14,26 @@ import "github.com/egoist/mygo/ui"
 // double-click. Invoke receives the original ObjectID, not the selected object.
 type ObjectAction struct {
 	ID, Label, Command, Reason, ConfirmLabel string
-	Section                                  int
-	Danger, Disabled                         bool
-	Icon                                     func(*ui.Context)
-	Shortcut                                 *MenuShortcut
-	TrailingIcon                             *ui.SVG
-	Highlight                                *MenuHighlight
-	Children                                 []ObjectAction
-	Invoke                                   func(string)
+	// HoldDuration opts a leaf action into a continuous hold instead of clicks.
+	// A positive value takes precedence over ConfirmLabel; zero keeps existing behavior.
+	HoldDuration     time.Duration
+	Section          int
+	Danger, Disabled bool
+	Icon             func(*ui.Context)
+	Shortcut         *MenuShortcut
+	TrailingIcon     *ui.SVG
+	Highlight        *MenuHighlight
+	Children         []ObjectAction
+	Invoke           func(string)
 }
 
 // ObjectMenuState is keyed by object ID and window, and stores no UI elements.
 // Dispatched suppresses repeated confirmation in one opening; close/reopen starts
 // a fresh user intent. Caller outcomes (including unknown) never retry themselves.
 type objectMenuKey struct {
-	id     string
-	cancel bool
+	id       string
+	objectID string
+	cancel   bool
 }
 
 type ObjectMenuState struct {
@@ -109,8 +117,8 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 			_, commandPanelWidth := objectMenuCommandLayout(c, o.Actions)
 			styleMenuPopup(c, panel, menuPanelWidth(c, max(float32(280), commandPanelWidth), nested), height, o.Appearance).Label(o.TriggerLabel)
 			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
-			var actions func([]ObjectAction)
-			actions = func(list []ObjectAction) {
+			var actions func([]ObjectAction, ui.Element)
+			actions = func(list []ObjectAction, panel ui.Element) {
 				prefixWidth, _ := objectMenuCommandLayout(c, list)
 				shown := false
 				for section := 0; section < 4; section++ {
@@ -131,7 +139,7 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 						if a.Section != section {
 							continue
 						}
-						c.Key(objectMenuKey{id: a.ID})
+						c.Key(objectMenuKey{id: a.ID, objectID: o.ObjectID})
 						var item ui.Element
 						if len(a.Children) > 0 {
 							item = m.SubmenuItem()
@@ -139,10 +147,10 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 							item = m.Item()
 						}
 						label := a.Label
-						if s.Armed == a.ID {
+						if a.HoldDuration <= 0 && s.Armed == a.ID {
 							label = a.ConfirmLabel
 						}
-						if a.ConfirmLabel != "" {
+						if a.ConfirmLabel != "" || a.HoldDuration > 0 {
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
@@ -151,8 +159,17 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 							m.Submenu(item, func(p ui.Element) {
 								_, commandPanelWidth := objectMenuCommandLayout(c, a.Children)
 								styleMenuPopup(c, p, menuPanelWidth(c, max(float32(280), commandPanelWidth), true), height, o.Appearance)
-								actions(a.Children)
+								actions(a.Children, p)
 							})
+						} else if a.HoldDuration > 0 {
+							if holdMenuItem(c, item, panel, a) {
+								s.Armed, s.Dispatched = "", a.ID
+								s.Open, s.ContextOpen = false, false
+								c.After(0)
+								if a.Invoke != nil {
+									a.Invoke(o.ObjectID)
+								}
+							}
 						} else {
 							item.OnClick(func() {
 								if a.ConfirmLabel != "" && s.Armed != a.ID {
@@ -171,7 +188,7 @@ func ObjectMenu(c *ui.Context, s *ObjectMenuState, o ObjectMenuOptions, contextT
 					}
 				}
 			}
-			actions(o.Actions)
+			actions(o.Actions, panel)
 			if s.Armed != "" {
 				c.Key(objectMenuKey{cancel: true})
 				item := m.Item().KeepOpen()

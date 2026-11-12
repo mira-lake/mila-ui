@@ -94,6 +94,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderLink(c, index, &s.Links.Previews[index])
 		return
 	}
+	if e.ID == holdMenuID {
+		renderHoldMenu(c, &s.HoldMenus.Preview)
+		return
+	}
 	if index := menuIndex(e.ID); index >= 0 {
 		renderMenu(c, index, &s.Menus.Previews[index])
 		return

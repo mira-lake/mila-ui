@@ -8561,3 +8561,59 @@ func HoldAPI() string { return In(i18n.Locale()).HoldAPI() }
 func (msgs Messages) HoldAPI() string {
 	return Catalog.Format(msgs.locale, "holdAPI", nil)
 }
+
+// MenuHoldTitle returns a localized message.
+func MenuHoldTitle() string { return In(i18n.Locale()).MenuHoldTitle() }
+
+// MenuHoldTitle returns a localized message.
+func (msgs Messages) MenuHoldTitle() string {
+	return Catalog.Format(msgs.locale, "menuHoldTitle", nil)
+}
+
+// MenuHoldPurpose returns a localized message.
+func MenuHoldPurpose() string { return In(i18n.Locale()).MenuHoldPurpose() }
+
+// MenuHoldPurpose returns a localized message.
+func (msgs Messages) MenuHoldPurpose() string {
+	return Catalog.Format(msgs.locale, "menuHoldPurpose", nil)
+}
+
+// MenuHoldDelete returns a localized message.
+func MenuHoldDelete() string { return In(i18n.Locale()).MenuHoldDelete() }
+
+// MenuHoldDelete returns a localized message.
+func (msgs Messages) MenuHoldDelete() string {
+	return Catalog.Format(msgs.locale, "menuHoldDelete", nil)
+}
+
+// MenuHoldDescription returns a localized message.
+func MenuHoldDescription() string { return In(i18n.Locale()).MenuHoldDescription() }
+
+// MenuHoldDescription returns a localized message.
+func (msgs Messages) MenuHoldDescription() string {
+	return Catalog.Format(msgs.locale, "menuHoldDescription", nil)
+}
+
+// MenuHoldDisabled returns a localized message.
+func MenuHoldDisabled() string { return In(i18n.Locale()).MenuHoldDisabled() }
+
+// MenuHoldDisabled returns a localized message.
+func (msgs Messages) MenuHoldDisabled() string {
+	return Catalog.Format(msgs.locale, "menuHoldDisabled", nil)
+}
+
+// MenuHoldHint returns a localized message.
+func MenuHoldHint() string { return In(i18n.Locale()).MenuHoldHint() }
+
+// MenuHoldHint returns a localized message.
+func (msgs Messages) MenuHoldHint() string {
+	return Catalog.Format(msgs.locale, "menuHoldHint", nil)
+}
+
+// MenuHoldContract returns a localized message.
+func MenuHoldContract() string { return In(i18n.Locale()).MenuHoldContract() }
+
+// MenuHoldContract returns a localized message.
+func (msgs Messages) MenuHoldContract() string {
+	return Catalog.Format(msgs.locale, "menuHoldContract", nil)
+}

@@ -53,7 +53,7 @@ func TestHoldButtonGalleryFormsAndHostReset(t *testing.T) {
 						if !strings.Contains(source, "Disabled: true, ReduceMotion: true") {
 							t.Fatal("usage ignores demo settings")
 						}
-						if i == 2 && longer && !strings.Contains(source, "3 * time.Second") {
+						if i == 2 && longer && !strings.Contains(source, "1500 * time.Millisecond") {
 							t.Fatal("usage has stale duration")
 						}
 						if _, err := parser.ParseFile(token.NewFileSet(), "hold.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil {

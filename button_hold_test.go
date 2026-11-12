@@ -31,19 +31,19 @@ func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 				t.Fatal("a tap confirmed")
 			}
 			tt.Press(x, y)
-			tt.Advance(700 * time.Millisecond)
+			tt.Advance(350 * time.Millisecond)
 			tt.Release(x, y)
 			tt.Press(x, y)
-			tt.Advance(700 * time.Millisecond)
+			tt.Advance(350 * time.Millisecond)
 			if confirmed {
 				t.Fatal("separate holds accumulated")
 			}
 			frame, before := bytes.Clone(tt.Image().Pix), builds
-			tt.Advance(200 * time.Millisecond)
+			tt.Advance(100 * time.Millisecond)
 			if bytes.Equal(frame, tt.Image().Pix) || builds != before {
 				t.Fatal("fill must paint without view rebuilds")
 			}
-			tt.Advance(300 * time.Millisecond)
+			tt.Advance(150 * time.Millisecond)
 			if !confirmed || calls != 1 {
 				t.Fatalf("threshold confirmed=%v calls=%d", confirmed, calls)
 			}
@@ -59,7 +59,7 @@ func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
 			confirmed = false
 			tt.Frame()
 			tt.Press(x, y)
-			tt.Advance(1200 * time.Millisecond)
+			tt.Advance(600 * time.Millisecond)
 			if calls != 2 {
 				t.Fatal("host reset did not rearm")
 			}
@@ -148,9 +148,9 @@ func TestHoldButtonCancellationAndKeyboard(t *testing.T) {
 			t.Fatal("key tap confirmed")
 		}
 		tt.KeyDown(key)
-		tt.Advance(600 * time.Millisecond)
+		tt.Advance(300 * time.Millisecond)
 		tt.KeyRepeat(0, key)
-		tt.Advance(600 * time.Millisecond)
+		tt.Advance(300 * time.Millisecond)
 		if !confirmed || calls != 1 {
 			t.Fatal("continuous key hold did not confirm once")
 		}
@@ -179,7 +179,7 @@ func TestHoldButtonResetNeedsFreshInput(t *testing.T) {
 		} else {
 			tt.Press(x, y)
 		}
-		tt.Advance(1200 * time.Millisecond)
+		tt.Advance(600 * time.Millisecond)
 		tt.Frame()
 		if keyboard {
 			tt.KeyRepeat(0, ui.KeyEnter)
@@ -195,7 +195,7 @@ func TestHoldButtonResetNeedsFreshInput(t *testing.T) {
 			tt.Release(x, y)
 			tt.Press(x, y)
 		}
-		tt.Advance(1200 * time.Millisecond)
+		tt.Advance(600 * time.Millisecond)
 		if calls != 2 {
 			t.Fatal("fresh input did not rearm after immediate host reset")
 		}
