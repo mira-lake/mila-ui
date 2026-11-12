@@ -1,0 +1,67 @@
+package mila_test
+
+import (
+	"fmt"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestContextUsagePixelEdgesAndTinySpans(t *testing.T) {
+	for _, scale := range []float32{1, 1.25, 1.5, 2} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("scale-%g-dark-%t", scale, dark), func(t *testing.T) {
+				values := []float64{43900, 15600, 54000, 3500, 400}
+				v := mila.ContextSnapshot{Used: mila.ContextAmount{Known: true, Amount: 117400}, Window: mila.ContextAmount{Known: true, Amount: 786400}, Remaining: mila.ContextAmount{Known: true, Amount: 636000}, CategoriesComparable: true}
+				for i, value := range values {
+					v.Categories = append(v.Categories, mila.ContextCategory{ID: fmt.Sprint(i), Name: fmt.Sprint("Category ", i), Value: mila.ContextAmount{Known: true, Amount: value}, Color: mila.UsageColor(i)})
+				}
+				buffer := mila.ContextAmount{Known: true, Amount: 33000}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(mila.Theme(dark))
+					ui.Column(c).Width(360).Padding(0.375).Children(func() { mila.ContextUsagePanel(c, v, mila.ContextUsageOptions{Buffer: &buffer}) })
+				}, 500, 400)
+				tt.SetScale(scale)
+				tt.Advance(time.Second)
+				meter, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 14.9% · 117.4k / 786.4k")
+				if !ok {
+					t.Fatal("missing context track")
+				}
+				b := meter.Bounds
+				img := tt.Image()
+				y := int((b.Y + b.H/2) * scale)
+				background := mila.Theme(dark).Surface
+				gap, gaps := 0, 0
+				for x := int((b.X + 4) * scale); x < int((b.X+b.W-4)*scale); x++ {
+					r, g, bl, _ := img.At(x, y).RGBA()
+					blank := uint8(r>>8) == background.R && uint8(g>>8) == background.G && uint8(bl>>8) == background.B
+					if !blank {
+						for yy := int(math.Round(float64(b.Y * scale))); yy < int(math.Round(float64((b.Y+b.H)*scale))); yy++ {
+							rr, gg, bb, _ := img.At(x, yy).RGBA()
+							if rr != r || gg != g || bb != bl {
+								t.Fatalf("span edge changes height at pixel (%d, %d)", x, yy)
+							}
+						}
+					}
+					if blank {
+						gap++
+					} else if gap > 0 {
+						want := int(math.Round(float64(scale)))
+						if gap != want {
+							t.Fatalf("gutter is %d device pixels, want %d; tiny spans must not add empty gutters", gap, want)
+						}
+						gaps++
+						gap = 0
+					}
+				}
+				if gaps < 3 {
+					t.Fatal("visible categories lost their separating gutters")
+				}
+				usageEvidence(t, fmt.Sprintf("context-edge-%g-%t", scale, dark), img)
+			})
+		}
+	}
+}

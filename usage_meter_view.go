@@ -8,8 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A gap is removed from the end of a measured span, never added to its width.
-// This matches the reference's two-pixel gutter without inflating tiny values.
+// Gutters use room inside measured spans, never inflate their quantities.
 const (
 	usageTrackGap      float32 = 2
 	usageTrackHeight   float32 = 14
@@ -98,6 +97,11 @@ type usageTrackGeometry struct{ Height, Gap float32 }
 
 func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o UsageMeterOptions, s *usageInspection, hovered, focused *int, geometry usageTrackGeometry) (ui.Element, []ui.Element) {
 	root := ui.Row(c).FillWidth().MinWidth(0).Height(geometry.Height).Radius(geometry.Height / 2).Clip().FocusGroup(ui.Horizontal | ui.Vertical)
+	var rail ui.Rect
+	var needsLeadingGap bool
+	// Draw runs before the children on each paint. All spans share this vertical
+	// plane, including when native width transitions change their own boxes.
+	root.Draw(func(_ *ui.Painter, r ui.Rect) { rail, needsLeadingGap = r, false })
 	var parts []ui.Element
 	root.Children(func() {
 		end := 0.0
@@ -120,8 +124,27 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 				if amount <= 0 || r.W <= 0 {
 					return
 				}
-				gap := min(geometry.Gap, r.W, float32(rest/amount)*r.W)
-				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W - gap, H: r.H}, color, 0)
+				scale := p.Scale()
+				x0 := float32(math.Round(float64(r.X * scale)))
+				x1 := float32(math.Round(float64((r.X + r.W) * scale)))
+				width := x1 - x0
+				if width <= 0 {
+					return
+				}
+				gap := max(1, float32(math.Round(float64(geometry.Gap*scale))))
+				left, right := float32(0), float32(0)
+				// A narrow span keeps its visible pixel. Its following neighbor
+				// supplies the gutter instead of erasing it and widening the hole.
+				if needsLeadingGap && width > gap {
+					left = gap
+				}
+				if rest > 0 && width-left > gap {
+					right = gap
+				}
+				needsLeadingGap = rest > 0 && right == 0
+				y0 := float32(math.Round(float64(rail.Y * scale)))
+				y1 := float32(math.Round(float64((rail.Y + rail.H) * scale)))
+				p.Fill(ui.Rect{X: (x0 + left) / scale, Y: y0 / scale, W: (width - left - right) / scale, H: (y1 - y0) / scale}, color, 0)
 			})
 			parts = append(parts, cell)
 		}
