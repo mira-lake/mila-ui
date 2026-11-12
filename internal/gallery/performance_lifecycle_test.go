@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
 )
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
@@ -44,6 +45,21 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
+			if route == "#components/session-sidebar" {
+				// This fixture checks quiescent observations. Running marks now
+				// legitimately breathe; their paint-only lifecycle is checked below.
+				d := &s.Sidebar.Forms[6]
+				var idle func([]mila.SessionItem)
+				idle = func(items []mila.SessionItem) {
+					for i := range items {
+						items[i].Tone = mila.SessionIdle
+						idle(items[i].Children)
+					}
+				}
+				for i := range d.Projects {
+					idle(d.Projects[i].Sessions)
+				}
+			}
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
 			tt.Advance(time.Second)
@@ -63,6 +79,29 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 				t.Fatal("hidden detail keeps rebuilding the catalog")
 			}
 		})
+	}
+}
+
+func TestSessionSidebarBreathingOnlyPaintsAndStopsWhenHidden(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/SessionSidebar-01")
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+	tt.Advance(time.Second)
+	before := builds
+	tt.Advance(2 * time.Second)
+	if builds != before || !tt.FramePending() {
+		t.Fatal("the actual running sidebar stopped breathing or rebuilt its view")
+	}
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+	tt.Advance(time.Second)
+	before = builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("the hidden running sidebar kept rebuilding or repainting")
 	}
 }
 
