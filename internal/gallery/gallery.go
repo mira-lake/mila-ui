@@ -104,6 +104,7 @@ type State struct {
 	CodeBlocks               codeBlockFamily
 	CodeEditors              codeEditorFamily
 	DiffViewers              diffViewerFamily
+	MarkdownReaders          markdownReaderFamily
 	Badges                   badgeFamily
 	NoticeFamily             notificationFamily
 	Links                    linkFamily

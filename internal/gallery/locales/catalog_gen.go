@@ -10599,3 +10599,553 @@ func DiffViewerPatchHint() string { return In(i18n.Locale()).DiffViewerPatchHint
 func (msgs Messages) DiffViewerPatchHint() string {
 	return Catalog.Format(msgs.locale, "diffViewerPatchHint", nil)
 }
+
+// CatalogMarkdownReaderBasicName returns a localized message.
+func CatalogMarkdownReaderBasicName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderBasicName()
+}
+
+// CatalogMarkdownReaderBasicName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_basic_name", nil)
+}
+
+// CatalogMarkdownReaderBasicPurpose returns a localized message.
+func CatalogMarkdownReaderBasicPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderBasicPurpose()
+}
+
+// CatalogMarkdownReaderBasicPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_basic_purpose", nil)
+}
+
+// CatalogMarkdownReaderInlineName returns a localized message.
+func CatalogMarkdownReaderInlineName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderInlineName()
+}
+
+// CatalogMarkdownReaderInlineName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderInlineName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_inline_name", nil)
+}
+
+// CatalogMarkdownReaderInlinePurpose returns a localized message.
+func CatalogMarkdownReaderInlinePurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderInlinePurpose()
+}
+
+// CatalogMarkdownReaderInlinePurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderInlinePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_inline_purpose", nil)
+}
+
+// CatalogMarkdownReaderListsName returns a localized message.
+func CatalogMarkdownReaderListsName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderListsName()
+}
+
+// CatalogMarkdownReaderListsName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderListsName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_lists_name", nil)
+}
+
+// CatalogMarkdownReaderListsPurpose returns a localized message.
+func CatalogMarkdownReaderListsPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderListsPurpose()
+}
+
+// CatalogMarkdownReaderListsPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderListsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_lists_purpose", nil)
+}
+
+// CatalogMarkdownReaderQuotesName returns a localized message.
+func CatalogMarkdownReaderQuotesName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderQuotesName()
+}
+
+// CatalogMarkdownReaderQuotesName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderQuotesName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_quotes_name", nil)
+}
+
+// CatalogMarkdownReaderQuotesPurpose returns a localized message.
+func CatalogMarkdownReaderQuotesPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderQuotesPurpose()
+}
+
+// CatalogMarkdownReaderQuotesPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderQuotesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_quotes_purpose", nil)
+}
+
+// CatalogMarkdownReaderTablesName returns a localized message.
+func CatalogMarkdownReaderTablesName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderTablesName()
+}
+
+// CatalogMarkdownReaderTablesName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderTablesName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_tables_name", nil)
+}
+
+// CatalogMarkdownReaderTablesPurpose returns a localized message.
+func CatalogMarkdownReaderTablesPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderTablesPurpose()
+}
+
+// CatalogMarkdownReaderTablesPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderTablesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_tables_purpose", nil)
+}
+
+// CatalogMarkdownReaderLinksName returns a localized message.
+func CatalogMarkdownReaderLinksName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderLinksName()
+}
+
+// CatalogMarkdownReaderLinksName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderLinksName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_links_name", nil)
+}
+
+// CatalogMarkdownReaderLinksPurpose returns a localized message.
+func CatalogMarkdownReaderLinksPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderLinksPurpose()
+}
+
+// CatalogMarkdownReaderLinksPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderLinksPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_links_purpose", nil)
+}
+
+// CatalogMarkdownReaderCodeName returns a localized message.
+func CatalogMarkdownReaderCodeName() string { return In(i18n.Locale()).CatalogMarkdownReaderCodeName() }
+
+// CatalogMarkdownReaderCodeName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderCodeName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_code_name", nil)
+}
+
+// CatalogMarkdownReaderCodePurpose returns a localized message.
+func CatalogMarkdownReaderCodePurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderCodePurpose()
+}
+
+// CatalogMarkdownReaderCodePurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderCodePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_code_purpose", nil)
+}
+
+// CatalogMarkdownReaderWrapName returns a localized message.
+func CatalogMarkdownReaderWrapName() string { return In(i18n.Locale()).CatalogMarkdownReaderWrapName() }
+
+// CatalogMarkdownReaderWrapName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderWrapName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_wrap_name", nil)
+}
+
+// CatalogMarkdownReaderWrapPurpose returns a localized message.
+func CatalogMarkdownReaderWrapPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderWrapPurpose()
+}
+
+// CatalogMarkdownReaderWrapPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderWrapPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_wrap_purpose", nil)
+}
+
+// CatalogMarkdownReaderThemesName returns a localized message.
+func CatalogMarkdownReaderThemesName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderThemesName()
+}
+
+// CatalogMarkdownReaderThemesName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderThemesName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_themes_name", nil)
+}
+
+// CatalogMarkdownReaderThemesPurpose returns a localized message.
+func CatalogMarkdownReaderThemesPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderThemesPurpose()
+}
+
+// CatalogMarkdownReaderThemesPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderThemesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_themes_purpose", nil)
+}
+
+// CatalogMarkdownReaderSourceName returns a localized message.
+func CatalogMarkdownReaderSourceName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderSourceName()
+}
+
+// CatalogMarkdownReaderSourceName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderSourceName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_source_name", nil)
+}
+
+// CatalogMarkdownReaderSourcePurpose returns a localized message.
+func CatalogMarkdownReaderSourcePurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderSourcePurpose()
+}
+
+// CatalogMarkdownReaderSourcePurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderSourcePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_source_purpose", nil)
+}
+
+// CatalogMarkdownReaderFallbacksName returns a localized message.
+func CatalogMarkdownReaderFallbacksName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderFallbacksName()
+}
+
+// CatalogMarkdownReaderFallbacksName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderFallbacksName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_fallbacks_name", nil)
+}
+
+// CatalogMarkdownReaderFallbacksPurpose returns a localized message.
+func CatalogMarkdownReaderFallbacksPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderFallbacksPurpose()
+}
+
+// CatalogMarkdownReaderFallbacksPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderFallbacksPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_fallbacks_purpose", nil)
+}
+
+// CatalogMarkdownReaderDocumentName returns a localized message.
+func CatalogMarkdownReaderDocumentName() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderDocumentName()
+}
+
+// CatalogMarkdownReaderDocumentName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderDocumentName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_document_name", nil)
+}
+
+// CatalogMarkdownReaderDocumentPurpose returns a localized message.
+func CatalogMarkdownReaderDocumentPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderDocumentPurpose()
+}
+
+// CatalogMarkdownReaderDocumentPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderDocumentPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_document_purpose", nil)
+}
+
+// CatalogMarkdownStreamReplyName returns a localized message.
+func CatalogMarkdownStreamReplyName() string {
+	return In(i18n.Locale()).CatalogMarkdownStreamReplyName()
+}
+
+// CatalogMarkdownStreamReplyName returns a localized message.
+func (msgs Messages) CatalogMarkdownStreamReplyName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_stream_reply_name", nil)
+}
+
+// CatalogMarkdownStreamReplyPurpose returns a localized message.
+func CatalogMarkdownStreamReplyPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownStreamReplyPurpose()
+}
+
+// CatalogMarkdownStreamReplyPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownStreamReplyPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_stream_reply_purpose", nil)
+}
+
+// CatalogMarkdownStreamIncompleteName returns a localized message.
+func CatalogMarkdownStreamIncompleteName() string {
+	return In(i18n.Locale()).CatalogMarkdownStreamIncompleteName()
+}
+
+// CatalogMarkdownStreamIncompleteName returns a localized message.
+func (msgs Messages) CatalogMarkdownStreamIncompleteName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_stream_incomplete_name", nil)
+}
+
+// CatalogMarkdownStreamIncompletePurpose returns a localized message.
+func CatalogMarkdownStreamIncompletePurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownStreamIncompletePurpose()
+}
+
+// CatalogMarkdownStreamIncompletePurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownStreamIncompletePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_stream_incomplete_purpose", nil)
+}
+
+// CatalogMarkdownStreamSelectionName returns a localized message.
+func CatalogMarkdownStreamSelectionName() string {
+	return In(i18n.Locale()).CatalogMarkdownStreamSelectionName()
+}
+
+// CatalogMarkdownStreamSelectionName returns a localized message.
+func (msgs Messages) CatalogMarkdownStreamSelectionName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_stream_selection_name", nil)
+}
+
+// CatalogMarkdownStreamSelectionPurpose returns a localized message.
+func CatalogMarkdownStreamSelectionPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownStreamSelectionPurpose()
+}
+
+// CatalogMarkdownStreamSelectionPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownStreamSelectionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_stream_selection_purpose", nil)
+}
+
+// CatalogMarkdownStreamMessagesName returns a localized message.
+func CatalogMarkdownStreamMessagesName() string {
+	return In(i18n.Locale()).CatalogMarkdownStreamMessagesName()
+}
+
+// CatalogMarkdownStreamMessagesName returns a localized message.
+func (msgs Messages) CatalogMarkdownStreamMessagesName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_stream_messages_name", nil)
+}
+
+// CatalogMarkdownStreamMessagesPurpose returns a localized message.
+func CatalogMarkdownStreamMessagesPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownStreamMessagesPurpose()
+}
+
+// CatalogMarkdownStreamMessagesPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownStreamMessagesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_stream_messages_purpose", nil)
+}
+
+// MarkdownReaderUsage returns a localized message.
+func MarkdownReaderUsage() string { return In(i18n.Locale()).MarkdownReaderUsage() }
+
+// MarkdownReaderUsage returns a localized message.
+func (msgs Messages) MarkdownReaderUsage() string {
+	return Catalog.Format(msgs.locale, "markdownReaderUsage", nil)
+}
+
+// MarkdownReaderSourceToggle returns a localized message.
+func MarkdownReaderSourceToggle() string { return In(i18n.Locale()).MarkdownReaderSourceToggle() }
+
+// MarkdownReaderSourceToggle returns a localized message.
+func (msgs Messages) MarkdownReaderSourceToggle() string {
+	return Catalog.Format(msgs.locale, "markdownReaderSourceToggle", nil)
+}
+
+// MarkdownReaderBodySize returns a localized message.
+func MarkdownReaderBodySize() string { return In(i18n.Locale()).MarkdownReaderBodySize() }
+
+// MarkdownReaderBodySize returns a localized message.
+func (msgs Messages) MarkdownReaderBodySize() string {
+	return Catalog.Format(msgs.locale, "markdownReaderBodySize", nil)
+}
+
+// MarkdownReaderLastSection returns a localized message.
+func MarkdownReaderLastSection() string { return In(i18n.Locale()).MarkdownReaderLastSection() }
+
+// MarkdownReaderLastSection returns a localized message.
+func (msgs Messages) MarkdownReaderLastSection() string {
+	return Catalog.Format(msgs.locale, "markdownReaderLastSection", nil)
+}
+
+// MarkdownReaderCompleteSyntax returns a localized message.
+func MarkdownReaderCompleteSyntax() string { return In(i18n.Locale()).MarkdownReaderCompleteSyntax() }
+
+// MarkdownReaderCompleteSyntax returns a localized message.
+func (msgs Messages) MarkdownReaderCompleteSyntax() string {
+	return Catalog.Format(msgs.locale, "markdownReaderCompleteSyntax", nil)
+}
+
+// MarkdownReaderStart returns a localized message.
+func MarkdownReaderStart() string { return In(i18n.Locale()).MarkdownReaderStart() }
+
+// MarkdownReaderStart returns a localized message.
+func (msgs Messages) MarkdownReaderStart() string {
+	return Catalog.Format(msgs.locale, "markdownReaderStart", nil)
+}
+
+// MarkdownReaderPartialInput returns a localized message.
+func MarkdownReaderPartialInput() string { return In(i18n.Locale()).MarkdownReaderPartialInput() }
+
+// MarkdownReaderPartialInput returns a localized message.
+func (msgs Messages) MarkdownReaderPartialInput() string {
+	return Catalog.Format(msgs.locale, "markdownReaderPartialInput", nil)
+}
+
+// MarkdownReaderPartialemphasis returns a localized message.
+func MarkdownReaderPartialemphasis() string { return In(i18n.Locale()).MarkdownReaderPartialemphasis() }
+
+// MarkdownReaderPartialemphasis returns a localized message.
+func (msgs Messages) MarkdownReaderPartialemphasis() string {
+	return Catalog.Format(msgs.locale, "markdownReaderPartialemphasis", nil)
+}
+
+// MarkdownReaderPartiallink returns a localized message.
+func MarkdownReaderPartiallink() string { return In(i18n.Locale()).MarkdownReaderPartiallink() }
+
+// MarkdownReaderPartiallink returns a localized message.
+func (msgs Messages) MarkdownReaderPartiallink() string {
+	return Catalog.Format(msgs.locale, "markdownReaderPartiallink", nil)
+}
+
+// MarkdownReaderPartialcode returns a localized message.
+func MarkdownReaderPartialcode() string { return In(i18n.Locale()).MarkdownReaderPartialcode() }
+
+// MarkdownReaderPartialcode returns a localized message.
+func (msgs Messages) MarkdownReaderPartialcode() string {
+	return Catalog.Format(msgs.locale, "markdownReaderPartialcode", nil)
+}
+
+// MarkdownReaderPartialtable returns a localized message.
+func MarkdownReaderPartialtable() string { return In(i18n.Locale()).MarkdownReaderPartialtable() }
+
+// MarkdownReaderPartialtable returns a localized message.
+func (msgs Messages) MarkdownReaderPartialtable() string {
+	return Catalog.Format(msgs.locale, "markdownReaderPartialtable", nil)
+}
+
+// MarkdownReaderPartialmath returns a localized message.
+func MarkdownReaderPartialmath() string { return In(i18n.Locale()).MarkdownReaderPartialmath() }
+
+// MarkdownReaderPartialmath returns a localized message.
+func (msgs Messages) MarkdownReaderPartialmath() string {
+	return Catalog.Format(msgs.locale, "markdownReaderPartialmath", nil)
+}
+
+// MarkdownReaderByWord returns a localized message.
+func MarkdownReaderByWord() string { return In(i18n.Locale()).MarkdownReaderByWord() }
+
+// MarkdownReaderByWord returns a localized message.
+func (msgs Messages) MarkdownReaderByWord() string {
+	return Catalog.Format(msgs.locale, "markdownReaderByWord", nil)
+}
+
+// MarkdownReaderByCharacter returns a localized message.
+func MarkdownReaderByCharacter() string { return In(i18n.Locale()).MarkdownReaderByCharacter() }
+
+// MarkdownReaderByCharacter returns a localized message.
+func (msgs Messages) MarkdownReaderByCharacter() string {
+	return Catalog.Format(msgs.locale, "markdownReaderByCharacter", nil)
+}
+
+// MarkdownReaderByLine returns a localized message.
+func MarkdownReaderByLine() string { return In(i18n.Locale()).MarkdownReaderByLine() }
+
+// MarkdownReaderByLine returns a localized message.
+func (msgs Messages) MarkdownReaderByLine() string {
+	return Catalog.Format(msgs.locale, "markdownReaderByLine", nil)
+}
+
+// MarkdownReaderAtOnce returns a localized message.
+func MarkdownReaderAtOnce() string { return In(i18n.Locale()).MarkdownReaderAtOnce() }
+
+// MarkdownReaderAtOnce returns a localized message.
+func (msgs Messages) MarkdownReaderAtOnce() string {
+	return Catalog.Format(msgs.locale, "markdownReaderAtOnce", nil)
+}
+
+// MarkdownReaderReveal returns a localized message.
+func MarkdownReaderReveal() string { return In(i18n.Locale()).MarkdownReaderReveal() }
+
+// MarkdownReaderReveal returns a localized message.
+func (msgs Messages) MarkdownReaderReveal() string {
+	return Catalog.Format(msgs.locale, "markdownReaderReveal", nil)
+}
+
+// MarkdownReaderContractTitle returns a localized message.
+func MarkdownReaderContractTitle() string { return In(i18n.Locale()).MarkdownReaderContractTitle() }
+
+// MarkdownReaderContractTitle returns a localized message.
+func (msgs Messages) MarkdownReaderContractTitle() string {
+	return Catalog.Format(msgs.locale, "markdownReaderContractTitle", nil)
+}
+
+// MarkdownReaderContract returns a localized message.
+func MarkdownReaderContract() string { return In(i18n.Locale()).MarkdownReaderContract() }
+
+// MarkdownReaderContract returns a localized message.
+func (msgs Messages) MarkdownReaderContract() string {
+	return Catalog.Format(msgs.locale, "markdownReaderContract", nil)
+}
+
+// MarkdownReaderSourceHint returns a localized message.
+func MarkdownReaderSourceHint() string { return In(i18n.Locale()).MarkdownReaderSourceHint() }
+
+// MarkdownReaderSourceHint returns a localized message.
+func (msgs Messages) MarkdownReaderSourceHint() string {
+	return Catalog.Format(msgs.locale, "markdownReaderSourceHint", nil)
+}
+
+// MarkdownReaderLinkHint returns a localized message.
+func MarkdownReaderLinkHint() string { return In(i18n.Locale()).MarkdownReaderLinkHint() }
+
+// MarkdownReaderLinkHint returns a localized message.
+func (msgs Messages) MarkdownReaderLinkHint() string {
+	return Catalog.Format(msgs.locale, "markdownReaderLinkHint", nil)
+}
+
+// MarkdownReaderFallbackHint returns a localized message.
+func MarkdownReaderFallbackHint() string { return In(i18n.Locale()).MarkdownReaderFallbackHint() }
+
+// MarkdownReaderFallbackHint returns a localized message.
+func (msgs Messages) MarkdownReaderFallbackHint() string {
+	return Catalog.Format(msgs.locale, "markdownReaderFallbackHint", nil)
+}
+
+// MarkdownReaderLongHint returns a localized message.
+func MarkdownReaderLongHint() string { return In(i18n.Locale()).MarkdownReaderLongHint() }
+
+// MarkdownReaderLongHint returns a localized message.
+func (msgs Messages) MarkdownReaderLongHint() string {
+	return Catalog.Format(msgs.locale, "markdownReaderLongHint", nil)
+}
+
+// MarkdownReaderStreamHint returns a localized message.
+func MarkdownReaderStreamHint() string { return In(i18n.Locale()).MarkdownReaderStreamHint() }
+
+// MarkdownReaderStreamHint returns a localized message.
+func (msgs Messages) MarkdownReaderStreamHint() string {
+	return Catalog.Format(msgs.locale, "markdownReaderStreamHint", nil)
+}
+
+// MarkdownReaderWaiting returns a localized message.
+func MarkdownReaderWaiting() string { return In(i18n.Locale()).MarkdownReaderWaiting() }
+
+// MarkdownReaderWaiting returns a localized message.
+func (msgs Messages) MarkdownReaderWaiting() string {
+	return Catalog.Format(msgs.locale, "markdownReaderWaiting", nil)
+}
+
+// MarkdownReaderReceiving returns a localized message.
+func MarkdownReaderReceiving() string { return In(i18n.Locale()).MarkdownReaderReceiving() }
+
+// MarkdownReaderReceiving returns a localized message.
+func (msgs Messages) MarkdownReaderReceiving() string {
+	return Catalog.Format(msgs.locale, "markdownReaderReceiving", nil)
+}
+
+// MarkdownReaderBytesDone returns a localized message.
+func MarkdownReaderBytesDone() string { return In(i18n.Locale()).MarkdownReaderBytesDone() }
+
+// MarkdownReaderBytesDone returns a localized message.
+func (msgs Messages) MarkdownReaderBytesDone() string {
+	return Catalog.Format(msgs.locale, "markdownReaderBytesDone", nil)
+}
+
+// MarkdownReaderVisibleDone returns a localized message.
+func MarkdownReaderVisibleDone() string { return In(i18n.Locale()).MarkdownReaderVisibleDone() }
+
+// MarkdownReaderVisibleDone returns a localized message.
+func (msgs Messages) MarkdownReaderVisibleDone() string {
+	return Catalog.Format(msgs.locale, "markdownReaderVisibleDone", nil)
+}
+
+// MarkdownReaderRecordLinkIntent returns a localized message.
+func MarkdownReaderRecordLinkIntent() string {
+	return In(i18n.Locale()).MarkdownReaderRecordLinkIntent()
+}
+
+// MarkdownReaderRecordLinkIntent returns a localized message.
+func (msgs Messages) MarkdownReaderRecordLinkIntent() string {
+	return Catalog.Format(msgs.locale, "markdownReaderRecordLinkIntent", nil)
+}

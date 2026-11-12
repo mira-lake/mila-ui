@@ -352,5 +352,8 @@
   "diffRevert": "还原",
   "diffKeep": "采用",
   "diffRevertHint": "将旧内容放回新版本，仅修改内存文稿",
-  "diffKeepHint": "将新内容纳入旧对照，仅修改内存基线"
+  "diffKeepHint": "将新内容纳入旧对照，仅修改内存基线",
+  "markdownWrapCode": "代码自动换行",
+  "markdownCopySource": "复制原始Markdown",
+  "markdownCopiedSource": "已复制原始Markdown"
 }

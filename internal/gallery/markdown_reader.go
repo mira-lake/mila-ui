@@ -1,0 +1,420 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+var markdownReaderIDs = []string{"markdown-reader-basic", "markdown-reader-inline", "markdown-reader-lists", "markdown-reader-quotes", "markdown-reader-tables", "markdown-reader-links", "markdown-reader-code", "markdown-reader-wrap", "markdown-reader-themes", "markdown-reader-source", "markdown-reader-fallbacks", "markdown-reader-document", "markdown-stream-reply", "markdown-stream-incomplete", "markdown-stream-selection", "markdown-stream-messages"}
+
+func markdownReaderIndex(id string) int { return slices.Index(markdownReaderIDs, id) }
+
+type markdownReaderFamily struct{ Forms, Previews, Modules [16]*markdownReaderDemo }
+
+func (f *markdownReaderFamily) form(i int, preview bool) *markdownReaderDemo {
+	a := &f.Forms
+	if preview {
+		a = &f.Previews
+	}
+	if a[i] == nil {
+		a[i] = newMarkdownReaderDemo(i)
+	}
+	return a[i]
+}
+func (f *markdownReaderFamily) module(i int) *markdownReaderDemo {
+	if f.Modules[i] == nil {
+		f.Modules[i] = newMarkdownReaderDemo(i)
+	}
+	return f.Modules[i]
+}
+
+type markdownReaderDemo struct {
+	Reader                                      mila.MarkdownState
+	Messages                                    [2]mila.MarkdownState
+	Handles                                     [3]ui.Handle
+	Source                                      string
+	Raw                                         bool
+	SourceScroll                                ui.ScrollState
+	Style, Mode, Body, Choice, Reveal, Feedback string
+	Done, Running, Revealed                     bool
+	Chunk                                       int
+	Chunks                                      []string
+	Due, PausedAt                               time.Time
+	List                                        ui.ListState
+	code                                        exampleCodeCache[markdownReaderCodeKey]
+}
+
+const markdownBasic = "# 阅读有自己的节奏\n\n在工作台里读一份说明，也值得有清楚的层次与舒服的留白。**重要的结论**靠字重表达，链接与代码各有自己的位置。\n\n## 先看结论\n\n保留原始内容，复用原生阅读与选择，再把它接入真实文档。\n\n### 下一步\n\n从一个完整组件开始，让它能被多个产品使用。\n"
+const markdownInline = "# 行内表达\n\n**结论。**后文紧邻中文；**“强调”**保持语义。*斜体*、~~删除~~与 `inline_code()` 各有用途。\n\n转义的 \\*星号\\* 和代码里的 `**literal**` 不变成强调。English with **中文🙂** stays selectable.\n\n## 标记与换行\n\n<mark>需要记住的一句</mark>，<kbd>Ctrl</kbd> + <kbd>C</kbd>，H<sub>2</sub>O 与 x<sup>2</sup>。\n\n一段文字中的软换行\n继续同一段；两个空格后  \n明确换行。\n"
+const markdownLists = "## 从计划到完成\n\n1. 明确目标\n   - 理解来源与边界\n   - 保留原文\n2. 完成组件\n   1. 实际交互\n   2. 状态与验证\n3. 交给使用它的人\n\n## 只读任务列表\n\n- [x] 完成阅读基础\n- [x] 接入共享代码主题\n- [ ] 由宿主确认真实任务完成\n\n勾选是文档已有内容，不会在这里执行任务或修改原文。\n"
+const markdownQuotes = "> 一段引用需要留出空间，\n> 让它与正文形成清楚、安静的关系。\n\n> [!NOTE]\n> 阅读状态属于当前文档与窗口。\n\n> [!TIP]\n> 选中正文后可以直接复制。\n\n> [!IMPORTANT]\n> 原文导出与渲染后的文本复制各有自己的用途。\n\n> [!WARNING]\n> 这是一份本地示例，不代表服务执行结果。\n\n> [!CAUTION]\n> 不要把未提供的内容当成空文件。\n"
+const markdownTables = "## 一张工作表\n\n| 组件 | 状态 | 接入方式 |\n| :--- | :---: | ---: |\n| 文件树 | 已有 | `FileTree` |\n| 代码编辑器 | 已有 | `CodeEditor` |\n| 差异对比 | 已有 | `DiffViewer` |\n| **阅读器** | 本地示例 | `MarkdownReader` |\n\n## 长内容与窄窗口\n\n| 原始字段 | 说明 |\n| --- | --- |\n| original_document_version | 与当前窗口持有的文档版本一同传给宿主，避免迟到结果套用到另一个对象。 |\n| source | https://example.test/a/long/path/to/the/original/document?locale=zh-Hans&include=metadata |\n"
+const markdownLinks = "# 文档导航\n\n[跳到安装说明](#安装说明) · [查看参考](https://example.test/guide) · [相对路径](guide/setup.md)\n\n这一段包含一个脚注[^source]。链接右键菜单由宿主提供，点击只记录本地意图。\n\n## 使用方式\n\n保留这份文档的阅读状态，让导航到章节的请求跟随原文档。\n\n" + "说明文字。\n\n" + "## 安装说明\n\n这里只展示本地章节导航，不执行安装。\n\n[^source]: 来源是当前示例，不包含网络读取。\n"
+const markdownCode = "## 声明语言的代码\n\n```go\npackage main\n\n// 保留原有缩进与内容。\nfunc greet(name string) string {\n\treturn \"hello, \" + name\n}\n```\n\n```typescript\nconst enabled: boolean = true;\nexport const label = `Hello ${enabled}`;\n```\n\n```json\n{\"enabled\": true, \"name\": \"中文🙂\"}\n```\n\n```python\ndef greet(name):\n    return f\"hello, {name}\"\n```\n\n```unknown-language\nunknown syntax stays plain: <keep> & source\n```\n"
+const markdownLongCode = "## 长行阅读\n\n```typescript\nexport const report = { title: \"中文与 English\", endpoint: \"https://example.test/reports/original-path?include=title,description,metadata,owner,permissions,history&locale=zh-Hans\", columns: [\"name\", \"duration\", \"status\", \"details\"] };\n```\n\n代码默认横向滚动。工具条可明确切换换行，原文保持不变。\n"
+
+var markdownPartial = []struct{ ID, Open, Closed string }{
+	{"emphasis", "## 尚未写完\n\n这是一句 **尚未结束的强调", "## 尚未写完\n\n这是一句 **尚未结束的强调**，现在完成了。\n"},
+	{"link", "正文中的 [参考说明](https://example.test/gu", "正文中的 [参考说明](https://example.test/guide) 已完成。\n"},
+	{"code", "```go\nfunc greet() string {\n\treturn \"hello", "```go\nfunc greet() string {\n\treturn \"hello\"\n}\n```\n"},
+	{"table", "| 组件 | 状态 |\n", "| 组件 | 状态 |\n| --- | --- |\n| 阅读器 | 本地示例 |\n"},
+	{"math", "尚未结束的公式：\\(x_i + ", "尚未结束的公式：\\(x_i + y_i\\)。\n"},
+}
+
+func newMarkdownReaderDemo(i int) *markdownReaderDemo {
+	d := &markdownReaderDemo{Source: markdownBasic, Style: "mila", Mode: "auto", Body: "14", Choice: "emphasis", Reveal: "word", Done: true}
+	samples := []string{markdownBasic, markdownInline, markdownLists, markdownQuotes, markdownTables, markdownLinks, markdownCode, markdownLongCode, markdownCode, "# 原始文稿\r\n\r\n保留尾空格。  \r\n\t原有制表符\r\n\r\n```go\r\nvalue := 42\r\n```\r\n", "## 图片与透明回退\n\n![未提供图像字节时显示的替代文字](https://example.test/image.png)\n\n## 原始HTML\n\n<div data-example=\"raw\">原始 HTML 块按文本展示。</div>\n\n## 公式与图表源码\n\n\\[E = mc^2\\]\n\n```mermaid\nflowchart LR\n  Read --> Understand\n```\n\n本示例未配置图片加载器、公式或图表服务。\n"}
+	if i < len(samples) {
+		d.Source = samples[i]
+	}
+	if i == 11 {
+		var b strings.Builder
+		b.WriteString("# 一份长文档\n\n[跳到第24节](#section-24)\n\n")
+		for j := 1; j <= 30; j++ {
+			fmt.Fprintf(&b, "## Section %d\n\n第%d节说明。原生Markdown缓存解析与文字布局，每帧仍构造文档块；更长历史应由宿主按章节或消息组织。\n\n", j, j)
+		}
+		d.Source = b.String()
+	}
+	d.Reader.Native.OnLink = func(dest string) {
+		if strings.HasPrefix(dest, "#") {
+			d.Reader.Native.Anchor = dest
+			d.Reader.Native.AnchorVersion++
+			return
+		}
+		d.Feedback = dest
+	}
+	if i >= 12 {
+		d.Done = false
+		d.Reader.Native.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
+		d.Source = "## 一份正在形成的回复\n\n已经到达的内容可以先读，也可以选择和复制。\n\n"
+		d.Chunks = []string{"先保留原文。", " 再接上原生阅读与选择。\n\n", "### 一段代码\n\n", "```go\n", "func greet() string {\n", "\treturn \"hello\"\n", "}\n", "```\n\n", "- 已有内容继续可读\n", "- 新内容按原回复追加\n\n", "**现在，这份示例回复完成了。**\n"}
+		if i == 13 {
+			d.Source = markdownPartial[0].Open
+		}
+		if i == 14 {
+			d.Source = "先选中这段中文与 English，再开始追加。选区应保留，复制仍来自选中的原有文字。\n\n"
+		}
+		if i == 15 {
+			d.List.FollowEnd = true
+			d.List.FollowAnimation = &ui.Smooth
+			d.List.Key = func(i int) any { return []string{"question", "context", "reply"}[i] }
+			d.Reader.Native.ShareSelection = true
+			for j := range d.Messages {
+				d.Messages[j].Native.ShareSelection = true
+			}
+		}
+	}
+	return d
+}
+func markdownCopy(locale, key string) string { return galleryText(locale, "markdownReader"+key) }
+func (d *markdownReaderDemo) start(now time.Time, index int) {
+	d.Running, d.Done, d.Chunk, d.Due, d.PausedAt = true, false, 0, now.Add(110*time.Millisecond), time.Time{}
+	if index != 14 {
+		d.Source = "## 一份正在形成的回复\n\n"
+	}
+	unit := markdown.ByWord
+	switch d.Reveal {
+	case "character":
+		unit = markdown.ByCharacter
+	case "line":
+		unit = markdown.ByLine
+	case "once":
+		unit = markdown.AtOnce
+	}
+	if index == 14 {
+		unit = markdown.AtOnce
+	}
+	d.Reader.Native.Reveal = &markdown.Reveal{Unit: unit, CatchUp: 140 * time.Millisecond, Fade: 180 * time.Millisecond}
+}
+func (d *markdownReaderDemo) advance(c *ui.Context, active bool) {
+	if !d.Running {
+		return
+	}
+	if !active || c.WindowHidden() {
+		if d.PausedAt.IsZero() {
+			d.PausedAt = c.Now()
+		}
+		return
+	}
+	if !d.PausedAt.IsZero() {
+		d.Due = d.Due.Add(c.Now().Sub(d.PausedAt))
+		d.PausedAt = time.Time{}
+	}
+	if c.Now().Before(d.Due) {
+		c.After(d.Due.Sub(c.Now()))
+		return
+	}
+	d.Source += d.Chunks[d.Chunk]
+	d.Chunk++
+	d.Due = c.Now().Add(110 * time.Millisecond)
+	if d.Chunk == len(d.Chunks) {
+		d.Running, d.Done = false, true
+	} else {
+		c.After(110 * time.Millisecond)
+	}
+}
+func (d *markdownReaderDemo) options(c *ui.Context, i int, active bool) mila.MarkdownReaderOptions {
+	body, _ := strconv.ParseFloat(d.Body, 32)
+	return mila.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: 340, BodySize: float32(body), Style: mila.CodeStyle(d.Style), ColorMode: mila.CodeColorMode(d.Mode), Controls: true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8, Streaming: i >= 12 && !d.Done, Paused: !active}
+}
+func renderMarkdownReader(c *ui.Context, i int, d *markdownReaderDemo, active bool) {
+	d.advance(c, active)
+	if i == 5 {
+		locale := c.Locale()
+		d.Reader.Native.LinkMenu = func(m *ui.Menu, dest string) {
+			if m.Item(markdownCopy(locale, "RecordLinkIntent")).Chosen() {
+				d.Feedback = dest
+			}
+			m.Separator()
+			m.EditItems()
+		}
+	}
+	o := d.options(c, i, active)
+	if i >= 12 {
+		o.Title = "reply.md"
+	}
+	if i == 9 {
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			// A named reader/source composition; each mode owns its scroll.
+			mila.Button(c, markdownCopy(c.Locale(), "SourceToggle"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Raw = !d.Raw })
+			ui.Column(c.Key("rendered")).FillWidth().Hidden(d.Raw).Children(func() {
+				local := o
+				local.Paused = local.Paused || d.Raw
+				mila.MarkdownReader(c, &d.Reader, d.Source, local).Bind(&d.Handles[0])
+			})
+			ui.Column(c.Key("raw")).FillWidth().Hidden(!d.Raw).Children(func() { mila.RawBlock(c, d.Source, &d.SourceScroll, 340) })
+		})
+		return
+	}
+	if i == 15 {
+		ui.Column(c).FillWidth().Height(380).Selectable().Children(func() {
+			ui.List(c, &d.List, 3, func(j int) {
+				ui.Column(c).FillWidth().MinWidth(0).Padding(8, 0).Children(func() {
+					local := o
+					local.Height = 0
+					local.HideHeader = true
+					local.CopySource = false
+					switch j {
+					case 0:
+						local.Streaming = false
+						mila.MarkdownReader(c, &d.Messages[0], "**问题**\n\n如何把组件拼成一个工作区？", local).Bind(&d.Handles[0])
+					case 1:
+						local.Streaming = false
+						mila.MarkdownReader(c, &d.Messages[1], "**已有上下文**\n\n文件树、编辑器与差异对比已经准备好。", local).Bind(&d.Handles[1])
+					default:
+						d.Revealed = markdown.Revealed(mila.MarkdownReader(c, &d.Reader, d.Source, local).Bind(&d.Handles[2]))
+					}
+				})
+			}).Grow(1).FillWidth().MinWidth(0)
+		})
+		return
+	}
+	d.Revealed = markdown.Revealed(mila.MarkdownReader(c, &d.Reader, d.Source, o).Bind(&d.Handles[0]))
+}
+
+type markdownReaderCodeKey struct {
+	Index                             int
+	Style, Mode, Body, Choice, Reveal string
+	Wrap                              bool
+}
+
+func markdownReaderUsage(i int, d *markdownReaderDemo) string {
+	key := markdownReaderCodeKey{i, d.Style, d.Mode, d.Body, d.Choice, d.Reveal, d.Reader.Native.WrapCode}
+	return d.code.get(key, func() string {
+		source := "source"
+		if i == 13 {
+			source = "receivedPrefix"
+		}
+		intro := fmt.Sprintf(`// Outside View: one retained state per original object/window/mounted view.
+reader := mila.MarkdownState{}
+reader.Native.WrapCode = %t
+// Native callbacks remain host-owned. Nil LoadImage performs no media fetch.
+reader.Native.OnLink = openOriginalDocumentLink
+`, d.Reader.Native.WrapCode)
+		extra := ""
+		switch i {
+		case 5:
+			extra = `reader.Native.OnLink = func(dest string) {
+    if strings.HasPrefix(dest, "#") {
+        reader.Native.Anchor = dest
+        reader.Native.AnchorVersion++
+        return
+    }
+    openOriginalDocumentLink(dest)
+}
+`
+		case 9:
+			return `// Retain both modes and their independent scroll owners outside View.
+reader := mila.MarkdownState{}
+var sourceScroll ui.ScrollState
+showSource := false
+// In View:
+ui.Column(c.Key("rendered")).Hidden(showSource).Children(func() {
+    mila.MarkdownReader(c, &reader, originalSource, mila.MarkdownReaderOptions{Height:340, Paused:showSource, CopySource:true})
+})
+ui.Column(c.Key("source")).Hidden(!showSource).Children(func() {
+    mila.RawBlock(c, originalSource, &sourceScroll, 340)
+})
+// Original-source export preserves CRLF/tabs/spaces. Native rendered selection
+// is independent and clears when hidden; returning requires selecting again.`
+		case 10:
+			extra = `// Without LoadImage, images remain their alt descriptions.
+// Without Math/Code["mermaid"], formula and diagram sources remain readable.
+// Add only explicitly host-authorized loaders/renderers on reader.Native.
+`
+		case 11:
+			extra = `// In an explicit heading-navigation action:
+reader.Native.Anchor = "section-24"
+reader.Native.AnchorVersion++
+// The native view caches parse/layout; it still builds document blocks.
+// Section/history virtualization remains a separate host responsibility.
+`
+		case 15:
+			return `// Outside View: retain a state per message and the original list owner.
+var readers [3]mila.MarkdownState
+for i := range readers { readers[i].Native.ShareSelection = true }
+list := ui.ListState{FollowEnd:true, FollowAnimation:&ui.Smooth}
+list.Key = func(i int) any { return messages[i].ID }
+// In View: the shared selection belongs to this visible message group.
+ui.Column(c).Height(380).Selectable().Children(func() {
+    ui.List(c, &list, len(messages), func(i int) {
+        m := &messages[i]
+        mila.MarkdownReader(c, &readers[i], m.Source, mila.MarkdownReaderOptions{
+            Streaming:!m.Done, Paused:!active, HideHeader:true,
+        })
+    }).Grow(1)
+})
+// Native following stops while the user reads above the end.
+// Ctrl+C copies rendered selections, not exact original Markdown.`
+		}
+		streaming := "false"
+		if i >= 12 {
+			streaming = "!message.Done"
+			extra += `// The host appends to the SAME message's source and dispatches on its window.
+// Use the same key for Stream → completed View; no parser/state reset.
+// message.Done is host completion. Native Revealed means visual delivery only.
+`
+		}
+		out := intro + extra + fmt.Sprintf(`// In View; original source is never formatted or rewritten:
+view := mila.MarkdownReader(c.Key("original-document"), &reader, %s, mila.MarkdownReaderOptions{
+    Title:"README.md", Height:340, Controls:true, CopySource:true, CopyCode:%t,
+    BodySize:%s, Style:mila.%s, ColorMode:mila.%s,
+    Streaming:%s, Paused:!active,
+})
+_ = view // Current-build native element, not persistent app state.`, source, i == 6 || i == 7 || i == 8, d.Body, codeStyleConstant(mila.CodeStyle(d.Style)), codeColorConstant(mila.CodeColorMode(d.Mode)), streaming)
+		if i >= 12 {
+			out += "\nif message.Done && markdown.Revealed(view) { showDeliveredMetadata(c) }\n// Do not equate parser/reveal completion with saved or executed business work."
+		}
+		return out
+	})
+}
+func (s *State) markdownReaderSections(i int) []documentSection {
+	module := s.Browser.ModuleStageOnly
+	var d *markdownReaderDemo
+	if module {
+		d = s.MarkdownReaders.module(i)
+	} else {
+		d = s.MarkdownReaders.form(i, false)
+	}
+	active := s.Mode == "" && s.Page == 258+i
+	if module {
+		active = s.Mode == "module"
+	}
+	return []documentSection{{ID: "usage", Title: markdownCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
+		o := documentExampleOptions{ID: "usage", Label: markdownCopy(c.Locale(), "Usage"), Code: markdownReaderUsage(i, d), Preview: func() {
+			ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderMarkdownReader(c, i, d, active) })
+		}}
+		if i == 8 || i == 11 || i >= 12 {
+			o.Settings = func() {
+				switch i {
+				case 8:
+					mila.Select(c, &d.Style, codeBlockStyles, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220)
+					modes := []mila.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
+					mila.Select(c, &d.Mode, modes, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220)
+					mila.Select(c, &d.Body, []mila.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, mila.SelectOptions{Label: markdownCopy(c.Locale(), "BodySize")}).Width(220)
+				case 11:
+					mila.Button(c, markdownCopy(c.Locale(), "LastSection"), mila.ButtonOptions{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Reader.Native.Anchor = "section-24"; d.Reader.Native.AnchorVersion++ })
+				case 13:
+					choices := []mila.SelectOption{}
+					for _, p := range markdownPartial {
+						choices = append(choices, mila.SelectOption{ID: p.ID, Label: markdownCopy(c.Locale(), "Partial"+p.ID)})
+					}
+					mila.Select(c, &d.Choice, choices, mila.SelectOptions{Label: markdownCopy(c.Locale(), "PartialInput")}).Width(220).OnChange(func() {
+						for _, p := range markdownPartial {
+							if p.ID == d.Choice {
+								d.Source, d.Done = p.Open, false
+							}
+						}
+					})
+					mila.Button(c, markdownCopy(c.Locale(), "CompleteSyntax"), mila.ButtonOptions{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() {
+						for _, p := range markdownPartial {
+							if p.ID == d.Choice {
+								d.Source, d.Done = p.Closed, true
+							}
+						}
+					})
+				default:
+					if i == 12 {
+						opts := []mila.SelectOption{{ID: "word", Label: markdownCopy(c.Locale(), "ByWord")}, {ID: "character", Label: markdownCopy(c.Locale(), "ByCharacter")}, {ID: "line", Label: markdownCopy(c.Locale(), "ByLine")}, {ID: "once", Label: markdownCopy(c.Locale(), "AtOnce")}}
+						mila.Select(c, &d.Reveal, opts, mila.SelectOptions{Label: markdownCopy(c.Locale(), "Reveal")}).Width(220)
+					}
+					now := c.Now()
+					mila.Button(c, markdownCopy(c.Locale(), "Start"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Neutral}}).AlignSelf(ui.Start).KeepFocus().Disabled(d.Running).OnClick(func() { d.start(now, i) })
+				}
+			}
+		}
+		if i == 5 || i == 9 || i == 10 || i == 11 || i >= 12 {
+			o.Feedback = func() {
+				key := "SourceHint"
+				switch i {
+				case 5:
+					key = "LinkHint"
+				case 10:
+					key = "FallbackHint"
+				case 11:
+					key = "LongHint"
+				default:
+					if i >= 12 {
+						key = "StreamHint"
+					}
+				}
+				ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				if i == 5 && d.Feedback != "" {
+					ui.Text(c, d.Feedback).FontSize(mila.FontCaption).Selectable()
+				}
+				if i >= 12 {
+					key := "Waiting"
+					if d.Running {
+						key = "Receiving"
+					}
+					if d.Done {
+						key = "BytesDone"
+						if d.Revealed {
+							key = "VisibleDone"
+						}
+					}
+					ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(mila.FontCaption).Role(ui.RoleStatus)
+				}
+			}
+		}
+		s.documentExample(c, o)
+	}}, {ID: "contract", Title: markdownCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
+		ui.Text(c, markdownCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+	}}}
+}
+func markdownReaderCatalogEntry(i int) CatalogEntry {
+	id := markdownReaderIDs[i]
+	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
+	return CatalogEntry{Index: 258 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Doc: "docs/markdown-reader.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		for _, section := range s.markdownReaderSections(i) {
+			section.Body(c, size.ContentWidth)
+		}
+	}, sections: func(s *State) []documentSection { return s.markdownReaderSections(i) }}
+}

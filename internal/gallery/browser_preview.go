@@ -27,6 +27,9 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		return true
 	}
+	if index := markdownReaderIndex(e.ID); index >= 0 {
+		return s.MarkdownReaders.Previews[index] != nil
+	}
 	if index := diffViewerIndex(e.ID); index >= 0 {
 		return s.DiffViewers.Previews[index] != nil
 	}
@@ -100,6 +103,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := notificationIndex(e.ID); index >= 0 {
 		s.renderNotification(c, index)
+		return
+	}
+	if index := markdownReaderIndex(e.ID); index >= 0 {
+		renderMarkdownReader(c, index, s.MarkdownReaders.form(index, true), s.Mode == "catalog")
 		return
 	}
 	if index := diffViewerIndex(e.ID); index >= 0 {

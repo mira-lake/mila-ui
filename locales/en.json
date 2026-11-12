@@ -258,5 +258,8 @@
   "diffRevert": "Revert",
   "diffKeep": "Keep",
   "diffRevertHint": "Put old lines back in New; changes the in-memory draft",
-  "diffKeepHint": "Adopt New lines in Old; changes the in-memory baseline"
+  "diffKeepHint": "Adopt New lines in Old; changes the in-memory baseline",
+  "markdownWrapCode": "Wrap code lines",
+  "markdownCopySource": "Copy original Markdown",
+  "markdownCopiedSource": "Original Markdown copied"
 }
