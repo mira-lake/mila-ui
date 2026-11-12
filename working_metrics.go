@@ -184,8 +184,10 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 			return
 		}
 		sweep := o.AnimateActivity && c.WindowActive() && !o.Snapshot.Terminal && !o.ReduceMotion && !c.Preferences().ReduceMotion
+		// WorkingCodex concentrates motion inside its dot.
+		accentMotion := sweep && o.Activity != WorkingCodex
 		root.Padding(0, 9).Radius(8).Background(c.Theme().Surface).Border(1, c.Theme().Border)
-		if sweep {
+		if accentMotion {
 			color := Colors(c.Theme().Dark).Brand
 			root.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				phase := workingPhase(p.Now(), 7*time.Second)
@@ -197,7 +199,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		c.Key("activity")
 		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: sweep, ReduceMotion: o.ReduceMotion})
 		c.Key("status")
-		motionText(c, o.Status, sweep).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(o.Status).FontSize(FontBody).FontWeight(500).TextColor(Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
+		motionText(c, o.Status, accentMotion).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(o.Status).FontSize(FontBody).FontWeight(500).TextColor(Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
 			return
 		}
@@ -207,7 +209,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		}
 		c.Key(o.Snapshot.Ref)
 		ui.Row(c).Grow(1).MinWidth(0).Gap(12).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, sweep: sweep, fitContent: true})
+			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, sweep: accentMotion, fitContent: true})
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})

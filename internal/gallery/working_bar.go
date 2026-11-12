@@ -10,11 +10,12 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
-var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle"}
-var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini"}
+var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster"}
+var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini", "mila.WorkingCodex", "mila.WorkingCodex", "mila.WorkingRaster"}
 var workingMetricIDs = []string{"round", "model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
 
 func workingIndex(id string) int           { return slices.Index(workingIDs, id) }
+func workingHasReadings(index int) bool    { return index == 4 || index == 5 }
 func workCopy(language, key string) string { return galleryText(language, "working"+key) }
 
 type workingCodeKey struct {
@@ -36,7 +37,7 @@ type workingBarDemo struct {
 	code                                   exampleCodeCache[workingCodeKey]
 }
 
-type workingBarFamily struct{ Forms, Previews, Modules [6]workingBarDemo }
+type workingBarFamily struct{ Forms, Previews, Modules [7]workingBarDemo }
 
 func newWorkingBarFamily() workingBarFamily {
 	var f workingBarFamily
@@ -57,7 +58,7 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 		d.fixtureTick = d.Tick
 		ref := mila.MetricsRef{Session: "demo-session", Thread: "demo-thread", Round: "4", Window: "demo-window"}
 		d.fixture = mila.MetricsSnapshot{Ref: ref, Source: workCopy(language, "SampleSource"), Coverage: workCopy(language, "SampleCoverage"), Observed: "2026-11-12T19:00:00+08:00"}
-		if index >= 4 {
+		if workingHasReadings(index) {
 			values := [...]string{"4", "Sol", "high", "84.000 s", "24,800", "≈ 42.200", "85.7142857143", "0.800", "22,400", "19,200", "0", "2,400", "1,200"}
 			compact := [...]string{"", "", "", "1m 24s", "24.8k", "≈ 42.2", "85.7", "0.8", "22.4k", "19.2k", "", "2.4k", "1.2k"}
 			if d.Updated {
@@ -122,6 +123,8 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 	variant := mila.WorkingCodex
 	if index < 4 {
 		variant = mila.WorkingActivityVariant(index)
+	} else if index == 6 {
+		variant = mila.WorkingRaster
 	}
 	var ids []string
 	if d.All {
@@ -141,12 +144,9 @@ func (d *workingBarDemo) source(index int, language string) string {
 		// block rewritten on every simulated clock tick.
 		seed := workingBarDemo{Paused: d.Paused, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
 		o := seed.options(index, language)
-		variant := workingVariants[min(index, 3)]
-		if index >= 4 {
-			variant = workingVariants[0]
-		}
+		variant := workingVariants[index]
 		var source strings.Builder
-		if index >= 4 {
+		if workingHasReadings(index) {
 			source.WriteString("// Initial host-formatted observation; retain one ScrollState per instance.\n// Publish later observations on the original Window.Update, preserving ref.\n// The gallery's one-second simulated clock belongs to the demo host.\nref := mila.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\nsnapshot := mila.MetricsSnapshot{Ref: ref, Metrics: []mila.Metric{\n")
 			for _, metric := range o.Snapshot.Metrics {
 				fmt.Fprintf(&source, "    {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Missing: %q, Quality: %q},\n", metric.ID, metric.Label, metric.Value, metric.Compact, metric.Unit, metric.Known, metric.Missing, metric.Quality)
@@ -154,7 +154,7 @@ func (d *workingBarDemo) source(index int, language string) string {
 			fmt.Fprintf(&source, "}, Source: %q, Coverage: %q, Observed: %q}\n\n", o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
 		}
 		source.WriteString("mila.WorkingBar(c, mila.WorkingBarOptions{\n")
-		if index >= 4 {
+		if workingHasReadings(index) {
 			source.WriteString("    MetricsOptions: mila.MetricsOptions{Snapshot: snapshot, Slot: ref, Scroll: &state.Scroll")
 			if d.All {
 				fmt.Fprintf(&source, ", IDs: %#v", workingMetricIDs)
@@ -188,7 +188,7 @@ func (s *State) workingBarSections(index int) []documentSection {
 							if index != 5 {
 								mila.Checkbox(c, &d.Paused, mila.CheckboxOptions{Label: workCopy(c.Locale(), "PauseMotion")})
 							}
-							if index >= 4 {
+							if workingHasReadings(index) {
 								mila.Checkbox(c, &d.Live, mila.CheckboxOptions{Label: workCopy(c.Locale(), "AutoUpdate")})
 								mila.Checkbox(c, &d.All, mila.CheckboxOptions{Label: workCopy(c.Locale(), "AllMetrics")})
 								mila.Checkbox(c, &d.Unknown, mila.CheckboxOptions{Label: workCopy(c.Locale(), "UnknownMetrics")})
@@ -223,7 +223,11 @@ func (s *State) workingBarSections(index int) []documentSection {
 }
 
 func workingBarCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 209 + index, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: "场景组合", NavigationModule: "工作状态条", Category: "Mila 专用组合", Doc: "docs/working-bar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	page := 209 + index
+	if index == 6 {
+		page = 221
+	}
+	return CatalogEntry{Index: page, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: "场景组合", NavigationModule: "工作状态条", Category: "Mila 专用组合", Doc: "docs/working-bar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.workingBarSections(index) {
 				c.Key(section.ID)

@@ -9939,3 +9939,43 @@ func DescriptionsEndpoint() string { return In(i18n.Locale()).DescriptionsEndpoi
 func (msgs Messages) DescriptionsEndpoint() string {
 	return Catalog.Format(msgs.locale, "descriptionsEndpoint", nil)
 }
+
+// WorkingTitle6 returns a localized message.
+func WorkingTitle6() string { return In(i18n.Locale()).WorkingTitle6() }
+
+// WorkingTitle6 returns a localized message.
+func (msgs Messages) WorkingTitle6() string {
+	return Catalog.Format(msgs.locale, "workingTitle6", nil)
+}
+
+// WorkingPurpose6 returns a localized message.
+func WorkingPurpose6() string { return In(i18n.Locale()).WorkingPurpose6() }
+
+// WorkingPurpose6 returns a localized message.
+func (msgs Messages) WorkingPurpose6() string {
+	return Catalog.Format(msgs.locale, "workingPurpose6", nil)
+}
+
+// WorkingDescription6 returns a localized message.
+func WorkingDescription6() string { return In(i18n.Locale()).WorkingDescription6() }
+
+// WorkingDescription6 returns a localized message.
+func (msgs Messages) WorkingDescription6() string {
+	return Catalog.Format(msgs.locale, "workingDescription6", nil)
+}
+
+// CatalogWorkingRasterName returns a localized message.
+func CatalogWorkingRasterName() string { return In(i18n.Locale()).CatalogWorkingRasterName() }
+
+// CatalogWorkingRasterName returns a localized message.
+func (msgs Messages) CatalogWorkingRasterName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_raster_name", nil)
+}
+
+// CatalogWorkingRasterPurpose returns a localized message.
+func CatalogWorkingRasterPurpose() string { return In(i18n.Locale()).CatalogWorkingRasterPurpose() }
+
+// CatalogWorkingRasterPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingRasterPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_raster_purpose", nil)
+}

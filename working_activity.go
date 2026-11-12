@@ -15,10 +15,13 @@ import (
 type WorkingActivityVariant uint8
 
 const (
+	// WorkingCodex alternates between a solid and hollow dot with a soft internal sheen.
 	WorkingCodex WorkingActivityVariant = iota
 	WorkingKimi
 	WorkingClaude
 	WorkingGemini
+	// WorkingRaster retains Mila's original five-line activity mark.
+	WorkingRaster
 )
 
 // WorkingActivityOptions supplies the host's actual activity and visual choice.
@@ -35,6 +38,9 @@ type WorkingActivityOptions struct {
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	active := o.Active && c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
 	color := Colors(c.Theme().Dark).Brand
+	if o.Variant == WorkingCodex {
+		color = c.Theme().Accent.Mix(c.Theme().Text, .65)
+	}
 	return ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		drawWorkingActivity(p, r, o.Variant, color, active)
 	})
@@ -81,6 +87,8 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 	mark := ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + (r.H-20)/2, W: 20, H: 20}
 	now := p.Now()
 	switch variant {
+	case WorkingCodex:
+		drawWorkingDot(p, r, color, active)
 	case WorkingKimi:
 		frame := 4
 		if active {
@@ -140,6 +148,26 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 			p.AnimationFrameRate(30)
 		}
 	}
+}
+
+// The dot's silhouette never changes. Only its interior fill and the position
+// of a clipped highlight vary, following the painter's shared two-second clock.
+func drawWorkingDot(p *ui.Painter, r ui.Rect, ink ui.Color, active bool) {
+	t := float32(0)
+	if active {
+		t = float32(.5 - .5*math.Cos(workingPhase(p.Now(), 2*time.Second)*2*math.Pi))
+		t = t * t * (3 - 2*t)
+		p.AnimationFrameRate(30)
+	}
+	dot := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + (r.H-8)/2, W: 8, H: 8}
+	core := .76 - .66*t
+	stops := [...]ui.GradientStop{{Color: ink.Alpha(core), At: 0}, {Color: ink.Alpha(core), At: .76}, {Color: ink.Alpha(.7), At: 1}}
+	p.FillRadialGradient(dot, ui.RadialGradient{Center: ui.Point{X: .5, Y: .5}, Radius: 4, Stops: stops[:]}, 4)
+	p.Stroke(dot, ink.Alpha(.52), 4, .65)
+	light := ink.Mix(ui.RGB(255, 255, 255), .45)
+	sheen := [...]ui.GradientStop{{Color: light.Alpha(.24), At: 0}, {Color: light.Alpha(0), At: 1}}
+	position := .28 + .44*t
+	p.FillRadialGradient(dot, ui.RadialGradient{Center: ui.Point{X: position, Y: position}, Radius: 3.3, Stops: sheen[:]}, 4)
 }
 
 func workingRasterFrame(phase float64) (float32, float32) {

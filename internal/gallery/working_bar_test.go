@@ -25,7 +25,7 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 			if !tt.HasText(fmt.Sprintf("Working-%02d", i+1)) || !tt.HasText(workCopy("zh-Hans", "Running")) {
 				t.Fatal("missing working form")
 			}
-			if i >= 4 {
+			if workingHasReadings(i) {
 				mustClick(t, tt, workCopy("zh-Hans", "UpdateReadings"))
 				if !s.WorkingBars.Forms[i].Updated || s.WorkingBars.Previews[i].Updated {
 					t.Fatal("wrong specimen received update")

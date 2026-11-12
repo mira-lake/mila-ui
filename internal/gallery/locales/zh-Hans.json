@@ -3730,11 +3730,11 @@
   "workingStale": "末次",
   "workingContractTitle": "状态与数据归属",
   "workingContract": "四款活动标识只表示宿主提供的运行状态，不代表完成比例。状态、数值和断开事实由宿主提供；断开、暂停、窗口非活动、隐藏和减少动画时停止活动动效，空闲时保留 36 高的占位。指标区域可横向滚动，详情入口固定。示例由本地时钟每秒更新一份内存快照；暂停、断开、空闲、窗口非活动或离开页面时停止计时。减少动画只影响动效，不冻结数据。读数不来自真实任务。",
-  "workingTitle0": "Codex 五线",
-  "workingPurpose0": "五条细线依次呼吸，配合 Working 文字扫光。",
-  "workingDescription0": "沿用经典五线栅格，轻微起伏与明暗变化保持安静的工作节奏；可以暂停或减少动画。",
-  "catalog_working_codex_name": "Codex 五线",
-  "catalog_working_codex_purpose": "五条细线依次呼吸，配合 Working 文字扫光。",
+  "workingTitle0": "Codex 微光圆点",
+  "workingPurpose0": "固定圆点以柔和微光在实心与细环之间流转。",
+  "workingDescription0": "固定大小的小圆点，亮部从左上缓缓流向右下，再回到实心；两秒一轮，文字保持静止。可以暂停或减少动画。",
+  "catalog_working_codex_name": "Codex 微光圆点",
+  "catalog_working_codex_purpose": "固定圆点以柔和微光在实心与细环之间流转。",
   "workingTitle1": "Kimi 月相",
   "workingPurpose1": "以明暗月相循环呈现持续工作。",
   "workingDescription1": "月相在固定的标识位置循环，暂停后保留完整静态月面。",
@@ -3814,5 +3814,10 @@
   "descriptionsConnection": "连接信息",
   "descriptionsStatus": "连接状态",
   "descriptionsConnected": "已连接",
-  "descriptionsEndpoint": "执行节点"
+  "descriptionsEndpoint": "执行节点",
+  "workingTitle6": "Mila 五线",
+  "workingPurpose6": "五条细线依次呼吸，延续 Mila 自有的工作标识。",
+  "workingDescription6": "五条细线在同一标识位置轻微起伏，配合柔和的文字扫光；可以暂停或减少动画。",
+  "catalog_working_raster_name": "Mila 五线",
+  "catalog_working_raster_purpose": "五条细线依次呼吸，延续 Mila 自有的工作标识。"
 }

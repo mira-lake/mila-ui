@@ -11,7 +11,7 @@ import (
 )
 
 func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
-	for variant := mila.WorkingCodex; variant <= mila.WorkingGemini; variant++ {
+	for variant := mila.WorkingCodex; variant <= mila.WorkingRaster; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
 			o := mila.WorkingActivityOptions{Variant: variant, Active: true}
 			builds, hidden := 0, false
