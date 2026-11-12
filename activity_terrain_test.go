@@ -361,6 +361,81 @@ func TestActivityTerrainEscapeFromPeakButtonReturnsThenClears(t *testing.T) {
 	}
 }
 
+func TestActivityTerrainFlyReadoutStaysWithOriginalHourAfterPointerLeaves(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true})
+	}, 800, 600)
+	tt.Frame()
+	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	fit := (area.Bounds.W - 72) / 24
+	x, y := area.Bounds.X+area.Bounds.W/2-8.5*fit, area.Bounds.Y+area.Bounds.H/2
+	tt.Press(x, y)
+	tt.Release(x, y)
+	tt.Move(790, 590)
+	for range 3 {
+		tt.Frame()
+	}
+	if s.Selected != "hour-75" {
+		t.Fatalf("selected wrong original hour: %s", s.Selected)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Thu 03:00 · 7 sessions"); !ok {
+		t.Fatal("pointer leave erased the fly readout")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, "03:00"); !ok {
+		t.Fatal("pointer leave erased the fly hour capsule")
+	}
+	tt.Key(0, ui.KeyRight)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Thu 04:00 · 8 sessions"); !ok || s.Selected != "hour-75" {
+		t.Fatal("keyboard browsing did not continue from the pinned original hour")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Selected != "hour-75" {
+		t.Fatal("returning to the week erased the selection")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Selected != "" {
+		t.Fatal("second Escape did not clear selection")
+	}
+}
+
+func TestActivityTerrainStageUsesNativeKeyboardFocusRing(t *testing.T) {
+	s := terrainFixture(t)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Background(c.Theme().Background).Children(func() {
+			mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+		})
+	}, 800, 600)
+	tt.Frame()
+	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	before := tt.Image()
+	x, y := area.Bounds.X+2, area.Bounds.Y+100
+	tt.Press(x, y)
+	tt.Release(x, y)
+	clicked := tt.Image()
+	px, py := int(area.Bounds.X+1), int(area.Bounds.Y+area.Bounds.H/2)
+	if clicked.At(px, py) != before.At(px, py) {
+		t.Fatal("pointer focus painted an extra inner ring")
+	}
+	tt.Key(0, ui.KeyTab)
+	for i := 0; i < 15 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	keyboard := tt.Image()
+	if keyboard.At(px, py) != before.At(px, py) {
+		t.Fatal("keyboard focus painted a duplicate inner ring")
+	}
+	ring := false
+	for offset := 1; offset <= 5; offset++ {
+		px := int(area.Bounds.X) - offset
+		ring = ring || keyboard.At(px, py) != before.At(px, py)
+	}
+	if !ring {
+		t.Fatal("native keyboard focus ring is missing")
+	}
+}
+
 func TestActivityTerrainFlyPaintStaysInsideStage(t *testing.T) {
 	s := terrainFixture(t)
 	tt := ui.NewTester(func(c *ui.Context) {

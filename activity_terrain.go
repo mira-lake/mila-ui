@@ -335,7 +335,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		width = 640
 	}
 	scene := m.scene(width, height, c.Now(), reduced)
-	projection, heights := scene.projection, &scene.heights
+
 	x, y, over := stage.PointerPosition()
 	bounds := stage.Bounds()
 	wx, wy := x+bounds.X, y+bounds.Y
@@ -358,6 +358,9 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd} {
 		stage.OnShortcut(0, key, func() {
 			m.keyboard = true
+			if m.highlight < 0 && m.fly >= 0 {
+				m.highlight = m.fly
+			}
 			if m.highlight < 0 {
 				m.highlight = 0
 				if key == ui.KeyEnd {
@@ -405,8 +408,9 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	stage.OnShortcut(ui.Shift, ui.KeyEqual, func() { m.target.zoom = min(3, m.target.zoom*1.2) })
 	stage.OnShortcut(0, ui.KeyMinus, func() { m.target.zoom = max(.7, m.target.zoom/1.2) })
 	focused := stage.Focused()
+	annotations := layoutTerrainAnnotations(c, s, o, scene, m.annotationCell(unavailable))
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Clip(r, t.Radius, func() { paintTerrain(p, r, s, o, m, focused, reduced, unavailable) })
+		p.Clip(r, t.Radius, func() { paintTerrain(p, r, s, o, m, annotations, reduced, unavailable) })
 	})
 	// A native readout needs fresh layout while its cap is rising. Without a
 	// readout the wave remains paint-only; hidden/unfocused stages ask for none.
@@ -422,27 +426,17 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 			IconButton(c, componentText(c, "terrainReset", nil), icons.RotateCcw(), style).OnClick(func() { s.TopView, s.Selected = false, ""; m.highlight = -1; m.setView(false, narrow) })
 		})
 	})
-	if m.highlight >= 0 && !pressing && !unavailable {
-		day := m.highlight / 24
-		anchor := projection.point(terrainVec{-12.9, 0, float64(day) - 3})
+	if annotations.cell >= 0 {
 		stage.Children(func() {
 			c.Key("active-day")
-			ui.Text(c, s.days[day]).Absolute().Left(max(4, anchor.x-32)).Top(anchor.y-10).MaxWidth(112).MaxLines(1).FontSize(FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
-		})
-		hour := m.highlight % 24
-		hourAnchor := projection.point(terrainVec{float64(hour) - 11.5, 0, 4.2})
-		stage.Children(func() {
+			box := annotations.day
+			ui.Text(c, s.days[annotations.cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
 			c.Key("active-hour")
-			ui.Text(c, fmt.Sprintf("%02d:00", hour)).Absolute().Left(max(4, min(width-60, hourAnchor.x-28))).Top(max(4, min(height-24, hourAnchor.y-2))).Width(56).MaxLines(1).TextAlign(ui.Center).FontSize(FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
-		})
-	}
-	if m.highlight >= 0 && !pressing && !unavailable {
-		cell := m.highlight
-		anchor := projection.point(terrainVec{float64(cell%24) - 11.5, float64(heights[cell]), float64(cell/24) - 3})
-		label := terrainHourLabel(s, cell, o)
-		stage.Children(func() {
-			w := min(float32(240), max(80, width-16))
-			readout := ui.Text(c, label).Role(ui.RoleStatus).Absolute().Left(max(8, min(width-w-8, anchor.x-w/2))).Top(max(8, min(height-48, anchor.y-44))).Width(w).MinWidth(0).MaxLines(2).FontSize(FontCaption).FontWeight(500).TextColor(t.Text).Background(overlaySurfaceColor(t)).Padding(7, 10).Radius(t.Radius).Border(1, t.Border.Alpha(.6)).PassThrough()
+			box = annotations.hour
+			ui.Text(c, fmt.Sprintf("%02d:00", annotations.cell%24)).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).TextAlign(ui.Center).FontSize(FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
+			c.Key("hour-readout")
+			box = annotations.readout
+			readout := ui.Text(c, annotations.label).Role(ui.RoleStatus).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MinWidth(0).MaxLines(2).FontSize(FontCaption).FontWeight(500).TextColor(t.Text).Background(overlaySurfaceColor(t)).Padding(7, 10).Radius(t.Radius).Border(1, t.Border.Alpha(.6)).PassThrough()
 			if !reduced {
 				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 180 * time.Millisecond}})
 			}
@@ -450,7 +444,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	}
 }
 
-func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, focused, reduced, unavailable bool) {
+func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool) {
 	t := p.Theme()
 	scene := m.scene(r.W, r.H, p.Now(), reduced)
 	if p.Accelerated() {
@@ -458,8 +452,8 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 	}
 	projection := scene.projection
 	activeDay, activeHour := -1, -1
-	if m.highlight >= 0 && !unavailable {
-		activeDay, activeHour = m.highlight/24, m.highlight%24
+	if annotations.cell >= 0 {
+		activeDay, activeHour = annotations.cell/24, annotations.cell%24
 	}
 	accent := o.Color
 	if accent.A == 0 {
@@ -522,7 +516,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 				p.FillPath(&path, fill)
 			}
 			if face.top {
-				if (m.highlight == face.cell || selected) && !unavailable {
+				if (annotations.cell == face.cell || selected) && !unavailable {
 					path := terrainPath(face.points, 0, 0)
 					outline := t.Text
 					if selected || m.keyboard {
@@ -539,33 +533,12 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			}
 		}
 	})
-	for day, label := range s.days {
-		if day == activeDay {
-			continue
+	for _, ticks := range [][]terrainTick{annotations.days[:], annotations.hours[:]} {
+		for _, tick := range ticks {
+			if tick.text != "" {
+				p.RichText(r.X+tick.box.X, r.Y+tick.box.Y, 0, ui.Span{Text: tick.text, Font: t.Font, Size: FontCaption, Color: t.TextMuted})
+			}
 		}
-		if activeDay >= 0 && projection.fit < 18 && (day == activeDay-1 || day == activeDay+1) {
-			continue
-		}
-		if day%2 != 0 && (m.camera.pitch < 1.5 || projection.fit < 16) {
-			continue
-		}
-		point := projection.point(terrainVec{-12.9, 0, float64(day) - 3})
-		runes := []rune(label)
-		if len(runes) > 7 {
-			label = string(runes[:6]) + "…"
-		}
-		p.Text(r.X+point.x-20, r.Y+point.y-6, label, FontCaption, t.TextMuted)
-	}
-	for _, hour := range []int{0, 3, 6, 9, 12, 15, 18, 21} {
-		distance := math.Abs(float64(hour - activeHour))
-		if activeHour >= 0 && (distance <= 1 || projection.fit < 18 && distance <= 3) {
-			continue
-		}
-		point := projection.point(terrainVec{float64(hour) - 11.5, 0, 4.2})
-		p.Text(r.X+point.x-12, r.Y+point.y, terrainHourTick(hour, r.W), FontCaption, t.TextMuted)
-	}
-	if focused && !unavailable {
-		p.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, t.Focus.Alpha(.55), t.Radius, 1)
 	}
 	if !reduced && p.Now().Sub(m.started) < 800*time.Millisecond {
 		p.AnimationFrameRate(60)
