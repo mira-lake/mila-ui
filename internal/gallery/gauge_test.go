@@ -1,0 +1,96 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
+	for i, id := range gaugeIDs {
+		code := fmt.Sprintf("Gauge-%02d", i+1)
+		if i == 5 {
+			code = "ContextGauge-01"
+		}
+		e, ok := LookupCatalogCode(code)
+		if !ok || e.ID != id || (i < 5 && e.NavigationGroup != "专业组件") {
+			t.Fatalf("bad registration: %+v", e)
+		}
+		for _, width := range []int{390, 1280} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly, s.Dark = true, dark
+					s.RestoreBrowserLocation("#components/" + code)
+					tt := ui.NewTester(s.View, width, 900)
+					tt.Advance(time.Second)
+					if !tt.HasText(code) {
+						t.Fatal("missing identity")
+					}
+					options := gaugeOptions(i, &s.Gauges.Forms[i], "zh-Hans")
+					role := ui.RoleMeter
+					if options.Unknown {
+						role = ui.RoleGroup
+					}
+					a, ok := tt.AccessByRole(role, options.Label)
+					if !ok || a.Bounds.W <= 0 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width)+1 {
+						t.Fatalf("gauge outside viewport: %+v", a)
+					}
+					source := s.Gauges.Forms[i].source(i, "zh-Hans")
+					if !strings.Contains(source, "mila.Gauge(c,") || !strings.Contains(source, fmt.Sprintf("Value: %g", options.Value)) {
+						t.Fatal("usage differs from reading")
+					}
+					if allocs := testing.AllocsPerRun(20, func() { s.Gauges.Forms[i].source(i, "zh-Hans") }); allocs != 0 {
+						t.Fatalf("cached source allocated %g", allocs)
+					}
+					if dir := os.Getenv("MILA_GAUGE_EVIDENCE"); dir != "" {
+						if err := os.MkdirAll(dir, 0755); err != nil {
+							t.Fatal(err)
+						}
+						f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%d-dark-%t.png", code, width, dark)))
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = png.Encode(f, tt.Image())
+						_ = f.Close()
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+func TestGaugeGalleryControlsAndHiddenState(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Gauge-02")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	if err := tt.Click("85%"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Gauges.Forms[1].Value != 85 || s.Gauges.Forms[0].initialized {
+		t.Fatal("settings leaked across variants")
+	}
+	tt.Advance(time.Second)
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+	tt.Advance(time.Second)
+	s.RestoreBrowserLocation("#components/Gauge-02")
+	tt.Frame()
+	if s.Gauges.Forms[1].Value != 85 {
+		t.Fatal("hidden reading lost")
+	}
+	if !strings.Contains(s.Gauges.Forms[1].source(1, "zh-Hans"), "Value: 85") {
+		t.Fatal("usage cache did not update")
+	}
+}

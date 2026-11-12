@@ -9307,3 +9307,219 @@ func NavigationFileTree() string { return In(i18n.Locale()).NavigationFileTree()
 func (msgs Messages) NavigationFileTree() string {
 	return Catalog.Format(msgs.locale, "navigation_file_tree", nil)
 }
+
+// NavGauge returns a localized message.
+func NavGauge() string { return In(i18n.Locale()).NavGauge() }
+
+// NavGauge returns a localized message.
+func (msgs Messages) NavGauge() string {
+	return Catalog.Format(msgs.locale, "navGauge", nil)
+}
+
+// GaugeTitle0 returns a localized message.
+func GaugeTitle0() string { return In(i18n.Locale()).GaugeTitle0() }
+
+// GaugeTitle0 returns a localized message.
+func (msgs Messages) GaugeTitle0() string {
+	return Catalog.Format(msgs.locale, "gaugeTitle0", nil)
+}
+
+// GaugePurpose0 returns a localized message.
+func GaugePurpose0() string { return In(i18n.Locale()).GaugePurpose0() }
+
+// GaugePurpose0 returns a localized message.
+func (msgs Messages) GaugePurpose0() string {
+	return Catalog.Format(msgs.locale, "gaugePurpose0", nil)
+}
+
+// GaugeTitle1 returns a localized message.
+func GaugeTitle1() string { return In(i18n.Locale()).GaugeTitle1() }
+
+// GaugeTitle1 returns a localized message.
+func (msgs Messages) GaugeTitle1() string {
+	return Catalog.Format(msgs.locale, "gaugeTitle1", nil)
+}
+
+// GaugePurpose1 returns a localized message.
+func GaugePurpose1() string { return In(i18n.Locale()).GaugePurpose1() }
+
+// GaugePurpose1 returns a localized message.
+func (msgs Messages) GaugePurpose1() string {
+	return Catalog.Format(msgs.locale, "gaugePurpose1", nil)
+}
+
+// GaugeTitle2 returns a localized message.
+func GaugeTitle2() string { return In(i18n.Locale()).GaugeTitle2() }
+
+// GaugeTitle2 returns a localized message.
+func (msgs Messages) GaugeTitle2() string {
+	return Catalog.Format(msgs.locale, "gaugeTitle2", nil)
+}
+
+// GaugePurpose2 returns a localized message.
+func GaugePurpose2() string { return In(i18n.Locale()).GaugePurpose2() }
+
+// GaugePurpose2 returns a localized message.
+func (msgs Messages) GaugePurpose2() string {
+	return Catalog.Format(msgs.locale, "gaugePurpose2", nil)
+}
+
+// GaugeTitle3 returns a localized message.
+func GaugeTitle3() string { return In(i18n.Locale()).GaugeTitle3() }
+
+// GaugeTitle3 returns a localized message.
+func (msgs Messages) GaugeTitle3() string {
+	return Catalog.Format(msgs.locale, "gaugeTitle3", nil)
+}
+
+// GaugePurpose3 returns a localized message.
+func GaugePurpose3() string { return In(i18n.Locale()).GaugePurpose3() }
+
+// GaugePurpose3 returns a localized message.
+func (msgs Messages) GaugePurpose3() string {
+	return Catalog.Format(msgs.locale, "gaugePurpose3", nil)
+}
+
+// GaugeTitle4 returns a localized message.
+func GaugeTitle4() string { return In(i18n.Locale()).GaugeTitle4() }
+
+// GaugeTitle4 returns a localized message.
+func (msgs Messages) GaugeTitle4() string {
+	return Catalog.Format(msgs.locale, "gaugeTitle4", nil)
+}
+
+// GaugePurpose4 returns a localized message.
+func GaugePurpose4() string { return In(i18n.Locale()).GaugePurpose4() }
+
+// GaugePurpose4 returns a localized message.
+func (msgs Messages) GaugePurpose4() string {
+	return Catalog.Format(msgs.locale, "gaugePurpose4", nil)
+}
+
+// GaugeTitle5 returns a localized message.
+func GaugeTitle5() string { return In(i18n.Locale()).GaugeTitle5() }
+
+// GaugeTitle5 returns a localized message.
+func (msgs Messages) GaugeTitle5() string {
+	return Catalog.Format(msgs.locale, "gaugeTitle5", nil)
+}
+
+// GaugePurpose5 returns a localized message.
+func GaugePurpose5() string { return In(i18n.Locale()).GaugePurpose5() }
+
+// GaugePurpose5 returns a localized message.
+func (msgs Messages) GaugePurpose5() string {
+	return Catalog.Format(msgs.locale, "gaugePurpose5", nil)
+}
+
+// GaugeLabel returns a localized message.
+func GaugeLabel() string { return In(i18n.Locale()).GaugeLabel() }
+
+// GaugeLabel returns a localized message.
+func (msgs Messages) GaugeLabel() string {
+	return Catalog.Format(msgs.locale, "gaugeLabel", nil)
+}
+
+// GaugeDisk returns a localized message.
+func GaugeDisk() string { return In(i18n.Locale()).GaugeDisk() }
+
+// GaugeDisk returns a localized message.
+func (msgs Messages) GaugeDisk() string {
+	return Catalog.Format(msgs.locale, "gaugeDisk", nil)
+}
+
+// GaugeTemperature returns a localized message.
+func GaugeTemperature() string { return In(i18n.Locale()).GaugeTemperature() }
+
+// GaugeTemperature returns a localized message.
+func (msgs Messages) GaugeTemperature() string {
+	return Catalog.Format(msgs.locale, "gaugeTemperature", nil)
+}
+
+// GaugeContext returns a localized message.
+func GaugeContext() string { return In(i18n.Locale()).GaugeContext() }
+
+// GaugeContext returns a localized message.
+func (msgs Messages) GaugeContext() string {
+	return Catalog.Format(msgs.locale, "gaugeContext", nil)
+}
+
+// GaugeRangeDetail returns a localized message.
+func GaugeRangeDetail() string { return In(i18n.Locale()).GaugeRangeDetail() }
+
+// GaugeRangeDetail returns a localized message.
+func (msgs Messages) GaugeRangeDetail() string {
+	return Catalog.Format(msgs.locale, "gaugeRangeDetail", nil)
+}
+
+// GaugeHealthy returns a localized message.
+func GaugeHealthy() string { return In(i18n.Locale()).GaugeHealthy() }
+
+// GaugeHealthy returns a localized message.
+func (msgs Messages) GaugeHealthy() string {
+	return Catalog.Format(msgs.locale, "gaugeHealthy", nil)
+}
+
+// GaugeWarning returns a localized message.
+func GaugeWarning() string { return In(i18n.Locale()).GaugeWarning() }
+
+// GaugeWarning returns a localized message.
+func (msgs Messages) GaugeWarning() string {
+	return Catalog.Format(msgs.locale, "gaugeWarning", nil)
+}
+
+// GaugeCritical returns a localized message.
+func GaugeCritical() string { return In(i18n.Locale()).GaugeCritical() }
+
+// GaugeCritical returns a localized message.
+func (msgs Messages) GaugeCritical() string {
+	return Catalog.Format(msgs.locale, "gaugeCritical", nil)
+}
+
+// GaugeDemoValue returns a localized message.
+func GaugeDemoValue() string { return In(i18n.Locale()).GaugeDemoValue() }
+
+// GaugeDemoValue returns a localized message.
+func (msgs Messages) GaugeDemoValue() string {
+	return Catalog.Format(msgs.locale, "gaugeDemoValue", nil)
+}
+
+// GaugeReplay returns a localized message.
+func GaugeReplay() string { return In(i18n.Locale()).GaugeReplay() }
+
+// GaugeReplay returns a localized message.
+func (msgs Messages) GaugeReplay() string {
+	return Catalog.Format(msgs.locale, "gaugeReplay", nil)
+}
+
+// GaugeReduced returns a localized message.
+func GaugeReduced() string { return In(i18n.Locale()).GaugeReduced() }
+
+// GaugeReduced returns a localized message.
+func (msgs Messages) GaugeReduced() string {
+	return Catalog.Format(msgs.locale, "gaugeReduced", nil)
+}
+
+// GaugeUnknown returns a localized message.
+func GaugeUnknown() string { return In(i18n.Locale()).GaugeUnknown() }
+
+// GaugeUnknown returns a localized message.
+func (msgs Messages) GaugeUnknown() string {
+	return Catalog.Format(msgs.locale, "gaugeUnknown", nil)
+}
+
+// GaugeContractTitle returns a localized message.
+func GaugeContractTitle() string { return In(i18n.Locale()).GaugeContractTitle() }
+
+// GaugeContractTitle returns a localized message.
+func (msgs Messages) GaugeContractTitle() string {
+	return Catalog.Format(msgs.locale, "gaugeContractTitle", nil)
+}
+
+// GaugeContract returns a localized message.
+func GaugeContract() string { return In(i18n.Locale()).GaugeContract() }
+
+// GaugeContract returns a localized message.
+func (msgs Messages) GaugeContract() string {
+	return Catalog.Format(msgs.locale, "gaugeContract", nil)
+}

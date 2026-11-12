@@ -200,5 +200,6 @@
   "fileTreeNewDirectory": "New folder",
   "fileTreeRename": "Rename",
   "fileTreeCopyPath": "Copy path",
-  "fileTreeDelete": "Delete…"
+  "fileTreeDelete": "Delete…",
+  "gaugeUnavailable": "Reading unavailable"
 }

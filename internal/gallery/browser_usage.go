@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/gauge.md": `mila.Gauge(c, mila.GaugeOptions{Label: "Context usage", Value: 67, Compact: true, Decimals: 1})`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
 mila.NotificationViewport(c, &notices)
 // In the corresponding UI event:

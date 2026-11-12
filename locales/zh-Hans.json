@@ -294,5 +294,6 @@
   "fileTreeNewDirectory": "新建文件夹",
   "fileTreeRename": "重命名",
   "fileTreeCopyPath": "复制路径",
-  "fileTreeDelete": "删除…"
+  "fileTreeDelete": "删除…",
+  "gaugeUnavailable": "暂无读数"
 }
