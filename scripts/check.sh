@@ -12,7 +12,11 @@ fi
 export CGO_ENABLED=0
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_*.py'
 python3 scripts/check-locales.py
-formatting="$(git ls-files '*.go' ':!:enhancements/**' | xargs gofmt -l)"
+go_files=()
+while IFS= read -r f; do
+  [[ -f "$f" ]] && go_files+=("$f")
+done < <(git ls-files --cached --others --exclude-standard -- '*.go' ':!:enhancements/**')
+formatting="$(gofmt -l "${go_files[@]}")"
 if [[ -n "$formatting" ]]; then
   printf '%s\n' "$formatting" >&2
   exit 1

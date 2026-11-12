@@ -107,7 +107,6 @@ func badgeIconTile(c *ui.Context, glyph *ui.SVG, label string, cutout ui.Color, 
 	})
 }
 
-
 func badgeActionBtn(c *ui.Context, text, ariaLabel string, variant mila.Variant, disabled bool, icon *ui.SVG, onClick func()) {
 	btn := mila.Button(c, text, mila.ButtonOptions{
 		Style: mila.ButtonStyle{Variant: variant, Size: mila.Small, Disabled: disabled},
