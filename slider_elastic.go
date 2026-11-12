@@ -10,15 +10,15 @@ import (
 // ElasticSliderOptions configures a segmented horizontal slider. Color defaults
 // to the theme's foreground. Step follows SliderOptions' scale contract.
 type ElasticSliderOptions struct {
-	Label        string
-	Step         float64
-	Color        ui.Color
+	Label string
+	Step  float64
+	Color ui.Color
+	// Slim uses shorter, more closely spaced bars without shrinking the hit area.
+	Slim         bool
 	Disabled     bool
 	ReduceMotion bool
 	OnChange     func()
 }
-
-const elasticSliderSegments = 28
 
 var elasticSliderSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: .18}}
 
@@ -81,33 +81,40 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	}
 	fraction := float32(math.Max(0, math.Min(1, (*value-lo)/(hi-lo))))
 	rtl := c.Direction() == ui.RightToLeft
+	segments := 28
+	restingHeight, pressHeight, waveHeight, radius := float32(30), float32(4), float32(6), float32(2)
+	if o.Slim {
+		segments = 48
+		restingHeight, pressHeight, waveHeight, radius = 14, 2, 4, 1
+	}
+	count := float32(segments)
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
 		// Paint only: no retained Element, timer, state write or view rebuild.
-		pitch := r.W / elasticSliderSegments
+		pitch := r.W / count
 		gap := min(3, pitch*.28)
-		for i := range elasticSliderSegments {
-			position := (float32(i) + .5) / elasticSliderSegments
+		for i := range segments {
+			position := (float32(i) + .5) / count
 			logical := position
 			if rtl {
 				logical = 1 - logical
 			}
 			distance := float64((position - pointer) / .12)
-			height := float32(30) + 4*hold + 6*bloom*float32(math.Exp(-distance*distance/2))
+			height := restingHeight + pressHeight*hold + waveHeight*bloom*float32(math.Exp(-distance*distance/2))
 			// Pull stretches toward the active edge while the opposite edge stays
 			// anchored; spring return leaves the hit box and values untouched.
 			start := r.X + float32(i)*pitch
 			barWidth := pitch - gap
 			if pull < 0 {
-				start += pull * (1 - float32(i)/elasticSliderSegments)
-				barWidth -= pull / elasticSliderSegments
+				start += pull * (1 - float32(i)/count)
+				barWidth -= pull / count
 			} else {
-				start += pull * float32(i) / elasticSliderSegments
-				barWidth += pull / elasticSliderSegments
+				start += pull * float32(i) / count
+				barWidth += pull / count
 			}
-			coverage := max(0, min(1, fraction*elasticSliderSegments-logical*elasticSliderSegments+.5))
+			coverage := max(0, min(1, fraction*count-logical*count+.5))
 			color := inactive.Mix(active, coverage)
 			bar := ui.Rect{X: start + gap/2, Y: r.Y + (r.H-height)/2, W: barWidth, H: height}
-			p.Fill(bar, color, min(2, barWidth/2))
+			p.Fill(bar, color, min(radius, barWidth/2))
 		}
 	})
 	return e

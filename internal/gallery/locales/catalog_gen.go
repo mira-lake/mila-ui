@@ -9695,3 +9695,21 @@ func SliderElasticContract() string { return In(i18n.Locale()).SliderElasticCont
 func (msgs Messages) SliderElasticContract() string {
 	return Catalog.Format(msgs.locale, "sliderElasticContract", nil)
 }
+
+// CatalogSliderElasticSlimName returns a localized message.
+func CatalogSliderElasticSlimName() string { return In(i18n.Locale()).CatalogSliderElasticSlimName() }
+
+// CatalogSliderElasticSlimName returns a localized message.
+func (msgs Messages) CatalogSliderElasticSlimName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_elastic_slim_name", nil)
+}
+
+// CatalogSliderElasticSlimPurpose returns a localized message.
+func CatalogSliderElasticSlimPurpose() string {
+	return In(i18n.Locale()).CatalogSliderElasticSlimPurpose()
+}
+
+// CatalogSliderElasticSlimPurpose returns a localized message.
+func (msgs Messages) CatalogSliderElasticSlimPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_elastic_slim_purpose", nil)
+}
