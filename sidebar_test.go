@@ -485,3 +485,50 @@ func TestSidebarScrollerBleedKeepsScrollbarOutsideRows(t *testing.T) {
 		t.Fatalf("row bounds %+v overlap outer scrollbar gutter", item.Bounds)
 	}
 }
+
+func TestSidebarSelectableBranchNavigatesAndFoldsIndependently(t *testing.T) {
+	selected, outer, inner, changes := "text", true, false, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.Sidebar(c, []mila.SidebarNode{
+			{ID: "foundation", Label: "Foundation", Section: true, Open: &outer, Children: []mila.SidebarNode{
+				{ID: "buttons", Label: "Buttons", Selectable: true, Open: &inner, Children: []mila.SidebarNode{
+					{ID: "text", Label: "Text button"},
+					{ID: "icon", Label: "Icon button"},
+				}},
+			}},
+		}, mila.SidebarOptions{
+			Label:      "Selectable subgroup",
+			SelectedID: selected,
+			OnSelect:   func(id string) { selected = id; changes++ },
+		}).Width(280).Height(440)
+		ui.Button(c, "After sidebar")
+	}, 390, 500)
+
+	if err := tt.Click("Buttons"); err != nil {
+		t.Fatal(err)
+	}
+	heading, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+	if !ok || !inner || selected != "buttons" || changes != 1 || !(heading.Selected || heading.Checked) {
+		t.Fatalf("selectable branch did not open and select: open=%v selected=%q changes=%d node=%+v", inner, selected, changes, heading)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After sidebar") {
+		t.Fatal("selectable branch disclosure added an extra Tab stop")
+	}
+	// Clicking an already-selected branch folds its children without re-dispatching OnSelect.
+	if err := tt.Click("Buttons"); err != nil {
+		t.Fatal(err)
+	}
+	if inner || selected != "buttons" || changes != 1 {
+		t.Fatalf("clicking active selectable branch failed to fold cleanly: open=%v selected=%q changes=%d", inner, selected, changes)
+	}
+	// Clicking the trailing chevron unfolds in place even when a leaf is selected.
+	inner = true
+	selected = "text"
+	tt.Frame()
+	heading, _ = tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+	tt.ClickAt(heading.Bounds.X+heading.Bounds.W-16, heading.Bounds.Y+heading.Bounds.H/2)
+	if inner || selected != "text" || changes != 1 {
+		t.Fatalf("chevron click navigated instead of folding in place: open=%v selected=%q changes=%d", inner, selected, changes)
+	}
+}

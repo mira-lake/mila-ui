@@ -3578,5 +3578,49 @@
   "badgeOptSmall": "紧凑尺寸（BadgeSmall）",
   "badgeOptNoCutout": "关闭镂空外环",
   "badgeOptReduceMotion": "减少动效",
-  "badgeOptTrailing": "侧栏改用行尾胶囊徽标"
+  "badgeOptTrailing": "侧栏改用行尾胶囊徽标",
+  "documentCodeCopy": "复制代码",
+  "@documentCodeCopy": {
+    "description": "Component browser · copy full Go snippet to clipboard"
+  },
+  "documentCodeCopied": "已复制",
+  "@documentCodeCopied": {
+    "description": "Component browser · clipboard copy confirmation"
+  },
+  "moduleFormCount": "{count} 个变种",
+  "@moduleFormCount": {
+    "description": "Component browser · level-2 module variant count",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "6"
+      }
+    }
+  },
+  "moduleSummary": "在同一页面连续查看并操作本控件的全部变种，也可打开单项独立页。",
+  "@moduleSummary": {
+    "description": "Component browser · level-2 module overview subtitle"
+  },
+  "moduleOpenForm": "单独查看",
+  "@moduleOpenForm": {
+    "description": "Component browser · open single variant page from module page"
+  },
+  "moduleViewAll": "查看全部 {count} 项",
+  "@moduleViewAll": {
+    "description": "Component browser · open level-2 module page with all variants",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "6"
+      }
+    }
+  },
+  "siblingPrev": "上一项",
+  "@siblingPrev": {
+    "description": "Component browser · previous variant in module"
+  },
+  "siblingNext": "下一项",
+  "@siblingNext": {
+    "description": "Component browser · next variant in module"
+  }
 }

@@ -27,10 +27,13 @@ type SidebarNode struct {
 	Icon                     *ui.SVG
 	IconBadge, TrailingBadge *BadgeOptions
 	Section, Fixed           bool
-	Disabled, Danger         bool
-	Expanded                 bool
-	Open                     *bool
-	Children                 []SidebarNode
+	// Selectable allows a branch node to also act as a navigable destination
+	// via OnSelect while retaining independent disclosure.
+	Selectable       bool
+	Disabled, Danger bool
+	Expanded         bool
+	Open             *bool
+	Children         []SidebarNode
 }
 
 // SidebarOptions separates destinations, disclosure and object actions.
@@ -154,8 +157,8 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							closeSidebarPeers(siblings, n.ID)
 						}
 
-						selected := !branch && n.ID == o.SelectedID
-						activeBranch := branch && !topSection && sidebarContainsID(n.Children, o.SelectedID)
+						selected := (!branch || n.Selectable) && n.ID == o.SelectedID
+						activeBranch := branch && !selected && !topSection && sidebarContainsID(n.Children, o.SelectedID)
 						row := StyleNavigationRow(c, part.Row, 0, selected).Padding(0, 10).PaddingStart(10 + indent).Level(depth + 1).Disabled(n.Disabled)
 
 						if topSection {
@@ -204,9 +207,30 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						}
 						row.Tooltip(n.Label)
 
-						if collapsible || !branch {
+						chevronToggled := false
+						if collapsible || !branch || n.Selectable {
 							row.OnClick(func() {
-								if collapsible {
+								if chevronToggled {
+									return
+								}
+								if n.Selectable {
+									if n.ID != o.SelectedID {
+										if collapsible && !*open {
+											*open = true
+											if o.Accordion {
+												closeSidebarPeers(siblings, n.ID)
+											}
+										}
+										if o.OnSelect != nil {
+											o.OnSelect(n.ID)
+										}
+									} else if collapsible {
+										*open = !*open
+										if *open && o.Accordion {
+											closeSidebarPeers(siblings, n.ID)
+										}
+									}
+								} else if collapsible {
 									*open = !*open
 									if *open && o.Accordion {
 										closeSidebarPeers(siblings, n.ID)
@@ -276,6 +300,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								if n.Fixed {
 									textColor = p.Muted
 								}
+							case selected:
+								fontWeight = 500
+								textColor = emphasisColor(c, t.Accent)
 							case branch:
 								fontWeight = 500
 								textColor = p.Secondary
@@ -284,9 +311,6 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								} else if activeBranch || hovered {
 									textColor = t.Text
 								}
-							case selected:
-								fontWeight = 500
-								textColor = emphasisColor(c, t.Accent)
 							case depth == 0:
 								textColor = p.Secondary
 							}
@@ -337,7 +361,20 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								if topSection || hovered || row.FocusVisible() {
 									chevronColor = p.Secondary
 								}
-								ui.Icon(c, icons.ChevronDown()).Size(IconSmall, IconSmall).Shrink(0).Rotate(angle).TextColor(chevronColor).AccessHidden(true)
+								if n.Selectable {
+									c.Key("disclosure")
+									ui.Box(c).Size(24, 24).Margin(0, -4, 0, -2).Shrink(0).Center().Radius(t.Radius).AccessHidden(true).OnClick(func() {
+										chevronToggled = true
+										*open = !*open
+										if *open && o.Accordion {
+											closeSidebarPeers(siblings, n.ID)
+										}
+									}).Children(func() {
+										ui.Icon(c, icons.ChevronDown()).Size(IconSmall, IconSmall).Shrink(0).Rotate(angle).TextColor(chevronColor).AccessHidden(true)
+									})
+								} else {
+									ui.Icon(c, icons.ChevronDown()).Size(IconSmall, IconSmall).Shrink(0).Rotate(angle).TextColor(chevronColor).AccessHidden(true)
+								}
 							}
 						})
 

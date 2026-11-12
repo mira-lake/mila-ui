@@ -742,5 +742,13 @@
   "badgeOptSmall": "Compact size (BadgeSmall)",
   "badgeOptNoCutout": "Disable cutout ring",
   "badgeOptReduceMotion": "Reduce motion",
-  "badgeOptTrailing": "Use trailing pill badge in Sidebar"
+  "badgeOptTrailing": "Use trailing pill badge in Sidebar",
+  "documentCodeCopy": "Copy code",
+  "documentCodeCopied": "Copied",
+  "moduleFormCount": "{count, plural, one {# variant} other {# variants}}",
+  "moduleSummary": "Inspect and interact with every variant of this component on one page, or open an individual form.",
+  "moduleOpenForm": "Open form",
+  "moduleViewAll": "View all {count}",
+  "siblingPrev": "Previous",
+  "siblingNext": "Next"
 }

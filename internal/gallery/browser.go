@@ -30,7 +30,11 @@ type browserState struct {
 	HistoryAt                                               int
 	Navigate                                                func(string, bool)
 	Go                                                      func(int)
+	Module                                                  string
 	Documents                                               map[int]*documentState
+	ModuleDocuments                                         map[string]*documentState
+	HasDocOverride                                          bool
+	DocOverridePage                                         int
 	navNodes                                                []mila.SidebarNode
 	navLocale, navQuery                                     string
 }
@@ -62,7 +66,9 @@ func (s *State) BrowserLocation() string {
 		v.Set("group", s.Category)
 	}
 	path := "components"
-	if s.Mode == "" {
+	if s.Mode == "module" && s.Browser.Module != "" {
+		path += "/module/" + browserModuleSlug(s.Browser.Module)
+	} else if s.Mode == "" {
 		path += "/" + catalogEntry(s.Page).Code
 	}
 	if len(v) > 0 {
@@ -78,18 +84,32 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		return
 	}
 	page := -1
+	modTarget := ""
 	if n, found := strings.CutPrefix(u.Path, "components/"); found {
-		entry, ok := catalogLocator(n)
-		if !ok {
-			return
+		if m, isMod := strings.CutPrefix(n, "module/"); isMod {
+			modKey, ok := lookupBrowserModule(m)
+			if !ok {
+				return
+			}
+			modTarget = modKey
+		} else {
+			entry, ok := catalogLocator(n)
+			if !ok {
+				return
+			}
+			page = entry.Index
 		}
-		parsed := entry.Index
-		page = parsed
 	} else if u.Path != "" && u.Path != "components" {
 		return
 	}
 	s.Mode = "catalog"
-	if page >= 0 {
+	if modTarget != "" {
+		if s.Browser.Module != modTarget {
+			s.Browser.InfoScroll.Y = 0
+		}
+		s.Mode = "module"
+		s.Browser.Module = modTarget
+	} else if page >= 0 {
 		if page != s.Page {
 			s.Browser.InfoScroll.Y = 0
 		}
@@ -103,7 +123,11 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 			s.Category = group
 		}
 	}
-	if page >= 0 {
+	if modTarget != "" {
+		group, mod := splitBrowserModuleKey(modTarget)
+		*s.browserGroupOpen(group) = true
+		*s.browserModuleOpen(group, mod) = true
+	} else if page >= 0 {
 		s.expandGroup(browserGroup(page))
 	}
 	s.Browser.InfoOpen = false
@@ -178,6 +202,24 @@ func (s *State) browserNavigate(page int, group string) {
 	s.browserRemember(false)
 }
 
+func (s *State) browserNavigateModule(modKey string) {
+	if len(browserModuleEntries(modKey)) == 0 {
+		return
+	}
+	s.browserRemember(true)
+	if s.Mode != "module" || s.Browser.Module != modKey {
+		s.Browser.InfoScroll.Y = 0
+	}
+	s.Browser.Module = modKey
+	s.Mode = "module"
+	group, mod := splitBrowserModuleKey(modKey)
+	*s.browserGroupOpen(group) = true
+	*s.browserModuleOpen(group, mod) = true
+	s.Browser.InfoOpen = false
+	s.Browser.NavigationOpen = false
+	s.browserRemember(false)
+}
+
 func (s *State) browserRemember(replace bool) {
 	b := &s.Browser
 	loc := s.BrowserLocation()
@@ -235,7 +277,13 @@ func (s *State) browserView(c *ui.Context) {
 	// unseen surface; after its first visit keep its subtree alive while hidden.
 	b.CatalogBuilt = b.CatalogBuilt || s.Mode == "catalog"
 	b.DetailBuilt = b.DetailBuilt || s.Mode == ""
-	sections := s.documentSections()
+	hasContents := s.Mode == "" || s.Mode == "module"
+	var sections []documentSection
+	if s.Mode == "module" {
+		sections = s.moduleSections(b.Module)
+	} else {
+		sections = s.documentSections()
+	}
 	if s.Category == "全部分类" {
 		s.Category = ""
 	}
@@ -314,7 +362,7 @@ func (s *State) browserView(c *ui.Context) {
 			if !narrow {
 				available -= navigationWidth
 			}
-			if s.Mode == "" && wide {
+			if hasContents && wide {
 				available -= contentsWidth
 			}
 			ui.Column(c).Width(available).MinWidth(0).MinHeight(0).Children(func() {
@@ -336,22 +384,64 @@ func (s *State) browserView(c *ui.Context) {
 					if !b.DetailBuilt {
 						return
 					}
-					ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
+					entry := catalogEntry(s.Page)
+					siblings, siblingIdx := siblingModuleEntries(entry)
+					ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(8).AlignItems(ui.Center).Children(func() {
 						c.Key("browser-return")
 						mila.Button(c, galleryText(c.Locale(), "shellBack"), mila.ButtonOptions{Icon: icons.ArrowLeft(), Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
-						if catalogEntry(s.Page).Legacy {
-							ui.Text(c, catalogEntry(s.Page).Code).Font("monospace").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+						if len(siblings) > 0 {
+							modKey := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
+							c.Key("browser-module-all")
+							mila.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": len(siblings)}), mila.ButtonOptions{
+								Icon:  icons.LayoutGrid(),
+								Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small},
+							}).OnClick(func() { s.browserNavigateModule(modKey) })
+						} else if entry.Legacy {
+							ui.Text(c, entry.Code).Font("monospace").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 						}
 						ui.Box(c).Grow(1)
+						if len(siblings) > 1 && siblingIdx >= 0 {
+							c.Key("sibling-prev")
+							prevBtn := mila.IconButton(c, galleryText(c.Locale(), "siblingPrev"), icons.ChevronLeft(), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Disabled(siblingIdx == 0)
+							if siblingIdx > 0 {
+								prevEntry := siblings[siblingIdx-1]
+								prevBtn.Tooltip(sidebarName(c.Locale(), prevEntry)).OnClick(func() { s.browserNavigate(prevEntry.Index, "~") })
+							}
+							ui.Text(c, strconv.Itoa(siblingIdx+1)+" / "+strconv.Itoa(len(siblings))).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
+							c.Key("sibling-next")
+							nextBtn := mila.IconButton(c, galleryText(c.Locale(), "siblingNext"), icons.ChevronRight(), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Disabled(siblingIdx >= len(siblings)-1)
+							if siblingIdx+1 < len(siblings) {
+								nextEntry := siblings[siblingIdx+1]
+								nextBtn.Tooltip(sidebarName(c.Locale(), nextEntry)).OnClick(func() { s.browserNavigate(nextEntry.Index, "~") })
+							}
+						}
 						if !wide {
 							action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), mila.ButtonStyle{Size: mila.Small}, func() { b.InfoOpen = true })
 						}
 					})
-					s.browserDocument(c, available, sections)
+					if s.Mode == "" {
+						s.browserDocument(c, available, sections)
+					} else {
+						s.browserDocument(c, available, s.documentSections())
+					}
 				})
+				if s.Mode == "module" {
+					c.Key("browser-module")
+					ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
+						ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(12).AlignItems(ui.Center).Children(func() {
+							c.Key("browser-module-return")
+							mila.Button(c, galleryText(c.Locale(), "shellBack"), mila.ButtonOptions{Icon: icons.ArrowLeft(), Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
+							ui.Box(c).Grow(1)
+							if !wide {
+								action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), mila.ButtonStyle{Size: mila.Small}, func() { b.InfoOpen = true })
+							}
+						})
+						s.browserModuleDocument(c, b.Module, available, sections)
+					})
+				}
 			})
-			if s.Mode == "" && wide {
+			if hasContents && wide {
 				c.Key("browser-info")
 				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(24, 16).Gap(2).TrackScroll(&b.InfoScroll).BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
 					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(mila.FontBody).FontWeight(600).Margin(0, 0, 12, 0)
@@ -397,6 +487,9 @@ func (s *State) browserSearch(c *ui.Context) {
 			if entry, ok := catalogLocator(s.Query); ok {
 				s.Category = ""
 				s.browserNavigate(entry.Index, "~")
+			} else if modKey, ok := lookupBrowserModule(s.Query); ok {
+				s.Category = ""
+				s.browserNavigateModule(modKey)
 			}
 		})
 		if s.Query != "" {
@@ -454,7 +547,9 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		b.navNodes = nil
 	}
 	target := "catalog-overview"
-	if s.Mode == "" {
+	if s.Mode == "module" && b.Module != "" {
+		target = b.Module
+	} else if s.Mode == "" {
 		target = catalogEntry(s.Page).ID
 	}
 	b.NavigationSelected = target
@@ -506,9 +601,10 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				for _, module := range navigationModules[group] {
 					modKey := browserModuleKey(group, module)
 					child := mila.SidebarNode{
-						ID:    modKey,
-						Label: navigationText(locale, module),
-						Open:  s.browserModuleOpen(group, module),
+						ID:         modKey,
+						Label:      navigationText(locale, module),
+						Selectable: true,
+						Open:       s.browserModuleOpen(group, module),
 					}
 					switch module {
 					case "步骤条":
@@ -592,10 +688,38 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				s.browserNavigate(-1, "")
 			} else if entry, ok := LookupCatalogID(id); ok {
 				s.browserNavigate(entry.Index, "~")
+			} else if modKey, ok := lookupBrowserModule(id); ok {
+				s.browserNavigateModule(modKey)
 			}
 		},
 	}).Background(c.Theme().Background)
 }
+
+type catalogSubsection struct {
+	key, module string
+	entries     []CatalogEntry
+}
+
+func browserGroupSubsections(group string, entries []CatalogEntry) []catalogSubsection {
+	if group == pendingGroup {
+		return []catalogSubsection{{key: pendingGroup, entries: entries}}
+	}
+	modules := navigationModules[group]
+	out := make([]catalogSubsection, 0, len(modules))
+	for _, module := range modules {
+		var sub []CatalogEntry
+		for _, e := range entries {
+			if e.NavigationModule == module {
+				sub = append(sub, e)
+			}
+		}
+		if len(sub) > 0 {
+			out = append(out, catalogSubsection{key: browserModuleKey(group, module), module: module, entries: sub})
+		}
+	}
+	return out
+}
+
 func (s *State) browserCatalog(c *ui.Context, width float32) {
 	total, groupEntries := browserCatalogGroupEntries(s.Query, s.Category)
 	if s.Mode != "catalog" {
@@ -609,19 +733,34 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 			}
 			c.Key(group)
 			ui.Column(c).Children(func() {
-				c.Key("cards")
-				ui.Row(c).Children(func() {
-					for _, e := range entries {
-						if !s.retainsHiddenCatalogPreview(e) {
-							continue
+				for _, sub := range browserGroupSubsections(group, entries) {
+					hasRetained := false
+					for _, e := range sub.entries {
+						if s.retainsHiddenCatalogPreview(e) {
+							hasRetained = true
+							break
 						}
-						c.Key(e.Index)
-						ui.Column(c).Children(func() {
-							c.Key("preview")
-							ui.Column(c).Children(func() { s.browserPreview(c, e) })
-						})
 					}
-				})
+					if !hasRetained {
+						continue
+					}
+					c.Key(sub.key)
+					ui.Column(c).Children(func() {
+						c.Key("cards")
+						ui.Row(c).Children(func() {
+							for _, e := range sub.entries {
+								if !s.retainsHiddenCatalogPreview(e) {
+									continue
+								}
+								c.Key(e.Index)
+								ui.Column(c).Children(func() {
+									c.Key("preview")
+									ui.Column(c).Children(func() { s.browserPreview(c, e) })
+								})
+							}
+						})
+					})
+				}
 			})
 		}
 		return
@@ -655,38 +794,58 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 			continue
 		}
 		c.Key(group)
-		ui.Column(c).FillWidth().Gap(14).Children(func() {
+		ui.Column(c).FillWidth().Gap(20).Children(func() {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, navigationText(c.Locale(), group)).FontSize(18).FontWeight(600)
 				ui.Text(c, strconv.Itoa(len(entries))).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
-			c.Key("cards")
-			ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
-				for _, e := range entries {
-					c.Key(e.Index)
-					ui.Column(c).Width(cardWidth).Gap(10).Children(func() {
-						c.Key("preview")
-						ui.Column(c).FillWidth().Height(184).Clip().Radius(mila.RadiusPanel).Border(1, c.Theme().Border.Alpha(.45)).Background(mila.Colors(s.Dark).Inset).Padding(16).Center().Children(func() { s.browserPreview(c, e) })
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
+			for _, sub := range browserGroupSubsections(group, entries) {
+				modKey := sub.key
+				c.Key(modKey)
+				ui.Column(c).FillWidth().Gap(12).Children(func() {
+					if sub.module != "" {
+						totalInMod := len(browserModuleEntries(modKey))
+						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, navigationText(c.Locale(), sub.module)+" · "+strconv.Itoa(len(sub.entries))).FontSize(14).FontWeight(600).TextColor(mila.Colors(s.Dark).Secondary)
 							ui.Box(c).Grow(1)
-							label := galleryText(c.Locale(), "shellTry")
-							if !e.LivePreview {
-								label = galleryText(c.Locale(), "shellOpen")
-							}
-							c.Key("example")
-							mila.StyleButton(c, ui.Button(c, label), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).FontSize(12).TextColor(c.Theme().TextMuted).Height(22).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
+							c.Key("open-module")
+							mila.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": totalInMod}), mila.ButtonOptions{
+								EndIcon: icons.ArrowRight(),
+								Style:   mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small},
+							}).OnClick(func() { s.browserNavigateModule(modKey) })
 						})
-						c.Key("open")
-						name := displayName(c.Locale(), e)
-						mila.StyleButton(c, ui.Button(c, name).Tooltip(name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
-						ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(mila.Colors(s.Dark).Secondary).MinHeight(34)
-						if !e.LivePreview {
-							ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)
+					}
+					c.Key("cards")
+					ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
+						for _, e := range sub.entries {
+							c.Key(e.Index)
+							ui.Column(c).Width(cardWidth).Radius(mila.RadiusPanel).Border(1, c.Theme().Border.Alpha(.45)).Background(c.Theme().Surface).Clip().Children(func() {
+								c.Key("preview")
+								ui.Column(c).FillWidth().Height(176).Clip().BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Background(mila.Colors(s.Dark).Inset).Padding(16).Center().Children(func() { s.browserPreview(c, e) })
+								ui.Column(c).FillWidth().Padding(12, 14, 14, 14).Gap(6).Children(func() {
+									ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+										ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
+										ui.Box(c).Grow(1)
+										label := galleryText(c.Locale(), "shellTry")
+										if !e.LivePreview {
+											label = galleryText(c.Locale(), "shellOpen")
+										}
+										c.Key("example")
+										mila.StyleButton(c, ui.Button(c, label), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).FontSize(12).TextColor(c.Theme().TextMuted).Height(22).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
+									})
+									c.Key("open")
+									name := displayName(c.Locale(), e)
+									mila.StyleButton(c, ui.Button(c, name).Tooltip(name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
+									ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(mila.Colors(s.Dark).Secondary).MinHeight(34)
+									if !e.LivePreview {
+										ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)
+									}
+								})
+							})
 						}
 					})
-				}
-			})
+				})
+			}
 		})
 	}
 }

@@ -12,10 +12,10 @@ func (s *State) View(c *ui.Context) {
 	if s.closed {
 		return
 	}
-	if s.ComponentsOnly && s.Mode != "" && s.Mode != "catalog" {
+	if s.ComponentsOnly && s.Mode != "" && s.Mode != "catalog" && s.Mode != "module" {
 		s.Mode = "catalog"
 	}
-	s.componentActivity(s.Mode == "")
+	s.componentActivity(s.Mode == "" || s.Mode == "module")
 	if s.SettingsAppearance.Adopted && s.SettingsAppearance.Style != nil && s.Appearance != s.SettingsAppearance.Style {
 		s.AdoptAppearance(s.SettingsAppearance.Style)
 		if s.Workbench != nil {

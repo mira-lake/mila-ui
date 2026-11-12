@@ -171,3 +171,71 @@ func TestCheckboxActualPageUsesSharedContentAnchors(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestBrowserModulePageRendersAllVariantsAndCopyCode(t *testing.T) {
+	for _, width := range []int{1440, 390} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/module/badge")
+			var clipped string
+			tt := ui.NewTester(func(c *ui.Context) {
+				s.View(c)
+				clipped = c.Services().ReadClipboard()
+			}, width, 900)
+			if s.Mode != "module" || s.BrowserLocation() != "#components/module/badge" {
+				t.Fatalf("unexpected module state: mode=%q loc=%q", s.Mode, s.BrowserLocation())
+			}
+			for _, id := range badgeIDs {
+				e, _ := LookupCatalogID(id)
+				code := e.Code
+				if !tt.HasText(code) {
+					t.Fatalf("missing badge variant %s on module page", code)
+				}
+			}
+			// Copy code on a collapsed >7-line snippet at top of module page copies the full snippet
+			mustClick(t, tt, "复制代码")
+			tt.Frame()
+			if len(clipped) < 80 || !tt.HasText("已复制") {
+				t.Fatalf("copy code did not write full snippet or show feedback: len=%d", len(clipped))
+			}
+
+			// Jump via C-zone / contents drawer to variant 05, then back to variant 01
+			if width < 1200 {
+				mustClick(t, tt, "本页目录")
+			}
+			entry5, _ := catalogLocator("Badge-05")
+			mustClick(t, tt, "跳转到05 · "+sidebarLabel("zh-Hans", entry5))
+			tt.Frame()
+			tt.Frame()
+			if s.activeContentsState().Active != "badge-presence" || s.Browser.InfoOpen {
+				t.Fatalf("module contents jump failed: active=%q drawer=%v", s.activeContentsState().Active, s.Browser.InfoOpen)
+			}
+			if width < 1200 {
+				mustClick(t, tt, "本页目录")
+			}
+			entry1, _ := catalogLocator("Badge-01")
+			mustClick(t, tt, "跳转到01 · "+sidebarLabel("zh-Hans", entry1))
+			tt.Frame()
+			tt.Frame()
+
+			// Open single variant from module page, then step siblings, then jump back to module page
+			mustClick(t, tt, "单独查看")
+			tt.Frame()
+			if s.Mode != "" || s.BrowserLocation() != "#components/Badge-01" {
+				t.Fatalf("open-single did not navigate to Badge-01: mode=%q loc=%q", s.Mode, s.BrowserLocation())
+			}
+			mustClick(t, tt, "下一项")
+			tt.Frame()
+			if s.BrowserLocation() != "#components/Badge-02" {
+				t.Fatalf("sibling next did not advance to Badge-02: %q", s.BrowserLocation())
+			}
+			mustClick(t, tt, "查看全部 6 项")
+			tt.Frame()
+			if s.Mode != "module" || s.BrowserLocation() != "#components/module/badge" {
+				t.Fatalf("view-all did not return to module page: mode=%q loc=%q", s.Mode, s.BrowserLocation())
+			}
+		})
+	}
+}

@@ -8297,3 +8297,67 @@ func BadgeOptTrailing() string { return In(i18n.Locale()).BadgeOptTrailing() }
 func (msgs Messages) BadgeOptTrailing() string {
 	return Catalog.Format(msgs.locale, "badgeOptTrailing", nil)
 }
+
+// DocumentCodeCopy returns a localized message.
+func DocumentCodeCopy() string { return In(i18n.Locale()).DocumentCodeCopy() }
+
+// DocumentCodeCopy returns a localized message.
+func (msgs Messages) DocumentCodeCopy() string {
+	return Catalog.Format(msgs.locale, "documentCodeCopy", nil)
+}
+
+// DocumentCodeCopied returns a localized message.
+func DocumentCodeCopied() string { return In(i18n.Locale()).DocumentCodeCopied() }
+
+// DocumentCodeCopied returns a localized message.
+func (msgs Messages) DocumentCodeCopied() string {
+	return Catalog.Format(msgs.locale, "documentCodeCopied", nil)
+}
+
+// ModuleFormCount returns a localized message.
+func ModuleFormCount(count int) string { return In(i18n.Locale()).ModuleFormCount(count) }
+
+// ModuleFormCount returns a localized message.
+func (msgs Messages) ModuleFormCount(count int) string {
+	return Catalog.Format(msgs.locale, "moduleFormCount", map[string]any{"count": count})
+}
+
+// ModuleSummary returns a localized message.
+func ModuleSummary() string { return In(i18n.Locale()).ModuleSummary() }
+
+// ModuleSummary returns a localized message.
+func (msgs Messages) ModuleSummary() string {
+	return Catalog.Format(msgs.locale, "moduleSummary", nil)
+}
+
+// ModuleOpenForm returns a localized message.
+func ModuleOpenForm() string { return In(i18n.Locale()).ModuleOpenForm() }
+
+// ModuleOpenForm returns a localized message.
+func (msgs Messages) ModuleOpenForm() string {
+	return Catalog.Format(msgs.locale, "moduleOpenForm", nil)
+}
+
+// ModuleViewAll returns a localized message.
+func ModuleViewAll(count int) string { return In(i18n.Locale()).ModuleViewAll(count) }
+
+// ModuleViewAll returns a localized message.
+func (msgs Messages) ModuleViewAll(count int) string {
+	return Catalog.Format(msgs.locale, "moduleViewAll", map[string]any{"count": count})
+}
+
+// SiblingPrev returns a localized message.
+func SiblingPrev() string { return In(i18n.Locale()).SiblingPrev() }
+
+// SiblingPrev returns a localized message.
+func (msgs Messages) SiblingPrev() string {
+	return Catalog.Format(msgs.locale, "siblingPrev", nil)
+}
+
+// SiblingNext returns a localized message.
+func SiblingNext() string { return In(i18n.Locale()).SiblingNext() }
+
+// SiblingNext returns a localized message.
+func (msgs Messages) SiblingNext() string {
+	return Catalog.Format(msgs.locale, "siblingNext", nil)
+}

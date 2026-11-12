@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestBrowserUsesFamilyModuleAndFormWithoutNavigatingOnDisclosure(t *testing.T) {
+func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t *testing.T) {
 	for _, width := range []int{1440, 390} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			s := New()
@@ -24,13 +24,34 @@ func TestBrowserUsesFamilyModuleAndFormWithoutNavigatingOnDisclosure(t *testing.
 				}
 			}
 			before := s.BrowserLocation()
-			mustClick(t, tt, navigationText("zh-Hans", "按钮"))
-			if s.BrowserLocation() != before || *s.browserModuleOpen("基础控件", "按钮") {
-				t.Fatal("module disclosure navigated")
+			modRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "按钮"))
+			if !ok {
+				t.Fatal("missing button module row")
 			}
+			// Clicking the trailing chevron folds and unfolds in place without navigating.
+			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
+			if s.BrowserLocation() != before || *s.browserModuleOpen("基础控件", "按钮") {
+				t.Fatalf("module chevron navigated or failed to fold: loc=%s open=%v", s.BrowserLocation(), *s.browserModuleOpen("基础控件", "按钮"))
+			}
+			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
+			if s.BrowserLocation() != before || !*s.browserModuleOpen("基础控件", "按钮") {
+				t.Fatal("module chevron failed to unfold")
+			}
+
+			// Clicking the Level-2 module row itself opens the all-variants module page.
 			mustClick(t, tt, navigationText("zh-Hans", "按钮"))
+			if s.Mode != "module" || s.BrowserLocation() != "#components/module/button" || s.Browser.NavigationOpen {
+				t.Fatalf("clicking module row did not open Level-2 module page: mode=%q loc=%q drawer=%v", s.Mode, s.BrowserLocation(), s.Browser.NavigationOpen)
+			}
+			if !tt.HasText("Button-01") || !tt.HasText("Button-09") {
+				t.Fatal("Level-2 module page did not render all button variants")
+			}
+
+			if width < 900 {
+				mustClick(t, tt, "组件目录")
+			}
 			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(87)))
-			if s.Page != 87 || s.Browser.NavigationOpen {
+			if s.Page != 87 || s.Mode != "" || s.Browser.NavigationOpen {
 				t.Fatal("leaf did not navigate to its own form")
 			}
 			if width < 900 {

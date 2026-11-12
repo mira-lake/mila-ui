@@ -29,13 +29,13 @@ func TestFilteredSidebarKeepsInteractiveDisclosureAndRestoresPriorState(t *testi
 		if tt.Image().RGBAAt(x, y) == beforeHover {
 			t.Fatalf("filtered heading %q has no hover background", name)
 		}
-		// The original native disclosure target remains present during filtering.
-		tt.ClickAt(a.Bounds.X+20, a.Bounds.Y+a.Bounds.H/2)
+		// The disclosure chevron remains interactive during filtering without navigating.
+		tt.ClickAt(a.Bounds.X+a.Bounds.W-18, a.Bounds.Y+a.Bounds.H/2)
 		a, _ = tt.AccessByRole(ui.RoleTreeItem, name)
 		if a.Expanded || s.BrowserLocation() != before {
 			t.Fatalf("heading %q did not fold independently", name)
 		}
-		tt.ClickAt(a.Bounds.X+20, a.Bounds.Y+a.Bounds.H/2)
+		tt.ClickAt(a.Bounds.X+a.Bounds.W-18, a.Bounds.Y+a.Bounds.H/2)
 	}
 	if *s.browserGroupOpen("基础控件") || *s.browserModuleOpen("基础控件", "按钮") {
 		t.Fatal("search overwrote normal disclosure")

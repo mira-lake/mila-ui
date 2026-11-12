@@ -138,11 +138,29 @@ func SearchCatalog(query, category string) []CatalogEntry {
 // Registration and embedded translations are immutable for the process. Keep
 // one bounded derived index, not per-query results or retained UI/model state.
 var catalogSearch struct {
-	once       sync.Once
-	numeric    []CatalogEntry
-	navigation []CatalogEntry
-	byGroup    map[string][]CatalogEntry
-	text       map[string]string
+	once        sync.Once
+	numeric     []CatalogEntry
+	navigation  []CatalogEntry
+	byGroup     map[string][]CatalogEntry
+	byModule    map[string][]CatalogEntry
+	moduleSlugs map[string]string
+	slugModules map[string]string
+	text        map[string]string
+}
+
+func slugifyModuleName(name string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			dash = false
+		} else if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	return strings.TrimSuffix(b.String(), "-")
 }
 
 var searchCategoryAliases = map[string]string{
@@ -160,9 +178,30 @@ func prepareCatalogSearch() {
 		catalogSearch.navigation = slices.Clone(catalogSearch.numeric)
 		sortNavigationEntries(catalogSearch.navigation)
 		catalogSearch.byGroup = make(map[string][]CatalogEntry, len(browserGroups))
+		catalogSearch.byModule = make(map[string][]CatalogEntry, 32)
+		catalogSearch.moduleSlugs = make(map[string]string, 32)
+		catalogSearch.slugModules = make(map[string]string, 32)
+		for _, group := range browserGroups {
+			for _, module := range navigationModules[group] {
+				modKey := browserModuleKey(group, module)
+				slug := slugifyModuleName(navigationEnglishNames[module])
+				if slug == "" {
+					slug = modKey
+				}
+				if prev, taken := catalogSearch.slugModules[slug]; taken && prev != modKey {
+					slug = slugifyModuleName(navigationEnglishNames[group]) + "-" + slug
+				}
+				catalogSearch.moduleSlugs[modKey] = slug
+				catalogSearch.slugModules[slug] = modKey
+			}
+		}
 		for _, e := range catalogSearch.navigation {
 			g := navigationGroup(e)
 			catalogSearch.byGroup[g] = append(catalogSearch.byGroup[g], e)
+			if g != pendingGroup && e.NavigationModule != "" {
+				modKey := browserModuleKey(g, e.NavigationModule)
+				catalogSearch.byModule[modKey] = append(catalogSearch.byModule[modKey], e)
+			}
 		}
 		catalogSearch.text = make(map[string]string, len(catalogSearch.numeric))
 		for _, e := range catalogSearch.numeric {
@@ -242,4 +281,62 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 		}
 	}
 	return out
+}
+
+func splitBrowserModuleKey(modKey string) (group, module string) {
+	group, module, _ = strings.Cut(modKey, "/")
+	return group, module
+}
+
+func browserModuleEntries(modKey string) []CatalogEntry {
+	prepareCatalogSearch()
+	return catalogSearch.byModule[modKey]
+}
+
+func browserModuleSlug(modKey string) string {
+	prepareCatalogSearch()
+	if slug, ok := catalogSearch.moduleSlugs[modKey]; ok {
+		return slug
+	}
+	return modKey
+}
+
+func lookupBrowserModule(value string) (string, bool) {
+	prepareCatalogSearch()
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", false
+	}
+	if modKey, ok := catalogSearch.slugModules[strings.ToLower(value)]; ok && len(catalogSearch.byModule[modKey]) > 0 {
+		return modKey, true
+	}
+	if len(catalogSearch.byModule[value]) > 0 {
+		return value, true
+	}
+	for _, group := range browserGroups {
+		for _, module := range navigationModules[group] {
+			modKey := browserModuleKey(group, module)
+			if len(catalogSearch.byModule[modKey]) == 0 {
+				continue
+			}
+			if strings.EqualFold(module, value) || strings.EqualFold(navigationEnglishNames[module], value) {
+				return modKey, true
+			}
+		}
+	}
+	return "", false
+}
+
+func siblingModuleEntries(entry CatalogEntry) ([]CatalogEntry, int) {
+	g := navigationGroup(entry)
+	if entry.Legacy || g == pendingGroup || entry.NavigationModule == "" {
+		return nil, -1
+	}
+	entries := browserModuleEntries(browserModuleKey(g, entry.NavigationModule))
+	for i, e := range entries {
+		if e.Index == entry.Index {
+			return entries, i
+		}
+	}
+	return entries, -1
 }
