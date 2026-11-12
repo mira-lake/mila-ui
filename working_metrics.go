@@ -57,10 +57,11 @@ type MetricsSnapshot struct {
 // defaults in the containing component; an empty slice means all off.
 // Scroll is optional window-local state; only this strip can scroll.
 type MetricStripOptions struct {
-	Metrics []Metric
-	IDs     []string
-	Scroll  *ui.ScrollState
-	sweep   bool
+	Metrics    []Metric
+	IDs        []string
+	Scroll     *ui.ScrollState
+	sweep      bool
+	fitContent bool
 }
 
 func selectedMetrics(metrics []Metric, ids []string) []Metric {
@@ -79,7 +80,11 @@ func selectedMetrics(metrics []Metric, ids []string) []Metric {
 // MetricStrip draws one horizontally scrolling secondary-text row. It performs
 // no calculations and never owns adjacent actions or detail controls.
 func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
-	return ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(30).Grow(1).MinWidth(0).Gap(16).AlignItems(ui.Center).Children(func() {
+	row := ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(30).MinWidth(0).Gap(16).AlignItems(ui.Center)
+	if !o.fitContent {
+		row.Grow(1)
+	}
+	return row.Children(func() {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			c.Key(m.ID)
 			motionText(c, m.summary(), o.sweep).SingleLine().Shrink(0).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
@@ -201,8 +206,8 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 			ids = []string{"elapsed", "total", "speed"}
 		}
 		c.Key(o.Snapshot.Ref)
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, sweep: sweep})
+		ui.Row(c).Grow(1).MinWidth(0).Gap(12).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, sweep: sweep, fitContent: true})
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})
