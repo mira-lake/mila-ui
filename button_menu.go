@@ -9,8 +9,16 @@ import (
 // menu items, styled with StyleMenuPanel/StyleMenuItem. Native MyGo owns opening,
 // keys, positioning, dismissal and focus return. Parts expire after this build.
 func MenuButton(c *ui.Context, open *bool, label string, o ButtonOptions) ui.MenuParts {
+	return menuButton(c, open, label, o, o.Style)
+}
+
+// Content can be icon-only while its face belongs to a joined action.
+func menuButton(c *ui.Context, open *bool, label string, o ButtonOptions, face ButtonStyle) ui.MenuParts {
 	p := ui.MenuBase(c, open)
-	StyleButton(c, p.Trigger, o.Style).Label(label)
+	StyleButton(c, p.Trigger, face).Label(label)
+	if o.Style.IconOnly && !face.IconOnly {
+		p.Trigger.Width(o.Style.Size.Height()).Padding(0)
+	}
 	if o.EndIcon == nil && !o.Style.IconOnly {
 		o.EndIcon = icons.ChevronDown()
 	}
@@ -34,7 +42,7 @@ func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o ButtonOpt
 		c.Key("menu-action")
 		menu := ButtonOptions{Style: main.Style, Icon: icons.ChevronDown()}
 		menu.Style.IconOnly = true
-		menuParts = MenuButton(c, open, menuLabel, menu)
+		menuParts = menuButton(c, open, menuLabel, menu, main.Style)
 		menuParts.Trigger.Scale(1, 1)
 		r := c.Theme().Radius
 		if c.Direction() == ui.RightToLeft {

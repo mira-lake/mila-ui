@@ -175,3 +175,84 @@ func TestSplitButtonKeepsMainActionSeparateFromNativeMenu(t *testing.T) {
 		})
 	}
 }
+
+func TestSplitButtonKeepsJoinedFaceWithoutChangingStandaloneIcons(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			for _, variant := range []mila.Variant{mila.Neutral, mila.Primary, mila.Quiet, mila.Danger} {
+				t.Run(fmt.Sprintf("dark=%v/direction=%v/variant=%v", dark, direction, variant), func(t *testing.T) {
+					open, disabled := false, false
+					actions := 0
+					var bg ui.Color
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(mila.Theme(dark))
+						bg = c.Theme().Background
+						ui.Column(c).Fill().Background(bg).Padding(20).Gap(16).Children(func() {
+							c.Key("split")
+							action, menu := mila.SplitButton(c, &open, "Export", "Export options", mila.ButtonOptions{Style: mila.ButtonStyle{Variant: variant, Disabled: disabled, ReduceMotion: true}, Icon: icons.Download()})
+							action.OnClick(func() { actions++ })
+							menu.Popup(func(panel ui.Element) {
+								mila.StyleMenuPanel(c, panel)
+								menu.Item().Label("PDF").Children(func() { ui.Text(c, "PDF") })
+							})
+							c.Key("standalone")
+							mila.IconButton(c, "Standalone", icons.Download(), mila.ButtonStyle{ReduceMotion: true}).AlignSelf(ui.Start)
+						})
+					}, 360, 240)
+					tt.SetDirection(direction)
+					checkFace := func() {
+						action, aok := tt.Access("Export")
+						menu, mok := tt.Access("Export options")
+						if !aok || !mok {
+							t.Fatal("split targets missing")
+						}
+						a, m := action.Bounds, menu.Bounds
+						if a.H != m.H || (direction == ui.LeftToRight && a.X+a.W != m.X) || (direction == ui.RightToLeft && m.X+m.W != a.X) {
+							t.Fatalf("split seam moved: %v %v", a, m)
+						}
+						ax, mx := a.X+a.W-7, m.X+6
+						if direction == ui.RightToLeft {
+							ax, mx = a.X+6, m.X+m.W-7
+						}
+						y := int(a.Y + a.H/2)
+						left := tt.Image().RGBAAt(int(ax), y)
+						right := tt.Image().RGBAAt(int(mx), y)
+						if left != right {
+							t.Fatalf("joined faces differ: main=%v menu=%v", left, right)
+						}
+						// The top edge on each half must continue across the whole control.
+						left = tt.Image().RGBAAt(int(a.X+a.W/2), int(a.Y))
+						right = tt.Image().RGBAAt(int(m.X+m.W/2), int(m.Y))
+						if left != right {
+							t.Fatalf("joined top border differs: main=%v menu=%v", left, right)
+						}
+					}
+					checkFace()
+					standalone, _ := tt.Find("Standalone")
+					rest := tt.Image().RGBAAt(int(standalone.X+4), int(standalone.Y+standalone.H/2))
+					background := tt.Image().RGBAAt(2, 2)
+					if rest != background {
+						t.Fatal("standalone icon lost its transparent resting face")
+					}
+					disabled = true
+					tt.Frame()
+					checkFace()
+					disabled = false
+					tt.Frame()
+					if err := tt.Click("Export"); err != nil {
+						t.Fatal(err)
+					}
+					if actions != 1 || open {
+						t.Fatal("main action incorrectly opened the menu")
+					}
+					if err := tt.Click("Export options"); err != nil {
+						t.Fatal(err)
+					}
+					if !open || actions != 1 || !tt.HasText("PDF") {
+						t.Fatal("menu trigger no longer opens independently")
+					}
+				})
+			}
+		}
+	}
+}
