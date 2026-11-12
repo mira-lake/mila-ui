@@ -197,7 +197,7 @@ func TestContextWindowInspectionAndPaintLifecycle(t *testing.T) {
 	if !ok {
 		t.Fatal("missing native capacity metadata")
 	}
-	// A category hit and a gap hit are distinct; inspection never replaces total.
+	// Inspection never replaces the overall total.
 	tt.Move(meter.Bounds.X+5, meter.Bounds.Y+5)
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("318.4k") || !tt.HasText("System · 12.0k") {
@@ -230,6 +230,53 @@ func TestContextWindowInspectionAndPaintLifecycle(t *testing.T) {
 	tt.Advance(time.Second)
 	if builds != before || tt.FramePending() {
 		t.Fatal("hidden compaction kept running a view/paint loop")
+	}
+}
+
+func TestContextWindowInspectionCrossesInternalGaps(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil, nil)
+	tt := windowTester(&v, &o)
+	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
+	if !ok {
+		t.Fatal("missing grid")
+	}
+	b := m.Bounds
+	dx, dy := (b.W+2.5)/20, (b.H+2.5)/10
+	colors := func() (out [200][4]uint32) {
+		img := tt.Image()
+		for i := range out {
+			x := int(b.X + (float32(i%20)+.5)*dx - 1.25)
+			y := int(b.Y + (float32(i/20)+.5)*dy - 1.25)
+			out[i][0], out[i][1], out[i][2], out[i][3] = img.At(x, y).RGBA()
+		}
+		return out
+	}
+	tt.Move(b.X+5.5*dx-1.25, b.Y+2.5*dy-1.25)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Messages · 257.0k") {
+		t.Fatal("missing initial category inspection")
+	}
+	want := colors()
+	for _, p := range [][2]float32{
+		{6*dx - 1.25, 2.5*dy - 1.25}, // Horizontal gap.
+		{6.5*dx - 1.25, 2.5*dy - 1.25},
+		{6.5*dx - 1.25, 3*dy - 1.25}, // Vertical gap.
+		{7*dx - 1.25, 3*dy - 1.25},   // Gap intersection.
+		{7.5*dx - 1.25, 3.5*dy - 1.25},
+	} {
+		tt.Move(b.X+p[0], b.Y+p[1])
+		if !tt.HasText("Messages · 257.0k") || colors() != want {
+			t.Fatalf("category inspection flashed inside its own region at %v", p)
+		}
+	}
+	tt.Move(b.X+dx/2-1.25, b.Y+dy/2-1.25)
+	if !tt.HasText("System · 12.0k") || colors() == want {
+		t.Fatal("crossing a category boundary did not update inspection")
+	}
+	tt.Move(480, 880)
+	if tt.HasText("System · 12.0k") || tt.HasText("Messages · 257.0k") {
+		t.Fatal("leaving the map kept hover inspection")
 	}
 }
 
@@ -273,7 +320,7 @@ func TestExpandableCardPersistentFooter(t *testing.T) {
 	}
 }
 
-func TestContextWindowMixedCellsSharePhysicalRowEdges(t *testing.T) {
+func TestContextWindowMixedSquaresSharePhysicalRowEdges(t *testing.T) {
 	for _, width := range []int{220, 390} {
 		for _, scale := range []float32{1, 1.25, 2} {
 			v := windowSnapshot(false)
@@ -289,21 +336,23 @@ func TestContextWindowMixedCellsSharePhysicalRowEdges(t *testing.T) {
 			}
 			b := meter.Bounds
 			img := tt.Image()
+			side := (b.W+2.5)/20 - 2.5
+			colored := func(x, y int) bool {
+				r, g, bl, _ := img.At(x, y).RGBA()
+				for _, cat := range v.Categories {
+					cl := cat.Color
+					if uint8(r>>8) == cl.R && uint8(g>>8) == cl.G && uint8(bl>>8) == cl.B {
+						return true
+					}
+				}
+				return false
+			}
 			rowTop, rowEnd := -1, -1
 			for col := 0; col < 20; col++ {
 				x := int((b.X + (float32(col)+.5)*(b.W+2.5)/20 - 1.25) * scale)
 				top, end := -1, -1
-				for y := int(b.Y*scale) - 2; y < int((b.Y+12)*scale)+2; y++ {
-					r, g, bl, _ := img.At(x, y).RGBA()
-					colored := false
-					for _, cat := range v.Categories {
-						cl := cat.Color
-						if uint8(r>>8) == cl.R && uint8(g>>8) == cl.G && uint8(bl>>8) == cl.B {
-							colored = true
-							break
-						}
-					}
-					if colored {
+				for y := int(b.Y*scale) - 2; y < int((b.Y+side)*scale)+2; y++ {
+					if colored(x, y) {
 						if top < 0 {
 							top = y
 						}
@@ -314,6 +363,17 @@ func TestContextWindowMixedCellsSharePhysicalRowEdges(t *testing.T) {
 				}
 				if top < 0 {
 					t.Fatalf("missing visible cell width%d scale%v col%d", width, scale, col)
+				}
+				left, right := x, x
+				y := (top + end) / 2
+				for colored(left-1, y) {
+					left--
+				}
+				for colored(right+1, y) {
+					right++
+				}
+				if right-left != end-top {
+					t.Fatalf("non-square cell width%d scale%v col%d: %dx%d", width, scale, col, right-left+1, end-top+1)
 				}
 				if col == 0 {
 					rowTop, rowEnd = top, end
@@ -356,7 +416,8 @@ func TestContextWindowLaterSnapshotDoesNotReplaySummaryArrival(t *testing.T) {
 	if !ok {
 		t.Fatal("missing grid")
 	}
-	x, y := int(m.Bounds.X+7.5*(m.Bounds.W+2.5)/20-1.25), int(m.Bounds.Y+17.5)
+	step := (m.Bounds.W + 2.5) / 20
+	x, y := int(m.Bounds.X+7.5*step-1.25), int(m.Bounds.Y+1.5*step-1.25)
 	beforeR, beforeG, beforeB, _ := tt.Image().At(x, y).RGBA()
 	v.Used.Amount += 1000
 	v.Remaining.Amount -= 1000

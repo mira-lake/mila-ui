@@ -7,12 +7,10 @@ import (
 )
 
 const (
-	contextWindowColumns            = 20
-	contextWindowRows               = 10
-	contextWindowCells              = contextWindowColumns * contextWindowRows
-	contextWindowGap        float32 = 2.5
-	contextWindowTileHeight float32 = 10
-	contextWindowGridHeight         = contextWindowRows*contextWindowTileHeight + (contextWindowRows-1)*contextWindowGap
+	contextWindowColumns         = 20
+	contextWindowRows            = 10
+	contextWindowCells           = contextWindowColumns * contextWindowRows
+	contextWindowGap     float32 = 2.5
 )
 
 type contextWindowCell struct {
@@ -61,22 +59,22 @@ func contextWindowMap(c *ui.Context, v ContextSnapshot, items []usageTrackItem) 
 
 func contextWindowCellRect(r ui.Rect, i int) ui.Rect {
 	step := (r.W + contextWindowGap) / contextWindowColumns
-	return ui.Rect{X: r.X + float32(i%contextWindowColumns)*step, Y: r.Y + float32(i/contextWindowColumns)*(contextWindowTileHeight+contextWindowGap), W: max(0, step-contextWindowGap), H: contextWindowTileHeight}
+	side := max(0, step-contextWindowGap)
+	return ui.Rect{X: r.X + float32(i%contextWindowColumns)*step, Y: r.Y + float32(i/contextWindowColumns)*step, W: side, H: side}
 }
 func contextWindowCellAt(x, y, width float32) int {
-	if width <= 0 || x < 0 || x >= width || y < 0 || y >= contextWindowGridHeight {
-		return -1
-	}
 	step := (width + contextWindowGap) / contextWindowColumns
-	col, row := int(x/step), int(y/(contextWindowTileHeight+contextWindowGap))
-	if col >= contextWindowColumns || row >= contextWindowRows || x-float32(col)*step >= step-contextWindowGap || y-float32(row)*(contextWindowTileHeight+contextWindowGap) >= contextWindowTileHeight {
+	if step <= contextWindowGap || x < 0 || x >= width || y < 0 || y >= contextWindowRows*step-contextWindowGap {
 		return -1
 	}
+	// Gaps belong to the nearest cell, so moving within one category never
+	// briefly clears inspection. Only crossing a category boundary changes it.
+	col, row := int((x+contextWindowGap/2)/step), int((y+contextWindowGap/2)/step)
 	return row*contextWindowColumns + col
 }
 
 func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced bool) {
-	grid := ui.Box(c).FillWidth().MinWidth(0).Height(contextWindowGridHeight)
+	grid := ui.Box(c).FillWidth().MinWidth(0).AspectRatio(float32(contextWindowColumns) / contextWindowRows)
 	label := componentText(c, "usageContext", nil) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
 	grid.Label(label).Role(ui.RoleGroup)
 	if contextWindowAmountValid(v.Used) && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
@@ -131,9 +129,10 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 		for i, cell := range s.cells {
 			box := contextWindowCellRect(r, i)
 			scale := p.Scale()
-			x0, x1 := float32(math.Round(float64(box.X*scale)))/scale, float32(math.Round(float64((box.X+box.W)*scale)))/scale
-			y0, y1 := float32(math.Round(float64(box.Y*scale)))/scale, float32(math.Round(float64((box.Y+box.H)*scale)))/scale
-			box = ui.Rect{X: x0, Y: y0, W: max(0, x1-x0), H: max(0, y1-y0)}
+			x0 := float32(math.Round(float64(box.X*scale))) / scale
+			y0 := float32(math.Round(float64(box.Y*scale))) / scale
+			side := float32(math.Round(float64(box.W*scale))) / scale
+			box = ui.Rect{X: x0, Y: y0, W: side, H: side}
 			lag := float32(i) / contextWindowCells * .18
 			progress := max(0, min(1, (s.progress-lag)/(1-lag)))
 			color := s.fromColors[i].Mix(cell.color, progress)
@@ -163,14 +162,14 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 			at := threshold * contextWindowCells
 			row, col := int(at)/contextWindowColumns, math.Mod(at, contextWindowColumns)
 			if math.Abs(col) < 1e-6 && row > 0 {
-				y := min(r.Y+r.H-1, r.Y+float32(row)*(contextWindowTileHeight+contextWindowGap)-contextWindowGap/2)
+				y := min(r.Y+r.H-1, contextWindowCellRect(r, row*contextWindowColumns).Y-contextWindowGap/2)
 				for x := r.X; x < r.X+r.W; x += 5 {
 					p.Fill(ui.Rect{X: x, Y: y, W: min(2, r.X+r.W-x), H: 1}, border, 0)
 				}
 			} else if row < contextWindowRows {
 				cellBox := contextWindowCellRect(r, row*contextWindowColumns+int(col))
 				x := min(r.X+r.W-1, cellBox.X+float32(col-math.Floor(col))*cellBox.W)
-				p.Fill(ui.Rect{X: x, Y: r.Y + float32(row)*(contextWindowTileHeight+contextWindowGap), W: 1, H: contextWindowTileHeight}, border, 0)
+				p.Fill(ui.Rect{X: x, Y: cellBox.Y, W: 1, H: cellBox.H}, border, 0)
 			}
 		}
 		if running {
