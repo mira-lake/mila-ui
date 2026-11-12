@@ -258,4 +258,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Badge-04", "Colored Badge", badgeCatalogEntry(3, "badge-color")),
 	catalogIdentity("Badge-05", "Online and Service Presence Badge", badgeCatalogEntry(4, "badge-presence")),
 	catalogIdentity("Badge-06", "Menu and Sidebar Badges", badgeCatalogEntry(5, "badge-navigation")),
+	catalogIdentity("Button-10", "Hold to Archive Button", buttonCatalogEntry(199, "button-hold-archive", holdCopy("zh-Hans", "ArchiveTitle"), holdCopy("zh-Hans", "ArchivePurpose"))),
+	catalogIdentity("Button-11", "Hold to Delete Button", buttonCatalogEntry(200, "button-hold-delete", holdCopy("zh-Hans", "DeleteTitle"), holdCopy("zh-Hans", "DeletePurpose"))),
+	catalogIdentity("Button-12", "Custom Hold Duration Button", buttonCatalogEntry(201, "button-hold-duration", holdCopy("zh-Hans", "DurationTitle"), holdCopy("zh-Hans", "DurationPurpose"))),
 }

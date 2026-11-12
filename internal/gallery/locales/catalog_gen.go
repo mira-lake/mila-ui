@@ -8353,3 +8353,211 @@ func SiblingNext() string { return In(i18n.Locale()).SiblingNext() }
 func (msgs Messages) SiblingNext() string {
 	return Catalog.Format(msgs.locale, "siblingNext", nil)
 }
+
+// HoldArchiveTitle returns a localized message.
+func HoldArchiveTitle() string { return In(i18n.Locale()).HoldArchiveTitle() }
+
+// HoldArchiveTitle returns a localized message.
+func (msgs Messages) HoldArchiveTitle() string {
+	return Catalog.Format(msgs.locale, "holdArchiveTitle", nil)
+}
+
+// HoldArchivePurpose returns a localized message.
+func HoldArchivePurpose() string { return In(i18n.Locale()).HoldArchivePurpose() }
+
+// HoldArchivePurpose returns a localized message.
+func (msgs Messages) HoldArchivePurpose() string {
+	return Catalog.Format(msgs.locale, "holdArchivePurpose", nil)
+}
+
+// HoldArchiveLabel returns a localized message.
+func HoldArchiveLabel() string { return In(i18n.Locale()).HoldArchiveLabel() }
+
+// HoldArchiveLabel returns a localized message.
+func (msgs Messages) HoldArchiveLabel() string {
+	return Catalog.Format(msgs.locale, "holdArchiveLabel", nil)
+}
+
+// HoldArchiveConfirmed returns a localized message.
+func HoldArchiveConfirmed() string { return In(i18n.Locale()).HoldArchiveConfirmed() }
+
+// HoldArchiveConfirmed returns a localized message.
+func (msgs Messages) HoldArchiveConfirmed() string {
+	return Catalog.Format(msgs.locale, "holdArchiveConfirmed", nil)
+}
+
+// HoldArchiveDescription returns a localized message.
+func HoldArchiveDescription() string { return In(i18n.Locale()).HoldArchiveDescription() }
+
+// HoldArchiveDescription returns a localized message.
+func (msgs Messages) HoldArchiveDescription() string {
+	return Catalog.Format(msgs.locale, "holdArchiveDescription", nil)
+}
+
+// HoldDeleteTitle returns a localized message.
+func HoldDeleteTitle() string { return In(i18n.Locale()).HoldDeleteTitle() }
+
+// HoldDeleteTitle returns a localized message.
+func (msgs Messages) HoldDeleteTitle() string {
+	return Catalog.Format(msgs.locale, "holdDeleteTitle", nil)
+}
+
+// HoldDeletePurpose returns a localized message.
+func HoldDeletePurpose() string { return In(i18n.Locale()).HoldDeletePurpose() }
+
+// HoldDeletePurpose returns a localized message.
+func (msgs Messages) HoldDeletePurpose() string {
+	return Catalog.Format(msgs.locale, "holdDeletePurpose", nil)
+}
+
+// HoldDeleteLabel returns a localized message.
+func HoldDeleteLabel() string { return In(i18n.Locale()).HoldDeleteLabel() }
+
+// HoldDeleteLabel returns a localized message.
+func (msgs Messages) HoldDeleteLabel() string {
+	return Catalog.Format(msgs.locale, "holdDeleteLabel", nil)
+}
+
+// HoldDeleteConfirmed returns a localized message.
+func HoldDeleteConfirmed() string { return In(i18n.Locale()).HoldDeleteConfirmed() }
+
+// HoldDeleteConfirmed returns a localized message.
+func (msgs Messages) HoldDeleteConfirmed() string {
+	return Catalog.Format(msgs.locale, "holdDeleteConfirmed", nil)
+}
+
+// HoldDeleteDescription returns a localized message.
+func HoldDeleteDescription() string { return In(i18n.Locale()).HoldDeleteDescription() }
+
+// HoldDeleteDescription returns a localized message.
+func (msgs Messages) HoldDeleteDescription() string {
+	return Catalog.Format(msgs.locale, "holdDeleteDescription", nil)
+}
+
+// HoldDurationTitle returns a localized message.
+func HoldDurationTitle() string { return In(i18n.Locale()).HoldDurationTitle() }
+
+// HoldDurationTitle returns a localized message.
+func (msgs Messages) HoldDurationTitle() string {
+	return Catalog.Format(msgs.locale, "holdDurationTitle", nil)
+}
+
+// HoldDurationPurpose returns a localized message.
+func HoldDurationPurpose() string { return In(i18n.Locale()).HoldDurationPurpose() }
+
+// HoldDurationPurpose returns a localized message.
+func (msgs Messages) HoldDurationPurpose() string {
+	return Catalog.Format(msgs.locale, "holdDurationPurpose", nil)
+}
+
+// HoldDurationLabel returns a localized message.
+func HoldDurationLabel() string { return In(i18n.Locale()).HoldDurationLabel() }
+
+// HoldDurationLabel returns a localized message.
+func (msgs Messages) HoldDurationLabel() string {
+	return Catalog.Format(msgs.locale, "holdDurationLabel", nil)
+}
+
+// HoldDurationConfirmed returns a localized message.
+func HoldDurationConfirmed() string { return In(i18n.Locale()).HoldDurationConfirmed() }
+
+// HoldDurationConfirmed returns a localized message.
+func (msgs Messages) HoldDurationConfirmed() string {
+	return Catalog.Format(msgs.locale, "holdDurationConfirmed", nil)
+}
+
+// HoldDurationDescription returns a localized message.
+func HoldDurationDescription() string { return In(i18n.Locale()).HoldDurationDescription() }
+
+// HoldDurationDescription returns a localized message.
+func (msgs Messages) HoldDurationDescription() string {
+	return Catalog.Format(msgs.locale, "holdDurationDescription", nil)
+}
+
+// HoldDisabled returns a localized message.
+func HoldDisabled() string { return In(i18n.Locale()).HoldDisabled() }
+
+// HoldDisabled returns a localized message.
+func (msgs Messages) HoldDisabled() string {
+	return Catalog.Format(msgs.locale, "holdDisabled", nil)
+}
+
+// HoldReduced returns a localized message.
+func HoldReduced() string { return In(i18n.Locale()).HoldReduced() }
+
+// HoldReduced returns a localized message.
+func (msgs Messages) HoldReduced() string {
+	return Catalog.Format(msgs.locale, "holdReduced", nil)
+}
+
+// HoldLong returns a localized message.
+func HoldLong() string { return In(i18n.Locale()).HoldLong() }
+
+// HoldLong returns a localized message.
+func (msgs Messages) HoldLong() string {
+	return Catalog.Format(msgs.locale, "holdLong", nil)
+}
+
+// HoldReset returns a localized message.
+func HoldReset() string { return In(i18n.Locale()).HoldReset() }
+
+// HoldReset returns a localized message.
+func (msgs Messages) HoldReset() string {
+	return Catalog.Format(msgs.locale, "holdReset", nil)
+}
+
+// HoldHint returns a localized message.
+func HoldHint() string { return In(i18n.Locale()).HoldHint() }
+
+// HoldHint returns a localized message.
+func (msgs Messages) HoldHint() string {
+	return Catalog.Format(msgs.locale, "holdHint", nil)
+}
+
+// HoldDurationHint returns a localized message.
+func HoldDurationHint() string { return In(i18n.Locale()).HoldDurationHint() }
+
+// HoldDurationHint returns a localized message.
+func (msgs Messages) HoldDurationHint() string {
+	return Catalog.Format(msgs.locale, "holdDurationHint", nil)
+}
+
+// HoldLongHint returns a localized message.
+func HoldLongHint() string { return In(i18n.Locale()).HoldLongHint() }
+
+// HoldLongHint returns a localized message.
+func (msgs Messages) HoldLongHint() string {
+	return Catalog.Format(msgs.locale, "holdLongHint", nil)
+}
+
+// HoldFeedback returns a localized message.
+func HoldFeedback() string { return In(i18n.Locale()).HoldFeedback() }
+
+// HoldFeedback returns a localized message.
+func (msgs Messages) HoldFeedback() string {
+	return Catalog.Format(msgs.locale, "holdFeedback", nil)
+}
+
+// HoldContractTitle returns a localized message.
+func HoldContractTitle() string { return In(i18n.Locale()).HoldContractTitle() }
+
+// HoldContractTitle returns a localized message.
+func (msgs Messages) HoldContractTitle() string {
+	return Catalog.Format(msgs.locale, "holdContractTitle", nil)
+}
+
+// HoldContract returns a localized message.
+func HoldContract() string { return In(i18n.Locale()).HoldContract() }
+
+// HoldContract returns a localized message.
+func (msgs Messages) HoldContract() string {
+	return Catalog.Format(msgs.locale, "holdContract", nil)
+}
+
+// HoldAPI returns a localized message.
+func HoldAPI() string { return In(i18n.Locale()).HoldAPI() }
+
+// HoldAPI returns a localized message.
+func (msgs Messages) HoldAPI() string {
+	return Catalog.Format(msgs.locale, "holdAPI", nil)
+}

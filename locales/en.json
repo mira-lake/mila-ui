@@ -178,5 +178,7 @@
         "type": "String"
       }
     }
-  }
+  },
+  "holdConfirmed": "Confirmed",
+  "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel."
 }

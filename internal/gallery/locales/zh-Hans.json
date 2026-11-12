@@ -3618,5 +3618,31 @@
   "siblingNext": "下一项",
   "@siblingNext": {
     "description": "Component browser · next variant in module"
-  }
+  },
+  "holdArchiveTitle": "长按归档",
+  "holdArchivePurpose": "持续按住确认归档，短按不会触发。",
+  "holdArchiveLabel": "长按归档",
+  "holdArchiveConfirmed": "已确认归档",
+  "holdArchiveDescription": "适合需要防止误触的归档操作。持续按住 1.2 秒确认；提前松开或移出按钮就取消。",
+  "holdDeleteTitle": "长按删除",
+  "holdDeletePurpose": "用危险色与持续按住确认删除意图。",
+  "holdDeleteLabel": "长按删除",
+  "holdDeleteConfirmed": "已确认删除",
+  "holdDeleteDescription": "用明确的删除文字和危险色提示后果。持续按住 1.2 秒才确认，短按和连续点击都不会触发。",
+  "holdDurationTitle": "自定义长按时长",
+  "holdDurationPurpose": "为撤销授权等操作设置独立的确认时间。",
+  "holdDurationLabel": "长按撤销授权",
+  "holdDurationConfirmed": "已确认撤销",
+  "holdDurationDescription": "确认时间可按操作需要设置。这里默认按住 2 秒，也可以在下方延长至 3 秒。",
+  "holdDisabled": "禁用",
+  "holdReduced": "减少动效",
+  "holdLong": "延长至 3 秒",
+  "holdReset": "重新体验",
+  "holdHint": "按住 1.2 秒；键盘可持续按住空格或回车，Esc 取消。",
+  "holdDurationHint": "按住 2 秒；键盘可持续按住空格或回车，Esc 取消。",
+  "holdLongHint": "按住 3 秒；键盘可持续按住空格或回车，Esc 取消。",
+  "holdFeedback": "已收到确认意图。这里仅演示交互，不会修改真实资料。",
+  "holdContractTitle": "交互与使用边界",
+  "holdContract": "只在一次连续长按达到时长后确认一次。松开、移出按钮、按 Esc、切走焦点、隐藏或禁用都会取消；再按从零开始。确认后显示勾号并锁定，由宿主复位。减少动效时保留必要的计时填充，关闭按压缩放。适合后果已经清楚的操作；需要阅读额外后果时使用确认对话框。",
+  "holdAPI": "confirmed 是按对象、按窗口保存的确认状态，不代表业务成功；宿主可在撤销或请求失败后将其设回 false。Duration 默认 1.2 秒，Style 复用按钮尺寸、配色、Disabled、Busy 与 ReduceMotion，Icon 和 ConfirmedLabel 由宿主提供。OnConfirm 在到时的一次构建中调用；宿主负责业务请求，集合变更延后处理。不要给返回元素附加 OnClick 作为确认动作。"
 }

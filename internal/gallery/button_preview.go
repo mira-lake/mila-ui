@@ -12,6 +12,8 @@ func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 	d := buttonExampleState(&s.ButtonFamily.Previews, id)
 	mila.ActionGroup(c).Gap(12).Children(func() {
 		switch id {
+		case "button-hold-archive", "button-hold-delete", "button-hold-duration":
+			renderHoldButton(c, id, d)
 		case "button":
 			mila.Button(c, galleryText(c.Locale(), "buttonFamilyPreview01"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Primary}})
 			mila.Button(c, galleryText(c.Locale(), "buttonFamilyPreview02"), mila.ButtonOptions{})

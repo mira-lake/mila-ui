@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 	"github.com/mira-lake/mila-ui/icons"
@@ -8,6 +10,8 @@ import (
 
 type buttonExample struct {
 	On, Build, Open, Busy, Disabled, Reduced bool
+	Confirmed, HoldLong                      bool
+	holdSource                               exampleCodeCache[holdCodeKey]
 	Angle                                    float32
 	Last                                     string
 	LastArgs                                 map[string]any
@@ -76,6 +80,9 @@ func buttonStyle(d *buttonExample) mila.ButtonStyle {
 }
 
 func (s *State) buttonSections(kind string) []documentSection {
+	if slices.Contains(holdButtonIDs, kind) {
+		return s.holdButtonSections(kind)
+	}
 	spec := s.buttonSpecimen
 	var sections []documentSection
 	switch kind {
