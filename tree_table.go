@@ -54,6 +54,7 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 	s.outline.List.Selected = &s.cursor
 	s.outline.List.Sort = &s.Sort
 	s.outline.List.KeepOffset = true
+	s.outline.Indent = 20
 	loadingLabel, loadLabel := componentText(c, "treeTableLoading", nil), componentText(c, "treeTableLoad", nil)
 	s.outline.List.Label = func(row int) string {
 		key := s.outline.Item(row)
@@ -86,7 +87,7 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 	table := ui.OutlineTable(c, &s.outline, columns, s.rootOrder, s.children, func(key treeTableKey, col int) {
 		if key.notice {
 			if col == 0 {
-				ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Margin(0, 0, 0, SpaceInline).Gap(8).AlignItems(ui.Center).Children(func() {
 					if o.Selectable {
 						ui.Box(c).Width(28).Shrink(0)
 					}
@@ -119,7 +120,7 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 		}
 		body := ui.Row(c).MinHeight(36).MinWidth(0).Gap(8).AlignItems(ui.Center)
 		if col == 0 {
-			body.Grow(1)
+			body.Grow(1).Margin(0, 0, 0, SpaceInline)
 		}
 		body.Children(func() {
 			if col == 0 && o.Selectable {

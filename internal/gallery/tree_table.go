@@ -195,11 +195,15 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 				ui.Icon(c, icon).Size(16, 16).Shrink(0).TextColor(ink).AccessHidden(true)
 				ui.Text(c, row.Name).FontWeight(weight).MinWidth(0).SingleLine().Ellipsis("…")
 			case 1:
-				ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
+				ink := mila.Colors(c.Theme().Dark).Secondary
+				if d.Model.CurrentID() == id {
+					ink = c.Theme().AccentText
+				}
+				ui.Text(c, row.Owner).TextColor(ink).SingleLine().Ellipsis("…")
 			case 2:
-				ui.Text(c, fmt.Sprint(row.Resources)).SingleLine()
+				ui.Text(c, fmt.Sprint(row.Resources)).FontFeatures("tnum").SingleLine()
 			case 3:
-				ui.Text(c, fmt.Sprintf("$%s", formatTreeMoney(row.Monthly))).FontWeight(500).SingleLine()
+				ui.Text(c, fmt.Sprintf("$%s", formatTreeMoney(row.Monthly))).FontFeatures("tnum").FontWeight(500).SingleLine()
 			}
 		}, options).Height(height)
 		if index > 0 {
@@ -207,7 +211,7 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 				c.Key("all")
 				mila.CheckboxState(c, &all, mila.CheckboxOptions{Label: treeTableCopy(locale, "SelectAll"), Disabled: !d.Model.HasSelectableRows()}).OnClick(func() { d.Model.SetAllChecked(all == ui.CheckOn); d.summarize() })
-				ui.Text(c, treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.SelectedMonthly)})).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+				ui.Text(c, treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.SelectedMonthly)})).FontFeatures("tnum").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 				if d.Model.PendingBranchCount() > 0 {
 					ui.Text(c, treeTableCopy(locale, "PendingSelection")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 				}
