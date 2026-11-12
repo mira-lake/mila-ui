@@ -27,6 +27,9 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		return true
 	}
+	if index := codeBlockIndex(e.ID); index >= 0 {
+		return s.CodeBlocks.Previews[index] != nil
+	}
 	if index := fileTreeIndex(e.ID); index >= 0 {
 		return s.FileTrees.Previews[index] != nil
 	}
@@ -91,6 +94,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := notificationIndex(e.ID); index >= 0 {
 		s.renderNotification(c, index)
+		return
+	}
+	if index := codeBlockIndex(e.ID); index >= 0 {
+		renderCodeBlock(c, index, s.CodeBlocks.form(index, true))
 		return
 	}
 	if index := fileTreeIndex(e.ID); index >= 0 {

@@ -1,0 +1,286 @@
+package mila
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+)
+
+func TestCodeBlockOriginalBytesAndSelectionMapping(t *testing.T) {
+	for _, source := range []string{"", "a\nb\n", "\t中文  \r\nnext\nlast\r\n", "a\r\nb\r\nc", "literal \\n and \\t  "} {
+		t.Run(fmt.Sprintf("%q", source), func(t *testing.T) {
+			var s CodeBlockState
+			s.SetSource(source)
+			s.Select(0, len(source))
+			if s.Source() != source || s.SelectedSource() != source {
+				t.Fatalf("original bytes changed: %q / %q", s.Source(), s.SelectedSource())
+			}
+			for offset := 0; offset <= len(source); offset++ {
+				// A CRLF is one atomic displayed newline.
+				if offset > 0 && offset < len(source) && source[offset-1] == '\r' && source[offset] == '\n' {
+					continue
+				}
+				if got := s.rawOffset(s.viewOffset(offset)); got != offset {
+					t.Fatalf("byte mapping %d became %d", offset, got)
+				}
+			}
+		})
+	}
+	var s CodeBlockState
+	s.SetSource("first\r\n中文\nlast")
+	s.Select(7, 13)
+	if s.SelectedSource() != "中文" {
+		t.Fatalf("Unicode selection moved: %q", s.SelectedSource())
+	}
+	s.view.SetSelections(editor.Selection{Anchor: 0, Head: 6}, editor.Selection{Anchor: 17, Head: 14})
+	if got := s.SelectedSource(); got != "first\r\n\nast" {
+		t.Fatalf("disjoint original selections changed: %q", got)
+	}
+}
+
+func clickCodeBody(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	a, ok := tt.AccessByRole(ui.RoleTextField, label)
+	if !ok {
+		t.Fatalf("missing native code field %q", label)
+	}
+	tt.Press(a.Bounds.X+60, a.Bounds.Y+12)
+	tt.Release(a.Bounds.X+60, a.Bounds.Y+12)
+}
+
+func TestCodeBlockReadonlyAndOriginalClipboard(t *testing.T) {
+	var s CodeBlockState
+	source := "\tpackage sample  \r\n\n// 中文\r\n"
+	tt := ui.NewTester(func(c *ui.Context) {
+		CodeBlock(c, &s, source, CodeBlockOptions{Title: "sample.go", Language: "go", Copy: true})
+	}, 480, 300)
+	clickCodeBody(t, tt, "sample.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("overwrite")
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(ui.Ctrl, ui.KeyX)
+	if s.Source() != source || s.view.Buffer.String() != strings.ReplaceAll(source, "\r\n", "\n") {
+		t.Fatal("read-only code accepted an edit")
+	}
+	s.Select(0, len(source))
+	tt.Frame()
+	if err := tt.Click("复制原文"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != source || s.SelectedSource() != source || !tt.HasText("已复制原文") {
+		t.Fatal("copy changed bytes, selection or its feedback")
+	}
+	source += "// new snapshot\n"
+	tt.Frame()
+	if tt.HasText("已复制原文") {
+		t.Fatal("new source inherited old copy confirmation")
+	}
+	tt.Click("复制原文")
+	tt.Advance(3 * time.Second)
+	if tt.HasText("已复制原文") || tt.FramePending() {
+		t.Fatal("copy feedback did not settle")
+	}
+}
+
+func TestCodeBlockPresentationKeepsNativeReadingState(t *testing.T) {
+	var s CodeBlockState
+	source := strings.Repeat("// A long original line stays readable without editing it.\n", 300)
+	dark, hiddenHeader := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(Theme(dark))
+		CodeBlock(c, &s, source, CodeBlockOptions{Title: "sample.go", Language: "go", Copy: true, Collapsible: true, HideHeader: hiddenHeader, Height: 160})
+	}, 480, 400)
+	s.Select(10, 30)
+	tt.Frame()
+	s.view.SetScrollY(1000)
+	tt.Frame()
+	selected, buffer := s.SelectedSource(), s.view.Buffer
+	tt.Click("收起代码")
+	if !s.Collapsed || s.SelectedSource() != selected {
+		t.Fatal("collapse discarded native selection")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "sample.go"); ok {
+		t.Fatal("collapsed code remains exposed")
+	}
+	saveCodeBlockRender(t, tt, "collapsed")
+	tt.Click("复制原文")
+	if tt.Clipboard() != source {
+		t.Fatal("collapsed copy used an excerpt")
+	}
+	tt.Click("展开代码")
+	s.Wrap, s.LineNumbers, dark = true, true, true
+	tt.Frame()
+	hiddenHeader = true
+	tt.Frame()
+	if s.SelectedSource() != selected || s.view.Buffer != buffer || s.view.ScrollY() <= 0 {
+		t.Fatalf("presentation changed selection=%q expected=%q sameBuffer=%t scroll=%v", s.SelectedSource(), selected, s.view.Buffer == buffer, s.view.ScrollY())
+	}
+	saveCodeBlockRender(t, tt, "reading-state-dark-wrap")
+}
+
+func TestCodeBlockSnapshotsKeepPositionWithoutDocumentUndo(t *testing.T) {
+	var s CodeBlockState
+	source := strings.Repeat("// original\r\n", 200)
+	tt := ui.NewTester(func(c *ui.Context) { CodeBlock(c, &s, source, CodeBlockOptions{Height: 160}) }, 400, 250)
+	s.Select(3, 22)
+	tt.Frame()
+	s.view.SetScrollY(800)
+	tt.Frame()
+	selected := s.SelectedSource()
+	for i := range 100 {
+		source += fmt.Sprintf("// appended %d\r\n", i)
+		s.SetSource(source)
+	}
+	tt.Frame()
+	if s.SelectedSource() != selected || s.view.ScrollY() <= 0 || s.view.Buffer.CanUndo() {
+		t.Fatalf("snapshot selection=%q expected=%q scroll=%v undo=%t", s.SelectedSource(), selected, s.view.ScrollY(), s.view.Buffer.CanUndo())
+	}
+	source = ""
+	tt.Frame()
+	if s.Source() != "" || s.SelectedSource() != "" || s.view.Buffer.Len() != 0 {
+		t.Fatal("successful empty snapshot kept old code")
+	}
+}
+
+func TestCodeBlockLanguageAndSharedTheme(t *testing.T) {
+	var s CodeBlockState
+	language, dark := "go", false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(Theme(dark))
+		CodeBlock(c, &s, "package sample\n", CodeBlockOptions{Language: language})
+	}, 320, 220)
+	buffer := s.view.Buffer
+	s.Select(0, 7)
+	firstTheme := s.view.Theme
+	tt.Frame()
+	if s.view.Theme != firstTheme {
+		t.Fatal("unchanged theme was reconstructed")
+	}
+	language = "unknown-language"
+	tt.Frame()
+	if s.view.Buffer.Language() != nil || s.SelectedSource() != "package" {
+		t.Fatal("unknown language guessed a lexer or changed selection")
+	}
+	language, dark = "tsx", true
+	tt.Frame()
+	if s.view.Buffer != buffer || s.view.Buffer.Language() != editor.LanguageNamed("typescript") || s.view.Theme.Background != Colors(true).Inset || s.view.Theme == firstTheme {
+		t.Fatal("language/theme change replaced code or failed to update palette")
+	}
+}
+
+func TestCodeBlockNarrowToolbarAndNativeFind(t *testing.T) {
+	for _, width := range []int{240, 280, 390, 720} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			var s CodeBlockState
+			title := "a-very-long-original-file-name-that-does-not-fit.tsx"
+			tt := ui.NewTester(func(c *ui.Context) {
+				CodeBlock(c, &s, "const a = 1;\nreturn a;\nreturn a + 1;\n", CodeBlockOptions{Title: title, Language: "typescript", Height: 220, Copy: true, Collapsible: true, Controls: true})
+			}, width, 320)
+			for _, label := range []string{"查找代码", "自动换行", "显示行号", "复制原文", "收起代码"} {
+				a, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok || a.Bounds.W != 24 || a.Bounds.H != 24 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) {
+					t.Fatalf("unreachable toolbar action %q: %+v", label, a)
+				}
+			}
+			tt.Click("查找代码")
+			query, ok := tt.Find("查找内容")
+			if !ok || query.W < 20 || query.H != 28 || query.X < 0 || query.X+query.W > float32(width) {
+				t.Fatalf("native find field exceeds code width: %+v", query)
+			}
+			saveCodeBlockRender(t, tt, fmt.Sprintf("find-%d", width))
+			tt.Type("return")
+			if count, _ := s.view.FindMatches(); count != 2 {
+				t.Fatalf("native query did not find both matches: %d", count)
+			}
+			saveCodeBlockRender(t, tt, fmt.Sprintf("find-results-%d", width))
+			tt.Click("下一个匹配")
+			if s.SelectedSource() != "return" {
+				t.Fatal("native match navigation did not select original text")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if _, open := tt.Find("查找内容"); open {
+				t.Fatal("Escape did not close native find")
+			}
+		})
+	}
+}
+
+func BenchmarkCodeBlockReading(b *testing.B) {
+	for _, lines := range []int{100, 10000} {
+		b.Run(fmt.Sprint(lines), func(b *testing.B) {
+			var s CodeBlockState
+			source := strings.Repeat("const value = 42; // original code\n", lines)
+			tt := ui.NewTester(func(c *ui.Context) {
+				CodeBlock(c, &s, source, CodeBlockOptions{Language: "typescript", Height: 260, Copy: true})
+			}, 600, 340)
+			tt.Frame()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func saveCodeBlockRender(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	if dir := os.Getenv("MILA_CODE_BLOCK_EVIDENCE"); dir != "" {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = png.Encode(f, tt.Image())
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+func TestCodeBlockPaletteContrast(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		theme := CodeTheme(Theme(dark))
+		for kind, style := range theme.Tokens {
+			if style.Color.A == 255 && codeBlockTestContrast(style.Color, theme.Background) < 4.5 {
+				t.Errorf("dark=%t token=%d contrast=%v", dark, kind, codeBlockTestContrast(style.Color, theme.Background))
+			}
+		}
+	}
+}
+
+func codeBlockTestContrast(a, b ui.Color) float64 {
+	x, y := tagRelativeLuminance(a), tagRelativeLuminance(b)
+	return (max(x, y) + .05) / (min(x, y) + .05)
+}
+
+func TestCodeBlockExplicitRevealAfterSnapshot(t *testing.T) {
+	var s CodeBlockState
+	source := strings.Repeat("// original\n", 500)
+	tt := ui.NewTester(func(c *ui.Context) { CodeBlock(c, &s, source, CodeBlockOptions{Height: 160}) }, 400, 250)
+	s.Select(0, 10)
+	tt.Frame()
+	source += "// appended\n"
+	s.SetSource(source)
+	s.ScrollTo(450)
+	tt.Frame()
+	if s.view.ScrollY() < 1000 {
+		t.Fatal("snapshot restoration overrode explicit reveal")
+	}
+	source += "// another\n"
+	s.SetSource(source)
+	s.Select(0, 5)
+	tt.Frame()
+	if s.view.ScrollY() > 100 {
+		t.Fatal("snapshot restoration overrode explicit selection")
+	}
+}

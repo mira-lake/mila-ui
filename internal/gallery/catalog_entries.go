@@ -277,4 +277,13 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("FileTree-07", "Compact File Tree", fileTreeCatalogEntry(6)),
 	catalogIdentity("FileTree-08", "Large File Tree", fileTreeCatalogEntry(7)),
 	catalogIdentity("FileTree-09", "Explorer File Tree", fileTreeCatalogEntry(8)),
+	catalogIdentity("CodeBlock-01", "Basic Code Block", codeBlockCatalogEntry(0)),
+	catalogIdentity("CodeBlock-02", "Numbered Code Block", codeBlockCatalogEntry(1)),
+	catalogIdentity("CodeBlock-03", "Wrapping Code Block", codeBlockCatalogEntry(2)),
+	catalogIdentity("CodeBlock-04", "Collapsible Code Block", codeBlockCatalogEntry(3)),
+	catalogIdentity("CodeBlock-05", "Code Block Languages", codeBlockCatalogEntry(4)),
+	catalogIdentity("CodeBlock-06", "Code Block Toolbar", codeBlockCatalogEntry(5)),
+	catalogIdentity("CodeBlock-07", "Highlighted Code Lines", codeBlockCatalogEntry(6)),
+	catalogIdentity("CodeBlock-08", "Updating Code Block", codeBlockCatalogEntry(7)),
+	catalogIdentity("CodeBlock-09", "Large Code Block", codeBlockCatalogEntry(8)),
 }

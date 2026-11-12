@@ -3,6 +3,10 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/code-block.md": `// Retain state per original object and window.
+state := mila.CodeBlockState{LineNumbers: true}
+// In View, with a stable key:
+mila.CodeBlock(c, &state, source, mila.CodeBlockOptions{Language: "go", Copy: true})`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
 mila.NotificationViewport(c, &notices)
 // In the corresponding UI event:

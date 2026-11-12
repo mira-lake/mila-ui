@@ -101,6 +101,7 @@ type State struct {
 	Breadcrumbs              breadcrumbFamily
 	Tags                     tagFamily
 	FileTrees                fileTreeFamily
+	CodeBlocks               codeBlockFamily
 	Badges                   badgeFamily
 	NoticeFamily             notificationFamily
 	Links                    linkFamily

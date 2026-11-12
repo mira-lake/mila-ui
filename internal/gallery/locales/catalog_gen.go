@@ -9389,3 +9389,271 @@ func FileTreeRefreshed() string { return In(i18n.Locale()).FileTreeRefreshed() }
 func (msgs Messages) FileTreeRefreshed() string {
 	return Catalog.Format(msgs.locale, "fileTreeRefreshed", nil)
 }
+
+// CatalogCodeBlockBasicName returns a localized message.
+func CatalogCodeBlockBasicName() string { return In(i18n.Locale()).CatalogCodeBlockBasicName() }
+
+// CatalogCodeBlockBasicName returns a localized message.
+func (msgs Messages) CatalogCodeBlockBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_basic_name", nil)
+}
+
+// CatalogCodeBlockBasicPurpose returns a localized message.
+func CatalogCodeBlockBasicPurpose() string { return In(i18n.Locale()).CatalogCodeBlockBasicPurpose() }
+
+// CatalogCodeBlockBasicPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_basic_purpose", nil)
+}
+
+// CatalogCodeBlockNumbersName returns a localized message.
+func CatalogCodeBlockNumbersName() string { return In(i18n.Locale()).CatalogCodeBlockNumbersName() }
+
+// CatalogCodeBlockNumbersName returns a localized message.
+func (msgs Messages) CatalogCodeBlockNumbersName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_numbers_name", nil)
+}
+
+// CatalogCodeBlockNumbersPurpose returns a localized message.
+func CatalogCodeBlockNumbersPurpose() string {
+	return In(i18n.Locale()).CatalogCodeBlockNumbersPurpose()
+}
+
+// CatalogCodeBlockNumbersPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockNumbersPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_numbers_purpose", nil)
+}
+
+// CatalogCodeBlockWrapName returns a localized message.
+func CatalogCodeBlockWrapName() string { return In(i18n.Locale()).CatalogCodeBlockWrapName() }
+
+// CatalogCodeBlockWrapName returns a localized message.
+func (msgs Messages) CatalogCodeBlockWrapName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_wrap_name", nil)
+}
+
+// CatalogCodeBlockWrapPurpose returns a localized message.
+func CatalogCodeBlockWrapPurpose() string { return In(i18n.Locale()).CatalogCodeBlockWrapPurpose() }
+
+// CatalogCodeBlockWrapPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockWrapPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_wrap_purpose", nil)
+}
+
+// CatalogCodeBlockCollapseName returns a localized message.
+func CatalogCodeBlockCollapseName() string { return In(i18n.Locale()).CatalogCodeBlockCollapseName() }
+
+// CatalogCodeBlockCollapseName returns a localized message.
+func (msgs Messages) CatalogCodeBlockCollapseName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_collapse_name", nil)
+}
+
+// CatalogCodeBlockCollapsePurpose returns a localized message.
+func CatalogCodeBlockCollapsePurpose() string {
+	return In(i18n.Locale()).CatalogCodeBlockCollapsePurpose()
+}
+
+// CatalogCodeBlockCollapsePurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockCollapsePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_collapse_purpose", nil)
+}
+
+// CatalogCodeBlockLanguagesName returns a localized message.
+func CatalogCodeBlockLanguagesName() string { return In(i18n.Locale()).CatalogCodeBlockLanguagesName() }
+
+// CatalogCodeBlockLanguagesName returns a localized message.
+func (msgs Messages) CatalogCodeBlockLanguagesName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_languages_name", nil)
+}
+
+// CatalogCodeBlockLanguagesPurpose returns a localized message.
+func CatalogCodeBlockLanguagesPurpose() string {
+	return In(i18n.Locale()).CatalogCodeBlockLanguagesPurpose()
+}
+
+// CatalogCodeBlockLanguagesPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockLanguagesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_languages_purpose", nil)
+}
+
+// CatalogCodeBlockToolbarName returns a localized message.
+func CatalogCodeBlockToolbarName() string { return In(i18n.Locale()).CatalogCodeBlockToolbarName() }
+
+// CatalogCodeBlockToolbarName returns a localized message.
+func (msgs Messages) CatalogCodeBlockToolbarName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_toolbar_name", nil)
+}
+
+// CatalogCodeBlockToolbarPurpose returns a localized message.
+func CatalogCodeBlockToolbarPurpose() string {
+	return In(i18n.Locale()).CatalogCodeBlockToolbarPurpose()
+}
+
+// CatalogCodeBlockToolbarPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockToolbarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_toolbar_purpose", nil)
+}
+
+// CatalogCodeBlockHighlightName returns a localized message.
+func CatalogCodeBlockHighlightName() string { return In(i18n.Locale()).CatalogCodeBlockHighlightName() }
+
+// CatalogCodeBlockHighlightName returns a localized message.
+func (msgs Messages) CatalogCodeBlockHighlightName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_highlight_name", nil)
+}
+
+// CatalogCodeBlockHighlightPurpose returns a localized message.
+func CatalogCodeBlockHighlightPurpose() string {
+	return In(i18n.Locale()).CatalogCodeBlockHighlightPurpose()
+}
+
+// CatalogCodeBlockHighlightPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockHighlightPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_highlight_purpose", nil)
+}
+
+// CatalogCodeBlockUpdatesName returns a localized message.
+func CatalogCodeBlockUpdatesName() string { return In(i18n.Locale()).CatalogCodeBlockUpdatesName() }
+
+// CatalogCodeBlockUpdatesName returns a localized message.
+func (msgs Messages) CatalogCodeBlockUpdatesName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_updates_name", nil)
+}
+
+// CatalogCodeBlockUpdatesPurpose returns a localized message.
+func CatalogCodeBlockUpdatesPurpose() string {
+	return In(i18n.Locale()).CatalogCodeBlockUpdatesPurpose()
+}
+
+// CatalogCodeBlockUpdatesPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockUpdatesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_updates_purpose", nil)
+}
+
+// CatalogCodeBlockLargeName returns a localized message.
+func CatalogCodeBlockLargeName() string { return In(i18n.Locale()).CatalogCodeBlockLargeName() }
+
+// CatalogCodeBlockLargeName returns a localized message.
+func (msgs Messages) CatalogCodeBlockLargeName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_large_name", nil)
+}
+
+// CatalogCodeBlockLargePurpose returns a localized message.
+func CatalogCodeBlockLargePurpose() string { return In(i18n.Locale()).CatalogCodeBlockLargePurpose() }
+
+// CatalogCodeBlockLargePurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockLargePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_large_purpose", nil)
+}
+
+// CodeBlockUsage returns a localized message.
+func CodeBlockUsage() string { return In(i18n.Locale()).CodeBlockUsage() }
+
+// CodeBlockUsage returns a localized message.
+func (msgs Messages) CodeBlockUsage() string {
+	return Catalog.Format(msgs.locale, "codeBlockUsage", nil)
+}
+
+// CodeBlockWrap returns a localized message.
+func CodeBlockWrap() string { return In(i18n.Locale()).CodeBlockWrap() }
+
+// CodeBlockWrap returns a localized message.
+func (msgs Messages) CodeBlockWrap() string {
+	return Catalog.Format(msgs.locale, "codeBlockWrap", nil)
+}
+
+// CodeBlockNumbers returns a localized message.
+func CodeBlockNumbers() string { return In(i18n.Locale()).CodeBlockNumbers() }
+
+// CodeBlockNumbers returns a localized message.
+func (msgs Messages) CodeBlockNumbers() string {
+	return Catalog.Format(msgs.locale, "codeBlockNumbers", nil)
+}
+
+// CodeBlockHighlight returns a localized message.
+func CodeBlockHighlight() string { return In(i18n.Locale()).CodeBlockHighlight() }
+
+// CodeBlockHighlight returns a localized message.
+func (msgs Messages) CodeBlockHighlight() string {
+	return Catalog.Format(msgs.locale, "codeBlockHighlight", nil)
+}
+
+// CodeBlockUnknown returns a localized message.
+func CodeBlockUnknown() string { return In(i18n.Locale()).CodeBlockUnknown() }
+
+// CodeBlockUnknown returns a localized message.
+func (msgs Messages) CodeBlockUnknown() string {
+	return Catalog.Format(msgs.locale, "codeBlockUnknown", nil)
+}
+
+// CodeBlockPlain returns a localized message.
+func CodeBlockPlain() string { return In(i18n.Locale()).CodeBlockPlain() }
+
+// CodeBlockPlain returns a localized message.
+func (msgs Messages) CodeBlockPlain() string {
+	return Catalog.Format(msgs.locale, "codeBlockPlain", nil)
+}
+
+// CodeBlockLanguage returns a localized message.
+func CodeBlockLanguage() string { return In(i18n.Locale()).CodeBlockLanguage() }
+
+// CodeBlockLanguage returns a localized message.
+func (msgs Messages) CodeBlockLanguage() string {
+	return Catalog.Format(msgs.locale, "codeBlockLanguage", nil)
+}
+
+// CodeBlockAppend returns a localized message.
+func CodeBlockAppend() string { return In(i18n.Locale()).CodeBlockAppend() }
+
+// CodeBlockAppend returns a localized message.
+func (msgs Messages) CodeBlockAppend() string {
+	return Catalog.Format(msgs.locale, "codeBlockAppend", nil)
+}
+
+// CodeBlockReset returns a localized message.
+func CodeBlockReset() string { return In(i18n.Locale()).CodeBlockReset() }
+
+// CodeBlockReset returns a localized message.
+func (msgs Messages) CodeBlockReset() string {
+	return Catalog.Format(msgs.locale, "codeBlockReset", nil)
+}
+
+// CodeBlockLastLine returns a localized message.
+func CodeBlockLastLine() string { return In(i18n.Locale()).CodeBlockLastLine() }
+
+// CodeBlockLastLine returns a localized message.
+func (msgs Messages) CodeBlockLastLine() string {
+	return Catalog.Format(msgs.locale, "codeBlockLastLine", nil)
+}
+
+// CodeBlockCopyName returns a localized message.
+func CodeBlockCopyName() string { return In(i18n.Locale()).CodeBlockCopyName() }
+
+// CodeBlockCopyName returns a localized message.
+func (msgs Messages) CodeBlockCopyName() string {
+	return Catalog.Format(msgs.locale, "codeBlockCopyName", nil)
+}
+
+// CodeBlockPlainFallback returns a localized message.
+func CodeBlockPlainFallback() string { return In(i18n.Locale()).CodeBlockPlainFallback() }
+
+// CodeBlockPlainFallback returns a localized message.
+func (msgs Messages) CodeBlockPlainFallback() string {
+	return Catalog.Format(msgs.locale, "codeBlockPlainFallback", nil)
+}
+
+// CodeBlockContractTitle returns a localized message.
+func CodeBlockContractTitle() string { return In(i18n.Locale()).CodeBlockContractTitle() }
+
+// CodeBlockContractTitle returns a localized message.
+func (msgs Messages) CodeBlockContractTitle() string {
+	return Catalog.Format(msgs.locale, "codeBlockContractTitle", nil)
+}
+
+// CodeBlockContract returns a localized message.
+func CodeBlockContract() string { return In(i18n.Locale()).CodeBlockContract() }
+
+// CodeBlockContract returns a localized message.
+func (msgs Messages) CodeBlockContract() string {
+	return Catalog.Format(msgs.locale, "codeBlockContract", nil)
+}
