@@ -24,6 +24,8 @@ const (
 	WorkingRaster
 	// WorkingOrb keeps a circular silhouette around flowing pearl-like folds.
 	WorkingOrb
+	// WorkingParticles is the sparse point-cloud alternative for compact bars.
+	WorkingParticles
 )
 
 // WorkingActivityOptions supplies the host's actual activity and visual choice.
@@ -32,16 +34,19 @@ type WorkingActivityOptions struct {
 	Variant      WorkingActivityVariant
 	Active       bool
 	ReduceMotion bool
-	// OrbPhase affects only WorkingOrb; Active independently gates motion.
+	// OrbPhase affects the two orb variants; Active independently gates motion.
 	OrbPhase WorkingOrbPhase
 }
 
-// WorkingActivity draws a 28-DIP-wide decorative mark: 28 DIP high for the orb
+// WorkingActivity draws a 28-DIP-wide decorative mark: 28 DIP high for the orbs
 // and 20 for the other variants. Provide an adjacent truthful status label.
 // Animation runs only during visible painting;
 // no timer, view rebuild, task execution or progress measurement is started.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	active := o.Active && c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+	if o.Variant == WorkingParticles {
+		return ParticleOrb(c, ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: active, ReduceMotion: o.ReduceMotion})
+	}
 	color := Colors(c.Theme().Dark).Brand
 	if o.Variant == WorkingCodex {
 		color = c.Theme().Accent.Mix(c.Theme().Text, .65)

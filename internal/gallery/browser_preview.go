@@ -91,6 +91,12 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	}
 	if index := workingIndex(e.ID); index >= 0 {
+		if index == 10 {
+			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+				mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: 72, Phase: mila.OrbResting})
+			})
+			return
+		}
 		renderWorkingBar(c, index, &s.WorkingBars.Previews[index])
 		return
 	}

@@ -171,3 +171,34 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 		t.Fatal("static material control mutated the dynamic form")
 	}
 }
+
+func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
+	for _, index := range []int{9, 10} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + workingIDs[index])
+		tt := ui.NewTester(s.View, 1280, 1000)
+		button, ok := tt.AccessByRole(ui.RoleButton, workCopy("zh-Hans", "Thinking"))
+		if !ok {
+			t.Fatal("missing particle phase control")
+		}
+		tt.ClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+		d := &s.WorkingBars.Forms[index]
+		if d.Mode != 1 || !strings.Contains(d.source(index, "zh-Hans"), "mila.OrbThinking") {
+			t.Fatal("particle phase and usage diverged")
+		}
+		tt.Advance(time.Second)
+		if index == 9 {
+			if d.Tick != 1 {
+				t.Fatal("compact thinking state stopped host readings")
+			}
+			mustClick(t, tt, "详情")
+			if !tt.HasText("85.000 s") {
+				t.Fatal("particle bar lost original readings")
+			}
+		} else if d.Tick != 0 || s.WorkingBars.Forms[9].Tick != 0 {
+			t.Fatal("large orb started an unrelated observation clock")
+		}
+		s.Close()
+	}
+}

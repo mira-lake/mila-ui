@@ -168,7 +168,7 @@ type WorkingBarOptions struct {
 	AnimateActivity bool
 	Activity        WorkingActivityVariant
 	ReduceMotion    bool
-	// OrbPhase affects only WorkingOrb and does not infer the host status.
+	// OrbPhase affects the two orb variants and does not infer the host status.
 	OrbPhase WorkingOrbPhase
 }
 
@@ -186,8 +186,8 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 			return
 		}
 		sweep := o.AnimateActivity && c.WindowActive() && !o.Snapshot.Terminal && !o.ReduceMotion && !c.Preferences().ReduceMotion
-		// Both circular presentations concentrate motion inside their marker.
-		accentMotion := sweep && o.Activity != WorkingCodex && o.Activity != WorkingOrb
+		// Circular presentations concentrate motion inside their marker.
+		accentMotion := sweep && o.Activity != WorkingCodex && o.Activity != WorkingOrb && o.Activity != WorkingParticles
 		root.Padding(0, 9).Radius(8).Background(c.Theme().Surface).Border(1, c.Theme().Border)
 		if accentMotion {
 			color := Colors(c.Theme().Dark).Brand

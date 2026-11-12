@@ -110,7 +110,7 @@ func TestWorkingOrbGalleryNativeEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			for _, code := range []string{"Working-08", "Working-09"} {
+			for _, code := range []string{"Working-08", "Working-09", "Working-10", "Working-11"} {
 				s.RestoreBrowserLocation("#components/" + code)
 				tt := ui.NewTester(s.View, width, 1000)
 				tt.Advance(600 * time.Millisecond)

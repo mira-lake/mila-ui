@@ -10043,3 +10043,59 @@ func WorkingResting() string { return In(i18n.Locale()).WorkingResting() }
 func (msgs Messages) WorkingResting() string {
 	return Catalog.Format(msgs.locale, "workingResting", nil)
 }
+
+// WorkingTitle9 returns a localized message.
+func WorkingTitle9() string { return In(i18n.Locale()).WorkingTitle9() }
+
+// WorkingTitle9 returns a localized message.
+func (msgs Messages) WorkingTitle9() string {
+	return Catalog.Format(msgs.locale, "workingTitle9", nil)
+}
+
+// WorkingPurpose9 returns a localized message.
+func WorkingPurpose9() string { return In(i18n.Locale()).WorkingPurpose9() }
+
+// WorkingPurpose9 returns a localized message.
+func (msgs Messages) WorkingPurpose9() string {
+	return Catalog.Format(msgs.locale, "workingPurpose9", nil)
+}
+
+// WorkingDescription9 returns a localized message.
+func WorkingDescription9() string { return In(i18n.Locale()).WorkingDescription9() }
+
+// WorkingDescription9 returns a localized message.
+func (msgs Messages) WorkingDescription9() string {
+	return Catalog.Format(msgs.locale, "workingDescription9", nil)
+}
+
+// WorkingTitle10 returns a localized message.
+func WorkingTitle10() string { return In(i18n.Locale()).WorkingTitle10() }
+
+// WorkingTitle10 returns a localized message.
+func (msgs Messages) WorkingTitle10() string {
+	return Catalog.Format(msgs.locale, "workingTitle10", nil)
+}
+
+// WorkingPurpose10 returns a localized message.
+func WorkingPurpose10() string { return In(i18n.Locale()).WorkingPurpose10() }
+
+// WorkingPurpose10 returns a localized message.
+func (msgs Messages) WorkingPurpose10() string {
+	return Catalog.Format(msgs.locale, "workingPurpose10", nil)
+}
+
+// WorkingDescription10 returns a localized message.
+func WorkingDescription10() string { return In(i18n.Locale()).WorkingDescription10() }
+
+// WorkingDescription10 returns a localized message.
+func (msgs Messages) WorkingDescription10() string {
+	return Catalog.Format(msgs.locale, "workingDescription10", nil)
+}
+
+// WorkingParticleContract returns a localized message.
+func WorkingParticleContract() string { return In(i18n.Locale()).WorkingParticleContract() }
+
+// WorkingParticleContract returns a localized message.
+func (msgs Messages) WorkingParticleContract() string {
+	return Catalog.Format(msgs.locale, "workingParticleContract", nil)
+}

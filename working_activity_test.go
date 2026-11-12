@@ -11,7 +11,7 @@ import (
 )
 
 func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
-	for variant := mila.WorkingCodex; variant <= mila.WorkingOrb; variant++ {
+	for variant := mila.WorkingCodex; variant <= mila.WorkingParticles; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
 			o := mila.WorkingActivityOptions{Variant: variant, Active: true}
 			builds, hidden := 0, false
@@ -21,7 +21,7 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				ui.Column(c).Fill().Padding(8).Hidden(hidden).Children(func() { mila.WorkingActivity(c, o) })
 			}, 80, 50)
 			region := ui.Rect{X: 8, Y: 8, W: 28, H: 20}
-			if variant == mila.WorkingOrb {
+			if variant == mila.WorkingOrb || variant == mila.WorkingParticles {
 				region.H = 28
 			}
 			before := encodeSubImage(t, tt.Image(), region)

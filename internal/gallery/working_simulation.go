@@ -16,7 +16,7 @@ func (s *State) advanceWorkingSimulation(c *ui.Context) {
 		index = workingIndex(catalogEntry(s.Page).ID)
 	}
 	module := s.Mode == "module" && s.Browser.Module == browserModuleKey("场景组合", "工作状态条")
-	for _, i := range []int{4, 5, 7} {
+	for _, i := range []int{4, 5, 7, 9} {
 		for _, slot := range []struct {
 			demo  *workingBarDemo
 			shown bool
@@ -25,7 +25,7 @@ func (s *State) advanceWorkingSimulation(c *ui.Context) {
 			{&s.WorkingBars.Modules[i], module},
 		} {
 			d := slot.demo
-			active := visible && slot.shown && !d.Paused && (i != 5 || d.Mode == 0) && (i != 7 || d.orbMode(i) < 2)
+			active := visible && slot.shown && !d.Paused && (i != 5 || d.Mode == 0) && (i < 7 || d.orbMode(i) < 2)
 			if wait := d.advanceSimulation(c.Now(), active); wait > 0 {
 				c.After(wait)
 			}
