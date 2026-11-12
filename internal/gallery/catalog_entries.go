@@ -286,4 +286,9 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("LineChart-04", "Step Line Chart", lineChartCatalogEntry(3)),
 	catalogIdentity("LineChart-05", "Threshold Line Chart", lineChartCatalogEntry(4)),
 	catalogIdentity("LineChart-06", "Live Line Chart", lineChartCatalogEntry(5)),
+	catalogIdentity("AreaChart-01", "Basic Area Chart", areaChartCatalogEntry(0)),
+	catalogIdentity("AreaChart-02", "Gradient Area Chart", areaChartCatalogEntry(1)),
+	catalogIdentity("AreaChart-03", "Overlaid Area Chart", areaChartCatalogEntry(2)),
+	catalogIdentity("AreaChart-04", "Stacked Area Chart", areaChartCatalogEntry(3)),
+	catalogIdentity("AreaChart-05", "Normalized Area Chart", areaChartCatalogEntry(4)),
 }

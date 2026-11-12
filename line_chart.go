@@ -36,6 +36,10 @@ type LineChartOptions struct {
 // LineChart composes MyGo Plot, Line, Select and native legend buttons. The
 // caller retains state; the component performs no I/O or periodic data sampling.
 func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element {
+	return trendChart(c, s, o, nil)
+}
+
+func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOptions *AreaChartOptions) ui.Element {
 	if !s.ready {
 		s.selected, s.ready = -1, true
 	}
@@ -93,6 +97,15 @@ func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element 
 			ui.Text(c, o.Unit).FontSize(FontCaption).TextColor(t.TextMuted)
 		}
 		xs, y, ticks := s.lineGeometry(o)
+		var areaGeometry *areaChartGeometry
+		if areaOptions != nil {
+			areaGeometry = s.areaGeometry(areaOptions.Mode)
+			if !areaGeometry.valid {
+				ui.Text(c, componentText(c, "areaInvalidData", nil)).TextColor(t.Danger).Height(o.Height)
+				return
+			}
+			y, ticks = areaGeometry.scale(s, *areaOptions)
+		}
 		xTicks := lineXTicks(s.data.Points, xs)
 		label := func(_ chart.Side, tick chart.Tick) {
 			ui.Text(c, tick.Label).NoWrap().FontSize(11).TextColor(t.TextMuted)
@@ -101,14 +114,19 @@ func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element 
 		chart.Plot(c, chart.Axes{Left: ticks, Bottom: xTicks, Label: label}, func(area ui.Element) {
 			area.Key("line-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
 			if !o.Disabled {
-				chart.Select(c, area, &s.selected, xs, func(i int) string { return s.lineReading(c, i, format, o.Unit) })
+				chart.Select(c, area, &s.selected, xs, func(i int) string {
+					if areaGeometry != nil {
+						return areaReading(c, s, areaGeometry, i, format, o.Unit)
+					}
+					return s.lineReading(c, i, format, o.Unit)
+				})
 			}
 			if o.OnActivate != nil && !o.Disabled && s.SelectedID() != "" && (area.Clicked() || area.Shortcut(0, ui.KeyEnter)) {
 				activated = s.SelectedID()
 			}
 			paint := ui.Local(area, "mila.line.paint", func() lineChartPaint { return lineChartPaint{} })
 			reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-			paint.prepare(c.Now(), s, xs, y, reduced)
+			paint.prepare(c.Now(), s, xs, y, reduced, areaGeometry)
 			for k, series := range s.data.Series {
 				paint.series[k].color, paint.series[k].hidden = s.lineColor(t, series), s.hidden[series.ID]
 			}
@@ -131,7 +149,7 @@ func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element 
 							p.Line(xx, yy, min(xx+5, r.X+r.W), yy, 1, color)
 						}
 					}
-					paint.draw(p, r, o, highlighted, selected, reduced, t)
+					paint.draw(p, r, o, areaOptions, highlighted, selected, reduced, t)
 				})
 			})
 			for i, threshold := range o.Thresholds {
@@ -153,7 +171,7 @@ func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element 
 				chart.Anchor(c, x, .96, ui.Center, ui.Start, func() {
 					ui.Column(c).Width(width).Padding(10).Gap(6).Radius(6).Background(t.Surface).Border(1, t.Border).Shadow(0, 2, 8, 0, t.Text.Alpha(.08)).Children(func() {
 						ui.Text(c, s.data.Points[s.selected].Label).FontSize(FontCaption).FontWeight(600)
-						for _, series := range s.data.Series {
+						for k, series := range s.data.Series {
 							if s.hidden[series.ID] {
 								continue
 							}
@@ -161,7 +179,17 @@ func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element 
 							if v := series.Values[s.selected]; !math.IsNaN(v) {
 								value = format(v)
 							}
+							if areaGeometry != nil {
+								value = areaValue(c, s, areaGeometry, k, s.selected, format)
+							}
 							ui.Text(c, series.Label+"  "+value).FontSize(FontCaption).TextColor(s.lineColor(t, series)).FontFeatures("tnum")
+						}
+						if areaGeometry != nil && areaGeometry.mode != AreaOverlay {
+							value := componentText(c, "lineMissing", nil)
+							if areaGeometry.complete[s.selected] {
+								value = format(areaGeometry.total[s.selected])
+							}
+							ui.Text(c, componentText(c, "areaTotal", nil)+"  "+value).FontSize(FontCaption).FontWeight(600).FontFeatures("tnum")
 						}
 					})
 				}).IgnoreInput(true).ZIndex(2)
@@ -170,6 +198,9 @@ func LineChart(c *ui.Context, s *LineChartState, o LineChartOptions) ui.Element 
 		}).Height(o.Height).FillWidth().MinWidth(0).Padding(8, 28, 12, 8).GapX(10).GapY(12)
 		// A stable footer keeps selection and tooltip size out of plot layout.
 		footer := "lineInspectHelp"
+		if areaOptions != nil && areaOptions.Mode == AreaNormalized {
+			footer = "areaNormalizedHelp"
+		}
 		visible, known := false, false
 		for _, series := range s.data.Series {
 			if s.hidden[series.ID] {

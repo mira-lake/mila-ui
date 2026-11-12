@@ -189,5 +189,9 @@
   "lineLegendHelp": "Hover to highlight; press to show or hide this series",
   "lineInspectHelp": "Hover to inspect; Tab then arrows, Home/End; Esc clears",
   "lineAllHidden": "All series are hidden. Use the legend to restore them.",
-  "lineAllMissing": "All observations in this range are missing."
+  "lineAllMissing": "All observations in this range are missing.",
+  "areaTotal": "Total",
+  "areaShareUnknown": "Share unknown",
+  "areaInvalidData": "Cannot stack these values; percentage composition requires nonnegative values.",
+  "areaNormalizedHelp": "Shares use visible series; missing components break the stack; zero totals have no share."
 }

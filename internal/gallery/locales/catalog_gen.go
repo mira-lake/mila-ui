@@ -10307,3 +10307,211 @@ func CatalogLineLivePurpose() string { return In(i18n.Locale()).CatalogLineLiveP
 func (msgs Messages) CatalogLineLivePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_line_live_purpose", nil)
 }
+
+// NavAreaChart returns a localized message.
+func NavAreaChart() string { return In(i18n.Locale()).NavAreaChart() }
+
+// NavAreaChart returns a localized message.
+func (msgs Messages) NavAreaChart() string {
+	return Catalog.Format(msgs.locale, "navAreaChart", nil)
+}
+
+// AreaUsage returns a localized message.
+func AreaUsage() string { return In(i18n.Locale()).AreaUsage() }
+
+// AreaUsage returns a localized message.
+func (msgs Messages) AreaUsage() string {
+	return Catalog.Format(msgs.locale, "areaUsage", nil)
+}
+
+// AreaChartLabel returns a localized message.
+func AreaChartLabel() string { return In(i18n.Locale()).AreaChartLabel() }
+
+// AreaChartLabel returns a localized message.
+func (msgs Messages) AreaChartLabel() string {
+	return Catalog.Format(msgs.locale, "areaChartLabel", nil)
+}
+
+// AreaZero returns a localized message.
+func AreaZero() string { return In(i18n.Locale()).AreaZero() }
+
+// AreaZero returns a localized message.
+func (msgs Messages) AreaZero() string {
+	return Catalog.Format(msgs.locale, "areaZero", nil)
+}
+
+// AreaNegative returns a localized message.
+func AreaNegative() string { return In(i18n.Locale()).AreaNegative() }
+
+// AreaNegative returns a localized message.
+func (msgs Messages) AreaNegative() string {
+	return Catalog.Format(msgs.locale, "areaNegative", nil)
+}
+
+// AreaContract returns a localized message.
+func AreaContract() string { return In(i18n.Locale()).AreaContract() }
+
+// AreaContract returns a localized message.
+func (msgs Messages) AreaContract() string {
+	return Catalog.Format(msgs.locale, "areaContract", nil)
+}
+
+// AreaTitle0 returns a localized message.
+func AreaTitle0() string { return In(i18n.Locale()).AreaTitle0() }
+
+// AreaTitle0 returns a localized message.
+func (msgs Messages) AreaTitle0() string {
+	return Catalog.Format(msgs.locale, "areaTitle0", nil)
+}
+
+// AreaPurpose0 returns a localized message.
+func AreaPurpose0() string { return In(i18n.Locale()).AreaPurpose0() }
+
+// AreaPurpose0 returns a localized message.
+func (msgs Messages) AreaPurpose0() string {
+	return Catalog.Format(msgs.locale, "areaPurpose0", nil)
+}
+
+// CatalogAreaBasicName returns a localized message.
+func CatalogAreaBasicName() string { return In(i18n.Locale()).CatalogAreaBasicName() }
+
+// CatalogAreaBasicName returns a localized message.
+func (msgs Messages) CatalogAreaBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_area_basic_name", nil)
+}
+
+// CatalogAreaBasicPurpose returns a localized message.
+func CatalogAreaBasicPurpose() string { return In(i18n.Locale()).CatalogAreaBasicPurpose() }
+
+// CatalogAreaBasicPurpose returns a localized message.
+func (msgs Messages) CatalogAreaBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_area_basic_purpose", nil)
+}
+
+// AreaTitle1 returns a localized message.
+func AreaTitle1() string { return In(i18n.Locale()).AreaTitle1() }
+
+// AreaTitle1 returns a localized message.
+func (msgs Messages) AreaTitle1() string {
+	return Catalog.Format(msgs.locale, "areaTitle1", nil)
+}
+
+// AreaPurpose1 returns a localized message.
+func AreaPurpose1() string { return In(i18n.Locale()).AreaPurpose1() }
+
+// AreaPurpose1 returns a localized message.
+func (msgs Messages) AreaPurpose1() string {
+	return Catalog.Format(msgs.locale, "areaPurpose1", nil)
+}
+
+// CatalogAreaGradientName returns a localized message.
+func CatalogAreaGradientName() string { return In(i18n.Locale()).CatalogAreaGradientName() }
+
+// CatalogAreaGradientName returns a localized message.
+func (msgs Messages) CatalogAreaGradientName() string {
+	return Catalog.Format(msgs.locale, "catalog_area_gradient_name", nil)
+}
+
+// CatalogAreaGradientPurpose returns a localized message.
+func CatalogAreaGradientPurpose() string { return In(i18n.Locale()).CatalogAreaGradientPurpose() }
+
+// CatalogAreaGradientPurpose returns a localized message.
+func (msgs Messages) CatalogAreaGradientPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_area_gradient_purpose", nil)
+}
+
+// AreaTitle2 returns a localized message.
+func AreaTitle2() string { return In(i18n.Locale()).AreaTitle2() }
+
+// AreaTitle2 returns a localized message.
+func (msgs Messages) AreaTitle2() string {
+	return Catalog.Format(msgs.locale, "areaTitle2", nil)
+}
+
+// AreaPurpose2 returns a localized message.
+func AreaPurpose2() string { return In(i18n.Locale()).AreaPurpose2() }
+
+// AreaPurpose2 returns a localized message.
+func (msgs Messages) AreaPurpose2() string {
+	return Catalog.Format(msgs.locale, "areaPurpose2", nil)
+}
+
+// CatalogAreaOverlayName returns a localized message.
+func CatalogAreaOverlayName() string { return In(i18n.Locale()).CatalogAreaOverlayName() }
+
+// CatalogAreaOverlayName returns a localized message.
+func (msgs Messages) CatalogAreaOverlayName() string {
+	return Catalog.Format(msgs.locale, "catalog_area_overlay_name", nil)
+}
+
+// CatalogAreaOverlayPurpose returns a localized message.
+func CatalogAreaOverlayPurpose() string { return In(i18n.Locale()).CatalogAreaOverlayPurpose() }
+
+// CatalogAreaOverlayPurpose returns a localized message.
+func (msgs Messages) CatalogAreaOverlayPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_area_overlay_purpose", nil)
+}
+
+// AreaTitle3 returns a localized message.
+func AreaTitle3() string { return In(i18n.Locale()).AreaTitle3() }
+
+// AreaTitle3 returns a localized message.
+func (msgs Messages) AreaTitle3() string {
+	return Catalog.Format(msgs.locale, "areaTitle3", nil)
+}
+
+// AreaPurpose3 returns a localized message.
+func AreaPurpose3() string { return In(i18n.Locale()).AreaPurpose3() }
+
+// AreaPurpose3 returns a localized message.
+func (msgs Messages) AreaPurpose3() string {
+	return Catalog.Format(msgs.locale, "areaPurpose3", nil)
+}
+
+// CatalogAreaStackedName returns a localized message.
+func CatalogAreaStackedName() string { return In(i18n.Locale()).CatalogAreaStackedName() }
+
+// CatalogAreaStackedName returns a localized message.
+func (msgs Messages) CatalogAreaStackedName() string {
+	return Catalog.Format(msgs.locale, "catalog_area_stacked_name", nil)
+}
+
+// CatalogAreaStackedPurpose returns a localized message.
+func CatalogAreaStackedPurpose() string { return In(i18n.Locale()).CatalogAreaStackedPurpose() }
+
+// CatalogAreaStackedPurpose returns a localized message.
+func (msgs Messages) CatalogAreaStackedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_area_stacked_purpose", nil)
+}
+
+// AreaTitle4 returns a localized message.
+func AreaTitle4() string { return In(i18n.Locale()).AreaTitle4() }
+
+// AreaTitle4 returns a localized message.
+func (msgs Messages) AreaTitle4() string {
+	return Catalog.Format(msgs.locale, "areaTitle4", nil)
+}
+
+// AreaPurpose4 returns a localized message.
+func AreaPurpose4() string { return In(i18n.Locale()).AreaPurpose4() }
+
+// AreaPurpose4 returns a localized message.
+func (msgs Messages) AreaPurpose4() string {
+	return Catalog.Format(msgs.locale, "areaPurpose4", nil)
+}
+
+// CatalogAreaNormalizedName returns a localized message.
+func CatalogAreaNormalizedName() string { return In(i18n.Locale()).CatalogAreaNormalizedName() }
+
+// CatalogAreaNormalizedName returns a localized message.
+func (msgs Messages) CatalogAreaNormalizedName() string {
+	return Catalog.Format(msgs.locale, "catalog_area_normalized_name", nil)
+}
+
+// CatalogAreaNormalizedPurpose returns a localized message.
+func CatalogAreaNormalizedPurpose() string { return In(i18n.Locale()).CatalogAreaNormalizedPurpose() }
+
+// CatalogAreaNormalizedPurpose returns a localized message.
+func (msgs Messages) CatalogAreaNormalizedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_area_normalized_purpose", nil)
+}

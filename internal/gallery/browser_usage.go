@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/area-chart.md":   `mila.AreaChart(c, &model.Chart, mila.AreaChartOptions{})`,
 	"docs/line-chart.md":   `mila.LineChart(c, &model.Chart, mila.LineChartOptions{Label: "Throughput"})`,
 	"docs/descriptions.md": `mila.Descriptions(c, mila.DescriptionsOptions{Items: []mila.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,
 	"docs/working-bar.md":  `mila.WorkingBar(c, mila.WorkingBarOptions{Visible: working, Status: status, Activity: mila.WorkingCodex, AnimateActivity: connected && active && working})`,

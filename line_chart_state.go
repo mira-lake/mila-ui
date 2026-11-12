@@ -32,13 +32,15 @@ type LineChartSnapshot struct {
 // inspection and legend visibility do not modify the host's data.
 // Use the zero value and update it on the UI thread.
 type LineChartState struct {
-	data      LineChartSnapshot
-	revision  uint64
-	selected  int
-	ready     bool
-	hidden    map[string]bool
-	colors    map[string]int
-	nextColor int
+	data       LineChartSnapshot
+	revision   uint64
+	selected   int
+	ready      bool
+	hidden     map[string]bool
+	colors     map[string]int
+	nextColor  int
+	visibility uint64
+	area       *areaChartGeometry
 }
 
 // Replace atomically accepts a complete snapshot. Invalid updates keep the last
@@ -88,6 +90,7 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 		}
 	}
 	s.revision++
+	s.area = nil
 	return nil
 }
 
@@ -117,6 +120,9 @@ func (s *LineChartState) Inspect(id string) bool {
 func (s *LineChartState) SetSeriesVisible(id string, visible bool) bool {
 	if _, ok := s.colors[id]; !ok {
 		return false
+	}
+	if s.hidden[id] != !visible {
+		s.visibility++
 	}
 	s.hidden[id] = !visible
 	return true
