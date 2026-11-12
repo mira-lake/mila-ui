@@ -3126,7 +3126,7 @@
  			s.wheel = nil
 --- a/ui/list.go
 +++ b/ui/list.go
-@@ -66,6 +66,18 @@
+@@ -66,6 +66,23 @@
  	// goes on from where it is as more comes, and the user scrolling stops
  	// it. It shows the end at once where the desktop asks for less motion.
  	FollowAnimation *Animation
@@ -3142,10 +3142,15 @@
 +	// so text from different rows does not bleed through. Native selection
 +	// and hover fills still take precedence.
 +	RowBackground Color
++	// SortColumnBackground fills the primary sort column in Table and
++	// OutlineTable, including its full header and cells. Transparent keeps
++	// the default appearance. Selected rows/cell blocks keep their native
++	// selection fill instead of this background.
++	SortColumnBackground Color
  	// Selected, when set, lets a click choose a row, as Up, Down, Home and
  	// End do while the list has the keyboard focus, and Page Up and Page
  	// Down on Linux and Windows: *Selected is the chosen row, -1 for none,
-@@ -206,12 +218,16 @@
+@@ -206,12 +223,16 @@
  	// left it, followWas as the frame before left it, and followBase the
  	// glide as it was at the start of followFrame: the layouts of a frame
  	// all start from them.
@@ -3168,7 +3173,7 @@
  	// wroteY is the offset the list set, to tell it from scrolling.
  	wroteY  float64
  	req     listRequest
-@@ -706,7 +722,7 @@
+@@ -706,7 +727,7 @@
  	if s.Key != nil {
  		key = s.Key(i)
  	}
@@ -3177,7 +3182,7 @@
  	w.listRow, w.rowIndex = true, i
  	if s.Label != nil {
  		w.Label(s.Label(i))
-@@ -1565,6 +1581,15 @@
+@@ -1565,6 +1586,15 @@
  		}
  	}
  	slices.SortFunc(f.rows, func(a, b listRow) int { return a.i - b.i })
@@ -3193,7 +3198,7 @@
  	var prev *node
  	link := func(ch *node) {
  		ch.next = nil
-@@ -1580,6 +1605,13 @@
+@@ -1580,6 +1610,13 @@
  		link(r.e)
  		r.e.x, r.e.y = e.contentX(), float32(r.y)
  		layoutBox(r.e, cw, float32(ht(r.i)))
@@ -3361,4 +3366,74 @@
 +			}
 +		})
 +	}
++}
+--- a/ui/table.go
++++ b/ui/table.go
+@@ -211,6 +211,12 @@
+ 			// Keyed by its column, a cell keeps its state as the columns
+ 			// move: a header being dragged keeps the press.
+ 			box := coreRow(c).Key(col.id()).Padding(t.Space(1.5), t.Space(2.5)).AlignItems(Center).Shrink(0).Clip().Role(role)
++			if s.SortColumnBackground.A != 0 {
++				if at, _ := s.sortPlace(col); at == 0 &&
++					(role == RoleColumnHeader || role == RoleCell && c.row != nil && !c.row.chosen) {
++					box.Background(s.SortColumnBackground)
++				}
++			}
+ 			if role == RoleCell && col.RowHeader {
+ 				box.Role(RoleRowHeader) // naming its row
+ 			}
+--- /dev/null
++++ b/ui/table_sort_background_test.go
+@@ -0,0 +1,52 @@
++package ui
++
++import "testing"
++
++func TestTableSortColumnBackground(t *testing.T) {
++	sort := SortOrder{Column: "name"}
++	selected := Selection[int]{}
++	selected.Add(1)
++	base, active := RGB(20, 20, 20), RGB(32, 32, 32)
++	state := ListState{Sort: &sort, Selection: &selected, RowBackground: base, SortColumnBackground: active}
++	headers := map[int]*node{}
++	cells := map[[2]int]*node{}
++	state.HeaderCell = func(e Element, col int) { headers[col] = e.node() }
++	tt := coreNewTester(func(c *context) {
++		coreTable(c, &state, []TableColumn{{ID: "name", Title: "Name", Width: 150, Sortable: true}, {ID: "score", Title: "Score", Width: 150, Sortable: true}}, 2, func(row, col int) {
++			cells[[2]int{row, col}] = c.parent
++			coreText(c, "value")
++		}).Fill()
++	}, 300, 200)
++	check := func(primary int) {
++		t.Helper()
++		for col := range 2 {
++			want := Transparent
++			if col == primary {
++				want = active
++			}
++			if headers[col].bg != want || cells[[2]int{0, col}].bg != want {
++				t.Fatalf("column %d: header=%v body=%v want=%v", col, headers[col].bg, cells[[2]int{0, col}].bg, want)
++			}
++			if cells[[2]int{1, col}].bg != Transparent {
++				t.Fatal("sort fill overrides selected row")
++			}
++		}
++	}
++	check(0)
++	sort.Column = "score"
++	tt.Frame()
++	check(1)
++	sort.Descending = true
++	tt.Frame()
++	check(1)
++	// The same column ID remains highlighted when native columns move.
++	state.Columns.Order = []string{"score", "name"}
++	tt.Frame()
++	check(1)
++	if cells[[2]int{0, 1}].Bounds().X >= cells[[2]int{0, 0}].Bounds().X {
++		t.Fatal("native column movement did not occur")
++	}
++	sort = SortOrder{}
++	tt.Frame()
++	check(-1)
 +}

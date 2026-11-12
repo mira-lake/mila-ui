@@ -139,13 +139,25 @@
       "kind": "sdk-derived",
       "path": "ui/list.go",
       "before": "e10dcfe58e256a43f181650c7d0094f0b01133bc4e5f4d0712c3aaecfc042f9a",
-      "after": "800a731bf66cd6d595dba664cf705bb4c4b76e5cf734d60ef9c887bfc9948d96"
+      "after": "031815ceecb0231f01201daddcc60998551523e178867ca7d51508a207324651"
     },
     {
       "kind": "sdk-derived",
       "path": "ui/row_reorder_motion_test.go",
       "before": null,
       "after": "56e7cc47fe16943e454ffdd4b0f0776fb6241341036661cbca1737fbab134488"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/table.go",
+      "before": "4972af7d1cd53d6b34fd4aed027d48ee0825d850adac0a634feff7b80af93b14",
+      "after": "c4ec267cda3707307409731075b8bcd97b77fed0b332e4505a062f73c1a7e4f9"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/table_sort_background_test.go",
+      "before": null,
+      "after": "cc2dd189d31c08a829e1dc0ff4814ebe4b006785dcced9413a82f859de9f99a6"
     }
   ]
 }

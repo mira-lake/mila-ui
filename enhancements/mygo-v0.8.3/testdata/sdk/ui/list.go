@@ -78,6 +78,11 @@ type ListState struct {
 	// so text from different rows does not bleed through. Native selection
 	// and hover fills still take precedence.
 	RowBackground Color
+	// SortColumnBackground fills the primary sort column in Table and
+	// OutlineTable, including its full header and cells. Transparent keeps
+	// the default appearance. Selected rows/cell blocks keep their native
+	// selection fill instead of this background.
+	SortColumnBackground Color
 	// Selected, when set, lets a click choose a row, as Up, Down, Home and
 	// End do while the list has the keyboard focus, and Page Up and Page
 	// Down on Linux and Windows: *Selected is the chosen row, -1 for none,

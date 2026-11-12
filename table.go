@@ -16,7 +16,7 @@ type TableOptions struct {
 // Set a bounded Height or Grow on the returned table in its host layout.
 func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o TableOptions) ui.Element {
 	SetRowMotion(state, o.ReduceMotion || c.Preferences().ReduceMotion)
-	setTableRowSurface(state, c.Theme().Background)
+	setTableSurfaces(state, c.Theme().Background, c.Theme().Surface)
 	return ui.Table(c, state, columns, count, cell).
 		FillWidth().MinWidth(0).FontSize(FontBody).
 		Background(c.Theme().Background).Border(1, c.Theme().Border).

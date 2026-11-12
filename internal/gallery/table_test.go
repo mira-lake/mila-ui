@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -158,4 +159,57 @@ func TestSortableTableMotionAndStop(t *testing.T) {
 		t.Fatal("reducing motion did not stop the row spring")
 	}
 	saveTableEvidence(t, tt, "table-motion-stopped.png")
+}
+
+func TestSortableTableActiveColumnSurface(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		d := newTableDemo()
+		d.Reduced = true
+		if !mila.SetRowMotion(&d.List, true) {
+			t.Skip("full-column appearance requires the enhanced SDK")
+		}
+		theme := mila.Theme(dark)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme)
+			ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
+		}, 1040, 440)
+		rgba := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+		check := func(active string, selected bool) {
+			t.Helper()
+			tt.Move(1030, 430)
+			row, ok := tt.Find(d.Rows[0].Name)
+			if !ok {
+				t.Fatal("missing row")
+			}
+			for _, name := range []string{"项目", "评分"} {
+				header, ok := tt.Find(name)
+				if !ok {
+					t.Fatal("missing header")
+				}
+				want := theme.Background
+				if name == active {
+					want = theme.Surface
+				}
+				image := tt.Image()
+				if got := image.RGBAAt(int(header.X+4), int(header.Y+header.H/2)); got != rgba(want) {
+					t.Fatalf("header %s background=%v want=%v", name, got, want)
+				}
+				if selected {
+					want = theme.Accent
+				}
+				if got := image.RGBAAt(int(header.X+4), int(row.Y+row.H/2)); got != rgba(want) {
+					t.Fatalf("body %s background=%v want=%v", name, got, want)
+				}
+			}
+		}
+		check("", false)
+		mustClick(t, tt, "评分")
+		check("评分", false)
+		saveTableEvidence(t, tt, map[bool]string{false: "table-sorted-column-light", true: "table-sorted-column-dark"}[dark]+".png")
+		mustClick(t, tt, "项目")
+		check("项目", false)
+		saveTableEvidence(t, tt, map[bool]string{false: "table-sorted-project-light", true: "table-sorted-project-dark"}[dark]+".png")
+		mustClick(t, tt, d.Rows[0].Name)
+		check("项目", true)
+	}
 }

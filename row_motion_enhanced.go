@@ -16,8 +16,9 @@ func setRowMotion(state *ui.ListState, reduced bool) bool {
 	return true
 }
 
-func setTableRowSurface(state *ui.ListState, surface ui.Color) {
+func setTableSurfaces(state *ui.ListState, surface, sorted ui.Color) {
 	if state != nil {
 		state.RowBackground = surface
+		state.SortColumnBackground = sorted
 	}
 }
