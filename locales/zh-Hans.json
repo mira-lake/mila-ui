@@ -281,5 +281,74 @@
   "metricsRequests": "本轮请求 · {count}",
   "metricsSpeedBasis": "速度依据",
   "metricsSettings": "显示项目",
-  "metricsDetails": "详情"
+  "metricsDetails": "详情",
+  "usageUnknown": "用量未知",
+  "usageUsed": "已使用",
+  "usageRemaining": "剩余 {amount}",
+  "usageOver": "超出额度 {amount} · 竖线为额度上限",
+  "usageNear": "接近额度上限",
+  "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
+  "usageContext": "上下文",
+  "usageContextOver": "已超过上下文窗口；条形按总用量展示。",
+  "usageEstimates": "可读内容组成 · 粗估",
+  "usageEstimateScope": "分段占窗口容量；留白不代表实际剩余。",
+  "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",
+  "usageBreakdown": "分类明细",
+  "@usageRemaining": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "usageFree": "剩余额度",
+  "usageTotalCaption": "额度 {limit} · {percent} 已使用",
+  "usageCategoryCaption": "{label} · 占额度 {percent}",
+  "@usageTotalCaption": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageCategoryCaption": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "usageUnknownValue": "—",
+  "usageLoadedFiles": "已加载文件",
+  "usageBuffer": "预留缓冲",
+  "usageContextUnknown": "总量未知；保留已提供的分类。",
+  "usageContextMismatch": "分类与总量未对齐；条形显示已用总量。",
+  "usageContextBudgetUnknown": "预留／余量未完整对齐；留白不代表实际余量。",
+  "windowCellUnknown": "分布未知",
+  "windowCell": "每格约 {amount}",
+  "windowThreshold": "{percent}% 压缩阈值",
+  "windowAvailable": "{amount} 可用",
+  "windowCompact": "压缩上下文",
+  "windowCompacting": "正在压缩",
+  "windowDone": "已整理",
+  "windowRunning": "正在整理较早消息",
+  "windowCompleted": "上下文已整理",
+  "windowReleased": "已释放 {amount}",
+  "windowFailed": "压缩未完成",
+  "windowCancelled": "已取消整理",
+  "windowMismatch": "分类与总量未对齐；网格显示已用总量。",
+  "windowOver": "已超过上下文窗口；网格仅显示窗口范围。"
 }

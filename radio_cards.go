@@ -1,0 +1,135 @@
+package mila
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// RadioCardOption describes a finite choice. IDs must be nonempty and unique;
+// labels may repeat. DisabledReason also disables the option and remains visible.
+type RadioCardOption struct {
+	ID, Label, Description, Meta string
+	Icon                         *ui.SVG
+	Disabled                     bool
+	DisabledReason               string
+}
+
+// RadioCardsLayout controls the arrangement, without changing radio semantics.
+type RadioCardsLayout uint8
+
+const (
+	// RadioCardsGrid wraps cards within their actual parent width.
+	RadioCardsGrid RadioCardsLayout = iota
+	// RadioCardsList stacks full-width options with metadata after their text.
+	RadioCardsList
+)
+
+// RadioCardsOptions configures a single native radio group. Preview is optional
+// noninteractive content above each option's label; do not nest controls in it.
+// MinCardWidth defaults to 160 DIP; narrow parents can shrink to one column.
+// OnChange runs after native input updates the caller-owned selected ID.
+type RadioCardsOptions struct {
+	Label        string
+	Layout       RadioCardsLayout
+	MinCardWidth float32
+	Disabled     bool
+	Preview      func(c *ui.Context, id string)
+	OnChange     func(id string)
+}
+
+// RadioCards selects one original ID using native RadioGroup/RadioBase behavior.
+// Keep selected non-nil in the original window model and key the group before
+// calling. Unknown, removed or newly disabled values are preserved until the
+// host or an explicit user choice changes them. Rendering never selects a default.
+func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption, o RadioCardsOptions) ui.Element {
+	minWidth := o.MinCardWidth
+	if minWidth <= 0 {
+		minWidth = 160
+	}
+	group := ui.RadioGroup(c, func() {
+		for _, option := range options {
+			c.Key(option.ID)
+			card := ui.RadioBase(c, selected, T(option.ID)).
+				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).
+				Disabled(o.Disabled || option.Disabled || option.DisabledReason != "").DimDisabled(false).
+				Column().Gap(SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
+				Radius(RadiusPanel).Border(1, c.Theme().Border).Background(c.Theme().Background)
+			if o.Layout == RadioCardsList {
+				card.FillWidth()
+			} else {
+				card.Basis(minWidth).Grow(1).Shrink(1)
+			}
+			chosen := string(*selected) == option.ID
+			if chosen {
+				card.Border(1, c.Theme().Accent).Background(c.Theme().Accent.Alpha(.07))
+			} else if !card.IsDisabled() && card.Hovered() {
+				card.Background(c.Theme().SurfaceHover)
+			}
+			if card.IsDisabled() {
+				// Availability blocks input, but the reason must remain readable.
+				card.TextColor(c.Theme().TextMuted)
+				if !chosen {
+					card.Border(1, c.Theme().Border.Alpha(.65))
+				}
+			} else {
+				card.Cursor(ui.CursorPointer)
+			}
+			if o.OnChange != nil {
+				card.OnChange(func() { o.OnChange(string(*selected)) })
+			}
+			card.Children(func() {
+				if o.Preview != nil {
+					ui.Column(c).FillWidth().MinWidth(0).AccessHidden(true).Children(func() { o.Preview(c, option.ID) })
+				}
+				ui.Row(c).FillWidth().MinWidth(0).Gap(SpaceControl).AlignItems(ui.Start).AccessHidden(true).Children(func() {
+					radioCardIndicator(c, chosen)
+					if option.Icon != nil {
+						ui.Icon(c, option.Icon).Size(IconLarge, IconLarge).Shrink(0).TextColor(c.Theme().TextMuted)
+					}
+					ui.Column(c).Grow(1).MinWidth(0).Gap(SpaceMicro).Children(func() {
+						ui.Text(c, option.Label).FontSize(FontBody).FontWeight(600)
+						if option.Description != "" {
+							ui.Text(c, option.Description).FontSize(FontCaption).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+						}
+						if option.DisabledReason != "" {
+							ui.Text(c, option.DisabledReason).FontSize(FontCaption).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+						}
+						if option.Meta != "" && o.Layout != RadioCardsList {
+							ui.Text(c, option.Meta).FontSize(FontBody).FontWeight(500).Padding(4, 0, 0, 0)
+						}
+					})
+					if option.Meta != "" && o.Layout == RadioCardsList {
+						ui.Text(c, option.Meta).MaxWidthPercent(30).FontSize(FontBody).FontWeight(500)
+					}
+				})
+			})
+		}
+	}).Label(o.Label).FillWidth().MinWidth(0).Gap(SpaceControl).Disabled(o.Disabled).DimDisabled(false)
+	if o.Layout == RadioCardsGrid {
+		group.Row().Wrap().AlignItems(ui.Stretch)
+	}
+	return group
+}
+
+func radioCardIndicator(c *ui.Context, chosen bool) {
+	color := c.Theme().Border
+	if chosen {
+		color = c.Theme().Accent
+	}
+	ui.Box(c).Size(16, 16).Margin(2, 0, 0, 0).Shrink(0).Radius(8).Border(1, color).Center().Children(func() {
+		if chosen {
+			ui.Box(c).Size(8, 8).Radius(4).Background(color)
+		}
+	})
+}
+
+func nonemptyStrings(values ...string) []string {
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if value != "" {
+			result = append(result, value)
+		}
+	}
+	return result
+}

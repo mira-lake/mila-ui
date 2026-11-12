@@ -1,0 +1,147 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestExpandableCardGalleryContracts(t *testing.T) {
+	for i, id := range expandableCardIDs {
+		e := catalogEntry(223 + i)
+		if e.ID != id || e.Code != fmt.Sprintf("ExpandableCard-%02d", i+1) || e.Legacy || e.sections == nil || e.NavigationModule != "信息面板" {
+			t.Fatalf("bad registration: %+v", e)
+		}
+		d := expandableCardDemo{}
+		d.init(i)
+		source := expandableCardSource(i, &d, "zh-Hans")
+		if !strings.Contains(source, "mila.ExpandableCard(c, &model.Open") {
+			t.Fatal("missing public usage")
+		}
+		if a := testing.AllocsPerRun(20, func() { expandableCardSource(i, &d, "zh-Hans") }); a != 0 {
+			t.Fatalf("cached source allocated %g", a)
+		}
+		d.Open, d.More, d.Version = !d.Open, true, 4
+		if source != expandableCardSource(i, &d, "zh-Hans") {
+			t.Fatal("runtime model updates regenerated source")
+		}
+		if i == 1 || i == 2 {
+			d.Long = true
+			if source == expandableCardSource(i, &d, "zh-Hans") {
+				t.Fatal("long content did not update matching source")
+			}
+		}
+	}
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ExpandableCard-04")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	mustClick(t, tt, cardCopy("zh-Hans", "Refresh"))
+	if d := s.ExpandableCards.Forms[3]; d.Version != 2 || d.Open || s.ExpandableCards.Previews[3].Version > 1 {
+		t.Fatal("header action folded the card or crossed preview identity")
+	}
+	s.RestoreBrowserLocation("#components/ExpandableCard-03")
+	tt.Frame()
+	mustClick(t, tt, cardCopy("zh-Hans", "Advance"))
+	if !s.ExpandableCards.Forms[2].More || s.ExpandableCards.Previews[2].More || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[2].State != mila.StatusDone {
+		t.Fatal("summary update disagreed with the plan or crossed instances")
+	}
+}
+
+func saveExpandableCardEvidence(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	if dir := os.Getenv("MILA_CARD_EVIDENCE"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, name+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = png.Encode(f, tt.Image())
+		closeErr := f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if closeErr != nil {
+			t.Fatal(closeErr)
+		}
+	}
+}
+
+func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
+	for _, width := range []int{390, 1280} {
+		for _, dark := range []bool{false, true} {
+			for i := range expandableCardIDs {
+				d := expandableCardDemo{}
+				d.init(i)
+				d.Long = i == 1 || i == 2
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(mila.Theme(dark))
+					ui.Column(c).FillWidth().Padding(16).Children(func() { renderExpandableCard(c, i, &d) })
+				}, width, 750)
+				for _, open := range []bool{false, true} {
+					d.Open = open
+					tt.Frame()
+					tt.Advance(time.Second)
+					label := cardCopy("zh-Hans", fmt.Sprintf("Heading%d", i))
+					b, ok := tt.Find(label)
+					if !ok || b.X < 16 || b.X+b.W > float32(width)-16 {
+						t.Fatalf("header escaped host %d/%t/%d: %+v", width, dark, i, b)
+					}
+					saveExpandableCardEvidence(t, tt, fmt.Sprintf("card-%02d-%d-dark%t-open%t", i+1, width, dark, open))
+				}
+			}
+			var environment, plan expandableCardDemo
+			environment.init(1)
+			plan.init(2)
+			plan.Long = true
+			usage := usageDemo{Expanded: true}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(dark))
+				ui.Column(c).FillWidth().Padding(16).Children(func() {
+					ui.Column(c).FillWidth().MaxWidth(360).Gap(12).Children(func() {
+						c.Key("environment")
+						renderExpandableCard(c, 1, &environment)
+						c.Key("context")
+						mila.ContextUsagePanel(c, usageContext(&usage, "zh-Hans"), usageContextOptions(&usage))
+						c.Key("plan")
+						renderExpandableCard(c, 2, &plan)
+					})
+				})
+			}, width, 1050)
+			tt.Advance(time.Second)
+			saveExpandableCardEvidence(t, tt, fmt.Sprintf("sidebar-%d-dark%t", width, dark))
+		}
+	}
+}
+
+func TestExpandableCardIdleAndHidden(t *testing.T) {
+	for _, route := range []string{"ExpandableCard-01", "ExpandableCard-02", "ExpandableCard-03", "ExpandableCard-04", "ExpandableCard-05", "module/expandable-card"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + route)
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+		tt.Advance(time.Second)
+		before := builds
+		tt.Advance(time.Second)
+		if builds != before || tt.FramePending() {
+			t.Fatalf("idle %s did not settle", route)
+		}
+		s.RestoreBrowserLocation("#components/Button-01")
+		tt.Frame()
+		tt.Advance(time.Second)
+		before = builds
+		tt.Advance(time.Second)
+		if builds != before || tt.FramePending() {
+			t.Fatalf("hidden %s did not settle", route)
+		}
+		s.Close()
+	}
+}

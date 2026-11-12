@@ -10,7 +10,7 @@ import (
 )
 
 func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
-	if !slices.Equal(browserGroups, []string{"基础控件", "专业组件", "场景组合", "完整页面", "待整理"}) {
+	if !slices.Equal(browserGroups, []string{"视觉标准", "基础控件", "专业组件", "场景组合", "完整页面", "待整理"}) {
 		t.Fatal("navigation order differs from the adopted taxonomy")
 	}
 	seen := map[string]bool{}
@@ -24,6 +24,10 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	}
 	if len(seen) != PageCount() {
 		t.Fatal("navigation lost an existing example")
+	}
+	foundation, ok := LookupCatalogCode("DesignFoundation-01")
+	if !ok || foundation.Index != 0 || foundation.ID != "foundation" || foundation.Legacy || navigationGroup(foundation) != "视觉标准" || foundation.NavigationModule != "设计基础" {
+		t.Fatal("design foundations lost its current identity or visual-standards home")
 	}
 	entries := browserMatches("侧边栏", "基础控件")
 	if len(entries) != 6 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[2].ID != "navigation-nested" || entries[5].ID != "navigation-scroll" {

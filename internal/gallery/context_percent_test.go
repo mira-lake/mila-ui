@@ -1,0 +1,100 @@
+package gallery
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
+	entry, ok := LookupCatalogCode("ContextPercent-01")
+	if !ok || entry.Index != 249 || entry.Legacy || navigationGroup(entry) != "视觉标准" || entry.NavigationModule != "读数标准" {
+		t.Fatal("shared reading standard was not discoverable")
+	}
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ContextPercent-01")
+	tt := ui.NewTester(s.View, 1280, 1200)
+	if !tt.HasText("67.0%") {
+		t.Fatal("missing initial shared reading")
+	}
+	mustClick(t, tt, percentCopy("zh-Hans", "Elevated"))
+	tt.Advance(time.Second)
+	if !tt.HasText("82.0%") || s.ContextPercents.Form.Used != 82 || s.ContextPercents.Preview.Used == 82 {
+		t.Fatal("state did not update locally or crossed into the directory preview")
+	}
+	mustClick(t, tt, "上下文容量 82.0%")
+	if !tt.HasText(percentCopy("zh-Hans", "Body")) {
+		t.Fatal("the original ring no longer opens its native capacity summary")
+	}
+	tt.Key(0, ui.KeyEscape)
+	mustClick(t, tt, percentCopy("zh-Hans", "Overflow"))
+	tt.Advance(time.Second)
+	if !tt.HasText("110.0%") {
+		t.Fatal("overflow was clipped")
+	}
+	source := contextPercentSource(&s.ContextPercents.Form, "zh-Hans")
+	if !strings.Contains(source, "Amount: 110") || !strings.Contains(source, "mila.ContextPercent(c, snapshot)") {
+		t.Fatal("usage did not match the current example")
+	}
+	if n := testing.AllocsPerRun(20, func() { contextPercentSource(&s.ContextPercents.Form, "zh-Hans") }); n != 0 {
+		t.Fatalf("unchanged usage source allocated %g", n)
+	}
+	mustClick(t, tt, percentCopy("zh-Hans", "Unknown"))
+	if !tt.HasText("—") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "Known: false") {
+		t.Fatal("unknown reading or source became a known zero")
+	}
+	s.RestoreBrowserLocation("#components/module/reading-standards")
+	tt.Frame()
+	if s.ContextPercents.Module.capacity == s.ContextPercents.Form.capacity || !tt.HasText("67.0%") {
+		t.Fatal("module and retained detail shared a native anchor or demo state")
+	}
+	s.RestoreBrowserLocation("#components")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/ContextPercent-01")
+	tt.Frame()
+	if !s.ContextPercents.Form.Unknown || !tt.HasText("—") {
+		t.Fatal("navigation discarded the original detail state")
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("the settled reading standard kept requesting frames")
+	}
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("the hidden reading standard kept requesting frames")
+	}
+}
+
+func TestVisualStandardsNativeLayouts(t *testing.T) {
+	for _, width := range []int{390, 1280} {
+		for _, dark := range []bool{false, true} {
+			for _, route := range []string{"#components/ContextPercent-01", "#components/module/reading-standards", "#components/module/design-foundations", "#components/DesignFoundation-01"} {
+				s := New()
+				s.ComponentsOnly, s.Dark = true, dark
+				s.RestoreBrowserLocation(route)
+				tt := ui.NewTester(s.View, width, 1100)
+				tt.Advance(time.Second)
+				if width < 900 {
+					mustClick(t, tt, "组件目录")
+				}
+				if !tt.HasText(navigationText("zh-Hans", "视觉标准")) {
+					t.Fatal("missing top-level visual standards")
+				}
+				if width < 900 {
+					tt.Key(0, ui.KeyEscape)
+					tt.Advance(time.Second)
+				}
+				name := fmt.Sprintf("standard-%d-dark%t-%s", width, dark, strings.NewReplacer("#components/", "", "/", "-").Replace(route))
+				contextWindowEvidence(t, tt, name)
+				s.Close()
+			}
+		}
+	}
+}

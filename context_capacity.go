@@ -11,8 +11,9 @@ import (
 // confirmed snapshot (or request). Source changes require a new snapshot ID.
 type ContextRef struct{ Program, Session, Window, Snapshot, Request, Source string }
 
-// ContextAmount preserves caller formatting and precision. Amount is used only
-// for capacity geometry, in the same unit as Window. Unknown is not zero.
+// ContextAmount preserves caller formatting and precision. Amount is used for
+// capacity geometry and occupancy tone, in the same unit as Window.
+// Unknown is not zero.
 type ContextAmount struct {
 	Known         bool
 	Amount        float64
@@ -36,7 +37,8 @@ type ContextCategory struct {
 // availability independently of totals/categories. CategoriesComparable asserts
 // common source, snapshot, unit and non-overlap for charting categories together.
 // Readable controls full reading independently of each category.
-// Percent and Remaining are supplied by the host, not rounded or recomputed here.
+// Percent optionally supplies host formatting for the same Used/Window reading.
+// Remaining is supplied by the host, never inferred from category estimates.
 type ContextSnapshot struct {
 	Readable                                             bool
 	Ref                                                  ContextRef
@@ -106,17 +108,17 @@ func contextFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) 
 // callback disables reading independently of statistics and disclosure.
 func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRead)) ui.Element {
 	v := s.snapshot
-	ratio, known := contextRatio(v)
+	ratio, known := contextPercentRatio(v)
 	percent := "未知"
-	if known && v.Percent != "" {
-		percent = v.Percent
+	if known {
+		percent = contextPercentText(c, v, ratio, known)
 	}
 	return ui.Row(c).AlignSelf(ui.Start).Children(func() {
 		c.Key("context-capacity")
 		b := StyleButton(c, ui.ButtonBase(c), ButtonStyle{Variant: Quiet, Size: Small}).AlignSelf(ui.Start).Bind(&s.anchor).
 			Label("上下文容量 " + percent).Children(func() {
-			contextRing(c, ratio, known)
-			ui.Text(c, percent).FontFeatures("tnum")
+			contextRing(c, v)
+			ContextPercent(c, v)
 		}).OnClick(func() { s.open = !s.open })
 		Popover(c, b, &s.open, func() {
 			ui.Text(c, "上下文窗口").FontWeight(600)
@@ -131,7 +133,7 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 				}
 			})
 			if known && ratio > 1 {
-				ui.Text(c, "已超过最大窗口；图形不表示完整占用比例").TextColor(c.Theme().Warning)
+				ui.Text(c, "已超过最大窗口；图形不表示完整占用比例").TextColor(ContextPercentColor(c, v))
 			}
 			contextCapacityTrack(c, v)
 			if v.Detail != "" {
@@ -178,8 +180,9 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 
 // contextRing is only geometry: MyGo 0.8.3 has no determinate ring widget.
 // Four cubic circle segments use native Path/Trim; no input or event machinery.
-func contextRing(c *ui.Context, ratio float64, known bool) {
-	base, accent := c.Theme().Border, c.Theme().Accent
+func contextRing(c *ui.Context, v ContextSnapshot) {
+	ratio, known := contextPercentRatio(v)
+	base, accent := c.Theme().Border, ContextPercentColor(c, v)
 	ui.Box(c).Size(IconSmall, IconSmall).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 		const k float32 = .55228475
 		x, y, rad := r.X+r.W/2, r.Y+r.H/2, (r.W-2)/2
@@ -189,8 +192,8 @@ func contextRing(c *ui.Context, ratio float64, known bool) {
 			CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
 			CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad)
 		p.StrokePath(&path, 2, base)
-		if known && ratio > 0 && ratio <= 1 {
-			path.Trim(0, float32(ratio))
+		if known && ratio > 0 {
+			path.Trim(0, float32(min(1, ratio)))
 			p.StrokePath(&path, 2, accent)
 		}
 	})

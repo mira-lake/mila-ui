@@ -1,0 +1,250 @@
+package mila
+
+import (
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// Gutters use room inside measured spans, never inflate their quantities.
+const (
+	usageTrackGap      float32 = 2
+	usageTrackHeight   float32 = 14
+	usageHoverDuration         = 160 * time.Millisecond
+)
+
+type usageItemKey struct {
+	ID   string
+	kind uint8
+}
+type usageTrackItem struct {
+	key   usageItemKey
+	label string
+	value float64
+	color ui.Color
+}
+type usageInspection struct {
+	pinned, lastFocus                  usageItemKey
+	hasPinned, hadFocus, suppressFocus bool
+	previous                           float64
+	hasPrevious, down                  bool
+}
+
+func (s *usageInspection) reconcile(items []usageTrackItem) {
+	if !s.hasPinned {
+		return
+	}
+	for _, item := range items {
+		if item.key == s.pinned {
+			return
+		}
+	}
+	s.hasPinned = false
+}
+func (s *usageInspection) toggle(key usageItemKey) {
+	if s.hasPinned && s.pinned == key {
+		s.hasPinned = false
+	} else {
+		s.pinned = key
+		s.hasPinned = true
+	}
+}
+func (s *usageInspection) active(items []usageTrackItem, hovered, focused int) int {
+	if focused < 0 {
+		s.hadFocus = false
+		s.suppressFocus = false
+	} else {
+		if !s.hadFocus || s.lastFocus != items[focused].key {
+			s.suppressFocus = false
+		}
+		s.lastFocus = items[focused].key
+		s.hadFocus = true
+	}
+	if hovered >= 0 {
+		return hovered
+	}
+	if focused >= 0 && !s.suppressFocus {
+		return focused
+	}
+	if s.hasPinned {
+		for i, item := range items {
+			if item.key == s.pinned {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func usageTrackItems(c *ui.Context, o UsageMeterOptions, parts []CompositionPart, comparable bool) []usageTrackItem {
+	items := make([]usageTrackItem, 0, len(parts)+1)
+	if len(o.Segments) > 0 && comparable {
+		for i, segment := range o.Segments {
+			items = append(items, usageTrackItem{usageItemKey{ID: segment.ID}, segment.Label, segment.Value, parts[i].Color})
+		}
+	} else {
+		items = append(items, usageTrackItem{usageItemKey{kind: 2}, componentText(c, "usageUsed", nil), o.Used, c.Theme().Accent})
+	}
+	// Keep the zero remainder keyed while crossing the allowance, so its native
+	// width transition can shrink to zero instead of disappearing mid-flight.
+	items = append(items, usageTrackItem{usageItemKey{kind: 1}, componentText(c, "usageFree", nil), math.Max(0, o.Limit-o.Used), c.Theme().Border})
+	return items
+}
+
+type usageTrackGeometry struct{ Height, Gap float32 }
+
+func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o UsageMeterOptions, s *usageInspection, hovered, focused *int, geometry usageTrackGeometry) (ui.Element, []ui.Element) {
+	root := ui.Row(c).FillWidth().MinWidth(0).Height(geometry.Height).Radius(geometry.Height / 2).Clip().FocusGroup(ui.Horizontal | ui.Vertical)
+	var rail ui.Rect
+	var needsLeadingGap bool
+	// Draw runs before the children on each paint. All spans share this vertical
+	// plane, including when native width transitions change their own boxes.
+	root.Draw(func(_ *ui.Painter, r ui.Rect) { rail, needsLeadingGap = r, false })
+	var parts []ui.Element
+	surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
+	root.Children(func() {
+		end := 0.0
+		for i, item := range items {
+			end += item.value
+			if item.key.kind == 3 && end < denominator {
+				// Anchor a known reserve at the end even when the remaining
+				// budget is unknown. The unclaimed gap is not called available.
+				c.Key("unclaimed-budget")
+				ui.Box(c).WidthPercent(float32((denominator - end) / denominator * 100)).Shrink(0).AccessHidden(true)
+			}
+			c.Key(item.key)
+			chosen := s.hasPinned && s.pinned == item.key
+			cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(geometry.Height).MinWidth(0).Shrink(0).Padding(0).
+				Label(item.label + ", " + usageQuantity(item.value, o.Unit)).TabStop(o.Compact).AccessHidden(!o.Compact).
+				Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) }).
+				Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond}}})
+			if cell.Hovered() {
+				*hovered = i
+			}
+			if cell.Focused() {
+				*focused = i
+			}
+			amount, rest, color := item.value, math.Max(0, denominator-end), item.color
+			if item.key.kind == 3 {
+				rest = 0
+			}
+			cell.Draw(func(p *ui.Painter, r ui.Rect) {
+				if amount <= 0 || r.W <= 0 {
+					return
+				}
+				scale := p.Scale()
+				x0 := float32(math.Round(float64(r.X * scale)))
+				x1 := float32(math.Round(float64((r.X + r.W) * scale)))
+				width := x1 - x0
+				if width <= 0 {
+					return
+				}
+				gap := max(1, float32(math.Round(float64(geometry.Gap*scale))))
+				left, right := float32(0), float32(0)
+				// A narrow span keeps its visible pixel. Its following neighbor
+				// supplies the gutter instead of erasing it and widening the hole.
+				if needsLeadingGap && width > gap {
+					left = gap
+				}
+				if rest > 0 && width-left > gap {
+					right = gap
+				}
+				needsLeadingGap = rest > 0 && right == 0
+				y0 := float32(math.Round(float64(rail.Y * scale)))
+				y1 := float32(math.Round(float64((rail.Y + rail.H) * scale)))
+				box := ui.Rect{X: (x0 + left) / scale, Y: y0 / scale, W: (width - left - right) / scale, H: (y1 - y0) / scale}
+				if item.key.kind == 3 {
+					usageReservePaint(p, box, color, surface, 0)
+				} else {
+					p.Fill(box, color, 0)
+				}
+			})
+			parts = append(parts, cell)
+		}
+	})
+	if o.Used > o.Limit {
+		ink, share := c.Theme().Text, float32(o.Limit/denominator)
+		root.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Fill(ui.Rect{X: r.X + r.W*share - 1, Y: r.Y, W: 2, H: r.H}, ink, 0) })
+	}
+	return root, parts
+}
+
+// Reserved capacity is distinct from both consumed content and available space.
+func usageReservePaint(p *ui.Painter, r ui.Rect, ink, surface ui.Color, radius float32) {
+	p.Fill(r, ink.Mix(surface, .88), radius)
+	p.Stroke(r, ink.Alpha(.45), radius, 1/p.Scale())
+	left, right, top, bottom := r.X+1, r.X+r.W-1, r.Y+1, r.Y+r.H-1
+	height := bottom - top
+	for x := left - height; height > 0 && x < right; x += 5 {
+		from, to := max(0, left-x), min(height, right-x)
+		if to > from {
+			points := [2][2]float32{{x + from, bottom - from}, {x + to, bottom - to}}
+			p.StrokePolyline(points[:], .7, ink.Alpha(.55))
+		}
+	}
+}
+
+func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterOptions, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element) {
+	var elements, backgrounds []ui.Element
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(SpaceMicro).FocusGroup(ui.Horizontal | ui.Vertical).Children(func() {
+		for i, item := range items {
+			c.Key(item.key)
+			chosen := s.hasPinned && s.pinned == item.key
+			b := ui.ToggleBase(c, &chosen).Column().AlignItems(ui.Stretch).Justify(ui.Start).MinWidth(0).Basis(100).Grow(1).Shrink(1).Padding(0).Radius(c.Theme().Radius).
+				Label(item.label + ", " + usageQuantity(item.value, o.Unit)).Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) })
+			if b.Hovered() {
+				*hovered = i
+			}
+			if b.Focused() {
+				*focused = i
+			}
+			b.Children(func() {
+				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(c.Theme().SurfaceHover).AccessHidden(true)
+				backgrounds = append(backgrounds, bg)
+				ui.Row(c).FillWidth().Padding(8).Gap(SpaceInline).AlignItems(ui.Start).MinWidth(0).ZIndex(1).Children(func() {
+					ui.Box(c).Size(7, 7).Radius(2).Margin(SpaceMicro, 0, 0, 0).Background(item.color).Shrink(0)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(SpaceMicro).Children(func() {
+						ui.Text(c, item.label).MinWidth(0).SingleLine().FontSize(FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, usageQuantity(item.value, o.Unit)).MinWidth(0).FontSize(FontBody).FontFeatures("tnum").FontWeight(500)
+					})
+				})
+			})
+			elements = append(elements, b)
+		}
+	})
+	return elements, backgrounds
+}
+
+func usageHighlight(e ui.Element, dim bool) {
+	fade := float32(0)
+	if dim {
+		fade = .72
+	}
+	e.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
+}
+
+func usageInspectionHeadline(c *ui.Context, slot ui.Element, o UsageMeterOptions, items []usageTrackItem, active int, s *usageInspection) {
+	value := o.Used
+	caption := componentText(c, "usageTotalCaption", map[string]any{"limit": usageQuantity(o.Limit, o.Unit), "percent": fmt.Sprintf("%.1f%%", o.Used/o.Limit*100)})
+	if active >= 0 {
+		item := items[active]
+		value = item.value
+		caption = componentText(c, "usageCategoryCaption", map[string]any{"label": item.label, "percent": fmt.Sprintf("%.1f%%", value/o.Limit*100)})
+	}
+	if !s.hasPrevious || s.previous != value {
+		s.down = s.hasPrevious && value < s.previous
+		s.previous = value
+		s.hasPrevious = true
+	}
+	slot.Children(func() {
+		ui.Text(c, usageNumber(value)).FontSize(FontSection).FontWeight(600).FontFeatures("tnum").Shrink(0).SingleLine().
+			ContentTransition(ui.ContentTransition{Numeric: true, Down: s.down})
+		if o.Unit != "" {
+			ui.Text(c, o.Unit).FontSize(FontCaption).TextColor(c.Theme().TextMuted).Shrink(0)
+		}
+		ui.Text(c, caption).MinWidth(0).Grow(1).SingleLine().FontSize(FontCaption).TextColor(c.Theme().TextMuted).
+			ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: 240 * time.Millisecond}})
+	})
+}

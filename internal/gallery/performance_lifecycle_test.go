@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -31,10 +32,10 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range notificationIDs {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, id := range badgeIDs {
+	for _, id := range append(slices.Clone(badgeIDs), radioCardIDs...) {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification"} {
+	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "radio-cards", "appearance-settings"} {
 		routes = append(routes, "#components/module/"+slug)
 	}
 	for _, route := range routes {

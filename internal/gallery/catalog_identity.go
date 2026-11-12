@@ -15,6 +15,14 @@ func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
 
 var navigationEnglishNames = map[string]string{
 	"描述列表":         "Descriptions",
+	"视觉标准":         "Visual Standards",
+	"设计基础":         "Design Foundations",
+	"读数标准":         "Reading Standards",
+	"上下文窗口":        "Context Window",
+	"信息面板":         "Expandable Card",
+	"用量条":          "Usage Meter",
+	"单选卡片":         "Radio Cards",
+	"外观设置":         "Appearance Settings",
 	"基础控件":         "Foundation",
 	"专业组件":         "Specialized",
 	"场景组合":         "Compositions",
@@ -202,7 +210,8 @@ func sidebarBadge(entry CatalogEntry) string {
 
 // LookupCatalogCode resolves an exact component code independently of locale,
 // current classification, display order or retained numeric page aliases.
-var legacyCatalogCodeAliases = map[string]string{
+var catalogCodeAliases = map[string]string{
+	"legacy-001":        "DesignFoundation-01",
 	"navigationmenu-01": "Sidebar-03",
 	"navigationmenu-02": "Sidebar-04",
 	"navigationmenu-03": "Sidebar-05",
@@ -212,7 +221,7 @@ var legacyCatalogCodeAliases = map[string]string{
 
 func LookupCatalogCode(code string) (CatalogEntry, bool) {
 	code = strings.TrimSpace(code)
-	if canonical, ok := legacyCatalogCodeAliases[strings.ToLower(code)]; ok {
+	if canonical, ok := catalogCodeAliases[strings.ToLower(code)]; ok {
 		code = canonical
 	}
 	for _, entry := range catalogEntries {

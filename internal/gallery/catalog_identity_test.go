@@ -31,7 +31,7 @@ func TestCatalogIdentitiesAreUniqueAndResolvable(t *testing.T) {
 			}
 		}
 	}
-	for code, id := range map[string]string{"Button-01": "button", "MenuBar-01": "menubar-basic", "MenuBar-02": "menubar-submenu", "Switch-01": "switch", "Legacy-001": "foundation"} {
+	for code, id := range map[string]string{"Button-01": "button", "MenuBar-01": "menubar-basic", "MenuBar-02": "menubar-submenu", "Switch-01": "switch", "DesignFoundation-01": "foundation", "Legacy-001": "foundation"} {
 		entry, ok := LookupCatalogCode(code)
 		if !ok || entry.ID != id {
 			t.Fatalf("stable assignment changed: %s", code)
@@ -76,9 +76,13 @@ func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 	if sidebarLabel("en", entry) != "Basic Menu Bar" || sidebarName("en", entry) != "Basic Menu Bar · 01" {
 		t.Fatalf("English sidebar label leaked non-English or full-width copy: %q", sidebarName("en", entry))
 	}
-	legacy, _ := LookupCatalogCode("Legacy-001")
-	if sidebarName("en", legacy) != "Theme and Scales (Legacy) · 001" {
-		t.Fatalf("English legacy sidebar label unexpected: %q", sidebarName("en", legacy))
+	foundation, _ := LookupCatalogCode("DesignFoundation-01")
+	if sidebarName("en", foundation) != "Design Foundations · 01" || sidebarLabel("zh-Hans", foundation) != "设计基础" {
+		t.Fatalf("foundation still has an obsolete name or legacy marker: %q", sidebarName("en", foundation))
+	}
+	legacy, _ := LookupCatalogCode("Legacy-002")
+	if sidebarName("en", legacy) != "Buttons and Action Groups (Legacy) · 002" {
+		t.Fatal("the foundation identity change altered unrelated retained labels")
 	}
 	// These are immutable, bounded labels; unchanged calls do no formatting work.
 	if allocs := testing.AllocsPerRun(100, func() {
@@ -89,6 +93,28 @@ func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 		navigationText("zh-Hans", "菜单栏")
 	}); allocs != 0 {
 		t.Fatalf("invariant labels allocate each build: %g", allocs)
+	}
+}
+
+func TestDesignFoundationsCurrentNameAndOldRoutes(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/DesignFoundation-01")
+	tt := ui.NewTester(s.View, 1280, 900)
+	for _, locator := range []string{"DesignFoundation-01", "Legacy-001", "foundation", "0"} {
+		s.RestoreBrowserLocation("#components/" + locator)
+		tt.Frame()
+		if s.Page != 0 || s.BrowserLocation() != "#components/DesignFoundation-01" || !tt.HasText("DesignFoundation-01") || tt.HasText("Legacy-001") || tt.HasText("FOUNDATION / 01") {
+			t.Fatalf("old locator %q leaked an obsolete display identity or changed its destination", locator)
+		}
+	}
+	for _, slug := range []string{"design-foundations", "theme-and-scales"} {
+		s.RestoreBrowserLocation("#components/module/" + slug)
+		tt.Frame()
+		if s.BrowserLocation() != "#components/module/design-foundations" || !tt.HasText("标题 / 清楚表达当前任务") || tt.HasText("复制代码") || tt.HasText("Legacy-001") {
+			t.Fatal("module alias lost its current name or rendered the full usage body")
+		}
 	}
 }
 

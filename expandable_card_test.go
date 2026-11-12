@@ -1,0 +1,172 @@
+package mila_test
+
+import (
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
+	open, other, actions := false, false, 0
+	draft := "first"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(360).Gap(12).Children(func() {
+			c.Key("first")
+			mila.ExpandableCard(c, &open, mila.ExpandableCardOptions{Title: "First", Actions: func() {
+				mila.Button(c, "Refresh", mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { actions++ })
+			}}, func() { ui.TextInput(c, &draft).Label("Draft") })
+			c.Key("second")
+			mila.ExpandableCard(c, &other, mila.ExpandableCardOptions{Title: "Second"}, func() { ui.Text(c, "Other details") })
+		})
+	}, 500, 500)
+	if tt.HasText("Draft") {
+		t.Fatal("folded details are exposed")
+	}
+	if err := tt.Click("Refresh"); err != nil {
+		t.Fatal(err)
+	}
+	if open || actions != 1 {
+		t.Fatal("independent action also changed the disclosure")
+	}
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !open || other || !tt.HasText("Draft") {
+		t.Fatal("disclosure crossed card identities or failed to open")
+	}
+	if err := tt.Click("Draft"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("edited")
+	if draft != "edited" {
+		t.Fatal("native editor did not receive input")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if open || !tt.Focused("First") || tt.HasText("Draft") {
+		t.Fatal("Escape did not fold details and return native focus")
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Advance(time.Second)
+	if err := tt.Click("Draft"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if draft != "first" {
+		t.Fatal("folding discarded native undo state")
+	}
+	if err := tt.Click("Second"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !open || !other {
+		t.Fatal("opening another card closed its neighbor")
+	}
+}
+
+func TestExpandableCardFixedWidthOverviewAndReducedMotion(t *testing.T) {
+	open, count := false, 2
+	var bounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(360).Children(func() {
+			e := mila.ExpandableCard(c, &open, mila.ExpandableCardOptions{Title: "Plan", Summary: func() { ui.Text(c, "Summary") }, Overview: func() { ui.Text(c, "Always visible") }}, func() {
+				ui.Text(c, "Details")
+				ui.Text(c, fmt.Sprint(count))
+			})
+			bounds = e.Bounds()
+		})
+	}, 500, 400)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	before := bounds
+	if !tt.HasText("Always visible") || tt.HasText("Details") {
+		t.Fatal("overview and details have the same lifetime")
+	}
+	if err := tt.Click("Plan"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if bounds.X != before.X || bounds.W != before.W || !tt.HasText("Details") {
+		t.Fatalf("fixed-width reduced-motion expansion: before=%+v after=%+v details=%v pending=%v", before, bounds, tt.HasText("Details"), tt.FramePending())
+	}
+	// Native reduced motion still permits a finite hover-color transition.
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("reduced-motion panel did not settle")
+	}
+	count = 3
+	tt.Frame()
+	if !open || !tt.HasText("3") {
+		t.Fatal("snapshot update replaced the open preference")
+	}
+}
+
+func TestExpandableCardMorphClampsAndReverses(t *testing.T) {
+	open := false
+	var bounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Padding(12).Children(func() {
+			e := mila.ExpandableCard(c, &open, mila.ExpandableCardOptions{Title: "Morph", Width: 260, ExpandedWidth: 420}, func() { ui.Text(c, "Details") })
+			bounds = e.Bounds()
+		})
+	}, 500, 400)
+	tt.Advance(time.Second)
+	tt.Frame()
+	before := bounds.W
+	if err := tt.Click("Morph"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame()
+	if bounds.W <= before || bounds.W >= 420 {
+		t.Fatalf("missing native intermediate width: %v", bounds)
+	}
+	if err := tt.Click("Morph"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if open || bounds.W != before || tt.FramePending() {
+		t.Fatal("reversal did not settle at its closed size")
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	open = true
+	tt.Frame()
+	tt.SetSize(240, 400)
+	tt.Frame()
+	if bounds.X < 12 || bounds.X+bounds.W > 228 || bounds.W <= 0 {
+		t.Fatalf("morph escaped its narrow host: %+v", bounds)
+	}
+}
+
+func BenchmarkExpandableCardRebuild(b *testing.B) {
+	for _, open := range []bool{false, true} {
+		name := "closed"
+		if open {
+			name = "open"
+		}
+		b.Run(name, func(b *testing.B) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(360).Children(func() {
+					mila.ExpandableCard(c, &open, mila.ExpandableCardOptions{Title: "Environment", Description: "Local node"}, func() {
+						ui.Text(c, "Model")
+						ui.Text(c, "CLI")
+						ui.Text(c, "Workspace")
+					})
+				})
+			}, 500, 400)
+			tt.Advance(time.Second)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				tt.Frame()
+			}
+		})
+	}
+}

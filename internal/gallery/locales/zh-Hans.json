@@ -3841,5 +3841,399 @@
   "workingDescription11": "圆环作为独立形态展示。闲置时光点缓慢沿环流动，工作与思考时加速，暂停时停住。",
   "workingTitle12": "粒子圆环",
   "workingPurpose12": "与圆球分开的正圆点阵环。",
-  "workingDescription12": "完整尺寸的粒子圆环，中央留空，轮廓保持正圆。通过转速和沿环流动的光线表达当前状态。"
+  "workingDescription12": "完整尺寸的粒子圆环，中央留空，轮廓保持正圆。通过转速和沿环流动的光线表达当前状态。",
+  "navRadioCards": "单选卡片",
+  "@navRadioCards": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "navAppearanceCards": "外观设置",
+  "@navAppearanceCards": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardUsage": "交互示例",
+  "@radioCardUsage": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardDisable": "禁用整组",
+  "@radioCardDisable": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardReverse": "反转选项顺序",
+  "@radioCardReverse": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardGroupLabel": "选择方案",
+  "@radioCardGroupLabel": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardThemeLabel": "选择外观",
+  "@radioCardThemeLabel": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardCompact": "紧凑",
+  "@radioCardCompact": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardCompactDescription": "信息更密集，便于快速扫描。",
+  "@radioCardCompactDescription": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardBalanced": "均衡",
+  "@radioCardBalanced": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardBalancedDescription": "保留侧栏与舒适的阅读间距。",
+  "@radioCardBalancedDescription": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardFocus": "专注",
+  "@radioCardFocus": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardFocusDescription": "收起辅助区域，让正文更突出。",
+  "@radioCardFocusDescription": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardLocal": "本地方案",
+  "@radioCardLocal": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardLocalDescription": "在当前设备使用，适合个人工作。",
+  "@radioCardLocalDescription": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardShared": "共享方案",
+  "@radioCardShared": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardSharedDescription": "为小组提供共同的工作空间。",
+  "@radioCardSharedDescription": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardDedicated": "独享方案",
+  "@radioCardDedicated": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardDedicatedDescription": "使用独立资源与更灵活的配置。",
+  "@radioCardDedicatedDescription": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardFree": "免费",
+  "@radioCardFree": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardRecommended": "推荐",
+  "@radioCardRecommended": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardExclusive": "独立资源",
+  "@radioCardExclusive": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardUnavailable": "当前区域暂未开放，可选择其他方案。",
+  "@radioCardUnavailable": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardLight": "月之亮面",
+  "@radioCardLight": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardDark": "月之暗面",
+  "@radioCardDark": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardBlack": "纯黑",
+  "@radioCardBlack": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardContractTitle": "交互与使用边界",
+  "@radioCardContractTitle": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardContract": "整张卡片都可以选择，同组只选一项；Tab 进入已选项，方向键、Home / End 切换并跳过不可用项，Space 确认。圆点与边框共同表达选中。选项按原 ID 归属，反转顺序不会改变选择；当前值缺席或变为不可用时也不会自动替换。适合少量需要说明、附加信息或视觉预览的选择；纯文字用普通单选，即时视图模式可用分段选择，长列表用选择器。预览区域放非交互内容，独立操作放在卡片之外。",
+  "@radioCardContract": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardThemeContract": "三张卡片复用同一个单选卡片底层，缩略图使用实际外观配色。点击会立即切换当前展厅窗口，选择在本次窗口内保留，不写入产品偏好。组件只交付所选外观，由宿主负责采用与保存；跟随系统需要宿主提供真实系统观测，本例只列出明确的亮、暗、纯黑三种外观。",
+  "@radioCardThemeContract": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardTitle0": "基础卡片",
+  "@radioCardTitle0": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardPurpose0": "少量简短选项，用整张卡片选择一项。",
+  "@radioCardPurpose0": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_basic_name": "基础卡片",
+  "@catalog_radio_cards_basic_name": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_basic_short": "基础卡片",
+  "@catalog_radio_cards_basic_short": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_basic_purpose": "少量简短选项，用整张卡片选择一项。",
+  "@catalog_radio_cards_basic_purpose": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardTitle1": "图标与说明",
+  "@radioCardTitle1": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardPurpose1": "用图标和说明帮助区分不同的工作方式。",
+  "@radioCardPurpose1": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_icons_name": "图标与说明",
+  "@catalog_radio_cards_icons_name": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_icons_short": "图标与说明",
+  "@catalog_radio_cards_icons_short": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_icons_purpose": "用图标和说明帮助区分不同的工作方式。",
+  "@catalog_radio_cards_icons_purpose": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardTitle2": "附加信息",
+  "@radioCardTitle2": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardPurpose2": "方案的附加信息与名称、说明一起展示，便于比较。",
+  "@radioCardPurpose2": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_meta_name": "附加信息",
+  "@catalog_radio_cards_meta_name": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_meta_short": "附加信息",
+  "@catalog_radio_cards_meta_short": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_meta_purpose": "方案的附加信息与名称、说明一起展示，便于比较。",
+  "@catalog_radio_cards_meta_purpose": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardTitle3": "纵向列表",
+  "@radioCardTitle3": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardPurpose3": "纵向排列完整选项，适合较长说明与侧边窄区域。",
+  "@radioCardPurpose3": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_list_name": "纵向列表",
+  "@catalog_radio_cards_list_name": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_list_short": "纵向列表",
+  "@catalog_radio_cards_list_short": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_list_purpose": "纵向排列完整选项，适合较长说明与侧边窄区域。",
+  "@catalog_radio_cards_list_purpose": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardTitle4": "视觉预览",
+  "@radioCardTitle4": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardPurpose4": "先比较布局缩略图，再选择紧凑、均衡或专注布局。",
+  "@radioCardPurpose4": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_preview_name": "视觉预览",
+  "@catalog_radio_cards_preview_name": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_preview_short": "视觉预览",
+  "@catalog_radio_cards_preview_short": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_preview_purpose": "先比较布局缩略图，再选择紧凑、均衡或专注布局。",
+  "@catalog_radio_cards_preview_purpose": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardTitle5": "不可用选项",
+  "@radioCardTitle5": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardPurpose5": "不可用的方案仍展示原因，点击和方向键都不会选中。",
+  "@radioCardPurpose5": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_disabled_name": "不可用选项",
+  "@catalog_radio_cards_disabled_name": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_disabled_short": "不可用选项",
+  "@catalog_radio_cards_disabled_short": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_radio_cards_disabled_purpose": "不可用的方案仍展示原因，点击和方向键都不会选中。",
+  "@catalog_radio_cards_disabled_purpose": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardTitle6": "主题切换卡片",
+  "@radioCardTitle6": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardPurpose6": "通过外观缩略图选择亮、暗或纯黑，并立即切换当前展厅。",
+  "@radioCardPurpose6": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_appearance_cards_name": "主题切换卡片",
+  "@catalog_appearance_cards_name": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_appearance_cards_short": "主题切换卡片",
+  "@catalog_appearance_cards_short": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "catalog_appearance_cards_purpose": "通过外观缩略图选择亮、暗或纯黑，并立即切换当前展厅。",
+  "@catalog_appearance_cards_purpose": {
+    "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "usageBasicName": "基础用量",
+  "usageSegmentedName": "多段彩色用量",
+  "usageCompactName": "紧凑用量条",
+  "usageNearName": "接近额度上限",
+  "usageOverName": "超出额度上限",
+  "usageUnknownName": "未知与已知用量",
+  "usageContextName": "上下文分类用量",
+  "usageBasicDescription": "展示已使用比例、用量与剩余额度，适合存储、席位与 API 配额。",
+  "usageSegmentedDescription": "分段间保留细缝；移入条段或图例查看分类，点击固定，Escape 解除。",
+  "usageCompactDescription": "适合侧栏与小卡片；隐藏分类图例，保留总量、额度和余量。",
+  "usageNearDescription": "达到九成时提示接近上限，保留分类颜色的原意。",
+  "usageOverDescription": "超过 100% 仍显示真实百分比；竖线标记额度位置。",
+  "usageUnknownDescription": "缺少观测时明确显示未知；已知的零用量仍是零。",
+  "usageContextDescription": "紧凑查看上下文用量：分类、数量与窗口占比对齐，缓冲预留和文件明细分别展开。",
+  "usageStorage": "工作区存储",
+  "usageDocuments": "文档",
+  "usagePhotos": "图片与媒体",
+  "usageBackups": "备份",
+  "usageTools": "工具定义",
+  "usageInstructions": "基础指令",
+  "usageMessages": "消息与工具返回",
+  "usageSkills": "已加载技能",
+  "usageFiles": "记忆与指令文件",
+  "usageEnvironment": "环境信息",
+  "usageOther": "其它内容",
+  "usageContextScope": "演示数据 · 总占用来自同一观测，分类为该快照的可读内容粗估。",
+  "usageExample": "用法示例",
+  "usageKnown": "提供已知用量",
+  "usageAdd": "模拟增加用量",
+  "usageContractTitle": "容量与统计口径",
+  "usageContract": "容量用量不代表任务进度。额度必须为正，未知与零分开；分类必须同单位、互不重叠。普通分类合计应等于总用量，失配时回退总量条并说明；上下文分类粗估单独对窗口作图，不按实际总占用拉伸。折叠只改变展示，更新与业务接入由宿主负责。 图例只预览分类，不更改用量。方向键及 Home／End 移动，点击或 Space／Enter 固定分类，Escape 解除预览；减少动态效果沿系统设置。",
+  "navUsageMeter": "用量条",
+  "usageSystemTools": "系统工具",
+  "usageSystemInstructions": "系统指令",
+  "usageEstimates": "分类估算与总量未对齐",
+  "usageUnknownContext": "用量统计未知",
+  "navExpandableCard": "信息面板",
+  "expandCardName0": "紧凑信息面板",
+  "expandCardName1": "双行摘要面板",
+  "expandCardName2": "摘要更新面板",
+  "expandCardName3": "独立操作面板",
+  "expandCardName4": "尺寸形变面板",
+  "expandCardPurpose0": "标题与关键读数并列，固定列宽收展详细统计。",
+  "expandCardPurpose1": "标题下保留说明，展开阅读环境字段；可切换长目录名称。",
+  "expandCardPurpose2": "只让完成数量变化，标题与单位保持稳定；展开查看完整计划。",
+  "expandCardPurpose3": "标题操作独立更新示例版本，展开状态和正文阅读各自保持。",
+  "expandCardPurpose4": "单独体验宽度与正文的展开变化，适合有横向空间的独立面板。",
+  "expandCardHeading0": "会话统计",
+  "expandCardHeading1": "执行环境",
+  "expandCardHeading2": "执行计划",
+  "expandCardHeading3": "交付信息",
+  "expandCardHeading4": "工作环境",
+  "expandCardStatsSummary": "73 轮 · 217.5M",
+  "expandCardEnvironmentDescription": "Nora · gpt-6.1-sol",
+  "expandCardLocal": "本地",
+  "expandCardPlanDescription": "当前步骤与完成情况",
+  "expandCardPlanTitle": "界面整理",
+  "expandCardTaskLayout": "整理组件的层级与对齐",
+  "expandCardTaskMotion": "核对展开、收起和状态更新",
+  "expandCardTaskReview": "检查亮暗外观与长内容",
+  "expandCardLongPlan": "将执行环境、用量和任务放入同一组信息面板。先统一标题与摘要，再保留每种正文自己的阅读结构；展开后可以连续查看完整计划，折叠和内容更新不会替换当前对象。",
+  "expandCardRounds": "累计轮次",
+  "expandCardTokens": "累计 Token",
+  "expandCardCurrentRound": "本轮 Token",
+  "expandCardModel": "模型",
+  "expandCardNode": "节点",
+  "expandCardDirectory": "工作目录",
+  "expandCardVersion": "版本",
+  "expandCardStatus": "状态",
+  "expandCardReviewing": "待审看",
+  "expandCardRefresh": "更新版本",
+  "expandCardAdvance": "更新完成数量",
+  "expandCardLong": "长内容",
+  "expandCardExample": "用法示例",
+  "expandCardContractTitle": "内容与交互",
+  "expandCardContract": "标题栏负责展开，正文和独立操作保持各自语义。每张面板的展开值归原对象与窗口；折叠保留子控件状态，Escape 返回标题，减少动效直接落位。固定列宽是默认形态，尺寸形变单独展示。数据与真实业务由宿主提供。",
+  "navContextWindow": "上下文窗口",
+  "contextWindowName0": "高级上下文窗口",
+  "contextWindowName1": "压缩与空间释放",
+  "contextWindowPurpose0": "用格阵列查看上下文组成，悬停或聚焦分类可关联对应区域，文件细目原位展开；总用量持续保留。",
+  "contextWindowPurpose1": "整理较早的消息，保留最近记录；摘要落位、释放空间和读数变化跟随宿主回执，失败或取消保持原观察量。",
+  "contextWindowSystem": "系统指令",
+  "contextWindowTools": "工具定义",
+  "contextWindowFiles": "文件与记忆",
+  "contextWindowSkills": "已加载技能",
+  "contextWindowSummary": "历史摘要",
+  "contextWindowMessages": "消息与工具返回",
+  "contextWindowSession": "当前会话",
+  "contextWindowReserve": "预留空间",
+  "contextWindowUnknown": "总量未知",
+  "contextWindowMismatch": "分类估算未对齐",
+  "contextWindowFailNext": "模拟失败回执",
+  "contextWindowCancel": "取消这次压缩",
+  "contextWindowReset": "重置示例",
+  "contextWindowExample": "示例",
+  "contextWindowRetained": "最近消息已保留",
+  "contextWindowFailureDetail": "请稍后重试",
+  "contextWindowSimulation": "本例在约 0.9 秒后返回模拟回执；真实执行、取消和结果匹配由宿主负责。",
+  "contextWindowContractTitle": "数据与回执",
+  "contextWindowContract": "总量、窗口、余量、预留和分类沿同一来源快照；未知不当零，估算不强制拉齐。压缩按钮只发出意图，宿主用原请求 ID 回传运行、成功、失败或取消，以及明确释放量。减少动态效果时即时呈现新读数，隐藏后不持续重建。",
+  "navVisualStandards": "视觉标准",
+  "navDesignFoundations": "设计基础",
+  "navReadingStandards": "读数标准",
+  "contextPercentName": "上下文占用分级",
+  "contextPercentDescription": "统一上下文百分比的含义、柔和色阶与显示层级，数字和小圈共用同一读数。",
+  "contextPercentExample": "读数与小圈",
+  "contextPercentScope": "读数标准演示",
+  "contextPercentBasis": "同一模拟快照",
+  "contextPercentAt": "静态示例",
+  "contextPercentSource": "演示数据",
+  "contextPercentBody": "此示例只展示容量读数，不提供正文读取。",
+  "contextPercentNormal": "常态 67%",
+  "contextPercentElevated": "偏高 82%",
+  "contextPercentHigh": "高占用 95%",
+  "contextPercentZero": "明确零",
+  "contextPercentOverflow": "超窗 110%",
+  "contextPercentUnknown": "统计未知",
+  "contextPercentBands": "低于 70% 用柔和绿，70% 至低于 90% 用柔和黄，90% 起用柔和红；未知为中性灰。",
+  "contextPercentContractTitle": "度量与使用规则",
+  "contextPercentContract": "颜色取自同一快照的 Used ÷ Window，与压缩阈值及执行策略分开。已知零、未知、超过 100% 分别保留；提供 Percent 时保留宿主格式，否则显示一位小数。收起时强调百分比，展开时作为方格旁的辅助读数；分类色仍表示内容类型。数字、小圈及其它自绘读数共用相同的色阶。",
+  "foundationColors": "语义配色",
+  "foundationTypography": "文字与空间",
+  "foundationSizes": "控件尺度",
+  "foundationBrand": "品牌 · clay",
+  "foundationAccent": "交互 · blue",
+  "foundationDanger": "危险",
+  "foundationSuccess": "成功",
+  "foundationWarning": "提示",
+  "foundationTitleSample": "标题 / 清楚表达当前任务",
+  "foundationSectionSample": "区块 / 让相关内容靠近",
+  "foundationBodySample": "正文 14 · 主要说明与长中文内容",
+  "foundationSecondarySample": "辅助 · 标签、说明与次要信息",
+  "foundationMetadataSample": "元信息 12 · 来源与版本",
+  "foundationDisabledSample": "不可用文字 · 与控件禁用状态配合",
+  "foundationSpacingSample": "间距 4 / 6 / 12 / 24 / 32     圆角 6 / 12",
+  "foundationSmall": "紧凑 · 28",
+  "foundationMedium": "标准 · 36",
+  "foundationLarge": "触屏 · 44"
 }

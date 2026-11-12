@@ -27,7 +27,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		return true
 	}
-	if sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 || workingIndex(e.ID) >= 0 {
+	if e.ID == contextPercentID || contextWindowIndex(e.ID) >= 0 || expandableCardIndex(e.ID) >= 0 || usageMeterIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 || workingIndex(e.ID) >= 0 {
 		return true
 	}
 	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" {
@@ -82,6 +82,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderBreadcrumb(c, index, &s.Breadcrumbs.Previews[index])
 		return
 	}
+	if index := radioCardIndex(e.ID); index >= 0 {
+		s.renderRadioCards(c, index, &s.RadioCards.Previews[index], false)
+		return
+	}
 	if index := tagIndex(e.ID); index >= 0 {
 		renderTag(c, index, &s.Tags.Previews[index], true)
 		return
@@ -103,6 +107,22 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 			return
 		}
 		renderWorkingBar(c, index, &s.WorkingBars.Previews[index])
+		return
+	}
+	if index := contextWindowIndex(e.ID); index >= 0 {
+		renderContextWindow(c, index, &s.ContextWindows.Previews[index])
+		return
+	}
+	if e.ID == contextPercentID {
+		renderContextPercent(c, &s.ContextPercents.Preview, "percent-preview")
+		return
+	}
+	if index := expandableCardIndex(e.ID); index >= 0 {
+		renderExpandableCard(c, index, &s.ExpandableCards.Previews[index])
+		return
+	}
+	if index := usageMeterIndex(e.ID); index >= 0 {
+		renderUsageMeter(c, index, &s.UsageMeters.Previews[index])
 		return
 	}
 	if index := notificationIndex(e.ID); index >= 0 {

@@ -1,0 +1,181 @@
+package mila_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
+
+func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
+	selected := "b"
+	changes := []string{}
+	options := []mila.RadioCardOption{
+		{ID: "a", Label: "First", Description: "Long description", Icon: icons.Sun()},
+		{ID: "b", Label: "Second", Meta: "Recommended"},
+		{ID: "c", Label: "Blocked", DisabledReason: "Not available here"},
+		{ID: "d", Label: "Last"},
+	}
+	disabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
+			ui.Button(c, "Before")
+			c.Key("cards")
+			mila.RadioCards(c, &selected, options, mila.RadioCardsOptions{Label: "Plan", Disabled: disabled, OnChange: func(id string) { changes = append(changes, id) }})
+			ui.Button(c, "After")
+		})
+	}, 720, 700)
+	if _, ok := tt.AccessByRole(ui.RoleRadioGroup, "Plan"); !ok {
+		t.Fatal("missing named native radio group")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Second") {
+		t.Fatal("Tab did not enter selected item")
+	}
+	tt.Key(0, ui.KeyRight)
+	if selected != "d" || !tt.Focused("Last") {
+		t.Fatalf("arrow did not skip disabled: %s", selected)
+	}
+	tt.Key(0, ui.KeyHome)
+	if selected != "a" || !tt.Focused("First") {
+		t.Fatal("Home did not select first")
+	}
+	tt.Key(0, ui.KeyEnd)
+	if selected != "d" {
+		t.Fatal("End did not select last")
+	}
+	before := len(changes)
+	if err := tt.Click("Last"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if len(changes) != before {
+		t.Fatal("same selection or rebuild emitted callback")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("group has more than one Tab stop")
+	}
+	if err := tt.Click("Blocked"); err != nil {
+		t.Fatal(err)
+	}
+	if selected != "d" {
+		t.Fatal("blocked card selected")
+	}
+	if !tt.HasText("Not available here") {
+		t.Fatal("disabled reason hidden")
+	}
+	// Reordering retains native identity/focus by original ID.
+	if err := tt.Click("Second"); err != nil {
+		t.Fatal(err)
+	}
+	options[0], options[1] = options[1], options[0]
+	tt.Frame()
+	if selected != "b" || !tt.Focused("Second") {
+		t.Fatal("reorder changed original selection/focus")
+	}
+	// Host values stay intact through missing/disabled options and group changes.
+	selected = "missing"
+	tt.Frame()
+	if selected != "missing" {
+		t.Fatal("unknown ID auto-selected a replacement")
+	}
+	selected = "c"
+	tt.Frame()
+	if selected != "c" {
+		t.Fatal("disabled current ID erased")
+	}
+	disabled = true
+	tt.Frame()
+	before = len(changes)
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	if selected != "c" || len(changes) != before {
+		t.Fatal("disabled group accepted input")
+	}
+	disabled = false
+	selected = ""
+	tt.Frame()
+	if selected != "" {
+		t.Fatal("empty selection overwritten")
+	}
+}
+
+func TestRadioCardsParentWidthLongContentAndSemantics(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{210, 390, 780} {
+			for _, layout := range []mila.RadioCardsLayout{mila.RadioCardsGrid, mila.RadioCardsList} {
+				t.Run(fmt.Sprint(dark, width, layout), func(t *testing.T) {
+					selected := "a"
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(mila.Theme(dark))
+						ui.Column(c).Width(float32(width)).Padding(12).Children(func() {
+							mila.RadioCards(c, &selected, []mila.RadioCardOption{
+								{ID: "a", Label: "非常长的中文选项名称需要自然换行", Description: "这是足够长的说明，用来检查实际父容器宽度与文字换行。", Meta: "附加说明可以换行"},
+								{ID: "b", Label: "Other", DisabledReason: "当前区域不可用"},
+							}, mila.RadioCardsOptions{Label: "Sizing", Layout: layout})
+						})
+					}, 1000, 900)
+					first, ok := tt.AccessByRole(ui.RoleRadio, "非常长的中文选项名称需要自然换行")
+					if !ok {
+						t.Fatal("missing native radio")
+					}
+					second, ok := tt.AccessByRole(ui.RoleRadio, "Other")
+					if !ok {
+						t.Fatal("missing disabled native radio")
+					}
+					for _, b := range []ui.Rect{first.Bounds, second.Bounds} {
+						if b.X < 12 || b.X+b.W > float32(width)-11 || b.W <= 0 {
+							t.Fatalf("card outside actual parent: %+v width %d", b, width)
+						}
+					}
+					if width == 210 && second.Bounds.Y <= first.Bounds.Y {
+						t.Fatal("narrow grid failed to wrap")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
+	mode := mila.AppearanceDark
+	calls := 0
+	adopted := mila.NewAppearance(mila.AppearanceOptions{Mode: mode})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(adopted.Theme)
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			mila.AppearanceCards(c, &mode, mila.AppearanceCardsOptions{
+				Label: "Appearance", LightLabel: "Light", DarkLabel: "Dark", BlackLabel: "Black",
+				OnChange: func(value mila.AppearanceMode) {
+					calls++
+					adopted = mila.NewAppearance(mila.AppearanceOptions{Mode: value})
+				},
+			})
+		})
+	}, 720, 400)
+	if calls != 0 {
+		t.Fatal("render caused adoption")
+	}
+	if err := tt.Click("Light"); err != nil {
+		t.Fatal(err)
+	}
+	if mode != mila.AppearanceLight || adopted.Theme.Dark || calls != 1 {
+		t.Fatal("direct named-string binding or adoption failed")
+	}
+	tt.Key(0, ui.KeyEnd)
+	if mode != mila.AppearanceBlack || adopted.Theme.Background != ui.Hex("#000000") || calls != 2 {
+		t.Fatal("black mode did not adopt")
+	}
+	tt.Frame()
+	tt.Frame()
+	if calls != 2 {
+		t.Fatal("adoption repeated during rendering")
+	}
+}

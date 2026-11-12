@@ -82,9 +82,11 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	s.Query = ""
 	tt.Frame()
 	mustClick(t, tt, navigationText("zh-Hans", browserGroup(1)))
-	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(0)))
+	// These retained entries remain adjacent within their original module;
+	// foundation now has its own explicit Visual Standards destination.
+	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(1)))
 	tt.Key(0, ui.KeyDown)
-	if s.Page != 1 || s.Browser.NavigationSelected != "buttons-actions" {
+	if s.Page != 2 || s.Browser.NavigationSelected != "text-body" {
 		t.Fatal("native keyboard selection did not navigate the matching component")
 	}
 	s.RestoreBrowserLocation("#components/sidebar-navigation")

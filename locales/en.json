@@ -181,5 +181,74 @@
   },
   "holdConfirmed": "Confirmed",
   "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel.",
-  "notificationClose": "Close notification"
+  "notificationClose": "Close notification",
+  "usageUnknown": "Usage unavailable",
+  "usageUsed": "used",
+  "usageRemaining": "{amount} remaining",
+  "usageOver": "{amount} over limit · marker shows the limit",
+  "usageNear": "Approaching the limit",
+  "usageMismatch": "Breakdown differs from total; the bar shows total usage only.",
+  "usageContext": "Context",
+  "usageContextOver": "Over the context window; the bar represents total usage.",
+  "usageEstimates": "Readable composition · estimated",
+  "usageEstimateScope": "Segments use window capacity; blank space is not actual remaining capacity.",
+  "usageNotComparable": "Categories cannot be combined into a ratio; values remain available.",
+  "usageBreakdown": "Breakdown",
+  "@usageRemaining": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "usageFree": "Free",
+  "usageTotalCaption": "of {limit} · {percent} used",
+  "usageCategoryCaption": "{label} · {percent} of allowance",
+  "@usageTotalCaption": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageCategoryCaption": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "usageUnknownValue": "—",
+  "usageLoadedFiles": "Loaded files",
+  "usageBuffer": "Reserved buffer",
+  "usageContextUnknown": "Total usage unavailable; supplied categories remain visible.",
+  "usageContextMismatch": "Breakdown differs from total; the bar shows observed usage.",
+  "usageContextBudgetUnknown": "Reserve/remainder is incomplete; blank space is not actual free capacity.",
+  "windowCellUnknown": "Distribution unknown",
+  "windowCell": "About {amount} per cell",
+  "windowThreshold": "Compacts at {percent}%",
+  "windowAvailable": "{amount} available",
+  "windowCompact": "Compact context",
+  "windowCompacting": "Compacting",
+  "windowDone": "Compacted",
+  "windowRunning": "Summarizing older messages",
+  "windowCompleted": "Context compacted",
+  "windowReleased": "Freed {amount}",
+  "windowFailed": "Compaction failed",
+  "windowCancelled": "Compaction cancelled",
+  "windowMismatch": "Categories do not match the total; the grid shows total usage.",
+  "windowOver": "Usage exceeds the context window; the grid shows window capacity."
 }

@@ -7,6 +7,12 @@ var browserUsage = map[string]string{
 	"docs/particle-orb.md":  `mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: 144, Phase: mila.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/descriptions.md":  `mila.Descriptions(c, mila.DescriptionsOptions{Items: []mila.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,
 	"docs/working-bar.md":   `if hasObservation { mila.WorkingBar(c, mila.WorkingBarOptions{Visible: true, Status: status, Activity: mila.WorkingCodex, AnimateActivity: connected && active && working}) }`,
+	"docs/context-percent.md": `mila.ContextPercent(c, snapshot)
+tone := mila.ContextPercentColor(c, snapshot)`,
+	"docs/context-window.md":  `mila.ContextWindow(c, model.Snapshot, mila.ContextWindowOptions{Usage: mila.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,
+	"docs/expandable-card.md": `mila.ExpandableCard(c, &model.Open, mila.ExpandableCardOptions{Title: "Details"}, func() { ui.Text(c, "Content") })`,
+	"docs/usage-meter.md":     `mila.UsageMeter(c, mila.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 12.4, Limit: 20})`,
+	"docs/radio-cards.md":     `mila.RadioCards(c, &model.Selected, options, mila.RadioCardsOptions{Label: "Layout"})`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
 mila.NotificationViewport(c, &notices)
 // In the corresponding UI event:
