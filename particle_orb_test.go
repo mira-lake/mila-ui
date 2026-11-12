@@ -62,7 +62,7 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 						}, 320, height)
 						initial := append([]byte(nil), tt.Image().Pix...)
 						before, changed := builds, false
-						frames := 30
+						frames := 60
 						if phase == mila.OrbPaused {
 							frames = 1
 						}

@@ -43,3 +43,33 @@ func TestParticleOrbSpeedContinuityAndHiddenGap(t *testing.T) {
 		t.Fatal("pause did not hold the pose")
 	}
 }
+
+func TestParticleBreathingRetainsPhaseAndStopsWithMotion(t *testing.T) {
+	now := time.Unix(1, 0)
+	var motion particleOrbMotion
+	motion.step(now, OrbWorking, true)
+	for i := 1; i <= 20; i++ {
+		motion.step(now.Add(time.Duration(i)*50*time.Millisecond), OrbWorking, true)
+	}
+	if motion.breath < .49 || motion.breath > .51 || workingDotBreath(motion.breath) < .99 {
+		t.Fatal("active breathing did not reach its eased half-cycle at one second")
+	}
+	phase := motion.breath
+	motion.step(now.Add(time.Second), OrbResting, true)
+	if motion.breath != phase {
+		t.Fatal("idle transition restarted breathing")
+	}
+	motion.step(now.Add(1100*time.Millisecond), OrbResting, true)
+	if motion.rate >= .5 || motion.rate <= 1/2.8 {
+		t.Fatal("idle breathing did not ease toward its slower rate")
+	}
+	phase = motion.breath
+	motion.step(now.Add(time.Hour), OrbWorking, true)
+	if motion.breath != phase {
+		t.Fatal("breathing caught up hidden time")
+	}
+	motion.step(now.Add(2*time.Hour), OrbWorking, false)
+	if motion.breath != phase || motion.moving {
+		t.Fatal("motion denial did not freeze breathing")
+	}
+}

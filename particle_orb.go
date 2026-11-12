@@ -59,6 +59,7 @@ func particleFigureView(c *ui.Context, o ParticleOrbOptions, figure particleFigu
 type orbPoint struct{ x, y, z, orbit float64 }
 type orbProjection struct {
 	x, y, z, radius float32
+	alpha, breath   float32
 	color           ui.Color
 }
 
@@ -80,23 +81,28 @@ type particleOrbMotion struct {
 	last         time.Time
 	angle, light float64
 	speed        float64
+	breath, rate float64
 	moving       bool
 	projected    [256]orbProjection
 }
 
 func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bool) {
 	light, speed := .45, .7
+	rate := .5
 	switch phase {
 	case OrbThinking:
 		light, speed = 1, 1.05
 	case OrbResting:
 		light, speed = .12, .16
+		rate = 1 / 2.8
 	case OrbPaused:
 		light, speed = 0, 0
+		rate = 0
 	}
 	moving := active && speed > 0
 	if m.last.IsZero() {
 		m.angle, m.light, m.speed = .35, light, speed
+		m.rate = rate
 	}
 	dt := now.Sub(m.last).Seconds()
 	if !m.moving || !moving || dt < 0 || dt > .25 {
@@ -106,9 +112,12 @@ func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bo
 		blend := 1 - math.Exp(-dt/.16)
 		m.light += (light - m.light) * blend
 		m.speed += (speed - m.speed) * blend
+		m.rate += (rate - m.rate) * blend
 		m.angle = math.Mod(m.angle+dt*m.speed, 2*math.Pi)
+		m.breath = math.Mod(m.breath+dt*m.rate, 1)
 	} else {
 		m.light, m.speed = light, speed
+		m.rate = rate
 	}
 	m.last, m.moving = now, moving
 }
@@ -154,16 +163,36 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 		}
 		depth := max(0.0, min(1.0, (z+1)/2))
 		tint := light * depth * (.1 + .7*beam)
+		alpha := float32((.12 + .65*math.Pow(depth, .8) + .2*beam*light) * opacity)
+		breath := float32(0)
+		if figure == particleSphere {
+			breath = workingDotBreath(motion.breath + .1*point.orbit/(2*math.Pi))
+		}
 		motion.projected[i] = orbProjection{
 			x: r.X + r.W/2 + float32(x*radius),
 			y: r.Y + r.H/2 + float32(y*radius),
 			z: float32(z), radius: float32(dot * (.65 + .7*depth)),
-			color: ink.Mix(accent, float32(tint)).Alpha(float32((.12 + .65*math.Pow(depth, .8) + .2*beam*light) * opacity)),
+			color: ink.Mix(accent, float32(tint)).Alpha(alpha), alpha: alpha, breath: breath,
 		}
 	}
 	projected := motion.projected[:len(points)]
 	slices.SortFunc(projected, func(a, b orbProjection) int { return cmp.Compare(a.z, b.z) })
 	for _, point := range projected {
-		p.Fill(ui.Rect{X: point.x - point.radius, Y: point.y - point.radius, W: 2 * point.radius, H: 2 * point.radius}, point.color, point.radius)
+		dot := ui.Rect{X: point.x - point.radius, Y: point.y - point.radius, W: 2 * point.radius, H: 2 * point.radius}
+		if figure == particleCircle {
+			p.Fill(dot, point.color, point.radius)
+			continue
+		}
+		// Subpixel marks read as soft light; larger foreground points can also
+		// retain a contour as their center clears. Neither changes its extent.
+		detail := max(float32(0), min(float32(1), (point.radius-1)/.25))
+		core := point.alpha * (1 - (.28+.32*detail)*point.breath)
+		p.Fill(dot, point.color.Alpha(core), point.radius)
+		if detail > 0 {
+			p.Stroke(dot, point.color.Alpha(point.alpha*.62*detail), point.radius, min(.4, point.radius*.35))
+			glint := point.radius * .28
+			position := .28 + .44*point.breath
+			p.Fill(ui.Rect{X: dot.X + dot.W*position - glint, Y: dot.Y + dot.H*position - glint, W: 2 * glint, H: 2 * glint}, point.color.Mix(ui.RGB(255, 255, 255), .45).Alpha(point.alpha*.18*detail), glint)
+		}
 	}
 }

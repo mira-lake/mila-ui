@@ -180,8 +180,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 func drawWorkingDot(p *ui.Painter, r ui.Rect, ink ui.Color, active bool) {
 	t := float32(0)
 	if active {
-		t = float32(.5 - .5*math.Cos(workingPhase(p.Now(), 2*time.Second)*2*math.Pi))
-		t = t * t * (3 - 2*t)
+		t = workingDotBreath(workingPhase(p.Now(), 2*time.Second))
 		p.AnimationFrameRate(30)
 	}
 	dot := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + (r.H-8)/2, W: 8, H: 8}
@@ -193,6 +192,11 @@ func drawWorkingDot(p *ui.Painter, r ui.Rect, ink ui.Color, active bool) {
 	sheen := [...]ui.GradientStop{{Color: light.Alpha(.24), At: 0}, {Color: light.Alpha(0), At: 1}}
 	position := .28 + .44*t
 	p.FillRadialGradient(dot, ui.RadialGradient{Center: ui.Point{X: position, Y: position}, Radius: 3.3, Stops: sheen[:]}, 4)
+}
+
+func workingDotBreath(phase float64) float32 {
+	t := float32(.5 - .5*math.Cos(phase*2*math.Pi))
+	return t * t * (3 - 2*t)
 }
 
 func workingRasterFrame(phase float64) (float32, float32) {
