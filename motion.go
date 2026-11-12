@@ -5,6 +5,7 @@ package mila
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"time"
 )
 
 func motionText(c *ui.Context, text string, animate bool) ui.Element {
@@ -15,7 +16,7 @@ func motionText(c *ui.Context, text string, animate bool) ui.Element {
 	if c.Theme().Dark {
 		light = ui.RGB(255, 255, 255)
 	}
-	return ui.RichText(c, ui.Span{Text: text, Sweep: &ui.TextSweep{Target: light, Strength: 0.25}})
+	return ui.RichText(c, ui.Span{Text: text, Sweep: &ui.TextSweep{Period: 3800 * time.Millisecond, Target: light, Strength: 0.35}})
 }
 
 // RevealMessageBody consumes accepted append evidence at the existing keyed

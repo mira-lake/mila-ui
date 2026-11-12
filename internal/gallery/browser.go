@@ -882,6 +882,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.SlidersVertical()
 	case "项目与会话导航":
 		return icons.Folder()
+	case "工作状态条":
+		return icons.Activity()
 	case "消息与过程":
 		return icons.MessageSquare()
 	case "会话输入区":

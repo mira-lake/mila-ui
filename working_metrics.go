@@ -1,8 +1,11 @@
 package mila
 
 import (
-	"github.com/egoist/mygo/ui"
+	"math"
 	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // MetricsRef identifies the original observation and its local ending slot.
@@ -76,10 +79,10 @@ func selectedMetrics(metrics []Metric, ids []string) []Metric {
 // MetricStrip draws one horizontally scrolling secondary-text row. It performs
 // no calculations and never owns adjacent actions or detail controls.
 func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
-	return ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(36).Grow(1).MinWidth(0).Gap(SpaceInline).AlignItems(ui.Center).Children(func() {
+	return ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(30).Grow(1).MinWidth(0).Gap(16).AlignItems(ui.Center).Children(func() {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			c.Key(m.ID)
-			motionText(c, m.summary(), o.sweep).SingleLine().Shrink(0).MinWidth(112).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			motionText(c, m.summary(), o.sweep).SingleLine().Shrink(0).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 		}
 	})
 }
@@ -111,45 +114,60 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 	basisOpen := ui.Local(anchor, "speed-open", func() bool { return false })
 	Popover(c, anchor, open, func() {
 		s := o.Snapshot
-		ui.Text(c, "第 "+s.Ref.Round+" 轮 · "+s.Outcome).FontWeight(600)
-		ui.Text(c, s.Source+" · "+s.Observed+" · "+s.Coverage).FontSize(FontCaption).Selectable()
+		title := componentText(c, "metricsRound", map[string]any{"round": s.Ref.Round})
+		if s.Outcome != "" {
+			title = componentText(c, "metricsRoundOutcome", map[string]any{"round": s.Ref.Round, "outcome": s.Outcome})
+		}
+		ui.Text(c, title).FontWeight(600)
+		var source []string
+		for _, part := range []string{s.Source, s.Observed, s.Coverage} {
+			if part != "" {
+				source = append(source, part)
+			}
+		}
+		if len(source) > 0 {
+			ui.Text(c, strings.Join(source, " · ")).FontSize(FontCaption).Selectable()
+		}
 		for _, m := range s.Metrics {
 			c.Key(m.ID)
 			StableValue(c, ValueOptions{Label: m.Label, Known: m.Known, Value: m.value(false), Missing: m.Missing, Quality: m.Quality, Detail: metricProvenance(m)})
 		}
 		if s.RequestCount != "" {
-			ui.Text(c, "本轮请求 · "+s.RequestCount).Selectable()
+			ui.Text(c, componentText(c, "metricsRequests", map[string]any{"count": s.RequestCount})).Selectable()
 		}
 		if s.SpeedBasis != "" {
-			ui.Collapsible(c, "速度依据", basisOpen, func() { ui.Text(c, s.SpeedBasis).Selectable() })
+			ui.Collapsible(c, componentText(c, "metricsSpeedBasis", nil), basisOpen, func() { ui.Text(c, s.SpeedBasis).Selectable() })
 		}
 		if o.Settings != nil {
 			c.Key("metrics-settings")
-			StyleButton(c, ui.Button(c, "显示项目"), ButtonStyle{Size: Small, Variant: Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
+			StyleButton(c, ui.Button(c, componentText(c, "metricsSettings", nil)), ButtonStyle{Size: Small, Variant: Quiet}).OnClick(func() { o.Settings(s.Ref, location) })
 		}
 	})
 }
 func metricsDetailButton(c *ui.Context, open *bool) ui.Element {
 	c.Key("metrics-detail")
-	return StyleButton(c, ui.Button(c, "详情"), ButtonStyle{Size: Small, Variant: Quiet}).Width(52).Padding(0, 6).OnClick(func() { *open = !*open })
+	return StyleButton(c, ui.Button(c, componentText(c, "metricsDetails", nil)), ButtonStyle{Size: Small, Variant: Quiet}).Width(52).Shrink(0).Padding(0, 6).OnClick(func() { *open = !*open })
 }
 
 // WorkingBarOptions controls a reserved 36 DIP slot. Visible=false removes
 // Working content/focus while retaining geometry. Host actions belong outside
 // this slot and remain usable after stopping. Status must describe real facts;
 // disconnected/inactive consumers supply truthful stale wording and values.
-// Activity uses a shared native text-only sweep; values remain caller facts.
+// Activity selects decoration only. All motion uses a shared paint clock;
+// values remain caller facts. A snapshot with no metrics renders status only.
 type WorkingBarOptions struct {
 	MetricsOptions
 	Visible bool
 	Status  string
 	// AnimateActivity is true only for connected, active, genuinely working rounds.
 	AnimateActivity bool
+	Activity        WorkingActivityVariant
+	ReduceMotion    bool
 }
 
 // WorkingBar keeps status, the scrolling metrics and fixed detail in one row.
 func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
-	root := ui.Row(c).Height(36).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(SpaceInline)
+	root := ui.Row(c).Height(36).Shrink(0).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7)
 	root.Key(struct {
 		Kind string
 		Ref  MetricsRef
@@ -157,10 +175,27 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 	open := ui.Local(root, "metrics-open", func() bool { return false })
 	return root.Children(func() {
 		if !o.Visible || o.Slot != o.Snapshot.Ref {
+			*open = false
 			return
 		}
-		sweep := o.AnimateActivity && c.WindowActive() && !o.Snapshot.Terminal && !c.Preferences().ReduceMotion
-		motionText(c, o.Status, sweep).Width(92).Shrink(0).SingleLine().FontSize(FontCaption).Role(ui.RoleStatus)
+		sweep := o.AnimateActivity && c.WindowActive() && !o.Snapshot.Terminal && !o.ReduceMotion && !c.Preferences().ReduceMotion
+		root.Padding(0, 9).Radius(8).Background(c.Theme().Surface).Border(1, c.Theme().Border)
+		if sweep {
+			color := Colors(c.Theme().Dark).Brand
+			root.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				phase := workingPhase(p.Now(), 7*time.Second)
+				alpha := .10 + .12*(.5-.5*math.Cos(phase*2*math.Pi))
+				p.Stroke(r, color.Alpha(float32(alpha)), 8, 1)
+				p.AnimationFrameRate(30)
+			})
+		}
+		c.Key("activity")
+		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: sweep, ReduceMotion: o.ReduceMotion})
+		c.Key("status")
+		motionText(c, o.Status, sweep).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(o.Status).FontSize(FontBody).FontWeight(500).TextColor(Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
+		if len(o.Snapshot.Metrics) == 0 {
+			return
+		}
 		ids := o.IDs
 		if ids == nil {
 			ids = []string{"elapsed", "total", "speed"}

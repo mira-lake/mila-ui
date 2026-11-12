@@ -275,5 +275,11 @@
   },
   "holdConfirmed": "已确认",
   "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
-  "notificationClose": "关闭通知"
+  "notificationClose": "关闭通知",
+  "metricsRound": "第 {round} 轮",
+  "metricsRoundOutcome": "第 {round} 轮 · {outcome}",
+  "metricsRequests": "本轮请求 · {count}",
+  "metricsSpeedBasis": "速度依据",
+  "metricsSettings": "显示项目",
+  "metricsDetails": "详情"
 }

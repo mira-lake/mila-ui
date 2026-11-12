@@ -1,0 +1,201 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle"}
+var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini"}
+var workingMetricIDs = []string{"round", "model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
+
+func workingIndex(id string) int           { return slices.Index(workingIDs, id) }
+func workCopy(language, key string) string { return galleryText(language, "working"+key) }
+
+type workingCodeKey struct {
+	Language                               string
+	Index, Mode                            int
+	Paused, Reduced, All, Unknown, Updated bool
+}
+
+type workingBarDemo struct {
+	Paused, Reduced, All, Unknown, Updated bool
+	Mode                                   int
+	Scroll                                 ui.ScrollState
+	fixtureKey                             workingCodeKey
+	fixture                                mila.MetricsSnapshot
+	code                                   exampleCodeCache[workingCodeKey]
+}
+
+type workingBarFamily struct{ Forms, Previews, Modules [6]workingBarDemo }
+
+func (d *workingBarDemo) key(index int, language string) workingCodeKey {
+	return workingCodeKey{language, index, d.Mode, d.Paused, d.Reduced, d.All, d.Unknown, d.Updated}
+}
+
+func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOptions {
+	key := d.key(index, language)
+	if key != d.fixtureKey {
+		d.fixtureKey = key
+		ref := mila.MetricsRef{Session: "demo-session", Thread: "demo-thread", Round: "4", Window: "demo-window"}
+		d.fixture = mila.MetricsSnapshot{Ref: ref, Source: workCopy(language, "SampleSource"), Coverage: workCopy(language, "SampleCoverage"), Observed: "2026-11-12T19:00:00+08:00"}
+		if index >= 4 {
+			values := [...]string{"4", "Sol", "high", "84.000 s", "24,800", "≈ 42.200", "85.7142857143", "0.800", "22,400", "19,200", "0", "2,400", "1,200"}
+			compact := [...]string{"", "", "", "1m 24s", "24.8k", "≈ 42.2", "85.7", "0.8", "22.4k", "19.2k", "", "2.4k", "1.2k"}
+			if d.Updated {
+				values[3], values[4], values[5], values[11] = "85.000 s", "24,900", "≈ 43.100", "2,500"
+				compact[3], compact[4], compact[5], compact[11] = "1m 25s", "24.9k", "≈ 43.1", "2.5k"
+			}
+			for i, id := range workingMetricIDs {
+				unit := ""
+				if i == 4 || i >= 8 {
+					unit = "Token"
+				}
+				if i == 5 {
+					unit = "Token/s"
+				}
+				if i == 6 {
+					unit = "%"
+				}
+				if i == 7 {
+					unit = "s"
+				}
+				m := mila.Metric{ID: id, Label: workCopy(language, "Metric"+fmt.Sprint(i)), Value: values[i], Compact: compact[i], Known: true, Unit: unit}
+				if d.Unknown && (i == 5 || i == 6) {
+					m.Known, m.Missing = false, workCopy(language, "UnknownValue")
+				}
+				if index == 5 && d.Mode == 2 {
+					m.Quality = workCopy(language, "Stale")
+				}
+				d.fixture.Metrics = append(d.fixture.Metrics, m)
+			}
+		}
+	}
+	status := workCopy(language, "Running")
+	active, visible := !d.Paused, true
+	if d.Paused {
+		status = workCopy(language, "Paused")
+	}
+	if index == 5 {
+		active = d.Mode == 0
+		switch d.Mode {
+		case 1:
+			status = workCopy(language, "Paused")
+		case 2:
+			status = workCopy(language, "Disconnected")
+		case 3:
+			visible = false
+		}
+	}
+	variant := mila.WorkingCodex
+	if index < 4 {
+		variant = mila.WorkingActivityVariant(index)
+	}
+	var ids []string
+	if d.All {
+		ids = workingMetricIDs
+	}
+	return mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: &d.Scroll}, Visible: visible, Status: status, Activity: variant, AnimateActivity: active, ReduceMotion: d.Reduced}
+}
+
+func renderWorkingBar(c *ui.Context, index int, d *workingBarDemo) {
+	c.Key("working-bar")
+	mila.WorkingBar(c, d.options(index, c.Locale()))
+}
+
+func (d *workingBarDemo) source(index int, language string) string {
+	return d.code.get(d.key(index, language), func() string {
+		o := d.options(index, language)
+		variant := workingVariants[min(index, 3)]
+		if index >= 4 {
+			variant = workingVariants[0]
+		}
+		var source strings.Builder
+		if index >= 4 {
+			source.WriteString("// Host-formatted observations; retain one ScrollState per instance.\nref := mila.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\nsnapshot := mila.MetricsSnapshot{Ref: ref, Metrics: []mila.Metric{\n")
+			for _, metric := range o.Snapshot.Metrics {
+				fmt.Fprintf(&source, "    {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Missing: %q, Quality: %q},\n", metric.ID, metric.Label, metric.Value, metric.Compact, metric.Unit, metric.Known, metric.Missing, metric.Quality)
+			}
+			fmt.Fprintf(&source, "}, Source: %q, Coverage: %q, Observed: %q}\n\n", o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
+		}
+		source.WriteString("mila.WorkingBar(c, mila.WorkingBarOptions{\n")
+		if index >= 4 {
+			source.WriteString("    MetricsOptions: mila.MetricsOptions{Snapshot: snapshot, Slot: ref, Scroll: &state.Scroll")
+			if d.All {
+				fmt.Fprintf(&source, ", IDs: %#v", workingMetricIDs)
+			}
+			source.WriteString("},\n")
+		}
+		fmt.Fprintf(&source, "    Visible: %t, Status: %q, Activity: %s,\n    AnimateActivity: %t, ReduceMotion: %t,\n})", o.Visible, o.Status, variant, o.AnimateActivity, d.Reduced)
+		return source.String()
+	})
+}
+
+func (s *State) workingBarSections(index int) []documentSection {
+	d := &s.WorkingBars.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.WorkingBars.Modules[index]
+	}
+	return []documentSection{
+		{ID: "usage", Title: workCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
+			if !s.Browser.ModuleStageOnly {
+				ui.Text(c, workCopy(c.Locale(), "Description"+fmt.Sprint(index))).FontSize(mila.FontBody).LineHeight(1.6).TextColor(mila.Colors(c.Theme().Dark).Secondary)
+			}
+			s.documentExample(c, documentExampleOptions{
+				ID: workingIDs[index], Label: workCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()),
+				Preview: func() {
+					ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Children(func() { renderWorkingBar(c, index, d) })
+				},
+				Settings: func() {
+					ui.Column(c).FillWidth().Gap(12).Children(func() {
+						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+							mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: workCopy(c.Locale(), "ReduceMotion")})
+							if index != 5 {
+								mila.Checkbox(c, &d.Paused, mila.CheckboxOptions{Label: workCopy(c.Locale(), "PauseMotion")})
+							}
+							if index >= 4 {
+								mila.Checkbox(c, &d.All, mila.CheckboxOptions{Label: workCopy(c.Locale(), "AllMetrics")})
+								mila.Checkbox(c, &d.Unknown, mila.CheckboxOptions{Label: workCopy(c.Locale(), "UnknownMetrics")})
+								c.Key("update-readings")
+								mila.Button(c, workCopy(c.Locale(), "UpdateReadings"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Updated = !d.Updated })
+							}
+						})
+						if index == 5 {
+							ui.Row(c).Wrap().Gap(8).Children(func() {
+								for i, label := range []string{"Running", "Paused", "Disconnected", "Idle"} {
+									c.Key(i)
+									variant := mila.Neutral
+									if d.Mode == i {
+										variant = mila.Primary
+									}
+									mila.Button(c, workCopy(c.Locale(), label), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.Mode = i })
+								}
+							})
+						}
+					})
+				},
+			})
+		}},
+		{ID: "contract", Title: workCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
+			ui.Text(c, workCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		}},
+	}
+}
+
+func workingBarCatalogEntry(index int) CatalogEntry {
+	return CatalogEntry{Index: 209 + index, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: "场景组合", NavigationModule: "工作状态条", Category: "Mila 专用组合", Doc: "docs/working-bar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		render: func(s *State, c *ui.Context, size demoSize) {
+			for _, section := range s.workingBarSections(index) {
+				c.Key(section.ID)
+				ui.Column(c).FillWidth().Gap(14).Children(func() {
+					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					section.Body(c, size.ContentWidth)
+				})
+			}
+		}, sections: func(s *State) []documentSection { return s.workingBarSections(index) },
+	}
+}

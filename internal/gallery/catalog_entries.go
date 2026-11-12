@@ -268,4 +268,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Notification-04", "Updated Notification", notificationCatalogEntry(3)),
 	catalogIdentity("Notification-05", "Stacked Notifications", notificationCatalogEntry(4)),
 	catalogIdentity("Notification-06", "Countdown Notification", notificationCatalogEntry(5)),
+	catalogIdentity("Working-01", "Codex Working Bar", workingBarCatalogEntry(0)),
+	catalogIdentity("Working-02", "Kimi Working Bar", workingBarCatalogEntry(1)),
+	catalogIdentity("Working-03", "Claude Working Bar", workingBarCatalogEntry(2)),
+	catalogIdentity("Working-04", "Gemini Working Bar", workingBarCatalogEntry(3)),
+	catalogIdentity("Working-05", "Working Metrics", workingBarCatalogEntry(4)),
+	catalogIdentity("Working-06", "Working State and Reserved Space", workingBarCatalogEntry(5)),
 }

@@ -9121,3 +9121,485 @@ func CatalogNotificationProgressPurpose() string {
 func (msgs Messages) CatalogNotificationProgressPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_notification_progress_purpose", nil)
 }
+
+// NavWorkingBar returns a localized message.
+func NavWorkingBar() string { return In(i18n.Locale()).NavWorkingBar() }
+
+// NavWorkingBar returns a localized message.
+func (msgs Messages) NavWorkingBar() string {
+	return Catalog.Format(msgs.locale, "navWorkingBar", nil)
+}
+
+// WorkingUsage returns a localized message.
+func WorkingUsage() string { return In(i18n.Locale()).WorkingUsage() }
+
+// WorkingUsage returns a localized message.
+func (msgs Messages) WorkingUsage() string {
+	return Catalog.Format(msgs.locale, "workingUsage", nil)
+}
+
+// WorkingRunning returns a localized message.
+func WorkingRunning() string { return In(i18n.Locale()).WorkingRunning() }
+
+// WorkingRunning returns a localized message.
+func (msgs Messages) WorkingRunning() string {
+	return Catalog.Format(msgs.locale, "workingRunning", nil)
+}
+
+// WorkingPaused returns a localized message.
+func WorkingPaused() string { return In(i18n.Locale()).WorkingPaused() }
+
+// WorkingPaused returns a localized message.
+func (msgs Messages) WorkingPaused() string {
+	return Catalog.Format(msgs.locale, "workingPaused", nil)
+}
+
+// WorkingDisconnected returns a localized message.
+func WorkingDisconnected() string { return In(i18n.Locale()).WorkingDisconnected() }
+
+// WorkingDisconnected returns a localized message.
+func (msgs Messages) WorkingDisconnected() string {
+	return Catalog.Format(msgs.locale, "workingDisconnected", nil)
+}
+
+// WorkingIdle returns a localized message.
+func WorkingIdle() string { return In(i18n.Locale()).WorkingIdle() }
+
+// WorkingIdle returns a localized message.
+func (msgs Messages) WorkingIdle() string {
+	return Catalog.Format(msgs.locale, "workingIdle", nil)
+}
+
+// WorkingReduceMotion returns a localized message.
+func WorkingReduceMotion() string { return In(i18n.Locale()).WorkingReduceMotion() }
+
+// WorkingReduceMotion returns a localized message.
+func (msgs Messages) WorkingReduceMotion() string {
+	return Catalog.Format(msgs.locale, "workingReduceMotion", nil)
+}
+
+// WorkingPauseMotion returns a localized message.
+func WorkingPauseMotion() string { return In(i18n.Locale()).WorkingPauseMotion() }
+
+// WorkingPauseMotion returns a localized message.
+func (msgs Messages) WorkingPauseMotion() string {
+	return Catalog.Format(msgs.locale, "workingPauseMotion", nil)
+}
+
+// WorkingAllMetrics returns a localized message.
+func WorkingAllMetrics() string { return In(i18n.Locale()).WorkingAllMetrics() }
+
+// WorkingAllMetrics returns a localized message.
+func (msgs Messages) WorkingAllMetrics() string {
+	return Catalog.Format(msgs.locale, "workingAllMetrics", nil)
+}
+
+// WorkingUnknownMetrics returns a localized message.
+func WorkingUnknownMetrics() string { return In(i18n.Locale()).WorkingUnknownMetrics() }
+
+// WorkingUnknownMetrics returns a localized message.
+func (msgs Messages) WorkingUnknownMetrics() string {
+	return Catalog.Format(msgs.locale, "workingUnknownMetrics", nil)
+}
+
+// WorkingUpdateReadings returns a localized message.
+func WorkingUpdateReadings() string { return In(i18n.Locale()).WorkingUpdateReadings() }
+
+// WorkingUpdateReadings returns a localized message.
+func (msgs Messages) WorkingUpdateReadings() string {
+	return Catalog.Format(msgs.locale, "workingUpdateReadings", nil)
+}
+
+// WorkingSampleSource returns a localized message.
+func WorkingSampleSource() string { return In(i18n.Locale()).WorkingSampleSource() }
+
+// WorkingSampleSource returns a localized message.
+func (msgs Messages) WorkingSampleSource() string {
+	return Catalog.Format(msgs.locale, "workingSampleSource", nil)
+}
+
+// WorkingSampleCoverage returns a localized message.
+func WorkingSampleCoverage() string { return In(i18n.Locale()).WorkingSampleCoverage() }
+
+// WorkingSampleCoverage returns a localized message.
+func (msgs Messages) WorkingSampleCoverage() string {
+	return Catalog.Format(msgs.locale, "workingSampleCoverage", nil)
+}
+
+// WorkingUnknownValue returns a localized message.
+func WorkingUnknownValue() string { return In(i18n.Locale()).WorkingUnknownValue() }
+
+// WorkingUnknownValue returns a localized message.
+func (msgs Messages) WorkingUnknownValue() string {
+	return Catalog.Format(msgs.locale, "workingUnknownValue", nil)
+}
+
+// WorkingStale returns a localized message.
+func WorkingStale() string { return In(i18n.Locale()).WorkingStale() }
+
+// WorkingStale returns a localized message.
+func (msgs Messages) WorkingStale() string {
+	return Catalog.Format(msgs.locale, "workingStale", nil)
+}
+
+// WorkingContractTitle returns a localized message.
+func WorkingContractTitle() string { return In(i18n.Locale()).WorkingContractTitle() }
+
+// WorkingContractTitle returns a localized message.
+func (msgs Messages) WorkingContractTitle() string {
+	return Catalog.Format(msgs.locale, "workingContractTitle", nil)
+}
+
+// WorkingContract returns a localized message.
+func WorkingContract() string { return In(i18n.Locale()).WorkingContract() }
+
+// WorkingContract returns a localized message.
+func (msgs Messages) WorkingContract() string {
+	return Catalog.Format(msgs.locale, "workingContract", nil)
+}
+
+// WorkingTitle0 returns a localized message.
+func WorkingTitle0() string { return In(i18n.Locale()).WorkingTitle0() }
+
+// WorkingTitle0 returns a localized message.
+func (msgs Messages) WorkingTitle0() string {
+	return Catalog.Format(msgs.locale, "workingTitle0", nil)
+}
+
+// WorkingPurpose0 returns a localized message.
+func WorkingPurpose0() string { return In(i18n.Locale()).WorkingPurpose0() }
+
+// WorkingPurpose0 returns a localized message.
+func (msgs Messages) WorkingPurpose0() string {
+	return Catalog.Format(msgs.locale, "workingPurpose0", nil)
+}
+
+// WorkingDescription0 returns a localized message.
+func WorkingDescription0() string { return In(i18n.Locale()).WorkingDescription0() }
+
+// WorkingDescription0 returns a localized message.
+func (msgs Messages) WorkingDescription0() string {
+	return Catalog.Format(msgs.locale, "workingDescription0", nil)
+}
+
+// CatalogWorkingCodexName returns a localized message.
+func CatalogWorkingCodexName() string { return In(i18n.Locale()).CatalogWorkingCodexName() }
+
+// CatalogWorkingCodexName returns a localized message.
+func (msgs Messages) CatalogWorkingCodexName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_codex_name", nil)
+}
+
+// CatalogWorkingCodexPurpose returns a localized message.
+func CatalogWorkingCodexPurpose() string { return In(i18n.Locale()).CatalogWorkingCodexPurpose() }
+
+// CatalogWorkingCodexPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingCodexPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_codex_purpose", nil)
+}
+
+// WorkingTitle1 returns a localized message.
+func WorkingTitle1() string { return In(i18n.Locale()).WorkingTitle1() }
+
+// WorkingTitle1 returns a localized message.
+func (msgs Messages) WorkingTitle1() string {
+	return Catalog.Format(msgs.locale, "workingTitle1", nil)
+}
+
+// WorkingPurpose1 returns a localized message.
+func WorkingPurpose1() string { return In(i18n.Locale()).WorkingPurpose1() }
+
+// WorkingPurpose1 returns a localized message.
+func (msgs Messages) WorkingPurpose1() string {
+	return Catalog.Format(msgs.locale, "workingPurpose1", nil)
+}
+
+// WorkingDescription1 returns a localized message.
+func WorkingDescription1() string { return In(i18n.Locale()).WorkingDescription1() }
+
+// WorkingDescription1 returns a localized message.
+func (msgs Messages) WorkingDescription1() string {
+	return Catalog.Format(msgs.locale, "workingDescription1", nil)
+}
+
+// CatalogWorkingKimiName returns a localized message.
+func CatalogWorkingKimiName() string { return In(i18n.Locale()).CatalogWorkingKimiName() }
+
+// CatalogWorkingKimiName returns a localized message.
+func (msgs Messages) CatalogWorkingKimiName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_kimi_name", nil)
+}
+
+// CatalogWorkingKimiPurpose returns a localized message.
+func CatalogWorkingKimiPurpose() string { return In(i18n.Locale()).CatalogWorkingKimiPurpose() }
+
+// CatalogWorkingKimiPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingKimiPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_kimi_purpose", nil)
+}
+
+// WorkingTitle2 returns a localized message.
+func WorkingTitle2() string { return In(i18n.Locale()).WorkingTitle2() }
+
+// WorkingTitle2 returns a localized message.
+func (msgs Messages) WorkingTitle2() string {
+	return Catalog.Format(msgs.locale, "workingTitle2", nil)
+}
+
+// WorkingPurpose2 returns a localized message.
+func WorkingPurpose2() string { return In(i18n.Locale()).WorkingPurpose2() }
+
+// WorkingPurpose2 returns a localized message.
+func (msgs Messages) WorkingPurpose2() string {
+	return Catalog.Format(msgs.locale, "workingPurpose2", nil)
+}
+
+// WorkingDescription2 returns a localized message.
+func WorkingDescription2() string { return In(i18n.Locale()).WorkingDescription2() }
+
+// WorkingDescription2 returns a localized message.
+func (msgs Messages) WorkingDescription2() string {
+	return Catalog.Format(msgs.locale, "workingDescription2", nil)
+}
+
+// CatalogWorkingClaudeName returns a localized message.
+func CatalogWorkingClaudeName() string { return In(i18n.Locale()).CatalogWorkingClaudeName() }
+
+// CatalogWorkingClaudeName returns a localized message.
+func (msgs Messages) CatalogWorkingClaudeName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_claude_name", nil)
+}
+
+// CatalogWorkingClaudePurpose returns a localized message.
+func CatalogWorkingClaudePurpose() string { return In(i18n.Locale()).CatalogWorkingClaudePurpose() }
+
+// CatalogWorkingClaudePurpose returns a localized message.
+func (msgs Messages) CatalogWorkingClaudePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_claude_purpose", nil)
+}
+
+// WorkingTitle3 returns a localized message.
+func WorkingTitle3() string { return In(i18n.Locale()).WorkingTitle3() }
+
+// WorkingTitle3 returns a localized message.
+func (msgs Messages) WorkingTitle3() string {
+	return Catalog.Format(msgs.locale, "workingTitle3", nil)
+}
+
+// WorkingPurpose3 returns a localized message.
+func WorkingPurpose3() string { return In(i18n.Locale()).WorkingPurpose3() }
+
+// WorkingPurpose3 returns a localized message.
+func (msgs Messages) WorkingPurpose3() string {
+	return Catalog.Format(msgs.locale, "workingPurpose3", nil)
+}
+
+// WorkingDescription3 returns a localized message.
+func WorkingDescription3() string { return In(i18n.Locale()).WorkingDescription3() }
+
+// WorkingDescription3 returns a localized message.
+func (msgs Messages) WorkingDescription3() string {
+	return Catalog.Format(msgs.locale, "workingDescription3", nil)
+}
+
+// CatalogWorkingGeminiName returns a localized message.
+func CatalogWorkingGeminiName() string { return In(i18n.Locale()).CatalogWorkingGeminiName() }
+
+// CatalogWorkingGeminiName returns a localized message.
+func (msgs Messages) CatalogWorkingGeminiName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_gemini_name", nil)
+}
+
+// CatalogWorkingGeminiPurpose returns a localized message.
+func CatalogWorkingGeminiPurpose() string { return In(i18n.Locale()).CatalogWorkingGeminiPurpose() }
+
+// CatalogWorkingGeminiPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingGeminiPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_gemini_purpose", nil)
+}
+
+// WorkingTitle4 returns a localized message.
+func WorkingTitle4() string { return In(i18n.Locale()).WorkingTitle4() }
+
+// WorkingTitle4 returns a localized message.
+func (msgs Messages) WorkingTitle4() string {
+	return Catalog.Format(msgs.locale, "workingTitle4", nil)
+}
+
+// WorkingPurpose4 returns a localized message.
+func WorkingPurpose4() string { return In(i18n.Locale()).WorkingPurpose4() }
+
+// WorkingPurpose4 returns a localized message.
+func (msgs Messages) WorkingPurpose4() string {
+	return Catalog.Format(msgs.locale, "workingPurpose4", nil)
+}
+
+// WorkingDescription4 returns a localized message.
+func WorkingDescription4() string { return In(i18n.Locale()).WorkingDescription4() }
+
+// WorkingDescription4 returns a localized message.
+func (msgs Messages) WorkingDescription4() string {
+	return Catalog.Format(msgs.locale, "workingDescription4", nil)
+}
+
+// CatalogWorkingReadingsName returns a localized message.
+func CatalogWorkingReadingsName() string { return In(i18n.Locale()).CatalogWorkingReadingsName() }
+
+// CatalogWorkingReadingsName returns a localized message.
+func (msgs Messages) CatalogWorkingReadingsName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_readings_name", nil)
+}
+
+// CatalogWorkingReadingsPurpose returns a localized message.
+func CatalogWorkingReadingsPurpose() string { return In(i18n.Locale()).CatalogWorkingReadingsPurpose() }
+
+// CatalogWorkingReadingsPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingReadingsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_readings_purpose", nil)
+}
+
+// WorkingTitle5 returns a localized message.
+func WorkingTitle5() string { return In(i18n.Locale()).WorkingTitle5() }
+
+// WorkingTitle5 returns a localized message.
+func (msgs Messages) WorkingTitle5() string {
+	return Catalog.Format(msgs.locale, "workingTitle5", nil)
+}
+
+// WorkingPurpose5 returns a localized message.
+func WorkingPurpose5() string { return In(i18n.Locale()).WorkingPurpose5() }
+
+// WorkingPurpose5 returns a localized message.
+func (msgs Messages) WorkingPurpose5() string {
+	return Catalog.Format(msgs.locale, "workingPurpose5", nil)
+}
+
+// WorkingDescription5 returns a localized message.
+func WorkingDescription5() string { return In(i18n.Locale()).WorkingDescription5() }
+
+// WorkingDescription5 returns a localized message.
+func (msgs Messages) WorkingDescription5() string {
+	return Catalog.Format(msgs.locale, "workingDescription5", nil)
+}
+
+// CatalogWorkingLifecycleName returns a localized message.
+func CatalogWorkingLifecycleName() string { return In(i18n.Locale()).CatalogWorkingLifecycleName() }
+
+// CatalogWorkingLifecycleName returns a localized message.
+func (msgs Messages) CatalogWorkingLifecycleName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_lifecycle_name", nil)
+}
+
+// CatalogWorkingLifecyclePurpose returns a localized message.
+func CatalogWorkingLifecyclePurpose() string {
+	return In(i18n.Locale()).CatalogWorkingLifecyclePurpose()
+}
+
+// CatalogWorkingLifecyclePurpose returns a localized message.
+func (msgs Messages) CatalogWorkingLifecyclePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_lifecycle_purpose", nil)
+}
+
+// WorkingMetric0 returns a localized message.
+func WorkingMetric0() string { return In(i18n.Locale()).WorkingMetric0() }
+
+// WorkingMetric0 returns a localized message.
+func (msgs Messages) WorkingMetric0() string {
+	return Catalog.Format(msgs.locale, "workingMetric0", nil)
+}
+
+// WorkingMetric1 returns a localized message.
+func WorkingMetric1() string { return In(i18n.Locale()).WorkingMetric1() }
+
+// WorkingMetric1 returns a localized message.
+func (msgs Messages) WorkingMetric1() string {
+	return Catalog.Format(msgs.locale, "workingMetric1", nil)
+}
+
+// WorkingMetric2 returns a localized message.
+func WorkingMetric2() string { return In(i18n.Locale()).WorkingMetric2() }
+
+// WorkingMetric2 returns a localized message.
+func (msgs Messages) WorkingMetric2() string {
+	return Catalog.Format(msgs.locale, "workingMetric2", nil)
+}
+
+// WorkingMetric3 returns a localized message.
+func WorkingMetric3() string { return In(i18n.Locale()).WorkingMetric3() }
+
+// WorkingMetric3 returns a localized message.
+func (msgs Messages) WorkingMetric3() string {
+	return Catalog.Format(msgs.locale, "workingMetric3", nil)
+}
+
+// WorkingMetric4 returns a localized message.
+func WorkingMetric4() string { return In(i18n.Locale()).WorkingMetric4() }
+
+// WorkingMetric4 returns a localized message.
+func (msgs Messages) WorkingMetric4() string {
+	return Catalog.Format(msgs.locale, "workingMetric4", nil)
+}
+
+// WorkingMetric5 returns a localized message.
+func WorkingMetric5() string { return In(i18n.Locale()).WorkingMetric5() }
+
+// WorkingMetric5 returns a localized message.
+func (msgs Messages) WorkingMetric5() string {
+	return Catalog.Format(msgs.locale, "workingMetric5", nil)
+}
+
+// WorkingMetric6 returns a localized message.
+func WorkingMetric6() string { return In(i18n.Locale()).WorkingMetric6() }
+
+// WorkingMetric6 returns a localized message.
+func (msgs Messages) WorkingMetric6() string {
+	return Catalog.Format(msgs.locale, "workingMetric6", nil)
+}
+
+// WorkingMetric7 returns a localized message.
+func WorkingMetric7() string { return In(i18n.Locale()).WorkingMetric7() }
+
+// WorkingMetric7 returns a localized message.
+func (msgs Messages) WorkingMetric7() string {
+	return Catalog.Format(msgs.locale, "workingMetric7", nil)
+}
+
+// WorkingMetric8 returns a localized message.
+func WorkingMetric8() string { return In(i18n.Locale()).WorkingMetric8() }
+
+// WorkingMetric8 returns a localized message.
+func (msgs Messages) WorkingMetric8() string {
+	return Catalog.Format(msgs.locale, "workingMetric8", nil)
+}
+
+// WorkingMetric9 returns a localized message.
+func WorkingMetric9() string { return In(i18n.Locale()).WorkingMetric9() }
+
+// WorkingMetric9 returns a localized message.
+func (msgs Messages) WorkingMetric9() string {
+	return Catalog.Format(msgs.locale, "workingMetric9", nil)
+}
+
+// WorkingMetric10 returns a localized message.
+func WorkingMetric10() string { return In(i18n.Locale()).WorkingMetric10() }
+
+// WorkingMetric10 returns a localized message.
+func (msgs Messages) WorkingMetric10() string {
+	return Catalog.Format(msgs.locale, "workingMetric10", nil)
+}
+
+// WorkingMetric11 returns a localized message.
+func WorkingMetric11() string { return In(i18n.Locale()).WorkingMetric11() }
+
+// WorkingMetric11 returns a localized message.
+func (msgs Messages) WorkingMetric11() string {
+	return Catalog.Format(msgs.locale, "workingMetric11", nil)
+}
+
+// WorkingMetric12 returns a localized message.
+func WorkingMetric12() string { return In(i18n.Locale()).WorkingMetric12() }
+
+// WorkingMetric12 returns a localized message.
+func (msgs Messages) WorkingMetric12() string {
+	return Catalog.Format(msgs.locale, "workingMetric12", nil)
+}
