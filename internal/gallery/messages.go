@@ -54,6 +54,7 @@ var navigationMessageKeys = map[string]string{
 	"排版":           "navTypography",
 	"标签":           "navTag",
 	"徽标":           "navBadge",
+	"表格":           "navTable",
 	"数据展示":         "navData",
 	"状态与反馈":        "navFeedback",
 	"弹层":           "navOverlays",

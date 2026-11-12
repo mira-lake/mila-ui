@@ -1,0 +1,161 @@
+package gallery
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestSortableTableSelectionOrderAndIsolation(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Table-01")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	d := s.Tables.demo(false)
+	saveTableEvidence(t, tt, "table-gallery.png")
+	if !tt.HasText("项目进展") || !tt.HasText("Aurora redesign") {
+		t.Fatal("table is not in its registered detail")
+	}
+	d.Reduced = true
+	tt.Frame()
+	mustClick(t, tt, "Aurora redesign")
+	if !d.Selected.Has("aurora") {
+		t.Fatal("row click lost original selection ID")
+	}
+	mustClick(t, tt, "评分")
+	tt.Advance(80 * time.Millisecond)
+	saveTableEvidence(t, tt, "table-sorted.png")
+	if d.Rows[0].ID != "cinder" || !d.Selected.Has("aurora") {
+		t.Fatal("ascending score sort lost data or selection")
+	}
+	mustClick(t, tt, "评分")
+	if d.Rows[0].ID != "docs" || !d.Selected.Has("aurora") {
+		t.Fatal("descending score sort lost data or selection")
+	}
+	mustClick(t, tt, "Aurora redesign")
+	tt.Key(0, ui.KeyDown)
+	if d.Selected.Len() != 1 || !d.Selected.Has("billing") {
+		t.Fatal("native keyboard selection failed")
+	}
+	mustClick(t, tt, "清除选择")
+	if d.Selected.Len() != 0 {
+		t.Fatal("clear selection failed")
+	}
+	// A module preview and catalogue card have independent retained models.
+	if s.Tables.demo(true).Sort.Column != "" || s.Tables.demo(true).Selected.Len() != 0 {
+		t.Fatal("detail modified preview state")
+	}
+	s.RestoreBrowserLocation("#components/module/table")
+	tt.Frame()
+	if !tt.HasText("Sortable Data Table") || !tt.HasText("项目进展") {
+		t.Fatal("module showcase missing the live table")
+	}
+	s.RestoreBrowserLocation("#components/Table-01")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.Sort.Column != "score" || !d.Sort.Descending {
+		t.Fatal("navigation reset ordering")
+	}
+	if tt.FramePending() {
+		t.Fatal("idle table keeps rebuilding")
+	}
+}
+
+func TestSortableTableNarrowAndEvidence(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		d := newTableDemo()
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(mila.Theme(dark))
+			ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
+		}, 1040, 440)
+		saveTableEvidence(t, tt, map[bool]string{false: "table-light", true: "table-dark"}[dark]+".png")
+		// Each window owns its own native ListState.
+		d = newTableDemo()
+		// The field beyond the narrow viewport remains reachable through native scrolling.
+		narrow := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(mila.Theme(dark))
+			ui.Column(c).Fill().Padding(12).Children(func() { renderTable(c, d, false) })
+		}, 390, 440)
+		narrow.Scroll(150, 150, 700, 0)
+		if r, ok := narrow.Find("评分"); !ok || r.X < 0 || r.X+r.W > 390 {
+			t.Fatalf("last header unreachable in narrow table: %+v", r)
+		}
+		saveTableEvidence(t, narrow, map[bool]string{false: "table-narrow-light", true: "table-narrow-dark"}[dark]+".png")
+	}
+}
+
+func TestTableSourceCacheDoesNotRebuildDuringMovement(t *testing.T) {
+	d := newTableDemo()
+	before := tableCode(d)
+	d.Sort = ui.SortOrder{Column: "score"}
+	d.prepare()
+	d.Selected.Add("aurora")
+	if allocations := testing.AllocsPerRun(20, func() { tableCode(d) }); allocations != 0 {
+		t.Fatalf("unchanged usage allocates %v times", allocations)
+	}
+	if got := tableCode(d); got != before {
+		t.Fatal("value changes regenerated unchanged usage")
+	}
+	d.Reduced = true
+	if tableCode(d) == before {
+		t.Fatal("motion option failed to update matching usage")
+	}
+}
+
+func saveTableEvidence(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	dir := os.Getenv("MILA_TABLE_EVIDENCE")
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(file, tt.Image()); err != nil {
+		file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSortableTableMotionAndStop(t *testing.T) {
+	d := newTableDemo()
+	if !mila.SetRowMotion(&d.List, false) {
+		t.Skip("row movement requires the explicit enhanced SDK")
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
+	}, 1040, 440)
+	before, _ := tt.Find("Aurora redesign")
+	mustClick(t, tt, "评分")
+	tt.Advance(80 * time.Millisecond)
+	during, _ := tt.Find("Aurora redesign")
+	saveTableEvidence(t, tt, "table-motion-80ms.png")
+	tt.Advance(time.Second)
+	after, _ := tt.Find("Aurora redesign")
+	if during.Y <= before.Y || during.Y >= after.Y {
+		t.Fatalf("gallery row did not travel between endpoints: before=%+v during=%+v after=%+v", before, during, after)
+	}
+	mustClick(t, tt, "评分")
+	tt.Advance(48 * time.Millisecond)
+	d.Reduced = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("reducing motion did not stop the row spring")
+	}
+	saveTableEvidence(t, tt, "table-motion-stopped.png")
+}

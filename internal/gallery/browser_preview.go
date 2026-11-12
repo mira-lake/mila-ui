@@ -66,6 +66,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if e.ID == "table-sortable" {
+		renderTable(c, s.Tables.demo(true), true)
+		return
+	}
 	if index := sidebarIndex(e.ID); index >= 0 {
 		renderSidebarForm(c, index, &s.Sidebar.Previews[index], true)
 		return

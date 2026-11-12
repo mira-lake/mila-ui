@@ -3644,5 +3644,34 @@
   "holdFeedback": "已收到确认意图。这里仅演示交互，不会修改真实资料。",
   "holdContractTitle": "交互与使用边界",
   "holdContract": "只在一次连续长按达到时长后确认一次。松开、移出按钮、按 Esc、切走焦点、隐藏或禁用都会取消；再按从零开始。确认后显示勾号并锁定，由宿主复位。减少动效时保留必要的计时填充，关闭按压缩放。适合后果已经清楚的操作；需要阅读额外后果时使用确认对话框。",
-  "holdAPI": "confirmed 是按对象、按窗口保存的确认状态，不代表业务成功；宿主可在撤销或请求失败后将其设回 false。Duration 默认 1.2 秒，Style 复用按钮尺寸、配色、Disabled、Busy 与 ReduceMotion，Icon 和 ConfirmedLabel 由宿主提供。OnConfirm 在到时的一次构建中调用；宿主负责业务请求，集合变更延后处理。不要给返回元素附加 OnClick 作为确认动作。"
+  "holdAPI": "confirmed 是按对象、按窗口保存的确认状态，不代表业务成功；宿主可在撤销或请求失败后将其设回 false。Duration 默认 1.2 秒，Style 复用按钮尺寸、配色、Disabled、Busy 与 ReduceMotion，Icon 和 ConfirmedLabel 由宿主提供。OnConfirm 在到时的一次构建中调用；宿主负责业务请求，集合变更延后处理。不要给返回元素附加 OnClick 作为确认动作。",
+  "tableName": "排序与行间过渡",
+  "tablePurpose": "按列比较项目数据，排序时跟随整行移动；点击行可选择，Ctrl／Cmd 多选，Shift 连选。",
+  "tableUsage": "排序与选择",
+  "tableProject": "项目",
+  "tableOwner": "负责人",
+  "tableStatus": "状态",
+  "tableDue": "截止日期",
+  "tableScore": "评分",
+  "tableCaption": "项目进展",
+  "tableSelection": "已选 {count} 项",
+  "@tableSelection": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tableClear": "清除选择",
+  "tableReduceMotion": "减少动画",
+  "tableContractTitle": "控件合同",
+  "tableContract": "点击项目、负责人、截止日期或评分表头切换升序／降序。点击行选择，Ctrl／Cmd 加选或取消，Shift 连续选择；排序保留原对象选择，窄窗口可横向滚动查看全部字段。数据为本地示例。整行过渡使用显式 MyGo 增强构建，普通 SDK 保留即时排序与完整原生操作。减少动画立即停止位移。当前为首个排序样本；树形、父子勾选和懒加载另行接续。",
+  "catalog_table_sortable_name": "排序与行间过渡",
+  "catalog_table_sortable_purpose": "按列比较项目数据，排序时跟随整行移动；点击行选择，Ctrl／Cmd 多选，Shift 连选。",
+  "navTable": "表格",
+  "tableReview": "评审中",
+  "tableActive": "进行中",
+  "tableRisk": "有风险",
+  "tableDone": "已完成",
+  "tablePending": "待开始"
 }

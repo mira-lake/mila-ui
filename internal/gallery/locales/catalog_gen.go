@@ -8561,3 +8561,179 @@ func HoldAPI() string { return In(i18n.Locale()).HoldAPI() }
 func (msgs Messages) HoldAPI() string {
 	return Catalog.Format(msgs.locale, "holdAPI", nil)
 }
+
+// TableName returns a localized message.
+func TableName() string { return In(i18n.Locale()).TableName() }
+
+// TableName returns a localized message.
+func (msgs Messages) TableName() string {
+	return Catalog.Format(msgs.locale, "tableName", nil)
+}
+
+// TablePurpose returns a localized message.
+func TablePurpose() string { return In(i18n.Locale()).TablePurpose() }
+
+// TablePurpose returns a localized message.
+func (msgs Messages) TablePurpose() string {
+	return Catalog.Format(msgs.locale, "tablePurpose", nil)
+}
+
+// TableUsage returns a localized message.
+func TableUsage() string { return In(i18n.Locale()).TableUsage() }
+
+// TableUsage returns a localized message.
+func (msgs Messages) TableUsage() string {
+	return Catalog.Format(msgs.locale, "tableUsage", nil)
+}
+
+// TableProject returns a localized message.
+func TableProject() string { return In(i18n.Locale()).TableProject() }
+
+// TableProject returns a localized message.
+func (msgs Messages) TableProject() string {
+	return Catalog.Format(msgs.locale, "tableProject", nil)
+}
+
+// TableOwner returns a localized message.
+func TableOwner() string { return In(i18n.Locale()).TableOwner() }
+
+// TableOwner returns a localized message.
+func (msgs Messages) TableOwner() string {
+	return Catalog.Format(msgs.locale, "tableOwner", nil)
+}
+
+// TableStatus returns a localized message.
+func TableStatus() string { return In(i18n.Locale()).TableStatus() }
+
+// TableStatus returns a localized message.
+func (msgs Messages) TableStatus() string {
+	return Catalog.Format(msgs.locale, "tableStatus", nil)
+}
+
+// TableDue returns a localized message.
+func TableDue() string { return In(i18n.Locale()).TableDue() }
+
+// TableDue returns a localized message.
+func (msgs Messages) TableDue() string {
+	return Catalog.Format(msgs.locale, "tableDue", nil)
+}
+
+// TableScore returns a localized message.
+func TableScore() string { return In(i18n.Locale()).TableScore() }
+
+// TableScore returns a localized message.
+func (msgs Messages) TableScore() string {
+	return Catalog.Format(msgs.locale, "tableScore", nil)
+}
+
+// TableCaption returns a localized message.
+func TableCaption() string { return In(i18n.Locale()).TableCaption() }
+
+// TableCaption returns a localized message.
+func (msgs Messages) TableCaption() string {
+	return Catalog.Format(msgs.locale, "tableCaption", nil)
+}
+
+// TableSelection returns a localized message.
+func TableSelection(count int) string { return In(i18n.Locale()).TableSelection(count) }
+
+// TableSelection returns a localized message.
+func (msgs Messages) TableSelection(count int) string {
+	return Catalog.Format(msgs.locale, "tableSelection", map[string]any{"count": count})
+}
+
+// TableClear returns a localized message.
+func TableClear() string { return In(i18n.Locale()).TableClear() }
+
+// TableClear returns a localized message.
+func (msgs Messages) TableClear() string {
+	return Catalog.Format(msgs.locale, "tableClear", nil)
+}
+
+// TableReduceMotion returns a localized message.
+func TableReduceMotion() string { return In(i18n.Locale()).TableReduceMotion() }
+
+// TableReduceMotion returns a localized message.
+func (msgs Messages) TableReduceMotion() string {
+	return Catalog.Format(msgs.locale, "tableReduceMotion", nil)
+}
+
+// TableContractTitle returns a localized message.
+func TableContractTitle() string { return In(i18n.Locale()).TableContractTitle() }
+
+// TableContractTitle returns a localized message.
+func (msgs Messages) TableContractTitle() string {
+	return Catalog.Format(msgs.locale, "tableContractTitle", nil)
+}
+
+// TableContract returns a localized message.
+func TableContract() string { return In(i18n.Locale()).TableContract() }
+
+// TableContract returns a localized message.
+func (msgs Messages) TableContract() string {
+	return Catalog.Format(msgs.locale, "tableContract", nil)
+}
+
+// CatalogTableSortableName returns a localized message.
+func CatalogTableSortableName() string { return In(i18n.Locale()).CatalogTableSortableName() }
+
+// CatalogTableSortableName returns a localized message.
+func (msgs Messages) CatalogTableSortableName() string {
+	return Catalog.Format(msgs.locale, "catalog_table_sortable_name", nil)
+}
+
+// CatalogTableSortablePurpose returns a localized message.
+func CatalogTableSortablePurpose() string { return In(i18n.Locale()).CatalogTableSortablePurpose() }
+
+// CatalogTableSortablePurpose returns a localized message.
+func (msgs Messages) CatalogTableSortablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_table_sortable_purpose", nil)
+}
+
+// NavTable returns a localized message.
+func NavTable() string { return In(i18n.Locale()).NavTable() }
+
+// NavTable returns a localized message.
+func (msgs Messages) NavTable() string {
+	return Catalog.Format(msgs.locale, "navTable", nil)
+}
+
+// TableReview returns a localized message.
+func TableReview() string { return In(i18n.Locale()).TableReview() }
+
+// TableReview returns a localized message.
+func (msgs Messages) TableReview() string {
+	return Catalog.Format(msgs.locale, "tableReview", nil)
+}
+
+// TableActive returns a localized message.
+func TableActive() string { return In(i18n.Locale()).TableActive() }
+
+// TableActive returns a localized message.
+func (msgs Messages) TableActive() string {
+	return Catalog.Format(msgs.locale, "tableActive", nil)
+}
+
+// TableRisk returns a localized message.
+func TableRisk() string { return In(i18n.Locale()).TableRisk() }
+
+// TableRisk returns a localized message.
+func (msgs Messages) TableRisk() string {
+	return Catalog.Format(msgs.locale, "tableRisk", nil)
+}
+
+// TableDone returns a localized message.
+func TableDone() string { return In(i18n.Locale()).TableDone() }
+
+// TableDone returns a localized message.
+func (msgs Messages) TableDone() string {
+	return Catalog.Format(msgs.locale, "tableDone", nil)
+}
+
+// TablePending returns a localized message.
+func TablePending() string { return In(i18n.Locale()).TablePending() }
+
+// TablePending returns a localized message.
+func (msgs Messages) TablePending() string {
+	return Catalog.Format(msgs.locale, "tablePending", nil)
+}

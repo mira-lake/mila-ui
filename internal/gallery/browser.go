@@ -852,6 +852,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Tag()
 	case "徽标":
 		return icons.Badge()
+	case "表格":
+		return icons.Table2()
 	case "数据展示":
 		return icons.Table()
 	case "状态与反馈":
