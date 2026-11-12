@@ -604,58 +604,9 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 					child := mila.SidebarNode{
 						ID:         modKey,
 						Label:      navigationText(locale, module),
+						Icon:       browserModuleIcon(module),
 						Selectable: true,
 						Open:       s.browserModuleOpen(group, module),
-					}
-					switch module {
-					case "步骤条":
-						child.Icon = icons.ListOrdered()
-					case "标签页":
-						child.Icon = icons.PanelsTopLeft()
-					case "面包屑":
-						child.Icon = icons.ChevronsRight()
-					case "链接":
-						child.Icon = icons.Link()
-					case "标签":
-						child.Icon = icons.Tag()
-					case "徽标":
-						child.Icon = icons.Badge()
-					case "菜单":
-						child.Icon = icons.Menu()
-					case "菜单栏":
-						child.Icon = icons.PanelTop()
-					case "滑块":
-						child.Icon = icons.SlidersHorizontal()
-					case "选择器":
-						child.Icon = icons.ListFilter()
-					case "开关":
-						child.Icon = icons.ToggleLeft()
-					case "设置开关":
-						child.Icon = icons.ToggleRight()
-					case "复选框":
-						child.Icon = icons.SquareCheck()
-					case "复选组合":
-						child.Icon = icons.ListChecks()
-					case "按钮":
-						child.Icon = icons.MousePointerClick()
-					case "侧边栏":
-						child.Icon = icons.PanelLeft()
-					case "输入框":
-						child.Icon = icons.TextCursorInput()
-					case "多行输入框":
-						child.Icon = icons.AlignLeft()
-					case "组合输入框":
-						child.Icon = icons.Group()
-					case "验证码输入":
-						child.Icon = icons.KeyRound()
-					case "数字输入":
-						child.Icon = icons.Hash()
-					case "状态与反馈":
-						child.Icon = icons.Activity()
-					case "项目与会话导航":
-						child.Icon = icons.Folder()
-					case "任务与计划":
-						child.Icon = icons.ListTodo()
 					}
 					if s.Query != "" {
 						child.Open = searchOpen(modKey)
@@ -848,5 +799,106 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 				})
 			}
 		})
+	}
+}
+
+func browserModuleIcon(module string) *ui.SVG {
+	switch module {
+	case "按钮":
+		return icons.MousePointerClick()
+	case "输入框":
+		return icons.TextCursorInput()
+	case "多行输入框":
+		return icons.AlignLeft()
+	case "组合输入框":
+		return icons.Group()
+	case "验证码输入":
+		return icons.KeyRound()
+	case "数字输入":
+		return icons.Hash()
+	case "复选框":
+		return icons.SquareCheck()
+	case "开关":
+		return icons.ToggleLeft()
+	case "选择器":
+		return icons.ListFilter()
+	case "滑块":
+		return icons.SlidersHorizontal()
+	case "选择控件":
+		return icons.CircleDot()
+	case "菜单":
+		return icons.Menu()
+	case "菜单栏":
+		return icons.PanelTop()
+	case "链接":
+		return icons.Link()
+	case "面包屑":
+		return icons.ChevronsRight()
+	case "标签页":
+		return icons.PanelsTopLeft()
+	case "步骤条":
+		return icons.ListOrdered()
+	case "侧边栏":
+		return icons.PanelLeft()
+	case "导航":
+		return icons.Compass()
+	case "排版":
+		return icons.Type()
+	case "标签":
+		return icons.Tag()
+	case "徽标":
+		return icons.Badge()
+	case "数据展示":
+		return icons.Table()
+	case "状态与反馈":
+		return icons.Activity()
+	case "弹层":
+		return icons.Layers()
+	case "布局与容器":
+		return icons.LayoutTemplate()
+	case "Markdown 阅读器":
+		return icons.BookOpen()
+	case "代码展示":
+		return icons.FileCode()
+	case "代码编辑器":
+		return icons.Code()
+	case "终端":
+		return icons.Terminal()
+	case "日期与时间":
+		return icons.Calendar()
+	case "数据图表":
+		return icons.ChartColumn()
+	case "复选组合":
+		return icons.ListChecks()
+	case "设置开关":
+		return icons.ToggleRight()
+	case "表单与设置":
+		return icons.SlidersVertical()
+	case "项目与会话导航":
+		return icons.Folder()
+	case "消息与过程":
+		return icons.MessageSquare()
+	case "会话输入区":
+		return icons.Send()
+	case "问答与审批":
+		return icons.ShieldCheck()
+	case "任务与计划":
+		return icons.ListTodo()
+	case "文件与 Git":
+		return icons.GitBranch()
+	case "模型与资源管理":
+		return icons.Cpu()
+	case "上下文与用量":
+		return icons.Gauge()
+	case "工作台外壳":
+		return icons.AppWindow()
+	case "工作台":
+		return icons.PanelsLeftBottom()
+	case "设置页面":
+		return icons.Settings()
+	case "资源管理页面":
+		return icons.Boxes()
+	default:
+		return nil
 	}
 }

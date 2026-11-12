@@ -180,15 +180,39 @@ func TestCatalogDocumentationMatchesRegisteredCodes(t *testing.T) {
 	}
 }
 
-func TestCatalogNavigationHasFixedNamesForEveryDeclaredModule(t *testing.T) {
+func TestCatalogNavigationHasFixedNamesIconsAndSlugsForEveryDeclaredModule(t *testing.T) {
+	seenSlugs := make(map[string]string)
 	for _, group := range browserGroups {
 		if navigationEnglishNames[group] == "" {
-			t.Fatal("group has no canonical name")
+			t.Fatalf("group has no canonical name: %s", group)
 		}
 		for _, module := range navigationModules[group] {
 			if navigationEnglishNames[module] == "" {
 				t.Fatalf("module has no canonical name: %s", module)
 			}
+			if browserModuleIcon(module) == nil {
+				t.Fatalf("module has no sidebar icon in browserModuleIcon: %s", module)
+			}
+			modKey := browserModuleKey(group, module)
+			slug := browserModuleSlug(modKey)
+			if slug == "" || strings.Contains(slug, "/") {
+				t.Fatalf("module %s produced invalid route slug %q", modKey, slug)
+			}
+			if prev, dup := seenSlugs[slug]; dup {
+				t.Fatalf("duplicate module route slug %q between %s and %s", slug, prev, modKey)
+			}
+			seenSlugs[slug] = modKey
+		}
+	}
+	for _, entry := range Catalog() {
+		if entry.Legacy {
+			continue
+		}
+		if navigationGroup(entry) == pendingGroup {
+			t.Fatalf("non-legacy entry %s (%s) is missing valid NavigationGroup/NavigationModule", entry.Code, entry.ID)
+		}
+		if entry.sections == nil {
+			t.Fatalf("non-legacy entry %s (%s) must declare structured sections for Level-2 showcase and Level-3 usage", entry.Code, entry.ID)
 		}
 	}
 }
