@@ -1,8 +1,9 @@
 package mila
 
 import (
-	"github.com/egoist/mygo/ui"
 	"strings"
+
+	"github.com/egoist/mygo/ui"
 )
 
 type FileNode struct {
@@ -10,7 +11,14 @@ type FileNode struct {
 	Directory, Expanded, Loaded, Loading bool
 	Error                                string
 	Children                             []*FileNode
-	request                              uint64
+	// Ref optionally identifies a different source; Path remains literal host data.
+	Ref FileRef
+	// Partial distinguishes an incomplete directory from a complete empty one.
+	Partial, ReadOnly   bool
+	Status, StatusLabel string
+	StatusTone          FileTreeStatusTone
+	Icon                *ui.SVG
+	request             uint64
 }
 
 // FileTreeRead captures the original directory and source; Apply retains on failure.
@@ -18,6 +26,7 @@ type FileTreeRead struct {
 	Ref     FileRef
 	Node    string
 	Request uint64
+	Item    FileTreeItem
 }
 type FileSubscription struct {
 	Ref         FileRef
@@ -31,14 +40,18 @@ type FileTreeState struct {
 	Nodes                []*FileNode
 	serial               uint64
 	subscription         FileSubscription
+	view                 *fileTreeModel
 }
 
 func (s *FileTreeState) Begin(n *FileNode) FileTreeRead {
 	s.serial++
-	n.request = s.serial
-	n.Loading = true
-	return FileTreeRead{s.Ref, n.ID, s.serial}
+	n.request, n.Loading = s.serial, true
+	s.Invalidate()
+	return FileTreeRead{Ref: s.Ref, Node: n.ID, Request: s.serial, Item: s.item(n)}
 }
+
+// Apply accepts only the original source, node, literal path and read attempt.
+// A failed refresh retains its loaded children. Call on the owning UI thread.
 func (s *FileTreeState) Apply(t FileTreeRead, children []*FileNode, detail string) bool {
 	if t.Ref != s.Ref {
 		return false
@@ -47,7 +60,7 @@ func (s *FileTreeState) Apply(t FileTreeRead, children []*FileNode, detail strin
 	var find func([]*FileNode)
 	find = func(ns []*FileNode) {
 		for _, n := range ns {
-			if n.ID == t.Node {
+			if s.item(n) == t.Item && n.ID == t.Node && n.request == t.Request && n.Loading {
 				found = n
 				return
 			}
@@ -55,16 +68,15 @@ func (s *FileTreeState) Apply(t FileTreeRead, children []*FileNode, detail strin
 		}
 	}
 	find(s.Nodes)
-	if found == nil || found.request != t.Request || !found.Loading {
+	if found == nil {
 		return false
 	}
-	found.Loading = false
-	found.Error = detail
+	found.Loading, found.Error = false, detail
 	if detail == "" {
 		fileRetainNodes(found.Children, children)
-		found.Children = children
-		found.Loaded = true
+		found.Children, found.Loaded, found.Partial = children, true, false
 	}
+	s.Invalidate()
 	return true
 }
 
@@ -92,118 +104,27 @@ func (s *FileTreeState) Subscription(visible, connected, paused bool, current st
 	return q
 }
 
-type FileTreeOptions struct {
-	Read func(FileTreeRead)
-	Open func(FileRef)
-}
-
-func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
-	return ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceInline).Children(func() {
-		ui.Text(c, s.CWD).Selectable()
-		c.Key("loaded-query")
-		StyleInput(c, ui.TextInput(c, &s.Query)).Placeholder("搜索已加载节点名称／路径")
-		ui.Text(c, "范围：已加载节点；不包含未读取目录").FontSize(FontCaption).TextColor(c.Theme().TextMuted)
-		c.Key("file-native-tree")
-		tree := ui.TreeBase(c)
-		tree.Root.FillWidth().Children(func() {
-			query := strings.ToLower(s.Query)
-			matches := fileTreeMatches(s.Nodes, query)
-			var node func(*FileNode)
-			node = func(n *FileNode) {
-				if query != "" && !matches[n] {
-					return
-				}
-				var open *bool
-				if n.Directory {
-					open = &n.Expanded
-				}
-				before := n.Expanded
-				c.Key(n.ID)
-				item := tree.Item(open)
-				label := n.Name
-				if !n.Loaded && n.Directory {
-					label += " · 未取全"
-				}
-				if n.Loading {
-					label += " · 读取中"
-				}
-				if n.Error != "" {
-					label += " · 失败，保留旧节点"
-				}
-				row := StyleTreeRow(c, item.Row, item.Depth(), s.Selected == n.ID).Label(label)
-				row.OnClick(func() {
-					s.Selected = n.ID
-					if !n.Directory && o.Open != nil {
-						r := s.Ref
-						r.Path = n.Path
-						o.Open(r)
-					}
-				})
-				row.Children(func() {
-					if open != nil {
-						ui.ButtonBase(c).Size(24, 28).Label("展开或收起 " + n.Name).Children(func() {
-							g := "›"
-							if n.Expanded {
-								g = "⌄"
-							}
-							ui.Text(c, g)
-						}).OnClick(func() {
-							n.Expanded = !n.Expanded
-							if n.Expanded && o.Read != nil {
-								o.Read(s.Begin(n))
-							}
-						})
-					}
-					ui.Text(c, label).MinWidth(0).Grow(1)
-				})
-				// Native direction-key expansion updates the same retained bool. The notice
-				// emits only on an actual collapsed-to-expanded transition, not each build.
-				if n.Directory && n.Expanded && !before && o.Read != nil {
-					t := s.Begin(n)
-					o.Read(t)
-				}
-				item.Group(func() {
-					if n.Error != "" {
-						ui.Text(c, n.Error).TextColor(c.Theme().Danger)
-					}
-					for _, ch := range n.Children {
-						node(ch)
-					}
-				})
-			}
-			for _, n := range s.Nodes {
-				node(n)
-			}
-		})
-		var selected func([]*FileNode)
-		selected = func(ns []*FileNode) {
-			for _, n := range ns {
-				if n.ID == s.Selected {
-					ui.Text(c, n.Path).Selectable()
-				}
-				selected(n.Children)
-			}
-		}
-		selected(s.Nodes)
-	})
-}
-
 // Retain local expansion and loaded subtrees by original ID and literal path.
 func fileRetainNodes(old, next []*FileNode) {
-	type identity struct{ id, path string }
+	type identity struct {
+		id, path string
+		ref      FileRef
+	}
 	previous := make(map[identity]*FileNode, len(old))
 	for _, n := range old {
-		key := identity{n.ID, n.Path}
+		key := identity{n.ID, n.Path, n.Ref}
 		if _, exists := previous[key]; !exists {
 			previous[key] = n
 		}
 	}
 	for _, n := range next {
-		if p := previous[identity{n.ID, n.Path}]; p != nil {
+		if p := previous[identity{n.ID, n.Path, n.Ref}]; p != nil {
 			n.Expanded = p.Expanded
+			n.request, n.Loading = p.request, p.Loading
 			if !n.Loaded {
 				n.Children = p.Children
 				n.Loaded = p.Loaded
+				n.Partial = p.Partial
 			} else {
 				fileRetainNodes(p.Children, n.Children)
 			}
@@ -246,4 +167,5 @@ func (s *FileTreeState) CancelReads() {
 		}
 	}
 	visit(s.Nodes)
+	s.Invalidate()
 }

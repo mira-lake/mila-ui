@@ -1,0 +1,90 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestFileTreeGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
+	for index, id := range fileTreeIDs {
+		code := fmt.Sprintf("FileTree-%02d", index+1)
+		entry, ok := LookupCatalogCode(code)
+		if !ok || entry.ID != id || entry.NavigationModule != "文件树" {
+			t.Fatalf("wrong file tree registration: %+v", entry)
+		}
+		for _, width := range []int{390, 1440} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly, s.Dark = true, dark
+					s.RestoreBrowserLocation("#components/" + code)
+					tt := ui.NewTester(s.View, width, 900)
+					if !tt.HasText(code) {
+						t.Fatal("missing component identity")
+					}
+					tree, ok := tt.AccessByRole(ui.RoleTree, "mila-ui")
+					if !ok || tree.Bounds.W < 100 || tree.Bounds.X < 0 || tree.Bounds.X+tree.Bounds.W > float32(width)+1 {
+						t.Fatalf("unreachable native tree: %+v", tree)
+					}
+					if dir := os.Getenv("MILA_FILE_TREE_EVIDENCE"); dir != "" {
+						if err := os.MkdirAll(dir, 0755); err != nil {
+							t.Fatal(err)
+						}
+						f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%d-dark-%t.png", code, width, dark)))
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = png.Encode(f, tt.Image())
+						f.Close()
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestFileTreeGalleryReadFailureRetryAndIndependentState(t *testing.T) {
+	family := fileTreeFamily{}
+	d := family.form(2, false)
+	preview := family.form(2, true)
+	tt := ui.NewTester(func(c *ui.Context) { renderFileTree(c, 2, d) }, 500, 400)
+	if err := tt.Click("remote-docs"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyRight)
+	if d.Read == nil {
+		t.Fatal("expansion did not request original directory")
+	}
+	tt.Advance(time.Second)
+	if d.Read != nil || !tt.HasText("模拟连接失败；可重试。") {
+		t.Fatal("failed read lost visible failure")
+	}
+	if err := tt.Click("重试"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("guide.md") || preview.Tree.Nodes[1].Loaded {
+		t.Fatal("retry did not load, or detail changed independent preview")
+	}
+}
+
+func TestFileTreeUsageFollowsConfiguration(t *testing.T) {
+	d := newFileTreeDemo(5)
+	first := fileTreeCode(5, d)
+	d.ReadOnly = true
+	next := fileTreeCode(5, d)
+	if !strings.Contains(first, "ReadOnly: false") || !strings.Contains(next, "ReadOnly: true") || !strings.Contains(next, "Action:") {
+		t.Fatal("usage did not follow the displayed form")
+	}
+}

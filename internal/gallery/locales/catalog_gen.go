@@ -9121,3 +9121,189 @@ func CatalogNotificationProgressPurpose() string {
 func (msgs Messages) CatalogNotificationProgressPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_notification_progress_purpose", nil)
 }
+
+// CatalogFileTreeBasicName returns a localized message.
+func CatalogFileTreeBasicName() string { return In(i18n.Locale()).CatalogFileTreeBasicName() }
+
+// CatalogFileTreeBasicName returns a localized message.
+func (msgs Messages) CatalogFileTreeBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_basic_name", nil)
+}
+
+// CatalogFileTreeBasicPurpose returns a localized message.
+func CatalogFileTreeBasicPurpose() string { return In(i18n.Locale()).CatalogFileTreeBasicPurpose() }
+
+// CatalogFileTreeBasicPurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_basic_purpose", nil)
+}
+
+// CatalogFileTreeMultipleName returns a localized message.
+func CatalogFileTreeMultipleName() string { return In(i18n.Locale()).CatalogFileTreeMultipleName() }
+
+// CatalogFileTreeMultipleName returns a localized message.
+func (msgs Messages) CatalogFileTreeMultipleName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_multiple_name", nil)
+}
+
+// CatalogFileTreeMultiplePurpose returns a localized message.
+func CatalogFileTreeMultiplePurpose() string {
+	return In(i18n.Locale()).CatalogFileTreeMultiplePurpose()
+}
+
+// CatalogFileTreeMultiplePurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeMultiplePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_multiple_purpose", nil)
+}
+
+// CatalogFileTreeLoadingName returns a localized message.
+func CatalogFileTreeLoadingName() string { return In(i18n.Locale()).CatalogFileTreeLoadingName() }
+
+// CatalogFileTreeLoadingName returns a localized message.
+func (msgs Messages) CatalogFileTreeLoadingName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_loading_name", nil)
+}
+
+// CatalogFileTreeLoadingPurpose returns a localized message.
+func CatalogFileTreeLoadingPurpose() string { return In(i18n.Locale()).CatalogFileTreeLoadingPurpose() }
+
+// CatalogFileTreeLoadingPurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeLoadingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_loading_purpose", nil)
+}
+
+// CatalogFileTreeSearchName returns a localized message.
+func CatalogFileTreeSearchName() string { return In(i18n.Locale()).CatalogFileTreeSearchName() }
+
+// CatalogFileTreeSearchName returns a localized message.
+func (msgs Messages) CatalogFileTreeSearchName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_search_name", nil)
+}
+
+// CatalogFileTreeSearchPurpose returns a localized message.
+func CatalogFileTreeSearchPurpose() string { return In(i18n.Locale()).CatalogFileTreeSearchPurpose() }
+
+// CatalogFileTreeSearchPurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeSearchPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_search_purpose", nil)
+}
+
+// CatalogFileTreeStatusName returns a localized message.
+func CatalogFileTreeStatusName() string { return In(i18n.Locale()).CatalogFileTreeStatusName() }
+
+// CatalogFileTreeStatusName returns a localized message.
+func (msgs Messages) CatalogFileTreeStatusName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_status_name", nil)
+}
+
+// CatalogFileTreeStatusPurpose returns a localized message.
+func CatalogFileTreeStatusPurpose() string { return In(i18n.Locale()).CatalogFileTreeStatusPurpose() }
+
+// CatalogFileTreeStatusPurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeStatusPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_status_purpose", nil)
+}
+
+// CatalogFileTreeActionsName returns a localized message.
+func CatalogFileTreeActionsName() string { return In(i18n.Locale()).CatalogFileTreeActionsName() }
+
+// CatalogFileTreeActionsName returns a localized message.
+func (msgs Messages) CatalogFileTreeActionsName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_actions_name", nil)
+}
+
+// CatalogFileTreeActionsPurpose returns a localized message.
+func CatalogFileTreeActionsPurpose() string { return In(i18n.Locale()).CatalogFileTreeActionsPurpose() }
+
+// CatalogFileTreeActionsPurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeActionsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_actions_purpose", nil)
+}
+
+// CatalogFileTreeCompactName returns a localized message.
+func CatalogFileTreeCompactName() string { return In(i18n.Locale()).CatalogFileTreeCompactName() }
+
+// CatalogFileTreeCompactName returns a localized message.
+func (msgs Messages) CatalogFileTreeCompactName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_compact_name", nil)
+}
+
+// CatalogFileTreeCompactPurpose returns a localized message.
+func CatalogFileTreeCompactPurpose() string { return In(i18n.Locale()).CatalogFileTreeCompactPurpose() }
+
+// CatalogFileTreeCompactPurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeCompactPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_compact_purpose", nil)
+}
+
+// CatalogFileTreeLargeName returns a localized message.
+func CatalogFileTreeLargeName() string { return In(i18n.Locale()).CatalogFileTreeLargeName() }
+
+// CatalogFileTreeLargeName returns a localized message.
+func (msgs Messages) CatalogFileTreeLargeName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_large_name", nil)
+}
+
+// CatalogFileTreeLargePurpose returns a localized message.
+func CatalogFileTreeLargePurpose() string { return In(i18n.Locale()).CatalogFileTreeLargePurpose() }
+
+// CatalogFileTreeLargePurpose returns a localized message.
+func (msgs Messages) CatalogFileTreeLargePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_tree_large_purpose", nil)
+}
+
+// FileTreeUsage returns a localized message.
+func FileTreeUsage() string { return In(i18n.Locale()).FileTreeUsage() }
+
+// FileTreeUsage returns a localized message.
+func (msgs Messages) FileTreeUsage() string {
+	return Catalog.Format(msgs.locale, "fileTreeUsage", nil)
+}
+
+// FileTreeLocate returns a localized message.
+func FileTreeLocate() string { return In(i18n.Locale()).FileTreeLocate() }
+
+// FileTreeLocate returns a localized message.
+func (msgs Messages) FileTreeLocate() string {
+	return Catalog.Format(msgs.locale, "fileTreeLocate", nil)
+}
+
+// FileTreeReadOnly returns a localized message.
+func FileTreeReadOnly() string { return In(i18n.Locale()).FileTreeReadOnly() }
+
+// FileTreeReadOnly returns a localized message.
+func (msgs Messages) FileTreeReadOnly() string {
+	return Catalog.Format(msgs.locale, "fileTreeReadOnly", nil)
+}
+
+// FileTreeFailNext returns a localized message.
+func FileTreeFailNext() string { return In(i18n.Locale()).FileTreeFailNext() }
+
+// FileTreeFailNext returns a localized message.
+func (msgs Messages) FileTreeFailNext() string {
+	return Catalog.Format(msgs.locale, "fileTreeFailNext", nil)
+}
+
+// FileTreeContractTitle returns a localized message.
+func FileTreeContractTitle() string { return In(i18n.Locale()).FileTreeContractTitle() }
+
+// FileTreeContractTitle returns a localized message.
+func (msgs Messages) FileTreeContractTitle() string {
+	return Catalog.Format(msgs.locale, "fileTreeContractTitle", nil)
+}
+
+// FileTreeContract returns a localized message.
+func FileTreeContract() string { return In(i18n.Locale()).FileTreeContract() }
+
+// FileTreeContract returns a localized message.
+func (msgs Messages) FileTreeContract() string {
+	return Catalog.Format(msgs.locale, "fileTreeContract", nil)
+}
+
+// NavigationFileTree returns a localized message.
+func NavigationFileTree() string { return In(i18n.Locale()).NavigationFileTree() }
+
+// NavigationFileTree returns a localized message.
+func (msgs Messages) NavigationFileTree() string {
+	return Catalog.Format(msgs.locale, "navigation_file_tree", nil)
+}

@@ -268,4 +268,12 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Notification-04", "Updated Notification", notificationCatalogEntry(3)),
 	catalogIdentity("Notification-05", "Stacked Notifications", notificationCatalogEntry(4)),
 	catalogIdentity("Notification-06", "Countdown Notification", notificationCatalogEntry(5)),
+	catalogIdentity("FileTree-01", "Basic File Tree", fileTreeCatalogEntry(0)),
+	catalogIdentity("FileTree-02", "Multiple Selection File Tree", fileTreeCatalogEntry(1)),
+	catalogIdentity("FileTree-03", "Lazy File Tree", fileTreeCatalogEntry(2)),
+	catalogIdentity("FileTree-04", "Search and Reveal File Tree", fileTreeCatalogEntry(3)),
+	catalogIdentity("FileTree-05", "File Status Tree", fileTreeCatalogEntry(4)),
+	catalogIdentity("FileTree-06", "File Action Tree", fileTreeCatalogEntry(5)),
+	catalogIdentity("FileTree-07", "Compact File Tree", fileTreeCatalogEntry(6)),
+	catalogIdentity("FileTree-08", "Large File Tree", fileTreeCatalogEntry(7)),
 }

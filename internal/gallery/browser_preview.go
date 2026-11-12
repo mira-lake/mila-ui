@@ -90,6 +90,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		s.renderNotification(c, index)
 		return
 	}
+	if index := fileTreeIndex(e.ID); index >= 0 {
+		renderFileTree(c, index, s.FileTrees.form(index, true))
+		return
+	}
 	if index := badgeIndex(e.ID); index >= 0 {
 		renderBadge(c, index, &s.Badges.Previews[index], true)
 		return
