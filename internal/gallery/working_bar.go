@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
@@ -28,10 +29,22 @@ type workingBarDemo struct {
 	Scroll                                 ui.ScrollState
 	fixtureKey                             workingCodeKey
 	fixture                                mila.MetricsSnapshot
+	fixtureTick                            int
+	Live                                   bool
+	Tick                                   int
+	nextTick                               time.Time
 	code                                   exampleCodeCache[workingCodeKey]
 }
 
 type workingBarFamily struct{ Forms, Previews, Modules [6]workingBarDemo }
+
+func newWorkingBarFamily() workingBarFamily {
+	var f workingBarFamily
+	for _, i := range []int{4, 5} {
+		f.Forms[i].Live, f.Modules[i].Live = true, true
+	}
+	return f
+}
 
 func (d *workingBarDemo) key(index int, language string) workingCodeKey {
 	return workingCodeKey{language, index, d.Mode, d.Paused, d.Reduced, d.All, d.Unknown, d.Updated}
@@ -39,8 +52,9 @@ func (d *workingBarDemo) key(index int, language string) workingCodeKey {
 
 func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOptions {
 	key := d.key(index, language)
-	if key != d.fixtureKey {
+	if key != d.fixtureKey || d.fixtureTick != d.Tick {
 		d.fixtureKey = key
+		d.fixtureTick = d.Tick
 		ref := mila.MetricsRef{Session: "demo-session", Thread: "demo-thread", Round: "4", Window: "demo-window"}
 		d.fixture = mila.MetricsSnapshot{Ref: ref, Source: workCopy(language, "SampleSource"), Coverage: workCopy(language, "SampleCoverage"), Observed: "2026-11-12T19:00:00+08:00"}
 		if index >= 4 {
@@ -49,6 +63,20 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 			if d.Updated {
 				values[3], values[4], values[5], values[11] = "85.000 s", "24,900", "≈ 43.100", "2,500"
 				compact[3], compact[4], compact[5], compact[11] = "1m 25s", "24.9k", "≈ 43.1", "2.5k"
+			}
+			if d.Tick > 0 {
+				delta, speed := workingSimulatedOutput(d.Tick)
+				seconds := 84 + d.Tick
+				if d.Updated {
+					delta += 100
+					seconds++
+				}
+				values[3], compact[3] = fmt.Sprintf("%d.000 s", seconds), fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
+				for _, item := range []struct{ index, value int }{{4, 24800 + delta}, {11, 2400 + delta}, {12, 1200 + delta/2}} {
+					values[item.index], compact[item.index] = workingInteger(item.value), fmt.Sprintf("%.1fk", float64(item.value)/1000)
+				}
+				values[5], compact[5] = fmt.Sprintf("≈ %d.000", speed), fmt.Sprintf("≈ %d.0", speed)
+				d.fixture.Observed = time.Date(2026, 11, 12, 19, 0, 0, 0, time.FixedZone("CST", 8*3600)).Add(time.Duration(d.Tick) * time.Second).Format(time.RFC3339)
 			}
 			for i, id := range workingMetricIDs {
 				unit := ""
@@ -109,14 +137,17 @@ func renderWorkingBar(c *ui.Context, index int, d *workingBarDemo) {
 
 func (d *workingBarDemo) source(index int, language string) string {
 	return d.code.get(d.key(index, language), func() string {
-		o := d.options(index, language)
+		// Usage shows the seed observation and host update seam, not a source
+		// block rewritten on every simulated clock tick.
+		seed := workingBarDemo{Paused: d.Paused, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
+		o := seed.options(index, language)
 		variant := workingVariants[min(index, 3)]
 		if index >= 4 {
 			variant = workingVariants[0]
 		}
 		var source strings.Builder
 		if index >= 4 {
-			source.WriteString("// Host-formatted observations; retain one ScrollState per instance.\nref := mila.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\nsnapshot := mila.MetricsSnapshot{Ref: ref, Metrics: []mila.Metric{\n")
+			source.WriteString("// Initial host-formatted observation; retain one ScrollState per instance.\n// Publish later observations on the original Window.Update, preserving ref.\n// The gallery's one-second simulated clock belongs to the demo host.\nref := mila.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\nsnapshot := mila.MetricsSnapshot{Ref: ref, Metrics: []mila.Metric{\n")
 			for _, metric := range o.Snapshot.Metrics {
 				fmt.Fprintf(&source, "    {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Missing: %q, Quality: %q},\n", metric.ID, metric.Label, metric.Value, metric.Compact, metric.Unit, metric.Known, metric.Missing, metric.Quality)
 			}
@@ -158,10 +189,15 @@ func (s *State) workingBarSections(index int) []documentSection {
 								mila.Checkbox(c, &d.Paused, mila.CheckboxOptions{Label: workCopy(c.Locale(), "PauseMotion")})
 							}
 							if index >= 4 {
+								mila.Checkbox(c, &d.Live, mila.CheckboxOptions{Label: workCopy(c.Locale(), "AutoUpdate")})
 								mila.Checkbox(c, &d.All, mila.CheckboxOptions{Label: workCopy(c.Locale(), "AllMetrics")})
 								mila.Checkbox(c, &d.Unknown, mila.CheckboxOptions{Label: workCopy(c.Locale(), "UnknownMetrics")})
 								c.Key("update-readings")
 								mila.Button(c, workCopy(c.Locale(), "UpdateReadings"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Updated = !d.Updated })
+								c.Key("reset-readings")
+								mila.Button(c, workCopy(c.Locale(), "ResetReadings"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() {
+									d.Tick, d.Updated, d.nextTick = 0, false, time.Time{}
+								})
 							}
 						})
 						if index == 5 {

@@ -3729,7 +3729,7 @@
   "workingUnknownValue": "未知",
   "workingStale": "末次",
   "workingContractTitle": "状态与数据归属",
-  "workingContract": "四款活动标识只表示宿主提供的运行状态，不代表完成比例。状态、数值和断开事实由宿主提供；断开、暂停、窗口非活动、隐藏和减少动画时停止活动动效，空闲时保留 36 高的占位。指标区域可横向滚动，详情入口固定。示例使用内存快照，点击更新读数不触发真实任务。",
+  "workingContract": "四款活动标识只表示宿主提供的运行状态，不代表完成比例。状态、数值和断开事实由宿主提供；断开、暂停、窗口非活动、隐藏和减少动画时停止活动动效，空闲时保留 36 高的占位。指标区域可横向滚动，详情入口固定。示例由本地时钟每秒更新一份内存快照；暂停、断开、空闲、窗口非活动或离开页面时停止计时。减少动画只影响动效，不冻结数据。读数不来自真实任务。",
   "workingTitle0": "Codex 五线",
   "workingPurpose0": "五条细线依次呼吸，配合 Working 文字扫光。",
   "workingDescription0": "沿用经典五线栅格，轻微起伏与明暗变化保持安静的工作节奏；可以暂停或减少动画。",
@@ -3751,10 +3751,10 @@
   "catalog_working_gemini_name": "Gemini 彩色点阵",
   "catalog_working_gemini_purpose": "以彩色点阵循环呈现活动。",
   "workingTitle4": "运行指标与详情",
-  "workingPurpose4": "在工作状态旁查看当前轮读数和完整详情。",
-  "workingDescription4": "当前轮读数与 Working 文字共用扫光节奏。试着更新示例读数、切换未知值、显示全部指标并横向滚动，点击详情查看完整值。",
+  "workingPurpose4": "每秒模拟当前轮耗时、Token 与输出速度，查看同源详情。",
+  "workingDescription4": "耗时与读数每秒自动更新，模拟持续输出与速度波动。可暂停自动更新、手动切换读数或重置示例；详情与工作条共用同一份快照。",
   "catalog_working_readings_name": "运行指标与详情",
-  "catalog_working_readings_purpose": "在工作状态旁查看当前轮读数和完整详情。",
+  "catalog_working_readings_purpose": "每秒模拟当前轮耗时、Token 与输出速度，查看同源详情。",
   "workingTitle5": "状态切换与固定占位",
   "workingPurpose5": "切换运行、暂停、断开和空闲，保持布局稳定。",
   "workingDescription5": "运行时显示活动标识与读数，暂停或断开后保持静态；空闲只隐藏内容，保留同一高度。切换状态不会改变会话的真实运行事实。",
@@ -3772,5 +3772,7 @@
   "workingMetric9": "缓存读",
   "workingMetric10": "缓存写",
   "workingMetric11": "输出",
-  "workingMetric12": "推理"
+  "workingMetric12": "推理",
+  "workingAutoUpdate": "自动更新读数",
+  "workingResetReadings": "重置示例"
 }

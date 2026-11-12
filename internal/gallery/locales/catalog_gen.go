@@ -9603,3 +9603,19 @@ func WorkingMetric12() string { return In(i18n.Locale()).WorkingMetric12() }
 func (msgs Messages) WorkingMetric12() string {
 	return Catalog.Format(msgs.locale, "workingMetric12", nil)
 }
+
+// WorkingAutoUpdate returns a localized message.
+func WorkingAutoUpdate() string { return In(i18n.Locale()).WorkingAutoUpdate() }
+
+// WorkingAutoUpdate returns a localized message.
+func (msgs Messages) WorkingAutoUpdate() string {
+	return Catalog.Format(msgs.locale, "workingAutoUpdate", nil)
+}
+
+// WorkingResetReadings returns a localized message.
+func WorkingResetReadings() string { return In(i18n.Locale()).WorkingResetReadings() }
+
+// WorkingResetReadings returns a localized message.
+func (msgs Messages) WorkingResetReadings() string {
+	return Catalog.Format(msgs.locale, "workingResetReadings", nil)
+}
