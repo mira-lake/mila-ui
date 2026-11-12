@@ -223,8 +223,16 @@ func TestActivityTerrainStationaryHoverDoesNotStealKeyboard(t *testing.T) {
 	}
 }
 
-func TestActivityTerrainHoverEmphasizesWholeDayWithoutSelecting(t *testing.T) {
+func TestActivityTerrainHoverEmphasizesCrossWithoutSelecting(t *testing.T) {
 	s := terrainFixture(t)
+	hours := make([]mila.TerrainHour, 168)
+	for i := range hours {
+		hours[i], _ = s.Hour(i/24, i%24)
+		hours[i].Value = 10
+	}
+	if err := s.Replace([7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}, hours); err != nil {
+		t.Fatal(err)
+	}
 	s.TopView = true
 	beforeData := s.Summary()
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -236,7 +244,7 @@ func TestActivityTerrainHoverEmphasizesWholeDayWithoutSelecting(t *testing.T) {
 	x := area.Bounds.X + area.Bounds.W/2 - 11.5*fit
 	y := area.Bounds.Y + area.Bounds.H/2
 	before := tt.Image()
-	tt.Move(x, y)
+	tt.Move(x+2*fit, y)
 	after := tt.Image()
 	for hour := range 24 {
 		px := int(x + float32(hour)*fit)
@@ -244,12 +252,31 @@ func TestActivityTerrainHoverEmphasizesWholeDayWithoutSelecting(t *testing.T) {
 			t.Fatalf("hover left hour %d of the active day unemphasized", hour)
 		}
 		otherY := int(y + 3*fit)
-		if before.At(px, otherY) != after.At(px, otherY) {
-			t.Fatalf("hover changed hour %d of another day", hour)
+		changed := before.At(px, otherY) != after.At(px, otherY)
+		if changed != (hour == 2) {
+			t.Fatalf("other day hour %d: changed=%t, want only the active hour column", hour, changed)
 		}
+	}
+	for day := range 7 {
+		py := int(y + float32(day-3)*fit)
+		px := int(x + 2*fit)
+		if before.At(px, py) == after.At(px, py) {
+			t.Fatalf("active hour left day %d unemphasized", day)
+		}
+	}
+	if after.At(int(x+2*fit), int(y)) != after.At(int(x+23*fit), int(y)) {
+		t.Fatal("intersection was tinted more than the rest of the cross")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleText, "Thu"); !ok {
 		t.Fatal("active day pill is missing")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, "02:00"); !ok {
+		t.Fatal("non-tick active hour pill is missing")
+	}
+	tt.Move(x+5*fit, y+fit)
+	moved := tt.Image()
+	if moved.At(int(x+2*fit), int(y+3*fit)) != before.At(int(x+2*fit), int(y+3*fit)) {
+		t.Fatal("old hour column stayed highlighted after a real pointer move")
 	}
 	if s.Selected != "" || s.Summary() != beforeData {
 		t.Fatal("hover changed selection or activity facts")

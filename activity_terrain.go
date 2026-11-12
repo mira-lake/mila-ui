@@ -429,6 +429,12 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 			c.Key("active-day")
 			ui.Text(c, s.days[day]).Absolute().Left(max(4, anchor.x-32)).Top(anchor.y-10).MaxWidth(112).MaxLines(1).FontSize(FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
 		})
+		hour := m.highlight % 24
+		hourAnchor := projection.point(terrainVec{float64(hour) - 11.5, 0, 4.2})
+		stage.Children(func() {
+			c.Key("active-hour")
+			ui.Text(c, fmt.Sprintf("%02d:00", hour)).Absolute().Left(max(4, min(width-60, hourAnchor.x-28))).Top(max(4, min(height-24, hourAnchor.y-2))).Width(56).MaxLines(1).TextAlign(ui.Center).FontSize(FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
+		})
 	}
 	if m.highlight >= 0 && !pressing && !unavailable {
 		cell := m.highlight
@@ -451,9 +457,9 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 		scene.prepareNative()
 	}
 	projection := scene.projection
-	activeDay := -1
+	activeDay, activeHour := -1, -1
 	if m.highlight >= 0 && !unavailable {
-		activeDay = m.highlight / 24
+		activeDay, activeHour = m.highlight/24, m.highlight%24
 	}
 	accent := o.Color
 	if accent.A == 0 {
@@ -466,6 +472,8 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			p.Transform(scene.floor, 0, 0, func() { p.Fill(terrainLocalRect, base, 0) })
 			if activeDay >= 0 {
 				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.06), 0) })
+				column := terrainPlane(projection.transform(), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
+				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.06), 0) })
 			}
 		} else {
 			// MyGo's software scan converter is faster for flat polygons than
@@ -478,6 +486,10 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			if activeDay >= 0 {
 				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
 				path := terrainPath(row, 0, 0)
+				p.FillPath(&path, t.Text.Alpha(.06))
+				x := float64(activeHour) - 12
+				column := [4]terrainPoint{projection.point(terrainVec{x, 0, -3.5}), projection.point(terrainVec{x + 1, 0, -3.5}), projection.point(terrainVec{x + 1, 0, 3.5}), projection.point(terrainVec{x, 0, 3.5})}
+				path = terrainPath(column, 0, 0)
 				p.FillPath(&path, t.Text.Alpha(.06))
 			}
 		}
@@ -492,7 +504,7 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			}
 			fill = fill.Mix(base, (1-face.shade)*.2)
 			selected := s.known[face.cell] && s.Selected == s.hours[face.cell].ID
-			if face.cell/24 == activeDay {
+			if face.cell/24 == activeDay || face.cell%24 == activeHour {
 				fill = fill.Mix(t.Text, .11)
 			}
 			if selected {
@@ -545,6 +557,10 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 		p.Text(r.X+point.x-20, r.Y+point.y-6, label, FontCaption, t.TextMuted)
 	}
 	for _, hour := range []int{0, 3, 6, 9, 12, 15, 18, 21} {
+		distance := math.Abs(float64(hour - activeHour))
+		if activeHour >= 0 && (distance <= 1 || projection.fit < 18 && distance <= 3) {
+			continue
+		}
 		point := projection.point(terrainVec{float64(hour) - 11.5, 0, 4.2})
 		p.Text(r.X+point.x-12, r.Y+point.y, terrainHourTick(hour, r.W), FontCaption, t.TextMuted)
 	}
