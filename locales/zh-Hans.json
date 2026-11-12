@@ -324,5 +324,11 @@
         "type": "String"
       }
     }
-  }
+  },
+  "usageUnknownValue": "—",
+  "usageLoadedFiles": "已加载文件",
+  "usageBuffer": "预留缓冲",
+  "usageContextUnknown": "总量未知；保留已提供的分类。",
+  "usageContextMismatch": "分类与总量未对齐；条形显示已用总量。",
+  "usageContextBudgetUnknown": "预留／余量未完整对齐；留白不代表实际余量。"
 }

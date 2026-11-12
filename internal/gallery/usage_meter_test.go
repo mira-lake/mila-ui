@@ -45,10 +45,10 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/ContextUsage-01")
 	tt.Frame()
-	if !tt.HasText("67.0%") {
+	if !tt.HasText("9.8%") {
 		t.Fatal("missing context summary")
 	}
-	mustClick(t, tt, "分类明细")
+	mustClick(t, tt, "上下文")
 	tt.Advance(time.Second)
 	if s.UsageMeters.Forms[6].Expanded {
 		t.Fatal("actual context disclosure did not close")
@@ -111,5 +111,57 @@ func TestUsageMeterIdleAndHidden(t *testing.T) {
 			t.Fatalf("hidden %s did not settle", route)
 		}
 		s.Close()
+	}
+}
+
+func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ContextUsage-01")
+	tt := ui.NewTester(s.View, 1280, 1100)
+	d := &s.UsageMeters.Forms[6]
+	code := usageMeterSource(6, d, "zh-Hans")
+	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "FilesExpanded:") {
+		t.Fatal("panel snippet omitted public reserve/remainder/disclosure wiring")
+	}
+	mustClick(t, tt, "已加载文件 · 2")
+	tt.Advance(time.Second)
+	if !d.FilesOpen || s.UsageMeters.Previews[6].FilesOpen {
+		t.Fatal("file disclosure crossed preview/consumer state")
+	}
+	contextPanelEvidence(t, tt, "context-files-expanded")
+	if code != usageMeterSource(6, d, "zh-Hans") {
+		t.Fatal("presentation disclosure regenerated data source")
+	}
+	mustClick(t, tt, usageCopy("zh-Hans", "Estimates"))
+	if !tt.HasText("分类与总量未对齐") || !strings.Contains(usageMeterSource(6, d, "zh-Hans"), `Quality: "≈"`) {
+		t.Fatal("mismatch setting did not follow data and source")
+	}
+	contextPanelEvidence(t, tt, "context-mismatch")
+	mustClick(t, tt, usageCopy("zh-Hans", "UnknownContext"))
+	if !tt.HasText("总量未知") || !strings.Contains(usageMeterSource(6, d, "zh-Hans"), "Used: mila.ContextAmount{Known: false") {
+		t.Fatal("unknown setting fabricated a known total")
+	}
+	contextPanelEvidence(t, tt, "context-unknown")
+}
+
+func contextPanelEvidence(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	dir := os.Getenv("MILA_USAGE_EVIDENCE")
+	if dir == "" {
+		return
+	}
+	file, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = png.Encode(file, tt.Image())
+	closeErr := file.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr != nil {
+		t.Fatal(closeErr)
 	}
 }

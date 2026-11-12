@@ -16,12 +16,12 @@ func usageMeterIndex(id string) int       { return slices.Index(usageMeterIDs, i
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
 
 type usageCodeKey struct {
-	Locale       string
-	Added, Known bool
+	Locale                           string
+	Added, Known, Estimates, Unknown bool
 }
 type usageDemo struct {
-	Added, Known, Expanded, initialized bool
-	code                                exampleCodeCache[usageCodeKey]
+	Added, Known, Expanded, FilesOpen, Estimates, Unknown, initialized bool
+	code                                                               exampleCodeCache[usageCodeKey]
 }
 type usageFamily struct{ Forms, Previews [7]usageDemo }
 
@@ -58,23 +58,41 @@ func usageOptions(index int, d *usageDemo, locale string) mila.UsageMeterOptions
 	return o
 }
 
+var contextDemoColorSlots = []int{2, 0, 3, 1, 4}
+
 func usageContext(d *usageDemo, locale string) mila.ContextSnapshot {
-	categories := []mila.ContextCategory{}
-	values := []float64{15200, 9800, 244800, 9500, 2500, 102, 59}
-	ids := []string{"tools", "instructions", "messages", "skills", "files", "environment", "other"}
-	names := []string{"Tools", "Instructions", "Messages", "Skills", "Files", "Environment", "Other"}
+	values := []float64{43900, 15600, 14000, 3500, 400}
+	ids := []string{"tools", "instructions", "messages", "skills", "files"}
+	names := []string{"SystemTools", "SystemInstructions", "Messages", "Skills", "Files"}
 	if d.Added {
 		values[2] += 40000
 	}
-	for i, value := range values {
-		categories = append(categories, mila.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: mila.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: "≈"}})
+	if d.Estimates {
+		values[2] -= 3500
 	}
-	used := 318400.0
+	categories := make([]mila.ContextCategory, 0, len(values))
+	for i, value := range values {
+		quality := ""
+		if d.Estimates {
+			quality = "≈"
+		}
+		categories = append(categories, mila.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: mila.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: quality}, Color: mila.UsageColor(contextDemoColorSlots[i])})
+	}
+	used := 77400.0
 	if d.Added {
 		used += 40000
 	}
-	return mila.ContextSnapshot{Used: mila.ContextAmount{Known: true, Amount: used, Text: usageSampleNumber(used)}, Window: mila.ContextAmount{Known: true, Amount: 500000, Text: "475k"}, Categories: categories, CategoriesComparable: true, Detail: usageCopy(locale, "ContextScope")}
+	return mila.ContextSnapshot{Used: mila.ContextAmount{Known: !d.Unknown, Amount: used, Text: usageSampleNumber(used)}, Window: mila.ContextAmount{Known: true, Amount: 786400, Text: "786.4k"}, Remaining: mila.ContextAmount{Known: !d.Unknown, Amount: 786400 - used - 33000, Text: usageSampleNumber(786400 - used - 33000)}, Categories: categories, CategoriesComparable: true, Detail: usageCopy(locale, "ContextSample")}
 }
+
+func usageContextOptions(d *usageDemo) mila.ContextUsageOptions {
+	buffer := mila.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
+	return mila.ContextUsageOptions{Expanded: &d.Expanded, Buffer: &buffer, FilesExpanded: &d.FilesOpen, Files: []mila.ContextUsageFile{
+		{ID: "agents", Name: "AGENTS.md", Value: mila.ContextAmount{Known: true, Amount: 240, Text: "240"}},
+		{ID: "memory", Name: "project-memory.md", Value: mila.ContextAmount{Known: true, Amount: 160, Text: "160"}},
+	}}
+}
+
 func usageSampleNumber(v float64) string {
 	if v >= 1000 {
 		return fmt.Sprintf("%.1fk", v/1000)
@@ -93,7 +111,7 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 	}
 	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).AlignSelf(ui.Start).Children(func() {
 		if index == 6 {
-			mila.ContextUsage(c, usageContext(d, c.Locale()), &d.Expanded)
+			mila.ContextUsagePanel(c, usageContext(d, c.Locale()), usageContextOptions(d))
 		} else {
 			mila.UsageMeter(c, usageOptions(index, d, c.Locale()))
 		}
@@ -101,16 +119,21 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 }
 
 func usageMeterSource(index int, d *usageDemo, locale string) string {
-	return d.code.get(usageCodeKey{locale, d.Added, d.Known}, func() string {
+	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Estimates: d.Estimates, Unknown: d.Unknown}, func() string {
 		if index == 6 {
 			v := usageContext(d, locale)
+			o := usageContextOptions(d)
 			var b strings.Builder
-			b.WriteString("// Keep expanded with the original object/window, initially true.\n")
-			fmt.Fprintf(&b, "snapshot := mila.ContextSnapshot{\n    Used: mila.ContextAmount{Known: true, Amount: %g, Text: %q},\n    Window: mila.ContextAmount{Known: true, Amount: 500000, Text: \"475k\"},\n    CategoriesComparable: true,\n    Detail: %q,\n    Categories: []mila.ContextCategory{\n", v.Used.Amount, v.Used.Text, v.Detail)
-			for _, cat := range v.Categories {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Value: mila.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: \"≈\"}},\n", cat.ID, cat.Name, cat.Value.Amount, cat.Value.Text)
+			b.WriteString("// Keep model.Expanded=true and model.FilesOpen=false on the original object/window.\n")
+			fmt.Fprintf(&b, "buffer := mila.ContextAmount{Known: true, Amount: 33000, Text: \"33.0k\"}\nsnapshot := mila.ContextSnapshot{\n    Used: mila.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: mila.ContextAmount{Known: true, Amount: 786400, Text: \"786.4k\"},\n    Remaining: mila.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Detail: %q,\n    Categories: []mila.ContextCategory{\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text, v.Detail)
+			for i, cat := range v.Categories {
+				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: mila.UsageColor(%d), Value: mila.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, contextDemoColorSlots[i], cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
 			}
-			b.WriteString("    },\n}\nmila.ContextUsage(c, snapshot, &model.Expanded)")
+			b.WriteString("    },\n}\nmila.ContextUsagePanel(c, snapshot, mila.ContextUsageOptions{\n    Expanded: &model.Expanded, Buffer: &buffer, FilesExpanded: &model.FilesOpen,\n    Files: []mila.ContextUsageFile{\n")
+			for _, file := range o.Files {
+				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Value: mila.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", file.ID, file.Name, file.Value.Amount, file.Value.Text)
+			}
+			b.WriteString("    },\n})")
 			return b.String()
 		}
 		o := usageOptions(index, d, locale)
@@ -147,6 +170,10 @@ func (s *State) usageMeterSections(index int) []documentSection {
 					mila.Checkbox(c, &d.Known, mila.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
 				} else {
 					mila.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Add"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Neutral, Size: mila.Small}}).AlignSelf(ui.Start)
+					if index == 6 {
+						mila.Checkbox(c, &d.Estimates, mila.CheckboxOptions{Label: usageCopy(c.Locale(), "Estimates")})
+						mila.Checkbox(c, &d.Unknown, mila.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})
+					}
 				}
 			}})
 		}},

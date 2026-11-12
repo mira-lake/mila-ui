@@ -6,96 +6,255 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/icons"
 )
 
-// ContextUsage presents a compact inline context summary and optional native
-// disclosure. Pass the same host snapshot/ref as the responsible context reader.
-// Total usage and readable estimates remain independent; estimates never stretch
-// to the observed Used. expanded belongs to the original object/window.
-// A nil expanded pointer keeps all details visible.
+// ContextUsageFile is caller-supplied metadata for one loaded file. Name is
+// display text, not a path to read. IDs must be stable and unique in Files.
+// Values share the snapshot's unit and window.
+type ContextUsageFile struct {
+	ID, Name string
+	Value    ContextAmount
+}
+
+// ContextUsageOptions supplies optional budget and loaded-file presentation.
+// Buffer reserves capacity; it is never added to observed Used. Nil omits it;
+// a nonnil unknown amount remains unknown. FilesExpanded belongs to the original
+// object/window. If nil, the keyed panel retains its own disclosure preference.
+type ContextUsageOptions struct {
+	Expanded      *bool
+	Buffer        *ContextAmount
+	Files         []ContextUsageFile
+	FilesExpanded *bool
+}
+
+type contextUsageLocal struct {
+	inspection       usageInspection
+	filesOpen        bool
+	percent          float64
+	hasPercent, down bool
+}
+
+type contextUsageRow struct {
+	key     usageItemKey
+	label   string
+	value   ContextAmount
+	color   ui.Color
+	percent string
+}
+
+// ContextUsage preserves the simple panel entry. Use ContextUsagePanel to also
+// supply reserved capacity and loaded-file metadata. A nil expanded keeps details
+// visible; a nonnil pointer belongs to the original object/window.
 func ContextUsage(c *ui.Context, v ContextSnapshot, expanded *bool) ui.Element {
-	return InfoCard(c).FillWidth().MinWidth(0).Children(func() {
+	return ContextUsagePanel(c, v, ContextUsageOptions{Expanded: expanded})
+}
+
+// ContextUsagePanel builds a compact capacity panel with aligned category,
+// amount and window-share columns, optional reserve and independent file
+// disclosure. Data and updates belong to the caller. Inspection and disclosure
+// perform no I/O, model request, compression or file read.
+func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ui.Element {
+	expanded := o.Expanded
+	card := InfoCard(c).FillWidth().MinWidth(0).Gap(SpaceInline)
+	local := ui.Local(card, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
+	filesOpen := o.FilesExpanded
+	if filesOpen == nil {
+		filesOpen = &local.filesOpen
+	}
+	return card.Children(func() {
 		title := componentText(c, "usageContext", nil)
-		ui.Text(c, title).FontWeight(500)
-		ratio, known := contextRatio(v)
-		known = known && contextFinite(ratio*100)
-		ui.Row(c).FillWidth().Wrap().Gap(SpaceInline).AlignItems(ui.Center).Children(func() {
-			percent := componentText(c, "usageUnknown", nil)
-			if known {
-				percent = fmt.Sprintf("%.1f%%", ratio*100)
-			}
-			ui.Text(c, percent).FontSize(FontSection).FontWeight(600).FontFeatures("tnum")
-			ui.Text(c, componentText(c, "usageUsed", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
-			used, limit := componentText(c, "usageUnknown", nil), componentText(c, "usageUnknown", nil)
-			if v.Used.Known && contextFinite(v.Used.Amount) && v.Used.Amount >= 0 {
-				used = v.Used.Text
-			}
-			if v.Window.Known && contextFinite(v.Window.Amount) && v.Window.Amount > 0 {
-				limit = v.Window.Text
-			}
-			ui.Text(c, used+" / "+limit).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
-		})
-		// A separate observed track remains honest when category estimates differ.
-		if known {
-			parts := []CompositionPart{{Amount: v.Used.Amount, Color: c.Theme().Accent}}
-			CompositionTrack(c, math.Max(v.Window.Amount, v.Used.Amount), parts, "").Role(ui.RoleMeter).Range(0, math.Max(v.Window.Amount, v.Used.Amount), v.Used.Amount).Label(title)
-			if ratio > 1 {
-				ui.Text(c, componentText(c, "usageContextOver", nil)).FontSize(FontCaption).TextColor(c.Theme().Danger)
-			}
+		var disclosure ui.CollapsibleParts
+		if expanded != nil {
+			c.Key("context-disclosure")
+			disclosure = ui.CollapsibleBase(c, expanded)
+			contextUsageDisclosure(c, disclosure, title, false)
+		} else {
+			ui.Text(c, title).FontSize(FontBody).FontWeight(500)
 		}
-		details := func() {
-			ui.Text(c, componentText(c, "usageEstimates", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
-			parts := make([]CompositionPart, 0, len(v.Categories))
-			comparable := v.CategoriesComparable && v.Window.Known && contextFinite(v.Window.Amount) && v.Window.Amount > 0 && len(v.Categories) > 0
-			sum := 0.0
-			for i, cat := range v.Categories {
-				amount := cat.Value.Amount
-				if !cat.Value.Known || !contextFinite(amount) || amount < 0 {
-					comparable = false
-				}
-				sum += amount
-				color := cat.Color
-				if color == ui.Transparent {
-					color = UsageColor(i)
-				}
-				parts = append(parts, CompositionPart{Amount: amount, Color: color})
+		contextUsageSummary(c, v, local)
+		rows, items, note := contextUsageData(c, v, o)
+		local.inspection.reconcile(items)
+		hovered, focused := -1, -1
+		c.OnShortcut(0, ui.KeyEscape, func() { local.inspection.hasPinned = false; local.inspection.suppressFocus = true })
+		known := v.Used.Known && v.Window.Known && usageValid(v.Used.Amount, v.Window.Amount)
+		var cells []ui.Element
+		if known {
+			track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: 6, Gap: 1})
+			track.Role(ui.RoleMeter).Range(0, math.Max(v.Window.Amount, v.Used.Amount), v.Used.Amount).
+				Label(title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window))
+			cells = parts
+		} else {
+			ui.Box(c).FillWidth().Height(6).Radius(3).Background(c.Theme().Border).Label(componentText(c, "usageUnknown", nil))
+		}
+		if note != "" {
+			tone := c.Theme().TextMuted
+			if known && v.Used.Amount > v.Window.Amount {
+				tone = c.Theme().Danger
 			}
-			comparable = comparable && contextFinite(sum) && sum <= v.Window.Amount
-			if comparable {
-				CompositionTrack(c, v.Window.Amount, parts, "").Role(ui.RoleGroup).Label(componentText(c, "usageEstimates", nil))
-				ui.Text(c, componentText(c, "usageEstimateScope", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
-			} else {
-				ui.Text(c, componentText(c, "usageNotComparable", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
-			}
-			for i, cat := range v.Categories {
-				c.Key(cat.ID)
-				color := cat.Color
-				if color == ui.Transparent {
-					color = UsageColor(i)
-				}
-				value := componentText(c, "usageUnknown", nil)
-				if cat.Value.Known && contextFinite(cat.Value.Amount) && cat.Value.Amount >= 0 {
-					value = cat.Value.Text
-					if cat.Value.Quality != "" {
-						value = cat.Value.Quality + " " + value
-					}
-				}
-				usageLegend(c, cat.Name, value, color)
+			ui.Text(c, note).FontSize(FontCaption).TextColor(tone).Role(ui.RoleStatus)
+		}
+		var roots, backgrounds []ui.Element
+		var indices []int
+		body := func() {
+			roots, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
+			if len(o.Files) > 0 {
+				c.Key("context-files")
+				files := ui.CollapsibleBase(c, filesOpen)
+				contextUsageDisclosure(c, files, componentText(c, "usageLoadedFiles", nil)+fmt.Sprintf(" · %d", len(o.Files)), true)
+				files.Panel(func() {
+					ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceMicro).Padding(0, 0, 0, IconSmall+SpaceInline).Children(func() {
+						for _, file := range o.Files {
+							c.Key(file.ID)
+							ui.Row(c).FillWidth().MinWidth(0).Gap(SpaceInline).AlignItems(ui.Start).Children(func() {
+								ui.Icon(c, icons.FileText()).Size(IconSmall, IconSmall).TextColor(c.Theme().TextMuted).Shrink(0)
+								ui.Text(c, file.Name).Grow(1).MinWidth(0).FontSize(FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+								contextUsageNumbers(c, file.Value, contextUsagePercent(file.Value, v.Window))
+							})
+						}
+					})
+				}).Gap(SpaceMicro).MinWidth(0)
 			}
 		}
 		if expanded != nil {
-			ui.Collapsible(c, componentText(c, "usageBreakdown", nil), expanded, details).FillWidth()
+			disclosure.Panel(body).Gap(SpaceInline).FillWidth().MinWidth(0)
 		} else {
-			details()
+			body()
 		}
-		meta := []string{}
-		for _, text := range []string{v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail} {
-			if text != "" {
-				meta = append(meta, text)
+
+		active := local.inspection.active(items, hovered, focused)
+		for i, e := range cells {
+			usageHighlight(e, active >= 0 && i != active)
+		}
+		for i, e := range roots {
+			index := indices[i]
+			if index < 0 {
+				continue
 			}
+			usageHighlight(e, active >= 0 && active != index)
+			fade := float32(1)
+			if active == index {
+				fade = 0
+			}
+			backgrounds[i].AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
 		}
+		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
 		if len(meta) > 0 {
 			ui.Text(c, strings.Join(meta, " · ")).FontSize(FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 		}
 	})
+}
+
+func contextUsageDisclosure(c *ui.Context, p ui.CollapsibleParts, label string, secondary bool) {
+	t := p.Trigger.FillWidth().MinWidth(0).Gap(SpaceInline).AlignItems(ui.Center).Padding(2, 0).Radius(c.Theme().Radius).Label(label).Cursor(ui.CursorPointer)
+	if t.Hovered() {
+		t.Background(c.Theme().SurfaceHover)
+	}
+	t.Children(func() {
+		ui.Icon(c, icons.ChevronRight()).Size(IconSmall, IconSmall).Rotate(90 * p.Progress()).TextColor(c.Theme().TextMuted).Shrink(0)
+		text := ui.Text(c, label).FontSize(FontBody).FontWeight(500).MinWidth(0)
+		if secondary {
+			text.FontSize(FontCaption).FontWeight(400).TextColor(c.Theme().TextMuted)
+		}
+	})
+}
+
+func contextUsageSummary(c *ui.Context, v ContextSnapshot, s *contextUsageLocal) {
+	ratio, known := contextRatio(v)
+	known = known && contextFinite(ratio*100)
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(SpaceInline).AlignItems(ui.Center).Children(func() {
+		if known {
+			if !s.hasPercent || s.percent != ratio {
+				s.down = s.hasPercent && ratio < s.percent
+				s.percent = ratio
+				s.hasPercent = true
+			}
+			ui.Row(c).Gap(1).AlignItems(ui.Center).Shrink(0).Children(func() {
+				ui.Text(c, fmt.Sprintf("%.1f", ratio*100)).FontSize(FontSection).FontWeight(600).FontFeatures("tnum").ContentTransition(ui.ContentTransition{Numeric: true, Down: s.down})
+				ui.Text(c, "%").FontSize(FontSection).FontWeight(600)
+			})
+		} else {
+			ui.Text(c, componentText(c, "usageUnknownValue", nil)).FontSize(FontSection).FontWeight(600)
+		}
+		ui.Text(c, componentText(c, "usageUsed", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, contextUsageAmount(v.Used)+" / "+contextUsageAmount(v.Window)).Grow(1).MinWidth(0).FontSize(FontCaption).FontFeatures("tnum").TextAlign(ui.End).TextColor(c.Theme().TextMuted)
+	})
+}
+
+func contextUsageAmount(v ContextAmount) string {
+	if !v.Known || !contextFinite(v.Amount) || v.Amount < 0 {
+		return "—"
+	}
+	value := v.Text
+	if value == "" {
+		if v.Amount >= 1000 {
+			value = fmt.Sprintf("%.1fk", v.Amount/1000)
+		} else {
+			value = fmt.Sprintf("%.0f", v.Amount)
+		}
+	}
+	if v.Quality != "" {
+		value = v.Quality + " " + value
+	}
+	return value
+}
+func contextUsagePercent(v, window ContextAmount) string {
+	if !v.Known || !window.Known || !usageValid(v.Amount, window.Amount) {
+		return "—"
+	}
+	p := v.Amount / window.Amount * 100
+	if p > 0 && p < .05 {
+		return "<0.1%"
+	}
+	return fmt.Sprintf("%.1f%%", p)
+}
+func contextUsageNumbers(c *ui.Context, value ContextAmount, percent string) {
+	ui.Text(c, contextUsageAmount(value)).Width(64).MinWidth(0).Shrink(0).FontSize(FontCaption).FontFeatures("tnum").TextAlign(ui.End).TextColor(c.Theme().TextMuted)
+	ui.Text(c, percent).Width(50).MinWidth(0).Shrink(0).FontSize(FontCaption).FontFeatures("tnum").TextAlign(ui.End)
+}
+
+func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element, []int) {
+	var roots, backgrounds []ui.Element
+	var indices []int
+	ui.Column(c).FillWidth().MinWidth(0).Gap(2).FocusGroup(ui.Vertical | ui.Horizontal).Children(func() {
+		for _, row := range rows {
+			index := -1
+			for i, item := range items {
+				if item.key == row.key {
+					index = i
+					break
+				}
+			}
+			c.Key(row.key)
+			var root ui.Element
+			if index >= 0 {
+				chosen := s.hasPinned && s.pinned == row.key
+				root = ui.ToggleBase(c, &chosen).Padding(0).Radius(c.Theme().Radius).Label(row.label + ", " + contextUsageAmount(row.value) + ", " + row.percent).
+					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(row.key) })
+				if root.Hovered() {
+					*hovered = index
+				}
+				if root.Focused() {
+					*focused = index
+				}
+			} else {
+				root = ui.Row(c)
+			}
+			root.FillWidth().MinWidth(0).Children(func() {
+				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).Radius(c.Theme().Radius).Background(c.Theme().SurfaceHover).AccessHidden(true)
+				backgrounds = append(backgrounds, bg)
+				if index < 0 {
+					bg.Opacity(0)
+				}
+				ui.Row(c).FillWidth().MinWidth(0).MinHeight(22).Gap(SpaceInline).AlignItems(ui.Center).ZIndex(1).Children(func() {
+					ui.Box(c).Size(7, 7).Radius(2).Background(row.color).Shrink(0)
+					ui.Text(c, row.label).Grow(1).MinWidth(0).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
+					contextUsageNumbers(c, row.value, row.percent)
+				})
+			})
+			roots = append(roots, root)
+			indices = append(indices, index)
+		}
+	})
+	return roots, backgrounds, indices
 }

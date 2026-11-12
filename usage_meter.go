@@ -115,7 +115,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		// These elements remain local to this build; no UI value enters retained state.
 		headline := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(SpaceInline)
 		hovered, focused := -1, -1
-		track, cells := usageTrack(c, items, denominator, o, state, &hovered, &focused)
+		track, cells := usageTrack(c, items, denominator, o, state, &hovered, &focused, usageTrackGeometry{Height: usageTrackHeight, Gap: usageTrackGap})
 		track.Role(ui.RoleMeter).Range(0, denominator, o.Used).Label(o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status)
 		ui.Text(c, status).FontSize(FontCaption).TextColor(tone).Role(ui.RoleStatus)
 		if len(o.Segments) > 0 && !comparable {

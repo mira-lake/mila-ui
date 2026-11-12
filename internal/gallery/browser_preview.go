@@ -27,7 +27,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		return true
 	}
-	if (usageMeterIndex(e.ID) >= 0 && usageMeterIndex(e.ID) < 6) || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 {
+	if usageMeterIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 {
 		return true
 	}
 	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" {

@@ -94,8 +94,10 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, parts []CompositionPart
 	return items
 }
 
-func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o UsageMeterOptions, s *usageInspection, hovered, focused *int) (ui.Element, []ui.Element) {
-	root := ui.Row(c).FillWidth().MinWidth(0).Height(usageTrackHeight).Radius(usageTrackHeight / 2).Clip().FocusGroup(ui.Horizontal | ui.Vertical)
+type usageTrackGeometry struct{ Height, Gap float32 }
+
+func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o UsageMeterOptions, s *usageInspection, hovered, focused *int, geometry usageTrackGeometry) (ui.Element, []ui.Element) {
+	root := ui.Row(c).FillWidth().MinWidth(0).Height(geometry.Height).Radius(geometry.Height / 2).Clip().FocusGroup(ui.Horizontal | ui.Vertical)
 	var parts []ui.Element
 	root.Children(func() {
 		end := 0.0
@@ -103,7 +105,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 			end += item.value
 			c.Key(item.key)
 			chosen := s.hasPinned && s.pinned == item.key
-			cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(usageTrackHeight).MinWidth(0).Shrink(0).Padding(0).
+			cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(geometry.Height).MinWidth(0).Shrink(0).Padding(0).
 				Label(item.label + ", " + usageQuantity(item.value, o.Unit)).TabStop(o.Compact).AccessHidden(!o.Compact).
 				Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) }).
 				Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond}}})
@@ -118,7 +120,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 				if amount <= 0 || r.W <= 0 {
 					return
 				}
-				gap := min(usageTrackGap, r.W, float32(rest/amount)*r.W)
+				gap := min(geometry.Gap, r.W, float32(rest/amount)*r.W)
 				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W - gap, H: r.H}, color, 0)
 			})
 			parts = append(parts, cell)

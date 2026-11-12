@@ -3982,7 +3982,7 @@
   "usageNearDescription": "达到九成时提示接近上限，保留分类颜色的原意。",
   "usageOverDescription": "超过 100% 仍显示真实百分比；竖线标记额度位置。",
   "usageUnknownDescription": "缺少观测时明确显示未知；已知的零用量仍是零。",
-  "usageContextDescription": "保留上下文总占用，并展开查看七类可读内容粗估；两种口径独立。",
+  "usageContextDescription": "紧凑查看上下文用量：分类、数量与窗口占比对齐，缓冲预留和文件明细分别展开。",
   "usageStorage": "工作区存储",
   "usageDocuments": "文档",
   "usagePhotos": "图片与媒体",
@@ -4000,5 +4000,10 @@
   "usageAdd": "模拟增加用量",
   "usageContractTitle": "容量与统计口径",
   "usageContract": "容量用量不代表任务进度。额度必须为正，未知与零分开；分类必须同单位、互不重叠。普通分类合计应等于总用量，失配时回退总量条并说明；上下文分类粗估单独对窗口作图，不按实际总占用拉伸。折叠只改变展示，更新与业务接入由宿主负责。 图例只预览分类，不更改用量。方向键及 Home／End 移动，点击或 Space／Enter 固定分类，Escape 解除预览；减少动态效果沿系统设置。",
-  "navUsageMeter": "用量条"
+  "navUsageMeter": "用量条",
+  "usageSystemTools": "系统工具",
+  "usageSystemInstructions": "系统指令",
+  "usageContextSample": "演示统计 · 未接真实会话",
+  "usageEstimates": "分类估算与总量未对齐",
+  "usageUnknownContext": "用量统计未知"
 }

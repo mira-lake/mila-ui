@@ -60,10 +60,10 @@ func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
 	v := mila.ContextSnapshot{Used: mila.ContextAmount{Known: true, Amount: 67, Text: "67"}, Window: mila.ContextAmount{Known: true, Amount: 100, Text: "100"}, CategoriesComparable: true, Categories: []mila.ContextCategory{{ID: "tools", Name: "Tools", Value: mila.ContextAmount{Known: true, Amount: 15, Text: "15", Quality: "≈"}}, {ID: "messages", Name: "Messages", Value: mila.ContextAmount{Known: true, Amount: 40, Text: "40", Quality: "≈"}}}}
 	expanded := true
 	tt := ui.NewTester(func(c *ui.Context) { mila.ContextUsage(c, v, &expanded) }, 340, 650)
-	if !tt.HasText("67.0%") || !tt.HasText("≈ 15") || !tt.HasText("留白不代表实际剩余") {
+	if !tt.HasText("67.0%") || !tt.HasText("≈ 15") || !tt.HasText("分类与总量未对齐") {
 		t.Fatal("missing separate observed and estimated scopes")
 	}
-	if err := tt.Click("分类明细"); err != nil {
+	if err := tt.Click("上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
@@ -76,7 +76,7 @@ func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
 	if expanded || !tt.HasText("20.0%") {
 		t.Fatal("numeric update replaced presentation state")
 	}
-	if err := tt.Click("分类明细"); err != nil {
+	if err := tt.Click("上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
@@ -85,12 +85,12 @@ func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
 	}
 	v.CategoriesComparable = false
 	tt.Frame()
-	if !tt.HasText("分类暂不可合并为比例") || !tt.HasText("≈ 40") {
+	if !tt.HasText("分类与总量未对齐") || !tt.HasText("≈ 40") {
 		t.Fatal("incomparable estimates hidden or charted")
 	}
 	v.Used.Known = false
 	tt.Frame()
-	if !tt.HasText("用量未知") || !tt.HasText("≈ 40") {
+	if !tt.HasText("总量未知") || !tt.HasText("≈ 40") {
 		t.Fatal("unknown total removed independent categories")
 	}
 }

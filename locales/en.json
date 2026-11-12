@@ -230,5 +230,11 @@
         "type": "String"
       }
     }
-  }
+  },
+  "usageUnknownValue": "—",
+  "usageLoadedFiles": "Loaded files",
+  "usageBuffer": "Reserved buffer",
+  "usageContextUnknown": "Total usage unavailable; supplied categories remain visible.",
+  "usageContextMismatch": "Breakdown differs from total; the bar shows observed usage.",
+  "usageContextBudgetUnknown": "Reserve/remainder is incomplete; blank space is not actual free capacity."
 }

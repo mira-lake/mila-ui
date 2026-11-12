@@ -9895,3 +9895,43 @@ func NavUsageMeter() string { return In(i18n.Locale()).NavUsageMeter() }
 func (msgs Messages) NavUsageMeter() string {
 	return Catalog.Format(msgs.locale, "navUsageMeter", nil)
 }
+
+// UsageSystemTools returns a localized message.
+func UsageSystemTools() string { return In(i18n.Locale()).UsageSystemTools() }
+
+// UsageSystemTools returns a localized message.
+func (msgs Messages) UsageSystemTools() string {
+	return Catalog.Format(msgs.locale, "usageSystemTools", nil)
+}
+
+// UsageSystemInstructions returns a localized message.
+func UsageSystemInstructions() string { return In(i18n.Locale()).UsageSystemInstructions() }
+
+// UsageSystemInstructions returns a localized message.
+func (msgs Messages) UsageSystemInstructions() string {
+	return Catalog.Format(msgs.locale, "usageSystemInstructions", nil)
+}
+
+// UsageContextSample returns a localized message.
+func UsageContextSample() string { return In(i18n.Locale()).UsageContextSample() }
+
+// UsageContextSample returns a localized message.
+func (msgs Messages) UsageContextSample() string {
+	return Catalog.Format(msgs.locale, "usageContextSample", nil)
+}
+
+// UsageEstimates returns a localized message.
+func UsageEstimates() string { return In(i18n.Locale()).UsageEstimates() }
+
+// UsageEstimates returns a localized message.
+func (msgs Messages) UsageEstimates() string {
+	return Catalog.Format(msgs.locale, "usageEstimates", nil)
+}
+
+// UsageUnknownContext returns a localized message.
+func UsageUnknownContext() string { return In(i18n.Locale()).UsageUnknownContext() }
+
+// UsageUnknownContext returns a localized message.
+func (msgs Messages) UsageUnknownContext() string {
+	return Catalog.Format(msgs.locale, "usageUnknownContext", nil)
+}
