@@ -9121,3 +9121,521 @@ func CatalogNotificationProgressPurpose() string {
 func (msgs Messages) CatalogNotificationProgressPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_notification_progress_purpose", nil)
 }
+
+// NavRadioCards returns a localized message.
+func NavRadioCards() string { return In(i18n.Locale()).NavRadioCards() }
+
+// NavRadioCards returns a localized message.
+func (msgs Messages) NavRadioCards() string {
+	return Catalog.Format(msgs.locale, "navRadioCards", nil)
+}
+
+// NavAppearanceCards returns a localized message.
+func NavAppearanceCards() string { return In(i18n.Locale()).NavAppearanceCards() }
+
+// NavAppearanceCards returns a localized message.
+func (msgs Messages) NavAppearanceCards() string {
+	return Catalog.Format(msgs.locale, "navAppearanceCards", nil)
+}
+
+// RadioCardUsage returns a localized message.
+func RadioCardUsage() string { return In(i18n.Locale()).RadioCardUsage() }
+
+// RadioCardUsage returns a localized message.
+func (msgs Messages) RadioCardUsage() string {
+	return Catalog.Format(msgs.locale, "radioCardUsage", nil)
+}
+
+// RadioCardDisable returns a localized message.
+func RadioCardDisable() string { return In(i18n.Locale()).RadioCardDisable() }
+
+// RadioCardDisable returns a localized message.
+func (msgs Messages) RadioCardDisable() string {
+	return Catalog.Format(msgs.locale, "radioCardDisable", nil)
+}
+
+// RadioCardReverse returns a localized message.
+func RadioCardReverse() string { return In(i18n.Locale()).RadioCardReverse() }
+
+// RadioCardReverse returns a localized message.
+func (msgs Messages) RadioCardReverse() string {
+	return Catalog.Format(msgs.locale, "radioCardReverse", nil)
+}
+
+// RadioCardGroupLabel returns a localized message.
+func RadioCardGroupLabel() string { return In(i18n.Locale()).RadioCardGroupLabel() }
+
+// RadioCardGroupLabel returns a localized message.
+func (msgs Messages) RadioCardGroupLabel() string {
+	return Catalog.Format(msgs.locale, "radioCardGroupLabel", nil)
+}
+
+// RadioCardThemeLabel returns a localized message.
+func RadioCardThemeLabel() string { return In(i18n.Locale()).RadioCardThemeLabel() }
+
+// RadioCardThemeLabel returns a localized message.
+func (msgs Messages) RadioCardThemeLabel() string {
+	return Catalog.Format(msgs.locale, "radioCardThemeLabel", nil)
+}
+
+// RadioCardCompact returns a localized message.
+func RadioCardCompact() string { return In(i18n.Locale()).RadioCardCompact() }
+
+// RadioCardCompact returns a localized message.
+func (msgs Messages) RadioCardCompact() string {
+	return Catalog.Format(msgs.locale, "radioCardCompact", nil)
+}
+
+// RadioCardCompactDescription returns a localized message.
+func RadioCardCompactDescription() string { return In(i18n.Locale()).RadioCardCompactDescription() }
+
+// RadioCardCompactDescription returns a localized message.
+func (msgs Messages) RadioCardCompactDescription() string {
+	return Catalog.Format(msgs.locale, "radioCardCompactDescription", nil)
+}
+
+// RadioCardBalanced returns a localized message.
+func RadioCardBalanced() string { return In(i18n.Locale()).RadioCardBalanced() }
+
+// RadioCardBalanced returns a localized message.
+func (msgs Messages) RadioCardBalanced() string {
+	return Catalog.Format(msgs.locale, "radioCardBalanced", nil)
+}
+
+// RadioCardBalancedDescription returns a localized message.
+func RadioCardBalancedDescription() string { return In(i18n.Locale()).RadioCardBalancedDescription() }
+
+// RadioCardBalancedDescription returns a localized message.
+func (msgs Messages) RadioCardBalancedDescription() string {
+	return Catalog.Format(msgs.locale, "radioCardBalancedDescription", nil)
+}
+
+// RadioCardFocus returns a localized message.
+func RadioCardFocus() string { return In(i18n.Locale()).RadioCardFocus() }
+
+// RadioCardFocus returns a localized message.
+func (msgs Messages) RadioCardFocus() string {
+	return Catalog.Format(msgs.locale, "radioCardFocus", nil)
+}
+
+// RadioCardFocusDescription returns a localized message.
+func RadioCardFocusDescription() string { return In(i18n.Locale()).RadioCardFocusDescription() }
+
+// RadioCardFocusDescription returns a localized message.
+func (msgs Messages) RadioCardFocusDescription() string {
+	return Catalog.Format(msgs.locale, "radioCardFocusDescription", nil)
+}
+
+// RadioCardLocal returns a localized message.
+func RadioCardLocal() string { return In(i18n.Locale()).RadioCardLocal() }
+
+// RadioCardLocal returns a localized message.
+func (msgs Messages) RadioCardLocal() string {
+	return Catalog.Format(msgs.locale, "radioCardLocal", nil)
+}
+
+// RadioCardLocalDescription returns a localized message.
+func RadioCardLocalDescription() string { return In(i18n.Locale()).RadioCardLocalDescription() }
+
+// RadioCardLocalDescription returns a localized message.
+func (msgs Messages) RadioCardLocalDescription() string {
+	return Catalog.Format(msgs.locale, "radioCardLocalDescription", nil)
+}
+
+// RadioCardShared returns a localized message.
+func RadioCardShared() string { return In(i18n.Locale()).RadioCardShared() }
+
+// RadioCardShared returns a localized message.
+func (msgs Messages) RadioCardShared() string {
+	return Catalog.Format(msgs.locale, "radioCardShared", nil)
+}
+
+// RadioCardSharedDescription returns a localized message.
+func RadioCardSharedDescription() string { return In(i18n.Locale()).RadioCardSharedDescription() }
+
+// RadioCardSharedDescription returns a localized message.
+func (msgs Messages) RadioCardSharedDescription() string {
+	return Catalog.Format(msgs.locale, "radioCardSharedDescription", nil)
+}
+
+// RadioCardDedicated returns a localized message.
+func RadioCardDedicated() string { return In(i18n.Locale()).RadioCardDedicated() }
+
+// RadioCardDedicated returns a localized message.
+func (msgs Messages) RadioCardDedicated() string {
+	return Catalog.Format(msgs.locale, "radioCardDedicated", nil)
+}
+
+// RadioCardDedicatedDescription returns a localized message.
+func RadioCardDedicatedDescription() string { return In(i18n.Locale()).RadioCardDedicatedDescription() }
+
+// RadioCardDedicatedDescription returns a localized message.
+func (msgs Messages) RadioCardDedicatedDescription() string {
+	return Catalog.Format(msgs.locale, "radioCardDedicatedDescription", nil)
+}
+
+// RadioCardFree returns a localized message.
+func RadioCardFree() string { return In(i18n.Locale()).RadioCardFree() }
+
+// RadioCardFree returns a localized message.
+func (msgs Messages) RadioCardFree() string {
+	return Catalog.Format(msgs.locale, "radioCardFree", nil)
+}
+
+// RadioCardRecommended returns a localized message.
+func RadioCardRecommended() string { return In(i18n.Locale()).RadioCardRecommended() }
+
+// RadioCardRecommended returns a localized message.
+func (msgs Messages) RadioCardRecommended() string {
+	return Catalog.Format(msgs.locale, "radioCardRecommended", nil)
+}
+
+// RadioCardExclusive returns a localized message.
+func RadioCardExclusive() string { return In(i18n.Locale()).RadioCardExclusive() }
+
+// RadioCardExclusive returns a localized message.
+func (msgs Messages) RadioCardExclusive() string {
+	return Catalog.Format(msgs.locale, "radioCardExclusive", nil)
+}
+
+// RadioCardUnavailable returns a localized message.
+func RadioCardUnavailable() string { return In(i18n.Locale()).RadioCardUnavailable() }
+
+// RadioCardUnavailable returns a localized message.
+func (msgs Messages) RadioCardUnavailable() string {
+	return Catalog.Format(msgs.locale, "radioCardUnavailable", nil)
+}
+
+// RadioCardLight returns a localized message.
+func RadioCardLight() string { return In(i18n.Locale()).RadioCardLight() }
+
+// RadioCardLight returns a localized message.
+func (msgs Messages) RadioCardLight() string {
+	return Catalog.Format(msgs.locale, "radioCardLight", nil)
+}
+
+// RadioCardDark returns a localized message.
+func RadioCardDark() string { return In(i18n.Locale()).RadioCardDark() }
+
+// RadioCardDark returns a localized message.
+func (msgs Messages) RadioCardDark() string {
+	return Catalog.Format(msgs.locale, "radioCardDark", nil)
+}
+
+// RadioCardBlack returns a localized message.
+func RadioCardBlack() string { return In(i18n.Locale()).RadioCardBlack() }
+
+// RadioCardBlack returns a localized message.
+func (msgs Messages) RadioCardBlack() string {
+	return Catalog.Format(msgs.locale, "radioCardBlack", nil)
+}
+
+// RadioCardContractTitle returns a localized message.
+func RadioCardContractTitle() string { return In(i18n.Locale()).RadioCardContractTitle() }
+
+// RadioCardContractTitle returns a localized message.
+func (msgs Messages) RadioCardContractTitle() string {
+	return Catalog.Format(msgs.locale, "radioCardContractTitle", nil)
+}
+
+// RadioCardContract returns a localized message.
+func RadioCardContract() string { return In(i18n.Locale()).RadioCardContract() }
+
+// RadioCardContract returns a localized message.
+func (msgs Messages) RadioCardContract() string {
+	return Catalog.Format(msgs.locale, "radioCardContract", nil)
+}
+
+// RadioCardThemeContract returns a localized message.
+func RadioCardThemeContract() string { return In(i18n.Locale()).RadioCardThemeContract() }
+
+// RadioCardThemeContract returns a localized message.
+func (msgs Messages) RadioCardThemeContract() string {
+	return Catalog.Format(msgs.locale, "radioCardThemeContract", nil)
+}
+
+// RadioCardTitle0 returns a localized message.
+func RadioCardTitle0() string { return In(i18n.Locale()).RadioCardTitle0() }
+
+// RadioCardTitle0 returns a localized message.
+func (msgs Messages) RadioCardTitle0() string {
+	return Catalog.Format(msgs.locale, "radioCardTitle0", nil)
+}
+
+// RadioCardPurpose0 returns a localized message.
+func RadioCardPurpose0() string { return In(i18n.Locale()).RadioCardPurpose0() }
+
+// RadioCardPurpose0 returns a localized message.
+func (msgs Messages) RadioCardPurpose0() string {
+	return Catalog.Format(msgs.locale, "radioCardPurpose0", nil)
+}
+
+// CatalogRadioCardsBasicName returns a localized message.
+func CatalogRadioCardsBasicName() string { return In(i18n.Locale()).CatalogRadioCardsBasicName() }
+
+// CatalogRadioCardsBasicName returns a localized message.
+func (msgs Messages) CatalogRadioCardsBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_basic_name", nil)
+}
+
+// CatalogRadioCardsBasicShort returns a localized message.
+func CatalogRadioCardsBasicShort() string { return In(i18n.Locale()).CatalogRadioCardsBasicShort() }
+
+// CatalogRadioCardsBasicShort returns a localized message.
+func (msgs Messages) CatalogRadioCardsBasicShort() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_basic_short", nil)
+}
+
+// CatalogRadioCardsBasicPurpose returns a localized message.
+func CatalogRadioCardsBasicPurpose() string { return In(i18n.Locale()).CatalogRadioCardsBasicPurpose() }
+
+// CatalogRadioCardsBasicPurpose returns a localized message.
+func (msgs Messages) CatalogRadioCardsBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_basic_purpose", nil)
+}
+
+// RadioCardTitle1 returns a localized message.
+func RadioCardTitle1() string { return In(i18n.Locale()).RadioCardTitle1() }
+
+// RadioCardTitle1 returns a localized message.
+func (msgs Messages) RadioCardTitle1() string {
+	return Catalog.Format(msgs.locale, "radioCardTitle1", nil)
+}
+
+// RadioCardPurpose1 returns a localized message.
+func RadioCardPurpose1() string { return In(i18n.Locale()).RadioCardPurpose1() }
+
+// RadioCardPurpose1 returns a localized message.
+func (msgs Messages) RadioCardPurpose1() string {
+	return Catalog.Format(msgs.locale, "radioCardPurpose1", nil)
+}
+
+// CatalogRadioCardsIconsName returns a localized message.
+func CatalogRadioCardsIconsName() string { return In(i18n.Locale()).CatalogRadioCardsIconsName() }
+
+// CatalogRadioCardsIconsName returns a localized message.
+func (msgs Messages) CatalogRadioCardsIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_icons_name", nil)
+}
+
+// CatalogRadioCardsIconsShort returns a localized message.
+func CatalogRadioCardsIconsShort() string { return In(i18n.Locale()).CatalogRadioCardsIconsShort() }
+
+// CatalogRadioCardsIconsShort returns a localized message.
+func (msgs Messages) CatalogRadioCardsIconsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_icons_short", nil)
+}
+
+// CatalogRadioCardsIconsPurpose returns a localized message.
+func CatalogRadioCardsIconsPurpose() string { return In(i18n.Locale()).CatalogRadioCardsIconsPurpose() }
+
+// CatalogRadioCardsIconsPurpose returns a localized message.
+func (msgs Messages) CatalogRadioCardsIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_icons_purpose", nil)
+}
+
+// RadioCardTitle2 returns a localized message.
+func RadioCardTitle2() string { return In(i18n.Locale()).RadioCardTitle2() }
+
+// RadioCardTitle2 returns a localized message.
+func (msgs Messages) RadioCardTitle2() string {
+	return Catalog.Format(msgs.locale, "radioCardTitle2", nil)
+}
+
+// RadioCardPurpose2 returns a localized message.
+func RadioCardPurpose2() string { return In(i18n.Locale()).RadioCardPurpose2() }
+
+// RadioCardPurpose2 returns a localized message.
+func (msgs Messages) RadioCardPurpose2() string {
+	return Catalog.Format(msgs.locale, "radioCardPurpose2", nil)
+}
+
+// CatalogRadioCardsMetaName returns a localized message.
+func CatalogRadioCardsMetaName() string { return In(i18n.Locale()).CatalogRadioCardsMetaName() }
+
+// CatalogRadioCardsMetaName returns a localized message.
+func (msgs Messages) CatalogRadioCardsMetaName() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_meta_name", nil)
+}
+
+// CatalogRadioCardsMetaShort returns a localized message.
+func CatalogRadioCardsMetaShort() string { return In(i18n.Locale()).CatalogRadioCardsMetaShort() }
+
+// CatalogRadioCardsMetaShort returns a localized message.
+func (msgs Messages) CatalogRadioCardsMetaShort() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_meta_short", nil)
+}
+
+// CatalogRadioCardsMetaPurpose returns a localized message.
+func CatalogRadioCardsMetaPurpose() string { return In(i18n.Locale()).CatalogRadioCardsMetaPurpose() }
+
+// CatalogRadioCardsMetaPurpose returns a localized message.
+func (msgs Messages) CatalogRadioCardsMetaPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_meta_purpose", nil)
+}
+
+// RadioCardTitle3 returns a localized message.
+func RadioCardTitle3() string { return In(i18n.Locale()).RadioCardTitle3() }
+
+// RadioCardTitle3 returns a localized message.
+func (msgs Messages) RadioCardTitle3() string {
+	return Catalog.Format(msgs.locale, "radioCardTitle3", nil)
+}
+
+// RadioCardPurpose3 returns a localized message.
+func RadioCardPurpose3() string { return In(i18n.Locale()).RadioCardPurpose3() }
+
+// RadioCardPurpose3 returns a localized message.
+func (msgs Messages) RadioCardPurpose3() string {
+	return Catalog.Format(msgs.locale, "radioCardPurpose3", nil)
+}
+
+// CatalogRadioCardsListName returns a localized message.
+func CatalogRadioCardsListName() string { return In(i18n.Locale()).CatalogRadioCardsListName() }
+
+// CatalogRadioCardsListName returns a localized message.
+func (msgs Messages) CatalogRadioCardsListName() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_list_name", nil)
+}
+
+// CatalogRadioCardsListShort returns a localized message.
+func CatalogRadioCardsListShort() string { return In(i18n.Locale()).CatalogRadioCardsListShort() }
+
+// CatalogRadioCardsListShort returns a localized message.
+func (msgs Messages) CatalogRadioCardsListShort() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_list_short", nil)
+}
+
+// CatalogRadioCardsListPurpose returns a localized message.
+func CatalogRadioCardsListPurpose() string { return In(i18n.Locale()).CatalogRadioCardsListPurpose() }
+
+// CatalogRadioCardsListPurpose returns a localized message.
+func (msgs Messages) CatalogRadioCardsListPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_list_purpose", nil)
+}
+
+// RadioCardTitle4 returns a localized message.
+func RadioCardTitle4() string { return In(i18n.Locale()).RadioCardTitle4() }
+
+// RadioCardTitle4 returns a localized message.
+func (msgs Messages) RadioCardTitle4() string {
+	return Catalog.Format(msgs.locale, "radioCardTitle4", nil)
+}
+
+// RadioCardPurpose4 returns a localized message.
+func RadioCardPurpose4() string { return In(i18n.Locale()).RadioCardPurpose4() }
+
+// RadioCardPurpose4 returns a localized message.
+func (msgs Messages) RadioCardPurpose4() string {
+	return Catalog.Format(msgs.locale, "radioCardPurpose4", nil)
+}
+
+// CatalogRadioCardsPreviewName returns a localized message.
+func CatalogRadioCardsPreviewName() string { return In(i18n.Locale()).CatalogRadioCardsPreviewName() }
+
+// CatalogRadioCardsPreviewName returns a localized message.
+func (msgs Messages) CatalogRadioCardsPreviewName() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_preview_name", nil)
+}
+
+// CatalogRadioCardsPreviewShort returns a localized message.
+func CatalogRadioCardsPreviewShort() string { return In(i18n.Locale()).CatalogRadioCardsPreviewShort() }
+
+// CatalogRadioCardsPreviewShort returns a localized message.
+func (msgs Messages) CatalogRadioCardsPreviewShort() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_preview_short", nil)
+}
+
+// CatalogRadioCardsPreviewPurpose returns a localized message.
+func CatalogRadioCardsPreviewPurpose() string {
+	return In(i18n.Locale()).CatalogRadioCardsPreviewPurpose()
+}
+
+// CatalogRadioCardsPreviewPurpose returns a localized message.
+func (msgs Messages) CatalogRadioCardsPreviewPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_preview_purpose", nil)
+}
+
+// RadioCardTitle5 returns a localized message.
+func RadioCardTitle5() string { return In(i18n.Locale()).RadioCardTitle5() }
+
+// RadioCardTitle5 returns a localized message.
+func (msgs Messages) RadioCardTitle5() string {
+	return Catalog.Format(msgs.locale, "radioCardTitle5", nil)
+}
+
+// RadioCardPurpose5 returns a localized message.
+func RadioCardPurpose5() string { return In(i18n.Locale()).RadioCardPurpose5() }
+
+// RadioCardPurpose5 returns a localized message.
+func (msgs Messages) RadioCardPurpose5() string {
+	return Catalog.Format(msgs.locale, "radioCardPurpose5", nil)
+}
+
+// CatalogRadioCardsDisabledName returns a localized message.
+func CatalogRadioCardsDisabledName() string { return In(i18n.Locale()).CatalogRadioCardsDisabledName() }
+
+// CatalogRadioCardsDisabledName returns a localized message.
+func (msgs Messages) CatalogRadioCardsDisabledName() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_disabled_name", nil)
+}
+
+// CatalogRadioCardsDisabledShort returns a localized message.
+func CatalogRadioCardsDisabledShort() string {
+	return In(i18n.Locale()).CatalogRadioCardsDisabledShort()
+}
+
+// CatalogRadioCardsDisabledShort returns a localized message.
+func (msgs Messages) CatalogRadioCardsDisabledShort() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_disabled_short", nil)
+}
+
+// CatalogRadioCardsDisabledPurpose returns a localized message.
+func CatalogRadioCardsDisabledPurpose() string {
+	return In(i18n.Locale()).CatalogRadioCardsDisabledPurpose()
+}
+
+// CatalogRadioCardsDisabledPurpose returns a localized message.
+func (msgs Messages) CatalogRadioCardsDisabledPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_radio_cards_disabled_purpose", nil)
+}
+
+// RadioCardTitle6 returns a localized message.
+func RadioCardTitle6() string { return In(i18n.Locale()).RadioCardTitle6() }
+
+// RadioCardTitle6 returns a localized message.
+func (msgs Messages) RadioCardTitle6() string {
+	return Catalog.Format(msgs.locale, "radioCardTitle6", nil)
+}
+
+// RadioCardPurpose6 returns a localized message.
+func RadioCardPurpose6() string { return In(i18n.Locale()).RadioCardPurpose6() }
+
+// RadioCardPurpose6 returns a localized message.
+func (msgs Messages) RadioCardPurpose6() string {
+	return Catalog.Format(msgs.locale, "radioCardPurpose6", nil)
+}
+
+// CatalogAppearanceCardsName returns a localized message.
+func CatalogAppearanceCardsName() string { return In(i18n.Locale()).CatalogAppearanceCardsName() }
+
+// CatalogAppearanceCardsName returns a localized message.
+func (msgs Messages) CatalogAppearanceCardsName() string {
+	return Catalog.Format(msgs.locale, "catalog_appearance_cards_name", nil)
+}
+
+// CatalogAppearanceCardsShort returns a localized message.
+func CatalogAppearanceCardsShort() string { return In(i18n.Locale()).CatalogAppearanceCardsShort() }
+
+// CatalogAppearanceCardsShort returns a localized message.
+func (msgs Messages) CatalogAppearanceCardsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_appearance_cards_short", nil)
+}
+
+// CatalogAppearanceCardsPurpose returns a localized message.
+func CatalogAppearanceCardsPurpose() string { return In(i18n.Locale()).CatalogAppearanceCardsPurpose() }
+
+// CatalogAppearanceCardsPurpose returns a localized message.
+func (msgs Messages) CatalogAppearanceCardsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_appearance_cards_purpose", nil)
+}

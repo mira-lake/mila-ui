@@ -1,0 +1,55 @@
+package mila
+
+import "github.com/egoist/mygo/ui"
+
+// AppearanceCardsOptions names the three explicit appearance choices. The host
+// supplies localized labels and owns adopting/persisting the selected appearance.
+type AppearanceCardsOptions struct {
+	Label, LightLabel, DarkLabel, BlackLabel string
+	Disabled                                 bool
+	OnChange                                 func(AppearanceMode)
+}
+
+// AppearanceCards composes RadioCards with miniature light, dark and black
+// surfaces. It does not infer system appearance, change a window or save settings.
+// The host adopts the chosen mode from OnChange on the original window.
+func AppearanceCards(c *ui.Context, selected *AppearanceMode, o AppearanceCardsOptions) ui.Element {
+	return RadioCards(c, selected, []RadioCardOption{
+		{ID: string(AppearanceLight), Label: o.LightLabel},
+		{ID: string(AppearanceDark), Label: o.DarkLabel},
+		{ID: string(AppearanceBlack), Label: o.BlackLabel},
+	}, RadioCardsOptions{Label: o.Label, Disabled: o.Disabled,
+		Preview: func(c *ui.Context, id string) { appearanceCardPreview(c, AppearanceMode(id)) },
+		OnChange: func(id string) {
+			*selected = AppearanceMode(id)
+			if o.OnChange != nil {
+				o.OnChange(*selected)
+			}
+		},
+	})
+}
+
+// Miniatures use the same semantic theme roles as the real appearance, without
+// changing Context.Theme or allocating an Appearance for every rebuilt card.
+var appearanceCardThemes = map[AppearanceMode]*ui.Theme{
+	AppearanceLight: NewAppearance(AppearanceOptions{Mode: AppearanceLight}).Theme,
+	AppearanceDark:  NewAppearance(AppearanceOptions{Mode: AppearanceDark}).Theme,
+	AppearanceBlack: NewAppearance(AppearanceOptions{Mode: AppearanceBlack}).Theme,
+}
+
+func appearanceCardPreview(c *ui.Context, mode AppearanceMode) {
+	t := appearanceCardThemes[mode]
+	ui.Row(c).FillWidth().Height(88).Radius(6).Clip().Border(1, t.Border).Background(t.Background).Children(func() {
+		ui.Column(c).WidthPercent(27).HeightPercent(100).Padding(8, 6).Gap(5).Background(t.Surface).Children(func() {
+			ui.Box(c).WidthPercent(65).Height(4).Radius(2).Background(t.TextMuted)
+			ui.Box(c).FillWidth().Height(10).Radius(3).Background(t.Accent.Alpha(.25))
+			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(t.TextMuted.Alpha(.4))
+		})
+		ui.Column(c).Grow(1).MinWidth(0).Padding(12).Gap(7).Children(func() {
+			ui.Box(c).WidthPercent(55).Height(5).Radius(2).Background(t.Text)
+			ui.Box(c).FillWidth().Height(4).Radius(2).Background(t.TextMuted.Alpha(.4))
+			ui.Box(c).WidthPercent(75).Height(4).Radius(2).Background(t.TextMuted.Alpha(.4))
+			ui.Box(c).Width(28).Height(12).Radius(3).Background(t.Accent)
+		})
+	})
+}

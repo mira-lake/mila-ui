@@ -1,0 +1,124 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
+	for i, id := range radioCardIDs {
+		entry := catalogEntry(209 + i)
+		if entry.ID != id || entry.Legacy || entry.sections == nil || navigationGroup(entry) == pendingGroup {
+			t.Fatalf("registration incomplete: %+v", entry)
+		}
+		for _, width := range []int{390, 1440} {
+			for _, dark := range []bool{false, true} {
+				s := New()
+				s.ComponentsOnly = true
+				s.Dark = dark
+				s.RestoreBrowserLocation("#components/" + entry.Code)
+				tt := ui.NewTester(s.View, width, 1000)
+				if !tt.HasText(entry.Code) || !tt.HasText(radioCopy("zh-Hans", "Usage")) {
+					t.Fatalf("missing form %s at %d", id, width)
+				}
+				if s.RadioCards.Forms[i].Selected != "balanced" || s.RadioCards.Previews[i].Selected != "balanced" {
+					t.Fatal("render modified selection")
+				}
+				s.Close()
+			}
+		}
+	}
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/RadioCards-02")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	mustClick(t, tt, "紧凑")
+	if s.RadioCards.Forms[1].Selected != "compact" || s.RadioCards.Previews[1].Selected != "balanced" || s.RadioCards.Forms[0].Selected != "balanced" {
+		t.Fatal("independent state crossed forms/previews")
+	}
+	mustClick(t, tt, radioCopy("zh-Hans", "Reverse"))
+	if !s.RadioCards.Forms[1].Reversed || s.RadioCards.Forms[1].Selected != "compact" {
+		t.Fatal("reordering changed selection")
+	}
+	for i := range radioCardIDs {
+		d := &s.RadioCards.Forms[i]
+		source := radioCardCode(i, d, "zh-Hans")
+		d.Selected = "focus"
+		d.Mode = mila.AppearanceBlack
+		if source != radioCardCode(i, d, "zh-Hans") {
+			t.Fatal("selection regenerated static source")
+		}
+		d.Disabled = true
+		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), "Disabled: true") {
+			t.Fatal("usage did not follow disabled setting")
+		}
+		d.Reversed = !d.Reversed
+		if i < 6 {
+			source = radioCardCode(i, d, "zh-Hans")
+			options := radioOptions(i, d, "zh-Hans")
+			if strings.Index(source, fmt.Sprintf("ID: %q", options[0].ID)) > strings.Index(source, fmt.Sprintf("ID: %q", options[2].ID)) {
+				t.Fatal("usage order stale")
+			}
+		}
+	}
+	s.RadioCards.Forms[6].Disabled = false
+	s.RestoreBrowserLocation("#components/AppearanceCards-01")
+	tt.Frame()
+	mustClick(t, tt, "月之亮面")
+	if s.Dark || s.RadioCards.Forms[6].Mode != mila.AppearanceLight {
+		t.Fatal("theme cards did not switch the real gallery")
+	}
+	s.AdoptAppearance(mila.NewAppearance(mila.AppearanceOptions{Mode: mila.AppearanceBlack}))
+	tt.Frame()
+	if s.RadioCards.Forms[6].Mode != mila.AppearanceBlack {
+		t.Fatal("external window adoption did not synchronize the cards")
+	}
+	// Browser thumbnails use independent state and cannot change the real window.
+	preview := ui.NewTester(func(c *ui.Context) { s.renderRadioCards(c, 6, &s.RadioCards.Previews[6], false) }, 600, 350)
+	mustClick(t, preview, "月之亮面")
+	if s.RadioCards.Forms[6].Mode != mila.AppearanceBlack {
+		t.Fatal("thumbnail changed the adopted selection")
+	}
+
+}
+
+// Optional delivery evidence from the actual software-rendered gallery. This
+// never creates build/cache output in the source tree.
+func TestRadioCardsRenderEvidence(t *testing.T) {
+	dir := os.Getenv("MILA_RADIO_EVIDENCE")
+	if dir == "" {
+		t.Skip("set MILA_RADIO_EVIDENCE for native render evidence")
+	}
+	for _, width := range []int{390, 1440} {
+		for _, dark := range []bool{false, true} {
+			for _, route := range []string{"RadioCards-04", "RadioCards-05", "RadioCards-06", "AppearanceCards-01"} {
+				s := New()
+				s.ComponentsOnly = true
+				s.Dark = dark
+				s.RestoreBrowserLocation("#components/" + route)
+				tt := ui.NewTester(s.View, width, 1000)
+				file, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%d-%t.png", route, width, dark)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = png.Encode(file, tt.Image())
+				closeErr := file.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if closeErr != nil {
+					t.Fatal(closeErr)
+				}
+				s.Close()
+			}
+		}
+	}
+}

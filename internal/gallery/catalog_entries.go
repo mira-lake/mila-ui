@@ -268,4 +268,11 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Notification-04", "Updated Notification", notificationCatalogEntry(3)),
 	catalogIdentity("Notification-05", "Stacked Notifications", notificationCatalogEntry(4)),
 	catalogIdentity("Notification-06", "Countdown Notification", notificationCatalogEntry(5)),
+	catalogIdentity("RadioCards-01", "Basic Radio Cards", radioCardCatalogEntry(0)),
+	catalogIdentity("RadioCards-02", "Icon Radio Cards", radioCardCatalogEntry(1)),
+	catalogIdentity("RadioCards-03", "Metadata Radio Cards", radioCardCatalogEntry(2)),
+	catalogIdentity("RadioCards-04", "List Radio Cards", radioCardCatalogEntry(3)),
+	catalogIdentity("RadioCards-05", "Preview Radio Cards", radioCardCatalogEntry(4)),
+	catalogIdentity("RadioCards-06", "Unavailable Radio Cards", radioCardCatalogEntry(5)),
+	catalogIdentity("AppearanceCards-01", "Appearance Cards", radioCardCatalogEntry(6)),
 }

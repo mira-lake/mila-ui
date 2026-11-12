@@ -82,6 +82,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderBreadcrumb(c, index, &s.Breadcrumbs.Previews[index])
 		return
 	}
+	if index := radioCardIndex(e.ID); index >= 0 {
+		s.renderRadioCards(c, index, &s.RadioCards.Previews[index], false)
+		return
+	}
 	if index := tagIndex(e.ID); index >= 0 {
 		renderTag(c, index, &s.Tags.Previews[index], true)
 		return
