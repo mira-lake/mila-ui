@@ -144,7 +144,7 @@ func (s *State) moduleSections(modKey string) []documentSection {
 					Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
 					s.withModuleStage(e.Index, func() {
 						for _, sec := range s.entrySections(e) {
-							if sec.ID == "contract" || sec.ID == "api" {
+							if sec.ID == "contract" || sec.ID == "api" || (stepperIndex(e.ID) >= 0 && sec.ID == "updates") {
 								continue
 							}
 							c.Key(sec.ID)
@@ -235,8 +235,8 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 			ui.Text(c, navigationText(c.Locale(), group)).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
 				ui.Text(c, navigationText(c.Locale(), module)).FontSize(mila.FontTitle).FontWeight(600)
-				ui.Row(c).Padding(3, 10).Radius(999).Background(p.Brand.Alpha(.12)).Border(1, p.Brand.Alpha(.28)).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "moduleFormCount", map[string]any{"count": len(entries)})).FontSize(mila.FontCaption).FontWeight(500).TextColor(p.Brand)
+				ui.Row(c).Padding(3, 10).Radius(999).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
+					ui.Text(c, galleryText(c.Locale(), "moduleFormCount", map[string]any{"count": len(entries)})).FontSize(mila.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
 				})
 			})
 		})

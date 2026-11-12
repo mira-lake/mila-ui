@@ -155,3 +155,25 @@ func TestStepperHostChangesUnknownAndNarrowGeometry(t *testing.T) {
 		}
 	}
 }
+
+func TestStepperBelowLabelsShareAvailableWidth(t *testing.T) {
+	for _, width := range []int{890, 390} {
+		items := []mila.StepItem{
+			{ID: "one", Title: "Login", Detail: "Sign into your account"},
+			{ID: "two", Title: "Verify", Detail: "Check account ownership"},
+			{ID: "three", Title: "Pay", Detail: "Choose a payment method"},
+			{ID: "four", Title: "Finish", Detail: "Confirm the action and next steps."},
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			mila.Stepper(c, items, mila.StepperOptions{LabelsBelow: true, ReduceMotion: true})
+		}, width, 400)
+		first, _ := tt.AccessByRole(ui.RoleListItem, "Login，状态未知")
+		last, ok := tt.AccessByRole(ui.RoleListItem, "Finish，状态未知")
+		if !ok || first.Bounds.W <= 0 || last.Bounds.W != first.Bounds.W {
+			t.Fatalf("width=%d first=%v last=%v ok=%v", width, first.Bounds, last.Bounds, ok)
+		}
+		if width == 890 && last.Bounds.X+last.Bounds.W > float32(width)+1 {
+			t.Fatalf("last step clipped at desktop width: %v", last.Bounds)
+		}
+	}
+}

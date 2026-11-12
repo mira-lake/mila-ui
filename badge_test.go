@@ -304,3 +304,31 @@ func TestNavigationMenuBarMenuAndSidebarBadges(t *testing.T) {
 		t.Fatalf("MenuEntry action = %q, want alerts", lastAction)
 	}
 }
+
+func TestBadgeCornerOverflowTextFits(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, size := range []mila.BadgeSize{mila.BadgeMedium, mila.BadgeSmall} {
+			for _, cap := range []int{99, 999} {
+				var measured float32
+				text := mila.FormatBadgeCount(cap+1, cap)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(mila.Theme(dark))
+					fontSize := float32(11)
+					if size == mila.BadgeSmall {
+						fontSize = 10
+					}
+					measured, _ = c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600})
+					ui.Column(c).Fill().Padding(40).Children(func() {
+						mila.BadgeBox(c, mila.BadgeOptions{Count: cap + 1, Max: cap, Size: size, ReduceMotion: true}, func() {
+							ui.Icon(c, icons.Bell()).Size(20, 20)
+						})
+					})
+				}, 300, 180)
+				bounds, ok := tt.Find(text)
+				if !ok || bounds.W+.1 < measured {
+					t.Fatalf("dark=%v size=%v cap=%d: count bounds=%v measured=%v", dark, size, cap, bounds, measured)
+				}
+			}
+		}
+	}
+}

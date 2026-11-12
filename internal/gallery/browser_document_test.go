@@ -258,3 +258,19 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 		})
 	}
 }
+
+func TestStepperModuleExcludesUpdateContract(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/stepper")
+	tt := ui.NewTester(s.View, 1440, 900)
+	if tt.HasText(stepCopy("zh-Hans", "UpdatesContract")) {
+		t.Fatal("module stage contains step update API contract")
+	}
+	s.RestoreBrowserLocation("#components/Stepper-03")
+	tt.Frame()
+	if !tt.HasText(stepCopy("zh-Hans", "UpdatesContract")) {
+		t.Fatal("detail page lost step update API contract")
+	}
+}

@@ -67,6 +67,9 @@ func buildSteps(c *ui.Context, items []StepItem, o StepperOptions) {
 		group = ui.Column(c).FillWidth().MinWidth(0)
 	} else {
 		group = ui.Row(c).MinWidthPercent(100).AlignItems(ui.Start)
+		if o.LabelsBelow || o.Style == StepperDots {
+			group.WidthPercent(100).MinWidth(float32(len(items)) * 180)
+		}
 	}
 	group.Children(func() {
 		for i, item := range items {
@@ -84,7 +87,11 @@ func buildSteps(c *ui.Context, items []StepItem, o StepperOptions) {
 			if o.Vertical {
 				row.FillWidth()
 			} else {
-				row.MinWidth(180).Grow(1)
+				if o.LabelsBelow || o.Style == StepperDots {
+					row.WidthPercent(100 / float32(len(items))).Shrink(0)
+				} else {
+					row.MinWidth(180).Grow(1)
+				}
 			}
 			row.Children(func() {
 				if o.Vertical {
@@ -191,9 +198,11 @@ func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, 
 				ui.Box(c).Width(1).Grow(1).MinHeight(SpaceSection).Margin(0, 0, SpaceMicro, 0).Background(stepConnectorColor(c, item.State)).AccessHidden(true)
 			}
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Padding(0, 0, SpaceSection, 0).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(SpaceMicro).Padding(0, 0, SpaceSection, 0).Children(func() {
 			if o.OnSelect == nil {
-				ui.Text(c, title).FontSize(FontBody).FontWeight(500).MinHeight(Medium.Height()).TextColor(stepTextColor(c, item, o))
+				ui.Column(c).FillWidth().MinHeight(Medium.Height()).Justify(ui.Center).Children(func() {
+					ui.Text(c, title).FontSize(FontBody).FontWeight(500).TextColor(stepTextColor(c, item, o))
+				})
 			} else {
 				b := Button(c, title, ButtonOptions{Style: ButtonStyle{Variant: Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(4, 0).Label(title).Description(stateName).OnClick(func() { o.OnSelect(item.ID) })
 				if item.ID == o.CurrentID {

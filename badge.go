@@ -392,7 +392,9 @@ func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, isDot bool
 		padX = 0
 	}
 	totalH := pillH + 2*ringWidth
-	pill := ui.Row(c).MinWidth(totalH).Height(totalH).Shrink(0).
+	textWidth, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: fontSize, Weight: 600})
+	// Absolute corner overlays need an explicit intrinsic width, including the cutout ring.
+	pill := ui.Row(c).Width(max(totalH, textWidth+2*padX+2*ringWidth)).Height(totalH).Shrink(0).
 		Padding(0, padX).Center().
 		Radius(999).Background(colors.bg)
 	if ringWidth > 0 && cutout.A != 0 {
@@ -405,7 +407,7 @@ func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, isDot bool
 	}
 	pill.Children(func() {
 		lbl := ui.Text(c, text).FontSize(fontSize).FontWeight(600).LineHeight(1).
-			TextColor(colors.fg).SingleLine()
+			TextColor(colors.fg).SingleLine().Shrink(0)
 		if o.Decorative || o.Label != "" {
 			lbl.AccessHidden(true)
 		}
