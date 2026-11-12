@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/activity-terrain.md": `mila.ActivityTerrain(c, &chart, mila.ActivityTerrainOptions{Label: "Hourly activity", Unit: "sessions", ShowSummary: true})`,
 	"docs/activity-heatmap.md": `mila.ActivityHeatmap(c, &chart, mila.ActivityHeatmapOptions{Label: "Daily activity", ShowLegend: true})`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
 mila.NotificationViewport(c, &notices)

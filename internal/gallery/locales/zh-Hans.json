@@ -3766,5 +3766,137 @@
   "catalog_heatmap_quarter_name": "季度活动",
   "catalog_heatmap_quarter_purpose": "用三个月查看近期节奏；相同底层支持 1–366 天。",
   "catalog_heatmap_states_name": "数据状态",
-  "catalog_heatmap_states_purpose": "切换加载、失败与零活动；旧数据保留，状态明确呈现。"
+  "catalog_heatmap_states_purpose": "切换加载、失败与零活动；旧数据保留，状态明确呈现。",
+  "navigation_activity_terrain": "活动地形",
+  "@navigation_activity_terrain": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainHeading": "一周的活动地形",
+  "@terrainHeading": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainPeriod": "2026 年 9 月 14–20 日 · 合成小时数据",
+  "@terrainPeriod": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainChartLabel": "每周活动地形图",
+  "@terrainChartLabel": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainSessions": "会话",
+  "@terrainSessions": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDeploys": "部署",
+  "@terrainDeploys": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainErrors": "错误",
+  "@terrainErrors": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainMetric": "活动指标",
+  "@terrainMetric": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainUsage": "交互示例",
+  "@terrainUsage": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainReduceMotion": "减少动态效果",
+  "@terrainReduceMotion": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainLoaded": "已读取",
+  "@terrainLoaded": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainLoading": "读取中",
+  "@terrainLoading": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainError": "读取失败",
+  "@terrainError": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainZero": "全部为零",
+  "@terrainZero": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainFailed": "小时数据读取失败，保留上次快照",
+  "@terrainFailed": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainSelected": "已选小时：",
+  "@terrainSelected": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainContractTitle": "数据与交互约定",
+  "@terrainContractTitle": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainContract": "柱高和颜色表示同一个小时量。拖动改变视角，点选和键盘聚焦只表达查看意图；峰值按钮可聚焦或返回。缺测格带斜线，已知零值保持低矮；加载和失败保留上次快照并暂停交互。本例为合成数据，未连接真实统计服务。",
+  "@terrainContract": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay0": "周一",
+  "@terrainDay0": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay1": "周二",
+  "@terrainDay1": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay2": "周三",
+  "@terrainDay2": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay3": "周四",
+  "@terrainDay3": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay4": "周五",
+  "@terrainDay4": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay5": "周六",
+  "@terrainDay5": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay6": "周日",
+  "@terrainDay6": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_week_name": "每周活动地形",
+  "@catalog_terrain_week_name": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_week_purpose": "在同一周的小时柱阵间切换指标，拖动旋转并点选聚焦。",
+  "@catalog_terrain_week_purpose": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_tokens_name": "每周 Token 地形",
+  "@catalog_terrain_tokens_name": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_tokens_purpose": "观察合成 Token 的工作时段峰值与一周分布。",
+  "@catalog_terrain_tokens_purpose": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_top_name": "俯视热力地形",
+  "@catalog_terrain_top_name": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_top_purpose": "沿同一套几何连续切换透视柱阵与俯视热力图。",
+  "@catalog_terrain_top_purpose": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_states_name": "缺测与读取状态",
+  "@catalog_terrain_states_name": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_states_purpose": "区分缺测、已知零值、读取中和失败，保留原小时归属。",
+  "@catalog_terrain_states_purpose": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  }
 }

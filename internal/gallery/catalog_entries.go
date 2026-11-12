@@ -282,4 +282,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ActivityHeatmap-04", "Custom Color Heatmap", heatmapCatalogEntry(3)),
 	catalogIdentity("ActivityHeatmap-05", "Quarter Activity Heatmap", heatmapCatalogEntry(4)),
 	catalogIdentity("ActivityHeatmap-06", "Heatmap Data States", heatmapCatalogEntry(5)),
+	catalogIdentity("ActivityTerrain-01", "Weekly Activity Terrain", terrainCatalogEntry(0)),
+	catalogIdentity("ActivityTerrain-02", "Weekly Token Terrain", terrainCatalogEntry(1)),
+	catalogIdentity("ActivityTerrain-03", "Top View Activity Terrain", terrainCatalogEntry(2)),
+	catalogIdentity("ActivityTerrain-04", "Terrain Data States", terrainCatalogEntry(3)),
 }

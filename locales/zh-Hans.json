@@ -300,5 +300,86 @@
   "heatmapLess": "少",
   "heatmapMore": "多",
   "heatmapLevel": "突出色阶 {level}",
-  "heatmapSelected": "已选择的日期"
+  "heatmapSelected": "已选择的日期",
+  "terrainView": "查看方式",
+  "terrainPerspective": "透视",
+  "terrainTop": "俯视",
+  "terrainZoomOut": "缩小地形",
+  "terrainZoomIn": "放大地形",
+  "terrainReset": "重置视角",
+  "terrainLoading": "正在读取小时数据…",
+  "terrainEmpty": "暂无小时数据",
+  "terrainStage": "活动地形舞台",
+  "terrainKeys": "方向键浏览小时；Shift 加方向键旋转；加减键缩放；Enter 聚焦；Esc 返回全周，再次按下清除。",
+  "terrainLess": "较少",
+  "terrainMore": "较多",
+  "terrainCoverage": "已知 {count}/168 小时 · 斜线为缺测",
+  "terrainHint": "拖动旋转 · 捏合或滚轮缩放 · 点选柱体聚焦",
+  "terrainTotal": "本周总量",
+  "terrainKnownTotal": "已知小时合计",
+  "terrainPeaks": "峰值时段",
+  "terrainNoPeak": "暂无非零峰值",
+  "terrainBusiest": "最活跃日",
+  "@terrainView": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainPerspective": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainTop": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainZoomOut": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainZoomIn": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainReset": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainLoading": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainEmpty": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainStage": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainKeys": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainLess": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainMore": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainCoverage": {
+    "description": "Activity Terrain native chart label or hint.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@terrainHint": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainTotal": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainKnownTotal": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainPeaks": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainNoPeak": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainBusiest": {
+    "description": "Activity Terrain native chart label or hint."
+  }
 }

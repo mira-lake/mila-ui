@@ -1,0 +1,362 @@
+package mila_test
+
+import (
+	"fmt"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func terrainFixture(t *testing.T) *mila.ActivityTerrainState {
+	t.Helper()
+	s := &mila.ActivityTerrainState{}
+	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
+	hours := make([]mila.TerrainHour, 168)
+	for i := range hours {
+		hours[i] = mila.TerrainHour{ID: fmt.Sprintf("hour-%d", i), Day: i / 24, Hour: i % 24, Value: float64(i % 17)}
+	}
+	if err := s.Replace(days, hours); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestActivityTerrainSnapshotIdentityUnknownAndAtomicRejection(t *testing.T) {
+	s := terrainFixture(t)
+	s.Selected = "hour-37"
+	before := s.Summary()
+	days := [7]string{"M", "T", "W", "T", "F", "S", "S"}
+	for _, hours := range [][]mila.TerrainHour{
+		{{ID: "bad", Day: -1}}, {{ID: "bad", Hour: 24}}, {{ID: ""}},
+		{{ID: "bad", Value: -1}}, {{ID: "bad", Value: math.NaN()}}, {{ID: "bad", Value: math.Inf(1)}},
+		{{ID: "a"}, {ID: "b"}}, {{ID: "a"}, {ID: "a", Hour: 1}},
+		{{ID: "a", Value: math.MaxFloat64}, {ID: "b", Hour: 1, Value: math.MaxFloat64}},
+	} {
+		if err := s.Replace(days, hours); err == nil {
+			t.Fatal("accepted invalid snapshot")
+		}
+		if s.Summary() != before || s.Selected != "hour-37" {
+			t.Fatal("rejected update changed original state")
+		}
+	}
+	if err := s.Replace([7]string{}, nil); err == nil {
+		t.Fatal("accepted missing day labels")
+	}
+	hours := []mila.TerrainHour{{ID: "hour-37", Day: 3, Hour: 2, Value: 0}, {ID: "new", Day: 4, Hour: 2, Value: 5}}
+	if err := s.Replace(days, hours); err != nil {
+		t.Fatal(err)
+	}
+	hours[0].Value = 999
+	zero, known := s.Hour(3, 2)
+	if !known || zero.Value != 0 || s.Selected != "hour-37" {
+		t.Fatal("snapshot alias or original-ID selection lost")
+	}
+	if _, known := s.Hour(3, 1); known {
+		t.Fatal("missing became a known zero")
+	}
+	if s.Summary().KnownHours != 2 || s.Summary().ActiveHours != 1 || s.Summary().Total != 5 {
+		t.Fatal(s.Summary())
+	}
+	if err := s.Replace(days, nil); err != nil {
+		t.Fatal(err)
+	}
+	if s.Selected != "" || s.Summary().KnownHours != 0 {
+		t.Fatal("removed selection or unknown snapshot not reconciled")
+	}
+}
+
+func TestActivityTerrainNativeKeyboardViewAndOriginalHour(t *testing.T) {
+	s := terrainFixture(t)
+	var selected mila.TerrainHour
+	o := mila.ActivityTerrainOptions{Label: "Weekly activity", Unit: "sessions", ShowSummary: true, ReduceMotion: true, OnSelect: func(h mila.TerrainHour) { selected = h }}
+	tt := ui.NewTester(func(c *ui.Context) { mila.ActivityTerrain(c, s, o) }, 800, 900)
+	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("活动地形舞台") {
+		t.Fatal("native Tab did not enter the stage")
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if selected.ID != "hour-47" || s.Selected != selected.ID {
+		t.Fatalf("wrong original hour: %+v / %s", selected, s.Selected)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Selected != selected.ID {
+		t.Fatal("first Escape cleared selection before returning to the week")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Selected != "" {
+		t.Fatal("second Escape did not clear selection")
+	}
+	if err := tt.Click("俯视"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.TopView {
+		t.Fatal("native segment did not adopt top view")
+	}
+	if err := tt.Click("透视"); err != nil {
+		t.Fatal(err)
+	}
+	if s.TopView {
+		t.Fatal("native segment did not restore perspective")
+	}
+	for _, status := range []string{"loading", "error", "disabled"} {
+		o.Loading, o.Disabled, o.Error = status == "loading", status == "disabled", ""
+		if status == "error" {
+			o.Error = "Could not refresh"
+		}
+		tt.Frame()
+		selected = mila.TerrainHour{}
+		_ = tt.Click("活动地形舞台")
+		tt.Key(0, ui.KeyEnter)
+		if selected.ID != "" {
+			t.Fatal("unavailable chart dispatched an hour")
+		}
+	}
+}
+
+func TestActivityTerrainPaintWaveAndCameraSettle(t *testing.T) {
+	s := terrainFixture(t)
+	builds := 0
+	reduced, hidden := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Hidden(hidden).Children(func() {
+			mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", ReduceMotion: reduced})
+		})
+	}, 800, 500)
+	tt.Frame()
+	_ = tt.Image()
+	before := builds
+	tt.Advance(160 * time.Millisecond)
+	_ = tt.Image()
+	if builds != before {
+		t.Fatal("column painting rebuilt the UI")
+	}
+	tt.Advance(2 * time.Second)
+	before = builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("idle terrain did not settle")
+	}
+	_ = tt.Click("放大地形")
+	tt.Advance(3 * time.Second)
+	before = builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("camera spring did not settle")
+	}
+	reduced = true
+	tt.Frame()
+	_ = tt.Click("俯视")
+	tt.Advance(time.Second)
+	before = builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("reduced camera kept rebuilding")
+	}
+	hidden = true
+	tt.Frame()
+	_ = tt.Image()
+	before = builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("hidden terrain rebuilt")
+	}
+}
+
+func TestActivityTerrainStationaryHoverDoesNotStealKeyboard(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true})
+	}, 800, 600)
+	tt.Frame()
+	area, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("stage missing")
+	}
+	fit := (area.Bounds.W - 72) / 24
+	x, y := area.Bounds.X+area.Bounds.W/2-11.5*fit, area.Bounds.Y+area.Bounds.H/2-3*fit
+	tt.Move(x, y)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Mon 00:00 · 0 sessions"); !ok {
+		t.Fatal("hover did not identify original hour")
+	}
+	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	tt.Key(0, ui.KeyEnd)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Mon 23:00 · 6 sessions"); !ok {
+		t.Fatal("stationary hover overrode keyboard")
+	}
+	if s.Selected != "" {
+		t.Fatal("browsing adopted selection")
+	}
+	tt.Move(x+1, y)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Mon 00:00 · 0 sessions"); !ok {
+		t.Fatal("real pointer movement did not recover hover")
+	}
+}
+
+func TestActivityTerrainCanceledDragAndUnknownActivation(t *testing.T) {
+	var s mila.ActivityTerrainState
+	if err := s.Replace([7]string{"M", "T", "W", "T", "F", "S", "S"}, []mila.TerrainHour{{ID: "known", Hour: 1, Value: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	s.TopView = true
+	selected := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ActivityTerrain(c, &s, mila.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true, OnSelect: func(h mila.TerrainHour) { selected++ }})
+	}, 800, 600)
+	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if selected != 0 {
+		t.Fatal("unknown hour dispatched an invented value")
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnter)
+	if selected != 1 || s.Selected != "known" {
+		t.Fatal("known hour lost original identity")
+	}
+	_ = tt.Click("重置视角")
+	_ = tt.Click("俯视")
+	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	x, y := area.Bounds.X+area.Bounds.W/2, area.Bounds.Y+area.Bounds.H/2
+	tt.Press(x, y)
+	tt.Move(x+60, y+20)
+	tt.CancelPress()
+	tt.Release(x+60, y+20)
+	if selected != 1 || s.Selected != "" {
+		t.Fatal("canceled drag activated a cell")
+	}
+	if s.TopView {
+		t.Fatal("manual orbit still claimed the top preset")
+	}
+}
+
+func TestActivityTerrainPreciseVerticalScrollBelongsToPage(t *testing.T) {
+	s := terrainFixture(t)
+	var page ui.ScrollState
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Fill().TrackScroll(&page).Children(func() {
+			mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+			ui.Box(c).Height(800).Shrink(0)
+		})
+	}, 800, 400)
+	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	tt.Scroll(area.Bounds.X+100, area.Bounds.Y+100, 0, 90)
+	tt.Advance(time.Second)
+	if page.Y <= 0 {
+		t.Fatal("terrain consumed precise vertical page scrolling")
+	}
+}
+
+func TestActivityTerrainEscapeFromPeakButtonReturnsThenClears(t *testing.T) {
+	s := terrainFixture(t)
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ShowSummary: true, ReduceMotion: true})
+	}, 960, 900)
+	tt.Frame()
+	if err := tt.Click("Mon 16:00 · 16 sessions"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Selected != "hour-16" {
+		t.Fatalf("peak button lost original hour: %q", s.Selected)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Selected != "hour-16" {
+		t.Fatal("first Escape from peak button cleared prematurely")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Selected != "" {
+		t.Fatal("second Escape from peak button did not clear")
+	}
+}
+
+func TestActivityTerrainFlyPaintStaysInsideStage(t *testing.T) {
+	s := terrainFixture(t)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
+			mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+		})
+	}, 800, 650)
+	tt.Frame()
+	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	tt.Key(0, ui.KeyEnd)
+	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	before := tt.Image()
+	tt.Key(0, ui.KeyEnter)
+	after := tt.Image()
+	for y := int(area.Bounds.Y+area.Bounds.H) + 2; y < 650; y++ {
+		for x := 0; x < 800; x++ {
+			if before.At(x, y) != after.At(x, y) {
+				t.Fatalf("fly paint escaped into the legend/footer at %d,%d", x, y)
+			}
+		}
+	}
+}
+
+func TestActivityTerrainReadoutFollowsFiniteHeightWave(t *testing.T) {
+	s := terrainFixture(t)
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", Unit: "sessions"})
+	}, 800, 600)
+	tt.Frame()
+	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	tt.Key(0, ui.KeyHome)
+	for range 16 {
+		tt.Key(0, ui.KeyRight)
+	}
+	before, ok := tt.AccessByRole(ui.RoleStatus, "Mon 16:00 · 16 sessions")
+	if !ok {
+		t.Fatal("wave readout missing")
+	}
+	tt.Advance(400 * time.Millisecond)
+	after, ok := tt.AccessByRole(ui.RoleStatus, "Mon 16:00 · 16 sessions")
+	if !ok || after.Bounds.Y >= before.Bounds.Y-20 {
+		t.Fatalf("readout did not follow the rising cap: before=%+v after=%+v", before.Bounds, after.Bounds)
+	}
+	tt.Advance(2 * time.Second)
+	count := builds
+	tt.Advance(time.Second)
+	if builds != count || tt.FramePending() {
+		t.Fatal("readout wave did not stop")
+	}
+}
+
+func TestActivityTerrainHiddenHoveredWaveStopsRequestingBuilds(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	hidden, builds := false, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Hidden(hidden).Children(func() { mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity"}) })
+	}, 800, 600)
+	tt.Frame()
+	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	fit := (area.Bounds.W - 72) / 24
+	tt.Move(area.Bounds.X+area.Bounds.W/2-11.5*fit, area.Bounds.Y+area.Bounds.H/2-3*fit)
+	hidden = true
+	tt.Frame()
+	before := builds
+	tt.Advance(200 * time.Millisecond)
+	// InView reads committed visibility, so one final commit may settle it.
+	if builds > before+1 || tt.FramePending() {
+		t.Fatal("hidden hovered wave kept rebuilding")
+	}
+}

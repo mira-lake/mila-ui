@@ -102,6 +102,7 @@ type State struct {
 	Tags                     tagFamily
 	FileTrees                fileTreeFamily
 	Heatmaps                 heatmapFamily
+	Terrains                 terrainFamily
 	Badges                   badgeFamily
 	NoticeFamily             notificationFamily
 	Links                    linkFamily
