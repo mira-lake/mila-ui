@@ -22,3 +22,10 @@ func setTableSurfaces(state *ui.ListState, surface, sorted ui.Color) {
 		state.SortColumnBackground = sorted
 	}
 }
+
+func setTableSelectionColors(state *ui.ListState, fill, ink ui.Color) bool {
+	if state != nil {
+		state.SelectedBackground, state.SelectedText = fill, ink
+	}
+	return true
+}

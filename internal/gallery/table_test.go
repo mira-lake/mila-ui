@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,7 +199,7 @@ func TestSortableTableActiveColumnSurface(t *testing.T) {
 					t.Fatalf("header %s background=%v want=%v", name, got, want)
 				}
 				if selected {
-					want = theme.Accent
+					want = theme.Background.Mix(theme.Accent, .14)
 				}
 				if got := image.RGBAAt(int(header.X+4), int(row.Y+row.H/2)); got != rgba(want) {
 					t.Fatalf("body %s background=%v want=%v", name, got, want)
@@ -214,5 +215,55 @@ func TestSortableTableActiveColumnSurface(t *testing.T) {
 		saveTableEvidence(t, tt, map[bool]string{false: "table-sorted-project-light", true: "table-sorted-project-dark"}[dark]+".png")
 		mustClick(t, tt, d.Rows[0].Name)
 		check("项目", true)
+	}
+}
+
+func TestSortableTableExplicitChecksOriginalOrderAndEmpty(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Table-01")
+	d := s.Tables.demo(false)
+	d.Reduced = true
+	tt := ui.NewTester(s.View, 1440, 1100)
+	mustClick(t, tt, "选择 Aurora redesign")
+	mustClick(t, tt, "选择 Billing migration")
+	if d.Selected.Len() != 2 {
+		t.Fatal("second checkbox replaced the first choice")
+	}
+	mustClick(t, tt, "全选项目")
+	if d.Selected.Len() != len(d.Rows) {
+		t.Fatal("mixed header did not select all supplied rows")
+	}
+	mustClick(t, tt, "全选项目")
+	if d.Selected.Len() != 0 {
+		t.Fatal("checked header did not clear all rows")
+	}
+	tt.Key(0, ui.KeySpace)
+	if d.Selected.Len() != len(d.Rows) {
+		t.Fatal("header Space did not select all once")
+	}
+	mustClick(t, tt, "选择 Aurora redesign")
+	tt.Key(0, ui.KeySpace)
+	if d.Selected.Len() != len(d.Rows) {
+		t.Fatal("row checkbox Space toggled twice")
+	}
+	mustClick(t, tt, "评分")
+	if d.Rows[0].ID != "cinder" || d.Selected.Len() != len(d.Rows) {
+		t.Fatal("sort lost checked IDs")
+	}
+	saveTableEvidence(t, tt, "table-explicit-checks.png")
+	mustClick(t, tt, "恢复原序")
+	if d.Sort.Column != "" || d.Rows[0].ID != "aurora" || d.Rows[2].ID != "mobile" || d.Rows[3].ID != "cinder" || d.Selected.Len() != len(d.Rows) {
+		t.Fatal("reset failed to restore supplied order and checks")
+	}
+	mustClick(t, tt, "演示空数据")
+	if !d.Empty || d.Selected.Len() != 0 || !tt.HasText("暂无数据") || !strings.Contains(tableCode(d), "rows = nil") {
+		t.Fatal("empty snapshot, selection or usage diverged")
+	}
+	saveTableEvidence(t, tt, "table-empty-state.png")
+	mustClick(t, tt, "演示空数据")
+	if d.Empty || !tt.HasText("Aurora redesign") || !strings.Contains(tableCode(d), "HideLabel: true") {
+		t.Fatal("restoring data lost checkbox configuration")
 	}
 }

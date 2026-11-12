@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,7 +29,7 @@ func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
 	if d.Model.CheckedLeafCount() != 4 || d.SelectedMonthly != 4450 {
 		t.Fatal("whole branch selection failed")
 	}
-	mustClick(t, tt, "Platform")
+	clickGalleryTreeRow(t, tt, "Platform")
 	tt.Key(0, ui.KeyLeft)
 	if d.Model.IsExpanded("platform") || tt.HasText("api-prod") || d.Model.CheckedLeafCount() != 4 {
 		t.Fatal("collapse lost checked descendants or left them visible")
@@ -80,7 +81,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 		ui.Column(c).Fill().Padding(20).Children(func() { renderTreeTable(c, 2, d, false) })
 	}, 1000, 700)
 	mustClick(t, tt, "选择 Legacy services")
-	mustClick(t, tt, "Legacy services")
+	clickGalleryTreeRow(t, tt, "Legacy services")
 	tt.Key(0, ui.KeyRight)
 	if d.Pending.Token == 0 {
 		tt.Scroll(180, 420, 0, 100)
@@ -174,4 +175,45 @@ func TestTreeTableFixtureCloseRejectsPendingAndReleasesClock(t *testing.T) {
 func saveTreeEvidence(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	saveNativeEvidence(t, tt, os.Getenv("MILA_TREE_TABLE_EVIDENCE"), name)
+}
+
+func clickGalleryTreeRow(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok || r.W <= 120 || r.H == 0 {
+		t.Fatalf("row %q is not visible: %+v", label, r)
+	}
+	tt.ClickAt(r.X+120, r.Y+r.H/2)
+}
+
+func TestTreeTableResetEmptyAndCurrentAreIndependentOfChecks(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TreeTable-02")
+	d := s.TreeTables.demo(1, false, false)
+	d.Reduced = true
+	tt := ui.NewTester(s.View, 1440, 1200)
+	mustClick(t, tt, "选择 Platform")
+	mustClick(t, tt, "每月费用")
+	mustClick(t, tt, "恢复原序")
+	platform, _ := tt.Find("Platform")
+	data, _ := tt.Find("Data")
+	if d.Model.Sort.Column != "" || platform.Y >= data.Y || d.Model.CheckedLeafCount() != 4 {
+		t.Fatal("reset changed hierarchy or checked IDs")
+	}
+	clickGalleryTreeRow(t, tt, "Growth")
+	if d.Model.CurrentID() != "growth" || d.Model.CheckState("growth") != ui.CheckOff || d.Model.CheckedLeafCount() != 4 {
+		t.Fatal("current row became a checkbox fact")
+	}
+	saveTreeEvidence(t, tt, "tree-current-and-checks.png")
+	mustClick(t, tt, "演示空数据")
+	if !tt.HasText("暂无数据") || d.Model.CheckedLeafCount() != 0 || !strings.Contains(treeTableCode(1, d), "[]mila.TreeTableRow{}") {
+		t.Fatal("empty tree did not replace data and matching usage")
+	}
+	saveTreeEvidence(t, tt, "tree-empty-state.png")
+	mustClick(t, tt, "演示空数据")
+	if !tt.HasText("api-prod") || d.Model.CheckedLeafCount() != 0 {
+		t.Fatal("restored tree resurrected omitted choices")
+	}
 }

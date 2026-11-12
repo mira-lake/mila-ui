@@ -8965,3 +8965,51 @@ func CatalogTreeTableLazyPurpose() string { return In(i18n.Locale()).CatalogTree
 func (msgs Messages) CatalogTreeTableLazyPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_tree_table_lazy_purpose", nil)
 }
+
+// TableSelectAll returns a localized message.
+func TableSelectAll() string { return In(i18n.Locale()).TableSelectAll() }
+
+// TableSelectAll returns a localized message.
+func (msgs Messages) TableSelectAll() string {
+	return Catalog.Format(msgs.locale, "tableSelectAll", nil)
+}
+
+// TableSelectRow returns a localized message.
+func TableSelectRow(name string) string { return In(i18n.Locale()).TableSelectRow(name) }
+
+// TableSelectRow returns a localized message.
+func (msgs Messages) TableSelectRow(name string) string {
+	return Catalog.Format(msgs.locale, "tableSelectRow", map[string]any{"name": name})
+}
+
+// TableResetSort returns a localized message.
+func TableResetSort() string { return In(i18n.Locale()).TableResetSort() }
+
+// TableResetSort returns a localized message.
+func (msgs Messages) TableResetSort() string {
+	return Catalog.Format(msgs.locale, "tableResetSort", nil)
+}
+
+// TableEmpty returns a localized message.
+func TableEmpty() string { return In(i18n.Locale()).TableEmpty() }
+
+// TableEmpty returns a localized message.
+func (msgs Messages) TableEmpty() string {
+	return Catalog.Format(msgs.locale, "tableEmpty", nil)
+}
+
+// TreeTableResetSort returns a localized message.
+func TreeTableResetSort() string { return In(i18n.Locale()).TreeTableResetSort() }
+
+// TreeTableResetSort returns a localized message.
+func (msgs Messages) TreeTableResetSort() string {
+	return Catalog.Format(msgs.locale, "treeTableResetSort", nil)
+}
+
+// TreeTableEmpty returns a localized message.
+func TreeTableEmpty() string { return In(i18n.Locale()).TreeTableEmpty() }
+
+// TreeTableEmpty returns a localized message.
+func (msgs Messages) TreeTableEmpty() string {
+	return Catalog.Format(msgs.locale, "treeTableEmpty", nil)
+}

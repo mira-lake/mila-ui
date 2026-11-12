@@ -92,6 +92,14 @@ type ListState struct {
 	// the default appearance. Selected rows/cell blocks keep their native
 	// selection fill instead of this background.
 	SortColumnBackground Color
+	// SelectedBackground and SelectedText override chosen row colors. Zero
+	// keeps each native color. They do not change row selection or cell blocks.
+	SelectedBackground, SelectedText Color
+	// OnRowClick, with Selected or Selection, runs after native selection
+	// for an unmodified row click.
+	// Descendant controls keep their own actions. With it, a double click
+	// sends row clicks without an additional submit; Enter still submits.
+	OnRowClick func(row int)
 	// Selected, when set, lets a click choose a row, as Up, Down, Home and
 	// End do while the list has the keyboard focus, and Page Up and Page
 	// Down on Linux and Windows: *Selected is the chosen row, -1 for none,
@@ -802,6 +810,12 @@ func (f *listFrame) build(i int) *node {
 			}
 		} else {
 			w.Selected(on)
+			if on && s.SelectedBackground != Transparent {
+				w.Background(s.SelectedBackground)
+			}
+			if on && s.SelectedText != Transparent {
+				w.TextColor(s.SelectedText)
+			}
 		}
 		switch r := t.Radius; {
 		case f.flat && !s.RoundRows:
@@ -843,6 +857,13 @@ func (f *listFrame) build(i int) *node {
 	saved := c.row
 	c.row = rb
 	w.Children(func() { f.row(i) })
+	if s.OnRowClick != nil {
+		w.afterInput(func() {
+			if fn := s.OnRowClick; fn != nil && w.Clicked() && w.ClickModifiers() == 0 {
+				fn(i)
+			}
+		})
+	}
 	c.row, f.rb = saved, prev
 	f.rows = append(f.rows, listRow{i: i, key: key, e: w})
 	return w

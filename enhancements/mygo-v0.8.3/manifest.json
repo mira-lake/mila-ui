@@ -139,7 +139,7 @@
       "kind": "sdk-derived",
       "path": "ui/list.go",
       "before": "e10dcfe58e256a43f181650c7d0094f0b01133bc4e5f4d0712c3aaecfc042f9a",
-      "after": "1d14ae16f990850f3f9f099f3aee07153fba33ccfb6e2caae3b30163729b7aa1"
+      "after": "65ca399629ff939d0df768f3044e7737cfe5e11c0f72e75becdb34f558caa139"
     },
     {
       "kind": "sdk-derived",
@@ -157,19 +157,25 @@
       "kind": "sdk-derived",
       "path": "ui/table_sort_background_test.go",
       "before": null,
-      "after": "cc2dd189d31c08a829e1dc0ff4814ebe4b006785dcced9413a82f859de9f99a6"
+      "after": "646375ae33cb28742e7da42b32d00c154ff6bda7a32c559a024674c32eea4472"
     },
     {
       "kind": "sdk-derived",
       "path": "ui/outline.go",
       "before": "a69d3a44fba57b61e5d0c3db000f315d48e1106da039f7c6842138e69b3ab4cd",
-      "after": "f1d14d7d6cf2e1914cca45ac9d749f57bb583144edb85b6495b3ea97b5095f63"
+      "after": "56ea6e76d1d1d49803455e96e24808e39e38476fa0411b65ba75accdf82d681d"
     },
     {
       "kind": "sdk-derived",
       "path": "ui/outline_reveal_test.go",
       "before": null,
       "after": "e9fcc473fdbc2ea6a44ba149e0b8a3ccd7341c63850e22a9f398dcc696094e6a"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/value_input.go",
+      "before": "d1aac3c4a8428821692fd3f01aeb6d12e73f5da6ecc46d973ffc0eaa9619654c",
+      "after": "e4ccb771865b2fadd805c1e8ec6d69972f2b4961627a9691fe2226ed7e3b5243"
     }
   ]
 }

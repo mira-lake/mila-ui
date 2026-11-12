@@ -3144,7 +3144,7 @@
  
  // ListState is a List's place among its rows, how it behaves, and what it
  // knows of the heights of its rows, kept in the app's state. Give each
-@@ -66,6 +70,28 @@
+@@ -66,6 +70,36 @@
  	// goes on from where it is as more comes, and the user scrolling stops
  	// it. It shows the end at once where the desktop asks for less motion.
  	FollowAnimation *Animation
@@ -3170,10 +3170,18 @@
 +	// the default appearance. Selected rows/cell blocks keep their native
 +	// selection fill instead of this background.
 +	SortColumnBackground Color
++	// SelectedBackground and SelectedText override chosen row colors. Zero
++	// keeps each native color. They do not change row selection or cell blocks.
++	SelectedBackground, SelectedText Color
++	// OnRowClick, with Selected or Selection, runs after native selection
++	// for an unmodified row click.
++	// Descendant controls keep their own actions. With it, a double click
++	// sends row clicks without an additional submit; Enter still submits.
++	OnRowClick func(row int)
  	// Selected, when set, lets a click choose a row, as Up, Down, Home and
  	// End do while the list has the keyboard focus, and Page Up and Page
  	// Down on Linux and Windows: *Selected is the chosen row, -1 for none,
-@@ -206,12 +232,17 @@
+@@ -206,12 +240,17 @@
  	// left it, followWas as the frame before left it, and followBase the
  	// glide as it was at the start of followFrame: the layouts of a frame
  	// all start from them.
@@ -3197,7 +3205,7 @@
  	// wroteY is the offset the list set, to tell it from scrolling.
  	wroteY  float64
  	req     listRequest
-@@ -498,7 +529,25 @@
+@@ -498,7 +537,25 @@
  	gridList
  )
  
@@ -3223,7 +3231,7 @@
  	flat, tree := kind == tableList || kind == treeTableList, kind == treeList || kind == treeTableList
  	rt := c.rt
  	f := &s.frame
-@@ -706,7 +755,7 @@
+@@ -706,7 +763,7 @@
  	if s.Key != nil {
  		key = s.Key(i)
  	}
@@ -3232,7 +3240,34 @@
  	w.listRow, w.rowIndex = true, i
  	if s.Label != nil {
  		w.Label(s.Label(i))
-@@ -1565,6 +1614,19 @@
+@@ -753,6 +810,12 @@
+ 			}
+ 		} else {
+ 			w.Selected(on)
++			if on && s.SelectedBackground != Transparent {
++				w.Background(s.SelectedBackground)
++			}
++			if on && s.SelectedText != Transparent {
++				w.TextColor(s.SelectedText)
++			}
+ 		}
+ 		switch r := t.Radius; {
+ 		case f.flat && !s.RoundRows:
+@@ -794,6 +857,13 @@
+ 	saved := c.row
+ 	c.row = rb
+ 	w.Children(func() { f.row(i) })
++	if s.OnRowClick != nil {
++		w.afterInput(func() {
++			if fn := s.OnRowClick; fn != nil && w.Clicked() && w.ClickModifiers() == 0 {
++				fn(i)
++			}
++		})
++	}
+ 	c.row, f.rb = saved, prev
+ 	f.rows = append(f.rows, listRow{i: i, key: key, e: w})
+ 	return w
+@@ -1565,6 +1635,19 @@
  		}
  	}
  	slices.SortFunc(f.rows, func(a, b listRow) int { return a.i - b.i })
@@ -3252,7 +3287,7 @@
  	var prev *node
  	link := func(ch *node) {
  		ch.next = nil
-@@ -1580,6 +1642,17 @@
+@@ -1580,6 +1663,17 @@
  		link(r.e)
  		r.e.x, r.e.y = e.contentX(), float32(r.y)
  		layoutBox(r.e, cw, float32(ht(r.i)))
@@ -3442,7 +3477,7 @@
  			}
 --- /dev/null
 +++ b/ui/table_sort_background_test.go
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,125 @@
 +package ui
 +
 +import "testing"
@@ -3495,6 +3530,79 @@
 +	tt.Frame()
 +	check(-1)
 +}
++
++func TestTableSelectedRowColorsKeepNativeSelection(t *testing.T) {
++	cursor := 0
++	fill, ink := RGB(220, 230, 240), RGB(20, 30, 40)
++	s := OutlineState[string]{List: ListState{Selected: &cursor, SelectedBackground: fill, SelectedText: ink}}
++	var row *node
++	var theme *Theme
++	tt := coreNewTester(func(c *context) {
++		theme = c.theme
++		coreOutlineTable(c, &s, []TableColumn{{ID: "name", Title: "Name"}}, []string{"parent"}, func(id string) []string {
++			if id == "parent" {
++				return []string{"child"}
++			}
++			return nil
++		}, func(id string, col int) {
++			for n := c.parent; n != nil; n = n.parent {
++				if n.listRow {
++					row = n
++					break
++				}
++			}
++			coreText(c, id)
++		}).Fill()
++	}, 300, 200)
++	if row.bg != fill || row.ts.color != ink || row.checked != 2 || arrowColor(theme, row) != ink {
++		t.Fatal("row color override changed selection or lost arrow contrast")
++	}
++	s.List.SelectedBackground, s.List.SelectedText = Transparent, Transparent
++	tt.Frame()
++	if row.bg != theme.Accent || row.ts.color != theme.AccentText {
++		t.Fatal("clearing colors did not restore native selection")
++	}
++}
++
++func TestTableRowClickKeepsNativeControlsAndEnter(t *testing.T) {
++	cursor, actions, submits := -1, 0, 0
++	var clicks []int
++	s := ListState{Selected: &cursor, OnRowClick: func(row int) { clicks = append(clicks, row) }}
++	tt := NewTester(func(c *Context) {
++		Table(c, &s, []TableColumn{{Title: "Name"}}, 2, func(row, col int) {
++			Textf(c, "row %d", row)
++			if row == 0 {
++				Button(c, "Object action").OnClick(func() { actions++ })
++			}
++		}).Fill().OnSubmit(func() { submits++ })
++	}, 400, 200)
++	if err := tt.Click("row 0"); err != nil {
++		t.Fatal(err)
++	}
++	if cursor != 0 || len(clicks) != 1 || clicks[0] != 0 {
++		t.Fatal("row click lost native cursor or action")
++	}
++	tt.Key(0, KeyEnter)
++	if submits != 1 || len(clicks) != 1 {
++		t.Fatal("Enter became a pointer action")
++	}
++	if err := tt.Click("Object action"); err != nil {
++		t.Fatal(err)
++	}
++	if actions != 1 || len(clicks) != 1 {
++		t.Fatal("descendant button also invoked row action")
++	}
++	r, _ := tt.Find("row 0")
++	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
++	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
++	if len(clicks) != 3 || submits != 1 {
++		t.Fatal("double click added a third submit action")
++	}
++	tt.ClickAtWith(Cmd, r.X+r.W/2, r.Y+r.H/2)
++	if len(clicks) != 3 {
++		t.Fatal("modified selection click activated the row")
++	}
++}
 --- a/ui/outline.go
 +++ b/ui/outline.go
 @@ -23,6 +23,11 @@
@@ -3536,6 +3644,16 @@
  		rtl := a.rtl()
  		a.Draw(func(p *Painter, rect Rect) {
  			p.StrokePath(disclosurePath(rect, turn, rtl), 1.5, arrowColor(t, item))
+@@ -316,6 +328,9 @@
+ // the accent's text on the item chosen.
+ func arrowColor(t *Theme, item *node) Color {
+ 	if item != nil && item.checked == 2 {
++		if item.ts.set&setColor != 0 {
++			return item.ts.color
++		}
+ 		return t.AccentText
+ 	}
+ 	return t.TextMuted
 --- /dev/null
 +++ b/ui/outline_reveal_test.go
 @@ -0,0 +1,146 @@
@@ -3685,3 +3803,14 @@
 +		}
 +	}
 +}
+--- a/ui/value_input.go
++++ b/ui/value_input.go
+@@ -351,7 +351,7 @@
+ 			f.owner.Focus()
+ 		}
+ 	}
+-	if n.DoubleClicked() {
++	if n.DoubleClicked() && f.s.OnRowClick == nil {
+ 		f.owner.st.markSubmitted()
+ 	}
+ 	if !st.pressed {

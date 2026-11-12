@@ -50,3 +50,76 @@ func TestTableSortColumnBackground(t *testing.T) {
 	tt.Frame()
 	check(-1)
 }
+
+func TestTableSelectedRowColorsKeepNativeSelection(t *testing.T) {
+	cursor := 0
+	fill, ink := RGB(220, 230, 240), RGB(20, 30, 40)
+	s := OutlineState[string]{List: ListState{Selected: &cursor, SelectedBackground: fill, SelectedText: ink}}
+	var row *node
+	var theme *Theme
+	tt := coreNewTester(func(c *context) {
+		theme = c.theme
+		coreOutlineTable(c, &s, []TableColumn{{ID: "name", Title: "Name"}}, []string{"parent"}, func(id string) []string {
+			if id == "parent" {
+				return []string{"child"}
+			}
+			return nil
+		}, func(id string, col int) {
+			for n := c.parent; n != nil; n = n.parent {
+				if n.listRow {
+					row = n
+					break
+				}
+			}
+			coreText(c, id)
+		}).Fill()
+	}, 300, 200)
+	if row.bg != fill || row.ts.color != ink || row.checked != 2 || arrowColor(theme, row) != ink {
+		t.Fatal("row color override changed selection or lost arrow contrast")
+	}
+	s.List.SelectedBackground, s.List.SelectedText = Transparent, Transparent
+	tt.Frame()
+	if row.bg != theme.Accent || row.ts.color != theme.AccentText {
+		t.Fatal("clearing colors did not restore native selection")
+	}
+}
+
+func TestTableRowClickKeepsNativeControlsAndEnter(t *testing.T) {
+	cursor, actions, submits := -1, 0, 0
+	var clicks []int
+	s := ListState{Selected: &cursor, OnRowClick: func(row int) { clicks = append(clicks, row) }}
+	tt := NewTester(func(c *Context) {
+		Table(c, &s, []TableColumn{{Title: "Name"}}, 2, func(row, col int) {
+			Textf(c, "row %d", row)
+			if row == 0 {
+				Button(c, "Object action").OnClick(func() { actions++ })
+			}
+		}).Fill().OnSubmit(func() { submits++ })
+	}, 400, 200)
+	if err := tt.Click("row 0"); err != nil {
+		t.Fatal(err)
+	}
+	if cursor != 0 || len(clicks) != 1 || clicks[0] != 0 {
+		t.Fatal("row click lost native cursor or action")
+	}
+	tt.Key(0, KeyEnter)
+	if submits != 1 || len(clicks) != 1 {
+		t.Fatal("Enter became a pointer action")
+	}
+	if err := tt.Click("Object action"); err != nil {
+		t.Fatal(err)
+	}
+	if actions != 1 || len(clicks) != 1 {
+		t.Fatal("descendant button also invoked row action")
+	}
+	r, _ := tt.Find("row 0")
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	if len(clicks) != 3 || submits != 1 {
+		t.Fatal("double click added a third submit action")
+	}
+	tt.ClickAtWith(Cmd, r.X+r.W/2, r.Y+r.H/2)
+	if len(clicks) != 3 {
+		t.Fatal("modified selection click activated the row")
+	}
+}

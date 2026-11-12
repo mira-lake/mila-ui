@@ -328,6 +328,9 @@ var allMod = func() Modifiers {
 // the accent's text on the item chosen.
 func arrowColor(t *Theme, item *node) Color {
 	if item != nil && item.checked == 2 {
+		if item.ts.set&setColor != 0 {
+			return item.ts.color
+		}
 		return t.AccentText
 	}
 	return t.TextMuted

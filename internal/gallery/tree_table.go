@@ -26,11 +26,13 @@ type treeResource struct {
 type treeTableCodeKey struct {
 	Index   int
 	Reduced bool
+	Empty   bool
 }
 type treeTableDemo struct {
 	Model                          *mila.TreeTableState
 	Records                        map[string]treeResource
 	Reduced, FailFirst, FailedOnce bool
+	Empty                          bool
 	Pending                        mila.TreeTableRequest
 	Due                            time.Time
 	SelectedMonthly                int
@@ -112,6 +114,23 @@ func (d *treeTableDemo) summarize() {
 	}
 }
 
+func (d *treeTableDemo) setEmpty(index int) {
+	d.Pending, d.Due = mila.TreeTableRequest{}, time.Time{}
+	d.FailedOnce = false
+	rows := resourceTree(index == 2)
+	if d.Empty {
+		rows = nil
+	}
+	if err := d.Model.ReplaceRows(rows); err != nil {
+		panic(err)
+	}
+	if !d.Empty {
+		d.Model.SetExpanded("platform", true)
+		d.Model.SetExpanded("api", true)
+	}
+	d.summarize()
+}
+
 // A bounded in-memory fixture uses the owning UI clock. No network or worker
 // is launched by rendering; the actual request originates in a native action.
 func (d *treeTableDemo) advance(c *ui.Context) {
@@ -157,6 +176,8 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			ui.Text(c, treeTableCopy(locale, "Caption")).FontSize(mila.FontBody).FontWeight(600)
 			ui.Box(c).Grow(1)
 			if !compact {
+				c.Key("reset-sort")
+				mila.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ResetSort")), mila.ButtonStyle{Size: mila.Small}).Disabled(d.Model.Sort.Column == "").OnClick(func() { d.Model.Sort = ui.SortOrder{} })
 				c.Key("expand-loaded")
 				mila.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ExpandLoaded")), mila.ButtonStyle{Size: mila.Small}).OnClick(d.Model.ExpandLoaded)
 				c.Key("collapse-all")
@@ -188,18 +209,16 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 					icon = icons.Folder()
 					weight = 500
 				}
-				ink := c.Theme().TextMuted
-				if d.Model.CurrentID() == id {
-					ink = c.Theme().AccentText
+				glyph := ui.Icon(c, icon).Size(16, 16).Shrink(0).AccessHidden(true)
+				if d.Model.CurrentID() != id {
+					glyph.TextColor(c.Theme().TextMuted)
 				}
-				ui.Icon(c, icon).Size(16, 16).Shrink(0).TextColor(ink).AccessHidden(true)
 				ui.Text(c, row.Name).FontWeight(weight).MinWidth(0).SingleLine().Ellipsis("…")
 			case 1:
-				ink := mila.Colors(c.Theme().Dark).Secondary
-				if d.Model.CurrentID() == id {
-					ink = c.Theme().AccentText
+				label := ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
+				if d.Model.CurrentID() != id {
+					label.TextColor(mila.Colors(c.Theme().Dark).Secondary)
 				}
-				ui.Text(c, row.Owner).TextColor(ink).SingleLine().Ellipsis("…")
 			case 2:
 				ui.Text(c, fmt.Sprint(row.Resources)).FontFeatures("tnum").SingleLine()
 			case 3:
@@ -227,7 +246,7 @@ func formatTreeMoney(amount int) string {
 	return text
 }
 func treeTableCode(index int, d *treeTableDemo) string {
-	return d.code.get(treeTableCodeKey{index, d.Reduced}, func() string {
+	return d.code.get(treeTableCodeKey{index, d.Reduced, d.Empty}, func() string {
 		selection := ""
 		if index > 0 {
 			selection = "\n    Selectable: true, // CheckState / SetChecked / SetAllChecked use original IDs"
@@ -236,7 +255,11 @@ func treeTableCode(index int, d *treeTableDemo) string {
 		if index == 2 {
 			lazy = "\n    OnLoad: host.LoadChildren, // receives TreeTableRequest; publish reply on Window.Update"
 		}
-		return fmt.Sprintf(`// Initialize once per original window; rows describe hierarchy and accessible labels.
+		empty := ""
+		if d.Empty {
+			empty = "\nrows := []mila.TreeTableRow{} // Empty authoritative snapshot."
+		}
+		return fmt.Sprintf(`// Initialize once per original window; rows describe hierarchy and accessible labels.%s
 model, err := mila.NewTreeTableState(rows)
 if err != nil { return err }
 model.SetExpanded("platform", true)
@@ -255,7 +278,8 @@ mila.TreeTable(c, model, columns, renderResourceCell, mila.TreeTableOptions{
 // When data used by Compare changes: model.ReplaceRows(currentKnownHierarchy).
 // Child reply on the original window: model.ReceiveChildren(request, childRows, loadError).
 // Use CheckedLeafIDs for totals; PendingBranchIDs disclose unknown descendants.
-// Close the original model on permanent disposal: model.Close().`, d.Reduced, selection, lazy)
+// Restore supplied sibling order: model.Sort = ui.SortOrder{}.
+// Close the original model on permanent disposal: model.Close().`, empty, d.Reduced, selection, lazy)
 	})
 }
 func (s *State) treeTableSections(index int) []documentSection {
@@ -266,6 +290,7 @@ func (s *State) treeTableSections(index int) []documentSection {
 				ID: "usage", Label: treeTableCopy(c.Locale(), "Usage"), Code: treeTableCode(index, d), Preview: func() { renderTreeTable(c, index, d, false) }, Settings: func() {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 						mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
+						mila.Checkbox(c, &d.Empty, mila.CheckboxOptions{Label: treeTableCopy(c.Locale(), "Empty")}).OnClick(func() { d.setEmpty(index) })
 						if index == 2 {
 							mila.Checkbox(c, &d.FailFirst, mila.CheckboxOptions{Label: treeTableCopy(c.Locale(), "FailFirst")})
 						}

@@ -17,24 +17,29 @@ type tableProject struct {
 
 type tableDemo struct {
 	Rows         []tableProject
+	source       []tableProject
 	List         ui.ListState
 	Selected     ui.Selection[string]
 	Sort, sorted ui.SortOrder
 	Reduced      bool
-	code         exampleCodeCache[bool]
+	Empty        bool
+	code         exampleCodeCache[tableCodeKey]
 }
+
+type tableCodeKey struct{ Reduced, Empty bool }
 
 type tableFamily struct{ Form, Preview, Module *tableDemo }
 
 func newTableDemo() *tableDemo {
-	return &tableDemo{Rows: []tableProject{
+	rows := []tableProject{
 		{"aurora", "Aurora redesign", "Emma Collins", "Review", 92, 16, mila.TagProcessing},
 		{"billing", "Billing migration", "Noah Williams", "Active", 86, 24, mila.TagSuccess},
 		{"mobile", "Mobile onboarding", "Ari Singh", "Active", 78, 21, mila.TagSuccess},
 		{"cinder", "Cinder analytics", "Inez Park", "Risk", 64, 18, mila.TagWarning},
 		{"docs", "Docs refresh", "Marcus Johnson", "Done", 97, 12, mila.TagNeutral},
 		{"gateway", "API gateway", "Olivia Chen", "Pending", 72, 28, mila.TagNeutral},
-	}}
+	}
+	return &tableDemo{Rows: rows, source: slices.Clone(rows)}
 }
 
 func (f *tableFamily) demo(preview bool) *tableDemo {
@@ -54,22 +59,25 @@ func tableCopy(language, key string, args ...map[string]any) string {
 
 func (d *tableDemo) prepare() {
 	if d.Sort != d.sorted {
-		// Only the current order is retained; sorting never runs per animation frame.
-		slices.SortStableFunc(d.Rows, func(a, b tableProject) int {
-			n := cmp.Compare(a.Name, b.Name)
-			switch d.Sort.Column {
-			case "owner":
-				n = cmp.Compare(a.Owner, b.Owner)
-			case "score":
-				n = cmp.Compare(a.Score, b.Score)
-			case "due":
-				n = cmp.Compare(a.Due, b.Due)
-			}
-			if d.Sort.Descending {
-				n = -n
-			}
-			return n
-		})
+		// Derive from the supplied snapshot, including restoring its original order.
+		d.Rows = slices.Clone(d.source)
+		if d.Sort.Column != "" {
+			slices.SortStableFunc(d.Rows, func(a, b tableProject) int {
+				n := cmp.Compare(a.Name, b.Name)
+				switch d.Sort.Column {
+				case "owner":
+					n = cmp.Compare(a.Owner, b.Owner)
+				case "score":
+					n = cmp.Compare(a.Score, b.Score)
+				case "due":
+					n = cmp.Compare(a.Due, b.Due)
+				}
+				if d.Sort.Descending {
+					n = -n
+				}
+				return n
+			})
+		}
 		d.sorted = d.Sort
 	}
 	d.List.Key = func(i int) any { return d.Rows[i].ID }
@@ -79,29 +87,88 @@ func (d *tableDemo) prepare() {
 	d.List.KeepOffset = true
 }
 
+func (d *tableDemo) allState(count int) ui.CheckState {
+	on := 0
+	for _, row := range d.Rows[:count] {
+		if d.Selected.Has(row.ID) {
+			on++
+		}
+	}
+	if on == 0 {
+		return ui.CheckOff
+	}
+	if on == count {
+		return ui.CheckOn
+	}
+	return ui.CheckMixed
+}
+
+func (d *tableDemo) selectAll(count int, on bool) {
+	for _, row := range d.Rows[:count] {
+		if on {
+			d.Selected.Add(row.ID)
+		} else {
+			d.Selected.Remove(row.ID)
+		}
+	}
+}
+
 func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 	d.prepare()
 	locale := c.Locale()
 	columns := []ui.TableColumn{
+		{ID: "selection", Title: "", Width: 52, Fixed: true},
 		{ID: "name", Title: tableCopy(locale, "Project"), MinWidth: 220, Sortable: true},
 		{ID: "owner", Title: tableCopy(locale, "Owner"), Width: 170, MinWidth: 120, Sortable: true},
 		{ID: "status", Title: tableCopy(locale, "Status"), Width: 120, MinWidth: 100},
 		{ID: "due", Title: tableCopy(locale, "Due"), Width: 110, MinWidth: 90, Sortable: true},
 		{ID: "score", Title: tableCopy(locale, "Score"), Width: 90, MinWidth: 70, Align: ui.End, Sortable: true},
 	}
-	height := float32(318)
+	height := float32(336)
 	count := len(d.Rows)
 	if compact {
 		height = 180
 		count = min(count, 3)
 	}
+	if d.Empty {
+		count = 0
+	}
+	d.List.HeaderCell = func(_ ui.Element, col int) {
+		if col != 0 {
+			return
+		}
+		all := d.allState(count)
+		mila.CheckboxState(c, &all, mila.CheckboxOptions{Label: tableCopy(locale, "SelectAll"), HideLabel: true, Disabled: count == 0}).Height(28).
+			OnClick(func() { d.selectAll(count, all == ui.CheckOn) })
+	}
+	defer func() { d.List.HeaderCell = nil }()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-		ui.Text(c, tableCopy(locale, "Caption")).FontSize(mila.FontBody).FontWeight(600)
+		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, tableCopy(locale, "Caption")).FontSize(mila.FontBody).FontWeight(600)
+			ui.Box(c).Grow(1)
+			if !compact {
+				mila.StyleButton(c, ui.Button(c, tableCopy(locale, "ResetSort")), mila.ButtonStyle{Size: mila.Small}).Disabled(d.Sort.Column == "").OnClick(func() { d.Sort = ui.SortOrder{} })
+			}
+		})
 		c.Key("projects")
 		mila.Table(c, &d.List, columns, count, func(i, col int) {
 			row := d.Rows[i]
+			if col == 0 {
+				value := ui.CheckOff
+				if d.Selected.Has(row.ID) {
+					value = ui.CheckOn
+				}
+				mila.CheckboxState(c, &value, mila.CheckboxOptions{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() {
+					if value == ui.CheckOn {
+						d.Selected.Add(row.ID)
+					} else {
+						d.Selected.Remove(row.ID)
+					}
+				})
+				return
+			}
 			ui.Row(c).MinHeight(32).MinWidth(0).AlignItems(ui.Center).Children(func() {
-				switch col {
+				switch col - 1 {
 				case 0:
 					ui.Text(c, row.Name).FontWeight(500).SingleLine().Ellipsis("…")
 				case 1:
@@ -109,12 +176,12 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 				case 2:
 					mila.Tag(c, tableCopy(locale, row.Status), mila.TagOptions{Tone: row.Tone, Borderless: true})
 				case 3:
-					ui.Text(c, fmt.Sprintf("11 / %02d", row.Due)).SingleLine()
+					ui.Text(c, fmt.Sprintf("11 / %02d", row.Due)).FontFeatures("tnum").SingleLine()
 				case 4:
-					ui.Text(c, fmt.Sprint(row.Score)).FontWeight(600).SingleLine()
+					ui.Text(c, fmt.Sprint(row.Score)).FontFeatures("tnum").FontWeight(600).SingleLine()
 				}
 			})
-		}, mila.TableOptions{Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced}).Height(height)
+		}, mila.TableOptions{Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()})).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 			ui.Box(c).Grow(1)
@@ -125,32 +192,62 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 }
 
 func tableCode(d *tableDemo) string {
-	return d.code.get(d.Reduced, func() string {
-		return fmt.Sprintf(`// Keep rows, list, selected and sort in the owning window's model.
-// Apply a stable sort to rows only when sort changes.
+	return d.code.get(tableCodeKey{d.Reduced, d.Empty}, func() string {
+		empty := ""
+		if d.Empty {
+			empty = "\nrows = nil // An empty supplied snapshot."
+		}
+		return fmt.Sprintf(`// Retain the source snapshot, rows, list, selection and sort per window.
+// When sort or source changes, derive rows from sourceRows once:
+// rows = slices.Clone(sourceRows); if sort.Column != "" { applyStableSort(rows, sort) }
+// Empty sort preserves the supplied order.%s
 list.Key = func(i int) any { return rows[i].ID }
 list.Label = func(i int) string { return rows[i].Name }
 list.Selection, list.Sort = &selected, &sort
 list.KeepOffset = true
 columns := []ui.TableColumn{
+    {ID: "selection", Width: 52, Fixed: true},
     {ID: "name", Title: "Project", MinWidth: 220, Sortable: true},
     {ID: "owner", Title: "Owner", Width: 170, Sortable: true},
     {ID: "status", Title: "Status", Width: 120},
     {ID: "due", Title: "Due", Width: 110, Sortable: true},
     {ID: "score", Title: "Score", Width: 90, Align: ui.End, Sortable: true},
 }
-mila.Table(c, &list, columns, len(rows), func(i, col int) {
-    row := rows[i]
-    ui.Row(c).MinHeight(32).AlignItems(ui.Center).Children(func() {
-        switch col {
-        case 0: ui.Text(c, row.Name).SingleLine()
-        case 1: ui.Text(c, row.Owner).SingleLine()
-        case 2: mila.Tag(c, row.Status, mila.TagOptions{Tone: row.Tone, Borderless: true})
-        case 3: ui.Text(c, fmt.Sprintf("11 / %%02d", row.Due))
-        case 4: ui.Text(c, fmt.Sprint(row.Score)).FontWeight(600)
+// Build the header checkbox during this Table call; clear the callback after it.
+list.HeaderCell = func(_ ui.Element, col int) {
+    if col != 0 { return }
+    checked := 0
+    for _, row := range rows { if selected.Has(row.ID) { checked++ } }
+    all := ui.CheckOff
+    if checked > 0 { all = ui.CheckMixed }
+    if len(rows) > 0 && checked == len(rows) { all = ui.CheckOn }
+    mila.CheckboxState(c, &all, mila.CheckboxOptions{
+        Label: "Select all projects", HideLabel: true, Disabled: len(rows) == 0,
+    }).Height(28).OnClick(func() {
+        for _, row := range rows {
+            if all == ui.CheckOn { selected.Add(row.ID) } else { selected.Remove(row.ID) }
         }
     })
-}, mila.TableOptions{Label: "Project health", ReduceMotion: %t}).Height(318)`, d.Reduced)
+}
+mila.Table(c, &list, columns, len(rows), func(i, col int) {
+    row := rows[i]
+    if col == 0 {
+        checked := ui.CheckOff
+        if selected.Has(row.ID) { checked = ui.CheckOn }
+        mila.CheckboxState(c, &checked, mila.CheckboxOptions{
+            Label: "Select " + row.Name, HideLabel: true,
+        }).OnClick(func() {
+            if checked == ui.CheckOn { selected.Add(row.ID) } else { selected.Remove(row.ID) }
+        })
+        return
+    }
+    renderProjectCell(row, col-1) // Name, owner, status tag, date and score.
+}, mila.TableOptions{
+    Label: "Project health", ReduceMotion: %t, SubtleSelection: true,
+}).Height(336)
+list.HeaderCell = nil
+// Restore supplied order without changing selected IDs:
+// sort = ui.SortOrder{}; rows = slices.Clone(sourceRows).`, empty, d.Reduced)
 	})
 }
 
@@ -165,7 +262,10 @@ func (s *State) tableSections() []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: tableCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: tableCopy(c.Locale(), "Usage"), Code: tableCode(d), Preview: func() { renderTable(c, d, false) }, Settings: func() {
-				mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: tableCopy(c.Locale(), "ReduceMotion")})
+				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+					mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: tableCopy(c.Locale(), "ReduceMotion")})
+					mila.Checkbox(c, &d.Empty, mila.CheckboxOptions{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
+				})
 			}})
 		}},
 		{ID: "contract", Title: tableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {

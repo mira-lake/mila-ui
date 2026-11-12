@@ -15,6 +15,9 @@ type CheckboxOptions struct {
 	Label, Description string
 	Color              ui.Color
 	Disabled, Invalid  bool
+	// HideLabel keeps Label as the accessible name and renders only the mark.
+	// Visible label and description are omitted, for labelled table cells.
+	HideLabel bool
 }
 
 // Checkbox edits the caller's value using native checkbox input and semantics.
@@ -87,6 +90,11 @@ func checkboxColors(c *ui.Context, color ui.Color) (ui.Color, ui.Color) {
 
 func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOptions, glyph *ui.SVG) ui.Element {
 	t := c.Theme()
+	if o.HideLabel && glyph == nil {
+		e.Label(o.Label).Size(28, 36).Shrink(0).Radius(t.Radius).Center()
+		e.Children(func() { checkboxSquare(c, e, state, o) })
+		return e
+	}
 	color, _ := checkboxColors(c, o.Color)
 	e.Label(o.Label).MinWidth(0).MaxWidthPercent(100).Gap(SpaceControl).AlignItems(ui.Start).MinHeight(36).Radius(t.Radius)
 	e.Children(func() {

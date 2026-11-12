@@ -11,11 +11,67 @@ import (
 // ReceiveChildren on the owning Window.Update. No host I/O occurs in rendering.
 type TreeTableOptions struct {
 	Label                              string
+	EmptyMessage                       string
 	Selectable, ReduceMotion, Disabled bool
 	Compare                            func(column, a, b string) int
 	OnLoad                             func(TreeTableRequest)
 	OnSelectionChange                  func()
 	OnActivate                         func(id string)
+}
+
+func treeTableSubmit(s *TreeTableState, key treeTableKey, o TreeTableOptions) {
+	if s.closed || o.Disabled || s.nodes[key.id] == nil {
+		return
+	}
+	if key.notice {
+		if s.LoadState(key.id) != TreeTableLoading {
+			treeTableRequest(s, key.id, o)
+		}
+		return
+	}
+	if s.branch(key.id) {
+		open := !s.IsExpanded(key.id)
+		s.SetExpanded(key.id, open)
+		if open && s.LoadState(key.id) == TreeTableUnloaded {
+			treeTableRequest(s, key.id, o)
+		}
+	} else if o.OnActivate != nil {
+		o.OnActivate(key.id)
+	}
+}
+
+func treeTableClick(c *ui.Context, s *TreeTableState, key treeTableKey, o TreeTableOptions) {
+	if s.closed || o.Disabled || s.nodes[key.id] == nil {
+		return
+	}
+	for i := range s.outline.Rows() {
+		if s.outline.Item(i) == key {
+			s.cursor = i
+			break
+		}
+	}
+	s.outline.List.Focus(c)
+	treeTableSubmit(s, key, o)
+}
+
+func treeTableGuides(c *ui.Context, body ui.Element, depth int) {
+	if depth == 0 {
+		return
+	}
+	color := c.Theme().Border.Alpha(.55)
+	rtl := c.Direction() == ui.RightToLeft
+	body.Draw(func(p *ui.Painter, r ui.Rect) {
+		// Draw into the native first-cell indentation; its cell clip keeps
+		// guides inside the name column when columns move or scroll.
+		left := r.X - SpaceInline - 16 - float32(depth)*20 + 8
+		for level := range depth {
+			x := left + float32(level)*20
+			if rtl {
+				x = r.X + r.W + SpaceInline + 16 + float32(depth-level)*20 - 8
+			}
+			p.Line(x, r.Y-6, x, r.Y+r.H+6, 1, color)
+		}
+	})
 }
 
 func treeTableRequest(s *TreeTableState, id string, o TreeTableOptions) {
@@ -31,9 +87,7 @@ func treeTableCheckbox(c *ui.Context, s *TreeTableState, id string, o TreeTableO
 	value := s.CheckState(id)
 	node := s.nodes[id]
 	label := componentText(c, "treeTableSelectRow", map[string]any{"name": node.row.Label})
-	control := ui.CheckboxStateBase(c, &value).Label(label).Size(28, 36).Shrink(0).
-		Disabled(o.Disabled || !s.CanSelect(id)).Radius(c.Theme().Radius).Center()
-	control.Children(func() { checkboxSquare(c, control, value, CheckboxOptions{}) })
+	control := CheckboxState(c, &value, CheckboxOptions{Label: label, HideLabel: true, Disabled: o.Disabled || !s.CanSelect(id)})
 	control.OnClick(func() {
 		if !s.CanSelect(id) {
 			return
@@ -55,6 +109,15 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 	s.outline.List.Sort = &s.Sort
 	s.outline.List.KeepOffset = true
 	s.outline.Indent = 20
+	headerStart := c.Theme().Space(2.5) + 16 + SpaceInline
+	if o.Selectable {
+		headerStart += 28 + 8
+	}
+	s.outline.List.HeaderCell = func(cell ui.Element, col int) {
+		if col == 0 {
+			cell.PaddingStart(headerStart)
+		}
+	}
 	loadingLabel, loadLabel := componentText(c, "treeTableLoading", nil), componentText(c, "treeTableLoad", nil)
 	s.outline.List.Label = func(row int) string {
 		key := s.outline.Item(row)
@@ -74,6 +137,8 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || s.closed
 	SetRowMotion(&s.outline.List, reduced)
 	setTableSurfaces(&s.outline.List, c.Theme().Background, c.Theme().Surface)
+	subtleCurrent := setTableSelectionColors(&s.outline.List, c.Theme().SurfaceHover, c.Theme().Text)
+	nativeClick := configureTreeClick(s, o)
 	onExpansion := func(key treeTableKey, open bool) {
 		if !key.notice && open && s.LoadState(key.id) == TreeTableUnloaded {
 			treeTableRequest(s, key.id, o)
@@ -87,7 +152,9 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 	table := ui.OutlineTable(c, &s.outline, columns, s.rootOrder, s.children, func(key treeTableKey, col int) {
 		if key.notice {
 			if col == 0 {
-				ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Margin(0, 0, 0, SpaceInline).Gap(8).AlignItems(ui.Center).Children(func() {
+				body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).MarginStart(SpaceInline).Gap(8).AlignItems(ui.Center)
+				treeTableGuides(c, body, s.nodes[key.id].depth+1)
+				body.Children(func() {
 					if o.Selectable {
 						ui.Box(c).Width(28).Shrink(0)
 					}
@@ -97,14 +164,14 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 					switch state {
 					case TreeTableLoading:
 						tag := TagOptions{Tone: TagProcessing, Icon: icons.LoaderCircle(), Spin: !reduced, Borderless: true}
-						if selected {
+						if selected && !subtleCurrent {
 							tag.Color = c.Theme().AccentText
 							tag.Variant = TagOutline
 						}
 						Tag(c, componentText(c, "treeTableLoading", nil), tag)
 					case TreeTableLoadFailed:
 						ink := c.Theme().Danger
-						if selected {
+						if selected && !subtleCurrent {
 							ink = c.Theme().AccentText
 						}
 						ui.Text(c, s.LoadError(key.id)).MinWidth(0).Grow(1).FontSize(FontCaption).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(s.LoadError(key.id)).MaxWidth(180)
@@ -118,9 +185,13 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 			}
 			return
 		}
-		body := ui.Row(c).MinHeight(36).MinWidth(0).Gap(8).AlignItems(ui.Center)
+		body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Gap(8).Justify(columns[col].Align).AlignItems(ui.Center)
 		if col == 0 {
-			body.Grow(1).Margin(0, 0, 0, SpaceInline)
+			body.MarginStart(SpaceInline)
+			treeTableGuides(c, body, s.nodes[key.id].depth)
+		}
+		if !nativeClick {
+			body.OnClick(func() { treeTableClick(c, s, key, o) })
 		}
 		body.Children(func() {
 			if col == 0 && o.Selectable {
@@ -138,24 +209,8 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 	// button in the opened notice row. Enhanced native expansion emits OnLoad for
 	// pointer, keyboard and accessibility actions without polling rendering state.
 	table.OnSubmit(func() {
-		key, ok := s.currentKey()
-		if !ok || s.closed || s.nodes[key.id] == nil {
-			return
-		}
-		if key.notice {
-			if s.LoadState(key.id) != TreeTableLoading {
-				treeTableRequest(s, key.id, o)
-			}
-			return
-		}
-		if s.branch(key.id) {
-			open := !s.IsExpanded(key.id)
-			s.SetExpanded(key.id, open)
-			if open && s.LoadState(key.id) == TreeTableUnloaded {
-				treeTableRequest(s, key.id, o)
-			}
-		} else if o.OnActivate != nil {
-			o.OnActivate(key.id)
+		if key, ok := s.currentKey(); ok {
+			treeTableSubmit(s, key, o)
 		}
 	})
 	if o.Selectable && !o.Disabled && !s.closed && s.outline.List.Focused(c) {
@@ -178,5 +233,9 @@ func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell 
 			}
 		})
 	}
-	return styleTable(c, table, o.Label)
+	table = styleTable(c, table, o.Label)
+	if len(s.roots) == 0 {
+		tableEmpty(c, table, o.EmptyMessage)
+	}
+	return table
 }

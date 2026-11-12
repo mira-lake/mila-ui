@@ -140,9 +140,11 @@ func TestTreeTableOfficialKeyboardAndLoadButton(t *testing.T) {
 		c.SetTheme(mila.Theme(false))
 		mila.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}, {ID: "score", Title: "Score", Width: 90, Sortable: true}}, nil, mila.TreeTableOptions{Label: "Tree", Selectable: true, ReduceMotion: true, OnLoad: func(r mila.TreeTableRequest) { requests = append(requests, r) }, OnActivate: func(id string) { activated = id }}).Fill()
 	}, 600, 400)
-	if err := tt.Click("Platform"); err != nil {
-		t.Fatal(err)
+	clickTreeRow(t, tt, "Platform")
+	if !s.IsExpanded("platform") {
+		t.Fatal("single click did not expand parent")
 	}
+	tt.Key(0, ui.KeyLeft)
 	tt.Key(0, ui.KeyRight)
 	if !s.IsExpanded("platform") || !tt.HasText("API") {
 		t.Fatal("Right did not expand parent")
@@ -164,16 +166,12 @@ func TestTreeTableOfficialKeyboardAndLoadButton(t *testing.T) {
 	if s.CheckState("prod") != ui.CheckOn {
 		t.Fatal("focused checkbox Space was intercepted or toggled twice")
 	}
-	if err := tt.Click("Production"); err != nil {
-		t.Fatal(err)
-	}
+	clickTreeRow(t, tt, "Production")
 	tt.Key(0, ui.KeyEnter)
 	if activated != "prod" {
 		t.Fatal("Enter did not activate original leaf")
 	}
-	if err := tt.Click("Legacy"); err != nil {
-		t.Fatal(err)
-	}
+	clickTreeRow(t, tt, "Legacy")
 	tt.Key(0, ui.KeyRight)
 	if len(requests) == 0 {
 		if err := tt.Click("读取子项"); err != nil {
@@ -209,4 +207,89 @@ func TestTreeTableReplacementDoesNotRestoreObsoleteParentClick(t *testing.T) {
 	if disabled.CanSelect("group") || disabled.AllCheckState() != ui.CheckOn {
 		t.Fatal("unavailable group blocked aggregate selection")
 	}
+}
+
+func TestTreeTablePointerActionsKeepChecksAndControlsIndependent(t *testing.T) {
+	s := treeState(t)
+	var requests []mila.TreeTableRequest
+	menus := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		mila.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}, {ID: "owner", Title: "Owner", Width: 140}}, func(id string, col int) {
+			if col == 0 {
+				ui.Text(c, s.Label(id))
+				if id == "platform" {
+					ui.Button(c, "Object action").OnClick(func() { menus++ })
+				}
+			}
+		}, mila.TreeTableOptions{Label: "Resources", Selectable: true, ReduceMotion: true, OnLoad: func(req mila.TreeTableRequest) { requests = append(requests, req) }}).Fill()
+	}, 700, 420)
+	clickTreeRow(t, tt, "Platform")
+	if !s.IsExpanded("platform") || s.CurrentID() != "platform" || s.CheckState("platform") != ui.CheckOff {
+		t.Fatal("row click failed to expand without checking")
+	}
+	if err := tt.Click("选择 Platform"); err != nil {
+		t.Fatal(err)
+	}
+	if !s.IsExpanded("platform") || s.CheckState("platform") != ui.CheckOn {
+		t.Fatal("checkbox also collapsed or failed to check")
+	}
+	if err := tt.Click("Object action"); err != nil {
+		t.Fatal(err)
+	}
+	if menus != 1 || !s.IsExpanded("platform") {
+		t.Fatal("embedded action triggered parent action")
+	}
+	clickTreeRow(t, tt, "Platform")
+	if s.IsExpanded("platform") || s.CheckState("platform") != ui.CheckOn {
+		t.Fatal("collapse changed checked descendants")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !s.IsExpanded("platform") {
+		t.Fatal("row click did not retain native keyboard focus")
+	}
+	clickTreeRow(t, tt, "Legacy")
+	if len(requests) != 1 || requests[0].ID != "legacy" || !s.IsExpanded("legacy") {
+		t.Fatal("pointer expansion did not dispatch one original load")
+	}
+	if err := tt.Click("选择 Legacy"); err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 1 || !s.IsExpanded("legacy") {
+		t.Fatal("checkbox repeated the load or toggled expansion")
+	}
+}
+
+func TestTreeTableAndTableEmptyStatesKeepHeaders(t *testing.T) {
+	s, err := mila.NewTreeTableState(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			mila.Table(c, nil, []ui.TableColumn{{ID: "name", Title: "Projects"}}, 0, nil, mila.TableOptions{Label: "Empty projects"}).Height(180)
+			mila.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Resources"}}, nil, mila.TreeTableOptions{Label: "Empty resources", EmptyMessage: "No matching resources"}).Height(180)
+		})
+	}, 500, 400)
+	for _, label := range []string{"Projects", "Resources", "暂无数据", "No matching resources"} {
+		if !tt.HasText(label) {
+			t.Fatalf("empty state missing %q", label)
+		}
+	}
+	body, _ := tt.Find("暂无数据")
+	head, _ := tt.Find("Projects")
+	if body.Y <= head.Y+head.H || body.Y+body.H > 180 {
+		t.Fatal("empty message covers header or escapes viewport")
+	}
+}
+
+// Click a non-control part of the name cell. In the official fallback it
+// is a native action inside the row; the enhanced SDK keeps the row itself.
+func clickTreeRow(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok || r.W <= 120 || r.H == 0 {
+		t.Fatalf("row %q is not visible: %+v", label, r)
+	}
+	tt.ClickAt(r.X+120, r.Y+r.H/2)
 }

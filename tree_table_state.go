@@ -50,6 +50,7 @@ type treeTableNode struct {
 	message  string
 	request  uint64
 	disabled bool
+	depth    int
 }
 
 // TreeTableState retains one window's hierarchy, open rows, native cursor,
@@ -92,6 +93,9 @@ func indexTreeRows(rows []TreeTableRow, parent string, disabled bool, nodes map[
 			return nil, fmt.Errorf("tree table: duplicate row ID %q", row.ID)
 		}
 		n := &treeTableNode{row: row, parent: parent, disabled: disabled || row.Disabled}
+		if ancestor := nodes[parent]; ancestor != nil {
+			n.depth = ancestor.depth + 1
+		}
 		// Own metadata and IDs; do not retain caller-mutable child slices.
 		n.row.Children = nil
 		if n.row.Label == "" {

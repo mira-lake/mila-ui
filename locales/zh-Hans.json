@@ -285,5 +285,6 @@
   },
   "treeTableLoading": "正在读取子项…",
   "treeTableRetry": "重试读取",
-  "treeTableLoad": "读取子项"
+  "treeTableLoad": "读取子项",
+  "tableEmpty": "暂无数据"
 }
