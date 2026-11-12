@@ -208,6 +208,11 @@ func TestCodeBlockNarrowToolbarAndNativeFind(t *testing.T) {
 			if _, open := tt.Find("查找内容"); open {
 				t.Fatal("Escape did not close native find")
 			}
+			tt.Click("查找代码")
+			tt.Click("查找代码")
+			if _, open := tt.Find("查找内容"); open {
+				t.Fatal("second toolbar click did not close native find")
+			}
 		})
 	}
 }

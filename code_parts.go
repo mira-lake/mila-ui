@@ -6,6 +6,86 @@ import (
 	"github.com/mira-lake/mila-ui/icons"
 )
 
+// codePanelParts exists only within one build and its native action callbacks.
+// Derive visibility from native parts, so shortcuts, Escape and host renderers
+// cannot leave a second open/closed model out of sync.
+type codePanelParts struct {
+	find *editor.FindBar
+	line *editor.GoToLineBar
+}
+
+func codeViewWithPanels(c *ui.Context, s *editor.State) (ui.Element, codePanelParts) {
+	find, line := s.RenderFindBar, s.RenderGoToLine
+	var observed codePanelParts
+	defer func() {
+		s.RenderFindBar, s.RenderGoToLine = find, line
+		// Native options retain these wrappers until the next build. They
+		// must not retain the parts observed during this completed build.
+		observed = codePanelParts{}
+	}()
+	s.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+		observed.find = f
+		if find != nil {
+			find(c, bar, f)
+		} else {
+			editor.DefaultFindBar(c, bar, f)
+		}
+	}
+	s.RenderGoToLine = func(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
+		observed.line = g
+		if line != nil {
+			line(c, bar, g)
+		} else {
+			editor.DefaultGoToLine(c, bar, g)
+		}
+	}
+	e := editor.View(c, s)
+	return e, observed
+}
+
+func (p codePanelParts) bind(c *ui.Context, s *editor.State, find, replace, line ui.Element) {
+	t := c.Theme()
+	active := func(button ui.Element, on bool) {
+		button.Checked(on).Expanded(on)
+		if on {
+			button.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
+		}
+	}
+	active(find, p.find != nil)
+	active(replace, p.find != nil && p.find.Replacing())
+	active(line, p.line != nil)
+	find.OnClick(func() {
+		if p.find != nil {
+			p.find.Close()
+			return
+		}
+		if p.line != nil {
+			p.line.Close()
+		}
+		s.Run(editor.Find)
+	})
+	replace.OnClick(func() {
+		if p.find != nil && p.find.Replacing() {
+			p.find.Close()
+			return
+		}
+		if p.line != nil {
+			p.line.Close()
+		}
+		s.Run(editor.FindReplace)
+	})
+	line.OnClick(func() {
+		if p.line != nil {
+			p.line.Close()
+			return
+		}
+		if p.find != nil {
+			p.find.Close()
+		}
+		s.Run(editor.GoToLine)
+	})
+}
+
 // Keep native find bindings and state; only its layout and shared faces adapt.
 func codeFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	t := c.Theme()

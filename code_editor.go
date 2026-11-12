@@ -35,6 +35,7 @@ type codeEditorLocal struct {
 	copiedAt                      time.Time
 	copiedVersion                 uint64
 	copied                        bool
+	numbersMode                   editor.LineNumbers
 }
 
 // CodeEditor builds one native editing view. Keep s and its Buffer outside
@@ -87,13 +88,21 @@ func CodeEditor(c *ui.Context, s *editor.State, o CodeEditorOptions) ui.Element 
 			frame.OnShortcut(ui.Ctrl, ui.KeyS, save).OnShortcut(ui.Cmd, ui.KeyS, save)
 		}
 		frame.Children(func() {
+			var find, replace, line ui.Element
 			if !o.HideHeader {
 				codeEditorHeader(c, s, o, canSave)
 			}
 			if o.Controls {
-				codeEditorToolbar(c, s, local, o.Copy)
+				find, replace, line = codeEditorToolbar(c, s, local, o.Copy)
 			}
-			input = editor.View(c.Key("editor"), s).FillWidth().MinWidth(0).Height(height)
+			if o.Controls {
+				var panels codePanelParts
+				input, panels = codeViewWithPanels(c.Key("editor"), s)
+				panels.bind(c, s, find, replace, line)
+			} else {
+				input = editor.View(c.Key("editor"), s)
+			}
+			input.FillWidth().MinWidth(0).Height(height)
 			if !o.HideStatus {
 				codeEditorStatus(c, s, local, modified)
 			}
@@ -125,30 +134,32 @@ func codeEditorHeader(c *ui.Context, s *editor.State, o CodeEditorOptions, canSa
 	})
 }
 
-func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, copyEnabled bool) {
+func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, copyEnabled bool) (find, replace, line ui.Element) {
 	t := c.Theme()
 	services, now := c.Services(), c.Now()
 	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(2).AlignItems(ui.Center).Children(func() {
-		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) {
+		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
 			b := IconButton(c.Key(key), label, glyph, ButtonStyle{Variant: Quiet, Size: Small}).Size(24, 24).KeepFocus().Disabled(disabled)
 			if on {
 				b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
 			}
 			b.OnClick(run)
+			return b
 		}
 		command := func(key, label string, glyph *ui.SVG, disabled bool, cmd editor.Command) {
 			button(key, componentText(c, label, nil), glyph, false, disabled, func() { s.Run(cmd) })
 		}
 		command("undo", "codeEditorUndo", icons.Undo2(), s.ReadOnly || !s.Buffer.CanUndo(), editor.Undo)
 		command("redo", "codeEditorRedo", icons.Redo2(), s.ReadOnly || !s.Buffer.CanRedo(), editor.Redo)
-		command("find", "codeBlockFind", icons.Search(), false, editor.Find)
-		command("replace", "codeEditorReplace", icons.Replace(), s.ReadOnly, editor.FindReplace)
-		command("line", "codeEditorGoToLine", icons.ListStart(), false, editor.GoToLine)
+		find = button("find", componentText(c, "codeBlockFind", nil), icons.Search(), false, false, nil)
+		replace = button("replace", componentText(c, "codeEditorReplace", nil), icons.Replace(), false, s.ReadOnly, nil)
+		line = button("line", componentText(c, "codeEditorGoToLine", nil), icons.ListStart(), false, false, nil)
 		button("wrap", componentText(c, "codeBlockWrap", nil), icons.WrapText(), s.SoftWrap, false, func() { s.SoftWrap = !s.SoftWrap })
 		button("numbers", componentText(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers != editor.LineNumbersOff, false, func() {
 			if s.LineNumbers == editor.LineNumbersOff {
-				s.LineNumbers = editor.LineNumbersOn
+				s.LineNumbers = local.numbersMode
 			} else {
+				local.numbersMode = s.LineNumbers
 				s.LineNumbers = editor.LineNumbersOff
 			}
 		})
@@ -167,6 +178,7 @@ func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, c
 			})
 		}
 	})
+	return find, replace, line
 }
 
 func codeEditorStatus(c *ui.Context, s *editor.State, local *codeEditorLocal, modified bool) {

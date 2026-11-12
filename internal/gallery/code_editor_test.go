@@ -239,3 +239,34 @@ func TestCodeEditorNativePanelsAndModule(t *testing.T) {
 	}
 	saveEditorImage(t, tt, "module-code-editor")
 }
+
+func TestCodeEditorToolbarToggleNativeRenders(t *testing.T) {
+	for _, width := range []int{390, 720} {
+		for _, dark := range []bool{false, true} {
+			d := newCodeEditorDemo(4)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(dark))
+				renderCodeEditor(c, 4, d)
+			}, width, 480)
+			for i, panel := range []struct{ button, field string }{
+				{"查找代码", "查找内容"}, {"查找与替换", "替换内容"}, {"跳转到行", "共 10 行"},
+			} {
+				if err := tt.Click(panel.button); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := tt.Find(panel.field); !ok {
+					t.Fatalf("missing panel: %s", panel.field)
+				}
+				name := fmt.Sprintf("toolbar-%d-%d-dark-%t", i, width, dark)
+				saveEditorImage(t, tt, name+"-open")
+				if err := tt.Click(panel.button); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := tt.Find(panel.field); ok {
+					t.Fatalf("panel stayed open: %s", panel.field)
+				}
+				saveEditorImage(t, tt, name+"-closed")
+			}
+		}
+	}
+}

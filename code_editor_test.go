@@ -126,6 +126,112 @@ func TestCodeEditorFindReplaceAndGotoNarrow(t *testing.T) {
 	}
 }
 
+func TestCodeEditorToolbarPanelsToggleAndTrackNativeClose(t *testing.T) {
+	for _, panel := range []struct{ button, field string }{
+		{"查找代码", "查找内容"}, {"查找与替换", "替换内容"}, {"跳转到行", "共 3 行"},
+	} {
+		t.Run(panel.button, func(t *testing.T) {
+			state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
+			tt := ui.NewTester(func(c *ui.Context) {
+				mila.CodeEditor(c, &state, mila.CodeEditorOptions{Title: "toggle.go", Controls: true})
+			}, 390, 480)
+			click := func() {
+				t.Helper()
+				if err := tt.Click(panel.button); err != nil {
+					t.Fatal(err)
+				}
+			}
+			open := func() bool { _, ok := tt.Find(panel.field); return ok }
+			click()
+			if !open() {
+				t.Fatal("first click did not open native panel")
+			}
+			if a, ok := tt.AccessByRole(ui.RoleButton, panel.button); !ok || !a.Checked || !a.Expanded {
+				t.Fatal("open panel was not reflected by its toolbar button")
+			}
+			selection := state.Selection()
+			click()
+			if open() {
+				t.Fatal("second click did not close native panel")
+			}
+			if a, ok := tt.AccessByRole(ui.RoleButton, panel.button); !ok || a.Checked || a.Expanded {
+				t.Fatal("closed panel left its toolbar button active")
+			}
+			if state.Selection() != selection {
+				t.Fatal("closing a panel collapsed the native selection")
+			}
+			click()
+			tt.Key(0, ui.KeyEscape)
+			if open() {
+				t.Fatal("Escape did not close native panel")
+			}
+			click()
+			if !open() {
+				t.Fatal("toolbar disagreed with native Escape close")
+			}
+			if err := tt.Click("关闭查找"); err != nil {
+				t.Fatal(err)
+			}
+			click()
+			if !open() {
+				t.Fatal("toolbar disagreed with native close button")
+			}
+		})
+	}
+}
+
+func TestCodeEditorToolbarSwitchesPanelsAndPreservesEditing(t *testing.T) {
+	state := editor.State{Buffer: editor.NewBuffer("alpha alpha\nsecond\n")}
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.CodeEditor(c, &state, mila.CodeEditorOptions{Title: "switch.go", Controls: true})
+	}, 390, 480)
+	focusNativeCode(t, tt, "switch.go")
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Type("draft")
+	tt.Key(ui.Ctrl, ui.KeyF)
+	if _, ok := tt.Find("查找内容"); !ok {
+		t.Fatal("native shortcut did not open search")
+	}
+	tt.Click("查找代码")
+	if _, ok := tt.Find("查找内容"); ok {
+		t.Fatal("toolbar did not close keyboard-opened search")
+	}
+	tt.Click("查找代码")
+	tt.Click("跳转到行")
+	if _, ok := tt.Find("查找内容"); ok {
+		t.Fatal("switching to line navigation left search open")
+	}
+	tt.Click("查找与替换")
+	if _, ok := tt.Find("共 3 行"); ok {
+		t.Fatal("switching to replace left line navigation open")
+	}
+	if _, ok := tt.Find("替换内容"); !ok {
+		t.Fatal("replace did not open")
+	}
+	tt.Click("查找与替换")
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Type("!")
+	if !strings.HasSuffix(state.Buffer.String(), "draft!") || !state.Buffer.CanUndo() {
+		t.Fatal("panel close lost editing focus, draft or undo")
+	}
+	wrap, numbers := state.SoftWrap, state.LineNumbers
+	for range 2 {
+		tt.Click("自动换行")
+		tt.Click("显示行号")
+	}
+	if state.SoftWrap != wrap || state.LineNumbers != numbers {
+		t.Fatal("wrap/line-number toggles did not return to their original state")
+	}
+	state.LineNumbers = editor.LineNumbersRelative
+	tt.Frame()
+	for range 2 {
+		tt.Click("显示行号")
+	}
+	if state.LineNumbers != editor.LineNumbersRelative {
+		t.Fatal("line-number toggle lost the host's relative mode")
+	}
+}
+
 func TestCodeEditorMultipleCaretsAndSharedUndo(t *testing.T) {
 	buffer := editor.NewBuffer("red red red")
 	left, right := editor.State{Buffer: buffer}, editor.State{Buffer: buffer, SoftWrap: true}
@@ -209,6 +315,14 @@ func TestCodeEditorPreservesHostRendererAndNativeHandle(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find("host query"); !ok {
 		t.Fatal("component replaced host-supplied renderer")
+	}
+	tt.Click("查找代码")
+	if _, ok := tt.Find("host query"); ok {
+		t.Fatal("toolbar did not close host-rendered search")
+	}
+	tt.Click("查找代码")
+	if _, ok := tt.Find("host query"); !ok {
+		t.Fatal("reopening lost the host renderer")
 	}
 }
 

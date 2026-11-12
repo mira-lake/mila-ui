@@ -78,12 +78,19 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	}
 	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(1, t.Border).Radius(8).Clip().Background(t.Background)
 	root.Children(func() {
+		var find ui.Element
 		if !o.HideHeader {
 			c.Key("header")
-			codeBlockHeader(c, s, o)
+			find = codeBlockHeader(c, s, o)
 		}
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
-			editor.View(c.Key("code"), &s.view).FillWidth().MinWidth(0).Height(height)
+			if o.Controls && !o.HideHeader {
+				view, panels := codeViewWithPanels(c.Key("code"), &s.view)
+				view.FillWidth().MinWidth(0).Height(height)
+				panels.bind(c, &s.view, find, ui.Element{}, ui.Element{})
+			} else {
+				editor.View(c.Key("code"), &s.view).FillWidth().MinWidth(0).Height(height)
+			}
 			if s.restoreReadingScroll {
 				s.view.SetScrollY(s.readingScroll)
 				s.restoreReadingScroll = false
@@ -93,7 +100,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	return root
 }
 
-func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) {
+func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find ui.Element) {
 	t := c.Theme()
 	copyLabel, copiedLabel := componentText(c, "codeBlockCopy", nil), componentText(c, "codeBlockCopied", nil)
 	now, services, original := c.Now(), c.Services(), s.source
@@ -117,17 +124,16 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) {
 		}
 		ui.Text(c, language).FontSize(FontCaption).TextColor(t.TextMuted).MaxWidth(90).MinWidth(0).SingleLine().Ellipsis("…").Clip().Tooltip(language)
 		ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center).Children(func() {
-			button := func(key, label string, glyph *ui.SVG, on bool, action func()) {
+			button := func(key, label string, glyph *ui.SVG, on bool, action func()) ui.Element {
 				b := IconButton(c.Key(key), label, glyph, ButtonStyle{Variant: Quiet, Size: Small}).Size(24, 24).KeepFocus()
 				if on {
 					b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
 				}
 				b.OnClick(action)
+				return b
 			}
 			if o.Controls {
-				button("find", componentText(c, "codeBlockFind", nil), icons.Search(), false, func() {
-					s.view.Run(editor.Find)
-				})
+				find = button("find", componentText(c, "codeBlockFind", nil), icons.Search(), false, nil)
 				button("wrap", componentText(c, "codeBlockWrap", nil), icons.WrapText(), s.Wrap, func() { s.Wrap = !s.Wrap })
 				button("numbers", componentText(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers, func() { s.LineNumbers = !s.LineNumbers })
 			}
@@ -153,4 +159,5 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) {
 			}
 		})
 	})
+	return find
 }
