@@ -280,4 +280,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Descriptions-04", "Responsive Descriptions", descriptionsCatalogEntry(3)),
 	catalogIdentity("Descriptions-05", "Vertical Descriptions", descriptionsCatalogEntry(4)),
 	catalogIdentity("Descriptions-06", "Grouped Descriptions", descriptionsCatalogEntry(5)),
+	catalogIdentity("LineChart-01", "Basic Line Chart", lineChartCatalogEntry(0)),
+	catalogIdentity("LineChart-02", "Smooth Line Chart", lineChartCatalogEntry(1)),
+	catalogIdentity("LineChart-03", "Multi-Series Line Chart", lineChartCatalogEntry(2)),
+	catalogIdentity("LineChart-04", "Step Line Chart", lineChartCatalogEntry(3)),
+	catalogIdentity("LineChart-05", "Threshold Line Chart", lineChartCatalogEntry(4)),
+	catalogIdentity("LineChart-06", "Live Line Chart", lineChartCatalogEntry(5)),
 }

@@ -281,5 +281,13 @@
   "metricsRequests": "本轮请求 · {count}",
   "metricsSpeedBasis": "速度依据",
   "metricsSettings": "显示项目",
-  "metricsDetails": "详情"
+  "metricsDetails": "详情",
+  "lineLoading": "正在读取数据…",
+  "lineInvalidRange": "纵轴范围必须是有限递增数值。",
+  "lineEmpty": "暂无观测数据",
+  "lineMissing": "缺测",
+  "lineLegendHelp": "悬停高亮，点击显示或隐藏此序列",
+  "lineInspectHelp": "悬停读数；Tab 后用方向键、Home／End，Esc 清除",
+  "lineAllHidden": "所有序列已隐藏，可点图例恢复。",
+  "lineAllMissing": "此范围均为缺测，尚无有效读数。"
 }

@@ -9939,3 +9939,371 @@ func DescriptionsEndpoint() string { return In(i18n.Locale()).DescriptionsEndpoi
 func (msgs Messages) DescriptionsEndpoint() string {
 	return Catalog.Format(msgs.locale, "descriptionsEndpoint", nil)
 }
+
+// NavLineChart returns a localized message.
+func NavLineChart() string { return In(i18n.Locale()).NavLineChart() }
+
+// NavLineChart returns a localized message.
+func (msgs Messages) NavLineChart() string {
+	return Catalog.Format(msgs.locale, "navLineChart", nil)
+}
+
+// LineUsage returns a localized message.
+func LineUsage() string { return In(i18n.Locale()).LineUsage() }
+
+// LineUsage returns a localized message.
+func (msgs Messages) LineUsage() string {
+	return Catalog.Format(msgs.locale, "lineUsage", nil)
+}
+
+// LineChartLabel returns a localized message.
+func LineChartLabel() string { return In(i18n.Locale()).LineChartLabel() }
+
+// LineChartLabel returns a localized message.
+func (msgs Messages) LineChartLabel() string {
+	return Catalog.Format(msgs.locale, "lineChartLabel", nil)
+}
+
+// LineInspectHelp returns a localized message.
+func LineInspectHelp() string { return In(i18n.Locale()).LineInspectHelp() }
+
+// LineInspectHelp returns a localized message.
+func (msgs Messages) LineInspectHelp() string {
+	return Catalog.Format(msgs.locale, "lineInspectHelp", nil)
+}
+
+// LineSeries0 returns a localized message.
+func LineSeries0() string { return In(i18n.Locale()).LineSeries0() }
+
+// LineSeries0 returns a localized message.
+func (msgs Messages) LineSeries0() string {
+	return Catalog.Format(msgs.locale, "lineSeries0", nil)
+}
+
+// LineSeries1 returns a localized message.
+func LineSeries1() string { return In(i18n.Locale()).LineSeries1() }
+
+// LineSeries1 returns a localized message.
+func (msgs Messages) LineSeries1() string {
+	return Catalog.Format(msgs.locale, "lineSeries1", nil)
+}
+
+// LineSeries2 returns a localized message.
+func LineSeries2() string { return In(i18n.Locale()).LineSeries2() }
+
+// LineSeries2 returns a localized message.
+func (msgs Messages) LineSeries2() string {
+	return Catalog.Format(msgs.locale, "lineSeries2", nil)
+}
+
+// LineTarget returns a localized message.
+func LineTarget() string { return In(i18n.Locale()).LineTarget() }
+
+// LineTarget returns a localized message.
+func (msgs Messages) LineTarget() string {
+	return Catalog.Format(msgs.locale, "lineTarget", nil)
+}
+
+// LineFailure returns a localized message.
+func LineFailure() string { return In(i18n.Locale()).LineFailure() }
+
+// LineFailure returns a localized message.
+func (msgs Messages) LineFailure() string {
+	return Catalog.Format(msgs.locale, "lineFailure", nil)
+}
+
+// LinePoints returns a localized message.
+func LinePoints() string { return In(i18n.Locale()).LinePoints() }
+
+// LinePoints returns a localized message.
+func (msgs Messages) LinePoints() string {
+	return Catalog.Format(msgs.locale, "linePoints", nil)
+}
+
+// LineMissing returns a localized message.
+func LineMissing() string { return In(i18n.Locale()).LineMissing() }
+
+// LineMissing returns a localized message.
+func (msgs Messages) LineMissing() string {
+	return Catalog.Format(msgs.locale, "lineMissing", nil)
+}
+
+// LineReduced returns a localized message.
+func LineReduced() string { return In(i18n.Locale()).LineReduced() }
+
+// LineReduced returns a localized message.
+func (msgs Messages) LineReduced() string {
+	return Catalog.Format(msgs.locale, "lineReduced", nil)
+}
+
+// LineDisabled returns a localized message.
+func LineDisabled() string { return In(i18n.Locale()).LineDisabled() }
+
+// LineDisabled returns a localized message.
+func (msgs Messages) LineDisabled() string {
+	return Catalog.Format(msgs.locale, "lineDisabled", nil)
+}
+
+// LineMode0 returns a localized message.
+func LineMode0() string { return In(i18n.Locale()).LineMode0() }
+
+// LineMode0 returns a localized message.
+func (msgs Messages) LineMode0() string {
+	return Catalog.Format(msgs.locale, "lineMode0", nil)
+}
+
+// LineMode1 returns a localized message.
+func LineMode1() string { return In(i18n.Locale()).LineMode1() }
+
+// LineMode1 returns a localized message.
+func (msgs Messages) LineMode1() string {
+	return Catalog.Format(msgs.locale, "lineMode1", nil)
+}
+
+// LineMode2 returns a localized message.
+func LineMode2() string { return In(i18n.Locale()).LineMode2() }
+
+// LineMode2 returns a localized message.
+func (msgs Messages) LineMode2() string {
+	return Catalog.Format(msgs.locale, "lineMode2", nil)
+}
+
+// LineMode3 returns a localized message.
+func LineMode3() string { return In(i18n.Locale()).LineMode3() }
+
+// LineMode3 returns a localized message.
+func (msgs Messages) LineMode3() string {
+	return Catalog.Format(msgs.locale, "lineMode3", nil)
+}
+
+// LineUpdate returns a localized message.
+func LineUpdate() string { return In(i18n.Locale()).LineUpdate() }
+
+// LineUpdate returns a localized message.
+func (msgs Messages) LineUpdate() string {
+	return Catalog.Format(msgs.locale, "lineUpdate", nil)
+}
+
+// LinePause returns a localized message.
+func LinePause() string { return In(i18n.Locale()).LinePause() }
+
+// LinePause returns a localized message.
+func (msgs Messages) LinePause() string {
+	return Catalog.Format(msgs.locale, "linePause", nil)
+}
+
+// LineReset returns a localized message.
+func LineReset() string { return In(i18n.Locale()).LineReset() }
+
+// LineReset returns a localized message.
+func (msgs Messages) LineReset() string {
+	return Catalog.Format(msgs.locale, "lineReset", nil)
+}
+
+// LineContractTitle returns a localized message.
+func LineContractTitle() string { return In(i18n.Locale()).LineContractTitle() }
+
+// LineContractTitle returns a localized message.
+func (msgs Messages) LineContractTitle() string {
+	return Catalog.Format(msgs.locale, "lineContractTitle", nil)
+}
+
+// LineContract returns a localized message.
+func LineContract() string { return In(i18n.Locale()).LineContract() }
+
+// LineContract returns a localized message.
+func (msgs Messages) LineContract() string {
+	return Catalog.Format(msgs.locale, "lineContract", nil)
+}
+
+// LineTitle0 returns a localized message.
+func LineTitle0() string { return In(i18n.Locale()).LineTitle0() }
+
+// LineTitle0 returns a localized message.
+func (msgs Messages) LineTitle0() string {
+	return Catalog.Format(msgs.locale, "lineTitle0", nil)
+}
+
+// LinePurpose0 returns a localized message.
+func LinePurpose0() string { return In(i18n.Locale()).LinePurpose0() }
+
+// LinePurpose0 returns a localized message.
+func (msgs Messages) LinePurpose0() string {
+	return Catalog.Format(msgs.locale, "linePurpose0", nil)
+}
+
+// CatalogLineBasicName returns a localized message.
+func CatalogLineBasicName() string { return In(i18n.Locale()).CatalogLineBasicName() }
+
+// CatalogLineBasicName returns a localized message.
+func (msgs Messages) CatalogLineBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_line_basic_name", nil)
+}
+
+// CatalogLineBasicPurpose returns a localized message.
+func CatalogLineBasicPurpose() string { return In(i18n.Locale()).CatalogLineBasicPurpose() }
+
+// CatalogLineBasicPurpose returns a localized message.
+func (msgs Messages) CatalogLineBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_line_basic_purpose", nil)
+}
+
+// LineTitle1 returns a localized message.
+func LineTitle1() string { return In(i18n.Locale()).LineTitle1() }
+
+// LineTitle1 returns a localized message.
+func (msgs Messages) LineTitle1() string {
+	return Catalog.Format(msgs.locale, "lineTitle1", nil)
+}
+
+// LinePurpose1 returns a localized message.
+func LinePurpose1() string { return In(i18n.Locale()).LinePurpose1() }
+
+// LinePurpose1 returns a localized message.
+func (msgs Messages) LinePurpose1() string {
+	return Catalog.Format(msgs.locale, "linePurpose1", nil)
+}
+
+// CatalogLineSmoothName returns a localized message.
+func CatalogLineSmoothName() string { return In(i18n.Locale()).CatalogLineSmoothName() }
+
+// CatalogLineSmoothName returns a localized message.
+func (msgs Messages) CatalogLineSmoothName() string {
+	return Catalog.Format(msgs.locale, "catalog_line_smooth_name", nil)
+}
+
+// CatalogLineSmoothPurpose returns a localized message.
+func CatalogLineSmoothPurpose() string { return In(i18n.Locale()).CatalogLineSmoothPurpose() }
+
+// CatalogLineSmoothPurpose returns a localized message.
+func (msgs Messages) CatalogLineSmoothPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_line_smooth_purpose", nil)
+}
+
+// LineTitle2 returns a localized message.
+func LineTitle2() string { return In(i18n.Locale()).LineTitle2() }
+
+// LineTitle2 returns a localized message.
+func (msgs Messages) LineTitle2() string {
+	return Catalog.Format(msgs.locale, "lineTitle2", nil)
+}
+
+// LinePurpose2 returns a localized message.
+func LinePurpose2() string { return In(i18n.Locale()).LinePurpose2() }
+
+// LinePurpose2 returns a localized message.
+func (msgs Messages) LinePurpose2() string {
+	return Catalog.Format(msgs.locale, "linePurpose2", nil)
+}
+
+// CatalogLineMultipleName returns a localized message.
+func CatalogLineMultipleName() string { return In(i18n.Locale()).CatalogLineMultipleName() }
+
+// CatalogLineMultipleName returns a localized message.
+func (msgs Messages) CatalogLineMultipleName() string {
+	return Catalog.Format(msgs.locale, "catalog_line_multiple_name", nil)
+}
+
+// CatalogLineMultiplePurpose returns a localized message.
+func CatalogLineMultiplePurpose() string { return In(i18n.Locale()).CatalogLineMultiplePurpose() }
+
+// CatalogLineMultiplePurpose returns a localized message.
+func (msgs Messages) CatalogLineMultiplePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_line_multiple_purpose", nil)
+}
+
+// LineTitle3 returns a localized message.
+func LineTitle3() string { return In(i18n.Locale()).LineTitle3() }
+
+// LineTitle3 returns a localized message.
+func (msgs Messages) LineTitle3() string {
+	return Catalog.Format(msgs.locale, "lineTitle3", nil)
+}
+
+// LinePurpose3 returns a localized message.
+func LinePurpose3() string { return In(i18n.Locale()).LinePurpose3() }
+
+// LinePurpose3 returns a localized message.
+func (msgs Messages) LinePurpose3() string {
+	return Catalog.Format(msgs.locale, "linePurpose3", nil)
+}
+
+// CatalogLineStepName returns a localized message.
+func CatalogLineStepName() string { return In(i18n.Locale()).CatalogLineStepName() }
+
+// CatalogLineStepName returns a localized message.
+func (msgs Messages) CatalogLineStepName() string {
+	return Catalog.Format(msgs.locale, "catalog_line_step_name", nil)
+}
+
+// CatalogLineStepPurpose returns a localized message.
+func CatalogLineStepPurpose() string { return In(i18n.Locale()).CatalogLineStepPurpose() }
+
+// CatalogLineStepPurpose returns a localized message.
+func (msgs Messages) CatalogLineStepPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_line_step_purpose", nil)
+}
+
+// LineTitle4 returns a localized message.
+func LineTitle4() string { return In(i18n.Locale()).LineTitle4() }
+
+// LineTitle4 returns a localized message.
+func (msgs Messages) LineTitle4() string {
+	return Catalog.Format(msgs.locale, "lineTitle4", nil)
+}
+
+// LinePurpose4 returns a localized message.
+func LinePurpose4() string { return In(i18n.Locale()).LinePurpose4() }
+
+// LinePurpose4 returns a localized message.
+func (msgs Messages) LinePurpose4() string {
+	return Catalog.Format(msgs.locale, "linePurpose4", nil)
+}
+
+// CatalogLineThresholdName returns a localized message.
+func CatalogLineThresholdName() string { return In(i18n.Locale()).CatalogLineThresholdName() }
+
+// CatalogLineThresholdName returns a localized message.
+func (msgs Messages) CatalogLineThresholdName() string {
+	return Catalog.Format(msgs.locale, "catalog_line_threshold_name", nil)
+}
+
+// CatalogLineThresholdPurpose returns a localized message.
+func CatalogLineThresholdPurpose() string { return In(i18n.Locale()).CatalogLineThresholdPurpose() }
+
+// CatalogLineThresholdPurpose returns a localized message.
+func (msgs Messages) CatalogLineThresholdPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_line_threshold_purpose", nil)
+}
+
+// LineTitle5 returns a localized message.
+func LineTitle5() string { return In(i18n.Locale()).LineTitle5() }
+
+// LineTitle5 returns a localized message.
+func (msgs Messages) LineTitle5() string {
+	return Catalog.Format(msgs.locale, "lineTitle5", nil)
+}
+
+// LinePurpose5 returns a localized message.
+func LinePurpose5() string { return In(i18n.Locale()).LinePurpose5() }
+
+// LinePurpose5 returns a localized message.
+func (msgs Messages) LinePurpose5() string {
+	return Catalog.Format(msgs.locale, "linePurpose5", nil)
+}
+
+// CatalogLineLiveName returns a localized message.
+func CatalogLineLiveName() string { return In(i18n.Locale()).CatalogLineLiveName() }
+
+// CatalogLineLiveName returns a localized message.
+func (msgs Messages) CatalogLineLiveName() string {
+	return Catalog.Format(msgs.locale, "catalog_line_live_name", nil)
+}
+
+// CatalogLineLivePurpose returns a localized message.
+func CatalogLineLivePurpose() string { return In(i18n.Locale()).CatalogLineLivePurpose() }
+
+// CatalogLineLivePurpose returns a localized message.
+func (msgs Messages) CatalogLineLivePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_line_live_purpose", nil)
+}

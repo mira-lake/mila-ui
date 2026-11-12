@@ -181,5 +181,13 @@
   },
   "holdConfirmed": "Confirmed",
   "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel.",
-  "notificationClose": "Close notification"
+  "notificationClose": "Close notification",
+  "lineLoading": "Loading data…",
+  "lineInvalidRange": "The Y range must be finite and increasing.",
+  "lineEmpty": "No observations yet",
+  "lineMissing": "Missing",
+  "lineLegendHelp": "Hover to highlight; press to show or hide this series",
+  "lineInspectHelp": "Hover to inspect; Tab then arrows, Home/End; Esc clears",
+  "lineAllHidden": "All series are hidden. Use the legend to restore them.",
+  "lineAllMissing": "All observations in this range are missing."
 }

@@ -17,6 +17,7 @@ func (s *State) View(c *ui.Context) {
 	}
 	s.componentActivity(s.Mode == "" || s.Mode == "module")
 	s.advanceWorkingSimulation(c)
+	s.advanceLineSimulation(c)
 	if s.SettingsAppearance.Adopted && s.SettingsAppearance.Style != nil && s.Appearance != s.SettingsAppearance.Style {
 		s.AdoptAppearance(s.SettingsAppearance.Style)
 		if s.Workbench != nil {

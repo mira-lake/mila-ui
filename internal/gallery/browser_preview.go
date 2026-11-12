@@ -90,6 +90,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderDescriptions(c, index)
 		return
 	}
+	if index := lineChartIndex(e.ID); index >= 0 {
+		renderLineChart(c, index, &s.LineCharts.Previews[index], true)
+		return
+	}
 	if index := workingIndex(e.ID); index >= 0 {
 		renderWorkingBar(c, index, &s.WorkingBars.Previews[index])
 		return

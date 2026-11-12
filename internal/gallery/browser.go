@@ -874,6 +874,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Terminal()
 	case "日期与时间":
 		return icons.Calendar()
+	case "折线图":
+		return icons.ChartLine()
 	case "数据图表":
 		return icons.ChartColumn()
 	case "复选组合":
