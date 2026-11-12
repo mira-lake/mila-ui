@@ -173,7 +173,7 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 }
 
 func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
-	for _, index := range []int{9, 10} {
+	for _, index := range []int{9, 10, 11, 12} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + workingIDs[index])
@@ -188,7 +188,7 @@ func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
 			t.Fatal("particle phase and usage diverged")
 		}
 		tt.Advance(time.Second)
-		if index == 9 {
+		if workingHasReadings(index) {
 			if d.Tick != 1 {
 				t.Fatal("compact thinking state stopped host readings")
 			}

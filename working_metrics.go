@@ -164,11 +164,12 @@ type WorkingBarOptions struct {
 	MetricsOptions
 	Visible bool
 	Status  string
-	// AnimateActivity is true only for connected, active, genuinely working rounds.
+	// AnimateActivity permits decoration. Particle resting phases may rotate
+	// slowly; this permission does not advance host observations or task state.
 	AnimateActivity bool
 	Activity        WorkingActivityVariant
 	ReduceMotion    bool
-	// OrbPhase affects the two orb variants and does not infer the host status.
+	// OrbPhase affects the orb and particle variants and does not infer the host status.
 	OrbPhase WorkingOrbPhase
 }
 
@@ -187,7 +188,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		}
 		sweep := o.AnimateActivity && c.WindowActive() && !o.Snapshot.Terminal && !o.ReduceMotion && !c.Preferences().ReduceMotion
 		// Circular presentations concentrate motion inside their marker.
-		accentMotion := sweep && o.Activity != WorkingCodex && o.Activity != WorkingOrb && o.Activity != WorkingParticles
+		accentMotion := sweep && o.Activity != WorkingCodex && o.Activity != WorkingOrb && o.Activity != WorkingParticles && o.Activity != WorkingParticleRing
 		root.Padding(0, 9).Radius(8).Background(c.Theme().Surface).Border(1, c.Theme().Border)
 		if accentMotion {
 			color := Colors(c.Theme().Dark).Brand

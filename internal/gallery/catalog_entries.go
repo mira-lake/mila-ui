@@ -279,6 +279,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Working-09", "Static Orb Working Bar", workingBarCatalogEntry(8)),
 	catalogIdentity("Working-10", "Particle Orb Working Bar", workingBarCatalogEntry(9)),
 	catalogIdentity("Working-11", "Full-Size Particle Orb", workingBarCatalogEntry(10)),
+	catalogIdentity("Working-12", "Particle Ring Working Bar", workingBarCatalogEntry(11)),
+	catalogIdentity("Working-13", "Full-Size Particle Ring", workingBarCatalogEntry(12)),
 	catalogIdentity("Descriptions-01", "Basic Descriptions", descriptionsCatalogEntry(0)),
 	catalogIdentity("Descriptions-02", "Compact Descriptions", descriptionsCatalogEntry(1)),
 	catalogIdentity("Descriptions-03", "Bordered Descriptions", descriptionsCatalogEntry(2)),

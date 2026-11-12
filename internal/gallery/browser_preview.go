@@ -91,9 +91,14 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	}
 	if index := workingIndex(e.ID); index >= 0 {
-		if index == 10 {
+		if index == 10 || index == 12 {
 			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-				mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: 72, Phase: mila.OrbResting})
+				opts := mila.ParticleOrbOptions{Size: 72, Phase: mila.OrbResting}
+				if index == 12 {
+					mila.ParticleRing(c, opts)
+				} else {
+					mila.ParticleOrb(c, opts)
+				}
 			})
 			return
 		}

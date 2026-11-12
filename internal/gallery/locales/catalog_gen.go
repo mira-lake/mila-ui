@@ -10099,3 +10099,51 @@ func WorkingParticleContract() string { return In(i18n.Locale()).WorkingParticle
 func (msgs Messages) WorkingParticleContract() string {
 	return Catalog.Format(msgs.locale, "workingParticleContract", nil)
 }
+
+// WorkingTitle11 returns a localized message.
+func WorkingTitle11() string { return In(i18n.Locale()).WorkingTitle11() }
+
+// WorkingTitle11 returns a localized message.
+func (msgs Messages) WorkingTitle11() string {
+	return Catalog.Format(msgs.locale, "workingTitle11", nil)
+}
+
+// WorkingPurpose11 returns a localized message.
+func WorkingPurpose11() string { return In(i18n.Locale()).WorkingPurpose11() }
+
+// WorkingPurpose11 returns a localized message.
+func (msgs Messages) WorkingPurpose11() string {
+	return Catalog.Format(msgs.locale, "workingPurpose11", nil)
+}
+
+// WorkingDescription11 returns a localized message.
+func WorkingDescription11() string { return In(i18n.Locale()).WorkingDescription11() }
+
+// WorkingDescription11 returns a localized message.
+func (msgs Messages) WorkingDescription11() string {
+	return Catalog.Format(msgs.locale, "workingDescription11", nil)
+}
+
+// WorkingTitle12 returns a localized message.
+func WorkingTitle12() string { return In(i18n.Locale()).WorkingTitle12() }
+
+// WorkingTitle12 returns a localized message.
+func (msgs Messages) WorkingTitle12() string {
+	return Catalog.Format(msgs.locale, "workingTitle12", nil)
+}
+
+// WorkingPurpose12 returns a localized message.
+func WorkingPurpose12() string { return In(i18n.Locale()).WorkingPurpose12() }
+
+// WorkingPurpose12 returns a localized message.
+func (msgs Messages) WorkingPurpose12() string {
+	return Catalog.Format(msgs.locale, "workingPurpose12", nil)
+}
+
+// WorkingDescription12 returns a localized message.
+func WorkingDescription12() string { return In(i18n.Locale()).WorkingDescription12() }
+
+// WorkingDescription12 returns a localized message.
+func (msgs Messages) WorkingDescription12() string {
+	return Catalog.Format(msgs.locale, "workingDescription12", nil)
+}

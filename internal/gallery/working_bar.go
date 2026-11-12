@@ -10,12 +10,14 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
-var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "working-orb-static", "working-particles", "particle-orb"}
-var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini", "mila.WorkingCodex", "mila.WorkingCodex", "mila.WorkingRaster", "mila.WorkingOrb", "mila.WorkingOrb", "mila.WorkingParticles", "mila.WorkingParticles"}
+var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "working-orb-static", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
+var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini", "mila.WorkingCodex", "mila.WorkingCodex", "mila.WorkingRaster", "mila.WorkingOrb", "mila.WorkingOrb", "mila.WorkingParticles", "mila.WorkingParticles", "mila.WorkingParticleRing", "mila.WorkingParticleRing"}
 var workingMetricIDs = []string{"round", "model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
 
-func workingIndex(id string) int           { return slices.Index(workingIDs, id) }
-func workingHasReadings(index int) bool    { return index == 4 || index == 5 || index == 7 || index == 9 }
+func workingIndex(id string) int { return slices.Index(workingIDs, id) }
+func workingHasReadings(index int) bool {
+	return index == 4 || index == 5 || index == 7 || index == 9 || index == 11
+}
 func workCopy(language, key string) string { return galleryText(language, "working"+key) }
 
 type workingCodeKey struct {
@@ -37,11 +39,11 @@ type workingBarDemo struct {
 	code                                   exampleCodeCache[workingCodeKey]
 }
 
-type workingBarFamily struct{ Forms, Previews, Modules [11]workingBarDemo }
+type workingBarFamily struct{ Forms, Previews, Modules [13]workingBarDemo }
 
 func newWorkingBarFamily() workingBarFamily {
 	var f workingBarFamily
-	for _, i := range []int{4, 5, 7, 9} {
+	for _, i := range []int{4, 5, 7, 9, 11} {
 		f.Forms[i].Live, f.Modules[i].Live = true, true
 	}
 	f.Forms[8].Mode, f.Modules[8].Mode, f.Previews[8].Mode = 2, 2, 2
@@ -133,7 +135,10 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 		variant, phase, active = mila.WorkingOrb, mila.WorkingOrbPhase(mode), mode < 2
 		status = workCopy(language, []string{"Running", "Thinking", "Resting", "Paused"}[mode])
 		if index >= 9 {
-			variant = mila.WorkingParticles
+			variant, active = mila.WorkingParticles, mode != 3
+			if index >= 11 {
+				variant = mila.WorkingParticleRing
+			}
 		}
 	}
 	var ids []string
@@ -151,11 +156,16 @@ func (d *workingBarDemo) orbMode(index int) int {
 }
 
 func renderWorkingBar(c *ui.Context, index int, d *workingBarDemo) {
-	if index == 10 {
+	if index == 10 || index == 12 {
 		o := d.options(index, c.Locale())
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Padding(16, 0).Children(func() {
 			c.Key("particle-orb")
-			mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: 144, Phase: o.OrbPhase, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion})
+			opts := mila.ParticleOrbOptions{Size: 144, Phase: o.OrbPhase, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion}
+			if index == 12 {
+				mila.ParticleRing(c, opts)
+			} else {
+				mila.ParticleOrb(c, opts)
+			}
 			ui.Text(c, o.Status).FontSize(mila.FontBody).FontWeight(500).TextColor(mila.Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
 		})
 		return
@@ -171,9 +181,13 @@ func (d *workingBarDemo) source(index int, language string) string {
 		seed := workingBarDemo{Paused: d.Paused, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
 		o := seed.options(index, language)
 		variant := workingVariants[index]
-		if index == 10 {
+		if index == 10 || index == 12 {
 			phase := []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[d.orbMode(index)]
-			return fmt.Sprintf("ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Padding(16, 0).Children(func() {\n    mila.ParticleOrb(c, mila.ParticleOrbOptions{\n        Size: 144, Phase: mila.%s, Active: %t, ReduceMotion: %t,\n    })\n    ui.Text(c, %q).FontSize(mila.FontBody).FontWeight(500).TextColor(mila.Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)\n})", phase, o.AnimateActivity, o.ReduceMotion, o.Status)
+			name := "ParticleOrb"
+			if index == 12 {
+				name = "ParticleRing"
+			}
+			return fmt.Sprintf("ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(14).Padding(16, 0).Children(func() {\n    mila.%s(c, mila.%sOptions{\n        Size: 144, Phase: mila.%s, Active: %t, ReduceMotion: %t,\n    })\n    ui.Text(c, %q).FontSize(mila.FontBody).FontWeight(500).TextColor(mila.Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)\n})", name, name, phase, o.AnimateActivity, o.ReduceMotion, o.Status)
 		}
 		var source strings.Builder
 		if workingHasReadings(index) {
@@ -266,7 +280,7 @@ func (s *State) workingBarSections(index int) []documentSection {
 		}},
 		{ID: "contract", Title: workCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
 			key := "Contract"
-			if index == 10 {
+			if index == 10 || index == 12 {
 				key = "ParticleContract"
 			}
 			ui.Text(c, workCopy(c.Locale(), key)).FontSize(mila.FontBody).LineHeight(1.7)
@@ -280,8 +294,11 @@ func workingBarCatalogEntry(index int) CatalogEntry {
 		page = 215 + index
 	}
 	doc := "docs/working-bar.md"
-	if index == 10 {
+	if index == 10 || index == 12 {
 		doc = "docs/particle-orb.md"
+		if index == 12 {
+			doc = "docs/particle-ring.md"
+		}
 	}
 	return CatalogEntry{Index: page, ID: workingIDs[index], Name: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), ShortName: workCopy("zh-Hans", "Title"+fmt.Sprint(index)), Purpose: workCopy("zh-Hans", "Purpose"+fmt.Sprint(index)), NavigationGroup: "场景组合", NavigationModule: "工作状态条", Category: "Mila 专用组合", Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {

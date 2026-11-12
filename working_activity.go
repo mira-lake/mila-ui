@@ -26,15 +26,17 @@ const (
 	WorkingOrb
 	// WorkingParticles is the sparse point-cloud alternative for compact bars.
 	WorkingParticles
+	// WorkingParticleRing retains the orbit as a separate circular presentation.
+	WorkingParticleRing
 )
 
-// WorkingActivityOptions supplies the host's actual activity and visual choice.
+// WorkingActivityOptions supplies motion permission, phase and visual choice.
 // Inactive, unfocused and reduced-motion instances retain a static marker.
 type WorkingActivityOptions struct {
 	Variant      WorkingActivityVariant
 	Active       bool
 	ReduceMotion bool
-	// OrbPhase affects the two orb variants; Active independently gates motion.
+	// OrbPhase affects the orb and particle variants; Active independently gates motion.
 	OrbPhase WorkingOrbPhase
 }
 
@@ -44,8 +46,12 @@ type WorkingActivityOptions struct {
 // no timer, view rebuild, task execution or progress measurement is started.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	active := o.Active && c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
-	if o.Variant == WorkingParticles {
-		return ParticleOrb(c, ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: active, ReduceMotion: o.ReduceMotion})
+	if o.Variant == WorkingParticles || o.Variant == WorkingParticleRing {
+		opts := ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: active, ReduceMotion: o.ReduceMotion}
+		if o.Variant == WorkingParticleRing {
+			return ParticleRing(c, opts)
+		}
+		return ParticleOrb(c, opts)
 	}
 	color := Colors(c.Theme().Dark).Brand
 	if o.Variant == WorkingCodex {
