@@ -111,6 +111,9 @@ func TestFileTreeCatalogRenameUndoSurvivesDetailVisit(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
+	if s.FileTrees.Previews[7] != nil {
+		t.Fatal("hidden catalog initialized an unvisited large file tree")
+	}
 	s.RestoreBrowserLocation("#components?q=FileTree-06")
 	tt.Frame()
 	if !tt.HasText("名称") {
