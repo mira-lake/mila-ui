@@ -78,14 +78,15 @@ func usageParts(o UsageMeterOptions) ([]CompositionPart, float64, bool) {
 // Overage uses a total-sized track and a visible limit marker, preserving amounts
 // above 100%. Invalid breakdowns fall back to the total with an explicit notice.
 func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
-	valid := !o.Unknown && usageValid(o.Used, o.Limit)
-	return ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceControl).Children(func() {
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceControl)
+	state := ui.Local(root, "usage-inspection", func() usageInspection { return usageInspection{} })
+	return root.Children(func() {
 		if o.Label != "" {
 			ui.Text(c, o.Label).FontWeight(500).MinWidth(0)
 		}
-		if !valid {
+		if o.Unknown || !usageValid(o.Used, o.Limit) {
 			ui.Text(c, componentText(c, "usageUnknown", nil)).TextColor(c.Theme().TextMuted)
-			ui.Box(c).FillWidth().Height(8).Radius(4).Background(c.Theme().Border)
+			ui.Box(c).FillWidth().Height(usageTrackHeight).Radius(usageTrackHeight / 2).Background(c.Theme().Border)
 			return
 		}
 		ratio := o.Used / o.Limit
@@ -102,45 +103,56 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			status = componentText(c, "usageNear", nil)
 			tone = c.Theme().Warning
 		}
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(SpaceInline).Children(func() {
-			ui.Text(c, fmt.Sprintf("%.1f%%", ratio*100)).FontSize(FontSection).FontWeight(600).FontFeatures("tnum")
-			ui.Text(c, componentText(c, "usageUsed", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
-			ui.Text(c, usageNumber(o.Used)+" / "+usageQuantity(o.Limit, o.Unit)).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
-		})
 		parts, sum, comparable := usageParts(o)
-		if len(o.Segments) == 0 || !comparable {
-			parts = []CompositionPart{{Amount: o.Used, Color: c.Theme().Accent}}
-		}
 		denominator := math.Max(o.Limit, o.Used)
 		if comparable {
-			// Absorb only the accepted floating-point sum tolerance.
 			denominator = math.Max(denominator, sum)
 		}
-		track := CompositionTrack(c, denominator, parts, componentText(c, "usageUnknown", nil))
+		items := usageTrackItems(c, o, parts, comparable)
+		state.reconcile(items)
+		c.OnShortcut(0, ui.KeyEscape, func() { state.hasPinned = false; state.suppressFocus = true })
+		// Build the headline slot first, then fill it after native hover/focus queries.
+		// These elements remain local to this build; no UI value enters retained state.
+		headline := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(SpaceInline)
+		hovered, focused := -1, -1
+		track, cells := usageTrack(c, items, denominator, o, state, &hovered, &focused)
 		track.Role(ui.RoleMeter).Range(0, denominator, o.Used).Label(o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status)
-		if ratio > 1 {
-			// Draw on the track itself; the marker does not participate in flex layout.
-			ink := c.Theme().Text
-			share := float32(o.Limit / denominator)
-			track.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Fill(ui.Rect{X: r.X + r.W*share - 1, Y: r.Y, W: 2, H: r.H}, ink, 0) })
-		}
 		ui.Text(c, status).FontSize(FontCaption).TextColor(tone).Role(ui.RoleStatus)
 		if len(o.Segments) > 0 && !comparable {
 			ui.Text(c, componentText(c, "usageMismatch", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
 		}
-		if !o.Compact {
-			for i, segment := range o.Segments {
-				c.Key(segment.ID)
-				color := segment.Color
-				if color == ui.Transparent {
-					color = UsageColor(i)
+		var legends, backgrounds []ui.Element
+		if !o.Compact && len(o.Segments) > 0 {
+			if comparable {
+				legends, backgrounds = usageInteractiveLegend(c, items, o, state, &hovered, &focused)
+			} else {
+				// Invalid estimates stay readable; they cannot select fabricated geometry.
+				for i, segment := range o.Segments {
+					c.Key(segment.ID)
+					value := componentText(c, "usageUnknown", nil)
+					if contextFinite(segment.Value) && segment.Value >= 0 {
+						value = usageQuantity(segment.Value, o.Unit)
+					}
+					color := segment.Color
+					if color == ui.Transparent {
+						color = UsageColor(i)
+					}
+					usageLegend(c, segment.Label, value, color)
 				}
-				value := componentText(c, "usageUnknown", nil)
-				if contextFinite(segment.Value) && segment.Value >= 0 {
-					value = usageQuantity(segment.Value, o.Unit)
-				}
-				usageLegend(c, segment.Label, value, color)
 			}
+		}
+		active := state.active(items, hovered, focused)
+		usageInspectionHeadline(c, headline, o, items, active, state)
+		for i, cell := range cells {
+			usageHighlight(cell, active >= 0 && i != active)
+		}
+		for i, legend := range legends {
+			usageHighlight(legend, active >= 0 && i != active)
+			fade := float32(1)
+			if i == active {
+				fade = 0
+			}
+			backgrounds[i].AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
 		}
 	})
 }

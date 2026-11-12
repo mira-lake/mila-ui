@@ -3977,7 +3977,7 @@
   "usageUnknownName": "未知与已知用量",
   "usageContextName": "上下文分类用量",
   "usageBasicDescription": "展示已使用比例、用量与剩余额度，适合存储、席位与 API 配额。",
-  "usageSegmentedDescription": "用稳定颜色区分各类占用，分段与图例共享同一份数据。",
+  "usageSegmentedDescription": "分段间保留细缝；移入条段或图例查看分类，点击固定，Escape 解除。",
   "usageCompactDescription": "适合侧栏与小卡片；隐藏分类图例，保留总量、额度和余量。",
   "usageNearDescription": "达到九成时提示接近上限，保留分类颜色的原意。",
   "usageOverDescription": "超过 100% 仍显示真实百分比；竖线标记额度位置。",
@@ -3999,6 +3999,6 @@
   "usageKnown": "提供已知用量",
   "usageAdd": "模拟增加用量",
   "usageContractTitle": "容量与统计口径",
-  "usageContract": "容量用量不代表任务进度。额度必须为正，未知与零分开；分类必须同单位、互不重叠。普通分类合计应等于总用量，失配时回退总量条并说明；上下文分类粗估单独对窗口作图，不按实际总占用拉伸。折叠只改变展示，更新与业务接入由宿主负责。",
+  "usageContract": "容量用量不代表任务进度。额度必须为正，未知与零分开；分类必须同单位、互不重叠。普通分类合计应等于总用量，失配时回退总量条并说明；上下文分类粗估单独对窗口作图，不按实际总占用拉伸。折叠只改变展示，更新与业务接入由宿主负责。 图例只预览分类，不更改用量。方向键及 Home／End 移动，点击或 Space／Enter 固定分类，Escape 解除预览；减少动态效果沿系统设置。",
   "navUsageMeter": "用量条"
 }

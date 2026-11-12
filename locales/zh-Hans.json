@@ -301,5 +301,28 @@
         "type": "String"
       }
     }
+  },
+  "usageFree": "剩余额度",
+  "usageTotalCaption": "额度 {limit} · {percent} 已使用",
+  "usageCategoryCaption": "{label} · 占额度 {percent}",
+  "@usageTotalCaption": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageCategoryCaption": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
   }
 }

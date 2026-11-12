@@ -207,5 +207,28 @@
         "type": "String"
       }
     }
+  },
+  "usageFree": "Free",
+  "usageTotalCaption": "of {limit} · {percent} used",
+  "usageCategoryCaption": "{label} · {percent} of allowance",
+  "@usageTotalCaption": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageCategoryCaption": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
   }
 }
