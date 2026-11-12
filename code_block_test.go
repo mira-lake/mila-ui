@@ -284,3 +284,19 @@ func TestCodeBlockExplicitRevealAfterSnapshot(t *testing.T) {
 		t.Fatal("snapshot restoration overrode explicit selection")
 	}
 }
+
+func TestCodeBlockFindUsesNativeQueryPolicy(t *testing.T) {
+	var s CodeBlockState
+	source := "const a = 1;\nreturn a;\n"
+	tt := ui.NewTester(func(c *ui.Context) { CodeBlock(c, &s, source, CodeBlockOptions{Controls: true, Height: 180}) }, 400, 260)
+	s.Select(0, len(source))
+	tt.Frame()
+	tt.Click("查找代码")
+	if count, _ := s.view.FindMatches(); count != 0 {
+		t.Fatal("multiline selection was copied into a single-line find query")
+	}
+	tt.Type("return")
+	if count, _ := s.view.FindMatches(); count != 1 {
+		t.Fatal("native find query did not take focus")
+	}
+}

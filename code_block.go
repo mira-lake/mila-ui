@@ -125,8 +125,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) {
 			}
 			if o.Controls {
 				button("find", componentText(c, "codeBlockFind", nil), icons.Search(), false, func() {
-					s.view.Find(s.view.SelectedText())
-					s.focusFind = true
+					s.view.Run(editor.Find)
 				})
 				button("wrap", componentText(c, "codeBlockWrap", nil), icons.WrapText(), s.Wrap, func() { s.Wrap = !s.Wrap })
 				button("numbers", componentText(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers, func() { s.LineNumbers = !s.LineNumbers })
@@ -156,17 +155,13 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) {
 }
 
 // Keep native find bindings and state; only its layout and shared faces adapt.
-func (s *CodeBlockState) findBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+func codeBlockFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	t := c.Theme()
 	bar.Column().Left(6).Right(6).MinWidth(0).MaxWidth(500).Padding(6).Gap(4).
 		Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
 	bar.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			input := f.QueryInput(StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(13).Padding(0, 6).Grow(1).MinWidth(0)).Label(componentText(c, "codeBlockQuery", nil))
-			if s.focusFind {
-				input.Focus().SetTextSelection(0, len([]rune(*f.Query())))
-				s.focusFind = false
-			}
+			f.QueryInput(StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(13).Padding(0, 6).Grow(1).MinWidth(0)).Label(componentText(c, "codeBlockQuery", nil))
 			IconButton(c.Key("close"), componentText(c, "codeBlockCloseFind", nil), icons.X(), ButtonStyle{Variant: Quiet, Size: Small}).Size(24, 24).KeepFocus().OnClick(f.Close)
 		})
 		ui.Row(c).FillWidth().MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {

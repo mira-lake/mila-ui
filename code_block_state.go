@@ -29,7 +29,6 @@ type CodeBlockState struct {
 	highlightColor               ui.Color
 	readingScroll                float64
 	restoreReadingScroll         bool
-	focusFind                    bool
 }
 
 // SetSource replaces the snapshot for this same reading object. It keeps raw
@@ -64,7 +63,7 @@ func (s *CodeBlockState) SetSource(source string) {
 			NoFolding: true, NoActiveLine: true, NoIndentGuides: true,
 			NoScrollPastEnd: true, KeepScrollbars: true, Whitespace: editor.WhitespaceNone,
 			Font: ui.Font{Family: "monospace", Size: 13}, LineHeight: 1.5,
-			RenderFindBar: s.findBar}
+			RenderFindBar: codeBlockFindBar}
 	} else {
 		s.view.Buffer.Reset(source)
 	}
