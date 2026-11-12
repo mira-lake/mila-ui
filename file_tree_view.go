@@ -385,16 +385,9 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 			ui.Icon(c, icons.Lock()).Size(12, 12).Label(fileTreeText(c, "ReadOnly"))
 		}
 		if n.Status != "" {
-			tone := BadgeNeutral
-			switch n.StatusTone {
-			case FileTreeStatusSuccess:
-				tone = BadgeSuccess
-			case FileTreeStatusWarning:
-				tone = BadgeWarning
-			case FileTreeStatusDanger:
-				tone = BadgeDanger
-			}
-			Badge(c, BadgeOptions{Text: n.Status, Tone: tone, Size: BadgeSmall}).Tooltip(n.StatusLabel).Label(n.StatusLabel)
+			ui.Text(c, n.Status).Font("monospace").FontSize(FontCaption).FontWeight(500).
+				TextColor(fileTreeTone(t, n.StatusTone)).MinWidth(16).TextAlign(ui.Center).
+				SingleLine().Shrink(0).Tooltip(n.StatusLabel).Label(n.StatusLabel)
 		}
 	})
 	if docked {
