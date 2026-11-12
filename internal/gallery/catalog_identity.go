@@ -14,6 +14,7 @@ func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
 }
 
 var navigationEnglishNames = map[string]string{
+	"分段选择器":        "Segmented",
 	"单选卡片":         "Radio Cards",
 	"外观设置":         "Appearance Settings",
 	"基础控件":         "Foundation",

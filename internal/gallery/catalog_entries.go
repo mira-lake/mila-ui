@@ -275,4 +275,11 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("RadioCards-05", "Preview Radio Cards", radioCardCatalogEntry(4)),
 	catalogIdentity("RadioCards-06", "Unavailable Radio Cards", radioCardCatalogEntry(5)),
 	catalogIdentity("AppearanceCards-01", "Appearance Cards", radioCardCatalogEntry(6)),
+	catalogIdentity("Segmented-01", "Text Segmented", segmentedCatalogEntry(0)),
+	catalogIdentity("Segmented-02", "Icon and Text Segmented", segmentedCatalogEntry(1)),
+	catalogIdentity("Segmented-03", "Icon Only Segmented", segmentedCatalogEntry(2)),
+	catalogIdentity("Segmented-04", "Block Segmented", segmentedCatalogEntry(3)),
+	catalogIdentity("Segmented-05", "Segmented Sizes", segmentedCatalogEntry(4)),
+	catalogIdentity("Segmented-06", "Round Segmented", segmentedCatalogEntry(5)),
+	catalogIdentity("Segmented-07", "Vertical Segmented", segmentedCatalogEntry(6)),
 }
