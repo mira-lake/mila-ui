@@ -7,6 +7,7 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestIntegratedWReadingOriginalScrollAndLatest(t *testing.T) {
@@ -139,6 +140,8 @@ func TestGalleryWorkingConsumesActiveAndStopFacts(t *testing.T) {
 	}
 	s.WorkingMetrics.Disconnected = true
 	tt.Frame()
+	// The active-to-quiet face finishes its finite 300ms color transition.
+	tt.Advance(350 * time.Millisecond)
 	if tt.FramePending() {
 		t.Fatal("disconnected Working still animates")
 	}

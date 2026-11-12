@@ -296,7 +296,7 @@ func (d *WorkbenchScenesDemo) statistics(c *ui.Context, s *workbenchSession) {
 			}})
 		})
 	}
-	mila.WorkingBar(c, mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Slot: p.Working.Ref, Snapshot: p.Working, IDs: p.Profiles[0].IDs()}, Visible: true, Status: "运行中", AnimateActivity: d.Visible && !d.Home && !d.ToolClosed && d.Tool == "statistics" && !d.Reading.ReduceMotion})
+	mila.WorkingBar(c, mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Slot: p.Working.Ref, Snapshot: p.Working, IDs: p.Profiles[0].IDs()}, Visible: true, Status: "运行中", AnimateActivity: d.Visible && !d.Home && !d.ToolClosed && d.Tool == "statistics", ReduceMotion: d.Reading.ReduceMotion})
 	mila.RoundMetrics(c, mila.MetricsOptions{Slot: p.Round.Ref, Snapshot: p.Round, IDs: p.Profiles[1].IDs()})
 	mila.SessionStatistics(c, mila.SessionStatisticsOptions{Slot: p.Session.Ref, State: p.SessionState, Snapshot: p.Session, IDs: p.Profiles[2].IDs()})
 }

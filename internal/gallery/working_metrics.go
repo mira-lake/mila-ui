@@ -86,7 +86,7 @@ func (s *State) workingMetrics(c *ui.Context) {
 	}
 	ui.Text(c, "当前轮 "+current.Ref.Round+" · 下次预选 "+d.Next).FontSize(mila.FontCaption)
 	c.Key("current-working")
-	mila.WorkingBar(c, mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: current, Slot: current.Ref, IDs: ids, Scroll: &d.Scroll[d.Current], Settings: settings}, Visible: !d.Stopped, Status: status, AnimateActivity: !d.Stopped && !d.Disconnected && !d.Reduced})
+	mila.WorkingBar(c, mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: current, Slot: current.Ref, IDs: ids, Scroll: &d.Scroll[d.Current], Settings: settings}, Visible: !d.Stopped, Status: status, AnimateActivity: !d.Stopped && !d.Disconnected, ReduceMotion: d.Reduced})
 	mila.ActionGroup(c).Children(func() {
 		for _, label := range []string{"步骤", "目标", "侧聊"} {
 			action(c, "metrics-host-"+label, label, mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet}, func() { d.Last = "调用方入口 · " + label })
