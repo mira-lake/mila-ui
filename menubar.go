@@ -9,10 +9,11 @@ import (
 // MenuBarMenu is a named top-level menu. IDs are stable and unique in the bar;
 // Groups use the same entries, icons, checks and submenus as DropdownMenu.
 type MenuBarMenu struct {
-	ID, Label string
-	Icon      *ui.SVG
-	Disabled  bool
-	Groups    []MenuGroup
+	ID, Label        string
+	Icon             *ui.SVG
+	IconBadge, Badge *BadgeOptions
+	Disabled         bool
+	Groups           []MenuGroup
 }
 
 // MenuBarOptions describes an in-window application menu bar. Width/MaxHeight
@@ -48,13 +49,70 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 				opened[i] = !o.Disabled && !menu.Disabled && menu.ID == previous
 				parts[i] = ui.MenuBase(c, &opened[i])
 				trigger := parts[i].Trigger
-				StyleButton(c, trigger, ButtonStyle{Variant: Quiet, Size: Small, Disabled: o.Disabled || menu.Disabled, ReduceMotion: true}).
+				trigDisabled := o.Disabled || menu.Disabled
+				StyleButton(c, trigger, ButtonStyle{Variant: Quiet, Size: Small, Disabled: trigDisabled, ReduceMotion: true}).
 					Role(ui.RoleMenuItem).Label(menu.Label).Gap(SpaceInline)
+				var trigSummaries []string
+				if menu.IconBadge != nil {
+					if s := badgeAccessibleSummary(c, *menu.IconBadge); s != "" {
+						trigSummaries = append(trigSummaries, s)
+					}
+				}
+				if menu.Badge != nil {
+					if s := badgeAccessibleSummary(c, *menu.Badge); s != "" && (len(trigSummaries) == 0 || trigSummaries[0] != s) {
+						trigSummaries = append(trigSummaries, s)
+					}
+				}
+				if len(trigSummaries) > 0 {
+					desc := trigSummaries[0]
+					if len(trigSummaries) > 1 {
+						desc += " · " + trigSummaries[1]
+					}
+					trigger.Description(desc)
+				}
+				cutout := c.Theme().Background
+				if opened[i] {
+					cutout = c.Theme().SurfacePressed
+				} else if trigger.Hovered() && !trigDisabled {
+					cutout = c.Theme().SurfaceHover
+				}
 				trigger.Children(func() {
 					if menu.Icon != nil {
-						ui.Icon(c, menu.Icon).Size(IconSmall, IconSmall)
+						if menu.IconBadge != nil {
+							bo := *menu.IconBadge
+							bo.Size = BadgeSmall
+							bo.Decorative = true
+							bo.Disabled = bo.Disabled || trigDisabled
+							if bo.CutoutColor.A == 0 && !bo.NoCutout {
+								bo.CutoutColor = cutout
+							}
+							c.Key("icon-badge")
+							BadgeBox(c, bo, func() {
+								ui.Icon(c, menu.Icon).Size(IconSmall, IconSmall).AccessHidden(true)
+							})
+						} else {
+							ui.Icon(c, menu.Icon).Size(IconSmall, IconSmall)
+						}
 					}
 					ui.Text(c, menu.Label)
+					if menu.Icon == nil && menu.IconBadge != nil {
+						bo := *menu.IconBadge
+						bo.Size = BadgeSmall
+						bo.Decorative = true
+						bo.NoCutout = true
+						bo.Disabled = bo.Disabled || trigDisabled
+						c.Key("icon-badge-fallback")
+						Badge(c, bo)
+					}
+					if menu.Badge != nil {
+						bo := *menu.Badge
+						bo.Size = BadgeSmall
+						bo.Decorative = true
+						bo.NoCutout = true
+						bo.Disabled = bo.Disabled || trigDisabled
+						c.Key("badge")
+						Badge(c, bo)
+					}
 				})
 				if trigger.IsDisabled() {
 					opened[i] = false

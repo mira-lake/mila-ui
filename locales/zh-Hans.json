@@ -236,5 +236,41 @@
         "type": "String"
       }
     }
+  },
+  "badgeUnread": "有未读提醒",
+  "@badgeUnread": {
+    "description": "Accessible fallback description for a dot badge when no explicit label is supplied."
+  },
+  "presenceOnline": "在线",
+  "@presenceOnline": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceOffline": "离线",
+  "@presenceOffline": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceBusy": "繁忙",
+  "@presenceBusy": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceDegraded": "状态降级",
+  "@presenceDegraded": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceError": "连接异常",
+  "@presenceError": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceAccessible": "{name}，{status}",
+  "@presenceAccessible": {
+    "description": "Accessible label combining an entity or node name with its presence state.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
   }
 }

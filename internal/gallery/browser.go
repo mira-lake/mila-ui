@@ -521,6 +521,8 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 						child.Icon = icons.Link()
 					case "标签":
 						child.Icon = icons.Tag()
+					case "徽标":
+						child.Icon = icons.Badge()
 					case "菜单":
 						child.Icon = icons.Menu()
 					case "菜单栏":

@@ -7569,3 +7569,731 @@ func TagOptReduceMotion() string { return In(i18n.Locale()).TagOptReduceMotion()
 func (msgs Messages) TagOptReduceMotion() string {
 	return Catalog.Format(msgs.locale, "tagOptReduceMotion", nil)
 }
+
+// NavBadge returns a localized message.
+func NavBadge() string { return In(i18n.Locale()).NavBadge() }
+
+// NavBadge returns a localized message.
+func (msgs Messages) NavBadge() string {
+	return Catalog.Format(msgs.locale, "navBadge", nil)
+}
+
+// CatalogBadgeBasicName returns a localized message.
+func CatalogBadgeBasicName() string { return In(i18n.Locale()).CatalogBadgeBasicName() }
+
+// CatalogBadgeBasicName returns a localized message.
+func (msgs Messages) CatalogBadgeBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_basic_name", nil)
+}
+
+// CatalogBadgeBasicPurpose returns a localized message.
+func CatalogBadgeBasicPurpose() string { return In(i18n.Locale()).CatalogBadgeBasicPurpose() }
+
+// CatalogBadgeBasicPurpose returns a localized message.
+func (msgs Messages) CatalogBadgeBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_basic_purpose", nil)
+}
+
+// CatalogBadgeDotName returns a localized message.
+func CatalogBadgeDotName() string { return In(i18n.Locale()).CatalogBadgeDotName() }
+
+// CatalogBadgeDotName returns a localized message.
+func (msgs Messages) CatalogBadgeDotName() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_dot_name", nil)
+}
+
+// CatalogBadgeDotPurpose returns a localized message.
+func CatalogBadgeDotPurpose() string { return In(i18n.Locale()).CatalogBadgeDotPurpose() }
+
+// CatalogBadgeDotPurpose returns a localized message.
+func (msgs Messages) CatalogBadgeDotPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_dot_purpose", nil)
+}
+
+// CatalogBadgeVisibilityName returns a localized message.
+func CatalogBadgeVisibilityName() string { return In(i18n.Locale()).CatalogBadgeVisibilityName() }
+
+// CatalogBadgeVisibilityName returns a localized message.
+func (msgs Messages) CatalogBadgeVisibilityName() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_visibility_name", nil)
+}
+
+// CatalogBadgeVisibilityPurpose returns a localized message.
+func CatalogBadgeVisibilityPurpose() string { return In(i18n.Locale()).CatalogBadgeVisibilityPurpose() }
+
+// CatalogBadgeVisibilityPurpose returns a localized message.
+func (msgs Messages) CatalogBadgeVisibilityPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_visibility_purpose", nil)
+}
+
+// CatalogBadgeColorName returns a localized message.
+func CatalogBadgeColorName() string { return In(i18n.Locale()).CatalogBadgeColorName() }
+
+// CatalogBadgeColorName returns a localized message.
+func (msgs Messages) CatalogBadgeColorName() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_color_name", nil)
+}
+
+// CatalogBadgeColorPurpose returns a localized message.
+func CatalogBadgeColorPurpose() string { return In(i18n.Locale()).CatalogBadgeColorPurpose() }
+
+// CatalogBadgeColorPurpose returns a localized message.
+func (msgs Messages) CatalogBadgeColorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_color_purpose", nil)
+}
+
+// CatalogBadgePresenceName returns a localized message.
+func CatalogBadgePresenceName() string { return In(i18n.Locale()).CatalogBadgePresenceName() }
+
+// CatalogBadgePresenceName returns a localized message.
+func (msgs Messages) CatalogBadgePresenceName() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_presence_name", nil)
+}
+
+// CatalogBadgePresencePurpose returns a localized message.
+func CatalogBadgePresencePurpose() string { return In(i18n.Locale()).CatalogBadgePresencePurpose() }
+
+// CatalogBadgePresencePurpose returns a localized message.
+func (msgs Messages) CatalogBadgePresencePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_presence_purpose", nil)
+}
+
+// CatalogBadgeNavigationName returns a localized message.
+func CatalogBadgeNavigationName() string { return In(i18n.Locale()).CatalogBadgeNavigationName() }
+
+// CatalogBadgeNavigationName returns a localized message.
+func (msgs Messages) CatalogBadgeNavigationName() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_navigation_name", nil)
+}
+
+// CatalogBadgeNavigationPurpose returns a localized message.
+func CatalogBadgeNavigationPurpose() string { return In(i18n.Locale()).CatalogBadgeNavigationPurpose() }
+
+// CatalogBadgeNavigationPurpose returns a localized message.
+func (msgs Messages) CatalogBadgeNavigationPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_badge_navigation_purpose", nil)
+}
+
+// BadgeUsage returns a localized message.
+func BadgeUsage() string { return In(i18n.Locale()).BadgeUsage() }
+
+// BadgeUsage returns a localized message.
+func (msgs Messages) BadgeUsage() string {
+	return Catalog.Format(msgs.locale, "badgeUsage", nil)
+}
+
+// BadgeContractTitle returns a localized message.
+func BadgeContractTitle() string { return In(i18n.Locale()).BadgeContractTitle() }
+
+// BadgeContractTitle returns a localized message.
+func (msgs Messages) BadgeContractTitle() string {
+	return Catalog.Format(msgs.locale, "badgeContractTitle", nil)
+}
+
+// BadgeContract returns a localized message.
+func BadgeContract() string { return In(i18n.Locale()).BadgeContract() }
+
+// BadgeContract returns a localized message.
+func (msgs Messages) BadgeContract() string {
+	return Catalog.Format(msgs.locale, "badgeContract", nil)
+}
+
+// BadgeCornerHeading returns a localized message.
+func BadgeCornerHeading() string { return In(i18n.Locale()).BadgeCornerHeading() }
+
+// BadgeCornerHeading returns a localized message.
+func (msgs Messages) BadgeCornerHeading() string {
+	return Catalog.Format(msgs.locale, "badgeCornerHeading", nil)
+}
+
+// BadgeInlineHeading returns a localized message.
+func BadgeInlineHeading() string { return In(i18n.Locale()).BadgeInlineHeading() }
+
+// BadgeInlineHeading returns a localized message.
+func (msgs Messages) BadgeInlineHeading() string {
+	return Catalog.Format(msgs.locale, "badgeInlineHeading", nil)
+}
+
+// BadgeMailSingle returns a localized message.
+func BadgeMailSingle() string { return In(i18n.Locale()).BadgeMailSingle() }
+
+// BadgeMailSingle returns a localized message.
+func (msgs Messages) BadgeMailSingle() string {
+	return Catalog.Format(msgs.locale, "badgeMailSingle", nil)
+}
+
+// BadgeMailBatch returns a localized message.
+func BadgeMailBatch() string { return In(i18n.Locale()).BadgeMailBatch() }
+
+// BadgeMailBatch returns a localized message.
+func (msgs Messages) BadgeMailBatch() string {
+	return Catalog.Format(msgs.locale, "badgeMailBatch", nil)
+}
+
+// BadgeMailOverflow returns a localized message.
+func BadgeMailOverflow() string { return In(i18n.Locale()).BadgeMailOverflow() }
+
+// BadgeMailOverflow returns a localized message.
+func (msgs Messages) BadgeMailOverflow() string {
+	return Catalog.Format(msgs.locale, "badgeMailOverflow", nil)
+}
+
+// BadgeBellLargeCap returns a localized message.
+func BadgeBellLargeCap() string { return In(i18n.Locale()).BadgeBellLargeCap() }
+
+// BadgeBellLargeCap returns a localized message.
+func (msgs Messages) BadgeBellLargeCap() string {
+	return Catalog.Format(msgs.locale, "badgeBellLargeCap", nil)
+}
+
+// BadgeInlineRelease returns a localized message.
+func BadgeInlineRelease() string { return In(i18n.Locale()).BadgeInlineRelease() }
+
+// BadgeInlineRelease returns a localized message.
+func (msgs Messages) BadgeInlineRelease() string {
+	return Catalog.Format(msgs.locale, "badgeInlineRelease", nil)
+}
+
+// BadgeInlineQueue returns a localized message.
+func BadgeInlineQueue() string { return In(i18n.Locale()).BadgeInlineQueue() }
+
+// BadgeInlineQueue returns a localized message.
+func (msgs Messages) BadgeInlineQueue() string {
+	return Catalog.Format(msgs.locale, "badgeInlineQueue", nil)
+}
+
+// BadgeLiveCountLabel returns a localized message.
+func BadgeLiveCountLabel(count string) string { return In(i18n.Locale()).BadgeLiveCountLabel(count) }
+
+// BadgeLiveCountLabel returns a localized message.
+func (msgs Messages) BadgeLiveCountLabel(count string) string {
+	return Catalog.Format(msgs.locale, "badgeLiveCountLabel", map[string]any{"count": count})
+}
+
+// BadgeDecrease returns a localized message.
+func BadgeDecrease() string { return In(i18n.Locale()).BadgeDecrease() }
+
+// BadgeDecrease returns a localized message.
+func (msgs Messages) BadgeDecrease() string {
+	return Catalog.Format(msgs.locale, "badgeDecrease", nil)
+}
+
+// BadgeIncrease returns a localized message.
+func BadgeIncrease() string { return In(i18n.Locale()).BadgeIncrease() }
+
+// BadgeIncrease returns a localized message.
+func (msgs Messages) BadgeIncrease() string {
+	return Catalog.Format(msgs.locale, "badgeIncrease", nil)
+}
+
+// BadgeJumpOverflow returns a localized message.
+func BadgeJumpOverflow() string { return In(i18n.Locale()).BadgeJumpOverflow() }
+
+// BadgeJumpOverflow returns a localized message.
+func (msgs Messages) BadgeJumpOverflow() string {
+	return Catalog.Format(msgs.locale, "badgeJumpOverflow", nil)
+}
+
+// BadgeDotCornerHeading returns a localized message.
+func BadgeDotCornerHeading() string { return In(i18n.Locale()).BadgeDotCornerHeading() }
+
+// BadgeDotCornerHeading returns a localized message.
+func (msgs Messages) BadgeDotCornerHeading() string {
+	return Catalog.Format(msgs.locale, "badgeDotCornerHeading", nil)
+}
+
+// BadgeDotInlineHeading returns a localized message.
+func BadgeDotInlineHeading() string { return In(i18n.Locale()).BadgeDotInlineHeading() }
+
+// BadgeDotInlineHeading returns a localized message.
+func (msgs Messages) BadgeDotInlineHeading() string {
+	return Catalog.Format(msgs.locale, "badgeDotInlineHeading", nil)
+}
+
+// BadgeDotBell returns a localized message.
+func BadgeDotBell() string { return In(i18n.Locale()).BadgeDotBell() }
+
+// BadgeDotBell returns a localized message.
+func (msgs Messages) BadgeDotBell() string {
+	return Catalog.Format(msgs.locale, "badgeDotBell", nil)
+}
+
+// BadgeDotMail returns a localized message.
+func BadgeDotMail() string { return In(i18n.Locale()).BadgeDotMail() }
+
+// BadgeDotMail returns a localized message.
+func (msgs Messages) BadgeDotMail() string {
+	return Catalog.Format(msgs.locale, "badgeDotMail", nil)
+}
+
+// BadgeDotPR returns a localized message.
+func BadgeDotPR() string { return In(i18n.Locale()).BadgeDotPR() }
+
+// BadgeDotPR returns a localized message.
+func (msgs Messages) BadgeDotPR() string {
+	return Catalog.Format(msgs.locale, "badgeDotPR", nil)
+}
+
+// BadgeDotInboxBtn returns a localized message.
+func BadgeDotInboxBtn() string { return In(i18n.Locale()).BadgeDotInboxBtn() }
+
+// BadgeDotInboxBtn returns a localized message.
+func (msgs Messages) BadgeDotInboxBtn() string {
+	return Catalog.Format(msgs.locale, "badgeDotInboxBtn", nil)
+}
+
+// BadgeClearDot returns a localized message.
+func BadgeClearDot() string { return In(i18n.Locale()).BadgeClearDot() }
+
+// BadgeClearDot returns a localized message.
+func (msgs Messages) BadgeClearDot() string {
+	return Catalog.Format(msgs.locale, "badgeClearDot", nil)
+}
+
+// BadgeRestoreDot returns a localized message.
+func BadgeRestoreDot() string { return In(i18n.Locale()).BadgeRestoreDot() }
+
+// BadgeRestoreDot returns a localized message.
+func (msgs Messages) BadgeRestoreDot() string {
+	return Catalog.Format(msgs.locale, "badgeRestoreDot", nil)
+}
+
+// BadgeStatusGateway returns a localized message.
+func BadgeStatusGateway() string { return In(i18n.Locale()).BadgeStatusGateway() }
+
+// BadgeStatusGateway returns a localized message.
+func (msgs Messages) BadgeStatusGateway() string {
+	return Catalog.Format(msgs.locale, "badgeStatusGateway", nil)
+}
+
+// BadgeStatusSync returns a localized message.
+func BadgeStatusSync() string { return In(i18n.Locale()).BadgeStatusSync() }
+
+// BadgeStatusSync returns a localized message.
+func (msgs Messages) BadgeStatusSync() string {
+	return Catalog.Format(msgs.locale, "badgeStatusSync", nil)
+}
+
+// BadgeStatusWebhook returns a localized message.
+func BadgeStatusWebhook() string { return In(i18n.Locale()).BadgeStatusWebhook() }
+
+// BadgeStatusWebhook returns a localized message.
+func (msgs Messages) BadgeStatusWebhook() string {
+	return Catalog.Format(msgs.locale, "badgeStatusWebhook", nil)
+}
+
+// BadgeVisSwitchHeading returns a localized message.
+func BadgeVisSwitchHeading() string { return In(i18n.Locale()).BadgeVisSwitchHeading() }
+
+// BadgeVisSwitchHeading returns a localized message.
+func (msgs Messages) BadgeVisSwitchHeading() string {
+	return Catalog.Format(msgs.locale, "badgeVisSwitchHeading", nil)
+}
+
+// BadgeVisShowUnread returns a localized message.
+func BadgeVisShowUnread() string { return In(i18n.Locale()).BadgeVisShowUnread() }
+
+// BadgeVisShowUnread returns a localized message.
+func (msgs Messages) BadgeVisShowUnread() string {
+	return Catalog.Format(msgs.locale, "badgeVisShowUnread", nil)
+}
+
+// BadgeVisZeroHeading returns a localized message.
+func BadgeVisZeroHeading() string { return In(i18n.Locale()).BadgeVisZeroHeading() }
+
+// BadgeVisZeroHeading returns a localized message.
+func (msgs Messages) BadgeVisZeroHeading() string {
+	return Catalog.Format(msgs.locale, "badgeVisZeroHeading", nil)
+}
+
+// BadgeVisShowZero returns a localized message.
+func BadgeVisShowZero() string { return In(i18n.Locale()).BadgeVisShowZero() }
+
+// BadgeVisShowZero returns a localized message.
+func (msgs Messages) BadgeVisShowZero() string {
+	return Catalog.Format(msgs.locale, "badgeVisShowZero", nil)
+}
+
+// BadgeVisResetZero returns a localized message.
+func BadgeVisResetZero() string { return In(i18n.Locale()).BadgeVisResetZero() }
+
+// BadgeVisResetZero returns a localized message.
+func (msgs Messages) BadgeVisResetZero() string {
+	return Catalog.Format(msgs.locale, "badgeVisResetZero", nil)
+}
+
+// BadgeVisNote returns a localized message.
+func BadgeVisNote() string { return In(i18n.Locale()).BadgeVisNote() }
+
+// BadgeVisNote returns a localized message.
+func (msgs Messages) BadgeVisNote() string {
+	return Catalog.Format(msgs.locale, "badgeVisNote", nil)
+}
+
+// BadgeColorCustomHeading returns a localized message.
+func BadgeColorCustomHeading() string { return In(i18n.Locale()).BadgeColorCustomHeading() }
+
+// BadgeColorCustomHeading returns a localized message.
+func (msgs Messages) BadgeColorCustomHeading() string {
+	return Catalog.Format(msgs.locale, "badgeColorCustomHeading", nil)
+}
+
+// BadgeColorToneHeading returns a localized message.
+func BadgeColorToneHeading() string { return In(i18n.Locale()).BadgeColorToneHeading() }
+
+// BadgeColorToneHeading returns a localized message.
+func (msgs Messages) BadgeColorToneHeading() string {
+	return Catalog.Format(msgs.locale, "badgeColorToneHeading", nil)
+}
+
+// BadgeColorFolder returns a localized message.
+func BadgeColorFolder() string { return In(i18n.Locale()).BadgeColorFolder() }
+
+// BadgeColorFolder returns a localized message.
+func (msgs Messages) BadgeColorFolder() string {
+	return Catalog.Format(msgs.locale, "badgeColorFolder", nil)
+}
+
+// BadgeColorCalendar returns a localized message.
+func BadgeColorCalendar() string { return In(i18n.Locale()).BadgeColorCalendar() }
+
+// BadgeColorCalendar returns a localized message.
+func (msgs Messages) BadgeColorCalendar() string {
+	return Catalog.Format(msgs.locale, "badgeColorCalendar", nil)
+}
+
+// BadgeColorAlert returns a localized message.
+func BadgeColorAlert() string { return In(i18n.Locale()).BadgeColorAlert() }
+
+// BadgeColorAlert returns a localized message.
+func (msgs Messages) BadgeColorAlert() string {
+	return Catalog.Format(msgs.locale, "badgeColorAlert", nil)
+}
+
+// BadgeColorLilac returns a localized message.
+func BadgeColorLilac() string { return In(i18n.Locale()).BadgeColorLilac() }
+
+// BadgeColorLilac returns a localized message.
+func (msgs Messages) BadgeColorLilac() string {
+	return Catalog.Format(msgs.locale, "badgeColorLilac", nil)
+}
+
+// BadgeColorCobalt returns a localized message.
+func BadgeColorCobalt() string { return In(i18n.Locale()).BadgeColorCobalt() }
+
+// BadgeColorCobalt returns a localized message.
+func (msgs Messages) BadgeColorCobalt() string {
+	return Catalog.Format(msgs.locale, "badgeColorCobalt", nil)
+}
+
+// BadgeToneDanger returns a localized message.
+func BadgeToneDanger() string { return In(i18n.Locale()).BadgeToneDanger() }
+
+// BadgeToneDanger returns a localized message.
+func (msgs Messages) BadgeToneDanger() string {
+	return Catalog.Format(msgs.locale, "badgeToneDanger", nil)
+}
+
+// BadgeToneBrand returns a localized message.
+func BadgeToneBrand() string { return In(i18n.Locale()).BadgeToneBrand() }
+
+// BadgeToneBrand returns a localized message.
+func (msgs Messages) BadgeToneBrand() string {
+	return Catalog.Format(msgs.locale, "badgeToneBrand", nil)
+}
+
+// BadgeToneAccent returns a localized message.
+func BadgeToneAccent() string { return In(i18n.Locale()).BadgeToneAccent() }
+
+// BadgeToneAccent returns a localized message.
+func (msgs Messages) BadgeToneAccent() string {
+	return Catalog.Format(msgs.locale, "badgeToneAccent", nil)
+}
+
+// BadgeToneSuccess returns a localized message.
+func BadgeToneSuccess() string { return In(i18n.Locale()).BadgeToneSuccess() }
+
+// BadgeToneSuccess returns a localized message.
+func (msgs Messages) BadgeToneSuccess() string {
+	return Catalog.Format(msgs.locale, "badgeToneSuccess", nil)
+}
+
+// BadgeToneWarning returns a localized message.
+func BadgeToneWarning() string { return In(i18n.Locale()).BadgeToneWarning() }
+
+// BadgeToneWarning returns a localized message.
+func (msgs Messages) BadgeToneWarning() string {
+	return Catalog.Format(msgs.locale, "badgeToneWarning", nil)
+}
+
+// BadgeToneNeutral returns a localized message.
+func BadgeToneNeutral() string { return In(i18n.Locale()).BadgeToneNeutral() }
+
+// BadgeToneNeutral returns a localized message.
+func (msgs Messages) BadgeToneNeutral() string {
+	return Catalog.Format(msgs.locale, "badgeToneNeutral", nil)
+}
+
+// BadgePresenceNodesHeading returns a localized message.
+func BadgePresenceNodesHeading() string { return In(i18n.Locale()).BadgePresenceNodesHeading() }
+
+// BadgePresenceNodesHeading returns a localized message.
+func (msgs Messages) BadgePresenceNodesHeading() string {
+	return Catalog.Format(msgs.locale, "badgePresenceNodesHeading", nil)
+}
+
+// BadgePresenceUsersHeading returns a localized message.
+func BadgePresenceUsersHeading() string { return In(i18n.Locale()).BadgePresenceUsersHeading() }
+
+// BadgePresenceUsersHeading returns a localized message.
+func (msgs Messages) BadgePresenceUsersHeading() string {
+	return Catalog.Format(msgs.locale, "badgePresenceUsersHeading", nil)
+}
+
+// BadgeNodeCLIDesc returns a localized message.
+func BadgeNodeCLIDesc() string { return In(i18n.Locale()).BadgeNodeCLIDesc() }
+
+// BadgeNodeCLIDesc returns a localized message.
+func (msgs Messages) BadgeNodeCLIDesc() string {
+	return Catalog.Format(msgs.locale, "badgeNodeCLIDesc", nil)
+}
+
+// BadgeNodeServerDesc returns a localized message.
+func BadgeNodeServerDesc() string { return In(i18n.Locale()).BadgeNodeServerDesc() }
+
+// BadgeNodeServerDesc returns a localized message.
+func (msgs Messages) BadgeNodeServerDesc() string {
+	return Catalog.Format(msgs.locale, "badgeNodeServerDesc", nil)
+}
+
+// BadgeNodeWorkerDesc returns a localized message.
+func BadgeNodeWorkerDesc() string { return In(i18n.Locale()).BadgeNodeWorkerDesc() }
+
+// BadgeNodeWorkerDesc returns a localized message.
+func (msgs Messages) BadgeNodeWorkerDesc() string {
+	return Catalog.Format(msgs.locale, "badgeNodeWorkerDesc", nil)
+}
+
+// BadgeCycleCLI returns a localized message.
+func BadgeCycleCLI() string { return In(i18n.Locale()).BadgeCycleCLI() }
+
+// BadgeCycleCLI returns a localized message.
+func (msgs Messages) BadgeCycleCLI() string {
+	return Catalog.Format(msgs.locale, "badgeCycleCLI", nil)
+}
+
+// BadgeToggleGateway returns a localized message.
+func BadgeToggleGateway() string { return In(i18n.Locale()).BadgeToggleGateway() }
+
+// BadgeToggleGateway returns a localized message.
+func (msgs Messages) BadgeToggleGateway() string {
+	return Catalog.Format(msgs.locale, "badgeToggleGateway", nil)
+}
+
+// BadgePresenceOnline returns a localized message.
+func BadgePresenceOnline() string { return In(i18n.Locale()).BadgePresenceOnline() }
+
+// BadgePresenceOnline returns a localized message.
+func (msgs Messages) BadgePresenceOnline() string {
+	return Catalog.Format(msgs.locale, "badgePresenceOnline", nil)
+}
+
+// BadgePresenceOffline returns a localized message.
+func BadgePresenceOffline() string { return In(i18n.Locale()).BadgePresenceOffline() }
+
+// BadgePresenceOffline returns a localized message.
+func (msgs Messages) BadgePresenceOffline() string {
+	return Catalog.Format(msgs.locale, "badgePresenceOffline", nil)
+}
+
+// BadgePresenceBusy returns a localized message.
+func BadgePresenceBusy() string { return In(i18n.Locale()).BadgePresenceBusy() }
+
+// BadgePresenceBusy returns a localized message.
+func (msgs Messages) BadgePresenceBusy() string {
+	return Catalog.Format(msgs.locale, "badgePresenceBusy", nil)
+}
+
+// BadgePresenceError returns a localized message.
+func BadgePresenceError() string { return In(i18n.Locale()).BadgePresenceError() }
+
+// BadgePresenceError returns a localized message.
+func (msgs Messages) BadgePresenceError() string {
+	return Catalog.Format(msgs.locale, "badgePresenceError", nil)
+}
+
+// BadgeNavMenuBarHeading returns a localized message.
+func BadgeNavMenuBarHeading() string { return In(i18n.Locale()).BadgeNavMenuBarHeading() }
+
+// BadgeNavMenuBarHeading returns a localized message.
+func (msgs Messages) BadgeNavMenuBarHeading() string {
+	return Catalog.Format(msgs.locale, "badgeNavMenuBarHeading", nil)
+}
+
+// BadgeNavSidebarHeading returns a localized message.
+func BadgeNavSidebarHeading() string { return In(i18n.Locale()).BadgeNavSidebarHeading() }
+
+// BadgeNavSidebarHeading returns a localized message.
+func (msgs Messages) BadgeNavSidebarHeading() string {
+	return Catalog.Format(msgs.locale, "badgeNavSidebarHeading", nil)
+}
+
+// BadgeNavMenuMail returns a localized message.
+func BadgeNavMenuMail() string { return In(i18n.Locale()).BadgeNavMenuMail() }
+
+// BadgeNavMenuMail returns a localized message.
+func (msgs Messages) BadgeNavMenuMail() string {
+	return Catalog.Format(msgs.locale, "badgeNavMenuMail", nil)
+}
+
+// BadgeNavMenuNodes returns a localized message.
+func BadgeNavMenuNodes() string { return In(i18n.Locale()).BadgeNavMenuNodes() }
+
+// BadgeNavMenuNodes returns a localized message.
+func (msgs Messages) BadgeNavMenuNodes() string {
+	return Catalog.Format(msgs.locale, "badgeNavMenuNodes", nil)
+}
+
+// BadgeNavMenuActivity returns a localized message.
+func BadgeNavMenuActivity() string { return In(i18n.Locale()).BadgeNavMenuActivity() }
+
+// BadgeNavMenuActivity returns a localized message.
+func (msgs Messages) BadgeNavMenuActivity() string {
+	return Catalog.Format(msgs.locale, "badgeNavMenuActivity", nil)
+}
+
+// BadgeNavItemInbox returns a localized message.
+func BadgeNavItemInbox() string { return In(i18n.Locale()).BadgeNavItemInbox() }
+
+// BadgeNavItemInbox returns a localized message.
+func (msgs Messages) BadgeNavItemInbox() string {
+	return Catalog.Format(msgs.locale, "badgeNavItemInbox", nil)
+}
+
+// BadgeNavItemStarred returns a localized message.
+func BadgeNavItemStarred() string { return In(i18n.Locale()).BadgeNavItemStarred() }
+
+// BadgeNavItemStarred returns a localized message.
+func (msgs Messages) BadgeNavItemStarred() string {
+	return Catalog.Format(msgs.locale, "badgeNavItemStarred", nil)
+}
+
+// BadgeNavItemAlerts returns a localized message.
+func BadgeNavItemAlerts() string { return In(i18n.Locale()).BadgeNavItemAlerts() }
+
+// BadgeNavItemAlerts returns a localized message.
+func (msgs Messages) BadgeNavItemAlerts() string {
+	return Catalog.Format(msgs.locale, "badgeNavItemAlerts", nil)
+}
+
+// BadgeNavItemCLI returns a localized message.
+func BadgeNavItemCLI() string { return In(i18n.Locale()).BadgeNavItemCLI() }
+
+// BadgeNavItemCLI returns a localized message.
+func (msgs Messages) BadgeNavItemCLI() string {
+	return Catalog.Format(msgs.locale, "badgeNavItemCLI", nil)
+}
+
+// BadgeNavItemGateway returns a localized message.
+func BadgeNavItemGateway() string { return In(i18n.Locale()).BadgeNavItemGateway() }
+
+// BadgeNavItemGateway returns a localized message.
+func (msgs Messages) BadgeNavItemGateway() string {
+	return Catalog.Format(msgs.locale, "badgeNavItemGateway", nil)
+}
+
+// BadgeNavItemMentions returns a localized message.
+func BadgeNavItemMentions() string { return In(i18n.Locale()).BadgeNavItemMentions() }
+
+// BadgeNavItemMentions returns a localized message.
+func (msgs Messages) BadgeNavItemMentions() string {
+	return Catalog.Format(msgs.locale, "badgeNavItemMentions", nil)
+}
+
+// BadgeNavItemBuilds returns a localized message.
+func BadgeNavItemBuilds() string { return In(i18n.Locale()).BadgeNavItemBuilds() }
+
+// BadgeNavItemBuilds returns a localized message.
+func (msgs Messages) BadgeNavItemBuilds() string {
+	return Catalog.Format(msgs.locale, "badgeNavItemBuilds", nil)
+}
+
+// BadgeNavSent returns a localized message.
+func BadgeNavSent() string { return In(i18n.Locale()).BadgeNavSent() }
+
+// BadgeNavSent returns a localized message.
+func (msgs Messages) BadgeNavSent() string {
+	return Catalog.Format(msgs.locale, "badgeNavSent", nil)
+}
+
+// BadgeNavDrafts returns a localized message.
+func BadgeNavDrafts() string { return In(i18n.Locale()).BadgeNavDrafts() }
+
+// BadgeNavDrafts returns a localized message.
+func (msgs Messages) BadgeNavDrafts() string {
+	return Catalog.Format(msgs.locale, "badgeNavDrafts", nil)
+}
+
+// BadgeNavTrash returns a localized message.
+func BadgeNavTrash() string { return In(i18n.Locale()).BadgeNavTrash() }
+
+// BadgeNavTrash returns a localized message.
+func (msgs Messages) BadgeNavTrash() string {
+	return Catalog.Format(msgs.locale, "badgeNavTrash", nil)
+}
+
+// BadgeNavLastEvent returns a localized message.
+func BadgeNavLastEvent(event string) string { return In(i18n.Locale()).BadgeNavLastEvent(event) }
+
+// BadgeNavLastEvent returns a localized message.
+func (msgs Messages) BadgeNavLastEvent(event string) string {
+	return Catalog.Format(msgs.locale, "badgeNavLastEvent", map[string]any{"event": event})
+}
+
+// BadgeNavNoEvent returns a localized message.
+func BadgeNavNoEvent() string { return In(i18n.Locale()).BadgeNavNoEvent() }
+
+// BadgeNavNoEvent returns a localized message.
+func (msgs Messages) BadgeNavNoEvent() string {
+	return Catalog.Format(msgs.locale, "badgeNavNoEvent", nil)
+}
+
+// BadgeOptDisabled returns a localized message.
+func BadgeOptDisabled() string { return In(i18n.Locale()).BadgeOptDisabled() }
+
+// BadgeOptDisabled returns a localized message.
+func (msgs Messages) BadgeOptDisabled() string {
+	return Catalog.Format(msgs.locale, "badgeOptDisabled", nil)
+}
+
+// BadgeOptSmall returns a localized message.
+func BadgeOptSmall() string { return In(i18n.Locale()).BadgeOptSmall() }
+
+// BadgeOptSmall returns a localized message.
+func (msgs Messages) BadgeOptSmall() string {
+	return Catalog.Format(msgs.locale, "badgeOptSmall", nil)
+}
+
+// BadgeOptNoCutout returns a localized message.
+func BadgeOptNoCutout() string { return In(i18n.Locale()).BadgeOptNoCutout() }
+
+// BadgeOptNoCutout returns a localized message.
+func (msgs Messages) BadgeOptNoCutout() string {
+	return Catalog.Format(msgs.locale, "badgeOptNoCutout", nil)
+}
+
+// BadgeOptReduceMotion returns a localized message.
+func BadgeOptReduceMotion() string { return In(i18n.Locale()).BadgeOptReduceMotion() }
+
+// BadgeOptReduceMotion returns a localized message.
+func (msgs Messages) BadgeOptReduceMotion() string {
+	return Catalog.Format(msgs.locale, "badgeOptReduceMotion", nil)
+}
+
+// BadgeOptTrailing returns a localized message.
+func BadgeOptTrailing() string { return In(i18n.Locale()).BadgeOptTrailing() }
+
+// BadgeOptTrailing returns a localized message.
+func (msgs Messages) BadgeOptTrailing() string {
+	return Catalog.Format(msgs.locale, "badgeOptTrailing", nil)
+}

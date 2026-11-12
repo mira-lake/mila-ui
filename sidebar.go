@@ -25,6 +25,7 @@ import (
 type SidebarNode struct {
 	ID, Label, Badge, Status string
 	Icon                     *ui.SVG
+	IconBadge, TrailingBadge *BadgeOptions
 	Section, Fixed           bool
 	Disabled, Danger         bool
 	Expanded                 bool
@@ -177,8 +178,22 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 						}
 
-						if n.Badge != "" || n.Status != "" {
+						iconSummary := ""
+						if n.IconBadge != nil {
+							iconSummary = badgeAccessibleSummary(c, *n.IconBadge)
+						}
+						trailSummary := ""
+						if n.TrailingBadge != nil {
+							trailSummary = badgeAccessibleSummary(c, *n.TrailingBadge)
+						}
+						if iconSummary != "" || trailSummary != "" || n.Badge != "" || n.Status != "" {
 							label := n.Label
+							if iconSummary != "" && iconSummary != n.Badge {
+								label += " · " + iconSummary
+							}
+							if trailSummary != "" && trailSummary != iconSummary && trailSummary != n.Badge {
+								label += " · " + trailSummary
+							}
 							if n.Badge != "" {
 								label += " · " + n.Badge
 							}
@@ -231,7 +246,21 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								case branch || depth == 0:
 									iconColor = p.Secondary
 								}
-								ui.Icon(c, n.Icon).Size(IconDefault, IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
+								if n.IconBadge != nil {
+									bo := *n.IconBadge
+									bo.Size = BadgeSmall
+									bo.Decorative = true
+									bo.Disabled = bo.Disabled || rowDisabled
+									if bo.CutoutColor.A == 0 && !bo.NoCutout {
+										bo.CutoutColor = sidebarRowCutout(t, topSection, n.Fixed, selected, hovered)
+									}
+									c.Key("icon-badge")
+									BadgeBox(c, bo, func() {
+										ui.Icon(c, n.Icon).Size(IconDefault, IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
+									})
+								} else {
+									ui.Icon(c, n.Icon).Size(IconDefault, IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
+								}
 							} else if !branch && siblingHasLeafIcon {
 								ui.Box(c).Size(IconDefault, IconDefault).Shrink(0).AccessHidden(true)
 							}
@@ -267,6 +296,24 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 
 							ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine()
 
+							if n.Icon == nil && n.IconBadge != nil {
+								bo := *n.IconBadge
+								bo.Size = BadgeSmall
+								bo.Decorative = true
+								bo.NoCutout = true
+								bo.Disabled = bo.Disabled || rowDisabled
+								c.Key("icon-badge-fallback")
+								Badge(c, bo)
+							}
+							if n.TrailingBadge != nil {
+								bo := *n.TrailingBadge
+								bo.Size = BadgeSmall
+								bo.Decorative = true
+								bo.NoCutout = true
+								bo.Disabled = bo.Disabled || rowDisabled
+								c.Key("trailing-badge")
+								Badge(c, bo)
+							}
 							if n.Badge != "" {
 								ui.Text(c, n.Badge).FontSize(FontCaption).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 							}
@@ -356,4 +403,19 @@ func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool)
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Focus, t.Radius, 1) })
 	}
 	return row
+}
+
+func sidebarRowCutout(t *ui.Theme, topSection, fixed, selected, hovered bool) ui.Color {
+	switch {
+	case topSection && !fixed && hovered:
+		return t.SurfaceHover
+	case topSection && !fixed:
+		return t.Surface
+	case selected:
+		return t.Background.Mix(t.Accent, .14)
+	case hovered && !fixed:
+		return t.SurfaceHover
+	default:
+		return t.Background
+	}
 }

@@ -142,5 +142,41 @@
         "type": "String"
       }
     }
+  },
+  "badgeUnread": "Unread notification",
+  "@badgeUnread": {
+    "description": "Accessible fallback description for a dot badge when no explicit label is supplied."
+  },
+  "presenceOnline": "Online",
+  "@presenceOnline": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceOffline": "Offline",
+  "@presenceOffline": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceBusy": "Busy",
+  "@presenceBusy": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceDegraded": "Degraded",
+  "@presenceDegraded": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceError": "Connection error",
+  "@presenceError": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "presenceAccessible": "{name}, {status}",
+  "@presenceAccessible": {
+    "description": "Accessible label combining an entity or node name with its presence state.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
   }
 }

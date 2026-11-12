@@ -40,6 +40,7 @@ type MenuShortcut struct {
 type MenuEntry struct {
 	ID, Label, Prefix, Description string
 	Icon, TrailingIcon             *ui.SVG
+	IconBadge, Badge               *BadgeOptions
 	Shortcut                       *MenuShortcut
 	Disabled, Danger, KeepOpen     bool
 	Checked                        *bool

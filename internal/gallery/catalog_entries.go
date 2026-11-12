@@ -252,4 +252,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Tag-04", "Icon and Colored Tag", tagCatalogEntry(3, "tag-color")),
 	catalogIdentity("Tag-05", "Checkable Tag", tagCatalogEntry(4, "tag-checkable")),
 	catalogIdentity("Tag-06", "Dynamic Editable Tags", tagCatalogEntry(5, "tag-editable")),
+	catalogIdentity("Badge-01", "Count and Overflow Badge", badgeCatalogEntry(0, "badge-basic")),
+	catalogIdentity("Badge-02", "Dot Notification Badge", badgeCatalogEntry(1, "badge-dot")),
+	catalogIdentity("Badge-03", "Badge Visibility and Zero", badgeCatalogEntry(2, "badge-visibility")),
+	catalogIdentity("Badge-04", "Colored Badge", badgeCatalogEntry(3, "badge-color")),
+	catalogIdentity("Badge-05", "Online and Service Presence Badge", badgeCatalogEntry(4, "badge-presence")),
+	catalogIdentity("Badge-06", "Menu and Sidebar Badges", badgeCatalogEntry(5, "badge-navigation")),
 }
