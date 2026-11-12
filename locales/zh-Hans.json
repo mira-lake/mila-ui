@@ -293,5 +293,8 @@
   "areaTotal": "合计",
   "areaShareUnknown": "占比未知",
   "areaInvalidData": "当前数据无法堆叠；百分比组成须为非负值。",
-  "areaNormalizedHelp": "占比以当前可见系列为分母；缺测断开，全零不计算占比。"
+  "areaNormalizedHelp": "占比以当前可见系列为分母；缺测断开，全零不计算占比。",
+  "barTarget": "目标",
+  "barInspectVerticalHelp": "悬停读数；Tab 后用上下键、Home／End，Esc 清除",
+  "barInvalidData": "当前组成无法绘制；百分比须为非负值且不叠加原始目标。"
 }

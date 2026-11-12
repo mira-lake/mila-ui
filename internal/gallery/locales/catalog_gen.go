@@ -10515,3 +10515,363 @@ func CatalogAreaNormalizedPurpose() string { return In(i18n.Locale()).CatalogAre
 func (msgs Messages) CatalogAreaNormalizedPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_area_normalized_purpose", nil)
 }
+
+// NavBarChart returns a localized message.
+func NavBarChart() string { return In(i18n.Locale()).NavBarChart() }
+
+// NavBarChart returns a localized message.
+func (msgs Messages) NavBarChart() string {
+	return Catalog.Format(msgs.locale, "navBarChart", nil)
+}
+
+// BarUsage returns a localized message.
+func BarUsage() string { return In(i18n.Locale()).BarUsage() }
+
+// BarUsage returns a localized message.
+func (msgs Messages) BarUsage() string {
+	return Catalog.Format(msgs.locale, "barUsage", nil)
+}
+
+// BarChartLabel returns a localized message.
+func BarChartLabel() string { return In(i18n.Locale()).BarChartLabel() }
+
+// BarChartLabel returns a localized message.
+func (msgs Messages) BarChartLabel() string {
+	return Catalog.Format(msgs.locale, "barChartLabel", nil)
+}
+
+// BarDeltaLabel returns a localized message.
+func BarDeltaLabel() string { return In(i18n.Locale()).BarDeltaLabel() }
+
+// BarDeltaLabel returns a localized message.
+func (msgs Messages) BarDeltaLabel() string {
+	return Catalog.Format(msgs.locale, "barDeltaLabel", nil)
+}
+
+// BarKeys returns a localized message.
+func BarKeys() string { return In(i18n.Locale()).BarKeys() }
+
+// BarKeys returns a localized message.
+func (msgs Messages) BarKeys() string {
+	return Catalog.Format(msgs.locale, "barKeys", nil)
+}
+
+// BarUsageValue returns a localized message.
+func BarUsageValue() string { return In(i18n.Locale()).BarUsageValue() }
+
+// BarUsageValue returns a localized message.
+func (msgs Messages) BarUsageValue() string {
+	return Catalog.Format(msgs.locale, "barUsageValue", nil)
+}
+
+// BarDelta returns a localized message.
+func BarDelta() string { return In(i18n.Locale()).BarDelta() }
+
+// BarDelta returns a localized message.
+func (msgs Messages) BarDelta() string {
+	return Catalog.Format(msgs.locale, "barDelta", nil)
+}
+
+// BarTarget returns a localized message.
+func BarTarget() string { return In(i18n.Locale()).BarTarget() }
+
+// BarTarget returns a localized message.
+func (msgs Messages) BarTarget() string {
+	return Catalog.Format(msgs.locale, "barTarget", nil)
+}
+
+// BarReverse returns a localized message.
+func BarReverse() string { return In(i18n.Locale()).BarReverse() }
+
+// BarReverse returns a localized message.
+func (msgs Messages) BarReverse() string {
+	return Catalog.Format(msgs.locale, "barReverse", nil)
+}
+
+// BarContract returns a localized message.
+func BarContract() string { return In(i18n.Locale()).BarContract() }
+
+// BarContract returns a localized message.
+func (msgs Messages) BarContract() string {
+	return Catalog.Format(msgs.locale, "barContract", nil)
+}
+
+// BarDay0 returns a localized message.
+func BarDay0() string { return In(i18n.Locale()).BarDay0() }
+
+// BarDay0 returns a localized message.
+func (msgs Messages) BarDay0() string {
+	return Catalog.Format(msgs.locale, "barDay0", nil)
+}
+
+// BarDay1 returns a localized message.
+func BarDay1() string { return In(i18n.Locale()).BarDay1() }
+
+// BarDay1 returns a localized message.
+func (msgs Messages) BarDay1() string {
+	return Catalog.Format(msgs.locale, "barDay1", nil)
+}
+
+// BarDay2 returns a localized message.
+func BarDay2() string { return In(i18n.Locale()).BarDay2() }
+
+// BarDay2 returns a localized message.
+func (msgs Messages) BarDay2() string {
+	return Catalog.Format(msgs.locale, "barDay2", nil)
+}
+
+// BarDay3 returns a localized message.
+func BarDay3() string { return In(i18n.Locale()).BarDay3() }
+
+// BarDay3 returns a localized message.
+func (msgs Messages) BarDay3() string {
+	return Catalog.Format(msgs.locale, "barDay3", nil)
+}
+
+// BarDay4 returns a localized message.
+func BarDay4() string { return In(i18n.Locale()).BarDay4() }
+
+// BarDay4 returns a localized message.
+func (msgs Messages) BarDay4() string {
+	return Catalog.Format(msgs.locale, "barDay4", nil)
+}
+
+// BarDay5 returns a localized message.
+func BarDay5() string { return In(i18n.Locale()).BarDay5() }
+
+// BarDay5 returns a localized message.
+func (msgs Messages) BarDay5() string {
+	return Catalog.Format(msgs.locale, "barDay5", nil)
+}
+
+// BarDay6 returns a localized message.
+func BarDay6() string { return In(i18n.Locale()).BarDay6() }
+
+// BarDay6 returns a localized message.
+func (msgs Messages) BarDay6() string {
+	return Catalog.Format(msgs.locale, "barDay6", nil)
+}
+
+// BarTitle0 returns a localized message.
+func BarTitle0() string { return In(i18n.Locale()).BarTitle0() }
+
+// BarTitle0 returns a localized message.
+func (msgs Messages) BarTitle0() string {
+	return Catalog.Format(msgs.locale, "barTitle0", nil)
+}
+
+// BarPurpose0 returns a localized message.
+func BarPurpose0() string { return In(i18n.Locale()).BarPurpose0() }
+
+// BarPurpose0 returns a localized message.
+func (msgs Messages) BarPurpose0() string {
+	return Catalog.Format(msgs.locale, "barPurpose0", nil)
+}
+
+// CatalogBarBasicName returns a localized message.
+func CatalogBarBasicName() string { return In(i18n.Locale()).CatalogBarBasicName() }
+
+// CatalogBarBasicName returns a localized message.
+func (msgs Messages) CatalogBarBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_basic_name", nil)
+}
+
+// CatalogBarBasicPurpose returns a localized message.
+func CatalogBarBasicPurpose() string { return In(i18n.Locale()).CatalogBarBasicPurpose() }
+
+// CatalogBarBasicPurpose returns a localized message.
+func (msgs Messages) CatalogBarBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_basic_purpose", nil)
+}
+
+// BarTitle1 returns a localized message.
+func BarTitle1() string { return In(i18n.Locale()).BarTitle1() }
+
+// BarTitle1 returns a localized message.
+func (msgs Messages) BarTitle1() string {
+	return Catalog.Format(msgs.locale, "barTitle1", nil)
+}
+
+// BarPurpose1 returns a localized message.
+func BarPurpose1() string { return In(i18n.Locale()).BarPurpose1() }
+
+// BarPurpose1 returns a localized message.
+func (msgs Messages) BarPurpose1() string {
+	return Catalog.Format(msgs.locale, "barPurpose1", nil)
+}
+
+// CatalogBarRankingName returns a localized message.
+func CatalogBarRankingName() string { return In(i18n.Locale()).CatalogBarRankingName() }
+
+// CatalogBarRankingName returns a localized message.
+func (msgs Messages) CatalogBarRankingName() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_ranking_name", nil)
+}
+
+// CatalogBarRankingPurpose returns a localized message.
+func CatalogBarRankingPurpose() string { return In(i18n.Locale()).CatalogBarRankingPurpose() }
+
+// CatalogBarRankingPurpose returns a localized message.
+func (msgs Messages) CatalogBarRankingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_ranking_purpose", nil)
+}
+
+// BarTitle2 returns a localized message.
+func BarTitle2() string { return In(i18n.Locale()).BarTitle2() }
+
+// BarTitle2 returns a localized message.
+func (msgs Messages) BarTitle2() string {
+	return Catalog.Format(msgs.locale, "barTitle2", nil)
+}
+
+// BarPurpose2 returns a localized message.
+func BarPurpose2() string { return In(i18n.Locale()).BarPurpose2() }
+
+// BarPurpose2 returns a localized message.
+func (msgs Messages) BarPurpose2() string {
+	return Catalog.Format(msgs.locale, "barPurpose2", nil)
+}
+
+// CatalogBarGroupedName returns a localized message.
+func CatalogBarGroupedName() string { return In(i18n.Locale()).CatalogBarGroupedName() }
+
+// CatalogBarGroupedName returns a localized message.
+func (msgs Messages) CatalogBarGroupedName() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_grouped_name", nil)
+}
+
+// CatalogBarGroupedPurpose returns a localized message.
+func CatalogBarGroupedPurpose() string { return In(i18n.Locale()).CatalogBarGroupedPurpose() }
+
+// CatalogBarGroupedPurpose returns a localized message.
+func (msgs Messages) CatalogBarGroupedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_grouped_purpose", nil)
+}
+
+// BarTitle3 returns a localized message.
+func BarTitle3() string { return In(i18n.Locale()).BarTitle3() }
+
+// BarTitle3 returns a localized message.
+func (msgs Messages) BarTitle3() string {
+	return Catalog.Format(msgs.locale, "barTitle3", nil)
+}
+
+// BarPurpose3 returns a localized message.
+func BarPurpose3() string { return In(i18n.Locale()).BarPurpose3() }
+
+// BarPurpose3 returns a localized message.
+func (msgs Messages) BarPurpose3() string {
+	return Catalog.Format(msgs.locale, "barPurpose3", nil)
+}
+
+// CatalogBarStackedName returns a localized message.
+func CatalogBarStackedName() string { return In(i18n.Locale()).CatalogBarStackedName() }
+
+// CatalogBarStackedName returns a localized message.
+func (msgs Messages) CatalogBarStackedName() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_stacked_name", nil)
+}
+
+// CatalogBarStackedPurpose returns a localized message.
+func CatalogBarStackedPurpose() string { return In(i18n.Locale()).CatalogBarStackedPurpose() }
+
+// CatalogBarStackedPurpose returns a localized message.
+func (msgs Messages) CatalogBarStackedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_stacked_purpose", nil)
+}
+
+// BarTitle4 returns a localized message.
+func BarTitle4() string { return In(i18n.Locale()).BarTitle4() }
+
+// BarTitle4 returns a localized message.
+func (msgs Messages) BarTitle4() string {
+	return Catalog.Format(msgs.locale, "barTitle4", nil)
+}
+
+// BarPurpose4 returns a localized message.
+func BarPurpose4() string { return In(i18n.Locale()).BarPurpose4() }
+
+// BarPurpose4 returns a localized message.
+func (msgs Messages) BarPurpose4() string {
+	return Catalog.Format(msgs.locale, "barPurpose4", nil)
+}
+
+// CatalogBarNormalizedName returns a localized message.
+func CatalogBarNormalizedName() string { return In(i18n.Locale()).CatalogBarNormalizedName() }
+
+// CatalogBarNormalizedName returns a localized message.
+func (msgs Messages) CatalogBarNormalizedName() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_normalized_name", nil)
+}
+
+// CatalogBarNormalizedPurpose returns a localized message.
+func CatalogBarNormalizedPurpose() string { return In(i18n.Locale()).CatalogBarNormalizedPurpose() }
+
+// CatalogBarNormalizedPurpose returns a localized message.
+func (msgs Messages) CatalogBarNormalizedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_normalized_purpose", nil)
+}
+
+// BarTitle5 returns a localized message.
+func BarTitle5() string { return In(i18n.Locale()).BarTitle5() }
+
+// BarTitle5 returns a localized message.
+func (msgs Messages) BarTitle5() string {
+	return Catalog.Format(msgs.locale, "barTitle5", nil)
+}
+
+// BarPurpose5 returns a localized message.
+func BarPurpose5() string { return In(i18n.Locale()).BarPurpose5() }
+
+// BarPurpose5 returns a localized message.
+func (msgs Messages) BarPurpose5() string {
+	return Catalog.Format(msgs.locale, "barPurpose5", nil)
+}
+
+// CatalogBarDivergingName returns a localized message.
+func CatalogBarDivergingName() string { return In(i18n.Locale()).CatalogBarDivergingName() }
+
+// CatalogBarDivergingName returns a localized message.
+func (msgs Messages) CatalogBarDivergingName() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_diverging_name", nil)
+}
+
+// CatalogBarDivergingPurpose returns a localized message.
+func CatalogBarDivergingPurpose() string { return In(i18n.Locale()).CatalogBarDivergingPurpose() }
+
+// CatalogBarDivergingPurpose returns a localized message.
+func (msgs Messages) CatalogBarDivergingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_diverging_purpose", nil)
+}
+
+// BarTitle6 returns a localized message.
+func BarTitle6() string { return In(i18n.Locale()).BarTitle6() }
+
+// BarTitle6 returns a localized message.
+func (msgs Messages) BarTitle6() string {
+	return Catalog.Format(msgs.locale, "barTitle6", nil)
+}
+
+// BarPurpose6 returns a localized message.
+func BarPurpose6() string { return In(i18n.Locale()).BarPurpose6() }
+
+// BarPurpose6 returns a localized message.
+func (msgs Messages) BarPurpose6() string {
+	return Catalog.Format(msgs.locale, "barPurpose6", nil)
+}
+
+// CatalogBarTargetName returns a localized message.
+func CatalogBarTargetName() string { return In(i18n.Locale()).CatalogBarTargetName() }
+
+// CatalogBarTargetName returns a localized message.
+func (msgs Messages) CatalogBarTargetName() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_target_name", nil)
+}
+
+// CatalogBarTargetPurpose returns a localized message.
+func CatalogBarTargetPurpose() string { return In(i18n.Locale()).CatalogBarTargetPurpose() }
+
+// CatalogBarTargetPurpose returns a localized message.
+func (msgs Messages) CatalogBarTargetPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_bar_target_purpose", nil)
+}

@@ -193,5 +193,8 @@
   "areaTotal": "Total",
   "areaShareUnknown": "Share unknown",
   "areaInvalidData": "Cannot stack these values; percentage composition requires nonnegative values.",
-  "areaNormalizedHelp": "Shares use visible series; missing components break the stack; zero totals have no share."
+  "areaNormalizedHelp": "Shares use visible series; missing components break the stack; zero totals have no share.",
+  "barTarget": "Target",
+  "barInspectVerticalHelp": "Hover to inspect; Tab then Up/Down, Home/End; Esc clears",
+  "barInvalidData": "Cannot plot this composition; percentage mode requires nonnegative values and no raw-value targets."
 }

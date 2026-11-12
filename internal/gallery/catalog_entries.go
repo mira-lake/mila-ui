@@ -291,4 +291,11 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("AreaChart-03", "Overlaid Area Chart", areaChartCatalogEntry(2)),
 	catalogIdentity("AreaChart-04", "Stacked Area Chart", areaChartCatalogEntry(3)),
 	catalogIdentity("AreaChart-05", "Normalized Area Chart", areaChartCatalogEntry(4)),
+	catalogIdentity("BarChart-01", "Basic Bar Chart", barChartCatalogEntry(0)),
+	catalogIdentity("BarChart-02", "Horizontal Ranking Chart", barChartCatalogEntry(1)),
+	catalogIdentity("BarChart-03", "Grouped Bar Chart", barChartCatalogEntry(2)),
+	catalogIdentity("BarChart-04", "Stacked Bar Chart", barChartCatalogEntry(3)),
+	catalogIdentity("BarChart-05", "Normalized Bar Chart", barChartCatalogEntry(4)),
+	catalogIdentity("BarChart-06", "Diverging Bar Chart", barChartCatalogEntry(5)),
+	catalogIdentity("BarChart-07", "Target Bar Chart", barChartCatalogEntry(6)),
 }
