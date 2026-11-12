@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/particle-orb.md": `mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: 144, Phase: mila.OrbThinking, Active: working, ReduceMotion: reducedMotion})`,
 	"docs/descriptions.md": `mila.Descriptions(c, mila.DescriptionsOptions{Items: []mila.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,
 	"docs/working-bar.md":  `mila.WorkingBar(c, mila.WorkingBarOptions{Visible: working, Status: status, Activity: mila.WorkingCodex, AnimateActivity: connected && active && working})`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
