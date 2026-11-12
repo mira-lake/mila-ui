@@ -29,10 +29,8 @@ type ContextUsageOptions struct {
 }
 
 type contextUsageLocal struct {
-	inspection       usageInspection
-	filesOpen        bool
-	percent          float64
-	hasPercent, down bool
+	inspection usageInspection
+	filesOpen  bool
 }
 
 type contextUsageRow struct {
@@ -78,7 +76,7 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		}
 		ExpandableCard(c, o.Expanded, ExpandableCardOptions{Title: title, Icon: icons.CircleDot(), Overview: func() {
 			clearInspection()
-			contextUsageSummary(c, v, local)
+			contextUsageSummary(c, v, o.Expanded == nil || *o.Expanded)
 			known := v.Used.Known && v.Window.Known && usageValid(v.Used.Amount, v.Window.Amount)
 			if known {
 				track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: 6, Gap: 1})
@@ -153,22 +151,11 @@ func contextUsageDisclosure(c *ui.Context, p ui.CollapsibleParts, label string, 
 	})
 }
 
-func contextUsageSummary(c *ui.Context, v ContextSnapshot, s *contextUsageLocal) {
-	ratio, known := contextRatio(v)
-	known = known && contextFinite(ratio*100)
+func contextUsageSummary(c *ui.Context, v ContextSnapshot, expanded bool) {
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(SpaceInline).AlignItems(ui.Center).Children(func() {
-		if known {
-			if !s.hasPercent || s.percent != ratio {
-				s.down = s.hasPercent && ratio < s.percent
-				s.percent = ratio
-				s.hasPercent = true
-			}
-			ui.Row(c).Gap(1).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Text(c, fmt.Sprintf("%.1f", ratio*100)).FontSize(FontSection).FontWeight(600).FontFeatures("tnum").ContentTransition(ui.ContentTransition{Numeric: true, Down: s.down})
-				ui.Text(c, "%").FontSize(FontSection).FontWeight(600)
-			})
-		} else {
-			ui.Text(c, componentText(c, "usageUnknownValue", nil)).FontSize(FontSection).FontWeight(600)
+		percent := ContextPercent(c, v).Shrink(0)
+		if !expanded {
+			percent.FontSize(FontSection).FontWeight(600)
 		}
 		ui.Text(c, componentText(c, "usageUsed", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
 		ui.Text(c, contextUsageAmount(v.Used)+" / "+contextUsageAmount(v.Window)).Grow(1).MinWidth(0).FontSize(FontCaption).FontFeatures("tnum").TextAlign(ui.End).TextColor(c.Theme().TextMuted)

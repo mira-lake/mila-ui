@@ -27,7 +27,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		return true
 	}
-	if contextWindowIndex(e.ID) >= 0 || expandableCardIndex(e.ID) >= 0 || usageMeterIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 {
+	if e.ID == contextPercentID || contextWindowIndex(e.ID) >= 0 || expandableCardIndex(e.ID) >= 0 || usageMeterIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 {
 		return true
 	}
 	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" {
@@ -92,6 +92,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := contextWindowIndex(e.ID); index >= 0 {
 		renderContextWindow(c, index, &s.ContextWindows.Previews[index])
+		return
+	}
+	if e.ID == contextPercentID {
+		renderContextPercent(c, &s.ContextPercents.Preview, "percent-preview")
 		return
 	}
 	if index := expandableCardIndex(e.ID); index >= 0 {

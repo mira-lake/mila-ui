@@ -164,7 +164,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 	return root.Children(func() {
 		ExpandableCard(c, o.Usage.Expanded, ExpandableCardOptions{Title: componentText(c, "usageContext", nil), Icon: icons.CircleDot(), Summary: summary, Overview: func() {
 			clearInspection()
-			contextWindowSummary(c, v, display)
+			contextWindowSummary(c, v, display, open)
 			if !open && contextWindowAmountValid(v.Used) && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
 				usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &s.inspection, &hovered, &focused, usageTrackGeometry{Height: 4, Gap: 1})
 			}
@@ -271,7 +271,7 @@ func contextWindowDisplayed(v ContextAmount, m contextWindowMetric, p float32) s
 }
 func contextWindowThreshold(v float64) bool { return contextFinite(v) && v > 0 && v <= 1 }
 
-func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetrics) {
+func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetrics, expanded bool) {
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(SpaceInline).AlignItems(ui.Baseline).Children(func() {
 		// All headline/budget readouts use one native transition progress.
 		used := v.Used
@@ -288,13 +288,23 @@ func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetri
 				window.Text = ""
 			}
 		}
-		ui.Text(c, contextUsageAmount(used)).FontSize(FontTitle).FontWeight(600).FontFeatures("tnum")
-		ui.Text(c, "/ "+contextUsageAmount(window)).Grow(1).MinWidth(0).FontSize(FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
-		color := c.Theme().TextMuted
-		if contextWindowAmountValid(used) && contextWindowAmountValid(window) && window.Amount > 0 && used.Amount > window.Amount {
-			color = c.Theme().Danger
+		reading := v
+		reading.Used, reading.Window = used, window
+		if used.Amount != v.Used.Amount || window.Amount != v.Window.Amount {
+			reading.Percent = ""
 		}
-		ui.Text(c, contextUsagePercent(used, window)).FontSize(FontCaption).FontFeatures("tnum").Padding(3, 6).Radius(5).Background(c.Theme().SurfaceHover).TextColor(color)
+		if !expanded {
+			c.Key("context-percent")
+			// The shared numeric progress already interpolates this reading.
+			contextPercent(c, reading, false).FontSize(FontSection).FontWeight(600)
+			ui.Text(c, componentText(c, "usageUsed", nil)).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, contextUsageAmount(used)+" / "+contextUsageAmount(window)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+		} else {
+			ui.Text(c, contextUsageAmount(used)).FontSize(FontTitle).FontWeight(600).FontFeatures("tnum")
+			ui.Text(c, "/ "+contextUsageAmount(window)).Grow(1).MinWidth(0).FontSize(FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+			c.Key("context-percent")
+			contextPercent(c, reading, false).FontSize(FontCaption)
+		}
 	})
 }
 

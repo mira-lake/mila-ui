@@ -140,6 +140,10 @@ func (s *State) moduleSections(modKey string) []documentSection {
 				ui.Column(c).FillWidth().Padding(28, stageInset).Gap(20).Background(stage).
 					Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
 					s.withModuleStage(e.Index, func() {
+						if e.Legacy && navigationGroup(e) != pendingGroup {
+							s.browserPreview(c, e)
+							return
+						}
 						for _, sec := range s.entrySections(e) {
 							if sec.ID == "contract" || sec.ID == "api" || (stepperIndex(e.ID) >= 0 && sec.ID == "updates") {
 								continue

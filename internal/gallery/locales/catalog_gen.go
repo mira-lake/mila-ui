@@ -10441,3 +10441,163 @@ func ContextWindowContract() string { return In(i18n.Locale()).ContextWindowCont
 func (msgs Messages) ContextWindowContract() string {
 	return Catalog.Format(msgs.locale, "contextWindowContract", nil)
 }
+
+// NavVisualStandards returns a localized message.
+func NavVisualStandards() string { return In(i18n.Locale()).NavVisualStandards() }
+
+// NavVisualStandards returns a localized message.
+func (msgs Messages) NavVisualStandards() string {
+	return Catalog.Format(msgs.locale, "navVisualStandards", nil)
+}
+
+// NavThemeAndScales returns a localized message.
+func NavThemeAndScales() string { return In(i18n.Locale()).NavThemeAndScales() }
+
+// NavThemeAndScales returns a localized message.
+func (msgs Messages) NavThemeAndScales() string {
+	return Catalog.Format(msgs.locale, "navThemeAndScales", nil)
+}
+
+// NavReadingStandards returns a localized message.
+func NavReadingStandards() string { return In(i18n.Locale()).NavReadingStandards() }
+
+// NavReadingStandards returns a localized message.
+func (msgs Messages) NavReadingStandards() string {
+	return Catalog.Format(msgs.locale, "navReadingStandards", nil)
+}
+
+// ContextPercentName returns a localized message.
+func ContextPercentName() string { return In(i18n.Locale()).ContextPercentName() }
+
+// ContextPercentName returns a localized message.
+func (msgs Messages) ContextPercentName() string {
+	return Catalog.Format(msgs.locale, "contextPercentName", nil)
+}
+
+// ContextPercentDescription returns a localized message.
+func ContextPercentDescription() string { return In(i18n.Locale()).ContextPercentDescription() }
+
+// ContextPercentDescription returns a localized message.
+func (msgs Messages) ContextPercentDescription() string {
+	return Catalog.Format(msgs.locale, "contextPercentDescription", nil)
+}
+
+// ContextPercentExample returns a localized message.
+func ContextPercentExample() string { return In(i18n.Locale()).ContextPercentExample() }
+
+// ContextPercentExample returns a localized message.
+func (msgs Messages) ContextPercentExample() string {
+	return Catalog.Format(msgs.locale, "contextPercentExample", nil)
+}
+
+// ContextPercentScope returns a localized message.
+func ContextPercentScope() string { return In(i18n.Locale()).ContextPercentScope() }
+
+// ContextPercentScope returns a localized message.
+func (msgs Messages) ContextPercentScope() string {
+	return Catalog.Format(msgs.locale, "contextPercentScope", nil)
+}
+
+// ContextPercentBasis returns a localized message.
+func ContextPercentBasis() string { return In(i18n.Locale()).ContextPercentBasis() }
+
+// ContextPercentBasis returns a localized message.
+func (msgs Messages) ContextPercentBasis() string {
+	return Catalog.Format(msgs.locale, "contextPercentBasis", nil)
+}
+
+// ContextPercentAt returns a localized message.
+func ContextPercentAt() string { return In(i18n.Locale()).ContextPercentAt() }
+
+// ContextPercentAt returns a localized message.
+func (msgs Messages) ContextPercentAt() string {
+	return Catalog.Format(msgs.locale, "contextPercentAt", nil)
+}
+
+// ContextPercentSource returns a localized message.
+func ContextPercentSource() string { return In(i18n.Locale()).ContextPercentSource() }
+
+// ContextPercentSource returns a localized message.
+func (msgs Messages) ContextPercentSource() string {
+	return Catalog.Format(msgs.locale, "contextPercentSource", nil)
+}
+
+// ContextPercentBody returns a localized message.
+func ContextPercentBody() string { return In(i18n.Locale()).ContextPercentBody() }
+
+// ContextPercentBody returns a localized message.
+func (msgs Messages) ContextPercentBody() string {
+	return Catalog.Format(msgs.locale, "contextPercentBody", nil)
+}
+
+// ContextPercentNormal returns a localized message.
+func ContextPercentNormal() string { return In(i18n.Locale()).ContextPercentNormal() }
+
+// ContextPercentNormal returns a localized message.
+func (msgs Messages) ContextPercentNormal() string {
+	return Catalog.Format(msgs.locale, "contextPercentNormal", nil)
+}
+
+// ContextPercentElevated returns a localized message.
+func ContextPercentElevated() string { return In(i18n.Locale()).ContextPercentElevated() }
+
+// ContextPercentElevated returns a localized message.
+func (msgs Messages) ContextPercentElevated() string {
+	return Catalog.Format(msgs.locale, "contextPercentElevated", nil)
+}
+
+// ContextPercentHigh returns a localized message.
+func ContextPercentHigh() string { return In(i18n.Locale()).ContextPercentHigh() }
+
+// ContextPercentHigh returns a localized message.
+func (msgs Messages) ContextPercentHigh() string {
+	return Catalog.Format(msgs.locale, "contextPercentHigh", nil)
+}
+
+// ContextPercentZero returns a localized message.
+func ContextPercentZero() string { return In(i18n.Locale()).ContextPercentZero() }
+
+// ContextPercentZero returns a localized message.
+func (msgs Messages) ContextPercentZero() string {
+	return Catalog.Format(msgs.locale, "contextPercentZero", nil)
+}
+
+// ContextPercentOverflow returns a localized message.
+func ContextPercentOverflow() string { return In(i18n.Locale()).ContextPercentOverflow() }
+
+// ContextPercentOverflow returns a localized message.
+func (msgs Messages) ContextPercentOverflow() string {
+	return Catalog.Format(msgs.locale, "contextPercentOverflow", nil)
+}
+
+// ContextPercentUnknown returns a localized message.
+func ContextPercentUnknown() string { return In(i18n.Locale()).ContextPercentUnknown() }
+
+// ContextPercentUnknown returns a localized message.
+func (msgs Messages) ContextPercentUnknown() string {
+	return Catalog.Format(msgs.locale, "contextPercentUnknown", nil)
+}
+
+// ContextPercentBands returns a localized message.
+func ContextPercentBands() string { return In(i18n.Locale()).ContextPercentBands() }
+
+// ContextPercentBands returns a localized message.
+func (msgs Messages) ContextPercentBands() string {
+	return Catalog.Format(msgs.locale, "contextPercentBands", nil)
+}
+
+// ContextPercentContractTitle returns a localized message.
+func ContextPercentContractTitle() string { return In(i18n.Locale()).ContextPercentContractTitle() }
+
+// ContextPercentContractTitle returns a localized message.
+func (msgs Messages) ContextPercentContractTitle() string {
+	return Catalog.Format(msgs.locale, "contextPercentContractTitle", nil)
+}
+
+// ContextPercentContract returns a localized message.
+func ContextPercentContract() string { return In(i18n.Locale()).ContextPercentContract() }
+
+// ContextPercentContract returns a localized message.
+func (msgs Messages) ContextPercentContract() string {
+	return Catalog.Format(msgs.locale, "contextPercentContract", nil)
+}

@@ -40,9 +40,10 @@ type demoSize struct {
 
 const pendingGroup = "待整理"
 
-var browserGroups = []string{"基础控件", "专业组件", "场景组合", "完整页面", pendingGroup}
+var browserGroups = []string{"视觉标准", "基础控件", "专业组件", "场景组合", "完整页面", pendingGroup}
 
 var navigationModules = map[string][]string{
+	"视觉标准": {"主题与尺度", "读数标准"},
 	"基础控件": {"按钮", "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入", "复选框", "单选卡片", "开关", "选择器", "滑块", "选择控件", "菜单", "菜单栏", "链接", "面包屑", "标签页", "步骤条", "侧边栏", "导航", "排版", "标签", "徽标", "用量条", "数据展示", "状态与反馈", "通知提醒", "弹层", "信息面板", "布局与容器"},
 	"专业组件": {"Markdown 阅读器", "代码展示", "代码编辑器", "终端", "日期与时间", "数据图表"},
 	"场景组合": {"复选组合", "设置开关", "外观设置", "表单与设置", "项目与会话导航", "消息与过程", "会话输入区", "问答与审批", "任务与计划", "文件与 Git", "模型与资源管理", "上下文与用量", "上下文窗口", "工作台外壳"},
@@ -53,7 +54,7 @@ var navigationModules = map[string][]string{
 var catalogCategories = []string{"基础与动作", "输入与选择", "导航与组织", "布局与容器", "数据展示", "反馈与状态", "阅读与媒体", "Mila 专用组合"}
 
 func navigationGroup(e CatalogEntry) string {
-	if !e.Legacy && slices.Contains(navigationModules[e.NavigationGroup], e.NavigationModule) {
+	if slices.Contains(navigationModules[e.NavigationGroup], e.NavigationModule) {
 		return e.NavigationGroup
 	}
 	return pendingGroup

@@ -32,6 +32,28 @@ func TestContextRatio(t *testing.T) {
 		})
 	}
 }
+
+func TestContextRingUsesSharedOccupancyTone(t *testing.T) {
+	for _, used := range []float64{67, 82, 95, 110} {
+		v := ContextSnapshot{Used: ContextAmount{Known: true, Amount: used}, Window: ContextAmount{Known: true, Amount: 100}}
+		var color ui.Color
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(Theme(false))
+			color = ContextPercentColor(c, v)
+			ui.Column(c).Padding(12).Children(func() { contextRing(c, v) })
+		}, 80, 60)
+		img, found := tt.Image(), false
+		for y := 0; y < 40; y++ {
+			for x := 0; x < 40; x++ {
+				r, g, b, _ := img.At(x, y).RGBA()
+				found = found || uint8(r>>8) == color.R && uint8(g>>8) == color.G && uint8(b>>8) == color.B
+			}
+		}
+		if !found {
+			t.Fatalf("ring did not use the shared tone at %v%%", used)
+		}
+	}
+}
 func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	v := contextTestSnapshot()
 	s := NewContextCapacityState(v)
