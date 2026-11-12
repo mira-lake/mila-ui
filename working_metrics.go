@@ -124,15 +124,6 @@ func metricDetails(c *ui.Context, anchor ui.Element, open *bool, o MetricsOption
 			title = componentText(c, "metricsRoundOutcome", map[string]any{"round": s.Ref.Round, "outcome": s.Outcome})
 		}
 		ui.Text(c, title).FontWeight(600)
-		var source []string
-		for _, part := range []string{s.Source, s.Observed, s.Coverage} {
-			if part != "" {
-				source = append(source, part)
-			}
-		}
-		if len(source) > 0 {
-			ui.Text(c, strings.Join(source, " · ")).FontSize(FontCaption).Selectable()
-		}
 		items := make([]DescriptionItem, 0, len(s.Metrics))
 		for _, m := range s.Metrics {
 			detail := metricProvenance(m)
