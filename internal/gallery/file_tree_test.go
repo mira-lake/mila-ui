@@ -90,6 +90,71 @@ func TestFileTreeUsageFollowsConfiguration(t *testing.T) {
 	}
 }
 
+func TestFileTreeRevealSettingUsesContentWidth(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/FileTree-04")
+	tt := ui.NewTester(s.View, 1440, 900)
+	r, ok := tt.Find("定位 accessibility.md")
+	if !ok || r.W > 300 {
+		t.Fatalf("compact reveal action stretched across settings: %v", r)
+	}
+	if err := tt.Click("定位 accessibility.md"); err != nil {
+		t.Fatal(err)
+	}
+	if d := s.FileTrees.Forms[3]; d.Tree.Selected != "accessibility.md" || d.Last != "" {
+		t.Fatal("viewing action did not reveal its file or activated it")
+	}
+}
+
+func TestFileTreeVisualScrollEdges(t *testing.T) {
+	for _, index := range []int{7, 8} {
+		for _, width := range []int{320, 620} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%d/%d/%t", index, width, dark), func(t *testing.T) {
+					d := newFileTreeDemo(index)
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(mila.Theme(dark))
+						renderFileTree(c, index, d)
+					}, width, 460)
+					name := "view.tsx"
+					if index == 7 {
+						tt.Click("component_0001.go")
+						tt.Key(0, ui.KeyEnd)
+						name = "component_5000.go"
+					} else {
+						ref := d.Tree.Ref
+						ref.Path = ref.Root + "/src/components/tree/view.tsx"
+						if !d.Tree.Reveal(mila.FileTreeItem{Ref: ref, ID: name}) {
+							t.Fatal("could not reveal the nested original file")
+						}
+						tt.Frame()
+					}
+					r, ok := tt.Find(name)
+					if !ok || r.Y < 0 || r.Y+r.H > 460 {
+						t.Fatalf("revealed edge row is outside the viewport: %v", r)
+					}
+					if dir := os.Getenv("MILA_FILE_TREE_EVIDENCE"); dir != "" {
+						if err := os.MkdirAll(dir, 0755); err != nil {
+							t.Fatal(err)
+						}
+						f, err := os.Create(filepath.Join(dir, fmt.Sprintf("edge-%d-%d-dark-%t.png", index, width, dark)))
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = png.Encode(f, tt.Image())
+						f.Close()
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
 	d := newFileTreeDemo(8)
 	initial := fileTreeCode(8, d)

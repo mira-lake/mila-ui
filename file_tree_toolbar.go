@@ -18,12 +18,12 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 	m, t := s.model(), c.Theme()
 	services := c.Services()
 	ref := s.fileRefreshRef()
-	ui.Row(c).FillWidth().MinWidth(0).Height(34).Padding(0, 8).Gap(2).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().MinWidth(0).Height(34).Padding(0, fileTreeEdge).Gap(2).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icons.FolderTree()).Size(16, 16).TextColor(t.TextMuted).AccessHidden(true).Margin(0, 5, 0, 0)
 		ui.Text(c, label).FontSize(FontBody).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		button := func(key, name string, glyph *ui.SVG, disabled bool, action func()) {
 			c.Key(key)
-			IconButton(c, fileTreeText(c, name), glyph, ButtonStyle{Variant: Quiet, Size: Small, Disabled: disabled}).Size(24, 24).OnClick(action)
+			IconButton(c, fileTreeText(c, name), glyph, ButtonStyle{Variant: Quiet, Size: Small, Disabled: disabled}).Size(fileTreeSlot, fileTreeSlot).OnClick(action)
 		}
 		if o.Action != nil {
 			parent := m.directory(m.current())
@@ -37,7 +37,7 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 		}
 		if o.Refresh != nil {
 			c.Key("refresh")
-			IconButton(c, fileTreeText(c, "Refresh"), icons.RefreshCw(), ButtonStyle{Variant: Quiet, Size: Small, Busy: o.Refreshing}).Size(24, 24).OnClick(func() { o.Refresh(ref) })
+			IconButton(c, fileTreeText(c, "Refresh"), icons.RefreshCw(), ButtonStyle{Variant: Quiet, Size: Small, Busy: o.Refreshing}).Size(fileTreeSlot, fileTreeSlot).OnClick(func() { o.Refresh(ref) })
 		}
 		active := o.Active
 		button("reveal", "Reveal", icons.LocateFixed(), !m.revealable(active), func() { s.Reveal(active) })
@@ -49,10 +49,14 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 		}
 		key := m.menu
 		c.Key("actions")
-		DropdownMenu(c, &m.menuOpen, s.fileMenu(c, key, o), MenuOptions{
-			Label: fileTreeText(c, "Actions"), Title: s.fileName(key),
-			Trigger:  ButtonOptions{Style: ButtonStyle{Variant: Quiet, Size: Small, IconOnly: true}, Icon: icons.Ellipsis()},
-			OnAction: func(action string) { s.fileAction(services, key, action, o) },
+		// The menu's own root aligns to Start. Give it the toolbar's slot so
+		// both its trigger and its parent share the neighboring controls' center.
+		ui.Box(c).Size(fileTreeSlot, fileTreeSlot).Shrink(0).Children(func() {
+			DropdownMenu(c, &m.menuOpen, s.fileMenu(c, key, o), MenuOptions{
+				Label: fileTreeText(c, "Actions"), Title: s.fileName(key),
+				Trigger:  ButtonOptions{Style: ButtonStyle{Variant: Quiet, Size: Small, IconOnly: true}, Icon: icons.Ellipsis()},
+				OnAction: func(action string) { s.fileAction(services, key, action, o) },
+			}).Size(fileTreeSlot, fileTreeSlot)
 		})
 	})
 }

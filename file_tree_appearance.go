@@ -29,6 +29,8 @@ const (
 const (
 	fileTreeIndent = float32(12)
 	fileTreeArrow  = float32(18)
+	fileTreeEdge   = float32(8)
+	fileTreeSlot   = float32(24)
 )
 
 func fileTreeRowHeight(d FileTreeDensity) float32 {

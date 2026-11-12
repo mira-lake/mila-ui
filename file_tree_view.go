@@ -318,7 +318,7 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 	if docked {
 		row.depth = 0
 	}
-	content := ui.Row(c).Grow(1).MinWidth(0).MinHeight(fileTreeRowHeight(o.Density)).Padding(0, 10, 0, 2).Gap(6).AlignItems(ui.Center).Tooltip(n.Path)
+	content := ui.Row(c).Grow(1).MinWidth(0).MinHeight(fileTreeRowHeight(o.Density)).Padding(0, fileTreeEdge, 0, 2).Gap(6).AlignItems(ui.Center).Tooltip(n.Path)
 	if n.Ignored {
 		content.Tooltip(n.Path + "\n" + fileTreeText(c, "Ignored"))
 	}
@@ -361,34 +361,7 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 				}
 			})
 		}
-		if n.LinkTarget != "" {
-			ui.Icon(c, icons.Link2()).Size(12, 12).TextColor(t.TextMuted).Tooltip(n.LinkTarget).Label(fileTreeText(c, "Link") + ": " + n.LinkTarget).Shrink(0)
-		}
-		if n.Modified {
-			ui.Box(c).Size(6, 6).Radius(3).Background(t.TextMuted).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified")).Shrink(0)
-		}
-		if n.Directory && n.ContainsChanges {
-			ui.Box(c).Size(5, 5).Radius(3).Background(t.Warning).Tooltip(fileTreeText(c, "ContainsChanges")).Label(fileTreeText(c, "ContainsChanges")).Shrink(0)
-		}
-		if n.Loading {
-			ui.Spinner(c).Size(12, 12).Label(fileTreeText(c, "Loading"))
-		} else if n.Error != "" && o.Read != nil {
-			IconButton(c, fileTreeText(c, "Retry"), icons.RotateCw(), ButtonStyle{Variant: Quiet, Size: Small}).OnClick(func() { o.Read(s.Begin(n)) })
-		} else if n.Directory && (!n.Loaded || n.Partial) {
-			key := "Partial"
-			if !n.Loaded {
-				key = "Unloaded"
-			}
-			ui.Text(c, fileTreeText(c, key)).FontSize(FontCaption).TextColor(t.TextMuted)
-		}
-		if n.ReadOnly {
-			ui.Icon(c, icons.Lock()).Size(12, 12).Label(fileTreeText(c, "ReadOnly"))
-		}
-		if n.Status != "" {
-			ui.Text(c, n.Status).Font("monospace").FontSize(FontCaption).FontWeight(500).
-				TextColor(fileTreeTone(t, n.StatusTone)).MinWidth(16).TextAlign(ui.Center).
-				SingleLine().Shrink(0).Tooltip(n.StatusLabel).Label(n.StatusLabel)
-		}
+		s.fileTreeAccessories(c, n, o, t)
 	})
 	if docked {
 		return
@@ -441,6 +414,55 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 			}
 		}
 	}
+}
+
+func (s *FileTreeState) fileTreeAccessories(c *ui.Context, n *FileNode, o FileTreeOptions, t *ui.Theme) {
+	readState := n.Loading || n.Error != "" && o.Read != nil || n.Directory && (!n.Loaded || n.Partial)
+	if n.LinkTarget == "" && !n.Modified && !(n.Directory && n.ContainsChanges) && !readState && !n.ReadOnly && n.Status == "" {
+		return
+	}
+	ui.Row(c).Shrink(0).Gap(0).AlignItems(ui.Center).Children(func() {
+		slot := func(draw func()) {
+			ui.Box(c).MinWidth(fileTreeSlot).MinHeight(16).Shrink(0).Center().Children(draw)
+		}
+		if n.LinkTarget != "" {
+			slot(func() {
+				ui.Icon(c, icons.Link2()).Size(12, 12).TextColor(t.TextMuted).Tooltip(n.LinkTarget).Label(fileTreeText(c, "Link") + ": " + n.LinkTarget)
+			})
+		}
+		if n.Modified {
+			slot(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.TextMuted).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified"))
+			})
+		}
+		if n.Directory && n.ContainsChanges {
+			slot(func() {
+				ui.Box(c).Size(5, 5).Radius(3).Background(t.Warning).Tooltip(fileTreeText(c, "ContainsChanges")).Label(fileTreeText(c, "ContainsChanges"))
+			})
+		}
+		if n.Loading {
+			slot(func() { ui.Spinner(c).Size(12, 12).Label(fileTreeText(c, "Loading")) })
+		} else if n.Error != "" && o.Read != nil {
+			slot(func() {
+				IconButton(c, fileTreeText(c, "Retry"), icons.RotateCw(), ButtonStyle{Variant: Quiet, Size: Small}).Size(fileTreeSlot, fileTreeSlot).OnClick(func() { o.Read(s.Begin(n)) })
+			})
+		} else if n.Directory && (!n.Loaded || n.Partial) {
+			key := "Partial"
+			if !n.Loaded {
+				key = "Unloaded"
+			}
+			ui.Text(c, fileTreeText(c, key)).FontSize(FontCaption).TextColor(t.TextMuted).SingleLine()
+		}
+		if n.ReadOnly {
+			slot(func() { ui.Icon(c, icons.Lock()).Size(12, 12).Label(fileTreeText(c, "ReadOnly")) })
+		}
+		if n.Status != "" {
+			slot(func() {
+				ui.Text(c, n.Status).Font("monospace").FontSize(FontCaption).FontWeight(500).
+					TextColor(fileTreeTone(t, n.StatusTone)).SingleLine().Tooltip(n.StatusLabel).Label(n.StatusLabel)
+			})
+		}
+	})
 }
 
 func (s *FileTreeState) fileNameEditor(c *ui.Context, o FileTreeOptions) {

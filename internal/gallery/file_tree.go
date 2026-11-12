@@ -352,7 +352,7 @@ func (s *State) fileTreeSections(index int) []documentSection {
 					})
 				}
 				if index == 3 {
-					mila.Button(c, fileTreeCopy(c.Locale(), "Locate"), mila.ButtonOptions{}).OnClick(func() {
+					mila.Button(c, fileTreeCopy(c.Locale(), "Locate"), mila.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() {
 						ref := d.Tree.Ref
 						ref.Path = path.Join(ref.Root, "docs", "accessibility.md")
 						d.Tree.Reveal(mila.FileTreeItem{Ref: ref, ID: "accessibility.md"})
