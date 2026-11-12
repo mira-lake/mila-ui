@@ -88,3 +88,41 @@ func TestFileTreeUsageFollowsConfiguration(t *testing.T) {
 		t.Fatal("usage did not follow the displayed form")
 	}
 }
+
+func TestFileTreeCatalogRenameUndoSurvivesDetailVisit(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=FileTree-06")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	if err := tt.Click("theme.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyF2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("draft.go")
+	if !tt.HasText("名称") {
+		t.Fatal("missing rename editor before navigation")
+	}
+	s.RestoreBrowserLocation("#components/Button-01")
+	if s.Mode == "catalog" {
+		t.Fatal("detail visit did not hide the catalog")
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	s.RestoreBrowserLocation("#components?q=FileTree-06")
+	tt.Frame()
+	if !tt.HasText("名称") {
+		t.Fatal("catalog rename editor was not retained")
+	}
+	if err := tt.Click("名称"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Key(0, ui.KeyEnter)
+	d := s.FileTrees.Previews[5]
+	if got := d.Tree.Nodes[0].Children[0].Name; got != "theme.go" || d.Last != "rename · /workspace/mila-ui/src/theme.go" {
+		t.Fatalf("catalog visit discarded native rename undo: %s; result=%s", got, d.Last)
+	}
+}
