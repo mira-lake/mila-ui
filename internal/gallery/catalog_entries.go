@@ -275,4 +275,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("RadioCards-05", "Preview Radio Cards", radioCardCatalogEntry(4)),
 	catalogIdentity("RadioCards-06", "Unavailable Radio Cards", radioCardCatalogEntry(5)),
 	catalogIdentity("AppearanceCards-01", "Appearance Cards", radioCardCatalogEntry(6)),
+	catalogIdentity("Button-13", "Icon Copy Button", actionButtonCatalogEntry(216, "button-copy-icon", "CopyIcon")),
+	catalogIdentity("Button-14", "Copy Button with Text", actionButtonCatalogEntry(217, "button-copy-text", "CopyText")),
+	catalogIdentity("Button-15", "Expanding Icon Button", actionButtonCatalogEntry(218, "button-expand", "Expand")),
 }

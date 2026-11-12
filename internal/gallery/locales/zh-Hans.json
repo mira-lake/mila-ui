@@ -3972,5 +3972,93 @@
   "radioCardReduced": "减少动态效果",
   "@radioCardReduced": {
     "description": "Disable selection-ring travel and indicator scaling for this example."
+  },
+  "actionCopyIconName": "图标复制按钮",
+  "@actionCopyIconName": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyIconPurpose": "轻量复制动作，成功后在原位切换为对勾。",
+  "@actionCopyIconPurpose": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyTextName": "图文复制按钮",
+  "@actionCopyTextName": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyTextPurpose": "用文字说明复制目标，真实回执更新图标与文字。",
+  "@actionCopyTextPurpose": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandName": "展开式图标按钮",
+  "@actionExpandName": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandPurpose": "悬停或聚焦时在按钮内展开文字，首次激活即执行。",
+  "@actionExpandPurpose": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyLabel": "复制回复",
+  "@actionCopyLabel": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionBranchLabel": "从此处分支",
+  "@actionBranchLabel": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionSample": "把想法写清楚，再一步步把它做出来。",
+  "@actionSample": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyDescription": "点击复制下面这句示例原文；成功显示对勾，失败可直接重试。",
+  "@actionCopyDescription": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandDescription": "平时只显示图标，悬停或键盘聚焦时轻轻展开名称。复制与分支是两个独立动作。",
+  "@actionExpandDescription": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionBranchFeedback": "已触发分支动作（示例），未创建真实会话。",
+  "@actionBranchFeedback": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyContract": "复制依赖真实剪贴板写入回执；成功或失败保留 3 秒，再恢复原状，重复复制重新计时。禁用时不写入，复制内容改变后旧回执失效。图文款在回执切换时保持宽度；减少动效时立即切换图标。",
+  "@actionCopyContract": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandContract": "悬停或聚焦展开，离开且失焦收起；触屏首次点击直接执行。文字在按钮内部，完整名称始终可供识别，超长文字截断并保留完整提示。减少动效时直接展开与收起；各按钮仍是独立 Tab 停靠点。",
+  "@actionExpandContract": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyAPI": "CopyButton(c, label, content, CopyButtonOptions) → ui.Element\nStyle 选择外观与纯图标；ExpandLabel 开启内联展开；FeedbackDuration 默认 3 秒。组件负责复制，请勿再附加 OnClick 或查询 Clicked。",
+  "@actionCopyAPI": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandAPI": "ExpandingIconButton(c, label, icon, ButtonStyle) → ui.Element\n返回原生按钮，用 OnClick 接宿主动作；文字最多显示 200 DIP，完整名称保留在提示中。",
+  "@actionExpandAPI": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "catalog_button_copy_icon_name": "图标复制按钮",
+  "@catalog_button_copy_icon_name": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_copy_icon_purpose": "轻量复制动作，成功后在原位切换为对勾。",
+  "@catalog_button_copy_icon_purpose": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_copy_text_name": "图文复制按钮",
+  "@catalog_button_copy_text_name": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_copy_text_purpose": "用文字说明复制目标，真实回执更新图标与文字。",
+  "@catalog_button_copy_text_purpose": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_expand_name": "展开式图标按钮",
+  "@catalog_button_expand_name": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_expand_purpose": "悬停或聚焦时在按钮内展开文字，首次激活即执行。",
+  "@catalog_button_expand_purpose": {
+    "description": "Copy and expanding button catalogue metadata."
   }
 }

@@ -181,5 +181,13 @@
   },
   "holdConfirmed": "Confirmed",
   "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel.",
-  "notificationClose": "Close notification"
+  "notificationClose": "Close notification",
+  "copyCopied": "Copied",
+  "@copyCopied": {
+    "description": "Clipboard write receipt shown by CopyButton."
+  },
+  "copyFailed": "Copy failed",
+  "@copyFailed": {
+    "description": "Clipboard write receipt shown by CopyButton."
+  }
 }
