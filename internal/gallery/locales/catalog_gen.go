@@ -10044,6 +10044,14 @@ func (msgs Messages) WorkingResting() string {
 	return Catalog.Format(msgs.locale, "workingResting", nil)
 }
 
+// WorkingSilent returns a localized message.
+func WorkingSilent() string { return In(i18n.Locale()).WorkingSilent() }
+
+// WorkingSilent returns a localized message.
+func (msgs Messages) WorkingSilent() string {
+	return Catalog.Format(msgs.locale, "workingSilent", nil)
+}
+
 // WorkingTitle9 returns a localized message.
 func WorkingTitle9() string { return In(i18n.Locale()).WorkingTitle9() }
 

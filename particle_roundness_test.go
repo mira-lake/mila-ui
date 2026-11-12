@@ -10,7 +10,7 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
-func TestParticleOrbSphericalSilhouetteAndIdleDrift(t *testing.T) {
+func TestParticleOrbSphericalSilhouetteAndSilentHold(t *testing.T) {
 	for phase := mila.OrbWorking; phase <= mila.OrbPaused; phase++ {
 		t.Run(fmt.Sprint(phase), func(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -37,8 +37,8 @@ func TestParticleOrbSphericalSilhouetteAndIdleDrift(t *testing.T) {
 				}
 				tt.Advance(50 * time.Millisecond)
 			}
-			if phase == mila.OrbResting && bytes.Equal(before, tt.Image().Pix) {
-				t.Fatal("idle sphere stopped instead of rotating slowly")
+			if phase == mila.OrbResting && !bytes.Equal(before, tt.Image().Pix) {
+				t.Fatal("silent sphere moved instead of holding its pose")
 			}
 		})
 	}

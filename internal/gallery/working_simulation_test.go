@@ -173,7 +173,7 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 }
 
 func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
-	for _, index := range []int{9, 10, 11, 12} {
+	for _, index := range []int{11, 12} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + workingIDs[index])
@@ -198,6 +198,34 @@ func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
 			}
 		} else if d.Tick != 0 || s.WorkingBars.Forms[9].Tick != 0 {
 			t.Fatal("large orb started an unrelated observation clock")
+		}
+		s.Close()
+	}
+}
+
+func TestParticleSphereBinaryStatesAndReadings(t *testing.T) {
+	for _, index := range []int{9, 10} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + workingIDs[index])
+		tt := ui.NewTester(s.View, 1280, 1000)
+		if _, ok := tt.AccessByRole(ui.RoleButton, workCopy("zh-Hans", "Thinking")); ok {
+			t.Fatal("sphere exposed a third demo state")
+		}
+		d := &s.WorkingBars.Forms[index]
+		tt.Advance(time.Second)
+		tick := d.Tick
+		mustClick(t, tt, workCopy("zh-Hans", "Silent"))
+		if d.Mode != 2 || !strings.Contains(d.source(index, "zh-Hans"), "mila.OrbResting") || d.options(index, "zh-Hans").AnimateActivity {
+			t.Fatal("silent sphere did not match its public usage")
+		}
+		tt.Advance(2 * time.Second)
+		if d.Tick != tick {
+			t.Fatal("silent state advanced the host readings")
+		}
+		mustClick(t, tt, workCopy("zh-Hans", "Running"))
+		if d.Mode != 0 || !d.options(index, "zh-Hans").AnimateActivity {
+			t.Fatal("working state did not restore animation permission")
 		}
 		s.Close()
 	}

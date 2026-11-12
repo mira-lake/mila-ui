@@ -138,6 +138,11 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 			variant, active = mila.WorkingParticles, mode != 3
 			if index >= 11 {
 				variant = mila.WorkingParticleRing
+			} else {
+				active = mode < 2
+				if mode == 2 {
+					status = workCopy(language, "Silent")
+				}
 			}
 		}
 	}
@@ -250,6 +255,14 @@ func (s *State) workingBarSections(index int) []documentSection {
 						if index >= 7 {
 							ui.Row(c).Wrap().Gap(8).Children(func() {
 								for i, label := range []string{"Running", "Thinking", "Resting", "Paused"} {
+									if index == 9 || index == 10 {
+										if i == 1 || i == 3 {
+											continue
+										}
+										if i == 2 {
+											label = "Silent"
+										}
+									}
 									if index == 8 && i < 2 {
 										continue
 									}

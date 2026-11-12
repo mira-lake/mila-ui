@@ -63,7 +63,7 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 						initial := append([]byte(nil), tt.Image().Pix...)
 						before, changed := builds, false
 						frames := 60
-						if phase == mila.OrbPaused {
+						if phase == mila.OrbPaused || !ring && phase == mila.OrbResting {
 							frames = 1
 						}
 						for frame := range frames {
@@ -87,7 +87,8 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 							saveParticleEvidence(t, tt, fmt.Sprintf("particles-ring-%v-%d-dark-%v-phase-%d-%02d", ring, size, dark, phase, frame))
 							tt.Advance(50 * time.Millisecond)
 						}
-						if phase != mila.OrbPaused && !changed || builds != before {
+						wantMotion := phase != mila.OrbPaused && (ring || phase != mila.OrbResting)
+						if changed != wantMotion || builds != before {
 							t.Fatal("particle motion failed or rebuilt the view")
 						}
 						active = false
@@ -146,5 +147,69 @@ func BenchmarkParticleOrbPaint(b *testing.B) {
 				tt.Advance(40 * time.Millisecond)
 			}
 		})
+	}
+}
+
+func TestParticleOrbRestingStopsAndResumes(t *testing.T) {
+	for _, size := range []int{28, 144} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			phase := mila.OrbResting
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(true))
+				mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true})
+			}, size, size)
+			held := append([]byte(nil), tt.Image().Pix...)
+			tt.Advance(time.Second)
+			if !bytes.Equal(held, tt.Image().Pix) || tt.FramePending() {
+				t.Fatal("resting sphere requested animation")
+			}
+			phase = mila.OrbWorking
+			tt.Frame()
+			for range 10 {
+				tt.Advance(50 * time.Millisecond)
+			}
+			if bytes.Equal(held, tt.Image().Pix) {
+				t.Fatal("working sphere did not restart")
+			}
+			phase = mila.OrbResting
+			tt.Frame()
+			held = append(held[:0], tt.Image().Pix...)
+			tt.Advance(2 * time.Second)
+			if !bytes.Equal(held, tt.Image().Pix) || tt.FramePending() {
+				t.Fatal("working-to-resting transition did not settle")
+			}
+		})
+	}
+}
+
+func TestParticleOrbWholeFieldGrayBlueBreath(t *testing.T) {
+	for _, size := range []int{28, 144} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d-dark-%v", size, dark), func(t *testing.T) {
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(mila.Theme(dark))
+					mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: float32(size), Phase: mila.OrbWorking, Active: true})
+				}, size, size)
+				blueEnergy := func() int {
+					img := tt.Image()
+					sum := 0
+					for y := range size {
+						for x := range size {
+							v := img.RGBAAt(x, y)
+							sum += max(0, int(v.B)-int(v.R))
+						}
+					}
+					return sum
+				}
+				gray := blueEnergy()
+				for range 20 {
+					tt.Advance(50 * time.Millisecond)
+				}
+				blue := blueEnergy()
+				if blue <= gray+size*4 {
+					t.Fatalf("whole sphere did not shift from gray toward blue: %d -> %d", gray, blue)
+				}
+			})
+		}
 	}
 }

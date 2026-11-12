@@ -15,13 +15,13 @@ type ParticleOrbOptions struct {
 	// Size is the square's edge in DIP. Zero selects 144; small sizes use fewer dots.
 	Size  float32
 	Phase WorkingOrbPhase
-	// Active permits motion, including slow idle rotation. False freezes the field.
+	// Active permits motion. Resting spheres stay still; resting rings rotate slowly.
 	Active       bool
 	ReduceMotion bool
 }
 
-// ParticleOrb retains a round sphere in every phase. Resting rotates slowly,
-// working rotates faster and thinking adds a moving surface highlight.
+// ParticleOrb retains a round sphere in every phase. Resting stays still;
+// working accelerates with whole-sphere breathing between gray and the accent.
 func ParticleOrb(c *ui.Context, o ParticleOrbOptions) ui.Element {
 	return particleFigureView(c, o, particleSphere)
 }
@@ -59,7 +59,7 @@ func particleFigureView(c *ui.Context, o ParticleOrbOptions, figure particleFigu
 type orbPoint struct{ x, y, z, orbit float64 }
 type orbProjection struct {
 	x, y, z, radius float32
-	alpha, breath   float32
+	alpha           float32
 	color           ui.Color
 }
 
@@ -86,7 +86,7 @@ type particleOrbMotion struct {
 	projected    [256]orbProjection
 }
 
-func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bool) {
+func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bool, figure particleFigure) {
 	light, speed := .45, .7
 	rate := .5
 	switch phase {
@@ -98,6 +98,14 @@ func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bo
 	case OrbPaused:
 		light, speed = 0, 0
 		rate = 0
+	}
+	if figure == particleSphere {
+		switch phase {
+		case OrbResting:
+			speed, rate = 0, 0
+		case OrbWorking, OrbThinking:
+			speed = 2.8
+		}
 	}
 	moving := active && speed > 0
 	if m.last.IsZero() {
@@ -123,7 +131,7 @@ func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bo
 }
 
 func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, motion *particleOrbMotion) {
-	motion.step(p.Now(), phase, active)
+	motion.step(p.Now(), phase, active, figure)
 	if motion.moving {
 		p.AnimationFrameRate(30)
 	}
@@ -141,7 +149,15 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 	if phase == OrbPaused {
 		opacity = .45
 	}
+	breath := float32(0)
 	if figure == particleSphere {
+		if phase != OrbResting && phase != OrbPaused {
+			breath = workingDotBreath(motion.breath)
+		}
+		// Color and brightness breathe together across the entire sphere, so
+		// the active state remains readable at the compact working-bar size.
+		ink = ink.Mix(accent, .82*breath)
+		opacity *= float64(.82 + .18*breath)
 		// Orthographic points and a fixed circular shell keep the silhouette
 		// round. Phase lighting never changes positions or the shell's size.
 		shellRadius := size * .415
@@ -163,16 +179,15 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 		}
 		depth := max(0.0, min(1.0, (z+1)/2))
 		tint := light * depth * (.1 + .7*beam)
-		alpha := float32((.12 + .65*math.Pow(depth, .8) + .2*beam*light) * opacity)
-		breath := float32(0)
 		if figure == particleSphere {
-			breath = workingDotBreath(motion.breath + .1*point.orbit/(2*math.Pi))
+			tint *= .14
 		}
+		alpha := float32((.12 + .65*math.Pow(depth, .8) + .2*beam*light) * opacity)
 		motion.projected[i] = orbProjection{
 			x: r.X + r.W/2 + float32(x*radius),
 			y: r.Y + r.H/2 + float32(y*radius),
 			z: float32(z), radius: float32(dot * (.65 + .7*depth)),
-			color: ink.Mix(accent, float32(tint)).Alpha(alpha), alpha: alpha, breath: breath,
+			color: ink.Mix(accent, float32(tint)).Alpha(alpha), alpha: alpha,
 		}
 	}
 	projected := motion.projected[:len(points)]
@@ -186,12 +201,12 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 		// Subpixel marks read as soft light; larger foreground points can also
 		// retain a contour as their center clears. Neither changes its extent.
 		detail := max(float32(0), min(float32(1), (point.radius-1)/.25))
-		core := point.alpha * (1 - (.28+.32*detail)*point.breath)
+		core := point.alpha * (1 - .32*detail*breath)
 		p.Fill(dot, point.color.Alpha(core), point.radius)
 		if detail > 0 {
 			p.Stroke(dot, point.color.Alpha(point.alpha*.62*detail), point.radius, min(.4, point.radius*.35))
 			glint := point.radius * .28
-			position := .28 + .44*point.breath
+			position := .28 + .44*breath
 			p.Fill(ui.Rect{X: dot.X + dot.W*position - glint, Y: dot.Y + dot.H*position - glint, W: 2 * glint, H: 2 * glint}, point.color.Mix(ui.RGB(255, 255, 255), .45).Alpha(point.alpha*.18*detail), glint)
 		}
 	}
