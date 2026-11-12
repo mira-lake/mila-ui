@@ -25,20 +25,22 @@ type ActivityTerrainOptions struct {
 }
 
 type terrainMotion struct {
-	stage                ui.Handle
-	revision             uint64
-	started              time.Time
-	from, to             [168]float32
-	faces                []terrainFace
-	target, camera       terrainCamera
-	highlight, fly       int
-	view                 int
-	lastTop, initialized bool
-	sized                bool
-	pressing, keyboard   bool
-	dragTravel           float32
-	pointerX, pointerY   float32
-	pointerKnown         bool
+	stage                  ui.Handle
+	revision               uint64
+	started                time.Time
+	from, to               [168]float32
+	render                 terrainSceneCache
+	target, camera         terrainCamera
+	highlight, fly         int
+	view                   int
+	lastTop, initialized   bool
+	sized                  bool
+	pressing, keyboard     bool
+	dragging, flingHandled bool
+	dragX, dragY           float32
+	dragTravel             float32
+	pointerX, pointerY     float32
+	pointerKnown           bool
 }
 
 func terrainDefaultCamera(narrow bool) terrainCamera {
@@ -127,7 +129,9 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions) ui.Element {
 	t := c.Theme()
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceControl).Role(ui.RoleGroup).Label(o.Label).Busy(o.Loading).Disabled(o.Disabled)
-	m := ui.Local(root, "activity-terrain", func() terrainMotion { return terrainMotion{highlight: -1, fly: -1, faces: make([]terrainFace, 0, 504)} })
+	m := ui.Local(root, "activity-terrain", func() terrainMotion {
+		return terrainMotion{highlight: -1, fly: -1, render: terrainSceneCache{faces: make([]terrainFace, 0, 504)}}
+	})
 	narrow := root.Bounds().W > 0 && root.Bounds().W < 560
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	unavailable := o.Disabled || o.Loading || o.Error != "" || s.revision == 0
@@ -259,20 +263,13 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 		m.setView(s.TopView, narrow)
 		m.sized = true
 	}
-	dx, dy, pressing := stage.Dragged()
-	if pressing && !unavailable {
-		if !m.pressing {
-			m.dragTravel = 0
+	_, _, pressing := stage.Dragged()
+	if vx, vy, ended := stage.DragEnded(); ended && !m.flingHandled {
+		m.flingHandled = true
+		if !reduced && !unavailable {
+			m.target.yaw -= max(-.3, min(.3, vx*.0003))
+			m.target.pitch = max(.3, min(math.Pi/2, m.target.pitch+max(-.16, min(.16, vy*.0002))))
 		}
-		m.dragTravel += float32(math.Hypot(float64(dx), float64(dy)))
-		if dx != 0 || dy != 0 {
-			m.orbit(s, dx*.006, dy*.005)
-			m.highlight, m.keyboard = -1, false
-		}
-	}
-	if vx, vy, ended := stage.DragEnded(); ended && !reduced && !unavailable {
-		m.target.yaw += max(-.45, min(.45, vx*.0004))
-		m.target.pitch = max(.3, min(math.Pi/2, m.target.pitch+max(-.2, min(.2, vy*.00025))))
 	}
 	m.pressing = pressing
 	for _, channel := range []struct {
@@ -303,6 +300,22 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	}
 	stage.HandleInput(func(ev ui.InputEvent) bool {
 		switch {
+		case ev.Kind == ui.InputPointerDown && ev.Button == 0:
+			m.dragging, m.flingHandled, m.dragTravel = true, false, 0
+			m.dragX, m.dragY = ev.X, ev.Y
+		case ev.Kind == ui.InputPointerMove && ev.Button == 0 && m.dragging:
+			// Apply each input delta once, independent of repeated build passes.
+			dx, dy := ev.X-m.dragX, ev.Y-m.dragY
+			m.dragX, m.dragY = ev.X, ev.Y
+			m.dragTravel += float32(math.Hypot(float64(dx), float64(dy)))
+			m.orbit(s, -dx*.0045, dy*.0045)
+			m.highlight, m.keyboard = -1, false
+			return true
+		case ev.Kind == ui.InputPointerUp && ev.Button == 0:
+			m.dragging = false
+			if ev.Canceled {
+				m.flingHandled = true
+			}
 		case ev.Kind == ui.InputZoom && ev.Scale > 0 && !math.IsInf(float64(ev.Scale), 0):
 			m.target.zoom = max(.7, min(3, m.target.zoom*ev.Scale))
 			return true
@@ -321,10 +334,8 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	if width <= 0 {
 		width = 640
 	}
-	projection := newTerrainProjection(m.camera, width, height)
-	projection.fitHeights(&m.to)
-	heights := m.heights(c.Now(), reduced)
-	m.faces = terrainScene(m.faces, projection, &heights)
+	scene := m.scene(width, height, c.Now(), reduced)
+	projection, heights := scene.projection, &scene.heights
 	x, y, over := stage.PointerPosition()
 	bounds := stage.Bounds()
 	wx, wy := x+bounds.X, y+bounds.Y
@@ -335,13 +346,13 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	if !m.keyboard && !pressing && !unavailable {
 		m.highlight = -1
 		if over {
-			m.highlight = terrainPick(m.faces, x, y)
+			m.highlight = terrainPick(scene.faces, x, y)
 		}
 	}
 	stage.OnClick(func() {
 		if m.dragTravel <= 4 {
 			m.keyboard = false
-			m.activate(s, terrainPick(m.faces, x, y), o)
+			m.activate(s, terrainPick(scene.faces, x, y), o)
 		}
 	})
 	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd} {
@@ -377,9 +388,9 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 			m.keyboard = true
 			switch key {
 			case ui.KeyLeft:
-				m.orbit(s, -.15, 0)
-			case ui.KeyRight:
 				m.orbit(s, .15, 0)
+			case ui.KeyRight:
+				m.orbit(s, -.15, 0)
 			case ui.KeyUp:
 				m.orbit(s, 0, .1)
 			case ui.KeyDown:
@@ -399,7 +410,7 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 	})
 	// A native readout needs fresh layout while its cap is rising. Without a
 	// readout the wave remains paint-only; hidden/unfocused stages ask for none.
-	if m.highlight >= 0 && stage.InView() && (over || focused) && !reduced && !c.WindowHidden() && c.Now().Sub(m.started) < 800*time.Millisecond {
+	if stage.InView() && (over || focused) && !reduced && !c.WindowHidden() && c.Now().Sub(m.started) < 800*time.Millisecond {
 		c.AnimationFrame()
 	}
 	stage.Children(func() {
@@ -411,6 +422,14 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 			IconButton(c, componentText(c, "terrainReset", nil), icons.RotateCcw(), style).OnClick(func() { s.TopView, s.Selected = false, ""; m.highlight = -1; m.setView(false, narrow) })
 		})
 	})
+	if m.highlight >= 0 && !pressing && !unavailable {
+		day := m.highlight / 24
+		anchor := projection.point(terrainVec{-12.9, 0, float64(day) - 3})
+		stage.Children(func() {
+			c.Key("active-day")
+			ui.Text(c, s.days[day]).Absolute().Left(max(4, anchor.x-32)).Top(anchor.y-10).MaxWidth(112).MaxLines(1).FontSize(FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
+		})
+	}
 	if m.highlight >= 0 && !pressing && !unavailable {
 		cell := m.highlight
 		anchor := projection.point(terrainVec{float64(cell%24) - 11.5, float64(heights[cell]), float64(cell/24) - 3})
@@ -427,53 +446,94 @@ func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptio
 
 func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, focused, reduced, unavailable bool) {
 	t := p.Theme()
-	projection := newTerrainProjection(m.camera, r.W, r.H)
-	projection.fitHeights(&m.to)
-	heights := m.heights(p.Now(), reduced)
-	faces := terrainScene(m.faces, projection, &heights)
+	scene := m.scene(r.W, r.H, p.Now(), reduced)
+	if p.Accelerated() {
+		scene.prepareNative()
+	}
+	projection := scene.projection
+	activeDay := -1
+	if m.highlight >= 0 && !unavailable {
+		activeDay = m.highlight / 24
+	}
 	accent := o.Color
 	if accent.A == 0 {
 		accent = t.Text.Mix(t.Background, .08)
 	}
 	base := t.Background.Mix(t.Surface, .4)
-	floor := [4]terrainPoint{projection.point(terrainVec{-12, 0, -3.5}), projection.point(terrainVec{12, 0, -3.5}), projection.point(terrainVec{12, 0, 3.5}), projection.point(terrainVec{-12, 0, 3.5})}
-	path := terrainPath(floor, r.X, r.Y+4)
-	p.FillPath(&path, t.Text.Alpha(.035))
-	path = terrainPath(floor, r.X, r.Y)
-	p.FillPath(&path, base)
-	for _, face := range faces {
-		value := float32(0)
-		if s.summary.Peak.Value > 0 && s.known[face.cell] {
-			value = float32(s.hours[face.cell].Value / s.summary.Peak.Value)
-		}
-		fill := base.Mix(accent, .16+value*.84)
-		if value == 0 || !s.known[face.cell] {
-			fill = t.Surface.Mix(t.Border, .18)
-		}
-		fill = fill.Mix(base, (1-face.shade)*.2)
-		selected := s.known[face.cell] && s.Selected == s.hours[face.cell].ID
-		if m.highlight == face.cell || selected {
-			fill = fill.Mix(t.Focus, .4)
-		}
-		if unavailable {
-			fill = base.Mix(fill, .4)
-		}
-		path := terrainPath(face.points, r.X, r.Y)
-		p.FillPath(&path, fill)
-		if face.top {
-			p.StrokePath(&path, .35, fill.Mix(base, .08))
-			if (m.highlight == face.cell || selected) && !unavailable {
-				p.StrokePath(&path, 1.4, t.Focus)
+	p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() {
+		if p.Accelerated() {
+			p.Transform(scene.floor.Then(ui.Translation(0, 4)), 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.035), 0) })
+			p.Transform(scene.floor, 0, 0, func() { p.Fill(terrainLocalRect, base, 0) })
+			if activeDay >= 0 {
+				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.06), 0) })
 			}
-			if !s.known[face.cell] {
-				var line ui.Path
-				line.MoveTo(face.points[0].x+r.X, face.points[0].y+r.Y)
-				line.LineTo(face.points[2].x+r.X, face.points[2].y+r.Y)
-				p.StrokePath(&line, .7, t.TextMuted.Alpha(.3))
+		} else {
+			// MyGo's software scan converter is faster for flat polygons than
+			// inverse-mapping every rectangle pixel. Keep the same geometry.
+			floor := terrainFloorPoints(projection, -3.5, 3.5)
+			shadow := terrainPath(floor, 0, 4)
+			p.FillPath(&shadow, t.Text.Alpha(.035))
+			path := terrainPath(floor, 0, 0)
+			p.FillPath(&path, base)
+			if activeDay >= 0 {
+				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
+				path := terrainPath(row, 0, 0)
+				p.FillPath(&path, t.Text.Alpha(.06))
 			}
 		}
-	}
+		for _, face := range scene.faces {
+			value := float32(0)
+			if s.summary.Peak.Value > 0 && s.known[face.cell] {
+				value = float32(s.hours[face.cell].Value / s.summary.Peak.Value)
+			}
+			fill := base.Mix(accent, .16+value*.84)
+			if value == 0 || !s.known[face.cell] {
+				fill = t.Surface.Mix(t.Border, .18)
+			}
+			fill = fill.Mix(base, (1-face.shade)*.2)
+			selected := s.known[face.cell] && s.Selected == s.hours[face.cell].ID
+			if face.cell/24 == activeDay {
+				fill = fill.Mix(t.Text, .11)
+			}
+			if selected {
+				fill = fill.Mix(t.Focus, .25)
+			}
+			if unavailable {
+				fill = base.Mix(fill, .4)
+			}
+			if p.Accelerated() {
+				p.Transform(face.plane, 0, 0, func() {
+					p.Fill(terrainLocalRect, fill, 0)
+				})
+			} else {
+				path := terrainPath(face.points, 0, 0)
+				p.FillPath(&path, fill)
+			}
+			if face.top {
+				if (m.highlight == face.cell || selected) && !unavailable {
+					path := terrainPath(face.points, 0, 0)
+					outline := t.Text
+					if selected || m.keyboard {
+						outline = t.Focus
+					}
+					p.StrokePath(&path, 1.4, outline)
+				}
+				if !s.known[face.cell] {
+					var line ui.Path
+					line.MoveTo(face.points[0].x, face.points[0].y)
+					line.LineTo(face.points[2].x, face.points[2].y)
+					p.StrokePath(&line, .7, t.TextMuted.Alpha(.3))
+				}
+			}
+		}
+	})
 	for day, label := range s.days {
+		if day == activeDay {
+			continue
+		}
+		if activeDay >= 0 && projection.fit < 18 && (day == activeDay-1 || day == activeDay+1) {
+			continue
+		}
 		if day%2 != 0 && (m.camera.pitch < 1.5 || projection.fit < 16) {
 			continue
 		}

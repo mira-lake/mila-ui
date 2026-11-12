@@ -3,6 +3,9 @@ package mila
 import (
 	"math"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // Ray/axis-aligned-box intersection is an independent visibility oracle: it
@@ -47,6 +50,120 @@ func terrainRayPick(p terrainProjection, heights *[168]float32, x, y float32) in
 		}
 	}
 	return cell
+}
+
+// The native public transform maps each rectangle corner to the same visible
+// face used by the independent ray/picking oracle. This also covers the GPU
+// branch without using software inverse-mapped pixels as a GPU timing proxy.
+func TestTerrainNativePlanesMatchVisiblePicking(t *testing.T) {
+	var heights [168]float32
+	for i := range heights {
+		heights[i] = .045 + float32((i*71+i*i)%101)/12
+	}
+	for _, yaw := range []float32{-2.7, -1.57, -.85, -.48, 0, .6, 1.57, 2.4} {
+		for _, pitch := range []float32{.3, .78, 1.2, math.Pi / 2} {
+			p := newTerrainProjection(terrainCamera{yaw: yaw, pitch: pitch, zoom: 1}, 800, 420)
+			p.fitHeights(&heights)
+			scene := terrainSceneCache{projection: p, heights: heights, faces: terrainScene(nil, p, &heights)}
+			scene.prepareNative()
+			checked := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Box(c).Fill().Children(func() {
+					for _, face := range scene.faces {
+						box := ui.Box(c).Absolute().Left(0).Top(0).Size(64, 64).TransformOrigin(0, 0).Transform(face.plane)
+						if box.Bounds().W == 0 {
+							continue
+						}
+						for j, v := range [4][2]float32{{0, 0}, {64, 0}, {64, 64}, {0, 64}} {
+							x, y := box.LocalToWindow(v[0], v[1])
+							want := face.points[j]
+							if math.Hypot(float64(x-want.x), float64(y-want.y)) > .01 {
+								t.Fatalf("yaw=%g pitch=%g cell=%d side=%d corner=%d: native=%g,%g picked=%+v", yaw, pitch, face.cell, face.side, j, x, y, want)
+							}
+							checked++
+						}
+					}
+				})
+			}, 800, 420)
+			tt.Frame()
+			if checked < len(scene.faces)*4 {
+				t.Fatal("native corners were not checked")
+			}
+		}
+	}
+}
+
+func TestTerrainDragFollowsGrabOncePerInput(t *testing.T) {
+	s := &ActivityTerrainState{}
+	if err := s.Replace([7]string{"M", "T", "W", "T", "F", "S", "S"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	m := &terrainMotion{target: terrainDefaultCamera(false), highlight: -1, fly: -1, sized: true}
+	tt := ui.NewTester(func(c *ui.Context) { terrainStage(c, s, ActivityTerrainOptions{}, m, false, false, false) }, 800, 500)
+	tt.Advance(time.Second)
+	before := m.target
+	tt.Press(300, 200)
+	tt.Move(400, 220)
+	if m.target.yaw >= before.yaw || m.target.pitch <= before.pitch {
+		t.Fatalf("right/down grab moved camera against the pointer: before=%+v after=%+v", before, m.target)
+	}
+	held := m.target
+	for range 5 {
+		tt.Frame()
+	}
+	if m.target != held {
+		t.Fatal("extra build passes reapplied the drag")
+	}
+	tt.Release(400, 220)
+	if m.target.yaw > held.yaw || m.target.pitch < held.pitch {
+		t.Fatal("release velocity reversed the grab")
+	}
+	released := m.target
+	for range 5 {
+		tt.Frame()
+	}
+	if m.target != released {
+		t.Fatal("release velocity was applied repeatedly")
+	}
+	tt.Press(300, 200)
+	tt.Move(350, 200)
+	held = m.target
+	tt.CancelPress()
+	tt.Advance(time.Second)
+	if m.target != held || m.dragging {
+		t.Fatal("canceled grab kept dragging or flung the camera")
+	}
+}
+
+func TestTerrainSceneCacheInvalidatesPresentationInputs(t *testing.T) {
+	now := time.Unix(1, 0)
+	m := &terrainMotion{camera: terrainDefaultCamera(false), started: now}
+	m.to[0] = 8
+	c := m.scene(800, 420, now, false)
+	if c.heights[0] != 0 {
+		t.Fatal("wave did not start at the old height")
+	}
+	c = m.scene(800, 420, now, true)
+	if c.heights[0] != 8 {
+		t.Fatal("same-time reduced-motion toggle reused a wave scene")
+	}
+	c = m.scene(800, 420, now.Add(time.Second), false)
+	settledAt := c.at
+	m.scene(800, 420, now.Add(2*time.Second), false)
+	if c.at != settledAt {
+		t.Fatal("settled scene was recomputed for hover time alone")
+	}
+	m.camera.yaw += .2
+	c = m.scene(800, 420, now.Add(2*time.Second), false)
+	if c.camera != m.camera {
+		t.Fatal("camera change reused stale geometry")
+	}
+	m.revision++
+	m.to[0] = 4
+	c = m.scene(390, 280, now.Add(2*time.Second), false)
+	if c.heights[0] != 4 || c.width != 390 || c.height != 280 || c.revision != m.revision {
+		t.Fatal("snapshot/size change reused stale geometry")
+	}
 }
 
 func TestTerrainVisibleFacesMatchRayIntersection(t *testing.T) {

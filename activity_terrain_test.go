@@ -10,7 +10,7 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
-func terrainFixture(t *testing.T) *mila.ActivityTerrainState {
+func terrainFixture(t testing.TB) *mila.ActivityTerrainState {
 	t.Helper()
 	s := &mila.ActivityTerrainState{}
 	days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
@@ -22,6 +22,25 @@ func terrainFixture(t *testing.T) *mila.ActivityTerrainState {
 		t.Fatal(err)
 	}
 	return s
+}
+
+// Unlike a settled-frame benchmark, each move changes the actual camera and
+// renders the resulting polygons. This includes the interactive paint path.
+func BenchmarkActivityTerrainOrbitRender(b *testing.B) {
+	s := terrainFixture(b)
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	}, 800, 600)
+	tt.Frame()
+	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	x, y := area.Bounds.X+200, area.Bounds.Y+200
+	tt.Press(x, y)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		tt.Move(x+float32(i%80), y)
+		_ = tt.Image()
+	}
 }
 
 func TestActivityTerrainSnapshotIdentityUnknownAndAtomicRejection(t *testing.T) {
@@ -201,6 +220,39 @@ func TestActivityTerrainStationaryHoverDoesNotStealKeyboard(t *testing.T) {
 	tt.Move(x+1, y)
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "Mon 00:00 · 0 sessions"); !ok {
 		t.Fatal("real pointer movement did not recover hover")
+	}
+}
+
+func TestActivityTerrainHoverEmphasizesWholeDayWithoutSelecting(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	beforeData := s.Summary()
+	tt := ui.NewTester(func(c *ui.Context) {
+		mila.ActivityTerrain(c, s, mila.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	}, 800, 600)
+	tt.Frame()
+	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	fit := (area.Bounds.W - 72) / 24
+	x := area.Bounds.X + area.Bounds.W/2 - 11.5*fit
+	y := area.Bounds.Y + area.Bounds.H/2
+	before := tt.Image()
+	tt.Move(x, y)
+	after := tt.Image()
+	for hour := range 24 {
+		px := int(x + float32(hour)*fit)
+		if before.At(px, int(y)) == after.At(px, int(y)) {
+			t.Fatalf("hover left hour %d of the active day unemphasized", hour)
+		}
+		otherY := int(y + 3*fit)
+		if before.At(px, otherY) != after.At(px, otherY) {
+			t.Fatalf("hover changed hour %d of another day", hour)
+		}
+	}
+	if _, ok := tt.AccessByRole(ui.RoleText, "Thu"); !ok {
+		t.Fatal("active day pill is missing")
+	}
+	if s.Selected != "" || s.Summary() != beforeData {
+		t.Fatal("hover changed selection or activity facts")
 	}
 }
 

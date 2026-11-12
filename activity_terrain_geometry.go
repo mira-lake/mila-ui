@@ -2,7 +2,7 @@ package mila
 
 import (
 	"math"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -19,6 +19,70 @@ type terrainFace struct {
 	cell   int
 	shade  float32
 	top    bool
+	side   int
+	plane  ui.Transform
+}
+
+const terrainHalf = .445
+
+// Integer local bounds avoid snapping sub-DIP world coordinates before their
+// transform. Native projected rectangles bypass changing vector-mask atlases.
+var terrainLocalRect = ui.Rect{W: 64, H: 64}
+var terrainFaceRotation = [5]ui.Transform{{}, ui.RotationY(-90), ui.RotationY(180), ui.RotationY(90), ui.RotationX(90)}
+
+type terrainSceneCache struct {
+	valid, settled, reduced bool
+	native                  bool
+	camera                  terrainCamera
+	width, height           float32
+	revision                uint64
+	at                      time.Time
+	projection              terrainProjection
+	heights                 [168]float32
+	faces                   []terrainFace
+	floor                   ui.Transform
+	rows                    [7]ui.Transform
+}
+
+// One bounded derived scene is shared by picking and painting. A settled hover
+// never projects/sorts the grid again; a moving frame computes it only once.
+func (m *terrainMotion) scene(width, height float32, now time.Time, reduced bool) *terrainSceneCache {
+	c := &m.render
+	settled := reduced || now.Sub(m.started) >= 800*time.Millisecond
+	if c.valid && c.reduced == reduced && c.camera == m.camera && c.width == width && c.height == height && c.revision == m.revision && ((settled && c.settled) || c.at.Equal(now)) {
+		return c
+	}
+	c.valid, c.settled, c.camera, c.width, c.height, c.revision, c.at = true, settled, m.camera, width, height, m.revision, now
+	c.reduced = reduced
+	c.native = false
+	c.projection = newTerrainProjection(m.camera, width, height)
+	c.projection.fitHeights(&m.to)
+	c.heights = m.heights(now, reduced)
+	c.faces = terrainScene(c.faces, c.projection, &c.heights)
+	return c
+}
+
+func (c *terrainSceneCache) prepareNative() {
+	if c.native {
+		return
+	}
+	c.native = true
+	view := c.projection.transform()
+	c.floor = terrainPlane(view, 4, -12, 0, -3.5, 24, 7)
+	for day := range c.rows {
+		c.rows[day] = terrainPlane(view, 4, -12, 0, float32(day)-3.5, 24, 1)
+	}
+	for i := range c.faces {
+		f := &c.faces[i]
+		x, z := float32(f.cell%24)-11.5, float32(f.cell/24)-3
+		h := c.heights[f.cell]
+		origins := [5][3]float32{{x - terrainHalf, 0, z - terrainHalf}, {x + terrainHalf, 0, z - terrainHalf}, {x + terrainHalf, 0, z + terrainHalf}, {x - terrainHalf, 0, z + terrainHalf}, {x - terrainHalf, h, z - terrainHalf}}
+		if f.top {
+			h = 2 * terrainHalf
+		}
+		o := origins[f.side]
+		f.plane = terrainPlane(view, f.side, o[0], o[1], o[2], 2*terrainHalf, h)
+	}
 }
 
 type terrainProjection struct {
@@ -72,6 +136,25 @@ func (p terrainProjection) point(v terrainVec) terrainPoint {
 	return terrainPoint{p.centerX + float32(rx*factor)*p.fit, p.centerY + float32(ry*factor)*p.fit}
 }
 
+func (p terrainProjection) transform() ui.Transform {
+	view := ui.Translation3D(-p.camera.x, -p.camera.y, -p.camera.z).
+		Then(ui.Scaling(1, -1)).
+		Then(ui.RotationY(-p.camera.yaw * 180 / math.Pi)).
+		Then(ui.RotationX(-p.camera.pitch * 180 / math.Pi))
+	if p.cosP > .0001 {
+		view = view.Then(ui.Perspective(float32(90 * (1 + .65*p.cosP) / p.cosP)))
+	}
+	return view.Then(ui.Scaling(p.fit, p.fit)).Then(ui.Translation(p.centerX, p.centerY))
+}
+
+func terrainPlane(view ui.Transform, side int, x, y, z, width, height float32) ui.Transform {
+	return ui.Scaling(width/64, height/64).Then(terrainFaceRotation[side]).Then(ui.Translation3D(x, y, z)).Then(view)
+}
+
+func terrainFloorPoints(p terrainProjection, near, far float64) [4]terrainPoint {
+	return [4]terrainPoint{p.point(terrainVec{-12, 0, near}), p.point(terrainVec{12, 0, near}), p.point(terrainVec{12, 0, far}), p.point(terrainVec{-12, 0, far})}
+}
+
 func terrainCross(a, b, c terrainPoint) float32 {
 	return (b.x-a.x)*(c.y-a.y) - (b.y-a.y)*(c.x-a.x)
 }
@@ -119,14 +202,22 @@ func terrainScene(dst []terrainFace, projection terrainProjection, heights *[168
 		x, z := float64(i%24)-11.5, float64(i/24)-3
 		order[i] = column{i, x*projection.sinY + z*projection.cosY}
 	}
-	sort.SliceStable(order[:], func(i, j int) bool { return order[i].depth < order[j].depth })
+	slices.SortStableFunc(order[:], func(a, b column) int {
+		if a.depth < b.depth {
+			return -1
+		}
+		if a.depth > b.depth {
+			return 1
+		}
+		return 0
+	})
 	dst = dst[:0]
 	for _, item := range order {
 		i := item.cell
 		x, z := float64(i%24)-11.5, float64(i/24)-3
 		h := float64(heights[i])
 		// Inset footprints leave a stable narrow gap between adjacent columns.
-		const half = .445
+		const half = terrainHalf
 		vertices := [8]terrainVec{
 			{x - half, 0, z - half}, {x + half, 0, z - half}, {x + half, 0, z + half}, {x - half, 0, z + half},
 			{x - half, h, z - half}, {x + half, h, z - half}, {x + half, h, z + half}, {x - half, h, z + half},
@@ -134,10 +225,14 @@ func terrainScene(dst []terrainFace, projection terrainProjection, heights *[168
 		// Independent front/rear/left/right/top box faces. The floor
 		// is not drawn: it cannot be seen from an above-ground terrain camera.
 		faces := [5][4]int{{0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}, {4, 5, 6, 7}}
+		var projected [8]terrainPoint
+		for j, v := range vertices {
+			projected[j] = projection.point(v)
+		}
 		for side, indices := range faces {
-			f := terrainFace{cell: i, top: side == 4, shade: []float32{.76, .61, .65, .83, 1}[side]}
+			f := terrainFace{cell: i, top: side == 4, side: side, shade: []float32{.76, .61, .65, .83, 1}[side]}
 			for j, v := range indices {
-				f.points[j] = projection.point(vertices[v])
+				f.points[j] = projected[v]
 			}
 			if terrainCross(f.points[0], f.points[1], f.points[2]) <= .001 {
 				continue
