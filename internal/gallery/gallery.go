@@ -102,6 +102,7 @@ type State struct {
 	Tags                     tagFamily
 	Badges                   badgeFamily
 	NoticeFamily             notificationFamily
+	Calendars                calendarFamily
 	Links                    linkFamily
 	Menus                    menuFamily
 	HoldMenus                holdMenuFamily

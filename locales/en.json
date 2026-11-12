@@ -181,5 +181,13 @@
   },
   "holdConfirmed": "Confirmed",
   "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel.",
-  "notificationClose": "Close notification"
+  "notificationClose": "Close notification",
+  "calendarToday": "Today",
+  "calendarNext": "Next page",
+  "calendarPrevious": "Previous page",
+  "calendarClear": "Clear date",
+  "calendarPlaceholder": "Select date",
+  "calendarEnd": "Choose end date",
+  "calendarCancel": "Cancel",
+  "calendarApply": "Apply"
 }

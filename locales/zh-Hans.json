@@ -275,5 +275,13 @@
   },
   "holdConfirmed": "已确认",
   "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
-  "notificationClose": "关闭通知"
+  "notificationClose": "关闭通知",
+  "calendarToday": "今天",
+  "calendarNext": "下一页",
+  "calendarPrevious": "上一页",
+  "calendarClear": "清除日期",
+  "calendarPlaceholder": "选择日期",
+  "calendarEnd": "选择结束日期",
+  "calendarCancel": "取消",
+  "calendarApply": "确定"
 }

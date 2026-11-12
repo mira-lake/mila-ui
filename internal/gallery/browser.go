@@ -870,7 +870,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Code()
 	case "终端":
 		return icons.Terminal()
-	case "日期与时间":
+	case "日历", "日期选择", "日期范围", "日期与时间":
 		return icons.Calendar()
 	case "数据图表":
 		return icons.ChartColumn()

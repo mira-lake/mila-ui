@@ -9121,3 +9121,541 @@ func CatalogNotificationProgressPurpose() string {
 func (msgs Messages) CatalogNotificationProgressPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_notification_progress_purpose", nil)
 }
+
+// CalTitle0 returns a localized message.
+func CalTitle0() string { return In(i18n.Locale()).CalTitle0() }
+
+// CalTitle0 returns a localized message.
+func (msgs Messages) CalTitle0() string {
+	return Catalog.Format(msgs.locale, "calTitle0", nil)
+}
+
+// CalDescription0 returns a localized message.
+func CalDescription0() string { return In(i18n.Locale()).CalDescription0() }
+
+// CalDescription0 returns a localized message.
+func (msgs Messages) CalDescription0() string {
+	return Catalog.Format(msgs.locale, "calDescription0", nil)
+}
+
+// CatalogCalendarSingleName returns a localized message.
+func CatalogCalendarSingleName() string { return In(i18n.Locale()).CatalogCalendarSingleName() }
+
+// CatalogCalendarSingleName returns a localized message.
+func (msgs Messages) CatalogCalendarSingleName() string {
+	return Catalog.Format(msgs.locale, "catalog_calendar_single_name", nil)
+}
+
+// CatalogCalendarSinglePurpose returns a localized message.
+func CatalogCalendarSinglePurpose() string { return In(i18n.Locale()).CatalogCalendarSinglePurpose() }
+
+// CatalogCalendarSinglePurpose returns a localized message.
+func (msgs Messages) CatalogCalendarSinglePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_calendar_single_purpose", nil)
+}
+
+// CalTitle1 returns a localized message.
+func CalTitle1() string { return In(i18n.Locale()).CalTitle1() }
+
+// CalTitle1 returns a localized message.
+func (msgs Messages) CalTitle1() string {
+	return Catalog.Format(msgs.locale, "calTitle1", nil)
+}
+
+// CalDescription1 returns a localized message.
+func CalDescription1() string { return In(i18n.Locale()).CalDescription1() }
+
+// CalDescription1 returns a localized message.
+func (msgs Messages) CalDescription1() string {
+	return Catalog.Format(msgs.locale, "calDescription1", nil)
+}
+
+// CatalogCalendarMultipleName returns a localized message.
+func CatalogCalendarMultipleName() string { return In(i18n.Locale()).CatalogCalendarMultipleName() }
+
+// CatalogCalendarMultipleName returns a localized message.
+func (msgs Messages) CatalogCalendarMultipleName() string {
+	return Catalog.Format(msgs.locale, "catalog_calendar_multiple_name", nil)
+}
+
+// CatalogCalendarMultiplePurpose returns a localized message.
+func CatalogCalendarMultiplePurpose() string {
+	return In(i18n.Locale()).CatalogCalendarMultiplePurpose()
+}
+
+// CatalogCalendarMultiplePurpose returns a localized message.
+func (msgs Messages) CatalogCalendarMultiplePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_calendar_multiple_purpose", nil)
+}
+
+// CalTitle2 returns a localized message.
+func CalTitle2() string { return In(i18n.Locale()).CalTitle2() }
+
+// CalTitle2 returns a localized message.
+func (msgs Messages) CalTitle2() string {
+	return Catalog.Format(msgs.locale, "calTitle2", nil)
+}
+
+// CalDescription2 returns a localized message.
+func CalDescription2() string { return In(i18n.Locale()).CalDescription2() }
+
+// CalDescription2 returns a localized message.
+func (msgs Messages) CalDescription2() string {
+	return Catalog.Format(msgs.locale, "calDescription2", nil)
+}
+
+// CatalogCalendarRangeName returns a localized message.
+func CatalogCalendarRangeName() string { return In(i18n.Locale()).CatalogCalendarRangeName() }
+
+// CatalogCalendarRangeName returns a localized message.
+func (msgs Messages) CatalogCalendarRangeName() string {
+	return Catalog.Format(msgs.locale, "catalog_calendar_range_name", nil)
+}
+
+// CatalogCalendarRangePurpose returns a localized message.
+func CatalogCalendarRangePurpose() string { return In(i18n.Locale()).CatalogCalendarRangePurpose() }
+
+// CatalogCalendarRangePurpose returns a localized message.
+func (msgs Messages) CatalogCalendarRangePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_calendar_range_purpose", nil)
+}
+
+// CalTitle3 returns a localized message.
+func CalTitle3() string { return In(i18n.Locale()).CalTitle3() }
+
+// CalTitle3 returns a localized message.
+func (msgs Messages) CalTitle3() string {
+	return Catalog.Format(msgs.locale, "calTitle3", nil)
+}
+
+// CalDescription3 returns a localized message.
+func CalDescription3() string { return In(i18n.Locale()).CalDescription3() }
+
+// CalDescription3 returns a localized message.
+func (msgs Messages) CalDescription3() string {
+	return Catalog.Format(msgs.locale, "calDescription3", nil)
+}
+
+// CatalogDatePickerBasicName returns a localized message.
+func CatalogDatePickerBasicName() string { return In(i18n.Locale()).CatalogDatePickerBasicName() }
+
+// CatalogDatePickerBasicName returns a localized message.
+func (msgs Messages) CatalogDatePickerBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_basic_name", nil)
+}
+
+// CatalogDatePickerBasicPurpose returns a localized message.
+func CatalogDatePickerBasicPurpose() string { return In(i18n.Locale()).CatalogDatePickerBasicPurpose() }
+
+// CatalogDatePickerBasicPurpose returns a localized message.
+func (msgs Messages) CatalogDatePickerBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_basic_purpose", nil)
+}
+
+// CalTitle4 returns a localized message.
+func CalTitle4() string { return In(i18n.Locale()).CalTitle4() }
+
+// CalTitle4 returns a localized message.
+func (msgs Messages) CalTitle4() string {
+	return Catalog.Format(msgs.locale, "calTitle4", nil)
+}
+
+// CalDescription4 returns a localized message.
+func CalDescription4() string { return In(i18n.Locale()).CalDescription4() }
+
+// CalDescription4 returns a localized message.
+func (msgs Messages) CalDescription4() string {
+	return Catalog.Format(msgs.locale, "calDescription4", nil)
+}
+
+// CatalogDatePickerClearName returns a localized message.
+func CatalogDatePickerClearName() string { return In(i18n.Locale()).CatalogDatePickerClearName() }
+
+// CatalogDatePickerClearName returns a localized message.
+func (msgs Messages) CatalogDatePickerClearName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_clear_name", nil)
+}
+
+// CatalogDatePickerClearPurpose returns a localized message.
+func CatalogDatePickerClearPurpose() string { return In(i18n.Locale()).CatalogDatePickerClearPurpose() }
+
+// CatalogDatePickerClearPurpose returns a localized message.
+func (msgs Messages) CatalogDatePickerClearPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_clear_purpose", nil)
+}
+
+// CalTitle5 returns a localized message.
+func CalTitle5() string { return In(i18n.Locale()).CalTitle5() }
+
+// CalTitle5 returns a localized message.
+func (msgs Messages) CalTitle5() string {
+	return Catalog.Format(msgs.locale, "calTitle5", nil)
+}
+
+// CalDescription5 returns a localized message.
+func CalDescription5() string { return In(i18n.Locale()).CalDescription5() }
+
+// CalDescription5 returns a localized message.
+func (msgs Messages) CalDescription5() string {
+	return Catalog.Format(msgs.locale, "calDescription5", nil)
+}
+
+// CatalogDatePickerDisabledName returns a localized message.
+func CatalogDatePickerDisabledName() string { return In(i18n.Locale()).CatalogDatePickerDisabledName() }
+
+// CatalogDatePickerDisabledName returns a localized message.
+func (msgs Messages) CatalogDatePickerDisabledName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_disabled_name", nil)
+}
+
+// CatalogDatePickerDisabledPurpose returns a localized message.
+func CatalogDatePickerDisabledPurpose() string {
+	return In(i18n.Locale()).CatalogDatePickerDisabledPurpose()
+}
+
+// CatalogDatePickerDisabledPurpose returns a localized message.
+func (msgs Messages) CatalogDatePickerDisabledPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_disabled_purpose", nil)
+}
+
+// CalTitle6 returns a localized message.
+func CalTitle6() string { return In(i18n.Locale()).CalTitle6() }
+
+// CalTitle6 returns a localized message.
+func (msgs Messages) CalTitle6() string {
+	return Catalog.Format(msgs.locale, "calTitle6", nil)
+}
+
+// CalDescription6 returns a localized message.
+func CalDescription6() string { return In(i18n.Locale()).CalDescription6() }
+
+// CalDescription6 returns a localized message.
+func (msgs Messages) CalDescription6() string {
+	return Catalog.Format(msgs.locale, "calDescription6", nil)
+}
+
+// CatalogDatePickerConfirmName returns a localized message.
+func CatalogDatePickerConfirmName() string { return In(i18n.Locale()).CatalogDatePickerConfirmName() }
+
+// CatalogDatePickerConfirmName returns a localized message.
+func (msgs Messages) CatalogDatePickerConfirmName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_confirm_name", nil)
+}
+
+// CatalogDatePickerConfirmPurpose returns a localized message.
+func CatalogDatePickerConfirmPurpose() string {
+	return In(i18n.Locale()).CatalogDatePickerConfirmPurpose()
+}
+
+// CatalogDatePickerConfirmPurpose returns a localized message.
+func (msgs Messages) CatalogDatePickerConfirmPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_confirm_purpose", nil)
+}
+
+// CalTitle7 returns a localized message.
+func CalTitle7() string { return In(i18n.Locale()).CalTitle7() }
+
+// CalTitle7 returns a localized message.
+func (msgs Messages) CalTitle7() string {
+	return Catalog.Format(msgs.locale, "calTitle7", nil)
+}
+
+// CalDescription7 returns a localized message.
+func CalDescription7() string { return In(i18n.Locale()).CalDescription7() }
+
+// CalDescription7 returns a localized message.
+func (msgs Messages) CalDescription7() string {
+	return Catalog.Format(msgs.locale, "calDescription7", nil)
+}
+
+// CatalogDatePickerWeekName returns a localized message.
+func CatalogDatePickerWeekName() string { return In(i18n.Locale()).CatalogDatePickerWeekName() }
+
+// CatalogDatePickerWeekName returns a localized message.
+func (msgs Messages) CatalogDatePickerWeekName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_week_name", nil)
+}
+
+// CatalogDatePickerWeekPurpose returns a localized message.
+func CatalogDatePickerWeekPurpose() string { return In(i18n.Locale()).CatalogDatePickerWeekPurpose() }
+
+// CatalogDatePickerWeekPurpose returns a localized message.
+func (msgs Messages) CatalogDatePickerWeekPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_week_purpose", nil)
+}
+
+// CalTitle8 returns a localized message.
+func CalTitle8() string { return In(i18n.Locale()).CalTitle8() }
+
+// CalTitle8 returns a localized message.
+func (msgs Messages) CalTitle8() string {
+	return Catalog.Format(msgs.locale, "calTitle8", nil)
+}
+
+// CalDescription8 returns a localized message.
+func CalDescription8() string { return In(i18n.Locale()).CalDescription8() }
+
+// CalDescription8 returns a localized message.
+func (msgs Messages) CalDescription8() string {
+	return Catalog.Format(msgs.locale, "calDescription8", nil)
+}
+
+// CatalogDatePickerMonthName returns a localized message.
+func CatalogDatePickerMonthName() string { return In(i18n.Locale()).CatalogDatePickerMonthName() }
+
+// CatalogDatePickerMonthName returns a localized message.
+func (msgs Messages) CatalogDatePickerMonthName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_month_name", nil)
+}
+
+// CatalogDatePickerMonthPurpose returns a localized message.
+func CatalogDatePickerMonthPurpose() string { return In(i18n.Locale()).CatalogDatePickerMonthPurpose() }
+
+// CatalogDatePickerMonthPurpose returns a localized message.
+func (msgs Messages) CatalogDatePickerMonthPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_month_purpose", nil)
+}
+
+// CalTitle9 returns a localized message.
+func CalTitle9() string { return In(i18n.Locale()).CalTitle9() }
+
+// CalTitle9 returns a localized message.
+func (msgs Messages) CalTitle9() string {
+	return Catalog.Format(msgs.locale, "calTitle9", nil)
+}
+
+// CalDescription9 returns a localized message.
+func CalDescription9() string { return In(i18n.Locale()).CalDescription9() }
+
+// CalDescription9 returns a localized message.
+func (msgs Messages) CalDescription9() string {
+	return Catalog.Format(msgs.locale, "calDescription9", nil)
+}
+
+// CatalogDatePickerQuarterName returns a localized message.
+func CatalogDatePickerQuarterName() string { return In(i18n.Locale()).CatalogDatePickerQuarterName() }
+
+// CatalogDatePickerQuarterName returns a localized message.
+func (msgs Messages) CatalogDatePickerQuarterName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_quarter_name", nil)
+}
+
+// CatalogDatePickerQuarterPurpose returns a localized message.
+func CatalogDatePickerQuarterPurpose() string {
+	return In(i18n.Locale()).CatalogDatePickerQuarterPurpose()
+}
+
+// CatalogDatePickerQuarterPurpose returns a localized message.
+func (msgs Messages) CatalogDatePickerQuarterPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_quarter_purpose", nil)
+}
+
+// CalTitle10 returns a localized message.
+func CalTitle10() string { return In(i18n.Locale()).CalTitle10() }
+
+// CalTitle10 returns a localized message.
+func (msgs Messages) CalTitle10() string {
+	return Catalog.Format(msgs.locale, "calTitle10", nil)
+}
+
+// CalDescription10 returns a localized message.
+func CalDescription10() string { return In(i18n.Locale()).CalDescription10() }
+
+// CalDescription10 returns a localized message.
+func (msgs Messages) CalDescription10() string {
+	return Catalog.Format(msgs.locale, "calDescription10", nil)
+}
+
+// CatalogDatePickerYearName returns a localized message.
+func CatalogDatePickerYearName() string { return In(i18n.Locale()).CatalogDatePickerYearName() }
+
+// CatalogDatePickerYearName returns a localized message.
+func (msgs Messages) CatalogDatePickerYearName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_year_name", nil)
+}
+
+// CatalogDatePickerYearPurpose returns a localized message.
+func CatalogDatePickerYearPurpose() string { return In(i18n.Locale()).CatalogDatePickerYearPurpose() }
+
+// CatalogDatePickerYearPurpose returns a localized message.
+func (msgs Messages) CatalogDatePickerYearPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_picker_year_purpose", nil)
+}
+
+// CalTitle11 returns a localized message.
+func CalTitle11() string { return In(i18n.Locale()).CalTitle11() }
+
+// CalTitle11 returns a localized message.
+func (msgs Messages) CalTitle11() string {
+	return Catalog.Format(msgs.locale, "calTitle11", nil)
+}
+
+// CalDescription11 returns a localized message.
+func CalDescription11() string { return In(i18n.Locale()).CalDescription11() }
+
+// CalDescription11 returns a localized message.
+func (msgs Messages) CalDescription11() string {
+	return Catalog.Format(msgs.locale, "calDescription11", nil)
+}
+
+// CatalogDateRangeBasicName returns a localized message.
+func CatalogDateRangeBasicName() string { return In(i18n.Locale()).CatalogDateRangeBasicName() }
+
+// CatalogDateRangeBasicName returns a localized message.
+func (msgs Messages) CatalogDateRangeBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_range_basic_name", nil)
+}
+
+// CatalogDateRangeBasicPurpose returns a localized message.
+func CatalogDateRangeBasicPurpose() string { return In(i18n.Locale()).CatalogDateRangeBasicPurpose() }
+
+// CatalogDateRangeBasicPurpose returns a localized message.
+func (msgs Messages) CatalogDateRangeBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_range_basic_purpose", nil)
+}
+
+// CalTitle12 returns a localized message.
+func CalTitle12() string { return In(i18n.Locale()).CalTitle12() }
+
+// CalTitle12 returns a localized message.
+func (msgs Messages) CalTitle12() string {
+	return Catalog.Format(msgs.locale, "calTitle12", nil)
+}
+
+// CalDescription12 returns a localized message.
+func CalDescription12() string { return In(i18n.Locale()).CalDescription12() }
+
+// CalDescription12 returns a localized message.
+func (msgs Messages) CalDescription12() string {
+	return Catalog.Format(msgs.locale, "calDescription12", nil)
+}
+
+// CatalogDateRangePresetsName returns a localized message.
+func CatalogDateRangePresetsName() string { return In(i18n.Locale()).CatalogDateRangePresetsName() }
+
+// CatalogDateRangePresetsName returns a localized message.
+func (msgs Messages) CatalogDateRangePresetsName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_range_presets_name", nil)
+}
+
+// CatalogDateRangePresetsPurpose returns a localized message.
+func CatalogDateRangePresetsPurpose() string {
+	return In(i18n.Locale()).CatalogDateRangePresetsPurpose()
+}
+
+// CatalogDateRangePresetsPurpose returns a localized message.
+func (msgs Messages) CatalogDateRangePresetsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_range_presets_purpose", nil)
+}
+
+// CalTitle13 returns a localized message.
+func CalTitle13() string { return In(i18n.Locale()).CalTitle13() }
+
+// CalTitle13 returns a localized message.
+func (msgs Messages) CalTitle13() string {
+	return Catalog.Format(msgs.locale, "calTitle13", nil)
+}
+
+// CalDescription13 returns a localized message.
+func CalDescription13() string { return In(i18n.Locale()).CalDescription13() }
+
+// CalDescription13 returns a localized message.
+func (msgs Messages) CalDescription13() string {
+	return Catalog.Format(msgs.locale, "calDescription13", nil)
+}
+
+// CatalogDateRangeLimitsName returns a localized message.
+func CatalogDateRangeLimitsName() string { return In(i18n.Locale()).CatalogDateRangeLimitsName() }
+
+// CatalogDateRangeLimitsName returns a localized message.
+func (msgs Messages) CatalogDateRangeLimitsName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_range_limits_name", nil)
+}
+
+// CatalogDateRangeLimitsPurpose returns a localized message.
+func CatalogDateRangeLimitsPurpose() string { return In(i18n.Locale()).CatalogDateRangeLimitsPurpose() }
+
+// CatalogDateRangeLimitsPurpose returns a localized message.
+func (msgs Messages) CatalogDateRangeLimitsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_range_limits_purpose", nil)
+}
+
+// CalDisabled returns a localized message.
+func CalDisabled() string { return In(i18n.Locale()).CalDisabled() }
+
+// CalDisabled returns a localized message.
+func (msgs Messages) CalDisabled() string {
+	return Catalog.Format(msgs.locale, "calDisabled", nil)
+}
+
+// CalReadOnly returns a localized message.
+func CalReadOnly() string { return In(i18n.Locale()).CalReadOnly() }
+
+// CalReadOnly returns a localized message.
+func (msgs Messages) CalReadOnly() string {
+	return Catalog.Format(msgs.locale, "calReadOnly", nil)
+}
+
+// CalToday returns a localized message.
+func CalToday() string { return In(i18n.Locale()).CalToday() }
+
+// CalToday returns a localized message.
+func (msgs Messages) CalToday() string {
+	return Catalog.Format(msgs.locale, "calToday", nil)
+}
+
+// CalLast7 returns a localized message.
+func CalLast7() string { return In(i18n.Locale()).CalLast7() }
+
+// CalLast7 returns a localized message.
+func (msgs Messages) CalLast7() string {
+	return Catalog.Format(msgs.locale, "calLast7", nil)
+}
+
+// CalThisMonth returns a localized message.
+func CalThisMonth() string { return In(i18n.Locale()).CalThisMonth() }
+
+// CalThisMonth returns a localized message.
+func (msgs Messages) CalThisMonth() string {
+	return Catalog.Format(msgs.locale, "calThisMonth", nil)
+}
+
+// CalContractTitle returns a localized message.
+func CalContractTitle() string { return In(i18n.Locale()).CalContractTitle() }
+
+// CalContractTitle returns a localized message.
+func (msgs Messages) CalContractTitle() string {
+	return Catalog.Format(msgs.locale, "calContractTitle", nil)
+}
+
+// CalContract returns a localized message.
+func CalContract() string { return In(i18n.Locale()).CalContract() }
+
+// CalContract returns a localized message.
+func (msgs Messages) CalContract() string {
+	return Catalog.Format(msgs.locale, "calContract", nil)
+}
+
+// NavCalendar returns a localized message.
+func NavCalendar() string { return In(i18n.Locale()).NavCalendar() }
+
+// NavCalendar returns a localized message.
+func (msgs Messages) NavCalendar() string {
+	return Catalog.Format(msgs.locale, "navCalendar", nil)
+}
+
+// NavDatePicker returns a localized message.
+func NavDatePicker() string { return In(i18n.Locale()).NavDatePicker() }
+
+// NavDatePicker returns a localized message.
+func (msgs Messages) NavDatePicker() string {
+	return Catalog.Format(msgs.locale, "navDatePicker", nil)
+}
+
+// NavDateRangePicker returns a localized message.
+func NavDateRangePicker() string { return In(i18n.Locale()).NavDateRangePicker() }
+
+// NavDateRangePicker returns a localized message.
+func (msgs Messages) NavDateRangePicker() string {
+	return Catalog.Format(msgs.locale, "navDateRangePicker", nil)
+}

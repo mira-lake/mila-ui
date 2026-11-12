@@ -1,0 +1,75 @@
+package gallery
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestCalendarGalleryForms(t *testing.T) {
+	for i, id := range calendarIDs {
+		e, ok := LookupCatalogCode(calendarCodes[i])
+		if !ok || e.ID != id || e.Index != 209+i {
+			t.Fatalf("registration %s: %+v", id, e)
+		}
+		for _, width := range []int{390, 1280} {
+			s := New()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + calendarCodes[i])
+			tt := ui.NewTester(s.View, width, 900)
+			if !tt.HasText(calendarCodes[i]) {
+				t.Fatal("missing", calendarCodes[i], width)
+			}
+			source := s.Calendars.Forms[i].source(i, "zh-Hans")
+			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc example(){\n"+source+"\n}", 0); err != nil {
+				t.Fatal(i, err, source)
+			}
+			if !strings.Contains(source, "mila.Calendar(") && !strings.Contains(source, "mila.DatePicker(") && !strings.Contains(source, "mila.DateRangePicker(") {
+				t.Fatal("missing public API")
+			}
+			if allocs := testing.AllocsPerRun(10, func() { s.Calendars.Forms[i].source(i, "zh-Hans") }); allocs != 0 {
+				t.Fatal("source cache allocations", allocs)
+			}
+			s.Close()
+		}
+	}
+}
+
+// The overview's 176-DIP cards cannot contain a full calendar. Keep native
+// snapshots there and the actual interactive grid on module/detail pages.
+func TestCalendarPreviewAssets(t *testing.T) {
+	dir := os.Getenv("MILA_CALENDAR_PREVIEWS")
+	if dir == "" {
+		t.Skip("explicit native thumbnail generation")
+	}
+	for _, dark := range []bool{false, true} {
+		for index := range 3 {
+			d := calendarDemo{}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(dark))
+				ui.Column(c).Padding(10).Children(func() { c.Key("calendar"); renderCalendarForm(c, index, &d) })
+			}, 300, 344)
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%02d.png", mode, 209+index)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = png.Encode(f, tt.Image())
+			f.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
