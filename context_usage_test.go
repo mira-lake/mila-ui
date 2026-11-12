@@ -149,6 +149,9 @@ func TestContextUsagePanelFileDisclosureAndViewingOnly(t *testing.T) {
 	if expanded || !filesOpen || tt.HasText("AGENTS.md") {
 		t.Fatal("outer disclosure replaced the independent file preference")
 	}
+	if !tt.HasText("60.0") || !tt.HasText("60 / 100") {
+		t.Fatal("folding hid the actual summary")
+	}
 	v.Used.Amount = 50
 	v.Used.Text = "50"
 	tt.Frame()
@@ -158,5 +161,24 @@ func TestContextUsagePanelFileDisclosureAndViewingOnly(t *testing.T) {
 	tt.Advance(time.Second)
 	if !expanded || !filesOpen || !tt.HasText("AGENTS.md") || !tt.HasText("50.0%") {
 		t.Fatal("snapshot update lost disclosure preferences or the actual total")
+	}
+}
+
+func TestContextUsageInspectionEscapeBeforeFolding(t *testing.T) {
+	v, open := contextPanelSnapshot(), true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(360).Children(func() { mila.ContextUsage(c, v, &open) })
+	}, 500, 600)
+	if err := tt.Click("系统工具的较长分类名称, 40, 40.0%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !open {
+		t.Fatal("clearing pinned inspection folded the panel")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if open || !tt.Focused("上下文") {
+		t.Fatal("second Escape did not fold and restore header focus")
 	}
 }

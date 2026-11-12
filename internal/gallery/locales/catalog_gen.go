@@ -9927,3 +9927,325 @@ func UsageUnknownContext() string { return In(i18n.Locale()).UsageUnknownContext
 func (msgs Messages) UsageUnknownContext() string {
 	return Catalog.Format(msgs.locale, "usageUnknownContext", nil)
 }
+
+// NavExpandableCard returns a localized message.
+func NavExpandableCard() string { return In(i18n.Locale()).NavExpandableCard() }
+
+// NavExpandableCard returns a localized message.
+func (msgs Messages) NavExpandableCard() string {
+	return Catalog.Format(msgs.locale, "navExpandableCard", nil)
+}
+
+// ExpandCardName0 returns a localized message.
+func ExpandCardName0() string { return In(i18n.Locale()).ExpandCardName0() }
+
+// ExpandCardName0 returns a localized message.
+func (msgs Messages) ExpandCardName0() string {
+	return Catalog.Format(msgs.locale, "expandCardName0", nil)
+}
+
+// ExpandCardName1 returns a localized message.
+func ExpandCardName1() string { return In(i18n.Locale()).ExpandCardName1() }
+
+// ExpandCardName1 returns a localized message.
+func (msgs Messages) ExpandCardName1() string {
+	return Catalog.Format(msgs.locale, "expandCardName1", nil)
+}
+
+// ExpandCardName2 returns a localized message.
+func ExpandCardName2() string { return In(i18n.Locale()).ExpandCardName2() }
+
+// ExpandCardName2 returns a localized message.
+func (msgs Messages) ExpandCardName2() string {
+	return Catalog.Format(msgs.locale, "expandCardName2", nil)
+}
+
+// ExpandCardName3 returns a localized message.
+func ExpandCardName3() string { return In(i18n.Locale()).ExpandCardName3() }
+
+// ExpandCardName3 returns a localized message.
+func (msgs Messages) ExpandCardName3() string {
+	return Catalog.Format(msgs.locale, "expandCardName3", nil)
+}
+
+// ExpandCardName4 returns a localized message.
+func ExpandCardName4() string { return In(i18n.Locale()).ExpandCardName4() }
+
+// ExpandCardName4 returns a localized message.
+func (msgs Messages) ExpandCardName4() string {
+	return Catalog.Format(msgs.locale, "expandCardName4", nil)
+}
+
+// ExpandCardPurpose0 returns a localized message.
+func ExpandCardPurpose0() string { return In(i18n.Locale()).ExpandCardPurpose0() }
+
+// ExpandCardPurpose0 returns a localized message.
+func (msgs Messages) ExpandCardPurpose0() string {
+	return Catalog.Format(msgs.locale, "expandCardPurpose0", nil)
+}
+
+// ExpandCardPurpose1 returns a localized message.
+func ExpandCardPurpose1() string { return In(i18n.Locale()).ExpandCardPurpose1() }
+
+// ExpandCardPurpose1 returns a localized message.
+func (msgs Messages) ExpandCardPurpose1() string {
+	return Catalog.Format(msgs.locale, "expandCardPurpose1", nil)
+}
+
+// ExpandCardPurpose2 returns a localized message.
+func ExpandCardPurpose2() string { return In(i18n.Locale()).ExpandCardPurpose2() }
+
+// ExpandCardPurpose2 returns a localized message.
+func (msgs Messages) ExpandCardPurpose2() string {
+	return Catalog.Format(msgs.locale, "expandCardPurpose2", nil)
+}
+
+// ExpandCardPurpose3 returns a localized message.
+func ExpandCardPurpose3() string { return In(i18n.Locale()).ExpandCardPurpose3() }
+
+// ExpandCardPurpose3 returns a localized message.
+func (msgs Messages) ExpandCardPurpose3() string {
+	return Catalog.Format(msgs.locale, "expandCardPurpose3", nil)
+}
+
+// ExpandCardPurpose4 returns a localized message.
+func ExpandCardPurpose4() string { return In(i18n.Locale()).ExpandCardPurpose4() }
+
+// ExpandCardPurpose4 returns a localized message.
+func (msgs Messages) ExpandCardPurpose4() string {
+	return Catalog.Format(msgs.locale, "expandCardPurpose4", nil)
+}
+
+// ExpandCardHeading0 returns a localized message.
+func ExpandCardHeading0() string { return In(i18n.Locale()).ExpandCardHeading0() }
+
+// ExpandCardHeading0 returns a localized message.
+func (msgs Messages) ExpandCardHeading0() string {
+	return Catalog.Format(msgs.locale, "expandCardHeading0", nil)
+}
+
+// ExpandCardHeading1 returns a localized message.
+func ExpandCardHeading1() string { return In(i18n.Locale()).ExpandCardHeading1() }
+
+// ExpandCardHeading1 returns a localized message.
+func (msgs Messages) ExpandCardHeading1() string {
+	return Catalog.Format(msgs.locale, "expandCardHeading1", nil)
+}
+
+// ExpandCardHeading2 returns a localized message.
+func ExpandCardHeading2() string { return In(i18n.Locale()).ExpandCardHeading2() }
+
+// ExpandCardHeading2 returns a localized message.
+func (msgs Messages) ExpandCardHeading2() string {
+	return Catalog.Format(msgs.locale, "expandCardHeading2", nil)
+}
+
+// ExpandCardHeading3 returns a localized message.
+func ExpandCardHeading3() string { return In(i18n.Locale()).ExpandCardHeading3() }
+
+// ExpandCardHeading3 returns a localized message.
+func (msgs Messages) ExpandCardHeading3() string {
+	return Catalog.Format(msgs.locale, "expandCardHeading3", nil)
+}
+
+// ExpandCardHeading4 returns a localized message.
+func ExpandCardHeading4() string { return In(i18n.Locale()).ExpandCardHeading4() }
+
+// ExpandCardHeading4 returns a localized message.
+func (msgs Messages) ExpandCardHeading4() string {
+	return Catalog.Format(msgs.locale, "expandCardHeading4", nil)
+}
+
+// ExpandCardStatsSummary returns a localized message.
+func ExpandCardStatsSummary() string { return In(i18n.Locale()).ExpandCardStatsSummary() }
+
+// ExpandCardStatsSummary returns a localized message.
+func (msgs Messages) ExpandCardStatsSummary() string {
+	return Catalog.Format(msgs.locale, "expandCardStatsSummary", nil)
+}
+
+// ExpandCardEnvironmentDescription returns a localized message.
+func ExpandCardEnvironmentDescription() string {
+	return In(i18n.Locale()).ExpandCardEnvironmentDescription()
+}
+
+// ExpandCardEnvironmentDescription returns a localized message.
+func (msgs Messages) ExpandCardEnvironmentDescription() string {
+	return Catalog.Format(msgs.locale, "expandCardEnvironmentDescription", nil)
+}
+
+// ExpandCardLocal returns a localized message.
+func ExpandCardLocal() string { return In(i18n.Locale()).ExpandCardLocal() }
+
+// ExpandCardLocal returns a localized message.
+func (msgs Messages) ExpandCardLocal() string {
+	return Catalog.Format(msgs.locale, "expandCardLocal", nil)
+}
+
+// ExpandCardPlanDescription returns a localized message.
+func ExpandCardPlanDescription() string { return In(i18n.Locale()).ExpandCardPlanDescription() }
+
+// ExpandCardPlanDescription returns a localized message.
+func (msgs Messages) ExpandCardPlanDescription() string {
+	return Catalog.Format(msgs.locale, "expandCardPlanDescription", nil)
+}
+
+// ExpandCardPlanTitle returns a localized message.
+func ExpandCardPlanTitle() string { return In(i18n.Locale()).ExpandCardPlanTitle() }
+
+// ExpandCardPlanTitle returns a localized message.
+func (msgs Messages) ExpandCardPlanTitle() string {
+	return Catalog.Format(msgs.locale, "expandCardPlanTitle", nil)
+}
+
+// ExpandCardTaskLayout returns a localized message.
+func ExpandCardTaskLayout() string { return In(i18n.Locale()).ExpandCardTaskLayout() }
+
+// ExpandCardTaskLayout returns a localized message.
+func (msgs Messages) ExpandCardTaskLayout() string {
+	return Catalog.Format(msgs.locale, "expandCardTaskLayout", nil)
+}
+
+// ExpandCardTaskMotion returns a localized message.
+func ExpandCardTaskMotion() string { return In(i18n.Locale()).ExpandCardTaskMotion() }
+
+// ExpandCardTaskMotion returns a localized message.
+func (msgs Messages) ExpandCardTaskMotion() string {
+	return Catalog.Format(msgs.locale, "expandCardTaskMotion", nil)
+}
+
+// ExpandCardTaskReview returns a localized message.
+func ExpandCardTaskReview() string { return In(i18n.Locale()).ExpandCardTaskReview() }
+
+// ExpandCardTaskReview returns a localized message.
+func (msgs Messages) ExpandCardTaskReview() string {
+	return Catalog.Format(msgs.locale, "expandCardTaskReview", nil)
+}
+
+// ExpandCardLongPlan returns a localized message.
+func ExpandCardLongPlan() string { return In(i18n.Locale()).ExpandCardLongPlan() }
+
+// ExpandCardLongPlan returns a localized message.
+func (msgs Messages) ExpandCardLongPlan() string {
+	return Catalog.Format(msgs.locale, "expandCardLongPlan", nil)
+}
+
+// ExpandCardRounds returns a localized message.
+func ExpandCardRounds() string { return In(i18n.Locale()).ExpandCardRounds() }
+
+// ExpandCardRounds returns a localized message.
+func (msgs Messages) ExpandCardRounds() string {
+	return Catalog.Format(msgs.locale, "expandCardRounds", nil)
+}
+
+// ExpandCardTokens returns a localized message.
+func ExpandCardTokens() string { return In(i18n.Locale()).ExpandCardTokens() }
+
+// ExpandCardTokens returns a localized message.
+func (msgs Messages) ExpandCardTokens() string {
+	return Catalog.Format(msgs.locale, "expandCardTokens", nil)
+}
+
+// ExpandCardCurrentRound returns a localized message.
+func ExpandCardCurrentRound() string { return In(i18n.Locale()).ExpandCardCurrentRound() }
+
+// ExpandCardCurrentRound returns a localized message.
+func (msgs Messages) ExpandCardCurrentRound() string {
+	return Catalog.Format(msgs.locale, "expandCardCurrentRound", nil)
+}
+
+// ExpandCardModel returns a localized message.
+func ExpandCardModel() string { return In(i18n.Locale()).ExpandCardModel() }
+
+// ExpandCardModel returns a localized message.
+func (msgs Messages) ExpandCardModel() string {
+	return Catalog.Format(msgs.locale, "expandCardModel", nil)
+}
+
+// ExpandCardNode returns a localized message.
+func ExpandCardNode() string { return In(i18n.Locale()).ExpandCardNode() }
+
+// ExpandCardNode returns a localized message.
+func (msgs Messages) ExpandCardNode() string {
+	return Catalog.Format(msgs.locale, "expandCardNode", nil)
+}
+
+// ExpandCardDirectory returns a localized message.
+func ExpandCardDirectory() string { return In(i18n.Locale()).ExpandCardDirectory() }
+
+// ExpandCardDirectory returns a localized message.
+func (msgs Messages) ExpandCardDirectory() string {
+	return Catalog.Format(msgs.locale, "expandCardDirectory", nil)
+}
+
+// ExpandCardVersion returns a localized message.
+func ExpandCardVersion() string { return In(i18n.Locale()).ExpandCardVersion() }
+
+// ExpandCardVersion returns a localized message.
+func (msgs Messages) ExpandCardVersion() string {
+	return Catalog.Format(msgs.locale, "expandCardVersion", nil)
+}
+
+// ExpandCardStatus returns a localized message.
+func ExpandCardStatus() string { return In(i18n.Locale()).ExpandCardStatus() }
+
+// ExpandCardStatus returns a localized message.
+func (msgs Messages) ExpandCardStatus() string {
+	return Catalog.Format(msgs.locale, "expandCardStatus", nil)
+}
+
+// ExpandCardReviewing returns a localized message.
+func ExpandCardReviewing() string { return In(i18n.Locale()).ExpandCardReviewing() }
+
+// ExpandCardReviewing returns a localized message.
+func (msgs Messages) ExpandCardReviewing() string {
+	return Catalog.Format(msgs.locale, "expandCardReviewing", nil)
+}
+
+// ExpandCardRefresh returns a localized message.
+func ExpandCardRefresh() string { return In(i18n.Locale()).ExpandCardRefresh() }
+
+// ExpandCardRefresh returns a localized message.
+func (msgs Messages) ExpandCardRefresh() string {
+	return Catalog.Format(msgs.locale, "expandCardRefresh", nil)
+}
+
+// ExpandCardAdvance returns a localized message.
+func ExpandCardAdvance() string { return In(i18n.Locale()).ExpandCardAdvance() }
+
+// ExpandCardAdvance returns a localized message.
+func (msgs Messages) ExpandCardAdvance() string {
+	return Catalog.Format(msgs.locale, "expandCardAdvance", nil)
+}
+
+// ExpandCardLong returns a localized message.
+func ExpandCardLong() string { return In(i18n.Locale()).ExpandCardLong() }
+
+// ExpandCardLong returns a localized message.
+func (msgs Messages) ExpandCardLong() string {
+	return Catalog.Format(msgs.locale, "expandCardLong", nil)
+}
+
+// ExpandCardExample returns a localized message.
+func ExpandCardExample() string { return In(i18n.Locale()).ExpandCardExample() }
+
+// ExpandCardExample returns a localized message.
+func (msgs Messages) ExpandCardExample() string {
+	return Catalog.Format(msgs.locale, "expandCardExample", nil)
+}
+
+// ExpandCardContractTitle returns a localized message.
+func ExpandCardContractTitle() string { return In(i18n.Locale()).ExpandCardContractTitle() }
+
+// ExpandCardContractTitle returns a localized message.
+func (msgs Messages) ExpandCardContractTitle() string {
+	return Catalog.Format(msgs.locale, "expandCardContractTitle", nil)
+}
+
+// ExpandCardContract returns a localized message.
+func ExpandCardContract() string { return In(i18n.Locale()).ExpandCardContract() }
+
+// ExpandCardContract returns a localized message.
+func (msgs Messages) ExpandCardContract() string {
+	return Catalog.Format(msgs.locale, "expandCardContract", nil)
+}

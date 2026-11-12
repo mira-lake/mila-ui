@@ -9,7 +9,8 @@ import (
 
 // State holds only this window's local demonstration state.
 type State struct {
-	UsageMeters usageFamily
+	UsageMeters     usageFamily
+	ExpandableCards expandableCardFamily
 	// ComponentsOnly omits the archived full-page assemblies from public previews.
 	locale          string
 	setLocale       func(string)

@@ -3,8 +3,9 @@
 package gallery
 
 var browserUsage = map[string]string{
-	"docs/usage-meter.md": `mila.UsageMeter(c, mila.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 12.4, Limit: 20})`,
-	"docs/radio-cards.md": `mila.RadioCards(c, &model.Selected, options, mila.RadioCardsOptions{Label: "Layout"})`,
+	"docs/expandable-card.md": `mila.ExpandableCard(c, &model.Open, mila.ExpandableCardOptions{Title: "Details"}, func() { ui.Text(c, "Content") })`,
+	"docs/usage-meter.md":     `mila.UsageMeter(c, mila.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 12.4, Limit: 20})`,
+	"docs/radio-cards.md":     `mila.RadioCards(c, &model.Selected, options, mila.RadioCardsOptions{Label: "Layout"})`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
 mila.NotificationViewport(c, &notices)
 // In the corresponding UI event:

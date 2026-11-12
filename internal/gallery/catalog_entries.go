@@ -282,4 +282,9 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("UsageMeter-05", "Over-limit Usage Meter", usageMeterCatalogEntry(4)),
 	catalogIdentity("UsageMeter-06", "Unknown Usage Meter", usageMeterCatalogEntry(5)),
 	catalogIdentity("ContextUsage-01", "Context Usage Breakdown", usageMeterCatalogEntry(6)),
+	catalogIdentity("ExpandableCard-01", "Compact Information Card", expandableCardCatalogEntry(0)),
+	catalogIdentity("ExpandableCard-02", "Descriptive Information Card", expandableCardCatalogEntry(1)),
+	catalogIdentity("ExpandableCard-03", "Updating Summary Card", expandableCardCatalogEntry(2)),
+	catalogIdentity("ExpandableCard-04", "Independent Card Actions", expandableCardCatalogEntry(3)),
+	catalogIdentity("ExpandableCard-05", "Morphing Information Card", expandableCardCatalogEntry(4)),
 }

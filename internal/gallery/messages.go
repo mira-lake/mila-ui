@@ -29,6 +29,7 @@ func galleryText(language, key string, args ...map[string]any) string {
 }
 
 var navigationMessageKeys = map[string]string{
+	"信息面板":         "navExpandableCard",
 	"用量条":          "navUsageMeter",
 	"单选卡片":         "navRadioCards",
 	"外观设置":         "navAppearanceCards",

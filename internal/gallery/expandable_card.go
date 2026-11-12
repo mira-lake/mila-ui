@@ -1,0 +1,228 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/icons"
+)
+
+var expandableCardIDs = []string{"expandable-card-compact", "expandable-card-description", "expandable-card-updates", "expandable-card-actions", "expandable-card-morph"}
+
+func expandableCardIndex(id string) int  { return slices.Index(expandableCardIDs, id) }
+func cardCopy(locale, key string) string { return galleryText(locale, "expandCard"+key) }
+
+type expandableCardCodeKey struct {
+	Index  int
+	Locale string
+	Long   bool
+}
+type expandableCardDemo struct {
+	Open, More, Long, initialized bool
+	Version                       int
+	code                          exampleCodeCache[expandableCardCodeKey]
+}
+type expandableCardFamily struct{ Forms, Previews [5]expandableCardDemo }
+
+func (d *expandableCardDemo) init(index int) {
+	if !d.initialized {
+		d.Open, d.Version, d.initialized = index == 1 || index == 2, 1, true
+	}
+}
+
+func cardRows(index int, d *expandableCardDemo, locale string) [][2]string {
+	if index == 0 {
+		return [][2]string{{cardCopy(locale, "Rounds"), "73"}, {cardCopy(locale, "Tokens"), "217.5M"}, {cardCopy(locale, "CurrentRound"), "29.8k"}}
+	}
+	if index == 3 {
+		return [][2]string{{cardCopy(locale, "Version"), fmt.Sprintf("v%d", d.Version)}, {cardCopy(locale, "Status"), cardCopy(locale, "Reviewing")}}
+	}
+	path := "mila-ui"
+	if d.Long {
+		path = "workspace/shared-interface-library/preview-components/expandable-information-panels"
+	}
+	return [][2]string{{cardCopy(locale, "Model"), "gpt-6.1-sol"}, {cardCopy(locale, "Node"), "Codex node"}, {cardCopy(locale, "Directory"), path}}
+}
+
+func cardPlan(d *expandableCardDemo, locale string) mila.TaskChecklistOptions {
+	last := mila.StatusPending
+	if d.More {
+		last = mila.StatusDone
+	}
+	o := mila.TaskChecklistOptions{Title: cardCopy(locale, "PlanTitle"), Items: []mila.TaskChecklistItem{
+		{ID: "layout", Title: cardCopy(locale, "TaskLayout"), State: mila.StatusDone},
+		{ID: "motion", Title: cardCopy(locale, "TaskMotion"), State: mila.StatusDone},
+		{ID: "review", Title: cardCopy(locale, "TaskReview"), State: last},
+	}}
+	if d.Long {
+		o.Description = cardCopy(locale, "LongPlan")
+	}
+	return o
+}
+
+func cardOptions(c *ui.Context, index int, d *expandableCardDemo) mila.ExpandableCardOptions {
+	o := mila.ExpandableCardOptions{Title: cardCopy(c.Locale(), fmt.Sprintf("Heading%d", index)), Icon: icons.Monitor()}
+	if index == 0 {
+		o.Icon = icons.ChartNoAxesCombined()
+		o.Summary = func() {
+			ui.Text(c, cardCopy(c.Locale(), "StatsSummary")).FontSize(mila.FontCaption).SingleLine().FontFeatures("tnum")
+		}
+	} else if index == 2 {
+		o.Icon = icons.ListTodo()
+		o.Description = cardCopy(c.Locale(), "PlanDescription")
+		o.Summary = func() {
+			count := 2
+			if d.More {
+				count = 3
+			}
+			ui.Text(c, fmt.Sprint(count)).FontSize(mila.FontCaption).FontFeatures("tnum").ContentTransition(ui.ContentTransition{Numeric: true, Down: !d.More})
+			ui.Text(c, "/ 3").FontSize(mila.FontCaption).FontFeatures("tnum")
+		}
+	} else if index == 3 {
+		o.Icon = icons.Package()
+		o.Summary = func() {
+			ui.Text(c, fmt.Sprintf("v%d", d.Version)).FontSize(mila.FontCaption).SingleLine().FontFeatures("tnum")
+		}
+		o.Actions = func() {
+			mila.IconButton(c, cardCopy(c.Locale(), "Refresh"), icons.RefreshCw(), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).OnClick(func() { d.Version++ })
+		}
+	} else {
+		o.Description = cardCopy(c.Locale(), "EnvironmentDescription")
+		o.Summary = func() { ui.Text(c, cardCopy(c.Locale(), "Local")).FontSize(mila.FontCaption).SingleLine() }
+	}
+	if index == 4 {
+		o.Width, o.ExpandedWidth = 280, 520
+	}
+	return o
+}
+
+func renderExpandableCard(c *ui.Context, index int, d *expandableCardDemo) {
+	d.init(index)
+	width := float32(380)
+	if index == 4 {
+		width = 640
+	}
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(width).AlignSelf(ui.Start).Children(func() {
+		mila.ExpandableCard(c, &d.Open, cardOptions(c, index, d), func() {
+			if index == 2 {
+				mila.TaskChecklist(c, cardPlan(d, c.Locale()))
+				return
+			}
+			for i, pair := range cardRows(index, d, c.Locale()) {
+				c.Key(i)
+				ui.Row(c).FillWidth().MinWidth(0).Gap(mila.SpaceInline).AlignItems(ui.Start).Children(func() {
+					ui.Text(c, pair[0]).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Shrink(0)
+					ui.Text(c, pair[1]).Grow(1).MinWidth(0).FontSize(mila.FontCaption).TextAlign(ui.End).Selectable()
+				})
+			}
+		})
+	})
+}
+
+func expandableCardSource(index int, d *expandableCardDemo, locale string) string {
+	return d.code.get(expandableCardCodeKey{index, locale, d.Long}, func() string {
+		var b strings.Builder
+		b.WriteString("// Keep model.Open and other values with the original object/window.\n")
+		if index == 3 {
+			b.WriteString("// Initialize model.Version to 1. Refresh changes local example data.\n")
+		}
+		if index == 2 {
+			b.WriteString("count, last := 2, mila.StatusPending\nif model.More { count, last = 3, mila.StatusDone }\n")
+		}
+		fmt.Fprintf(&b, "mila.ExpandableCard(c, &model.Open, mila.ExpandableCardOptions{\n    Title: %q, Icon: icons.", cardCopy(locale, fmt.Sprintf("Heading%d", index)))
+		icon := "Monitor"
+		if index == 0 {
+			icon = "ChartNoAxesCombined"
+		} else if index == 2 {
+			icon = "ListTodo"
+		} else if index == 3 {
+			icon = "Package"
+		}
+		fmt.Fprintf(&b, "%s(),\n", icon)
+		if index == 1 || index == 4 {
+			fmt.Fprintf(&b, "    Description: %q,\n", cardCopy(locale, "EnvironmentDescription"))
+		} else if index == 2 {
+			fmt.Fprintf(&b, "    Description: %q,\n", cardCopy(locale, "PlanDescription"))
+		}
+		if index == 4 {
+			b.WriteString("    Width: 280, ExpandedWidth: 520,\n")
+		}
+		b.WriteString("    Summary: func() {\n")
+		switch index {
+		case 0:
+			fmt.Fprintf(&b, "        ui.Text(c, %q).FontSize(mila.FontCaption).SingleLine().FontFeatures(\"tnum\")\n", cardCopy(locale, "StatsSummary"))
+		case 2:
+			b.WriteString("        ui.Text(c, fmt.Sprint(count)).FontSize(mila.FontCaption).FontFeatures(\"tnum\").ContentTransition(ui.ContentTransition{Numeric: true, Down: !model.More})\n        ui.Text(c, \"/ 3\").FontSize(mila.FontCaption).FontFeatures(\"tnum\")\n")
+		case 3:
+			b.WriteString("        ui.Text(c, fmt.Sprintf(\"v%d\", model.Version)).FontSize(mila.FontCaption).SingleLine().FontFeatures(\"tnum\")\n")
+		default:
+			fmt.Fprintf(&b, "        ui.Text(c, %q).FontSize(mila.FontCaption).SingleLine()\n", cardCopy(locale, "Local"))
+		}
+		b.WriteString("    },\n")
+		if index == 3 {
+			fmt.Fprintf(&b, "    Actions: func() {\n        mila.IconButton(c, %q, icons.RefreshCw(), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).OnClick(func() { model.Version++ })\n    },\n", cardCopy(locale, "Refresh"))
+		}
+		b.WriteString("}, func() {\n")
+		if index == 2 {
+			o := cardPlan(d, locale)
+			fmt.Fprintf(&b, "    mila.TaskChecklist(c, mila.TaskChecklistOptions{Title: %q, Description: %q, Items: []mila.TaskChecklistItem{\n", o.Title, o.Description)
+			for i, item := range o.Items {
+				state := "mila.StatusDone"
+				if i == 2 {
+					state = "last"
+				}
+				fmt.Fprintf(&b, "        {ID: %q, Title: %q, State: %s},\n", item.ID, item.Title, state)
+			}
+			b.WriteString("    }})\n")
+		} else {
+			for i, pair := range cardRows(index, d, locale) {
+				value := fmt.Sprintf("%q", pair[1])
+				if index == 3 && i == 0 {
+					value = "fmt.Sprintf(\"v%d\", model.Version)"
+				}
+				fmt.Fprintf(&b, "    ui.Row(c).FillWidth().MinWidth(0).Gap(mila.SpaceInline).AlignItems(ui.Start).Children(func() {\n        ui.Text(c, %q).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Shrink(0)\n        ui.Text(c, %s).Grow(1).MinWidth(0).FontSize(mila.FontCaption).TextAlign(ui.End).Selectable()\n    })\n", pair[0], value)
+			}
+		}
+		b.WriteString("})")
+		return b.String()
+	})
+}
+
+func (s *State) expandableCardSections(index int) []documentSection {
+	d := &s.ExpandableCards.Forms[index]
+	d.init(index)
+	return []documentSection{
+		{ID: "usage", Title: cardCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
+			if !s.Browser.ModuleStageOnly {
+				ui.Text(c, cardCopy(c.Locale(), fmt.Sprintf("Purpose%d", index))).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			}
+			s.documentExample(c, documentExampleOptions{ID: expandableCardIDs[index], Label: cardCopy(c.Locale(), fmt.Sprintf("Name%d", index)), Code: expandableCardSource(index, d, c.Locale()), Preview: func() { renderExpandableCard(c, index, d) }, Settings: func() {
+				if index == 2 {
+					mila.ToggleButton(c, &d.More, cardCopy(c.Locale(), "Advance"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Neutral, Size: mila.Small}}).AlignSelf(ui.Start)
+				}
+				if index == 1 || index == 2 {
+					mila.Checkbox(c, &d.Long, mila.CheckboxOptions{Label: cardCopy(c.Locale(), "Long")})
+				}
+			}})
+		}},
+		{ID: "contract", Title: cardCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, cardCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		}},
+	}
+}
+
+func expandableCardCatalogEntry(index int) CatalogEntry {
+	return CatalogEntry{Index: 223 + index, ID: expandableCardIDs[index], Name: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), ShortName: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), Purpose: cardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息面板", Category: "布局与容器", Doc: "docs/expandable-card.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		render: func(s *State, c *ui.Context, d demoSize) {
+			for _, section := range s.expandableCardSections(index) {
+				c.Key(section.ID)
+				ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
+					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					section.Body(c, d.ContentWidth)
+				})
+			}
+		}, sections: func(s *State) []documentSection { return s.expandableCardSections(index) }}
+}

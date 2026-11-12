@@ -55,8 +55,7 @@ func ContextUsage(c *ui.Context, v ContextSnapshot, expanded *bool) ui.Element {
 // disclosure. Data and updates belong to the caller. Inspection and disclosure
 // perform no I/O, model request, compression or file read.
 func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ui.Element {
-	expanded := o.Expanded
-	panel := ui.Column(c).FillWidth().MinWidth(0).Padding(SpaceControl).Gap(SpaceInline)
+	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceInline)
 	local := ui.Local(panel, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
 	filesOpen := o.FilesExpanded
 	if filesOpen == nil {
@@ -64,39 +63,40 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 	}
 	return panel.Children(func() {
 		title := componentText(c, "usageContext", nil)
-		var disclosure ui.CollapsibleParts
-		if expanded != nil {
-			c.Key("context-disclosure")
-			disclosure = ui.CollapsibleBase(c, expanded)
-			contextUsageDisclosure(c, disclosure, title, false)
-		} else {
-			ui.Text(c, title).FontSize(FontBody).FontWeight(500)
-		}
-		contextUsageSummary(c, v, local)
 		rows, items, note := contextUsageData(c, v, o)
 		local.inspection.reconcile(items)
 		hovered, focused := -1, -1
-		c.OnShortcut(0, ui.KeyEscape, func() { local.inspection.hasPinned = false; local.inspection.suppressFocus = true })
-		known := v.Used.Known && v.Window.Known && usageValid(v.Used.Amount, v.Window.Amount)
-		var cells []ui.Element
-		if known {
-			track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: 6, Gap: 1})
-			track.Role(ui.RoleMeter).Range(0, math.Max(v.Window.Amount, v.Used.Amount), v.Used.Amount).
-				Label(title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window))
-			cells = parts
-		} else {
-			ui.Box(c).FillWidth().Height(6).Radius(3).Background(c.Theme().Border).Label(componentText(c, "usageUnknown", nil))
-		}
-		if note != "" {
-			tone := c.Theme().TextMuted
-			if known && v.Used.Amount > v.Window.Amount {
-				tone = c.Theme().Danger
-			}
-			ui.Text(c, note).FontSize(FontCaption).TextColor(tone).Role(ui.RoleStatus)
-		}
-		var roots, backgrounds []ui.Element
+		var cells, roots, backgrounds []ui.Element
 		var indices []int
-		body := func() {
+		clearInspection := func() {
+			if local.inspection.hasPinned {
+				c.OnShortcut(0, ui.KeyEscape, func() {
+					local.inspection.hasPinned = false
+					local.inspection.suppressFocus = true
+				})
+			}
+		}
+		ExpandableCard(c, o.Expanded, ExpandableCardOptions{Title: title, Icon: icons.CircleDot(), Overview: func() {
+			clearInspection()
+			contextUsageSummary(c, v, local)
+			known := v.Used.Known && v.Window.Known && usageValid(v.Used.Amount, v.Window.Amount)
+			if known {
+				track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: 6, Gap: 1})
+				track.Role(ui.RoleMeter).Range(0, math.Max(v.Window.Amount, v.Used.Amount), v.Used.Amount).
+					Label(title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window))
+				cells = parts
+			} else {
+				ui.Box(c).FillWidth().Height(6).Radius(3).Background(c.Theme().Border).Label(componentText(c, "usageUnknown", nil))
+			}
+			if note != "" {
+				tone := c.Theme().TextMuted
+				if known && v.Used.Amount > v.Window.Amount {
+					tone = c.Theme().Danger
+				}
+				ui.Text(c, note).FontSize(FontCaption).TextColor(tone).Role(ui.RoleStatus)
+			}
+		}}, func() {
+			clearInspection()
 			roots, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
 			if len(o.Files) > 0 {
 				c.Key("context-files")
@@ -115,13 +115,7 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 					})
 				}).Gap(SpaceMicro).MinWidth(0)
 			}
-		}
-		if expanded != nil {
-			disclosure.Panel(body).Gap(SpaceInline).FillWidth().MinWidth(0)
-		} else {
-			body()
-		}
-
+		})
 		active := local.inspection.active(items, hovered, focused)
 		for i, e := range cells {
 			usageHighlight(e, active >= 0 && i != active)
