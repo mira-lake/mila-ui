@@ -9647,3 +9647,227 @@ func RadioCardReduced() string { return In(i18n.Locale()).RadioCardReduced() }
 func (msgs Messages) RadioCardReduced() string {
 	return Catalog.Format(msgs.locale, "radioCardReduced", nil)
 }
+
+// NavResizable returns a localized message.
+func NavResizable() string { return In(i18n.Locale()).NavResizable() }
+
+// NavResizable returns a localized message.
+func (msgs Messages) NavResizable() string {
+	return Catalog.Format(msgs.locale, "navResizable", nil)
+}
+
+// LayoutUsage returns a localized message.
+func LayoutUsage() string { return In(i18n.Locale()).LayoutUsage() }
+
+// LayoutUsage returns a localized message.
+func (msgs Messages) LayoutUsage() string {
+	return Catalog.Format(msgs.locale, "layoutUsage", nil)
+}
+
+// LayoutContractTitle returns a localized message.
+func LayoutContractTitle() string { return In(i18n.Locale()).LayoutContractTitle() }
+
+// LayoutContractTitle returns a localized message.
+func (msgs Messages) LayoutContractTitle() string {
+	return Catalog.Format(msgs.locale, "layoutContractTitle", nil)
+}
+
+// LayoutTitle0 returns a localized message.
+func LayoutTitle0() string { return In(i18n.Locale()).LayoutTitle0() }
+
+// LayoutTitle0 returns a localized message.
+func (msgs Messages) LayoutTitle0() string {
+	return Catalog.Format(msgs.locale, "layoutTitle0", nil)
+}
+
+// LayoutTitle1 returns a localized message.
+func LayoutTitle1() string { return In(i18n.Locale()).LayoutTitle1() }
+
+// LayoutTitle1 returns a localized message.
+func (msgs Messages) LayoutTitle1() string {
+	return Catalog.Format(msgs.locale, "layoutTitle1", nil)
+}
+
+// LayoutTitle2 returns a localized message.
+func LayoutTitle2() string { return In(i18n.Locale()).LayoutTitle2() }
+
+// LayoutTitle2 returns a localized message.
+func (msgs Messages) LayoutTitle2() string {
+	return Catalog.Format(msgs.locale, "layoutTitle2", nil)
+}
+
+// LayoutTitle3 returns a localized message.
+func LayoutTitle3() string { return In(i18n.Locale()).LayoutTitle3() }
+
+// LayoutTitle3 returns a localized message.
+func (msgs Messages) LayoutTitle3() string {
+	return Catalog.Format(msgs.locale, "layoutTitle3", nil)
+}
+
+// LayoutTitle4 returns a localized message.
+func LayoutTitle4() string { return In(i18n.Locale()).LayoutTitle4() }
+
+// LayoutTitle4 returns a localized message.
+func (msgs Messages) LayoutTitle4() string {
+	return Catalog.Format(msgs.locale, "layoutTitle4", nil)
+}
+
+// LayoutTitle5 returns a localized message.
+func LayoutTitle5() string { return In(i18n.Locale()).LayoutTitle5() }
+
+// LayoutTitle5 returns a localized message.
+func (msgs Messages) LayoutTitle5() string {
+	return Catalog.Format(msgs.locale, "layoutTitle5", nil)
+}
+
+// LayoutPurpose0 returns a localized message.
+func LayoutPurpose0() string { return In(i18n.Locale()).LayoutPurpose0() }
+
+// LayoutPurpose0 returns a localized message.
+func (msgs Messages) LayoutPurpose0() string {
+	return Catalog.Format(msgs.locale, "layoutPurpose0", nil)
+}
+
+// LayoutPurpose1 returns a localized message.
+func LayoutPurpose1() string { return In(i18n.Locale()).LayoutPurpose1() }
+
+// LayoutPurpose1 returns a localized message.
+func (msgs Messages) LayoutPurpose1() string {
+	return Catalog.Format(msgs.locale, "layoutPurpose1", nil)
+}
+
+// LayoutPurpose2 returns a localized message.
+func LayoutPurpose2() string { return In(i18n.Locale()).LayoutPurpose2() }
+
+// LayoutPurpose2 returns a localized message.
+func (msgs Messages) LayoutPurpose2() string {
+	return Catalog.Format(msgs.locale, "layoutPurpose2", nil)
+}
+
+// LayoutPurpose3 returns a localized message.
+func LayoutPurpose3() string { return In(i18n.Locale()).LayoutPurpose3() }
+
+// LayoutPurpose3 returns a localized message.
+func (msgs Messages) LayoutPurpose3() string {
+	return Catalog.Format(msgs.locale, "layoutPurpose3", nil)
+}
+
+// LayoutPurpose4 returns a localized message.
+func LayoutPurpose4() string { return In(i18n.Locale()).LayoutPurpose4() }
+
+// LayoutPurpose4 returns a localized message.
+func (msgs Messages) LayoutPurpose4() string {
+	return Catalog.Format(msgs.locale, "layoutPurpose4", nil)
+}
+
+// LayoutPurpose5 returns a localized message.
+func LayoutPurpose5() string { return In(i18n.Locale()).LayoutPurpose5() }
+
+// LayoutPurpose5 returns a localized message.
+func (msgs Messages) LayoutPurpose5() string {
+	return Catalog.Format(msgs.locale, "layoutPurpose5", nil)
+}
+
+// LayoutReset returns a localized message.
+func LayoutReset() string { return In(i18n.Locale()).LayoutReset() }
+
+// LayoutReset returns a localized message.
+func (msgs Messages) LayoutReset() string {
+	return Catalog.Format(msgs.locale, "layoutReset", nil)
+}
+
+// LayoutResetLayout returns a localized message.
+func LayoutResetLayout() string { return In(i18n.Locale()).LayoutResetLayout() }
+
+// LayoutResetLayout returns a localized message.
+func (msgs Messages) LayoutResetLayout() string {
+	return Catalog.Format(msgs.locale, "layoutResetLayout", nil)
+}
+
+// LayoutBoth returns a localized message.
+func LayoutBoth() string { return In(i18n.Locale()).LayoutBoth() }
+
+// LayoutBoth returns a localized message.
+func (msgs Messages) LayoutBoth() string {
+	return Catalog.Format(msgs.locale, "layoutBoth", nil)
+}
+
+// LayoutOnlyA returns a localized message.
+func LayoutOnlyA() string { return In(i18n.Locale()).LayoutOnlyA() }
+
+// LayoutOnlyA returns a localized message.
+func (msgs Messages) LayoutOnlyA() string {
+	return Catalog.Format(msgs.locale, "layoutOnlyA", nil)
+}
+
+// LayoutOnlyB returns a localized message.
+func LayoutOnlyB() string { return In(i18n.Locale()).LayoutOnlyB() }
+
+// LayoutOnlyB returns a localized message.
+func (msgs Messages) LayoutOnlyB() string {
+	return Catalog.Format(msgs.locale, "layoutOnlyB", nil)
+}
+
+// LayoutToggleA returns a localized message.
+func LayoutToggleA() string { return In(i18n.Locale()).LayoutToggleA() }
+
+// LayoutToggleA returns a localized message.
+func (msgs Messages) LayoutToggleA() string {
+	return Catalog.Format(msgs.locale, "layoutToggleA", nil)
+}
+
+// LayoutShowB returns a localized message.
+func LayoutShowB() string { return In(i18n.Locale()).LayoutShowB() }
+
+// LayoutShowB returns a localized message.
+func (msgs Messages) LayoutShowB() string {
+	return Catalog.Format(msgs.locale, "layoutShowB", nil)
+}
+
+// LayoutToggleCards returns a localized message.
+func LayoutToggleCards() string { return In(i18n.Locale()).LayoutToggleCards() }
+
+// LayoutToggleCards returns a localized message.
+func (msgs Messages) LayoutToggleCards() string {
+	return Catalog.Format(msgs.locale, "layoutToggleCards", nil)
+}
+
+// LayoutToggleC returns a localized message.
+func LayoutToggleC() string { return In(i18n.Locale()).LayoutToggleC() }
+
+// LayoutToggleC returns a localized message.
+func (msgs Messages) LayoutToggleC() string {
+	return Catalog.Format(msgs.locale, "layoutToggleC", nil)
+}
+
+// LayoutCodeTitle returns a localized message.
+func LayoutCodeTitle() string { return In(i18n.Locale()).LayoutCodeTitle() }
+
+// LayoutCodeTitle returns a localized message.
+func (msgs Messages) LayoutCodeTitle() string {
+	return Catalog.Format(msgs.locale, "layoutCodeTitle", nil)
+}
+
+// LayoutCodePurpose returns a localized message.
+func LayoutCodePurpose() string { return In(i18n.Locale()).LayoutCodePurpose() }
+
+// LayoutCodePurpose returns a localized message.
+func (msgs Messages) LayoutCodePurpose() string {
+	return Catalog.Format(msgs.locale, "layoutCodePurpose", nil)
+}
+
+// LayoutSplitContract returns a localized message.
+func LayoutSplitContract() string { return In(i18n.Locale()).LayoutSplitContract() }
+
+// LayoutSplitContract returns a localized message.
+func (msgs Messages) LayoutSplitContract() string {
+	return Catalog.Format(msgs.locale, "layoutSplitContract", nil)
+}
+
+// LayoutCodeContract returns a localized message.
+func LayoutCodeContract() string { return In(i18n.Locale()).LayoutCodeContract() }
+
+// LayoutCodeContract returns a localized message.
+func (msgs Messages) LayoutCodeContract() string {
+	return Catalog.Format(msgs.locale, "layoutCodeContract", nil)
+}

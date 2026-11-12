@@ -275,4 +275,11 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("RadioCards-05", "Preview Radio Cards", radioCardCatalogEntry(4)),
 	catalogIdentity("RadioCards-06", "Unavailable Radio Cards", radioCardCatalogEntry(5)),
 	catalogIdentity("AppearanceCards-01", "Appearance Cards", radioCardCatalogEntry(6)),
+	catalogIdentity("Resizable-01", "Horizontal Split", resizableCatalogEntry(0)),
+	catalogIdentity("Resizable-02", "Vertical Split", resizableCatalogEntry(1)),
+	catalogIdentity("Resizable-03", "Proportional Split", resizableCatalogEntry(2)),
+	catalogIdentity("Resizable-04", "Three Pane Split", resizableCatalogEntry(3)),
+	catalogIdentity("Resizable-05", "Nested Split", resizableCatalogEntry(4)),
+	catalogIdentity("Resizable-06", "Retained Collapsible Split", resizableCatalogEntry(5)),
+	catalogIdentity("MilaCode-03", "Mila Code 03 Default Layout", codeLayoutCatalogEntry()),
 }
