@@ -202,16 +202,17 @@ func sidebarBadge(entry CatalogEntry) string {
 
 // LookupCatalogCode resolves an exact component code independently of locale,
 // current classification, display order or retained numeric page aliases.
-var legacySidebarCodeAliases = map[string]string{
+var legacyCatalogCodeAliases = map[string]string{
 	"navigationmenu-01": "Sidebar-03",
 	"navigationmenu-02": "Sidebar-04",
 	"navigationmenu-03": "Sidebar-05",
 	"navigationmenu-04": "Sidebar-06",
+	"working-09":        "Working-08",
 }
 
 func LookupCatalogCode(code string) (CatalogEntry, bool) {
 	code = strings.TrimSpace(code)
-	if canonical, ok := legacySidebarCodeAliases[strings.ToLower(code)]; ok {
+	if canonical, ok := legacyCatalogCodeAliases[strings.ToLower(code)]; ok {
 		code = canonical
 	}
 	for _, entry := range catalogEntries {
@@ -233,11 +234,7 @@ func catalogLocator(value string) (CatalogEntry, bool) {
 		return entry, true
 	}
 	if index, err := strconv.Atoi(value); err == nil {
-		for _, entry := range catalogEntries {
-			if entry.Index == index {
-				return entry, true
-			}
-		}
+		return LookupCatalogPage(index)
 	}
 	return CatalogEntry{}, false
 }

@@ -50,8 +50,8 @@ func main() {
 	if *buttons {
 		s.Page = 1
 	}
-	if *page >= 0 && *page < gallery.PageCount() {
-		s.Page = *page
+	if entry, ok := gallery.LookupCatalogPage(*page); ok {
+		s.Page = entry.Index
 	}
 	mygo.App.SetName("Mila UI Gallery")
 	mygo.App.WhenReady(func() {

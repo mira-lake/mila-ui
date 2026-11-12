@@ -15,7 +15,7 @@ func TestCatalogStableAndUsable(t *testing.T) {
 		t.Fatalf("lost stable mapping: %d", len(entries))
 	}
 	for i, e := range entries {
-		if e.Index != i || e.Name != pageNames[i] {
+		if e.Name != pageNames[e.Index] || i > 0 && e.Index <= entries[i-1].Index {
 			t.Fatalf("changed index %d", i)
 		}
 		if _, err := os.Stat("../../" + e.Doc); err != nil {

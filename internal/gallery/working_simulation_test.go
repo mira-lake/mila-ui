@@ -166,9 +166,13 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	s.RestoreBrowserLocation("#components/Working-09")
 	tt.Frame()
+	clickPhase("Resting")
+	if s.Page != 222 || d.Mode != 2 || !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbResting") {
+		t.Fatal("retired static form did not share the fluid form's ready material")
+	}
 	clickPhase("Paused")
-	if s.WorkingBars.Forms[8].Mode != 3 || d.Mode != 0 {
-		t.Fatal("static material control mutated the dynamic form")
+	if d.Mode != 3 || !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbPaused") {
+		t.Fatal("paused material was lost when retiring the duplicate form")
 	}
 }
 

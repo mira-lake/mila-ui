@@ -67,20 +67,27 @@ func Catalog() []CatalogEntry {
 }
 
 func catalogEntry(page int) CatalogEntry {
-	prepareCatalogSearch()
-	if page >= 0 && page < len(catalogSearch.numeric) && catalogSearch.numeric[page].Index == page {
-		return catalogSearch.numeric[page]
-	}
-	for _, e := range catalogEntries {
-		if e.Index == page {
-			return e
-		}
+	if entry, ok := LookupCatalogPage(page); ok {
+		return entry
 	}
 	panic(fmt.Sprintf("unregistered gallery page %d", page))
 }
 
+// LookupCatalogPage resolves retained numeric locators, including retired aliases.
+func LookupCatalogPage(page int) (CatalogEntry, bool) {
+	if page == 223 {
+		page = 222 // Working-09's materials now live in Working-08.
+	}
+	prepareCatalogSearch()
+	entry, ok := catalogSearch.byPage[page]
+	return entry, ok
+}
+
 // LookupCatalogID resolves stable component identity without depending on row order.
 func LookupCatalogID(id string) (CatalogEntry, bool) {
+	if id == "working-orb-static" {
+		id = "working-orb"
+	}
 	for _, e := range catalogEntries {
 		if e.ID == id {
 			return e, true
@@ -91,10 +98,15 @@ func LookupCatalogID(id string) (CatalogEntry, bool) {
 
 func legacyPageNames() []string {
 	entries := Catalog()
-	names := make([]string, len(entries))
+	limit := 0
+	for _, e := range entries {
+		limit = max(limit, e.Index+1)
+	}
+	names := make([]string, limit)
 	for _, e := range entries {
 		names[e.Index] = e.Name
 	}
+	names[223] = names[222]
 	return names
 }
 func browserEntry(page int) CatalogEntry { return catalogEntry(page) }
@@ -140,6 +152,7 @@ func SearchCatalog(query, category string) []CatalogEntry {
 var catalogSearch struct {
 	once        sync.Once
 	numeric     []CatalogEntry
+	byPage      map[int]CatalogEntry
 	navigation  []CatalogEntry
 	byGroup     map[string][]CatalogEntry
 	byModule    map[string][]CatalogEntry
@@ -175,6 +188,10 @@ var searchCategoryAliases = map[string]string{
 func prepareCatalogSearch() {
 	catalogSearch.once.Do(func() {
 		catalogSearch.numeric = Catalog()
+		catalogSearch.byPage = make(map[int]CatalogEntry, len(catalogSearch.numeric))
+		for _, entry := range catalogSearch.numeric {
+			catalogSearch.byPage[entry.Index] = entry
+		}
 		catalogSearch.navigation = slices.Clone(catalogSearch.numeric)
 		sortNavigationEntries(catalogSearch.navigation)
 		catalogSearch.byGroup = make(map[string][]CatalogEntry, len(browserGroups))

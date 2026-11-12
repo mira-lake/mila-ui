@@ -216,3 +216,30 @@ func TestCatalogNavigationHasFixedNamesIconsAndSlugsForEveryDeclaredModule(t *te
 		}
 	}
 }
+
+func TestRetiredWorkingStaticFormAliasesAndCount(t *testing.T) {
+	for _, locator := range []string{"Working-09", "working-orb-static", "223"} {
+		entry, ok := catalogLocator(locator)
+		if !ok || entry.Code != "Working-08" || entry.Index != 222 {
+			t.Fatalf("retired locator %s lost its materials", locator)
+		}
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + locator)
+		if s.Page != 222 {
+			t.Fatal("retired route did not canonicalize")
+		}
+		s.Close()
+	}
+	for _, entry := range Catalog() {
+		if entry.Code == "Working-09" || entry.Index == 223 {
+			t.Fatal("retired static bar remains discoverable")
+		}
+	}
+	if PageCount() != len(Catalog()) || len(pageNames) <= 227 || catalogEntry(227).Code != "Working-13" {
+		t.Fatal("example count was confused with sparse numeric slots")
+	}
+	if len(browserMatches("", "场景组合")) == 0 {
+		t.Fatal("retirement lost its navigation group")
+	}
+}

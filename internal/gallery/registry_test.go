@@ -100,10 +100,14 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 		}
 		s.Close()
 	}
-	for i := 0; i < PageCount(); i++ {
-		if !indices[i] {
-			t.Fatalf("missing legacy page %d", i)
-		}
+	if len(indices) != PageCount() {
+		t.Fatal("discoverable count lost entries")
+	}
+	if _, ok := indices[223]; ok {
+		t.Fatal("retired page remains discoverable")
+	}
+	if catalogEntry(223).Index != 222 || !indices[227] {
+		t.Fatal("retirement changed retained numeric locators")
 	}
 	// Registration source order is not the public numeric identity or routing.
 	original := append([]CatalogEntry(nil), catalogEntries...)
@@ -115,8 +119,8 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 	for i, j := 0, len(catalogEntries)-1; i < j; i, j = i+1, j-1 {
 		catalogEntries[i], catalogEntries[j] = catalogEntries[j], catalogEntries[i]
 	}
-	for i, e := range Catalog() {
-		if e.Index != i || catalogEntry(i).ID != expected[i] {
+	for _, e := range Catalog() {
+		if catalogEntry(e.Index).ID != expected[e.Index] {
 			t.Fatal("physical row order changed routing")
 		}
 	}

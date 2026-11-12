@@ -123,7 +123,7 @@ type State struct {
 
 // New returns the initial gallery model.
 func New() *State {
-	s := &State{Sidebar: newSidebarDemo(), Steppers: newStepperFamily(), Tabs: newTabsFamily(), Tags: newTagFamily(), Badges: newBadgeFamily(), Links: newLinkFamily(), Menus: newMenuFamily(), HoldMenus: newHoldMenuFamily(), Sliders: newSliderFamily(), Selects: newSelectFamily(), Switches: newSwitchFamily(), Checkboxes: newCheckboxFamily(), TaskChecklist: newTaskChecklists(), CommandOutput: NewCommandOutputDemo(nil), Terminal: NewTerminalSessionDemo(nil, nil), SettingsPrograms: NewSettingsProgramsDemo(), SettingsAccounts: NewSettingsAccountsDemo(), SettingsNativeConfig: NewSettingsNativeConfigDemo(), SettingsNativeResources: NewSettingsNativeResourcesDemo(), SettingsPluginsSync: NewSettingsPluginsSyncDemo(), SettingsWorkspace: newSettingsWorkspaceDemo(), SettingsStorage: newSettingsStorageDemo(), SettingsAccess: newSettingsAccessDemo(), SettingsAbout: newSettingsAboutDemo(), Usage: NewUsageReportDemo(), ManagedAgents: NewManagedAgentDemo(), ManagedResources: NewManagedResourceDemo(), Appearance: mila.NewAppearance(mila.AppearanceOptions{Mode: mila.AppearanceDark}), GitPanel: newGitPanelDemo(), GitDiff: newGitDiffDemo(), GitHistory: newGitHistoryDemo(), SettingsGeneral: newSettingsGeneralDemo(), SettingsAppearance: newSettingsAppearanceDemo(), SettingsChat: newSettingsChatDemo(), SettingsShortcuts: newSettingsShortcutsDemo(), SettingsNotifications: newSettingsNotificationsDemo(), SettingsSessionsFilesGit: newSettingsSessionsFilesGitDemo(), Files: newFilesDemo(), TaskPanel: newTaskPanelDemo(), Runtime: newRuntimeDemo(), Notifications: newNotificationInboxDemo(), OperationFeedback: newOperationFeedbackDemo(), Chapters: newChapters(), Compression: newCompression(), PendingQueue: newPendingQueueDemo(), NativeQueue: newNativeQueueDemo(), RequestReader: newRequestReaderDemo(), Goals: newGoalsDemo(), Recaps: newRecapsDemo(), Sidechat: newSidechatDemo(), Environment: newEnvironmentDemo(), ContextReader: newContextReaderDemo(), Proposal: newProposalDemo(), Scroll: make([]ui.ScrollState, PageCount()), ContextCapacity: newContextDemo(), Preferences: newStatisticsPreferences(), SessionStatistics: newSessionStatistics(), Elicitation: newElicitation(), Approvals: newApprovals(), RoundError: newRoundError(), Activity: newActivity(), Tasks: newTasks(), Questions: newQuestions(), Media: newMedia(), Export: newExport(), Archive: newArchive(), Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
+	s := &State{Sidebar: newSidebarDemo(), Steppers: newStepperFamily(), Tabs: newTabsFamily(), Tags: newTagFamily(), Badges: newBadgeFamily(), Links: newLinkFamily(), Menus: newMenuFamily(), HoldMenus: newHoldMenuFamily(), Sliders: newSliderFamily(), Selects: newSelectFamily(), Switches: newSwitchFamily(), Checkboxes: newCheckboxFamily(), TaskChecklist: newTaskChecklists(), CommandOutput: NewCommandOutputDemo(nil), Terminal: NewTerminalSessionDemo(nil, nil), SettingsPrograms: NewSettingsProgramsDemo(), SettingsAccounts: NewSettingsAccountsDemo(), SettingsNativeConfig: NewSettingsNativeConfigDemo(), SettingsNativeResources: NewSettingsNativeResourcesDemo(), SettingsPluginsSync: NewSettingsPluginsSyncDemo(), SettingsWorkspace: newSettingsWorkspaceDemo(), SettingsStorage: newSettingsStorageDemo(), SettingsAccess: newSettingsAccessDemo(), SettingsAbout: newSettingsAboutDemo(), Usage: NewUsageReportDemo(), ManagedAgents: NewManagedAgentDemo(), ManagedResources: NewManagedResourceDemo(), Appearance: mila.NewAppearance(mila.AppearanceOptions{Mode: mila.AppearanceDark}), GitPanel: newGitPanelDemo(), GitDiff: newGitDiffDemo(), GitHistory: newGitHistoryDemo(), SettingsGeneral: newSettingsGeneralDemo(), SettingsAppearance: newSettingsAppearanceDemo(), SettingsChat: newSettingsChatDemo(), SettingsShortcuts: newSettingsShortcutsDemo(), SettingsNotifications: newSettingsNotificationsDemo(), SettingsSessionsFilesGit: newSettingsSessionsFilesGitDemo(), Files: newFilesDemo(), TaskPanel: newTaskPanelDemo(), Runtime: newRuntimeDemo(), Notifications: newNotificationInboxDemo(), OperationFeedback: newOperationFeedbackDemo(), Chapters: newChapters(), Compression: newCompression(), PendingQueue: newPendingQueueDemo(), NativeQueue: newNativeQueueDemo(), RequestReader: newRequestReaderDemo(), Goals: newGoalsDemo(), Recaps: newRecapsDemo(), Sidechat: newSidechatDemo(), Environment: newEnvironmentDemo(), ContextReader: newContextReaderDemo(), Proposal: newProposalDemo(), Scroll: make([]ui.ScrollState, len(pageNames)), ContextCapacity: newContextDemo(), Preferences: newStatisticsPreferences(), SessionStatistics: newSessionStatistics(), Elicitation: newElicitation(), Approvals: newApprovals(), RoundError: newRoundError(), Activity: newActivity(), Tasks: newTasks(), Questions: newQuestions(), Media: newMedia(), Export: newExport(), Archive: newArchive(), Preparation: newPreparation(), Directory: newDirectoryDemo(), Names: newNameDemo(), Sessions: newSessions(), Dates: newDates(), Settings: [2]*settingsDemo{newSettings(), newSettings()}, Dark: true, Reading: newReading(), Last: "尚未触发示例动作", Fields: newFields(), Navigation: newNavigation(), Split: splitState{Width: 360}, Collections: [2]collectionDemo{newCollection(), newCollection()}, Tree: newTree(), Status: newStatus()}
 	s.WorkingBars = newWorkingBarFamily()
 	s.bindTerminalAppearance()
 	return s
@@ -183,8 +183,8 @@ var pageNames []string
 
 func init() { pageNames = legacyPageNames() }
 
-// PageCount reports the available entries for command-line navigation.
-func PageCount() int { return len(pageNames) }
+// PageCount reports discoverable examples; retired numeric slots are not examples.
+func PageCount() int { return len(catalogEntries) }
 
 var plus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`))
 
@@ -228,15 +228,17 @@ func (s *State) componentView(c *ui.Context) {
 			}
 			nav.Children(func() {
 				if narrow {
-					labels := make([]string, PageCount())
-					for _, entry := range Catalog() {
-						labels[entry.Index] = catalogLabel(entry, entry.Name)
+					entries := Catalog()
+					labels := make([]string, len(entries))
+					for i, entry := range entries {
+						labels[i] = catalogLabel(entry, entry.Name)
 					}
-					label := labels[s.Page]
+					current := catalogEntry(s.Page)
+					label := catalogLabel(current, current.Name)
 					ui.Select(c, &label, labels).Label("组件目录").FillWidth().OnChange(func() {
 						for i, n := range labels {
 							if n == label {
-								s.Page = i
+								s.Page = entries[i].Index
 							}
 						}
 					})

@@ -276,7 +276,6 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Working-06", "Working State and Reserved Space", workingBarCatalogEntry(5)),
 	catalogIdentity("Working-07", "Mila Five-Line Working Bar", workingBarCatalogEntry(6)),
 	catalogIdentity("Working-08", "Fluid Orb Working Bar", workingBarCatalogEntry(7)),
-	catalogIdentity("Working-09", "Static Orb Working Bar", workingBarCatalogEntry(8)),
 	catalogIdentity("Working-10", "Particle Orb Working Bar", workingBarCatalogEntry(9)),
 	catalogIdentity("Working-11", "Full-Size Particle Orb", workingBarCatalogEntry(10)),
 	catalogIdentity("Working-12", "Particle Ring Working Bar", workingBarCatalogEntry(11)),

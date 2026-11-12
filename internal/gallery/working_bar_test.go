@@ -16,6 +16,9 @@ import (
 
 func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 	for i, id := range workingIDs {
+		if id == "" {
+			continue
+		}
 		d := workingBarDemo{}
 		for _, width := range []int{390, 1440} {
 			s := New()
@@ -23,9 +26,6 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 			s.RestoreBrowserLocation("#components/" + id)
 			tt := ui.NewTester(s.View, width, 1000)
 			status := "Running"
-			if i == 8 {
-				status = "Resting"
-			}
 			if !tt.HasText(fmt.Sprintf("Working-%02d", i+1)) || !tt.HasText(workCopy("zh-Hans", status)) {
 				t.Fatal("missing working form")
 			}
@@ -110,7 +110,7 @@ func TestWorkingOrbGalleryNativeEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			for _, code := range []string{"Working-08", "Working-09", "Working-10", "Working-11", "Working-12", "Working-13"} {
+			for _, code := range []string{"Working-08", "Working-10", "Working-11", "Working-12", "Working-13"} {
 				s.RestoreBrowserLocation("#components/" + code)
 				tt := ui.NewTester(s.View, width, 1000)
 				tt.Advance(600 * time.Millisecond)
@@ -168,7 +168,7 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.Dark = dark
-			for _, code := range []string{"Working-01", "Working-02", "Working-03", "Working-04", "Working-05", "Working-06", "Working-07", "Working-08", "Working-09", "Working-10", "Working-11", "Working-12", "Working-13"} {
+			for _, code := range []string{"Working-01", "Working-02", "Working-03", "Working-04", "Working-05", "Working-06", "Working-07", "Working-08", "Working-10", "Working-11", "Working-12", "Working-13"} {
 				s.RestoreBrowserLocation("#components/" + code)
 				tt := ui.NewTester(s.View, width, 1000)
 				tt.Advance(600 * time.Millisecond)
@@ -179,6 +179,13 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 					saveWorkingEvidence(t, tt, fmt.Sprintf("last-round-%d-dark-%v", width, dark))
 					mustClick(t, tt, "详情")
 					saveWorkingEvidence(t, tt, fmt.Sprintf("last-round-details-%d-dark-%v", width, dark))
+				}
+				if code == "Working-08" {
+					for _, label := range []string{"Resting", "Paused"} {
+						mustClick(t, tt, workCopy("zh-Hans", label))
+						tt.Advance(600 * time.Millisecond)
+						saveWorkingEvidence(t, tt, fmt.Sprintf("fluid-%s-%d-dark-%v", label, width, dark))
+					}
 				}
 				if code == "Working-10" {
 					for _, label := range []string{"Thinking", "Resting", "Paused"} {

@@ -10036,30 +10036,6 @@ func (msgs Messages) WorkingDescription7() string {
 	return Catalog.Format(msgs.locale, "workingDescription7", nil)
 }
 
-// WorkingTitle8 returns a localized message.
-func WorkingTitle8() string { return In(i18n.Locale()).WorkingTitle8() }
-
-// WorkingTitle8 returns a localized message.
-func (msgs Messages) WorkingTitle8() string {
-	return Catalog.Format(msgs.locale, "workingTitle8", nil)
-}
-
-// WorkingPurpose8 returns a localized message.
-func WorkingPurpose8() string { return In(i18n.Locale()).WorkingPurpose8() }
-
-// WorkingPurpose8 returns a localized message.
-func (msgs Messages) WorkingPurpose8() string {
-	return Catalog.Format(msgs.locale, "workingPurpose8", nil)
-}
-
-// WorkingDescription8 returns a localized message.
-func WorkingDescription8() string { return In(i18n.Locale()).WorkingDescription8() }
-
-// WorkingDescription8 returns a localized message.
-func (msgs Messages) WorkingDescription8() string {
-	return Catalog.Format(msgs.locale, "workingDescription8", nil)
-}
-
 // WorkingThinking returns a localized message.
 func WorkingThinking() string { return In(i18n.Locale()).WorkingThinking() }
 

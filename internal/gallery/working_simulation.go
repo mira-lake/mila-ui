@@ -25,7 +25,7 @@ func (s *State) advanceWorkingSimulation(c *ui.Context) {
 			{&s.WorkingBars.Modules[i], module},
 		} {
 			d := slot.demo
-			active := visible && slot.shown && !d.Paused && (i != 5 || d.Mode == 0) && (i < 7 || d.orbMode(i) < 2)
+			active := visible && slot.shown && !d.Paused && (i != 5 || d.Mode == 0) && (i < 7 || d.orbMode() < 2)
 			if wait := d.advanceSimulation(c.Now(), active); wait > 0 {
 				c.After(wait)
 			}

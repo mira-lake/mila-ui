@@ -98,7 +98,7 @@ func TestProposalGalleryRouting(t *testing.T) {
 			if !s.Proposal.model().Editing || s.Proposal.model().Open {
 				t.Fatal("reader did not return to opinions")
 			}
-			if len(s.Scroll) != PageCount() {
+			if len(s.Scroll) != len(pageNames) {
 				t.Fatal("gallery scroll state does not cover current entries")
 			}
 		})

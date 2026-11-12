@@ -10,8 +10,9 @@ import (
 	mila "github.com/mira-lake/mila-ui"
 )
 
-var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "working-orb-static", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
-var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini", "mila.WorkingCodex", "mila.WorkingCodex", "mila.WorkingRaster", "mila.WorkingOrb", "mila.WorkingOrb", "mila.WorkingParticles", "mila.WorkingParticles", "mila.WorkingParticleRing", "mila.WorkingParticleRing"}
+// Slot 8 is retired; later demo slots retain their original identities.
+var workingIDs = []string{"working-codex", "working-kimi", "working-claude", "working-gemini", "working-readings", "working-lifecycle", "working-raster", "working-orb", "", "working-particles", "particle-orb", "working-particle-ring", "particle-ring"}
+var workingVariants = [...]string{"mila.WorkingCodex", "mila.WorkingKimi", "mila.WorkingClaude", "mila.WorkingGemini", "mila.WorkingCodex", "mila.WorkingCodex", "mila.WorkingRaster", "mila.WorkingOrb", "", "mila.WorkingParticles", "mila.WorkingParticles", "mila.WorkingParticleRing", "mila.WorkingParticleRing"}
 var workingMetricIDs = []string{"round", "model", "thinking", "elapsed", "total", "speed", "hit", "first", "input", "read", "write", "output", "reasoning"}
 
 func workingIndex(id string) int { return slices.Index(workingIDs, id) }
@@ -46,7 +47,6 @@ func newWorkingBarFamily() workingBarFamily {
 	for _, i := range []int{4, 5, 7, 9, 11} {
 		f.Forms[i].Live, f.Modules[i].Live = true, true
 	}
-	f.Forms[8].Mode, f.Modules[8].Mode, f.Previews[8].Mode = 2, 2, 2
 	return f
 }
 
@@ -136,7 +136,7 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 	}
 	phase := mila.OrbWorking
 	if index >= 7 {
-		mode := d.orbMode(index)
+		mode := d.orbMode()
 		variant, phase, active = mila.WorkingOrb, mila.WorkingOrbPhase(mode), mode < 2
 		status = workCopy(language, []string{"Running", "Thinking", "Resting", "Paused"}[mode])
 		if index >= 9 {
@@ -155,10 +155,7 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 	return mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: &d.Scroll}, Visible: visible, Status: status, Activity: variant, OrbPhase: phase, AnimateActivity: active, ReduceMotion: d.Reduced}
 }
 
-func (d *workingBarDemo) orbMode(index int) int {
-	if index == 8 {
-		return max(2, min(d.Mode, 3))
-	}
+func (d *workingBarDemo) orbMode() int {
 	return max(0, min(d.Mode, 3))
 }
 
@@ -192,7 +189,7 @@ func (d *workingBarDemo) source(index int, language string) string {
 		o := seed.options(index, language)
 		variant := workingVariants[index]
 		if index == 10 || index == 12 {
-			phase := []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[d.orbMode(index)]
+			phase := []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[d.orbMode()]
 			name := "ParticleOrb"
 			if index == 12 {
 				name = "ParticleRing"
@@ -216,7 +213,7 @@ func (d *workingBarDemo) source(index int, language string) string {
 			source.WriteString("},\n")
 		}
 		if index >= 7 {
-			fmt.Fprintf(&source, "    OrbPhase: mila.%s,\n", []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[d.orbMode(index)])
+			fmt.Fprintf(&source, "    OrbPhase: mila.%s,\n", []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[d.orbMode()])
 		}
 		fmt.Fprintf(&source, "    Visible: %t, Status: %q, Activity: %s,\n    AnimateActivity: %t, ReduceMotion: %t,\n})", o.Visible, o.Status, variant, o.AnimateActivity, d.Reduced)
 		code := source.String()
@@ -264,12 +261,9 @@ func (s *State) workingBarSections(index int) []documentSection {
 						if index >= 7 {
 							ui.Row(c).Wrap().Gap(8).Children(func() {
 								for i, label := range []string{"Running", "Thinking", "Resting", "Paused"} {
-									if index == 8 && i < 2 {
-										continue
-									}
 									c.Key(i)
 									variant := mila.Neutral
-									if d.orbMode(index) == i {
+									if d.orbMode() == i {
 										variant = mila.Primary
 									}
 									mila.Button(c, workCopy(c.Locale(), label), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.Mode = i })
