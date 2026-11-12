@@ -10249,3 +10249,195 @@ func ExpandCardContract() string { return In(i18n.Locale()).ExpandCardContract()
 func (msgs Messages) ExpandCardContract() string {
 	return Catalog.Format(msgs.locale, "expandCardContract", nil)
 }
+
+// NavContextWindow returns a localized message.
+func NavContextWindow() string { return In(i18n.Locale()).NavContextWindow() }
+
+// NavContextWindow returns a localized message.
+func (msgs Messages) NavContextWindow() string {
+	return Catalog.Format(msgs.locale, "navContextWindow", nil)
+}
+
+// ContextWindowName0 returns a localized message.
+func ContextWindowName0() string { return In(i18n.Locale()).ContextWindowName0() }
+
+// ContextWindowName0 returns a localized message.
+func (msgs Messages) ContextWindowName0() string {
+	return Catalog.Format(msgs.locale, "contextWindowName0", nil)
+}
+
+// ContextWindowName1 returns a localized message.
+func ContextWindowName1() string { return In(i18n.Locale()).ContextWindowName1() }
+
+// ContextWindowName1 returns a localized message.
+func (msgs Messages) ContextWindowName1() string {
+	return Catalog.Format(msgs.locale, "contextWindowName1", nil)
+}
+
+// ContextWindowPurpose0 returns a localized message.
+func ContextWindowPurpose0() string { return In(i18n.Locale()).ContextWindowPurpose0() }
+
+// ContextWindowPurpose0 returns a localized message.
+func (msgs Messages) ContextWindowPurpose0() string {
+	return Catalog.Format(msgs.locale, "contextWindowPurpose0", nil)
+}
+
+// ContextWindowPurpose1 returns a localized message.
+func ContextWindowPurpose1() string { return In(i18n.Locale()).ContextWindowPurpose1() }
+
+// ContextWindowPurpose1 returns a localized message.
+func (msgs Messages) ContextWindowPurpose1() string {
+	return Catalog.Format(msgs.locale, "contextWindowPurpose1", nil)
+}
+
+// ContextWindowSystem returns a localized message.
+func ContextWindowSystem() string { return In(i18n.Locale()).ContextWindowSystem() }
+
+// ContextWindowSystem returns a localized message.
+func (msgs Messages) ContextWindowSystem() string {
+	return Catalog.Format(msgs.locale, "contextWindowSystem", nil)
+}
+
+// ContextWindowTools returns a localized message.
+func ContextWindowTools() string { return In(i18n.Locale()).ContextWindowTools() }
+
+// ContextWindowTools returns a localized message.
+func (msgs Messages) ContextWindowTools() string {
+	return Catalog.Format(msgs.locale, "contextWindowTools", nil)
+}
+
+// ContextWindowFiles returns a localized message.
+func ContextWindowFiles() string { return In(i18n.Locale()).ContextWindowFiles() }
+
+// ContextWindowFiles returns a localized message.
+func (msgs Messages) ContextWindowFiles() string {
+	return Catalog.Format(msgs.locale, "contextWindowFiles", nil)
+}
+
+// ContextWindowSkills returns a localized message.
+func ContextWindowSkills() string { return In(i18n.Locale()).ContextWindowSkills() }
+
+// ContextWindowSkills returns a localized message.
+func (msgs Messages) ContextWindowSkills() string {
+	return Catalog.Format(msgs.locale, "contextWindowSkills", nil)
+}
+
+// ContextWindowSummary returns a localized message.
+func ContextWindowSummary() string { return In(i18n.Locale()).ContextWindowSummary() }
+
+// ContextWindowSummary returns a localized message.
+func (msgs Messages) ContextWindowSummary() string {
+	return Catalog.Format(msgs.locale, "contextWindowSummary", nil)
+}
+
+// ContextWindowMessages returns a localized message.
+func ContextWindowMessages() string { return In(i18n.Locale()).ContextWindowMessages() }
+
+// ContextWindowMessages returns a localized message.
+func (msgs Messages) ContextWindowMessages() string {
+	return Catalog.Format(msgs.locale, "contextWindowMessages", nil)
+}
+
+// ContextWindowSession returns a localized message.
+func ContextWindowSession() string { return In(i18n.Locale()).ContextWindowSession() }
+
+// ContextWindowSession returns a localized message.
+func (msgs Messages) ContextWindowSession() string {
+	return Catalog.Format(msgs.locale, "contextWindowSession", nil)
+}
+
+// ContextWindowReserve returns a localized message.
+func ContextWindowReserve() string { return In(i18n.Locale()).ContextWindowReserve() }
+
+// ContextWindowReserve returns a localized message.
+func (msgs Messages) ContextWindowReserve() string {
+	return Catalog.Format(msgs.locale, "contextWindowReserve", nil)
+}
+
+// ContextWindowUnknown returns a localized message.
+func ContextWindowUnknown() string { return In(i18n.Locale()).ContextWindowUnknown() }
+
+// ContextWindowUnknown returns a localized message.
+func (msgs Messages) ContextWindowUnknown() string {
+	return Catalog.Format(msgs.locale, "contextWindowUnknown", nil)
+}
+
+// ContextWindowMismatch returns a localized message.
+func ContextWindowMismatch() string { return In(i18n.Locale()).ContextWindowMismatch() }
+
+// ContextWindowMismatch returns a localized message.
+func (msgs Messages) ContextWindowMismatch() string {
+	return Catalog.Format(msgs.locale, "contextWindowMismatch", nil)
+}
+
+// ContextWindowFailNext returns a localized message.
+func ContextWindowFailNext() string { return In(i18n.Locale()).ContextWindowFailNext() }
+
+// ContextWindowFailNext returns a localized message.
+func (msgs Messages) ContextWindowFailNext() string {
+	return Catalog.Format(msgs.locale, "contextWindowFailNext", nil)
+}
+
+// ContextWindowCancel returns a localized message.
+func ContextWindowCancel() string { return In(i18n.Locale()).ContextWindowCancel() }
+
+// ContextWindowCancel returns a localized message.
+func (msgs Messages) ContextWindowCancel() string {
+	return Catalog.Format(msgs.locale, "contextWindowCancel", nil)
+}
+
+// ContextWindowReset returns a localized message.
+func ContextWindowReset() string { return In(i18n.Locale()).ContextWindowReset() }
+
+// ContextWindowReset returns a localized message.
+func (msgs Messages) ContextWindowReset() string {
+	return Catalog.Format(msgs.locale, "contextWindowReset", nil)
+}
+
+// ContextWindowExample returns a localized message.
+func ContextWindowExample() string { return In(i18n.Locale()).ContextWindowExample() }
+
+// ContextWindowExample returns a localized message.
+func (msgs Messages) ContextWindowExample() string {
+	return Catalog.Format(msgs.locale, "contextWindowExample", nil)
+}
+
+// ContextWindowRetained returns a localized message.
+func ContextWindowRetained() string { return In(i18n.Locale()).ContextWindowRetained() }
+
+// ContextWindowRetained returns a localized message.
+func (msgs Messages) ContextWindowRetained() string {
+	return Catalog.Format(msgs.locale, "contextWindowRetained", nil)
+}
+
+// ContextWindowFailureDetail returns a localized message.
+func ContextWindowFailureDetail() string { return In(i18n.Locale()).ContextWindowFailureDetail() }
+
+// ContextWindowFailureDetail returns a localized message.
+func (msgs Messages) ContextWindowFailureDetail() string {
+	return Catalog.Format(msgs.locale, "contextWindowFailureDetail", nil)
+}
+
+// ContextWindowSimulation returns a localized message.
+func ContextWindowSimulation() string { return In(i18n.Locale()).ContextWindowSimulation() }
+
+// ContextWindowSimulation returns a localized message.
+func (msgs Messages) ContextWindowSimulation() string {
+	return Catalog.Format(msgs.locale, "contextWindowSimulation", nil)
+}
+
+// ContextWindowContractTitle returns a localized message.
+func ContextWindowContractTitle() string { return In(i18n.Locale()).ContextWindowContractTitle() }
+
+// ContextWindowContractTitle returns a localized message.
+func (msgs Messages) ContextWindowContractTitle() string {
+	return Catalog.Format(msgs.locale, "contextWindowContractTitle", nil)
+}
+
+// ContextWindowContract returns a localized message.
+func ContextWindowContract() string { return In(i18n.Locale()).ContextWindowContract() }
+
+// ContextWindowContract returns a localized message.
+func (msgs Messages) ContextWindowContract() string {
+	return Catalog.Format(msgs.locale, "contextWindowContract", nil)
+}

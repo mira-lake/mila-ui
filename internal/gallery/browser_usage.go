@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/context-window.md":  `mila.ContextWindow(c, model.Snapshot, mila.ContextWindowOptions{Usage: mila.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,
 	"docs/expandable-card.md": `mila.ExpandableCard(c, &model.Open, mila.ExpandableCardOptions{Title: "Details"}, func() { ui.Text(c, "Content") })`,
 	"docs/usage-meter.md":     `mila.UsageMeter(c, mila.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 12.4, Limit: 20})`,
 	"docs/radio-cards.md":     `mila.RadioCards(c, &model.Selected, options, mila.RadioCardsOptions{Label: "Layout"})`,

@@ -7,6 +7,10 @@ import (
 )
 
 func contextUsageData(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ([]contextUsageRow, []usageTrackItem, string) {
+	return contextUsageDataFor(c, v, o, "usageContextMismatch", "usageContextOver")
+}
+
+func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions, mismatchKey, overKey string) ([]contextUsageRow, []usageTrackItem, string) {
 	rows := make([]contextUsageRow, 0, len(v.Categories)+2)
 	var parts []usageTrackItem
 	sum := 0.0
@@ -39,14 +43,14 @@ func contextUsageData(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) (
 		return rows, nil, componentText(c, "usageContextUnknown", nil)
 	}
 	if v.Used.Amount > v.Window.Amount {
-		return rows, []usageTrackItem{{usageItemKey{kind: 2}, componentText(c, "usageUsed", nil), v.Used.Amount, c.Theme().Accent}}, componentText(c, "usageContextOver", nil)
+		return rows, []usageTrackItem{{usageItemKey{kind: 2}, componentText(c, "usageUsed", nil), v.Used.Amount, c.Theme().Accent}}, componentText(c, overKey, nil)
 	}
 	aligned := comparable && contextFinite(sum) && math.Abs(sum-v.Used.Amount) <= 1e-9*v.Used.Amount
 	note := ""
 	if !aligned {
 		parts = []usageTrackItem{{usageItemKey{kind: 2}, componentText(c, "usageUsed", nil), v.Used.Amount, c.Theme().Accent}}
 		if len(v.Categories) > 0 {
-			note = componentText(c, "usageContextMismatch", nil)
+			note = componentText(c, mismatchKey, nil)
 		}
 	}
 	buffer := 0.0

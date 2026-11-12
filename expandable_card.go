@@ -11,14 +11,15 @@ import (
 // ExpandableCardOptions describes a reusable information panel. Title and
 // Description are caller-localized. Summary is short, noninteractive metadata;
 // Actions builds independent header controls. Overview stays visible when the
-// details fold, for readouts that must remain available. All slots build now.
+// details fold, for readouts that must remain available. Footer stays visible
+// below details for an operation status. All slots build now.
 // Width and ExpandedWidth are optional width caps; zero fills the host. Omit
 // ExpandedWidth to keep a stable column. No slot performs library-owned I/O.
 type ExpandableCardOptions struct {
-	Title, Description         string
-	Icon                       *ui.SVG
-	Summary, Actions, Overview func()
-	Width, ExpandedWidth       float32
+	Title, Description                 string
+	Icon                               *ui.SVG
+	Summary, Actions, Overview, Footer func()
+	Width, ExpandedWidth               float32
 }
 
 type expandableCardLocal struct {
@@ -132,6 +133,12 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			clip.Height(progress * inner.Bounds().H)
 		}
 		inner.Opacity(max(0, min(1, (progress-.2)/.8)))
+		c.Key("footer")
+		ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceInline).Padding(0, SpaceControl, SpaceControl).Hidden(o.Footer == nil).Children(func() {
+			if o.Footer != nil {
+				o.Footer()
+			}
+		})
 	})
 }
 

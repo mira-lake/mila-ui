@@ -330,5 +330,19 @@
   "usageBuffer": "预留缓冲",
   "usageContextUnknown": "总量未知；保留已提供的分类。",
   "usageContextMismatch": "分类与总量未对齐；条形显示已用总量。",
-  "usageContextBudgetUnknown": "预留／余量未完整对齐；留白不代表实际余量。"
+  "usageContextBudgetUnknown": "预留／余量未完整对齐；留白不代表实际余量。",
+  "windowCellUnknown": "分布未知",
+  "windowCell": "每格约 {amount}",
+  "windowThreshold": "{percent}% 压缩阈值",
+  "windowAvailable": "{amount} 可用",
+  "windowCompact": "压缩上下文",
+  "windowCompacting": "正在压缩",
+  "windowDone": "已整理",
+  "windowRunning": "正在整理较早消息",
+  "windowCompleted": "上下文已整理",
+  "windowReleased": "已释放 {amount}",
+  "windowFailed": "压缩未完成",
+  "windowCancelled": "已取消整理",
+  "windowMismatch": "分类与总量未对齐；网格显示已用总量。",
+  "windowOver": "已超过上下文窗口；网格仅显示窗口范围。"
 }

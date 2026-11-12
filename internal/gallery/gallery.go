@@ -9,6 +9,7 @@ import (
 
 // State holds only this window's local demonstration state.
 type State struct {
+	ContextWindows  contextWindowFamily
 	UsageMeters     usageFamily
 	ExpandableCards expandableCardFamily
 	// ComponentsOnly omits the archived full-page assemblies from public previews.

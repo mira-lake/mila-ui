@@ -236,5 +236,19 @@
   "usageBuffer": "Reserved buffer",
   "usageContextUnknown": "Total usage unavailable; supplied categories remain visible.",
   "usageContextMismatch": "Breakdown differs from total; the bar shows observed usage.",
-  "usageContextBudgetUnknown": "Reserve/remainder is incomplete; blank space is not actual free capacity."
+  "usageContextBudgetUnknown": "Reserve/remainder is incomplete; blank space is not actual free capacity.",
+  "windowCellUnknown": "Distribution unknown",
+  "windowCell": "About {amount} per cell",
+  "windowThreshold": "Compacts at {percent}%",
+  "windowAvailable": "{amount} available",
+  "windowCompact": "Compact context",
+  "windowCompacting": "Compacting",
+  "windowDone": "Compacted",
+  "windowRunning": "Summarizing older messages",
+  "windowCompleted": "Context compacted",
+  "windowReleased": "Freed {amount}",
+  "windowFailed": "Compaction failed",
+  "windowCancelled": "Compaction cancelled",
+  "windowMismatch": "Categories do not match the total; the grid shows total usage.",
+  "windowOver": "Usage exceeds the context window; the grid shows window capacity."
 }

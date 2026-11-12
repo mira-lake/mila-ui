@@ -287,4 +287,6 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ExpandableCard-03", "Updating Summary Card", expandableCardCatalogEntry(2)),
 	catalogIdentity("ExpandableCard-04", "Independent Card Actions", expandableCardCatalogEntry(3)),
 	catalogIdentity("ExpandableCard-05", "Morphing Information Card", expandableCardCatalogEntry(4)),
+	catalogIdentity("ContextWindow-01", "Detailed Context Window", contextWindowCatalogEntry(0)),
+	catalogIdentity("ContextWindow-02", "Context Compaction", contextWindowCatalogEntry(1)),
 }
