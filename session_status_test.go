@@ -2,6 +2,7 @@ package mila_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +133,33 @@ func TestSessionSidebarSelectionDoesNotAcknowledgeUnread(t *testing.T) {
 	// remain part of that item rather than separate accessible groups.
 	if !tt.HasText("Codex") {
 		t.Fatal("the actual sidebar did not use the shared unread program tag")
+	}
+}
+
+func TestSessionSidebarLongLabelsPreserveStatusInk(t *testing.T) {
+	projects := []mila.SessionProject{{ID: "p", Name: "Project", Expanded: true, Sessions: []mila.SessionItem{{ID: "s", Title: "Short", Program: "Codex", Tone: mila.SessionRunning}}}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		mila.SessionSidebar(c, projects, mila.SessionSidebarOptions{ReduceMotion: true}).Width(280).Height(400)
+	}, 300, 420)
+	marker := func() ui.Rect {
+		info, ok := tt.AccessByRole(ui.RoleTreeItem, projects[0].Sessions[0].Title)
+		if !ok {
+			t.Fatal("the original session row is missing")
+		}
+		r := info.Bounds
+		return ui.Rect{X: r.X + r.W - 18, Y: r.Y + (r.H-14)/2, W: 12, H: 14}
+	}
+	box := marker()
+	before := sessionStatusPixels(tt, box)
+	projects[0].Sessions[0].Title = strings.Repeat("较长的会话标题", 12)
+	tt.Frame()
+	if marker() != box || !bytes.Equal(before, sessionStatusPixels(tt, box)) {
+		t.Fatal("long session text painted into or displaced the status slot")
+	}
+	projects[0].Sessions[0].Program = strings.Repeat("较长的程序名称", 8)
+	tt.Frame()
+	if marker() != box || !bytes.Equal(before, sessionStatusPixels(tt, box)) {
+		t.Fatal("long program text painted into or displaced the status slot")
 	}
 }

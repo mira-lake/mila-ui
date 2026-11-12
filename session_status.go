@@ -98,7 +98,7 @@ func SessionProgramTag(c *ui.Context, program string, unread bool) ui.Element {
 	return ui.Row(c).Height(18).MinWidth(0).MaxWidth(80).Padding(0, SpaceMicro).Radius(4).
 		AlignItems(ui.Center).Justify(ui.Center).Background(fill).Role(ui.RoleGroup).Label(label).Tooltip(label).
 		Children(func() {
-			ui.Text(c, program).FontSize(FontCaption).FontWeight(500).TextColor(color).NoWrap().Ellipsis("…").AccessHidden(true)
+			ui.Text(c, program).FontSize(FontCaption).FontWeight(500).TextColor(color).SingleLine().Ellipsis("…").AccessHidden(true)
 		})
 }
 

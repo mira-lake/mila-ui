@@ -558,8 +558,8 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								rowLabel += " · 未读"
 							}
 
-							// Column grid matches project heading exactly:
-							// PadLeft 5 -> Fold (11) + Gap (6) -> Icon (13) + Gap (6) -> Title -> Dot (12) + PadRight (6).
+							// Keep the icon/program, truncating title and status in separate slots.
+							// The icon fallback aligns with the project folder; program labels use 54 DIPs.
 							row := part.Row.FillWidth().MinWidth(0).MinHeight(35).Padding(0, 6, 0, 5).Gap(6).
 								Radius(7).AlignItems(ui.Center).Level(depth + 1).Disabled(item.Disabled).
 								Label(rowLabel).Tooltip(item.Title).AccessSelected(selected)
@@ -636,7 +636,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 									titleColor = pal.fg
 								}
 								ui.Text(c, titleText).FontSize(13).TextColor(titleColor).
-									Grow(1).MinWidth(0).NoWrap().Ellipsis("…").AccessHidden(true)
+									Grow(1).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 
 								SessionStatusDot(c, SessionStatusOptions{Tone: item.Tone, Unread: item.Unread, Label: item.StatusText, ReduceMotion: o.ReduceMotion})
 							})
