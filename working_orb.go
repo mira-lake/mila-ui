@@ -88,16 +88,21 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhas
 	if motion.moving {
 		p.AnimationFrameRate(30)
 	}
-	const size float32 = 12
+	size := min(r.W, r.H)
+	scale := size / 12
 	ball := ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}
-	cx, cy := ball.X+6, ball.Y+6
+	cx, cy := ball.X+size/2, ball.Y+size/2
 	pearl := ui.RGB(247, 249, 250)
-	shade := ui.RGB(24, 29, 34).Mix(ink, .48)
+	shade := ui.RGB(24, 29, 34).Mix(ink, .18)
 	luster := float32(motion.profile.luster)
-	base := ink.Mix(pearl, .19+.14*luster)
-	p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .32, Y: .26}, Radius: 11,
-		Stops: []ui.GradientStop{{Color: base.Mix(pearl, .42*luster), At: 0}, {Color: base, At: .45}, {Color: shade, At: 1}}}, 6)
-	p.Clip(ball, 6, func() {
+	// Small markers need broad dark and light surfaces: a bright base and
+	// reflection together would flatten the moving folds into one pale pixel mass.
+	base := ink.Mix(shade, .44).Mix(pearl, .06+.04*luster)
+	p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .32, Y: .26}, Radius: 11 * scale,
+		Stops: []ui.GradientStop{{Color: base.Mix(pearl, .24*luster), At: 0}, {Color: base, At: .45}, {Color: shade, At: 1}}}, size/2)
+	p.Clip(ball, size/2, func() {
+		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .56, Y: .61}, Radius: 4.8 * scale,
+			Stops: []ui.GradientStop{{Color: shade.Alpha(.6 * luster), At: 0}, {Color: ui.Transparent, At: 1}}}, size/2)
 		spread := float32(motion.profile.spread)
 		angle := float32(motion.angle)
 		folds := workingOrbFolds()
@@ -106,20 +111,20 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhas
 			if i == 1 {
 				rotation = -angle*.71 + 36
 			}
-			t := ui.Scaling(spread, .85+.15*spread).Then(ui.Rotation(rotation)).Then(ui.Translation(cx, cy))
+			t := ui.Scaling(scale*spread, scale*(.85+.15*spread)).Then(ui.Rotation(rotation)).Then(ui.Translation(cx, cy))
 			p.Transform(t, 0, 0, func() {
 				p.FillPathGradient(fold, ui.LinearGradient{Angle: 138, Stops: []ui.GradientStop{
 					{Color: pearl.Alpha(.12 * luster), At: 0},
-					{Color: pearl.Alpha(.88 * luster), At: .34},
-					{Color: base.Mix(pearl, .4).Alpha(.64 * luster), At: .54},
-					{Color: shade.Alpha(.14 + .22*luster), At: .83},
+					{Color: pearl.Alpha(.95 * luster), At: .34},
+					{Color: base.Mix(pearl, .45).Alpha(.8 * luster), At: .52},
+					{Color: shade.Alpha(.25 + .4*luster), At: .76},
 					{Color: pearl.Alpha(.16 * luster), At: 1},
 				}})
 			})
 		}
 		// The light source stays put as the folds turn under its soft reflection.
-		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .29, Y: .22}, Radius: 5.3,
-			Stops: []ui.GradientStop{{Color: pearl.Alpha(.43 * luster), At: 0}, {Color: pearl.Alpha(.09 * luster), At: .42}, {Color: ui.Transparent, At: 1}}}, 6)
+		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .29, Y: .22}, Radius: 5.3 * scale,
+			Stops: []ui.GradientStop{{Color: pearl.Alpha(.24 * luster), At: 0}, {Color: pearl.Alpha(.06 * luster), At: .42}, {Color: ui.Transparent, At: 1}}}, size/2)
 	})
-	p.Stroke(ball, ink.Mix(pearl, .48).Alpha(.6), 6, .55)
+	p.Stroke(ball, ink.Mix(pearl, .48).Alpha(.6), size/2, .65)
 }

@@ -36,7 +36,7 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 					changed = changed || !bytes.Equal(initial, img.Pix)
 					for y := range 72 {
 						for x := range 480 {
-							if x >= 34 && x < 46 && y >= 28 && y < 40 {
+							if x >= 30 && x < 50 && y >= 24 && y < 44 {
 								continue
 							}
 							i := img.PixOffset(x, y)
