@@ -357,7 +357,7 @@ func TestActivityHeatmapWeekShortcutShowsOneFocusRingAfterPointerSelection(t *te
 		t.Fatal("week shortcut has no visible keyboard ring after a pointer click")
 	}
 	tt.Key(0, ui.KeyTab)
-	tt.Key(ui.ModShift, ui.KeyTab)
+	tt.Key(ui.Shift, ui.KeyTab)
 	if !tt.Focused("2025-01-08 · 0") {
 		t.Fatal("native Tab did not return to the original roving target")
 	}
