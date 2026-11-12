@@ -56,13 +56,13 @@ func ContextUsage(c *ui.Context, v ContextSnapshot, expanded *bool) ui.Element {
 // perform no I/O, model request, compression or file read.
 func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ui.Element {
 	expanded := o.Expanded
-	card := InfoCard(c).FillWidth().MinWidth(0).Gap(SpaceInline)
-	local := ui.Local(card, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
+	panel := ui.Column(c).FillWidth().MinWidth(0).Padding(SpaceControl).Gap(SpaceInline)
+	local := ui.Local(panel, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
 	filesOpen := o.FilesExpanded
 	if filesOpen == nil {
 		filesOpen = &local.filesOpen
 	}
-	return card.Children(func() {
+	return panel.Children(func() {
 		title := componentText(c, "usageContext", nil)
 		var disclosure ui.CollapsibleParts
 		if expanded != nil {

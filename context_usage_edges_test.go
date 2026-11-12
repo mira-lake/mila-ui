@@ -22,7 +22,7 @@ func TestContextUsagePixelEdgesAndTinySpans(t *testing.T) {
 				buffer := mila.ContextAmount{Known: true, Amount: 33000}
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(mila.Theme(dark))
-					ui.Column(c).Width(360).Padding(0.375).Children(func() { mila.ContextUsagePanel(c, v, mila.ContextUsageOptions{Buffer: &buffer}) })
+					ui.Column(c).Width(360).Padding(0.375).Background(c.Theme().Surface).Children(func() { mila.ContextUsagePanel(c, v, mila.ContextUsageOptions{Buffer: &buffer}) })
 				}, 500, 400)
 				tt.SetScale(scale)
 				tt.Advance(time.Second)
