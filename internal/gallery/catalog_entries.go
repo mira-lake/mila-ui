@@ -204,6 +204,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Slider-04", "Marked Slider", sliderCatalogEntry(3, "slider-marks")),
 	catalogIdentity("Slider-05", "Range Slider", sliderCatalogEntry(4, "slider-range")),
 	catalogIdentity("Slider-06", "Slider with Input", sliderCatalogEntry(5, "slider-input")),
+	catalogIdentity("Slider-07", "Elastic Segmented Slider", sliderCatalogEntry(6, "slider-elastic")),
 	catalogIdentity("Menu-01", "Basic Menu", menuCatalogEntry(0, "menu-basic")),
 	catalogIdentity("Menu-02", "Grouped Menu", menuCatalogEntry(1, "menu-grouped")),
 	catalogIdentity("Menu-03", "Hover Menu", menuCatalogEntry(2, "menu-hover")),

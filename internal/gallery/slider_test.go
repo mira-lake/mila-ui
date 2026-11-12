@@ -1,10 +1,12 @@
 package gallery
 
 import (
+	"fmt"
 	"go/parser"
 	"go/token"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -12,7 +14,7 @@ import (
 func TestSliderCatalogFormsAndCode(t *testing.T) {
 	for i, id := range sliderIDs {
 		e, ok := LookupCatalogID(id)
-		if !ok || e.Legacy || e.Index != 139+i || navigationGroup(e) != "基础控件" {
+		if !ok || e.Legacy || e.Index != []int{139, 140, 141, 142, 143, 144, 216}[i] || navigationGroup(e) != "基础控件" {
 			t.Fatal(id)
 		}
 		for _, width := range []int{390, 1440} {
@@ -27,7 +29,7 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := &s.Sliders.Forms[i]
-			if !d.Disabled || s.Sliders.Previews[i].Disabled || s.Sliders.Forms[(i+1)%6].Disabled {
+			if !d.Disabled || s.Sliders.Previews[i].Disabled || s.Sliders.Forms[(i+1)%len(sliderIDs)].Disabled {
 				t.Fatal("settings leaked")
 			}
 			code := sliderCode(i, d, "zh-Hans")
@@ -36,6 +38,41 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
 				t.Fatal(err)
+			}
+			s.Close()
+		}
+	}
+}
+
+func TestElasticSliderGallerySettingsAndEvidence(t *testing.T) {
+	for _, width := range []int{390, 1280} {
+		for _, dark := range []bool{false, true} {
+			s := New()
+			s.ComponentsOnly = true
+			s.Dark = dark
+			s.RestoreBrowserLocation("#components/Slider-07")
+			tt := ui.NewTester(s.View, width, 900)
+			if _, ok := tt.AccessByRole(ui.RoleSlider, galleryText("zh-Hans", "sliderLabel")); !ok {
+				t.Fatal("missing live elastic slider")
+			}
+			shot(t, tt, fmt.Sprintf("elastic-gallery-%d-%t", width, dark))
+			d := &s.Sliders.Forms[6]
+			for _, key := range []string{"sliderElasticAccent", "sliderElasticStep", "sliderElasticReduced"} {
+				mustClick(t, tt, galleryText("zh-Hans", key))
+			}
+			if !d.Accent || !d.Stepped || !d.ReduceMotion || s.Sliders.Previews[6].Accent {
+				t.Fatal("settings leaked or not adopted")
+			}
+			code := sliderCode(6, d, "zh-Hans")
+			if !strings.Contains(code, "Step: 5") || !strings.Contains(code, "ReduceMotion: true") || !strings.Contains(code, "Color: c.Theme().Accent") {
+				t.Fatal(code)
+			}
+			shot(t, tt, fmt.Sprintf("elastic-gallery-accent-%d-%t", width, dark))
+			s.RestoreBrowserLocation("#components/module/slider")
+			tt.Frame()
+			tt.Advance(time.Second)
+			if s.Sliders.Forms[6].Value != 60 || !d.Accent {
+				t.Fatal("presentation reset state")
 			}
 			s.Close()
 		}
