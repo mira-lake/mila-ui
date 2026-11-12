@@ -27,7 +27,12 @@ func TestCodexDotFootprintCycleAndNativeSamples(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				c.SetTheme(mila.Theme(dark))
-				ui.Column(c).Fill().Padding(16).Children(func() { mila.WorkingBar(c, o) })
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
+						mila.WorkingActivity(c, mila.WorkingActivityOptions{Variant: o.Activity, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion})
+						ui.Text(c, o.Status)
+					})
+				})
 			}, 480, 72)
 			initial := append([]byte(nil), tt.Image().Pix...)
 			before := builds

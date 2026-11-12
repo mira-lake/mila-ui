@@ -61,6 +61,7 @@ var navigationEnglishNames = map[string]string{
 	"项目与会话导航":      "Projects & Sessions",
 	"消息与过程":        "Message Flow",
 	"工作状态条":        "Working Bar",
+	"活动指示器":        "Activity Indicator",
 	"会话输入区":        "Composer",
 	"问答与审批":        "Questions & Approvals",
 	"任务与计划":        "Tasks & Plans",

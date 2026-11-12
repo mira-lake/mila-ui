@@ -9146,6 +9146,38 @@ func (msgs Messages) WorkingRunning() string {
 	return Catalog.Format(msgs.locale, "workingRunning", nil)
 }
 
+// WorkingCompleted returns a localized message.
+func WorkingCompleted() string { return In(i18n.Locale()).WorkingCompleted() }
+
+// WorkingCompleted returns a localized message.
+func (msgs Messages) WorkingCompleted() string {
+	return Catalog.Format(msgs.locale, "workingCompleted", nil)
+}
+
+// WorkingEmpty returns a localized message.
+func WorkingEmpty() string { return In(i18n.Locale()).WorkingEmpty() }
+
+// WorkingEmpty returns a localized message.
+func (msgs Messages) WorkingEmpty() string {
+	return Catalog.Format(msgs.locale, "workingEmpty", nil)
+}
+
+// WorkingLastRound returns a localized message.
+func WorkingLastRound() string { return In(i18n.Locale()).WorkingLastRound() }
+
+// WorkingLastRound returns a localized message.
+func (msgs Messages) WorkingLastRound() string {
+	return Catalog.Format(msgs.locale, "workingLastRound", nil)
+}
+
+// NavActivityIndicator returns a localized message.
+func NavActivityIndicator() string { return In(i18n.Locale()).NavActivityIndicator() }
+
+// NavActivityIndicator returns a localized message.
+func (msgs Messages) NavActivityIndicator() string {
+	return Catalog.Format(msgs.locale, "navActivityIndicator", nil)
+}
+
 // WorkingPaused returns a localized message.
 func WorkingPaused() string { return In(i18n.Locale()).WorkingPaused() }
 
@@ -10042,14 +10074,6 @@ func WorkingResting() string { return In(i18n.Locale()).WorkingResting() }
 // WorkingResting returns a localized message.
 func (msgs Messages) WorkingResting() string {
 	return Catalog.Format(msgs.locale, "workingResting", nil)
-}
-
-// WorkingSilent returns a localized message.
-func WorkingSilent() string { return In(i18n.Locale()).WorkingSilent() }
-
-// WorkingSilent returns a localized message.
-func (msgs Messages) WorkingSilent() string {
-	return Catalog.Format(msgs.locale, "workingSilent", nil)
 }
 
 // WorkingTitle9 returns a localized message.

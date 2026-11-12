@@ -22,7 +22,10 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 					builds++
 					c.SetTheme(mila.Theme(dark))
 					ui.Column(c).Fill().Padding(16).Children(func() {
-						mila.WorkingBar(c, mila.WorkingBarOptions{Visible: true, Status: [...]string{"Working", "Thinking", "Ready", "Paused"}[phase], Activity: mila.WorkingOrb, OrbPhase: phase, AnimateActivity: true})
+						ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
+							mila.WorkingActivity(c, mila.WorkingActivityOptions{Variant: mila.WorkingOrb, OrbPhase: phase, Active: true})
+							ui.Text(c, [...]string{"Working", "Thinking", "Ready", "Paused"}[phase])
+						})
 					})
 				}, 320, 72)
 				initial := append([]byte(nil), tt.Image().Pix...)

@@ -3,8 +3,10 @@
 package mila
 
 import (
+	"bytes"
 	"fmt"
 	"github.com/egoist/mygo/ui"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -148,5 +150,80 @@ func TestFoldFrameSamples(t *testing.T) {
 	t.Logf("tail y start=%g mid60=%g end180=%g", start.Y, mid.Y, end.Y)
 	if !(start.Y > mid.Y && mid.Y > end.Y) {
 		t.Fatal("no height interpolation")
+	}
+}
+
+func TestWorkingAllVariantsRestoreSharedSweep(t *testing.T) {
+	for variant := WorkingCodex; variant <= WorkingParticleRing; variant++ {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d-dark-%v", variant, dark), func(t *testing.T) {
+				ref := MetricsRef{Round: "1", Window: "sweep"}
+				active, builds := true, 0
+				phase := OrbWorking
+				if variant < WorkingOrb {
+					phase = OrbResting // Unused phases must not change non-orb presentations.
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					builds++
+					c.SetTheme(Theme(dark))
+					WorkingBar(c, WorkingBarOptions{Visible: true, Status: "Working", Activity: variant, OrbPhase: phase, AnimateActivity: active, MetricsOptions: MetricsOptions{Slot: ref, Snapshot: MetricsSnapshot{Ref: ref, Metrics: []Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}})
+				}, 640, 60)
+				status, ok := tt.Find("Working")
+				if !ok {
+					t.Fatal("missing status")
+				}
+				metric, ok := tt.Find("Total 24.8k Token")
+				if !ok {
+					t.Fatal("missing reading")
+				}
+				initial := append([]byte(nil), tt.Image().Pix...)
+				regionChanged := func(r ui.Rect) bool {
+					img := tt.Image()
+					for y := int(r.Y); y < int(r.Y+r.H); y++ {
+						for x := int(r.X); x < int(r.X+r.W); x++ {
+							i := img.PixOffset(x, y)
+							if !bytes.Equal(initial[i:i+4], img.Pix[i:i+4]) {
+								return true
+							}
+						}
+					}
+					return false
+				}
+				count := builds
+				statusChanged, metricChanged := false, false
+				edge := tt.Image().RGBAAt(0, 18)
+				for frame := range 76 {
+					tt.Advance(50 * time.Millisecond)
+					if path := os.Getenv("WORKING_SWEEP_EVIDENCE"); path != "" && frame%10 == 0 {
+						f, err := os.Create(filepath.Join(path, fmt.Sprintf("sweep-%d-dark-%v-%02d.png", variant, dark, frame)))
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = png.Encode(f, tt.Image())
+						f.Close()
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+					statusChanged = statusChanged || regionChanged(status)
+					metricChanged = metricChanged || regionChanged(metric)
+					if tt.Image().RGBAAt(0, 18) != edge {
+						t.Fatal("steady working border pulsed")
+					}
+				}
+				if !statusChanged || !metricChanged || builds != count {
+					t.Fatalf("shared paint sweep missing: status=%v metric=%v builds=%d/%d", statusChanged, metricChanged, count, builds)
+				}
+				active = false
+				tt.Frame()
+				tt.Advance(time.Second)
+				still := image.NewRGBA(tt.Image().Bounds())
+				copy(still.Pix, tt.Image().Pix)
+				tt.Advance(time.Second)
+				if !bytes.Equal(still.Pix, tt.Image().Pix) || tt.FramePending() {
+					t.Fatal("quiet face or sweep failed to settle")
+				}
+			})
+		}
 	}
 }

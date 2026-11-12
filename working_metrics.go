@@ -1,7 +1,6 @@
 package mila
 
 import (
-	"math"
 	"strings"
 	"time"
 
@@ -164,8 +163,8 @@ type WorkingBarOptions struct {
 	MetricsOptions
 	Visible bool
 	Status  string
-	// AnimateActivity permits decoration. Particle resting phases may rotate
-	// slowly; this permission does not advance host observations or task state.
+	// AnimateActivity permits decoration. Supplied resting/paused phases use
+	// the quiet face; this permission never advances host observations.
 	AnimateActivity bool
 	Activity        WorkingActivityVariant
 	ReduceMotion    bool
@@ -186,23 +185,30 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 			*open = false
 			return
 		}
-		sweep := o.AnimateActivity && c.WindowActive() && !o.Snapshot.Terminal && !o.ReduceMotion && !c.Preferences().ReduceMotion
-		// Circular presentations concentrate motion inside their marker.
-		accentMotion := sweep && o.Activity != WorkingCodex && o.Activity != WorkingOrb && o.Activity != WorkingParticles && o.Activity != WorkingParticleRing
-		root.Padding(0, 9).Radius(8).Background(c.Theme().Surface).Border(1, c.Theme().Border)
-		if accentMotion {
-			color := Colors(c.Theme().Dark).Brand
-			root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				phase := workingPhase(p.Now(), 7*time.Second)
-				alpha := .10 + .12*(.5-.5*math.Cos(phase*2*math.Pi))
-				p.Stroke(r, color.Alpha(float32(alpha)), 8, 1)
-				p.AnimationFrameRate(30)
-			})
+		phased := o.Activity == WorkingOrb || o.Activity == WorkingParticles || o.Activity == WorkingParticleRing
+		running := o.AnimateActivity && !o.Snapshot.Terminal && (!phased || o.OrbPhase < OrbResting)
+		motion := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+		sweep := running && motion
+		target := float32(0)
+		if running {
+			target = 1
 		}
+		face := target
+		if motion {
+			face = root.AnimateTo("working-face", target, ui.Animation{Duration: 300 * time.Millisecond})
+		} else {
+			root.Jump("working-face", target)
+		}
+		theme := c.Theme()
+		quietSurface := theme.Surface.Mix(theme.Background, .72)
+		activeSurface := theme.Surface.Mix(theme.Accent, .065)
+		quietBorder := theme.Border.Mix(theme.Background, .55)
+		activeBorder := theme.Border.Mix(theme.Accent, .42)
+		root.Padding(0, 9).Radius(8).Background(quietSurface.Mix(activeSurface, face)).Border(1, quietBorder.Mix(activeBorder, face))
 		c.Key("activity")
-		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: sweep, ReduceMotion: o.ReduceMotion, OrbPhase: o.OrbPhase})
+		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: o.AnimateActivity && motion && !o.Snapshot.Terminal, ReduceMotion: o.ReduceMotion, OrbPhase: o.OrbPhase})
 		c.Key("status")
-		motionText(c, o.Status, accentMotion).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(o.Status).FontSize(FontBody).FontWeight(500).TextColor(Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
+		motionText(c, o.Status, sweep).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(o.Status).FontSize(FontBody).FontWeight(500).TextColor(Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
 			return
 		}
@@ -212,7 +218,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		}
 		c.Key(o.Snapshot.Ref)
 		ui.Row(c).Grow(1).MinWidth(0).Gap(12).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, sweep: accentMotion, fitContent: true})
+			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, sweep: sweep, fitContent: true})
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})

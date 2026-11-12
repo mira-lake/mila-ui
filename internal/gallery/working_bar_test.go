@@ -81,9 +81,9 @@ func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 			saveWorkingEvidence(t, tt, fmt.Sprintf("module-%d-dark-%v", width, dark))
 			s.RestoreBrowserLocation("#components/Working-06")
 			tt.Frame()
-			mustClick(t, tt, workCopy("zh-Hans", "Idle"))
+			mustClick(t, tt, workCopy("zh-Hans", "Empty"))
 			_, hasDetail := tt.AccessByRole(ui.RoleButton, "详情")
-			if s.WorkingBars.Forms[5].Mode != 3 || hasDetail {
+			if s.WorkingBars.Forms[5].Mode != 4 || hasDetail {
 				t.Fatal("idle retained working detail")
 			}
 			s.Close()
@@ -115,6 +115,84 @@ func TestWorkingOrbGalleryNativeEvidence(t *testing.T) {
 				tt := ui.NewTester(s.View, width, 1000)
 				tt.Advance(600 * time.Millisecond)
 				saveWorkingEvidence(t, tt, fmt.Sprintf("%s-%d-dark-%v", code, width, dark))
+			}
+			s.Close()
+		}
+	}
+}
+
+func TestWorkingCompletedRecordAndIndicatorNavigation(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Working-06")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	tt.Advance(time.Second)
+	d := &s.WorkingBars.Forms[5]
+	ref := d.fixture.Ref
+	tick := d.Tick
+	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
+	if !d.fixture.Terminal || d.fixture.Ref != ref || !strings.Contains(d.source(5, "zh-Hans"), "Terminal: true") {
+		t.Fatal("completion lost its original observation")
+	}
+	mustClick(t, tt, "详情")
+	tt.Advance(2 * time.Second)
+	if d.Tick != tick || !tt.HasText("85.000 s") {
+		t.Fatal("quiet last round lost detail or continued counting")
+	}
+	tt.Key(0, ui.KeyEscape)
+	for _, id := range []string{"particle-orb", "particle-ring"} {
+		e := catalogEntry(workingIndex(id) + 215)
+		if e.ID != id || e.NavigationGroup != "专业组件" || e.NavigationModule != "活动指示器" {
+			t.Fatal("standalone figure remained in working-bar navigation")
+		}
+		s.RestoreBrowserLocation("#components/" + id)
+		tt.Frame()
+		if s.Page != e.Index {
+			t.Fatal("original figure route changed")
+		}
+	}
+	s.RestoreBrowserLocation("#components/module/activity-indicator")
+	tt.Frame()
+	if s.Mode != "module" || !tt.HasText("Full-Size Particle Orb") || !tt.HasText("Full-Size Particle Ring") || tt.HasText("Codex Working Bar") {
+		t.Fatal("indicator module did not separate its real figures")
+	}
+}
+
+func TestWorkingConvergenceNativeEvidence(t *testing.T) {
+	if os.Getenv("WORKING_EVIDENCE") == "" {
+		t.Skip("native evidence requested explicitly")
+	}
+	for _, width := range []int{390, 1440} {
+		for _, dark := range []bool{false, true} {
+			s := New()
+			s.ComponentsOnly = true
+			s.Dark = dark
+			for _, code := range []string{"Working-01", "Working-02", "Working-03", "Working-04", "Working-05", "Working-06", "Working-07", "Working-08", "Working-09", "Working-10", "Working-11", "Working-12", "Working-13"} {
+				s.RestoreBrowserLocation("#components/" + code)
+				tt := ui.NewTester(s.View, width, 1000)
+				tt.Advance(600 * time.Millisecond)
+				saveWorkingEvidence(t, tt, fmt.Sprintf("%s-%d-dark-%v", code, width, dark))
+				if code == "Working-06" {
+					mustClick(t, tt, workCopy("zh-Hans", "Completed"))
+					tt.Advance(400 * time.Millisecond)
+					saveWorkingEvidence(t, tt, fmt.Sprintf("last-round-%d-dark-%v", width, dark))
+					mustClick(t, tt, "详情")
+					saveWorkingEvidence(t, tt, fmt.Sprintf("last-round-details-%d-dark-%v", width, dark))
+				}
+				if code == "Working-10" {
+					for _, label := range []string{"Thinking", "Resting", "Paused"} {
+						mustClick(t, tt, workCopy("zh-Hans", label))
+						tt.Advance(600 * time.Millisecond)
+						saveWorkingEvidence(t, tt, fmt.Sprintf("particle-%s-%d-dark-%v", label, width, dark))
+					}
+				}
+			}
+			for _, slug := range []string{"working-bar", "activity-indicator"} {
+				s.RestoreBrowserLocation("#components/module/" + slug)
+				tt := ui.NewTester(s.View, width, 1000)
+				tt.Advance(600 * time.Millisecond)
+				saveWorkingEvidence(t, tt, fmt.Sprintf("module-%s-%d-dark-%v", slug, width, dark))
 			}
 			s.Close()
 		}

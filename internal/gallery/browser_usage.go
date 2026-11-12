@@ -6,7 +6,7 @@ var browserUsage = map[string]string{
 	"docs/particle-ring.md": `mila.ParticleRing(c, mila.ParticleRingOptions{Size: 144, Phase: mila.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/particle-orb.md":  `mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: 144, Phase: mila.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/descriptions.md":  `mila.Descriptions(c, mila.DescriptionsOptions{Items: []mila.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,
-	"docs/working-bar.md":   `mila.WorkingBar(c, mila.WorkingBarOptions{Visible: working, Status: status, Activity: mila.WorkingCodex, AnimateActivity: connected && active && working})`,
+	"docs/working-bar.md":   `if hasObservation { mila.WorkingBar(c, mila.WorkingBarOptions{Visible: true, Status: status, Activity: mila.WorkingCodex, AnimateActivity: connected && active && working}) }`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
 mila.NotificationViewport(c, &notices)
 // In the corresponding UI event:

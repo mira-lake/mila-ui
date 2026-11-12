@@ -48,7 +48,10 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 									if ring {
 										variant = mila.WorkingParticleRing
 									}
-									mila.WorkingBar(c, mila.WorkingBarOptions{Visible: true, Status: status, Activity: variant, OrbPhase: phase, AnimateActivity: active})
+									ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
+										mila.WorkingActivity(c, mila.WorkingActivityOptions{Variant: variant, OrbPhase: phase, Active: active})
+										ui.Text(c, status)
+									})
 								} else {
 									opts := mila.ParticleOrbOptions{Size: 144, Phase: phase, Active: active}
 									if ring {
