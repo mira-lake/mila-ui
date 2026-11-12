@@ -15,15 +15,15 @@ var radioCardIDs = []string{"radio-cards-basic", "radio-cards-icons", "radio-car
 func radioCardIndex(id string) int { return slices.Index(radioCardIDs, id) }
 
 type radioCardCodeKey struct {
-	Index              int
-	Locale             string
-	Disabled, Reversed bool
+	Index                       int
+	Locale                      string
+	Disabled, Reversed, Reduced bool
 }
 type radioCardDemo struct {
-	Selected           string
-	Mode               mila.AppearanceMode
-	Disabled, Reversed bool
-	code               exampleCodeCache[radioCardCodeKey]
+	Selected                    string
+	Mode                        mila.AppearanceMode
+	Disabled, Reversed, Reduced bool
+	code                        exampleCodeCache[radioCardCodeKey]
 }
 type radioCardFamily struct{ Forms, Previews [7]radioCardDemo }
 
@@ -93,7 +93,7 @@ func radioLayoutPreview(c *ui.Context, id string) {
 func (s *State) renderRadioCards(c *ui.Context, index int, d *radioCardDemo, adopt bool) {
 	if index == 6 {
 		mila.AppearanceCards(c, &d.Mode, mila.AppearanceCardsOptions{
-			Label: radioCopy(c.Locale(), "ThemeLabel"), LightLabel: radioCopy(c.Locale(), "Light"), DarkLabel: radioCopy(c.Locale(), "Dark"), BlackLabel: radioCopy(c.Locale(), "Black"), Disabled: d.Disabled,
+			Label: radioCopy(c.Locale(), "ThemeLabel"), LightLabel: radioCopy(c.Locale(), "Light"), DarkLabel: radioCopy(c.Locale(), "Dark"), BlackLabel: radioCopy(c.Locale(), "Black"), Disabled: d.Disabled, ReduceMotion: d.Reduced,
 			OnChange: func(mode mila.AppearanceMode) {
 				if adopt {
 					s.SettingsAppearance.Adopted = false
@@ -103,7 +103,7 @@ func (s *State) renderRadioCards(c *ui.Context, index int, d *radioCardDemo, ado
 		})
 		return
 	}
-	o := mila.RadioCardsOptions{Label: radioCopy(c.Locale(), "GroupLabel"), Disabled: d.Disabled}
+	o := mila.RadioCardsOptions{Label: radioCopy(c.Locale(), "GroupLabel"), Disabled: d.Disabled, ReduceMotion: d.Reduced}
 	if index == 3 {
 		o.Layout = mila.RadioCardsList
 	}
@@ -114,19 +114,19 @@ func (s *State) renderRadioCards(c *ui.Context, index int, d *radioCardDemo, ado
 }
 
 func radioCardCode(index int, d *radioCardDemo, locale string) string {
-	return d.code.get(radioCardCodeKey{index, locale, d.Disabled, d.Reversed}, func() string {
+	return d.code.get(radioCardCodeKey{index, locale, d.Disabled, d.Reversed, d.Reduced}, func() string {
 		if index == 6 {
 			return fmt.Sprintf(`// Keep model.Mode (mila.AppearanceMode) on the window model.
 // Initialize it from the actual adopted window appearance, outside View.
 c.Key("appearance")
 mila.AppearanceCards(c, &model.Mode, mila.AppearanceCardsOptions{
     Label: %q, LightLabel: %q, DarkLabel: %q, BlackLabel: %q,
-    Disabled: %t,
+    Disabled: %t, ReduceMotion: %t,
     OnChange: func(mode mila.AppearanceMode) {
         host.AdoptAppearance(mila.NewAppearance(mila.AppearanceOptions{Mode: mode}))
         // Dispatch persistence separately if required by the host.
     },
-})`, radioCopy(locale, "ThemeLabel"), radioCopy(locale, "Light"), radioCopy(locale, "Dark"), radioCopy(locale, "Black"), d.Disabled)
+})`, radioCopy(locale, "ThemeLabel"), radioCopy(locale, "Light"), radioCopy(locale, "Dark"), radioCopy(locale, "Black"), d.Disabled, d.Reduced)
 		}
 		var b strings.Builder
 		b.WriteString("// Keep model.Selected on the original window model; IDs survive reordering.\noptions := []mila.RadioCardOption{\n")
@@ -138,7 +138,7 @@ mila.AppearanceCards(c, &model.Mode, mila.AppearanceCardsOptions{
 			b.WriteString("},\n")
 		}
 		b.WriteString("}\nc.Key(\"choice\")\nmila.RadioCards(c, &model.Selected, options, mila.RadioCardsOptions{\n")
-		fmt.Fprintf(&b, "    Label: %q, Disabled: %t,\n", radioCopy(locale, "GroupLabel"), d.Disabled)
+		fmt.Fprintf(&b, "    Label: %q, Disabled: %t, ReduceMotion: %t,\n", radioCopy(locale, "GroupLabel"), d.Disabled, d.Reduced)
 		if index == 3 {
 			b.WriteString("    Layout: mila.RadioCardsList,\n")
 		}
@@ -175,6 +175,7 @@ func (s *State) radioCardSections(index int) []documentSection {
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
 					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: radioCopy(c.Locale(), "Disable")})
+					mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: radioCopy(c.Locale(), "Reduced")})
 					if index != 6 {
 						mila.Checkbox(c, &d.Reversed, mila.CheckboxOptions{Label: radioCopy(c.Locale(), "Reverse")})
 					}

@@ -9639,3 +9639,11 @@ func CatalogAppearanceCardsPurpose() string { return In(i18n.Locale()).CatalogAp
 func (msgs Messages) CatalogAppearanceCardsPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_appearance_cards_purpose", nil)
 }
+
+// RadioCardReduced returns a localized message.
+func RadioCardReduced() string { return In(i18n.Locale()).RadioCardReduced() }
+
+// RadioCardReduced returns a localized message.
+func (msgs Messages) RadioCardReduced() string {
+	return Catalog.Format(msgs.locale, "radioCardReduced", nil)
+}

@@ -3968,5 +3968,9 @@
   "catalog_appearance_cards_purpose": "通过外观缩略图选择亮、暗或纯黑，并立即切换当前展厅。",
   "@catalog_appearance_cards_purpose": {
     "description": "Radio cards and appearance-card examples; keep native roles, host ownership and stable IDs."
+  },
+  "radioCardReduced": "减少动态效果",
+  "@radioCardReduced": {
+    "description": "Disable selection-ring travel and indicator scaling for this example."
   }
 }
