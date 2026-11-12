@@ -90,14 +90,18 @@ func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T
 				s.documentCode(c, "usage", "Example", source)
 				clipped = c.Services().ReadClipboard()
 			}, 600, 400)
-			if !tt.HasText(source) || !tt.HasText("收起代码") {
+			// Native syntax highlighting splits long code into selectable chunks.
+			// Reconstruct their visible text instead of requiring one text node.
+			hasWholeSource := func() bool { return strings.Contains(strings.Join(tt.Texts(), "\n"), source) }
+			if !hasWholeSource() || !tt.HasText("收起代码") {
 				t.Fatal("default open code block missing source or collapse button")
 			}
 			if err := tt.Click("收起代码"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if tt.HasText("// final") || !tt.HasText("展开代码") {
+			shown := strings.Join(tt.Texts(), "\n")
+			if strings.Contains(shown, "// final") || strings.Contains(shown, "// original line") || !tt.HasText("展开代码") {
 				t.Fatal("clicking 收起代码 did not truly hide the code block")
 			}
 			if err := tt.Click("复制代码"); err != nil {
@@ -111,7 +115,7 @@ func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if !tt.HasText(source) || !tt.HasText("收起代码") {
+			if !hasWholeSource() || !tt.HasText("收起代码") {
 				t.Fatal("clicking 展开代码 did not restore full source")
 			}
 		})
