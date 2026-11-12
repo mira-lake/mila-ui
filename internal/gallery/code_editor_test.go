@@ -270,3 +270,81 @@ func TestCodeEditorToolbarToggleNativeRenders(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeEditorDetailToModuleNavigationKeepsOriginalDraft(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-01")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	detail := s.CodeEditors.Forms[0]
+	focusGalleryEditor(t, tt, "greet.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("original detail draft")
+	if err := tt.Click(navigationText("zh-Hans", "代码编辑器")); err != nil {
+		t.Fatal(err)
+	}
+	if s.Mode != "module" {
+		t.Fatal("module navigation did not open the showcase")
+	}
+	tt.Frame()
+	module := s.CodeEditors.Modules[0]
+	if module == nil || module == detail || module.Views[0] == detail.Views[0] || module.Views[0].Buffer == detail.Views[0].Buffer {
+		t.Fatal("module and retained detail share a native editing owner")
+	}
+	if module.Views[0].Buffer.String() != codeBlockSamples["go"] {
+		t.Fatal("detail draft leaked into the module sample")
+	}
+	focusGalleryEditor(t, tt, "greet.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("independent module draft")
+	if !tt.HasText("Code Editor") || !tt.HasText("Basic Code Editor") {
+		t.Fatal("module did not render")
+	}
+	if detail.Views[0].Buffer.String() != "original detail draft" || !detail.Views[0].Buffer.CanUndo() {
+		t.Fatal("module navigation changed the original detail draft/history")
+	}
+	saveEditorImage(t, tt, "detail-to-module-alive")
+	s.RestoreBrowserLocation("#components/CodeEditor-01")
+	tt.Frame()
+	focusGalleryEditor(t, tt, "greet.go")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if detail.Views[0].Buffer.String() != codeBlockSamples["go"] {
+		t.Fatal("returning from module lost native undo")
+	}
+	saveEditorImage(t, tt, "module-to-original-detail-undo")
+	tt.Click(navigationText("zh-Hans", "代码编辑器"))
+	focusGalleryEditor(t, tt, "greet.go")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if module.Views[0].Buffer.String() != codeBlockSamples["go"] || !detail.Views[0].Buffer.CanRedo() {
+		t.Fatal("module undo changed the retained detail history")
+	}
+}
+
+func TestCodeEditorDetailSaveReceiptStaysWithOriginalOwnerAfterModuleNavigation(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-11")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	detail := s.CodeEditors.Forms[10]
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("original saved draft\n")
+	if err := tt.Click("保存编辑内容"); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Pending == nil {
+		t.Fatal("missing original pending save")
+	}
+	token := detail.Pending.Token
+	tt.Click(navigationText("zh-Hans", "代码编辑器"))
+	module := s.CodeEditors.Modules[10]
+	tt.Advance(time.Second)
+	if detail.Document.Disk.Text != token.Text || detail.Document.Dirty() {
+		t.Fatal("original save did not settle while detail was hidden")
+	}
+	if module == detail || module.Document == detail.Document || module.Document.Disk.Version != "version-1" || module.Document.Disk.Text == token.Text {
+		t.Fatal("original detail receipt crossed into the module document")
+	}
+}

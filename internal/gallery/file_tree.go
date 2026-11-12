@@ -15,7 +15,7 @@ var fileTreeIDs = []string{"file-tree-basic", "file-tree-multiple", "file-tree-l
 
 func fileTreeIndex(id string) int { return slices.Index(fileTreeIDs, id) }
 
-type fileTreeFamily struct{ Forms, Previews [9]*fileTreeDemo }
+type fileTreeFamily struct{ Forms, Previews, Modules [9]*fileTreeDemo }
 
 type fileTreeDemo struct {
 	Tree                                                                            mila.FileTreeState
@@ -50,6 +50,13 @@ func (f *fileTreeFamily) form(index int, preview bool) *fileTreeDemo {
 		forms[index] = newFileTreeDemo(index)
 	}
 	return forms[index]
+}
+
+func (f *fileTreeFamily) module(index int) *fileTreeDemo {
+	if f.Modules[index] == nil {
+		f.Modules[index] = newFileTreeDemo(index)
+	}
+	return f.Modules[index]
 }
 
 func fileTreeCopy(language, key string) string { return galleryText(language, "fileTree"+key) }
@@ -328,7 +335,12 @@ func fileTreeCode(index int, d *fileTreeDemo) string {
 }
 
 func (s *State) fileTreeSections(index int) []documentSection {
-	d := s.FileTrees.form(index, false)
+	var d *fileTreeDemo
+	if s.Browser.ModuleStageOnly {
+		d = s.FileTrees.module(index)
+	} else {
+		d = s.FileTrees.form(index, false)
+	}
 	return []documentSection{{ID: "usage", Title: fileTreeCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		o := documentExampleOptions{
 			ID: "usage", Label: fileTreeCopy(c.Locale(), "Usage"), Code: fileTreeCode(index, d),

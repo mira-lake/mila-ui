@@ -16,7 +16,7 @@ var codeEditorIDs = []string{"code-editor-basic", "code-editor-readonly", "code-
 
 func codeEditorIndex(id string) int { return slices.Index(codeEditorIDs, id) }
 
-type codeEditorFamily struct{ Forms, Previews [13]*codeEditorDemo }
+type codeEditorFamily struct{ Forms, Previews, Modules [13]*codeEditorDemo }
 type codeEditorDemo struct {
 	code                                exampleCodeCache[codeEditorCodeKey]
 	Handles                             [2]ui.Handle
@@ -46,6 +46,13 @@ func (f *codeEditorFamily) form(index int, preview bool) *codeEditorDemo {
 		forms[index] = newCodeEditorDemo(index)
 	}
 	return forms[index]
+}
+
+func (f *codeEditorFamily) module(index int) *codeEditorDemo {
+	if f.Modules[index] == nil {
+		f.Modules[index] = newCodeEditorDemo(index)
+	}
+	return f.Modules[index]
 }
 func newCodeEditorDemo(index int) *codeEditorDemo {
 	d := &codeEditorDemo{Selected: "main", Language: "go", Style: "mila", ColorMode: "auto", Outcome: "success"}
@@ -318,7 +325,12 @@ mila.CodeEditor(c.Key("original-document"), &view, mila.CodeEditorOptions{
 	return usage
 }
 func (s *State) codeEditorSections(index int) []documentSection {
-	d := s.CodeEditors.form(index, false)
+	var d *codeEditorDemo
+	if s.Browser.ModuleStageOnly {
+		d = s.CodeEditors.module(index)
+	} else {
+		d = s.CodeEditors.form(index, false)
+	}
 	return []documentSection{{ID: "usage", Title: editorCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		state := d.Views[0]
 		o := documentExampleOptions{ID: "usage", Label: editorCopy(c.Locale(), "Usage"), Code: codeEditorUsage(index, d), Preview: func() { ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderCodeEditor(c, index, d) }) }, Settings: func() {

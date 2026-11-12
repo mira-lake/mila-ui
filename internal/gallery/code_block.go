@@ -15,7 +15,7 @@ var codeBlockIDs = []string{"code-block-basic", "code-block-numbers", "code-bloc
 
 func codeBlockIndex(id string) int { return slices.Index(codeBlockIDs, id) }
 
-type codeBlockFamily struct{ Forms, Previews [11]*codeBlockDemo }
+type codeBlockFamily struct{ Forms, Previews, Modules [11]*codeBlockDemo }
 
 type codeBlockDemo struct {
 	Readers            map[string]*mila.CodeBlockState
@@ -49,6 +49,13 @@ func (f *codeBlockFamily) form(index int, preview bool) *codeBlockDemo {
 		forms[index] = newCodeBlockDemo(index)
 	}
 	return forms[index]
+}
+
+func (f *codeBlockFamily) module(index int) *codeBlockDemo {
+	if f.Modules[index] == nil {
+		f.Modules[index] = newCodeBlockDemo(index)
+	}
+	return f.Modules[index]
 }
 
 func newCodeBlockDemo(index int) *codeBlockDemo {
@@ -216,7 +223,12 @@ ui.Column(c).FillWidth().Gap(24).Children(func() {
 }
 
 func (s *State) codeBlockSections(index int) []documentSection {
-	d := s.CodeBlocks.form(index, false)
+	var d *codeBlockDemo
+	if s.Browser.ModuleStageOnly {
+		d = s.CodeBlocks.module(index)
+	} else {
+		d = s.CodeBlocks.form(index, false)
+	}
 	return []documentSection{{ID: "usage", Title: codeBlockCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		r := d.reader(index)
 		opts := documentExampleOptions{ID: "usage", Label: codeBlockCopy(c.Locale(), "Usage"), Code: codeBlockCode(index, d),
