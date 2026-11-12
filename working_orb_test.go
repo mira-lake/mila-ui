@@ -24,8 +24,21 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 					ui.Column(c).Fill().Padding(16).Children(func() {
 						mila.WorkingBar(c, mila.WorkingBarOptions{Visible: true, Status: [...]string{"Working", "Thinking", "Ready", "Paused"}[phase], Activity: mila.WorkingOrb, OrbPhase: phase, AnimateActivity: true})
 					})
-				}, 480, 72)
+				}, 320, 72)
 				initial := append([]byte(nil), tt.Image().Pix...)
+				background := tt.Image().RGBAAt(58, 34)
+				haloVisible := false
+				for y := 20; y < 48; y++ {
+					for x := 26; x < 54; x++ {
+						dx, dy := float64(x)+.5-40, float64(y)+.5-34
+						if dx*dx+dy*dy > 121 && tt.Image().RGBAAt(x, y) != background {
+							haloVisible = true
+						}
+					}
+				}
+				if !haloVisible {
+					t.Fatal("orb has no visible light outside its fixed 20-DIP core")
+				}
 				count, changed := builds, false
 				frames := 60
 				if phase >= mila.OrbResting {
@@ -35,8 +48,8 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 					img := tt.Image()
 					changed = changed || !bytes.Equal(initial, img.Pix)
 					for y := range 72 {
-						for x := range 480 {
-							if x >= 30 && x < 50 && y >= 24 && y < 44 {
+						for x := range 320 {
+							if x >= 26 && x < 54 && y >= 20 && y < 48 {
 								continue
 							}
 							i := img.PixOffset(x, y)
@@ -79,7 +92,7 @@ func BenchmarkWorkingActivityPaint(b *testing.B) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(mila.Theme(true))
 				mila.WorkingActivity(c, mila.WorkingActivityOptions{Variant: variant, Active: true})
-			}, 28, 20)
+			}, 28, 28)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {

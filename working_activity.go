@@ -36,8 +36,9 @@ type WorkingActivityOptions struct {
 	OrbPhase WorkingOrbPhase
 }
 
-// WorkingActivity draws a fixed 28 by 20 DIP decorative mark. Provide an
-// adjacent truthful status label. Animation runs only during visible painting;
+// WorkingActivity draws a 28-DIP-wide decorative mark: 28 DIP high for the orb
+// and 20 for the other variants. Provide an adjacent truthful status label.
+// Animation runs only during visible painting;
 // no timer, view rebuild, task execution or progress measurement is started.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	active := o.Active && c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
@@ -47,6 +48,7 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	}
 	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
 	if o.Variant == WorkingOrb {
+		root.Height(28)
 		motion := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
 		ink := c.Theme().Text.Mix(c.Theme().Surface, .24)
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {

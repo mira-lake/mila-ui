@@ -19,18 +19,18 @@ const (
 	OrbPaused
 )
 
-type workingOrbProfile struct{ spread, luster, speed float64 }
+type workingOrbProfile struct{ spread, luster, speed, aura, rings float64 }
 
 func orbProfile(phase WorkingOrbPhase) workingOrbProfile {
 	switch phase {
 	case OrbThinking:
-		return workingOrbProfile{.76, .86, 24}
+		return workingOrbProfile{spread: .76, luster: .86, speed: 24, aura: .25, rings: .68}
 	case OrbResting:
-		return workingOrbProfile{.9, 1, 0}
+		return workingOrbProfile{spread: .9, luster: 1, aura: .16}
 	case OrbPaused:
-		return workingOrbProfile{.72, .35, 0}
+		return workingOrbProfile{spread: .72, luster: .35, aura: .055}
 	default:
-		return workingOrbProfile{1.04, 1, 46}
+		return workingOrbProfile{spread: 1.04, luster: 1, speed: 46, aura: .3, rings: 1}
 	}
 }
 
@@ -59,6 +59,8 @@ func (m *workingOrbMotion) step(now time.Time, phase WorkingOrbPhase, active boo
 		m.profile.spread += (target.spread - m.profile.spread) * blend
 		m.profile.luster += (target.luster - m.profile.luster) * blend
 		m.profile.speed += (target.speed - m.profile.speed) * blend
+		m.profile.aura += (target.aura - m.profile.aura) * blend
+		m.profile.rings += (target.rings - m.profile.rings) * blend
 		m.angle = math.Mod(m.angle+dt*m.profile.speed, 360)
 	} else {
 		m.profile = target
@@ -83,15 +85,49 @@ var workingOrbFolds = sync.OnceValue(func() [2]*ui.Path {
 	}
 })
 
+var workingOrbRings = sync.OnceValue(func() [2]*ui.Path {
+	return [2]*ui.Path{
+		new(ui.Path).Circle(0, 0, 12.1).Circle(0, 0, 11.5).FillRule(ui.EvenOdd),
+		new(ui.Path).Circle(0, 0, 13.7).Circle(0, 0, 13.15).FillRule(ui.EvenOdd),
+	}
+})
+
+func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *workingOrbMotion) {
+	aura := ui.Rect{X: cx - 14, Y: cy - 14, W: 28, H: 28}
+	strength := float32(motion.profile.aura)
+	p.FillRadialGradient(aura, ui.RadialGradient{Radius: 14, Stops: []ui.GradientStop{
+		{Color: ink.Alpha(.85 * strength), At: .65},
+		{Color: ink.Alpha(.42 * strength), At: .82},
+		{Color: ui.Transparent, At: 1},
+	}}, 14)
+	weight := float32(motion.profile.rings)
+	if weight == 0 {
+		return
+	}
+	p.Transform(ui.Translation(cx, cy), 0, 0, func() {
+		for i, ring := range workingOrbRings() {
+			p.FillPathConicGradient(ring, ui.ConicGradient{Angle: float32(motion.angle)*.62 + float32(i)*180,
+				Stops: []ui.GradientStop{
+					{Color: ink.Alpha(.09 * weight), At: 0},
+					{Color: ink.Alpha(.34 * weight), At: .25},
+					{Color: ink.Alpha(.12 * weight), At: .5},
+					{Color: ink.Alpha(.24 * weight), At: .75},
+					{Color: ink.Alpha(.09 * weight), At: 1},
+				}})
+		}
+	})
+}
+
 func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhase, active bool, motion *workingOrbMotion) {
 	motion.step(p.Now(), phase, active)
 	if motion.moving {
 		p.AnimationFrameRate(30)
 	}
-	size := min(r.W, r.H)
+	const size float32 = 20
 	scale := size / 12
 	ball := ui.Rect{X: r.X + (r.W-size)/2, Y: r.Y + (r.H-size)/2, W: size, H: size}
 	cx, cy := ball.X+size/2, ball.Y+size/2
+	drawWorkingOrbHalo(p, cx, cy, ink, motion)
 	pearl := ui.RGB(247, 249, 250)
 	shade := ui.RGB(24, 29, 34).Mix(ink, .18)
 	luster := float32(motion.profile.luster)

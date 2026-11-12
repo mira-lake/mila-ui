@@ -21,6 +21,9 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				ui.Column(c).Fill().Padding(8).Hidden(hidden).Children(func() { mila.WorkingActivity(c, o) })
 			}, 80, 50)
 			region := ui.Rect{X: 8, Y: 8, W: 28, H: 20}
+			if variant == mila.WorkingOrb {
+				region.H = 28
+			}
 			before := encodeSubImage(t, tt.Image(), region)
 			count := builds
 			changed := false
