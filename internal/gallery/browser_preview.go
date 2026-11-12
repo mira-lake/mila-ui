@@ -90,6 +90,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderDescriptions(c, index)
 		return
 	}
+	if index := pieChartIndex(e.ID); index >= 0 {
+		renderPieChart(c, index, &s.PieCharts.Previews[index], true)
+		return
+	}
 	if index := barChartIndex(e.ID); index >= 0 {
 		renderBarChart(c, index, &s.BarCharts.Previews[index], true)
 		return

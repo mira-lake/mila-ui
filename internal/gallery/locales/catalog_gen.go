@@ -10875,3 +10875,147 @@ func CatalogBarTargetPurpose() string { return In(i18n.Locale()).CatalogBarTarge
 func (msgs Messages) CatalogBarTargetPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_bar_target_purpose", nil)
 }
+
+// NavPieChart returns a localized message.
+func NavPieChart() string { return In(i18n.Locale()).NavPieChart() }
+
+// NavPieChart returns a localized message.
+func (msgs Messages) NavPieChart() string {
+	return Catalog.Format(msgs.locale, "navPieChart", nil)
+}
+
+// PieUsage returns a localized message.
+func PieUsage() string { return In(i18n.Locale()).PieUsage() }
+
+// PieUsage returns a localized message.
+func (msgs Messages) PieUsage() string {
+	return Catalog.Format(msgs.locale, "pieUsage", nil)
+}
+
+// PieChartLabel returns a localized message.
+func PieChartLabel() string { return In(i18n.Locale()).PieChartLabel() }
+
+// PieChartLabel returns a localized message.
+func (msgs Messages) PieChartLabel() string {
+	return Catalog.Format(msgs.locale, "pieChartLabel", nil)
+}
+
+// PieKeys returns a localized message.
+func PieKeys() string { return In(i18n.Locale()).PieKeys() }
+
+// PieKeys returns a localized message.
+func (msgs Messages) PieKeys() string {
+	return Catalog.Format(msgs.locale, "pieKeys", nil)
+}
+
+// PieVisibleTotal returns a localized message.
+func PieVisibleTotal() string { return In(i18n.Locale()).PieVisibleTotal() }
+
+// PieVisibleTotal returns a localized message.
+func (msgs Messages) PieVisibleTotal() string {
+	return Catalog.Format(msgs.locale, "pieVisibleTotal", nil)
+}
+
+// PieDetails returns a localized message.
+func PieDetails() string { return In(i18n.Locale()).PieDetails() }
+
+// PieDetails returns a localized message.
+func (msgs Messages) PieDetails() string {
+	return Catalog.Format(msgs.locale, "pieDetails", nil)
+}
+
+// PieClear returns a localized message.
+func PieClear() string { return In(i18n.Locale()).PieClear() }
+
+// PieClear returns a localized message.
+func (msgs Messages) PieClear() string {
+	return Catalog.Format(msgs.locale, "pieClear", nil)
+}
+
+// PieContract returns a localized message.
+func PieContract() string { return In(i18n.Locale()).PieContract() }
+
+// PieContract returns a localized message.
+func (msgs Messages) PieContract() string {
+	return Catalog.Format(msgs.locale, "pieContract", nil)
+}
+
+// PieTitle0 returns a localized message.
+func PieTitle0() string { return In(i18n.Locale()).PieTitle0() }
+
+// PieTitle0 returns a localized message.
+func (msgs Messages) PieTitle0() string {
+	return Catalog.Format(msgs.locale, "pieTitle0", nil)
+}
+
+// PiePurpose0 returns a localized message.
+func PiePurpose0() string { return In(i18n.Locale()).PiePurpose0() }
+
+// PiePurpose0 returns a localized message.
+func (msgs Messages) PiePurpose0() string {
+	return Catalog.Format(msgs.locale, "piePurpose0", nil)
+}
+
+// PieTitle1 returns a localized message.
+func PieTitle1() string { return In(i18n.Locale()).PieTitle1() }
+
+// PieTitle1 returns a localized message.
+func (msgs Messages) PieTitle1() string {
+	return Catalog.Format(msgs.locale, "pieTitle1", nil)
+}
+
+// PiePurpose1 returns a localized message.
+func PiePurpose1() string { return In(i18n.Locale()).PiePurpose1() }
+
+// PiePurpose1 returns a localized message.
+func (msgs Messages) PiePurpose1() string {
+	return Catalog.Format(msgs.locale, "piePurpose1", nil)
+}
+
+// PieTitle2 returns a localized message.
+func PieTitle2() string { return In(i18n.Locale()).PieTitle2() }
+
+// PieTitle2 returns a localized message.
+func (msgs Messages) PieTitle2() string {
+	return Catalog.Format(msgs.locale, "pieTitle2", nil)
+}
+
+// PiePurpose2 returns a localized message.
+func PiePurpose2() string { return In(i18n.Locale()).PiePurpose2() }
+
+// PiePurpose2 returns a localized message.
+func (msgs Messages) PiePurpose2() string {
+	return Catalog.Format(msgs.locale, "piePurpose2", nil)
+}
+
+// PieTitle3 returns a localized message.
+func PieTitle3() string { return In(i18n.Locale()).PieTitle3() }
+
+// PieTitle3 returns a localized message.
+func (msgs Messages) PieTitle3() string {
+	return Catalog.Format(msgs.locale, "pieTitle3", nil)
+}
+
+// PiePurpose3 returns a localized message.
+func PiePurpose3() string { return In(i18n.Locale()).PiePurpose3() }
+
+// PiePurpose3 returns a localized message.
+func (msgs Messages) PiePurpose3() string {
+	return Catalog.Format(msgs.locale, "piePurpose3", nil)
+}
+
+// PieLinkKeys returns a localized message.
+func PieLinkKeys() string { return In(i18n.Locale()).PieLinkKeys() }
+
+// PieLinkKeys returns a localized message.
+func (msgs Messages) PieLinkKeys() string {
+	return Catalog.Format(msgs.locale, "pieLinkKeys", nil)
+}
+
+// PieMissingValue returns a localized message.
+func PieMissingValue() string { return In(i18n.Locale()).PieMissingValue() }
+
+// PieMissingValue returns a localized message.
+func (msgs Messages) PieMissingValue() string {
+	return Catalog.Format(msgs.locale, "pieMissingValue", nil)
+}

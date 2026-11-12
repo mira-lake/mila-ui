@@ -298,4 +298,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("BarChart-05", "Normalized Bar Chart", barChartCatalogEntry(4)),
 	catalogIdentity("BarChart-06", "Diverging Bar Chart", barChartCatalogEntry(5)),
 	catalogIdentity("BarChart-07", "Target Bar Chart", barChartCatalogEntry(6)),
+	catalogIdentity("PieChart-01", "Basic Pie Chart", pieChartCatalogEntry(0)),
+	catalogIdentity("PieChart-02", "Donut Chart", pieChartCatalogEntry(1)),
+	catalogIdentity("PieChart-03", "Metric Donut Chart", pieChartCatalogEntry(2)),
+	catalogIdentity("PieChart-04", "Linked Category Chart", pieChartCatalogEntry(3)),
 }

@@ -1,0 +1,248 @@
+package mila
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/chart"
+)
+
+type PieChartOptions struct {
+	Label, Description, Unit           string
+	Height                             float32
+	Donut, ShowTotal                   bool
+	CenterLabel                        string
+	HideLegend, Disabled, ReduceMotion bool
+	HideReadout                        bool
+	Loading                            bool
+	Error                              string
+	// SelectedID is a host-owned selection, independent of inspection.
+	SelectedID            string
+	FormatValue           func(float64) string
+	OnInspect, OnActivate func(categoryID string)
+}
+
+// PieChart composes native Pie/Sector/SliceAt, focus and legend controls.
+// Reading does not apply a filter; only click/Enter emits OnActivate.
+func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
+	if o.Height <= 0 {
+		o.Height = 260
+	}
+	format := o.FormatValue
+	if format == nil {
+		format = func(v float64) string { return fmt.Sprintf("%g", v) }
+	}
+	t := c.Theme()
+	before, activated := s.inspected, ""
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceControl).Disabled(o.Disabled).Children(func() {
+		if o.Label != "" {
+			ui.Text(c, o.Label).FontSize(FontBody).FontWeight(600)
+		}
+		if o.Loading {
+			ui.Text(c, componentText(c, "lineLoading", nil)).TextColor(t.TextMuted)
+		}
+		if o.Error != "" {
+			ui.Text(c, o.Error).TextColor(t.Danger).Selectable()
+		}
+		if len(s.legend.data.Series) == 0 {
+			if !o.Loading && o.Error == "" {
+				ui.Text(c, componentText(c, "lineEmpty", nil)).TextColor(t.TextMuted).Height(o.Height)
+			}
+			return
+		}
+		highlight := chartLegend(c, &s.legend, LineChartOptions{HideLegend: o.HideLegend, Disabled: o.Disabled})
+		if !s.ItemVisible(s.inspected) {
+			s.inspected = ""
+		}
+		g := s.composition()
+		status := ""
+		switch {
+		case len(g.visible) == 0:
+			status = componentText(c, "lineAllHidden", nil)
+		case !g.complete:
+			status = componentText(c, "pieUnknown", nil)
+		case g.total == 0:
+			status = componentText(c, "pieZero", nil)
+		}
+		c.Key("plot")
+		area := ui.Box(c).Key("pie-plot").FillWidth().Height(o.Height).Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
+		motion := ui.Local(area, "pie-motion", func() pieChartPaint { return pieChartPaint{} })
+		reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+		motion.prepare(c.Now(), g, reduced)
+		innerRatio := float32(0)
+		if o.Donut {
+			innerRatio = .63
+		}
+		reading := func(id string) string { return pieReading(c, s, g, id, format, o.Unit) }
+		if !o.Disabled {
+			pieSelect(c, area, s, g, motion.angles(c.Now()), innerRatio, reading)
+			if s.inspected != "" && (area.Clicked() || area.Shortcut(0, ui.KeyEnter)) {
+				activated = s.inspected
+			}
+		}
+		if highlight == "" {
+			highlight = s.inspected
+		}
+		if highlight == "" && s.ItemVisible(o.SelectedID) {
+			highlight = o.SelectedID
+		}
+		colors := make([]ui.Color, len(g.ids))
+		for i, k := range g.indices {
+			colors[i] = s.legend.lineColor(t, s.legend.data.Series[k])
+		}
+		selected := o.SelectedID
+		area.Draw(func(p *ui.Painter, r ui.Rect) {
+			outer := max(float32(0), min(r.W, r.H)/2-8)
+			inner := outer * innerRatio
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			if status != "" {
+				p.FillPath(chart.Sector(cx, cy, inner, outer, chart.Slice{End: 2 * math.Pi}), t.Border.Alpha(.35))
+				return
+			}
+			q := motion.progress(p.Now())
+			for i, slice := range motion.angles(p.Now()) {
+				color := colors[i]
+				if highlight != "" && highlight != g.ids[i] {
+					color = color.Alpha(.3)
+				}
+				if motion.enter && q < 1 {
+					color = color.Alpha(float32(.5 + .5*q))
+				}
+				path := chart.Sector(cx, cy, inner, outer, slice)
+				p.FillPath(path, color)
+				if selected == g.ids[i] {
+					p.StrokePath(path, 2, t.Text)
+				}
+			}
+			if q < 1 {
+				p.AnimationFrame()
+			}
+		})
+		area.Children(func() {
+			if o.Donut && o.ShowTotal {
+				label := o.CenterLabel
+				if label == "" {
+					label = componentText(c, "pieTotal", nil)
+				}
+				value := componentText(c, "lineMissing", nil)
+				if g.complete {
+					value = format(g.total)
+				}
+				chart.Anchor(c, .5, .5, ui.Center, ui.Center, func() {
+					ui.Column(c).Width(116).AlignItems(ui.Center).Gap(4).Children(func() {
+						ui.Text(c, label).FontSize(FontCaption).TextColor(t.TextMuted).SingleLine().MaxWidth(116)
+						ui.Text(c, value).FontSize(24).FontWeight(600).FontFeatures("tnum").SingleLine().MaxWidth(116)
+						if o.Unit != "" {
+							ui.Text(c, o.Unit).FontSize(FontCaption).TextColor(t.TextMuted)
+						}
+					})
+				}).IgnoreInput(true)
+			}
+		})
+		text := status
+		if s.inspected != "" {
+			text = reading(s.inspected)
+		} else if text == "" {
+			text = componentText(c, "pieTotal", nil) + "  " + format(g.total) + " " + o.Unit
+		}
+		if !o.HideReadout {
+			ui.Text(c, text).FontSize(FontCaption).TextColor(t.TextMuted).FontFeatures("tnum").MinHeight(32)
+		}
+		if status != "" && s.inspected != "" {
+			ui.Text(c, status).FontSize(FontCaption).TextColor(t.TextMuted)
+		}
+		if o.Description != "" {
+			ui.Text(c, o.Description).FontSize(FontCaption).TextColor(t.TextMuted)
+		}
+	})
+	if o.OnInspect != nil && before != s.inspected {
+		o.OnInspect(s.inspected)
+	}
+	if activated != "" && o.OnActivate != nil {
+		o.OnActivate(activated)
+	}
+	return root
+}
+
+func pieReading(c *ui.Context, s *PieChartState, g *pieChartGeometry, id string, format func(float64) string, unit string) string {
+	for _, item := range s.legend.data.Series {
+		if item.ID != id {
+			continue
+		}
+		value, share := componentText(c, "lineMissing", nil), "—"
+		if v := item.Values[0]; !math.IsNaN(v) {
+			value = format(v)
+			if g.complete && g.total > 0 {
+				share = fmt.Sprintf("%.1f%%", v/g.total*100)
+			}
+		}
+		return item.Label + "  " + value + " " + unit + " · " + share
+	}
+	return ""
+}
+
+type pieInput struct {
+	hovering, keyboard bool
+	x, y               float32
+}
+
+func pieSelect(c *ui.Context, area ui.Element, s *PieChartState, g *pieChartGeometry, angles []chart.Slice, innerRatio float32, describe func(string) string) {
+	area.Focusable()
+	st := ui.Local(area, "pie-input", func() pieInput { return pieInput{} })
+	index := -1
+	for i, k := range g.visible {
+		if s.legend.data.Series[k].ID == s.inspected {
+			index = i
+		}
+	}
+	keyboard := false
+	move := func(i int) {
+		s.inspected = s.legend.data.Series[g.visible[max(0, min(len(g.visible)-1, i))]].ID
+		keyboard, st.keyboard = true, true
+	}
+	if len(g.visible) > 0 {
+		switch {
+		case area.Shortcut(0, ui.KeyRight), area.Shortcut(0, ui.KeyDown):
+			move(index + 1)
+		case area.Shortcut(0, ui.KeyLeft), area.Shortcut(0, ui.KeyUp):
+			if index < 0 {
+				index = len(g.visible)
+			}
+			move(index - 1)
+		case area.Shortcut(0, ui.KeyHome):
+			move(0)
+		case area.Shortcut(0, ui.KeyEnd):
+			move(len(g.visible) - 1)
+		case area.Shortcut(0, ui.KeyEscape):
+			s.inspected = ""
+			keyboard, st.keyboard = true, true
+		}
+	}
+	if x, y, over := area.PointerPosition(); over {
+		r := area.Bounds()
+		absX, absY := r.X+x, r.Y+y
+		if !keyboard && (area.Clicked() || (!st.hovering && !st.keyboard) || absX != st.x || absY != st.y) {
+			s.inspected = ""
+			outer := max(float32(0), min(r.W, r.H)/2-8)
+			px, py := x-r.W/2, y-r.H/2
+			if i, hit := chart.SliceAt(angles, px, py, outer*innerRatio, outer); hit && chart.Sector(0, 0, outer*innerRatio, outer, angles[i]).Contains(px, py) {
+				s.inspected = g.ids[i]
+			}
+			st.keyboard = false
+		}
+		st.hovering, st.x, st.y = true, absX, absY
+	} else if st.hovering {
+		st.hovering = false
+		if !st.keyboard {
+			s.inspected = ""
+		}
+	}
+	if s.inspected != "" {
+		text := describe(s.inspected)
+		area.Value(text)
+		if keyboard {
+			c.Announce(text)
+		}
+	}
+}

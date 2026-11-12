@@ -196,5 +196,8 @@
   "areaNormalizedHelp": "Shares use visible series; missing components break the stack; zero totals have no share.",
   "barTarget": "Target",
   "barInspectVerticalHelp": "Hover to inspect; Tab then Up/Down, Home/End; Esc clears",
-  "barInvalidData": "Cannot plot this composition; percentage mode requires nonnegative values and no raw-value targets."
+  "barInvalidData": "Cannot plot this composition; percentage mode requires nonnegative values and no raw-value targets.",
+  "pieTotal": "Visible total",
+  "pieUnknown": "A visible category is missing; composition is unknown. Hide missing categories to inspect the known composition.",
+  "pieZero": "The visible total is 0; composition shares are undefined."
 }

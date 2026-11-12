@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/pie-chart.md":    `mila.PieChart(c, &model.Chart, mila.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true})`,
 	"docs/bar-chart.md":    `mila.BarChart(c, &model.Chart, mila.BarChartOptions{Label: "Usage"})`,
 	"docs/area-chart.md":   `mila.AreaChart(c, &model.Chart, mila.AreaChartOptions{})`,
 	"docs/line-chart.md":   `mila.LineChart(c, &model.Chart, mila.LineChartOptions{Label: "Throughput"})`,
