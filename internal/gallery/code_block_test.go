@@ -181,3 +181,67 @@ func TestCodeBlockGalleryLanguageSamples(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeBlockGalleryThemeSelectionUsesNativeSelect(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeBlock-10")
+	tt := ui.NewTester(s.View, 1440, 1100)
+	d := s.CodeBlocks.Forms[9]
+	reader := d.reader(9)
+	reader.Select(0, 7)
+	tt.Frame()
+	if err := tt.Click("VS Code Classic"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Catppuccin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("跟随应用"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("暗色代码"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Style != "catppuccin" || d.ColorMode != "dark" || reader.SelectedSource() != "package" {
+		t.Fatal("native selection changed reading state or wrong palette")
+	}
+	usage := codeBlockCode(9, d)
+	if !strings.Contains(usage, "CodeStyleCatppuccin") || !strings.Contains(usage, "CodeColorDark") {
+		t.Fatal("usage did not follow native theme selection")
+	}
+	tt.Click("复制原文")
+	if tt.Clipboard() != reader.Source() {
+		t.Fatal("theme selection changed full original copy")
+	}
+}
+
+func TestCodeBlockGalleryComparisonKeepsIndependentReadersAndUsage(t *testing.T) {
+	d := newCodeBlockDemo(10)
+	tt := ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 10, d) }, 620, 1000)
+	first := d.comparisonReader("mila")
+	second := d.comparisonReader("classic")
+	first.Select(0, 7)
+	tt.Frame()
+	before := codeBlockCode(10, d)
+	tt.Click("收起代码")
+	if !first.Collapsed || second.Collapsed {
+		t.Fatal("one panel changed another reading object")
+	}
+	after := codeBlockCode(10, d)
+	if before == after || !strings.Contains(after, "Collapsed: true") {
+		t.Fatal("comparison usage lost per-panel presentation")
+	}
+	d.ColorMode = "dark"
+	d.Language = "python"
+	tt.Frame()
+	d.Language = "go"
+	tt.Frame()
+	if first != d.comparisonReader("mila") || first.SelectedSource() != "package" || !first.Collapsed {
+		t.Fatal("language or mode switch discarded original panel state")
+	}
+	if second.Source() != first.Source() || second.Source() != codeBlockSamples["go"] {
+		t.Fatal("comparison used different source snapshots")
+	}
+}

@@ -3777,5 +3777,14 @@
   "codeBlockCopyName": "复制文件名",
   "codeBlockPlainFallback": "声明语言未识别，当前按纯文本显示。",
   "codeBlockContractTitle": "组件合同",
-  "codeBlockContract": "只读原生选择、查找与滚动；原文独立保存，复制原文保留所有字节。原生选区复制沿编辑器的LF规则，精确选区导出使用SelectedSource。折叠与样式不重置阅读状态；宿主持有每个原始对象与窗口的状态和数据。"
+  "codeBlockContract": "只读原生选择、查找与滚动；原文独立保存，复制原文保留所有字节。原生选区复制沿编辑器的LF规则，精确选区导出使用SelectedSource。折叠与样式不重置阅读状态；宿主持有每个原始对象与窗口的状态和数据。",
+  "catalog_code_block_themes_name": "主题选择",
+  "catalog_code_block_themes_purpose": "分别切换语言、代码主题与亮暗外观，保留当前阅读位置。",
+  "catalog_code_block_theme_comparison_name": "同码主题对照",
+  "catalog_code_block_theme_comparison_purpose": "以相同源码对照三组主题，每个面板独立选择、查找与复制。",
+  "codeBlockTheme": "代码主题",
+  "codeBlockColorMode": "代码外观",
+  "codeBlockModeAuto": "跟随应用",
+  "codeBlockModeLight": "亮色代码",
+  "codeBlockModeDark": "暗色代码"
 }

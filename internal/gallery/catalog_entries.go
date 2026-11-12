@@ -286,4 +286,6 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("CodeBlock-07", "Highlighted Code Lines", codeBlockCatalogEntry(6)),
 	catalogIdentity("CodeBlock-08", "Updating Code Block", codeBlockCatalogEntry(7)),
 	catalogIdentity("CodeBlock-09", "Large Code Block", codeBlockCatalogEntry(8)),
+	catalogIdentity("CodeBlock-10", "Code Block Themes", codeBlockCatalogEntry(9)),
+	catalogIdentity("CodeBlock-11", "Code Theme Comparison", codeBlockCatalogEntry(10)),
 }

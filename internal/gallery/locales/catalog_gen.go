@@ -9657,3 +9657,79 @@ func CodeBlockContract() string { return In(i18n.Locale()).CodeBlockContract() }
 func (msgs Messages) CodeBlockContract() string {
 	return Catalog.Format(msgs.locale, "codeBlockContract", nil)
 }
+
+// CatalogCodeBlockThemesName returns a localized message.
+func CatalogCodeBlockThemesName() string { return In(i18n.Locale()).CatalogCodeBlockThemesName() }
+
+// CatalogCodeBlockThemesName returns a localized message.
+func (msgs Messages) CatalogCodeBlockThemesName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_themes_name", nil)
+}
+
+// CatalogCodeBlockThemesPurpose returns a localized message.
+func CatalogCodeBlockThemesPurpose() string { return In(i18n.Locale()).CatalogCodeBlockThemesPurpose() }
+
+// CatalogCodeBlockThemesPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockThemesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_themes_purpose", nil)
+}
+
+// CatalogCodeBlockThemeComparisonName returns a localized message.
+func CatalogCodeBlockThemeComparisonName() string {
+	return In(i18n.Locale()).CatalogCodeBlockThemeComparisonName()
+}
+
+// CatalogCodeBlockThemeComparisonName returns a localized message.
+func (msgs Messages) CatalogCodeBlockThemeComparisonName() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_theme_comparison_name", nil)
+}
+
+// CatalogCodeBlockThemeComparisonPurpose returns a localized message.
+func CatalogCodeBlockThemeComparisonPurpose() string {
+	return In(i18n.Locale()).CatalogCodeBlockThemeComparisonPurpose()
+}
+
+// CatalogCodeBlockThemeComparisonPurpose returns a localized message.
+func (msgs Messages) CatalogCodeBlockThemeComparisonPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_code_block_theme_comparison_purpose", nil)
+}
+
+// CodeBlockTheme returns a localized message.
+func CodeBlockTheme() string { return In(i18n.Locale()).CodeBlockTheme() }
+
+// CodeBlockTheme returns a localized message.
+func (msgs Messages) CodeBlockTheme() string {
+	return Catalog.Format(msgs.locale, "codeBlockTheme", nil)
+}
+
+// CodeBlockColorMode returns a localized message.
+func CodeBlockColorMode() string { return In(i18n.Locale()).CodeBlockColorMode() }
+
+// CodeBlockColorMode returns a localized message.
+func (msgs Messages) CodeBlockColorMode() string {
+	return Catalog.Format(msgs.locale, "codeBlockColorMode", nil)
+}
+
+// CodeBlockModeAuto returns a localized message.
+func CodeBlockModeAuto() string { return In(i18n.Locale()).CodeBlockModeAuto() }
+
+// CodeBlockModeAuto returns a localized message.
+func (msgs Messages) CodeBlockModeAuto() string {
+	return Catalog.Format(msgs.locale, "codeBlockModeAuto", nil)
+}
+
+// CodeBlockModeLight returns a localized message.
+func CodeBlockModeLight() string { return In(i18n.Locale()).CodeBlockModeLight() }
+
+// CodeBlockModeLight returns a localized message.
+func (msgs Messages) CodeBlockModeLight() string {
+	return Catalog.Format(msgs.locale, "codeBlockModeLight", nil)
+}
+
+// CodeBlockModeDark returns a localized message.
+func CodeBlockModeDark() string { return In(i18n.Locale()).CodeBlockModeDark() }
+
+// CodeBlockModeDark returns a localized message.
+func (msgs Messages) CodeBlockModeDark() string {
+	return Catalog.Format(msgs.locale, "codeBlockModeDark", nil)
+}

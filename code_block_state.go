@@ -9,7 +9,8 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 )
 
-// CodeBlockState belongs to one original code object and window. Retain it
+// CodeBlockState belongs to one reading view of an original code object
+// in one window. Retain it
 // across builds; its zero value is ready. Presentation changes keep selection
 // and scrolling. Release the state when that reading object is removed.
 type CodeBlockState struct {
@@ -24,6 +25,7 @@ type CodeBlockState struct {
 	language                     string
 	themeKey                     codeThemeKey
 	theme                        *editor.Theme
+	face                         *ui.Theme
 	highlights                   []CodeLineRange
 	highlightLines               int
 	highlightColor               ui.Color

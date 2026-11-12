@@ -16,11 +16,15 @@ type CodeLineRange struct{ First, Last int }
 // CodeBlockOptions configures a read-only code display. Copy is an explicit
 // opt-in original-source action; Actions is a build-scoped host toolbar slot.
 // Language is declared by the host; unknown names render as plain text.
+// Style and ColorMode scope one block independently of its enclosing window;
+// Theme optionally overrides the native code palette and its chrome roles.
 type CodeBlockOptions struct {
 	Title, Language, Label      string
 	Copy, Collapsible, Controls bool
 	HideHeader                  bool
 	Height, MaxHeight           float32
+	Style                       CodeStyle
+	ColorMode                   CodeColorMode
 	Theme                       *editor.Theme
 	Highlights                  []CodeLineRange
 	Actions                     func(*ui.Context)
@@ -32,7 +36,7 @@ type CodeBlockOptions struct {
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptions) ui.Element {
 	s.SetSource(source)
-	t := c.Theme()
+	t, syntax := s.codeAppearance(c.Theme(), o)
 	if s.language != o.Language {
 		s.language = o.Language
 		s.view.Buffer.SetLanguage(editor.LanguageNamed(o.Language))
@@ -42,10 +46,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 	if s.LineNumbers {
 		s.view.LineNumbers = editor.LineNumbersOn
 	}
-	s.view.Theme = o.Theme
-	if o.Theme == nil {
-		s.view.Theme = s.codeTheme(t)
-	}
+	s.view.Theme = syntax
 	s.view.Label = o.Label
 	if s.view.Label == "" {
 		s.view.Label = o.Title
@@ -75,7 +76,7 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 		}
 		height = min(max(float32(s.lines)*19.5+12, 84), max(cap, 84))
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Border(1, t.Border).Radius(8).Clip().Background(s.view.Theme.Background)
+	root := ui.Themed(c, t).FillWidth().MinWidth(0).Border(1, t.Border).Radius(8).Clip().Background(t.Background)
 	root.Children(func() {
 		if !o.HideHeader {
 			c.Key("header")
@@ -161,7 +162,7 @@ func codeBlockFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 		Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
 	bar.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			f.QueryInput(StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(13).Padding(0, 6).Grow(1).MinWidth(0)).Label(componentText(c, "codeBlockQuery", nil))
+			f.QueryInput(StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(13).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(componentText(c, "codeBlockQuery", nil))
 			IconButton(c.Key("close"), componentText(c, "codeBlockCloseFind", nil), icons.X(), ButtonStyle{Variant: Quiet, Size: Small}).Size(24, 24).KeepFocus().OnClick(f.Close)
 		})
 		ui.Row(c).FillWidth().MinWidth(0).Gap(2).AlignItems(ui.Center).Children(func() {
