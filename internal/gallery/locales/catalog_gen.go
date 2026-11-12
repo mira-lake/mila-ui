@@ -11779,3 +11779,363 @@ func FoundationLarge() string { return In(i18n.Locale()).FoundationLarge() }
 func (msgs Messages) FoundationLarge() string {
 	return Catalog.Format(msgs.locale, "foundationLarge", nil)
 }
+
+// NavStateDefinitions returns a localized message.
+func NavStateDefinitions() string { return In(i18n.Locale()).NavStateDefinitions() }
+
+// NavStateDefinitions returns a localized message.
+func (msgs Messages) NavStateDefinitions() string {
+	return Catalog.Format(msgs.locale, "navStateDefinitions", nil)
+}
+
+// WorkingWaiting returns a localized message.
+func WorkingWaiting() string { return In(i18n.Locale()).WorkingWaiting() }
+
+// WorkingWaiting returns a localized message.
+func (msgs Messages) WorkingWaiting() string {
+	return Catalog.Format(msgs.locale, "workingWaiting", nil)
+}
+
+// WorkingStopped returns a localized message.
+func WorkingStopped() string { return In(i18n.Locale()).WorkingStopped() }
+
+// WorkingStopped returns a localized message.
+func (msgs Messages) WorkingStopped() string {
+	return Catalog.Format(msgs.locale, "workingStopped", nil)
+}
+
+// WorkingFailed returns a localized message.
+func WorkingFailed() string { return In(i18n.Locale()).WorkingFailed() }
+
+// WorkingFailed returns a localized message.
+func (msgs Messages) WorkingFailed() string {
+	return Catalog.Format(msgs.locale, "workingFailed", nil)
+}
+
+// WorkingWaitForReply returns a localized message.
+func WorkingWaitForReply() string { return In(i18n.Locale()).WorkingWaitForReply() }
+
+// WorkingWaitForReply returns a localized message.
+func (msgs Messages) WorkingWaitForReply() string {
+	return Catalog.Format(msgs.locale, "workingWaitForReply", nil)
+}
+
+// WorkingStateName returns a localized message.
+func WorkingStateName() string { return In(i18n.Locale()).WorkingStateName() }
+
+// WorkingStateName returns a localized message.
+func (msgs Messages) WorkingStateName() string {
+	return Catalog.Format(msgs.locale, "workingStateName", nil)
+}
+
+// WorkingStatePurpose returns a localized message.
+func WorkingStatePurpose() string { return In(i18n.Locale()).WorkingStatePurpose() }
+
+// WorkingStatePurpose returns a localized message.
+func (msgs Messages) WorkingStatePurpose() string {
+	return Catalog.Format(msgs.locale, "workingStatePurpose", nil)
+}
+
+// CatalogWorkingStateDefinitionsName returns a localized message.
+func CatalogWorkingStateDefinitionsName() string {
+	return In(i18n.Locale()).CatalogWorkingStateDefinitionsName()
+}
+
+// CatalogWorkingStateDefinitionsName returns a localized message.
+func (msgs Messages) CatalogWorkingStateDefinitionsName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_state_definitions_name", nil)
+}
+
+// CatalogWorkingStateDefinitionsPurpose returns a localized message.
+func CatalogWorkingStateDefinitionsPurpose() string {
+	return In(i18n.Locale()).CatalogWorkingStateDefinitionsPurpose()
+}
+
+// CatalogWorkingStateDefinitionsPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingStateDefinitionsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_state_definitions_purpose", nil)
+}
+
+// WorkingStateExecution returns a localized message.
+func WorkingStateExecution() string { return In(i18n.Locale()).WorkingStateExecution() }
+
+// WorkingStateExecution returns a localized message.
+func (msgs Messages) WorkingStateExecution() string {
+	return Catalog.Format(msgs.locale, "workingStateExecution", nil)
+}
+
+// WorkingStateConnection returns a localized message.
+func WorkingStateConnection() string { return In(i18n.Locale()).WorkingStateConnection() }
+
+// WorkingStateConnection returns a localized message.
+func (msgs Messages) WorkingStateConnection() string {
+	return Catalog.Format(msgs.locale, "workingStateConnection", nil)
+}
+
+// WorkingStateFlow returns a localized message.
+func WorkingStateFlow() string { return In(i18n.Locale()).WorkingStateFlow() }
+
+// WorkingStateFlow returns a localized message.
+func (msgs Messages) WorkingStateFlow() string {
+	return Catalog.Format(msgs.locale, "workingStateFlow", nil)
+}
+
+// WorkingStateOpenExample returns a localized message.
+func WorkingStateOpenExample() string { return In(i18n.Locale()).WorkingStateOpenExample() }
+
+// WorkingStateOpenExample returns a localized message.
+func (msgs Messages) WorkingStateOpenExample() string {
+	return Catalog.Format(msgs.locale, "workingStateOpenExample", nil)
+}
+
+// WorkingStateWorking returns a localized message.
+func WorkingStateWorking() string { return In(i18n.Locale()).WorkingStateWorking() }
+
+// WorkingStateWorking returns a localized message.
+func (msgs Messages) WorkingStateWorking() string {
+	return Catalog.Format(msgs.locale, "workingStateWorking", nil)
+}
+
+// WorkingStateWorkingMeaning returns a localized message.
+func WorkingStateWorkingMeaning() string { return In(i18n.Locale()).WorkingStateWorkingMeaning() }
+
+// WorkingStateWorkingMeaning returns a localized message.
+func (msgs Messages) WorkingStateWorkingMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateWorkingMeaning", nil)
+}
+
+// WorkingStateWorkingVisual returns a localized message.
+func WorkingStateWorkingVisual() string { return In(i18n.Locale()).WorkingStateWorkingVisual() }
+
+// WorkingStateWorkingVisual returns a localized message.
+func (msgs Messages) WorkingStateWorkingVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateWorkingVisual", nil)
+}
+
+// WorkingStateThinking returns a localized message.
+func WorkingStateThinking() string { return In(i18n.Locale()).WorkingStateThinking() }
+
+// WorkingStateThinking returns a localized message.
+func (msgs Messages) WorkingStateThinking() string {
+	return Catalog.Format(msgs.locale, "workingStateThinking", nil)
+}
+
+// WorkingStateThinkingMeaning returns a localized message.
+func WorkingStateThinkingMeaning() string { return In(i18n.Locale()).WorkingStateThinkingMeaning() }
+
+// WorkingStateThinkingMeaning returns a localized message.
+func (msgs Messages) WorkingStateThinkingMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateThinkingMeaning", nil)
+}
+
+// WorkingStateThinkingVisual returns a localized message.
+func WorkingStateThinkingVisual() string { return In(i18n.Locale()).WorkingStateThinkingVisual() }
+
+// WorkingStateThinkingVisual returns a localized message.
+func (msgs Messages) WorkingStateThinkingVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateThinkingVisual", nil)
+}
+
+// WorkingStateWaiting returns a localized message.
+func WorkingStateWaiting() string { return In(i18n.Locale()).WorkingStateWaiting() }
+
+// WorkingStateWaiting returns a localized message.
+func (msgs Messages) WorkingStateWaiting() string {
+	return Catalog.Format(msgs.locale, "workingStateWaiting", nil)
+}
+
+// WorkingStateWaitingMeaning returns a localized message.
+func WorkingStateWaitingMeaning() string { return In(i18n.Locale()).WorkingStateWaitingMeaning() }
+
+// WorkingStateWaitingMeaning returns a localized message.
+func (msgs Messages) WorkingStateWaitingMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateWaitingMeaning", nil)
+}
+
+// WorkingStateWaitingVisual returns a localized message.
+func WorkingStateWaitingVisual() string { return In(i18n.Locale()).WorkingStateWaitingVisual() }
+
+// WorkingStateWaitingVisual returns a localized message.
+func (msgs Messages) WorkingStateWaitingVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateWaitingVisual", nil)
+}
+
+// WorkingStateCompleted returns a localized message.
+func WorkingStateCompleted() string { return In(i18n.Locale()).WorkingStateCompleted() }
+
+// WorkingStateCompleted returns a localized message.
+func (msgs Messages) WorkingStateCompleted() string {
+	return Catalog.Format(msgs.locale, "workingStateCompleted", nil)
+}
+
+// WorkingStateCompletedMeaning returns a localized message.
+func WorkingStateCompletedMeaning() string { return In(i18n.Locale()).WorkingStateCompletedMeaning() }
+
+// WorkingStateCompletedMeaning returns a localized message.
+func (msgs Messages) WorkingStateCompletedMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateCompletedMeaning", nil)
+}
+
+// WorkingStateCompletedVisual returns a localized message.
+func WorkingStateCompletedVisual() string { return In(i18n.Locale()).WorkingStateCompletedVisual() }
+
+// WorkingStateCompletedVisual returns a localized message.
+func (msgs Messages) WorkingStateCompletedVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateCompletedVisual", nil)
+}
+
+// WorkingStateStopped returns a localized message.
+func WorkingStateStopped() string { return In(i18n.Locale()).WorkingStateStopped() }
+
+// WorkingStateStopped returns a localized message.
+func (msgs Messages) WorkingStateStopped() string {
+	return Catalog.Format(msgs.locale, "workingStateStopped", nil)
+}
+
+// WorkingStateStoppedMeaning returns a localized message.
+func WorkingStateStoppedMeaning() string { return In(i18n.Locale()).WorkingStateStoppedMeaning() }
+
+// WorkingStateStoppedMeaning returns a localized message.
+func (msgs Messages) WorkingStateStoppedMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateStoppedMeaning", nil)
+}
+
+// WorkingStateStoppedVisual returns a localized message.
+func WorkingStateStoppedVisual() string { return In(i18n.Locale()).WorkingStateStoppedVisual() }
+
+// WorkingStateStoppedVisual returns a localized message.
+func (msgs Messages) WorkingStateStoppedVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateStoppedVisual", nil)
+}
+
+// WorkingStateFailed returns a localized message.
+func WorkingStateFailed() string { return In(i18n.Locale()).WorkingStateFailed() }
+
+// WorkingStateFailed returns a localized message.
+func (msgs Messages) WorkingStateFailed() string {
+	return Catalog.Format(msgs.locale, "workingStateFailed", nil)
+}
+
+// WorkingStateFailedMeaning returns a localized message.
+func WorkingStateFailedMeaning() string { return In(i18n.Locale()).WorkingStateFailedMeaning() }
+
+// WorkingStateFailedMeaning returns a localized message.
+func (msgs Messages) WorkingStateFailedMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateFailedMeaning", nil)
+}
+
+// WorkingStateFailedVisual returns a localized message.
+func WorkingStateFailedVisual() string { return In(i18n.Locale()).WorkingStateFailedVisual() }
+
+// WorkingStateFailedVisual returns a localized message.
+func (msgs Messages) WorkingStateFailedVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateFailedVisual", nil)
+}
+
+// WorkingStatePaused returns a localized message.
+func WorkingStatePaused() string { return In(i18n.Locale()).WorkingStatePaused() }
+
+// WorkingStatePaused returns a localized message.
+func (msgs Messages) WorkingStatePaused() string {
+	return Catalog.Format(msgs.locale, "workingStatePaused", nil)
+}
+
+// WorkingStatePausedMeaning returns a localized message.
+func WorkingStatePausedMeaning() string { return In(i18n.Locale()).WorkingStatePausedMeaning() }
+
+// WorkingStatePausedMeaning returns a localized message.
+func (msgs Messages) WorkingStatePausedMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStatePausedMeaning", nil)
+}
+
+// WorkingStatePausedVisual returns a localized message.
+func WorkingStatePausedVisual() string { return In(i18n.Locale()).WorkingStatePausedVisual() }
+
+// WorkingStatePausedVisual returns a localized message.
+func (msgs Messages) WorkingStatePausedVisual() string {
+	return Catalog.Format(msgs.locale, "workingStatePausedVisual", nil)
+}
+
+// WorkingStateReady returns a localized message.
+func WorkingStateReady() string { return In(i18n.Locale()).WorkingStateReady() }
+
+// WorkingStateReady returns a localized message.
+func (msgs Messages) WorkingStateReady() string {
+	return Catalog.Format(msgs.locale, "workingStateReady", nil)
+}
+
+// WorkingStateReadyMeaning returns a localized message.
+func WorkingStateReadyMeaning() string { return In(i18n.Locale()).WorkingStateReadyMeaning() }
+
+// WorkingStateReadyMeaning returns a localized message.
+func (msgs Messages) WorkingStateReadyMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateReadyMeaning", nil)
+}
+
+// WorkingStateReadyVisual returns a localized message.
+func WorkingStateReadyVisual() string { return In(i18n.Locale()).WorkingStateReadyVisual() }
+
+// WorkingStateReadyVisual returns a localized message.
+func (msgs Messages) WorkingStateReadyVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateReadyVisual", nil)
+}
+
+// WorkingStateDisconnected returns a localized message.
+func WorkingStateDisconnected() string { return In(i18n.Locale()).WorkingStateDisconnected() }
+
+// WorkingStateDisconnected returns a localized message.
+func (msgs Messages) WorkingStateDisconnected() string {
+	return Catalog.Format(msgs.locale, "workingStateDisconnected", nil)
+}
+
+// WorkingStateDisconnectedMeaning returns a localized message.
+func WorkingStateDisconnectedMeaning() string {
+	return In(i18n.Locale()).WorkingStateDisconnectedMeaning()
+}
+
+// WorkingStateDisconnectedMeaning returns a localized message.
+func (msgs Messages) WorkingStateDisconnectedMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateDisconnectedMeaning", nil)
+}
+
+// WorkingStateDisconnectedVisual returns a localized message.
+func WorkingStateDisconnectedVisual() string {
+	return In(i18n.Locale()).WorkingStateDisconnectedVisual()
+}
+
+// WorkingStateDisconnectedVisual returns a localized message.
+func (msgs Messages) WorkingStateDisconnectedVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateDisconnectedVisual", nil)
+}
+
+// WorkingStateRound returns a localized message.
+func WorkingStateRound() string { return In(i18n.Locale()).WorkingStateRound() }
+
+// WorkingStateRound returns a localized message.
+func (msgs Messages) WorkingStateRound() string {
+	return Catalog.Format(msgs.locale, "workingStateRound", nil)
+}
+
+// WorkingStateRoundMeaning returns a localized message.
+func WorkingStateRoundMeaning() string { return In(i18n.Locale()).WorkingStateRoundMeaning() }
+
+// WorkingStateRoundMeaning returns a localized message.
+func (msgs Messages) WorkingStateRoundMeaning() string {
+	return Catalog.Format(msgs.locale, "workingStateRoundMeaning", nil)
+}
+
+// WorkingStateRoundVisual returns a localized message.
+func WorkingStateRoundVisual() string { return In(i18n.Locale()).WorkingStateRoundVisual() }
+
+// WorkingStateRoundVisual returns a localized message.
+func (msgs Messages) WorkingStateRoundVisual() string {
+	return Catalog.Format(msgs.locale, "workingStateRoundVisual", nil)
+}
+
+// WorkingStateFlowExample returns a localized message.
+func WorkingStateFlowExample() string { return In(i18n.Locale()).WorkingStateFlowExample() }
+
+// WorkingStateFlowExample returns a localized message.
+func (msgs Messages) WorkingStateFlowExample() string {
+	return Catalog.Format(msgs.locale, "workingStateFlowExample", nil)
+}

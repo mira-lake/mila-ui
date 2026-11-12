@@ -49,9 +49,14 @@ func particleFigureView(c *ui.Context, o ParticleOrbOptions, figure particleFigu
 	}
 	root := ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true)
 	motion := ui.Local(root, figure, func() particleOrbMotion { return particleOrbMotion{} })
-	active := o.Active && c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+	animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+	active := o.Active && animate
 	ink, accent := c.Theme().Text, c.Theme().Accent
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !animate {
+			motion.afterglow, motion.moving = workingAfterglow{}, false
+		}
+		motion.speedScale = 1 - .7*float64(min(max((size-28)/116, 0), 1))
 		drawParticleOrb(p, r, ink, accent, o.Phase, active, figure, motion)
 	})
 }
@@ -83,6 +88,10 @@ type particleOrbMotion struct {
 	speed        float64
 	breath, rate float64
 	moving       bool
+	afterglow    workingAfterglow
+	glow         float32
+	exitLight    float64
+	speedScale   float64
 	projected    [256]orbProjection
 }
 
@@ -103,8 +112,13 @@ func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bo
 		switch phase {
 		case OrbResting:
 			speed, rate = 0, 0
-		case OrbWorking, OrbThinking:
+		case OrbWorking:
 			speed = 2.8
+		case OrbThinking:
+			speed = 1.6
+		}
+		if m.speedScale > 0 {
+			speed *= m.speedScale
 		}
 	}
 	moving := active && speed > 0
@@ -113,6 +127,13 @@ func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bo
 		m.rate = rate
 	}
 	dt := now.Sub(m.last).Seconds()
+	if dt > .25 {
+		m.afterglow = workingAfterglow{}
+	}
+	if m.moving && !moving {
+		m.exitLight = m.light
+	}
+	m.glow = m.afterglow.step(now, moving, true)
 	if !m.moving || !moving || dt < 0 || dt > .25 {
 		dt = 0
 	}
@@ -124,15 +145,15 @@ func (m *particleOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bo
 		m.angle = math.Mod(m.angle+dt*m.speed, 2*math.Pi)
 		m.breath = math.Mod(m.breath+dt*m.rate, 1)
 	} else {
-		m.light, m.speed = light, speed
-		m.rate = rate
+		m.light = light + (m.exitLight-light)*float64(m.glow)
+		m.speed, m.rate = 0, 0
 	}
 	m.last, m.moving = now, moving
 }
 
 func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase WorkingOrbPhase, active bool, figure particleFigure, motion *particleOrbMotion) {
 	motion.step(p.Now(), phase, active, figure)
-	if motion.moving {
+	if motion.moving || motion.glow > 0 {
 		p.AnimationFrameRate(30)
 	}
 	set := 1
@@ -147,13 +168,12 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 	dot := max(.65, float64(r.W)/150)
 	opacity := 1.0
 	if phase == OrbPaused {
-		opacity = .45
+		opacity = .45 + .55*float64(motion.glow)
 	}
 	breath := float32(0)
 	if figure == particleSphere {
-		if phase != OrbResting && phase != OrbPaused {
-			breath = workingDotBreath(motion.breath)
-		}
+		breath = workingDotBreath(motion.breath) * motion.glow
+		breath *= 1 - .55*min(max((size-28)/116, 0), 1)
 		// Color and brightness breathe together across the entire sphere, so
 		// the active state remains readable at the compact working-bar size.
 		ink = ink.Mix(accent, .82*breath)
@@ -171,7 +191,8 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 	for i, point := range points {
 		x, z := point.x*cos+point.z*sin, -point.x*sin+point.z*cos
 		y, z := point.y*.951-z*.309, point.y*.309+z*.951
-		beam := math.Pow(max(0, math.Cos(y*3-angle*1.8)), 8)
+		focus := max(0, min(1, (light-.45)/.55))
+		beam := math.Pow(max(0, math.Cos(y*3-angle*1.8)), 8+14*focus)
 		if figure == particleCircle {
 			orbit := point.orbit + angle
 			x, y, z = math.Cos(orbit), math.Sin(orbit), math.Sin(orbit)*.4
@@ -183,11 +204,15 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent ui.Color, phase Worki
 			tint *= .14
 		}
 		alpha := float32((.12 + .65*math.Pow(depth, .8) + .2*beam*light) * opacity)
+		pointColor := ink.Mix(accent, float32(tint))
+		if figure == particleSphere {
+			pointColor = pointColor.Mix(ui.RGB(255, 255, 255), float32(.22*focus*beam))
+		}
 		motion.projected[i] = orbProjection{
 			x: r.X + r.W/2 + float32(x*radius),
 			y: r.Y + r.H/2 + float32(y*radius),
 			z: float32(z), radius: float32(dot * (.65 + .7*depth)),
-			color: ink.Mix(accent, float32(tint)).Alpha(alpha), alpha: alpha,
+			color: pointColor.Alpha(alpha), alpha: alpha,
 		}
 	}
 	projected := motion.projected[:len(points)]

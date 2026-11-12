@@ -15,7 +15,15 @@ func TestStatisticsPreferencesGalleryInteraction(t *testing.T) {
 	s.Page = 42
 	tt := ui.NewTester(s.View, 1280, 1700)
 	before := s.Preferences.Working
-	mustClick(t, tt, "耗时")
+	clickPreference := func(label string) {
+		t.Helper()
+		control, ok := tt.AccessByRole(ui.RoleCheckBox, label)
+		if !ok {
+			t.Fatalf("missing preference checkbox %s", label)
+		}
+		tt.ClickAt(control.Bounds.X+control.Bounds.W/2, control.Bounds.Y+control.Bounds.H/2)
+	}
+	clickPreference("耗时")
 	if slices.Contains(s.Preferences.Profiles[0].IDs(), "elapsed") || len(s.Preferences.Events) != 1 {
 		t.Fatal("native toggle not adopted")
 	}
@@ -38,7 +46,7 @@ func TestStatisticsPreferencesGalleryInteraction(t *testing.T) {
 	if slices.Contains(s.Preferences.Profiles[0].IDs(), "elapsed") {
 		t.Fatal("tab reset selection")
 	}
-	mustClick(t, tt, "总计")
+	clickPreference("总计")
 	old := s.Preferences.Events[0]
 	p := s.Preferences.Profiles[0]
 	if p.Receive(old, mila.Confirmed, "old") {

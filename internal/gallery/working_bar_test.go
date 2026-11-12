@@ -83,7 +83,7 @@ func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 			tt.Frame()
 			mustClick(t, tt, workCopy("zh-Hans", "Empty"))
 			_, hasDetail := tt.AccessByRole(ui.RoleButton, "详情")
-			if s.WorkingBars.Forms[5].Mode != 4 || hasDetail {
+			if s.WorkingBars.Forms[5].Mode != 7 || hasDetail {
 				t.Fatal("idle retained working detail")
 			}
 			s.Close()
@@ -181,14 +181,14 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 					saveWorkingEvidence(t, tt, fmt.Sprintf("last-round-details-%d-dark-%v", width, dark))
 				}
 				if code == "Working-08" {
-					for _, label := range []string{"Resting", "Paused"} {
+					for _, label := range []string{"Waiting", "Completed"} {
 						mustClick(t, tt, workCopy("zh-Hans", label))
 						tt.Advance(600 * time.Millisecond)
 						saveWorkingEvidence(t, tt, fmt.Sprintf("fluid-%s-%d-dark-%v", label, width, dark))
 					}
 				}
 				if code == "Working-10" {
-					for _, label := range []string{"Thinking", "Resting", "Paused"} {
+					for _, label := range []string{"Thinking", "Waiting", "Completed"} {
 						mustClick(t, tt, workCopy("zh-Hans", label))
 						tt.Advance(600 * time.Millisecond)
 						saveWorkingEvidence(t, tt, fmt.Sprintf("particle-%s-%d-dark-%v", label, width, dark))

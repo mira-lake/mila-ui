@@ -250,5 +250,14 @@
   "windowFailed": "Compaction failed",
   "windowCancelled": "Compaction cancelled",
   "windowMismatch": "Categories do not match the total; the grid shows total usage.",
-  "windowOver": "Usage exceeds the context window; the grid shows window capacity."
+  "windowOver": "Usage exceeds the context window; the grid shows window capacity.",
+  "executionWorking": "Working",
+  "executionThinking": "Thinking",
+  "executionWaiting": "Waiting for reply",
+  "executionPaused": "Paused",
+  "executionReady": "Ready",
+  "executionCompleted": "Completed",
+  "executionStopped": "Stopped",
+  "executionFailed": "Failed",
+  "executionDisconnected": "Connection interrupted"
 }

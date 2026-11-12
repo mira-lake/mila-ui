@@ -22,22 +22,23 @@ func workingHasReadings(index int) bool {
 func workCopy(language, key string) string { return galleryText(language, "working"+key) }
 
 type workingCodeKey struct {
-	Language                               string
-	Index, Mode                            int
-	Paused, Reduced, All, Unknown, Updated bool
+	Language                                string
+	Index, Mode, LastMode, Round            int
+	Waiting, Reduced, All, Unknown, Updated bool
 }
 
 type workingBarDemo struct {
-	Paused, Reduced, All, Unknown, Updated bool
-	Mode                                   int
-	Scroll                                 ui.ScrollState
-	fixtureKey                             workingCodeKey
-	fixture                                mila.MetricsSnapshot
-	fixtureTick                            int
-	Live                                   bool
-	Tick                                   int
-	nextTick                               time.Time
-	code                                   exampleCodeCache[workingCodeKey]
+	Waiting, Reduced, All, Unknown, Updated bool
+	Mode                                    int
+	lastMode, Round                         int
+	Scroll                                  ui.ScrollState
+	fixtureKey                              workingCodeKey
+	fixture                                 mila.MetricsSnapshot
+	fixtureTick                             int
+	Live                                    bool
+	Tick                                    int
+	nextTick                                time.Time
+	code                                    exampleCodeCache[workingCodeKey]
 }
 
 type workingBarFamily struct{ Forms, Previews, Modules [13]workingBarDemo }
@@ -51,21 +52,30 @@ func newWorkingBarFamily() workingBarFamily {
 }
 
 func (d *workingBarDemo) key(index int, language string) workingCodeKey {
-	return workingCodeKey{language, index, d.Mode, d.Paused, d.Reduced, d.All, d.Unknown, d.Updated}
+	return workingCodeKey{Language: language, Index: index, Mode: d.Mode, LastMode: d.lastMode, Round: d.Round, Waiting: d.Waiting, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated}
 }
 
 func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOptions {
+	independent := index == 10 || index == 12
+	if d.Mode != 6 {
+		d.lastMode = d.Mode
+	}
+	mode := d.Mode
+	if mode == 6 {
+		mode = d.lastMode
+	}
+	round := max(d.Round, 4)
 	key := d.key(index, language)
 	if key != d.fixtureKey || d.fixtureTick != d.Tick {
 		d.fixtureKey = key
 		d.fixtureTick = d.Tick
-		ref := mila.MetricsRef{Session: "demo-session", Thread: "demo-thread", Round: "4", Window: "demo-window"}
+		ref := mila.MetricsRef{Session: "demo-session", Thread: "demo-thread", Round: fmt.Sprint(round), Window: "demo-window"}
 		d.fixture = mila.MetricsSnapshot{Ref: ref, Source: workCopy(language, "SampleSource"), Coverage: workCopy(language, "SampleCoverage"), Observed: "2026-11-12T19:00:00+08:00"}
-		if index == 5 && d.Mode == 3 {
-			d.fixture.Terminal, d.fixture.Outcome = true, workCopy(language, "Completed")
+		if !independent && mode >= 3 && mode <= 5 {
+			d.fixture.Terminal, d.fixture.Outcome = true, workCopy(language, []string{"Completed", "Stopped", "Failed"}[mode-3])
 		}
 		if workingHasReadings(index) {
-			values := [...]string{"4", "Sol", "high", "84.000 s", "24,800", "≈ 42.200", "85.7142857143", "0.800", "22,400", "19,200", "0", "2,400", "1,200"}
+			values := [...]string{fmt.Sprint(round), "Sol", "high", "84.000 s", "24,800", "≈ 42.200", "85.7142857143", "0.800", "22,400", "19,200", "0", "2,400", "1,200"}
 			compact := [...]string{"", "", "", "1m 24s", "24.8k", "≈ 42.2", "85.7", "0.8", "22.4k", "19.2k", "", "2.4k", "1.2k"}
 			if d.Updated {
 				values[3], values[4], values[5], values[11] = "85.000 s", "24,900", "≈ 43.100", "2,500"
@@ -103,56 +113,61 @@ func (d *workingBarDemo) options(index int, language string) mila.WorkingBarOpti
 				if d.Unknown && (i == 5 || i == 6) {
 					m.Known, m.Missing = false, workCopy(language, "UnknownValue")
 				}
-				if index == 5 && d.Mode == 2 {
-					m.Quality = workCopy(language, "Stale")
-				}
 				d.fixture.Metrics = append(d.fixture.Metrics, m)
 			}
 		}
 	}
-	status := workCopy(language, "Running")
-	active, visible := !d.Paused, true
-	if d.Paused {
-		status = workCopy(language, "Paused")
+	execution := []mila.ExecutionState{mila.ExecutionWorking, mila.ExecutionThinking, mila.ExecutionWaiting, mila.ExecutionCompleted, mila.ExecutionStopped, mila.ExecutionFailed, mila.ExecutionReady, mila.ExecutionReady}[max(0, min(mode, 7))]
+	label := workingModeLabels[max(0, min(mode, 7))]
+	if d.Waiting {
+		execution, label = mila.ExecutionWaiting, "Waiting"
 	}
-	if index == 5 {
-		active = d.Mode == 0
-		switch d.Mode {
-		case 1:
-			status = workCopy(language, "Paused")
-		case 2:
-			status = workCopy(language, "Disconnected")
-		case 3:
-			status = workCopy(language, "LastRound")
-		case 4:
-			visible = false
-		}
-	}
-	variant := mila.WorkingCodex
+	status, visible := workCopy(language, label), d.Mode != 7
+	variant, phase := mila.WorkingCodex, mila.OrbWorking
 	if index < 4 {
 		variant = mila.WorkingActivityVariant(index)
 	} else if index == 6 {
 		variant = mila.WorkingRaster
 	}
-	phase := mila.OrbWorking
 	if index >= 7 {
-		mode := d.orbMode()
-		variant, phase, active = mila.WorkingOrb, mila.WorkingOrbPhase(mode), mode < 2
-		status = workCopy(language, []string{"Running", "Thinking", "Resting", "Paused"}[mode])
+		variant = mila.WorkingOrb
 		if index >= 9 {
-			variant, active = mila.WorkingParticles, mode != 3
-			if index >= 11 {
-				variant = mila.WorkingParticleRing
-			} else {
-				active = mode < 2
-			}
+			variant = mila.WorkingParticles
 		}
+		if index >= 11 {
+			variant = mila.WorkingParticleRing
+		}
+	}
+	switch execution {
+	case mila.ExecutionThinking:
+		phase = mila.OrbThinking
+	case mila.ExecutionWorking:
+	default:
+		phase = mila.OrbResting
+	}
+	if independent {
+		phase = mila.WorkingOrbPhase(d.orbMode())
+		status = workCopy(language, []string{"Running", "Thinking", "Resting", "Paused"}[d.orbMode()])
 	}
 	var ids []string
 	if d.All {
 		ids = workingMetricIDs
 	}
-	return mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: &d.Scroll}, Visible: visible, Status: status, Activity: variant, OrbPhase: phase, AnimateActivity: active, ReduceMotion: d.Reduced}
+	return mila.WorkingBarOptions{MetricsOptions: mila.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: &d.Scroll}, Visible: visible, Status: status, Execution: execution, Disconnected: !independent && d.Mode == 6, Activity: variant, OrbPhase: phase, AnimateActivity: true, ReduceMotion: d.Reduced}
+}
+
+var workingModeLabels = []string{"Running", "Thinking", "Waiting", "Completed", "Stopped", "Failed", "Disconnected", "Empty"}
+
+func (d *workingBarDemo) setMode(mode int) {
+	if mode < 2 && d.lastMode >= 3 && d.lastMode <= 5 {
+		d.Round = max(d.Round, 4) + 1
+		d.Tick, d.Updated = 0, false
+	}
+	d.Mode = mode
+	if mode != 6 {
+		d.lastMode = mode
+	}
+	d.nextTick = time.Time{}
 }
 
 func (d *workingBarDemo) orbMode() int {
@@ -160,7 +175,7 @@ func (d *workingBarDemo) orbMode() int {
 }
 
 func renderWorkingBar(c *ui.Context, index int, d *workingBarDemo) {
-	if index == 5 && d.Mode == 4 {
+	if index == 5 && d.Mode == 7 {
 		return
 	}
 	if index == 10 || index == 12 {
@@ -185,11 +200,11 @@ func (d *workingBarDemo) source(index int, language string) string {
 	return d.code.get(d.key(index, language), func() string {
 		// Usage shows the seed observation and host update seam, not a source
 		// block rewritten on every simulated clock tick.
-		seed := workingBarDemo{Paused: d.Paused, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
+		seed := workingBarDemo{Round: d.Round, lastMode: d.lastMode, Waiting: d.Waiting, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
 		o := seed.options(index, language)
 		variant := workingVariants[index]
 		if index == 10 || index == 12 {
-			phase := []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[d.orbMode()]
+			phase := []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[int(o.OrbPhase)]
 			name := "ParticleOrb"
 			if index == 12 {
 				name = "ParticleRing"
@@ -213,12 +228,12 @@ func (d *workingBarDemo) source(index int, language string) string {
 			source.WriteString("},\n")
 		}
 		if index >= 7 {
-			fmt.Fprintf(&source, "    OrbPhase: mila.%s,\n", []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[d.orbMode()])
+			fmt.Fprintf(&source, "    OrbPhase: mila.%s,\n", []string{"OrbWorking", "OrbThinking", "OrbResting", "OrbPaused"}[int(o.OrbPhase)])
 		}
-		fmt.Fprintf(&source, "    Visible: %t, Status: %q, Activity: %s,\n    AnimateActivity: %t, ReduceMotion: %t,\n})", o.Visible, o.Status, variant, o.AnimateActivity, d.Reduced)
-		code := source.String()
+		fmt.Fprintf(&source, "    Visible: %t, Status: %q, Execution: mila.%s,\n    Disconnected: %t, Activity: %s,\n    AnimateActivity: %t, ReduceMotion: %t,\n})", o.Visible, o.Status, []string{"ExecutionUnspecified", "ExecutionWorking", "ExecutionThinking", "ExecutionWaiting", "ExecutionPaused", "ExecutionReady", "ExecutionCompleted", "ExecutionStopped", "ExecutionFailed"}[o.Execution], o.Disconnected, variant, o.AnimateActivity, d.Reduced)
+		code := strings.Replace(source.String(), `Round: "4"`, fmt.Sprintf("Round: %q", o.Snapshot.Ref.Round), 1)
 		if index == 5 {
-			code = fmt.Sprintf("// The host mounts the bar after the first observed round.\nhasObservation := %t\nif hasObservation {\n    %s\n}", d.Mode != 4, strings.ReplaceAll(strings.TrimSuffix(code, "\n"), "\n", "\n    "))
+			code = fmt.Sprintf("// The host mounts the bar after the first observed round.\nhasObservation := %t\nif hasObservation {\n    %s\n}", d.Mode != 7, strings.ReplaceAll(strings.TrimSuffix(code, "\n"), "\n", "\n    "))
 		}
 		return code
 	})
@@ -244,7 +259,7 @@ func (s *State) workingBarSections(index int) []documentSection {
 						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 							mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: workCopy(c.Locale(), "ReduceMotion")})
 							if index != 5 && index < 7 {
-								mila.Checkbox(c, &d.Paused, mila.CheckboxOptions{Label: workCopy(c.Locale(), "PauseMotion")})
+								mila.Checkbox(c, &d.Waiting, mila.CheckboxOptions{Label: workCopy(c.Locale(), "WaitForReply")})
 							}
 							if workingHasReadings(index) {
 								mila.Checkbox(c, &d.Live, mila.CheckboxOptions{Label: workCopy(c.Locale(), "AutoUpdate")})
@@ -259,26 +274,30 @@ func (s *State) workingBarSections(index int) []documentSection {
 							}
 						})
 						if index >= 7 {
+							labels := []string{"Running", "Thinking", "Waiting", "Completed"}
+							if index == 10 || index == 12 {
+								labels = []string{"Running", "Thinking", "Resting"}
+							}
 							ui.Row(c).Wrap().Gap(8).Children(func() {
-								for i, label := range []string{"Running", "Thinking", "Resting", "Paused"} {
-									c.Key(i)
-									variant := mila.Neutral
-									if d.orbMode() == i {
-										variant = mila.Primary
-									}
-									mila.Button(c, workCopy(c.Locale(), label), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.Mode = i })
-								}
-							})
-						}
-						if index == 5 {
-							ui.Row(c).Wrap().Gap(8).Children(func() {
-								for i, label := range []string{"Running", "Paused", "Disconnected", "Completed", "Empty"} {
+								for i, label := range labels {
 									c.Key(i)
 									variant := mila.Neutral
 									if d.Mode == i {
 										variant = mila.Primary
 									}
-									mila.Button(c, workCopy(c.Locale(), label), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.Mode = i })
+									mila.Button(c, workCopy(c.Locale(), label), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.setMode(i) })
+								}
+							})
+						}
+						if index == 5 {
+							ui.Row(c).Wrap().Gap(8).Children(func() {
+								for i, label := range workingModeLabels {
+									c.Key(i)
+									variant := mila.Neutral
+									if d.Mode == i {
+										variant = mila.Primary
+									}
+									mila.Button(c, workCopy(c.Locale(), label), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.setMode(i) })
 								}
 							})
 						}

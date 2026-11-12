@@ -7,6 +7,7 @@ var browserUsage = map[string]string{
 	"docs/particle-orb.md":  `mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: 144, Phase: mila.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/descriptions.md":  `mila.Descriptions(c, mila.DescriptionsOptions{Items: []mila.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,
 	"docs/working-bar.md":   `if hasObservation { mila.WorkingBar(c, mila.WorkingBarOptions{Visible: true, Status: status, Activity: mila.WorkingCodex, AnimateActivity: connected && active && working}) }`,
+	"docs/working-state.md": `mila.WorkingBar(c, mila.WorkingBarOptions{Visible: true, Execution: mila.ExecutionWaiting, AnimateActivity: true})`,
 	"docs/context-percent.md": `mila.ContextPercent(c, snapshot)
 tone := mila.ContextPercentColor(c, snapshot)`,
 	"docs/context-window.md":  `mila.ContextWindow(c, model.Snapshot, mila.ContextWindowOptions{Usage: mila.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,

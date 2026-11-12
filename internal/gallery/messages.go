@@ -32,6 +32,7 @@ var navigationMessageKeys = map[string]string{
 	"描述列表":         "navDescriptions",
 	"工作状态条":        "navWorkingBar",
 	"活动指示器":        "navActivityIndicator",
+	"状态定义":         "navStateDefinitions",
 	"视觉标准":         "navVisualStandards",
 	"设计基础":         "navDesignFoundations",
 	"上下文窗口":        "navContextWindow",

@@ -5,6 +5,7 @@ import "github.com/egoist/mygo/ui"
 // catalogEntries is the sole registration source. IDs and legacy indices are explicit;
 // physical row order never determines navigation, documentation, measure or rendering.
 var catalogEntries = []CatalogEntry{
+	catalogIdentity("WorkingState-01", "Working State Definitions", workingStateCatalogEntry()),
 	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: "统一配色、文字、间距与控件尺度。", Doc: "docs/foundation.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, sections: func(s *State) []documentSection { return s.designFoundationSections() }},
 	{Legacy: true, ID: "buttons-actions", Index: 1, Code: "Legacy-002", EnglishName: "Buttons and Action Groups", Name: "按钮与动作组", ShortName: "按钮与动作组", Category: "基础与动作", Purpose: "用不同分量表达主要、普通和危险动作。", Doc: "docs/buttons.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.buttons(c) }},
 	{Legacy: true, ID: "text-body", Index: 2, Code: "Legacy-003", EnglishName: "Text and Body Copy", Name: "文本与正文", ShortName: "文本与正文", Category: "输入与选择", Purpose: "编辑短文本或多行正文，保留当前草稿。", Doc: "docs/fields.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.fields(c, d.ContentWidth < 640) }},

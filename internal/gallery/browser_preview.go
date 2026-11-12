@@ -109,6 +109,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderWorkingBar(c, index, &s.WorkingBars.Previews[index])
 		return
 	}
+	if e.ID == workingStateID {
+		renderWorkingDefinitions(c)
+		return
+	}
 	if index := contextWindowIndex(e.ID); index >= 0 {
 		renderContextWindow(c, index, &s.ContextWindows.Previews[index])
 		return

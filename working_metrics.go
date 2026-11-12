@@ -61,6 +61,7 @@ type MetricStripOptions struct {
 	Scroll     *ui.ScrollState
 	sweep      bool
 	fitContent bool
+	frame      *workingTextFrame
 }
 
 func selectedMetrics(metrics []Metric, ids []string) []Metric {
@@ -76,7 +77,7 @@ func selectedMetrics(metrics []Metric, ids []string) []Metric {
 	return result
 }
 
-// MetricStrip draws one horizontally scrolling secondary-text row. It performs
+// MetricStrip draws one horizontally scrolling row with quiet labels and clear values. It performs
 // no calculations and never owns adjacent actions or detail controls.
 func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 	row := ui.ScrollHorizontal(c).TrackScroll(o.Scroll).Height(30).MinWidth(0).Gap(16).AlignItems(ui.Center)
@@ -86,9 +87,43 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 	return row.Children(func() {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			c.Key(m.ID)
-			motionText(c, m.summary(), o.sweep).SingleLine().Shrink(0).FontSize(FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
+				metricText(c, m.Label, o).TextColor(c.Theme().TextMuted)
+				value := m.Missing
+				if m.Known {
+					value = m.Value
+					if m.Compact != "" {
+						value = m.Compact
+					}
+				}
+				v := metricText(c, value, o).FontWeight(500).TextColor(c.Theme().Text).TextAlign(ui.End)
+				switch m.ID {
+				case "elapsed":
+					v.MinWidth(56)
+				case "total":
+					v.MinWidth(40)
+				case "speed":
+					v.MinWidth(48)
+				}
+				if m.Known && m.Unit != "" {
+					metricText(c, m.Unit, o).TextColor(c.Theme().TextMuted)
+				}
+				if m.Quality != "" {
+					metricText(c, "· "+m.Quality, o).TextColor(c.Theme().TextMuted)
+				}
+			})
 		}
 	})
+}
+
+func metricText(c *ui.Context, text string, o MetricStripOptions) ui.Element {
+	var e ui.Element
+	if o.frame != nil {
+		e = workingText(c, text, o.frame)
+	} else {
+		e = motionText(c, text, o.sweep)
+	}
+	return e.SingleLine().Shrink(0).FontSize(FontCaption).FontFeatures("tnum")
 }
 
 // MetricsOptions binds a snapshot to its original local slot. Mismatched slots
@@ -163,6 +198,12 @@ type WorkingBarOptions struct {
 	MetricsOptions
 	Visible bool
 	Status  string
+	// Execution is an explicit observed task state. Zero retains the legacy
+	// Status/AnimateActivity/OrbPhase contract. Status may override its label.
+	Execution ExecutionState
+	// Disconnected interrupts presentation without changing the execution or
+	// snapshot. Reconnection supplies a new authoritative host observation.
+	Disconnected bool
 	// AnimateActivity permits decoration. Supplied resting/paused phases use
 	// the quiet face; this permission never advances host observations.
 	AnimateActivity bool
@@ -180,15 +221,21 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		Ref  MetricsRef
 	}{"working", o.Snapshot.Ref})
 	open := ui.Local(root, "metrics-open", func() bool { return false })
+	paint := ui.Local(root, "working-motion", func() workingBarMotion { return workingBarMotion{} })
 	return root.Children(func() {
 		if !o.Visible || o.Slot != o.Snapshot.Ref {
 			*open = false
 			return
 		}
-		phased := o.Activity == WorkingOrb || o.Activity == WorkingParticles || o.Activity == WorkingParticleRing
-		running := o.AnimateActivity && !o.Snapshot.Terminal && (!phased || o.OrbPhase < OrbResting)
+		phase, running := o.presentation()
 		motion := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
-		sweep := running && motion
+		status := o.Status
+		if status == "" {
+			status = executionLabel(c, o.Execution)
+		}
+		if o.Disconnected {
+			status = componentText(c, "executionDisconnected", nil)
+		}
 		target := float32(0)
 		if running {
 			target = 1
@@ -205,10 +252,15 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		quietBorder := theme.Border.Mix(theme.Background, .55)
 		activeBorder := theme.Border.Mix(theme.Accent, .42)
 		root.Padding(0, 9).Radius(8).Background(quietSurface.Mix(activeSurface, face)).Border(1, quietBorder.Mix(activeBorder, face))
+		root.Draw(func(p *ui.Painter, r ui.Rect) { paint.paint(p, r, running && o.AnimateActivity, motion) })
 		c.Key("activity")
-		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: o.AnimateActivity && motion && !o.Snapshot.Terminal, ReduceMotion: o.ReduceMotion, OrbPhase: o.OrbPhase})
+		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: running && o.AnimateActivity, ReduceMotion: o.ReduceMotion, OrbPhase: phase})
 		c.Key("status")
-		motionText(c, o.Status, sweep).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(o.Status).FontSize(FontBody).FontWeight(500).TextColor(Colors(c.Theme().Dark).Secondary).Role(ui.RoleStatus)
+		statusColor := Colors(c.Theme().Dark).Secondary
+		if o.Disconnected {
+			statusColor = theme.Warning.Mix(statusColor, .2)
+		}
+		workingText(c, status, &paint.frame).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(FontBody).FontWeight(500).TextColor(statusColor).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
 			return
 		}
@@ -218,7 +270,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		}
 		c.Key(o.Snapshot.Ref)
 		ui.Row(c).Grow(1).MinWidth(0).Gap(12).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, sweep: sweep, fitContent: true})
+			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, frame: &paint.frame, fitContent: true})
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})

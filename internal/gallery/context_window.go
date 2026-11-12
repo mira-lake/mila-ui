@@ -148,7 +148,7 @@ func (s *State) contextWindowSections(index int) []documentSection {
 	}}}
 }
 func contextWindowCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 247 + index, ID: contextWindowIDs[index], Name: windowCopy("zh-Hans", fmt.Sprintf("Name%d", index)), ShortName: windowCopy("zh-Hans", fmt.Sprintf("Name%d", index)), Purpose: windowCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "场景组合", NavigationModule: "上下文窗口", Category: "上下文与用量", Doc: "docs/context-window.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
+	return CatalogEntry{Index: 228 + index, ID: contextWindowIDs[index], Name: windowCopy("zh-Hans", fmt.Sprintf("Name%d", index)), ShortName: windowCopy("zh-Hans", fmt.Sprintf("Name%d", index)), Purpose: windowCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "场景组合", NavigationModule: "上下文窗口", Category: "上下文与用量", Doc: "docs/context-window.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
 		for _, section := range s.contextWindowSections(index) {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {

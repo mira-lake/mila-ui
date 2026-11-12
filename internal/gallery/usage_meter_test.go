@@ -14,7 +14,10 @@ import (
 
 func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	for i, id := range usageMeterIDs {
-		entry := catalogEntry(216 + i)
+		entry, registered := LookupCatalogID(usageMeterIDs[i])
+		if !registered {
+			t.Fatal("missing stable catalog ID")
+		}
 		if entry.ID != id || entry.Legacy || entry.sections == nil || navigationGroup(entry) == pendingGroup {
 			t.Fatalf("bad registration: %+v", entry)
 		}
@@ -60,7 +63,10 @@ func TestUsageMeterGalleryLayoutsAndEvidence(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		for _, dark := range []bool{false, true} {
 			for i := range usageMeterIDs {
-				entry := catalogEntry(216 + i)
+				entry, registered := LookupCatalogID(usageMeterIDs[i])
+				if !registered {
+					t.Fatal("missing stable catalog ID")
+				}
 				s := New()
 				s.ComponentsOnly = true
 				s.Dark = dark

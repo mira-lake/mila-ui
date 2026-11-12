@@ -1012,13 +1012,22 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 					}
 					phase := float32(p.Now().UnixNano()%int64(period)) / float32(period)
 					x := g.X / max(line.Width, 1)
-					band := max(float32(0), 1-float32(math.Abs(float64(x-(phase*1.6-0.3))))/0.22)
-					strength := min(max(sw.Strength, 0), 1) * band
+					center, width, opacity := phase*1.6-.3, float32(.22), float32(1)
+					if f := sw.Frame; f != nil {
+						x = (pen/s - f.X) / max(f.Width, 1)
+						center, width, opacity = f.Phase*1.3-.15, .09, f.Strength
+						if f.Strength > 0 {
+							p.AnimationFrameRate(30)
+						}
+					} else {
+						p.AnimationFrameRate(30)
+					}
+					band := max(float32(0), 1-float32(math.Abs(float64(x-center)))/width)
+					strength := min(max(sw.Strength, 0), 1) * band * min(max(opacity, 0), 1)
 					mix := func(a, b uint8) uint8 { return uint8(float32(a) + (float32(b)-float32(a))*strength) }
 					glyphColor.R = mix(glyphColor.R, sw.Target.R)
 					glyphColor.G = mix(glyphColor.G, sw.Target.G)
 					glyphColor.B = mix(glyphColor.B, sw.Target.B)
-					p.AnimationFrameRate(30)
 				}
 			}
 			glyphColor = glyphColor.Alpha(p.opacity)

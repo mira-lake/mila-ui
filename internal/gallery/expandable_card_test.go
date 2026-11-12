@@ -15,7 +15,10 @@ import (
 
 func TestExpandableCardGalleryContracts(t *testing.T) {
 	for i, id := range expandableCardIDs {
-		e := catalogEntry(223 + i)
+		e, registered := LookupCatalogID(id)
+		if !registered {
+			t.Fatal("missing stable catalog ID")
+		}
 		if e.ID != id || e.Code != fmt.Sprintf("ExpandableCard-%02d", i+1) || e.Legacy || e.sections == nil || e.NavigationModule != "信息面板" {
 			t.Fatalf("bad registration: %+v", e)
 		}

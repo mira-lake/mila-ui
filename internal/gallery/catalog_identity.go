@@ -15,6 +15,7 @@ func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
 
 var navigationEnglishNames = map[string]string{
 	"描述列表":         "Descriptions",
+	"状态定义":         "State Definitions",
 	"视觉标准":         "Visual Standards",
 	"设计基础":         "Design Foundations",
 	"读数标准":         "Reading Standards",

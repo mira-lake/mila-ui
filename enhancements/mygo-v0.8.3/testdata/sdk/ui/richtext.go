@@ -10,17 +10,26 @@ import (
 	"github.com/egoist/mygo/internal/text"
 )
 
-// Span is a run of a RichText with a style of its own. What it leaves
-// zero takes the style of the text around it, and Italic, Underline,
-// WavyUnderline, DottedUnderline and Strikethrough only turn those on.
-// TextSweep shades complete glyphs on one shared frame clock. It never alters
-// shaping, selection or measured width. The host clears it when activity stops.
+// TextSweepFrame is updated by a containing draw callback before its text paints.
+// X and Width use painter coordinates. Phase is normalized; Strength fades light
+// while Phase stays fixed. The containing drawing owns phase and lifetime;
+// text keeps its paint cache live while Strength is positive.
+type TextSweepFrame struct {
+	X, Width, Phase, Strength float32
+}
+
+// TextSweep shades glyphs without changing shaping, selection or measured width.
+// Frame optionally shares one sweep region and retained phase across elements.
 type TextSweep struct {
 	Period   time.Duration
 	Target   Color
 	Strength float32
+	Frame    *TextSweepFrame
 }
 
+// Span is a run of a RichText with a style of its own. What it leaves
+// zero takes the style of the text around it, and Italic, Underline,
+// WavyUnderline, DottedUnderline and Strikethrough only turn those on.
 type Span struct {
 	Sweep *TextSweep
 	// RevealBlur suppresses the sharp foreground while a matching glyph shadow paints.

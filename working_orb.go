@@ -37,10 +37,13 @@ func orbProfile(phase WorkingOrbPhase) workingOrbProfile {
 // Only paint-local state is retained. Host observations and view rebuilds do
 // not reset the angle. A long gap resumes without integrating hidden time.
 type workingOrbMotion struct {
-	last    time.Time
-	angle   float64
-	profile workingOrbProfile
-	moving  bool
+	last      time.Time
+	angle     float64
+	profile   workingOrbProfile
+	moving    bool
+	afterglow workingAfterglow
+	glow      float32
+	exit      workingOrbProfile
 }
 
 func (m *workingOrbMotion) step(now time.Time, phase WorkingOrbPhase, active bool) {
@@ -51,6 +54,13 @@ func (m *workingOrbMotion) step(now time.Time, phase WorkingOrbPhase, active boo
 		m.profile = target
 	}
 	dt := now.Sub(m.last).Seconds()
+	if dt > .25 {
+		m.afterglow = workingAfterglow{}
+	}
+	if m.moving && !moving {
+		m.exit = m.profile
+	}
+	m.glow = m.afterglow.step(now, moving, true)
 	if !m.moving || !moving || dt < 0 || dt > .25 {
 		dt = 0
 	}
@@ -64,6 +74,12 @@ func (m *workingOrbMotion) step(now time.Time, phase WorkingOrbPhase, active boo
 		m.angle = math.Mod(m.angle+dt*m.profile.speed, 360)
 	} else {
 		m.profile = target
+		g := float64(m.glow)
+		m.profile.spread += (m.exit.spread - target.spread) * g
+		m.profile.luster += (m.exit.luster - target.luster) * g
+		m.profile.aura += (m.exit.aura - target.aura) * g
+		m.profile.rings += (m.exit.rings - target.rings) * g
+		m.profile.speed = 0
 	}
 	m.last, m.moving = now, moving
 }
@@ -120,7 +136,7 @@ func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *wor
 
 func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhase, active bool, motion *workingOrbMotion) {
 	motion.step(p.Now(), phase, active)
-	if motion.moving {
+	if motion.moving || motion.glow > 0 {
 		p.AnimationFrameRate(30)
 	}
 	const size float32 = 20

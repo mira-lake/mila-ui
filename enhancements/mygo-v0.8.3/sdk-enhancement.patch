@@ -34,7 +34,7 @@
 +	st          *state
  	// track is the ScrollState of a scroll container (TrackScroll).
  	track *ScrollState
- 
+
 --- a/ui/input.go
 +++ b/ui/input.go
 @@ -298,6 +298,7 @@
@@ -65,7 +65,7 @@
  	}
 @@ -723,6 +728,25 @@
  }
- 
+
  func (rt *engine) scroll(dx, dy float32, mods Modifiers, precise, momentum bool) {
 +	// Allocate before routing: a tail may move from an inner scroller to its
 +	// parent, or begin at a boundary. Zero-distance packets do not start actions.
@@ -113,7 +113,7 @@
  	}
 +	rt.readBoundary(chain, dy, "wheel-boundary", sequence)
  }
- 
+
  // zoom gives a pinch to the element under the pointer that handles its
 @@ -891,12 +921,14 @@
  			}
@@ -129,7 +129,7 @@
 -	return false
 +	return rt.readBoundary(chain, dy, "keyboard-boundary", 0)
  }
- 
+
  // focusChain returns the focused element and its ancestors, innermost
 @@ -989,6 +1021,7 @@
  			rt.requestFrame()
@@ -177,7 +177,7 @@
 +	}
 +	return false
  }
- 
+
  // commandKeys are the keys of the Edit menu's commands.
 @@ -1931,6 +1985,7 @@
  		ly += s.y
@@ -293,7 +293,7 @@
 +++ b/ui/markdown/spans.go
 @@ -72,14 +72,15 @@
  }
- 
+
  type spanBuilder struct {
 -	d     *parser.Document
 -	th    *Theme
@@ -317,7 +317,7 @@
  	// notes numbers footnotes by their definitions' order.
 @@ -205,6 +206,7 @@
  }
- 
+
  func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, link int, alpha float32) {
 +	rawAlpha := alpha
  	th := sb.th
@@ -774,18 +774,18 @@
 +++ b/ui/markdown/view.go
 @@ -1,9 +1,11 @@
  package markdown
- 
+
  import (
 +	"errors"
  	"slices"
  	"strings"
  	"sync"
 +	"unicode/utf8"
- 
+
  	"github.com/egoist/mygo/internal/l10n"
  	"github.com/egoist/mygo/ui"
 @@ -99,6 +101,9 @@
- 
+
  	// Reveal is how Stream shows text as it comes: DefaultReveal when nil.
  	Reveal *Reveal
 +	// Tail enables accepted-event tail painting without pacing or changing parsed source.
@@ -807,7 +807,7 @@
 +	}
 +	return (*st).reveal.revealed()
  }
- 
+
  // stateKey keys a view's state among its root's.
 @@ -203,6 +214,7 @@
  	notes         map[string]int
@@ -815,12 +815,12 @@
  	fade          func(src int) float32
 +	tail          tailState
  }
- 
+
  type paraCache struct {
 @@ -241,7 +253,17 @@
  	st.theme(c)
  	th := &st.th
- 
+
 -	shown, revealing := st.reveal.step(c, src, streaming, o.Reveal)
 +	shown, revealing := len(src), false
 +	if o.Tail == nil {
@@ -843,7 +843,7 @@
 +	if o.Tail != nil {
 +		st.fade = st.tail.step(c.Now(), src, *o.Tail, c.Preferences().ReduceMotion || !c.WindowActive())
 +	}
- 
+
  	root.FontSize(th.FontSize).LineHeight(th.LineHeight).TextColor(th.Text)
  	if th.Font != "" {
 @@ -279,7 +304,7 @@
@@ -1314,7 +1314,7 @@
 +++ b/ui/markdown/view_test.go
 @@ -1,6 +1,8 @@
  package markdown
- 
+
  import (
 +	"fmt"
 +	"image/png"
@@ -1323,11 +1323,11 @@
  	"strings"
 @@ -9,6 +11,7 @@
  	"unicode/utf8"
- 
+
  	"github.com/egoist/mygo/ui"
 +"github.com/egoist/mygo/ui/markdown/parser"
  )
- 
+
  const sample = "# Title\n\nSome **bold** and a [link](https://go.dev), `code`.\n\n" +
 @@ -422,3 +425,415 @@
  		t.Errorf("done, shows %q", got)
@@ -1772,7 +1772,7 @@
  			glyphColor, glyphShade := color, shade
  			if sp != nil {
  				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
-@@ -990,6 +1001,25 @@
+@@ -990,6 +1001,34 @@
  			gi := sys.Glyph(g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves)
  			if !gi.OK {
  				continue
@@ -1787,13 +1787,22 @@
 +					}
 +					phase := float32(p.Now().UnixNano()%int64(period)) / float32(period)
 +					x := g.X / max(line.Width, 1)
-+					band := max(float32(0), 1-float32(math.Abs(float64(x-(phase*1.6-0.3))))/0.22)
-+					strength := min(max(sw.Strength, 0), 1) * band
++					center, width, opacity := phase*1.6-.3, float32(.22), float32(1)
++					if f := sw.Frame; f != nil {
++						x = (pen/s - f.X) / max(f.Width, 1)
++						center, width, opacity = f.Phase*1.3-.15, .09, f.Strength
++						if f.Strength > 0 {
++							p.AnimationFrameRate(30)
++						}
++					} else {
++						p.AnimationFrameRate(30)
++					}
++					band := max(float32(0), 1-float32(math.Abs(float64(x-center)))/width)
++					strength := min(max(sw.Strength, 0), 1) * band * min(max(opacity, 0), 1)
 +					mix := func(a, b uint8) uint8 { return uint8(float32(a) + (float32(b)-float32(a))*strength) }
 +					glyphColor.R = mix(glyphColor.R, sw.Target.R)
 +					glyphColor.G = mix(glyphColor.G, sw.Target.G)
 +					glyphColor.B = mix(glyphColor.B, sw.Target.B)
-+					p.AnimationFrameRate(30)
 +				}
  			}
  			glyphColor = glyphColor.Alpha(p.opacity)
@@ -1969,26 +1978,36 @@
 +}
 --- a/ui/richtext.go
 +++ b/ui/richtext.go
-@@ -4,6 +4,7 @@
+@@ -4,15 +4,37 @@
  	"math"
  	"slices"
  	"strings"
 +	"time"
  	"unicode/utf8"
- 
+
  	"github.com/egoist/mygo/internal/text"
-@@ -12,7 +13,19 @@
- // Span is a run of a RichText with a style of its own. What it leaves
- // zero takes the style of the text around it, and Italic, Underline,
- // WavyUnderline, DottedUnderline and Strikethrough only turn those on.
-+// TextSweep shades complete glyphs on one shared frame clock. It never alters
-+// shaping, selection or measured width. The host clears it when activity stops.
+ )
++
++// TextSweepFrame is updated by a containing draw callback before its text paints.
++// X and Width use painter coordinates. Phase is normalized; Strength fades light
++// while Phase stays fixed. The containing drawing owns phase and lifetime;
++// text keeps its paint cache live while Strength is positive.
++type TextSweepFrame struct {
++	X, Width, Phase, Strength float32
++}
++
++// TextSweep shades glyphs without changing shaping, selection or measured width.
++// Frame optionally shares one sweep region and retained phase across elements.
 +type TextSweep struct {
 +	Period   time.Duration
 +	Target   Color
 +	Strength float32
++	Frame    *TextSweepFrame
 +}
-+
+
+ // Span is a run of a RichText with a style of its own. What it leaves
+ // zero takes the style of the text around it, and Italic, Underline,
+ // WavyUnderline, DottedUnderline and Strikethrough only turn those on.
  type Span struct {
 +	Sweep *TextSweep
 +	// RevealBlur suppresses the sharp foreground while a matching glyph shadow paints.
@@ -1997,7 +2016,7 @@
  	Text            string
  	Font            string // a family, as for Element.Font
  	Size            float32
-@@ -239,7 +252,7 @@
+@@ -239,7 +261,7 @@
  	paints := false
  	for i, s := range spans {
  		end += utf8.RuneCountInString(s.Text)
@@ -2107,7 +2126,7 @@
 @@ -15,7 +15,13 @@
  	// out: Y is MaxY at the end. The container sets them.
  	MaxX, MaxY float32
- 
+
 -	glide *scrollGlide
 +	// UserScroll reports routed vertical movement or boundary attempts only.
 +	// It must not retain build values. Programmatic movement never calls it.
@@ -2117,7 +2136,7 @@
 +	ReadAnchor *ScrollReadAnchor
 +	glide      *scrollGlide
  }
- 
+
  // scrollGlide is a ScrollTo on its way: to x and y, as a says.
 @@ -335,7 +341,14 @@
  		e = e.parent
@@ -2246,7 +2265,7 @@
 +++ b/ui/textselection.go
 @@ -1,8 +1,11 @@
  package ui
- 
+
  import (
 +	"crypto/sha256"
 +	"errors"
@@ -2254,7 +2273,7 @@
  	"strings"
 +	"sync/atomic"
  )
- 
+
  // textPoint identifies a rune of a paragraph by its stable element ID.
 @@ -297,6 +300,7 @@
  	if p.id == 0 {
@@ -2266,7 +2285,7 @@
  		*t = textSelection{scope: scope, anchor: p, caret: p}
 @@ -319,6 +323,7 @@
  }
- 
+
  func (rt *engine) moveTextSelection(x, y float32) {
 +	rt.readerGesture++
  	t := &rt.selection
@@ -2290,7 +2309,7 @@
  		p := textPoint{s.id, s.editor.caret}
 @@ -519,6 +526,7 @@
  }
- 
+
  func (rt *engine) textSelectionMenu(s *state, x, y float32) bool {
 +	rt.readerGesture++
  	if s.textScope == 0 {

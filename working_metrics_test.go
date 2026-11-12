@@ -76,7 +76,8 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 			tt := ui.NewTester(view, width, 844)
 			before, _ := tt.Find("详情")
 			if width == 1280 {
-				tail, ok := tt.Find("reasoning 999")
+				tailGroup, ok := tt.AccessByRole(ui.RoleGroup, "reasoning 999")
+				tail := tailGroup.Bounds
 				detail, hasDetail := tt.AccessByRole(ui.RoleButton, "详情")
 				if !ok || !hasDetail || detail.Bounds.X-(tail.X+tail.W) < 11 || detail.Bounds.X-(tail.X+tail.W) > 13 {
 					t.Fatalf("readings did not align beside detail: tail=%v detail=%v", tail, detail.Bounds)

@@ -14,7 +14,10 @@ import (
 
 func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	for i, id := range radioCardIDs {
-		entry := catalogEntry(209 + i)
+		entry, registered := LookupCatalogID(id)
+		if !registered {
+			t.Fatal("missing stable catalog ID")
+		}
 		if entry.ID != id || entry.Legacy || entry.sections == nil || navigationGroup(entry) == pendingGroup {
 			t.Fatalf("registration incomplete: %+v", entry)
 		}

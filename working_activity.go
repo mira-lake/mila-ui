@@ -45,7 +45,8 @@ type WorkingActivityOptions struct {
 // Animation runs only during visible painting;
 // no timer, view rebuild, task execution or progress measurement is started.
 func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
-	active := o.Active && c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+	animate := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+	active := o.Active && animate
 	if o.Variant == WorkingParticles || o.Variant == WorkingParticleRing {
 		opts := ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: active, ReduceMotion: o.ReduceMotion}
 		if o.Variant == WorkingParticleRing {
@@ -63,12 +64,39 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 		motion := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
 		ink := c.Theme().Text.Mix(c.Theme().Surface, .24)
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
+			if !animate {
+				motion.afterglow, motion.moving = workingAfterglow{}, false
+			}
 			drawWorkingOrb(p, r, ink, o.OrbPhase, active, motion)
+		})
+	}
+	if o.Variant == WorkingCodex {
+		motion := ui.Local(root, "dot-motion", func() workingDotMotion { return workingDotMotion{} })
+		return root.Draw(func(p *ui.Painter, r ui.Rect) {
+			if p.Now().Sub(motion.last) > 250*time.Millisecond {
+				motion.fade = workingAfterglow{}
+			}
+			motion.last = p.Now()
+			if active {
+				motion.phase = workingPhase(p.Now(), 2*time.Second)
+				p.AnimationFrameRate(30)
+			}
+			glow := motion.fade.step(p.Now(), active, animate)
+			if !active && glow > 0 {
+				p.AnimationFrameRate(30)
+			}
+			drawWorkingDotFrame(p, r, color, workingDotBreath(motion.phase)*glow)
 		})
 	}
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
 		drawWorkingActivity(p, r, o.Variant, color, active)
 	})
+}
+
+type workingDotMotion struct {
+	last  time.Time
+	phase float64
+	fade  workingAfterglow
 }
 
 var workingMoonGlyphs = sync.OnceValue(func() [8]*ui.SVG {
@@ -183,6 +211,10 @@ func drawWorkingDot(p *ui.Painter, r ui.Rect, ink ui.Color, active bool) {
 		t = workingDotBreath(workingPhase(p.Now(), 2*time.Second))
 		p.AnimationFrameRate(30)
 	}
+	drawWorkingDotFrame(p, r, ink, t)
+}
+
+func drawWorkingDotFrame(p *ui.Painter, r ui.Rect, ink ui.Color, t float32) {
 	dot := ui.Rect{X: r.X + (r.W-8)/2, Y: r.Y + (r.H-8)/2, W: 8, H: 8}
 	core := .76 - .66*t
 	stops := [...]ui.GradientStop{{Color: ink.Alpha(core), At: 0}, {Color: ink.Alpha(core), At: .76}, {Color: ink.Alpha(.7), At: 1}}

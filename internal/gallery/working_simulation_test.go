@@ -90,7 +90,7 @@ func TestWorkingSimulationStateModuleAndDisposal(t *testing.T) {
 	if d.Tick != 2 {
 		t.Fatal("state example did not simulate")
 	}
-	for _, label := range []string{"Paused", "Disconnected", "Completed", "Empty"} {
+	for _, label := range []string{"Waiting", "Disconnected", "Completed", "Empty"} {
 		mustClick(t, tt, workCopy("zh-Hans", label))
 		tick := d.Tick
 		tt.Advance(2 * time.Second)
@@ -148,9 +148,9 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	if d.Mode != 1 || d.Tick != 2 {
 		t.Fatal("thinking phase stopped the observation clock")
 	}
-	clickPhase("Paused")
+	clickPhase("Waiting")
 	tt.Advance(3 * time.Second)
-	if d.Mode != 3 || d.Tick != 2 {
+	if d.Mode != 2 || d.Tick != 2 {
 		t.Fatal("paused phase continued the observation clock")
 	}
 	clickPhase("Running")
@@ -166,12 +166,12 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	s.RestoreBrowserLocation("#components/Working-09")
 	tt.Frame()
-	clickPhase("Resting")
+	clickPhase("Waiting")
 	if s.Page != 222 || d.Mode != 2 || !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbResting") {
 		t.Fatal("retired static form did not share the fluid form's ready material")
 	}
-	clickPhase("Paused")
-	if d.Mode != 3 || !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbPaused") {
+	clickPhase("Completed")
+	if d.Mode != 3 || !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbResting") {
 		t.Fatal("paused material was lost when retiring the duplicate form")
 	}
 }
@@ -207,29 +207,37 @@ func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
 	}
 }
 
-func TestParticleSphereRestoredStatesKeepReadings(t *testing.T) {
+func TestParticleSphereStatesKeepExecutionAndDecorationSeparate(t *testing.T) {
 	for _, index := range []int{9, 10} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + workingIDs[index])
 		tt := ui.NewTester(s.View, 1280, 1000)
 		d := &s.WorkingBars.Forms[index]
-		for _, step := range []struct {
-			label, phase string
-			mode         int
-			active       bool
-		}{
-			{"Thinking", "OrbThinking", 1, true}, {"Resting", "OrbResting", 2, false}, {"Paused", "OrbPaused", 3, false}, {"Running", "OrbWorking", 0, true},
-		} {
-			mustClick(t, tt, workCopy("zh-Hans", step.label))
-			if d.Mode != step.mode || !strings.Contains(d.source(index, "zh-Hans"), "mila."+step.phase) || d.options(index, "zh-Hans").AnimateActivity != step.active {
-				t.Fatal("restored state and usage diverged")
+		labels := []string{"Thinking", "Waiting", "Completed", "Running"}
+		if index == 10 {
+			labels = []string{"Thinking", "Resting", "Running"}
+		}
+		for _, label := range labels {
+			mustClick(t, tt, workCopy("zh-Hans", label))
+			o := d.options(index, "zh-Hans")
+			if !o.AnimateActivity {
+				t.Fatal("logical state incorrectly disabled animation permission")
+			}
+			if label == "Waiting" && o.Snapshot.Terminal {
+				t.Fatal("waiting manufactured a terminal observation")
+			}
+			if label == "Completed" && !o.Snapshot.Terminal {
+				t.Fatal("completed demo lost its authoritative ending")
 			}
 			tick := d.Tick
 			tt.Advance(time.Second)
-			if !step.active && d.Tick != tick {
-				t.Fatal("static state advanced readings")
+			if (label == "Waiting" || label == "Completed" || label == "Resting") && d.Tick != tick {
+				t.Fatal("quiet state advanced readings")
 			}
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, workCopy("zh-Hans", "Paused")); ok {
+			t.Fatal("default states offered a fabricated resumable pause")
 		}
 		s.Close()
 	}

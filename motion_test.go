@@ -172,7 +172,8 @@ func TestWorkingAllVariantsRestoreSharedSweep(t *testing.T) {
 				if !ok {
 					t.Fatal("missing status")
 				}
-				metric, ok := tt.Find("Total 24.8k Token")
+				metricGroup, ok := tt.AccessByRole(ui.RoleGroup, "Total 24.8k Token")
+				metric := metricGroup.Bounds
 				if !ok {
 					t.Fatal("missing reading")
 				}

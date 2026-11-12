@@ -96,6 +96,7 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 						}
 						active = false
 						tt.Frame()
+						tt.Advance(350 * time.Millisecond)
 						still, count := append([]byte(nil), tt.Image().Pix...), builds
 						tt.Advance(2 * time.Second)
 						if !bytes.Equal(still, tt.Image().Pix) || builds != count || tt.FramePending() {
@@ -176,6 +177,7 @@ func TestParticleOrbRestingStopsAndResumes(t *testing.T) {
 			}
 			phase = mila.OrbResting
 			tt.Frame()
+			tt.Advance(350 * time.Millisecond)
 			held = append(held[:0], tt.Image().Pix...)
 			tt.Advance(2 * time.Second)
 			if !bytes.Equal(held, tt.Image().Pix) || tt.FramePending() {

@@ -54,6 +54,9 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 					hidden = true
 				}
 				tt.Frame()
+				if reason == "paused" {
+					tt.Advance(350 * time.Millisecond)
+				}
 				before = encodeSubImage(t, tt.Image(), region)
 				count = builds
 				tt.Advance(1100 * time.Millisecond)

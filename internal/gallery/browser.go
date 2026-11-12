@@ -810,6 +810,8 @@ func browserModuleIcon(module string) *ui.SVG {
 	switch module {
 	case "设计基础":
 		return icons.Palette()
+	case "状态定义":
+		return icons.Workflow()
 	case "读数标准":
 		return icons.Gauge()
 	case "上下文窗口":
