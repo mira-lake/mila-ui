@@ -2,6 +2,9 @@ package mila_test
 
 import (
 	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -194,6 +197,73 @@ func BenchmarkDiffViewerReading(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestDiffViewerPanelsStayAboveContextAndHideWithOwner(t *testing.T) {
+	for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
+		t.Run(fmt.Sprint(layout), func(t *testing.T) {
+			var source strings.Builder
+			for i := 0; i < 80; i++ {
+				fmt.Fprintf(&source, "var item%02d = %d\n", i, i)
+			}
+			d := editor.DiffState{Old: editor.NewBuffer(source.String()), New: editor.NewBuffer(strings.Replace(source.String(), "item50 = 50", "item50 = 500", 1)), Layout: layout, ContextLines: 2}
+			hidden := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c.Key("owner")).FillWidth().Hidden(hidden).Children(func() { mila.DiffViewer(c, &d, mila.DiffViewerOptions{Controls: true, Height: 260}) })
+			}, 620, 440)
+			tt.Click("查找代码")
+			query, ok := tt.AccessByRole(ui.RoleTextField, "查找内容")
+			if !ok {
+				t.Fatal("missing query")
+			}
+			tt.Press(query.Bounds.X+query.Bounds.W/2, query.Bounds.Y+query.Bounds.H/2)
+			tt.Release(query.Bounds.X+query.Bounds.W/2, query.Bounds.Y+query.Bounds.H/2)
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type("item50")
+			query, ok = tt.AccessByRole(ui.RoleTextField, "查找内容")
+			if !ok || query.Value != "item50" {
+				t.Fatalf("separator intercepted query input: %+v", query)
+			}
+			if dir := os.Getenv("MILA_DIFF_EVIDENCE"); dir != "" {
+				if err := os.MkdirAll(dir, 0755); err != nil {
+					t.Fatal(err)
+				}
+				f, err := os.Create(filepath.Join(dir, fmt.Sprintf("find-above-context-%d.png", layout)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = png.Encode(f, tt.Image())
+				f.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			hidden = true
+			tt.Frame()
+			if _, ok := tt.Find("查找内容"); ok {
+				t.Fatal("hidden owner leaked a global tool overlay")
+			}
+			hidden = false
+			tt.Frame()
+			if _, ok := tt.Find("查找内容"); !ok {
+				t.Fatal("owner return lost native find state")
+			}
+			tt.Click("查找代码")
+			tt.Click("跳转到行")
+			field, ok := tt.AccessByRole(ui.RoleTextField, "跳转到行")
+			if !ok {
+				t.Fatal("missing line input")
+			}
+			tt.Press(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+			tt.Release(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type("51")
+			tt.Key(0, ui.KeyEnter)
+			if d.CursorPos().Line != 50 {
+				t.Fatal("separator intercepted go-to-line input")
 			}
 		})
 	}

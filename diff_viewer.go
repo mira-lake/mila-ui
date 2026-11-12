@@ -55,10 +55,10 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Elem
 		s.New = editor.NewBuffer("")
 	}
 	if s.RenderFindBar == nil {
-		s.RenderFindBar = codeFindBar
+		s.RenderFindBar = diffFindBar
 	}
 	if s.RenderGoToLine == nil {
-		s.RenderGoToLine = codeGoToLine
+		s.RenderGoToLine = diffGoToLine
 	}
 	if s.RenderHunkActions == nil {
 		s.RenderHunkActions = diffHunkActions
@@ -266,4 +266,24 @@ func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.E
 		closeFind()
 		s.Run(editor.GoToLine)
 	})
+}
+
+// Native diff separators paint after the two editor roots. Mount the default
+// native tool face in an anchored Overlay so a separator cannot cover its query
+// or intercept its clicks. Parts and anchors remain current-build values.
+func diffToolPanel(c *ui.Context, anchor ui.Element, label string, build func(ui.Element)) {
+	identity := ui.Local(anchor, "mila-diff-tool", func() int { return 0 })
+	anchor.Left(6).Right(6).Height(0).AccessHidden(true)
+	width, _ := c.Size()
+	ui.Overlay(c, func() {
+		panel := ui.Box(c.Key(identity)).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false })
+		build(panel)
+		panel.Width(min(float32(360), max(float32(0), width-24))).Left(0).Right(0).Top(0).AttachTo(anchor, ui.AnchorTopRight, ui.AnchorTopRight)
+	})
+}
+func diffFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	diffToolPanel(c, bar, componentText(c, "codeBlockFind", nil), func(panel ui.Element) { codeFindBar(c, panel, f) })
+}
+func diffGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
+	diffToolPanel(c, bar, componentText(c, "codeEditorGoToLine", nil), func(panel ui.Element) { codeGoToLine(c, panel, g) })
 }
