@@ -387,7 +387,7 @@ func (s *State) browserView(c *ui.Context) {
 					}
 					entry := catalogEntry(s.Page)
 					siblings, siblingIdx := siblingModuleEntries(entry)
-					ui.Row(c).FillWidth().Height(44).Shrink(0).Padding(0, 24).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).FillWidth().MinHeight(44).Shrink(0).Padding(6, 24).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 						c.Key("browser-return")
 						mila.Button(c, galleryText(c.Locale(), "shellBack"), mila.ButtonOptions{Icon: icons.ArrowLeft(), Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
 						if len(siblings) > 0 {

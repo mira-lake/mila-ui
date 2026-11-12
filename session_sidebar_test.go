@@ -1,6 +1,7 @@
 package mila_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -111,5 +112,89 @@ func TestSessionSidebarSelectionScopesOverflowAndCleanEmptyProject(t *testing.T)
 	}
 	if lastAction != "rename:s3" {
 		t.Fatalf("unexpected menu action: %q", lastAction)
+	}
+}
+
+func TestSessionSidebarRevealsTemporaryNestedPaths(t *testing.T) {
+	for _, mode := range []string{"query", "active", "unread", "selected"} {
+		t.Run(mode, func(t *testing.T) {
+			projects := []mila.SessionProject{{ID: "p", Name: "Project", Sessions: []mila.SessionItem{
+				{ID: "parent", Title: "Parent", Children: []mila.SessionItem{
+					{ID: "middle", Title: "Middle", Children: []mila.SessionItem{
+						{ID: "child", Title: "Needle", Tone: mila.SessionRunning, Unread: true},
+					}},
+				}},
+			}}}
+			scope, query, selected := mila.ScopeAll, "", ""
+			switch mode {
+			case "query":
+				query = "needle"
+			case "active":
+				scope = mila.ScopeActive
+			case "unread":
+				scope = mila.ScopeUnread
+			case "selected":
+				selected = "child"
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(false))
+				mila.SessionSidebar(c, projects, mila.SessionSidebarOptions{Scope: &scope, SearchQuery: &query, SelectedID: selected}).Width(340).Height(850)
+			}, 380, 900)
+			if !tt.HasText("Needle") {
+				t.Fatal("matching or selected descendant remained hidden")
+			}
+			parent := &projects[0].Sessions[0]
+			if parent.Expanded || parent.Children[0].Expanded || projects[0].Expanded {
+				t.Fatal("temporary reveal overwrote the host's folds")
+			}
+			scope, query, selected = mila.ScopeAll, "", ""
+			tt.Frame()
+			tt.Frame()
+			if tt.HasText("Needle") {
+				t.Fatal("temporary path remained visible after clearing its cause")
+			}
+			projects[0].Expanded = true
+			parent.Expanded = true
+			parent.Children[0].Expanded = true
+			tt.Frame()
+			if !tt.HasText("Needle") {
+				t.Fatal("host disclosure no longer opens the subtree")
+			}
+		})
+	}
+}
+
+func TestSessionSidebarPartialSnapshotsKeepHostLoadAction(t *testing.T) {
+	for _, loaded := range []int{0, 1, 5, 6} {
+		t.Run(fmt.Sprint(loaded), func(t *testing.T) {
+			projects := []mila.SessionProject{{ID: "p", Name: "Project", Expanded: true, TotalCount: 20}}
+			for i := 0; i < loaded; i++ {
+				projects[0].Sessions = append(projects[0].Sessions, mila.SessionItem{ID: fmt.Sprint(i), Title: fmt.Sprintf("Session %d", i)})
+			}
+			calls := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(mila.Theme(false))
+				mila.SessionSidebar(c, projects, mila.SessionSidebarOptions{OnShowAll: func(id string) {
+					if id != "p" {
+						t.Fatalf("load requested for %q", id)
+					}
+					calls++
+				}}).Width(340).Height(850)
+			}, 380, 900)
+			for i := 0; i < 2; i++ {
+				if err := tt.Click("全部会话 · 20 · Project"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			if calls != 2 || !projects[0].ShowAll {
+				t.Fatalf("load intent lost: calls=%d", calls)
+			}
+			projects[0].TotalCount = loaded
+			tt.Frame()
+			if tt.HasText(fmt.Sprintf("全部会话 · %d", loaded)) {
+				t.Fatal("load action survived a complete snapshot")
+			}
+		})
 	}
 }

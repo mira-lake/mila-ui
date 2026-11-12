@@ -200,3 +200,39 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		t.Fatal("overview lost the retained group filter or original example state")
 	}
 }
+
+func TestBrowserDetailToolbarFitsNarrowWindows(t *testing.T) {
+	for _, width := range []int{320, 390} {
+		for _, language := range []string{"zh-Hans", "en"} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%d/%s/%t", width, language, dark), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly, s.Dark = true, dark
+					s.RestoreBrowserLocation("#components/Sidebar-02")
+					tt := ui.NewTester(s.View, width, 844)
+					tt.SetLocale(language)
+					for _, label := range []string{
+						galleryText(language, "shellBack"),
+						galleryText(language, "moduleViewAll", map[string]any{"count": 6}),
+						galleryText(language, "siblingPrev"), galleryText(language, "siblingNext"),
+						galleryText(language, "shellContents"),
+					} {
+						button, ok := tt.AccessByRole(ui.RoleButton, label)
+						if !ok {
+							t.Fatalf("toolbar action missing: %s", label)
+						}
+						r := button.Bounds
+						if r.X < 0 || r.X+r.W > float32(width)+.1 || r.Y < 0 || r.Y+r.H > 844 {
+							t.Fatalf("toolbar action %q outside window: %v", label, r)
+						}
+					}
+					mustClick(t, tt, galleryText(language, "shellContents"))
+					if !s.Browser.InfoOpen {
+						t.Fatal("contents action did not open drawer")
+					}
+				})
+			}
+		}
+	}
+}

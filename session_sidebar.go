@@ -554,10 +554,6 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 						}
 					}
 
-					if len(matched) == 0 {
-						return
-					}
-
 					// Determine visible window (top VisibleLimit unless ShowAll or filtered).
 					visibleIndices := matched
 					hiddenCount := 0
@@ -579,10 +575,9 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								break
 							}
 						}
-						hiddenCount = totalCount - len(visibleIndices)
-						if hiddenCount < 1 {
-							hiddenCount = len(matched) - len(visibleIndices)
-						}
+					}
+					if !filtered {
+						hiddenCount = max(len(matched)-len(visibleIndices), p.TotalCount-countProjectSessions(p.Sessions))
 					}
 
 					c.Key("sessions")
@@ -597,6 +592,18 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							var open *bool
 							if len(item.Children) > 0 {
 								open = &item.Expanded
+								// Reveal matching/selected descendants without overwriting the
+								// host's disclosure preference when the temporary path ends.
+								forceOpen := sessionSubtreeContains(item.Children, o.SelectedID)
+								if filtered {
+									for ci := range item.Children {
+										forceOpen = forceOpen || sessionMatchesFilter(item.Children[ci], scope, query)
+									}
+								}
+								if forceOpen {
+									visible := true
+									open = &visible
+								}
 							}
 							c.Key(item.ID)
 							part := tree.Item(open)
