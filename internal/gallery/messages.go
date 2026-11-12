@@ -30,7 +30,7 @@ func galleryText(language, key string, args ...map[string]any) string {
 
 var navigationMessageKeys = map[string]string{
 	"视觉标准":         "navVisualStandards",
-	"主题与尺度":        "navThemeAndScales",
+	"设计基础":         "navDesignFoundations",
 	"上下文窗口":        "navContextWindow",
 	"读数标准":         "navReadingStandards",
 	"信息面板":         "navExpandableCard",

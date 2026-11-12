@@ -16,7 +16,7 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	seen := map[string]bool{}
 	for _, group := range browserGroups {
 		for _, entry := range browserMatches("", group) {
-			if seen[entry.ID] || (entry.Legacy && entry.Code != "Legacy-001" && group != pendingGroup) {
+			if seen[entry.ID] || (entry.Legacy && group != pendingGroup) {
 				t.Fatalf("duplicate or misplaced entry: %s", entry.ID)
 			}
 			seen[entry.ID] = true
@@ -25,9 +25,9 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	if len(seen) != PageCount() {
 		t.Fatal("navigation lost an existing example")
 	}
-	foundation, ok := LookupCatalogCode("Legacy-001")
-	if !ok || foundation.Index != 0 || foundation.ID != "foundation" || !foundation.Legacy || navigationGroup(foundation) != "视觉标准" || foundation.NavigationModule != "主题与尺度" {
-		t.Fatal("visual standards changed the retained foundation identity or lost its new home")
+	foundation, ok := LookupCatalogCode("DesignFoundation-01")
+	if !ok || foundation.Index != 0 || foundation.ID != "foundation" || foundation.Legacy || navigationGroup(foundation) != "视觉标准" || foundation.NavigationModule != "设计基础" {
+		t.Fatal("design foundations lost its current identity or visual-standards home")
 	}
 	entries := browserMatches("侧边栏", "基础控件")
 	if len(entries) != 6 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[2].ID != "navigation-nested" || entries[5].ID != "navigation-scroll" {

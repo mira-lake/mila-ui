@@ -307,44 +307,14 @@ func (s *State) componentBody(c *ui.Context, viewportWidth, pad float32, narrow 
 }
 
 func (s *State) foundation(c *ui.Context) {
-	t := c.Theme()
-	p := mila.Colors(s.Dark)
-	ui.Column(c).Gap(8).Children(func() {
-		text(c, "FOUNDATION / 01", 12, p.Brand)
-		ui.Text(c, "安静的底色，清楚的操作。").FontSize(mila.FontTitle).FontWeight(600)
-		text(c, "共用主题与尺度，让下一块配件自然接上。", 14, p.Secondary)
-	})
-	section(c, "颜色有各自的职责", "暖中性色组织内容；clay承载品牌，blue标记交互。", func() {
-		mila.ActionGroup(c).Gap(20).Children(func() {
-			for _, x := range []struct {
-				name string
-				col  ui.Color
-			}{{"品牌 · clay", p.Brand}, {"交互 · blue", t.Accent}, {"危险", t.Danger}, {"成功", t.Success}, {"提示", t.Warning}} {
-				ui.Column(c).Gap(8).Children(func() { ui.Box(c).Size(44, 24).Radius(6).Background(x.col); text(c, x.name, 12, p.Secondary) })
-			}
+	width, _ := c.Size()
+	for _, section := range s.designFoundationSections() {
+		c.Key(section.ID)
+		ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
+			ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+			section.Body(c, width)
 		})
-	})
-	section(c, "文字与空间", "采用系统字体与CJK回退；数值均为MyGo DIP。", func() {
-		ui.Text(c, "标题 / 清楚表达当前任务").FontSize(mila.FontTitle).FontWeight(600)
-		ui.Text(c, "区块 / 让相关内容靠近").FontSize(mila.FontSection).FontWeight(600)
-		text(c, "正文 14 · 主要说明与长中文内容", 14, t.Text)
-		text(c, "辅助 · 标签、说明与次要信息", 14, p.Secondary)
-		text(c, "元信息 12 · 来源与版本", 12, p.Tertiary)
-		text(c, "不可用文字 · 与控件禁用状态配合", 12, p.Muted)
-		text(c, "间距 4 / 6 / 12 / 24 / 32     圆角 6 / 12", 12, p.Secondary)
-	})
-	section(c, "实际控件尺度", "紧凑用于密集指针界面，标准用于普通操作，触屏选择44。", func() {
-		mila.ActionGroup(c).Children(func() {
-			for _, x := range []struct {
-				size mila.Size
-				name string
-			}{{mila.Small, "紧凑 · 28"}, {mila.Medium, "标准 · 36"}, {mila.Large, "触屏 · 44"}} {
-				action(c, x.name, x.name, mila.ButtonStyle{Size: x.size}, func() { s.Last = x.name })
-			}
-		})
-		text(c, "本地示例："+s.Last, 12, p.Tertiary)
-		code(c, "c.SetTheme(mila.Theme(dark))\n// c.Theme().Space(3) = 12 DIP\n// mila.FontBody / mila.IconDefault")
-	})
+	}
 }
 func (s *State) buttons(c *ui.Context) {
 	p := mila.Colors(s.Dark)

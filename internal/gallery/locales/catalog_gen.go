@@ -10450,12 +10450,12 @@ func (msgs Messages) NavVisualStandards() string {
 	return Catalog.Format(msgs.locale, "navVisualStandards", nil)
 }
 
-// NavThemeAndScales returns a localized message.
-func NavThemeAndScales() string { return In(i18n.Locale()).NavThemeAndScales() }
+// NavDesignFoundations returns a localized message.
+func NavDesignFoundations() string { return In(i18n.Locale()).NavDesignFoundations() }
 
-// NavThemeAndScales returns a localized message.
-func (msgs Messages) NavThemeAndScales() string {
-	return Catalog.Format(msgs.locale, "navThemeAndScales", nil)
+// NavDesignFoundations returns a localized message.
+func (msgs Messages) NavDesignFoundations() string {
+	return Catalog.Format(msgs.locale, "navDesignFoundations", nil)
 }
 
 // NavReadingStandards returns a localized message.
@@ -10600,4 +10600,148 @@ func ContextPercentContract() string { return In(i18n.Locale()).ContextPercentCo
 // ContextPercentContract returns a localized message.
 func (msgs Messages) ContextPercentContract() string {
 	return Catalog.Format(msgs.locale, "contextPercentContract", nil)
+}
+
+// FoundationColors returns a localized message.
+func FoundationColors() string { return In(i18n.Locale()).FoundationColors() }
+
+// FoundationColors returns a localized message.
+func (msgs Messages) FoundationColors() string {
+	return Catalog.Format(msgs.locale, "foundationColors", nil)
+}
+
+// FoundationTypography returns a localized message.
+func FoundationTypography() string { return In(i18n.Locale()).FoundationTypography() }
+
+// FoundationTypography returns a localized message.
+func (msgs Messages) FoundationTypography() string {
+	return Catalog.Format(msgs.locale, "foundationTypography", nil)
+}
+
+// FoundationSizes returns a localized message.
+func FoundationSizes() string { return In(i18n.Locale()).FoundationSizes() }
+
+// FoundationSizes returns a localized message.
+func (msgs Messages) FoundationSizes() string {
+	return Catalog.Format(msgs.locale, "foundationSizes", nil)
+}
+
+// FoundationBrand returns a localized message.
+func FoundationBrand() string { return In(i18n.Locale()).FoundationBrand() }
+
+// FoundationBrand returns a localized message.
+func (msgs Messages) FoundationBrand() string {
+	return Catalog.Format(msgs.locale, "foundationBrand", nil)
+}
+
+// FoundationAccent returns a localized message.
+func FoundationAccent() string { return In(i18n.Locale()).FoundationAccent() }
+
+// FoundationAccent returns a localized message.
+func (msgs Messages) FoundationAccent() string {
+	return Catalog.Format(msgs.locale, "foundationAccent", nil)
+}
+
+// FoundationDanger returns a localized message.
+func FoundationDanger() string { return In(i18n.Locale()).FoundationDanger() }
+
+// FoundationDanger returns a localized message.
+func (msgs Messages) FoundationDanger() string {
+	return Catalog.Format(msgs.locale, "foundationDanger", nil)
+}
+
+// FoundationSuccess returns a localized message.
+func FoundationSuccess() string { return In(i18n.Locale()).FoundationSuccess() }
+
+// FoundationSuccess returns a localized message.
+func (msgs Messages) FoundationSuccess() string {
+	return Catalog.Format(msgs.locale, "foundationSuccess", nil)
+}
+
+// FoundationWarning returns a localized message.
+func FoundationWarning() string { return In(i18n.Locale()).FoundationWarning() }
+
+// FoundationWarning returns a localized message.
+func (msgs Messages) FoundationWarning() string {
+	return Catalog.Format(msgs.locale, "foundationWarning", nil)
+}
+
+// FoundationTitleSample returns a localized message.
+func FoundationTitleSample() string { return In(i18n.Locale()).FoundationTitleSample() }
+
+// FoundationTitleSample returns a localized message.
+func (msgs Messages) FoundationTitleSample() string {
+	return Catalog.Format(msgs.locale, "foundationTitleSample", nil)
+}
+
+// FoundationSectionSample returns a localized message.
+func FoundationSectionSample() string { return In(i18n.Locale()).FoundationSectionSample() }
+
+// FoundationSectionSample returns a localized message.
+func (msgs Messages) FoundationSectionSample() string {
+	return Catalog.Format(msgs.locale, "foundationSectionSample", nil)
+}
+
+// FoundationBodySample returns a localized message.
+func FoundationBodySample() string { return In(i18n.Locale()).FoundationBodySample() }
+
+// FoundationBodySample returns a localized message.
+func (msgs Messages) FoundationBodySample() string {
+	return Catalog.Format(msgs.locale, "foundationBodySample", nil)
+}
+
+// FoundationSecondarySample returns a localized message.
+func FoundationSecondarySample() string { return In(i18n.Locale()).FoundationSecondarySample() }
+
+// FoundationSecondarySample returns a localized message.
+func (msgs Messages) FoundationSecondarySample() string {
+	return Catalog.Format(msgs.locale, "foundationSecondarySample", nil)
+}
+
+// FoundationMetadataSample returns a localized message.
+func FoundationMetadataSample() string { return In(i18n.Locale()).FoundationMetadataSample() }
+
+// FoundationMetadataSample returns a localized message.
+func (msgs Messages) FoundationMetadataSample() string {
+	return Catalog.Format(msgs.locale, "foundationMetadataSample", nil)
+}
+
+// FoundationDisabledSample returns a localized message.
+func FoundationDisabledSample() string { return In(i18n.Locale()).FoundationDisabledSample() }
+
+// FoundationDisabledSample returns a localized message.
+func (msgs Messages) FoundationDisabledSample() string {
+	return Catalog.Format(msgs.locale, "foundationDisabledSample", nil)
+}
+
+// FoundationSpacingSample returns a localized message.
+func FoundationSpacingSample() string { return In(i18n.Locale()).FoundationSpacingSample() }
+
+// FoundationSpacingSample returns a localized message.
+func (msgs Messages) FoundationSpacingSample() string {
+	return Catalog.Format(msgs.locale, "foundationSpacingSample", nil)
+}
+
+// FoundationSmall returns a localized message.
+func FoundationSmall() string { return In(i18n.Locale()).FoundationSmall() }
+
+// FoundationSmall returns a localized message.
+func (msgs Messages) FoundationSmall() string {
+	return Catalog.Format(msgs.locale, "foundationSmall", nil)
+}
+
+// FoundationMedium returns a localized message.
+func FoundationMedium() string { return In(i18n.Locale()).FoundationMedium() }
+
+// FoundationMedium returns a localized message.
+func (msgs Messages) FoundationMedium() string {
+	return Catalog.Format(msgs.locale, "foundationMedium", nil)
+}
+
+// FoundationLarge returns a localized message.
+func FoundationLarge() string { return In(i18n.Locale()).FoundationLarge() }
+
+// FoundationLarge returns a localized message.
+func (msgs Messages) FoundationLarge() string {
+	return Catalog.Format(msgs.locale, "foundationLarge", nil)
 }

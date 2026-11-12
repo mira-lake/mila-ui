@@ -75,7 +75,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 func TestVisualStandardsNativeLayouts(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		for _, dark := range []bool{false, true} {
-			for _, route := range []string{"#components/ContextPercent-01", "#components/module/reading-standards", "#components/module/theme-and-scales", "#components/Legacy-001"} {
+			for _, route := range []string{"#components/ContextPercent-01", "#components/module/reading-standards", "#components/module/design-foundations", "#components/DesignFoundation-01"} {
 				s := New()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation(route)

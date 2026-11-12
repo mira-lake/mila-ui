@@ -43,7 +43,7 @@ const pendingGroup = "待整理"
 var browserGroups = []string{"视觉标准", "基础控件", "专业组件", "场景组合", "完整页面", pendingGroup}
 
 var navigationModules = map[string][]string{
-	"视觉标准": {"主题与尺度", "读数标准"},
+	"视觉标准": {"设计基础", "读数标准"},
 	"基础控件": {"按钮", "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入", "复选框", "单选卡片", "开关", "选择器", "滑块", "选择控件", "菜单", "菜单栏", "链接", "面包屑", "标签页", "步骤条", "侧边栏", "导航", "排版", "标签", "徽标", "用量条", "数据展示", "状态与反馈", "通知提醒", "弹层", "信息面板", "布局与容器"},
 	"专业组件": {"Markdown 阅读器", "代码展示", "代码编辑器", "终端", "日期与时间", "数据图表"},
 	"场景组合": {"复选组合", "设置开关", "外观设置", "表单与设置", "项目与会话导航", "消息与过程", "会话输入区", "问答与审批", "任务与计划", "文件与 Git", "模型与资源管理", "上下文与用量", "上下文窗口", "工作台外壳"},
@@ -305,6 +305,10 @@ func browserModuleSlug(modKey string) string {
 func lookupBrowserModule(value string) (string, bool) {
 	prepareCatalogSearch()
 	value = strings.TrimSpace(value)
+	switch strings.ToLower(value) {
+	case "theme-and-scales", "theme and scales", "主题与尺度", "视觉标准/主题与尺度":
+		value = "design-foundations"
+	}
 	if value == "" {
 		return "", false
 	}
