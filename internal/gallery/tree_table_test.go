@@ -83,6 +83,8 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 	mustClick(t, tt, "Legacy services")
 	tt.Key(0, ui.KeyRight)
 	if d.Pending.Token == 0 {
+		tt.Scroll(180, 420, 0, 100)
+		tt.Advance(time.Second)
 		mustClick(t, tt, "读取子项")
 	}
 	first := d.Pending
