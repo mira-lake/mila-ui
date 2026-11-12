@@ -250,5 +250,16 @@
   "windowFailed": "Compaction failed",
   "windowCancelled": "Compaction cancelled",
   "windowMismatch": "Categories do not match the total; the grid shows total usage.",
-  "windowOver": "Usage exceeds the context window; the grid shows window capacity."
+  "windowOver": "Usage exceeds the context window; the grid shows window capacity.",
+  "sessionIdle": "Idle, round finished or interrupted",
+  "sessionRunning": "Running",
+  "sessionWaiting": "A question or approval needs attention; execution may continue",
+  "sessionInterrupting": "Interruption pending confirmation",
+  "sessionAgents": "Main session idle; known subtasks are running",
+  "sessionUnread": "Idle with unread replies",
+  "sessionReleased": "Confirmed released or not started",
+  "sessionError": "Known execution error",
+  "sessionUnknown": "Connection or execution awaiting confirmation",
+  "sessionProgramUnread": "{program} · Unread replies",
+  "sessionWithUnread": "{status} · Unread replies"
 }

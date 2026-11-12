@@ -10745,3 +10745,171 @@ func FoundationLarge() string { return In(i18n.Locale()).FoundationLarge() }
 func (msgs Messages) FoundationLarge() string {
 	return Catalog.Format(msgs.locale, "foundationLarge", nil)
 }
+
+// NavSessionStatus returns a localized message.
+func NavSessionStatus() string { return In(i18n.Locale()).NavSessionStatus() }
+
+// NavSessionStatus returns a localized message.
+func (msgs Messages) NavSessionStatus() string {
+	return Catalog.Format(msgs.locale, "navSessionStatus", nil)
+}
+
+// SessionStandardName returns a localized message.
+func SessionStandardName() string { return In(i18n.Locale()).SessionStandardName() }
+
+// SessionStandardName returns a localized message.
+func (msgs Messages) SessionStandardName() string {
+	return Catalog.Format(msgs.locale, "sessionStandardName", nil)
+}
+
+// SessionStandardDescription returns a localized message.
+func SessionStandardDescription() string { return In(i18n.Locale()).SessionStandardDescription() }
+
+// SessionStandardDescription returns a localized message.
+func (msgs Messages) SessionStandardDescription() string {
+	return Catalog.Format(msgs.locale, "sessionStandardDescription", nil)
+}
+
+// SessionStandardExample returns a localized message.
+func SessionStandardExample() string { return In(i18n.Locale()).SessionStandardExample() }
+
+// SessionStandardExample returns a localized message.
+func (msgs Messages) SessionStandardExample() string {
+	return Catalog.Format(msgs.locale, "sessionStandardExample", nil)
+}
+
+// SessionStandardSample returns a localized message.
+func SessionStandardSample() string { return In(i18n.Locale()).SessionStandardSample() }
+
+// SessionStandardSample returns a localized message.
+func (msgs Messages) SessionStandardSample() string {
+	return Catalog.Format(msgs.locale, "sessionStandardSample", nil)
+}
+
+// SessionStandardState returns a localized message.
+func SessionStandardState() string { return In(i18n.Locale()).SessionStandardState() }
+
+// SessionStandardState returns a localized message.
+func (msgs Messages) SessionStandardState() string {
+	return Catalog.Format(msgs.locale, "sessionStandardState", nil)
+}
+
+// SessionStandardUnread returns a localized message.
+func SessionStandardUnread() string { return In(i18n.Locale()).SessionStandardUnread() }
+
+// SessionStandardUnread returns a localized message.
+func (msgs Messages) SessionStandardUnread() string {
+	return Catalog.Format(msgs.locale, "sessionStandardUnread", nil)
+}
+
+// SessionStandardReduced returns a localized message.
+func SessionStandardReduced() string { return In(i18n.Locale()).SessionStandardReduced() }
+
+// SessionStandardReduced returns a localized message.
+func (msgs Messages) SessionStandardReduced() string {
+	return Catalog.Format(msgs.locale, "sessionStandardReduced", nil)
+}
+
+// SessionStandardReadRule returns a localized message.
+func SessionStandardReadRule() string { return In(i18n.Locale()).SessionStandardReadRule() }
+
+// SessionStandardReadRule returns a localized message.
+func (msgs Messages) SessionStandardReadRule() string {
+	return Catalog.Format(msgs.locale, "sessionStandardReadRule", nil)
+}
+
+// SessionStandardStates returns a localized message.
+func SessionStandardStates() string { return In(i18n.Locale()).SessionStandardStates() }
+
+// SessionStandardStates returns a localized message.
+func (msgs Messages) SessionStandardStates() string {
+	return Catalog.Format(msgs.locale, "sessionStandardStates", nil)
+}
+
+// SessionStandardContractTitle returns a localized message.
+func SessionStandardContractTitle() string { return In(i18n.Locale()).SessionStandardContractTitle() }
+
+// SessionStandardContractTitle returns a localized message.
+func (msgs Messages) SessionStandardContractTitle() string {
+	return Catalog.Format(msgs.locale, "sessionStandardContractTitle", nil)
+}
+
+// SessionStandardContract returns a localized message.
+func SessionStandardContract() string { return In(i18n.Locale()).SessionStandardContract() }
+
+// SessionStandardContract returns a localized message.
+func (msgs Messages) SessionStandardContract() string {
+	return Catalog.Format(msgs.locale, "sessionStandardContract", nil)
+}
+
+// SessionStandardrunning returns a localized message.
+func SessionStandardrunning() string { return In(i18n.Locale()).SessionStandardrunning() }
+
+// SessionStandardrunning returns a localized message.
+func (msgs Messages) SessionStandardrunning() string {
+	return Catalog.Format(msgs.locale, "sessionStandardrunning", nil)
+}
+
+// SessionStandardwaiting returns a localized message.
+func SessionStandardwaiting() string { return In(i18n.Locale()).SessionStandardwaiting() }
+
+// SessionStandardwaiting returns a localized message.
+func (msgs Messages) SessionStandardwaiting() string {
+	return Catalog.Format(msgs.locale, "sessionStandardwaiting", nil)
+}
+
+// SessionStandardinterrupting returns a localized message.
+func SessionStandardinterrupting() string { return In(i18n.Locale()).SessionStandardinterrupting() }
+
+// SessionStandardinterrupting returns a localized message.
+func (msgs Messages) SessionStandardinterrupting() string {
+	return Catalog.Format(msgs.locale, "sessionStandardinterrupting", nil)
+}
+
+// SessionStandardagents returns a localized message.
+func SessionStandardagents() string { return In(i18n.Locale()).SessionStandardagents() }
+
+// SessionStandardagents returns a localized message.
+func (msgs Messages) SessionStandardagents() string {
+	return Catalog.Format(msgs.locale, "sessionStandardagents", nil)
+}
+
+// SessionStandardunread returns a localized message.
+func SessionStandardunread() string { return In(i18n.Locale()).SessionStandardunread() }
+
+// SessionStandardunread returns a localized message.
+func (msgs Messages) SessionStandardunread() string {
+	return Catalog.Format(msgs.locale, "sessionStandardunread", nil)
+}
+
+// SessionStandardidle returns a localized message.
+func SessionStandardidle() string { return In(i18n.Locale()).SessionStandardidle() }
+
+// SessionStandardidle returns a localized message.
+func (msgs Messages) SessionStandardidle() string {
+	return Catalog.Format(msgs.locale, "sessionStandardidle", nil)
+}
+
+// SessionStandardoffline returns a localized message.
+func SessionStandardoffline() string { return In(i18n.Locale()).SessionStandardoffline() }
+
+// SessionStandardoffline returns a localized message.
+func (msgs Messages) SessionStandardoffline() string {
+	return Catalog.Format(msgs.locale, "sessionStandardoffline", nil)
+}
+
+// SessionStandarderror returns a localized message.
+func SessionStandarderror() string { return In(i18n.Locale()).SessionStandarderror() }
+
+// SessionStandarderror returns a localized message.
+func (msgs Messages) SessionStandarderror() string {
+	return Catalog.Format(msgs.locale, "sessionStandarderror", nil)
+}
+
+// SessionStandardunknown returns a localized message.
+func SessionStandardunknown() string { return In(i18n.Locale()).SessionStandardunknown() }
+
+// SessionStandardunknown returns a localized message.
+func (msgs Messages) SessionStandardunknown() string {
+	return Catalog.Format(msgs.locale, "sessionStandardunknown", nil)
+}

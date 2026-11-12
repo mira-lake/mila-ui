@@ -3,6 +3,8 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/session-status.md": `mila.SessionProgramTag(c, program, unread)
+mila.SessionStatusDot(c, mila.SessionStatusOptions{Tone: tone, Unread: unread})`,
 	"docs/context-percent.md": `mila.ContextPercent(c, snapshot)
 tone := mila.ContextPercentColor(c, snapshot)`,
 	"docs/context-window.md":  `mila.ContextWindow(c, model.Snapshot, mila.ContextWindowOptions{Usage: mila.ContextUsageOptions{Expanded: &model.Open}, Compaction: model.Compaction, OnCompact: model.RequestCompact})`,

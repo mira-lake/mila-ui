@@ -290,4 +290,5 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ContextWindow-01", "Detailed Context Window", contextWindowCatalogEntry(0)),
 	catalogIdentity("ContextWindow-02", "Context Compaction", contextWindowCatalogEntry(1)),
 	catalogIdentity("ContextPercent-01", "Context Percent", contextPercentCatalogEntry()),
+	catalogIdentity("SessionStatus-01", "Session Status", sessionStatusCatalogEntry()),
 }

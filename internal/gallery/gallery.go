@@ -9,6 +9,7 @@ import (
 
 // State holds only this window's local demonstration state.
 type State struct {
+	SessionStatuses sessionStatusFamily
 	ContextPercents contextPercentFamily
 	ContextWindows  contextWindowFamily
 	UsageMeters     usageFamily
