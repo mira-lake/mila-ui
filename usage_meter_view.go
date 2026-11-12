@@ -103,10 +103,17 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 	// plane, including when native width transitions change their own boxes.
 	root.Draw(func(_ *ui.Painter, r ui.Rect) { rail, needsLeadingGap = r, false })
 	var parts []ui.Element
+	surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
 	root.Children(func() {
 		end := 0.0
 		for i, item := range items {
 			end += item.value
+			if item.key.kind == 3 && end < denominator {
+				// Anchor a known reserve at the end even when the remaining
+				// budget is unknown. The unclaimed gap is not called available.
+				c.Key("unclaimed-budget")
+				ui.Box(c).WidthPercent(float32((denominator - end) / denominator * 100)).Shrink(0).AccessHidden(true)
+			}
 			c.Key(item.key)
 			chosen := s.hasPinned && s.pinned == item.key
 			cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(geometry.Height).MinWidth(0).Shrink(0).Padding(0).
@@ -120,6 +127,9 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 				*focused = i
 			}
 			amount, rest, color := item.value, math.Max(0, denominator-end), item.color
+			if item.key.kind == 3 {
+				rest = 0
+			}
 			cell.Draw(func(p *ui.Painter, r ui.Rect) {
 				if amount <= 0 || r.W <= 0 {
 					return
@@ -144,7 +154,12 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 				needsLeadingGap = rest > 0 && right == 0
 				y0 := float32(math.Round(float64(rail.Y * scale)))
 				y1 := float32(math.Round(float64((rail.Y + rail.H) * scale)))
-				p.Fill(ui.Rect{X: (x0 + left) / scale, Y: y0 / scale, W: (width - left - right) / scale, H: (y1 - y0) / scale}, color, 0)
+				box := ui.Rect{X: (x0 + left) / scale, Y: y0 / scale, W: (width - left - right) / scale, H: (y1 - y0) / scale}
+				if item.key.kind == 3 {
+					usageReservePaint(p, box, color, surface, 0)
+				} else {
+					p.Fill(box, color, 0)
+				}
 			})
 			parts = append(parts, cell)
 		}
@@ -154,6 +169,21 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Fill(ui.Rect{X: r.X + r.W*share - 1, Y: r.Y, W: 2, H: r.H}, ink, 0) })
 	}
 	return root, parts
+}
+
+// Reserved capacity is distinct from both consumed content and available space.
+func usageReservePaint(p *ui.Painter, r ui.Rect, ink, surface ui.Color, radius float32) {
+	p.Fill(r, ink.Mix(surface, .88), radius)
+	p.Stroke(r, ink.Alpha(.45), radius, 1/p.Scale())
+	left, right, top, bottom := r.X+1, r.X+r.W-1, r.Y+1, r.Y+r.H-1
+	height := bottom - top
+	for x := left - height; height > 0 && x < right; x += 5 {
+		from, to := max(0, left-x), min(height, right-x)
+		if to > from {
+			points := [2][2]float32{{x + from, bottom - from}, {x + to, bottom - to}}
+			p.StrokePolyline(points[:], .7, ink.Alpha(.55))
+		}
+	}
 }
 
 func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterOptions, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element) {

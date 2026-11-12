@@ -58,12 +58,28 @@ func usageOptions(index int, d *usageDemo, locale string) mila.UsageMeterOptions
 	return o
 }
 
-var contextDemoColorSlots = []int{2, 0, 3, 1, 4}
+// These assignments belong to the context demos, not to the public component.
+func contextDemoColorSlot(id string) int {
+	switch id {
+	case "instructions", "system":
+		return 1
+	case "messages":
+		return 2
+	case "files":
+		return 3
+	case "skills":
+		return 4
+	case "summary":
+		return 5
+	default:
+		return 0
+	}
+}
 
 func usageContext(d *usageDemo, locale string) mila.ContextSnapshot {
 	values := []float64{43900, 15600, 14000, 3500, 400}
 	ids := []string{"tools", "instructions", "messages", "skills", "files"}
-	names := []string{"SystemTools", "SystemInstructions", "Messages", "Skills", "Files"}
+	names := []string{"Tools", "System", "Messages", "Skills", "Files"}
 	if d.Added {
 		values[2] += 40000
 	}
@@ -76,7 +92,7 @@ func usageContext(d *usageDemo, locale string) mila.ContextSnapshot {
 		if d.Estimates {
 			quality = "≈"
 		}
-		categories = append(categories, mila.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: mila.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: quality}, Color: mila.UsageColor(contextDemoColorSlots[i])})
+		categories = append(categories, mila.ContextCategory{ID: ids[i], Name: windowCopy(locale, names[i]), Value: mila.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: quality}, Color: mila.UsageColor(contextDemoColorSlot(ids[i]))})
 	}
 	used := 77400.0
 	if d.Added {
@@ -126,8 +142,8 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 			var b strings.Builder
 			b.WriteString("// Keep model.Expanded=true and model.FilesOpen=false on the original object/window.\n")
 			fmt.Fprintf(&b, "buffer := mila.ContextAmount{Known: true, Amount: 33000, Text: \"33.0k\"}\nsnapshot := mila.ContextSnapshot{\n    Used: mila.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: mila.ContextAmount{Known: true, Amount: 786400, Text: \"786.4k\"},\n    Remaining: mila.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Detail: %q,\n    Categories: []mila.ContextCategory{\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text, v.Detail)
-			for i, cat := range v.Categories {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: mila.UsageColor(%d), Value: mila.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, contextDemoColorSlots[i], cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
+			for _, cat := range v.Categories {
+				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: mila.UsageColor(%d), Value: mila.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, contextDemoColorSlot(cat.ID), cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
 			}
 			b.WriteString("    },\n}\nmila.ContextUsagePanel(c, snapshot, mila.ContextUsageOptions{\n    Expanded: &model.Expanded, Buffer: &buffer, FilesExpanded: &model.FilesOpen,\n    Files: []mila.ContextUsageFile{\n")
 			for _, file := range o.Files {

@@ -71,6 +71,7 @@ type contextWindowLocal struct {
 	from, target           contextWindowMetrics
 	fromColors             [contextWindowCells]ui.Color
 	cells                  [contextWindowCells]contextWindowCell
+	grid                   contextWindowGeometry
 	progress               float32
 	active                 usageItemKey
 	hasActive              bool
@@ -189,9 +190,9 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				if active >= 0 {
 					label = items[active].label + " · " + contextUsageAmount(ContextAmount{Known: true, Amount: items[active].value})
 				}
-				ui.Text(c, label).FontSize(10).TextColor(c.Theme().TextMuted)
+				ui.Text(c, label).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
 				if contextWindowThreshold(o.Threshold) {
-					ui.Text(c, componentText(c, "windowThreshold", map[string]any{"percent": strings.TrimSuffix(fmt.Sprintf("%.1f", o.Threshold*100), ".0")})).FontSize(10).TextColor(c.Theme().TextMuted)
+					ui.Text(c, componentText(c, "windowThreshold", map[string]any{"percent": strings.TrimSuffix(fmt.Sprintf("%.1f", o.Threshold*100), ".0")})).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
 				}
 			})
 			if note != "" {
@@ -205,7 +206,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 						if label == "" {
 							label = componentText(c, "usageBuffer", nil)
 						}
-						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(10).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
 					}
 				})
 				if o.OnCompact != nil {

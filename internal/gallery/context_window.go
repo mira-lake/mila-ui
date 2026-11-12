@@ -81,7 +81,6 @@ func contextWindowSnapshot(d *contextWindowDemo, locale string) mila.ContextSnap
 	values := []float64{12000, 19000, 21200, 9200, summary, messages}
 	ids := []string{"system", "tools", "files", "skills", "summary", "messages"}
 	names := []string{"System", "Tools", "Files", "Skills", "Summary", "Messages"}
-	slots := []int{1, 0, 3, 4, 5, 2}
 	v := mila.ContextSnapshot{Used: mila.ContextAmount{Known: !d.Unknown, Amount: used}, Window: mila.ContextAmount{Known: true, Amount: 475000, Text: "475k"}, Remaining: mila.ContextAmount{Known: !d.Unknown, Amount: 475000 - used - 28000}, CategoriesComparable: true}
 	for i, id := range ids {
 		amount := values[i]
@@ -90,7 +89,7 @@ func contextWindowSnapshot(d *contextWindowDemo, locale string) mila.ContextSnap
 			amount -= 500
 			quality = "≈"
 		}
-		v.Categories = append(v.Categories, mila.ContextCategory{ID: id, Name: windowCopy(locale, names[i]), Value: mila.ContextAmount{Known: true, Amount: amount, Quality: quality}, Color: mila.UsageColor(slots[i])})
+		v.Categories = append(v.Categories, mila.ContextCategory{ID: id, Name: windowCopy(locale, names[i]), Value: mila.ContextAmount{Known: true, Amount: amount, Quality: quality}, Color: mila.UsageColor(contextDemoColorSlot(id))})
 	}
 	d.snapshotKey, d.snapshot, d.snapshotReady = key, v, true
 	return v

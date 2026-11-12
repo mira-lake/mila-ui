@@ -241,7 +241,13 @@ func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrack
 					bg.Opacity(0)
 				}
 				ui.Row(c).FillWidth().MinWidth(0).MinHeight(22).Gap(SpaceInline).AlignItems(ui.Center).ZIndex(1).Children(func() {
-					ui.Box(c).Size(7, 7).Radius(2).Background(row.color).Shrink(0)
+					mark := ui.Box(c).Size(7, 7).Radius(2).Shrink(0)
+					if row.key.kind == 3 {
+						surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
+						mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, row.color, surface, 2) })
+					} else {
+						mark.Background(row.color)
+					}
 					ui.Text(c, row.label).Grow(1).MinWidth(0).FontSize(FontCaption).TextColor(c.Theme().TextMuted)
 					contextUsageNumbers(c, row.value, row.percent)
 				})

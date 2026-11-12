@@ -35,10 +35,10 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		sum += cat.Value.Amount
 		parts = append(parts, usageTrackItem{key, cat.Name, cat.Value.Amount, color})
 	}
+	rows = append(rows, contextUsageRow{usageItemKey{kind: 1}, componentText(c, "usageFree", nil), v.Remaining, c.Theme().Border, contextUsagePercent(v.Remaining, v.Window)})
 	if o.Buffer != nil {
 		rows = append(rows, contextUsageRow{usageItemKey{kind: 3}, componentText(c, "usageBuffer", nil), *o.Buffer, c.Theme().TextMuted, contextUsagePercent(*o.Buffer, v.Window)})
 	}
-	rows = append(rows, contextUsageRow{usageItemKey{kind: 1}, componentText(c, "usageFree", nil), v.Remaining, c.Theme().Border, contextUsagePercent(v.Remaining, v.Window)})
 	if !v.Used.Known || !v.Window.Known || !usageValid(v.Used.Amount, v.Window.Amount) {
 		return rows, nil, componentText(c, "usageContextUnknown", nil)
 	}
@@ -70,5 +70,10 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		return rows, parts, note
 	}
 	parts = append(parts, usageTrackItem{usageItemKey{kind: 1}, componentText(c, "usageFree", nil), v.Remaining.Amount, c.Theme().Border})
+	if o.Buffer != nil {
+		// Complete budgets use the same used / available / reserved order as
+		// the expanded map. Partial budgets still never invent a free amount.
+		parts[len(parts)-2], parts[len(parts)-1] = parts[len(parts)-1], parts[len(parts)-2]
+	}
 	return rows, parts, note
 }

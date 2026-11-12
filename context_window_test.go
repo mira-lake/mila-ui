@@ -37,6 +37,59 @@ func windowTester(v *mila.ContextSnapshot, o *mila.ContextWindowOptions) *ui.Tes
 	}, 500, 900)
 }
 
+// Find the known-category cells in the actual first painted row, independently
+// of the component's sizing formula or the amount of unused edge space.
+func windowGridRow(t *testing.T, tt *ui.Tester, b ui.Rect, scale float32) []ui.Rect {
+	t.Helper()
+	img := tt.Image()
+	colored := func(x, y int) bool {
+		r, g, bl, _ := img.At(x, y).RGBA()
+		for i := 0; i < 6; i++ {
+			c := mila.UsageColor(i)
+			if uint8(r>>8) == c.R && uint8(g>>8) == c.G && uint8(bl>>8) == c.B {
+				return true
+			}
+		}
+		return false
+	}
+	left, top := -1, -1
+	for y := int(b.Y * scale); y < int((b.Y+b.H)*scale) && top < 0; y++ {
+		for x := int(b.X * scale); x < int((b.X+b.W)*scale); x++ {
+			if colored(x, y) {
+				left, top = x, y
+				break
+			}
+		}
+	}
+	if top < 0 {
+		t.Fatal("missing painted category cells")
+	}
+	right := left
+	for colored(right+1, top) {
+		right++
+	}
+	x, bottom := (left+right)/2, top
+	for colored(x, bottom+1) {
+		bottom++
+	}
+	y := (top + bottom) / 2
+	var cells []ui.Rect
+	for x := int(b.X * scale); x < int((b.X+b.W)*scale); x++ {
+		if !colored(x, y) {
+			continue
+		}
+		start := x
+		for colored(x+1, y) {
+			x++
+		}
+		cells = append(cells, ui.Rect{X: float32(start) / scale, Y: float32(top) / scale, W: float32(x-start+1) / scale, H: float32(bottom-top+1) / scale})
+	}
+	if len(cells) != 20 {
+		t.Fatalf("expected 20 painted cells, got %d", len(cells))
+	}
+	return cells
+}
+
 func TestContextWindowIntentFilesAndRetainedStatus(t *testing.T) {
 	v := windowSnapshot(false)
 	open, files, calls := true, false, 0
@@ -198,12 +251,13 @@ func TestContextWindowInspectionAndPaintLifecycle(t *testing.T) {
 		t.Fatal("missing native capacity metadata")
 	}
 	// Inspection never replaces the overall total.
-	tt.Move(meter.Bounds.X+5, meter.Bounds.Y+5)
+	cell := windowGridRow(t, tt, meter.Bounds, 1)[0]
+	tt.Move(cell.X+cell.W/2, cell.Y+cell.H/2)
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("318.4k") || !tt.HasText("System · 12.0k") {
 		t.Fatal("grid hover did not inspect its original category")
 	}
-	tt.ClickAt(meter.Bounds.X+5, meter.Bounds.Y+5)
+	tt.ClickAt(cell.X+cell.W/2, cell.Y+cell.H/2)
 	tt.Move(480, 880)
 	tt.Key(0, ui.KeyEscape)
 	if !open {
@@ -242,35 +296,37 @@ func TestContextWindowInspectionCrossesInternalGaps(t *testing.T) {
 		t.Fatal("missing grid")
 	}
 	b := m.Bounds
-	dx, dy := (b.W+2.5)/20, (b.H+2.5)/10
+	row := windowGridRow(t, tt, b, 1)
+	first := row[0]
+	dx, dy, gap := row[1].X-first.X, row[1].X-first.X, row[1].X-first.X-first.W
 	colors := func() (out [200][4]uint32) {
 		img := tt.Image()
 		for i := range out {
-			x := int(b.X + (float32(i%20)+.5)*dx - 1.25)
-			y := int(b.Y + (float32(i/20)+.5)*dy - 1.25)
+			x := int(first.X + float32(i%20)*dx + first.W/2)
+			y := int(first.Y + float32(i/20)*dy + first.H/2)
 			out[i][0], out[i][1], out[i][2], out[i][3] = img.At(x, y).RGBA()
 		}
 		return out
 	}
-	tt.Move(b.X+5.5*dx-1.25, b.Y+2.5*dy-1.25)
+	tt.Move(first.X+5*dx+first.W/2, first.Y+2*dy+first.H/2)
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("Messages · 257.0k") {
 		t.Fatal("missing initial category inspection")
 	}
 	want := colors()
 	for _, p := range [][2]float32{
-		{6*dx - 1.25, 2.5*dy - 1.25}, // Horizontal gap.
-		{6.5*dx - 1.25, 2.5*dy - 1.25},
-		{6.5*dx - 1.25, 3*dy - 1.25}, // Vertical gap.
-		{7*dx - 1.25, 3*dy - 1.25},   // Gap intersection.
-		{7.5*dx - 1.25, 3.5*dy - 1.25},
+		{6*dx - gap/2, 2*dy + first.H/2}, // Horizontal gap.
+		{6*dx + first.W/2, 2*dy + first.H/2},
+		{6*dx + first.W/2, 3*dy - gap/2}, // Vertical gap.
+		{7*dx - gap/2, 3*dy - gap/2},     // Gap intersection.
+		{7*dx + first.W/2, 3*dy + first.H/2},
 	} {
-		tt.Move(b.X+p[0], b.Y+p[1])
+		tt.Move(first.X+p[0], first.Y+p[1])
 		if !tt.HasText("Messages · 257.0k") || colors() != want {
 			t.Fatalf("category inspection flashed inside its own region at %v", p)
 		}
 	}
-	tt.Move(b.X+dx/2-1.25, b.Y+dy/2-1.25)
+	tt.Move(first.X+first.W/2, first.Y+first.H/2)
 	if !tt.HasText("System · 12.0k") || colors() == want {
 		t.Fatal("crossing a category boundary did not update inspection")
 	}
@@ -336,7 +392,7 @@ func TestContextWindowMixedSquaresSharePhysicalRowEdges(t *testing.T) {
 			}
 			b := meter.Bounds
 			img := tt.Image()
-			side := (b.W+2.5)/20 - 2.5
+			cells := windowGridRow(t, tt, b, scale)
 			colored := func(x, y int) bool {
 				r, g, bl, _ := img.At(x, y).RGBA()
 				for _, cat := range v.Categories {
@@ -348,10 +404,11 @@ func TestContextWindowMixedSquaresSharePhysicalRowEdges(t *testing.T) {
 				return false
 			}
 			rowTop, rowEnd := -1, -1
-			for col := 0; col < 20; col++ {
-				x := int((b.X + (float32(col)+.5)*(b.W+2.5)/20 - 1.25) * scale)
+			gap := float32(-1)
+			for col, cell := range cells {
+				x := int((cell.X + cell.W/2) * scale)
 				top, end := -1, -1
-				for y := int(b.Y*scale) - 2; y < int((b.Y+side)*scale)+2; y++ {
+				for y := int(b.Y*scale) - 2; y < int((cell.Y+cell.H)*scale)+2; y++ {
 					if colored(x, y) {
 						if top < 0 {
 							top = y
@@ -380,7 +437,47 @@ func TestContextWindowMixedSquaresSharePhysicalRowEdges(t *testing.T) {
 				} else if top != rowTop || end != rowEnd {
 					t.Fatalf("uneven physical row width%d scale%v col%d: %d..%d vs %d..%d", width, scale, col, top, end, rowTop, rowEnd)
 				}
+				if col > 0 {
+					previous := cells[col-1]
+					got := float32(math.Round(float64((cell.X - previous.X - previous.W) * scale)))
+					if gap < 0 {
+						gap = got
+					} else if got != gap {
+						t.Fatalf("uneven physical gap width%d scale%v col%d: %v vs %v", width, scale, col, got, gap)
+					}
+				}
 			}
+		}
+	}
+}
+
+func TestContextWindowGridInspectionAfterScaleAndResize(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil, nil)
+	width := float32(360)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(mila.Theme(false))
+		ui.Column(c).Width(width).Children(func() { mila.ContextWindow(c, v, o) })
+	}, 500, 900)
+	for _, cfg := range []struct{ width, scale float32 }{{360, 1}, {280, 1.25}, {390, 2}, {220, 1}} {
+		tt.Move(480, 880)
+		width = cfg.width
+		tt.SetScale(cfg.scale)
+		tt.Frame()
+		meter, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
+		if !ok {
+			t.Fatal("missing resized grid")
+		}
+		row := windowGridRow(t, tt, meter.Bounds, cfg.scale)
+		cell := row[0]
+		tt.ClickAt(cell.X+cell.W/2, cell.Y+cell.H/2)
+		tt.Move(480, 880)
+		if !tt.HasText("System · 12.0k") {
+			t.Fatalf("painted cell and input disagreed after width%v scale%v", cfg.width, cfg.scale)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if tt.HasText("System · 12.0k") {
+			t.Fatal("resized grid did not clear pinned inspection")
 		}
 	}
 }
@@ -416,8 +513,8 @@ func TestContextWindowLaterSnapshotDoesNotReplaySummaryArrival(t *testing.T) {
 	if !ok {
 		t.Fatal("missing grid")
 	}
-	step := (m.Bounds.W + 2.5) / 20
-	x, y := int(m.Bounds.X+7.5*step-1.25), int(m.Bounds.Y+1.5*step-1.25)
+	row := windowGridRow(t, tt, m.Bounds, 1)
+	x, y := int(row[7].X+row[7].W/2), int(row[7].Y+row[1].X-row[0].X+row[7].H/2)
 	beforeR, beforeG, beforeB, _ := tt.Image().At(x, y).RGBA()
 	v.Used.Amount += 1000
 	v.Remaining.Amount -= 1000
@@ -439,7 +536,8 @@ func TestContextWindowDirectGridPressPinsWithoutPriorHover(t *testing.T) {
 	if !ok {
 		t.Fatal("missing grid")
 	}
-	tt.ClickAt(m.Bounds.X+5, m.Bounds.Y+5)
+	cell := windowGridRow(t, tt, m.Bounds, 1)[0]
+	tt.ClickAt(cell.X+cell.W/2, cell.Y+cell.H/2)
 	tt.Move(480, 880)
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("System · 12.0k") {

@@ -34,6 +34,7 @@ func TestContextUsagePixelEdgesAndTinySpans(t *testing.T) {
 				img := tt.Image()
 				y := int((b.Y + b.H/2) * scale)
 				background := mila.Theme(dark).Surface
+				reservedStart := int(math.Round(float64((b.X + b.W*float32(1-buffer.Amount/v.Window.Amount)) * scale)))
 				gap, gaps := 0, 0
 				for x := int((b.X + 4) * scale); x < int((b.X+b.W-4)*scale); x++ {
 					r, g, bl, _ := img.At(x, y).RGBA()
@@ -41,7 +42,13 @@ func TestContextUsagePixelEdgesAndTinySpans(t *testing.T) {
 					if !blank {
 						for yy := int(math.Round(float64(b.Y * scale))); yy < int(math.Round(float64((b.Y+b.H)*scale))); yy++ {
 							rr, gg, bb, _ := img.At(x, yy).RGBA()
-							if rr != r || gg != g || bb != bl {
+							if x >= reservedStart {
+								// A reserve is intentionally textured. Its entire
+								// vertical footprint still shares the rail edges.
+								if uint8(rr>>8) == background.R && uint8(gg>>8) == background.G && uint8(bb>>8) == background.B {
+									t.Fatalf("reserved span lost height at pixel (%d, %d)", x, yy)
+								}
+							} else if rr != r || gg != g || bb != bl {
 								t.Fatalf("span edge changes height at pixel (%d, %d)", x, yy)
 							}
 						}

@@ -63,6 +63,31 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 		t.Fatal("failure changed observed usage")
 	}
 }
+
+func TestContextDemosShareCategoryNamesAndColors(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		basic := usageContext(&usageDemo{}, locale)
+		advanced := contextWindowSnapshot(&contextWindowDemo{}, locale)
+		for _, category := range basic.Categories {
+			id := category.ID
+			if id == "instructions" {
+				id = "system"
+			}
+			matched := false
+			for _, other := range advanced.Categories {
+				if other.ID == id {
+					matched = true
+					if category.Name != other.Name || category.Color != other.Color {
+						t.Fatalf("context category %s changed meaning between demos", id)
+					}
+				}
+			}
+			if !matched {
+				t.Fatalf("missing advanced category %s", id)
+			}
+		}
+	}
+}
 func contextWindowEvidence(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	dir := os.Getenv("MILA_CONTEXT_EVIDENCE")

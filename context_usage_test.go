@@ -59,11 +59,28 @@ func TestContextUsagePanelColumnsAndReserveGeometry(t *testing.T) {
 			for _, sample := range []struct {
 				x     float32
 				color ui.Color
-			}{{.2, mila.UsageColor(2)}, {.5, mila.UsageColor(4)}, {.65, mila.Theme(dark).TextMuted}, {.85, mila.Theme(dark).Border}} {
+			}{{.2, mila.UsageColor(2)}, {.5, mila.UsageColor(4)}, {.65, mila.Theme(dark).Border}, {.85, mila.Theme(dark).Border}} {
 				r, g, bl, _ := img.At(int(b.X+b.W*sample.x), int(y)).RGBA()
 				if uint8(r>>8) != sample.color.R || uint8(g>>8) != sample.color.G || uint8(bl>>8) != sample.color.B {
 					t.Fatalf("context partition is wrong at %.2f", sample.x)
 				}
+			}
+			// Reservation lives at the window's end and has a textured neutral
+			// treatment, rather than looking like another consumed category.
+			free := mila.Theme(dark).Border
+			muted := mila.Theme(dark).TextMuted
+			textured := false
+			for x := int(b.X + b.W*.92); x < int(b.X+b.W)-2; x++ {
+				r, g, bl, _ := img.At(x, int(y)).RGBA()
+				if uint8(r>>8) != free.R || uint8(g>>8) != free.G || uint8(bl>>8) != free.B {
+					textured = true
+				}
+				if uint8(r>>8) == muted.R && uint8(g>>8) == muted.G && uint8(bl>>8) == muted.B {
+					t.Fatal("reserved capacity was painted as solid consumed content")
+				}
+			}
+			if !textured {
+				t.Fatal("reserved capacity was indistinguishable from available space")
 			}
 		}
 	}
@@ -102,6 +119,16 @@ func TestContextUsagePanelUnknownMismatchAndNoFabricatedRemainder(t *testing.T) 
 	tt.Frame()
 	if !tt.HasText("留白不代表实际余量") {
 		t.Fatal("missing remainder was inferred instead of disclosed")
+	}
+	meter, ok = tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100")
+	if !ok {
+		t.Fatal("missing total during a partial budget")
+	}
+	b = meter.Bounds
+	r, g, bl, _ = tt.Image().At(int(b.X+b.W*.96), int(b.Y+b.H/2)).RGBA()
+	bg := mila.Theme(false).Surface
+	if uint8(r>>8) == bg.R && uint8(g>>8) == bg.G && uint8(bl>>8) == bg.B {
+		t.Fatal("known reserve was lost or moved beside used content during a partial budget")
 	}
 	buffer.Known = false
 	v.Remaining = mila.ContextAmount{Known: true, Amount: 30, Text: "30"}
