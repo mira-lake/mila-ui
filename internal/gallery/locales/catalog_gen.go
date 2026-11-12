@@ -10105,3 +10105,497 @@ func CodeEditorContract() string { return In(i18n.Locale()).CodeEditorContract()
 func (msgs Messages) CodeEditorContract() string {
 	return Catalog.Format(msgs.locale, "codeEditorContract", nil)
 }
+
+// NavDiffViewer returns a localized message.
+func NavDiffViewer() string { return In(i18n.Locale()).NavDiffViewer() }
+
+// NavDiffViewer returns a localized message.
+func (msgs Messages) NavDiffViewer() string {
+	return Catalog.Format(msgs.locale, "navDiffViewer", nil)
+}
+
+// CatalogDiffViewerSplitName returns a localized message.
+func CatalogDiffViewerSplitName() string { return In(i18n.Locale()).CatalogDiffViewerSplitName() }
+
+// CatalogDiffViewerSplitName returns a localized message.
+func (msgs Messages) CatalogDiffViewerSplitName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_split_name", nil)
+}
+
+// CatalogDiffViewerSplitPurpose returns a localized message.
+func CatalogDiffViewerSplitPurpose() string { return In(i18n.Locale()).CatalogDiffViewerSplitPurpose() }
+
+// CatalogDiffViewerSplitPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerSplitPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_split_purpose", nil)
+}
+
+// CatalogDiffViewerUnifiedName returns a localized message.
+func CatalogDiffViewerUnifiedName() string { return In(i18n.Locale()).CatalogDiffViewerUnifiedName() }
+
+// CatalogDiffViewerUnifiedName returns a localized message.
+func (msgs Messages) CatalogDiffViewerUnifiedName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_unified_name", nil)
+}
+
+// CatalogDiffViewerUnifiedPurpose returns a localized message.
+func CatalogDiffViewerUnifiedPurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerUnifiedPurpose()
+}
+
+// CatalogDiffViewerUnifiedPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerUnifiedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_unified_purpose", nil)
+}
+
+// CatalogDiffViewerInlineName returns a localized message.
+func CatalogDiffViewerInlineName() string { return In(i18n.Locale()).CatalogDiffViewerInlineName() }
+
+// CatalogDiffViewerInlineName returns a localized message.
+func (msgs Messages) CatalogDiffViewerInlineName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_inline_name", nil)
+}
+
+// CatalogDiffViewerInlinePurpose returns a localized message.
+func CatalogDiffViewerInlinePurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerInlinePurpose()
+}
+
+// CatalogDiffViewerInlinePurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerInlinePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_inline_purpose", nil)
+}
+
+// CatalogDiffViewerContextName returns a localized message.
+func CatalogDiffViewerContextName() string { return In(i18n.Locale()).CatalogDiffViewerContextName() }
+
+// CatalogDiffViewerContextName returns a localized message.
+func (msgs Messages) CatalogDiffViewerContextName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_context_name", nil)
+}
+
+// CatalogDiffViewerContextPurpose returns a localized message.
+func CatalogDiffViewerContextPurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerContextPurpose()
+}
+
+// CatalogDiffViewerContextPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerContextPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_context_purpose", nil)
+}
+
+// CatalogDiffViewerWrapName returns a localized message.
+func CatalogDiffViewerWrapName() string { return In(i18n.Locale()).CatalogDiffViewerWrapName() }
+
+// CatalogDiffViewerWrapName returns a localized message.
+func (msgs Messages) CatalogDiffViewerWrapName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_wrap_name", nil)
+}
+
+// CatalogDiffViewerWrapPurpose returns a localized message.
+func CatalogDiffViewerWrapPurpose() string { return In(i18n.Locale()).CatalogDiffViewerWrapPurpose() }
+
+// CatalogDiffViewerWrapPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerWrapPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_wrap_purpose", nil)
+}
+
+// CatalogDiffViewerEditableName returns a localized message.
+func CatalogDiffViewerEditableName() string { return In(i18n.Locale()).CatalogDiffViewerEditableName() }
+
+// CatalogDiffViewerEditableName returns a localized message.
+func (msgs Messages) CatalogDiffViewerEditableName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_editable_name", nil)
+}
+
+// CatalogDiffViewerEditablePurpose returns a localized message.
+func CatalogDiffViewerEditablePurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerEditablePurpose()
+}
+
+// CatalogDiffViewerEditablePurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerEditablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_editable_purpose", nil)
+}
+
+// CatalogDiffViewerActionsName returns a localized message.
+func CatalogDiffViewerActionsName() string { return In(i18n.Locale()).CatalogDiffViewerActionsName() }
+
+// CatalogDiffViewerActionsName returns a localized message.
+func (msgs Messages) CatalogDiffViewerActionsName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_actions_name", nil)
+}
+
+// CatalogDiffViewerActionsPurpose returns a localized message.
+func CatalogDiffViewerActionsPurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerActionsPurpose()
+}
+
+// CatalogDiffViewerActionsPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerActionsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_actions_purpose", nil)
+}
+
+// CatalogDiffViewerSelectionName returns a localized message.
+func CatalogDiffViewerSelectionName() string {
+	return In(i18n.Locale()).CatalogDiffViewerSelectionName()
+}
+
+// CatalogDiffViewerSelectionName returns a localized message.
+func (msgs Messages) CatalogDiffViewerSelectionName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_selection_name", nil)
+}
+
+// CatalogDiffViewerSelectionPurpose returns a localized message.
+func CatalogDiffViewerSelectionPurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerSelectionPurpose()
+}
+
+// CatalogDiffViewerSelectionPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerSelectionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_selection_purpose", nil)
+}
+
+// CatalogDiffViewerAnnotationsName returns a localized message.
+func CatalogDiffViewerAnnotationsName() string {
+	return In(i18n.Locale()).CatalogDiffViewerAnnotationsName()
+}
+
+// CatalogDiffViewerAnnotationsName returns a localized message.
+func (msgs Messages) CatalogDiffViewerAnnotationsName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_annotations_name", nil)
+}
+
+// CatalogDiffViewerAnnotationsPurpose returns a localized message.
+func CatalogDiffViewerAnnotationsPurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerAnnotationsPurpose()
+}
+
+// CatalogDiffViewerAnnotationsPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerAnnotationsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_annotations_purpose", nil)
+}
+
+// CatalogDiffViewerHostName returns a localized message.
+func CatalogDiffViewerHostName() string { return In(i18n.Locale()).CatalogDiffViewerHostName() }
+
+// CatalogDiffViewerHostName returns a localized message.
+func (msgs Messages) CatalogDiffViewerHostName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_host_name", nil)
+}
+
+// CatalogDiffViewerHostPurpose returns a localized message.
+func CatalogDiffViewerHostPurpose() string { return In(i18n.Locale()).CatalogDiffViewerHostPurpose() }
+
+// CatalogDiffViewerHostPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerHostPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_host_purpose", nil)
+}
+
+// CatalogDiffViewerSharedName returns a localized message.
+func CatalogDiffViewerSharedName() string { return In(i18n.Locale()).CatalogDiffViewerSharedName() }
+
+// CatalogDiffViewerSharedName returns a localized message.
+func (msgs Messages) CatalogDiffViewerSharedName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_shared_name", nil)
+}
+
+// CatalogDiffViewerSharedPurpose returns a localized message.
+func CatalogDiffViewerSharedPurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerSharedPurpose()
+}
+
+// CatalogDiffViewerSharedPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerSharedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_shared_purpose", nil)
+}
+
+// CatalogDiffViewerThemesName returns a localized message.
+func CatalogDiffViewerThemesName() string { return In(i18n.Locale()).CatalogDiffViewerThemesName() }
+
+// CatalogDiffViewerThemesName returns a localized message.
+func (msgs Messages) CatalogDiffViewerThemesName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_themes_name", nil)
+}
+
+// CatalogDiffViewerThemesPurpose returns a localized message.
+func CatalogDiffViewerThemesPurpose() string {
+	return In(i18n.Locale()).CatalogDiffViewerThemesPurpose()
+}
+
+// CatalogDiffViewerThemesPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerThemesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_themes_purpose", nil)
+}
+
+// CatalogDiffViewerPatchName returns a localized message.
+func CatalogDiffViewerPatchName() string { return In(i18n.Locale()).CatalogDiffViewerPatchName() }
+
+// CatalogDiffViewerPatchName returns a localized message.
+func (msgs Messages) CatalogDiffViewerPatchName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_patch_name", nil)
+}
+
+// CatalogDiffViewerPatchPurpose returns a localized message.
+func CatalogDiffViewerPatchPurpose() string { return In(i18n.Locale()).CatalogDiffViewerPatchPurpose() }
+
+// CatalogDiffViewerPatchPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerPatchPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_patch_purpose", nil)
+}
+
+// CatalogDiffViewerFilesName returns a localized message.
+func CatalogDiffViewerFilesName() string { return In(i18n.Locale()).CatalogDiffViewerFilesName() }
+
+// CatalogDiffViewerFilesName returns a localized message.
+func (msgs Messages) CatalogDiffViewerFilesName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_files_name", nil)
+}
+
+// CatalogDiffViewerFilesPurpose returns a localized message.
+func CatalogDiffViewerFilesPurpose() string { return In(i18n.Locale()).CatalogDiffViewerFilesPurpose() }
+
+// CatalogDiffViewerFilesPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerFilesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_files_purpose", nil)
+}
+
+// CatalogDiffViewerEqualName returns a localized message.
+func CatalogDiffViewerEqualName() string { return In(i18n.Locale()).CatalogDiffViewerEqualName() }
+
+// CatalogDiffViewerEqualName returns a localized message.
+func (msgs Messages) CatalogDiffViewerEqualName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_equal_name", nil)
+}
+
+// CatalogDiffViewerEqualPurpose returns a localized message.
+func CatalogDiffViewerEqualPurpose() string { return In(i18n.Locale()).CatalogDiffViewerEqualPurpose() }
+
+// CatalogDiffViewerEqualPurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerEqualPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_equal_purpose", nil)
+}
+
+// CatalogDiffViewerLargeName returns a localized message.
+func CatalogDiffViewerLargeName() string { return In(i18n.Locale()).CatalogDiffViewerLargeName() }
+
+// CatalogDiffViewerLargeName returns a localized message.
+func (msgs Messages) CatalogDiffViewerLargeName() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_large_name", nil)
+}
+
+// CatalogDiffViewerLargePurpose returns a localized message.
+func CatalogDiffViewerLargePurpose() string { return In(i18n.Locale()).CatalogDiffViewerLargePurpose() }
+
+// CatalogDiffViewerLargePurpose returns a localized message.
+func (msgs Messages) CatalogDiffViewerLargePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_diff_viewer_large_purpose", nil)
+}
+
+// DiffViewerUsage returns a localized message.
+func DiffViewerUsage() string { return In(i18n.Locale()).DiffViewerUsage() }
+
+// DiffViewerUsage returns a localized message.
+func (msgs Messages) DiffViewerUsage() string {
+	return Catalog.Format(msgs.locale, "diffViewerUsage", nil)
+}
+
+// DiffViewerContractTitle returns a localized message.
+func DiffViewerContractTitle() string { return In(i18n.Locale()).DiffViewerContractTitle() }
+
+// DiffViewerContractTitle returns a localized message.
+func (msgs Messages) DiffViewerContractTitle() string {
+	return Catalog.Format(msgs.locale, "diffViewerContractTitle", nil)
+}
+
+// DiffViewerContract returns a localized message.
+func DiffViewerContract() string { return In(i18n.Locale()).DiffViewerContract() }
+
+// DiffViewerContract returns a localized message.
+func (msgs Messages) DiffViewerContract() string {
+	return Catalog.Format(msgs.locale, "diffViewerContract", nil)
+}
+
+// DiffViewerReview returns a localized message.
+func DiffViewerReview() string { return In(i18n.Locale()).DiffViewerReview() }
+
+// DiffViewerReview returns a localized message.
+func (msgs Messages) DiffViewerReview() string {
+	return Catalog.Format(msgs.locale, "diffViewerReview", nil)
+}
+
+// DiffViewerStale returns a localized message.
+func DiffViewerStale() string { return In(i18n.Locale()).DiffViewerStale() }
+
+// DiffViewerStale returns a localized message.
+func (msgs Messages) DiffViewerStale() string {
+	return Catalog.Format(msgs.locale, "diffViewerStale", nil)
+}
+
+// DiffViewerReviewed returns a localized message.
+func DiffViewerReviewed() string { return In(i18n.Locale()).DiffViewerReviewed() }
+
+// DiffViewerReviewed returns a localized message.
+func (msgs Messages) DiffViewerReviewed() string {
+	return Catalog.Format(msgs.locale, "diffViewerReviewed", nil)
+}
+
+// DiffViewerPending returns a localized message.
+func DiffViewerPending() string { return In(i18n.Locale()).DiffViewerPending() }
+
+// DiffViewerPending returns a localized message.
+func (msgs Messages) DiffViewerPending() string {
+	return Catalog.Format(msgs.locale, "diffViewerPending", nil)
+}
+
+// DiffViewerNote returns a localized message.
+func DiffViewerNote() string { return In(i18n.Locale()).DiffViewerNote() }
+
+// DiffViewerNote returns a localized message.
+func (msgs Messages) DiffViewerNote() string {
+	return Catalog.Format(msgs.locale, "diffViewerNote", nil)
+}
+
+// DiffViewerDraft returns a localized message.
+func DiffViewerDraft() string { return In(i18n.Locale()).DiffViewerDraft() }
+
+// DiffViewerDraft returns a localized message.
+func (msgs Messages) DiffViewerDraft() string {
+	return Catalog.Format(msgs.locale, "diffViewerDraft", nil)
+}
+
+// DiffViewerCopyPatch returns a localized message.
+func DiffViewerCopyPatch() string { return In(i18n.Locale()).DiffViewerCopyPatch() }
+
+// DiffViewerCopyPatch returns a localized message.
+func (msgs Messages) DiffViewerCopyPatch() string {
+	return Catalog.Format(msgs.locale, "diffViewerCopyPatch", nil)
+}
+
+// DiffViewerBinary returns a localized message.
+func DiffViewerBinary() string { return In(i18n.Locale()).DiffViewerBinary() }
+
+// DiffViewerBinary returns a localized message.
+func (msgs Messages) DiffViewerBinary() string {
+	return Catalog.Format(msgs.locale, "diffViewerBinary", nil)
+}
+
+// DiffViewerInvalid returns a localized message.
+func DiffViewerInvalid() string { return In(i18n.Locale()).DiffViewerInvalid() }
+
+// DiffViewerInvalid returns a localized message.
+func (msgs Messages) DiffViewerInvalid() string {
+	return Catalog.Format(msgs.locale, "diffViewerInvalid", nil)
+}
+
+// DiffViewerWord returns a localized message.
+func DiffViewerWord() string { return In(i18n.Locale()).DiffViewerWord() }
+
+// DiffViewerWord returns a localized message.
+func (msgs Messages) DiffViewerWord() string {
+	return Catalog.Format(msgs.locale, "diffViewerWord", nil)
+}
+
+// DiffViewerChar returns a localized message.
+func DiffViewerChar() string { return In(i18n.Locale()).DiffViewerChar() }
+
+// DiffViewerChar returns a localized message.
+func (msgs Messages) DiffViewerChar() string {
+	return Catalog.Format(msgs.locale, "diffViewerChar", nil)
+}
+
+// DiffViewerNone returns a localized message.
+func DiffViewerNone() string { return In(i18n.Locale()).DiffViewerNone() }
+
+// DiffViewerNone returns a localized message.
+func (msgs Messages) DiffViewerNone() string {
+	return Catalog.Format(msgs.locale, "diffViewerNone", nil)
+}
+
+// DiffViewerInline returns a localized message.
+func DiffViewerInline() string { return In(i18n.Locale()).DiffViewerInline() }
+
+// DiffViewerInline returns a localized message.
+func (msgs Messages) DiffViewerInline() string {
+	return Catalog.Format(msgs.locale, "diffViewerInline", nil)
+}
+
+// DiffViewerTextPatch returns a localized message.
+func DiffViewerTextPatch() string { return In(i18n.Locale()).DiffViewerTextPatch() }
+
+// DiffViewerTextPatch returns a localized message.
+func (msgs Messages) DiffViewerTextPatch() string {
+	return Catalog.Format(msgs.locale, "diffViewerTextPatch", nil)
+}
+
+// DiffViewerBinaryPatch returns a localized message.
+func DiffViewerBinaryPatch() string { return In(i18n.Locale()).DiffViewerBinaryPatch() }
+
+// DiffViewerBinaryPatch returns a localized message.
+func (msgs Messages) DiffViewerBinaryPatch() string {
+	return Catalog.Format(msgs.locale, "diffViewerBinaryPatch", nil)
+}
+
+// DiffViewerInvalidPatch returns a localized message.
+func DiffViewerInvalidPatch() string { return In(i18n.Locale()).DiffViewerInvalidPatch() }
+
+// DiffViewerInvalidPatch returns a localized message.
+func (msgs Messages) DiffViewerInvalidPatch() string {
+	return Catalog.Format(msgs.locale, "diffViewerInvalidPatch", nil)
+}
+
+// DiffViewerPatchInput returns a localized message.
+func DiffViewerPatchInput() string { return In(i18n.Locale()).DiffViewerPatchInput() }
+
+// DiffViewerPatchInput returns a localized message.
+func (msgs Messages) DiffViewerPatchInput() string {
+	return Catalog.Format(msgs.locale, "diffViewerPatchInput", nil)
+}
+
+// DiffViewerLocalActions returns a localized message.
+func DiffViewerLocalActions() string { return In(i18n.Locale()).DiffViewerLocalActions() }
+
+// DiffViewerLocalActions returns a localized message.
+func (msgs Messages) DiffViewerLocalActions() string {
+	return Catalog.Format(msgs.locale, "diffViewerLocalActions", nil)
+}
+
+// DiffViewerSelectionHint returns a localized message.
+func DiffViewerSelectionHint() string { return In(i18n.Locale()).DiffViewerSelectionHint() }
+
+// DiffViewerSelectionHint returns a localized message.
+func (msgs Messages) DiffViewerSelectionHint() string {
+	return Catalog.Format(msgs.locale, "diffViewerSelectionHint", nil)
+}
+
+// DiffViewerAnnotationHint returns a localized message.
+func DiffViewerAnnotationHint() string { return In(i18n.Locale()).DiffViewerAnnotationHint() }
+
+// DiffViewerAnnotationHint returns a localized message.
+func (msgs Messages) DiffViewerAnnotationHint() string {
+	return Catalog.Format(msgs.locale, "diffViewerAnnotationHint", nil)
+}
+
+// DiffViewerHostHint returns a localized message.
+func DiffViewerHostHint() string { return In(i18n.Locale()).DiffViewerHostHint() }
+
+// DiffViewerHostHint returns a localized message.
+func (msgs Messages) DiffViewerHostHint() string {
+	return Catalog.Format(msgs.locale, "diffViewerHostHint", nil)
+}
+
+// DiffViewerSharedHint returns a localized message.
+func DiffViewerSharedHint() string { return In(i18n.Locale()).DiffViewerSharedHint() }
+
+// DiffViewerSharedHint returns a localized message.
+func (msgs Messages) DiffViewerSharedHint() string {
+	return Catalog.Format(msgs.locale, "diffViewerSharedHint", nil)
+}
+
+// DiffViewerPatchHint returns a localized message.
+func DiffViewerPatchHint() string { return In(i18n.Locale()).DiffViewerPatchHint() }
+
+// DiffViewerPatchHint returns a localized message.
+func (msgs Messages) DiffViewerPatchHint() string {
+	return Catalog.Format(msgs.locale, "diffViewerPatchHint", nil)
+}

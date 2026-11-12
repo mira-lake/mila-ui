@@ -34,6 +34,9 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range fileTreeIDs {
 		routes = append(routes, "#components/"+id)
 	}
+	for _, id := range diffViewerIDs {
+		routes = append(routes, "#components/"+id)
+	}
 	for _, id := range codeEditorIDs {
 		routes = append(routes, "#components/"+id)
 	}
@@ -43,7 +46,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range badgeIDs {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "file-tree", "code-display", "code-editor"} {
+	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "file-tree", "code-display", "code-editor", "diff-viewer"} {
 		routes = append(routes, "#components/module/"+slug)
 	}
 	for _, route := range routes {

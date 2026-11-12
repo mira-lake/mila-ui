@@ -868,6 +868,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.BookOpen()
 	case "代码展示":
 		return icons.FileCode()
+	case "差异对比":
+		return icons.FileDiff()
 	case "代码编辑器":
 		return icons.Code()
 	case "终端":

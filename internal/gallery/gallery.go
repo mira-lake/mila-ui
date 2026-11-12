@@ -103,6 +103,7 @@ type State struct {
 	FileTrees                fileTreeFamily
 	CodeBlocks               codeBlockFamily
 	CodeEditors              codeEditorFamily
+	DiffViewers              diffViewerFamily
 	Badges                   badgeFamily
 	NoticeFamily             notificationFamily
 	Links                    linkFamily

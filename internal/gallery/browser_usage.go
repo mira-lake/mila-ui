@@ -3,6 +3,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/diff-viewer.md": `mila.DiffViewer(c, &comparison, mila.DiffViewerOptions{Title: "config.go", Controls: true})`,
 	"docs/code-editor.md": `// Retain editor.State and Buffer outside View; preserve stable object identity.
 mila.CodeEditor(c, &view, mila.CodeEditorOptions{Title: "main.go", Controls: true})`,
 	"docs/code-block.md": `// Retain state per original object and window.

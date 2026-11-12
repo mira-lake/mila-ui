@@ -8,6 +8,7 @@ import (
 
 func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 	ids := append(append(append([]string{}, codeEditorIDs...), codeBlockIDs...), fileTreeIDs...)
+	ids = append(ids, diffViewerIDs...)
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			s := New()
@@ -26,6 +27,9 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 				tt.Frame()
 				if !tt.HasText(displayName("zh-Hans", entry)) {
 					t.Fatal("module lost its form")
+				}
+				if i := diffViewerIndex(id); i >= 0 && s.DiffViewers.Forms[i] == s.DiffViewers.Modules[i] {
+					t.Fatal("diff owners are shared")
 				}
 				if i := codeEditorIndex(id); i >= 0 && s.CodeEditors.Forms[i] == s.CodeEditors.Modules[i] {
 					t.Fatal("editor owners are shared")
@@ -47,13 +51,21 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 }
 
 func TestNativeModuleOwnersAreLazyAndSeparate(t *testing.T) {
-	for _, family := range []string{"code-editor", "code-display", "file-tree"} {
+	for _, family := range []string{"code-editor", "code-display", "file-tree", "diff-viewer"} {
 		t.Run(family, func(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/module/" + family)
 			ui.NewTester(s.View, 1440, 1000)
+			for i, d := range s.DiffViewers.Modules {
+				if s.DiffViewers.Forms[i] != nil || s.DiffViewers.Previews[i] != nil {
+					t.Fatal("module constructed unrelated diff owners")
+				}
+				if d != nil && d != s.DiffViewers.module(i) {
+					t.Fatal("diff module replaced state")
+				}
+			}
 			for i, d := range s.CodeEditors.Modules {
 				if s.CodeEditors.Forms[i] != nil || s.CodeEditors.Previews[i] != nil {
 					t.Fatal("module constructed unrelated editor owners")

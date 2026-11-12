@@ -62,6 +62,7 @@ var navigationMessageKeys = map[string]string{
 	"布局与容器":        "navLayout",
 	"Markdown 阅读器": "navMarkdown",
 	"代码展示":         "navCodeDisplay",
+	"差异对比":         "navDiffViewer",
 	"代码编辑器":        "navCodeEditor",
 	"终端":           "navTerminal",
 	"日期与时间":        "navDates",
