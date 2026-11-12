@@ -10,7 +10,7 @@ func foundationCopy(locale, key string) string { return galleryText(locale, "fou
 func (s *State) designFoundationSections() []documentSection {
 	return []documentSection{
 		{ID: "colors", Title: foundationCopy(s.locale, "Colors"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "foundation-colors", Label: foundationCopy(c.Locale(), "Colors"), Code: "theme := mila.Theme(dark)\npalette := mila.Colors(dark)\n// palette.Brand: brand identity\n// theme.Accent: interaction and keyboard focus\n// theme.Danger / Success / Warning: semantic states", Preview: func() {
+			s.documentExample(c, documentExampleOptions{ID: "foundation-colors", Label: foundationCopy(c.Locale(), "Colors"), Code: "palette, theme := mila.Colors(dark), c.Theme()\nfor _, color := range []ui.Color{\n    palette.Brand, theme.Accent,\n    theme.Danger, theme.Success, theme.Warning,\n} {\n    ui.Box(c).Size(44, 24).Radius(theme.Radius).Background(color)\n}", Preview: func() {
 				palette, theme := mila.Colors(s.Dark), c.Theme()
 				ui.Row(c).Wrap().Gap(mila.SpaceSection).Children(func() {
 					for _, item := range []struct {
