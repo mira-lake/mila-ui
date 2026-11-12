@@ -207,3 +207,62 @@ func TestActivityHeatmapUnavailableIsDifferentFromKnownZero(t *testing.T) {
 		t.Fatal("known zero day is not readable")
 	}
 }
+
+func TestActivityHeatmapReadoutFollowsLatestPointerOrKeyboard(t *testing.T) {
+	var s mila.ActivityHeatmapState
+	if err := s.Replace("2025-01-01", "2025-01-31", nil); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Children(func() {
+			ui.Button(c, "Outside")
+			mila.ActivityHeatmap(c, &s, mila.ActivityHeatmapOptions{Label: "Activity"})
+		})
+	}, 640, 300)
+	hover := func(date string) {
+		t.Helper()
+		cell, ok := tt.AccessByRole(ui.RoleButton, date+" · 0")
+		if !ok {
+			t.Fatal("date not present")
+		}
+		tt.Move(cell.Bounds.X+cell.Bounds.W/2, cell.Bounds.Y+cell.Bounds.H/2)
+	}
+	readout := func(date string) {
+		t.Helper()
+		tip, ok := tt.AccessByRole(ui.RoleTooltip, date+" · 0")
+		if !ok || tip.Bounds.W <= 0 {
+			t.Fatalf("readout did not follow %s", date)
+		}
+	}
+	if err := tt.Click("Outside"); err != nil {
+		t.Fatal(err)
+	}
+	hover("2025-01-02")
+	readout("2025-01-02")
+	// Tab goes down outside the chart and comes up inside the date group.
+	tt.Key(0, ui.KeyTab)
+	readout("2025-01-01")
+	hover("2025-01-01")
+	readout("2025-01-01")
+	if err := tt.Click("2025-01-01 · 0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	readout("2025-01-31")
+	hover("2025-01-02")
+	readout("2025-01-02")
+	tt.Key(0, ui.KeyHome)
+	readout("2025-01-01")
+	hover("2025-01-03")
+	readout("2025-01-03")
+	// Home still belongs to keyboard input when focus is already at the endpoint.
+	tt.Key(0, ui.KeyHome)
+	readout("2025-01-01")
+	tt.Key(0, ui.KeyEscape)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("Escape did not dismiss the keyboard readout")
+	}
+	if s.Selected != "2025-01-01" {
+		t.Fatal("reading moved the original date selection")
+	}
+}

@@ -34,20 +34,23 @@ const (
 )
 
 type heatmapMotion struct {
-	revision    uint64
-	colors      [5]ui.Color
-	thresholds  [3]float64
-	week        time.Weekday
-	started     time.Time
-	from, to    [366]ui.Color
-	total       float64
-	totalDown   bool
-	initial     bool
-	handles     [366]ui.Handle
-	highlight   int // 0 means no emphasis; 1–5 name the five legend levels.
-	dismissed   string
-	scroll      ui.ScrollState
-	lastReadout string
+	revision           uint64
+	colors             [5]ui.Color
+	thresholds         [3]float64
+	week               time.Weekday
+	started            time.Time
+	from, to           [366]ui.Color
+	total              float64
+	totalDown          bool
+	initial            bool
+	handles            [366]ui.Handle
+	highlight          int // 0 means no emphasis; 1–5 name the five legend levels.
+	dismissed          string
+	scroll             ui.ScrollState
+	lastReadout        string
+	keyboardReadout    bool
+	pointerKnown       bool
+	pointerX, pointerY float32
 }
 
 func heatmapScale(s *ActivityHeatmapState, requested [3]float64) [3]float64 {
@@ -94,6 +97,23 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 	t := c.Theme()
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(SpaceControl).Label(o.Label).Role(ui.RoleGroup).Busy(o.Loading)
 	motion := ui.Local(root, "activity-heatmap", func() heatmapMotion { return heatmapMotion{} })
+	// Native input observation leaves focus-group keys and button activation intact.
+	// Compare window positions so keyboard-driven scrolling is not a mouse move.
+	x, y, _ := root.PointerPosition()
+	bounds := root.Bounds()
+	x, y = x+bounds.X, y+bounds.Y
+	if motion.pointerKnown && (x != motion.pointerX || y != motion.pointerY) {
+		motion.keyboardReadout = false
+	}
+	motion.pointerX, motion.pointerY, motion.pointerKnown = x, y, true
+	root.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputKeyDown, ui.InputKeyUp:
+			motion.keyboardReadout = true
+		case ui.InputPointerDown:
+			motion.keyboardReadout = false
+		}
+	})
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	disabled := o.Disabled || o.Loading || o.Error != ""
 	colors := heatmapPalette(c, o.Color)
@@ -185,7 +205,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 					}
 					ticks = append(ticks, chart.Tick{At: 1 - (float32(row)*heatmapPitch+heatmapCell/2)/(7*heatmapPitch), Label: label})
 				}
-				active := -1
+				active, focusedDay := -1, -1
 				chart.Plot(c, chart.Axes{Left: ticks, Label: func(_ chart.Side, tick chart.Tick) {
 					ui.Text(c, tick.Label).Width(22).FontSize(FontCaption).TextColor(c.Theme().TextMuted).NoWrap()
 				}}, func(area ui.Element) {
@@ -207,7 +227,10 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							cell.OnShortcut(0, ui.KeyRight, func() { motion.handles[min(len(s.days)-1, i+7)].Focus(c) })
 							cell.OnShortcut(0, ui.KeyEscape, func() { motion.dismissed = day.Date })
 							hovered, focused, pressed := cell.Hovered(), cell.Focused(), cell.Pressed()
-							if hovered || (focused && active < 0) {
+							if focused {
+								focusedDay = i
+							}
+							if hovered {
 								active = i
 							}
 							selected := s.Selected == day.Date
@@ -242,6 +265,9 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								}
 							})
 						})
+					}
+					if focusedDay >= 0 && (motion.keyboardReadout || active < 0) {
+						active = focusedDay
 					}
 					activeDate := ""
 					if active >= 0 {
