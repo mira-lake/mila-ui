@@ -31,6 +31,7 @@ func (s *State) View(c *ui.Context) {
 	}
 	s.SettingsAppearance.PreviewAppearance = s.Appearance
 	c.SetTheme(s.Appearance.Theme)
+	defer mila.NotificationViewport(c, &s.NoticeFamily.Stack)
 	if s.ComponentsOnly {
 		s.browserView(c)
 		return

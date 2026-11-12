@@ -86,6 +86,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderTag(c, index, &s.Tags.Previews[index], true)
 		return
 	}
+	if index := notificationIndex(e.ID); index >= 0 {
+		s.renderNotification(c, index)
+		return
+	}
 	if index := badgeIndex(e.ID); index >= 0 {
 		renderBadge(c, index, &s.Badges.Previews[index], true)
 		return

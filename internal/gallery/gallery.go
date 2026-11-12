@@ -101,6 +101,7 @@ type State struct {
 	Breadcrumbs              breadcrumbFamily
 	Tags                     tagFamily
 	Badges                   badgeFamily
+	NoticeFamily             notificationFamily
 	Links                    linkFamily
 	Menus                    menuFamily
 	HoldMenus                holdMenuFamily

@@ -262,4 +262,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Button-11", "Hold to Delete Button", buttonCatalogEntry(200, "button-hold-delete", holdCopy("zh-Hans", "DeleteTitle"), holdCopy("zh-Hans", "DeletePurpose"))),
 	catalogIdentity("Button-12", "Custom Hold Duration Button", buttonCatalogEntry(201, "button-hold-duration", holdCopy("zh-Hans", "DurationTitle"), holdCopy("zh-Hans", "DurationPurpose"))),
 	catalogIdentity("SessionMenu-03", "Hold to Delete Session Menu", holdMenuCatalogEntry()),
+	catalogIdentity("Notification-01", "Basic Notification", notificationCatalogEntry(0)),
+	catalogIdentity("Notification-02", "Status Notification", notificationCatalogEntry(1)),
+	catalogIdentity("Notification-03", "Actionable Notification", notificationCatalogEntry(2)),
+	catalogIdentity("Notification-04", "Updated Notification", notificationCatalogEntry(3)),
+	catalogIdentity("Notification-05", "Stacked Notifications", notificationCatalogEntry(4)),
+	catalogIdentity("Notification-06", "Countdown Notification", notificationCatalogEntry(5)),
 }

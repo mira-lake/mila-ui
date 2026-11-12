@@ -3,6 +3,13 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
+mila.NotificationViewport(c, &notices)
+// In the corresponding UI event:
+notices.Show(c, mila.NotificationOptions{
+    ID: "export", Title: "Export ready", Tone: mila.NotificationSuccess,
+    ShowProgress: true, // Remaining display time, not task progress.
+})`,
 	"docs/stepper.md":    `mila.Stepper(c, model.Items, mila.StepperOptions{CurrentID: model.CurrentID})`,
 	"docs/tabs.md":       `mila.Tabs(c, &model.SelectedID, pages, mila.TabsOptions{Label: "Content tabs"})`,
 	"docs/breadcrumb.md": `mila.Breadcrumb(c, items, mila.BreadcrumbOptions{Label: "Page path"})`,
