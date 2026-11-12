@@ -52,7 +52,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 			c.Key(option.ID)
 			card := ui.RadioBase(c, selected, T(option.ID)).
 				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).
-				Disabled(o.Disabled || option.Disabled || option.DisabledReason != "").
+				Disabled(o.Disabled || option.Disabled || option.DisabledReason != "").DimDisabled(false).
 				Column().Gap(SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
 				Radius(RadiusPanel).Border(1, c.Theme().Border).Background(c.Theme().Background)
 			if o.Layout == RadioCardsList {
@@ -66,7 +66,13 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 			} else if !card.IsDisabled() && card.Hovered() {
 				card.Background(c.Theme().SurfaceHover)
 			}
-			if !card.IsDisabled() {
+			if card.IsDisabled() {
+				// Availability blocks input, but the reason must remain readable.
+				card.TextColor(c.Theme().TextMuted)
+				if !chosen {
+					card.Border(1, c.Theme().Border.Alpha(.65))
+				}
+			} else {
 				card.Cursor(ui.CursorPointer)
 			}
 			if o.OnChange != nil {
@@ -79,7 +85,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				ui.Row(c).FillWidth().MinWidth(0).Gap(SpaceControl).AlignItems(ui.Start).AccessHidden(true).Children(func() {
 					radioCardIndicator(c, chosen)
 					if option.Icon != nil {
-						ui.Icon(c, option.Icon).Size(20, 20).Shrink(0).TextColor(c.Theme().TextMuted)
+						ui.Icon(c, option.Icon).Size(IconLarge, IconLarge).Shrink(0).TextColor(c.Theme().TextMuted)
 					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(SpaceMicro).Children(func() {
 						ui.Text(c, option.Label).FontSize(FontBody).FontWeight(600)
@@ -99,7 +105,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				})
 			})
 		}
-	}).Label(o.Label).FillWidth().MinWidth(0).Gap(SpaceControl).Disabled(o.Disabled)
+	}).Label(o.Label).FillWidth().MinWidth(0).Gap(SpaceControl).Disabled(o.Disabled).DimDisabled(false)
 	if o.Layout == RadioCardsGrid {
 		group.Row().Wrap().AlignItems(ui.Stretch)
 	}
