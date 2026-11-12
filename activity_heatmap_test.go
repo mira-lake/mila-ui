@@ -2,12 +2,67 @@ package mila_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	mila "github.com/mira-lake/mila-ui"
 )
+
+func TestActivityHeatmapRetainedSnapshotStatusKeepsControlsStill(t *testing.T) {
+	for _, width := range []int{300, 850} {
+		var s mila.ActivityHeatmapState
+		s.Replace("2025-01-01", "2025-12-31", []mila.HeatmapDay{{Date: "2025-01-01", Value: 23456}})
+		o := mila.ActivityHeatmapOptions{Unit: "tokens · 2025", ShowLegend: true, ReduceMotion: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).FillWidth().Children(func() {
+				mila.ActivityHeatmap(c, &s, o)
+				ui.Button(c, "Retry")
+			})
+		}, width, 300)
+		day, _ := tt.Find("2025-01-01 · 23456")
+		retry, _ := tt.Find("Retry")
+		for _, status := range []string{"loading", "failed", "loaded"} {
+			o.Loading, o.Error = status == "loading", ""
+			if status == "failed" {
+				o.Error = strings.Repeat("Could not refresh this snapshot. ", 4)
+			}
+			tt.Frame()
+			currentDay, _ := tt.Find("2025-01-01 · 23456")
+			currentRetry, _ := tt.Find("Retry")
+			if day.Y != currentDay.Y || retry != currentRetry {
+				t.Fatalf("width %d, %s moved grid or controls: day %v -> %v, retry %v -> %v", width, status, day, currentDay, retry, currentRetry)
+			}
+		}
+	}
+}
+
+func TestActivityHeatmapNarrowScrollKeepsWeekdaysAndReadoutAboveMonths(t *testing.T) {
+	var s mila.ActivityHeatmapState
+	s.Replace("2025-01-01", "2025-12-31", nil)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			mila.ActivityHeatmap(c, &s, mila.ActivityHeatmapOptions{Unit: "activities", ReduceMotion: true})
+		})
+	}, 300, 260)
+	weekday, ok := tt.Find("一")
+	if !ok || weekday.W == 0 {
+		t.Fatal("weekday missing before scrolling")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	after, _ := tt.Find("一")
+	end, _ := tt.AccessByRole(ui.RoleButton, "2025-12-31 · 0")
+	readout, ok := tt.AccessByRole(ui.RoleTooltip, "2025-12-31 · 0")
+	month, _ := tt.Find("12月")
+	if after != weekday || !tt.Focused("2025-12-31 · 0") || end.Bounds.W < 8 {
+		t.Fatalf("native End lost the weekday reference or final cell: weekday %v -> %v, end %+v", weekday, after, end)
+	}
+	if !ok || month.H == 0 || readout.Bounds.Y+readout.Bounds.H > month.Y || readout.Bounds.X < 24 || readout.Bounds.X+readout.Bounds.W > 276 {
+		t.Fatalf("readout covers months/grid or leaves viewport: readout %+v, month %v", readout, month)
+	}
+}
 
 func TestActivityHeatmapCivilSnapshotAndAtomicRejection(t *testing.T) {
 	var s mila.ActivityHeatmapState

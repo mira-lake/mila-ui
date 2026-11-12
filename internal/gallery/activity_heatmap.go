@@ -63,7 +63,11 @@ func (d *heatmapDemo) adopt(index int, language string) {
 			unit = "tokens"
 		}
 		key := date.Format(time.DateOnly)
-		points = append(points, mila.HeatmapDay{Date: key, Value: value, Label: fmt.Sprintf("%s · %s %s", key, fmt.Sprintf("%.0f", value), unit)})
+		exact := fmt.Sprintf("%.0f", value)
+		for at := len(exact) - 3; at > 0; at -= 3 {
+			exact = exact[:at] + "," + exact[at:]
+		}
+		points = append(points, mila.HeatmapDay{Date: key, Value: value, Label: fmt.Sprintf("%s · %s %s", key, exact, unit)})
 	}
 	if err := d.Chart.Replace(first, last, points); err != nil {
 		panic(err)
