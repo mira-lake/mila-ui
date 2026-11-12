@@ -41,6 +41,7 @@ var navigationEnglishNames = map[string]string{
 	"侧边栏":          "Sidebar",
 	"分组侧栏":         "Sidebar",
 	"排版":           "Typography",
+	"标签":           "Tag",
 	"数据展示":         "Data Display",
 	"状态与反馈":        "Status & Feedback",
 	"弹层":           "Overlay",

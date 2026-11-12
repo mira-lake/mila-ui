@@ -7145,3 +7145,427 @@ func PreviewOpenExample() string { return In(i18n.Locale()).PreviewOpenExample()
 func (msgs Messages) PreviewOpenExample() string {
 	return Catalog.Format(msgs.locale, "previewOpenExample", nil)
 }
+
+// NavTag returns a localized message.
+func NavTag() string { return In(i18n.Locale()).NavTag() }
+
+// NavTag returns a localized message.
+func (msgs Messages) NavTag() string {
+	return Catalog.Format(msgs.locale, "navTag", nil)
+}
+
+// CatalogTagBasicName returns a localized message.
+func CatalogTagBasicName() string { return In(i18n.Locale()).CatalogTagBasicName() }
+
+// CatalogTagBasicName returns a localized message.
+func (msgs Messages) CatalogTagBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_basic_name", nil)
+}
+
+// CatalogTagBasicPurpose returns a localized message.
+func CatalogTagBasicPurpose() string { return In(i18n.Locale()).CatalogTagBasicPurpose() }
+
+// CatalogTagBasicPurpose returns a localized message.
+func (msgs Messages) CatalogTagBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_basic_purpose", nil)
+}
+
+// CatalogTagClosableName returns a localized message.
+func CatalogTagClosableName() string { return In(i18n.Locale()).CatalogTagClosableName() }
+
+// CatalogTagClosableName returns a localized message.
+func (msgs Messages) CatalogTagClosableName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_closable_name", nil)
+}
+
+// CatalogTagClosablePurpose returns a localized message.
+func CatalogTagClosablePurpose() string { return In(i18n.Locale()).CatalogTagClosablePurpose() }
+
+// CatalogTagClosablePurpose returns a localized message.
+func (msgs Messages) CatalogTagClosablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_closable_purpose", nil)
+}
+
+// CatalogTagStatusName returns a localized message.
+func CatalogTagStatusName() string { return In(i18n.Locale()).CatalogTagStatusName() }
+
+// CatalogTagStatusName returns a localized message.
+func (msgs Messages) CatalogTagStatusName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_status_name", nil)
+}
+
+// CatalogTagStatusPurpose returns a localized message.
+func CatalogTagStatusPurpose() string { return In(i18n.Locale()).CatalogTagStatusPurpose() }
+
+// CatalogTagStatusPurpose returns a localized message.
+func (msgs Messages) CatalogTagStatusPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_status_purpose", nil)
+}
+
+// CatalogTagColorName returns a localized message.
+func CatalogTagColorName() string { return In(i18n.Locale()).CatalogTagColorName() }
+
+// CatalogTagColorName returns a localized message.
+func (msgs Messages) CatalogTagColorName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_color_name", nil)
+}
+
+// CatalogTagColorPurpose returns a localized message.
+func CatalogTagColorPurpose() string { return In(i18n.Locale()).CatalogTagColorPurpose() }
+
+// CatalogTagColorPurpose returns a localized message.
+func (msgs Messages) CatalogTagColorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_color_purpose", nil)
+}
+
+// CatalogTagCheckableName returns a localized message.
+func CatalogTagCheckableName() string { return In(i18n.Locale()).CatalogTagCheckableName() }
+
+// CatalogTagCheckableName returns a localized message.
+func (msgs Messages) CatalogTagCheckableName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_checkable_name", nil)
+}
+
+// CatalogTagCheckablePurpose returns a localized message.
+func CatalogTagCheckablePurpose() string { return In(i18n.Locale()).CatalogTagCheckablePurpose() }
+
+// CatalogTagCheckablePurpose returns a localized message.
+func (msgs Messages) CatalogTagCheckablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_checkable_purpose", nil)
+}
+
+// CatalogTagEditableName returns a localized message.
+func CatalogTagEditableName() string { return In(i18n.Locale()).CatalogTagEditableName() }
+
+// CatalogTagEditableName returns a localized message.
+func (msgs Messages) CatalogTagEditableName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_editable_name", nil)
+}
+
+// CatalogTagEditablePurpose returns a localized message.
+func CatalogTagEditablePurpose() string { return In(i18n.Locale()).CatalogTagEditablePurpose() }
+
+// CatalogTagEditablePurpose returns a localized message.
+func (msgs Messages) CatalogTagEditablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_editable_purpose", nil)
+}
+
+// TagUsage returns a localized message.
+func TagUsage() string { return In(i18n.Locale()).TagUsage() }
+
+// TagUsage returns a localized message.
+func (msgs Messages) TagUsage() string {
+	return Catalog.Format(msgs.locale, "tagUsage", nil)
+}
+
+// TagContractTitle returns a localized message.
+func TagContractTitle() string { return In(i18n.Locale()).TagContractTitle() }
+
+// TagContractTitle returns a localized message.
+func (msgs Messages) TagContractTitle() string {
+	return Catalog.Format(msgs.locale, "tagContractTitle", nil)
+}
+
+// TagContract returns a localized message.
+func TagContract() string { return In(i18n.Locale()).TagContract() }
+
+// TagContract returns a localized message.
+func (msgs Messages) TagContract() string {
+	return Catalog.Format(msgs.locale, "tagContract", nil)
+}
+
+// TagBasic1 returns a localized message.
+func TagBasic1() string { return In(i18n.Locale()).TagBasic1() }
+
+// TagBasic1 returns a localized message.
+func (msgs Messages) TagBasic1() string {
+	return Catalog.Format(msgs.locale, "tagBasic1", nil)
+}
+
+// TagLinkLabel returns a localized message.
+func TagLinkLabel() string { return In(i18n.Locale()).TagLinkLabel() }
+
+// TagLinkLabel returns a localized message.
+func (msgs Messages) TagLinkLabel() string {
+	return Catalog.Format(msgs.locale, "tagLinkLabel", nil)
+}
+
+// TagDocsLinkLabel returns a localized message.
+func TagDocsLinkLabel() string { return In(i18n.Locale()).TagDocsLinkLabel() }
+
+// TagDocsLinkLabel returns a localized message.
+func (msgs Messages) TagDocsLinkLabel() string {
+	return Catalog.Format(msgs.locale, "tagDocsLinkLabel", nil)
+}
+
+// TagPreventDefault returns a localized message.
+func TagPreventDefault() string { return In(i18n.Locale()).TagPreventDefault() }
+
+// TagPreventDefault returns a localized message.
+func (msgs Messages) TagPreventDefault() string {
+	return Catalog.Format(msgs.locale, "tagPreventDefault", nil)
+}
+
+// TagClosable2 returns a localized message.
+func TagClosable2() string { return In(i18n.Locale()).TagClosable2() }
+
+// TagClosable2 returns a localized message.
+func (msgs Messages) TagClosable2() string {
+	return Catalog.Format(msgs.locale, "tagClosable2", nil)
+}
+
+// TagClosable3 returns a localized message.
+func TagClosable3() string { return In(i18n.Locale()).TagClosable3() }
+
+// TagClosable3 returns a localized message.
+func (msgs Messages) TagClosable3() string {
+	return Catalog.Format(msgs.locale, "tagClosable3", nil)
+}
+
+// TagRestore returns a localized message.
+func TagRestore() string { return In(i18n.Locale()).TagRestore() }
+
+// TagRestore returns a localized message.
+func (msgs Messages) TagRestore() string {
+	return Catalog.Format(msgs.locale, "tagRestore", nil)
+}
+
+// TagInterceptedNote returns a localized message.
+func TagInterceptedNote(count string) string { return In(i18n.Locale()).TagInterceptedNote(count) }
+
+// TagInterceptedNote returns a localized message.
+func (msgs Messages) TagInterceptedNote(count string) string {
+	return Catalog.Format(msgs.locale, "tagInterceptedNote", map[string]any{"count": count})
+}
+
+// TagStatusSubtleHeading returns a localized message.
+func TagStatusSubtleHeading() string { return In(i18n.Locale()).TagStatusSubtleHeading() }
+
+// TagStatusSubtleHeading returns a localized message.
+func (msgs Messages) TagStatusSubtleHeading() string {
+	return Catalog.Format(msgs.locale, "tagStatusSubtleHeading", nil)
+}
+
+// TagStatusSolidHeading returns a localized message.
+func TagStatusSolidHeading() string { return In(i18n.Locale()).TagStatusSolidHeading() }
+
+// TagStatusSolidHeading returns a localized message.
+func (msgs Messages) TagStatusSolidHeading() string {
+	return Catalog.Format(msgs.locale, "tagStatusSolidHeading", nil)
+}
+
+// TagStatusOutlineHeading returns a localized message.
+func TagStatusOutlineHeading() string { return In(i18n.Locale()).TagStatusOutlineHeading() }
+
+// TagStatusOutlineHeading returns a localized message.
+func (msgs Messages) TagStatusOutlineHeading() string {
+	return Catalog.Format(msgs.locale, "tagStatusOutlineHeading", nil)
+}
+
+// TagStatusSuccess returns a localized message.
+func TagStatusSuccess() string { return In(i18n.Locale()).TagStatusSuccess() }
+
+// TagStatusSuccess returns a localized message.
+func (msgs Messages) TagStatusSuccess() string {
+	return Catalog.Format(msgs.locale, "tagStatusSuccess", nil)
+}
+
+// TagStatusProcessing returns a localized message.
+func TagStatusProcessing() string { return In(i18n.Locale()).TagStatusProcessing() }
+
+// TagStatusProcessing returns a localized message.
+func (msgs Messages) TagStatusProcessing() string {
+	return Catalog.Format(msgs.locale, "tagStatusProcessing", nil)
+}
+
+// TagStatusWarning returns a localized message.
+func TagStatusWarning() string { return In(i18n.Locale()).TagStatusWarning() }
+
+// TagStatusWarning returns a localized message.
+func (msgs Messages) TagStatusWarning() string {
+	return Catalog.Format(msgs.locale, "tagStatusWarning", nil)
+}
+
+// TagStatusError returns a localized message.
+func TagStatusError() string { return In(i18n.Locale()).TagStatusError() }
+
+// TagStatusError returns a localized message.
+func (msgs Messages) TagStatusError() string {
+	return Catalog.Format(msgs.locale, "tagStatusError", nil)
+}
+
+// TagStatusDefault returns a localized message.
+func TagStatusDefault() string { return In(i18n.Locale()).TagStatusDefault() }
+
+// TagStatusDefault returns a localized message.
+func (msgs Messages) TagStatusDefault() string {
+	return Catalog.Format(msgs.locale, "tagStatusDefault", nil)
+}
+
+// TagColorCraft returns a localized message.
+func TagColorCraft() string { return In(i18n.Locale()).TagColorCraft() }
+
+// TagColorCraft returns a localized message.
+func (msgs Messages) TagColorCraft() string {
+	return Catalog.Format(msgs.locale, "tagColorCraft", nil)
+}
+
+// TagColorZeroAlloc returns a localized message.
+func TagColorZeroAlloc() string { return In(i18n.Locale()).TagColorZeroAlloc() }
+
+// TagColorZeroAlloc returns a localized message.
+func (msgs Messages) TagColorZeroAlloc() string {
+	return Catalog.Format(msgs.locale, "tagColorZeroAlloc", nil)
+}
+
+// TagColorVerified returns a localized message.
+func TagColorVerified() string { return In(i18n.Locale()).TagColorVerified() }
+
+// TagColorVerified returns a localized message.
+func (msgs Messages) TagColorVerified() string {
+	return Catalog.Format(msgs.locale, "tagColorVerified", nil)
+}
+
+// TagFilterTokens returns a localized message.
+func TagFilterTokens() string { return In(i18n.Locale()).TagFilterTokens() }
+
+// TagFilterTokens returns a localized message.
+func (msgs Messages) TagFilterTokens() string {
+	return Catalog.Format(msgs.locale, "tagFilterTokens", nil)
+}
+
+// TagFilterA11y returns a localized message.
+func TagFilterA11y() string { return In(i18n.Locale()).TagFilterA11y() }
+
+// TagFilterA11y returns a localized message.
+func (msgs Messages) TagFilterA11y() string {
+	return Catalog.Format(msgs.locale, "tagFilterA11y", nil)
+}
+
+// TagFilterMotion returns a localized message.
+func TagFilterMotion() string { return In(i18n.Locale()).TagFilterMotion() }
+
+// TagFilterMotion returns a localized message.
+func (msgs Messages) TagFilterMotion() string {
+	return Catalog.Format(msgs.locale, "tagFilterMotion", nil)
+}
+
+// TagFilterNone returns a localized message.
+func TagFilterNone() string { return In(i18n.Locale()).TagFilterNone() }
+
+// TagFilterNone returns a localized message.
+func (msgs Messages) TagFilterNone() string {
+	return Catalog.Format(msgs.locale, "tagFilterNone", nil)
+}
+
+// TagFilterSelected returns a localized message.
+func TagFilterSelected(items string) string { return In(i18n.Locale()).TagFilterSelected(items) }
+
+// TagFilterSelected returns a localized message.
+func (msgs Messages) TagFilterSelected(items string) string {
+	return Catalog.Format(msgs.locale, "tagFilterSelected", map[string]any{"items": items})
+}
+
+// TagNewTagButton returns a localized message.
+func TagNewTagButton() string { return In(i18n.Locale()).TagNewTagButton() }
+
+// TagNewTagButton returns a localized message.
+func (msgs Messages) TagNewTagButton() string {
+	return Catalog.Format(msgs.locale, "tagNewTagButton", nil)
+}
+
+// TagNewTagInputLabel returns a localized message.
+func TagNewTagInputLabel() string { return In(i18n.Locale()).TagNewTagInputLabel() }
+
+// TagNewTagInputLabel returns a localized message.
+func (msgs Messages) TagNewTagInputLabel() string {
+	return Catalog.Format(msgs.locale, "tagNewTagInputLabel", nil)
+}
+
+// TagNewTagPlaceholder returns a localized message.
+func TagNewTagPlaceholder() string { return In(i18n.Locale()).TagNewTagPlaceholder() }
+
+// TagNewTagPlaceholder returns a localized message.
+func (msgs Messages) TagNewTagPlaceholder() string {
+	return Catalog.Format(msgs.locale, "tagNewTagPlaceholder", nil)
+}
+
+// TagAddConfirm returns a localized message.
+func TagAddConfirm() string { return In(i18n.Locale()).TagAddConfirm() }
+
+// TagAddConfirm returns a localized message.
+func (msgs Messages) TagAddConfirm() string {
+	return Catalog.Format(msgs.locale, "tagAddConfirm", nil)
+}
+
+// TagDuplicateNotice returns a localized message.
+func TagDuplicateNotice(label string) string { return In(i18n.Locale()).TagDuplicateNotice(label) }
+
+// TagDuplicateNotice returns a localized message.
+func (msgs Messages) TagDuplicateNotice(label string) string {
+	return Catalog.Format(msgs.locale, "tagDuplicateNotice", map[string]any{"label": label})
+}
+
+// TagOptDisabled returns a localized message.
+func TagOptDisabled() string { return In(i18n.Locale()).TagOptDisabled() }
+
+// TagOptDisabled returns a localized message.
+func (msgs Messages) TagOptDisabled() string {
+	return Catalog.Format(msgs.locale, "tagOptDisabled", nil)
+}
+
+// TagOptBorderless returns a localized message.
+func TagOptBorderless() string { return In(i18n.Locale()).TagOptBorderless() }
+
+// TagOptBorderless returns a localized message.
+func (msgs Messages) TagOptBorderless() string {
+	return Catalog.Format(msgs.locale, "tagOptBorderless", nil)
+}
+
+// TagOptExternal returns a localized message.
+func TagOptExternal() string { return In(i18n.Locale()).TagOptExternal() }
+
+// TagOptExternal returns a localized message.
+func (msgs Messages) TagOptExternal() string {
+	return Catalog.Format(msgs.locale, "tagOptExternal", nil)
+}
+
+// TagOptSpin returns a localized message.
+func TagOptSpin() string { return In(i18n.Locale()).TagOptSpin() }
+
+// TagOptSpin returns a localized message.
+func (msgs Messages) TagOptSpin() string {
+	return Catalog.Format(msgs.locale, "tagOptSpin", nil)
+}
+
+// TagOptOutlineRow returns a localized message.
+func TagOptOutlineRow() string { return In(i18n.Locale()).TagOptOutlineRow() }
+
+// TagOptOutlineRow returns a localized message.
+func (msgs Messages) TagOptOutlineRow() string {
+	return Catalog.Format(msgs.locale, "tagOptOutlineRow", nil)
+}
+
+// TagOptSolid returns a localized message.
+func TagOptSolid() string { return In(i18n.Locale()).TagOptSolid() }
+
+// TagOptSolid returns a localized message.
+func (msgs Messages) TagOptSolid() string {
+	return Catalog.Format(msgs.locale, "tagOptSolid", nil)
+}
+
+// TagOptOutline returns a localized message.
+func TagOptOutline() string { return In(i18n.Locale()).TagOptOutline() }
+
+// TagOptOutline returns a localized message.
+func (msgs Messages) TagOptOutline() string {
+	return Catalog.Format(msgs.locale, "tagOptOutline", nil)
+}
+
+// TagOptReduceMotion returns a localized message.
+func TagOptReduceMotion() string { return In(i18n.Locale()).TagOptReduceMotion() }
+
+// TagOptReduceMotion returns a localized message.
+func (msgs Messages) TagOptReduceMotion() string {
+	return Catalog.Format(msgs.locale, "tagOptReduceMotion", nil)
+}

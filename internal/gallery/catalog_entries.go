@@ -246,4 +246,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Link-01", "Basic Link", linkCatalogEntry(0, "link-basic")),
 	catalogIdentity("Link-02", "Inline Link", linkCatalogEntry(1, "link-inline")),
 	catalogIdentity("Link-03", "Icon and External Link", linkCatalogEntry(2, "link-icons")),
+	catalogIdentity("Tag-01", "Basic and Link Tag", tagCatalogEntry(0, "tag-basic")),
+	catalogIdentity("Tag-02", "Closable Tag", tagCatalogEntry(1, "tag-closable")),
+	catalogIdentity("Tag-03", "Status and Animated Tag", tagCatalogEntry(2, "tag-status")),
+	catalogIdentity("Tag-04", "Icon and Colored Tag", tagCatalogEntry(3, "tag-color")),
+	catalogIdentity("Tag-05", "Checkable Tag", tagCatalogEntry(4, "tag-checkable")),
+	catalogIdentity("Tag-06", "Dynamic Editable Tags", tagCatalogEntry(5, "tag-editable")),
 }

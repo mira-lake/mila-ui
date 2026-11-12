@@ -227,5 +227,14 @@
         "type": "int"
       }
     }
+  },
+  "tagClose": "移除{label}",
+  "@tagClose": {
+    "description": "Accessible label for a tag's trailing remove button; host owns actual removal.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   }
 }

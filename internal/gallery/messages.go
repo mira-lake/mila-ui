@@ -52,6 +52,7 @@ var navigationMessageKeys = map[string]string{
 	"侧边栏":          "navSidebars",
 	"分组侧栏":         "navSidebars",
 	"排版":           "navTypography",
+	"标签":           "navTag",
 	"数据展示":         "navData",
 	"状态与反馈":        "navFeedback",
 	"弹层":           "navOverlays",
