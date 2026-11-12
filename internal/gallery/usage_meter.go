@@ -82,7 +82,7 @@ func usageContext(d *usageDemo, locale string) mila.ContextSnapshot {
 	if d.Added {
 		used += 40000
 	}
-	return mila.ContextSnapshot{Used: mila.ContextAmount{Known: !d.Unknown, Amount: used, Text: usageSampleNumber(used)}, Window: mila.ContextAmount{Known: true, Amount: 786400, Text: "786.4k"}, Remaining: mila.ContextAmount{Known: !d.Unknown, Amount: 786400 - used - 33000, Text: usageSampleNumber(786400 - used - 33000)}, Categories: categories, CategoriesComparable: true, Detail: usageCopy(locale, "ContextSample")}
+	return mila.ContextSnapshot{Used: mila.ContextAmount{Known: !d.Unknown, Amount: used, Text: usageSampleNumber(used)}, Window: mila.ContextAmount{Known: true, Amount: 786400, Text: "786.4k"}, Remaining: mila.ContextAmount{Known: !d.Unknown, Amount: 786400 - used - 33000, Text: usageSampleNumber(786400 - used - 33000)}, Categories: categories, CategoriesComparable: true}
 }
 
 func usageContextOptions(d *usageDemo) mila.ContextUsageOptions {

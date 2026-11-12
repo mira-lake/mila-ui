@@ -4003,7 +4003,6 @@
   "navUsageMeter": "用量条",
   "usageSystemTools": "系统工具",
   "usageSystemInstructions": "系统指令",
-  "usageContextSample": "演示统计 · 未接真实会话",
   "usageEstimates": "分类估算与总量未对齐",
   "usageUnknownContext": "用量统计未知"
 }

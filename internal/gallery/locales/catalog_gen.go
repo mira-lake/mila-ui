@@ -9912,14 +9912,6 @@ func (msgs Messages) UsageSystemInstructions() string {
 	return Catalog.Format(msgs.locale, "usageSystemInstructions", nil)
 }
 
-// UsageContextSample returns a localized message.
-func UsageContextSample() string { return In(i18n.Locale()).UsageContextSample() }
-
-// UsageContextSample returns a localized message.
-func (msgs Messages) UsageContextSample() string {
-	return Catalog.Format(msgs.locale, "usageContextSample", nil)
-}
-
 // UsageEstimates returns a localized message.
 func UsageEstimates() string { return In(i18n.Locale()).UsageEstimates() }
 
