@@ -41,3 +41,22 @@ func TestGaugeMotionContinuityThresholdAndReduced(t *testing.T) {
 		}
 	}
 }
+
+func TestGaugeMotionTracksContinuousUpdates(t *testing.T) {
+	start := time.Unix(1, 0)
+	m := gaugeMotion{}
+	m.begin(start, 0, false)
+	var displayed float64
+	for i := 1; i <= 60; i++ {
+		now := start.Add(time.Duration(i) * time.Second / 60)
+		target := float64(i) / 60
+		m.retarget(now, target, false)
+		displayed, _ = m.sample(now)
+		if displayed < 0 || displayed > target {
+			t.Fatalf("continuous updates overshot at %d: %g", i, displayed)
+		}
+	}
+	if displayed < .75 {
+		t.Fatalf("continuous updates repeatedly restarted easing: displayed %g, target 1", displayed)
+	}
+}

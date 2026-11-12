@@ -227,9 +227,9 @@ func gaugeArc(p *ui.Painter, cx, cy, radius, stroke float32, fraction float64, c
 // gaugeMotion is owned by the native element, never by a timer or worker.
 // A critically damped curve settles in 700ms and stays inside its endpoints.
 type gaugeMotion struct {
-	from, to float64
-	at       time.Time
-	ready    bool
+	from, to, velocity float64
+	at                 time.Time
+	ready              bool
 }
 
 func (m *gaugeMotion) begin(now time.Time, target float64, reduced bool) {
@@ -237,6 +237,7 @@ func (m *gaugeMotion) begin(now time.Time, target float64, reduced bool) {
 	m.from = 0
 	m.to = target
 	m.at = now
+	m.velocity = 0
 	if reduced {
 		m.from = target
 	}
@@ -247,23 +248,35 @@ func (m *gaugeMotion) retarget(now time.Time, target float64, reduced bool) {
 		return
 	}
 	if reduced {
-		m.from, m.to, m.at = target, target, now
+		m.from, m.to, m.at, m.velocity = target, target, now, 0
 		return
 	}
 	if m.to != target {
-		v, _ := m.sample(now)
-		m.from, m.to, m.at = v, target, now
+		v, velocity, _ := m.position(now)
+		// Preserve momentum toward the new target so streamed readings do not
+		// restart a zero-velocity ease on every update. Bound it to prevent
+		// overshoot, and cancel outward momentum when direction reverses.
+		distance := target - v
+		if distance >= 0 {
+			velocity = min(max(velocity, 0), 14*distance)
+		} else {
+			velocity = max(min(velocity, 0), 14*distance)
+		}
+		m.from, m.to, m.at, m.velocity = v, target, now, velocity
 	}
 }
 func (m *gaugeMotion) sample(now time.Time) (float64, bool) {
-	if m.from == m.to {
-		return m.to, false
-	}
+	value, _, active := m.position(now)
+	return value, active
+}
+func (m *gaugeMotion) position(now time.Time) (float64, float64, bool) {
 	elapsed := max(0, now.Sub(m.at).Seconds())
-	if elapsed >= .7 {
-		return m.to, false
+	if m.from == m.to || elapsed >= .7 {
+		return m.to, 0, false
 	}
-	x := elapsed * 14
-	curve := (1 - (1+x)*math.Exp(-x)) / (1 - (1+9.8)*math.Exp(-9.8))
-	return m.from + (m.to-m.from)*curve, true
+	offset := m.from - m.to
+	coefficient := m.velocity + 14*offset
+	decay := math.Exp(-14 * elapsed)
+	displacement := offset + coefficient*elapsed
+	return m.to + displacement*decay, (coefficient - 14*displacement) * decay, true
 }
