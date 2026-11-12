@@ -264,7 +264,11 @@ func TestActivityTerrainHoverEmphasizesCrossWithoutSelecting(t *testing.T) {
 			t.Fatalf("active hour left day %d unemphasized", day)
 		}
 	}
-	if after.At(int(x+2*fit), int(y)) != after.At(int(x+23*fit), int(y)) {
+	ar, ag, ab, _ := after.At(int(x+2*fit), int(y)).RGBA()
+	br, bg, bb, _ := after.At(int(x+23*fit), int(y)).RGBA()
+	// Projected caps have different fractional pixel coverage over the tinted floor.
+	// Allow three 8-bit steps; a second cross tint would change these by much more.
+	if max(math.Abs(float64(ar)-float64(br)), math.Abs(float64(ag)-float64(bg)), math.Abs(float64(ab)-float64(bb))) > 3*257 {
 		t.Fatal("intersection was tinted more than the rest of the cross")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleText, "Thu"); !ok {

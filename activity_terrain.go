@@ -465,9 +465,9 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			p.Transform(scene.floor.Then(ui.Translation(0, 4)), 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.035), 0) })
 			p.Transform(scene.floor, 0, 0, func() { p.Fill(terrainLocalRect, base, 0) })
 			if activeDay >= 0 {
-				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.06), 0) })
+				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, t.Focus.Alpha(.1), 0) })
 				column := terrainPlane(projection.transform(), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
-				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.06), 0) })
+				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, t.Focus.Alpha(.1), 0) })
 			}
 		} else {
 			// MyGo's software scan converter is faster for flat polygons than
@@ -480,11 +480,11 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			if activeDay >= 0 {
 				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
 				path := terrainPath(row, 0, 0)
-				p.FillPath(&path, t.Text.Alpha(.06))
+				p.FillPath(&path, t.Focus.Alpha(.1))
 				x := float64(activeHour) - 12
 				column := [4]terrainPoint{projection.point(terrainVec{x, 0, -3.5}), projection.point(terrainVec{x + 1, 0, -3.5}), projection.point(terrainVec{x + 1, 0, 3.5}), projection.point(terrainVec{x, 0, 3.5})}
 				path = terrainPath(column, 0, 0)
-				p.FillPath(&path, t.Text.Alpha(.06))
+				p.FillPath(&path, t.Focus.Alpha(.1))
 			}
 		}
 		for _, face := range scene.faces {
@@ -499,7 +499,8 @@ func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityT
 			fill = fill.Mix(base, (1-face.shade)*.2)
 			selected := s.known[face.cell] && s.Selected == s.hours[face.cell].ID
 			if face.cell/24 == activeDay || face.cell%24 == activeHour {
-				fill = fill.Mix(t.Text, .11)
+				// Hue distinguishes interaction from the neutral value scale.
+				fill = fill.Mix(t.Focus, .28)
 			}
 			if selected {
 				fill = fill.Mix(t.Focus, .25)
