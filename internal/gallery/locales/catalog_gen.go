@@ -12465,3 +12465,69 @@ func CatalogButtonExpandPurpose() string { return In(i18n.Locale()).CatalogButto
 func (msgs Messages) CatalogButtonExpandPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_expand_purpose", nil)
 }
+
+// CatalogSliderElasticName returns a localized message.
+func CatalogSliderElasticName() string { return In(i18n.Locale()).CatalogSliderElasticName() }
+
+// CatalogSliderElasticName returns a localized message.
+func (msgs Messages) CatalogSliderElasticName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_elastic_name", nil)
+}
+
+// CatalogSliderElasticPurpose returns a localized message.
+func CatalogSliderElasticPurpose() string { return In(i18n.Locale()).CatalogSliderElasticPurpose() }
+
+// CatalogSliderElasticPurpose returns a localized message.
+func (msgs Messages) CatalogSliderElasticPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_elastic_purpose", nil)
+}
+
+// SliderElasticAccent returns a localized message.
+func SliderElasticAccent() string { return In(i18n.Locale()).SliderElasticAccent() }
+
+// SliderElasticAccent returns a localized message.
+func (msgs Messages) SliderElasticAccent() string {
+	return Catalog.Format(msgs.locale, "sliderElasticAccent", nil)
+}
+
+// SliderElasticStep returns a localized message.
+func SliderElasticStep() string { return In(i18n.Locale()).SliderElasticStep() }
+
+// SliderElasticStep returns a localized message.
+func (msgs Messages) SliderElasticStep() string {
+	return Catalog.Format(msgs.locale, "sliderElasticStep", nil)
+}
+
+// SliderElasticReduced returns a localized message.
+func SliderElasticReduced() string { return In(i18n.Locale()).SliderElasticReduced() }
+
+// SliderElasticReduced returns a localized message.
+func (msgs Messages) SliderElasticReduced() string {
+	return Catalog.Format(msgs.locale, "sliderElasticReduced", nil)
+}
+
+// SliderElasticContract returns a localized message.
+func SliderElasticContract() string { return In(i18n.Locale()).SliderElasticContract() }
+
+// SliderElasticContract returns a localized message.
+func (msgs Messages) SliderElasticContract() string {
+	return Catalog.Format(msgs.locale, "sliderElasticContract", nil)
+}
+
+// CatalogSliderElasticSlimName returns a localized message.
+func CatalogSliderElasticSlimName() string { return In(i18n.Locale()).CatalogSliderElasticSlimName() }
+
+// CatalogSliderElasticSlimName returns a localized message.
+func (msgs Messages) CatalogSliderElasticSlimName() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_elastic_slim_name", nil)
+}
+
+// CatalogSliderElasticSlimPurpose returns a localized message.
+func CatalogSliderElasticSlimPurpose() string {
+	return In(i18n.Locale()).CatalogSliderElasticSlimPurpose()
+}
+
+// CatalogSliderElasticSlimPurpose returns a localized message.
+func (msgs Messages) CatalogSliderElasticSlimPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_slider_elastic_slim_purpose", nil)
+}

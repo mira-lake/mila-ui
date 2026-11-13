@@ -4410,5 +4410,13 @@
   "catalog_button_expand_purpose": "悬停或聚焦时在按钮内展开文字，首次激活即执行。",
   "@catalog_button_expand_purpose": {
     "description": "Copy and expanding button catalogue metadata."
-  }
+  },
+  "catalog_slider_elastic_name": "弹性格栅滑块",
+  "catalog_slider_elastic_purpose": "拖动调节音量，逐格填充、悬停波峰、按压鼓起与端点弹性回弹。",
+  "sliderElasticAccent": "强调色",
+  "sliderElasticStep": "5% 步进",
+  "sliderElasticReduced": "减少动态效果",
+  "sliderElasticContract": "点按定位，拖动连续调节；方向键、Page Up/Down 与 Home/End 沿原生滑块。格栅在悬停处起伏，按住鼓起，拖过两端会产生阻力并在松手后弹回；数值始终限制在 0–100。减少动态效果保留即时读数和填充，禁用后不能编辑。音量是本例的本地演示值。",
+  "catalog_slider_elastic_slim_name": "细格栅滑块",
+  "catalog_slider_elastic_slim_purpose": "更细、更轻的 48 段格栅，保留跟手波峰、按压反馈与端点回弹。"
 }

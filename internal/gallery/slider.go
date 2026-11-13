@@ -10,17 +10,18 @@ import (
 	"github.com/mira-lake/mila-ui/icons"
 )
 
-var sliderIDs = []string{"slider", "slider-icons", "slider-step", "slider-marks", "slider-range", "slider-input"}
+var sliderIDs = []string{"slider", "slider-icons", "slider-step", "slider-marks", "slider-range", "slider-input", "slider-elastic", "slider-elastic-slim"}
 
 func sliderIndex(id string) int { return slices.Index(sliderIDs, id) }
 
 type sliderDemo struct {
-	Value, Low, High float64
-	Disabled         bool
-	code             exampleCodeCache[sliderCodeKey]
+	Value, Low, High              float64
+	Disabled                      bool
+	ReduceMotion, Accent, Stepped bool
+	code                          exampleCodeCache[sliderCodeKey]
 }
 
-type sliderFamily struct{ Forms, Previews [6]sliderDemo }
+type sliderFamily struct{ Forms, Previews [8]sliderDemo }
 
 func newSliderFamily() sliderFamily {
 	var f sliderFamily
@@ -55,15 +56,39 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 	o := sliderDemoOptions(index, d, c.Locale())
 	ui.Column(c).FillWidth().MinWidth(0).Gap(mila.SpaceInline).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(mila.SpaceControl).Children(func() {
+			if index >= 6 {
+				icon := icons.Volume2()
+				if d.Value == 0 {
+					icon = icons.VolumeX()
+				} else if d.Value < 50 {
+					icon = icons.Volume1()
+				}
+				ui.Icon(c, icon).Size(mila.IconDefault, mila.IconDefault).TextColor(c.Theme().TextMuted).AccessHidden(true)
+			}
 			ui.Text(c, o.Label).Grow(1).MinWidth(0).FontSize(mila.FontBody).FontWeight(500)
 			value := fmt.Sprintf("%.0f", d.Value)
+			if index >= 6 {
+				value += "%"
+			}
 			if index == 4 {
 				value = fmt.Sprintf("%.0f – %.0f", d.Low, d.High)
 			}
-			ui.Text(c, value).FontSize(mila.FontBody).TextColor(c.Theme().TextMuted).Shrink(0)
+			readout := ui.Text(c, value).FontSize(mila.FontBody).TextColor(c.Theme().TextMuted).Shrink(0)
+			if index >= 6 {
+				readout.Font("monospace").Width(48).TextAlign(ui.End)
+			}
 		})
 		c.Key("control")
 		switch index {
+		case 6, 7:
+			elastic := mila.ElasticSliderOptions{Label: o.Label, Disabled: d.Disabled, ReduceMotion: d.ReduceMotion, Slim: index == 7}
+			if d.Accent {
+				elastic.Color = c.Theme().Accent
+			}
+			if d.Stepped {
+				elastic.Step = 5
+			}
+			mila.ElasticSlider(c, &d.Value, 0, 100, elastic)
 		case 4:
 			mila.RangeSlider(c, &d.Low, &d.High, 0, 100, o)
 		case 5:
@@ -76,6 +101,21 @@ func renderSlider(c *ui.Context, index int, d *sliderDemo) {
 
 func buildSliderCode(index int, d *sliderDemo, language string) string {
 	o := sliderDemoOptions(index, d, language)
+	if index >= 6 {
+		color := ""
+		if d.Accent {
+			color = " Color: c.Theme().Accent,"
+		}
+		slim := ""
+		if index == 7 {
+			slim = " Slim: true,"
+		}
+		step := 0
+		if d.Stepped {
+			step = 5
+		}
+		return fmt.Sprintf("c.Key(\"volume\")\nmila.ElasticSlider(c, &model.Volume, 0, 100, mila.ElasticSliderOptions{\n    Label: %q, Step: %d, Disabled: %t, ReduceMotion: %t,%s%s\n})", o.Label, step, d.Disabled, d.ReduceMotion, slim, color)
+	}
 	var b strings.Builder
 	b.WriteString("// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\n")
 	fmt.Fprintf(&b, "options := mila.SliderOptions{Label: %q, Step: %g, Disabled: %t,\n", o.Label, o.Step, o.Disabled)
@@ -104,9 +144,17 @@ func (s *State) sliderSections(index int) []documentSection {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSlider(c, index, d) })
 		}, Settings: func() {
 			mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "sliderDisabled")})
+			if index >= 6 {
+				mila.Checkbox(c, &d.Accent, mila.CheckboxOptions{Label: galleryText(c.Locale(), "sliderElasticAccent")})
+				mila.Checkbox(c, &d.Stepped, mila.CheckboxOptions{Label: galleryText(c.Locale(), "sliderElasticStep")})
+				mila.Checkbox(c, &d.ReduceMotion, mila.CheckboxOptions{Label: galleryText(c.Locale(), "sliderElasticReduced")})
+			}
 		}})
 	}}, {ID: "contract", Title: galleryText(s.locale, "sliderContractTitle"), Body: func(c *ui.Context, width float32) {
 		key := "sliderContract"
+		if index >= 6 {
+			key = "sliderElasticContract"
+		}
 		if index == 4 {
 			key = "sliderRangeContract"
 		} else if index == 5 {
@@ -118,7 +166,11 @@ func (s *State) sliderSections(index int) []documentSection {
 
 func sliderCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 139 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "滑块", Category: "输入与选择", Doc: "docs/slider.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	alias := 139 + index
+	if index >= 6 {
+		alias = 255 + index - 6
+	}
+	return CatalogEntry{Index: alias, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "滑块", Category: "输入与选择", Doc: "docs/slider.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.sliderSections(index) {
 				c.Key(section.ID)

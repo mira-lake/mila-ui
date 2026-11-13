@@ -1,0 +1,121 @@
+package mila
+
+import (
+	"math"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// ElasticSliderOptions configures a segmented horizontal slider. Color defaults
+// to the theme's foreground. Step follows SliderOptions' scale contract.
+type ElasticSliderOptions struct {
+	Label string
+	Step  float64
+	Color ui.Color
+	// Slim uses shorter, more closely spaced bars without shrinking the hit area.
+	Slim         bool
+	Disabled     bool
+	ReduceMotion bool
+	OnChange     func()
+}
+
+var elasticSliderSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: .18}}
+
+// ElasticSlider sets a caller-owned value using native SliderBase input, focus
+// and accessibility. Its bars swell under the pointer and resist beyond either
+// endpoint; this decoration never extends the actual numeric range. Key the
+// original instance before calling. The returned element is the native slider.
+func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSliderOptions) ui.Element {
+	checkSliderBounds(lo, hi, SliderOptions{Step: o.Step})
+	e := ui.SliderBase(c, value, lo, hi).FillWidth().MinWidth(0).Height(48).
+		Step(o.Step).Label(o.Label).Disabled(o.Disabled).OnChange(o.OnChange)
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion || e.IsDisabled()
+	// A captured drag remains held beyond the hit box; Pressed alone stops
+	// at its edge and would lose the rubber-band feedback.
+	button, heldByPointer := e.PressedButton()
+	pressed := heldByPointer && button == 0
+	x, _, over := e.PointerPosition()
+	width := e.LayoutBounds().W
+	at := float32((*value - lo) / (hi - lo))
+	if c.Direction() == ui.RightToLeft {
+		at = 1 - at
+	}
+	pointer := at
+	if width > 0 && (over || pressed) {
+		pointer = x / width
+	}
+	pull := float32(0)
+	if pressed && !reduced {
+		outside := pointer - max(0, min(1, pointer))
+		// Saturate the visible extension at 12 DIP, independently of range.
+		pull = 12 * outside * width / (48 + float32(math.Abs(float64(outside*width))))
+	}
+	animate := func(key string, target float32, direct bool) float32 {
+		if reduced || direct {
+			return e.Jump(key, target)
+		}
+		return e.AnimateTo(key, target, elasticSliderSpring)
+	}
+	amount := float32(0)
+	if pressed || (over && !e.IsDisabled()) {
+		amount = 1
+	}
+	held := float32(0)
+	if pressed {
+		held = 1
+	}
+	bloom := animate("elastic-bloom", amount, false)
+	hold := animate("elastic-hold", held, false)
+	pull = animate("elastic-pull", pull, pressed)
+	pointer = animate("elastic-pointer", max(0, min(1, pointer)), pressed || over)
+	if reduced {
+		bloom, hold, pull = 0, 0, 0
+	}
+	active, inactive := o.Color, c.Theme().Text.Alpha(.10)
+	if active == (ui.Color{}) {
+		active = c.Theme().Text
+	}
+	if e.IsDisabled() {
+		active = c.Theme().TextMuted
+	}
+	fraction := float32(math.Max(0, math.Min(1, (*value-lo)/(hi-lo))))
+	rtl := c.Direction() == ui.RightToLeft
+	segments := 28
+	restingHeight, pressHeight, waveHeight, radius := float32(30), float32(4), float32(6), float32(2)
+	if o.Slim {
+		segments = 48
+		restingHeight, pressHeight, waveHeight, radius = 14, 2, 4, 1
+	}
+	count := float32(segments)
+	e.Draw(func(p *ui.Painter, r ui.Rect) {
+		// Paint only: no retained Element, timer, state write or view rebuild.
+		pitch := r.W / count
+		gap := min(3, pitch*.28)
+		for i := range segments {
+			position := (float32(i) + .5) / count
+			logical := position
+			if rtl {
+				logical = 1 - logical
+			}
+			distance := float64((position - pointer) / .12)
+			height := restingHeight + pressHeight*hold + waveHeight*bloom*float32(math.Exp(-distance*distance/2))
+			// Pull stretches toward the active edge while the opposite edge stays
+			// anchored; spring return leaves the hit box and values untouched.
+			start := r.X + float32(i)*pitch
+			barWidth := pitch - gap
+			if pull < 0 {
+				start += pull * (1 - float32(i)/count)
+				barWidth -= pull / count
+			} else {
+				start += pull * float32(i) / count
+				barWidth += pull / count
+			}
+			coverage := max(0, min(1, fraction*count-logical*count+.5))
+			color := inactive.Mix(active, coverage)
+			bar := ui.Rect{X: start + gap/2, Y: r.Y + (r.H-height)/2, W: barWidth, H: height}
+			p.Fill(bar, color, min(radius, barWidth/2))
+		}
+	})
+	return e
+}
