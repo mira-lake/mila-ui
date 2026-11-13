@@ -63,7 +63,10 @@ func Block(c *ui.Context, o BlockOptions) ui.Element {
 	}
 	paint := appearance(c, o.Style)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		paint.fill(p, r, radius)
+		if r.W <= 0 || r.H <= 0 {
+			return
+		}
+		paint.frame(p).fill(p, r, radius)
 	})
 	return box
 }
@@ -100,6 +103,10 @@ func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
 	paint := appearance(c, o.Style)
 	return ui.Box(c).FillWidth().MinWidth(0).Height(float32(lines)*height + float32(lines-1)*gap).AccessHidden(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
+			if r.W <= 0 || lines == 1 && r.W*last <= 0 {
+				return
+			}
+			frame := paint.frame(p)
 			for i := range lines {
 				line := ui.Rect{X: r.X, Y: r.Y + float32(i)*(height+gap), W: r.W, H: height}
 				if i == lines-1 {
@@ -108,7 +115,7 @@ func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
 						line.X += r.W - line.W
 					}
 				}
-				paint.fill(p, line, height/2)
+				frame.fill(p, line, height/2)
 			}
 		})
 }

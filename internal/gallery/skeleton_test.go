@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,14 @@ func TestSkeletonSettingsAndModuleIsolation(t *testing.T) {
 	if !strings.Contains(d.source(0, "en"), "skeleton.Shimmer") {
 		t.Fatal("module changed detail settings")
 	}
+	for _, locale := range []string{"zh-Hans", "en"} {
+		tt.SetLocale(locale)
+		for i := range s.Skeletons.Modules {
+			if s.Skeletons.Modules[i].code.ready {
+				t.Fatalf("module %d generated unused code for %s", i, locale)
+			}
+		}
+	}
 }
 
 func TestSkeletonCopiedUsageMatchesNativeComposition(t *testing.T) {
@@ -109,6 +118,9 @@ func TestCopiedSkeletons(t *testing.T) {
 }
 
 func TestSkeletonNativeSpecimens(t *testing.T) {
+	if os.Getenv("MILA_EVIDENCE") == "" {
+		t.Skip("explicit screenshot capture only")
+	}
 	for _, dark := range []bool{false, true} {
 		for page := range 2 {
 			tt := ui.NewTester(func(c *ui.Context) {

@@ -256,7 +256,11 @@ func (s *State) skeletonSections(index int) []documentSection {
 	}
 	return []documentSection{
 		{ID: "usage", Title: skeletonCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-			s.documentExample(c, documentExampleOptions{ID: skeletonIDs[index], Label: skeletonCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() {
+			code := ""
+			if !s.Browser.ModuleStageOnly {
+				code = d.source(index, c.Locale())
+			}
+			s.documentExample(c, documentExampleOptions{ID: skeletonIDs[index], Label: skeletonCopy(c.Locale(), "Usage"), Code: code, Preview: func() {
 				ui.Column(c).FillWidth().MaxWidth(640).MinWidth(0).Children(func() { renderSkeleton(c, index, d, false) })
 			}, Settings: func() {
 				button.ActionGroup(c).Children(func() {

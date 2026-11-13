@@ -218,3 +218,24 @@ func TestStaticShapesDefaultsAndOffscreenLifetime(t *testing.T) {
 		})
 	}, 220, 200)
 }
+
+func TestZeroWidthPlaceholdersStayIdle(t *testing.T) {
+	for _, animation := range []skeleton.Animation{skeleton.Pulse, skeleton.Shimmer} {
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			ui.Column(c).Width(0).MinWidth(0).Children(func() {
+				skeleton.Group(c, "Collapsed content", func() {
+					style := skeleton.Style{Animation: animation}
+					skeleton.Block(c, skeleton.BlockOptions{Style: style})
+					skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 64})
+				})
+			})
+		}, 220, 1700)
+		status, ok := tt.AccessByRole(ui.RoleStatus, "Collapsed content")
+		if !ok || status.Bounds.W != 0 {
+			t.Fatalf("fixture did not collapse placeholder width: %+v", status.Bounds)
+		}
+		assertStill(t, tt, &builds)
+	}
+}
