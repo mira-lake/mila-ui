@@ -42,6 +42,13 @@ func Compare(old, next string, words bool) (Result, error) {
 	if !utf8.ValidString(old) || !utf8.ValidString(next) {
 		return Result{}, errors.New("textdiff: inputs must be valid UTF-8")
 	}
+	if old == next {
+		if old == "" {
+			return Result{}, nil
+		}
+		n := utf8.RuneCountInString(old)
+		return Result{Segments: []Segment{{Kind: Equal, Text: old, OldEnd: n, NewEnd: n}}}, nil
+	}
 	a, b := tokens(old, words), tokens(next, words)
 	prefix := 0
 	for prefix < len(a) && prefix < len(b) && a[prefix] == b[prefix] {

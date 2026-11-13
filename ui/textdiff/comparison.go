@@ -60,8 +60,11 @@ func Compare(original, replacement string, granularity Granularity) (*Comparison
 		return nil, err
 	}
 	c := &Comparison{original: original, replacement: replacement, coarse: r.Coarse}
-	for _, s := range r.Segments {
-		c.segments = append(c.segments, Segment{Kind: Kind(s.Kind), Text: s.Text, OldStart: s.OldStart, OldEnd: s.OldEnd, NewStart: s.NewStart, NewEnd: s.NewEnd})
+	if len(r.Segments) > 0 {
+		c.segments = make([]Segment, len(r.Segments))
+	}
+	for i, s := range r.Segments {
+		c.segments[i] = Segment{Kind: Kind(s.Kind), Text: s.Text, OldStart: s.OldStart, OldEnd: s.OldEnd, NewStart: s.NewStart, NewEnd: s.NewEnd}
 	}
 	return c, nil
 }

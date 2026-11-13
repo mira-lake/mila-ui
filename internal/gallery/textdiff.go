@@ -39,8 +39,12 @@ type textDiffDemo struct {
 	Comparison             *textdiff.Comparison
 	Error                  string
 	Scroll                 ui.ScrollState
-	codeSnapshot           *textdiff.Comparison
-	codeDisplay, code      string
+	code                   exampleCodeCache[textDiffCodeKey]
+}
+
+type textDiffCodeKey struct {
+	Snapshot *textdiff.Comparison
+	Display  string
 }
 
 func newTextDiffDemo(i int, language string) *textDiffDemo {
@@ -103,9 +107,11 @@ func renderTextDiff(c *ui.Context, d *textDiffDemo, preview bool) {
 }
 
 func textDiffUsage(d *textDiffDemo) string {
-	if d.codeSnapshot == d.Comparison && d.codeDisplay == d.Display && d.code != "" {
-		return d.code
-	}
+	key := textDiffCodeKey{Snapshot: d.Comparison, Display: d.Display}
+	return d.code.get(key, func() string { return buildTextDiffUsage(d) })
+}
+
+func buildTextDiffUsage(d *textDiffDemo) string {
 	granularity := "Words"
 	if d.Granularity == textdiff.Characters {
 		granularity = "Characters"
@@ -124,7 +130,7 @@ func textDiffUsage(d *textDiffDemo) string {
 	if len(d.Comparison.Original())+len(d.Comparison.Replacement()) <= 4000 {
 		before, after = fmt.Sprintf("%q", d.Comparison.Original()), fmt.Sprintf("%q", d.Comparison.Replacement())
 	}
-	d.code = fmt.Sprintf(`// Compare when the inputs change, outside View. Retain comparison.
+	return fmt.Sprintf(`// Compare when the inputs change, outside View. Retain comparison.
 comparison, err := textdiff.Compare(%s, %s, textdiff.%s)
 if err != nil {
     return err
@@ -133,8 +139,6 @@ if err != nil {
 textdiff.View(c.Key("comparison"), comparison, textdiff.Options{
     Description: "Text comparison", FontSize: 16, Display: textdiff.%s,
 })`, before, after, granularity, display)
-	d.codeSnapshot, d.codeDisplay = d.Comparison, d.Display
-	return d.code
 }
 
 func (s *State) textDiffSections(i int) []documentSection {

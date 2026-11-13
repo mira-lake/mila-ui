@@ -95,3 +95,30 @@ func TestBoundedFallbackAndLocalChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestEqualInputsRetainRangesAndValidation(t *testing.T) {
+	for _, words := range []bool{false, true} {
+		for _, text := range []string{"", " \t正文 e\u0301 👩‍💻\r\n  ", strings.Repeat("x", 256<<10)} {
+			r := verify(t, text, text, words)
+			if r.Coarse {
+				t.Fatal("equal input reported a coarse comparison")
+			}
+			if text == "" {
+				if r.Segments != nil {
+					t.Fatal("empty comparison changed its nil segment representation")
+				}
+				continue
+			}
+			n := utf8.RuneCountInString(text)
+			want := Segment{Kind: Equal, Text: text, OldEnd: n, NewEnd: n}
+			if len(r.Segments) != 1 || r.Segments[0] != want {
+				t.Fatalf("equal comparison lost its exact run or ranges: %+v", r)
+			}
+		}
+		for _, invalid := range []string{"\xff", strings.Repeat("x", (256<<10)+1)} {
+			if _, err := Compare(invalid, invalid, words); err == nil {
+				t.Fatal("equal input bypassed validation")
+			}
+		}
+	}
+}

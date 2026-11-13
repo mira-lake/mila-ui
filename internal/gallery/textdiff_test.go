@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -26,6 +28,39 @@ func TestTextDiffCatalogOwnersAndForms(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Width(300).Children(func() { renderTextDiff(c, preview, false) }) }, 360, 460)
 		tt.Frame()
 		shot(t, tt, id)
+	}
+}
+
+func TestTextDiffUsageFollowsComparedSnapshot(t *testing.T) {
+	d := newTextDiffDemo(0, "en")
+	initial := textDiffUsage(d)
+	d.Before, d.After = "edited original\r\n", "edited replacement\t"
+	if got := textDiffUsage(d); got != initial {
+		t.Fatal("uncompared draft changed the snapshot source")
+	}
+	for _, mode := range []struct{ id, source string }{{"original", "OriginalOnly"}, {"replacement", "ReplacementOnly"}, {"combined", "Combined"}} {
+		d.Display = mode.id
+		if got := textDiffUsage(d); !strings.Contains(got, "Display: textdiff."+mode.source) {
+			t.Fatalf("source did not follow display %s: %s", mode.id, got)
+		}
+	}
+	d.compare()
+	updated := textDiffUsage(d)
+	if updated == initial || !strings.Contains(updated, strconv.Quote(d.Before)) || !strings.Contains(updated, strconv.Quote(d.After)) {
+		t.Fatal("source did not follow the new comparison verbatim")
+	}
+	if n := testing.AllocsPerRun(100, func() { textDiffUsage(d) }); n != 0 {
+		t.Fatalf("unchanged source allocated %g times", n)
+	}
+	d.Before = "\xff"
+	d.compare()
+	if got := textDiffUsage(d); got != "// Show the comparison error; no valid snapshot is available." {
+		t.Fatalf("invalid comparison retained stale source: %s", got)
+	}
+	d.Before, d.After = "", ""
+	d.compare()
+	if got := textDiffUsage(d); !strings.Contains(got, `textdiff.Compare("", "", textdiff.Words)`) {
+		t.Fatalf("source did not recover from error: %s", got)
 	}
 }
 

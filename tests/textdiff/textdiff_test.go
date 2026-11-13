@@ -29,6 +29,19 @@ func TestSnapshotAndDetachedRanges(t *testing.T) {
 	}
 }
 
+func TestEmptySnapshotsKeepNilSegments(t *testing.T) {
+	var zero textdiff.Comparison
+	cmp, err := textdiff.Compare("", "", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*textdiff.Comparison{&zero, cmp} {
+		if c.Segments() != nil || c.Original() != "" || c.Replacement() != "" || c.Coarse() {
+			t.Fatal("empty snapshot contract changed")
+		}
+	}
+}
+
 func TestNativeWrappingSelectionAndDisplay(t *testing.T) {
 	before := "我们明天发布新版。\nThe dashboard ships tomorrow. 👩‍💻"
 	after := "我们下周发布新版。\nThe dashboard ships tonight. 👨‍💻"
