@@ -1,0 +1,73 @@
+package ui
+
+import (
+	"bytes"
+	"fmt"
+	"testing"
+	"time"
+)
+
+func TestTextMotionUsesSpanLocalClustersWithoutRelayout(t *testing.T) {
+	frame := TextMotionFrame{Glyphs: []TextGlyphMotion{{Opacity: 1}, {Opacity: 1}}, Active: true}
+	builds := 0
+	tt := NewTester(func(c *Context) {
+		builds++
+		RichText(c, Span{Text: "xx"}, Span{Text: "AB", Motion: &frame}).FontSize(20).
+			Draw(func(p *Painter, _ Rect) { p.AnimationFrameRate(30) })
+	}, 200, 80)
+	r, ok := tt.Find("xxAB")
+	if !ok {
+		t.Fatal("missing native text")
+	}
+	initial := append([]byte(nil), tt.Image().Pix...)
+	count := builds
+	frame.Glyphs[0] = TextGlyphMotion{Opacity: 0}
+	frame.Glyphs[1] = TextGlyphMotion{Opacity: .7, OffsetY: 4, Blur: 1}
+	tt.Advance(34 * time.Millisecond)
+	after, _ := tt.Find("xxAB")
+	if builds != count || after != r || !tt.HasText("xxAB") || bytes.Equal(initial, tt.Image().Pix) {
+		t.Fatal("glyph motion rebuilt, changed geometry/semantics, or did not paint")
+	}
+	// The first span has no motion frame; source indices in the second span
+	// must be rebased before looking up its two local poses.
+	for y := 0; y < 40; y++ {
+		for x := 0; x < 16; x++ {
+			i := tt.Image().PixOffset(x, y)
+			if !bytes.Equal(initial[i:i+4], tt.Image().Pix[i:i+4]) {
+				t.Fatal("a later span's pose affected the prefix")
+			}
+		}
+	}
+	frame.Glyphs = nil
+	tt.Advance(34 * time.Millisecond)
+	if !bytes.Equal(initial, tt.Image().Pix) {
+		t.Fatal("missing poses did not restore the ordinary glyphs")
+	}
+}
+
+func TestTextMotionRetainedLayoutMatchesNativeSingleLine(t *testing.T) {
+	for _, direction := range []Direction{LeftToRight, RightToLeft} {
+		for _, label := range []string{"A long status that needs native truncation", "第一行\n第二行\n第三行"} {
+			for _, marker := range []string{"", "..."} {
+				t.Run(fmt.Sprintf("%s/%s/%q", direction, label, marker), func(t *testing.T) {
+					frame := &TextMotionFrame{}
+					native := NewTester(func(c *Context) {
+						Column(c).Size(200, 80).Direction(direction).Children(func() {
+							RichText(c, Span{Text: label, Motion: frame}).Width(92).SingleLine().Ellipsis(marker).FontSize(14).FontWeight(500)
+						})
+					}, 200, 80)
+					retained := NewTester(func(c *Context) {
+						Column(c).Size(200, 80).Direction(direction).Children(func() {
+							layout := ShapeRichTextWith([]Span{{Text: label, Motion: frame}}, Font{Family: c.Theme().Font, Size: 14, Weight: 500}, TextShape{Width: 92, MaxLines: 1, Ellipsis: marker, Direction: direction})
+							_, h := layout.Size()
+							Box(c).Size(92, h).Draw(func(p *Painter, r Rect) { p.TextLayout(layout, r.X, r.Y, p.Theme().Text) })
+						})
+					}, 200, 80)
+					if !bytes.Equal(native.Image().Pix, retained.Image().Pix) {
+						t.Fatal("retained truncation differs from native single-line text")
+					}
+				})
+			}
+		}
+	}
+}

@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,21 +35,21 @@ func TestWorkingMotionGeometryAndStop(t *testing.T) {
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	if tt.FramePending() {
-		t.Fatal("stopped sweep still requests frames")
+		t.Fatal("stopped wave still requests frames")
 	}
 	active = true
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	tt.Advance(time.Second)
 	if tt.FramePending() {
-		t.Fatal("reduced sweep")
+		t.Fatal("reduced wave")
 	}
 	tt.SetPreferences(ui.Preferences{})
 	snap.Terminal = true
 	tt.Frame()
 	tt.Advance(time.Second)
 	if tt.FramePending() {
-		t.Fatal("terminal sweep")
+		t.Fatal("terminal wave")
 	}
 }
 
@@ -78,11 +77,11 @@ func BenchmarkWorkingFrame13(b *testing.B) {
 	}
 }
 
-func TestWorkingAllVariantsRestoreSharedSweep(t *testing.T) {
+func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
 	for variant := working.WorkingCodex; variant <= working.WorkingParticleRing; variant++ {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d-dark-%v", variant, dark), func(t *testing.T) {
-				ref := working.MetricsRef{Round: "1", Window: "sweep"}
+				ref := working.MetricsRef{Round: "1", Window: "wave"}
 				active, builds := true, 0
 				phase := working.OrbWorking
 				if variant < working.WorkingOrb {
@@ -120,16 +119,8 @@ func TestWorkingAllVariantsRestoreSharedSweep(t *testing.T) {
 				edge := tt.Image().RGBAAt(0, 18)
 				for frame := range 76 {
 					tt.Advance(50 * time.Millisecond)
-					if path := os.Getenv("WORKING_SWEEP_EVIDENCE"); path != "" && frame%10 == 0 {
-						f, err := os.Create(filepath.Join(path, fmt.Sprintf("sweep-%d-dark-%v-%02d.png", variant, dark, frame)))
-						if err != nil {
-							t.Fatal(err)
-						}
-						err = png.Encode(f, tt.Image())
-						f.Close()
-						if err != nil {
-							t.Fatal(err)
-						}
+					if path := os.Getenv("WORKING_TEXT_EVIDENCE"); path != "" && frame%10 == 0 {
+						writeWorkingTextFrame(t, tt.Image(), filepath.Join(path, fmt.Sprintf("wave-%d-dark-%v-%02d.png", variant, dark, frame)))
 					}
 					statusChanged = statusChanged || regionChanged(status)
 					metricChanged = metricChanged || regionChanged(metric)
@@ -137,8 +128,8 @@ func TestWorkingAllVariantsRestoreSharedSweep(t *testing.T) {
 						t.Fatal("steady working border pulsed")
 					}
 				}
-				if !statusChanged || !metricChanged || builds != count {
-					t.Fatalf("shared paint sweep missing: status=%v metric=%v builds=%d/%d", statusChanged, metricChanged, count, builds)
+				if !statusChanged || metricChanged || builds != count {
+					t.Fatalf("status wave or stable readings failed: status=%v metric=%v builds=%d/%d", statusChanged, metricChanged, count, builds)
 				}
 				active = false
 				tt.Frame()
@@ -147,7 +138,7 @@ func TestWorkingAllVariantsRestoreSharedSweep(t *testing.T) {
 				copy(still.Pix, tt.Image().Pix)
 				tt.Advance(time.Second)
 				if !bytes.Equal(still.Pix, tt.Image().Pix) || tt.FramePending() {
-					t.Fatal("quiet face or sweep failed to settle")
+					t.Fatal("quiet face or wave failed to settle")
 				}
 			})
 		}
