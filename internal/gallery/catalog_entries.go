@@ -7,6 +7,7 @@ import (
 // catalogEntries is the sole registration source. IDs and legacy indices are explicit;
 // physical row order never determines navigation, documentation, measure or rendering.
 var catalogEntries = []CatalogEntry{
+	catalogIdentity("Recorder-01", "Expanding Voice Recorder", recorderCatalogEntry()),
 	catalogIdentity("Dialog-01", "Basic Dialog", dialogCatalogEntry(0)),
 	catalogIdentity("Dialog-02", "Icon Dialog", dialogCatalogEntry(1)),
 	catalogIdentity("Dialog-03", "Form Dialog", dialogCatalogEntry(2)),

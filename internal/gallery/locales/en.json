@@ -1159,5 +1159,21 @@
   "catalog_dialog_confirmation_name": "Confirmation Dialog",
   "catalog_dialog_confirmation_purpose": "Request an explicit choice; backdrop presses leave the dialog open.",
   "catalog_dialog_nested_name": "Nested Dialog",
-  "catalog_dialog_nested_purpose": "Open a child dialog, dismiss one layer at a time and return focus."
+  "catalog_dialog_nested_purpose": "Open a child dialog, dismiss one layer at a time and return focus.",
+  "recorderTitle": "Expanding Voice Recorder",
+  "recorderDescription": "Click the microphone to reveal a small waveform strip. Finish or cancel to fold it away.",
+  "recorderSoft": "Soft surface",
+  "recorderMuted": "Simulate silence",
+  "recorderReduced": "Reduce motion",
+  "recorderDisabled": "Disabled",
+  "recorderReady": "Click the microphone to start. This demo simulates audio without accessing your microphone.",
+  "recorderListening": "Recording · simulated waveform",
+  "recorderProcessing": "Processing this demo recording…",
+  "recorderDone": "Finished. Ready for another recording.",
+  "recorderCanceled": "Canceled. Ready to start again.",
+  "recorderContractTitle": "State and usage",
+  "recorderContract": "The strip displays caller-supplied amplitude history, elapsed time and phase. Finish, Cancel and Escape emit action intents. The application owns audio capture, permissions, results and lifetime. The gallery signal and processing receipt are simulated locally.",
+  "catalog_recorder_expanding_name": "Expanding Voice Recorder",
+  "catalog_recorder_expanding_purpose": "Click the microphone to reveal a small waveform strip. Finish or cancel to fold it away.",
+  "navRecorder": "Recorder"
 }

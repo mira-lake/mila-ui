@@ -1,8 +1,9 @@
 package gallery
 
 var browserUsage = map[string]string{
-	"docs/components/dialog.md":  (&dialogDemo{}).source(0, "en"),
-	"docs/components/spoiler.md": `spoiler.Text(c, &model.Value, "reader@example.com", spoiler.Options{Label: "Account", Variant: spoiler.Veil})`,
+	"docs/components/recorder.md": (&recorderDemo{}).source(),
+	"docs/components/dialog.md":   (&dialogDemo{}).source(0, "en"),
+	"docs/components/spoiler.md":  `spoiler.Text(c, &model.Value, "reader@example.com", spoiler.Options{Label: "Account", Variant: spoiler.Veil})`,
 	"docs/components/speech-bubble.md": `c.Key("message-73")
 speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", Metadata: "Turn 73"})`,
 	"docs/components/timer.md": `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,

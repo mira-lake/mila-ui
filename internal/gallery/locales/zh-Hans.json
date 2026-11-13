@@ -5337,5 +5337,21 @@
   "catalog_dialog_confirmation_name": "确认对话框",
   "catalog_dialog_confirmation_purpose": "需要明确选择的确认窗口，点击遮罩不关闭。",
   "catalog_dialog_nested_name": "嵌套对话框",
-  "catalog_dialog_nested_purpose": "从当前窗口打开子对话框，逐层关闭并返回焦点。"
+  "catalog_dialog_nested_purpose": "从当前窗口打开子对话框，逐层关闭并返回焦点。",
+  "recorderTitle": "展开录音",
+  "recorderDescription": "点击小麦克风，展开一条声波；确认完成，或取消收回。",
+  "recorderSoft": "柔和底色",
+  "recorderMuted": "模拟静音",
+  "recorderReduced": "减少动态效果",
+  "recorderDisabled": "禁用",
+  "recorderReady": "点击麦克风开始。此示例使用模拟声音，不访问麦克风。",
+  "recorderListening": "录音中 · 声波为演示采样",
+  "recorderProcessing": "正在处理这段演示录音…",
+  "recorderDone": "已完成，可以再录一段。",
+  "recorderCanceled": "已取消，可以重新开始。",
+  "recorderContractTitle": "状态与使用",
+  "recorderContract": "录音条展示调用方传入的音量历史、时长和状态。确认、取消和 Escape 发出操作意图；录音采集、权限、处理结果和生命周期由应用负责。示例声音与处理回执均为本地模拟。",
+  "catalog_recorder_expanding_name": "展开录音",
+  "catalog_recorder_expanding_purpose": "点击小麦克风，展开一条声波；确认完成，或取消收回。",
+  "navRecorder": "录音"
 }

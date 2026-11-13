@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	Recorders       recorderFamily
 	Dialogs         dialogFamily
 	Spoilers        spoilerFamily
 	SessionStatuses sessionStatusFamily

@@ -1,0 +1,140 @@
+package gallery
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestRecorderGalleryInteractionAndNativeEvidence(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		for _, dark := range []bool{false, true} {
+			for _, width := range []int{300, 760} {
+				t.Run(fmt.Sprintf("%s/%t/%d", language, dark, width), func(t *testing.T) {
+					var d recorderDemo
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(theme.Theme(dark))
+						ui.Column(c).Fill().Padding(20).Children(func() { renderRecorder(c, &d) })
+					}, width, 160)
+					tt.SetLocale(language)
+					start, cancel, finish := "开始录音", "取消录音", "完成录音"
+					if language == "en" {
+						start, cancel, finish = "Start recording", "Cancel recording", "Finish recording"
+					}
+					prefix := fmt.Sprintf("recorder-%s-%d-dark-%t", language, width, dark)
+					shot(t, tt, prefix+"-idle")
+					mustClick(t, tt, start)
+					tt.Advance(3400 * time.Millisecond)
+					if d.Phase != recorder.Recording || !tt.HasText("0:03") {
+						t.Fatal("demo did not run its supplied clock and signal")
+					}
+					shot(t, tt, prefix+"-recording")
+					if language == "zh-Hans" && width == 760 {
+						d.Soft = true
+						tt.Frame()
+						shot(t, tt, prefix+"-soft")
+					}
+					mustClick(t, tt, finish)
+					tt.Advance(200 * time.Millisecond)
+					shot(t, tt, prefix+"-processing")
+					tt.Advance(2 * time.Second)
+					if d.Phase != recorder.Idle || d.Last != "Done" || tt.FramePending() {
+						t.Fatal("demo receipt did not settle to an idle microphone")
+					}
+					mustClick(t, tt, start)
+					tt.Advance(time.Second)
+					mustClick(t, tt, cancel)
+					tt.Advance(time.Second)
+					if d.Phase != recorder.Idle || d.Last != "Canceled" || tt.FramePending() {
+						t.Fatal("second recording did not cancel and settle")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestRecorderRoutesAndIndependentGalleryOwners(t *testing.T) {
+	entry, ok := LookupCatalogCode("Recorder-01")
+	if !ok || entry.ID != recorderID || entry.Index != 421 || entry.NavigationModule != "录音" {
+		t.Fatal("missing stable recorder identity")
+	}
+	for _, route := range []string{"#components/Recorder-01", "#components/module/recorder"} {
+		for _, width := range []int{390, 1280} {
+			s := New()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation(route)
+			tt := ui.NewTester(s.View, width, 900)
+			tt.SetLocale("zh-Hans")
+			mustClick(t, tt, "开始录音")
+			tt.Advance(2 * time.Second)
+			shot(t, tt, fmt.Sprintf("recorder-route-%d-module-%t", width, strings.Contains(route, "module")))
+			owner := &s.Recorders.Form
+			other := &s.Recorders.Module
+			if strings.Contains(route, "module") {
+				owner, other = other, owner
+			}
+			if owner.Phase != recorder.Recording || other.Phase != recorder.Idle || s.Recorders.Preview.Phase != recorder.Idle {
+				t.Fatal("form, module and directory preview share recording state")
+			}
+			s.Close()
+		}
+	}
+}
+
+func TestRecorderCopiedUsageTracksSettings(t *testing.T) {
+	var source strings.Builder
+	source.WriteString(`package input_test
+import (
+    "testing"
+    "time"
+    "github.com/egoist/mygo/ui"
+)
+func TestCopiedRecorder(t *testing.T) {
+`)
+	for _, soft := range []bool{false, true} {
+		for _, disabled := range []bool{false, true} {
+			for _, reduced := range []bool{false, true} {
+				d := recorderDemo{Soft: soft, Disabled: disabled, Reduced: reduced}
+				fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", fmt.Sprintf("soft%t/disabled%t/reduced%t", soft, disabled, reduced))
+				source.WriteString(`
+    phase, elapsed, samples := recorder.Idle, 3*time.Second, []float32{.2,.8,.4}
+    startCapture := func() { phase = recorder.Recording }
+    finishCapture := func() { phase = recorder.Processing }
+    cancelCapture := func() { phase = recorder.Idle }
+    tt := ui.NewTester(func(c *ui.Context) {
+        ui.Row(c).FillWidth().Children(func() {
+` + d.source() + `
+        })
+    }, 400, 100)
+    tt.SetLocale("en")
+`)
+				if disabled {
+					source.WriteString(`
+    _ = tt.Click("Start recording")
+    if phase != recorder.Idle { t.Fatal("disabled usage started capture") }
+`)
+				} else {
+					source.WriteString(`
+    if err := tt.Click("Start recording"); err != nil { t.Fatal(err) }
+    tt.Advance(time.Second)
+    if err := tt.Click("Finish recording"); err != nil { t.Fatal(err) }
+    tt.Advance(time.Second)
+    if phase != recorder.Processing { t.Fatal("usage omitted processing") }
+    if err := tt.Click("Cancel recording"); err != nil { t.Fatal(err) }
+    tt.Advance(time.Second)
+    if phase != recorder.Idle { t.Fatal("usage did not cancel") }
+`)
+				}
+				source.WriteString("})\n")
+			}
+		}
+	}
+	source.WriteString("}\n")
+	testCopiedUsage(t, source.String(), "TestCopiedRecorder")
+}

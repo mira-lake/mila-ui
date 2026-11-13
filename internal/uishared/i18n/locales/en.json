@@ -432,5 +432,10 @@
   "undoSuccess": "Done",
   "undoFailure": "Failed, retry",
   "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo.",
-  "dialogClose": "Close dialog"
+  "dialogClose": "Close dialog",
+  "recorderLabel": "Voice recorder",
+  "recorderStart": "Start recording",
+  "recorderCancel": "Cancel recording",
+  "recorderConfirm": "Finish recording",
+  "recorderBusy": "Processing"
 }
