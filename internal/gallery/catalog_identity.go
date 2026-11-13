@@ -217,7 +217,6 @@ var catalogCodeAliases = map[string]string{
 	"navigationmenu-02": "Sidebar-04",
 	"navigationmenu-03": "Sidebar-05",
 	"navigationmenu-04": "Sidebar-06",
-	"working-09":        "Working-08",
 }
 
 func LookupCatalogCode(code string) (CatalogEntry, bool) {

@@ -29,7 +29,7 @@ func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
 			tt.Frame()
 			saveWorkingEvidence(t, tt, fmt.Sprintf("definitions-end-%d-dark-%v", width, dark))
 			mustClick(t, tt, stateCopy("zh-Hans", "OpenExample"))
-			if s.BrowserLocation() != "#components/Working-06" {
+			if s.BrowserLocation() != "#components/Working-01" {
 				t.Fatal("definition link did not reach its live example")
 			}
 			for _, key := range []string{"Waiting", "Completed", "Disconnected", "Running"} {
@@ -52,12 +52,13 @@ func TestWorkingDemoKeepsResultsAcrossDisconnectAndStartsANewRound(t *testing.T)
 	d := workingBarDemo{}
 	d.setMode(3)
 	completed := d.options(5, "zh-Hans")
-	d.setMode(6)
+	d.Disconnected = true
 	disconnected := d.options(5, "zh-Hans")
 	if !disconnected.Disconnected || disconnected.Execution != mila.ExecutionCompleted || !disconnected.Snapshot.Terminal || disconnected.Snapshot.Ref != completed.Snapshot.Ref || disconnected.Snapshot.Outcome != completed.Snapshot.Outcome {
 		t.Fatal("connection event rewrote the observed execution result")
 	}
-	d.setMode(0)
+	d.Disconnected = false
+	d.beginRound()
 	next := d.options(5, "zh-Hans")
 	if next.Snapshot.Terminal || next.Snapshot.Ref.Round == completed.Snapshot.Ref.Round || d.Tick != 0 || !strings.Contains(d.source(5, "zh-Hans"), `Round: "5"`) {
 		t.Fatal("new execution reused the previous round or stale usage")

@@ -12139,3 +12139,153 @@ func WorkingStateFlowExample() string { return In(i18n.Locale()).WorkingStateFlo
 func (msgs Messages) WorkingStateFlowExample() string {
 	return Catalog.Format(msgs.locale, "workingStateFlowExample", nil)
 }
+
+// WorkingExecutionSettings returns a localized message.
+func WorkingExecutionSettings() string { return In(i18n.Locale()).WorkingExecutionSettings() }
+
+// WorkingExecutionSettings returns a localized message.
+func (msgs Messages) WorkingExecutionSettings() string {
+	return Catalog.Format(msgs.locale, "workingExecutionSettings", nil)
+}
+
+// WorkingPhaseSettings returns a localized message.
+func WorkingPhaseSettings() string { return In(i18n.Locale()).WorkingPhaseSettings() }
+
+// WorkingPhaseSettings returns a localized message.
+func (msgs Messages) WorkingPhaseSettings() string {
+	return Catalog.Format(msgs.locale, "workingPhaseSettings", nil)
+}
+
+// WorkingConnectionSettings returns a localized message.
+func WorkingConnectionSettings() string { return In(i18n.Locale()).WorkingConnectionSettings() }
+
+// WorkingConnectionSettings returns a localized message.
+func (msgs Messages) WorkingConnectionSettings() string {
+	return Catalog.Format(msgs.locale, "workingConnectionSettings", nil)
+}
+
+// WorkingRoundSettings returns a localized message.
+func WorkingRoundSettings() string { return In(i18n.Locale()).WorkingRoundSettings() }
+
+// WorkingRoundSettings returns a localized message.
+func (msgs Messages) WorkingRoundSettings() string {
+	return Catalog.Format(msgs.locale, "workingRoundSettings", nil)
+}
+
+// WorkingConnected returns a localized message.
+func WorkingConnected() string { return In(i18n.Locale()).WorkingConnected() }
+
+// WorkingConnected returns a localized message.
+func (msgs Messages) WorkingConnected() string {
+	return Catalog.Format(msgs.locale, "workingConnected", nil)
+}
+
+// WorkingBeginRound returns a localized message.
+func WorkingBeginRound() string { return In(i18n.Locale()).WorkingBeginRound() }
+
+// WorkingBeginRound returns a localized message.
+func (msgs Messages) WorkingBeginRound() string {
+	return Catalog.Format(msgs.locale, "workingBeginRound", nil)
+}
+
+// WorkingAppearanceSettings returns a localized message.
+func WorkingAppearanceSettings() string { return In(i18n.Locale()).WorkingAppearanceSettings() }
+
+// WorkingAppearanceSettings returns a localized message.
+func (msgs Messages) WorkingAppearanceSettings() string {
+	return Catalog.Format(msgs.locale, "workingAppearanceSettings", nil)
+}
+
+// WorkingDataSettings returns a localized message.
+func WorkingDataSettings() string { return In(i18n.Locale()).WorkingDataSettings() }
+
+// WorkingDataSettings returns a localized message.
+func (msgs Messages) WorkingDataSettings() string {
+	return Catalog.Format(msgs.locale, "workingDataSettings", nil)
+}
+
+// CatalogWorkingOrbName returns a localized message.
+func CatalogWorkingOrbName() string { return In(i18n.Locale()).CatalogWorkingOrbName() }
+
+// CatalogWorkingOrbName returns a localized message.
+func (msgs Messages) CatalogWorkingOrbName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_orb_name", nil)
+}
+
+// CatalogWorkingOrbPurpose returns a localized message.
+func CatalogWorkingOrbPurpose() string { return In(i18n.Locale()).CatalogWorkingOrbPurpose() }
+
+// CatalogWorkingOrbPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingOrbPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_orb_purpose", nil)
+}
+
+// CatalogWorkingParticlesName returns a localized message.
+func CatalogWorkingParticlesName() string { return In(i18n.Locale()).CatalogWorkingParticlesName() }
+
+// CatalogWorkingParticlesName returns a localized message.
+func (msgs Messages) CatalogWorkingParticlesName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_particles_name", nil)
+}
+
+// CatalogWorkingParticlesPurpose returns a localized message.
+func CatalogWorkingParticlesPurpose() string {
+	return In(i18n.Locale()).CatalogWorkingParticlesPurpose()
+}
+
+// CatalogWorkingParticlesPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingParticlesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_particles_purpose", nil)
+}
+
+// CatalogParticleOrbName returns a localized message.
+func CatalogParticleOrbName() string { return In(i18n.Locale()).CatalogParticleOrbName() }
+
+// CatalogParticleOrbName returns a localized message.
+func (msgs Messages) CatalogParticleOrbName() string {
+	return Catalog.Format(msgs.locale, "catalog_particle_orb_name", nil)
+}
+
+// CatalogParticleOrbPurpose returns a localized message.
+func CatalogParticleOrbPurpose() string { return In(i18n.Locale()).CatalogParticleOrbPurpose() }
+
+// CatalogParticleOrbPurpose returns a localized message.
+func (msgs Messages) CatalogParticleOrbPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_particle_orb_purpose", nil)
+}
+
+// CatalogWorkingParticleRingName returns a localized message.
+func CatalogWorkingParticleRingName() string {
+	return In(i18n.Locale()).CatalogWorkingParticleRingName()
+}
+
+// CatalogWorkingParticleRingName returns a localized message.
+func (msgs Messages) CatalogWorkingParticleRingName() string {
+	return Catalog.Format(msgs.locale, "catalog_working_particle_ring_name", nil)
+}
+
+// CatalogWorkingParticleRingPurpose returns a localized message.
+func CatalogWorkingParticleRingPurpose() string {
+	return In(i18n.Locale()).CatalogWorkingParticleRingPurpose()
+}
+
+// CatalogWorkingParticleRingPurpose returns a localized message.
+func (msgs Messages) CatalogWorkingParticleRingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_working_particle_ring_purpose", nil)
+}
+
+// CatalogParticleRingName returns a localized message.
+func CatalogParticleRingName() string { return In(i18n.Locale()).CatalogParticleRingName() }
+
+// CatalogParticleRingName returns a localized message.
+func (msgs Messages) CatalogParticleRingName() string {
+	return Catalog.Format(msgs.locale, "catalog_particle_ring_name", nil)
+}
+
+// CatalogParticleRingPurpose returns a localized message.
+func CatalogParticleRingPurpose() string { return In(i18n.Locale()).CatalogParticleRingPurpose() }
+
+// CatalogParticleRingPurpose returns a localized message.
+func (msgs Messages) CatalogParticleRingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_particle_ring_purpose", nil)
+}

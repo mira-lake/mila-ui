@@ -12,7 +12,7 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-05")
+	s.RestoreBrowserLocation("#components/Working-02")
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
 	d := &s.WorkingBars.Forms[4]
@@ -65,12 +65,13 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	if d.Tick != tick {
 		t.Fatal("hidden retained detail advanced")
 	}
-	s.RestoreBrowserLocation("#components/Working-05")
+	s.RestoreBrowserLocation("#components/Working-02")
 	tt.Frame()
 	tt.Advance(time.Second)
 	if d.Tick != tick+1 {
 		t.Fatal("return lost the original simulation or caught up hidden time")
 	}
+	mustClick(t, tt, workCopy("zh-Hans", "DataSettings"))
 	mustClick(t, tt, workCopy("zh-Hans", "ResetReadings"))
 	if d.Tick != 0 || d.Updated {
 		t.Fatal("reset did not restore the seed")
@@ -83,14 +84,14 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 func TestWorkingSimulationStateModuleAndDisposal(t *testing.T) {
 	s := New()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-06")
+	s.RestoreBrowserLocation("#components/Working-01")
 	tt := ui.NewTester(s.View, 1280, 1000)
 	d := &s.WorkingBars.Forms[5]
 	tt.Advance(2 * time.Second)
 	if d.Tick != 2 {
 		t.Fatal("state example did not simulate")
 	}
-	for _, label := range []string{"Waiting", "Disconnected", "Completed", "Empty"} {
+	for _, label := range []string{"Waiting", "Completed", "Empty"} {
 		mustClick(t, tt, workCopy("zh-Hans", label))
 		tick := d.Tick
 		tt.Advance(2 * time.Second)
@@ -100,13 +101,13 @@ func TestWorkingSimulationStateModuleAndDisposal(t *testing.T) {
 	}
 	mustClick(t, tt, workCopy("zh-Hans", "Running"))
 	tt.Advance(time.Second)
-	if d.Tick != 3 {
+	if d.Tick != 1 {
 		t.Fatal("state resume did not continue the original clock")
 	}
 	s.RestoreBrowserLocation("#components/module/working-bar")
 	tt.Frame()
 	tt.Advance(2 * time.Second)
-	if s.WorkingBars.Modules[4].Tick != 2 || s.WorkingBars.Modules[5].Tick != 2 || d.Tick != 3 {
+	if s.WorkingBars.Modules[4].Tick != 2 || s.WorkingBars.Modules[5].Tick != 2 || d.Tick != 1 {
 		t.Fatal("module clocks and retained detail clocks were not isolated")
 	}
 	s.Close()
@@ -131,9 +132,11 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Working-08")
+	s.RestoreBrowserLocation("#components/Working-02")
 	tt := ui.NewTester(s.View, 1280, 1000)
-	d := &s.WorkingBars.Forms[7]
+	d := &s.WorkingBars.Forms[4]
+	d.Activity = "working-orb"
+	tt.Frame()
 	clickPhase := func(label string) {
 		t.Helper()
 		button, ok := tt.AccessByRole(ui.RoleButton, workCopy("zh-Hans", label))
@@ -160,19 +163,13 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	if d.Tick != 3 || d.fixture.Ref != ref || !tt.HasText("87.000 s") {
 		t.Fatal("orb resume lost the original readings or open detail")
 	}
-	if !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbWorking") {
+	if !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: mila.OrbWorking") {
 		t.Fatal("usage did not follow phase selection")
 	}
 	tt.Key(0, ui.KeyEscape)
-	s.RestoreBrowserLocation("#components/Working-09")
-	tt.Frame()
-	clickPhase("Waiting")
-	if s.Page != 222 || d.Mode != 2 || !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbResting") {
-		t.Fatal("retired static form did not share the fluid form's ready material")
-	}
 	clickPhase("Completed")
-	if d.Mode != 3 || !strings.Contains(d.source(7, "zh-Hans"), "OrbPhase: mila.OrbResting") {
-		t.Fatal("paused material was lost when retiring the duplicate form")
+	if d.Mode != 3 || !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: mila.OrbResting") {
+		t.Fatal("completed phase lost its resting material")
 	}
 }
 

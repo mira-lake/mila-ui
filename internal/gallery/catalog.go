@@ -17,6 +17,7 @@ type CatalogEntry struct {
 	Index                                   int
 	Name, ShortName, Category, Purpose, Doc string
 	NavigationGroup, NavigationModule       string
+	NavigationOrder                         int // Explicit form order; zero falls back to the retained page index.
 	Measure                                 MeasureKind
 	LivePreview                             bool
 	Legacy                                  bool
@@ -77,7 +78,7 @@ func catalogEntry(page int) CatalogEntry {
 // LookupCatalogPage resolves retained numeric locators, including retired aliases.
 func LookupCatalogPage(page int) (CatalogEntry, bool) {
 	if page == 223 {
-		page = 222 // Working-09's materials now live in Working-08.
+		page = 222 // Retired static-fluid numeric locator.
 	}
 	prepareCatalogSearch()
 	entry, ok := catalogSearch.byPage[page]
@@ -139,7 +140,14 @@ func sortNavigationEntries(entries []CatalogEntry) {
 		if ag != pendingGroup && am != bm {
 			return am < bm
 		}
-		return a.Index < b.Index
+		ao, bo := a.NavigationOrder, b.NavigationOrder
+		if ao == 0 {
+			ao = a.Index
+		}
+		if bo == 0 {
+			bo = b.Index
+		}
+		return ao < bo
 	})
 }
 

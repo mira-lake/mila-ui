@@ -1,0 +1,146 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestWorkingTeachingOrderAndReusedSerial(t *testing.T) {
+	prepareCatalogSearch()
+	entries := catalogSearch.byModule[browserModuleKey("场景组合", "工作状态条")]
+	want := []string{"working-lifecycle", "working-readings", "working-codex", "working-kimi", "working-claude", "working-gemini", "working-raster", "working-orb", "working-particles", "working-particle-ring"}
+	if len(entries) != len(want) {
+		t.Fatalf("working count=%d", len(entries))
+	}
+	for i, id := range want {
+		e := entries[i]
+		if e.ID != id || e.Code != fmt.Sprintf("Working-%02d", i+1) {
+			t.Fatalf("position %d: %s / %s", i, e.Code, e.ID)
+		}
+		for _, locator := range []string{e.Code, id, fmt.Sprint(e.Index)} {
+			resolved, ok := catalogLocator(locator)
+			if !ok || resolved.ID != id {
+				t.Fatalf("%s resolves to %s", locator, resolved.ID)
+			}
+		}
+	}
+	for i, id := range []string{"particle-orb", "particle-ring"} {
+		e, ok := LookupCatalogCode(fmt.Sprintf("ActivityIndicator-%02d", i+1))
+		if !ok || e.ID != id || e.NavigationModule != "活动指示器" {
+			t.Fatal("independent figure kept the working family")
+		}
+	}
+}
+
+func TestWorkingAppearanceStateControlsAreConsistent(t *testing.T) {
+	for _, slot := range workingAppearanceSlots {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + workingIDs[slot])
+		tt := ui.NewTester(s.View, 1280, 1000)
+		d := &s.WorkingBars.Forms[slot]
+		for mode, label := range workingModeLabels[:4] {
+			mustClick(t, tt, workCopy("zh-Hans", label))
+			o := d.options(slot, "zh-Hans")
+			if d.Mode != mode || o.Execution == mila.ExecutionUnspecified {
+				t.Fatal("state control did not drive public execution")
+			}
+			if strings.Contains(d.source(slot, "zh-Hans"), "MetricsOptions:") {
+				t.Fatal("appearance example retained a data composition")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleButton, "详情"); ok {
+				t.Fatal("appearance example exposed unrelated details")
+			}
+		}
+		s.Close()
+	}
+}
+
+func TestWorkingCompositionControlsKeepIndependentFacts(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Working-01")
+	tt := ui.NewTester(s.View, 1440, 1200)
+	d := &s.WorkingBars.Forms[5]
+	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
+	original := d.options(5, "zh-Hans").Snapshot
+	mustClick(t, tt, workCopy("zh-Hans", "Disconnected"))
+	if d.Mode != 3 || !d.Disconnected || d.options(5, "zh-Hans").Snapshot.Ref != original.Ref {
+		t.Fatal("disconnect rewrote execution or round")
+	}
+	mustClick(t, tt, workCopy("zh-Hans", "Connected"))
+	if d.Mode != 3 || d.Disconnected || !d.options(5, "zh-Hans").Snapshot.Terminal {
+		t.Fatal("reconnect erased the confirmed ending")
+	}
+	mustClick(t, tt, workCopy("zh-Hans", "BeginRound"))
+	next := d.options(5, "zh-Hans")
+	if next.Snapshot.Ref == original.Ref || next.Snapshot.Terminal || d.Mode != 0 {
+		t.Fatal("new round retained previous data ownership")
+	}
+	for _, slot := range workingAppearanceSlots {
+		// Exercise the real selector and copyable source for every material.
+		button, ok := tt.AccessByRole(ui.RolePopUpButton, workCopy("zh-Hans", "AppearanceSettings"))
+		if !ok {
+			t.Fatal("missing activity selector")
+		}
+		tt.ClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
+		option, ok := tt.AccessByRole(ui.RoleOption, workCopy("zh-Hans", fmt.Sprintf("Title%d", slot)))
+		if !ok {
+			t.Fatal("missing native activity option")
+		}
+		tt.ClickAt(option.Bounds.X+option.Bounds.W/2, option.Bounds.Y+option.Bounds.H/2)
+		if d.Activity != workingIDs[slot] || d.options(5, "zh-Hans").Snapshot.Ref != next.Snapshot.Ref || !strings.Contains(d.source(5, "zh-Hans"), workingVariants[slot]) {
+			t.Fatal("appearance changed original data or mismatched usage")
+		}
+	}
+	mustClick(t, tt, workCopy("zh-Hans", "Empty"))
+	if _, ok := tt.AccessByRole(ui.RoleButton, "详情"); ok {
+		t.Fatal("empty conversation retained mounted bar")
+	}
+	mustClick(t, tt, workCopy("zh-Hans", "BeginRound"))
+	if d.Empty {
+		t.Fatal("new round stayed unmounted")
+	}
+	if tt.HasText(workCopy("zh-Hans", "UnknownMetrics")) {
+		t.Fatal("advanced options were not initially folded")
+	}
+	mustClick(t, tt, workCopy("zh-Hans", "DataSettings"))
+	tt.Advance(250 * time.Millisecond)
+	mustClick(t, tt, workCopy("zh-Hans", "UnknownMetrics"))
+	if !d.Unknown {
+		t.Fatal("data controls did not affect original example")
+	}
+}
+
+func TestWorkingOrderedNativeSamples(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		for _, dark := range []bool{false, true} {
+			s := New()
+			s.ComponentsOnly, s.Dark = true, dark
+			for _, code := range []string{"Working-01", "Working-02", "Working-03", "Working-09", "ActivityIndicator-01"} {
+				s.RestoreBrowserLocation("#components/" + code)
+				tt := ui.NewTester(s.View, width, 1200)
+				tt.Advance(400 * time.Millisecond)
+				saveWorkingEvidence(t, tt, fmt.Sprintf("ordered-%s-%d-dark-%v", code, width, dark))
+			}
+			s.RestoreBrowserLocation("#components/module/working-bar")
+			tt := ui.NewTester(s.View, width, 1200)
+			got := []string{}
+			for _, e := range catalogSearch.byModule[browserModuleKey("场景组合", "工作状态条")] {
+				got = append(got, e.Code)
+			}
+			if !slices.IsSorted(got) {
+				t.Fatal("module order drifted")
+			}
+			saveWorkingEvidence(t, tt, fmt.Sprintf("ordered-module-%d-dark-%v", width, dark))
+			s.Close()
+		}
+	}
+}

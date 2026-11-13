@@ -65,7 +65,7 @@ func TestWorkingDescriptionsDetailEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
 			s.WorkingBars.Forms[4].Live = false
-			s.RestoreBrowserLocation("#components/Working-05")
+			s.RestoreBrowserLocation("#components/Working-02")
 			tt := ui.NewTester(s.View, width, 1000)
 			mustClick(t, tt, "详情")
 			if !tt.HasText("24,800 Token") || !tt.HasText("0 Token") || !tt.HasText("85.7142857143 %") {
