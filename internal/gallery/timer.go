@@ -111,17 +111,7 @@ func renderTimer(c *ui.Context, index int, d *timerDemo, compact, visible bool) 
 	if index >= 5 {
 		now := c.Now()
 		o := d.options(index, now, c.Locale())
-		if visible && d.Phase == timer.Running && o.Status != timer.Finished {
-			interval := 50 * time.Millisecond
-			if index == 5 {
-				interval = o.Duration % time.Second
-				if interval == 0 {
-					interval = time.Second
-				}
-			}
-			c.After(interval)
-		}
-		timer.Controls(c, o, timer.ControlOptions{
+		controls := timer.Controls(c, o, timer.ControlOptions{
 			OnStart: func() {
 				if index == 5 && d.elapsed(now) >= d.Total {
 					d.Elapsed = 0
@@ -132,6 +122,14 @@ func renderTimer(c *ui.Context, index int, d *timerDemo, compact, visible bool) 
 			OnPause: func() { d.Elapsed = d.elapsed(now); d.Phase = timer.Paused },
 			OnReset: func() { d.Elapsed = 0; d.Phase = timer.Idle },
 		})
+		interval := 50 * time.Millisecond
+		if index == 5 {
+			interval = o.Duration % time.Second
+			if interval == 0 {
+				interval = time.Second
+			}
+		}
+		refreshTimer(c, controls, visible && d.Phase == timer.Running && o.Status != timer.Finished, interval)
 		return
 	}
 	samples := timerSamples(index, c.Locale())
@@ -145,6 +143,27 @@ func renderTimer(c *ui.Context, index int, d *timerDemo, compact, visible bool) 
 			timer.Timer(c, o)
 		}
 	})
+}
+
+type timerViewport struct {
+	active        bool
+	width, height float32
+	locale        string
+}
+
+func refreshTimer(c *ui.Context, controls ui.Element, active bool, interval time.Duration) {
+	w, h := c.Size()
+	viewport := timerViewport{active && !c.WindowHidden(), w, h, c.Locale()}
+	last := ui.Local(controls, "timer-viewport", func() timerViewport { return timerViewport{} })
+	// InView reads committed geometry. Bootstrap once after mounting/reactivating
+	// or reflow; document scrolling already supplies its own settling frame.
+	if viewport.active && *last != viewport {
+		c.After(0)
+	}
+	*last = viewport
+	if viewport.active && controls.InView() {
+		c.After(interval)
+	}
 }
 func timerOptionsSource(o timer.TimerOptions) string {
 	return fmt.Sprintf("timer.TimerOptions{\n    Label: %q, Duration: %d*time.Millisecond,\n    Format: timer.%s, Variant: timer.%s, Size: timer.%s,\n    Status: timer.%s, Caption: %q, Disabled: %t,\n}", o.Label, o.Duration/time.Millisecond,
@@ -234,11 +253,27 @@ func (m *TimerExample) View(c *ui.Context) {
     if m.Phase == timer.Running { elapsed += max(0, now.Sub(m.Started)) }
     o := timer.TimerOptions{Label: %q, Duration: elapsed, Status: m.Phase, Variant: timer.Outline, Disabled: %t}
     %s
-    if m.Phase == timer.Running && o.Status != timer.Finished { interval := %s; c.After(interval) }
-    timer.Controls(c, o, timer.ControlOptions{
+    controls := timer.Controls(c, o, timer.ControlOptions{
         OnStart: func() { %sm.Started = now; m.Phase = timer.Running },
         OnPause: func() { m.Elapsed = elapsed; m.Phase = timer.Paused },
         OnReset: func() { m.Elapsed = 0; m.Phase = timer.Idle },
     })
-}`, timerCopy(language, "Label"), disabled, setup, interval, restart)
+    interval := %s
+    refreshTimer(c, controls, m.Phase == timer.Running && o.Status != timer.Finished, interval)
+}
+
+// The scroll host requests one settling frame after scrolling/reflow.
+type timerViewport struct {
+    active bool
+    width, height float32
+    locale string
+}
+func refreshTimer(c *ui.Context, controls ui.Element, active bool, interval time.Duration) {
+    w, h := c.Size()
+    viewport := timerViewport{active && !c.WindowHidden(), w, h, c.Locale()}
+    last := ui.Local(controls, "timer-viewport", func() timerViewport { return timerViewport{} })
+    if viewport.active && *last != viewport { c.After(0) }
+    *last = viewport
+    if viewport.active && controls.InView() { c.After(interval) }
+}`, timerCopy(language, "Label"), disabled, setup, restart, interval)
 }
