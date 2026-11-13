@@ -34,7 +34,9 @@ type Result struct {
 }
 
 // Compare compares UTF-8 text. Word mode groups non-CJK letters and numbers;
-// other units remain Unicode grapheme clusters. It never normalizes whitespace.
+// other units remain Unicode grapheme clusters. Word tokens include following
+// spaces and tabs so whitespace alone cannot align unrelated words. It never
+// normalizes whitespace.
 func Compare(old, next string, words bool) (Result, error) {
 	if len(old) > 256<<10 || len(next) > 256<<10 {
 		return Result{}, errors.New("textdiff: each input must be at most 256 KiB")
@@ -143,7 +145,14 @@ func tokens(text string, words bool) []string {
 		}
 		start, end, inWord = g.OffsetInBytes, g.OffsetInBytes+g.LengthInBytes, word
 		if !word {
-			out = append(out, text[start:end])
+			last := len(out) - 1
+			if words && (r == ' ' || r == '\t') && last >= 0 && out[last][0] != '\r' && out[last][0] != '\n' {
+				// Extend the original slice, rather than repeatedly copying a
+				// long run of whitespace. Line boundaries stay separate.
+				out[last] = text[start-len(out[last]) : end]
+			} else {
+				out = append(out, text[start:end])
+			}
 		}
 	}
 	if inWord {

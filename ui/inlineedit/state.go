@@ -173,6 +173,8 @@ func (s *State) validate(r Request, comparison *textdiff.Comparison) error {
 }
 
 // Preview publishes a prepared partial comparison for the current attempt.
+// View shows its replacement in the bar while keeping the document reference
+// stable; only Resolve installs a new inline diff in the document.
 // Partial text cannot be accepted; stopping drops it and restores the previous
 // completed proposal. The caller owns stream buffering and update frequency.
 func (s *State) Preview(r Request, comparison *textdiff.Comparison) error {

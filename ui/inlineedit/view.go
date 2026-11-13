@@ -2,6 +2,7 @@ package inlineedit
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -10,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Preset is an explicitly activated instruction, replacing the current draft.
@@ -28,10 +30,13 @@ type Labels struct {
 // OnAccept applies Change to its original document, checking Change.Before.
 // Embedded places the same controls in flow instead of a floating popover.
 // A nil Presets uses three localized actions; an empty slice hides them.
+// ReduceMotion also disables motion for this instance, independently of the
+// system preference. Partial previews appear in the bar, keeping prose stable.
 type Options struct {
 	Text, Description    string
 	FontSize, LineHeight float32
 	Embedded, ReadOnly   bool
+	ReduceMotion         bool
 	Labels               Labels
 	Presets              []Preset
 	OnRequest            func(Request)
@@ -81,7 +86,20 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	root.Children(func() {
 		var anchor ui.Element
 		var body ui.Element
-		scope := ui.Column(c.Key("selection-scope")).FillWidth().MinWidth(0).Selectable().Children(func() {
+		scope := ui.Column(c.Key("selection-scope")).FillWidth().MinWidth(0).Selectable()
+		// SelectedTexts reads the committed frame. Capture before constructing
+		// the body so this same build includes the new selection's anchor.
+		if s.capture {
+			s.capture = false
+			parts := scope.SelectedTexts()
+			if len(parts) == 1 && parts[0].Text == o.Text {
+				selection := Selection{Start: parts[0].Start, End: parts[0].End}
+				if err := s.Select(o.Text, selection); err == nil {
+					s.focusPrompt = true
+				}
+			}
+		}
+		scope.Children(func() {
 			body = ui.Text(c.Key("body"), "").FillWidth().MinWidth(0).FontSize(size).LineHeight(height).
 				Selectable().Description(o.Description).Bind(&s.body).Children(func() {
 				if s.phase == Idle {
@@ -91,10 +109,8 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				ui.Text(c.Key("before"), s.before)
 				anchor = ui.Text(c.Key("selection"), "").Children(func() {
 					var comparison *textdiff.Comparison
-					if s.phase == Review || s.phase == Failed {
+					if s.phase == Review || s.phase == Failed || s.phase == Generating {
 						comparison = s.proposal
-					} else if s.phase == Generating {
-						comparison = s.preview
 					}
 					if comparison != nil {
 						textdiff.View(c.Key("diff"), comparison, textdiff.Options{FontSize: size, LineHeight: height})
@@ -110,17 +126,6 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				s.capture = true
 			}
 		}).OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
-		if s.capture {
-			s.capture = false
-			parts := scope.SelectedTexts()
-			if len(parts) == 1 && parts[0].Text == o.Text {
-				selection := Selection{Start: parts[0].Start, End: parts[0].End}
-				if err := s.Select(o.Text, selection); err == nil {
-					s.focusPrompt = true
-					c.After(0)
-				}
-			}
-		}
 		if s.phase == Idle {
 			if s.conflict {
 				ui.Text(c.Key("conflict"), label(o.Labels.Conflict, "Conflict")).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
@@ -152,8 +157,8 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		bar := func() { renderBar(c, s, o, label, run, stop, discard, accept) }
 		if o.Embedded {
-			ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8).
-				Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(12).
+			panel := ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8).
+				Background(theme.OverlaySurfaceColor(c.Theme())).Border(1, c.Theme().Border).Radius(12).
 				OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).
 				OnShortcut(0, ui.KeyEscape, func() {
 					if s.phase == Generating {
@@ -161,7 +166,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					} else {
 						discard()
 					}
-				}).Children(bar)
+				})
+			barTransition(c, panel, o.ReduceMotion, false)
+			panel.Children(bar)
 		} else {
 			// Overlays share the window's parent scope, so use this document's
 			// native identity rather than a repeated local string key.
@@ -171,8 +178,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					w, _ := c.Size()
 					width = w - 24
 				}
-				surface.StylePopover(c, panel).Width(min(420, width)).Padding(12).Gap(8).
+				surface.StylePopover(c, panel).Background(theme.OverlaySurfaceColor(c.Theme())).Width(min(420, width)).Padding(12).Gap(8).
 					OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept)
+				barTransition(c, panel, o.ReduceMotion, true)
 				_, h := c.Size()
 				r := anchor.Bounds()
 				room := max(r.Y, h-r.Y-r.H) - 62
@@ -195,13 +203,40 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	return root
 }
 
+func barTransition(c *ui.Context, panel ui.Element, reduced, floating bool) {
+	if reduced || c.Preferences().ReduceMotion {
+		return
+	}
+	transition := ui.ElementTransition{Duration: 160 * time.Millisecond, Height: true}
+	if floating {
+		transition.Position = true
+		transition.Enter = &ui.Motion{Opacity: .85, Y: 3}
+		transition.Exit = &ui.Motion{Opacity: 0, Y: 2}
+		transition.ExitDuration = 90 * time.Millisecond
+	}
+	panel.Transition(transition)
+}
+
 func renderBar(c *ui.Context, s *State, o Options, label func(string, string) string, run, stop, discard, accept func()) {
-	quiet := button.ButtonStyle{Size: button.Small, Variant: button.Quiet}
+	quiet := button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}
 	if s.phase == Generating {
 		ui.Row(c.Key("working")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Spinner(c).Size(16, 16)
+			if o.ReduceMotion || c.Preferences().ReduceMotion {
+				ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(c.Theme().TextMuted)
+			} else {
+				ui.Spinner(c).Size(16, 16)
+			}
 			ui.Text(c, label(o.Labels.Generating, "Generating")).Grow(1).MinWidth(0).Role(ui.RoleStatus).Busy(true)
 			button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.ButtonOptions{Style: quiet, Icon: icons.Square()}).OnClick(stop)
+		})
+		// Reserve a bounded stream viewport from the first response onward.
+		// Incomplete prefixes are new text, not deletions of the unseen tail.
+		ui.Scroll(c.Key("stream")).FillWidth().Height(64).Children(func() {
+			if s.preview != nil {
+				textdiff.View(c.Key("partial"), s.preview, textdiff.Options{Display: textdiff.ReplacementOnly, FontSize: 13, LineHeight: 1.6})
+			} else {
+				ui.Text(c, s.pending.Instruction).FontSize(13).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			}
 		})
 		return
 	}
@@ -209,7 +244,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(c.Theme().Accent)
 			ui.Text(c, label(o.Labels.Ask, "Ask")).FontWeight(600).Grow(1)
-			button.Button(c.Key("close"), label(o.Labels.Close, "Close"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true}, Icon: icons.X()}).OnClick(discard)
+			button.Button(c.Key("close"), label(o.Labels.Close, "Close"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(discard)
 		})
 		if s.phase == Failed {
 			message := s.problem
@@ -236,7 +271,7 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		}
 		ui.Row(c.Key("presets")).Wrap().Gap(4).Children(func() {
 			for i, preset := range presets {
-				button.Button(c.Key(i), preset.Label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil}}).OnClick(func() { s.Instruction = preset.Instruction; run() })
+				button.Button(c.Key(i), preset.Label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}}).OnClick(func() { s.Instruction = preset.Instruction; run() })
 			}
 		})
 	} else {
@@ -250,13 +285,13 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 		}
 		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
-			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil}, Icon: icons.Check()}).Bind(&s.accept).OnClick(accept)
+			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).Bind(&s.accept).OnClick(accept)
 			if s.focusReview {
 				acceptButton.Focus()
 				s.focusReview = false
 			}
 			button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.ButtonOptions{Style: quiet}).OnClick(discard)
-			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil}, Icon: icons.RotateCcw()}).OnClick(run)
+			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.RotateCcw()}).OnClick(run)
 		})
 	}
 }

@@ -122,3 +122,19 @@ func TestEqualInputsRetainRangesAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestWordRewritesDoNotAnchorOnlyOnSpaces(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"We are really excited", "Starting next week"},
+		{"old \tphrase\r\n", "new  wording\r\n"},
+		{"前 old word 后", "前 new text 后"},
+	} {
+		r := verify(t, pair[0], pair[1], true)
+		for _, s := range r.Segments {
+			if s.Kind == Equal && strings.Trim(s.Text, " \t") == "" {
+				t.Fatalf("unrelated words aligned only on whitespace: %+v", r)
+			}
+		}
+	}
+	verify(t, "x"+strings.Repeat(" ", 50000)+"old", "x"+strings.Repeat(" ", 50000)+"new", true)
+}

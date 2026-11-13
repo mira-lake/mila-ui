@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
@@ -176,7 +177,7 @@ func TestNativePromptPreviewStopAndAccept(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if !tt.HasText("我们明天下发布新版。") || tt.HasText("Accept") {
+		if !tt.HasText(text) || !tt.HasText("下") || tt.HasText("我们明天下发布新版。") || tt.HasText("Accept") {
 			t.Fatal("partial review flow is wrong")
 		}
 		if err := tt.Click("Stop"); err != nil {
@@ -230,5 +231,58 @@ func TestExternalDocumentChangeCancelsOnlyOriginalRequest(t *testing.T) {
 	}
 	if err := s.Resolve(r, comparison(t, r.Text, "late")); !errors.Is(err, inlineedit.ErrStaleRequest) {
 		t.Fatal("replaced document received an old reply")
+	}
+}
+
+func TestStreamKeepsReferenceAndLayoutStable(t *testing.T) {
+	for _, systemReduced := range []bool{false, true} {
+		var s inlineedit.State
+		const document = "A complete sentence that stays in place."
+		selectText(t, &s, document, 0, len(document))
+		request := begin(t, &s)
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			builds++
+			ui.Column(c).Width(340).Children(func() {
+				inlineedit.View(c.Key("edit"), &s, inlineedit.Options{Text: document, Embedded: true, ReduceMotion: !systemReduced})
+				ui.Text(c, "Following content")
+			})
+		}, 390, 620)
+		tt.SetLocale("en")
+		if systemReduced {
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		}
+		before, _ := tt.Find("Following content")
+		for _, partial := range []string{"New", strings.Repeat("New streamed words. ", 80)} {
+			if err := s.Preview(request, comparison(t, document, partial)); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			after, _ := tt.Find("Following content")
+			if !tt.HasText(document) || before.Y != after.Y || tt.HasText("Accept") {
+				t.Fatalf("partial result moved or replaced the stable reference: %v -> %v", before, after)
+			}
+		}
+		count := builds
+		tt.Advance(time.Second)
+		if builds != count || tt.FramePending() {
+			t.Fatal("reduced-motion generation kept scheduling frames")
+		}
+		s.Stop()
+		request = begin(t, &s)
+		proposal := comparison(t, document, "A clear final sentence.")
+		if err := s.Resolve(request, proposal); err != nil {
+			t.Fatal(err)
+		}
+		var combined strings.Builder
+		for _, segment := range proposal.Segments() {
+			combined.WriteString(segment.Text)
+		}
+		tt.Frame()
+		begin(t, &s)
+		tt.Frame()
+		if !tt.HasText(combined.String()) {
+			t.Fatal("retry removed the previous completed proposal")
+		}
 	}
 }

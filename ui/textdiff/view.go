@@ -1,6 +1,10 @@
 package textdiff
 
-import "github.com/egoist/mygo/ui"
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // Display selects which source contributions appear in the text flow.
 type Display int
@@ -48,16 +52,28 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 			if o.Display == OriginalOnly && s.Kind == Inserted || o.Display == ReplacementOnly && s.Kind == Deleted {
 				continue
 			}
-			e := ui.Text(c.Key(i), s.Text)
-			if o.Display == OriginalOnly || o.Display == ReplacementOnly {
+			if o.Display == OriginalOnly || o.Display == ReplacementOnly || s.Kind == Unchanged {
+				ui.Text(c.Key(i), s.Text)
 				continue
 			}
+			// Native span padding adds visual separation without adding copy
+			// characters or changing the comparison's exact-source ranges.
+			body := strings.TrimRight(s.Text, " \t\r\n")
+			if body == "" {
+				body = s.Text
+			}
+			span := ui.Span{Text: body}
+			role := ui.RoleNone
 			switch s.Kind {
 			case Deleted:
-				e.TextColor(c.Theme().Danger).TextBackground(c.Theme().Danger.Alpha(.09)).Strikethrough().Role(ui.RoleDeletion)
+				span.Color, span.Background, span.Strikethrough = c.Theme().Danger, c.Theme().Danger.Alpha(.08), true
+				role = ui.RoleDeletion
 			case Inserted:
-				e.TextColor(c.Theme().Success).TextBackground(c.Theme().Success.Alpha(.14)).Underline().Role(ui.RoleInsertion)
+				span.Color, span.Background, span.Underline = c.Theme().Success, c.Theme().Success.Alpha(.12), true
+				role = ui.RoleInsertion
 			}
+			span.PaddingX, span.Radius = 2, 2
+			ui.RichText(c.Key(i), span, ui.Span{Text: s.Text[len(body):]}).Role(role)
 		}
 	})
 	return root

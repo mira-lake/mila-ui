@@ -11,7 +11,8 @@ import (
 type Granularity int
 
 const (
-	// Words groups non-CJK letter/number runs and compares CJK by grapheme.
+	// Words groups non-CJK letter/number runs with following spaces/tabs and
+	// compares CJK by grapheme.
 	Words Granularity = iota
 	// Characters compares Unicode grapheme clusters, keeping emoji intact.
 	Characters

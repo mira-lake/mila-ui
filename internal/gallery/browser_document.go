@@ -34,6 +34,7 @@ type documentState struct {
 type documentExampleOptions struct {
 	ID, Label, Code             string
 	Preview, Settings, Feedback func()
+	Inset                       float32
 }
 
 func (s *State) activeDocPage() int {
@@ -421,22 +422,26 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		ui.Column(c).FillWidth().MinWidth(0).Children(o.Preview)
 		return
 	}
+	inset := o.Inset
+	if inset <= 0 {
+		inset = documentExampleInset
+	}
 	c.Key(o.ID)
 	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.RadiusPanel).Children(func() {
 		stage := browserStageColor(c.Theme().Dark)
 		r := max(float32(0), theme.RadiusPanel-1)
 		c.Key("preview")
-		ui.Column(c).FillWidth().Padding(24, documentExampleInset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
+		ui.Column(c).FillWidth().Padding(24, inset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
 		if o.Settings != nil {
 			c.Key("settings")
-			ui.Column(c).FillWidth().Padding(16, documentExampleInset).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			ui.Column(c).FillWidth().Padding(16, inset).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 				ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Settings()
 			})
 		}
 		if o.Feedback != nil {
 			c.Key("feedback")
-			ui.Column(c).FillWidth().Padding(12, documentExampleInset).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+			ui.Column(c).FillWidth().Padding(12, inset).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Feedback()
 			})
@@ -446,7 +451,7 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 			bottomPad = 12
 		}
 		c.Key("code")
-		ui.Column(c).FillWidth().Padding(12, documentExampleInset, bottomPad).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
+		ui.Column(c).FillWidth().Padding(12, inset, bottomPad).Gap(10).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
 			s.documentCode(c, o.ID, o.Label, o.Code)
 		})
 	})

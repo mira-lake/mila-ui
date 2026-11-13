@@ -5,9 +5,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
 	"github.com/mira-lake/mila-ui/ui/textarea"
@@ -49,7 +51,7 @@ type inlineEditDemo struct {
 
 type inlineEditReply struct {
 	Request inlineedit.Request
-	Text    string
+	Frames  []*textdiff.Comparison
 	Step    int
 	Due     time.Time
 }
@@ -103,7 +105,39 @@ func (d *inlineEditDemo) request(r inlineedit.Request) {
 	} else {
 		next = strings.NewReplacer("非常高兴地宣布", "宣布", "为了能够", "为", "really excited to announce", "announcing", "in order to", "to").Replace(next)
 	}
-	d.Pending = &inlineEditReply{Request: r, Text: next}
+	// Prepare this small fixture in the request action. Timed rendering only
+	// publishes prepared snapshots, never recomputes comparisons.
+	var seg segmenter.Segmenter
+	seg.InitWithString(next)
+	it := seg.GraphemeIterator()
+	var frames []*textdiff.Comparison
+	end, last := 0, 0
+	for it.Next() {
+		g := it.Grapheme()
+		end = g.OffsetInBytes + g.LengthInBytes
+		firstRune := g.Text[0]
+		boundary := unicode.IsSpace(firstRune) || unicode.IsPunct(firstRune) || unicode.In(firstRune, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
+		// Long caller-edited documents get one final sample, not a retained
+		// comparison for every word. Short fixtures use at most 21 updates.
+		if len(next) <= 4000 && end-last >= max(1, (len(next)+19)/20) && boundary {
+			comparison, err := textdiff.Compare(r.Text, next[:end], textdiff.Words)
+			if err != nil {
+				d.Edit.Fail(r, "")
+				return
+			}
+			frames = append(frames, comparison)
+			last = end
+		}
+	}
+	if last != len(next) || len(frames) == 0 {
+		comparison, err := textdiff.Compare(r.Text, next, textdiff.Words)
+		if err != nil {
+			d.Edit.Fail(r, "")
+			return
+		}
+		frames = append(frames, comparison)
+	}
+	d.Pending = &inlineEditReply{Request: r, Frames: frames}
 }
 
 func (d *inlineEditDemo) advance(c *ui.Context) {
@@ -112,25 +146,22 @@ func (d *inlineEditDemo) advance(c *ui.Context) {
 		return
 	}
 	if p.Due.IsZero() {
-		p.Due = c.Now().Add(350 * time.Millisecond)
+		p.Due = c.Now().Add(300 * time.Millisecond)
 	}
 	if !c.Now().Before(p.Due) {
+		comparison := p.Frames[p.Step]
 		p.Step++
-		runes := []rune(p.Text)
-		partial := string(runes[:len(runes)*min(p.Step, 4)/4])
-		comparison, err := textdiff.Compare(p.Request.Text, partial, textdiff.Words)
-		if err == nil {
-			if p.Step >= 4 {
-				err = d.Edit.Resolve(p.Request, comparison)
-			} else {
-				err = d.Edit.Preview(p.Request, comparison)
-			}
+		var err error
+		if p.Step == len(p.Frames) {
+			err = d.Edit.Resolve(p.Request, comparison)
+		} else {
+			err = d.Edit.Preview(p.Request, comparison)
 		}
-		if err != nil || p.Step >= 4 {
+		if err != nil || p.Step == len(p.Frames) {
 			d.Pending = nil
 			return
 		}
-		p.Due = c.Now().Add(350 * time.Millisecond)
+		p.Due = c.Now().Add(90 * time.Millisecond)
 	}
 	c.After(p.Due.Sub(c.Now()))
 }
@@ -158,7 +189,12 @@ func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
 		ui.Text(c, galleryText(c.Locale(), "inlineEditExcerpt")).FontSize(11).TextColor(c.Theme().TextMuted)
 		return
 	}
-	ui.Column(c).FillWidth().MaxWidth(760).MinHeight(340).Padding(20).Gap(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(16).Children(func() {
+	padding := float32(20)
+	w, _ := c.Size()
+	if w < 600 {
+		padding = 12
+	}
+	ui.Column(c).FillWidth().MaxWidth(760).MinHeight(340).Padding(padding).Gap(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(16).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 			ui.Text(c, galleryText(c.Locale(), "inlineEditTitle")).FontSize(18).FontWeight(600).Grow(1)
 			ui.Text(c, galleryText(c.Locale(), "inlineEditDraft")).FontSize(12).TextColor(c.Theme().TextMuted)
@@ -168,33 +204,20 @@ func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
 }
 
 type inlineEditCodeKey struct {
-	Text               string
-	Embedded           bool
-	Phase              inlineedit.Phase
-	Instruction, Error string
-	Selection          inlineedit.Selection
-	Proposal           *textdiff.Comparison
+	Embedded, HasProposal bool
+	Phase                 inlineedit.Phase
 }
 
 func inlineEditUsage(d *inlineEditDemo) string {
-	selection, active := d.Edit.Selection()
-	key := inlineEditCodeKey{Text: d.Text, Embedded: d.Embedded, Phase: d.Edit.Phase(), Instruction: d.Edit.Instruction, Error: d.Edit.Error(), Selection: selection, Proposal: d.Edit.Proposal()}
+	key := inlineEditCodeKey{Embedded: d.Embedded, Phase: d.Edit.Phase(), HasProposal: d.Edit.Proposal() != nil}
 	return d.code.get(key, func() string {
-		document := "originalDocument"
-		if len(d.Text) <= 4000 {
-			document = fmt.Sprintf("%q", d.Text)
-		}
-		setup := "// Retain with the original document/window, outside View.\nvar edit inlineedit.State\ndocument := " + document + "\n"
-		if active && selection.End <= utf8.RuneCountInString(d.Text) {
-			setup += fmt.Sprintf("edit.Select(document, inlineedit.Selection{Start: %d, End: %d})\nedit.Instruction = %q\n", selection.Start, selection.End, d.Edit.Instruction)
+		setup := "// Retain with the original document/window, outside View.\nvar edit inlineedit.State\n// document, selectedRange and instruction belong to the host.\n"
+		if key.Phase != inlineedit.Idle {
+			setup += "edit.Select(document, selectedRange)\nedit.Instruction = instruction\n"
 			if d.Edit.Phase() != inlineedit.Prompt || d.Edit.Proposal() != nil {
 				setup += "request, err := edit.Begin()\nif err != nil { return err }\n"
-				if proposal := d.Edit.Proposal(); proposal != nil {
-					before, after := "selectedText", "completedText"
-					if len(proposal.Original())+len(proposal.Replacement()) <= 4000 {
-						before, after = fmt.Sprintf("%q", proposal.Original()), fmt.Sprintf("%q", proposal.Replacement())
-					}
-					setup += fmt.Sprintf("comparison, err := textdiff.Compare(%s, %s, textdiff.Words)\nif err != nil { return err }\nedit.Resolve(request, comparison)\n", before, after)
+				if key.HasProposal {
+					setup += "comparison, err := textdiff.Compare(request.Text, completedText, textdiff.Words)\nif err != nil { return err }\nedit.Resolve(request, comparison)\n"
 					if d.Edit.Phase() == inlineedit.Generating || d.Edit.Phase() == inlineedit.Failed {
 						setup += "request, err = edit.Begin()\nif err != nil { return err }\n"
 					} else if d.Edit.Phase() == inlineedit.Prompt {
@@ -202,7 +225,7 @@ func inlineEditUsage(d *inlineEditDemo) string {
 					}
 				}
 				if d.Edit.Phase() == inlineedit.Failed {
-					setup += fmt.Sprintf("edit.Fail(request, %q)\n", d.Edit.Error())
+					setup += "edit.Fail(request, providerError)\n"
 				}
 			}
 		}
@@ -223,8 +246,12 @@ inlineedit.View(c.Key("edit"), &edit, inlineedit.Options{
 func (s *State) inlineEditSections(i int) []documentSection {
 	d := s.InlineEdits.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "inlineEditUsage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "inlineEditUsage"), Code: inlineEditUsage(d), Preview: func() { renderInlineEdit(c, d, false) }, Settings: func() {
-			textarea.TextArea(c.Key("document"), &d.Text, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 5})
+		inset := float32(0)
+		if width < 600 {
+			inset = 12
+		}
+		s.documentExample(c, documentExampleOptions{ID: "usage", Inset: inset, Label: galleryText(c.Locale(), "inlineEditUsage"), Code: inlineEditUsage(d), Preview: func() { renderInlineEdit(c, d, false) }, Settings: func() {
+			textarea.TextArea(c.Key("document"), &d.Text, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "inlineEditSource"), MinLines: 3, MaxLines: 8})
 			button.Button(c.Key("reset"), galleryText(c.Locale(), "inlineEditReset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 		}, Feedback: func() {
 			ui.Text(c, galleryText(c.Locale(), "inlineEditContract")).FontSize(12).TextColor(c.Theme().TextMuted).LineHeight(1.6)
