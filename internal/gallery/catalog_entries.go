@@ -310,4 +310,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ContextWindow-02", "Context Compaction", contextWindowCatalogEntry(1)),
 	catalogIdentity("ContextPercent-01", "Context Percent", contextPercentCatalogEntry()),
 	catalogIdentity("SessionStatus-01", "Session Status", sessionStatusCatalogEntry()),
+	catalogIdentity("Button-13", "Icon Copy Button", actionButtonCatalogEntry(252, "button-copy-icon", "CopyIcon")),
+	catalogIdentity("Button-14", "Copy Button with Text", actionButtonCatalogEntry(253, "button-copy-text", "CopyText")),
+	catalogIdentity("Button-15", "Expanding Icon Button", actionButtonCatalogEntry(254, "button-expand", "Expand")),
 }

@@ -270,5 +270,13 @@
   "sessionError": "Known execution error",
   "sessionUnknown": "Connection or execution awaiting confirmation",
   "sessionProgramUnread": "{program} · Unread replies",
-  "sessionWithUnread": "{status} · Unread replies"
+  "sessionWithUnread": "{status} · Unread replies",
+  "copyCopied": "Copied",
+  "@copyCopied": {
+    "description": "Clipboard write receipt shown by CopyButton."
+  },
+  "copyFailed": "Copy failed",
+  "@copyFailed": {
+    "description": "Clipboard write receipt shown by CopyButton."
+  }
 }

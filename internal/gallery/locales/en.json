@@ -783,5 +783,93 @@
   "catalog_working_orb_name": "Fluid Orb",
   "catalog_working_particles_name": "Particle Orb",
   "catalog_working_particle_ring_name": "Particle Ring",
-  "catalog_working_particle_ring_purpose": "A round particle ring in the shared active and quiet working bar."
+  "catalog_working_particle_ring_purpose": "A round particle ring in the shared active and quiet working bar.",
+  "actionCopyIconName": "Icon Copy Button",
+  "@actionCopyIconName": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyIconPurpose": "A quiet copy action with an in-place success check.",
+  "@actionCopyIconPurpose": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyTextName": "Copy Button with Text",
+  "@actionCopyTextName": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyTextPurpose": "A named copy target with receipt-driven icon and text feedback.",
+  "@actionCopyTextPurpose": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandName": "Expanding Icon Button",
+  "@actionExpandName": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandPurpose": "Reveal the label inside the button on hover or focus; activate on the first press.",
+  "@actionExpandPurpose": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyLabel": "Copy reply",
+  "@actionCopyLabel": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionBranchLabel": "Branch from here",
+  "@actionBranchLabel": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionSample": "Make the idea clear, then build it one step at a time.",
+  "@actionSample": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyDescription": "Copy the sample sentence below. A check confirms success; a failed copy can be retried.",
+  "@actionCopyDescription": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandDescription": "Icons stay compact until hovered or focused. Copy and branch are independent actions.",
+  "@actionExpandDescription": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionBranchFeedback": "Branch action requested (example); no real session was created.",
+  "@actionBranchFeedback": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyContract": "Clipboard receipts determine success or failure. Feedback lasts three seconds; copying again restarts it. Disabled buttons do not write. Changed content invalidates older receipts. The text form keeps its width through feedback; reduced motion swaps icons immediately.",
+  "@actionCopyContract": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandContract": "Hover or focus reveals the internal label; leaving and blurring collapses it. Touch activates immediately. The full accessible name and tooltip remain available when the visible label is truncated. Reduced motion applies changes immediately. Each button is an ordinary Tab stop.",
+  "@actionExpandContract": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionCopyAPI": "CopyButton(c, label, content, CopyButtonOptions) → ui.Element\nStyle selects appearance and icon-only mode. ExpandLabel reveals an inline label; FeedbackDuration defaults to three seconds. The component handles copying: do not attach OnClick or query Clicked.",
+  "@actionCopyAPI": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "actionExpandAPI": "ExpandingIconButton(c, label, icon, ButtonStyle) → ui.Element\nAttach the host action with OnClick. Visible text is capped at 200 DIPs; the tooltip retains the full name.",
+  "@actionExpandAPI": {
+    "description": "Copy and expanding button examples; retain public API identifiers."
+  },
+  "catalog_button_copy_icon_name": "Icon Copy Button",
+  "@catalog_button_copy_icon_name": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_copy_icon_purpose": "A quiet copy action with an in-place success check.",
+  "@catalog_button_copy_icon_purpose": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_copy_text_name": "Copy Button with Text",
+  "@catalog_button_copy_text_name": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_copy_text_purpose": "A named copy target with receipt-driven icon and text feedback.",
+  "@catalog_button_copy_text_purpose": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_expand_name": "Expanding Icon Button",
+  "@catalog_button_expand_name": {
+    "description": "Copy and expanding button catalogue metadata."
+  },
+  "catalog_button_expand_purpose": "Reveal the label inside the button on hover or focus; activate on the first press.",
+  "@catalog_button_expand_purpose": {
+    "description": "Copy and expanding button catalogue metadata."
+  }
 }

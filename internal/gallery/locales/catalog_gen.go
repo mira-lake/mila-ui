@@ -12289,3 +12289,179 @@ func CatalogParticleRingPurpose() string { return In(i18n.Locale()).CatalogParti
 func (msgs Messages) CatalogParticleRingPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_particle_ring_purpose", nil)
 }
+
+// ActionCopyIconName returns a localized message.
+func ActionCopyIconName() string { return In(i18n.Locale()).ActionCopyIconName() }
+
+// ActionCopyIconName returns a localized message.
+func (msgs Messages) ActionCopyIconName() string {
+	return Catalog.Format(msgs.locale, "actionCopyIconName", nil)
+}
+
+// ActionCopyIconPurpose returns a localized message.
+func ActionCopyIconPurpose() string { return In(i18n.Locale()).ActionCopyIconPurpose() }
+
+// ActionCopyIconPurpose returns a localized message.
+func (msgs Messages) ActionCopyIconPurpose() string {
+	return Catalog.Format(msgs.locale, "actionCopyIconPurpose", nil)
+}
+
+// ActionCopyTextName returns a localized message.
+func ActionCopyTextName() string { return In(i18n.Locale()).ActionCopyTextName() }
+
+// ActionCopyTextName returns a localized message.
+func (msgs Messages) ActionCopyTextName() string {
+	return Catalog.Format(msgs.locale, "actionCopyTextName", nil)
+}
+
+// ActionCopyTextPurpose returns a localized message.
+func ActionCopyTextPurpose() string { return In(i18n.Locale()).ActionCopyTextPurpose() }
+
+// ActionCopyTextPurpose returns a localized message.
+func (msgs Messages) ActionCopyTextPurpose() string {
+	return Catalog.Format(msgs.locale, "actionCopyTextPurpose", nil)
+}
+
+// ActionExpandName returns a localized message.
+func ActionExpandName() string { return In(i18n.Locale()).ActionExpandName() }
+
+// ActionExpandName returns a localized message.
+func (msgs Messages) ActionExpandName() string {
+	return Catalog.Format(msgs.locale, "actionExpandName", nil)
+}
+
+// ActionExpandPurpose returns a localized message.
+func ActionExpandPurpose() string { return In(i18n.Locale()).ActionExpandPurpose() }
+
+// ActionExpandPurpose returns a localized message.
+func (msgs Messages) ActionExpandPurpose() string {
+	return Catalog.Format(msgs.locale, "actionExpandPurpose", nil)
+}
+
+// ActionCopyLabel returns a localized message.
+func ActionCopyLabel() string { return In(i18n.Locale()).ActionCopyLabel() }
+
+// ActionCopyLabel returns a localized message.
+func (msgs Messages) ActionCopyLabel() string {
+	return Catalog.Format(msgs.locale, "actionCopyLabel", nil)
+}
+
+// ActionBranchLabel returns a localized message.
+func ActionBranchLabel() string { return In(i18n.Locale()).ActionBranchLabel() }
+
+// ActionBranchLabel returns a localized message.
+func (msgs Messages) ActionBranchLabel() string {
+	return Catalog.Format(msgs.locale, "actionBranchLabel", nil)
+}
+
+// ActionSample returns a localized message.
+func ActionSample() string { return In(i18n.Locale()).ActionSample() }
+
+// ActionSample returns a localized message.
+func (msgs Messages) ActionSample() string {
+	return Catalog.Format(msgs.locale, "actionSample", nil)
+}
+
+// ActionCopyDescription returns a localized message.
+func ActionCopyDescription() string { return In(i18n.Locale()).ActionCopyDescription() }
+
+// ActionCopyDescription returns a localized message.
+func (msgs Messages) ActionCopyDescription() string {
+	return Catalog.Format(msgs.locale, "actionCopyDescription", nil)
+}
+
+// ActionExpandDescription returns a localized message.
+func ActionExpandDescription() string { return In(i18n.Locale()).ActionExpandDescription() }
+
+// ActionExpandDescription returns a localized message.
+func (msgs Messages) ActionExpandDescription() string {
+	return Catalog.Format(msgs.locale, "actionExpandDescription", nil)
+}
+
+// ActionBranchFeedback returns a localized message.
+func ActionBranchFeedback() string { return In(i18n.Locale()).ActionBranchFeedback() }
+
+// ActionBranchFeedback returns a localized message.
+func (msgs Messages) ActionBranchFeedback() string {
+	return Catalog.Format(msgs.locale, "actionBranchFeedback", nil)
+}
+
+// ActionCopyContract returns a localized message.
+func ActionCopyContract() string { return In(i18n.Locale()).ActionCopyContract() }
+
+// ActionCopyContract returns a localized message.
+func (msgs Messages) ActionCopyContract() string {
+	return Catalog.Format(msgs.locale, "actionCopyContract", nil)
+}
+
+// ActionExpandContract returns a localized message.
+func ActionExpandContract() string { return In(i18n.Locale()).ActionExpandContract() }
+
+// ActionExpandContract returns a localized message.
+func (msgs Messages) ActionExpandContract() string {
+	return Catalog.Format(msgs.locale, "actionExpandContract", nil)
+}
+
+// ActionCopyAPI returns a localized message.
+func ActionCopyAPI() string { return In(i18n.Locale()).ActionCopyAPI() }
+
+// ActionCopyAPI returns a localized message.
+func (msgs Messages) ActionCopyAPI() string {
+	return Catalog.Format(msgs.locale, "actionCopyAPI", nil)
+}
+
+// ActionExpandAPI returns a localized message.
+func ActionExpandAPI() string { return In(i18n.Locale()).ActionExpandAPI() }
+
+// ActionExpandAPI returns a localized message.
+func (msgs Messages) ActionExpandAPI() string {
+	return Catalog.Format(msgs.locale, "actionExpandAPI", nil)
+}
+
+// CatalogButtonCopyIconName returns a localized message.
+func CatalogButtonCopyIconName() string { return In(i18n.Locale()).CatalogButtonCopyIconName() }
+
+// CatalogButtonCopyIconName returns a localized message.
+func (msgs Messages) CatalogButtonCopyIconName() string {
+	return Catalog.Format(msgs.locale, "catalog_button_copy_icon_name", nil)
+}
+
+// CatalogButtonCopyIconPurpose returns a localized message.
+func CatalogButtonCopyIconPurpose() string { return In(i18n.Locale()).CatalogButtonCopyIconPurpose() }
+
+// CatalogButtonCopyIconPurpose returns a localized message.
+func (msgs Messages) CatalogButtonCopyIconPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_button_copy_icon_purpose", nil)
+}
+
+// CatalogButtonCopyTextName returns a localized message.
+func CatalogButtonCopyTextName() string { return In(i18n.Locale()).CatalogButtonCopyTextName() }
+
+// CatalogButtonCopyTextName returns a localized message.
+func (msgs Messages) CatalogButtonCopyTextName() string {
+	return Catalog.Format(msgs.locale, "catalog_button_copy_text_name", nil)
+}
+
+// CatalogButtonCopyTextPurpose returns a localized message.
+func CatalogButtonCopyTextPurpose() string { return In(i18n.Locale()).CatalogButtonCopyTextPurpose() }
+
+// CatalogButtonCopyTextPurpose returns a localized message.
+func (msgs Messages) CatalogButtonCopyTextPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_button_copy_text_purpose", nil)
+}
+
+// CatalogButtonExpandName returns a localized message.
+func CatalogButtonExpandName() string { return In(i18n.Locale()).CatalogButtonExpandName() }
+
+// CatalogButtonExpandName returns a localized message.
+func (msgs Messages) CatalogButtonExpandName() string {
+	return Catalog.Format(msgs.locale, "catalog_button_expand_name", nil)
+}
+
+// CatalogButtonExpandPurpose returns a localized message.
+func CatalogButtonExpandPurpose() string { return In(i18n.Locale()).CatalogButtonExpandPurpose() }
+
+// CatalogButtonExpandPurpose returns a localized message.
+func (msgs Messages) CatalogButtonExpandPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_button_expand_purpose", nil)
+}

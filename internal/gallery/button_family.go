@@ -11,6 +11,7 @@ import (
 type buttonExample struct {
 	On, Build, Open, Busy, Disabled, Reduced bool
 	Confirmed, HoldLong                      bool
+	actionSource                             exampleCodeCache[actionCodeKey]
 	holdSource                               exampleCodeCache[holdCodeKey]
 	Angle                                    float32
 	Last                                     string
@@ -80,6 +81,9 @@ func buttonStyle(d *buttonExample) mila.ButtonStyle {
 }
 
 func (s *State) buttonSections(kind string) []documentSection {
+	if isActionButton(kind) {
+		return s.actionButtonSections(kind)
+	}
 	if slices.Contains(holdButtonIDs, kind) {
 		return s.holdButtonSections(kind)
 	}

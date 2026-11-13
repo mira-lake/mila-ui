@@ -10,6 +10,10 @@ import (
 // document's example or navigates away. Only explicit usage links navigate.
 func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 	d := buttonExampleState(&s.ButtonFamily.Previews, id)
+	if isActionButton(id) {
+		renderActionButton(c, id, d)
+		return
+	}
 	mila.ActionGroup(c).Gap(12).Children(func() {
 		switch id {
 		case "button-hold-archive", "button-hold-delete", "button-hold-duration":
