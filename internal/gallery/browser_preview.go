@@ -27,7 +27,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		return true
 	}
-	if e.ID == sessionStatusID || e.ID == contextPercentID || contextWindowIndex(e.ID) >= 0 || expandableCardIndex(e.ID) >= 0 || usageMeterIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 || workingIndex(e.ID) >= 0 {
+	if e.ID == sessionStatusID || e.ID == contextPercentID || contextWindowIndex(e.ID) >= 0 || expandableCardIndex(e.ID) >= 0 || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 || workingIndex(e.ID) >= 0 {
 		return true
 	}
 	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" {
@@ -135,6 +135,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := usageMeterIndex(e.ID); index >= 0 {
 		renderUsageMeter(c, index, &s.UsageMeters.Previews[index])
+		return
+	}
+	if index := calendarIndex(e.ID); index >= 0 {
+		renderCalendarForm(c, index, &s.Calendars.Previews[index])
 		return
 	}
 	if index := notificationIndex(e.ID); index >= 0 {

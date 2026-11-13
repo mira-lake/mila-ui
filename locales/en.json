@@ -278,5 +278,13 @@
   "copyFailed": "Copy failed",
   "@copyFailed": {
     "description": "Clipboard write receipt shown by CopyButton."
-  }
+  },
+  "calendarToday": "Today",
+  "calendarNext": "Next page",
+  "calendarPrevious": "Previous page",
+  "calendarClear": "Clear date",
+  "calendarPlaceholder": "Select date",
+  "calendarEnd": "Choose end date",
+  "calendarCancel": "Cancel",
+  "calendarApply": "Apply"
 }

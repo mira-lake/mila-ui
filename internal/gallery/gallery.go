@@ -111,6 +111,7 @@ type State struct {
 	Badges                   badgeFamily
 	NoticeFamily             notificationFamily
 	WorkingBars              workingBarFamily
+	Calendars                calendarFamily
 	Links                    linkFamily
 	Menus                    menuFamily
 	HoldMenus                holdMenuFamily

@@ -37,13 +37,16 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range segmentedIDs {
 		routes = append(routes, "#components/"+id)
 	}
+	for _, id := range calendarIDs {
+		routes = append(routes, "#components/"+id)
+	}
 	for _, id := range notificationIDs {
 		routes = append(routes, "#components/"+id)
 	}
 	for _, id := range append(slices.Clone(badgeIDs), radioCardIDs...) {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "radio-cards", "appearance-settings", "segmented"} {
+	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "radio-cards", "appearance-settings", "segmented", "calendar", "date-picker", "date-range-picker"} {
 		routes = append(routes, "#components/module/"+slug)
 	}
 	for _, route := range routes {
