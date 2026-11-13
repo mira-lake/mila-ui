@@ -14,6 +14,7 @@ func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
 }
 
 var navigationEnglishNames = map[string]string{
+	"骨架屏":          "Skeleton",
 	"饼环图":          "Pie & Donut",
 	"柱状图":          "Bar Chart",
 	"面积图":          "Area Chart",
@@ -31,6 +32,7 @@ var navigationEnglishNames = map[string]string{
 	"可调分栏":         "Resizable",
 	"单选卡片":         "Radio Cards",
 	"外观设置":         "Appearance Settings",
+	"计时器":          "Timer",
 	"环形仪表":         "Gauge",
 	"活动地形":         "Activity Terrain",
 	"基础控件":         "Foundation",

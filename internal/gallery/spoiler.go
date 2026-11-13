@@ -145,7 +145,7 @@ func (s *State) spoilerSections(index int) []documentSection {
 func spoilerCatalogEntry(index int) CatalogEntry {
 	id := spoilerIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 395 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
+	return CatalogEntry{Index: 413 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Doc: "docs/components/spoiler.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.spoilerSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {

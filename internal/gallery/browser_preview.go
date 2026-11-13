@@ -135,6 +135,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := skeletonIndex(e.ID); index >= 0 {
+		renderSkeleton(c, index, &skeletonDemo{}, true)
+		return
+	}
 	if index := treeTableIndex(e.ID); index >= 0 {
 		renderTreeTable(c, index, s.TreeTables.demo(index, true, false), true)
 		return
@@ -240,6 +244,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := calendarIndex(e.ID); index >= 0 {
 		renderCalendarForm(c, index, &s.Calendars.Previews[index])
+		return
+	}
+	if index := timerIndex(e.ID); index >= 0 {
+		renderTimer(c, index, &s.Timers.Previews[index], true, s.Mode == "catalog")
 		return
 	}
 	if index := gaugeIndex(e.ID); index >= 0 {

@@ -94,13 +94,16 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 		s.RestoreBrowserLocation("#components/Spoiler-03")
 		tt := ui.NewTester(s.View, width, 1000)
 		shot(t, tt, fmt.Sprintf("spoiler-account-detail-%d", width))
-		if s.Page != 396 || s.Spoilers.Details[1].Value.Revealed || s.Spoilers.Previews[1].Value.Revealed {
+		if s.Page != 414 || s.Spoilers.Details[1].Value.Revealed || s.Spoilers.Previews[1].Value.Revealed {
 			t.Fatal("detail entry unexpectedly changed visibility")
 		}
 	}
 }
 
 func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
+	if entry, ok := LookupCatalogPage(397); !ok || entry.Code != "Timer-03" {
+		t.Fatal("spoiler integration replaced the existing timer numeric identity")
+	}
 	forms := 0
 	for _, entry := range Catalog() {
 		if strings.HasPrefix(entry.Code, "Spoiler-") {
@@ -113,7 +116,7 @@ func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
 	if forms != 2 {
 		t.Fatalf("expected two visual treatments, got %d", forms)
 	}
-	for _, locator := range []string{"Spoiler-03", "spoiler-account", "397"} {
+	for _, locator := range []string{"Spoiler-03", "spoiler-account"} {
 		entry, ok := catalogLocator(locator)
 		if !ok || entry.Code != "Spoiler-02" || entry.ID != "spoiler-veil" {
 			t.Fatalf("old account link %q did not resolve to the frosted form", locator)
@@ -121,7 +124,7 @@ func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + locator)
-		if s.Page != 396 {
+		if s.Page != 414 {
 			t.Fatalf("old account route %q opened page %d", locator, s.Page)
 		}
 		s.Close()
