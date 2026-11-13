@@ -85,7 +85,7 @@ func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []menu.MenuGroup {
 		move := entry("move", "Move", icons.Folder())
 		more := entry("more", "MoreProjects", icons.FolderOpen())
 		more.Children = []menu.MenuGroup{{ID: "other", Items: []menu.MenuEntry{{ID: "sandbox", Label: "Sandbox"}, {ID: "archive", Label: "Archive"}}}}
-		move.Children = []menu.MenuGroup{{ID: "projects", Label: menuCopy(language, "Projects"), Items: []menu.MenuEntry{{ID: "ui", Label: "Mila UI"}, {ID: "code", Label: "Mila Code"}, more}}}
+		move.Children = []menu.MenuGroup{{ID: "projects", Label: menuCopy(language, "Projects"), Items: []menu.MenuEntry{{ID: "ui", Label: "Mila UI"}, {ID: "code", Label: "Editor"}, more}}}
 		return []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{basic[1], move, basic[2]}}}
 	default:
 		blocked := entry("unavailable", "Unavailable", icons.Lock())

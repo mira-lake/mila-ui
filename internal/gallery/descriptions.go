@@ -20,7 +20,7 @@ func descCopy(language, key string) string { return galleryText(language, "descr
 func descriptionOptions(index int, language string) descriptions.DescriptionsOptions {
 	t := func(key string) string { return descCopy(language, key) }
 	o := descriptions.DescriptionsOptions{Label: t("Profile"), Items: []descriptions.DescriptionItem{
-		{ID: "name", Label: t("Name"), Value: "Mila Code"},
+		{ID: "name", Label: t("Name"), Value: "Editor"},
 		{ID: "model", Label: t("Model"), Value: "Sol"},
 		{ID: "mode", Label: t("Mode"), Value: "Build"},
 		{ID: "region", Label: t("Region"), Value: "US West"},
@@ -47,7 +47,7 @@ func descriptionOptions(index int, language string) descriptions.DescriptionsOpt
 		o.Label = t("Environment")
 		o.Items = []descriptions.DescriptionItem{
 			{ID: "platform", Label: t("Platform"), Value: "Linux · amd64"},
-			{ID: "workspace", Label: t("Workspace"), Value: "/workspace/mila-code/examples/components/read-only-description-list"},
+			{ID: "workspace", Label: t("Workspace"), Value: "/workspace/editor/examples/components/read-only-description-list"},
 			{ID: "note", Label: t("Note"), Value: t("LongValue"), Detail: t("Supporting"), FullWidth: true},
 		}
 	}

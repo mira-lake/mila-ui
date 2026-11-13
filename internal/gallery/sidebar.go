@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -297,36 +296,10 @@ func (d *sidebarForm) localize(index int, language string) {
 					n.Status = navCopy(language, "Running")
 				}
 			}
-			d.labels[n.ID] = n.Label
 			walk(n.Children)
 		}
 	}
 	walk(d.Nodes)
-}
-
-func (d *sidebarForm) trailing(c *ui.Context, id string, row ui.Element) {
-	language := c.Locale()
-	if strings.HasPrefix(id, "project-") {
-		c.Key("create")
-		button.Button(c, navCopy(language, "Create"), button.ButtonOptions{Icon: icons.Plus(), Style: button.ButtonStyle{IconOnly: true, Variant: button.Quiet, Size: button.Small}}).
-			Label(navCopy(language, "Create") + " · " + d.labels[id]).OnClick(func() { d.Last = "create · " + id })
-	}
-	if d.Menus[id] == nil {
-		d.Menus[id] = new(menu.ActionMenuState)
-	}
-	c.Key("actions")
-	actions := []menu.ActionItem{
-		{ID: "rename", Label: navCopy(language, "Rename"), Invoke: func(original string) { d.Last = "rename · " + original }},
-		{ID: "pin", Label: navCopy(language, "Pin"), Invoke: func(original string) { d.Last = "pin · " + original }},
-		{ID: "delete", Label: navCopy(language, "Delete"), Section: 1, Danger: true, ConfirmLabel: navCopy(language, "ConfirmDelete"), Invoke: func(original string) { d.Last = "delete · " + original }},
-	}
-	menu.ActionMenu(c, d.Menus[id], menu.ActionMenuOptions{
-		ObjectID: id, Title: d.labels[id],
-		TriggerLabel: navCopy(language, "Actions") + " · " + d.labels[id],
-		CancelLabel:  navCopy(language, "Cancel"),
-		Actions:      actions,
-		ContextOnly:  true,
-	}, row)
 }
 
 func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
@@ -347,28 +320,6 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 			d.Changes++
 			d.Last = "view · " + id
 		},
-	}
-	if index == 6 {
-		o.Trailing = d.trailing
-		if !compact {
-			o.ContentPadding = [4]float32{8, 12, 12, 12}
-			o.Header = func(c *ui.Context) {
-				ui.Column(c).FillWidth().Gap(8).Padding(16, 16, 8, 16).Children(func() {
-					ui.Text(c, "mila workbench").FontSize(20).FontWeight(600)
-					ui.Text(c, navCopy(c.Locale(), "LocalSample")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-						ui.Text(c, navCopy(c.Locale(), "Projects")).Grow(1).FontSize(theme.FontCaption)
-						button.Button(c, navCopy(c.Locale(), "NewProject"), button.ButtonOptions{Icon: icons.Plus(), Style: button.ButtonStyle{IconOnly: true, Variant: button.Quiet, Size: button.Small}}).OnClick(func() { d.Last = "new-project" })
-					})
-				})
-			}
-			o.Footer = func(c *ui.Context) {
-				ui.Column(c).FillWidth().Gap(8).Padding(10, 12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
-					button.Button(c, navCopy(c.Locale(), "Archive"), button.ButtonOptions{Icon: icons.Archive(), Style: button.ButtonStyle{Variant: button.Quiet}}).FillWidth().Justify(ui.Start).OnClick(func() { d.Last = "archive" })
-					ui.Text(c, navCopy(c.Locale(), "Account")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				})
-			}
-		}
 	}
 	height := sidebarFormHeight(index, compact)
 	c.Key("sidebar")
@@ -426,9 +377,6 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		initial.localize(index, language)
 		writeNodes(initial.Nodes, 2)
 		b.WriteString("    }\n}\n\n")
-		if index == 6 {
-			sidebarSlotCode(&b, language)
-		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
 		if index == 3 {
 			b.WriteString(", Accordion: true")
@@ -437,57 +385,9 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			b.WriteString(", SelectOnFocus: true")
 		}
 		b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
-		if index == 6 {
-			b.WriteString("    Header: buildProjectHeader, Footer: buildAccountFooter,\n    Trailing: buildOriginalObjectActions,\n")
-		}
 		fmt.Fprintf(&b, "}).Width(320).MaxWidthPercent(100).Height(%d)\n", int(sidebarFormHeight(index, false)))
 		return b.String()
 	})
-}
-
-func sidebarSlotCode(b *strings.Builder, language string) {
-	fmt.Fprintf(b, `if model.Menus == nil {
-    model.Menus = map[string]*menu.ActionMenuState{}
-    model.Labels = map[string]string{}
-    var indexLabels func([]sidebar.SidebarNode)
-    indexLabels = func(items []sidebar.SidebarNode) {
-        for _, item := range items {
-            model.Labels[item.ID] = item.Label
-            indexLabels(item.Children)
-        }
-    }
-    indexLabels(model.Nodes)
-}
-buildProjectHeader := func(c *ui.Context) {
-    ui.Column(c).FillWidth().Gap(8).Padding(16, 16, 8, 16).Children(func() {
-        ui.Text(c, "mila workbench").FontSize(20).FontWeight(600)
-        ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-            ui.Text(c, %q).Grow(1).FontSize(theme.FontCaption)
-            button.Button(c, %q, button.ButtonOptions{Icon: icons.Plus(), Style: button.ButtonStyle{IconOnly: true, Variant: button.Quiet, Size: button.Small}})
-        })
-    })
-}
-buildAccountFooter := func(c *ui.Context) {
-    ui.Column(c).FillWidth().Gap(8).Padding(10, 12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
-        button.Button(c, %q, button.ButtonOptions{Icon: icons.Archive(), Style: button.ButtonStyle{Variant: button.Quiet}}).FillWidth().Justify(ui.Start)
-    })
-}
-buildOriginalObjectActions := func(c *ui.Context, id string, row ui.Element) {
-    if model.Menus[id] == nil {
-        model.Menus[id] = new(menu.ActionMenuState)
-    }
-    c.Key("actions")
-    menu.ActionMenu(c, model.Menus[id], menu.ActionMenuOptions{
-        ObjectID: id, Title: model.Labels[id], TriggerLabel: %q + " · " + model.Labels[id], CancelLabel: %q,
-        ContextOnly: true,
-        Actions: []menu.ActionItem{
-            {ID: "rename", Label: %q, Invoke: func(original string) { requestOriginalObject(original, "rename") }},
-            {ID: "delete", Label: %q, Section: 1, Danger: true, ConfirmLabel: %q, Invoke: func(original string) { requestOriginalObject(original, "delete") }},
-        },
-    }, row)
-}
-
-`, navCopy(language, "Projects"), navCopy(language, "NewProject"), navCopy(language, "Archive"), navCopy(language, "Actions"), navCopy(language, "Cancel"), navCopy(language, "Rename"), navCopy(language, "Delete"), navCopy(language, "ConfirmDelete"))
 }
 
 func (s *State) sidebarSections(index int) []documentSection {
