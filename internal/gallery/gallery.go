@@ -42,6 +42,7 @@ type State struct {
 	Sidebar                 sidebarDemo
 	ButtonFamily            buttonFamilyDemo
 	InputFamily             inputFamilyDemo
+	Skeletons               skeletonFamily
 	StatusIndicator         statusIndicatorDemo
 	TaskChecklist           taskChecklistFamily
 	Steppers                stepperFamily
@@ -83,6 +84,7 @@ type State struct {
 // New returns the initial gallery model.
 func New() *State {
 	s := &State{
+		Skeletons:     newSkeletonFamily(),
 		Layouts:       newLayoutFamily(),
 		Segmented:     newSegmentedFamily(),
 		Sidebar:       newSidebarDemo(),

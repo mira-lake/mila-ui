@@ -597,6 +597,7 @@
   "timerResume": "继续计时",
   "timerPause": "暂停计时",
   "timerReset": "重置计时",
+  "skeletonLoading": "正在加载内容",
   "undoAction": "撤销{action}",
   "undoBusy": "正在执行",
   "undoSuccess": "已完成",

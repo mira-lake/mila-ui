@@ -3,11 +3,13 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -29,6 +31,10 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 		routes = append(routes, "#components/"+id)
 	}
 	routes = append(routes, "#components/module/resizable", "#components/module/workbench-shell")
+	for _, id := range skeletonIDs {
+		routes = append(routes, "#components/"+id)
+	}
+	routes = append(routes, "#components/module/skeleton")
 	for _, id := range pieChartIDs {
 		routes = append(routes, "#components/"+id)
 	}
@@ -86,6 +92,15 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
+			if strings.HasPrefix(route, "#components/skeleton-") || route == "#components/module/skeleton" {
+				// This fixture checks quiescent presentations. Active skeletons
+				// legitimately request paint frames; their separate regression
+				// checks that they never rebuild and stop when hidden.
+				for i := range s.Skeletons.Forms {
+					s.Skeletons.Forms[i].Style.Animation = skeleton.Static
+					s.Skeletons.Modules[i].Style.Animation = skeleton.Static
+				}
+			}
 			if route == "#components/session-sidebar" {
 				// This fixture checks quiescent observations. Running marks now
 				// legitimately breathe; their paint-only lifecycle is checked below.

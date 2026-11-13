@@ -423,6 +423,7 @@
   "timerResume": "Resume timer",
   "timerPause": "Pause timer",
   "timerReset": "Reset timer",
+  "skeletonLoading": "Loading content",
   "undoAction": "Undo {action}",
   "undoBusy": "Working",
   "undoSuccess": "Done",
