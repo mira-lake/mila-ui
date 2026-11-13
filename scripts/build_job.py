@@ -8,7 +8,11 @@ import shutil
 import signal
 import shlex
 import subprocess
+import sys
 import tempfile
+
+sys.dont_write_bytecode = True
+from build_cache import BuildCache, prune_cache
 
 
 def boot_id():
@@ -46,12 +50,16 @@ def alive(group):
 
 
 class BuildJob:
-    """A job owns its work/cache only; never clean a shared Go cache."""
-    def __init__(self, root=None):
-        self.root = Path(root or os.environ.get('MILA_BUILD_ROOT', Path.home()/'.cache/mila-ui/build-work'))
+    """Own temporary work while leasing an independent persistent Go cache."""
+    def __init__(self, root=None, cache_root=None):
+        self.root = Path(root or os.environ.get('MILA_BUILD_ROOT', Path.home()/'.cache/mila-ui/build-work')).absolute()
+        self.cache = BuildCache(cache_root)
         self.process = None
 
     def __enter__(self):
+        scratch, cache = self.root.resolve(), self.cache.root.resolve()
+        if scratch == cache or scratch in cache.parents or cache in scratch.parents:
+            raise RuntimeError('Build scratch and persistent Go cache roots must not overlap')
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.root.is_symlink() or self.root.stat().st_uid != os.getuid():
             raise RuntimeError('Build root must be an owned real directory')
@@ -72,28 +80,35 @@ class BuildJob:
                 shutil.rmtree(old)
             if shutil.disk_usage(self.root).free < 3*1024**3:
                 raise RuntimeError('Build needs at least 3 GiB free on its scratch filesystem')
+            self.cache.__enter__()
+            if shutil.disk_usage(self.cache.path).free < 3*1024**3:
+                raise RuntimeError('Build needs at least 3 GiB free on its cache filesystem')
             self.path = Path(tempfile.mkdtemp(prefix='job-', dir=self.root))
-            (self.path/'owner.json').write_text(json.dumps({'owner': 'mila-ui-build-v1', 'group': None, 'boot': boot_id()}))
-            (self.path/'README.md').write_text('Owned Mila UI compiler scratch/cache; removed on completion. Orphans recovered only when the recorded process group is gone. No source or deployment receipts here.\n')
+            (self.path/'owner.json').write_text(json.dumps({'owner': 'mila-ui-build-v1', 'group': None, 'boot': boot_id(), 'cache': str(self.cache.path)}))
+            (self.path/'README.md').write_text('Owned Mila UI compiler scratch/output; removed on completion. Persistent Go cache is outside this job. Orphans recovered only when the recorded process group is gone. No source or deployment receipts here.\n')
             (self.path/'work').mkdir()
-            (self.path/'cache').mkdir()
-            self.env = dict(os.environ, TMPDIR=str(self.path/'work'), GOCACHE=str(self.path/'cache'),
+            self.env = dict(os.environ, TMPDIR=str(self.path/'work'), GOCACHE=str(self.cache.path),
                             MILA_BUILD_JOB=str(self.path), PYTHONDONTWRITEBYTECODE='1')
             flags = shlex.split(self.env.get("GOFLAGS", ""))
             if not any(flag == "-p" or flag.startswith("-p=") for flag in flags):
                 flags.append("-p=2")
+            if not any(flag == '-trimpath' or flag.startswith('-trimpath=') for flag in flags):
+                flags.append('-trimpath')
             self.env["GOFLAGS"] = shlex.join(flags)
             self.env.setdefault("GOMAXPROCS", "2")
             return self
         except BaseException:
-            self.lock.close()
+            try:
+                if hasattr(self.cache, 'lock'):
+                    self.cache.__exit__(maintain=False)
+            finally:
+                self.lock.close()
             raise
 
     def run(self, command):
-        import sys
         child = [sys.executable, str(Path(__file__).resolve()), "--child", *command]
         self.process = subprocess.Popen(child, env=self.env, start_new_session=True,
-                                        pass_fds=(self.lock.fileno(),))
+                                        pass_fds=(self.lock.fileno(), self.cache.lock.fileno()))
         previous = signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
         try:
             return self.process.wait()
@@ -118,12 +133,17 @@ class BuildJob:
         self.process.wait()
 
     def __exit__(self, *_):
+        reclaimed = False
         try:
             self.stop()
             if self.process is None or not alive(self.process.pid):
                 shutil.rmtree(self.path)
+                reclaimed = True
         finally:
-            self.lock.close()
+            try:
+                self.cache.__exit__(maintain=reclaimed)
+            finally:
+                self.lock.close()
 
 
 def active_job():
@@ -136,7 +156,7 @@ def active_job():
         info = json.loads((path/'owner.json').read_text())
         return (not path.is_symlink() and path.stat().st_uid == os.getuid()
                 and info.get('owner') == 'mila-ui-build-v1' and info.get('group') == os.getpgrp()
-                and os.environ.get('GOCACHE') == str(path/'cache')
+                and bool(info.get('cache')) and os.environ.get('GOCACHE') == info['cache']
                 and os.environ.get('TMPDIR') == str(path/'work'))
     except (OSError, ValueError):
         return False
@@ -150,15 +170,22 @@ def run_owned(command):
 
 
 if __name__ == '__main__':
-    import sys
     command = sys.argv[1:]
     if command[:1] == ['--is-active']:
         raise SystemExit(0 if active_job() else 1)
+    if command == ['--prune-cache']:
+        try:
+            print(json.dumps(prune_cache()))
+        except RuntimeError as error:
+            raise SystemExit(str(error))
+        raise SystemExit(0)
     if command[:1] == ['--child']:
         command = command[1:]
         path = Path(os.environ['MILA_BUILD_JOB'])
         pending = path/'owner.next'
-        pending.write_text(json.dumps({'owner': 'mila-ui-build-v1', 'group': os.getpgrp(), 'boot': boot_id()}))
+        info = json.loads((path/'owner.json').read_text())
+        info.update(group=os.getpgrp(), boot=boot_id())
+        pending.write_text(json.dumps(info))
         pending.replace(path/'owner.json')
         os.execvpe(command[0], command, os.environ)
     if command[:1] == ['--']:
