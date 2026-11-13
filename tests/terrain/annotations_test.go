@@ -2,9 +2,10 @@ package terrain_test
 
 import (
 	"fmt"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/terrain"
-	"testing"
 )
 
 func rectOverlap(a, b ui.Rect) bool {
@@ -15,10 +16,21 @@ func rectOverlap(a, b ui.Rect) bool {
 // rather than by exposing layout buffers through the public component API.
 func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 	for _, width := range []int{300, 390, 800} {
-		for _, top := range []bool{false, true} {
-			for _, cell := range []int{0, 23, 72, 99, 144, 167} {
+		for _, camera := range []struct {
+			name                 string
+			top                  bool
+			yawSteps, pitchSteps int
+		}{
+			{name: "perspective"},
+			{name: "low-left", yawSteps: -5, pitchSteps: -8},
+			{name: "low-right", yawSteps: 7, pitchSteps: -8},
+			{name: "high-left", yawSteps: -5, pitchSteps: 8},
+			{name: "high-right", yawSteps: 7, pitchSteps: 8},
+			{name: "top", top: true},
+		} {
+			for _, cell := range []int{-1, 0, 23, 72, 99, 144, 167} {
 				s := terrainFixture(t)
-				s.TopView = top
+				s.TopView = camera.top
 				tt := ui.NewTester(func(c *ui.Context) {
 					terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
 				}, width, 440)
@@ -35,6 +47,28 @@ func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 				if !tt.Focused("活动地形舞台") {
 					t.Fatal("native keyboard navigation did not reach the stage")
 				}
+				// Reach additional views through the component's real orbit
+				// shortcuts; no private camera or rendering model is exposed.
+				yawKey := ui.KeyLeft
+				if camera.yawSteps < 0 {
+					yawKey = ui.KeyRight
+				}
+				for range max(camera.yawSteps, -camera.yawSteps) {
+					tt.Key(ui.Shift, yawKey)
+				}
+				pitchKey := ui.KeyUp
+				if camera.pitchSteps < 0 {
+					pitchKey = ui.KeyDown
+				}
+				for range max(camera.pitchSteps, -camera.pitchSteps) {
+					tt.Key(ui.Shift, pitchKey)
+				}
+				if cell < 0 {
+					if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+						t.Fatalf("inactive readout appeared: width=%d camera=%s", width, camera.name)
+					}
+					continue
+				}
 				tt.Key(0, ui.KeyHome)
 				for range cell / 24 {
 					tt.Key(0, ui.KeyDown)
@@ -46,7 +80,7 @@ func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 				label := fmt.Sprintf("%s %02d:00 · %g sessions", s.Days[cell/24], cell%24, h.Value)
 				readout, ok := tt.AccessByRole(ui.RoleStatus, label)
 				if !ok {
-					t.Fatalf("readout missing for %d at width %d", cell, width)
+					t.Fatalf("readout missing for %d at width %d camera=%s", cell, width, camera.name)
 				}
 				boxes := []ui.Rect{readout.Bounds}
 				for _, name := range []string{s.Days[cell/24], fmt.Sprintf("%02d:00", cell%24)} {
@@ -68,7 +102,7 @@ func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 				}
 				// The top-view cap center is independent of height. A readout covering
 				// it would obscure the very original hour it is supposed to describe.
-				if top {
+				if camera.top {
 					fit := min((stage.Bounds.W-72)/24, (stage.Bounds.H-54)/7)
 					x := stage.Bounds.X + stage.Bounds.W/2 + (float32(cell%24)-11.5)*fit
 					y := stage.Bounds.Y + stage.Bounds.H/2 + (float32(cell/24)-3)*fit
