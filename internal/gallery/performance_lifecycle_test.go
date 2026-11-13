@@ -285,3 +285,60 @@ func TestCatalogViewportWindowingAndOffscreenUndoRetention(t *testing.T) {
 		t.Fatalf("offscreen/hidden catalog transition lost native editor undo: got %q", card.Value)
 	}
 }
+
+func TestBrowserFrameBudgetAndPreviewMountBounds(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Advance(time.Second)
+	tt.Frame()
+
+	// Gate 1: Visible catalog must window card construction around the viewport (never mount all 307+ cards).
+	if got := s.Browser.LastFrameVisiblePreviews; got == 0 || got > 36 {
+		t.Fatalf("visible catalog mounted %d previews in one frame; want 1..36 (viewport windowing regression)", got)
+	}
+	if got := s.Browser.LastFrameHiddenPreviews; got != 0 {
+		t.Fatalf("initial catalog mounted %d hidden offscreen previews; want 0", got)
+	}
+	catalogAllocs := testing.AllocsPerRun(10, func() { tt.Frame() })
+	if catalogAllocs > 800 {
+		t.Fatalf("warm #components frame allocated %.0f objects/frame; budget <= 800 (pre-windowing regression was ~15,177)", catalogAllocs)
+	}
+
+	// Gate 2: Sweeping the entire catalog without focusing/editing cards must not accumulate hidden trees.
+	for y := float32(0); y <= s.Browser.CatalogScroll.MaxY; y += 600 {
+		s.Browser.CatalogScroll.Y = y
+		tt.Frame()
+		if got := s.Browser.LastFrameVisiblePreviews; got > 36 {
+			t.Fatalf("catalog scroll Y=%v mounted %d visible previews; want <= 36", y, got)
+		}
+		if got := s.Browser.LastFrameHiddenPreviews; got != 0 {
+			t.Fatalf("untouched catalog sweep at Y=%v accumulated %d hidden previews; want 0", y, got)
+		}
+	}
+
+	// Gate 3: Detail and module pages after a full catalog sweep must not rebuild untouched catalog cards.
+	s.RestoreBrowserLocation("#components/button")
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if got := s.Browser.LastFrameHiddenPreviews; got != 0 {
+		t.Fatalf("detail page after full catalog sweep rebuilt %d hidden catalog previews; want 0 (pre-fix was 146)", got)
+	}
+	detailAllocs := testing.AllocsPerRun(10, func() { tt.Frame() })
+	if detailAllocs > 650 {
+		t.Fatalf("warm detail-after-catalog frame allocated %.0f objects/frame; budget <= 650 (pre-fix was ~9,331)", detailAllocs)
+	}
+
+	// Gate 4: Filtered search warm frames must reuse cached (query, category) subsections without re-scanning Catalog.
+	s.RestoreBrowserLocation("#components?q=保持")
+	s.Browser.CatalogScroll.Y = 0
+	tt.Frame()
+	tt.Advance(time.Second)
+	searchAllocs := testing.AllocsPerRun(10, func() { tt.Frame() })
+	if searchAllocs > 900 {
+		t.Fatalf("warm search frame allocated %.0f objects/frame; budget <= 900", searchAllocs)
+	}
+}

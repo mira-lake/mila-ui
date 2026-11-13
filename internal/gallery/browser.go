@@ -58,6 +58,8 @@ type browserState struct {
 	CatalogFilterTotal                                      int
 	CatalogFilterEntries                                    map[string][]CatalogEntry
 	CatalogFilterSubsections                                map[string][]catalogSubsection
+	LastFrameVisiblePreviews                                int
+	LastFrameHiddenPreviews                                 int
 }
 
 type catalogRowKey struct {
@@ -742,6 +744,7 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth float
 	if b.VisitedCatalogCards == nil {
 		b.VisitedCatalogCards = make(map[int]bool, 64)
 	}
+	b.LastFrameVisiblePreviews++
 	b.VisitedCatalogCards[e.Index] = true
 	hdl := b.cardHandle(e.Index)
 	c.Key(e.Index)
@@ -812,6 +815,7 @@ func (s *State) cachedCatalogGroupSubsections() (int, func(string) ([]CatalogEnt
 }
 
 func (s *State) renderHiddenCatalogPreview(c *ui.Context, e CatalogEntry) {
+	s.Browser.LastFrameHiddenPreviews++
 	c.Key(e.Index)
 	ui.Column(c).Hidden(true).Children(func() {
 		c.Key("preview")
@@ -821,6 +825,8 @@ func (s *State) renderHiddenCatalogPreview(c *ui.Context, e CatalogEntry) {
 
 func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 	b := &s.Browser
+	b.LastFrameVisiblePreviews = 0
+	b.LastFrameHiddenPreviews = 0
 	if s.Mode != "catalog" {
 		if len(b.VisitedCatalogCards) == 0 {
 			return

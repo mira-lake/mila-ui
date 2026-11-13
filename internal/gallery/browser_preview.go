@@ -23,13 +23,7 @@ func liveBrowserPreview(page int) bool { return catalogEntry(page).LivePreview }
 // scrolling or detail visits. Unvisited offscreen cards and model-bound
 // read-only previews do not mount here.
 func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
-	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Index] {
-		return false
-	}
-	if e.ID == "navigation-scroll" || e.ID == "tabs-scrollable" {
-		return true
-	}
-	if !s.Browser.InteractedCatalogCards[e.Index] {
+	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Index] || !s.Browser.InteractedCatalogCards[e.Index] {
 		return false
 	}
 	if e.Index == 2 || e.ID == "slider-input" {
