@@ -29,6 +29,7 @@ mila.CodeEditor(c, &view, mila.CodeEditorOptions{Title: "main.go", Controls: tru
 state := mila.CodeBlockState{LineNumbers: true}
 // In View, with a stable key:
 mila.CodeBlock(c, &state, source, mila.CodeBlockOptions{Language: "go", Copy: true})`,
+	"docs/gauge.md": `mila.Gauge(c, mila.GaugeOptions{Label: "Context usage", Value: 67, Compact: true, Decimals: 1})`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.
 mila.NotificationViewport(c, &notices)
 // In the corresponding UI event:

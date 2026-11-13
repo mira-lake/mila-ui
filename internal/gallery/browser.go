@@ -830,6 +830,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.CircleDot()
 	case "外观设置":
 		return icons.Palette()
+	case "环形仪表":
+		return icons.CircleDot()
 	case "文件树":
 		return icons.FolderTree()
 	case "按钮":

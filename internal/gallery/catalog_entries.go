@@ -430,4 +430,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("MarkdownStream-02", "Incomplete Markdown Syntax", markdownReaderCatalogEntry(13)),
 	catalogIdentity("MarkdownStream-03", "Selection During Markdown Stream", markdownReaderCatalogEntry(14)),
 	catalogIdentity("MarkdownStream-04", "Markdown Messages and Following", markdownReaderCatalogEntry(15)),
+	catalogIdentity("Gauge-01", "Full Ring Gauge", gaugeCatalogEntry(0)),
+	catalogIdentity("Gauge-02", "Threshold Gauge", gaugeCatalogEntry(1)),
+	catalogIdentity("Gauge-03", "Custom Range Gauge", gaugeCatalogEntry(2)),
+	catalogIdentity("Gauge-04", "Compact Gauge", gaugeCatalogEntry(3)),
+	catalogIdentity("Gauge-05", "Unavailable Gauge", gaugeCatalogEntry(4)),
+	catalogIdentity("ContextGauge-01", "Context Usage Gauge", gaugeCatalogEntry(5)),
 }

@@ -114,6 +114,7 @@ type State struct {
 	DiffViewers              diffViewerFamily
 	MarkdownReaders          markdownReaderFamily
 	Badges                   badgeFamily
+	Gauges                   gaugeFamily
 	NoticeFamily             notificationFamily
 	PieCharts                pieChartFamily
 	BarCharts                barChartFamily

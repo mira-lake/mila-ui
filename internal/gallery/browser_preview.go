@@ -172,6 +172,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderCalendarForm(c, index, &s.Calendars.Previews[index])
 		return
 	}
+	if index := gaugeIndex(e.ID); index >= 0 {
+		renderGauge(c, index, &s.Gauges.Previews[index])
+		return
+	}
 	if index := notificationIndex(e.ID); index >= 0 {
 		s.renderNotification(c, index)
 		return

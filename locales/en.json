@@ -384,5 +384,6 @@
   "diffKeepHint": "Adopt New lines in Old; changes the in-memory baseline",
   "markdownWrapCode": "Wrap code lines",
   "markdownCopySource": "Copy original Markdown",
-  "markdownCopiedSource": "Original Markdown copied"
+  "markdownCopiedSource": "Original Markdown copied",
+  "gaugeUnavailable": "Reading unavailable"
 }
