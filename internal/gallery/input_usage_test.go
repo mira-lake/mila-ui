@@ -203,9 +203,16 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
             lastAction = "archive:" + id
             if !model.Archives[id].Complete(ticket, nil) { t.Fatal("copied archive receipt was rejected") }
         }
-		var copiedTheme *ui.Theme
+        readReady := true
+        confirmOriginalRead := func(id string) {
+            if !readReady { return }
+            observation, ok := model.Observations[id]
+            if !ok { return }
+            observation.Unread = false
+            if observation.Tone == status.SessionUnread { observation.Tone = status.SessionIdle }
+            model.Observations[id] = observation
+        }
 		tt := ui.NewTester(func(c *ui.Context) {
-			copiedTheme = c.Theme()
 ` + sidebarFormCode(projectNavigationFormIndex, &projectDemo, "en") + `
 		}, 390, 720)
         if err := tt.Click("Show more · 2"); err != nil { t.Fatal(err) }
@@ -217,7 +224,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
         if _, ok := tt.Find("Scrolling and performance review"); !ok { t.Fatal("copied collapse hid the current conversation") }
         if model.ShowAll["project-studio"] || selectedID != "conversation-performance" { t.Fatal("copied collapse lost its caller state") }
         if err := tt.Click("Sidebar spacing and hierarchy"); err != nil { t.Fatal(err) }
-        if !model.Observations["conversation-spacing"].Unread || model.Nodes[0].Children[0].IconColor != status.SessionUnreadColor(copiedTheme) { t.Fatal("copied selection acknowledged unread or lost the program tint") }
+        if model.Observations["conversation-spacing"].Unread || model.Nodes[0].Children[0].IconColor != ui.Transparent { t.Fatal("copied opening did not clear unread") }
         if r, ok := tt.Find("studio-app"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("project missing") }
 		if err := tt.Click("New conversation · studio-app"); err != nil { t.Fatal(err) }
 		if lastAction != "new:project-studio" || !model.Nodes[0].Expanded || selectedID != "conversation-spacing" {
@@ -250,6 +257,17 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			if model.Nodes[0].Expanded || tt.HasText("Sidebar spacing and hierarchy") { t.Fatal("selected child forced the copied project open") }
 			if err := tt.Click("studio-app"); err != nil { t.Fatal(err) }
 		}
+        tt.Advance(250*time.Millisecond)
+        observation := model.Observations["conversation-review"]
+        observation.Unread = true
+        model.Observations["conversation-review"] = observation
+        readReady = false
+        tt.Frame()
+        if err:=tt.Click("Review component interactions");err!=nil {t.Fatal(err)}
+        if !model.Observations["conversation-review"].Unread {t.Fatal("an unaccepted read cleared unread")}
+        readReady = true
+        if err:=tt.Click("Review component interactions");err!=nil {t.Fatal(err)}
+        if o:=model.Observations["conversation-review"];o.Unread || o.Tone!=status.SessionWaiting {t.Fatal("reopening the current row did not accept the read independently of selection")}
 	})
 	t.Run("stepper", func(t *testing.T) {
 		var model stepper.StepperState

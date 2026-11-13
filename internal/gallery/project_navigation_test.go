@@ -219,7 +219,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	}
 }
 
-func TestProjectNavigationUnreadIsIndependentOfExecutionAndSelection(t *testing.T) {
+func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
 			s := New()
@@ -251,10 +251,6 @@ func TestProjectNavigationUnreadIsIndependentOfExecutionAndSelection(t *testing.
 			}
 			unreadIcon, runningDot := pixels(icon), pixels(dot)
 			shot(t, tt, fmt.Sprintf("unread-running-dark-%t", dark))
-			if err := tt.Click(title); err != nil {
-				t.Fatal(err)
-			}
-			tt.Move(1438, 60)
 			for range 2 {
 				if err := tt.Click("studio-app"); err != nil {
 					t.Fatal(err)
@@ -262,12 +258,14 @@ func TestProjectNavigationUnreadIsIndependentOfExecutionAndSelection(t *testing.
 			}
 			tt.Move(1438, 60)
 			if !d.Observations["conversation-spacing"].Unread || d.Selected != "conversation-spacing" {
-				t.Fatal("selection or folding acknowledged the reply")
+				t.Fatal("folding acknowledged the reply")
 			}
+			tt.ClickAt(icon.X+icon.W/2, icon.Y+icon.H/2)
+			tt.Move(1438, 60)
 			observation := d.Observations["conversation-spacing"]
-			observation.Unread = false // Simulate a caller-confirmed read; navigation is not a read receipt.
-			d.Observations["conversation-spacing"] = observation
-			tt.Frame()
+			if observation.Unread || d.Changes != 0 {
+				t.Fatal("opening the already-current row did not clear unread independently of navigation")
+			}
 			readRow, ok := tt.AccessByRole(ui.RoleTreeItem, title+" · 正在执行")
 			if !ok || readRow.Bounds != row.Bounds {
 				t.Fatal("read update moved or renamed the running session incorrectly")
@@ -286,6 +284,24 @@ func TestProjectNavigationUnreadIsIndependentOfExecutionAndSelection(t *testing.
 				t.Fatal("waiting replaced unread or failed to change primary status")
 			}
 			shot(t, tt, fmt.Sprintf("unread-waiting-dark-%t", dark))
+			tt.Key(0, ui.KeyEnter)
+			if o := d.Observations["conversation-spacing"]; o.Unread || o.Tone != status.SessionWaiting {
+				t.Fatal("keyboard opening failed to clear unread or erased waiting")
+			}
+			if err := tt.Click("设计记录与整理"); err != nil {
+				t.Fatal(err)
+			}
+			if o := d.Observations["conversation-notes"]; o.Unread || o.Tone != status.SessionIdle {
+				t.Fatal("opening idle unread did not restore its idle state")
+			}
+			d.Observations["conversation-notes"] = status.SessionStatusOptions{Tone: status.SessionUnread}
+			tt.Frame()
+			if err := tt.Click("设计记录与整理"); err != nil {
+				t.Fatal(err)
+			}
+			if o := d.Observations["conversation-notes"]; o.Unread || o.Tone != status.SessionIdle {
+				t.Fatal("explicit unread tone survived read acknowledgement")
+			}
 		})
 	}
 }

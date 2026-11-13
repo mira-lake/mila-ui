@@ -74,6 +74,18 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 	}
 	action, icon := "new", icons.Plus()
 	if conversation {
+		row.OnClick(func() {
+			// This standalone demo treats opening a row as a successful local read.
+			observation, ok := d.Observations[id]
+			if !ok {
+				return
+			}
+			observation.Unread = false
+			if observation.Tone == status.SessionUnread {
+				observation.Tone = status.SessionIdle
+			}
+			d.Observations[id] = observation
+		})
 		action, icon = "archive", icons.Archive()
 		rowLabel := label + " · " + status.SessionStatusText(c, observation.Tone)
 		if status.SessionHasUnread(observation.Tone, observation.Unread) {
@@ -181,6 +193,9 @@ func projectNavigationTrailingCode(language string) string {
     }
     icon, primary := icons.Plus(), NEW_LABEL
     if conversation {
+        // Opening the current row must still request a read; OnSelect deduplicates navigation.
+        // The host confirms readiness and updates the original observation only after acceptance.
+        row.OnClick(func() { confirmOriginalRead(id) })
         icon, primary = icons.Archive(), ARCHIVE_LABEL
         rowLabel := label + " · " + status.SessionStatusText(c, observation.Tone)
         if status.SessionHasUnread(observation.Tone, observation.Unread) { rowLabel += " · " + UNREAD_LABEL }
