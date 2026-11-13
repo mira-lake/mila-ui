@@ -1785,12 +1785,13 @@
  	clips := !p.transform.Set && !moves
  	if paintShadows != nil && (ts.shadow.color.A > 0 || sp != nil && sp.shadows()) {
  		var spans spanPaint
-@@ -978,8 +994,21 @@
+@@ -978,9 +994,23 @@
  				continue
  			}
  			ix := float32(math.Floor(float64(pen)))
++			k := -1
 +			if sp != nil {
-+				k := sp.at(g.Cluster)
++				k = sp.at(g.Cluster)
 +				if k >= 0 && sp.spans[k].RevealBlur > 0 {
 +					continue
 +				}
@@ -1798,22 +1799,23 @@
  			glyphColor, glyphShade := color, shade
 +			motion := TextGlyphMotion{Opacity: 1}
  			if sp != nil {
+-				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
 +				if motions {
-+					motion = sp.motion(g.Cluster)
++					motion = sp.motion(k, g.Cluster)
 +				}
 +				if motion.Opacity <= 0 || motion.Blur > 0 {
 +					continue
 +				}
- 				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
++				if glyphColor = sp.color(k, color); glyphColor != color {
  					if glyphColor.A == 0 {
  						continue // faded out, or hidden: its advance stays
-@@ -991,9 +1020,37 @@
+ 					}
+@@ -991,9 +1021,36 @@
  			if !gi.OK {
  				continue
  			}
 -			glyphColor = glyphColor.Alpha(p.opacity)
 +			if sp != nil {
-+				k := sp.at(g.Cluster)
 +				if k >= 0 && sp.spans[k].Sweep != nil {
 +					sw := sp.spans[k].Sweep
 +					period := sw.Period
@@ -1855,7 +1857,7 @@
  			glyphShade := shade
  			if sp != nil {
  				k := sp.at(g.Cluster)
-+				motion = sp.motion(g.Cluster)
++				motion = sp.motion(k, g.Cluster)
  				c := sp.color(k, color)
  				if c.A == 0 {
  					continue // faded out, or hidden, with its glyph
@@ -2154,8 +2156,8 @@
 +	return false
 +}
 +
-+func (sp *spanPaint) motion(r int) TextGlyphMotion {
-+	if k := sp.at(r); k >= 0 {
++func (sp *spanPaint) motion(k, r int) TextGlyphMotion {
++	if k >= 0 {
 +		start := 0
 +		if k > 0 {
 +			start = sp.styles[k-1].End

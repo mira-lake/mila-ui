@@ -73,7 +73,7 @@
       "kind": "sdk-derived",
       "path": "ui/paint.go",
       "before": "a0c306155158b942012e0108eadfd39d4636d2d9507353e0d0839ff73b92df98",
-      "after": "6fb3d899b957c75d051a60bbbb420f03cac868e90084dabd39dca0014a7551ba"
+      "after": "ce7739f037818e3dc69ca48bc1bd509e9f59d77f41ffc2efeed57bafaa7ad37c"
     },
     {
       "kind": "sdk-derived",
@@ -91,7 +91,7 @@
       "kind": "sdk-derived",
       "path": "ui/richtext.go",
       "before": "1d0d145fc7f87a54d5632fc7bb404dcc82c57366367afd1ac572627114c509aa",
-      "after": "fa50257ee46fa7814d8fd2756e0102c1cdbadeb6bb5b1012f7d56a827bd7cfb5"
+      "after": "66d4b540ea571a565c5ba50998bfc39178e62186461473363c1cb184943b41ab"
     },
     {
       "kind": "sdk-derived",

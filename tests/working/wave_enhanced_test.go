@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -121,15 +120,7 @@ func TestWorkingAllVariantsWaveOnlyStatus(t *testing.T) {
 				for frame := range 76 {
 					tt.Advance(50 * time.Millisecond)
 					if path := os.Getenv("WORKING_TEXT_EVIDENCE"); path != "" && frame%10 == 0 {
-						f, err := os.Create(filepath.Join(path, fmt.Sprintf("wave-%d-dark-%v-%02d.png", variant, dark, frame)))
-						if err != nil {
-							t.Fatal(err)
-						}
-						err = png.Encode(f, tt.Image())
-						f.Close()
-						if err != nil {
-							t.Fatal(err)
-						}
+						writeWorkingTextFrame(t, tt.Image(), filepath.Join(path, fmt.Sprintf("wave-%d-dark-%v-%02d.png", variant, dark, frame)))
 					}
 					statusChanged = statusChanged || regionChanged(status)
 					metricChanged = metricChanged || regionChanged(metric)

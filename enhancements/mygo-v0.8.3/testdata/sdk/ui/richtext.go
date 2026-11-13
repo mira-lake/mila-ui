@@ -484,8 +484,8 @@ func (sp *spanPaint) hasMotion() bool {
 	return false
 }
 
-func (sp *spanPaint) motion(r int) TextGlyphMotion {
-	if k := sp.at(r); k >= 0 {
+func (sp *spanPaint) motion(k, r int) TextGlyphMotion {
+	if k >= 0 {
 		start := 0
 		if k > 0 {
 			start = sp.styles[k-1].End

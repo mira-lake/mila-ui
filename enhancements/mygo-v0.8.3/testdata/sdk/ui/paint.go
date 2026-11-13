@@ -994,8 +994,9 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 				continue
 			}
 			ix := float32(math.Floor(float64(pen)))
+			k := -1
 			if sp != nil {
-				k := sp.at(g.Cluster)
+				k = sp.at(g.Cluster)
 				if k >= 0 && sp.spans[k].RevealBlur > 0 {
 					continue
 				}
@@ -1004,12 +1005,12 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 			motion := TextGlyphMotion{Opacity: 1}
 			if sp != nil {
 				if motions {
-					motion = sp.motion(g.Cluster)
+					motion = sp.motion(k, g.Cluster)
 				}
 				if motion.Opacity <= 0 || motion.Blur > 0 {
 					continue
 				}
-				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
+				if glyphColor = sp.color(k, color); glyphColor != color {
 					if glyphColor.A == 0 {
 						continue // faded out, or hidden: its advance stays
 					}
@@ -1021,7 +1022,6 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 				continue
 			}
 			if sp != nil {
-				k := sp.at(g.Cluster)
 				if k >= 0 && sp.spans[k].Sweep != nil {
 					sw := sp.spans[k].Sweep
 					period := sw.Period
@@ -1184,7 +1184,7 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			glyphShade := shade
 			if sp != nil {
 				k := sp.at(g.Cluster)
-				motion = sp.motion(g.Cluster)
+				motion = sp.motion(k, g.Cluster)
 				c := sp.color(k, color)
 				if c.A == 0 {
 					continue // faded out, or hidden, with its glyph
