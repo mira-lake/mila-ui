@@ -5195,5 +5195,14 @@
   "catalog_sidebar_arrowless_name": "无箭头带线侧栏",
   "catalog_sidebar_arrowless_purpose": "沿用带线侧栏的留白与层级，只隐藏展开箭头。点击分组仍可展开或收起。",
   "projectNavigationundo": "撤销归档",
-  "projectNavigationarchived": "已归档"
+  "projectNavigationarchived": "已归档",
+  "projectNavigationconversation_tests": "集成回归检查",
+  "projectNavigationconversation_release": "发布计划与验收",
+  "projectNavigationconversation_docs": "整理组件文档",
+  "projectNavigationconversation_performance": "滚动与性能复核",
+  "projectNavigationmore": "展开更多 · {count}",
+  "projectNavigationless": "收起",
+  "projectNavigationmoreLabel": "展开更多",
+  "projectNavigationhiddenUnread": "隐藏的未读会话 · {count}",
+  "projectNavigationhiddenUnreadLabel": "隐藏的未读会话"
 }

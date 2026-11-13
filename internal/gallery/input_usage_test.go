@@ -105,6 +105,7 @@ func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 import (
 	"strings"
 	"slices"
+	"strconv"
 	"time"
 	"testing"
 	"github.com/egoist/mygo/ui"
@@ -192,6 +193,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			RowMenus map[string]*menu.ActionMenuState
 			Archives map[string]*button.UndoButtonState
 			Archived map[string]bool
+			ShowAll map[string]bool
 			Labels map[string]string
 		}
 		selectedID, lastAction := "conversation-spacing", ""
@@ -205,7 +207,15 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			copiedTheme = c.Theme()
 ` + sidebarFormCode(projectNavigationFormIndex, &projectDemo, "en") + `
-		}, 390, 480)
+		}, 390, 720)
+        if err := tt.Click("Show more · 2"); err != nil { t.Fatal(err) }
+        if !model.ShowAll["project-studio"] || selectedID != "conversation-spacing" || lastAction != "" { t.Fatal("copied more action changed navigation") }
+        tt.Advance(250*time.Millisecond)
+        if err := tt.Click("Scrolling and performance review"); err != nil { t.Fatal(err) }
+        if err := tt.Click("Show less"); err != nil { t.Fatal(err) }
+        tt.Advance(250*time.Millisecond)
+        if _, ok := tt.Find("Scrolling and performance review"); !ok { t.Fatal("copied collapse hid the current conversation") }
+        if model.ShowAll["project-studio"] || selectedID != "conversation-performance" { t.Fatal("copied collapse lost its caller state") }
         if err := tt.Click("Sidebar spacing and hierarchy"); err != nil { t.Fatal(err) }
         if !model.Observations["conversation-spacing"].Unread || model.Nodes[0].Children[0].IconColor != status.SessionUnreadColor(copiedTheme) { t.Fatal("copied selection acknowledged unread or lost the program tint") }
         if r, ok := tt.Find("studio-app"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("project missing") }
@@ -216,7 +226,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
         if r, ok := tt.Find("Design notes and decisions"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("conversation missing") }
 		if err := tt.Click("Archive · Design notes and decisions"); err != nil { t.Fatal(err) }
         if lastAction != "new:project-studio" || model.Archives["conversation-notes"].Phase() != button.UndoPending { t.Fatal("copied archive skipped its undo window") }
-        tt.Move(388,478)
+        tt.Move(388,718)
         tt.Advance(time.Second)
         if err := tt.Click("Undo archive · Design notes and decisions"); err != nil { t.Fatal(err) }
         tt.Advance(2*time.Second)

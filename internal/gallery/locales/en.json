@@ -1006,5 +1006,14 @@
   "catalog_sidebar_arrowless_name": "Arrowless Connected Sidebar",
   "catalog_sidebar_arrowless_purpose": "The connected sidebar with the same spacing and hierarchy, without disclosure chevrons. Press a group row to expand or collapse it.",
   "projectNavigationundo": "Undo archive",
-  "projectNavigationarchived": "Archived"
+  "projectNavigationarchived": "Archived",
+  "projectNavigationconversation_tests": "Integration regression checks",
+  "projectNavigationconversation_release": "Release planning and acceptance",
+  "projectNavigationconversation_docs": "Organize component documentation",
+  "projectNavigationconversation_performance": "Scrolling and performance review",
+  "projectNavigationmore": "Show more · {count}",
+  "projectNavigationless": "Show less",
+  "projectNavigationmoreLabel": "Show more",
+  "projectNavigationhiddenUnread": "Hidden unread conversations · {count}",
+  "projectNavigationhiddenUnreadLabel": "Hidden unread conversations"
 }

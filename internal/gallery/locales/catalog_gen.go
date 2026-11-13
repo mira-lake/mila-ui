@@ -18149,3 +18149,89 @@ func ProjectNavigationarchived() string { return In(i18n.Locale()).ProjectNaviga
 func (msgs Messages) ProjectNavigationarchived() string {
 	return Catalog.Format(msgs.locale, "projectNavigationarchived", nil)
 }
+
+// ProjectNavigationconversationTests returns a localized message.
+func ProjectNavigationconversationTests() string {
+	return In(i18n.Locale()).ProjectNavigationconversationTests()
+}
+
+// ProjectNavigationconversationTests returns a localized message.
+func (msgs Messages) ProjectNavigationconversationTests() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_tests", nil)
+}
+
+// ProjectNavigationconversationRelease returns a localized message.
+func ProjectNavigationconversationRelease() string {
+	return In(i18n.Locale()).ProjectNavigationconversationRelease()
+}
+
+// ProjectNavigationconversationRelease returns a localized message.
+func (msgs Messages) ProjectNavigationconversationRelease() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_release", nil)
+}
+
+// ProjectNavigationconversationDocs returns a localized message.
+func ProjectNavigationconversationDocs() string {
+	return In(i18n.Locale()).ProjectNavigationconversationDocs()
+}
+
+// ProjectNavigationconversationDocs returns a localized message.
+func (msgs Messages) ProjectNavigationconversationDocs() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_docs", nil)
+}
+
+// ProjectNavigationconversationPerformance returns a localized message.
+func ProjectNavigationconversationPerformance() string {
+	return In(i18n.Locale()).ProjectNavigationconversationPerformance()
+}
+
+// ProjectNavigationconversationPerformance returns a localized message.
+func (msgs Messages) ProjectNavigationconversationPerformance() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_performance", nil)
+}
+
+// ProjectNavigationmore returns a localized message.
+func ProjectNavigationmore(count string) string {
+	return In(i18n.Locale()).ProjectNavigationmore(count)
+}
+
+// ProjectNavigationmore returns a localized message.
+func (msgs Messages) ProjectNavigationmore(count string) string {
+	return Catalog.Format(msgs.locale, "projectNavigationmore", map[string]any{"count": count})
+}
+
+// ProjectNavigationless returns a localized message.
+func ProjectNavigationless() string { return In(i18n.Locale()).ProjectNavigationless() }
+
+// ProjectNavigationless returns a localized message.
+func (msgs Messages) ProjectNavigationless() string {
+	return Catalog.Format(msgs.locale, "projectNavigationless", nil)
+}
+
+// ProjectNavigationmoreLabel returns a localized message.
+func ProjectNavigationmoreLabel() string { return In(i18n.Locale()).ProjectNavigationmoreLabel() }
+
+// ProjectNavigationmoreLabel returns a localized message.
+func (msgs Messages) ProjectNavigationmoreLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavigationmoreLabel", nil)
+}
+
+// ProjectNavigationhiddenUnread returns a localized message.
+func ProjectNavigationhiddenUnread(count string) string {
+	return In(i18n.Locale()).ProjectNavigationhiddenUnread(count)
+}
+
+// ProjectNavigationhiddenUnread returns a localized message.
+func (msgs Messages) ProjectNavigationhiddenUnread(count string) string {
+	return Catalog.Format(msgs.locale, "projectNavigationhiddenUnread", map[string]any{"count": count})
+}
+
+// ProjectNavigationhiddenUnreadLabel returns a localized message.
+func ProjectNavigationhiddenUnreadLabel() string {
+	return In(i18n.Locale()).ProjectNavigationhiddenUnreadLabel()
+}
+
+// ProjectNavigationhiddenUnreadLabel returns a localized message.
+func (msgs Messages) ProjectNavigationhiddenUnreadLabel() string {
+	return Catalog.Format(msgs.locale, "projectNavigationhiddenUnreadLabel", nil)
+}

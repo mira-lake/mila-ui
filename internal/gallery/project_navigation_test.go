@@ -124,6 +124,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 	tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := &s.Sidebar.Forms[projectNavigationFormIndex]
+	initialCount := len(d.Nodes[0].Children)
 	reveal := func() {
 		t.Helper()
 		r, ok := tt.Find("复核组件交互")
@@ -206,14 +207,14 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	tt.Advance(time.Millisecond)
 	_, reviewShown := tt.Find("复核组件交互")
 	_, selectedShown := tt.Find("侧栏留白与层级")
-	if reviewShown || len(d.Nodes[0].Children) != 2 || !selectedShown || d.Selected != "conversation-spacing" {
+	if reviewShown || len(d.Nodes[0].Children) != initialCount-1 || !selectedShown || d.Selected != "conversation-spacing" {
 		t.Fatalf("archive exit: visible=%t children=%d selected=%s removed=%v", reviewShown, len(d.Nodes[0].Children), d.Selected, d.Archived)
 	}
 	if err := tt.Click(holdCopy("zh-Hans", "Reset")); err != nil {
 		t.Fatal(err)
 	}
 	_, restored := tt.Find("复核组件交互")
-	if len(d.Nodes[0].Children) != 3 || !restored || len(d.Archived) != 0 {
+	if len(d.Nodes[0].Children) != initialCount || !restored || len(d.Archived) != 0 {
 		t.Fatal("reset did not restore the demonstration")
 	}
 }
@@ -286,5 +287,170 @@ func TestProjectNavigationUnreadIsIndependentOfExecutionAndSelection(t *testing.
 			}
 			shot(t, tt, fmt.Sprintf("unread-waiting-dark-%t", dark))
 		})
+	}
+}
+
+func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := &s.Sidebar.Forms[projectNavigationFormIndex]
+	exact := func(label string) bool { _, ok := tt.Find(label); return ok }
+	more := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 2})
+	if len(d.Nodes[0].Children) != 7 || !exact(more) || exact("整理组件文档") || exact("滚动与性能复核") {
+		t.Fatal("initial five-seat projection changed original data or exposed hidden rows")
+	}
+	control, ok := tt.AccessByRole(ui.RoleTreeItem, more+" · "+galleryText("zh-Hans", "projectNavigationhiddenUnread", map[string]any{"count": 1}))
+	if !ok {
+		t.Fatal("hidden unread summary is missing from the more control")
+	}
+	if err := tt.Click(more); err != nil {
+		t.Fatal(err)
+	}
+	if !d.ShowAll["project-studio"] || !exact("整理组件文档") || !exact("滚动与性能复核") || d.Selected != "conversation-spacing" || d.Changes != 0 {
+		t.Fatal("show more navigated or failed to reveal the original conversations")
+	}
+	// The last conversation becomes current; closing the window must retain it in seat five.
+	if err := tt.Click("滚动与性能复核"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(projectNavigationText("zh-Hans", "less")); err != nil {
+		t.Fatal(err)
+	}
+	if d.Selected != "conversation-performance" || d.ShowAll["project-studio"] || !exact("滚动与性能复核") || exact("发布计划与验收") || exact("整理组件文档") || d.Changes != 1 {
+		t.Fatal("the current conversation did not consume one of the original five seats")
+	}
+	// Moving to a destination outside the window's control remains native keyboard navigation.
+	if err := tt.Click("滚动与性能复核"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused(more) {
+		t.Fatal("the more command is absent from the tree's keyboard path")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !d.ShowAll["project-studio"] || d.Changes != 1 {
+		t.Fatal("keyboard more command navigated")
+	}
+	// Hiding an in-progress archive cancels that original attempt.
+	r, ok := tt.Find("整理组件文档")
+	if !ok {
+		t.Fatal("expanded conversation missing")
+	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	if err := tt.Click("归档 · 整理组件文档"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(projectNavigationText("zh-Hans", "less")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(3 * time.Second)
+	if d.Archives["conversation-docs"].Phase() != button.UndoIdle || d.Archived["conversation-docs"] || !d.Observations["conversation-docs"].Unread {
+		t.Fatal("collapsing the window submitted a hidden archive or acknowledged its reply")
+	}
+	// Each project keeps its own disclosure preference; original group closure also persists.
+	if err := tt.Click("studio-app"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Nodes[0].Expanded || exact(more) {
+		t.Fatal("the group ignored its original disclosure state")
+	}
+	if err := tt.Click("studio-app"); err != nil {
+		t.Fatal(err)
+	}
+	if !exact(more) || d.ShowAll["project-studio"] {
+		t.Fatal("reopening a project lost its five-row preference")
+	}
+	// At the boundary, five conversations need no extra control.
+	d.Nodes[0].Children = d.Nodes[0].Children[:5]
+	tt.Frame()
+	if exact(more) || exact(projectNavigationText("zh-Hans", "less")) {
+		t.Fatal("show-more control remained at exactly five conversations")
+	}
+	_ = control
+}
+
+func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/dark=%t", width, dark), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly, s.Dark = true, dark
+				s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+				d := &s.Sidebar.Forms[projectNavigationFormIndex]
+				// Freeze the status painter while testing the finite list transitions.
+				for id, o := range d.Observations {
+					o.ReduceMotion = true
+					d.Observations[id] = o
+				}
+				tt := ui.NewTester(s.View, width, 1100)
+				more := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 2})
+				less := projectNavigationText("zh-Hans", "less")
+				shot(t, tt, fmt.Sprintf("more-%d-dark-%t-closed", width, dark))
+				if err := tt.Click(more); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(80 * time.Millisecond)
+				partial := bytes.Clone(tt.Image().Pix)
+				if !tt.FramePending() {
+					t.Fatal("more appeared without a finite transition")
+				}
+				shot(t, tt, fmt.Sprintf("more-%d-dark-%t-opening", width, dark))
+				tt.Advance(250 * time.Millisecond)
+				if bytes.Equal(partial, tt.Image().Pix) || tt.FramePending() {
+					t.Fatal("more did not animate to a settled list")
+				}
+				shot(t, tt, fmt.Sprintf("more-%d-dark-%t-open", width, dark))
+				r, ok := tt.Find("整理组件文档")
+				if !ok {
+					t.Fatal("expanded archive target missing")
+				}
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				if err := tt.Click("归档 · 整理组件文档"); err != nil {
+					t.Fatal(err)
+				}
+				if err := tt.Click(less); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := tt.Find("整理组件文档"); ok {
+					t.Fatal("an exiting conversation remains interactive")
+				}
+				tt.Advance(80 * time.Millisecond)
+				partial = bytes.Clone(tt.Image().Pix)
+				shot(t, tt, fmt.Sprintf("more-%d-dark-%t-closing", width, dark))
+				tt.Advance(250 * time.Millisecond)
+				if bytes.Equal(partial, tt.Image().Pix) || tt.FramePending() {
+					t.Fatal("less did not settle")
+				}
+				tt.Advance(3 * time.Second)
+				if d.Archives["conversation-docs"].Phase() != button.UndoIdle || d.Archived["conversation-docs"] || !d.Observations["conversation-docs"].Unread {
+					t.Fatal("an animated exit submitted its hidden archive")
+				}
+				for range 6 {
+					label := more
+					if d.ShowAll["project-studio"] {
+						label = less
+					}
+					if err := tt.Click(label); err != nil {
+						t.Fatal(err)
+					}
+					tt.Advance(25 * time.Millisecond)
+				}
+				tt.Advance(300 * time.Millisecond)
+				if d.ShowAll["project-studio"] || d.Selected != "conversation-spacing" || d.Changes != 0 || !d.Observations["conversation-docs"].Unread || tt.FramePending() {
+					t.Fatal("reversing more/less lost state or leaked animation")
+				}
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				if err := tt.Click(more); err != nil {
+					t.Fatal(err)
+				}
+				if tt.FramePending() {
+					t.Fatal("reduced motion left list transitions running")
+				}
+			})
+		}
 	}
 }

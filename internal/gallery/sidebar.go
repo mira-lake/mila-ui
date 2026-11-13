@@ -46,6 +46,7 @@ type sidebarCodeKey struct {
 type sidebarForm struct {
 	Archives                 map[string]*button.UndoButtonState
 	Archived                 map[string]bool
+	ShowAll                  map[string]bool
 	Observations             map[string]status.SessionStatusOptions
 	RowMenus                 map[string]*menu.ActionMenuState
 	ItemLabels               map[string]string
@@ -113,6 +114,7 @@ func newSidebarForm(index int) sidebarForm {
 		d.RowMenus = make(map[string]*menu.ActionMenuState)
 		d.Archives = make(map[string]*button.UndoButtonState)
 		d.Archived = make(map[string]bool)
+		d.ShowAll = make(map[string]bool)
 	default:
 		d.Nodes = []sidebar.SidebarNode{
 			{ID: "overview", Icon: icons.LayoutDashboard()},
@@ -211,11 +213,11 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "FileText"
 	}
 	switch id {
-	case "conversation-spacing", "conversation-guide":
+	case "conversation-spacing", "conversation-guide", "conversation-tests", "conversation-performance":
 		return "Codex"
-	case "conversation-review":
+	case "conversation-review", "conversation-release":
 		return "Gemini"
-	case "conversation-notes":
+	case "conversation-notes", "conversation-docs":
 		return "Claude"
 	case "overview":
 		return "LayoutDashboard"
@@ -292,8 +294,10 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	switch index {
 	case 1:
 		return 460
-	case 6, 7, projectNavigationFormIndex:
+	case 6, 7:
 		return 420
+	case projectNavigationFormIndex:
+		return 520
 	default:
 		return 360
 	}
@@ -348,6 +352,7 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 		Label:          sidebarFormLabel(index, c.Locale()),
 		TreeGuides:     index >= 6,
 		HideDisclosure: index >= 7,
+		AnimateChanges: index == projectNavigationFormIndex,
 		SelectedID:     d.Selected,
 		Disabled:       d.Disabled,
 		Accordion:      index == 3,
@@ -367,7 +372,11 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	if index >= 6 {
 		paneWidth = 352
 	}
-	pane := sidebar.Sidebar(c, d.Nodes, o).Width(paneWidth).MaxWidthPercent(100).Height(height)
+	nodes := d.Nodes
+	if index == projectNavigationFormIndex {
+		nodes = d.projectNavigationWindow(c)
+	}
+	pane := sidebar.Sidebar(c, nodes, o).Width(paneWidth).MaxWidthPercent(100).Height(height)
 	if !compact {
 		pane.Background(c.Theme().Background).Radius(theme.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
 		if index >= 6 {
@@ -443,7 +452,12 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 
 `)
 		}
-		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
+		nodesExpr := "model.Nodes"
+		if index == projectNavigationFormIndex {
+			b.WriteString(projectNavigationWindowCode(language))
+			nodesExpr = "displayNodes"
+		}
+		fmt.Fprintf(&b, "sidebar.Sidebar(c, %s, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", nodesExpr, sidebarFormLabel(index, language), d.Disabled)
 		if index >= 6 {
 			b.WriteString(", TreeGuides: true")
 		}
@@ -451,7 +465,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			b.WriteString(", HideDisclosure: true")
 		}
 		if index == projectNavigationFormIndex {
-			b.WriteString(", Trailing: buildTrailing")
+			b.WriteString(", Trailing: buildTrailing, AnimateChanges: true")
 		}
 		if index == 3 {
 			b.WriteString(", Accordion: true")

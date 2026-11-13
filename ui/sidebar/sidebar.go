@@ -11,7 +11,8 @@ import (
 // or top-level section partition. IDs must be nonempty and unique across the
 // sidebar.
 //
-// A nil Children slice defines a selectable destination leaf. A non-nil Children
+// A nil Children slice defines a destination leaf, or a command with OnActivate.
+// A non-nil Children
 // slice (including an empty slice) defines a branch or section header.
 //
 // Disclosure state belongs to the caller:
@@ -39,6 +40,9 @@ type SidebarNode struct {
 	Expanded         bool
 	Open             *bool
 	Children         []SidebarNode
+	// OnActivate turns a leaf into a row-local command instead of a destination.
+	// Commands never change selection or activate merely from keyboard focus.
+	OnActivate func()
 }
 
 // SidebarOptions separates destinations, disclosure and object actions.
@@ -60,6 +64,9 @@ type SidebarOptions struct {
 	// TreeGuides draws parent/child connectors with 28-DIP indentation and a separate guide gutter.
 	// It changes presentation only; selection never forces a branch open.
 	TreeGuides bool
+	// AnimateChanges enables finite native row and disclosure transitions.
+	// Exiting content is inert; system ReduceMotion makes changes immediate.
+	AnimateChanges bool
 	// HideDisclosure omits the chevron while preserving branch-row disclosure
 	// and native tree keyboard navigation. The trailing slot remains available.
 	HideDisclosure      bool
@@ -145,6 +152,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(rowGap).Children(func() {
 				var build func([]SidebarNode, int, float32, bool, []bool)
 				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, ancestors []bool) {
+					lastGuide := len(siblings) - 1
+					for lastGuide >= 0 && siblings[lastGuide].OnActivate != nil {
+						lastGuide--
+					}
 					siblingHasLeafIcon := false
 					for i := range siblings {
 						if siblings[i].Children == nil && siblings[i].Icon != nil {
@@ -159,9 +170,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						if o.TreeGuides && depth > 0 {
 							path = make([]bool, depth)
 							copy(path, ancestors)
-							path[depth-1] = i < len(siblings)-1
+							path[depth-1] = i < lastGuide
 						}
 						branch := n.Children != nil
+						command := !branch && n.OnActivate != nil
 						collapsible := branch && !n.Fixed
 						topSection := branch && n.Section && depth == 0
 						rowDisabled := parentDisabled || n.Disabled
@@ -181,7 +193,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							closeSidebarPeers(siblings, n.ID)
 						}
 
-						selected := (!branch || n.Selectable) && n.ID == o.SelectedID
+						selected := !command && (!branch || n.Selectable) && n.ID == o.SelectedID
 						activeBranch := branch && !selected && !topSection && sidebarContainsID(n.Children, o.SelectedID)
 						row := StyleNavigationRow(c, part.Row, 0, selected).Padding(0, 10).PaddingStart(10 + indent).Level(depth + 1).Disabled(n.Disabled)
 						if o.Trailing != nil {
@@ -213,7 +225,15 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								row.Margin(8, 0, 0, 0)
 							}
 							expanded := branch && len(n.Children) > 0 && (n.Fixed || *open)
-							drawTreeGuides(c, row, path, selected || activeBranch, expanded, treeGuideStyle{inset: 16.5, step: connectedIndent, elbow: 6, gap: rowGap, stem: 14, stroke: p.Secondary.Alpha(.16), active: p.Secondary.Alpha(.22)})
+							if !command {
+								drawTreeGuides(c, row, path, selected || activeBranch, expanded, treeGuideStyle{inset: 16.5, step: connectedIndent, elbow: 6, gap: rowGap, stem: 14, stroke: p.Secondary.Alpha(.16), active: p.Secondary.Alpha(.22)})
+							}
+						}
+						if command {
+							row.Height(32)
+						}
+						if o.AnimateChanges {
+							row.Transition(sidebarChangeTransition)
 						}
 
 						iconSummary := ""
@@ -243,7 +263,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						row.Tooltip(n.Label)
 
 						chevronToggled := false
-						if collapsible || !branch || n.Selectable {
+						if command {
+							row.OnClick(n.OnActivate)
+						} else if collapsible || !branch || n.Selectable {
 							row.OnClick(func() {
 								if chevronToggled {
 									return
@@ -279,7 +301,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						if o.SelectOnFocus && row.Focused() {
 							currentFocused = n.ID
 							focusVisible = row.FocusVisible()
-							focusedLeaf = !branch
+							focusedLeaf = !branch && !command
 							focusedDisabled = rowDisabled
 						}
 
@@ -362,6 +384,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							if n.Danger {
 								textColor = t.Danger
 							}
+							if command {
+								fontSize = theme.FontCaption
+							}
 
 							ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine()
 
@@ -432,7 +457,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						}
 						childIndent := indent + step
 						if collapsible {
-							part.Group(func() { build(n.Children, depth+1, childIndent, rowDisabled, path) }).Gap(rowGap).Disabled(n.Disabled)
+							group := part.Group(func() { build(n.Children, depth+1, childIndent, rowDisabled, path) }).Gap(rowGap).Disabled(n.Disabled)
+							if o.AnimateChanges {
+								group.Transition(sidebarChangeTransition)
+							}
 						} else if branch && n.Fixed && len(n.Children) > 0 {
 							c.Key(n.ID + ":fixed")
 							ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(rowGap).Disabled(n.Disabled).Children(func() {

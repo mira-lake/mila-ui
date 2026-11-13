@@ -24,6 +24,10 @@ func projectNavigationNodes() []sidebar.SidebarNode {
 			{ID: "conversation-spacing", Icon: brands.Codex()},
 			{ID: "conversation-review", Icon: brands.Gemini()},
 			{ID: "conversation-notes", Icon: brands.Claude()},
+			{ID: "conversation-tests", Icon: brands.Codex()},
+			{ID: "conversation-release", Icon: brands.Gemini()},
+			{ID: "conversation-docs", Icon: brands.Claude()},
+			{ID: "conversation-performance", Icon: brands.Codex()},
 		}},
 		{ID: "project-docs", Children: []sidebar.SidebarNode{
 			{ID: "conversation-guide", Icon: brands.Codex()},
@@ -33,10 +37,14 @@ func projectNavigationNodes() []sidebar.SidebarNode {
 
 func projectNavigationObservations() map[string]status.SessionStatusOptions {
 	return map[string]status.SessionStatusOptions{
-		"conversation-spacing": {Tone: status.SessionRunning, Unread: true},
-		"conversation-review":  {Tone: status.SessionWaiting},
-		"conversation-notes":   {Tone: status.SessionIdle, Unread: true},
-		"conversation-guide":   {Tone: status.SessionOffline},
+		"conversation-spacing":     {Tone: status.SessionRunning, Unread: true},
+		"conversation-review":      {Tone: status.SessionWaiting},
+		"conversation-notes":       {Tone: status.SessionIdle, Unread: true},
+		"conversation-guide":       {Tone: status.SessionOffline},
+		"conversation-tests":       {Tone: status.SessionIdle},
+		"conversation-release":     {Tone: status.SessionIdle},
+		"conversation-docs":        {Tone: status.SessionWaiting, Unread: true},
+		"conversation-performance": {Tone: status.SessionRunning},
 	}
 }
 
@@ -52,6 +60,9 @@ func projectNavigationText(language, id string) string {
 }
 
 func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element) {
+	if strings.HasPrefix(id, "project-more:") {
+		return
+	}
 	label := d.ItemLabels[id]
 	observation := d.Observations[id]
 	conversation := true
@@ -141,10 +152,12 @@ func projectNavigationStateCode(d *sidebarForm) string {
 	}{
 		{"conversation-spacing", "SessionRunning", true}, {"conversation-review", "SessionWaiting", false},
 		{"conversation-notes", "SessionIdle", true}, {"conversation-guide", "SessionOffline", false},
+		{"conversation-tests", "SessionIdle", false}, {"conversation-release", "SessionIdle", false},
+		{"conversation-docs", "SessionWaiting", true}, {"conversation-performance", "SessionRunning", false},
 	} {
 		fmt.Fprintf(&b, "        %q: {Tone: status.%s, Unread: %t},\n", item.id, item.tone, item.unread)
 	}
-	b.WriteString("    }\n    model.RowMenus = map[string]*menu.ActionMenuState{}\n    model.Archives = map[string]*button.UndoButtonState{}\n    model.Archived = map[string]bool{}\n    model.Labels = map[string]string{\n")
+	b.WriteString("    }\n    model.RowMenus = map[string]*menu.ActionMenuState{}\n    model.Archives = map[string]*button.UndoButtonState{}\n    model.Archived = map[string]bool{}\n    model.ShowAll = map[string]bool{}\n    model.Labels = map[string]string{\n")
 	keys := make([]string, 0, len(d.ItemLabels))
 	for key := range d.ItemLabels {
 		keys = append(keys, key)
@@ -159,6 +172,7 @@ func projectNavigationStateCode(d *sidebarForm) string {
 
 func projectNavigationTrailingCode(language string) string {
 	code := `buildTrailing := func(c *ui.Context, id string, row ui.Element) {
+    if strings.HasPrefix(id, "project-more:") { return }
     label := model.Labels[id]
     observation := model.Observations[id]
     conversation := true
