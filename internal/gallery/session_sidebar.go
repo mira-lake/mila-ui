@@ -367,17 +367,13 @@ func renderSessionSidebarForm(c *ui.Context, index int, d *sidebarForm, compact 
 
 func sessionIconExpr(id string) string {
 	switch id {
-	case "agent-main", "agent-layout", "agent-runtime", "agent-regression":
+	case "session-tree", "session-ui", "backup-copy", "integration-runtime", "integration-approval",
+		"agent-main", "agent-layout", "agent-runtime", "agent-regression":
 		return "brands.OpenAI()"
-	case "agent-design", "agent-keyboard", "agent-review", "agent-history":
+	case "session-status", "session-review", "backup-reply", "integration-todo", "integration-draft",
+		"agent-design", "agent-keyboard", "agent-review", "agent-history":
 		return "brands.Claude()"
-	case "agent-docs":
-		return "brands.Kimi()"
-	case "session-tree", "session-ui", "backup-copy", "integration-runtime", "integration-approval":
-		return "brands.OpenAI()"
-	case "session-status", "session-review", "backup-reply", "integration-todo", "integration-draft":
-		return "brands.Claude()"
-	case "session-archive", "integration-ping":
+	case "session-archive", "integration-ping", "agent-docs":
 		return "brands.Kimi()"
 	default:
 		return "icons.Sparkles()"

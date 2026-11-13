@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/status"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -520,7 +519,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 					tree.Root.Label(treeLabel).FillWidth().MinWidth(0).Gap(2).Children(func() {
 						var renderItem func(item *SessionItem, path []bool)
 						renderItem = func(item *SessionItem, path []bool) {
-							depth := len(path)
+							selectedDescendant := sessionSubtreeContains(item.Children, o.SelectedID)
 							lastVisible := len(item.Children) - 1
 							if filtered {
 								lastVisible = -1
@@ -535,21 +534,16 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								open = &item.Expanded
 								// Reveal matching/selected descendants without overwriting the
 								// host's disclosure preference when the temporary path ends.
-								forceOpen := sessionSubtreeContains(item.Children, o.SelectedID)
-								if filtered {
-									for ci := range item.Children {
-										forceOpen = forceOpen || sessionMatchesFilter(item.Children[ci], scope, query)
-									}
-								}
-								if forceOpen {
+								if selectedDescendant || (filtered && lastVisible >= 0) {
 									visible := true
 									open = &visible
 								}
 							}
 							c.Key(item.ID)
 							part := tree.Item(open)
+							depth := part.Depth()
 							selected := item.ID == o.SelectedID
-							ancestor := o.TreeGuides && sessionSubtreeContains(item.Children, o.SelectedID)
+							ancestor := o.TreeGuides && selectedDescendant
 							rowLabel := item.Title
 							if item.StatusText != "" {
 								rowLabel += " · " + item.StatusText
@@ -560,7 +554,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							// Keep the icon/program, truncating title and status in separate slots.
 							// The icon fallback aligns with the project folder; program labels use 54 DIPs.
 							row := part.Row.FillWidth().MinWidth(0).MinHeight(35).Padding(0, 6, 0, 5).Gap(6).
-								Radius(7).AlignItems(ui.Center).Level(depth + 1).Disabled(item.Disabled).
+								Radius(7).AlignItems(ui.Center).Disabled(item.Disabled).
 								Label(rowLabel).Tooltip(item.Title).AccessSelected(selected)
 							if selected {
 								row.Background(pal.selectedBg)
@@ -664,7 +658,12 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								part.Group(func() {
 									for ci := range item.Children {
 										if !filtered || sessionMatchesFilter(item.Children[ci], scope, query) {
-											childPath := append(slices.Clone(path), ci != lastVisible)
+											var childPath []bool
+											if o.TreeGuides {
+												childPath = make([]bool, len(path)+1)
+												copy(childPath, path)
+												childPath[len(path)] = ci != lastVisible
+											}
 											renderItem(&item.Children[ci], childPath)
 										}
 									}
