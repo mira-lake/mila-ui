@@ -5107,5 +5107,78 @@
   "catalog_terrain_states_purpose": "区分缺测、已知零值、读取中和失败，保留原小时归属。",
   "@catalog_terrain_states_purpose": {
     "description": "Activity Terrain gallery navigation, example or copy."
-  }
+  },
+  "tableName": "排序与行间过渡",
+  "tablePurpose": "按列比较项目数据，勾选、全选或连续选择；排序保留选择，随时恢复原序。",
+  "tableUsage": "排序与选择",
+  "tableProject": "项目",
+  "tableOwner": "负责人",
+  "tableStatus": "状态",
+  "tableDue": "截止日期",
+  "tableScore": "评分",
+  "tableCaption": "项目进展",
+  "tableSelection": "已选 {count} 项",
+  "@tableSelection": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tableClear": "清除选择",
+  "tableReduceMotion": "减少动画",
+  "tableContractTitle": "控件合同",
+  "tableContract": "表头切换升序／降序；恢复原序返回宿主提供的最初顺序，并保留原 ID 勾选。复选框独立增减选择，表头复选框全选／清除，部分选择显示半选；点击行、Ctrl／Cmd 加选和 Shift 连续选择沿原生语义。空数据保留表头并给出提示；演示空数据会替换样本并清空已移除项目的选择。窄窗口保留全部字段与横向滚动。数据为本地示例；增强 SDK 提供浅色选中底、排序列浅底与有限行位移，普通 SDK 保留原生配色与即时排序。",
+  "catalog_table_sortable_name": "排序与行间过渡",
+  "catalog_table_sortable_purpose": "按列比较项目数据，排序时跟随整行移动；点击行选择，Ctrl／Cmd 多选，Shift 连选。",
+  "navTable": "表格",
+  "tableReview": "评审中",
+  "tableActive": "进行中",
+  "tableRisk": "有风险",
+  "tableDone": "已完成",
+  "tablePending": "待开始",
+  "treeTableCaption": "资源目录",
+  "treeTableName": "名称",
+  "treeTableOwner": "负责人",
+  "treeTableResources": "资源数",
+  "treeTableMonthly": "每月费用",
+  "treeTableExpandLoaded": "展开已载入",
+  "treeTableCollapseAll": "全部收起",
+  "treeTableSelectAll": "选择全部",
+  "treeTableSelectedSummary": "已选 {count} 个已载入叶项 · ${monthly}／月",
+  "@treeTableSelectedSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "monthly": {
+        "type": "String"
+      }
+    }
+  },
+  "treeTablePendingSelection": "包含尚未读取的子项",
+  "treeTableUsage": "展开与比较",
+  "treeTableReduceMotion": "减少动画",
+  "treeTableFailFirst": "首次读取模拟失败",
+  "treeTableMockFailure": "示例读取失败",
+  "treeTableContractTitle": "控件合同",
+  "treeTableContract": "点击父行或箭头展开／收起，点击勾选框只改变选择，行内按钮保持独立；上下键移动当前行，左右键展开／收起，Enter 展开父项或调用宿主叶项操作。当前行与复选事实分开；增强 SDK 使用较轻的当前行底色，普通 SDK 保留原生当前项配色。排序只比较兄弟节点，恢复原序保留勾选；浅引导线帮助追踪祖先。收起不丢选择，汇总只计已载入叶项，未知子项单列提示。演示空数据替换样本并给出提示，恢复数据不复活已移除的勾选。读取为本地延迟示例，失败可重试；真实宿主持有数据和异步执行，过期／关闭后的回执拒收。增强 SDK 自动响应原生展开；普通 SDK 的箭头展开可通过读取按钮开始，点击父行可直接开始。",
+  "treeTableBasicName": "层级资源表格",
+  "treeTableBasicPurpose": "展开分组查看资源，按名称、负责人、资源数或费用比较同级节点。",
+  "treeTableSelectionName": "父子勾选与汇总",
+  "treeTableSelectionPurpose": "勾选父项或叶项，观察半选、收起后保留选择与避免父子重复计费的汇总。",
+  "treeTableLazyName": "按需读取与重试",
+  "treeTableLazyPurpose": "展开 Legacy services 读取子项；可以先勾选父项，再体验首次失败、重试和新子项继承选择。",
+  "catalog_tree_table_basic_name": "层级资源表格",
+  "catalog_tree_table_basic_purpose": "展开分组查看资源，按名称、负责人、资源数或费用比较同级节点。",
+  "catalog_tree_table_selection_name": "父子勾选与汇总",
+  "catalog_tree_table_selection_purpose": "勾选父项或叶项，观察半选、收起后保留选择与避免父子重复计费的汇总。",
+  "catalog_tree_table_lazy_name": "按需读取与重试",
+  "catalog_tree_table_lazy_purpose": "展开 Legacy services 读取子项；可以先勾选父项，再体验首次失败、重试和新子项继承选择。",
+  "tableSelectAll": "全选项目",
+  "tableSelectRow": "选择 {name}",
+  "tableResetSort": "恢复原序",
+  "tableEmpty": "演示空数据",
+  "treeTableResetSort": "恢复原序",
+  "treeTableEmpty": "演示空数据"
 }

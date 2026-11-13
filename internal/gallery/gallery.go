@@ -124,6 +124,8 @@ type State struct {
 	LineCharts               lineChartFamily
 	WorkingBars              workingBarFamily
 	Calendars                calendarFamily
+	Tables                   tableFamily
+	TreeTables               treeTableFamily
 	Links                    linkFamily
 	Menus                    menuFamily
 	HoldMenus                holdMenuFamily

@@ -134,6 +134,48 @@
       "path": "ui/wheel.go",
       "before": "170c28f84a1d628d21673d72a5fc5f4d1eb8e2cb1015dd18d25806ca14f1730b",
       "after": "49c7565e0aeb9fa93d8c94e97542a194a3be7cbfede464209159df36530934bf"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/list.go",
+      "before": "e10dcfe58e256a43f181650c7d0094f0b01133bc4e5f4d0712c3aaecfc042f9a",
+      "after": "65ca399629ff939d0df768f3044e7737cfe5e11c0f72e75becdb34f558caa139"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/row_reorder_motion_test.go",
+      "before": null,
+      "after": "56e7cc47fe16943e454ffdd4b0f0776fb6241341036661cbca1737fbab134488"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/table.go",
+      "before": "4972af7d1cd53d6b34fd4aed027d48ee0825d850adac0a634feff7b80af93b14",
+      "after": "c4ec267cda3707307409731075b8bcd97b77fed0b332e4505a062f73c1a7e4f9"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/table_sort_background_test.go",
+      "before": null,
+      "after": "646375ae33cb28742e7da42b32d00c154ff6bda7a32c559a024674c32eea4472"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/outline.go",
+      "before": "a69d3a44fba57b61e5d0c3db000f315d48e1106da039f7c6842138e69b3ab4cd",
+      "after": "56ea6e76d1d1d49803455e96e24808e39e38476fa0411b65ba75accdf82d681d"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/outline_reveal_test.go",
+      "before": null,
+      "after": "e9fcc473fdbc2ea6a44ba149e0b8a3ccd7341c63850e22a9f398dcc696094e6a"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/value_input.go",
+      "before": "d1aac3c4a8428821692fd3f01aeb6d12e73f5da6ecc46d973ffc0eaa9619654c",
+      "after": "e4ccb771865b2fadd805c1e8ec6d69972f2b4961627a9691fe2226ed7e3b5243"
     }
   ]
 }

@@ -39,6 +39,8 @@ notices.Show(c, mila.NotificationOptions{
     ID: "export", Title: "Export ready", Tone: mila.NotificationSuccess,
     ShowProgress: true, // Remaining display time, not task progress.
 })`,
+	"docs/tree-table.md": `mila.TreeTable(c, model, columns, renderCell, mila.TreeTableOptions{Label: "Resources", Compare: compareValues}).Height(480)`,
+	"docs/table.md":      `mila.Table(c, &model.List, columns, len(rows), cell, mila.TableOptions{Label: "Projects"}).Height(318)`,
 	"docs/stepper.md":    `mila.Stepper(c, model.Items, mila.StepperOptions{CurrentID: model.CurrentID})`,
 	"docs/tabs.md":       `mila.Tabs(c, &model.SelectedID, pages, mila.TabsOptions{Label: "Content tabs"})`,
 	"docs/breadcrumb.md": `mila.Breadcrumb(c, items, mila.BreadcrumbOptions{Label: "Page path"})`,

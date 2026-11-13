@@ -63,6 +63,7 @@ var navigationEnglishNames = map[string]string{
 	"标签":           "Tag",
 	"通知提醒":         "Notification",
 	"徽标":           "Badge",
+	"表格":           "Table",
 	"数据展示":         "Data Display",
 	"状态与反馈":        "Status & Feedback",
 	"弹层":           "Overlay",

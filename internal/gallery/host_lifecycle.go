@@ -48,6 +48,7 @@ func (s *State) Close() {
 	}
 	s.closed = true
 	s.Switches.close()
+	s.TreeTables.close()
 	if s.FullSettings != nil {
 		s.FullSettings.Close()
 	}
