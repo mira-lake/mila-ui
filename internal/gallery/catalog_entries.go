@@ -314,4 +314,12 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("TreeTable-01", "Hierarchical Resource Table", treeTableCatalogEntry(0)),
 	catalogIdentity("TreeTable-02", "Cascading Selection Tree Table", treeTableCatalogEntry(1)),
 	catalogIdentity("TreeTable-03", "Lazy Loading Tree Table", treeTableCatalogEntry(2)),
+	catalogIdentity("Skeleton-01", "Paragraph Skeleton", skeletonCatalogEntry(0)),
+	catalogIdentity("Skeleton-02", "Skeleton Shapes", skeletonCatalogEntry(1)),
+	catalogIdentity("Skeleton-03", "Shimmer Skeleton", skeletonCatalogEntry(2)),
+	catalogIdentity("Skeleton-04", "Avatar List Skeleton", skeletonCatalogEntry(3)),
+	catalogIdentity("Skeleton-05", "Media Card Skeleton", skeletonCatalogEntry(4)),
+	catalogIdentity("Skeleton-06", "Table Skeleton", skeletonCatalogEntry(5)),
+	catalogIdentity("Skeleton-07", "Article Skeleton", skeletonCatalogEntry(6)),
+	catalogIdentity("Skeleton-08", "Skeleton Content Replacement", skeletonCatalogEntry(7)),
 }

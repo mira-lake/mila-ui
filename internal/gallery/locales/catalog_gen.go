@@ -18013,3 +18013,233 @@ func TreeTableEmpty() string { return In(i18n.Locale()).TreeTableEmpty() }
 func (msgs Messages) TreeTableEmpty() string {
 	return Catalog.Format(msgs.locale, "treeTableEmpty", nil)
 }
+
+// NavSkeleton returns a localized message.
+func NavSkeleton() string { return In(i18n.Locale()).NavSkeleton() }
+
+// NavSkeleton returns a localized message.
+func (msgs Messages) NavSkeleton() string {
+	return Catalog.Format(msgs.locale, "navSkeleton", nil)
+}
+
+// SkeletonUsage returns a localized message.
+func SkeletonUsage() string { return In(i18n.Locale()).SkeletonUsage() }
+
+// SkeletonUsage returns a localized message.
+func (msgs Messages) SkeletonUsage() string {
+	return Catalog.Format(msgs.locale, "skeletonUsage", nil)
+}
+
+// SkeletonLoading returns a localized message.
+func SkeletonLoading() string { return In(i18n.Locale()).SkeletonLoading() }
+
+// SkeletonLoading returns a localized message.
+func (msgs Messages) SkeletonLoading() string {
+	return Catalog.Format(msgs.locale, "skeletonLoading", nil)
+}
+
+// SkeletonAnimation0 returns a localized message.
+func SkeletonAnimation0() string { return In(i18n.Locale()).SkeletonAnimation0() }
+
+// SkeletonAnimation0 returns a localized message.
+func (msgs Messages) SkeletonAnimation0() string {
+	return Catalog.Format(msgs.locale, "skeletonAnimation0", nil)
+}
+
+// SkeletonAnimation1 returns a localized message.
+func SkeletonAnimation1() string { return In(i18n.Locale()).SkeletonAnimation1() }
+
+// SkeletonAnimation1 returns a localized message.
+func (msgs Messages) SkeletonAnimation1() string {
+	return Catalog.Format(msgs.locale, "skeletonAnimation1", nil)
+}
+
+// SkeletonAnimation2 returns a localized message.
+func SkeletonAnimation2() string { return In(i18n.Locale()).SkeletonAnimation2() }
+
+// SkeletonAnimation2 returns a localized message.
+func (msgs Messages) SkeletonAnimation2() string {
+	return Catalog.Format(msgs.locale, "skeletonAnimation2", nil)
+}
+
+// SkeletonReduced returns a localized message.
+func SkeletonReduced() string { return In(i18n.Locale()).SkeletonReduced() }
+
+// SkeletonReduced returns a localized message.
+func (msgs Messages) SkeletonReduced() string {
+	return Catalog.Format(msgs.locale, "skeletonReduced", nil)
+}
+
+// SkeletonLoaded returns a localized message.
+func SkeletonLoaded() string { return In(i18n.Locale()).SkeletonLoaded() }
+
+// SkeletonLoaded returns a localized message.
+func (msgs Messages) SkeletonLoaded() string {
+	return Catalog.Format(msgs.locale, "skeletonLoaded", nil)
+}
+
+// SkeletonContentTitle returns a localized message.
+func SkeletonContentTitle() string { return In(i18n.Locale()).SkeletonContentTitle() }
+
+// SkeletonContentTitle returns a localized message.
+func (msgs Messages) SkeletonContentTitle() string {
+	return Catalog.Format(msgs.locale, "skeletonContentTitle", nil)
+}
+
+// SkeletonContentBody returns a localized message.
+func SkeletonContentBody() string { return In(i18n.Locale()).SkeletonContentBody() }
+
+// SkeletonContentBody returns a localized message.
+func (msgs Messages) SkeletonContentBody() string {
+	return Catalog.Format(msgs.locale, "skeletonContentBody", nil)
+}
+
+// SkeletonContractTitle returns a localized message.
+func SkeletonContractTitle() string { return In(i18n.Locale()).SkeletonContractTitle() }
+
+// SkeletonContractTitle returns a localized message.
+func (msgs Messages) SkeletonContractTitle() string {
+	return Catalog.Format(msgs.locale, "skeletonContractTitle", nil)
+}
+
+// SkeletonContract returns a localized message.
+func SkeletonContract() string { return In(i18n.Locale()).SkeletonContract() }
+
+// SkeletonContract returns a localized message.
+func (msgs Messages) SkeletonContract() string {
+	return Catalog.Format(msgs.locale, "skeletonContract", nil)
+}
+
+// CatalogSkeletonParagraphName returns a localized message.
+func CatalogSkeletonParagraphName() string { return In(i18n.Locale()).CatalogSkeletonParagraphName() }
+
+// CatalogSkeletonParagraphName returns a localized message.
+func (msgs Messages) CatalogSkeletonParagraphName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_paragraph_name", nil)
+}
+
+// CatalogSkeletonParagraphPurpose returns a localized message.
+func CatalogSkeletonParagraphPurpose() string {
+	return In(i18n.Locale()).CatalogSkeletonParagraphPurpose()
+}
+
+// CatalogSkeletonParagraphPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonParagraphPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_paragraph_purpose", nil)
+}
+
+// CatalogSkeletonShapesName returns a localized message.
+func CatalogSkeletonShapesName() string { return In(i18n.Locale()).CatalogSkeletonShapesName() }
+
+// CatalogSkeletonShapesName returns a localized message.
+func (msgs Messages) CatalogSkeletonShapesName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_shapes_name", nil)
+}
+
+// CatalogSkeletonShapesPurpose returns a localized message.
+func CatalogSkeletonShapesPurpose() string { return In(i18n.Locale()).CatalogSkeletonShapesPurpose() }
+
+// CatalogSkeletonShapesPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonShapesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_shapes_purpose", nil)
+}
+
+// CatalogSkeletonShimmerName returns a localized message.
+func CatalogSkeletonShimmerName() string { return In(i18n.Locale()).CatalogSkeletonShimmerName() }
+
+// CatalogSkeletonShimmerName returns a localized message.
+func (msgs Messages) CatalogSkeletonShimmerName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_shimmer_name", nil)
+}
+
+// CatalogSkeletonShimmerPurpose returns a localized message.
+func CatalogSkeletonShimmerPurpose() string { return In(i18n.Locale()).CatalogSkeletonShimmerPurpose() }
+
+// CatalogSkeletonShimmerPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonShimmerPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_shimmer_purpose", nil)
+}
+
+// CatalogSkeletonListName returns a localized message.
+func CatalogSkeletonListName() string { return In(i18n.Locale()).CatalogSkeletonListName() }
+
+// CatalogSkeletonListName returns a localized message.
+func (msgs Messages) CatalogSkeletonListName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_list_name", nil)
+}
+
+// CatalogSkeletonListPurpose returns a localized message.
+func CatalogSkeletonListPurpose() string { return In(i18n.Locale()).CatalogSkeletonListPurpose() }
+
+// CatalogSkeletonListPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonListPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_list_purpose", nil)
+}
+
+// CatalogSkeletonCardName returns a localized message.
+func CatalogSkeletonCardName() string { return In(i18n.Locale()).CatalogSkeletonCardName() }
+
+// CatalogSkeletonCardName returns a localized message.
+func (msgs Messages) CatalogSkeletonCardName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_card_name", nil)
+}
+
+// CatalogSkeletonCardPurpose returns a localized message.
+func CatalogSkeletonCardPurpose() string { return In(i18n.Locale()).CatalogSkeletonCardPurpose() }
+
+// CatalogSkeletonCardPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonCardPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_card_purpose", nil)
+}
+
+// CatalogSkeletonTableName returns a localized message.
+func CatalogSkeletonTableName() string { return In(i18n.Locale()).CatalogSkeletonTableName() }
+
+// CatalogSkeletonTableName returns a localized message.
+func (msgs Messages) CatalogSkeletonTableName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_table_name", nil)
+}
+
+// CatalogSkeletonTablePurpose returns a localized message.
+func CatalogSkeletonTablePurpose() string { return In(i18n.Locale()).CatalogSkeletonTablePurpose() }
+
+// CatalogSkeletonTablePurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonTablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_table_purpose", nil)
+}
+
+// CatalogSkeletonArticleName returns a localized message.
+func CatalogSkeletonArticleName() string { return In(i18n.Locale()).CatalogSkeletonArticleName() }
+
+// CatalogSkeletonArticleName returns a localized message.
+func (msgs Messages) CatalogSkeletonArticleName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_article_name", nil)
+}
+
+// CatalogSkeletonArticlePurpose returns a localized message.
+func CatalogSkeletonArticlePurpose() string { return In(i18n.Locale()).CatalogSkeletonArticlePurpose() }
+
+// CatalogSkeletonArticlePurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonArticlePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_article_purpose", nil)
+}
+
+// CatalogSkeletonReplacementName returns a localized message.
+func CatalogSkeletonReplacementName() string {
+	return In(i18n.Locale()).CatalogSkeletonReplacementName()
+}
+
+// CatalogSkeletonReplacementName returns a localized message.
+func (msgs Messages) CatalogSkeletonReplacementName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_replacement_name", nil)
+}
+
+// CatalogSkeletonReplacementPurpose returns a localized message.
+func CatalogSkeletonReplacementPurpose() string {
+	return In(i18n.Locale()).CatalogSkeletonReplacementPurpose()
+}
+
+// CatalogSkeletonReplacementPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonReplacementPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_replacement_purpose", nil)
+}
