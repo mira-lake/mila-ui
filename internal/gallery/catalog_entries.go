@@ -91,6 +91,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Sidebar-05", "Decorated Sidebar", sidebarCatalogEntry(4)),
 	catalogIdentity("Sidebar-06", "Scrollable Sidebar", sidebarCatalogEntry(5)),
 	catalogIdentity("SessionSidebar-01", "Project Session Sidebar", sidebarCatalogEntry(6)),
+	catalogIdentity("SessionSidebar-02", "Agent Session Tree", sidebarCatalogEntry(7)),
 	catalogIdentity("Stepper-01", "Horizontal Stepper", stepperCatalogEntry(0, "stepper-basic")),
 	catalogIdentity("Stepper-02", "Icon Stepper", stepperCatalogEntry(1, "stepper-icons")),
 	catalogIdentity("Stepper-03", "Alternative Label Stepper", stepperCatalogEntry(2, "stepper-below")),

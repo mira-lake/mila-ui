@@ -5180,5 +5180,20 @@
   "tableResetSort": "恢复原序",
   "tableEmpty": "演示空数据",
   "treeTableResetSort": "恢复原序",
-  "treeTableEmpty": "演示空数据"
+  "treeTableEmpty": "演示空数据",
+  "catalog_session_sidebar_agents_name": "多代理会话树",
+  "catalog_session_sidebar_agents_purpose": "用连接线呈现主会话、子代理与嵌套任务；支持独立选择、折叠、状态和对象菜单。",
+  "agentSessionmain": "工作台 · 多代理协作",
+  "agentSessiondesign": "界面设计与交互",
+  "agentSessionlayout": "层级布局与连接线",
+  "agentSessionkeyboard": "键盘与焦点验收",
+  "agentSessionruntime": "运行态与生命周期",
+  "agentSessionreview": "独立代码复核",
+  "agentSessiondocs": "文档与示例更新",
+  "agentSessionhistory": "上一轮 · 性能优化",
+  "agentSessionregression": "回归检查",
+  "sessionSidebarProjectsAPI": "示例",
+  "sessionSidebarItemAPI": "示例",
+  "sessionSidebarOptionsAPI": "示例",
+  "sessionSidebarGuidesAPI": "示例"
 }

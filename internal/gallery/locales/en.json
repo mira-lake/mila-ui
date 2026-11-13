@@ -991,5 +991,20 @@
   "markdownReaderReceiving": "Appending to the original reply (simulation)",
   "markdownReaderBytesDone": "Original reply bytes complete; waiting for reveal (simulation)",
   "markdownReaderVisibleDone": "Original reply complete and visually delivered (simulation)",
-  "markdownReaderRecordLinkIntent": "Record link intent"
+  "markdownReaderRecordLinkIntent": "Record link intent",
+  "catalog_session_sidebar_agents_name": "Agent Session Tree",
+  "catalog_session_sidebar_agents_purpose": "Connect parent conversations, subagents and nested tasks with independent selection, disclosure, status and object actions.",
+  "agentSessionmain": "Workbench · agent coordination",
+  "agentSessiondesign": "Interface and interaction",
+  "agentSessionlayout": "Hierarchy layout and connectors",
+  "agentSessionkeyboard": "Keyboard and focus review",
+  "agentSessionruntime": "Runtime and lifecycle",
+  "agentSessionreview": "Independent code review",
+  "agentSessiondocs": "Documentation and examples",
+  "agentSessionhistory": "Previous round · performance",
+  "agentSessionregression": "Regression checks",
+  "sessionSidebarProjectsAPI": "Example",
+  "sessionSidebarItemAPI": "Example",
+  "sessionSidebarOptionsAPI": "Example",
+  "sessionSidebarGuidesAPI": "Example"
 }

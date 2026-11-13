@@ -77,6 +77,9 @@ func newSessionSidebarProjects() []sidebar.SessionProject {
 }
 
 func sessionCopy(language, key string) string {
+	if strings.HasPrefix(key, "agent-") {
+		return galleryText(language, "agentSession"+strings.ReplaceAll(strings.TrimPrefix(key, "agent-"), "-", "_"))
+	}
 	en := strings.HasPrefix(exampleLocale([]string{language}), "en")
 	switch key {
 	case "project-workbench":
@@ -309,13 +312,14 @@ func (d *sidebarForm) sessionActionMenu(c *ui.Context, id string, row ui.Element
 	}, row)
 }
 
-func renderSessionSidebarForm(c *ui.Context, d *sidebarForm, compact bool) {
+func renderSessionSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	language := c.Locale()
 	if d.Scope == "" {
 		d.Scope = sidebar.ScopeAll
 	}
 	o := sidebar.SessionSidebarOptions{
-		Label:               sidebarFormLabel(6, language),
+		TreeGuides:          index == 7,
+		Label:               sidebarFormLabel(index, language),
 		SelectedID:          d.Selected,
 		Disabled:            d.Disabled,
 		BrandImage:          loadBrandBird(),
@@ -353,7 +357,7 @@ func renderSessionSidebarForm(c *ui.Context, d *sidebarForm, compact bool) {
 		},
 		Trailing: d.sessionActionMenu,
 	}
-	height := sidebarFormHeight(6, compact)
+	height := sidebarFormHeight(index, compact)
 	c.Key("sidebar")
 	pane := sidebar.SessionSidebar(c, d.Projects, o).Width(340).MaxWidthPercent(100).Height(height)
 	if !compact {
@@ -363,6 +367,12 @@ func renderSessionSidebarForm(c *ui.Context, d *sidebarForm, compact bool) {
 
 func sessionIconExpr(id string) string {
 	switch id {
+	case "agent-main", "agent-layout", "agent-runtime", "agent-regression":
+		return "brands.OpenAI()"
+	case "agent-design", "agent-keyboard", "agent-review", "agent-history":
+		return "brands.Claude()"
+	case "agent-docs":
+		return "brands.Kimi()"
 	case "session-tree", "session-ui", "backup-copy", "integration-runtime", "integration-approval":
 		return "brands.OpenAI()"
 	case "session-status", "session-review", "backup-reply", "integration-todo", "integration-draft":
@@ -391,11 +401,33 @@ func sessionToneExpr(tone status.SessionTone) string {
 	}
 }
 
-func sessionSidebarCode(d *sidebarForm, language string) string {
+func sessionSidebarCode(index int, d *sidebarForm, language string) string {
 	language = exampleLocale([]string{language})
 	var b strings.Builder
-	initial := newSidebarForm(6)
-	initial.localize(6, language)
+	initial := newSidebarForm(index)
+	initial.localize(index, language)
+	var writeItems func([]sidebar.SessionItem, int)
+	writeItems = func(items []sidebar.SessionItem, depth int) {
+		for _, s := range items {
+			pad := strings.Repeat("    ", depth)
+			fmt.Fprintf(&b, "%s{ID: %q, Title: %q, Program: %q, Icon: %s, Tone: %s", pad, s.ID, s.Title, s.Program, sessionIconExpr(s.ID), sessionToneExpr(s.Tone))
+			if s.StatusText != "" {
+				fmt.Fprintf(&b, ", StatusText: %q", s.StatusText)
+			}
+			if s.Unread {
+				b.WriteString(", Unread: true")
+			}
+			if s.Expanded {
+				b.WriteString(", Expanded: true")
+			}
+			if len(s.Children) > 0 {
+				b.WriteString(", Children: []sidebar.SessionItem{\n")
+				writeItems(s.Children, depth+1)
+				fmt.Fprintf(&b, "%s}", pad)
+			}
+			b.WriteString("},\n")
+		}
+	}
 	b.WriteString("// Retain model.Projects ([]sidebar.SessionProject) with this window so\n// project folds and ShowAll state persist across builds.\nif model.Projects == nil {\n    model.Projects = []sidebar.SessionProject{\n")
 	for _, p := range initial.Projects {
 		fmt.Fprintf(&b, "        {\n            ID: %q, Name: %q, Directory: %q, Expanded: %t,\n", p.ID, p.Name, p.Directory, p.Expanded)
@@ -403,16 +435,7 @@ func sessionSidebarCode(d *sidebarForm, language string) string {
 			b.WriteString("            Sessions: []sidebar.SessionItem{},\n")
 		} else {
 			b.WriteString("            Sessions: []sidebar.SessionItem{\n")
-			for _, s := range p.Sessions {
-				fmt.Fprintf(&b, "                {ID: %q, Title: %q, Program: %q, Icon: %s, Tone: %s", s.ID, s.Title, s.Program, sessionIconExpr(s.ID), sessionToneExpr(s.Tone))
-				if s.StatusText != "" {
-					fmt.Fprintf(&b, ", StatusText: %q", s.StatusText)
-				}
-				if s.Unread {
-					b.WriteString(", Unread: true")
-				}
-				b.WriteString("},\n")
-			}
+			writeItems(p.Sessions, 4)
 			b.WriteString("            },\n")
 		}
 		b.WriteString("        },\n")
@@ -421,10 +444,15 @@ func sessionSidebarCode(d *sidebarForm, language string) string {
 	fmt.Fprintf(&b, `if model.Menus == nil {
     model.Menus = map[string]*menu.ActionMenuState{}
     model.Labels = map[string]string{}
-    for _, p := range model.Projects {
-        for _, s := range p.Sessions {
+    var rememberTitles func([]sidebar.SessionItem)
+    rememberTitles = func(items []sidebar.SessionItem) {
+        for _, s := range items {
             model.Labels[s.ID] = s.Title
+            rememberTitles(s.Children)
         }
+    }
+    for _, p := range model.Projects {
+        rememberTitles(p.Sessions)
     }
 }
 if model.Scope == "" {
@@ -446,13 +474,13 @@ buildOriginalObjectActions := func(c *ui.Context, id string, row ui.Element) {
 }
 
 sidebar.SessionSidebar(c, model.Projects, sidebar.SessionSidebarOptions{
-    Label: %q, SelectedID: selectedID, Disabled: %t,
+    Label: %q, SelectedID: selectedID, Disabled: %t, TreeGuides: %t,
     Scope: &model.Scope, SearchOpen: &model.SearchOpen, SearchQuery: &model.SearchQuery,
     NewInProjectLabel: %q, ArchiveLabel: %q, ArchiveCount: 78,
     OnSelect: navigateOriginalDestination,
     OnNewInProject: func(projectID string) { requestOriginalObject(projectID, "create") },
     Trailing: buildOriginalObjectActions,
 }).Width(340).MaxWidthPercent(100).Height(%d)
-`, navCopy(language, "Actions"), navCopy(language, "Cancel"), navCopy(language, "Rename"), navCopy(language, "Delete"), navCopy(language, "ConfirmDelete"), sidebarFormLabel(6, language), d.Disabled, sessionCopy(language, "NewSession"), sessionCopy(language, "Archived"), int(sidebarFormHeight(6, false)))
+`, navCopy(language, "Actions"), navCopy(language, "Cancel"), navCopy(language, "Rename"), navCopy(language, "Delete"), navCopy(language, "ConfirmDelete"), sidebarFormLabel(index, language), d.Disabled, index == 7, sessionCopy(language, "NewSession"), sessionCopy(language, "Archived"), int(sidebarFormHeight(index, false)))
 	return b.String()
 }

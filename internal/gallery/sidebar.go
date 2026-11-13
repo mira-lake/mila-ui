@@ -14,7 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var sidebarFormIDs = [7]string{
+var sidebarFormIDs = [8]string{
 	"sidebar-navigation",
 	"sidebar-icons",
 	"navigation-nested",
@@ -22,9 +22,10 @@ var sidebarFormIDs = [7]string{
 	"navigation-decorated",
 	"navigation-scroll",
 	"session-sidebar",
+	"session-sidebar-agents",
 }
 
-var sidebarFormIndices = [7]int{85, 95, 182, 183, 184, 185, 186}
+var sidebarFormIndices = [8]int{85, 95, 182, 183, 184, 185, 186, 392}
 
 func sidebarIndex(id string) int { return slices.Index(sidebarFormIDs[:], id) }
 
@@ -54,7 +55,7 @@ type sidebarForm struct {
 }
 
 type sidebarDemo struct {
-	Forms, Previews [7]sidebarForm
+	Forms, Previews [8]sidebarForm
 }
 
 func newSidebarDemo() sidebarDemo {
@@ -97,6 +98,10 @@ func newSidebarForm(index int) sidebarForm {
 		d.Selected = "session-ui"
 		d.Scope = sidebar.ScopeAll
 		d.Projects = newSessionSidebarProjects()
+	case 7:
+		d.Selected = "agent-layout"
+		d.Scope = sidebar.ScopeAll
+		d.Projects = newAgentSessionProjects()
 	default:
 		d.Nodes = []sidebar.SidebarNode{
 			{ID: "overview", Icon: icons.LayoutDashboard()},
@@ -263,6 +268,8 @@ func sidebarFormHeight(index int, compact bool) float32 {
 		return 460
 	case 6:
 		return 890
+	case 7:
+		return 700
 	default:
 		return 360
 	}
@@ -275,7 +282,7 @@ func (d *sidebarForm) localize(index int, language string) {
 	}
 	d.language = language
 	d.labels = make(map[string]string)
-	if index == 6 {
+	if index >= 6 {
 		d.localizeSessionSidebar(language)
 		return
 	}
@@ -304,8 +311,8 @@ func (d *sidebarForm) localize(index int, language string) {
 
 func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.localize(index, c.Locale())
-	if index == 6 {
-		renderSessionSidebarForm(c, d, compact)
+	if index >= 6 {
+		renderSessionSidebarForm(c, index, d, compact)
 		return
 	}
 	d.syncIcons(index)
@@ -332,8 +339,8 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 func sidebarFormCode(index int, d *sidebarForm, language string) string {
 	language = exampleLocale([]string{language})
 	return d.code.get(sidebarCodeKey{index, language, d.Disabled, d.WithIcons}, func() string {
-		if index == 6 {
-			return sessionSidebarCode(d, language)
+		if index >= 6 {
+			return sessionSidebarCode(index, d, language)
 		}
 		var b strings.Builder
 		b.WriteString("// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;\n// initialize once so Expanded values persist across builds.\nif model.Nodes == nil {\n    model.Nodes = []sidebar.SidebarNode{\n")
@@ -425,12 +432,13 @@ func (s *State) sidebarSections(index int) []documentSection {
 				{"SelectOnFocus · bool", galleryText(c.Locale(), "sidebarSections15")},
 				{"StyleNavigationRow", galleryText(c.Locale(), "sidebarSections17")},
 			}
-			if index == 6 {
+			if index >= 6 {
 				sig = "SessionSidebar(c, projects, options) ui.Element"
 				rows = [][2]string{
-					{"projects · []SessionProject", "项目分组切片，宿主自持 Expanded 折叠态与 ShowAll 全量展开态。"},
-					{"SessionItem", "单条会话元数据（程序图标、标题、语义状态圆点 Tone、未读态与可选子会话树 Children）。"},
-					{"SessionSidebarOptions", "固定品牌与筛选首部、项目组标题快捷动作、右键 ActionMenu 槽位（Trailing）与可选归档入口。"},
+					{"projects · []SessionProject", galleryText(c.Locale(), "sessionSidebarProjectsAPI")},
+					{"SessionItem", galleryText(c.Locale(), "sessionSidebarItemAPI")},
+					{"SessionSidebarOptions", galleryText(c.Locale(), "sessionSidebarOptionsAPI")},
+					{"TreeGuides · bool", galleryText(c.Locale(), "sessionSidebarGuidesAPI")},
 				}
 			}
 			ui.Text(c, sig).Font("monospace").FontSize(13).Selectable()
@@ -452,7 +460,7 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 		purpose = galleryText("zh-Hans", "sidebarCatalogEntry01")
 	}
 	group, module := "基础控件", "侧边栏"
-	if index == 6 {
+	if index >= 6 {
 		group, module = "场景组合", "项目与会话导航"
 	}
 	name := galleryText("zh-Hans", key+"_name")

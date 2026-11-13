@@ -98,6 +98,7 @@ func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	tabDemo := newTabsDemo(0)
 	groupedDemo := newSidebarForm(0)
 	sessionDemo := newSidebarForm(6)
+	agentDemo := newSidebarForm(7)
 	stepDemo := newStepperDemo(0)
 	source := `package input_test
 import (
@@ -176,6 +177,30 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			t.Fatal("copied session sidebar reset project disclosure on rebuild")
 		}
 		_ = brands.OpenAI
+	})
+	t.Run("agent-session-tree", func(t *testing.T) {
+		model := struct {
+			Projects []sidebar.SessionProject
+			Menus map[string]*menu.ActionMenuState
+			Labels map[string]string
+			Scope sidebar.SessionScope
+			SearchOpen bool
+			SearchQuery string
+		}{}
+		selectedID, lastAction := "agent-layout", ""
+		navigateOriginalDestination := func(id string) { selectedID = id }
+		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
+		tt := ui.NewTester(func(c *ui.Context) {
+` + sidebarFormCode(7, &agentDemo, "en") + `
+		}, 420, 760)
+		if !tt.HasText("Hierarchy layout and connectors") || model.Labels["agent-layout"] != "Hierarchy layout and connectors" {
+			t.Fatal("copied agent tree lost nested titles or menu labels")
+		}
+		if err := tt.RightClick("Hierarchy layout and connectors · Running"); err != nil { t.Fatal(err) }
+		if err := tt.Click("Rename"); err != nil { t.Fatal(err) }
+		if lastAction != "rename:agent-layout" || selectedID != "agent-layout" {
+			t.Fatal("copied nested action lost original identity or selection")
+		}
 	})
 	t.Run("stepper", func(t *testing.T) {
 		var model stepper.StepperState

@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -56,6 +57,10 @@ type SessionProject struct {
 
 // SessionSidebarOptions configures a project and session navigation rail.
 type SessionSidebarOptions struct {
+	// TreeGuides draws parent/child connectors with 20-DIP indentation and
+	// emphasizes ancestors of SelectedID. It changes presentation only; session
+	// identity, status and disclosure remain caller-owned.
+	TreeGuides          bool
 	Label               string
 	SelectedID          string
 	Disabled            bool
@@ -133,39 +138,26 @@ func sessionPalette(t *ui.Theme) sessionSidebarPalette {
 }
 
 func sessionMatchesFilter(item SessionItem, scope SessionScope, query string) bool {
-	if query != "" && !strings.Contains(strings.ToLower(item.Title), query) {
-		for i := range item.Children {
-			if sessionMatchesFilter(item.Children[i], scope, query) {
-				return true
-			}
-		}
-		return false
-	}
+	matchesScope := true
 	switch scope {
 	case ScopeActive:
+		matchesScope = false
 		switch item.Tone {
 		case status.SessionRunning, status.SessionWaiting, status.SessionInterrupting, status.SessionAgents:
-			return true
+			matchesScope = true
 		}
-		for i := range item.Children {
-			if sessionMatchesFilter(item.Children[i], scope, query) {
-				return true
-			}
-		}
-		return false
 	case ScopeUnread:
-		if item.Unread || item.Tone == status.SessionUnread {
-			return true
-		}
-		for i := range item.Children {
-			if sessionMatchesFilter(item.Children[i], scope, query) {
-				return true
-			}
-		}
-		return false
-	default:
+		matchesScope = item.Unread || item.Tone == status.SessionUnread
+	}
+	if matchesScope && (query == "" || strings.Contains(strings.ToLower(item.Title), query)) {
 		return true
 	}
+	for i := range item.Children {
+		if sessionMatchesFilter(item.Children[i], scope, query) {
+			return true
+		}
+	}
+	return false
 }
 
 func sessionSubtreeContains(items []SessionItem, target string) bool {
@@ -526,8 +518,18 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 						treeLabel = o.Label
 					}
 					tree.Root.Label(treeLabel).FillWidth().MinWidth(0).Gap(2).Children(func() {
-						var renderItem func(item *SessionItem, depth int)
-						renderItem = func(item *SessionItem, depth int) {
+						var renderItem func(item *SessionItem, path []bool)
+						renderItem = func(item *SessionItem, path []bool) {
+							depth := len(path)
+							lastVisible := len(item.Children) - 1
+							if filtered {
+								lastVisible = -1
+								for ci := range item.Children {
+									if sessionMatchesFilter(item.Children[ci], scope, query) {
+										lastVisible = ci
+									}
+								}
+							}
 							var open *bool
 							if len(item.Children) > 0 {
 								open = &item.Expanded
@@ -547,6 +549,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							c.Key(item.ID)
 							part := tree.Item(open)
 							selected := item.ID == o.SelectedID
+							ancestor := o.TreeGuides && sessionSubtreeContains(item.Children, o.SelectedID)
 							rowLabel := item.Title
 							if item.StatusText != "" {
 								rowLabel += " · " + item.StatusText
@@ -562,8 +565,13 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							if selected {
 								row.Background(pal.selectedBg)
 								clay := pal.clay
+								rtl := c.Direction() == ui.RightToLeft
 								row.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-									pt.Fill(ui.Rect{X: r.X, Y: r.Y + (r.H-15)/2, W: 2.5, H: 15}, clay, 1.5)
+									x := r.X
+									if rtl {
+										x += r.W - 2.5
+									}
+									pt.Fill(ui.Rect{X: x, Y: r.Y + (r.H-15)/2, W: 2.5, H: 15}, clay, 1.5)
 								})
 							} else if row.Hovered() {
 								row.Background(pal.hoverBg)
@@ -571,6 +579,9 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								row.Background(ui.Transparent)
 							}
 							focusStroke(row, c.Theme().Focus, 6)
+							if o.TreeGuides {
+								sessionTreeGuides(c, row, path, selected || ancestor, open != nil && *open && lastVisible >= 0, pal)
+							}
 							sessionID := item.ID
 							row.OnClick(func() {
 								if sessionID != o.SelectedID && o.OnSelect != nil {
@@ -580,7 +591,11 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 
 							row.Children(func() {
 								if depth > 0 {
-									ui.Box(c).Size(float32(depth)*14, 1).Shrink(0).AccessHidden(true)
+									indent := float32(depth) * 14
+									if o.TreeGuides {
+										indent = float32(depth)*20 - 6
+									}
+									ui.Box(c).Size(indent, 1).Shrink(0).AccessHidden(true)
 								}
 
 								if open != nil {
@@ -628,10 +643,14 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 									titleText = item.Emoji + " " + titleText
 								}
 								titleColor := pal.secondary
-								if selected || row.Hovered() {
+								if selected || ancestor || row.Hovered() {
 									titleColor = pal.fg
 								}
-								ui.Text(c, titleText).FontSize(13).TextColor(titleColor).
+								weight := 400
+								if ancestor {
+									weight = 600
+								}
+								ui.Text(c, titleText).FontSize(13).FontWeight(weight).TextColor(titleColor).
 									Grow(1).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 
 								status.SessionStatusDot(c, status.SessionStatusOptions{Tone: item.Tone, Unread: item.Unread, Label: item.StatusText, ReduceMotion: o.ReduceMotion})
@@ -645,7 +664,8 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								part.Group(func() {
 									for ci := range item.Children {
 										if !filtered || sessionMatchesFilter(item.Children[ci], scope, query) {
-											renderItem(&item.Children[ci], depth+1)
+											childPath := append(slices.Clone(path), ci != lastVisible)
+											renderItem(&item.Children[ci], childPath)
 										}
 									}
 								})
@@ -653,7 +673,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 						}
 
 						for _, idx := range visibleIndices {
-							renderItem(&p.Sessions[idx], 0)
+							renderItem(&p.Sessions[idx], nil)
 						}
 					})
 
