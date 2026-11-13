@@ -124,6 +124,21 @@ func newNativeCodeEditor(source, language string) *editor.State {
 	buffer.SetLanguage(editor.LanguageNamed(language))
 	return &editor.State{Buffer: buffer, KeepScrollbars: true, NoScrollPastEnd: true}
 }
+func (f *codeEditorFamily) close() {
+	for _, group := range [][13]*codeEditorDemo{f.Forms, f.Previews, f.Modules} {
+		for _, d := range group {
+			if d != nil {
+				d.close()
+			}
+		}
+	}
+}
+func (d *codeEditorDemo) close() {
+	if d.Document != nil {
+		d.Document.Close()
+	}
+	d.Pending, d.Due = nil, time.Time{}
+}
 func editorCopy(locale, key string) string { return galleryText(locale, "codeEditor"+key) }
 func (d *codeEditorDemo) modified() bool {
 	if d.Document == nil {

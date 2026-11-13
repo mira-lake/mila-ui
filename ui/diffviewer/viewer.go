@@ -33,8 +33,16 @@ type diffViewerLocal struct {
 	oldVersion, newVersion uint64
 	count, added, deleted  int
 	copied                 bool
+	copiedBuffer           *editor.Buffer
 	copiedVersion          uint64
 	copiedAt               time.Time
+}
+
+func (l *diffViewerLocal) expireCopy(buffer *editor.Buffer, enabled bool, now time.Time) {
+	if enabled && l.copied && l.copiedBuffer == buffer && l.copiedVersion == buffer.Version() && now.Sub(l.copiedAt) < 2*time.Second {
+		return
+	}
+	l.copied, l.copiedBuffer, l.copiedVersion, l.copiedAt = false, nil, 0, time.Time{}
 }
 
 func (l *diffViewerLocal) update(s *editor.DiffState) {
@@ -69,6 +77,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Elem
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	local := ui.Local(root, "diff-viewer", func() diffViewerLocal { return diffViewerLocal{} })
+	local.expireCopy(s.New, o.Controls && o.CopyNew, c.Now())
 	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	s.Theme = syntax
 	local.update(s)
@@ -177,7 +186,7 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 			find = button("find", "codeBlockFind", icons.Search(), false, false, nil)
 			line = button("line", "codeEditorGoToLine", icons.ListStart(), false, false, nil)
 			if copyNew {
-				copied := l.copied && l.copiedVersion == s.New.Version() && now.Sub(l.copiedAt) < 2*time.Second
+				copied := l.copied
 				key, glyph := "diffCopyNew", icons.Copy()
 				if copied {
 					key, glyph = "diffCopied", icons.Check()
@@ -185,7 +194,7 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 				}
 				button("copy", key, glyph, copied, false, func() {
 					services.WriteClipboard(s.New.String())
-					l.copied, l.copiedVersion, l.copiedAt = true, s.New.Version(), now
+					l.copied, l.copiedBuffer, l.copiedVersion, l.copiedAt = true, s.New, s.New.Version(), now
 				})
 			}
 		})

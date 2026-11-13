@@ -58,6 +58,7 @@ type markdownStyleKey struct {
 // source mapping and selection queries, not the surrounding frame. Keep a stable
 // key, and independent state for catalog/module/detail owners.
 func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) ui.Element {
+	s.expireCopiedSource(source, o.CopySource, c.Now())
 	s.presentation(c.Theme(), o)
 	s.Native.Theme = s.theme
 	s.copyCode = o.CopyCode
@@ -100,6 +101,13 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 }
 
 var markdownStillReveal = markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
+
+func (s *MarkdownState) expireCopiedSource(source string, enabled bool, now time.Time) {
+	if enabled && !s.copiedAt.IsZero() && s.copiedSource == source && now.Sub(s.copiedAt) < 2*time.Second {
+		return
+	}
+	s.copiedSource, s.copiedAt = "", time.Time{}
+}
 
 func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) {
 	t, now, services := c.Theme(), c.Now(), c.Services()

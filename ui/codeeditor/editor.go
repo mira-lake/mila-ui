@@ -16,7 +16,8 @@ import (
 // CodeEditorOptions configures an editing surface around a retained native
 // editor.State. The host owns the buffer, language, editing options and service
 // callbacks. Save is an intent, not a persistence receipt. Modified overrides
-// Buffer.Modified when a versioned host owns a different saved baseline.
+// Buffer.Modified when a versioned host owns a different saved baseline. A
+// non-nil Modified is used without querying Buffer.Modified.
 type CodeEditorOptions struct {
 	Title, Label                           string
 	Height                                 float32
@@ -37,9 +38,17 @@ type codeEditorLocal struct {
 	positionLocale, positionLabel string
 	appearance                    codeblock.AppearanceState
 	copiedAt                      time.Time
+	copiedBuffer                  *editor.Buffer
 	copiedVersion                 uint64
 	copied                        bool
 	numbersMode                   editor.LineNumbers
+}
+
+func (l *codeEditorLocal) expireCopy(buffer *editor.Buffer, enabled bool, now time.Time) {
+	if enabled && l.copied && l.copiedBuffer == buffer && l.copiedVersion == buffer.Version() && now.Sub(l.copiedAt) < 2*time.Second {
+		return
+	}
+	l.copied, l.copiedBuffer, l.copiedVersion, l.copiedAt = false, nil, 0, time.Time{}
 }
 
 // CodeEditor builds one native editing view. Keep s and its Buffer outside
@@ -70,11 +79,14 @@ func CodeEditor(c *ui.Context, s *editor.State, o CodeEditorOptions) ui.Element 
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	var input ui.Element
 	local := ui.Local(root, "code-editor", func() codeEditorLocal { return codeEditorLocal{} })
+	local.expireCopy(s.Buffer, o.Controls && o.Copy, c.Now())
 	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	s.Theme = syntax
-	modified := s.Buffer.Modified()
+	modified := false
 	if o.Modified != nil {
 		modified = *o.Modified
+	} else {
+		modified = s.Buffer.Modified()
 	}
 	height := o.Height
 	if height <= 0 {
@@ -170,7 +182,7 @@ func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, c
 		command("fold", "codeEditorFoldAll", icons.FoldVertical(), s.NoFolding, editor.FoldAll)
 		command("unfold", "codeEditorUnfoldAll", icons.UnfoldVertical(), s.NoFolding, editor.UnfoldAll)
 		if copyEnabled {
-			copied := local.copied && local.copiedVersion == s.Buffer.Version() && now.Sub(local.copiedAt) < 2*time.Second
+			copied := local.copied
 			label, glyph := i18n.Text(c, "codeEditorCopy", nil), icons.Copy()
 			if copied {
 				label, glyph = i18n.Text(c, "codeEditorCopied", nil), icons.Check()
@@ -178,7 +190,7 @@ func codeEditorToolbar(c *ui.Context, s *editor.State, local *codeEditorLocal, c
 			}
 			button("copy", label, glyph, copied, false, func() {
 				services.WriteClipboard(s.Buffer.String())
-				local.copied, local.copiedVersion, local.copiedAt = true, s.Buffer.Version(), now
+				local.copied, local.copiedBuffer, local.copiedVersion, local.copiedAt = true, s.Buffer, s.Buffer.Version(), now
 			})
 		}
 	})
