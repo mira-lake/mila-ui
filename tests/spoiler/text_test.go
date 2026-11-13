@@ -56,7 +56,7 @@ func TestDisclosureKeyboardPointerAndImmediateConcealment(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	if state.Revealed || tt.HasText(value) {
-		t.Fatal("Escape left the value mounted during the closing animation")
+		t.Fatal("Escape left the value visible during the closing animation")
 	}
 	tt.Advance(time.Second)
 	tt.Key(0, ui.KeySpace)
@@ -88,7 +88,7 @@ func TestDisclosureKeyboardPointerAndImmediateConcealment(t *testing.T) {
 
 func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 	var images [][]byte
-	for _, value := range []string{"short", "a much longer secret@example.com"} {
+	for _, value := range []string{"alpha", "bravo"} {
 		var state spoiler.State
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(true))
@@ -100,7 +100,7 @@ func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 		}, 360, 160)
 		tt.SetLocale("en")
 		if _, found := tt.Access(value); found || tt.HasText(value) {
-			t.Fatal("concealed text remained in the semantic or text tree")
+			t.Fatal("concealed text remained exposed to accessibility or visible text queries")
 		}
 		tt.ClickAt(25, 24)
 		tt.Key(ui.Cmd, ui.KeyA)
@@ -113,6 +113,60 @@ func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 	}
 	if !bytes.Equal(images[0], images[1]) {
 		t.Fatal("concealed pixels depended on the original text")
+	}
+}
+
+func TestSpoilerGeometryStaysIdenticalAcrossDisclosure(t *testing.T) {
+	values := []string{"reader@example.com", "https://example.com/subscription/demo-only", "中文与 English 长文本\n" + strings.Repeat("long-value-", 8)}
+	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil} {
+		for _, dark := range []bool{false, true} {
+			for _, width := range []int{140, 390, 850} {
+				for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+					for _, value := range values {
+						var state spoiler.State
+						tt := ui.NewTester(func(c *ui.Context) {
+							c.SetTheme(theme.Theme(dark))
+							ui.Column(c).FillWidth().Padding(12).Gap(12).Children(func() {
+								ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
+									c.Key("value")
+									spoiler.Text(c, &state, value, spoiler.Options{Label: "Field", Variant: variant, Width: 320})
+									ui.Button(c, "Copy").Size(28, 28).Disabled(!state.Revealed)
+								})
+								ui.Button(c, "After").Height(28)
+							})
+						}, width, 1000)
+						tt.SetLocale("en")
+						tt.SetDirection(direction)
+						hidden, _ := tt.AccessByRole(ui.RoleButton, "Show Field")
+						copyBefore, _ := tt.AccessByRole(ui.RoleButton, "Copy")
+						afterBefore, _ := tt.AccessByRole(ui.RoleButton, "After")
+						if err := tt.Click("Show Field"); err != nil {
+							t.Fatal(err)
+						}
+						for _, advance := range []time.Duration{0, 80 * time.Millisecond, time.Second} {
+							tt.Advance(advance)
+							shown, _ := tt.AccessByRole(ui.RoleButton, "Hide Field")
+							copyAfter, _ := tt.AccessByRole(ui.RoleButton, "Copy")
+							afterAfter, _ := tt.AccessByRole(ui.RoleButton, "After")
+							if hidden.Bounds != shown.Bounds || copyBefore.Bounds != copyAfter.Bounds || afterBefore.Bounds != afterAfter.Bounds {
+								t.Fatalf("disclosure changed layout at width %d: hidden=%+v shown=%+v copy=%+v/%+v after=%+v/%+v", width, hidden.Bounds, shown.Bounds, copyBefore.Bounds, copyAfter.Bounds, afterBefore.Bounds, afterAfter.Bounds)
+							}
+							if copyAfter.Bounds.Y != shown.Bounds.Y || copyAfter.Bounds.H != 28 || shown.Bounds.X < 0 || shown.Bounds.X+shown.Bounds.W > float32(width) {
+								t.Fatalf("action did not align to the first line: field=%+v copy=%+v", shown.Bounds, copyAfter.Bounds)
+							}
+						}
+						if err := tt.Click("Hide Field"); err != nil {
+							t.Fatal(err)
+						}
+						tt.Advance(time.Second)
+						closed, _ := tt.AccessByRole(ui.RoleButton, "Show Field")
+						if closed.Bounds != hidden.Bounds {
+							t.Fatal("reconcealment changed the original bounds")
+						}
+					}
+				}
+			}
+		}
 	}
 }
 

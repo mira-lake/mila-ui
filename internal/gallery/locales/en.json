@@ -1020,11 +1020,12 @@
   "spoilerHint": "Click, Enter or Space to reveal; click again or press Escape to conceal.",
   "spoilerUsage": "Usage",
   "spoilerContractTitle": "Visibility and ownership",
-  "spoilerContract": "Text starts concealed. Grain scatters gently; Veil stays quiet. Both settle at rest and honor reduced motion. The host owns each record’s state, copy actions and when to conceal again. Changing the supplied text conceals it automatically.",
+  "spoilerContract": "Both states use the same native text layout, so wrapping and the action columns stay in place. Concealed text is not painted, selected or exposed to assistive technology. The host owns each record’s state and reconcealment policy.",
   "catalog_spoiler_grain_name": "Grain cover",
   "catalog_spoiler_grain_purpose": "Reveal a story detail through a finite scattering of fine grain.",
   "catalog_spoiler_veil_name": "Soft veil",
   "catalog_spoiler_veil_purpose": "Use a quiet tonal cover for everyday hidden values.",
   "catalog_spoiler_account_name": "Concealed subscription account",
-  "catalog_spoiler_account_purpose": "Reveal account and subscription fields independently; offer copy after reveal."
+  "catalog_spoiler_account_purpose": "Reveal account and subscription fields independently; offer copy after reveal.",
+  "spoilerCopySubscription": "Copy subscription link"
 }

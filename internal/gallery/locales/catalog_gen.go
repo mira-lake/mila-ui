@@ -18301,3 +18301,11 @@ func CatalogSpoilerAccountPurpose() string { return In(i18n.Locale()).CatalogSpo
 func (msgs Messages) CatalogSpoilerAccountPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_spoiler_account_purpose", nil)
 }
+
+// SpoilerCopySubscription returns a localized message.
+func SpoilerCopySubscription() string { return In(i18n.Locale()).SpoilerCopySubscription() }
+
+// SpoilerCopySubscription returns a localized message.
+func (msgs Messages) SpoilerCopySubscription() string {
+	return Catalog.Format(msgs.locale, "spoilerCopySubscription", nil)
+}

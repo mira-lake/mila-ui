@@ -40,24 +40,29 @@ func spoilerOptions(index int, language string) spoiler.Options {
 	return o
 }
 
+func renderSpoilerField(c *ui.Context, state *spoiler.State, value, label, copyLabel string) {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
+			c.Key("value")
+			spoiler.Text(c, state, value, spoiler.Options{Label: label, Variant: spoiler.Veil, Width: 320})
+			c.Key("copy")
+			button.CopyButton(c, copyLabel, value, button.CopyButtonOptions{
+				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: !state.Revealed},
+			})
+		})
+	})
+}
+
 func renderSpoiler(c *ui.Context, index int, d *spoilerDemo, preview bool) {
 	language := c.Locale()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
 		if index == 2 {
-			ui.Text(c, spoilerCopy(language, "Account")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				c.Key("account")
-				spoiler.Text(c, &d.Value, spoilerAccount, spoilerOptions(index, language))
-				if d.Value.Revealed {
-					button.CopyButton(c, spoilerCopy(language, "Copy"), spoilerAccount, button.CopyButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-					})
-				}
-			})
+			c.Key("account")
+			renderSpoilerField(c, &d.Value, spoilerAccount, spoilerCopy(language, "Account"), spoilerCopy(language, "Copy"))
 			if !preview {
-				ui.Text(c, spoilerCopy(language, "Subscription")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				c.Key("subscription")
-				spoiler.Text(c, &d.URL, spoilerSubscription, spoiler.Options{Label: spoilerCopy(language, "Subscription"), Variant: spoiler.Veil, Width: 320})
+				renderSpoilerField(c, &d.URL, spoilerSubscription, spoilerCopy(language, "Subscription"), spoilerCopy(language, "CopySubscription"))
 			}
 		} else {
 			c.Key("value")
@@ -89,27 +94,34 @@ spoiler.Text(c, &model.Value, %q, spoiler.Options{
     Label: %q, Variant: spoiler.%s, Width: 320,
 })`, value, o.Label, variant)
 			if index == 2 {
-				forms[index] = fmt.Sprintf(`// model.Value and model.URL are retained spoiler.State fields.
-ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-    ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-    ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-        c.Key("account")
-        spoiler.Text(c, &model.Value, %q, spoiler.Options{
-            Label: %q, Variant: spoiler.Veil, Width: 320,
-        })
-        if model.Value.Revealed {
-            button.CopyButton(c, %q, %q, button.CopyButtonOptions{
-                Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+				var code strings.Builder
+				code.WriteString("// model.Value and model.URL are retained spoiler.State fields.\nui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {\n")
+				fields := []struct{ key, field, value, label, copy string }{
+					{"account", "Value", spoilerAccount, o.Label, spoilerCopy(language, "Copy")},
+					{"subscription", "URL", spoilerSubscription, spoilerCopy(language, "Subscription"), spoilerCopy(language, "CopySubscription")},
+				}
+				for _, field := range fields {
+					fmt.Fprintf(&code, `    c.Key(%q)
+    ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+        ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
+            c.Key("value")
+            spoiler.Text(c, &model.%s, %q, spoiler.Options{
+                Label: %q, Variant: spoiler.Veil, Width: 320,
             })
-        }
+            c.Key("copy")
+            button.CopyButton(c, %q, %q, button.CopyButtonOptions{
+                Style: button.ButtonStyle{
+                    Variant: button.Quiet, Size: button.Small, IconOnly: true,
+                    Disabled: !model.%s.Revealed,
+                },
+            })
+        })
     })
-    ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-    c.Key("subscription")
-    spoiler.Text(c, &model.URL, %q, spoiler.Options{
-        Label: %q, Variant: spoiler.Veil, Width: 320,
-    })
-})`, o.Label, spoilerAccount, o.Label, spoilerCopy(language, "Copy"), spoilerAccount,
-					spoilerCopy(language, "Subscription"), spoilerSubscription, spoilerCopy(language, "Subscription"))
+`, field.key, field.label, field.field, field.value, field.label, field.copy, field.value, field.field)
+				}
+				code.WriteString("})")
+				forms[index] = code.String()
 			}
 		}
 		result[language] = forms

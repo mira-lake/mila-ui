@@ -18,10 +18,7 @@ func paintCover(p *ui.Painter, r ui.Rect, origin ui.Point, amount float32, varia
 	if amount >= 1 {
 		return
 	}
-	cover := ui.Rect{X: r.X + 3, Y: r.Y + 3, W: max(0, r.W-28), H: max(0, r.H-6)}
-	if rtl {
-		cover.X = r.X + 25
-	}
+	cover := r
 	if cover.W <= 0 || cover.H <= 0 {
 		return
 	}
@@ -32,6 +29,9 @@ func paintCover(p *ui.Painter, r ui.Rect, origin ui.Point, amount float32, varia
 			for i := range 3 {
 				w := cover.W * (.62 - float32(i)*.13)
 				x := cover.X + 10 + amount*cover.W*.3
+				if rtl {
+					x = cover.X + cover.W - w + 10 - amount*cover.W*.3
+				}
 				y := cover.Y + cover.H/2 - 5 + float32(i)*4
 				p.Fill(ui.Rect{X: x, Y: y, W: max(0, w-20), H: 1.5}, ink.Alpha(.23*alpha), 1)
 			}
