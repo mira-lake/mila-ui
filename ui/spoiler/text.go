@@ -14,9 +14,9 @@ import (
 type Variant uint8
 
 const (
-	// Grain covers text with quiet, stationary specks which scatter on reveal.
+	// Grain covers text with drifting, twinkling specks cleared by a reveal wave.
 	Grain Variant = iota
-	// Veil covers text with a soft inset surface and short tonal strokes.
+	// Veil covers text with Gaussian-blurred synthetic shapes and a soft sheen.
 	Veil
 )
 
@@ -96,8 +96,13 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	if shown {
 		amount = 1
 	}
-	if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-		amount = b.AnimateTo("spoiler-reveal", amount, ui.Animation{Duration: 320 * time.Millisecond})
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	if !reduced {
+		duration := 300 * time.Millisecond
+		if shown {
+			duration = 880 * time.Millisecond
+		}
+		amount = b.AnimateTo("spoiler-reveal", amount, ui.Animation{Duration: duration, Ease: ui.Linear})
 	}
 	origin := s.origin
 	rtl := c.Direction() == ui.RightToLeft
@@ -108,24 +113,36 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	if shown {
 		glyph = icons.EyeOff()
 	}
+	// Paint-only motion retains values, never the build's Context or elements.
+	epoch := *ui.Local(b, "spoiler-epoch", func() time.Time { return c.Now() })
+	cover := coverStyle{variant: o.Variant, origin: origin, ink: ink, secondary: p.Secondary,
+		rtl: rtl, animate: !reduced && !b.IsDisabled(), epoch: epoch, hovered: b.Hovered()}
 	b.Children(func() {
 		c.Key("value")
 		body := ui.Box(c).FillWidth().MinWidth(0).Shrink(1).Padding(4, 8).
-			Radius(4).Background(p.Secondary.Alpha(.05)).Unselectable()
+			Radius(4).Clip().Unselectable()
 		body.Children(func() {
+			c.Key("text")
 			text := ui.Text(c, value).FillWidth().MinWidth(0).
 				FontSize(theme.FontBody).LineHeight(20.0 / theme.FontBody).TextColor(t.Text).
 				AccessHidden(true).Unselectable()
 			if shown {
-				text.Opacity(amount)
+				focus := ui.EaseOut(min(1, amount*880/450))
+				text.Opacity(focus).Blur(6 * (1 - focus))
 			} else {
 				// Invisible preserves native shaping and wrapping while excluding
 				// glyph painting, input, accessible content and parent selection.
 				text.Invisible()
 			}
+			if o.Variant == Veil && amount < 1 {
+				c.Key("frost")
+				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+					Blur(3.2).AccessHidden(true).Unselectable().
+					Draw(func(painter *ui.Painter, r ui.Rect) { cover.paintFrost(painter, r, amount) })
+			}
 		})
 		body.DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			paintCover(painter, r, origin, amount, o.Variant, ink, rtl)
+			cover.paint(painter, r, amount)
 		})
 		c.Key("visibility")
 		ui.Box(c).Size(28, 28).Shrink(0).Radius(t.Radius).Background(eyeBackground).

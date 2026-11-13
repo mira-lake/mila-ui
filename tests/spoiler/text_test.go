@@ -182,7 +182,8 @@ func TestFiniteRevealAndOriginalRecordIdentity(t *testing.T) {
 			for _, i := range order {
 				c.Key(i)
 				label := []string{"First", "Second"}[i]
-				spoiler.Text(c, &states[i], "Shared value", spoiler.Options{Label: label})
+				// Keep the other record static so pending frames measure this reveal.
+				spoiler.Text(c, &states[i], "Shared value", spoiler.Options{Label: label, ReduceMotion: i == 1})
 			}
 		})
 	}, 320, 160)

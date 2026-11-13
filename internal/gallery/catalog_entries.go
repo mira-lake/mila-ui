@@ -315,7 +315,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("TreeTable-02", "Cascading Selection Tree Table", treeTableCatalogEntry(1)),
 	catalogIdentity("TreeTable-03", "Lazy Loading Tree Table", treeTableCatalogEntry(2)),
 	catalogIdentity("Spoiler-01", "Grain Spoiler Text", spoilerCatalogEntry(0)),
-	catalogIdentity("Spoiler-02", "Soft Veil Spoiler Text", spoilerCatalogEntry(1)),
+	catalogIdentity("Spoiler-02", "Frosted Blur Spoiler Text", spoilerCatalogEntry(1)),
 	catalogIdentity("Spoiler-03", "Concealed Subscription Account", spoilerCatalogEntry(2)),
 	catalogIdentity("SpeechBubble-01", "User Speech Bubble", speechBubbleCatalogEntry(0)),
 	catalogIdentity("SpeechBubble-02", "Speech Bubble Placement", speechBubbleCatalogEntry(1)),
