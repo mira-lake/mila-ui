@@ -12531,3 +12531,259 @@ func CatalogSliderElasticSlimPurpose() string {
 func (msgs Messages) CatalogSliderElasticSlimPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_slider_elastic_slim_purpose", nil)
 }
+
+// NavSegmented returns a localized message.
+func NavSegmented() string { return In(i18n.Locale()).NavSegmented() }
+
+// NavSegmented returns a localized message.
+func (msgs Messages) NavSegmented() string {
+	return Catalog.Format(msgs.locale, "navSegmented", nil)
+}
+
+// SegmentedUsage returns a localized message.
+func SegmentedUsage() string { return In(i18n.Locale()).SegmentedUsage() }
+
+// SegmentedUsage returns a localized message.
+func (msgs Messages) SegmentedUsage() string {
+	return Catalog.Format(msgs.locale, "segmentedUsage", nil)
+}
+
+// SegmentedGroup returns a localized message.
+func SegmentedGroup() string { return In(i18n.Locale()).SegmentedGroup() }
+
+// SegmentedGroup returns a localized message.
+func (msgs Messages) SegmentedGroup() string {
+	return Catalog.Format(msgs.locale, "segmentedGroup", nil)
+}
+
+// SegmentedDay returns a localized message.
+func SegmentedDay() string { return In(i18n.Locale()).SegmentedDay() }
+
+// SegmentedDay returns a localized message.
+func (msgs Messages) SegmentedDay() string {
+	return Catalog.Format(msgs.locale, "segmentedDay", nil)
+}
+
+// SegmentedWeek returns a localized message.
+func SegmentedWeek() string { return In(i18n.Locale()).SegmentedWeek() }
+
+// SegmentedWeek returns a localized message.
+func (msgs Messages) SegmentedWeek() string {
+	return Catalog.Format(msgs.locale, "segmentedWeek", nil)
+}
+
+// SegmentedMonth returns a localized message.
+func SegmentedMonth() string { return In(i18n.Locale()).SegmentedMonth() }
+
+// SegmentedMonth returns a localized message.
+func (msgs Messages) SegmentedMonth() string {
+	return Catalog.Format(msgs.locale, "segmentedMonth", nil)
+}
+
+// SegmentedList returns a localized message.
+func SegmentedList() string { return In(i18n.Locale()).SegmentedList() }
+
+// SegmentedList returns a localized message.
+func (msgs Messages) SegmentedList() string {
+	return Catalog.Format(msgs.locale, "segmentedList", nil)
+}
+
+// SegmentedGrid returns a localized message.
+func SegmentedGrid() string { return In(i18n.Locale()).SegmentedGrid() }
+
+// SegmentedGrid returns a localized message.
+func (msgs Messages) SegmentedGrid() string {
+	return Catalog.Format(msgs.locale, "segmentedGrid", nil)
+}
+
+// SegmentedColumns returns a localized message.
+func SegmentedColumns() string { return In(i18n.Locale()).SegmentedColumns() }
+
+// SegmentedColumns returns a localized message.
+func (msgs Messages) SegmentedColumns() string {
+	return Catalog.Format(msgs.locale, "segmentedColumns", nil)
+}
+
+// SegmentedLong returns a localized message.
+func SegmentedLong() string { return In(i18n.Locale()).SegmentedLong() }
+
+// SegmentedLong returns a localized message.
+func (msgs Messages) SegmentedLong() string {
+	return Catalog.Format(msgs.locale, "segmentedLong", nil)
+}
+
+// SegmentedDisable returns a localized message.
+func SegmentedDisable() string { return In(i18n.Locale()).SegmentedDisable() }
+
+// SegmentedDisable returns a localized message.
+func (msgs Messages) SegmentedDisable() string {
+	return Catalog.Format(msgs.locale, "segmentedDisable", nil)
+}
+
+// SegmentedBlockLast returns a localized message.
+func SegmentedBlockLast() string { return In(i18n.Locale()).SegmentedBlockLast() }
+
+// SegmentedBlockLast returns a localized message.
+func (msgs Messages) SegmentedBlockLast() string {
+	return Catalog.Format(msgs.locale, "segmentedBlockLast", nil)
+}
+
+// SegmentedReduced returns a localized message.
+func SegmentedReduced() string { return In(i18n.Locale()).SegmentedReduced() }
+
+// SegmentedReduced returns a localized message.
+func (msgs Messages) SegmentedReduced() string {
+	return Catalog.Format(msgs.locale, "segmentedReduced", nil)
+}
+
+// SegmentedReverse returns a localized message.
+func SegmentedReverse() string { return In(i18n.Locale()).SegmentedReverse() }
+
+// SegmentedReverse returns a localized message.
+func (msgs Messages) SegmentedReverse() string {
+	return Catalog.Format(msgs.locale, "segmentedReverse", nil)
+}
+
+// SegmentedLongSetting returns a localized message.
+func SegmentedLongSetting() string { return In(i18n.Locale()).SegmentedLongSetting() }
+
+// SegmentedLongSetting returns a localized message.
+func (msgs Messages) SegmentedLongSetting() string {
+	return Catalog.Format(msgs.locale, "segmentedLongSetting", nil)
+}
+
+// SegmentedContractTitle returns a localized message.
+func SegmentedContractTitle() string { return In(i18n.Locale()).SegmentedContractTitle() }
+
+// SegmentedContractTitle returns a localized message.
+func (msgs Messages) SegmentedContractTitle() string {
+	return Catalog.Format(msgs.locale, "segmentedContractTitle", nil)
+}
+
+// SegmentedContract returns a localized message.
+func SegmentedContract() string { return In(i18n.Locale()).SegmentedContract() }
+
+// SegmentedContract returns a localized message.
+func (msgs Messages) SegmentedContract() string {
+	return Catalog.Format(msgs.locale, "segmentedContract", nil)
+}
+
+// SegmentedTitle0 returns a localized message.
+func SegmentedTitle0() string { return In(i18n.Locale()).SegmentedTitle0() }
+
+// SegmentedTitle0 returns a localized message.
+func (msgs Messages) SegmentedTitle0() string {
+	return Catalog.Format(msgs.locale, "segmentedTitle0", nil)
+}
+
+// SegmentedPurpose0 returns a localized message.
+func SegmentedPurpose0() string { return In(i18n.Locale()).SegmentedPurpose0() }
+
+// SegmentedPurpose0 returns a localized message.
+func (msgs Messages) SegmentedPurpose0() string {
+	return Catalog.Format(msgs.locale, "segmentedPurpose0", nil)
+}
+
+// SegmentedTitle1 returns a localized message.
+func SegmentedTitle1() string { return In(i18n.Locale()).SegmentedTitle1() }
+
+// SegmentedTitle1 returns a localized message.
+func (msgs Messages) SegmentedTitle1() string {
+	return Catalog.Format(msgs.locale, "segmentedTitle1", nil)
+}
+
+// SegmentedPurpose1 returns a localized message.
+func SegmentedPurpose1() string { return In(i18n.Locale()).SegmentedPurpose1() }
+
+// SegmentedPurpose1 returns a localized message.
+func (msgs Messages) SegmentedPurpose1() string {
+	return Catalog.Format(msgs.locale, "segmentedPurpose1", nil)
+}
+
+// SegmentedTitle2 returns a localized message.
+func SegmentedTitle2() string { return In(i18n.Locale()).SegmentedTitle2() }
+
+// SegmentedTitle2 returns a localized message.
+func (msgs Messages) SegmentedTitle2() string {
+	return Catalog.Format(msgs.locale, "segmentedTitle2", nil)
+}
+
+// SegmentedPurpose2 returns a localized message.
+func SegmentedPurpose2() string { return In(i18n.Locale()).SegmentedPurpose2() }
+
+// SegmentedPurpose2 returns a localized message.
+func (msgs Messages) SegmentedPurpose2() string {
+	return Catalog.Format(msgs.locale, "segmentedPurpose2", nil)
+}
+
+// SegmentedTitle3 returns a localized message.
+func SegmentedTitle3() string { return In(i18n.Locale()).SegmentedTitle3() }
+
+// SegmentedTitle3 returns a localized message.
+func (msgs Messages) SegmentedTitle3() string {
+	return Catalog.Format(msgs.locale, "segmentedTitle3", nil)
+}
+
+// SegmentedPurpose3 returns a localized message.
+func SegmentedPurpose3() string { return In(i18n.Locale()).SegmentedPurpose3() }
+
+// SegmentedPurpose3 returns a localized message.
+func (msgs Messages) SegmentedPurpose3() string {
+	return Catalog.Format(msgs.locale, "segmentedPurpose3", nil)
+}
+
+// SegmentedTitle4 returns a localized message.
+func SegmentedTitle4() string { return In(i18n.Locale()).SegmentedTitle4() }
+
+// SegmentedTitle4 returns a localized message.
+func (msgs Messages) SegmentedTitle4() string {
+	return Catalog.Format(msgs.locale, "segmentedTitle4", nil)
+}
+
+// SegmentedPurpose4 returns a localized message.
+func SegmentedPurpose4() string { return In(i18n.Locale()).SegmentedPurpose4() }
+
+// SegmentedPurpose4 returns a localized message.
+func (msgs Messages) SegmentedPurpose4() string {
+	return Catalog.Format(msgs.locale, "segmentedPurpose4", nil)
+}
+
+// SegmentedTitle5 returns a localized message.
+func SegmentedTitle5() string { return In(i18n.Locale()).SegmentedTitle5() }
+
+// SegmentedTitle5 returns a localized message.
+func (msgs Messages) SegmentedTitle5() string {
+	return Catalog.Format(msgs.locale, "segmentedTitle5", nil)
+}
+
+// SegmentedPurpose5 returns a localized message.
+func SegmentedPurpose5() string { return In(i18n.Locale()).SegmentedPurpose5() }
+
+// SegmentedPurpose5 returns a localized message.
+func (msgs Messages) SegmentedPurpose5() string {
+	return Catalog.Format(msgs.locale, "segmentedPurpose5", nil)
+}
+
+// SegmentedTitle6 returns a localized message.
+func SegmentedTitle6() string { return In(i18n.Locale()).SegmentedTitle6() }
+
+// SegmentedTitle6 returns a localized message.
+func (msgs Messages) SegmentedTitle6() string {
+	return Catalog.Format(msgs.locale, "segmentedTitle6", nil)
+}
+
+// SegmentedPurpose6 returns a localized message.
+func SegmentedPurpose6() string { return In(i18n.Locale()).SegmentedPurpose6() }
+
+// SegmentedPurpose6 returns a localized message.
+func (msgs Messages) SegmentedPurpose6() string {
+	return Catalog.Format(msgs.locale, "segmentedPurpose6", nil)
+}
+
+// SegmentedRange returns a localized message.
+func SegmentedRange() string { return In(i18n.Locale()).SegmentedRange() }
+
+// SegmentedRange returns a localized message.
+func (msgs Messages) SegmentedRange() string {
+	return Catalog.Format(msgs.locale, "segmentedRange", nil)
+}

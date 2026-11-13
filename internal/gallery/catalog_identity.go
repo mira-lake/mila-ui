@@ -23,6 +23,7 @@ var navigationEnglishNames = map[string]string{
 	"上下文窗口":        "Context Window",
 	"信息面板":         "Expandable Card",
 	"用量条":          "Usage Meter",
+	"分段选择器":        "Segmented",
 	"单选卡片":         "Radio Cards",
 	"外观设置":         "Appearance Settings",
 	"基础控件":         "Foundation",

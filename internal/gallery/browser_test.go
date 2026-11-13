@@ -339,9 +339,7 @@ func TestBrowserSmallPreviewsKeepNativeSelection(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.Mode = "catalog"
-	// Exercise the retained native preview, independently of new search matches.
-	s.Category = pendingGroup
-	s.Query = "分段"
+	s.Query = "Legacy-007"
 	tt := ui.NewTester(s.View, 390, 844)
 	mustClick(t, tt, "详情")
 	if s.Browser.PreviewSegment != 1 || s.Mode != "catalog" {
