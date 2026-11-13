@@ -127,19 +127,7 @@ menu.Popup(func(panel ui.Element) {
     }
 })`
 	case "loading-text", "loading-replace", "loading-icon":
-		icon, square := "", ""
-		if id != "loading-text" {
-			icon = "    Icon: icons.Download(),\n"
-		}
-		if id == "loading-icon" {
-			icon = "    Icon: icons.RefreshCw(),\n"
-			square = "IconOnly: true, "
-		}
-		return `// busy is persistent; start owns the real job and its eventual outcome.
-c.Key("submit")
-button.LoadingButton(c, "提交", button.ButtonOptions{
-` + icon + `    Style: button.ButtonStyle{Variant: button.Primary, ` + square + `Busy: busy, ReduceMotion: reduced},
-}).AlignSelf(ui.Start).OnClick(start)`
+		return loadingButtonCode(id, &buttonExample{}, "zh-Hans")
 	case "motion":
 		return `// angle is persistent; only an explicit action changes its target.
 c.Key("rotate-icon")

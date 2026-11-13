@@ -38,7 +38,7 @@ func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
 			action.OnClick(func() { d.Last, d.LastArgs = "buttonFamilyPreview09", nil })
 			s.buttonMenu(c, menu, d)
 		case "button-loading":
-			button.LoadingButton(c, galleryText(c.Locale(), "buttonFamilyPreview10"), button.ButtonOptions{Style: button.ButtonStyle{Busy: true, Variant: button.Primary}, Icon: icons.Download()})
+			renderLoadingButton(c, d, icons.Download(), false)
 		case "button-motion":
 			button.Button(c, galleryText(c.Locale(), "buttonFamilyPreview11"), button.ButtonOptions{Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
 		}

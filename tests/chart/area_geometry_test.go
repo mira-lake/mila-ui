@@ -1,9 +1,14 @@
 package chart_test
 
 import (
-	"github.com/mira-lake/mila-ui/ui/chart"
+	"bytes"
+	"fmt"
 	"math"
+	"reflect"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/chart"
 )
 
 func areaTestData() chart.AreaChartSnapshot {
@@ -24,21 +29,67 @@ func TestAreaChartCompositionAndMissingDenominator(t *testing.T) {
 	if g.Complete[2] || !math.IsNaN(g.High[1][2]) {
 		t.Fatal("missing component became zero")
 	}
-	if s.Geometry(chart.AreaNormalized) != g {
-		t.Fatal("unchanged geometry was recomputed")
-	}
 	s.Inspect("a")
-	if s.Geometry(chart.AreaNormalized) != g {
-		t.Fatal("inspection invalidated data derivation")
+	if !s.HasCachedGeometry() || s.Geometry(chart.AreaNormalized).High[0][0] != .25 {
+		t.Fatal("inspection lost the geometry or changed its composition")
 	}
 	s.SetSeriesVisible("a", false)
 	hidden := s.Geometry(chart.AreaNormalized)
-	if hidden == g || hidden.High[1][0] != 1 || !hidden.Complete[2] || hidden.High[1][2] != 1 || hidden.Total[2] != 5 {
+	if hidden.High[1][0] != 1 || !hidden.Complete[2] || hidden.High[1][2] != 1 || hidden.Total[2] != 5 {
 		t.Fatal("hidden component remained in denominator or coverage")
 	}
 	s.SetSeriesVisible("a", true)
 	if s.Geometry(chart.AreaNormalized).Complete[2] {
 		t.Fatal("restoring missing series invented coverage")
+	}
+}
+
+func TestAreaGeometrySnapshotsCannotMutateChart(t *testing.T) {
+	for _, mode := range []chart.AreaChartMode{chart.AreaOverlay, chart.AreaStacked, chart.AreaNormalized} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			data := chart.AreaChartSnapshot{
+				Points: []chart.AreaChartPoint{{ID: "p", X: 0}, {ID: "q", X: 1}},
+				Series: []chart.AreaChartSeries{{ID: "a", Values: []float64{1, 2}}, {ID: "b", Values: []float64{3, 4}}},
+			}
+			var state, control chart.AreaChartState
+			for _, s := range []*chart.AreaChartState{&state, &control} {
+				if err := s.Replace(data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				chart.AreaChart(c, &state, chart.AreaChartOptions{
+					LineChartOptions: chart.LineChartOptions{Label: "Usage", ReduceMotion: true}, Mode: mode,
+				})
+			}, 640, 450)
+			before := tt.Image()
+			g := state.Geometry(mode)
+			g.Valid = false
+			for i := range g.Total {
+				g.Total[i], g.Complete[i] = 999, false
+			}
+			for k := range g.Low {
+				for i := range g.Low[k] {
+					g.Low[k][i], g.High[k][i] = 999, 999
+				}
+				g.Low[k], g.High[k] = nil, nil
+			}
+			if !reflect.DeepEqual(state.Geometry(mode), control.Geometry(mode)) {
+				t.Fatal("snapshot mutation changed cached geometry")
+			}
+			tt.Frame()
+			if !bytes.Equal(before.Pix, tt.Image().Pix) {
+				t.Fatal("snapshot mutation changed the rendered chart")
+			}
+			for _, next := range []chart.AreaChartMode{chart.AreaOverlay, chart.AreaStacked, chart.AreaNormalized} {
+				if !reflect.DeepEqual(state.Geometry(next), control.Geometry(next)) {
+					t.Fatalf("snapshot mutation changed source data used by mode %d", next)
+				}
+			}
+			if !reflect.DeepEqual(data.Series[0].Values, []float64{1, 2}) || !reflect.DeepEqual(data.Series[1].Values, []float64{3, 4}) {
+				t.Fatal("snapshot mutation changed caller input")
+			}
+		})
 	}
 }
 func TestAreaChartPositiveAndNegativeStacks(t *testing.T) {

@@ -1,0 +1,156 @@
+package speechbubble_test
+
+import (
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestBubblePlacementAndContentWidth(t *testing.T) {
+	for _, align := range []speechbubble.Alignment{speechbubble.End, speechbubble.Start, speechbubble.Center} {
+		t.Run(fmt.Sprint(align), func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(20).Children(func() {
+					speechbubble.Bubble(c, speechbubble.Options{Text: "A short message", Metadata: "Turn 73", Alignment: align})
+				})
+			}, 800, 400)
+			text, ok := tt.Find("A short message")
+			if !ok || text.W >= 300 {
+				t.Fatalf("short body should fit its content: %+v", text)
+			}
+			left, right := text.X-17, text.X+text.W+17
+			switch align {
+			case speechbubble.End:
+				if math.Abs(float64(right-780)) > 1 {
+					t.Fatalf("trailing edge = %v, want 780", right)
+				}
+			case speechbubble.Start:
+				if math.Abs(float64(left-20)) > 1 {
+					t.Fatalf("leading edge = %v, want 20", left)
+				}
+			case speechbubble.Center:
+				if math.Abs(float64((left+right)/2-400)) > 1 {
+					t.Fatalf("center = %v, want 400", (left+right)/2)
+				}
+			}
+		})
+	}
+}
+
+func TestBubbleLongTextFooterAndNarrowWidths(t *testing.T) {
+	body := strings.Repeat("中文与 English words 123 are readable. ", 12) + "\n\n/workspace/" + strings.Repeat("resource", 22) + ".json"
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{240, 360, 1000} {
+			t.Run(fmt.Sprintf("%v/%d", dark, width), func(t *testing.T) {
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(dark))
+					ui.Column(c).Fill().Padding(16).Children(func() {
+						speechbubble.Bubble(c, speechbubble.Options{Text: body, Metadata: "Turn 73", Actions: func() {
+							button.CopyButton(c, "Copy message", body, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+						}})
+					})
+				}, width, 1600)
+				text, found := tt.Find(body)
+				meta, _ := tt.Find("Turn 73")
+				action, ok := tt.Find("Copy message")
+				for _, r := range []ui.Rect{text, meta, action} {
+					if r.W <= 0 || r.X < 16 || r.X+r.W > float32(width-16)+1 {
+						t.Fatalf("content escaped %d DIP host: %+v", width, r)
+					}
+				}
+				if !found || !ok || text.W > 606 || meta.Y < text.Y+text.H || action.Y < text.Y+text.H {
+					t.Fatalf("body/footer geometry: text=%+v meta=%+v action=%+v", text, meta, action)
+				}
+				if err := tt.Click("Copy message"); err != nil {
+					t.Fatal(err)
+				}
+				if tt.Clipboard() != body {
+					t.Fatalf("copy changed the original body: %q", tt.Clipboard())
+				}
+			})
+		}
+	}
+}
+
+func TestBubbleNativeSelectionAndCustomContent(t *testing.T) {
+	clicks := 0
+	text := "Original body"
+	custom := false
+	var action ui.Handle
+	var focused bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			c.Key("message")
+			o := speechbubble.Options{Text: text, Metadata: "Turn 73", Actions: func() {
+				ui.Button(c, "Inspect message").Bind(&action).OnClick(func() { clicks++ })
+			}}
+			if custom {
+				o.Content = func() { ui.Text(c, "Custom body"); ui.Button(c, "Body action").OnClick(func() { clicks++ }) }
+			}
+			speechbubble.Bubble(c, o)
+		})
+		focused = action.Focused(c)
+	}, 500, 400)
+	r, _ := tt.Find(text)
+	for range 3 {
+		tt.ClickAt(r.X+10, r.Y+r.H/2)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != text {
+		t.Fatalf("body selection included footer or lost text: %q", tt.Clipboard())
+	}
+	if err := tt.Click("Inspect message"); err != nil {
+		t.Fatal(err)
+	}
+	text = "Updated body"
+	tt.Frame()
+	if !tt.HasText(text) || clicks != 1 || !focused {
+		t.Fatal("body update lost footer focus or repeated an action")
+	}
+	custom = true
+	tt.Frame()
+	if tt.HasText(text) || !tt.HasText("Custom body") || !focused {
+		t.Fatal("custom body failed to replace text or changed action identity")
+	}
+	tt.Key(0, ui.KeySpace)
+	if clicks != 2 {
+		t.Fatal("footer action did not retain keyboard activation")
+	}
+	if err := tt.Click("Body action"); err != nil {
+		t.Fatal(err)
+	}
+	if clicks != 3 {
+		t.Fatal("custom body action did not activate")
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("static message continues requesting frames")
+	}
+}
+
+func TestBubbleWidthDefaultsAndFooterWrap(t *testing.T) {
+	for _, cap := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1)), 180} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(16).Children(func() {
+				speechbubble.Bubble(c, speechbubble.Options{Text: "Hi", MaxWidth: cap, Metadata: strings.Repeat("Supporting metadata ", 8), Actions: func() {
+					ui.Button(c, "Inspect")
+					ui.Button(c, "Details")
+				}})
+			})
+		}, 240, 700)
+		for _, label := range []string{"Hi", "Inspect", "Details"} {
+			r, ok := tt.Find(label)
+			if !ok || r.X < 16 || r.X+r.W > 224 {
+				t.Fatalf("invalid cap %v caused footer overflow: %q %+v", cap, label, r)
+			}
+		}
+	}
+}

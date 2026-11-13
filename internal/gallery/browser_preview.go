@@ -175,6 +175,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderDescriptions(c, index)
 		return
 	}
+	if index := speechBubbleIndex(e.ID); index >= 0 {
+		renderSpeechBubble(c, index, true)
+		return
+	}
 	if index := pieChartIndex(e.ID); index >= 0 {
 		renderPieChart(c, index, &s.PieCharts.Previews[index], true)
 		return
