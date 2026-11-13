@@ -322,4 +322,11 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Segmented-05", "Segmented Sizes", segmentedCatalogEntry(4)),
 	catalogIdentity("Segmented-06", "Round Segmented", segmentedCatalogEntry(5)),
 	catalogIdentity("Segmented-07", "Vertical Segmented", segmentedCatalogEntry(6)),
+	catalogIdentity("Resizable-01", "Horizontal Split", resizableCatalogEntry(0)),
+	catalogIdentity("Resizable-02", "Vertical Split", resizableCatalogEntry(1)),
+	catalogIdentity("Resizable-03", "Proportional Split", resizableCatalogEntry(2)),
+	catalogIdentity("Resizable-04", "Three Pane Split", resizableCatalogEntry(3)),
+	catalogIdentity("Resizable-05", "Nested Split", resizableCatalogEntry(4)),
+	catalogIdentity("Resizable-06", "Retained Collapsible Split", resizableCatalogEntry(5)),
+	catalogIdentity("MilaCode-03", "Mila Code 03 Default Layout", codeLayoutCatalogEntry()),
 }

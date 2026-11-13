@@ -41,6 +41,7 @@ var navigationMessageKeys = map[string]string{
 	"信息面板":         "navExpandableCard",
 	"用量条":          "navUsageMeter",
 	"分段选择器":        "navSegmented",
+	"可调分栏":         "navResizable",
 	"单选卡片":         "navRadioCards",
 	"外观设置":         "navAppearanceCards",
 	"基础控件":         "navFoundation",

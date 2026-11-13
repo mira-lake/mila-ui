@@ -824,6 +824,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ChartNoAxesCombined()
 	case "分段选择器":
 		return icons.PanelsTopLeft()
+	case "可调分栏":
+		return icons.Columns2()
 	case "单选卡片":
 		return icons.CircleDot()
 	case "外观设置":
