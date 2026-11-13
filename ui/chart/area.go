@@ -2,11 +2,13 @@ package chart
 
 import (
 	"fmt"
+	"math"
+	"slices"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"math"
-	"strings"
 )
 
 // AreaChartState retains caller-owned state for chart across frames.
@@ -55,7 +57,6 @@ type areaChartGeometry struct {
 	total                []float64
 	complete             []bool
 	valid                bool
-	pub                  *AreaGeometry
 }
 
 func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
@@ -195,7 +196,8 @@ func areaReading(c *ui.Context, s *LineChartState, g *areaChartGeometry, i int, 
 	return b.String()
 }
 
-// AreaGeometry exposes computed stacked or normalized series bounds for inspection and testing.
+// AreaGeometry is a detached snapshot of computed series bounds for inspection
+// and testing. Its slices, including each Low and High row, belong to the caller.
 type AreaGeometry struct {
 	Valid    bool
 	Complete []bool
@@ -204,16 +206,19 @@ type AreaGeometry struct {
 	High     [][]float64
 }
 
-// Geometry computes or returns cached stacked or normalized geometry for mode.
+// Geometry returns a detached snapshot for mode, reusing the internal geometry
+// cache. Mutating the result does not change chart data, rendering or later calls.
 func (s *LineChartState) Geometry(mode AreaChartMode) *AreaGeometry {
 	g := s.areaGeometry(mode)
-	if g == nil {
-		return nil
+	snapshot := &AreaGeometry{
+		Valid: g.valid, Complete: slices.Clone(g.complete), Total: slices.Clone(g.total),
+		Low: make([][]float64, len(g.low)), High: make([][]float64, len(g.high)),
 	}
-	if g.pub == nil {
-		g.pub = &AreaGeometry{Valid: g.valid, Complete: g.complete, Total: g.total, Low: g.low, High: g.high}
+	for k := range g.low {
+		snapshot.Low[k] = slices.Clone(g.low[k])
+		snapshot.High[k] = slices.Clone(g.high[k])
 	}
-	return g.pub
+	return snapshot
 }
 
 // HasCachedGeometry reports whether cached area geometry is currently retained.
