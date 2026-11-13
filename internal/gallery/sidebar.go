@@ -104,14 +104,14 @@ func newSidebarForm(index int) sidebarForm {
 		d.Scope = sidebar.ScopeAll
 		d.Projects = newAgentSessionProjects()
 	case 8:
-		d.WithIcons = false
+		d.WithIcons = true
 		d.Nodes = []sidebar.SidebarNode{
-			{ID: "overview"},
-			{ID: "components", Expanded: true, Children: []sidebar.SidebarNode{
-				{ID: "buttons"}, {ID: "fields"},
+			{ID: "overview", Icon: icons.LayoutDashboard()},
+			{ID: "components", Icon: icons.Boxes(), Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "buttons", Icon: icons.MousePointer()}, {ID: "fields", Icon: icons.TextCursorInput()},
 			}},
-			{ID: "resources", Children: []sidebar.SidebarNode{
-				{ID: "files"}, {ID: "archive", Disabled: true},
+			{ID: "resources", Icon: icons.Folder(), Children: []sidebar.SidebarNode{
+				{ID: "files", Icon: icons.FileText()}, {ID: "archive", Icon: icons.Archive(), Disabled: true},
 			}},
 		}
 	default:
@@ -225,6 +225,12 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "TextCursorInput"
 	case "resources", "project-workbench", "project-runtime", "project-empty":
 		return "Folder"
+	case "buttons":
+		return "MousePointer"
+	case "fields":
+		return "TextCursorInput"
+	case "archive":
+		return "Archive"
 	default:
 		if strings.HasPrefix(id, "session-") {
 			return "Bot"
@@ -285,7 +291,7 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	case 7:
 		return 700
 	case 8:
-		return 340
+		return 420
 	default:
 		return 360
 	}
@@ -347,9 +353,16 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	}
 	height := sidebarFormHeight(index, compact)
 	c.Key("sidebar")
-	pane := sidebar.Sidebar(c, d.Nodes, o).Width(320).MaxWidthPercent(100).Height(height)
+	paneWidth := float32(320)
+	if index == 8 {
+		paneWidth = 352
+	}
+	pane := sidebar.Sidebar(c, d.Nodes, o).Width(paneWidth).MaxWidthPercent(100).Height(height)
 	if !compact {
 		pane.Background(c.Theme().Background).Radius(theme.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
+		if index == 8 {
+			pane.Radius(16).BorderWidth(0)
+		}
 	}
 }
 
@@ -412,7 +425,11 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			b.WriteString(", SelectOnFocus: true")
 		}
 		b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
-		fmt.Fprintf(&b, "}).Width(320).MaxWidthPercent(100).Height(%d)\n", int(sidebarFormHeight(index, false)))
+		width := 320
+		if index == 8 {
+			width = 352
+		}
+		fmt.Fprintf(&b, "}).Width(%d).MaxWidthPercent(100).Height(%d)\n", width, int(sidebarFormHeight(index, false)))
 		return b.String()
 	})
 }

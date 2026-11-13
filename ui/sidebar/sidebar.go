@@ -54,7 +54,7 @@ type SidebarNode struct {
 // UI only; Trailing can attach Menu or ActionMenu to the current-build row,
 // keyed to its original ID.
 type SidebarOptions struct {
-	// TreeGuides draws parent/child connectors with uniform 20-DIP indentation.
+	// TreeGuides draws parent/child connectors with 28-DIP indentation and a separate guide gutter.
 	// It changes presentation only; selection never forces a branch open.
 	TreeGuides          bool
 	Label, SelectedID   string
@@ -103,6 +103,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 	pad := o.ContentPadding
 	if pad == ([4]float32{}) {
 		pad = [4]float32{theme.SpaceControl, theme.SpaceControl, theme.SpaceControl, theme.SpaceControl}
+		if o.TreeGuides {
+			pad = [4]float32{20, 16, 20, 16}
+		}
 	}
 
 	var pendingSelect string
@@ -129,7 +132,11 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 			focusVisible, focusedLeaf, focusedDisabled := false, false, false
 			rowCount := 0
 
-			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+			rowGap := float32(theme.SpaceMicro)
+			if o.TreeGuides {
+				rowGap = 6
+			}
+			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(rowGap).Children(func() {
 				var build func([]SidebarNode, int, float32, bool, []bool)
 				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, ancestors []bool) {
 					siblingHasLeafIcon := false
@@ -192,8 +199,12 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 						}
 						if o.TreeGuides {
+							styleConnectedRow(c, row, depth, selected)
+							if depth == 0 && above && !topSection {
+								row.Margin(8, 0, 0, 0)
+							}
 							expanded := branch && len(n.Children) > 0 && (n.Fixed || *open)
-							drawTreeGuides(c, row, path, selected || activeBranch, expanded, theme.SpaceMicro, p.Secondary.Alpha(.3), p.Brand.Alpha(.7))
+							drawTreeGuides(c, row, path, selected || activeBranch, expanded, treeGuideStyle{inset: 24.5, step: connectedIndent, elbow: 6, gap: rowGap, stem: 14, stroke: p.Secondary.Alpha(.16), active: p.Secondary.Alpha(.22)})
 						}
 
 						iconSummary := ""
@@ -300,13 +311,16 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								} else {
 									ui.Icon(c, n.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
 								}
-							} else if !branch && siblingHasLeafIcon {
+							} else if o.TreeGuides || (!branch && siblingHasLeafIcon) {
 								ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 							}
 
 							fontSize := float32(theme.FontBody)
 							fontWeight := 400
 							textColor := t.TextMuted
+							if o.TreeGuides {
+								textColor = p.Secondary
+							}
 							switch {
 							case topSection:
 								fontSize = 15
@@ -398,14 +412,14 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							step = theme.IconDefault + 12
 						}
 						if o.TreeGuides {
-							step = 20
+							step = connectedIndent
 						}
 						childIndent := indent + step
 						if collapsible {
-							part.Group(func() { build(n.Children, depth+1, childIndent, rowDisabled, path) }).Gap(theme.SpaceMicro).Disabled(n.Disabled)
+							part.Group(func() { build(n.Children, depth+1, childIndent, rowDisabled, path) }).Gap(rowGap).Disabled(n.Disabled)
 						} else if branch && n.Fixed && len(n.Children) > 0 {
 							c.Key(n.ID + ":fixed")
-							ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceMicro).Disabled(n.Disabled).Children(func() {
+							ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(rowGap).Disabled(n.Disabled).Children(func() {
 								build(n.Children, depth+1, childIndent, rowDisabled, path)
 							})
 						}

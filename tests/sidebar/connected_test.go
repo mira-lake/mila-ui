@@ -35,11 +35,11 @@ func TestConnectedSidebarGuideGeometryAndFolding(t *testing.T) {
 					if root.Level != 1 || task.Level != 3 || task.Bounds.X != root.Bounds.X || task.Bounds.W != root.Bounds.W {
 						t.Fatal("connectors changed native levels or full-width hit targets")
 					}
-					x := int(review.Bounds.X + 10)
-					innerX := x + 20
+					x := int(review.Bounds.X + 24)
+					innerX := x + 28
 					if rtl {
-						x = int(review.Bounds.X + review.Bounds.W - 11)
-						innerX = x - 20
+						x = int(review.Bounds.X + review.Bounds.W - 25)
+						innerX = x - 28
 					}
 					top, bottom := int(review.Bounds.Y+3), int(review.Bounds.Y+review.Bounds.H-3)
 					taskBottom := int(task.Bounds.Y + task.Bounds.H - 3)
@@ -55,13 +55,11 @@ func TestConnectedSidebarGuideGeometryAndFolding(t *testing.T) {
 							t.Fatalf("write evidence: %v / %v", err, closeErr)
 						}
 					}
-					guides = false
-					tt.Frame()
-					without := tt.Image()
-					if with.RGBAAt(x, top) == without.RGBAAt(x, top) || with.RGBAAt(x, bottom) != without.RGBAAt(x, bottom) {
+					background := with.RGBAAt(int(review.Bounds.X+2), bottom)
+					if with.RGBAAt(x, top) == background || with.RGBAAt(x, bottom) != background {
 						t.Fatal("last-child rail is missing or continues below its elbow")
 					}
-					if with.RGBAAt(x, taskBottom) == without.RGBAAt(x, taskBottom) || with.RGBAAt(innerX, taskBottom) != without.RGBAAt(innerX, taskBottom) {
+					if with.RGBAAt(x, taskBottom) == background || with.RGBAAt(innerX, taskBottom) != background {
 						t.Fatal("ancestor rail does not continue independently of the nested last-child rail")
 					}
 					guides = true
