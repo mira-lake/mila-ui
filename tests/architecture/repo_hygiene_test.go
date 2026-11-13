@@ -344,6 +344,9 @@ func TestOpenSourceSanitizationAndDocLinks(t *testing.T) {
 		regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`),
 	}
 	retiredPatterns := []*regexp.Regexp{
+		regexp.MustCompile(`Mila v0\.2|integration-integration`),
+		regexp.MustCompile(`(?i)\bmira (?:你|can you|do you)`),
+		regexp.MustCompile(`Mira\s*·|助手`),
 		regexp.MustCompile(`MilaCodeLayout`),
 		regexp.MustCompile(`mila_code_layout`),
 		regexp.MustCompile(`ObjectMenu`),
