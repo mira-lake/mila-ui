@@ -113,6 +113,8 @@ type State struct {
 	CodeEditors              codeEditorFamily
 	DiffViewers              diffViewerFamily
 	MarkdownReaders          markdownReaderFamily
+	Heatmaps                 heatmapFamily
+	Terrains                 terrainFamily
 	Badges                   badgeFamily
 	Gauges                   gaugeFamily
 	NoticeFamily             notificationFamily

@@ -4944,5 +4944,168 @@
   "gaugeReduced": "减少动效",
   "gaugeUnknown": "暂无读数",
   "gaugeContractTitle": "用量与动效边界",
-  "gaugeContract": "Gauge 表示已知范围内的单个测量值。数值由宿主提供，动效只负责展示；它不会执行任务、估算上下文或触发压缩。完整圆环从顶部顺时针填充，圆环、数字及阈值状态同步过渡，停稳后不持续刷新。系统或示例启用减少动效时直接显示当前读数。0% 是有效读数，未知值另行显示。"
+  "gaugeContract": "Gauge 表示已知范围内的单个测量值。数值由宿主提供，动效只负责展示；它不会执行任务、估算上下文或触发压缩。完整圆环从顶部顺时针填充，圆环、数字及阈值状态同步过渡，停稳后不持续刷新。系统或示例启用减少动效时直接显示当前读数。0% 是有效读数，未知值另行显示。",
+  "navigation_activity_heatmap": "活动热力图",
+  "heatmapChartLabel": "每日活动热力图",
+  "heatmapActivities": "次活动",
+  "heatmapActiveDays": "活跃天数",
+  "heatmapStreak": "最长连续天数",
+  "heatmapPeak": "单日峰值",
+  "heatmapUsage": "交互与用法",
+  "heatmapReduceMotion": "减少动画",
+  "heatmapBlue": "蓝色",
+  "heatmapClay": "陶土色",
+  "heatmapViolet": "紫色",
+  "heatmapLoaded": "已加载",
+  "heatmapLoading": "加载中",
+  "heatmapError": "读取失败",
+  "heatmapEmpty": "全年零活动",
+  "heatmapFailed": "暂时无法读取，保留上次数据。",
+  "heatmapSelected": "查看日期：",
+  "heatmapContractTitle": "数据与交互",
+  "heatmapContract": "每格是一天，颜色表示数量区间。上下键移动一天，左右键移动一周，Home / End 到首尾，Enter / Space 查看当天，Esc 隐藏提示。图例仅突出相应色阶，不过滤或修改数据。示例为合成数据；真实活动、时区汇总及每日详情由宿主提供。",
+  "catalog_heatmap_year_name": "年度活动",
+  "catalog_heatmap_year_purpose": "逐日查看一年活动；切换年份体验扫色与总量过渡。",
+  "catalog_heatmap_tokens_name": "年度 token",
+  "catalog_heatmap_tokens_purpose": "模拟一年的 token 用量，查看活跃天数、最长连续与单日峰值。",
+  "catalog_heatmap_levels_name": "色阶高亮",
+  "catalog_heatmap_levels_purpose": "点图例突出相应强度；固定分档并以周一开周。",
+  "catalog_heatmap_colors_name": "自定义配色",
+  "catalog_heatmap_colors_purpose": "为不同指标选择蓝色、陶土色或紫色，保持同一色阶语义。",
+  "catalog_heatmap_quarter_name": "季度活动",
+  "catalog_heatmap_quarter_purpose": "用三个月查看近期节奏；相同底层支持 1–366 天。",
+  "catalog_heatmap_states_name": "数据状态",
+  "catalog_heatmap_states_purpose": "切换加载、失败与零活动；旧数据保留，状态明确呈现。",
+  "navigation_activity_terrain": "活动地形",
+  "@navigation_activity_terrain": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainHeading": "一周的活动地形",
+  "@terrainHeading": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainPeriod": "2026 年 9 月 14–20 日 · 合成小时数据",
+  "@terrainPeriod": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainChartLabel": "每周活动地形图",
+  "@terrainChartLabel": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainSessions": "会话",
+  "@terrainSessions": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDeploys": "部署",
+  "@terrainDeploys": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainErrors": "错误",
+  "@terrainErrors": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainMetric": "活动指标",
+  "@terrainMetric": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainUsage": "交互示例",
+  "@terrainUsage": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainReduceMotion": "减少动态效果",
+  "@terrainReduceMotion": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainLoaded": "已读取",
+  "@terrainLoaded": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainLoading": "读取中",
+  "@terrainLoading": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainError": "读取失败",
+  "@terrainError": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainZero": "全部为零",
+  "@terrainZero": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainFailed": "小时数据读取失败，保留上次快照",
+  "@terrainFailed": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainSelected": "已选小时：",
+  "@terrainSelected": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainContractTitle": "数据与交互约定",
+  "@terrainContractTitle": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainContract": "柱高和颜色表示同一个小时量。拖动改变视角，点选和键盘聚焦只表达查看意图；峰值按钮可聚焦或返回。缺测格带斜线，已知零值保持低矮；加载和失败保留上次快照并暂停交互。本例为合成数据，未连接真实统计服务。",
+  "@terrainContract": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay0": "周一",
+  "@terrainDay0": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay1": "周二",
+  "@terrainDay1": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay2": "周三",
+  "@terrainDay2": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay3": "周四",
+  "@terrainDay3": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay4": "周五",
+  "@terrainDay4": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay5": "周六",
+  "@terrainDay5": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "terrainDay6": "周日",
+  "@terrainDay6": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_week_name": "每周活动地形",
+  "@catalog_terrain_week_name": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_week_purpose": "在同一周的小时柱阵间切换指标，拖动旋转并点选聚焦。",
+  "@catalog_terrain_week_purpose": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_tokens_name": "每周 Token 地形",
+  "@catalog_terrain_tokens_name": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_tokens_purpose": "观察合成 Token 的工作时段峰值与一周分布。",
+  "@catalog_terrain_tokens_purpose": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_top_name": "俯视热力地形",
+  "@catalog_terrain_top_name": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_top_purpose": "沿同一套几何连续切换透视柱阵与俯视热力图。",
+  "@catalog_terrain_top_purpose": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_states_name": "缺测与读取状态",
+  "@catalog_terrain_states_name": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  },
+  "catalog_terrain_states_purpose": "区分缺测、已知零值、读取中和失败，保留原小时归属。",
+  "@catalog_terrain_states_purpose": {
+    "description": "Activity Terrain gallery navigation, example or copy."
+  }
 }

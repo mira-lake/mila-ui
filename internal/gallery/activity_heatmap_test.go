@@ -1,0 +1,142 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestActivityHeatmapGalleryRoutesAndBounds(t *testing.T) {
+	for index, id := range heatmapIDs {
+		code := fmt.Sprintf("ActivityHeatmap-%02d", index+1)
+		entry, ok := LookupCatalogCode(code)
+		if !ok || entry.ID != id || entry.NavigationModule != "活动热力图" {
+			t.Fatalf("wrong registration: %+v", entry)
+		}
+		for _, width := range []int{390, 1280} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly, s.Dark = true, dark
+					s.RestoreBrowserLocation("#components/" + code)
+					tt := ui.NewTester(s.View, width, 900)
+					tt.Advance(time.Second)
+					if !tt.HasText(code) {
+						t.Fatal("missing identity")
+					}
+					area, ok := tt.AccessByRole(ui.RoleGroup, heatmapCopy("zh-Hans", "ChartLabel"))
+					if !ok || area.Bounds.W < 100 || area.Bounds.X < 0 || area.Bounds.X+area.Bounds.W > float32(width)+1 {
+						t.Fatalf("chart outside viewport: %+v", area)
+					}
+					if dir := os.Getenv("MILA_HEATMAP_EVIDENCE"); dir != "" {
+						if err := os.MkdirAll(dir, 0755); err != nil {
+							t.Fatal(err)
+						}
+						f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%d-dark-%t.png", code, width, dark)))
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = png.Encode(f, tt.Image())
+						f.Close()
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+func TestActivityHeatmapGalleryLeapYearAndSource(t *testing.T) {
+	var family heatmapFamily
+	detail := family.form(1)
+	tt := ui.NewTester(func(c *ui.Context) { renderHeatmap(c, 1, detail) }, 850, 360)
+	if err := tt.Click("2024"); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Year != 2024 || detail.Chart.Summary().Total == 0 {
+		t.Fatal("year escaped its owner")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "2024-02-29 · 0 tokens"); !ok {
+		t.Fatal("leap day missing")
+	}
+	a := detail.source(1, "zh-Hans")
+	detail.Reduced = true
+	b := detail.source(1, "zh-Hans")
+	if a == b {
+		t.Fatal("source omitted reduced-motion setting")
+	}
+}
+
+// Export only actual native components; ordinary tests validate the embedded
+// thumbnails without rewriting them. Module/detail stages remain interactive.
+func TestActivityHeatmapStaticCatalogImages(t *testing.T) {
+	export := os.Getenv("MILA_HEATMAP_PREVIEW_EXPORT")
+	for index := range heatmapIDs {
+		for _, dark := range []bool{false, true} {
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			name := fmt.Sprintf("%s-%02d.png", mode, 378+index)
+			if export != "" {
+				d := &heatmapDemo{Year: 2025, Reduced: true}
+				theme := mila.Theme(dark)
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme)
+					ui.Column(c).Fill().Padding(16).Background(browserStageColor(dark)).Children(func() { renderHeatmap(c, index, d) })
+				}, 820, 320)
+				if err := os.MkdirAll(export, 0755); err != nil {
+					t.Fatal(err)
+				}
+				f, err := os.Create(filepath.Join(export, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = png.Encode(f, tt.Image())
+				f.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				file, err := browserPreviewFiles.Open("preview-assets/" + name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				config, err := png.DecodeConfig(file)
+				file.Close()
+				if err != nil || config.Width != 820 || config.Height != 320 {
+					t.Fatalf("invalid native thumbnail %s: %+v %v", name, config, err)
+				}
+			}
+			if catalogEntry(378 + index).LivePreview {
+				t.Fatal("global catalog builds a full calendar")
+			}
+		}
+	}
+}
+
+func TestActivityHeatmapCatalogDoesNotMaterializeAnnualModels(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components")
+	tt := ui.NewTester(s.View, 1280, 900)
+	for _, d := range s.Heatmaps.Forms {
+		if d != nil {
+			t.Fatal("catalog constructed an annual calendar")
+		}
+	}
+	s.RestoreBrowserLocation("#components/ActivityHeatmap-02")
+	tt.Frame()
+	if s.Heatmaps.Forms[1] == nil || s.Heatmaps.Forms[1].Chart.Summary().Total == 0 {
+		t.Fatal("detail failed to construct its original calendar")
+	}
+}

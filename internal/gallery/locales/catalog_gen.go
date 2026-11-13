@@ -13227,3 +13227,515 @@ func GaugeContract() string { return In(i18n.Locale()).GaugeContract() }
 func (msgs Messages) GaugeContract() string {
 	return Catalog.Format(msgs.locale, "gaugeContract", nil)
 }
+
+// NavigationActivityHeatmap returns a localized message.
+func NavigationActivityHeatmap() string { return In(i18n.Locale()).NavigationActivityHeatmap() }
+
+// NavigationActivityHeatmap returns a localized message.
+func (msgs Messages) NavigationActivityHeatmap() string {
+	return Catalog.Format(msgs.locale, "navigation_activity_heatmap", nil)
+}
+
+// HeatmapChartLabel returns a localized message.
+func HeatmapChartLabel() string { return In(i18n.Locale()).HeatmapChartLabel() }
+
+// HeatmapChartLabel returns a localized message.
+func (msgs Messages) HeatmapChartLabel() string {
+	return Catalog.Format(msgs.locale, "heatmapChartLabel", nil)
+}
+
+// HeatmapActivities returns a localized message.
+func HeatmapActivities() string { return In(i18n.Locale()).HeatmapActivities() }
+
+// HeatmapActivities returns a localized message.
+func (msgs Messages) HeatmapActivities() string {
+	return Catalog.Format(msgs.locale, "heatmapActivities", nil)
+}
+
+// HeatmapActiveDays returns a localized message.
+func HeatmapActiveDays() string { return In(i18n.Locale()).HeatmapActiveDays() }
+
+// HeatmapActiveDays returns a localized message.
+func (msgs Messages) HeatmapActiveDays() string {
+	return Catalog.Format(msgs.locale, "heatmapActiveDays", nil)
+}
+
+// HeatmapStreak returns a localized message.
+func HeatmapStreak() string { return In(i18n.Locale()).HeatmapStreak() }
+
+// HeatmapStreak returns a localized message.
+func (msgs Messages) HeatmapStreak() string {
+	return Catalog.Format(msgs.locale, "heatmapStreak", nil)
+}
+
+// HeatmapPeak returns a localized message.
+func HeatmapPeak() string { return In(i18n.Locale()).HeatmapPeak() }
+
+// HeatmapPeak returns a localized message.
+func (msgs Messages) HeatmapPeak() string {
+	return Catalog.Format(msgs.locale, "heatmapPeak", nil)
+}
+
+// HeatmapUsage returns a localized message.
+func HeatmapUsage() string { return In(i18n.Locale()).HeatmapUsage() }
+
+// HeatmapUsage returns a localized message.
+func (msgs Messages) HeatmapUsage() string {
+	return Catalog.Format(msgs.locale, "heatmapUsage", nil)
+}
+
+// HeatmapReduceMotion returns a localized message.
+func HeatmapReduceMotion() string { return In(i18n.Locale()).HeatmapReduceMotion() }
+
+// HeatmapReduceMotion returns a localized message.
+func (msgs Messages) HeatmapReduceMotion() string {
+	return Catalog.Format(msgs.locale, "heatmapReduceMotion", nil)
+}
+
+// HeatmapBlue returns a localized message.
+func HeatmapBlue() string { return In(i18n.Locale()).HeatmapBlue() }
+
+// HeatmapBlue returns a localized message.
+func (msgs Messages) HeatmapBlue() string {
+	return Catalog.Format(msgs.locale, "heatmapBlue", nil)
+}
+
+// HeatmapClay returns a localized message.
+func HeatmapClay() string { return In(i18n.Locale()).HeatmapClay() }
+
+// HeatmapClay returns a localized message.
+func (msgs Messages) HeatmapClay() string {
+	return Catalog.Format(msgs.locale, "heatmapClay", nil)
+}
+
+// HeatmapViolet returns a localized message.
+func HeatmapViolet() string { return In(i18n.Locale()).HeatmapViolet() }
+
+// HeatmapViolet returns a localized message.
+func (msgs Messages) HeatmapViolet() string {
+	return Catalog.Format(msgs.locale, "heatmapViolet", nil)
+}
+
+// HeatmapLoaded returns a localized message.
+func HeatmapLoaded() string { return In(i18n.Locale()).HeatmapLoaded() }
+
+// HeatmapLoaded returns a localized message.
+func (msgs Messages) HeatmapLoaded() string {
+	return Catalog.Format(msgs.locale, "heatmapLoaded", nil)
+}
+
+// HeatmapLoading returns a localized message.
+func HeatmapLoading() string { return In(i18n.Locale()).HeatmapLoading() }
+
+// HeatmapLoading returns a localized message.
+func (msgs Messages) HeatmapLoading() string {
+	return Catalog.Format(msgs.locale, "heatmapLoading", nil)
+}
+
+// HeatmapError returns a localized message.
+func HeatmapError() string { return In(i18n.Locale()).HeatmapError() }
+
+// HeatmapError returns a localized message.
+func (msgs Messages) HeatmapError() string {
+	return Catalog.Format(msgs.locale, "heatmapError", nil)
+}
+
+// HeatmapEmpty returns a localized message.
+func HeatmapEmpty() string { return In(i18n.Locale()).HeatmapEmpty() }
+
+// HeatmapEmpty returns a localized message.
+func (msgs Messages) HeatmapEmpty() string {
+	return Catalog.Format(msgs.locale, "heatmapEmpty", nil)
+}
+
+// HeatmapFailed returns a localized message.
+func HeatmapFailed() string { return In(i18n.Locale()).HeatmapFailed() }
+
+// HeatmapFailed returns a localized message.
+func (msgs Messages) HeatmapFailed() string {
+	return Catalog.Format(msgs.locale, "heatmapFailed", nil)
+}
+
+// HeatmapSelected returns a localized message.
+func HeatmapSelected() string { return In(i18n.Locale()).HeatmapSelected() }
+
+// HeatmapSelected returns a localized message.
+func (msgs Messages) HeatmapSelected() string {
+	return Catalog.Format(msgs.locale, "heatmapSelected", nil)
+}
+
+// HeatmapContractTitle returns a localized message.
+func HeatmapContractTitle() string { return In(i18n.Locale()).HeatmapContractTitle() }
+
+// HeatmapContractTitle returns a localized message.
+func (msgs Messages) HeatmapContractTitle() string {
+	return Catalog.Format(msgs.locale, "heatmapContractTitle", nil)
+}
+
+// HeatmapContract returns a localized message.
+func HeatmapContract() string { return In(i18n.Locale()).HeatmapContract() }
+
+// HeatmapContract returns a localized message.
+func (msgs Messages) HeatmapContract() string {
+	return Catalog.Format(msgs.locale, "heatmapContract", nil)
+}
+
+// CatalogHeatmapYearName returns a localized message.
+func CatalogHeatmapYearName() string { return In(i18n.Locale()).CatalogHeatmapYearName() }
+
+// CatalogHeatmapYearName returns a localized message.
+func (msgs Messages) CatalogHeatmapYearName() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_year_name", nil)
+}
+
+// CatalogHeatmapYearPurpose returns a localized message.
+func CatalogHeatmapYearPurpose() string { return In(i18n.Locale()).CatalogHeatmapYearPurpose() }
+
+// CatalogHeatmapYearPurpose returns a localized message.
+func (msgs Messages) CatalogHeatmapYearPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_year_purpose", nil)
+}
+
+// CatalogHeatmapTokensName returns a localized message.
+func CatalogHeatmapTokensName() string { return In(i18n.Locale()).CatalogHeatmapTokensName() }
+
+// CatalogHeatmapTokensName returns a localized message.
+func (msgs Messages) CatalogHeatmapTokensName() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_tokens_name", nil)
+}
+
+// CatalogHeatmapTokensPurpose returns a localized message.
+func CatalogHeatmapTokensPurpose() string { return In(i18n.Locale()).CatalogHeatmapTokensPurpose() }
+
+// CatalogHeatmapTokensPurpose returns a localized message.
+func (msgs Messages) CatalogHeatmapTokensPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_tokens_purpose", nil)
+}
+
+// CatalogHeatmapLevelsName returns a localized message.
+func CatalogHeatmapLevelsName() string { return In(i18n.Locale()).CatalogHeatmapLevelsName() }
+
+// CatalogHeatmapLevelsName returns a localized message.
+func (msgs Messages) CatalogHeatmapLevelsName() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_levels_name", nil)
+}
+
+// CatalogHeatmapLevelsPurpose returns a localized message.
+func CatalogHeatmapLevelsPurpose() string { return In(i18n.Locale()).CatalogHeatmapLevelsPurpose() }
+
+// CatalogHeatmapLevelsPurpose returns a localized message.
+func (msgs Messages) CatalogHeatmapLevelsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_levels_purpose", nil)
+}
+
+// CatalogHeatmapColorsName returns a localized message.
+func CatalogHeatmapColorsName() string { return In(i18n.Locale()).CatalogHeatmapColorsName() }
+
+// CatalogHeatmapColorsName returns a localized message.
+func (msgs Messages) CatalogHeatmapColorsName() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_colors_name", nil)
+}
+
+// CatalogHeatmapColorsPurpose returns a localized message.
+func CatalogHeatmapColorsPurpose() string { return In(i18n.Locale()).CatalogHeatmapColorsPurpose() }
+
+// CatalogHeatmapColorsPurpose returns a localized message.
+func (msgs Messages) CatalogHeatmapColorsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_colors_purpose", nil)
+}
+
+// CatalogHeatmapQuarterName returns a localized message.
+func CatalogHeatmapQuarterName() string { return In(i18n.Locale()).CatalogHeatmapQuarterName() }
+
+// CatalogHeatmapQuarterName returns a localized message.
+func (msgs Messages) CatalogHeatmapQuarterName() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_quarter_name", nil)
+}
+
+// CatalogHeatmapQuarterPurpose returns a localized message.
+func CatalogHeatmapQuarterPurpose() string { return In(i18n.Locale()).CatalogHeatmapQuarterPurpose() }
+
+// CatalogHeatmapQuarterPurpose returns a localized message.
+func (msgs Messages) CatalogHeatmapQuarterPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_quarter_purpose", nil)
+}
+
+// CatalogHeatmapStatesName returns a localized message.
+func CatalogHeatmapStatesName() string { return In(i18n.Locale()).CatalogHeatmapStatesName() }
+
+// CatalogHeatmapStatesName returns a localized message.
+func (msgs Messages) CatalogHeatmapStatesName() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_states_name", nil)
+}
+
+// CatalogHeatmapStatesPurpose returns a localized message.
+func CatalogHeatmapStatesPurpose() string { return In(i18n.Locale()).CatalogHeatmapStatesPurpose() }
+
+// CatalogHeatmapStatesPurpose returns a localized message.
+func (msgs Messages) CatalogHeatmapStatesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_heatmap_states_purpose", nil)
+}
+
+// NavigationActivityTerrain returns a localized message.
+func NavigationActivityTerrain() string { return In(i18n.Locale()).NavigationActivityTerrain() }
+
+// NavigationActivityTerrain returns a localized message.
+func (msgs Messages) NavigationActivityTerrain() string {
+	return Catalog.Format(msgs.locale, "navigation_activity_terrain", nil)
+}
+
+// TerrainHeading returns a localized message.
+func TerrainHeading() string { return In(i18n.Locale()).TerrainHeading() }
+
+// TerrainHeading returns a localized message.
+func (msgs Messages) TerrainHeading() string {
+	return Catalog.Format(msgs.locale, "terrainHeading", nil)
+}
+
+// TerrainPeriod returns a localized message.
+func TerrainPeriod() string { return In(i18n.Locale()).TerrainPeriod() }
+
+// TerrainPeriod returns a localized message.
+func (msgs Messages) TerrainPeriod() string {
+	return Catalog.Format(msgs.locale, "terrainPeriod", nil)
+}
+
+// TerrainChartLabel returns a localized message.
+func TerrainChartLabel() string { return In(i18n.Locale()).TerrainChartLabel() }
+
+// TerrainChartLabel returns a localized message.
+func (msgs Messages) TerrainChartLabel() string {
+	return Catalog.Format(msgs.locale, "terrainChartLabel", nil)
+}
+
+// TerrainSessions returns a localized message.
+func TerrainSessions() string { return In(i18n.Locale()).TerrainSessions() }
+
+// TerrainSessions returns a localized message.
+func (msgs Messages) TerrainSessions() string {
+	return Catalog.Format(msgs.locale, "terrainSessions", nil)
+}
+
+// TerrainDeploys returns a localized message.
+func TerrainDeploys() string { return In(i18n.Locale()).TerrainDeploys() }
+
+// TerrainDeploys returns a localized message.
+func (msgs Messages) TerrainDeploys() string {
+	return Catalog.Format(msgs.locale, "terrainDeploys", nil)
+}
+
+// TerrainErrors returns a localized message.
+func TerrainErrors() string { return In(i18n.Locale()).TerrainErrors() }
+
+// TerrainErrors returns a localized message.
+func (msgs Messages) TerrainErrors() string {
+	return Catalog.Format(msgs.locale, "terrainErrors", nil)
+}
+
+// TerrainMetric returns a localized message.
+func TerrainMetric() string { return In(i18n.Locale()).TerrainMetric() }
+
+// TerrainMetric returns a localized message.
+func (msgs Messages) TerrainMetric() string {
+	return Catalog.Format(msgs.locale, "terrainMetric", nil)
+}
+
+// TerrainUsage returns a localized message.
+func TerrainUsage() string { return In(i18n.Locale()).TerrainUsage() }
+
+// TerrainUsage returns a localized message.
+func (msgs Messages) TerrainUsage() string {
+	return Catalog.Format(msgs.locale, "terrainUsage", nil)
+}
+
+// TerrainReduceMotion returns a localized message.
+func TerrainReduceMotion() string { return In(i18n.Locale()).TerrainReduceMotion() }
+
+// TerrainReduceMotion returns a localized message.
+func (msgs Messages) TerrainReduceMotion() string {
+	return Catalog.Format(msgs.locale, "terrainReduceMotion", nil)
+}
+
+// TerrainLoaded returns a localized message.
+func TerrainLoaded() string { return In(i18n.Locale()).TerrainLoaded() }
+
+// TerrainLoaded returns a localized message.
+func (msgs Messages) TerrainLoaded() string {
+	return Catalog.Format(msgs.locale, "terrainLoaded", nil)
+}
+
+// TerrainLoading returns a localized message.
+func TerrainLoading() string { return In(i18n.Locale()).TerrainLoading() }
+
+// TerrainLoading returns a localized message.
+func (msgs Messages) TerrainLoading() string {
+	return Catalog.Format(msgs.locale, "terrainLoading", nil)
+}
+
+// TerrainError returns a localized message.
+func TerrainError() string { return In(i18n.Locale()).TerrainError() }
+
+// TerrainError returns a localized message.
+func (msgs Messages) TerrainError() string {
+	return Catalog.Format(msgs.locale, "terrainError", nil)
+}
+
+// TerrainZero returns a localized message.
+func TerrainZero() string { return In(i18n.Locale()).TerrainZero() }
+
+// TerrainZero returns a localized message.
+func (msgs Messages) TerrainZero() string {
+	return Catalog.Format(msgs.locale, "terrainZero", nil)
+}
+
+// TerrainFailed returns a localized message.
+func TerrainFailed() string { return In(i18n.Locale()).TerrainFailed() }
+
+// TerrainFailed returns a localized message.
+func (msgs Messages) TerrainFailed() string {
+	return Catalog.Format(msgs.locale, "terrainFailed", nil)
+}
+
+// TerrainSelected returns a localized message.
+func TerrainSelected() string { return In(i18n.Locale()).TerrainSelected() }
+
+// TerrainSelected returns a localized message.
+func (msgs Messages) TerrainSelected() string {
+	return Catalog.Format(msgs.locale, "terrainSelected", nil)
+}
+
+// TerrainContractTitle returns a localized message.
+func TerrainContractTitle() string { return In(i18n.Locale()).TerrainContractTitle() }
+
+// TerrainContractTitle returns a localized message.
+func (msgs Messages) TerrainContractTitle() string {
+	return Catalog.Format(msgs.locale, "terrainContractTitle", nil)
+}
+
+// TerrainContract returns a localized message.
+func TerrainContract() string { return In(i18n.Locale()).TerrainContract() }
+
+// TerrainContract returns a localized message.
+func (msgs Messages) TerrainContract() string {
+	return Catalog.Format(msgs.locale, "terrainContract", nil)
+}
+
+// TerrainDay0 returns a localized message.
+func TerrainDay0() string { return In(i18n.Locale()).TerrainDay0() }
+
+// TerrainDay0 returns a localized message.
+func (msgs Messages) TerrainDay0() string {
+	return Catalog.Format(msgs.locale, "terrainDay0", nil)
+}
+
+// TerrainDay1 returns a localized message.
+func TerrainDay1() string { return In(i18n.Locale()).TerrainDay1() }
+
+// TerrainDay1 returns a localized message.
+func (msgs Messages) TerrainDay1() string {
+	return Catalog.Format(msgs.locale, "terrainDay1", nil)
+}
+
+// TerrainDay2 returns a localized message.
+func TerrainDay2() string { return In(i18n.Locale()).TerrainDay2() }
+
+// TerrainDay2 returns a localized message.
+func (msgs Messages) TerrainDay2() string {
+	return Catalog.Format(msgs.locale, "terrainDay2", nil)
+}
+
+// TerrainDay3 returns a localized message.
+func TerrainDay3() string { return In(i18n.Locale()).TerrainDay3() }
+
+// TerrainDay3 returns a localized message.
+func (msgs Messages) TerrainDay3() string {
+	return Catalog.Format(msgs.locale, "terrainDay3", nil)
+}
+
+// TerrainDay4 returns a localized message.
+func TerrainDay4() string { return In(i18n.Locale()).TerrainDay4() }
+
+// TerrainDay4 returns a localized message.
+func (msgs Messages) TerrainDay4() string {
+	return Catalog.Format(msgs.locale, "terrainDay4", nil)
+}
+
+// TerrainDay5 returns a localized message.
+func TerrainDay5() string { return In(i18n.Locale()).TerrainDay5() }
+
+// TerrainDay5 returns a localized message.
+func (msgs Messages) TerrainDay5() string {
+	return Catalog.Format(msgs.locale, "terrainDay5", nil)
+}
+
+// TerrainDay6 returns a localized message.
+func TerrainDay6() string { return In(i18n.Locale()).TerrainDay6() }
+
+// TerrainDay6 returns a localized message.
+func (msgs Messages) TerrainDay6() string {
+	return Catalog.Format(msgs.locale, "terrainDay6", nil)
+}
+
+// CatalogTerrainWeekName returns a localized message.
+func CatalogTerrainWeekName() string { return In(i18n.Locale()).CatalogTerrainWeekName() }
+
+// CatalogTerrainWeekName returns a localized message.
+func (msgs Messages) CatalogTerrainWeekName() string {
+	return Catalog.Format(msgs.locale, "catalog_terrain_week_name", nil)
+}
+
+// CatalogTerrainWeekPurpose returns a localized message.
+func CatalogTerrainWeekPurpose() string { return In(i18n.Locale()).CatalogTerrainWeekPurpose() }
+
+// CatalogTerrainWeekPurpose returns a localized message.
+func (msgs Messages) CatalogTerrainWeekPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_terrain_week_purpose", nil)
+}
+
+// CatalogTerrainTokensName returns a localized message.
+func CatalogTerrainTokensName() string { return In(i18n.Locale()).CatalogTerrainTokensName() }
+
+// CatalogTerrainTokensName returns a localized message.
+func (msgs Messages) CatalogTerrainTokensName() string {
+	return Catalog.Format(msgs.locale, "catalog_terrain_tokens_name", nil)
+}
+
+// CatalogTerrainTokensPurpose returns a localized message.
+func CatalogTerrainTokensPurpose() string { return In(i18n.Locale()).CatalogTerrainTokensPurpose() }
+
+// CatalogTerrainTokensPurpose returns a localized message.
+func (msgs Messages) CatalogTerrainTokensPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_terrain_tokens_purpose", nil)
+}
+
+// CatalogTerrainTopName returns a localized message.
+func CatalogTerrainTopName() string { return In(i18n.Locale()).CatalogTerrainTopName() }
+
+// CatalogTerrainTopName returns a localized message.
+func (msgs Messages) CatalogTerrainTopName() string {
+	return Catalog.Format(msgs.locale, "catalog_terrain_top_name", nil)
+}
+
+// CatalogTerrainTopPurpose returns a localized message.
+func CatalogTerrainTopPurpose() string { return In(i18n.Locale()).CatalogTerrainTopPurpose() }
+
+// CatalogTerrainTopPurpose returns a localized message.
+func (msgs Messages) CatalogTerrainTopPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_terrain_top_purpose", nil)
+}
+
+// CatalogTerrainStatesName returns a localized message.
+func CatalogTerrainStatesName() string { return In(i18n.Locale()).CatalogTerrainStatesName() }
+
+// CatalogTerrainStatesName returns a localized message.
+func (msgs Messages) CatalogTerrainStatesName() string {
+	return Catalog.Format(msgs.locale, "catalog_terrain_states_name", nil)
+}
+
+// CatalogTerrainStatesPurpose returns a localized message.
+func CatalogTerrainStatesPurpose() string { return In(i18n.Locale()).CatalogTerrainStatesPurpose() }
+
+// CatalogTerrainStatesPurpose returns a localized message.
+func (msgs Messages) CatalogTerrainStatesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_terrain_states_purpose", nil)
+}

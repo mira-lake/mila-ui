@@ -832,6 +832,10 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Palette()
 	case "环形仪表":
 		return icons.CircleDot()
+	case "活动地形":
+		return icons.Boxes()
+	case "活动热力图":
+		return icons.Grid3x3()
 	case "文件树":
 		return icons.FolderTree()
 	case "按钮":

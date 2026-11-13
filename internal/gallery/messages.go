@@ -49,6 +49,8 @@ var navigationMessageKeys = map[string]string{
 	"单选卡片":         "navRadioCards",
 	"外观设置":         "navAppearanceCards",
 	"环形仪表":         "navGauge",
+	"活动地形":         "navigation_activity_terrain",
+	"活动热力图":        "navigation_activity_heatmap",
 	"文件树":          "navigation_file_tree",
 	"基础控件":         "navFoundation",
 	"专业组件":         "navSpecialized",
