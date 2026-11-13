@@ -61,28 +61,43 @@ func TestSpeechBubbleGalleryFormsAndNativeEvidence(t *testing.T) {
 }
 
 func TestSpeechBubbleCopiedUsageMatchesThePreview(t *testing.T) {
-	for _, language := range []string{"zh-Hans", "en"} {
-		for index := range speechBubbleIDs {
-			source := speechBubbleSource(index, language)
-			if index != 1 && !strings.Contains(source, fmt.Sprintf("%q", speechBubbleOptions(index, language).Text)) {
-				t.Fatal("snippet body differs from the actual preview")
-			}
-			testCopiedUsage(t, `package input_test
+	var copied strings.Builder
+	copied.WriteString(`package input_test
 import (
     "testing"
     "github.com/egoist/mygo/ui"
 )
 func TestCopiedSpeechBubble(t *testing.T) {
+`)
+	for _, language := range []string{"zh-Hans", "en"} {
+		for index, id := range speechBubbleIDs {
+			source := speechBubbleSource(index, language)
+			if index != 1 && !strings.Contains(source, fmt.Sprintf("%q", speechBubbleOptions(index, language).Text)) {
+				t.Fatal("snippet body differs from the actual preview")
+			}
+			fmt.Fprintf(&copied, "t.Run(%q, func(t *testing.T) {\n", language+"/"+id)
+			copied.WriteString(`
     tt := ui.NewTester(func(c *ui.Context) {
         ui.Column(c).Fill().Padding(20).Children(func() {
-`+source+`
+` + source + `
         })
     }, 820, 1000)
-    if !tt.HasText(`+fmt.Sprintf("%q", bubbleCopy(language, "ShortBody"))+`) && !tt.HasText(`+fmt.Sprintf("%q", speechBubbleOptions(index, language).Text)+`) {
-        t.Fatal("copied usage did not render its message")
+`)
+			texts := []string{speechBubbleOptions(index, language).Text}
+			if index == 1 {
+				texts = nil
+				for _, placement := range speechBubblePlacements {
+					texts = append(texts, bubbleCopy(language, placement.textKey))
+				}
+			}
+			fmt.Fprintf(&copied, `
+    for _, text := range %#v {
+        if !tt.HasText(text) { t.Fatalf("copied usage did not render message %%q", text) }
     }
-}
-`, "TestCopiedSpeechBubble")
+})
+`, texts)
 		}
 	}
+	copied.WriteString("}\n")
+	testCopiedUsage(t, copied.String(), "TestCopiedSpeechBubble")
 }

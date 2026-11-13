@@ -14,6 +14,17 @@ import (
 
 var speechBubbleIDs = []string{"speech-bubble-user", "speech-bubble-placement", "speech-bubble-long"}
 
+const speechBubblePlacementWidth float32 = 400
+
+var speechBubblePlacements = [...]struct {
+	alignment       speechbubble.Alignment
+	symbol, textKey string
+}{
+	{speechbubble.Start, "Start", "StartBody"},
+	{speechbubble.Center, "Center", "CenterBody"},
+	{speechbubble.End, "End", "ShortBody"},
+}
+
 func speechBubbleIndex(id string) int { return slices.Index(speechBubbleIDs, id) }
 
 func bubbleCopy(language, key string) string { return galleryText(language, "bubble"+key) }
@@ -33,9 +44,9 @@ func renderSpeechBubble(c *ui.Context, index int, preview bool) {
 			return
 		}
 		if index == 1 {
-			for i, alignment := range []speechbubble.Alignment{speechbubble.Start, speechbubble.Center, speechbubble.End} {
+			for i, placement := range speechBubblePlacements {
 				c.Key(i)
-				speechbubble.Bubble(c, speechbubble.Options{Text: bubbleCopy(c.Locale(), []string{"StartBody", "CenterBody", "ShortBody"}[i]), Alignment: alignment, MaxWidth: 400})
+				speechbubble.Bubble(c, speechbubble.Options{Text: bubbleCopy(c.Locale(), placement.textKey), Alignment: placement.alignment, MaxWidth: speechBubblePlacementWidth})
 			}
 			return
 		}
@@ -57,8 +68,8 @@ var speechBubbleUsage = sync.OnceValue(func() map[string][3]string {
 			if index == 1 {
 				var b strings.Builder
 				b.WriteString("ui.Column(c).FillWidth().Gap(20).Children(func() {\n")
-				for i, alignment := range []string{"Start", "Center", "End"} {
-					fmt.Fprintf(&b, "    c.Key(%d)\n    speechbubble.Bubble(c, speechbubble.Options{\n        Text: %q, Alignment: speechbubble.%s, MaxWidth: 400,\n    })\n", i, bubbleCopy(language, []string{"StartBody", "CenterBody", "ShortBody"}[i]), alignment)
+				for i, placement := range speechBubblePlacements {
+					fmt.Fprintf(&b, "    c.Key(%d)\n    speechbubble.Bubble(c, speechbubble.Options{\n        Text: %q, Alignment: speechbubble.%s, MaxWidth: %g,\n    })\n", i, bubbleCopy(language, placement.textKey), placement.symbol, speechBubblePlacementWidth)
 				}
 				b.WriteString("})")
 				forms[index] = b.String()
