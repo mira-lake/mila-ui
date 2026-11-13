@@ -29,7 +29,7 @@ mila.CodeEditor(c, &view, mila.CodeEditorOptions{Title: "main.go", Controls: tru
 state := mila.CodeBlockState{LineNumbers: true}
 // In View, with a stable key:
 mila.CodeBlock(c, &state, source, mila.CodeBlockOptions{Language: "go", Copy: true})`,
-	"docs/gauge.md": `mila.Gauge(c, mila.GaugeOptions{Label: "Context usage", Value: 67, Compact: true, Decimals: 1})`,
+	"docs/gauge.md":            `mila.Gauge(c, mila.GaugeOptions{Label: "Context usage", Value: 67, Compact: true, Decimals: 1})`,
 	"docs/activity-terrain.md": `mila.ActivityTerrain(c, &chart, mila.ActivityTerrainOptions{Label: "Hourly activity", Unit: "sessions", ShowSummary: true})`,
 	"docs/activity-heatmap.md": `mila.ActivityHeatmap(c, &chart, mila.ActivityHeatmapOptions{Label: "Daily activity", ShowLegend: true})`,
 	"docs/notification.md": `// Keep notices on the window model and mount once in the root.

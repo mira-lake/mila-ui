@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
-"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
 const sample = "# Title\n\nSome **bold** and a [link](https://go.dev), `code`.\n\n" +
@@ -783,57 +783,118 @@ func TestReaderCandidateSyntaxReveal(t *testing.T) {
 
 // Independent review probes. No production replacement is made here.
 func TestIndependentMappingCorpus(t *testing.T) {
- for _, src := range []string{
-  "- **one**\n- [two](#x)\n\n> quote\\*\n> next",
-  "| a | b |\n|---|---|\n| 中🙂 | &amp; |",
-  "a  \nb\n\nc\\\nd\n\ne\r\nf",
-  "` a\nb ` and `` x`y `` and `   `",
-  "ref[^x] end\n\n[^x]: first\n\n    second",
-  "> ```\n> alpha\n> beta\n> ```",
-  "- ```\n  alpha\n  beta\n  ```",
- } {
-  t.Run(src,func(t *testing.T){
-   query:=false; var err error; var parts []ui.SelectedText; var mapped []SourcePart
-   tt:=ui.NewTester(func(c *ui.Context){
-    owner:=ui.Column(c).Selectable(); var view ui.Element
-    owner.Children(func(){view=View(c,src,&Options{ShareSelection:true})})
-    if query {parts=owner.SelectedTexts(); mapped,err=SelectedSourceRanges(view,src,parts)}
-   },700,900)
-   // Select a real paragraph, then native owner Select All.
-   for _,txt:=range tt.Texts(){ if r,ok:=tt.Find(txt);ok {tt.ClickAt(r.X+2,r.Y+r.H/2);tt.Command("selectAll");query=true;tt.Frame();if len(parts)>0 {break}} }
-   query=true;tt.Frame()
-   if err!=nil {t.Fatal(err)}
-   if len(parts)==0 || len(mapped)!=len(parts){t.Fatalf("coverage parts=%+v mapped=%+v",parts,mapped)}
-   for _,p:=range mapped{ if !validBytes(src,p.Bytes) || p.Bytes.Start>=p.Bytes.End {t.Fatalf("bad %+v",p)} }
-   t.Logf("parts=%+v maps=%+v",parts,mapped)
-  })
- }
+	for _, src := range []string{
+		"- **one**\n- [two](#x)\n\n> quote\\*\n> next",
+		"| a | b |\n|---|---|\n| 中🙂 | &amp; |",
+		"a  \nb\n\nc\\\nd\n\ne\r\nf",
+		"` a\nb ` and `` x`y `` and `   `",
+		"ref[^x] end\n\n[^x]: first\n\n    second",
+		"> ```\n> alpha\n> beta\n> ```",
+		"- ```\n  alpha\n  beta\n  ```",
+	} {
+		t.Run(src, func(t *testing.T) {
+			query := false
+			var err error
+			var parts []ui.SelectedText
+			var mapped []SourcePart
+			tt := ui.NewTester(func(c *ui.Context) {
+				owner := ui.Column(c).Selectable()
+				var view ui.Element
+				owner.Children(func() { view = View(c, src, &Options{ShareSelection: true}) })
+				if query {
+					parts = owner.SelectedTexts()
+					mapped, err = SelectedSourceRanges(view, src, parts)
+				}
+			}, 700, 900)
+			// Select a real paragraph, then native owner Select All.
+			for _, txt := range tt.Texts() {
+				if r, ok := tt.Find(txt); ok {
+					tt.ClickAt(r.X+2, r.Y+r.H/2)
+					tt.Command("selectAll")
+					query = true
+					tt.Frame()
+					if len(parts) > 0 {
+						break
+					}
+				}
+			}
+			query = true
+			tt.Frame()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(parts) == 0 || len(mapped) != len(parts) {
+				t.Fatalf("coverage parts=%+v mapped=%+v", parts, mapped)
+			}
+			for _, p := range mapped {
+				if !validBytes(src, p.Bytes) || p.Bytes.Start >= p.Bytes.End {
+					t.Fatalf("bad %+v", p)
+				}
+			}
+			t.Logf("parts=%+v maps=%+v", parts, mapped)
+		})
+	}
 }
 
-func BenchmarkIndependentReader(b *testing.B){
- for _,n:=range []int{16,128,512}{
-  var text strings.Builder
-  for i:=0;i<n;i++ {fmt.Fprintf(&text,"Paragraph %04d: 中文🙂 ordinary words and **bold** plus `inline code`.\n\n",i)}
-  src:=text.String()
-  for _,mode:=range []string{"default","nil","one","sixteen","wide16"}{
-   b.Run(fmt.Sprintf("P%d/%s",n,mode),func(b *testing.B){
-    var marks []SourceDecoration
-    count:=0;if mode=="one"{count=1};if mode=="sixteen"||mode=="wide16"{count=16}
-    for i:=0;i<count;i++ {at:=strings.Index(src,fmt.Sprintf("Paragraph %04d",i*(n-1)/max(count-1,1)));r:=ByteRange{at,at+9};if mode=="wide16"{r=ByteRange{0,len(src)}};marks=append(marks,SourceDecoration{r,ui.RGBA(255,180,0,.4)})}
-    tt:=ui.NewTester(func(c *ui.Context){if mode=="default" {View(c,src,nil)} else if _,err:=ViewWithSourceMarks(c,src,nil,marks);err!=nil {b.Fatal(err)}},700,500)
-    b.ReportAllocs();b.ResetTimer()
-    for i:=0;i<b.N;i++ {tt.Frame()}
-   })
-  }
- }
+func BenchmarkIndependentReader(b *testing.B) {
+	for _, n := range []int{16, 128, 512} {
+		var text strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&text, "Paragraph %04d: 中文🙂 ordinary words and **bold** plus `inline code`.\n\n", i)
+		}
+		src := text.String()
+		for _, mode := range []string{"default", "nil", "one", "sixteen", "wide16"} {
+			b.Run(fmt.Sprintf("P%d/%s", n, mode), func(b *testing.B) {
+				var marks []SourceDecoration
+				count := 0
+				if mode == "one" {
+					count = 1
+				}
+				if mode == "sixteen" || mode == "wide16" {
+					count = 16
+				}
+				for i := 0; i < count; i++ {
+					at := strings.Index(src, fmt.Sprintf("Paragraph %04d", i*(n-1)/max(count-1, 1)))
+					r := ByteRange{at, at + 9}
+					if mode == "wide16" {
+						r = ByteRange{0, len(src)}
+					}
+					marks = append(marks, SourceDecoration{r, ui.RGBA(255, 180, 0, .4)})
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					if mode == "default" {
+						View(c, src, nil)
+					} else if _, err := ViewWithSourceMarks(c, src, nil, marks); err != nil {
+						b.Fatal(err)
+					}
+				}, 700, 500)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for i := 0; i < b.N; i++ {
+					tt.Frame()
+				}
+			})
+		}
+	}
 }
 
-func BenchmarkIndependentCodeBuild(b *testing.B){
- for _,n:=range []int{128,4096,16384}{b.Run(fmt.Sprint(n),func(b *testing.B){
-  d:=parser.New(parser.Default);d.Set("`"+strings.Repeat("a",n)+"`")
-  th:=DefaultTheme(ui.LightTheme());sb:=spanBuilder{d:d,th:th,block:1};var p para
-  sb.build(&p,spanStyle{});if p.runes!=n{b.Fatalf("empty or invalid probe: %d != %d",p.runes,n)}
-  b.ReportAllocs();b.ResetTimer()
-  for i:=0;i<b.N;i++ {sb.build(&p,spanStyle{})}
- })}
+func BenchmarkIndependentCodeBuild(b *testing.B) {
+	for _, n := range []int{128, 4096, 16384} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			d := parser.New(parser.Default)
+			d.Set("`" + strings.Repeat("a", n) + "`")
+			th := DefaultTheme(ui.LightTheme())
+			sb := spanBuilder{d: d, th: th, block: 1}
+			var p para
+			sb.build(&p, spanStyle{})
+			if p.runes != n {
+				b.Fatalf("empty or invalid probe: %d != %d", p.runes, n)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				sb.build(&p, spanStyle{})
+			}
+		})
+	}
 }

@@ -105,3 +105,27 @@ func TestNativeModuleOwnersAreLazyAndSeparate(t *testing.T) {
 		})
 	}
 }
+
+func TestAllModulesDetailRoundTrips(t *testing.T) {
+	for _, entry := range Catalog() {
+		if entry.Legacy || entry.NavigationGroup == "" || entry.NavigationModule == "" {
+			continue
+		}
+		modKey := browserModuleKey(entry.NavigationGroup, entry.NavigationModule)
+		slug := browserModuleSlug(modKey)
+		func() {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + entry.Code)
+			if entry.Code == "DatePicker-01" {
+				s.Calendars.Forms[3].Field.Open = true
+			}
+			tt := ui.NewTester(s.View, 1440, 1000)
+			s.RestoreBrowserLocation("#components/module/" + slug)
+			tt.Frame()
+			s.RestoreBrowserLocation("#components/" + entry.Code)
+			tt.Frame()
+		}()
+	}
+}

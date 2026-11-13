@@ -57,7 +57,7 @@ type tagDemo struct {
 }
 
 type tagFamily struct {
-	Forms, Previews [6]tagDemo
+	Forms, Previews, Modules [6]tagDemo
 }
 
 func defaultEditableTags(language string) []editableTagItem {
@@ -88,6 +88,7 @@ func newTagFamily() tagFamily {
 	for i := range f.Forms {
 		f.Forms[i] = newTagDemo(i)
 		f.Previews[i] = newTagDemo(i)
+		f.Modules[i] = newTagDemo(i)
 	}
 	return f
 }
@@ -501,6 +502,9 @@ func tagCode(index int, d *tagDemo, language string) string {
 
 func (s *State) tagSections(index int) []documentSection {
 	d := &s.Tags.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Tags.Modules[index]
+	}
 	return []documentSection{
 		{
 			ID:    "usage",

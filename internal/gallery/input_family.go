@@ -17,6 +17,7 @@ type inputExample struct {
 type inputFamilyDemo struct {
 	Examples map[string]*inputExample
 	Previews map[string]*inputExample
+	Modules  map[string]*inputExample
 }
 
 func inputExampleState(states *map[string]*inputExample, id string) *inputExample {
@@ -135,7 +136,11 @@ func (s *State) inputSections(kind string) []documentSection {
 	var sections []documentSection
 	for _, spec := range inputSpecs(kind, s.locale) {
 		sections = append(sections, documentSection{ID: spec.ID, Title: spec.Title, Body: func(c *ui.Context, width float32) {
-			d := inputExampleState(&s.InputFamily.Examples, spec.ID)
+			states := &s.InputFamily.Examples
+			if s.Browser.ModuleStageOnly {
+				states = &s.InputFamily.Modules
+			}
+			d := inputExampleState(states, spec.ID)
 			if !s.Browser.ModuleStageOnly {
 				ui.Text(c, spec.Description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
 			}

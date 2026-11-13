@@ -32,7 +32,7 @@ type calendarDemo struct {
 	Disabled, ReadOnly bool
 	code               exampleCodeCache[calendarCodeKey]
 }
-type calendarFamily struct{ Forms, Previews [14]calendarDemo }
+type calendarFamily struct{ Forms, Previews, Modules [14]calendarDemo }
 
 func demoToday() time.Time {
 	return time.Date(2026, 11, 12, 0, 0, 0, 0, time.FixedZone("UTC+08", 8*3600))
@@ -133,6 +133,9 @@ func (d *calendarDemo) source(index int, language string) string {
 }
 func (s *State) calendarSections(index int) []documentSection {
 	d := &s.Calendars.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Calendars.Modules[index]
+	}
 	return []documentSection{
 		{ID: "usage", Title: calCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
