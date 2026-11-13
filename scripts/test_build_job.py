@@ -106,6 +106,23 @@ class BuildJobTest(unittest.TestCase):
                            f'sys.exit(subprocess.call([sys.executable,{str(SCRIPT)!r},"--is-active"]))']
                 self.assertEqual(job.run(command), 1)
 
+    def test_existing_legacy_job_joins_without_reentering_its_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with BuildJob(tmp) as job:
+                command = [sys.executable, '-c',
+                           'import json,os,pathlib,subprocess,sys;'
+                           'p=pathlib.Path(os.environ["MILA_BUILD_JOB"]);'
+                           'info=json.loads((p/"owner.json").read_text());'
+                           'info.pop("cache");(p/"owner.json").write_text(json.dumps(info));'
+                           '(p/"cache").mkdir();os.environ["GOCACHE"]=str(p/"cache");'
+                           f'r=subprocess.run([sys.executable,{str(SCRIPT)!r},"--",sys.executable,"-c",'
+                           '\'import os,pathlib;pathlib.Path(os.environ["GOCACHE"],"joined").write_text(os.environ["MILA_BUILD_JOB"])\'],'
+                           'timeout=5);sys.exit(r.returncode)']
+                self.assertEqual(job.run(command), 0)
+                self.assertEqual((job.path/'cache/joined').read_text(), str(job.path))
+                legacy = job.path/'cache'
+            self.assertFalse(legacy.exists())
+
     def test_hard_killed_parent_is_recovered_after_child_exits(self):
         with tempfile.TemporaryDirectory() as tmp:
             env=dict(os.environ,MILA_BUILD_ROOT=tmp)

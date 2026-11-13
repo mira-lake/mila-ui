@@ -156,7 +156,7 @@ def active_job():
         info = json.loads((path/'owner.json').read_text())
         return (not path.is_symlink() and path.stat().st_uid == os.getuid()
                 and info.get('owner') == 'mila-ui-build-v1' and info.get('group') == os.getpgrp()
-                and bool(info.get('cache')) and os.environ.get('GOCACHE') == info['cache']
+                and os.environ.get('GOCACHE') == info.get('cache', str(path/'cache'))
                 and os.environ.get('TMPDIR') == str(path/'work'))
     except (OSError, ValueError):
         return False
