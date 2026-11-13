@@ -4,7 +4,10 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const contextPercentID = "context-percent-standard"
@@ -20,7 +23,7 @@ type contextPercentDemo struct {
 	Used                 float64
 	Unknown, initialized bool
 	locale               string
-	capacity             *mila.ContextCapacityState
+	capacity             *meter.ContextCapacityState
 	code                 exampleCodeCache[contextPercentCodeKey]
 }
 type contextPercentFamily struct{ Form, Preview, Module contextPercentDemo }
@@ -31,7 +34,7 @@ func (d *contextPercentDemo) init() {
 	}
 }
 
-func (d *contextPercentDemo) snapshot(locale, window string) mila.ContextSnapshot {
+func (d *contextPercentDemo) snapshot(locale, window string) meter.ContextSnapshot {
 	d.init()
 	if d.capacity != nil && d.locale == locale {
 		old := d.capacity.Snapshot()
@@ -39,18 +42,18 @@ func (d *contextPercentDemo) snapshot(locale, window string) mila.ContextSnapsho
 			return old
 		}
 	}
-	return mila.ContextSnapshot{
-		Ref:   mila.ContextRef{Program: "synthetic", Session: "reading-standard", Window: window, Snapshot: "demo", Source: "local-example"},
+	return meter.ContextSnapshot{
+		Ref:   meter.ContextRef{Program: "synthetic", Session: "reading-standard", Window: window, Snapshot: "demo", Source: "local-example"},
 		Scope: percentCopy(locale, "Scope"), Basis: percentCopy(locale, "Basis"), At: percentCopy(locale, "At"), SourceLabel: percentCopy(locale, "Source"), Body: percentCopy(locale, "Body"),
-		Used: mila.ContextAmount{Known: !d.Unknown, Amount: d.Used, Text: fmt.Sprintf("%.1f", d.Used)}, Window: mila.ContextAmount{Known: true, Amount: 100, Text: "100"},
-		Remaining: mila.ContextAmount{Known: !d.Unknown, Amount: max(0, 100-d.Used), Text: fmt.Sprintf("%.1f", max(0, 100-d.Used))},
+		Used: meter.ContextAmount{Known: !d.Unknown, Amount: d.Used, Text: fmt.Sprintf("%.1f", d.Used)}, Window: meter.ContextAmount{Known: true, Amount: 100, Text: "100"},
+		Remaining: meter.ContextAmount{Known: !d.Unknown, Amount: max(0, 100-d.Used), Text: fmt.Sprintf("%.1f", max(0, 100-d.Used))},
 	}
 }
 
 func renderContextPercent(c *ui.Context, d *contextPercentDemo, window string) {
 	v := d.snapshot(c.Locale(), window)
 	if d.capacity == nil {
-		d.capacity = mila.NewContextCapacityState(v)
+		d.capacity = meter.NewContextCapacityState(v)
 	} else {
 		old := d.capacity.Snapshot()
 		if old.Used != v.Used || d.locale != c.Locale() {
@@ -58,18 +61,18 @@ func renderContextPercent(c *ui.Context, d *contextPercentDemo, window string) {
 		}
 	}
 	d.locale = c.Locale()
-	ui.Row(c).Wrap().Gap(mila.SpaceSection).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Wrap().Gap(theme.SpaceSection).AlignItems(ui.Center).Children(func() {
 		c.Key("number")
-		mila.ContextPercent(c, v).FontSize(mila.FontSection).FontWeight(600)
+		meter.ContextPercent(c, v).FontSize(theme.FontSection).FontWeight(600)
 		c.Key("circle")
-		mila.ContextCapacity(c, d.capacity, nil)
+		meter.ContextCapacity(c, d.capacity, nil)
 	})
 }
 
 func contextPercentSource(d *contextPercentDemo, locale string) string {
 	d.init()
 	return d.code.get(contextPercentCodeKey{locale, d.Used, d.Unknown}, func() string {
-		return fmt.Sprintf("snapshot := mila.ContextSnapshot{\n    Used: mila.ContextAmount{Known: %t, Amount: %g},\n    Window: mila.ContextAmount{Known: true, Amount: 100},\n}\nmila.ContextPercent(c, snapshot)\n\n// The same occupancy tone can be used by other native indicators.\ntone := mila.ContextPercentColor(c, snapshot)\n_ = tone", !d.Unknown, d.Used)
+		return fmt.Sprintf("snapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g},\n    Window: meter.ContextAmount{Known: true, Amount: 100},\n}\nmeter.ContextPercent(c, snapshot)\n\n// The same occupancy tone can be used by other native indicators.\ntone := meter.ContextPercentColor(c, snapshot)\n_ = tone", !d.Unknown, d.Used)
 	})
 }
 
@@ -81,33 +84,33 @@ func (s *State) contextPercentSections() []documentSection {
 	}
 	return []documentSection{{ID: "usage", Title: percentCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, percentCopy(c.Locale(), "Description")).FontSize(mila.FontBody).TextColor(c.Theme().TextMuted)
+			ui.Text(c, percentCopy(c.Locale(), "Description")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 		}
 		s.documentExample(c, documentExampleOptions{ID: contextPercentID, Label: percentCopy(c.Locale(), "Name"), Code: contextPercentSource(d, c.Locale()), Preview: func() {
 			renderContextPercent(c, d, window)
 		}, Settings: func() {
-			ui.Row(c).Wrap().Gap(mila.SpaceInline).Children(func() {
+			ui.Row(c).Wrap().Gap(theme.SpaceInline).Children(func() {
 				for _, item := range []struct {
 					name string
 					used float64
 				}{{"Normal", 67}, {"Elevated", 82}, {"High", 95}, {"Zero", 0}, {"Overflow", 110}} {
-					mila.Button(c, percentCopy(c.Locale(), item.name), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Neutral, Size: mila.Small}}).OnClick(func() { d.Used, d.Unknown = item.used, false })
+					button.Button(c, percentCopy(c.Locale(), item.name), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() { d.Used, d.Unknown = item.used, false })
 				}
 			})
-			mila.Checkbox(c, &d.Unknown, mila.CheckboxOptions{Label: percentCopy(c.Locale(), "Unknown")})
-			ui.Text(c, percentCopy(c.Locale(), "Bands")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+			checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: percentCopy(c.Locale(), "Unknown")})
+			ui.Text(c, percentCopy(c.Locale(), "Bands")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}})
 	}}, {ID: "contract", Title: percentCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, percentCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, percentCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 
 func contextPercentCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 230, ID: contextPercentID, Name: percentCopy("zh-Hans", "Name"), ShortName: percentCopy("zh-Hans", "Name"), Purpose: percentCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "读数标准", Category: "数据展示", Doc: "docs/context-percent.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 230, ID: contextPercentID, Name: percentCopy("zh-Hans", "Name"), ShortName: percentCopy("zh-Hans", "Name"), Purpose: percentCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "读数标准", Category: "数据展示", Doc: "docs/components/context-percent.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.contextPercentSections() {
 			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 				section.Body(c, size.ContentWidth)
 			})
 		}

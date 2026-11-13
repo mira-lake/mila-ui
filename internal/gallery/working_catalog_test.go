@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 func TestWorkingTeachingOrderAndReusedSerial(t *testing.T) {
@@ -48,7 +48,7 @@ func TestWorkingAppearanceStateControlsAreConsistent(t *testing.T) {
 		for mode, label := range workingModeLabels[:4] {
 			mustClick(t, tt, workCopy("zh-Hans", label))
 			o := d.options(slot, "zh-Hans")
-			if d.Mode != mode || o.Execution == mila.ExecutionUnspecified {
+			if d.Mode != mode || o.Execution == working.ExecutionUnspecified {
 				t.Fatal("state control did not drive public execution")
 			}
 			if strings.Contains(d.source(slot, "zh-Hans"), "MetricsOptions:") {

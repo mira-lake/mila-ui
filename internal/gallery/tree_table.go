@@ -8,8 +8,12 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
 var treeTableIDs = []string{"tree-table-basic", "tree-table-selection", "tree-table-lazy"}
@@ -29,11 +33,11 @@ type treeTableCodeKey struct {
 	Empty   bool
 }
 type treeTableDemo struct {
-	Model                          *mila.TreeTableState
+	Model                          *treetable.TreeTableState
 	Records                        map[string]treeResource
 	Reduced, FailFirst, FailedOnce bool
 	Empty                          bool
-	Pending                        mila.TreeTableRequest
+	Pending                        treetable.TreeTableRequest
 	Due                            time.Time
 	SelectedMonthly                int
 	code                           exampleCodeCache[treeTableCodeKey]
@@ -55,23 +59,23 @@ func resourceRecords() map[string]treeResource {
 	}
 	return out
 }
-func resourceTree(lazy bool) []mila.TreeTableRow {
+func resourceTree(lazy bool) []treetable.TreeTableRow {
 	recs := resourceRecords()
-	row := func(id string, kids ...mila.TreeTableRow) mila.TreeTableRow {
-		return mila.TreeTableRow{ID: id, Label: recs[id].Name, Children: kids}
+	row := func(id string, kids ...treetable.TreeTableRow) treetable.TreeTableRow {
+		return treetable.TreeTableRow{ID: id, Label: recs[id].Name, Children: kids}
 	}
 	legacy := row("legacy", row("legacy-api"), row("legacy-jobs"))
 	if lazy {
 		legacy.Children = nil
 		legacy.HasChildren = true
 	}
-	return []mila.TreeTableRow{
+	return []treetable.TreeTableRow{
 		row("platform", row("api", row("prod"), row("staging")), row("auth"), row("runners")),
 		row("data", row("warehouse"), row("pipelines")), row("growth", row("analytics"), row("experiments")), legacy,
 	}
 }
 func newTreeTableDemo(index int) *treeTableDemo {
-	model, err := mila.NewTreeTableState(resourceTree(index == 2))
+	model, err := treetable.NewTreeTableState(resourceTree(index == 2))
 	if err != nil {
 		panic(err)
 	}
@@ -102,7 +106,7 @@ func (f *treeTableFamily) close() {
 		for _, d := range group {
 			if d != nil {
 				d.Model.Close()
-				d.Pending = mila.TreeTableRequest{}
+				d.Pending = treetable.TreeTableRequest{}
 			}
 		}
 	}
@@ -115,7 +119,7 @@ func (d *treeTableDemo) summarize() {
 }
 
 func (d *treeTableDemo) setEmpty(index int) {
-	d.Pending, d.Due = mila.TreeTableRequest{}, time.Time{}
+	d.Pending, d.Due = treetable.TreeTableRequest{}, time.Time{}
 	d.FailedOnce = false
 	rows := resourceTree(index == 2)
 	if d.Empty {
@@ -145,13 +149,13 @@ func (d *treeTableDemo) advance(c *ui.Context) {
 		return
 	}
 	req := d.Pending
-	d.Pending = mila.TreeTableRequest{}
+	d.Pending = treetable.TreeTableRequest{}
 	d.Due = time.Time{}
 	if d.FailFirst && !d.FailedOnce {
 		d.FailedOnce = true
 		_ = d.Model.ReceiveChildren(req, nil, errors.New(treeTableCopy(c.Locale(), "MockFailure")))
 	} else {
-		rows := []mila.TreeTableRow{{ID: "legacy-api", Label: d.Records["legacy-api"].Name}, {ID: "legacy-jobs", Label: d.Records["legacy-jobs"].Name}}
+		rows := []treetable.TreeTableRow{{ID: "legacy-api", Label: d.Records["legacy-api"].Name}, {ID: "legacy-jobs", Label: d.Records["legacy-jobs"].Name}}
 		_ = d.Model.ReceiveChildren(req, rows, nil)
 	}
 	d.summarize()
@@ -173,15 +177,15 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 	locale := c.Locale()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, treeTableCopy(locale, "Caption")).FontSize(mila.FontBody).FontWeight(600)
+			ui.Text(c, treeTableCopy(locale, "Caption")).FontSize(theme.FontBody).FontWeight(600)
 			ui.Box(c).Grow(1)
 			if !compact {
 				c.Key("reset-sort")
-				mila.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ResetSort")), mila.ButtonStyle{Size: mila.Small}).Disabled(d.Model.Sort.Column == "").OnClick(func() { d.Model.Sort = ui.SortOrder{} })
+				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ResetSort")), button.ButtonStyle{Size: button.Small}).Disabled(d.Model.Sort.Column == "").OnClick(func() { d.Model.Sort = ui.SortOrder{} })
 				c.Key("expand-loaded")
-				mila.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ExpandLoaded")), mila.ButtonStyle{Size: mila.Small}).OnClick(d.Model.ExpandLoaded)
+				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "ExpandLoaded")), button.ButtonStyle{Size: button.Small}).OnClick(d.Model.ExpandLoaded)
 				c.Key("collapse-all")
-				mila.StyleButton(c, ui.Button(c, treeTableCopy(locale, "CollapseAll")), mila.ButtonStyle{Size: mila.Small}).OnClick(d.Model.CollapseAll)
+				button.StyleButton(c, ui.Button(c, treeTableCopy(locale, "CollapseAll")), button.ButtonStyle{Size: button.Small}).OnClick(d.Model.CollapseAll)
 			}
 		})
 		columns := []ui.TableColumn{
@@ -194,12 +198,12 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 		if compact {
 			height = 220
 		}
-		options := mila.TreeTableOptions{Label: treeTableCopy(locale, "Caption"), Selectable: index > 0, ReduceMotion: d.Reduced, Compare: d.compare, OnSelectionChange: d.summarize}
+		options := treetable.TreeTableOptions{Label: treeTableCopy(locale, "Caption"), Selectable: index > 0, ReduceMotion: d.Reduced, Compare: d.compare, OnSelectionChange: d.summarize}
 		if index == 2 {
-			options.OnLoad = func(req mila.TreeTableRequest) { d.Pending = req; d.Due = time.Time{} }
+			options.OnLoad = func(req treetable.TreeTableRequest) { d.Pending = req; d.Due = time.Time{} }
 		}
 		c.Key("resource-tree")
-		mila.TreeTable(c, d.Model, columns, func(id string, col int) {
+		treetable.TreeTable(c, d.Model, columns, func(id string, col int) {
 			row := d.Records[id]
 			switch col {
 			case 0:
@@ -217,7 +221,7 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			case 1:
 				label := ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
 				if d.Model.CurrentID() != id {
-					label.TextColor(mila.Colors(c.Theme().Dark).Secondary)
+					label.TextColor(theme.Colors(c.Theme().Dark).Secondary)
 				}
 			case 2:
 				ui.Text(c, fmt.Sprint(row.Resources)).FontFeatures("tnum").SingleLine()
@@ -229,10 +233,10 @@ func renderTreeTable(c *ui.Context, index int, d *treeTableDemo, compact bool) {
 			all := d.Model.AllCheckState()
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 				c.Key("all")
-				mila.CheckboxState(c, &all, mila.CheckboxOptions{Label: treeTableCopy(locale, "SelectAll"), Disabled: !d.Model.HasSelectableRows()}).OnClick(func() { d.Model.SetAllChecked(all == ui.CheckOn); d.summarize() })
-				ui.Text(c, treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.SelectedMonthly)})).FontFeatures("tnum").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+				checkbox.CheckboxState(c, &all, checkbox.CheckboxOptions{Label: treeTableCopy(locale, "SelectAll"), Disabled: !d.Model.HasSelectableRows()}).OnClick(func() { d.Model.SetAllChecked(all == ui.CheckOn); d.summarize() })
+				ui.Text(c, treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.SelectedMonthly)})).FontFeatures("tnum").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 				if d.Model.PendingBranchCount() > 0 {
-					ui.Text(c, treeTableCopy(locale, "PendingSelection")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+					ui.Text(c, treeTableCopy(locale, "PendingSelection")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				}
 			})
 		}
@@ -257,10 +261,10 @@ func treeTableCode(index int, d *treeTableDemo) string {
 		}
 		empty := ""
 		if d.Empty {
-			empty = "\nrows := []mila.TreeTableRow{} // Empty authoritative snapshot."
+			empty = "\nrows := []treetable.TreeTableRow{} // Empty authoritative snapshot."
 		}
 		return fmt.Sprintf(`// Initialize once per original window; rows describe hierarchy and accessible labels.%s
-model, err := mila.NewTreeTableState(rows)
+model, err := treetable.NewTreeTableState(rows)
 if err != nil { return err }
 model.SetExpanded("platform", true)
 model.SetExpanded("api", true)
@@ -271,7 +275,7 @@ columns := []ui.TableColumn{
     {ID: "resources", Title: "Resources", Width: 110, Align: ui.End, Sortable: true},
     {ID: "monthly", Title: "Monthly", Width: 130, Align: ui.End, Sortable: true},
 }
-mila.TreeTable(c, model, columns, renderResourceCell, mila.TreeTableOptions{
+treetable.TreeTable(c, model, columns, renderResourceCell, treetable.TreeTableOptions{
     Label: "Resources", ReduceMotion: %t,%s%s
     Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
 }).Height(480)
@@ -289,28 +293,28 @@ func (s *State) treeTableSections(index int) []documentSection {
 			s.documentExample(c, documentExampleOptions{
 				ID: "usage", Label: treeTableCopy(c.Locale(), "Usage"), Code: treeTableCode(index, d), Preview: func() { renderTreeTable(c, index, d, false) }, Settings: func() {
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
-						mila.Checkbox(c, &d.Empty, mila.CheckboxOptions{Label: treeTableCopy(c.Locale(), "Empty")}).OnClick(func() { d.setEmpty(index) })
+						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
+						checkbox.Checkbox(c, &d.Empty, checkbox.CheckboxOptions{Label: treeTableCopy(c.Locale(), "Empty")}).OnClick(func() { d.setEmpty(index) })
 						if index == 2 {
-							mila.Checkbox(c, &d.FailFirst, mila.CheckboxOptions{Label: treeTableCopy(c.Locale(), "FailFirst")})
+							checkbox.Checkbox(c, &d.FailFirst, checkbox.CheckboxOptions{Label: treeTableCopy(c.Locale(), "FailFirst")})
 						}
 					})
 				},
 			})
 		}},
 		{ID: "contract", Title: treeTableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, treeTableCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, treeTableCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
 func treeTableCatalogEntry(index int) CatalogEntry {
 	names := []string{"Basic", "Selection", "Lazy"}
-	return CatalogEntry{Index: 389 + index, ID: treeTableIDs[index], Name: treeTableCopy("zh-Hans", names[index]+"Name"), ShortName: treeTableCopy("zh-Hans", names[index]+"Name"), Purpose: treeTableCopy("zh-Hans", names[index]+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Doc: "docs/tree-table.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 389 + index, ID: treeTableIDs[index], Name: treeTableCopy("zh-Hans", names[index]+"Name"), ShortName: treeTableCopy("zh-Hans", names[index]+"Name"), Purpose: treeTableCopy("zh-Hans", names[index]+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Doc: "docs/components/tree-table.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.treeTableSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

@@ -2,12 +2,11 @@ package gallery
 
 import (
 	"fmt"
-
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/textarea"
 )
 
-func textAreaOptions(id string, d *inputExample, locale string) mila.TextAreaOptions {
-	o := mila.TextAreaOptions{
+func textAreaOptions(id string, d *inputExample, locale string) textarea.TextAreaOptions {
+	o := textarea.TextAreaOptions{
 		Label: galleryText(locale, "textAreaLabel"), Placeholder: galleryText(locale, "textAreaPlaceholder"),
 		MinLines: 3, MaxLines: 8, Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid,
 	}
@@ -21,7 +20,7 @@ func textAreaCode(id string, d *inputExample, locale string) string {
 	o := textAreaOptions(id, d, locale)
 	return fmt.Sprintf(`// Retain value in the host model; reuse the same key across builds.
 c.Key(%q)
-mila.TextArea(c, &value, mila.TextAreaOptions{
+textarea.TextArea(c, &value, textarea.TextAreaOptions{
     Label: %q, Placeholder: %q,
     MinLines: %d, MaxLines: %d,
     Disabled: %t, ReadOnly: %t, Invalid: %t,

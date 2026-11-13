@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
 	entry, ok := LookupCatalogCode("WorkingState-01")
-	if !ok || entry.NavigationGroup != "视觉标准" || entry.NavigationModule != "状态定义" || entry.Doc != "docs/working-state.md" {
+	if !ok || entry.NavigationGroup != "视觉标准" || entry.NavigationModule != "状态定义" || entry.Doc != "docs/components/working-state.md" {
 		t.Fatal("state reference lost its permanent standard destination")
 	}
 	for _, width := range []int{390, 1440} {
@@ -54,7 +54,7 @@ func TestWorkingDemoKeepsResultsAcrossDisconnectAndStartsANewRound(t *testing.T)
 	completed := d.options(5, "zh-Hans")
 	d.Disconnected = true
 	disconnected := d.options(5, "zh-Hans")
-	if !disconnected.Disconnected || disconnected.Execution != mila.ExecutionCompleted || !disconnected.Snapshot.Terminal || disconnected.Snapshot.Ref != completed.Snapshot.Ref || disconnected.Snapshot.Outcome != completed.Snapshot.Outcome {
+	if !disconnected.Disconnected || disconnected.Execution != working.ExecutionCompleted || !disconnected.Snapshot.Terminal || disconnected.Snapshot.Ref != completed.Snapshot.Ref || disconnected.Snapshot.Outcome != completed.Snapshot.Outcome {
 		t.Fatal("connection event rewrote the observed execution result")
 	}
 	d.Disconnected = false
@@ -65,7 +65,7 @@ func TestWorkingDemoKeepsResultsAcrossDisconnectAndStartsANewRound(t *testing.T)
 	}
 	d.setMode(2)
 	waiting := d.options(5, "zh-Hans")
-	if waiting.Execution != mila.ExecutionWaiting || waiting.Snapshot.Terminal || !waiting.AnimateActivity {
+	if waiting.Execution != working.ExecutionWaiting || waiting.Snapshot.Terminal || !waiting.AnimateActivity {
 		t.Fatal("reply wait became a terminal fact or a decoration permission")
 	}
 }

@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/terrain"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func saveTerrainImage(t *testing.T, tt *ui.Tester, path string) {
@@ -127,12 +128,12 @@ func TestActivityTerrainStaticCatalogImages(t *testing.T) {
 				d := &terrainDemo{Reduced: true}
 				d.adopt(index, "zh-Hans")
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(mila.Theme(dark))
+					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).Fill().Padding(12).Background(browserStageColor(dark)).Children(func() {
 						o := d.options(index, c)
 						o.ShowSummary = false
 						o.Height = 190
-						mila.ActivityTerrain(c, &d.Chart, o)
+						terrain.ActivityTerrain(c, &d.Chart, o)
 					})
 				}, 520, 300)
 				tt.Advance(time.Second)

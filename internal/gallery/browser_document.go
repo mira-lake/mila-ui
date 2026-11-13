@@ -5,11 +5,16 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	uibutton "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+
+	// Section renderers and navigation share this one ordered source.
+	"github.com/mira-lake/mila-ui/ui/link"
+	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Section renderers and navigation share this one ordered source.
 type documentSection struct {
 	ID, Title string
 	Body      func(*ui.Context, float32)
@@ -141,7 +146,7 @@ func (s *State) moduleSections(modKey string) []documentSection {
 					stageInset = 20
 				}
 				ui.Column(c).FillWidth().Padding(28, stageInset).Gap(20).Background(stage).
-					Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
+					Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.RadiusPanel).Children(func() {
 					s.withModuleStage(e.Index, func() {
 						if e.Legacy && navigationGroup(e) != pendingGroup {
 							s.browserPreview(c, e)
@@ -197,16 +202,16 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 		entry := catalogEntry(s.Page)
 		if !entry.Legacy {
 			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Text(c, entry.Code).Font("monospace").FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
-				ui.Text(c, displayName(c.Locale(), entry)).FontSize(mila.FontTitle).FontWeight(600)
-				ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary)
+				ui.Text(c, entry.Code).Font("monospace").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+				ui.Text(c, displayName(c.Locale(), entry)).FontSize(theme.FontTitle).FontWeight(600)
+				ui.Text(c, catalogText(c.Locale(), entry, "purpose")).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary)
 			})
 		}
 		for _, section := range sections {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(14).Children(func() {
 				c.Key("heading")
-				heading := ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600).Role(ui.RoleHeading).Bind(d.heading(section.ID))
+				heading := ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600).Role(ui.RoleHeading).Bind(d.heading(section.ID))
 				if d.Pending == section.ID {
 					heading.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollStart})
 					d.Pending = ""
@@ -232,15 +237,15 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 		pad = 20
 	}
 	contentWidth := max(float32(0), width-2*pad)
-	p := mila.Colors(s.Dark)
+	p := theme.Colors(s.Dark)
 
 	ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(28, pad, 44).Gap(36).TrackScroll(&d.Scroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
-			ui.Text(c, navigationText(c.Locale(), group)).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, navigationText(c.Locale(), group)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Wrap().Children(func() {
-				ui.Text(c, navigationText(c.Locale(), module)).FontSize(mila.FontTitle).FontWeight(600)
+				ui.Text(c, navigationText(c.Locale(), module)).FontSize(theme.FontTitle).FontWeight(600)
 				ui.Row(c).Padding(3, 10).Radius(999).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "moduleFormCount", map[string]any{"count": len(entries)})).FontSize(mila.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
+					ui.Text(c, galleryText(c.Locale(), "moduleFormCount", map[string]any{"count": len(entries)})).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
 				})
 			})
 		})
@@ -260,9 +265,9 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 				row.Children(func() {
 					c.Key("heading")
 					name := displayName(c.Locale(), entry)
-					mila.StyleButton(c, ui.Button(c, name).Tooltip(name), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, ReduceMotion: true}).
+					uibutton.StyleButton(c, ui.Button(c, name).Tooltip(name), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
 						MinWidth(0).Justify(ui.Start).Padding(0, 6).Margin(0, 0, 0, -6).Height(28).
-						FontSize(mila.FontSection).FontWeight(600).TextColor(c.Theme().Text).
+						FontSize(theme.FontSection).FontWeight(600).TextColor(c.Theme().Text).
 						OnClick(func() { s.browserNavigate(entry.Index, "~") })
 					if entry.Code != "" {
 						ui.Row(c).Padding(2, 8).Radius(6).Background(p.Inset).Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
@@ -271,9 +276,9 @@ func (s *State) browserModuleDocument(c *ui.Context, modKey string, width float3
 					}
 					ui.Box(c).Grow(1)
 					c.Key("open-single")
-					mila.Button(c, galleryText(c.Locale(), "moduleOpenForm"), mila.ButtonOptions{
+					uibutton.Button(c, galleryText(c.Locale(), "moduleOpenForm"), uibutton.ButtonOptions{
 						EndIcon: icons.ArrowRight(),
-						Style:   mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small},
+						Style:   uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small},
 					}).TextColor(p.Secondary).OnClick(func() { s.browserNavigate(entry.Index, "~") })
 				})
 				section.Body(c, contentWidth)
@@ -295,7 +300,7 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 	for _, section := range sections {
 		c.Key(section.ID)
 		current := section.ID == d.Active
-		button := mila.StyleButton(c, ui.Button(c, section.Title), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, ReduceMotion: true}).
+		button := uibutton.StyleButton(c, ui.Button(c, section.Title), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
 			Label(galleryText(c.Locale(), "browserContents01", map[string]any{"section": section.Title})).FillWidth().MinWidth(0).Justify(ui.Start).Height(36).Padding(8, 12).Selected(current)
 		if current {
 			color := c.Theme().Accent
@@ -313,8 +318,8 @@ func (s *State) browserContents(c *ui.Context, sections []documentSection) {
 
 func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool) ui.Element {
 	t := c.Theme()
-	p := mila.Colors(t.Dark)
-	b := mila.StyleButton(c, ui.Button(c, ""), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, ReduceMotion: true}).
+	p := theme.Colors(t.Dark)
+	b := uibutton.StyleButton(c, ui.Button(c, ""), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small, ReduceMotion: true}).
 		Height(26).Padding(0, 9).Gap(5).Radius(t.Radius)
 	fg := p.Secondary
 	edge := t.Border.Alpha(.55)
@@ -335,12 +340,12 @@ func documentCodeButton(c *ui.Context, icon *ui.SVG, label string, positive bool
 			}
 		}
 	}
-	b.Background(bg).TextColor(fg).Border(1, edge).FontSize(mila.FontCaption).FontWeight(500)
+	b.Background(bg).TextColor(fg).Border(1, edge).FontSize(theme.FontCaption).FontWeight(500)
 	b.Children(func() {
 		if icon != nil {
 			ui.Icon(c, icon).Size(13, 13).AccessHidden(true)
 		}
-		ui.Text(c, label).FontSize(mila.FontCaption).FontWeight(500).SingleLine()
+		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).SingleLine()
 	})
 	return b
 }
@@ -354,7 +359,7 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 	collapsed := d.collapsed(id)
 	copied := d.CopiedID == id && d.CopiedCode == fullSnippet
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, "Go").FontSize(mila.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
+		ui.Text(c, "Go").FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
 		ui.Box(c).Grow(1)
 		copyKey := "documentCodeCopy"
 		copyIcon := icons.Copy()
@@ -384,7 +389,7 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 			OnClick(func() { *collapsed = !*collapsed })
 	})
 	if !*collapsed {
-		box := ui.Column(c.Key("syntax")).FillWidth().MinWidth(0).Background(mila.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Clip()
+		box := ui.Column(c.Key("syntax")).FillWidth().MinWidth(0).Background(theme.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Clip()
 		syntax := *ui.Local(box, "usage-syntax", func() *usageSyntax {
 			x := &usageSyntax{}
 			x.Reader.Native.CodeBlock = func(c *ui.Context, b *markdown.CodeBlockView) { b.Body(c) }
@@ -392,21 +397,21 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 		})
 		syntax.set(snippet)
 		box.Children(func() {
-			mila.MarkdownReader(c, &syntax.Reader, syntax.Markdown, mila.MarkdownReaderOptions{HideHeader: true})
+			uimarkdown.MarkdownReader(c, &syntax.Reader, syntax.Markdown, uimarkdown.MarkdownReaderOptions{HideHeader: true})
 		})
 	}
 }
 
 // documentExampleInset is the shared content edge of related example regions.
 // Nested code keeps its own reading padding inside that aligned surface.
-const documentExampleInset = mila.SpaceSection
+const documentExampleInset = theme.SpaceSection
 
 // documentTextButton aligns a bare text action with its reading-flow anchor.
 // Ordinary button padding stays with the public button; this frame-owned form
 // retains the native small height and a minimum pointer target width.
 func documentTextButton(c *ui.Context, label string, align ui.Align) ui.Element {
-	return mila.Button(c, label, mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).
-		Padding(0).BorderWidth(0).MinWidth(mila.Large.Height()).AlignSelf(ui.Start).Justify(align)
+	return uibutton.Button(c, label, uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small}}).
+		Padding(0).BorderWidth(0).MinWidth(uibutton.Large.Height()).AlignSelf(ui.Start).Justify(align)
 }
 
 // The same frame owns preview, optional settings and usage for new examples.
@@ -417,22 +422,22 @@ func (s *State) documentExample(c *ui.Context, o documentExampleOptions) {
 		return
 	}
 	c.Key(o.ID)
-	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(mila.RadiusPanel).Children(func() {
+	ui.Column(c).FillWidth().Gap(0).Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.RadiusPanel).Children(func() {
 		stage := browserStageColor(c.Theme().Dark)
-		r := max(float32(0), mila.RadiusPanel-1)
+		r := max(float32(0), theme.RadiusPanel-1)
 		c.Key("preview")
 		ui.Column(c).FillWidth().Padding(24, documentExampleInset).Background(stage).Radius(r, r, 0, 0).Children(o.Preview)
 		if o.Settings != nil {
 			c.Key("settings")
 			ui.Column(c).FillWidth().Padding(16, documentExampleInset).Gap(12).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "documentExample01")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Settings()
 			})
 		}
 		if o.Feedback != nil {
 			c.Key("feedback")
 			ui.Column(c).FillWidth().Padding(12, documentExampleInset).Gap(8).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.5)).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), "documentExample02")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o.Feedback()
 			})
 		}
@@ -464,8 +469,8 @@ func (s *State) documentTarget(entry CatalogEntry) string {
 
 func (s *State) documentLink(c *ui.Context, entry CatalogEntry) {
 	c.Key("document-source")
-	mila.Link(c, galleryText(c.Locale(), "documentLink01"), s.documentTarget(entry),
-		mila.LinkOptions{Underline: true, External: true})
+	link.Link(c, galleryText(c.Locale(), "documentLink01"), s.documentTarget(entry),
+		link.LinkOptions{Underline: true, External: true})
 }
 
 func browserStageColor(dark bool) ui.Color {
@@ -478,7 +483,7 @@ func browserStageColor(dark bool) ui.Color {
 // One current snippet wrapper per mounted code section. The original remains the
 // source of the existing full-copy action; native selection copies rendered code.
 type usageSyntax struct {
-	Reader           mila.MarkdownState
+	Reader           uimarkdown.MarkdownState
 	Source, Markdown string
 	Ready            bool
 }

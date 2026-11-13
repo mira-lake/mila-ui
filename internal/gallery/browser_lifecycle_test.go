@@ -63,29 +63,9 @@ func TestEmptyBrowserLocationOpensCatalogAndPreservesLegacyRoutes(t *testing.T) 
 			t.Fatal("default catalogue missing")
 		}
 	}
-	s.RestoreBrowserLocation("#components/1")
-	if s.Page != 1 || s.Mode != "" || !catalogEntry(s.Page).Legacy {
-		t.Fatal("explicit old numeric route no longer works")
-	}
-}
-
-func TestComponentsOnlyStartupSkipsArchivedDemos(t *testing.T) {
-	s := New()
-	defer s.Close()
-	s.ComponentsOnly = true
-	if s.MessageFlow != nil || s.MessageHistory != nil || s.FullSettings != nil || s.Workbench != nil || len(s.Media.Items) != 0 {
-		t.Fatal("New eagerly constructed lazy archived or synthetic bitmap models")
-	}
-	s.ConfigureHost(nil, func(fn func()) { fn() })
-	if s.Workbench != nil || s.FullSettings != nil || s.MessageFlow != nil || s.MessageHistory != nil || len(s.Media.Items) != 0 {
-		t.Fatal("ComponentsOnly ConfigureHost constructed unused workbench or archived models")
-	}
-	s.RestoreBrowserLocation("#components")
-	tt := ui.NewTester(s.View, 1280, 900)
-	s.RestoreBrowserLocation("#components/sidebar-navigation")
-	tt.Frame()
-	if s.Workbench != nil || s.FullSettings != nil || s.MessageFlow != nil || s.MessageHistory != nil || len(s.Media.Items) != 0 {
-		t.Fatal("component browsing constructed archived demos")
+	s.RestoreBrowserLocation("#components/86")
+	if s.Page != 86 || s.Mode != "" {
+		t.Fatal("explicit numeric route no longer works")
 	}
 }
 
@@ -101,7 +81,7 @@ func TestHiddenCatalogRetainsStatefulPreviewsAndModelState(t *testing.T) {
 	if s.Browser.CatalogScroll.Y != 320 {
 		t.Fatalf("initial catalog scroll clamped: %v", s.Browser.CatalogScroll.Y)
 	}
-	s.RestoreBrowserLocation("#components/button-primary")
+	s.RestoreBrowserLocation("#components/button")
 	tt.Frame()
 	if s.Browser.CatalogScroll.Y != 320 {
 		t.Fatalf("hidden catalog clamped scroll offset: %v", s.Browser.CatalogScroll.Y)
@@ -125,7 +105,7 @@ func TestHiddenCatalogRetainsStatefulPreviewsAndModelState(t *testing.T) {
 	if s.Sliders.Previews[5].Value != 72 {
 		t.Fatalf("slider-input preview did not commit typed value: %v", s.Sliders.Previews[5].Value)
 	}
-	s.RestoreBrowserLocation("#components/button-primary")
+	s.RestoreBrowserLocation("#components/button")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components?q=Slider-06")
 	tt.Frame()

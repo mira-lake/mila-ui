@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFileTreeGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
@@ -115,7 +116,7 @@ func TestFileTreeVisualScrollEdges(t *testing.T) {
 				t.Run(fmt.Sprintf("%d/%d/%t", index, width, dark), func(t *testing.T) {
 					d := newFileTreeDemo(index)
 					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(mila.Theme(dark))
+						c.SetTheme(theme.Theme(dark))
 						renderFileTree(c, index, d)
 					}, width, 460)
 					name := "view.tsx"
@@ -126,7 +127,7 @@ func TestFileTreeVisualScrollEdges(t *testing.T) {
 					} else {
 						ref := d.Tree.Ref
 						ref.Path = ref.Root + "/src/components/tree/view.tsx"
-						if !d.Tree.Reveal(mila.FileTreeItem{Ref: ref, ID: name}) {
+						if !d.Tree.Reveal(filetree.FileTreeItem{Ref: ref, ID: name}) {
 							t.Fatal("could not reveal the nested original file")
 						}
 						tt.Frame()
@@ -205,7 +206,7 @@ func TestFileTreeGalleryConcurrentReadsAndRefreshRetainRenameUndo(t *testing.T) 
 	if got := d.Tree.Nodes[0].Children[0].Name; got != "basic-probes.test.mjs" {
 		t.Fatalf("refresh discarded native name undo: %s", got)
 	}
-	if d.Tree.Ref.Source != "memory" || d.Active == (mila.FileTreeItem{}) {
+	if d.Tree.Ref.Source != "memory" || d.Active == (filetree.FileTreeItem{}) {
 		t.Fatal("demo changed its original source or active document")
 	}
 }

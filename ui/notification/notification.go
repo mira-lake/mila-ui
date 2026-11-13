@@ -1,0 +1,245 @@
+package notification
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"slices"
+	"time"
+)
+
+// NotificationTone selects an optional semantic icon. The surface stays neutral.
+type NotificationTone uint8
+
+const (
+	NotificationPlain NotificationTone = iota
+	NotificationInfo
+	NotificationSuccess
+	NotificationWarning
+	NotificationError
+)
+
+// NotificationOptions describes a transient window notification, not a task or
+// delivery receipt. Reusing ID replaces that notice and restarts its countdown.
+// Duration defaults to 4.5 seconds (8 with an Action); negative means persistent.
+// Progress measures remaining display time, never business progress. Hovering
+// the stack pauses time unless NoPauseOnHover; keyboard focus always pauses it.
+// The native Action button calls OnAction and dismisses the notice. OnClose runs
+// on dismissal, timeout or capacity eviction, but not on an in-place replacement.
+type NotificationOptions struct {
+	ID, Title, Description string
+	Tone                   NotificationTone
+	Duration               time.Duration
+	ShowProgress           bool
+	NoPauseOnHover         bool
+	Action                 string
+	OnAction, OnClose      func()
+}
+
+// NotificationState belongs to one window, alongside its single viewport.
+// The zero value is ready to use. Native MyGo owns the overlay, announcements,
+// identity, action/close controls and Escape. These three bounded clocks add
+// optional hover-independent timeouts and paint-only countdowns to that base.
+// Call all methods on the UI thread; do not copy a state after first use.
+// Keep rendering NotificationViewport even when the originating page is hidden.
+type NotificationState struct {
+	clocks []*notificationClock
+}
+
+type notificationClock struct {
+	id             string
+	options        NotificationOptions
+	life, left     time.Duration
+	at             time.Time
+	paused, active bool
+	close, action  ui.Handle
+}
+
+// Show opens or replaces a notice. At most three are retained; opening a fourth
+// dismisses the oldest. The returned ID can be used to update or close it.
+// Labels and callbacks belong to the host; this method performs no host I/O.
+func (s *NotificationState) Show(c *ui.Context, o NotificationOptions) string {
+	life := o.Duration
+	if life == 0 {
+		life = 4500 * time.Millisecond
+		if o.Action != "" {
+			life = 8 * time.Second
+		}
+	}
+	clock := &notificationClock{options: o, life: life, left: life, at: c.Now(), active: true}
+	index := slices.IndexFunc(s.clocks, func(v *notificationClock) bool { return o.ID != "" && v.id == o.ID })
+	if index >= 0 {
+		s.clocks[index].active = false
+		s.clocks[index] = clock
+	} else {
+		s.clocks = append(s.clocks, clock)
+	}
+	clock.id = c.AddToast(ui.Toast{
+		ID: o.ID, Title: o.Title, Description: o.Description, Timeout: -1,
+		Action: o.Action, OnAction: o.OnAction, Data: clock,
+		OnClose: func() {
+			clock.active = false
+			if i := slices.Index(s.clocks, clock); i >= 0 {
+				s.clocks = slices.Delete(s.clocks, i, i+1)
+			}
+			if o.OnClose != nil {
+				o.OnClose()
+			}
+		},
+	})
+	if len(s.clocks) > 3 {
+		c.CloseToast(s.clocks[0].id)
+	}
+	return clock.id
+}
+
+// Close dismisses this state's notice by ID; empty ID dismisses its whole stack.
+// Closing a notice does not cancel or acknowledge the underlying operation.
+func (s *NotificationState) Close(c *ui.Context, id string) {
+	// Callbacks may open notices, so close only the original snapshot.
+	for _, clock := range slices.Clone(s.clocks) {
+		if clock.active && (id == "" || clock.id == id) {
+			c.CloseToast(clock.id)
+		}
+	}
+}
+
+func (s *NotificationState) tick(c *ui.Context, hover bool) {
+	focused := false
+	for _, clock := range s.clocks {
+		focused = focused || clock.close.Focused(c) || clock.action.Focused(c)
+	}
+	var expired []*notificationClock
+	for _, clock := range s.clocks {
+		if clock.life < 0 {
+			continue
+		}
+		now := c.Now()
+		if !clock.paused {
+			clock.left -= max(time.Duration(0), now.Sub(clock.at))
+		}
+		clock.at = now
+		clock.paused = focused || hover && !clock.options.NoPauseOnHover
+		if clock.left <= 0 {
+			expired = append(expired, clock)
+		} else if !clock.paused {
+			c.After(clock.left)
+		}
+	}
+	for _, clock := range expired {
+		if clock.active {
+			c.CloseToast(clock.id)
+		}
+	}
+}
+
+// NotificationViewport styles the window's one native toast viewport. Call once
+// in the window's root view, outside conditional pages. It does not steal focus
+// or block the rest of the window. Native c.Toast/AddToast notices share its face.
+func NotificationViewport(c *ui.Context, s *NotificationState) ui.Element {
+	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
+		w, h := c.Size()
+		viewport.Padding(8).Justify(ui.Start).AlignItems(ui.End).Gap(12)
+		s.tick(c, viewport.Hovered())
+		if len(toasts) == 0 {
+			return
+		}
+		// Keep long content and stacked cards reachable at small window heights.
+		ui.Scroll(c).Width(min(400, max(0, w-16))).MaxHeight(max(0, h-16)).MinHeight(0).Padding(8).Gap(12).Children(func() {
+			for _, toast := range toasts {
+				clock, _ := toast.Data.(*notificationClock)
+				if clock != nil && !clock.active {
+					continue
+				}
+				notificationCard(c, toast, clock)
+			}
+		})
+	})
+}
+
+func notificationSymbol(c *ui.Context, tone NotificationTone) (*ui.SVG, ui.Color) {
+	switch tone {
+	case NotificationInfo:
+		return icons.Info(), theme.EmphasisColor(c, ui.Color{})
+	case NotificationSuccess:
+		return icons.CircleCheck(), c.Theme().Success
+	case NotificationWarning:
+		return icons.TriangleAlert(), c.Theme().Warning
+	case NotificationError:
+		return icons.CircleX(), c.Theme().Danger
+	default:
+		return nil, theme.EmphasisColor(c, ui.Color{})
+	}
+}
+
+func notificationCard(c *ui.Context, toast ui.Toast, clock *notificationClock) {
+	parts := ui.ToastBase(c, toast)
+	tone := NotificationPlain
+	if clock != nil {
+		tone = clock.options.Tone
+	}
+	icon, color := notificationSymbol(c, tone)
+	root := surface.StyleFloating(c, parts.Root, nil).Column().FillWidth().MinWidth(0).
+		Shrink(0).Padding(16).Gap(10).Radius(10).Border(1, c.Theme().Border.Alpha(.65))
+	root.Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Start).Children(func() {
+			if icon != nil {
+				ui.Icon(c, icon).Size(20, 20).Margin(2, 0, 0, 0).TextColor(color).Shrink(0).AccessHidden(true)
+			}
+			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+				ui.Text(c, toast.Title).FontSize(theme.FontBody).FontWeight(600).LineHeight(1.5)
+				if toast.Description != "" {
+					ui.Text(c, toast.Description).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(c.Theme().Dark).Secondary)
+				}
+				if toast.Action != "" {
+					c.Key("action")
+					b := button.StyleButton(c, parts.ActionButton(), button.ButtonStyle{Size: button.Small}).AlignSelf(ui.Start).Margin(5, 0, 0, 0).
+						MaxWidthPercent(100).MinWidth(0).Label(toast.Action).Tooltip(toast.Action)
+					if clock != nil {
+						b.Bind(&clock.action)
+					}
+					b.Children(func() { ui.Text(c, toast.Action).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…") })
+				}
+			})
+			c.Key("close")
+			b := button.StyleButton(c, parts.CloseButton(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
+				Size(24, 24).Shrink(0).Label(i18n.Text(c, "notificationClose", nil))
+			if clock != nil {
+				b.Bind(&clock.close)
+			}
+			button.RenderContent(c, b, "", button.ButtonOptions{Icon: icons.X(), Style: button.ButtonStyle{IconOnly: true, Size: button.Small}})
+		})
+	})
+	if clock != nil && clock.active && clock.life > 0 && clock.options.ShowProgress {
+		notificationCountdown(c, root, clock, color)
+	}
+}
+
+func notificationCountdown(c *ui.Context, root ui.Element, clock *notificationClock, color ui.Color) {
+	left, life, at, paused := clock.left, clock.life, c.Now(), clock.paused
+	interval := time.Second / 30
+	if c.Preferences().ReduceMotion {
+		interval = time.Second
+	}
+	rtl := c.Direction() == ui.RightToLeft
+	root.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		remaining := left
+		if !paused {
+			remaining -= max(time.Duration(0), p.Now().Sub(at))
+			if remaining > 0 {
+				p.After(min(interval, remaining))
+			}
+		}
+		track := ui.Rect{X: r.X + 10, Y: r.Y + r.H - 3, W: max(0, r.W-20), H: 2}
+		p.Fill(track, color.Alpha(.12), 1)
+		fill := track
+		fill.W *= max(0, min(1, float32(remaining)/float32(life)))
+		if rtl {
+			fill.X += track.W - fill.W
+		}
+		p.Fill(fill, color, 1)
+	})
+}

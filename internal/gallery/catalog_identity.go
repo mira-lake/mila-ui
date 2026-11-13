@@ -229,6 +229,7 @@ func sidebarBadge(entry CatalogEntry) string {
 // current classification, display order or retained numeric page aliases.
 var catalogCodeAliases = map[string]string{
 	"legacy-001":        "DesignFoundation-01",
+	"editor-03":       "ShellLayout-01",
 	"navigationmenu-01": "Sidebar-03",
 	"navigationmenu-02": "Sidebar-04",
 	"navigationmenu-03": "Sidebar-05",

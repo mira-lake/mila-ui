@@ -22,7 +22,7 @@ func TestRegistryRenderEvidence(t *testing.T) {
 	results := map[string]string{}
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{1440, 1180, 768, 390} {
-			for _, page := range []int{1, 2, 5, 8, 10, 18, 20, 24, 45, 62, 65, 84} {
+			for _, page := range []int{0, 86, 96, 111, 156, 222, 270} {
 				s := New()
 				s.ComponentsOnly = true
 				s.Dark = dark
@@ -31,7 +31,7 @@ func TestRegistryRenderEvidence(t *testing.T) {
 				key := fmt.Sprintf("page-%02d-width-%d-dark-%v", page, width, dark)
 				img := tt.Image()
 				results[key] = fmt.Sprintf("%x", sha256.Sum256(img.Pix))
-				if !dark && (width == 1440 || width == 390) && (page == 2 || page == 45) {
+				if !dark && (width == 1440 || width == 390) && (page == 86 || page == 96) {
 					f, err := os.Create(filepath.Join(dir, key+".png"))
 					if err != nil {
 						t.Fatal(err)
@@ -70,8 +70,8 @@ func TestRegistryIdentityAndCompatibility(t *testing.T) {
 		if entry.Purpose == "" || entry.Doc == "" || entry.ShortName == "" || entry.render == nil {
 			t.Fatalf("incomplete registration %s", entry.ID)
 		}
-		if filepath.ToSlash(filepath.Dir(entry.Doc)) != "docs" || filepath.Ext(entry.Doc) != ".md" {
-			t.Fatalf("component doc must live flat under docs/<name>.md: %s -> %s", entry.ID, entry.Doc)
+		if filepath.ToSlash(filepath.Dir(entry.Doc)) != "docs/components" || filepath.Ext(entry.Doc) != ".md" {
+			t.Fatalf("component doc must live under docs/components/<name>.md: %s -> %s", entry.ID, entry.Doc)
 		}
 		if entry.Measure > MeasureWide || entry.frame > insetFrame {
 			t.Fatalf("invalid frame/measure %s", entry.ID)

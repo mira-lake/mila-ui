@@ -1,0 +1,293 @@
+package diffviewer
+
+import (
+	"fmt"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"time"
+)
+
+// DiffViewerOptions configures the frame around a retained native DiffState.
+// Old and New titles describe the comparison, not fixed-width split headers.
+// CopyNew exports the current native buffer (normalized LF), not disk bytes or
+// a generated patch. Actions is a current-build slot for host-owned commands.
+type DiffViewerOptions struct {
+	Title, OldTitle, NewTitle                 string
+	Height                                    float32
+	Style                                     codeblock.CodeStyle
+	ColorMode                                 codeblock.CodeColorMode
+	Theme                                     *editor.Theme
+	Controls, CopyNew, HideHeader, HideStatus bool
+	Actions                                   func(*ui.Context)
+}
+
+type diffViewerLocal struct {
+	appearance             codeblock.AppearanceState
+	old, new               *editor.Buffer
+	oldVersion, newVersion uint64
+	count, added, deleted  int
+	copied                 bool
+	copiedVersion          uint64
+	copiedAt               time.Time
+}
+
+func (l *diffViewerLocal) update(s *editor.DiffState) {
+	if l.old == s.Old && l.new == s.New && l.oldVersion == s.Old.Version() && l.newVersion == s.New.Version() {
+		return
+	}
+	l.count = len(s.Hunks())
+	l.added, l.deleted = s.Stats()
+	l.old, l.new, l.oldVersion, l.newVersion = s.Old, s.New, s.Old.Version(), s.New.Version()
+}
+
+// DiffViewer uses MyGo's split/unified diff, editing, folding, alignment and
+// virtualization. Keep s and its buffers outside View, with one stable keyed
+// native owner per mounted surface. It does not reset buffers, export a patch,
+// save files or stage Git changes. Set native options/callbacks on s directly.
+// The returned element is the native diff container, not a focusable text field.
+func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Element {
+	if s.Old == nil {
+		s.Old = editor.NewBuffer("")
+	}
+	if s.New == nil {
+		s.New = editor.NewBuffer("")
+	}
+	if s.RenderFindBar == nil {
+		s.RenderFindBar = diffFindBar
+	}
+	if s.RenderGoToLine == nil {
+		s.RenderGoToLine = diffGoToLine
+	}
+	if s.RenderHunkActions == nil {
+		s.RenderHunkActions = diffHunkActions
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0)
+	local := ui.Local(root, "diff-viewer", func() diffViewerLocal { return diffViewerLocal{} })
+	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
+	s.Theme = syntax
+	local.update(s)
+	height := o.Height
+	if height <= 0 {
+		height = 340
+	}
+	var input ui.Element
+	root.Children(func() {
+		ui.Themed(c.Key("frame"), face).FillWidth().MinWidth(0).Border(1, face.Border).Radius(8).Clip().Children(func() {
+			if !o.HideHeader {
+				diffViewerHeader(c, o)
+			}
+			var find, line ui.Element
+			if o.Controls {
+				find, line = diffViewerToolbar(c, s, local, o.CopyNew)
+			}
+			if o.Controls {
+				var panels diffPanelParts
+				input, panels = diffViewWithPanels(c.Key("diff"), s)
+				panels.bind(c, s, find, line)
+			} else {
+				input = editor.DiffView(c.Key("diff"), s)
+			}
+			input.FillWidth().MinWidth(0)
+			if !s.FitContent {
+				input.Height(height)
+			}
+			if !o.HideStatus {
+				ui.Row(c.Key("status")).FillWidth().MinWidth(0).MinHeight(26).Padding(3, 8).Gap(8).AlignItems(ui.Center).Children(func() {
+					key := "diffReadOnly"
+					if s.Editable {
+						key = "diffEditable"
+					}
+					ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(face.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					if local.count == 0 {
+						ui.Text(c, i18n.Text(c, "diffEqual", nil)).FontSize(theme.FontCaption).TextColor(face.TextMuted).Role(ui.RoleStatus)
+					} else {
+						ui.Text(c, fmt.Sprintf("+%d", local.added)).FontSize(theme.FontCaption).TextColor(face.Success)
+						ui.Text(c, fmt.Sprintf("−%d", local.deleted)).FontSize(theme.FontCaption).TextColor(face.Danger)
+					}
+				})
+			}
+		})
+	})
+	return input
+}
+
+func diffViewerHeader(c *ui.Context, o DiffViewerOptions) {
+	t := c.Theme()
+	title := o.Title
+	if title == "" {
+		title = i18n.Text(c, "diffTitle", nil)
+	}
+	ui.Row(c.Key("header")).FillWidth().MinWidth(0).MinHeight(36).Padding(4, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, icons.FileDiff()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(title)
+		if o.Actions != nil {
+			ui.Row(c.Key("host")).Gap(2).Children(func() { o.Actions(c) })
+		}
+	})
+	if o.OldTitle != "" || o.NewTitle != "" {
+		caption := o.OldTitle + " → " + o.NewTitle
+		ui.Text(c.Key("versions"), caption).FillWidth().MinWidth(0).Padding(2, 8).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(caption)
+	}
+}
+
+func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, copyNew bool) (find, line ui.Element) {
+	t, services, now := c.Theme(), c.Services(), c.Now()
+	ui.Row(c.Key("tools")).FillWidth().MinWidth(0).MinHeight(32).Padding(3, 8).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
+		button := func(key, label string, glyph *ui.SVG, on, disabled bool, run func()) ui.Element {
+			b := buttonpkg.IconButton(c.Key(key), i18n.Text(c, label, nil), glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small}).Size(24, 24).KeepFocus().Disabled(disabled).Checked(on)
+			if on {
+				b.Background(t.Accent.Alpha(.1)).TextColor(t.Accent)
+			}
+			b.OnClick(run)
+			return b
+		}
+		ui.Row(c.Key("navigation")).Gap(2).AlignItems(ui.Center).Children(func() {
+			current, inside := s.CurrentHunk()
+			previous, next := current, current+1
+			if inside {
+				previous--
+			}
+			button("previous", "diffPrevious", icons.ArrowUp(), false, previous < 0, func() { s.GoToHunk(previous) })
+			button("next", "diffNext", icons.ArrowDown(), false, next >= l.count, func() { s.GoToHunk(next) })
+			ui.Text(c, fmt.Sprintf("%d / %d", min(max(current+1, 0), l.count), l.count)).FontSize(theme.FontCaption).TextColor(t.TextMuted).MinWidth(42).SingleLine()
+		})
+		ui.Row(c.Key("view-options")).Gap(2).Children(func() {
+			button("layout", "diffUnified", icons.Columns2(), s.Layout == editor.DiffUnified, false, func() {
+				if s.Layout == editor.DiffUnified {
+					s.Layout = editor.DiffSplit
+				} else {
+					s.Layout = editor.DiffUnified
+				}
+			})
+			button("wrap", "codeBlockWrap", icons.WrapText(), s.Wrap, false, func() { s.Wrap = !s.Wrap })
+			button("numbers", "codeBlockNumbers", icons.ListOrdered(), !s.NoLineNumbers, false, func() { s.NoLineNumbers = !s.NoLineNumbers })
+			button("context", "diffExpand", icons.UnfoldVertical(), s.ExpandUnchanged, false, func() {
+				if s.ExpandUnchanged {
+					s.CollapseAll()
+				} else {
+					s.ExpandAll()
+				}
+			})
+			find = button("find", "codeBlockFind", icons.Search(), false, false, nil)
+			line = button("line", "codeEditorGoToLine", icons.ListStart(), false, false, nil)
+			if copyNew {
+				copied := l.copied && l.copiedVersion == s.New.Version() && now.Sub(l.copiedAt) < 2*time.Second
+				key, glyph := "diffCopyNew", icons.Copy()
+				if copied {
+					key, glyph = "diffCopied", icons.Check()
+					c.After(2*time.Second - now.Sub(l.copiedAt))
+				}
+				button("copy", key, glyph, copied, false, func() {
+					services.WriteClipboard(s.New.String())
+					l.copied, l.copiedVersion, l.copiedAt = true, s.New.Version(), now
+				})
+			}
+		})
+	})
+	return
+}
+
+func diffHunkActions(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
+	bar.Row().Gap(4)
+	bar.Children(func() {
+		for _, action := range []struct {
+			key, text, hint string
+			run             func()
+		}{{"revert", "diffRevert", "diffRevertHint", a.Revert}, {"keep", "diffKeep", "diffKeepHint", a.Keep}} {
+			buttonpkg.Button(c.Key(action.key), i18n.Text(c, action.text, nil), buttonpkg.ButtonOptions{Style: buttonpkg.ButtonStyle{Variant: buttonpkg.Neutral, Size: buttonpkg.Small}}).Height(20).Padding(0, 6).FontSize(11).KeepFocus().Tooltip(i18n.Text(c, action.hint, nil)).OnClick(action.run)
+		}
+	})
+}
+
+// Parts belong to the current build only. A diff has two native editors; close
+// all observed panels rather than retaining or targeting the wrong side.
+type diffPanelParts struct {
+	find []*editor.FindBar
+	line []*editor.GoToLineBar
+}
+
+func diffViewWithPanels(c *ui.Context, s *editor.DiffState) (ui.Element, diffPanelParts) {
+	find, line := s.RenderFindBar, s.RenderGoToLine
+	var p diffPanelParts
+	defer func() { s.RenderFindBar, s.RenderGoToLine = find, line; p = diffPanelParts{} }()
+	s.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+		p.find = append(p.find, f)
+		if find != nil {
+			find(c, bar, f)
+		} else {
+			editor.DefaultFindBar(c, bar, f)
+		}
+	}
+	s.RenderGoToLine = func(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
+		p.line = append(p.line, g)
+		if line != nil {
+			line(c, bar, g)
+		} else {
+			editor.DefaultGoToLine(c, bar, g)
+		}
+	}
+	e := editor.DiffView(c, s)
+	return e, p
+}
+func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.Element) {
+	active := func(b ui.Element, on bool) {
+		b.Checked(on).Expanded(on)
+		if on {
+			b.Background(c.Theme().Accent.Alpha(.1)).TextColor(c.Theme().Accent)
+		}
+	}
+	active(find, len(p.find) > 0)
+	active(line, len(p.line) > 0)
+	closeFind := func() {
+		for _, f := range p.find {
+			f.Close()
+		}
+	}
+	closeLine := func() {
+		for _, g := range p.line {
+			g.Close()
+		}
+	}
+	find.OnClick(func() {
+		if len(p.find) > 0 {
+			closeFind()
+			return
+		}
+		closeLine()
+		s.Run(editor.Find)
+	})
+	line.OnClick(func() {
+		if len(p.line) > 0 {
+			closeLine()
+			return
+		}
+		closeFind()
+		s.Run(editor.GoToLine)
+	})
+}
+
+// Native diff separators paint after the two editor roots. Mount the default
+// native tool face in an anchored Overlay so a separator cannot cover its query
+// or intercept its clicks. Parts and anchors remain current-build values.
+func diffToolPanel(c *ui.Context, anchor ui.Element, label string, build func(ui.Element)) {
+	identity := ui.Local(anchor, "mila-diff-tool", func() int { return 0 })
+	anchor.Left(6).Right(6).Height(0).AccessHidden(true)
+	width, _ := c.Size()
+	ui.Overlay(c, func() {
+		panel := ui.Box(c.Key(identity)).Role(ui.RoleToolbar).Label(label).Cursor(ui.CursorDefault).HandleInput(func(ui.InputEvent) bool { return false })
+		build(panel)
+		panel.Width(min(float32(360), max(float32(0), width-24))).Left(0).Right(0).Top(0).AttachTo(anchor, ui.AnchorTopRight, ui.AnchorTopRight)
+	})
+}
+func diffFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	diffToolPanel(c, bar, i18n.Text(c, "codeBlockFind", nil), func(panel ui.Element) { codechrome.FindBar(c, panel, f) })
+}
+func diffGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
+	diffToolPanel(c, bar, i18n.Text(c, "codeEditorGoToLine", nil), func(panel ui.Element) { codechrome.GoToLine(c, panel, g) })
+}

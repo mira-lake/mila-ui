@@ -33,10 +33,10 @@ func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
 					t.Fatal("empty default session sidebar projects")
 				}
 				original := d.Selected
-				if _, hasTrigger := tt.AccessByRole(ui.RoleMenuButton, "对象菜单 · workspace-右键对象菜单收敛"); hasTrigger {
+				if _, hasTrigger := tt.AccessByRole(ui.RoleMenuButton, "对象菜单 · studio-app-右键对象菜单收敛"); hasTrigger {
 					t.Fatal("session sidebar rendered redundant inline ⋯ button")
 				}
-				sessionTarget := "workspace-右键对象菜单收敛 · 未读"
+				sessionTarget := "studio-app-右键对象菜单收敛 · 未读"
 				for range 4 {
 					a, ok := tt.AccessByRole(ui.RoleTreeItem, sessionTarget)
 					if !ok || (a.Bounds.Y >= 100 && a.Bounds.Y+a.Bounds.H <= 976) {
@@ -61,7 +61,7 @@ func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
 					t.Fatal("preview state shared")
 				}
 				// The independent project add action must not collapse/select its row.
-				stepperClick(t, tt, width, 1000, "新建会话 · workspace")
+				stepperClick(t, tt, width, 1000, "新建会话 · studio-app")
 				if !d.Projects[0].Expanded || d.Selected != original || d.Last != "create · project-workbench" {
 					t.Fatalf("nested project action disclosed or navigated: expanded=%v selected=%q last=%q", d.Projects[0].Expanded, d.Selected, d.Last)
 				}
@@ -114,9 +114,9 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
-			wantCall := "mila.Sidebar("
+			wantCall := "sidebar.Sidebar("
 			if index == 6 {
-				wantCall = "mila.SessionSidebar("
+				wantCall = "sidebar.SessionSidebar("
 			}
 			if !strings.Contains(code, wantCall) || !strings.Contains(code, "SelectedID: selectedID") || !strings.Contains(code, "OnSelect: navigateOriginalDestination") {
 				t.Fatalf("sidebar selection contract absent for index %d", index)

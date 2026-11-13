@@ -11,9 +11,14 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
-	"github.com/mira-lake/mila-ui/icons/brands"
+
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/menu"
+
+	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 //go:embed assets/brand-bird.png
@@ -33,40 +38,40 @@ var loadBrandBird = sync.OnceValue(func() ui.ImageSource {
 	return ui.NewBitmap(rgba)
 })
 
-func newSessionSidebarProjects() []mila.SessionProject {
-	return []mila.SessionProject{
+func newSessionSidebarProjects() []sidebar.SessionProject {
+	return []sidebar.SessionProject{
 		{
-			ID: "project-workbench", Directory: "/workspace/workspace", Expanded: true,
-			Sessions: []mila.SessionItem{
-				{ID: "session-tree", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionWaiting},
-				{ID: "session-status", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionIdle},
-				{ID: "session-review", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionUnread, Unread: true},
-				{ID: "session-ui", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
-				{ID: "session-switch", Program: "Assistant", Icon: icons.Sparkles(), Tone: mila.SessionIdle},
-				{ID: "session-archive", Program: "Kimi", Icon: brands.Kimi(), Tone: mila.SessionIdle},
+			ID: "project-workbench", Directory: "/workspace/studio-app", Expanded: true,
+			Sessions: []sidebar.SessionItem{
+				{ID: "session-tree", Program: "Codex", Icon: brands.OpenAI(), Tone: status.SessionWaiting},
+				{ID: "session-status", Program: "Claude", Icon: brands.Claude(), Tone: status.SessionIdle},
+				{ID: "session-review", Program: "Claude", Icon: brands.Claude(), Tone: status.SessionUnread, Unread: true},
+				{ID: "session-ui", Program: "Codex", Icon: brands.OpenAI(), Tone: status.SessionRunning},
+				{ID: "session-switch", Program: "Assistant", Icon: icons.Sparkles(), Tone: status.SessionIdle},
+				{ID: "session-archive", Program: "Kimi", Icon: brands.Kimi(), Tone: status.SessionIdle},
 			},
 		},
 		{
-			ID: "project-backup", Directory: "/workspace/studio-backup-recovery", Expanded: true,
-			Sessions: []mila.SessionItem{
-				{ID: "backup-copy", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionIdle},
-				{ID: "backup-reply", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionUnread, Unread: true},
+			ID: "project-backup", Directory: "/workspace/backup-service", Expanded: true,
+			Sessions: []sidebar.SessionItem{
+				{ID: "backup-copy", Program: "Codex", Icon: brands.OpenAI(), Tone: status.SessionIdle},
+				{ID: "backup-reply", Program: "Claude", Icon: brands.Claude(), Tone: status.SessionUnread, Unread: true},
 			},
 		},
 		{
 			ID: "project-integration", Directory: "/workspace/integration-tests", Expanded: true,
-			Sessions: []mila.SessionItem{
-				{ID: "integration-runtime", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
-				{ID: "integration-approval", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionAgents},
-				{ID: "integration-context", Program: "Assistant", Icon: icons.Sparkles(), Tone: mila.SessionIdle},
-				{ID: "integration-ping", Program: "Kimi", Icon: brands.Kimi(), Tone: mila.SessionIdle},
-				{ID: "integration-todo", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionOffline},
-				{ID: "integration-draft", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionIdle},
+			Sessions: []sidebar.SessionItem{
+				{ID: "integration-runtime", Program: "Codex", Icon: brands.OpenAI(), Tone: status.SessionRunning},
+				{ID: "integration-approval", Program: "Codex", Icon: brands.OpenAI(), Tone: status.SessionAgents},
+				{ID: "integration-context", Program: "Assistant", Icon: icons.Sparkles(), Tone: status.SessionIdle},
+				{ID: "integration-ping", Program: "Kimi", Icon: brands.Kimi(), Tone: status.SessionIdle},
+				{ID: "integration-todo", Program: "Claude", Icon: brands.Claude(), Tone: status.SessionOffline},
+				{ID: "integration-draft", Program: "Claude", Icon: brands.Claude(), Tone: status.SessionIdle},
 			},
 		},
 		{
-			ID: "project-empty", Directory: "/workspace/studio-soviet-territory", Expanded: false,
-			Sessions: []mila.SessionItem{},
+			ID: "project-empty", Directory: "/workspace/infra-platform", Expanded: false,
+			Sessions: []sidebar.SessionItem{},
 		},
 	}
 }
@@ -75,46 +80,46 @@ func sessionCopy(language, key string) string {
 	en := strings.HasPrefix(exampleLocale([]string{language}), "en")
 	switch key {
 	case "project-workbench":
-		return "workspace"
+		return "studio-app"
 	case "project-backup":
-		return "studio-backup-recovery"
+		return "backup-service"
 	case "project-integration":
 		if en {
 			return "integration-tests"
 		}
 		return "integration-tests"
 	case "project-empty":
-		return "studio-soviet-territory"
+		return "infra-platform"
 	case "session-tree":
 		if en {
-			return "workspace-session list and project tree"
+			return "studio-app-session list and project tree"
 		}
-		return "workspace-会话列表与项目树交互"
+		return "studio-app-会话列表与项目树交互"
 	case "session-status":
 		if en {
-			return "workspace-frontend and backend perf survey"
+			return "studio-app-frontend and backend perf survey"
 		}
-		return "workspace-前端后端性能调研及优化"
+		return "studio-app-前端后端性能调研及优化"
 	case "session-review":
 		if en {
-			return "workspace-context menu convergence"
+			return "studio-app-context menu convergence"
 		}
-		return "workspace-右键对象菜单收敛"
+		return "studio-app-右键对象菜单收敛"
 	case "session-ui":
 		if en {
-			return "workspace-ui design"
+			return "studio-app-ui design"
 		}
-		return "workspace-ui设计"
+		return "studio-app-ui设计"
 	case "session-switch":
 		if en {
-			return "workspace-session switch loading"
+			return "studio-app-session switch loading"
 		}
-		return "workspace-工作台切换会话加载优化"
+		return "studio-app-工作台切换会话加载优化"
 	case "session-archive":
 		if en {
-			return "workspace-archive and shortcut checks"
+			return "studio-app-archive and shortcut checks"
 		}
-		return "workspace-归档与快捷键回归验证"
+		return "studio-app-归档与快捷键回归验证"
 	case "backup-copy":
 		if en {
 			return "Backup replication update"
@@ -127,9 +132,9 @@ func sessionCopy(language, key string) string {
 		return "测试会话回复 1"
 	case "integration-runtime":
 		if en {
-			return "Check current workspace runtime status"
+			return "Check current runtime status"
 		}
-		return "助手现在 workspace 运行态联调检查"
+		return "服务当前运行态联调检查"
 	case "integration-approval":
 		if en {
 			return "Codex auto and manual approval test"
@@ -244,17 +249,17 @@ func sessionCopy(language, key string) string {
 	return key
 }
 
-func sessionStatusText(language string, item mila.SessionItem) string {
+func sessionStatusText(language string, item sidebar.SessionItem) string {
 	switch item.Tone {
-	case mila.SessionRunning:
+	case status.SessionRunning:
 		return sessionCopy(language, "StatusRunning")
-	case mila.SessionWaiting, mila.SessionInterrupting:
+	case status.SessionWaiting, status.SessionInterrupting:
 		return sessionCopy(language, "StatusWaiting")
-	case mila.SessionAgents:
+	case status.SessionAgents:
 		return sessionCopy(language, "StatusAgents")
-	case mila.SessionUnread:
+	case status.SessionUnread:
 		return sessionCopy(language, "StatusUnread")
-	case mila.SessionOffline:
+	case status.SessionOffline:
 		return sessionCopy(language, "StatusOffline")
 	default:
 		if item.Unread {
@@ -269,8 +274,8 @@ func (d *sidebarForm) localizeSessionSidebar(language string) {
 		p := &d.Projects[pi]
 		p.Name = sessionCopy(language, p.ID)
 		d.labels[p.ID] = p.Name
-		var walk func([]mila.SessionItem)
-		walk = func(items []mila.SessionItem) {
+		var walk func([]sidebar.SessionItem)
+		walk = func(items []sidebar.SessionItem) {
 			for i := range items {
 				it := &items[i]
 				it.Title = sessionCopy(language, it.ID)
@@ -283,18 +288,18 @@ func (d *sidebarForm) localizeSessionSidebar(language string) {
 	}
 }
 
-func (d *sidebarForm) sessionObjectMenu(c *ui.Context, id string, row ui.Element) {
+func (d *sidebarForm) sessionActionMenu(c *ui.Context, id string, row ui.Element) {
 	language := c.Locale()
 	if d.Menus[id] == nil {
-		d.Menus[id] = new(mila.ObjectMenuState)
+		d.Menus[id] = new(menu.ActionMenuState)
 	}
 	c.Key("actions")
-	actions := []mila.ObjectAction{
+	actions := []menu.ActionItem{
 		{ID: "rename", Label: navCopy(language, "Rename"), Invoke: func(original string) { d.Last = "rename · " + original }},
 		{ID: "pin", Label: navCopy(language, "Pin"), Invoke: func(original string) { d.Last = "pin · " + original }},
 		{ID: "delete", Label: navCopy(language, "Delete"), Section: 1, Danger: true, ConfirmLabel: navCopy(language, "ConfirmDelete"), Invoke: func(original string) { d.Last = "delete · " + original }},
 	}
-	mila.ObjectMenu(c, d.Menus[id], mila.ObjectMenuOptions{
+	menu.ActionMenu(c, d.Menus[id], menu.ActionMenuOptions{
 		ObjectID:     id,
 		Title:        d.labels[id],
 		TriggerLabel: navCopy(language, "Actions") + " · " + d.labels[id],
@@ -307,9 +312,9 @@ func (d *sidebarForm) sessionObjectMenu(c *ui.Context, id string, row ui.Element
 func renderSessionSidebarForm(c *ui.Context, d *sidebarForm, compact bool) {
 	language := c.Locale()
 	if d.Scope == "" {
-		d.Scope = mila.ScopeAll
+		d.Scope = sidebar.ScopeAll
 	}
-	o := mila.SessionSidebarOptions{
+	o := sidebar.SessionSidebarOptions{
 		Label:               sidebarFormLabel(6, language),
 		SelectedID:          d.Selected,
 		Disabled:            d.Disabled,
@@ -346,13 +351,13 @@ func renderSessionSidebarForm(c *ui.Context, d *sidebarForm, compact bool) {
 			d.Changes++
 			d.Last = "view · " + id
 		},
-		Trailing: d.sessionObjectMenu,
+		Trailing: d.sessionActionMenu,
 	}
 	height := sidebarFormHeight(6, compact)
 	c.Key("sidebar")
-	pane := mila.SessionSidebar(c, d.Projects, o).Width(340).MaxWidthPercent(100).Height(height)
+	pane := sidebar.SessionSidebar(c, d.Projects, o).Width(340).MaxWidthPercent(100).Height(height)
 	if !compact {
-		pane.Radius(mila.RadiusPanel).Clip().BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.55))
+		pane.Radius(theme.RadiusPanel).Clip().BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.55))
 	}
 }
 
@@ -369,20 +374,20 @@ func sessionIconExpr(id string) string {
 	}
 }
 
-func sessionToneExpr(tone mila.SessionTone) string {
+func sessionToneExpr(tone status.SessionTone) string {
 	switch tone {
-	case mila.SessionRunning:
-		return "mila.SessionRunning"
-	case mila.SessionWaiting:
-		return "mila.SessionWaiting"
-	case mila.SessionAgents:
-		return "mila.SessionAgents"
-	case mila.SessionUnread:
-		return "mila.SessionUnread"
-	case mila.SessionOffline:
-		return "mila.SessionOffline"
+	case status.SessionRunning:
+		return "status.SessionRunning"
+	case status.SessionWaiting:
+		return "status.SessionWaiting"
+	case status.SessionAgents:
+		return "status.SessionAgents"
+	case status.SessionUnread:
+		return "status.SessionUnread"
+	case status.SessionOffline:
+		return "status.SessionOffline"
 	default:
-		return "mila.SessionIdle"
+		return "status.SessionIdle"
 	}
 }
 
@@ -391,13 +396,13 @@ func sessionSidebarCode(d *sidebarForm, language string) string {
 	var b strings.Builder
 	initial := newSidebarForm(6)
 	initial.localize(6, language)
-	b.WriteString("// Retain model.Projects ([]mila.SessionProject) with this window so\n// project folds and ShowAll state persist across builds.\nif model.Projects == nil {\n    model.Projects = []mila.SessionProject{\n")
+	b.WriteString("// Retain model.Projects ([]sidebar.SessionProject) with this window so\n// project folds and ShowAll state persist across builds.\nif model.Projects == nil {\n    model.Projects = []sidebar.SessionProject{\n")
 	for _, p := range initial.Projects {
 		fmt.Fprintf(&b, "        {\n            ID: %q, Name: %q, Directory: %q, Expanded: %t,\n", p.ID, p.Name, p.Directory, p.Expanded)
 		if len(p.Sessions) == 0 {
-			b.WriteString("            Sessions: []mila.SessionItem{},\n")
+			b.WriteString("            Sessions: []sidebar.SessionItem{},\n")
 		} else {
-			b.WriteString("            Sessions: []mila.SessionItem{\n")
+			b.WriteString("            Sessions: []sidebar.SessionItem{\n")
 			for _, s := range p.Sessions {
 				fmt.Fprintf(&b, "                {ID: %q, Title: %q, Program: %q, Icon: %s, Tone: %s", s.ID, s.Title, s.Program, sessionIconExpr(s.ID), sessionToneExpr(s.Tone))
 				if s.StatusText != "" {
@@ -414,7 +419,7 @@ func sessionSidebarCode(d *sidebarForm, language string) string {
 	}
 	b.WriteString("    }\n}\n\n")
 	fmt.Fprintf(&b, `if model.Menus == nil {
-    model.Menus = map[string]*mila.ObjectMenuState{}
+    model.Menus = map[string]*menu.ActionMenuState{}
     model.Labels = map[string]string{}
     for _, p := range model.Projects {
         for _, s := range p.Sessions {
@@ -423,24 +428,24 @@ func sessionSidebarCode(d *sidebarForm, language string) string {
     }
 }
 if model.Scope == "" {
-    model.Scope = mila.ScopeAll
+    model.Scope = sidebar.ScopeAll
 }
 buildOriginalObjectActions := func(c *ui.Context, id string, row ui.Element) {
     if model.Menus[id] == nil {
-        model.Menus[id] = new(mila.ObjectMenuState)
+        model.Menus[id] = new(menu.ActionMenuState)
     }
     c.Key("actions")
-    mila.ObjectMenu(c, model.Menus[id], mila.ObjectMenuOptions{
+    menu.ActionMenu(c, model.Menus[id], menu.ActionMenuOptions{
         ObjectID: id, Title: model.Labels[id], TriggerLabel: %q + " · " + model.Labels[id], CancelLabel: %q,
         ContextOnly: true,
-        Actions: []mila.ObjectAction{
+        Actions: []menu.ActionItem{
             {ID: "rename", Label: %q, Invoke: func(original string) { requestOriginalObject(original, "rename") }},
             {ID: "delete", Label: %q, Section: 1, Danger: true, ConfirmLabel: %q, Invoke: func(original string) { requestOriginalObject(original, "delete") }},
         },
     }, row)
 }
 
-mila.SessionSidebar(c, model.Projects, mila.SessionSidebarOptions{
+sidebar.SessionSidebar(c, model.Projects, sidebar.SessionSidebarOptions{
     Label: %q, SelectedID: selectedID, Disabled: %t,
     Scope: &model.Scope, SearchOpen: &model.SearchOpen, SearchQuery: &model.SearchQuery,
     NewInProjectLabel: %q, ArchiveLabel: %q, ArchiveCount: 78,

@@ -7,9 +7,14 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
-	"github.com/mira-lake/mila-ui/icons/brands"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placement", "menu-style", "menu-scroll", "menu-decoration", "menu-submenu", "menu-session", "menu-context", "menu-session-context", "menubar-basic", "menubar-submenu", "menubar-icons", "menubar-checks"}
@@ -21,8 +26,8 @@ type menuDemo struct {
 	code                                             exampleCodeCache[menuCodeKey]
 	Open, Disabled, Checked, Custom, Tall, ShowHints bool
 	Placement, Last, BarOpen                         string
-	Object                                           mila.ObjectMenuState
-	Rows                                             [2]mila.ObjectMenuState
+	Object                                           menu.ActionMenuState
+	Rows                                             [2]menu.ActionMenuState
 	Current                                          string
 }
 type menuFamily struct{ Forms, Previews [15]menuDemo }
@@ -36,15 +41,15 @@ func newMenuFamily() menuFamily {
 	return f
 }
 func menuCopy(language, key string) string { return galleryText(language, "menu"+key) }
-func menuShortcut(hint string, mods ui.Modifiers, key ui.Key) *mila.MenuShortcut {
-	return &mila.MenuShortcut{Hint: hint, Modifiers: mods, Key: key}
+func menuShortcut(hint string, mods ui.Modifiers, key ui.Key) *menu.MenuShortcut {
+	return &menu.MenuShortcut{Hint: hint, Modifiers: mods, Key: key}
 }
-func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []mila.MenuGroup {
+func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []menu.MenuGroup {
 	language := c.Locale()
-	entry := func(id, key string, icon *ui.SVG) mila.MenuEntry {
-		return mila.MenuEntry{ID: id, Label: menuCopy(language, key), Icon: icon}
+	entry := func(id, key string, icon *ui.SVG) menu.MenuEntry {
+		return menu.MenuEntry{ID: id, Label: menuCopy(language, key), Icon: icon}
 	}
-	basic := []mila.MenuEntry{entry("new", "New", icons.Plus()), entry("rename", "Rename", icons.Pencil()), entry("export", "Export", icons.Download())}
+	basic := []menu.MenuEntry{entry("new", "New", icons.Plus()), entry("rename", "Rename", icons.Pencil()), entry("export", "Export", icons.Download())}
 	switch index {
 	case 1:
 		check := entry("timestamps", "Timestamps", nil)
@@ -52,21 +57,21 @@ func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []mila.MenuGroup {
 		check.KeepOpen = true
 		del := entry("delete", "Delete", icons.Trash2())
 		del.Danger = true
-		return []mila.MenuGroup{{ID: "edit", Label: menuCopy(language, "GroupEdit"), Items: basic[:2]}, {ID: "view", Label: menuCopy(language, "GroupView"), Items: []mila.MenuEntry{check}}, {ID: "lifecycle", Items: []mila.MenuEntry{del}}}
+		return []menu.MenuGroup{{ID: "edit", Label: menuCopy(language, "GroupEdit"), Items: basic[:2]}, {ID: "view", Label: menuCopy(language, "GroupView"), Items: []menu.MenuEntry{check}}, {ID: "lifecycle", Items: []menu.MenuEntry{del}}}
 	case 4:
 		setting := entry("settings", "Settings", icons.Settings())
 		if d.Custom {
-			setting.Highlight = &mila.MenuHighlight{Background: c.Theme().Accent.Alpha(.2), Text: c.Theme().Text}
+			setting.Highlight = &menu.MenuHighlight{Background: c.Theme().Accent.Alpha(.2), Text: c.Theme().Text}
 		}
 		del := entry("delete", "Delete", icons.Trash2())
 		del.Danger = true
-		return []mila.MenuGroup{{ID: "profile", Items: []mila.MenuEntry{entry("details", "Details", icons.Info()), setting}}, {ID: "lifecycle", Items: []mila.MenuEntry{del}}}
+		return []menu.MenuGroup{{ID: "profile", Items: []menu.MenuEntry{entry("details", "Details", icons.Info()), setting}}, {ID: "lifecycle", Items: []menu.MenuEntry{del}}}
 	case 5:
-		items := make([]mila.MenuEntry, 24)
+		items := make([]menu.MenuEntry, 24)
 		for i := range items {
-			items[i] = mila.MenuEntry{ID: fmt.Sprintf("candidate-%02d", i+1), Label: galleryText(language, "menuCandidate", map[string]any{"number": i + 1})}
+			items[i] = menu.MenuEntry{ID: fmt.Sprintf("candidate-%02d", i+1), Label: galleryText(language, "menuCandidate", map[string]any{"number": i + 1})}
 		}
-		return []mila.MenuGroup{{ID: "candidates", Items: items}}
+		return []menu.MenuGroup{{ID: "candidates", Items: items}}
 	case 6:
 		basic[1].Prefix = "/rename"
 		basic[1].Shortcut = menuShortcut("F2", 0, ui.KeyF2)
@@ -75,24 +80,24 @@ func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []mila.MenuGroup {
 		for i := range basic {
 			basic[i].TrailingIcon = brands.OpenAI()
 		}
-		return []mila.MenuGroup{{ID: "actions", Items: basic}}
+		return []menu.MenuGroup{{ID: "actions", Items: basic}}
 	case 7:
 		move := entry("move", "Move", icons.Folder())
 		more := entry("more", "MoreProjects", icons.FolderOpen())
-		more.Children = []mila.MenuGroup{{ID: "other", Items: []mila.MenuEntry{{ID: "sandbox", Label: "Sandbox"}, {ID: "archive", Label: "Archive"}}}}
-		move.Children = []mila.MenuGroup{{ID: "projects", Label: menuCopy(language, "Projects"), Items: []mila.MenuEntry{{ID: "ui", Label: "Mila UI"}, {ID: "code", Label: "Mila Code"}, more}}}
-		return []mila.MenuGroup{{ID: "actions", Items: []mila.MenuEntry{basic[1], move, basic[2]}}}
+		more.Children = []menu.MenuGroup{{ID: "other", Items: []menu.MenuEntry{{ID: "sandbox", Label: "Sandbox"}, {ID: "archive", Label: "Archive"}}}}
+		move.Children = []menu.MenuGroup{{ID: "projects", Label: menuCopy(language, "Projects"), Items: []menu.MenuEntry{{ID: "ui", Label: "Mila UI"}, {ID: "code", Label: "Mila Code"}, more}}}
+		return []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{basic[1], move, basic[2]}}}
 	default:
 		blocked := entry("unavailable", "Unavailable", icons.Lock())
 		blocked.Disabled = true
 		blocked.Description = menuCopy(language, "UnavailableReason")
-		return []mila.MenuGroup{{ID: "actions", Items: append(basic, blocked)}}
+		return []menu.MenuGroup{{ID: "actions", Items: append(basic, blocked)}}
 	}
 }
-func menuDemoOptions(c *ui.Context, index int, d *menuDemo) mila.MenuOptions {
-	o := mila.MenuOptions{Label: menuCopy(c.Locale(), "Trigger"), Hover: index == 2, Trigger: mila.ButtonOptions{Style: mila.ButtonStyle{Disabled: d.Disabled}}}
+func menuDemoOptions(c *ui.Context, index int, d *menuDemo) menu.MenuOptions {
+	o := menu.MenuOptions{Label: menuCopy(c.Locale(), "Trigger"), Hover: index == 2, Trigger: button.ButtonOptions{Style: button.ButtonStyle{Disabled: d.Disabled}}}
 	if index == 3 {
-		o.Placement = mila.MenuPlacement(max(0, slices.Index(menuPlacements, d.Placement)))
+		o.Placement = menu.MenuPlacement(max(0, slices.Index(menuPlacements, d.Placement)))
 	}
 	if index == 5 {
 		o.MaxHeight = 224
@@ -105,7 +110,7 @@ func menuDemoOptions(c *ui.Context, index int, d *menuDemo) mila.MenuOptions {
 	}
 	return o
 }
-func menuBindHints(c *ui.Context, entries []mila.MenuGroup, invoke func(string)) {
+func menuBindHints(c *ui.Context, entries []menu.MenuGroup, invoke func(string)) {
 	for _, group := range entries {
 		for _, item := range group.Items {
 			if item.Shortcut != nil && !item.Disabled {
@@ -139,13 +144,13 @@ func renderMenu(c *ui.Context, index int, d *menuDemo) {
 	}
 	if index == 3 {
 		ui.Box(c).FillWidth().Height(160).Center().Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() { mila.DropdownMenu(c, &d.Open, groups, o) })
+			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() { menu.DropdownMenu(c, &d.Open, groups, o) })
 		})
 	} else {
-		mila.DropdownMenu(c, &d.Open, groups, o)
+		menu.DropdownMenu(c, &d.Open, groups, o)
 	}
 }
-func menuIntentLabel(groups []mila.MenuGroup, id string) string {
+func menuIntentLabel(groups []menu.MenuGroup, id string) string {
 	for _, g := range groups {
 		for _, e := range g.Items {
 			if e.ID == id {
@@ -181,7 +186,7 @@ func menuIconCode(icon *ui.SVG) string {
 	}
 	panic("unregistered menu example icon")
 }
-func menuShortcutCode(s *mila.MenuShortcut) string {
+func menuShortcutCode(s *menu.MenuShortcut) string {
 	if s == nil {
 		return "nil"
 	}
@@ -192,12 +197,12 @@ func menuShortcutCode(s *mila.MenuShortcut) string {
 	if s.Modifiers == ui.Alt {
 		mods = "ui.Alt"
 	}
-	return fmt.Sprintf("&mila.MenuShortcut{Hint: %q, Modifiers: %s, Key: %s}", s.Hint, mods, key)
+	return fmt.Sprintf("&menu.MenuShortcut{Hint: %q, Modifiers: %s, Key: %s}", s.Hint, mods, key)
 }
-func menuGroupsCode(b *strings.Builder, groups []mila.MenuGroup) {
-	b.WriteString("[]mila.MenuGroup{\n")
+func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
+	b.WriteString("[]menu.MenuGroup{\n")
 	for _, g := range groups {
-		fmt.Fprintf(b, "{ID: %q, Label: %q, Items: []mila.MenuEntry{\n", g.ID, g.Label)
+		fmt.Fprintf(b, "{ID: %q, Label: %q, Items: []menu.MenuEntry{\n", g.ID, g.Label)
 		for _, e := range g.Items {
 			fmt.Fprintf(b, "{ID: %q, Label: %q, Prefix: %q, Icon: %s, Disabled: %t, Danger: %t, Description: %q", e.ID, e.Label, e.Prefix, menuIconCode(e.Icon), e.Disabled, e.Danger, e.Description)
 			if e.Checked != nil {
@@ -210,7 +215,7 @@ func menuGroupsCode(b *strings.Builder, groups []mila.MenuGroup) {
 				fmt.Fprintf(b, ", TrailingIcon: %s", menuIconCode(e.TrailingIcon))
 			}
 			if e.Highlight != nil {
-				b.WriteString(", Highlight: &mila.MenuHighlight{Background: c.Theme().Accent.Alpha(.2), Text: c.Theme().Text}")
+				b.WriteString(", Highlight: &menu.MenuHighlight{Background: c.Theme().Accent.Alpha(.2), Text: c.Theme().Text}")
 			}
 			if len(e.Children) > 0 {
 				b.WriteString(", Children: ")
@@ -245,8 +250,8 @@ func buildMenuCode(c *ui.Context, index int, d *menuDemo) string {
 		b.WriteString("// Same real bindings as the displayed hints, in this owner's focus scope.\nif !")
 		fmt.Fprintf(&b, "%t {\n    c.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n    c.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}\n", d.Disabled)
 	}
-	placement := []string{"MenuBelowStart", "MenuBelowEnd", "MenuAboveStart", "MenuAboveEnd", "MenuAfter", "MenuBefore"}[int(o.Placement)]
-	fmt.Fprintf(&b, "mila.DropdownMenu(c, &model.Open, groups, mila.MenuOptions{\n    Label: %q, Hover: %t, Placement: mila.%s, Width: %g, MaxHeight: %g,\n    Trigger: mila.ButtonOptions{Style: mila.ButtonStyle{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, d.Disabled)
+	placement := []string{"menu.MenuBelowStart", "menu.MenuBelowEnd", "menu.MenuAboveStart", "menu.MenuAboveEnd", "menu.MenuAfter", "menu.MenuBefore"}[int(o.Placement)]
+	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.MenuOptions{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g,\n    Trigger: button.ButtonOptions{Style: button.ButtonStyle{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, d.Disabled)
 	return b.String()
 }
 func (s *State) menuSections(index int) []documentSection {
@@ -255,34 +260,34 @@ func (s *State) menuSections(index int) []documentSection {
 		var feedback func()
 		if d.Last != "" {
 			feedback = func() {
-				ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus).FontSize(mila.FontBody)
+				ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus).FontSize(theme.FontBody)
 			}
 		}
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: menuCopy(c.Locale(), "Usage"), Code: menuCode(c, index, d), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderMenu(c, index, d) })
 		}, Settings: func() {
-			ui.Column(c).Gap(mila.SpaceControl).Children(func() {
+			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					if index == 8 || index == 10 {
-						mila.Checkbox(c, &d.ShowHints, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "ShowHints")})
+						checkbox.Checkbox(c, &d.ShowHints, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "ShowHints")})
 					} else {
-						mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "Disabled")})
 					}
 					if index == 4 {
-						mila.Checkbox(c, &d.Custom, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Custom")})
+						checkbox.Checkbox(c, &d.Custom, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "Custom")})
 					}
 				})
 				if index == 3 {
-					choices := make([]mila.SelectOption, len(menuPlacements))
+					choices := make([]picker.SelectOption, len(menuPlacements))
 					for i, id := range menuPlacements {
-						choices[i] = mila.SelectOption{ID: id, Label: menuCopy(c.Locale(), "Placement"+fmt.Sprint(i))}
+						choices[i] = picker.SelectOption{ID: id, Label: menuCopy(c.Locale(), "Placement"+fmt.Sprint(i))}
 					}
 					ui.Box(c).Width(220).Children(func() {
-						mila.Select(c, &d.Placement, choices, mila.SelectOptions{Label: menuCopy(c.Locale(), "Direction")})
+						picker.Select(c, &d.Placement, choices, picker.SelectOptions{Label: menuCopy(c.Locale(), "Direction")})
 					})
 				}
 				if index == 5 {
-					mila.Checkbox(c, &d.Tall, mila.CheckboxOptions{Label: menuCopy(c.Locale(), "Taller")})
+					checkbox.Checkbox(c, &d.Tall, checkbox.CheckboxOptions{Label: menuCopy(c.Locale(), "Taller")})
 				}
 			})
 		}, Feedback: feedback})
@@ -303,7 +308,7 @@ func (s *State) menuSections(index int) []documentSection {
 		if index == 8 {
 			key = "SessionContract"
 		}
-		ui.Text(c, menuCopy(c.Locale(), key)).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, menuCopy(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 func menuCatalogEntry(index int, id string) CatalogEntry {
@@ -315,16 +320,16 @@ func menuCatalogEntry(index int, id string) CatalogEntry {
 	if index == 8 || index == 10 {
 		group, module = "场景组合", "项目与会话导航"
 	}
-	doc := "docs/menu.md"
+	doc := "menu"
 	if index >= 11 {
-		doc = "docs/menubar.md"
+		doc = "menubar"
 	}
 	return CatalogEntry{Index: 145 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.menuSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

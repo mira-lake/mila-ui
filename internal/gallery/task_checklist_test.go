@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func clickChecklistSetting(t *testing.T, tt *ui.Tester, s *State, label string) {
@@ -45,14 +45,14 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 				t.Fatalf("first task not visible: %v", first.Bounds)
 			}
 			mustClick(t, tt, "查看：核对文案与图标")
-			if s.TaskChecklist.Standard.LastID != "copy" || s.TaskChecklist.Standard.States[1] != mila.StatusRunning {
+			if s.TaskChecklist.Standard.LastID != "copy" || s.TaskChecklist.Standard.States[1] != status.StatusRunning {
 				t.Fatal("view action changed task state or targeted another task")
 			}
 			clickChecklistSetting(t, tt, s, "显示说明：标准任务清单")
 			clickChecklistSetting(t, tt, s, "标记当前项完成：标准任务清单")
 			clickChecklistSetting(t, tt, s, "反转顺序：标准任务清单")
 			d := &s.TaskChecklist.Standard
-			if d.Details || !d.Reversed || d.States[1] != mila.StatusDone || s.TaskChecklist.Narrow.States[1] != mila.StatusRunning {
+			if d.Details || !d.Reversed || d.States[1] != status.StatusDone || s.TaskChecklist.Narrow.States[1] != status.StatusRunning {
 				t.Fatal("settings reset state, used visual order, or leaked into the narrow example")
 			}
 			o := checklistOptions(d, "zh-Hans", false)
@@ -74,7 +74,7 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 				t.Fatalf("narrow composition exceeds its parent: %v", group.Bounds)
 			}
 			tt.SetLocale("en")
-			if d.States[1] != mila.StatusDone || !d.Reversed || !tt.HasText("This list: 1 of 4 completed") {
+			if d.States[1] != status.StatusDone || !d.Reversed || !tt.HasText("This list: 1 of 4 completed") {
 				t.Fatal("locale change reset state or missed translated native summary")
 			}
 		}

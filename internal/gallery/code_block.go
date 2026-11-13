@@ -7,8 +7,13 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var codeBlockIDs = []string{"code-block-basic", "code-block-numbers", "code-block-wrap", "code-block-collapse", "code-block-languages", "code-block-toolbar", "code-block-highlight", "code-block-updates", "code-block-large", "code-block-themes", "code-block-theme-comparison"}
@@ -18,7 +23,7 @@ func codeBlockIndex(id string) int { return slices.Index(codeBlockIDs, id) }
 type codeBlockFamily struct{ Forms, Previews, Modules [11]*codeBlockDemo }
 
 type codeBlockDemo struct {
-	Readers            map[string]*mila.CodeBlockState
+	Readers            map[string]*codeblock.CodeBlockState
 	Language           string
 	Source             string
 	Unknown, Highlight bool
@@ -33,8 +38,8 @@ type codeBlockConfig struct {
 	Language                 string
 	Wrap, Numbers, Collapsed bool
 	Highlight                bool
-	Style                    mila.CodeStyle
-	ColorMode                mila.CodeColorMode
+	Style                    codeblock.CodeStyle
+	ColorMode                codeblock.CodeColorMode
 	Comparison               [3]codeBlockReaderConfig
 }
 
@@ -59,7 +64,7 @@ func (f *codeBlockFamily) module(index int) *codeBlockDemo {
 }
 
 func newCodeBlockDemo(index int) *codeBlockDemo {
-	d := &codeBlockDemo{Readers: map[string]*mila.CodeBlockState{}, Language: "go", Highlight: true, Style: "mila", ColorMode: "auto"}
+	d := &codeBlockDemo{Readers: map[string]*codeblock.CodeBlockState{}, Language: "go", Highlight: true, Style: "mila", ColorMode: "auto"}
 	switch index {
 	case 2:
 		d.Language = "typescript"
@@ -89,20 +94,20 @@ func newCodeBlockDemo(index int) *codeBlockDemo {
 	return d
 }
 
-func (d *codeBlockDemo) reader(index int) *mila.CodeBlockState {
+func (d *codeBlockDemo) reader(index int) *codeblock.CodeBlockState {
 	key := "default"
 	if index == 4 || index >= 9 {
 		key = d.Language
 	}
 	if d.Readers[key] == nil {
-		d.Readers[key] = &mila.CodeBlockState{}
+		d.Readers[key] = &codeblock.CodeBlockState{}
 	}
 	return d.Readers[key]
 }
 
 func codeBlockCopy(language, key string) string { return galleryText(language, "codeBlock"+key) }
 
-func (d *codeBlockDemo) presentation(index int) (string, mila.CodeBlockOptions) {
+func (d *codeBlockDemo) presentation(index int) (string, codeblock.CodeBlockOptions) {
 	language := d.Language
 	if language == "plain" {
 		language = ""
@@ -114,11 +119,11 @@ func (d *codeBlockDemo) presentation(index int) (string, mila.CodeBlockOptions) 
 	if source == "" {
 		source = codeBlockSamples[d.Language]
 	}
-	mode := mila.CodeColorMode(d.ColorMode)
+	mode := codeblock.CodeColorMode(d.ColorMode)
 	if d.ColorMode == "auto" {
-		mode = mila.CodeColorAuto
+		mode = codeblock.CodeColorAuto
 	}
-	o := mila.CodeBlockOptions{Style: mila.CodeStyle(d.Style), ColorMode: mode, Title: codeBlockFilename(d.Language), Language: language, Copy: true}
+	o := codeblock.CodeBlockOptions{Style: codeblock.CodeStyle(d.Style), ColorMode: mode, Title: codeBlockFilename(d.Language), Language: language, Copy: true}
 	if index == 2 {
 		o.Height = 200
 	}
@@ -129,7 +134,7 @@ func (d *codeBlockDemo) presentation(index int) (string, mila.CodeBlockOptions) 
 		o.Controls, o.Collapsible = true, true
 	}
 	if index == 6 && d.Highlight {
-		o.Highlights = []mila.CodeLineRange{{First: 4, Last: 6}, {First: 10, Last: 10}}
+		o.Highlights = []codeblock.CodeLineRange{{First: 4, Last: 6}, {First: 10, Last: 10}}
 	}
 	if index >= 9 {
 		o.Controls, o.Collapsible, o.Height = true, true, 240
@@ -146,9 +151,9 @@ func renderCodeBlock(c *ui.Context, index int, d *codeBlockDemo) {
 		ui.Column(c).FillWidth().Gap(24).Children(func() {
 			for _, style := range codeBlockStyles {
 				ui.Column(c.Key(style.ID)).FillWidth().Gap(8).Children(func() {
-					ui.Text(c, style.Label).FontSize(mila.FontBody).FontWeight(500)
-					o.Style = mila.CodeStyle(style.ID)
-					mila.CodeBlock(c.Key("reader"), d.comparisonReader(style.ID), codeBlockSamples[d.Language], o)
+					ui.Text(c, style.Label).FontSize(theme.FontBody).FontWeight(500)
+					o.Style = codeblock.CodeStyle(style.ID)
+					codeblock.CodeBlock(c.Key("reader"), d.comparisonReader(style.ID), codeBlockSamples[d.Language], o)
 				})
 			}
 		})
@@ -158,14 +163,14 @@ func renderCodeBlock(c *ui.Context, index int, d *codeBlockDemo) {
 		services := c.Services()
 		filename := o.Title
 		o.Actions = func(c *ui.Context) {
-			mila.IconButton(c, codeBlockCopy(c.Locale(), "CopyName"), icons.FileText(), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard(filename) })
+			button.IconButton(c, codeBlockCopy(c.Locale(), "CopyName"), icons.FileText(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard(filename) })
 		}
 	}
 	key := "default"
 	if index == 4 || index >= 9 {
 		key = d.Language
 	}
-	mila.CodeBlock(c.Key(key), d.reader(index), source, o)
+	codeblock.CodeBlock(c.Key(key), d.reader(index), source, o)
 }
 
 func codeBlockCode(index int, d *codeBlockDemo) string {
@@ -181,35 +186,35 @@ func codeBlockCode(index int, d *codeBlockDemo) string {
 	return d.code.get(key, func() string {
 		extra := ""
 		if index >= 9 {
-			extra += fmt.Sprintf("    Style: mila.%s, ColorMode: mila.%s,\n", codeStyleConstant(o.Style), codeColorConstant(o.ColorMode))
+			extra += fmt.Sprintf("    Style: %s, ColorMode: %s,\n", codeStyleConstant(o.Style), codeColorConstant(o.ColorMode))
 		}
 		if o.Height > 0 {
 			extra += fmt.Sprintf("    Height: %g,\n", o.Height)
 		}
 		if len(o.Highlights) > 0 {
-			extra += "    Highlights: []mila.CodeLineRange{{First: 4, Last: 6}, {First: 10, Last: 10}},\n"
+			extra += "    Highlights: []codeblock.CodeLineRange{{First: 4, Last: 6}, {First: 10, Last: 10}},\n"
 		}
 		if index == 5 {
 			extra += `    Actions: func(c *ui.Context) {
         services := c.Services()
-        mila.IconButton(c, "Copy filename", icons.FileText(), mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}).
+        button.IconButton(c, "Copy filename", icons.FileText(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
             Size(24, 24).KeepFocus().OnClick(func() { services.WriteClipboard("greet.go") })
     },
 `
 		}
 		if index == 10 {
 			return fmt.Sprintf(`// Retain one reader for each comparison panel and original object.
-readers := [3]mila.CodeBlockState{
+readers := [3]codeblock.CodeBlockState{
     {Wrap: %t, LineNumbers: %t, Collapsed: %t},
     {Wrap: %t, LineNumbers: %t, Collapsed: %t},
     {Wrap: %t, LineNumbers: %t, Collapsed: %t},
 }
-styles := []mila.CodeStyle{mila.CodeStyleMila, mila.CodeStyleClassic, mila.CodeStyleCatppuccin}
+styles := []codeblock.CodeStyle{codeblock.CodeStyleMila, codeblock.CodeStyleClassic, codeblock.CodeStyleCatppuccin}
 // In View; the host supplies the same exact source to all panels.
 ui.Column(c).FillWidth().Gap(24).Children(func() {
     for i, style := range styles {
-        mila.CodeBlock(c.Key(string(style)), &readers[i], source, mila.CodeBlockOptions{
-            Title: %s, Language: %s, Style: style, ColorMode: mila.%s,
+        codeblock.CodeBlock(c.Key(string(style)), &readers[i], source, codeblock.CodeBlockOptions{
+            Title: %s, Language: %s, Style: style, ColorMode: %s,
             Copy: true, Controls: true, Collapsible: true, Height: 240,
         })
     }
@@ -218,7 +223,7 @@ ui.Column(c).FillWidth().Gap(24).Children(func() {
 				key.Comparison[2].Wrap, key.Comparison[2].Numbers, key.Comparison[2].Collapsed,
 				strconv.Quote(o.Title), strconv.Quote(o.Language), codeColorConstant(o.ColorMode))
 		}
-		return fmt.Sprintf("// Retain this state per original code object and window.\nstate := mila.CodeBlockState{Wrap: %t, LineNumbers: %t, Collapsed: %t}\n\n// In View, under a stable key. source is the host's exact snapshot.\nmila.CodeBlock(c, &state, source, mila.CodeBlockOptions{\n    Title: %s, Language: %s, Copy: true,\n    Collapsible: %t, Controls: %t,\n%s})", r.Wrap, r.LineNumbers, r.Collapsed, strconv.Quote(o.Title), strconv.Quote(o.Language), o.Collapsible, o.Controls, extra)
+		return fmt.Sprintf("// Retain this state per original code object and window.\nstate := codeblock.CodeBlockState{Wrap: %t, LineNumbers: %t, Collapsed: %t}\n\n// In View, under a stable key. source is the host's exact snapshot.\ncodeblock.CodeBlock(c, &state, source, codeblock.CodeBlockOptions{\n    Title: %s, Language: %s, Copy: true,\n    Collapsible: %t, Controls: %t,\n%s})", r.Wrap, r.LineNumbers, r.Collapsed, strconv.Quote(o.Title), strconv.Quote(o.Language), o.Collapsible, o.Controls, extra)
 	})
 }
 
@@ -236,63 +241,63 @@ func (s *State) codeBlockSections(index int) []documentSection {
 			Settings: func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					if index != 10 {
-						mila.Checkbox(c, &r.Wrap, mila.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Wrap")})
-						mila.Checkbox(c, &r.LineNumbers, mila.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Numbers")})
+						checkbox.Checkbox(c, &r.Wrap, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Wrap")})
+						checkbox.Checkbox(c, &r.LineNumbers, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Numbers")})
 					}
 					if index == 6 {
-						mila.Checkbox(c, &d.Highlight, mila.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Highlight")})
+						checkbox.Checkbox(c, &d.Highlight, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Highlight")})
 					}
 					if index == 4 {
-						mila.Checkbox(c, &d.Unknown, mila.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Unknown")})
+						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Unknown")})
 					}
 				})
 				if index == 4 || index >= 9 {
-					choices := []mila.SelectOption{}
+					choices := []picker.SelectOption{}
 					for _, language := range []string{"go", "typescript", "json", "python", "yaml", "shell", "rust", "css", "sql", "markdown", "plain"} {
 						name := language
 						if language == "plain" {
 							name = codeBlockCopy(c.Locale(), "Plain")
 						}
-						choices = append(choices, mila.SelectOption{ID: language, Label: name})
+						choices = append(choices, picker.SelectOption{ID: language, Label: name})
 					}
-					mila.Select(c, &d.Language, choices, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "Language")}).Width(220).AlignSelf(ui.Start)
+					picker.Select(c, &d.Language, choices, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Language")}).Width(220).AlignSelf(ui.Start)
 				}
 				if index >= 9 {
 					if index == 9 {
-						mila.Select(c, &d.Style, codeBlockStyles, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220).AlignSelf(ui.Start)
+						picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220).AlignSelf(ui.Start)
 					}
-					modes := []mila.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-					mila.Select(c, &d.ColorMode, modes, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220).AlignSelf(ui.Start)
+					modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
+					picker.Select(c, &d.ColorMode, modes, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220).AlignSelf(ui.Start)
 				}
 				if index == 7 {
 					ui.Row(c).Wrap().Gap(8).Children(func() {
-						mila.Button(c, codeBlockCopy(c.Locale(), "Append"), mila.ButtonOptions{Style: mila.ButtonStyle{Disabled: d.Step == len(codeBlockUpdateParts)}}).OnClick(func() {
+						button.Button(c, codeBlockCopy(c.Locale(), "Append"), button.ButtonOptions{Style: button.ButtonStyle{Disabled: d.Step == len(codeBlockUpdateParts)}}).OnClick(func() {
 							d.Source += codeBlockUpdateParts[d.Step]
 							d.Step++
 						})
-						mila.Button(c, codeBlockCopy(c.Locale(), "Reset"), mila.ButtonOptions{}).OnClick(func() { d.Source, d.Step = codeBlockUpdateStart, 0 })
+						button.Button(c, codeBlockCopy(c.Locale(), "Reset"), button.ButtonOptions{}).OnClick(func() { d.Source, d.Step = codeBlockUpdateStart, 0 })
 					})
 				}
 				if index == 8 {
-					mila.Button(c, codeBlockCopy(c.Locale(), "LastLine"), mila.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { r.ScrollTo(10000) })
+					button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { r.ScrollTo(10000) })
 				}
 			},
 		}
 		if index == 4 && d.Unknown {
 			opts.Feedback = func() {
-				ui.Text(c, codeBlockCopy(c.Locale(), "PlainFallback")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, codeBlockCopy(c.Locale(), "PlainFallback")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, opts)
 	}}, {ID: "contract", Title: codeBlockCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, codeBlockCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, codeBlockCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 
 func codeBlockCatalogEntry(index int) CatalogEntry {
 	id := codeBlockIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 316 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码展示", Category: "阅读与媒体", Doc: "docs/code-block.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 316 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码展示", Category: "阅读与媒体", Doc: "docs/components/code-block.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.codeBlockSections(index) {
 				section.Body(c, d.ContentWidth)
@@ -343,33 +348,33 @@ const current: Report = { title: "本轮结果", count: 42 };
 	"plain":    "原始文本 · Plain text\n\n  Keep leading spaces.\nKeep trailing spaces.  \n\\n is a literal escape here.\n",
 }
 
-var codeBlockStyles = []mila.SelectOption{{ID: "mila", Label: "Mila / GitHub"}, {ID: "classic", Label: "VS Code Classic"}, {ID: "catppuccin", Label: "Catppuccin"}}
+var codeBlockStyles = []picker.SelectOption{{ID: "mila", Label: "Mila / GitHub"}, {ID: "classic", Label: "VS Code Classic"}, {ID: "catppuccin", Label: "Catppuccin"}}
 
-func codeStyleConstant(style mila.CodeStyle) string {
+func codeStyleConstant(style codeblock.CodeStyle) string {
 	switch style {
-	case mila.CodeStyleClassic:
-		return "CodeStyleClassic"
-	case mila.CodeStyleCatppuccin:
-		return "CodeStyleCatppuccin"
+	case codeblock.CodeStyleClassic:
+		return "codeblock.CodeStyleClassic"
+	case codeblock.CodeStyleCatppuccin:
+		return "codeblock.CodeStyleCatppuccin"
 	default:
-		return "CodeStyleMila"
+		return "codeblock.CodeStyleMila"
 	}
 }
-func codeColorConstant(mode mila.CodeColorMode) string {
+func codeColorConstant(mode codeblock.CodeColorMode) string {
 	switch mode {
-	case mila.CodeColorLight:
-		return "CodeColorLight"
-	case mila.CodeColorDark:
-		return "CodeColorDark"
+	case codeblock.CodeColorLight:
+		return "codeblock.CodeColorLight"
+	case codeblock.CodeColorDark:
+		return "codeblock.CodeColorDark"
 	default:
-		return "CodeColorAuto"
+		return "codeblock.CodeColorAuto"
 	}
 }
 
-func (d *codeBlockDemo) comparisonReader(style string) *mila.CodeBlockState {
+func (d *codeBlockDemo) comparisonReader(style string) *codeblock.CodeBlockState {
 	key := style + ":" + d.Language
 	if d.Readers[key] == nil {
-		d.Readers[key] = &mila.CodeBlockState{LineNumbers: true, Wrap: true}
+		d.Readers[key] = &codeblock.CodeBlockState{LineNumbers: true, Wrap: true}
 	}
 	return d.Readers[key]
 }

@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSortableTableSelectionOrderAndIsolation(t *testing.T) {
@@ -73,7 +74,7 @@ func TestSortableTableNarrowAndEvidence(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		d := newTableDemo()
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(mila.Theme(dark))
+			c.SetTheme(uitheme.Theme(dark))
 			ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
 		}, 1040, 440)
 		saveTableEvidence(t, tt, map[bool]string{false: "table-light", true: "table-dark"}[dark]+".png")
@@ -81,7 +82,7 @@ func TestSortableTableNarrowAndEvidence(t *testing.T) {
 		d = newTableDemo()
 		// The field beyond the narrow viewport remains reachable through native scrolling.
 		narrow := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(mila.Theme(dark))
+			c.SetTheme(uitheme.Theme(dark))
 			ui.Column(c).Fill().Padding(12).Children(func() { renderTable(c, d, false) })
 		}, 390, 440)
 		narrow.Scroll(150, 150, 700, 0)
@@ -137,11 +138,11 @@ func saveNativeEvidence(t *testing.T, tt *ui.Tester, dir, name string) {
 
 func TestSortableTableMotionAndStop(t *testing.T) {
 	d := newTableDemo()
-	if !mila.SetRowMotion(&d.List, false) {
+	if !motion.SetRowMotion(&d.List, false) {
 		t.Skip("row movement requires the explicit enhanced SDK")
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(mila.Theme(false))
+		c.SetTheme(uitheme.Theme(false))
 		ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
 	}, 1040, 440)
 	before, _ := tt.Find("Aurora redesign")
@@ -169,10 +170,10 @@ func TestSortableTableActiveColumnSurface(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		d := newTableDemo()
 		d.Reduced = true
-		if !mila.SetRowMotion(&d.List, true) {
+		if !motion.SetRowMotion(&d.List, true) {
 			t.Skip("full-column appearance requires the enhanced SDK")
 		}
-		theme := mila.Theme(dark)
+		theme := uitheme.Theme(dark)
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme)
 			ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })

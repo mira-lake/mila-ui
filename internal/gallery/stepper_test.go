@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
@@ -40,7 +40,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			for _, item := range d.Model.Items {
 				if item.ID == original {
 					found = true
-					if item.State != mila.StatusFailed || item.Detail != stepCopy("zh-Hans", "Failure") {
+					if item.State != status.StatusFailed || item.Detail != stepCopy("zh-Hans", "Failure") {
 						t.Fatal("host failure did not reach original step")
 					}
 				}
@@ -48,7 +48,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			if !found {
 				t.Fatal("original step absent")
 			}
-			if s.Steppers.Previews[index].Model.Items[1].State == mila.StatusFailed && index != 4 {
+			if s.Steppers.Previews[index].Model.Items[1].State == status.StatusFailed && index != 4 {
 				t.Fatal("form update changed preview owner")
 			}
 			tt.SetLocale("en")
@@ -63,7 +63,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			stepperClick(t, tt, width, 1000, "Simulate retry")
 			stepperClick(t, tt, width, 1000, "Simulate completion and advance")
 			for _, item := range d.Model.Items {
-				if item.ID == original && item.State != mila.StatusDone {
+				if item.ID == original && item.State != status.StatusDone {
 					t.Fatal("explicit completion missed target")
 				}
 			}
@@ -96,7 +96,7 @@ func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
 		d := newStepperDemo(index)
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
 			d.localize(language)
-			for _, change := range []func(){func() { d.Details = !d.Details }, func() { d.Disabled = !d.Disabled }, func() { d.Reduced = !d.Reduced }, func() { d.updateCurrent(mila.StatusFailed) }, d.advance} {
+			for _, change := range []func(){func() { d.Details = !d.Details }, func() { d.Disabled = !d.Disabled }, func() { d.Reduced = !d.Reduced }, func() { d.updateCurrent(status.StatusFailed) }, d.advance} {
 				change()
 				code := stepperCode(index, &d, language)
 				if !strings.Contains(code, "ReduceMotion: "+strconv.FormatBool(d.Reduced)) {

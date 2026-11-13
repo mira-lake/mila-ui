@@ -75,7 +75,7 @@ func TestDocumentLinkKeepsOriginalVersionAndDocument(t *testing.T) {
 	s.PreviewCommit = "first-version"
 	entry, _ := LookupCatalogCode("Link-01")
 	tt := ui.NewTester(func(c *ui.Context) { s.documentLink(c, entry) }, 600, 160)
-	for _, item := range []struct{ ref, doc string }{{"first-version", "docs/link.md"}, {"second-version", "docs/link.md"}, {"second-version", "docs/menu.md"}} {
+	for _, item := range []struct{ ref, doc string }{{"first-version", "docs/components/link.md"}, {"second-version", "docs/components/link.md"}, {"second-version", "docs/components/menu.md"}} {
 		s.PreviewCommit = item.ref
 		entry.Doc = item.doc
 		tt.Frame()

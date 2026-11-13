@@ -2,15 +2,14 @@ package gallery
 
 import (
 	"fmt"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"strings"
-
-	mila "github.com/mira-lake/mila-ui"
 )
 
 func inputOptionCode(id string, d *inputExample, lang ...string) string {
 	o := inputOptions(id, d, lang...)
 	var b strings.Builder
-	b.WriteString("mila.InputOptions{\n")
+	b.WriteString("input.InputOptions{\n")
 	fmt.Fprintf(&b, "    Label: %q, Placeholder: %q,\n", o.Label, o.Placeholder)
 	if o.Prefix != "" {
 		fmt.Fprintf(&b, "    Prefix: %q,\n", o.Prefix)
@@ -25,10 +24,10 @@ func inputOptionCode(id string, d *inputExample, lang ...string) string {
 		b.WriteString("    EndIcon: icons.Mail(),\n")
 	}
 	switch o.Appearance {
-	case mila.InputFilled:
-		b.WriteString("    Appearance: mila.InputFilled,\n")
-	case mila.InputUnderlined:
-		b.WriteString("    Appearance: mila.InputUnderlined,\n")
+	case input.InputFilled:
+		b.WriteString("    Appearance: input.InputFilled,\n")
+	case input.InputUnderlined:
+		b.WriteString("    Appearance: input.InputUnderlined,\n")
 	}
 	if id == "custom-edge" {
 		b.WriteString("    BorderColor: &edge,\n")
@@ -55,21 +54,21 @@ func inputCode(id string, d *inputExample, lang ...string) string {
 	case "segments":
 		return fmt.Sprintf(`// area and phone are independent persistent strings.
 c.Key("phone-group")
-mila.InputGroup(c, "联系电话", []mila.InputSegment{
-    {ID: "area", Value: &area, Width: 88, Options: mila.InputOptions{
+input.InputGroup(c, "联系电话", []input.InputSegment{
+    {ID: "area", Value: &area, Width: 88, Options: input.InputOptions{
         Label: "区号", Placeholder: "区号", Disabled: %t, ReadOnly: %t, Invalid: %t,
     }},
-    {ID: "phone", Value: &phone, Options: mila.InputOptions{
+    {ID: "phone", Value: &phone, Options: input.InputOptions{
         Label: "电话号码", Placeholder: "电话号码", Disabled: %t, ReadOnly: %t, Invalid: %t,
     }},
 })`, d.Disabled, d.ReadOnly, d.Invalid, d.Disabled, d.ReadOnly, d.Invalid)
 	case "select":
-		return prefix + `mila.SelectInput(c, &province, []string{"浙江", "江苏", "上海"}, &address,
-    mila.SelectInputOptions{SelectLabel: "省份", Input: ` + options + `})`
+		return prefix + `input.SelectInput(c, &province, []string{"浙江", "江苏", "上海"}, &address,
+    input.SelectInputOptions{SelectLabel: "省份", Input: ` + options + `})`
 	case "action-text", "action-prefix", "loading-icon", "loading-text":
 		action, iconOnly, progress := "提交", false, false
 		icon := ""
-		variant := "mila.Primary"
+		variant := "button.Primary"
 		if id == "action-prefix" || id == "loading-icon" {
 			action, iconOnly, icon = "搜索", true, "    Icon: icons.Search(),\n"
 		}
@@ -80,9 +79,9 @@ mila.InputGroup(c, "联系电话", []mila.InputSegment{
 			progress = true
 		}
 		if id == "action-prefix" {
-			variant = "mila.Neutral"
+			variant = "button.Neutral"
 		}
-		return prefix + fmt.Sprintf(`mila.ActionInput(c, &value, mila.ActionInputOptions{
+		return prefix + fmt.Sprintf(`input.ActionInput(c, &value, input.ActionInputOptions{
     Input: %s,
     Action: %q, Variant: %s,
 %s    IconOnly: %t, Progress: %t, Busy: busy,
@@ -93,9 +92,9 @@ mila.InputGroup(c, "联系电话", []mila.InputSegment{
 		if id == "code-uppercase" {
 			label = "字母数字验证码"
 		}
-		return fmt.Sprintf(`// Initialize once outside the view: code := mila.NewCodeInput(6).
+		return fmt.Sprintf(`// Initialize once outside the view: code := input.NewCodeInput(6).
 c.Key("verification-code")
-mila.CodeInput(c, code, mila.CodeInputOptions{
+input.CodeInput(c, code, input.CodeInputOptions{
     Label: %q, Uppercase: %t,
     Disabled: %t, ReadOnly: %t,
 })
@@ -106,7 +105,7 @@ mila.CodeInput(c, code, mila.CodeInputOptions{
 		if id == "decimal" {
 			lo, hi, step, label = "0.00", "100.00", "0.05", "精确金额"
 		}
-		return prefix + fmt.Sprintf(`mila.DecimalInput(c, &value, mila.DecimalInputOptions{
+		return prefix + fmt.Sprintf(`input.DecimalInput(c, &value, input.DecimalInputOptions{
     Label: %q, Min: %q, Max: %q, Step: %q, Disabled: %t,
 })`, label, lo, hi, step, d.Disabled)
 	case "label-help":
@@ -114,33 +113,33 @@ mila.CodeInput(c, code, mila.CodeInputOptions{
 		if d.Invalid {
 			errorText = "请核对项目名称。"
 		}
-		return prefix + fmt.Sprintf(`mila.SettingRow(c, mila.FieldOptions{
+		return prefix + fmt.Sprintf(`input.SettingRow(c, input.FieldOptions{
     Label: "项目名称", Help: "使用便于辨认的名称。", Error: %q, Stacked: true,
 }, func() ui.Element {
-    return mila.Input(c, &value, %s)
+    return input.Input(c, &value, %s)
 })`, errorText, options)
 	case "tooltip":
-		return prefix + `mila.Input(c, &value, ` + options + `).Tooltip("编号可以包含数字和字母。")`
+		return prefix + `input.Input(c, &value, ` + options + `).Tooltip("编号可以包含数字和字母。")`
 	case "password", "password-disabled":
-		return prefix + `mila.PasswordInput(c, &value, ` + options + `)`
+		return prefix + `input.PasswordInput(c, &value, ` + options + `)`
 	case "password-outside":
 		return prefix + `ui.Row(c).FillWidth().Gap(8).Children(func() {
     ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-        mila.Input(c, &value, ` + options + `)
+        input.Input(c, &value, ` + options + `)
     })
     label := "显示"
     if visible { label = "隐藏" }
-    mila.Button(c, label, mila.ButtonOptions{
-        Style: mila.ButtonStyle{Disabled: disabled},
+    button.Button(c, label, button.ButtonOptions{
+        Style: button.ButtonStyle{Disabled: disabled},
     }).OnClick(func() { visible = !visible })
 }) // The next build's Password flag follows visible; editor identity is stable.`
 	case "custom-edge":
-		return "edge := mila.Colors(c.Theme().Dark).Brand.Alpha(.6)\n" + prefix + `mila.Input(c, &value, ` + options + `)`
+		return "edge := theme.Colors(c.Theme().Dark).Brand.Alpha(.6)\n" + prefix + `input.Input(c, &value, ` + options + `)`
 	case "textarea":
-		return prefix + fmt.Sprintf(`mila.StyleInput(c, ui.TextArea(c, &value)).Height(100).
+		return prefix + fmt.Sprintf(`input.StyleInput(c, ui.TextArea(c, &value)).Height(100).
     Label("多行正文").Placeholder("写下多行内容…").
     Disabled(%t).ReadOnly(%t).Invalid(%t)`, d.Disabled, d.ReadOnly, d.Invalid)
 	default:
-		return prefix + `mila.Input(c, &value, ` + options + `)`
+		return prefix + `input.Input(c, &value, ` + options + `)`
 	}
 }

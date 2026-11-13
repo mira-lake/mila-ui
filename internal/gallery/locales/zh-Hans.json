@@ -2612,7 +2612,7 @@
   "@catalog_menu_session_name": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },
-  "catalog_menu_session_purpose": "沿用 Workspace02 的紧凑分组，补上前缀和快捷键位置。",
+  "catalog_menu_session_purpose": "沿用工作台会话的紧凑分组，补上前缀和快捷键位置。",
   "@catalog_menu_session_purpose": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },

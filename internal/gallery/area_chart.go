@@ -8,7 +8,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	uichart "github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var areaChartIDs = []string{"area-basic", "area-gradient", "area-overlay", "area-stacked", "area-normalized"}
@@ -27,7 +30,7 @@ type areaCodeKey struct {
 	Mode                      int
 }
 type areaChartDemo struct {
-	Chart, Empty                                       mila.AreaChartState
+	Chart, Empty                                       uichart.AreaChartState
 	Missing, Zero, Negative, Reduced, Disabled, Points bool
 	Update, Mode                                       int
 	initialized                                        bool
@@ -36,17 +39,17 @@ type areaChartDemo struct {
 }
 type areaChartFamily struct{ Forms, Modules, Previews [5]areaChartDemo }
 
-func areaFixture(index, update int, missing, zero, negative bool, language string) mila.AreaChartSnapshot {
-	data := mila.AreaChartSnapshot{Points: make([]mila.AreaChartPoint, 12)}
+func areaFixture(index, update int, missing, zero, negative bool, language string) uichart.AreaChartSnapshot {
+	data := uichart.AreaChartSnapshot{Points: make([]uichart.AreaChartPoint, 12)}
 	for i := range data.Points {
-		data.Points[i] = mila.AreaChartPoint{ID: fmt.Sprint(i), Label: fmt.Sprintf("11/%02d", i+1), X: float64(i)}
+		data.Points[i] = uichart.AreaChartPoint{ID: fmt.Sprint(i), Label: fmt.Sprintf("11/%02d", i+1), X: float64(i)}
 	}
 	count := 1
 	if index >= 2 {
 		count = 3
 	}
 	for k := range count {
-		series := mila.AreaChartSeries{ID: fmt.Sprintf("series-%d", k), Label: lineCopy(language, fmt.Sprintf("Series%d", k)), Values: make([]float64, 12)}
+		series := uichart.AreaChartSeries{ID: fmt.Sprintf("series-%d", k), Label: lineCopy(language, fmt.Sprintf("Series%d", k)), Values: make([]float64, 12)}
 		for i := range series.Values {
 			v := 32 + 12*math.Sin(float64(i)*.5+float64(k)*.8) + float64(k)*7
 			if update%2 == 1 {
@@ -76,16 +79,16 @@ func (d *areaChartDemo) prepare(index int, language string) {
 		d.fixtureKey, d.initialized = key, true
 	}
 }
-func (d *areaChartDemo) options(index int, language string) mila.AreaChartOptions {
-	o := mila.AreaChartOptions{LineChartOptions: mila.LineChartOptions{Label: areaCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "kToken", Height: 250, Curve: chart.CurveMonotone, ShowPoints: d.Points, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) }}, Gradient: index == 1}
+func (d *areaChartDemo) options(index int, language string) uichart.AreaChartOptions {
+	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: areaCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "kToken", Height: 250, Curve: chart.CurveMonotone, ShowPoints: d.Points, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) }}, Gradient: index == 1}
 	if index == 0 {
 		o.Curve = chart.CurveLinear
 	}
 	if index == 3 {
-		o.Mode = mila.AreaStacked
+		o.Mode = uichart.AreaStacked
 	}
 	if index == 4 {
-		o.Mode = mila.AreaNormalized
+		o.Mode = uichart.AreaNormalized
 	}
 	if d.Mode == 1 {
 		o.Loading = true
@@ -109,21 +112,21 @@ func renderAreaChart(c *ui.Context, index int, d *areaChartDemo, compact bool) {
 	if d.Mode == 3 {
 		state = &d.Empty
 	}
-	mila.AreaChart(c, state, o)
+	uichart.AreaChart(c, state, o)
 }
 func (d *areaChartDemo) source(index int, language string) string {
 	key := areaCodeKey{areaDemoKey{language, index, d.Update, d.Missing, d.Zero, d.Negative}, d.Reduced, d.Disabled, d.Points, d.Mode}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Retain one mila.AreaChartState per chart on the original window model.\n// Initialize or update outside View, on the UI thread.\nsnapshot := mila.AreaChartSnapshot{\n    Points: []mila.AreaChartPoint{\n")
+		b.WriteString("// Retain one chart.AreaChartState per chart on the original window model.\n// Initialize or update outside View, on the UI thread.\nsnapshot := chart.AreaChartSnapshot{\n    Points: []chart.AreaChartPoint{\n")
 		data := areaFixture(index, d.Update, d.Missing, d.Zero, d.Negative, language)
 		if d.Mode == 3 {
-			data = mila.AreaChartSnapshot{}
+			data = uichart.AreaChartSnapshot{}
 		}
 		for _, p := range data.Points {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q, X: %g},\n", p.ID, p.Label, p.X)
 		}
-		b.WriteString("    },\n    Series: []mila.AreaChartSeries{\n")
+		b.WriteString("    },\n    Series: []chart.AreaChartSeries{\n")
 		for _, s := range data.Series {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", s.ID, s.Label)
 			for _, v := range s.Values {
@@ -135,13 +138,13 @@ func (d *areaChartDemo) source(index int, language string) string {
 			}
 			b.WriteString("}},\n")
 		}
-		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nc.Key(\"area-chart\")\nmila.AreaChart(c, &model.Chart, mila.AreaChartOptions{\n    LineChartOptions: mila.LineChartOptions{\n")
+		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nc.Key(\"area-chart\")\nchart.AreaChart(c, &model.Chart, chart.AreaChartOptions{\n    LineChartOptions: chart.LineChartOptions{\n")
 		o := d.options(index, language)
 		curve := "chart.CurveMonotone"
 		if index == 0 {
 			curve = "chart.CurveLinear"
 		}
-		fmt.Fprintf(&b, "        Label: %q, Description: %q, Unit: %q, Height: 250,\n        Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n        Loading: %t, Error: %q,\n        FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.1f\", v) },\n    },\n    Mode: %s, Gradient: %t,\n})", o.Label, o.Description, o.Unit, curve, o.ShowPoints, o.Disabled, o.ReduceMotion, o.Loading, o.Error, []string{"mila.AreaOverlay", "mila.AreaStacked", "mila.AreaNormalized"}[o.Mode], o.Gradient)
+		fmt.Fprintf(&b, "        Label: %q, Description: %q, Unit: %q, Height: 250,\n        Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n        Loading: %t, Error: %q,\n        FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.1f\", v) },\n    },\n    Mode: %s, Gradient: %t,\n})", o.Label, o.Description, o.Unit, curve, o.ShowPoints, o.Disabled, o.ReduceMotion, o.Loading, o.Error, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient)
 		return b.String()
 	})
 }
@@ -157,35 +160,35 @@ func (s *State) areaChartSections(index int) []documentSection {
 			}, Settings: func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
-						mila.Checkbox(c, &d.Points, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Points")})
-						mila.Checkbox(c, &d.Missing, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
-						mila.Checkbox(c, &d.Zero, mila.CheckboxOptions{Label: areaCopy(c.Locale(), "Zero")})
-						mila.Checkbox(c, &d.Negative, mila.CheckboxOptions{Label: areaCopy(c.Locale(), "Negative")})
-						mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
-						mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Points, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Points")})
+						checkbox.Checkbox(c, &d.Missing, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
+						checkbox.Checkbox(c, &d.Zero, checkbox.CheckboxOptions{Label: areaCopy(c.Locale(), "Zero")})
+						checkbox.Checkbox(c, &d.Negative, checkbox.CheckboxOptions{Label: areaCopy(c.Locale(), "Negative")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
 					})
 					ui.Row(c).Wrap().Gap(8).Children(func() {
 						for mode := range 4 {
 							c.Key(fmt.Sprintf("area-mode-%d", mode))
-							variant := mila.Quiet
+							variant := button.Quiet
 							if mode == d.Mode {
-								variant = mila.Neutral
+								variant = button.Neutral
 							}
-							mila.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: variant, Size: mila.Small}}).OnClick(func() { d.Mode = mode })
+							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.ButtonOptions{Style: button.ButtonStyle{Variant: variant, Size: button.Small}}).OnClick(func() { d.Mode = mode })
 						}
 						c.Key("update-area")
-						mila.Button(c, lineCopy(c.Locale(), "Update"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Update++ })
+						button.Button(c, lineCopy(c.Locale(), "Update"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Update++ })
 					})
 				})
 			}})
 		}},
 		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, areaCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, areaCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
 func areaChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 291 + index, ID: areaChartIDs[index], Name: areaCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: areaCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: areaCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "面积图", Doc: "docs/area-chart.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.areaChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 291 + index, ID: areaChartIDs[index], Name: areaCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: areaCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: areaCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "面积图", Doc: "docs/components/area-chart.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.areaChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.areaChartSections(index) {
 			section.Body(c, size.ContentWidth)
 		}

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
@@ -31,7 +31,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 		for _, width := range []int{300, 820} {
 			for _, dark := range []bool{false, true} {
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(mila.Theme(dark))
+					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).Fill().Padding(16).Children(func() { renderDescriptions(c, i) })
 				}, width, 760)
 				saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-%02d-%d-dark-%v", i+1, width, dark))

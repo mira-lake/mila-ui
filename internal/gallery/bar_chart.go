@@ -7,7 +7,10 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var barChartIDs = []string{"bar-basic", "bar-ranking", "bar-grouped", "bar-stacked", "bar-normalized", "bar-diverging", "bar-target"}
@@ -26,7 +29,7 @@ type barCodeKey struct {
 	Mode              int
 }
 type barChartDemo struct {
-	Chart, Empty                               mila.BarChartState
+	Chart, Empty                               chart.BarChartState
 	Missing, Zero, Reversed, Reduced, Disabled bool
 	Mode, Update                               int
 	initialized                                bool
@@ -35,26 +38,26 @@ type barChartDemo struct {
 }
 type barChartFamily struct{ Forms, Modules, Previews [7]barChartDemo }
 
-func barFixture(index, update int, missing, zero, reversed bool, language string) mila.BarChartSnapshot {
+func barFixture(index, update int, missing, zero, reversed bool, language string) chart.BarChartSnapshot {
 	n := 7
 	if index == 1 {
 		n = 6
 	}
-	data := mila.BarChartSnapshot{Categories: make([]mila.BarChartCategory, n)}
+	data := chart.BarChartSnapshot{Categories: make([]chart.BarChartCategory, n)}
 	names := []string{"Sol", "Astra", "Terra", "Luna", "Ember", "Nova"}
 	for i := range n {
 		label := barCopy(language, fmt.Sprintf("Day%d", i))
 		if index == 1 {
 			label = names[i]
 		}
-		data.Categories[i] = mila.BarChartCategory{ID: fmt.Sprintf("category-%d", i), Label: label}
+		data.Categories[i] = chart.BarChartCategory{ID: fmt.Sprintf("category-%d", i), Label: label}
 	}
 	count := 1
 	if index >= 2 && index <= 4 {
 		count = 3
 	}
 	for k := range count {
-		series := mila.BarChartSeries{ID: fmt.Sprintf("series-%d", k), Label: lineCopy(language, fmt.Sprintf("Series%d", k)), Values: make([]float64, n)}
+		series := chart.BarChartSeries{ID: fmt.Sprintf("series-%d", k), Label: lineCopy(language, fmt.Sprintf("Series%d", k)), Values: make([]float64, n)}
 		if index == 1 {
 			series.Label = barCopy(language, "UsageValue")
 		}
@@ -84,7 +87,7 @@ func barFixture(index, update int, missing, zero, reversed bool, language string
 	}
 	if index == 6 {
 		for i, p := range data.Categories {
-			data.Targets = append(data.Targets, mila.BarChartTarget{CategoryID: p.ID, Label: barCopy(language, "Target"), Value: 45 + float64(i%3)*5})
+			data.Targets = append(data.Targets, chart.BarChartTarget{CategoryID: p.ID, Label: barCopy(language, "Target"), Value: 45 + float64(i%3)*5})
 		}
 	}
 	if reversed {
@@ -104,13 +107,13 @@ func (d *barChartDemo) prepare(index int, language string) {
 		d.fixtureKey, d.initialized = key, true
 	}
 }
-func (d *barChartDemo) options(c *ui.Context, index int, language string) mila.BarChartOptions {
-	o := mila.BarChartOptions{Label: barCopy(language, "ChartLabel"), Description: barCopy(language, "Keys"), Unit: "kToken", Height: 250, Horizontal: index == 1, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) }}
+func (d *barChartDemo) options(c *ui.Context, index int, language string) chart.BarChartOptions {
+	o := chart.BarChartOptions{Label: barCopy(language, "ChartLabel"), Description: barCopy(language, "Keys"), Unit: "kToken", Height: 250, Horizontal: index == 1, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) }}
 	if index == 3 {
-		o.Mode = mila.BarStacked
+		o.Mode = chart.BarStacked
 	}
 	if index == 4 {
-		o.Mode = mila.BarNormalized
+		o.Mode = chart.BarNormalized
 	}
 	if index == 5 {
 		o.Label = barCopy(language, "DeltaLabel")
@@ -138,21 +141,21 @@ func renderBarChart(c *ui.Context, index int, d *barChartDemo, compact bool) {
 	if d.Mode == 3 {
 		state = &d.Empty
 	}
-	mila.BarChart(c, state, o)
+	chart.BarChart(c, state, o)
 }
 func (d *barChartDemo) source(index int, language string) string {
 	key := barCodeKey{barDemoKey{language, index, d.Update, d.Missing, d.Zero, d.Reversed}, d.Reduced, d.Disabled, d.Mode}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Retain one mila.BarChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View; category order belongs to the host.\nsnapshot := mila.BarChartSnapshot{\n    Categories: []mila.BarChartCategory{\n")
+		b.WriteString("// Retain one chart.BarChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View; category order belongs to the host.\nsnapshot := chart.BarChartSnapshot{\n    Categories: []chart.BarChartCategory{\n")
 		data := barFixture(index, d.Update, d.Missing, d.Zero, d.Reversed, language)
 		if d.Mode == 3 {
-			data = mila.BarChartSnapshot{}
+			data = chart.BarChartSnapshot{}
 		}
 		for _, p := range data.Categories {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q},\n", p.ID, p.Label)
 		}
-		b.WriteString("    },\n    Series: []mila.BarChartSeries{\n")
+		b.WriteString("    },\n    Series: []chart.BarChartSeries{\n")
 		for _, series := range data.Series {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", series.ID, series.Label)
 			for _, v := range series.Values {
@@ -166,19 +169,19 @@ func (d *barChartDemo) source(index int, language string) string {
 		}
 		b.WriteString("    },\n")
 		if len(data.Targets) > 0 {
-			b.WriteString("    Targets: []mila.BarChartTarget{\n")
+			b.WriteString("    Targets: []chart.BarChartTarget{\n")
 			for _, target := range data.Targets {
 				fmt.Fprintf(&b, "        {CategoryID: %q, Label: %q, Value: %g},\n", target.CategoryID, target.Label, target.Value)
 			}
 			b.WriteString("    },\n")
 		}
-		b.WriteString("}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nc.Key(\"bar-chart\")\nmila.BarChart(c, &model.Chart, mila.BarChartOptions{\n")
-		mode := "mila.BarGrouped"
+		b.WriteString("}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nc.Key(\"bar-chart\")\nchart.BarChart(c, &model.Chart, chart.BarChartOptions{\n")
+		mode := "chart.BarGrouped"
 		if index == 3 {
-			mode = "mila.BarStacked"
+			mode = "chart.BarStacked"
 		}
 		if index == 4 {
-			mode = "mila.BarNormalized"
+			mode = "chart.BarNormalized"
 		}
 		label := barCopy(language, "ChartLabel")
 		if index == 5 {
@@ -204,34 +207,34 @@ func (s *State) barChartSections(index int) []documentSection {
 			}, Settings: func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
-						mila.Checkbox(c, &d.Missing, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
-						mila.Checkbox(c, &d.Zero, mila.CheckboxOptions{Label: areaCopy(c.Locale(), "Zero")})
-						mila.Checkbox(c, &d.Reversed, mila.CheckboxOptions{Label: barCopy(c.Locale(), "Reverse")})
-						mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
-						mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Missing, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
+						checkbox.Checkbox(c, &d.Zero, checkbox.CheckboxOptions{Label: areaCopy(c.Locale(), "Zero")})
+						checkbox.Checkbox(c, &d.Reversed, checkbox.CheckboxOptions{Label: barCopy(c.Locale(), "Reverse")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
 					})
 					ui.Row(c).Wrap().Gap(8).Children(func() {
 						for mode := range 4 {
 							c.Key(fmt.Sprintf("mode-%d", mode))
-							variant := mila.Quiet
+							variant := button.Quiet
 							if mode == d.Mode {
-								variant = mila.Neutral
+								variant = button.Neutral
 							}
-							mila.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: variant, Size: mila.Small}}).OnClick(func() { d.Mode = mode })
+							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.ButtonOptions{Style: button.ButtonStyle{Variant: variant, Size: button.Small}}).OnClick(func() { d.Mode = mode })
 						}
 						c.Key("update-bar")
-						mila.Button(c, lineCopy(c.Locale(), "Update"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Update++ })
+						button.Button(c, lineCopy(c.Locale(), "Update"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Update++ })
 					})
 				})
 			}})
 		}},
 		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, barCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, barCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
 func barChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 296 + index, ID: barChartIDs[index], Name: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: barCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "柱状图", Category: "数据展示", Doc: "docs/bar-chart.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.barChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 296 + index, ID: barChartIDs[index], Name: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: barCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "柱状图", Category: "数据展示", Doc: "docs/components/bar-chart.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.barChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.barChartSections(index) {
 			section.Body(c, size.ContentWidth)
 		}

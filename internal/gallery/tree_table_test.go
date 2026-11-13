@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
 func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
@@ -77,7 +78,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 	d := newTreeTableDemo(2)
 	d.Reduced = true
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(mila.Theme(true))
+		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Padding(20).Children(func() { renderTreeTable(c, 2, d, false) })
 	}, 1000, 700)
 	mustClick(t, tt, "选择 Legacy services")
@@ -93,7 +94,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 		t.Fatal("unknown descendant selection was claimed as a known total")
 	}
 	tt.Advance(700 * time.Millisecond)
-	if d.Model.LoadState("legacy") != mila.TreeTableLoadFailed || !tt.HasText("重试读取") {
+	if d.Model.LoadState("legacy") != treetable.TreeTableLoadFailed || !tt.HasText("重试读取") {
 		t.Fatal("failed load missing retry")
 	}
 	// The notice is below the last root; use the native table's viewport.
@@ -105,7 +106,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 		t.Fatal("retry did not get a new original request")
 	}
 	tt.Advance(700 * time.Millisecond)
-	if d.Model.LoadState("legacy") != mila.TreeTableReady || d.Model.CheckedLeafCount() != 2 || d.SelectedMonthly != 635 {
+	if d.Model.LoadState("legacy") != treetable.TreeTableReady || d.Model.CheckedLeafCount() != 2 || d.SelectedMonthly != 635 {
 		t.Fatal("retry did not load or inherit branch selection")
 	}
 	if d.Model.PendingBranchCount() != 0 {
@@ -122,7 +123,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 		t.Fatal("completed load keeps scheduling frames")
 	}
 	d.Model.Close()
-	d.Pending = mila.TreeTableRequest{}
+	d.Pending = treetable.TreeTableRequest{}
 }
 
 func TestTreeTableGalleryNarrowThemesAndEvidence(t *testing.T) {
@@ -131,7 +132,7 @@ func TestTreeTableGalleryNarrowThemesAndEvidence(t *testing.T) {
 			d := newTreeTableDemo(index)
 			d.Reduced = true
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(mila.Theme(dark))
+				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Padding(20).Children(func() { renderTreeTable(c, index, d, false) })
 			}, 1100, 700)
 			name := treeTableIDs[index] + map[bool]string{false: "-light.png", true: "-dark.png"}[dark]
@@ -142,7 +143,7 @@ func TestTreeTableGalleryNarrowThemesAndEvidence(t *testing.T) {
 	d := newTreeTableDemo(2)
 	d.Reduced = true
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(mila.Theme(true))
+		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Padding(12).Children(func() { renderTreeTable(c, 2, d, false) })
 	}, 390, 720)
 	tt.Scroll(150, 150, 700, 0)
@@ -167,7 +168,7 @@ func TestTreeTableFixtureCloseRejectsPendingAndReleasesClock(t *testing.T) {
 	if d.Pending.Token != 0 {
 		t.Fatal("fixture retained a pending clock after close")
 	}
-	if err := d.Model.ReceiveChildren(req, nil, nil); err != mila.ErrTreeTableStaleRequest {
+	if err := d.Model.ReceiveChildren(req, nil, nil); err != treetable.ErrTreeTableStaleRequest {
 		t.Fatal("closed original model accepted queued reply")
 	}
 }
@@ -208,7 +209,7 @@ func TestTreeTableResetEmptyAndCurrentAreIndependentOfChecks(t *testing.T) {
 	}
 	saveTreeEvidence(t, tt, "tree-current-and-checks.png")
 	mustClick(t, tt, "演示空数据")
-	if !tt.HasText("暂无数据") || d.Model.CheckedLeafCount() != 0 || !strings.Contains(treeTableCode(1, d), "[]mila.TreeTableRow{}") {
+	if !tt.HasText("暂无数据") || d.Model.CheckedLeafCount() != 0 || !strings.Contains(treeTableCode(1, d), "[]treetable.TreeTableRow{}") {
 		t.Fatal("empty tree did not replace data and matching usage")
 	}
 	saveTreeEvidence(t, tt, "tree-empty-state.png")

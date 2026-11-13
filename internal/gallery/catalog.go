@@ -87,6 +87,9 @@ func LookupCatalogPage(page int) (CatalogEntry, bool) {
 
 // LookupCatalogID resolves stable component identity without depending on row order.
 func LookupCatalogID(id string) (CatalogEntry, bool) {
+	if id == "mila-code-03" {
+		id = "shell-layout"
+	}
 	if id == "working-orb-static" {
 		id = "working-orb"
 	}

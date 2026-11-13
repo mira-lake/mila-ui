@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	uistatus "github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
@@ -28,11 +28,11 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 				t.Fatalf("first status is clipped: %+v", status)
 			}
 			mustClick(t, tt, "处理中")
-			if s.StatusIndicator.State != mila.StatusRunning {
+			if s.StatusIndicator.State != uistatus.StatusRunning {
 				t.Fatal("demo action did not update its own status")
 			}
 			tt.Advance(time.Second)
-			if s.StatusIndicator.State != mila.StatusRunning {
+			if s.StatusIndicator.State != uistatus.StatusRunning {
 				t.Fatal("demo automatically completed")
 			}
 			mustClick(t, tt, "已完成")

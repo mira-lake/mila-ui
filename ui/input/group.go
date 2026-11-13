@@ -1,0 +1,151 @@
+package input
+
+import (
+	"github.com/egoist/mygo/ui"
+	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// InputSegment is one independently edited member of a compact input group.
+// Width <= 0 shares remaining space. Supply stable IDs and retained value/Handle.
+type InputSegment struct {
+	ID      string
+	Value   *string
+	Options InputOptions
+	Width   float32
+	Handle  *ui.Handle
+}
+
+// InputGroup joins fields without mixing their values, labels or editing state.
+// This is for independent fields (area code/phone), not OTP or segmented choice.
+func InputGroup(c *ui.Context, label string, segments []InputSegment) ui.Element {
+	root := ui.Row(c).FillWidth().MinWidth(0).Gap(0).Role(ui.RoleGroup).Label(label)
+	root.Children(func() {
+		for i, segment := range segments {
+			c.Key(segment.ID)
+			cell := ui.Column(c).MinWidth(0)
+			if segment.Width > 0 {
+				cell.Width(segment.Width).Shrink(0)
+			} else {
+				cell.Grow(1)
+			}
+			cell.Children(func() {
+				frame, input := inputControl(c, segment.Value, segment.Options, nil, nil)
+				if segment.Handle != nil {
+					input.Bind(segment.Handle)
+				}
+				r := c.Theme().Radius
+				a, b, d, e := float32(0), float32(0), float32(0), float32(0)
+				first, last := i == 0, i == len(segments)-1
+				if c.Direction() == ui.RightToLeft {
+					first, last = last, first
+				}
+				if first {
+					a, e = r, r
+				}
+				if last {
+					b, d = r, r
+				}
+				frame.Radius(a, b, d, e)
+				if i > 0 {
+					frame.BorderStartWidth(0)
+				}
+			})
+		}
+	})
+	return root
+}
+
+// ActionInputOptions combines an editor with one real host-owned action.
+// Busy disables repeated submission, not editing. Submit receives current text
+// at activation; it must own the actual request and subsequent outcome.
+type ActionInputOptions struct {
+	Input          InputOptions
+	Action         string
+	Icon           *ui.SVG
+	IconOnly, Busy bool
+	Progress       bool
+	Variant        buttonpkg.Variant
+	Submit         func(string)
+}
+
+// ActionInput routes Enter and the attached button to the same explicit action.
+// It preserves the draft and never clears or submits from rendering/OnChange.
+func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element {
+	submit := func() {
+		if !o.Input.Disabled && !o.Busy && o.Submit != nil {
+			o.Submit(*value)
+		}
+	}
+	_, input := inputControl(c, value, o.Input, nil, func() {
+		c.Key("action")
+		style := buttonpkg.ButtonStyle{Size: o.Input.Size, Variant: o.Variant, Busy: o.Busy, Disabled: o.Input.Disabled || o.Submit == nil, IconOnly: o.IconOnly}
+		button := buttonpkg.Button(c, o.Action, buttonpkg.ButtonOptions{Style: style, Icon: o.Icon, Progress: o.Progress}).Height(o.Input.Size.Height()-2).
+			Radius(0, c.Theme().Radius-1, c.Theme().Radius-1, 0).Border(0, ui.Transparent).
+			Scale(1, 1) // Keep the joined edge fixed without freezing busy progress.
+		if c.Direction() == ui.RightToLeft {
+			button.Radius(c.Theme().Radius-1, 0, 0, c.Theme().Radius-1)
+		}
+		button.OnClick(submit)
+	})
+	wasComposing := ui.Local(input, "action-input-composing", func() bool { return false })
+	composing := *wasComposing || input.Composing()
+	*wasComposing = input.Composing()
+	return input.OnSubmit(func() {
+		if !composing {
+			submit()
+		}
+	})
+}
+
+// SelectInputOptions configures the independent choice preceding an editor.
+type SelectInputOptions struct {
+	Input       InputOptions
+	SelectLabel string
+}
+
+// SelectInput keeps the selection and typed value separate; choosing an option
+// never clears, replaces or submits the text. Native Select owns its popup/keys.
+func SelectInput(c *ui.Context, selected *string, choices []string, value *string, o SelectInputOptions) ui.Element {
+	_, input := inputControl(c, value, o.Input, func() {
+		c.Key("choice")
+		ui.Select(c, selected, choices).Label(o.SelectLabel).Width(104).MinWidth(0).Shrink(0).Height(o.Input.Size.Height()-2).
+			Background(ui.Transparent).Radius(0).Border(0, ui.Transparent).FocusRing(false).Disabled(o.Input.Disabled || o.Input.ReadOnly)
+	}, nil)
+	return input
+}
+
+// DecimalInputOptions configures the pinned native exact-decimal stepper.
+// Min/Max may be empty. Step defaults to 1 and must be a positive decimal.
+type DecimalInputOptions struct {
+	Label, Min, Max, Step string
+	Disabled              bool
+}
+
+// DecimalInput uses MyGo's exact-decimal editor and minus/plus controls.
+// Its native contract retains invalid typed text separately, formats valid text
+// on blur, and restores the last value after an empty edit loses focus.
+// The compact native parts share one enclosing field; the local theme does not
+// change other controls. Keep native focus and error feedback on the actual editor.
+func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Element {
+	step := o.Step
+	if step == "" {
+		step = "1"
+	}
+	t := c.Theme()
+	inner := *t
+	inner.Surface = theme.Colors(t.Dark).Inset
+	inner.Border = ui.Transparent
+	inner.Radius = max(float32(0), t.Radius-4)
+	var field ui.Element
+	ui.Themed(c, &inner).AlignSelf(ui.Start).MinWidth(0).Shrink(1).Children(func() {
+		field = ui.DecimalInput(c, value, o.Min, o.Max, step).
+			MinWidth(0).Shrink(1).Height(buttonpkg.Medium.Height()).Padding(4).Gap(4).
+			Background(inner.Surface).Border(1, t.Border).Radius(t.Radius).
+			Label(o.Label).Disabled(o.Disabled)
+		if field.FocusWithin() {
+			field.BorderColor(t.Focus)
+		}
+	})
+	return field
+}

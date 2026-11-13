@@ -80,10 +80,7 @@ func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 	if sidebarName("en", foundation) != "Design Foundations · 01" || sidebarLabel("zh-Hans", foundation) != "设计基础" {
 		t.Fatalf("foundation still has an obsolete name or legacy marker: %q", sidebarName("en", foundation))
 	}
-	legacy, _ := LookupCatalogCode("Legacy-002")
-	if sidebarName("en", legacy) != "Buttons and Action Groups (Legacy) · 002" {
-		t.Fatal("the foundation identity change altered unrelated retained labels")
-	}
+
 	// These are immutable, bounded labels; unchanged calls do no formatting work.
 	if allocs := testing.AllocsPerRun(100, func() {
 		displayName("zh-Hans", entry)
@@ -182,7 +179,7 @@ func TestCatalogPartialAndUnknownLocatorsRemainFilters(t *testing.T) {
 }
 
 func TestCatalogDocumentationMatchesRegisteredCodes(t *testing.T) {
-	data, err := os.ReadFile("../../docs/catalog-identities.md")
+	data, err := os.ReadFile("../../docs/architecture/catalog-identities.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +191,7 @@ func TestCatalogDocumentationMatchesRegisteredCodes(t *testing.T) {
 			currentCount++
 		}
 	}
-	summaryLine := "The " + strconv.Itoa(currentCount) + " current forms use named families. The " + strconv.Itoa(legacyCount) + " retained examples"
+	summaryLine := "All " + strconv.Itoa(currentCount) + " active component forms use named families."
 	if !strings.Contains(string(data), summaryLine) {
 		t.Fatalf("identity documentation summary count is stale, wanted %q", summaryLine)
 	}

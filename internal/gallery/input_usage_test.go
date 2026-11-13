@@ -5,39 +5,45 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
 	"testing"
 )
 
-// Compile and exercise the actual copyable snippet, not a second hand-written
-// implementation. This also inherits the caller's official/enhanced SDK flags.
-func TestPasswordUsageRetainsDynamicVisibility(t *testing.T) {
-	source := `package mila_test
-import (
- "testing"
- "github.com/egoist/mygo/ui"
- mila "github.com/mira-lake/mila-ui"
-)
-func TestCopiedPasswordVisibility(t *testing.T) {
- value, visible, disabled := "local-example", false, false
- tt := ui.NewTester(func(c *ui.Context) {
-  ui.Column(c).Width(300).Children(func() {
-` + inputCode("password-outside", &inputExample{}) + `
-  })
- }, 390, 200)
- for _, step := range []struct{ button string; masked bool }{{"显示", false}, {"隐藏", true}} {
-  if err := tt.Click(step.button); err != nil { t.Fatal(err) }
-  field, ok := tt.Access("外置切换密码")
-  if !ok || field.Password != step.masked || value != "local-example" {
-   t.Fatalf("copied usage: masked=%v wanted=%v value=%q", field.Password, step.masked, value)
-  }
- }
+var uiPkgCandidates = []string{
+	"badge", "breadcrumb", "button", "calendar", "card", "chart", "checkbox",
+	"checklist", "codeblock", "codeeditor", "descriptions", "diffviewer",
+	"filetree", "gauge", "heatmap", "icons", "input", "link", "markdown",
+	"menu", "menubar", "meter", "motion", "notification", "picker", "radiocard",
+	"segmented", "sidebar", "slider", "split", "status", "stepper", "surface",
+	"table", "tabs", "tag", "terrain", "textarea", "theme", "toggle", "treetable", "working",
 }
-`
-	testCopiedUsage(t, source, "TestCopiedPasswordVisibility")
+
+func injectSnippetImports(source string) string {
+	var imports []string
+	for _, pkg := range uiPkgCandidates {
+		re := regexp.MustCompile("\\b" + pkg + "\\.[A-Z]")
+		if re.MatchString(source) {
+			imp := "\"github.com/mira-lake/mila-ui/ui/" + pkg + "\""
+			if !strings.Contains(source, imp) {
+				imports = append(imports, "\t"+imp)
+			}
+		}
+	}
+	if regexp.MustCompile("\\bbrands\\.[A-Z]").MatchString(source) && !strings.Contains(source, "\"github.com/mira-lake/mila-ui/ui/icons/brands\"") {
+		imports = append(imports, "\t\"github.com/mira-lake/mila-ui/ui/icons/brands\"")
+	}
+	sort.Strings(imports)
+	if len(imports) == 0 {
+		return source
+	}
+	return strings.Replace(source, "\"github.com/egoist/mygo/ui\"", "\"github.com/egoist/mygo/ui\"\n"+strings.Join(imports, "\n"), 1)
 }
 
 func testCopiedUsage(t *testing.T, source, testName string) {
 	t.Helper()
+	source = injectSnippetImports(source)
 	dir := t.TempDir()
 	file := filepath.Join(dir, "usage_test.go")
 	if err := os.WriteFile(file, []byte(source), 0600); err != nil {
@@ -47,7 +53,8 @@ func testCopiedUsage(t *testing.T, source, testName string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{filepath.Join(root, "copied_usage_test.go"): file}})
+	target := filepath.Join(root, "tests", "input", "copied_usage_overlay_test.go")
+	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{target: file}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,11 +62,36 @@ func testCopiedUsage(t *testing.T, source, testName string) {
 	if err := os.WriteFile(path, overlay, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("go", "test", "-overlay="+path, ".", "-run", "^"+testName+"$", "-count=1")
+	cmd := exec.Command("go", "test", "-overlay="+path, "./tests/input", "-run", "^"+testName+"$", "-count=1")
 	cmd.Dir = root
 	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("copyable usage: %v\n%s", err, output)
+		t.Fatalf("copyable usage: %v\n%s\n--- SOURCE ---\n%s", err, output, source)
 	}
+}
+
+func TestPasswordUsageRetainsDynamicVisibility(t *testing.T) {
+	source := `package input_test
+import (
+	"testing"
+	"github.com/egoist/mygo/ui"
+)
+func TestCopiedPasswordVisibility(t *testing.T) {
+	value, visible, disabled := "local-example", false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(300).Children(func() {
+` + inputCode("password-outside", &inputExample{}) + `
+		})
+	}, 390, 200)
+	for _, step := range []struct{ button string; masked bool }{{"显示", false}, {"隐藏", true}} {
+		if err := tt.Click(step.button); err != nil { t.Fatal(err) }
+		field, ok := tt.Access("外置切换密码")
+		if !ok || field.Password != step.masked || value != "local-example" {
+			t.Fatalf("copied usage: masked=%v wanted=%v value=%q", field.Password, step.masked, value)
+		}
+	}
+}
+`
+	testCopiedUsage(t, source, "TestCopiedPasswordVisibility")
 }
 
 func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
@@ -67,14 +99,13 @@ func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	groupedDemo := newSidebarForm(0)
 	sessionDemo := newSidebarForm(6)
 	stepDemo := newStepperDemo(0)
-	source := `package mila_test
+	source := `package input_test
 import (
 	"strings"
 	"testing"
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
-	"github.com/mira-lake/mila-ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
 )
 func TestCopiedMilestoneSnippets(t *testing.T) {
 	t.Run("tabs", func(t *testing.T) {
@@ -99,7 +130,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 	})
 	t.Run("grouped-sidebar", func(t *testing.T) {
 		var model struct {
-			Nodes []mila.SidebarNode
+			Nodes []sidebar.SidebarNode
 		}
 		selectedID := "buttons"
 		navigateOriginalDestination := func(id string) { selectedID = id }
@@ -115,10 +146,10 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 	})
 	t.Run("session-sidebar", func(t *testing.T) {
 		model := struct {
-			Projects    []mila.SessionProject
-			Menus       map[string]*mila.ObjectMenuState
+			Projects    []sidebar.SessionProject
+			Menus       map[string]*menu.ActionMenuState
 			Labels      map[string]string
-			Scope       mila.SessionScope
+			Scope       sidebar.SessionScope
 			SearchOpen  bool
 			SearchQuery string
 		}{}
@@ -129,7 +160,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + sidebarFormCode(6, &sessionDemo, "zh-Hans") + `
 		}, 420, 940)
-		if err := tt.RightClick("workspace-ui设计"); err != nil {
+		if err := tt.RightClick("studio-app-ui设计"); err != nil {
 			t.Fatal(err)
 		}
 		if err := tt.Click("重命名"); err != nil {
@@ -138,7 +169,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		if lastAction != "rename:session-ui" {
 			t.Fatalf("unexpected object action %q", lastAction)
 		}
-		if err := tt.Click("workspace · 6"); err != nil {
+		if err := tt.Click("studio-app · 6"); err != nil {
 			t.Fatal(err)
 		}
 		if model.Projects[0].Expanded {
@@ -147,11 +178,11 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		_ = brands.OpenAI
 	})
 	t.Run("stepper", func(t *testing.T) {
-		var model mila.StepperState
+		var model stepper.StepperState
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + stepperCode(0, &stepDemo, "zh-Hans") + `
 		}, 720, 240)
-		if !model.Update("verify", mila.StatusDone, "校验通过") || !model.SetCurrent("pay") {
+		if !model.Update("verify", status.StatusDone, "校验通过") || !model.SetCurrent("pay") {
 			t.Fatal("stepper update failed")
 		}
 		tt.Frame()

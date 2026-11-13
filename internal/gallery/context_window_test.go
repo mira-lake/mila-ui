@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	uimeter "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
@@ -21,7 +22,7 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 		}
 		d := contextWindowDemo{}
 		source := contextWindowSource(i, &d, "zh-Hans")
-		if !strings.Contains(source, "mila.ContextWindow") {
+		if !strings.Contains(source, "meter.ContextWindow") {
 			t.Fatal("missing public usage")
 		}
 		if n := testing.AllocsPerRun(20, func() { contextWindowSource(i, &d, "zh-Hans") }); n != 0 {
@@ -41,7 +42,7 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	mustClick(t, tt, "文件与记忆, 21.2k, 4.5%")
 	tt.Advance(250 * time.Millisecond)
 	mustClick(t, tt, "压缩上下文")
-	if d.Compaction.Phase != mila.ContextCompactionRunning || s.ContextWindows.Previews[1].Compaction.Phase != mila.ContextCompactionIdle {
+	if d.Compaction.Phase != uimeter.ContextCompactionRunning || s.ContextWindows.Previews[1].Compaction.Phase != uimeter.ContextCompactionIdle {
 		t.Fatal("intent crossed consumer/preview ownership")
 	}
 	tt.Advance(1800 * time.Millisecond)
@@ -53,13 +54,13 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	mustClick(t, tt, "压缩上下文")
 	mustClick(t, tt, windowCopy("zh-Hans", "Cancel"))
 	tt.Advance(2 * time.Second)
-	if d.Completed || d.Compaction.Phase != mila.ContextCompactionCancelled || !tt.HasText("318.4k") {
+	if d.Completed || d.Compaction.Phase != uimeter.ContextCompactionCancelled || !tt.HasText("318.4k") {
 		t.Fatal("cancel was overwritten by a former scheduled receipt")
 	}
 	mustClick(t, tt, windowCopy("zh-Hans", "FailNext"))
 	mustClick(t, tt, "压缩上下文")
 	tt.Advance(2 * time.Second)
-	if d.Completed || d.Compaction.Phase != mila.ContextCompactionFailed || !tt.HasText("318.4k") {
+	if d.Completed || d.Compaction.Phase != uimeter.ContextCompactionFailed || !tt.HasText("318.4k") {
 		t.Fatal("failure changed observed usage")
 	}
 }
@@ -114,7 +115,7 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 				d := contextWindowDemo{}
 				d.init()
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(mila.Theme(dark))
+					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).FillWidth().Padding(16).Children(func() { renderContextWindow(c, index, &d) })
 				}, width, 1000)
 				name := fmt.Sprintf("window-%d-%d-dark%t-", index+1, width, dark)
@@ -143,7 +144,7 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 				tt.Advance(time.Second)
 				contextWindowEvidence(t, tt, name+"completed")
 				d.Completed = false
-				d.Compaction = mila.ContextCompaction{ID: "failed", Phase: mila.ContextCompactionFailed}
+				d.Compaction = uimeter.ContextCompaction{ID: "failed", Phase: uimeter.ContextCompactionFailed}
 				tt.Frame()
 				tt.Advance(time.Second)
 				contextWindowEvidence(t, tt, name+"failed")

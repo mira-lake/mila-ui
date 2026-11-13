@@ -27,7 +27,7 @@ func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 					t.Fatal("real chart missing")
 				}
 				code := s.AreaCharts.Forms[i].source(i, "zh-Hans")
-				if !strings.Contains(code, "mila.AreaChart(") || !strings.Contains(code, "model.Chart.Replace(") {
+				if !strings.Contains(code, "chart.AreaChart(") || !strings.Contains(code, "model.Chart.Replace(") {
 					t.Fatal("usage does not match public API")
 				}
 				if output != "" {

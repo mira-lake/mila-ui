@@ -8,7 +8,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
@@ -68,7 +69,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 				t.Fatalf("manual scrolling did not update current section: %s", d.Active)
 			}
 			offset := d.Scroll.Y
-			s.browserNavigate(1, "~")
+			s.browserNavigate(86, "~")
 			tt.Frame()
 			s.BrowserBack()
 			tt.Frame()
@@ -98,13 +99,13 @@ func TestExampleReadingFlowContentAnchors(t *testing.T) {
 			primary, setting := false, false
 			clicks := 0
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(mila.Theme(dark))
+				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Width(float32(width)).Children(func() {
 					s.documentExample(c, documentExampleOptions{ID: "alignment", Label: "Alignment", Code: "value := true", Preview: func() {
-						mila.Checkbox(c, &primary, mila.CheckboxOptions{Label: "Primary visible label"}).Label("Primary control")
+						checkbox.Checkbox(c, &primary, checkbox.CheckboxOptions{Label: "Primary visible label"}).Label("Primary control")
 					}, Settings: func() {
 						ui.Column(c).Children(func() {
-							mila.Checkbox(c, &setting, mila.CheckboxOptions{Label: "Setting visible label"}).Label("Setting control")
+							checkbox.Checkbox(c, &setting, checkbox.CheckboxOptions{Label: "Setting visible label"}).Label("Setting control")
 							documentTextButton(c, "Reset", ui.Start).Label("Reset action").OnClick(func() { primary = false; clicks++ })
 						})
 					}, Feedback: func() { ui.Text(c, "Feedback text") }})
@@ -223,14 +224,14 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			if s.Mode != "" || s.BrowserLocation() != "#components/Badge-01" {
 				t.Fatalf("open-single did not navigate to Badge-01: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 			}
-			if !tt.HasText("mila.BadgeBox") || !tt.HasText("收起代码") || !tt.HasText("复制代码") {
+			if !tt.HasText("badge.BadgeBox") || !tt.HasText("收起代码") || !tt.HasText("复制代码") {
 				t.Fatal("Level-3 detail page missing open Go code or utility buttons")
 			}
 
 			// Clicking 收起代码 truly collapses and hides the code block; 复制代码 still copies full source; 展开代码 reopens it.
 			mustClick(t, tt, "收起代码")
 			tt.Frame()
-			if tt.HasText("mila.BadgeBox") || !tt.HasText("展开代码") {
+			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开代码") {
 				t.Fatal("clicking 收起代码 on Level-3 page did not collapse the code box")
 			}
 			mustClick(t, tt, "复制代码")
@@ -240,7 +241,7 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			}
 			mustClick(t, tt, "展开代码")
 			tt.Frame()
-			if !tt.HasText("mila.BadgeBox") || !tt.HasText("收起代码") {
+			if !tt.HasText("badge.BadgeBox") || !tt.HasText("收起代码") {
 				t.Fatal("clicking 展开代码 did not reopen the code box")
 			}
 

@@ -163,12 +163,12 @@ func TestWorkingOrbPhaseControlsKeepOriginalReadings(t *testing.T) {
 	if d.Tick != 3 || d.fixture.Ref != ref || !tt.HasText("87.000 s") {
 		t.Fatal("orb resume lost the original readings or open detail")
 	}
-	if !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: mila.OrbWorking") {
+	if !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: working.OrbWorking") {
 		t.Fatal("usage did not follow phase selection")
 	}
 	tt.Key(0, ui.KeyEscape)
 	clickPhase("Completed")
-	if d.Mode != 3 || !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: mila.OrbResting") {
+	if d.Mode != 3 || !strings.Contains(d.source(4, "zh-Hans"), "OrbPhase: working.OrbResting") {
 		t.Fatal("completed phase lost its resting material")
 	}
 }
@@ -185,7 +185,7 @@ func TestParticleGalleryPhaseAndObservationOwnership(t *testing.T) {
 		}
 		tt.ClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
 		d := &s.WorkingBars.Forms[index]
-		if d.Mode != 1 || !strings.Contains(d.source(index, "zh-Hans"), "mila.OrbThinking") {
+		if d.Mode != 1 || !strings.Contains(d.source(index, "zh-Hans"), "working.OrbThinking") {
 			t.Fatal("particle phase and usage diverged")
 		}
 		tt.Advance(time.Second)

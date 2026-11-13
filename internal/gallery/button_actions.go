@@ -4,8 +4,11 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func isActionButton(id string) bool {
@@ -18,14 +21,14 @@ func actionButtonCatalogEntry(index int, id, kind string) CatalogEntry {
 
 func renderActionButton(c *ui.Context, id string, d *buttonExample) {
 	style := buttonStyle(d)
-	style.Size, style.Variant = mila.Small, mila.Quiet
+	style.Size, style.Variant = button.Small, button.Quiet
 	style.IconOnly = id == "button-copy-icon"
-	mila.ActionGroup(c).Gap(6).Children(func() {
+	button.ActionGroup(c).Gap(6).Children(func() {
 		c.Key("copy-reply")
-		mila.CopyButton(c, galleryText(c.Locale(), "actionCopyLabel"), galleryText(c.Locale(), "actionSample"), mila.CopyButtonOptions{Style: style, ExpandLabel: id == "button-expand"})
+		button.CopyButton(c, galleryText(c.Locale(), "actionCopyLabel"), galleryText(c.Locale(), "actionSample"), button.CopyButtonOptions{Style: style, ExpandLabel: id == "button-expand"})
 		if id == "button-expand" {
 			c.Key("branch-reply")
-			mila.ExpandingIconButton(c, galleryText(c.Locale(), "actionBranchLabel"), icons.GitFork(), style).OnClick(func() { d.Last = "actionBranchFeedback" })
+			button.ExpandingIconButton(c, galleryText(c.Locale(), "actionBranchLabel"), icons.GitFork(), style).OnClick(func() { d.Last = "actionBranchFeedback" })
 		}
 	})
 }
@@ -41,29 +44,29 @@ func (s *State) actionButtonSections(id string) []documentSection {
 		{ID: "action", Title: galleryText(s.locale, "action"+kind+"Name"), Body: func(c *ui.Context, width float32) {
 			d := buttonExampleState(&s.ButtonFamily.Examples, id)
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), "action"+family+"Description")).FontSize(mila.FontBody).LineHeight(1.6).TextColor(mila.Colors(s.Dark).Secondary)
+				ui.Text(c, galleryText(c.Locale(), "action"+family+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
 			}
 			o := documentExampleOptions{ID: id, Label: galleryText(c.Locale(), "action"+kind+"Name"), Code: d.actionCode(id, c.Locale()), Preview: func() {
 				ui.Column(c).AlignItems(ui.Start).Gap(12).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "actionSample")).FontSize(mila.FontBody).LineHeight(1.6)
+					ui.Text(c, galleryText(c.Locale(), "actionSample")).FontSize(theme.FontBody).LineHeight(1.6)
 					renderActionButton(c, id, d)
 				})
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-					mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen02")})
 				})
 			}}
 			if d.Last != "" {
-				o.Feedback = func() { ui.Text(c, galleryText(c.Locale(), d.Last)).FontSize(mila.FontBody).LineHeight(1.6) }
+				o.Feedback = func() { ui.Text(c, galleryText(c.Locale(), d.Last)).FontSize(theme.FontBody).LineHeight(1.6) }
 			}
 			s.documentExample(c, o)
 		}},
 		{ID: "contract", Title: galleryText(s.locale, "buttonSections60"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, galleryText(c.Locale(), "action"+family+"Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, galleryText(c.Locale(), "action"+family+"Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
-			ui.Text(c, galleryText(c.Locale(), "action"+family+"API")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, galleryText(c.Locale(), "action"+family+"API")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
@@ -76,16 +79,16 @@ type actionCodeKey struct {
 func (d *buttonExample) actionCode(id, language string) string {
 	return d.actionSource.get(actionCodeKey{id, language, d.Disabled, d.Reduced}, func() string {
 		code := fmt.Sprintf(`c.Key("copy-reply")
-mila.CopyButton(c, %q, %q, mila.CopyButtonOptions{
-    Style: mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet,
+button.CopyButton(c, %q, %q, button.CopyButtonOptions{
+    Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet,
         IconOnly: %t, Disabled: %t, ReduceMotion: %t},
     ExpandLabel: %t,
 })`, galleryText(language, "actionCopyLabel"), galleryText(language, "actionSample"), id == "button-copy-icon", d.Disabled, d.Reduced, id == "button-expand")
 		if id == "button-expand" {
-			code = "mila.ActionGroup(c).Gap(6).Children(func() {\n" + code + fmt.Sprintf(`
+			code = "button.ActionGroup(c).Gap(6).Children(func() {\n" + code + fmt.Sprintf(`
 c.Key("branch-reply")
-mila.ExpandingIconButton(c, %q, icons.GitFork(), mila.ButtonStyle{
-    Size: mila.Small, Variant: mila.Quiet, Disabled: %t, ReduceMotion: %t,
+button.ExpandingIconButton(c, %q, icons.GitFork(), button.ButtonStyle{
+    Size: button.Small, Variant: button.Quiet, Disabled: %t, ReduceMotion: %t,
 }).OnClick(branchFromOriginalReply)
 })`, galleryText(language, "actionBranchLabel"), d.Disabled, d.Reduced)
 		}

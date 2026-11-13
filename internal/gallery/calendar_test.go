@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCalendarGalleryForms(t *testing.T) {
@@ -32,7 +32,7 @@ func TestCalendarGalleryForms(t *testing.T) {
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc example(){\n"+source+"\n}", 0); err != nil {
 				t.Fatal(i, err, source)
 			}
-			if !strings.Contains(source, "mila.Calendar(") && !strings.Contains(source, "mila.DatePicker(") && !strings.Contains(source, "mila.DateRangePicker(") {
+			if !strings.Contains(source, "calendar.Calendar(") && !strings.Contains(source, "calendar.DatePicker(") && !strings.Contains(source, "calendar.DateRangePicker(") {
 				t.Fatal("missing public API")
 			}
 			if allocs := testing.AllocsPerRun(10, func() { s.Calendars.Forms[i].source(i, "zh-Hans") }); allocs != 0 {
@@ -54,7 +54,7 @@ func TestCalendarPreviewAssets(t *testing.T) {
 		for index := range 3 {
 			d := calendarDemo{}
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(mila.Theme(dark))
+				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Padding(10).Children(func() { c.Key("calendar"); renderCalendarForm(c, index, &d) })
 			}, 300, 344)
 			mode := "light"

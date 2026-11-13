@@ -6,22 +6,25 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var holdButtonIDs = []string{"button-hold-archive", "button-hold-delete", "button-hold-duration"}
 
 func holdCopy(language, key string) string { return galleryText(language, "hold"+key) }
 
-func holdOptions(c *ui.Context, id string, d *buttonExample) (string, mila.HoldButtonOptions) {
+func holdOptions(c *ui.Context, id string, d *buttonExample) (string, button.HoldButtonOptions) {
 	index := slices.Index(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
-	o := mila.HoldButtonOptions{Style: buttonStyle(d), Icon: icons.Archive(), ConfirmedLabel: holdCopy(c.Locale(), kind+"Confirmed")}
+	o := button.HoldButtonOptions{Style: buttonStyle(d), Icon: icons.Archive(), ConfirmedLabel: holdCopy(c.Locale(), kind+"Confirmed")}
 	if index == 1 {
-		o.Style.Variant, o.Icon = mila.Danger, icons.Trash2()
+		o.Style.Variant, o.Icon = button.Danger, icons.Trash2()
 	} else if index == 2 {
-		o.Style.Variant, o.Icon = mila.Primary, icons.ShieldOff()
+		o.Style.Variant, o.Icon = button.Primary, icons.ShieldOff()
 		o.Duration = time.Second
 		if d.HoldLong {
 			o.Duration = 1500 * time.Millisecond
@@ -32,7 +35,7 @@ func holdOptions(c *ui.Context, id string, d *buttonExample) (string, mila.HoldB
 
 func renderHoldButton(c *ui.Context, id string, d *buttonExample) {
 	label, options := holdOptions(c, id, d)
-	mila.HoldButton(c, &d.Confirmed, label, options)
+	button.HoldButton(c, &d.Confirmed, label, options)
 }
 
 func (s *State) holdButtonSections(id string) []documentSection {
@@ -42,18 +45,18 @@ func (s *State) holdButtonSections(id string) []documentSection {
 		{ID: "hold", Title: holdCopy(s.locale, kind+"Title"), Body: func(c *ui.Context, width float32) {
 			d := buttonExampleState(&s.ButtonFamily.Examples, id)
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, holdCopy(c.Locale(), kind+"Description")).FontSize(mila.FontBody).LineHeight(1.6).TextColor(mila.Colors(s.Dark).Secondary)
+				ui.Text(c, holdCopy(c.Locale(), kind+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
 			}
 			s.documentExample(c, documentExampleOptions{ID: id, Label: holdCopy(c.Locale(), kind+"Title"), Code: d.holdCode(id, c.Locale()),
 				Preview: func() { renderHoldButton(c, id, d) },
 				Settings: func() {
 					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-						mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: holdCopy(c.Locale(), "Disabled")})
-						mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: holdCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: holdCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: holdCopy(c.Locale(), "Reduced")})
 						if index == 2 {
-							mila.Checkbox(c, &d.HoldLong, mila.CheckboxOptions{Label: holdCopy(c.Locale(), "Long")})
+							checkbox.Checkbox(c, &d.HoldLong, checkbox.CheckboxOptions{Label: holdCopy(c.Locale(), "Long")})
 						}
-						mila.Button(c, holdCopy(c.Locale(), "Reset"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Disabled: !d.Confirmed}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed = false })
+						button.Button(c, holdCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: !d.Confirmed}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed = false })
 					})
 				},
 				Feedback: func() {
@@ -67,16 +70,16 @@ func (s *State) holdButtonSections(id string) []documentSection {
 					if d.Confirmed {
 						message = "Feedback"
 					}
-					ui.Text(c, holdCopy(c.Locale(), message)).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+					ui.Text(c, holdCopy(c.Locale(), message)).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
 				},
 			})
 		}},
 		{ID: "contract", Title: holdCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, holdCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, holdCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 		{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 			ui.Text(c, "HoldButton(c, confirmed *bool, label string, HoldButtonOptions) → ui.Element").Font("monospace").FontSize(13).Selectable()
-			ui.Text(c, holdCopy(c.Locale(), "API")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, holdCopy(c.Locale(), "API")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
@@ -106,8 +109,8 @@ func (d *buttonExample) holdCode(id, language string) string {
 		return fmt.Sprintf(`// Keep confirmed with the original object and window.
 // Set it back to false after an undo or a failed request.
 c.Key("confirm-action")
-mila.HoldButton(c, &confirmed, %q, mila.HoldButtonOptions{
-    Style: mila.ButtonStyle{Variant: mila.%s, Disabled: %t, ReduceMotion: %t},
+button.HoldButton(c, &confirmed, %q, button.HoldButtonOptions{
+    Style: button.ButtonStyle{Variant: mila.%s, Disabled: %t, ReduceMotion: %t},
     Icon: icons.%s(),
     Duration: %s,
     ConfirmedLabel: %q,

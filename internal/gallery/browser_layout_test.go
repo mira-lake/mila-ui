@@ -12,24 +12,22 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.Page = 2
+	s.RestoreBrowserLocation("#components/input-text")
 	tt := ui.NewTester(s.View, 390, 844)
-	mustClick(t, tt, "示例名称")
+	mustClick(t, tt, "项目名称")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("布局切换后保留的稿")
 	mustClick(t, tt, "组件目录")
 	if !s.Browser.NavigationOpen {
 		t.Fatal("navigation did not open")
 	}
-	// The active retained family opens without unrelated foundation modules.
-	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(1)))
-	if s.Browser.NavigationOpen || s.Page != 1 || s.Mode != "" {
+	mustClick(t, tt, navigationText("zh-Hans", "按钮"))
+	if s.Browser.NavigationOpen || s.Mode != "module" {
 		t.Fatal("navigation did not select and dismiss")
 	}
-	mustClick(t, tt, "主要动作")
 	s.BrowserBack()
 	tt.Frame()
-	if s.Page != 2 || s.Fields.Name != "布局切换后保留的稿" {
+	if s.Page != 96 || inputExampleState(&s.InputFamily.Examples, "plain").Value != "布局切换后保留的稿" {
 		t.Fatal("back lost original example draft")
 	}
 	mustClick(t, tt, "组件目录")
@@ -41,7 +39,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 		tt.SetSize(width, 844)
 		tt.Frame()
 	}
-	if s.Fields.Name != "布局切换后保留的稿" || s.Page != 2 || s.Count != 1 {
+	if inputExampleState(&s.InputFamily.Examples, "plain").Value != "布局切换后保留的稿" || s.Page != 96 {
 		t.Fatal("layout changes lost original example state")
 	}
 }
@@ -57,36 +55,36 @@ func TestBrowserEmptyHistoryReturnsToCatalog(t *testing.T) {
 	if s.Mode != "catalog" {
 		t.Fatal("explicit overview deep link changed")
 	}
-	s.RestoreBrowserLocation("#components/1")
-	if s.Mode != "" || s.Page != 1 {
-		t.Fatal("explicit legacy example no longer opens")
+	s.RestoreBrowserLocation("#components/86")
+	if s.Mode != "" || s.Page != 86 {
+		t.Fatal("explicit numeric example alias no longer opens")
 	}
 }
 
 func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	s := New()
 	defer s.Close()
-	s.ComponentsOnly, s.Page = true, 1
+	s.ComponentsOnly, s.Page = true, 86
 	tt := ui.NewTester(s.View, 1440, 900)
 	before := s.BrowserLocation()
-	mustClick(t, tt, navigationText("zh-Hans", browserGroup(1)))
-	if *s.browserGroupOpen(browserGroup(1)) || s.BrowserLocation() != before {
+	mustClick(t, tt, navigationText("zh-Hans", browserGroup(86)))
+	if *s.browserGroupOpen(browserGroup(86)) || s.BrowserLocation() != before {
 		t.Fatal("section disclosure navigated or failed to fold")
 	}
 	// Search exposes matches without overwriting the saved folded state.
 	s.Query = "按钮"
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(1))); !ok || *s.browserGroupOpen(browserGroup(1)) {
+	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86))); !ok || *s.browserGroupOpen(browserGroup(86)) {
 		t.Fatal("search did not expose the match independently of saved disclosure")
 	}
 	s.Query = ""
 	tt.Frame()
-	mustClick(t, tt, navigationText("zh-Hans", browserGroup(1)))
+	mustClick(t, tt, navigationText("zh-Hans", browserGroup(86)))
 	// These retained entries remain adjacent within their original module;
 	// foundation now has its own explicit Visual Standards destination.
-	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(1)))
+	mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(86)))
 	tt.Key(0, ui.KeyDown)
-	if s.Page != 2 || s.Browser.NavigationSelected != "text-body" {
+	if s.Page != 87 || s.Browser.NavigationSelected != "button-icon-text" {
 		t.Fatal("native keyboard selection did not navigate the matching component")
 	}
 	s.RestoreBrowserLocation("#components/sidebar-navigation")
@@ -158,7 +156,7 @@ func TestBrowserUltrawideEvidence(t *testing.T) {
 		for _, width := range []int{1440, 1920, 2160, 2560, 390} {
 			s := New()
 			s.ComponentsOnly, s.Dark, s.Page = true, dark, 1
-			s.Category = browserGroup(1)
+			s.Category = browserGroup(86)
 			tt := ui.NewTester(s.View, width, 900)
 			shot(t, tt, fmt.Sprintf("wide-dark%v-%d", dark, width))
 			s.Close()
@@ -169,14 +167,14 @@ func TestBrowserUltrawideEvidence(t *testing.T) {
 func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 	s := New()
 	defer s.Close()
-	s.ComponentsOnly, s.Page = true, 1
-	s.Category = browserGroup(1)
+	s.ComponentsOnly, s.Page = true, 86
+	s.Category = browserGroup(86)
 	tt := ui.NewTester(s.View, 1920, 900)
 	var distance float32
 	for _, width := range []int{1920, 2160, 2560} {
 		tt.SetSize(width, 900)
 		tt.Frame()
-		example, ok := tt.Find("主要动作")
+		example, ok := tt.Find("保存")
 		if !ok {
 			t.Fatal("example missing")
 		}
@@ -189,16 +187,16 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 		} else if info.X-example.X != distance {
 			t.Fatal("surplus monitor width separated example from usage")
 		}
-		mustClick(t, tt, "主要动作")
+		mustClick(t, tt, "保存")
 	}
-	group, _ := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(1)))
-	component, _ := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(1)))
+	group, _ := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", browserGroup(86)))
+	component, _ := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86)))
 	if group.Selected || group.Checked || !(component.Selected || component.Checked) {
 		t.Fatal("group and current component selection are ambiguous")
 	}
 	mustClick(t, tt, "返回目录")
 	overview, _ := tt.AccessByRole(ui.RoleTreeItem, "全部组件")
-	if s.Category != browserGroup(1) || !(overview.Selected || overview.Checked) || s.Count != 3 {
+	if s.Category != browserGroup(86) || !(overview.Selected || overview.Checked) {
 		t.Fatal("overview lost the retained group filter or original example state")
 	}
 }

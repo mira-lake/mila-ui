@@ -9,7 +9,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var diffViewerIDs = []string{"diff-viewer-split", "diff-viewer-unified", "diff-viewer-inline", "diff-viewer-context", "diff-viewer-wrap", "diff-viewer-editable", "diff-viewer-actions", "diff-viewer-selection", "diff-viewer-annotations", "diff-viewer-host", "diff-viewer-shared", "diff-viewer-themes", "diff-viewer-patch", "diff-viewer-files", "diff-viewer-equal", "diff-viewer-large"}
@@ -116,7 +122,7 @@ func newDiffViewerDemo(i int) *diffViewerDemo {
 		v.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
 			request := diffReviewRequest{Hunk: a.Hunk, Old: v.Old, New: v.New, OldVersion: v.Old.Version(), NewVersion: v.New.Version(), Due: c.Now().Add(700 * time.Millisecond)}
 			bar.Row().Children(func() {
-				mila.Button(c, diffCopy(c.Locale(), "Review"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Neutral, Size: mila.Small}}).Height(20).Padding(0, 6).FontSize(11).KeepFocus().Disabled(d.Pending != nil).OnClick(func() { d.Pending = &request; d.Feedback = "" })
+				button.Button(c, diffCopy(c.Locale(), "Review"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).Height(20).Padding(0, 6).FontSize(11).KeepFocus().Disabled(d.Pending != nil).OnClick(func() { d.Pending = &request; d.Feedback = "" })
 			})
 		}
 	case 10:
@@ -184,12 +190,12 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 		v.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
 			note := d.Notes[a.Key.(string)]
 			ui.Column(c).Fill().Padding(8).Gap(4).Background(c.Theme().Surface).Children(func() {
-				ui.Text(c, diffCopy(c.Locale(), "Note")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
-				mila.TextArea(c, note, mila.TextAreaOptions{Label: diffCopy(c.Locale(), "Draft"), MinLines: 2, MaxLines: 2}).FillWidth()
+				ui.Text(c, diffCopy(c.Locale(), "Note")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				textarea.TextArea(c, note, textarea.TextAreaOptions{Label: diffCopy(c.Locale(), "Draft"), MinLines: 2, MaxLines: 2}).FillWidth()
 			})
 		}
 	}
-	o := mila.DiffViewerOptions{Title: "config.go", OldTitle: "base", NewTitle: "working", Height: 340, Controls: true, CopyNew: true, Style: mila.CodeStyle(d.Style), ColorMode: mila.CodeColorMode(d.ColorMode)}
+	o := diffviewer.DiffViewerOptions{Title: "config.go", OldTitle: "base", NewTitle: "working", Height: 340, Controls: true, CopyNew: true, Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.ColorMode)}
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
 		if i == 12 {
 			// Keep the real diff mounted under its own key when an unavailable
@@ -198,16 +204,16 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 				o.OldTitle, o.NewTitle = "a/config.go", "b/config.go"
 				o.Actions = func(c *ui.Context) {
 					services := c.Services()
-					mila.Button(c, diffCopy(c.Locale(), "CopyPatch"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small}}).Height(24).OnClick(func() { services.WriteClipboard(diffPatch) })
+					button.Button(c, diffCopy(c.Locale(), "CopyPatch"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).Height(24).OnClick(func() { services.WriteClipboard(diffPatch) })
 				}
-				mila.DiffViewer(c, v, o)
+				diffviewer.DiffViewer(c, v, o)
 			})
 			if d.PatchMode != "text" {
 				key := "Binary"
 				if d.PatchMode == "invalid" {
 					key = "Invalid"
 				}
-				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(mila.FontBody).TextColor(c.Theme().TextMuted)
+				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 			}
 			return
 		}
@@ -219,16 +225,16 @@ func renderDiffViewer(c *ui.Context, i int, d *diffViewerDemo) {
 				if i == 14 {
 					local.Title = []string{"unchanged.go", "empty.go"}[j]
 				}
-				mila.DiffViewer(c.Key(j), view, local)
+				diffviewer.DiffViewer(c.Key(j), view, local)
 			}
 			return
 		}
 		if i == 10 {
 			o.Height = 240
 		}
-		mila.DiffViewer(c.Key("comparison"), v, o)
+		diffviewer.DiffViewer(c.Key("comparison"), v, o)
 		if i == 10 {
-			mila.CodeEditor(c.Key("shared-editor"), d.Editor, mila.CodeEditorOptions{Title: "config.go", Height: 200, Controls: true, Copy: true, Style: o.Style, ColorMode: o.ColorMode})
+			codeeditor.CodeEditor(c.Key("shared-editor"), d.Editor, codeeditor.CodeEditorOptions{Title: "config.go", Height: 200, Controls: true, Copy: true, Style: o.Style, ColorMode: o.ColorMode})
 		}
 	})
 }
@@ -272,8 +278,8 @@ for _, v := range []*editor.DiffState{&first,&second} {
 }
 // In View:
 ui.Column(c).FillWidth().Gap(16).Children(func() {
-    mila.DiffViewer(c.Key("first"), &first, mila.DiffViewerOptions{Title:%s, Height:200, Controls:true, CopyNew:true})
-    mila.DiffViewer(c.Key("second"), &second, mila.DiffViewerOptions{Title:%s, Height:200, Controls:true, CopyNew:true})
+    diffviewer.DiffViewer(c.Key("first"), &first, diffviewer.DiffViewerOptions{Title:%s, Height:200, Controls:true, CopyNew:true})
+    diffviewer.DiffViewer(c.Key("second"), &second, diffviewer.DiffViewerOptions{Title:%s, Height:200, Controls:true, CopyNew:true})
 })`, strconv.Quote(firstOld), strconv.Quote(firstNew), v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, strconv.Quote(secondOld), strconv.Quote(secondNew), d.Views[1].Layout, d.Views[1].Wrap, d.Views[1].NoLineNumbers, d.Views[1].ExpandUnchanged, strconv.Quote(titles[0]), strconv.Quote(titles[1]))
 		}
 		intro := fmt.Sprintf(`// Outside View: retain buffers and one DiffState per mounted view.
@@ -302,7 +308,7 @@ comparison.OnGutterButton = func(r editor.DiffLineRange) { addNoteToOriginalDocu
 comparison.Annotations = annotations // Stable keys, side/line and measured height.
 comparison.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
     // Draft belongs to the original comment ID; no Context/parts in retained data.
-    mila.TextArea(c, drafts[a.Key], mila.TextAreaOptions{Label: "Comment draft", MinLines: 2, MaxLines: 2})
+    textarea.TextArea(c, drafts[a.Key], textarea.TextAreaOptions{Label: "Comment draft", MinLines: 2, MaxLines: 2})
 }
 `
 		case 9:
@@ -311,7 +317,7 @@ comparison.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.Dif
     // Copy values NOW; never retain a or a Context for asynchronous work.
     hunk, oldVersion, newVersion := a.Hunk, comparison.Old.Version(), comparison.New.Version()
     bar.Row().Children(func() {
-        mila.Button(c, "Request review", mila.ButtonOptions{}).OnClick(func() {
+        button.Button(c, "Request review", button.ButtonOptions{}).OnClick(func() {
             requestReview(originalDocumentID, hunk, oldVersion, newVersion)
             // Dispatch replies to the original owner; reject stale versions.
         })
@@ -322,7 +328,7 @@ comparison.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.Dif
 			extra = `// Outside View: same document text/undo, independently retained native views.
 editing := editor.State{Buffer: comparison.New}
 // With a separate stable key in View:
-mila.CodeEditor(c.Key("editor"), &editing, mila.CodeEditorOptions{Title: "config.go", Controls: true})
+codeeditor.CodeEditor(c.Key("editor"), &editing, codeeditor.CodeEditorOptions{Title: "config.go", Controls: true})
 // For versioned saves use FileDocument.Editor.Buffer; see docs/files.md.
 `
 		case 12:
@@ -351,11 +357,11 @@ comparison.New.SetLanguage(editor.LanguageNamed("go"))
 `
 		}
 		return intro + extra + fmt.Sprintf(`// In View:
-mila.DiffViewer(c.Key("comparison"), &comparison, mila.DiffViewerOptions{
+diffviewer.DiffViewer(c.Key("comparison"), &comparison, diffviewer.DiffViewerOptions{
     Title: "config.go", OldTitle: "base", NewTitle: "working",
     Controls: true, CopyNew: true, Height: 340,
-    Style: mila.%s, ColorMode: mila.%s,
-})`, codeStyleConstant(mila.CodeStyle(d.Style)), codeColorConstant(mila.CodeColorMode(d.ColorMode)))
+    Style: %s, ColorMode: %s,
+})`, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.ColorMode)))
 	})
 }
 func (s *State) diffViewerSections(i int) []documentSection {
@@ -371,48 +377,48 @@ func (s *State) diffViewerSections(i int) []documentSection {
 			o.Settings = func() {
 				switch i {
 				case 2:
-					options := []mila.SelectOption{{ID: "word", Label: diffCopy(c.Locale(), "Word")}, {ID: "char", Label: diffCopy(c.Locale(), "Char")}, {ID: "none", Label: diffCopy(c.Locale(), "None")}}
-					mila.Select(c, &d.Inline, options, mila.SelectOptions{Label: diffCopy(c.Locale(), "Inline")}).Width(220)
+					options := []picker.SelectOption{{ID: "word", Label: diffCopy(c.Locale(), "Word")}, {ID: "char", Label: diffCopy(c.Locale(), "Char")}, {ID: "none", Label: diffCopy(c.Locale(), "None")}}
+					picker.Select(c, &d.Inline, options, picker.SelectOptions{Label: diffCopy(c.Locale(), "Inline")}).Width(220)
 				case 11:
-					mila.Select(c, &d.Style, codeBlockStyles, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220)
-					modes := []mila.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-					mila.Select(c, &d.ColorMode, modes, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220)
+					picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220)
+					modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
+					picker.Select(c, &d.ColorMode, modes, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220)
 				case 12:
-					modes := []mila.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
-					mila.Select(c, &d.PatchMode, modes, mila.SelectOptions{Label: diffCopy(c.Locale(), "PatchInput")}).Width(220)
+					modes := []picker.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
+					picker.Select(c, &d.PatchMode, modes, picker.SelectOptions{Label: diffCopy(c.Locale(), "PatchInput")}).Width(220)
 				case 15:
-					mila.Button(c, codeBlockCopy(c.Locale(), "LastLine"), mila.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Views[0].GoToHunk(len(d.Views[0].Hunks()) - 1) })
+					button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Views[0].GoToHunk(len(d.Views[0].Hunks()) - 1) })
 				}
 			}
 		}
 		if i == 6 || i == 7 || i == 8 || i == 9 || i == 10 || i == 12 {
 			o.Feedback = func() {
 				key := map[int]string{6: "LocalActions", 7: "SelectionHint", 8: "AnnotationHint", 9: "HostHint", 10: "SharedHint", 12: "PatchHint"}[i]
-				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Text(c, diffCopy(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				if i == 7 {
 					if r, ok := d.Views[0].SelectedLines(); ok {
-						ui.Text(c, fmt.Sprintf("%s · %d–%d", []string{"Old", "New"}[r.Side], r.Start+1, r.End+1)).FontSize(mila.FontCaption)
+						ui.Text(c, fmt.Sprintf("%s · %d–%d", []string{"Old", "New"}[r.Side], r.Start+1, r.End+1)).FontSize(theme.FontCaption)
 					}
 				}
 				if i == 9 {
 					if d.Pending != nil {
-						ui.Text(c, diffCopy(c.Locale(), "Pending")).FontSize(mila.FontCaption)
+						ui.Text(c, diffCopy(c.Locale(), "Pending")).FontSize(theme.FontCaption)
 					}
 					if d.Feedback != "" {
-						ui.Text(c, d.Feedback).FontSize(mila.FontCaption).Role(ui.RoleStatus)
+						ui.Text(c, d.Feedback).FontSize(theme.FontCaption).Role(ui.RoleStatus)
 					}
 				}
 			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: diffCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, diffCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, diffCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 func diffViewerCatalogEntry(i int) CatalogEntry {
 	id := diffViewerIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 340 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "差异对比", Category: "阅读与媒体", Doc: "docs/diff-viewer.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 340 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "差异对比", Category: "阅读与媒体", Doc: "docs/components/diff-viewer.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.diffViewerSections(i) {
 			section.Body(c, size.ContentWidth)
 		}

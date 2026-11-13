@@ -4,8 +4,12 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	uibutton "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	uimenu "github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type buttonExample struct {
@@ -36,12 +40,12 @@ func buttonExampleState(states *map[string]*buttonExample, id string) *buttonExa
 func buttonCatalogEntry(index int, id, name, purpose string) CatalogEntry {
 	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose,
 		NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作",
-		Doc: "docs/buttons.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Doc: "docs/components/button.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.buttonSections(id) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}
@@ -54,30 +58,30 @@ func (s *State) buttonSpecimen(id, title, description, snippet string, preview f
 	return documentSection{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
 		d := buttonExampleState(&s.ButtonFamily.Examples, id)
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+			ui.Text(c, description).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
 		}
 		o := documentExampleOptions{ID: id, Label: title, Code: snippet, Preview: func() {
-			mila.ActionGroup(c).Gap(12).Children(func() { preview(c, d) })
+			uibutton.ActionGroup(c).Gap(12).Children(func() { preview(c, d) })
 		}}
 		if settings {
 			o.Settings = func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-					mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen02")})
 				})
 			}
 		}
 		if d.Last != "" {
 			o.Feedback = func() {
-				ui.Text(c, galleryText(c.Locale(), d.Last, d.LastArgs)).FontSize(mila.FontBody).LineHeight(1.5)
+				ui.Text(c, galleryText(c.Locale(), d.Last, d.LastArgs)).FontSize(theme.FontBody).LineHeight(1.5)
 			}
 		}
 		s.documentExample(c, o)
 	}}
 }
 
-func buttonStyle(d *buttonExample) mila.ButtonStyle {
-	return mila.ButtonStyle{Disabled: d.Disabled, ReduceMotion: d.Reduced}
+func buttonStyle(d *buttonExample) uibutton.ButtonStyle {
+	return uibutton.ButtonStyle{Disabled: d.Disabled, ReduceMotion: d.Reduced}
 }
 
 func (s *State) buttonSections(kind string) []documentSection {
@@ -95,16 +99,16 @@ func (s *State) buttonSections(kind string) []documentSection {
 			spec("button-faces", galleryText(s.locale, "buttonSections01"), galleryText(s.locale, "buttonSections02"), buttonCode("faces"), renderButtonFaces, true),
 			spec("button-sizes", galleryText(s.locale, "buttonSections03"), galleryText(s.locale, "buttonSections04"), buttonCode("sizes"), renderButtonSizes, false),
 			spec("button-disabled", galleryText(s.locale, "buttonSections05"), galleryText(s.locale, "buttonSections06"), buttonCode("disabled"), func(c *ui.Context, d *buttonExample) {
-				mila.Button(c, galleryText(c.Locale(), "buttonSections07"), mila.ButtonOptions{Style: mila.ButtonStyle{Disabled: true}})
+				uibutton.Button(c, galleryText(c.Locale(), "buttonSections07"), uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Disabled: true}})
 			}, false),
 		}
 	case "button-icon-text":
 		sections = []documentSection{
 			spec("button-leading", galleryText(s.locale, "buttonSections08"), galleryText(s.locale, "buttonSections09"), buttonCode("leading"), func(c *ui.Context, d *buttonExample) {
-				mila.Button(c, galleryText(c.Locale(), "buttonSections10"), mila.ButtonOptions{Style: buttonStyle(d), Icon: icons.Plus()}).OnClick(func() { d.Last, d.LastArgs = "buttonSections11", nil })
+				uibutton.Button(c, galleryText(c.Locale(), "buttonSections10"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.Plus()}).OnClick(func() { d.Last, d.LastArgs = "buttonSections11", nil })
 			}, true),
 			spec("button-trailing", galleryText(s.locale, "buttonSections12"), galleryText(s.locale, "buttonSections13"), buttonCode("trailing"), func(c *ui.Context, d *buttonExample) {
-				mila.Button(c, galleryText(c.Locale(), "buttonSections14"), mila.ButtonOptions{Style: buttonStyle(d), EndIcon: icons.ArrowRight()}).OnClick(func() { d.Last, d.LastArgs = "buttonSections15", nil })
+				uibutton.Button(c, galleryText(c.Locale(), "buttonSections14"), uibutton.ButtonOptions{Style: buttonStyle(d), EndIcon: icons.ArrowRight()}).OnClick(func() { d.Last, d.LastArgs = "buttonSections15", nil })
 			}, true),
 		}
 	case "button-icon":
@@ -116,11 +120,11 @@ func (s *State) buttonSections(kind string) []documentSection {
 				}{{galleryText(c.Locale(), "buttonSections18"), icons.Copy()}, {galleryText(c.Locale(), "buttonSections19"), icons.RefreshCw()}, {galleryText(c.Locale(), "buttonSections20"), icons.Undo2()}, {galleryText(c.Locale(), "buttonSections21"), icons.Redo2()}, {galleryText(c.Locale(), "buttonSections22"), icons.Trash()}} {
 					c.Key(i)
 					style := buttonStyle(d)
-					style.Variant = mila.Quiet
+					style.Variant = uibutton.Quiet
 					if i == 4 {
-						style.Variant = mila.Danger
+						style.Variant = uibutton.Danger
 					}
-					mila.IconButton(c, item.label, item.icon, style).OnClick(func() {
+					uibutton.IconButton(c, item.label, item.icon, style).OnClick(func() {
 						d.Last, d.LastArgs = "buttonSections24", map[string]any{"action": item.label}
 					})
 				}
@@ -129,43 +133,43 @@ func (s *State) buttonSections(kind string) []documentSection {
 	case "button-toggle":
 		sections = []documentSection{
 			spec("button-fast", galleryText(s.locale, "buttonSections26"), galleryText(s.locale, "buttonSections27"), buttonCode("toggle"), func(c *ui.Context, d *buttonExample) {
-				mila.ToggleButton(c, &d.On, "Fast", mila.ButtonOptions{Style: buttonStyle(d), Icon: icons.Zap()})
+				uibutton.ToggleButton(c, &d.On, "Fast", uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.Zap()})
 			}, true),
 			spec("button-star", galleryText(s.locale, "buttonSections28"), galleryText(s.locale, "buttonSections29"), buttonCode("star"), func(c *ui.Context, d *buttonExample) {
 				style := buttonStyle(d)
 				style.IconOnly = true
-				mila.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections30"), mila.ButtonOptions{Style: style, Icon: icons.Star()})
+				uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections30"), uibutton.ButtonOptions{Style: style, Icon: icons.Star()})
 			}, true),
 		}
 	case "button-mode":
 		sections = []documentSection{
 			spec("button-plan-build", galleryText(s.locale, "buttonSections31"), galleryText(s.locale, "buttonSections32"), buttonCode("mode"), func(c *ui.Context, d *buttonExample) {
-				mila.ModeButton(c, &d.Build, mila.ButtonMode{Label: "Plan", Icon: icons.Lightbulb(), Variant: mila.Neutral}, mila.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: mila.Primary}, buttonStyle(d))
+				uibutton.ModeButton(c, &d.Build, uibutton.ButtonMode{Label: "Plan", Icon: icons.Lightbulb(), Variant: uibutton.Neutral}, uibutton.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: uibutton.Primary}, buttonStyle(d))
 			}, true),
 		}
 	case "button-menu":
 		sections = []documentSection{
 			spec("button-menu-text", galleryText(s.locale, "buttonSections33"), galleryText(s.locale, "buttonSections34"), buttonCode("menu"), func(c *ui.Context, d *buttonExample) {
-				menu := mila.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections35"), mila.ButtonOptions{Style: buttonStyle(d)})
+				menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections35"), uibutton.ButtonOptions{Style: buttonStyle(d)})
 				s.buttonMenu(c, menu, d)
 			}, true),
 			spec("button-menu-icon", galleryText(s.locale, "buttonSections36"), galleryText(s.locale, "buttonSections37"), buttonCode("icon-menu"), func(c *ui.Context, d *buttonExample) {
 				style := buttonStyle(d)
 				style.IconOnly = true
-				menu := mila.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections38"), mila.ButtonOptions{Style: style, Icon: icons.Ellipsis()})
+				menu := uibutton.MenuButton(c, &d.Open, galleryText(c.Locale(), "buttonSections38"), uibutton.ButtonOptions{Style: style, Icon: icons.Ellipsis()})
 				s.buttonMenu(c, menu, d)
 			}, true),
 		}
 	case "button-split":
 		sections = []documentSection{
 			spec("button-split-actions", galleryText(s.locale, "buttonSections39"), galleryText(s.locale, "buttonSections40"), buttonCode("split"), func(c *ui.Context, d *buttonExample) {
-				action, menu := mila.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonSections41"), galleryText(c.Locale(), "buttonSections42"), mila.ButtonOptions{Style: buttonStyle(d), Icon: icons.Download()})
+				action, menu := uibutton.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonSections41"), galleryText(c.Locale(), "buttonSections42"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.Download()})
 				action.OnClick(func() { d.Last, d.LastArgs = "buttonSections43", nil })
 				menu.Popup(func(panel ui.Element) {
-					mila.StyleMenuPanel(c, panel, s.Appearance)
+					uimenu.StyleMenuPanel(c, panel, s.Appearance)
 					for i, label := range []string{galleryText(c.Locale(), "buttonSections44"), galleryText(c.Locale(), "buttonSections45")} {
 						c.Key(i)
-						mila.StyleMenuItem(c, menu.Item()).Label(label).Children(func() { ui.Text(c, label) }).OnClick(func() {
+						uimenu.StyleMenuItem(c, menu.Item()).Label(label).Children(func() { ui.Text(c, label) }).OnClick(func() {
 							d.Last, d.LastArgs = "buttonSections46", map[string]any{"action": label}
 						})
 					}
@@ -181,25 +185,25 @@ func (s *State) buttonSections(kind string) []documentSection {
 	case "button-motion":
 		sections = []documentSection{
 			spec("button-motion-icon", galleryText(s.locale, "buttonSections54"), galleryText(s.locale, "buttonSections55"), buttonCode("motion"), func(c *ui.Context, d *buttonExample) {
-				mila.Button(c, galleryText(c.Locale(), "buttonSections56"), mila.ButtonOptions{Style: buttonStyle(d), Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
+				uibutton.Button(c, galleryText(c.Locale(), "buttonSections56"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.RefreshCw(), IconAngle: d.Angle}).OnClick(func() { d.Angle += 360 })
 			}, true),
 			spec("button-motion-toggle", galleryText(s.locale, "buttonSections57"), galleryText(s.locale, "buttonSections58"), buttonCode("motion-toggle"), func(c *ui.Context, d *buttonExample) {
 				angle := float32(0)
 				if d.On {
 					angle = 180
 				}
-				mila.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections59"), mila.ButtonOptions{Style: buttonStyle(d), Icon: icons.ChevronDown(), IconAngle: angle})
+				uibutton.ToggleButton(c, &d.On, galleryText(c.Locale(), "buttonSections59"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.ChevronDown(), IconAngle: angle})
 			}, true),
 		}
 	}
 	sections = append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "buttonSections60"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, buttonContract(kind, c.Locale())).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, buttonContract(kind, c.Locale())).FontSize(theme.FontBody).LineHeight(1.7)
 	}})
 	sections = append(sections, documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 		for _, row := range buttonAPI(kind, c.Locale()) {
 			ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
 				ui.Text(c, row[0]).Font("monospace").FontSize(13).Selectable()
-				ui.Text(c, row[1]).FontSize(mila.FontBody).LineHeight(1.6).TextColor(mila.Colors(s.Dark).Secondary)
+				ui.Text(c, row[1]).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(s.Dark).Secondary)
 			})
 		}
 	}})
@@ -232,12 +236,12 @@ func buttonAPI(kind string, lang ...string) [][2]string {
 func renderButtonFaces(c *ui.Context, d *buttonExample) {
 	for i, item := range []struct {
 		label   string
-		variant mila.Variant
-	}{{galleryText(c.Locale(), "renderButtonFaces01"), mila.Primary}, {galleryText(c.Locale(), "renderButtonFaces02"), mila.Neutral}, {galleryText(c.Locale(), "renderButtonFaces03"), mila.Quiet}, {galleryText(c.Locale(), "renderButtonFaces04"), mila.Danger}} {
+		variant uibutton.Variant
+	}{{galleryText(c.Locale(), "renderButtonFaces01"), uibutton.Primary}, {galleryText(c.Locale(), "renderButtonFaces02"), uibutton.Neutral}, {galleryText(c.Locale(), "renderButtonFaces03"), uibutton.Quiet}, {galleryText(c.Locale(), "renderButtonFaces04"), uibutton.Danger}} {
 		c.Key(i)
 		style := buttonStyle(d)
 		style.Variant = item.variant
-		mila.Button(c, item.label, mila.ButtonOptions{Style: style}).OnClick(func() {
+		uibutton.Button(c, item.label, uibutton.ButtonOptions{Style: style}).OnClick(func() {
 			d.Last, d.LastArgs = "renderButtonFaces05", map[string]any{"action": item.label}
 		})
 	}
@@ -246,10 +250,10 @@ func renderButtonFaces(c *ui.Context, d *buttonExample) {
 func renderButtonSizes(c *ui.Context, d *buttonExample) {
 	for i, item := range []struct {
 		label string
-		size  mila.Size
-	}{{galleryText(c.Locale(), "renderButtonSizes01"), mila.Small}, {galleryText(c.Locale(), "renderButtonSizes02"), mila.Medium}, {galleryText(c.Locale(), "renderButtonSizes03"), mila.Large}} {
+		size  uibutton.Size
+	}{{galleryText(c.Locale(), "renderButtonSizes01"), uibutton.Small}, {galleryText(c.Locale(), "renderButtonSizes02"), uibutton.Medium}, {galleryText(c.Locale(), "renderButtonSizes03"), uibutton.Large}} {
 		c.Key(i)
-		mila.Button(c, item.label, mila.ButtonOptions{Style: mila.ButtonStyle{Size: item.size}}).OnClick(func() {
+		uibutton.Button(c, item.label, uibutton.ButtonOptions{Style: uibutton.ButtonStyle{Size: item.size}}).OnClick(func() {
 			d.Last, d.LastArgs = "renderButtonSizes04", map[string]any{"action": item.label}
 		})
 	}
@@ -257,10 +261,10 @@ func renderButtonSizes(c *ui.Context, d *buttonExample) {
 
 func (s *State) buttonMenu(c *ui.Context, menu ui.MenuParts, d *buttonExample) {
 	menu.Popup(func(panel ui.Element) {
-		mila.StyleMenuPanel(c, panel, s.Appearance)
+		uimenu.StyleMenuPanel(c, panel, s.Appearance)
 		for i, label := range []string{galleryText(c.Locale(), "buttonMenu01"), galleryText(c.Locale(), "buttonMenu02"), galleryText(c.Locale(), "buttonMenu03")} {
 			c.Key(i)
-			mila.StyleMenuItem(c, menu.Item()).Label(label).Children(func() { ui.Text(c, label) }).OnClick(func() {
+			uimenu.StyleMenuItem(c, menu.Item()).Label(label).Children(func() { ui.Text(c, label) }).OnClick(func() {
 				d.Last, d.LastArgs = "buttonMenu04", map[string]any{"action": label}
 			})
 		}
@@ -271,22 +275,22 @@ func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG,
 	return documentSection{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
 		d := buttonExampleState(&s.ButtonFamily.Examples, id)
 		if !s.Browser.ModuleStageOnly {
-			ui.Text(c, description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+			ui.Text(c, description).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
 		}
 		s.documentExample(c, documentExampleOptions{ID: id, Label: title, Code: buttonCode(codeID), Preview: func() {
 			style := buttonStyle(d)
 			style.Busy = d.Busy
-			style.Variant = mila.Primary
+			style.Variant = uibutton.Primary
 			style.IconOnly = iconOnly
-			button := mila.LoadingButton(c, galleryText(c.Locale(), "loadingSpec01"), mila.ButtonOptions{Style: style, Icon: icon}).AlignSelf(ui.Start)
+			button := uibutton.LoadingButton(c, galleryText(c.Locale(), "loadingSpec01"), uibutton.ButtonOptions{Style: style, Icon: icon}).AlignSelf(ui.Start)
 			if iconOnly {
 				button.Tooltip(galleryText(c.Locale(), "loadingSpec02"))
 			}
 			button.OnClick(func() { d.Busy = true })
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				mila.Checkbox(c, &d.Busy, mila.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec03")})
-				mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec04")})
+				checkbox.Checkbox(c, &d.Busy, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec03")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec04")})
 			})
 		}})
 	}}

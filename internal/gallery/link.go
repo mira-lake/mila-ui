@@ -6,8 +6,11 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/link"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var linkIDs = []string{"link-basic", "link-inline", "link-icons"}
@@ -36,8 +39,8 @@ func newLinkFamily() linkFamily {
 	return f
 }
 func linkCopy(language, key string) string { return galleryText(language, "link"+key) }
-func linkDemoOptions(index int, d *linkDemo) mila.LinkOptions {
-	o := mila.LinkOptions{Disabled: d.Disabled, Underline: d.Underline}
+func linkDemoOptions(index int, d *linkDemo) link.LinkOptions {
+	o := link.LinkOptions{Disabled: d.Disabled, Underline: d.Underline}
 	if index == 2 {
 		o.Icon = icons.BookOpen()
 		o.External = d.External
@@ -47,30 +50,30 @@ func linkDemoOptions(index int, d *linkDemo) mila.LinkOptions {
 func renderLink(c *ui.Context, index int, d *linkDemo) {
 	o := linkDemoOptions(index, d)
 	if index == 1 {
-		ui.RichText(c).FillWidth().MinWidth(0).FontSize(mila.FontBody).LineHeight(1.7).Children(func() {
+		ui.RichText(c).FillWidth().MinWidth(0).FontSize(theme.FontBody).LineHeight(1.7).Children(func() {
 			ui.Text(c, linkCopy(c.Locale(), "Before"))
 			c.Key("destination")
-			mila.Link(c, linkCopy(c.Locale(), "InlineLabel"), linkDemoURL, o)
+			link.Link(c, linkCopy(c.Locale(), "InlineLabel"), linkDemoURL, o)
 			ui.Text(c, linkCopy(c.Locale(), "After"))
 		})
 	} else {
 		c.Key("destination")
-		mila.Link(c, linkCopy(c.Locale(), "Label"), linkDemoURL, o)
+		link.Link(c, linkCopy(c.Locale(), "Label"), linkDemoURL, o)
 	}
 }
 func linkCode(index int, d *linkDemo, language string) string {
 	key := linkCodeKey{index: index, language: language, disabled: d.Disabled, underline: d.Underline, external: d.External}
 	return d.code.get(key, func() string {
-		options := fmt.Sprintf("mila.LinkOptions{Disabled: %t, Underline: %t", d.Disabled, d.Underline)
+		options := fmt.Sprintf("link.LinkOptions{Disabled: %t, Underline: %t", d.Disabled, d.Underline)
 		if index == 2 {
 			options += fmt.Sprintf(", Icon: icons.BookOpen(), External: %t", d.External)
 		}
 		options += "}"
 		var b strings.Builder
 		if index == 1 {
-			fmt.Fprintf(&b, "ui.RichText(c).FontSize(mila.FontBody).LineHeight(1.7).Children(func() {\n    ui.Text(c, %q)\n    c.Key(\"destination\")\n    mila.Link(c, %q, %q, %s)\n    ui.Text(c, %q)\n})", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), linkDemoURL, options, linkCopy(language, "After"))
+			fmt.Fprintf(&b, "ui.RichText(c).FontSize(theme.FontBody).LineHeight(1.7).Children(func() {\n    ui.Text(c, %q)\n    c.Key(\"destination\")\n    link.Link(c, %q, %q, %s)\n    ui.Text(c, %q)\n})", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), linkDemoURL, options, linkCopy(language, "After"))
 		} else {
-			fmt.Fprintf(&b, "c.Key(\"destination\")\nmila.Link(c, %q, %q, %s)", linkCopy(language, "Label"), linkDemoURL, options)
+			fmt.Fprintf(&b, "c.Key(\"destination\")\nlink.Link(c, %q, %q, %s)", linkCopy(language, "Label"), linkDemoURL, options)
 		}
 		return b.String()
 	})
@@ -82,25 +85,25 @@ func (s *State) linkSections(index int) []documentSection {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderLink(c, index, d) })
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: linkCopy(c.Locale(), "Disabled")})
-				mila.Checkbox(c, &d.Underline, mila.CheckboxOptions{Label: linkCopy(c.Locale(), "Underline")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: linkCopy(c.Locale(), "Disabled")})
+				checkbox.Checkbox(c, &d.Underline, checkbox.CheckboxOptions{Label: linkCopy(c.Locale(), "Underline")})
 				if index == 2 {
-					mila.Checkbox(c, &d.External, mila.CheckboxOptions{Label: linkCopy(c.Locale(), "External")})
+					checkbox.Checkbox(c, &d.External, checkbox.CheckboxOptions{Label: linkCopy(c.Locale(), "External")})
 				}
 			})
 		}})
 	}}, {ID: "contract", Title: linkCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, linkCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, linkCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 func linkCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 160 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "链接", Category: "导航与组织", Doc: "docs/link.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 160 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "链接", Category: "导航与组织", Doc: "docs/components/link.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.linkSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

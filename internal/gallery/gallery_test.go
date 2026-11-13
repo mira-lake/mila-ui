@@ -1,12 +1,12 @@
 package gallery
 
 import (
-	"fmt"
-	"github.com/egoist/mygo/ui"
 	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func shot(t *testing.T, tt *ui.Tester, name string) {
@@ -27,127 +27,51 @@ func shot(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(err)
 	}
 }
-func TestGallerySizesAndThemes(t *testing.T) {
-	for _, dark := range []bool{true, false} {
-		for _, width := range []float32{1280, 390} {
-			t.Run(fmt.Sprintf("dark%v-width%.0f", dark, width), func(t *testing.T) {
-				s := New()
-				s.Dark = dark
-				s.Page = 1
-				height := float32(900)
-				if width == 390 {
-					height = 844
-				}
-				tt := ui.NewTester(s.View, int(width), int(height))
-				heading, found := tt.Find("按钮与动作组")
-				if !found || heading.Y < 0 {
-					t.Fatalf("heading outside viewport: %+v", heading)
-				}
-				name := fmt.Sprintf("buttons-dark%v-%.0f", dark, width)
-				shot(t, tt, name)
-				if err := tt.Click("主要动作"); err != nil {
-					t.Fatal(err)
-				}
-				if s.Count != 1 {
-					t.Fatalf("click count=%d", s.Count)
-				}
-				r, ok := tt.Find("添加一项中文示例")
-				if !ok || r.X < 0 || r.X+r.W > width {
-					t.Fatalf("long CJK clipped: %+v", r)
-				}
-				// Scroll until the controls and usage below the preview are reachable.
-				tt.Scroll(width-20, height-80, 0, 440)
-				tt.Frame()
-				shot(t, tt, name+"-controls")
-				if err := tt.Click("处理中（手动切换）"); err != nil {
-					t.Fatal(err)
-				}
-				if !s.Busy {
-					t.Fatal("busy checkbox not bound")
-				}
-				tt.Scroll(width-20, 300, 0, -1000)
-				tt.Frame()
-				shot(t, tt, name+"-busy")
-				_ = tt.Click("主要动作")
-				if s.Count != 1 {
-					t.Fatal("busy demo activated")
-				}
-				if width == 390 {
-					if err := tt.Click("组件目录"); err != nil {
-						t.Fatal(err)
-					}
-					if err := tt.Click(catalogLabel(catalogEntry(0), catalogEntry(0).Name)); err != nil {
-						t.Fatal(err)
-					}
-				} else if err := tt.Click(catalogLabel(catalogEntry(0), catalogEntry(0).Name)); err != nil {
-					t.Fatal(err)
-				}
-				if s.Page != 0 {
-					t.Fatal("navigation failed")
-				}
-				shot(t, tt, fmt.Sprintf("foundation-dark%v-%.0f", dark, width))
-				if width == 390 {
-					if err := tt.Click("组件目录"); err != nil {
-						t.Fatal(err)
-					}
-					if err := tt.Click(catalogLabel(catalogEntry(1), catalogEntry(1).Name)); err != nil {
-						t.Fatal(err)
-					}
-				} else if err := tt.Click(catalogLabel(catalogEntry(1), catalogEntry(1).Name)); err != nil {
-					t.Fatal(err)
-				}
-				if !s.Busy {
-					t.Fatal("navigation lost demo state")
-				}
-			})
+
+func TestCatalogStableAndUsable(t *testing.T) {
+	entries := Catalog()
+	if len(entries) != 307 {
+		t.Fatalf("unexpected active catalog count: %d", len(entries))
+	}
+	for i, e := range entries {
+		if e.Legacy {
+			t.Fatalf("retired legacy entry remained in active catalog: %s", e.ID)
 		}
+		if e.Name != pageNames[e.Index] || (i > 0 && e.Index <= entries[i-1].Index) {
+			t.Fatalf("changed index %d", i)
+		}
+		if _, err := os.Stat("../../" + e.Doc); err != nil {
+			t.Errorf("page %d: %s: %v", i, e.Doc, err)
+		}
+		if len(SearchCatalog(e.Name, "")) == 0 {
+			t.Errorf("missing name %q", e.Name)
+		}
+	}
+	entries[0].Name = "changed"
+	if Catalog()[0].Name == "changed" {
+		t.Fatal("metadata escaped")
 	}
 }
 
-func TestGalleryControls(t *testing.T) {
+func TestHostCloseRejectsQueuedCallbacks(t *testing.T) {
 	s := New()
-	s.Page = 1
-	tt := ui.NewTester(s.View, 390, 844)
-	for _, label := range []string{"紧凑 28", "触屏 44", "标准 36"} {
-		tt.Scroll(375, 700, 0, 440)
-		tt.Frame()
-		if err := tt.Click(label); err != nil {
-			t.Fatal(err)
-		}
-		tt.Scroll(375, 300, 0, -1000)
-		tt.Frame()
-		for _, action := range []string{"普通动作", "弱操作", "移除示例", "增加示例计数", "添加一项中文示例"} {
-			before := s.Count
-			if err := tt.Click(action); err != nil {
-				t.Fatal(err)
-			}
-			if s.Count != before+1 {
-				t.Fatalf("%s did not increment", action)
-			}
-		}
+	var queue []func()
+	s.ConfigureHost(func(fn func()) { queue = append(queue, fn) })
+	ran := false
+	s.publish(func() { ran = true })
+	s.Close()
+	s.Close()
+	for _, fn := range queue {
+		fn()
 	}
-	tt.Scroll(375, 700, 0, 440)
-	tt.Frame()
-	if err := tt.Click("禁用示例按钮"); err != nil {
+	if ran {
+		t.Fatal("late window callback ran after Close")
+	}
+}
+
+func mustClick(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
-	}
-	if err := tt.Click("减少按压动效"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Scroll(375, 300, 0, -1000)
-	tt.Frame()
-	before := s.Count
-	_ = tt.Click("普通动作")
-	if s.Count != before {
-		t.Fatal("disabled action fired")
-	}
-	if !s.Reduced {
-		t.Fatal("reduce motion control not bound")
-	}
-	if err := tt.Click("浅色主题"); err != nil {
-		t.Fatal(err)
-	}
-	if s.Dark {
-		t.Fatal("theme switch failed")
 	}
 }

@@ -23,7 +23,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 		}
 		d := usageDemo{}
 		source := usageMeterSource(i, &d, "zh-Hans")
-		if !strings.Contains(source, "mila.") {
+		if !strings.Contains(source, "meter.") {
 			t.Fatal("missing public usage")
 		}
 		if a := testing.AllocsPerRun(20, func() { usageMeterSource(i, &d, "zh-Hans") }); a != 0 {
@@ -146,7 +146,7 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	}
 	contextPanelEvidence(t, tt, "context-mismatch")
 	mustClick(t, tt, usageCopy("zh-Hans", "UnknownContext"))
-	if !tt.HasText("总量未知") || !strings.Contains(usageMeterSource(6, d, "zh-Hans"), "Used: mila.ContextAmount{Known: false") {
+	if !tt.HasText("总量未知") || !strings.Contains(usageMeterSource(6, d, "zh-Hans"), "Used: meter.ContextAmount{Known: false") {
 		t.Fatal("unknown setting fabricated a known total")
 	}
 	contextPanelEvidence(t, tt, "context-unknown")

@@ -6,8 +6,14 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/stepper"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var stepperIDs = []string{"stepper-basic", "stepper-icons", "stepper-below", "stepper-vertical", "stepper-error", "stepper-selectable", "stepper-dots", "task-plan-updates"}
@@ -32,7 +38,7 @@ type stepChecklistKey struct {
 	details  bool
 }
 type stepperDemo struct {
-	Model                      mila.StepperState
+	Model                      stepper.StepperState
 	Disabled, Details, Reduced bool
 	InspectedID                string
 	language                   string
@@ -40,7 +46,7 @@ type stepperDemo struct {
 	revision                   uint64
 	code                       exampleCodeCache[stepCodeKey]
 	checklistKey               stepChecklistKey
-	checklist                  []mila.TaskChecklistItem
+	checklist                  []checklist.TaskChecklistItem
 }
 type stepperFamily struct{ Forms, Previews [8]stepperDemo }
 
@@ -50,26 +56,26 @@ func newStepperDemo(index int) stepperDemo {
 	if index == 7 {
 		ids = todoStepIDs
 	}
-	items := make([]mila.StepItem, len(ids))
+	items := make([]stepper.StepItem, len(ids))
 	for i, id := range ids {
-		state := mila.StatusPending
+		state := status.StatusPending
 		if i == 0 {
-			state = mila.StatusDone
+			state = status.StatusDone
 		}
 		if i == 1 {
-			state = mila.StatusRunning
+			state = status.StatusRunning
 		}
-		items[i] = mila.StepItem{ID: id, State: state}
+		items[i] = stepper.StepItem{ID: id, State: state}
 		d.detailKeys[id] = "Detail" + id
 	}
 	current := ids[1]
 	if index == 1 || index == 6 {
-		items[1].State = mila.StatusDone
-		items[2].State = mila.StatusRunning
+		items[1].State = status.StatusDone
+		items[2].State = status.StatusRunning
 		current = ids[2]
 	}
 	if index == 4 {
-		items[1].State = mila.StatusFailed
+		items[1].State = status.StatusFailed
 		d.detailKeys[ids[1]] = "Failure"
 	}
 	if index == 5 {
@@ -103,9 +109,9 @@ func (d *stepperDemo) localize(language string) {
 		}
 	}
 }
-func (d *stepperDemo) updateCurrent(state mila.StatusState) {
+func (d *stepperDemo) updateCurrent(state status.StatusState) {
 	key := "Updating"
-	if state == mila.StatusFailed {
+	if state == status.StatusFailed {
 		key = "Failure"
 	}
 	if d.Model.Update(d.Model.CurrentID, state, stepCopy(d.language, key)) {
@@ -118,12 +124,12 @@ func (d *stepperDemo) advance() {
 	if current == "" {
 		return
 	}
-	d.Model.Update(current, mila.StatusDone, "")
+	d.Model.Update(current, status.StatusDone, "")
 	d.detailKeys[current] = ""
 	next := ""
 	after := false
 	for _, item := range d.Model.Items {
-		if after && item.State != mila.StatusDone {
+		if after && item.State != status.StatusDone {
 			next = item.ID
 			break
 		}
@@ -133,12 +139,12 @@ func (d *stepperDemo) advance() {
 	}
 	d.Model.SetCurrent(next)
 	if next != "" {
-		d.Model.Update(next, mila.StatusRunning, stepCopy(d.language, "Updating"))
+		d.Model.Update(next, status.StatusRunning, stepCopy(d.language, "Updating"))
 		d.detailKeys[next] = "Updating"
 	}
 	d.revision++
 }
-func stepperItems(index int, d *stepperDemo) []mila.StepItem {
+func stepperItems(index int, d *stepperDemo) []stepper.StepItem {
 	items := slices.Clone(d.Model.Items)
 	for i := range items {
 		if !d.Details {
@@ -150,10 +156,10 @@ func stepperItems(index int, d *stepperDemo) []mila.StepItem {
 	}
 	return items
 }
-func stepperOptions(index int, d *stepperDemo, language string) mila.StepperOptions {
-	o := mila.StepperOptions{Label: stepCopy(language, "FlowLabel"), CurrentID: d.Model.CurrentID, Disabled: d.Disabled, ReduceMotion: d.Reduced}
+func stepperOptions(index int, d *stepperDemo, language string) stepper.StepperOptions {
+	o := stepper.StepperOptions{Label: stepCopy(language, "FlowLabel"), CurrentID: d.Model.CurrentID, Disabled: d.Disabled, ReduceMotion: d.Reduced}
 	if index == 1 {
-		o.Style = mila.StepperIcons
+		o.Style = stepper.StepperIcons
 	}
 	if index == 2 {
 		o.LabelsBelow = true
@@ -162,26 +168,26 @@ func stepperOptions(index int, d *stepperDemo, language string) mila.StepperOpti
 		o.Vertical = true
 	}
 	if index == 6 {
-		o.Style = mila.StepperDots
+		o.Style = stepper.StepperDots
 	}
 	if index == 5 {
 		o.OnSelect = func(id string) { d.InspectedID = id }
 	}
 	return o
 }
-func (d *stepperDemo) checklistItems() []mila.TaskChecklistItem {
+func (d *stepperDemo) checklistItems() []checklist.TaskChecklistItem {
 	key := stepChecklistKey{d.language, d.revision, d.Details}
 	if d.checklist != nil && d.checklistKey == key {
 		return d.checklist
 	}
-	d.checklist = make([]mila.TaskChecklistItem, len(d.Model.Items))
+	d.checklist = make([]checklist.TaskChecklistItem, len(d.Model.Items))
 	d.checklistKey = key
 	for i, item := range d.Model.Items {
 		detail := item.Detail
 		if !d.Details {
 			detail = ""
 		}
-		d.checklist[i] = mila.TaskChecklistItem{ID: item.ID, Title: item.Title, Detail: detail, State: item.State, ActionLabel: stepCopy(d.language, "Inspect")}
+		d.checklist[i] = checklist.TaskChecklistItem{ID: item.ID, Title: item.Title, Detail: detail, State: item.State, ActionLabel: stepCopy(d.language, "Inspect")}
 	}
 	return d.checklist
 }
@@ -189,9 +195,9 @@ func renderStepper(c *ui.Context, index int, d *stepperDemo) {
 	d.localize(c.Locale())
 	c.Key("sequence")
 	if index == 7 {
-		mila.TaskChecklist(c, mila.TaskChecklistOptions{Title: stepCopy(c.Locale(), "TodoTitle"), Description: stepCopy(c.Locale(), "TodoDescription"), Items: d.checklistItems(), ShowSummary: true, ReduceMotion: d.Reduced, Action: func(id string) { d.InspectedID = id }}).Disabled(d.Disabled)
+		checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: stepCopy(c.Locale(), "TodoTitle"), Description: stepCopy(c.Locale(), "TodoDescription"), Items: d.checklistItems(), ShowSummary: true, ReduceMotion: d.Reduced, Action: func(id string) { d.InspectedID = id }}).Disabled(d.Disabled)
 	} else {
-		mila.Stepper(c, stepperItems(index, d), stepperOptions(index, d, c.Locale()))
+		stepper.Stepper(c, stepperItems(index, d), stepperOptions(index, d, c.Locale()))
 	}
 }
 func stepperCode(index int, d *stepperDemo, language string) string {
@@ -199,18 +205,18 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 	key := stepCodeKey{index, language, d.revision, d.Disabled, d.Details, d.Reduced}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Retain model (mila.StepperState) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n    if err := model.Replace([]mila.StepItem{\n")
+		b.WriteString("// Retain model (stepper.StepperState) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n    if err := model.Replace([]stepper.StepItem{\n")
 		for _, item := range stepperItems(index, d) {
-			symbol := "mila.StatusUnknown"
+			symbol := "status.StatusUnknown"
 			switch item.State {
-			case mila.StatusPending:
-				symbol = "mila.StatusPending"
-			case mila.StatusRunning:
-				symbol = "mila.StatusRunning"
-			case mila.StatusDone:
-				symbol = "mila.StatusDone"
-			case mila.StatusFailed:
-				symbol = "mila.StatusFailed"
+			case status.StatusPending:
+				symbol = "status.StatusPending"
+			case status.StatusRunning:
+				symbol = "status.StatusRunning"
+			case status.StatusDone:
+				symbol = "status.StatusDone"
+			case status.StatusFailed:
+				symbol = "status.StatusFailed"
 			}
 			fmt.Fprintf(&b, "    {ID: %q, Title: %q, Detail: %q, State: %s, Disabled: %t", item.ID, item.Title, item.Detail, symbol, item.Disabled)
 			if index == 1 {
@@ -221,12 +227,12 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 		}
 		fmt.Fprintf(&b, "    }, %q); err != nil { panic(err) }\n}\n\n// View: read supplied facts. Never reset the retained model in each build.\n", d.Model.CurrentID)
 		if index == 7 {
-			b.WriteString("items := make([]mila.TaskChecklistItem, len(model.Items))\nfor i, step := range model.Items {\n")
-			fmt.Fprintf(&b, "    items[i] = mila.TaskChecklistItem{ID: step.ID, Title: step.Title, Detail: step.Detail, State: step.State, ActionLabel: %q}\n}\n", stepCopy(language, "Inspect"))
-			fmt.Fprintf(&b, "mila.TaskChecklist(c, mila.TaskChecklistOptions{Title: %q, Description: %q, Items: items,\n    ShowSummary: true, ReduceMotion: %t, Action: inspectOriginalTask}).Disabled(%t)\n", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), d.Reduced, d.Disabled)
+			b.WriteString("items := make([]checklist.TaskChecklistItem, len(model.Items))\nfor i, step := range model.Items {\n")
+			fmt.Fprintf(&b, "    items[i] = checklist.TaskChecklistItem{ID: step.ID, Title: step.Title, Detail: step.Detail, State: step.State, ActionLabel: %q}\n}\n", stepCopy(language, "Inspect"))
+			fmt.Fprintf(&b, "checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: %q, Description: %q, Items: items,\n    ShowSummary: true, ReduceMotion: %t, Action: inspectOriginalTask}).Disabled(%t)\n", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), d.Reduced, d.Disabled)
 		} else {
-			style := []string{"mila.StepperNumbers", "mila.StepperIcons", "mila.StepperDots"}[stepperOptions(index, d, language).Style]
-			fmt.Fprintf(&b, "mila.Stepper(c, model.Items, mila.StepperOptions{Label: %q, CurrentID: model.CurrentID,\n    Style: %s, Vertical: %t, LabelsBelow: %t, Disabled: %t, ReduceMotion: %t", stepCopy(language, "FlowLabel"), style, index == 3, index == 2, d.Disabled, d.Reduced)
+			style := []string{"stepper.StepperNumbers", "stepper.StepperIcons", "stepper.StepperDots"}[stepperOptions(index, d, language).Style]
+			fmt.Fprintf(&b, "stepper.Stepper(c, model.Items, stepper.StepperOptions{Label: %q, CurrentID: model.CurrentID,\n    Style: %s, Vertical: %t, LabelsBelow: %t, Disabled: %t, ReduceMotion: %t", stepCopy(language, "FlowLabel"), style, index == 3, index == 2, d.Disabled, d.Reduced)
 			if index == 5 {
 				b.WriteString(", OnSelect: inspectOriginalStep")
 			}
@@ -236,7 +242,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 		if index == 7 {
 			id = todoStepIDs[1]
 		}
-		fmt.Fprintf(&b, "\n// Adopt actual host results on this original window's UI thread:\n// ok := model.Update(%q, mila.StatusRunning, %q)\n// model.SetCurrent(%q) // Highlights only; does not complete other items.\n// model.Replace(nextSnapshot, nextCurrentID) // Validate error before adoption.\n", id, stepCopy(language, "Updating"), id)
+		fmt.Fprintf(&b, "\n// Adopt actual host results on this original window's UI thread:\n// ok := model.Update(%q, status.StatusRunning, %q)\n// model.SetCurrent(%q) // Highlights only; does not complete other items.\n// model.Replace(nextSnapshot, nextCurrentID) // Validate error before adoption.\n", id, stepCopy(language, "Updating"), id)
 		return b.String()
 	})
 }
@@ -250,7 +256,7 @@ func (s *State) stepperSections(index int) []documentSection {
 			if d.InspectedID != "" && item.ID == d.InspectedID {
 				title := item.Title
 				feedback = func() {
-					ui.Text(c, stepCopy(language, "InspectFeedback", map[string]any{"title": title})).FontSize(mila.FontBody)
+					ui.Text(c, stepCopy(language, "InspectFeedback", map[string]any{"title": title})).FontSize(theme.FontBody)
 				}
 				break
 			}
@@ -259,18 +265,18 @@ func (s *State) stepperSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: stepCopy(c.Locale(), "Usage"), Code: stepperCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(900).MinWidth(0).Children(func() { renderStepper(c, index, d) })
 		}, Settings: func() {
-			ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
-				ui.Row(c).Wrap().Gap(mila.SpaceControl).Children(func() {
-					mila.Checkbox(c, &d.Details, mila.CheckboxOptions{Label: stepCopy(c.Locale(), "Details")})
-					mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: stepCopy(c.Locale(), "Reduced")})
-					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: stepCopy(c.Locale(), "Disabled")})
+			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+					checkbox.Checkbox(c, &d.Details, checkbox.CheckboxOptions{Label: stepCopy(c.Locale(), "Details")})
+					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: stepCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: stepCopy(c.Locale(), "Disabled")})
 				})
-				ui.Text(c, stepCopy(c.Locale(), "UpdateLabel")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, stepCopy(c.Locale(), "UpdateLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				ui.Row(c).Wrap().Gap(8).Children(func() {
-					mila.Button(c, stepCopy(c.Locale(), "Advance"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).Disabled(d.Model.CurrentID == "").OnClick(d.advance)
-					mila.Button(c, stepCopy(c.Locale(), "Fail"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(mila.StatusFailed) })
-					mila.Button(c, stepCopy(c.Locale(), "Retry"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(mila.StatusRunning) })
-					mila.Button(c, stepCopy(c.Locale(), "Replace"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() {
+					button.Button(c, stepCopy(c.Locale(), "Advance"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(d.advance)
+					button.Button(c, stepCopy(c.Locale(), "Fail"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusFailed) })
+					button.Button(c, stepCopy(c.Locale(), "Retry"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).Disabled(d.Model.CurrentID == "").OnClick(func() { d.updateCurrent(status.StatusRunning) })
+					button.Button(c, stepCopy(c.Locale(), "Replace"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
 						reduced, details, disabled, revision := d.Reduced, d.Details, d.Disabled, d.revision
 						*d = newStepperDemo(index)
 						d.Reduced, d.Details, d.Disabled, d.revision = reduced, details, disabled, revision+1
@@ -280,14 +286,14 @@ func (s *State) stepperSections(index int) []documentSection {
 			})
 		}, Feedback: feedback})
 	}}, {ID: "updates", Title: stepCopy(s.locale, "UpdatesTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, stepCopy(c.Locale(), "UpdatesContract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, stepCopy(c.Locale(), "UpdatesContract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}, {ID: "contract", Title: stepCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, stepCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, stepCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 func stepperCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	group, module, doc := "基础控件", "步骤条", "docs/stepper.md"
+	group, module, doc := "基础控件", "步骤条", "docs/components/stepper.md"
 	if index == 7 {
 		group, module = "场景组合", "任务与计划"
 	}
@@ -296,7 +302,7 @@ func stepperCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.stepperSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

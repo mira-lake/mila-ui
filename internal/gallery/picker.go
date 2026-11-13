@@ -1,0 +1,134 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var selectIDs = []string{"select", "select-search", "select-multiple", "select-grouped", "select-clear", "select-tags", "select-icons", "select-multiple-search"}
+
+func selectIndex(id string) int { return slices.Index(selectIDs, id) }
+
+type selectCodeKey struct {
+	index                     int
+	language                  string
+	disabled, loading, failed bool
+}
+
+type selectDemo struct {
+	Single, Query             string
+	Multiple                  []string
+	Disabled, Loading, Failed bool
+	code                      exampleCodeCache[selectCodeKey]
+}
+type selectFamily struct{ Forms, Previews [8]selectDemo }
+
+func newSelectFamily() selectFamily {
+	var f selectFamily
+	for i := range f.Forms {
+		f.Forms[i] = selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
+		f.Previews[i] = selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
+	}
+	return f
+}
+func selectChoices(index int) []picker.SelectOption {
+	choices := []picker.SelectOption{{ID: "claude", Label: "Claude", Group: "Hosted"}, {ID: "openai", Label: "OpenAI", Group: "Hosted"}, {ID: "kimi", Label: "Kimi", Group: "Hosted"}, {ID: "qwen", Label: "Qwen", Group: "Local"}, {ID: "locked", Label: "Unavailable", Group: "Local", Disabled: true}}
+	if index != 3 {
+		for i := range choices {
+			choices[i].Group = ""
+		}
+	}
+	if index == 6 {
+		choices[0].Icon = brands.Claude()
+		choices[1].Icon = brands.OpenAI()
+		choices[2].Icon = brands.Kimi()
+		choices[3].Icon = brands.Qwen()
+	}
+	return choices
+}
+func selectDemoOptions(index int, d *selectDemo, language string) picker.SelectOptions {
+	o := picker.SelectOptions{Label: galleryText(language, "selectLabel"), Placeholder: galleryText(language, "selectPlaceholder"), Disabled: d.Disabled, Loading: d.Loading, Clearable: index == 1 || index == 4 || index >= 5}
+	if index == 1 || index == 6 || index == 7 {
+		o.Query = &d.Query
+	}
+	if d.Failed {
+		o.Error = galleryText(language, "selectFailure")
+	}
+	return o
+}
+func renderSelect(c *ui.Context, index int, d *selectDemo) {
+	o := selectDemoOptions(index, d, c.Locale())
+	choices := selectChoices(index)
+	if index == 2 || index >= 5 {
+		picker.MultiSelect(c, &d.Multiple, choices, picker.MultiSelectOptions{SelectOptions: o, Removable: index == 5 || index == 6})
+	} else {
+		picker.Select(c, &d.Single, choices, o)
+	}
+}
+func selectCode(index int, d *selectDemo, language string) string {
+	key := selectCodeKey{index: index, language: language, disabled: d.Disabled, loading: d.Loading, failed: d.Failed}
+	return d.code.get(key, func() string { return buildSelectCode(index, d, language) })
+}
+
+func buildSelectCode(index int, d *selectDemo, language string) string {
+	o := selectDemoOptions(index, d, language)
+	var b strings.Builder
+	b.WriteString("// Retain model.Single, model.Multiple and model.Query outside the view.\nc.Key(\"provider-filter\")\nchoices := []picker.SelectOption{\n")
+	for _, choice := range selectChoices(index) {
+		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Group: %q, Disabled: %t", choice.ID, choice.Label, choice.Group, choice.Disabled)
+		if choice.Icon != nil {
+			icon := map[string]string{"claude": "Claude", "openai": "OpenAI", "kimi": "Kimi", "qwen": "Qwen"}[choice.ID]
+			fmt.Fprintf(&b, ", Icon: brands.%s()", icon)
+		}
+		b.WriteString("},\n")
+	}
+	b.WriteString("}\n")
+	fmt.Fprintf(&b, "options := picker.SelectOptions{Label: %q, Placeholder: %q,\n    Disabled: %t, Loading: %t, Error: %q, Clearable: %t,\n", o.Label, o.Placeholder, o.Disabled, o.Loading, o.Error, o.Clearable)
+	if o.Query != nil {
+		b.WriteString("    Query: &model.Query,\n")
+	}
+	b.WriteString("}\n")
+	if index == 2 || index >= 5 {
+		fmt.Fprintf(&b, "picker.MultiSelect(c, &model.Multiple, choices, picker.MultiSelectOptions{\n    SelectOptions: options, Removable: %t,\n})", index == 5 || index == 6)
+	} else {
+		b.WriteString("picker.Select(c, &model.Single, choices, options)")
+	}
+	return b.String()
+}
+func (s *State) selectSections(index int) []documentSection {
+	d := &s.Selects.Forms[index]
+	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "selectUsage"), Body: func(c *ui.Context, width float32) {
+		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "selectUsage"), Code: selectCode(index, d, c.Locale()), Preview: func() {
+			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSelect(c, index, d) })
+		}, Settings: func() {
+			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectDisabled")})
+				checkbox.Checkbox(c, &d.Loading, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectLoading")})
+				checkbox.Checkbox(c, &d.Failed, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectFailed")})
+			})
+		}})
+	}}, {ID: "contract", Title: galleryText(s.locale, "selectContractTitle"), Body: func(c *ui.Context, width float32) {
+		ui.Text(c, galleryText(c.Locale(), "selectContract")).FontSize(theme.FontBody).LineHeight(1.7)
+	}}}
+}
+func selectCatalogEntry(index int, id string) CatalogEntry {
+	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
+	return CatalogEntry{Index: 131 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Doc: "docs/components/picker.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		render: func(s *State, c *ui.Context, d demoSize) {
+			for _, section := range s.selectSections(index) {
+				c.Key(section.ID)
+				ui.Column(c).FillWidth().Gap(14).Children(func() {
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					section.Body(c, d.ContentWidth)
+				})
+			}
+		}, sections: func(s *State) []documentSection { return s.selectSections(index) }}
+}

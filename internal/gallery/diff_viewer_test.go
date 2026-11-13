@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func diffImage(t *testing.T, tt *ui.Tester, name string) {
@@ -173,7 +173,7 @@ func TestDiffViewerPatchAndUsageMatch(t *testing.T) {
 	if d.Views[0].New.LineCount() != 10001 || len(d.Views[0].Hunks()) != 3 {
 		t.Fatal("large fixture not as documented")
 	}
-	tt = ui.NewTester(func(c *ui.Context) { c.SetTheme(mila.Theme(true)); renderDiffViewer(c, 15, d) }, 740, 460)
+	tt = ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); renderDiffViewer(c, 15, d) }, 740, 460)
 	d.Views[0].GoToHunk(2)
 	tt.Frame()
 	if d.Views[0].ScrollY() <= 0 {

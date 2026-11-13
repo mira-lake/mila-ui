@@ -91,7 +91,7 @@ func TestLineChartGalleryFormsAndNativeLayouts(t *testing.T) {
 						t.Fatal("real chart missing from detail")
 					}
 					source := s.LineCharts.Forms[i].source(i, "zh-Hans")
-					if !strings.Contains(source, "mila.LineChart(") || !strings.Contains(source, "model.Chart.Replace(") {
+					if !strings.Contains(source, "chart.LineChart(") || !strings.Contains(source, "model.Chart.Replace(") {
 						t.Fatal("usage does not consume public chart")
 					}
 					if output != "" {

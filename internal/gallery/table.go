@@ -6,13 +6,17 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/table"
+	"github.com/mira-lake/mila-ui/ui/tag"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type tableProject struct {
 	ID, Name, Owner, Status string
 	Score, Due              int
-	Tone                    mila.TagTone
+	Tone                    tag.TagTone
 }
 
 type tableDemo struct {
@@ -32,12 +36,12 @@ type tableFamily struct{ Form, Preview, Module *tableDemo }
 
 func newTableDemo() *tableDemo {
 	rows := []tableProject{
-		{"aurora", "Aurora redesign", "Emma Collins", "Review", 92, 16, mila.TagProcessing},
-		{"billing", "Billing migration", "Noah Williams", "Active", 86, 24, mila.TagSuccess},
-		{"mobile", "Mobile onboarding", "Ari Singh", "Active", 78, 21, mila.TagSuccess},
-		{"cinder", "Cinder analytics", "Inez Park", "Risk", 64, 18, mila.TagWarning},
-		{"docs", "Docs refresh", "Marcus Johnson", "Done", 97, 12, mila.TagNeutral},
-		{"gateway", "API gateway", "Olivia Chen", "Pending", 72, 28, mila.TagNeutral},
+		{"aurora", "Aurora redesign", "Emma Collins", "Review", 92, 16, tag.TagProcessing},
+		{"billing", "Billing migration", "Noah Williams", "Active", 86, 24, tag.TagSuccess},
+		{"mobile", "Mobile onboarding", "Ari Singh", "Active", 78, 21, tag.TagSuccess},
+		{"cinder", "Cinder analytics", "Inez Park", "Risk", 64, 18, tag.TagWarning},
+		{"docs", "Docs refresh", "Marcus Johnson", "Done", 97, 12, tag.TagNeutral},
+		{"gateway", "API gateway", "Olivia Chen", "Pending", 72, 28, tag.TagNeutral},
 	}
 	return &tableDemo{Rows: rows, source: slices.Clone(rows)}
 }
@@ -138,27 +142,27 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 			return
 		}
 		all := d.allState(count)
-		mila.CheckboxState(c, &all, mila.CheckboxOptions{Label: tableCopy(locale, "SelectAll"), HideLabel: true, Disabled: count == 0}).Height(28).
+		checkbox.CheckboxState(c, &all, checkbox.CheckboxOptions{Label: tableCopy(locale, "SelectAll"), HideLabel: true, Disabled: count == 0}).Height(28).
 			OnClick(func() { d.selectAll(count, all == ui.CheckOn) })
 	}
 	defer func() { d.List.HeaderCell = nil }()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tableCopy(locale, "Caption")).FontSize(mila.FontBody).FontWeight(600)
+			ui.Text(c, tableCopy(locale, "Caption")).FontSize(theme.FontBody).FontWeight(600)
 			ui.Box(c).Grow(1)
 			if !compact {
-				mila.StyleButton(c, ui.Button(c, tableCopy(locale, "ResetSort")), mila.ButtonStyle{Size: mila.Small}).Disabled(d.Sort.Column == "").OnClick(func() { d.Sort = ui.SortOrder{} })
+				button.StyleButton(c, ui.Button(c, tableCopy(locale, "ResetSort")), button.ButtonStyle{Size: button.Small}).Disabled(d.Sort.Column == "").OnClick(func() { d.Sort = ui.SortOrder{} })
 			}
 		})
 		c.Key("projects")
-		mila.Table(c, &d.List, columns, count, func(i, col int) {
+		table.Table(c, &d.List, columns, count, func(i, col int) {
 			row := d.Rows[i]
 			if col == 0 {
 				value := ui.CheckOff
 				if d.Selected.Has(row.ID) {
 					value = ui.CheckOn
 				}
-				mila.CheckboxState(c, &value, mila.CheckboxOptions{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() {
+				checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() {
 					if value == ui.CheckOn {
 						d.Selected.Add(row.ID)
 					} else {
@@ -174,19 +178,19 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 				case 1:
 					ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
 				case 2:
-					mila.Tag(c, tableCopy(locale, row.Status), mila.TagOptions{Tone: row.Tone, Borderless: true})
+					tag.Tag(c, tableCopy(locale, row.Status), tag.TagOptions{Tone: row.Tone, Borderless: true})
 				case 3:
 					ui.Text(c, fmt.Sprintf("11 / %02d", row.Due)).FontFeatures("tnum").SingleLine()
 				case 4:
 					ui.Text(c, fmt.Sprint(row.Score)).FontFeatures("tnum").FontWeight(600).SingleLine()
 				}
 			})
-		}, mila.TableOptions{Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
+		}, table.TableOptions{Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()})).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			ui.Text(c, tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 			ui.Box(c).Grow(1)
 			c.Key("clear-selection")
-			mila.StyleButton(c, ui.Button(c, tableCopy(locale, "Clear")), mila.ButtonStyle{Size: mila.Small}).Disabled(d.Selected.Len() == 0).OnClick(func() { d.Selected.Clear() })
+			button.StyleButton(c, ui.Button(c, tableCopy(locale, "Clear")), button.ButtonStyle{Size: button.Small}).Disabled(d.Selected.Len() == 0).OnClick(func() { d.Selected.Clear() })
 		})
 	})
 }
@@ -221,7 +225,7 @@ list.HeaderCell = func(_ ui.Element, col int) {
     all := ui.CheckOff
     if checked > 0 { all = ui.CheckMixed }
     if len(rows) > 0 && checked == len(rows) { all = ui.CheckOn }
-    mila.CheckboxState(c, &all, mila.CheckboxOptions{
+    checkbox.CheckboxState(c, &all, checkbox.CheckboxOptions{
         Label: "Select all projects", HideLabel: true, Disabled: len(rows) == 0,
     }).Height(28).OnClick(func() {
         for _, row := range rows {
@@ -229,12 +233,12 @@ list.HeaderCell = func(_ ui.Element, col int) {
         }
     })
 }
-mila.Table(c, &list, columns, len(rows), func(i, col int) {
+table.Table(c, &list, columns, len(rows), func(i, col int) {
     row := rows[i]
     if col == 0 {
         checked := ui.CheckOff
         if selected.Has(row.ID) { checked = ui.CheckOn }
-        mila.CheckboxState(c, &checked, mila.CheckboxOptions{
+        checkbox.CheckboxState(c, &checked, checkbox.CheckboxOptions{
             Label: "Select " + row.Name, HideLabel: true,
         }).OnClick(func() {
             if checked == ui.CheckOn { selected.Add(row.ID) } else { selected.Remove(row.ID) }
@@ -242,7 +246,7 @@ mila.Table(c, &list, columns, len(rows), func(i, col int) {
         return
     }
     renderProjectCell(row, col-1) // Name, owner, status tag, date and score.
-}, mila.TableOptions{
+}, table.TableOptions{
     Label: "Project health", ReduceMotion: %t, SubtleSelection: true,
 }).Height(336)
 list.HeaderCell = nil
@@ -263,24 +267,24 @@ func (s *State) tableSections() []documentSection {
 		{ID: "usage", Title: tableCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: tableCopy(c.Locale(), "Usage"), Code: tableCode(d), Preview: func() { renderTable(c, d, false) }, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: tableCopy(c.Locale(), "ReduceMotion")})
-					mila.Checkbox(c, &d.Empty, mila.CheckboxOptions{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
+					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: tableCopy(c.Locale(), "ReduceMotion")})
+					checkbox.Checkbox(c, &d.Empty, checkbox.CheckboxOptions{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
 				})
 			}})
 		}},
 		{ID: "contract", Title: tableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, tableCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, tableCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
 
 func tableCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 388, ID: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Doc: "docs/table.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 388, ID: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Doc: "docs/components/table.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.tableSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, size.ContentWidth)
 				})
 			}

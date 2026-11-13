@@ -83,7 +83,7 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 func TestBarChartSourceMatchesSettings(t *testing.T) {
 	d := barChartDemo{}
 	first := d.source(6, "zh-Hans")
-	if !strings.Contains(first, "Targets: []mila.BarChartTarget") {
+	if !strings.Contains(first, "Targets: []chart.BarChartTarget") {
 		t.Fatal("target usage missing")
 	}
 	d.Missing = true

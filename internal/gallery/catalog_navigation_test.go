@@ -50,8 +50,8 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 	}
 	s := New()
 	defer s.Close()
-	s.RestoreBrowserLocation("#components/buttons-actions?group=" + url.QueryEscape("基础与动作"))
-	if s.Page != 1 || s.Category != "基础与动作" || len(browserMatches("", s.Category)) == 0 {
+	s.RestoreBrowserLocation("#components/button?group=" + url.QueryEscape("基础控件"))
+	if s.Page != 86 || s.Category != "基础控件" || len(browserMatches("", s.Category)) == 0 {
 		t.Fatal("retained group deep link no longer resolves")
 	}
 }
@@ -82,10 +82,15 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 				}
 				lastY = heading.Bounds.Y
 			}
-			mustClick(t, tt, navigationText("zh-Hans", pendingGroup))
-			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(1)))
-			if s.Page != 1 || s.Browser.NavigationOpen {
-				t.Fatal("retained example cannot be opened from the holding group")
+			mustClick(t, tt, navigationText("zh-Hans", "视觉标准"))
+			modRow, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "设计基础"))
+			if !ok {
+				t.Fatal("missing design foundation module row")
+			}
+			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
+			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(0)))
+			if s.Page != 0 || s.Browser.NavigationOpen {
+				t.Fatal("design foundation example cannot be opened from visual standards")
 			}
 		})
 	}

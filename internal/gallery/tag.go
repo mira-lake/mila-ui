@@ -6,8 +6,13 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/tag"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var tagIDs = []string{
@@ -97,14 +102,14 @@ func tagCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "tag"+key, args...)
 }
 
-func (d *tagDemo) selectedVariant() mila.TagVariant {
+func (d *tagDemo) selectedVariant() tag.TagVariant {
 	if d.Solid {
-		return mila.TagSolid
+		return tag.TagSolid
 	}
 	if d.Outline {
-		return mila.TagOutline
+		return tag.TagOutline
 	}
-	return mila.TagSubtle
+	return tag.TagSubtle
 }
 
 func (d *tagDemo) commitDraft(language string) {
@@ -127,24 +132,24 @@ func (d *tagDemo) commitDraft(language string) {
 	d.Notice = ""
 }
 
-func renderStatusRow(c *ui.Context, variant mila.TagVariant, d *tagDemo) {
+func renderStatusRow(c *ui.Context, variant tag.TagVariant, d *tagDemo) {
 	entries := []struct {
 		key  string
 		name string
-		tone mila.TagTone
+		tone tag.TagTone
 		icon *ui.SVG
 		spin bool
 	}{
-		{"success", tagCopy(c.Locale(), "StatusSuccess"), mila.TagSuccess, icons.CircleCheck(), false},
-		{"processing", tagCopy(c.Locale(), "StatusProcessing"), mila.TagProcessing, icons.RefreshCw(), d.Spin},
-		{"warning", tagCopy(c.Locale(), "StatusWarning"), mila.TagWarning, icons.CircleAlert(), false},
-		{"error", tagCopy(c.Locale(), "StatusError"), mila.TagDanger, icons.CircleX(), false},
-		{"default", tagCopy(c.Locale(), "StatusDefault"), mila.TagNeutral, icons.Clock(), false},
+		{"success", tagCopy(c.Locale(), "StatusSuccess"), tag.TagSuccess, icons.CircleCheck(), false},
+		{"processing", tagCopy(c.Locale(), "StatusProcessing"), tag.TagProcessing, icons.RefreshCw(), d.Spin},
+		{"warning", tagCopy(c.Locale(), "StatusWarning"), tag.TagWarning, icons.CircleAlert(), false},
+		{"error", tagCopy(c.Locale(), "StatusError"), tag.TagDanger, icons.CircleX(), false},
+		{"default", tagCopy(c.Locale(), "StatusDefault"), tag.TagNeutral, icons.Clock(), false},
 	}
 	ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 		for _, item := range entries {
 			c.Key(item.key)
-			mila.Tag(c, item.name, mila.TagOptions{
+			tag.Tag(c, item.name, tag.TagOptions{
 				Tone:         item.tone,
 				Variant:      variant,
 				Borderless:   d.Borderless,
@@ -166,19 +171,19 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("tag-1")
-				mila.Tag(c, tagCopy(locale, "Basic1"), mila.TagOptions{
+				tag.Tag(c, tagCopy(locale, "Basic1"), tag.TagOptions{
 					Borderless: d.Borderless,
 					Disabled:   d.Disabled,
 				})
 				c.Key("tag-release")
-				mila.Tag(c, "v0.8.3", mila.TagOptions{
-					Tone:       mila.TagBrand,
+				tag.Tag(c, "v0.8.3", tag.TagOptions{
+					Tone:       tag.TagBrand,
 					Borderless: d.Borderless,
 					Icon:       icons.Tag(),
 					Disabled:   d.Disabled,
 				})
 				c.Key("tag-link")
-				mila.LinkTag(c, tagCopy(locale, "LinkLabel"), linkDemoURL, mila.LinkTagOptions{
+				tag.LinkTag(c, tagCopy(locale, "LinkLabel"), linkDemoURL, tag.LinkTagOptions{
 					Borderless:   d.Borderless,
 					External:     d.External,
 					Disabled:     d.Disabled,
@@ -186,8 +191,8 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				})
 				if !compact {
 					c.Key("tag-docs")
-					mila.LinkTag(c, tagCopy(locale, "DocsLinkLabel"), linkDemoURL, mila.LinkTagOptions{
-						Tone:         mila.TagProcessing,
+					tag.LinkTag(c, tagCopy(locale, "DocsLinkLabel"), linkDemoURL, tag.LinkTagOptions{
+						Tone:         tag.TagProcessing,
 						Borderless:   d.Borderless,
 						Icon:         icons.BookOpen(),
 						External:     d.External,
@@ -202,19 +207,19 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("static")
-				mila.Tag(c, tagCopy(locale, "Basic1"), mila.TagOptions{
+				tag.Tag(c, tagCopy(locale, "Basic1"), tag.TagOptions{
 					Borderless: d.Borderless,
 					Disabled:   d.Disabled,
 				})
 				c.Key("prevent")
-				mila.Tag(c, tagCopy(locale, "PreventDefault"), mila.TagOptions{
+				tag.Tag(c, tagCopy(locale, "PreventDefault"), tag.TagOptions{
 					Borderless: d.Borderless,
 					Disabled:   d.Disabled,
 					OnClose:    func() { d.Intercepted++ },
 				})
 				if d.ShowTag2 {
 					c.Key("tag-2")
-					mila.Tag(c, tagCopy(locale, "Closable2"), mila.TagOptions{
+					tag.Tag(c, tagCopy(locale, "Closable2"), tag.TagOptions{
 						Borderless: d.Borderless,
 						Disabled:   d.Disabled,
 						CloseIcon:  icons.CircleX(),
@@ -223,7 +228,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				}
 				if d.ShowTag3 {
 					c.Key("tag-3")
-					mila.Tag(c, tagCopy(locale, "Closable3"), mila.TagOptions{
+					tag.Tag(c, tagCopy(locale, "Closable3"), tag.TagOptions{
 						Borderless: d.Borderless,
 						Disabled:   d.Disabled,
 						CloseIcon:  icons.Trash2(),
@@ -232,8 +237,8 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				}
 				if !d.ShowTag2 || !d.ShowTag3 {
 					c.Key("restore")
-					mila.Button(c, tagCopy(locale, "Restore"), mila.ButtonOptions{
-						Style: mila.ButtonStyle{Variant: mila.Quiet, Size: mila.Small, Disabled: d.Disabled},
+					button.Button(c, tagCopy(locale, "Restore"), button.ButtonOptions{
+						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
 					}).OnClick(func() {
 						d.ShowTag2 = true
 						d.ShowTag3 = true
@@ -242,33 +247,33 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 			})
 			if !compact && d.Intercepted > 0 {
 				ui.Text(c, tagCopy(locale, "InterceptedNote", map[string]any{"count": d.Intercepted})).
-					FontSize(mila.FontCaption).TextColor(muted)
+					FontSize(theme.FontCaption).TextColor(muted)
 			}
 		})
 
 	case 2: // Tag-03: Status & Animated Tag (Subtle + Solid + Optional Outline)
 		ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 			if !compact {
-				ui.Text(c, tagCopy(locale, "StatusSubtleHeading")).FontSize(mila.FontCaption).FontWeight(600).TextColor(muted)
+				ui.Text(c, tagCopy(locale, "StatusSubtleHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 			}
 			c.Key("subtle-row")
-			renderStatusRow(c, mila.TagSubtle, d)
+			renderStatusRow(c, tag.TagSubtle, d)
 			if compact {
 				return
 			}
 			ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, tagCopy(locale, "StatusSolidHeading")).FontSize(mila.FontCaption).FontWeight(600).TextColor(muted)
+				ui.Text(c, tagCopy(locale, "StatusSolidHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 				ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
 			})
 			c.Key("solid-row")
-			renderStatusRow(c, mila.TagSolid, d)
+			renderStatusRow(c, tag.TagSolid, d)
 			if d.ShowOutline {
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, tagCopy(locale, "StatusOutlineHeading")).FontSize(mila.FontCaption).FontWeight(600).TextColor(muted)
+					ui.Text(c, tagCopy(locale, "StatusOutlineHeading")).FontSize(theme.FontCaption).FontWeight(600).TextColor(muted)
 					ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.5))
 				})
 				c.Key("outline-row")
-				renderStatusRow(c, mila.TagOutline, d)
+				renderStatusRow(c, tag.TagOutline, d)
 			}
 		})
 
@@ -277,14 +282,14 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("branch")
-				mila.Tag(c, "release/v0.8", mila.TagOptions{Tone: mila.TagBrand, Variant: v, Borderless: d.Borderless, Icon: icons.GitBranch(), Disabled: d.Disabled})
+				tag.Tag(c, "release/v0.8", tag.TagOptions{Tone: tag.TagBrand, Variant: v, Borderless: d.Borderless, Icon: icons.GitBranch(), Disabled: d.Disabled})
 				c.Key("ai")
-				mila.Tag(c, tagCopy(locale, "ColorCraft"), mila.TagOptions{Tone: mila.TagProcessing, Variant: v, Borderless: d.Borderless, Icon: icons.Sparkles(), Disabled: d.Disabled})
+				tag.Tag(c, tagCopy(locale, "ColorCraft"), tag.TagOptions{Tone: tag.TagProcessing, Variant: v, Borderless: d.Borderless, Icon: icons.Sparkles(), Disabled: d.Disabled})
 				c.Key("fast")
-				mila.Tag(c, tagCopy(locale, "ColorZeroAlloc"), mila.TagOptions{Tone: mila.TagSuccess, Variant: v, Borderless: d.Borderless, Icon: icons.Zap(), Disabled: d.Disabled})
+				tag.Tag(c, tagCopy(locale, "ColorZeroAlloc"), tag.TagOptions{Tone: tag.TagSuccess, Variant: v, Borderless: d.Borderless, Icon: icons.Zap(), Disabled: d.Disabled})
 				if !compact {
 					c.Key("audit")
-					mila.Tag(c, tagCopy(locale, "ColorVerified"), mila.TagOptions{Tone: mila.TagWarning, Variant: v, Borderless: d.Borderless, Icon: icons.Shield(), Disabled: d.Disabled})
+					tag.Tag(c, tagCopy(locale, "ColorVerified"), tag.TagOptions{Tone: tag.TagWarning, Variant: v, Borderless: d.Borderless, Icon: icons.Shield(), Disabled: d.Disabled})
 				}
 			})
 			if !compact {
@@ -299,7 +304,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 					}
 					for _, p := range presets {
 						c.Key(p.key)
-						mila.Tag(c, p.name, mila.TagOptions{
+						tag.Tag(c, p.name, tag.TagOptions{
 							Color:      ui.Hex(p.hex),
 							Variant:    v,
 							Borderless: d.Borderless,
@@ -315,28 +320,28 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 		topics := [5]struct {
 			key   string
 			label string
-			tone  mila.TagTone
+			tone  tag.TagTone
 		}{
-			{"mygo", "MyGo", mila.TagProcessing},
-			{"tokens", tagCopy(locale, "FilterTokens"), mila.TagBrand},
-			{"a11y", tagCopy(locale, "FilterA11y"), mila.TagSuccess},
-			{"wasm", "Wasm", mila.TagProcessing},
-			{"motion", tagCopy(locale, "FilterMotion"), mila.TagWarning},
+			{"mygo", "MyGo", tag.TagProcessing},
+			{"tokens", tagCopy(locale, "FilterTokens"), tag.TagBrand},
+			{"a11y", tagCopy(locale, "FilterA11y"), tag.TagSuccess},
+			{"wasm", "Wasm", tag.TagProcessing},
+			{"motion", tagCopy(locale, "FilterMotion"), tag.TagWarning},
 		}
 		limit := len(topics)
 		if compact {
 			limit = 3
 		}
-		v := mila.TagSubtle
+		v := tag.TagSubtle
 		if d.Solid {
-			v = mila.TagSolid
+			v = tag.TagSolid
 		}
 		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				for i := range limit {
 					item := topics[i]
 					c.Key(item.key)
-					mila.CheckableTag(c, &d.Checked[i], item.label, mila.TagOptions{
+					tag.CheckableTag(c, &d.Checked[i], item.label, tag.TagOptions{
 						Tone:         item.tone,
 						Variant:      v,
 						Borderless:   d.Borderless,
@@ -356,7 +361,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				if len(active) > 0 {
 					summary = tagCopy(locale, "FilterSelected", map[string]any{"items": strings.Join(active, ", ")})
 				}
-				ui.Text(c, summary).FontSize(mila.FontCaption).TextColor(muted)
+				ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(muted)
 			}
 		})
 
@@ -366,7 +371,7 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				for _, item := range d.Items {
 					id := item.ID
 					c.Key(id)
-					mila.Tag(c, item.Label, mila.TagOptions{
+					tag.Tag(c, item.Label, tag.TagOptions{
 						Borderless: d.Borderless,
 						Disabled:   d.Disabled,
 						OnClose: func() {
@@ -380,9 +385,9 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				c.Key("new-tag-editor")
 				ui.Row(c).Hidden(!d.Editing).Gap(6).AlignItems(ui.Center).Children(func() {
 					c.Key("input")
-					mila.StyleInput(c, ui.TextInput(c, &d.Draft)).
+					input.StyleInput(c, ui.TextInput(c, &d.Draft)).
 						Bind(&d.Focus).
-						Width(132).Height(26).Padding(0, 8).FontSize(mila.FontCaption).
+						Width(132).Height(26).Padding(0, 8).FontSize(theme.FontCaption).
 						Label(tagCopy(locale, "NewTagInputLabel")).
 						Placeholder(tagCopy(locale, "NewTagPlaceholder")).
 						Disabled(d.Disabled).
@@ -392,8 +397,8 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 							d.Editing = false
 						})
 					c.Key("confirm")
-					mila.Button(c, tagCopy(locale, "AddConfirm"), mila.ButtonOptions{
-						Style: mila.ButtonStyle{Variant: mila.Primary, Size: mila.Small, Disabled: d.Disabled},
+					button.Button(c, tagCopy(locale, "AddConfirm"), button.ButtonOptions{
+						Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small, Disabled: d.Disabled},
 					}).Height(26).Padding(0, 8).OnClick(func() { d.commitDraft(locale) })
 				})
 				if !d.Editing {
@@ -409,11 +414,11 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 					}
 					fg := c.Theme().Text
 					if btn.IsDisabled() {
-						fg = mila.Colors(c.Theme().Dark).Muted
+						fg = theme.Colors(c.Theme().Dark).Muted
 					}
 					btn.Children(func() {
 						ui.Icon(c, icons.Plus()).Size(12, 12).TextColor(fg).AccessHidden(true)
-						ui.Text(c, tagCopy(locale, "NewTagButton")).FontSize(mila.FontCaption).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
+						ui.Text(c, tagCopy(locale, "NewTagButton")).FontSize(theme.FontCaption).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
 					}).OnClick(func() {
 						d.Editing = true
 						d.Notice = ""
@@ -422,20 +427,20 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 				}
 			})
 			if !compact && d.Notice != "" {
-				ui.Text(c, d.Notice).FontSize(mila.FontCaption).TextColor(muted)
+				ui.Text(c, d.Notice).FontSize(theme.FontCaption).TextColor(muted)
 			}
 		})
 	}
 }
 
-func tagVariantLiteral(v mila.TagVariant) string {
+func tagVariantLiteral(v tag.TagVariant) string {
 	switch v {
-	case mila.TagSolid:
-		return "mila.TagSolid"
-	case mila.TagOutline:
-		return "mila.TagOutline"
+	case tag.TagSolid:
+		return "tag.TagSolid"
+	case tag.TagOutline:
+		return "tag.TagOutline"
 	default:
-		return "mila.TagSubtle"
+		return "tag.TagSubtle"
 	}
 }
 
@@ -456,44 +461,44 @@ func tagCode(index int, d *tagDemo, language string) string {
 		switch index {
 		case 0:
 			return fmt.Sprintf(
-				"mila.Tag(c, %q, mila.TagOptions{Borderless: %t, Disabled: %t})\nmila.LinkTag(c, %q, %q, mila.LinkTagOptions{\n    External: %t, Borderless: %t, Disabled: %t,\n})",
+				"tag.Tag(c, %q, tag.TagOptions{Borderless: %t, Disabled: %t})\ntag.LinkTag(c, %q, %q, tag.LinkTagOptions{\n    External: %t, Borderless: %t, Disabled: %t,\n})",
 				tagCopy(language, "Basic1"), d.Borderless, d.Disabled,
 				tagCopy(language, "LinkLabel"), linkDemoURL,
 				d.External, d.Borderless, d.Disabled,
 			)
 		case 1:
 			return fmt.Sprintf(
-				"// OnClose reports intent only; omitting slice removal prevents closing.\nc.Key(\"prevent\")\nmila.Tag(c, %q, mila.TagOptions{\n    Borderless: %t, Disabled: %t,\n    OnClose: func() { state.Intercepted++ },\n})\nc.Key(\"custom-close\")\nmila.Tag(c, %q, mila.TagOptions{\n    CloseIcon: icons.CircleX(),\n    OnClose:   func() { removeTag(\"tag-2\") },\n})",
+				"// OnClose reports intent only; omitting slice removal prevents closing.\nc.Key(\"prevent\")\ntag.Tag(c, %q, tag.TagOptions{\n    Borderless: %t, Disabled: %t,\n    OnClose: func() { state.Intercepted++ },\n})\nc.Key(\"custom-close\")\ntag.Tag(c, %q, tag.TagOptions{\n    CloseIcon: icons.CircleX(),\n    OnClose:   func() { removeTag(\"tag-2\") },\n})",
 				tagCopy(language, "PreventDefault"), d.Borderless, d.Disabled,
 				tagCopy(language, "Closable2"),
 			)
 		case 2:
 			var b strings.Builder
-			fmt.Fprintf(&b, "mila.Tag(c, %q, mila.TagOptions{Tone: mila.TagSuccess, Icon: icons.CircleCheck()})\n", tagCopy(language, "StatusSuccess"))
-			fmt.Fprintf(&b, "mila.Tag(c, %q, mila.TagOptions{\n    Tone: mila.TagProcessing, Icon: icons.RefreshCw(),\n    Spin: %t, Borderless: %t, ReduceMotion: %t,\n})\n", tagCopy(language, "StatusProcessing"), d.Spin, d.Borderless, d.Reduced)
-			fmt.Fprintf(&b, "mila.Tag(c, %q, mila.TagOptions{\n    Tone: mila.TagDanger, Variant: mila.TagSolid, Icon: icons.CircleX(),\n})", tagCopy(language, "StatusError"))
+			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.TagOptions{Tone: tag.TagSuccess, Icon: icons.CircleCheck()})\n", tagCopy(language, "StatusSuccess"))
+			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.TagOptions{\n    Tone: tag.TagProcessing, Icon: icons.RefreshCw(),\n    Spin: %t, Borderless: %t, ReduceMotion: %t,\n})\n", tagCopy(language, "StatusProcessing"), d.Spin, d.Borderless, d.Reduced)
+			fmt.Fprintf(&b, "tag.Tag(c, %q, tag.TagOptions{\n    Tone: tag.TagDanger, Variant: tag.TagSolid, Icon: icons.CircleX(),\n})", tagCopy(language, "StatusError"))
 			if d.ShowOutline {
-				fmt.Fprintf(&b, "\nmila.Tag(c, %q, mila.TagOptions{\n    Tone: mila.TagWarning, Variant: mila.TagOutline, Icon: icons.CircleAlert(),\n})", tagCopy(language, "StatusWarning"))
+				fmt.Fprintf(&b, "\ntag.Tag(c, %q, tag.TagOptions{\n    Tone: tag.TagWarning, Variant: tag.TagOutline, Icon: icons.CircleAlert(),\n})", tagCopy(language, "StatusWarning"))
 			}
 			return b.String()
 		case 3:
 			v := tagVariantLiteral(d.selectedVariant())
 			return fmt.Sprintf(
-				"mila.Tag(c, \"release/v0.8\", mila.TagOptions{\n    Tone: mila.TagBrand, Variant: %s,\n    Borderless: %t, Icon: icons.GitBranch(), Disabled: %t,\n})\nmila.Tag(c, \"#7c3aed\", mila.TagOptions{\n    Color: ui.Hex(\"#7c3aed\"), Variant: %s,\n    Borderless: %t, Icon: icons.Bookmark(), Disabled: %t,\n})",
+				"tag.Tag(c, \"release/v0.8\", tag.TagOptions{\n    Tone: tag.TagBrand, Variant: %s,\n    Borderless: %t, Icon: icons.GitBranch(), Disabled: %t,\n})\ntag.Tag(c, \"#7c3aed\", tag.TagOptions{\n    Color: ui.Hex(\"#7c3aed\"), Variant: %s,\n    Borderless: %t, Icon: icons.Bookmark(), Disabled: %t,\n})",
 				v, d.Borderless, d.Disabled, v, d.Borderless, d.Disabled,
 			)
 		case 4:
-			v := "mila.TagSubtle"
+			v := "tag.TagSubtle"
 			if d.Solid {
-				v = "mila.TagSolid"
+				v = "tag.TagSolid"
 			}
 			return fmt.Sprintf(
-				"c.Key(\"filter-mygo\")\nmila.CheckableTag(c, &state.MyGo, \"MyGo\", mila.TagOptions{\n    Tone: mila.TagProcessing, Variant: %s,\n    Disabled: %t, ReduceMotion: %t,\n})",
+				"c.Key(\"filter-mygo\")\ntag.CheckableTag(c, &state.MyGo, \"MyGo\", tag.TagOptions{\n    Tone: tag.TagProcessing, Variant: %s,\n    Disabled: %t, ReduceMotion: %t,\n})",
 				v, d.Disabled, d.Reduced,
 			)
 		default:
 			return fmt.Sprintf(
-				"for _, item := range state.Tags {\n    c.Key(item.ID)\n    mila.Tag(c, item.Label, mila.TagOptions{\n        Borderless: %t, Disabled: %t,\n        OnClose: func() { state.remove(item.ID) },\n    })\n}\n// Pair with a keyed TextInput OnSubmit to append new tags.",
+				"for _, item := range state.Tags {\n    c.Key(item.ID)\n    tag.Tag(c, item.Label, tag.TagOptions{\n        Borderless: %t, Disabled: %t,\n        OnClose: func() { state.remove(item.ID) },\n    })\n}\n// Pair with a keyed TextInput OnSubmit to append new tags.",
 				d.Borderless, d.Disabled,
 			)
 		}
@@ -522,31 +527,31 @@ func (s *State) tagSections(index int) []documentSection {
 					Settings: func() {
 						locale := c.Locale()
 						ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-							mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: tagCopy(locale, "OptDisabled")})
+							checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptDisabled")})
 							if index != 4 {
-								mila.Checkbox(c, &d.Borderless, mila.CheckboxOptions{Label: tagCopy(locale, "OptBorderless")})
+								checkbox.Checkbox(c, &d.Borderless, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptBorderless")})
 							}
 							switch index {
 							case 0:
-								mila.Checkbox(c, &d.External, mila.CheckboxOptions{Label: tagCopy(locale, "OptExternal")})
+								checkbox.Checkbox(c, &d.External, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptExternal")})
 							case 2:
-								mila.Checkbox(c, &d.Spin, mila.CheckboxOptions{Label: tagCopy(locale, "OptSpin")})
-								mila.Checkbox(c, &d.ShowOutline, mila.CheckboxOptions{Label: tagCopy(locale, "OptOutlineRow")})
-								mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: tagCopy(locale, "OptReduceMotion")})
+								checkbox.Checkbox(c, &d.Spin, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptSpin")})
+								checkbox.Checkbox(c, &d.ShowOutline, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptOutlineRow")})
+								checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptReduceMotion")})
 							case 3:
-								mila.Checkbox(c, &d.Solid, mila.CheckboxOptions{Label: tagCopy(locale, "OptSolid")}).OnChange(func() {
+								checkbox.Checkbox(c, &d.Solid, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptSolid")}).OnChange(func() {
 									if d.Solid {
 										d.Outline = false
 									}
 								})
-								mila.Checkbox(c, &d.Outline, mila.CheckboxOptions{Label: tagCopy(locale, "OptOutline")}).OnChange(func() {
+								checkbox.Checkbox(c, &d.Outline, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptOutline")}).OnChange(func() {
 									if d.Outline {
 										d.Solid = false
 									}
 								})
 							case 4:
-								mila.Checkbox(c, &d.Solid, mila.CheckboxOptions{Label: tagCopy(locale, "OptSolid")})
-								mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: tagCopy(locale, "OptReduceMotion")})
+								checkbox.Checkbox(c, &d.Solid, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptSolid")})
+								checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: tagCopy(locale, "OptReduceMotion")})
 							}
 						})
 					},
@@ -557,7 +562,7 @@ func (s *State) tagSections(index int) []documentSection {
 			ID:    "contract",
 			Title: tagCopy(s.locale, "ContractTitle"),
 			Body: func(c *ui.Context, width float32) {
-				ui.Text(c, tagCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+				ui.Text(c, tagCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 			},
 		},
 	}
@@ -574,7 +579,7 @@ func tagCatalogEntry(index int, id string) CatalogEntry {
 		NavigationGroup:  "基础控件",
 		NavigationModule: "标签",
 		Category:         "数据展示",
-		Doc:              "docs/tag.md",
+		Doc:              "docs/components/tag.md",
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
@@ -582,7 +587,7 @@ func tagCatalogEntry(index int, id string) CatalogEntry {
 			for _, section := range s.tagSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

@@ -10,7 +10,7 @@ import (
 func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 	// An independent scan verifies current descriptors, translated aliases,
 	// multi-word matching, retained categories and both ordering contracts.
-	for _, query := range []string{"", "保持", "INPUT", "  Input  docs/inputs.md ", "111", "MenuBar-01", "menubar-basic", "Menu Bar", "Unsorted", "（旧）", "not-a-component"} {
+	for _, query := range []string{"", "保持", "INPUT", "  Input  docs/components/input.md ", "111", "MenuBar-01", "menubar-basic", "Menu Bar", "Unsorted", "（旧）", "not-a-component"} {
 		for _, category := range []string{"", "全部分类", "基础控件", "待整理", "基础", "输入与选择", "unknown"} {
 			var want []string
 			for _, e := range Catalog() {

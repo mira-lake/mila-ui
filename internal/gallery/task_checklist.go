@@ -6,18 +6,22 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type taskChecklistCodeKey struct {
 	narrow                              bool
 	language                            string
-	states                              [4]mila.StatusState
+	states                              [4]status.StatusState
 	details, actions, reduced, reversed bool
 }
 
 type taskChecklistDemo struct {
-	States                              [4]mila.StatusState
+	States                              [4]status.StatusState
 	Details, Actions, Reduced, Reversed bool
 	LastID                              string
 	code                                exampleCodeCache[taskChecklistCodeKey]
@@ -26,19 +30,19 @@ type taskChecklistDemo struct {
 type taskChecklistFamily struct{ Standard, Narrow taskChecklistDemo }
 
 func newTaskChecklists() taskChecklistFamily {
-	base := taskChecklistDemo{States: [4]mila.StatusState{mila.StatusDone, mila.StatusRunning, mila.StatusFailed, mila.StatusPending}, Details: true, Actions: true}
+	base := taskChecklistDemo{States: [4]status.StatusState{status.StatusDone, status.StatusRunning, status.StatusFailed, status.StatusPending}, Details: true, Actions: true}
 	narrow := base
 	narrow.Details, narrow.Actions = false, false
 	return taskChecklistFamily{Standard: base, Narrow: narrow}
 }
 
-func checklistOptions(d *taskChecklistDemo, language string, narrow bool) mila.TaskChecklistOptions {
-	o := mila.TaskChecklistOptions{Title: galleryText(language, "checklistTitle"), Description: galleryText(language, "checklistDescription"), ShowSummary: true, ReduceMotion: d.Reduced}
+func checklistOptions(d *taskChecklistDemo, language string, narrow bool) checklist.TaskChecklistOptions {
+	o := checklist.TaskChecklistOptions{Title: galleryText(language, "checklistTitle"), Description: galleryText(language, "checklistDescription"), ShowSummary: true, ReduceMotion: d.Reduced}
 	if narrow {
 		o.Title, o.Description = galleryText(language, "checklistNarrowTitle"), ""
 	}
 	for i, id := range []string{"copy", "layout", "feedback", "spacing"} {
-		item := mila.TaskChecklistItem{ID: id, Title: galleryText(language, "checklistTask"+id), State: d.States[i]}
+		item := checklist.TaskChecklistItem{ID: id, Title: galleryText(language, "checklistTask"+id), State: d.States[i]}
 		if narrow && id == "layout" {
 			item.Title = galleryText(language, "checklistLongTask")
 		}
@@ -67,11 +71,11 @@ func checklistDemoCode(d *taskChecklistDemo, language string, narrow bool) strin
 	})
 }
 
-func checklistCode(o mila.TaskChecklistOptions) string {
+func checklistCode(o checklist.TaskChecklistOptions) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "c.Key(taskGroupWindowKey)\nmila.TaskChecklist(c, mila.TaskChecklistOptions{\n    Title: %q, Description: %q,\n    ShowSummary: %t, ReduceMotion: %t,\n    Items: []mila.TaskChecklistItem{\n", o.Title, o.Description, o.ShowSummary, o.ReduceMotion)
+	fmt.Fprintf(&b, "c.Key(taskGroupWindowKey)\nchecklist.TaskChecklist(c, checklist.TaskChecklistOptions{\n    Title: %q, Description: %q,\n    ShowSummary: %t, ReduceMotion: %t,\n    Items: []checklist.TaskChecklistItem{\n", o.Title, o.Description, o.ShowSummary, o.ReduceMotion)
 	for _, item := range o.Items {
-		symbol := "mila.StatusUnknown"
+		symbol := "status.StatusUnknown"
 		for _, spec := range indicatorSpecs {
 			if spec.State == item.State {
 				symbol = spec.Symbol
@@ -99,37 +103,37 @@ func (s *State) taskChecklistSections() []documentSection {
 			o := checklistOptions(d, c.Locale(), narrow)
 			o.Action = func(id string) { d.LastID = id }
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, galleryText(c.Locale(), descriptionKey)).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, galleryText(c.Locale(), descriptionKey)).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			example := documentExampleOptions{ID: id, Label: title, Code: checklistDemoCode(d, c.Locale(), narrow), Preview: func() {
-				ui.Column(c).FillWidth().MaxWidth(limit).MinWidth(0).Children(func() { mila.TaskChecklist(c, o) })
+				ui.Column(c).FillWidth().MaxWidth(limit).MinWidth(0).Children(func() { checklist.TaskChecklist(c, o) })
 			}, Settings: func() {
 				controlLabel := func(control string) string {
 					return galleryText(c.Locale(), "checklistControl", map[string]any{"control": control, "example": title})
 				}
-				ui.Row(c).Wrap().Gap(mila.SpaceControl).Children(func() {
+				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
 					for _, control := range []struct {
 						Key   string
 						Value *bool
 					}{{"checklistShowDetails", &d.Details}, {"checklistShowActions", &d.Actions}, {"checklistReduced", &d.Reduced}} {
 						text := galleryText(c.Locale(), control.Key)
-						mila.Checkbox(c, control.Value, mila.CheckboxOptions{Label: text}).Label(controlLabel(text))
+						checkbox.Checkbox(c, control.Value, checkbox.CheckboxOptions{Label: text}).Label(controlLabel(text))
 					}
 				})
-				mila.ActionGroup(c).Children(func() {
+				button.ActionGroup(c).Children(func() {
 					for _, change := range []struct {
 						Key string
 						Do  func()
-					}{{"checklistMarkDone", func() { d.States[1] = mila.StatusDone }}, {"checklistMarkRunning", func() { d.States[1] = mila.StatusRunning }}, {"checklistReverse", func() { d.Reversed = !d.Reversed }}, {"checklistReset", func() { d.States = newTaskChecklists().Standard.States; d.LastID = "" }}} {
+					}{{"checklistMarkDone", func() { d.States[1] = status.StatusDone }}, {"checklistMarkRunning", func() { d.States[1] = status.StatusRunning }}, {"checklistReverse", func() { d.Reversed = !d.Reversed }}, {"checklistReset", func() { d.States = newTaskChecklists().Standard.States; d.LastID = "" }}} {
 						text := galleryText(c.Locale(), change.Key)
-						mila.Button(c, text, mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, ReduceMotion: true}}).Label(controlLabel(text)).OnClick(change.Do)
+						button.Button(c, text, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, ReduceMotion: true}}).Label(controlLabel(text)).OnClick(change.Do)
 					}
 				})
 			}}
 			for _, item := range o.Items {
 				if item.ID == d.LastID {
 					example.Feedback = func() {
-						ui.Text(c, galleryText(c.Locale(), "checklistFeedback", map[string]any{"task": item.Title})).FontSize(mila.FontBody).LineHeight(1.6)
+						ui.Text(c, galleryText(c.Locale(), "checklistFeedback", map[string]any{"task": item.Title})).FontSize(theme.FontBody).LineHeight(1.6)
 					}
 				}
 			}
@@ -137,19 +141,19 @@ func (s *State) taskChecklistSections() []documentSection {
 		}})
 	}
 	return append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "indicatorContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, galleryText(c.Locale(), "checklistContract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, galleryText(c.Locale(), "checklistContract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}})
 }
 
 func checklistCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 114, ID: "task-checklist", Name: galleryText("zh-Hans", "catalog_task_checklist_name"), ShortName: galleryText("zh-Hans", "catalog_task_checklist_name"), Purpose: galleryText("zh-Hans", "catalog_task_checklist_purpose"),
-		NavigationGroup: "场景组合", NavigationModule: "任务与计划", Category: "Mila 专用组合", Doc: "docs/task-checklist.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "场景组合", NavigationModule: "任务与计划", Category: "Mila 专用组合", Doc: "docs/components/task-checklist.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.taskChecklistSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.taskChecklistSections() {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

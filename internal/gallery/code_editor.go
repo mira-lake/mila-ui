@@ -9,7 +9,15 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/tabs"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var codeEditorIDs = []string{"code-editor-basic", "code-editor-readonly", "code-editor-wrap", "code-editor-gutter", "code-editor-find", "code-editor-cursors", "code-editor-folding", "code-editor-themes", "code-editor-documents", "code-editor-shared", "code-editor-save", "code-editor-large", "code-editor-services"}
@@ -21,7 +29,7 @@ type codeEditorDemo struct {
 	code                                exampleCodeCache[codeEditorCodeKey]
 	Handles                             [2]ui.Handle
 	Views                               [2]*editor.State
-	Document                            *mila.FileDocument
+	Document                            *codeeditor.FileDocument
 	Selected                            string
 	Language, Style, ColorMode, Outcome string
 	Pending                             *codeEditorPending
@@ -32,8 +40,8 @@ type codeEditorDemo struct {
 	dirty                               bool
 }
 type codeEditorPending struct {
-	Document *mila.FileDocument
-	Token    mila.FileSave
+	Document *codeeditor.FileDocument
+	Token    codeeditor.FileSave
 	Outcome  string
 }
 
@@ -97,9 +105,9 @@ func newCodeEditorDemo(index int) *codeEditorDemo {
 		d.Views[1].Buffer = d.Views[0].Buffer
 	}
 	if index == 10 {
-		ref := mila.FileRef{Server: "synthetic-host", Session: "demo-session", Window: "demo-window", Root: "/demo", Source: "memory", Path: "/demo/main.go"}
-		d.Document = mila.NewFileDocument(ref)
-		d.Document.ApplyRead(d.Document.BeginRead(), mila.FileSnapshot{Ref: ref, Version: "version-1", Text: strings.ReplaceAll(source, "\n", "\r\n"), Language: "go", Encoding: "UTF-8", Kind: "code", State: mila.FileComplete, Writable: true})
+		ref := filetree.FileRef{Server: "synthetic-host", Session: "demo-session", Window: "demo-window", Root: "/demo", Source: "memory", Path: "/demo/main.go"}
+		d.Document = codeeditor.NewFileDocument(ref)
+		d.Document.ApplyRead(d.Document.BeginRead(), codeeditor.FileSnapshot{Ref: ref, Version: "version-1", Text: strings.ReplaceAll(source, "\n", "\r\n"), Language: "go", Encoding: "UTF-8", Kind: "code", State: codeeditor.FileComplete, Writable: true})
 		d.Views[0] = &d.Document.Editor
 		d.Views[0].Label = "main.go"
 	}
@@ -144,21 +152,21 @@ func (d *codeEditorDemo) advance(c *ui.Context) {
 	pending := d.Pending
 	d.Pending = nil
 	d.SaveSerial++
-	reply := mila.FileSaveReply{State: mila.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+1), Detail: editorCopy(c.Locale(), "SavedSimulation")}
+	reply := codeeditor.FileSaveReply{State: status.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+1), Detail: editorCopy(c.Locale(), "SavedSimulation")}
 	switch pending.Outcome {
 	case "failed":
-		reply = mila.FileSaveReply{State: mila.SaveFailed, Detail: editorCopy(c.Locale(), "FailureSimulation")}
+		reply = codeeditor.FileSaveReply{State: status.SaveFailed, Detail: editorCopy(c.Locale(), "FailureSimulation")}
 	case "unknown":
-		reply = mila.FileSaveReply{State: mila.SaveUnknown, Detail: editorCopy(c.Locale(), "UnknownSimulation")}
+		reply = codeeditor.FileSaveReply{State: status.SaveUnknown, Detail: editorCopy(c.Locale(), "UnknownSimulation")}
 	}
 	pending.Document.ApplySave(pending.Token, reply)
 }
-func (d *codeEditorDemo) options(c *ui.Context, index int) mila.CodeEditorOptions {
-	mode := mila.CodeColorMode(d.ColorMode)
+func (d *codeEditorDemo) options(c *ui.Context, index int) codeeditor.CodeEditorOptions {
+	mode := codeblock.CodeColorMode(d.ColorMode)
 	if d.ColorMode == "auto" {
-		mode = mila.CodeColorAuto
+		mode = codeblock.CodeColorAuto
 	}
-	o := mila.CodeEditorOptions{Title: codeBlockFilename(d.Language), Label: codeBlockFilename(d.Language), Style: mila.CodeStyle(d.Style), ColorMode: mode, Height: 320, Controls: true, Copy: true}
+	o := codeeditor.CodeEditorOptions{Title: codeBlockFilename(d.Language), Label: codeBlockFilename(d.Language), Style: codeblock.CodeStyle(d.Style), ColorMode: mode, Height: 320, Controls: true, Copy: true}
 	if index == 7 {
 		o.Title, o.Label = "playground.go", "playground.go"
 	}
@@ -168,7 +176,7 @@ func (d *codeEditorDemo) options(c *ui.Context, index int) mila.CodeEditorOption
 		modified := d.modified()
 		o.Title, o.Label = "main.go", "main.go"
 		o.Modified = &modified
-		o.SaveDisabled = d.Document.Feedback == mila.Saving || d.Document.Feedback == mila.SaveUnknown || d.Document.Conflict != nil
+		o.SaveDisabled = d.Document.Feedback == status.Saving || d.Document.Feedback == status.SaveUnknown || d.Document.Conflict != nil
 		o.Save = func() { d.beginSave(now) }
 	}
 	return o
@@ -181,28 +189,28 @@ func renderCodeEditor(c *ui.Context, index int, d *codeEditorDemo) {
 	o := d.options(c, index)
 	switch index {
 	case 8:
-		items := []mila.TabItem{}
+		items := []tabs.TabItem{}
 		for i, id := range []string{"main", "config"} {
 			title := []string{"main.go", "config.json"}[i]
 			state := d.Views[i]
-			items = append(items, mila.TabItem{ID: id, Label: title, Content: func(c *ui.Context) {
+			items = append(items, tabs.TabItem{ID: id, Label: title, Content: func(c *ui.Context) {
 				local := o
 				local.Title, local.Label = title, title
-				mila.CodeEditor(c, state, local).Bind(&d.Handles[i])
+				codeeditor.CodeEditor(c, state, local).Bind(&d.Handles[i])
 			}})
 		}
-		mila.Tabs(c, &d.Selected, items, mila.TabsOptions{Label: editorCopy(c.Locale(), "Documents")})
+		tabs.Tabs(c, &d.Selected, items, tabs.TabsOptions{Label: editorCopy(c.Locale(), "Documents")})
 	case 9:
 		ui.Column(c).FillWidth().Gap(16).Children(func() {
 			for i, state := range d.Views {
 				local := o
 				local.Title, local.Label = fmt.Sprintf("shared-%d.go", i+1), fmt.Sprintf("shared-%d.go", i+1)
 				local.Height = 200
-				mila.CodeEditor(c.Key(i), state, local).Bind(&d.Handles[i])
+				codeeditor.CodeEditor(c.Key(i), state, local).Bind(&d.Handles[i])
 			}
 		})
 	default:
-		mila.CodeEditor(c, d.Views[0], o).Bind(&d.Handles[0])
+		codeeditor.CodeEditor(c, d.Views[0], o).Bind(&d.Handles[0])
 	}
 }
 
@@ -235,15 +243,15 @@ configView := editor.State{Buffer: editor.NewBuffer(configSource), SoftWrap: %t,
 mainView.Buffer.SetLanguage(editor.LanguageNamed("go"))
 configView.Buffer.SetLanguage(editor.LanguageNamed("json"))
 // In View:
-items := []mila.TabItem{
+items := []tabs.TabItem{
     {ID: "main", Label: "main.go", Content: func(c *ui.Context) {
-        mila.CodeEditor(c, &mainView, mila.CodeEditorOptions{Title: "main.go", Controls: true, Copy: true})
+        codeeditor.CodeEditor(c, &mainView, codeeditor.CodeEditorOptions{Title: "main.go", Controls: true, Copy: true})
     }},
     {ID: "config", Label: "config.json", Content: func(c *ui.Context) {
-        mila.CodeEditor(c, &configView, mila.CodeEditorOptions{Title: "config.json", Controls: true, Copy: true})
+        codeeditor.CodeEditor(c, &configView, codeeditor.CodeEditorOptions{Title: "config.json", Controls: true, Copy: true})
     }},
 }
-mila.Tabs(c, &selectedID, items, mila.TabsOptions{Label: "Documents"})`, d.Views[0].SoftWrap, d.Views[0].LineNumbers, d.Views[1].SoftWrap, d.Views[1].LineNumbers)
+tabs.Tabs(c, &selectedID, items, tabs.TabsOptions{Label: "Documents"})`, d.Views[0].SoftWrap, d.Views[0].LineNumbers, d.Views[1].SoftWrap, d.Views[1].LineNumbers)
 	}
 	if index == 9 {
 		native := func(i int) string {
@@ -259,21 +267,21 @@ buffer := editor.NewBuffer(source)
 buffer.SetLanguage(editor.LanguageNamed("go"))
 left, right := %s, %s
 // In View, with independent stable keys:
-mila.CodeEditor(c.Key("left"), &left, mila.CodeEditorOptions{Title: "shared-1.go", Controls: true, Copy: true, Height: 200})
-mila.CodeEditor(c.Key("right"), &right, mila.CodeEditorOptions{Title: "shared-2.go", Controls: true, Copy: true, Height: 200})`, native(0), native(1))
+codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.CodeEditorOptions{Title: "shared-1.go", Controls: true, Copy: true, Height: 200})
+codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.CodeEditorOptions{Title: "shared-2.go", Controls: true, Copy: true, Height: 200})`, native(0), native(1))
 	}
 
 	if index == 10 {
-		return `// doc is a retained mila.FileDocument with an authoritative host-read snapshot.
+		return `// doc is a retained codeeditor.FileDocument with an authoritative host-read snapshot.
 doc.Editor.ReadOnly = !doc.Editable()
 modified := doc.Dirty() // Cache by Buffer.Version + Disk.Version for repeated builds.
-mila.CodeEditor(c, &doc.Editor, mila.CodeEditorOptions{
+codeeditor.CodeEditor(c, &doc.Editor, codeeditor.CodeEditorOptions{
     Title: "main.go", Controls: true, Modified: &modified,
-    SaveDisabled: doc.Feedback == mila.Saving || doc.Feedback == mila.SaveUnknown || doc.Conflict != nil,
+    SaveDisabled: doc.Feedback == status.Saving || doc.Feedback == status.SaveUnknown || doc.Conflict != nil,
     Save: func() {
         frozen, ok := doc.BeginSave()
         if !ok { return }
-        hostSave(frozen, func(reply mila.FileSaveReply) {
+        hostSave(frozen, func(reply codeeditor.FileSaveReply) {
             // Dispatch back to the ORIGINAL window; never look up the selected file.
             originalWindow.Update(func() { doc.ApplySave(frozen, reply) })
         })
@@ -301,15 +309,15 @@ view := editor.State{
     KeepScrollbars: true, NoScrollPastEnd: true,
 %s}
 // In View; do not call Buffer.Set/Reset from the render path.
-mila.CodeEditor(c.Key("original-document"), &view, mila.CodeEditorOptions{
-    Title: %s, Style: mila.%s, ColorMode: mila.%s,
+codeeditor.CodeEditor(c.Key("original-document"), &view, codeeditor.CodeEditorOptions{
+    Title: %s, Style: %s, ColorMode: %s,
     Controls: true, Copy: true, Height: 320,
 })`, strconv.Quote(d.Language), view.ReadOnly, view.SoftWrap, numbers, extra, strconv.Quote(func() string {
 		if index == 7 {
 			return "playground.go"
 		}
 		return codeBlockFilename(d.Language)
-	}()), codeStyleConstant(mila.CodeStyle(d.Style)), codeColorConstant(mila.CodeColorMode(d.ColorMode)))
+	}()), codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.ColorMode)))
 	if index == 5 {
 		usage += "\n\n// In an explicit selection action:\nview.Select(15, 19)\nview.Run(editor.SelectAllMatches)"
 	}
@@ -336,59 +344,59 @@ func (s *State) codeEditorSections(index int) []documentSection {
 		o := documentExampleOptions{ID: "usage", Label: editorCopy(c.Locale(), "Usage"), Code: codeEditorUsage(index, d), Preview: func() { ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderCodeEditor(c, index, d) }) }, Settings: func() {
 			if index != 8 && index != 9 && index != 10 {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					mila.Checkbox(c, &state.SoftWrap, mila.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Wrap")})
-					mila.Checkbox(c, &state.ReadOnly, mila.CheckboxOptions{Label: editorCopy(c.Locale(), "ReadOnly")})
+					checkbox.Checkbox(c, &state.SoftWrap, checkbox.CheckboxOptions{Label: codeBlockCopy(c.Locale(), "Wrap")})
+					checkbox.Checkbox(c, &state.ReadOnly, checkbox.CheckboxOptions{Label: editorCopy(c.Locale(), "ReadOnly")})
 				})
 			}
 			if index == 5 {
-				mila.Button(c, editorCopy(c.Locale(), "SelectAllMatches"), mila.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() {
+				button.Button(c, editorCopy(c.Locale(), "SelectAllMatches"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() {
 					d.Handles[0].Focus(c)
 					state.Select(15, 19)
 					state.Run(editor.SelectAllMatches)
 				})
 			}
 			if index == 6 {
-				mila.Button(c, editorCopy(c.Locale(), "FoldGreet"), mila.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Fold(3) })
+				button.Button(c, editorCopy(c.Locale(), "FoldGreet"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Fold(3) })
 			}
 			if index == 7 {
-				languages := []mila.SelectOption{{ID: "go", Label: "Go"}, {ID: "typescript", Label: "TypeScript"}, {ID: "python", Label: "Python"}, {ID: "json", Label: "JSON"}, {ID: "yaml", Label: "YAML"}, {ID: "shell", Label: "Shell"}}
-				mila.Select(c, &d.Language, languages, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "Language")}).Width(220).AlignSelf(ui.Start)
-				mila.Select(c, &d.Style, codeBlockStyles, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220).AlignSelf(ui.Start)
-				modes := []mila.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-				mila.Select(c, &d.ColorMode, modes, mila.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220).AlignSelf(ui.Start)
+				languages := []picker.SelectOption{{ID: "go", Label: "Go"}, {ID: "typescript", Label: "TypeScript"}, {ID: "python", Label: "Python"}, {ID: "json", Label: "JSON"}, {ID: "yaml", Label: "YAML"}, {ID: "shell", Label: "Shell"}}
+				picker.Select(c, &d.Language, languages, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Language")}).Width(220).AlignSelf(ui.Start)
+				picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220).AlignSelf(ui.Start)
+				modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
+				picker.Select(c, &d.ColorMode, modes, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220).AlignSelf(ui.Start)
 			}
 			if index == 10 {
-				outcomes := []mila.SelectOption{{ID: "success", Label: editorCopy(c.Locale(), "Success")}, {ID: "failed", Label: editorCopy(c.Locale(), "Failed")}, {ID: "unknown", Label: editorCopy(c.Locale(), "Unknown")}}
-				mila.Select(c, &d.Outcome, outcomes, mila.SelectOptions{Label: editorCopy(c.Locale(), "Outcome")}).Width(220).AlignSelf(ui.Start)
+				outcomes := []picker.SelectOption{{ID: "success", Label: editorCopy(c.Locale(), "Success")}, {ID: "failed", Label: editorCopy(c.Locale(), "Failed")}, {ID: "unknown", Label: editorCopy(c.Locale(), "Unknown")}}
+				picker.Select(c, &d.Outcome, outcomes, picker.SelectOptions{Label: editorCopy(c.Locale(), "Outcome")}).Width(220).AlignSelf(ui.Start)
 				if token, ok := d.Document.PendingSave(); ok {
-					mila.Button(c, editorCopy(c.Locale(), "Reconcile"), mila.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() {
+					button.Button(c, editorCopy(c.Locale(), "Reconcile"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() {
 						d.SaveSerial++
-						d.Document.ApplySave(token, mila.FileSaveReply{State: mila.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+1), Detail: editorCopy(c.Locale(), "ReconciledSimulation")})
+						d.Document.ApplySave(token, codeeditor.FileSaveReply{State: status.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+1), Detail: editorCopy(c.Locale(), "ReconciledSimulation")})
 					})
 				}
 			}
 			if index == 11 {
-				mila.Button(c, codeBlockCopy(c.Locale(), "LastLine"), mila.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.GoTo(editor.Pos{Line: 9999}) })
+				button.Button(c, codeBlockCopy(c.Locale(), "LastLine"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.GoTo(editor.Pos{Line: 9999}) })
 			}
 			if index == 12 {
-				mila.Button(c, editorCopy(c.Locale(), "Completion"), mila.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Run(editor.ShowCompletions) })
+				button.Button(c, editorCopy(c.Locale(), "Completion"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(func() { d.Handles[0].Focus(c); state.Run(editor.ShowCompletions) })
 			}
 		}}
 		if index == 10 {
 			o.Feedback = func() {
-				mila.SaveFeedback(c, d.Document.Feedback, d.Document.Detail)
-				ui.Text(c, editorCopy(c.Locale(), "SaveSimulation")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				status.SaveFeedback(c, d.Document.Feedback, d.Document.Detail)
+				ui.Text(c, editorCopy(c.Locale(), "SaveSimulation")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: editorCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, editorCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, editorCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 func codeEditorCatalogEntry(index int) CatalogEntry {
 	id := codeEditorIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 327 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码编辑器", Category: "阅读与媒体", Doc: "docs/code-editor.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 327 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "代码编辑器", Category: "阅读与媒体", Doc: "docs/components/code-editor.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.codeEditorSections(index) {
 			section.Body(c, size.ContentWidth)
 		}

@@ -4,15 +4,20 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type inputExample struct {
 	Value, Second, Choice, Last, Sent         string
 	Disabled, ReadOnly, Invalid, Reveal, Busy bool
 	LastArgs                                  map[string]any
-	Code                                      *mila.CodeInputState
+	Code                                      *input.CodeInputState
 }
 type inputFamilyDemo struct {
 	Examples map[string]*inputExample
@@ -25,7 +30,7 @@ func inputExampleState(states *map[string]*inputExample, id string) *inputExampl
 		*states = map[string]*inputExample{}
 	}
 	if (*states)[id] == nil {
-		d := &inputExample{Choice: "浙江", Code: mila.NewCodeInput(6)}
+		d := &inputExample{Choice: "浙江", Code: input.NewCodeInput(6)}
 		switch strings.TrimPrefix(id, "input-") {
 		case "segments":
 			d.Value, d.Second = "0571", "26888888"
@@ -88,9 +93,9 @@ func inputSpecs(kind string, lang ...string) []inputSpec {
 	return nil
 }
 
-func inputOptions(id string, d *inputExample, lang ...string) mila.InputOptions {
+func inputOptions(id string, d *inputExample, lang ...string) input.InputOptions {
 	language := exampleLocale(lang)
-	o := mila.InputOptions{Label: galleryText(language, "inputOptions01"), Placeholder: galleryText(language, "inputOptions02"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}
+	o := input.InputOptions{Label: galleryText(language, "inputOptions01"), Placeholder: galleryText(language, "inputOptions02"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}
 	switch id {
 	case "plain":
 		o.Label, o.Placeholder = galleryText(language, "inputOptions03"), galleryText(language, "inputOptions04")
@@ -115,9 +120,9 @@ func inputOptions(id string, d *inputExample, lang ...string) mila.InputOptions 
 	case "password-disabled":
 		o.Label, o.Password, o.Disabled = galleryText(language, "inputOptions20"), true, true
 	case "filled":
-		o.Appearance = mila.InputFilled
+		o.Appearance = input.InputFilled
 	case "underlined":
-		o.Appearance = mila.InputUnderlined
+		o.Appearance = input.InputUnderlined
 	case "custom-edge":
 		o.Label = galleryText(language, "inputOptions21")
 	case "action-text":
@@ -142,7 +147,7 @@ func (s *State) inputSections(kind string) []documentSection {
 			}
 			d := inputExampleState(states, spec.ID)
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, spec.Description).FontSize(mila.FontBody).TextColor(mila.Colors(s.Dark).Secondary).LineHeight(1.6)
+				ui.Text(c, spec.Description).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
 			}
 			previewWidth := float32(420)
 			if kind == "textarea-fixed" || kind == "textarea-auto" {
@@ -152,30 +157,30 @@ func (s *State) inputSections(kind string) []documentSection {
 				ui.Column(c).Width(min(previewWidth, max(float32(0), width-48))).MinWidth(0).Gap(12).Children(func() { renderInputExample(c, spec.ID, d) })
 			}, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).Children(func() {
-					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections01")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections01")})
 					if kind != "input-number" {
-						mila.Checkbox(c, &d.ReadOnly, mila.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections02")})
+						checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections02")})
 					}
 					if kind == "input-loading" {
-						mila.Checkbox(c, &d.Busy, mila.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections03")})
+						checkbox.Checkbox(c, &d.Busy, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections03")})
 					} else if kind != "input-code" && kind != "input-number" {
-						mila.Checkbox(c, &d.Invalid, mila.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections04")})
+						checkbox.Checkbox(c, &d.Invalid, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "inputSections04")})
 					}
 				})
 			}}
 			if d.Last != "" {
 				o.Feedback = func() {
-					ui.Text(c, galleryText(c.Locale(), d.Last, d.LastArgs)).FontSize(mila.FontBody).LineHeight(1.6)
+					ui.Text(c, galleryText(c.Locale(), d.Last, d.LastArgs)).FontSize(theme.FontBody).LineHeight(1.6)
 				}
 			}
 			s.documentExample(c, o)
 		}})
 	}
 	sections = append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "inputSections05"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, inputContract(kind, c.Locale())).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, inputContract(kind, c.Locale())).FontSize(theme.FontBody).LineHeight(1.7)
 	}}, documentSection{ID: "api", Title: "API", Body: func(c *ui.Context, width float32) {
 		for _, line := range inputAPI(kind, c.Locale()) {
-			ui.Text(c, line).FontSize(mila.FontBody).LineHeight(1.7).Selectable()
+			ui.Text(c, line).FontSize(theme.FontBody).LineHeight(1.7).Selectable()
 		}
 	}})
 	return sections
@@ -185,39 +190,39 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 	o := inputOptions(id, d, c.Locale())
 	switch id {
 	case "textarea-fixed", "textarea-auto":
-		mila.TextArea(c, &d.Value, textAreaOptions(id, d, c.Locale()))
+		textarea.TextArea(c, &d.Value, textAreaOptions(id, d, c.Locale()))
 	case "label-help":
 		errorText := ""
 		if d.Invalid {
 			errorText = galleryText(c.Locale(), "renderInputExample01")
 		}
-		mila.SettingRow(c, mila.FieldOptions{Label: galleryText(c.Locale(), "renderInputExample02"), Help: galleryText(c.Locale(), "renderInputExample03"), Error: errorText, Stacked: true}, func() ui.Element { return mila.Input(c, &d.Value, o) })
+		input.SettingRow(c, input.FieldOptions{Label: galleryText(c.Locale(), "renderInputExample02"), Help: galleryText(c.Locale(), "renderInputExample03"), Error: errorText, Stacked: true}, func() ui.Element { return input.Input(c, &d.Value, o) })
 	case "tooltip":
-		mila.Input(c, &d.Value, o).Tooltip(galleryText(c.Locale(), "renderInputExample04"))
+		input.Input(c, &d.Value, o).Tooltip(galleryText(c.Locale(), "renderInputExample04"))
 	case "password", "password-disabled":
-		mila.PasswordInput(c, &d.Value, o)
+		input.PasswordInput(c, &d.Value, o)
 	case "password-outside":
 		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() { mila.Input(c, &d.Value, o) })
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() { input.Input(c, &d.Value, o) })
 			label := galleryText(c.Locale(), "renderInputExample05")
 			if d.Reveal {
 				label = galleryText(c.Locale(), "renderInputExample06")
 			}
-			mila.Button(c, label, mila.ButtonOptions{Style: mila.ButtonStyle{Disabled: d.Disabled}}).OnClick(func() { d.Reveal = !d.Reveal })
+			button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Disabled: d.Disabled}}).OnClick(func() { d.Reveal = !d.Reveal })
 		})
 	case "custom-edge":
-		edge := mila.Colors(c.Theme().Dark).Brand.Alpha(.6)
+		edge := theme.Colors(c.Theme().Dark).Brand.Alpha(.6)
 		o.BorderColor = &edge
-		mila.Input(c, &d.Value, o)
+		input.Input(c, &d.Value, o)
 	case "textarea":
-		mila.StyleInput(c, ui.TextArea(c, &d.Value)).Height(100).Label(galleryText(c.Locale(), "renderInputExample07")).Placeholder(galleryText(c.Locale(), "renderInputExample08")).Disabled(d.Disabled).ReadOnly(d.ReadOnly).Invalid(d.Invalid)
+		input.StyleInput(c, ui.TextArea(c, &d.Value)).Height(100).Label(galleryText(c.Locale(), "renderInputExample07")).Placeholder(galleryText(c.Locale(), "renderInputExample08")).Disabled(d.Disabled).ReadOnly(d.ReadOnly).Invalid(d.Invalid)
 	case "segments":
-		mila.InputGroup(c, galleryText(c.Locale(), "renderInputExample09"), []mila.InputSegment{
-			{ID: "area", Value: &d.Value, Width: 88, Options: mila.InputOptions{Label: galleryText(c.Locale(), "renderInputExample10"), Placeholder: galleryText(c.Locale(), "renderInputExample11"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
-			{ID: "phone", Value: &d.Second, Options: mila.InputOptions{Label: galleryText(c.Locale(), "renderInputExample12"), Placeholder: galleryText(c.Locale(), "renderInputExample13"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
+		input.InputGroup(c, galleryText(c.Locale(), "renderInputExample09"), []input.InputSegment{
+			{ID: "area", Value: &d.Value, Width: 88, Options: input.InputOptions{Label: galleryText(c.Locale(), "renderInputExample10"), Placeholder: galleryText(c.Locale(), "renderInputExample11"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
+			{ID: "phone", Value: &d.Second, Options: input.InputOptions{Label: galleryText(c.Locale(), "renderInputExample12"), Placeholder: galleryText(c.Locale(), "renderInputExample13"), Disabled: d.Disabled, ReadOnly: d.ReadOnly, Invalid: d.Invalid}},
 		})
 	case "select":
-		mila.SelectInput(c, &d.Choice, []string{"浙江", "江苏", "上海"}, &d.Value, mila.SelectInputOptions{Input: o, SelectLabel: galleryText(c.Locale(), "renderInputExample14")})
+		input.SelectInput(c, &d.Choice, []string{"浙江", "江苏", "上海"}, &d.Value, input.SelectInputOptions{Input: o, SelectLabel: galleryText(c.Locale(), "renderInputExample14")})
 	case "action-text", "action-prefix", "loading-icon", "loading-text":
 		action, icon, iconOnly, progress := galleryText(c.Locale(), "renderInputExample15"), (*ui.SVG)(nil), false, false
 		if id == "action-prefix" || id == "loading-icon" {
@@ -229,11 +234,11 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 		if id == "loading-icon" || id == "loading-text" {
 			progress = true
 		}
-		variant := mila.Primary
+		variant := button.Primary
 		if id == "action-prefix" {
-			variant = mila.Neutral
+			variant = button.Neutral
 		}
-		mila.ActionInput(c, &d.Value, mila.ActionInputOptions{Input: o, Action: action, Icon: icon, IconOnly: iconOnly, Progress: progress, Busy: d.Busy, Variant: variant, Submit: func(value string) {
+		input.ActionInput(c, &d.Value, input.ActionInputOptions{Input: o, Action: action, Icon: icon, IconOnly: iconOnly, Progress: progress, Busy: d.Busy, Variant: variant, Submit: func(value string) {
 			d.Sent = value
 			d.Last, d.LastArgs = "renderInputExample18", map[string]any{"action": action}
 			if progress {
@@ -245,9 +250,9 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 		if id == "code-uppercase" {
 			label = galleryText(c.Locale(), "renderInputExample21")
 		}
-		mila.CodeInput(c, d.Code, mila.CodeInputOptions{Label: label, Uppercase: id == "code-uppercase", Disabled: d.Disabled, ReadOnly: d.ReadOnly})
+		input.CodeInput(c, d.Code, input.CodeInputOptions{Label: label, Uppercase: id == "code-uppercase", Disabled: d.Disabled, ReadOnly: d.ReadOnly})
 		if d.Code.Complete() {
-			ui.Text(c, galleryText(c.Locale(), "renderInputExample22")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, galleryText(c.Locale(), "renderInputExample22")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}
 	case "number", "decimal":
 		lo, hi, step, label := "0", "10", "1", galleryText(c.Locale(), "renderInputExample23")
@@ -255,24 +260,24 @@ func renderInputExample(c *ui.Context, id string, d *inputExample) {
 			lo, hi, step, label = "0.00", "100.00", "0.05", galleryText(c.Locale(), "renderInputExample24")
 		}
 		ui.Column(c).Width(240).MaxWidthPercent(100).Children(func() {
-			mila.DecimalInput(c, &d.Value, mila.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step, Disabled: d.Disabled})
+			input.DecimalInput(c, &d.Value, input.DecimalInputOptions{Label: label, Min: lo, Max: hi, Step: step, Disabled: d.Disabled})
 		})
 	default:
-		mila.Input(c, &d.Value, o)
+		input.Input(c, &d.Value, o)
 	}
 }
 
 func inputCatalogEntry(index int, id, name, module, purpose string) CatalogEntry {
-	doc := "docs/inputs.md"
+	doc := "docs/components/input.md"
 	if id == "textarea-fixed" || id == "textarea-auto" {
-		doc = "docs/textarea.md"
+		doc = "docs/components/textarea.md"
 	}
 	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: purpose, NavigationGroup: "基础控件", NavigationModule: module, Category: "输入与选择", Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.inputSections(id) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

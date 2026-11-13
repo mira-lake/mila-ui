@@ -7,7 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
@@ -89,10 +90,10 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 				// This fixture checks quiescent observations. Running marks now
 				// legitimately breathe; their paint-only lifecycle is checked below.
 				d := &s.Sidebar.Forms[6]
-				var idle func([]mila.SessionItem)
-				idle = func(items []mila.SessionItem) {
+				var idle func([]sidebar.SessionItem)
+				idle = func(items []sidebar.SessionItem) {
 					for i := range items {
-						items[i].Tone = mila.SessionIdle
+						items[i].Tone = status.SessionIdle
 						idle(items[i].Children)
 					}
 				}
@@ -155,11 +156,11 @@ func TestCatalogVisibleLoadingPaintsWithoutRebuildAndStopsOffscreen(t *testing.T
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components?q=保持")
+	s.RestoreBrowserLocation("#components?q=加载")
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 800, 420)
 	loading, ok := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "buttonFamilyPreview10"))
-	if !ok || !loading.Busy || loading.Bounds.Y < 0 || loading.Bounds.Y > 900 {
+	if !ok || !loading.Busy || loading.Bounds.Y < 0 || loading.Bounds.Y > 420 {
 		t.Fatal("loading preview must actually be active and visible")
 	}
 	tt.Advance(time.Second)

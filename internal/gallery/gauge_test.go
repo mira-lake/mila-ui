@@ -44,7 +44,7 @@ func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
 						t.Fatalf("gauge outside viewport: %+v", a)
 					}
 					source := s.Gauges.Forms[i].source(i, "zh-Hans")
-					if !strings.Contains(source, "mila.Gauge(c,") || !strings.Contains(source, fmt.Sprintf("Value: %g", options.Value)) {
+					if !strings.Contains(source, "gauge.Gauge(c,") || !strings.Contains(source, fmt.Sprintf("Value: %g", options.Value)) {
 						t.Fatal("usage differs from reading")
 					}
 					if allocs := testing.AllocsPerRun(20, func() { s.Gauges.Forms[i].source(i, "zh-Hans") }); allocs != 0 {

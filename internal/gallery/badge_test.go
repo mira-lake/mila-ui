@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
 )
 
 func TestBadgeGalleryFormsBilingualBoundsAndCatalogRegistration(t *testing.T) {
@@ -91,7 +91,7 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 		t.Fatal("Badge-05 missing expected CLI/collaborator rows")
 	}
 	mustClick(t, tt, "Cycle CLI status")
-	if s.Badges.Forms[4].CLIState != mila.PresenceBusy {
+	if s.Badges.Forms[4].CLIState != badge.PresenceBusy {
 		t.Fatalf("CLIState = %v, want PresenceBusy", s.Badges.Forms[4].CLIState)
 	}
 
@@ -118,7 +118,7 @@ func TestBadgeCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 		d.ShowUnread = !d.ShowUnread
 		d.UnreadCount = 0
 		d.ShowZero = true
-		d.CLIState = mila.PresenceOffline
+		d.CLIState = badge.PresenceOffline
 		d.GatewayError = true
 		d.InboxUnread = 9
 		d.LastNav = "sidebar:sent"

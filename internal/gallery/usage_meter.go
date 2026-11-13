@@ -6,7 +6,10 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage"}
@@ -32,10 +35,10 @@ func (d *usageDemo) init() {
 	}
 }
 
-func usageOptions(index int, d *usageDemo, locale string) mila.UsageMeterOptions {
-	o := mila.UsageMeterOptions{Label: usageCopy(locale, "Storage"), Unit: "GB", Used: 12.4, Limit: 20}
+func usageOptions(index int, d *usageDemo, locale string) meter.UsageMeterOptions {
+	o := meter.UsageMeterOptions{Label: usageCopy(locale, "Storage"), Unit: "GB", Used: 12.4, Limit: 20}
 	if index == 1 || index == 2 || index == 4 {
-		o.Segments = []mila.UsageSegment{{ID: "docs", Label: usageCopy(locale, "Documents"), Value: 4.2}, {ID: "photos", Label: usageCopy(locale, "Photos"), Value: 6.1}, {ID: "backup", Label: usageCopy(locale, "Backups"), Value: 2.1}}
+		o.Segments = []meter.UsageSegment{{ID: "docs", Label: usageCopy(locale, "Documents"), Value: 4.2}, {ID: "photos", Label: usageCopy(locale, "Photos"), Value: 6.1}, {ID: "backup", Label: usageCopy(locale, "Backups"), Value: 2.1}}
 	}
 	if index == 2 {
 		o.Compact = true
@@ -76,7 +79,7 @@ func contextDemoColorSlot(id string) int {
 	}
 }
 
-func usageContext(d *usageDemo, locale string) mila.ContextSnapshot {
+func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 	values := []float64{43900, 15600, 14000, 3500, 400}
 	ids := []string{"tools", "instructions", "messages", "skills", "files"}
 	names := []string{"Tools", "System", "Messages", "Skills", "Files"}
@@ -86,26 +89,26 @@ func usageContext(d *usageDemo, locale string) mila.ContextSnapshot {
 	if d.Estimates {
 		values[2] -= 3500
 	}
-	categories := make([]mila.ContextCategory, 0, len(values))
+	categories := make([]meter.ContextCategory, 0, len(values))
 	for i, value := range values {
 		quality := ""
 		if d.Estimates {
 			quality = "≈"
 		}
-		categories = append(categories, mila.ContextCategory{ID: ids[i], Name: windowCopy(locale, names[i]), Value: mila.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: quality}, Color: mila.UsageColor(contextDemoColorSlot(ids[i]))})
+		categories = append(categories, meter.ContextCategory{ID: ids[i], Name: windowCopy(locale, names[i]), Value: meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: quality}, Color: meter.UsageColor(contextDemoColorSlot(ids[i]))})
 	}
 	used := 77400.0
 	if d.Added {
 		used += 40000
 	}
-	return mila.ContextSnapshot{Used: mila.ContextAmount{Known: !d.Unknown, Amount: used, Text: usageSampleNumber(used)}, Window: mila.ContextAmount{Known: true, Amount: 786400, Text: "786.4k"}, Remaining: mila.ContextAmount{Known: !d.Unknown, Amount: 786400 - used - 33000, Text: usageSampleNumber(786400 - used - 33000)}, Categories: categories, CategoriesComparable: true}
+	return meter.ContextSnapshot{Used: meter.ContextAmount{Known: !d.Unknown, Amount: used, Text: usageSampleNumber(used)}, Window: meter.ContextAmount{Known: true, Amount: 786400, Text: "786.4k"}, Remaining: meter.ContextAmount{Known: !d.Unknown, Amount: 786400 - used - 33000, Text: usageSampleNumber(786400 - used - 33000)}, Categories: categories, CategoriesComparable: true}
 }
 
-func usageContextOptions(d *usageDemo) mila.ContextUsageOptions {
-	buffer := mila.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
-	return mila.ContextUsageOptions{Expanded: &d.Expanded, Buffer: &buffer, FilesExpanded: &d.FilesOpen, Files: []mila.ContextUsageFile{
-		{ID: "agents", Name: "AGENTS.md", Value: mila.ContextAmount{Known: true, Amount: 240, Text: "240"}},
-		{ID: "memory", Name: "project-memory.md", Value: mila.ContextAmount{Known: true, Amount: 160, Text: "160"}},
+func usageContextOptions(d *usageDemo) meter.ContextUsageOptions {
+	buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
+	return meter.ContextUsageOptions{Expanded: &d.Expanded, Buffer: &buffer, FilesExpanded: &d.FilesOpen, Files: []meter.ContextUsageFile{
+		{ID: "agents", Name: "AGENTS.md", Value: meter.ContextAmount{Known: true, Amount: 240, Text: "240"}},
+		{ID: "memory", Name: "project-memory.md", Value: meter.ContextAmount{Known: true, Amount: 160, Text: "160"}},
 	}}
 }
 
@@ -127,9 +130,9 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 	}
 	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).AlignSelf(ui.Start).Children(func() {
 		if index == 6 {
-			mila.ContextUsagePanel(c, usageContext(d, c.Locale()), usageContextOptions(d))
+			meter.ContextUsagePanel(c, usageContext(d, c.Locale()), usageContextOptions(d))
 		} else {
-			mila.UsageMeter(c, usageOptions(index, d, c.Locale()))
+			meter.UsageMeter(c, usageOptions(index, d, c.Locale()))
 		}
 	})
 }
@@ -141,20 +144,20 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 			o := usageContextOptions(d)
 			var b strings.Builder
 			b.WriteString("// Keep model.Expanded=true and model.FilesOpen=false on the original object/window.\n")
-			fmt.Fprintf(&b, "buffer := mila.ContextAmount{Known: true, Amount: 33000, Text: \"33.0k\"}\nsnapshot := mila.ContextSnapshot{\n    Used: mila.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: mila.ContextAmount{Known: true, Amount: 786400, Text: \"786.4k\"},\n    Remaining: mila.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Detail: %q,\n    Categories: []mila.ContextCategory{\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text, v.Detail)
+			fmt.Fprintf(&b, "buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: \"33.0k\"}\nsnapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: 786400, Text: \"786.4k\"},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Detail: %q,\n    Categories: []meter.ContextCategory{\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text, v.Detail)
 			for _, cat := range v.Categories {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: mila.UsageColor(%d), Value: mila.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, contextDemoColorSlot(cat.ID), cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
+				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: meter.UsageColor(%d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, contextDemoColorSlot(cat.ID), cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
 			}
-			b.WriteString("    },\n}\nmila.ContextUsagePanel(c, snapshot, mila.ContextUsageOptions{\n    Expanded: &model.Expanded, Buffer: &buffer, FilesExpanded: &model.FilesOpen,\n    Files: []mila.ContextUsageFile{\n")
+			b.WriteString("    },\n}\nmeter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{\n    Expanded: &model.Expanded, Buffer: &buffer, FilesExpanded: &model.FilesOpen,\n    Files: []meter.ContextUsageFile{\n")
 			for _, file := range o.Files {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Value: mila.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", file.ID, file.Name, file.Value.Amount, file.Value.Text)
+				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", file.ID, file.Name, file.Value.Amount, file.Value.Text)
 			}
 			b.WriteString("    },\n})")
 			return b.String()
 		}
 		o := usageOptions(index, d, locale)
 		var b strings.Builder
-		fmt.Fprintf(&b, "mila.UsageMeter(c, mila.UsageMeterOptions{\n    Label: %q, Unit: %q, Used: %g, Limit: %g,\n", o.Label, o.Unit, o.Used, o.Limit)
+		fmt.Fprintf(&b, "meter.UsageMeter(c, meter.UsageMeterOptions{\n    Label: %q, Unit: %q, Used: %g, Limit: %g,\n", o.Label, o.Unit, o.Used, o.Limit)
 		if o.Compact {
 			b.WriteString("    Compact: true,\n")
 		}
@@ -162,7 +165,7 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 			b.WriteString("    Unknown: true,\n")
 		}
 		if len(o.Segments) > 0 {
-			b.WriteString("    Segments: []mila.UsageSegment{\n")
+			b.WriteString("    Segments: []meter.UsageSegment{\n")
 			for _, seg := range o.Segments {
 				fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %g},\n", seg.ID, seg.Label, seg.Value)
 			}
@@ -179,22 +182,22 @@ func (s *State) usageMeterSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: usageCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
-				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(mila.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
 				if index == 5 {
-					mila.Checkbox(c, &d.Known, mila.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
+					checkbox.Checkbox(c, &d.Known, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
 				} else {
-					mila.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Add"), mila.ButtonOptions{Style: mila.ButtonStyle{Variant: mila.Neutral, Size: mila.Small}}).AlignSelf(ui.Start)
+					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Add"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 					if index == 6 {
-						mila.Checkbox(c, &d.Estimates, mila.CheckboxOptions{Label: usageCopy(c.Locale(), "Estimates")})
-						mila.Checkbox(c, &d.Unknown, mila.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})
+						checkbox.Checkbox(c, &d.Estimates, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Estimates")})
+						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})
 					}
 				}
 			}})
 		}},
 		{ID: "contract", Title: usageCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, usageCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, usageCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
@@ -203,11 +206,11 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 	if index == 6 {
 		group, module = "场景组合", "上下文与用量"
 	}
-	return CatalogEntry{Index: 238 + index, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Doc: "docs/usage-meter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 238 + index, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Doc: "docs/components/usage-meter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.usageMeterSections(index) {
 			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 				section.Body(c, size.ContentWidth)
 			})
 		}

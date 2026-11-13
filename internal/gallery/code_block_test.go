@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCodeBlockGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
@@ -159,7 +159,7 @@ func TestCodeBlockGalleryLanguageSamples(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%t", language, dark), func(t *testing.T) {
 				d := newCodeBlockDemo(4)
 				d.Language = language
-				tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(mila.Theme(dark)); renderCodeBlock(c, 4, d) }, 620, 400)
+				tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); renderCodeBlock(c, 4, d) }, 620, 400)
 				if err := tt.Click("复制原文"); err != nil {
 					t.Fatal(err)
 				}

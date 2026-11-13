@@ -6,8 +6,13 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
-	"github.com/mira-lake/mila-ui/icons"
+
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/tabs"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var tabsIDs = []string{"tabs-basic", "tabs-icons", "tabs-accent", "tabs-closable", "tabs-scrollable", "tabs-controlled"}
@@ -74,32 +79,32 @@ func (d *tabsDemo) add() {
 	d.Pages = append(d.Pages, p)
 	d.Selected = p.ID
 }
-func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) mila.TabsOptions {
-	o := mila.TabsOptions{Label: tabsCopy(c.Locale(), "Navigation"), Disabled: d.Disabled}
+func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.TabsOptions {
+	o := tabs.TabsOptions{Label: tabsCopy(c.Locale(), "Navigation"), Disabled: d.Disabled}
 	if index == 2 {
-		o.Accent = mila.Colors(c.Theme().Dark).Brand
+		o.Accent = theme.Colors(c.Theme().Dark).Brand
 	}
 	if index == 3 {
-		o.Variant = mila.TabsCard
+		o.Variant = tabs.TabsCard
 		o.OnClose = d.close
 		o.OnAdd = d.add
 	}
 	return o
 }
 func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
-	items := make([]mila.TabItem, len(d.Pages))
+	items := make([]tabs.TabItem, len(d.Pages))
 	for i, p := range d.Pages {
 		label := tabsPageLabel(p, c.Locale())
-		items[i] = mila.TabItem{ID: p.ID, Label: label, Disabled: d.DisableLast && i == len(d.Pages)-1, Closable: index == 3, Content: func(c *ui.Context) {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(mila.SpaceControl).Children(func() {
+		items[i] = tabs.TabItem{ID: p.ID, Label: label, Disabled: d.DisableLast && i == len(d.Pages)-1, Closable: index == 3, Content: func(c *ui.Context) {
+			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 				bodyKey := "Body"
 				if preview {
 					bodyKey = "PreviewBody"
 				}
-				ui.Text(c, tabsCopy(c.Locale(), bodyKey, map[string]any{"label": tabsPageLabel(p, c.Locale())})).FontSize(mila.FontBody).TextColor(c.Theme().TextMuted)
+				ui.Text(c, tabsCopy(c.Locale(), bodyKey, map[string]any{"label": tabsPageLabel(p, c.Locale())})).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 				if !preview {
 					c.Key("draft")
-					mila.Input(c, &p.Draft, mila.InputOptions{Label: tabsCopy(c.Locale(), "Draft"), Placeholder: tabsCopy(c.Locale(), "DraftHint")}).FillWidth()
+					input.Input(c, &p.Draft, input.InputOptions{Label: tabsCopy(c.Locale(), "Draft"), Placeholder: tabsCopy(c.Locale(), "DraftHint")}).FillWidth()
 				}
 			})
 		}}
@@ -111,7 +116,7 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 		}
 	}
 	c.Key("tabs")
-	mila.Tabs(c, &d.Selected, items, tabsDemoOptions(c, index, d))
+	tabs.Tabs(c, &d.Selected, items, tabsDemoOptions(c, index, d))
 	if len(d.Pages) == 0 {
 		ui.Text(c, tabsCopy(c.Locale(), "Empty")).TextColor(c.Theme().TextMuted)
 	}
@@ -123,14 +128,14 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		if index == 4 {
 			b.WriteString("// Supply enough pages to overflow the strip; this example uses 20.\n")
 		}
-		b.WriteString("// Retain model.Pages (stable IDs, localized labels, drafts) and SelectedID with the window.\nitems := make([]mila.TabItem, len(model.Pages))\nfor i := range model.Pages {\n    page := &model.Pages[i]\n    items[i] = mila.TabItem{ID: page.ID, Label: page.Label,\n")
+		b.WriteString("// Retain model.Pages (stable IDs, localized labels, drafts) and SelectedID with the window.\nitems := make([]tabs.TabItem, len(model.Pages))\nfor i := range model.Pages {\n    page := &model.Pages[i]\n    items[i] = tabs.TabItem{ID: page.ID, Label: page.Label,\n")
 		if d.DisableLast {
 			b.WriteString("        Disabled: i == len(model.Pages)-1,\n")
 		}
 		if index == 3 {
 			b.WriteString("        Closable: true,\n")
 		}
-		fmt.Fprintf(&b, "        Content: func(c *ui.Context) {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            mila.Input(c, &page.Draft, mila.InputOptions{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
+		fmt.Fprintf(&b, "        Content: func(c *ui.Context) {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            input.Input(c, &page.Draft, input.InputOptions{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
 		if index == 1 {
 			b.WriteString("    items[i].Icon = []*ui.SVG{icons.House(), icons.ListChecks(), icons.FileText()}[i%3]\n")
 		}
@@ -138,14 +143,14 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 			fmt.Fprintf(&b, "    if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
 		}
 		b.WriteString("}\n")
-		fmt.Fprintf(&b, "options := mila.TabsOptions{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled)
+		fmt.Fprintf(&b, "options := tabs.TabsOptions{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled)
 		if index == 2 {
-			b.WriteString("options.Accent = mila.Colors(c.Theme().Dark).Brand\n")
+			b.WriteString("options.Accent = theme.Colors(c.Theme().Dark).Brand\n")
 		}
 		if index == 3 {
-			b.WriteString("options.Variant = mila.TabsCard\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
+			b.WriteString("options.Variant = tabs.TabsCard\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
 		}
-		b.WriteString("c.Key(\"tabs\")\nmila.Tabs(c, &model.SelectedID, items, options)")
+		b.WriteString("c.Key(\"tabs\")\ntabs.Tabs(c, &model.SelectedID, items, options)")
 		if index == 5 {
 			b.WriteString("\n// On the UI thread, host actions may update item.Attention without switching.\n// model.SelectedID = \"plan\" // Explicitly reveal the existing plan page.")
 		}
@@ -158,32 +163,32 @@ func (s *State) tabsSections(index int) []documentSection {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: tabsCopy(c.Locale(), "Usage"), Code: tabsCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).Children(func() { renderTabs(c, index, d, false) })
 		}, Settings: func() {
-			ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
+			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: tabsCopy(c.Locale(), "Disabled")})
-					mila.Checkbox(c, &d.DisableLast, mila.CheckboxOptions{Label: tabsCopy(c.Locale(), "DisableLast")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: tabsCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(c, &d.DisableLast, checkbox.CheckboxOptions{Label: tabsCopy(c.Locale(), "DisableLast")})
 				})
 				if index == 5 {
 					ui.Row(c).Wrap().Gap(8).Children(func() {
-						mila.Button(c, tabsCopy(c.Locale(), "MarkPlan"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Notice = true })
-						mila.Button(c, tabsCopy(c.Locale(), "OpenPlan"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Selected = "plan"; d.Notice = false })
-						mila.Button(c, tabsCopy(c.Locale(), "ClearNotice"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Notice = false })
+						button.Button(c, tabsCopy(c.Locale(), "MarkPlan"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Notice = true })
+						button.Button(c, tabsCopy(c.Locale(), "OpenPlan"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Selected = "plan"; d.Notice = false })
+						button.Button(c, tabsCopy(c.Locale(), "ClearNotice"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Notice = false })
 					})
 				}
 			})
 		}})
 	}}, {ID: "contract", Title: tabsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, tabsCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, tabsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 func tabsCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 168 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "标签页", Category: "导航与组织", Doc: "docs/tabs.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 168 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "标签页", Category: "导航与组织", Doc: "docs/components/tabs.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.tabsSections(index) {
 				c.Key(section.ID)
 				ui.Column(c).FillWidth().Gap(14).Children(func() {
-					ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 					section.Body(c, d.ContentWidth)
 				})
 			}

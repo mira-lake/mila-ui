@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
@@ -30,7 +30,7 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	mustClick(t, tt, sessionStatusCopy("zh-Hans", "State"))
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnter)
-	if s.SessionStatuses.Form.Tone != string(mila.SessionWaiting) {
+	if s.SessionStatuses.Form.Tone != string(status.SessionWaiting) {
 		t.Fatal("the native selector did not update the observed tone")
 	}
 	mustClick(t, tt, sessionStatusCopy("zh-Hans", "Reduced"))
@@ -47,14 +47,14 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/module/session-status")
 	tt.Frame()
-	if !s.SessionStatuses.Module.Unread || s.SessionStatuses.Module.Reduced || s.SessionStatuses.Module.Tone != string(mila.SessionRunning) {
+	if !s.SessionStatuses.Module.Unread || s.SessionStatuses.Module.Reduced || s.SessionStatuses.Module.Tone != string(status.SessionRunning) {
 		t.Fatal("the module inherited the retained detail's settings")
 	}
 	s.RestoreBrowserLocation("#components")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/SessionStatus-01")
 	tt.Frame()
-	if s.SessionStatuses.Form.Tone != string(mila.SessionWaiting) || !s.SessionStatuses.Form.Reduced || s.SessionStatuses.Form.Unread {
+	if s.SessionStatuses.Form.Tone != string(status.SessionWaiting) || !s.SessionStatuses.Form.Reduced || s.SessionStatuses.Form.Unread {
 		t.Fatal("navigation lost the detail's original settings")
 	}
 	s.RestoreBrowserLocation("#components/Button-01")

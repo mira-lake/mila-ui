@@ -11,7 +11,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func saveEditorImage(t *testing.T, tt *ui.Tester, name string) {
@@ -141,7 +143,7 @@ func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
 	d.Outcome = "failed"
 	tt.Click("保存编辑内容")
 	tt.Advance(time.Second)
-	if d.Document.Feedback != mila.SaveFailed || !d.Document.Dirty() {
+	if d.Document.Feedback != status.SaveFailed || !d.Document.Dirty() {
 		t.Fatal("failed save discarded current draft")
 	}
 	d.Outcome = "unknown"
@@ -157,7 +159,7 @@ func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
 	}
 	// Explicitly reconcile the frozen request; newer typing must remain.
 	tt.Type("later")
-	if !d.Document.ApplySave(token, mila.FileSaveReply{State: mila.Confirmed, Version: "reconciled"}) || !d.Document.Dirty() || d.Views[0].Buffer.String() == strings.ReplaceAll(token.Text, "\r\n", "\n") {
+	if !d.Document.ApplySave(token, codeeditor.FileSaveReply{State: status.Confirmed, Version: "reconciled"}) || !d.Document.Dirty() || d.Views[0].Buffer.String() == strings.ReplaceAll(token.Text, "\r\n", "\n") {
 		t.Fatal("original reconciliation overwrote newer current draft")
 	}
 	saveEditorImage(t, tt, "save-reconciled-newer-draft")
@@ -202,7 +204,7 @@ func TestCodeEditorUsageTracksSettingsAndCache(t *testing.T) {
 func TestCodeEditorNativePanelsAndModule(t *testing.T) {
 	d := newCodeEditorDemo(4)
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(mila.Theme(true))
+		c.SetTheme(theme.Theme(true))
 		renderCodeEditor(c, 4, d)
 	}, 300, 480)
 	if err := tt.Click("查找与替换"); err != nil {
@@ -245,7 +247,7 @@ func TestCodeEditorToolbarToggleNativeRenders(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			d := newCodeEditorDemo(4)
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(mila.Theme(dark))
+				c.SetTheme(theme.Theme(dark))
 				renderCodeEditor(c, 4, d)
 			}, width, 480)
 			for i, panel := range []struct{ button, field string }{

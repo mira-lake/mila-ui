@@ -59,9 +59,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 			t.Fatalf("invalid usage %s: %v", id, err)
 		}
 	}
-	if !catalogEntry(1).Legacy || catalogEntry(1).ID != "buttons-actions" {
-		t.Fatal("original numeric route was replaced")
-	}
+
 }
 
 func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {

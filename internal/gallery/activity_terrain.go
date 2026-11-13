@@ -7,7 +7,10 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/terrain"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var terrainIDs = []string{"terrain-week", "terrain-tokens", "terrain-top", "terrain-states"}
@@ -17,7 +20,7 @@ func terrainCopy(language, key string) string { return galleryText(language, "te
 
 type terrainFamily struct{ Forms [4]*terrainDemo }
 type terrainDemo struct {
-	Chart          mila.ActivityTerrainState
+	Chart          terrain.ActivityTerrainState
 	Metric, Status int
 	Reduced        bool
 	locale         string
@@ -42,7 +45,7 @@ func (d *terrainDemo) adopt(index int, language string) {
 	for day := range days {
 		days[day] = terrainCopy(language, fmt.Sprintf("Day%d", day))
 	}
-	hours := make([]mila.TerrainHour, 0, 168)
+	hours := make([]terrain.TerrainHour, 0, 168)
 	for day := 0; day < 7; day++ {
 		for hour := 0; hour < 24; hour++ {
 			if index == 3 && (day*24+hour)%11 == 0 {
@@ -66,7 +69,7 @@ func (d *terrainDemo) adopt(index int, language string) {
 			if d.Status == 3 {
 				value = 0
 			}
-			hours = append(hours, mila.TerrainHour{ID: fmt.Sprintf("2026-09-%02dT%02d", 14+day, hour), Day: day, Hour: hour, Value: value})
+			hours = append(hours, terrain.TerrainHour{ID: fmt.Sprintf("2026-09-%02dT%02d", 14+day, hour), Day: day, Hour: hour, Value: value})
 		}
 	}
 	if err := d.Chart.Replace(days, hours); err != nil {
@@ -90,12 +93,12 @@ func terrainQuantity(value float64) string {
 	return out.String()
 }
 
-func (d *terrainDemo) options(index int, c *ui.Context) mila.ActivityTerrainOptions {
+func (d *terrainDemo) options(index int, c *ui.Context) terrain.ActivityTerrainOptions {
 	unit := terrainCopy(c.Locale(), []string{"Sessions", "Deploys", "Errors"}[d.Metric])
 	if index == 1 {
 		unit = "tokens"
 	}
-	o := mila.ActivityTerrainOptions{Label: terrainCopy(c.Locale(), "ChartLabel"), Unit: unit, ShowSummary: index != 2, ReduceMotion: d.Reduced, FormatValue: terrainQuantity}
+	o := terrain.ActivityTerrainOptions{Label: terrainCopy(c.Locale(), "ChartLabel"), Unit: unit, ShowSummary: index != 2, ReduceMotion: d.Reduced, FormatValue: terrainQuantity}
 	if index == 0 {
 		o.LeadingControls = func(c *ui.Context) { d.metricChoices(c, index) }
 	}
@@ -112,11 +115,11 @@ func renderTerrain(c *ui.Context, index int, d *terrainDemo) {
 	if !d.initialized || d.locale != c.Locale() {
 		d.adopt(index, c.Locale())
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(mila.SpaceControl).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
 		ui.Text(c, terrainCopy(c.Locale(), "Heading")).FontSize(18).FontWeight(600).TextColor(c.Theme().Text)
-		ui.Text(c, terrainCopy(c.Locale(), "Period")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, terrainCopy(c.Locale(), "Period")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		c.Key("terrain")
-		mila.ActivityTerrain(c, &d.Chart, d.options(index, c))
+		terrain.ActivityTerrain(c, &d.Chart, d.options(index, c))
 	})
 }
 
@@ -139,7 +142,7 @@ func (d *terrainDemo) source(index int, language string) string {
 			status = fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status == 1, map[bool]string{true: terrainCopy(language, "Failed")}[d.Status == 2])
 		}
 		return fmt.Sprintf(`// Retain chart on the window model. Adopt host snapshots outside rendering.
-var chart mila.ActivityTerrainState
+var chart terrain.ActivityTerrainState
 days := [7]string{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"}
 // Each known hour supplies its original ID, Day (0–6), Hour (0–23) and Value.
 // Omitted coordinates remain unknown; explicit zero means no activity.
@@ -148,10 +151,10 @@ if err := chart.Replace(days, hours); err != nil {
 }
 %s
 // In the view; the host owns timezone aggregation and real data reads.
-mila.ActivityTerrain(c, &chart, mila.ActivityTerrainOptions{
+terrain.ActivityTerrain(c, &chart, terrain.ActivityTerrainOptions{
     Label: %q, Unit: %q, Color: %s,
     ShowSummary: %t, ReduceMotion: %t, FormatValue: formatQuantity,
-%s    OnSelect: func(hour mila.TerrainHour) { openHour(hour.ID) },
+%s    OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
 })`, extra, terrainCopy(language, "ChartLabel"), unit, color, index != 2, d.Reduced, status)
 	})
 }
@@ -160,30 +163,30 @@ func (s *State) terrainSections(index int) []documentSection {
 	d := s.Terrains.form(index)
 	return []documentSection{{ID: "usage", Title: terrainCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		o := documentExampleOptions{ID: terrainIDs[index], Label: terrainCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() { renderTerrain(c, index, d) }, Settings: func() {
-			ui.Row(c).Wrap().Gap(mila.SpaceControl).Children(func() {
-				mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: terrainCopy(c.Locale(), "ReduceMotion")})
+			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: terrainCopy(c.Locale(), "ReduceMotion")})
 				if index == 3 {
 					for status, key := range []string{"Loaded", "Loading", "Error", "Zero"} {
-						mila.Button(c, terrainCopy(c.Locale(), key), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet}}).OnClick(func() { d.Status = status; d.adopt(index, c.Locale()) })
+						button.Button(c, terrainCopy(c.Locale(), key), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status = status; d.adopt(index, c.Locale()) })
 					}
 				}
 			})
 		}}
 		if d.Chart.Selected != "" {
 			o.Feedback = func() {
-				ui.Text(c, terrainCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, terrainCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, o)
 	}}, {ID: "contract", Title: terrainCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, terrainCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		ui.Text(c, terrainCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 
 func terrainCatalogEntry(index int) CatalogEntry {
 	id := terrainIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Doc: "docs/activity-terrain.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Doc: "docs/components/activity-terrain.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.terrainSections(index) {
 			section.Body(c, size.ContentWidth)
 		}
@@ -196,7 +199,7 @@ func (d *terrainDemo) metricChoices(c *ui.Context, index int) {
 	seg.Track.Wrap().Gap(2).Padding(3).Radius(18).Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.4)).Label(terrainCopy(c.Locale(), "Metric")).OnChange(func() { d.adopt(index, c.Locale()) }).Children(func() {
 		for i, key := range []string{"Sessions", "Deploys", "Errors"} {
 			label := terrainCopy(c.Locale(), key)
-			item := seg.Segment(i).Padding(6, 12).Radius(15).Label(label).FontSize(mila.FontBody)
+			item := seg.Segment(i).Padding(6, 12).Radius(15).Label(label).FontSize(theme.FontBody)
 			if d.Metric == i {
 				item.Background(c.Theme().Background).TextColor(c.Theme().Text).FontWeight(500)
 			} else {

@@ -1,0 +1,347 @@
+package menu
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"time"
+)
+
+// MenuPlacement requests a side and alignment; native attachment still flips
+// and shifts the panel to keep it in the window. Start/End follow direction.
+type MenuPlacement uint8
+
+const (
+	MenuBelowStart MenuPlacement = iota
+	MenuBelowEnd
+	MenuAboveStart
+	MenuAboveEnd
+	MenuAfter
+	MenuBefore
+)
+
+// MenuHighlight customizes the highlighted row, for both pointer and keyboard.
+// Supply contrasting text/background colors from the host's semantic palette.
+type MenuHighlight struct{ Background, Text ui.Color }
+
+// MenuShortcut describes a real host binding. Hint is its caller-formatted visual
+// text. Modifiers/Key expose the same binding to native accessibility. The host
+// registers it in its original object/window scope; a hint registers no command.
+type MenuShortcut struct {
+	Hint      string
+	Modifiers ui.Modifiers
+	Key       ui.Key
+}
+
+// MenuEntry is one finite action, checkbox or submenu. IDs must be stable and
+// unique for distinct actions throughout this menu. Prefix is secondary command
+// notation. A nil
+// Checked makes an ordinary action; a nonnil value uses a native check item.
+// Children open a native submenu and do not invoke the parent action.
+type MenuEntry struct {
+	ID, Label, Prefix, Description string
+	Icon, TrailingIcon             *ui.SVG
+	IconBadge, Badge               *badge.BadgeOptions
+	Shortcut                       *MenuShortcut
+	Disabled, Danger, KeepOpen     bool
+	Checked                        *bool
+	Highlight                      *MenuHighlight
+	Children                       []MenuGroup
+}
+
+// MenuGroup separates actions with optional headings. IDs are stable among
+// sibling groups. Empty groups produce neither headings nor separators.
+type MenuGroup struct {
+	ID, Label string
+	Items     []MenuEntry
+}
+
+// MenuOptions configures one menu instance. The host owns open, data and actions.
+// Width defaults to 280 DIP, MaxHeight to 360; both respect the current window.
+// Hover adds delayed pointer entry/leave while retaining native click/keys.
+// Title/Detail optionally identify the original target, without selecting it.
+type MenuOptions struct {
+	Label, Title, Detail string
+	HeaderIcon           *ui.SVG
+	Trigger              buttonpkg.ButtonOptions
+	Placement            MenuPlacement
+	Width, MaxHeight     float32
+	Hover                bool
+	Appearance           *theme.Appearance
+	OnAction             func(string)
+}
+
+// DropdownMenu composes native MenuBase parts. It returns the actual menu
+// trigger for this build. Give each instance a stable key and retained open bool.
+// Opening, highlighting and hovering never invoke an action. Disabled actions
+// remain readable and are skipped by native keyboard/typeahead navigation.
+func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) ui.Element {
+	root := ui.Box(c).AlignSelf(ui.Start).MinWidth(0).Disabled(o.Trigger.Style.Disabled || o.Trigger.Style.Busy)
+	hover := ui.Local(root, "hover", func() menuHoverState { return menuHoverState{} })
+	over := root.Hovered()
+	hoverEnabled := o.Hover && !o.Trigger.Style.Disabled && !o.Trigger.Style.Busy && c.Preferences().Hover()
+	hover.before(c, open, hoverEnabled, over)
+	var trigger ui.Element
+	inside := false
+	root.Children(func() {
+		m := buttonpkg.MenuButton(c, open, o.Label, o.Trigger)
+		trigger = m.Trigger
+		inside = BuildPopup(c, m, groups, o, true)
+	})
+	hover.after(c, open, hoverEnabled, over || inside)
+	return trigger
+}
+
+// BuildPopup renders or updates menu elements.
+func BuildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool) bool {
+	return BuildPopupNavigation(c, m, groups, o, button, nil)
+}
+
+// BuildPopupNavigation renders or updates menu elements.
+// navigate only extends the root level; native submenus keep their own keys.
+func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool)) bool {
+	inside := false
+	m.Popup(func(panel ui.Element) {
+		_, commandPanelWidth := menuCommandLayout(c, groups)
+		requestedWidth := o.Width
+		if requestedWidth <= 0 {
+			requestedWidth = max(float32(280), commandPanelWidth)
+		}
+		width := menuPanelWidth(c, requestedWidth, menuHasChildren(groups))
+		styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
+		if button {
+			attachMenu(panel, m.Trigger, width, o.Placement)
+		}
+		panel.Label(o.Label)
+		inside = panel.Hovered()
+		menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
+		rootSubmenu := false
+		var build func([]MenuGroup, bool)
+		build = func(groups []MenuGroup, root bool) {
+			prefixWidth, _ := menuCommandLayout(c, groups)
+			shown := false
+			for _, group := range groups {
+				if len(group.Items) == 0 {
+					continue
+				}
+				c.Key(group.ID)
+				groupBox := ui.Column(c).FillWidth().MinWidth(0)
+				if group.Label != "" {
+					groupBox.Role(ui.RoleGroup).Label(group.Label)
+				}
+				groupBox.Children(func() {
+					if shown {
+						menuSeparator(c)
+					}
+					shown = true
+					if group.Label != "" {
+						ui.Text(c, group.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					}
+					for _, entry := range group.Items {
+						c.Key(entry.ID)
+						var item ui.Element
+						switch {
+						case len(entry.Children) > 0:
+							item = m.SubmenuItem()
+						case entry.Checked != nil:
+							item = m.CheckItem(*entry.Checked)
+						default:
+							item = m.Item()
+						}
+						disabled := entry.Disabled || (len(entry.Children) == 0 && entry.Checked == nil && o.OnAction == nil)
+						item.Disabled(disabled)
+						if entry.KeepOpen {
+							item.KeepOpen()
+						}
+						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, prefixWidth)
+						if len(entry.Children) > 0 {
+							if root && item.Highlighted() && !disabled {
+								rootSubmenu = true
+							}
+							m.Submenu(item, func(panel ui.Element) {
+								_, commandWidth := menuCommandLayout(c, entry.Children)
+								requested := o.Width
+								if requested <= 0 {
+									requested = max(float32(280), commandWidth)
+								}
+								width := menuPanelWidth(c, requested, true)
+								styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
+								// Equal edge anchors also permit native shifting when
+								// neither side of an offset parent has enough room.
+								panel.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(width)
+								inside = inside || panel.Hovered()
+								build(entry.Children, false)
+							})
+						} else {
+							item.OnClick(func() {
+								if disabled {
+									return
+								}
+								if entry.Checked != nil {
+									*entry.Checked = !*entry.Checked
+								}
+								if o.OnAction != nil {
+									o.OnAction(entry.ID)
+								}
+							})
+						}
+					}
+				})
+			}
+		}
+		build(groups, true)
+		if navigate != nil {
+			navigate(panel, rootSubmenu)
+		}
+	})
+	return inside
+}
+
+func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appearance *theme.Appearance) ui.Element {
+	w, h := c.Size()
+	if width <= 0 {
+		width = 280
+	}
+	if height <= 0 {
+		height = 360
+	}
+	return StyleMenuPanel(c, panel, appearance).AttachEdgeMargin(12).Width(min(width, max(float32(0), w-24))).MaxHeight(min(height, max(float32(0), h-24)))
+}
+
+// Keep adjacent native submenu levels narrow enough to fit together.
+func menuPanelWidth(c *ui.Context, width float32, nested bool) float32 {
+	if width <= 0 {
+		width = 280
+	}
+	if nested {
+		w, _ := c.Size()
+		width = min(width, max(float32(0), (w-48)/2))
+	}
+	w, _ := c.Size()
+	return min(width, max(float32(0), w-24))
+}
+func menuHasChildren(groups []MenuGroup) bool {
+	for _, g := range groups {
+		for _, e := range g.Items {
+			if len(e.Children) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Equal edge anchors plus the panel width place it beside the trigger, while
+// retaining native flip-and-shift on that axis. Opposite side anchors only flip
+// in this SDK and can overflow when neither side fits, especially after resize.
+func attachMenu(panel, trigger ui.Element, width float32, placement MenuPlacement) {
+	switch placement {
+	case MenuAfter:
+		panel.AttachTo(trigger, ui.AnchorEnd, ui.AnchorEnd).MarginStart(width)
+	case MenuBefore:
+		panel.AttachTo(trigger, ui.AnchorStart, ui.AnchorStart).MarginEnd(width)
+	default:
+		at, self := menuAnchors(placement)
+		panel.AttachTo(trigger, at, self)
+	}
+}
+
+func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
+	if title == "" && detail == "" {
+		return
+	}
+	ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+		}
+		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+			if title != "" {
+				ui.Text(c, title).FontSize(theme.FontCaption).FontWeight(600).SingleLine().MinWidth(0)
+			}
+			if detail != "" {
+				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
+			}
+		})
+	})
+	menuSeparator(c)
+}
+
+func menuSeparator(c *ui.Context) {
+	ui.Box(c).Height(1).Margin(4, 6).Background(c.Theme().Border).Role(ui.RoleSeparator)
+}
+
+func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {
+	switch p {
+	case MenuBelowEnd:
+		return ui.AnchorBottomEnd, ui.AnchorTopEnd
+	case MenuAboveStart:
+		return ui.AnchorTopStart, ui.AnchorBottomStart
+	case MenuAboveEnd:
+		return ui.AnchorTopEnd, ui.AnchorBottomEnd
+	case MenuAfter:
+		return ui.AnchorEnd, ui.AnchorStart
+	case MenuBefore:
+		return ui.AnchorStart, ui.AnchorEnd
+	default:
+		return ui.AnchorBottomStart, ui.AnchorTopStart
+	}
+}
+
+type menuHoverState struct {
+	over, session bool
+	enter, leave  time.Time
+}
+
+func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) {
+	if !enabled {
+		*s = menuHoverState{}
+		return
+	}
+	if over && !s.over && !*open {
+		s.enter = c.Now().Add(120 * time.Millisecond)
+	}
+	if !over || *open {
+		s.enter = time.Time{}
+	}
+	if !s.enter.IsZero() {
+		if !c.Now().Before(s.enter) {
+			*open = true
+			s.session = true
+			s.enter = time.Time{}
+		} else {
+			c.After(s.enter.Sub(c.Now()))
+		}
+	}
+	s.over = over
+	// Native menu keys still do their work; they take over from hover dismissal.
+	if *open {
+		for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyEnter, ui.KeySpace, ui.KeyTab, ui.KeyEscape} {
+			if c.KeyDown(key) {
+				s.session = false
+			}
+		}
+	}
+}
+func (s *menuHoverState) after(c *ui.Context, open *bool, enabled, inside bool) {
+	if !enabled || !*open {
+		s.session = false
+		s.leave = time.Time{}
+		return
+	}
+	if inside || !s.session {
+		s.leave = time.Time{}
+		return
+	}
+	if s.leave.IsZero() {
+		s.leave = c.Now().Add(200 * time.Millisecond)
+	}
+	if !c.Now().Before(s.leave) {
+		*open = false
+		s.session = false
+		s.leave = time.Time{}
+		c.After(0)
+	} else {
+		c.After(s.leave.Sub(c.Now()))
+	}
+}

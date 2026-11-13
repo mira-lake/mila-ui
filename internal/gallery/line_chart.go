@@ -9,7 +9,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	uichart "github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var lineChartIDs = []string{"line-basic", "line-smooth", "line-multiple", "line-step", "line-threshold", "line-live"}
@@ -28,8 +31,8 @@ type lineCodeKey struct {
 	Missing, Reduced, Disabled, Points bool
 }
 type lineChartDemo struct {
-	Empty                                      mila.LineChartState
-	Chart                                      mila.LineChartState
+	Empty                                      uichart.LineChartState
+	Chart                                      uichart.LineChartState
 	Missing, Reduced, Disabled, Points, Paused bool
 	Mode, Tick, Update                         int
 	nextTick                                   time.Time
@@ -45,12 +48,12 @@ func newLineChartFamily() lineChartFamily {
 	return f
 }
 
-func lineFixture(index, tick, update int, missing bool, language string) mila.LineChartSnapshot {
+func lineFixture(index, tick, update int, missing bool, language string) uichart.LineChartSnapshot {
 	n := 12
 	if index == 5 {
 		n = 36
 	}
-	snapshot := mila.LineChartSnapshot{Points: make([]mila.LineChartPoint, n)}
+	snapshot := uichart.LineChartSnapshot{Points: make([]uichart.LineChartPoint, n)}
 	count := 1
 	if index == 2 {
 		count = 3
@@ -62,10 +65,10 @@ func lineFixture(index, tick, update int, missing bool, language string) mila.Li
 			at += tick
 			label = fmt.Sprintf("%02d:%02d", at/60, at%60)
 		}
-		snapshot.Points[i] = mila.LineChartPoint{ID: fmt.Sprint(at), Label: label, X: float64(at)}
+		snapshot.Points[i] = uichart.LineChartPoint{ID: fmt.Sprint(at), Label: label, X: float64(at)}
 	}
 	for k := 0; k < count; k++ {
-		series := mila.LineChartSeries{ID: fmt.Sprintf("series-%d", k), Label: lineCopy(language, fmt.Sprintf("Series%d", k)), Values: make([]float64, n)}
+		series := uichart.LineChartSeries{ID: fmt.Sprintf("series-%d", k), Label: lineCopy(language, fmt.Sprintf("Series%d", k)), Values: make([]float64, n)}
 		for i := range n {
 			x := float64(i + tick)
 			v := 42 + 12*math.Sin(x*.55+float64(k)) + 7*math.Cos(x*.9) + float64(k)*16
@@ -103,10 +106,10 @@ func lineCurve(index int) chart.Curve {
 	}
 	return chart.CurveLinear
 }
-func (d *lineChartDemo) options(index int, language string) mila.LineChartOptions {
-	o := mila.LineChartOptions{Label: lineCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "Token/s", Height: 250, Curve: lineCurve(index), ShowPoints: d.Points, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
+func (d *lineChartDemo) options(index int, language string) uichart.LineChartOptions {
+	o := uichart.LineChartOptions{Label: lineCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "Token/s", Height: 250, Curve: lineCurve(index), ShowPoints: d.Points, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
 	if index == 4 {
-		o.Thresholds = []mila.LineChartThreshold{{Label: lineCopy(language, "Target"), Value: 55}}
+		o.Thresholds = []uichart.LineChartThreshold{{Label: lineCopy(language, "Target"), Value: 55}}
 	}
 	switch d.Mode {
 	case 1:
@@ -130,24 +133,24 @@ func renderLineChart(c *ui.Context, index int, d *lineChartDemo, compact bool) {
 	if d.Mode == 3 {
 		// Empty is a separate, retained demonstration state; it never erases
 		// the last accepted observation when loading or refresh fails.
-		mila.LineChart(c, &d.Empty, o)
+		uichart.LineChart(c, &d.Empty, o)
 	} else {
-		mila.LineChart(c, &d.Chart, o)
+		uichart.LineChart(c, &d.Chart, o)
 	}
 }
 func (d *lineChartDemo) source(index int, language string) string {
 	key := lineCodeKey{language, index, d.Mode, d.Missing, d.Reduced, d.Disabled, d.Points}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Initialize outside View; retain state on the original window model.\n// Replace accepts detached snapshots; NaN is a missing observation.\nsnapshot := mila.LineChartSnapshot{\n    Points: []mila.LineChartPoint{\n")
+		b.WriteString("// Initialize outside View; retain state on the original window model.\n// Replace accepts detached snapshots; NaN is a missing observation.\nsnapshot := chart.LineChartSnapshot{\n    Points: []chart.LineChartPoint{\n")
 		fixture := lineFixture(index, 0, 0, d.Missing, language)
 		if d.Mode == 3 {
-			fixture = mila.LineChartSnapshot{}
+			fixture = uichart.LineChartSnapshot{}
 		}
 		for _, p := range fixture.Points {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q, X: %g},\n", p.ID, p.Label, p.X)
 		}
-		b.WriteString("    },\n    Series: []mila.LineChartSeries{\n")
+		b.WriteString("    },\n    Series: []chart.LineChartSeries{\n")
 		for _, series := range fixture.Series {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", series.ID, series.Label)
 			for _, v := range series.Values {
@@ -159,12 +162,12 @@ func (d *lineChartDemo) source(index int, language string) string {
 			}
 			b.WriteString("}},\n")
 		}
-		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View: use c.Key before construction.\nc.Key(\"line-chart\")\nmila.LineChart(c, &model.Chart, mila.LineChartOptions{\n")
+		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View: use c.Key before construction.\nc.Key(\"line-chart\")\nchart.LineChart(c, &model.Chart, chart.LineChartOptions{\n")
 		curve := []string{"chart.CurveLinear", "chart.CurveMonotone", "chart.CurveMonotone", "chart.CurveStepAfter", "chart.CurveLinear", "chart.CurveMonotone"}[index]
 		o := d.options(index, language)
 		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", o.Label, o.Description, o.Unit, curve, o.ShowPoints, d.Disabled, d.Reduced, o.Loading, o.Error)
 		if index == 4 {
-			fmt.Fprintf(&b, "    Thresholds: []mila.LineChartThreshold{{Label: %q, Value: 55}},\n", lineCopy(language, "Target"))
+			fmt.Fprintf(&b, "    Thresholds: []chart.LineChartThreshold{{Label: %q, Value: 55}},\n", lineCopy(language, "Target"))
 		}
 		b.WriteString("})")
 		if index == 5 {
@@ -185,38 +188,38 @@ func (s *State) lineChartSections(index int) []documentSection {
 			}, Settings: func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(12).Children(func() {
-						mila.Checkbox(c, &d.Points, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Points")})
-						mila.Checkbox(c, &d.Missing, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
-						mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
-						mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Points, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Points")})
+						checkbox.Checkbox(c, &d.Missing, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
+						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
 					})
 					ui.Row(c).Wrap().Gap(8).Children(func() {
 						for mode := 0; mode < 4; mode++ {
 							c.Key(fmt.Sprintf("data-mode-%d", mode))
-							variant := mila.Quiet
+							variant := button.Quiet
 							if d.Mode == mode {
-								variant = mila.Neutral
+								variant = button.Neutral
 							}
-							mila.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.Mode = mode })
+							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: variant}}).OnClick(func() { d.Mode = mode })
 						}
 						c.Key("update-line")
-						mila.Button(c, lineCopy(c.Locale(), "Update"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Update++ })
+						button.Button(c, lineCopy(c.Locale(), "Update"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Update++ })
 						if index == 5 {
-							mila.Checkbox(c, &d.Paused, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Pause")})
+							checkbox.Checkbox(c, &d.Paused, checkbox.CheckboxOptions{Label: lineCopy(c.Locale(), "Pause")})
 							c.Key("reset-line")
-							mila.Button(c, lineCopy(c.Locale(), "Reset"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Tick = 0; d.nextTick = time.Time{} })
+							button.Button(c, lineCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Tick = 0; d.nextTick = time.Time{} })
 						}
 					})
 				})
 			}})
 		}},
 		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, lineCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, lineCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
 func lineChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 285 + index, ID: lineChartIDs[index], Name: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: lineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "折线图", Doc: "docs/line-chart.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 285 + index, ID: lineChartIDs[index], Name: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: lineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "折线图", Doc: "docs/components/line-chart.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.lineChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.lineChartSections(index) {
 				section.Body(c, size.ContentWidth)

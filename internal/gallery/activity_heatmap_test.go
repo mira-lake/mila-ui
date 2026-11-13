@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestActivityHeatmapGalleryRoutesAndBounds(t *testing.T) {
@@ -88,7 +88,7 @@ func TestActivityHeatmapStaticCatalogImages(t *testing.T) {
 			name := fmt.Sprintf("%s-%02d.png", mode, 378+index)
 			if export != "" {
 				d := &heatmapDemo{Year: 2025, Reduced: true}
-				theme := mila.Theme(dark)
+				theme := uitheme.Theme(dark)
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme)
 					ui.Column(c).Fill().Padding(16).Background(browserStageColor(dark)).Children(func() { renderHeatmap(c, index, d) })

@@ -4,15 +4,18 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const sessionStatusID = "session-status-standard"
 
-var sessionStatusTones = []mila.SessionTone{
-	mila.SessionRunning, mila.SessionWaiting, mila.SessionInterrupting,
-	mila.SessionAgents, mila.SessionUnread, mila.SessionIdle,
-	mila.SessionOffline, mila.SessionError, mila.SessionUnknown,
+var sessionStatusTones = []status.SessionTone{
+	status.SessionRunning, status.SessionWaiting, status.SessionInterrupting,
+	status.SessionAgents, status.SessionUnread, status.SessionIdle,
+	status.SessionOffline, status.SessionError, status.SessionUnknown,
 }
 
 type sessionStatusCodeKey struct {
@@ -31,31 +34,31 @@ func sessionStatusCopy(locale, key string) string { return galleryText(locale, "
 
 func (d *sessionStatusDemo) init() {
 	if !d.initialized {
-		d.Tone, d.Unread, d.initialized = string(mila.SessionRunning), true, true
+		d.Tone, d.Unread, d.initialized = string(status.SessionRunning), true, true
 	}
 }
 
 func renderSessionStatus(c *ui.Context, d *sessionStatusDemo) {
 	d.init()
-	tone := mila.SessionTone(d.Tone)
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(mila.SpaceControl).Children(func() {
-		mila.SessionProgramTag(c, "Codex", d.Unread || tone == mila.SessionUnread).Width(54).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(mila.SpaceMicro).Children(func() {
-			ui.Text(c, sessionStatusCopy(c.Locale(), "Sample")).FontSize(mila.FontBody).FontWeight(500)
+	tone := status.SessionTone(d.Tone)
+	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
+		status.SessionProgramTag(c, "Codex", d.Unread || tone == status.SessionUnread).Width(54).Shrink(0)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+			ui.Text(c, sessionStatusCopy(c.Locale(), "Sample")).FontSize(theme.FontBody).FontWeight(500)
 			captionTone := tone
-			if tone == mila.SessionIdle && d.Unread {
-				captionTone = mila.SessionUnread
+			if tone == status.SessionIdle && d.Unread {
+				captionTone = status.SessionUnread
 			}
-			ui.Text(c, mila.SessionStatusText(c, captionTone)).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, status.SessionStatusText(c, captionTone)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		})
-		mila.SessionStatusDot(c, mila.SessionStatusOptions{Tone: tone, Unread: d.Unread, ReduceMotion: d.Reduced})
+		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Unread: d.Unread, ReduceMotion: d.Reduced})
 	})
 }
 
 func sessionStatusSource(d *sessionStatusDemo) string {
 	d.init()
 	return d.code.get(sessionStatusCodeKey{d.Tone, d.Unread, d.Reduced}, func() string {
-		return fmt.Sprintf("mila.SessionProgramTag(c, \"Codex\", %t)\nmila.SessionStatusDot(c, mila.SessionStatusOptions{\n    Tone: mila.SessionTone(%q), Unread: %t, ReduceMotion: %t,\n})", d.Unread || d.Tone == string(mila.SessionUnread), d.Tone, d.Unread, d.Reduced)
+		return fmt.Sprintf("status.SessionProgramTag(c, \"Codex\", %t)\nstatus.SessionStatusDot(c, status.SessionStatusOptions{\n    Tone: status.SessionTone(%q), Unread: %t, ReduceMotion: %t,\n})", d.Unread || d.Tone == string(status.SessionUnread), d.Tone, d.Unread, d.Reduced)
 	})
 }
 
@@ -67,49 +70,49 @@ func (s *State) sessionStatusSections() []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: sessionStatusCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: sessionStatusID, Label: sessionStatusCopy(c.Locale(), "Example"), Code: sessionStatusSource(d), Preview: func() { renderSessionStatus(c, d) }, Settings: func() {
-				options := make([]mila.SelectOption, 0, len(sessionStatusTones))
+				options := make([]picker.SelectOption, 0, len(sessionStatusTones))
 				for _, tone := range sessionStatusTones {
-					options = append(options, mila.SelectOption{ID: string(tone), Label: mila.SessionStatusText(c, tone)})
+					options = append(options, picker.SelectOption{ID: string(tone), Label: status.SessionStatusText(c, tone)})
 				}
-				mila.Select(c, &d.Tone, options, mila.SelectOptions{Label: sessionStatusCopy(c.Locale(), "State"), OnChange: func() {
-					if d.Tone == string(mila.SessionUnread) {
+				picker.Select(c, &d.Tone, options, picker.SelectOptions{Label: sessionStatusCopy(c.Locale(), "State"), OnChange: func() {
+					if d.Tone == string(status.SessionUnread) {
 						d.Unread = true
 					}
 				}})
-				mila.Checkbox(c, &d.Unread, mila.CheckboxOptions{Label: sessionStatusCopy(c.Locale(), "Unread")}).OnClick(func() {
-					if !d.Unread && d.Tone == string(mila.SessionUnread) {
-						d.Tone = string(mila.SessionIdle)
+				checkbox.Checkbox(c, &d.Unread, checkbox.CheckboxOptions{Label: sessionStatusCopy(c.Locale(), "Unread")}).OnClick(func() {
+					if !d.Unread && d.Tone == string(status.SessionUnread) {
+						d.Tone = string(status.SessionIdle)
 					}
 				})
-				mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: sessionStatusCopy(c.Locale(), "Reduced")})
-				ui.Text(c, sessionStatusCopy(c.Locale(), "ReadRule")).FontSize(mila.FontCaption).TextColor(c.Theme().TextMuted)
+				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: sessionStatusCopy(c.Locale(), "Reduced")})
+				ui.Text(c, sessionStatusCopy(c.Locale(), "ReadRule")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}})
 		}},
 		{ID: "states", Title: sessionStatusCopy(s.locale, "States"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "session-status-legend", Label: sessionStatusCopy(c.Locale(), "States"), Code: "// Supply the observed tone; the marker does not infer execution.\nmila.SessionStatusDot(c, mila.SessionStatusOptions{Tone: observedTone})\nui.Text(c, mila.SessionStatusText(c, observedTone))", Preview: func() {
-				ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
+			s.documentExample(c, documentExampleOptions{ID: "session-status-legend", Label: sessionStatusCopy(c.Locale(), "States"), Code: "// Supply the observed tone; the marker does not infer execution.\nstatus.SessionStatusDot(c, status.SessionStatusOptions{Tone: observedTone})\nui.Text(c, status.SessionStatusText(c, observedTone))", Preview: func() {
+				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
 					for _, tone := range sessionStatusTones {
 						c.Key(tone)
-						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(mila.SpaceControl).Children(func() {
-							mila.SessionStatusDot(c, mila.SessionStatusOptions{Tone: tone, ReduceMotion: d.Reduced}).Margin(3, 0, 0, 0)
-							ui.Text(c, sessionStatusCopy(c.Locale(), string(tone))).FontSize(mila.FontBody).LineHeight(1.5).MinWidth(0).Grow(1)
+						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
+							status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, ReduceMotion: d.Reduced}).Margin(3, 0, 0, 0)
+							ui.Text(c, sessionStatusCopy(c.Locale(), string(tone))).FontSize(theme.FontBody).LineHeight(1.5).MinWidth(0).Grow(1)
 						})
 					}
 				})
 			}})
 		}},
 		{ID: "contract", Title: sessionStatusCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, sessionStatusCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+			ui.Text(c, sessionStatusCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
 
 func sessionStatusCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 251, ID: sessionStatusID, Name: sessionStatusCopy("zh-Hans", "Name"), ShortName: sessionStatusCopy("zh-Hans", "Name"), Purpose: sessionStatusCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "会话状态", Category: "反馈与状态", Doc: "docs/session-status.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 251, ID: sessionStatusID, Name: sessionStatusCopy("zh-Hans", "Name"), ShortName: sessionStatusCopy("zh-Hans", "Name"), Purpose: sessionStatusCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "会话状态", Category: "反馈与状态", Doc: "docs/components/session-status.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.sessionStatusSections() {
 			c.Key(section.ID)
-			ui.Column(c).FillWidth().Gap(mila.SpaceControl).Children(func() {
-				ui.Text(c, section.Title).FontSize(mila.FontSection).FontWeight(600)
+			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+				ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
 				section.Body(c, size.ContentWidth)
 			})
 		}

@@ -1,6 +1,8 @@
 package gallery
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+)
 
 // Keep only the current configuration's source, owned by the original demo.
 // Never retain the builder: it can capture a build-scoped Context. Interactive

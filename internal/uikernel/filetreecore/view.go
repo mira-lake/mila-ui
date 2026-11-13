@@ -1,0 +1,545 @@
+package filetreecore
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	inputpkg "github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// FileTreeOptions styles one retained Outline. Read/Open retain the original
+// API. Activate distinguishes preview (false) from Enter/double-click (true).
+// Without Action, structural commands are unavailable, including drag/move.
+type FileTreeOptions struct {
+	Read        func(FileTreeRead)
+	Open        func(FileRef)
+	Activate    func(FileTreeItem, bool)
+	Action      func(FileTreeActionRequest)
+	OnSelection func([]FileTreeItem)
+	CanMove     func([]FileTreeItem, FileTreeItem) bool
+	Label       string
+	Height      float32
+	Multiple    bool
+	Compact     bool
+	Search      bool
+	ReadOnly    bool
+	// Active is the document shown by the host, independently of selection.
+	Active          FileTreeItem
+	AutoReveal      bool
+	Refresh         func(FileRef)
+	Refreshing      bool
+	Density         FileTreeDensity
+	Sort            FileTreeSort
+	HideGuides      bool
+	MonochromeIcons bool
+	HideIgnored     bool
+	HideDotFiles    bool
+}
+
+type fileTreeDrag struct {
+	Owner *FileTreeState
+	Ref   FileRef
+	Items []FileTreeItem
+}
+
+func fileTreeText(c *ui.Context, key string) string {
+	return i18n.Text(c, "fileTree"+key, nil)
+}
+
+// FileTree composes a virtualized native Outline and original-object actions.
+// Retain State and use Replace/Apply/Invalidate when host snapshots change.
+func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
+	m0 := s.Model()
+	if m0.sort != o.Sort || m0.hideIgnored != o.HideIgnored || m0.hideDotFiles != o.HideDotFiles {
+		m0.sort, m0.hideIgnored, m0.hideDotFiles = o.Sort, o.HideIgnored, o.HideDotFiles
+		m0.projectionDirty = true
+	}
+	m := s.Prepare(o.Compact)
+	if o.AutoReveal && (!m.autoReveal || o.Active != m.lastActive) {
+		m.followPending = o.Active
+	}
+	if !o.AutoReveal {
+		m.followPending = FileTreeItem{}
+	}
+	m.autoReveal, m.lastActive = o.AutoReveal, o.Active
+	if target := m.followPending; target != (FileTreeItem{}) && m.revealable(target) {
+		if _, visible := m.aliases[target]; m.query != "" && visible {
+			s.Selected, m.reveal = target.ID, target
+		} else {
+			s.Reveal(target)
+			m = s.Prepare(o.Compact)
+		}
+		m.followPending = FileTreeItem{}
+	}
+	m.activeDir = m.directory(o.Active)
+	height := o.Height
+	if height <= 0 {
+		height = 340
+	}
+	label := o.Label
+	if label == "" {
+		label = fileTreeText(c, "Label")
+	}
+	t := c.Theme()
+	refreshRef := s.fileRefreshRef()
+	readOnlyLabel, modifiedLabel, linkLabel, changedLabel := fileTreeText(c, "ReadOnly"), fileTreeText(c, "Modified"), fileTreeText(c, "Link"), fileTreeText(c, "ContainsChanges")
+	ignoredLabel := fileTreeText(c, "Ignored")
+	// Keep the rename editor under its native keyed Outline row even when
+	// filtering/collapse/removal hides the original object. Reparenting the
+	// input into a separate dock would discard its native selection and undo.
+	docked := m.Edit != (FileTreeItem{}) && m.editAction == FileTreeRename && !m.inlineEdit()
+	roots := m.Roots
+	if docked {
+		roots = append([]FileTreeItem{m.Edit}, roots...)
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Border(1, t.Border).Radius(8).Clip().Gap(0)
+	if m.Edit != (FileTreeItem{}) && m.pending == nil {
+		root.OnShortcut(0, ui.KeyEscape, s.CancelEdit)
+	}
+	root.Children(func() {
+		s.fileTreeHeader(c, label, o)
+		if o.Search {
+			ui.Column(c).FillWidth().Padding(0, 10, 8).Children(func() {
+				inputpkg.StyleInput(c, ui.SearchField(c, &s.Query)).Label(fileTreeText(c, "Search")).Placeholder(fileTreeText(c, "Search")).FillWidth()
+			})
+		}
+		if m.Edit != (FileTreeItem{}) && m.editAction != FileTreeRename {
+			ui.Column(c).FillWidth().Padding(4, 10, 8).Gap(4).Children(func() {
+				ui.Text(c, m.Edit.Ref.Path).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+				if m.index[m.Edit] == nil {
+					ui.Text(c, fileTreeText(c, "Missing")).FontSize(theme.FontCaption).TextColor(t.Danger)
+				}
+				s.fileNameEditor(c, o)
+			})
+		}
+		m.Outline.List.Selected = &m.cursor
+		m.Outline.List.Selection = nil
+		if o.Multiple {
+			m.Outline.List.Selection = &m.Chosen
+		}
+		m.Outline.List.MenuKeepsSelection = true
+		m.Outline.List.Label = func(i int) string {
+			key := m.Outline.Item(i)
+			if docked && key == m.Edit {
+				return m.Edit.Ref.Path
+			}
+			n := m.index[key]
+			parts := []string{m.Rows[key].Label}
+			if n.Ignored {
+				parts = append(parts, ignoredLabel)
+			}
+			if n.StatusLabel != "" {
+				parts = append(parts, n.StatusLabel)
+			} else if n.Status != "" {
+				parts = append(parts, n.Status)
+			}
+			if n.ReadOnly {
+				parts = append(parts, readOnlyLabel)
+			}
+			if n.Modified {
+				parts = append(parts, modifiedLabel)
+			}
+			if n.LinkTarget != "" {
+				parts = append(parts, linkLabel+": "+n.LinkTarget)
+			}
+			if n.ContainsChanges {
+				parts = append(parts, changedLabel)
+			}
+			return strings.Join(parts, " · ")
+		}
+		m.Outline.List.DragRows = nil
+		if o.Action != nil && !o.ReadOnly {
+			m.Outline.List.DragRows = func(rows []int) any {
+				var items []FileTreeItem
+				for _, i := range rows {
+					items = append(items, m.Outline.Item(i))
+				}
+				return fileTreeDrag{Owner: s, Ref: s.Ref, Items: m.TopItems(items)}
+			}
+		}
+		m.Outline.Prefix = func(r ui.OutlineRow) {
+			ui.Box(c).Width(6 + fileTreeIndent*float32(r.Depth)).Shrink(0)
+			r.Arrow().Size(fileTreeArrow, fileTreeRowHeight(o.Density)).Shrink(0).Children(func() {
+				if r.Branch {
+					glyph := icons.ChevronRight()
+					if r.Open {
+						glyph = icons.ChevronDown()
+					}
+					ui.Icon(c, glyph).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
+				}
+			}).Center()
+		}
+		// Retain native row selection and focus, with a quiet selection fill
+		// that leaves language glyphs and status colors readable.
+		quiet := *t
+		quiet.Accent, quiet.AccentText = t.Surface.Mix(t.Accent, .14), t.Text
+		quiet.InactiveAccent = t.SurfaceHover
+		c.SetTheme(&quiet)
+		out := ui.Outline(c.Key("outline"), &m.Outline, roots, func(key FileTreeItem) []FileTreeItem {
+			if docked && key == m.Edit {
+				return nil
+			}
+			return m.Rows[key].children
+		}, func(key FileTreeItem) { s.fileRow(c, key, o, t, docked && key == m.Edit) }).Grow(1).MinHeight(0).FillWidth().Label(label)
+		c.SetTheme(t)
+		out.OnChange(func() {
+			key := m.Current()
+			if m.index[key] == nil {
+				return
+			}
+			s.Selected, m.selected = key.ID, key.ID
+			if !o.Multiple {
+				m.Chosen.Clear()
+				m.Chosen.Add(key)
+			}
+			if o.OnSelection != nil {
+				o.OnSelection(s.Selection())
+			}
+			s.fileActivate(key, false, o)
+		}).OnSubmit(func() { s.fileActivate(m.Current(), true, o) })
+		out.OnShortcut(0, ui.KeyF2, func() {
+			if !o.ReadOnly && o.Action != nil {
+				s.Edit(m.Current(), FileTreeRename)
+			}
+		})
+		out.OnShortcut(ui.Shift, ui.KeyF10, func() { m.menu, m.menuOpen = m.Current(), true })
+		out.OnShortcut(0, ui.KeyF5, func() {
+			if o.Refresh != nil && !o.Refreshing {
+				o.Refresh(refreshRef)
+			}
+		})
+		if m.restore != (FileTreeItem{}) {
+			for i := range m.Outline.Rows() {
+				if m.Outline.Item(i) == m.restore {
+					if m.cursor != i {
+						m.cursor = i
+						c.Invalidate()
+					}
+					break
+				}
+			}
+			m.restore = FileTreeItem{}
+		}
+		if s.Selected != m.selected || m.reveal != (FileTreeItem{}) {
+			if s.Selected == "" && m.reveal == (FileTreeItem{}) {
+				m.cursor = -1
+				m.Chosen.Clear()
+			}
+			for i := range m.Outline.Rows() {
+				key := m.Outline.Item(i)
+				if docked && key == m.Edit {
+					continue
+				}
+				if (m.reveal != (FileTreeItem{}) && key == m.aliases[m.reveal]) || (m.reveal == (FileTreeItem{}) && key.ID == s.Selected) {
+					m.cursor = i
+					m.Chosen.Clear()
+					m.Chosen.Add(key)
+					s.Selected = key.ID
+					m.Outline.List.ScrollIntoView(i)
+					c.Invalidate()
+					break
+				}
+			}
+			m.selected, m.reveal = s.Selected, FileTreeItem{}
+		}
+		var reads []FileTreeRead
+		if m.query == "" {
+			for i := range m.Outline.Rows() {
+				key := m.Outline.Item(i)
+				if docked && key == m.Edit {
+					continue
+				}
+				row := m.Rows[key]
+				n := m.index[key]
+				open := m.Outline.Open.Has(key)
+				wasOpen := m.index[row.chain[0]].Expanded
+				for _, member := range row.chain {
+					m.index[member].Expanded = open
+				}
+				if open && !wasOpen && n.Directory && (!n.Loaded || n.Partial) && !n.Loading && o.Read != nil {
+					reads = append(reads, s.Begin(n))
+				}
+			}
+		}
+		for _, read := range reads {
+			o.Read(read)
+		}
+		if len(m.Roots) == 0 {
+			ui.Text(c, fileTreeText(c, "Empty")).FontSize(theme.FontCaption).TextColor(t.TextMuted).Padding(10, 12)
+		}
+		if m.errorText != "" || m.pending != nil {
+			message := m.errorText
+			color := t.Danger
+			if m.pending != nil {
+				message, color = fileTreeText(c, "Pending"), t.TextMuted
+			}
+			ui.Text(c, message).FontSize(theme.FontCaption).TextColor(color).Padding(6, 12).FillWidth()
+		}
+	})
+	return root
+}
+
+func (m *fileTreeModel) Current() FileTreeItem {
+	if m.cursor >= 0 && m.cursor < m.Outline.Rows() {
+		return m.Outline.Item(m.cursor)
+	}
+	return FileTreeItem{}
+}
+
+func (s *FileTreeState) fileName(key FileTreeItem) string {
+	if n := s.Model().index[key]; n != nil {
+		return n.Name
+	}
+	return ""
+}
+
+func (s *FileTreeState) fileActivate(key FileTreeItem, permanent bool, o FileTreeOptions) {
+	n := s.Model().index[key]
+	if n == nil || n.Directory {
+		return
+	}
+	if o.Activate != nil {
+		o.Activate(key, permanent)
+	} else if o.Open != nil {
+		o.Open(key.Ref)
+	}
+}
+
+func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptions, t *ui.Theme, docked bool) {
+	m := s.Model()
+	n, row := m.index[key], m.Rows[key]
+	missing := n == nil
+	if missing {
+		n = &FileNode{Name: filepath.Base(key.Ref.Path), Path: key.Ref.Path}
+	}
+	if docked {
+		row.depth = 0
+	}
+	content := ui.Row(c).Grow(1).MinWidth(0).MinHeight(fileTreeRowHeight(o.Density)).Padding(0, fileTreeEdge, 0, 2).Gap(6).AlignItems(ui.Center).Tooltip(n.Path)
+	if n.Ignored {
+		content.Tooltip(n.Path + "\n" + fileTreeText(c, "Ignored"))
+	}
+	if !o.HideGuides {
+		m.drawGuides(content, row, t)
+	}
+	if m.Current() == key && m.Outline.List.Focused(c) && c.WindowActive() {
+		fileTreeRowRing(content, row.depth, t.Focus)
+	}
+	content.Children(func() {
+		fileTreeDrawGlyph(c, FileTreeNodeGlyph(n, m.Outline.Open.Has(key), o.MonochromeIcons, t))
+		if m.Edit == key && m.editAction == FileTreeRename {
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				s.fileNameEditor(c, o)
+				if docked {
+					ui.Text(c, key.Ref.Path).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").FillWidth()
+					if missing {
+						ui.Text(c, fileTreeText(c, "Missing")).FontSize(theme.FontCaption).TextColor(t.Danger)
+					}
+				}
+			})
+		} else {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				color := t.Text
+				if n.Ignored {
+					color = t.TextMuted
+				} else if n.Status != "" && n.StatusTone != FileTreeStatusNormal {
+					color = fileTreeTone(t, n.StatusTone)
+				}
+				weight := 400
+				if n.Directory || key == o.Active {
+					weight = 500
+				}
+				ui.RichText(c, FileTreeSpans(row.Label, m.query, t.Selection.Alpha(.4))...).FontSize(theme.FontBody).FontWeight(weight).TextColor(color).SingleLine().Ellipsis("…").FillWidth()
+				if m.query != "" && !n.Directory {
+					ui.RichText(c, FileTreeSpans(filepath.Dir(n.Path), m.query, t.Selection.Alpha(.4))...).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").FillWidth()
+				}
+				if n.Error != "" {
+					ui.Text(c, n.Error).FontSize(theme.FontCaption).TextColor(t.Danger).FillWidth()
+				}
+			})
+		}
+		s.fileTreeAccessories(c, n, o, t)
+	})
+	if docked {
+		return
+	}
+	var menuOpen = ui.Local(content, "menu", func() *bool { return new(bool) })
+	if **menuOpen {
+		fileTreeRowRing(content, row.depth, t.Focus)
+	}
+	services := c.Services()
+	menu.ContextMenu(c, content, *menuOpen, s.fileMenu(c, key, o), menu.ContextMenuOptions{
+		Title: n.Name, Label: fileTreeText(c, "Actions"), OnAction: func(action string) { s.fileAction(services, key, action, o) },
+	})
+	if o.Action != nil && !o.ReadOnly && n.Directory {
+		valid := func(d fileTreeDrag) bool {
+			return d.Owner == s && d.Ref == s.Ref && s.CanMove(d.Items, key) && (o.CanMove == nil || o.CanMove(d.Items, key))
+		}
+		if drag, over := ui.DragOver[fileTreeDrag](content); over {
+			color := t.Danger
+			if valid(drag) {
+				color = t.Accent
+				if !m.Outline.Open.Has(key) {
+					if m.hover != key {
+						m.hover, m.hoverDue = key, c.Now().Add(600*time.Millisecond)
+					}
+					if c.Now().Before(m.hoverDue) {
+						c.After(m.hoverDue.Sub(c.Now()))
+					} else {
+						m.Outline.Open.Add(key)
+						n.Expanded = true
+						m.hover = FileTreeItem{}
+						if (!n.Loaded || n.Partial) && !n.Loading && o.Read != nil {
+							o.Read(s.Begin(n))
+						}
+						c.Invalidate()
+					}
+				}
+			} else {
+				content.Cursor(ui.CursorNotAllowed)
+				if m.hover == key {
+					m.hover = FileTreeItem{}
+				}
+			}
+			fileTreeRowRing(content, row.depth, color)
+		} else if m.hover == key {
+			m.hover = FileTreeItem{}
+		}
+		if drag, dropped := ui.Drop[fileTreeDrag](content); dropped && valid(drag) {
+			if q, ok := s.Request(FileTreeMove, key, drag.Items, ""); ok {
+				o.Action(q)
+			}
+		}
+	}
+}
+
+func (s *FileTreeState) fileTreeAccessories(c *ui.Context, n *FileNode, o FileTreeOptions, t *ui.Theme) {
+	readState := n.Loading || n.Error != "" && o.Read != nil || n.Directory && (!n.Loaded || n.Partial)
+	if n.LinkTarget == "" && !n.Modified && !(n.Directory && n.ContainsChanges) && !readState && !n.ReadOnly && n.Status == "" {
+		return
+	}
+	ui.Row(c).Shrink(0).Gap(0).AlignItems(ui.Center).Children(func() {
+		slot := func(draw func()) {
+			ui.Box(c).MinWidth(fileTreeSlot).MinHeight(16).Shrink(0).Center().Children(draw)
+		}
+		if n.LinkTarget != "" {
+			slot(func() {
+				ui.Icon(c, icons.Link2()).Size(12, 12).TextColor(t.TextMuted).Tooltip(n.LinkTarget).Label(fileTreeText(c, "Link") + ": " + n.LinkTarget)
+			})
+		}
+		if n.Modified {
+			slot(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.TextMuted).Tooltip(fileTreeText(c, "Modified")).Label(fileTreeText(c, "Modified"))
+			})
+		}
+		if n.Directory && n.ContainsChanges {
+			slot(func() {
+				ui.Box(c).Size(5, 5).Radius(3).Background(t.Warning).Tooltip(fileTreeText(c, "ContainsChanges")).Label(fileTreeText(c, "ContainsChanges"))
+			})
+		}
+		if n.Loading {
+			slot(func() { ui.Spinner(c).Size(12, 12).Label(fileTreeText(c, "Loading")) })
+		} else if n.Error != "" && o.Read != nil {
+			slot(func() {
+				button.IconButton(c, fileTreeText(c, "Retry"), icons.RotateCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(fileTreeSlot, fileTreeSlot).OnClick(func() { o.Read(s.Begin(n)) })
+			})
+		} else if n.Directory && (!n.Loaded || n.Partial) {
+			key := "Partial"
+			if !n.Loaded {
+				key = "Unloaded"
+			}
+			ui.Text(c, fileTreeText(c, key)).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
+		}
+		if n.ReadOnly {
+			slot(func() { ui.Icon(c, icons.Lock()).Size(12, 12).Label(fileTreeText(c, "ReadOnly")) })
+		}
+		if n.Status != "" {
+			slot(func() {
+				ui.Text(c, n.Status).Font("monospace").FontSize(theme.FontCaption).FontWeight(500).
+					TextColor(fileTreeTone(t, n.StatusTone)).SingleLine().Tooltip(n.StatusLabel).Label(n.StatusLabel)
+			})
+		}
+	})
+}
+
+func (s *FileTreeState) fileNameEditor(c *ui.Context, o FileTreeOptions) {
+	m := s.Model()
+	invalidName := fileTreeText(c, "InvalidName")
+	n := m.index[m.Edit]
+	readOnly := o.ReadOnly || o.Action == nil || n == nil || n.ReadOnly || m.pending != nil
+	commit := func() {
+		if readOnly || o.Action == nil {
+			return
+		}
+		if strings.TrimSpace(m.Name) == "" || m.Name == "." || m.Name == ".." || strings.ContainsAny(m.Name, "/\\\x00") {
+			m.errorText = invalidName
+			return
+		}
+		if q, ok := s.Request(m.editAction, m.Edit, []FileTreeItem{m.Edit}, m.Name); ok {
+			o.Action(q)
+		}
+	}
+	ui.Row(c).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
+		input := inputpkg.StyleInput(c, ui.TextInput(c.Key(m.Edit), &m.Name)).Height(28).Grow(1).MinWidth(0).ReadOnly(readOnly).Label(fileTreeText(c, "Name"))
+		if m.focusEdit {
+			input.AutoFocus()
+			end := utf8.RuneCountInString(m.Name)
+			if m.editAction == FileTreeRename && n != nil && !n.Directory {
+				if dot := strings.LastIndex(m.Name, "."); dot > 0 {
+					end = utf8.RuneCountInString(m.Name[:dot])
+				}
+			}
+			input.SetTextSelection(0, end)
+			m.focusEdit = false
+		}
+		input.OnSubmit(commit).OnShortcut(0, ui.KeyEscape, s.CancelEdit)
+		button.IconButton(c, fileTreeText(c, "Confirm"), icons.Check(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: readOnly || o.Action == nil}).OnClick(commit)
+		button.IconButton(c, fileTreeText(c, "Cancel"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: m.pending != nil}).OnClick(s.CancelEdit)
+	})
+}
+
+func (s *FileTreeState) fileMenu(c *ui.Context, key FileTreeItem, o FileTreeOptions) []menu.MenuGroup {
+	m := s.Model()
+	n := m.index[key]
+	writable := n != nil && !n.ReadOnly && !o.ReadOnly && o.Action != nil && m.pending == nil
+	parent := m.index[m.directory(key)]
+	create := parent != nil && !parent.ReadOnly && !o.ReadOnly && o.Action != nil && m.pending == nil
+	return []menu.MenuGroup{{ID: "files", Items: []menu.MenuEntry{
+		{ID: string(FileTreeNewFile), Label: fileTreeText(c, "NewFile"), Icon: icons.FilePlus(), Disabled: !create},
+		{ID: string(FileTreeNewDirectory), Label: fileTreeText(c, "NewDirectory"), Icon: icons.FolderPlus(), Disabled: !create},
+		{ID: string(FileTreeRename), Label: fileTreeText(c, "Rename"), Icon: icons.Pencil(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}, Disabled: !writable},
+		{ID: "copy-path", Label: fileTreeText(c, "CopyPath"), Icon: icons.Copy(), Disabled: n == nil},
+		{ID: string(FileTreeDelete), Label: fileTreeText(c, "Delete"), Icon: icons.Trash2(), Danger: true, Disabled: !writable},
+	}}}
+}
+
+func (s *FileTreeState) fileAction(services ui.Services, key FileTreeItem, action string, o FileTreeOptions) {
+	if action == "copy-path" {
+		services.WriteClipboard(key.Ref.Path)
+		return
+	}
+	if o.ReadOnly || o.Action == nil {
+		return
+	}
+	if FileTreeAction(action) != FileTreeDelete {
+		if FileTreeAction(action) == FileTreeNewFile || FileTreeAction(action) == FileTreeNewDirectory {
+			key = s.Model().directory(key)
+		}
+		s.Edit(key, FileTreeAction(action))
+		return
+	}
+	items := []FileTreeItem{key}
+	if s.Model().Chosen.Has(key) {
+		items = s.Model().TopItems(s.Selection())
+	}
+	if q, ok := s.Request(FileTreeDelete, key, items, ""); ok {
+		o.Action(q)
+	}
+}

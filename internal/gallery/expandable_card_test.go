@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestExpandableCardGalleryContracts(t *testing.T) {
@@ -25,7 +27,7 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 		d := expandableCardDemo{}
 		d.init(i)
 		source := expandableCardSource(i, &d, "zh-Hans")
-		if !strings.Contains(source, "mila.ExpandableCard(c, &model.Open") {
+		if !strings.Contains(source, "card.ExpandableCard(c, &model.Open") {
 			t.Fatal("missing public usage")
 		}
 		if a := testing.AllocsPerRun(20, func() { expandableCardSource(i, &d, "zh-Hans") }); a != 0 {
@@ -54,7 +56,7 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ExpandableCard-03")
 	tt.Frame()
 	mustClick(t, tt, cardCopy("zh-Hans", "Advance"))
-	if !s.ExpandableCards.Forms[2].More || s.ExpandableCards.Previews[2].More || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[2].State != mila.StatusDone {
+	if !s.ExpandableCards.Forms[2].More || s.ExpandableCards.Previews[2].More || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[2].State != status.StatusDone {
 		t.Fatal("summary update disagreed with the plan or crossed instances")
 	}
 }
@@ -85,7 +87,7 @@ func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
 				d.init(i)
 				d.Long = i == 1 || i == 2
 				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(mila.Theme(dark))
+					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).FillWidth().Padding(16).Children(func() { renderExpandableCard(c, i, &d) })
 				}, width, 750)
 				for _, open := range []bool{false, true} {
@@ -106,13 +108,13 @@ func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
 			plan.Long = true
 			usage := usageDemo{Expanded: true}
 			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(mila.Theme(dark))
+				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).FillWidth().Padding(16).Children(func() {
 					ui.Column(c).FillWidth().MaxWidth(360).Gap(12).Children(func() {
 						c.Key("environment")
 						renderExpandableCard(c, 1, &environment)
 						c.Key("context")
-						mila.ContextUsagePanel(c, usageContext(&usage, "zh-Hans"), usageContextOptions(&usage))
+						meter.ContextUsagePanel(c, usageContext(&usage, "zh-Hans"), usageContextOptions(&usage))
 						c.Key("plan")
 						renderExpandableCard(c, 2, &plan)
 					})

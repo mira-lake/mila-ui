@@ -5,7 +5,11 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/checklist"
+
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 )
 
 //go:embed preview-assets
@@ -24,7 +28,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if e.Index == 2 || e.ID == "slider-input" {
 		return true
 	}
-	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
+	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
 		return true
 	}
 	if index := markdownReaderIndex(e.ID); index >= 0 {
@@ -140,11 +144,11 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	if index := workingIndex(e.ID); index >= 0 {
 		if index == 10 || index == 12 {
 			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-				opts := mila.ParticleOrbOptions{Size: 72, Phase: mila.OrbResting}
+				opts := working.ParticleOrbOptions{Size: 72, Phase: working.OrbResting}
 				if index == 12 {
-					mila.ParticleRing(c, opts)
+					working.ParticleRing(c, opts)
 				} else {
-					mila.ParticleOrb(c, opts)
+					working.ParticleOrb(c, opts)
 				}
 			})
 			return
@@ -241,17 +245,17 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	}
 	if e.ID == "task-checklist" {
-		mila.TaskChecklist(c, mila.TaskChecklistOptions{Title: galleryText(c.Locale(), "checklistPreviewTitle"), Items: []mila.TaskChecklistItem{
-			{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: mila.StatusDone},
-			{ID: "second", Title: galleryText(c.Locale(), "checklistTaskspacing"), State: mila.StatusPending},
+		checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: galleryText(c.Locale(), "checklistPreviewTitle"), Items: []checklist.TaskChecklistItem{
+			{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: status.StatusDone},
+			{ID: "second", Title: galleryText(c.Locale(), "checklistTaskspacing"), State: status.StatusPending},
 		}})
 		return
 	}
 	if e.ID == "status-indicator" {
-		mila.StatusIndicator(c, mila.StatusIndicatorOptions{State: mila.StatusDone, Label: galleryText(c.Locale(), "indicatorPreview")})
+		status.StatusIndicator(c, status.StatusIndicatorOptions{State: status.StatusDone, Label: galleryText(c.Locale(), "indicatorPreview")})
 		return
 	}
-	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
+	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
 		s.inputPreview(c, e)
 		return
 	}
@@ -264,46 +268,11 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		case 0:
 			ui.Text(c, "Aa  清楚的层级").FontSize(22).FontWeight(600)
 			ui.Row(c).Gap(8).Children(func() {
-				for _, color := range []ui.Color{c.Theme().Text, mila.Colors(s.Dark).Secondary, mila.Colors(s.Dark).Brand, c.Theme().Accent} {
+				for _, color := range []ui.Color{c.Theme().Text, theme.Colors(s.Dark).Secondary, theme.Colors(s.Dark).Brand, c.Theme().Accent} {
 					ui.Box(c).Size(38, 26).Radius(6).Background(color)
 				}
 			})
 			ui.Text(c, "标题 / 正文 / 辅助").FontSize(12).TextColor(c.Theme().TextMuted)
-		case 1:
-			mila.ActionGroup(c).Gap(8).Children(func() {
-				action(c, "preview-primary", "主要动作", mila.ButtonStyle{Variant: mila.Primary}, func() { b.PreviewCount++ })
-				action(c, "preview-secondary", "普通动作", mila.ButtonStyle{}, func() { b.PreviewCount++ })
-			})
-			ui.Text(c, fmt.Sprintf("已操作 %d 次", b.PreviewCount)).FontSize(12).TextColor(c.Theme().TextMuted)
-		case 2:
-			ui.Text(c, "项目名称").FontSize(12).TextColor(mila.Colors(s.Dark).Secondary)
-			c.Key("preview-draft")
-			mila.StyleInput(c, ui.TextInput(c, &b.PreviewDraft)).Label("预览项目名称").Placeholder("写下一个名字…").FillWidth()
-		case 4:
-			c.Key("preview-checkbox")
-			ui.Checkbox(c, &b.PreviewChecked, "接收更新提醒")
-			c.Key("preview-toggle")
-			ui.Switch(c, &b.PreviewChecked).Label("更新提醒")
-		case 6:
-			ui.Text(c, "显示方式").FontSize(12).TextColor(c.Theme().TextMuted)
-			c.Key("preview-segment")
-			seg := ui.SegmentedBase(c, &b.PreviewSegment, 2)
-			seg.Track.Gap(4).Children(func() {
-				for i, label := range []string{"列表", "详情"} {
-					mila.StyleChoice(c, seg.Segment(i), b.PreviewSegment == i).Label(label).Children(func() { ui.Text(c, label) })
-				}
-			})
-		case 16:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { ui.Badge(c, "已观测"); ui.Badge(c, "数量未知") })
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() { ui.Text(c, "搜索").FontSize(12); mila.Kbd(c, "⌘ K") })
-		case 17:
-			ui.Row(c).FillWidth().Children(func() {
-				ui.Text(c, "完成进度").FontSize(12)
-				ui.Box(c).Grow(1)
-				ui.Text(c, "64%").FontSize(12).TextColor(c.Theme().TextMuted)
-			})
-			ui.Progress(c, .64).FillWidth().Label("示例完成进度")
-
 		}
 	})
 }

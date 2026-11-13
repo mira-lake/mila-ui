@@ -5,22 +5,25 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	mila "github.com/mira-lake/mila-ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func workingSettingGroup(c *ui.Context, label string, body func()) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Role(ui.RoleGroup).Label(label).Children(func() {
-		ui.Text(c, label).FontSize(mila.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
+		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
 		body()
 	})
 }
 
 func workingChoice(c *ui.Context, label string, selected bool, choose func()) {
-	variant := mila.Neutral
+	variant := button.Neutral
 	if selected {
-		variant = mila.Primary
+		variant = button.Primary
 	}
-	mila.Button(c, label, mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(choose)
+	button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: variant}}).OnClick(choose)
 }
 
 func (d *workingBarDemo) settings(c *ui.Context, index int) {
@@ -65,21 +68,21 @@ func (d *workingBarDemo) settings(c *ui.Context, index int) {
 		}
 		if workingHasReadings(index) {
 			workingSettingGroup(c, workCopy(c.Locale(), "AppearanceSettings"), func() {
-				choices := make([]mila.SelectOption, 0, len(workingAppearanceSlots))
+				choices := make([]picker.SelectOption, 0, len(workingAppearanceSlots))
 				for _, slot := range workingAppearanceSlots {
-					choices = append(choices, mila.SelectOption{ID: workingIDs[slot], Label: workCopy(c.Locale(), fmt.Sprintf("Title%d", slot))})
+					choices = append(choices, picker.SelectOption{ID: workingIDs[slot], Label: workCopy(c.Locale(), fmt.Sprintf("Title%d", slot))})
 				}
 				ui.Column(c).FillWidth().MaxWidth(300).MinWidth(0).Children(func() {
 					c.Key("activity-choice")
 
-					mila.Select(c, &d.Activity, choices, mila.SelectOptions{Label: workCopy(c.Locale(), "AppearanceSettings")})
+					picker.Select(c, &d.Activity, choices, picker.SelectOptions{Label: workCopy(c.Locale(), "AppearanceSettings")})
 				})
 			})
 		}
 		ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-			mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: workCopy(c.Locale(), "ReduceMotion")})
+			checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: workCopy(c.Locale(), "ReduceMotion")})
 			if workingHasReadings(index) {
-				mila.Checkbox(c, &d.Live, mila.CheckboxOptions{Label: workCopy(c.Locale(), "AutoUpdate")})
+				checkbox.Checkbox(c, &d.Live, checkbox.CheckboxOptions{Label: workCopy(c.Locale(), "AutoUpdate")})
 			}
 		})
 		if workingHasReadings(index) {
@@ -87,14 +90,14 @@ func (d *workingBarDemo) settings(c *ui.Context, index int) {
 			ui.Collapsible(c, workCopy(c.Locale(), "DataSettings"), &d.DataOpen, func() {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(12).Padding(12, 0, 0).Children(func() {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
-						mila.Checkbox(c, &d.All, mila.CheckboxOptions{Label: workCopy(c.Locale(), "AllMetrics")})
-						mila.Checkbox(c, &d.Unknown, mila.CheckboxOptions{Label: workCopy(c.Locale(), "UnknownMetrics")})
+						checkbox.Checkbox(c, &d.All, checkbox.CheckboxOptions{Label: workCopy(c.Locale(), "AllMetrics")})
+						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: workCopy(c.Locale(), "UnknownMetrics")})
 					})
 					ui.Row(c).Wrap().Gap(8).Children(func() {
 						c.Key("update-readings")
-						mila.Button(c, workCopy(c.Locale(), "UpdateReadings"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Updated = !d.Updated })
+						button.Button(c, workCopy(c.Locale(), "UpdateReadings"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Updated = !d.Updated })
 						c.Key("reset-readings")
-						mila.Button(c, workCopy(c.Locale(), "ResetReadings"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Tick, d.Updated = 0, false; d.nextTick = time.Time{} })
+						button.Button(c, workCopy(c.Locale(), "ResetReadings"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Tick, d.Updated = 0, false; d.nextTick = time.Time{} })
 					})
 				})
 			})

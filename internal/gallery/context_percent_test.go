@@ -38,7 +38,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 		t.Fatal("overflow was clipped")
 	}
 	source := contextPercentSource(&s.ContextPercents.Form, "zh-Hans")
-	if !strings.Contains(source, "Amount: 110") || !strings.Contains(source, "mila.ContextPercent(c, snapshot)") {
+	if !strings.Contains(source, "Amount: 110") || !strings.Contains(source, "meter.ContextPercent(c, snapshot)") {
 		t.Fatal("usage did not match the current example")
 	}
 	if n := testing.AllocsPerRun(20, func() { contextPercentSource(&s.ContextPercents.Form, "zh-Hans") }); n != 0 {

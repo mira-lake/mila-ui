@@ -1,0 +1,106 @@
+package toggle
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// SwitchRowOptions adds wrapping caller-owned text to the same native switch.
+// The whole row is one input target and one Tab stop. Card adds a shared border
+// and selected surface; Error is associated with the switch and implies Invalid.
+type SwitchRowOptions struct {
+	Switch                    SwitchOptions
+	Title, Description, Error string
+	Card                      bool
+}
+
+// SwitchRow places descriptive text at the start and the switch at the end.
+// Description/error share the title's visible content edge, including in cards.
+func SwitchRow(c *ui.Context, on *bool, o SwitchRowOptions) ui.Element {
+	t := c.Theme()
+	o.Switch.Label = o.Title
+	o.Switch.Invalid = o.Switch.Invalid || o.Error != ""
+	e := switchInput(c, on, o.Switch).MinWidth(0).FillWidth().MinHeight(36).Gap(theme.SpaceSection).AlignItems(ui.Start)
+	if o.Card {
+		e.Padding(theme.SpaceControl).Radius(t.Radius).Border(1, t.Border)
+		if *on {
+			e.Background(t.Surface)
+		}
+	}
+	e.Children(func() {
+		ui.Column(c).MinWidth(0).Grow(1).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
+			title := ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5)
+			if o.Switch.Invalid {
+				title.TextColor(t.Danger)
+			}
+			e.LabelledBy(title)
+			if o.Description != "" {
+				help := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
+				e.DescribedBy(help)
+			}
+			if o.Error != "" {
+				err := ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.Danger)
+				e.ErrorMessage(err)
+			}
+		})
+		ui.Box(c).Height(36).Center().Shrink(0).AccessHidden(true).Children(func() { switchFace(c, e, *on, o.Switch) })
+	})
+	return e
+}
+
+// AutoSaveSwitchOptions supplies host callbacks for a PreferenceField[bool].
+// OnSave runs only after an explicit toggle/retry; the host performs persistence
+// and delivers the detached original request to field.Receive on Window.Update.
+// OnCheck reconciles that same unknown request; it must not replay the write.
+type AutoSaveSwitchOptions struct {
+	Title, Description           string
+	Card, Disabled, ReduceMotion bool
+	OnSave                       func(status.PreferenceChange)
+	OnCheck                      func(status.PreferenceRequest)
+}
+
+// AutoSaveSwitch composes SwitchRow with existing preference receipt ownership.
+// Retain and initialize field once outside rendering, with its real owner/ID and
+// Known state. Saving serializes input; failure retains the attempted value and
+// permits retry. Unknown blocks new writes until the host reconciles. An unloaded
+// value is shown as unknown, never a fabricated Off switch. Close on disposal.
+func AutoSaveSwitch(c *ui.Context, field *status.PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element {
+	disabled := o.Disabled || field.ReadOnly || field.Closed() || o.OnSave == nil
+	send := func() {
+		if !disabled && field.Known && field.State != status.Saving && field.State != status.SaveUnknown {
+			// A new request must not display a prior attempt's error or success detail.
+			field.Detail = ""
+			o.OnSave(field.Begin("save"))
+		}
+	}
+	return ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Role(ui.RoleGroup).Label(o.Title).Children(func() {
+		if !field.Known {
+			ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500)
+			ui.Text(c, i18n.Text(c, "switchNotLoaded", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			return
+		}
+		c.Key("switch")
+		SwitchRow(c, &field.Value, SwitchRowOptions{Title: o.Title, Description: o.Description, Card: o.Card, Switch: SwitchOptions{
+			Disabled: disabled || field.State == status.SaveUnknown, Busy: field.State == status.Saving, Invalid: field.State == status.SaveFailed, ReduceMotion: o.ReduceMotion,
+		}}).OnChange(func() {
+			if disabled || field.State == status.Saving || field.State == status.SaveUnknown {
+				return
+			}
+			field.Edit(field.Value)
+			send()
+		})
+		if field.State != status.Unchanged || field.Detail != "" {
+			status.SaveFeedback(c, field.State, field.Detail)
+		}
+		if field.State == status.SaveFailed || field.State == status.Unsaved {
+			button.Button(c, i18n.Text(c, "switchRetry", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).Padding(0).BorderWidth(0).MinWidth(44).AlignSelf(ui.Start).Justify(ui.Start).OnClick(send)
+		}
+		if field.State == status.SaveUnknown && o.OnCheck != nil {
+			button.Button(c, i18n.Text(c, "switchCheck", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled || field.Closed()}}).Padding(0).BorderWidth(0).MinWidth(44).AlignSelf(ui.Start).Justify(ui.Start).
+				OnClick(func() { o.OnCheck(field.PendingRequest()) })
+		}
+	})
+}
