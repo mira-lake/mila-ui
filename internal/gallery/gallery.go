@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	Dialogs         dialogFamily
 	Spoilers        spoilerFamily
 	SessionStatuses sessionStatusFamily
 	ContextPercents contextPercentFamily

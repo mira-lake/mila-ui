@@ -605,5 +605,6 @@
   "undoBusy": "正在执行",
   "undoSuccess": "已完成",
   "undoFailure": "失败，重试",
-  "undoHint": "将在 {seconds} 秒后执行；再次点击或聚焦时按 Esc 撤销。"
+  "undoHint": "将在 {seconds} 秒后执行；再次点击或聚焦时按 Esc 撤销。",
+  "dialogClose": "关闭对话框"
 }

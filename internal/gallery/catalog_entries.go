@@ -7,6 +7,13 @@ import (
 // catalogEntries is the sole registration source. IDs and legacy indices are explicit;
 // physical row order never determines navigation, documentation, measure or rendering.
 var catalogEntries = []CatalogEntry{
+	catalogIdentity("Dialog-01", "Basic Dialog", dialogCatalogEntry(0)),
+	catalogIdentity("Dialog-02", "Icon Dialog", dialogCatalogEntry(1)),
+	catalogIdentity("Dialog-03", "Form Dialog", dialogCatalogEntry(2)),
+	catalogIdentity("Dialog-04", "Scrollable Dialog", dialogCatalogEntry(3)),
+	catalogIdentity("Dialog-05", "Confirmation Dialog", dialogCatalogEntry(4)),
+	catalogIdentity("Dialog-06", "Nested Dialog", dialogCatalogEntry(5)),
+
 	catalogIdentity("WorkingState-01", "Working State Definitions", workingStateCatalogEntry()),
 	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: "统一配色、文字、间距与控件尺度。", Doc: "docs/components/foundation.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, sections: func(s *State) []documentSection { return s.designFoundationSections() }},
 	catalogIdentity("Sidebar-01", "Grouped Sidebar", sidebarCatalogEntry(0)),

@@ -179,6 +179,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderDescriptions(c, index)
 		return
 	}
+	if index := dialogIndex(e.ID); index >= 0 {
+		renderDialog(c, index, &s.Dialogs.Previews[index], true)
+		return
+	}
 	if index := spoilerIndex(e.ID); index >= 0 {
 		renderSpoiler(c, index, &s.Spoilers.Previews[index], true)
 		return

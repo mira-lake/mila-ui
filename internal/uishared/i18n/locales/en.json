@@ -431,5 +431,6 @@
   "undoBusy": "Working",
   "undoSuccess": "Done",
   "undoFailure": "Failed, retry",
-  "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo."
+  "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo.",
+  "dialogClose": "Close dialog"
 }
