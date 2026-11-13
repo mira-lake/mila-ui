@@ -14,8 +14,11 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 	for index, id := range sidebarFormIDs {
 		entry, ok := LookupCatalogID(id)
 		code := fmt.Sprintf("Sidebar-%02d", index+1)
-		wantModule := "侧边栏"
-		if !ok || entry.Index != sidebarFormIndices[index] || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule {
+		wantModule, wantGroup := "侧边栏", "基础控件"
+		if index == projectNavigationFormIndex {
+			code, wantModule, wantGroup = "ProjectNavigation-01", "项目与会话导航", "场景组合"
+		}
+		if !ok || entry.Index != sidebarFormIndices[index] || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule || entry.NavigationGroup != wantGroup {
 			t.Fatalf("identity %s: %+v", id, entry)
 		}
 		for _, width := range []int{390, 1440} {
@@ -58,7 +61,7 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 		d := newSidebarForm(index)
 		for _, language := range []string{"zh-Hans", "en"} {
 			code := sidebarFormCode(index, &d, language)
-			if index == 7 && (!strings.Contains(code, "HideDisclosure: true") || !strings.Contains(code, "sidebar.RowAction") || !strings.Contains(code, "status.SessionStatusDot") || !strings.Contains(code, "ContextOnly: true")) {
+			if index == projectNavigationFormIndex && (!strings.Contains(code, "HideDisclosure: true") || !strings.Contains(code, "sidebar.RowAction") || !strings.Contains(code, "status.SessionStatusDot") || !strings.Contains(code, "ContextOnly: true")) {
 				t.Fatal("project/session composition omitted a public primitive")
 			}
 			if index >= 6 && !strings.Contains(code, "TreeGuides: true") {
@@ -90,7 +93,7 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 }
 
 func TestSidebarUnifiedEvidence(t *testing.T) {
-	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "Sidebar-07", "Sidebar-08"} {
+	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "Sidebar-07", "Sidebar-08", "ProjectNavigation-01"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + code)

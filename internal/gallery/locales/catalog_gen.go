@@ -18016,24 +18016,24 @@ func (msgs Messages) CatalogSidebarCollapsiblePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_sidebar_collapsible_purpose", nil)
 }
 
-// CatalogSidebarProjectSessionsName returns a localized message.
-func CatalogSidebarProjectSessionsName() string {
-	return In(i18n.Locale()).CatalogSidebarProjectSessionsName()
+// CatalogProjectSessionNavigationName returns a localized message.
+func CatalogProjectSessionNavigationName() string {
+	return In(i18n.Locale()).CatalogProjectSessionNavigationName()
 }
 
-// CatalogSidebarProjectSessionsName returns a localized message.
-func (msgs Messages) CatalogSidebarProjectSessionsName() string {
-	return Catalog.Format(msgs.locale, "catalog_sidebar_project_sessions_name", nil)
+// CatalogProjectSessionNavigationName returns a localized message.
+func (msgs Messages) CatalogProjectSessionNavigationName() string {
+	return Catalog.Format(msgs.locale, "catalog_project_session_navigation_name", nil)
 }
 
-// CatalogSidebarProjectSessionsPurpose returns a localized message.
-func CatalogSidebarProjectSessionsPurpose() string {
-	return In(i18n.Locale()).CatalogSidebarProjectSessionsPurpose()
+// CatalogProjectSessionNavigationPurpose returns a localized message.
+func CatalogProjectSessionNavigationPurpose() string {
+	return In(i18n.Locale()).CatalogProjectSessionNavigationPurpose()
 }
 
-// CatalogSidebarProjectSessionsPurpose returns a localized message.
-func (msgs Messages) CatalogSidebarProjectSessionsPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_sidebar_project_sessions_purpose", nil)
+// CatalogProjectSessionNavigationPurpose returns a localized message.
+func (msgs Messages) CatalogProjectSessionNavigationPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_project_session_navigation_purpose", nil)
 }
 
 // ProjectNavigationconversationSpacing returns a localized message.
@@ -18114,4 +18114,22 @@ func ProjectNavigationactions() string { return In(i18n.Locale()).ProjectNavigat
 // ProjectNavigationactions returns a localized message.
 func (msgs Messages) ProjectNavigationactions() string {
 	return Catalog.Format(msgs.locale, "projectNavigationactions", nil)
+}
+
+// CatalogSidebarArrowlessName returns a localized message.
+func CatalogSidebarArrowlessName() string { return In(i18n.Locale()).CatalogSidebarArrowlessName() }
+
+// CatalogSidebarArrowlessName returns a localized message.
+func (msgs Messages) CatalogSidebarArrowlessName() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_arrowless_name", nil)
+}
+
+// CatalogSidebarArrowlessPurpose returns a localized message.
+func CatalogSidebarArrowlessPurpose() string {
+	return In(i18n.Locale()).CatalogSidebarArrowlessPurpose()
+}
+
+// CatalogSidebarArrowlessPurpose returns a localized message.
+func (msgs Messages) CatalogSidebarArrowlessPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_arrowless_purpose", nil)
 }

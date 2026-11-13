@@ -98,7 +98,8 @@ func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	tabDemo := newTabsDemo(0)
 	groupedDemo := newSidebarForm(0)
 	basicDemo := newSidebarForm(6)
-	projectDemo := newSidebarForm(7)
+	arrowlessDemo := newSidebarForm(7)
+	projectDemo := newSidebarForm(projectNavigationFormIndex)
 	stepDemo := newStepperDemo(0)
 	source := `package input_test
 import (
@@ -163,6 +164,25 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			}
 		}
 	})
+	t.Run("arrowless-collapsible-menu", func(t *testing.T) {
+		var model struct { Nodes []sidebar.SidebarNode }
+		selectedID := "buttons"
+		navigateOriginalDestination := func(id string) { selectedID = id }
+		tt := ui.NewTester(func(c *ui.Context) {
+` + sidebarFormCode(7, &arrowlessDemo, "en") + `
+		}, 360, 380)
+		for cycle := 0; cycle < 8; cycle++ {
+			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
+			tt.Frame()
+			if model.Nodes[1].Expanded || tt.HasText(model.Nodes[1].Children[0].Label) || selectedID != "buttons" {
+				t.Fatal("copied basic menu reset disclosure or selection")
+			}
+			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
+			if !model.Nodes[1].Expanded || !tt.HasText(model.Nodes[1].Children[0].Label) {
+				t.Fatal("copied basic menu failed to reopen")
+			}
+		}
+	})
 	t.Run("project-session-list", func(t *testing.T) {
 		var model struct {
 			Nodes []sidebar.SidebarNode
@@ -174,7 +194,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		navigateOriginalDestination := func(id string) { selectedID = id }
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
 		tt := ui.NewTester(func(c *ui.Context) {
-` + sidebarFormCode(7, &projectDemo, "en") + `
+` + sidebarFormCode(projectNavigationFormIndex, &projectDemo, "en") + `
 		}, 390, 480)
         if r, ok := tt.Find("studio-app"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("project missing") }
 		if err := tt.Click("New conversation · studio-app"); err != nil { t.Fatal(err) }

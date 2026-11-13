@@ -13,6 +13,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
+const projectNavigationFormIndex = 8
+
 func projectNavigationNodes() []sidebar.SidebarNode {
 	return []sidebar.SidebarNode{
 		{ID: "project-studio", Expanded: true, Children: []sidebar.SidebarNode{

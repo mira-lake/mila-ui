@@ -13,9 +13,9 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			s.RestoreBrowserLocation("#components/Sidebar-08")
+			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 			tt := ui.NewTesterWith(s.View, width, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			d := &s.Sidebar.Forms[7]
+			d := &s.Sidebar.Forms[projectNavigationFormIndex]
 			if !tt.HasText("studio-app") || !tt.HasText("侧栏留白与层级") {
 				t.Fatal("project/conversation composition is absent")
 			}
@@ -41,7 +41,7 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 			if d.Last != "archive · conversation-notes" || d.Selected != "conversation-spacing" || !d.Observations["conversation-notes"].Unread {
 				t.Fatal("archive action changed selection or acknowledged unread")
 			}
-			if s.Sidebar.Previews[7].Last != "" {
+			if s.Sidebar.Previews[projectNavigationFormIndex].Last != "" {
 				t.Fatal("detail actions leaked into the card preview")
 			}
 			original := d.Observations["conversation-guide"]
@@ -89,7 +89,7 @@ func TestProjectNavigationStatusPaintsWithoutRebuildAndStopsHidden(t *testing.T)
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/Sidebar-08")
+	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
 	tt.Advance(time.Second)
