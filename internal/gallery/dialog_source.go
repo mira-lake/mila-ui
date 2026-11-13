@@ -59,7 +59,7 @@ func (d *dialogDemo) source(index int, language string) string {
 			cancelFocus = ".AutoFocus()"
 		}
 		actions := fmt.Sprintf(`func() {
-        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: button.Quiet})%s.OnClick(func() { m.Open, m.Child = false, false })
+        button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: button.Quiet})%s.OnClick(func() { m.Open = false })
         button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{Variant: %s, Busy: m.Busy}).OnClick(m.submit)
     }`, dialogCopy(language, "Cancel"), cancelFocus, label, variant)
 		if index == 0 && d.Footerless {
@@ -70,7 +70,7 @@ func (d *dialogDemo) source(index int, language string) string {
 			validation = "\n    if strings.TrimSpace(m.Value) == \"\" { return }"
 		}
 		imports := []string{`"github.com/egoist/mygo/ui"`, `"github.com/mira-lake/mila-ui/ui/button"`, `"github.com/mira-lake/mila-ui/ui/surface"`}
-		if index != 5 {
+		if index != 2 && index != 5 {
 			imports = append(imports, `"github.com/mira-lake/mila-ui/ui/theme"`)
 		}
 		if index == 1 || index == 4 {
@@ -113,7 +113,7 @@ func (m *DialogExample) submit() {
     if m.Busy { return }
     m.Attempted = true%s
     // This example records local intent only.
-    m.Confirmed, m.Open, m.Child = true, false, false
+    m.Confirmed, m.Open = true, false
 }`, strings.Join(imports, "\n    "), d.Busy, dialogCopy(language, "Open"), entry, o.Title, o.Description, o.Width, icon, body, actions, validation)
 	})
 }

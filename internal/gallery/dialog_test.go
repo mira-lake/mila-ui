@@ -1,7 +1,11 @@
 package gallery
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -86,6 +90,11 @@ func TestDialogNestedAndIndependentInstances(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/module/dialog")
 	tt.Frame()
+	for i := range s.Dialogs.Modules {
+		if s.Dialogs.Modules[i].code.ready {
+			t.Fatalf("module %d generated unused source", i)
+		}
+	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
 	if !s.Dialogs.Modules[0].Open || s.Dialogs.Forms[0].Open || s.Dialogs.Previews[0].Open {
 		t.Fatal("module shares another instance")
@@ -104,20 +113,144 @@ func TestDialogNestedAndIndependentInstances(t *testing.T) {
 }
 
 func TestCopiedDialogUsage(t *testing.T) {
-	var source strings.Builder
-	source.WriteString("package input_test\n")
-	// Separate renamed consumers allow one compiler invocation for every form/locale.
-	imports := `import ("fmt"; "strings"; "testing"; "github.com/egoist/mygo/ui"; "github.com/mira-lake/mila-ui/ui/button"; "github.com/mira-lake/mila-ui/ui/icons"; "github.com/mira-lake/mila-ui/ui/input"; "github.com/mira-lake/mila-ui/ui/surface"; "github.com/mira-lake/mila-ui/ui/theme")` + "\n"
-	source.WriteString(imports)
+	dir := t.TempDir()
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacements := map[string]string{}
 	for index := range dialogIDs {
-		for l, lang := range []string{"zh-Hans", "en"} {
-			d := dialogDemo{}
-			snippet := d.source(index, lang)
-			snippet = snippet[strings.Index(snippet, "// Keep one instance"):]
-			snippet = strings.ReplaceAll(snippet, "DialogExample", fmt.Sprintf("DialogExample%d%d", index, l))
-			source.WriteString(snippet + "\n")
-			fmt.Fprintf(&source, "func TestDialogCopy%d%d(t *testing.T){m:=DialogExample%d%d{};tt:=ui.NewTester(m.View,390,680);tt.SetLocale(%q);if err:=tt.Click(%q);err!=nil{t.Fatal(err)};tt.Key(0,ui.KeyEscape);if m.Open{t.Fatal(\"did not dismiss\")}}\n", index, l, index, l, lang, dialogCopy(lang, "Open"))
+		for _, language := range []string{"zh-Hans", "en"} {
+			configurations := []dialogDemo{{}}
+			if index == 0 {
+				configurations = append(configurations, dialogDemo{Width: 360, Footerless: true})
+			}
+			if index == 2 {
+				configurations = append(configurations, dialogDemo{Width: 640, Busy: true})
+			}
+			for _, demo := range configurations {
+				number := len(replacements)
+				name := fmt.Sprintf("DialogExample%d", number)
+				source := "package surface_test\n" + strings.Replace(demo.source(index, language), "import (", "import (\n\"testing\"", 1)
+				source = strings.ReplaceAll(source, "DialogExample", name)
+				source += fmt.Sprintf(`
+func TestDialogCopy%d(t *testing.T) {
+ m := %s{}
+ tt := ui.NewTester(m.View, 820, 680)
+ tt.SetLocale(%q)
+ if err := tt.Click(%q); err != nil { t.Fatal(err) }
+ if !m.Open { t.Fatal("did not open") }
+ tt.Key(0, ui.KeyEscape)
+ if m.Open || m.Confirmed { t.Fatal("dismissal submitted an action") }
+}
+`, number, name, language, dialogCopy(language, "Open"))
+				file := filepath.Join(dir, fmt.Sprintf("dialog_%d_test.go", number))
+				if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+					t.Fatal(err)
+				}
+				// Imports stay with each consumer so missing/unused imports cannot be
+				// supplied or hidden by another form, while one compiler runs the batch.
+				replacements[filepath.Join(root, "tests", "surface", filepath.Base(file))] = file
+			}
 		}
 	}
-	testCopiedUsage(t, source.String(), "TestDialogCopy.*")
+	overlay, err := json.Marshal(map[string]any{"Replace": replacements})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "overlay.json")
+	if err := os.WriteFile(path, overlay, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "test", "-overlay="+path, "./tests/surface", "-run", "^TestDialogCopy", "-count=1")
+	cmd.Dir = root
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("independent dialog consumers: %v\n%s", err, output)
+	}
+}
+
+func TestDialogNestedClosePaths(t *testing.T) {
+	for _, closeBy := range []string{"cancel", "submit", "escape", "header", "backdrop", "host"} {
+		t.Run(closeBy, func(t *testing.T) {
+			d := &dialogDemo{}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				renderDialog(c, 5, d, false)
+			}, 820, 680)
+			mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
+			mustClick(t, tt, dialogCopy("zh-Hans", "OpenChild"))
+			if closeBy == "host" {
+				// Hosts may intentionally discard the parent while the child is open.
+				d.Open = false
+				tt.Frame()
+			} else {
+				mustClick(t, tt, dialogCopy("zh-Hans", "Back"))
+				if !d.Open || d.Child || !tt.Focused(dialogCopy("zh-Hans", "OpenChild")) {
+					t.Fatal("child did not return focus")
+				}
+				switch closeBy {
+				case "cancel":
+					mustClick(t, tt, dialogCopy("zh-Hans", "Cancel"))
+				case "submit":
+					mustClick(t, tt, dialogCopy("zh-Hans", "Continue"))
+				case "escape":
+					tt.Key(0, ui.KeyEscape)
+				case "header":
+					mustClick(t, tt, "关闭对话框")
+				case "backdrop":
+					tt.ClickAt(2, 2)
+				}
+			}
+			if d.Open || d.Child || d.Confirmed != (closeBy == "submit") {
+				t.Fatal("close changed intent or retained child")
+			}
+			mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
+			if d.Child {
+				t.Fatal("reopening parent resurrected child")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleDialog, dialogCopy("zh-Hans", "ChildTitle")); ok {
+				t.Fatal("child remains mounted")
+			}
+			mustClick(t, tt, dialogCopy("zh-Hans", "OpenChild"))
+			tt.Key(0, ui.KeyEscape)
+			if !d.Open || !tt.Focused(dialogCopy("zh-Hans", "OpenChild")) {
+				t.Fatal("second child cycle lost focus")
+			}
+		})
+	}
+}
+
+func TestDialogSettingsUpdateSourceAndPreview(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Dialog-01")
+	tt := ui.NewTester(s.View, 1280, 900)
+	mustClick(t, tt, "360")
+	mustClick(t, tt, dialogCopy("zh-Hans", "Footerless"))
+	d := &s.Dialogs.Forms[0]
+	if !strings.Contains(d.source(0, "zh-Hans"), "Width: 360") {
+		t.Fatal("source ignored selected width")
+	}
+	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
+	panel, ok := tt.AccessByRole(ui.RoleDialog, dialogOptions(0, "zh-Hans", 0).Title)
+	if !ok || panel.Bounds.W != 360 {
+		t.Fatalf("width not applied: %+v", panel)
+	}
+	tt.Key(0, ui.KeyEscape)
+	s.RestoreBrowserLocation("#components/Dialog-03")
+	tt.Frame()
+	mustClick(t, tt, "640")
+	mustClick(t, tt, dialogCopy("zh-Hans", "Busy"))
+	d = &s.Dialogs.Forms[2]
+	source := d.source(2, "en")
+	if !strings.Contains(source, "Width: 640") || !strings.Contains(source, "m.Busy = true") {
+		t.Fatal("source ignored form settings")
+	}
+	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
+	panel, _ = tt.AccessByRole(ui.RoleDialog, dialogOptions(2, "zh-Hans", 0).Title)
+	submit, ok := tt.AccessByRole(ui.RoleButton, dialogCopy("zh-Hans", "Submit"))
+	if panel.Bounds.W != 640 || !ok || !submit.Busy || !submit.Disabled {
+		t.Fatal("form preview ignored settings")
+	}
 }

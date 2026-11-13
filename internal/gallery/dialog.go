@@ -60,6 +60,10 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 			ui.Text(c, dialogCopy(language, "Receipt")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted).FontSize(theme.FontCaption)
 		}
 	})
+	if !d.Open {
+		d.Child = false
+		return
+	}
 	o := dialogOptions(index, language, d.Width)
 	show := surface.Dialog
 	if index == 4 {
@@ -78,11 +82,12 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 				return input.Input(c, &d.Value, input.InputOptions{Label: dialogCopy(language, "Field"), Placeholder: dialogCopy(language, "Placeholder"), Invalid: errorText != "", Disabled: d.Busy}).AutoFocus().OnSubmit(func() { d.submit(index) })
 			})
 		case 3:
+			section, paragraph := dialogCopy(language, "Section"), dialogCopy(language, "Paragraph")
 			for i := range 12 {
 				c.Key(i)
 				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, fmt.Sprintf("%02d · %s", i+1, dialogCopy(language, "Section"))).FontWeight(500)
-					ui.Text(c, dialogCopy(language, "Paragraph")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+					ui.Text(c, fmt.Sprintf("%02d · %s", i+1, section)).FontWeight(500)
+					ui.Text(c, paragraph).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 				})
 			}
 		case 5:
@@ -108,7 +113,7 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 	var actions func()
 	if !d.Footerless || index != 0 {
 		actions = func() {
-			cancel := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Cancel")), button.ButtonStyle{Variant: button.Quiet}).OnClick(func() { d.Open, d.Child = false, false })
+			cancel := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Cancel")), button.ButtonStyle{Variant: button.Quiet}).OnClick(func() { d.Open = false })
 			if index == 4 {
 				cancel.AutoFocus()
 			}
@@ -138,7 +143,7 @@ func (d *dialogDemo) submit(index int) {
 	if index == 2 && strings.TrimSpace(d.Value) == "" {
 		return
 	}
-	d.Confirmed, d.Open, d.Child = true, false, false
+	d.Confirmed, d.Open = true, false
 }
 
 func (s *State) dialogSections(index int) []documentSection {
@@ -146,9 +151,14 @@ func (s *State) dialogSections(index int) []documentSection {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Dialogs.Modules[index]
 	}
+	title := rawCatalogText(s.locale, CatalogEntry{ID: dialogIDs[index]}, "name")
 	return []documentSection{
-		{ID: "usage", Title: dialogCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: dialogIDs[index], Label: dialogCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: d.source(index, c.Locale()), Preview: func() { renderDialog(c, index, d, false) }, Settings: func() {
+		{ID: "usage", Title: title, Body: func(c *ui.Context, width float32) {
+			code := ""
+			if !s.Browser.ModuleStageOnly {
+				code = d.source(index, c.Locale())
+			}
+			s.documentExample(c, documentExampleOptions{ID: dialogIDs[index], Label: title, Code: code, Preview: func() { renderDialog(c, index, d, false) }, Settings: func() {
 				ui.Column(c).Gap(12).Children(func() {
 					ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, dialogCopy(c.Locale(), "Width")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -173,7 +183,10 @@ func (s *State) dialogSections(index int) []documentSection {
 }
 
 func dialogCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 415 + index, ID: dialogIDs[index], Name: dialogCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: dialogCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: dialogCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Doc: "docs/components/dialog.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	id := dialogIDs[index]
+	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
+	name := galleryText("zh-Hans", key+"_name")
+	return CatalogEntry{Index: 415 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Doc: "docs/components/dialog.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.dialogSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.dialogSections(index) {
