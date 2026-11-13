@@ -134,3 +134,133 @@ func BenchmarkBrowserDirectInput(b *testing.B) {
 		s.Close()
 	}
 }
+
+func TestCatalogFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
+	for _, location := range []string{
+		"#components?q=Input-02",          // Other card, same module and group.
+		"#components?q=Button-01",         // Other module, same group.
+		"#components?group=专业组件",          // Entire original group excluded.
+		"#components?q=no-such-component", // Zero results.
+	} {
+		t.Run(location, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components?q=Input-01")
+			tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			mustClick(t, tt, "项目名称")
+			tt.Type("alpha bravo")
+			card := inputExampleState(&s.InputFamily.Previews, "input-text")
+			// Anchor at the beginning of bravo, caret at the end. A normal
+			// click or Tab on return would overwrite the selection under test.
+			tt.Key(0, ui.KeyHome)
+			for range 6 {
+				tt.Key(0, ui.KeyRight)
+			}
+			tt.Key(ui.Shift, ui.KeyEnd)
+			tt.Key(ui.Ctrl, ui.KeyC)
+			if tt.Clipboard() != "bravo" || !s.Browser.InteractedCatalogCards[96] {
+				t.Fatalf("preview did not acquire native selection/interaction: clipboard=%q", tt.Clipboard())
+			}
+			s.RestoreBrowserLocation(location)
+			s.Browser.CatalogScroll.Y = 0
+			for range 3 {
+				tt.Frame()
+			}
+			if _, ok := tt.AccessByRole(ui.RoleTextField, "项目名称"); ok {
+				t.Fatal("excluded input remained visible")
+			}
+			if s.Browser.LastFrameHiddenPreviews != 1 || card.Value != "alpha bravo" {
+				t.Fatalf("filter did not retain exactly the edited preview: hidden=%d value=%q", s.Browser.LastFrameHiddenPreviews, card.Value)
+			}
+			s.RestoreBrowserLocation("#components?q=Input-01")
+			s.Browser.CatalogScroll.Y = 0
+			tt.Frame()
+			field, ok := tt.AccessByRole(ui.RoleTextField, "项目名称")
+			if !ok {
+				t.Fatal("input missing on return")
+			}
+			// Shift-click at the end restores focus without replacing the
+			// native anchor. A remounted editor anchors at the end and copies
+			// nothing here, even though its model still contains the draft.
+			tt.ClickAtWith(ui.Shift, field.Bounds.X+field.Bounds.W-4, field.Bounds.Y+field.Bounds.H/2)
+			tt.SetClipboard("selection was lost")
+			tt.Key(ui.Ctrl, ui.KeyC)
+			if tt.Clipboard() != "bravo" {
+				t.Fatalf("filter round trip discarded native selection: copied %q", tt.Clipboard())
+			}
+			tt.Key(ui.Ctrl, ui.KeyZ)
+			if card.Value != "" {
+				t.Fatalf("filter round trip discarded native undo: got %q, want empty", card.Value)
+			}
+			tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+			if card.Value != "alpha bravo" {
+				t.Fatalf("filter round trip discarded native redo: got %q", card.Value)
+			}
+			if s.FileTrees.Previews[7] != nil || s.DiffViewers.Previews[0] != nil || s.CodeEditors.Previews[0] != nil || s.MarkdownReaders.Previews[0] != nil {
+				t.Fatal("retaining an input materialized unrelated heavy fixtures")
+			}
+		})
+	}
+}
+
+func TestCatalogNavigationFocusDoesNotRetainUntouchedPreview(t *testing.T) {
+	for _, navigation := range []string{"title-pointer", "try-pointer", "title-keyboard", "try-keyboard"} {
+		t.Run(navigation, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components?q=CodeEditor-01")
+			tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			e, ok := LookupCatalogID(codeEditorIDs[0])
+			if !ok || s.CodeEditors.Previews[0] == nil {
+				t.Fatal("code-editor preview was not mounted")
+			}
+			title, trial := displayName("zh-Hans", e), galleryText("zh-Hans", "shellTry")
+			label := title
+			if navigation == "try-pointer" || navigation == "try-keyboard" {
+				label = trial
+			}
+			nav, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || !nav.Focusable {
+				t.Fatalf("navigation button missing or not focusable: %q", label)
+			}
+			x, y := nav.Bounds.X+nav.Bounds.W/2, nav.Bounds.Y+nav.Bounds.H/2
+			tt.Press(x, y)
+			tt.Frame()
+			if !tt.Focused(label) || s.Mode != "catalog" || s.Browser.InteractedCatalogCards[e.Index] {
+				t.Fatalf("navigation focus acquired preview retention or lost normal focus: label=%q mode=%q interacted=%v", label, s.Mode, s.Browser.InteractedCatalogCards[e.Index])
+			}
+			if navigation == "title-keyboard" || navigation == "try-keyboard" {
+				tt.CancelPress()
+				// Traverse the two adjacent navigation actions in both
+				// directions without entering the editor above them.
+				if label == title {
+					tt.Key(ui.Shift, ui.KeyTab)
+					if !tt.Focused(trial) {
+						t.Fatal("Shift+Tab did not reach the trial action")
+					}
+					tt.Key(0, ui.KeyTab)
+				} else {
+					tt.Key(0, ui.KeyTab)
+					if !tt.Focused(title) {
+						t.Fatal("Tab did not reach the title action")
+					}
+					tt.Key(ui.Shift, ui.KeyTab)
+				}
+				if !tt.Focused(label) || s.Browser.InteractedCatalogCards[e.Index] {
+					t.Fatal("keyboard navigation changed preview retention")
+				}
+				tt.Key(0, ui.KeyEnter)
+			} else {
+				tt.Release(x, y)
+			}
+			for range 3 {
+				tt.Frame()
+			}
+			if s.Mode != "" || s.Page != e.Index || s.Browser.LastFrameHiddenPreviews != 0 || s.Browser.InteractedCatalogCards[e.Index] {
+				t.Fatalf("navigation retained untouched editor: mode=%q page=%d hidden=%d interacted=%v", s.Mode, s.Page, s.Browser.LastFrameHiddenPreviews, s.Browser.InteractedCatalogCards[e.Index])
+			}
+		})
+	}
+}

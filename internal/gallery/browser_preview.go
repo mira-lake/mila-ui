@@ -3,6 +3,7 @@ package gallery
 import (
 	"embed"
 	"fmt"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
@@ -52,6 +53,56 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 		return true
 	}
 	return false
+}
+
+// hasRetainedCatalogPreview never materializes a fixture while deciding whether
+// an absent group/module needs its original keyed ancestors.
+func (s *State) hasRetainedCatalogPreview(entries []CatalogEntry) bool {
+	if len(s.Browser.InteractedCatalogCards) == 0 {
+		return false
+	}
+	for _, e := range entries {
+		if s.retainsHiddenCatalogPreview(e) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *State) renderHiddenCatalogGroup(c *ui.Context, group string) {
+	if !s.hasRetainedCatalogPreview(catalogSearch.byGroup[group]) {
+		return
+	}
+	c.Key(group)
+	ui.Column(c).Hidden(true).Children(func() {
+		for _, sub := range catalogSearch.byGroupSubsections[group] {
+			s.renderHiddenCatalogSubsection(c, sub)
+		}
+	})
+}
+
+func (s *State) renderHiddenCatalogSubsection(c *ui.Context, sub catalogSubsection) {
+	if !s.hasRetainedCatalogPreview(sub.entries) {
+		return
+	}
+	c.Key(sub.key)
+	ui.Column(c).Hidden(true).Children(func() {
+		c.Key("cards")
+		ui.Row(c).Children(func() { s.renderExcludedCatalogPreviews(c, sub.entries, nil) })
+	})
+}
+
+// renderExcludedCatalogPreviews runs inside the original cards parent. Entries
+// still in the projection already have a visible or windowed retention path.
+func (s *State) renderExcludedCatalogPreviews(c *ui.Context, entries, projected []CatalogEntry) {
+	if len(s.Browser.InteractedCatalogCards) == 0 || len(entries) == len(projected) {
+		return
+	}
+	for _, e := range entries {
+		if s.retainsHiddenCatalogPreview(e) && !slices.ContainsFunc(projected, func(visible CatalogEntry) bool { return visible.Index == e.Index }) {
+			s.renderHiddenCatalogPreview(c, e)
+		}
+	}
 }
 
 // Only small primitives run in directory cards. Complex consumers are rendered
