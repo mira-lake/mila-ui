@@ -1,0 +1,262 @@
+package inlineedit
+
+import (
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/textdiff"
+)
+
+// Preset is an explicitly activated instruction, replacing the current draft.
+type Preset struct{ Label, Instruction string }
+
+// Labels overrides localized component chrome. Empty values use the library
+// catalog; application catalogs may also override the mila.inlineEdit* keys.
+type Labels struct {
+	Ask, Instruction, Placeholder, Submit, Stop    string
+	Accept, Discard, Retry, Edit, Close            string
+	Hint, Generating, Unchanged, Conflict, Failure string
+}
+
+// Options supplies the current document and host-owned effects. OnRequest must
+// schedule work, never block the UI. OnCancel cancels the supplied attempt;
+// OnAccept applies Change to its original document, checking Change.Before.
+// Embedded places the same controls in flow instead of a floating popover.
+// A nil Presets uses three localized actions; an empty slice hides them.
+type Options struct {
+	Text, Description    string
+	FontSize, LineHeight float32
+	Embedded, ReadOnly   bool
+	Labels               Labels
+	Presets              []Preset
+	OnRequest            func(Request)
+	OnCancel             func(Request)
+	OnAccept             func(Change)
+}
+
+// View builds selectable prose and selection-anchored rewrite controls. Select
+// text with the pointer or press Ctrl/Super+K after a keyboard selection. It
+// renders supplied comparisons in place and writes only through OnAccept.
+// A source change discards the stale interaction and cancels its current request
+// once. Use one retained State per document/window and key before calling.
+// The returned Element is valid only in this build. A nil State is read-only.
+func View(c *ui.Context, s *State, o Options) ui.Element {
+	size, height := o.FontSize, o.LineHeight
+	if size <= 0 {
+		size = 16
+	}
+	if height <= 0 {
+		height = 1.7
+	}
+	if s == nil {
+		return ui.Text(c, o.Text).FontSize(size).LineHeight(height).FillWidth().Selectable().Description(o.Description)
+	}
+	cancel := func(r Request, pending bool) {
+		if pending && o.OnCancel != nil {
+			o.OnCancel(r)
+		}
+	}
+	if s.phase != Idle && s.source != o.Text {
+		cancel(s.Discard())
+		s.conflict = true
+		c.After(0)
+	}
+	label := func(override, key string) string {
+		if override != "" {
+			return override
+		}
+		return i18n.Text(c, "inlineEdit"+key, nil)
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+	capture := func() {
+		if !o.ReadOnly && (s.phase == Idle || s.phase == Prompt) {
+			s.capture = true
+		}
+	}
+	root.Children(func() {
+		var anchor ui.Element
+		var body ui.Element
+		scope := ui.Column(c.Key("selection-scope")).FillWidth().MinWidth(0).Selectable().Children(func() {
+			body = ui.Text(c.Key("body"), "").FillWidth().MinWidth(0).FontSize(size).LineHeight(height).
+				Selectable().Description(o.Description).Bind(&s.body).Children(func() {
+				if s.phase == Idle {
+					ui.Text(c, o.Text)
+					return
+				}
+				ui.Text(c.Key("before"), s.before)
+				anchor = ui.Text(c.Key("selection"), "").Children(func() {
+					var comparison *textdiff.Comparison
+					if s.phase == Review || s.phase == Failed {
+						comparison = s.proposal
+					} else if s.phase == Generating {
+						comparison = s.preview
+					}
+					if comparison != nil {
+						textdiff.View(c.Key("diff"), comparison, textdiff.Options{FontSize: size, LineHeight: height})
+					} else {
+						ui.Text(c.Key("selected"), s.selected).TextBackground(c.Theme().Accent.Alpha(.16))
+					}
+				})
+				ui.Text(c.Key("after"), s.after)
+			})
+		})
+		scope.ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp && !ev.Canceled && !o.ReadOnly && (s.phase == Idle || s.phase == Prompt) {
+				s.capture = true
+			}
+		}).OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
+		if s.capture {
+			s.capture = false
+			parts := scope.SelectedTexts()
+			if len(parts) == 1 && parts[0].Text == o.Text {
+				selection := Selection{Start: parts[0].Start, End: parts[0].End}
+				if err := s.Select(o.Text, selection); err == nil {
+					s.focusPrompt = true
+					c.After(0)
+				}
+			}
+		}
+		if s.phase == Idle {
+			if s.conflict {
+				ui.Text(c.Key("conflict"), label(o.Labels.Conflict, "Conflict")).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+			} else if !o.ReadOnly {
+				ui.Text(c.Key("hint"), label(o.Labels.Hint, "Hint")).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
+			return
+		}
+		if !anchor.Valid() || o.ReadOnly {
+			return
+		}
+		run := func() {
+			if o.OnRequest == nil {
+				return
+			}
+			if r, err := s.Begin(); err == nil {
+				o.OnRequest(r)
+			}
+		}
+		discard := func() { cancel(s.Discard()); s.body.Focus(c) }
+		stop := func() { cancel(s.Stop()) }
+		accept := func() {
+			if o.OnAccept != nil {
+				if change, err := s.Accept(o.Text); err == nil {
+					o.OnAccept(change)
+					s.body.Focus(c)
+				}
+			}
+		}
+		bar := func() { renderBar(c, s, o, label, run, stop, discard, accept) }
+		if o.Embedded {
+			ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8).
+				Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(12).
+				OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).
+				OnShortcut(0, ui.KeyEscape, func() {
+					if s.phase == Generating {
+						stop()
+					} else {
+						discard()
+					}
+				}).Children(bar)
+		} else {
+			// Overlays share the window's parent scope, so use this document's
+			// native identity rather than a repeated local string key.
+			panel := ui.PopoverBase(c.Key(body.ID()), anchor, &s.open, func(panel ui.Element) {
+				width := root.Bounds().W
+				if width <= 0 {
+					w, _ := c.Size()
+					width = w - 24
+				}
+				surface.StylePopover(c, panel).Width(min(420, width)).Padding(12).Gap(8).
+					OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept)
+				_, h := c.Size()
+				r := anchor.Bounds()
+				room := max(r.Y, h-r.Y-r.H) - 62
+				ui.Scroll(c.Key("bar-scroll")).FillWidth().MaxHeight(max(24, room)).MinHeight(0).Gap(8).Children(bar)
+				// Consume Escape before PopoverBase's ordinary dismissal, so an
+				// active request stops back to its prompt instead of closing it.
+				if panel.OverlayShortcut(0, ui.KeyEscape) {
+					if s.phase == Generating {
+						stop()
+					} else {
+						discard()
+					}
+				}
+			})
+			if panel.Dismissed() {
+				discard()
+			}
+		}
+	})
+	return root
+}
+
+func renderBar(c *ui.Context, s *State, o Options, label func(string, string) string, run, stop, discard, accept func()) {
+	quiet := button.ButtonStyle{Size: button.Small, Variant: button.Quiet}
+	if s.phase == Generating {
+		ui.Row(c.Key("working")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Spinner(c).Size(16, 16)
+			ui.Text(c, label(o.Labels.Generating, "Generating")).Grow(1).MinWidth(0).Role(ui.RoleStatus).Busy(true)
+			button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.ButtonOptions{Style: quiet, Icon: icons.Square()}).OnClick(stop)
+		})
+		return
+	}
+	if s.phase != Review {
+		ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Icon(c, icons.Sparkles()).Size(16, 16).TextColor(c.Theme().Accent)
+			ui.Text(c, label(o.Labels.Ask, "Ask")).FontWeight(600).Grow(1)
+			button.Button(c.Key("close"), label(o.Labels.Close, "Close"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true}, Icon: icons.X()}).OnClick(discard)
+		})
+		if s.phase == Failed {
+			message := s.problem
+			if message == "" {
+				message = label(o.Labels.Failure, "Failure")
+			}
+			ui.Text(c.Key("error"), message).FontSize(13).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+		}
+		var submit func(string)
+		if o.OnRequest != nil && strings.TrimSpace(s.Instruction) != "" {
+			submit = func(string) { run() }
+		}
+		editor := input.ActionInput(c.Key("instruction"), &s.Instruction, input.ActionInputOptions{
+			Input:  input.InputOptions{Label: label(o.Labels.Instruction, "Instruction"), Placeholder: label(o.Labels.Placeholder, "Placeholder")},
+			Action: label(o.Labels.Submit, "Submit"), Icon: icons.ArrowUp(), IconOnly: true, Submit: submit,
+		}).Bind(&s.prompt)
+		if s.focusPrompt {
+			editor.Focus()
+			s.focusPrompt = false
+		}
+		presets := o.Presets
+		if presets == nil {
+			presets = []Preset{{i18n.Text(c, "inlineEditShorter", nil), i18n.Text(c, "inlineEditShorterPrompt", nil)}, {i18n.Text(c, "inlineEditGrammar", nil), i18n.Text(c, "inlineEditGrammarPrompt", nil)}, {i18n.Text(c, "inlineEditFormal", nil), i18n.Text(c, "inlineEditFormalPrompt", nil)}}
+		}
+		ui.Row(c.Key("presets")).Wrap().Gap(4).Children(func() {
+			for i, preset := range presets {
+				button.Button(c.Key(i), preset.Label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil}}).OnClick(func() { s.Instruction = preset.Instruction; run() })
+			}
+		})
+	} else {
+		ui.Row(c.Key("instruction-summary")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, s.Instruction).SingleLine().MinWidth(0).Grow(1).FontSize(13).TextColor(c.Theme().TextMuted)
+			button.Button(c.Key("edit"), label(o.Labels.Edit, "Edit"), button.ButtonOptions{Style: quiet, Icon: icons.Pencil()}).OnClick(func() { s.EditInstruction() })
+		})
+	}
+	if s.proposal != nil && s.phase != Prompt {
+		if s.proposal.Original() == s.proposal.Replacement() {
+			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+		}
+		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
+			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil}, Icon: icons.Check()}).Bind(&s.accept).OnClick(accept)
+			if s.focusReview {
+				acceptButton.Focus()
+				s.focusReview = false
+			}
+			button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.ButtonOptions{Style: quiet}).OnClick(discard)
+			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil}, Icon: icons.RotateCcw()}).OnClick(run)
+		})
+	}
+}

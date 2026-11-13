@@ -1,0 +1,254 @@
+package inlineedit
+
+import (
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/textdiff"
+)
+
+const maxDocumentBytes = 256 << 10
+
+// Phase describes the current interaction, independently of document storage.
+type Phase int
+
+const (
+	// Idle waits for a text selection.
+	Idle Phase = iota
+	// Prompt edits the current rewrite instruction.
+	Prompt
+	// Generating waits for the caller's current request.
+	Generating
+	// Review presents a completed proposal that can be accepted.
+	Review
+	// Failed presents the caller's failure and allows another attempt.
+	Failed
+)
+
+// Selection is a half-open rune range in the exact source document.
+type Selection struct{ Start, End int }
+
+// Request identifies one attempt on one State. Treat it as an immutable value.
+// Text is the exact selected source; Attempt starts at zero. Cancellation and
+// publishing replies belong to the caller, on the original document/window.
+type Request struct {
+	ID                uint64
+	Text, Instruction string
+	Selection         Selection
+	Attempt           int
+	owner             *State
+}
+
+// Change is an accepted replacement, including its exact before/after document.
+// Apply only to the original owner while its current document equals Before;
+// persistence is a separate host responsibility, not a prerequisite for editing.
+type Change struct {
+	Before, After string
+	Selection     Selection
+	Replacement   string
+}
+
+// ErrStaleRequest means an attempt was stopped, replaced or belongs elsewhere.
+var ErrStaleRequest = errors.New("inlineedit: stale request")
+
+// ErrDocumentChanged means the selected source snapshot no longer matches.
+var ErrDocumentChanged = errors.New("inlineedit: document changed")
+
+// State owns one document's current instruction, selection and proposal.
+// Its zero value is ready. Do not copy after use or share between documents or
+// windows. All methods run on the original UI thread; publish worker replies
+// through Window.Update. Prepare textdiff comparisons outside rendering.
+type State struct {
+	Instruction string
+	phase       Phase
+	source      string
+	before      string
+	selected    string
+	after       string
+	selection   Selection
+	serial      uint64
+	attempt     int
+	pending     Request
+	proposal    *textdiff.Comparison
+	preview     *textdiff.Comparison
+	problem     string
+	open        bool
+	capture     bool
+	conflict    bool
+	focusPrompt bool
+	focusReview bool
+	body        ui.Handle
+	prompt      ui.Handle
+	accept      ui.Handle
+}
+
+// Phase returns the current interaction phase.
+func (s *State) Phase() Phase { return s.phase }
+
+// Error returns the current caller-supplied or response-validation failure.
+func (s *State) Error() string { return s.problem }
+
+// Proposal returns the last completed immutable proposal, never a partial one.
+func (s *State) Proposal() *textdiff.Comparison { return s.proposal }
+
+// Selection returns the captured exact-source rune range, or false while idle.
+func (s *State) Selection() (Selection, bool) { return s.selection, s.phase != Idle }
+
+// EditInstruction returns to the current prompt without discarding a completed
+// proposal. It returns false while idle or while a request is still generating.
+func (s *State) EditInstruction() bool {
+	if s.phase == Idle || s.phase == Generating {
+		return false
+	}
+	s.phase, s.open, s.focusPrompt, s.focusReview = Prompt, true, true, false
+	return true
+}
+
+// Select captures an exact source range without expanding words or changing
+// whitespace. It rejects invalid UTF-8, documents above 256 KiB and empty or
+// out-of-bounds ranges. A new selection replaces the current instruction and
+// invalidates previous attempts; the caller must also cancel its obsolete work.
+func (s *State) Select(document string, selection Selection) error {
+	if len(document) > maxDocumentBytes || !utf8.ValidString(document) {
+		return errors.New("inlineedit: document must be valid UTF-8 and at most 256 KiB")
+	}
+	n := utf8.RuneCountInString(document)
+	if selection.Start < 0 || selection.End <= selection.Start || selection.End > n {
+		return errors.New("inlineedit: selection must be a nonempty rune range within the document")
+	}
+	start, end, pos := len(document), len(document), 0
+	for at := range document {
+		if pos == selection.Start {
+			start = at
+		}
+		if pos == selection.End {
+			end = at
+			break
+		}
+		pos++
+	}
+	s.Discard()
+	s.source, s.selection = document, selection
+	s.before, s.selected, s.after = document[:start], document[start:end], document[end:]
+	s.phase, s.open, s.focusPrompt = Prompt, true, true
+	s.attempt = -1
+	return nil
+}
+
+// Begin snapshots the current instruction and starts another attempt. It keeps
+// a completed proposal until a new result arrives, so Stop can return to it.
+// Begin performs no external work; pass its Request to the host's provider.
+func (s *State) Begin() (Request, error) {
+	if s.phase == Idle || s.phase == Generating || strings.TrimSpace(s.Instruction) == "" {
+		return Request{}, errors.New("inlineedit: select text and supply an instruction before starting")
+	}
+	s.serial++
+	s.attempt++
+	r := Request{ID: s.serial, Text: s.selected, Instruction: s.Instruction, Selection: s.selection, Attempt: s.attempt, owner: s}
+	s.pending, s.phase, s.preview, s.problem = r, Generating, nil, ""
+	return r, nil
+}
+
+func (s *State) current(r Request) bool {
+	return s.phase == Generating && r.owner == s && r.ID == s.pending.ID
+}
+
+func (s *State) validate(r Request, comparison *textdiff.Comparison) error {
+	if !s.current(r) {
+		return ErrStaleRequest
+	}
+	if comparison == nil || comparison.Original() != s.selected {
+		err := errors.New("inlineedit: proposal must compare the exact selected source")
+		s.Fail(r, "")
+		return err
+	}
+	if len(s.before)+len(comparison.Replacement())+len(s.after) > maxDocumentBytes {
+		err := errors.New("inlineedit: replacement would exceed the document's 256 KiB limit")
+		s.Fail(r, "")
+		return err
+	}
+	return nil
+}
+
+// Preview publishes a prepared partial comparison for the current attempt.
+// Partial text cannot be accepted; stopping drops it and restores the previous
+// completed proposal. The caller owns stream buffering and update frequency.
+func (s *State) Preview(r Request, comparison *textdiff.Comparison) error {
+	if err := s.validate(r, comparison); err != nil {
+		return err
+	}
+	s.preview = comparison
+	return nil
+}
+
+// Resolve publishes a completed comparison. An empty replacement is a valid
+// deletion, and an unchanged replacement remains an explicit review outcome.
+// Proposals that would grow the document above 256 KiB fail without editing it.
+func (s *State) Resolve(r Request, comparison *textdiff.Comparison) error {
+	if err := s.validate(r, comparison); err != nil {
+		return err
+	}
+	s.proposal, s.preview, s.pending, s.phase = comparison, nil, Request{}, Review
+	s.focusReview = true
+	return nil
+}
+
+// Fail reports a provider failure for the current attempt and preserves the
+// instruction and last completed proposal. It returns false for a stale reply.
+func (s *State) Fail(r Request, message string) bool {
+	if !s.current(r) {
+		return false
+	}
+	s.preview, s.pending, s.phase, s.problem = nil, Request{}, Failed, message
+	s.focusPrompt = true
+	return true
+}
+
+// Stop invalidates the current attempt and returns it for host cancellation.
+// It restores the last completed proposal, or the instruction when none exists.
+func (s *State) Stop() (Request, bool) {
+	if s.phase != Generating {
+		return Request{}, false
+	}
+	r := s.pending
+	s.serial++
+	s.preview, s.pending, s.problem = nil, Request{}, ""
+	s.phase = Prompt
+	if s.proposal != nil {
+		s.phase = Review
+	}
+	s.open, s.focusPrompt = true, s.proposal == nil
+	s.focusReview = s.proposal != nil
+	return r, true
+}
+
+// Discard clears the current interaction without changing the document. Its
+// return value identifies any pending work the host should cancel. Handles and
+// request identity survive; no old instruction or proposal history is retained.
+func (s *State) Discard() (Request, bool) {
+	r, pending := s.pending, s.phase == Generating
+	s.serial++
+	s.Instruction, s.source, s.before, s.selected, s.after, s.problem = "", "", "", "", "", ""
+	s.phase, s.selection, s.pending = Idle, Selection{}, Request{}
+	s.proposal, s.preview = nil, nil
+	s.open, s.capture, s.conflict, s.focusPrompt = false, false, false, false
+	s.focusReview = false
+	return r, pending
+}
+
+// Accept prepares the exact selected replacement and clears the interaction.
+// It rejects partial results and a changed source document. The caller applies
+// Change to its original owner; this method performs no persistence or I/O.
+func (s *State) Accept(document string) (Change, error) {
+	if document != s.source {
+		return Change{}, ErrDocumentChanged
+	}
+	if s.proposal == nil || s.phase != Review && s.phase != Failed {
+		return Change{}, errors.New("inlineedit: no completed proposal to accept")
+	}
+	c := Change{Before: document, After: s.before + s.proposal.Replacement() + s.after, Selection: s.selection, Replacement: s.proposal.Replacement()}
+	s.Discard()
+	return c, nil
+}

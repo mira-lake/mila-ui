@@ -18331,3 +18331,231 @@ func TextDiffSample5After() string { return In(i18n.Locale()).TextDiffSample5Aft
 func (msgs Messages) TextDiffSample5After() string {
 	return Catalog.Format(msgs.locale, "textDiffSample5After", nil)
 }
+
+// NavInlineEdit returns a localized message.
+func NavInlineEdit() string { return In(i18n.Locale()).NavInlineEdit() }
+
+// NavInlineEdit returns a localized message.
+func (msgs Messages) NavInlineEdit() string {
+	return Catalog.Format(msgs.locale, "navInlineEdit", nil)
+}
+
+// InlineEditDocument returns a localized message.
+func InlineEditDocument() string { return In(i18n.Locale()).InlineEditDocument() }
+
+// InlineEditDocument returns a localized message.
+func (msgs Messages) InlineEditDocument() string {
+	return Catalog.Format(msgs.locale, "inlineEditDocument", nil)
+}
+
+// InlineEditResult returns a localized message.
+func InlineEditResult() string { return In(i18n.Locale()).InlineEditResult() }
+
+// InlineEditResult returns a localized message.
+func (msgs Messages) InlineEditResult() string {
+	return Catalog.Format(msgs.locale, "inlineEditResult", nil)
+}
+
+// InlineEditAlternative returns a localized message.
+func InlineEditAlternative() string { return In(i18n.Locale()).InlineEditAlternative() }
+
+// InlineEditAlternative returns a localized message.
+func (msgs Messages) InlineEditAlternative() string {
+	return Catalog.Format(msgs.locale, "inlineEditAlternative", nil)
+}
+
+// InlineEditInstruction returns a localized message.
+func InlineEditInstruction() string { return In(i18n.Locale()).InlineEditInstruction() }
+
+// InlineEditInstruction returns a localized message.
+func (msgs Messages) InlineEditInstruction() string {
+	return Catalog.Format(msgs.locale, "inlineEditInstruction", nil)
+}
+
+// InlineEditDemoError returns a localized message.
+func InlineEditDemoError() string { return In(i18n.Locale()).InlineEditDemoError() }
+
+// InlineEditDemoError returns a localized message.
+func (msgs Messages) InlineEditDemoError() string {
+	return Catalog.Format(msgs.locale, "inlineEditDemoError", nil)
+}
+
+// InlineEditBody returns a localized message.
+func InlineEditBody() string { return In(i18n.Locale()).InlineEditBody() }
+
+// InlineEditBody returns a localized message.
+func (msgs Messages) InlineEditBody() string {
+	return Catalog.Format(msgs.locale, "inlineEditBody", nil)
+}
+
+// InlineEditTitle returns a localized message.
+func InlineEditTitle() string { return In(i18n.Locale()).InlineEditTitle() }
+
+// InlineEditTitle returns a localized message.
+func (msgs Messages) InlineEditTitle() string {
+	return Catalog.Format(msgs.locale, "inlineEditTitle", nil)
+}
+
+// InlineEditDraft returns a localized message.
+func InlineEditDraft() string { return In(i18n.Locale()).InlineEditDraft() }
+
+// InlineEditDraft returns a localized message.
+func (msgs Messages) InlineEditDraft() string {
+	return Catalog.Format(msgs.locale, "inlineEditDraft", nil)
+}
+
+// InlineEditAccepted returns a localized message.
+func InlineEditAccepted() string { return In(i18n.Locale()).InlineEditAccepted() }
+
+// InlineEditAccepted returns a localized message.
+func (msgs Messages) InlineEditAccepted() string {
+	return Catalog.Format(msgs.locale, "inlineEditAccepted", nil)
+}
+
+// InlineEditExcerpt returns a localized message.
+func InlineEditExcerpt() string { return In(i18n.Locale()).InlineEditExcerpt() }
+
+// InlineEditExcerpt returns a localized message.
+func (msgs Messages) InlineEditExcerpt() string {
+	return Catalog.Format(msgs.locale, "inlineEditExcerpt", nil)
+}
+
+// InlineEditUsage returns a localized message.
+func InlineEditUsage() string { return In(i18n.Locale()).InlineEditUsage() }
+
+// InlineEditUsage returns a localized message.
+func (msgs Messages) InlineEditUsage() string {
+	return Catalog.Format(msgs.locale, "inlineEditUsage", nil)
+}
+
+// InlineEditSource returns a localized message.
+func InlineEditSource() string { return In(i18n.Locale()).InlineEditSource() }
+
+// InlineEditSource returns a localized message.
+func (msgs Messages) InlineEditSource() string {
+	return Catalog.Format(msgs.locale, "inlineEditSource", nil)
+}
+
+// InlineEditReset returns a localized message.
+func InlineEditReset() string { return In(i18n.Locale()).InlineEditReset() }
+
+// InlineEditReset returns a localized message.
+func (msgs Messages) InlineEditReset() string {
+	return Catalog.Format(msgs.locale, "inlineEditReset", nil)
+}
+
+// InlineEditContract returns a localized message.
+func InlineEditContract() string { return In(i18n.Locale()).InlineEditContract() }
+
+// InlineEditContract returns a localized message.
+func (msgs Messages) InlineEditContract() string {
+	return Catalog.Format(msgs.locale, "inlineEditContract", nil)
+}
+
+// CatalogInlineEditSelectionName returns a localized message.
+func CatalogInlineEditSelectionName() string {
+	return In(i18n.Locale()).CatalogInlineEditSelectionName()
+}
+
+// CatalogInlineEditSelectionName returns a localized message.
+func (msgs Messages) CatalogInlineEditSelectionName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_selection_name", nil)
+}
+
+// CatalogInlineEditSelectionPurpose returns a localized message.
+func CatalogInlineEditSelectionPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditSelectionPurpose()
+}
+
+// CatalogInlineEditSelectionPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditSelectionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_selection_purpose", nil)
+}
+
+// CatalogInlineEditEmbeddedName returns a localized message.
+func CatalogInlineEditEmbeddedName() string { return In(i18n.Locale()).CatalogInlineEditEmbeddedName() }
+
+// CatalogInlineEditEmbeddedName returns a localized message.
+func (msgs Messages) CatalogInlineEditEmbeddedName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_embedded_name", nil)
+}
+
+// CatalogInlineEditEmbeddedPurpose returns a localized message.
+func CatalogInlineEditEmbeddedPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditEmbeddedPurpose()
+}
+
+// CatalogInlineEditEmbeddedPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditEmbeddedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_embedded_purpose", nil)
+}
+
+// CatalogInlineEditStreamName returns a localized message.
+func CatalogInlineEditStreamName() string { return In(i18n.Locale()).CatalogInlineEditStreamName() }
+
+// CatalogInlineEditStreamName returns a localized message.
+func (msgs Messages) CatalogInlineEditStreamName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_stream_name", nil)
+}
+
+// CatalogInlineEditStreamPurpose returns a localized message.
+func CatalogInlineEditStreamPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditStreamPurpose()
+}
+
+// CatalogInlineEditStreamPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditStreamPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_stream_purpose", nil)
+}
+
+// CatalogInlineEditReviewName returns a localized message.
+func CatalogInlineEditReviewName() string { return In(i18n.Locale()).CatalogInlineEditReviewName() }
+
+// CatalogInlineEditReviewName returns a localized message.
+func (msgs Messages) CatalogInlineEditReviewName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_review_name", nil)
+}
+
+// CatalogInlineEditReviewPurpose returns a localized message.
+func CatalogInlineEditReviewPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditReviewPurpose()
+}
+
+// CatalogInlineEditReviewPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditReviewPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_review_purpose", nil)
+}
+
+// CatalogInlineEditErrorName returns a localized message.
+func CatalogInlineEditErrorName() string { return In(i18n.Locale()).CatalogInlineEditErrorName() }
+
+// CatalogInlineEditErrorName returns a localized message.
+func (msgs Messages) CatalogInlineEditErrorName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_error_name", nil)
+}
+
+// CatalogInlineEditErrorPurpose returns a localized message.
+func CatalogInlineEditErrorPurpose() string { return In(i18n.Locale()).CatalogInlineEditErrorPurpose() }
+
+// CatalogInlineEditErrorPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditErrorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_error_purpose", nil)
+}
+
+// CatalogInlineEditDeletionName returns a localized message.
+func CatalogInlineEditDeletionName() string { return In(i18n.Locale()).CatalogInlineEditDeletionName() }
+
+// CatalogInlineEditDeletionName returns a localized message.
+func (msgs Messages) CatalogInlineEditDeletionName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_deletion_name", nil)
+}
+
+// CatalogInlineEditDeletionPurpose returns a localized message.
+func CatalogInlineEditDeletionPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditDeletionPurpose()
+}
+
+// CatalogInlineEditDeletionPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditDeletionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_deletion_purpose", nil)
+}

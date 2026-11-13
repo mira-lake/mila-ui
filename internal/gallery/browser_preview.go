@@ -246,6 +246,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderMarkdownReader(c, index, s.MarkdownReaders.form(index, true), s.Mode == "catalog")
 		return
 	}
+	if index := inlineEditIndex(e.ID); index >= 0 {
+		renderInlineEdit(c, s.InlineEdits.owner(index, true, false, c.Locale()), true)
+		return
+	}
 	if index := textDiffIndex(e.ID); index >= 0 {
 		renderTextDiff(c, s.TextDiffs.owner(index, true, false, c.Locale()), true)
 		return

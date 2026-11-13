@@ -320,4 +320,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("TextDiff-04", "Whitespace Text Diff", textDiffCatalogEntry(3)),
 	catalogIdentity("TextDiff-05", "Equal and Empty Text Diff", textDiffCatalogEntry(4)),
 	catalogIdentity("TextDiff-06", "Bounded Large Text Diff", textDiffCatalogEntry(5)),
+	catalogIdentity("AIInlineEdit-01", "Selection AI Inline Edit", inlineEditCatalogEntry(0)),
+	catalogIdentity("AIInlineEdit-02", "Embedded AI Inline Edit", inlineEditCatalogEntry(1)),
+	catalogIdentity("AIInlineEdit-03", "Streaming AI Inline Edit", inlineEditCatalogEntry(2)),
+	catalogIdentity("AIInlineEdit-04", "Review AI Inline Edit", inlineEditCatalogEntry(3)),
+	catalogIdentity("AIInlineEdit-05", "AI Inline Edit Failure Recovery", inlineEditCatalogEntry(4)),
+	catalogIdentity("AIInlineEdit-06", "AI Inline Edit Deletion", inlineEditCatalogEntry(5)),
 }
