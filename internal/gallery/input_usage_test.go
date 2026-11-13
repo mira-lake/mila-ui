@@ -16,7 +16,7 @@ var uiPkgCandidates = []string{
 	"checklist", "codeblock", "codeeditor", "descriptions", "diffviewer",
 	"filetree", "gauge", "heatmap", "icons", "input", "link", "markdown",
 	"menu", "menubar", "meter", "motion", "notification", "picker", "radiocard",
-	"segmented", "sidebar", "skeleton", "slider", "split", "status", "stepper", "surface",
+	"segmented", "sidebar", "skeleton", "slider", "speechbubble", "split", "status", "stepper", "surface",
 	"table", "tabs", "tag", "terrain", "textarea", "theme", "toggle", "treetable", "working",
 }
 

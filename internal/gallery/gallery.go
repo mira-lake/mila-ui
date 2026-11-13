@@ -61,6 +61,7 @@ type State struct {
 	Terrains                terrainFamily
 	Badges                  badgeFamily
 	Gauges                  gaugeFamily
+	Timers                  timerFamily
 	NoticeFamily            notificationFamily
 	PieCharts               pieChartFamily
 	BarCharts               barChartFamily

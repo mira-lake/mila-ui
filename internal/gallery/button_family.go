@@ -13,13 +13,15 @@ import (
 )
 
 type buttonExample struct {
-	On, Build, Open, Busy, Disabled, Reduced bool
-	Confirmed, HoldLong                      bool
-	actionSource                             exampleCodeCache[actionCodeKey]
-	holdSource                               exampleCodeCache[holdCodeKey]
-	Angle                                    float32
-	Last                                     string
-	LastArgs                                 map[string]any
+	On, Build, Open, Disabled, Reduced bool
+	Loading                            loadingButtonDemo
+	Confirmed, HoldLong                bool
+	actionSource                       exampleCodeCache[actionCodeKey]
+	holdSource                         exampleCodeCache[holdCodeKey]
+	loadingSource                      exampleCodeCache[loadingCodeKey]
+	Angle                              float32
+	Last                               string
+	LastArgs                           map[string]any
 }
 
 type buttonFamilyDemo struct {
@@ -274,22 +276,16 @@ func (s *State) buttonMenu(c *ui.Context, menu ui.MenuParts, d *buttonExample) {
 func (s *State) loadingSpec(id, title, description, codeID string, icon *ui.SVG, iconOnly bool) documentSection {
 	return documentSection{ID: id, Title: title, Body: func(c *ui.Context, width float32) {
 		d := buttonExampleState(&s.ButtonFamily.Examples, id)
+		code := ""
 		if !s.Browser.ModuleStageOnly {
 			ui.Text(c, description).FontSize(theme.FontBody).TextColor(theme.Colors(s.Dark).Secondary).LineHeight(1.6)
+			code = loadingButtonCode(codeID, d, c.Locale())
 		}
-		s.documentExample(c, documentExampleOptions{ID: id, Label: title, Code: buttonCode(codeID), Preview: func() {
-			style := buttonStyle(d)
-			style.Busy = d.Busy
-			style.Variant = uibutton.Primary
-			style.IconOnly = iconOnly
-			button := uibutton.LoadingButton(c, galleryText(c.Locale(), "loadingSpec01"), uibutton.ButtonOptions{Style: style, Icon: icon}).AlignSelf(ui.Start)
-			if iconOnly {
-				button.Tooltip(galleryText(c.Locale(), "loadingSpec02"))
-			}
-			button.OnClick(func() { d.Busy = true })
+		s.documentExample(c, documentExampleOptions{ID: id, Label: title, Code: code, Preview: func() {
+			renderLoadingButton(c, d, icon, iconOnly)
 		}, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Busy, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec03")})
+				checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "buttonSpecimen01")})
 				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "loadingSpec04")})
 			})
 		}})

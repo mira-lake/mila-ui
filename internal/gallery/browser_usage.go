@@ -1,6 +1,9 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/speech-bubble.md": `c.Key("message-73")
+speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", Metadata: "Turn 73"})`,
+	"docs/components/timer.md": `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
 	"docs/components/skeleton.md": `style := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group(c, "Loading report", func() {
     skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 4})

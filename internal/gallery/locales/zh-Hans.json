@@ -698,7 +698,7 @@
   "@buttonSections48": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections49": "点击提交进入本地处理中状态，使用下方设置结束；没有真实任务。",
+  "buttonSections49": "点击提交，模拟处理 1.2 秒后显示“已提交”和勾号；再次点击可重新体验。此示例不执行真实任务。",
   "@buttonSections49": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -706,7 +706,7 @@
   "@buttonSections50": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections51": "加载时细线沿按钮外轮廓绕行，原图标、文字、尺寸和位置保持不变。",
+  "buttonSections51": "加载细线沿外框绕行，处理时原图标和文字保持；完成后切换为勾号与“已提交”，按钮宽度不变。",
   "@buttonSections51": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -714,7 +714,7 @@
   "@buttonSections52": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections53": "加载细线沿方形按钮的圆角外框绕行，原图标、命中区域和可访问名称保持。",
+  "buttonSections53": "处理时保留原图标，完成后替换为勾号，可访问名称改为“已提交”；再次点击可重新体验。",
   "@buttonSections53": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -856,14 +856,6 @@
   "@loadingSpec01": {
     "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
   },
-  "loadingSpec02": "提交",
-  "@loadingSpec02": {
-    "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
-  },
-  "loadingSpec03": "模拟处理中",
-  "@loadingSpec03": {
-    "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
-  },
   "loadingSpec04": "减少此示例动效",
   "@loadingSpec04": {
     "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
@@ -880,7 +872,7 @@
   "@buttonContract03": {
     "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
   },
-  "buttonContract04": "处理中阻止重复激活，细线沿外框绕行，原文字和图标保持。宿主负责实际任务及完成／失败，按钮不启动业务计时器，不自行宣称成功。减少动画时保留静态外框提示。",
+  "buttonContract04": "处理中阻止重复激活，细线沿外框绕行，原文字和图标保持。宿主负责实际任务及完成／失败，并按结果更新文字和图标；按钮不启动业务计时器，不自行宣称成功。此处仅模拟 1.2 秒后完成，并保留“已提交”终态。减少动画时保留静态外框提示。",
   "@buttonContract04": {
     "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
   },
@@ -926,10 +918,6 @@
   },
   "buttonFamilyPreview09": "已触发默认导出示例；未写入真实文件。",
   "@buttonFamilyPreview09": {
-    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
-  },
-  "buttonFamilyPreview10": "处理中",
-  "@buttonFamilyPreview10": {
     "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
   },
   "buttonFamilyPreview11": "转动图标",
@@ -5181,6 +5169,60 @@
   "tableEmpty": "演示空数据",
   "treeTableResetSort": "恢复原序",
   "treeTableEmpty": "演示空数据",
+  "catalog_speech_bubble_user_name": "用户发言气泡",
+  "catalog_speech_bubble_user_purpose": "柔和底色承载用户发言，轮次与操作排在气泡外侧。",
+  "catalog_speech_bubble_placement_name": "气泡位置",
+  "catalog_speech_bubble_placement_purpose": "比较靠左、居中与靠右的短消息，按内容自然收宽。",
+  "catalog_speech_bubble_long_name": "长发言气泡",
+  "catalog_speech_bubble_long_purpose": "长段落、空行和路径完整保留，随可用宽度换行。",
+  "bubbleBody": "我们先把消息的阅读体验做好。正文保持完整，操作放在气泡下方。\n\n短消息自然收宽，长消息也要有舒服的阅读宽度。",
+  "bubbleShortBody": "好，就按这个方向继续。",
+  "bubbleStartBody": "靠左，适合接收的消息。",
+  "bubbleCenterBody": "居中，也可以用于独立的引述。",
+  "bubbleLongBody": "先把信息放回它应该在的位置。\n\n这一段比较长，用来观察连续文字在窄窗口中的换行。中文、English、数字 123 和标点都应该自然排列，不需要把整条消息拉满屏幕。\n\n路径也属于正文：/workspace/examples/conversations/message-layout/preview/long-unbroken-resource-name.json\n\n保留空行，让每段意思之间有停顿。复制时得到的是原始正文，不带轮次，也不带按钮标签。",
+  "bubbleTurn": "第 73 轮",
+  "bubbleCopy": "复制正文",
+  "bubbleUsage": "示例",
+  "bubbleDescription0": "用户发言默认靠右。浅色底面、大圆角与低对比边线承载正文；轮次和复制按钮跟随右边缘，始终可见。",
+  "bubbleDescription1": "消息行由宿主放入阅读栏，气泡负责行内对齐。短消息按内容收宽，底部信息跟随相同的位置。",
+  "bubbleDescription2": "正文按纯文本显示，保留换行，不解释 Markdown。宽屏限制行长，窄屏使用可用空间。",
+  "bubbleContractTitle": "布局与职责",
+  "bubbleContract": "默认靠右，最大宽度 640 DIP；可选靠左或居中。正文支持原生选择，轮次与操作独立于正文。组件不保存消息或执行重试，宿主提供元信息、动作和原始消息身份；富文本通过内容插槽组合。",
+  "loadingSpecDone": "已提交",
+  "loadingSpecAgain": "已提交，点击重新体验",
+  "@loadingSpecAgain": {
+    "description": "Loading button gallery completion feedback."
+  },
+  "@loadingSpecDone": {
+    "description": "Loading button gallery completion feedback."
+  },
+  "navTimer": "计时器",
+  "timerLabel": "计时时长",
+  "timerRemaining": "剩余",
+  "timerDisabled": "禁用控件",
+  "timerContractTitle": "时间与归属",
+  "timerContract": "时间和状态由应用提供，读数组件不启动时钟、不调度任务，也不推断完成。这些交互演示只在运行且显示时请求刷新；暂停保留已用时长，倒计时依据经过时间计算，正数秒向上取整。原生 timer 语义允许按需读取，不逐次播报数字；操作沿用原生键盘和焦点行为。",
+  "timerTitle0": "基础计时器",
+  "timerTitle1": "计时器外观",
+  "timerTitle2": "计时器尺寸",
+  "timerTitle3": "时间格式",
+  "timerTitle4": "计时器状态",
+  "timerTitle5": "倒计时",
+  "timerTitle6": "带控制的计时器",
+  "timerPurpose0": "柔和胶囊读数，适合任务耗时与会话时长。",
+  "timerPurpose1": "柔和底色、细描边与纯读数，共用清晰稳定的数字节奏。",
+  "timerPurpose2": "紧凑工具栏、标准控件与触控大号三档尺寸。",
+  "timerPurpose3": "分秒、百分之一秒与完整小时读数，按场景选择精度。",
+  "timerPurpose4": "图形与文字区分就绪、运行、暂停、即将结束、结束、超时与不可用。",
+  "timerPurpose5": "开始一个 15 秒倒计时，最后五秒进入提醒色；可暂停、继续和重置。",
+  "timerPurpose6": "可以开始、暂停、继续和重置的秒表，每个实例独立保存计时状态。",
+  "timerState0": "就绪",
+  "timerState1": "运行",
+  "timerState2": "暂停",
+  "timerState3": "即将结束",
+  "timerState4": "结束",
+  "timerState5": "超时",
+  "timerState6": "不可用",
   "navSkeleton": "骨架屏",
   "skeletonUsage": "用法与预览",
   "skeletonLoading": "正在加载内容",

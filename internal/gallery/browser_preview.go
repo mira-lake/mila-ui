@@ -179,6 +179,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderDescriptions(c, index)
 		return
 	}
+	if index := speechBubbleIndex(e.ID); index >= 0 {
+		renderSpeechBubble(c, index, true)
+		return
+	}
 	if index := pieChartIndex(e.ID); index >= 0 {
 		renderPieChart(c, index, &s.PieCharts.Previews[index], true)
 		return
@@ -236,6 +240,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := calendarIndex(e.ID); index >= 0 {
 		renderCalendarForm(c, index, &s.Calendars.Previews[index])
+		return
+	}
+	if index := timerIndex(e.ID); index >= 0 {
+		renderTimer(c, index, &s.Timers.Previews[index], true, s.Mode == "catalog")
 		return
 	}
 	if index := gaugeIndex(e.ID); index >= 0 {

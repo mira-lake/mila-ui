@@ -118,12 +118,6 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			}
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
-			if route == "#components?q=保持" {
-				// This search starts with an intentionally busy loading preview.
-				// Freeze its paint animation for this idle assertion; normal
-				// paint-only and offscreen behavior has a separate probe below.
-				tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-			}
 			tt.Advance(time.Second)
 			before := builds
 			tt.Advance(2 * time.Second)
@@ -174,13 +168,16 @@ func TestCatalogVisibleLoadingPaintsWithoutRebuildAndStopsOffscreen(t *testing.T
 	s.RestoreBrowserLocation("#components?q=加载")
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 800, 420)
-	loading, ok := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "buttonFamilyPreview10"))
+	label := galleryText("zh-Hans", "loadingSpec01")
+	mustClick(t, tt, label)
+	loading, ok := tt.AccessByRole(ui.RoleButton, label)
 	if !ok || !loading.Busy || loading.Bounds.Y < 0 || loading.Bounds.Y > 420 {
 		t.Fatal("loading preview must actually be active and visible")
 	}
-	tt.Advance(time.Second)
+	// Let press feedback settle, then probe paint before the 1.2 s result.
+	tt.Advance(800 * time.Millisecond)
 	before := builds
-	tt.Advance(2 * time.Second)
+	tt.Advance(200 * time.Millisecond)
 	if builds != before || !tt.FramePending() {
 		t.Fatal("visible loading must paint without rebuilding")
 	}
