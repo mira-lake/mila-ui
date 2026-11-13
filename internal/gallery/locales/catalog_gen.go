@@ -18013,3 +18013,163 @@ func TreeTableEmpty() string { return In(i18n.Locale()).TreeTableEmpty() }
 func (msgs Messages) TreeTableEmpty() string {
 	return Catalog.Format(msgs.locale, "treeTableEmpty", nil)
 }
+
+// CatalogSpeechBubbleUserName returns a localized message.
+func CatalogSpeechBubbleUserName() string { return In(i18n.Locale()).CatalogSpeechBubbleUserName() }
+
+// CatalogSpeechBubbleUserName returns a localized message.
+func (msgs Messages) CatalogSpeechBubbleUserName() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_user_name", nil)
+}
+
+// CatalogSpeechBubbleUserPurpose returns a localized message.
+func CatalogSpeechBubbleUserPurpose() string {
+	return In(i18n.Locale()).CatalogSpeechBubbleUserPurpose()
+}
+
+// CatalogSpeechBubbleUserPurpose returns a localized message.
+func (msgs Messages) CatalogSpeechBubbleUserPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_user_purpose", nil)
+}
+
+// CatalogSpeechBubblePlacementName returns a localized message.
+func CatalogSpeechBubblePlacementName() string {
+	return In(i18n.Locale()).CatalogSpeechBubblePlacementName()
+}
+
+// CatalogSpeechBubblePlacementName returns a localized message.
+func (msgs Messages) CatalogSpeechBubblePlacementName() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_placement_name", nil)
+}
+
+// CatalogSpeechBubblePlacementPurpose returns a localized message.
+func CatalogSpeechBubblePlacementPurpose() string {
+	return In(i18n.Locale()).CatalogSpeechBubblePlacementPurpose()
+}
+
+// CatalogSpeechBubblePlacementPurpose returns a localized message.
+func (msgs Messages) CatalogSpeechBubblePlacementPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_placement_purpose", nil)
+}
+
+// CatalogSpeechBubbleLongName returns a localized message.
+func CatalogSpeechBubbleLongName() string { return In(i18n.Locale()).CatalogSpeechBubbleLongName() }
+
+// CatalogSpeechBubbleLongName returns a localized message.
+func (msgs Messages) CatalogSpeechBubbleLongName() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_long_name", nil)
+}
+
+// CatalogSpeechBubbleLongPurpose returns a localized message.
+func CatalogSpeechBubbleLongPurpose() string {
+	return In(i18n.Locale()).CatalogSpeechBubbleLongPurpose()
+}
+
+// CatalogSpeechBubbleLongPurpose returns a localized message.
+func (msgs Messages) CatalogSpeechBubbleLongPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_long_purpose", nil)
+}
+
+// BubbleBody returns a localized message.
+func BubbleBody() string { return In(i18n.Locale()).BubbleBody() }
+
+// BubbleBody returns a localized message.
+func (msgs Messages) BubbleBody() string {
+	return Catalog.Format(msgs.locale, "bubbleBody", nil)
+}
+
+// BubbleShortBody returns a localized message.
+func BubbleShortBody() string { return In(i18n.Locale()).BubbleShortBody() }
+
+// BubbleShortBody returns a localized message.
+func (msgs Messages) BubbleShortBody() string {
+	return Catalog.Format(msgs.locale, "bubbleShortBody", nil)
+}
+
+// BubbleStartBody returns a localized message.
+func BubbleStartBody() string { return In(i18n.Locale()).BubbleStartBody() }
+
+// BubbleStartBody returns a localized message.
+func (msgs Messages) BubbleStartBody() string {
+	return Catalog.Format(msgs.locale, "bubbleStartBody", nil)
+}
+
+// BubbleCenterBody returns a localized message.
+func BubbleCenterBody() string { return In(i18n.Locale()).BubbleCenterBody() }
+
+// BubbleCenterBody returns a localized message.
+func (msgs Messages) BubbleCenterBody() string {
+	return Catalog.Format(msgs.locale, "bubbleCenterBody", nil)
+}
+
+// BubbleLongBody returns a localized message.
+func BubbleLongBody() string { return In(i18n.Locale()).BubbleLongBody() }
+
+// BubbleLongBody returns a localized message.
+func (msgs Messages) BubbleLongBody() string {
+	return Catalog.Format(msgs.locale, "bubbleLongBody", nil)
+}
+
+// BubbleTurn returns a localized message.
+func BubbleTurn() string { return In(i18n.Locale()).BubbleTurn() }
+
+// BubbleTurn returns a localized message.
+func (msgs Messages) BubbleTurn() string {
+	return Catalog.Format(msgs.locale, "bubbleTurn", nil)
+}
+
+// BubbleCopy returns a localized message.
+func BubbleCopy() string { return In(i18n.Locale()).BubbleCopy() }
+
+// BubbleCopy returns a localized message.
+func (msgs Messages) BubbleCopy() string {
+	return Catalog.Format(msgs.locale, "bubbleCopy", nil)
+}
+
+// BubbleUsage returns a localized message.
+func BubbleUsage() string { return In(i18n.Locale()).BubbleUsage() }
+
+// BubbleUsage returns a localized message.
+func (msgs Messages) BubbleUsage() string {
+	return Catalog.Format(msgs.locale, "bubbleUsage", nil)
+}
+
+// BubbleDescription0 returns a localized message.
+func BubbleDescription0() string { return In(i18n.Locale()).BubbleDescription0() }
+
+// BubbleDescription0 returns a localized message.
+func (msgs Messages) BubbleDescription0() string {
+	return Catalog.Format(msgs.locale, "bubbleDescription0", nil)
+}
+
+// BubbleDescription1 returns a localized message.
+func BubbleDescription1() string { return In(i18n.Locale()).BubbleDescription1() }
+
+// BubbleDescription1 returns a localized message.
+func (msgs Messages) BubbleDescription1() string {
+	return Catalog.Format(msgs.locale, "bubbleDescription1", nil)
+}
+
+// BubbleDescription2 returns a localized message.
+func BubbleDescription2() string { return In(i18n.Locale()).BubbleDescription2() }
+
+// BubbleDescription2 returns a localized message.
+func (msgs Messages) BubbleDescription2() string {
+	return Catalog.Format(msgs.locale, "bubbleDescription2", nil)
+}
+
+// BubbleContractTitle returns a localized message.
+func BubbleContractTitle() string { return In(i18n.Locale()).BubbleContractTitle() }
+
+// BubbleContractTitle returns a localized message.
+func (msgs Messages) BubbleContractTitle() string {
+	return Catalog.Format(msgs.locale, "bubbleContractTitle", nil)
+}
+
+// BubbleContract returns a localized message.
+func BubbleContract() string { return In(i18n.Locale()).BubbleContract() }
+
+// BubbleContract returns a localized message.
+func (msgs Messages) BubbleContract() string {
+	return Catalog.Format(msgs.locale, "bubbleContract", nil)
+}

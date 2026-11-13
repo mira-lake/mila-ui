@@ -314,4 +314,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("TreeTable-01", "Hierarchical Resource Table", treeTableCatalogEntry(0)),
 	catalogIdentity("TreeTable-02", "Cascading Selection Tree Table", treeTableCatalogEntry(1)),
 	catalogIdentity("TreeTable-03", "Lazy Loading Tree Table", treeTableCatalogEntry(2)),
+	catalogIdentity("SpeechBubble-01", "User Speech Bubble", speechBubbleCatalogEntry(0)),
+	catalogIdentity("SpeechBubble-02", "Speech Bubble Placement", speechBubbleCatalogEntry(1)),
+	catalogIdentity("SpeechBubble-03", "Long Speech Bubble", speechBubbleCatalogEntry(2)),
 }
