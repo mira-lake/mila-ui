@@ -2,29 +2,29 @@ package working_test
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"testing"
 	"time"
 )
 
 func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
-	ref := workingcore.MetricsRef{Round: "4", Window: "state"}
-	o := workingcore.WorkingBarOptions{Visible: true, AnimateActivity: true, Activity: workingcore.WorkingParticles, Execution: workingcore.ExecutionWorking,
-		MetricsOptions: workingcore.MetricsOptions{Slot: ref, Snapshot: workingcore.MetricsSnapshot{Ref: ref, Metrics: []workingcore.Metric{{ID: "total", Label: "总计", Value: "42", Known: true}}}},
+	ref := working.MetricsRef{Round: "4", Window: "state"}
+	o := working.WorkingBarOptions{Visible: true, AnimateActivity: true, Activity: working.WorkingParticles, Execution: working.ExecutionWorking,
+		MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "总计", Value: "42", Known: true}}}},
 	}
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); workingcore.WorkingBar(c, o) }, 640, 160)
+	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 640, 160)
 	for _, item := range []struct {
-		state workingcore.ExecutionState
+		state working.ExecutionState
 		label string
-	}{{workingcore.ExecutionThinking, "Thinking"}, {workingcore.ExecutionWaiting, "等待回复"}, {workingcore.ExecutionPaused, "已暂停"}, {workingcore.ExecutionReady, "待机"}, {workingcore.ExecutionCompleted, "已完成"}, {workingcore.ExecutionStopped, "已停止"}, {workingcore.ExecutionFailed, "失败"}} {
+	}{{working.ExecutionThinking, "Thinking"}, {working.ExecutionWaiting, "等待回复"}, {working.ExecutionPaused, "已暂停"}, {working.ExecutionReady, "待机"}, {working.ExecutionCompleted, "已完成"}, {working.ExecutionStopped, "已停止"}, {working.ExecutionFailed, "失败"}} {
 		o.Execution = item.state
 		tt.Frame()
 		if !tt.HasText(item.label) {
 			t.Fatalf("missing observed state %s", item.label)
 		}
 		tt.Advance(400 * time.Millisecond)
-		if item.state != workingcore.ExecutionThinking && tt.FramePending() {
+		if item.state != working.ExecutionThinking && tt.FramePending() {
 			t.Fatalf("quiet state %s kept animating", item.label)
 		}
 		if o.Snapshot.Terminal || o.Snapshot.Ref != ref {
@@ -34,7 +34,7 @@ func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
 	o.Snapshot.Terminal, o.Snapshot.Outcome = true, "失败"
 	o.Disconnected = true
 	tt.Frame()
-	if !tt.HasText("连接中断") || !o.Snapshot.Terminal || o.Execution != workingcore.ExecutionFailed {
+	if !tt.HasText("连接中断") || !o.Snapshot.Terminal || o.Execution != working.ExecutionFailed {
 		t.Fatal("connection interruption replaced the task result")
 	}
 	if err := tt.Click("详情"); err != nil {
@@ -53,10 +53,10 @@ func TestWorkingExplicitStatesAndIndependentConnection(t *testing.T) {
 
 func TestWorkingValuesKeepTheirAnchorsAcrossDigitChanges(t *testing.T) {
 	for _, width := range []int{390, 780} {
-		ref := workingcore.MetricsRef{Round: "4", Window: "width"}
-		metrics := []workingcore.Metric{{ID: "elapsed", Label: "耗时", Value: "9m 59s", Known: true}, {ID: "total", Label: "总计", Value: "9.9k", Unit: "Token", Known: true}, {ID: "speed", Label: "速度", Value: "≈ 9.9", Unit: "Token/s", Known: true}}
-		o := workingcore.WorkingBarOptions{Visible: true, AnimateActivity: true, ReduceMotion: true, Execution: workingcore.ExecutionWorking, MetricsOptions: workingcore.MetricsOptions{Slot: ref, Snapshot: workingcore.MetricsSnapshot{Ref: ref, Metrics: metrics}}}
-		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); workingcore.WorkingBar(c, o) }, width, 80)
+		ref := working.MetricsRef{Round: "4", Window: "width"}
+		metrics := []working.Metric{{ID: "elapsed", Label: "耗时", Value: "9m 59s", Known: true}, {ID: "total", Label: "总计", Value: "9.9k", Unit: "Token", Known: true}, {ID: "speed", Label: "速度", Value: "≈ 9.9", Unit: "Token/s", Known: true}}
+		o := working.WorkingBarOptions{Visible: true, AnimateActivity: true, ReduceMotion: true, Execution: working.ExecutionWorking, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: metrics}}}
+		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, width, 80)
 		detail, _ := tt.AccessByRole(ui.RoleButton, "详情")
 		before := make([]ui.Rect, 0, 3)
 		for _, label := range []string{"耗时", "总计", "速度"} {

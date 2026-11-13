@@ -3,63 +3,79 @@ package terrain_test
 import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
-	"math"
+	"github.com/mira-lake/mila-ui/ui/terrain"
 	"testing"
 )
 
+func rectOverlap(a, b ui.Rect) bool {
+	return a.W > 0 && a.H > 0 && b.W > 0 && b.H > 0 && min(a.X+a.W, b.X+b.W) > max(a.X, b.X) && min(a.Y+a.H, b.Y+b.H) > max(a.Y, b.Y)
+}
+
+// Annotations are checked where assistive technology and users observe them,
+// rather than by exposing layout buffers through the public component API.
 func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
-	s := &terraincore.ActivityTerrainState{}
-	var hours []terraincore.TerrainHour
-	for i := range 168 {
-		hours = append(hours, terraincore.TerrainHour{ID: fmt.Sprint(i), Day: i / 24, Hour: i % 24, Value: float64((i * 71) % 101)})
-	}
-	if err := s.Replace([7]string{"周一", "周二", "周三", "周四", "周五", "周六", "周日"}, hours); err != nil {
-		t.Fatal(err)
-	}
-	for _, width := range []float32{300, 390, 800} {
-		for _, yaw := range []float32{-1.2, -.48, .6} {
-			for _, pitch := range []float32{.3, .78, math.Pi / 2} {
-				p := terraincore.NewTerrainProjection(terraincore.TerrainCamera{Yaw: yaw, Pitch: pitch, Zoom: 1}, width, 280)
-				var heights [168]float32
-				for i, h := range hours {
-					heights[i] = .045 + float32(h.Value)*.08
+	for _, width := range []int{300, 390, 800} {
+		for _, top := range []bool{false, true} {
+			for _, cell := range []int{0, 23, 72, 99, 144, 167} {
+				s := terrainFixture(t)
+				s.TopView = top
+				tt := ui.NewTester(func(c *ui.Context) {
+					terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
+				}, width, 440)
+				tt.Frame()
+				stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+				if !ok {
+					t.Fatal("stage missing")
 				}
-				p.FitHeights(&heights)
-				scene := &terraincore.TerrainSceneCache{Projection: p, Heights: heights}
-				ui.NewTester(func(c *ui.Context) {
-					for _, cell := range []int{-1, 0, 23, 72, 99, 144, 167} {
-						a := terraincore.LayoutTerrainAnnotations(c, s, terraincore.ActivityTerrainOptions{Unit: "sessions"}, scene, cell)
-						boxes := []ui.Rect{a.Day, a.Hour, a.Readout}
-						for _, tick := range a.Days {
-							if tick.Text != "" {
-								boxes = append(boxes, tick.Box)
-							}
-						}
-						for _, tick := range a.Hours {
-							if tick.Text != "" {
-								boxes = append(boxes, tick.Box)
-							}
-						}
-						for i, b := range boxes {
-							if b.W == 0 {
-								continue
-							}
-							if b.X < 8 || b.Y < 8 || b.X+b.W > width-7.9 || b.Y+b.H > 272.1 {
-								t.Fatalf("annotation clipped: cell=%d camera=%g/%g width=%g box=%+v", cell, yaw, pitch, width, b)
-							}
-							for _, other := range boxes[:i] {
-								if terraincore.TerrainOverlap(b, other, 0) > 0 {
-									t.Fatalf("annotations collide: cell=%d camera=%g/%g width=%g: %+v / %+v", cell, yaw, pitch, width, b, other)
-								}
-							}
-						}
-						if cell >= 0 && terraincore.TerrainOverlap(a.Readout, terraincore.TerrainCapBox(p, cell, heights[cell]), 0) > 0 {
-							t.Fatalf("readout covers active cap: cell=%d camera=%g/%g width=%g", cell, yaw, pitch, width)
+				// Selection is a host fact; the inspector belongs to actual
+				// pointer or keyboard focus. Reach it through native keys.
+				for attempts := 0; attempts < 8 && !tt.Focused("活动地形舞台"); attempts++ {
+					tt.Key(0, ui.KeyTab)
+				}
+				if !tt.Focused("活动地形舞台") {
+					t.Fatal("native keyboard navigation did not reach the stage")
+				}
+				tt.Key(0, ui.KeyHome)
+				for range cell / 24 {
+					tt.Key(0, ui.KeyDown)
+				}
+				for range cell % 24 {
+					tt.Key(0, ui.KeyRight)
+				}
+				h, _ := s.Hour(cell/24, cell%24)
+				label := fmt.Sprintf("%s %02d:00 · %g sessions", s.Days[cell/24], cell%24, h.Value)
+				readout, ok := tt.AccessByRole(ui.RoleStatus, label)
+				if !ok {
+					t.Fatalf("readout missing for %d at width %d", cell, width)
+				}
+				boxes := []ui.Rect{readout.Bounds}
+				for _, name := range []string{s.Days[cell/24], fmt.Sprintf("%02d:00", cell%24)} {
+					a, ok := tt.AccessByRole(ui.RoleText, name)
+					if !ok {
+						t.Fatalf("active annotation %q missing", name)
+					}
+					boxes = append(boxes, a.Bounds)
+				}
+				for i, b := range boxes {
+					if b.X < stage.Bounds.X+7.9 || b.Y < stage.Bounds.Y+7.9 || b.X+b.W > stage.Bounds.X+stage.Bounds.W-7.9 || b.Y+b.H > stage.Bounds.Y+stage.Bounds.H-7.9 {
+						t.Fatalf("annotation clipped: cell=%d width=%d box=%+v stage=%+v", cell, width, b, stage.Bounds)
+					}
+					for _, other := range boxes[:i] {
+						if rectOverlap(b, other) {
+							t.Fatalf("annotations collide: %+v / %+v", b, other)
 						}
 					}
-					ui.Box(c).Fill()
-				}, int(width), 280)
+				}
+				// The top-view cap center is independent of height. A readout covering
+				// it would obscure the very original hour it is supposed to describe.
+				if top {
+					fit := min((stage.Bounds.W-72)/24, (stage.Bounds.H-54)/7)
+					x := stage.Bounds.X + stage.Bounds.W/2 + (float32(cell%24)-11.5)*fit
+					y := stage.Bounds.Y + stage.Bounds.H/2 + (float32(cell/24)-3)*fit
+					if rectOverlap(readout.Bounds, ui.Rect{X: x - .445*fit, Y: y - .445*fit, W: .89 * fit, H: .89 * fit}) {
+						t.Fatal("readout covers active cap")
+					}
+				}
 			}
 		}
 	}

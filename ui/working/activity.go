@@ -1,8 +1,9 @@
-package workingcore
+package working
 
 import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
@@ -61,11 +62,11 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 	root := ui.Box(c).Size(28, 20).Shrink(0).AccessHidden(true)
 	if o.Variant == WorkingOrb {
 		root.Height(28)
-		motion := ui.Local(root, "orb-motion", func() WorkingOrbMotion { return WorkingOrbMotion{} })
+		motion := ui.Local(root, "orb-motion", func() workingOrbMotion { return workingOrbMotion{} })
 		ink := c.Theme().Text.Mix(c.Theme().Surface, .24)
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
 			if !animate {
-				motion.afterglow, motion.Moving = WorkingAfterglow{}, false
+				motion.Afterglow, motion.Moving = workingAfterglow{}, false
 			}
 			drawWorkingOrb(p, r, ink, o.OrbPhase, active, motion)
 		})
@@ -74,7 +75,7 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 		motion := ui.Local(root, "dot-motion", func() workingDotMotion { return workingDotMotion{} })
 		return root.Draw(func(p *ui.Painter, r ui.Rect) {
 			if p.Now().Sub(motion.last) > 250*time.Millisecond {
-				motion.fade = WorkingAfterglow{}
+				motion.fade = workingAfterglow{}
 			}
 			motion.last = p.Now()
 			if active {
@@ -85,7 +86,7 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 			if !active && glow > 0 {
 				p.AnimationFrameRate(30)
 			}
-			drawWorkingDotFrame(p, r, color, WorkingDotBreath(motion.phase)*glow)
+			drawWorkingDotFrame(p, r, color, workingcore.WorkingDotBreath(motion.phase)*glow)
 		})
 	}
 	return root.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -96,7 +97,7 @@ func WorkingActivity(c *ui.Context, o WorkingActivityOptions) ui.Element {
 type workingDotMotion struct {
 	last  time.Time
 	phase float64
-	fade  WorkingAfterglow
+	fade  workingAfterglow
 }
 
 var workingMoonGlyphs = sync.OnceValue(func() [8]*ui.SVG {
@@ -208,7 +209,7 @@ func drawWorkingActivity(p *ui.Painter, r ui.Rect, variant WorkingActivityVarian
 func drawWorkingDot(p *ui.Painter, r ui.Rect, ink ui.Color, active bool) {
 	t := float32(0)
 	if active {
-		t = WorkingDotBreath(workingPhase(p.Now(), 2*time.Second))
+		t = workingcore.WorkingDotBreath(workingPhase(p.Now(), 2*time.Second))
 		p.AnimationFrameRate(30)
 	}
 	drawWorkingDotFrame(p, r, ink, t)
@@ -224,11 +225,6 @@ func drawWorkingDotFrame(p *ui.Painter, r ui.Rect, ink ui.Color, t float32) {
 	sheen := [...]ui.GradientStop{{Color: light.Alpha(.24), At: 0}, {Color: light.Alpha(0), At: 1}}
 	position := .28 + .44*t
 	p.FillRadialGradient(dot, ui.RadialGradient{Center: ui.Point{X: position, Y: position}, Radius: 3.3, Stops: sheen[:]}, 4)
-}
-
-func WorkingDotBreath(phase float64) float32 {
-	t := float32(.5 - .5*math.Cos(phase*2*math.Pi))
-	return t * t * (3 - 2*t)
 }
 
 func workingRasterFrame(phase float64) (float32, float32) {

@@ -2,8 +2,8 @@ package working_test
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"testing"
 	"time"
 )
@@ -11,9 +11,9 @@ import (
 func TestWorkingFaceTransitionRetainsGeometryAndDetails(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		var handle ui.Handle
-		ref := workingcore.MetricsRef{Round: "1", Window: "face"}
-		o := workingcore.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: workingcore.MetricsOptions{Slot: ref, Snapshot: workingcore.MetricsSnapshot{Ref: ref, Metrics: []workingcore.Metric{{ID: "total", Label: "Total", Value: "42", Known: true}}}}}
-		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); workingcore.WorkingBar(c, o).Bind(&handle) }, 390, 72)
+		ref := working.MetricsRef{Round: "1", Window: "face"}
+		o := working.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "42", Known: true}}}}}
+		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); working.WorkingBar(c, o).Bind(&handle) }, 390, 72)
 		button, ok := tt.AccessByRole(ui.RoleButton, "详情")
 		if !ok {
 			t.Fatal("missing detail")

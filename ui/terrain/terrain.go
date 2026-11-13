@@ -1,23 +1,647 @@
 package terrain
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
-	terraincore "github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"math"
+	"time"
 )
 
-// ActivityTerrainOptions aliases the public terrain type.
-type ActivityTerrainOptions = terraincore.ActivityTerrainOptions
-
-// ActivityTerrain delegates to the terrain component implementation.
-func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions) ui.Element {
-	return terraincore.ActivityTerrain(c, s, o)
+// ActivityTerrainOptions configures the native seven-by-24-hour terrain.
+// Label and Unit belong to the host. heights and camera are presentation only;
+// OnSelect receives the exact adopted hour. Loading/error retain the last data.
+type ActivityTerrainOptions struct {
+	Label, Unit                                  string
+	Color                                        ui.Color
+	Height                                       float32 // Zero selects a responsive 280/420-DIP stage.
+	ShowSummary, ReduceMotion, Disabled, Loading bool
+	Error                                        string
+	FormatValue                                  func(float64) string
+	OnSelect                                     func(TerrainHour)
+	// LeadingControls composes host metric choices before the view switch.
+	LeadingControls func(*ui.Context)
 }
 
-// TerrainHour aliases the public terrain type.
-type TerrainHour = terraincore.TerrainHour
+type terrainMotion struct {
+	stage                  ui.Handle
+	Revision               uint64
+	Started                time.Time
+	from, To               [168]float32
+	render                 terrainSceneCache
+	Target, Camera         terrainCamera
+	Highlight, Fly         int
+	view                   int
+	lastTop, initialized   bool
+	Sized                  bool
+	pressing, keyboard     bool
+	Dragging, flingHandled bool
+	dragX, dragY           float32
+	dragTravel             float32
+	pointerX, pointerY     float32
+	pointerKnown           bool
+}
 
-// TerrainSummary aliases the public terrain type.
-type TerrainSummary = terraincore.TerrainSummary
+func terrainDefaultCamera(narrow bool) terrainCamera {
+	pitch := float32(.78)
+	if narrow {
+		pitch = 1
+	}
+	return terrainCamera{Yaw: -.48, Pitch: pitch, Zoom: 1}
+}
 
-// ActivityTerrainState aliases the public terrain type.
-type ActivityTerrainState = terraincore.ActivityTerrainState
+func (m *terrainMotion) setView(top, narrow bool) {
+	m.Target = terrainDefaultCamera(narrow)
+	if top {
+		m.Target.Yaw, m.Target.Pitch = 0, math.Pi/2
+	}
+	m.Fly, m.lastTop = -1, top
+	if top {
+		m.view = 1
+	} else {
+		m.view = 0
+	}
+}
+
+func (m *terrainMotion) orbit(s *ActivityTerrainState, yaw, pitch float32) {
+	m.Target.Yaw += yaw
+	m.Target.Pitch = max(.3, min(math.Pi/2, m.Target.Pitch+pitch))
+	// The mode buttons identify presets. Manual orbit leaves the top preset
+	// without resetting the camera position the user just chose.
+	s.TopView, m.lastTop, m.view = false, false, 0
+}
+
+func (m *terrainMotion) heights(now time.Time, reduced bool) [168]float32 {
+	var result [168]float32
+	for i := range result {
+		progress := terrainWave(now, m.Started, i, reduced)
+		result[i] = m.from[i] + (m.To[i]-m.from[i])*progress
+	}
+	return result
+}
+
+func terrainValue(o ActivityTerrainOptions, value float64) string {
+	if o.FormatValue != nil {
+		return o.FormatValue(value)
+	}
+	return fmt.Sprintf("%g", value)
+}
+
+func terrainHourLabel(s *ActivityTerrainState, cell int, o ActivityTerrainOptions) string {
+	if cell < 0 || cell >= 168 {
+		return ""
+	}
+	day, hour := cell/24, cell%24
+	value := "—"
+	if s.known[cell] {
+		if s.Hours[cell].Label != "" {
+			return s.Hours[cell].Label
+		}
+		value = terrainValue(o, s.Hours[cell].Value)
+	}
+	return fmt.Sprintf("%s %02d:00 · %s %s", s.Days[day], hour, value, o.Unit)
+}
+
+func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTerrainOptions) {
+	if cell < 0 || cell >= 168 || !s.known[cell] {
+		return
+	}
+	m.Highlight = cell
+	if m.Fly == cell {
+		m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom, m.Fly = 0, 0, 0, 1, -1
+		return
+	}
+	m.Fly, s.Selected = cell, s.Hours[cell].ID
+	m.Target.X, m.Target.Z = float32(cell%24)-11.5, float32(cell/24)-3
+	m.Target.Y = m.To[cell] * .5
+	m.Target.Zoom = 1.85
+	if o.OnSelect != nil {
+		o.OnSelect(s.Hours[cell])
+	}
+}
+
+// ActivityTerrain renders vertical columns through MyGo's native Painter. The
+// focusable stage owns arrow browsing, Shift+arrows orbit, +/- zoom, Enter/Space
+// fly to an hour, and Escape returns to the week then clears the highlight.
+// Native input capture, shortcuts, buttons, segmented choices and springs remain
+// with MyGo; no WebView, JS engine, timer or host I/O is introduced.
+func ActivityTerrain(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions) ui.Element {
+	t := c.Theme()
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Role(ui.RoleGroup).Label(o.Label).Busy(o.Loading).Disabled(o.Disabled)
+	m := ui.Local(root, "activity-terrain", func() terrainMotion {
+		return terrainMotion{Highlight: -1, Fly: -1, render: terrainSceneCache{Faces: make([]terrainFace, 0, 504)}}
+	})
+	narrow := root.Bounds().W > 0 && root.Bounds().W < 560
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	unavailable := o.Disabled || o.Loading || o.Error != "" || s.Revision == 0
+	if !m.initialized {
+		m.setView(s.TopView, narrow)
+		m.Camera, m.initialized = m.Target, true
+		// Commit container measurements before a person can act on a layout
+		// whose plot/summary arrangement still uses zero initial bounds.
+		c.AnimationFrame()
+	}
+	if s.TopView != m.lastTop {
+		m.setView(s.TopView, narrow)
+	}
+	if m.Revision != s.Revision {
+		m.from = m.heights(c.Now(), reduced)
+		for i := range m.To {
+			m.To[i] = .045
+			if s.known[i] && s.summary.Peak.Value > 0 {
+				m.To[i] += float32(s.Hours[i].Value/s.summary.Peak.Value) * 8
+			}
+		}
+		m.Started, m.Revision = c.Now(), s.Revision
+		m.Fly = -1
+		m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom = 0, 0, 0, 1
+		if s.Selected == "" {
+			m.Highlight = -1
+		} else {
+			for i, hour := range s.Hours {
+				if s.known[i] && hour.ID == s.Selected {
+					m.Highlight = i
+				}
+			}
+		}
+	}
+	if reduced {
+		m.from, m.Started = m.To, c.Now().Add(-time.Second)
+	}
+	if !unavailable {
+		root.OnShortcut(0, ui.KeyEscape, func() {
+			m.keyboard = true
+			if m.Fly >= 0 || m.Target.Zoom != 1 || m.Target.X != 0 || m.Target.Z != 0 {
+				m.Fly, m.Target.X, m.Target.Y, m.Target.Z, m.Target.Zoom = -1, 0, 0, 0, 1
+			} else {
+				m.Highlight, s.Selected = -1, ""
+			}
+		})
+	}
+	root.Children(func() {
+		ui.Row(c).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+			if o.LeadingControls != nil {
+				o.LeadingControls(c)
+			}
+			ui.Box(c).Grow(1)
+			seg := ui.SegmentedBase(c, &m.view, 2)
+			seg.Track.Gap(2).Padding(3).Radius(18).Background(t.Surface).Border(1, t.Border.Alpha(.4)).Disabled(unavailable).Label(i18n.Text(c, "terrainView", nil)).OnChange(func() {
+				s.TopView = m.view == 1
+				m.setView(s.TopView, narrow)
+			}).Children(func() {
+				for i, key := range []string{"terrainPerspective", "terrainTop"} {
+					label := i18n.Text(c, key, nil)
+					item := seg.Segment(i).Padding(6, 12).Radius(15).FontSize(theme.FontBody).Label(label)
+					if m.view == i {
+						item.Background(t.Background).TextColor(t.Text).FontWeight(500)
+					} else {
+						item.TextColor(t.TextMuted)
+					}
+					item.Children(func() { ui.Text(c, label) })
+				}
+			})
+		})
+		if o.Loading {
+			ui.Text(c, i18n.Text(c, "terrainLoading", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+		}
+		if o.Error != "" {
+			ui.Text(c, o.Error).FontSize(theme.FontCaption).TextColor(t.Danger)
+		}
+		if s.Revision == 0 {
+			ui.Text(c, i18n.Text(c, "terrainEmpty", nil)).FontSize(theme.FontBody).TextColor(t.TextMuted).Padding(theme.SpaceSection, 0)
+			return
+		}
+		wide := o.ShowSummary && root.Bounds().W >= 880
+		body := ui.Row(c).FillWidth().MinWidth(0).Gap(24).AlignItems(ui.Stretch)
+		if !wide {
+			body.Column()
+		}
+		body.Children(func() {
+			plot := ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceInline)
+			if !wide {
+				plot.FillWidth()
+			}
+			plot.Children(func() {
+				terrainStage(c, s, o, m, narrow, reduced, unavailable)
+				ui.Row(c).FillWidth().Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, i18n.Text(c, "terrainLess", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					accent := o.Color
+					if accent.A == 0 {
+						accent = t.Text.Mix(t.Background, .08)
+					}
+					for level := 0; level < 5; level++ {
+						ui.Box(c).Size(9, 9).Radius(2).Background(t.Surface.Mix(accent, float32(level)/4))
+					}
+					ui.Text(c, i18n.Text(c, "terrainMore", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					ui.Box(c).Grow(1)
+					if s.summary.KnownHours < 168 {
+						ui.Text(c, i18n.Text(c, "terrainCoverage", map[string]any{"count": s.summary.KnownHours})).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					}
+				})
+				ui.Text(c, i18n.Text(c, "terrainHint", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).LineHeight(1.5)
+			})
+			if o.ShowSummary {
+				terrainSummary(c, s, o, m, wide, narrow, reduced, unavailable)
+			}
+		})
+	})
+	return root
+}
+
+func terrainStage(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, narrow, reduced, unavailable bool) {
+	t := c.Theme()
+	height := o.Height
+	if height <= 0 || math.IsNaN(float64(height)) || math.IsInf(float64(height), 0) {
+		height = 420
+		if narrow {
+			height = 280
+		}
+	}
+	stage := ui.ButtonBase(c).FillWidth().MinWidth(0).Height(height).Padding(0).Radius(t.Radius).Role(ui.RoleGroup).Label(i18n.Text(c, "terrainStage", nil)).Description(i18n.Text(c, "terrainKeys", nil)).Disabled(unavailable).Bind(&m.stage).Clip()
+	if stage.Bounds().W > 0 && !m.Sized {
+		m.setView(s.TopView, narrow)
+		m.Sized = true
+	}
+	_, _, pressing := stage.Dragged()
+	if vx, vy, ended := stage.DragEnded(); ended && !m.flingHandled {
+		m.flingHandled = true
+		if !reduced && !unavailable {
+			m.Target.Yaw -= max(-.3, min(.3, vx*.0003))
+			m.Target.Pitch = max(.3, min(math.Pi/2, m.Target.Pitch+max(-.16, min(.16, vy*.0002))))
+		}
+	}
+	m.pressing = pressing
+	for _, channel := range []struct {
+		key   string
+		value float32
+	}{{"yaw", m.Target.Yaw}, {"pitch", m.Target.Pitch}, {"zoom", m.Target.Zoom}, {"x", m.Target.X}, {"y", m.Target.Y}, {"z", m.Target.Z}} {
+		key, value := channel.key, channel.value
+		var current float32
+		if reduced || pressing || !stage.InView() || c.WindowHidden() {
+			current = stage.Jump(key, value)
+		} else {
+			current = stage.Spring(key, value, ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: .08, Precision: .0005})
+		}
+		switch key {
+		case "yaw":
+			m.Camera.Yaw = current
+		case "pitch":
+			m.Camera.Pitch = max(.3, min(math.Pi/2, current))
+		case "zoom":
+			m.Camera.Zoom = current
+		case "x":
+			m.Camera.X = current
+		case "z":
+			m.Camera.Z = current
+		case "y":
+			m.Camera.Y = current
+		}
+	}
+	stage.HandleInput(func(ev ui.InputEvent) bool {
+		switch {
+		case ev.Kind == ui.InputPointerDown && ev.Button == 0:
+			m.Dragging, m.flingHandled, m.dragTravel = true, false, 0
+			m.dragX, m.dragY = ev.X, ev.Y
+		case ev.Kind == ui.InputPointerMove && ev.Button == 0 && m.Dragging:
+			// Apply each input delta once, independent of repeated build passes.
+			dx, dy := ev.X-m.dragX, ev.Y-m.dragY
+			m.dragX, m.dragY = ev.X, ev.Y
+			m.dragTravel += float32(math.Hypot(float64(dx), float64(dy)))
+			m.orbit(s, -dx*.0045, dy*.0045)
+			m.Highlight, m.keyboard = -1, false
+			return true
+		case ev.Kind == ui.InputPointerUp && ev.Button == 0:
+			m.Dragging = false
+			if ev.Canceled {
+				m.flingHandled = true
+			}
+		case ev.Kind == ui.InputZoom && ev.Scale > 0 && !math.IsInf(float64(ev.Scale), 0):
+			m.Target.Zoom = max(.7, min(3, m.Target.Zoom*ev.Scale))
+			return true
+		case ev.Kind == ui.InputScroll && (!ev.Precise || ev.Mods&ui.Ctrl != 0):
+			m.Target.Zoom = max(.7, min(3, m.Target.Zoom*float32(math.Exp(float64(-ev.DY)*.003))))
+			return true
+		}
+		return false // Vertical touchpad scrolling belongs to the containing page.
+	})
+	stage.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp {
+			m.keyboard = true
+		}
+	})
+	width := stage.Bounds().W
+	if width <= 0 {
+		width = 640
+	}
+	scene := m.scene(width, height, c.Now(), reduced)
+
+	x, y, over := stage.PointerPosition()
+	bounds := stage.Bounds()
+	wx, wy := x+bounds.X, y+bounds.Y
+	if m.pointerKnown && (wx != m.pointerX || wy != m.pointerY) {
+		m.keyboard = false
+	}
+	m.pointerX, m.pointerY, m.pointerKnown = wx, wy, true
+	if !m.keyboard && !pressing && !unavailable {
+		m.Highlight = -1
+		if over {
+			m.Highlight = terraincore.Pick(scene.Faces, x, y)
+		}
+	}
+	stage.OnClick(func() {
+		if m.dragTravel <= 4 {
+			m.keyboard = false
+			m.activate(s, terraincore.Pick(scene.Faces, x, y), o)
+		}
+	})
+	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd} {
+		stage.OnShortcut(0, key, func() {
+			m.keyboard = true
+			if m.Highlight < 0 && m.Fly >= 0 {
+				m.Highlight = m.Fly
+			}
+			if m.Highlight < 0 {
+				m.Highlight = 0
+				if key == ui.KeyEnd {
+					m.Highlight = 23
+				}
+				return
+			}
+			day, hour := m.Highlight/24, m.Highlight%24
+			switch key {
+			case ui.KeyLeft:
+				hour = max(0, hour-1)
+			case ui.KeyRight:
+				hour = min(23, hour+1)
+			case ui.KeyUp:
+				day = max(0, day-1)
+			case ui.KeyDown:
+				day = min(6, day+1)
+			case ui.KeyHome:
+				hour = 0
+			case ui.KeyEnd:
+				hour = 23
+			}
+			m.Highlight = day*24 + hour
+		})
+	}
+	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown} {
+		stage.OnShortcut(ui.Shift, key, func() {
+			m.keyboard = true
+			switch key {
+			case ui.KeyLeft:
+				m.orbit(s, .15, 0)
+			case ui.KeyRight:
+				m.orbit(s, -.15, 0)
+			case ui.KeyUp:
+				m.orbit(s, 0, .1)
+			case ui.KeyDown:
+				m.orbit(s, 0, -.1)
+			}
+		})
+	}
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		stage.OnShortcut(0, key, func() { m.keyboard = true; m.activate(s, m.Highlight, o) })
+	}
+	stage.OnShortcut(0, ui.KeyEqual, func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
+	stage.OnShortcut(ui.Shift, ui.KeyEqual, func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
+	stage.OnShortcut(0, ui.KeyMinus, func() { m.Target.Zoom = max(.7, m.Target.Zoom/1.2) })
+	focused := stage.Focused()
+	annotations := layoutTerrainAnnotations(c, s, o, scene, m.annotationCell(unavailable))
+	stage.Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Clip(r, t.Radius, func() { paintTerrain(p, r, s, o, m, annotations, reduced, unavailable) })
+	})
+	// A native readout needs fresh layout while its cap is rising. Without a
+	// readout the wave remains paint-only; hidden/unfocused stages ask for none.
+	if stage.InView() && (over || focused) && !reduced && !c.WindowHidden() && c.Now().Sub(m.Started) < 800*time.Millisecond {
+		c.AnimationFrame()
+	}
+	stage.Children(func() {
+		c.Key("camera-controls")
+		ui.Row(c).Absolute().Right(4).Top(4).Gap(2).Children(func() {
+			style := button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: unavailable, ReduceMotion: reduced}
+			button.IconButton(c, i18n.Text(c, "terrainZoomOut", nil), icons.Minus(), style).OnClick(func() { m.Target.Zoom = max(.7, m.Target.Zoom/1.2) })
+			button.IconButton(c, i18n.Text(c, "terrainZoomIn", nil), icons.Plus(), style).OnClick(func() { m.Target.Zoom = min(3, m.Target.Zoom*1.2) })
+			button.IconButton(c, i18n.Text(c, "terrainReset", nil), icons.RotateCcw(), style).OnClick(func() { s.TopView, s.Selected = false, ""; m.Highlight = -1; m.setView(false, narrow) })
+		})
+	})
+	if annotations.Cell >= 0 {
+		stage.Children(func() {
+			c.Key("active-day")
+			box := annotations.Day
+			ui.Text(c, s.Days[annotations.Cell/24]).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
+			c.Key("active-hour")
+			box = annotations.Hour
+			ui.Text(c, fmt.Sprintf("%02d:00", annotations.Cell%24)).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MaxLines(1).TextAlign(ui.Center).FontSize(theme.FontCaption).FontWeight(600).Padding(2, 7).Radius(10).Background(t.Text).TextColor(t.Background).PassThrough()
+			c.Key("hour-readout")
+			box = annotations.Readout
+			readout := ui.Text(c, annotations.label).Role(ui.RoleStatus).Absolute().Left(box.X).Top(box.Y).Width(box.W).Height(box.H).MinWidth(0).MaxLines(2).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.Text).Background(theme.OverlaySurfaceColor(t)).Padding(7, 10).Radius(t.Radius).Border(1, t.Border.Alpha(.6)).PassThrough()
+			if !reduced {
+				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 180 * time.Millisecond}})
+			}
+		})
+	}
+}
+
+func paintTerrain(p *ui.Painter, r ui.Rect, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, annotations terrainAnnotations, reduced, unavailable bool) {
+	t := p.Theme()
+	scene := m.scene(r.W, r.H, p.Now(), reduced)
+	if p.Accelerated() {
+		scene.prepareNative()
+	}
+	projection := scene.Projection
+	activeDay, activeHour := -1, -1
+	if annotations.Cell >= 0 {
+		activeDay, activeHour = annotations.Cell/24, annotations.Cell%24
+	}
+	accent := o.Color
+	if accent.A == 0 {
+		accent = t.Text.Mix(t.Background, .08)
+	}
+	base := t.Background.Mix(t.Surface, .4)
+	p.Transform(ui.Translation(r.X, r.Y), 0, 0, func() {
+		if p.Accelerated() {
+			p.Transform(scene.floor.Then(ui.Translation(0, 4)), 0, 0, func() { p.Fill(terrainLocalRect, t.Text.Alpha(.035), 0) })
+			p.Transform(scene.floor, 0, 0, func() { p.Fill(terrainLocalRect, base, 0) })
+			if activeDay >= 0 {
+				p.Transform(scene.rows[activeDay], 0, 0, func() { p.Fill(terrainLocalRect, t.Focus.Alpha(.1), 0) })
+				column := terrainPlane(terrainTransform(projection), 4, float32(activeHour)-12, 0, -3.5, 1, 7)
+				p.Transform(column, 0, 0, func() { p.Fill(terrainLocalRect, t.Focus.Alpha(.1), 0) })
+			}
+		} else {
+			// MyGo's software scan converter is faster for flat polygons than
+			// inverse-mapping every rectangle pixel. Keep the same geometry.
+			floor := terrainFloorPoints(projection, -3.5, 3.5)
+			shadow := terrainPath(floor, 0, 4)
+			p.FillPath(&shadow, t.Text.Alpha(.035))
+			path := terrainPath(floor, 0, 0)
+			p.FillPath(&path, base)
+			if activeDay >= 0 {
+				row := terrainFloorPoints(projection, float64(activeDay)-3.5, float64(activeDay)-2.5)
+				path := terrainPath(row, 0, 0)
+				p.FillPath(&path, t.Focus.Alpha(.1))
+				x := float64(activeHour) - 12
+				column := [4]terrainPoint{projection.Point(terrainVec{X: x, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: -3.5}), projection.Point(terrainVec{X: x + 1, Y: 0, Z: 3.5}), projection.Point(terrainVec{X: x, Y: 0, Z: 3.5})}
+				path = terrainPath(column, 0, 0)
+				p.FillPath(&path, t.Focus.Alpha(.1))
+			}
+		}
+		for faceIndex, face := range scene.Faces {
+			value := float32(0)
+			if s.summary.Peak.Value > 0 && s.known[face.Cell] {
+				value = float32(s.Hours[face.Cell].Value / s.summary.Peak.Value)
+			}
+			fill := base.Mix(accent, .16+value*.84)
+			if value == 0 || !s.known[face.Cell] {
+				fill = t.Surface.Mix(t.Border, .18)
+			}
+			fill = fill.Mix(base, (1-face.Shade)*.2)
+			selected := s.known[face.Cell] && s.Selected == s.Hours[face.Cell].ID
+			if face.Cell/24 == activeDay || face.Cell%24 == activeHour {
+				// Hue distinguishes interaction from the neutral value scale.
+				fill = fill.Mix(t.Focus, .28)
+			}
+			if selected {
+				fill = fill.Mix(t.Focus, .25)
+			}
+			if unavailable {
+				fill = base.Mix(fill, .4)
+			}
+			if p.Accelerated() {
+				p.Transform(scene.planes[faceIndex], 0, 0, func() {
+					p.Fill(terrainLocalRect, fill, 0)
+				})
+			} else {
+				path := terrainPath(face.Points, 0, 0)
+				p.FillPath(&path, fill)
+			}
+			if face.Top {
+				if (annotations.Cell == face.Cell || selected) && !unavailable {
+					path := terrainPath(face.Points, 0, 0)
+					outline := t.Text
+					if selected || m.keyboard {
+						outline = t.Focus
+					}
+					p.StrokePath(&path, 1.4, outline)
+				}
+				if !s.known[face.Cell] {
+					var line ui.Path
+					line.MoveTo(face.Points[0].X, face.Points[0].Y)
+					line.LineTo(face.Points[2].X, face.Points[2].Y)
+					p.StrokePath(&line, .7, t.TextMuted.Alpha(.3))
+				}
+			}
+		}
+	})
+	for _, ticks := range [][]terrainTick{annotations.Days[:], annotations.Hours[:]} {
+		for _, tick := range ticks {
+			if tick.Text != "" {
+				p.RichText(r.X+tick.Box.X, r.Y+tick.Box.Y, 0, ui.Span{Text: tick.Text, Font: t.Font, Size: theme.FontCaption, Color: t.TextMuted})
+			}
+		}
+	}
+	if !reduced && p.Now().Sub(m.Started) < 800*time.Millisecond {
+		p.AnimationFrameRate(60)
+	}
+}
+
+func terrainSummary(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, m *terrainMotion, wide, narrow, reduced, unavailable bool) {
+	t := c.Theme()
+	stats := ui.Column(c).Gap(16).MinWidth(0)
+	if wide {
+		stats.Width(210).Shrink(0).Padding(8, 0, 0, 20).BorderWidth(0, 0, 0, 1).BorderColor(t.Border.Alpha(.5))
+	} else {
+		stats.FillWidth().Padding(16, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.5))
+	}
+	stats.Children(func() {
+		totalBlock := func() {
+			block := ui.Column(c).MinWidth(0).Gap(6)
+			if !wide && !narrow {
+				block.Grow(1)
+			}
+			block.Children(func() {
+				key, value := "terrainTotal", terrainValue(o, s.summary.Total)
+				if s.summary.KnownHours < 168 {
+					key = "terrainKnownTotal"
+				}
+				if s.summary.KnownHours == 0 {
+					value = "—"
+				}
+				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				total := ui.Text(c, value).FontSize(26).FontWeight(600).NoWrap().TextColor(t.Text)
+				if !reduced {
+					total.ContentTransition(ui.ContentTransition{Numeric: true, Animation: &ui.Animation{Duration: 350 * time.Millisecond}})
+				}
+				ui.Text(c, o.Unit).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			})
+		}
+		busiestBlock := func() {
+			if s.summary.ActiveHours == 0 {
+				return
+			}
+			busiest := 0
+			for day, value := range s.summary.DayTotals {
+				if value > s.summary.DayTotals[busiest] {
+					busiest = day
+				}
+			}
+			block := ui.Column(c).MinWidth(0).Gap(6)
+			if !wide && !narrow {
+				block.Grow(1)
+			}
+			block.Children(func() {
+				ui.Text(c, i18n.Text(c, "terrainBusiest", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, s.Days[busiest]).FontSize(theme.FontBody).FontWeight(500)
+				ui.Text(c, terrainValue(o, s.summary.DayTotals[busiest])+" "+o.Unit).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			})
+		}
+		peaksBlock := func() {
+			ui.Column(c).FillWidth().MaxWidth(260).MinWidth(0).Gap(4).Children(func() {
+				ui.Text(c, i18n.Text(c, "terrainPeaks", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).Margin(4, 0, 4, 0)
+				if len(s.peaks) == 0 {
+					ui.Text(c, i18n.Text(c, "terrainNoPeak", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				}
+				for _, hour := range s.peaks {
+					on := m.Fly == hour.Day*24+hour.Hour
+					c.Key(hour.ID)
+					b := ui.ToggleBase(c, &on).FillWidth().Padding(7, 0).Radius(t.Radius).Disabled(unavailable).Label(terrainHourLabel(s, hour.Day*24+hour.Hour, o)).OnClick(func() { m.keyboard = true; m.activate(s, hour.Day*24+hour.Hour, o) })
+					if b.Hovered() || b.Pressed() {
+						b.Background(t.SurfaceHover)
+					}
+					if on {
+						b.TextColor(t.Focus)
+					}
+					b.Children(func() {
+						ui.Row(c).FillWidth().Gap(theme.SpaceInline).Children(func() {
+							ui.Text(c, fmt.Sprintf("%s %02d:00", s.Days[hour.Day], hour.Hour)).FontSize(theme.FontCaption).Grow(1).MinWidth(0)
+							ui.Text(c, terrainValue(o, hour.Value)).FontSize(theme.FontCaption).FontWeight(500).NoWrap()
+						})
+					})
+				}
+			})
+		}
+		if wide {
+			totalBlock()
+			peaksBlock()
+			busiestBlock()
+		} else {
+			line := ui.Row(c).FillWidth().Gap(24).AlignItems(ui.Start)
+			if narrow {
+				line.Column().AlignItems(ui.Stretch).Gap(16)
+			}
+			line.Children(func() { totalBlock(); busiestBlock() })
+			peaksBlock()
+		}
+	})
+}
+
+func terrainHourTick(hour int, width float32) string {
+	if width >= 560 {
+		return fmt.Sprintf("%02d:00", hour)
+	}
+	return fmt.Sprintf("%02d", hour)
+}

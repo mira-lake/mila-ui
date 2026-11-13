@@ -3,15 +3,15 @@ package filetree_test
 import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
+	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"testing"
 	"time"
 )
 
-func outlineTestTree() filetreecore.FileTreeState {
-	return filetreecore.FileTreeState{Ref: fileTestRef(), Nodes: []*filetreecore.FileNode{
-		{ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: true, Children: []*filetreecore.FileNode{
+func outlineTestTree() filetree.FileTreeState {
+	return filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
+		{ID: "src", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: true, Children: []*filetree.FileNode{
 			{ID: "one", Name: "one.go", Path: "/src/one.go"},
 			{ID: "two", Name: "two.go", Path: "/src/two.go"},
 		}},
@@ -21,10 +21,10 @@ func outlineTestTree() filetreecore.FileTreeState {
 
 func TestFileTreeOutlineKeyboardSelectionAndActivation(t *testing.T) {
 	s := outlineTestTree()
-	var activations []filetreecore.FileTreeItem
+	var activations []filetree.FileTreeItem
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Multiple: true, Activate: func(item filetreecore.FileTreeItem, fixed bool) {
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Multiple: true, Activate: func(item filetree.FileTreeItem, fixed bool) {
 			activations = append(activations, item)
 		}})
 	}, 500, 400)
@@ -59,9 +59,9 @@ func TestFileTreeReadsRejectMovedAndOtherSourceNodes(t *testing.T) {
 	if s.Apply(q, nil, "") {
 		t.Fatal("cancelled read applied")
 	}
-	a := &filetreecore.FileNode{ID: "same", Path: "/same", Ref: filetreecore.FileRef{Server: "a"}, Expanded: true, Loaded: true}
-	b := &filetreecore.FileNode{ID: "same", Path: "/same", Ref: filetreecore.FileRef{Server: "b"}}
-	filetreecore.FileRetainNodes([]*filetreecore.FileNode{a}, []*filetreecore.FileNode{b})
+	a := &filetree.FileNode{ID: "same", Path: "/same", Ref: filetree.FileRef{Server: "a"}, Expanded: true, Loaded: true}
+	b := &filetree.FileNode{ID: "same", Path: "/same", Ref: filetree.FileRef{Server: "b"}}
+	filetree.RetainFileNodes([]*filetree.FileNode{a}, []*filetree.FileNode{b})
 	if b.Expanded || b.Loaded {
 		t.Fatal("other source inherited loaded/expanded state")
 	}
@@ -69,43 +69,77 @@ func TestFileTreeReadsRejectMovedAndOtherSourceNodes(t *testing.T) {
 
 func TestFileTreeActionReceiptsAndOriginalDraft(t *testing.T) {
 	s := outlineTestTree()
-	m := s.Prepare(false)
+	var q filetree.FileTreeActionRequest
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Action: func(request filetree.FileTreeActionRequest) { q = request }})
+	}, 500, 400)
 	item := s.Item(s.Nodes[0].Children[0])
-	if !s.Edit(item, filetreecore.FileTreeRename) {
+	if !s.Edit(item, filetree.FileTreeRename) {
 		t.Fatal("could not begin rename")
 	}
-	m.Name = "renamed.go"
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("renamed.go")
 	s.Selected = "two"
-	q, ok := s.Request(filetreecore.FileTreeRename, m.Edit, []filetreecore.FileTreeItem{m.Edit}, m.Name)
-	if !ok || q.Target.ID != "one" || q.Target.Ref.Path != "/src/one.go" {
-		t.Fatal("selection retargeted rename")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if q.Target != item || q.Name != "renamed.go" {
+		t.Fatalf("selection retargeted rename: %+v", q)
 	}
 	q.Items[0].ID = "two"
 	if s.ResolveAction(q, "") {
 		t.Fatal("mutable callback data corrupted the retained request")
 	}
 	q.Items[0] = item
-	if !s.ResolveAction(q, "permission denied") || m.Name != "renamed.go" || m.Edit != item {
-		t.Fatal("failure lost the name draft")
+	if !s.ResolveAction(q, "permission denied") {
+		t.Fatal("matching failure rejected")
 	}
-	next, _ := s.Request(filetreecore.FileTreeRename, item, []filetreecore.FileTreeItem{item}, m.Name)
-	if s.ResolveAction(q, "") || !s.ResolveAction(next, "") || m.Edit != (filetreecore.FileTreeItem{}) {
+	tt.Frame()
+	if fileTreeDraft(t, tt) != "renamed.go" || !tt.HasText("permission denied") {
+		t.Fatal("failure lost the original draft or error")
+	}
+	old := q
+	if err := tt.Click("名称"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if q.Request == old.Request || q.Target != item || q.Name != "renamed.go" {
+		t.Fatal("retry lost draft identity")
+	}
+	if s.ResolveAction(old, "") || !s.ResolveAction(q, "") {
 		t.Fatal("stale receipt resolved a different attempt")
 	}
+	tt.Frame()
+	if _, ok := tt.Find("名称"); ok {
+		t.Fatal("confirmed operation kept its editor")
+	}
+}
+
+func fileTreeDraft(t *testing.T, tt *ui.Tester) string {
+	t.Helper()
+	// MyGo's native Outline exposes each TreeItem as an accessibility leaf.
+	// Inspect its nested editor through real focus and clipboard operations.
+	if err := tt.Click("名称"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetClipboard("not copied")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Ctrl, ui.KeyC)
+	return tt.Clipboard()
 }
 
 func TestFileTreeCompactSplitSearchAndReveal(t *testing.T) {
 	s := outlineTestTree()
 	leaf := s.Nodes[0].Children[0]
-	inner := &filetreecore.FileNode{ID: "inner", Name: "components", Path: "/src/components", Directory: true, Loaded: true, Children: []*filetreecore.FileNode{leaf}}
-	s.Nodes[0].Children = []*filetreecore.FileNode{inner}
-	m := s.Prepare(true)
-	if m.Rows[s.Item(inner)].Label != "src / components" {
+	inner := &filetree.FileNode{ID: "inner", Name: "components", Path: "/src/components", Directory: true, Loaded: true, Children: []*filetree.FileNode{leaf}}
+	s.Nodes[0].Children = []*filetree.FileNode{inner}
+	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, filetree.FileTreeOptions{Compact: true}) }, 500, 400)
+	if !tt.HasText("src / components") {
 		t.Fatal("loaded single directory chain was not compacted")
 	}
 	s.Query = "one.go"
-	m = s.Prepare(true)
-	if len(m.Roots) != 1 || !m.Outline.Open.Has(s.Item(s.Nodes[0])) || !m.Outline.Open.Has(s.Item(inner)) {
+	tt.Frame()
+	if !tt.HasText("one.go") || !tt.HasText("src") || !tt.HasText("components") {
 		t.Fatal("search did not expose matching ancestry")
 	}
 	inner.Expanded = false
@@ -114,42 +148,69 @@ func TestFileTreeCompactSplitSearchAndReveal(t *testing.T) {
 	if !s.Reveal(s.Item(leaf)) || !inner.Expanded || !s.Nodes[0].Expanded {
 		t.Fatal("reveal did not open original ancestry")
 	}
-	s.Nodes[0].Children = append(s.Nodes[0].Children, &filetreecore.FileNode{ID: "other", Name: "other.go", Path: "/src/other.go"})
+	tt.Frame()
+	if !tt.HasText("one.go") || s.Selected != leaf.ID {
+		t.Fatal("revealed original row missing")
+	}
+	s.Nodes[0].Children = append(s.Nodes[0].Children, &filetree.FileNode{ID: "other", Name: "other.go", Path: "/src/other.go"})
 	s.Invalidate()
-	m = s.Prepare(true)
-	if m.Rows[s.Item(s.Nodes[0])].Label != "src" {
+	tt.Frame()
+	if !tt.HasText("src") || tt.HasText("src / components") {
 		t.Fatal("refreshed chain did not split")
 	}
 }
 
 func TestFileTreeMoveRejectsCyclesNoOpsAndPermissions(t *testing.T) {
 	s := outlineTestTree()
-	s.Prepare(false)
+	options := filetree.FileTreeOptions{}
+	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, options) }, 500, 400)
 	src, docs := s.Item(s.Nodes[0]), s.Item(s.Nodes[1])
 	one := s.Item(s.Nodes[0].Children[0])
-	if s.CanMove([]filetreecore.FileTreeItem{src}, one) || s.CanMove([]filetreecore.FileTreeItem{src}, src) || s.CanMove([]filetreecore.FileTreeItem{one}, src) {
+	if s.CanMove([]filetree.FileTreeItem{src}, one) || s.CanMove([]filetree.FileTreeItem{src}, src) || s.CanMove([]filetree.FileTreeItem{one}, src) {
 		t.Fatal("invalid target or no-op accepted")
 	}
-	if !s.CanMove([]filetreecore.FileTreeItem{one}, docs) {
+	if !s.CanMove([]filetree.FileTreeItem{one}, docs) {
 		t.Fatal("valid move refused")
 	}
 	s.Nodes[1].ReadOnly = true
-	if s.CanMove([]filetreecore.FileTreeItem{one}, docs) {
+	if s.CanMove([]filetree.FileTreeItem{one}, docs) {
 		t.Fatal("read-only target accepted")
 	}
-	items := s.Model().TopItems([]filetreecore.FileTreeItem{src, one})
-	if len(items) != 1 || items[0] != src {
-		t.Fatal("selected descendant duplicated a parent operation")
+	// Parent/descendant selection is deduplicated by the real delete action.
+	var request filetree.FileTreeActionRequest
+	options.Multiple = true
+	options.Action = func(q filetree.FileTreeActionRequest) { request = q }
+	tt.Frame()
+	if err := tt.Click("one.go"); err != nil {
+		t.Fatal(err)
 	}
+	r, ok := tt.Find("src")
+	if !ok {
+		t.Fatal("parent row missing")
+	}
+	tt.ClickAtWith(ui.Ctrl, r.X+r.W/2, r.Y+r.H/2)
+	if chosen := s.Selection(); len(chosen) != 2 || s.Selected != src.ID {
+		t.Fatalf("native parent/child selection did not reach the action fixture: selected=%q items=%v", s.Selected, chosen)
+	}
+	if err := tt.Click("文件操作"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("删除…"); err != nil {
+		t.Fatal(err)
+	}
+	if len(request.Items) != 1 || request.Items[0] != src {
+		t.Fatalf("selected descendant duplicated a parent operation: %+v", request)
+	}
+
 }
 
 func TestFileTreeVirtualRevealAndIdle(t *testing.T) {
-	s := filetreecore.FileTreeState{Ref: fileTestRef()}
+	s := filetree.FileTreeState{Ref: fileTestRef()}
 	for i := range 3000 {
-		s.Nodes = append(s.Nodes, &filetreecore.FileNode{ID: fmt.Sprint(i), Name: fmt.Sprintf("file-%04d.go", i), Path: fmt.Sprintf("/file-%d.go", i)})
+		s.Nodes = append(s.Nodes, &filetree.FileNode{ID: fmt.Sprint(i), Name: fmt.Sprintf("file-%04d.go", i), Path: fmt.Sprintf("/file-%d.go", i)})
 	}
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Height: 300}) }, 400, 340)
+	tt := ui.NewTester(func(c *ui.Context) { builds++; filetree.FileTree(c, &s, filetree.FileTreeOptions{Height: 300}) }, 400, 340)
 	if tt.HasText("file-2999.go") {
 		t.Fatal("offscreen rows were built")
 	}
@@ -168,9 +229,9 @@ func TestFileTreeVirtualRevealAndIdle(t *testing.T) {
 
 func TestFileTreeInlineRenameAndNativeDrag(t *testing.T) {
 	s := outlineTestTree()
-	var request filetreecore.FileTreeActionRequest
+	var request filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Action: func(q filetreecore.FileTreeActionRequest) { request = q }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Action: func(q filetree.FileTreeActionRequest) { request = q }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
@@ -182,7 +243,7 @@ func TestFileTreeInlineRenameAndNativeDrag(t *testing.T) {
 	}
 	s.ResolveAction(request, "")
 	tt.Frame()
-	request = filetreecore.FileTreeActionRequest{}
+	request = filetree.FileTreeActionRequest{}
 	from, fromOK := tt.Find("one.go")
 	to, toOK := tt.Find("docs")
 	if !fromOK || !toOK {
@@ -193,29 +254,29 @@ func TestFileTreeInlineRenameAndNativeDrag(t *testing.T) {
 	tt.Move(x+8, y)
 	tt.Move(to.X+80, to.Y+to.H/2)
 	tt.Release(to.X+80, to.Y+to.H/2)
-	if request.Action != filetreecore.FileTreeMove || request.Target.ID != "docs" || len(request.Items) != 1 || request.Items[0].ID != "one" {
+	if request.Action != filetree.FileTreeMove || request.Target.ID != "docs" || len(request.Items) != 1 || request.Items[0].ID != "one" {
 		t.Fatalf("native drag did not emit original move intent: %+v", request)
 	}
 }
 
 func TestFileTreeCompactKeepsChoiceAcrossProjectionChanges(t *testing.T) {
 	s := outlineTestTree()
-	inner := &filetreecore.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Expanded: true, Children: s.Nodes[0].Children}
-	s.Nodes[0].Children = []*filetreecore.FileNode{inner}
+	inner := &filetree.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Expanded: true, Children: s.Nodes[0].Children}
+	s.Nodes[0].Children = []*filetree.FileNode{inner}
 	compact := false
-	tt := ui.NewTester(func(c *ui.Context) { filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Compact: compact}) }, 500, 400)
+	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, filetree.FileTreeOptions{Compact: compact}) }, 500, 400)
 	if err := tt.Click("src"); err != nil {
 		t.Fatal(err)
 	}
 	compact = true
 	tt.Frame()
-	if s.Model().Current() != s.Item(inner) || !s.Model().Chosen.Has(s.Item(inner)) {
+	if len(s.Selection()) != 1 || s.Selection()[0] != s.Item(inner) {
 		t.Fatal("compaction lost the original directory choice")
 	}
-	s.Nodes[0].Children = append(s.Nodes[0].Children, &filetreecore.FileNode{ID: "extra", Name: "extra.go", Path: "/src/extra.go"})
+	s.Nodes[0].Children = append(s.Nodes[0].Children, &filetree.FileNode{ID: "extra", Name: "extra.go", Path: "/src/extra.go"})
 	s.Invalidate()
 	tt.Frame()
-	if s.Model().Current() != s.Item(inner) || !s.Model().Chosen.Has(s.Item(inner)) {
+	if len(s.Selection()) != 1 || s.Selection()[0] != s.Item(inner) {
 		t.Fatal("splitting the compact chain retargeted the choice")
 	}
 }
@@ -224,7 +285,7 @@ func TestFileTreeRenameCancelAndReadOnlyTransition(t *testing.T) {
 	s := outlineTestTree()
 	requests := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Action: func(filetreecore.FileTreeActionRequest) { requests++ }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Action: func(filetree.FileTreeActionRequest) { requests++ }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
@@ -234,20 +295,20 @@ func TestFileTreeRenameCancelAndReadOnlyTransition(t *testing.T) {
 	s.Invalidate()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
-	if requests != 0 || s.Model().Name != "draft.go" {
+	if requests != 0 || fileTreeDraft(t, tt) != "draft.go" {
 		t.Fatal("read-only transition submitted or discarded the draft")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if requests != 0 || s.Model().Edit != (filetreecore.FileTreeItem{}) || s.Nodes[0].Children[0].Name != "one.go" {
+	if requests != 0 || tt.HasText("名称") || s.Nodes[0].Children[0].Name != "one.go" {
 		t.Fatal("cancel changed the host object")
 	}
 }
 
 func TestFileTreeContextActionKeepsOriginalTarget(t *testing.T) {
 	s := outlineTestTree()
-	var request filetreecore.FileTreeActionRequest
+	var request filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Multiple: true, Action: func(q filetreecore.FileTreeActionRequest) { request = q }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Multiple: true, Action: func(q filetree.FileTreeActionRequest) { request = q }})
 	}, 500, 400)
 	tt.Click("one.go")
 	row, _ := tt.Find("two.go")
@@ -269,11 +330,11 @@ func TestFileTreeContextActionKeepsOriginalTarget(t *testing.T) {
 func BenchmarkFileTreeExpanded(b *testing.B) {
 	for _, size := range []int{30, 5000} {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
-			s := filetreecore.FileTreeState{Ref: fileTestRef()}
+			s := filetree.FileTreeState{Ref: fileTestRef()}
 			for i := range size {
-				s.Nodes = append(s.Nodes, &filetreecore.FileNode{ID: fmt.Sprint(i), Name: "file.go", Path: fmt.Sprint(i)})
+				s.Nodes = append(s.Nodes, &filetree.FileNode{ID: fmt.Sprint(i), Name: "file.go", Path: fmt.Sprint(i)})
 			}
-			tt := ui.NewTester(func(c *ui.Context) { filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Height: 340}) }, 500, 400)
+			tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, filetree.FileTreeOptions{Height: 340}) }, 500, 400)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {

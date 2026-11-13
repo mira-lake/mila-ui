@@ -1,4 +1,4 @@
-package terraincore
+package terrain
 
 import (
 	"fmt"

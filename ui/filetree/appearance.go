@@ -1,4 +1,4 @@
-package filetreecore
+package filetree
 
 import (
 	"github.com/egoist/mygo/ui"
@@ -45,7 +45,7 @@ type fileTreeGlyph struct {
 	Color ui.Color
 }
 
-func FileTreeNodeGlyph(n *FileNode, open, monochrome bool, t *ui.Theme) fileTreeGlyph {
+func fileTreeNodeGlyph(n *FileNode, open, monochrome bool, t *ui.Theme) fileTreeGlyph {
 	g := fileTreeGlyph{Icon: n.Icon, Color: t.TextMuted}
 	if g.Icon != nil {
 		return g
@@ -121,7 +121,7 @@ func fileTreeTone(t *ui.Theme, tone FileTreeStatusTone) ui.Color {
 }
 
 // Map through runes so case folding never corrupts multibyte text offsets.
-func FileTreeSpans(text, query string, highlight ui.Color) []ui.Span {
+func fileTreeSpans(text, query string, highlight ui.Color) []ui.Span {
 	if query == "" {
 		return []ui.Span{{Text: text}}
 	}

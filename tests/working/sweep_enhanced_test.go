@@ -6,8 +6,8 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"image"
 	"image/png"
 	"os"
@@ -17,13 +17,13 @@ import (
 )
 
 func TestWorkingMotionGeometryAndStop(t *testing.T) {
-	ref := workingcore.MetricsRef{Round: "r", Window: "w"}
-	snap := workingcore.MetricsSnapshot{Ref: ref, Metrics: []workingcore.Metric{{ID: "total", Known: true, Label: "Token", Value: "100"}, {ID: "speed", Label: "速度", Missing: "未知"}}}
+	ref := working.MetricsRef{Round: "r", Window: "w"}
+	snap := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Known: true, Label: "Token", Value: "100"}, {ID: "speed", Label: "速度", Missing: "未知"}}}
 	active := true
 	var detail ui.Rect
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		workingcore.WorkingBar(c, workingcore.WorkingBarOptions{MetricsOptions: workingcore.MetricsOptions{Snapshot: snap, Slot: ref}, Visible: true, Status: "工作中", AnimateActivity: active})
+		working.WorkingBar(c, working.WorkingBarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}, Visible: true, Status: "工作中", AnimateActivity: active})
 	}, 390, 100)
 	detail, _ = tt.Find("详情")
 	snap.Metrics[0].Value = "101"
@@ -57,16 +57,16 @@ func TestWorkingMotionGeometryAndStop(t *testing.T) {
 func BenchmarkWorkingFrame13(b *testing.B) {
 	for _, active := range []bool{false, true} {
 		b.Run(fmt.Sprint("active=", active), func(b *testing.B) {
-			ref := workingcore.MetricsRef{Round: "r", Window: "w"}
-			snap := workingcore.MetricsSnapshot{Ref: ref}
+			ref := working.MetricsRef{Round: "r", Window: "w"}
+			snap := working.MetricsSnapshot{Ref: ref}
 			ids := []string{}
 			for i := 0; i < 13; i++ {
 				id := fmt.Sprint(i)
 				ids = append(ids, id)
-				snap.Metrics = append(snap.Metrics, workingcore.Metric{ID: id, Known: true, Label: id, Value: "12345"})
+				snap.Metrics = append(snap.Metrics, working.Metric{ID: id, Known: true, Label: id, Value: "12345"})
 			}
 			tt := ui.NewTester(func(c *ui.Context) {
-				workingcore.WorkingBar(c, workingcore.WorkingBarOptions{MetricsOptions: workingcore.MetricsOptions{Snapshot: snap, Slot: ref, IDs: ids}, Visible: true, Status: "Working", AnimateActivity: active})
+				working.WorkingBar(c, working.WorkingBarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: ids}, Visible: true, Status: "Working", AnimateActivity: active})
 			}, 1280, 100)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -79,19 +79,19 @@ func BenchmarkWorkingFrame13(b *testing.B) {
 }
 
 func TestWorkingAllVariantsRestoreSharedSweep(t *testing.T) {
-	for variant := workingcore.WorkingCodex; variant <= workingcore.WorkingParticleRing; variant++ {
+	for variant := working.WorkingCodex; variant <= working.WorkingParticleRing; variant++ {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d-dark-%v", variant, dark), func(t *testing.T) {
-				ref := workingcore.MetricsRef{Round: "1", Window: "sweep"}
+				ref := working.MetricsRef{Round: "1", Window: "sweep"}
 				active, builds := true, 0
-				phase := workingcore.OrbWorking
-				if variant < workingcore.WorkingOrb {
-					phase = workingcore.OrbResting // Unused phases must not change non-orb presentations.
+				phase := working.OrbWorking
+				if variant < working.WorkingOrb {
+					phase = working.OrbResting // Unused phases must not change non-orb presentations.
 				}
 				tt := ui.NewTester(func(c *ui.Context) {
 					builds++
 					c.SetTheme(theme.Theme(dark))
-					workingcore.WorkingBar(c, workingcore.WorkingBarOptions{Visible: true, Status: "Working", Activity: variant, OrbPhase: phase, AnimateActivity: active, MetricsOptions: workingcore.MetricsOptions{Slot: ref, Snapshot: workingcore.MetricsSnapshot{Ref: ref, Metrics: []workingcore.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}})
+					working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Status: "Working", Activity: variant, OrbPhase: phase, AnimateActivity: active, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}})
 				}, 640, 60)
 				status, ok := tt.Find("Working")
 				if !ok {

@@ -3,7 +3,7 @@ package gauge_test
 import (
 	"bytes"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/gaugecore"
+	"github.com/mira-lake/mila-ui/ui/gauge"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
@@ -16,7 +16,7 @@ func TestGaugePaintOnlyRetargetAndSettled(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		c.SetTheme(themeui.Theme(false))
-		gaugecore.Gauge(c, gaugecore.GaugeOptions{Label: "Usage", Value: value, Thresholds: []gaugecore.GaugeThreshold{{From: 0, Label: "Normal"}, {From: 70, Label: "High", Tone: gaugecore.GaugeWarning}}})
+		gauge.Gauge(c, gauge.GaugeOptions{Label: "Usage", Value: value, Thresholds: []gauge.GaugeThreshold{{From: 0, Label: "Normal"}, {From: 70, Label: "High", Tone: gauge.GaugeWarning}}})
 	}, 240, 240)
 	a, ok := tt.AccessByRole(ui.RoleMeter, "Usage")
 	if !ok || a.Value != "67% · Normal" || a.Focusable {
@@ -47,24 +47,24 @@ func TestGaugePaintOnlyRetargetAndSettled(t *testing.T) {
 func TestGaugeInvalidUnknownAndZero(t *testing.T) {
 	cases := []struct {
 		name  string
-		o     gaugecore.GaugeOptions
+		o     gauge.GaugeOptions
 		want  string
 		known bool
 	}{
-		{"zero", gaugecore.GaugeOptions{}, "0%", true},
-		{"clamp", gaugecore.GaugeOptions{Value: 150}, "100%", true},
-		{"units", gaugecore.GaugeOptions{Value: 36, Min: -20, Max: 120, Unit: "°C", Decimals: 1}, "36.0°C", true},
-		{"nan", gaugecore.GaugeOptions{Value: math.NaN()}, "", false},
-		{"infinity", gaugecore.GaugeOptions{Value: math.Inf(1)}, "", false},
-		{"bounds", gaugecore.GaugeOptions{Min: 5, Max: 5}, "", false},
-		{"reverse", gaugecore.GaugeOptions{Min: 20, Max: 10}, "", false},
-		{"unknown", gaugecore.GaugeOptions{Unknown: true}, "", false},
+		{"zero", gauge.GaugeOptions{}, "0%", true},
+		{"clamp", gauge.GaugeOptions{Value: 150}, "100%", true},
+		{"units", gauge.GaugeOptions{Value: 36, Min: -20, Max: 120, Unit: "°C", Decimals: 1}, "36.0°C", true},
+		{"nan", gauge.GaugeOptions{Value: math.NaN()}, "", false},
+		{"infinity", gauge.GaugeOptions{Value: math.Inf(1)}, "", false},
+		{"bounds", gauge.GaugeOptions{Min: 5, Max: 5}, "", false},
+		{"reverse", gauge.GaugeOptions{Min: 20, Max: 10}, "", false},
+		{"unknown", gauge.GaugeOptions{Unknown: true}, "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.o.Label = "Reading"
 			tc.o.ReduceMotion = true
-			tt := ui.NewTester(func(c *ui.Context) { gaugecore.Gauge(c, tc.o) }, 240, 240)
+			tt := ui.NewTester(func(c *ui.Context) { gauge.Gauge(c, tc.o) }, 240, 240)
 			a, ok := tt.AccessByRole(ui.RoleMeter, "Reading")
 			if tc.known {
 				if !ok || a.Value != tc.want {
@@ -90,7 +90,7 @@ func TestGaugeInvalidUnknownAndZero(t *testing.T) {
 func TestGaugeCompactStableBoundsAndIndependentWindows(t *testing.T) {
 	value := 0.0
 	view := func(c *ui.Context) {
-		gaugecore.Gauge(c, gaugecore.GaugeOptions{Label: "Context", Value: value, Compact: true, Decimals: 1, ReduceMotion: true})
+		gauge.Gauge(c, gauge.GaugeOptions{Label: "Context", Value: value, Compact: true, Decimals: 1, ReduceMotion: true})
 	}
 	a := ui.NewTester(view, 390, 80)
 	r, _ := a.Access("Context")
@@ -118,7 +118,7 @@ func TestGaugeFullReadingCoversTrack(t *testing.T) {
 		theme := themeui.Theme(false)
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme)
-			gaugecore.Gauge(c, gaugecore.GaugeOptions{Value: value, Compact: compact, ReduceMotion: true})
+			gauge.Gauge(c, gauge.GaugeOptions{Value: value, Compact: compact, ReduceMotion: true})
 		}, 240, 240)
 		trackPixels := func() int {
 			n := 0
@@ -143,7 +143,7 @@ func TestGaugeFullReadingCoversTrack(t *testing.T) {
 
 func TestGaugeSystemReducedMotionLandsDuringTransition(t *testing.T) {
 	value := 67.0
-	tt := ui.NewTester(func(c *ui.Context) { gaugecore.Gauge(c, gaugecore.GaugeOptions{Label: "Usage", Value: value}) }, 240, 240)
+	tt := ui.NewTester(func(c *ui.Context) { gauge.Gauge(c, gauge.GaugeOptions{Label: "Usage", Value: value}) }, 240, 240)
 	tt.Advance(80 * time.Millisecond)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()

@@ -1,4 +1,4 @@
-package workingcore
+package working
 
 import (
 	"github.com/egoist/mygo/ui"

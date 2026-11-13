@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -32,7 +32,7 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 	for _, ring := range []bool{false, true} {
 		for _, size := range []int{28, 144} {
 			for _, dark := range []bool{false, true} {
-				for phase := workingcore.OrbWorking; phase <= workingcore.OrbPaused; phase++ {
+				for phase := working.OrbWorking; phase <= working.OrbPaused; phase++ {
 					t.Run(fmt.Sprintf("ring-%v-size-%d-dark-%v-phase-%d", ring, size, dark, phase), func(t *testing.T) {
 						builds, active := 0, true
 						height := 72
@@ -45,20 +45,20 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 							status := [...]string{"Working", "Thinking", "Ready", "Paused"}[phase]
 							ui.Column(c).Fill().Padding(16).AlignItems(ui.Center).Gap(14).Children(func() {
 								if size == 28 {
-									variant := workingcore.WorkingParticles
+									variant := working.WorkingParticles
 									if ring {
-										variant = workingcore.WorkingParticleRing
+										variant = working.WorkingParticleRing
 									}
 									ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-										workingcore.WorkingActivity(c, workingcore.WorkingActivityOptions{Variant: variant, OrbPhase: phase, Active: active})
+										working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, OrbPhase: phase, Active: active})
 										ui.Text(c, status)
 									})
 								} else {
-									opts := workingcore.ParticleOrbOptions{Size: 144, Phase: phase, Active: active}
+									opts := working.ParticleOrbOptions{Size: 144, Phase: phase, Active: active}
 									if ring {
-										workingcore.ParticleRing(c, opts)
+										working.ParticleRing(c, opts)
 									} else {
-										workingcore.ParticleOrb(c, opts)
+										working.ParticleOrb(c, opts)
 									}
 									ui.Text(c, status).FontSize(theme.FontBody).Role(ui.RoleStatus)
 								}
@@ -67,7 +67,7 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 						initial := append([]byte(nil), tt.Image().Pix...)
 						before, changed := builds, false
 						frames := 60
-						if phase == workingcore.OrbPaused || !ring && phase == workingcore.OrbResting {
+						if phase == working.OrbPaused || !ring && phase == working.OrbResting {
 							frames = 1
 						}
 						for frame := range frames {
@@ -91,7 +91,7 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 							saveParticleEvidence(t, tt, fmt.Sprintf("particles-ring-%v-%d-dark-%v-phase-%d-%02d", ring, size, dark, phase, frame))
 							tt.Advance(50 * time.Millisecond)
 						}
-						wantMotion := phase != workingcore.OrbPaused && (ring || phase != workingcore.OrbResting)
+						wantMotion := phase != working.OrbPaused && (ring || phase != working.OrbResting)
 						if changed != wantMotion || builds != before {
 							t.Fatal("particle motion failed or rebuilt the view")
 						}
@@ -119,11 +119,11 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 }
 
 func TestParticleRingKeepsAnOpenCenter(t *testing.T) {
-	for phase := workingcore.OrbWorking; phase <= workingcore.OrbPaused; phase++ {
+	for phase := working.OrbWorking; phase <= working.OrbPaused; phase++ {
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(true))
 			ui.Column(c).Fill().Padding(16).Children(func() {
-				workingcore.ParticleRing(c, workingcore.ParticleRingOptions{Size: 144, Phase: phase, Active: true})
+				working.ParticleRing(c, working.ParticleRingOptions{Size: 144, Phase: phase, Active: true})
 			})
 		}, 176, 176)
 		for range 10 {
@@ -146,7 +146,7 @@ func BenchmarkParticleOrbPaint(b *testing.B) {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				workingcore.ParticleOrb(c, workingcore.ParticleOrbOptions{Size: float32(size), Active: true})
+				working.ParticleOrb(c, working.ParticleOrbOptions{Size: float32(size), Active: true})
 			}, size, size)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -160,17 +160,17 @@ func BenchmarkParticleOrbPaint(b *testing.B) {
 func TestParticleOrbRestingStopsAndResumes(t *testing.T) {
 	for _, size := range []int{28, 144} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			phase := workingcore.OrbResting
+			phase := working.OrbResting
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				workingcore.ParticleOrb(c, workingcore.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true})
+				working.ParticleOrb(c, working.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true})
 			}, size, size)
 			held := append([]byte(nil), tt.Image().Pix...)
 			tt.Advance(time.Second)
 			if !bytes.Equal(held, tt.Image().Pix) || tt.FramePending() {
 				t.Fatal("resting sphere requested animation")
 			}
-			phase = workingcore.OrbWorking
+			phase = working.OrbWorking
 			tt.Frame()
 			for range 10 {
 				tt.Advance(50 * time.Millisecond)
@@ -178,7 +178,7 @@ func TestParticleOrbRestingStopsAndResumes(t *testing.T) {
 			if bytes.Equal(held, tt.Image().Pix) {
 				t.Fatal("working sphere did not restart")
 			}
-			phase = workingcore.OrbResting
+			phase = working.OrbResting
 			tt.Frame()
 			tt.Advance(350 * time.Millisecond)
 			held = append(held[:0], tt.Image().Pix...)
@@ -196,7 +196,7 @@ func TestParticleOrbWholeFieldGrayBlueBreath(t *testing.T) {
 			t.Run(fmt.Sprintf("%d-dark-%v", size, dark), func(t *testing.T) {
 				tt := ui.NewTester(func(c *ui.Context) {
 					c.SetTheme(theme.Theme(dark))
-					workingcore.ParticleOrb(c, workingcore.ParticleOrbOptions{Size: float32(size), Phase: workingcore.OrbWorking, Active: true})
+					working.ParticleOrb(c, working.ParticleOrbOptions{Size: float32(size), Phase: working.OrbWorking, Active: true})
 				}, size, size)
 				blueEnergy := func() int {
 					img := tt.Image()

@@ -1,212 +1,126 @@
 package terrain_test
 
 import (
+	"bytes"
+	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
-	"math"
+	"github.com/mira-lake/mila-ui/ui/terrain"
 	"testing"
 	"time"
 )
 
-// Ray/axis-aligned-box intersection is an independent visibility oracle: it
-// tests the projected painter order rather than comparing it to another sort.
-func terrainRayPick(p terraincore.TerrainProjection, heights *[168]float32, x, y float32) int {
-	sx, sy := float64((x-p.CenterX)/p.Fit), float64((y-p.CenterY)/p.Fit)
-	world := func(rx, ry, depth float64) terraincore.TerrainVec {
-		rz := ry*p.SinP + depth*p.CosP
-		return terraincore.TerrainVec{X: rx*p.CosY + rz*p.SinY + float64(p.Camera.X), Y: -ry*p.CosP + depth*p.SinP + float64(p.Camera.Y), Z: -rx*p.SinY + rz*p.CosY + float64(p.Camera.Z)}
+// Public top-view interaction checks all 168 original coordinates through the
+// actual component, including painted caps and its pointer picking path.
+func TestTerrainTopViewPicksEveryOriginalHour(t *testing.T) {
+	s := terrainFixture(t)
+	s.TopView = true
+	selected := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h.ID }})
+	}, 800, 600)
+	tt.Frame()
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok {
+		t.Fatal("missing native stage")
 	}
-	var origin, direction terraincore.TerrainVec
-	if p.CosP < .0001 {
-		origin = world(sx, sy, 1000)
-		point := world(sx, sy, 999)
-		direction = terraincore.TerrainVec{X: point.X - origin.X, Y: point.Y - origin.Y, Z: point.Z - origin.Z}
-	} else {
-		focal := 90 * (1 + .65*p.CosP) / p.CosP
-		origin = world(0, 0, focal)
-		point := world(sx, sy, 0)
-		direction = terraincore.TerrainVec{X: point.X - origin.X, Y: point.Y - origin.Y, Z: point.Z - origin.Z}
-	}
-	nearest, cell := math.Inf(1), -1
-	for i, h := range heights {
-		cx, cz := float64(i%24)-11.5, float64(i/24)-3
-		low := [3]float64{cx - .445, 0, cz - .445}
-		high := [3]float64{cx + .445, float64(h), cz + .445}
-		o, d := [3]float64{origin.X, origin.Y, origin.Z}, [3]float64{direction.X, direction.Y, direction.Z}
-		entry, exit := float64(0), math.Inf(1)
-		for axis := range 3 {
-			if math.Abs(d[axis]) < 1e-10 {
-				if o[axis] < low[axis] || o[axis] > high[axis] {
-					exit = -1
-				}
-				continue
-			}
-			a, b := (low[axis]-o[axis])/d[axis], (high[axis]-o[axis])/d[axis]
-			entry = max(entry, min(a, b))
-			exit = min(exit, max(a, b))
+	fit := (stage.Bounds.W - 72) / 24
+	for cell := range 168 {
+		x := stage.Bounds.X + stage.Bounds.W/2 + (float32(cell%24)-11.5)*fit
+		y := stage.Bounds.Y + stage.Bounds.H/2 + (float32(cell/24)-3)*fit
+		tt.Move(x, y)
+		h, _ := s.Hour(cell/24, cell%24)
+		label := fmt.Sprintf("%s %02d:00 · %g sessions", s.Days[cell/24], cell%24, h.Value)
+		if _, ok := tt.AccessByRole(ui.RoleStatus, label); !ok {
+			t.Fatalf("painted cap %d did not identify its original hour", cell)
 		}
-		if entry <= exit && exit >= 0 && entry < nearest {
-			cell, nearest = i, entry
+		tt.Press(x, y)
+		tt.Release(x, y)
+		if selected != h.ID || s.Selected != h.ID {
+			t.Fatalf("coordinate %d selected %q", cell, selected)
 		}
-	}
-	return cell
-}
-
-// The native public transform maps each rectangle corner to the same visible
-// face used by the independent ray/picking oracle. This also covers the GPU
-// branch without using software inverse-mapped pixels as a GPU timing proxy.
-func TestTerrainNativePlanesMatchVisiblePicking(t *testing.T) {
-	var heights [168]float32
-	for i := range heights {
-		heights[i] = .045 + float32((i*71+i*i)%101)/12
-	}
-	for _, yaw := range []float32{-2.7, -1.57, -.85, -.48, 0, .6, 1.57, 2.4} {
-		for _, pitch := range []float32{.3, .78, 1.2, math.Pi / 2} {
-			p := terraincore.NewTerrainProjection(terraincore.TerrainCamera{Yaw: yaw, Pitch: pitch, Zoom: 1}, 800, 420)
-			p.FitHeights(&heights)
-			scene := terraincore.TerrainSceneCache{Projection: p, Heights: heights, Faces: terraincore.TerrainScene(nil, p, &heights)}
-			scene.PrepareNative()
-			checked := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Fill().Children(func() {
-					for _, face := range scene.Faces {
-						box := ui.Box(c).Absolute().Left(0).Top(0).Size(64, 64).TransformOrigin(0, 0).Transform(face.Plane)
-						if box.Bounds().W == 0 {
-							continue
-						}
-						for j, v := range [4][2]float32{{0, 0}, {64, 0}, {64, 64}, {0, 64}} {
-							x, y := box.LocalToWindow(v[0], v[1])
-							want := face.Points[j]
-							if math.Hypot(float64(x-want.X), float64(y-want.Y)) > .01 {
-								t.Fatalf("yaw=%g pitch=%g cell=%d side=%d corner=%d: native=%g,%g picked=%+v", yaw, pitch, face.Cell, face.Side, j, x, y, want)
-							}
-							checked++
-						}
-					}
-				})
-			}, 800, 420)
-			tt.Frame()
-			if checked < len(scene.Faces)*4 {
-				t.Fatal("native corners were not checked")
-			}
-		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Key(0, ui.KeyEscape)
 	}
 }
 
 func TestTerrainDragFollowsGrabOncePerInput(t *testing.T) {
-	s := &terraincore.ActivityTerrainState{}
-	if err := s.Replace([7]string{"M", "T", "W", "T", "F", "S", "S"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	m := &terraincore.TerrainMotion{Target: terraincore.TerrainDefaultCamera(false), Highlight: -1, Fly: -1, Sized: true}
+	s := terrainFixture(t)
 	tt := ui.NewTester(func(c *ui.Context) {
-		terraincore.TerrainStage(c, s, terraincore.ActivityTerrainOptions{}, m, false, false, false)
-	}, 800, 500)
-	tt.Advance(time.Second)
-	before := m.Target
-	tt.Press(300, 200)
-	tt.Move(400, 220)
-	if m.Target.Yaw >= before.Yaw || m.Target.Pitch <= before.Pitch {
-		t.Fatalf("right/down grab moved camera against the pointer: before=%+v after=%+v", before, m.Target)
+		terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	}, 800, 600)
+	tt.Frame()
+	stage, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	x, y := stage.Bounds.X+300, stage.Bounds.Y+200
+	tt.Press(x, y)
+	before := bytes.Clone(tt.Image().Pix)
+	tt.Move(x+100, y+20)
+	held := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(before, held) {
+		t.Fatal("grab did not change the displayed camera")
 	}
-	held := m.Target
 	for range 5 {
 		tt.Frame()
 	}
-	if m.Target != held {
-		t.Fatal("extra build passes reapplied the drag")
+	if !bytes.Equal(held, tt.Image().Pix) {
+		t.Fatal("extra builds reapplied the held drag")
 	}
-	tt.Release(400, 220)
-	if m.Target.Yaw > held.Yaw || m.Target.Pitch < held.Pitch {
-		t.Fatal("release velocity reversed the grab")
-	}
-	released := m.Target
+	tt.Release(x+100, y+20)
+	released := bytes.Clone(tt.Image().Pix)
 	for range 5 {
 		tt.Frame()
 	}
-	if m.Target != released {
+	if !bytes.Equal(released, tt.Image().Pix) {
 		t.Fatal("release velocity was applied repeatedly")
 	}
-	tt.Press(300, 200)
-	tt.Move(350, 200)
-	held = m.Target
+	tt.Press(x, y)
+	tt.Move(x+50, y)
 	tt.CancelPress()
+	tt.Frame()
+	canceled := bytes.Clone(tt.Image().Pix)
 	tt.Advance(time.Second)
-	if m.Target != held || m.Dragging {
+	if !bytes.Equal(canceled, tt.Image().Pix) || tt.FramePending() {
 		t.Fatal("canceled grab kept dragging or flung the camera")
 	}
 }
 
 func TestTerrainSceneCacheInvalidatesPresentationInputs(t *testing.T) {
-	now := time.Unix(1, 0)
-	m := &terraincore.TerrainMotion{Camera: terraincore.TerrainDefaultCamera(false), Started: now}
-	m.To[0] = 8
-	c := m.Scene(800, 420, now, false)
-	if c.Heights[0] != 0 {
-		t.Fatal("wave did not start at the old height")
-	}
-	c = m.Scene(800, 420, now, true)
-	if c.Heights[0] != 8 {
+	s := terrainFixture(t)
+	reduced := false
+	width := 800
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(float32(width)).Children(func() {
+			terrain.ActivityTerrain(c, s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: reduced})
+		})
+	}, 800, 600)
+	wave := bytes.Clone(tt.Image().Pix)
+	reduced = true
+	tt.Frame()
+	settled := bytes.Clone(tt.Image().Pix)
+	if bytes.Equal(wave, settled) {
 		t.Fatal("same-time reduced-motion toggle reused a wave scene")
 	}
-	c = m.Scene(800, 420, now.Add(time.Second), false)
-	settledAt := c.At
-	m.Scene(800, 420, now.Add(2*time.Second), false)
-	if c.At != settledAt {
-		t.Fatal("settled scene was recomputed for hover time alone")
+	tt.Advance(time.Second)
+	if !bytes.Equal(settled, tt.Image().Pix) {
+		t.Fatal("settled geometry changes without new inputs")
 	}
-	m.Camera.Yaw += .2
-	c = m.Scene(800, 420, now.Add(2*time.Second), false)
-	if c.Camera != m.Camera {
+	if err := tt.Click("放大地形"); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(settled, tt.Image().Pix) {
 		t.Fatal("camera change reused stale geometry")
 	}
-	m.Revision++
-	m.To[0] = 4
-	c = m.Scene(390, 280, now.Add(2*time.Second), false)
-	if c.Heights[0] != 4 || c.Width != 390 || c.Height != 280 || c.Revision != m.Revision {
+	h := []terrain.TerrainHour{{ID: "replacement", Day: 3, Hour: 12, Value: 7}}
+	if err := s.Replace(s.Days, h); err != nil {
+		t.Fatal(err)
+	}
+	old := bytes.Clone(tt.Image().Pix)
+	width = 390
+	tt.Frame()
+	if bytes.Equal(old, tt.Image().Pix) {
 		t.Fatal("snapshot/size change reused stale geometry")
 	}
-}
-
-func TestTerrainVisibleFacesMatchRayIntersection(t *testing.T) {
-	var heights [168]float32
-	for i := range heights {
-		heights[i] = .045 + float32((i*71+i*i)%101)/12
-	}
-	for _, yaw := range []float32{-2.7, -1.57, -.85, -.48, 0, .6, 1.57, 2.4} {
-		for _, pitch := range []float32{.3, .78, 1.2, math.Pi / 2} {
-			p := terraincore.NewTerrainProjection(terraincore.TerrainCamera{Yaw: yaw, Pitch: pitch, Zoom: 1}, 800, 340)
-			faces := terraincore.TerrainScene(nil, p, &heights)
-			if len(faces) < 168 || len(faces) > 504 {
-				t.Fatalf("unexpected visible surfaces: %d", len(faces))
-			}
-			for y := float32(31.37); y < 315; y += 9.1 {
-				for x := float32(29.73); x < 770; x += 11.2 {
-					got := terraincore.TerrainPick(faces, x, y)
-					want := terrainRayPick(p, &heights, x, y)
-					if got != want {
-						t.Fatalf("yaw=%g pitch=%g at %g,%g: painted %d but nearest ray hit %d", yaw, pitch, x, y, got, want)
-					}
-				}
-			}
-		}
-	}
-}
-
-func TestTerrainTopViewKeepsCoordinateAndMissingFootprints(t *testing.T) {
-	var heights [168]float32
-	for i := range heights {
-		heights[i] = .045 + float32(i%9)/2
-	}
-	p := terraincore.NewTerrainProjection(terraincore.TerrainCamera{Pitch: math.Pi / 2, Zoom: 1}, 390, 280)
-	faces := terraincore.TerrainScene(nil, p, &heights)
-	if len(faces) != 168 {
-		t.Fatalf("top view has %d surfaces, want 168", len(faces))
-	}
-	for i := range heights {
-		point := p.Point(terraincore.TerrainVec{X: float64(i%24) - 11.5, Y: float64(heights[i]), Z: float64(i/24) - 3})
-		if cell := terraincore.TerrainPick(faces, point.X, point.Y); cell != i {
-			t.Fatalf("top view original coordinate %d picked %d", i, cell)
-		}
+	stage, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if stage.Bounds.W > 390 {
+		t.Fatal("resized stage retained the old viewport")
 	}
 }

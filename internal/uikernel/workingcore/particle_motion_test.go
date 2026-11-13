@@ -1,4 +1,4 @@
-package working_test
+package workingcore_test
 
 import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"

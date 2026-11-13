@@ -1,7 +1,6 @@
 package architecture_test
 
 import (
-	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -61,6 +60,13 @@ func TestRootCleanliness(t *testing.T) {
 	}
 	for _, e := range entries {
 		name := e.Name()
+		if name == ".git" && !e.IsDir() {
+			data, err := os.ReadFile(filepath.Join(root, name))
+			if err != nil || !validGitFile(string(data)) {
+				t.Errorf("invalid .git metadata file")
+			}
+			continue
+		}
 		if strings.HasSuffix(name, ".go") {
 			t.Errorf("forbidden Go file in repository root: %s", name)
 			continue
@@ -89,15 +95,6 @@ func TestComponentPackageLayout(t *testing.T) {
 		"func": true, "go": true, "goto": true, "if": true, "import": true,
 		"interface": true, "map": true, "package": true, "range": true, "return": true,
 		"select": true, "struct": true, "switch": true, "type": true, "var": true,
-	}
-	forbiddenFiles := map[string]bool{
-		"panels.go":      true,
-		"fields.go":      true,
-		"collections.go": true,
-		"misc.go":        true,
-		"utils.go":       true,
-		"helpers.go":     true,
-		"common.go":      true,
 	}
 
 	err := filepath.WalkDir(uiRoot, func(path string, d os.DirEntry, err error) error {
@@ -149,7 +146,7 @@ func TestComponentPackageLayout(t *testing.T) {
 		if strings.HasSuffix(name, "_test.go") {
 			t.Errorf("test file ui/%s is forbidden inside ui/; move it to tests/", rel)
 		}
-		if forbiddenFiles[name] || strings.HasSuffix(name, "_parts.go") {
+		if forbiddenComponentFilename(name) {
 			t.Errorf("ambiguous grab-bag filename ui/%s is forbidden", rel)
 		}
 		pkgDir := filepath.Base(filepath.Dir(path))
@@ -218,7 +215,7 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 			if fn != name+"_test.go" && strings.HasPrefix(fn, name+"_") {
 				t.Errorf("stuttering test filename tests/%s/%s repeats package prefix %q", name, fn, name+"_")
 			}
-			parsed, err := parser.ParseFile(fset, filepath.Join(dir, fn), nil, parser.PackageClauseOnly)
+			parsed, err := parser.ParseFile(fset, filepath.Join(dir, fn), nil, parser.ImportsOnly)
 			if err != nil {
 				t.Errorf("parse tests/%s/%s: %v", name, fn, err)
 				continue
@@ -226,6 +223,10 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 			if parsed.Name.Name != expectedPkg {
 				t.Errorf("tests/%s/%s declares package %q; want black-box %q", name, fn, parsed.Name.Name, expectedPkg)
 			}
+			for _, problem := range mirrorImportProblems(parsed, name) {
+				t.Errorf("tests/%s/%s: %s", name, fn, problem)
+			}
+
 		}
 		if testCount == 0 {
 			t.Errorf("tests/%s contains zero *_test.go files", name)
@@ -244,111 +245,32 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 	}
 }
 
-// TestStrictLayerDAG verifies that all library packages follow a strict acyclic
-// topological layering and never import application/gallery or CLI packages.
+// TestStrictLayerDAG checks responsibility boundaries separately from graph order.
+// Every build-tag branch is included; library code never depends on its consumers.
 func TestStrictLayerDAG(t *testing.T) {
 	root := repoRoot(t)
-	layerRank := map[string]int{
-		// Layer 0: Leaf foundations & pure helpers
-		"internal/uishared/i18n": 0,
-		"internal/uishared/hold": 0,
-		"ui/icons":               0,
-		"ui/icons/brands":        0,
-		"ui/motion":              0,
-		"ui/split":               0,
-		"ui/theme":               0,
-
-		// Layer 1: Atomic visual & control primitives
-		"ui/badge":                    1,
-		"ui/button":                   1,
-		"ui/card":                     1,
-		"ui/checkbox":                 1,
-		"ui/descriptions":             1,
-		"ui/heatmap":                  1,
-		"ui/link":                     1,
-		"ui/radiocard":                1,
-		"ui/tag":                      1,
-		"internal/uikernel/gaugecore": 1,
-
-		// Layer 2: Inputs, surfaces & base collections
-		"ui/chart":                      2,
-		"ui/gauge":                      2,
-		"ui/input":                      2,
-		"ui/segmented":                  2,
-		"ui/surface":                    2,
-		"ui/table":                      2,
-		"ui/tabs":                       2,
-		"internal/uikernel/terraincore": 2,
-
-		// Layer 3: Stateful pickers, menus, status & shared chrome
-		"ui/calendar":                   3,
-		"ui/menu":                       3,
-		"ui/notification":               3,
-		"ui/picker":                     3,
-		"ui/slider":                     3,
-		"ui/status":                     3,
-		"ui/terrain":                    3,
-		"ui/textarea":                   3,
-		"ui/treetable":                  3,
-		"internal/uishared/codechrome":  3,
-		"internal/uikernel/workingcore": 3,
-
-		// Layer 4: Composite navigation, meters & explorer kernel
-		"ui/breadcrumb":                  4,
-		"ui/checklist":                   4,
-		"ui/codeblock":                   4,
-		"ui/menubar":                     4,
-		"ui/meter":                       4,
-		"ui/sidebar":                     4,
-		"ui/stepper":                     4,
-		"ui/toggle":                      4,
-		"ui/working":                     4,
-		"internal/uikernel/filetreecore": 4,
-
-		// Layer 5: Rich document & explorer widgets
-		"ui/diffviewer": 5,
-		"ui/filetree":   5,
-		"ui/markdown":   5,
-
-		// Layer 6: Composite multi-surface code editor
-		"ui/codeeditor": 6,
-	}
-
-	fset := token.NewFileSet()
+	graph := map[string][]string{}
 	for _, tree := range []string{"ui", "internal/uikernel", "internal/uishared"} {
 		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, d os.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
 			}
-			pkgRel, _ := filepath.Rel(root, filepath.Dir(path))
-			pkgRel = filepath.ToSlash(pkgRel)
-			srcRank, ok := layerRank[pkgRel]
-			if !ok {
-				t.Errorf("unregistered library package %q; assign its explicit DAG rank in TestStrictLayerDAG", pkgRel)
-				return nil
+			pkg, _ := filepath.Rel(root, filepath.Dir(path))
+			pkg = filepath.ToSlash(pkg)
+			if _, ok := responsibilityLayer[pkg]; !ok {
+				t.Errorf("unregistered library responsibility: %s", pkg)
 			}
-			f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
 			if err != nil {
-				t.Errorf("parse %s: %v", path, err)
-				return nil
+				return err
 			}
 			for _, imp := range f.Imports {
-				impPath := strings.Trim(imp.Path.Value, `"`)
-				if !strings.HasPrefix(impPath, modulePath+"/") {
-					continue
+				dependency := strings.Trim(imp.Path.Value, `"`)
+				if problem := libraryImportProblem(pkg, dependency); problem != "" {
+					t.Errorf("%s: %s", path, problem)
 				}
-				depRel := strings.TrimPrefix(impPath, modulePath+"/")
-				if strings.HasPrefix(depRel, "internal/gallery") || strings.HasPrefix(depRel, "cmd/") || strings.HasPrefix(depRel, "tests/") {
-					t.Errorf("library package %s must never import %s", pkgRel, depRel)
-					continue
-				}
-				depRank, known := layerRank[depRel]
-				if !known {
-					t.Errorf("library package %s imports unknown internal package %s", pkgRel, depRel)
-					continue
-				}
-				if depRank >= srcRank {
-					t.Errorf("DAG layer violation: %s (rank %d) imports %s (rank %d); dependencies must point strictly downward", pkgRel, srcRank, depRel, depRank)
+				if strings.HasPrefix(dependency, modulePath+"/") {
+					graph[pkg] = append(graph[pkg], strings.TrimPrefix(dependency, modulePath+"/"))
 				}
 			}
 			return nil
@@ -356,6 +278,9 @@ func TestStrictLayerDAG(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	if cycle := dependencyCycle(graph); cycle != "" {
+		t.Errorf("library dependency cycle: %s", cycle)
 	}
 }
 
@@ -388,49 +313,11 @@ func TestGoDocCommentConventions(t *testing.T) {
 			if !strings.HasPrefix(doc, want) {
 				t.Errorf("%s package comment must start with %q; got %q", rel, "// "+want, doc)
 			}
-			return nil
+		}
+		for _, problem := range declarationDocProblems(f) {
+			t.Errorf("%s: %s", rel, problem)
 		}
 
-		for _, decl := range f.Decls {
-			switch gd := decl.(type) {
-			case *ast.FuncDecl:
-				if !gd.Name.IsExported() {
-					continue
-				}
-				name := gd.Name.Name
-				doc := ""
-				if gd.Doc != nil {
-					doc = strings.TrimSpace(gd.Doc.Text())
-				}
-				if doc == "" {
-					t.Errorf("%s: exported func %s is missing a GoDoc comment", rel, name)
-				} else if !hasSymbolPrefix(doc, name) {
-					t.Errorf("%s: GoDoc on func %s must start with %q; got %q", rel, name, name, firstLine(doc))
-				}
-			case *ast.GenDecl:
-				if gd.Tok != token.TYPE {
-					continue
-				}
-				for _, spec := range gd.Specs {
-					ts := spec.(*ast.TypeSpec)
-					if !ts.Name.IsExported() {
-						continue
-					}
-					name := ts.Name.Name
-					doc := ""
-					if ts.Doc != nil {
-						doc = strings.TrimSpace(ts.Doc.Text())
-					} else if len(gd.Specs) == 1 && gd.Doc != nil {
-						doc = strings.TrimSpace(gd.Doc.Text())
-					}
-					if doc == "" {
-						t.Errorf("%s: exported type %s is missing a GoDoc comment", rel, name)
-					} else if !hasSymbolPrefix(doc, name) {
-						t.Errorf("%s: GoDoc on type %s must start with %q; got %q", rel, name, name, firstLine(doc))
-					}
-				}
-			}
-		}
 		return nil
 	})
 	if err != nil {
@@ -469,7 +356,6 @@ func TestOpenSourceSanitizationAndDocLinks(t *testing.T) {
 		"docs/architecture/migration.md":        true,
 	}
 
-	fencedBlock := regexp.MustCompile("(?s)```.*?```")
 	mdLink := regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
 
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -514,21 +400,10 @@ func TestOpenSourceSanitizationAndDocLinks(t *testing.T) {
 		}
 
 		if ext == ".md" {
-			stripped := fencedBlock.ReplaceAllString(text, "")
-			dir := filepath.Dir(path)
+			stripped := markdownWithoutFences(text)
 			for _, match := range mdLink.FindAllStringSubmatch(stripped, -1) {
-				target := strings.TrimSpace(match[2])
-				if target == "" ||
-					strings.HasPrefix(target, "http://") ||
-					strings.HasPrefix(target, "https://") ||
-					strings.HasPrefix(target, "mailto:") ||
-					strings.HasPrefix(target, "#") {
-					continue
-				}
-				filePart := strings.SplitN(target, "#", 2)[0]
-				resolved := filepath.Clean(filepath.Join(dir, filePart))
-				if _, err := os.Stat(resolved); err != nil {
-					t.Errorf("%s has broken relative link %q", rel, target)
+				if err := relativeMarkdownLink(path, strings.TrimSpace(match[2])); err != nil {
+					t.Errorf("%s has broken link %q: %v", rel, match[2], err)
 				}
 			}
 		}

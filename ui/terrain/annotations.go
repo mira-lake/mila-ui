@@ -1,4 +1,4 @@
-package terraincore
+package terrain
 
 import (
 	"fmt"
@@ -20,7 +20,7 @@ type terrainAnnotations struct {
 	Hours              [8]terrainTick
 }
 
-func (m *TerrainMotion) annotationCell(unavailable bool) int {
+func (m *terrainMotion) annotationCell(unavailable bool) int {
 	if unavailable || m.pressing {
 		return -1
 	}
@@ -37,7 +37,7 @@ func terrainClampBox(b, area ui.Rect) ui.Rect {
 	return b
 }
 
-func TerrainOverlap(a, b ui.Rect, gap float32) float32 {
+func terrainOverlap(a, b ui.Rect, gap float32) float32 {
 	if a.W <= 0 || a.H <= 0 || b.W <= 0 || b.H <= 0 {
 		return 0
 	}
@@ -46,13 +46,13 @@ func TerrainOverlap(a, b ui.Rect, gap float32) float32 {
 	return max(0, w) * max(0, h)
 }
 
-func TerrainCapBox(p TerrainProjection, cell int, height float32) ui.Rect {
+func terrainCapBox(p terrainProjection, cell int, height float32) ui.Rect {
 	x, z := float64(cell%24)-11.5, float64(cell/24)-3
 	left, top := float32(math.Inf(1)), float32(math.Inf(1))
 	right, bottom := float32(math.Inf(-1)), float32(math.Inf(-1))
 	for _, dx := range []float64{-terrainHalf, terrainHalf} {
 		for _, dz := range []float64{-terrainHalf, terrainHalf} {
-			v := p.Point(TerrainVec{x + dx, float64(height), z + dz})
+			v := p.Point(terrainVec{X: x + dx, Y: float64(height), Z: z + dz})
 			left, right = min(left, v.X), max(right, v.X)
 			top, bottom = min(top, v.Y), max(bottom, v.Y)
 		}
@@ -76,9 +76,9 @@ func terrainReadoutBox(area, cap, column, day, hour, size ui.Rect) ui.Rect {
 	best, score := size, float32(math.Inf(1))
 	for _, pos := range positions {
 		candidate := terrainClampBox(ui.Rect{X: pos[0], Y: pos[1], W: size.W, H: size.H}, area)
-		cost := TerrainOverlap(candidate, cap, 8)*10000 +
-			(TerrainOverlap(candidate, day, 4)+TerrainOverlap(candidate, hour, 4)+TerrainOverlap(candidate, controls, 4))*1000 +
-			TerrainOverlap(candidate, column, 6)
+		cost := terrainOverlap(candidate, cap, 8)*10000 +
+			(terrainOverlap(candidate, day, 4)+terrainOverlap(candidate, hour, 4)+terrainOverlap(candidate, controls, 4))*1000 +
+			terrainOverlap(candidate, column, 6)
 		if cost < score {
 			best, score = candidate, cost
 		}
@@ -89,7 +89,7 @@ func terrainReadoutBox(area, cap, column, day, hour, size ui.Rect) ui.Rect {
 	return best
 }
 
-func LayoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, scene *TerrainSceneCache, cell int) terrainAnnotations {
+func layoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int) terrainAnnotations {
 	p := scene.Projection
 	area := ui.Rect{X: 8, Y: 8, W: max(1, p.Width-16), H: max(1, p.Height-16)}
 	a := terrainAnnotations{Cell: cell}
@@ -99,15 +99,15 @@ func LayoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 	if cell >= 0 {
 		day, hour := cell/24, cell%24
 		dw, dh := measure(s.Days[day], 600, 0)
-		point := p.Point(TerrainVec{-12.9, 0, float64(day) - 3})
+		point := p.Point(terrainVec{X: -12.9, Y: 0, Z: float64(day) - 3})
 		a.Day = terrainClampBox(ui.Rect{X: point.X - min(112, dw+14), Y: point.Y - (dh+4)/2, W: min(112, dw+14), H: dh + 4}, area)
 		_, hh := measure(fmt.Sprintf("%02d:00", hour), 600, 0)
-		point = p.Point(TerrainVec{float64(hour) - 11.5, 0, 4.2})
+		point = p.Point(terrainVec{X: float64(hour) - 11.5, Y: 0, Z: 4.2})
 		a.Hour = terrainClampBox(ui.Rect{X: point.X - 28, Y: point.Y, W: 56, H: hh + 4}, area)
-		if TerrainOverlap(a.Day, a.Hour, 4) > 0 {
+		if terrainOverlap(a.Day, a.Hour, 4) > 0 {
 			a.Hour.Y = a.Day.Y + a.Day.H + 4
 			a.Hour = terrainClampBox(a.Hour, area)
-			if TerrainOverlap(a.Day, a.Hour, 4) > 0 {
+			if terrainOverlap(a.Day, a.Hour, 4) > 0 {
 				a.Hour.X = a.Day.X + a.Day.W + 4
 				a.Hour = terrainClampBox(a.Hour, area)
 			}
@@ -117,10 +117,10 @@ func LayoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 		w = min(area.W, min(240, max(80, float32(math.Ceil(float64(w)))+22)))
 		_, h := measure(a.label, 500, max(1, w-22))
 		_, line := measure("M", 500, 0)
-		cap := TerrainCapBox(p, cell, scene.Heights[cell])
+		cap := terrainCapBox(p, cell, scene.heights[cell])
 		column := cap
 		for day := range 7 {
-			box := TerrainCapBox(p, day*24+hour, scene.Heights[day*24+hour])
+			box := terrainCapBox(p, day*24+hour, scene.heights[day*24+hour])
 			right, bottom := max(column.X+column.W, box.X+box.W), max(column.Y+column.H, box.Y+box.H)
 			column.X, column.Y = min(column.X, box.X), min(column.Y, box.Y)
 			column.W, column.H = right-column.X, bottom-column.Y
@@ -136,11 +136,11 @@ func LayoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 			x, y = point.X-w-6, point.Y-h/2
 		}
 		box := terrainClampBox(ui.Rect{X: x, Y: y, W: w, H: h}, area)
-		if TerrainOverlap(box, a.Day, 4)+TerrainOverlap(box, a.Hour, 4)+TerrainOverlap(box, a.Readout, 4) > 0 {
+		if terrainOverlap(box, a.Day, 4)+terrainOverlap(box, a.Hour, 4)+terrainOverlap(box, a.Readout, 4) > 0 {
 			return terrainTick{}
 		}
 		for _, other := range occupied[:count] {
-			if TerrainOverlap(box, other, 4) > 0 {
+			if terrainOverlap(box, other, 4) > 0 {
 				return terrainTick{}
 			}
 		}
@@ -155,13 +155,13 @@ func LayoutTerrainAnnotations(c *ui.Context, s *ActivityTerrainState, o Activity
 		if len(runes) > 7 {
 			label = string(runes[:6]) + "…"
 		}
-		a.Days[day] = addTick(label, p.Point(TerrainVec{-12.9, 0, float64(day) - 3}), true)
+		a.Days[day] = addTick(label, p.Point(terrainVec{X: -12.9, Y: 0, Z: float64(day) - 3}), true)
 	}
 	for i, hour := range [8]int{0, 3, 6, 9, 12, 15, 18, 21} {
 		if cell >= 0 && hour == cell%24 {
 			continue
 		}
-		a.Hours[i] = addTick(terrainHourTick(hour, p.Width), p.Point(TerrainVec{float64(hour) - 11.5, 0, 4.2}), false)
+		a.Hours[i] = addTick(terrainHourTick(hour, p.Width), p.Point(terrainVec{X: float64(hour) - 11.5, Y: 0, Z: 4.2}), false)
 	}
 	return a
 }

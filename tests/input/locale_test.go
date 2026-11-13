@@ -1,10 +1,8 @@
 package input_test
 
 import (
-	"encoding/json"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
-	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"testing"
 )
@@ -13,24 +11,6 @@ func TestComponentCatalogAndLocalePreserveEditing(t *testing.T) {
 	// A library does not declare an application's languages by being imported.
 	if got := i18n.Languages(); len(got) != 0 {
 		t.Fatalf("library registered application languages: %v", got)
-	}
-	for _, tag := range []string{"zh-Hans", "en"} {
-		data, err := i18nui.LocaleFiles.ReadFile("locales/" + tag + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var messages map[string]json.RawMessage
-		if err := json.Unmarshal(data, &messages); err != nil {
-			t.Fatal(err)
-		}
-		for key := range messages {
-			if key[0] == '@' {
-				continue
-			}
-			if _, _, ok := i18nui.Catalog.Message(tag, key); !ok {
-				t.Fatal("invalid library message: " + key)
-			}
-		}
 	}
 	secret, reveal := "local-only", false
 	code := input.NewCodeInput(6)

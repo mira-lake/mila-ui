@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"image"
 	"image/png"
 	"math"
@@ -14,17 +14,17 @@ import (
 )
 
 func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
-	for variant := workingcore.WorkingCodex; variant <= workingcore.WorkingParticleRing; variant++ {
+	for variant := working.WorkingCodex; variant <= working.WorkingParticleRing; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
-			o := workingcore.WorkingActivityOptions{Variant: variant, Active: true}
+			o := working.WorkingActivityOptions{Variant: variant, Active: true}
 			builds, hidden := 0, false
 			tt := ui.NewTester(func(c *ui.Context) {
 				builds++
 				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Padding(8).Hidden(hidden).Children(func() { workingcore.WorkingActivity(c, o) })
+				ui.Column(c).Fill().Padding(8).Hidden(hidden).Children(func() { working.WorkingActivity(c, o) })
 			}, 80, 50)
 			region := ui.Rect{X: 8, Y: 8, W: 28, H: 20}
-			if variant == workingcore.WorkingOrb || variant == workingcore.WorkingParticles || variant == workingcore.WorkingParticleRing {
+			if variant == working.WorkingOrb || variant == working.WorkingParticles || variant == working.WorkingParticleRing {
 				region.H = 28
 			}
 			before := encodeSubImage(t, tt.Image(), region)
@@ -67,7 +67,7 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				if !bytes.Equal(before, after) || builds != count || tt.FramePending() {
 					t.Fatalf("%s did not settle", reason)
 				}
-				if variant == workingcore.WorkingKimi && reason == "paused" {
+				if variant == working.WorkingKimi && reason == "paused" {
 					pixel := tt.Image().RGBAAt(22, 18)
 					if pixel.R < 210 || pixel.G < 200 || pixel.B < 170 {
 						t.Fatalf("static moon lost its light surface: %+v", pixel)
@@ -79,15 +79,15 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 }
 
 func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
-	ref := workingcore.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
-	o := workingcore.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: workingcore.MetricsOptions{Slot: ref, Snapshot: workingcore.MetricsSnapshot{Ref: ref, Metrics: []workingcore.Metric{{ID: "total", Label: "Total", Value: "999", Known: true}}}}}
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
+	o := working.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "999", Known: true}}}}}
 	for _, width := range []int{240, 390, 1280} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			var bar ui.Handle
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
 				ui.Column(c).Fill().Children(func() {
-					workingcore.WorkingBar(c, o).Bind(&bar)
+					working.WorkingBar(c, o).Bind(&bar)
 					ui.Button(c, "Host action")
 				})
 			}, width, 500)

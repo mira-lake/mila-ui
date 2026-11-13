@@ -1,14 +1,14 @@
 package filetree_test
 
 import (
-	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
+	"github.com/mira-lake/mila-ui/ui/filetree"
 	"testing"
 )
 
 func TestFileTreeRetainsAndSubscriptions(t *testing.T) {
-	s := filetreecore.FileTreeState{Ref: fileTestRef()}
-	n := &filetreecore.FileNode{ID: "dir", Path: "/项目", Directory: true, Expanded: true, Children: []*filetreecore.FileNode{{ID: "a", Name: "same"}}}
-	s.Nodes = []*filetreecore.FileNode{n}
+	s := filetree.FileTreeState{Ref: fileTestRef()}
+	n := &filetree.FileNode{ID: "dir", Path: "/项目", Directory: true, Expanded: true, Children: []*filetree.FileNode{{ID: "a", Name: "same"}}}
+	s.Nodes = []*filetree.FileNode{n}
 	tok := s.Begin(n)
 	wrong := tok
 	wrong.Ref.Session = "other"
@@ -33,12 +33,12 @@ func TestFileTreeRetainsAndSubscriptions(t *testing.T) {
 	}
 }
 func TestFileTreeExpansionRetained(t *testing.T) {
-	s := filetreecore.FileTreeState{Ref: fileTestRef()}
-	old := &filetreecore.FileNode{ID: "child", Path: "/same", Directory: true, Expanded: true, Loaded: true, Children: []*filetreecore.FileNode{{ID: "leaf", Path: "/same/leaf"}}}
-	root := &filetreecore.FileNode{ID: "root", Directory: true, Children: []*filetreecore.FileNode{old}}
-	s.Nodes = []*filetreecore.FileNode{root}
-	next := &filetreecore.FileNode{ID: "child", Path: "/same", Directory: true}
-	s.Apply(s.Begin(root), []*filetreecore.FileNode{next}, "")
+	s := filetree.FileTreeState{Ref: fileTestRef()}
+	old := &filetree.FileNode{ID: "child", Path: "/same", Directory: true, Expanded: true, Loaded: true, Children: []*filetree.FileNode{{ID: "leaf", Path: "/same/leaf"}}}
+	root := &filetree.FileNode{ID: "root", Directory: true, Children: []*filetree.FileNode{old}}
+	s.Nodes = []*filetree.FileNode{root}
+	next := &filetree.FileNode{ID: "child", Path: "/same", Directory: true}
+	s.Apply(s.Begin(root), []*filetree.FileNode{next}, "")
 	if !next.Expanded || len(next.Children) != 1 {
 		t.Fatal("lost subtree")
 	}
@@ -49,6 +49,6 @@ func TestFileTreeExpansionRetained(t *testing.T) {
 	}
 }
 
-func fileTestRef() filetreecore.FileRef {
-	return filetreecore.FileRef{Server: "A", Session: "甲", Root: "/项目", Source: "disk", Window: "w1", Path: "/项目/中文 空格 [a].md"}
+func fileTestRef() filetree.FileRef {
+	return filetree.FileRef{Server: "A", Session: "甲", Root: "/项目", Source: "disk", Window: "w1", Path: "/项目/中文 空格 [a].md"}
 }

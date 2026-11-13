@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -15,7 +15,7 @@ import (
 
 func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		for phase := workingcore.OrbWorking; phase <= workingcore.OrbPaused; phase++ {
+		for phase := working.OrbWorking; phase <= working.OrbPaused; phase++ {
 			t.Run(fmt.Sprintf("dark-%v-phase-%d", dark, phase), func(t *testing.T) {
 				builds := 0
 				tt := ui.NewTester(func(c *ui.Context) {
@@ -23,7 +23,7 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 					c.SetTheme(theme.Theme(dark))
 					ui.Column(c).Fill().Padding(16).Children(func() {
 						ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-							workingcore.WorkingActivity(c, workingcore.WorkingActivityOptions{Variant: workingcore.WorkingOrb, OrbPhase: phase, Active: true})
+							working.WorkingActivity(c, working.WorkingActivityOptions{Variant: working.WorkingOrb, OrbPhase: phase, Active: true})
 							ui.Text(c, [...]string{"Working", "Thinking", "Ready", "Paused"}[phase])
 						})
 					})
@@ -44,7 +44,7 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 				}
 				count, changed := builds, false
 				frames := 60
-				if phase >= workingcore.OrbResting {
+				if phase >= working.OrbResting {
 					frames = 1
 				}
 				for frame := range frames {
@@ -75,10 +75,10 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 					}
 					tt.Advance(50 * time.Millisecond)
 				}
-				if phase < workingcore.OrbResting && !changed || builds != count {
+				if phase < working.OrbResting && !changed || builds != count {
 					t.Fatalf("paint-only motion failed: changed=%v builds=%d/%d", changed, count, builds)
 				}
-				if phase >= workingcore.OrbResting {
+				if phase >= working.OrbResting {
 					tt.Advance(2 * time.Second)
 					if !bytes.Equal(initial, tt.Image().Pix) || tt.FramePending() {
 						t.Fatal("static phase kept requesting frames")
@@ -90,11 +90,11 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 }
 
 func BenchmarkWorkingActivityPaint(b *testing.B) {
-	for _, variant := range []workingcore.WorkingActivityVariant{workingcore.WorkingCodex, workingcore.WorkingOrb} {
+	for _, variant := range []working.WorkingActivityVariant{working.WorkingCodex, working.WorkingOrb} {
 		b.Run(fmt.Sprint(variant), func(b *testing.B) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(true))
-				workingcore.WorkingActivity(c, workingcore.WorkingActivityOptions{Variant: variant, Active: true})
+				working.WorkingActivity(c, working.WorkingActivityOptions{Variant: variant, Active: true})
 			}, 28, 28)
 			b.ReportAllocs()
 			b.ResetTimer()

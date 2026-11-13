@@ -1,4 +1,4 @@
-package filetreecore
+package filetree
 
 // FileRef is a literal server path in one original session/root/window/source.
 // Do not normalize paths or reuse a window incarnation after destruction.

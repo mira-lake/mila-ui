@@ -5,18 +5,18 @@ package working_test
 import (
 	"bytes"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"image"
 	"testing"
 	"time"
 )
 
 func TestWorkingSweepVisitsStatusBeforeReadingsWithoutRebuilds(t *testing.T) {
-	ref := workingcore.MetricsRef{Round: "4", Window: "one-light"}
-	o := workingcore.WorkingBarOptions{Visible: true, AnimateActivity: true, Execution: workingcore.ExecutionWorking, MetricsOptions: workingcore.MetricsOptions{Slot: ref, Snapshot: workingcore.MetricsSnapshot{Ref: ref, Metrics: []workingcore.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}}
+	ref := working.MetricsRef{Round: "4", Window: "one-light"}
+	o := working.WorkingBarOptions{Visible: true, AnimateActivity: true, Execution: working.ExecutionWorking, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}}
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; c.SetTheme(theme.Theme(true)); workingcore.WorkingBar(c, o) }, 700, 60)
+	tt := ui.NewTester(func(c *ui.Context) { builds++; c.SetTheme(theme.Theme(true)); working.WorkingBar(c, o) }, 700, 60)
 	status, _ := tt.Find("Working")
 	metric, ok := tt.AccessByRole(ui.RoleGroup, "Total 24.8k Token")
 	if !ok {
@@ -50,7 +50,7 @@ func TestWorkingSweepVisitsStatusBeforeReadingsWithoutRebuilds(t *testing.T) {
 	if firstStatus == 0 || firstMetric < firstStatus+300*time.Millisecond || builds != count {
 		t.Fatalf("sweep did not traverse the shared row: status=%s metric=%s builds=%d/%d", firstStatus, firstMetric, builds, count)
 	}
-	o.Execution = workingcore.ExecutionWaiting
+	o.Execution = working.ExecutionWaiting
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	if tt.FramePending() {

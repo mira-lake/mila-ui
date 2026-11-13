@@ -1,0 +1,153 @@
+package architecture_test
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func parseFixture(t *testing.T, source string) *ast.File {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), "fixture.go", source, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestRootMetadataAndForbiddenFilenameFixtures(t *testing.T) {
+	for _, content := range []string{"gitdir: ../repo/.git/worktrees/branch\n", "gitdir: /repo/.git/worktrees/branch\r\n"} {
+		if !validGitFile(content) {
+			t.Fatalf("standard Git worktree metadata rejected: %q", content)
+		}
+	}
+	for _, content := range []string{"", "gitdir: \n", "arbitrary metadata", "gitdir: ../one\ngitdir: ../two\n"} {
+		if validGitFile(content) {
+			t.Fatalf("invalid gitfile accepted: %q", content)
+		}
+	}
+	for _, name := range []string{"types_extra.go", "common.go", "control_parts.go"} {
+		if !forbiddenComponentFilename(name) {
+			t.Fatalf("forbidden name escaped the gate: %s", name)
+		}
+	}
+	if forbiddenComponentFilename("state.go") {
+		t.Fatal("responsibility-specific filename rejected")
+	}
+}
+
+func TestMirrorImportFixtures(t *testing.T) {
+	for _, source := range []string{
+		`package filetree_test; import "github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"`,
+		`package filetree_test; import _ "github.com/mira-lake/mila-ui/ui/filetree"`,
+		`package filetree_test; import "github.com/mira-lake/mila-ui/ui/gauge"`,
+		`package filetree_test; import ("github.com/mira-lake/mila-ui/ui/filetree"; "github.com/mira-lake/mila-ui/internal/uishared/i18n")`,
+	} {
+		if len(mirrorImportProblems(parseFixture(t, source), "filetree")) == 0 {
+			t.Fatalf("mirrored tests bypassed the public component: %s", source)
+		}
+	}
+	f := parseFixture(t, `package filetree_test; import "github.com/mira-lake/mila-ui/ui/filetree"`)
+	if problems := mirrorImportProblems(f, "filetree"); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+}
+
+func TestResponsibilityAndCycleFixtures(t *testing.T) {
+	for _, edge := range [][2]string{
+		{"internal/uikernel/gaugecore", "github.com/egoist/mygo/ui"},
+		{"internal/uikernel/terraincore", modulePath + "/ui/theme"},
+		{"internal/uikernel/terraincore", modulePath + "/internal/uishared/terrainnative"},
+		{"ui/button", modulePath + "/ui/input"},
+		{"ui/input", modulePath + "/ui/meter"},
+		{"ui/gauge", modulePath + "/internal/gallery"},
+		{"ui/gauge", modulePath + "/cmd/gallery"},
+		{"ui/gauge", modulePath + "/tests/gauge"},
+	} {
+		if libraryImportProblem(edge[0], edge[1]) == "" {
+			t.Fatalf("forbidden responsibility edge accepted: %v", edge)
+		}
+	}
+	for _, edge := range [][2]string{
+		{"ui/input", modulePath + "/ui/button"},
+		{"ui/menu", modulePath + "/ui/surface"},
+		{"ui/meter", modulePath + "/ui/surface"},
+		{"ui/codeeditor", modulePath + "/ui/filetree"},
+		{"internal/uikernel/gaugecore", "math"},
+		{"internal/uishared/terrainnative", modulePath + "/internal/uikernel/terraincore"},
+	} {
+		if problem := libraryImportProblem(edge[0], edge[1]); problem != "" {
+			t.Fatal(problem)
+		}
+	}
+	if dependencyCycle(map[string][]string{"a": {"b"}, "b": {"c"}, "c": {"a"}}) == "" {
+		t.Fatal("cycle escaped the graph check")
+	}
+	if cycle := dependencyCycle(map[string][]string{"a": {"b", "c"}, "b": {"c"}}); cycle != "" {
+		t.Fatal(cycle)
+	}
+}
+
+func TestDocGoDeclarationFixtures(t *testing.T) {
+	// doc.go's package overview must not suppress its declaration checks.
+	f := parseFixture(t, "// Package fixture provides controls.\npackage fixture\ntype State struct{}\nfunc (*State) Apply() {}\n")
+	if problems := declarationDocProblems(f); len(problems) != 2 {
+		t.Fatalf("undocumented declarations in doc.go escaped: %v", problems)
+	}
+	f = parseFixture(t, "// Package fixture provides controls.\npackage fixture\n// State retains a snapshot.\ntype State struct{}\n// Apply adopts a confirmed snapshot on the UI thread.\nfunc (*State) Apply() {}\n")
+	if problems := declarationDocProblems(f); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+}
+
+func TestAliasAndPrivateModelFixtures(t *testing.T) {
+	path := modulePath + "/internal/uikernel/fixture"
+	for _, core := range []string{
+		"package fixture; type State struct { Name string }; func (*State) Model() *model { return nil }; type model struct { Draft string }",
+		"package fixture; type State uint8; func (State) Prepare() {}",
+	} {
+		public := parseFixture(t, `package component; import core "`+path+`"; type State = core.State`)
+		if problems := publicModelProblems([]*ast.File{public}, map[string][]*ast.File{path: {parseFixture(t, core)}}); len(problems) == 0 {
+			t.Fatal("alias published an internal mutable model or inherited methods")
+		}
+	}
+	publicPointer := parseFixture(t, `package component; import core "`+path+`"; type State = *core.State`)
+	if problems := publicModelProblems([]*ast.File{publicPointer}, map[string][]*ast.File{path: {parseFixture(t, "package fixture; type State struct{}")}}); len(problems) == 0 {
+		t.Fatal("pointer alias published an internal model")
+	}
+	public := parseFixture(t, "package component; type model struct { Name string }; type State struct{}; func (*State) Prepare() *model { return nil }")
+	if problems := publicModelProblems([]*ast.File{public}, nil); len(problems) == 0 {
+		t.Fatal("direct public method leaked a private mutable model")
+	}
+	public = parseFixture(t, `package component; import core "`+path+`"; type Phase = core.Phase`)
+	core := parseFixture(t, "package fixture; type Phase uint8")
+	if problems := publicModelProblems([]*ast.File{public}, map[string][]*ast.File{path: {core}}); len(problems) != 0 {
+		t.Fatal(problems)
+	}
+}
+
+func TestRelativeMarkdownAnchorFixtures(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "page.md")
+	text := "# State & `Identity`\n## `ui/<component>`\n## 重试与回执\n## Repeat\n## Repeat\n<a id=\"stable\"></a>\n~~~md\n# Not a heading\n~~~\n"
+	if err := os.WriteFile(page, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{"#state--identity", "#uicomponent", "page.md#repeat", "page.md#repeat-1", "page.md#%E9%87%8D%E8%AF%95%E4%B8%8E%E5%9B%9E%E6%89%A7", "#stable", "https://example.com/missing#remote"} {
+		if err := relativeMarkdownLink(page, link); err != nil {
+			t.Fatalf("valid link %q: %v", link, err)
+		}
+	}
+	for _, link := range []string{"#missing", "page.md#not-a-heading", "page.md#repeat-2", "missing.md#stable"} {
+		if err := relativeMarkdownLink(page, link); err == nil {
+			t.Fatalf("broken anchor escaped file-existence check: %q", link)
+		}
+	}
+	if markdownAnchors(strings.ReplaceAll(text, "~~~", "```"))["not-a-heading"] {
+		t.Fatal("fenced example became a document anchor")
+	}
+}

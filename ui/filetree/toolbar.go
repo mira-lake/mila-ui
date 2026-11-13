@@ -1,4 +1,4 @@
-package filetreecore
+package filetree
 
 import (
 	"github.com/egoist/mygo/ui"
@@ -18,7 +18,7 @@ func (s *FileTreeState) fileRefreshRef() FileRef {
 }
 
 func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOptions) {
-	m, t := s.Model(), c.Theme()
+	m, t := s.model(), c.Theme()
 	services := c.Services()
 	ref := s.fileRefreshRef()
 	ui.Row(c).FillWidth().MinWidth(0).Height(34).Padding(0, fileTreeEdge).Gap(2).AlignItems(ui.Center).Children(func() {
@@ -29,7 +29,7 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 			buttonpkg.IconButton(c, fileTreeText(c, name), glyph, buttonpkg.ButtonStyle{Variant: buttonpkg.Quiet, Size: buttonpkg.Small, Disabled: disabled}).Size(fileTreeSlot, fileTreeSlot).OnClick(action)
 		}
 		if o.Action != nil {
-			parent := m.directory(m.Current())
+			parent := m.directory(m.current())
 			if parent == (FileTreeItem{}) {
 				parent = m.directory(o.Active)
 			}
@@ -48,7 +48,7 @@ func (s *FileTreeState) fileTreeHeader(c *ui.Context, label string, o FileTreeOp
 			s.CollapseAll()
 		})
 		if !m.menuOpen {
-			m.menu = m.Current()
+			m.menu = m.current()
 		}
 		key := m.menu
 		c.Key("actions")

@@ -1,0 +1,443 @@
+package architecture_test
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+	"unicode"
+)
+
+func validGitFile(content string) bool {
+	line := strings.TrimSuffix(strings.TrimSuffix(content, "\n"), "\r")
+	return strings.HasPrefix(line, "gitdir: ") && strings.TrimSpace(strings.TrimPrefix(line, "gitdir: ")) != "" && !strings.ContainsAny(line, "\r\n\x00")
+}
+
+func forbiddenComponentFilename(name string) bool {
+	switch name {
+	case "panels.go", "fields.go", "collections.go", "misc.go", "utils.go", "helpers.go", "common.go", "types_extra.go":
+		return true
+	}
+	return strings.HasSuffix(name, "_parts.go")
+}
+
+func mirrorImportProblems(f *ast.File, component string) []string {
+	var problems []string
+	public := modulePath + "/ui/" + component
+	found := false
+	for _, imp := range f.Imports {
+		path := strings.Trim(imp.Path.Value, `"`)
+		if strings.HasPrefix(path, modulePath+"/internal/") {
+			problems = append(problems, "black-box tests must not import "+path)
+		}
+		if (path == public || strings.HasPrefix(path, public+"/")) && (imp.Name == nil || imp.Name.Name != "_") {
+			found = true
+		}
+	}
+	if !found {
+		problems = append(problems, "must exercise the public "+public+" package")
+	}
+	return problems
+}
+
+// These are responsibilities, not compilation ranks. In particular, popover
+// pickers own surfaces (L2), and meter owns ContextWindow composition (L3).
+var responsibilityLayer = map[string]int{
+	"ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
+	"internal/uishared/i18n": 0, "internal/uishared/hold": 0,
+	"internal/uishared/terrainnative": 0,
+	"internal/uikernel/gaugecore":     0, "internal/uikernel/terraincore": 0, "internal/uikernel/workingcore": 0,
+	"ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/input": 1, "ui/link": 1,
+	"ui/radiocard": 1, "ui/segmented": 1, "ui/slider": 1, "ui/status": 1,
+	"ui/tag": 1, "ui/textarea": 1, "ui/toggle": 1,
+	"ui/breadcrumb": 2, "ui/card": 2, "ui/checklist": 2, "ui/descriptions": 2,
+	"ui/menu": 2, "ui/menubar": 2, "ui/notification": 2, "ui/picker": 2,
+	"ui/stepper": 2, "ui/surface": 2, "ui/tabs": 2, "internal/uishared/codechrome": 2,
+	"ui/calendar": 3, "ui/chart": 3, "ui/codeblock": 3, "ui/codeeditor": 3,
+	"ui/diffviewer": 3, "ui/filetree": 3, "ui/gauge": 3, "ui/heatmap": 3,
+	"ui/markdown": 3, "ui/meter": 3, "ui/sidebar": 3, "ui/split": 3,
+	"ui/table": 3, "ui/terrain": 3, "ui/treetable": 3, "ui/working": 3,
+}
+
+var peerComposition = map[string]map[string]bool{
+	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
+	"ui/input":                        {"ui/button": true},
+	"ui/segmented":                    {"ui/button": true},
+	"ui/slider":                       {"ui/input": true},
+	"ui/status":                       {"ui/button": true, "ui/input": true},
+	"ui/textarea":                     {"ui/input": true},
+	"ui/toggle":                       {"ui/button": true, "ui/checkbox": true, "ui/status": true},
+	"ui/breadcrumb":                   {"ui/menu": true},
+	"ui/menu":                         {"ui/surface": true},
+	"ui/menubar":                      {"ui/menu": true},
+	"ui/notification":                 {"ui/surface": true},
+	"ui/picker":                       {"ui/surface": true},
+	"ui/codeeditor":                   {"ui/codeblock": true, "ui/filetree": true, "ui/markdown": true},
+	"ui/diffviewer":                   {"ui/codeblock": true},
+	"ui/markdown":                     {"ui/codeblock": true},
+	"ui/treetable":                    {"ui/table": true},
+}
+
+func libraryImportProblem(source, dependency string) string {
+	kernel := strings.HasPrefix(source, "internal/uikernel/")
+	if kernel && (dependency == "github.com/egoist/mygo" || strings.HasPrefix(dependency, "github.com/egoist/mygo/")) {
+		return "numeric kernels must have zero MyGo dependencies: " + dependency
+	}
+	if !strings.HasPrefix(dependency, modulePath+"/") {
+		return ""
+	}
+	dep := strings.TrimPrefix(dependency, modulePath+"/")
+	if kernel && !strings.HasPrefix(dep, "internal/uikernel/") {
+		return "numeric kernels cannot depend on UI or shared chrome: " + dep
+	}
+	srcLayer, srcKnown := responsibilityLayer[source]
+	depLayer, depKnown := responsibilityLayer[dep]
+	if !srcKnown || !depKnown {
+		return "unregistered library dependency: " + source + " -> " + dep
+	}
+	if depLayer < srcLayer || (depLayer == srcLayer && peerComposition[source][dep]) {
+		return ""
+	}
+	return fmt.Sprintf("responsibility violation: %s (L%d) -> %s (L%d)", source, srcLayer, dep, depLayer)
+}
+
+func dependencyCycle(graph map[string][]string) string {
+	state := map[string]int{}
+	var stack []string
+	var visit func(string) string
+	visit = func(node string) string {
+		if state[node] == 1 {
+			return strings.Join(append(append([]string(nil), stack...), node), " -> ")
+		}
+		if state[node] == 2 {
+			return ""
+		}
+		state[node] = 1
+		stack = append(stack, node)
+		for _, dep := range graph[node] {
+			if cycle := visit(dep); cycle != "" {
+				return cycle
+			}
+		}
+		stack = stack[:len(stack)-1]
+		state[node] = 2
+		return ""
+	}
+	var nodes []string
+	for node := range graph {
+		nodes = append(nodes, node)
+	}
+	sort.Strings(nodes)
+	for _, node := range nodes {
+		if cycle := visit(node); cycle != "" {
+			return cycle
+		}
+	}
+	return ""
+}
+
+func declarationDocProblems(f *ast.File) []string {
+	var problems []string
+	check := func(name string, doc *ast.CommentGroup) {
+		if doc == nil || !hasSymbolPrefix(strings.TrimSpace(doc.Text()), name) {
+			problems = append(problems, "exported declaration "+name+" needs attached GoDoc starting with its identifier")
+		}
+	}
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			if d.Name.IsExported() {
+				check(d.Name.Name, d.Doc)
+			}
+		case *ast.GenDecl:
+			if d.Tok != token.TYPE {
+				continue
+			}
+			for _, spec := range d.Specs {
+				ts := spec.(*ast.TypeSpec)
+				if !ts.Name.IsExported() {
+					continue
+				}
+				doc := ts.Doc
+				if doc == nil && len(d.Specs) == 1 {
+					doc = d.Doc
+				}
+				check(ts.Name.Name, doc)
+			}
+		}
+	}
+	return problems
+}
+
+// Exported aliases may share a local public contract. An internal alias is
+// allowed only for a method-free scalar vocabulary; it must not publish an
+// internal state object's fields or inherited methods. No public function may
+// return a package-private named model, even when callers can infer its type.
+func publicModelProblems(files []*ast.File, internalTypes map[string][]*ast.File) []string {
+	var problems []string
+	private := map[string]bool{}
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			if d, ok := decl.(*ast.GenDecl); ok && d.Tok == token.TYPE {
+				for _, spec := range d.Specs {
+					ts := spec.(*ast.TypeSpec)
+					private[ts.Name.Name] = !ts.Name.IsExported()
+				}
+			}
+		}
+	}
+	for _, f := range files {
+		imports := map[string]string{}
+		for _, imp := range f.Imports {
+			path := strings.Trim(imp.Path.Value, `"`)
+			name := filepath.Base(path)
+			if imp.Name != nil {
+				name = imp.Name.Name
+			}
+			imports[name] = path
+		}
+		for _, decl := range f.Decls {
+			switch d := decl.(type) {
+			case *ast.FuncDecl:
+				if !d.Name.IsExported() || d.Type.Results == nil {
+					continue
+				}
+				ast.Inspect(d.Type.Results, func(n ast.Node) bool {
+					if id, ok := n.(*ast.Ident); ok && private[id.Name] {
+						problems = append(problems, d.Name.Name+" exposes private model "+id.Name)
+					}
+					return true
+				})
+			case *ast.GenDecl:
+				if d.Tok != token.TYPE {
+					continue
+				}
+				for _, spec := range d.Specs {
+					ts := spec.(*ast.TypeSpec)
+					if !ts.Name.IsExported() || !ts.Assign.IsValid() {
+						continue
+					}
+					if id, ok := ts.Type.(*ast.Ident); ok && private[id.Name] {
+						problems = append(problems, ts.Name.Name+" aliases a private model")
+					}
+					ast.Inspect(ts.Type, func(n ast.Node) bool {
+						sel, ok := n.(*ast.SelectorExpr)
+						if !ok {
+							return true
+						}
+						qualifier, ok := sel.X.(*ast.Ident)
+						if ok && strings.HasPrefix(imports[qualifier.Name], modulePath+"/internal/") && !methodFreeScalar(sel.Sel.Name, internalTypes[imports[qualifier.Name]]) {
+							problems = append(problems, ts.Name.Name+" aliases internal state or methods")
+						}
+						return true
+					})
+				}
+			}
+		}
+	}
+	return problems
+}
+
+func methodFreeScalar(name string, files []*ast.File) bool {
+	scalar := false
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			switch d := decl.(type) {
+			case *ast.GenDecl:
+				if d.Tok != token.TYPE {
+					continue
+				}
+				for _, spec := range d.Specs {
+					ts := spec.(*ast.TypeSpec)
+					if ts.Name.Name == name {
+						if id, ok := ts.Type.(*ast.Ident); ok {
+							switch id.Name {
+							case "bool", "string", "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "float32", "float64", "complex64", "complex128":
+								scalar = true
+							}
+						}
+					}
+				}
+			case *ast.FuncDecl:
+				if d.Recv == nil || !d.Name.IsExported() {
+					continue
+				}
+				recv := d.Recv.List[0].Type
+				if pointer, ok := recv.(*ast.StarExpr); ok {
+					recv = pointer.X
+				}
+				if id, ok := recv.(*ast.Ident); ok && id.Name == name {
+					return false
+				}
+			}
+		}
+	}
+	return scalar
+}
+
+func TestPublicModelsAndAliasMethodSets(t *testing.T) {
+	root := repoRoot(t)
+	packages := map[string][]*ast.File{}
+	for _, tree := range []string{"ui", "internal/uikernel", "internal/uishared"} {
+		err := filepath.WalkDir(filepath.Join(root, tree), func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ParseComments)
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(root, filepath.Dir(path))
+			key := modulePath + "/" + filepath.ToSlash(rel)
+			packages[key] = append(packages[key], f)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for pkg, files := range packages {
+		if strings.HasPrefix(pkg, modulePath+"/ui/") {
+			for _, problem := range publicModelProblems(files, packages) {
+				t.Errorf("%s: %s", pkg, problem)
+			}
+		}
+	}
+}
+
+func markdownWithoutFences(text string) string {
+	var out strings.Builder
+	fence := byte(0)
+	length := 0
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		if len(line)-len(trimmed) <= 3 && len(trimmed) >= 3 && (trimmed[0] == '`' || trimmed[0] == '~') {
+			n := 0
+			for n < len(trimmed) && trimmed[n] == trimmed[0] {
+				n++
+			}
+			if n >= 3 && fence == 0 {
+				fence, length = trimmed[0], n
+				continue
+			}
+			if trimmed[0] == fence && n >= length && strings.TrimSpace(trimmed[n:]) == "" {
+				fence, length = 0, 0
+				continue
+			}
+		}
+		if fence == 0 {
+			out.WriteString(line)
+			out.WriteByte('\n')
+		}
+	}
+	return out.String()
+}
+
+var markdownHeading = regexp.MustCompile(`^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$`)
+var explicitAnchor = regexp.MustCompile(`(?i)<(?:a|[a-z][a-z0-9]*)\s+[^>]*?(?:id|name)=["']([^"']+)["']`)
+var markdownLabel = regexp.MustCompile(`!?\[([^\]]+)\]\([^)]*\)`)
+var htmlTag = regexp.MustCompile(`<[^>]+>`)
+
+// Inline code is literal text: <component> inside backticks is not an HTML tag.
+func headingText(heading string) string {
+	var out strings.Builder
+	for len(heading) > 0 {
+		start := strings.IndexByte(heading, '`')
+		if start < 0 {
+			out.WriteString(htmlTag.ReplaceAllString(heading, ""))
+			break
+		}
+		out.WriteString(htmlTag.ReplaceAllString(heading[:start], ""))
+		n := 1
+		for start+n < len(heading) && heading[start+n] == '`' {
+			n++
+		}
+		heading = heading[start+n:]
+		end := strings.Index(heading, strings.Repeat("`", n))
+		if end < 0 {
+			out.WriteString(heading)
+			break
+		}
+		out.WriteString(heading[:end])
+		heading = heading[end+n:]
+	}
+	return markdownLabel.ReplaceAllString(out.String(), "$1")
+}
+
+func markdownAnchors(text string) map[string]bool {
+	text = markdownWithoutFences(text)
+	anchors := map[string]bool{}
+	generated := map[string]bool{}
+	for _, match := range explicitAnchor.FindAllStringSubmatch(text, -1) {
+		anchors[match[1]] = true
+	}
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		heading := ""
+		if match := markdownHeading.FindStringSubmatch(line); match != nil {
+			heading = match[1]
+		} else if i+1 < len(lines) && strings.TrimSpace(line) != "" {
+			under := strings.TrimSpace(lines[i+1])
+			if len(under) > 0 && (strings.Trim(under, "=") == "" || strings.Trim(under, "-") == "") {
+				heading = line
+			}
+		}
+		if heading == "" {
+			continue
+		}
+		heading = headingText(heading)
+		var slug strings.Builder
+		for _, r := range strings.ToLower(heading) {
+			if unicode.IsLetter(r) || unicode.IsNumber(r) || r == '_' || r == '-' {
+				slug.WriteRune(r)
+			} else if unicode.IsSpace(r) {
+				slug.WriteByte('-')
+			}
+		}
+		base, id := slug.String(), slug.String()
+		for suffix := 1; generated[id]; suffix++ {
+			id = fmt.Sprintf("%s-%d", base, suffix)
+		}
+		generated[id], anchors[id] = true, true
+	}
+	return anchors
+}
+
+func relativeMarkdownLink(source, target string) error {
+	if strings.HasPrefix(target, "<") && strings.HasSuffix(target, ">") {
+		target = strings.TrimSuffix(strings.TrimPrefix(target, "<"), ">")
+	}
+	parsed, err := url.Parse(target)
+	if err != nil {
+		return err
+	}
+	if parsed.IsAbs() || parsed.Host != "" || target == "" {
+		return nil
+	}
+	path := source
+	if parsed.Path != "" {
+		path = filepath.Join(filepath.Dir(source), filepath.FromSlash(parsed.Path))
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if parsed.Fragment == "" || !strings.EqualFold(filepath.Ext(path), ".md") || info.IsDir() {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !markdownAnchors(string(data))[parsed.Fragment] {
+		return fmt.Errorf("missing Markdown anchor #%s", parsed.Fragment)
+	}
+	return nil
+}

@@ -3,7 +3,7 @@ package filetree_test
 import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
+	"github.com/mira-lake/mila-ui/ui/filetree"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"image/png"
 	"math"
@@ -14,19 +14,19 @@ import (
 
 func TestFileTreeToolbarAndDecorationAlignment(t *testing.T) {
 	for _, width := range []int{280, 390, 620} {
-		for _, density := range []filetreecore.FileTreeDensity{filetreecore.FileTreeDensityCompact, filetreecore.FileTreeDensityComfortable} {
+		for _, density := range []filetree.FileTreeDensity{filetree.FileTreeDensityCompact, filetree.FileTreeDensityComfortable} {
 			t.Run(fmt.Sprintf("%d/%d", width, density), func(t *testing.T) {
-				s := filetreecore.FileTreeState{Nodes: []*filetreecore.FileNode{
-					{ID: "modified", Name: "modified.go", Path: "/modified.go", Status: "M", StatusLabel: "changed", StatusTone: filetreecore.FileTreeStatusWarning},
-					{ID: "added", Name: "added.go", Path: "/added.go", Status: "A", StatusLabel: "added", StatusTone: filetreecore.FileTreeStatusSuccess},
-					{ID: "problem", Name: "problem.go", Path: "/problem.go", Status: "!", StatusLabel: "problem", StatusTone: filetreecore.FileTreeStatusDanger},
+				s := filetree.FileTreeState{Nodes: []*filetree.FileNode{
+					{ID: "modified", Name: "modified.go", Path: "/modified.go", Status: "M", StatusLabel: "changed", StatusTone: filetree.FileTreeStatusWarning},
+					{ID: "added", Name: "added.go", Path: "/added.go", Status: "A", StatusLabel: "added", StatusTone: filetree.FileTreeStatusSuccess},
+					{ID: "problem", Name: "problem.go", Path: "/problem.go", Status: "!", StatusLabel: "problem", StatusTone: filetree.FileTreeStatusDanger},
 					{ID: "readonly", Name: "readonly.go", Path: "/readonly.go", ReadOnly: true},
 					{ID: "link", Name: "link", Path: "/link", LinkTarget: "/target"},
 					{ID: "unsaved", Name: "unsaved.go", Path: "/unsaved.go", Modified: true},
 					{ID: "directory", Name: "directory", Path: "/directory", Directory: true, Loaded: true, ContainsChanges: true},
 				}}
 				tt := ui.NewTester(func(c *ui.Context) {
-					filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Label: "A long project name", Height: 400, Density: density, Action: func(filetreecore.FileTreeActionRequest) {}, Refresh: func(filetreecore.FileRef) {}})
+					filetree.FileTree(c, &s, filetree.FileTreeOptions{Label: "A long project name", Height: 400, Density: density, Action: func(filetree.FileTreeActionRequest) {}, Refresh: func(filetree.FileRef) {}})
 				}, width, 440)
 				find := func(label string) ui.Rect {
 					t.Helper()
@@ -59,10 +59,10 @@ func TestFileTreeTypeLetterInkIsCentered(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			theme := themeui.Theme(dark)
-			s := filetreecore.FileTreeState{Nodes: []*filetreecore.FileNode{{ID: "js", Name: "sample.js", Path: "/sample.js"}}}
+			s := filetree.FileTreeState{Nodes: []*filetree.FileNode{{ID: "js", Name: "sample.js", Path: "/sample.js"}}}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme)
-				filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{})
+				filetree.FileTree(c, &s, filetree.FileTreeOptions{})
 			}, 320, 380)
 			glyph, ok := tt.Find("JS")
 			if !ok {
@@ -93,29 +93,29 @@ func TestFileTreeVisualStates(t *testing.T) {
 			for _, state := range []string{"selected", "inactive", "menu", "search", "rename", "loading", "comfortable"} {
 				t.Run(fmt.Sprintf("%s/%d/%t", state, width, dark), func(t *testing.T) {
 					s := outlineTestTree()
-					o := filetreecore.FileTreeOptions{Label: "A project with a long name", Height: 400, Multiple: true, Action: func(filetreecore.FileTreeActionRequest) {}, Refresh: func(filetreecore.FileRef) {}}
+					o := filetree.FileTreeOptions{Label: "A project with a long name", Height: 400, Multiple: true, Action: func(filetree.FileTreeActionRequest) {}, Refresh: func(filetree.FileRef) {}}
 					s.Nodes[0].Children[0].Modified = true
 					s.Nodes[0].Children[0].Status, s.Nodes[0].Children[0].StatusLabel = "M", "changed"
-					s.Nodes[0].Children[0].StatusTone = filetreecore.FileTreeStatusWarning
+					s.Nodes[0].Children[0].StatusTone = filetree.FileTreeStatusWarning
 					if state == "search" {
 						s.Query, o.Search = "one", true
 						s.Nodes[0].Children[0].Name = "one-很长的文件名称-with-details.tsx"
 					}
 					if state == "comfortable" {
-						o.Density, o.MonochromeIcons, o.HideGuides = filetreecore.FileTreeDensityComfortable, true, true
+						o.Density, o.MonochromeIcons, o.HideGuides = filetree.FileTreeDensityComfortable, true, true
 					}
 					if state == "loading" {
-						s.Nodes = []*filetreecore.FileNode{
+						s.Nodes = []*filetree.FileNode{
 							{ID: "unread", Name: "unread", Path: "/unread", Directory: true},
 							{ID: "loading", Name: "loading", Path: "/loading", Directory: true, Loading: true},
 							{ID: "partial", Name: "partial", Path: "/partial", Directory: true, Loaded: true, Partial: true},
 							{ID: "failed", Name: "failed", Path: "/failed", Directory: true, Error: "读取失败，请重试。"},
 						}
-						o.Read = func(filetreecore.FileTreeRead) {}
+						o.Read = func(filetree.FileTreeRead) {}
 					}
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(themeui.Theme(dark))
-						filetreecore.FileTree(c, &s, o)
+						filetree.FileTree(c, &s, o)
 					}, width, 440)
 					switch state {
 					case "selected", "inactive", "menu", "rename":

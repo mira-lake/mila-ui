@@ -1,87 +1,23 @@
-package workingcore
+package working
 
 import (
 	"github.com/egoist/mygo/ui"
-	"math"
+	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"sync"
-	"time"
 )
 
-// WorkingOrbPhase selects the material and rhythm of WorkingOrb. The host
-// supplies the adjacent status label and separately enables actual activity.
-type WorkingOrbPhase uint8
+// WorkingOrbPhase selects a decorative material and rhythm. The caller supplies
+// the adjacent status label and separately permits animation with Active.
+type WorkingOrbPhase = workingcore.WorkingOrbPhase
 
 const (
-	OrbWorking WorkingOrbPhase = iota
-	OrbThinking
-	OrbResting
-	OrbPaused
+	OrbWorking  = workingcore.OrbWorking
+	OrbThinking = workingcore.OrbThinking
+	OrbResting  = workingcore.OrbResting
+	OrbPaused   = workingcore.OrbPaused
 )
 
-type workingOrbProfile struct{ spread, Luster, Speed, aura, Rings float64 }
-
-func OrbProfile(phase WorkingOrbPhase) workingOrbProfile {
-	switch phase {
-	case OrbThinking:
-		return workingOrbProfile{spread: .76, Luster: .86, Speed: 24, aura: .25, Rings: .68}
-	case OrbResting:
-		return workingOrbProfile{spread: .9, Luster: 1, aura: .16}
-	case OrbPaused:
-		return workingOrbProfile{spread: .72, Luster: .35, aura: .055}
-	default:
-		return workingOrbProfile{spread: 1.04, Luster: 1, Speed: 46, aura: .3, Rings: 1}
-	}
-}
-
-// Only paint-local state is retained. Host observations and view rebuilds do
-// not reset the angle. A long gap resumes without integrating hidden time.
-type WorkingOrbMotion struct {
-	last      time.Time
-	Angle     float64
-	Profile   workingOrbProfile
-	Moving    bool
-	afterglow WorkingAfterglow
-	Glow      float32
-	exit      workingOrbProfile
-}
-
-func (m *WorkingOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bool) {
-	target := OrbProfile(phase)
-	moving := active && target.Speed > 0
-	if m.last.IsZero() {
-		m.Angle = -28
-		m.Profile = target
-	}
-	dt := now.Sub(m.last).Seconds()
-	if dt > .25 {
-		m.afterglow = WorkingAfterglow{}
-	}
-	if m.Moving && !moving {
-		m.exit = m.Profile
-	}
-	m.Glow = m.afterglow.Step(now, moving, true)
-	if !m.Moving || !moving || dt < 0 || dt > .25 {
-		dt = 0
-	}
-	if moving {
-		blend := 1 - math.Exp(-dt/.16)
-		m.Profile.spread += (target.spread - m.Profile.spread) * blend
-		m.Profile.Luster += (target.Luster - m.Profile.Luster) * blend
-		m.Profile.Speed += (target.Speed - m.Profile.Speed) * blend
-		m.Profile.aura += (target.aura - m.Profile.aura) * blend
-		m.Profile.Rings += (target.Rings - m.Profile.Rings) * blend
-		m.Angle = math.Mod(m.Angle+dt*m.Profile.Speed, 360)
-	} else {
-		m.Profile = target
-		g := float64(m.Glow)
-		m.Profile.spread += (m.exit.spread - target.spread) * g
-		m.Profile.Luster += (m.exit.Luster - target.Luster) * g
-		m.Profile.aura += (m.exit.aura - target.aura) * g
-		m.Profile.Rings += (m.exit.Rings - target.Rings) * g
-		m.Profile.Speed = 0
-	}
-	m.last, m.Moving = now, moving
-}
+type workingOrbMotion = workingcore.WorkingOrbMotion
 
 // Immutable paths describe two folded ribbons in a 12-DIP coordinate space.
 // Their transforms change during painting; no SVG or path is generated per frame.
@@ -107,9 +43,9 @@ var workingOrbRings = sync.OnceValue(func() [2]*ui.Path {
 	}
 })
 
-func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *WorkingOrbMotion) {
+func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *workingOrbMotion) {
 	aura := ui.Rect{X: cx - 14, Y: cy - 14, W: 28, H: 28}
-	strength := float32(motion.Profile.aura)
+	strength := float32(motion.Profile.Aura)
 	p.FillRadialGradient(aura, ui.RadialGradient{Radius: 14, Stops: []ui.GradientStop{
 		{Color: ink.Alpha(.85 * strength), At: .65},
 		{Color: ink.Alpha(.42 * strength), At: .82},
@@ -133,7 +69,7 @@ func drawWorkingOrbHalo(p *ui.Painter, cx, cy float32, ink ui.Color, motion *Wor
 	})
 }
 
-func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhase, active bool, motion *WorkingOrbMotion) {
+func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhase, active bool, motion *workingOrbMotion) {
 	motion.Step(p.Now(), phase, active)
 	if motion.Moving || motion.Glow > 0 {
 		p.AnimationFrameRate(30)
@@ -154,7 +90,7 @@ func drawWorkingOrb(p *ui.Painter, r ui.Rect, ink ui.Color, phase WorkingOrbPhas
 	p.Clip(ball, size/2, func() {
 		p.FillRadialGradient(ball, ui.RadialGradient{Center: ui.Point{X: .56, Y: .61}, Radius: 4.8 * scale,
 			Stops: []ui.GradientStop{{Color: shade.Alpha(.6 * luster), At: 0}, {Color: ui.Transparent, At: 1}}}, size/2)
-		spread := float32(motion.Profile.spread)
+		spread := float32(motion.Profile.Spread)
 		angle := float32(motion.Angle)
 		folds := workingOrbFolds()
 		for i, fold := range folds {

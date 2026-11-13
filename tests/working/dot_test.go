@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -16,9 +16,9 @@ import (
 func TestCodexDotFootprintCycleAndNativeSamples(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			ref := workingcore.MetricsRef{Round: "4", Window: "sample"}
-			o := workingcore.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, Activity: workingcore.WorkingCodex,
-				MetricsOptions: workingcore.MetricsOptions{Slot: ref, Snapshot: workingcore.MetricsSnapshot{Ref: ref, Metrics: []workingcore.Metric{
+			ref := working.MetricsRef{Round: "4", Window: "sample"}
+			o := working.WorkingBarOptions{Visible: true, Status: "Working", AnimateActivity: true, Activity: working.WorkingCodex,
+				MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
 					{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
 					{ID: "total", Label: "Total", Value: "24.8k Token", Known: true},
 				}}},
@@ -29,7 +29,7 @@ func TestCodexDotFootprintCycleAndNativeSamples(t *testing.T) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Padding(16).Children(func() {
 					ui.Row(c).FillWidth().Height(36).Padding(0, 10).AlignItems(ui.Center).Gap(7).Children(func() {
-						workingcore.WorkingActivity(c, workingcore.WorkingActivityOptions{Variant: o.Activity, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion})
+						working.WorkingActivity(c, working.WorkingActivityOptions{Variant: o.Activity, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion})
 						ui.Text(c, o.Status)
 					})
 				})

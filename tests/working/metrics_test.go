@@ -2,22 +2,22 @@ package working_test
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/working"
 	"strings"
 	"testing"
 )
 
 func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
-	ref := workingcore.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
-	s := workingcore.MetricsSnapshot{Ref: ref, Metrics: []workingcore.Metric{{ID: "total", Label: "Total", Known: true, Value: "0"}}}
+	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
+	s := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Known: true, Value: "0"}}}
 	slot := ref
-	called := workingcore.MetricsRef{}
+	called := working.MetricsRef{}
 	view := func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column(c).Fill().Children(func() {
-			workingcore.RoundMetrics(c, workingcore.MetricsOptions{Snapshot: s, Slot: slot, Settings: func(r workingcore.MetricsRef, _ string) { called = r }})
+			working.RoundMetrics(c, working.MetricsOptions{Snapshot: s, Slot: slot, Settings: func(r working.MetricsRef, _ string) { called = r }})
 		})
 	}
 	tt := ui.NewTester(view, 390, 844)
@@ -59,10 +59,10 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		for _, dark := range []bool{true, false} {
-			ref := workingcore.MetricsRef{Round: "4", Window: "w"}
-			s := workingcore.MetricsSnapshot{Ref: ref}
+			ref := working.MetricsRef{Round: "4", Window: "w"}
+			s := working.MetricsSnapshot{Ref: ref}
 			for _, id := range []string{"elapsed", "total", "speed", "input", "read", "write", "output", "reasoning"} {
-				s.Metrics = append(s.Metrics, workingcore.Metric{ID: id, Label: id, Known: true, Value: "999"})
+				s.Metrics = append(s.Metrics, working.Metric{ID: id, Label: id, Known: true, Value: "999"})
 			}
 			ids := []string{"elapsed", "total", "speed", "input", "read", "write", "output", "reasoning"}
 			visible := true
@@ -72,7 +72,7 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 			view := func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Children(func() {
-					workingcore.WorkingBar(c, workingcore.WorkingBarOptions{MetricsOptions: workingcore.MetricsOptions{Snapshot: s, Slot: ref, IDs: ids, Scroll: &scroll}, Visible: visible, Status: status}).Bind(&bar)
+					working.WorkingBar(c, working.WorkingBarOptions{MetricsOptions: working.MetricsOptions{Snapshot: s, Slot: ref, IDs: ids, Scroll: &scroll}, Visible: visible, Status: status}).Bind(&bar)
 					button.StyleButton(c, ui.Button(c, "Host"), button.ButtonStyle{})
 				})
 			}
@@ -115,12 +115,12 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 
 func TestRoundFooterNeverScrollsOrWraps(t *testing.T) {
 	for _, width := range []int{390, 1280} {
-		ref := workingcore.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
-		snapshot := workingcore.MetricsSnapshot{Ref: ref, Terminal: true, Metrics: []workingcore.Metric{{ID: "model", Label: "Model", Known: true, Value: strings.Repeat("Long model ", 50)}, {ID: "speed", Label: "Speed", Known: true, Value: "≈ 42.2 Token/s"}}}
+		ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
+		snapshot := working.MetricsSnapshot{Ref: ref, Terminal: true, Metrics: []working.Metric{{ID: "model", Label: "Model", Known: true, Value: strings.Repeat("Long model ", 50)}, {ID: "speed", Label: "Speed", Known: true, Value: "≈ 42.2 Token/s"}}}
 		view := func(c *ui.Context) {
 			c.SetTheme(theme.Theme(true))
 			ui.Column(c).Fill().Children(func() {
-				workingcore.RoundMetrics(c, workingcore.MetricsOptions{Snapshot: snapshot, Slot: ref, Actions: func() { button.StyleButton(c, ui.Button(c, "Copy"), button.ButtonStyle{Size: button.Small}) }})
+				working.RoundMetrics(c, working.MetricsOptions{Snapshot: snapshot, Slot: ref, Actions: func() { button.StyleButton(c, ui.Button(c, "Copy"), button.ButtonStyle{Size: button.Small}) }})
 				ui.Text(c, "After footer")
 			})
 		}

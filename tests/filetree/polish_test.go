@@ -1,47 +1,49 @@
 package filetree_test
 
 import (
+	"bytes"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
+	"github.com/mira-lake/mila-ui/ui/filetree"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
-	"slices"
-	"strings"
 	"testing"
 	"time"
 )
 
 func TestFileTreeNaturalSortAndFilteredAncestry(t *testing.T) {
-	s := filetreecore.FileTreeState{Nodes: []*filetreecore.FileNode{
+	s := filetree.FileTreeState{Nodes: []*filetree.FileNode{
 		{ID: "ten", Name: "item10.go", Path: "/item10.go"},
-		{ID: "dir", Name: "folder", Path: "/folder", Directory: true, Loaded: true, Expanded: true, Children: []*filetreecore.FileNode{{ID: "hidden", Name: "needle.go", Path: "/folder/needle.go", Ignored: true}}},
+		{ID: "dir", Name: "folder", Path: "/folder", Directory: true, Loaded: true, Expanded: true, Children: []*filetree.FileNode{{ID: "hidden", Name: "needle.go", Path: "/folder/needle.go", Ignored: true}}},
 		{ID: "two", Name: "item2.go", Path: "/item2.go"},
 		{ID: "one", Name: "item1.go", Path: "/item1.go"},
 	}}
-	o := filetreecore.FileTreeOptions{Sort: filetreecore.FileTreeSortName}
-	tt := ui.NewTester(func(c *ui.Context) { filetreecore.FileTree(c, &s, o) }, 400, 400)
-	m := s.Model()
-	var got []string
-	for _, key := range m.Roots {
-		got = append(got, key.ID)
+	o := filetree.FileTreeOptions{Sort: filetree.FileTreeSortName, Multiple: true}
+	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, o) }, 400, 400)
+	var previous float32 = -1
+	for _, label := range []string{"folder", "item1.go", "item2.go", "item10.go"} {
+		row, ok := tt.Find(label)
+		if !ok || row.Y <= previous {
+			t.Fatalf("natural order missing at %s", label)
+		}
+		previous = row.Y
 	}
-	if !slices.Equal(got, []string{"dir", "one", "two", "ten"}) || s.Nodes[0].ID != "ten" {
-		t.Fatalf("sort mutated authority or sorted lexically: %v", got)
+	if s.Nodes[0].ID != "ten" {
+		t.Fatal("sort mutated authority")
 	}
-	m.Chosen.Add(s.Item(s.Nodes[0]))
-	m.Chosen.Add(s.Item(s.Nodes[2]))
+	tt.Click("item10.go")
+	tt.ClickWith(ui.Ctrl, "item2.go")
 	if selected := s.Selection(); len(selected) != 2 || selected[0].ID != "ten" || selected[1].ID != "two" {
 		t.Fatal("projection sort changed selection source order")
 	}
 	tt.Click("item10.go")
-	o.Sort = filetreecore.FileTreeSortHost
+	o.Sort = filetree.FileTreeSortHost
 	tt.Frame()
-	if s.Model().Current().ID != "ten" || s.Selected != "ten" {
+	if s.Selected != "ten" || len(s.Selection()) != 1 || s.Selection()[0].ID != "ten" {
 		t.Fatal("sort change retargeted the native cursor")
 	}
 	s.Query = "needle"
 	o.HideIgnored = true
 	tt.Frame()
-	if len(m.Roots) != 0 {
+	if tt.HasText("folder") || tt.HasText("needle.go") {
 		t.Fatal("a filtered-only match left an empty ancestor")
 	}
 	if s.Reveal(s.Item(s.Nodes[1].Children[0])) {
@@ -49,11 +51,11 @@ func TestFileTreeNaturalSortAndFilteredAncestry(t *testing.T) {
 	}
 	o.HideIgnored = false
 	tt.Frame()
-	if len(m.Roots) != 1 || !tt.HasText("needle.go") || s.Nodes[1].Children[0].Ignored != true {
+	if !tt.HasText("folder") || !tt.HasText("needle.go") || s.Nodes[1].Children[0].Ignored != true {
 		t.Fatal("filter failed to restore original data")
 	}
 	for _, pair := range [][2]string{{"part2", "part10"}, {"99999999999999999999", "100000000000000000000"}, {"000", "0x"}, {"a2z", "a10a"}} {
-		if filetreecore.FileTreeNaturalCompare(pair[0], pair[1]) >= 0 {
+		if filetree.NaturalCompareFiles(pair[0], pair[1]) >= 0 {
 			t.Fatalf("natural compare %q", pair)
 		}
 	}
@@ -61,39 +63,56 @@ func TestFileTreeNaturalSortAndFilteredAncestry(t *testing.T) {
 
 func TestFileTreeGlyphsAndUnicodeHighlights(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		theme := themeui.Theme(dark)
 		for _, name := range []string{"probe.mjs", "probe.cjs", "view.tsx", "main.go", "schema.json", "README.md", ".gitignore", "unknown.weird"} {
-			g := filetreecore.FileTreeNodeGlyph(&filetreecore.FileNode{Name: name}, false, false, theme)
-			if g.Icon == nil && g.Text == "" || g.Color.A == 0 {
-				t.Fatalf("missing glyph for %s", name)
+			s := filetree.FileTreeState{Nodes: []*filetree.FileNode{{ID: "file", Name: name, Path: "/" + name}}}
+			mono := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(themeui.Theme(dark))
+				filetree.FileTree(c, &s, filetree.FileTreeOptions{MonochromeIcons: mono})
+			}, 400, 160)
+			if _, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok {
+				t.Fatalf("missing file presentation for %s", name)
 			}
-			mono := filetreecore.FileTreeNodeGlyph(&filetreecore.FileNode{Name: name}, false, true, theme)
-			if mono.Color != theme.TextMuted {
-				t.Fatalf("monochrome ignored for %s", name)
+			before := bytes.Clone(tt.Image().Pix)
+			mono = true
+			tt.Frame()
+			if name == "main.go" && bytes.Equal(before, tt.Image().Pix) {
+				t.Fatal("monochrome option did not change the language glyph")
 			}
 		}
-		folder := &filetreecore.FileNode{Directory: true}
-		if filetreecore.FileTreeNodeGlyph(folder, false, false, theme).Icon == filetreecore.FileTreeNodeGlyph(folder, true, false, theme).Icon {
-			t.Fatal("open folder is not distinct")
+		s := outlineTestTree()
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(themeui.Theme(dark))
+			filetree.FileTree(c, &s, filetree.FileTreeOptions{})
+		}, 400, 300)
+		before := bytes.Clone(tt.Image().Pix)
+		s.Nodes[0].Expanded = false
+		s.Invalidate()
+		tt.Frame()
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, "src")
+		if !ok || row.Expanded || bytes.Equal(before, tt.Image().Pix) {
+			t.Fatal("open and closed folder presentation is indistinguishable")
 		}
 	}
 	for _, example := range [][2]string{{"目录/测试.mjs", "测试"}, {"GoÖ.go", "ö"}, {"mJs.test.mjs", "mjs"}, {"中文.txt", "none"}} {
-		spans := filetreecore.FileTreeSpans(example[0], example[1], ui.RGB(1, 2, 3))
-		var b strings.Builder
-		for _, span := range spans {
-			b.WriteString(span.Text)
+		s := filetree.FileTreeState{Nodes: []*filetree.FileNode{{ID: "file", Name: example[0], Path: example[0]}}}
+		tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, filetree.FileTreeOptions{}) }, 500, 200)
+		if !tt.HasText(example[0]) {
+			t.Fatal("source text changed")
 		}
-		if b.String() != example[0] {
-			t.Fatalf("highlight changed source text: %q", b.String())
+		s.Query = example[1]
+		tt.Frame()
+		if (example[1] != "none") != tt.HasText(example[0]) {
+			t.Fatalf("Unicode highlight/filter changed source text: %q", example)
 		}
 	}
 }
 
 func TestFileTreeRenameStemSelectionAndSnapshotFollowing(t *testing.T) {
 	s := outlineTestTree()
-	var q filetreecore.FileTreeActionRequest
+	var q filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Action: func(request filetreecore.FileTreeActionRequest) { q = request }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Action: func(request filetree.FileTreeActionRequest) { q = request }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
@@ -107,7 +126,7 @@ func TestFileTreeRenameStemSelectionAndSnapshotFollowing(t *testing.T) {
 	s.Invalidate()
 	s.ResolveAction(q, "")
 	tt.Frame()
-	if current := s.Model().Current(); current.ID != "one" || current.Ref.Path != n.Path || !s.Model().Chosen.Has(current) {
+	if current := s.Selection(); len(current) != 1 || current[0].ID != "one" || current[0].Ref.Path != n.Path {
 		t.Fatalf("rename lost stable choice: %+v", current)
 	}
 	if q.Target.Ref.Path != "/src/one.go" {
@@ -118,17 +137,17 @@ func TestFileTreeRenameStemSelectionAndSnapshotFollowing(t *testing.T) {
 func TestFileTreeHiddenAndRemovedDraftCanBeCancelled(t *testing.T) {
 	s := outlineTestTree()
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Action: func(filetreecore.FileTreeActionRequest) {}})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Action: func(filetree.FileTreeActionRequest) {}})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
 	tt.Type("draft")
 	s.CollapseAll()
 	tt.Frame()
-	if !tt.HasText("名称") || s.Model().Name != "draft.go" {
+	if !tt.HasText("名称") || fileTreeDraft(t, tt) != "draft.go" {
 		t.Fatal("collapse hid or discarded the name draft")
 	}
-	s.Replace([]*filetreecore.FileNode{s.Nodes[1]})
+	s.Replace([]*filetree.FileNode{s.Nodes[1]})
 	tt.Frame()
 	if !tt.HasText("此对象已不可用") || !tt.HasText("取消") {
 		t.Fatal("removed target made its draft unreachable")
@@ -136,7 +155,7 @@ func TestFileTreeHiddenAndRemovedDraftCanBeCancelled(t *testing.T) {
 	if err := tt.Click("取消"); err != nil {
 		t.Fatal(err)
 	}
-	if s.Model().Edit != (filetreecore.FileTreeItem{}) {
+	if tt.HasText("名称") {
 		t.Fatal("could not cancel original unavailable draft")
 	}
 }
@@ -144,10 +163,10 @@ func TestFileTreeHiddenAndRemovedDraftCanBeCancelled(t *testing.T) {
 func TestFileTreeToolbarOriginalSourceAndKeyboardMenu(t *testing.T) {
 	s := outlineTestTree()
 	active := s.Item(s.Nodes[0].Children[1])
-	var refresh filetreecore.FileRef
+	var refresh filetree.FileRef
 	busy := false
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Active: active, Refreshing: busy, Refresh: func(ref filetreecore.FileRef) { refresh = ref }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Active: active, Refreshing: busy, Refresh: func(ref filetree.FileRef) { refresh = ref }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(ui.Shift, ui.KeyF10)
@@ -165,11 +184,11 @@ func TestFileTreeToolbarOriginalSourceAndKeyboardMenu(t *testing.T) {
 	if refresh.Server != s.Ref.Server || refresh.Session != s.Ref.Session || refresh.Path != s.Ref.Root {
 		t.Fatalf("wrong refresh source: %+v", refresh)
 	}
-	refresh = filetreecore.FileRef{}
+	refresh = filetree.FileRef{}
 	busy = true
 	tt.Frame()
 	tt.Click("刷新文件")
-	if refresh != (filetreecore.FileRef{}) {
+	if refresh != (filetree.FileRef{}) {
 		t.Fatal("busy refresh submitted twice")
 	}
 }
@@ -178,9 +197,9 @@ func TestFileTreeDragHoverExpandsWithoutDuplicateRead(t *testing.T) {
 	s := outlineTestTree()
 	s.Nodes[1].Loaded = false
 	reads := 0
-	var moved filetreecore.FileTreeActionRequest
+	var moved filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Read: func(filetreecore.FileTreeRead) { reads++ }, Action: func(q filetreecore.FileTreeActionRequest) { moved = q }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Read: func(filetree.FileTreeRead) { reads++ }, Action: func(q filetree.FileTreeActionRequest) { moved = q }})
 	}, 500, 400)
 	from, _ := tt.Find("one.go")
 	to, _ := tt.Find("docs")
@@ -196,36 +215,36 @@ func TestFileTreeDragHoverExpandsWithoutDuplicateRead(t *testing.T) {
 		t.Fatal("hover repeated a pending read")
 	}
 	tt.Release(to.X+80, to.Y+to.H/2)
-	if moved.Action != filetreecore.FileTreeMove || moved.Target.ID != "docs" {
+	if moved.Action != filetree.FileTreeMove || moved.Target.ID != "docs" {
 		t.Fatal("hover expansion lost the original drop target")
 	}
 	s.ResolveAction(moved, "")
 	s.Nodes[1].LinkTarget = "/other"
-	if s.CanMove([]filetreecore.FileTreeItem{s.Item(s.Nodes[0].Children[0])}, s.Item(s.Nodes[1])) {
+	if s.CanMove([]filetree.FileTreeItem{s.Item(s.Nodes[0].Children[0])}, s.Item(s.Nodes[1])) {
 		t.Fatal("move entered a symbolic-link target")
 	}
 }
 
 func TestFileTreeCompactCollapseAndRevealUseDisplayedOriginal(t *testing.T) {
 	s := outlineTestTree()
-	inner := &filetreecore.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Expanded: true, Children: s.Nodes[0].Children}
-	s.Nodes[0].Children = []*filetreecore.FileNode{inner}
+	inner := &filetree.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Expanded: true, Children: s.Nodes[0].Children}
+	s.Nodes[0].Children = []*filetree.FileNode{inner}
 	activations := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Compact: true, Activate: func(filetreecore.FileTreeItem, bool) { activations++ }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Compact: true, Activate: func(filetree.FileTreeItem, bool) { activations++ }})
 	}, 500, 400)
 	tt.Click("one.go")
 	before := activations
 	s.CollapseAll()
 	tt.Frame()
-	if s.Selected != "inner" || s.Model().Current() != s.Item(inner) || activations != before {
+	if s.Selected != "inner" || len(s.Selection()) != 1 || s.Selection()[0] != s.Item(inner) || activations != before {
 		t.Fatal("compact collapse changed to a neighbor or activated a file")
 	}
 	if !s.Reveal(s.Item(s.Nodes[0])) {
 		t.Fatal("root reveal rejected")
 	}
 	tt.Frame()
-	if s.Selected != "inner" || s.Model().Current() != s.Item(inner) {
+	if s.Selected != "inner" || len(s.Selection()) != 1 || s.Selection()[0] != s.Item(inner) {
 		t.Fatal("compact reveal failed to use the displayed original directory")
 	}
 }
@@ -234,14 +253,14 @@ func TestFileTreeAutoRevealWaitsForLoadedDataAndRespectsCollapse(t *testing.T) {
 	s := outlineTestTree()
 	ref := s.Ref
 	ref.Path = "/docs/future.go"
-	active := filetreecore.FileTreeItem{Ref: ref, ID: "future"}
-	o := filetreecore.FileTreeOptions{Active: active, AutoReveal: true}
-	tt := ui.NewTester(func(c *ui.Context) { filetreecore.FileTree(c, &s, o) }, 500, 400)
+	active := filetree.FileTreeItem{Ref: ref, ID: "future"}
+	o := filetree.FileTreeOptions{Active: active, AutoReveal: true}
+	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, o) }, 500, 400)
 	if s.Selected != "" {
 		t.Fatal("unavailable active file selected an unrelated row")
 	}
 	q := s.Begin(s.Nodes[1])
-	s.Apply(q, []*filetreecore.FileNode{{ID: "future", Name: "future.go", Path: ref.Path}}, "")
+	s.Apply(q, []*filetree.FileNode{{ID: "future", Name: "future.go", Path: ref.Path}}, "")
 	tt.Frame()
 	if !tt.HasText("future.go") || s.Selected != "future" || !s.Nodes[1].Expanded {
 		t.Fatal("pending active file was not revealed after its read")
@@ -263,7 +282,7 @@ func TestFileTreeAutoRevealWaitsForLoadedDataAndRespectsCollapse(t *testing.T) {
 	tt.Frame()
 	active.ID = "other"
 	active.Ref.Path = "/docs/other.go"
-	s.Nodes[1].Children = append(s.Nodes[1].Children, &filetreecore.FileNode{ID: active.ID, Name: "future-other.go", Path: active.Ref.Path})
+	s.Nodes[1].Children = append(s.Nodes[1].Children, &filetree.FileNode{ID: active.ID, Name: "future-other.go", Path: active.Ref.Path})
 	s.Invalidate()
 	o.Active = active
 	tt.Frame()
@@ -274,25 +293,25 @@ func TestFileTreeAutoRevealWaitsForLoadedDataAndRespectsCollapse(t *testing.T) {
 
 func TestFileTreeCollapsedCompactSplitKeepsVisibleAncestor(t *testing.T) {
 	s := outlineTestTree()
-	inner := &filetreecore.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Children: s.Nodes[0].Children}
-	s.Nodes[0].Children = []*filetreecore.FileNode{inner}
+	inner := &filetree.FileNode{ID: "inner", Name: "inner", Path: "/src/inner", Directory: true, Loaded: true, Children: s.Nodes[0].Children}
+	s.Nodes[0].Children = []*filetree.FileNode{inner}
 	s.Nodes[0].Expanded = false
-	tt := ui.NewTester(func(c *ui.Context) { filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Compact: true}) }, 500, 400)
+	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &s, filetree.FileTreeOptions{Compact: true}) }, 500, 400)
 	tt.Click("src / inner")
-	s.Nodes[0].Children = append(s.Nodes[0].Children, &filetreecore.FileNode{ID: "new", Name: "new.go", Path: "/src/new.go"})
+	s.Nodes[0].Children = append(s.Nodes[0].Children, &filetree.FileNode{ID: "new", Name: "new.go", Path: "/src/new.go"})
 	s.Invalidate()
 	tt.Frame()
-	if s.Selected != "src" || s.Model().Current() != s.Item(s.Nodes[0]) || !s.Model().Chosen.Has(s.Item(s.Nodes[0])) {
+	if s.Selected != "src" || len(s.Selection()) != 1 || s.Selection()[0] != s.Item(s.Nodes[0]) {
 		t.Fatal("collapsed chain split chose a hidden row or neighboring root")
 	}
 }
 
 func TestFileTreeCompleteEmptyAndUnreadHaveDifferentDisclosure(t *testing.T) {
 	s := outlineTestTree()
-	s.Nodes = append(s.Nodes, &filetreecore.FileNode{ID: "unread", Name: "unread", Path: "/unread", Directory: true})
+	s.Nodes = append(s.Nodes, &filetree.FileNode{ID: "unread", Name: "unread", Path: "/unread", Directory: true})
 	reads := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Read: func(filetreecore.FileTreeRead) { reads++ }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Read: func(filetree.FileTreeRead) { reads++ }})
 	}, 500, 400)
 	empty, emptyOK := tt.AccessByRole(ui.RoleTreeItem, "docs")
 	unread, unreadOK := tt.AccessByRole(ui.RoleTreeItem, "unread")
@@ -314,9 +333,9 @@ func TestFileTreeDraftUndoSurvivesCollapse(t *testing.T) {
 
 func testFileTreeDraftUndoAfterProjectionChange(t *testing.T, change string) {
 	s := outlineTestTree()
-	var q filetreecore.FileTreeActionRequest
+	var q filetree.FileTreeActionRequest
 	tt := ui.NewTester(func(c *ui.Context) {
-		filetreecore.FileTree(c, &s, filetreecore.FileTreeOptions{Action: func(request filetreecore.FileTreeActionRequest) { q = request }})
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{Action: func(request filetree.FileTreeActionRequest) { q = request }})
 	}, 500, 400)
 	tt.Click("one.go")
 	tt.Key(0, ui.KeyF2)
