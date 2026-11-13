@@ -698,7 +698,7 @@
   "@buttonSections48": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections49": "点击提交进入本地处理中状态，使用下方设置结束；没有真实任务。",
+  "buttonSections49": "点击提交，模拟处理 1.2 秒后显示“已提交”和勾号；再次点击可重新体验。此示例不执行真实任务。",
   "@buttonSections49": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -706,7 +706,7 @@
   "@buttonSections50": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections51": "加载时细线沿按钮外轮廓绕行，原图标、文字、尺寸和位置保持不变。",
+  "buttonSections51": "加载细线沿外框绕行，处理时原图标和文字保持；完成后切换为勾号与“已提交”，按钮宽度不变。",
   "@buttonSections51": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -714,7 +714,7 @@
   "@buttonSections52": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
-  "buttonSections53": "加载细线沿方形按钮的圆角外框绕行，原图标、命中区域和可访问名称保持。",
+  "buttonSections53": "处理时保留原图标，完成后替换为勾号，可访问名称改为“已提交”；再次点击可重新体验。",
   "@buttonSections53": {
     "description": "internal/gallery/button_family.go · buttonSections; keep API identifiers unchanged."
   },
@@ -880,7 +880,7 @@
   "@buttonContract03": {
     "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
   },
-  "buttonContract04": "处理中阻止重复激活，细线沿外框绕行，原文字和图标保持。宿主负责实际任务及完成／失败，按钮不启动业务计时器，不自行宣称成功。减少动画时保留静态外框提示。",
+  "buttonContract04": "处理中阻止重复激活，细线沿外框绕行，原文字和图标保持。宿主负责实际任务及完成／失败，并按结果更新文字和图标；按钮不启动业务计时器，不自行宣称成功。此处仅模拟 1.2 秒后完成，并保留“已提交”终态。减少动画时保留静态外框提示。",
   "@buttonContract04": {
     "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
   },
@@ -5180,5 +5180,13 @@
   "tableResetSort": "恢复原序",
   "tableEmpty": "演示空数据",
   "treeTableResetSort": "恢复原序",
-  "treeTableEmpty": "演示空数据"
+  "treeTableEmpty": "演示空数据",
+  "loadingSpecDone": "已提交",
+  "@loadingSpecDone": {
+    "description": "Loading button gallery completion feedback."
+  },
+  "loadingSpecAgain": "已提交，点击重新体验",
+  "@loadingSpecAgain": {
+    "description": "Loading button gallery completion feedback."
+  }
 }

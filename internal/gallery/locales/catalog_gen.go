@@ -18013,3 +18013,19 @@ func TreeTableEmpty() string { return In(i18n.Locale()).TreeTableEmpty() }
 func (msgs Messages) TreeTableEmpty() string {
 	return Catalog.Format(msgs.locale, "treeTableEmpty", nil)
 }
+
+// LoadingSpecDone returns a localized message.
+func LoadingSpecDone() string { return In(i18n.Locale()).LoadingSpecDone() }
+
+// LoadingSpecDone returns a localized message.
+func (msgs Messages) LoadingSpecDone() string {
+	return Catalog.Format(msgs.locale, "loadingSpecDone", nil)
+}
+
+// LoadingSpecAgain returns a localized message.
+func LoadingSpecAgain() string { return In(i18n.Locale()).LoadingSpecAgain() }
+
+// LoadingSpecAgain returns a localized message.
+func (msgs Messages) LoadingSpecAgain() string {
+	return Catalog.Format(msgs.locale, "loadingSpecAgain", nil)
+}

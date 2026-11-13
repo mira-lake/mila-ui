@@ -991,5 +991,12 @@
   "markdownReaderReceiving": "Appending to the original reply (simulation)",
   "markdownReaderBytesDone": "Original reply bytes complete; waiting for reveal (simulation)",
   "markdownReaderVisibleDone": "Original reply complete and visually delivered (simulation)",
-  "markdownReaderRecordLinkIntent": "Record link intent"
+  "markdownReaderRecordLinkIntent": "Record link intent",
+  "buttonSections49": "Click Submit to simulate 1.2 seconds of work, then show Submitted with a check. Click again to replay; no real task runs.",
+  "buttonSections51": "The loading line follows the outline while the original icon and label remain. Completion shows a check and Submitted without changing the button width.",
+  "buttonSections53": "The original icon remains while busy, then becomes a check with the accessible name Submitted. Click again to replay.",
+  "loadingSpec01": "Submit",
+  "loadingSpecDone": "Submitted",
+  "loadingSpecAgain": "Submitted; click to replay",
+  "buttonContract04": "Busy blocks duplicate activation and keeps the original label and icon while a line follows the outline. The host owns the actual task and updates content from its success or failure result; the button never starts a timer or claims success itself. This gallery alone simulates completion after 1.2 seconds and retains Submitted. Reduced motion keeps a static outline."
 }
