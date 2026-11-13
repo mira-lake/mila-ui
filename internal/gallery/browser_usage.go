@@ -3,6 +3,7 @@ package gallery
 var browserUsage = map[string]string{
 	"docs/components/speech-bubble.md": `c.Key("message-73")
 speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", Metadata: "Turn 73"})`,
+	"docs/components/timer.md":         `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
 	"docs/components/pie-chart.md":     `chart.PieChart(c, &model.Chart, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true})`,
 	"docs/components/bar-chart.md":     `chart.BarChart(c, &model.Chart, chart.BarChartOptions{Label: "Usage"})`,
 	"docs/components/area-chart.md":    `chart.AreaChart(c, &model.Chart, chart.AreaChartOptions{})`,

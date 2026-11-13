@@ -18165,3 +18165,219 @@ func LoadingSpecAgain() string { return In(i18n.Locale()).LoadingSpecAgain() }
 func (msgs Messages) LoadingSpecAgain() string {
 	return Catalog.Format(msgs.locale, "loadingSpecAgain", nil)
 }
+
+// NavTimer returns a localized message.
+func NavTimer() string { return In(i18n.Locale()).NavTimer() }
+
+// NavTimer returns a localized message.
+func (msgs Messages) NavTimer() string {
+	return Catalog.Format(msgs.locale, "navTimer", nil)
+}
+
+// TimerLabel returns a localized message.
+func TimerLabel() string { return In(i18n.Locale()).TimerLabel() }
+
+// TimerLabel returns a localized message.
+func (msgs Messages) TimerLabel() string {
+	return Catalog.Format(msgs.locale, "timerLabel", nil)
+}
+
+// TimerRemaining returns a localized message.
+func TimerRemaining() string { return In(i18n.Locale()).TimerRemaining() }
+
+// TimerRemaining returns a localized message.
+func (msgs Messages) TimerRemaining() string {
+	return Catalog.Format(msgs.locale, "timerRemaining", nil)
+}
+
+// TimerDisabled returns a localized message.
+func TimerDisabled() string { return In(i18n.Locale()).TimerDisabled() }
+
+// TimerDisabled returns a localized message.
+func (msgs Messages) TimerDisabled() string {
+	return Catalog.Format(msgs.locale, "timerDisabled", nil)
+}
+
+// TimerContractTitle returns a localized message.
+func TimerContractTitle() string { return In(i18n.Locale()).TimerContractTitle() }
+
+// TimerContractTitle returns a localized message.
+func (msgs Messages) TimerContractTitle() string {
+	return Catalog.Format(msgs.locale, "timerContractTitle", nil)
+}
+
+// TimerContract returns a localized message.
+func TimerContract() string { return In(i18n.Locale()).TimerContract() }
+
+// TimerContract returns a localized message.
+func (msgs Messages) TimerContract() string {
+	return Catalog.Format(msgs.locale, "timerContract", nil)
+}
+
+// TimerTitle0 returns a localized message.
+func TimerTitle0() string { return In(i18n.Locale()).TimerTitle0() }
+
+// TimerTitle0 returns a localized message.
+func (msgs Messages) TimerTitle0() string {
+	return Catalog.Format(msgs.locale, "timerTitle0", nil)
+}
+
+// TimerTitle1 returns a localized message.
+func TimerTitle1() string { return In(i18n.Locale()).TimerTitle1() }
+
+// TimerTitle1 returns a localized message.
+func (msgs Messages) TimerTitle1() string {
+	return Catalog.Format(msgs.locale, "timerTitle1", nil)
+}
+
+// TimerTitle2 returns a localized message.
+func TimerTitle2() string { return In(i18n.Locale()).TimerTitle2() }
+
+// TimerTitle2 returns a localized message.
+func (msgs Messages) TimerTitle2() string {
+	return Catalog.Format(msgs.locale, "timerTitle2", nil)
+}
+
+// TimerTitle3 returns a localized message.
+func TimerTitle3() string { return In(i18n.Locale()).TimerTitle3() }
+
+// TimerTitle3 returns a localized message.
+func (msgs Messages) TimerTitle3() string {
+	return Catalog.Format(msgs.locale, "timerTitle3", nil)
+}
+
+// TimerTitle4 returns a localized message.
+func TimerTitle4() string { return In(i18n.Locale()).TimerTitle4() }
+
+// TimerTitle4 returns a localized message.
+func (msgs Messages) TimerTitle4() string {
+	return Catalog.Format(msgs.locale, "timerTitle4", nil)
+}
+
+// TimerTitle5 returns a localized message.
+func TimerTitle5() string { return In(i18n.Locale()).TimerTitle5() }
+
+// TimerTitle5 returns a localized message.
+func (msgs Messages) TimerTitle5() string {
+	return Catalog.Format(msgs.locale, "timerTitle5", nil)
+}
+
+// TimerTitle6 returns a localized message.
+func TimerTitle6() string { return In(i18n.Locale()).TimerTitle6() }
+
+// TimerTitle6 returns a localized message.
+func (msgs Messages) TimerTitle6() string {
+	return Catalog.Format(msgs.locale, "timerTitle6", nil)
+}
+
+// TimerPurpose0 returns a localized message.
+func TimerPurpose0() string { return In(i18n.Locale()).TimerPurpose0() }
+
+// TimerPurpose0 returns a localized message.
+func (msgs Messages) TimerPurpose0() string {
+	return Catalog.Format(msgs.locale, "timerPurpose0", nil)
+}
+
+// TimerPurpose1 returns a localized message.
+func TimerPurpose1() string { return In(i18n.Locale()).TimerPurpose1() }
+
+// TimerPurpose1 returns a localized message.
+func (msgs Messages) TimerPurpose1() string {
+	return Catalog.Format(msgs.locale, "timerPurpose1", nil)
+}
+
+// TimerPurpose2 returns a localized message.
+func TimerPurpose2() string { return In(i18n.Locale()).TimerPurpose2() }
+
+// TimerPurpose2 returns a localized message.
+func (msgs Messages) TimerPurpose2() string {
+	return Catalog.Format(msgs.locale, "timerPurpose2", nil)
+}
+
+// TimerPurpose3 returns a localized message.
+func TimerPurpose3() string { return In(i18n.Locale()).TimerPurpose3() }
+
+// TimerPurpose3 returns a localized message.
+func (msgs Messages) TimerPurpose3() string {
+	return Catalog.Format(msgs.locale, "timerPurpose3", nil)
+}
+
+// TimerPurpose4 returns a localized message.
+func TimerPurpose4() string { return In(i18n.Locale()).TimerPurpose4() }
+
+// TimerPurpose4 returns a localized message.
+func (msgs Messages) TimerPurpose4() string {
+	return Catalog.Format(msgs.locale, "timerPurpose4", nil)
+}
+
+// TimerPurpose5 returns a localized message.
+func TimerPurpose5() string { return In(i18n.Locale()).TimerPurpose5() }
+
+// TimerPurpose5 returns a localized message.
+func (msgs Messages) TimerPurpose5() string {
+	return Catalog.Format(msgs.locale, "timerPurpose5", nil)
+}
+
+// TimerPurpose6 returns a localized message.
+func TimerPurpose6() string { return In(i18n.Locale()).TimerPurpose6() }
+
+// TimerPurpose6 returns a localized message.
+func (msgs Messages) TimerPurpose6() string {
+	return Catalog.Format(msgs.locale, "timerPurpose6", nil)
+}
+
+// TimerState0 returns a localized message.
+func TimerState0() string { return In(i18n.Locale()).TimerState0() }
+
+// TimerState0 returns a localized message.
+func (msgs Messages) TimerState0() string {
+	return Catalog.Format(msgs.locale, "timerState0", nil)
+}
+
+// TimerState1 returns a localized message.
+func TimerState1() string { return In(i18n.Locale()).TimerState1() }
+
+// TimerState1 returns a localized message.
+func (msgs Messages) TimerState1() string {
+	return Catalog.Format(msgs.locale, "timerState1", nil)
+}
+
+// TimerState2 returns a localized message.
+func TimerState2() string { return In(i18n.Locale()).TimerState2() }
+
+// TimerState2 returns a localized message.
+func (msgs Messages) TimerState2() string {
+	return Catalog.Format(msgs.locale, "timerState2", nil)
+}
+
+// TimerState3 returns a localized message.
+func TimerState3() string { return In(i18n.Locale()).TimerState3() }
+
+// TimerState3 returns a localized message.
+func (msgs Messages) TimerState3() string {
+	return Catalog.Format(msgs.locale, "timerState3", nil)
+}
+
+// TimerState4 returns a localized message.
+func TimerState4() string { return In(i18n.Locale()).TimerState4() }
+
+// TimerState4 returns a localized message.
+func (msgs Messages) TimerState4() string {
+	return Catalog.Format(msgs.locale, "timerState4", nil)
+}
+
+// TimerState5 returns a localized message.
+func TimerState5() string { return In(i18n.Locale()).TimerState5() }
+
+// TimerState5 returns a localized message.
+func (msgs Messages) TimerState5() string {
+	return Catalog.Format(msgs.locale, "timerState5", nil)
+}
+
+// TimerState6 returns a localized message.
+func TimerState6() string { return In(i18n.Locale()).TimerState6() }
+
+// TimerState6 returns a localized message.
+func (msgs Messages) TimerState6() string {
+	return Catalog.Format(msgs.locale, "timerState6", nil)
+}

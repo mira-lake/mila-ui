@@ -48,6 +48,7 @@ var navigationMessageKeys = map[string]string{
 	"可调分栏":         "navResizable",
 	"单选卡片":         "navRadioCards",
 	"外观设置":         "navAppearanceCards",
+	"计时器":          "navTimer",
 	"环形仪表":         "navGauge",
 	"活动地形":         "navigation_activity_terrain",
 	"活动热力图":        "navigation_activity_heatmap",
