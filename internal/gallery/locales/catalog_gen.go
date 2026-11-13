@@ -1700,22 +1700,6 @@ func (msgs Messages) LoadingSpec01() string {
 	return Catalog.Format(msgs.locale, "loadingSpec01", nil)
 }
 
-// LoadingSpec02 returns a localized message.
-func LoadingSpec02() string { return In(i18n.Locale()).LoadingSpec02() }
-
-// LoadingSpec02 returns a localized message.
-func (msgs Messages) LoadingSpec02() string {
-	return Catalog.Format(msgs.locale, "loadingSpec02", nil)
-}
-
-// LoadingSpec03 returns a localized message.
-func LoadingSpec03() string { return In(i18n.Locale()).LoadingSpec03() }
-
-// LoadingSpec03 returns a localized message.
-func (msgs Messages) LoadingSpec03() string {
-	return Catalog.Format(msgs.locale, "loadingSpec03", nil)
-}
-
 // LoadingSpec04 returns a localized message.
 func LoadingSpec04() string { return In(i18n.Locale()).LoadingSpec04() }
 
@@ -1842,14 +1826,6 @@ func ButtonFamilyPreview09() string { return In(i18n.Locale()).ButtonFamilyPrevi
 // ButtonFamilyPreview09 returns a localized message.
 func (msgs Messages) ButtonFamilyPreview09() string {
 	return Catalog.Format(msgs.locale, "buttonFamilyPreview09", nil)
-}
-
-// ButtonFamilyPreview10 returns a localized message.
-func ButtonFamilyPreview10() string { return In(i18n.Locale()).ButtonFamilyPreview10() }
-
-// ButtonFamilyPreview10 returns a localized message.
-func (msgs Messages) ButtonFamilyPreview10() string {
-	return Catalog.Format(msgs.locale, "buttonFamilyPreview10", nil)
 }
 
 // ButtonFamilyPreview11 returns a localized message.

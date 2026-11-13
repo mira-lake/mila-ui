@@ -856,14 +856,6 @@
   "@loadingSpec01": {
     "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
   },
-  "loadingSpec02": "提交",
-  "@loadingSpec02": {
-    "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
-  },
-  "loadingSpec03": "模拟处理中",
-  "@loadingSpec03": {
-    "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
-  },
   "loadingSpec04": "减少此示例动效",
   "@loadingSpec04": {
     "description": "internal/gallery/button_family.go · loadingSpec; keep API identifiers unchanged."
@@ -926,10 +918,6 @@
   },
   "buttonFamilyPreview09": "已触发默认导出示例；未写入真实文件。",
   "@buttonFamilyPreview09": {
-    "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
-  },
-  "buttonFamilyPreview10": "处理中",
-  "@buttonFamilyPreview10": {
     "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
   },
   "buttonFamilyPreview11": "转动图标",
