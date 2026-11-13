@@ -410,5 +410,10 @@
   "terrainKnownTotal": "Known-hour total",
   "terrainPeaks": "Peak hours",
   "terrainNoPeak": "No nonzero peaks",
-  "terrainBusiest": "Busiest day"
+  "terrainBusiest": "Busiest day",
+  "undoAction": "Undo {action}",
+  "undoBusy": "Working",
+  "undoSuccess": "Done",
+  "undoFailure": "Failed, retry",
+  "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo."
 }

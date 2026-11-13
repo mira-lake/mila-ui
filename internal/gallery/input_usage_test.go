@@ -104,6 +104,8 @@ func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	source := `package input_test
 import (
 	"strings"
+	"slices"
+	"time"
 	"testing"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -188,11 +190,17 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			Nodes []sidebar.SidebarNode
 			Observations map[string]status.SessionStatusOptions
 			RowMenus map[string]*menu.ActionMenuState
+			Archives map[string]*button.UndoButtonState
+			Archived map[string]bool
 			Labels map[string]string
 		}
 		selectedID, lastAction := "conversation-spacing", ""
 		navigateOriginalDestination := func(id string) { selectedID = id }
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
+        requestArchive := func(id string, ticket uint64) {
+            lastAction = "archive:" + id
+            if !model.Archives[id].Complete(ticket, nil) { t.Fatal("copied archive receipt was rejected") }
+        }
 		tt := ui.NewTester(func(c *ui.Context) {
 ` + sidebarFormCode(projectNavigationFormIndex, &projectDemo, "en") + `
 		}, 390, 480)
@@ -203,9 +211,20 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		}
         if r, ok := tt.Find("Design notes and decisions"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("conversation missing") }
 		if err := tt.Click("Archive · Design notes and decisions"); err != nil { t.Fatal(err) }
-		if lastAction != "archive:conversation-notes" || selectedID != "conversation-spacing" || !model.Observations["conversation-notes"].Unread {
-			t.Fatal("copied archive lost its original object or altered selection/unread")
-		}
+        if lastAction != "new:project-studio" || model.Archives["conversation-notes"].Phase() != button.UndoPending { t.Fatal("copied archive skipped its undo window") }
+        tt.Move(388,478)
+        tt.Advance(time.Second)
+        if err := tt.Click("Undo archive · Design notes and decisions"); err != nil { t.Fatal(err) }
+        tt.Advance(2*time.Second)
+        if lastAction != "new:project-studio" { t.Fatal("copied canceled archive committed") }
+        if r, ok := tt.Find("Design notes and decisions"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("conversation missing after undo") }
+        if err := tt.Click("Archive · Design notes and decisions"); err != nil { t.Fatal(err) }
+        tt.Advance(2500*time.Millisecond)
+        if lastAction != "archive:conversation-notes" || selectedID != "conversation-spacing" || !model.Observations["conversation-notes"].Unread { t.Fatal("copied archive lost original ID or selection/unread") }
+        tt.Advance(600*time.Millisecond)
+        tt.Advance(250*time.Millisecond)
+        tt.Advance(time.Millisecond)
+        if tt.HasText("Design notes and decisions") { t.Fatal("copied successful archive did not remove its own row") }
 		if err := tt.RightClick("Review component interactions"); err != nil { t.Fatal(err) }
 		if err := tt.Click("Rename"); err != nil { t.Fatal(err) }
 		if lastAction != "rename:conversation-review" || selectedID != "conversation-spacing" {

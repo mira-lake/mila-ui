@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -43,6 +44,8 @@ type sidebarCodeKey struct {
 }
 
 type sidebarForm struct {
+	Archives                 map[string]*button.UndoButtonState
+	Archived                 map[string]bool
 	Observations             map[string]status.SessionStatusOptions
 	RowMenus                 map[string]*menu.ActionMenuState
 	ItemLabels               map[string]string
@@ -108,6 +111,8 @@ func newSidebarForm(index int) sidebarForm {
 		d.Nodes = projectNavigationNodes()
 		d.Observations = projectNavigationObservations()
 		d.RowMenus = make(map[string]*menu.ActionMenuState)
+		d.Archives = make(map[string]*button.UndoButtonState)
+		d.Archived = make(map[string]bool)
 	default:
 		d.Nodes = []sidebar.SidebarNode{
 			{ID: "overview", Icon: icons.LayoutDashboard()},
@@ -326,6 +331,11 @@ func (d *sidebarForm) localize(index int, language string) {
 func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.localize(index, c.Locale())
 	d.syncIcons(index)
+	if index == projectNavigationFormIndex {
+		for i := range d.Nodes {
+			d.Nodes[i].Children = slices.DeleteFunc(d.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return d.Archived[n.ID] })
+		}
+	}
 	o := sidebar.SidebarOptions{
 		Label:          sidebarFormLabel(index, c.Locale()),
 		TreeGuides:     index >= 6,
@@ -413,6 +423,11 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		b.WriteString("}\n\n")
 		if index == projectNavigationFormIndex {
 			b.WriteString(projectNavigationTrailingCode(language))
+			b.WriteString(`for i := range model.Nodes {
+    model.Nodes[i].Children = slices.DeleteFunc(model.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return model.Archived[n.ID] })
+}
+
+`)
 		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
 		if index >= 6 {
@@ -461,6 +476,10 @@ func (s *State) sidebarSections(index int) []documentSection {
 						}
 						c.Key("disabled")
 						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: navCopy(c.Locale(), "Disabled")})
+						if index == projectNavigationFormIndex {
+							c.Key("reset-project-navigation")
+							button.Button(c, holdCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() { *d = newSidebarForm(index) })
+						}
 					})
 				},
 				Feedback: feedback,

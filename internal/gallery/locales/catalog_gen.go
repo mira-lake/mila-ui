@@ -18133,3 +18133,19 @@ func CatalogSidebarArrowlessPurpose() string {
 func (msgs Messages) CatalogSidebarArrowlessPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_sidebar_arrowless_purpose", nil)
 }
+
+// ProjectNavigationundo returns a localized message.
+func ProjectNavigationundo() string { return In(i18n.Locale()).ProjectNavigationundo() }
+
+// ProjectNavigationundo returns a localized message.
+func (msgs Messages) ProjectNavigationundo() string {
+	return Catalog.Format(msgs.locale, "projectNavigationundo", nil)
+}
+
+// ProjectNavigationarchived returns a localized message.
+func ProjectNavigationarchived() string { return In(i18n.Locale()).ProjectNavigationarchived() }
+
+// ProjectNavigationarchived returns a localized message.
+func (msgs Messages) ProjectNavigationarchived() string {
+	return Catalog.Format(msgs.locale, "projectNavigationarchived", nil)
+}

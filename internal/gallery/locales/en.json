@@ -993,7 +993,7 @@
   "catalog_sidebar_collapsible_name": "Connected Sidebar",
   "catalog_sidebar_collapsible_purpose": "A basic collapsible sidebar with parent/child connectors. Groups can fold with a selected child and restore that selection when reopened.",
   "catalog_project_session_navigation_name": "Project & Session Navigation",
-  "catalog_project_session_navigation_purpose": "Project groups and conversations without chevrons. Reveal new/archive actions on hover, keep status visible, and use context menus for other actions.",
+  "catalog_project_session_navigation_purpose": "Project and session navigation without chevrons. Reveal new/archive on hover; undo archive during the reservoir window, then collapse the row after success.",
   "projectNavigationconversation_spacing": "Sidebar spacing and hierarchy",
   "projectNavigationconversation_review": "Review component interactions",
   "projectNavigationconversation_notes": "Design notes and decisions",
@@ -1004,5 +1004,7 @@
   "projectNavigationunread": "Unread replies",
   "projectNavigationactions": "Object actions",
   "catalog_sidebar_arrowless_name": "Arrowless Connected Sidebar",
-  "catalog_sidebar_arrowless_purpose": "The connected sidebar with the same spacing and hierarchy, without disclosure chevrons. Press a group row to expand or collapse it."
+  "catalog_sidebar_arrowless_purpose": "The connected sidebar with the same spacing and hierarchy, without disclosure chevrons. Press a group row to expand or collapse it.",
+  "projectNavigationundo": "Undo archive",
+  "projectNavigationarchived": "Archived"
 }

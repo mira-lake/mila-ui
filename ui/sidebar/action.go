@@ -13,7 +13,15 @@ import (
 // Set a stable key before calling; attach the host's OnClick to the result.
 func RowAction(c *ui.Context, row ui.Element, label string, icon *ui.SVG) ui.Element {
 	action := button.IconButton(c, label, icon, button.ButtonStyle{Variant: button.Quiet, Size: button.Small})
-	visible := row.Hovered() || row.FocusVisible() || action.FocusVisible()
+	return StyleRowAction(row, action, false)
+}
+
+// StyleRowAction applies RowAction's hover reveal and keyboard navigation to an
+// existing current-build action. Keep its layout slot allocated at rest.
+// Set active while feedback or an undo window must remain visible after hover.
+// The supplied control owns activation; do not add an OnClick to an UndoButton.
+func StyleRowAction(row, action ui.Element, active bool) ui.Element {
+	visible := active || row.Hovered() || row.FocusVisible() || action.FocusVisible()
 	action.IgnoreInput(!visible)
 	if !visible {
 		action.Opacity(0)

@@ -5,8 +5,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -69,24 +71,62 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		row.Label(rowLabel)
 	}
 	primary := projectNavigationText(c.Locale(), action)
+	var archiveState *button.UndoButtonState
+	if conversation {
+		if d.Archives[id] == nil {
+			d.Archives[id] = new(button.UndoButtonState)
+		}
+		archiveState = d.Archives[id]
+	}
 	ui.Row(c).Width(48).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 		if conversation {
 			c.Key("observation")
 			status.SessionStatusDot(c, observation)
 		}
 		c.Key("primary-action")
-		sidebar.RowAction(c, row, primary+" · "+label, icon).OnClick(func() { d.Last = action + " · " + id })
+		if conversation {
+			archive := button.UndoButton(c, archiveState, primary+" · "+label, button.UndoButtonOptions{
+				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icon,
+				UndoLabel:    projectNavigationText(c.Locale(), "undo") + " · " + label,
+				SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
+				OnCommit: func(ticket uint64) {
+					// The gallery reports its local simulated receipt; hosts supply their actual result.
+					d.Last = "archive · " + id
+					archiveState.Complete(ticket, nil)
+				},
+			})
+			sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
+		} else {
+			sidebar.RowAction(c, row, primary+" · "+label, icon).OnClick(func() { d.Last = "new · " + id })
+		}
 	})
+	if conversation {
+		amount := float32(1)
+		if archiveState.Settled() {
+			amount = 0
+		}
+		if !c.Preferences().ReduceMotion {
+			amount = row.AnimateTo("archive-exit", amount, ui.Animation{Duration: 200 * time.Millisecond})
+		}
+		row.Height(44 * amount).MinHeight(0).Opacity(amount).ClipY().IgnoreInput(archiveState.Settled())
+		if amount == 0 {
+			row.Hidden(true)
+			d.Archived[id] = true
+			// Prune before the next tree build, after the current iteration finishes.
+			c.After(time.Nanosecond)
+		}
+	}
 	if d.RowMenus[id] == nil {
 		d.RowMenus[id] = new(menu.ActionMenuState)
+	}
+	actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(c.Locale(), "rename"), Invoke: func(original string) { d.Last = "rename · " + original }}}
+	if !conversation {
+		actions = append(actions, menu.ActionItem{ID: "new", Label: primary, Invoke: func(original string) { d.Last = "new · " + original }})
 	}
 	c.Key("object-menu")
 	menu.ActionMenu(c, d.RowMenus[id], menu.ActionMenuOptions{
 		ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: projectNavigationText(c.Locale(), "actions") + " · " + label,
-		Actions: []menu.ActionItem{
-			{ID: "rename", Label: projectNavigationText(c.Locale(), "rename"), Invoke: func(original string) { d.Last = "rename · " + original }},
-			{ID: action, Label: primary, Invoke: func(original string) { d.Last = action + " · " + original }},
-		},
+		Actions: actions,
 	}, row)
 }
 
@@ -104,7 +144,7 @@ func projectNavigationStateCode(d *sidebarForm) string {
 	} {
 		fmt.Fprintf(&b, "        %q: {Tone: status.%s, Unread: %t},\n", item.id, item.tone, item.unread)
 	}
-	b.WriteString("    }\n    model.RowMenus = map[string]*menu.ActionMenuState{}\n    model.Labels = map[string]string{\n")
+	b.WriteString("    }\n    model.RowMenus = map[string]*menu.ActionMenuState{}\n    model.Archives = map[string]*button.UndoButtonState{}\n    model.Archived = map[string]bool{}\n    model.Labels = map[string]string{\n")
 	keys := make([]string, 0, len(d.ItemLabels))
 	for key := range d.ItemLabels {
 		keys = append(keys, key)
@@ -125,12 +165,17 @@ func projectNavigationTrailingCode(language string) string {
     for _, project := range model.Nodes {
         if project.ID == id { conversation = false; break }
     }
-    action, icon, primary := "new", icons.Plus(), NEW_LABEL
+    icon, primary := icons.Plus(), NEW_LABEL
     if conversation {
-        action, icon, primary = "archive", icons.Archive(), ARCHIVE_LABEL
+        icon, primary = icons.Archive(), ARCHIVE_LABEL
         rowLabel := label + " · " + status.SessionStatusText(c, observation.Tone)
         if status.SessionHasUnread(observation.Tone, observation.Unread) { rowLabel += " · " + UNREAD_LABEL }
         row.Label(rowLabel)
+    }
+    var archiveState *button.UndoButtonState
+    if conversation {
+        if model.Archives[id] == nil { model.Archives[id] = new(button.UndoButtonState) }
+        archiveState = model.Archives[id]
     }
     ui.Row(c).Width(48).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
         if conversation {
@@ -138,24 +183,46 @@ func projectNavigationTrailingCode(language string) string {
             status.SessionStatusDot(c, observation)
         }
         c.Key("primary-action")
-        sidebar.RowAction(c, row, primary + " · " + label, icon).OnClick(func() {
-            requestOriginalObject(id, action)
-        })
+        if conversation {
+            archive := button.UndoButton(c, archiveState, primary + " · " + label, button.UndoButtonOptions{
+                Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icon,
+                UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
+                // Submit only here; report the UI-thread result with model.Archives[id].Complete(ticket, err).
+                OnCommit: func(ticket uint64) { requestArchive(id, ticket) },
+            })
+            sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
+        } else {
+            sidebar.RowAction(c, row, primary + " · " + label, icon).OnClick(func() { requestOriginalObject(id, "new") })
+        }
     })
+    if conversation {
+        amount := float32(1)
+        if archiveState.Settled() { amount = 0 }
+        if !c.Preferences().ReduceMotion {
+            amount = row.AnimateTo("archive-exit", amount, ui.Animation{Duration: 200*time.Millisecond})
+        }
+        row.Height(44*amount).MinHeight(0).Opacity(amount).ClipY().IgnoreInput(archiveState.Settled())
+        if amount == 0 {
+            row.Hidden(true)
+            model.Archived[id] = true
+            c.After(time.Nanosecond)
+        }
+    }
     if model.RowMenus[id] == nil { model.RowMenus[id] = new(menu.ActionMenuState) }
+    actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, Invoke: func(original string) { requestOriginalObject(original, "rename") }}}
+    if !conversation { actions = append(actions, menu.ActionItem{ID: "new", Label: primary, Invoke: func(original string) { requestOriginalObject(original, "new") }}) }
     c.Key("object-menu")
     menu.ActionMenu(c, model.RowMenus[id], menu.ActionMenuOptions{
         ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: ACTIONS_LABEL + " · " + label,
-        Actions: []menu.ActionItem{
-            {ID: "rename", Label: RENAME_LABEL, Invoke: func(original string) { requestOriginalObject(original, "rename") }},
-            {ID: action, Label: primary, Invoke: func(original string) { requestOriginalObject(original, action) }},
-        },
+        Actions: actions,
     }, row)
 }
 
 `
 	return strings.NewReplacer("NEW_LABEL", strconv.Quote(projectNavigationText(language, "new")),
 		"ARCHIVE_LABEL", strconv.Quote(projectNavigationText(language, "archive")),
+		"UNDO_LABEL", strconv.Quote(projectNavigationText(language, "undo")),
+		"ARCHIVED_LABEL", strconv.Quote(projectNavigationText(language, "archived")),
 		"RENAME_LABEL", strconv.Quote(projectNavigationText(language, "rename")),
 		"UNREAD_LABEL", strconv.Quote(projectNavigationText(language, "unread")),
 		"ACTIONS_LABEL", strconv.Quote(projectNavigationText(language, "actions"))).Replace(code)
