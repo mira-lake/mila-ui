@@ -18559,3 +18559,273 @@ func CatalogInlineEditDeletionPurpose() string {
 func (msgs Messages) CatalogInlineEditDeletionPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_inline_edit_deletion_purpose", nil)
 }
+
+// NavTextAnnotation returns a localized message.
+func NavTextAnnotation() string { return In(i18n.Locale()).NavTextAnnotation() }
+
+// NavTextAnnotation returns a localized message.
+func (msgs Messages) NavTextAnnotation() string {
+	return Catalog.Format(msgs.locale, "navTextAnnotation", nil)
+}
+
+// AnnotationDemoTitle returns a localized message.
+func AnnotationDemoTitle() string { return In(i18n.Locale()).AnnotationDemoTitle() }
+
+// AnnotationDemoTitle returns a localized message.
+func (msgs Messages) AnnotationDemoTitle() string {
+	return Catalog.Format(msgs.locale, "annotationDemoTitle", nil)
+}
+
+// AnnotationDemoOpening returns a localized message.
+func AnnotationDemoOpening() string { return In(i18n.Locale()).AnnotationDemoOpening() }
+
+// AnnotationDemoOpening returns a localized message.
+func (msgs Messages) AnnotationDemoOpening() string {
+	return Catalog.Format(msgs.locale, "annotationDemoOpening", nil)
+}
+
+// AnnotationDemoDetails returns a localized message.
+func AnnotationDemoDetails() string { return In(i18n.Locale()).AnnotationDemoDetails() }
+
+// AnnotationDemoDetails returns a localized message.
+func (msgs Messages) AnnotationDemoDetails() string {
+	return Catalog.Format(msgs.locale, "annotationDemoDetails", nil)
+}
+
+// AnnotationDemoClosing returns a localized message.
+func AnnotationDemoClosing() string { return In(i18n.Locale()).AnnotationDemoClosing() }
+
+// AnnotationDemoClosing returns a localized message.
+func (msgs Messages) AnnotationDemoClosing() string {
+	return Catalog.Format(msgs.locale, "annotationDemoClosing", nil)
+}
+
+// AnnotationNextOpening returns a localized message.
+func AnnotationNextOpening() string { return In(i18n.Locale()).AnnotationNextOpening() }
+
+// AnnotationNextOpening returns a localized message.
+func (msgs Messages) AnnotationNextOpening() string {
+	return Catalog.Format(msgs.locale, "annotationNextOpening", nil)
+}
+
+// AnnotationCommentChange returns a localized message.
+func AnnotationCommentChange() string { return In(i18n.Locale()).AnnotationCommentChange() }
+
+// AnnotationCommentChange returns a localized message.
+func (msgs Messages) AnnotationCommentChange() string {
+	return Catalog.Format(msgs.locale, "annotationCommentChange", nil)
+}
+
+// AnnotationCommentKeep returns a localized message.
+func AnnotationCommentKeep() string { return In(i18n.Locale()).AnnotationCommentKeep() }
+
+// AnnotationCommentKeep returns a localized message.
+func (msgs Messages) AnnotationCommentKeep() string {
+	return Catalog.Format(msgs.locale, "annotationCommentKeep", nil)
+}
+
+// AnnotationRichStart returns a localized message.
+func AnnotationRichStart() string { return In(i18n.Locale()).AnnotationRichStart() }
+
+// AnnotationRichStart returns a localized message.
+func (msgs Messages) AnnotationRichStart() string {
+	return Catalog.Format(msgs.locale, "annotationRichStart", nil)
+}
+
+// AnnotationRichStrong returns a localized message.
+func AnnotationRichStrong() string { return In(i18n.Locale()).AnnotationRichStrong() }
+
+// AnnotationRichStrong returns a localized message.
+func (msgs Messages) AnnotationRichStrong() string {
+	return Catalog.Format(msgs.locale, "annotationRichStrong", nil)
+}
+
+// AnnotationRichEnd returns a localized message.
+func AnnotationRichEnd() string { return In(i18n.Locale()).AnnotationRichEnd() }
+
+// AnnotationRichEnd returns a localized message.
+func (msgs Messages) AnnotationRichEnd() string {
+	return Catalog.Format(msgs.locale, "annotationRichEnd", nil)
+}
+
+// AnnotationRichItem returns a localized message.
+func AnnotationRichItem() string { return In(i18n.Locale()).AnnotationRichItem() }
+
+// AnnotationRichItem returns a localized message.
+func (msgs Messages) AnnotationRichItem() string {
+	return Catalog.Format(msgs.locale, "annotationRichItem", nil)
+}
+
+// AnnotationDocumentLabel returns a localized message.
+func AnnotationDocumentLabel() string { return In(i18n.Locale()).AnnotationDocumentLabel() }
+
+// AnnotationDocumentLabel returns a localized message.
+func (msgs Messages) AnnotationDocumentLabel() string {
+	return Catalog.Format(msgs.locale, "annotationDocumentLabel", nil)
+}
+
+// AnnotationExcerpt returns a localized message.
+func AnnotationExcerpt() string { return In(i18n.Locale()).AnnotationExcerpt() }
+
+// AnnotationExcerpt returns a localized message.
+func (msgs Messages) AnnotationExcerpt() string {
+	return Catalog.Format(msgs.locale, "annotationExcerpt", nil)
+}
+
+// AnnotationUsage returns a localized message.
+func AnnotationUsage() string { return In(i18n.Locale()).AnnotationUsage() }
+
+// AnnotationUsage returns a localized message.
+func (msgs Messages) AnnotationUsage() string {
+	return Catalog.Format(msgs.locale, "annotationUsage", nil)
+}
+
+// AnnotationReset returns a localized message.
+func AnnotationReset() string { return In(i18n.Locale()).AnnotationReset() }
+
+// AnnotationReset returns a localized message.
+func (msgs Messages) AnnotationReset() string {
+	return Catalog.Format(msgs.locale, "annotationReset", nil)
+}
+
+// AnnotationNextVersion returns a localized message.
+func AnnotationNextVersion() string { return In(i18n.Locale()).AnnotationNextVersion() }
+
+// AnnotationNextVersion returns a localized message.
+func (msgs Messages) AnnotationNextVersion() string {
+	return Catalog.Format(msgs.locale, "annotationNextVersion", nil)
+}
+
+// AnnotationCollected returns a localized message.
+func AnnotationCollected(count string) string { return In(i18n.Locale()).AnnotationCollected(count) }
+
+// AnnotationCollected returns a localized message.
+func (msgs Messages) AnnotationCollected(count string) string {
+	return Catalog.Format(msgs.locale, "annotationCollected", map[string]any{"count": count})
+}
+
+// AnnotationContract returns a localized message.
+func AnnotationContract() string { return In(i18n.Locale()).AnnotationContract() }
+
+// AnnotationContract returns a localized message.
+func (msgs Messages) AnnotationContract() string {
+	return Catalog.Format(msgs.locale, "annotationContract", nil)
+}
+
+// CatalogTextAnnotationSelectionName returns a localized message.
+func CatalogTextAnnotationSelectionName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationSelectionName()
+}
+
+// CatalogTextAnnotationSelectionName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationSelectionName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_selection_name", nil)
+}
+
+// CatalogTextAnnotationSelectionPurpose returns a localized message.
+func CatalogTextAnnotationSelectionPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationSelectionPurpose()
+}
+
+// CatalogTextAnnotationSelectionPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationSelectionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_selection_purpose", nil)
+}
+
+// CatalogTextAnnotationEmbeddedName returns a localized message.
+func CatalogTextAnnotationEmbeddedName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationEmbeddedName()
+}
+
+// CatalogTextAnnotationEmbeddedName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationEmbeddedName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_embedded_name", nil)
+}
+
+// CatalogTextAnnotationEmbeddedPurpose returns a localized message.
+func CatalogTextAnnotationEmbeddedPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationEmbeddedPurpose()
+}
+
+// CatalogTextAnnotationEmbeddedPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationEmbeddedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_embedded_purpose", nil)
+}
+
+// CatalogTextAnnotationReviewName returns a localized message.
+func CatalogTextAnnotationReviewName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationReviewName()
+}
+
+// CatalogTextAnnotationReviewName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationReviewName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_review_name", nil)
+}
+
+// CatalogTextAnnotationReviewPurpose returns a localized message.
+func CatalogTextAnnotationReviewPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationReviewPurpose()
+}
+
+// CatalogTextAnnotationReviewPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationReviewPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_review_purpose", nil)
+}
+
+// CatalogTextAnnotationRichName returns a localized message.
+func CatalogTextAnnotationRichName() string { return In(i18n.Locale()).CatalogTextAnnotationRichName() }
+
+// CatalogTextAnnotationRichName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationRichName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_rich_name", nil)
+}
+
+// CatalogTextAnnotationRichPurpose returns a localized message.
+func CatalogTextAnnotationRichPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationRichPurpose()
+}
+
+// CatalogTextAnnotationRichPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationRichPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_rich_purpose", nil)
+}
+
+// CatalogTextAnnotationOverlapName returns a localized message.
+func CatalogTextAnnotationOverlapName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationOverlapName()
+}
+
+// CatalogTextAnnotationOverlapName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationOverlapName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_overlap_name", nil)
+}
+
+// CatalogTextAnnotationOverlapPurpose returns a localized message.
+func CatalogTextAnnotationOverlapPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationOverlapPurpose()
+}
+
+// CatalogTextAnnotationOverlapPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationOverlapPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_overlap_purpose", nil)
+}
+
+// CatalogTextAnnotationVersionName returns a localized message.
+func CatalogTextAnnotationVersionName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationVersionName()
+}
+
+// CatalogTextAnnotationVersionName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationVersionName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_version_name", nil)
+}
+
+// CatalogTextAnnotationVersionPurpose returns a localized message.
+func CatalogTextAnnotationVersionPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationVersionPurpose()
+}
+
+// CatalogTextAnnotationVersionPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationVersionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_version_purpose", nil)
+}

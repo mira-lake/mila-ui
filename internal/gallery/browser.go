@@ -1207,6 +1207,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.FileCode()
 	case "差异对比", "正文差异", "AI 行内编辑":
 		return icons.FileDiff()
+	case "文本批注":
+		return icons.MessageSquare()
 	case "代码编辑器":
 		return icons.Code()
 	case "终端":

@@ -57,6 +57,7 @@ type State struct {
 	DiffViewers             diffViewerFamily
 	TextDiffs               textDiffFamily
 	InlineEdits             inlineEditFamily
+	Annotations             annotationFamily
 	MarkdownReaders         markdownReaderFamily
 	Heatmaps                heatmapFamily
 	Terrains                terrainFamily

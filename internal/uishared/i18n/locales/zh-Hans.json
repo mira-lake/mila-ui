@@ -605,5 +605,19 @@
   "inlineEditGrammarPrompt": "纠正这段文字的错别字与语法，保留原意。",
   "inlineEditFormal": "更正式",
   "inlineEditFormalPrompt": "用更正式、清晰的语气改写这段文字。",
-  "inlineEditFailure": "改写失败，请再试一次。"
+  "inlineEditFailure": "改写失败，请再试一次。",
+  "annotationNumber": "批注 {number}",
+  "annotationChanged": "正文版本已变化；原批注仍保留，请回到原版本查看或明确开始新批注。",
+  "annotationAdd": "添加批注",
+  "annotationComment": "批注意见",
+  "annotationPlaceholder": "写下修改建议、问题，或希望保留的内容…",
+  "annotationCancel": "取消",
+  "annotationReview": "批注意见",
+  "annotationEmpty": "选中正文后添加批注，也可以只写整体意见。",
+  "annotationRemove": "移除批注",
+  "annotationOverall": "整体意见",
+  "annotationOverallPlaceholder": "补充对整份内容的意见…",
+  "annotationSubmit": "提交意见",
+  "annotationOpenNote": "查看批注 {number}",
+  "annotationLocateSource": "定位批注 {number} 的原文"
 }

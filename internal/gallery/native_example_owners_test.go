@@ -12,6 +12,7 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 	ids = append(ids, markdownReaderIDs...)
 	ids = append(ids, textDiffIDs...)
 	ids = append(ids, inlineEditIDs...)
+	ids = append(ids, annotationIDs...)
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			s := New()
@@ -39,6 +40,9 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 				}
 				if i := inlineEditIndex(id); i >= 0 && s.InlineEdits.Forms[i] == s.InlineEdits.Modules[i] {
 					t.Fatal("inline edit owners are shared")
+				}
+				if i := annotationIndex(id); i >= 0 && s.Annotations.Forms[i] == s.Annotations.Modules[i] {
+					t.Fatal("annotation owners are shared")
 				}
 				if i := textDiffIndex(id); i >= 0 && s.TextDiffs.Forms[i] == s.TextDiffs.Modules[i] {
 					t.Fatal("text diff owners are shared")

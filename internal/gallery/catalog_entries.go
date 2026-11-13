@@ -326,4 +326,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("AIInlineEdit-04", "Review AI Inline Edit", inlineEditCatalogEntry(3)),
 	catalogIdentity("AIInlineEdit-05", "AI Inline Edit Failure Recovery", inlineEditCatalogEntry(4)),
 	catalogIdentity("AIInlineEdit-06", "AI Inline Edit Deletion", inlineEditCatalogEntry(5)),
+	catalogIdentity("TextAnnotation-01", "Selection Text Annotation", annotationCatalogEntry(0)),
+	catalogIdentity("TextAnnotation-02", "Embedded Text Annotation", annotationCatalogEntry(1)),
+	catalogIdentity("TextAnnotation-03", "Collected Text Annotations", annotationCatalogEntry(2)),
+	catalogIdentity("TextAnnotation-04", "Rich Text Annotations", annotationCatalogEntry(3)),
+	catalogIdentity("TextAnnotation-05", "Overlapping Text Annotations", annotationCatalogEntry(4)),
+	catalogIdentity("TextAnnotation-06", "Version-bound Text Annotations", annotationCatalogEntry(5)),
 }

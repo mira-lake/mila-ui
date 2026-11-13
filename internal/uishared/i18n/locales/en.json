@@ -431,5 +431,19 @@
   "inlineEditGrammarPrompt": "Correct spelling and grammar while preserving the meaning.",
   "inlineEditFormal": "More formal",
   "inlineEditFormalPrompt": "Rewrite this text in a more formal, clear tone.",
-  "inlineEditFailure": "The rewrite failed. Try again."
+  "inlineEditFailure": "The rewrite failed. Try again.",
+  "annotationNumber": "Annotation {number}",
+  "annotationChanged": "The document changed. Notes still belong to their original version.",
+  "annotationAdd": "Add annotation",
+  "annotationComment": "Annotation comment",
+  "annotationPlaceholder": "Suggest a change, ask a question, or say what to keep…",
+  "annotationCancel": "Cancel",
+  "annotationReview": "Annotations",
+  "annotationEmpty": "Select document text to add a note, or leave overall feedback.",
+  "annotationRemove": "Remove annotation",
+  "annotationOverall": "Overall feedback",
+  "annotationOverallPlaceholder": "Add feedback about the whole document…",
+  "annotationSubmit": "Submit feedback",
+  "annotationOpenNote": "Open annotation {number}",
+  "annotationLocateSource": "Locate source for annotation {number}"
 }

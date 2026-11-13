@@ -88,6 +88,7 @@ var navigationMessageKeys = map[string]string{
 	"差异对比":         "navDiffViewer",
 	"正文差异":         "navTextDiff",
 	"AI 行内编辑":      "navInlineEdit",
+	"文本批注":         "navTextAnnotation",
 	"代码编辑器":        "navCodeEditor",
 	"终端":           "navTerminal",
 	"日历":           "navCalendar",

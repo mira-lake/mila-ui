@@ -75,6 +75,7 @@ var navigationEnglishNames = map[string]string{
 	"差异对比":         "Diff Viewer",
 	"正文差异":         "Text Diff",
 	"AI 行内编辑":      "AI Inline Edit",
+	"文本批注":         "Text Annotation",
 	"代码编辑器":        "Code Editor",
 	"终端":           "Terminal",
 	"日历":           "Calendar",

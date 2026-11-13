@@ -250,6 +250,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderInlineEdit(c, s.InlineEdits.owner(index, true, false, c.Locale()), true)
 		return
 	}
+	if index := annotationIndex(e.ID); index >= 0 {
+		renderAnnotation(c, s.Annotations.owner(index, true, false, c.Locale()), true)
+		return
+	}
 	if index := textDiffIndex(e.ID); index >= 0 {
 		renderTextDiff(c, s.TextDiffs.owner(index, true, false, c.Locale()), true)
 		return
