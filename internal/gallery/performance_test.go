@@ -55,3 +55,36 @@ func BenchmarkGalleryModel(b *testing.B) {
 		s.Close()
 	}
 }
+
+func BenchmarkBrowserCatalogColdFirstFrame(b *testing.B) {
+	b.ReportAllocs()
+	for range b.N {
+		b.StopTimer()
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components")
+		b.StartTimer()
+		ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		b.StopTimer()
+		s.Close()
+	}
+}
+
+func BenchmarkBrowserCatalogScrollStep(b *testing.B) {
+	s := New()
+	b.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	for y := float32(0); y <= 40000; y += 600 {
+		s.Browser.CatalogScroll.Y = y
+		tt.Frame()
+	}
+	tt.Advance(time.Second)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		s.Browser.CatalogScroll.Y = float32((i * 240) % 36000)
+		tt.Frame()
+	}
+}

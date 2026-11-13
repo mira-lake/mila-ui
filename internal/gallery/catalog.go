@@ -161,16 +161,42 @@ func SearchCatalog(query, category string) []CatalogEntry {
 
 // Registration and embedded translations are immutable for the process. Keep
 // one bounded derived index, not per-query results or retained UI/model state.
+type catalogSubsection struct {
+	key, module string
+	entries     []CatalogEntry
+}
+
+func buildGroupSubsections(group string, entries []CatalogEntry) []catalogSubsection {
+	if group == pendingGroup {
+		return []catalogSubsection{{key: pendingGroup, entries: entries}}
+	}
+	modules := navigationModules[group]
+	out := make([]catalogSubsection, 0, len(modules))
+	for _, module := range modules {
+		var sub []CatalogEntry
+		for _, e := range entries {
+			if e.NavigationModule == module {
+				sub = append(sub, e)
+			}
+		}
+		if len(sub) > 0 {
+			out = append(out, catalogSubsection{key: browserModuleKey(group, module), module: module, entries: sub})
+		}
+	}
+	return out
+}
+
 var catalogSearch struct {
-	once        sync.Once
-	numeric     []CatalogEntry
-	byPage      map[int]CatalogEntry
-	navigation  []CatalogEntry
-	byGroup     map[string][]CatalogEntry
-	byModule    map[string][]CatalogEntry
-	moduleSlugs map[string]string
-	slugModules map[string]string
-	text        map[string]string
+	once               sync.Once
+	numeric            []CatalogEntry
+	byPage             map[int]CatalogEntry
+	navigation         []CatalogEntry
+	byGroup            map[string][]CatalogEntry
+	byGroupSubsections map[string][]catalogSubsection
+	byModule           map[string][]CatalogEntry
+	moduleSlugs        map[string]string
+	slugModules        map[string]string
+	text               map[string]string
 }
 
 func slugifyModuleName(name string) string {
@@ -232,6 +258,12 @@ func prepareCatalogSearch() {
 				catalogSearch.byModule[modKey] = append(catalogSearch.byModule[modKey], e)
 			}
 		}
+		catalogSearch.byGroupSubsections = make(map[string][]catalogSubsection, len(browserGroups))
+		for _, group := range browserGroups {
+			if entries := catalogSearch.byGroup[group]; len(entries) > 0 {
+				catalogSearch.byGroupSubsections[group] = buildGroupSubsections(group, entries)
+			}
+		}
 		catalogSearch.text = make(map[string]string, len(catalogSearch.numeric))
 		for _, e := range catalogSearch.numeric {
 			english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose") + " " + e.EnglishName + " " + e.Code + " " + e.ID + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]
@@ -269,6 +301,43 @@ func browserCatalogGroupEntries(query, category string) (int, func(string) []Cat
 	}
 	return len(matches), func(group string) []CatalogEntry {
 		return grouped[group]
+	}
+}
+
+func browserCatalogGroupSubsections(query, category string) (int, func(string) ([]CatalogEntry, []catalogSubsection)) {
+	prepareCatalogSearch()
+	if category == "全部组件" || category == "全部分类" {
+		category = ""
+	}
+	if strings.TrimSpace(query) == "" {
+		if category == "" {
+			return len(catalogSearch.navigation), func(group string) ([]CatalogEntry, []catalogSubsection) {
+				return catalogSearch.byGroup[group], catalogSearch.byGroupSubsections[group]
+			}
+		}
+		if slices.Contains(browserGroups, category) {
+			entries := catalogSearch.byGroup[category]
+			subsections := catalogSearch.byGroupSubsections[category]
+			return len(entries), func(group string) ([]CatalogEntry, []catalogSubsection) {
+				if group == category {
+					return entries, subsections
+				}
+				return nil, nil
+			}
+		}
+	}
+	matches := browserMatches(query, category)
+	grouped := make(map[string][]CatalogEntry, len(browserGroups))
+	for _, e := range matches {
+		g := navigationGroup(e)
+		grouped[g] = append(grouped[g], e)
+	}
+	subgrouped := make(map[string][]catalogSubsection, len(grouped))
+	for group, entries := range grouped {
+		subgrouped[group] = buildGroupSubsections(group, entries)
+	}
+	return len(matches), func(group string) ([]CatalogEntry, []catalogSubsection) {
+		return grouped[group], subgrouped[group]
 	}
 }
 

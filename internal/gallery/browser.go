@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,6 +44,36 @@ type browserState struct {
 	ModuleStageOnly                                         bool
 	navNodes                                                []sidebar.SidebarNode
 	navLocale, navQuery                                     string
+	VisitedCatalogCards                                     map[int]bool
+	InteractedCatalogCards                                  map[int]bool
+	CatalogCardHandles                                      map[int]*ui.Handle
+	CatalogRowHeights                                       map[catalogRowKey]float32
+	CatalogMountedRows                                      []catalogMountedRow
+	CatalogLayoutColumns                                    int
+	CatalogLayoutWidth                                      int
+	CatalogLayoutLocale                                     string
+	CatalogTitleOverflow                                    map[catalogTitleKey]bool
+	CatalogFilterReady                                      bool
+	CatalogFilterQuery, CatalogFilterCategory               string
+	CatalogFilterTotal                                      int
+	CatalogFilterEntries                                    map[string][]CatalogEntry
+	CatalogFilterSubsections                                map[string][]catalogSubsection
+}
+
+type catalogRowKey struct {
+	subKey string
+	row    int
+}
+
+type catalogMountedRow struct {
+	key     catalogRowKey
+	entries []CatalogEntry
+}
+
+type catalogTitleKey struct {
+	page   int
+	width  int
+	locale string
 }
 
 var browserModuleKeys = func() map[[2]string]string {
@@ -284,11 +315,14 @@ func (s *State) browserView(c *ui.Context) {
 	b.CatalogBuilt = b.CatalogBuilt || s.Mode == "catalog"
 	b.DetailBuilt = b.DetailBuilt || s.Mode == ""
 	hasContents := s.Mode == "" || s.Mode == "module"
-	var sections []documentSection
+	var docSections, sections []documentSection
+	if s.Mode == "" || b.DetailBuilt {
+		docSections = s.documentSections()
+	}
 	if s.Mode == "module" {
 		sections = s.moduleSections(b.Module)
 	} else {
-		sections = s.documentSections()
+		sections = docSections
 	}
 	if s.Category == "全部分类" {
 		s.Category = ""
@@ -381,7 +415,7 @@ func (s *State) browserView(c *ui.Context) {
 				}
 				catalogScroll.Children(func() {
 					if b.CatalogBuilt {
-						s.browserCatalog(c, available-48)
+						s.browserCatalog(c, available-48, max(float32(0), h-toolbarHeight))
 					}
 				})
 				c.Key("browser-detail")
@@ -425,11 +459,7 @@ func (s *State) browserView(c *ui.Context) {
 							action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.ButtonStyle{Size: button.Small}, func() { b.InfoOpen = true })
 						}
 					})
-					if s.Mode == "" {
-						s.browserDocument(c, available, sections)
-					} else {
-						s.browserDocument(c, available, s.documentSections())
-					}
+					s.browserDocument(c, available, docSections)
 				})
 				if s.Mode == "module" {
 					c.Key("browser-module")
@@ -651,45 +681,174 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}).Background(browserNavigationColor(s.Dark))
 }
 
-type catalogSubsection struct {
-	key, module string
-	entries     []CatalogEntry
+var catalogRowSpacerKeys = func() [64]string {
+	var keys [64]string
+	for i := range keys {
+		keys[i] = "row-spacer-" + strconv.Itoa(i)
+	}
+	return keys
+}()
+
+func catalogRowSpacerKey(row int) string {
+	if row >= 0 && row < len(catalogRowSpacerKeys) {
+		return catalogRowSpacerKeys[row]
+	}
+	return "row-spacer-" + strconv.Itoa(row)
 }
 
-func browserGroupSubsections(group string, entries []CatalogEntry) []catalogSubsection {
-	if group == pendingGroup {
-		return []catalogSubsection{{key: pendingGroup, entries: entries}}
+func (b *browserState) cardHandle(page int) *ui.Handle {
+	if b.CatalogCardHandles == nil {
+		b.CatalogCardHandles = make(map[int]*ui.Handle, 64)
 	}
-	modules := navigationModules[group]
-	out := make([]catalogSubsection, 0, len(modules))
-	for _, module := range modules {
-		var sub []CatalogEntry
-		for _, e := range entries {
-			if e.NavigationModule == module {
-				sub = append(sub, e)
+	h := b.CatalogCardHandles[page]
+	if h == nil {
+		h = &ui.Handle{}
+		b.CatalogCardHandles[page] = h
+	}
+	return h
+}
+
+func (b *browserState) estimatedRowHeight(subKey string, row int, rowEntries []CatalogEntry) float32 {
+	if h, ok := b.CatalogRowHeights[catalogRowKey{subKey: subKey, row: row}]; ok && h > 0 {
+		return h
+	}
+	h := float32(296)
+	for _, e := range rowEntries {
+		if !e.LivePreview {
+			h = 318
+			break
+		}
+	}
+	return h
+}
+
+func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, cardWidth float32) bool {
+	b := &s.Browser
+	if b.CatalogTitleOverflow == nil {
+		b.CatalogTitleOverflow = make(map[catalogTitleKey]bool, 128)
+	}
+	key := catalogTitleKey{page: page, width: int(cardWidth), locale: c.Locale()}
+	if overflow, ok := b.CatalogTitleOverflow[key]; ok {
+		return overflow
+	}
+	textWidth, _ := c.MeasureText(0, ui.Span{Text: name, Font: c.Theme().Font, Size: 14, Weight: 600})
+	overflow := textWidth > cardWidth-32
+	b.CatalogTitleOverflow[key] = overflow
+	return overflow
+}
+
+func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth float32) {
+	b := &s.Browser
+	if b.VisitedCatalogCards == nil {
+		b.VisitedCatalogCards = make(map[int]bool, 64)
+	}
+	b.VisitedCatalogCards[e.Index] = true
+	hdl := b.cardHandle(e.Index)
+	c.Key(e.Index)
+	ui.Column(c).Bind(hdl).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.45)).Background(c.Theme().Surface).Clip().Children(func() {
+		c.Key("preview")
+		ui.Column(c).FillWidth().Height(176).Clip().BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Background(uitheme.Colors(s.Dark).Inset).Padding(16).Center().Children(func() { s.browserPreview(c, e) })
+		ui.Column(c).FillWidth().Padding(12, 14, 14, 14).Gap(6).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
+				ui.Box(c).Grow(1)
+				label := galleryText(c.Locale(), "shellTry")
+				if !e.LivePreview {
+					label = galleryText(c.Locale(), "shellOpen")
+				}
+				c.Key("example")
+				button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FontSize(12).TextColor(c.Theme().TextMuted).Height(22).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
+			})
+			c.Key("open")
+			name := displayName(c.Locale(), e)
+			title := button.StyleButton(c, ui.Button(c, name), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
+			if s.catalogTitleOverflows(c, e.Index, name, cardWidth) {
+				title.Tooltip(name)
+			}
+			ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).MinHeight(34)
+			if !e.LivePreview {
+				ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
+		})
+	})
+	if hdl.FocusWithin(c) {
+		if b.InteractedCatalogCards == nil {
+			b.InteractedCatalogCards = make(map[int]bool, 16)
+		}
+		b.InteractedCatalogCards[e.Index] = true
+	}
+}
+
+func (s *State) cachedCatalogGroupSubsections() (int, func(string) ([]CatalogEntry, []catalogSubsection)) {
+	category := s.Category
+	if category == "全部组件" || category == "全部分类" {
+		category = ""
+	}
+	if strings.TrimSpace(s.Query) == "" && (category == "" || slices.Contains(browserGroups, category)) {
+		return browserCatalogGroupSubsections("", category)
+	}
+	b := &s.Browser
+	if !b.CatalogFilterReady || b.CatalogFilterQuery != s.Query || b.CatalogFilterCategory != category {
+		total, fn := browserCatalogGroupSubsections(s.Query, category)
+		entriesMap := make(map[string][]CatalogEntry, len(browserGroups))
+		subsMap := make(map[string][]catalogSubsection, len(browserGroups))
+		for _, group := range browserGroups {
+			entries, subs := fn(group)
+			if len(entries) > 0 {
+				entriesMap[group] = entries
+				subsMap[group] = subs
 			}
 		}
-		if len(sub) > 0 {
-			out = append(out, catalogSubsection{key: browserModuleKey(group, module), module: module, entries: sub})
-		}
+		b.CatalogFilterReady = true
+		b.CatalogFilterQuery = s.Query
+		b.CatalogFilterCategory = category
+		b.CatalogFilterTotal = total
+		b.CatalogFilterEntries = entriesMap
+		b.CatalogFilterSubsections = subsMap
 	}
-	return out
+	return b.CatalogFilterTotal, func(group string) ([]CatalogEntry, []catalogSubsection) {
+		return b.CatalogFilterEntries[group], b.CatalogFilterSubsections[group]
+	}
 }
 
-func (s *State) browserCatalog(c *ui.Context, width float32) {
-	total, groupEntries := browserCatalogGroupEntries(s.Query, s.Category)
+func (s *State) renderHiddenCatalogPreview(c *ui.Context, e CatalogEntry) {
+	c.Key(e.Index)
+	ui.Column(c).Hidden(true).Children(func() {
+		c.Key("preview")
+		ui.Column(c).Children(func() { s.browserPreview(c, e) })
+	})
+}
+
+func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
+	b := &s.Browser
 	if s.Mode != "catalog" {
-		if total == 0 {
+		if len(b.VisitedCatalogCards) == 0 {
 			return
 		}
+		_, groupSubsections := browserCatalogGroupSubsections("", "")
 		for _, group := range browserGroups {
-			entries := groupEntries(group)
-			if len(entries) == 0 {
+			_, subsections := groupSubsections(group)
+			if len(subsections) == 0 {
+				continue
+			}
+			groupHasRetained := false
+			for _, sub := range subsections {
+				for _, e := range sub.entries {
+					if s.retainsHiddenCatalogPreview(e) {
+						groupHasRetained = true
+						break
+					}
+				}
+				if groupHasRetained {
+					break
+				}
+			}
+			if !groupHasRetained {
 				continue
 			}
 			c.Key(group)
 			ui.Column(c).Children(func() {
-				for _, sub := range browserGroupSubsections(group, entries) {
+				for _, sub := range subsections {
 					hasRetained := false
 					for _, e := range sub.entries {
 						if s.retainsHiddenCatalogPreview(e) {
@@ -708,11 +867,7 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 								if !s.retainsHiddenCatalogPreview(e) {
 									continue
 								}
-								c.Key(e.Index)
-								ui.Column(c).Children(func() {
-									c.Key("preview")
-									ui.Column(c).Children(func() { s.browserPreview(c, e) })
-								})
+								s.renderHiddenCatalogPreview(c, e)
 							}
 						})
 					})
@@ -721,6 +876,7 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 		}
 		return
 	}
+	total, groupSubsections := s.cachedCatalogGroupSubsections()
 	title := navigationText(c.Locale(), s.Category)
 	if title == "" {
 		title = galleryText(c.Locale(), "shellComponents")
@@ -729,7 +885,8 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 		ui.Text(c, title).FontSize(28).FontWeight(600)
 		ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)
 	})
-	if s.Query != "" || s.Category != "" {
+	hasFilterBar := s.Query != "" || s.Category != ""
+	if hasFilterBar {
 		ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 			if s.Query != "" {
 				ui.Text(c, galleryText(c.Locale(), "searchQuery", map[string]any{"query": s.Query})).FontSize(14).TextColor(uitheme.Colors(s.Dark).Secondary)
@@ -744,20 +901,149 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 	}
 	columns := max(1, int((width+16)/316))
 	cardWidth := (width - float32(columns-1)*16) / float32(columns)
+	locale := c.Locale()
+	widthBucket := int(width)
+	layoutChanged := b.CatalogRowHeights == nil || b.CatalogLayoutColumns != columns || b.CatalogLayoutWidth != widthBucket || b.CatalogLayoutLocale != locale
+	if layoutChanged {
+		b.CatalogRowHeights = make(map[catalogRowKey]float32, 180)
+		b.CatalogLayoutColumns = columns
+		b.CatalogLayoutWidth = widthBucket
+		b.CatalogLayoutLocale = locale
+	} else {
+		for _, mounted := range b.CatalogMountedRows {
+			maxH := float32(0)
+			for _, e := range mounted.entries {
+				if hdl := b.CatalogCardHandles[e.Index]; hdl != nil {
+					if h := hdl.Bounds(c).H; h > maxH {
+						maxH = h
+					}
+				}
+			}
+			if maxH > 0 {
+				b.CatalogRowHeights[mounted.key] = maxH
+			}
+		}
+	}
+	b.CatalogMountedRows = b.CatalogMountedRows[:0]
+
+	baseCursorY := float32(24 + 36 + 24)
+	if hasFilterBar {
+		baseCursorY += 52
+	}
+	estCursorY := baseCursorY
+	firstGroup := true
 	for _, group := range browserGroups {
-		entries := groupEntries(group)
+		entries, subsections := groupSubsections(group)
 		if len(entries) == 0 {
 			continue
 		}
+		if !firstGroup {
+			estCursorY += 24
+		}
+		firstGroup = false
+		estCursorY += 44
+		for si, sub := range subsections {
+			if si > 0 {
+				estCursorY += 20
+			}
+			if sub.module != "" {
+				estCursorY += 40
+			}
+			numRows := (len(sub.entries) + columns - 1) / columns
+			for r := 0; r < numRows; r++ {
+				if r > 0 {
+					estCursorY += 16
+				}
+				rowEntries := sub.entries[r*columns : min((r+1)*columns, len(sub.entries))]
+				estCursorY += b.estimatedRowHeight(sub.key, r, rowEntries)
+			}
+		}
+	}
+	estTotalH := estCursorY + 24
+	viewportH := b.CatalogScroll.Bounds(c).H
+	if viewportH <= 0 {
+		viewportH = max(float32(360), fallbackHeight)
+	}
+	maxScroll := max(float32(0), estTotalH-viewportH)
+	effectiveY := b.CatalogScroll.Y
+	if effectiveY < 0 {
+		effectiveY = 0
+	} else if effectiveY > maxScroll {
+		effectiveY = maxScroll
+	}
+	const overscan = float32(480)
+	winTop := effectiveY - overscan
+	winBottom := effectiveY + viewportH + overscan
+
+	cursorY := baseCursorY
+	firstGroup = true
+	for _, group := range browserGroups {
+		entries, subsections := groupSubsections(group)
+		if len(entries) == 0 {
+			continue
+		}
+		if !firstGroup {
+			cursorY += 24
+		}
+		firstGroup = false
+		groupBodyStartY := cursorY + 44
 		c.Key(group)
 		ui.Column(c).FillWidth().Gap(20).Children(func() {
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, navigationText(c.Locale(), group)).FontSize(18).FontWeight(600)
 				ui.Text(c, strconv.Itoa(len(entries))).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
-			for _, sub := range browserGroupSubsections(group, entries) {
+			subY := groupBodyStartY
+			for si, sub := range subsections {
+				if si > 0 {
+					subY += 20
+				}
 				modKey := sub.key
+				cardsStartY := subY
+				if sub.module != "" {
+					cardsStartY += 40
+				}
+				numRows := (len(sub.entries) + columns - 1) / columns
+				subCardsHeight := float32(0)
+				for r := 0; r < numRows; r++ {
+					if r > 0 {
+						subCardsHeight += 16
+					}
+					rowEntries := sub.entries[r*columns : min((r+1)*columns, len(sub.entries))]
+					subCardsHeight += b.estimatedRowHeight(modKey, r, rowEntries)
+				}
+				cardsEndY := cardsStartY + subCardsHeight
+				subVisible := cardsEndY >= winTop && subY <= winBottom
+
 				c.Key(modKey)
+				if !subVisible {
+					subTotalHeight := cardsEndY - subY
+					hasRetained := false
+					if len(b.VisitedCatalogCards) > 0 {
+						for _, e := range sub.entries {
+							if s.retainsHiddenCatalogPreview(e) {
+								hasRetained = true
+								break
+							}
+						}
+					}
+					if !hasRetained {
+						ui.Box(c).Size(width, subTotalHeight)
+					} else {
+						ui.Column(c).Size(width, subTotalHeight).Children(func() {
+							c.Key("cards")
+							ui.Row(c).Hidden(true).Children(func() {
+								for _, e := range sub.entries {
+									if s.retainsHiddenCatalogPreview(e) {
+										s.renderHiddenCatalogPreview(c, e)
+									}
+								}
+							})
+						})
+					}
+					subY = cardsEndY
+					continue
+				}
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					if sub.module != "" {
 						totalInMod := len(browserModuleEntries(modKey))
@@ -773,40 +1059,58 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 					}
 					c.Key("cards")
 					ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
-						for _, e := range sub.entries {
-							c.Key(e.Index)
-							ui.Column(c).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.45)).Background(c.Theme().Surface).Clip().Children(func() {
-								c.Key("preview")
-								ui.Column(c).FillWidth().Height(176).Clip().BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Background(uitheme.Colors(s.Dark).Inset).Padding(16).Center().Children(func() { s.browserPreview(c, e) })
-								ui.Column(c).FillWidth().Padding(12, 14, 14, 14).Gap(6).Children(func() {
-									ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-										ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
-										ui.Box(c).Grow(1)
-										label := galleryText(c.Locale(), "shellTry")
-										if !e.LivePreview {
-											label = galleryText(c.Locale(), "shellOpen")
-										}
-										c.Key("example")
-										button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FontSize(12).TextColor(c.Theme().TextMuted).Height(22).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
-									})
-									c.Key("open")
-									name := displayName(c.Locale(), e)
-									title := button.StyleButton(c, ui.Button(c, name), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
-									textWidth, _ := c.MeasureText(0, ui.Span{Text: name, Font: c.Theme().Font, Size: 14, Weight: 600})
-									if textWidth > cardWidth-32 {
-										title.Tooltip(name)
-									}
-									ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).MinHeight(34)
-									if !e.LivePreview {
-										ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)
-									}
+
+						rowTop := cardsStartY
+						for r := 0; r < numRows; r++ {
+							if r > 0 {
+								rowTop += 16
+							}
+							rowEntries := sub.entries[r*columns : min((r+1)*columns, len(sub.entries))]
+							rowH := b.estimatedRowHeight(modKey, r, rowEntries)
+							rowBottom := rowTop + rowH
+							if rowBottom >= winTop && rowTop <= winBottom {
+								b.CatalogMountedRows = append(b.CatalogMountedRows, catalogMountedRow{
+									key:     catalogRowKey{subKey: modKey, row: r},
+									entries: rowEntries,
 								})
-							})
+								for _, e := range rowEntries {
+									s.renderCatalogCard(c, e, cardWidth)
+								}
+							} else {
+								c.Key(catalogRowSpacerKey(r))
+								ui.Box(c).Size(width, rowH)
+								if len(b.VisitedCatalogCards) > 0 {
+									for _, e := range rowEntries {
+										if s.retainsHiddenCatalogPreview(e) {
+											s.renderHiddenCatalogPreview(c, e)
+										}
+									}
+								}
+							}
+							rowTop = rowBottom
 						}
 					})
 				})
+				subY = cardsEndY
 			}
 		})
+		cursorY = groupBodyStartY
+		for si, sub := range subsections {
+			if si > 0 {
+				cursorY += 20
+			}
+			if sub.module != "" {
+				cursorY += 40
+			}
+			numRows := (len(sub.entries) + columns - 1) / columns
+			for r := 0; r < numRows; r++ {
+				if r > 0 {
+					cursorY += 16
+				}
+				rowEntries := sub.entries[r*columns : min((r+1)*columns, len(sub.entries))]
+				cursorY += b.estimatedRowHeight(sub.key, r, rowEntries)
+			}
+		}
 	}
 }
 

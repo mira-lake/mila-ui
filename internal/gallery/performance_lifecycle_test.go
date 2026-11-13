@@ -230,3 +230,58 @@ func TestPlatformHistoryDoesNotRetainDuplicateJournal(t *testing.T) {
 		t.Fatal("forward did not use platform history")
 	}
 }
+
+func TestCatalogViewportWindowingAndOffscreenUndoRetention(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	// Opening #components at top of scroll must not materialize offscreen heavy previews.
+	if s.FileTrees.Previews[7] != nil || s.DiffViewers.Previews[0] != nil || s.CodeEditors.Previews[0] != nil || s.MarkdownReaders.Previews[0] != nil {
+		t.Fatal("initial catalog viewport eagerly initialized offscreen heavy component fixtures")
+	}
+	if len(s.Browser.Images) > 12 {
+		t.Fatalf("initial catalog viewport eagerly decoded %d static thumbnails", len(s.Browser.Images))
+	}
+
+	// Scroll down in unfiltered #components until input-text card is mounted in viewport.
+	var inputScrollY float32 = -1
+	for y := float32(0); y <= s.Browser.CatalogScroll.MaxY; y += 360 {
+		s.Browser.CatalogScroll.Y = y
+		tt.Frame()
+		if info, ok := tt.AccessByRole(ui.RoleTextField, "项目名称"); ok && info.Bounds.Y >= 80 && info.Bounds.Y+info.Bounds.H <= 860 {
+			inputScrollY = y
+			break
+		}
+	}
+	if inputScrollY < 0 {
+		t.Fatal("scrolling unfiltered catalog never revealed input-text preview")
+	}
+	mustClick(t, tt, "项目名称")
+	tt.Type("windowed undo draft")
+	card := inputExampleState(&s.InputFamily.Previews, "input-text")
+	if card.Value != "windowed undo draft" {
+		t.Fatalf("unexpected draft value: %q", card.Value)
+	}
+
+	// Scroll to bottom (card is now >30,000px offscreen) and visit a detail page (catalog hidden).
+	s.Browser.CatalogScroll.Y = s.Browser.CatalogScroll.MaxY
+	tt.Frame()
+	if s.Browser.CatalogScroll.Y < 20000 {
+		t.Fatalf("catalog bottom scroll unexpectedly small: %v", s.Browser.CatalogScroll.Y)
+	}
+	s.RestoreBrowserLocation("#components/button")
+	tt.Frame()
+
+	// Return to unfiltered #components, restore scroll to the input card, and verify native Ctrl+Z undo survived.
+	s.RestoreBrowserLocation("#components")
+	s.Browser.CatalogScroll.Y = inputScrollY
+	tt.Frame()
+	mustClick(t, tt, "项目名称")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if card.Value != "" {
+		t.Fatalf("offscreen/hidden catalog transition lost native editor undo: got %q", card.Value)
+	}
+}

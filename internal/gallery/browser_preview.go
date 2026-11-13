@@ -17,12 +17,19 @@ var browserPreviewFiles embed.FS
 
 func liveBrowserPreview(page int) bool { return catalogEntry(page).LivePreview }
 
-// retainsHiddenCatalogPreview reports whether a directory card mounts native
-// widget state (editors, local scrollbars or open searchable popups) that must
-// stay in the hidden tree across detail visits. Model-bound controls already
-// persist on State.
+// retainsHiddenCatalogPreview reports whether a visited directory card mounts
+// native widget state (editors, local scrollbars, pinned inspection focus or
+// open searchable popups) that must stay in the hidden tree across offscreen
+// scrolling or detail visits. Unvisited offscreen cards and model-bound
+// read-only previews do not mount here.
 func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
-	if !e.LivePreview {
+	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Index] {
+		return false
+	}
+	if e.ID == "navigation-scroll" || e.ID == "tabs-scrollable" {
+		return true
+	}
+	if !s.Browser.InteractedCatalogCards[e.Index] {
 		return false
 	}
 	if e.Index == 2 || e.ID == "slider-input" {
@@ -31,22 +38,20 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
 		return true
 	}
-	if index := markdownReaderIndex(e.ID); index >= 0 {
-		return s.MarkdownReaders.Previews[index] != nil
-	}
-	if index := diffViewerIndex(e.ID); index >= 0 {
-		return s.DiffViewers.Previews[index] != nil
-	}
 	if index := codeEditorIndex(e.ID); index >= 0 {
 		return s.CodeEditors.Previews[index] != nil
 	}
-	if index := codeBlockIndex(e.ID); index >= 0 {
-		return s.CodeBlocks.Previews[index] != nil
-	}
 	if index := fileTreeIndex(e.ID); index >= 0 {
-		return s.FileTrees.Previews[index] != nil
+		d := s.FileTrees.Previews[index]
+		if d == nil {
+			return false
+		}
+		if index == 7 {
+			return d.Tree.Query != ""
+		}
+		return true
 	}
-	if e.ID == sessionStatusID || e.ID == contextPercentID || contextWindowIndex(e.ID) >= 0 || expandableCardIndex(e.ID) >= 0 || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 || workingIndex(e.ID) >= 0 {
+	if e.ID == contextPercentID || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 {
 		return true
 	}
 	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" {

@@ -30,4 +30,13 @@ func (s *State) Close() {
 	s.Browser.Images = nil
 	s.Browser.History = nil
 	s.Browser.navNodes = nil
+	s.Browser.VisitedCatalogCards = nil
+	s.Browser.InteractedCatalogCards = nil
+	s.Browser.CatalogCardHandles = nil
+	s.Browser.CatalogRowHeights = nil
+	s.Browser.CatalogMountedRows = nil
+	s.Browser.CatalogTitleOverflow = nil
+	s.Browser.CatalogFilterReady = false
+	s.Browser.CatalogFilterEntries = nil
+	s.Browser.CatalogFilterSubsections = nil
 }
