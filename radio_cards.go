@@ -2,6 +2,7 @@ package mila
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -34,6 +35,7 @@ type RadioCardsOptions struct {
 	Layout       RadioCardsLayout
 	MinCardWidth float32
 	Disabled     bool
+	ReduceMotion bool
 	Preview      func(c *ui.Context, id string)
 	OnChange     func(id string)
 }
@@ -47,7 +49,11 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 	if minWidth <= 0 {
 		minWidth = 160
 	}
-	group := ui.RadioGroup(c, func() {
+	group := ui.RadioGroup(c, func() {}).Label(o.Label).FillWidth().MinWidth(0).
+		Gap(SpaceControl).Disabled(o.Disabled).DimDisabled(false)
+	owner := ui.Local(group, "mila-radio-card-motion", func() radioCardMotionOwner { return radioCardMotionOwner{} })
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	group.Children(func() {
 		for _, option := range options {
 			c.Key(option.ID)
 			card := ui.RadioBase(c, selected, T(option.ID)).
@@ -62,7 +68,7 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 			}
 			chosen := string(*selected) == option.ID
 			if chosen {
-				card.Border(1, c.Theme().Accent).Background(c.Theme().Accent.Alpha(.07))
+				card.Border(1, ui.Transparent).Background(c.Theme().Accent.Alpha(.07)).ZIndex(1)
 			} else if !card.IsDisabled() && card.Hovered() {
 				card.Background(c.Theme().SurfaceHover)
 			}
@@ -79,11 +85,16 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				card.OnChange(func() { o.OnChange(string(*selected)) })
 			}
 			card.Children(func() {
+				if chosen {
+					radioCardSelectionRing(c, owner, reduced)
+				}
 				if o.Preview != nil {
+					c.Key("preview")
 					ui.Column(c).FillWidth().MinWidth(0).AccessHidden(true).Children(func() { o.Preview(c, option.ID) })
 				}
+				c.Key("content")
 				ui.Row(c).FillWidth().MinWidth(0).Gap(SpaceControl).AlignItems(ui.Start).AccessHidden(true).Children(func() {
-					radioCardIndicator(c, chosen)
+					radioCardIndicator(c, chosen, reduced)
 					if option.Icon != nil {
 						ui.Icon(c, option.Icon).Size(IconLarge, IconLarge).Shrink(0).TextColor(c.Theme().TextMuted)
 					}
@@ -105,22 +116,54 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 				})
 			})
 		}
-	}).Label(o.Label).FillWidth().MinWidth(0).Gap(SpaceControl).Disabled(o.Disabled).DimDisabled(false)
+	})
 	if o.Layout == RadioCardsGrid {
 		group.Row().Wrap().AlignItems(ui.Stretch)
 	}
 	return group
 }
 
-func radioCardIndicator(c *ui.Context, chosen bool) {
-	color := c.Theme().Border
+// A nonzero-sized local identity scopes the shared ring to one keyed group,
+// even when two groups happen to bind the same caller-owned value.
+type radioCardMotionOwner struct{ marker byte }
+type radioCardRingMatch struct{ owner *radioCardMotionOwner }
+
+var radioCardSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: .12}}
+
+func radioCardSelectionRing(c *ui.Context, owner *radioCardMotionOwner, reduced bool) {
+	c.Key("selection-ring")
+	// Absolute children fill the padding box; include the card's one-DIP
+	// border so the settled ring exactly replaces its accepted static edge.
+	ring := ui.Box(c).Absolute().Top(-1).Right(-1).Bottom(-1).Left(-1).
+		Radius(RadiusPanel).Border(1, c.Theme().Accent).AccessHidden(true).
+		ZIndex(1).HitTest(radioCardDecorationHitTest)
+	transition := ui.ElementTransition{Match: radioCardRingMatch{owner}, Animation: &radioCardSpring}
+	if reduced {
+		transition.Animation = nil
+		transition.Duration = -1
+	}
+	// Native Match owns spring interruption, width/height interpolation,
+	// window-resize snapping and reduced-motion behavior. No stored Elements,
+	// geometry observer, timer or custom animation loop is needed.
+	ring.Transition(transition)
+}
+
+func radioCardDecorationHitTest(float32, float32, ui.Rect) bool { return false }
+
+func radioCardIndicator(c *ui.Context, chosen, reduced bool) {
+	color, target := c.Theme().Border, float32(0)
 	if chosen {
-		color = c.Theme().Accent
+		color, target = c.Theme().Accent, 1
 	}
 	ui.Box(c).Size(16, 16).Margin(2, 0, 0, 0).Shrink(0).Radius(8).Border(1, color).Center().Children(func() {
-		if chosen {
-			ui.Box(c).Size(8, 8).Radius(4).Background(color)
+		dot := ui.Box(c).Size(8, 8).Radius(4).Background(c.Theme().Accent)
+		scale := target
+		if reduced {
+			dot.Jump("selected", target)
+		} else {
+			scale = dot.AnimateTo("selected", target, radioCardSpring)
 		}
+		dot.Scale(scale, scale).Opacity(min(1, max(0, scale)))
 	})
 }
 

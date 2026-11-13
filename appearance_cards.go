@@ -6,7 +6,7 @@ import "github.com/egoist/mygo/ui"
 // supplies localized labels and owns adopting/persisting the selected appearance.
 type AppearanceCardsOptions struct {
 	Label, LightLabel, DarkLabel, BlackLabel string
-	Disabled                                 bool
+	Disabled, ReduceMotion                   bool
 	OnChange                                 func(AppearanceMode)
 }
 
@@ -18,7 +18,7 @@ func AppearanceCards(c *ui.Context, selected *AppearanceMode, o AppearanceCardsO
 		{ID: string(AppearanceLight), Label: o.LightLabel},
 		{ID: string(AppearanceDark), Label: o.DarkLabel},
 		{ID: string(AppearanceBlack), Label: o.BlackLabel},
-	}, RadioCardsOptions{Label: o.Label, Disabled: o.Disabled,
+	}, RadioCardsOptions{Label: o.Label, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion,
 		Preview: func(c *ui.Context, id string) { appearanceCardPreview(c, AppearanceMode(id)) },
 		OnChange: func(id string) {
 			*selected = AppearanceMode(id)

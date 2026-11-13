@@ -4297,5 +4297,9 @@
   "catalog_working_particle_ring_name": "粒子圆环",
   "catalog_working_particle_ring_purpose": "正圆点阵环装入工作条，活动与静默采用同一套状态规则。",
   "catalog_particle_ring_name": "粒子圆环",
-  "catalog_particle_ring_purpose": "与圆球分开的正圆点阵环。"
+  "catalog_particle_ring_purpose": "与圆球分开的正圆点阵环。",
+  "radioCardReduced": "减少动态效果",
+  "@radioCardReduced": {
+    "description": "Disable selection-ring travel and indicator scaling for this example."
+  }
 }

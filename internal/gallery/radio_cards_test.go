@@ -63,6 +63,10 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), "Disabled: true") {
 			t.Fatal("usage did not follow disabled setting")
 		}
+		d.Reduced = true
+		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), "ReduceMotion: true") {
+			t.Fatal("usage did not follow the reduced-motion setting")
+		}
 		d.Reversed = !d.Reversed
 		if i < 6 {
 			source = radioCardCode(i, d, "zh-Hans")
