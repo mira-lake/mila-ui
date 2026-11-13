@@ -1,0 +1,132 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func captureBar(t *testing.T, tt *ui.Tester, dir, name string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = png.Encode(f, tt.Image())
+	closeErr := f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr != nil {
+		t.Fatal(closeErr)
+	}
+}
+func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
+	dir := os.Getenv("MILA_BAR_CAPTURE")
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{390, 1280} {
+			for index := range barChartIDs {
+				s := New()
+				s.ComponentsOnly = true
+				s.Dark = dark
+				s.RestoreBrowserLocation(fmt.Sprintf("#components/BarChart-%02d", index+1))
+				tt := ui.NewTester(s.View, width, 1000)
+				tt.Advance(400 * time.Millisecond)
+				label := barCopy("zh-Hans", "ChartLabel")
+				if index == 5 {
+					label = barCopy("zh-Hans", "DeltaLabel")
+				}
+				plot, ok := tt.AccessByRole(ui.RoleGroup, label)
+				if !ok || plot.Bounds.W < 100 {
+					t.Fatal("native plot missing or squeezed", index, width, plot)
+				}
+				if dir != "" {
+					captureBar(t, tt, dir, fmt.Sprintf("bar-%02d-%t-%d", index+1, dark, width))
+				}
+				if index == 1 || index == 4 || index == 6 {
+					r := plot.Bounds
+					tt.ClickAt(r.X+8, r.Y+r.H*.6)
+					tt.Key(0, ui.KeyEnd)
+					tt.Advance(400 * time.Millisecond)
+					d := &s.BarCharts.Forms[index]
+					before := d.Chart.SelectedID()
+					if before == "" {
+						t.Fatal("keyboard selection missing")
+					}
+					if dir != "" {
+						captureBar(t, tt, dir, fmt.Sprintf("shared-%02d-%t-%d", index+1, dark, width))
+					}
+					if index == 6 && !tt.HasText(barCopy("zh-Hans", "Target")+"  ") {
+						t.Fatal("goal not included in shared readout")
+					}
+					d.Reversed = true
+					tt.Frame()
+					tt.Advance(400 * time.Millisecond)
+					if d.Chart.SelectedID() != before {
+						t.Fatal("reordering changed original selection")
+					}
+				}
+				s.Close()
+			}
+		}
+	}
+}
+func TestBarChartSourceMatchesSettings(t *testing.T) {
+	d := barChartDemo{}
+	first := d.source(6, "zh-Hans")
+	if !strings.Contains(first, "Targets: []mila.BarChartTarget") {
+		t.Fatal("target usage missing")
+	}
+	d.Missing = true
+	if !strings.Contains(d.source(6, "zh-Hans"), "math.NaN()") {
+		t.Fatal("missing data not copied")
+	}
+	d.Mode = 3
+	if strings.Contains(d.source(6, "zh-Hans"), "category-0") {
+		t.Fatal("empty view copies populated snapshot")
+	}
+}
+
+func TestBarChartMissingZeroAndFailedRefresh(t *testing.T) {
+	dir := os.Getenv("MILA_BAR_CAPTURE")
+	for _, test := range []struct {
+		name          string
+		index         int
+		missing, zero bool
+		mode          int
+		expected      string
+	}{
+		{"stack-gap", 3, true, false, 0, "合计  缺测"},
+		{"percent-zero", 4, false, true, 0, "合计  0.0"},
+		{"goal-missing", 6, true, false, 0, "目标  45.0"},
+		{"ranking-failed", 1, false, false, 2, "刷新失败"},
+	} {
+		s := New()
+		s.ComponentsOnly = true
+		s.Dark = true
+		s.RestoreBrowserLocation(fmt.Sprintf("#components/BarChart-%02d", test.index+1))
+		d := &s.BarCharts.Forms[test.index]
+		d.Missing, d.Zero, d.Mode = test.missing, test.zero, test.mode
+		tt := ui.NewTester(s.View, 390, 1000)
+		tt.Advance(400 * time.Millisecond)
+		d.Chart.Inspect("category-3")
+		tt.Frame()
+		tt.Advance(400 * time.Millisecond)
+		if !tt.HasText(test.expected) {
+			t.Fatalf("%s: %v", test.name, tt.Texts())
+		}
+		if dir != "" {
+			captureBar(t, tt, dir, test.name)
+		}
+		s.Close()
+	}
+}

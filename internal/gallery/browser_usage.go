@@ -3,6 +3,10 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/pie-chart.md":     `mila.PieChart(c, &model.Chart, mila.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true})`,
+	"docs/bar-chart.md":     `mila.BarChart(c, &model.Chart, mila.BarChartOptions{Label: "Usage"})`,
+	"docs/area-chart.md":    `mila.AreaChart(c, &model.Chart, mila.AreaChartOptions{})`,
+	"docs/line-chart.md":    `mila.LineChart(c, &model.Chart, mila.LineChartOptions{Label: "Throughput"})`,
 	"docs/particle-ring.md": `mila.ParticleRing(c, mila.ParticleRingOptions{Size: 144, Phase: mila.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/particle-orb.md":  `mila.ParticleOrb(c, mila.ParticleOrbOptions{Size: 144, Phase: mila.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/descriptions.md":  `mila.Descriptions(c, mila.DescriptionsOptions{Items: []mila.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,

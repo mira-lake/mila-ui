@@ -1,0 +1,187 @@
+package mila
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/chart"
+)
+
+// Area charts retain the same detached trend snapshots and original-ID
+// inspection as line charts. Keep a distinct state for each actual instance.
+type AreaChartState = LineChartState
+type AreaChartSnapshot = LineChartSnapshot
+type AreaChartPoint = LineChartPoint
+type AreaChartSeries = LineChartSeries
+
+type AreaChartMode uint8
+
+const (
+	AreaOverlay AreaChartMode = iota
+	AreaStacked
+	AreaNormalized
+)
+
+// AreaChartOptions shares native axes, legends, inspection and host callbacks
+// with LineChart. Normalized areas use a fixed 0..100% domain and nonnegative
+// visible values. Hiding a series removes it from the stack and denominator.
+type AreaChartOptions struct {
+	LineChartOptions
+	Mode     AreaChartMode
+	Gradient bool
+}
+
+// AreaChart fills between a zero baseline or stacked boundaries. Missing data
+// in any visible component breaks the whole stack at that point, rather than
+// silently treating an unknown component as zero.
+func AreaChart(c *ui.Context, s *AreaChartState, o AreaChartOptions) ui.Element {
+	return trendChart(c, s, o.LineChartOptions, &o)
+}
+
+type areaChartGeometry struct {
+	revision, visibility uint64
+	mode                 AreaChartMode
+	low, high            [][]float64
+	total                []float64
+	complete             []bool
+	valid                bool
+}
+
+func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
+	if g := s.area; g != nil && g.revision == s.revision && g.visibility == s.visibility && g.mode == mode {
+		return g
+	}
+	n := len(s.data.Points)
+	g := &areaChartGeometry{revision: s.revision, visibility: s.visibility, mode: mode, low: make([][]float64, len(s.data.Series)), high: make([][]float64, len(s.data.Series)), total: make([]float64, n), complete: make([]bool, n), valid: mode <= AreaNormalized}
+	input := make([][]float64, len(s.data.Series))
+	for i := range n {
+		g.complete[i] = true
+	}
+	for k, series := range s.data.Series {
+		input[k] = make([]float64, n)
+		for i, v := range series.Values {
+			if s.hidden[series.ID] {
+				continue
+			}
+			input[k][i] = v
+			if math.IsNaN(v) {
+				g.complete[i] = false
+				continue
+			}
+			if mode == AreaNormalized && v < 0 {
+				g.valid = false
+			}
+			g.total[i] += v
+			if mode != AreaOverlay && (!lineFinite(g.total[i]) || math.Abs(g.total[i]) > math.MaxFloat64/8) {
+				g.valid = false
+			}
+		}
+	}
+	if mode == AreaOverlay {
+		for k, series := range s.data.Series {
+			g.low[k] = make([]float64, n)
+			g.high[k] = series.Values
+		}
+	} else {
+		how := chart.StackStandard
+		if mode == AreaNormalized {
+			how = chart.StackNormalized
+		}
+		stacks := chart.Stack(input, how)
+		for k, stack := range stacks {
+			g.low[k], g.high[k] = make([]float64, n), make([]float64, n)
+			for i, segment := range stack {
+				g.low[k][i], g.high[k][i] = segment.Lo, segment.Hi
+				if input[k][i] < 0 {
+					g.low[k][i], g.high[k][i] = segment.Hi, segment.Lo
+				}
+				if !g.complete[i] {
+					g.low[k][i], g.high[k][i] = math.NaN(), math.NaN()
+				}
+			}
+		}
+	}
+	s.area = g
+	return g
+}
+
+func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.Linear, []chart.Tick) {
+	lo, hi := 0.0, 0.0
+	for k, series := range s.data.Series {
+		if s.hidden[series.ID] {
+			continue
+		}
+		for i, v := range g.high[k] {
+			if lineFinite(v) {
+				lo, hi = min(lo, v), max(hi, v)
+			}
+			if v := g.low[k][i]; lineFinite(v) {
+				lo, hi = min(lo, v), max(hi, v)
+			}
+		}
+	}
+	for _, threshold := range o.Thresholds {
+		if lineFinite(threshold.Value) && math.Abs(threshold.Value) <= math.MaxFloat64/8 {
+			lo, hi = min(lo, threshold.Value), max(hi, threshold.Value)
+		}
+	}
+	if lo == hi {
+		hi = lo + 1
+	} else {
+		pad := (hi - lo) * .1
+		if lo < 0 {
+			lo -= pad
+		}
+		if hi > 0 {
+			hi += pad
+		}
+	}
+	y := chart.NewLinear(lo, hi).Nice(4)
+	if o.Range != nil {
+		y = chart.NewLinear(o.Range.Min, o.Range.Max)
+	}
+	y.Format = o.FormatValue
+	if o.Mode == AreaNormalized {
+		y = chart.NewLinear(0, 1)
+		y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
+	}
+	return y, y.Ticks(4)
+}
+
+func areaValue(c *ui.Context, s *LineChartState, g *areaChartGeometry, k, i int, format func(float64) string) string {
+	value := s.data.Series[k].Values[i]
+	if math.IsNaN(value) {
+		return componentText(c, "lineMissing", nil)
+	}
+	text := format(value)
+	if g.mode == AreaNormalized {
+		if !g.complete[i] {
+			return text + " · " + componentText(c, "areaShareUnknown", nil)
+		}
+		if g.total[i] == 0 {
+			return text + " · —"
+		}
+		return text + fmt.Sprintf(" · %.1f%%", 100*value/g.total[i])
+	}
+	return text
+}
+func areaReading(c *ui.Context, s *LineChartState, g *areaChartGeometry, i int, format func(float64) string, unit string) string {
+	var b strings.Builder
+	b.WriteString(s.data.Points[i].Label)
+	for k, series := range s.data.Series {
+		if s.hidden[series.ID] {
+			continue
+		}
+		fmt.Fprintf(&b, ", %s: %s %s", series.Label, areaValue(c, s, g, k, i, format), unit)
+	}
+	if g.mode != AreaOverlay {
+		total := componentText(c, "lineMissing", nil)
+		if g.complete[i] {
+			total = format(g.total[i])
+		}
+		fmt.Fprintf(&b, ", %s: %s %s", componentText(c, "areaTotal", nil), total, unit)
+	}
+	return b.String()
+}

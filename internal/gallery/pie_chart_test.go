@@ -1,0 +1,106 @@
+package gallery
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestPieChartGalleryFormsAndNativeLayouts(t *testing.T) {
+	dir := os.Getenv("MILA_PIE_CAPTURE")
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{390, 1280} {
+			for index := range pieChartIDs {
+				s := New()
+				s.ComponentsOnly, s.Dark = true, dark
+				s.RestoreBrowserLocation(fmt.Sprintf("#components/PieChart-%02d", index+1))
+				tt := ui.NewTester(s.View, width, 1100)
+				tt.Advance(400 * time.Millisecond)
+				plot, ok := tt.AccessByRole(ui.RoleGroup, pieCopy("zh-Hans", "ChartLabel"))
+				if !ok || plot.Bounds.W < 200 || plot.Bounds.H < 250 {
+					t.Fatal("native pie squeezed", index, width, plot)
+				}
+				if dir != "" {
+					captureBar(t, tt, dir, fmt.Sprintf("pie-%02d-%t-%d", index+1, dark, width))
+				}
+				if index == 2 || index == 3 {
+					r := plot.Bounds
+					tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+					tt.Key(0, ui.KeyHome)
+					d := &s.PieCharts.Forms[index]
+					if d.SelectedID != "" || !tt.HasText("42.0%") {
+						t.Fatal("reading selected a category or share missing", tt.Texts())
+					}
+					if index == 3 {
+						tt.Key(0, ui.KeyEnter)
+						if d.SelectedID != "model-0" || tt.HasText("28 kToken") {
+							t.Fatal("category details not filtered", tt.Texts())
+						}
+					}
+					if dir != "" {
+						captureBar(t, tt, dir, fmt.Sprintf("read-%02d-%t-%d", index+1, dark, width))
+					}
+					d.Reversed = true
+					tt.Frame()
+					if d.Chart.InspectedID() != "model-0" || (index == 3 && d.SelectedID != "model-0") {
+						t.Fatal("reordering replaced original identity")
+					}
+				}
+				s.Close()
+			}
+		}
+	}
+}
+
+func TestPieChartUnknownZeroFailedRefreshSamples(t *testing.T) {
+	dir := os.Getenv("MILA_PIE_CAPTURE")
+	for _, test := range []struct {
+		name          string
+		missing, zero bool
+		mode          int
+		expected      string
+	}{
+		{"missing", true, false, 0, "组成比例未知"},
+		{"zero", false, true, 0, "总量为 0"},
+		{"failed", false, false, 2, "刷新失败"},
+		{"loading", false, false, 1, "正在读取数据"},
+	} {
+		s := New()
+		s.ComponentsOnly, s.Dark = true, true
+		s.RestoreBrowserLocation("#components/PieChart-03")
+		d := &s.PieCharts.Forms[2]
+		d.Missing, d.Zero, d.Mode = test.missing, test.zero, test.mode
+		tt := ui.NewTester(s.View, 390, 1100)
+		tt.Advance(400 * time.Millisecond)
+		if !tt.HasText(test.expected) {
+			t.Fatal(test.name, tt.Texts())
+		}
+		if dir != "" {
+			captureBar(t, tt, dir, test.name)
+		}
+		s.Close()
+	}
+}
+
+func TestPieChartSourceMatchesConfiguration(t *testing.T) {
+	for i := range pieChartIDs {
+		d := pieChartDemo{}
+		source := d.source(i, "zh-Hans")
+		if !strings.Contains(source, fmt.Sprintf("Donut: %t, ShowTotal: %t", i > 0, i >= 2)) || strings.Contains(source, "OnActivate:") != (i == 3) {
+			t.Fatal("usage does not match form", i, source)
+		}
+		d.Missing, d.Reduced, d.Reversed = true, true, true
+		next := d.source(i, "zh-Hans")
+		if next == source || !strings.Contains(next, "math.NaN()") || !strings.Contains(next, "ReduceMotion: true") {
+			t.Fatal("usage cache did not follow settings")
+		}
+		d.Mode = 3
+		if strings.Contains(d.source(i, "zh-Hans"), "model-0") {
+			t.Fatal("empty view copies populated snapshot")
+		}
+	}
+}

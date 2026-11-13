@@ -98,6 +98,22 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderDescriptions(c, index)
 		return
 	}
+	if index := pieChartIndex(e.ID); index >= 0 {
+		renderPieChart(c, index, &s.PieCharts.Previews[index], true)
+		return
+	}
+	if index := barChartIndex(e.ID); index >= 0 {
+		renderBarChart(c, index, &s.BarCharts.Previews[index], true)
+		return
+	}
+	if index := areaChartIndex(e.ID); index >= 0 {
+		renderAreaChart(c, index, &s.AreaCharts.Previews[index], true)
+		return
+	}
+	if index := lineChartIndex(e.ID); index >= 0 {
+		renderLineChart(c, index, &s.LineCharts.Previews[index], true)
+		return
+	}
 	if index := workingIndex(e.ID); index >= 0 {
 		if index == 10 || index == 12 {
 			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {

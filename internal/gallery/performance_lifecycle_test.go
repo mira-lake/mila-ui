@@ -28,6 +28,15 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 		routes = append(routes, "#components/"+id)
 	}
 	routes = append(routes, "#components/module/resizable", "#components/module/workbench-shell")
+	for _, id := range pieChartIDs {
+		routes = append(routes, "#components/"+id)
+	}
+	for _, id := range barChartIDs {
+		routes = append(routes, "#components/"+id)
+	}
+	for _, id := range areaChartIDs {
+		routes = append(routes, "#components/"+id)
+	}
 	for _, id := range holdButtonIDs {
 		routes = append(routes, "#components/"+id)
 	}

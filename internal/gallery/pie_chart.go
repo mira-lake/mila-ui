@@ -1,0 +1,199 @@
+package gallery
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+var pieChartIDs = []string{"pie-basic", "pie-donut", "pie-metric", "pie-linked"}
+
+func pieChartIndex(id string) int         { return slices.Index(pieChartIDs, id) }
+func pieCopy(language, key string) string { return galleryText(language, "pie"+key) }
+
+type pieDemoKey struct {
+	Language                string
+	Update                  int
+	Missing, Zero, Reversed bool
+}
+type pieCodeKey struct {
+	Data              pieDemoKey
+	Index, Mode       int
+	Reduced, Disabled bool
+}
+type pieChartDemo struct {
+	Chart, Empty                               mila.PieChartState
+	Missing, Zero, Reversed, Reduced, Disabled bool
+	Mode, Update                               int
+	SelectedID                                 string
+	initialized                                bool
+	fixtureKey                                 pieDemoKey
+	snapshot                                   mila.PieChartSnapshot
+	code                                       exampleCodeCache[pieCodeKey]
+}
+type pieChartFamily struct{ Forms, Modules, Previews [4]pieChartDemo }
+
+func pieFixture(update int, missing, zero, reversed bool) mila.PieChartSnapshot {
+	data := mila.PieChartSnapshot{}
+	for i, name := range []string{"Sol", "Astra", "Terra", "Luna"} {
+		value := []float64{42, 28, 18, 12}[i]
+		if update%2 == 1 {
+			value = []float64{48, 22, 20, 10}[i]
+		}
+		if zero {
+			value = 0
+		}
+		if missing && i == 2 {
+			value = math.NaN()
+		}
+		data.Items = append(data.Items, mila.PieChartItem{ID: fmt.Sprintf("model-%d", i), Label: name, Value: value})
+	}
+	if reversed {
+		slices.Reverse(data.Items)
+	}
+	return data
+}
+func (d *pieChartDemo) prepare(language string) {
+	key := pieDemoKey{language, d.Update, d.Missing, d.Zero, d.Reversed}
+	if !d.initialized || key != d.fixtureKey {
+		d.snapshot = pieFixture(d.Update, d.Missing, d.Zero, d.Reversed)
+		if err := d.Chart.Replace(d.snapshot); err != nil {
+			panic(err)
+		}
+		d.fixtureKey, d.initialized = key, true
+	}
+}
+func (d *pieChartDemo) options(index int, language string) mila.PieChartOptions {
+	o := mila.PieChartOptions{Label: pieCopy(language, "ChartLabel"), Description: pieCopy(language, "Keys"), Unit: "kToken", Height: 260, Donut: index > 0, ShowTotal: index >= 2, CenterLabel: pieCopy(language, "VisibleTotal"), Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
+	if d.Mode == 1 {
+		o.Loading = true
+	}
+	if d.Mode == 2 {
+		o.Error = lineCopy(language, "Failure")
+	}
+	if index == 3 {
+		o.Description = pieCopy(language, "LinkKeys")
+		o.SelectedID = d.SelectedID
+		o.OnActivate = func(id string) {
+			if d.SelectedID == id {
+				d.SelectedID = ""
+			} else {
+				d.SelectedID = id
+			}
+		}
+	}
+	return o
+}
+func renderPieChart(c *ui.Context, index int, d *pieChartDemo, compact bool) {
+	d.prepare(c.Locale())
+	o := d.options(index, c.Locale())
+	if compact {
+		o.Label, o.Description = "", ""
+		o.Height, o.HideLegend, o.HideReadout = 96, true, true
+		o.ShowTotal, o.ReduceMotion = false, true
+	}
+	state := &d.Chart
+	if d.Mode == 3 {
+		state = &d.Empty
+	}
+	c.Key("pie-chart")
+	mila.PieChart(c, state, o)
+	if index == 3 && !compact && d.Mode != 3 {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+			ui.Text(c, pieCopy(c.Locale(), "Details")).FontSize(mila.FontBody).FontWeight(600).Grow(1)
+			mila.Button(c, pieCopy(c.Locale(), "Clear"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: mila.Quiet}}).Disabled(d.Disabled || d.SelectedID == "").OnClick(func() { d.SelectedID = "" })
+		})
+		for _, item := range d.snapshot.Items {
+			if d.SelectedID != "" && d.SelectedID != item.ID {
+				continue
+			}
+			value := fmt.Sprintf("%.0f kToken", item.Value)
+			if math.IsNaN(item.Value) {
+				value = pieCopy(c.Locale(), "MissingValue")
+			}
+			c.Key("detail-" + item.ID)
+			ui.Row(c).FillWidth().Padding(6, 0).Children(func() {
+				ui.Text(c, item.Label).FontSize(mila.FontBody).Grow(1)
+				ui.Text(c, value).FontSize(mila.FontBody).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			})
+		}
+	}
+}
+func (d *pieChartDemo) source(index int, language string) string {
+	key := pieCodeKey{pieDemoKey{language, d.Update, d.Missing, d.Zero, d.Reversed}, index, d.Mode, d.Reduced, d.Disabled}
+	return d.code.get(key, func() string {
+		var b strings.Builder
+		b.WriteString("// Retain one PieChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View.\nsnapshot := mila.PieChartSnapshot{Items: []mila.PieChartItem{\n")
+		if d.Mode != 3 {
+			for _, item := range pieFixture(d.Update, d.Missing, d.Zero, d.Reversed).Items {
+				value := fmt.Sprintf("%g", item.Value)
+				if math.IsNaN(item.Value) {
+					value = "math.NaN()"
+				}
+				fmt.Fprintf(&b, "    {ID: %q, Label: %q, Value: %s},\n", item.ID, item.Label, value)
+			}
+		}
+		b.WriteString("}}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nc.Key(\"pie-chart\")\nmila.PieChart(c, &model.Chart, mila.PieChartOptions{\n")
+		description := pieCopy(language, "Keys")
+		if index == 3 {
+			description = pieCopy(language, "LinkKeys")
+		}
+		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: \"kToken\", Height: 260,\n    Donut: %t, ShowTotal: %t, CenterLabel: %q,\n    Disabled: %t, ReduceMotion: %t, Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", pieCopy(language, "ChartLabel"), description, index > 0, index >= 2, pieCopy(language, "VisibleTotal"), d.Disabled, d.Reduced, d.Mode == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode == 2])
+		if index == 3 {
+			b.WriteString("    SelectedID: model.SelectedID,\n    OnActivate: func(id string) {\n        if model.SelectedID == id { model.SelectedID = \"\" } else { model.SelectedID = id }\n    },\n")
+		}
+		b.WriteString("})")
+		if index == 3 {
+			b.WriteString("\n// The host renders category details from the original snapshot.\nfor _, item := range snapshot.Items {\n    if model.SelectedID != \"\" && model.SelectedID != item.ID { continue }\n    ui.Row(c).FillWidth().Children(func() {\n        ui.Text(c, item.Label).Grow(1)\n        value := fmt.Sprintf(\"%.0f kToken\", item.Value)\n        if math.IsNaN(item.Value) { value = \"—\" }\n        ui.Text(c, value).FontFeatures(\"tnum\")\n    })\n}")
+		}
+		return b.String()
+	})
+}
+func (s *State) pieChartSections(index int) []documentSection {
+	d := &s.PieCharts.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.PieCharts.Modules[index]
+	}
+	return []documentSection{
+		{ID: "usage", Title: pieCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
+			s.documentExample(c, documentExampleOptions{ID: pieChartIDs[index], Label: pieCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() {
+				ui.Column(c).FillWidth().MaxWidth(620).MinWidth(0).Gap(8).Children(func() { renderPieChart(c, index, d, false) })
+			}, Settings: func() {
+				ui.Column(c).FillWidth().Gap(12).Children(func() {
+					ui.Row(c).Wrap().Gap(12).Children(func() {
+						mila.Checkbox(c, &d.Missing, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Missing")})
+						mila.Checkbox(c, &d.Zero, mila.CheckboxOptions{Label: areaCopy(c.Locale(), "Zero")})
+						mila.Checkbox(c, &d.Reversed, mila.CheckboxOptions{Label: barCopy(c.Locale(), "Reverse")})
+						mila.Checkbox(c, &d.Reduced, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Reduced")})
+						mila.Checkbox(c, &d.Disabled, mila.CheckboxOptions{Label: lineCopy(c.Locale(), "Disabled")})
+					})
+					ui.Row(c).Wrap().Gap(8).Children(func() {
+						for mode := range 4 {
+							c.Key(fmt.Sprintf("mode-%d", mode))
+							variant := mila.Quiet
+							if mode == d.Mode {
+								variant = mila.Neutral
+							}
+							mila.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small, Variant: variant}}).OnClick(func() { d.Mode = mode })
+						}
+						mila.Button(c, lineCopy(c.Locale(), "Update"), mila.ButtonOptions{Style: mila.ButtonStyle{Size: mila.Small}}).OnClick(func() { d.Update++ })
+					})
+				})
+			}})
+		}},
+		{ID: "contract", Title: lineCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
+			ui.Text(c, pieCopy(c.Locale(), "Contract")).FontSize(mila.FontBody).LineHeight(1.7)
+		}},
+	}
+}
+func pieChartCatalogEntry(index int) CatalogEntry {
+	return CatalogEntry{Index: 303 + index, ID: pieChartIDs[index], Name: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: pieCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: pieCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "饼环图", Category: "数据展示", Doc: "docs/pie-chart.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return s.pieChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
+		for _, section := range s.pieChartSections(index) {
+			section.Body(c, size.ContentWidth)
+		}
+	}}
+}
