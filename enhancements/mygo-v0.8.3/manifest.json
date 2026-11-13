@@ -181,7 +181,13 @@
       "kind": "sdk-derived",
       "path": "ui/text_motion_test.go",
       "before": null,
-      "after": "839f2d3cf171f9b80412ccc1d48cf1f04475e2d22ad7393cf3f384336f6dc4be"
+      "after": "fd09bc20cfc215c03122c97a0929ae2d471d58a56997bb4b46d656a9b28dd684"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/text_layout.go",
+      "before": "896d0d5572ead18f4e8f434fc6eaa9107e30759d0ba306555863a567682d76d5",
+      "after": "99503d442b3fa9903a1f67a654acc368bcd97f34bd2e39f35612fb9d07d55258"
     }
   ]
 }

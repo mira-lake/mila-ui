@@ -163,6 +163,40 @@ func TestWorkingEmptyStatusDoesNotRetainOutgoingWord(t *testing.T) {
 	}
 }
 
+func TestWorkingOutgoingStatusRetainsSingleLineDisplay(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, item := range []struct{ name, text string }{
+			{"long", "A very long status that must remain on one line"},
+			{"multiline", "第一行\n第二行\n第三行"},
+		} {
+			for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+				t.Run(fmt.Sprintf("%s/dark=%v/direction=%s", item.name, dark, direction), func(t *testing.T) {
+					o := working.WorkingBarOptions{Visible: true, Status: item.text, Execution: working.ExecutionWaiting, AnimateActivity: true}
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(theme.Theme(dark))
+						ui.Column(c).FillWidth().Direction(direction).Children(func() { working.WorkingBar(c, o) })
+					}, 390, 80)
+					before := append([]byte(nil), tt.Image().Pix...)
+					if path := os.Getenv("WORKING_TEXT_EVIDENCE"); path != "" {
+						writeWorkingTextFrame(t, tt.Image(), filepath.Join(path, fmt.Sprintf("outgoing-%s-dark-%v-%s-before.png", item.name, dark, direction)))
+					}
+					o.Status, o.Execution = "Ready", working.ExecutionReady
+					tt.Frame()
+					if path := os.Getenv("WORKING_TEXT_EVIDENCE"); path != "" {
+						writeWorkingTextFrame(t, tt.Image(), filepath.Join(path, fmt.Sprintf("outgoing-%s-dark-%v-%s-start.png", item.name, dark, direction)))
+					}
+					if !bytes.Equal(before, tt.Image().Pix) {
+						t.Fatal("the outgoing word changed its displayed layout before its exit began")
+					}
+					if _, ok := tt.AccessByRole(ui.RoleStatus, "Ready"); !ok {
+						t.Fatal("the outgoing drawing replaced the authoritative status")
+					}
+				})
+			}
+		}
+	}
+}
+
 func writeWorkingTextFrame(t *testing.T, img image.Image, path string) {
 	t.Helper()
 	f, err := os.Create(path)

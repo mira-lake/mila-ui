@@ -3980,11 +3980,12 @@
  	if !st.pressed {
 --- /dev/null
 +++ b/ui/text_motion_test.go
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,73 @@
 +package ui
 +
 +import (
 +	"bytes"
++	"fmt"
 +	"testing"
 +	"time"
 +)
@@ -4026,3 +4027,54 @@
 +		t.Fatal("missing poses did not restore the ordinary glyphs")
 +	}
 +}
++
++func TestTextMotionRetainedLayoutMatchesNativeSingleLine(t *testing.T) {
++	for _, direction := range []Direction{LeftToRight, RightToLeft} {
++		for _, label := range []string{"A long status that needs native truncation", "第一行\n第二行\n第三行"} {
++			for _, marker := range []string{"", "..."} {
++				t.Run(fmt.Sprintf("%s/%s/%q", direction, label, marker), func(t *testing.T) {
++					frame := &TextMotionFrame{}
++					native := NewTester(func(c *Context) {
++						Column(c).Size(200, 80).Direction(direction).Children(func() {
++							RichText(c, Span{Text: label, Motion: frame}).Width(92).SingleLine().Ellipsis(marker).FontSize(14).FontWeight(500)
++						})
++					}, 200, 80)
++					retained := NewTester(func(c *Context) {
++						Column(c).Size(200, 80).Direction(direction).Children(func() {
++							layout := ShapeRichTextWith([]Span{{Text: label, Motion: frame}}, Font{Family: c.Theme().Font, Size: 14, Weight: 500}, TextShape{Width: 92, MaxLines: 1, Ellipsis: marker, Direction: direction})
++							_, h := layout.Size()
++							Box(c).Size(92, h).Draw(func(p *Painter, r Rect) { p.TextLayout(layout, r.X, r.Y, p.Theme().Text) })
++						})
++					}, 200, 80)
++					if !bytes.Equal(native.Image().Pix, retained.Image().Pix) {
++						t.Fatal("retained truncation differs from native single-line text")
++					}
++				})
++			}
++		}
++	}
++}
+--- a/ui/text_layout.go
++++ b/ui/text_layout.go
+@@ -97,6 +97,11 @@
+ type TextShape struct {
+ 	// Width wraps lines at it, in DIPs; zero only breaks at newlines.
+ 	Width float32
++	// MaxLines limits displayed lines, using the same native truncation as
++	// Element.MaxLines. Zero leaves the line count unlimited.
++	MaxLines int
++	// Ellipsis ends truncated text; empty uses the native default "…".
++	Ellipsis string
+ 	// Align aligns the lines within Width: Start (the default, the right
+ 	// in right-to-left paragraphs, and of a right-to-left Direction),
+ 	// Center or End.
+@@ -147,7 +152,8 @@
+ 
+ func shapeTextAligned(s string, font Font, shape TextShape, spans []Span) *TextLayout {
+ 	params := text.Params{Text: s, Style: font.style(), Width: shape.Width, KeepSpaces: true, Spans: encodeSpans(spans), RTL: shape.Direction == RightToLeft,
+-		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty}
++		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty,
++		MaxLines: shape.MaxLines, Ellipsis: shape.Ellipsis}
+ 	if shape.Justify {
+ 		text.Shared().UseJustify()
+ 	}

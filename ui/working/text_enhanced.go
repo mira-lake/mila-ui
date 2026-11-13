@@ -20,21 +20,24 @@ const (
 )
 
 type workingWord struct {
-	text   string
-	font   ui.Font
-	frame  ui.TextMotionFrame
-	layout *ui.TextLayout
-	order  []int
-	count  int
-	exit   []ui.TextGlyphMotion
-	ink    ui.Color
+	text      string
+	font      ui.Font
+	direction ui.Direction
+	frame     ui.TextMotionFrame
+	layout    *ui.TextLayout
+	order     []int
+	count     int
+	exit      []ui.TextGlyphMotion
+	ink       ui.Color
 }
 
-func newWorkingWord(text string, font ui.Font) *workingWord {
-	w := &workingWord{text: text, font: font}
+func newWorkingWord(text string, font ui.Font, direction ui.Direction) *workingWord {
+	w := &workingWord{text: text, font: font, direction: direction}
 	w.frame.Glyphs = make([]ui.TextGlyphMotion, utf8.RuneCountInString(text))
 	w.order = make([]int, len(w.frame.Glyphs))
-	w.layout = ui.ShapeRichText([]ui.Span{{Text: text, Motion: &w.frame}}, font, 0)
+	w.layout = ui.ShapeRichTextWith([]ui.Span{{Text: text, Motion: &w.frame}}, font, ui.TextShape{
+		Width: workingStatusWidth, MaxLines: 1, Ellipsis: "…", Direction: direction,
+	})
 	// Native grapheme boundaries keep combining marks and emoji sequences in
 	// one pose. Shaping still sees the complete word, including ligatures/bidi.
 	unit, ordinal, index := 0, 0, 0
@@ -68,14 +71,16 @@ func workingStatusText(c *ui.Context, text string, ink ui.Color, active, animate
 	root := ui.RichText(c, ui.Span{Text: text, Motion: frame})
 	m := ui.Local(root, "status-motion", func() workingStatusMotion { return workingStatusMotion{} })
 	font := ui.Font{Family: c.Theme().Font, Size: theme.FontBody, Weight: 500, Lang: c.Locale()}
-	if m.current == nil || m.current.text != text || m.current.font != font {
+	direction := c.Direction()
+	sameStyle := m.current != nil && m.current.font == font && m.current.direction == direction
+	if !sameStyle || m.current.text != text {
 		m.previous = nil
-		m.entering = animate && text != "" && m.current != nil && m.current.font == font
+		m.entering = animate && text != "" && sameStyle
 		if m.entering {
 			m.previous = m.current
 			m.previous.exit = append(m.previous.exit[:0], m.previous.frame.Glyphs...)
 		}
-		m.current = newWorkingWord(text, font)
+		m.current = newWorkingWord(text, font, direction)
 		m.changed = c.Now()
 	}
 	m.current.ink = ink

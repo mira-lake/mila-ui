@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const workingStatusWidth float32 = 92
+
 // MetricsRef identifies the original observation and its local ending slot.
 // Window must distinguish simultaneously open windows.
 type MetricsRef struct{ Session, Thread, Round, Window string }
@@ -257,7 +259,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		if o.Disconnected {
 			statusColor = theme.Warning.Mix(statusColor, .2)
 		}
-		workingStatusText(c, status, statusColor, running && o.AnimateActivity, motion && o.AnimateActivity && !o.Disconnected).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
+		workingStatusText(c, status, statusColor, running && o.AnimateActivity, motion && o.AnimateActivity && !o.Disconnected).Width(workingStatusWidth).Shrink(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
 			return
 		}

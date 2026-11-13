@@ -2,6 +2,7 @@ package ui
 
 import (
 	"bytes"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -41,5 +42,32 @@ func TestTextMotionUsesSpanLocalClustersWithoutRelayout(t *testing.T) {
 	tt.Advance(34 * time.Millisecond)
 	if !bytes.Equal(initial, tt.Image().Pix) {
 		t.Fatal("missing poses did not restore the ordinary glyphs")
+	}
+}
+
+func TestTextMotionRetainedLayoutMatchesNativeSingleLine(t *testing.T) {
+	for _, direction := range []Direction{LeftToRight, RightToLeft} {
+		for _, label := range []string{"A long status that needs native truncation", "第一行\n第二行\n第三行"} {
+			for _, marker := range []string{"", "..."} {
+				t.Run(fmt.Sprintf("%s/%s/%q", direction, label, marker), func(t *testing.T) {
+					frame := &TextMotionFrame{}
+					native := NewTester(func(c *Context) {
+						Column(c).Size(200, 80).Direction(direction).Children(func() {
+							RichText(c, Span{Text: label, Motion: frame}).Width(92).SingleLine().Ellipsis(marker).FontSize(14).FontWeight(500)
+						})
+					}, 200, 80)
+					retained := NewTester(func(c *Context) {
+						Column(c).Size(200, 80).Direction(direction).Children(func() {
+							layout := ShapeRichTextWith([]Span{{Text: label, Motion: frame}}, Font{Family: c.Theme().Font, Size: 14, Weight: 500}, TextShape{Width: 92, MaxLines: 1, Ellipsis: marker, Direction: direction})
+							_, h := layout.Size()
+							Box(c).Size(92, h).Draw(func(p *Painter, r Rect) { p.TextLayout(layout, r.X, r.Y, p.Theme().Text) })
+						})
+					}, 200, 80)
+					if !bytes.Equal(native.Image().Pix, retained.Image().Pix) {
+						t.Fatal("retained truncation differs from native single-line text")
+					}
+				})
+			}
+		}
 	}
 }
