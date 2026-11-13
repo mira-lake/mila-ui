@@ -1010,5 +1010,21 @@
   "bubbleDescription1": "The host places the message row in its reading column. The bubble owns alignment inside that row and fits short messages to their content.",
   "bubbleDescription2": "The body is literal text with preserved line breaks. Wide layouts cap the reading width; narrow layouts use the available space.",
   "bubbleContractTitle": "Layout and ownership",
-  "bubbleContract": "Trailing alignment and a 640 DIP width cap are the defaults; leading and centered placements are available. Native body selection excludes metadata and actions. The host owns messages, action effects and original message identity; custom content can provide rich text."
+  "bubbleContract": "Trailing alignment and a 640 DIP width cap are the defaults; leading and centered placements are available. Native body selection excludes metadata and actions. The host owns messages, action effects and original message identity; custom content can provide rich text.",
+  "navSpoiler": "Spoiler Text",
+  "spoilerLabel": "Story detail",
+  "spoilerBody": "The unopened letter was written by her future self.",
+  "spoilerAccount": "Subscription account",
+  "spoilerSubscription": "Subscription link",
+  "spoilerCopy": "Copy account",
+  "spoilerHint": "Click, Enter or Space to reveal; click again or press Escape to conceal.",
+  "spoilerUsage": "Usage",
+  "spoilerContractTitle": "Visibility and ownership",
+  "spoilerContract": "Text starts concealed. Grain scatters gently; Veil stays quiet. Both settle at rest and honor reduced motion. The host owns each record’s state, copy actions and when to conceal again. Changing the supplied text conceals it automatically.",
+  "catalog_spoiler_grain_name": "Grain cover",
+  "catalog_spoiler_grain_purpose": "Reveal a story detail through a finite scattering of fine grain.",
+  "catalog_spoiler_veil_name": "Soft veil",
+  "catalog_spoiler_veil_purpose": "Use a quiet tonal cover for everyday hidden values.",
+  "catalog_spoiler_account_name": "Concealed subscription account",
+  "catalog_spoiler_account_purpose": "Reveal account and subscription fields independently; offer copy after reveal."
 }

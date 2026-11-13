@@ -1,6 +1,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/spoiler.md": `spoiler.Text(c, &model.Value, "reader@example.com", spoiler.Options{Label: "Account", Variant: spoiler.Veil})`,
 	"docs/components/speech-bubble.md": `c.Key("message-73")
 speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", Metadata: "Turn 73"})`,
 	"docs/components/pie-chart.md":     `chart.PieChart(c, &model.Chart, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true})`,

@@ -5199,5 +5199,21 @@
   "bubbleDescription1": "消息行由宿主放入阅读栏，气泡负责行内对齐。短消息按内容收宽，底部信息跟随相同的位置。",
   "bubbleDescription2": "正文按纯文本显示，保留换行，不解释 Markdown。宽屏限制行长，窄屏使用可用空间。",
   "bubbleContractTitle": "布局与职责",
-  "bubbleContract": "默认靠右，最大宽度 640 DIP；可选靠左或居中。正文支持原生选择，轮次与操作独立于正文。组件不保存消息或执行重试，宿主提供元信息、动作和原始消息身份；富文本通过内容插槽组合。"
+  "bubbleContract": "默认靠右，最大宽度 640 DIP；可选靠左或居中。正文支持原生选择，轮次与操作独立于正文。组件不保存消息或执行重试，宿主提供元信息、动作和原始消息身份；富文本通过内容插槽组合。",
+  "navSpoiler": "遮盖文本",
+  "spoilerLabel": "剧情细节",
+  "spoilerBody": "那封未拆开的信，原来是未来的她写给自己的。",
+  "spoilerAccount": "订阅账号",
+  "spoilerSubscription": "订阅链接",
+  "spoilerCopy": "复制账号",
+  "spoilerHint": "点击、Enter 或空格展开；再次点击或按 Escape 收起。",
+  "spoilerUsage": "使用示例",
+  "spoilerContractTitle": "显示与状态归属",
+  "spoilerContract": "文字默认遮盖。细砂轻轻散开，柔幕安静淡出；静止时不循环动画，并遵循减少动态效果。调用方保留每条记录的状态，决定复制动作与重新遮盖时机；传入文字改变时自动重新遮盖。",
+  "catalog_spoiler_grain_name": "细砂遮盖",
+  "catalog_spoiler_grain_purpose": "用细颗粒盖住剧情文字，点击时轻轻散开。",
+  "catalog_spoiler_veil_name": "柔幕遮盖",
+  "catalog_spoiler_veil_purpose": "用安静的浅色幕面遮盖日常信息。",
+  "catalog_spoiler_account_name": "订阅账号遮盖",
+  "catalog_spoiler_account_purpose": "账号与订阅链接分别展开，展开后提供复制。"
 }

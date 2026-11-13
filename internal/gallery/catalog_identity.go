@@ -84,6 +84,7 @@ var navigationEnglishNames = map[string]string{
 	"设置开关":         "Setting Switch",
 	"表单与设置":        "Form & Settings",
 	"项目与会话导航":      "Projects & Sessions",
+	"遮盖文本":         "Spoiler Text",
 	"消息与过程":        "Message Flow",
 	"工作状态条":        "Working Bar",
 	"活动指示器":        "Activity Indicator",

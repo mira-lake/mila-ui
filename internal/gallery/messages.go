@@ -95,6 +95,7 @@ var navigationMessageKeys = map[string]string{
 	"数据图表":         "navCharts",
 	"表单与设置":        "navForms",
 	"项目与会话导航":      "navSessions",
+	"遮盖文本":         "navSpoiler",
 	"消息与过程":        "navMessages",
 	"会话输入区":        "navComposer",
 	"问答与审批":        "navApprovals",

@@ -18173,3 +18173,131 @@ func BubbleContract() string { return In(i18n.Locale()).BubbleContract() }
 func (msgs Messages) BubbleContract() string {
 	return Catalog.Format(msgs.locale, "bubbleContract", nil)
 }
+
+// NavSpoiler returns a localized message.
+func NavSpoiler() string { return In(i18n.Locale()).NavSpoiler() }
+
+// NavSpoiler returns a localized message.
+func (msgs Messages) NavSpoiler() string {
+	return Catalog.Format(msgs.locale, "navSpoiler", nil)
+}
+
+// SpoilerLabel returns a localized message.
+func SpoilerLabel() string { return In(i18n.Locale()).SpoilerLabel() }
+
+// SpoilerLabel returns a localized message.
+func (msgs Messages) SpoilerLabel() string {
+	return Catalog.Format(msgs.locale, "spoilerLabel", nil)
+}
+
+// SpoilerBody returns a localized message.
+func SpoilerBody() string { return In(i18n.Locale()).SpoilerBody() }
+
+// SpoilerBody returns a localized message.
+func (msgs Messages) SpoilerBody() string {
+	return Catalog.Format(msgs.locale, "spoilerBody", nil)
+}
+
+// SpoilerAccount returns a localized message.
+func SpoilerAccount() string { return In(i18n.Locale()).SpoilerAccount() }
+
+// SpoilerAccount returns a localized message.
+func (msgs Messages) SpoilerAccount() string {
+	return Catalog.Format(msgs.locale, "spoilerAccount", nil)
+}
+
+// SpoilerSubscription returns a localized message.
+func SpoilerSubscription() string { return In(i18n.Locale()).SpoilerSubscription() }
+
+// SpoilerSubscription returns a localized message.
+func (msgs Messages) SpoilerSubscription() string {
+	return Catalog.Format(msgs.locale, "spoilerSubscription", nil)
+}
+
+// SpoilerCopy returns a localized message.
+func SpoilerCopy() string { return In(i18n.Locale()).SpoilerCopy() }
+
+// SpoilerCopy returns a localized message.
+func (msgs Messages) SpoilerCopy() string {
+	return Catalog.Format(msgs.locale, "spoilerCopy", nil)
+}
+
+// SpoilerHint returns a localized message.
+func SpoilerHint() string { return In(i18n.Locale()).SpoilerHint() }
+
+// SpoilerHint returns a localized message.
+func (msgs Messages) SpoilerHint() string {
+	return Catalog.Format(msgs.locale, "spoilerHint", nil)
+}
+
+// SpoilerUsage returns a localized message.
+func SpoilerUsage() string { return In(i18n.Locale()).SpoilerUsage() }
+
+// SpoilerUsage returns a localized message.
+func (msgs Messages) SpoilerUsage() string {
+	return Catalog.Format(msgs.locale, "spoilerUsage", nil)
+}
+
+// SpoilerContractTitle returns a localized message.
+func SpoilerContractTitle() string { return In(i18n.Locale()).SpoilerContractTitle() }
+
+// SpoilerContractTitle returns a localized message.
+func (msgs Messages) SpoilerContractTitle() string {
+	return Catalog.Format(msgs.locale, "spoilerContractTitle", nil)
+}
+
+// SpoilerContract returns a localized message.
+func SpoilerContract() string { return In(i18n.Locale()).SpoilerContract() }
+
+// SpoilerContract returns a localized message.
+func (msgs Messages) SpoilerContract() string {
+	return Catalog.Format(msgs.locale, "spoilerContract", nil)
+}
+
+// CatalogSpoilerGrainName returns a localized message.
+func CatalogSpoilerGrainName() string { return In(i18n.Locale()).CatalogSpoilerGrainName() }
+
+// CatalogSpoilerGrainName returns a localized message.
+func (msgs Messages) CatalogSpoilerGrainName() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_grain_name", nil)
+}
+
+// CatalogSpoilerGrainPurpose returns a localized message.
+func CatalogSpoilerGrainPurpose() string { return In(i18n.Locale()).CatalogSpoilerGrainPurpose() }
+
+// CatalogSpoilerGrainPurpose returns a localized message.
+func (msgs Messages) CatalogSpoilerGrainPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_grain_purpose", nil)
+}
+
+// CatalogSpoilerVeilName returns a localized message.
+func CatalogSpoilerVeilName() string { return In(i18n.Locale()).CatalogSpoilerVeilName() }
+
+// CatalogSpoilerVeilName returns a localized message.
+func (msgs Messages) CatalogSpoilerVeilName() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_veil_name", nil)
+}
+
+// CatalogSpoilerVeilPurpose returns a localized message.
+func CatalogSpoilerVeilPurpose() string { return In(i18n.Locale()).CatalogSpoilerVeilPurpose() }
+
+// CatalogSpoilerVeilPurpose returns a localized message.
+func (msgs Messages) CatalogSpoilerVeilPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_veil_purpose", nil)
+}
+
+// CatalogSpoilerAccountName returns a localized message.
+func CatalogSpoilerAccountName() string { return In(i18n.Locale()).CatalogSpoilerAccountName() }
+
+// CatalogSpoilerAccountName returns a localized message.
+func (msgs Messages) CatalogSpoilerAccountName() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_account_name", nil)
+}
+
+// CatalogSpoilerAccountPurpose returns a localized message.
+func CatalogSpoilerAccountPurpose() string { return In(i18n.Locale()).CatalogSpoilerAccountPurpose() }
+
+// CatalogSpoilerAccountPurpose returns a localized message.
+func (msgs Messages) CatalogSpoilerAccountPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_account_purpose", nil)
+}

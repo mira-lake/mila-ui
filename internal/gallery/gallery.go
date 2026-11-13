@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	Spoilers        spoilerFamily
 	SessionStatuses sessionStatusFamily
 	ContextPercents contextPercentFamily
 	ContextWindows  contextWindowFamily

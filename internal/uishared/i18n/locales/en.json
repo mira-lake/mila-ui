@@ -410,5 +410,8 @@
   "terrainKnownTotal": "Known-hour total",
   "terrainPeaks": "Peak hours",
   "terrainNoPeak": "No nonzero peaks",
-  "terrainBusiest": "Busiest day"
+  "terrainBusiest": "Busiest day",
+  "spoilerLabel": "Hidden text",
+  "spoilerShow": "Show {label}",
+  "spoilerHide": "Hide {label}"
 }

@@ -175,6 +175,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderDescriptions(c, index)
 		return
 	}
+	if index := spoilerIndex(e.ID); index >= 0 {
+		renderSpoiler(c, index, &s.Spoilers.Previews[index], true)
+		return
+	}
 	if index := speechBubbleIndex(e.ID); index >= 0 {
 		renderSpeechBubble(c, index, true)
 		return
