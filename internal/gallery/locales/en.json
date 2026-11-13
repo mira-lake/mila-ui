@@ -993,7 +993,7 @@
   "markdownReaderVisibleDone": "Original reply complete and visually delivered (simulation)",
   "markdownReaderRecordLinkIntent": "Record link intent",
   "catalog_session_sidebar_agents_name": "Agent Session Tree",
-  "catalog_session_sidebar_agents_purpose": "Prototype under interaction review: automatic reveal can prevent manual folding. Start with Sidebar-07 for basic collapsible navigation.",
+  "catalog_session_sidebar_agents_purpose": "Interaction prototype under review: automatic reveal can prevent folding an active ancestor. Start with the connected Sidebar-07.",
   "agentSessionmain": "Workbench · agent coordination",
   "agentSessiondesign": "Interface and interaction",
   "agentSessionlayout": "Hierarchy layout and connectors",
@@ -1007,6 +1007,6 @@
   "sessionSidebarItemAPI": "Example",
   "sessionSidebarOptionsAPI": "Example",
   "sessionSidebarGuidesAPI": "Example",
-  "catalog_sidebar_collapsible_name": "Basic Collapsible Menu",
-  "catalog_sidebar_collapsible_purpose": "Two levels, group disclosure and item selection. Groups can fold with a selected child and restore that selection when reopened."
+  "catalog_sidebar_collapsible_name": "Connected Sidebar",
+  "catalog_sidebar_collapsible_purpose": "A basic collapsible sidebar with parent/child connectors. Groups can fold with a selected child and restore that selection when reopened."
 }

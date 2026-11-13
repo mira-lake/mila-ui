@@ -574,7 +574,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							}
 							focusStroke(row, c.Theme().Focus, 6)
 							if o.TreeGuides {
-								sessionTreeGuides(c, row, path, selected || ancestor, open != nil && *open && lastVisible >= 0, pal)
+								drawTreeGuides(c, row, path, selected || ancestor, open != nil && *open && lastVisible >= 0, 2, pal.secondary.Alpha(.3), pal.clay.Alpha(.7))
 							}
 							sessionID := item.ID
 							row.OnClick(func() {

@@ -334,6 +334,7 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.syncIcons(index)
 	o := sidebar.SidebarOptions{
 		Label:         sidebarFormLabel(index, c.Locale()),
+		TreeGuides:    index == 8,
 		SelectedID:    d.Selected,
 		Disabled:      d.Disabled,
 		Accordion:     index == 3,
@@ -401,6 +402,9 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		writeNodes(initial.Nodes, 2)
 		b.WriteString("    }\n}\n\n")
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
+		if index == 8 {
+			b.WriteString(", TreeGuides: true")
+		}
 		if index == 3 {
 			b.WriteString(", Accordion: true")
 		}

@@ -122,6 +122,9 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 		d := newSidebarForm(index)
 		for _, language := range []string{"zh-Hans", "en"} {
 			code := sidebarFormCode(index, &d, language)
+			if index == 8 && !strings.Contains(code, "TreeGuides: true") {
+				t.Fatal("connected sidebar usage omitted its public guide option")
+			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}

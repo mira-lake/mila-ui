@@ -25,7 +25,7 @@ func TestCollapsibleMenuRepeatedPointerFoldsKeepSelectedChild(t *testing.T) {
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(theme.Theme(dark))
 						sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
-							SelectedID: selected, OnSelect: func(id string) { selected = id; changes++ },
+							TreeGuides: true, SelectedID: selected, OnSelect: func(id string) { selected = id; changes++ },
 						}).Width(float32(width)).Height(340)
 					}, width, 360)
 					if rtl {
@@ -80,7 +80,7 @@ func TestCollapsibleMenuKeyboardAndDisabledDisclosure(t *testing.T) {
 	}}}
 	selected, disabled := "child", false
 	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{SelectedID: selected, Disabled: disabled}).Width(280).Height(240)
+		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: true, SelectedID: selected, Disabled: disabled}).Width(280).Height(240)
 	}, 300, 260)
 	if err := tt.Click("Child"); err != nil {
 		t.Fatal(err)

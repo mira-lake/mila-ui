@@ -5182,7 +5182,7 @@
   "treeTableResetSort": "恢复原序",
   "treeTableEmpty": "演示空数据",
   "catalog_session_sidebar_agents_name": "多代理会话树",
-  "catalog_session_sidebar_agents_purpose": "交互待复核原型：当前会话的自动展开会妨碍手动收起。基础折叠菜单请先使用 Sidebar-07。",
+  "catalog_session_sidebar_agents_purpose": "交互待复核原型：当前会话的自动展开会妨碍手动收起。请先使用 Sidebar-07 基础带线侧栏。",
   "agentSessionmain": "工作台 · 多代理协作",
   "agentSessiondesign": "界面设计与交互",
   "agentSessionlayout": "层级布局与连接线",
@@ -5196,6 +5196,6 @@
   "sessionSidebarItemAPI": "示例",
   "sessionSidebarOptionsAPI": "示例",
   "sessionSidebarGuidesAPI": "示例",
-  "catalog_sidebar_collapsible_name": "基础可折叠菜单",
-  "catalog_sidebar_collapsible_purpose": "只做两层分组和条目选择。点击分组展开或收起，组内有选中项也能收起；重开保留选择。"
+  "catalog_sidebar_collapsible_name": "带线侧栏",
+  "catalog_sidebar_collapsible_purpose": "用连接线清楚呈现父子归属。点击分组展开或收起，组内有选中项也能收起；重开保留选择。"
 }
