@@ -1,0 +1,164 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/textdiff"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var textDiffIDs = []string{"text-diff-words", "text-diff-characters", "text-diff-paragraphs", "text-diff-whitespace", "text-diff-empty", "text-diff-large"}
+
+func textDiffIndex(id string) int { return slices.Index(textDiffIDs, id) }
+
+type textDiffFamily struct{ Forms, Previews, Modules [6]*textDiffDemo }
+
+func (f *textDiffFamily) owner(i int, preview, module bool, language string) *textDiffDemo {
+	owners := &f.Forms
+	if preview {
+		owners = &f.Previews
+	}
+	if module {
+		owners = &f.Modules
+	}
+	if owners[i] == nil {
+		owners[i] = newTextDiffDemo(i, language)
+	}
+	return owners[i]
+}
+
+type textDiffDemo struct {
+	Before, After, Display string
+	Granularity            textdiff.Granularity
+	Comparison             *textdiff.Comparison
+	Error                  string
+	Scroll                 ui.ScrollState
+	codeSnapshot           *textdiff.Comparison
+	codeDisplay, code      string
+}
+
+func newTextDiffDemo(i int, language string) *textDiffDemo {
+	d := &textDiffDemo{Before: galleryText(language, fmt.Sprintf("textDiffSample%dBefore", i)), After: galleryText(language, fmt.Sprintf("textDiffSample%dAfter", i)), Display: "combined"}
+	if i == 1 {
+		d.Granularity = textdiff.Characters
+	}
+	if i == 5 {
+		d.Before = strings.Repeat(galleryText(language, "textDiffLargeBefore"), 1100)
+		d.After = strings.Repeat(galleryText(language, "textDiffLargeAfter"), 1100)
+	}
+	d.compare()
+	return d
+}
+
+func (d *textDiffDemo) compare() {
+	comparison, err := textdiff.Compare(d.Before, d.After, d.Granularity)
+	d.Comparison = comparison
+	d.Error = ""
+	if err != nil {
+		d.Error = err.Error()
+	}
+}
+
+func renderTextDiff(c *ui.Context, d *textDiffDemo, preview bool) {
+	if d.Error != "" {
+		ui.Text(c, d.Error).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+		return
+	}
+	ui.Column(c).FillWidth().Gap(12).Children(func() {
+		if !preview {
+			ui.Row(c).Wrap().Gap(8).Children(func() {
+				options := []picker.SelectOption{{ID: "combined", Label: galleryText(c.Locale(), "textDiffCombined")}, {ID: "original", Label: galleryText(c.Locale(), "textDiffOriginal")}, {ID: "replacement", Label: galleryText(c.Locale(), "textDiffReplacement")}}
+				picker.Select(c.Key("display"), &d.Display, options, picker.SelectOptions{Label: galleryText(c.Locale(), "textDiffDisplay")}).Width(180)
+				button.CopyButton(c.Key("copy-original"), galleryText(c.Locale(), "textDiffCopyOriginal"), d.Comparison.Original(), button.CopyButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}})
+				button.CopyButton(c.Key("copy-replacement"), galleryText(c.Locale(), "textDiffCopyReplacement"), d.Comparison.Replacement(), button.CopyButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}})
+			})
+		}
+		mode := textdiff.Combined
+		if d.Display == "original" {
+			mode = textdiff.OriginalOnly
+		}
+		if d.Display == "replacement" {
+			mode = textdiff.ReplacementOnly
+		}
+		height := float32(300)
+		if preview {
+			height = 160
+		}
+		ui.Scroll(c.Key("scroll")).TrackScroll(&d.Scroll).FillWidth().MaxHeight(height).Children(func() {
+			textdiff.View(c.Key("comparison"), d.Comparison, textdiff.Options{Description: galleryText(c.Locale(), "textDiffBody"), Display: mode, FontSize: 16})
+		})
+		if d.Comparison.Original() == "" && d.Comparison.Replacement() == "" {
+			ui.Text(c, galleryText(c.Locale(), "textDiffEmpty")).TextColor(c.Theme().TextMuted)
+		}
+		if d.Comparison.Coarse() {
+			ui.Text(c, galleryText(c.Locale(), "textDiffCoarse")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		}
+	})
+}
+
+func textDiffUsage(d *textDiffDemo) string {
+	if d.codeSnapshot == d.Comparison && d.codeDisplay == d.Display && d.code != "" {
+		return d.code
+	}
+	granularity := "Words"
+	if d.Granularity == textdiff.Characters {
+		granularity = "Characters"
+	}
+	display := "Combined"
+	if d.Display == "original" {
+		display = "OriginalOnly"
+	}
+	if d.Display == "replacement" {
+		display = "ReplacementOnly"
+	}
+	if d.Comparison == nil {
+		return "// Show the comparison error; no valid snapshot is available."
+	}
+	before, after := "original", "replacement"
+	if len(d.Comparison.Original())+len(d.Comparison.Replacement()) <= 4000 {
+		before, after = fmt.Sprintf("%q", d.Comparison.Original()), fmt.Sprintf("%q", d.Comparison.Replacement())
+	}
+	d.code = fmt.Sprintf(`// Compare when the inputs change, outside View. Retain comparison.
+comparison, err := textdiff.Compare(%s, %s, textdiff.%s)
+if err != nil {
+    return err
+}
+// In View:
+textdiff.View(c.Key("comparison"), comparison, textdiff.Options{
+    Description: "Text comparison", FontSize: 16, Display: textdiff.%s,
+})`, before, after, granularity, display)
+	d.codeSnapshot, d.codeDisplay = d.Comparison, d.Display
+	return d.code
+}
+
+func (s *State) textDiffSections(i int) []documentSection {
+	d := s.TextDiffs.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
+	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "textDiffUsage"), Body: func(c *ui.Context, width float32) {
+		code := textDiffUsage(d)
+		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "textDiffUsage"), Code: code, Preview: func() { ui.Column(c).FillWidth().MaxWidth(760).Children(func() { renderTextDiff(c, d, false) }) }, Settings: func() {
+			ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {
+				textarea.TextArea(c.Key("before"), &d.Before, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "textDiffOriginal"), MinLines: 2, MaxLines: 4})
+				textarea.TextArea(c.Key("after"), &d.After, textarea.TextAreaOptions{Label: galleryText(c.Locale(), "textDiffReplacement"), MinLines: 2, MaxLines: 4})
+				button.Button(c.Key("compare"), galleryText(c.Locale(), "textDiffCompare"), button.ButtonOptions{}).AlignSelf(ui.Start).OnClick(d.compare)
+			})
+		}, Feedback: func() {
+			ui.Text(c, galleryText(c.Locale(), "textDiffContract")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+		}})
+	}}}
+}
+
+func textDiffCatalogEntry(i int) CatalogEntry {
+	id := textDiffIDs[i]
+	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
+	return CatalogEntry{Index: 392 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "正文差异", Category: "阅读与媒体", Doc: "docs/components/text-diff.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+		for _, section := range s.textDiffSections(i) {
+			section.Body(c, size.ContentWidth)
+		}
+	}, sections: func(s *State) []documentSection { return s.textDiffSections(i) }}
+}

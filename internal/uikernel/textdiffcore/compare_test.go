@@ -1,0 +1,97 @@
+package textdiffcore
+
+import (
+	"math/rand"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func verify(t *testing.T, a, b string, words bool) Result {
+	t.Helper()
+	r, err := Compare(a, b, words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old, next strings.Builder
+	x, y := 0, 0
+	for _, s := range r.Segments {
+		if s.Text == "" || s.OldStart != x || s.NewStart != y {
+			t.Fatalf("invalid segment: %+v", s)
+		}
+		if s.Kind != Insert {
+			old.WriteString(s.Text)
+			x += utf8.RuneCountInString(s.Text)
+		}
+		if s.Kind != Delete {
+			next.WriteString(s.Text)
+			y += utf8.RuneCountInString(s.Text)
+		}
+		if s.OldEnd != x || s.NewEnd != y {
+			t.Fatalf("wrong offsets: %+v", s)
+		}
+	}
+	if old.String() != a || next.String() != b {
+		t.Fatalf("lost input: %q -> %q, segments=%+v", a, b, r)
+	}
+	return r
+}
+
+func TestUnicodeWhitespaceAndReconstruction(t *testing.T) {
+	pairs := [][2]string{{"", ""}, {"", "新增"}, {"删除", ""}, {" a\r\n\t正文  ", " a\n\t正文 \n"}, {"我们明天发布。", "我们下周发布。"}, {"cafe\u0301 👨‍👩‍👧‍👦 🇨🇳 👍🏽", "café 👩‍👩‍👧‍👦 🇬🇧 👍🏻"}, {"hello world", "hello worlds"}, {"a a a", "a b a"}}
+	for _, words := range []bool{false, true} {
+		for _, p := range pairs {
+			verify(t, p[0], p[1], words)
+		}
+	}
+	rng := rand.New(rand.NewSource(19))
+	units := []string{"中", "a", " ", "\n", "👩‍💻", "e\u0301", "\t", "é", "。"}
+	for i := 0; i < 200; i++ {
+		var a, b strings.Builder
+		for j := 0; j < 30; j++ {
+			u := units[rng.Intn(len(units))]
+			a.WriteString(u)
+			if rng.Intn(4) != 0 {
+				b.WriteString(u)
+			}
+			if rng.Intn(4) == 0 {
+				b.WriteString(units[rng.Intn(len(units))])
+			}
+		}
+		verify(t, a.String(), b.String(), i%2 == 0)
+	}
+}
+
+func TestClustersAndEnglishWordsRemainWhole(t *testing.T) {
+	for _, words := range []bool{false, true} {
+		r := verify(t, "Hi 👨‍👩‍👧‍👦 e\u0301 🇨🇳", "Hi 👩‍👩‍👧‍👦 o\u0301 🇬🇧", words)
+		for _, s := range r.Segments {
+			for _, fragment := range []string{"👨", "👩", "\u0301", "🇨"} {
+				if s.Text == fragment {
+					t.Fatalf("split grapheme: %+v", s)
+				}
+			}
+		}
+	}
+	r := verify(t, "launch tomorrow", "launch tonight", true)
+	if len(r.Segments) != 3 || r.Segments[1].Text != "tomorrow" || r.Segments[2].Text != "tonight" {
+		t.Fatalf("word split: %+v", r)
+	}
+}
+
+func TestBoundedFallbackAndLocalChanges(t *testing.T) {
+	r := verify(t, strings.Repeat("甲", 2000), strings.Repeat("乙", 2000), false)
+	if !r.Coarse {
+		t.Fatal("large changed region must be coarse")
+	}
+	prefix, suffix := strings.Repeat("共同", 5000), strings.Repeat("结尾", 5000)
+	r = verify(t, prefix+"甲"+suffix, prefix+"乙"+suffix, false)
+	if r.Coarse {
+		t.Fatal("local change should keep fine detail")
+	}
+	for _, s := range []string{"\xff", strings.Repeat("x", (256<<10)+1)} {
+		if _, err := Compare(s, "", true); err == nil {
+			t.Fatal("invalid input accepted")
+		}
+	}
+}

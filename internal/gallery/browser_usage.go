@@ -1,6 +1,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/text-diff.md":     `textdiff.View(c, comparison, textdiff.Options{Description: "Text comparison"})`,
 	"docs/components/pie-chart.md":     `chart.PieChart(c, &model.Chart, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true})`,
 	"docs/components/bar-chart.md":     `chart.BarChart(c, &model.Chart, chart.BarChartOptions{Label: "Usage"})`,
 	"docs/components/area-chart.md":    `chart.AreaChart(c, &model.Chart, chart.AreaChartOptions{})`,

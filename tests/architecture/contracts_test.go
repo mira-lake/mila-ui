@@ -53,6 +53,7 @@ var responsibilityLayer = map[string]int{
 	"ui/theme": 0, "ui/icons": 0, "ui/icons/brands": 0, "ui/motion": 0,
 	"internal/uishared/i18n": 0, "internal/uishared/hold": 0,
 	"internal/uishared/terrainnative": 0,
+	"internal/uikernel/textdiffcore":  0,
 	"internal/uikernel/gaugecore":     0, "internal/uikernel/terraincore": 0, "internal/uikernel/workingcore": 0,
 	"ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/input": 1, "ui/link": 1,
 	"ui/radiocard": 1, "ui/segmented": 1, "ui/slider": 1, "ui/status": 1,
@@ -61,7 +62,7 @@ var responsibilityLayer = map[string]int{
 	"ui/menu": 2, "ui/menubar": 2, "ui/notification": 2, "ui/picker": 2,
 	"ui/stepper": 2, "ui/surface": 2, "ui/tabs": 2, "internal/uishared/codechrome": 2,
 	"ui/calendar": 3, "ui/chart": 3, "ui/codeblock": 3, "ui/codeeditor": 3,
-	"ui/diffviewer": 3, "ui/filetree": 3, "ui/gauge": 3, "ui/heatmap": 3,
+	"ui/textdiff": 3, "ui/diffviewer": 3, "ui/filetree": 3, "ui/gauge": 3, "ui/heatmap": 3,
 	"ui/markdown": 3, "ui/meter": 3, "ui/sidebar": 3, "ui/split": 3,
 	"ui/table": 3, "ui/terrain": 3, "ui/treetable": 3, "ui/working": 3,
 }

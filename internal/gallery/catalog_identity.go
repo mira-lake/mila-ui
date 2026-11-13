@@ -73,6 +73,7 @@ var navigationEnglishNames = map[string]string{
 	"Markdown 阅读器": "Markdown Reader",
 	"代码展示":         "Code Display",
 	"差异对比":         "Diff Viewer",
+	"正文差异":         "Text Diff",
 	"代码编辑器":        "Code Editor",
 	"终端":           "Terminal",
 	"日历":           "Calendar",

@@ -55,6 +55,7 @@ type State struct {
 	CodeBlocks              codeBlockFamily
 	CodeEditors             codeEditorFamily
 	DiffViewers             diffViewerFamily
+	TextDiffs               textDiffFamily
 	MarkdownReaders         markdownReaderFamily
 	Heatmaps                heatmapFamily
 	Terrains                terrainFamily

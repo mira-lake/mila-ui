@@ -18013,3 +18013,321 @@ func TreeTableEmpty() string { return In(i18n.Locale()).TreeTableEmpty() }
 func (msgs Messages) TreeTableEmpty() string {
 	return Catalog.Format(msgs.locale, "treeTableEmpty", nil)
 }
+
+// NavTextDiff returns a localized message.
+func NavTextDiff() string { return In(i18n.Locale()).NavTextDiff() }
+
+// NavTextDiff returns a localized message.
+func (msgs Messages) NavTextDiff() string {
+	return Catalog.Format(msgs.locale, "navTextDiff", nil)
+}
+
+// TextDiffCombined returns a localized message.
+func TextDiffCombined() string { return In(i18n.Locale()).TextDiffCombined() }
+
+// TextDiffCombined returns a localized message.
+func (msgs Messages) TextDiffCombined() string {
+	return Catalog.Format(msgs.locale, "textDiffCombined", nil)
+}
+
+// TextDiffOriginal returns a localized message.
+func TextDiffOriginal() string { return In(i18n.Locale()).TextDiffOriginal() }
+
+// TextDiffOriginal returns a localized message.
+func (msgs Messages) TextDiffOriginal() string {
+	return Catalog.Format(msgs.locale, "textDiffOriginal", nil)
+}
+
+// TextDiffReplacement returns a localized message.
+func TextDiffReplacement() string { return In(i18n.Locale()).TextDiffReplacement() }
+
+// TextDiffReplacement returns a localized message.
+func (msgs Messages) TextDiffReplacement() string {
+	return Catalog.Format(msgs.locale, "textDiffReplacement", nil)
+}
+
+// TextDiffDisplay returns a localized message.
+func TextDiffDisplay() string { return In(i18n.Locale()).TextDiffDisplay() }
+
+// TextDiffDisplay returns a localized message.
+func (msgs Messages) TextDiffDisplay() string {
+	return Catalog.Format(msgs.locale, "textDiffDisplay", nil)
+}
+
+// TextDiffCopyOriginal returns a localized message.
+func TextDiffCopyOriginal() string { return In(i18n.Locale()).TextDiffCopyOriginal() }
+
+// TextDiffCopyOriginal returns a localized message.
+func (msgs Messages) TextDiffCopyOriginal() string {
+	return Catalog.Format(msgs.locale, "textDiffCopyOriginal", nil)
+}
+
+// TextDiffCopyReplacement returns a localized message.
+func TextDiffCopyReplacement() string { return In(i18n.Locale()).TextDiffCopyReplacement() }
+
+// TextDiffCopyReplacement returns a localized message.
+func (msgs Messages) TextDiffCopyReplacement() string {
+	return Catalog.Format(msgs.locale, "textDiffCopyReplacement", nil)
+}
+
+// TextDiffCompare returns a localized message.
+func TextDiffCompare() string { return In(i18n.Locale()).TextDiffCompare() }
+
+// TextDiffCompare returns a localized message.
+func (msgs Messages) TextDiffCompare() string {
+	return Catalog.Format(msgs.locale, "textDiffCompare", nil)
+}
+
+// TextDiffUsage returns a localized message.
+func TextDiffUsage() string { return In(i18n.Locale()).TextDiffUsage() }
+
+// TextDiffUsage returns a localized message.
+func (msgs Messages) TextDiffUsage() string {
+	return Catalog.Format(msgs.locale, "textDiffUsage", nil)
+}
+
+// TextDiffBody returns a localized message.
+func TextDiffBody() string { return In(i18n.Locale()).TextDiffBody() }
+
+// TextDiffBody returns a localized message.
+func (msgs Messages) TextDiffBody() string {
+	return Catalog.Format(msgs.locale, "textDiffBody", nil)
+}
+
+// TextDiffEmpty returns a localized message.
+func TextDiffEmpty() string { return In(i18n.Locale()).TextDiffEmpty() }
+
+// TextDiffEmpty returns a localized message.
+func (msgs Messages) TextDiffEmpty() string {
+	return Catalog.Format(msgs.locale, "textDiffEmpty", nil)
+}
+
+// TextDiffCoarse returns a localized message.
+func TextDiffCoarse() string { return In(i18n.Locale()).TextDiffCoarse() }
+
+// TextDiffCoarse returns a localized message.
+func (msgs Messages) TextDiffCoarse() string {
+	return Catalog.Format(msgs.locale, "textDiffCoarse", nil)
+}
+
+// TextDiffContract returns a localized message.
+func TextDiffContract() string { return In(i18n.Locale()).TextDiffContract() }
+
+// TextDiffContract returns a localized message.
+func (msgs Messages) TextDiffContract() string {
+	return Catalog.Format(msgs.locale, "textDiffContract", nil)
+}
+
+// TextDiffLargeBefore returns a localized message.
+func TextDiffLargeBefore() string { return In(i18n.Locale()).TextDiffLargeBefore() }
+
+// TextDiffLargeBefore returns a localized message.
+func (msgs Messages) TextDiffLargeBefore() string {
+	return Catalog.Format(msgs.locale, "textDiffLargeBefore", nil)
+}
+
+// TextDiffLargeAfter returns a localized message.
+func TextDiffLargeAfter() string { return In(i18n.Locale()).TextDiffLargeAfter() }
+
+// TextDiffLargeAfter returns a localized message.
+func (msgs Messages) TextDiffLargeAfter() string {
+	return Catalog.Format(msgs.locale, "textDiffLargeAfter", nil)
+}
+
+// CatalogTextDiffWordsName returns a localized message.
+func CatalogTextDiffWordsName() string { return In(i18n.Locale()).CatalogTextDiffWordsName() }
+
+// CatalogTextDiffWordsName returns a localized message.
+func (msgs Messages) CatalogTextDiffWordsName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_words_name", nil)
+}
+
+// CatalogTextDiffWordsPurpose returns a localized message.
+func CatalogTextDiffWordsPurpose() string { return In(i18n.Locale()).CatalogTextDiffWordsPurpose() }
+
+// CatalogTextDiffWordsPurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffWordsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_words_purpose", nil)
+}
+
+// CatalogTextDiffCharactersName returns a localized message.
+func CatalogTextDiffCharactersName() string { return In(i18n.Locale()).CatalogTextDiffCharactersName() }
+
+// CatalogTextDiffCharactersName returns a localized message.
+func (msgs Messages) CatalogTextDiffCharactersName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_characters_name", nil)
+}
+
+// CatalogTextDiffCharactersPurpose returns a localized message.
+func CatalogTextDiffCharactersPurpose() string {
+	return In(i18n.Locale()).CatalogTextDiffCharactersPurpose()
+}
+
+// CatalogTextDiffCharactersPurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffCharactersPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_characters_purpose", nil)
+}
+
+// CatalogTextDiffParagraphsName returns a localized message.
+func CatalogTextDiffParagraphsName() string { return In(i18n.Locale()).CatalogTextDiffParagraphsName() }
+
+// CatalogTextDiffParagraphsName returns a localized message.
+func (msgs Messages) CatalogTextDiffParagraphsName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_paragraphs_name", nil)
+}
+
+// CatalogTextDiffParagraphsPurpose returns a localized message.
+func CatalogTextDiffParagraphsPurpose() string {
+	return In(i18n.Locale()).CatalogTextDiffParagraphsPurpose()
+}
+
+// CatalogTextDiffParagraphsPurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffParagraphsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_paragraphs_purpose", nil)
+}
+
+// CatalogTextDiffWhitespaceName returns a localized message.
+func CatalogTextDiffWhitespaceName() string { return In(i18n.Locale()).CatalogTextDiffWhitespaceName() }
+
+// CatalogTextDiffWhitespaceName returns a localized message.
+func (msgs Messages) CatalogTextDiffWhitespaceName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_whitespace_name", nil)
+}
+
+// CatalogTextDiffWhitespacePurpose returns a localized message.
+func CatalogTextDiffWhitespacePurpose() string {
+	return In(i18n.Locale()).CatalogTextDiffWhitespacePurpose()
+}
+
+// CatalogTextDiffWhitespacePurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffWhitespacePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_whitespace_purpose", nil)
+}
+
+// CatalogTextDiffEmptyName returns a localized message.
+func CatalogTextDiffEmptyName() string { return In(i18n.Locale()).CatalogTextDiffEmptyName() }
+
+// CatalogTextDiffEmptyName returns a localized message.
+func (msgs Messages) CatalogTextDiffEmptyName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_empty_name", nil)
+}
+
+// CatalogTextDiffEmptyPurpose returns a localized message.
+func CatalogTextDiffEmptyPurpose() string { return In(i18n.Locale()).CatalogTextDiffEmptyPurpose() }
+
+// CatalogTextDiffEmptyPurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffEmptyPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_empty_purpose", nil)
+}
+
+// CatalogTextDiffLargeName returns a localized message.
+func CatalogTextDiffLargeName() string { return In(i18n.Locale()).CatalogTextDiffLargeName() }
+
+// CatalogTextDiffLargeName returns a localized message.
+func (msgs Messages) CatalogTextDiffLargeName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_large_name", nil)
+}
+
+// CatalogTextDiffLargePurpose returns a localized message.
+func CatalogTextDiffLargePurpose() string { return In(i18n.Locale()).CatalogTextDiffLargePurpose() }
+
+// CatalogTextDiffLargePurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffLargePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_large_purpose", nil)
+}
+
+// TextDiffSample0Before returns a localized message.
+func TextDiffSample0Before() string { return In(i18n.Locale()).TextDiffSample0Before() }
+
+// TextDiffSample0Before returns a localized message.
+func (msgs Messages) TextDiffSample0Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample0Before", nil)
+}
+
+// TextDiffSample0After returns a localized message.
+func TextDiffSample0After() string { return In(i18n.Locale()).TextDiffSample0After() }
+
+// TextDiffSample0After returns a localized message.
+func (msgs Messages) TextDiffSample0After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample0After", nil)
+}
+
+// TextDiffSample1Before returns a localized message.
+func TextDiffSample1Before() string { return In(i18n.Locale()).TextDiffSample1Before() }
+
+// TextDiffSample1Before returns a localized message.
+func (msgs Messages) TextDiffSample1Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample1Before", nil)
+}
+
+// TextDiffSample1After returns a localized message.
+func TextDiffSample1After() string { return In(i18n.Locale()).TextDiffSample1After() }
+
+// TextDiffSample1After returns a localized message.
+func (msgs Messages) TextDiffSample1After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample1After", nil)
+}
+
+// TextDiffSample2Before returns a localized message.
+func TextDiffSample2Before() string { return In(i18n.Locale()).TextDiffSample2Before() }
+
+// TextDiffSample2Before returns a localized message.
+func (msgs Messages) TextDiffSample2Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample2Before", nil)
+}
+
+// TextDiffSample2After returns a localized message.
+func TextDiffSample2After() string { return In(i18n.Locale()).TextDiffSample2After() }
+
+// TextDiffSample2After returns a localized message.
+func (msgs Messages) TextDiffSample2After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample2After", nil)
+}
+
+// TextDiffSample3Before returns a localized message.
+func TextDiffSample3Before() string { return In(i18n.Locale()).TextDiffSample3Before() }
+
+// TextDiffSample3Before returns a localized message.
+func (msgs Messages) TextDiffSample3Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample3Before", nil)
+}
+
+// TextDiffSample3After returns a localized message.
+func TextDiffSample3After() string { return In(i18n.Locale()).TextDiffSample3After() }
+
+// TextDiffSample3After returns a localized message.
+func (msgs Messages) TextDiffSample3After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample3After", nil)
+}
+
+// TextDiffSample4Before returns a localized message.
+func TextDiffSample4Before() string { return In(i18n.Locale()).TextDiffSample4Before() }
+
+// TextDiffSample4Before returns a localized message.
+func (msgs Messages) TextDiffSample4Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample4Before", nil)
+}
+
+// TextDiffSample4After returns a localized message.
+func TextDiffSample4After() string { return In(i18n.Locale()).TextDiffSample4After() }
+
+// TextDiffSample4After returns a localized message.
+func (msgs Messages) TextDiffSample4After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample4After", nil)
+}
+
+// TextDiffSample5Before returns a localized message.
+func TextDiffSample5Before() string { return In(i18n.Locale()).TextDiffSample5Before() }
+
+// TextDiffSample5Before returns a localized message.
+func (msgs Messages) TextDiffSample5Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample5Before", nil)
+}
+
+// TextDiffSample5After returns a localized message.
+func TextDiffSample5After() string { return In(i18n.Locale()).TextDiffSample5After() }
+
+// TextDiffSample5After returns a localized message.
+func (msgs Messages) TextDiffSample5After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample5After", nil)
+}

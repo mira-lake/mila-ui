@@ -314,4 +314,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("TreeTable-01", "Hierarchical Resource Table", treeTableCatalogEntry(0)),
 	catalogIdentity("TreeTable-02", "Cascading Selection Tree Table", treeTableCatalogEntry(1)),
 	catalogIdentity("TreeTable-03", "Lazy Loading Tree Table", treeTableCatalogEntry(2)),
+	catalogIdentity("TextDiff-01", "Word Text Diff", textDiffCatalogEntry(0)),
+	catalogIdentity("TextDiff-02", "Grapheme Text Diff", textDiffCatalogEntry(1)),
+	catalogIdentity("TextDiff-03", "Paragraph Text Diff", textDiffCatalogEntry(2)),
+	catalogIdentity("TextDiff-04", "Whitespace Text Diff", textDiffCatalogEntry(3)),
+	catalogIdentity("TextDiff-05", "Equal and Empty Text Diff", textDiffCatalogEntry(4)),
+	catalogIdentity("TextDiff-06", "Bounded Large Text Diff", textDiffCatalogEntry(5)),
 }

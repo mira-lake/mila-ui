@@ -10,6 +10,7 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 	ids := append(append(append([]string{}, codeEditorIDs...), codeBlockIDs...), fileTreeIDs...)
 	ids = append(ids, diffViewerIDs...)
 	ids = append(ids, markdownReaderIDs...)
+	ids = append(ids, textDiffIDs...)
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			s := New()
@@ -34,6 +35,9 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 				}
 				if i := diffViewerIndex(id); i >= 0 && s.DiffViewers.Forms[i] == s.DiffViewers.Modules[i] {
 					t.Fatal("diff owners are shared")
+				}
+				if i := textDiffIndex(id); i >= 0 && s.TextDiffs.Forms[i] == s.TextDiffs.Modules[i] {
+					t.Fatal("text diff owners are shared")
 				}
 				if i := codeEditorIndex(id); i >= 0 && s.CodeEditors.Forms[i] == s.CodeEditors.Modules[i] {
 					t.Fatal("editor owners are shared")
