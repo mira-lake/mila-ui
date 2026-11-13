@@ -27,6 +27,7 @@ func (s *State) Close() {
 	s.closed = true
 	s.Switches.close()
 	s.TreeTables.close()
+	s.Timers = timerFamily{}
 	s.CodeEditors.close()
 	s.Browser.Images = nil
 	s.Browser.History = nil

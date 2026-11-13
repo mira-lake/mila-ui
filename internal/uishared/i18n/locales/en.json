@@ -410,5 +410,17 @@
   "terrainKnownTotal": "Known-hour total",
   "terrainPeaks": "Peak hours",
   "terrainNoPeak": "No nonzero peaks",
-  "terrainBusiest": "Busiest day"
+  "terrainBusiest": "Busiest day",
+  "timerLabel": "Timer",
+  "timerIdle": "Ready",
+  "timerRunning": "Running",
+  "timerPaused": "Paused",
+  "timerEnding": "Ending soon",
+  "timerFinished": "Finished",
+  "timerOverdue": "Overdue",
+  "timerUnknown": "Unavailable",
+  "timerStart": "Start timer",
+  "timerResume": "Resume timer",
+  "timerPause": "Pause timer",
+  "timerReset": "Reset timer"
 }

@@ -1135,6 +1135,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.CircleDot()
 	case "外观设置":
 		return icons.Palette()
+	case "计时器":
+		return icons.Timer()
 	case "环形仪表":
 		return icons.CircleDot()
 	case "活动地形":

@@ -314,4 +314,11 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("TreeTable-01", "Hierarchical Resource Table", treeTableCatalogEntry(0)),
 	catalogIdentity("TreeTable-02", "Cascading Selection Tree Table", treeTableCatalogEntry(1)),
 	catalogIdentity("TreeTable-03", "Lazy Loading Tree Table", treeTableCatalogEntry(2)),
+	catalogIdentity("Timer-01", "Basic Timer", timerCatalogEntry(0)),
+	catalogIdentity("Timer-02", "Timer Appearance", timerCatalogEntry(1)),
+	catalogIdentity("Timer-03", "Timer Sizes", timerCatalogEntry(2)),
+	catalogIdentity("Timer-04", "Timer Formats", timerCatalogEntry(3)),
+	catalogIdentity("Timer-05", "Timer States", timerCatalogEntry(4)),
+	catalogIdentity("Timer-06", "Countdown Timer", timerCatalogEntry(5)),
+	catalogIdentity("Timer-07", "Timer with Controls", timerCatalogEntry(6)),
 }

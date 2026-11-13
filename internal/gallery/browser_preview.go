@@ -234,6 +234,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderCalendarForm(c, index, &s.Calendars.Previews[index])
 		return
 	}
+	if index := timerIndex(e.ID); index >= 0 {
+		renderTimer(c, index, &s.Timers.Previews[index], true, s.Mode == "catalog")
+		return
+	}
 	if index := gaugeIndex(e.ID); index >= 0 {
 		renderGauge(c, index, &s.Gauges.Previews[index])
 		return
