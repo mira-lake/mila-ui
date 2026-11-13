@@ -204,7 +204,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								row.Margin(8, 0, 0, 0)
 							}
 							expanded := branch && len(n.Children) > 0 && (n.Fixed || *open)
-							drawTreeGuides(c, row, path, selected || activeBranch, expanded, treeGuideStyle{inset: 24.5, step: connectedIndent, elbow: 6, gap: rowGap, stem: 14, stroke: p.Secondary.Alpha(.16), active: p.Secondary.Alpha(.22)})
+							drawTreeGuides(c, row, path, selected || activeBranch, expanded, treeGuideStyle{inset: 16.5, step: connectedIndent, elbow: 6, gap: rowGap, stem: 14, stroke: p.Secondary.Alpha(.16), active: p.Secondary.Alpha(.22)})
 						}
 
 						iconSummary := ""
@@ -311,7 +311,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								} else {
 									ui.Icon(c, n.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
 								}
-							} else if o.TreeGuides || (!branch && siblingHasLeafIcon) {
+							} else if !branch && (o.TreeGuides || siblingHasLeafIcon) {
 								ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 							}
 
@@ -342,6 +342,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								}
 							case depth == 0:
 								textColor = p.Secondary
+							}
+							if o.TreeGuides && branch && depth == 0 {
+								fontSize, fontWeight = 15, 600
+								textColor = t.Text
 							}
 							if n.Danger {
 								textColor = t.Danger

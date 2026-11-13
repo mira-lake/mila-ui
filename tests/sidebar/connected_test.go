@@ -35,10 +35,10 @@ func TestConnectedSidebarGuideGeometryAndFolding(t *testing.T) {
 					if root.Level != 1 || task.Level != 3 || task.Bounds.X != root.Bounds.X || task.Bounds.W != root.Bounds.W {
 						t.Fatal("connectors changed native levels or full-width hit targets")
 					}
-					x := int(review.Bounds.X + 24)
+					x := int(review.Bounds.X + 16)
 					innerX := x + 28
 					if rtl {
-						x = int(review.Bounds.X + review.Bounds.W - 25)
+						x = int(review.Bounds.X + review.Bounds.W - 17)
 						innerX = x - 28
 					}
 					top, bottom := int(review.Bounds.Y+3), int(review.Bounds.Y+review.Bounds.H-3)

@@ -107,10 +107,10 @@ func newSidebarForm(index int) sidebarForm {
 		d.WithIcons = true
 		d.Nodes = []sidebar.SidebarNode{
 			{ID: "overview", Icon: icons.LayoutDashboard()},
-			{ID: "components", Icon: icons.Boxes(), Expanded: true, Children: []sidebar.SidebarNode{
+			{ID: "components", Expanded: true, Children: []sidebar.SidebarNode{
 				{ID: "buttons", Icon: icons.MousePointer()}, {ID: "fields", Icon: icons.TextCursorInput()},
 			}},
-			{ID: "resources", Icon: icons.Folder(), Children: []sidebar.SidebarNode{
+			{ID: "resources", Children: []sidebar.SidebarNode{
 				{ID: "files", Icon: icons.FileText()}, {ID: "archive", Icon: icons.Archive(), Disabled: true},
 			}},
 		}
