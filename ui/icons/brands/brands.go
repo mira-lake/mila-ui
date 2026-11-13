@@ -75,6 +75,8 @@ func Names() []string {
 
 var allNames = []string{
 	"claude",
+	"codex",
+	"gemini",
 	"kimi",
 	"openai",
 	"opencode",
@@ -86,6 +88,12 @@ var aliases = map[string]string{}
 
 // Claude returns the shared "claude" glyph. Treat it as read-only.
 func Claude() *ui.SVG { return mustLoad("claude") }
+
+// Codex returns the shared "codex" glyph. Treat it as read-only.
+func Codex() *ui.SVG { return mustLoad("codex") }
+
+// Gemini returns the shared "gemini" glyph. Treat it as read-only.
+func Gemini() *ui.SVG { return mustLoad("gemini") }
 
 // Kimi returns the shared "kimi" glyph. Treat it as read-only.
 func Kimi() *ui.SVG { return mustLoad("kimi") }

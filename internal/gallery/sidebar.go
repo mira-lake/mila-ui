@@ -206,8 +206,12 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "FileText"
 	}
 	switch id {
-	case "conversation-spacing", "conversation-review", "conversation-notes", "conversation-guide":
-		return "MessageSquare"
+	case "conversation-spacing", "conversation-guide":
+		return "Codex"
+	case "conversation-review":
+		return "Gemini"
+	case "conversation-notes":
+		return "Claude"
 	case "overview":
 		return "LayoutDashboard"
 	case "components":
@@ -383,7 +387,11 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 					b.WriteString(", Danger: true")
 				}
 				if n.Icon != nil {
-					fmt.Fprintf(&b, ", Icon: icons.%s()", sidebarNodeIconExpr(index, n.ID))
+					pkg := "icons"
+					if index == projectNavigationFormIndex {
+						pkg = "brands"
+					}
+					fmt.Fprintf(&b, ", Icon: %s.%s()", pkg, sidebarNodeIconExpr(index, n.ID))
 				}
 				if n.Children != nil {
 					b.WriteString(", Children: []sidebar.SidebarNode{\n")

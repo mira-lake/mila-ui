@@ -2,7 +2,7 @@
 
 Embedded monochrome SVG marks for AI models and providers derived from
 [`@lobehub/icons-static-svg` 1.94.0](https://github.com/lobehub/lobe-icons)
-(`Claude`, `Kimi`, `OpenAI`, `OpenCode`, `Qwen`, `Volcengine`).
+(`Claude`, `Codex`, `Gemini`, `Kimi`, `OpenAI`, `OpenCode`, `Qwen`, `Volcengine`).
 
 ## License and trademark notice
 

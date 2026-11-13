@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -18,12 +19,12 @@ const projectNavigationFormIndex = 8
 func projectNavigationNodes() []sidebar.SidebarNode {
 	return []sidebar.SidebarNode{
 		{ID: "project-studio", Expanded: true, Children: []sidebar.SidebarNode{
-			{ID: "conversation-spacing", Icon: icons.MessageSquare()},
-			{ID: "conversation-review", Icon: icons.MessageSquare()},
-			{ID: "conversation-notes", Icon: icons.MessageSquare()},
+			{ID: "conversation-spacing", Icon: brands.Codex()},
+			{ID: "conversation-review", Icon: brands.Gemini()},
+			{ID: "conversation-notes", Icon: brands.Claude()},
 		}},
 		{ID: "project-docs", Children: []sidebar.SidebarNode{
-			{ID: "conversation-guide", Icon: icons.MessageSquare()},
+			{ID: "conversation-guide", Icon: brands.Codex()},
 		}},
 	}
 }
