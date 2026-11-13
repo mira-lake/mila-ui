@@ -27,6 +27,21 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.Legacy && (e.Doc == "docs/inputs.md" || e.Doc == "docs/textarea.md") {
 		return true
 	}
+	if index := markdownReaderIndex(e.ID); index >= 0 {
+		return s.MarkdownReaders.Previews[index] != nil
+	}
+	if index := diffViewerIndex(e.ID); index >= 0 {
+		return s.DiffViewers.Previews[index] != nil
+	}
+	if index := codeEditorIndex(e.ID); index >= 0 {
+		return s.CodeEditors.Previews[index] != nil
+	}
+	if index := codeBlockIndex(e.ID); index >= 0 {
+		return s.CodeBlocks.Previews[index] != nil
+	}
+	if index := fileTreeIndex(e.ID); index >= 0 {
+		return s.FileTrees.Previews[index] != nil
+	}
 	if e.ID == sessionStatusID || e.ID == contextPercentID || contextWindowIndex(e.ID) >= 0 || expandableCardIndex(e.ID) >= 0 || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || stepperIndex(e.ID) >= 0 || workingIndex(e.ID) >= 0 {
 		return true
 	}
@@ -159,6 +174,26 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := notificationIndex(e.ID); index >= 0 {
 		s.renderNotification(c, index)
+		return
+	}
+	if index := markdownReaderIndex(e.ID); index >= 0 {
+		renderMarkdownReader(c, index, s.MarkdownReaders.form(index, true), s.Mode == "catalog")
+		return
+	}
+	if index := diffViewerIndex(e.ID); index >= 0 {
+		renderDiffViewer(c, index, s.DiffViewers.form(index, true))
+		return
+	}
+	if index := codeEditorIndex(e.ID); index >= 0 {
+		renderCodeEditor(c, index, s.CodeEditors.form(index, true))
+		return
+	}
+	if index := codeBlockIndex(e.ID); index >= 0 {
+		renderCodeBlock(c, index, s.CodeBlocks.form(index, true))
+		return
+	}
+	if index := fileTreeIndex(e.ID); index >= 0 {
+		renderFileTree(c, index, s.FileTrees.form(index, true))
 		return
 	}
 	if index := badgeIndex(e.ID); index >= 0 {

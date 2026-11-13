@@ -46,9 +46,16 @@ func TestEmptyBrowserLocationOpensCatalogAndPreservesLegacyRoutes(t *testing.T) 
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
+	var tt *ui.Tester
 	for _, location := range []string{"", "#", "#components"} {
 		s.RestoreBrowserLocation(location)
-		tt := ui.NewTester(s.View, 390, 844)
+		// These are route changes in one window. A retained native ListState
+		// must not be mounted into several independent Tester runtimes.
+		if tt == nil {
+			tt = ui.NewTester(s.View, 390, 844)
+		} else {
+			tt.Frame()
+		}
 		if s.Mode != "catalog" || s.Browser.DetailBuilt {
 			t.Fatalf("%q opened a hidden legacy detail", location)
 		}

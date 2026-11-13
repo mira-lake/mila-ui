@@ -1,0 +1,191 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+)
+
+func markdownImage(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	dir := os.Getenv("MILA_MARKDOWN_EVIDENCE")
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := png.Encode(f, tt.Image()); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestMarkdownReaderGalleryForms(t *testing.T) {
+	for i, id := range markdownReaderIDs {
+		code := fmt.Sprintf("MarkdownReader-%02d", i+1)
+		if i >= 12 {
+			code = fmt.Sprintf("MarkdownStream-%02d", i-11)
+		}
+		e, ok := LookupCatalogCode(code)
+		if !ok || e.ID != id || e.NavigationGroup != "专业组件" || e.NavigationModule != "Markdown 阅读器" {
+			t.Fatalf("invalid markdown identity: %+v", e)
+		}
+		for _, width := range []int{390, 1440} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly, s.Dark = true, dark
+					s.RestoreBrowserLocation("#components/" + code)
+					tt := ui.NewTester(s.View, width, 1050)
+					if !tt.HasText(code) {
+						t.Fatal("missing stable identity")
+					}
+					if i != 15 {
+						r, ok := tt.Find("复制原始Markdown")
+						if !ok || r.X < 0 || r.X+r.W > float32(width)+1 {
+							t.Fatalf("reader toolbar unreachable: %+v", r)
+						}
+					}
+					markdownImage(t, tt, fmt.Sprintf("%s-%d-dark-%t", code, width, dark))
+				})
+			}
+		}
+	}
+}
+func TestMarkdownReaderStreamAndOriginalOwner(t *testing.T) {
+	d := newMarkdownReaderDemo(12)
+	active := true
+	tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 12, d, active) }, 620, 500)
+	d.start(tt.Now(), 12)
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	if d.Chunk == 0 {
+		t.Fatal("stream did not append")
+	}
+	active = false
+	tt.Frame()
+	before := d.Source
+	tt.Advance(2 * time.Second)
+	if d.Source != before {
+		t.Fatal("hidden demo kept scheduling host appends")
+	}
+	active = true
+	tt.Frame()
+	for n := 0; n < 30 && !d.Done; n++ {
+		tt.Advance(150 * time.Millisecond)
+	}
+	tt.Advance(time.Second)
+	if !d.Done || !d.Revealed || !strings.Contains(d.Source, "完成了") {
+		t.Fatal("stream did not reach real host+visual completion")
+	}
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownReader-01")
+	tt = ui.NewTester(s.View, 1440, 1050)
+	detail := s.MarkdownReaders.Forms[0]
+	detail.Reader.Scroll.Y = 80
+	if err := tt.Click(navigationText("zh-Hans", "Markdown 阅读器")); err != nil {
+		t.Fatal(err)
+	}
+	if s.MarkdownReaders.Modules[0] == detail {
+		t.Fatal("detail/module native owner shared")
+	}
+	s.RestoreBrowserLocation("#components/MarkdownReader-01")
+	tt.Frame()
+	if s.MarkdownReaders.Forms[0] != detail {
+		t.Fatal("return replaced original reader state")
+	}
+}
+func TestMarkdownReaderSourceModeAndIncompleteSyntax(t *testing.T) {
+	d := newMarkdownReaderDemo(9)
+	tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 9, d, true) }, 620, 480)
+	tt.Click("复制原始Markdown")
+	if tt.Clipboard() != d.Source {
+		t.Fatal("exact source changed")
+	}
+	tt.Click(markdownCopy("zh-Hans", "SourceToggle"))
+	if !d.Raw || !tt.HasText(d.Source) {
+		t.Fatal("raw composition did not show original source")
+	}
+	tt.Click(markdownCopy("zh-Hans", "SourceToggle"))
+	if d.Raw || !tt.HasText("原始文稿") {
+		t.Fatal("rendered mode did not return")
+	}
+	for _, p := range markdownPartial {
+		d = newMarkdownReaderDemo(13)
+		d.Source = p.Open
+		tt = ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 13, d, true) }, 620, 480)
+		d.Source, d.Done = p.Closed, true
+		tt.Frame()
+		if !d.Revealed {
+			t.Fatalf("completed syntax stayed unrevealed: %s", p.ID)
+		}
+	}
+}
+func TestUsageSyntaxFenceRetainsAllCode(t *testing.T) {
+	for _, source := range []string{"value := 42", "fmt.Println(\"```go\")\n", strings.Repeat("// line\n", 90)} {
+		s := usageSyntax{}
+		s.set(source)
+		doc := parser.Parse(s.Markdown)
+		blocks := slices.Collect(doc.Children(0))
+		if len(blocks) != 1 || doc.Block(blocks[0]).Kind != parser.CodeBlock {
+			t.Fatal("source broke out of its code fence")
+		}
+		want := source
+		if !strings.HasSuffix(want, "\n") {
+			want += "\n"
+		}
+		if doc.Lines(blocks[0]) != want {
+			t.Fatal("highlight wrapper changed code")
+		}
+		first := s.Markdown
+		s.set(source)
+		if s.Markdown != first {
+			t.Fatal("unchanged snippet wrapper changed")
+		}
+	}
+}
+func TestMarkdownReaderModuleAndEnglish(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/markdown-reader")
+	tt := ui.NewTester(s.View, 1440, 1050)
+	markdownImage(t, tt, "module-markdown")
+	s.RestoreBrowserLocation("#components/MarkdownReader-09")
+	tt.SetLocale("en")
+	tt.Frame()
+	markdownImage(t, tt, "english-themes")
+	if !tt.HasText("Markdown Themes and Density") {
+		t.Fatal("English title missing")
+	}
+}
+
+func TestMarkdownReaderPaletteSnapshots(t *testing.T) {
+	d := newMarkdownReaderDemo(8)
+	tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 8, d, true) }, 740, 480)
+	for _, style := range []string{"mila", "classic", "catppuccin"} {
+		for _, mode := range []string{"light", "dark"} {
+			d.Style, d.Mode = style, mode
+			tt.Frame()
+			if d.Reader.Native.Theme.CodeColors == nil {
+				t.Fatal("code palette missing")
+			}
+			markdownImage(t, tt, "palette-"+style+"-"+mode)
+		}
+	}
+}

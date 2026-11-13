@@ -1,7 +1,10 @@
 package gallery
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 	mila "github.com/mira-lake/mila-ui"
 	"github.com/mira-lake/mila-ui/icons"
 )
@@ -381,8 +384,15 @@ func (s *State) documentCode(c *ui.Context, id, label, snippet string) {
 			OnClick(func() { *collapsed = !*collapsed })
 	})
 	if !*collapsed {
-		ui.ScrollHorizontal(c).FillWidth().Padding(16).Background(mila.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Children(func() {
-			ui.Text(c, snippet).Font("monospace").FontSize(12).LineHeight(1.5).Selectable()
+		box := ui.Column(c.Key("syntax")).FillWidth().MinWidth(0).Background(mila.Colors(s.Dark).Inset).Radius(c.Theme().Radius).Clip()
+		syntax := *ui.Local(box, "usage-syntax", func() *usageSyntax {
+			x := &usageSyntax{}
+			x.Reader.Native.CodeBlock = func(c *ui.Context, b *markdown.CodeBlockView) { b.Body(c) }
+			return x
+		})
+		syntax.set(snippet)
+		box.Children(func() {
+			mila.MarkdownReader(c, &syntax.Reader, syntax.Markdown, mila.MarkdownReaderOptions{HideHeader: true})
 		})
 	}
 }
@@ -463,4 +473,33 @@ func browserStageColor(dark bool) ui.Color {
 		return ui.Hex("#222220")
 	}
 	return ui.Hex("#fcfbf9")
+}
+
+// One current snippet wrapper per mounted code section. The original remains the
+// source of the existing full-copy action; native selection copies rendered code.
+type usageSyntax struct {
+	Reader           mila.MarkdownState
+	Source, Markdown string
+	Ready            bool
+}
+
+func (s *usageSyntax) set(source string) {
+	if s.Ready && s.Source == source {
+		return
+	}
+	longest, run := 0, 0
+	for _, r := range source {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", max(3, longest+1))
+	newline := ""
+	if !strings.HasSuffix(source, "\n") {
+		newline = "\n"
+	}
+	s.Source, s.Markdown, s.Ready = source, fence+"go\n"+source+newline+fence+"\n", true
 }

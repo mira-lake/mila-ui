@@ -1,0 +1,247 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	mila "github.com/mira-lake/mila-ui"
+)
+
+func TestCodeBlockGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
+	for index, id := range codeBlockIDs {
+		code := fmt.Sprintf("CodeBlock-%02d", index+1)
+		entry, ok := LookupCatalogCode(code)
+		if !ok || entry.ID != id || entry.NavigationGroup != "专业组件" || entry.NavigationModule != "代码展示" {
+			t.Fatalf("wrong code block registration: %+v", entry)
+		}
+		for _, width := range []int{390, 1440} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly, s.Dark = true, dark
+					s.RestoreBrowserLocation("#components/" + code)
+					tt := ui.NewTester(s.View, width, 1000)
+					if !tt.HasText(code) {
+						t.Fatal("missing component identity")
+					}
+					_, options := s.CodeBlocks.Forms[index].presentation(index)
+					body, ok := tt.AccessByRole(ui.RoleTextField, options.Title)
+					if !ok || !body.ReadOnly || body.Bounds.W < 100 || body.Bounds.X < 0 || body.Bounds.X+body.Bounds.W > float32(width)+1 {
+						t.Fatalf("unreachable native reader: %+v", body)
+					}
+					if dir := os.Getenv("MILA_CODE_BLOCK_EVIDENCE"); dir != "" {
+						if err := os.MkdirAll(dir, 0755); err != nil {
+							t.Fatal(err)
+						}
+						f, err := os.Create(filepath.Join(dir, fmt.Sprintf("%s-%d-dark-%t.png", code, width, dark)))
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = png.Encode(f, tt.Image())
+						f.Close()
+						if err != nil {
+							t.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestCodeBlockGalleryOriginalCopyAndIndependentLanguages(t *testing.T) {
+	family := codeBlockFamily{}
+	d := family.form(3, false)
+	tt := ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 3, d) }, 500, 350)
+	r := d.reader(3)
+	r.Select(0, len(d.Source))
+	tt.Frame()
+	tt.Click("收起代码")
+	tt.Click("复制原文")
+	if tt.Clipboard() != d.Source || !strings.Contains(tt.Clipboard(), "9007199254740993") || r.SelectedSource() != d.Source {
+		t.Fatal("collapse or full copy changed original CRLF, selection or JSON number")
+	}
+	if family.form(3, true).reader(3).Collapsed {
+		t.Fatal("detail changed module preview state")
+	}
+	d = family.form(4, false)
+	tt = ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 4, d) }, 500, 350)
+	goReader := d.reader(4)
+	goReader.Select(0, 7)
+	goReader.Wrap = true
+	d.Language = "typescript"
+	tt.Frame()
+	tsReader := d.reader(4)
+	if tsReader == goReader || tsReader.Wrap {
+		t.Fatal("different original objects share reading state")
+	}
+	d.Language = "go"
+	tt.Frame()
+	if d.reader(4) != goReader || goReader.SelectedSource() != "package" || !goReader.Wrap {
+		t.Fatal("language return lost original reading state")
+	}
+}
+
+func TestCodeBlockGalleryUpdatesUsageAndHiddenReadingState(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	for _, d := range s.CodeBlocks.Forms {
+		if d != nil {
+			t.Fatal("unvisited family was constructed")
+		}
+	}
+	s.RestoreBrowserLocation("#components/CodeBlock-08")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	d := s.CodeBlocks.Forms[7]
+	r := d.reader(7)
+	r.Select(0, 7)
+	tt.Frame()
+	before := codeBlockCode(7, d)
+	if err := tt.Click("追加一段"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(r.Source(), "value := 40") || r.SelectedSource() != "package" {
+		t.Fatal("append lost original selection")
+	}
+	r.Wrap, r.LineNumbers = true, true
+	tt.Frame()
+	after := codeBlockCode(7, d)
+	if before == after || !strings.Contains(after, "Wrap: true, LineNumbers: true") {
+		t.Fatal("usage did not follow settings")
+	}
+	s.RestoreBrowserLocation("#components/FileTree-01")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/CodeBlock-08")
+	tt.Frame()
+	if d != s.CodeBlocks.Forms[7] || r.SelectedSource() != "package" || d.Step != 1 {
+		t.Fatal("navigation discarded original reader")
+	}
+	if s.CodeBlocks.Forms[8] != nil {
+		t.Fatal("visiting another form constructed large content")
+	}
+}
+
+func TestCodeBlockGalleryLargeNativeEnd(t *testing.T) {
+	d := newCodeBlockDemo(8)
+	tt := ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 8, d) }, 620, 420)
+	a, ok := tt.AccessByRole(ui.RoleTextField, "large.ts")
+	if !ok {
+		t.Fatal("missing native large reader")
+	}
+	tt.Press(a.Bounds.X+80, a.Bounds.Y+20)
+	tt.Release(a.Bounds.X+80, a.Bounds.Y+20)
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Key(ui.Shift, ui.KeyHome)
+	if !strings.Contains(d.reader(8).SelectedSource(), "item10000") {
+		t.Fatal("native End did not reach final original line")
+	}
+	// Full copy still includes the document after reaching its last viewport.
+	tt.Click("复制原文")
+	tt.Key(0, ui.KeyTab)
+	if strings.Count(d.reader(8).Source(), "\n") != 9999 {
+		t.Fatal("large fixture was truncated")
+	}
+	if !strings.Contains(tt.Clipboard(), "item10000") {
+		t.Fatal("full copy used viewport-only content")
+	}
+}
+
+func TestCodeBlockGalleryLanguageSamples(t *testing.T) {
+	for language := range codeBlockSamples {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/%t", language, dark), func(t *testing.T) {
+				d := newCodeBlockDemo(4)
+				d.Language = language
+				tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(mila.Theme(dark)); renderCodeBlock(c, 4, d) }, 620, 400)
+				if err := tt.Click("复制原文"); err != nil {
+					t.Fatal(err)
+				}
+				if tt.Clipboard() != codeBlockSamples[language] {
+					t.Fatal("language sample changed original bytes")
+				}
+				if dir := os.Getenv("MILA_CODE_BLOCK_EVIDENCE"); dir != "" {
+					f, err := os.Create(filepath.Join(dir, fmt.Sprintf("language-%s-dark-%t.png", language, dark)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					err = png.Encode(f, tt.Image())
+					f.Close()
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCodeBlockGalleryThemeSelectionUsesNativeSelect(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeBlock-10")
+	tt := ui.NewTester(s.View, 1440, 1100)
+	d := s.CodeBlocks.Forms[9]
+	reader := d.reader(9)
+	reader.Select(0, 7)
+	tt.Frame()
+	if err := tt.Click("VS Code Classic"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Catppuccin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("跟随应用"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("暗色代码"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Style != "catppuccin" || d.ColorMode != "dark" || reader.SelectedSource() != "package" {
+		t.Fatal("native selection changed reading state or wrong palette")
+	}
+	usage := codeBlockCode(9, d)
+	if !strings.Contains(usage, "CodeStyleCatppuccin") || !strings.Contains(usage, "CodeColorDark") {
+		t.Fatal("usage did not follow native theme selection")
+	}
+	tt.Click("复制原文")
+	if tt.Clipboard() != reader.Source() {
+		t.Fatal("theme selection changed full original copy")
+	}
+}
+
+func TestCodeBlockGalleryComparisonKeepsIndependentReadersAndUsage(t *testing.T) {
+	d := newCodeBlockDemo(10)
+	tt := ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 10, d) }, 620, 1000)
+	first := d.comparisonReader("mila")
+	second := d.comparisonReader("classic")
+	first.Select(0, 7)
+	tt.Frame()
+	before := codeBlockCode(10, d)
+	tt.Click("收起代码")
+	if !first.Collapsed || second.Collapsed {
+		t.Fatal("one panel changed another reading object")
+	}
+	after := codeBlockCode(10, d)
+	if before == after || !strings.Contains(after, "Collapsed: true") {
+		t.Fatal("comparison usage lost per-panel presentation")
+	}
+	d.ColorMode = "dark"
+	d.Language = "python"
+	tt.Frame()
+	d.Language = "go"
+	tt.Frame()
+	if first != d.comparisonReader("mila") || first.SelectedSource() != "package" || !first.Collapsed {
+		t.Fatal("language or mode switch discarded original panel state")
+	}
+	if second.Source() != first.Source() || second.Source() != codeBlockSamples["go"] {
+		t.Fatal("comparison used different source snapshots")
+	}
+}

@@ -108,6 +108,11 @@ type State struct {
 	Layouts                  layoutFamily
 	RadioCards               radioCardFamily
 	Tags                     tagFamily
+	FileTrees                fileTreeFamily
+	CodeBlocks               codeBlockFamily
+	CodeEditors              codeEditorFamily
+	DiffViewers              diffViewerFamily
+	MarkdownReaders          markdownReaderFamily
 	Badges                   badgeFamily
 	NoticeFamily             notificationFamily
 	PieCharts                pieChartFamily

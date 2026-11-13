@@ -114,6 +114,35 @@ func TestTabsKeepNativeDraftUndoAcrossSwitchReorderAndLocale(t *testing.T) {
 	}
 }
 
+func TestTabsRevealStaysInsideHorizontalStrip(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		selected := "0"
+		var outer ui.ScrollState
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Scroll(c).Fill().TrackScroll(&outer).Children(func() {
+				ui.Box(c).Height(600)
+				items := make([]mila.TabItem, 12)
+				for i := range items {
+					items[i] = mila.TabItem{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
+				}
+				mila.Tabs(c, &selected, items, mila.TabsOptions{})
+				ui.Box(c).Height(600)
+			})
+		}, 390, 300)
+		tt.SetDirection(direction)
+		selected = "11"
+		tt.Frame()
+		tt.Advance(time.Second)
+		if outer.Y != 0 {
+			t.Fatalf("programmatic selection scrolled the outer page: %v", outer.Y)
+		}
+		a, ok := tt.AccessByRole(ui.RoleTab, "Document 11")
+		if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > 391 {
+			t.Fatalf("programmatic selection did not reveal inside the strip: %+v", a)
+		}
+	}
+}
+
 func TestTabsCloseActiveInactiveLastAndAdd(t *testing.T) {
 	selected := "two"
 	ids := []string{"one", "two", "three"}

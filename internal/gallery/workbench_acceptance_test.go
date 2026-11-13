@@ -218,9 +218,10 @@ func TestWorkbenchFileTreeUsesOriginalDirectoryPath(t *testing.T) {
 	d.Expanded = true
 	d.Sessions[0].TreeOpen = true
 	tt := ui.NewTester(d.View, 1280, 1600)
-	if err := tt.Click("展开或收起 源码"); err != nil {
+	if err := tt.Click("源码"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Key(0, ui.KeyRight)
 	tt.Frame()
 	if err := tt.Click("说明.md"); err != nil {
 		t.Fatal(err)
