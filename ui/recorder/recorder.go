@@ -33,11 +33,25 @@ const (
 	Soft
 )
 
+// Expansion selects how the capsule opens around the microphone.
+type Expansion uint8
+
+const (
+	// Centered grows the control's layout width around its parent's alignment.
+	Centered Expansion = iota
+	// SlideLeft keeps a 40-DIP layout slot and reveals the capsule to its left.
+	// The microphone and finish action share the same fixed center. The caller
+	// supplies enough unclipped space to the left through Width.
+	SlideLeft
+)
+
 // RecorderOptions configures a controlled recording strip. Samples is amplitude
 // history ordered oldest to newest; only its newest 56 values are displayed.
 // Values are clamped to [0,1], and nonfinite values are treated as silence.
 // Elapsed is supplied by the caller and never advances on its own.
-// Width defaults to 320 DIPs and shrinks to the available parent width.
+// Width defaults to 320 DIPs. Centered shrinks to the available parent width;
+// SlideLeft requires that much unclipped space ending at the microphone's right
+// edge. A parent can bound Width to its available recording area.
 //
 // OnStart, OnConfirm and OnCancel are deferred native input actions. Set Phase
 // in the caller after accepting the action. Confirm requests stopping capture;
@@ -47,6 +61,7 @@ const (
 type RecorderOptions struct {
 	Phase                                                   Phase
 	Appearance                                              Appearance
+	Expansion                                               Expansion
 	Elapsed                                                 time.Duration
 	Samples                                                 []float32
 	Width                                                   float32
@@ -58,12 +73,18 @@ type RecorderOptions struct {
 type recorderMotion struct {
 	phase                Phase
 	scope, start, cancel ui.Handle
+	exitPhase            Phase
+	exitElapsed          time.Duration
+	exitSamples          [waveformBars]float32
 }
 
 // Recorder renders a 40-DIP microphone that expands into a recording capsule.
 // Set c.Key before calling, and retain the caller's recording model per object
-// and window. The returned group is valid only in this build. It owns its width;
-// configure Width rather than overriding its animated width afterward.
+// and window. The returned group is valid only in this build. Centered owns an
+// animated layout width. SlideLeft keeps that group 40 DIPs wide, paints the
+// capsule outside it to the left, and preserves its anchor throughout reversal.
+// Configure Width rather than overriding either form's layout width afterward.
+// SlideLeft must not be placed inside a clipping ancestor that cuts its reveal.
 //
 // Tab navigates native buttons; Enter or Space activates them. Escape cancels
 // while focus is inside the active strip. Opening moves existing trigger focus
@@ -77,6 +98,7 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 		phase = Idle
 	}
 	active := phase != Idle
+	sliding := o.Expansion == SlideLeft
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	width := o.Width
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
@@ -99,60 +121,110 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 			Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0},
 		})
 	}
-	root.Width(40 + (width-40)*amount).MaxWidth(width)
+	span := 40 + (width-40)*amount
+	root.Width(span).MaxWidth(width)
+	if sliding {
+		root.Width(40).MaxWidth(40).Shrink(0).ZIndex(1)
+	}
+	if active && sliding {
+		m.exitPhase, m.exitElapsed = phase, o.Elapsed
+		m.exitSamples = [waveformBars]float32{}
+		n := min(len(o.Samples), waveformBars)
+		copy(m.exitSamples[waveformBars-n:], o.Samples[len(o.Samples)-n:])
+	}
+	visiblePhase, elapsed, samples := phase, o.Elapsed, o.Samples
+	showStrip := active || sliding && amount > .001
+	if !active && showStrip {
+		visiblePhase, elapsed, samples = m.exitPhase, m.exitElapsed, m.exitSamples[:]
+	}
 	t := c.Theme()
 	fill, edge := t.Surface, t.Border.Mix(t.Surface, .35)
 	if o.Appearance == Soft {
 		fill, edge = t.SurfaceHover, ui.Transparent
 	}
-	root.Background(fill).Border(1, edge)
 	if o.Disabled {
 		root.Opacity(.45)
 	}
 	root.Children(func() {
-		if !active {
-			c.Key("start")
-			recorderButton(c, recorderLabel(c, o.StartLabel, "recorderStart"), icons.Mic(), o.OnStart, reduced).
-				Size(38, 38).Bind(&m.start).Opacity(1 - amount)
-			if m.phase != Idle && focus {
-				m.start.Focus(c)
-			}
-			return
+		c.Key("capsule")
+		pane := ui.Row(c).FillWidth().MinWidth(0).Height(40).Radius(20).
+			Background(fill).Border(1, edge).AlignItems(ui.Center).Justify(ui.Center)
+		if sliding {
+			pane.Absolute().Top(0).Right(0).Width(span)
 		}
-		ui.Row(c).FillWidth().MinWidth(0).Padding(0, 3).Gap(8).AlignItems(ui.Center).
-			ClipX().Opacity(amount).Children(func() {
-			c.OnShortcut(0, ui.KeyEscape, func() {
-				if !o.Disabled && o.OnCancel != nil {
-					o.OnCancel()
+		pane.Children(func() {
+			if active && !o.Disabled && o.OnCancel != nil {
+				c.OnShortcut(0, ui.KeyEscape, o.OnCancel)
+			}
+			start := func() {
+				c.Key("start")
+				b := recorderButton(c, recorderLabel(c, o.StartLabel, "recorderStart"), icons.Mic(), o.OnStart, reduced).
+					Size(38, 38).Bind(&m.start).Opacity(1 - amount)
+				if sliding {
+					b.Absolute().Top(0).Right(0)
+				}
+				if m.phase != Idle && focus {
+					m.start.Focus(c)
+				}
+			}
+			if !showStrip {
+				start()
+				return
+			}
+			strip := ui.Row(c).FillWidth().MinWidth(0).Height(38).Padding(0, 3).Gap(8).AlignItems(ui.Center).
+				ClipX().Opacity(amount).Disabled(!active).AccessHidden(!active)
+			if sliding {
+				// Keep the finish target at the original microphone even in the
+				// first opening frame, when the strip cannot yet fit its contents.
+				strip.Absolute().Top(0).Right(38).Width(max(0, span-40))
+			}
+			strip.Children(func() {
+				c.Key("cancel")
+				recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced).Bind(&m.cancel)
+				if m.phase == Idle && focus {
+					m.cancel.Focus(c)
+				}
+				c.Key("signal")
+				if visiblePhase == Processing {
+					processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced)
+				} else {
+					waveform(c, samples, reduced, t.Text)
+				}
+				seconds := int64(max(0, elapsed) / time.Second)
+				reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+				if active {
+					root.Value(reading)
+				}
+				ui.Text(c, reading).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted).
+					MinWidth(36).MaxWidth(56).Shrink(0).SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)
+				if !sliding {
+					c.Key("confirm")
+					recorderConfirm(c, o, phase, reduced)
 				}
 			})
-			c.Key("cancel")
-			recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced).Bind(&m.cancel)
-			if m.phase == Idle && focus {
-				m.cancel.Focus(c)
+			if sliding {
+				c.Key("confirm")
+				recorderConfirm(c, o, phase, reduced).Absolute().Top(3).Right(3).
+					Opacity(amount).AccessHidden(!active)
 			}
-			c.Key("signal")
-			if phase == Processing {
-				processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced)
-			} else {
-				waveform(c, o.Samples, reduced, t.Text)
+			if !active {
+				// The returning microphone stays above inert exit content, so
+				// another activation can reverse the slide before it settles.
+				start()
 			}
-			seconds := int64(max(0, o.Elapsed) / time.Second)
-			reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
-			root.Value(reading)
-			ui.Text(c, reading).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted).
-				MinWidth(36).MaxWidth(56).Shrink(0).SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)
-			var confirm func()
-			if phase == Recording {
-				confirm = o.OnConfirm
-			}
-			c.Key("confirm")
-			recorderButton(c, recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), icons.Check(), confirm, reduced).
-				Background(t.SurfacePressed)
 		})
 	})
 	m.phase = phase
 	return root
+}
+
+func recorderConfirm(c *ui.Context, o RecorderOptions, phase Phase, reduced bool) ui.Element {
+	var action func()
+	if phase == Recording {
+		action = o.OnConfirm
+	}
+	return recorderButton(c, recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), icons.Check(), action, reduced).
+		Background(c.Theme().SurfacePressed)
 }
 
 func recorderLabel(c *ui.Context, value, key string) string {

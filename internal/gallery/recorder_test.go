@@ -74,12 +74,12 @@ func TestRecorderRoutesAndIndependentGalleryOwners(t *testing.T) {
 			mustClick(t, tt, "开始录音")
 			tt.Advance(2 * time.Second)
 			shot(t, tt, fmt.Sprintf("recorder-route-%d-module-%t", width, strings.Contains(route, "module")))
-			owner := &s.Recorders.Form
-			other := &s.Recorders.Module
+			owner := &s.Recorders.Forms[0]
+			other := &s.Recorders.Modules[0]
 			if strings.Contains(route, "module") {
 				owner, other = other, owner
 			}
-			if owner.Phase != recorder.Recording || other.Phase != recorder.Idle || s.Recorders.Preview.Phase != recorder.Idle {
+			if owner.Phase != recorder.Recording || other.Phase != recorder.Idle || s.Recorders.Previews[0].Phase != recorder.Idle {
 				t.Fatal("form, module and directory preview share recording state")
 			}
 			s.Close()
@@ -97,12 +97,13 @@ import (
 )
 func TestCopiedRecorder(t *testing.T) {
 `)
-	for _, soft := range []bool{false, true} {
-		for _, disabled := range []bool{false, true} {
-			for _, reduced := range []bool{false, true} {
-				d := recorderDemo{Soft: soft, Disabled: disabled, Reduced: reduced}
-				fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", fmt.Sprintf("soft%t/disabled%t/reduced%t", soft, disabled, reduced))
-				source.WriteString(`
+	for _, sliding := range []bool{false, true} {
+		for _, soft := range []bool{false, true} {
+			for _, disabled := range []bool{false, true} {
+				for _, reduced := range []bool{false, true} {
+					d := recorderDemo{Soft: soft, Disabled: disabled, Reduced: reduced, Sliding: sliding}
+					fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", fmt.Sprintf("sliding%t/soft%t/disabled%t/reduced%t", sliding, soft, disabled, reduced))
+					source.WriteString(`
     phase, elapsed, samples := recorder.Idle, 3*time.Second, []float32{.2,.8,.4}
     startCapture := func() { phase = recorder.Recording }
     finishCapture := func() { phase = recorder.Processing }
@@ -114,13 +115,13 @@ func TestCopiedRecorder(t *testing.T) {
     }, 400, 100)
     tt.SetLocale("en")
 `)
-				if disabled {
-					source.WriteString(`
+					if disabled {
+						source.WriteString(`
     _ = tt.Click("Start recording")
     if phase != recorder.Idle { t.Fatal("disabled usage started capture") }
 `)
-				} else {
-					source.WriteString(`
+					} else {
+						source.WriteString(`
     if err := tt.Click("Start recording"); err != nil { t.Fatal(err) }
     tt.Advance(time.Second)
     if err := tt.Click("Finish recording"); err != nil { t.Fatal(err) }
@@ -130,11 +131,60 @@ func TestCopiedRecorder(t *testing.T) {
     tt.Advance(time.Second)
     if phase != recorder.Idle { t.Fatal("usage did not cancel") }
 `)
+					}
+					source.WriteString("})\n")
 				}
-				source.WriteString("})\n")
 			}
 		}
 	}
 	source.WriteString("}\n")
 	testCopiedUsage(t, source.String(), "TestCopiedRecorder")
+}
+
+func TestRecorderSlidingGalleryAndNativeEvidence(t *testing.T) {
+	entry, ok := LookupCatalogCode("Recorder-02")
+	if !ok || entry.ID != recorderIDs[1] || entry.Index != 422 {
+		t.Fatal("missing sliding identity")
+	}
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{300, 760} {
+			d := recorderDemo{Sliding: true}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				ui.Column(c).Fill().Padding(20).Children(func() { renderRecorder(c, &d) })
+			}, width, 160)
+			tt.SetLocale("zh-Hans")
+			prefix := fmt.Sprintf("recorder-slide-%d-dark-%t", width, dark)
+			shot(t, tt, prefix+"-idle")
+			mustClick(t, tt, "开始录音")
+			tt.Advance(40 * time.Millisecond)
+			shot(t, tt, prefix+"-opening")
+			tt.Advance(3 * time.Second)
+			shot(t, tt, prefix+"-recording")
+			mustClick(t, tt, "完成录音")
+			tt.Advance(200 * time.Millisecond)
+			shot(t, tt, prefix+"-processing")
+			tt.Advance(560 * time.Millisecond)
+			shot(t, tt, prefix+"-closing")
+			tt.Advance(time.Second)
+			shot(t, tt, prefix+"-returned")
+			if d.Phase != recorder.Idle || tt.FramePending() {
+				t.Fatal("sliding demo did not return and settle")
+			}
+		}
+	}
+	for _, route := range []string{"#components/Recorder-02", "#components/recorder-sliding", "#components/422"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation(route)
+		tt := ui.NewTester(s.View, 390, 900)
+		tt.SetLocale("zh-Hans")
+		mustClick(t, tt, "开始录音")
+		tt.Advance(time.Second)
+		if s.Recorders.Forms[1].Phase != recorder.Recording || s.Recorders.Forms[0].Phase != recorder.Idle {
+			t.Fatal("sliding route mixed its independent state")
+		}
+		shot(t, tt, "recorder-slide-route")
+		s.Close()
+	}
 }

@@ -191,3 +191,70 @@ func TestRecorderSystemReducedMotionAndIndependentInstances(t *testing.T) {
 		t.Fatal("reduced processing animated or changed the independent recorder")
 	}
 }
+
+func TestRecorderSlideLeftKeepsAnchorAndNeighborFixed(t *testing.T) {
+	for _, width := range []int{300, 760} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			phase := recorder.Idle
+			samples := []float32{.2, .8, .4, .9}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).FillWidth().Height(80).Padding(20).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+					ui.Button(c, "Neighbor")
+					c.Key("voice")
+					recorder.Recorder(c, recorder.RecorderOptions{
+						Phase: phase, Expansion: recorder.SlideLeft, Width: min(320, float32(width-40)), Samples: samples,
+						OnStart:   func() { phase = recorder.Recording },
+						OnCancel:  func() { phase = recorder.Idle; samples = nil },
+						OnConfirm: func() { phase = recorder.Processing },
+					})
+				})
+			}, width, 120)
+			tt.SetLocale("en")
+			mic, _ := tt.Find("Start recording")
+			anchor, _ := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+			neighbor, _ := tt.Find("Neighbor")
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			for _, step := range []time.Duration{16, 32, 64, 120, 300} {
+				tt.Advance(step * time.Millisecond)
+				current, _ := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+				done, ok := tt.Find("Finish recording")
+				other, _ := tt.Find("Neighbor")
+				if current.Bounds != anchor.Bounds || other != neighbor || !ok || math.Abs(float64(done.X+done.W/2-mic.X-mic.W/2)) > .1 {
+					t.Fatalf("microphone anchor or neighboring layout moved: anchor=%+v current=%+v done=%+v neighbor=%+v", anchor.Bounds, current.Bounds, done, other)
+				}
+			}
+			cancel, _ := tt.Find("Cancel recording")
+			if cancel.X >= anchor.Bounds.X {
+				t.Fatal("strip was not revealed outside the 40-DIP anchor slot")
+			}
+			if err := tt.Click("Cancel recording"); err != nil {
+				t.Fatal(err)
+			}
+			if phase != recorder.Idle {
+				t.Fatal("revealed action outside the slot did not receive input")
+			}
+			tt.Advance(60 * time.Millisecond)
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Cancel recording"); ok {
+				t.Fatal("exit content remained an accessible active control")
+			}
+			current, _ := tt.Find("Start recording")
+			if math.Abs(float64(current.X+current.W/2-mic.X-mic.W/2)) > .1 {
+				t.Fatal("microphone moved while sliding back")
+			}
+			if err := tt.Click("Start recording"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if phase != recorder.Recording {
+				t.Fatal("closing slide could not reverse")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+			if phase != recorder.Idle || !tt.Focused("Start recording") || tt.FramePending() {
+				t.Fatal("reversed slide failed to cancel and settle")
+			}
+		})
+	}
+}

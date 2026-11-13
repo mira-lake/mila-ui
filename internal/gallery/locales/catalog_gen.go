@@ -19439,3 +19439,35 @@ func NavRecorder() string { return In(i18n.Locale()).NavRecorder() }
 func (msgs Messages) NavRecorder() string {
 	return Catalog.Format(msgs.locale, "navRecorder", nil)
 }
+
+// RecorderSlideTitle returns a localized message.
+func RecorderSlideTitle() string { return In(i18n.Locale()).RecorderSlideTitle() }
+
+// RecorderSlideTitle returns a localized message.
+func (msgs Messages) RecorderSlideTitle() string {
+	return Catalog.Format(msgs.locale, "recorderSlideTitle", nil)
+}
+
+// RecorderSlideDescription returns a localized message.
+func RecorderSlideDescription() string { return In(i18n.Locale()).RecorderSlideDescription() }
+
+// RecorderSlideDescription returns a localized message.
+func (msgs Messages) RecorderSlideDescription() string {
+	return Catalog.Format(msgs.locale, "recorderSlideDescription", nil)
+}
+
+// CatalogRecorderSlidingName returns a localized message.
+func CatalogRecorderSlidingName() string { return In(i18n.Locale()).CatalogRecorderSlidingName() }
+
+// CatalogRecorderSlidingName returns a localized message.
+func (msgs Messages) CatalogRecorderSlidingName() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_sliding_name", nil)
+}
+
+// CatalogRecorderSlidingPurpose returns a localized message.
+func CatalogRecorderSlidingPurpose() string { return In(i18n.Locale()).CatalogRecorderSlidingPurpose() }
+
+// CatalogRecorderSlidingPurpose returns a localized message.
+func (msgs Messages) CatalogRecorderSlidingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_sliding_purpose", nil)
+}

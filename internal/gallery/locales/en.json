@@ -1175,5 +1175,9 @@
   "recorderContract": "The strip displays caller-supplied amplitude history, elapsed time and phase. Finish, Cancel and Escape emit action intents. The application owns audio capture, permissions, results and lifetime. The gallery signal and processing receipt are simulated locally.",
   "catalog_recorder_expanding_name": "Expanding Voice Recorder",
   "catalog_recorder_expanding_purpose": "Click the microphone to reveal a small waveform strip. Finish or cancel to fold it away.",
-  "navRecorder": "Recorder"
+  "navRecorder": "Recorder",
+  "recorderSlideTitle": "Sliding Voice Recorder",
+  "recorderSlideDescription": "Keep the microphone fixed while the strip slides out to the left and returns along the same path.",
+  "catalog_recorder_sliding_name": "Sliding Voice Recorder",
+  "catalog_recorder_sliding_purpose": "Keep the microphone fixed while the strip slides out to the left and returns along the same path."
 }
