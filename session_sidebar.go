@@ -9,22 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/icons"
 )
 
-// SessionTone classifies the semantic live status dot rendered at the trailing
-// edge of a session row in SessionSidebar.
-type SessionTone string
-
-const (
-	SessionIdle         SessionTone = "idle"
-	SessionRunning      SessionTone = "running"
-	SessionWaiting      SessionTone = "waiting"
-	SessionInterrupting SessionTone = "interrupting"
-	SessionAgents       SessionTone = "agents"
-	SessionUnread       SessionTone = "unread"
-	SessionOffline      SessionTone = "offline"
-	SessionUnknown      SessionTone = "unknown"
-	SessionError        SessionTone = "error"
-)
-
 // SessionScope selects which conversation subset is shown in SessionSidebar.
 type SessionScope string
 
@@ -38,8 +22,10 @@ const (
 // child sessions) inside a SessionProject. Retain []SessionProject with the
 // window or host model so Expanded states persist across rebuilds.
 type SessionItem struct {
-	ID         string
-	Title      string
+	ID    string
+	Title string
+	// Program is the host-supplied execution program label. Empty keeps the icon.
+	Program    string
 	Emoji      string
 	Icon       *ui.SVG
 	Tone       SessionTone
@@ -73,6 +59,7 @@ type SessionSidebarOptions struct {
 	Label               string
 	SelectedID          string
 	Disabled            bool
+	ReduceMotion        bool
 	BrandImage          ui.ImageSource
 	BrandIcon           *ui.SVG
 	BrandTitle          string
@@ -116,8 +103,6 @@ type sessionSidebarPalette struct {
 	bg, selectedBg, hoverBg, scopeBg ui.Color
 	clay                             ui.Color
 	fg, secondary, muted, faint      ui.Color
-	running, waiting, agents, unread ui.Color
-	danger                           ui.Color
 }
 
 func sessionPalette(t *ui.Theme) sessionSidebarPalette {
@@ -136,11 +121,6 @@ func sessionPalette(t *ui.Theme) sessionSidebarPalette {
 			secondary:  ui.Hex("#c2bfb6"),
 			muted:      ui.Hex("#a6a49b"),
 			faint:      ui.Hex("#929087"),
-			running:    ui.Hex("#75a9dd"),
-			waiting:    ui.Hex("#d6aa62"),
-			agents:     ui.Hex("#ae93de"),
-			unread:     ui.Hex("#79bc92"),
-			danger:     ui.Hex("#e78d8b"),
 		}
 	}
 	return sessionSidebarPalette{
@@ -153,11 +133,6 @@ func sessionPalette(t *ui.Theme) sessionSidebarPalette {
 		secondary:  ui.Hex("#59574f"),
 		muted:      ui.Hex("#6d6b64"),
 		faint:      ui.Hex("#8a877e"),
-		running:    ui.Hex("#327bb4"),
-		waiting:    ui.Hex("#a97221"),
-		agents:     ui.Hex("#8561bb"),
-		unread:     ui.Hex("#377d53"),
-		danger:     ui.Hex("#b73f3a"),
 	}
 }
 
@@ -244,38 +219,6 @@ func sessionIconButton(c *ui.Context, pal sessionSidebarPalette, icon *ui.SVG, i
 		ui.Icon(c, icon).Size(iconSize, iconSize).TextColor(fg).AccessHidden(true)
 	})
 	return btn
-}
-
-func renderSessionStatusDot(c *ui.Context, pal sessionSidebarPalette, tone SessionTone, unread bool) {
-	effective := tone
-	if effective == "" || effective == SessionIdle {
-		if unread {
-			effective = SessionUnread
-		} else {
-			effective = SessionIdle
-		}
-	}
-	ui.Row(c).Size(12, 14).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).Children(func() {
-		dot := ui.Box(c).Size(7, 7).Radius(4)
-		switch effective {
-		case SessionRunning:
-			dot.Background(pal.running)
-		case SessionWaiting, SessionInterrupting:
-			dot.Background(pal.waiting)
-		case SessionAgents:
-			dot.Background(pal.agents)
-		case SessionUnread:
-			dot.Background(pal.unread)
-		case SessionError:
-			dot.Background(pal.danger)
-		case SessionOffline:
-			dot.Background(ui.Transparent).BorderWidth(1).BorderColor(pal.muted)
-		case SessionUnknown:
-			dot.Background(ui.Transparent).BorderWidth(1).BorderColor(pal.faint)
-		default:
-			dot.Background(pal.muted.Alpha(.45))
-		}
-	})
 }
 
 func defaultStr(v, fallback string) string {
@@ -615,8 +558,8 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								rowLabel += " · 未读"
 							}
 
-							// Column grid matches project heading exactly:
-							// PadLeft 5 -> Fold (11) + Gap (6) -> Icon (13) + Gap (6) -> Title -> Dot (12) + PadRight (6).
+							// Keep the icon/program, truncating title and status in separate slots.
+							// The icon fallback aligns with the project folder; program labels use 54 DIPs.
 							row := part.Row.FillWidth().MinWidth(0).MinHeight(35).Padding(0, 6, 0, 5).Gap(6).
 								Radius(7).AlignItems(ui.Center).Level(depth + 1).Disabled(item.Disabled).
 								Label(rowLabel).Tooltip(item.Title).AccessSelected(selected)
@@ -673,9 +616,16 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								if selected {
 									iconColor = pal.secondary
 								}
-								ui.Row(c).Size(13, 18).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).Children(func() {
-									ui.Icon(c, markIcon).Size(13, 13).TextColor(iconColor)
-								})
+								if item.Program != "" {
+									SessionProgramTag(c, item.Program, sessionHasUnread(item.Tone, item.Unread)).Width(54).Shrink(0)
+								} else {
+									if sessionHasUnread(item.Tone, item.Unread) {
+										iconColor = sessionStatusColors(t).unread
+									}
+									ui.Row(c).Size(13, 18).Shrink(0).AlignItems(ui.Center).Justify(ui.Center).AccessHidden(true).Children(func() {
+										ui.Icon(c, markIcon).Size(13, 13).TextColor(iconColor)
+									})
+								}
 
 								titleText := item.Title
 								if item.Emoji != "" {
@@ -686,9 +636,9 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 									titleColor = pal.fg
 								}
 								ui.Text(c, titleText).FontSize(13).TextColor(titleColor).
-									Grow(1).MinWidth(0).NoWrap().Ellipsis("…").AccessHidden(true)
+									Grow(1).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 
-								renderSessionStatusDot(c, pal, item.Tone, item.Unread)
+								SessionStatusDot(c, SessionStatusOptions{Tone: item.Tone, Unread: item.Unread, Label: item.StatusText, ReduceMotion: o.ReduceMotion})
 							})
 
 							if o.Trailing != nil {

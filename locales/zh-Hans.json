@@ -359,5 +359,16 @@
   "executionCompleted": "已完成",
   "executionStopped": "已停止",
   "executionFailed": "失败",
-  "executionDisconnected": "连接中断"
+  "executionDisconnected": "连接中断",
+  "sessionIdle": "空闲、本轮完成或已中断",
+  "sessionRunning": "正在执行",
+  "sessionWaiting": "有问题或许可待处理，执行可能仍在继续",
+  "sessionInterrupting": "中断结果待确认",
+  "sessionAgents": "主会话空闲，已知子任务仍在运行",
+  "sessionUnread": "空闲且有未读回复",
+  "sessionReleased": "已确认释放或尚未运行",
+  "sessionError": "已知执行异常",
+  "sessionUnknown": "连接或运行事实待确认",
+  "sessionProgramUnread": "{program} · 有未读回复",
+  "sessionWithUnread": "{status} · 有未读回复"
 }

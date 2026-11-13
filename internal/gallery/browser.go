@@ -808,6 +808,8 @@ func (s *State) browserCatalog(c *ui.Context, width float32) {
 
 func browserModuleIcon(module string) *ui.SVG {
 	switch module {
+	case "会话状态":
+		return icons.CircleDot()
 	case "设计基础":
 		return icons.Palette()
 	case "状态定义":

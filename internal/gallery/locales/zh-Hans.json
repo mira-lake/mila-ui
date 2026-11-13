@@ -4301,5 +4301,26 @@
   "radioCardReduced": "减少动态效果",
   "@radioCardReduced": {
     "description": "Disable selection-ring travel and indicator scaling for this example."
-  }
+  },
+  "navSessionStatus": "会话状态",
+  "sessionStandardName": "会话状态",
+  "sessionStandardDescription": "程序标签识别来源，小点表达会话状态；未读与执行独立呈现。",
+  "sessionStandardExample": "程序、状态与未读",
+  "sessionStandardSample": "状态规范与组件打磨",
+  "sessionStandardState": "当前状态",
+  "sessionStandardUnread": "有未读回复",
+  "sessionStandardReduced": "减少动态效果",
+  "sessionStandardReadRule": "切换会话不代表已读；读到最新内容后才由产品确认。",
+  "sessionStandardStates": "九种状态",
+  "sessionStandardContractTitle": "状态约定",
+  "sessionStandardContract": "保留九种视觉含义。未读独立于执行，因此蓝点、橙点、紫点与绿色程序标签可以同时出现。橙色待处理不代表执行停止，紫色只表达已知子任务仍在运行；灰色不承诺整个任务已完成。连接或运行未知用虚线，只有确认释放或尚未启动才用空心。动画只表达观察到的状态，不触发操作或确认已读；减少动态时，中断待确认保留橙色环心标记。",
+  "sessionStandardrunning": "蓝色轻呼吸 · 正在执行",
+  "sessionStandardwaiting": "橙色常亮 · 有问题或许可待处理，执行可能仍在继续",
+  "sessionStandardinterrupting": "橙色轻呼吸 · 中断结果待确认",
+  "sessionStandardagents": "紫色 · 主会话空闲，已知子任务仍在运行",
+  "sessionStandardunread": "绿色 · 空闲且有未读回复",
+  "sessionStandardidle": "灰色 · 空闲、本轮完成或已中断",
+  "sessionStandardoffline": "空心 · 已确认释放或尚未运行",
+  "sessionStandarderror": "红色 · 已知执行异常",
+  "sessionStandardunknown": "虚线 · 连接或运行事实待确认"
 }

@@ -38,30 +38,30 @@ func newSessionSidebarProjects() []mila.SessionProject {
 		{
 			ID: "project-workbench", Directory: "/workspace/workspace", Expanded: true,
 			Sessions: []mila.SessionItem{
-				{ID: "session-tree", Icon: brands.OpenAI(), Tone: mila.SessionWaiting},
-				{ID: "session-status", Icon: brands.Claude(), Tone: mila.SessionIdle},
-				{ID: "session-review", Icon: brands.Claude(), Tone: mila.SessionUnread, Unread: true},
-				{ID: "session-ui", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
-				{ID: "session-switch", Icon: icons.Sparkles(), Tone: mila.SessionIdle},
-				{ID: "session-archive", Icon: brands.Kimi(), Tone: mila.SessionIdle},
+				{ID: "session-tree", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionWaiting},
+				{ID: "session-status", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionIdle},
+				{ID: "session-review", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionUnread, Unread: true},
+				{ID: "session-ui", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
+				{ID: "session-switch", Program: "Assistant", Icon: icons.Sparkles(), Tone: mila.SessionIdle},
+				{ID: "session-archive", Program: "Kimi", Icon: brands.Kimi(), Tone: mila.SessionIdle},
 			},
 		},
 		{
 			ID: "project-backup", Directory: "/workspace/studio-backup-recovery", Expanded: true,
 			Sessions: []mila.SessionItem{
-				{ID: "backup-copy", Icon: brands.OpenAI(), Tone: mila.SessionIdle},
-				{ID: "backup-reply", Icon: brands.Claude(), Tone: mila.SessionUnread, Unread: true},
+				{ID: "backup-copy", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionIdle},
+				{ID: "backup-reply", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionUnread, Unread: true},
 			},
 		},
 		{
 			ID: "project-integration", Directory: "/workspace/integration-tests", Expanded: true,
 			Sessions: []mila.SessionItem{
-				{ID: "integration-runtime", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
-				{ID: "integration-approval", Icon: brands.OpenAI(), Tone: mila.SessionAgents},
-				{ID: "integration-context", Icon: icons.Sparkles(), Tone: mila.SessionIdle},
-				{ID: "integration-ping", Icon: brands.Kimi(), Tone: mila.SessionIdle},
-				{ID: "integration-todo", Icon: brands.Claude(), Tone: mila.SessionOffline},
-				{ID: "integration-draft", Icon: brands.Claude(), Tone: mila.SessionIdle},
+				{ID: "integration-runtime", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionRunning},
+				{ID: "integration-approval", Program: "Codex", Icon: brands.OpenAI(), Tone: mila.SessionAgents},
+				{ID: "integration-context", Program: "Assistant", Icon: icons.Sparkles(), Tone: mila.SessionIdle},
+				{ID: "integration-ping", Program: "Kimi", Icon: brands.Kimi(), Tone: mila.SessionIdle},
+				{ID: "integration-todo", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionOffline},
+				{ID: "integration-draft", Program: "Claude", Icon: brands.Claude(), Tone: mila.SessionIdle},
 			},
 		},
 		{
@@ -237,9 +237,9 @@ func sessionCopy(language, key string) string {
 		return "未读"
 	case "StatusOffline":
 		if en {
-			return "Offline"
+			return "Released"
 		}
-		return "离线"
+		return "已释放"
 	}
 	return key
 }
@@ -399,7 +399,7 @@ func sessionSidebarCode(d *sidebarForm, language string) string {
 		} else {
 			b.WriteString("            Sessions: []mila.SessionItem{\n")
 			for _, s := range p.Sessions {
-				fmt.Fprintf(&b, "                {ID: %q, Title: %q, Icon: %s, Tone: %s", s.ID, s.Title, sessionIconExpr(s.ID), sessionToneExpr(s.Tone))
+				fmt.Fprintf(&b, "                {ID: %q, Title: %q, Program: %q, Icon: %s, Tone: %s", s.ID, s.Title, s.Program, sessionIconExpr(s.ID), sessionToneExpr(s.Tone))
 				if s.StatusText != "" {
 					fmt.Fprintf(&b, ", StatusText: %q", s.StatusText)
 				}
