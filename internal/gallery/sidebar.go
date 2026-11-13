@@ -334,6 +334,14 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	if index == projectNavigationFormIndex {
 		for i := range d.Nodes {
 			d.Nodes[i].Children = slices.DeleteFunc(d.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return d.Archived[n.ID] })
+			for j := range d.Nodes[i].Children {
+				n := &d.Nodes[i].Children[j]
+				n.IconColor = ui.Transparent
+				o := d.Observations[n.ID]
+				if status.SessionHasUnread(o.Tone, o.Unread) {
+					n.IconColor = status.SessionUnreadColor(c.Theme())
+				}
+			}
 		}
 	}
 	o := sidebar.SidebarOptions{
@@ -425,6 +433,12 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			b.WriteString(projectNavigationTrailingCode(language))
 			b.WriteString(`for i := range model.Nodes {
     model.Nodes[i].Children = slices.DeleteFunc(model.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return model.Archived[n.ID] })
+    for j := range model.Nodes[i].Children {
+        n := &model.Nodes[i].Children[j]
+        n.IconColor = ui.Transparent
+        observation := model.Observations[n.ID]
+        if status.SessionHasUnread(observation.Tone, observation.Unread) { n.IconColor = status.SessionUnreadColor(c.Theme()) }
+    }
 }
 
 `)

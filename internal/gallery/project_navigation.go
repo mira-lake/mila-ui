@@ -33,7 +33,7 @@ func projectNavigationNodes() []sidebar.SidebarNode {
 
 func projectNavigationObservations() map[string]status.SessionStatusOptions {
 	return map[string]status.SessionStatusOptions{
-		"conversation-spacing": {Tone: status.SessionRunning},
+		"conversation-spacing": {Tone: status.SessionRunning, Unread: true},
 		"conversation-review":  {Tone: status.SessionWaiting},
 		"conversation-notes":   {Tone: status.SessionIdle, Unread: true},
 		"conversation-guide":   {Tone: status.SessionOffline},
@@ -139,7 +139,7 @@ func projectNavigationStateCode(d *sidebarForm) string {
 		id, tone string
 		unread   bool
 	}{
-		{"conversation-spacing", "SessionRunning", false}, {"conversation-review", "SessionWaiting", false},
+		{"conversation-spacing", "SessionRunning", true}, {"conversation-review", "SessionWaiting", false},
 		{"conversation-notes", "SessionIdle", true}, {"conversation-guide", "SessionOffline", false},
 	} {
 		fmt.Fprintf(&b, "        %q: {Tone: status.%s, Unread: %t},\n", item.id, item.tone, item.unread)

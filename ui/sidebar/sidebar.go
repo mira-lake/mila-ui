@@ -27,6 +27,9 @@ import (
 type SidebarNode struct {
 	ID, Label, Badge, Status string
 	Icon                     *ui.SVG
+	// IconColor overrides icon ink when nontransparent; danger retains priority.
+	// The zero value follows the row's normal theme and selection colors.
+	IconColor                ui.Color
 	IconBadge, TrailingBadge *badge.BadgeOptions
 	Section, Fixed           bool
 	// Selectable allows a branch node to also act as a navigable destination
@@ -301,6 +304,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									iconColor = t.Text
 								case branch || depth == 0:
 									iconColor = p.Secondary
+								}
+								if n.IconColor.A > 0 && !n.Danger {
+									iconColor = n.IconColor
 								}
 								if n.IconBadge != nil {
 									bo := *n.IconBadge

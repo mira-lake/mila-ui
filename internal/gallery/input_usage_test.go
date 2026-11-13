@@ -201,9 +201,13 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
             lastAction = "archive:" + id
             if !model.Archives[id].Complete(ticket, nil) { t.Fatal("copied archive receipt was rejected") }
         }
+		var copiedTheme *ui.Theme
 		tt := ui.NewTester(func(c *ui.Context) {
+			copiedTheme = c.Theme()
 ` + sidebarFormCode(projectNavigationFormIndex, &projectDemo, "en") + `
 		}, 390, 480)
+        if err := tt.Click("Sidebar spacing and hierarchy"); err != nil { t.Fatal(err) }
+        if !model.Observations["conversation-spacing"].Unread || model.Nodes[0].Children[0].IconColor != status.SessionUnreadColor(copiedTheme) { t.Fatal("copied selection acknowledged unread or lost the program tint") }
         if r, ok := tt.Find("studio-app"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("project missing") }
 		if err := tt.Click("New conversation · studio-app"); err != nil { t.Fatal(err) }
 		if lastAction != "new:project-studio" || !model.Nodes[0].Expanded || selectedID != "conversation-spacing" {
