@@ -3,10 +3,8 @@ package status_test
 import (
 	"bytes"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
 	"testing"
 	"time"
 )
@@ -115,52 +113,5 @@ func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 	offscreen.Advance(time.Second)
 	if offscreen.FramePending() {
 		t.Fatal("an offscreen status marker kept requesting frames")
-	}
-}
-
-func TestSessionSidebarSelectionDoesNotAcknowledgeUnread(t *testing.T) {
-	projects := []sidebar.SessionProject{{ID: "project", Name: "Project", Expanded: true, Sessions: []sidebar.SessionItem{{ID: "original", Title: "Original", Program: "Codex", Tone: status.SessionRunning, Unread: true}}}}
-	selected := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.SessionSidebar(c, projects, sidebar.SessionSidebarOptions{SelectedID: selected, ReduceMotion: true, OnSelect: func(id string) { selected = id }}).Width(320).Height(500)
-	}, 340, 520)
-	if err := tt.Click("Original · 未读"); err != nil {
-		t.Fatal(err)
-	}
-	if selected != "original" || !projects[0].Sessions[0].Unread || projects[0].Sessions[0].Tone != status.SessionRunning {
-		t.Fatal("selecting a session changed unread or execution facts")
-	}
-	// Native tree items expose their own label, while their visual children
-	// remain part of that item rather than separate accessible groups.
-	if !tt.HasText("Codex") {
-		t.Fatal("the actual sidebar did not use the shared unread program tag")
-	}
-}
-
-func TestSessionSidebarLongLabelsPreserveStatusInk(t *testing.T) {
-	projects := []sidebar.SessionProject{{ID: "p", Name: "Project", Expanded: true, Sessions: []sidebar.SessionItem{{ID: "s", Title: "Short", Program: "Codex", Tone: status.SessionRunning}}}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		sidebar.SessionSidebar(c, projects, sidebar.SessionSidebarOptions{ReduceMotion: true}).Width(280).Height(400)
-	}, 300, 420)
-	marker := func() ui.Rect {
-		info, ok := tt.AccessByRole(ui.RoleTreeItem, projects[0].Sessions[0].Title)
-		if !ok {
-			t.Fatal("the original session row is missing")
-		}
-		r := info.Bounds
-		return ui.Rect{X: r.X + r.W - 18, Y: r.Y + (r.H-14)/2, W: 12, H: 14}
-	}
-	box := marker()
-	before := sessionStatusPixels(tt, box)
-	projects[0].Sessions[0].Title = strings.Repeat("较长的会话标题", 12)
-	tt.Frame()
-	if marker() != box || !bytes.Equal(before, sessionStatusPixels(tt, box)) {
-		t.Fatal("long session text painted into or displaced the status slot")
-	}
-	projects[0].Sessions[0].Program = strings.Repeat("较长的程序名称", 8)
-	tt.Frame()
-	if marker() != box || !bytes.Equal(before, sessionStatusPixels(tt, box)) {
-		t.Fatal("long program text painted into or displaced the status slot")
 	}
 }

@@ -3,13 +3,10 @@ package gallery
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
-	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
@@ -87,21 +84,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
-			if index := sidebarIndex(strings.TrimPrefix(route, "#components/")); index == 6 || index == 7 {
-				// This fixture checks quiescent observations. Running marks now
-				// legitimately breathe; their paint-only lifecycle is checked below.
-				d := &s.Sidebar.Forms[index]
-				var idle func([]sidebar.SessionItem)
-				idle = func(items []sidebar.SessionItem) {
-					for i := range items {
-						items[i].Tone = status.SessionIdle
-						idle(items[i].Children)
-					}
-				}
-				for i := range d.Projects {
-					idle(d.Projects[i].Sessions)
-				}
-			}
+
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
 			if route == "#components?q=保持" {
@@ -126,34 +109,6 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			if builds != before || tt.FramePending() {
 				t.Fatal("hidden detail keeps rebuilding the catalog")
 			}
-		})
-	}
-}
-
-func TestSessionSidebarBreathingOnlyPaintsAndStopsWhenHidden(t *testing.T) {
-	for _, code := range []string{"SessionSidebar-01", "SessionSidebar-02"} {
-		t.Run(code, func(t *testing.T) {
-			s := New()
-			defer s.Close()
-			s.ComponentsOnly = true
-			s.RestoreBrowserLocation("#components/" + code)
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
-			tt.Advance(time.Second)
-			before := builds
-			tt.Advance(2 * time.Second)
-			if builds != before || !tt.FramePending() {
-				t.Fatal("the actual running sidebar stopped breathing or rebuilt its view")
-			}
-			s.RestoreBrowserLocation("#components/Button-01")
-			tt.Frame()
-			tt.Advance(time.Second)
-			before = builds
-			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
-				t.Fatal("the hidden running sidebar kept rebuilding or repainting")
-			}
-
 		})
 	}
 }

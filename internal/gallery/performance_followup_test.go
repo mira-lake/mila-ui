@@ -7,7 +7,7 @@ import (
 )
 
 func BenchmarkNewComponentDetail(b *testing.B) {
-	for _, route := range []string{"slider-input", "slider-elastic", "slider-elastic-slim", "menu-scroll", "menu-session", "menubar-submenu", "breadcrumb-dropdown", "tabs-scrollable", "stepper-icons", "navigation-scroll", "session-sidebar"} {
+	for _, route := range []string{"slider-input", "slider-elastic", "slider-elastic-slim", "menu-scroll", "menu-session", "menubar-submenu", "breadcrumb-dropdown", "tabs-scrollable", "stepper-icons", "navigation-scroll"} {
 		for _, visited := range []bool{false, true} {
 			name := route + "/direct"
 			if visited {

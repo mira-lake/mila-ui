@@ -68,13 +68,13 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 func TestSessionStatusStandardLayouts(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{390, 1280} {
-			for _, route := range []string{"SessionStatus-01", "module/session-status", "SessionSidebar-01"} {
+			for _, route := range []string{"SessionStatus-01", "module/session-status"} {
 				s := New()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/" + route)
 				tt := ui.NewTesterWith(s.View, width, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.Advance(time.Second)
-				if route != "SessionSidebar-01" && !tt.HasText(sessionStatusCopy("zh-Hans", "Sample")) {
+				if !tt.HasText(sessionStatusCopy("zh-Hans", "Sample")) {
 					t.Fatal("the actual standard preview is missing")
 				}
 				if dir := os.Getenv("MILA_SESSION_STATUS_EVIDENCE"); dir != "" {

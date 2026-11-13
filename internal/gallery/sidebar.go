@@ -9,24 +9,21 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var sidebarFormIDs = [9]string{
+var sidebarFormIDs = [7]string{
 	"sidebar-navigation",
 	"sidebar-icons",
 	"navigation-nested",
 	"navigation-accordion",
 	"navigation-decorated",
 	"navigation-scroll",
-	"session-sidebar",
-	"session-sidebar-agents",
 	"sidebar-collapsible",
 }
 
-var sidebarFormIndices = [9]int{85, 95, 182, 183, 184, 185, 186, 392, 393}
+var sidebarFormIndices = [7]int{85, 95, 182, 183, 184, 185, 393}
 
 func sidebarIndex(id string) int { return slices.Index(sidebarFormIDs[:], id) }
 
@@ -43,20 +40,14 @@ type sidebarCodeKey struct {
 
 type sidebarForm struct {
 	Nodes                    []sidebar.SidebarNode
-	Projects                 []sidebar.SessionProject
-	Scope                    sidebar.SessionScope
-	SearchOpen               bool
-	SearchQuery              string
 	Selected, Last, language string
 	Changes                  int
 	Disabled, WithIcons      bool
-	Menus                    map[string]*menu.ActionMenuState
-	labels                   map[string]string
 	code                     exampleCodeCache[sidebarCodeKey]
 }
 
 type sidebarDemo struct {
-	Forms, Previews [9]sidebarForm
+	Forms, Previews [7]sidebarForm
 }
 
 func newSidebarDemo() sidebarDemo {
@@ -72,7 +63,6 @@ func newSidebarForm(index int) sidebarForm {
 	d := sidebarForm{
 		Selected:  "buttons",
 		WithIcons: index != 0,
-		Menus:     map[string]*menu.ActionMenuState{},
 	}
 	switch index {
 	case 0, 1:
@@ -96,14 +86,6 @@ func newSidebarForm(index int) sidebarForm {
 		}
 		d.syncIcons(index)
 	case 6:
-		d.Selected = "session-ui"
-		d.Scope = sidebar.ScopeAll
-		d.Projects = newSessionSidebarProjects()
-	case 7:
-		d.Selected = "agent-layout"
-		d.Scope = sidebar.ScopeAll
-		d.Projects = newAgentSessionProjects()
-	case 8:
 		d.WithIcons = true
 		d.Nodes = []sidebar.SidebarNode{
 			{ID: "overview", Icon: icons.LayoutDashboard()},
@@ -183,12 +165,9 @@ func sidebarNodeIcon(index int, id string) *ui.SVG {
 		return icons.MousePointer()
 	case "inputs":
 		return icons.TextCursorInput()
-	case "resources", "project-workbench", "project-runtime", "project-empty":
+	case "resources":
 		return icons.Folder()
 	default:
-		if strings.HasPrefix(id, "session-") {
-			return icons.Bot()
-		}
 		if strings.HasPrefix(id, "resource-") {
 			return icons.FileText()
 		}
@@ -223,7 +202,7 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "MousePointer"
 	case "inputs":
 		return "TextCursorInput"
-	case "resources", "project-workbench", "project-runtime", "project-empty":
+	case "resources":
 		return "Folder"
 	case "buttons":
 		return "MousePointer"
@@ -232,9 +211,6 @@ func sidebarNodeIconExpr(index int, id string) string {
 	case "archive":
 		return "Archive"
 	default:
-		if strings.HasPrefix(id, "session-") {
-			return "Bot"
-		}
 		return "FileText"
 	}
 }
@@ -272,7 +248,7 @@ func sidebarFormLabel(index int, language string) string {
 		return galleryText(language, "sidebarSections02")
 	case 1:
 		return galleryText(language, "sidebarSections04")
-	case 8:
+	case 6:
 		return galleryText(language, "catalog_sidebar_collapsible_name")
 	default:
 		return navCopy(language, "Label")
@@ -287,10 +263,6 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	case 1:
 		return 460
 	case 6:
-		return 890
-	case 7:
-		return 700
-	case 8:
 		return 420
 	default:
 		return 360
@@ -303,11 +275,6 @@ func (d *sidebarForm) localize(index int, language string) {
 		return
 	}
 	d.language = language
-	d.labels = make(map[string]string)
-	if index == 6 || index == 7 {
-		d.localizeSessionSidebar(language)
-		return
-	}
 	var walk func([]sidebar.SidebarNode)
 	walk = func(nodes []sidebar.SidebarNode) {
 		for i := range nodes {
@@ -317,12 +284,6 @@ func (d *sidebarForm) localize(index int, language string) {
 				switch n.ID {
 				case "menus":
 					n.Status = navCopy(language, "New")
-				case "session-ui":
-					n.Status = navCopy(language, "Updated")
-				case "session-review":
-					n.Status = navCopy(language, "Unread")
-				case "session-build":
-					n.Status = navCopy(language, "Running")
 				}
 			}
 			walk(n.Children)
@@ -333,14 +294,10 @@ func (d *sidebarForm) localize(index int, language string) {
 
 func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.localize(index, c.Locale())
-	if index == 6 || index == 7 {
-		renderSessionSidebarForm(c, index, d, compact)
-		return
-	}
 	d.syncIcons(index)
 	o := sidebar.SidebarOptions{
 		Label:         sidebarFormLabel(index, c.Locale()),
-		TreeGuides:    index == 8,
+		TreeGuides:    index == 6,
 		SelectedID:    d.Selected,
 		Disabled:      d.Disabled,
 		Accordion:     index == 3,
@@ -354,13 +311,13 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	height := sidebarFormHeight(index, compact)
 	c.Key("sidebar")
 	paneWidth := float32(320)
-	if index == 8 {
+	if index == 6 {
 		paneWidth = 352
 	}
 	pane := sidebar.Sidebar(c, d.Nodes, o).Width(paneWidth).MaxWidthPercent(100).Height(height)
 	if !compact {
 		pane.Background(c.Theme().Background).Radius(theme.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
-		if index == 8 {
+		if index == 6 {
 			pane.Radius(16).BorderWidth(0)
 		}
 	}
@@ -369,9 +326,6 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 func sidebarFormCode(index int, d *sidebarForm, language string) string {
 	language = exampleLocale([]string{language})
 	return d.code.get(sidebarCodeKey{index, language, d.Disabled, d.WithIcons}, func() string {
-		if index == 6 || index == 7 {
-			return sessionSidebarCode(index, d, language)
-		}
 		var b strings.Builder
 		b.WriteString("// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;\n// initialize once so Expanded values persist across builds.\nif model.Nodes == nil {\n    model.Nodes = []sidebar.SidebarNode{\n")
 		var writeNodes func([]sidebar.SidebarNode, int)
@@ -415,7 +369,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		writeNodes(initial.Nodes, 2)
 		b.WriteString("    }\n}\n\n")
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
-		if index == 8 {
+		if index == 6 {
 			b.WriteString(", TreeGuides: true")
 		}
 		if index == 3 {
@@ -426,7 +380,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		}
 		b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
 		width := 320
-		if index == 8 {
+		if index == 6 {
 			width = 352
 		}
 		fmt.Fprintf(&b, "}).Width(%d).MaxWidthPercent(100).Height(%d)\n", width, int(sidebarFormHeight(index, false)))
@@ -469,15 +423,7 @@ func (s *State) sidebarSections(index int) []documentSection {
 				{"SelectOnFocus · bool", galleryText(c.Locale(), "sidebarSections15")},
 				{"StyleNavigationRow", galleryText(c.Locale(), "sidebarSections17")},
 			}
-			if index == 6 || index == 7 {
-				sig = "SessionSidebar(c, projects, options) ui.Element"
-				rows = [][2]string{
-					{"projects · []SessionProject", galleryText(c.Locale(), "sessionSidebarProjectsAPI")},
-					{"SessionItem", galleryText(c.Locale(), "sessionSidebarItemAPI")},
-					{"SessionSidebarOptions", galleryText(c.Locale(), "sessionSidebarOptionsAPI")},
-					{"TreeGuides · bool", galleryText(c.Locale(), "sessionSidebarGuidesAPI")},
-				}
-			}
+
 			ui.Text(c, sig).Font("monospace").FontSize(13).Selectable()
 			for _, row := range rows {
 				ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
@@ -497,9 +443,6 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 		purpose = galleryText("zh-Hans", "sidebarCatalogEntry01")
 	}
 	group, module := "基础控件", "侧边栏"
-	if index == 6 || index == 7 {
-		group, module = "场景组合", "项目与会话导航"
-	}
 	name := galleryText("zh-Hans", key+"_name")
 	return CatalogEntry{
 		Index: sidebarFormIndices[index], ID: id,

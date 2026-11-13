@@ -97,9 +97,7 @@ func TestCopiedPasswordVisibility(t *testing.T) {
 func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	tabDemo := newTabsDemo(0)
 	groupedDemo := newSidebarForm(0)
-	basicDemo := newSidebarForm(8)
-	sessionDemo := newSidebarForm(6)
-	agentDemo := newSidebarForm(7)
+	basicDemo := newSidebarForm(6)
 	stepDemo := newStepperDemo(0)
 	source := `package input_test
 import (
@@ -107,7 +105,6 @@ import (
 	"testing"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
 )
 func TestCopiedMilestoneSnippets(t *testing.T) {
 	t.Run("tabs", func(t *testing.T) {
@@ -151,7 +148,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		selectedID := "buttons"
 		navigateOriginalDestination := func(id string) { selectedID = id }
 		tt := ui.NewTester(func(c *ui.Context) {
-` + sidebarFormCode(8, &basicDemo, "en") + `
+` + sidebarFormCode(6, &basicDemo, "en") + `
 		}, 360, 380)
 		for cycle := 0; cycle < 8; cycle++ {
 			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
@@ -163,63 +160,6 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			if !model.Nodes[1].Expanded || !tt.HasText(model.Nodes[1].Children[0].Label) {
 				t.Fatal("copied basic menu failed to reopen")
 			}
-		}
-	})
-	t.Run("session-sidebar", func(t *testing.T) {
-		model := struct {
-			Projects    []sidebar.SessionProject
-			Menus       map[string]*menu.ActionMenuState
-			Labels      map[string]string
-			Scope       sidebar.SessionScope
-			SearchOpen  bool
-			SearchQuery string
-		}{}
-		selectedID := "session-ui"
-		lastAction := ""
-		navigateOriginalDestination := func(id string) { selectedID = id }
-		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
-		tt := ui.NewTester(func(c *ui.Context) {
-` + sidebarFormCode(6, &sessionDemo, "zh-Hans") + `
-		}, 420, 940)
-		if err := tt.RightClick("studio-app-ui设计"); err != nil {
-			t.Fatal(err)
-		}
-		if err := tt.Click("重命名"); err != nil {
-			t.Fatalf("copied session sidebar menu closed or reset across frames: %v", err)
-		}
-		if lastAction != "rename:session-ui" {
-			t.Fatalf("unexpected object action %q", lastAction)
-		}
-		if err := tt.Click("studio-app · 6"); err != nil {
-			t.Fatal(err)
-		}
-		if model.Projects[0].Expanded {
-			t.Fatal("copied session sidebar reset project disclosure on rebuild")
-		}
-		_ = brands.OpenAI
-	})
-	t.Run("agent-session-tree", func(t *testing.T) {
-		model := struct {
-			Projects []sidebar.SessionProject
-			Menus map[string]*menu.ActionMenuState
-			Labels map[string]string
-			Scope sidebar.SessionScope
-			SearchOpen bool
-			SearchQuery string
-		}{}
-		selectedID, lastAction := "agent-layout", ""
-		navigateOriginalDestination := func(id string) { selectedID = id }
-		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
-		tt := ui.NewTester(func(c *ui.Context) {
-` + sidebarFormCode(7, &agentDemo, "en") + `
-		}, 420, 760)
-		if !tt.HasText("Hierarchy layout and connectors") || model.Labels["agent-layout"] != "Hierarchy layout and connectors" {
-			t.Fatal("copied agent tree lost nested titles or menu labels")
-		}
-		if err := tt.RightClick("Hierarchy layout and connectors · Running"); err != nil { t.Fatal(err) }
-		if err := tt.Click("Rename"); err != nil { t.Fatal(err) }
-		if lastAction != "rename:agent-layout" || selectedID != "agent-layout" {
-			t.Fatal("copied nested action lost original identity or selection")
 		}
 	})
 	t.Run("stepper", func(t *testing.T) {
