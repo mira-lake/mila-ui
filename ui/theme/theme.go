@@ -1,5 +1,3 @@
-// Package mila provides a small shared visual layer for MyGo interfaces.
-// Controls retain MyGo's input, focus and accessibility behavior.
 package theme
 
 import (
@@ -160,7 +158,8 @@ func NewAppearance(o AppearanceOptions) *Appearance {
 	return &Appearance{Theme: t, Overlay: OverlaySurfaceColor(t).Alpha(alpha), Editor: ed}
 }
 
-// OverlayColor renders or updates theme elements.
+// OverlayColor returns the first supplied appearance's overlay, or fallback
+// when the slice is empty or its first appearance is nil.
 func OverlayColor(fallback ui.Color, appearances []*Appearance) ui.Color {
 	if len(appearances) > 0 && appearances[0] != nil {
 		return appearances[0].Overlay
@@ -168,8 +167,8 @@ func OverlayColor(fallback ui.Color, appearances []*Appearance) ui.Color {
 	return fallback
 }
 
-// EmphasisColor renders or updates theme elements.
-// emphasisColor chooses readable emphasis text for the current appearance.
+// EmphasisColor preserves an explicit color. A fully transparent color uses
+// the theme's focus color in dark mode and accent color in light mode.
 func EmphasisColor(c *ui.Context, color ui.Color) ui.Color {
 	if color.A != 0 {
 		return color
@@ -180,8 +179,8 @@ func EmphasisColor(c *ui.Context, color ui.Color) ui.Color {
 	return c.Theme().Accent
 }
 
-// OverlaySurfaceColor renders or updates theme elements.
-// overlaySurfaceColor separates floating content from both the page and inset fields.
+// OverlaySurfaceColor returns the shared opaque floating-surface color for
+// the theme's dark/light mode, separate from page and inset field surfaces.
 func OverlaySurfaceColor(t *ui.Theme) ui.Color {
 	if t.Dark {
 		return ui.Hex("#2a2a27")

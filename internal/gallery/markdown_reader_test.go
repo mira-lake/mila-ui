@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func markdownImage(t *testing.T, tt *ui.Tester, name string) {
@@ -187,5 +188,38 @@ func TestMarkdownReaderPaletteSnapshots(t *testing.T) {
 			}
 			markdownImage(t, tt, "palette-"+style+"-"+mode)
 		}
+	}
+}
+
+func TestMarkdownReaderExplicitModeInheritsHostThemeChanges(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+			d := newMarkdownReaderDemo(0)
+			d.Mode = "light"
+			if dark {
+				d.Mode = "dark"
+			}
+			parent := theme.Theme(dark)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(parent)
+				renderMarkdownReader(c, 0, d, true)
+			}, 740, 480)
+			first := d.surfaceTheme
+			tt.Frame()
+			if d.surfaceTheme != first {
+				t.Fatal("unchanged parent reconstructed the local theme")
+			}
+			parent = theme.NewAppearance(theme.AppearanceOptions{HighContrast: true, Mode: theme.AppearanceLight}).Theme
+			if dark {
+				parent = theme.NewAppearance(theme.AppearanceOptions{HighContrast: true, Mode: theme.AppearanceDark}).Theme
+			}
+			parent.FontSize, parent.Spacing = 18, 6
+			tt.Frame()
+			if d.surfaceTheme.Text != parent.Text || d.surfaceTheme.TextMuted != parent.TextMuted ||
+				d.surfaceTheme.FontSize != parent.FontSize || d.surfaceTheme.Spacing != parent.Spacing ||
+				d.Reader.Native.Theme.Headings[0].Color != parent.Text {
+				t.Fatal("explicit color mode kept stale host colors or typography")
+			}
+		})
 	}
 }

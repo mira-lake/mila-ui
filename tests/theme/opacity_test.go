@@ -1,0 +1,30 @@
+package theme_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestScaleAlphaPreservesExistingTransparency(t *testing.T) {
+	for _, tc := range []struct {
+		alpha uint8
+		scale float32
+		want  uint8
+	}{
+		{255, .5, 128},
+		{128, .5, 64},
+		{32, .5, 16},
+		{128, 1, 128},
+		{128, 2, 255},
+		{128, -1, 0},
+		{0, 2, 0},
+	} {
+		color := ui.Color{R: 80, G: 120, B: 160, A: tc.alpha}
+		got := theme.ScaleAlpha(color, tc.scale)
+		if got.A != tc.want || got.R != color.R || got.G != color.G || got.B != color.B {
+			t.Errorf("ScaleAlpha(%v, %v) = %v, want original RGB and alpha %d", color, tc.scale, got, tc.want)
+		}
+	}
+}

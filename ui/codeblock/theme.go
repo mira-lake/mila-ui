@@ -68,7 +68,7 @@ func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
 	return code
 }
 
-// ResolveStyle renders or updates codeblock elements.
+// ResolveStyle normalizes unknown and empty styles to CodeStyleMila.
 func ResolveStyle(style CodeStyle) CodeStyle {
 	switch style {
 	case CodeStyleClassic, CodeStyleCatppuccin:
@@ -78,9 +78,9 @@ func ResolveStyle(style CodeStyle) CodeStyle {
 	}
 }
 
-// ApplyFace renders or updates codeblock elements.
-// codeFace keeps host geometry and typography while scoping the whole control's
-// colors. Native menus, find controls and tooltips inherit this same UI theme.
+// ApplyFace returns a copy of parent with the selected code palette and mode.
+// Host geometry and typography are preserved. Native menus, find controls and
+// tooltips inherit the returned theme; parent is never modified.
 func ApplyFace(parent *ui.Theme, style CodeStyle, dark bool) *ui.Theme {
 	face := *parent
 	if dark != parent.Dark {
@@ -138,15 +138,20 @@ type codeThemeKey struct {
 	custom [5]ui.Color
 }
 
-// AppearanceState retains caller-owned state for codeblock across frames.
-// codeAppearanceState caches one reading/editing surface's complete local palette.
+// AppearanceState caches one reading or editing surface's local UI and syntax
+// palettes. Retain it with the original code surface rather than sharing it
+// across independently styled controls.
 type AppearanceState struct {
 	themeKey codeThemeKey
 	face     *ui.Theme
 	theme    *editor.Theme
 }
 
-// Resolve performs the Resolve operation on this codeblock state.
+// Resolve returns palettes scoped to parent, style, mode and custom colors.
+// Custom backgrounds determine the local dark/light mode; translucent colors
+// are evaluated over parent.Background. A supplied custom syntax theme is
+// returned unchanged; its chrome colors are cached by value so in-place updates
+// reach native toolbars and find controls.
 func (s *AppearanceState) Resolve(parent *ui.Theme, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (*ui.Theme, *editor.Theme) {
 	key := codeThemeKey{window: *parent, style: ResolveStyle(style), mode: mode}
 	if custom != nil {
@@ -160,9 +165,9 @@ func (s *AppearanceState) Resolve(parent *ui.Theme, style CodeStyle, mode CodeCo
 		case CodeColorDark:
 			dark = true
 		}
-		// An explicit native background takes precedence over the preset's mode.
-		if key.custom[0].A == 255 {
-			dark = theme.RelativeLuminance(key.custom[0]) < .179
+		// Use the visible surface, rather than raw RGB or an opacity cutoff.
+		if key.custom[0].A > 0 {
+			dark = theme.RelativeLuminance(key.custom[0].Over(parent.Background)) < .179
 		}
 		face := ApplyFace(parent, key.style, dark)
 		for i, field := range []*ui.Color{&face.Background, &face.Text, &face.TextMuted, &face.Accent, &face.Selection} {

@@ -54,8 +54,7 @@ type SessionProject struct {
 	Sessions   []SessionItem
 }
 
-// SessionSidebarOptions configures the Mila Workbench v0.2 project and session
-// navigation rail.
+// SessionSidebarOptions configures a project and session navigation rail.
 type SessionSidebarOptions struct {
 	Label               string
 	SelectedID          string
@@ -103,7 +102,7 @@ type SessionSidebarOptions struct {
 type sessionSidebarPalette struct {
 	bg, selectedBg, hoverBg, scopeBg ui.Color
 	clay                             ui.Color
-	fg, secondary, muted, faint      ui.Color
+	fg, secondary                    ui.Color
 }
 
 func sessionPalette(t *ui.Theme) sessionSidebarPalette {
@@ -118,10 +117,8 @@ func sessionPalette(t *ui.Theme) sessionSidebarPalette {
 			hoverBg:    ui.Hex("#ffffff").Alpha(.055),
 			scopeBg:    ui.Hex("#30302e"),
 			clay:       ui.Hex("#d97757"),
-			fg:         ui.Hex("#e8e6e0"),
-			secondary:  ui.Hex("#c2bfb6"),
-			muted:      ui.Hex("#a6a49b"),
-			faint:      ui.Hex("#929087"),
+			fg:         t.Text,
+			secondary:  t.TextMuted,
 		}
 	}
 	return sessionSidebarPalette{
@@ -130,10 +127,8 @@ func sessionPalette(t *ui.Theme) sessionSidebarPalette {
 		hoverBg:    ui.Hex("#292825").Alpha(.045),
 		scopeBg:    ui.Hex("#e5e4df"),
 		clay:       ui.Hex("#c6613f"),
-		fg:         ui.Hex("#292825"),
-		secondary:  ui.Hex("#59574f"),
-		muted:      ui.Hex("#6d6b64"),
-		faint:      ui.Hex("#8a877e"),
+		fg:         t.Text,
+		secondary:  t.TextMuted,
 	}
 }
 
@@ -202,7 +197,7 @@ func focusStroke(el ui.Element, focus ui.Color, radius float32) {
 func sessionIconButton(c *ui.Context, pal sessionSidebarPalette, icon *ui.SVG, iconSize, w, h float32, label string, active bool, onClick func()) ui.Element {
 	btn := ui.Row(c).Size(w, h).Shrink(0).Radius(6).AlignItems(ui.Center).Justify(ui.Center).
 		Focusable().Role(ui.RoleButton).Label(label).Tooltip(label)
-	fg := pal.muted
+	fg := pal.secondary
 	if active {
 		fg = pal.clay
 		btn.Background(pal.clay.Alpha(.12))
@@ -229,7 +224,7 @@ func defaultStr(v, fallback string) string {
 	return fallback
 }
 
-// SessionSidebar builds the Mila Workbench v0.2 project and session navigation rail.
+// SessionSidebar builds a project and session navigation rail with caller-owned state.
 // Set the returned element's width and height (or grow it inside an application shell).
 func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOptions) ui.Element {
 	t := c.Theme()
@@ -301,7 +296,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 					ui.Row(c).AlignItems(ui.Baseline).Gap(7).MinWidth(0).Children(func() {
 						ui.Text(c, brandTitle).Font("Georgia, Times New Roman, serif").FontSize(26).FontWeight(400).LetterSpacing(-0.8).TextColor(pal.fg).NoWrap()
 						if brandSubtitle != "" {
-							ui.Text(c, brandSubtitle).FontSize(11).LetterSpacing(0.25).TextColor(pal.muted).NoWrap()
+							ui.Text(c, brandSubtitle).FontSize(11).LetterSpacing(0.25).TextColor(pal.secondary).NoWrap()
 						}
 					})
 				})
@@ -343,7 +338,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							}
 						})
 						pill.Children(func() {
-							color := pal.muted
+							color := pal.secondary
 							if active || pill.Hovered() {
 								color = pal.fg
 							}
@@ -359,7 +354,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 				c.Key("search-bar")
 				ui.Row(c).FillWidth().Height(32).Margin(8, 0, 0, 0).Padding(0, 6, 0, 9).Gap(6).Radius(6).
 					AlignItems(ui.Center).Background(t.Surface).BorderWidth(1).BorderColor(t.Border.Alpha(.7)).Children(func() {
-					ui.Icon(c, icons.Search()).Size(13, 13).TextColor(pal.muted).Shrink(0).AccessHidden(true)
+					ui.Icon(c, icons.Search()).Size(13, 13).TextColor(pal.secondary).Shrink(0).AccessHidden(true)
 					c.Key("query")
 					input.StyleInput(c, ui.TextInput(c, o.SearchQuery).Placeholder(searchPlaceholder).Label(projectsHeading)).
 						Grow(1).MinWidth(0).Height(28).Background(ui.Transparent).BorderWidth(0).Padding(0, 2).FontSize(12)
@@ -385,7 +380,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 		scroller.Children(func() {
 			c.Key("list-heading")
 			ui.Row(c).FillWidth().MinHeight(28).AlignItems(ui.Center).Gap(2).Padding(2, 1, 3, 6).Children(func() {
-				ui.Text(c, projectsHeading).FontSize(11).TextColor(pal.faint).Grow(1).MinWidth(0).NoWrap()
+				ui.Text(c, projectsHeading).FontSize(11).TextColor(pal.secondary).Grow(1).MinWidth(0).NoWrap()
 				c.Key("library")
 				sessionIconButton(c, pal, icons.FolderOpen(), 13, 24, 24, libraryLabel, false, o.OnProjectLibrary)
 				c.Key("add-project")
@@ -455,16 +450,16 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							angle = -angle
 						}
 						btn.Children(func() {
-							ui.Icon(c, icons.ChevronDown()).Size(11, 11).Shrink(0).Rotate(angle).TextColor(pal.muted).AccessHidden(true)
+							ui.Icon(c, icons.ChevronDown()).Size(11, 11).Shrink(0).Rotate(angle).TextColor(pal.secondary).AccessHidden(true)
 							if !p.Unassigned {
-								ui.Icon(c, icons.Folder()).Size(13, 13).Shrink(0).TextColor(pal.muted).AccessHidden(true)
+								ui.Icon(c, icons.Folder()).Size(13, 13).Shrink(0).TextColor(pal.secondary).AccessHidden(true)
 							}
-							nameColor := pal.muted
+							nameColor := pal.secondary
 							if btn.Hovered() {
 								nameColor = pal.fg
 							}
 							ui.Text(c, p.Name).FontSize(12).TextColor(nameColor).Grow(1).MinWidth(0).NoWrap().Ellipsis("…").AccessHidden(true)
-							ui.Text(c, strconv.Itoa(displayCount)).FontSize(11).FontFeatures("tnum").TextColor(pal.faint).Shrink(0).NoWrap().AccessHidden(true)
+							ui.Text(c, strconv.Itoa(displayCount)).FontSize(11).FontFeatures("tnum").TextColor(pal.secondary).Shrink(0).NoWrap().AccessHidden(true)
 						})
 
 						if !p.Unassigned {
@@ -602,7 +597,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 										glyph = icons.ChevronDown()
 									}
 									foldBtn.Children(func() {
-										ui.Icon(c, glyph).Size(11, 11).TextColor(pal.muted)
+										ui.Icon(c, glyph).Size(11, 11).TextColor(pal.secondary)
 									})
 								} else {
 									ui.Box(c).Size(11, 1).Shrink(0).AccessHidden(true)
@@ -613,7 +608,7 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 								if markIcon == nil {
 									markIcon = icons.MessageSquare()
 								}
-								iconColor := pal.muted
+								iconColor := pal.secondary
 								if selected {
 									iconColor = pal.secondary
 								}
@@ -681,12 +676,12 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 							}
 						})
 						moreBtn.Children(func() {
-							color := pal.muted
+							color := pal.secondary
 							if moreBtn.Hovered() {
 								color = pal.fg
 							}
 							ui.Text(c, moreCopy).FontSize(12).TextColor(color).NoWrap().AccessHidden(true)
-							ui.Icon(c, icons.ChevronRight()).Size(11, 11).TextColor(pal.faint).AccessHidden(true)
+							ui.Icon(c, icons.ChevronRight()).Size(11, 11).TextColor(pal.secondary).AccessHidden(true)
 						})
 					}
 				})
@@ -709,10 +704,10 @@ func SessionSidebar(c *ui.Context, projects []SessionProject, o SessionSidebarOp
 					}
 					arch.Children(func() {
 						ui.Box(c).Size(11, 1).Shrink(0).AccessHidden(true)
-						ui.Icon(c, icons.Archive()).Size(13, 13).Shrink(0).TextColor(pal.muted).AccessHidden(true)
-						ui.Text(c, o.ArchiveLabel).FontSize(12).TextColor(pal.muted).Grow(1).MinWidth(0).NoWrap().Ellipsis("…").AccessHidden(true)
+						ui.Icon(c, icons.Archive()).Size(13, 13).Shrink(0).TextColor(pal.secondary).AccessHidden(true)
+						ui.Text(c, o.ArchiveLabel).FontSize(12).TextColor(pal.secondary).Grow(1).MinWidth(0).NoWrap().Ellipsis("…").AccessHidden(true)
 						if o.ArchiveCount > 0 {
-							ui.Text(c, strconv.Itoa(o.ArchiveCount)).FontSize(11).FontFeatures("tnum").TextColor(pal.faint).Shrink(0).AccessHidden(true)
+							ui.Text(c, strconv.Itoa(o.ArchiveCount)).FontSize(11).FontFeatures("tnum").TextColor(pal.secondary).Shrink(0).AccessHidden(true)
 						}
 					})
 				})

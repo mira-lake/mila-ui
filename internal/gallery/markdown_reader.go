@@ -54,6 +54,7 @@ type markdownReaderDemo struct {
 	List                                        ui.ListState
 	code                                        exampleCodeCache[markdownReaderCodeKey]
 	surfaceTheme                                *ui.Theme
+	surfaceParent                               ui.Theme
 }
 
 const markdownBasic = "# 阅读有自己的节奏\n\n在工作台里读一份说明，也值得有清楚的层次与舒服的留白。**重要的结论**靠字重表达，链接与代码各有自己的位置。\n\n## 先看结论\n\n保留原始内容，复用原生阅读与选择，再把它接入真实文档。\n\n### 下一步\n\n从一个完整组件开始，让它能被多个产品使用。\n"
@@ -191,8 +192,13 @@ func renderMarkdownReader(c *ui.Context, i int, d *markdownReaderDemo, active bo
 	face := c.Theme()
 	if d.Mode == "light" || d.Mode == "dark" {
 		dark := d.Mode == "dark"
-		if d.surfaceTheme == nil || d.surfaceTheme.Dark != dark {
-			d.surfaceTheme = theme.Theme(dark)
+		if d.surfaceTheme == nil || d.surfaceTheme.Dark != dark || d.surfaceParent != *face {
+			d.surfaceParent = *face
+			d.surfaceTheme = codeblock.ApplyFace(face, codeblock.CodeStyleMila, dark)
+			d.surfaceTheme.Background = face.Background
+			if face.Dark != dark {
+				d.surfaceTheme.Background = theme.Theme(dark).Background
+			}
 		}
 		face = d.surfaceTheme
 	}
