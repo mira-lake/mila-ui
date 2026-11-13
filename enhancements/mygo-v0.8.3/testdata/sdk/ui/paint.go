@@ -940,13 +940,24 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 	if l == nil {
 		return
 	}
+	if sp != nil {
+		for _, s := range sp.spans {
+			if s.Motion != nil && s.Motion.Active {
+				// Native glyphs paint after Draw callbacks. Keep them live rather
+				// than replaying only the callback over a cached text scene.
+				p.AnimationFrameRate(30)
+				break
+			}
+		}
+	}
 	sys := p.rt.text
 	s := p.scale
 	deco := decoration{underline: ts.underline, wavy: ts.wavy, dotted: ts.dotted, strike: ts.strike, solid: ts.solid, color: ts.decoColor, thick: ts.decoThick,
 		offset: ts.decoOffset, hasOffset: ts.set&setDecoOffset != 0}
 	shade := text.ShadeOf(color.R, color.G, color.B)
 	// Inline transforms do not change while the text paints; look for them once.
-	moves := p.inlineTransforms()
+	motions := sp != nil && sp.hasMotion()
+	moves := p.inlineTransforms() || motions
 	clips := !p.transform.Set && !moves
 	if paintShadows != nil && (ts.shadow.color.A > 0 || sp != nil && sp.shadows()) {
 		var spans spanPaint
@@ -990,7 +1001,14 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 				}
 			}
 			glyphColor, glyphShade := color, shade
+			motion := TextGlyphMotion{Opacity: 1}
 			if sp != nil {
+				if motions {
+					motion = sp.motion(g.Cluster)
+				}
+				if motion.Opacity <= 0 || motion.Blur > 0 {
+					continue
+				}
 				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
 					if glyphColor.A == 0 {
 						continue // faded out, or hidden: its advance stays
@@ -1030,9 +1048,9 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 					glyphColor.B = mix(glyphColor.B, sw.Target.B)
 				}
 			}
-			glyphColor = glyphColor.Alpha(p.opacity)
+			glyphColor = glyphColor.Alpha(p.opacity * motion.Opacity)
 			sg := scene.Glyph{
-				X: ix + gi.Left, Y: baseline + gi.Top, W: float32(gi.W), H: float32(gi.H),
+				X: ix + gi.Left, Y: baseline + gi.Top + motion.OffsetY*s, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
 				Transform: p.inlineTransform(g.Cluster).Pixels(s),
 				Color:     glyphColor.scene(), Wide: p.glyphWide(glyphColor), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
@@ -1162,9 +1180,11 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 				continue
 			}
 			sh := ts.shadow
+			motion := TextGlyphMotion{Opacity: 1}
 			glyphShade := shade
 			if sp != nil {
 				k := sp.at(g.Cluster)
+				motion = sp.motion(g.Cluster)
 				c := sp.color(k, color)
 				if c.A == 0 {
 					continue // faded out, or hidden, with its glyph
@@ -1173,13 +1193,16 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 					glyphShade = text.ShadeOf(c.R, c.G, c.B)
 				}
 				sh = sp.shadow(k, sh)
+				if motion.Blur > 0 {
+					sh = NewTextShadow(0, 0, motion.Blur, c)
+				}
 			}
-			if sh.color.A == 0 {
+			if sh.color.A == 0 || motion.Opacity <= 0 {
 				continue
 			}
 			// The blur reaches three sigmas, of half the blur each.
 			reach := sh.blur * 1.5
-			gx, gy := x+g.X+sh.x, y+line.Y+sh.y
+			gx, gy := x+g.X+sh.x, y+line.Y+sh.y+motion.OffsetY
 			if clips && (gy-reach > p.clip.Y+p.clip.H || gy+line.Height+reach < p.clip.Y ||
 				gx-reach > p.clip.X+p.clip.W || gx+g.Advance+g.Size+reach < p.clip.X) {
 				continue
@@ -1189,9 +1212,9 @@ func (p *Painter) textShadows(l *text.Layout, x, y float32, color Color, ts text
 			if !gi.OK {
 				continue
 			}
-			c := sh.color.Alpha(p.opacity)
+			c := sh.color.Alpha(p.opacity * motion.Opacity)
 			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
-				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+line.Baseline+sh.y)*s) + gi.Top, W: float32(gi.W), H: float32(gi.H),
+				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+line.Baseline+sh.y+motion.OffsetY)*s) + gi.Top, W: float32(gi.W), H: float32(gi.H),
 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
 				Transform: p.inlineTransform(g.Cluster).Pixels(s),
 				Color:     c.scene(), Wide: p.glyphWide(c),

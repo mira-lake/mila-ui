@@ -34,7 +34,7 @@
 +	st          *state
  	// track is the ScrollState of a scroll container (TrackScroll).
  	track *ScrollState
-
+ 
 --- a/ui/input.go
 +++ b/ui/input.go
 @@ -298,6 +298,7 @@
@@ -65,7 +65,7 @@
  	}
 @@ -723,6 +728,25 @@
  }
-
+ 
  func (rt *engine) scroll(dx, dy float32, mods Modifiers, precise, momentum bool) {
 +	// Allocate before routing: a tail may move from an inner scroller to its
 +	// parent, or begin at a boundary. Zero-distance packets do not start actions.
@@ -113,7 +113,7 @@
  	}
 +	rt.readBoundary(chain, dy, "wheel-boundary", sequence)
  }
-
+ 
  // zoom gives a pinch to the element under the pointer that handles its
 @@ -891,12 +921,14 @@
  			}
@@ -129,7 +129,7 @@
 -	return false
 +	return rt.readBoundary(chain, dy, "keyboard-boundary", 0)
  }
-
+ 
  // focusChain returns the focused element and its ancestors, innermost
 @@ -989,6 +1021,7 @@
  			rt.requestFrame()
@@ -177,7 +177,7 @@
 +	}
 +	return false
  }
-
+ 
  // commandKeys are the keys of the Edit menu's commands.
 @@ -1931,6 +1985,7 @@
  		ly += s.y
@@ -293,7 +293,7 @@
 +++ b/ui/markdown/spans.go
 @@ -72,14 +72,15 @@
  }
-
+ 
  type spanBuilder struct {
 -	d     *parser.Document
 -	th    *Theme
@@ -317,7 +317,7 @@
  	// notes numbers footnotes by their definitions' order.
 @@ -205,6 +206,7 @@
  }
-
+ 
  func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, link int, alpha float32) {
 +	rawAlpha := alpha
  	th := sb.th
@@ -774,18 +774,18 @@
 +++ b/ui/markdown/view.go
 @@ -1,9 +1,11 @@
  package markdown
-
+ 
  import (
 +	"errors"
  	"slices"
  	"strings"
  	"sync"
 +	"unicode/utf8"
-
+ 
  	"github.com/egoist/mygo/internal/l10n"
  	"github.com/egoist/mygo/ui"
 @@ -99,6 +101,9 @@
-
+ 
  	// Reveal is how Stream shows text as it comes: DefaultReveal when nil.
  	Reveal *Reveal
 +	// Tail enables accepted-event tail painting without pacing or changing parsed source.
@@ -807,7 +807,7 @@
 +	}
 +	return (*st).reveal.revealed()
  }
-
+ 
  // stateKey keys a view's state among its root's.
 @@ -203,6 +214,7 @@
  	notes         map[string]int
@@ -815,12 +815,12 @@
  	fade          func(src int) float32
 +	tail          tailState
  }
-
+ 
  type paraCache struct {
 @@ -241,7 +253,17 @@
  	st.theme(c)
  	th := &st.th
-
+ 
 -	shown, revealing := st.reveal.step(c, src, streaming, o.Reveal)
 +	shown, revealing := len(src), false
 +	if o.Tail == nil {
@@ -843,7 +843,7 @@
 +	if o.Tail != nil {
 +		st.fade = st.tail.step(c.Now(), src, *o.Tail, c.Preferences().ReduceMotion || !c.WindowActive())
 +	}
-
+ 
  	root.FontSize(th.FontSize).LineHeight(th.LineHeight).TextColor(th.Text)
  	if th.Font != "" {
 @@ -279,7 +304,7 @@
@@ -1314,7 +1314,7 @@
 +++ b/ui/markdown/view_test.go
 @@ -1,6 +1,8 @@
  package markdown
-
+ 
  import (
 +	"fmt"
 +	"image/png"
@@ -1323,11 +1323,11 @@
  	"strings"
 @@ -9,6 +11,7 @@
  	"unicode/utf8"
-
+ 
  	"github.com/egoist/mygo/ui"
 +"github.com/egoist/mygo/ui/markdown/parser"
  )
-
+ 
  const sample = "# Title\n\nSome **bold** and a [link](https://go.dev), `code`.\n\n" +
 @@ -422,3 +425,415 @@
  		t.Errorf("done, shows %q", got)
@@ -1759,7 +1759,33 @@
  		if ed := e.st.editor; ed != nil && e.flags&flagSelectable != 0 && p.rt.textSelectionVisible(e.st) {
  			if a, b := ed.selection(); a != b {
  				for _, r := range l.Selection(a, b) {
-@@ -978,6 +983,12 @@
+@@ -935,13 +940,24 @@
+ 	if l == nil {
+ 		return
+ 	}
++	if sp != nil {
++		for _, s := range sp.spans {
++			if s.Motion != nil && s.Motion.Active {
++				// Native glyphs paint after Draw callbacks. Keep them live rather
++				// than replaying only the callback over a cached text scene.
++				p.AnimationFrameRate(30)
++				break
++			}
++		}
++	}
+ 	sys := p.rt.text
+ 	s := p.scale
+ 	deco := decoration{underline: ts.underline, wavy: ts.wavy, dotted: ts.dotted, strike: ts.strike, solid: ts.solid, color: ts.decoColor, thick: ts.decoThick,
+ 		offset: ts.decoOffset, hasOffset: ts.set&setDecoOffset != 0}
+ 	shade := text.ShadeOf(color.R, color.G, color.B)
+ 	// Inline transforms do not change while the text paints; look for them once.
+-	moves := p.inlineTransforms()
++	motions := sp != nil && sp.hasMotion()
++	moves := p.inlineTransforms() || motions
+ 	clips := !p.transform.Set && !moves
+ 	if paintShadows != nil && (ts.shadow.color.A > 0 || sp != nil && sp.shadows()) {
+ 		var spans spanPaint
+@@ -978,8 +994,21 @@
  				continue
  			}
  			ix := float32(math.Floor(float64(pen)))
@@ -1770,13 +1796,22 @@
 +				}
 +			}
  			glyphColor, glyphShade := color, shade
++			motion := TextGlyphMotion{Opacity: 1}
  			if sp != nil {
++				if motions {
++					motion = sp.motion(g.Cluster)
++				}
++				if motion.Opacity <= 0 || motion.Blur > 0 {
++					continue
++				}
  				if glyphColor = sp.color(sp.at(g.Cluster), color); glyphColor != color {
-@@ -990,6 +1001,34 @@
- 			gi := sys.Glyph(g.Font, g.ID, s, pen, glyphShade, p.opaque && !moves)
+ 					if glyphColor.A == 0 {
+ 						continue // faded out, or hidden: its advance stays
+@@ -991,9 +1020,37 @@
  			if !gi.OK {
  				continue
-+			}
+ 			}
+-			glyphColor = glyphColor.Alpha(p.opacity)
 +			if sp != nil {
 +				k := sp.at(g.Cluster)
 +				if k >= 0 && sp.spans[k].Sweep != nil {
@@ -1804,9 +1839,58 @@
 +					glyphColor.G = mix(glyphColor.G, sw.Target.G)
 +					glyphColor.B = mix(glyphColor.B, sw.Target.B)
 +				}
- 			}
- 			glyphColor = glyphColor.Alpha(p.opacity)
++			}
++			glyphColor = glyphColor.Alpha(p.opacity * motion.Opacity)
  			sg := scene.Glyph{
+-				X: ix + gi.Left, Y: baseline + gi.Top, W: float32(gi.W), H: float32(gi.H),
++				X: ix + gi.Left, Y: baseline + gi.Top + motion.OffsetY*s, W: float32(gi.W), H: float32(gi.H),
+ 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
+ 				Transform: p.inlineTransform(g.Cluster).Pixels(s),
+ 				Color:     glyphColor.scene(), Wide: p.glyphWide(glyphColor), Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
+@@ -1123,9 +1180,11 @@
+ 				continue
+ 			}
+ 			sh := ts.shadow
++			motion := TextGlyphMotion{Opacity: 1}
+ 			glyphShade := shade
+ 			if sp != nil {
+ 				k := sp.at(g.Cluster)
++				motion = sp.motion(g.Cluster)
+ 				c := sp.color(k, color)
+ 				if c.A == 0 {
+ 					continue // faded out, or hidden, with its glyph
+@@ -1134,13 +1193,16 @@
+ 					glyphShade = text.ShadeOf(c.R, c.G, c.B)
+ 				}
+ 				sh = sp.shadow(k, sh)
+-			}
+-			if sh.color.A == 0 {
++				if motion.Blur > 0 {
++					sh = NewTextShadow(0, 0, motion.Blur, c)
++				}
++			}
++			if sh.color.A == 0 || motion.Opacity <= 0 {
+ 				continue
+ 			}
+ 			// The blur reaches three sigmas, of half the blur each.
+ 			reach := sh.blur * 1.5
+-			gx, gy := x+g.X+sh.x, y+line.Y+sh.y
++			gx, gy := x+g.X+sh.x, y+line.Y+sh.y+motion.OffsetY
+ 			if clips && (gy-reach > p.clip.Y+p.clip.H || gy+line.Height+reach < p.clip.Y ||
+ 				gx-reach > p.clip.X+p.clip.W || gx+g.Advance+g.Size+reach < p.clip.X) {
+ 				continue
+@@ -1150,9 +1212,9 @@
+ 			if !gi.OK {
+ 				continue
+ 			}
+-			c := sh.color.Alpha(p.opacity)
++			c := sh.color.Alpha(p.opacity * motion.Opacity)
+ 			p.s.Glyphs = append(p.s.Glyphs, scene.Glyph{
+-				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+line.Baseline+sh.y)*s) + gi.Top, W: float32(gi.W), H: float32(gi.H),
++				X: float32(math.Floor(float64(pen))) + gi.Left, Y: sys.Baseline((y+line.Baseline+sh.y+motion.OffsetY)*s) + gi.Top, W: float32(gi.W), H: float32(gi.H),
+ 				U: gi.X, V: gi.Y, UW: gi.W, VH: gi.H,
+ 				Transform: p.inlineTransform(g.Cluster).Pixels(s),
+ 				Color:     c.scene(), Wide: p.glyphWide(c),
 --- /dev/null
 +++ b/ui/reading_route_test.go
 @@ -0,0 +1,97 @@
@@ -1978,13 +2062,13 @@
 +}
 --- a/ui/richtext.go
 +++ b/ui/richtext.go
-@@ -4,15 +4,37 @@
+@@ -4,15 +4,55 @@
  	"math"
  	"slices"
  	"strings"
 +	"time"
  	"unicode/utf8"
-
+ 
  	"github.com/egoist/mygo/internal/text"
  )
 +
@@ -2004,27 +2088,86 @@
 +	Strength float32
 +	Frame    *TextSweepFrame
 +}
-
++
++// TextGlyphMotion supplies paint-only opacity, vertical offset and blur for a
++// shaped cluster. Opacity is in [0,1]; OffsetY and Blur are in DIPs.
++type TextGlyphMotion struct {
++	Opacity, OffsetY, Blur float32
++}
++
++// TextMotionFrame holds caller-updated poses indexed by source rune offset.
++// All glyphs of a shaped cluster use its starting rune's pose. Missing entries
++// retain their ordinary appearance. Update poses before text paints. Active
++// requests 30-fps native text painting, including outside Draw-only repaint
++// caches; layout and accessibility stay unchanged.
++type TextMotionFrame struct {
++	Glyphs []TextGlyphMotion
++	Active bool
++}
+ 
  // Span is a run of a RichText with a style of its own. What it leaves
  // zero takes the style of the text around it, and Italic, Underline,
  // WavyUnderline, DottedUnderline and Strikethrough only turn those on.
  type Span struct {
 +	Sweep *TextSweep
++	// Motion changes only shaped glyph painting, without splitting text runs.
++	Motion *TextMotionFrame
 +	// RevealBlur suppresses the sharp foreground while a matching glyph shadow paints.
 +	// Intended for native source-mapped tail effects, not background blur.
 +	RevealBlur      float32
  	Text            string
  	Font            string // a family, as for Element.Font
  	Size            float32
-@@ -239,7 +261,7 @@
+@@ -239,7 +279,10 @@
  	paints := false
  	for i, s := range spans {
  		end += utf8.RuneCountInString(s.Text)
 -		paints = paints || s.Color.A > 0 || s.colorSet || s.Underline || s.WavyUnderline || s.DottedUnderline || s.Strikethrough || s.Background.A > 0 || s.strokeSet || s.shadowSet || s.Shadow.color.A > 0
-+		paints = paints || s.Sweep != nil || s.Color.A > 0 || s.colorSet || s.Underline || s.WavyUnderline || s.DottedUnderline || s.Strikethrough || s.Background.A > 0 || s.strokeSet || s.shadowSet || s.Shadow.color.A > 0
++		paints = paints || s.Motion != nil || s.Sweep != nil || s.Color.A > 0 || s.colorSet || s.Underline || s.WavyUnderline || s.DottedUnderline || s.Strikethrough || s.Background.A > 0 || s.strokeSet || s.shadowSet || s.Shadow.color.A > 0
++		if s.Motion != nil {
++			linkTextShadows()
++		}
  		same = same && sc.styles[i] == spanStyle(s, end)
  	}
  	sc.paints = paints
+@@ -421,8 +464,37 @@
+ 		if sp.spans[i].Shadow.color.A > 0 {
+ 			return true
+ 		}
++		if f := sp.spans[i].Motion; f != nil {
++			for _, g := range f.Glyphs {
++				if g.Blur > 0 {
++					return true
++				}
++			}
++		}
+ 	}
+ 	return false
++}
++
++func (sp *spanPaint) hasMotion() bool {
++	for _, s := range sp.spans {
++		if s.Motion != nil {
++			return true
++		}
++	}
++	return false
++}
++
++func (sp *spanPaint) motion(r int) TextGlyphMotion {
++	if k := sp.at(r); k >= 0 {
++		start := 0
++		if k > 0 {
++			start = sp.styles[k-1].End
++		}
++		if f := sp.spans[k].Motion; f != nil && r-start < len(f.Glyphs) {
++			return f.Glyphs[r-start]
++		}
++	}
++	return TextGlyphMotion{Opacity: 1}
+ }
+ 
+ // strokes reports whether a span strokes its glyphs.
 --- /dev/null
 +++ b/ui/root_reading_test.go
 @@ -0,0 +1,69 @@
@@ -2126,7 +2269,7 @@
 @@ -15,7 +15,13 @@
  	// out: Y is MaxY at the end. The container sets them.
  	MaxX, MaxY float32
-
+ 
 -	glide *scrollGlide
 +	// UserScroll reports routed vertical movement or boundary attempts only.
 +	// It must not retain build values. Programmatic movement never calls it.
@@ -2136,7 +2279,7 @@
 +	ReadAnchor *ScrollReadAnchor
 +	glide      *scrollGlide
  }
-
+ 
  // scrollGlide is a ScrollTo on its way: to x and y, as a says.
 @@ -335,7 +341,14 @@
  		e = e.parent
@@ -2265,7 +2408,7 @@
 +++ b/ui/textselection.go
 @@ -1,8 +1,11 @@
  package ui
-
+ 
  import (
 +	"crypto/sha256"
 +	"errors"
@@ -2273,7 +2416,7 @@
  	"strings"
 +	"sync/atomic"
  )
-
+ 
  // textPoint identifies a rune of a paragraph by its stable element ID.
 @@ -297,6 +300,7 @@
  	if p.id == 0 {
@@ -2285,7 +2428,7 @@
  		*t = textSelection{scope: scope, anchor: p, caret: p}
 @@ -319,6 +323,7 @@
  }
-
+ 
  func (rt *engine) moveTextSelection(x, y float32) {
 +	rt.readerGesture++
  	t := &rt.selection
@@ -2309,7 +2452,7 @@
  		p := textPoint{s.id, s.editor.caret}
 @@ -519,6 +526,7 @@
  }
-
+ 
  func (rt *engine) textSelectionMenu(s *state, x, y float32) bool {
 +	rt.readerGesture++
  	if s.textScope == 0 {
@@ -3833,3 +3976,51 @@
  		f.owner.st.markSubmitted()
  	}
  	if !st.pressed {
+--- /dev/null
++++ b/ui/text_motion_test.go
+@@ -0,0 +1,45 @@
++package ui
++
++import (
++	"bytes"
++	"testing"
++	"time"
++)
++
++func TestTextMotionUsesSpanLocalClustersWithoutRelayout(t *testing.T) {
++	frame := TextMotionFrame{Glyphs: []TextGlyphMotion{{Opacity: 1}, {Opacity: 1}}, Active: true}
++	builds := 0
++	tt := NewTester(func(c *Context) {
++		builds++
++		RichText(c, Span{Text: "xx"}, Span{Text: "AB", Motion: &frame}).FontSize(20).
++			Draw(func(p *Painter, _ Rect) { p.AnimationFrameRate(30) })
++	}, 200, 80)
++	r, ok := tt.Find("xxAB")
++	if !ok {
++		t.Fatal("missing native text")
++	}
++	initial := append([]byte(nil), tt.Image().Pix...)
++	count := builds
++	frame.Glyphs[0] = TextGlyphMotion{Opacity: 0}
++	frame.Glyphs[1] = TextGlyphMotion{Opacity: .7, OffsetY: 4, Blur: 1}
++	tt.Advance(34 * time.Millisecond)
++	after, _ := tt.Find("xxAB")
++	if builds != count || after != r || !tt.HasText("xxAB") || bytes.Equal(initial, tt.Image().Pix) {
++		t.Fatal("glyph motion rebuilt, changed geometry/semantics, or did not paint")
++	}
++	// The first span has no motion frame; source indices in the second span
++	// must be rebased before looking up its two local poses.
++	for y := 0; y < 40; y++ {
++		for x := 0; x < 16; x++ {
++			i := tt.Image().PixOffset(x, y)
++			if !bytes.Equal(initial[i:i+4], tt.Image().Pix[i:i+4]) {
++				t.Fatal("a later span's pose affected the prefix")
++			}
++		}
++	}
++	frame.Glyphs = nil
++	tt.Advance(34 * time.Millisecond)
++	if !bytes.Equal(initial, tt.Image().Pix) {
++		t.Fatal("missing poses did not restore the ordinary glyphs")
++	}
++}

@@ -27,11 +27,29 @@ type TextSweep struct {
 	Frame    *TextSweepFrame
 }
 
+// TextGlyphMotion supplies paint-only opacity, vertical offset and blur for a
+// shaped cluster. Opacity is in [0,1]; OffsetY and Blur are in DIPs.
+type TextGlyphMotion struct {
+	Opacity, OffsetY, Blur float32
+}
+
+// TextMotionFrame holds caller-updated poses indexed by source rune offset.
+// All glyphs of a shaped cluster use its starting rune's pose. Missing entries
+// retain their ordinary appearance. Update poses before text paints. Active
+// requests 30-fps native text painting, including outside Draw-only repaint
+// caches; layout and accessibility stay unchanged.
+type TextMotionFrame struct {
+	Glyphs []TextGlyphMotion
+	Active bool
+}
+
 // Span is a run of a RichText with a style of its own. What it leaves
 // zero takes the style of the text around it, and Italic, Underline,
 // WavyUnderline, DottedUnderline and Strikethrough only turn those on.
 type Span struct {
 	Sweep *TextSweep
+	// Motion changes only shaped glyph painting, without splitting text runs.
+	Motion *TextMotionFrame
 	// RevealBlur suppresses the sharp foreground while a matching glyph shadow paints.
 	// Intended for native source-mapped tail effects, not background blur.
 	RevealBlur      float32
@@ -261,7 +279,10 @@ func (sc *spanCache) update(spans []Span) {
 	paints := false
 	for i, s := range spans {
 		end += utf8.RuneCountInString(s.Text)
-		paints = paints || s.Sweep != nil || s.Color.A > 0 || s.colorSet || s.Underline || s.WavyUnderline || s.DottedUnderline || s.Strikethrough || s.Background.A > 0 || s.strokeSet || s.shadowSet || s.Shadow.color.A > 0
+		paints = paints || s.Motion != nil || s.Sweep != nil || s.Color.A > 0 || s.colorSet || s.Underline || s.WavyUnderline || s.DottedUnderline || s.Strikethrough || s.Background.A > 0 || s.strokeSet || s.shadowSet || s.Shadow.color.A > 0
+		if s.Motion != nil {
+			linkTextShadows()
+		}
 		same = same && sc.styles[i] == spanStyle(s, end)
 	}
 	sc.paints = paints
@@ -443,8 +464,37 @@ func (sp *spanPaint) shadows() bool {
 		if sp.spans[i].Shadow.color.A > 0 {
 			return true
 		}
+		if f := sp.spans[i].Motion; f != nil {
+			for _, g := range f.Glyphs {
+				if g.Blur > 0 {
+					return true
+				}
+			}
+		}
 	}
 	return false
+}
+
+func (sp *spanPaint) hasMotion() bool {
+	for _, s := range sp.spans {
+		if s.Motion != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (sp *spanPaint) motion(r int) TextGlyphMotion {
+	if k := sp.at(r); k >= 0 {
+		start := 0
+		if k > 0 {
+			start = sp.styles[k-1].End
+		}
+		if f := sp.spans[k].Motion; f != nil && r-start < len(f.Glyphs) {
+			return f.Glyphs[r-start]
+		}
+	}
+	return TextGlyphMotion{Opacity: 1}
 }
 
 // strokes reports whether a span strokes its glyphs.
