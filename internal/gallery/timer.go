@@ -24,7 +24,6 @@ type timerCodeKey struct {
 	Disabled bool
 }
 type timerDemo struct {
-	initialized    bool
 	Disabled       bool
 	Total, Elapsed time.Duration
 	Started        time.Time
@@ -34,8 +33,7 @@ type timerDemo struct {
 type timerFamily struct{ Forms, Modules, Previews [7]timerDemo }
 
 func (d *timerDemo) ensure() {
-	if !d.initialized {
-		d.initialized = true
+	if d.Total == 0 {
 		d.Total = 15 * time.Second
 	}
 }
@@ -80,12 +78,12 @@ func timerSamples(index int, language string) []timer.TimerOptions {
 		a.Format, b.Format, c.Format = timer.Clock, timer.Decimal, timer.Hours
 		return []timer.TimerOptions{a, b, c}
 	case 4:
-		out := make([]timer.TimerOptions, 7)
-		for i, status := range []timer.Status{timer.Idle, timer.Running, timer.Paused, timer.Ending, timer.Finished, timer.Overdue, timer.Unknown} {
+		out := make([]timer.TimerOptions, len(timerStates))
+		for i, sample := range timerStates {
 			out[i] = base
-			out[i].Status = status
-			out[i].Caption = timerCopy(language, "State"+fmt.Sprint(i))
-			if status == timer.Finished {
+			out[i].Status = sample.status
+			out[i].Caption = timerCopy(language, sample.captionKey)
+			if sample.status == timer.Finished {
 				out[i].Duration = 0
 			}
 		}
@@ -94,6 +92,20 @@ func timerSamples(index int, language string) []timer.TimerOptions {
 		return []timer.TimerOptions{base}
 	}
 }
+
+var timerStates = [...]struct {
+	status     timer.Status
+	captionKey string
+}{
+	{timer.Idle, "State0"},
+	{timer.Running, "State1"},
+	{timer.Paused, "State2"},
+	{timer.Ending, "State3"},
+	{timer.Finished, "State4"},
+	{timer.Overdue, "State5"},
+	{timer.Unknown, "State6"},
+}
+
 func renderTimer(c *ui.Context, index int, d *timerDemo, compact, visible bool) {
 	d.ensure()
 	if index >= 5 {

@@ -70,6 +70,9 @@ func TestStatusesCountdownAndUnavailable(t *testing.T) {
 		{timer.Running, 1250 * time.Millisecond, timer.Decimal, true, "01.25"},
 		{timer.Running, time.Duration(1<<63 - 1), timer.Clock, true, "2562047:47:17"},
 		{timer.Overdue, 12 * time.Second, timer.Clock, false, "+00:12"},
+		{timer.Running, 1250 * time.Millisecond, timer.Format(255), true, "00:02"},
+		{timer.Running, -time.Nanosecond, timer.Clock, true, "00:00"},
+		{timer.Overdue, -time.Nanosecond, timer.Clock, true, "+00:00"},
 		{timer.Unknown, 0, timer.Clock, false, "—"},
 		{timer.Status(255), 12 * time.Second, timer.Clock, false, "—"},
 	} {
@@ -188,5 +191,33 @@ func TestReadoutLayoutMatrix(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestControlsMissingCallbacksInKnownStates(t *testing.T) {
+	for _, status := range []timer.Status{timer.Idle, timer.Running, timer.Paused, timer.Ending, timer.Finished, timer.Overdue} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			resets := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				timer.Controls(c, timer.TimerOptions{Status: status}, timer.ControlOptions{StartLabel: "Run clock", PauseLabel: "Hold clock", ResetLabel: "Clear clock", OnReset: func() { resets++ }, ReduceMotion: true})
+			}, 390, 100)
+			label := "Run clock"
+			if status == timer.Running || status == timer.Ending {
+				label = "Hold clock"
+			}
+			action, ok := tt.AccessByRole(ui.RoleButton, label)
+			if !ok || !action.Disabled {
+				t.Fatalf("missing callback should disable %q: %+v", label, action)
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("Clear clock"); err != nil {
+				t.Fatal(err)
+			}
+			if resets != 1 {
+				t.Fatal("missing primary action affected independent reset")
+			}
+		})
 	}
 }

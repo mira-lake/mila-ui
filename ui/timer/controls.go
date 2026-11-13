@@ -48,22 +48,14 @@ func Controls(c *ui.Context, o TimerOptions, actions ControlOptions) ui.Element 
 		}
 		style := button.ButtonStyle{Size: size, Disabled: o.Disabled || o.Status >= Unknown || action == nil, ReduceMotion: actions.ReduceMotion}
 		c.Key("toggle")
-		button.IconButton(c, label, glyph, style).OnClick(func() {
-			if action != nil {
-				action()
-			}
-		})
+		button.IconButton(c, label, glyph, style).OnClick(action)
 		label = actions.ResetLabel
 		if label == "" {
 			label = i18n.Text(c, "timerReset", nil)
 		}
 		style.Disabled = o.Disabled || actions.OnReset == nil
 		c.Key("reset")
-		button.IconButton(c, label, icons.RotateCcw(), style).OnClick(func() {
-			if actions.OnReset != nil {
-				actions.OnReset()
-			}
-		})
+		button.IconButton(c, label, icons.RotateCcw(), style).OnClick(actions.OnReset)
 	})
 	return row
 }

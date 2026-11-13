@@ -109,9 +109,11 @@ func reading(o TimerOptions) string {
 		return "—"
 	}
 	value := max(0, o.Duration)
-	text := FormatDuration(value, o.Format)
+	var text string
 	if o.Countdown && o.Format != Decimal && value%time.Second != 0 {
 		text = formatParts(int64(value/time.Second)+1, 0, o.Format)
+	} else {
+		text = FormatDuration(value, o.Format)
 	}
 	if o.Status == Overdue {
 		text = "+" + text

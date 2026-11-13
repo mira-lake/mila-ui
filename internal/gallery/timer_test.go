@@ -199,3 +199,47 @@ func TestTimerZeroPauseKeepsExplicitState(t *testing.T) {
 		t.Fatal("zero pause lost resume")
 	}
 }
+
+func TestTimerStateCaptionsAndCountdownPresets(t *testing.T) {
+	for _, language := range []string{"en", "zh-Hans"} {
+		captions := []string{"Ready", "Running", "Paused", "Ending", "Finished", "Overdue", "Unavailable"}
+		if language == "zh-Hans" {
+			captions = []string{"就绪", "运行", "暂停", "即将结束", "结束", "超时", "不可用"}
+		}
+		samples := timerSamples(4, language)
+		statuses := []timer.Status{timer.Idle, timer.Running, timer.Paused, timer.Ending, timer.Finished, timer.Overdue, timer.Unknown}
+		if len(samples) != len(captions) {
+			t.Fatal("state sample removed")
+		}
+		for i, sample := range samples {
+			if sample.Status != statuses[i] || sample.Caption != captions[i] {
+				t.Fatalf("state order/caption changed: %+v", sample)
+			}
+		}
+	}
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Timer-06")
+	tt := ui.NewTester(s.View, 1280, 900)
+	d := &s.Timers.Forms[5]
+	if d.Total != 15*time.Second {
+		t.Fatal("default countdown changed")
+	}
+	mustClick(t, tt, "开始计时")
+	tt.Advance(100 * time.Millisecond)
+	mustClick(t, tt, "60 s")
+	if d.Total != time.Minute || d.Elapsed != 0 || d.Phase != timer.Idle {
+		t.Fatal("60-second preset did not reset to ready")
+	}
+	if !strings.Contains(d.source(5, "zh-Hans"), "total := 60*time.Second") {
+		t.Fatal("preset and copied source differ")
+	}
+	mustClick(t, tt, "15 s")
+	if d.Total != 15*time.Second || d.Elapsed != 0 || d.Phase != timer.Idle {
+		t.Fatal("15-second preset did not reset to ready")
+	}
+	if !strings.Contains(d.source(5, "zh-Hans"), "total := 15*time.Second") {
+		t.Fatal("default source did not return")
+	}
+}
