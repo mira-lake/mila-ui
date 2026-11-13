@@ -22,6 +22,7 @@ if [[ -n "$formatting" ]]; then
   exit 1
 fi
 python3 scripts/check-sdk.py
+python3 scripts/check-doc-examples.py "${1:-official}"
 "${check_go[@]}" vet ./...
 "${check_go[@]}" test -timeout=20m -coverpkg=./ui/... ./...
 "${check_go[@]}" tool mygo vet .
