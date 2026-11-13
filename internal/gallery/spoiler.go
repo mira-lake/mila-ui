@@ -12,14 +12,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var spoilerIDs = []string{"spoiler-grain", "spoiler-veil", "spoiler-account"}
+var spoilerIDs = []string{"spoiler-grain", "spoiler-veil"}
 
 type spoilerDemo struct {
 	Value, URL spoiler.State
 }
 
 type spoilerFamily struct {
-	Details, Previews [3]spoilerDemo
+	Details, Previews [2]spoilerDemo
 }
 
 func spoilerIndex(id string) int { return slices.Index(spoilerIDs, id) }
@@ -33,8 +33,6 @@ func spoilerOptions(index int, language string) spoiler.Options {
 	o := spoiler.Options{Label: spoilerCopy(language, "Label"), Width: 320}
 	if index > 0 {
 		o.Variant = spoiler.Veil
-	}
-	if index == 2 {
 		o.Label = spoilerCopy(language, "Account")
 	}
 	return o
@@ -57,7 +55,7 @@ func renderSpoilerField(c *ui.Context, state *spoiler.State, value, label, copyL
 func renderSpoiler(c *ui.Context, index int, d *spoilerDemo, preview bool) {
 	language := c.Locale()
 	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
-		if index == 2 {
+		if index == 1 {
 			c.Key("account")
 			renderSpoilerField(c, &d.Value, spoilerAccount, spoilerCopy(language, "Account"), spoilerCopy(language, "Copy"))
 			if !preview {
@@ -74,13 +72,13 @@ func renderSpoiler(c *ui.Context, index int, d *spoilerDemo, preview bool) {
 	})
 }
 
-var spoilerUsage = sync.OnceValue(func() map[string][3]string {
-	result := make(map[string][3]string)
+var spoilerUsage = sync.OnceValue(func() map[string][2]string {
+	result := make(map[string][2]string)
 	for _, language := range galleryCatalog.Languages() {
-		var forms [3]string
+		var forms [2]string
 		for index := range forms {
 			o := spoilerOptions(index, language)
-			if index == 2 {
+			if index == 1 {
 				var code strings.Builder
 				code.WriteString("// model.Value and model.URL are retained spoiler.State fields.\nui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {\n")
 				fields := []struct{ key, field, value, label, copy string }{
@@ -111,15 +109,11 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
 				forms[index] = code.String()
 				continue
 			}
-			variant := "Grain"
-			if o.Variant == spoiler.Veil {
-				variant = "Veil"
-			}
 			forms[index] = fmt.Sprintf(`// model.Value is a retained spoiler.State for this record and window.
 c.Key("value")
 spoiler.Text(c, &model.Value, %q, spoiler.Options{
-    Label: %q, Variant: spoiler.%s, Width: 320,
-})`, spoilerCopy(language, "Body"), o.Label, variant)
+    Label: %q, Variant: spoiler.Grain, Width: 320,
+})`, spoilerCopy(language, "Body"), o.Label)
 		}
 		result[language] = forms
 	}

@@ -18286,22 +18286,6 @@ func (msgs Messages) CatalogSpoilerVeilPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_spoiler_veil_purpose", nil)
 }
 
-// CatalogSpoilerAccountName returns a localized message.
-func CatalogSpoilerAccountName() string { return In(i18n.Locale()).CatalogSpoilerAccountName() }
-
-// CatalogSpoilerAccountName returns a localized message.
-func (msgs Messages) CatalogSpoilerAccountName() string {
-	return Catalog.Format(msgs.locale, "catalog_spoiler_account_name", nil)
-}
-
-// CatalogSpoilerAccountPurpose returns a localized message.
-func CatalogSpoilerAccountPurpose() string { return In(i18n.Locale()).CatalogSpoilerAccountPurpose() }
-
-// CatalogSpoilerAccountPurpose returns a localized message.
-func (msgs Messages) CatalogSpoilerAccountPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_spoiler_account_purpose", nil)
-}
-
 // SpoilerCopySubscription returns a localized message.
 func SpoilerCopySubscription() string { return In(i18n.Locale()).SpoilerCopySubscription() }
 

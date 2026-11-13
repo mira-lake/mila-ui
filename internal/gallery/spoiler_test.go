@@ -28,7 +28,7 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 					tt.SetLocale(language)
 					shot(t, tt, fmt.Sprintf("%s-%s-%d-dark-%v-hidden", code, language, width, dark))
 					value := spoilerCopy(language, "Body")
-					if index == 2 {
+					if index == 1 {
 						value = spoilerAccount
 						accountCopy, _ := tt.AccessByRole(ui.RoleButton, spoilerCopy(language, "Copy"))
 						linkCopy, _ := tt.AccessByRole(ui.RoleButton, spoilerCopy(language, "CopySubscription"))
@@ -53,7 +53,7 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 					if !tt.HasText(value) || !d.Value.Revealed {
 						t.Fatal("gallery form did not reveal its original text")
 					}
-					if index == 2 {
+					if index == 1 {
 						mustClick(t, tt, spoilerCopy(language, "Copy"))
 						if tt.Clipboard() != spoilerAccount || d.URL.Revealed || tt.HasText(spoilerSubscription) {
 							t.Fatal("account copy affected the original value or subscription visibility")
@@ -94,8 +94,36 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 		s.RestoreBrowserLocation("#components/Spoiler-03")
 		tt := ui.NewTester(s.View, width, 1000)
 		shot(t, tt, fmt.Sprintf("spoiler-account-detail-%d", width))
-		if s.Spoilers.Details[2].Value.Revealed || s.Spoilers.Previews[2].Value.Revealed {
+		if s.Page != 396 || s.Spoilers.Details[1].Value.Revealed || s.Spoilers.Previews[1].Value.Revealed {
 			t.Fatal("detail entry unexpectedly changed visibility")
 		}
+	}
+}
+
+func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
+	forms := 0
+	for _, entry := range Catalog() {
+		if strings.HasPrefix(entry.Code, "Spoiler-") {
+			forms++
+			if entry.Code == "Spoiler-03" || entry.ID == "spoiler-account" {
+				t.Fatal("account usage remained a separate discoverable form")
+			}
+		}
+	}
+	if forms != 2 {
+		t.Fatalf("expected two visual treatments, got %d", forms)
+	}
+	for _, locator := range []string{"Spoiler-03", "spoiler-account", "397"} {
+		entry, ok := catalogLocator(locator)
+		if !ok || entry.Code != "Spoiler-02" || entry.ID != "spoiler-veil" {
+			t.Fatalf("old account link %q did not resolve to the frosted form", locator)
+		}
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + locator)
+		if s.Page != 396 {
+			t.Fatalf("old account route %q opened page %d", locator, s.Page)
+		}
+		s.Close()
 	}
 }

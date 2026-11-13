@@ -80,6 +80,9 @@ func LookupCatalogPage(page int) (CatalogEntry, bool) {
 	if page == 223 {
 		page = 222 // Retired static-fluid numeric locator.
 	}
+	if page == 397 {
+		page = 396 // Account usage is part of the frosted spoiler form.
+	}
 	prepareCatalogSearch()
 	entry, ok := catalogSearch.byPage[page]
 	return entry, ok
@@ -92,6 +95,9 @@ func LookupCatalogID(id string) (CatalogEntry, bool) {
 	}
 	if id == "working-orb-static" {
 		id = "working-orb"
+	}
+	if id == "spoiler-account" {
+		id = "spoiler-veil"
 	}
 	for _, e := range catalogEntries {
 		if e.ID == id {
