@@ -112,6 +112,7 @@ class BuildJobTest(unittest.TestCase):
                 command = [sys.executable, '-c',
                            'import json,os,pathlib,subprocess,sys;'
                            'p=pathlib.Path(os.environ["MILA_BUILD_JOB"]);'
+                           'os.environ["MILA_BUILD_ROOT"]=str(p.parent);'
                            'info=json.loads((p/"owner.json").read_text());'
                            'info.pop("cache");(p/"owner.json").write_text(json.dumps(info));'
                            '(p/"cache").mkdir();os.environ["GOCACHE"]=str(p/"cache");'
