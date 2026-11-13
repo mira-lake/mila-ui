@@ -18137,3 +18137,21 @@ func SessionSidebarGuidesAPI() string { return In(i18n.Locale()).SessionSidebarG
 func (msgs Messages) SessionSidebarGuidesAPI() string {
 	return Catalog.Format(msgs.locale, "sessionSidebarGuidesAPI", nil)
 }
+
+// CatalogSidebarCollapsibleName returns a localized message.
+func CatalogSidebarCollapsibleName() string { return In(i18n.Locale()).CatalogSidebarCollapsibleName() }
+
+// CatalogSidebarCollapsibleName returns a localized message.
+func (msgs Messages) CatalogSidebarCollapsibleName() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_collapsible_name", nil)
+}
+
+// CatalogSidebarCollapsiblePurpose returns a localized message.
+func CatalogSidebarCollapsiblePurpose() string {
+	return In(i18n.Locale()).CatalogSidebarCollapsiblePurpose()
+}
+
+// CatalogSidebarCollapsiblePurpose returns a localized message.
+func (msgs Messages) CatalogSidebarCollapsiblePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_collapsible_purpose", nil)
+}

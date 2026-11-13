@@ -14,8 +14,11 @@ func TestSidebarGalleryIdentityLocaleAndMenus(t *testing.T) {
 	for index, id := range sidebarFormIDs {
 		entry, ok := LookupCatalogID(id)
 		code := fmt.Sprintf("Sidebar-%02d", index+1)
+		if index == 8 {
+			code = "Sidebar-07"
+		}
 		wantModule := "侧边栏"
-		if index >= 6 {
+		if index == 6 || index == 7 {
 			code = fmt.Sprintf("SessionSidebar-%02d", index-5)
 			wantModule = "项目与会话导航"
 		}
@@ -123,17 +126,17 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 				t.Fatal(err)
 			}
 			wantCall := "sidebar.Sidebar("
-			if index >= 6 {
+			if index == 6 || index == 7 {
 				wantCall = "sidebar.SessionSidebar("
 			}
 			if !strings.Contains(code, wantCall) || !strings.Contains(code, "SelectedID: selectedID") || !strings.Contains(code, "OnSelect: navigateOriginalDestination") {
 				t.Fatalf("sidebar selection contract absent for index %d", index)
 			}
-			if index >= 6 && !strings.Contains(code, "Trailing: buildOriginalObjectActions") {
+			if (index == 6 || index == 7) && !strings.Contains(code, "Trailing: buildOriginalObjectActions") {
 				t.Fatal("object slot absent")
 			}
 			d.Selected = "another"
-			if index >= 6 {
+			if index == 6 || index == 7 {
 				d.Projects[1].Expanded = !d.Projects[1].Expanded
 			} else {
 				d.Nodes[1].Expanded = !d.Nodes[1].Expanded
@@ -155,7 +158,7 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 }
 
 func TestSidebarUnifiedEvidence(t *testing.T) {
-	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "SessionSidebar-01", "SessionSidebar-02"} {
+	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "SessionSidebar-01", "SessionSidebar-02", "Sidebar-07"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + code)

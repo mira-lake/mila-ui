@@ -87,7 +87,7 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
-			if index := sidebarIndex(strings.TrimPrefix(route, "#components/")); index >= 6 {
+			if index := sidebarIndex(strings.TrimPrefix(route, "#components/")); index == 6 || index == 7 {
 				// This fixture checks quiescent observations. Running marks now
 				// legitimately breathe; their paint-only lifecycle is checked below.
 				d := &s.Sidebar.Forms[index]

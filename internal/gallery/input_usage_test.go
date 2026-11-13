@@ -97,6 +97,7 @@ func TestCopiedPasswordVisibility(t *testing.T) {
 func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	tabDemo := newTabsDemo(0)
 	groupedDemo := newSidebarForm(0)
+	basicDemo := newSidebarForm(8)
 	sessionDemo := newSidebarForm(6)
 	agentDemo := newSidebarForm(7)
 	stepDemo := newStepperDemo(0)
@@ -143,6 +144,25 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 		}
 		if selectedID != "fields" {
 			t.Fatalf("copied grouped sidebar did not update selectedID: %q", selectedID)
+		}
+	})
+	t.Run("basic-collapsible-menu", func(t *testing.T) {
+		var model struct { Nodes []sidebar.SidebarNode }
+		selectedID := "buttons"
+		navigateOriginalDestination := func(id string) { selectedID = id }
+		tt := ui.NewTester(func(c *ui.Context) {
+` + sidebarFormCode(8, &basicDemo, "en") + `
+		}, 360, 380)
+		for cycle := 0; cycle < 8; cycle++ {
+			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
+			tt.Frame()
+			if model.Nodes[1].Expanded || tt.HasText(model.Nodes[1].Children[0].Label) || selectedID != "buttons" {
+				t.Fatal("copied basic menu reset disclosure or selection")
+			}
+			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
+			if !model.Nodes[1].Expanded || !tt.HasText(model.Nodes[1].Children[0].Label) {
+				t.Fatal("copied basic menu failed to reopen")
+			}
 		}
 	})
 	t.Run("session-sidebar", func(t *testing.T) {
