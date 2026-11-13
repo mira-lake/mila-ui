@@ -47,11 +47,13 @@ func paintCover(p *ui.Painter, r ui.Rect, origin ui.Point, amount float32, varia
 		for i := range count {
 			x := cover.X + noise(i*4)*cover.W
 			y := cover.Y + noise(i*4+1)*cover.H
-			dx, dy := x-cx, y-cy
-			d := max(1, float32(math.Hypot(float64(dx), float64(dy))))
-			distance := amount * (14 + noise(i*4+2)*24)
-			x += dx / d * distance
-			y += dy / d * distance
+			if amount != 0 {
+				dx, dy := x-cx, y-cy
+				d := max(1, float32(math.Hypot(float64(dx), float64(dy))))
+				distance := amount * (14 + noise(i*4+2)*24)
+				x += dx / d * distance
+				y += dy / d * distance
+			}
 			size := .8 + noise(i*4+3)*.9
 			p.Fill(ui.Rect{X: x, Y: y, W: size, H: size}, ink.Alpha((.3+.5*noise(i+91))*alpha), size/2)
 		}

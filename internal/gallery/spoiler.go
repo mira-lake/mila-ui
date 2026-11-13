@@ -80,19 +80,6 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
 		var forms [3]string
 		for index := range forms {
 			o := spoilerOptions(index, language)
-			variant := "Grain"
-			if o.Variant == spoiler.Veil {
-				variant = "Veil"
-			}
-			value := spoilerCopy(language, "Body")
-			if index == 2 {
-				value = spoilerAccount
-			}
-			forms[index] = fmt.Sprintf(`// model.Value is a retained spoiler.State for this record and window.
-c.Key("value")
-spoiler.Text(c, &model.Value, %q, spoiler.Options{
-    Label: %q, Variant: spoiler.%s, Width: 320,
-})`, value, o.Label, variant)
 			if index == 2 {
 				var code strings.Builder
 				code.WriteString("// model.Value and model.URL are retained spoiler.State fields.\nui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {\n")
@@ -122,7 +109,17 @@ spoiler.Text(c, &model.Value, %q, spoiler.Options{
 				}
 				code.WriteString("})")
 				forms[index] = code.String()
+				continue
 			}
+			variant := "Grain"
+			if o.Variant == spoiler.Veil {
+				variant = "Veil"
+			}
+			forms[index] = fmt.Sprintf(`// model.Value is a retained spoiler.State for this record and window.
+c.Key("value")
+spoiler.Text(c, &model.Value, %q, spoiler.Options{
+    Label: %q, Variant: spoiler.%s, Width: 320,
+})`, spoilerCopy(language, "Body"), o.Label, variant)
 		}
 		result[language] = forms
 	}
