@@ -258,3 +258,91 @@ func TestRecorderSlideLeftKeepsAnchorAndNeighborFixed(t *testing.T) {
 		})
 	}
 }
+
+func TestRecorderAnchorTooltipWaitsForPointerReentry(t *testing.T) {
+	phase := recorder.Idle
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).FillWidth().Height(120).Padding(20).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			recorder.Recorder(c, recorder.RecorderOptions{
+				Phase: phase, Expansion: recorder.SlideLeft,
+				OnStart: func() { phase = recorder.Recording }, OnConfirm: func() {}, OnCancel: func() {},
+			})
+		})
+	}, 400, 160)
+	tt.SetLocale("en")
+	mic, _ := tt.Find("Start recording")
+	x, y := mic.X+mic.W/2, mic.Y+mic.H/2
+	tt.Move(x, y)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("idle microphone did not show its ordinary hover tooltip")
+	}
+	if err := tt.Click("Start recording"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("new finish tooltip appeared under the stationary pointer")
+	}
+	finish, ok := tt.AccessByRole(ui.RoleButton, "Finish recording")
+	if !ok || finish.Description != "Finish recording" {
+		t.Fatal("suppressing the visual tooltip lost the action's accessible description")
+	}
+	tt.Move(0, 0)
+	tt.Move(x, y)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("finish tooltip did not return after pointer reentry")
+	}
+	phase = recorder.Idle
+	tt.Frame()
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("returning microphone tooltip appeared under the stationary pointer")
+	}
+	tt.Move(0, 0)
+	tt.Move(x, y)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("returning microphone lost its hover tooltip")
+	}
+}
+
+func TestRecorderProcessingFeedbackOnlyRepaintsAndRespectsReducedMotion(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprint(reduced), func(t *testing.T) {
+			phase, builds := recorder.Recording, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				recorder.Recorder(c, recorder.RecorderOptions{
+					Phase: phase, ReduceMotion: reduced, OnConfirm: func() { phase = recorder.Processing }, OnCancel: func() {},
+				})
+			}, 360, 100)
+			tt.SetLocale("en")
+			tt.Advance(time.Second)
+			if err := tt.Click("Finish recording"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Move(350, 90)
+			tt.Advance(time.Second)
+			finish, ok := tt.AccessByRole(ui.RoleButton, "Finish recording")
+			if !ok || !finish.Disabled || !finish.Busy || !tt.HasText("Processing") {
+				t.Fatal("processing lost its disabled busy action or status label")
+			}
+			before, count := bytes.Clone(tt.Image().Pix), builds
+			tt.Advance(200 * time.Millisecond)
+			if builds != count || phase != recorder.Processing {
+				t.Fatal("processing feedback rebuilt the caller or invented completion")
+			}
+			if same := bytes.Equal(before, tt.Image().Pix); same != reduced || tt.FramePending() == reduced {
+				t.Fatal("processing paint did not follow the reduced-motion preference")
+			}
+			phase = recorder.Idle
+			tt.Frame()
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("processing feedback kept requesting frames after closing")
+			}
+		})
+	}
+}

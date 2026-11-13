@@ -1,0 +1,107 @@
+package recorder
+
+import (
+	"math"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+)
+
+func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, visiblePhase Phase, amount float32, reduced bool) ui.Element {
+	label, action := recorderLabel(c, o.StartLabel, "recorderStart"), o.OnStart
+	if phase != Idle {
+		label, action = recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), o.OnConfirm
+		if phase == Processing {
+			action = nil
+		}
+	}
+	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{
+		Variant: button.Quiet, IconOnly: true, Disabled: action == nil, ReduceMotion: reduced,
+	}).Size(38, 38).Radius(19).Padding(0).Center().Label(label).Description(label).
+		Background(ui.Transparent).Border(0, ui.Transparent).Busy(phase == Processing).
+		DimDisabled(phase != Processing || o.Disabled)
+	if action != nil {
+		b.OnClick(action)
+	}
+	_, _, over := b.PointerPosition()
+	// A newly keyed target has no committed rectangle in the first build.
+	// Do not mistake that for a pointer leaving the fixed anchor.
+	if m.phase == phase && b.Bounds().W > 0 && !over {
+		m.suppressTip = false
+	}
+	if !m.suppressTip {
+		b.Tooltip(label)
+	}
+	if b.Bounds().W > 0 {
+		m.hovered = over
+	}
+	t := c.Theme()
+	activation := min(1, amount/.35)
+	face := ui.Transparent
+	if !b.IsDisabled() {
+		if b.Pressed() {
+			face = t.SurfacePressed
+		} else if b.Hovered() {
+			face = t.SurfaceHover
+		}
+	}
+	inverse := t.Text
+	if !b.IsDisabled() {
+		if b.Pressed() {
+			inverse = inverse.Mix(t.Background, .18)
+		} else if b.Hovered() {
+			inverse = inverse.Mix(t.Background, .08)
+		}
+	}
+	face = face.Mix(inverse, activation)
+	diameter := 38 - 6*activation
+	b.Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Fill(ui.Rect{X: r.X + (r.W-diameter)/2, Y: r.Y + (r.H-diameter)/2, W: diameter, H: diameter}, face, diameter/2)
+	})
+	micAlpha := max(0, 1-amount/.45)
+	finishAlpha := max(0, (amount-.4)/.6)
+	micInk := t.Text
+	if activation > .5 {
+		micInk = t.Background
+	}
+	b.Children(func() {
+		ui.Box(c).Size(20, 20).AccessHidden(true).Children(func() {
+			if micAlpha > 0 {
+				ui.Icon(c, icons.Mic()).Absolute().Top(2).Left(2).Size(16, 16).
+					TextColor(micInk).Opacity(micAlpha).Scale(.88+.12*micAlpha, .88+.12*micAlpha)
+			}
+			if finishAlpha > 0 {
+				if visiblePhase == Processing {
+					ui.Box(c).Size(20, 20).Opacity(finishAlpha).Draw(func(p *ui.Painter, r ui.Rect) {
+						drawProcessingRing(p, r, t.Background, reduced, m.processingAt)
+					})
+				} else {
+					ui.Icon(c, icons.Check()).Absolute().Top(2).Left(2).Size(16, 16).
+						TextColor(t.Background).Opacity(finishAlpha).Scale(.88+.12*finishAlpha, .88+.12*finishAlpha)
+				}
+			}
+		})
+	})
+	return b
+}
+
+func drawProcessingRing(p *ui.Painter, r ui.Rect, ink ui.Color, reduced bool, started time.Time) {
+	const radius = float32(7)
+	cx, cy := r.X+r.W/2, r.Y+r.H/2
+	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, ink.Alpha(.2), radius, 1.4)
+	angle := -math.Pi / 2
+	if !reduced {
+		angle += float64(max(0, p.Now().Sub(started))%(1200*time.Millisecond)) / float64(1200*time.Millisecond) * 2 * math.Pi
+	}
+	var points [25][2]float32
+	for i := range points {
+		a := angle + float64(i)/24*math.Pi*1.1
+		points[i] = [2]float32{cx + radius*float32(math.Cos(a)), cy + radius*float32(math.Sin(a))}
+	}
+	p.StrokePolyline(points[:], 1.4, ink)
+	if !reduced {
+		p.AnimationFrameRate(30)
+	}
+}

@@ -26,6 +26,10 @@ func (m *waveformMotion) values(now time.Time) [waveformBars]float32 {
 
 func waveform(c *ui.Context, samples []float32, reduced bool, ink ui.Color) {
 	root := ui.Box(c).Grow(1).MinWidth(0).Height(28).ClipX().AccessHidden(true)
+	muted := c.Theme().TextMuted.Alpha(.35)
+	if c.Preferences().HighContrast {
+		muted = c.Theme().TextMuted.Alpha(.65)
+	}
 	m := ui.Local(root, "waveform", func() waveformMotion { return waveformMotion{} })
 	var next [waveformBars]float32
 	n := min(len(samples), waveformBars)
@@ -43,39 +47,17 @@ func waveform(c *ui.Context, samples []float32, reduced bool, ink ui.Color) {
 		if !reduced {
 			values = m.values(p.Now())
 		}
-		count := min(waveformBars, int((r.W+2)/5))
+		count := min(waveformBars, int((r.W+2)/4))
 		for i := 0; i < count; i++ {
 			value := values[waveformBars-1-i]
-			height := max(1.5, value*26)
-			x := r.X + r.W - 3 - float32(i)*5
-			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-height)/2, W: 3, H: height}, ink, 1.5)
+			height := max(2, value*25)
+			x := r.X + r.W - 2 - float32(i)*4
+			color := muted.Mix(ink, min(1, max(0, value/.22)))
+			fade := min(1, .4+.2*float32(count-1-i))
+			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-height)/2, W: 2, H: height}, color.Alpha(fade), 1)
 		}
 		if !reduced && p.Now().Sub(m.changed) < 90*time.Millisecond {
 			p.AnimationFrameRate(60)
 		}
-	})
-}
-
-func processingLabel(c *ui.Context, label string, reduced bool) {
-	ink, base := c.Theme().Text, c.Theme().TextMuted
-	// Keep native text sizing and semantics. Painter.Text uses this same
-	// default font; clips only tint a moving band, without moving the glyphs.
-	ui.Text(c, label).Font("").FontSize(13).TextColor(ui.Transparent).
-		Grow(1).MinWidth(0).SingleLine().ClipX().Role(ui.RoleStatus).
-		Busy(true).Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Text(r.X, r.Y, label, 13, base)
-		if reduced {
-			return
-		}
-		phase := float32(p.Now().UnixMilli()%1400) / 1400
-		center := -32 + phase*(r.W+64)
-		for i := -4; i <= 4; i++ {
-			x := r.X + center + float32(i)*6
-			color := base.Mix(ink, 1-float32(max(i, -i))/5)
-			p.Clip(ui.Rect{X: x, Y: r.Y, W: 6, H: r.H}, 0, func() {
-				p.Text(r.X, r.Y, label, 13, color)
-			})
-		}
-		p.AnimationFrameRate(30)
 	})
 }

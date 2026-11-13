@@ -76,6 +76,8 @@ type recorderMotion struct {
 	exitPhase            Phase
 	exitElapsed          time.Duration
 	exitSamples          [waveformBars]float32
+	processingAt         time.Time
+	hovered, suppressTip bool
 }
 
 // Recorder renders a 40-DIP microphone that expands into a recording capsule.
@@ -105,13 +107,18 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 		width = 320
 	}
 	width = max(160, width)
-	label := recorderLabel(c, o.Label, "recorderLabel")
-	root := ui.Row(c).Height(40).MinWidth(40).Shrink(1).Radius(20).
-		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).Label(label).
-		Disabled(o.Disabled).Busy(phase == Processing)
+	root := ui.Row(c).Height(40).MinWidth(40).Shrink(1).
+		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).
+		Label(recorderLabel(c, o.Label, "recorderLabel")).Disabled(o.Disabled).Busy(phase == Processing)
 	m := ui.Local(root, "recorder-motion", func() recorderMotion { return recorderMotion{} })
 	root.Bind(&m.scope)
 	focus := m.scope.FocusWithin(c)
+	if phase != m.phase && m.hovered {
+		m.suppressTip = true
+	}
+	if phase == Processing && m.phase != Processing {
+		m.processingAt = c.Now()
+	}
 	amount := float32(0)
 	if active {
 		amount = 1
@@ -126,14 +133,14 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 	if sliding {
 		root.Width(40).MaxWidth(40).Shrink(0).ZIndex(1)
 	}
-	if active && sliding {
+	if active {
 		m.exitPhase, m.exitElapsed = phase, o.Elapsed
 		m.exitSamples = [waveformBars]float32{}
 		n := min(len(o.Samples), waveformBars)
 		copy(m.exitSamples[waveformBars-n:], o.Samples[len(o.Samples)-n:])
 	}
 	visiblePhase, elapsed, samples := phase, o.Elapsed, o.Samples
-	showStrip := active || sliding && amount > .001
+	showStrip := active || amount > .001
 	if !active && showStrip {
 		visiblePhase, elapsed, samples = m.exitPhase, m.exitElapsed, m.exitSamples[:]
 	}
@@ -142,89 +149,78 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 	if o.Appearance == Soft {
 		fill, edge = t.SurfaceHover, ui.Transparent
 	}
+	if t.Dark {
+		fill = fill.Mix(t.Text, .025*amount)
+		if o.Appearance != Soft {
+			edge = edge.Mix(t.Border, .25*amount)
+		}
+	} else {
+		fill = fill.Mix(ui.Hex("#ffffff"), .5*amount)
+	}
 	if o.Disabled {
 		root.Opacity(.45)
 	}
 	root.Children(func() {
 		c.Key("capsule")
 		pane := ui.Row(c).FillWidth().MinWidth(0).Height(40).Radius(20).
-			Background(fill).Border(1, edge).AlignItems(ui.Center).Justify(ui.Center)
+			Background(fill).Border(1, edge)
 		if sliding {
 			pane.Absolute().Top(0).Right(0).Width(span)
+		}
+		if !t.Dark {
+			pane.Shadow(0, 1, 4, 0, ui.Hex("#000000").Alpha(.065*amount))
 		}
 		pane.Children(func() {
 			if active && !o.Disabled && o.OnCancel != nil {
 				c.OnShortcut(0, ui.KeyEscape, o.OnCancel)
 			}
-			start := func() {
-				c.Key("start")
-				b := recorderButton(c, recorderLabel(c, o.StartLabel, "recorderStart"), icons.Mic(), o.OnStart, reduced).
-					Size(38, 38).Bind(&m.start).Opacity(1 - amount)
-				if sliding {
-					b.Absolute().Top(0).Right(0)
-				}
+			if showStrip {
+				// The clipped signal stays opaque through most of its travel.
+				// Its actions become inert immediately when the host closes it.
+				c.Key("strip")
+				ui.Row(c).Absolute().Top(0).Left(0).Right(38).Height(38).MinWidth(0).
+					Padding(0, 3).Gap(8).AlignItems(ui.Center).ClipX().
+					Opacity(min(1, amount/.25)).Disabled(!active).AccessHidden(!active).Children(func() {
+					c.Key("cancel")
+					recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced).Bind(&m.cancel)
+					if m.phase == Idle && active && focus {
+						m.cancel.Focus(c)
+					}
+					c.Key("signal")
+					if visiblePhase == Processing {
+						processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced, m.processingAt)
+					} else {
+						waveform(c, samples, reduced, t.Text)
+					}
+					seconds := int64(max(0, elapsed) / time.Second)
+					reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+					if active {
+						root.Value(reading)
+					}
+					ui.Text(c, reading).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted).
+						MinWidth(36).MaxWidth(56).Shrink(0).TextAlign(ui.End).
+						SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)
+				})
+			}
+			// One native target owns the anchor; old glyphs are decoration,
+			// never a second hit target over the returning microphone.
+			key := "start"
+			if active {
+				key = "confirm"
+			}
+			c.Key(key)
+			anchor := recorderAnchor(c, o, m, phase, visiblePhase, amount, reduced).
+				Absolute().Top(0).Right(0)
+			if !active {
+				anchor.Bind(&m.start)
 				if m.phase != Idle && focus {
 					m.start.Focus(c)
 				}
-			}
-			if !showStrip {
-				start()
-				return
-			}
-			strip := ui.Row(c).FillWidth().MinWidth(0).Height(38).Padding(0, 3).Gap(8).AlignItems(ui.Center).
-				ClipX().Opacity(amount).Disabled(!active).AccessHidden(!active)
-			if sliding {
-				// Keep the finish target at the original microphone even in the
-				// first opening frame, when the strip cannot yet fit its contents.
-				strip.Absolute().Top(0).Right(38).Width(max(0, span-40))
-			}
-			strip.Children(func() {
-				c.Key("cancel")
-				recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced).Bind(&m.cancel)
-				if m.phase == Idle && focus {
-					m.cancel.Focus(c)
-				}
-				c.Key("signal")
-				if visiblePhase == Processing {
-					processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced)
-				} else {
-					waveform(c, samples, reduced, t.Text)
-				}
-				seconds := int64(max(0, elapsed) / time.Second)
-				reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
-				if active {
-					root.Value(reading)
-				}
-				ui.Text(c, reading).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted).
-					MinWidth(36).MaxWidth(56).Shrink(0).SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)
-				if !sliding {
-					c.Key("confirm")
-					recorderConfirm(c, o, phase, reduced)
-				}
-			})
-			if sliding {
-				c.Key("confirm")
-				recorderConfirm(c, o, phase, reduced).Absolute().Top(3).Right(3).
-					Opacity(amount).AccessHidden(!active)
-			}
-			if !active {
-				// The returning microphone stays above inert exit content, so
-				// another activation can reverse the slide before it settles.
-				start()
 			}
 		})
 	})
 	m.phase = phase
 	return root
-}
-
-func recorderConfirm(c *ui.Context, o RecorderOptions, phase Phase, reduced bool) ui.Element {
-	var action func()
-	if phase == Recording {
-		action = o.OnConfirm
-	}
-	return recorderButton(c, recorderLabel(c, o.ConfirmLabel, "recorderConfirm"), icons.Check(), action, reduced).
-		Background(c.Theme().SurfacePressed)
 }
 
 func recorderLabel(c *ui.Context, value, key string) string {
