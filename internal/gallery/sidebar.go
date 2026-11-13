@@ -9,11 +9,13 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var sidebarFormIDs = [7]string{
+var sidebarFormIDs = [8]string{
 	"sidebar-navigation",
 	"sidebar-icons",
 	"navigation-nested",
@@ -21,9 +23,10 @@ var sidebarFormIDs = [7]string{
 	"navigation-decorated",
 	"navigation-scroll",
 	"sidebar-collapsible",
+	"sidebar-project-sessions",
 }
 
-var sidebarFormIndices = [7]int{85, 95, 182, 183, 184, 185, 393}
+var sidebarFormIndices = [8]int{85, 95, 182, 183, 184, 185, 393, 394}
 
 func sidebarIndex(id string) int { return slices.Index(sidebarFormIDs[:], id) }
 
@@ -39,6 +42,9 @@ type sidebarCodeKey struct {
 }
 
 type sidebarForm struct {
+	Observations             map[string]status.SessionStatusOptions
+	RowMenus                 map[string]*menu.ActionMenuState
+	ItemLabels               map[string]string
 	Nodes                    []sidebar.SidebarNode
 	Selected, Last, language string
 	Changes                  int
@@ -47,7 +53,7 @@ type sidebarForm struct {
 }
 
 type sidebarDemo struct {
-	Forms, Previews [7]sidebarForm
+	Forms, Previews [8]sidebarForm
 }
 
 func newSidebarDemo() sidebarDemo {
@@ -96,6 +102,11 @@ func newSidebarForm(index int) sidebarForm {
 				{ID: "files", Icon: icons.FileText()}, {ID: "archive", Icon: icons.Archive(), Disabled: true},
 			}},
 		}
+	case 7:
+		d.Selected = "conversation-spacing"
+		d.Nodes = projectNavigationNodes()
+		d.Observations = projectNavigationObservations()
+		d.RowMenus = make(map[string]*menu.ActionMenuState)
 	default:
 		d.Nodes = []sidebar.SidebarNode{
 			{ID: "overview", Icon: icons.LayoutDashboard()},
@@ -194,6 +205,8 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "FileText"
 	}
 	switch id {
+	case "conversation-spacing", "conversation-review", "conversation-notes", "conversation-guide":
+		return "MessageSquare"
 	case "overview":
 		return "LayoutDashboard"
 	case "components":
@@ -216,6 +229,9 @@ func sidebarNodeIconExpr(index int, id string) string {
 }
 
 func sidebarNodeLabel(index int, language, id string) string {
+	if index == 7 {
+		return projectNavigationText(language, id)
+	}
 	if index <= 1 {
 		switch id {
 		case "overview":
@@ -250,6 +266,8 @@ func sidebarFormLabel(index int, language string) string {
 		return galleryText(language, "sidebarSections04")
 	case 6:
 		return galleryText(language, "catalog_sidebar_collapsible_name")
+	case 7:
+		return galleryText(language, "catalog_sidebar_project_sessions_name")
 	default:
 		return navCopy(language, "Label")
 	}
@@ -262,7 +280,7 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	switch index {
 	case 1:
 		return 460
-	case 6:
+	case 6, 7:
 		return 420
 	default:
 		return 360
@@ -275,11 +293,17 @@ func (d *sidebarForm) localize(index int, language string) {
 		return
 	}
 	d.language = language
+	if index == 7 {
+		d.ItemLabels = make(map[string]string)
+	}
 	var walk func([]sidebar.SidebarNode)
 	walk = func(nodes []sidebar.SidebarNode) {
 		for i := range nodes {
 			n := &nodes[i]
 			n.Label = sidebarNodeLabel(index, language, n.ID)
+			if index == 7 {
+				d.ItemLabels[n.ID] = n.Label
+			}
 			if n.Status != "" {
 				switch n.ID {
 				case "menus":
@@ -296,28 +320,32 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.localize(index, c.Locale())
 	d.syncIcons(index)
 	o := sidebar.SidebarOptions{
-		Label:         sidebarFormLabel(index, c.Locale()),
-		TreeGuides:    index == 6,
-		SelectedID:    d.Selected,
-		Disabled:      d.Disabled,
-		Accordion:     index == 3,
-		SelectOnFocus: index <= 1,
+		Label:          sidebarFormLabel(index, c.Locale()),
+		TreeGuides:     index >= 6,
+		HideDisclosure: index == 7,
+		SelectedID:     d.Selected,
+		Disabled:       d.Disabled,
+		Accordion:      index == 3,
+		SelectOnFocus:  index <= 1,
 		OnSelect: func(id string) {
 			d.Selected = id
 			d.Changes++
 			d.Last = "view · " + id
 		},
 	}
+	if index == 7 {
+		o.Trailing = d.projectNavigationTrailing
+	}
 	height := sidebarFormHeight(index, compact)
 	c.Key("sidebar")
 	paneWidth := float32(320)
-	if index == 6 {
+	if index >= 6 {
 		paneWidth = 352
 	}
 	pane := sidebar.Sidebar(c, d.Nodes, o).Width(paneWidth).MaxWidthPercent(100).Height(height)
 	if !compact {
 		pane.Background(c.Theme().Background).Radius(theme.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
-		if index == 6 {
+		if index >= 6 {
 			pane.Radius(16).BorderWidth(0)
 		}
 	}
@@ -367,10 +395,20 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		initial.syncIcons(index)
 		initial.localize(index, language)
 		writeNodes(initial.Nodes, 2)
-		b.WriteString("    }\n}\n\n")
+		b.WriteString("    }\n")
+		if index == 7 {
+			b.WriteString(projectNavigationStateCode(&initial))
+		}
+		b.WriteString("}\n\n")
+		if index == 7 {
+			b.WriteString(projectNavigationTrailingCode(language))
+		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
-		if index == 6 {
+		if index >= 6 {
 			b.WriteString(", TreeGuides: true")
+		}
+		if index == 7 {
+			b.WriteString(", HideDisclosure: true, Trailing: buildTrailing")
 		}
 		if index == 3 {
 			b.WriteString(", Accordion: true")
@@ -380,7 +418,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		}
 		b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
 		width := 320
-		if index == 6 {
+		if index >= 6 {
 			width = 352
 		}
 		fmt.Fprintf(&b, "}).Width(%d).MaxWidthPercent(100).Height(%d)\n", width, int(sidebarFormHeight(index, false)))

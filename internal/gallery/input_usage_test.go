@@ -98,6 +98,7 @@ func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	tabDemo := newTabsDemo(0)
 	groupedDemo := newSidebarForm(0)
 	basicDemo := newSidebarForm(6)
+	projectDemo := newSidebarForm(7)
 	stepDemo := newStepperDemo(0)
 	source := `package input_test
 import (
@@ -160,6 +161,41 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			if !model.Nodes[1].Expanded || !tt.HasText(model.Nodes[1].Children[0].Label) {
 				t.Fatal("copied basic menu failed to reopen")
 			}
+		}
+	})
+	t.Run("project-session-list", func(t *testing.T) {
+		var model struct {
+			Nodes []sidebar.SidebarNode
+			Observations map[string]status.SessionStatusOptions
+			RowMenus map[string]*menu.ActionMenuState
+			Labels map[string]string
+		}
+		selectedID, lastAction := "conversation-spacing", ""
+		navigateOriginalDestination := func(id string) { selectedID = id }
+		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
+		tt := ui.NewTester(func(c *ui.Context) {
+` + sidebarFormCode(7, &projectDemo, "en") + `
+		}, 390, 480)
+        if r, ok := tt.Find("studio-app"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("project missing") }
+		if err := tt.Click("New conversation · studio-app"); err != nil { t.Fatal(err) }
+		if lastAction != "new:project-studio" || !model.Nodes[0].Expanded || selectedID != "conversation-spacing" {
+			t.Fatal("copied new action folded or selected its project")
+		}
+        if r, ok := tt.Find("Design notes and decisions"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("conversation missing") }
+		if err := tt.Click("Archive · Design notes and decisions"); err != nil { t.Fatal(err) }
+		if lastAction != "archive:conversation-notes" || selectedID != "conversation-spacing" || !model.Observations["conversation-notes"].Unread {
+			t.Fatal("copied archive lost its original object or altered selection/unread")
+		}
+		if err := tt.RightClick("Review component interactions"); err != nil { t.Fatal(err) }
+		if err := tt.Click("Rename"); err != nil { t.Fatal(err) }
+		if lastAction != "rename:conversation-review" || selectedID != "conversation-spacing" {
+			t.Fatal("copied context menu changed selection or lost its original object")
+		}
+		for cycle := 0; cycle < 6; cycle++ {
+			if err := tt.Click("studio-app"); err != nil { t.Fatal(err) }
+			tt.Frame()
+			if model.Nodes[0].Expanded || tt.HasText("Sidebar spacing and hierarchy") { t.Fatal("selected child forced the copied project open") }
+			if err := tt.Click("studio-app"); err != nil { t.Fatal(err) }
 		}
 	})
 	t.Run("stepper", func(t *testing.T) {

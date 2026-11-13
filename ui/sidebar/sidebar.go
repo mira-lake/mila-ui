@@ -56,7 +56,10 @@ type SidebarNode struct {
 type SidebarOptions struct {
 	// TreeGuides draws parent/child connectors with 28-DIP indentation and a separate guide gutter.
 	// It changes presentation only; selection never forces a branch open.
-	TreeGuides          bool
+	TreeGuides bool
+	// HideDisclosure omits the chevron while preserving branch-row disclosure
+	// and native tree keyboard navigation. The trailing slot remains available.
+	HideDisclosure      bool
 	Label, SelectedID   string
 	Disabled, Accordion bool
 	SelectOnFocus       bool
@@ -178,6 +181,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						selected := (!branch || n.Selectable) && n.ID == o.SelectedID
 						activeBranch := branch && !selected && !topSection && sidebarContainsID(n.Children, o.SelectedID)
 						row := StyleNavigationRow(c, part.Row, 0, selected).Padding(0, 10).PaddingStart(10 + indent).Level(depth + 1).Disabled(n.Disabled)
+						if o.Trailing != nil {
+							row.Label(n.Label)
+						}
 
 						if topSection {
 							if above {
@@ -380,7 +386,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							if o.Trailing != nil {
 								o.Trailing(c, n.ID, row)
 							}
-							if collapsible {
+							if collapsible && !o.HideDisclosure {
 								target := float32(0)
 								if *open {
 									target = 1

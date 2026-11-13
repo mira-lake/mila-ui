@@ -18015,3 +18015,103 @@ func CatalogSidebarCollapsiblePurpose() string {
 func (msgs Messages) CatalogSidebarCollapsiblePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_sidebar_collapsible_purpose", nil)
 }
+
+// CatalogSidebarProjectSessionsName returns a localized message.
+func CatalogSidebarProjectSessionsName() string {
+	return In(i18n.Locale()).CatalogSidebarProjectSessionsName()
+}
+
+// CatalogSidebarProjectSessionsName returns a localized message.
+func (msgs Messages) CatalogSidebarProjectSessionsName() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_project_sessions_name", nil)
+}
+
+// CatalogSidebarProjectSessionsPurpose returns a localized message.
+func CatalogSidebarProjectSessionsPurpose() string {
+	return In(i18n.Locale()).CatalogSidebarProjectSessionsPurpose()
+}
+
+// CatalogSidebarProjectSessionsPurpose returns a localized message.
+func (msgs Messages) CatalogSidebarProjectSessionsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sidebar_project_sessions_purpose", nil)
+}
+
+// ProjectNavigationconversationSpacing returns a localized message.
+func ProjectNavigationconversationSpacing() string {
+	return In(i18n.Locale()).ProjectNavigationconversationSpacing()
+}
+
+// ProjectNavigationconversationSpacing returns a localized message.
+func (msgs Messages) ProjectNavigationconversationSpacing() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_spacing", nil)
+}
+
+// ProjectNavigationconversationReview returns a localized message.
+func ProjectNavigationconversationReview() string {
+	return In(i18n.Locale()).ProjectNavigationconversationReview()
+}
+
+// ProjectNavigationconversationReview returns a localized message.
+func (msgs Messages) ProjectNavigationconversationReview() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_review", nil)
+}
+
+// ProjectNavigationconversationNotes returns a localized message.
+func ProjectNavigationconversationNotes() string {
+	return In(i18n.Locale()).ProjectNavigationconversationNotes()
+}
+
+// ProjectNavigationconversationNotes returns a localized message.
+func (msgs Messages) ProjectNavigationconversationNotes() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_notes", nil)
+}
+
+// ProjectNavigationconversationGuide returns a localized message.
+func ProjectNavigationconversationGuide() string {
+	return In(i18n.Locale()).ProjectNavigationconversationGuide()
+}
+
+// ProjectNavigationconversationGuide returns a localized message.
+func (msgs Messages) ProjectNavigationconversationGuide() string {
+	return Catalog.Format(msgs.locale, "projectNavigationconversation_guide", nil)
+}
+
+// ProjectNavigationnew returns a localized message.
+func ProjectNavigationnew() string { return In(i18n.Locale()).ProjectNavigationnew() }
+
+// ProjectNavigationnew returns a localized message.
+func (msgs Messages) ProjectNavigationnew() string {
+	return Catalog.Format(msgs.locale, "projectNavigationnew", nil)
+}
+
+// ProjectNavigationarchive returns a localized message.
+func ProjectNavigationarchive() string { return In(i18n.Locale()).ProjectNavigationarchive() }
+
+// ProjectNavigationarchive returns a localized message.
+func (msgs Messages) ProjectNavigationarchive() string {
+	return Catalog.Format(msgs.locale, "projectNavigationarchive", nil)
+}
+
+// ProjectNavigationrename returns a localized message.
+func ProjectNavigationrename() string { return In(i18n.Locale()).ProjectNavigationrename() }
+
+// ProjectNavigationrename returns a localized message.
+func (msgs Messages) ProjectNavigationrename() string {
+	return Catalog.Format(msgs.locale, "projectNavigationrename", nil)
+}
+
+// ProjectNavigationunread returns a localized message.
+func ProjectNavigationunread() string { return In(i18n.Locale()).ProjectNavigationunread() }
+
+// ProjectNavigationunread returns a localized message.
+func (msgs Messages) ProjectNavigationunread() string {
+	return Catalog.Format(msgs.locale, "projectNavigationunread", nil)
+}
+
+// ProjectNavigationactions returns a localized message.
+func ProjectNavigationactions() string { return In(i18n.Locale()).ProjectNavigationactions() }
+
+// ProjectNavigationactions returns a localized message.
+func (msgs Messages) ProjectNavigationactions() string {
+	return Catalog.Format(msgs.locale, "projectNavigationactions", nil)
+}

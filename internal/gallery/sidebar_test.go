@@ -58,7 +58,10 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 		d := newSidebarForm(index)
 		for _, language := range []string{"zh-Hans", "en"} {
 			code := sidebarFormCode(index, &d, language)
-			if index == 6 && !strings.Contains(code, "TreeGuides: true") {
+			if index == 7 && (!strings.Contains(code, "HideDisclosure: true") || !strings.Contains(code, "sidebar.RowAction") || !strings.Contains(code, "status.SessionStatusDot") || !strings.Contains(code, "ContextOnly: true")) {
+				t.Fatal("project/session composition omitted a public primitive")
+			}
+			if index >= 6 && !strings.Contains(code, "TreeGuides: true") {
 				t.Fatal("connected sidebar usage omitted its public guide option")
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
@@ -87,7 +90,7 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 }
 
 func TestSidebarUnifiedEvidence(t *testing.T) {
-	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "Sidebar-07"} {
+	for _, code := range []string{"Button-01", "Sidebar-01", "Sidebar-02", "Sidebar-03", "Sidebar-05", "Sidebar-07", "Sidebar-08"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + code)

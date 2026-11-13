@@ -85,6 +85,12 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
 
+			if route == "#components/sidebar-project-sessions" {
+				for id, observation := range s.Sidebar.Forms[7].Observations {
+					observation.ReduceMotion = true
+					s.Sidebar.Forms[7].Observations[id] = observation
+				}
+			}
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
 			if route == "#components?q=保持" {

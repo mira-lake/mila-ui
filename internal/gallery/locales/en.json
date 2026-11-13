@@ -991,5 +991,16 @@
   "markdownReaderVisibleDone": "Original reply complete and visually delivered (simulation)",
   "markdownReaderRecordLinkIntent": "Record link intent",
   "catalog_sidebar_collapsible_name": "Connected Sidebar",
-  "catalog_sidebar_collapsible_purpose": "A basic collapsible sidebar with parent/child connectors. Groups can fold with a selected child and restore that selection when reopened."
+  "catalog_sidebar_collapsible_purpose": "A basic collapsible sidebar with parent/child connectors. Groups can fold with a selected child and restore that selection when reopened.",
+  "catalog_sidebar_project_sessions_name": "Project & Session List",
+  "catalog_sidebar_project_sessions_purpose": "Project groups and conversations without chevrons. Reveal new/archive actions on hover, keep status visible, and use context menus for other actions.",
+  "projectNavigationconversation_spacing": "Sidebar spacing and hierarchy",
+  "projectNavigationconversation_review": "Review component interactions",
+  "projectNavigationconversation_notes": "Design notes and decisions",
+  "projectNavigationconversation_guide": "Usage guide",
+  "projectNavigationnew": "New conversation",
+  "projectNavigationarchive": "Archive",
+  "projectNavigationrename": "Rename",
+  "projectNavigationunread": "Unread replies",
+  "projectNavigationactions": "Object actions"
 }
