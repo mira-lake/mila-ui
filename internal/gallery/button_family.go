@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -19,6 +20,11 @@ type buttonExample struct {
 	actionSource                       exampleCodeCache[actionCodeKey]
 	holdSource                         exampleCodeCache[holdCodeKey]
 	loadingSource                      exampleCodeCache[loadingCodeKey]
+	undoSource                         exampleCodeCache[undoCodeKey]
+	Undo                               uibutton.UndoButtonState
+	UndoTicket                         uint64
+	UndoAt                             time.Time
+	UndoFast, UndoFail                 bool
 	Angle                              float32
 	Last                               string
 	LastArgs                           map[string]any
@@ -87,6 +93,9 @@ func buttonStyle(d *buttonExample) uibutton.ButtonStyle {
 }
 
 func (s *State) buttonSections(kind string) []documentSection {
+	if isUndoButton(kind) {
+		return s.undoButtonSections(kind)
+	}
 	if isActionButton(kind) {
 		return s.actionButtonSections(kind)
 	}

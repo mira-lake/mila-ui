@@ -18381,3 +18381,163 @@ func TimerState6() string { return In(i18n.Locale()).TimerState6() }
 func (msgs Messages) TimerState6() string {
 	return Catalog.Format(msgs.locale, "timerState6", nil)
 }
+
+// UndoIconTitle returns a localized message.
+func UndoIconTitle() string { return In(i18n.Locale()).UndoIconTitle() }
+
+// UndoIconTitle returns a localized message.
+func (msgs Messages) UndoIconTitle() string {
+	return Catalog.Format(msgs.locale, "undoIconTitle", nil)
+}
+
+// UndoIconPurpose returns a localized message.
+func UndoIconPurpose() string { return In(i18n.Locale()).UndoIconPurpose() }
+
+// UndoIconPurpose returns a localized message.
+func (msgs Messages) UndoIconPurpose() string {
+	return Catalog.Format(msgs.locale, "undoIconPurpose", nil)
+}
+
+// UndoTextTitle returns a localized message.
+func UndoTextTitle() string { return In(i18n.Locale()).UndoTextTitle() }
+
+// UndoTextTitle returns a localized message.
+func (msgs Messages) UndoTextTitle() string {
+	return Catalog.Format(msgs.locale, "undoTextTitle", nil)
+}
+
+// UndoTextPurpose returns a localized message.
+func UndoTextPurpose() string { return In(i18n.Locale()).UndoTextPurpose() }
+
+// UndoTextPurpose returns a localized message.
+func (msgs Messages) UndoTextPurpose() string {
+	return Catalog.Format(msgs.locale, "undoTextPurpose", nil)
+}
+
+// UndoRowTitle returns a localized message.
+func UndoRowTitle() string { return In(i18n.Locale()).UndoRowTitle() }
+
+// UndoRowTitle returns a localized message.
+func (msgs Messages) UndoRowTitle() string {
+	return Catalog.Format(msgs.locale, "undoRowTitle", nil)
+}
+
+// UndoRowPurpose returns a localized message.
+func UndoRowPurpose() string { return In(i18n.Locale()).UndoRowPurpose() }
+
+// UndoRowPurpose returns a localized message.
+func (msgs Messages) UndoRowPurpose() string {
+	return Catalog.Format(msgs.locale, "undoRowPurpose", nil)
+}
+
+// UndoArchive returns a localized message.
+func UndoArchive() string { return In(i18n.Locale()).UndoArchive() }
+
+// UndoArchive returns a localized message.
+func (msgs Messages) UndoArchive() string {
+	return Catalog.Format(msgs.locale, "undoArchive", nil)
+}
+
+// UndoCancel returns a localized message.
+func UndoCancel() string { return In(i18n.Locale()).UndoCancel() }
+
+// UndoCancel returns a localized message.
+func (msgs Messages) UndoCancel() string {
+	return Catalog.Format(msgs.locale, "undoCancel", nil)
+}
+
+// UndoWorking returns a localized message.
+func UndoWorking() string { return In(i18n.Locale()).UndoWorking() }
+
+// UndoWorking returns a localized message.
+func (msgs Messages) UndoWorking() string {
+	return Catalog.Format(msgs.locale, "undoWorking", nil)
+}
+
+// UndoArchived returns a localized message.
+func UndoArchived() string { return In(i18n.Locale()).UndoArchived() }
+
+// UndoArchived returns a localized message.
+func (msgs Messages) UndoArchived() string {
+	return Catalog.Format(msgs.locale, "undoArchived", nil)
+}
+
+// UndoFailed returns a localized message.
+func UndoFailed() string { return In(i18n.Locale()).UndoFailed() }
+
+// UndoFailed returns a localized message.
+func (msgs Messages) UndoFailed() string {
+	return Catalog.Format(msgs.locale, "undoFailed", nil)
+}
+
+// UndoSample returns a localized message.
+func UndoSample() string { return In(i18n.Locale()).UndoSample() }
+
+// UndoSample returns a localized message.
+func (msgs Messages) UndoSample() string {
+	return Catalog.Format(msgs.locale, "undoSample", nil)
+}
+
+// UndoFast returns a localized message.
+func UndoFast() string { return In(i18n.Locale()).UndoFast() }
+
+// UndoFast returns a localized message.
+func (msgs Messages) UndoFast() string {
+	return Catalog.Format(msgs.locale, "undoFast", nil)
+}
+
+// UndoSimulateFailure returns a localized message.
+func UndoSimulateFailure() string { return In(i18n.Locale()).UndoSimulateFailure() }
+
+// UndoSimulateFailure returns a localized message.
+func (msgs Messages) UndoSimulateFailure() string {
+	return Catalog.Format(msgs.locale, "undoSimulateFailure", nil)
+}
+
+// UndoReset returns a localized message.
+func UndoReset() string { return In(i18n.Locale()).UndoReset() }
+
+// UndoReset returns a localized message.
+func (msgs Messages) UndoReset() string {
+	return Catalog.Format(msgs.locale, "undoReset", nil)
+}
+
+// UndoReady returns a localized message.
+func UndoReady() string { return In(i18n.Locale()).UndoReady() }
+
+// UndoReady returns a localized message.
+func (msgs Messages) UndoReady() string {
+	return Catalog.Format(msgs.locale, "undoReady", nil)
+}
+
+// UndoWaiting returns a localized message.
+func UndoWaiting() string { return In(i18n.Locale()).UndoWaiting() }
+
+// UndoWaiting returns a localized message.
+func (msgs Messages) UndoWaiting() string {
+	return Catalog.Format(msgs.locale, "undoWaiting", nil)
+}
+
+// UndoDescription returns a localized message.
+func UndoDescription() string { return In(i18n.Locale()).UndoDescription() }
+
+// UndoDescription returns a localized message.
+func (msgs Messages) UndoDescription() string {
+	return Catalog.Format(msgs.locale, "undoDescription", nil)
+}
+
+// UndoContract returns a localized message.
+func UndoContract() string { return In(i18n.Locale()).UndoContract() }
+
+// UndoContract returns a localized message.
+func (msgs Messages) UndoContract() string {
+	return Catalog.Format(msgs.locale, "undoContract", nil)
+}
+
+// UndoAPI returns a localized message.
+func UndoAPI() string { return In(i18n.Locale()).UndoAPI() }
+
+// UndoAPI returns a localized message.
+func (msgs Messages) UndoAPI() string {
+	return Catalog.Format(msgs.locale, "undoAPI", nil)
+}

@@ -422,5 +422,10 @@
   "timerStart": "Start timer",
   "timerResume": "Resume timer",
   "timerPause": "Pause timer",
-  "timerReset": "Reset timer"
+  "timerReset": "Reset timer",
+  "undoAction": "Undo {action}",
+  "undoBusy": "Working",
+  "undoSuccess": "Done",
+  "undoFailure": "Failed, retry",
+  "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo."
 }
