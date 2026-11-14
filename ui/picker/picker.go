@@ -177,6 +177,10 @@ func selectHeading(c *ui.Context, group string) {
 	ui.Text(c, group).Padding(8, 12, 4).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted).Role(ui.RoleHeading)
 }
 func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selected, multi bool) {
+	selectOptionFacePrefix(c, item, choice, selected, multi, nil)
+}
+
+func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption, selected, multi bool, prefix func()) {
 	t := c.Theme()
 	item.Label(choice.Label).Description(choice.Description).Padding(8, 12).MinHeight(36).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(t.Radius).
 		Checked(selected).Disabled(choice.Disabled)
@@ -187,6 +191,9 @@ func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selec
 		item.Background(t.Accent).TextColor(t.AccentText)
 	}
 	item.Children(func() {
+		if prefix != nil {
+			prefix()
+		}
 		if multi {
 			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(3).Border(1, t.Border.Mix(t.Text, .25)).Center().AccessHidden(true)
 			if selected {

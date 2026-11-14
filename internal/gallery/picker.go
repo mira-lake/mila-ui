@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var selectIDs = []string{"select", "select-search", "select-multiple", "select-grouped", "select-clear", "select-tags", "select-icons", "select-multiple-search"}
+var selectIDs = []string{"select", "select-search", "select-multiple", "select-grouped", "select-clear", "select-tags", "select-icons", "select-multiple-search", "select-tree"}
 
 func selectIndex(id string) int { return slices.Index(selectIDs, id) }
 
@@ -27,9 +27,13 @@ type selectDemo struct {
 	Single, Query             string
 	Multiple                  []string
 	Disabled, Loading, Failed bool
+	Tree                      picker.TreeSelectState
 	code                      exampleCodeCache[selectCodeKey]
 }
-type selectFamily struct{ Forms, Previews [8]selectDemo }
+type selectFamily struct {
+	Forms, Previews [9]selectDemo
+	TreeModule      selectDemo
+}
 
 func newSelectFamily() selectFamily {
 	var f selectFamily
@@ -37,6 +41,8 @@ func newSelectFamily() selectFamily {
 		f.Forms[i] = selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
 		f.Previews[i] = selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
 	}
+	f.Forms[8].Single = ""
+	f.Previews[8].Single = ""
 	return f
 }
 func selectChoices(index int) []picker.SelectOption {
@@ -65,6 +71,10 @@ func selectDemoOptions(index int, d *selectDemo, language string) picker.SelectO
 	return o
 }
 func renderSelect(c *ui.Context, index int, d *selectDemo) {
+	if index == 8 {
+		renderTreeSelect(c, d)
+		return
+	}
 	o := selectDemoOptions(index, d, c.Locale())
 	choices := selectChoices(index)
 	if index == 2 || index >= 5 {
@@ -79,6 +89,9 @@ func selectCode(index int, d *selectDemo, language string) string {
 }
 
 func buildSelectCode(index int, d *selectDemo, language string) string {
+	if index == 8 {
+		return treeSelectCode(d, language)
+	}
 	o := selectDemoOptions(index, d, language)
 	var b strings.Builder
 	b.WriteString("// Retain model.Single, model.Multiple and model.Query outside the view.\nc.Key(\"provider-filter\")\nchoices := []picker.SelectOption{\n")
@@ -105,6 +118,13 @@ func buildSelectCode(index int, d *selectDemo, language string) string {
 }
 func (s *State) selectSections(index int) []documentSection {
 	d := &s.Selects.Forms[index]
+	if index == 8 && s.Browser.ModuleStageOnly {
+		d = &s.Selects.TreeModule
+	}
+	contractTitle := "selectContractTitle"
+	if index == 8 {
+		contractTitle = "treeSelectContractTitle"
+	}
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "selectUsage"), Body: func(c *ui.Context, width float32) {
 		s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "selectUsage"), Code: selectCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSelect(c, index, d) })
@@ -115,13 +135,21 @@ func (s *State) selectSections(index int) []documentSection {
 				checkbox.Checkbox(c, &d.Failed, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectFailed")})
 			})
 		}})
-	}}, {ID: "contract", Title: galleryText(s.locale, "selectContractTitle"), Body: func(c *ui.Context, width float32) {
-		ui.Text(c, galleryText(c.Locale(), "selectContract")).FontSize(theme.FontBody).LineHeight(1.7)
+	}}, {ID: "contract", Title: galleryText(s.locale, contractTitle), Body: func(c *ui.Context, width float32) {
+		key := "selectContract"
+		if index == 8 {
+			key = "treeSelectContract"
+		}
+		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
 func selectCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 131 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Doc: "docs/components/picker.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	page := 131 + index
+	if index == 8 {
+		page = 424
+	}
+	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Doc: "docs/components/picker.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.selectSections(index) {
 				c.Key(section.ID)
