@@ -107,6 +107,8 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				icon := ui.Icon(c, o.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(t.TextMuted).Hidden(o.Icon == nil)
 				if o.Flat {
 					icon.Size(theme.IconSmall, theme.IconSmall).TextColor(t.TextMuted.Alpha(.75))
+				} else {
+					icon.MarginEnd(theme.SpaceInline)
 				}
 				c.Key("copy")
 				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
