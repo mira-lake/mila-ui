@@ -45,7 +45,15 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		if o.Variant == SelectMinimal {
 			vertical, inset = 0, 0
 		}
-		ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(theme.SpaceMicro).Padding(vertical, inset).AlignItems(ui.Center).Children(func() {
+		values := ui.Row(c).MinWidth(0).Grow(1).Gap(theme.SpaceMicro).Padding(vertical, inset).AlignItems(ui.Center)
+		// An inline single value without a clear action keeps its retained
+		// editor on the same row. Wrapping the one-DIP idle editor after a
+		// long summary shifts subsequent fields
+		// when focus leaves the picker, moving the pointer target mid-click.
+		if o.Variant != SelectMinimal || single == nil || o.Clearable {
+			values.Wrap()
+		}
+		values.Children(func() {
 			if removable {
 				for _, id := range ids {
 					c.Key("tag:" + id)
@@ -86,7 +94,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			if compactSummary {
 				// Keep the native editor mounted, so focus and query identity survive
 				// the transition from a quiet selected value to editable search.
-				cb.Input.MinWidth(0).Width(1).Grow(0)
+				cb.Input.MinWidth(0).Width(1).Grow(0).Shrink(0)
 			}
 		})
 		selectClear(c, frame, o, ids, func() {

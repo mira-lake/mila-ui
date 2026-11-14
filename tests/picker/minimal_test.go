@@ -56,7 +56,7 @@ func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
 						variant = picker.SelectMinimal
 						tt.Frame()
 						if query != "Beta" || changes != 0 || selected != "a" {
-							t.Fatal("appearance reset editor or confirmed a value")
+							t.Fatalf("appearance reset editor or confirmed a value: query=%q selected=%q changes=%d", query, selected, changes)
 						}
 					} else {
 						tt.Key(0, ui.KeyDown)
@@ -200,5 +200,34 @@ func TestMinimalSearchCollapsesWithoutReplacingItsEditor(t *testing.T) {
 	tt.Key(ui.Cmd, ui.KeyZ)
 	if query != "draft" || selected != "stable" || changes != 0 {
 		t.Fatalf("collapse replaced editor history or selection: query=%q selected=%q changes=%d", query, selected, changes)
+	}
+}
+
+func TestMinimalSingleSearchWithoutClearKeepsLongValueOnOneRow(t *testing.T) {
+	for _, width := range []int{160, 280, 640} {
+		selected, query := "long", ""
+		clicks := 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(8).Children(func() {
+				picker.Select(c, &selected, []picker.SelectOption{{ID: "long", Label: "很长的父会话标题 — Improve the change review workflow"}}, picker.SelectOptions{Label: "Parent", Variant: picker.SelectMinimal, Query: &query})
+				ui.Button(c, "Next").OnClick(func() { clicks++ })
+			})
+		}, width, 300)
+		idle, _ := tt.AccessByRole(ui.RoleGroup, "Parent")
+		pickerClickRole(t, tt, ui.RoleComboBox, "Parent")
+		focused, _ := tt.AccessByRole(ui.RoleGroup, "Parent")
+		if idle.Bounds.H != 24 || focused.Bounds.H != idle.Bounds.H {
+			t.Fatalf("width=%d single value wrapped: %v -> %v", width, idle.Bounds, focused.Bounds)
+		}
+		tt.Key(0, ui.KeyEscape)
+		next, ok := tt.AccessByRole(ui.RoleButton, "Next")
+		if !ok {
+			t.Fatal("missing following action")
+		}
+		tt.ClickAt(next.Bounds.X+next.Bounds.W/2, next.Bounds.Y+next.Bounds.H/2)
+		after, _ := tt.AccessByRole(ui.RoleGroup, "Parent")
+		if clicks != 1 || after.Bounds.H != idle.Bounds.H {
+			t.Fatalf("width=%d focus loss moved following action: clicks=%d, %v -> %v", width, clicks, idle.Bounds, after.Bounds)
+		}
 	}
 }
