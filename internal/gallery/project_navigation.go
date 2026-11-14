@@ -18,6 +18,12 @@ import (
 
 const projectNavigationFormIndex = 8
 
+var projectNavigationArchiveTransition = ui.ElementTransition{
+	Duration: 200 * time.Millisecond, ExitDuration: 100 * time.Millisecond,
+	Position: true, Colors: true,
+	Enter: &ui.Motion{}, Exit: &ui.Motion{},
+}
+
 func projectNavigationNodes() []sidebar.SidebarNode {
 	return []sidebar.SidebarNode{
 		{ID: "project-studio", Expanded: true, Children: []sidebar.SidebarNode{
@@ -60,6 +66,10 @@ func projectNavigationText(language, id string) string {
 }
 
 func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element) {
+	if remaining := d.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
+		row.Transition(projectNavigationArchiveTransition)
+		c.After(remaining)
+	}
 	if strings.HasPrefix(id, "project-more:") {
 		return
 	}
@@ -130,21 +140,16 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 			sidebar.RowAction(c, row, primary+" · "+label, icon).OnClick(func() { d.Last = "new · " + id })
 		}
 	})
-	if conversation {
-		amount := float32(1)
-		if archiveState.Settled() {
-			amount = 0
-		}
+	if conversation && archiveState.Settled() {
+		row.IgnoreInput(true)
 		if !c.Preferences().ReduceMotion {
-			amount = row.AnimateTo("archive-exit", amount, ui.Animation{Duration: 200 * time.Millisecond})
+			d.ArchiveReflowUntil = c.Now().Add(projectNavigationArchiveTransition.Duration)
+			row.Transition(projectNavigationArchiveTransition)
 		}
-		row.Height(44 * amount).MinHeight(0).Opacity(amount).ClipY().IgnoreInput(archiveState.Settled())
-		if amount == 0 {
-			row.Hidden(true)
-			d.Archived[id] = true
-			// Prune before the next tree build, after the current iteration finishes.
-			c.After(time.Nanosecond)
-		}
+		d.Archived[id] = true
+		// The next projection removes this row and admits its replacement together.
+		// Fade the old face while native position transitions move the surviving rows.
+		c.After(time.Nanosecond)
 	}
 	if d.RowMenus[id] == nil {
 		d.RowMenus[id] = new(menu.ActionMenuState)
@@ -190,7 +195,16 @@ func projectNavigationStateCode(d *sidebarForm) string {
 }
 
 func projectNavigationTrailingCode(language string) string {
-	code := `buildTrailing := func(c *ui.Context, id string, row ui.Element) {
+	code := `archiveTransition := ui.ElementTransition{
+    Duration: 200*time.Millisecond, ExitDuration: 100*time.Millisecond,
+    Position: true, Colors: true,
+    Enter: &ui.Motion{}, Exit: &ui.Motion{},
+}
+buildTrailing := func(c *ui.Context, id string, row ui.Element) {
+    if remaining := model.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
+        row.Transition(archiveTransition)
+        c.After(remaining)
+    }
     if strings.HasPrefix(id, "project-more:") { return }
     label := model.Labels[id]
     observation := model.Observations[id]
@@ -238,18 +252,15 @@ func projectNavigationTrailingCode(language string) string {
             sidebar.RowAction(c, row, primary + " · " + label, icon).OnClick(func() { requestOriginalObject(id, "new") })
         }
     })
-    if conversation {
-        amount := float32(1)
-        if archiveState.Settled() { amount = 0 }
+    if conversation && archiveState.Settled() {
+        row.IgnoreInput(true)
         if !c.Preferences().ReduceMotion {
-            amount = row.AnimateTo("archive-exit", amount, ui.Animation{Duration: 200*time.Millisecond})
+            model.ArchiveReflowUntil = c.Now().Add(archiveTransition.Duration)
+            row.Transition(archiveTransition)
         }
-        row.Height(44*amount).MinHeight(0).Opacity(amount).ClipY().IgnoreInput(archiveState.Settled())
-        if amount == 0 {
-            row.Hidden(true)
-            model.Archived[id] = true
-            c.After(time.Nanosecond)
-        }
+        model.Archived[id] = true
+        // Remove and refill together, using one native fade and reflow.
+        c.After(time.Nanosecond)
     }
     if model.RowMenus[id] == nil { model.RowMenus[id] = new(menu.ActionMenuState) }
     actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, Invoke: func(original string) { requestOriginalObject(original, "rename") }}}

@@ -197,6 +197,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			ShowAll map[string]bool
 			Labels map[string]string
 			Scroll ui.ScrollState
+			ArchiveReflowUntil time.Time
 		}
 		selectedID, lastAction := "conversation-spacing", ""
 		homeCalls := 0

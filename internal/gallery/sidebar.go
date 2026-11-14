@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -52,6 +53,7 @@ type sidebarForm struct {
 	ItemLabels               map[string]string
 	Nodes                    []sidebar.SidebarNode
 	Scroll                   ui.ScrollState
+	ArchiveReflowUntil       time.Time
 	Selected, Last, language string
 	Changes                  int
 	Disabled, WithIcons      bool
