@@ -76,7 +76,7 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 		}
 		c.Key("editor")
 		editor = ui.TextInputBase(c, value).Grow(1).MinWidth(0).Height(o.Size.Height()-2).Padding(0, 12).
-			FontSize(theme.FontBody).Label(o.Label).Placeholder(o.Placeholder).ReadOnly(o.ReadOnly).Disabled(o.Disabled).
+			FontSize(theme.FontBody).Label(o.Label).Placeholder(o.Placeholder).ReadOnly(o.ReadOnly).
 			Invalid(o.Invalid).FocusRing(false).MaxLength(o.MaxLength)
 		if leading {
 			editor.PaddingStart(0)
@@ -103,7 +103,8 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 				label, glyph = i18n.Text(c, "passwordHide", nil), icons.EyeOff()
 			}
 			button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: o.Size, Disabled: o.Disabled, ReduceMotion: true}).
-				Size(o.Size.Height()-2, o.Size.Height()-2).Border(0, ui.Transparent).OnClick(func() { *o.Reveal = !*o.Reveal })
+				Size(o.Size.Height()-8, o.Size.Height()-8).Margin(3).Radius(max(float32(0), t.Radius-2)).
+				DimDisabled(false).Border(0, ui.Transparent).OnClick(func() { *o.Reveal = !*o.Reveal })
 		}
 		if after != nil {
 			after()
@@ -122,8 +123,11 @@ func inputControl(c *ui.Context, value *string, o InputOptions, before, after fu
 	if o.Appearance != InputFilled {
 		frame.BorderColor(edge)
 	}
-	if frame.FocusWithin() {
-		frame.BorderColor(t.Focus)
+	if o.ReadOnly {
+		frame.Background(ui.Transparent).BorderColor(edge)
+	}
+	if frame.FocusWithin() && !frame.IsDisabled() {
+		frame.BorderColor(t.Focus).Shadow(0, 0, 0, 2, t.Focus.Alpha(.22)).ZIndex(1)
 	}
 	if o.Invalid {
 		frame.BorderColor(t.Danger)

@@ -86,6 +86,14 @@ func ActionInput(c *ui.Context, value *string, o ActionInputOptions) ui.Element 
 		if c.Direction() == ui.RightToLeft {
 			button.Radius(c.Theme().Radius-1, 0, 0, c.Theme().Radius-1)
 		}
+		if o.IconOnly {
+			button.Size(o.Input.Size.Height()-8, o.Input.Size.Height()-8).Margin(3).
+				Radius(max(float32(0), c.Theme().Radius-2))
+		}
+		if o.Input.Disabled {
+			// The enclosing frame already dims the editor and its decorations.
+			button.DimDisabled(false)
+		}
 		button.OnClick(submit)
 	})
 	wasComposing := ui.Local(input, "action-input-composing", func() bool { return false })
@@ -110,7 +118,8 @@ func SelectInput(c *ui.Context, selected *string, choices []string, value *strin
 	_, input := inputControl(c, value, o.Input, func() {
 		c.Key("choice")
 		ui.Select(c, selected, choices).Label(o.SelectLabel).Width(104).MinWidth(0).Shrink(0).Height(o.Input.Size.Height()-2).
-			Background(ui.Transparent).Radius(0).Border(0, ui.Transparent).FocusRing(false).Disabled(o.Input.Disabled || o.Input.ReadOnly)
+			Background(ui.Transparent).Radius(0).Border(0, ui.Transparent).BorderEndWidth(1).
+			BorderColor(c.Theme().Border).FocusRing(false).Disabled(o.Input.Disabled || o.Input.ReadOnly).DimDisabled(false)
 	}, nil)
 	return input
 }

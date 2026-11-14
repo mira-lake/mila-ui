@@ -106,9 +106,9 @@ func inputOptions(id string, d *inputExample, lang ...string) input.InputOptions
 	case "prefix":
 		o.Label, o.Placeholder, o.Prefix = galleryText(language, "inputOptions08"), galleryText(language, "inputOptions09"), "$"
 	case "affixes":
-		o.Label, o.Prefix, o.Suffix = galleryText(language, "inputOptions10"), "¥", "RMB"
+		o.Label, o.Prefix, o.Suffix = galleryText(language, "inputOptions10"), "¥", galleryText(language, "inputMonthlySuffix")
 	case "placeholder":
-		o.Label, o.Placeholder, o.Password = galleryText(language, "inputOptions11"), "sk-…", true
+		o.Label, o.Placeholder = galleryText(language, "inputOptions11"), galleryText(language, "inputOptions13")
 	case "label-help":
 		o.Label, o.Placeholder = galleryText(language, "inputOptions12"), galleryText(language, "inputOptions13")
 	case "tooltip":

@@ -20957,3 +20957,11 @@ func FoundationReadingSource() string { return In(i18n.Locale()).FoundationReadi
 func (msgs Messages) FoundationReadingSource() string {
 	return Catalog.Format(msgs.locale, "foundationReadingSource", nil)
 }
+
+// InputMonthlySuffix returns a localized message.
+func InputMonthlySuffix() string { return In(i18n.Locale()).InputMonthlySuffix() }
+
+// InputMonthlySuffix returns a localized message.
+func (msgs Messages) InputMonthlySuffix() string {
+	return Catalog.Format(msgs.locale, "inputMonthlySuffix", nil)
+}

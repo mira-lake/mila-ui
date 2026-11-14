@@ -44,7 +44,7 @@
   "@inputSpecPlaceholderTitle": {
     "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
   },
-  "inputSpecPlaceholderDescription": "空时显示 sk-… 提示，输入后消失；提示不算已填写或已保存的值。",
+  "inputSpecPlaceholderDescription": "空时显示名称示例，输入后提示消失；占位提示不会成为实际内容。",
   "@inputSpecPlaceholderDescription": {
     "description": "internal/gallery/input_family.go · inputSpecs; keep API identifiers unchanged."
   },
@@ -244,11 +244,11 @@
   "@inputOptions09": {
     "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
   },
-  "inputOptions10": "金额（人民币）",
+  "inputOptions10": "每月预算（人民币）",
   "@inputOptions10": {
     "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
   },
-  "inputOptions11": "新的 API Key",
+  "inputOptions11": "项目名称",
   "@inputOptions11": {
     "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
   },
@@ -1835,15 +1835,15 @@
   "@checkDesktop": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
-  "checkLocked": "系统通知（固定）",
+  "checkLocked": "系统通知（始终开启）",
   "@checkLocked": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
-  "checkAllLabel": "全选通知渠道",
+  "checkAllLabel": "全选可修改的通知渠道",
   "@checkAllLabel": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
-  "checkParentLabel": "通知偏好",
+  "checkParentLabel": "全选可修改的通知偏好",
   "@checkParentLabel": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
@@ -1851,7 +1851,7 @@
   "@checkDelivery": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
-  "checkSystem": "系统提醒",
+  "checkSystem": "可修改的系统提醒",
   "@checkSystem": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
@@ -5534,5 +5534,9 @@
   "foundationTypeMeaning": "界面正文用 14，连续阅读用 16。标题、正文和元信息按用途分组，用字重、颜色与留白建立层级。",
   "foundationReadingTypography": "阅读排版 · Markdown",
   "foundationReadingMeaning": "这里直接使用同一个 Markdown Reader：正文 16、行高 1.7、阅读面最大 760、内边距 20。默认紧凑正文为 14，标题和段落间距随正文同比例缩放。",
-  "foundationReadingSource": "## 从一段正文开始\n\n长文阅读使用更舒展的正文。**重要结论**靠字重表达，段落之间留出停顿，标题与它所属的内容保持联系。\n\n- 界面正文 14，服务扫视与操作。\n- 阅读正文 16，服务连续阅读。\n\n行内代码 `reader.BodySize` 保留等宽字形，中文与 English 共用同一阅读节奏。"
+  "foundationReadingSource": "## 从一段正文开始\n\n长文阅读使用更舒展的正文。**重要结论**靠字重表达，段落之间留出停顿，标题与它所属的内容保持联系。\n\n- 界面正文 14，服务扫视与操作。\n- 阅读正文 16，服务连续阅读。\n\n行内代码 `reader.BodySize` 保留等宽字形，中文与 English 共用同一阅读节奏。",
+  "inputMonthlySuffix": "/月",
+  "@inputMonthlySuffix": {
+    "description": "Billing period displayed after a currency amount; not part of the editable value."
+  }
 }

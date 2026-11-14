@@ -61,7 +61,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 			for _, option := range options {
 				c.Key(option.ID)
 				item := segmentedItemGeometry(ui.RadioBase(c, selected, T(option.ID)), o, innerRadius).
-					Label(option.Label).Description(option.Description).Disabled(o.Disabled || option.Disabled)
+					Label(option.Label).Description(option.Description).Disabled(o.Disabled || option.Disabled).FocusRingOffset(-3)
 				if o.IconOnly {
 					item.Tooltip(option.Label)
 				}
@@ -69,12 +69,12 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 				if string(*selected) == option.ID {
 					item.TextColor(t.Text)
 				} else if !item.IsDisabled() && item.Hovered() {
-					item.Background(t.Text.Alpha(.04))
+					item.Background(t.Text.Alpha(.025))
 				}
 				if !item.IsDisabled() {
 					item.Cursor(ui.CursorPointer)
 					if item.Pressed() {
-						item.TextColor(t.Text)
+						item.TextColor(t.Text).Background(t.Text.Alpha(.06))
 					}
 				}
 				if o.OnChange != nil {
@@ -91,7 +91,7 @@ func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o
 		track.Children(func() {
 			for _, option := range options {
 				c.Key(option.ID)
-				slot := segmentedItemGeometry(ui.Box(c), o, innerRadius)
+				slot := segmentedItemGeometry(ui.Box(c), o, innerRadius).Disabled(o.Disabled || option.Disabled)
 				slot.Children(func() {
 					if string(*selected) == option.ID {
 						segmentedThumb(c, owner, innerRadius, reduced)
@@ -113,8 +113,18 @@ func segmentedTrack(c *ui.Context, o SegmentedOptions) ui.Element {
 }
 
 func segmentedItemGeometry(item ui.Element, o SegmentedOptions, radius float32) ui.Element {
+	padding := theme.SpaceControl
+	switch o.Size {
+	case button.Small:
+		padding = 8
+	case button.Large:
+		padding = 16
+	}
 	item.Shrink(0).MinWidth(0).MaxWidthPercent(100).MinHeight(o.Size.Height()).
-		Padding(theme.SpaceMicro, theme.SpaceControl).Radius(radius).Center().FontSize(theme.FontBody).FontWeight(500)
+		Padding(theme.SpaceMicro, padding).Radius(radius).Center().FontSize(theme.FontBody).FontWeight(500)
+	if o.Round {
+		item.MinWidth(o.Size.Height() + 8)
+	}
 	if o.Block && !o.Vertical {
 		item.Basis(0).Grow(1).Shrink(1)
 	}
@@ -143,12 +153,14 @@ var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time
 func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, reduced bool) {
 	t := c.Theme()
 	face := t.Background
+	edge := t.Border.Alpha(.55)
 	if t.Dark {
-		face = t.SurfacePressed
+		face = t.SurfacePressed.Mix(t.Text, .08)
+		edge = t.Border.Mix(t.Text, .14)
 	}
 	c.Key("selected-face")
 	thumb := ui.Box(c).Absolute().Top(0).Right(0).Bottom(0).Left(0).
-		Radius(radius).Background(face).Border(1, t.Border.Alpha(.55)).
+		Radius(radius).Background(face).Border(1, edge).
 		AccessHidden(true).HitTest(segmentedDecorationHitTest)
 	if !t.Dark {
 		thumb.Shadow(0, 1, 2, 0, t.Text.Alpha(.08))

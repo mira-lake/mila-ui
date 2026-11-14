@@ -47,6 +47,7 @@ func inputOptionCode(id string, d *inputExample, lang ...string) string {
 
 func inputCode(id string, d *inputExample, lang ...string) string {
 	options := inputOptionCode(id, d, lang...)
+	nestedOptions := strings.ReplaceAll(options, "\n", "\n    ")
 	prefix := "// value and flags belong to the retained host model.\nc.Key(\"" + id + "\")\n"
 	switch id {
 	case "textarea-fixed", "textarea-auto":
@@ -64,7 +65,7 @@ input.InputGroup(c, "联系电话", []input.InputSegment{
 })`, d.Disabled, d.ReadOnly, d.Invalid, d.Disabled, d.ReadOnly, d.Invalid)
 	case "select":
 		return prefix + `input.SelectInput(c, &province, []string{"浙江", "江苏", "上海"}, &address,
-    input.SelectInputOptions{SelectLabel: "省份", Input: ` + options + `})`
+    input.SelectInputOptions{SelectLabel: "省份", Input: ` + nestedOptions + `})`
 	case "action-text", "action-prefix", "loading-icon", "loading-text":
 		action, iconOnly, progress := "提交", false, false
 		icon := ""
@@ -86,7 +87,7 @@ input.InputGroup(c, "联系电话", []input.InputSegment{
     Action: %q, Variant: %s,
 %s    IconOnly: %t, Progress: %t, Busy: busy,
     Submit: start, // func(string): owns the submitted snapshot and real work
-})`, options, action, variant, icon, iconOnly, progress)
+})`, nestedOptions, action, variant, icon, iconOnly, progress)
 	case "code-digits", "code-uppercase":
 		label := "数字验证码"
 		if id == "code-uppercase" {
@@ -109,15 +110,16 @@ input.CodeInput(c, code, input.CodeInputOptions{
     Label: %q, Min: %q, Max: %q, Step: %q, Disabled: %t,
 })`, label, lo, hi, step, d.Disabled)
 	case "label-help":
+		language := exampleLocale(lang)
 		errorText := ""
 		if d.Invalid {
-			errorText = "请核对项目名称。"
+			errorText = galleryText(language, "renderInputExample01")
 		}
 		return prefix + fmt.Sprintf(`input.SettingRow(c, input.FieldOptions{
-    Label: "项目名称", Help: "使用便于辨认的名称。", Error: %q, Stacked: true,
+    Label: %q, Help: %q, Error: %q, Stacked: true,
 }, func() ui.Element {
     return input.Input(c, &value, %s)
-})`, errorText, options)
+})`, galleryText(language, "renderInputExample02"), galleryText(language, "renderInputExample03"), errorText, nestedOptions)
 	case "tooltip":
 		return prefix + `input.Input(c, &value, ` + options + `).Tooltip("编号可以包含数字和字母。")`
 	case "password", "password-disabled":

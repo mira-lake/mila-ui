@@ -12,8 +12,8 @@ import (
 
 func TestInputFamilyRoutesVisibleControlsAndMatchingUsage(t *testing.T) {
 	cases := []struct{ id, label string }{
-		{"input-text", "项目名称"}, {"input-icon", "按名称搜索"}, {"input-prefix", "金额（美元）"}, {"input-affixes", "金额（人民币）"},
-		{"input-placeholder", "新的 API Key"}, {"input-label-help", "项目名称"}, {"input-tooltip", "补充提示示例"}, {"input-password", "本地密码"},
+		{"input-text", "项目名称"}, {"input-icon", "按名称搜索"}, {"input-prefix", "金额（美元）"}, {"input-affixes", "每月预算（人民币）"},
+		{"input-placeholder", "项目名称"}, {"input-label-help", "项目名称"}, {"input-tooltip", "补充提示示例"}, {"input-password", "本地密码"},
 		{"input-appearance", "输入示例"}, {"input-segments", "区号"}, {"input-action", "提交内容"}, {"input-select", "详细地址"}, {"input-loading", "搜索内容"},
 		{"input-code", "数字验证码第1位"}, {"input-number", "Increase"},
 		{"textarea-fixed", "多行正文"}, {"textarea-auto", "多行正文"},
@@ -99,6 +99,30 @@ func TestInputDocumentSettingsAndCardDraftsStayIndependent(t *testing.T) {
 	tt.Frame()
 	if d.Value != "123" || !d.ReadOnly {
 		t.Fatal("returning lost the original field state")
+	}
+}
+
+func TestPlaceholderAndFieldHelpKeepEnglishUsageAndEditingAligned(t *testing.T) {
+	for _, id := range []string{"placeholder", "label-help"} {
+		d := &inputExample{}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(320).Children(func() { renderInputExample(c, id, d) })
+		}, 390, 240)
+		mustClick(t, tt, "项目名称")
+		tt.Type("Readable name")
+		tt.SetLocale("en")
+		info, ok := tt.AccessByRole(ui.RoleTextField, "Project name")
+		if !ok || info.Password || !tt.Focused("Project name") || d.Value != "Readable name" {
+			t.Fatal("translated example masked, replaced or lost its native draft")
+		}
+		if id == "label-help" {
+			d.Invalid = true
+			tt.Frame()
+			code := inputCode(id, d, "en")
+			if !tt.HasText("Check the project name.") || !strings.Contains(code, `Help: "Use a name you can recognize."`) || !strings.Contains(code, `Error: "Check the project name."`) {
+				t.Fatal("English field help/error and copyable usage disagree")
+			}
+		}
 	}
 }
 

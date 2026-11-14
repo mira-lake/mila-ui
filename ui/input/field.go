@@ -30,13 +30,13 @@ func SettingRow(c *ui.Context, o FieldOptions, build func() ui.Element) ui.Eleme
 		if !stack {
 			caption.Width(220).Shrink(0).Padding(8, 0)
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceInline).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			control := build().LabelledBy(caption)
-			if o.Help != "" {
-				control.DescribedBy(ui.Text(c, o.Help).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(c.Theme().TextMuted))
-			}
 			if o.Error != "" {
 				control.BorderColor(c.Theme().Danger).Invalid(true).ErrorMessage(ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(c.Theme().Danger))
+			}
+			if o.Help != "" {
+				control.DescribedBy(ui.Text(c, o.Help).FontSize(theme.FontCaption).LineHeight(1.55).TextColor(c.Theme().TextMuted))
 			}
 		})
 	})
