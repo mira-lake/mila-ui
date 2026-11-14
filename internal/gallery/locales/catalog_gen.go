@@ -6712,6 +6712,54 @@ func (msgs Messages) CatalogSliderStepPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_slider_step_purpose", nil)
 }
 
+// CatalogSparklineBarName returns a localized message.
+func CatalogSparklineBarName() string { return In(i18n.Locale()).CatalogSparklineBarName() }
+
+// CatalogSparklineBarName returns a localized message.
+func (msgs Messages) CatalogSparklineBarName() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_bar_name", nil)
+}
+
+// CatalogSparklineBarPurpose returns a localized message.
+func CatalogSparklineBarPurpose() string { return In(i18n.Locale()).CatalogSparklineBarPurpose() }
+
+// CatalogSparklineBarPurpose returns a localized message.
+func (msgs Messages) CatalogSparklineBarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_bar_purpose", nil)
+}
+
+// CatalogSparklineInlineName returns a localized message.
+func CatalogSparklineInlineName() string { return In(i18n.Locale()).CatalogSparklineInlineName() }
+
+// CatalogSparklineInlineName returns a localized message.
+func (msgs Messages) CatalogSparklineInlineName() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_inline_name", nil)
+}
+
+// CatalogSparklineInlinePurpose returns a localized message.
+func CatalogSparklineInlinePurpose() string { return In(i18n.Locale()).CatalogSparklineInlinePurpose() }
+
+// CatalogSparklineInlinePurpose returns a localized message.
+func (msgs Messages) CatalogSparklineInlinePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_inline_purpose", nil)
+}
+
+// CatalogSparklineMetricName returns a localized message.
+func CatalogSparklineMetricName() string { return In(i18n.Locale()).CatalogSparklineMetricName() }
+
+// CatalogSparklineMetricName returns a localized message.
+func (msgs Messages) CatalogSparklineMetricName() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_metric_name", nil)
+}
+
+// CatalogSparklineMetricPurpose returns a localized message.
+func CatalogSparklineMetricPurpose() string { return In(i18n.Locale()).CatalogSparklineMetricPurpose() }
+
+// CatalogSparklineMetricPurpose returns a localized message.
+func (msgs Messages) CatalogSparklineMetricPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_metric_purpose", nil)
+}
+
 // CatalogSpeechBubbleLongName returns a localized message.
 func CatalogSpeechBubbleLongName() string { return In(i18n.Locale()).CatalogSpeechBubbleLongName() }
 

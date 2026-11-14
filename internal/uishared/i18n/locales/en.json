@@ -507,6 +507,7 @@
   "skeletonLoading": "Loading content",
   "sliderNumberInvalid": "Enter a valid value from {min} to {max}.",
   "sliderNumberStepInvalid": "Enter a valid value from {min} to {max}, in steps of {step}.",
+  "sparklineEmpty": "No samples",
   "spoilerHide": "Hide {label}",
   "spoilerLabel": "Hidden text",
   "spoilerShow": "Show {label}",

@@ -867,6 +867,24 @@
   "@catalog_slider_step_purpose": {
     "description": "Horizontal slider gallery form, interaction or host label; no service integration."
   },
+  "@catalog_sparkline_bar_name": {
+    "description": "Compact sparkline gallery form name; no service integration."
+  },
+  "@catalog_sparkline_bar_purpose": {
+    "description": "Compact sparkline gallery form purpose; no service integration."
+  },
+  "@catalog_sparkline_inline_name": {
+    "description": "Compact sparkline gallery form name; no service integration."
+  },
+  "@catalog_sparkline_inline_purpose": {
+    "description": "Compact sparkline gallery form purpose; no service integration."
+  },
+  "@catalog_sparkline_metric_name": {
+    "description": "Compact sparkline gallery form name; no service integration."
+  },
+  "@catalog_sparkline_metric_purpose": {
+    "description": "Compact sparkline gallery form purpose; no service integration."
+  },
   "@catalog_status_indicator_name": {
     "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
   },
@@ -3863,6 +3881,12 @@
   "catalog_slider_range_purpose": "双滑块共同限定消耗筛选范围。",
   "catalog_slider_step_name": "步进刻度滑块",
   "catalog_slider_step_purpose": "每次调整 10，只停在固定刻度值。",
+  "catalog_sparkline_bar_name": "迷你柱状趋势",
+  "catalog_sparkline_bar_purpose": "表达带真实零基线的日用量、次数桶或正负差值分布。",
+  "catalog_sparkline_inline_name": "行内紧凑趋势",
+  "catalog_sparkline_inline_purpose": "嵌入高密度表格行与窄侧栏，静默展示或按需逐点回看，不产生悬浮遮挡。",
+  "catalog_sparkline_metric_name": "指标迷你趋势",
+  "catalog_sparkline_metric_purpose": "将核心指标读数、涨跌幅度与近期走势并排呈现，悬停或方向键可回看样本。",
   "catalog_speech_bubble_long_name": "长发言气泡",
   "catalog_speech_bubble_long_purpose": "长段落、空行和路径完整保留，随可用宽度换行。",
   "catalog_speech_bubble_placement_name": "气泡位置",

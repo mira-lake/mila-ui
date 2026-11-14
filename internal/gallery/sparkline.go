@@ -35,15 +35,16 @@ type sparklineDemo struct {
 	Tertiary  uichart.SparklineState
 	Rows      [5]uichart.SparklineState
 
-	RangeIdx                      int
-	Step                          int
-	DataState                     int
-	Area, IncludeZero, Missing    bool
-	StaticRows, Reduced, Disabled bool
-	InspectedID, ActivatedID      string
-	initialized                   bool
-	fixtureKey                    sparklineFixtureKey
-	code                          exampleCodeCache[sparklineCodeKey]
+	RangeIdx                           int
+	Step                               int
+	DataState                          int
+	Area, IncludeZero, Missing         bool
+	StaticRows, Reduced, Disabled      bool
+	InspectedID, ActivatedID           string
+	InspectedSummary, ActivatedSummary string
+	initialized                        bool
+	fixtureKey                         sparklineFixtureKey
+	code                               exampleCodeCache[sparklineCodeKey]
 }
 
 type sparklineFamily struct {
@@ -63,7 +64,7 @@ func newSparklineFamily() sparklineFamily {
 	return f
 }
 
-func sparklineSeriesPoints(values []float64, prefix string, labels []string) uichart.SparklineSnapshot {
+func sparklineSeriesPoints(values []float64, prefix string, seqStart int, labels []string) uichart.SparklineSnapshot {
 	pts := make([]uichart.SparklinePoint, len(values))
 	for i, v := range values {
 		lbl := fmt.Sprintf("T-%02d", len(values)-1-i)
@@ -71,12 +72,44 @@ func sparklineSeriesPoints(values []float64, prefix string, labels []string) uic
 			lbl = labels[i]
 		}
 		pts[i] = uichart.SparklinePoint{
-			ID:    fmt.Sprintf("%s-%d", prefix, i),
+			ID:    fmt.Sprintf("%s-s%d", prefix, seqStart+i),
 			Label: lbl,
 			Value: v,
 		}
 	}
 	return uichart.SparklineSnapshot{Points: pts}
+}
+
+func sparklineSampleReading(c *ui.Context, metric string, snap *uichart.SparklineState, id, unit string, format func(float64) string, points []uichart.SparklinePoint) string {
+	for _, p := range points {
+		if p.ID != id {
+			continue
+		}
+		val := galleryText(c.Locale(), "sparklineMissingWord")
+		if val == "sparklineMissingWord" {
+			val = "—"
+		}
+		if !math.IsNaN(p.Value) {
+			v := format(p.Value)
+			if unit == "%" || strings.HasPrefix(unit, "/") {
+				val = v + unit
+			} else if unit != "" {
+				val = v + " " + unit
+			} else {
+				val = v
+			}
+		} else if strings.HasPrefix(c.Locale(), "en") {
+			val = "Missing"
+		} else {
+			val = "缺测"
+		}
+		_ = snap
+		if p.Label != "" {
+			return fmt.Sprintf("%s · %s · %s", metric, p.Label, val)
+		}
+		return fmt.Sprintf("%s · %s", metric, val)
+	}
+	return metric
 }
 
 func sparklinePrimaryFixture(rangeIdx, step, dataState int, missing bool) (uichart.SparklineSnapshot, string) {
@@ -144,97 +177,143 @@ func sparklinePrimaryFixture(rangeIdx, step, dataState int, missing bool) (uicha
 	return uichart.SparklineSnapshot{Points: pts}, change
 }
 
+func sparklineMetricFixtures(rangeIdx, step, dataState int, missing bool) (primary, secondary, tertiary uichart.SparklineSnapshot, pChange, sChange, tChange string) {
+	primary, pChange = sparklinePrimaryFixture(rangeIdx, step, dataState, missing)
+	switch dataState {
+	case 1:
+		secondary = uichart.SparklineSnapshot{Points: []uichart.SparklinePoint{{ID: "lat-only", Label: "14:00", Value: 312}}}
+		tertiary = uichart.SparklineSnapshot{Points: []uichart.SparklinePoint{{ID: "cache-only", Label: "14:00", Value: 88}}}
+		return primary, secondary, tertiary, pChange, "0%", "0%"
+	case 2:
+		latConst := make([]uichart.SparklinePoint, 12)
+		cacheConst := make([]uichart.SparklinePoint, 12)
+		for i := range 12 {
+			lbl := fmt.Sprintf("14:%02d", i*5)
+			latConst[i] = uichart.SparklinePoint{ID: fmt.Sprintf("lat-const-%d", i), Label: lbl, Value: 320}
+			cacheConst[i] = uichart.SparklinePoint{ID: fmt.Sprintf("cache-const-%d", i), Label: lbl, Value: 84}
+		}
+		return primary, uichart.SparklineSnapshot{Points: latConst}, uichart.SparklineSnapshot{Points: cacheConst}, pChange, "0.0%", "0.0%"
+	case 3:
+		return uichart.SparklineSnapshot{}, uichart.SparklineSnapshot{}, uichart.SparklineSnapshot{}, "", "", ""
+	}
+
+	latBase := []float64{385, 372, 360, 390, 348, 340, 352, 334, 326, 318, 329, 312}
+	cacheBase := []float64{72, 72, 76, 76, 80, 80, 78, 84, 84, 86, 86, 88}
+	n := len(latBase)
+	latVals := make([]float64, n)
+	cacheVals := make([]float64, n)
+	latLabels := make([]string, n)
+	for i := range n {
+		seq := i + step
+		lv := latBase[seq%n]
+		cv := cacheBase[seq%n]
+		if seq >= n {
+			lv = math.Max(220, math.Round(lv-float64((seq%5)*4)))
+			cv = math.Min(98, cv+float64((seq%3)*2))
+		}
+		if missing && i == 4 {
+			lv = math.NaN()
+			cv = math.NaN()
+		}
+		latVals[i] = lv
+		cacheVals[i] = cv
+		latLabels[i] = fmt.Sprintf("14:%02d", (seq*5)%60)
+	}
+	secondary = sparklineSeriesPoints(latVals, "lat", step, latLabels)
+	tertiary = sparklineSeriesPoints(cacheVals, "cache", step, latLabels)
+	return primary, secondary, tertiary, pChange, "-14%", "+6%"
+}
+
+func sparklineBarFixtures(step, dataState int, missing bool) (dailySnap, deltaSnap uichart.SparklineSnapshot, dChange, lChange string) {
+	switch dataState {
+	case 1:
+		return uichart.SparklineSnapshot{Points: []uichart.SparklinePoint{{ID: "b0", Label: "11/14", Value: 148}}},
+			uichart.SparklineSnapshot{Points: []uichart.SparklinePoint{{ID: "d0", Label: "11/14", Value: -21}}},
+			"0%", "vs 320 ms"
+	case 3:
+		return uichart.SparklineSnapshot{}, uichart.SparklineSnapshot{}, "", ""
+	}
+	dailyBase := []float64{112, 138, 126, 164, 152, 88, 0, 134, 149, 172, 161, 142, 96, 148}
+	deltaBase := []float64{-18, -12, 8, 24, -6, -22, 0, 34, 19, -15, -28, 14, -9, -21}
+	n := len(dailyBase)
+	daily := make([]float64, n)
+	deltas := make([]float64, n)
+	labels := make([]string, n)
+	for i := range n {
+		seq := i + step
+		dv := dailyBase[seq%n]
+		lv := deltaBase[seq%n]
+		if seq >= n && dv > 0 {
+			dv += float64(((seq * 7) % 19) - 8)
+		}
+		if missing && i == 9 {
+			dv = math.NaN()
+			lv = math.NaN()
+		}
+		daily[i] = dv
+		deltas[i] = lv
+		labels[i] = fmt.Sprintf("11/%02d", (seq%28)+1)
+	}
+	return sparklineSeriesPoints(daily, "day", step, labels),
+		sparklineSeriesPoints(deltas, "delta", step, labels),
+		"+8.5%", "vs 320 ms"
+}
+
 func (d *sparklineDemo) prepare(index int) {
 	key := sparklineFixtureKey{index, d.RangeIdx, d.Step, d.DataState, d.Missing}
 	if d.initialized && d.fixtureKey == key {
 		return
 	}
 	d.fixtureKey, d.initialized = key, true
+	if d.DataState == 3 {
+		d.InspectedID, d.InspectedSummary = "", ""
+	}
 
 	switch index {
 	case 0:
-		primary, _ := sparklinePrimaryFixture(d.RangeIdx, d.Step, d.DataState, d.Missing)
+		primary, secondary, tertiary, _, _, _ := sparklineMetricFixtures(d.RangeIdx, d.Step, d.DataState, d.Missing)
 		_ = d.Primary.Replace(primary)
-
-		latVals := []float64{385, 372, 360, 390, 348, 340, 352, 334, 326, 318, 329, 312}
-		cacheVals := []float64{72, 72, 76, 76, 80, 80, 78, 84, 84, 86, 86, 88}
-		latLabels := make([]string, len(latVals))
-		for i := range latVals {
-			seq := i + d.Step
-			latLabels[i] = fmt.Sprintf("14:%02d", (seq*5)%60)
-			if d.Step > 0 {
-				latVals[i] = math.Max(220, math.Round(latVals[i]-float64((seq%5)*4)))
-			}
-			if d.Missing && i == 4 {
-				latVals[i] = math.NaN()
-				cacheVals[i] = math.NaN()
-			}
-		}
-		if d.DataState == 3 {
-			_ = d.Secondary.Replace(uichart.SparklineSnapshot{})
-			_ = d.Tertiary.Replace(uichart.SparklineSnapshot{})
-		} else {
-			_ = d.Secondary.Replace(sparklineSeriesPoints(latVals, fmt.Sprintf("lat-%d", d.Step), latLabels))
-			_ = d.Tertiary.Replace(sparklineSeriesPoints(cacheVals, fmt.Sprintf("cache-%d", d.Step), latLabels))
-		}
+		_ = d.Secondary.Replace(secondary)
+		_ = d.Tertiary.Replace(tertiary)
 
 	case 1:
-		r0 := []float64{48, 51, 49, 54, 57, 55, 60, 62, 59, 64}
-		r1 := []float64{360, 345, 352, 330, 318, 325, 309, 298, 304, 292}
+		r0Base := []float64{48, 51, 49, 54, 57, 55, 60, 62, 59, 64}
+		r1Base := []float64{360, 345, 352, 330, 318, 325, 309, 298, 304, 292}
 		r2 := []float64{18, 19, 17, math.NaN(), math.NaN(), 21, 19, 18, 16, 17}
 		r3 := []float64{88, 88, 88, 88, 88, 88, 88, 88, 88, 88}
 		r4 := []float64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
-		if d.Step > 0 {
-			for i := range r0 {
-				r0[i] += float64((i + d.Step) % 4)
-				r1[i] -= float64((i + d.Step) % 6)
+		n := len(r0Base)
+		r0 := make([]float64, n)
+		r1 := make([]float64, n)
+		for i := range n {
+			seq := i + d.Step
+			r0[i] = r0Base[seq%n]
+			r1[i] = r1Base[seq%n]
+			if seq >= n {
+				r0[i] += float64(seq % 5)
+				r1[i] -= float64(seq % 7)
 			}
 		}
 		rows := [][]float64{r0, r1, r2, r3, r4}
 		for rIdx, vals := range rows {
 			labels := make([]string, len(vals))
-			for i := range vals {
-				labels[i] = fmt.Sprintf("14:%02d", i*5)
+			seqStart := d.Step
+			if rIdx >= 2 {
+				seqStart = 0
 			}
-			_ = d.Rows[rIdx].Replace(sparklineSeriesPoints(vals, fmt.Sprintf("row%d-s%d", rIdx, d.Step), labels))
+			for i := range vals {
+				minute := ((seqStart + i) * 5) % 60
+				hour := 14 + ((seqStart+i)*5)/60
+				labels[i] = fmt.Sprintf("%02d:%02d", hour%24, minute)
+			}
+			_ = d.Rows[rIdx].Replace(sparklineSeriesPoints(vals, fmt.Sprintf("row%d", rIdx), seqStart, labels))
 		}
 
 	case 2:
-		daily := []float64{112, 138, 126, 164, 152, 88, 0, 134, 149, 172, 161, 142, 96, 148}
-		deltas := []float64{-18, -12, 8, 24, -6, -22, 0, 34, 19, -15, -28, 14, -9, -21}
-		labels := make([]string, len(daily))
-		for i := range daily {
-			seq := i + d.Step
-			labels[i] = fmt.Sprintf("11/%02d", i+1)
-			if d.Step > 0 && daily[i] > 0 {
-				daily[i] += float64(((seq * 7) % 19) - 8)
-			}
-			if d.Missing && i == 9 {
-				daily[i] = math.NaN()
-				deltas[i] = math.NaN()
-			}
-		}
-		if d.DataState == 3 {
-			_ = d.Primary.Replace(uichart.SparklineSnapshot{})
-			_ = d.Secondary.Replace(uichart.SparklineSnapshot{})
-		} else if d.DataState == 1 {
-			_ = d.Primary.Replace(uichart.SparklineSnapshot{Points: []uichart.SparklinePoint{{ID: "b0", Label: "11/14", Value: 148}}})
-			_ = d.Secondary.Replace(uichart.SparklineSnapshot{Points: []uichart.SparklinePoint{{ID: "d0", Label: "11/14", Value: -21}}})
-		} else {
-			_ = d.Primary.Replace(sparklineSeriesPoints(daily, fmt.Sprintf("day-%d", d.Step), labels))
-			_ = d.Secondary.Replace(sparklineSeriesPoints(deltas, fmt.Sprintf("delta-%d", d.Step), labels))
-		}
+		daily, deltas, _, _ := sparklineBarFixtures(d.Step, d.DataState, d.Missing)
+		_ = d.Primary.Replace(daily)
+		_ = d.Secondary.Replace(deltas)
 	}
-}
-
-func sparklineCard(c *ui.Context, minW, maxW float32, build func()) ui.Element {
-	t := c.Theme()
-	col := ui.Column(c).MinWidth(minW).Grow(1).Padding(14, 16).Gap(10).Radius(10).
-		Background(t.Surface).Border(1, t.Border.Alpha(0.55))
-	if maxW > 0 {
-		col.MaxWidth(maxW)
-	}
-	return col.Children(build)
 }
 
 func renderSparklinePreview(c *ui.Context, index int, d *sparklineDemo) {
@@ -244,8 +323,8 @@ func renderSparklinePreview(c *ui.Context, index int, d *sparklineDemo) {
 
 	switch index {
 	case 0:
-		_, change := sparklinePrimaryFixture(d.RangeIdx, d.Step, d.DataState, d.Missing)
-		ui.Column(c).FillWidth().MaxWidth(260).Padding(10, 12).Radius(8).Background(t.Background).Border(1, t.Border.Alpha(0.5)).Children(func() {
+		_, _, _, change, _, _ := sparklineMetricFixtures(d.RangeIdx, d.Step, d.DataState, d.Missing)
+		ui.Column(c).FillWidth().MaxWidth(256).Padding(4, 2).Children(func() {
 			c.Key("preview-metric")
 			uichart.Sparkline(c, &d.Primary, uichart.SparklineOptions{
 				Label:        sparklineCopy(lang, "MetricSpeed"),
@@ -263,19 +342,23 @@ func renderSparklinePreview(c *ui.Context, index int, d *sparklineDemo) {
 	case 1:
 		units := []string{"tok/s", "ms", "ms"}
 		tones := []uichart.SparklineTone{uichart.SparklineSuccess, uichart.SparklineWarning, uichart.SparklineAccent}
-		ui.Column(c).FillWidth().MaxWidth(270).Padding(8, 10).Gap(6).Radius(8).Background(t.Background).Border(1, t.Border.Alpha(0.5)).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(268).Padding(2, 0).Gap(8).Children(func() {
 			for i := range 3 {
 				c.Key(fmt.Sprintf("preview-row-%d", i))
-				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
+				row := ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8)
+				if i < 2 {
+					row.Padding(0, 0, 6).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28))
+				}
+				row.Children(func() {
 					ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%d", i))).FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0).Grow(1)
 					uichart.Sparkline(c, &d.Rows[i], uichart.SparklineOptions{
 						Inline:       true,
 						Static:       true,
 						ShowValue:    true,
 						Area:         true,
-						Width:        72,
+						Width:        68,
 						Height:       20,
-						ReadoutWidth: 56,
+						ReadoutWidth: 54,
 						Tone:         tones[i],
 						Unit:         units[i],
 						ReduceMotion: true,
@@ -286,7 +369,7 @@ func renderSparklinePreview(c *ui.Context, index int, d *sparklineDemo) {
 		})
 
 	case 2:
-		ui.Column(c).FillWidth().MaxWidth(260).Padding(10, 12).Radius(8).Background(t.Background).Border(1, t.Border.Alpha(0.5)).Children(func() {
+		ui.Column(c).FillWidth().MaxWidth(256).Padding(4, 2).Children(func() {
 			c.Key("preview-bar")
 			uichart.Sparkline(c, &d.Primary, uichart.SparklineOptions{
 				Label:        sparklineCopy(lang, "BarDaily"),
@@ -303,16 +386,35 @@ func renderSparklinePreview(c *ui.Context, index int, d *sparklineDemo) {
 	}
 }
 
-func renderSparkline(c *ui.Context, index int, d *sparklineDemo) {
+func renderSparkline(c *ui.Context, index int, d *sparklineDemo, contentWidth float32) {
 	d.prepare(index)
 	lang := c.Locale()
 	t := c.Theme()
 	help := sparklineCopy(lang, "InspectHelp")
+	narrow := contentWidth > 0 && contentWidth < 540
+	intFmt := func(v float64) string { return fmt.Sprintf("%.0f", v) }
 
 	switch index {
 	case 0:
-		_, change := sparklinePrimaryFixture(d.RangeIdx, d.Step, d.DataState, d.Missing)
-		ui.Column(c).FillWidth().MaxWidth(860).MinWidth(0).Gap(14).Children(func() {
+		pSnap, sSnap, tSnap, pChange, sChange, tChange := sparklineMetricFixtures(d.RangeIdx, d.Step, d.DataState, d.Missing)
+		recordInspect := func(label, unit string, pts []uichart.SparklinePoint) func(string) {
+			return func(id string) {
+				d.InspectedID = id
+				if id == "" {
+					d.InspectedSummary = ""
+				} else {
+					d.InspectedSummary = sparklineSampleReading(c, label, nil, id, unit, intFmt, pts)
+				}
+			}
+		}
+		recordActivate := func(label, unit string, pts []uichart.SparklinePoint) func(string) {
+			return func(id string) {
+				d.ActivatedID = id
+				d.ActivatedSummary = sparklineSampleReading(c, label, nil, id, unit, intFmt, pts)
+			}
+		}
+
+		ui.Column(c).FillWidth().MaxWidth(880).MinWidth(0).Gap(18).Children(func() {
 			ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 				for rIdx, rKey := range []string{"Range1H", "Range24H", "Range7D"} {
 					c.Key(fmt.Sprintf("range-%d", rIdx))
@@ -327,76 +429,79 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo) {
 				}
 			})
 
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(14).Children(func() {
-				c.Key("card-speed")
-				sparklineCard(c, 240, 380, func() {
-					c.Key("metric-speed")
-					uichart.Sparkline(c, &d.Primary, uichart.SparklineOptions{
-						Label:        sparklineCopy(lang, "MetricSpeed"),
-						Description:  help,
-						Change:       change,
-						Unit:         "tok/s",
-						Height:       52,
-						Area:         d.Area,
-						IncludeZero:  d.IncludeZero,
-						Tone:         uichart.SparklineSuccess,
-						Disabled:     d.Disabled,
-						ReduceMotion: d.Reduced,
-						FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-						OnInspect:    func(id string) { d.InspectedID = id },
-						OnActivate:   func(id string) { d.ActivatedID = id },
-					})
-				})
+			speedLabel := sparklineCopy(lang, "MetricSpeed")
+			latLabel := sparklineCopy(lang, "MetricLatency")
+			cacheLabel := sparklineCopy(lang, "MetricCache")
 
-				c.Key("card-latency")
-				sparklineCard(c, 240, 380, func() {
-					c.Key("metric-latency")
-					uichart.Sparkline(c, &d.Secondary, uichart.SparklineOptions{
-						Label:        sparklineCopy(lang, "MetricLatency"),
-						Description:  help,
-						Change:       "-14%",
-						Unit:         "ms",
-						Height:       52,
-						Area:         d.Area,
-						IncludeZero:  d.IncludeZero,
-						Tone:         uichart.SparklineWarning,
-						Disabled:     d.Disabled,
-						ReduceMotion: d.Reduced,
-						FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-						OnInspect:    func(id string) { d.InspectedID = id },
-						OnActivate:   func(id string) { d.ActivatedID = id },
-					})
+			buildSpeed := func() {
+				c.Key("metric-speed")
+				uichart.Sparkline(c, &d.Primary, uichart.SparklineOptions{
+					Label:        speedLabel,
+					Description:  help,
+					Change:       pChange,
+					Unit:         "tok/s",
+					Height:       54,
+					Area:         d.Area,
+					IncludeZero:  d.IncludeZero,
+					Tone:         uichart.SparklineSuccess,
+					Disabled:     d.Disabled,
+					ReduceMotion: d.Reduced,
+					FormatValue:  intFmt,
+					OnInspect:    recordInspect(speedLabel, "tok/s", pSnap.Points),
+					OnActivate:   recordActivate(speedLabel, "tok/s", pSnap.Points),
 				})
-
-				c.Key("card-cache")
-				sparklineCard(c, 220, 380, func() {
-					c.Key("metric-cache")
-					uichart.Sparkline(c, &d.Tertiary, uichart.SparklineOptions{
-						Label:        sparklineCopy(lang, "MetricCache"),
-						Description:  help,
-						Change:       "+6%",
-						Unit:         "%",
-						Height:       52,
-						Curve:        uichart.SparklineStep,
-						Area:         d.Area,
-						Range:        &uichart.LineChartRange{Min: 0, Max: 100},
-						Tone:         uichart.SparklineAccent,
-						Disabled:     d.Disabled,
-						ReduceMotion: d.Reduced,
-						FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-						OnInspect:    func(id string) { d.InspectedID = id },
-						OnActivate:   func(id string) { d.ActivatedID = id },
-					})
-				})
-			})
-
-			receipt := sparklineCopy(lang, "ReceiptIdle")
-			if d.InspectedID != "" {
-				receipt = sparklineCopy(lang, "InspectingPrefix") + d.InspectedID
-			} else if d.ActivatedID != "" {
-				receipt = sparklineCopy(lang, "ActivatedPrefix") + d.ActivatedID
 			}
-			ui.Text(c, receipt).FontSize(theme.FontCaption).TextColor(t.TextMuted).FontFeatures("tnum")
+			buildLatency := func() {
+				c.Key("metric-latency")
+				uichart.Sparkline(c, &d.Secondary, uichart.SparklineOptions{
+					Label:        latLabel,
+					Description:  help,
+					Change:       sChange,
+					Unit:         "ms",
+					Height:       54,
+					Area:         d.Area,
+					IncludeZero:  d.IncludeZero,
+					Tone:         uichart.SparklineWarning,
+					Disabled:     d.Disabled,
+					ReduceMotion: d.Reduced,
+					FormatValue:  intFmt,
+					OnInspect:    recordInspect(latLabel, "ms", sSnap.Points),
+					OnActivate:   recordActivate(latLabel, "ms", sSnap.Points),
+				})
+			}
+			buildCache := func() {
+				c.Key("metric-cache")
+				uichart.Sparkline(c, &d.Tertiary, uichart.SparklineOptions{
+					Label:        cacheLabel,
+					Description:  help,
+					Change:       tChange,
+					Unit:         "%",
+					Height:       54,
+					Curve:        uichart.SparklineStep,
+					Area:         d.Area,
+					Range:        &uichart.LineChartRange{Min: 0, Max: 100},
+					Tone:         uichart.SparklineAccent,
+					Disabled:     d.Disabled,
+					ReduceMotion: d.Reduced,
+					FormatValue:  intFmt,
+					OnInspect:    recordInspect(cacheLabel, "%", tSnap.Points),
+					OnActivate:   recordActivate(cacheLabel, "%", tSnap.Points),
+				})
+			}
+
+			if narrow {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+					ui.Column(c).Key("card-speed").FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildSpeed)
+					ui.Column(c).Key("card-latency").FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildLatency)
+					ui.Column(c).Key("card-cache").FillWidth().MinWidth(0).Children(buildCache)
+				})
+			} else {
+				ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(24).Children(func() {
+					ui.Column(c).Key("card-speed").MinWidth(210).Grow(1).Padding(2, 20, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildSpeed)
+					ui.Column(c).Key("card-latency").MinWidth(210).Grow(1).Padding(2, 20, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildLatency)
+					ui.Column(c).Key("card-cache").MinWidth(196).Grow(1).Padding(2, 0).Children(buildCache)
+				})
+			}
 		})
 
 	case 1:
@@ -408,100 +513,158 @@ func renderSparkline(c *ui.Context, index int, d *sparklineDemo) {
 			uichart.SparklineNeutral,
 			uichart.SparklineSuccess,
 		}
-		ui.Column(c).FillWidth().MaxWidth(620).MinWidth(0).Radius(10).Background(t.Surface).Border(1, t.Border.Alpha(0.55)).Children(func() {
-			ui.Row(c).FillWidth().Padding(10, 16).Justify(ui.SpaceBetween).AlignItems(ui.Center).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.45)).Children(func() {
-				ui.Text(c, sparklineCopy(lang, "TableHeaderItem")).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
-				ui.Text(c, sparklineCopy(lang, "TableHeaderTrend")).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
-			})
-			for i := range 5 {
-				c.Key(fmt.Sprintf("inline-row-%d", i))
-				row := ui.Row(c).FillWidth().MinWidth(0).Padding(10, 16).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12)
-				if i < 4 {
-					row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.32))
+		ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).FillWidth().MaxWidth(680).MinWidth(0).Radius(10).Background(t.Surface).Border(1, t.Border.Alpha(0.45)).Children(func() {
+				if !narrow {
+					ui.Row(c).FillWidth().Padding(10, 16).Justify(ui.SpaceBetween).AlignItems(ui.Center).
+						BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.40)).Children(func() {
+						ui.Text(c, sparklineCopy(lang, "TableHeaderItem")).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+						ui.Text(c, sparklineCopy(lang, "TableHeaderTrend")).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted)
+					})
 				}
-				row.Children(func() {
-					ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-						ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%d", i))).FontSize(theme.FontBody).FontWeight(500).SingleLine()
-						ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%dSub", i))).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-					})
-					c.Key(fmt.Sprintf("inline-spark-%d", i))
-					uichart.Sparkline(c, &d.Rows[i], uichart.SparklineOptions{
-						Label:        sparklineCopy(lang, fmt.Sprintf("Row%d", i)),
-						Description:  help,
-						Inline:       true,
-						ShowValue:    true,
-						Area:         d.Area,
-						IncludeZero:  i == 4 || d.IncludeZero,
-						Static:       d.StaticRows,
-						Disabled:     d.Disabled,
-						ReduceMotion: d.Reduced,
-						Width:        96,
-						Height:       24,
-						ReadoutWidth: 104,
-						Tone:         tones[i],
-						Unit:         units[i],
-						FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-					})
-				})
-			}
+				for i := range 5 {
+					c.Key(fmt.Sprintf("inline-row-%d", i))
+					if narrow {
+						avail := max(float32(220), contentWidth-76)
+						sparkW := max(float32(116), avail-112)
+						col := ui.Column(c).FillWidth().MinWidth(0).Padding(10, 14).Gap(6)
+						if i < 4 {
+							col.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.30))
+						}
+						col.Children(func() {
+							ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%d", i))).FontSize(theme.FontBody).FontWeight(500).SingleLine()
+							c.Key(fmt.Sprintf("inline-spark-%d", i))
+							uichart.Sparkline(c, &d.Rows[i], uichart.SparklineOptions{
+								Label:        sparklineCopy(lang, fmt.Sprintf("Row%d", i)),
+								Description:  help,
+								Inline:       true,
+								ShowValue:    true,
+								Area:         d.Area,
+								IncludeZero:  i == 4 || d.IncludeZero,
+								Static:       d.StaticRows,
+								Disabled:     d.Disabled,
+								ReduceMotion: d.Reduced,
+								Width:        sparkW,
+								Height:       22,
+								ReadoutWidth: 100,
+								Tone:         tones[i],
+								Unit:         units[i],
+								FormatValue:  intFmt,
+							})
+						})
+					} else {
+						row := ui.Row(c).FillWidth().MinWidth(0).Padding(10, 16).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(14)
+						if i < 4 {
+							row.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.30))
+						}
+						row.Children(func() {
+							ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
+								ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%d", i))).FontSize(theme.FontBody).FontWeight(500).SingleLine()
+								ui.Text(c, sparklineCopy(lang, fmt.Sprintf("Row%dSub", i))).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+							})
+							c.Key(fmt.Sprintf("inline-spark-%d", i))
+							uichart.Sparkline(c, &d.Rows[i], uichart.SparklineOptions{
+								Label:        sparklineCopy(lang, fmt.Sprintf("Row%d", i)),
+								Description:  help,
+								Inline:       true,
+								ShowValue:    true,
+								Area:         d.Area,
+								IncludeZero:  i == 4 || d.IncludeZero,
+								Static:       d.StaticRows,
+								Disabled:     d.Disabled,
+								ReduceMotion: d.Reduced,
+								Width:        104,
+								Height:       24,
+								ReadoutWidth: 104,
+								Tone:         tones[i],
+								Unit:         units[i],
+								FormatValue:  intFmt,
+							})
+						})
+					}
+				}
+			})
 		})
 
 	case 2:
-		ui.Column(c).FillWidth().MaxWidth(820).MinWidth(0).Gap(14).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(16).Children(func() {
-				c.Key("bar-daily-card")
-				sparklineCard(c, 260, 400, func() {
-					c.Key("bar-daily")
-					uichart.Sparkline(c, &d.Primary, uichart.SparklineOptions{
-						Label:        sparklineCopy(lang, "BarDaily"),
-						Description:  help,
-						Change:       "+8.5%",
-						Unit:         "k tok",
-						Height:       54,
-						Kind:         uichart.SparklineBar,
-						Tone:         uichart.SparklineAccent,
-						Disabled:     d.Disabled,
-						ReduceMotion: d.Reduced,
-						FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-						OnInspect:    func(id string) { d.InspectedID = id },
-						OnActivate:   func(id string) { d.ActivatedID = id },
-					})
-				})
-
-				c.Key("bar-delta-card")
-				sparklineCard(c, 260, 400, func() {
-					c.Key("bar-delta")
-					uichart.Sparkline(c, &d.Secondary, uichart.SparklineOptions{
-						Label:         sparklineCopy(lang, "BarDelta"),
-						Description:   help,
-						Change:        "vs 320 ms",
-						Unit:          "ms",
-						Height:        54,
-						Kind:          uichart.SparklineBar,
-						Tone:          uichart.SparklineWarning,
-						NegativeColor: t.Success,
-						Disabled:      d.Disabled,
-						ReduceMotion:  d.Reduced,
-						FormatValue: func(v float64) string {
-							if v > 0 {
-								return fmt.Sprintf("+%.0f", v)
-							}
-							return fmt.Sprintf("%.0f", v)
-						},
-						OnInspect:  func(id string) { d.InspectedID = id },
-						OnActivate: func(id string) { d.ActivatedID = id },
-					})
-				})
-			})
-
-			receipt := sparklineCopy(lang, "ReceiptIdle")
-			if d.InspectedID != "" {
-				receipt = sparklineCopy(lang, "InspectingPrefix") + d.InspectedID
-			} else if d.ActivatedID != "" {
-				receipt = sparklineCopy(lang, "ActivatedPrefix") + d.ActivatedID
+		dailySnap, deltaSnap, dChange, lChange := sparklineBarFixtures(d.Step, d.DataState, d.Missing)
+		dailyLabel := sparklineCopy(lang, "BarDaily")
+		deltaLabel := sparklineCopy(lang, "BarDelta")
+		signedFmt := func(v float64) string {
+			if v > 0 {
+				return fmt.Sprintf("+%.0f", v)
 			}
-			ui.Text(c, receipt).FontSize(theme.FontCaption).TextColor(t.TextMuted).FontFeatures("tnum")
+			return fmt.Sprintf("%.0f", v)
+		}
+
+		buildDaily := func() {
+			c.Key("bar-daily")
+			uichart.Sparkline(c, &d.Primary, uichart.SparklineOptions{
+				Label:        dailyLabel,
+				Description:  help,
+				Change:       dChange,
+				Unit:         "k tok",
+				Height:       56,
+				Kind:         uichart.SparklineBar,
+				Tone:         uichart.SparklineAccent,
+				Disabled:     d.Disabled,
+				ReduceMotion: d.Reduced,
+				FormatValue:  intFmt,
+				OnInspect: func(id string) {
+					d.InspectedID = id
+					if id == "" {
+						d.InspectedSummary = ""
+					} else {
+						d.InspectedSummary = sparklineSampleReading(c, dailyLabel, nil, id, "k tok", intFmt, dailySnap.Points)
+					}
+				},
+				OnActivate: func(id string) {
+					d.ActivatedID = id
+					d.ActivatedSummary = sparklineSampleReading(c, dailyLabel, nil, id, "k tok", intFmt, dailySnap.Points)
+				},
+			})
+		}
+		buildDelta := func() {
+			c.Key("bar-delta")
+			uichart.Sparkline(c, &d.Secondary, uichart.SparklineOptions{
+				Label:         deltaLabel,
+				Description:   help,
+				Change:        lChange,
+				Unit:          "ms",
+				Height:        56,
+				Kind:          uichart.SparklineBar,
+				Tone:          uichart.SparklineWarning,
+				NegativeColor: t.Success,
+				Disabled:      d.Disabled,
+				ReduceMotion:  d.Reduced,
+				FormatValue:   signedFmt,
+				OnInspect: func(id string) {
+					d.InspectedID = id
+					if id == "" {
+						d.InspectedSummary = ""
+					} else {
+						d.InspectedSummary = sparklineSampleReading(c, deltaLabel, nil, id, "ms", signedFmt, deltaSnap.Points)
+					}
+				},
+				OnActivate: func(id string) {
+					d.ActivatedID = id
+					d.ActivatedSummary = sparklineSampleReading(c, deltaLabel, nil, id, "ms", signedFmt, deltaSnap.Points)
+				},
+			})
+		}
+
+		ui.Column(c).FillWidth().MaxWidth(860).MinWidth(0).Children(func() {
+			if narrow {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+					ui.Column(c).Key("bar-daily-card").FillWidth().MinWidth(0).Padding(0, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildDaily)
+					ui.Column(c).Key("bar-delta-card").FillWidth().MinWidth(0).Children(buildDelta)
+				})
+			} else {
+				ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(28).Children(func() {
+					ui.Column(c).Key("bar-daily-card").MinWidth(250).Grow(1).Padding(2, 24, 2, 0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.28)).Children(buildDaily)
+					ui.Column(c).Key("bar-delta-card").MinWidth(250).Grow(1).Padding(2, 0).Children(buildDelta)
+				})
+			}
 		})
 	}
 }
@@ -530,13 +693,13 @@ func (d *sparklineDemo) source(index int, language string) string {
 		case 0:
 			sample, _ = sparklinePrimaryFixture(d.RangeIdx, 0, d.DataState, d.Missing)
 		case 1:
-			sample = sparklineSeriesPoints([]float64{48, 51, 49, 54, 57, 60, 64}, "row0", []string{"14:00", "14:05", "14:10", "14:15", "14:20", "14:25", "14:30"})
+			sample = sparklineSeriesPoints([]float64{48, 51, 49, 54, 57, 60, 64}, "row0", 0, []string{"14:00", "14:05", "14:10", "14:15", "14:20", "14:25", "14:30"})
 		case 2:
 			vals := []float64{112, 138, 126, 164, 88, 0, 148}
 			if d.Missing {
 				vals[4] = math.NaN()
 			}
-			sample = sparklineSeriesPoints(vals, "day", []string{"11/08", "11/09", "11/10", "11/11", "11/12", "11/13", "11/14"})
+			sample = sparklineSeriesPoints(vals, "day", 0, []string{"11/08", "11/09", "11/10", "11/11", "11/12", "11/13", "11/14"})
 		}
 
 		limit := min(8, len(sample.Points))
@@ -555,17 +718,17 @@ func (d *sparklineDemo) source(index int, language string) string {
 
 		switch index {
 		case 0:
-			fmt.Fprintf(&b, "    Label: %q, Change: \"+11.4%%\", Unit: \"tok/s\", Height: 52,\n", sparklineCopy(language, "MetricSpeed"))
+			fmt.Fprintf(&b, "    Label: %q, Change: \"+11.4%%\", Unit: \"tok/s\", Height: 54,\n", sparklineCopy(language, "MetricSpeed"))
 			fmt.Fprintf(&b, "    Tone: chart.SparklineSuccess, Area: %t, IncludeZero: %t,\n", d.Area, d.IncludeZero)
 			fmt.Fprintf(&b, "    Disabled: %t, ReduceMotion: %t,\n", d.Disabled, d.Reduced)
 			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
 		case 1:
 			fmt.Fprintf(&b, "    Label: %q, Unit: \"tok/s\",\n", sparklineCopy(language, "Row0"))
-			fmt.Fprintf(&b, "    Inline: true, ShowValue: true, Width: 96, Height: 24, ReadoutWidth: 104,\n")
+			fmt.Fprintf(&b, "    Inline: true, ShowValue: true, Width: 104, Height: 24, ReadoutWidth: 104,\n")
 			fmt.Fprintf(&b, "    Static: %t, Area: %t, Disabled: %t, ReduceMotion: %t,\n", d.StaticRows, d.Area, d.Disabled, d.Reduced)
 			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
 		case 2:
-			fmt.Fprintf(&b, "    Label: %q, Change: \"+8.5%%\", Unit: \"k tok\", Height: 54,\n", sparklineCopy(language, "BarDaily"))
+			fmt.Fprintf(&b, "    Label: %q, Change: \"+8.5%%\", Unit: \"k tok\", Height: 56,\n", sparklineCopy(language, "BarDaily"))
 			fmt.Fprintf(&b, "    Kind: chart.SparklineBar, Tone: chart.SparklineAccent,\n")
 			fmt.Fprintf(&b, "    Disabled: %t, ReduceMotion: %t,\n", d.Disabled, d.Reduced)
 			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
@@ -581,14 +744,28 @@ func (s *State) sparklineSections(index int) []documentSection {
 		d = &s.Sparklines.Modules[index]
 	}
 	return []documentSection{
-		{ID: "usage", Title: sparklineCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
+		{ID: "usage", Title: sparklineCopy(s.locale, "Usage"), Body: func(c *ui.Context, contentWidth float32) {
+			var feedback func()
+			if index != 1 {
+				feedback = func() {
+					lang := c.Locale()
+					receipt := sparklineCopy(lang, "ReceiptIdle")
+					if d.InspectedSummary != "" {
+						receipt = sparklineCopy(lang, "InspectingPrefix") + d.InspectedSummary
+					} else if d.ActivatedSummary != "" {
+						receipt = sparklineCopy(lang, "ActivatedPrefix") + d.ActivatedSummary
+					}
+					ui.Text(c, receipt).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
+				}
+			}
 			s.documentExample(c, documentExampleOptions{
 				ID:    sparklineIDs[index],
 				Label: sparklineCopy(c.Locale(), "Usage"),
 				Code:  d.source(index, c.Locale()),
 				Preview: func() {
-					renderSparkline(c, index, d)
+					renderSparkline(c, index, d, contentWidth)
 				},
+				Feedback: feedback,
 				Settings: func() {
 					lang := c.Locale()
 					ui.Column(c).FillWidth().Gap(12).Children(func() {

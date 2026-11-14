@@ -84,6 +84,18 @@ func TestSparklineSnapshotsAreDetachedAndAtomic(t *testing.T) {
 	if err := s.Replace(chart.SparklineSnapshot{}); err != nil || s.SelectedID() != "" {
 		t.Fatal("empty snapshot did not clear state")
 	}
+	emptyTT := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		chart.Sparkline(c, &s, chart.SparklineOptions{
+			Label:        "Throughput",
+			Change:       "+18.4%",
+			Unit:         "tok/s",
+			ReduceMotion: true,
+		})
+	}, 280, 120)
+	if !emptyTT.HasText("—") || emptyTT.HasText("+18.4%") || (!emptyTT.HasText("暂无样本") && !emptyTT.HasText("No samples")) {
+		t.Fatalf("empty sparkline leaked stale delta or missed empty state: %v", emptyTT.Texts())
+	}
 }
 
 func TestSparklineDataBoundariesAndSinglePointNoFakeTrend(t *testing.T) {
@@ -464,6 +476,30 @@ func TestSparklineRapidUpdatesMotionContinuityAndIdle(t *testing.T) {
 	yRetarget := centerY()
 	if math.Abs(yRetarget-yMid) > 2.5 {
 		t.Fatalf("rapid mid-flight update snapped instead of continuing smoothly: mid=%v after=%v", yMid, yRetarget)
+	}
+
+	// Settle, then switch to an entirely new window with distinct point IDs and length.
+	tt.Advance(time.Second)
+	ySettled := centerY()
+	if err := s.Replace(chart.SparklineSnapshot{
+		Points: []chart.SparklinePoint{
+			{ID: "w1", Label: "d0", Value: 90},
+			{ID: "w2", Label: "d1", Value: 88},
+			{ID: "w3", Label: "d2", Value: 92},
+			{ID: "w4", Label: "d3", Value: 86},
+			{ID: "w5", Label: "d4", Value: 90},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if math.Abs(centerY()-ySettled) > 2.5 {
+		t.Fatalf("window replacement with new IDs snapped on frame 0 instead of morphing from old silhouette: before=%v frame0=%v", ySettled, centerY())
+	}
+	tt.Advance(90 * time.Millisecond)
+	yWindowMid := centerY()
+	if !(yWindowMid < ySettled-4) {
+		t.Fatalf("window replacement did not morph upward mid-flight: before=%v mid=%v", ySettled, yWindowMid)
 	}
 
 	// ReduceMotion settles immediately without lingering frames.

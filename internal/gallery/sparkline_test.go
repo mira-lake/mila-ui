@@ -33,6 +33,10 @@ func TestSparklineGalleryFormsLocalesAndInteractions(t *testing.T) {
 
 					tt.SetLocale("en")
 					tt.Frame()
+					entry, ok := LookupCatalogCode(code)
+					if !ok || catalogText("en", entry, "purpose") == entry.Purpose {
+						t.Fatalf("English catalog purpose for %s fell back to Chinese: %q", code, catalogText("en", entry, "purpose"))
+					}
 					enSrc := s.Sparklines.Forms[i].source(i, "en")
 					if !strings.Contains(enSrc, "chart.Sparkline(") {
 						t.Fatalf("English usage code missing public Sparkline API: %s", enSrc)

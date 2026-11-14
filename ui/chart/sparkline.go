@@ -190,6 +190,11 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			selected = -1
 		}
 		paint.syncCursor(c.Now(), selected, reduced)
+		if len(s.points) == 0 && !o.Inline && plotH >= 32 {
+			area.Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(11.5).TextColor(t.TextMuted.Alpha(0.74)).SingleLine()
+			})
+		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			paint.draw(p, r, o, curve, primaryColor, negColor, selected, hasDiverging, reduced, t)
 		})
@@ -230,7 +235,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		root = area
 
 	case showHeader:
-		grid := ui.Grid(c).RowTracks(ui.FitContent(), ui.Fixed(plotH)).GapY(6).Disabled(o.Disabled)
+		grid := ui.Grid(c).RowTracks(ui.FitContent(), ui.Fixed(plotH)).GapY(8).Disabled(o.Disabled)
 		if plotW > 0 {
 			grid.Width(plotW).ColumnTracks(ui.Fr(1))
 		} else {
@@ -242,14 +247,12 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			area := ui.Box(c).ColumnStart(1).RowStart(2).Height(plotH).FillWidth().MinWidth(0)
 			buildPlot(area)
 
-			ui.Row(c).ColumnStart(1).RowStart(1).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Baseline).Gap(8).Children(func() {
+			ui.Column(c).ColumnStart(1).RowStart(1).FillWidth().MinWidth(0).Gap(3).Children(func() {
 				if o.Label != "" {
 					ui.Text(c, o.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted).SingleLine()
-				} else {
-					ui.Box(c)
 				}
-				if showReadout || len(s.points) > 0 {
-					ui.Row(c).AlignItems(ui.Baseline).Gap(6).Children(func() {
+				if showReadout || o.Label != "" || len(s.points) > 0 {
+					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
 						sparklineRenderReadout(c, s, o, format, primaryColor, reduced, false, t)
 					})
 				}
@@ -280,7 +283,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions, format func(float64) string, toneColor ui.Color, reduced, inline bool, t *ui.Theme) {
 	primaryText, secondaryText, numericVal, isMissing, inspecting := sparklineReadoutStrings(c, s, o, format)
 
-	valSize := float32(18)
+	valSize := float32(21)
 	subSize := float32(12)
 	if inline {
 		valSize = 13
@@ -333,16 +336,17 @@ func sparklineReadoutStrings(c *ui.Context, s *SparklineState, o SparklineOption
 		return
 	}
 
-	secondary = o.Change
 	if val, ok := sparklineLatestFinite(s.points); ok {
 		numeric = val
 	}
 	if o.Value != "" {
 		primary = o.Value
+		secondary = o.Change
 		return
 	}
 	if !math.IsNaN(numeric) {
 		primary = sparklineFormatWithUnit(format(numeric), o.Unit)
+		secondary = o.Change
 		return
 	}
 	if len(s.points) > 0 {
@@ -350,7 +354,7 @@ func sparklineReadoutStrings(c *ui.Context, s *SparklineState, o SparklineOption
 		missing = true
 		return
 	}
-	if o.ShowValue || o.Label != "" {
+	if o.ShowValue || o.Label != "" || o.Change != "" {
 		primary = "—"
 		missing = true
 	}
@@ -402,7 +406,7 @@ func sparklineSummaryReading(c *ui.Context, s *SparklineState, o SparklineOption
 		return out
 	}
 	if len(s.points) == 0 {
-		return i18n.Text(c, "lineEmpty", nil)
+		return i18n.Text(c, "sparklineEmpty", nil)
 	}
 	return i18n.Text(c, "lineMissing", nil)
 }
