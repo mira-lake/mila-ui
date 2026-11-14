@@ -188,6 +188,74 @@ func TestRecorderPaintInterpolationSettlesWithoutBuilds(t *testing.T) {
 	}
 }
 
+func TestRecorderHistoryPeakMovesWithoutChangingHeight(t *testing.T) {
+	for _, count := range []int{20, 56} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			samples := make([]float32, count)
+			samples[count-8] = .8
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				recorder.Recorder(c, recorder.RecorderOptions{Phase: recorder.Recording, Samples: samples[:]})
+			}, 360, 100)
+			tt.Advance(time.Second)
+			peak := func() float64 {
+				t.Helper()
+				sum, count := 0, 0
+				for x := 70; x < 230; x++ {
+					pixel := tt.Image().RGBAAt(x, 12)
+					if pixel.R < 80 && pixel.G < 80 && pixel.B < 80 {
+						sum += x
+						count++
+					}
+				}
+				if count == 0 {
+					t.Fatal("the captured peak lost its height during a history shift")
+				}
+				return float64(sum) / float64(count)
+			}
+			initial := peak()
+			copy(samples[:], samples[1:])
+			samples[count-1] = 0
+			tt.Frame()
+			tt.Advance(30 * time.Millisecond)
+			moving := peak()
+			if moving >= initial || moving <= initial-4 {
+				t.Fatalf("peak jumped between slots instead of travelling: before=%v during=%v", initial, moving)
+			}
+			copy(samples[:], samples[1:])
+			samples[count-1] = 0
+			tt.Frame()
+			if resumed := peak(); math.Abs(resumed-moving) > .6 {
+				t.Fatalf("a following sample snapped the travelling peak: before=%v after=%v", moving, resumed)
+			}
+			tt.Advance(time.Second)
+			if final := peak(); math.Abs(final-(initial-8)) > .6 || tt.FramePending() {
+				t.Fatalf("history did not land two columns left and settle: before=%v after=%v", initial, final)
+			}
+
+		})
+	}
+}
+
+func TestRecorderSilenceRailStaysStill(t *testing.T) {
+	samples := []float32{.02, .04, .03}
+	tt := ui.NewTester(func(c *ui.Context) {
+		recorder.Recorder(c, recorder.RecorderOptions{Phase: recorder.Recording, Samples: samples})
+	}, 360, 100)
+	tt.Advance(time.Second)
+	before := bytes.Clone(tt.Image().Pix)
+	samples = []float32{.04, .03, .05}
+	tt.Frame()
+	tt.Advance(30 * time.Millisecond)
+	if !bytes.Equal(before, tt.Image().Pix) {
+		t.Fatal("sub-visible amplitudes made the silence rail move or flicker")
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("a settled silence rail kept requesting frames")
+	}
+}
+
 func TestRecorderSystemReducedMotionAndIndependentInstances(t *testing.T) {
 	phase := recorder.Idle
 	tt := ui.NewTesterWith(func(c *ui.Context) {
