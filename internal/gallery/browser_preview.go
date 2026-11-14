@@ -250,6 +250,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderCalendarForm(c, index, &s.Calendars.Previews[index])
 		return
 	}
+	if index := listIndex(e.ID); index >= 0 {
+		renderInformationList(c, index, &s.Lists.Previews[index], true)
+		return
+	}
 	if index := timerIndex(e.ID); index >= 0 {
 		renderTimer(c, index, &s.Timers.Previews[index], true, s.Mode == "catalog")
 		return

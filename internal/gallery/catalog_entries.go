@@ -346,4 +346,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Skeleton-06", "Table Skeleton", skeletonCatalogEntry(5)),
 	catalogIdentity("Skeleton-07", "Article Skeleton", skeletonCatalogEntry(6)),
 	catalogIdentity("Skeleton-08", "Skeleton Content Replacement", skeletonCatalogEntry(7)),
+	catalogIdentity("List-01", "Compact Information List", listCatalogEntry(0)),
+	catalogIdentity("List-02", "Information List Actions", listCatalogEntry(1)),
+	catalogIdentity("List-03", "Expandable Information List", listCatalogEntry(2)),
+	catalogIdentity("Timeline-01", "Compact Timeline", listCatalogEntry(3)),
 }
