@@ -29,6 +29,8 @@ func galleryText(language, key string, args ...map[string]any) string {
 }
 
 var navigationMessageKeys = map[string]string{
+	"事件时间":         "inlineReadoutNavTime",
+	"变更统计":         "inlineReadoutNavStats",
 	"对话框":          "navDialog",
 	"骨架屏":          "navSkeleton",
 	"饼环图":          "navPieChart",

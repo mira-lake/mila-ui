@@ -64,6 +64,7 @@ type State struct {
 	Badges                  badgeFamily
 	Gauges                  gaugeFamily
 	Timers                  timerFamily
+	InlineReadouts          inlineReadoutFamily
 	NoticeFamily            notificationFamily
 	PieCharts               pieChartFamily
 	BarCharts               barChartFamily
