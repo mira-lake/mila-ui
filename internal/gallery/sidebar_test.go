@@ -16,7 +16,7 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 		code := fmt.Sprintf("Sidebar-%02d", index+1)
 		wantModule, wantGroup := "侧边栏", "基础控件"
 		if index == projectNavigationFormIndex {
-			code, wantModule, wantGroup = "ProjectNavigation-01", "项目与会话导航", "场景组合"
+			code, wantModule, wantGroup = "ProjectNavigation-01", "项目与会话导航", "AI 组件"
 		}
 		if !ok || entry.Index != sidebarFormIndices[index] || entry.Code != code || entry.Legacy || entry.NavigationModule != wantModule || entry.NavigationGroup != wantGroup {
 			t.Fatalf("identity %s: %+v", id, entry)

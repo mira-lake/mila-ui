@@ -280,7 +280,7 @@ func workingBarCatalogEntry(index int) CatalogEntry {
 			doc = "docs/components/particle-ring.md"
 		}
 	}
-	group, module := "场景组合", "工作状态条"
+	group, module := "AI 组件", "工作状态条"
 	if index == 10 || index == 12 {
 		group, module = "专业组件", "活动指示器"
 	}

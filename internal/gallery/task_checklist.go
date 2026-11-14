@@ -147,7 +147,7 @@ func (s *State) taskChecklistSections() []documentSection {
 
 func checklistCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 114, ID: "task-checklist", Name: galleryText("zh-Hans", "catalog_task_checklist_name"), ShortName: galleryText("zh-Hans", "catalog_task_checklist_name"), Purpose: galleryText("zh-Hans", "catalog_task_checklist_purpose"),
-		NavigationGroup: "场景组合", NavigationModule: "任务与计划", Category: "Mila 专用组合", Doc: "docs/components/task-checklist.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		NavigationGroup: "AI 组件", NavigationModule: "任务与计划", Category: "Mila 专用组合", Doc: "docs/components/task-checklist.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.taskChecklistSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.taskChecklistSections() {

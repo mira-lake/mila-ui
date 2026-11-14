@@ -147,7 +147,7 @@ func (s *State) codeLayoutSections() []documentSection {
 }
 
 func codeLayoutCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 270, ID: "shell-layout", Name: layoutCopy("zh-Hans", "CodeTitle"), ShortName: layoutCopy("zh-Hans", "CodeTitle"), Purpose: layoutCopy("zh-Hans", "CodePurpose"), NavigationGroup: "场景组合", NavigationModule: "工作台外壳", Category: "布局与容器", Doc: "docs/components/shell-layout.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
+	return CatalogEntry{Index: 270, ID: "shell-layout", Name: layoutCopy("zh-Hans", "CodeTitle"), ShortName: layoutCopy("zh-Hans", "CodeTitle"), Purpose: layoutCopy("zh-Hans", "CodePurpose"), NavigationGroup: "editor组件", NavigationModule: "布局默认", Category: "布局与容器", Doc: "docs/components/shell-layout.md", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.codeLayoutSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.codeLayoutSections() {

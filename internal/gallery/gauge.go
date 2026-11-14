@@ -159,7 +159,7 @@ func (s *State) gaugeSections(index int) []documentSection {
 func gaugeCatalogEntry(index int) CatalogEntry {
 	group, module := "专业组件", "环形仪表"
 	if index == 5 {
-		group, module = "场景组合", "上下文与用量"
+		group, module = "AI 组件", "上下文与用量"
 	}
 	return CatalogEntry{Index: 372 + index, ID: gaugeIDs[index], Name: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: gaugeCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "数据展示", Doc: "docs/components/gauge.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {

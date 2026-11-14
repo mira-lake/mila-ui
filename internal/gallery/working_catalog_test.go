@@ -13,7 +13,7 @@ import (
 
 func TestWorkingTeachingOrderAndReusedSerial(t *testing.T) {
 	prepareCatalogSearch()
-	entries := catalogSearch.byModule[browserModuleKey("场景组合", "工作状态条")]
+	entries := catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态条")]
 	want := []string{"working-lifecycle", "working-readings", "working-codex", "working-kimi", "working-claude", "working-gemini", "working-raster", "working-orb", "working-particles", "working-particle-ring"}
 	if len(entries) != len(want) {
 		t.Fatalf("working count=%d", len(entries))
@@ -133,7 +133,7 @@ func TestWorkingOrderedNativeSamples(t *testing.T) {
 			s.RestoreBrowserLocation("#components/module/working-bar")
 			tt := ui.NewTester(s.View, width, 1200)
 			got := []string{}
-			for _, e := range catalogSearch.byModule[browserModuleKey("场景组合", "工作状态条")] {
+			for _, e := range catalogSearch.byModule[browserModuleKey("AI 组件", "工作状态条")] {
 				got = append(got, e.Code)
 			}
 			if !slices.IsSorted(got) {
