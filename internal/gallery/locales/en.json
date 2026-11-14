@@ -1,4 +1,8 @@
 {
+  "catalog_menu_session_context_name": "Row Action Menu",
+  "catalog_menu_session_context_purpose": "Row actions share one menu between the more button and right click, without changing selection or the original target.",
+  "menuHoldTitle": "Hold-to-Confirm Action Menu",
+  "menuHoldPurpose": "Hold a dangerous menu action for 0.6 seconds to confirm; ordinary actions remain single-click.",
   "@@locale": "en",
   "@actionBranchFeedback": {
     "description": "Copy and expanding button examples; retain public API identifiers."

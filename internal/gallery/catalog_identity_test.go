@@ -93,6 +93,35 @@ func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 	}
 }
 
+func TestActionMenuReclassificationKeepsOriginalLocators(t *testing.T) {
+	for _, form := range []struct {
+		code, oldCode, slug, page, name string
+	}{
+		{"ActionMenu-01", "SessionMenu-02", "menu-session-context", "155", "行操作菜单"},
+		{"ActionMenu-02", "SessionMenu-03", "menu-session-hold", "202", "长按确认操作菜单"},
+	} {
+		t.Run(form.code, func(t *testing.T) {
+			entry, ok := LookupCatalogCode(form.code)
+			if !ok || navigationGroup(entry) != "基础控件" || entry.NavigationModule != "菜单" || sidebarLabel("zh-Hans", entry) != form.name {
+				t.Fatal("reusable action menu lost its name or generic menu home")
+			}
+			s := New()
+			defer s.Close()
+			for _, locator := range []string{form.code, strings.ToLower(form.oldCode), form.slug, form.page} {
+				s.RestoreBrowserLocation("#components/" + locator)
+				if s.Mode != "" || s.Page != entry.Index || s.BrowserLocation() != "#components/"+form.code {
+					t.Fatalf("locator %s no longer opens the original form", locator)
+				}
+			}
+			for _, registered := range Catalog() {
+				if registered.Code == form.oldCode {
+					t.Fatalf("old code %s is still discoverable instead of being an alias", form.oldCode)
+				}
+			}
+		})
+	}
+}
+
 func TestDesignFoundationsCurrentNameAndOldRoutes(t *testing.T) {
 	s := New()
 	defer s.Close()

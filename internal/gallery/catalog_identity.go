@@ -249,6 +249,8 @@ func sidebarBadge(entry CatalogEntry) string {
 // LookupCatalogCode resolves an exact component code independently of locale,
 // current classification, display order or retained numeric page aliases.
 var catalogCodeAliases = map[string]string{
+	"sessionmenu-02":    "ActionMenu-01",
+	"sessionmenu-03":    "ActionMenu-02",
 	"legacy-001":        "DesignFoundation-01",
 	"editor-03":       "ShellLayout-01",
 	"navigationmenu-01": "Sidebar-03",

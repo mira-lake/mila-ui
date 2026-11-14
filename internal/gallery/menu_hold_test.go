@@ -18,7 +18,7 @@ func TestHoldSessionMenuOriginalTargetAndGallery(t *testing.T) {
 				s := New()
 				defer s.Close()
 				s.ComponentsOnly, s.Dark = true, dark
-				s.RestoreBrowserLocation("#components/SessionMenu-03")
+				s.RestoreBrowserLocation("#components/ActionMenu-02")
 				tt := ui.NewTester(s.View, width, 844)
 				name := contextSessionName("zh-Hans", "release")
 				row, ok := tt.AccessByRole(ui.RoleListItem, name)

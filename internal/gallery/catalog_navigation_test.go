@@ -106,8 +106,8 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 		{"ShellLayout-01", "editor组件", "布局默认", "workbench-shell"},
 		{"ThreadInfo-01", "editor组件", "C1区", "c1-area"},
 		{"SessionMenu-01", "editor组件", "A2区", "a2-area"},
-		{"SessionMenu-02", "editor组件", "A2区", "a2-area"},
-		{"SessionMenu-03", "editor组件", "A2区", "a2-area"},
+		{"ActionMenu-01", "基础控件", "菜单", "menu"},
+		{"ActionMenu-02", "基础控件", "菜单", "menu"},
 	} {
 		t.Run(item.code, func(t *testing.T) {
 			entry, ok := LookupCatalogCode(item.code)
