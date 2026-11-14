@@ -371,7 +371,7 @@ func (s *State) dateReelSections(index int) []documentSection {
 							})
 							ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 								ui.Text(c, reelCopy(c.Locale(), "StepLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-								for _, step := range []int{1, 5, 15} {
+								for _, step := range []int{1, 5, 15, 20, 30} {
 									stepVal := step
 									c.Key(stepVal)
 									variant := button.Quiet

@@ -632,3 +632,220 @@ func TestDateReelRapidReverseTypeaheadAndShortViewport(t *testing.T) {
 		t.Fatalf("rapid reverse + typeahead mid-motion confirm committed wrong moment: %s", got)
 	}
 }
+
+func TestDateReelMidDragDisableReadOnlyAndUnmount(t *testing.T) {
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.November, 12, 10, 0, loc)
+	value := today
+	var state calendar.DateReelState
+	disabled := false
+	readOnly := false
+	mounted := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			if mounted {
+				c.Key("reel")
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Today:    today,
+					Clock:    calendar.DateReelClock24,
+					Disabled: disabled,
+					ReadOnly: readOnly,
+				})
+			}
+		})
+	}, 520, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hourNode, ok := tt.AccessByRole(ui.RoleStepper, "Hour")
+	if !ok {
+		t.Fatal("missing Hour stepper")
+	}
+	hx, hy := hourNode.Bounds.X+hourNode.Bounds.W/2, hourNode.Bounds.Y+hourNode.Bounds.H/2
+
+	// 1. Press + Move (held, NOT released!) -> toggle Disabled = true:
+	tt.Press(hx, hy)
+	tt.Move(hx, hy-126) // previewed ~+3 hours (13:00)
+	if state.Draft().Hour() == 10 {
+		t.Fatal("expected mid-drag preview to move away from 10:00")
+	}
+	disabled = true
+	tt.Frame()
+	if state.Draft().Hour() != 10 {
+		t.Fatalf("mid-drag Disabled did not restore pre-drag draft: got %d, want 10", state.Draft().Hour())
+	}
+	hourNode, _ = tt.AccessByRole(ui.RoleStepper, "Hour")
+	if hourNode.Value != "10" {
+		t.Fatalf("mid-drag Disabled left Hour drum value diverged from draft: %q", hourNode.Value)
+	}
+	if tt.FramePending() {
+		t.Fatal("Disabled mid-drag left animation pending")
+	}
+	tt.Release(hx, hy-126)
+	disabled = false
+	tt.Frame()
+
+	// 2. Press + Move (held, NOT released!) -> toggle ReadOnly = true:
+	tt.Press(hx, hy)
+	tt.Move(hx, hy-126)
+	if state.Draft().Hour() == 10 {
+		t.Fatal("expected mid-drag preview to move away from 10:00")
+	}
+	readOnly = true
+	tt.Frame()
+	if state.Draft().Hour() != 10 {
+		t.Fatalf("mid-drag ReadOnly did not restore pre-drag draft: got %d, want 10", state.Draft().Hour())
+	}
+	hourNode, _ = tt.AccessByRole(ui.RoleStepper, "Hour")
+	if hourNode.Value != "10" {
+		t.Fatalf("mid-drag ReadOnly left Hour drum value diverged from draft: %q", hourNode.Value)
+	}
+	tt.Release(hx, hy-126)
+	readOnly = false
+	tt.Frame()
+
+	// 3. Press + Move (held, NOT released!) -> unmount component:
+	tt.Press(hx, hy)
+	tt.Move(hx, hy-126)
+	if state.Draft().Hour() == 10 {
+		t.Fatal("expected mid-drag preview to move away from 10:00 before unmount")
+	}
+	mounted = false
+	tt.Frame()
+	if state.Draft().Hour() != 10 {
+		t.Fatalf("mid-drag unmount did not restore pre-drag draft via canceled pointer-up: got %d, want 10", state.Draft().Hour())
+	}
+	if tt.FramePending() {
+		t.Fatal("mid-drag unmount left animation pending")
+	}
+	tt.Release(hx, hy-126)
+	mounted = true
+	tt.Frame()
+	hourNode, _ = tt.AccessByRole(ui.RoleStepper, "Hour")
+	if hourNode.Value != "10" || state.Draft().Hour() != 10 {
+		t.Fatalf("remount after mid-drag unmount diverged: drum=%q draft=%v", hourNode.Value, state.Draft())
+	}
+}
+
+func TestDateReelDynamicWindowAndTodayShift(t *testing.T) {
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.November, 12, 9, 0, loc)
+
+	// 1. Relative layout: shifting Min from Oct 13 -> Nov 1 while draft Nov 13 stays valid.
+	relVal := reelMoment(2026, time.November, 13, 9, 0, loc)
+	minDay := reelMoment(2026, time.October, 13, 0, 0, loc)
+	var relState calendar.DateReelState
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("rel")
+			calendar.DateReel(c, &relState, &relVal, calendar.DateReelOptions{
+				Today:  today,
+				Layout: calendar.DateReelRelative,
+				Clock:  calendar.DateReelClock24,
+				Constraints: calendar.DateConstraints{
+					Min: minDay,
+					Max: reelMoment(2026, time.December, 31, 0, 0, loc),
+				},
+				ReduceMotion: true,
+			})
+		})
+	}, 520, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Shift Min forward by 19 days; draft Nov 13 is still legal!
+	minDay = reelMoment(2026, time.November, 1, 0, 0, loc)
+	tt.Frame()
+	if got := relState.Draft().Format("2006-01-02"); got != "2026-11-13" {
+		t.Fatalf("shifting Min unexpectedly altered valid draft: %s", got)
+	}
+	if err := tt.Click("Day"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if got := relState.Draft().Format("2006-01-02"); got != "2026-11-14" {
+		t.Fatalf("after Min shift, stepping Day Down jumped to wrong slot (stale column index): got %s, want 2026-11-14", got)
+	}
+
+	// 2. Calendar layout: shifting Min year from 2020 -> 2024 while draft 2026 stays valid.
+	calVal := reelMoment(2026, time.June, 15, 14, 0, loc)
+	calMin := reelMoment(2020, time.January, 1, 0, 0, loc)
+	var calState calendar.DateReelState
+	ttCal := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("cal")
+			calendar.DateReel(c, &calState, &calVal, calendar.DateReelOptions{
+				Today:  today,
+				Layout: calendar.DateReelCalendar,
+				Clock:  calendar.DateReelClock24,
+				Constraints: calendar.DateConstraints{
+					Min: calMin,
+					Max: reelMoment(2030, time.December, 31, 0, 0, loc),
+				},
+				ReduceMotion: true,
+			})
+		})
+	}, 560, 520)
+	ttCal.SetLocale("en")
+	ttCal.Frame()
+
+	calMin = reelMoment(2024, time.January, 1, 0, 0, loc)
+	ttCal.Frame()
+	yearNode, ok := ttCal.AccessByRole(ui.RoleStepper, "Year")
+	if !ok || yearNode.Value != "2026" {
+		t.Fatalf("Year stepper out of sync after Min year shift: %+v", yearNode)
+	}
+	if err := ttCal.Click("Year"); err != nil {
+		t.Fatal(err)
+	}
+	ttCal.Key(0, ui.KeyDown)
+	if calState.Draft().Year() != 2027 {
+		t.Fatalf("after Min year shift, stepping Year Down produced %d, want 2027", calState.Draft().Year())
+	}
+}
+
+func TestDateReelMinuteStep20(t *testing.T) {
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.November, 12, 9, 0, loc)
+	value := reelMoment(2026, time.November, 12, 14, 18, loc)
+	var state calendar.DateReelState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("step20")
+			calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+				Today:        today,
+				Clock:        calendar.DateReelClock24,
+				MinuteStep:   20,
+				ReduceMotion: true,
+			})
+		})
+	}, 520, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// 14:18 snaps to nearest 20-minute slot -> 14:20 (NOT 14:30!).
+	if state.Draft().Hour() != 14 || state.Draft().Minute() != 20 {
+		t.Fatalf("MinuteStep 20 did not snap 14:18 to 14:20: got %v", state.Draft())
+	}
+	if value.Minute() != 18 {
+		t.Fatalf("MinuteStep 20 mutated committed value during render: %v", value)
+	}
+	if err := tt.Click("Minute"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown) // 20 -> 40
+	if state.Draft().Minute() != 40 {
+		t.Fatalf("MinuteStep 20 step Down expected 40, got %d", state.Draft().Minute())
+	}
+	tt.Key(0, ui.KeyUp)
+	tt.Key(0, ui.KeyUp) // 40 -> 20 -> 00
+	if state.Draft().Minute() != 0 {
+		t.Fatalf("MinuteStep 20 step Up expected 0, got %d", state.Draft().Minute())
+	}
+}

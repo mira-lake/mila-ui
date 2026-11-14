@@ -83,7 +83,7 @@ type reelMetricsCache struct {
 }
 
 func (m *reelMetricsCache) ensure(c *ui.Context, fontSize float32) {
-	locale := c.Locale()
+	locale := reelLocale(c)
 	if m.locale == locale && m.fontSize == fontSize && m.num2W > 0 {
 		return
 	}
@@ -331,6 +331,9 @@ func (s *DateReelState) syncColumns(today, minDay, maxDay time.Time, layout Date
 	s.lastLayout = layout
 	s.lastTwentyFour = twentyFour
 	s.lastStep = step
+	s.lastTodayNum = dateNumber(today)
+	s.lastMinDayNum = dateNumber(minDay)
+	s.lastMaxDayNum = dateNumber(maxDay)
 	if shapeChanged {
 		direct = true
 		if s.focusCol >= n {
@@ -462,7 +465,7 @@ func (s *DateReelState) applySlotTarget(colIdx int, specs []reelColSpec, rawSlot
 }
 
 func formatSlotEntry(c *ui.Context, m *reelMetricsCache, sp reelColSpec, idx int, draft time.Time, p reelStageParams) (text string, dimmed bool) {
-	locale := c.Locale()
+	locale := reelLocale(c)
 	switch sp.kind {
 	case reelColRelativeDay:
 		d := p.minDay.AddDate(0, 0, idx)
@@ -633,7 +636,7 @@ func matchTypeahead(c *ui.Context, m *reelMetricsCache, sp reelColSpec, buf stri
 			}
 		}
 	case reelColRelativeDay:
-		locale := c.Locale()
+		locale := reelLocale(c)
 		for _, off := range []int{0, 1, -1} {
 			d := p.today.AddDate(0, 0, off)
 			idx := dateDays(p.minDay, d) - 1
@@ -777,6 +780,7 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 							col.dragOriginTarget = col.target
 							col.dragRaw = col.shown
 							col.wheelAcc = 0
+							s.dragOriginDraft = s.draft
 						}
 						if dy != 0 {
 							col.dragAccum += float32(math.Abs(float64(dy)))
@@ -788,14 +792,11 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 							s.applySlotTarget(idxCopy, specs, nearest, p, false)
 						}
 					} else if col.dragging {
-						col.dragging = false
 						switch {
 						case elem.PressCanceled():
-							orig := int(math.Round(float64(col.dragOriginTarget)))
-							s.applySlotTarget(idxCopy, specs, orig, p, true)
-							col.flingVel = 0
-							col.useFlingVel = false
+							s.abortDrag(p.today, p.minDay, p.maxDay, p.constraints, p.layout, p.twentyFour, p.minuteStep)
 						default:
+							col.dragging = false
 							if col.dragMoved {
 								_, vy, ended := elem.DragEnded()
 								if ended {
@@ -822,11 +823,18 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 						col.wheelAcc = 0
 					}
 				} else if col.dragging {
-					col.halt()
+					s.abortDrag(p.today, p.minDay, p.maxDay, p.constraints, p.layout, p.twentyFour, p.minuteStep)
 				}
 
 				// 2. Keyboard navigation, typeahead, wheel/trackpad scrolling, and slot tap.
 				elem.HandleInput(func(ev ui.InputEvent) bool {
+					if ev.Kind == ui.InputPointerUp && ev.Canceled {
+						if col.dragging {
+							s.abortDrag(p.today, p.minDay, p.maxDay, p.constraints, p.layout, p.twentyFour, p.minuteStep)
+						}
+						col.wheelAcc = 0
+						return false
+					}
 					if p.disabled {
 						return false
 					}

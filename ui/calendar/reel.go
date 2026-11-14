@@ -64,7 +64,7 @@ type DateReelOptions struct {
 	Layout DateReelLayout
 	// Clock chooses locale-automatic, 12-hour, or 24-hour time drums.
 	Clock DateReelClock
-	// MinuteStep is the finite minute interval (1, 5, 10, 15, or 30; 0 defaults to 5).
+	// MinuteStep is the finite minute interval (1, 5, 10, 15, 20, or 30; 0 defaults to 5).
 	MinuteStep int
 	// Constraints limits selectable civil dates via inclusive Min/Max and DisabledDate.
 	Constraints DateConstraints
@@ -106,21 +106,25 @@ const maxReelColumns = 6
 // DateReelState retains uncommitted draft and per-column motion state for one
 // DateReel instance. Give each instance its own state and stable Context key.
 type DateReelState struct {
-	initialized    bool
-	hasObserved    bool
-	observed       time.Time
-	draft          time.Time
-	announced      string
-	pendingSpeak   bool
-	focusCol       int
-	requestFocus   bool
-	cols           [maxReelColumns]reelColumnState
-	handles        [maxReelColumns]ui.Handle
-	metrics        reelMetricsCache
-	lastColCount   int
-	lastLayout     DateReelLayout
-	lastTwentyFour bool
-	lastStep       int
+	initialized     bool
+	hasObserved     bool
+	observed        time.Time
+	draft           time.Time
+	dragOriginDraft time.Time
+	announced       string
+	pendingSpeak    bool
+	focusCol        int
+	requestFocus    bool
+	cols            [maxReelColumns]reelColumnState
+	handles         [maxReelColumns]ui.Handle
+	metrics         reelMetricsCache
+	lastColCount    int
+	lastLayout      DateReelLayout
+	lastTwentyFour  bool
+	lastStep        int
+	lastTodayNum    int
+	lastMinDayNum   int
+	lastMaxDayNum   int
 }
 
 // Draft returns the current uncommitted date-time candidate, or zero before
@@ -135,8 +139,9 @@ func (s *DateReelState) Draft() time.Time {
 // DateReelFieldState retains popover open state and uncommitted reel state for
 // one DateReelPicker instance. Do not share across instances or windows.
 type DateReelFieldState struct {
-	Open bool
-	reel DateReelState
+	Open    bool
+	wasOpen bool
+	reel    DateReelState
 }
 
 // Draft returns the popover's current uncommitted candidate while open, or zero
@@ -146,6 +151,13 @@ func (s *DateReelFieldState) Draft() time.Time {
 		return time.Time{}
 	}
 	return s.reel.Draft()
+}
+
+func reelLocale(c *ui.Context) string {
+	if loc := c.Locale(); loc != "" {
+		return loc
+	}
+	return "zh-Hans"
 }
 
 func reelText(c *ui.Context, key string, args map[string]any) string {
@@ -164,6 +176,8 @@ func normalizeMinuteStep(step int) int {
 		return 10
 	case step <= 15:
 		return 15
+	case step <= 20:
+		return 20
 	default:
 		return 30
 	}
@@ -183,7 +197,7 @@ func resolveTwentyFourHour(c *ui.Context, clock DateReelClock) bool {
 			return true
 		}
 		sample := time.Date(2026, time.January, 1, 15, 0, 0, 0, time.UTC)
-		formatted := i18n.FormatDate(c.Locale(), sample, i18n.DateOptions{Skeleton: "jm"})
+		formatted := i18n.FormatDate(reelLocale(c), sample, i18n.DateOptions{Skeleton: "jm"})
 		return strings.Contains(formatted, "15")
 	}
 }
@@ -300,7 +314,7 @@ func formatReelTime(c *ui.Context, t time.Time, twentyFour bool) string {
 		hc = 24
 		skel = "Hm"
 	}
-	return i18n.FormatDate(c.Locale(), t, i18n.DateOptions{Skeleton: skel, HourCycle: hc})
+	return i18n.FormatDate(reelLocale(c), t, i18n.DateOptions{Skeleton: skel, HourCycle: hc})
 }
 
 func formatRelativeDayWord(locale string, target, today time.Time) (string, bool) {
@@ -320,7 +334,7 @@ func formatRelativeDayWord(locale string, target, today time.Time) (string, bool
 }
 
 func formatReelHeadline(c *ui.Context, t, today time.Time, twentyFour bool) string {
-	locale := c.Locale()
+	locale := reelLocale(c)
 	dayPart, ok := formatRelativeDayWord(locale, t, today)
 	if !ok {
 		skel := "MMMEd"
@@ -334,26 +348,64 @@ func formatReelHeadline(c *ui.Context, t, today time.Time, twentyFour bool) stri
 }
 
 func formatReelDetail(c *ui.Context, t time.Time) string {
-	return i18n.FormatDate(c.Locale(), t, i18n.DateOptions{Skeleton: "yMMMMEEEEd"})
+	return i18n.FormatDate(reelLocale(c), t, i18n.DateOptions{Skeleton: "yMMMMEEEEd"})
 }
 
 func formatReelFieldText(c *ui.Context, t time.Time, twentyFour bool) string {
 	if t.IsZero() {
 		return ""
 	}
-	datePart := i18n.FormatDate(c.Locale(), t, i18n.DateOptions{Skeleton: "yMMMd"})
+	datePart := i18n.FormatDate(reelLocale(c), t, i18n.DateOptions{Skeleton: "yMMMd"})
 	timePart := formatReelTime(c, t, twentyFour)
 	return datePart + " · " + timePart
+}
+
+func (s *DateReelState) abortDrag(today, minDay, maxDay time.Time, cons DateConstraints, layout DateReelLayout, twentyFour bool, step int) bool {
+	if s == nil {
+		return false
+	}
+	anyDragging := false
+	for i := range s.cols {
+		if s.cols[i].dragging {
+			anyDragging = true
+			s.cols[i].target = s.cols[i].dragOriginTarget
+			s.cols[i].shown = s.cols[i].dragOriginTarget
+			s.cols[i].forceJump = true
+			s.cols[i].dragging = false
+			s.cols[i].dragMoved = false
+			s.cols[i].dragAccum = 0
+			s.cols[i].flingVel = 0
+			s.cols[i].useFlingVel = false
+		}
+	}
+	if !anyDragging {
+		return false
+	}
+	if !s.dragOriginDraft.IsZero() {
+		restored, _ := clampMomentToValidDay(snapMomentToStep(s.dragOriginDraft, step), minDay, maxDay, cons)
+		s.draft = restored
+		s.pendingSpeak = false
+		s.syncColumns(today, minDay, maxDay, layout, twentyFour, step, true)
+	}
+	return true
 }
 
 func (s *DateReelState) halt() {
 	if s == nil {
 		return
 	}
-	s.pendingSpeak = false
+	anyDragging := false
 	for i := range s.cols {
+		if s.cols[i].dragging {
+			anyDragging = true
+			s.cols[i].target = s.cols[i].dragOriginTarget
+		}
 		s.cols[i].halt()
 	}
+	if anyDragging && !s.dragOriginDraft.IsZero() {
+		s.draft = s.dragOriginDraft
+	}
+	s.pendingSpeak = false
 }
 
 func (s *DateReelState) seedFrom(value, refNow time.Time, step int, layout DateReelLayout, cons DateConstraints) {
@@ -396,17 +448,32 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 	if value == nil {
 		value = &fallback
 	}
-	if o.Disabled && s.Open {
-		s.Open = false
-		s.reel.halt()
-	}
-	if !s.Open {
-		s.reel.halt()
-	}
-
 	twentyFour := resolveTwentyFourHour(c, o.Clock)
 	step := normalizeMinuteStep(o.MinuteStep)
 	refNow := reelReferenceNow(c, *value, o.Today)
+	todayCivil := time.Date(refNow.Year(), refNow.Month(), refNow.Day(), 0, 0, 0, 0, refNow.Location())
+	minDay, maxDay := reelBounds(refNow, o.Layout, o.Constraints)
+
+	if o.Disabled && s.Open {
+		s.Open = false
+	}
+	if !s.Open {
+		if s.wasOpen {
+			s.reel.halt()
+			s.wasOpen = false
+		} else {
+			s.reel.halt()
+		}
+	} else if !s.wasOpen {
+		reqFocus := s.reel.requestFocus
+		s.reel = DateReelState{requestFocus: reqFocus}
+		s.reel.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
+		s.reel.observed = *value
+		s.reel.hasObserved = true
+		s.reel.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, true)
+		s.reel.initialized = true
+		s.wasOpen = true
+	}
 
 	display := formatReelFieldText(c, *value, twentyFour)
 	if display == "" {
@@ -455,15 +522,16 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			}
 			anchor.OnClick(func() {
 				if !s.Open {
-					s.reel = DateReelState{}
+					s.reel = DateReelState{requestFocus: true}
 					s.reel.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
 					s.reel.observed = *value
 					s.reel.hasObserved = true
+					s.reel.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, true)
 					s.reel.initialized = true
-					s.reel.requestFocus = true
-					s.reel.focusCol = 0
+					s.wasOpen = true
 				} else {
 					s.reel.halt()
+					s.wasOpen = false
 				}
 				s.Open = !s.Open
 			})
@@ -479,6 +547,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 					},
 				}).Tooltip(clearText).OnClick(func() {
 					s.Open = false
+					s.wasOpen = false
 					s.reel.halt()
 					adopt(time.Time{})
 				})
@@ -507,6 +576,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			userCancel := innerOpts.OnCancel
 			innerOpts.OnConfirm = func(confirmed time.Time) {
 				s.Open = false
+				s.wasOpen = false
 				s.reel.halt()
 				if userConfirm != nil {
 					userConfirm(confirmed)
@@ -517,6 +587,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 			}
 			innerOpts.OnCancel = func() {
 				s.Open = false
+				s.wasOpen = false
 				s.reel.halt()
 				if userCancel != nil {
 					userCancel()
@@ -541,18 +612,26 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	todayCivil := time.Date(refNow.Year(), refNow.Month(), refNow.Day(), 0, 0, 0, 0, refNow.Location())
 	minDay, maxDay := reelBounds(refNow, o.Layout, o.Constraints)
 
+	if o.Disabled || o.ReadOnly {
+		s.abortDrag(todayCivil, minDay, maxDay, o.Constraints, o.Layout, twentyFour, step)
+	}
+
+	boundsChanged := s.initialized && (s.lastMinDayNum != dateNumber(minDay) || s.lastMaxDayNum != dateNumber(maxDay) || s.lastTodayNum != dateNumber(todayCivil))
 	externalChanged := s.hasObserved && !sameWallMoment(s.observed, *value)
 	if !s.initialized || externalChanged {
+		for i := range s.cols {
+			s.cols[i].dragging = false
+		}
 		s.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
 		s.observed = *value
 		s.hasObserved = true
 		firstInit := !s.initialized
 		s.initialized = true
 		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, firstInit || reduced)
-	} else if s.lastLayout != o.Layout || s.lastTwentyFour != twentyFour || s.lastStep != step {
+	} else if s.lastLayout != o.Layout || s.lastTwentyFour != twentyFour || s.lastStep != step || boundsChanged {
 		s.draft = snapMomentToStep(s.draft, step)
 		s.draft, _ = clampMomentToValidDay(s.draft, minDay, maxDay, o.Constraints)
-		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced)
+		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced || boundsChanged)
 	}
 
 	if o.Disabled {
@@ -609,6 +688,10 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	commitDraft := func() {
 		if !canConfirm {
 			return
+		}
+		for i := range s.cols {
+			s.cols[i].dragging = false
+			s.cols[i].dragMoved = false
 		}
 		// Always commit the discrete resolved draft target so mid-flight springs
 		// or rapid consecutive steps never adopt an intermediate or stale index.
@@ -718,7 +801,24 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		draftDirty := value.IsZero() || !sameWallMoment(s.draft, snapMomentToStep(*value, step))
 		showReset := o.ShowCancel || (!inPopover && o.OnCancel != nil) || (!inPopover && !value.IsZero() && draftDirty && !o.ReadOnly)
 
-		renderPresets := func(grow bool) {
+		measureBtnText := func(txt string, size float32) float32 {
+			w, _ := c.MeasureText(0, ui.Span{Text: txt, Size: size, Weight: 500})
+			return float32(math.Ceil(float64(w)))
+		}
+		presetsSingleW := float32(0)
+		for idx, p := range o.Presets {
+			if idx > 0 {
+				presetsSingleW += 6
+			}
+			presetsSingleW += measureBtnText(p.Label, theme.FontCaption) + 26
+		}
+		actionsSingleW := max(88, measureBtnText(confirmText, theme.FontBody)+28)
+		if showReset {
+			actionsSingleW += 8 + measureBtnText(cancelText, theme.FontBody) + 24
+		}
+		singleRowFits := !hasPresets || (presetsSingleW+12+actionsSingleW+4 <= contentW)
+
+		renderPresets := func(singleLine bool) {
 			if !hasPresets {
 				return
 			}
@@ -726,12 +826,13 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 			presetsGroup := ui.Row(c).
 				Role(ui.RoleGroup).
 				Label(reelText(c, "Presets", nil)).
-				Wrap().
 				MinWidth(0).
 				Gap(6).
 				AlignItems(ui.Center)
-			if grow {
+			if singleLine {
 				presetsGroup.Grow(1)
+			} else {
+				presetsGroup.Wrap().FillWidth()
 			}
 			presetsGroup.Children(func() {
 				for idx, p := range o.Presets {
@@ -766,6 +867,10 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 						if o.Disabled || o.ReadOnly || !allowed {
 							return
 						}
+						for i := range s.cols {
+							s.cols[i].dragging = false
+							s.cols[i].dragMoved = false
+						}
 						s.draft = presetTarget
 						s.pendingSpeak = true
 						s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced)
@@ -774,10 +879,10 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 			})
 		}
 
-		renderActions := func(stackFull bool) {
+		renderActions := func(fillRow, stretchConfirm bool) {
 			c.Key("actions")
 			row := ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center)
-			if stackFull {
+			if fillRow {
 				row.FillWidth().Justify(ui.End)
 			}
 			row.Children(func() {
@@ -790,7 +895,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 							Disabled: o.Disabled || (!inPopover && o.ReadOnly && o.OnCancel == nil),
 						},
 					})
-					if stackFull && !inPopover {
+					if stretchConfirm && !inPopover {
 						cancelBtn.Height(36)
 					}
 					cancelBtn.OnClick(resetDraft)
@@ -803,7 +908,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 						Disabled: !canConfirm,
 					},
 				})
-				if stackFull {
+				if stretchConfirm {
 					confirmBtn.Grow(1).Height(38)
 				} else {
 					confirmBtn.MinWidth(88)
@@ -812,21 +917,27 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 			})
 		}
 
-		if compact && hasPresets {
+		switch {
+		case compact && hasPresets:
 			ui.Column(c).FillWidth().Gap(10).Children(func() {
 				renderPresets(false)
-				renderActions(true)
+				renderActions(true, true)
 			})
-		} else if compact {
-			renderActions(true)
-		} else {
+		case compact:
+			renderActions(true, true)
+		case hasPresets && !singleRowFits:
+			ui.Column(c).FillWidth().Gap(10).Children(func() {
+				renderPresets(false)
+				renderActions(true, false)
+			})
+		default:
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
 				if hasPresets {
 					renderPresets(true)
 				} else {
 					ui.Box(c).Grow(1)
 				}
-				renderActions(false)
+				renderActions(false, false)
 			})
 		}
 	})

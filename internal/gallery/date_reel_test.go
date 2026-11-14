@@ -68,6 +68,19 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 						if !d.Field.Open {
 							t.Fatal("DateReelPicker did not open")
 						}
+						confirmRect, ok := tt.Find(reelCopy(lang, "Confirm0"))
+						if !ok {
+							t.Fatal("missing Confirm inside open DateReelPicker")
+						}
+						if confirmRect.X < 0 || confirmRect.Y < 0 || confirmRect.X+confirmRect.W > float32(width)+0.5 || confirmRect.Y+confirmRect.H > 680.5 {
+							t.Fatalf("open DateReelPicker Confirm clipped at width=%d: %+v", width, confirmRect)
+						}
+						shot(t, tt, fmt.Sprintf("%s-%s-%s-%s-open",
+							dateReelCodes[index],
+							lang,
+							map[bool]string{true: "dark", false: "light"}[dark],
+							map[bool]string{true: "narrow", false: "wide"}[width == 390],
+						))
 						mustClick(t, tt, reelCopy(lang, "PresetEvening"))
 						mustClick(t, tt, reelCopy(lang, "Confirm0"))
 						tt.Frame()
@@ -121,8 +134,8 @@ func TestDateReelUsageCacheAndIndependentSurfaces(t *testing.T) {
 		if next == orig {
 			t.Fatal("TwentyFour toggle did not invalidate source")
 		}
-		d.MinuteStep = 15
-		if !strings.Contains(d.source(index, "en"), "MinuteStep: 15") {
+		d.MinuteStep = 20
+		if !strings.Contains(d.source(index, "en"), "MinuteStep: 20") {
 			t.Fatal("MinuteStep not reflected in source")
 		}
 		d.Disabled = true
@@ -163,15 +176,30 @@ func TestGenerateDateReelBrowserPreviews(t *testing.T) {
 				mode = "dark"
 			}
 			d := &dateReelDemo{}
+			const canvasW, canvasH = 420, 480
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Background(c.Theme().Background).Padding(12).Children(func() {
+				ui.Column(c).Fill().Background(browserStageColor(dark)).Padding(12).Children(func() {
 					renderDateReelForm(c, index, d, true)
 				})
-			}, 360, 440)
+			}, canvasW, canvasH)
+			tt.SetLocale("en")
 			tt.Frame()
-			// Crop the centered cylindrical reel stage + lens band (176px tall) cleanly.
-			img := tt.Image().SubImage(image.Rect(0, 76, 360, 76+176))
+
+			firstCol := "Day"
+			if index == 1 {
+				firstCol = "Month"
+			}
+			stageNode, ok := tt.AccessByRole(ui.RoleStepper, firstCol)
+			if !ok {
+				t.Fatalf("missing %s stepper in preview generator", firstCol)
+			}
+			stageTop := int(stageNode.Bounds.Y) + 6
+			stageBottom := int(stageNode.Bounds.Y+stageNode.Bounds.H) - 6
+			centerY := (stageTop + stageBottom) / 2
+			halfH := min(88, (stageBottom-stageTop)/2)
+			cropRect := image.Rect(0, centerY-halfH, canvasW, centerY+halfH)
+			img := tt.Image().SubImage(cropRect)
 			f, err := os.Create(fmt.Sprintf("preview-assets/%s-%02d.png", mode, page))
 			if err != nil {
 				t.Fatal(err)
