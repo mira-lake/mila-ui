@@ -46,7 +46,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 		}
 		return true
 	}
-	if e.ID == contextPercentID || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 {
+	if e.ID == contextPercentID || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || dateReelIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 {
 		return true
 	}
 	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" || e.ID == colorPickerID {
@@ -280,6 +280,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := inlineReadoutIndex(e.ID); index >= 0 {
 		renderInlineReadout(c, index, &s.InlineReadouts.Previews[index], true, s.Mode == "catalog")
+		return
+	}
+	if index := dateReelIndex(e.ID); index >= 0 {
+		renderDateReelForm(c, index, &s.DateReels.Previews[index], true)
 		return
 	}
 	if index := timerIndex(e.ID); index >= 0 {

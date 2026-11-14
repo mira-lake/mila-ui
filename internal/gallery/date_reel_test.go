@@ -1,0 +1,217 @@
+package gallery
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"image"
+	"image/png"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestDateReelCatalogAndDemos(t *testing.T) {
+	for i, code := range dateReelCodes {
+		e, ok := LookupCatalogCode(code)
+		if !ok || e.Index != 456+i || e.ID != dateReelIDs[i] || e.EnglishName != dateReelEnglish[i] {
+			t.Fatalf("unexpected registration for %s: %+v (ok=%v)", code, e, ok)
+		}
+		if e.NavigationGroup != "专业组件" || e.NavigationModule != "日期与时间" || e.Doc != "docs/components/date-reel.md" {
+			t.Fatalf("unexpected taxonomy for %s: %+v", code, e)
+		}
+	}
+
+	for index := range 3 {
+		for _, lang := range []string{"en", "zh-Hans"} {
+			for _, dark := range []bool{false, true} {
+				for _, width := range []int{390, 1280} {
+					d := &dateReelDemo{}
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(theme.Theme(dark))
+						ui.Column(c).Fill().Background(c.Theme().Background).Padding(20).Children(func() {
+							renderDateReelForm(c, index, d, false)
+						})
+					}, width, 680)
+					tt.SetLocale(lang)
+
+					before := d.Moment
+					switch index {
+					case 0:
+						mustClick(t, tt, reelCopy(lang, "PresetMonday"))
+						if !d.Moment.Equal(before) {
+							t.Fatal("preset mutated committed moment before confirm")
+						}
+						mustClick(t, tt, reelCopy(lang, "Confirm0"))
+						if d.Moment.Equal(before) || d.Moment.Minute() != 30 {
+							t.Fatalf("confirm did not commit preset moment: %v", d.Moment)
+						}
+					case 1:
+						// Jan 31 -> step Month Down to Feb -> clamps to Feb 28 (2026) on Confirm!
+						monthLabel := map[string]string{"en": "Month", "zh-Hans": "月份"}[lang]
+						mustClick(t, tt, monthLabel)
+						tt.Key(0, ui.KeyDown)
+						mustClick(t, tt, reelCopy(lang, "Confirm1"))
+						if d.Moment.Month() != 2 || d.Moment.Day() != 28 || d.Moment.Hour() != 14 || d.Moment.Minute() != 30 {
+							t.Fatalf("calendar reel clamp/confirm unexpected: %v", d.Moment)
+						}
+					case 2:
+						mustClick(t, tt, reelCopy(lang, "Title2"))
+						if !d.Field.Open {
+							tt.Key(0, ui.KeyEnter)
+							tt.Frame()
+						}
+						if !d.Field.Open {
+							t.Fatal("DateReelPicker did not open")
+						}
+						confirmRect, ok := tt.Find(reelCopy(lang, "Confirm0"))
+						if !ok {
+							t.Fatal("missing Confirm inside open DateReelPicker")
+						}
+						if confirmRect.X < 0 || confirmRect.Y < 0 || confirmRect.X+confirmRect.W > float32(width)+0.5 || confirmRect.Y+confirmRect.H > 680.5 {
+							t.Fatalf("open DateReelPicker Confirm clipped at width=%d: %+v", width, confirmRect)
+						}
+						shot(t, tt, fmt.Sprintf("%s-%s-%s-%s-open",
+							dateReelCodes[index],
+							lang,
+							map[bool]string{true: "dark", false: "light"}[dark],
+							map[bool]string{true: "narrow", false: "wide"}[width == 390],
+						))
+						mustClick(t, tt, reelCopy(lang, "PresetEvening"))
+						mustClick(t, tt, reelCopy(lang, "Confirm0"))
+						tt.Frame()
+						if d.Field.Open || d.Moment.Hour() != 18 {
+							t.Fatalf("DateReelPicker confirm failed: open=%v moment=%v", d.Field.Open, d.Moment)
+						}
+					}
+
+					shot(t, tt, fmt.Sprintf("%s-%s-%s-%s",
+						dateReelCodes[index],
+						lang,
+						map[bool]string{true: "dark", false: "light"}[dark],
+						map[bool]string{true: "narrow", false: "wide"}[width == 390],
+					))
+				}
+			}
+		}
+	}
+}
+
+func TestDateReelUsageCacheAndIndependentSurfaces(t *testing.T) {
+	for index := range 3 {
+		d := &dateReelDemo{}
+		orig := d.source(index, "en")
+		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+orig, parser.AllErrors); err != nil {
+			t.Fatalf("form %d English usage parse error: %v", index, err)
+		}
+		zhSrc := d.source(index, "zh-Hans")
+		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+zhSrc, parser.AllErrors); err != nil {
+			t.Fatalf("form %d Chinese usage parse error: %v", index, err)
+		}
+		if zhSrc == orig {
+			t.Fatalf("form %d locale did not update source", index)
+		}
+
+		// Zero allocations when unchanged, even after interactive state changes.
+		_ = d.source(index, "en")
+		d.Moment = d.Moment.Add(45 * time.Minute)
+		d.Field.Open = true
+		if allocs := testing.AllocsPerRun(20, func() {
+			if d.source(index, "en") != orig {
+				t.Fatal("runtime value/open state mutated source")
+			}
+		}); allocs != 0 {
+			t.Fatalf("unchanged source allocated: %g", allocs)
+		}
+
+		// Configuration toggles invalidate cache accurately.
+		d.TwentyFour = !d.TwentyFour
+		next := d.source(index, "en")
+		if next == orig {
+			t.Fatal("TwentyFour toggle did not invalidate source")
+		}
+		d.MinuteStep = 20
+		if !strings.Contains(d.source(index, "en"), "MinuteStep: 20") {
+			t.Fatal("MinuteStep not reflected in source")
+		}
+		d.Disabled = true
+		if !strings.Contains(d.source(index, "en"), "Disabled: true") {
+			t.Fatal("Disabled not reflected in source")
+		}
+	}
+
+	// Verify Forms, Modules, and Previews stay isolated.
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/DateReel-03")
+	tt := ui.NewTester(s.View, 1280, 900)
+	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, reelCopy("zh-Hans", "Title2"))
+	if !ok {
+		t.Fatal("missing DateReel-03 RolePopUpButton trigger")
+	}
+	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	if !s.DateReels.Forms[2].Field.Open {
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+	}
+	if !s.DateReels.Forms[2].Field.Open || s.DateReels.Modules[2].Field.Open || s.DateReels.Previews[2].Field.Open {
+		t.Fatal("DateReelPicker instances shared across Form/Module/Preview surfaces")
+	}
+}
+
+func TestGenerateDateReelBrowserPreviews(t *testing.T) {
+	if os.Getenv("MILA_GENERATE_DATE_REEL_PREVIEWS") != "1" {
+		t.Skip("explicit asset generation only")
+	}
+	for _, index := range []int{0, 1} {
+		page := 456 + index
+		for _, dark := range []bool{false, true} {
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			d := &dateReelDemo{}
+			const canvasW, canvasH = 420, 480
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				ui.Column(c).Fill().Background(browserStageColor(dark)).Padding(12).Children(func() {
+					renderDateReelForm(c, index, d, true)
+				})
+			}, canvasW, canvasH)
+			tt.SetLocale("en")
+			tt.Frame()
+
+			firstCol := "Day"
+			if index == 1 {
+				firstCol = "Month"
+			}
+			stageNode, ok := tt.AccessByRole(ui.RoleStepper, firstCol)
+			if !ok {
+				t.Fatalf("missing %s stepper in preview generator", firstCol)
+			}
+			stageTop := int(stageNode.Bounds.Y) + 6
+			stageBottom := int(stageNode.Bounds.Y+stageNode.Bounds.H) - 6
+			centerY := (stageTop + stageBottom) / 2
+			halfH := min(88, (stageBottom-stageTop)/2)
+			cropRect := image.Rect(0, centerY-halfH, canvasW, centerY+halfH)
+			img := tt.Image().SubImage(cropRect)
+			f, err := os.Create(fmt.Sprintf("preview-assets/%s-%02d.png", mode, page))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = png.Encode(f, img)
+			closeErr := f.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if closeErr != nil {
+				t.Fatal(closeErr)
+			}
+		}
+	}
+}

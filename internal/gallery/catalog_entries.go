@@ -7,6 +7,9 @@ import (
 // catalogEntries is the sole registration source. IDs and legacy indices are explicit;
 // physical row order never determines navigation, documentation, measure or rendering.
 var catalogEntries = []CatalogEntry{
+	catalogIdentity("DateReel-01", "Schedule Date Reel", dateReelCatalogEntry(0)),
+	catalogIdentity("DateReel-02", "Calendar Date-Time Reel", dateReelCatalogEntry(1)),
+	catalogIdentity("DateReel-03", "Date Reel Picker", dateReelCatalogEntry(2)),
 	catalogIdentity("CommandPalette-01", "Command Palette", commandPaletteCatalogEntry()),
 	catalogIdentity("ThreadInfo-01", "Thread Info", threadInfoCatalogEntry()),
 
@@ -79,7 +82,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Select-06", "Tag Select", selectCatalogEntry(5, "select-tags")),
 	catalogIdentity("Select-07", "Icon Select", selectCatalogEntry(6, "select-icons")),
 	catalogIdentity("Select-08", "Searchable Multiple Select", selectCatalogEntry(7, "select-multiple-search")),
- catalogIdentity("Select-11", "Tree Select", selectCatalogEntry(8, "select-tree")),
+	catalogIdentity("Select-11", "Tree Select", selectCatalogEntry(8, "select-tree")),
 	catalogIdentity("Slider-01", "Basic Slider", sliderCatalogEntry(0, "slider")),
 	catalogIdentity("Slider-02", "Icon Slider", sliderCatalogEntry(1, "slider-icons")),
 	catalogIdentity("Slider-03", "Stepped Slider", sliderCatalogEntry(2, "slider-step")),

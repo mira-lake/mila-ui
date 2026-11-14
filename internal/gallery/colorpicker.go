@@ -292,7 +292,7 @@ func (s *State) colorPickerSections() []documentSection {
 
 func colorPickerCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index:            450,
+		Index:            453,
 		ID:               colorPickerID,
 		Name:             colorPickerCopy("zh-Hans", "Title"),
 		ShortName:        colorPickerCopy("zh-Hans", "Title"),

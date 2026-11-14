@@ -3652,6 +3652,22 @@ func (msgs Messages) CatalogCodeEditorWrapPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_code_editor_wrap_purpose", nil)
 }
 
+// CatalogColorPickerName returns a localized message.
+func CatalogColorPickerName() string { return In(i18n.Locale()).CatalogColorPickerName() }
+
+// CatalogColorPickerName returns a localized message.
+func (msgs Messages) CatalogColorPickerName() string {
+	return Catalog.Format(msgs.locale, "catalog_color_picker_name", nil)
+}
+
+// CatalogColorPickerPurpose returns a localized message.
+func CatalogColorPickerPurpose() string { return In(i18n.Locale()).CatalogColorPickerPurpose() }
+
+// CatalogColorPickerPurpose returns a localized message.
+func (msgs Messages) CatalogColorPickerPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_color_picker_purpose", nil)
+}
+
 // CatalogDatePickerBasicName returns a localized message.
 func CatalogDatePickerBasicName() string { return In(i18n.Locale()).CatalogDatePickerBasicName() }
 
@@ -3834,6 +3850,82 @@ func CatalogDateRangePresetsPurpose() string {
 // CatalogDateRangePresetsPurpose returns a localized message.
 func (msgs Messages) CatalogDateRangePresetsPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_date_range_presets_purpose", nil)
+}
+
+// CatalogDateReelCalendarName returns a localized message.
+func CatalogDateReelCalendarName() string { return In(i18n.Locale()).CatalogDateReelCalendarName() }
+
+// CatalogDateReelCalendarName returns a localized message.
+func (msgs Messages) CatalogDateReelCalendarName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_calendar_name", nil)
+}
+
+// CatalogDateReelCalendarPurpose returns a localized message.
+func CatalogDateReelCalendarPurpose() string {
+	return In(i18n.Locale()).CatalogDateReelCalendarPurpose()
+}
+
+// CatalogDateReelCalendarPurpose returns a localized message.
+func (msgs Messages) CatalogDateReelCalendarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_calendar_purpose", nil)
+}
+
+// CatalogDateReelCalendarShort returns a localized message.
+func CatalogDateReelCalendarShort() string { return In(i18n.Locale()).CatalogDateReelCalendarShort() }
+
+// CatalogDateReelCalendarShort returns a localized message.
+func (msgs Messages) CatalogDateReelCalendarShort() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_calendar_short", nil)
+}
+
+// CatalogDateReelPickerName returns a localized message.
+func CatalogDateReelPickerName() string { return In(i18n.Locale()).CatalogDateReelPickerName() }
+
+// CatalogDateReelPickerName returns a localized message.
+func (msgs Messages) CatalogDateReelPickerName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_picker_name", nil)
+}
+
+// CatalogDateReelPickerPurpose returns a localized message.
+func CatalogDateReelPickerPurpose() string { return In(i18n.Locale()).CatalogDateReelPickerPurpose() }
+
+// CatalogDateReelPickerPurpose returns a localized message.
+func (msgs Messages) CatalogDateReelPickerPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_picker_purpose", nil)
+}
+
+// CatalogDateReelPickerShort returns a localized message.
+func CatalogDateReelPickerShort() string { return In(i18n.Locale()).CatalogDateReelPickerShort() }
+
+// CatalogDateReelPickerShort returns a localized message.
+func (msgs Messages) CatalogDateReelPickerShort() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_picker_short", nil)
+}
+
+// CatalogDateReelScheduleName returns a localized message.
+func CatalogDateReelScheduleName() string { return In(i18n.Locale()).CatalogDateReelScheduleName() }
+
+// CatalogDateReelScheduleName returns a localized message.
+func (msgs Messages) CatalogDateReelScheduleName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_schedule_name", nil)
+}
+
+// CatalogDateReelSchedulePurpose returns a localized message.
+func CatalogDateReelSchedulePurpose() string {
+	return In(i18n.Locale()).CatalogDateReelSchedulePurpose()
+}
+
+// CatalogDateReelSchedulePurpose returns a localized message.
+func (msgs Messages) CatalogDateReelSchedulePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_schedule_purpose", nil)
+}
+
+// CatalogDateReelScheduleShort returns a localized message.
+func CatalogDateReelScheduleShort() string { return In(i18n.Locale()).CatalogDateReelScheduleShort() }
+
+// CatalogDateReelScheduleShort returns a localized message.
+func (msgs Messages) CatalogDateReelScheduleShort() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_schedule_short", nil)
 }
 
 // CatalogDialogBasicName returns a localized message.
@@ -4210,6 +4302,64 @@ func CatalogDiffViewerWrapPurpose() string { return In(i18n.Locale()).CatalogDif
 // CatalogDiffViewerWrapPurpose returns a localized message.
 func (msgs Messages) CatalogDiffViewerWrapPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_diff_viewer_wrap_purpose", nil)
+}
+
+// CatalogFileDropzoneFoldingName returns a localized message.
+func CatalogFileDropzoneFoldingName() string {
+	return In(i18n.Locale()).CatalogFileDropzoneFoldingName()
+}
+
+// CatalogFileDropzoneFoldingName returns a localized message.
+func (msgs Messages) CatalogFileDropzoneFoldingName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_dropzone_folding_name", nil)
+}
+
+// CatalogFileDropzoneFoldingPurpose returns a localized message.
+func CatalogFileDropzoneFoldingPurpose() string {
+	return In(i18n.Locale()).CatalogFileDropzoneFoldingPurpose()
+}
+
+// CatalogFileDropzoneFoldingPurpose returns a localized message.
+func (msgs Messages) CatalogFileDropzoneFoldingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_dropzone_folding_purpose", nil)
+}
+
+// CatalogFileDropzoneFoldingShort returns a localized message.
+func CatalogFileDropzoneFoldingShort() string {
+	return In(i18n.Locale()).CatalogFileDropzoneFoldingShort()
+}
+
+// CatalogFileDropzoneFoldingShort returns a localized message.
+func (msgs Messages) CatalogFileDropzoneFoldingShort() string {
+	return Catalog.Format(msgs.locale, "catalog_file_dropzone_folding_short", nil)
+}
+
+// CatalogFileDropzoneUploadName returns a localized message.
+func CatalogFileDropzoneUploadName() string { return In(i18n.Locale()).CatalogFileDropzoneUploadName() }
+
+// CatalogFileDropzoneUploadName returns a localized message.
+func (msgs Messages) CatalogFileDropzoneUploadName() string {
+	return Catalog.Format(msgs.locale, "catalog_file_dropzone_upload_name", nil)
+}
+
+// CatalogFileDropzoneUploadPurpose returns a localized message.
+func CatalogFileDropzoneUploadPurpose() string {
+	return In(i18n.Locale()).CatalogFileDropzoneUploadPurpose()
+}
+
+// CatalogFileDropzoneUploadPurpose returns a localized message.
+func (msgs Messages) CatalogFileDropzoneUploadPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_file_dropzone_upload_purpose", nil)
+}
+
+// CatalogFileDropzoneUploadShort returns a localized message.
+func CatalogFileDropzoneUploadShort() string {
+	return In(i18n.Locale()).CatalogFileDropzoneUploadShort()
+}
+
+// CatalogFileDropzoneUploadShort returns a localized message.
+func (msgs Messages) CatalogFileDropzoneUploadShort() string {
+	return Catalog.Format(msgs.locale, "catalog_file_dropzone_upload_short", nil)
 }
 
 // CatalogFileTreeActionsName returns a localized message.
@@ -7022,6 +7172,22 @@ func (msgs Messages) CatalogTabsControlledPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_tabs_controlled_purpose", nil)
 }
 
+// CatalogTabsDraggableName returns a localized message.
+func CatalogTabsDraggableName() string { return In(i18n.Locale()).CatalogTabsDraggableName() }
+
+// CatalogTabsDraggableName returns a localized message.
+func (msgs Messages) CatalogTabsDraggableName() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_draggable_name", nil)
+}
+
+// CatalogTabsDraggablePurpose returns a localized message.
+func CatalogTabsDraggablePurpose() string { return In(i18n.Locale()).CatalogTabsDraggablePurpose() }
+
+// CatalogTabsDraggablePurpose returns a localized message.
+func (msgs Messages) CatalogTabsDraggablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_draggable_purpose", nil)
+}
+
 // CatalogTabsIconsName returns a localized message.
 func CatalogTabsIconsName() string { return In(i18n.Locale()).CatalogTabsIconsName() }
 
@@ -8518,6 +8684,178 @@ func (msgs Messages) CodeEditorUsage() string {
 	return Catalog.Format(msgs.locale, "codeEditorUsage", nil)
 }
 
+// ColorPickerDemoBackdropDark returns a localized message.
+func ColorPickerDemoBackdropDark() string { return In(i18n.Locale()).ColorPickerDemoBackdropDark() }
+
+// ColorPickerDemoBackdropDark returns a localized message.
+func (msgs Messages) ColorPickerDemoBackdropDark() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropDark", nil)
+}
+
+// ColorPickerDemoBackdropLabel returns a localized message.
+func ColorPickerDemoBackdropLabel() string { return In(i18n.Locale()).ColorPickerDemoBackdropLabel() }
+
+// ColorPickerDemoBackdropLabel returns a localized message.
+func (msgs Messages) ColorPickerDemoBackdropLabel() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropLabel", nil)
+}
+
+// ColorPickerDemoBackdropPaper returns a localized message.
+func ColorPickerDemoBackdropPaper() string { return In(i18n.Locale()).ColorPickerDemoBackdropPaper() }
+
+// ColorPickerDemoBackdropPaper returns a localized message.
+func (msgs Messages) ColorPickerDemoBackdropPaper() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropPaper", nil)
+}
+
+// ColorPickerDemoBackdropUnknown returns a localized message.
+func ColorPickerDemoBackdropUnknown() string {
+	return In(i18n.Locale()).ColorPickerDemoBackdropUnknown()
+}
+
+// ColorPickerDemoBackdropUnknown returns a localized message.
+func (msgs Messages) ColorPickerDemoBackdropUnknown() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropUnknown", nil)
+}
+
+// ColorPickerDemoClearDraft returns a localized message.
+func ColorPickerDemoClearDraft() string { return In(i18n.Locale()).ColorPickerDemoClearDraft() }
+
+// ColorPickerDemoClearDraft returns a localized message.
+func (msgs Messages) ColorPickerDemoClearDraft() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoClearDraft", nil)
+}
+
+// ColorPickerDemoContract returns a localized message.
+func ColorPickerDemoContract() string { return In(i18n.Locale()).ColorPickerDemoContract() }
+
+// ColorPickerDemoContract returns a localized message.
+func (msgs Messages) ColorPickerDemoContract() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoContract", nil)
+}
+
+// ColorPickerDemoContractTitle returns a localized message.
+func ColorPickerDemoContractTitle() string { return In(i18n.Locale()).ColorPickerDemoContractTitle() }
+
+// ColorPickerDemoContractTitle returns a localized message.
+func (msgs Messages) ColorPickerDemoContractTitle() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoContractTitle", nil)
+}
+
+// ColorPickerDemoContrastNote returns a localized message.
+func ColorPickerDemoContrastNote() string { return In(i18n.Locale()).ColorPickerDemoContrastNote() }
+
+// ColorPickerDemoContrastNote returns a localized message.
+func (msgs Messages) ColorPickerDemoContrastNote() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoContrastNote", nil)
+}
+
+// ColorPickerDemoDescription returns a localized message.
+func ColorPickerDemoDescription() string { return In(i18n.Locale()).ColorPickerDemoDescription() }
+
+// ColorPickerDemoDescription returns a localized message.
+func (msgs Messages) ColorPickerDemoDescription() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoDescription", nil)
+}
+
+// ColorPickerDemoDisabled returns a localized message.
+func ColorPickerDemoDisabled() string { return In(i18n.Locale()).ColorPickerDemoDisabled() }
+
+// ColorPickerDemoDisabled returns a localized message.
+func (msgs Messages) ColorPickerDemoDisabled() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoDisabled", nil)
+}
+
+// ColorPickerDemoLabel returns a localized message.
+func ColorPickerDemoLabel() string { return In(i18n.Locale()).ColorPickerDemoLabel() }
+
+// ColorPickerDemoLabel returns a localized message.
+func (msgs Messages) ColorPickerDemoLabel() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoLabel", nil)
+}
+
+// ColorPickerDemoPresetCoral returns a localized message.
+func ColorPickerDemoPresetCoral() string { return In(i18n.Locale()).ColorPickerDemoPresetCoral() }
+
+// ColorPickerDemoPresetCoral returns a localized message.
+func (msgs Messages) ColorPickerDemoPresetCoral() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoPresetCoral", nil)
+}
+
+// ColorPickerDemoReadOnly returns a localized message.
+func ColorPickerDemoReadOnly() string { return In(i18n.Locale()).ColorPickerDemoReadOnly() }
+
+// ColorPickerDemoReadOnly returns a localized message.
+func (msgs Messages) ColorPickerDemoReadOnly() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoReadOnly", nil)
+}
+
+// ColorPickerDemoReduced returns a localized message.
+func ColorPickerDemoReduced() string { return In(i18n.Locale()).ColorPickerDemoReduced() }
+
+// ColorPickerDemoReduced returns a localized message.
+func (msgs Messages) ColorPickerDemoReduced() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoReduced", nil)
+}
+
+// ColorPickerDemoResetDefault returns a localized message.
+func ColorPickerDemoResetDefault() string { return In(i18n.Locale()).ColorPickerDemoResetDefault() }
+
+// ColorPickerDemoResetDefault returns a localized message.
+func (msgs Messages) ColorPickerDemoResetDefault() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoResetDefault", nil)
+}
+
+// ColorPickerDemoSamplePrimary returns a localized message.
+func ColorPickerDemoSamplePrimary() string { return In(i18n.Locale()).ColorPickerDemoSamplePrimary() }
+
+// ColorPickerDemoSamplePrimary returns a localized message.
+func (msgs Messages) ColorPickerDemoSamplePrimary() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoSamplePrimary", nil)
+}
+
+// ColorPickerDemoSampleTinted returns a localized message.
+func ColorPickerDemoSampleTinted() string { return In(i18n.Locale()).ColorPickerDemoSampleTinted() }
+
+// ColorPickerDemoSampleTinted returns a localized message.
+func (msgs Messages) ColorPickerDemoSampleTinted() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoSampleTinted", nil)
+}
+
+// ColorPickerDemoSwatchesSuffix returns a localized message.
+func ColorPickerDemoSwatchesSuffix() string { return In(i18n.Locale()).ColorPickerDemoSwatchesSuffix() }
+
+// ColorPickerDemoSwatchesSuffix returns a localized message.
+func (msgs Messages) ColorPickerDemoSwatchesSuffix() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoSwatchesSuffix", nil)
+}
+
+// ColorPickerDemoTitle returns a localized message.
+func ColorPickerDemoTitle() string { return In(i18n.Locale()).ColorPickerDemoTitle() }
+
+// ColorPickerDemoTitle returns a localized message.
+func (msgs Messages) ColorPickerDemoTitle() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoTitle", nil)
+}
+
+// ColorPickerDemoTokenCardTitle returns a localized message.
+func ColorPickerDemoTokenCardTitle() string { return In(i18n.Locale()).ColorPickerDemoTokenCardTitle() }
+
+// ColorPickerDemoTokenCardTitle returns a localized message.
+func (msgs Messages) ColorPickerDemoTokenCardTitle() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoTokenCardTitle", nil)
+}
+
+// ColorPickerDemoUnknownBackdropNote returns a localized message.
+func ColorPickerDemoUnknownBackdropNote() string {
+	return In(i18n.Locale()).ColorPickerDemoUnknownBackdropNote()
+}
+
+// ColorPickerDemoUnknownBackdropNote returns a localized message.
+func (msgs Messages) ColorPickerDemoUnknownBackdropNote() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoUnknownBackdropNote", nil)
+}
+
 // CompactBorderedDescriptionsContract returns a localized message.
 func CompactBorderedDescriptionsContract() string {
 	return In(i18n.Locale()).CompactBorderedDescriptionsContract()
@@ -9848,6 +10186,306 @@ func DocumentSections03() string { return In(i18n.Locale()).DocumentSections03()
 // DocumentSections03 returns a localized message.
 func (msgs Messages) DocumentSections03() string {
 	return Catalog.Format(msgs.locale, "documentSections03", nil)
+}
+
+// DropzoneDemoClearSelection returns a localized message.
+func DropzoneDemoClearSelection() string { return In(i18n.Locale()).DropzoneDemoClearSelection() }
+
+// DropzoneDemoClearSelection returns a localized message.
+func (msgs Messages) DropzoneDemoClearSelection() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoClearSelection", nil)
+}
+
+// DropzoneDemoClearedReceipt returns a localized message.
+func DropzoneDemoClearedReceipt() string { return In(i18n.Locale()).DropzoneDemoClearedReceipt() }
+
+// DropzoneDemoClearedReceipt returns a localized message.
+func (msgs Messages) DropzoneDemoClearedReceipt() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoClearedReceipt", nil)
+}
+
+// DropzoneDemoCompactAtLabel returns a localized message.
+func DropzoneDemoCompactAtLabel() string { return In(i18n.Locale()).DropzoneDemoCompactAtLabel() }
+
+// DropzoneDemoCompactAtLabel returns a localized message.
+func (msgs Messages) DropzoneDemoCompactAtLabel() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoCompactAtLabel", nil)
+}
+
+// DropzoneDemoCompanionNoteLabel returns a localized message.
+func DropzoneDemoCompanionNoteLabel() string {
+	return In(i18n.Locale()).DropzoneDemoCompanionNoteLabel()
+}
+
+// DropzoneDemoCompanionNoteLabel returns a localized message.
+func (msgs Messages) DropzoneDemoCompanionNoteLabel() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoCompanionNoteLabel", nil)
+}
+
+// DropzoneDemoCompanionNotePlaceholder returns a localized message.
+func DropzoneDemoCompanionNotePlaceholder() string {
+	return In(i18n.Locale()).DropzoneDemoCompanionNotePlaceholder()
+}
+
+// DropzoneDemoCompanionNotePlaceholder returns a localized message.
+func (msgs Messages) DropzoneDemoCompanionNotePlaceholder() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoCompanionNotePlaceholder", nil)
+}
+
+// DropzoneDemoConnectionLost returns a localized message.
+func DropzoneDemoConnectionLost() string { return In(i18n.Locale()).DropzoneDemoConnectionLost() }
+
+// DropzoneDemoConnectionLost returns a localized message.
+func (msgs Messages) DropzoneDemoConnectionLost() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoConnectionLost", nil)
+}
+
+// DropzoneDemoContract returns a localized message.
+func DropzoneDemoContract() string { return In(i18n.Locale()).DropzoneDemoContract() }
+
+// DropzoneDemoContract returns a localized message.
+func (msgs Messages) DropzoneDemoContract() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoContract", nil)
+}
+
+// DropzoneDemoContractTitle returns a localized message.
+func DropzoneDemoContractTitle() string { return In(i18n.Locale()).DropzoneDemoContractTitle() }
+
+// DropzoneDemoContractTitle returns a localized message.
+func (msgs Messages) DropzoneDemoContractTitle() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoContractTitle", nil)
+}
+
+// DropzoneDemoDeliverFail returns a localized message.
+func DropzoneDemoDeliverFail() string { return In(i18n.Locale()).DropzoneDemoDeliverFail() }
+
+// DropzoneDemoDeliverFail returns a localized message.
+func (msgs Messages) DropzoneDemoDeliverFail() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoDeliverFail", nil)
+}
+
+// DropzoneDemoDeliverLocal returns a localized message.
+func DropzoneDemoDeliverLocal() string { return In(i18n.Locale()).DropzoneDemoDeliverLocal() }
+
+// DropzoneDemoDeliverLocal returns a localized message.
+func (msgs Messages) DropzoneDemoDeliverLocal() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoDeliverLocal", nil)
+}
+
+// DropzoneDemoDeliverUpload returns a localized message.
+func DropzoneDemoDeliverUpload() string { return In(i18n.Locale()).DropzoneDemoDeliverUpload() }
+
+// DropzoneDemoDeliverUpload returns a localized message.
+func (msgs Messages) DropzoneDemoDeliverUpload() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoDeliverUpload", nil)
+}
+
+// DropzoneDemoDeliveryLabel returns a localized message.
+func DropzoneDemoDeliveryLabel() string { return In(i18n.Locale()).DropzoneDemoDeliveryLabel() }
+
+// DropzoneDemoDeliveryLabel returns a localized message.
+func (msgs Messages) DropzoneDemoDeliveryLabel() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoDeliveryLabel", nil)
+}
+
+// DropzoneDemoDescription returns a localized message.
+func DropzoneDemoDescription() string { return In(i18n.Locale()).DropzoneDemoDescription() }
+
+// DropzoneDemoDescription returns a localized message.
+func (msgs Messages) DropzoneDemoDescription() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoDescription", nil)
+}
+
+// DropzoneDemoDisabled returns a localized message.
+func DropzoneDemoDisabled() string { return In(i18n.Locale()).DropzoneDemoDisabled() }
+
+// DropzoneDemoDisabled returns a localized message.
+func (msgs Messages) DropzoneDemoDisabled() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoDisabled", nil)
+}
+
+// DropzoneDemoFoldDescription returns a localized message.
+func DropzoneDemoFoldDescription() string { return In(i18n.Locale()).DropzoneDemoFoldDescription() }
+
+// DropzoneDemoFoldDescription returns a localized message.
+func (msgs Messages) DropzoneDemoFoldDescription() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoFoldDescription", nil)
+}
+
+// DropzoneDemoFoldNote returns a localized message.
+func DropzoneDemoFoldNote(count string, limit string) string {
+	return In(i18n.Locale()).DropzoneDemoFoldNote(count, limit)
+}
+
+// DropzoneDemoFoldNote returns a localized message.
+func (msgs Messages) DropzoneDemoFoldNote(count string, limit string) string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoFoldNote", map[string]any{"count": count, "limit": limit})
+}
+
+// DropzoneDemoFoldTitle returns a localized message.
+func DropzoneDemoFoldTitle() string { return In(i18n.Locale()).DropzoneDemoFoldTitle() }
+
+// DropzoneDemoFoldTitle returns a localized message.
+func (msgs Messages) DropzoneDemoFoldTitle() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoFoldTitle", nil)
+}
+
+// DropzoneDemoHostStoredList returns a localized message.
+func DropzoneDemoHostStoredList(files string) string {
+	return In(i18n.Locale()).DropzoneDemoHostStoredList(files)
+}
+
+// DropzoneDemoHostStoredList returns a localized message.
+func (msgs Messages) DropzoneDemoHostStoredList(files string) string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoHostStoredList", map[string]any{"files": files})
+}
+
+// DropzoneDemoHostStoredNone returns a localized message.
+func DropzoneDemoHostStoredNone() string { return In(i18n.Locale()).DropzoneDemoHostStoredNone() }
+
+// DropzoneDemoHostStoredNone returns a localized message.
+func (msgs Messages) DropzoneDemoHostStoredNone() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoHostStoredNone", nil)
+}
+
+// DropzoneDemoPickedReceipt returns a localized message.
+func DropzoneDemoPickedReceipt(count string) string {
+	return In(i18n.Locale()).DropzoneDemoPickedReceipt(count)
+}
+
+// DropzoneDemoPickedReceipt returns a localized message.
+func (msgs Messages) DropzoneDemoPickedReceipt(count string) string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoPickedReceipt", map[string]any{"count": count})
+}
+
+// DropzoneDemoPlaceBelow returns a localized message.
+func DropzoneDemoPlaceBelow() string { return In(i18n.Locale()).DropzoneDemoPlaceBelow() }
+
+// DropzoneDemoPlaceBelow returns a localized message.
+func (msgs Messages) DropzoneDemoPlaceBelow() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoPlaceBelow", nil)
+}
+
+// DropzoneDemoPlaceInside returns a localized message.
+func DropzoneDemoPlaceInside() string { return In(i18n.Locale()).DropzoneDemoPlaceInside() }
+
+// DropzoneDemoPlaceInside returns a localized message.
+func (msgs Messages) DropzoneDemoPlaceInside() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoPlaceInside", nil)
+}
+
+// DropzoneDemoPlacementLabel returns a localized message.
+func DropzoneDemoPlacementLabel() string { return In(i18n.Locale()).DropzoneDemoPlacementLabel() }
+
+// DropzoneDemoPlacementLabel returns a localized message.
+func (msgs Messages) DropzoneDemoPlacementLabel() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoPlacementLabel", nil)
+}
+
+// DropzoneDemoReduced returns a localized message.
+func DropzoneDemoReduced() string { return In(i18n.Locale()).DropzoneDemoReduced() }
+
+// DropzoneDemoReduced returns a localized message.
+func (msgs Messages) DropzoneDemoReduced() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoReduced", nil)
+}
+
+// DropzoneDemoRemovedSelectionReceipt returns a localized message.
+func DropzoneDemoRemovedSelectionReceipt(name string) string {
+	return In(i18n.Locale()).DropzoneDemoRemovedSelectionReceipt(name)
+}
+
+// DropzoneDemoRemovedSelectionReceipt returns a localized message.
+func (msgs Messages) DropzoneDemoRemovedSelectionReceipt(name string) string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoRemovedSelectionReceipt", map[string]any{"name": name})
+}
+
+// DropzoneDemoReplaceStarterKit returns a localized message.
+func DropzoneDemoReplaceStarterKit() string { return In(i18n.Locale()).DropzoneDemoReplaceStarterKit() }
+
+// DropzoneDemoReplaceStarterKit returns a localized message.
+func (msgs Messages) DropzoneDemoReplaceStarterKit() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoReplaceStarterKit", nil)
+}
+
+// DropzoneDemoReplacedReceipt returns a localized message.
+func DropzoneDemoReplacedReceipt() string { return In(i18n.Locale()).DropzoneDemoReplacedReceipt() }
+
+// DropzoneDemoReplacedReceipt returns a localized message.
+func (msgs Messages) DropzoneDemoReplacedReceipt() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoReplacedReceipt", nil)
+}
+
+// DropzoneDemoSelectionCountReceipt returns a localized message.
+func DropzoneDemoSelectionCountReceipt(count string) string {
+	return In(i18n.Locale()).DropzoneDemoSelectionCountReceipt(count)
+}
+
+// DropzoneDemoSelectionCountReceipt returns a localized message.
+func (msgs Messages) DropzoneDemoSelectionCountReceipt(count string) string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoSelectionCountReceipt", map[string]any{"count": count})
+}
+
+// DropzoneDemoSingleFile returns a localized message.
+func DropzoneDemoSingleFile() string { return In(i18n.Locale()).DropzoneDemoSingleFile() }
+
+// DropzoneDemoSingleFile returns a localized message.
+func (msgs Messages) DropzoneDemoSingleFile() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoSingleFile", nil)
+}
+
+// DropzoneDemoSizeLimitLabel returns a localized message.
+func DropzoneDemoSizeLimitLabel() string { return In(i18n.Locale()).DropzoneDemoSizeLimitLabel() }
+
+// DropzoneDemoSizeLimitLabel returns a localized message.
+func (msgs Messages) DropzoneDemoSizeLimitLabel() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoSizeLimitLabel", nil)
+}
+
+// DropzoneDemoTitle returns a localized message.
+func DropzoneDemoTitle() string { return In(i18n.Locale()).DropzoneDemoTitle() }
+
+// DropzoneDemoTitle returns a localized message.
+func (msgs Messages) DropzoneDemoTitle() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoTitle", nil)
+}
+
+// DropzoneDemoUploadDoneReceipt returns a localized message.
+func DropzoneDemoUploadDoneReceipt(name string) string {
+	return In(i18n.Locale()).DropzoneDemoUploadDoneReceipt(name)
+}
+
+// DropzoneDemoUploadDoneReceipt returns a localized message.
+func (msgs Messages) DropzoneDemoUploadDoneReceipt(name string) string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoUploadDoneReceipt", map[string]any{"name": name})
+}
+
+// DropzoneDemoUploadFailedReceipt returns a localized message.
+func DropzoneDemoUploadFailedReceipt(name string) string {
+	return In(i18n.Locale()).DropzoneDemoUploadFailedReceipt(name)
+}
+
+// DropzoneDemoUploadFailedReceipt returns a localized message.
+func (msgs Messages) DropzoneDemoUploadFailedReceipt(name string) string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoUploadFailedReceipt", map[string]any{"name": name})
+}
+
+// DropzoneDemoUploadNote returns a localized message.
+func DropzoneDemoUploadNote() string { return In(i18n.Locale()).DropzoneDemoUploadNote() }
+
+// DropzoneDemoUploadNote returns a localized message.
+func (msgs Messages) DropzoneDemoUploadNote() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoUploadNote", nil)
+}
+
+// DropzoneDemoWasmPickerBoundary returns a localized message.
+func DropzoneDemoWasmPickerBoundary() string {
+	return In(i18n.Locale()).DropzoneDemoWasmPickerBoundary()
+}
+
+// DropzoneDemoWasmPickerBoundary returns a localized message.
+func (msgs Messages) DropzoneDemoWasmPickerBoundary() string {
+	return Catalog.Format(msgs.locale, "dropzoneDemoWasmPickerBoundary", nil)
 }
 
 // EmptyGroup returns a localized message.
@@ -15170,6 +15808,14 @@ func (msgs Messages) NavCodeInputs() string {
 	return Catalog.Format(msgs.locale, "navCodeInputs", nil)
 }
 
+// NavColorPicker returns a localized message.
+func NavColorPicker() string { return In(i18n.Locale()).NavColorPicker() }
+
+// NavColorPicker returns a localized message.
+func (msgs Messages) NavColorPicker() string {
+	return Catalog.Format(msgs.locale, "navColorPicker", nil)
+}
+
 // NavCombinedInputs returns a localized message.
 func NavCombinedInputs() string { return In(i18n.Locale()).NavCombinedInputs() }
 
@@ -15632,6 +16278,14 @@ func NavFeedback() string { return In(i18n.Locale()).NavFeedback() }
 // NavFeedback returns a localized message.
 func (msgs Messages) NavFeedback() string {
 	return Catalog.Format(msgs.locale, "navFeedback", nil)
+}
+
+// NavFileDropzone returns a localized message.
+func NavFileDropzone() string { return In(i18n.Locale()).NavFileDropzone() }
+
+// NavFileDropzone returns a localized message.
+func (msgs Messages) NavFileDropzone() string {
+	return Catalog.Format(msgs.locale, "navFileDropzone", nil)
 }
 
 // NavFiles returns a localized message.
@@ -17710,6 +18364,190 @@ func RecorderToolbarSend() string { return In(i18n.Locale()).RecorderToolbarSend
 // RecorderToolbarSend returns a localized message.
 func (msgs Messages) RecorderToolbarSend() string {
 	return Catalog.Format(msgs.locale, "recorderToolbarSend", nil)
+}
+
+// ReelClock24 returns a localized message.
+func ReelClock24() string { return In(i18n.Locale()).ReelClock24() }
+
+// ReelClock24 returns a localized message.
+func (msgs Messages) ReelClock24() string {
+	return Catalog.Format(msgs.locale, "reelClock24", nil)
+}
+
+// ReelCommitted returns a localized message.
+func ReelCommitted(value string) string { return In(i18n.Locale()).ReelCommitted(value) }
+
+// ReelCommitted returns a localized message.
+func (msgs Messages) ReelCommitted(value string) string {
+	return Catalog.Format(msgs.locale, "reelCommitted", map[string]any{"value": value})
+}
+
+// ReelCommittedEmpty returns a localized message.
+func ReelCommittedEmpty() string { return In(i18n.Locale()).ReelCommittedEmpty() }
+
+// ReelCommittedEmpty returns a localized message.
+func (msgs Messages) ReelCommittedEmpty() string {
+	return Catalog.Format(msgs.locale, "reelCommittedEmpty", nil)
+}
+
+// ReelConfirm0 returns a localized message.
+func ReelConfirm0() string { return In(i18n.Locale()).ReelConfirm0() }
+
+// ReelConfirm0 returns a localized message.
+func (msgs Messages) ReelConfirm0() string {
+	return Catalog.Format(msgs.locale, "reelConfirm0", nil)
+}
+
+// ReelConfirm1 returns a localized message.
+func ReelConfirm1() string { return In(i18n.Locale()).ReelConfirm1() }
+
+// ReelConfirm1 returns a localized message.
+func (msgs Messages) ReelConfirm1() string {
+	return Catalog.Format(msgs.locale, "reelConfirm1", nil)
+}
+
+// ReelContract returns a localized message.
+func ReelContract() string { return In(i18n.Locale()).ReelContract() }
+
+// ReelContract returns a localized message.
+func (msgs Messages) ReelContract() string {
+	return Catalog.Format(msgs.locale, "reelContract", nil)
+}
+
+// ReelContractTitle returns a localized message.
+func ReelContractTitle() string { return In(i18n.Locale()).ReelContractTitle() }
+
+// ReelContractTitle returns a localized message.
+func (msgs Messages) ReelContractTitle() string {
+	return Catalog.Format(msgs.locale, "reelContractTitle", nil)
+}
+
+// ReelDesc0 returns a localized message.
+func ReelDesc0() string { return In(i18n.Locale()).ReelDesc0() }
+
+// ReelDesc0 returns a localized message.
+func (msgs Messages) ReelDesc0() string {
+	return Catalog.Format(msgs.locale, "reelDesc0", nil)
+}
+
+// ReelDesc1 returns a localized message.
+func ReelDesc1() string { return In(i18n.Locale()).ReelDesc1() }
+
+// ReelDesc1 returns a localized message.
+func (msgs Messages) ReelDesc1() string {
+	return Catalog.Format(msgs.locale, "reelDesc1", nil)
+}
+
+// ReelDesc2 returns a localized message.
+func ReelDesc2() string { return In(i18n.Locale()).ReelDesc2() }
+
+// ReelDesc2 returns a localized message.
+func (msgs Messages) ReelDesc2() string {
+	return Catalog.Format(msgs.locale, "reelDesc2", nil)
+}
+
+// ReelDisabled returns a localized message.
+func ReelDisabled() string { return In(i18n.Locale()).ReelDisabled() }
+
+// ReelDisabled returns a localized message.
+func (msgs Messages) ReelDisabled() string {
+	return Catalog.Format(msgs.locale, "reelDisabled", nil)
+}
+
+// ReelEyebrow0 returns a localized message.
+func ReelEyebrow0() string { return In(i18n.Locale()).ReelEyebrow0() }
+
+// ReelEyebrow0 returns a localized message.
+func (msgs Messages) ReelEyebrow0() string {
+	return Catalog.Format(msgs.locale, "reelEyebrow0", nil)
+}
+
+// ReelEyebrow1 returns a localized message.
+func ReelEyebrow1() string { return In(i18n.Locale()).ReelEyebrow1() }
+
+// ReelEyebrow1 returns a localized message.
+func (msgs Messages) ReelEyebrow1() string {
+	return Catalog.Format(msgs.locale, "reelEyebrow1", nil)
+}
+
+// ReelPlaceholder returns a localized message.
+func ReelPlaceholder() string { return In(i18n.Locale()).ReelPlaceholder() }
+
+// ReelPlaceholder returns a localized message.
+func (msgs Messages) ReelPlaceholder() string {
+	return Catalog.Format(msgs.locale, "reelPlaceholder", nil)
+}
+
+// ReelPresetEvening returns a localized message.
+func ReelPresetEvening() string { return In(i18n.Locale()).ReelPresetEvening() }
+
+// ReelPresetEvening returns a localized message.
+func (msgs Messages) ReelPresetEvening() string {
+	return Catalog.Format(msgs.locale, "reelPresetEvening", nil)
+}
+
+// ReelPresetMonday returns a localized message.
+func ReelPresetMonday() string { return In(i18n.Locale()).ReelPresetMonday() }
+
+// ReelPresetMonday returns a localized message.
+func (msgs Messages) ReelPresetMonday() string {
+	return Catalog.Format(msgs.locale, "reelPresetMonday", nil)
+}
+
+// ReelPresetTomorrow returns a localized message.
+func ReelPresetTomorrow() string { return In(i18n.Locale()).ReelPresetTomorrow() }
+
+// ReelPresetTomorrow returns a localized message.
+func (msgs Messages) ReelPresetTomorrow() string {
+	return Catalog.Format(msgs.locale, "reelPresetTomorrow", nil)
+}
+
+// ReelReadOnly returns a localized message.
+func ReelReadOnly() string { return In(i18n.Locale()).ReelReadOnly() }
+
+// ReelReadOnly returns a localized message.
+func (msgs Messages) ReelReadOnly() string {
+	return Catalog.Format(msgs.locale, "reelReadOnly", nil)
+}
+
+// ReelReduceMotion returns a localized message.
+func ReelReduceMotion() string { return In(i18n.Locale()).ReelReduceMotion() }
+
+// ReelReduceMotion returns a localized message.
+func (msgs Messages) ReelReduceMotion() string {
+	return Catalog.Format(msgs.locale, "reelReduceMotion", nil)
+}
+
+// ReelStepLabel returns a localized message.
+func ReelStepLabel() string { return In(i18n.Locale()).ReelStepLabel() }
+
+// ReelStepLabel returns a localized message.
+func (msgs Messages) ReelStepLabel() string {
+	return Catalog.Format(msgs.locale, "reelStepLabel", nil)
+}
+
+// ReelTitle0 returns a localized message.
+func ReelTitle0() string { return In(i18n.Locale()).ReelTitle0() }
+
+// ReelTitle0 returns a localized message.
+func (msgs Messages) ReelTitle0() string {
+	return Catalog.Format(msgs.locale, "reelTitle0", nil)
+}
+
+// ReelTitle1 returns a localized message.
+func ReelTitle1() string { return In(i18n.Locale()).ReelTitle1() }
+
+// ReelTitle1 returns a localized message.
+func (msgs Messages) ReelTitle1() string {
+	return Catalog.Format(msgs.locale, "reelTitle1", nil)
+}
+
+// ReelTitle2 returns a localized message.
+func ReelTitle2() string { return In(i18n.Locale()).ReelTitle2() }
+
+// ReelTitle2 returns a localized message.
+func (msgs Messages) ReelTitle2() string {
+	return Catalog.Format(msgs.locale, "reelTitle2", nil)
 }
 
 // RenderButtonFaces01 returns a localized message.
@@ -19970,6 +20808,14 @@ func (msgs Messages) TabsOpenPlan() string {
 	return Catalog.Format(msgs.locale, "tabsOpenPlan", nil)
 }
 
+// TabsOrderSummary returns a localized message.
+func TabsOrderSummary(order string) string { return In(i18n.Locale()).TabsOrderSummary(order) }
+
+// TabsOrderSummary returns a localized message.
+func (msgs Messages) TabsOrderSummary(order string) string {
+	return Catalog.Format(msgs.locale, "tabsOrderSummary", map[string]any{"order": order})
+}
+
 // TabsOverview returns a localized message.
 func TabsOverview() string { return In(i18n.Locale()).TabsOverview() }
 
@@ -20010,12 +20856,36 @@ func (msgs Messages) TabsPreviewBody(label string) string {
 	return Catalog.Format(msgs.locale, "tabsPreviewBody", map[string]any{"label": label})
 }
 
+// TabsReduceMotion returns a localized message.
+func TabsReduceMotion() string { return In(i18n.Locale()).TabsReduceMotion() }
+
+// TabsReduceMotion returns a localized message.
+func (msgs Messages) TabsReduceMotion() string {
+	return Catalog.Format(msgs.locale, "tabsReduceMotion", nil)
+}
+
+// TabsReorderHint returns a localized message.
+func TabsReorderHint() string { return In(i18n.Locale()).TabsReorderHint() }
+
+// TabsReorderHint returns a localized message.
+func (msgs Messages) TabsReorderHint() string {
+	return Catalog.Format(msgs.locale, "tabsReorderHint", nil)
+}
+
 // TabsReports returns a localized message.
 func TabsReports() string { return In(i18n.Locale()).TabsReports() }
 
 // TabsReports returns a localized message.
 func (msgs Messages) TabsReports() string {
 	return Catalog.Format(msgs.locale, "tabsReports", nil)
+}
+
+// TabsResetOrder returns a localized message.
+func TabsResetOrder() string { return In(i18n.Locale()).TabsResetOrder() }
+
+// TabsResetOrder returns a localized message.
+func (msgs Messages) TabsResetOrder() string {
+	return Catalog.Format(msgs.locale, "tabsResetOrder", nil)
 }
 
 // TabsResources returns a localized message.
@@ -23454,566 +24324,4 @@ func WorkingWaiting() string { return In(i18n.Locale()).WorkingWaiting() }
 // WorkingWaiting returns a localized message.
 func (msgs Messages) WorkingWaiting() string {
 	return Catalog.Format(msgs.locale, "workingWaiting", nil)
-}
-
-// NavColorPicker returns a localized message.
-func NavColorPicker() string { return In(i18n.Locale()).NavColorPicker() }
-
-// NavColorPicker returns a localized message.
-func (msgs Messages) NavColorPicker() string {
-	return Catalog.Format(msgs.locale, "navColorPicker", nil)
-}
-
-// CatalogColorPickerName returns a localized message.
-func CatalogColorPickerName() string { return In(i18n.Locale()).CatalogColorPickerName() }
-
-// CatalogColorPickerName returns a localized message.
-func (msgs Messages) CatalogColorPickerName() string {
-	return Catalog.Format(msgs.locale, "catalog_color_picker_name", nil)
-}
-
-// CatalogColorPickerPurpose returns a localized message.
-func CatalogColorPickerPurpose() string { return In(i18n.Locale()).CatalogColorPickerPurpose() }
-
-// CatalogColorPickerPurpose returns a localized message.
-func (msgs Messages) CatalogColorPickerPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_color_picker_purpose", nil)
-}
-
-// ColorPickerDemoTitle returns a localized message.
-func ColorPickerDemoTitle() string { return In(i18n.Locale()).ColorPickerDemoTitle() }
-
-// ColorPickerDemoTitle returns a localized message.
-func (msgs Messages) ColorPickerDemoTitle() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoTitle", nil)
-}
-
-// ColorPickerDemoDescription returns a localized message.
-func ColorPickerDemoDescription() string { return In(i18n.Locale()).ColorPickerDemoDescription() }
-
-// ColorPickerDemoDescription returns a localized message.
-func (msgs Messages) ColorPickerDemoDescription() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoDescription", nil)
-}
-
-// ColorPickerDemoLabel returns a localized message.
-func ColorPickerDemoLabel() string { return In(i18n.Locale()).ColorPickerDemoLabel() }
-
-// ColorPickerDemoLabel returns a localized message.
-func (msgs Messages) ColorPickerDemoLabel() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoLabel", nil)
-}
-
-// ColorPickerDemoPresetCoral returns a localized message.
-func ColorPickerDemoPresetCoral() string { return In(i18n.Locale()).ColorPickerDemoPresetCoral() }
-
-// ColorPickerDemoPresetCoral returns a localized message.
-func (msgs Messages) ColorPickerDemoPresetCoral() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoPresetCoral", nil)
-}
-
-// ColorPickerDemoResetDefault returns a localized message.
-func ColorPickerDemoResetDefault() string { return In(i18n.Locale()).ColorPickerDemoResetDefault() }
-
-// ColorPickerDemoResetDefault returns a localized message.
-func (msgs Messages) ColorPickerDemoResetDefault() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoResetDefault", nil)
-}
-
-// ColorPickerDemoClearDraft returns a localized message.
-func ColorPickerDemoClearDraft() string { return In(i18n.Locale()).ColorPickerDemoClearDraft() }
-
-// ColorPickerDemoClearDraft returns a localized message.
-func (msgs Messages) ColorPickerDemoClearDraft() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoClearDraft", nil)
-}
-
-// ColorPickerDemoTokenCardTitle returns a localized message.
-func ColorPickerDemoTokenCardTitle() string { return In(i18n.Locale()).ColorPickerDemoTokenCardTitle() }
-
-// ColorPickerDemoTokenCardTitle returns a localized message.
-func (msgs Messages) ColorPickerDemoTokenCardTitle() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoTokenCardTitle", nil)
-}
-
-// ColorPickerDemoSamplePrimary returns a localized message.
-func ColorPickerDemoSamplePrimary() string { return In(i18n.Locale()).ColorPickerDemoSamplePrimary() }
-
-// ColorPickerDemoSamplePrimary returns a localized message.
-func (msgs Messages) ColorPickerDemoSamplePrimary() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoSamplePrimary", nil)
-}
-
-// ColorPickerDemoSampleTinted returns a localized message.
-func ColorPickerDemoSampleTinted() string { return In(i18n.Locale()).ColorPickerDemoSampleTinted() }
-
-// ColorPickerDemoSampleTinted returns a localized message.
-func (msgs Messages) ColorPickerDemoSampleTinted() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoSampleTinted", nil)
-}
-
-// ColorPickerDemoContrastNote returns a localized message.
-func ColorPickerDemoContrastNote() string { return In(i18n.Locale()).ColorPickerDemoContrastNote() }
-
-// ColorPickerDemoContrastNote returns a localized message.
-func (msgs Messages) ColorPickerDemoContrastNote() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoContrastNote", nil)
-}
-
-// ColorPickerDemoUnknownBackdropNote returns a localized message.
-func ColorPickerDemoUnknownBackdropNote() string {
-	return In(i18n.Locale()).ColorPickerDemoUnknownBackdropNote()
-}
-
-// ColorPickerDemoUnknownBackdropNote returns a localized message.
-func (msgs Messages) ColorPickerDemoUnknownBackdropNote() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoUnknownBackdropNote", nil)
-}
-
-// ColorPickerDemoBackdropLabel returns a localized message.
-func ColorPickerDemoBackdropLabel() string { return In(i18n.Locale()).ColorPickerDemoBackdropLabel() }
-
-// ColorPickerDemoBackdropLabel returns a localized message.
-func (msgs Messages) ColorPickerDemoBackdropLabel() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropLabel", nil)
-}
-
-// ColorPickerDemoBackdropPaper returns a localized message.
-func ColorPickerDemoBackdropPaper() string { return In(i18n.Locale()).ColorPickerDemoBackdropPaper() }
-
-// ColorPickerDemoBackdropPaper returns a localized message.
-func (msgs Messages) ColorPickerDemoBackdropPaper() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropPaper", nil)
-}
-
-// ColorPickerDemoBackdropDark returns a localized message.
-func ColorPickerDemoBackdropDark() string { return In(i18n.Locale()).ColorPickerDemoBackdropDark() }
-
-// ColorPickerDemoBackdropDark returns a localized message.
-func (msgs Messages) ColorPickerDemoBackdropDark() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropDark", nil)
-}
-
-// ColorPickerDemoBackdropUnknown returns a localized message.
-func ColorPickerDemoBackdropUnknown() string {
-	return In(i18n.Locale()).ColorPickerDemoBackdropUnknown()
-}
-
-// ColorPickerDemoBackdropUnknown returns a localized message.
-func (msgs Messages) ColorPickerDemoBackdropUnknown() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropUnknown", nil)
-}
-
-// ColorPickerDemoReadOnly returns a localized message.
-func ColorPickerDemoReadOnly() string { return In(i18n.Locale()).ColorPickerDemoReadOnly() }
-
-// ColorPickerDemoReadOnly returns a localized message.
-func (msgs Messages) ColorPickerDemoReadOnly() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoReadOnly", nil)
-}
-
-// ColorPickerDemoReduced returns a localized message.
-func ColorPickerDemoReduced() string { return In(i18n.Locale()).ColorPickerDemoReduced() }
-
-// ColorPickerDemoReduced returns a localized message.
-func (msgs Messages) ColorPickerDemoReduced() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoReduced", nil)
-}
-
-// ColorPickerDemoDisabled returns a localized message.
-func ColorPickerDemoDisabled() string { return In(i18n.Locale()).ColorPickerDemoDisabled() }
-
-// ColorPickerDemoDisabled returns a localized message.
-func (msgs Messages) ColorPickerDemoDisabled() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoDisabled", nil)
-}
-
-// ColorPickerDemoSwatchesSuffix returns a localized message.
-func ColorPickerDemoSwatchesSuffix() string { return In(i18n.Locale()).ColorPickerDemoSwatchesSuffix() }
-
-// ColorPickerDemoSwatchesSuffix returns a localized message.
-func (msgs Messages) ColorPickerDemoSwatchesSuffix() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoSwatchesSuffix", nil)
-}
-
-// ColorPickerDemoContractTitle returns a localized message.
-func ColorPickerDemoContractTitle() string { return In(i18n.Locale()).ColorPickerDemoContractTitle() }
-
-// ColorPickerDemoContractTitle returns a localized message.
-func (msgs Messages) ColorPickerDemoContractTitle() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoContractTitle", nil)
-}
-
-// ColorPickerDemoContract returns a localized message.
-func ColorPickerDemoContract() string { return In(i18n.Locale()).ColorPickerDemoContract() }
-
-// ColorPickerDemoContract returns a localized message.
-func (msgs Messages) ColorPickerDemoContract() string {
-	return Catalog.Format(msgs.locale, "colorPickerDemoContract", nil)
-}
-
-// NavFileDropzone returns a localized message.
-func NavFileDropzone() string { return In(i18n.Locale()).NavFileDropzone() }
-
-// NavFileDropzone returns a localized message.
-func (msgs Messages) NavFileDropzone() string {
-	return Catalog.Format(msgs.locale, "navFileDropzone", nil)
-}
-
-// CatalogFileDropzoneUploadName returns a localized message.
-func CatalogFileDropzoneUploadName() string { return In(i18n.Locale()).CatalogFileDropzoneUploadName() }
-
-// CatalogFileDropzoneUploadName returns a localized message.
-func (msgs Messages) CatalogFileDropzoneUploadName() string {
-	return Catalog.Format(msgs.locale, "catalog_file_dropzone_upload_name", nil)
-}
-
-// CatalogFileDropzoneUploadShort returns a localized message.
-func CatalogFileDropzoneUploadShort() string {
-	return In(i18n.Locale()).CatalogFileDropzoneUploadShort()
-}
-
-// CatalogFileDropzoneUploadShort returns a localized message.
-func (msgs Messages) CatalogFileDropzoneUploadShort() string {
-	return Catalog.Format(msgs.locale, "catalog_file_dropzone_upload_short", nil)
-}
-
-// CatalogFileDropzoneUploadPurpose returns a localized message.
-func CatalogFileDropzoneUploadPurpose() string {
-	return In(i18n.Locale()).CatalogFileDropzoneUploadPurpose()
-}
-
-// CatalogFileDropzoneUploadPurpose returns a localized message.
-func (msgs Messages) CatalogFileDropzoneUploadPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_file_dropzone_upload_purpose", nil)
-}
-
-// CatalogFileDropzoneFoldingName returns a localized message.
-func CatalogFileDropzoneFoldingName() string {
-	return In(i18n.Locale()).CatalogFileDropzoneFoldingName()
-}
-
-// CatalogFileDropzoneFoldingName returns a localized message.
-func (msgs Messages) CatalogFileDropzoneFoldingName() string {
-	return Catalog.Format(msgs.locale, "catalog_file_dropzone_folding_name", nil)
-}
-
-// CatalogFileDropzoneFoldingShort returns a localized message.
-func CatalogFileDropzoneFoldingShort() string {
-	return In(i18n.Locale()).CatalogFileDropzoneFoldingShort()
-}
-
-// CatalogFileDropzoneFoldingShort returns a localized message.
-func (msgs Messages) CatalogFileDropzoneFoldingShort() string {
-	return Catalog.Format(msgs.locale, "catalog_file_dropzone_folding_short", nil)
-}
-
-// CatalogFileDropzoneFoldingPurpose returns a localized message.
-func CatalogFileDropzoneFoldingPurpose() string {
-	return In(i18n.Locale()).CatalogFileDropzoneFoldingPurpose()
-}
-
-// CatalogFileDropzoneFoldingPurpose returns a localized message.
-func (msgs Messages) CatalogFileDropzoneFoldingPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_file_dropzone_folding_purpose", nil)
-}
-
-// DropzoneDemoTitle returns a localized message.
-func DropzoneDemoTitle() string { return In(i18n.Locale()).DropzoneDemoTitle() }
-
-// DropzoneDemoTitle returns a localized message.
-func (msgs Messages) DropzoneDemoTitle() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoTitle", nil)
-}
-
-// DropzoneDemoDescription returns a localized message.
-func DropzoneDemoDescription() string { return In(i18n.Locale()).DropzoneDemoDescription() }
-
-// DropzoneDemoDescription returns a localized message.
-func (msgs Messages) DropzoneDemoDescription() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoDescription", nil)
-}
-
-// DropzoneDemoFoldTitle returns a localized message.
-func DropzoneDemoFoldTitle() string { return In(i18n.Locale()).DropzoneDemoFoldTitle() }
-
-// DropzoneDemoFoldTitle returns a localized message.
-func (msgs Messages) DropzoneDemoFoldTitle() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoFoldTitle", nil)
-}
-
-// DropzoneDemoFoldDescription returns a localized message.
-func DropzoneDemoFoldDescription() string { return In(i18n.Locale()).DropzoneDemoFoldDescription() }
-
-// DropzoneDemoFoldDescription returns a localized message.
-func (msgs Messages) DropzoneDemoFoldDescription() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoFoldDescription", nil)
-}
-
-// DropzoneDemoUploadNote returns a localized message.
-func DropzoneDemoUploadNote() string { return In(i18n.Locale()).DropzoneDemoUploadNote() }
-
-// DropzoneDemoUploadNote returns a localized message.
-func (msgs Messages) DropzoneDemoUploadNote() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoUploadNote", nil)
-}
-
-// DropzoneDemoFoldNote returns a localized message.
-func DropzoneDemoFoldNote(count string, limit string) string {
-	return In(i18n.Locale()).DropzoneDemoFoldNote(count, limit)
-}
-
-// DropzoneDemoFoldNote returns a localized message.
-func (msgs Messages) DropzoneDemoFoldNote(count string, limit string) string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoFoldNote", map[string]any{"count": count, "limit": limit})
-}
-
-// DropzoneDemoConnectionLost returns a localized message.
-func DropzoneDemoConnectionLost() string { return In(i18n.Locale()).DropzoneDemoConnectionLost() }
-
-// DropzoneDemoConnectionLost returns a localized message.
-func (msgs Messages) DropzoneDemoConnectionLost() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoConnectionLost", nil)
-}
-
-// DropzoneDemoCompanionNoteLabel returns a localized message.
-func DropzoneDemoCompanionNoteLabel() string {
-	return In(i18n.Locale()).DropzoneDemoCompanionNoteLabel()
-}
-
-// DropzoneDemoCompanionNoteLabel returns a localized message.
-func (msgs Messages) DropzoneDemoCompanionNoteLabel() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoCompanionNoteLabel", nil)
-}
-
-// DropzoneDemoCompanionNotePlaceholder returns a localized message.
-func DropzoneDemoCompanionNotePlaceholder() string {
-	return In(i18n.Locale()).DropzoneDemoCompanionNotePlaceholder()
-}
-
-// DropzoneDemoCompanionNotePlaceholder returns a localized message.
-func (msgs Messages) DropzoneDemoCompanionNotePlaceholder() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoCompanionNotePlaceholder", nil)
-}
-
-// DropzoneDemoWasmPickerBoundary returns a localized message.
-func DropzoneDemoWasmPickerBoundary() string {
-	return In(i18n.Locale()).DropzoneDemoWasmPickerBoundary()
-}
-
-// DropzoneDemoWasmPickerBoundary returns a localized message.
-func (msgs Messages) DropzoneDemoWasmPickerBoundary() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoWasmPickerBoundary", nil)
-}
-
-// DropzoneDemoPlacementLabel returns a localized message.
-func DropzoneDemoPlacementLabel() string { return In(i18n.Locale()).DropzoneDemoPlacementLabel() }
-
-// DropzoneDemoPlacementLabel returns a localized message.
-func (msgs Messages) DropzoneDemoPlacementLabel() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoPlacementLabel", nil)
-}
-
-// DropzoneDemoPlaceBelow returns a localized message.
-func DropzoneDemoPlaceBelow() string { return In(i18n.Locale()).DropzoneDemoPlaceBelow() }
-
-// DropzoneDemoPlaceBelow returns a localized message.
-func (msgs Messages) DropzoneDemoPlaceBelow() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoPlaceBelow", nil)
-}
-
-// DropzoneDemoPlaceInside returns a localized message.
-func DropzoneDemoPlaceInside() string { return In(i18n.Locale()).DropzoneDemoPlaceInside() }
-
-// DropzoneDemoPlaceInside returns a localized message.
-func (msgs Messages) DropzoneDemoPlaceInside() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoPlaceInside", nil)
-}
-
-// DropzoneDemoDeliveryLabel returns a localized message.
-func DropzoneDemoDeliveryLabel() string { return In(i18n.Locale()).DropzoneDemoDeliveryLabel() }
-
-// DropzoneDemoDeliveryLabel returns a localized message.
-func (msgs Messages) DropzoneDemoDeliveryLabel() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoDeliveryLabel", nil)
-}
-
-// DropzoneDemoDeliverUpload returns a localized message.
-func DropzoneDemoDeliverUpload() string { return In(i18n.Locale()).DropzoneDemoDeliverUpload() }
-
-// DropzoneDemoDeliverUpload returns a localized message.
-func (msgs Messages) DropzoneDemoDeliverUpload() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoDeliverUpload", nil)
-}
-
-// DropzoneDemoDeliverFail returns a localized message.
-func DropzoneDemoDeliverFail() string { return In(i18n.Locale()).DropzoneDemoDeliverFail() }
-
-// DropzoneDemoDeliverFail returns a localized message.
-func (msgs Messages) DropzoneDemoDeliverFail() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoDeliverFail", nil)
-}
-
-// DropzoneDemoDeliverLocal returns a localized message.
-func DropzoneDemoDeliverLocal() string { return In(i18n.Locale()).DropzoneDemoDeliverLocal() }
-
-// DropzoneDemoDeliverLocal returns a localized message.
-func (msgs Messages) DropzoneDemoDeliverLocal() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoDeliverLocal", nil)
-}
-
-// DropzoneDemoCompactAtLabel returns a localized message.
-func DropzoneDemoCompactAtLabel() string { return In(i18n.Locale()).DropzoneDemoCompactAtLabel() }
-
-// DropzoneDemoCompactAtLabel returns a localized message.
-func (msgs Messages) DropzoneDemoCompactAtLabel() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoCompactAtLabel", nil)
-}
-
-// DropzoneDemoSizeLimitLabel returns a localized message.
-func DropzoneDemoSizeLimitLabel() string { return In(i18n.Locale()).DropzoneDemoSizeLimitLabel() }
-
-// DropzoneDemoSizeLimitLabel returns a localized message.
-func (msgs Messages) DropzoneDemoSizeLimitLabel() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoSizeLimitLabel", nil)
-}
-
-// DropzoneDemoSingleFile returns a localized message.
-func DropzoneDemoSingleFile() string { return In(i18n.Locale()).DropzoneDemoSingleFile() }
-
-// DropzoneDemoSingleFile returns a localized message.
-func (msgs Messages) DropzoneDemoSingleFile() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoSingleFile", nil)
-}
-
-// DropzoneDemoReduced returns a localized message.
-func DropzoneDemoReduced() string { return In(i18n.Locale()).DropzoneDemoReduced() }
-
-// DropzoneDemoReduced returns a localized message.
-func (msgs Messages) DropzoneDemoReduced() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoReduced", nil)
-}
-
-// DropzoneDemoDisabled returns a localized message.
-func DropzoneDemoDisabled() string { return In(i18n.Locale()).DropzoneDemoDisabled() }
-
-// DropzoneDemoDisabled returns a localized message.
-func (msgs Messages) DropzoneDemoDisabled() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoDisabled", nil)
-}
-
-// DropzoneDemoReplaceStarterKit returns a localized message.
-func DropzoneDemoReplaceStarterKit() string { return In(i18n.Locale()).DropzoneDemoReplaceStarterKit() }
-
-// DropzoneDemoReplaceStarterKit returns a localized message.
-func (msgs Messages) DropzoneDemoReplaceStarterKit() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoReplaceStarterKit", nil)
-}
-
-// DropzoneDemoClearSelection returns a localized message.
-func DropzoneDemoClearSelection() string { return In(i18n.Locale()).DropzoneDemoClearSelection() }
-
-// DropzoneDemoClearSelection returns a localized message.
-func (msgs Messages) DropzoneDemoClearSelection() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoClearSelection", nil)
-}
-
-// DropzoneDemoReplacedReceipt returns a localized message.
-func DropzoneDemoReplacedReceipt() string { return In(i18n.Locale()).DropzoneDemoReplacedReceipt() }
-
-// DropzoneDemoReplacedReceipt returns a localized message.
-func (msgs Messages) DropzoneDemoReplacedReceipt() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoReplacedReceipt", nil)
-}
-
-// DropzoneDemoClearedReceipt returns a localized message.
-func DropzoneDemoClearedReceipt() string { return In(i18n.Locale()).DropzoneDemoClearedReceipt() }
-
-// DropzoneDemoClearedReceipt returns a localized message.
-func (msgs Messages) DropzoneDemoClearedReceipt() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoClearedReceipt", nil)
-}
-
-// DropzoneDemoPickedReceipt returns a localized message.
-func DropzoneDemoPickedReceipt(count string) string {
-	return In(i18n.Locale()).DropzoneDemoPickedReceipt(count)
-}
-
-// DropzoneDemoPickedReceipt returns a localized message.
-func (msgs Messages) DropzoneDemoPickedReceipt(count string) string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoPickedReceipt", map[string]any{"count": count})
-}
-
-// DropzoneDemoSelectionCountReceipt returns a localized message.
-func DropzoneDemoSelectionCountReceipt(count string) string {
-	return In(i18n.Locale()).DropzoneDemoSelectionCountReceipt(count)
-}
-
-// DropzoneDemoSelectionCountReceipt returns a localized message.
-func (msgs Messages) DropzoneDemoSelectionCountReceipt(count string) string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoSelectionCountReceipt", map[string]any{"count": count})
-}
-
-// DropzoneDemoRemovedSelectionReceipt returns a localized message.
-func DropzoneDemoRemovedSelectionReceipt(name string) string {
-	return In(i18n.Locale()).DropzoneDemoRemovedSelectionReceipt(name)
-}
-
-// DropzoneDemoRemovedSelectionReceipt returns a localized message.
-func (msgs Messages) DropzoneDemoRemovedSelectionReceipt(name string) string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoRemovedSelectionReceipt", map[string]any{"name": name})
-}
-
-// DropzoneDemoUploadDoneReceipt returns a localized message.
-func DropzoneDemoUploadDoneReceipt(name string) string {
-	return In(i18n.Locale()).DropzoneDemoUploadDoneReceipt(name)
-}
-
-// DropzoneDemoUploadDoneReceipt returns a localized message.
-func (msgs Messages) DropzoneDemoUploadDoneReceipt(name string) string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoUploadDoneReceipt", map[string]any{"name": name})
-}
-
-// DropzoneDemoUploadFailedReceipt returns a localized message.
-func DropzoneDemoUploadFailedReceipt(name string) string {
-	return In(i18n.Locale()).DropzoneDemoUploadFailedReceipt(name)
-}
-
-// DropzoneDemoUploadFailedReceipt returns a localized message.
-func (msgs Messages) DropzoneDemoUploadFailedReceipt(name string) string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoUploadFailedReceipt", map[string]any{"name": name})
-}
-
-// DropzoneDemoHostStoredNone returns a localized message.
-func DropzoneDemoHostStoredNone() string { return In(i18n.Locale()).DropzoneDemoHostStoredNone() }
-
-// DropzoneDemoHostStoredNone returns a localized message.
-func (msgs Messages) DropzoneDemoHostStoredNone() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoHostStoredNone", nil)
-}
-
-// DropzoneDemoHostStoredList returns a localized message.
-func DropzoneDemoHostStoredList(files string) string {
-	return In(i18n.Locale()).DropzoneDemoHostStoredList(files)
-}
-
-// DropzoneDemoHostStoredList returns a localized message.
-func (msgs Messages) DropzoneDemoHostStoredList(files string) string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoHostStoredList", map[string]any{"files": files})
-}
-
-// DropzoneDemoContractTitle returns a localized message.
-func DropzoneDemoContractTitle() string { return In(i18n.Locale()).DropzoneDemoContractTitle() }
-
-// DropzoneDemoContractTitle returns a localized message.
-func (msgs Messages) DropzoneDemoContractTitle() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoContractTitle", nil)
-}
-
-// DropzoneDemoContract returns a localized message.
-func DropzoneDemoContract() string { return In(i18n.Locale()).DropzoneDemoContract() }
-
-// DropzoneDemoContract returns a localized message.
-func (msgs Messages) DropzoneDemoContract() string {
-	return Catalog.Format(msgs.locale, "dropzoneDemoContract", nil)
 }

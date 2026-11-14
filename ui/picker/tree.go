@@ -111,7 +111,7 @@ func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes [
 		}
 		selectClear(c, frame, options, ids, func() { *selected = ""; state.open = false; state.trigger.Focus(c) })
 		c.Key("disclose")
-		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled).TabStop(false).
+		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, options.Variant).TabStop(false).
 			OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
 	})
 	if o.Disabled {

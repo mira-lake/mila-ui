@@ -64,10 +64,10 @@ func TestColorPickerGalleryInteractionAndEvidence(t *testing.T) {
 
 func TestColorPickerRoutesAndIndependentGalleryOwners(t *testing.T) {
 	entry, ok := LookupCatalogCode("ColorPicker-01")
-	if !ok || entry.ID != colorPickerID || entry.Index != 450 || entry.NavigationModule != "颜色选择器" {
+	if !ok || entry.ID != colorPickerID || entry.Index != 453 || entry.NavigationModule != "颜色选择器" {
 		t.Fatalf("missing or unexpected ColorPicker-01 identity: ok=%v entry=%+v", ok, entry)
 	}
-	for _, route := range []string{"#components/ColorPicker-01", "#components/color-picker", "#components/450", "#components/module/color-picker"} {
+	for _, route := range []string{"#components/ColorPicker-01", "#components/color-picker", "#components/453", "#components/module/color-picker"} {
 		for _, vp := range [][2]int{{390, 844}, {1280, 900}} {
 			width, height := vp[0], vp[1]
 			s := New()
