@@ -8,12 +8,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// TabsVariant selects an underlined strip or individually outlined cards.
+// TabsVariant selects an underlined strip, individually outlined cards, or an inset deck rail.
 type TabsVariant uint8
 
 const (
 	TabsLine TabsVariant = iota
 	TabsCard
+	TabsDeck
 )
 
 // TabItem is a local content page with a nonempty, unique, stable ID. Attention
@@ -30,28 +31,35 @@ type TabItem struct {
 
 // TabsOptions configures a finite, host-owned page set. A zero Accent uses the
 // theme's readable emphasis. Custom accent contrast belongs to the host.
-// OnClose/OnAdd are intents; the component never deletes data or creates pages.
-// Missing callbacks disable the corresponding action. Selection changes only
-// local content; an external controller must apply changes on the UI thread.
+// OnClose/OnAdd/OnReorder are intents; the component never deletes data, creates
+// pages, or mutates caller slice order. Missing callbacks disable the action.
+// Selection changes only local content; an external controller must apply changes
+// on the UI thread.
 type TabsOptions struct {
 	Label   string
 	Variant TabsVariant
 	Accent  ui.Color
 	// MaxTabWidth defaults to 260 DIP; constrain it to the host slot for smaller containers.
-	MaxTabWidth float32
-	Disabled    bool
-	OnClose     func(string)
-	OnAdd       func()
+	MaxTabWidth  float32
+	Disabled     bool
+	ReduceMotion bool
+	OnClose      func(string)
+	OnAdd        func()
+	OnReorder    func(id string, toIndex int)
 }
 
 type tabsLocal struct {
-	add             ui.Handle
-	shownID         string
-	index           int
-	selected        ui.Handle
-	strip           ui.ScrollState
-	reveal          bool
-	focusAfterClose bool
+	add                ui.Handle
+	shownID            string
+	revealID           string
+	index              int
+	selected           ui.Handle
+	revealTarget       ui.Handle
+	strip              ui.ScrollState
+	reveal             bool
+	suppressRevealOnce bool
+	focusAfterClose    bool
+	drag               tabDragState
 }
 
 // Tabs composes native TabsBase, scrolling, buttons and keyed content regions.
@@ -59,10 +67,16 @@ type tabsLocal struct {
 // an enabled neighbor at the previous position, then to its right, then left;
 // no enabled pages clears the ID. Reordering/renaming preserves existing IDs.
 // Programmatic selection and attention never explicitly move keyboard focus.
-// Native arrowsWorkspace switch pages; Delete requests close for a focused tab.
+// Native arrowsWorkspace switch pages; Delete requests close for a focused tab;
+// when OnReorder is set, horizontal pointer drag and Alt+Shift+Left/Right emit
+// reorder intents without replacing page state or accidentally switching selection.
 func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Disabled(o.Disabled)
 	local := ui.Local(root, "tabs", func() tabsLocal { return tabsLocal{} })
+	rtl := c.Direction() == ui.RightToLeft
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	resolvePostCommitDrag(&local.drag, items, rtl, reduced)
+
 	previousIndex := local.index
 	index := -1
 	for i, item := range items {
@@ -78,10 +92,15 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 	if index < 0 {
 		index = 0
 	}
+	indexBeforeInput := index
 	elements := make([]ui.Element, len(items))
+	hovered := make([]bool, len(items))
+	canReorder := o.OnReorder != nil && !o.Disabled && len(items) > 1
+
 	root.Children(func() {
 		c.Key("strip")
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Border(1, c.Theme().Border).BorderWidth(0, 0, 1, 0).Children(func() {
+		stripRow := styleTabStrip(c, o)
+		stripRow.Children(func() {
 			c.Key("scroll")
 			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&local.strip).Children(func() {
 				c.Key("list")
@@ -90,48 +109,133 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 				if label == "" {
 					label = i18n.Text(c, "tabsLabel", nil)
 				}
-				tabs.List.Label(label).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+				list := tabs.List.Label(label).Gap(theme.SpaceMicro).AlignItems(ui.Center)
+				if o.Variant == TabsDeck {
+					list.Padding(3)
+				}
+				list.Children(func() {
 					for i, item := range items {
+						item := item
+						i := i
 						c.Key(item.ID)
 						tab := tabs.Tab(i).Label(item.Label).Tooltip(item.Label).Description(item.Attention).Disabled(item.Disabled)
 						elements[i] = tab
+						hovered[i] = tab.Hovered() && !item.Disabled && !o.Disabled
 						on := selected >= 0 && index == i
-						styleTab(c, tab, on, o)
+						styleTab(c, tab, on, item.Closable, canReorder && !item.Disabled, o)
 						tab.Checked(on)
+						if canReorder && !item.Disabled {
+							tab.KeyShortcuts(ui.Alt|ui.Shift, ui.KeyLeft).KeyShortcuts(ui.Alt|ui.Shift, ui.KeyRight)
+						}
 						closeLabel := ""
 						if item.Closable {
 							closeLabel = i18n.Text(c, "tabsClose", map[string]any{"label": item.Label})
 						}
-						close := func() {
+						closeTab := func() {
 							if o.OnClose != nil && !item.Disabled && !o.Disabled {
 								local.focusAfterClose = true
 								o.OnClose(item.ID)
 							}
 						}
+						reorderByStep := func(delta int) {
+							if o.OnReorder == nil || item.Disabled || o.Disabled {
+								return
+							}
+							to := i + delta
+							if to >= 0 && to < len(items) {
+								local.revealID = item.ID
+								o.OnReorder(item.ID, to)
+							}
+						}
 						tab.Children(func() {
 							if item.Icon != nil {
-								ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+								ic := ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+								if o.Variant == TabsDeck && on && !item.Disabled && !o.Disabled {
+									ic.TextColor(theme.EmphasisColor(c, o.Accent))
+								}
 							}
 							ui.Text(c, item.Label).MinWidth(0).SingleLine()
 							if item.Attention != "" {
-								ui.Text(c, "•").TextColor(theme.EmphasisColor(c, o.Accent)).Shrink(0).AccessHidden(true)
+								ui.Text(c, "\u2022").TextColor(theme.EmphasisColor(c, o.Accent)).Shrink(0).AccessHidden(true)
 							}
 							if item.Closable {
 								c.Key("close")
-								button.IconButton(c, closeLabel, icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.OnClose == nil, ReduceMotion: true}).TabStop(false).OnClick(close)
+								button.IconButton(c, closeLabel, icons.X(), button.ButtonStyle{
+									Variant:      button.Quiet,
+									Size:         button.Small,
+									Disabled:     o.OnClose == nil,
+									ReduceMotion: true,
+								}).TabStop(false).OnClick(closeTab)
 							}
 							if item.Closable && o.OnClose != nil {
-								c.OnShortcut(0, ui.KeyDelete, close)
+								c.OnShortcut(0, ui.KeyDelete, closeTab)
+							}
+							if canReorder && !item.Disabled {
+								leftStep, rightStep := -1, 1
+								if rtl {
+									leftStep, rightStep = 1, -1
+								}
+								c.OnShortcut(ui.Alt|ui.Shift, ui.KeyLeft, func() { reorderByStep(leftStep) })
+								c.OnShortcut(ui.Alt|ui.Shift, ui.KeyRight, func() { reorderByStep(rightStep) })
 							}
 						})
 					}
+
+					visualDrag, _, _, _ := stepTabDrag(c, local, list, elements, items, *selectedID, o)
+					if o.Variant == TabsDeck && !visualDrag {
+						divColor := c.Theme().Border.Alpha(.62)
+						if c.Theme().Dark {
+							divColor = c.Theme().Border.Alpha(.8)
+						}
+						for i := 0; i+1 < len(items); i++ {
+							onCur := selected >= 0 && index == i
+							onNext := selected >= 0 && index == i+1
+							if onCur || onNext || hovered[i] || hovered[i+1] {
+								continue
+							}
+							elements[i].Draw(func(p *ui.Painter, r ui.Rect) {
+								if r.W <= 0 || r.H <= 0 {
+									return
+								}
+								x := r.X + r.W + theme.SpaceMicro/2 - .5
+								if rtl {
+									x = r.X - theme.SpaceMicro/2 - .5
+								}
+								h := min(float32(14), max(8, r.H-18))
+								p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: 1, H: h}, divColor, .5)
+							})
+						}
+					}
 				})
+				// Flush composite tab input so drag suppression can inspect index cleanly.
+				_ = list.Changed()
 			})
 			if o.OnAdd != nil {
 				c.Key("add")
-				button.IconButton(c, i18n.Text(c, "tabsAdd", nil), icons.Plus(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}).Bind(&local.add).OnClick(o.OnAdd)
+				addBtn := button.IconButton(c, i18n.Text(c, "tabsAdd", nil), icons.Plus(), button.ButtonStyle{
+					Variant:      button.Quiet,
+					Size:         button.Small,
+					ReduceMotion: true,
+				}).Bind(&local.add).OnClick(o.OnAdd)
+				if o.Variant == TabsDeck {
+					if rtl {
+						addBtn.Margin(0, 0, 0, 4)
+					} else {
+						addBtn.Margin(0, 4, 0, 0)
+					}
+				}
 			}
 		})
+
+		if local.drag.suppressID != "" {
+			if index >= 0 && index < len(items) && items[index].ID == local.drag.suppressID {
+				index = indexBeforeInput
+			}
+			if !local.drag.lifted && local.drag.pressID == "" {
+				local.drag.suppressID = ""
+			}
+		}
+
 		selected = -1
 		if len(items) > 0 && index >= 0 && index < len(items) && !items[index].Disabled {
 			selected = index
@@ -140,6 +244,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 		} else {
 			*selectedID = ""
 		}
+
 		c.Key("panels")
 		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 			for i, item := range items {
@@ -152,16 +257,38 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 			}
 		})
 	})
+
 	if selected >= 0 {
 		elements[selected].Bind(&local.selected)
 	}
-	if selected >= 0 && (local.shownID != *selectedID || previousIndex != selected) {
-		// Wait for committed geometry, then reveal only inside this strip.
-		// ScrollIntoView would also move an enclosing page on first mount.
+	hasRevealTarget := false
+	if local.revealID != "" {
+		if idx := tabIndexByID(items, local.revealID); idx >= 0 {
+			elements[idx].Bind(&local.revealTarget)
+			hasRevealTarget = true
+		} else {
+			local.revealID = ""
+		}
+	}
+
+	if hasRevealTarget && !local.reveal {
 		local.reveal = true
 		c.After(0)
-	} else if local.reveal && selected >= 0 {
-		viewport, tab := local.strip.Bounds(c), local.selected.Bounds(c)
+	} else if selected >= 0 && (local.shownID != *selectedID || previousIndex != selected) {
+		if local.suppressRevealOnce && local.shownID == *selectedID {
+			local.suppressRevealOnce = false
+		} else {
+			// Wait for committed geometry, then reveal only inside this strip.
+			// ScrollIntoView would also move an enclosing page on first mount.
+			local.reveal = true
+			c.After(0)
+		}
+	} else if local.reveal && (hasRevealTarget || selected >= 0) {
+		viewport := local.strip.Bounds(c)
+		tab := local.selected.Bounds(c)
+		if hasRevealTarget {
+			tab = local.revealTarget.Bounds(c)
+		}
 		if viewport.W > 0 && tab.W > 0 {
 			delta := float32(0)
 			if tab.X < viewport.X {
@@ -169,11 +296,12 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 			} else if tab.X+tab.W > viewport.X+viewport.W {
 				delta = tab.X + tab.W - viewport.X - viewport.W
 			}
-			if c.Direction() == ui.RightToLeft {
+			if rtl {
 				delta = -delta
 			}
 			local.strip.X += delta
 			local.reveal = false
+			local.revealID = ""
 			if delta != 0 {
 				c.After(0)
 			}
@@ -209,13 +337,64 @@ func enabledTabIndex(items []TabItem, from int) int {
 	return -1
 }
 
-func styleTab(c *ui.Context, tab ui.Element, on bool, o TabsOptions) {
+func styleTabStrip(c *ui.Context, o TabsOptions) ui.Element {
+	t := c.Theme()
+	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
+	if o.Variant == TabsDeck {
+		railFill := theme.Colors(t.Dark).Inset
+		railBorder := t.Border.Alpha(.72)
+		if t.Dark {
+			railBorder = t.Border.Alpha(.88)
+		}
+		return row.Radius(t.Radius+3).Background(railFill).Border(1, railBorder)
+	}
+	return row.Border(1, t.Border).BorderWidth(0, 0, 1, 0)
+}
+
+func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o TabsOptions) {
 	t := c.Theme()
 	color := theme.EmphasisColor(c, o.Accent)
 	maxWidth := o.MaxTabWidth
 	if maxWidth <= 0 {
 		maxWidth = 260
 	}
+	if reorderable && !tab.IsDisabled() {
+		tab.Cursor(ui.CursorPointer)
+	}
+	if o.Variant == TabsDeck {
+		tab.Height(34).Gap(theme.SpaceInline).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
+			FontSize(theme.FontBody).FontWeight(500).Radius(t.Radius).
+			TextColor(t.TextMuted).Border(1, ui.Transparent).FocusRingOffset(-2)
+		if closable {
+			if c.Direction() == ui.RightToLeft {
+				tab.Padding(0, theme.SpaceControl, 0, 4)
+			} else {
+				tab.Padding(0, 4, 0, theme.SpaceControl)
+			}
+		} else {
+			tab.Padding(0, theme.SpaceControl)
+		}
+		if on {
+			face, edge := deckElevatedColors(t, o.Accent != (ui.Color{}), color)
+			ink := t.Text
+			if o.Accent != (ui.Color{}) {
+				ink = color
+			}
+			tab.Background(face).Border(1, edge).TextColor(ink).FontWeight(600)
+			if t.Dark {
+				tab.Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, .34))
+			} else {
+				tab.Shadow(0, 1, 2, 0, t.Text.Alpha(.08))
+			}
+		} else if tab.Hovered() && !tab.IsDisabled() {
+			tab.Background(t.Text.Alpha(.045)).TextColor(t.Text.Alpha(.88))
+		}
+		if tab.IsDisabled() {
+			tab.TextColor(t.TextMuted.Alpha(.52))
+		}
+		return
+	}
+
 	tab.Height(button.Medium.Height()).Padding(0, theme.SpaceControl).Gap(theme.SpaceInline).MinWidth(0).MaxWidth(maxWidth).Shrink(0).FontSize(theme.FontBody).
 		TextColor(t.TextMuted).Border(1, ui.Transparent).BorderWidth(0, 0, 2, 0)
 	if tab.Hovered() && !tab.IsDisabled() {
@@ -233,4 +412,40 @@ func styleTab(c *ui.Context, tab ui.Element, on bool, o TabsOptions) {
 	if tab.IsDisabled() {
 		tab.TextColor(t.TextMuted.Alpha(.55))
 	}
+}
+
+func styleDraggedTab(c *ui.Context, tab ui.Element, o TabsOptions) {
+	t := c.Theme()
+	color := theme.EmphasisColor(c, o.Accent)
+	face, _ := deckElevatedColors(t, true, color)
+	edge := color.Alpha(.52)
+	if t.Dark {
+		edge = color.Alpha(.62)
+	}
+	switch o.Variant {
+	case TabsCard:
+		tab.Radius(t.Radius, t.Radius, 0, 0).Background(face).Border(1, edge).BorderWidth(1, 1, 2, 1).BorderColor(color)
+	case TabsLine:
+		tab.Radius(t.Radius).Background(face).Border(1, edge).BorderWidth(1, 1, 2, 1)
+	default:
+		tab.Radius(t.Radius).Background(face).Border(1, edge)
+	}
+	if t.Dark {
+		tab.Shadow(0, 2, 6, -1, ui.RGBA(0, 0, 0, .45))
+	} else {
+		tab.Shadow(0, 2, 6, -1, t.Text.Alpha(.14))
+	}
+}
+
+func deckElevatedColors(t *ui.Theme, customAccent bool, accent ui.Color) (face, edge ui.Color) {
+	face = theme.OverlaySurfaceColor(t)
+	edge = t.Border.Alpha(.78)
+	if t.Dark {
+		face = t.SurfaceHover.Mix(t.Text, .06)
+		edge = t.Border.Mix(t.Text, .15)
+	}
+	if customAccent {
+		edge = accent.Alpha(.48)
+	}
+	return face, edge
 }

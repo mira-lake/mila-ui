@@ -116,6 +116,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Tabs-04", "Closable Tabs", tabsCatalogEntry(3, "tabs-closable")),
 	catalogIdentity("Tabs-05", "Scrollable Tabs", tabsCatalogEntry(4, "tabs-scrollable")),
 	catalogIdentity("Tabs-06", "Controlled Tabs", tabsCatalogEntry(5, "tabs-controlled")),
+	catalogIdentity("Tabs-07", "Draggable Tabs", tabsCatalogEntry(6, "tabs-draggable")),
 	catalogIdentity("Breadcrumb-01", "Basic Breadcrumb", breadcrumbCatalogEntry(0, "breadcrumb-basic")),
 	catalogIdentity("Breadcrumb-02", "Custom Separator Breadcrumb", breadcrumbCatalogEntry(1, "breadcrumb-separator")),
 	catalogIdentity("Breadcrumb-03", "Icon Breadcrumb", breadcrumbCatalogEntry(2, "breadcrumb-icons")),

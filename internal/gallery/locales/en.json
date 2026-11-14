@@ -195,7 +195,7 @@
   "@tabsContractTitle": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
-  "tabsContract": "Tabs switch local content only. Arrows, Home and End select pages, skipping disabled items. Switching preserves input and undo. Close buttons or Delete on a tab request closing; the host decides whether to remove it. The plus button asks the host to add a page. Attention is independent of selection. External control runs on the host UI thread; this example connects no real Agent tools.",
+  "tabsContract": "Tabs switch local content only. Arrows, Home and End select pages, skipping disabled items. Switching and reordering preserve original IDs, input, and undo. When OnReorder is set, horizontal drag or Alt+Shift+Left/Right on a focused tab emits a reorder intent, and Esc cancels an active drag. Close buttons or Delete request closing; the plus button asks the host to add a page. Attention is independent of selection. External control runs on the host UI thread; this example connects no real Agent tools.",
   "@tabsContract": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -246,6 +246,35 @@
   "catalog_tabs_controlled_purpose": "Try marking an update and revealing a plan separately; attention does not automatically switch pages.",
   "@catalog_tabs_controlled_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_draggable_name": "Draggable Tabs",
+  "@catalog_tabs_draggable_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "catalog_tabs_draggable_purpose": "Drag tabs horizontally across neighbors within the inset deck rail while keeping original IDs, drafts, and native undo.",
+  "@catalog_tabs_draggable_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "tabsOrderSummary": "Current order: {order}",
+  "@tabsOrderSummary": {
+    "description": "Live order readout in the draggable tabs gallery form.",
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
+  "tabsReorderHint": "Drag horizontally to reorder, press Alt+Shift+Left/Right on a focused tab, or press Esc to cancel an active drag.",
+  "@tabsReorderHint": {
+    "description": "Interaction hint for same-strip draggable tabs."
+  },
+  "tabsReduceMotion": "Reduce motion",
+  "@tabsReduceMotion": {
+    "description": "Toggle immediate displacement without spring motion in the draggable tabs demo."
+  },
+  "tabsResetOrder": "Reset tab order",
+  "@tabsResetOrder": {
+    "description": "Restore the initial pages and order in the draggable tabs demo."
   },
   "tabsPreviewBody": "Current page: {label}",
   "@tabsPreviewBody": {

@@ -2,19 +2,21 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"go/parser"
 	"go/token"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 	for index, id := range tabsIDs {
 		entry, ok := LookupCatalogID(id)
-		if !ok || entry.Code != fmt.Sprintf("Tabs-%02d", index+1) || entry.Index != 168+index || entry.Legacy {
-			t.Fatal("tab registration")
+		if !ok || entry.Code != fmt.Sprintf("Tabs-%02d", index+1) || entry.Index != tabsCatalogIndex(index) || entry.Legacy {
+			t.Fatalf("tab registration mismatch for %s: %+v", id, entry)
 		}
 		for _, width := range []int{390, 1440} {
 			s := New()
@@ -28,19 +30,19 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 			tt.Type("plan draft")
 			tt.SetLocale("en")
 			if !tt.HasText("Usage and interaction") || !tt.HasText("Interaction contract") || !tt.HasText("Plan") || tt.HasText("用法与交互") || !tt.Focused("Page notes") {
-				t.Fatal("tab example did not switch full locale or lost editor")
+				t.Fatalf("tab example %s did not switch full locale or lost editor", entry.Code)
 			}
 			if s.Tabs.Forms[index].Selected != "plan" || s.Tabs.Forms[index].Pages[1].Draft != "plan draft" {
-				t.Fatal("locale replaced tab state")
+				t.Fatalf("locale replaced tab state in %s", entry.Code)
 			}
 			tt.Key(ui.Ctrl, ui.KeyZ)
 			if s.Tabs.Forms[index].Pages[1].Draft != "" {
-				t.Fatal("locale discarded undo")
+				t.Fatalf("locale discarded undo in %s", entry.Code)
 			}
 			mustClick(t, tt, "Overview")
 			mustClick(t, tt, "Page notes")
 			if s.Tabs.Forms[index].Pages[0].Draft != "original draft" {
-				t.Fatal("tab switch lost original draft")
+				t.Fatalf("tab switch lost original draft in %s", entry.Code)
 			}
 			if index == 5 {
 				mustClick(t, tt, "Mark plan updated")
@@ -57,7 +59,7 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 				}
 			}
 			mustClick(t, tt, "Disable tabs")
-			if !s.Tabs.Forms[index].Disabled || s.Tabs.Previews[index].Disabled || s.Tabs.Forms[(index+1)%6].Disabled {
+			if !s.Tabs.Forms[index].Disabled || s.Tabs.Previews[index].Disabled || s.Tabs.Forms[(index+1)%len(tabsIDs)].Disabled {
 				t.Fatal("settings crossed example owner")
 			}
 			selected := s.Tabs.Forms[index].Selected
@@ -69,6 +71,60 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestTabsGalleryDraggableReorderResetAndRoutes(t *testing.T) {
+	for _, route := range []string{"#components/Tabs-07", "#components/tabs-draggable", "#components/452"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation(route)
+		tt := ui.NewTester(s.View, 1440, 844)
+		if !tt.HasText("可拖拽排序标签页") || !tt.HasText("概览 → 计划 → 备注 → 文件 → 历史") {
+			s.Close()
+			t.Fatalf("route %s did not open Tabs-07 cleanly: texts=%v", route, tt.Texts())
+		}
+		s.Close()
+	}
+
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Tabs-07")
+	tt := ui.NewTester(s.View, 1440, 844)
+
+	mustClick(t, tt, tabsCopy("zh-Hans", "Draft"))
+	tt.Type("overview memo")
+
+	// Drag "概览" right past "计划" and "备注".
+	ov, ok := tt.AccessByRole(ui.RoleTab, "概览")
+	if !ok {
+		t.Fatal("missing 概览 tab")
+	}
+	notes, ok := tt.AccessByRole(ui.RoleTab, "备注")
+	if !ok {
+		t.Fatal("missing 备注 tab")
+	}
+	startX, startY := ov.Bounds.X+ov.Bounds.W/2, ov.Bounds.Y+ov.Bounds.H/2
+	dropX := notes.Bounds.X + notes.Bounds.W - ov.Bounds.W/2 + 6
+	tt.Press(startX, startY)
+	tt.Move(dropX, startY)
+	tt.Release(dropX, startY)
+	tt.Advance(400 * time.Millisecond)
+
+	d := &s.Tabs.Forms[6]
+	if d.Pages[2].ID != "overview" || d.Selected != "overview" || d.Pages[2].Draft != "overview memo" {
+		t.Fatalf("gallery drag reorder did not move overview cleanly: selected=%q page2=%+v", d.Selected, d.Pages[2])
+	}
+	if !tt.HasText("计划 → 备注 → 概览 → 文件 → 历史") {
+		t.Fatal("gallery live order readout did not reflect drag reorder")
+	}
+
+	// Reset tab order restores default order while keeping drafts.
+	mustClick(t, tt, "重置标签顺序")
+	if d.Pages[0].ID != "overview" || d.Pages[0].Draft != "overview memo" || !tt.HasText("概览 → 计划 → 备注 → 文件 → 历史") {
+		t.Fatalf("reset order failed or discarded draft: page0=%+v", d.Pages[0])
+	}
+}
+
 func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 	s := New()
 	defer s.Close()
@@ -91,7 +147,12 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 	for index := range tabsIDs {
 		d := newTabsDemo(index)
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
-			for _, change := range []func(){func() { d.Disabled = !d.Disabled }, func() { d.DisableLast = !d.DisableLast }, func() { d.Notice = !d.Notice }} {
+			for _, change := range []func(){
+				func() { d.Disabled = !d.Disabled },
+				func() { d.DisableLast = !d.DisableLast },
+				func() { d.Notice = !d.Notice },
+				func() { d.ReduceMotion = !d.ReduceMotion },
+			} {
 				change()
 				code := tabsCode(index, &d, language)
 				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled)) || strings.Contains(code, "Disabled: i == len(model.Pages)-1") != d.DisableLast {
@@ -99,6 +160,9 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 				}
 				if index == 3 && (!strings.Contains(code, "options.OnClose = model.RequestClose") || !strings.Contains(code, "options.OnAdd = model.AddPage")) {
 					t.Fatal("source omitted dynamic host wiring")
+				}
+				if index == 6 && (!strings.Contains(code, "options.Variant = tabs.TabsDeck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion))) {
+					t.Fatal("draggable source omitted deck/reorder/reduce-motion wiring")
 				}
 				if index == 5 && strings.Contains(code, "items[i].Attention =") != d.Notice {
 					t.Fatal("source has stale notice")
@@ -113,8 +177,18 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 		}
 	}
 }
+
 func TestTabsMessagesHaveBothLanguages(t *testing.T) {
-	for _, key := range []string{"navTabs", "tabsOverview", "tabsPlan", "tabsNotes", "tabsFiles", "tabsActivity", "tabsSettings", "tabsHistory", "tabsSearch", "tabsResources", "tabsModels", "tabsMembers", "tabsPermissions", "tabsIntegrations", "tabsReports", "tabsNotifications", "tabsAudit", "tabsVersions", "tabsBranches", "tabsChanges", "tabsConsole", "tabsNewPage", "tabsNavigation", "tabsBody", "tabsPreviewBody", "tabsDraft", "tabsDraftHint", "tabsPlanNotice", "tabsEmpty", "tabsUsage", "tabsDisabled", "tabsDisableLast", "tabsMarkPlan", "tabsOpenPlan", "tabsClearNotice", "tabsContractTitle", "tabsContract"} {
+	for _, key := range []string{
+		"navTabs", "tabsOverview", "tabsPlan", "tabsNotes", "tabsFiles", "tabsActivity",
+		"tabsSettings", "tabsHistory", "tabsSearch", "tabsResources", "tabsModels", "tabsMembers",
+		"tabsPermissions", "tabsIntegrations", "tabsReports", "tabsNotifications", "tabsAudit",
+		"tabsVersions", "tabsBranches", "tabsChanges", "tabsConsole", "tabsNewPage", "tabsNavigation",
+		"tabsBody", "tabsPreviewBody", "tabsDraft", "tabsDraftHint", "tabsPlanNotice", "tabsEmpty",
+		"tabsUsage", "tabsDisabled", "tabsDisableLast", "tabsMarkPlan", "tabsOpenPlan",
+		"tabsClearNotice", "tabsOrderSummary", "tabsReorderHint", "tabsReduceMotion",
+		"tabsResetOrder", "tabsContractTitle", "tabsContract",
+	} {
 		for _, lang := range []string{"zh-Hans", "en"} {
 			if _, actual, ok := galleryCatalog.Message(lang, key); !ok || actual != lang {
 				t.Fatalf("%s missing %s", lang, key)

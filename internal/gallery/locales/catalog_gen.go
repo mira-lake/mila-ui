@@ -6132,6 +6132,54 @@ func (msgs Messages) CatalogTabsControlledPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_tabs_controlled_purpose", nil)
 }
 
+// CatalogTabsDraggableName returns a localized message.
+func CatalogTabsDraggableName() string { return In(i18n.Locale()).CatalogTabsDraggableName() }
+
+// CatalogTabsDraggableName returns a localized message.
+func (msgs Messages) CatalogTabsDraggableName() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_draggable_name", nil)
+}
+
+// CatalogTabsDraggablePurpose returns a localized message.
+func CatalogTabsDraggablePurpose() string { return In(i18n.Locale()).CatalogTabsDraggablePurpose() }
+
+// CatalogTabsDraggablePurpose returns a localized message.
+func (msgs Messages) CatalogTabsDraggablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tabs_draggable_purpose", nil)
+}
+
+// TabsOrderSummary returns a localized message.
+func TabsOrderSummary(order string) string { return In(i18n.Locale()).TabsOrderSummary(order) }
+
+// TabsOrderSummary returns a localized message.
+func (msgs Messages) TabsOrderSummary(order string) string {
+	return Catalog.Format(msgs.locale, "tabsOrderSummary", map[string]any{"order": order})
+}
+
+// TabsReorderHint returns a localized message.
+func TabsReorderHint() string { return In(i18n.Locale()).TabsReorderHint() }
+
+// TabsReorderHint returns a localized message.
+func (msgs Messages) TabsReorderHint() string {
+	return Catalog.Format(msgs.locale, "tabsReorderHint", nil)
+}
+
+// TabsReduceMotion returns a localized message.
+func TabsReduceMotion() string { return In(i18n.Locale()).TabsReduceMotion() }
+
+// TabsReduceMotion returns a localized message.
+func (msgs Messages) TabsReduceMotion() string {
+	return Catalog.Format(msgs.locale, "tabsReduceMotion", nil)
+}
+
+// TabsResetOrder returns a localized message.
+func TabsResetOrder() string { return In(i18n.Locale()).TabsResetOrder() }
+
+// TabsResetOrder returns a localized message.
+func (msgs Messages) TabsResetOrder() string {
+	return Catalog.Format(msgs.locale, "tabsResetOrder", nil)
+}
+
 // TabsPreviewBody returns a localized message.
 func TabsPreviewBody(label string) string { return In(i18n.Locale()).TabsPreviewBody(label) }
 

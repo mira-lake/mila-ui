@@ -1,2 +1,2 @@
-// Package tabs provides horizontal and scrollable tab bars with keyboard navigation and optional tab closing.
+// Package tabs provides horizontal, scrollable, and optionally reorderable tab bars with keyboard navigation and tab closing.
 package tabs
