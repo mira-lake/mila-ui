@@ -35,10 +35,10 @@ type Feedback struct {
 
 type noteState struct {
 	Note
-	marker, card, editor, reading         ui.Handle
-	number, label, openLabel, sourceLabel string
-	expanded                              bool
-	preview                               string
+	marker, card, editor, reading                    ui.Handle
+	number, label, openLabel, sourceLabel, cardLabel string
+	expanded                                         bool
+	preview                                          string
 }
 
 type textRun struct {

@@ -452,5 +452,6 @@
   "annotationCollapseQuote": "Collapse quote",
   "annotationDone": "Done",
   "annotationEdit": "Edit this comment",
-  "annotationSelection": "Comment on selection"
+  "annotationSelection": "Comment on selection",
+  "annotationCard": "Annotation card {number}"
 }

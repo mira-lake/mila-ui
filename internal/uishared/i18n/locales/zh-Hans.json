@@ -626,5 +626,6 @@
   "annotationCollapseQuote": "收起引文",
   "annotationDone": "完成编辑",
   "annotationEdit": "编辑这条意见",
-  "annotationSelection": "选区批注"
+  "annotationSelection": "选区批注",
+  "annotationCard": "批注卡片 {number}"
 }

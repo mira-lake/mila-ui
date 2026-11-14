@@ -246,6 +246,7 @@ func (s *State) labels(c *ui.Context) {
 		note.number = strconv.Itoa(i + 1)
 		args := map[string]any{"number": i + 1}
 		note.label = i18n.Text(c, "annotationNumber", args)
+		note.cardLabel = i18n.Text(c, "annotationCard", args)
 		note.openLabel = i18n.Text(c, "annotationOpenNote", args)
 		note.sourceLabel = i18n.Text(c, "annotationLocateSource", args)
 	}

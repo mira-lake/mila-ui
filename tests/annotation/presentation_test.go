@@ -146,3 +146,34 @@ func TestChangedSourceKeepsQuoteExpansionAndCommentEditing(t *testing.T) {
 		t.Fatal("reduced-motion review continued animating")
 	}
 }
+
+func TestReviewEditMotionKeepsCardsSeparated(t *testing.T) {
+	d := document(t, "v1")
+	var s annotation.State
+	s.Reset(d)
+	s.Add(selected("first", 0, 4), "First comment")
+	s.Add(selected("second", 0, 4), "Second comment")
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Review(c, &s, d, annotation.ReviewOptions{})
+	}, 420, 900)
+	tt.SetLocale("en")
+	separated := func() {
+		t.Helper()
+		first, ok := tt.Find("Annotation card 1")
+		second, ok2 := tt.Find("Annotation card 2")
+		if !ok || !ok2 || first.Y+first.H > second.Y {
+			t.Fatalf("cards overlap during editing motion: %v, %v", first, second)
+		}
+	}
+	tt.Click("Annotation 1")
+	tt.Advance(200 * time.Millisecond)
+	tt.Type(" edited")
+	tt.Key(0, ui.KeyEscape)
+	separated()
+	tt.Advance(40 * time.Millisecond)
+	separated()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("review motion did not settle")
+	}
+}

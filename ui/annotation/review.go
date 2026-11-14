@@ -53,10 +53,11 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 		}
 		for i := range s.notes {
 			note := &s.notes[i]
-			card := ui.Column(c.Key(note.ID)).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(8).Border(1, c.Theme().Border)
+			card := ui.Column(c.Key(note.ID)).Role(ui.RoleGroup).Label(note.cardLabel).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(8).Border(1, c.Theme().Border)
 			if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-				card.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Height: true, Colors: true,
-					Enter: &ui.Motion{Collapse: true, Opacity: 1}, Exit: &ui.Motion{Collapse: true, Opacity: 1}})
+				// Editing and removal change flow geometry immediately. Animating a
+				// card's height independently of its siblings overlaps their bounds.
+				card.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true, Enter: &ui.Motion{Opacity: .9}})
 			}
 			if s.selected == note.ID {
 				card.Background(c.Theme().Accent.Alpha(.04)).BorderColor(theme.EmphasisColor(c, ui.Color{}).Alpha(.45))
