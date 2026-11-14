@@ -29,9 +29,7 @@ func flatCardRows(locale string) [][2]string {
 }
 
 func flatCardCount(c *ui.Context, value string) {
-	ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(500).FontFeatures("tnum").
-		TextColor(c.Theme().TextMuted).Padding(0, theme.SpaceInline).MinHeight(18).Radius(999).
-		Background(c.Theme().Text.Alpha(.06))
+	ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 }
 
 func renderFlatSections(c *ui.Context, index int, d *expandableCardDemo) {
@@ -90,7 +88,7 @@ func flatSectionsSource(index int, d *expandableCardDemo, locale string) string 
 	if index == 6 {
 		b.WriteString("// Initialize model.More = true; model.EmptyOpen starts false.\n")
 	}
-	b.WriteString("// Count styling belongs to this caller, not to every Summary.\ncount := func(value string) {\n    ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(500).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted).Padding(0, theme.SpaceInline).MinHeight(18).Radius(999).Background(c.Theme().Text.Alpha(.06))\n}\n")
+	b.WriteString("// Count styling belongs to this caller, not to every Summary.\ncount := func(value string) {\n    ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n}\n")
 	b.WriteString("// The host supplies column boundaries; sections stay unframed.\nui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Gap(0).AlignSelf(ui.Start).BorderWidth(1, 1, 0, 1).BorderColor(c.Theme().Border.Mix(c.Theme().Surface, .45)).Background(c.Theme().Background).Children(func() {\n    c.Key(\"documents\")\n")
 	fmt.Fprintf(&b, "    card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{\n        Flat: true, Title: %q,\n        Summary: func() { count(\"3\") },\n", flatCardTitle(locale, d.Long))
 	fmt.Fprintf(&b, "        Actions: func() {\n            button.IconButton(c, %q, icons.RefreshCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { model.Version++ })\n        },\n    }, func() {\n", flatCardCopy(locale, "Refresh"))

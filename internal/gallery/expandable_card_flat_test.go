@@ -63,6 +63,11 @@ func TestFlatSectionsGalleryLayoutsAndEvidence(t *testing.T) {
 					tt.Advance(time.Second)
 					if direction == ui.LeftToRight {
 						saveExpandableCardEvidence(t, tt, fmt.Sprintf("flat-stack-%s-%d-dark%t", locale, width, dark))
+						tt.Move(trigger.X+18, trigger.Y+trigger.H/2)
+						tt.Advance(time.Second)
+						saveExpandableCardEvidence(t, tt, fmt.Sprintf("flat-hover-%s-%d-dark%t", locale, width, dark))
+						tt.Move(0, 0)
+						tt.Advance(time.Second)
 					}
 					if tt.FramePending() {
 						t.Fatal("flat stack did not settle")

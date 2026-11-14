@@ -95,7 +95,11 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				}
 			}
 			if expanded != nil && content != nil && trigger.Hovered() {
-				trigger.Background(t.SurfaceHover)
+				if o.Flat {
+					trigger.Background(t.Text.Alpha(.025))
+				} else {
+					trigger.Background(t.SurfaceHover)
+				}
 			}
 			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 			trigger.Children(func() {
