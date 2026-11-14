@@ -395,4 +395,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Select-09", "Minimal Select", metadataCatalogEntry(2)),
 	catalogIdentity("Select-10", "Minimal Searchable Select", metadataCatalogEntry(3)),
 	catalogIdentity("Descriptions-09", "Compact Bordered Descriptions", compactDescriptionsCatalogEntry()),
+	catalogIdentity("Sparkline-01", "Metric Sparkline", sparklineCatalogEntry(0)),
+	catalogIdentity("Sparkline-02", "Inline Row Sparkline", sparklineCatalogEntry(1)),
+	catalogIdentity("Sparkline-03", "Bar Sparkline", sparklineCatalogEntry(2)),
 }

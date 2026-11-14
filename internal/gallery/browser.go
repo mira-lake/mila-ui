@@ -1241,6 +1241,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ChartArea()
 	case "折线图":
 		return icons.ChartLine()
+	case "迷你趋势图":
+		return icons.ChartSpline()
 	case "数据图表":
 		return icons.ChartColumn()
 	case "复选组合":

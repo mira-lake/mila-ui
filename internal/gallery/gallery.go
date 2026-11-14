@@ -81,6 +81,7 @@ type State struct {
 	BarCharts               barChartFamily
 	AreaCharts              areaChartFamily
 	LineCharts              lineChartFamily
+	Sparklines              sparklineFamily
 	WorkingBars             workingBarFamily
 	Calendars               calendarFamily
 	DateReels               dateReelFamily
@@ -131,6 +132,7 @@ func New() *State {
 	}
 	s.WorkingBars = newWorkingBarFamily()
 	s.LineCharts = newLineChartFamily()
+	s.Sparklines = newSparklineFamily()
 	s.Recorders.open = availableMicrophone()
 	return s
 }

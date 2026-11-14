@@ -29,6 +29,7 @@ var navigationEnglishNames = map[string]string{
 	"柱状图":          "Bar Chart",
 	"面积图":          "Area Chart",
 	"折线图":          "Line Chart",
+	"迷你趋势图":        "Sparkline",
 	"描述列表":         "Descriptions",
 	"状态定义":         "State Definitions",
 	"会话状态":         "Session Status",

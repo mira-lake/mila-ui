@@ -44,6 +44,7 @@ var navigationMessageKeys = map[string]string{
 	"柱状图":          "navBarChart",
 	"面积图":          "navAreaChart",
 	"折线图":          "navLineChart",
+	"迷你趋势图":        "navSparkline",
 	"描述列表":         "navDescriptions",
 	"工作状态条":        "navWorkingBar",
 	"活动指示器":        "navActivityIndicator",
