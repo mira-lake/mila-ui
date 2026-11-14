@@ -22591,3 +22591,27 @@ func ThreadInfoUseTree() string { return In(i18n.Locale()).ThreadInfoUseTree() }
 func (msgs Messages) ThreadInfoUseTree() string {
 	return Catalog.Format(msgs.locale, "threadInfoUseTree", nil)
 }
+
+// CatalogThreadInfoName returns a localized message.
+func CatalogThreadInfoName() string { return In(i18n.Locale()).CatalogThreadInfoName() }
+
+// CatalogThreadInfoName returns a localized message.
+func (msgs Messages) CatalogThreadInfoName() string {
+	return Catalog.Format(msgs.locale, "catalog_thread_info_name", nil)
+}
+
+// CatalogThreadInfoShort returns a localized message.
+func CatalogThreadInfoShort() string { return In(i18n.Locale()).CatalogThreadInfoShort() }
+
+// CatalogThreadInfoShort returns a localized message.
+func (msgs Messages) CatalogThreadInfoShort() string {
+	return Catalog.Format(msgs.locale, "catalog_thread_info_short", nil)
+}
+
+// CatalogThreadInfoPurpose returns a localized message.
+func CatalogThreadInfoPurpose() string { return In(i18n.Locale()).CatalogThreadInfoPurpose() }
+
+// CatalogThreadInfoPurpose returns a localized message.
+func (msgs Messages) CatalogThreadInfoPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_thread_info_purpose", nil)
+}

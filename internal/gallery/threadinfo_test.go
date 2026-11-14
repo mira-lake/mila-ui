@@ -123,6 +123,10 @@ func TestThreadInfoGalleryOwnersAndRoute(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
+	entry, ok := LookupCatalogCode("ThreadInfo-01")
+	if !ok || catalogText("en", entry, "purpose") != threadInfoText("en", "Purpose") {
+		t.Fatal("Thread Info catalog purpose did not localize")
+	}
 	s.RestoreBrowserLocation("#components/ThreadInfo-01")
 	tt := ui.NewTester(s.View, 1440, 1100)
 	if s.Page != threadInfoPage {

@@ -5733,5 +5733,8 @@
   "threadInfoUseTimeline": "提交时间线与独立复制动作",
   "threadInfoUseStats": "文件增删统计与精确数值",
   "threadInfoUseTime": "相对时间与完整日期",
-  "threadInfoUseTree": "产物目录、搜索与文件选择"
+  "threadInfoUseTree": "产物目录、搜索与文件选择",
+  "catalog_thread_info_name": "会话信息",
+  "catalog_thread_info_short": "会话信息",
+  "catalog_thread_info_purpose": "在同一信息栏查看会话上下文、关联会话、提交、文件变更与产物。"
 }

@@ -1555,5 +1555,8 @@
   "threadInfoUseTimeline": "Commit timeline and independent copy actions",
   "threadInfoUseStats": "Change statistics and exact counts",
   "threadInfoUseTime": "Relative time and full dates",
-  "threadInfoUseTree": "Artifact folders, search and file selection"
+  "threadInfoUseTree": "Artifact folders, search and file selection",
+  "catalog_thread_info_name": "Thread info",
+  "catalog_thread_info_short": "Thread info",
+  "catalog_thread_info_purpose": "Inspect thread context, related work, commits, changed files and artifacts in one information panel."
 }

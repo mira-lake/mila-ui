@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -47,5 +48,9 @@ func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 	if d.Extras {
 		items = append(items, descriptions.DescriptionItem{ID: "pr", Label: t("PullRequest"), Icon: icons.GitPullRequest(), SingleLine: true, Value: t("PRValue")})
 	}
-	descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Metadata"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: items}).Padding(0, 6, 10).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.6))
+	labelWidth := float32(88)
+	if strings.HasPrefix(c.Locale(), "en") {
+		labelWidth = 120
+	}
+	descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Metadata"), Compact: true, LabelWidth: labelWidth, Items: items}).Padding(0, 6, 10).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.6))
 }
