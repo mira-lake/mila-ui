@@ -19911,3 +19911,19 @@ func CatalogInformationTimelinePurpose() string {
 func (msgs Messages) CatalogInformationTimelinePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_information_timeline_purpose", nil)
 }
+
+// ListWide returns a localized message.
+func ListWide() string { return In(i18n.Locale()).ListWide() }
+
+// ListWide returns a localized message.
+func (msgs Messages) ListWide() string {
+	return Catalog.Format(msgs.locale, "listWide", nil)
+}
+
+// ListUnpin returns a localized message.
+func ListUnpin() string { return In(i18n.Locale()).ListUnpin() }
+
+// ListUnpin returns a localized message.
+func (msgs Messages) ListUnpin() string {
+	return Catalog.Format(msgs.locale, "listUnpin", nil)
+}

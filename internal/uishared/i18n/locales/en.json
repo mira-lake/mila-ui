@@ -432,5 +432,7 @@
   "undoSuccess": "Done",
   "undoFailure": "Failed, retry",
   "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo.",
-  "dialogClose": "Close dialog"
+  "dialogClose": "Close dialog",
+  "listMore": "{count} more",
+  "listLess": "Show less"
 }

@@ -1229,5 +1229,7 @@
   "catalog_information_list_window_name": "Expandable information list",
   "catalog_information_list_window_purpose": "The caller chooses a five-item window, expansion and location by original ID.",
   "catalog_information_timeline_name": "Compact timeline",
-  "catalog_information_timeline_purpose": "Reuse information rows and actions with trimmed rails and caller-supplied time."
+  "catalog_information_timeline_purpose": "Reuse information rows and actions with trimmed rails and caller-supplied time.",
+  "listWide": "Fill available width",
+  "listUnpin": "Unpin item"
 }

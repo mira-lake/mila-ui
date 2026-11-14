@@ -30,8 +30,8 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 				t.Fatal(err)
 			}
 			d.Disabled = true
-			d.Narrow = true
-			if source = listSource(index, language, &d); !strings.Contains(source, "Disabled: true") || !strings.Contains(source, "MaxWidth(300)") {
+			d.Wide = true
+			if source = listSource(index, language, &d); !strings.Contains(source, "Disabled: true") || strings.Contains(source, "MaxWidth(380)") {
 				t.Fatal("usage did not follow settings")
 			}
 			if dir := os.Getenv("MILA_LIST_USAGE"); dir != "" {
@@ -39,7 +39,7 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 				if index == 1 || index == 3 {
 					imports += "\"github.com/mira-lake/mila-ui/ui/button\"\n"
 				}
-				if index == 1 {
+				if index == 1 || index == 3 {
 					imports += "\"github.com/mira-lake/mila-ui/ui/theme\"\n"
 				}
 				dir = filepath.Join(dir, fmt.Sprintf("form%d_%s", index, strings.ReplaceAll(language, "-", "")))
@@ -90,7 +90,7 @@ func TestInformationListWindowAndIndependentInstances(t *testing.T) {
 	if _, ok := tt.Find(listCopy("en", "Name7")); ok {
 		t.Fatal("hidden record exposed")
 	}
-	mustClick(t, tt, "Show more")
+	mustClick(t, tt, "3 more")
 	if !d.Expanded {
 		t.Fatal("expansion failed")
 	}

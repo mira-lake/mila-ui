@@ -3,6 +3,7 @@ package list_test
 import (
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,7 +110,7 @@ func TestShortTitleWinsSpaceBeforeContext(t *testing.T) {
 	var state list.State
 	var measured float32
 	tt := ui.NewTester(func(c *ui.Context) {
-		measured, _ = c.MeasureText(0, ui.Span{Text: "设计文档", Font: c.Theme().Font, Size: theme.FontBody})
+		measured, _ = c.MeasureText(0, ui.Span{Text: "设计文档", Font: c.Theme().Font, Size: 13, Weight: 500})
 		list.List(c, &state, []list.Item{{ID: "notes", Title: "设计文档", Context: "workspace/long-collection/reference", Time: "12m", Icon: icons.FileText()}}, list.Options{OnActivate: func(string) {}}).Width(274)
 	}, 300, 60)
 	a, ok := tt.AccessByRole(ui.RoleButton, "设计文档")
@@ -293,5 +294,163 @@ func TestEmptyAndWholeListDisabled(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if calls != 0 {
 		t.Fatal("disabled list activated")
+	}
+}
+
+func TestDefaultDisclosureCountsAndReadingEdge(t *testing.T) {
+	var state list.State
+	items := []list.Item{}
+	for n := range 8 {
+		items = append(items, list.Item{ID: fmt.Sprint(n), Title: fmt.Sprintf("Record %d", n)})
+	}
+	items[0].Icon = icons.FileText()
+	expanded, disabled := false, false
+	selected, activated := "", ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		list.List(c, &state, items, list.Options{Limit: 5, Expanded: expanded, Disabled: disabled, OnExpandedChange: func(v bool) { expanded = v }, OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = id }}).Width(300)
+	}, 320, 320)
+	tt.SetLocale("en")
+	a, ok := tt.AccessByRole(ui.RoleButton, "3 more")
+	if !ok || a.Expanded {
+		t.Fatalf("missing true hidden count: %+v", a)
+	}
+	first, _ := tt.AccessByRole(ui.RoleButton, "Record 0")
+	second, _ := tt.AccessByRole(ui.RoleButton, "Record 1")
+	if first.Bounds.X != second.Bounds.X || first.Bounds.X != 26 {
+		t.Fatalf("mixed icons lost reading edge: %+v %+v", first, second)
+	}
+	if err := tt.Click("3 more"); err != nil {
+		t.Fatal(err)
+	}
+	if !expanded || selected != "" || activated != "" {
+		t.Fatal("disclosure leaked into row intent")
+	}
+	a, ok = tt.AccessByRole(ui.RoleButton, "Show less")
+	if !ok || !a.Expanded {
+		t.Fatal("missing expanded state")
+	}
+	if err := tt.Click("Show less"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !expanded {
+		t.Fatal("keyboard did not expand disclosure")
+	}
+	tt.Key(0, ui.KeySpace)
+	if expanded {
+		t.Fatal("keyboard did not collapse disclosure")
+	}
+	items = items[:7]
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "2 more"); !ok {
+		t.Fatal("count stale after data update")
+	}
+	tt.SetLocale("zh-Hans")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "还有 2 项"); !ok {
+		t.Fatal("missing localized hidden count")
+	}
+	items = items[:6]
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "还有 1 项"); !ok {
+		t.Fatal("explicit limit was replaced by a count threshold")
+	}
+	disabled = true
+	tt.Frame()
+	if err := tt.Click("还有 1 项"); err != nil {
+		t.Fatal(err)
+	}
+	if expanded {
+		t.Fatal("disabled disclosure expanded")
+	}
+}
+
+func TestSelectionSurfaceAndNestedThemeIsolation(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+			var state list.State
+			original, outer := theme.Theme(dark), theme.Theme(!dark)
+			selected := "a"
+			scopeCorrect := true
+			items := []list.Item{{ID: "a", Title: "Alpha", Trailing: func(c *ui.Context) { scopeCorrect = scopeCorrect && c.Theme() == original; ui.Text(c, "Ready") }}, {ID: "b", Title: "Beta"}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(outer)
+				ui.Themed(c, original).Width(300).Children(func() {
+					list.List(c, &state, items, list.Options{Label: "Records", SelectedID: selected, OnSelect: func(id string) { selected = id }})
+					scopeCorrect = scopeCorrect && c.Theme() == original
+				})
+				scopeCorrect = scopeCorrect && c.Theme() == outer
+			}, 320, 90)
+			tt.Move(315, 85)
+			if !scopeCorrect {
+				t.Fatal("list theme leaked into slots or surrounding appearance")
+			}
+			pixel := tt.Image().RGBAAt(220, 14)
+			bg := ui.RGB(pixel.R, pixel.G, pixel.B)
+			if bg == original.Accent || colorContrast(bg, original.Text) < 4.5 {
+				t.Fatalf("unreadable selected surface: %+v", bg)
+			}
+			if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
+				saveListImage(t, tt, fmt.Sprintf("list-selected-dark-%t", dark))
+			}
+		})
+	}
+}
+
+func TestTimelineRailContinuityAndHollowMarker(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+			var state list.State
+			items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Unavailable", Disabled: true}, {ID: "c", Title: "Gamma"}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				list.List(c, &state, items, list.Options{Timeline: true}).Width(300)
+			}, 320, 110)
+			tt.Move(315, 105)
+			img := tt.Image()
+			if img.RGBAAt(13, 24) != img.RGBAAt(13, 30) {
+				t.Fatal("disabled item dimmed the continuous rail")
+			}
+			if img.RGBAAt(13, 42) != img.RGBAAt(20, 42) {
+				t.Fatal("timeline marker is filled instead of hollow")
+			}
+			if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
+				saveListImage(t, tt, fmt.Sprintf("timeline-disabled-dark-%t", dark))
+			}
+		})
+	}
+}
+
+func colorContrast(a, b ui.Color) float64 {
+	luminance := func(c ui.Color) float64 {
+		linear := func(v uint8) float64 {
+			x := float64(v) / 255
+			if x <= .04045 {
+				return x / 12.92
+			}
+			return math.Pow((x+.055)/1.055, 2.4)
+		}
+		return .2126*linear(c.R) + .7152*linear(c.G) + .0722*linear(c.B)
+	}
+	x, y := luminance(a), luminance(b)
+	return (max(x, y) + .05) / (min(x, y) + .05)
+}
+
+func saveListImage(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	dir := os.Getenv("MILA_EVIDENCE")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(dir, name+".png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = png.Encode(f, tt.Image())
+	closeErr := f.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closeErr != nil {
+		t.Fatal(closeErr)
 	}
 }

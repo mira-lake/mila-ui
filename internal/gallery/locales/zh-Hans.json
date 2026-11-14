@@ -5407,5 +5407,7 @@
   "catalog_information_list_window_name": "有限窗口与定位",
   "catalog_information_list_window_purpose": "调用方指定五条窗口；展开、收起和按原始 ID 定位。",
   "catalog_information_timeline_name": "紧凑时间线",
-  "catalog_information_timeline_purpose": "共用信息行和动作，只添加首尾导轨与调用方提供的时间。"
+  "catalog_information_timeline_purpose": "共用信息行和动作，只添加首尾导轨与调用方提供的时间。",
+  "listWide": "铺满容器",
+  "listUnpin": "取消固定"
 }

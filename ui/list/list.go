@@ -2,7 +2,8 @@ package list
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -12,9 +13,10 @@ import (
 // request OnActivate. Merely focusing a list never activates an object.
 // An absent SelectedID renders no selection without rewriting caller data.
 // Limit <= 0 shows all supplied items; a positive Limit shows a finite window
-// while Expanded is false. MoreLabel and LessLabel are caller-localized labels
-// for the independent native expansion button. Counts refer only to items
-// supplied here. The window is not a loading, pagination or virtualization API.
+// while Expanded is false. Empty MoreLabel and LessLabel use localized hidden
+// counts and collapse text; nonempty labels are displayed verbatim. The
+// independent expansion button counts only supplied items. The window is not
+// a loading, pagination or virtualization API.
 type Options struct {
 	Label, SelectedID, EmptyMessage string
 	Disabled, Timeline              bool
@@ -38,6 +40,15 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	if o.Limit > 0 && !o.Expanded {
 		count = min(count, o.Limit)
 	}
+	canExpand := o.Limit > 0 && len(items) > o.Limit
+	leading := o.Timeline || canExpand
+	for _, item := range items {
+		leading = leading || item.Icon != nil
+	}
+	t := c.Theme()
+	quiet := *t
+	quiet.Accent, quiet.AccentText = t.Surface.Mix(t.Accent, .14), t.Text
+	quiet.InactiveAccent = t.SurfaceHover
 	state.cursor = -1
 	for i := range count {
 		if items[i].ID == o.SelectedID {
@@ -69,43 +80,78 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			ui.Text(c, o.EmptyMessage).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(6)
 		} else {
 			c.Key("items")
-			native := ui.List(c, &state.native, count).Label(o.Label).FillWidth().MinWidth(0).
-				Height(float32(count) * 32).MinHeight(0).Grow(1).
-				ItemKey(func(i int) any { return items[i].ID })
-			native.Rows(func(r ui.ListRow) {
-				item := items[r.Index]
-				var activate func()
-				if o.OnActivate != nil {
-					activate = func() {
-						if !o.Disabled && !item.Disabled {
-							o.OnActivate(item.ID)
+			// Themed scopes also cover rows built later during native layout.
+			// Keep slot controls on the caller's original theme, including when
+			// this list is itself inside another appearance scope.
+			ui.Themed(c, &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).
+				Height(float32(count) * rowHeight).MinHeight(0).Grow(1).Children(func() {
+				native := ui.List(c, &state.native, count).Label(o.Label).FillWidth().FillHeight().MinWidth(0).MinHeight(0).
+					ItemKey(func(i int) any { return items[i].ID })
+				native.Rows(func(r ui.ListRow) {
+					item := items[r.Index]
+					var activate func()
+					if o.OnActivate != nil {
+						activate = func() {
+							if !o.Disabled && !item.Disabled {
+								o.OnActivate(item.ID)
+							}
 						}
 					}
-				}
-				Row(r.Context, item, RowOptions{Disabled: o.Disabled, Timeline: o.Timeline, First: r.Index == 0, Last: r.Index == count-1,
-					TrailingWidth: o.TrailingWidth, ActionsWidth: o.ActionsWidth, OnActivate: activate})
-			})
-			native.OnChange(func() {
-				if state.cursor >= 0 && state.cursor < count && o.OnSelect != nil {
-					o.OnSelect(items[state.cursor].ID)
-				}
-			}).OnSubmit(func() {
-				if state.cursor >= 0 && state.cursor < count && !items[state.cursor].Disabled && o.OnActivate != nil {
-					o.OnActivate(items[state.cursor].ID)
-				}
+					ui.Themed(r.Context, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+						Row(r.Context, item, RowOptions{Timeline: o.Timeline, First: r.Index == 0, Last: r.Index == count-1,
+							ReserveLeading: leading, Selected: r.Selected(), TrailingWidth: o.TrailingWidth, ActionsWidth: o.ActionsWidth, OnActivate: activate})
+					})
+				})
+				native.OnChange(func() {
+					if state.cursor >= 0 && state.cursor < count && o.OnSelect != nil {
+						o.OnSelect(items[state.cursor].ID)
+					}
+				}).OnSubmit(func() {
+					if state.cursor >= 0 && state.cursor < count && !items[state.cursor].Disabled && o.OnActivate != nil {
+						o.OnActivate(items[state.cursor].ID)
+					}
+				})
 			})
 		}
-		if o.Limit > 0 && len(items) > o.Limit {
+		if canExpand {
 			label := o.MoreLabel
+			description := i18n.Text(c, "listMore", map[string]any{"count": len(items) - count})
+			if label == "" {
+				label = description
+				description = ""
+			}
 			if o.Expanded {
 				label = o.LessLabel
+				if label == "" {
+					label = i18n.Text(c, "listLess", nil)
+				}
+				description = ""
 			}
 			c.Key("expansion")
-			button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.OnExpandedChange == nil}}).
-				FillWidth().Shrink(0).Expanded(o.Expanded).OnClick(func() {
+			control := ui.ButtonBase(c).Label(label).Description(description).Height(28).FillWidth().MinWidth(0).Shrink(0).
+				Padding(0, 6).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Radius(t.Radius).FocusRingOffset(0).
+				TextColor(t.TextMuted).Expanded(o.Expanded).Disabled(o.OnExpandedChange == nil).OnClick(func() {
 				if o.OnExpandedChange != nil {
 					o.OnExpandedChange(!o.Expanded)
 				}
+			})
+			if !control.IsDisabled() {
+				if control.Pressed() {
+					control.Background(t.SurfacePressed)
+				} else if control.Hovered() {
+					control.Background(t.SurfaceHover)
+				}
+				if control.Hovered() || control.FocusVisible() {
+					control.TextColor(t.Text)
+				}
+			}
+			control.Children(func() {
+				glyph := icons.ChevronDown()
+				if o.Expanded {
+					glyph = icons.ChevronUp()
+				}
+				ui.Box(c).Size(leadingWidth, 28).Shrink(0).Center().AccessHidden(true).Children(func() { ui.Icon(c, glyph).Size(12, 12).AccessHidden(true) })
+				ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(400).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
 			})
 		}
 	})
