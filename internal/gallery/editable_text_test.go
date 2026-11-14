@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
 	"testing"
 )
@@ -31,5 +32,19 @@ func TestEditableTextHostRejectsStaleObjectRevision(t *testing.T) {
 	}
 	if d.confirm(1, "en", q) != nil {
 		t.Fatal("empty description rejected")
+	}
+}
+
+func TestEditableTextCatalogUsesBothLanguages(t *testing.T) {
+	for i, id := range editableTextIDs {
+		entry := editableTextCatalogEntry(i)
+		if entry.ID != id {
+			t.Fatal("wrong form")
+		}
+		for _, language := range []string{"en", "zh-Hans"} {
+			if got, want := catalogText(language, entry, "purpose"), editableCopy(language, fmt.Sprintf("Purpose%d", i)); got != want {
+				t.Fatalf("%s purpose: %q != %q", language, got, want)
+			}
+		}
 	}
 }

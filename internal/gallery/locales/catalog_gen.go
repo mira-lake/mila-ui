@@ -24533,3 +24533,59 @@ func EditableTextContract() string { return In(i18n.Locale()).EditableTextContra
 func (msgs Messages) EditableTextContract() string {
 	return Catalog.Format(msgs.locale, "editableTextContract", nil)
 }
+
+// CatalogEditableTextNameName returns a localized message.
+func CatalogEditableTextNameName() string { return In(i18n.Locale()).CatalogEditableTextNameName() }
+
+// CatalogEditableTextNameName returns a localized message.
+func (msgs Messages) CatalogEditableTextNameName() string {
+	return Catalog.Format(msgs.locale, "catalog_editable_text_name_name", nil)
+}
+
+// CatalogEditableTextNameShort returns a localized message.
+func CatalogEditableTextNameShort() string { return In(i18n.Locale()).CatalogEditableTextNameShort() }
+
+// CatalogEditableTextNameShort returns a localized message.
+func (msgs Messages) CatalogEditableTextNameShort() string {
+	return Catalog.Format(msgs.locale, "catalog_editable_text_name_short", nil)
+}
+
+// CatalogEditableTextNamePurpose returns a localized message.
+func CatalogEditableTextNamePurpose() string {
+	return In(i18n.Locale()).CatalogEditableTextNamePurpose()
+}
+
+// CatalogEditableTextNamePurpose returns a localized message.
+func (msgs Messages) CatalogEditableTextNamePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_editable_text_name_purpose", nil)
+}
+
+// CatalogEditableTextDescriptionName returns a localized message.
+func CatalogEditableTextDescriptionName() string {
+	return In(i18n.Locale()).CatalogEditableTextDescriptionName()
+}
+
+// CatalogEditableTextDescriptionName returns a localized message.
+func (msgs Messages) CatalogEditableTextDescriptionName() string {
+	return Catalog.Format(msgs.locale, "catalog_editable_text_description_name", nil)
+}
+
+// CatalogEditableTextDescriptionShort returns a localized message.
+func CatalogEditableTextDescriptionShort() string {
+	return In(i18n.Locale()).CatalogEditableTextDescriptionShort()
+}
+
+// CatalogEditableTextDescriptionShort returns a localized message.
+func (msgs Messages) CatalogEditableTextDescriptionShort() string {
+	return Catalog.Format(msgs.locale, "catalog_editable_text_description_short", nil)
+}
+
+// CatalogEditableTextDescriptionPurpose returns a localized message.
+func CatalogEditableTextDescriptionPurpose() string {
+	return In(i18n.Locale()).CatalogEditableTextDescriptionPurpose()
+}
+
+// CatalogEditableTextDescriptionPurpose returns a localized message.
+func (msgs Messages) CatalogEditableTextDescriptionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_editable_text_description_purpose", nil)
+}

@@ -1875,5 +1875,11 @@
   "editableTextTooLong": "Use 160 characters or fewer.",
   "editableTextChanged": "This value changed. Review the latest text.",
   "editableTextContractTitle": "Editing contract",
-  "editableTextContract": "Click the text or pencil to edit. Enter confirms names; Enter adds a line in descriptions and Ctrl/⌘Enter confirms. Escape or leaving the control cancels. Confirmation and cancellation return focus to the text. Names require nonblank text; descriptions can be cleared. Both accept up to 160 characters. The host validates and adopts the exact value. External revisions replace the current draft; switching objects closes editing."
+  "editableTextContract": "Click the text or pencil to edit. Enter confirms names; Enter adds a line in descriptions and Ctrl/⌘Enter confirms. Escape or leaving the control cancels. Confirmation and cancellation return focus to the text. Names require nonblank text; descriptions can be cleared. Both accept up to 160 characters. The host validates and adopts the exact value. External revisions replace the current draft; switching objects closes editing.",
+  "catalog_editable_text_name_name": "Editable names",
+  "catalog_editable_text_name_short": "Editable names",
+  "catalog_editable_text_name_purpose": "Rename threads and projects without leaving the text.",
+  "catalog_editable_text_description_name": "Editable description",
+  "catalog_editable_text_description_short": "Editable description",
+  "catalog_editable_text_description_purpose": "Edit a short description with native wrapping and explicit confirmation."
 }

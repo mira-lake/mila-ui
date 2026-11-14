@@ -6068,5 +6068,11 @@
   "editableTextTooLong": "请控制在 160 个字符以内。",
   "editableTextChanged": "内容已变更，请检查最新文字。",
   "editableTextContractTitle": "编辑合同",
-  "editableTextContract": "点击文字或铅笔进入编辑。名称用 Enter 确认；描述用 Enter 换行、Ctrl/⌘Enter 确认。Escape 或离开整个控件取消；明确确认与取消后焦点回到文字。名称不能为空白，描述允许清空，两者最多 160 个字符。宿主负责校验与采用原值。外部修订直接替换当前稿，切换对象结束编辑。"
+  "editableTextContract": "点击文字或铅笔进入编辑。名称用 Enter 确认；描述用 Enter 换行、Ctrl/⌘Enter 确认。Escape 或离开整个控件取消；明确确认与取消后焦点回到文字。名称不能为空白，描述允许清空，两者最多 160 个字符。宿主负责校验与采用原值。外部修订直接替换当前稿，切换对象结束编辑。",
+  "catalog_editable_text_name_name": "名称原位编辑",
+  "catalog_editable_text_name_short": "名称原位编辑",
+  "catalog_editable_text_name_purpose": "直接在阅读位置修改会话名与项目名。",
+  "catalog_editable_text_description_name": "描述原位编辑",
+  "catalog_editable_text_description_short": "描述原位编辑",
+  "catalog_editable_text_description_purpose": "原生换行的简短描述，明确确认或取消。"
 }
