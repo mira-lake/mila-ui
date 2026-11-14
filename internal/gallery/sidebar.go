@@ -51,6 +51,7 @@ type sidebarForm struct {
 	RowMenus                 map[string]*menu.ActionMenuState
 	ItemLabels               map[string]string
 	Nodes                    []sidebar.SidebarNode
+	Scroll                   ui.ScrollState
 	Selected, Last, language string
 	Changes                  int
 	Disabled, WithIcons      bool
@@ -365,6 +366,8 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	}
 	if index == projectNavigationFormIndex {
 		o.Trailing = d.projectNavigationTrailing
+		o.NeutralSelection = true
+		o.Scroll = &d.Scroll
 	}
 	height := sidebarFormHeight(index, compact)
 	c.Key("sidebar")
@@ -465,7 +468,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			b.WriteString(", HideDisclosure: true")
 		}
 		if index == projectNavigationFormIndex {
-			b.WriteString(", Trailing: buildTrailing, AnimateChanges: true")
+			b.WriteString(", Trailing: buildTrailing, AnimateChanges: true, NeutralSelection: true, Scroll: &model.Scroll")
 		}
 		if index == 3 {
 			b.WriteString(", Accordion: true")
@@ -489,7 +492,13 @@ func (s *State) sidebarSections(index int) []documentSection {
 		{ID: "usage", Title: navCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			var feedback func()
 			if index >= 2 && d.Last != "" {
-				feedback = func() { ui.Text(c, navCopy(c.Locale(), "Intent")+" · "+d.Last).FontSize(theme.FontCaption) }
+				feedback = func() {
+					label := navCopy(c.Locale(), "Intent") + " · " + d.Last
+					if index == projectNavigationFormIndex && strings.HasPrefix(d.Last, "home · ") {
+						label = projectNavigationText(c.Locale(), "home")
+					}
+					ui.Text(c, label).FontSize(theme.FontCaption)
+				}
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:      "usage",

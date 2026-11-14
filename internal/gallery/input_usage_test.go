@@ -103,6 +103,7 @@ func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	stepDemo := newStepperDemo(0)
 	source := `package input_test
 import (
+	"errors"
 	"strings"
 	"slices"
 	"strconv"
@@ -195,13 +196,21 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			Archived map[string]bool
 			ShowAll map[string]bool
 			Labels map[string]string
+			Scroll ui.ScrollState
 		}
 		selectedID, lastAction := "conversation-spacing", ""
+		homeCalls := 0
+		requestHome := func() { homeCalls++ }
 		navigateOriginalDestination := func(id string) { selectedID = id }
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
-        requestArchive := func(id string, ticket uint64) {
+        var archiveResult error
+        deferArchiveReceipt := false
+        var archiveReceipt func(error)
+        requestArchive := func(id string, ticket uint64, complete func(error)) {
             lastAction = "archive:" + id
-            if !model.Archives[id].Complete(ticket, nil) { t.Fatal("copied archive receipt was rejected") }
+            if ticket == 0 { t.Fatal("copied archive lost its ticket") }
+            if deferArchiveReceipt { archiveReceipt = complete; return }
+            complete(archiveResult)
         }
         readReady := true
         confirmOriginalRead := func(id string) {
@@ -268,6 +277,31 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
         readReady = true
         if err:=tt.Click("Review component interactions");err!=nil {t.Fatal(err)}
         if o:=model.Observations["conversation-review"];o.Unread || o.Tone!=status.SessionWaiting {t.Fatal("reopening the current row did not accept the read independently of selection")}
+        archiveResult = errors.New("archive unavailable")
+        if r,ok:=tt.Find("Review component interactions");ok {tt.Move(r.X+r.W/2,r.Y+r.H/2)} else {t.Fatal("review missing")}
+        action,ok:=tt.Find("Archive · Review component interactions")
+        if !ok {t.Fatal("current archive missing")}
+        tt.ClickAt(action.X+action.W/2,action.Y+action.H/2)
+        tt.Advance(2500*time.Millisecond)
+        if selectedID!="conversation-review" || homeCalls!=0 || model.Archives["conversation-review"].Phase()!=button.UndoFailed {t.Fatal("failed archive navigated home")}
+        archiveResult = nil
+        tt.ClickAt(action.X+action.W/2,action.Y+action.H/2)
+        if selectedID!="conversation-review" || homeCalls!=0 {t.Fatal("undo window navigated home")}
+        tt.Advance(2500*time.Millisecond)
+        if selectedID!="" || homeCalls!=1 {t.Fatal("accepted current archive did not return home exactly once")}
+        tt.Advance(time.Second)
+        selectedID = "conversation-spacing"
+        deferArchiveReceipt = true
+        tt.Frame()
+        if r,ok:=tt.Find("Sidebar spacing and hierarchy");ok {tt.Move(r.X+10,r.Y+r.H/2)} else {t.Fatal("spacing missing")}
+        if err:=tt.Click("Archive · Sidebar spacing and hierarchy");err!=nil {t.Fatal(err)}
+        tt.Advance(2500*time.Millisecond)
+        if archiveReceipt==nil {t.Fatal("archive receipt was not retained")}
+        selectedID = "conversation-performance"
+        archiveReceipt(nil)
+        tt.Frame()
+        if selectedID!="conversation-performance" || homeCalls!=1 {t.Fatal("late archive receipt stole the new destination")}
+
 	})
 	t.Run("stepper", func(t *testing.T) {
 		var model stepper.StepperState

@@ -67,6 +67,9 @@ type SidebarOptions struct {
 	// AnimateChanges enables finite native row and disclosure transitions.
 	// Exiting content is inert; system ReduceMotion makes changes immediate.
 	AnimateChanges bool
+	// NeutralSelection uses normal foreground ink for the selected title and
+	// icon, retaining the selected surface, weight and focus treatment.
+	NeutralSelection bool
 	// HideDisclosure omits the chevron while preserving branch-row disclosure
 	// and native tree keyboard navigation. The trailing slot remains available.
 	HideDisclosure      bool
@@ -322,6 +325,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									iconColor = t.Danger
 								case selected:
 									iconColor = theme.EmphasisColor(c, t.Accent)
+									if o.NeutralSelection {
+										iconColor = t.Text
+									}
 								case topSection || activeBranch || hovered:
 									iconColor = t.Text
 								case branch || depth == 0:
@@ -366,6 +372,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							case selected:
 								fontWeight = 500
 								textColor = theme.EmphasisColor(c, t.Accent)
+								if o.NeutralSelection {
+									textColor = t.Text
+								}
 							case branch:
 								fontWeight = 500
 								textColor = p.Secondary
@@ -388,7 +397,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								fontSize = theme.FontCaption
 							}
 
-							ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine()
+							ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 
 							if n.Icon == nil && n.IconBadge != nil {
 								bo := *n.IconBadge

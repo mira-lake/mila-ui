@@ -102,9 +102,11 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		archiveState = d.Archives[id]
 	}
 	ui.Row(c).Width(48).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-		if conversation {
+		if conversation && observation.Tone != status.SessionOffline {
 			c.Key("observation")
 			status.SessionStatusDot(c, observation)
+		} else if conversation {
+			ui.Box(c).Size(12, 14).Shrink(0).AccessHidden(true)
 		}
 		c.Key("primary-action")
 		if conversation {
@@ -114,8 +116,13 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 				SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
 				OnCommit: func(ticket uint64) {
 					// The gallery reports its local simulated receipt; hosts supply their actual result.
-					d.Last = "archive · " + id
-					archiveState.Complete(ticket, nil)
+					if archiveState.Complete(ticket, nil) {
+						d.Last = "archive · " + id
+						if d.Selected == id {
+							d.Selected = ""
+							d.Last = "home · " + id
+						}
+					}
 				},
 			})
 			sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
@@ -207,17 +214,24 @@ func projectNavigationTrailingCode(language string) string {
         archiveState = model.Archives[id]
     }
     ui.Row(c).Width(48).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-        if conversation {
+        if conversation && observation.Tone != status.SessionOffline {
             c.Key("observation")
             status.SessionStatusDot(c, observation)
+        } else if conversation {
+            ui.Box(c).Size(12, 14).Shrink(0).AccessHidden(true)
         }
         c.Key("primary-action")
         if conversation {
             archive := button.UndoButton(c, archiveState, primary + " · " + label, button.UndoButtonOptions{
                 Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icon,
                 UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
-                // Submit only here; report the UI-thread result with model.Archives[id].Complete(ticket, err).
-                OnCommit: func(ticket uint64) { requestArchive(id, ticket) },
+                // The host delivers this receipt on the UI thread.
+                OnCommit: func(ticket uint64) {
+                    requestArchive(id, ticket, func(err error) {
+                        if !archiveState.Complete(ticket, err) { return }
+                        if err == nil && selectedID == id { selectedID = ""; requestHome() }
+                    })
+                },
             })
             sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
         } else {

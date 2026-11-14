@@ -8,8 +8,140 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
+	for _, width := range []int{280, 352} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d/dark=%t", width, dark), func(t *testing.T) {
+				d := newSidebarForm(projectNavigationFormIndex)
+				var idleText, offlineText string
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(dark))
+					idleText = status.SessionStatusText(c, status.SessionIdle)
+					offlineText = status.SessionStatusText(c, status.SessionOffline)
+					renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+				}, width, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				label := d.ItemLabels["conversation-tests"]
+				row, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+idleText)
+				if !ok || row.Bounds.H != 44 {
+					t.Fatal("long title lost its full accessible name or single row height")
+				}
+				text, ok := tt.Find(label)
+				if !ok || text.X+text.W > row.Bounds.X+row.Bounds.W-64 {
+					t.Fatal("long title overlaps the reserved status/action area")
+				}
+				shot(t, tt, fmt.Sprintf("long-title-%d-dark-%t", width, dark))
+				x, y := int(row.Bounds.X+row.Bounds.W-58), int(row.Bounds.Y+row.Bounds.H/2)
+				resident := tt.Image().RGBAAt(x, y)
+				if resident == tt.Image().RGBAAt(x, y+6) {
+					t.Fatal("resident idle conversation lost its solid gray dot")
+				}
+				d.Observations["conversation-tests"] = status.SessionStatusOptions{Tone: status.SessionOffline}
+				tt.Frame()
+				offline, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+offlineText)
+				if !ok || offline.Bounds != row.Bounds || tt.Image().RGBAAt(x, y) != tt.Image().RGBAAt(x, y+6) {
+					t.Fatal("released observation retained a hollow dot or changed the row geometry")
+				}
+				tt.Move(text.X+10, text.Y+text.H/2)
+				action, ok := tt.Find(projectNavigationText("zh-Hans", "archive") + " · " + label)
+				if !ok || action.X <= text.X+text.W || action.X+action.W > row.Bounds.X+row.Bounds.W {
+					t.Fatal("long title displaced or covered the archive action")
+				}
+				shot(t, tt, fmt.Sprintf("long-title-%d-dark-%t-hover", width, dark))
+			})
+		}
+	}
+}
+
+func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
+	d := newSidebarForm(projectNavigationFormIndex)
+	visible := true
+	d.localize(projectNavigationFormIndex, "zh-Hans")
+	d.ShowAll["project-studio"] = true
+	for i := 0; i < 24; i++ {
+		id, label := fmt.Sprintf("live-%d", i), fmt.Sprintf("会话 %02d", i)
+		d.Nodes[0].Children = append(d.Nodes[0].Children, sidebar.SidebarNode{ID: id, Label: label})
+		d.ItemLabels[id] = label
+		d.Observations[id] = status.SessionStatusOptions{Tone: status.SessionIdle}
+	}
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		if visible {
+			renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+		}
+	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Scroll(180, 250, 0, 520)
+	beforeScroll := d.Scroll.Y
+	if beforeScroll <= 0 {
+		t.Fatal("long list did not retain its actual scroll offset")
+	}
+	anchor, ok := tt.Find("会话 05")
+	if !ok {
+		t.Fatal("visible anchor missing")
+	}
+	before := make([]string, len(d.Nodes[0].Children))
+	for i, n := range d.Nodes[0].Children {
+		before[i] = n.ID
+	}
+	for i, tone := range []status.SessionTone{status.SessionRunning, status.SessionWaiting, status.SessionIdle} {
+		d.Observations["live-5"] = status.SessionStatusOptions{Tone: tone, Unread: i != 2}
+		tt.Frame()
+		after, ok := tt.Find("会话 05")
+		if !ok || after != anchor || d.Scroll.Y != beforeScroll || d.Selected != "conversation-spacing" {
+			t.Fatal("live observations moved the viewport, row or current conversation")
+		}
+		for j, n := range d.Nodes[0].Children {
+			if n.ID != before[j] {
+				t.Fatal("live observation reordered conversations")
+			}
+		}
+	}
+	visible = false
+	tt.Frame()
+	visible = true
+	tt.Frame()
+	after, ok := tt.Find("会话 05")
+	if !ok || after != anchor || d.Scroll.Y != beforeScroll {
+		t.Fatal("returning to the list reset its reading position")
+	}
+}
+
+func TestProjectNavigationArchiveCurrentReturnsHomeAfterAcceptance(t *testing.T) {
+	d := newSidebarForm(projectNavigationFormIndex)
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		renderSidebarForm(c, projectNavigationFormIndex, &d, false)
+	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	label := d.ItemLabels["conversation-spacing"]
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatal("current conversation missing")
+	}
+	tt.Move(r.X+10, r.Y+r.H/2)
+	if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if d.Selected != "conversation-spacing" || d.Last != "" {
+		t.Fatal("pending archive left the current conversation")
+	}
+	if err := tt.Click(projectNavigationText("zh-Hans", "undo") + " · " + label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * time.Second)
+	if d.Selected != "conversation-spacing" || d.Last != "" {
+		t.Fatal("canceled archive navigated home")
+	}
+	if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2500 * time.Millisecond)
+	if d.Selected != "" || d.Last != "home · conversation-spacing" || d.Changes != 0 {
+		t.Fatal("accepted archive did not return home without selecting another conversation")
+	}
+}
 
 func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 	for _, width := range []int{390, 1440} {

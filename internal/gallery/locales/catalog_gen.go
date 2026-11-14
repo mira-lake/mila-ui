@@ -18150,6 +18150,14 @@ func (msgs Messages) ProjectNavigationarchived() string {
 	return Catalog.Format(msgs.locale, "projectNavigationarchived", nil)
 }
 
+// ProjectNavigationhome returns a localized message.
+func ProjectNavigationhome() string { return In(i18n.Locale()).ProjectNavigationhome() }
+
+// ProjectNavigationhome returns a localized message.
+func (msgs Messages) ProjectNavigationhome() string {
+	return Catalog.Format(msgs.locale, "projectNavigationhome", nil)
+}
+
 // ProjectNavigationconversationTests returns a localized message.
 func ProjectNavigationconversationTests() string {
 	return In(i18n.Locale()).ProjectNavigationconversationTests()
