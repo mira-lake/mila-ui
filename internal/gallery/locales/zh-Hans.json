@@ -2418,6 +2418,55 @@
   "@renderInputExample24": {
     "description": "internal/gallery/input_family.go · renderInputExample; keep API identifiers unchanged."
   },
+  "@reorderListDemoDeclinedReceipt": {
+    "description": "Feedback receipt shown when host policy declines a Move.",
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListDemoMovedReceipt": {
+    "description": "Feedback receipt shown when host state adopts a Move.",
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "id": {
+        "type": "String"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListDemoRemoveAction": {
+    "description": "Accessible label for inline remove button on a reorderable command row.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoRemovedReceipt": {
+    "description": "Feedback receipt shown when an inline command row is removed.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoToggleAction": {
+    "description": "Accessible label for inline enable switch on a reorderable command row.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@searchQuery": {
     "description": "Component browser"
   },
@@ -3807,6 +3856,12 @@
   "catalog_recorder_expanding_purpose": "点击小麦克风，展开一条声波；确认完成，或取消收回。",
   "catalog_recorder_sliding_name": "滑出录音",
   "catalog_recorder_sliding_purpose": "麦克风保持原位，录音条按可用空间向左或向右滑出，结束后原路收回。",
+  "catalog_reorderable_list_actions_name": "带行内操作的拖拽排序",
+  "catalog_reorderable_list_actions_purpose": "在有界视口内重排个人快捷指令，保留行尾快捷键标签、独立启用开关与锁定条目，拖动靠近边缘自动平滑滚入。",
+  "catalog_reorderable_list_actions_short": "带行内操作的拖拽排序",
+  "catalog_reorderable_list_priority_name": "优先级拖拽排序",
+  "catalog_reorderable_list_priority_purpose": "通过专属纵向握柄或上下方向键调整常用模型的路由顺序，正文保持可选中，序号随位置滚动更新。",
+  "catalog_reorderable_list_priority_short": "优先级拖拽排序",
   "catalog_select_clear_name": "可清空选择器",
   "catalog_select_clear_purpose": "独立清空动作，恢复到未选择状态。",
   "catalog_select_grouped_name": "分组选择器",
@@ -5067,6 +5122,7 @@
   "navRadioCards": "单选卡片",
   "navReadingStandards": "读数标准",
   "navRecorder": "录音",
+  "navReorderableList": "拖拽排序列表",
   "navResizable": "可调分栏",
   "navResourcePages": "资源管理页面",
   "navResources": "模型与资源管理",
@@ -5355,6 +5411,57 @@
   "renderInputExample22": "已填写 6 位；等待明确验证操作。",
   "renderInputExample23": "数量",
   "renderInputExample24": "精确金额",
+  "reorderListDemoClear": "清空",
+  "reorderListDemoCmd0Detail": "检查回归边界、空值分支与公开接口变更",
+  "reorderListDemoCmd0Title": "审查当前改动风险",
+  "reorderListDemoCmd1Detail": "提炼提交动机与跨模块调用影响",
+  "reorderListDemoCmd1Title": "生成语义差异摘要",
+  "reorderListDemoCmd2Detail": "系统固定指令：保持此项握柄锁定而行内开关独立",
+  "reorderListDemoCmd2Title": "核对仓库架构门禁",
+  "reorderListDemoCmd3Detail": "围绕新增状态迁移与取消回退编写断言",
+  "reorderListDemoCmd3Title": "补充针对性黑盒测试",
+  "reorderListDemoCmd4Detail": "消除重复包装并保持原有外部契约不变",
+  "reorderListDemoCmd4Title": "精简冗余辅助分支",
+  "reorderListDemoCmd5Detail": "按面向用户的行为变化组织双语条目",
+  "reorderListDemoCmd5Title": "整理发行说明草稿",
+  "reorderListDemoCmd6Detail": "追踪数据所有权、线程边界与生命周期",
+  "reorderListDemoCmd6Title": "解释选中调用链",
+  "reorderListDemoCmd7Detail": "对比修改前后分配次数与帧耗散",
+  "reorderListDemoCmd7Title": "运行微基准对比",
+  "reorderListDemoContract": "仅由左侧握柄发起指针拖拽或上下方向键换序；正文文本保持可选中，行内开关与按钮各自独立响应，普通滚动不被整行劫持。拖拽期间组件在本地平滑预览邻居让位与序号滚动，松手且顺位改变时才向宿主发出一次 Move 意图；Esc、指针取消、禁用、卸载或外部列表结构突变均安全中止，不会把旧动作写到错误条目。适用于几十项以内的人工优先级编排，不提供无限大列表虚拟化。",
+  "reorderListDemoContractTitle": "职责与交互契约",
+  "reorderListDemoDeclinedReceipt": "宿主策略已拒绝第 {from} 位与第 {to} 位的顺位变更，列表已弹回原顺位",
+  "reorderListDemoDisabled": "禁用列表",
+  "reorderListDemoEmpty": "当前没有可排序条目，点击「重置」恢复默认列表",
+  "reorderListDemoFocusFirst": "聚焦首项握柄",
+  "reorderListDemoGuardTop": "守护顺位 #1（拒绝写入首项）",
+  "reorderListDemoGuardedBadge": "顺位锁定",
+  "reorderListDemoHideNumbers": "隐藏顺位号",
+  "reorderListDemoLocateLast": "滚至末项",
+  "reorderListDemoModel0Detail": "复杂架构评审与多文件深度推理",
+  "reorderListDemoModel0Title": "Claude Opus 4.6",
+  "reorderListDemoModel1Detail": "结构化代码修改与契约回归验证",
+  "reorderListDemoModel1Title": "GPT-5.4 Thinking",
+  "reorderListDemoModel2Detail": "长上下文检索与视觉界面审阅",
+  "reorderListDemoModel2Title": "Gemini 3.1 Pro",
+  "reorderListDemoModel3Detail": "日常低延迟对话与快速迭代",
+  "reorderListDemoModel3Title": "Claude Sonnet 4.6",
+  "reorderListDemoModel4Detail": "离线环境补全与本地隐私草稿",
+  "reorderListDemoModel4Title": "Qwen 3 Coder Local",
+  "reorderListDemoMovedReceipt": "宿主已接受：{id} 从第 {from} 位移至第 {to} 位",
+  "reorderListDemoPinnedBadge": "已锁定",
+  "reorderListDemoPurpose0": "通过专属纵向握柄或上下方向键调整常用模型的路由顺序，正文保持可选中，序号随位置滚动更新。",
+  "reorderListDemoPurpose1": "在有界视口内重排个人快捷指令，保留行尾快捷键标签、独立启用开关与锁定条目，拖动靠近边缘自动平滑滚入。",
+  "reorderListDemoReduceMotion": "减少动态",
+  "reorderListDemoRemoveAction": "移除 {name}",
+  "reorderListDemoRemovedReceipt": "已移除「{name}」",
+  "reorderListDemoReset": "重置",
+  "reorderListDemoReverse": "反转顺序",
+  "reorderListDemoTitle0": "优先级拖拽排序",
+  "reorderListDemoTitle1": "带行内操作的拖拽排序",
+  "reorderListDemoToggleAction": "启用 {name}",
+  "reorderListDemoWide": "通栏宽度",
+  "reorderListDemoWrap": "长文本换行",
   "searchQuery": "搜索「{query}」",
   "segmentedBlockLast": "禁用末项",
   "segmentedColumns": "分栏",

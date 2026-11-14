@@ -34,6 +34,7 @@ var navigationMessageKeys = map[string]string{
 	"颜色选择器": "navColorPicker",
 
 	"文件投放区":        "navFileDropzone",
+	"拖拽排序列表":       "navReorderableList",
 	"录音":           "navRecorder",
 	"信息列表":         "listNav",
 	"事件时间":         "inlineReadoutNavTime",

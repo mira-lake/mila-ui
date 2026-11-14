@@ -168,6 +168,55 @@
   "@navTabs": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
+  "@reorderListDemoDeclinedReceipt": {
+    "description": "Feedback receipt shown when host policy declines a Move.",
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListDemoMovedReceipt": {
+    "description": "Feedback receipt shown when host state adopts a Move.",
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "id": {
+        "type": "String"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListDemoRemoveAction": {
+    "description": "Accessible label for inline remove button on a reorderable command row.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoRemovedReceipt": {
+    "description": "Feedback receipt shown when an inline command row is removed.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoToggleAction": {
+    "description": "Accessible label for inline enable switch on a reorderable command row.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "@stepAdvance": {
     "description": "Stepper and original-task update examples. IDs, supplied facts and protocol values are not translated."
   },
@@ -713,6 +762,12 @@
   "catalog_recorder_expanding_purpose": "Click the microphone to reveal a small waveform strip. Finish or cancel to fold it away.",
   "catalog_recorder_sliding_name": "Sliding Voice Recorder",
   "catalog_recorder_sliding_purpose": "Keep the microphone fixed; the strip chooses an available side and returns along the same path.",
+  "catalog_reorderable_list_actions_name": "Actionable Reorderable List",
+  "catalog_reorderable_list_actions_purpose": "Reorder personal quick commands inside a bounded viewport with trailing shortcut tags, independent row switches, a locked entry, and bounded edge auto-scroll.",
+  "catalog_reorderable_list_actions_short": "Actionable Reorderable List",
+  "catalog_reorderable_list_priority_name": "Priority Reorderable List",
+  "catalog_reorderable_list_priority_purpose": "Edit preferred model routing order via a dedicated grip handle or Up/Down keys while row copy stays selectable and tabular ordinals roll with position.",
+  "catalog_reorderable_list_priority_short": "Priority Reorderable List",
   "catalog_select_tree_name": "Tree Select",
   "catalog_select_tree_purpose": "Choose one resource from nested categories. Arrows expand; selectable rows confirm.",
   "catalog_sidebar_arrowless_name": "Arrowless Connected Sidebar",
@@ -1340,6 +1395,7 @@
   "navPages": "Pages",
   "navPending": "To organize",
   "navRecorder": "Recorder",
+  "navReorderableList": "Reorderable List",
   "navResourcePages": "Resource pages",
   "navResources": "Models and resources",
   "navSessions": "Projects and sessions",
@@ -1477,6 +1533,57 @@
   "renderInputExample01": "Check the project name.",
   "renderInputExample02": "Project name",
   "renderInputExample03": "Use a name you can recognize.",
+  "reorderListDemoClear": "Clear",
+  "reorderListDemoCmd0Detail": "Scan regression edges, nil branches, and public API diffs",
+  "reorderListDemoCmd0Title": "Review working tree risks",
+  "reorderListDemoCmd1Detail": "Distill commit intent and cross-package call impact",
+  "reorderListDemoCmd1Title": "Summarize semantic diff",
+  "reorderListDemoCmd2Detail": "Pinned system check: grip stays locked while row controls remain independent",
+  "reorderListDemoCmd2Title": "Verify architecture gates",
+  "reorderListDemoCmd3Detail": "Cover state transitions, cancellation, and host rejection",
+  "reorderListDemoCmd3Title": "Add targeted black-box tests",
+  "reorderListDemoCmd4Detail": "Remove duplicate wrappers without altering external contracts",
+  "reorderListDemoCmd4Title": "Simplify redundant branches",
+  "reorderListDemoCmd5Detail": "Group user-visible behavior updates into concise notes",
+  "reorderListDemoCmd5Title": "Draft release notes",
+  "reorderListDemoCmd6Detail": "Trace ownership, threading boundaries, and lifetime",
+  "reorderListDemoCmd6Title": "Explain selected call chain",
+  "reorderListDemoCmd7Detail": "Compare allocations and per-frame cost before and after",
+  "reorderListDemoCmd7Title": "Compare microbenchmarks",
+  "reorderListDemoContract": "Only the leading grip handle initiates pointer drag or Up/DownWorkspace keyboard reordering; row copy stays selectable, inline switches and buttons act independently, and normal scrolling is never hijacked. Pointer drag previews neighbor displacement and rolling tabular ordinals locally, emitting one Move intent on valid release; Escape, pointer cancel, disabling, unmounting, or mid-drag external membership changes abort cleanly without writing to the wrong item. Designed for user-curated short lists up to several dozen items rather than virtualized datasets.",
+  "reorderListDemoContractTitle": "Responsibility and interaction contract",
+  "reorderListDemoDeclinedReceipt": "Host policy declined moving #{from} to #{to}; list settled back to authoritative order",
+  "reorderListDemoDisabled": "Disabled",
+  "reorderListDemoEmpty": "No items in this sequence; click Reset to restore defaults",
+  "reorderListDemoFocusFirst": "Focus first handle",
+  "reorderListDemoGuardTop": "Lock slot #1 (host declines)",
+  "reorderListDemoGuardedBadge": "Guarded #1",
+  "reorderListDemoHideNumbers": "Hide ordinals",
+  "reorderListDemoLocateLast": "Reveal last",
+  "reorderListDemoModel0Detail": "Architecture review and deep multi-file synthesis",
+  "reorderListDemoModel0Title": "Claude Opus 4.6",
+  "reorderListDemoModel1Detail": "Structured code edits and contract verification",
+  "reorderListDemoModel1Title": "GPT-5.4 Thinking",
+  "reorderListDemoModel2Detail": "Long-context retrieval and visual interface review",
+  "reorderListDemoModel2Title": "Gemini 3.1 Pro",
+  "reorderListDemoModel3Detail": "Everyday interactive iteration and quick patches",
+  "reorderListDemoModel3Title": "Claude Sonnet 4.6",
+  "reorderListDemoModel4Detail": "Offline completions and private local drafts",
+  "reorderListDemoModel4Title": "Qwen 3 Coder Local",
+  "reorderListDemoMovedReceipt": "Host accepted: {id} moved from #{from} to #{to}",
+  "reorderListDemoPinnedBadge": "Locked",
+  "reorderListDemoPurpose0": "Edit preferred model routing order via a dedicated grip handle or Up/Down keys while row copy stays selectable and tabular ordinals roll with position.",
+  "reorderListDemoPurpose1": "Reorder personal quick commands inside a bounded viewport with trailing shortcut tags, independent row switches, a locked entry, and bounded edge auto-scroll.",
+  "reorderListDemoReduceMotion": "Reduce motion",
+  "reorderListDemoRemoveAction": "Remove {name}",
+  "reorderListDemoRemovedReceipt": "Removed {name}",
+  "reorderListDemoReset": "Reset",
+  "reorderListDemoReverse": "Reverse",
+  "reorderListDemoTitle0": "Model routing priority",
+  "reorderListDemoTitle1": "Quick command order",
+  "reorderListDemoToggleAction": "Enable {name}",
+  "reorderListDemoWide": "Full width",
+  "reorderListDemoWrap": "Wrap text",
   "searchQuery": "Search: {query}",
   "selectDisabled": "Disable this example",
   "selectFailed": "Simulate unavailable options",

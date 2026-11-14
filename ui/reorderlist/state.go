@@ -1,0 +1,167 @@
+package reorderlist
+
+import (
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+)
+
+// State retains one mounted reorderable list's scroll viewport, per-item
+// grip handles, rolling ordinal history and in-flight drag gesture across
+// frames. Give every mounted instance its own State; its zero value is ready
+// to use.
+type State struct {
+	scroll         ui.ScrollState
+	handles        map[string]*ui.Handle
+	prevPositions  map[string]int
+	pendingFocusID string
+	revealID       string
+	drag           dragState
+}
+
+// FocusHandle requests keyboard focus on the grip handle of the item with the
+// given stable ID on the current or next build in which that item is enabled.
+func (s *State) FocusHandle(c *ui.Context, id string) {
+	if s == nil || id == "" {
+		return
+	}
+	s.pendingFocusID = id
+	if c != nil {
+		s.handleFor(id).Focus(c)
+	}
+}
+
+// Reveal requests scrolling a bounded list (Options.Height > 0 or
+// Options.MaxHeight > 0) so the item with the given stable ID is visible on
+// the next build. Reveal changes neither keyboard focus nor item order; an
+// empty or missing ID clears any pending request.
+func (s *State) Reveal(id string) {
+	if s == nil {
+		return
+	}
+	s.revealID = id
+}
+
+// Dragging reports whether a pointer drag gesture has crossed the movement
+// threshold and is actively previewing slot displacement.
+func (s *State) Dragging() bool {
+	return s != nil && s.drag.lifted && !s.drag.canceled
+}
+
+// ActiveID returns the stable Item.ID currently pressed or lifted via its
+// grip handle, or "" when no pointer reorder gesture is active.
+func (s *State) ActiveID() string {
+	if s == nil || s.drag.canceled {
+		return ""
+	}
+	return s.drag.pressID
+}
+
+// TargetIndex returns the zero-based preview slot index while Dragging is
+// true, or -1 when idle.
+func (s *State) TargetIndex() int {
+	if !s.Dragging() {
+		return -1
+	}
+	return s.drag.toIndex
+}
+
+// Cancel aborts any active grip press or lifted pointer drag without emitting
+// OnReorder.
+func (s *State) Cancel() {
+	if s == nil {
+		return
+	}
+	if s.drag.pressID != "" {
+		s.drag.canceled = true
+		s.drag.lifted = false
+	}
+	s.drag.awaitCommitID = ""
+	s.drag.awaitSlots = nil
+	s.drag.awaitStartIDs = nil
+}
+
+func (s *State) handleFor(id string) *ui.Handle {
+	if s.handles == nil {
+		s.handles = make(map[string]*ui.Handle)
+	}
+	h, ok := s.handles[id]
+	if !ok {
+		h = &ui.Handle{}
+		s.handles[id] = h
+	}
+	return h
+}
+
+func (s *State) pruneItems(items []Item) {
+	if len(s.handles) == 0 && len(s.prevPositions) == 0 {
+		return
+	}
+	keep := make(map[string]struct{}, len(items))
+	for _, it := range items {
+		if it.ID != "" {
+			keep[it.ID] = struct{}{}
+		}
+	}
+	for id := range s.handles {
+		if _, ok := keep[id]; !ok {
+			delete(s.handles, id)
+		}
+	}
+	for id := range s.prevPositions {
+		if _, ok := keep[id]; !ok {
+			delete(s.prevPositions, id)
+		}
+	}
+}
+
+func (s *State) recordPosition(id string, pos int) (prev int) {
+	if s.prevPositions == nil {
+		s.prevPositions = make(map[string]int)
+	}
+	prev = s.prevPositions[id]
+	s.prevPositions[id] = pos
+	return prev
+}
+
+// Move describes a user-requested order change for a single original item.
+// ID is the moved entry's stable Item.ID; From and To are zero-based indices
+// in the slice passed to List for that frame, guaranteed in bounds with
+// From != To.
+type Move struct {
+	ID   string
+	From int
+	To   int
+}
+
+// MoveSlice returns a shallow copy of items with the element at from removed
+// and inserted at to. Out-of-range or equal indices return a shallow copy
+// unchanged so callers can apply Move values directly.
+func MoveSlice[T any](items []T, from, to int) []T {
+	out := slices.Clone(items)
+	if from < 0 || from >= len(out) || to < 0 || to >= len(out) || from == to {
+		return out
+	}
+	moved := out[from]
+	if from < to {
+		copy(out[from:to], out[from+1:to+1])
+	} else {
+		copy(out[to+1:from+1], out[to:from])
+	}
+	out[to] = moved
+	return out
+}
+
+type mountGuard struct {
+	state *State
+}
+
+// Close clears transient gesture state when a mounted List leaves the tree.
+func (g *mountGuard) Close() error {
+	if g != nil && g.state != nil {
+		g.state.drag.resetAll()
+		g.state.pendingFocusID = ""
+		g.state.revealID = ""
+	}
+	return nil
+}
