@@ -44,8 +44,8 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 
 	row.Children(func() {
 		anyHeld := false
-		const swatchSize float32 = 26
-		const swatchPitch float32 = 32 // 26 + 6 gap
+		const swatchSize float32 = 28
+		const swatchPitch float32 = 34 // 28 + 6 gap
 
 		for i, sw := range o.Swatches {
 			ord := 0
@@ -56,12 +56,12 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 			}
 			c.Key(swatchItemKey{color: sw, ord: ord})
 			hexName := FormatColor(sw, FormatHex)
-			selected := sw == *color
+			selected := sw.SRGB() == color.SRGB()
 
-			btn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(6).
+			btn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(7).
 				Label(i18n.Text(c, "colorPickerSwatchSelect", map[string]any{"color": hexName})).
 				Selected(selected).
-				Disabled(o.Disabled).ReadOnly(o.ReadOnly).FocusRing(false)
+				Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled).FocusRing(false)
 			if btn.Hovered() {
 				btn.Tooltip(hexName)
 			}
@@ -133,7 +133,7 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 					}
 					o.OnSwatchesChange(next)
 				}
-				moveBy := func(delta int) {
+				stepOrder := func(delta int) {
 					dst := idx + delta
 					if dst < 0 || dst >= len(o.Swatches) {
 						return
@@ -145,26 +145,28 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 				}
 
 				earlierKey, laterKey := ui.KeyLeft, ui.KeyRight
+				earlierIcon, laterIcon := icons.ChevronLeft(), icons.ChevronRight()
 				if rtl {
 					earlierKey, laterKey = ui.KeyRight, ui.KeyLeft
+					earlierIcon, laterIcon = icons.ChevronRight(), icons.ChevronLeft()
 				}
 				btn.OnShortcut(0, ui.KeyDelete, removeAt)
 				btn.OnShortcut(0, ui.KeyBackspace, removeAt)
-				btn.OnShortcut(ui.Alt, earlierKey, func() { moveBy(-1) })
-				btn.OnShortcut(ui.Alt, laterKey, func() { moveBy(1) })
+				btn.OnShortcut(ui.Alt, earlierKey, func() { stepOrder(-1) })
+				btn.OnShortcut(ui.Alt, laterKey, func() { stepOrder(1) })
 
 				menuOpen := ui.Local(btn, "swatch-ctx", func() bool { return false })
 				cm := ui.ContextMenuBase(c, btn, menuOpen)
 				cm.Popup(func(panel ui.Element) {
 					surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).
 						Column().MinWidth(164).Padding(4).Gap(2).Radius(8).Border(1, t.Border)
-					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), icons.ChevronLeft(), idx == 0, false, func() {
+					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveLeft", nil), earlierIcon, idx == 0, false, func() {
 						*menuOpen = false
-						moveBy(-1)
+						stepOrder(-1)
 					})
-					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveRight", nil), icons.ChevronRight(), idx >= len(o.Swatches)-1, false, func() {
+					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchMoveRight", nil), laterIcon, idx >= len(o.Swatches)-1, false, func() {
 						*menuOpen = false
-						moveBy(1)
+						stepOrder(1)
 					})
 					ui.Box(c).FillWidth().Height(1).Margin(2, 4).Background(t.Border.Alpha(0.6)).AccessHidden(true)
 					swatchMenuItem(c, cm.Item(), i18n.Text(c, "colorPickerSwatchRemove", nil), icons.Trash(), false, true, func() {
@@ -190,17 +192,17 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 			focusVis := btn.FocusVisible()
 			dark := t.Dark
 			btn.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintColorWell(p, r, 6, swColor, dark)
+				paintColorWell(p, r, 7, swColor, dark)
 				if selected {
 					ring := ui.RGB(255, 255, 255)
 					if colorcore.RelativeLuminance(toCoreRGBA(swColor)) > 0.45 && swColor.A > 140 {
 						ring = ui.RGB(24, 24, 22)
 					}
-					inset := ui.Rect{X: r.X + 3, Y: r.Y + 3, W: r.W - 6, H: r.H - 6}
-					p.Stroke(inset, ring, 3.5, 1.75)
+					inset := ui.Rect{X: r.X + 3.5, Y: r.Y + 3.5, W: r.W - 7, H: r.H - 7}
+					p.Stroke(inset, ring, 4, 1.75)
 				}
 				if focusVis {
-					p.FocusRing(r, [4]float32{6, 6, 6, 6})
+					p.FocusRing(r, [4]float32{7, 7, 7, 7})
 				}
 			})
 		}
@@ -212,9 +214,9 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 		if o.OnSwatchesChange != nil && len(o.Swatches) < maxSwatches {
 			c.Key("swatch-add")
 			addLabel := i18n.Text(c, "colorPickerSwatchAdd", nil)
-			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(6).
+			addBtn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(7).
 				Center().Label(addLabel).
-				Disabled(!canMutate).
+				Disabled(!canMutate).DimDisabled(o.Disabled).
 				Background(theme.Colors(t.Dark).Inset).
 				Border(1, t.Border)
 			if state.focusAddBtn {

@@ -5631,7 +5631,7 @@
   "@colorPickerDemoContractTitle": {
     "description": "Contract section heading for ColorPicker-01."
   },
-  "colorPickerDemoContract": "颜色值、保存色板顺序、背景参照和持久化均归宿主所有。灰色或全黑调节保留当前工作色相，切换 Hex／RGB／HSL／OKLCH 格式不会令二维指示器跳变；超出 sRGB 色域的 OKLCH 输入按感知色度收敛并提示。透明色按宿主不透明背景真实合成后再计算 WCAG 2.1 对比度，背景未知时显示 —。Escape 在输入框含未提交草稿时先恢复当前色值，再次按下关闭面板并将焦点还给色块触发器。MyGo v0.8.3 暂未提供跨平台屏幕取色接口，控件不展示伪装吸管按钮。",
+  "colorPickerDemoContract": "颜色值、保存色板顺序、背景参照和持久化均归宿主所有。灰色或全黑调节保留当前工作色相，切换 Hex／RGB／HSL／OKLCH 格式不会令二维指示器跳变；超出 sRGB 色域的 OKLCH 输入按 CSS Color 4 感知色域映射至 sRGB 并提示。透明色按宿主不透明背景真实合成后再计算 WCAG 2.1 对比度，背景未知时提示“未知背景”。Escape 在输入框含未提交草稿时先恢复当前色值，再次按下关闭面板并将焦点还给色块触发器。MyGo v0.8.3 暂未提供跨平台屏幕取色接口，控件不展示伪装吸管按钮。",
   "@colorPickerDemoContract": {
     "description": "Ownership, color conversion, contrast, keyboard, and eyedropper boundary summary."
   }

@@ -67,18 +67,18 @@ func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o C
 	t := c.Theme()
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
+	satPct := math.Round(state.hsv.S * 100)
+	valPct := math.Round(state.hsv.V * 100)
 
 	c.Key("sv-spectrum")
 	sq := ui.Box(c).FillWidth().MinWidth(0).Height(152).Radius(8).
 		Role(ui.RoleSlider).
 		Label(i18n.Text(c, "colorPickerSVLabel", nil)).
-		Value(fmt.Sprintf("%d%%, %d%%", int(math.Round(state.hsv.S*100)), int(math.Round(state.hsv.V*100)))).
-		Disabled(o.Disabled).ReadOnly(o.ReadOnly).FocusRing(false)
-	if !o.Disabled {
-		sq.Focusable()
-	}
+		Range(0, 100, satPct).Step(1).
+		Value(fmt.Sprintf("%d%%, %d%%", int(satPct), int(valPct))).
+		Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled).FocusRing(false)
 	if editable {
-		sq.Cursor(ui.CursorCrosshair)
+		sq.Focusable().Cursor(ui.CursorCrosshair)
 	}
 
 	_, _, _ = sq.Dragged()
@@ -132,13 +132,14 @@ func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o C
 		sq.OnShortcut(0, ui.KeyEnd, func() {
 			next := state.hsv
 			next.S = 1
+			next.V = 1
 			state.applyHSV(next, color, o.OnChange)
 		})
 	}
 
 	activeScale := float32(1)
 	if dragging {
-		activeScale = 1.14
+		activeScale = 1.12
 	}
 	if !reduced {
 		activeScale = sq.AnimateTo("sv-loupe-scale", activeScale, ui.Animation{Duration: 110 * time.Millisecond})
@@ -179,11 +180,11 @@ func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o C
 
 		cx := r.X + satFrac*r.W
 		cy := r.Y + valFrac*r.H
-		rad := 7.5 * activeScale
+		rad := 9.5 * activeScale
 		thumb := ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
-		p.Shadow(thumb, rad, 0, 1.5, 4, 0, ui.RGBA(0, 0, 0, 0.34))
+		p.Shadow(thumb, rad, 0, 1.5, 4.5, 0, ui.RGBA(0, 0, 0, 0.34))
 		p.Fill(thumb, ui.RGB(255, 255, 255), rad)
-		inner := rad - 2.25
+		inner := rad - 2.5
 		if inner > 1 {
 			p.Fill(ui.Rect{X: cx - inner, Y: cy - inner, W: inner * 2, H: inner * 2}, opaqueSample, inner)
 		}
@@ -196,21 +197,17 @@ func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o C
 }
 
 func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool) ui.Element {
-	const thumbRadius float32 = 8
+	const thumbRadius float32 = 9.5
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
 
-	target := &state.hsv.H
-	if !editable {
-		target = &state.roHue
-	}
 	c.Key("hue-slider")
-	s := ui.SliderBase(c, target, 0, 360).
-		FillWidth().MinWidth(0).Height(20).PaddingX(thumbRadius).
+	s := ui.SliderBase(c, &state.hsv.H, 0, 360).
+		FillWidth().MinWidth(0).Height(24).PaddingX(thumbRadius).
 		Step(1).FocusRing(false).
 		Label(i18n.Text(c, "colorPickerHueLabel", nil)).
 		Value(fmt.Sprintf("%d°", int(math.Round(state.hsv.H)))).
-		Disabled(o.Disabled).ReadOnly(o.ReadOnly)
+		Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled)
 
 	if editable {
 		s.OnChange(func() {
@@ -287,21 +284,17 @@ func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorP
 }
 
 func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool) ui.Element {
-	const thumbRadius float32 = 8
+	const thumbRadius float32 = 9.5
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
 
-	target := &state.alphaPct
-	if !editable {
-		target = &state.roAlpha
-	}
 	c.Key("opacity-slider")
-	s := ui.SliderBase(c, target, 0, 100).
-		FillWidth().MinWidth(0).Height(20).PaddingX(thumbRadius).
+	s := ui.SliderBase(c, &state.alphaPct, 0, 100).
+		FillWidth().MinWidth(0).Height(24).PaddingX(thumbRadius).
 		Step(1).FocusRing(false).
 		Label(i18n.Text(c, "colorPickerOpacityLabel", nil)).
 		Value(fmt.Sprintf("%d%%", int(math.Round(state.hsv.A*100)))).
-		Disabled(o.Disabled).ReadOnly(o.ReadOnly)
+		Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled)
 
 	if editable {
 		s.OnChange(func() {
@@ -386,9 +379,9 @@ func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 
 func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill ui.Color, checker, dark, focusVis bool) {
 	thumb := ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}
-	p.Shadow(thumb, rad, 0, 1.5, 3.5, 0, ui.RGBA(0, 0, 0, 0.30))
+	p.Shadow(thumb, rad, 0, 1.5, 4, 0, ui.RGBA(0, 0, 0, 0.30))
 	p.Fill(thumb, ui.RGB(255, 255, 255), rad)
-	inner := rad - 2.25
+	inner := rad - 2.5
 	if inner > 1 {
 		ir := ui.Rect{X: cx - inner, Y: cy - inner, W: inner * 2, H: inner * 2}
 		if checker && fill.A < 255 {

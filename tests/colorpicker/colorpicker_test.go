@@ -380,12 +380,48 @@ func TestRTLMirroringAndDisabledReadOnlyProtection(t *testing.T) {
 		t.Fatalf("RTL top-right click should be ~white (S=0, V=1), got %+v", color)
 	}
 
-	// ReadOnly blocks SV, slider, text edit, and swatch add/remove/select mutations while keeping panel readable.
+	// ReadOnly sets non-text controls Disabled (without 50% dimming), keeps TextInput ReadOnly,
+	// allows format cycling, and blocks all color/swatch mutations.
 	locked := color
 	readOnly = true
 	tt.Frame()
+
+	for _, sliderName := range []string{"Saturation and brightness", "Hue", "Opacity"} {
+		node, ok := tt.AccessByRole(ui.RoleSlider, sliderName)
+		if !ok || !node.Disabled || node.Focusable {
+			t.Fatalf("ReadOnly slider %q must be Disabled and non-focusable: ok=%v node=%+v", sliderName, ok, node)
+		}
+	}
+	for _, btnName := range []string{"Select swatch #112233", "Save current color"} {
+		node, ok := tt.AccessByRole(ui.RoleButton, btnName)
+		if !ok || !node.Disabled || node.Focusable {
+			t.Fatalf("ReadOnly button %q must be Disabled and non-focusable: ok=%v node=%+v", btnName, ok, node)
+		}
+	}
+	editorNode, ok := tt.AccessByRole(ui.RoleTextField, "Color value")
+	if !ok || !editorNode.ReadOnly || editorNode.Disabled {
+		t.Fatalf("ReadOnly text field must be ReadOnly=true Disabled=false: ok=%v node=%+v", ok, editorNode)
+	}
+	fmtBtnNode, ok := tt.AccessByRole(ui.RoleButton, "Color format")
+	if !ok || fmtBtnNode.Disabled {
+		t.Fatalf("ReadOnly format button should stay enabled for inspection: ok=%v node=%+v", ok, fmtBtnNode)
+	}
+	if err := tt.Click("Color format"); err != nil {
+		t.Fatal(err)
+	}
+	if state.Format != colorpicker.FormatRGB {
+		t.Fatalf("expected format cycle in ReadOnly mode, got %v", state.Format)
+	}
+
+	hueNode, _ := tt.AccessByRole(ui.RoleSlider, "Hue")
+	alphaNode, _ := tt.AccessByRole(ui.RoleSlider, "Opacity")
 	tt.ClickAt(sv.Bounds.X+2, sv.Bounds.Y+sv.Bounds.H-2)
+	tt.ClickAt(hueNode.Bounds.X+hueNode.Bounds.W*0.3, hueNode.Bounds.Y+hueNode.Bounds.H*0.5)
+	tt.ClickAt(alphaNode.Bounds.X+alphaNode.Bounds.W*0.3, alphaNode.Bounds.Y+alphaNode.Bounds.H*0.5)
+	_ = tt.Click("Color value")
+	tt.Type("#00ff00")
 	_ = tt.Click("Select swatch #112233")
+	_ = tt.Click("Save current color")
 	tt.Key(0, ui.KeyDelete)
 	if color != locked || len(swatches) != 2 {
 		t.Fatalf("ReadOnly allowed mutation: color=%+v swatches=%+v", color, swatches)
@@ -400,5 +436,281 @@ func TestRTLMirroringAndDisabledReadOnlyProtection(t *testing.T) {
 	_ = tt.Click("Tint")
 	if state.Open {
 		t.Fatal("Disabled picker opened on click")
+	}
+}
+
+func TestNarrowUpwardShortViewportFlushGeometryAndSystemReduceMotion(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		w, h       int
+		topSpacerH float32
+	}{
+		{name: "narrow-390x844-upward", w: 390, h: 844, topSpacerH: 536},
+		{name: "short-420x260-scrollable", w: 420, h: 260, topSpacerH: 16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state colorpicker.ColorPickerState
+			color := ui.Hex("#2f6bff")
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).FillWidth().Padding(16).Children(func() {
+					ui.Box(c).Size(10, tc.topSpacerH)
+					c.Key("accent")
+					colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+						Label: "Accent",
+					})
+				})
+			}, tc.w, tc.h)
+			tt.SetLocale("en")
+			// System-level ReduceMotion preference without Options.ReduceMotion.
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+
+			well, ok := tt.AccessByRole(ui.RoleColorWell, "Accent")
+			if !ok {
+				t.Fatal("RoleColorWell trigger missing")
+			}
+			if err := tt.Click("Accent"); err != nil {
+				t.Fatal(err)
+			}
+			// System-level ReduceMotion must open with zero pending animation frames.
+			if tt.FramePending() {
+				t.Fatal("system-level ReduceMotion still left animation frames pending on open")
+			}
+
+			hdr, ok := tt.AccessByRole(ui.RoleButton, "Collapse color picker")
+			if !ok {
+				t.Fatal("expanded collapse header missing")
+			}
+			dx := math.Abs(float64(hdr.Bounds.X - well.Bounds.X))
+			dy := math.Abs(float64(hdr.Bounds.Y - well.Bounds.Y))
+			if dx > 2 || dy > 2 {
+				t.Fatalf("%s: header bounds %+v did not stay flush over trigger %+v (dx=%.2f dy=%.2f)",
+					tc.name, hdr.Bounds, well.Bounds, dx, dy)
+			}
+		})
+	}
+}
+
+func TestSVAccessRangeStepAndFullKeyboardContract(t *testing.T) {
+	var state colorpicker.ColorPickerState
+	state.Open = true
+	color := ui.Hex("#4d80cc")
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).FillWidth().Padding(16).Children(func() {
+			c.Key("accent")
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+				Label:        "Accent",
+				ReduceMotion: true,
+			})
+		})
+	}, 420, 560)
+	tt.SetLocale("en")
+
+	sv, ok := tt.AccessByRole(ui.RoleSlider, "Saturation and brightness")
+	if !ok {
+		t.Fatal("SV slider missing")
+	}
+	if sv.Min != 0 || sv.Max != 100 || sv.Step != 1 || sv.Now < 60 || sv.Now > 65 {
+		t.Fatalf("unexpected SV Access range/step: min=%.1f max=%.1f step=%.1f now=%.1f value=%q",
+			sv.Min, sv.Max, sv.Step, sv.Now, sv.Value)
+	}
+
+	// Focus SV canvas (click center -> S=50%, V=50%) and verify 1%, 10%, Home, and End.
+	tt.ClickAt(sv.Bounds.X+sv.Bounds.W*0.5, sv.Bounds.Y+sv.Bounds.H*0.5)
+	h0 := state.Hue()
+	sv, _ = tt.AccessByRole(ui.RoleSlider, "Saturation and brightness")
+	if sv.Now != 50 || sv.Value != "50%, 50%" {
+		t.Fatalf("center click SV Access = (now=%.1f, val=%q), want (50, 50%%, 50%%)", sv.Now, sv.Value)
+	}
+
+	tt.Key(0, ui.KeyRight)
+	if sv, _ = tt.AccessByRole(ui.RoleSlider, "Saturation and brightness"); sv.Now != 51 || sv.Value != "51%, 50%" {
+		t.Fatalf("KeyRight SV Access = (now=%.1f, val=%q), want (51, 51%%, 50%%)", sv.Now, sv.Value)
+	}
+	tt.Key(0, ui.KeyLeft)
+	if sv, _ = tt.AccessByRole(ui.RoleSlider, "Saturation and brightness"); sv.Now != 50 || sv.Value != "50%, 50%" {
+		t.Fatalf("KeyLeft SV Access = (now=%.1f, val=%q), want (50, 50%%, 50%%)", sv.Now, sv.Value)
+	}
+	tt.Key(0, ui.KeyUp)
+	if sv, _ = tt.AccessByRole(ui.RoleSlider, "Saturation and brightness"); sv.Now != 50 || sv.Value != "50%, 51%" {
+		t.Fatalf("KeyUp SV Access = (now=%.1f, val=%q), want (50, 50%%, 51%%)", sv.Now, sv.Value)
+	}
+	tt.Key(0, ui.KeyDown)
+	if sv, _ = tt.AccessByRole(ui.RoleSlider, "Saturation and brightness"); sv.Now != 50 || sv.Value != "50%, 50%" {
+		t.Fatalf("KeyDown SV Access = (now=%.1f, val=%q), want (50, 50%%, 50%%)", sv.Now, sv.Value)
+	}
+
+	tt.Key(ui.Shift, ui.KeyRight)
+	tt.Key(ui.Shift, ui.KeyUp)
+	if sv, _ = tt.AccessByRole(ui.RoleSlider, "Saturation and brightness"); sv.Now != 60 || sv.Value != "60%, 60%" {
+		t.Fatalf("Shift arrows SV Access = (now=%.1f, val=%q), want (60, 60%%, 60%%)", sv.Now, sv.Value)
+	}
+	tt.Key(ui.Shift, ui.KeyLeft)
+	tt.Key(ui.Shift, ui.KeyDown)
+
+	tt.Key(0, ui.KeyHome)
+	if sv, _ = tt.AccessByRole(ui.RoleSlider, "Saturation and brightness"); sv.Now != 0 || sv.Value != "0%, 50%" || math.Abs(state.Hue()-h0) > 1e-4 {
+		t.Fatalf("KeyHome SV Access = (now=%.1f, val=%q, hue=%.2f), want (0, 0%%, 50%%, %.2f)", sv.Now, sv.Value, state.Hue(), h0)
+	}
+
+	tt.Key(0, ui.KeyEnd)
+	if sv, _ = tt.AccessByRole(ui.RoleSlider, "Saturation and brightness"); sv.Now != 100 || sv.Value != "100%, 100%" || math.Abs(state.Hue()-h0) > 1e-4 {
+		t.Fatalf("KeyEnd SV Access = (now=%.1f, val=%q, hue=%.2f), want (100, 100%%, 100%%, %.2f)", sv.Now, sv.Value, state.Hue(), h0)
+	}
+}
+
+func TestBlurNormalizationSameColorResetAchromaticHueAndPublicHelpers(t *testing.T) {
+	// Direct public ParseColor / FormatColor / Contrast checks (including 256-alpha round-trip & wide-gamut projection).
+	if c, clamped, err := colorpicker.ParseColor("Transparent"); err != nil || clamped || c != (ui.Color{}) {
+		t.Fatalf("ParseColor(Transparent) = (%+v, %v, %v)", c, clamped, err)
+	}
+	if c, clamped, err := colorpicker.ParseColor("oklch(75% 1e300 145)"); err != nil || !clamped || c != (ui.Color{R: 0, G: 214, B: 0, A: 255}) {
+		t.Fatalf("ParseColor(oklch extreme chroma) = (%+v, %v, %v)", c, clamped, err)
+	}
+	for a := range 256 {
+		orig := ui.Color{R: 47, G: 107, B: 255, A: uint8(a)}
+		for _, f := range []colorpicker.Format{
+			colorpicker.FormatHex,
+			colorpicker.FormatRGB,
+			colorpicker.FormatHSL,
+			colorpicker.FormatOKLCH,
+		} {
+			text := colorpicker.FormatColor(orig, f)
+			got, _, err := colorpicker.ParseColor(text)
+			if err != nil || got.A != orig.A {
+				t.Fatalf("public FormatColor/ParseColor alpha=%d format=%v text=%q -> got=%+v err=%v", a, f, text, got, err)
+			}
+		}
+	}
+	wide := ui.Oklch(0.75, 0.35, 145)
+	srgb := wide.SRGB()
+	white := ui.Hex("#ffffff")
+	if colorpicker.FormatColor(wide, colorpicker.FormatHex) != colorpicker.FormatColor(srgb, colorpicker.FormatHex) {
+		t.Fatalf("wide color FormatColor did not project via SRGB(): %s vs %s",
+			colorpicker.FormatColor(wide, colorpicker.FormatHex), colorpicker.FormatColor(srgb, colorpicker.FormatHex))
+	}
+	if colorpicker.Contrast(wide, white) != colorpicker.Contrast(srgb, white) {
+		t.Fatal("wide color Contrast did not project via SRGB()")
+	}
+
+	var state colorpicker.ColorPickerState
+	state.Open = true
+	color := ui.Hex("#2f6bff")
+	changeCount := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).FillWidth().Padding(16).Children(func() {
+			c.Key("accent")
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+				Label:        "Accent",
+				ReduceMotion: true,
+				OnChange:     func(ui.Color) { changeCount++ },
+			})
+		})
+	}, 440, 560)
+	tt.SetLocale("en")
+
+	// Type shorthand #f80 -> keeps "#f80" while focused, normalizes to "#FF8800" on Tab blur without extra OnChange.
+	if err := tt.Click("Color value"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("#f80")
+	if state.Draft() != "#f80" || color != ui.Hex("#ff8800") || changeCount != 1 {
+		t.Fatalf("typed #f80: draft=%q color=%+v changeCount=%d", state.Draft(), color, changeCount)
+	}
+	tt.Key(0, ui.KeyTab) // blur editor
+	tt.Frame()
+	if state.Draft() != "#FF8800" || changeCount != 1 {
+		t.Fatalf("blur normalization failed: draft=%q changeCount=%d", state.Draft(), changeCount)
+	}
+
+	// Same-color host restore via ResetDraft cancels an active invalid draft even when *color is unchanged.
+	if err := tt.Click("Color value"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("bad-draft")
+	if !state.Invalid() {
+		t.Fatal("expected bad-draft to mark state invalid")
+	}
+	state.ResetDraft(color)
+	tt.Frame()
+	if state.Invalid() || state.Draft() != "#FF8800" || changeCount != 1 {
+		t.Fatalf("ResetDraft with same color failed: invalid=%v draft=%q changeCount=%d", state.Invalid(), state.Draft(), changeCount)
+	}
+
+	// Gray/black HSL and OKLCH lightness edits must preserve retained working hue (~223°).
+	color = ui.Hex("#2f6bff")
+	tt.Frame()
+	blueHue := state.Hue()
+	sv, _ := tt.AccessByRole(ui.RoleSlider, "Saturation and brightness")
+	tt.ClickAt(sv.Bounds.X, sv.Bounds.Y+sv.Bounds.H*0.5) // gray (S=0, V=0.5)
+	state.Format = colorpicker.FormatHSL
+	tt.Frame()
+	if err := tt.Click("Color value"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("hsl(0 0% 70%)")
+	if math.Abs(state.Hue()-blueHue) > 0.5 {
+		t.Fatalf("editing achromatic HSL lightness lost retained hue: got %.2f, want %.2f", state.Hue(), blueHue)
+	}
+
+	tt.ClickAt(sv.Bounds.X+sv.Bounds.W*0.6, sv.Bounds.Y+sv.Bounds.H) // pure black with S=0.6
+	state.Format = colorpicker.FormatOKLCH
+	tt.Frame()
+	if err := tt.Click("Color value"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("oklch(40% 0 0)")
+	if math.Abs(state.Hue()-blueHue) > 0.5 {
+		t.Fatalf("editing achromatic OKLCH lightness lost retained hue: got %.2f, want %.2f", state.Hue(), blueHue)
+	}
+}
+
+func TestPointerDragReorderWithDuplicateSwatches(t *testing.T) {
+	var state colorpicker.ColorPickerState
+	state.Open = true
+	dup := ui.Hex("#2f6bff")
+	mid := ui.Hex("#d97757")
+	end := ui.Hex("#367653")
+	color := dup
+	swatches := []ui.Color{dup, mid, dup, end}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).FillWidth().Padding(16).Children(func() {
+			c.Key("picker")
+			colorpicker.ColorPicker(c, &state, &color, colorpicker.ColorPickerOptions{
+				Label:            "Accent",
+				Swatches:         swatches,
+				ReduceMotion:     true,
+				OnSwatchesChange: func(next []ui.Color) { swatches = next },
+			})
+		})
+	}, 420, 560)
+	tt.SetLocale("en")
+
+	first, ok := tt.AccessByRole(ui.RoleButton, "Select swatch #2F6BFF")
+	if !ok {
+		t.Fatal("first duplicate swatch not found")
+	}
+	// Drag first swatch (#2F6BFF at idx 0)向右 across two slots (34px stride -> +68px -> idx 2).
+	startX := first.Bounds.X + first.Bounds.W*0.5
+	startY := first.Bounds.Y + first.Bounds.H*0.5
+	tt.Press(startX, startY)
+	tt.Move(startX+36, startY)
+	tt.Move(startX+72, startY)
+	tt.Release(startX+72, startY)
+
+	want := []ui.Color{mid, dup, dup, end}
+	if !slices.Equal(swatches, want) {
+		t.Fatalf("pointer drag with duplicate swatches got %+v, want %+v", swatches, want)
 	}
 }

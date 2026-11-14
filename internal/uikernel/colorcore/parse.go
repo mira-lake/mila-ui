@@ -58,6 +58,7 @@ var ErrInvalidColor = errors.New("colorcore: invalid CSS color")
 type ParsedColor struct {
 	RGBA        RGBA8
 	HSV         HSVA
+	ExplicitHue float64
 	Format      Format
 	HasHue      bool
 	Clamped     bool
@@ -82,8 +83,7 @@ func formatAlphaSuffix(a uint8) string {
 	if a == 255 {
 		return ""
 	}
-	pct := int(math.Round(float64(a) / 255 * 100))
-	return fmt.Sprintf(" / %d%%", pct)
+	return fmt.Sprintf(" / %s%%", formatTrimmedFloat(float64(a)/255*100, 1))
 }
 
 // FormatRGBA8 formats c in the requested representation. For achromatic colors,
@@ -117,11 +117,19 @@ func FormatRGBA8(c RGBA8, format Format) string {
 }
 
 // Parse parses supported Hex (#RGB, #RGBA, #RRGGBB, #RRGGBBAA, with or without
-// leading #), rgb()/rgba(), hsl()/hsla(), and oklch() strings.
+// leading #), transparent, rgb()/rgba(), hsl()/hsla(), and oklch() strings.
 func Parse(input string) (ParsedColor, error) {
 	s := strings.TrimSpace(input)
 	if s == "" {
 		return ParsedColor{}, ErrInvalidColor
+	}
+	if strings.EqualFold(s, "transparent") {
+		return ParsedColor{
+			RGBA:   RGBA8{R: 0, G: 0, B: 0, A: 0},
+			HSV:    HSVA{H: 0, S: 0, V: 0, A: 0},
+			Format: FormatRGB,
+			HasHue: false,
+		}, nil
 	}
 	if strings.HasPrefix(s, "#") {
 		return parseHexString(s[1:])
@@ -434,11 +442,12 @@ func parseHSLFunc(body string) (ParsedColor, error) {
 	hsv := HSLAToHSVA(hsla)
 	rgba := hsv.ToRGBA8()
 	return ParsedColor{
-		RGBA:    rgba,
-		HSV:     hsv,
-		Format:  FormatHSL,
-		HasHue:  hasHue,
-		Clamped: clamped,
+		RGBA:        rgba,
+		HSV:         hsv,
+		ExplicitHue: hue,
+		Format:      FormatHSL,
+		HasHue:      hasHue,
+		Clamped:     clamped,
 	}, nil
 }
 
@@ -502,6 +511,7 @@ func parseOKLCHFunc(body string) (ParsedColor, error) {
 	return ParsedColor{
 		RGBA:        rgba,
 		HSV:         hsv,
+		ExplicitHue: hue,
 		Format:      FormatOKLCH,
 		HasHue:      hasHue || !(rgba.R == rgba.G && rgba.G == rgba.B),
 		Clamped:     clamped || gamutMapped,

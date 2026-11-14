@@ -82,7 +82,11 @@ func TestParseAllSupportedFormats(t *testing.T) {
 		{input: "hsl(200grad 100% 50%)", want: RGBA8{0, 255, 255, 255}, tol: 1},
 		{input: "oklch(58.1% 0.229 263.9 / 80%)", want: RGBA8{47, 107, 255, 204}, tol: 2},
 		{input: "oklch(0.581 0.229 263.9deg)", want: RGBA8{47, 107, 255, 255}, tol: 2},
-		{input: "oklch(75% 0.38 145)", want: RGBA8{0, 210, 58, 255}, tol: 2, wantClamped: true},
+		{input: "oklch(75% 0.38 145)", want: RGBA8{0, 214, 0, 255}, tol: 1, wantClamped: true},
+		{input: "oklch(74% 0.34 152)", want: RGBA8{0, 208, 92, 255}, tol: 1, wantClamped: true},
+		{input: "oklch(75% 1e300 145)", want: RGBA8{0, 214, 0, 255}, tol: 1, wantClamped: true},
+		{input: "transparent", want: RGBA8{0, 0, 0, 0}},
+		{input: "  TRANSPARENT ", want: RGBA8{0, 0, 0, 0}},
 	}
 
 	for _, tc := range cases {
@@ -95,6 +99,31 @@ func TestParseAllSupportedFormats(t *testing.T) {
 		}
 		if got.Clamped != tc.wantClamped {
 			t.Fatalf("Parse(%q) Clamped = %v, want %v", tc.input, got.Clamped, tc.wantClamped)
+		}
+	}
+}
+
+func TestAll256AlphaValuesRoundTripLosslessly(t *testing.T) {
+	formats := []Format{FormatHex, FormatRGB, FormatHSL, FormatOKLCH}
+	for a := range 256 {
+		src := RGBA8{R: 47, G: 107, B: 255, A: uint8(a)}
+		for _, f := range formats {
+			text := FormatRGBA8(src, f)
+			parsed, err := Parse(text)
+			if err != nil {
+				t.Fatalf("alpha=%d format=%s text=%q parse error: %v", a, f, text, err)
+			}
+			if parsed.RGBA.A != uint8(a) {
+				t.Fatalf("alpha=%d format=%s text=%q round-trip A=%d, want %d", a, f, text, parsed.RGBA.A, a)
+			}
+			if f == FormatHex || f == FormatRGB {
+				if parsed.RGBA != src {
+					t.Fatalf("alpha=%d format=%s text=%q round-trip RGBA=%+v, want %+v", a, f, text, parsed.RGBA, src)
+				}
+			}
+			if parsed.Clamped {
+				t.Fatalf("alpha=%d format=%s text=%q unexpectedly flagged Clamped=true", a, f, text)
+			}
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -67,15 +68,28 @@ func TestColorPickerRoutesAndIndependentGalleryOwners(t *testing.T) {
 		t.Fatalf("missing or unexpected ColorPicker-01 identity: ok=%v entry=%+v", ok, entry)
 	}
 	for _, route := range []string{"#components/ColorPicker-01", "#components/color-picker", "#components/450", "#components/module/color-picker"} {
-		for _, width := range []int{390, 1280} {
+		for _, vp := range [][2]int{{390, 844}, {1280, 900}} {
+			width, height := vp[0], vp[1]
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
-			tt := ui.NewTester(s.View, width, 900)
+			tt := ui.NewTester(s.View, width, height)
 			tt.SetLocale("zh-Hans")
 
+			well, ok := tt.AccessByRole(ui.RoleColorWell, "强调色")
+			if !ok {
+				t.Fatalf("route %s %dx%d: RoleColorWell missing", route, width, height)
+			}
 			mustClick(t, tt, "强调色")
-			tt.Frame()
+			tt.Advance(time.Second)
+			hdr, ok := tt.AccessByRole(ui.RoleButton, "收起颜色选择器")
+			if !ok {
+				t.Fatalf("route %s %dx%d: collapse header missing", route, width, height)
+			}
+			if dx, dy := hdr.Bounds.X-well.Bounds.X, hdr.Bounds.Y-well.Bounds.Y; dx < -2 || dx > 2 || dy < -2 || dy > 2 {
+				t.Fatalf("route %s %dx%d: header %+v not flush over trigger %+v (dx=%.2f dy=%.2f)",
+					route, width, height, hdr.Bounds, well.Bounds, dx, dy)
+			}
 			shot(t, tt, fmt.Sprintf("colorpicker-route-%d-module-%t", width, strings.Contains(route, "module")))
 
 			owner := &s.ColorPickers.Form

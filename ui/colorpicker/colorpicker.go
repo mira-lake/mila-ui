@@ -102,14 +102,31 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 	})
 
 	popup := ui.PopoverBase(c, trigger, &state.Open, func(panel ui.Element) {
+		const edgeMargin float32 = 12
+		const idealPanelH float32 = 416
 		w, h := c.Size()
-		pw := min(float32(284), max(float32(216), w-24))
-		maxH := max(float32(120), h-24)
+		pw := min(float32(292), max(float32(216), w-2*edgeMargin))
+
+		tb := trigger.Bounds()
+		downRoom := (h - edgeMargin) - tb.Y
+		upRoom := (tb.Y + tb.H) - edgeMargin
+		openUp := tb.H > 0 && downRoom < idealPanelH && upRoom > downRoom
+
+		anchor := ui.AnchorTopStart
+		maxH := max(float32(88), h-2*edgeMargin)
+		if tb.H > 0 {
+			if openUp {
+				anchor = ui.AnchorBottomStart
+				maxH = max(float32(88), upRoom)
+			} else {
+				maxH = max(float32(88), downRoom)
+			}
+		}
 
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).
 			Column().Width(pw).MaxHeight(maxH).MinWidth(0).
-			AttachTo(trigger, ui.AnchorTopStart, ui.AnchorTopStart).
-			AttachEdgeMargin(12).AttachedOrigin().
+			AttachTo(trigger, anchor, anchor).
+			AttachEdgeMargin(edgeMargin).AttachedOrigin().
 			Radius(theme.RadiusPanel).Border(1, t.Border).
 			Label(label)
 		if t.Dark {
@@ -135,9 +152,9 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 			state.ResetDraft(*color)
 		}
 
-		c.Key("panel-scroll")
-		ui.Scroll(c).FillWidth().MaxHeight(maxH - 2).MinHeight(0).Children(func() {
-			// Header mirrors trigger swatch/title geometry pixel-for-pixel at (5, 5) inside the 1-DIP border.
+		buildHeader := func() {
+			// Header mirrors trigger swatch/title geometry pixel-for-pixel at
+			// (5, 5) inside the 1-DIP border at whichever edge sits over trigger.
 			c.Key("header")
 			collapseLabel := i18n.Text(c, "colorPickerClose", nil)
 			hdr := ui.ButtonBase(c).
@@ -154,6 +171,10 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 				state.Open = false
 				trigger.Focus()
 			})
+			chevron := icons.ChevronUp()
+			if openUp {
+				chevron = icons.ChevronDown()
+			}
 			hdr.Children(func() {
 				c.Key("hdr-well")
 				ui.Box(c).Size(32, 32).Shrink(0).Radius(8).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -164,30 +185,54 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 					ui.Text(c, label).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(t.Text).SingleLine().MinWidth(0)
 					ui.Text(c, FormatColor(*color, FormatHex)).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 				})
-				ui.Icon(c, icons.ChevronUp()).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
+				ui.Icon(c, chevron).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
 			})
+		}
 
-			c.Key("body")
-			ui.Column(c).FillWidth().MinWidth(0).Padding(4, 10, 10, 10).Gap(10).Children(func() {
-				spectrumCanvas(c, state, color, o, reduced)
+		buildScrollableBody := func() {
+			scrollMaxH := max(float32(44), maxH-44)
+			padTop, padBottom := float32(4), float32(10)
+			if openUp {
+				padTop, padBottom = 10, 4
+			}
+			c.Key("panel-scroll")
+			ui.Scroll(c).FillWidth().MaxHeight(scrollMaxH).MinHeight(0).Children(func() {
+				c.Key("body")
+				ui.Column(c).FillWidth().MinWidth(0).Padding(padTop, 10, padBottom, 10).Gap(10).Children(func() {
+					spectrumCanvas(c, state, color, o, reduced)
 
-				c.Key("sliders")
-				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-					hueSlider(c, state, color, o, reduced)
-					opacitySlider(c, state, color, o, reduced)
+					c.Key("sliders")
+					ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+						hueSlider(c, state, color, o, reduced)
+						opacitySlider(c, state, color, o, reduced)
+					})
+
+					formatAndInputSection(c, state, color, o, reduced)
+					contrastSection(c, *color, o)
+					swatchesStrip(c, state, color, o, reduced)
 				})
-
-				formatAndInputSection(c, state, color, o, reduced)
-				contrastSection(c, *color, o)
-				swatchesStrip(c, state, color, o, reduced)
 			})
-		})
+		}
+
+		if openUp {
+			buildScrollableBody()
+			buildHeader()
+		} else {
+			buildHeader()
+			buildScrollableBody()
+		}
 	})
 
 	if popup.Dismissed() && !popup.PressedOutside() && !o.Disabled {
 		trigger.Focus()
 	}
 	if state.Open != state.wasOpen {
+		if !state.Open {
+			state.editorFocused = false
+			if !o.Disabled && !o.ReadOnly && !state.invalid && state.manualDraft {
+				state.normalizeValidDraft(*color)
+			}
+		}
 		state.wasOpen = state.Open
 		if o.OnOpenChange != nil {
 			o.OnOpenChange(state.Open)
@@ -210,7 +255,7 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 			c.Key("format-btn")
 			fmtName := state.Format.String()
 			fmtBtn := ui.ButtonBase(c).
-				Row().Width(72).Height(32).Shrink(0).Padding(0, 8).Gap(4).
+				Row().MinWidth(68).Height(32).Shrink(0).Padding(0, 8).Gap(4).
 				AlignItems(ui.Center).Justify(ui.SpaceBetween).
 				Radius(t.Radius).Background(pal.Inset).Border(1, t.Border).
 				Label(i18n.Text(c, "colorPickerFormatLabel", nil)).
@@ -250,15 +295,29 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 				frame.Background(ui.Transparent)
 			}
 
+			inputFontSize := float32(12)
+			if state.Format == FormatOKLCH {
+				inputFontSize = 11.5
+			}
 			canonical := formatWorkingColor(state.hsv, toCoreRGBA(*color), state.Format)
 			frame.Children(func() {
 				c.Key("draft-editor")
 				editor = ui.TextInputBase(c, &state.draft).
-					Grow(1).MinWidth(0).Height(30).Padding(0, 8).
-					FontSize(12).FontFeatures("tnum").
+					Grow(1).MinWidth(0).Height(30).Padding(0, 7).
+					FontSize(inputFontSize).FontFeatures("tnum").
 					Label(i18n.Text(c, "colorPickerInputLabel", nil)).
 					ReadOnly(o.ReadOnly).Disabled(o.Disabled).
 					Invalid(state.invalid).FocusRing(false).MaxLength(64)
+
+				focused := editor.Focused()
+				if state.editorFocused && !focused && editable && !state.invalid && state.manualDraft {
+					prevDraft := state.draft
+					state.normalizeValidDraft(*color)
+					if state.draft != prevDraft {
+						c.Invalidate()
+					}
+				}
+				state.editorFocused = focused
 
 				editor.OnTextKey(func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
@@ -282,13 +341,21 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 						}
 						state.invalid = false
 						state.gamutClamped = parsed.Clamped
-						if parsed.HasHue {
-							state.hsv = clampWorkingHSV(parsed.HSV)
+
+						prevRGBA := toCoreRGBA(*color)
+						prevAchromatic := prevRGBA.R == prevRGBA.G && prevRGBA.G == prevRGBA.B
+						nextAchromatic := parsed.RGBA.R == parsed.RGBA.G && parsed.RGBA.G == parsed.RGBA.B
+						if parsed.HasHue && !(prevAchromatic && nextAchromatic && parsed.ExplicitHue == 0) {
+							nextHSV := clampWorkingHSV(parsed.HSV)
+							if parsed.RGBA.R == 0 && parsed.RGBA.G == 0 && parsed.RGBA.B == 0 &&
+								prevRGBA.R == 0 && prevRGBA.G == 0 && prevRGBA.B == 0 && nextHSV.S == 0 {
+								nextHSV.S = state.hsv.S
+							}
+							state.hsv = nextHSV
 						} else {
 							state.hsv = colorcore.FromRGBA8WithFallback(parsed.RGBA, state.hsv.H, state.hsv.S)
 						}
 						state.alphaPct = state.hsv.A * 100
-						state.roHue, state.roAlpha = state.hsv.H, state.alphaPct
 						next := fromCoreRGBA(parsed.RGBA)
 						changed := *color != next
 						*color = next
@@ -299,7 +366,7 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 					})
 					editor.OnSubmit(func() {
 						if !state.invalid {
-							state.ResetDraft(*color)
+							state.normalizeValidDraft(*color)
 						}
 					})
 				}

@@ -81,11 +81,13 @@ type ContrastReading struct {
 	Composited ui.Color
 }
 
-// Contrast evaluates WCAG 2.1 contrast of foreground composited over background.
-// Non-opaque backgrounds (A < 255) return ContrastUnknown with zero ratio so
-// callers never fabricate accessibility grades over unknown backdrops.
+// Contrast evaluates WCAG 2.1 contrast of foreground composited over background
+// in 8-bit sRGB (via ui.Color.SRGB). Non-opaque backgrounds (A < 255) return
+// ContrastUnknown with zero ratio so callers never fabricate accessibility
+// grades over unknown backdrops.
 func Contrast(foreground, background ui.Color) ContrastReading {
-	ratio, grade, comp := colorcore.Contrast(toCoreRGBA(foreground), toCoreRGBA(background), background.A == 255)
+	bgSRGB := background.SRGB()
+	ratio, grade, comp := colorcore.Contrast(toCoreRGBA(foreground), toCoreRGBA(bgSRGB), bgSRGB.A == 255)
 	return ContrastReading{
 		Ratio:      ratio,
 		Grade:      fromCoreGrade(grade),
@@ -108,14 +110,15 @@ func fromCoreGrade(g colorcore.Grade) ContrastGrade {
 	}
 }
 
-// FormatColor formats color in the requested CSS syntax.
+// FormatColor formats the 8-bit sRGB projection of color (color.SRGB()) in the
+// requested CSS syntax.
 func FormatColor(color ui.Color, format Format) string {
 	return colorcore.FormatRGBA8(toCoreRGBA(color), format.core())
 }
 
-// ParseColor parses a CSS Hex, RGB(A), HSL(A), or OKLCH string into an 8-bit
-// sRGB ui.Color. Wide-gamut OKLCH colors are perceptually chroma-reduced at
-// constant lightness and hue into sRGB, reporting clamped=true.
+// ParseColor parses a CSS Hex, transparent, RGB(A), HSL(A), or OKLCH string
+// into an 8-bit sRGB ui.Color. Wide-gamut OKLCH colors outside sRGB are mapped
+// via CSS Color 4 perceptual gamut mapping (JND = 0.02), reporting clamped=true.
 func ParseColor(input string) (color ui.Color, clamped bool, err error) {
 	parsed, err := colorcore.Parse(input)
 	if err != nil {
@@ -132,10 +135,9 @@ type ColorPickerState struct {
 
 	seeded         bool
 	wasOpen        bool
+	editorFocused  bool
 	hsv            colorcore.HSVA
 	alphaPct       float64
-	roHue          float64
-	roAlpha        float64
 	lastColor      ui.Color
 	lastFormat     Format
 	draft          string
@@ -178,8 +180,9 @@ func (s *ColorPickerState) Hue() float64 {
 // SetDraft directly replaces the current text draft (including "" to clear)
 // without empty checks, concatenation, or confirmation prompts. Valid text
 // drafts do not mutate caller color ownership until edited interactively; to
-// commit a new color from host code, assign *color directly (which also
-// overwrites Draft), or call ResetDraft to restore canonical text.
+// commit a different 8-bit sRGB color from host code, assign *color directly
+// (which overwrites Draft on the next frame), or call ResetDraft to restore
+// canonical text when *color already holds the target sRGB value.
 func (s *ColorPickerState) SetDraft(text string) {
 	if s == nil {
 		return
@@ -197,18 +200,19 @@ func (s *ColorPickerState) SetDraft(text string) {
 	s.gamutClamped = parsed.Clamped
 }
 
-// ResetDraft overwrites the text draft with the canonical representation of
-// color in s.Format and clears any invalid or gamut-clamped feedback.
+// ResetDraft overwrites the text draft with the canonical sRGB representation
+// of color in s.Format and clears any invalid or gamut-clamped feedback, even
+// when color.SRGB() matches the previously observed *color value.
 func (s *ColorPickerState) ResetDraft(color ui.Color) {
 	if s == nil {
 		return
 	}
 	s.Format = s.Format.normalized()
-	rgba := toCoreRGBA(color)
+	srgb := color.SRGB()
+	rgba := toCoreRGBA(srgb)
 	s.hsv = colorcore.FromRGBA8WithFallback(rgba, s.hsv.H, s.hsv.S)
 	s.alphaPct = s.hsv.A * 100
-	s.roHue, s.roAlpha = s.hsv.H, s.alphaPct
-	s.lastColor = color
+	s.lastColor = srgb
 	s.lastFormat = s.Format
 	s.draft = formatWorkingColor(s.hsv, rgba, s.Format)
 	s.manualDraft = false
@@ -217,14 +221,27 @@ func (s *ColorPickerState) ResetDraft(color ui.Color) {
 	s.seeded = true
 }
 
+func (s *ColorPickerState) normalizeValidDraft(color ui.Color) {
+	if s == nil || s.invalid {
+		return
+	}
+	s.Format = s.Format.normalized()
+	srgb := color.SRGB()
+	s.lastColor = srgb
+	s.lastFormat = s.Format
+	s.draft = formatWorkingColor(s.hsv, toCoreRGBA(srgb), s.Format)
+	s.manualDraft = false
+	s.gamutClamped = false
+}
+
 func (s *ColorPickerState) sync(color ui.Color) {
 	s.Format = s.Format.normalized()
-	rgba := toCoreRGBA(color)
+	srgb := color.SRGB()
+	rgba := toCoreRGBA(srgb)
 	if !s.seeded {
 		s.hsv = colorcore.FromRGBA8(rgba)
 		s.alphaPct = s.hsv.A * 100
-		s.roHue, s.roAlpha = s.hsv.H, s.alphaPct
-		s.lastColor = color
+		s.lastColor = srgb
 		s.lastFormat = s.Format
 		if !s.manualDraft {
 			s.draft = formatWorkingColor(s.hsv, rgba, s.Format)
@@ -236,13 +253,13 @@ func (s *ColorPickerState) sync(color ui.Color) {
 		s.seeded = true
 		return
 	}
-	if color != s.lastColor {
-		// External caller color assignment directly overwrites the active draft
-		// while preserving working hue/saturation if the new color is achromatic.
+	if srgb != s.lastColor {
+		// External caller color assignment to a different 8-bit sRGB value
+		// directly overwrites the active draft while preserving working hue/sat
+		// if the new color is achromatic.
 		s.hsv = colorcore.FromRGBA8WithFallback(rgba, s.hsv.H, s.hsv.S)
 		s.alphaPct = s.hsv.A * 100
-		s.roHue, s.roAlpha = s.hsv.H, s.alphaPct
-		s.lastColor = color
+		s.lastColor = srgb
 		s.lastFormat = s.Format
 		s.draft = formatWorkingColor(s.hsv, rgba, s.Format)
 		s.manualDraft = false
@@ -250,7 +267,6 @@ func (s *ColorPickerState) sync(color ui.Color) {
 		s.gamutClamped = false
 		return
 	}
-	s.roHue, s.roAlpha = s.hsv.H, s.hsv.A*100
 	if s.Format != s.lastFormat {
 		s.lastFormat = s.Format
 		if !s.manualDraft {
@@ -264,7 +280,6 @@ func (s *ColorPickerState) sync(color ui.Color) {
 func (s *ColorPickerState) applyHSV(hsv colorcore.HSVA, color *ui.Color, onChange func(ui.Color)) {
 	s.hsv = clampWorkingHSV(hsv)
 	s.alphaPct = s.hsv.A * 100
-	s.roHue, s.roAlpha = s.hsv.H, s.alphaPct
 	rgba := s.hsv.ToRGBA8()
 	next := fromCoreRGBA(rgba)
 	changed := *color != next
@@ -299,7 +314,8 @@ func formatWorkingColor(_ colorcore.HSVA, rgba colorcore.RGBA8, f Format) string
 }
 
 func toCoreRGBA(c ui.Color) colorcore.RGBA8 {
-	return colorcore.RGBA8{R: c.R, G: c.G, B: c.B, A: c.A}
+	s := c.SRGB()
+	return colorcore.RGBA8{R: s.R, G: s.G, B: s.B, A: s.A}
 }
 
 func fromCoreRGBA(c colorcore.RGBA8) ui.Color {

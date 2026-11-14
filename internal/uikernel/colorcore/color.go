@@ -273,52 +273,100 @@ func RGBA8ToOKLCH(c RGBA8, fallbackHue float64) OKLCH {
 	}
 }
 
+const (
+	oklchMapJND       = 0.02
+	oklchMapEpsilon   = 0.0001
+	oklchMapInGamut   = 0.00001
+	oklchMapMaxChroma = 1.0
+)
+
 func inLinearSRGBGamut(r, g, b float64) bool {
-	const eps = 1e-6
-	return r >= -eps && r <= 1+eps && g >= -eps && g <= 1+eps && b >= -eps && b <= 1+eps
+	return r >= -oklchMapInGamut && r <= 1+oklchMapInGamut &&
+		g >= -oklchMapInGamut && g <= 1+oklchMapInGamut &&
+		b >= -oklchMapInGamut && b <= 1+oklchMapInGamut
 }
 
-// OKLCHToRGBA8 converts OKLCH to 8-bit sRGB. When the requested chroma lies
-// outside the sRGB gamut, chroma is reduced along constant Lightness and Hue
-// (CSS Color 4 perceptual gamut mapping) rather than clipping RGB channels,
-// and gamutMapped reports true.
+// OKLCHToRGBA8 converts OKLCH to 8-bit sRGB using the CSS Color 4 §13.2
+// perceptual gamut-mapping algorithm (constant OKLab Lightness and Hue with
+// JND = 0.02 Oklab Euclidean threshold and maxChroma = 1.0 search ceiling).
+// gamutMapped reports true when perceptual chroma reduction was required or
+// when input lightness/chroma lay outside [0, 1] / [0, maxChroma].
 func OKLCHToRGBA8(c OKLCH) (out RGBA8, gamutMapped bool) {
-	l := Clamp01(c.L)
 	alpha := byteFromUnit(c.A)
+	outOfBounds := c.L < 0 || c.L > 1 || c.C < 0
+	l := Clamp01(c.L)
 	if l <= 0 {
-		return RGBA8{R: 0, G: 0, B: 0, A: alpha}, c.C > 1e-5 || c.L < 0
+		return RGBA8{R: 0, G: 0, B: 0, A: alpha}, outOfBounds || c.C > 1e-5
 	}
 	if l >= 1 {
-		return RGBA8{R: 255, G: 255, B: 255, A: alpha}, c.C > 1e-5 || c.L > 1
+		return RGBA8{R: 255, G: 255, B: 255, A: alpha}, outOfBounds || c.C > 1e-5
 	}
-	chroma := max(0, c.C)
-	rad := NormalizeHue(c.H) * math.Pi / 180
-	cosH, sinH := math.Cos(rad), math.Sin(rad)
 
-	lr, lg, lb := oklabToLinearSRGB(l, chroma*cosH, chroma*sinH)
-	if !inLinearSRGBGamut(lr, lg, lb) {
+	rawC := c.C
+	if math.IsNaN(rawC) || rawC <= 0 {
+		rawC = 0
+	}
+	chroma := rawC
+	if math.IsInf(chroma, 1) || chroma > oklchMapMaxChroma {
+		chroma = oklchMapMaxChroma
+		gamutMapped = true
+	}
+	if outOfBounds {
+		gamutMapped = true
+	}
+
+	rad := NormalizeHue(c.H) * math.Pi / 180
+	sinH, cosH := math.Sin(rad), math.Cos(rad)
+
+	oa, ob := chroma*cosH, chroma*sinH
+	lr, lg, lb := oklabToLinearSRGB(l, oa, ob)
+	if inLinearSRGBGamut(lr, lg, lb) {
+		return RGBA8{
+			R: byteFromUnit(linearToSRGB(Clamp01(lr))),
+			G: byteFromUnit(linearToSRGB(Clamp01(lg))),
+			B: byteFromUnit(linearToSRGB(Clamp01(lb))),
+			A: alpha,
+		}, gamutMapped
+	}
+
+	clipped := func(a, bLab float64) (cr, cg, cb, deltaE float64) {
+		r, g, b := oklabToLinearSRGB(l, a, bLab)
+		cr, cg, cb = Clamp01(r), Clamp01(g), Clamp01(b)
+		cl, ca, cbClipped := linearSRGBToOKLab(cr, cg, cb)
+		dl, da, db := cl-l, ca-a, cbClipped-bLab
+		return cr, cg, cb, math.Sqrt(dl*dl + da*da + db*db)
+	}
+
+	cr, cg, cb, deltaE := clipped(oa, ob)
+	if deltaE >= oklchMapJND {
+		gamutMapped = true
 		lo, hi := 0.0, chroma
-		for range 32 {
+		loIn := true
+		for hi-lo > oklchMapEpsilon {
 			mid := (lo + hi) * 0.5
-			mr, mg, mb := oklabToLinearSRGB(l, mid*cosH, mid*sinH)
-			if inLinearSRGBGamut(mr, mg, mb) {
+			ma, mb := mid*cosH, mid*sinH
+			mr, mg, mbLin := oklabToLinearSRGB(l, ma, mb)
+			if loIn && inLinearSRGBGamut(mr, mg, mbLin) {
+				lo = mid
+				continue
+			}
+			cr, cg, cb, deltaE = clipped(ma, mb)
+			if deltaE < oklchMapJND {
+				if oklchMapJND-deltaE < oklchMapEpsilon {
+					break
+				}
+				loIn = false
 				lo = mid
 			} else {
 				hi = mid
 			}
 		}
-		if chroma-lo > 0.002 {
-			gamutMapped = true
-		}
-		lr, lg, lb = oklabToLinearSRGB(l, lo*cosH, lo*sinH)
 	}
-	if c.C < 0 || c.L < 0 || c.L > 1 {
-		gamutMapped = true
-	}
+
 	return RGBA8{
-		R: byteFromUnit(linearToSRGB(Clamp01(lr))),
-		G: byteFromUnit(linearToSRGB(Clamp01(lg))),
-		B: byteFromUnit(linearToSRGB(Clamp01(lb))),
+		R: byteFromUnit(linearToSRGB(cr)),
+		G: byteFromUnit(linearToSRGB(cg)),
+		B: byteFromUnit(linearToSRGB(cb)),
 		A: alpha,
 	}, gamutMapped
 }

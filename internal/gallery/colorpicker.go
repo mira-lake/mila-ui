@@ -122,6 +122,7 @@ func renderColorPicker(c *ui.Context, d *colorPickerDemo, app *theme.Appearance)
 						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReadOnly},
 					}).OnClick(func() {
 						d.Color = ui.Hex("#d97757")
+						d.State.ResetDraft(d.Color)
 					})
 					c.Key("reset-default")
 					button.Button(c, colorPickerCopy(c.Locale(), "ResetDefault"), button.ButtonOptions{
@@ -129,6 +130,7 @@ func renderColorPicker(c *ui.Context, d *colorPickerDemo, app *theme.Appearance)
 					}).OnClick(func() {
 						d.Color = ui.Hex("#2563eb")
 						d.Swatches = defaultColorPickerSwatches()
+						d.State.ResetDraft(d.Color)
 					})
 					c.Key("clear-draft")
 					button.Button(c, colorPickerCopy(c.Locale(), "ClearDraft"), button.ButtonOptions{
@@ -164,10 +166,14 @@ func renderColorPicker(c *ui.Context, d *colorPickerDemo, app *theme.Appearance)
 				})
 
 				ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					// Solid accent pill sample
-					pillFg := ui.Hex("#ffffff")
-					if colorpicker.Contrast(ui.Hex("#1e1e1c"), d.Color).Ratio > colorpicker.Contrast(pillFg, d.Color).Ratio && d.Color.A == 255 {
-						pillFg = ui.Hex("#1e1e1c")
+					// Accent pill sample: composite translucent accent over cardFace before picking dark/light text.
+					opaqueFace := cardFace.Alpha(1)
+					pillSurface := colorpicker.Contrast(d.Color, opaqueFace).Composited
+					darkCandidate := ui.Hex("#1e1e1c")
+					lightCandidate := ui.Hex("#ffffff")
+					pillFg := lightCandidate
+					if colorpicker.Contrast(darkCandidate, pillSurface).Ratio > colorpicker.Contrast(lightCandidate, pillSurface).Ratio {
+						pillFg = darkCandidate
 					}
 					ui.Row(c).Height(28).Padding(0, 12).Radius(6).AlignItems(ui.Center).
 						Background(d.Color).Children(func() {
@@ -175,11 +181,18 @@ func renderColorPicker(c *ui.Context, d *colorPickerDemo, app *theme.Appearance)
 							FontSize(12).FontWeight(600).TextColor(pillFg).SingleLine()
 					})
 
-					// Tinted badge sample on host backdrop
+					// Tinted badge sample on host backdrop: keep label readable even when accent alpha is low.
+					solidAccent := d.Color.Alpha(1)
+					tintBg := solidAccent.Alpha(0.14)
+					tintSurface := colorpicker.Contrast(tintBg, opaqueFace).Composited
+					tintFg := solidAccent
+					if colorpicker.Contrast(tintFg, tintSurface).Ratio < 4.2 {
+						tintFg = cardText
+					}
 					ui.Row(c).Height(28).Padding(0, 10).Radius(6).AlignItems(ui.Center).
-						Background(d.Color.Alpha(0.14)).Border(1, d.Color.Alpha(0.35)).Children(func() {
+						Background(tintBg).Border(1, solidAccent.Alpha(0.35)).Children(func() {
 						ui.Text(c, colorPickerCopy(c.Locale(), "SampleTinted")).
-							FontSize(12).FontWeight(600).TextColor(d.Color).SingleLine()
+							FontSize(12).FontWeight(600).TextColor(tintFg).SingleLine()
 					})
 				})
 
