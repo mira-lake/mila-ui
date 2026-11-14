@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,27 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 						t.Fatal("toolbar choices or click receipt did not update")
 					}
 					shot(t, tt, fmt.Sprintf("foundation-composition-%d-%v-%s", width, dark, language))
+					jump("Typography")
+					if r, ok := tt.Find(foundationCopy(language, "TitleSample")); !ok || r.X < 0 || r.X+r.W > float32(width) {
+						t.Fatal("grouped interface title overflowed the reading column")
+					}
+					shot(t, tt, fmt.Sprintf("foundation-type-%d-%v-%s", width, dark, language))
+					jump("ReadingTypography")
+					heading := strings.TrimPrefix(strings.SplitN(foundationCopy(language, "ReadingSource"), "\n", 2)[0], "## ")
+					item, ok := tt.AccessByRole(ui.RoleHeading, heading)
+					if !ok || item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > float32(width) || item.Bounds.Y+item.Bounds.H > 900 {
+						t.Fatalf("real Markdown specimen did not fit: %+v", item)
+					}
+					tt.ClickAt(item.Bounds.X+2, item.Bounds.Y+item.Bounds.H/2)
+					tt.Key(ui.Cmd, ui.KeyA)
+					tt.Key(ui.Cmd, ui.KeyC)
+					if !strings.Contains(tt.Clipboard(), heading) || strings.Contains(tt.Clipboard(), "## ") {
+						t.Fatal("foundation reading specimen lost native rendered selection/copy")
+					}
+					// Clear selection so the screenshot shows the ordinary reading face.
+					tt.Advance(600 * time.Millisecond)
+					tt.ClickAt(item.Bounds.X+2, item.Bounds.Y+item.Bounds.H/2)
+					shot(t, tt, fmt.Sprintf("foundation-reading-%d-%v-%s", width, dark, language))
 				})
 			}
 		}
@@ -77,7 +99,7 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 }
 
 func TestFoundationGuidanceUsageSyntax(t *testing.T) {
-	for _, source := range []string{foundationEmphasisCode, foundationStatesCode, foundationCompositionCode} {
+	for _, source := range []string{foundationEmphasisCode, foundationStatesCode, foundationCompositionCode, foundationTypeCode, foundationReadingCode} {
 		if _, err := parser.ParseFile(token.NewFileSet(), "foundation.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil {
 			t.Fatal(err)
 		}

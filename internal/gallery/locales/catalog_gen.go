@@ -20917,3 +20917,43 @@ func FoundationApplyFeedback() string { return In(i18n.Locale()).FoundationApply
 func (msgs Messages) FoundationApplyFeedback() string {
 	return Catalog.Format(msgs.locale, "foundationApplyFeedback", nil)
 }
+
+// FoundationUIRole returns a localized message.
+func FoundationUIRole() string { return In(i18n.Locale()).FoundationUIRole() }
+
+// FoundationUIRole returns a localized message.
+func (msgs Messages) FoundationUIRole() string {
+	return Catalog.Format(msgs.locale, "foundationUIRole", nil)
+}
+
+// FoundationTypeMeaning returns a localized message.
+func FoundationTypeMeaning() string { return In(i18n.Locale()).FoundationTypeMeaning() }
+
+// FoundationTypeMeaning returns a localized message.
+func (msgs Messages) FoundationTypeMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationTypeMeaning", nil)
+}
+
+// FoundationReadingTypography returns a localized message.
+func FoundationReadingTypography() string { return In(i18n.Locale()).FoundationReadingTypography() }
+
+// FoundationReadingTypography returns a localized message.
+func (msgs Messages) FoundationReadingTypography() string {
+	return Catalog.Format(msgs.locale, "foundationReadingTypography", nil)
+}
+
+// FoundationReadingMeaning returns a localized message.
+func FoundationReadingMeaning() string { return In(i18n.Locale()).FoundationReadingMeaning() }
+
+// FoundationReadingMeaning returns a localized message.
+func (msgs Messages) FoundationReadingMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationReadingMeaning", nil)
+}
+
+// FoundationReadingSource returns a localized message.
+func FoundationReadingSource() string { return In(i18n.Locale()).FoundationReadingSource() }
+
+// FoundationReadingSource returns a localized message.
+func (msgs Messages) FoundationReadingSource() string {
+	return Catalog.Format(msgs.locale, "foundationReadingSource", nil)
+}

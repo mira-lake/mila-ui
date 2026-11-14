@@ -75,7 +75,7 @@ var markdownPartial = []struct{ ID, Open, Closed string }{
 }
 
 func newMarkdownReaderDemo(i int) *markdownReaderDemo {
-	d := &markdownReaderDemo{Source: markdownBasic, Style: "mila", Mode: "auto", Body: "16", Choice: "emphasis", Reveal: "word", Done: true}
+	d := &markdownReaderDemo{Source: markdownBasic, Style: "mila", Mode: "auto", Body: strconv.Itoa(int(theme.FontReading)), Choice: "emphasis", Reveal: "word", Done: true}
 	samples := []string{markdownBasic, markdownInline, markdownLists, markdownQuotes, markdownTables, markdownLinks, markdownCode, markdownLongCode, markdownCode, "# 原始文稿\r\n\r\n保留尾空格。  \r\n\t原有制表符\r\n\r\n```go\r\nvalue := 42\r\n```\r\n", "## 图片与透明回退\n\n![未提供图像字节时显示的替代文字](https://example.test/image.png)\n\n## 原始HTML\n\n<div data-example=\"raw\">原始 HTML 块按文本展示。</div>\n\n## 公式与图表源码\n\n\\[E = mc^2\\]\n\n```mermaid\nflowchart LR\n  Read --> Understand\n```\n\n本示例未配置图片加载器、公式或图表服务。\n"}
 	if i < len(samples) {
 		d.Source = samples[i]

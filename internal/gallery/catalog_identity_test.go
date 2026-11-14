@@ -109,7 +109,7 @@ func TestDesignFoundationsCurrentNameAndOldRoutes(t *testing.T) {
 	for _, slug := range []string{"design-foundations", "theme-and-scales"} {
 		s.RestoreBrowserLocation("#components/module/" + slug)
 		tt.Frame()
-		if s.BrowserLocation() != "#components/module/design-foundations" || !tt.HasText("标题 / 清楚表达当前任务") || tt.HasText("复制代码") || tt.HasText("Legacy-001") {
+		if s.BrowserLocation() != "#components/module/design-foundations" || !tt.HasText(foundationCopy("zh-Hans", "TitleSample")) || tt.HasText("复制代码") || tt.HasText("Legacy-001") {
 			t.Fatal("module alias lost its current name or rendered the full usage body")
 		}
 	}

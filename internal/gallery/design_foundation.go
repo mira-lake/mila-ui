@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -93,16 +94,41 @@ func (s *State) designFoundationSections() []documentSection {
 			}})
 		}},
 		{ID: "type", Title: foundationCopy(s.locale, "Typography"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "foundation-type", Label: foundationCopy(c.Locale(), "Typography"), Code: "ui.Text(c, title).FontSize(theme.FontTitle).FontWeight(600)\nui.Text(c, section).FontSize(theme.FontSection).FontWeight(600)\nui.Text(c, body).FontSize(theme.FontBody)\nui.Text(c, metadata).FontSize(theme.FontCaption)\n// Spacing: 4 / 6 / 12 / 24 / 32 DIP; radii: 6 / 12 DIP", Preview: func() {
+			ui.Text(c, foundationCopy(c.Locale(), "TypeMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
+			s.documentExample(c, documentExampleOptions{ID: "foundation-type", Label: foundationCopy(c.Locale(), "Typography"), Code: foundationTypeCode, Preview: func() {
 				palette := uitheme.Colors(s.Dark)
-				ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
-					ui.Text(c, foundationCopy(c.Locale(), "TitleSample")).FontSize(uitheme.FontTitle).FontWeight(600)
-					ui.Text(c, foundationCopy(c.Locale(), "SectionSample")).FontSize(uitheme.FontSection).FontWeight(600)
-					ui.Text(c, foundationCopy(c.Locale(), "BodySample")).FontSize(uitheme.FontBody)
-					ui.Text(c, foundationCopy(c.Locale(), "SecondarySample")).FontSize(uitheme.FontBody).TextColor(palette.Secondary)
-					ui.Text(c, foundationCopy(c.Locale(), "MetadataSample")).FontSize(uitheme.FontCaption).TextColor(palette.Tertiary)
-					ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.FontCaption).TextColor(palette.Muted)
-					ui.Text(c, foundationCopy(c.Locale(), "SpacingSample")).FontSize(uitheme.FontCaption).TextColor(palette.Secondary)
+				ui.Column(c).FillWidth().Gap(16).Children(func() {
+					ui.Column(c).FillWidth().Gap(8).Children(func() {
+						ui.Text(c, foundationCopy(c.Locale(), "UIRole")).FontSize(uitheme.FontCaption).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightCaption)
+						ui.Text(c, foundationCopy(c.Locale(), "TitleSample")).FontSize(uitheme.FontTitle).FontWeight(600).LineHeight(uitheme.LineHeightHeading)
+					})
+					ui.Column(c).FillWidth().Gap(8).Children(func() {
+						ui.Text(c, foundationCopy(c.Locale(), "SectionSample")).FontSize(uitheme.FontSection).FontWeight(600).LineHeight(uitheme.LineHeightHeading)
+						ui.Column(c).FillWidth().Gap(4).Children(func() {
+							ui.Text(c, foundationCopy(c.Locale(), "BodySample")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
+							ui.Text(c, foundationCopy(c.Locale(), "SecondarySample")).FontSize(uitheme.FontBody).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightBody)
+						})
+					})
+					ui.Column(c).FillWidth().Gap(4).Children(func() {
+						ui.Text(c, foundationCopy(c.Locale(), "MetadataSample")).FontSize(uitheme.FontCaption).TextColor(palette.Tertiary).LineHeight(uitheme.LineHeightCaption)
+						ui.Text(c, foundationCopy(c.Locale(), "DisabledSample")).FontSize(uitheme.FontCaption).TextColor(palette.Muted).LineHeight(uitheme.LineHeightCaption)
+						ui.Text(c, foundationCopy(c.Locale(), "SpacingSample")).FontSize(uitheme.FontCaption).TextColor(palette.Secondary).LineHeight(uitheme.LineHeightCaption)
+					})
+				})
+			}})
+		}},
+		{ID: "reading-type", Title: foundationCopy(s.locale, "ReadingTypography"), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, foundationCopy(c.Locale(), "ReadingMeaning")).FontSize(uitheme.FontBody).LineHeight(uitheme.LineHeightBody)
+			available := width - 2
+			if !s.Browser.ModuleStageOnly {
+				available -= 2 * documentExampleInset
+			}
+			s.documentExample(c, documentExampleOptions{ID: "foundation-reading", Label: foundationCopy(c.Locale(), "ReadingTypography"), Code: foundationReadingCode, Preview: func() {
+				owner := ui.Column(c).Width(min(float32(760), max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).
+					Padding(20).Background(c.Theme().Background).Radius(8)
+				reader := ui.Local(owner, "foundation-reading", func() uimarkdown.MarkdownState { return uimarkdown.MarkdownState{} })
+				owner.Children(func() {
+					uimarkdown.MarkdownReader(c, reader, foundationCopy(c.Locale(), "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: uitheme.FontReading, HideHeader: true})
 				})
 			}})
 		}},
@@ -134,6 +160,34 @@ func (s *State) designFoundationSections() []documentSection {
 type foundationToolbar struct {
 	Fast, Edit, Applied bool
 }
+
+const foundationTypeCode = `ui.Column(c).FillWidth().Gap(16).Children(func() {
+    ui.Column(c).FillWidth().Gap(8).Children(func() {
+        ui.Text(c, role).FontSize(theme.FontCaption).
+            LineHeight(theme.LineHeightCaption)
+        ui.Text(c, title).FontSize(theme.FontTitle).FontWeight(600).
+            LineHeight(theme.LineHeightHeading)
+    })
+    ui.Column(c).FillWidth().Gap(8).Children(func() {
+        ui.Text(c, section).FontSize(theme.FontSection).FontWeight(600).
+            LineHeight(theme.LineHeightHeading)
+        ui.Column(c).FillWidth().Gap(4).Children(func() {
+            ui.Text(c, body).FontSize(theme.FontBody).LineHeight(theme.LineHeightBody)
+            ui.Text(c, help).FontSize(theme.FontBody).LineHeight(theme.LineHeightBody)
+        })
+    })
+    // Supporting metadata forms a separate group, not another heading level.
+    ui.Text(c, metadata).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption)
+})`
+
+const foundationReadingCode = `// Retain one reader per original document/window, outside View.
+// The host bounds its surface to the available width, up to 760 DIP,
+// and supplies 20 DIP inner padding, as in the Markdown gallery.
+markdown.MarkdownReader(c.Key("reading"), &reader, source,
+    markdown.MarkdownReaderOptions{BodySize: theme.FontReading, HideHeader: true},
+)
+// Body 16 / line height 1.7; the heading and spacing ratios scale together.
+// Omit BodySize for the compact 14 DIP reader baseline.`
 
 const foundationEmphasisCode = `for _, action := range []struct {
     label string

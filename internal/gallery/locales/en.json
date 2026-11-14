@@ -1333,10 +1333,10 @@
   "foundationDanger": "Danger",
   "foundationSuccess": "Success",
   "foundationWarning": "Warning",
-  "foundationTitleSample": "Heading / Make the current task clear",
-  "foundationSectionSample": "Section / Keep related content together",
-  "foundationBodySample": "Body 14 · Main explanations and reading text",
-  "foundationSecondarySample": "Supporting · Labels, help and secondary information",
+  "foundationTitleSample": "A clear task",
+  "foundationSectionSample": "Keep related content together",
+  "foundationBodySample": "Body 14 · Explain the task and the next action. Wrapped lines keep a clear reading rhythm.",
+  "foundationSecondarySample": "Supporting text · Quieter than body text, close to the content it explains.",
   "foundationMetadataSample": "Metadata 12 · Source and version",
   "foundationDisabledSample": "Unavailable text · Paired with a disabled control",
   "foundationSpacingSample": "Spacing 4 / 6 / 12 / 24 / 32     Radii 6 / 12",
@@ -1369,5 +1369,10 @@
   "foundationFast": "Fast",
   "foundationApply": "Apply changes",
   "foundationCompositionHint": "Switch the mode and Fast option, then press Apply. Only the main action uses solid emphasis.",
-  "foundationApplyFeedback": "Apply click received · This example does not write a document."
+  "foundationApplyFeedback": "Apply click received · This example does not write a document.",
+  "foundationUIRole": "Interface text · Scan and act",
+  "foundationTypeMeaning": "Use 14 for interface prose and 16 for continuous reading. Group headings, body text and metadata by purpose; establish hierarchy with weight, color and space.",
+  "foundationReadingTypography": "Reading typography · Markdown",
+  "foundationReadingMeaning": "This uses the same Markdown Reader: body 16, line height 1.7, a reading surface up to 760 and 20 inner padding. The compact default body is 14; headings and block spacing scale with it.",
+  "foundationReadingSource": "## Start with a paragraph\n\nContinuous reading uses a more generous body. **Key conclusions** use weight; paragraphs have room to pause, and headings stay close to their content.\n\n- Interface body 14 supports scanning and action.\n- Reading body 16 supports sustained reading.\n\nInline code `reader.BodySize` keeps its monospace form alongside ordinary prose."
 }

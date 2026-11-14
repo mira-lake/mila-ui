@@ -35,12 +35,15 @@ func (p *jsonPresentation) format(source string) (string, bool) {
 }
 
 // ReadingMarkdown returns native Markdown options with Mila typography and no
-// per-fence copy button. Keep the options per reading object; set OnLink and
+// per-fence copy button. It shares MarkdownReader's compact 14 DIP reading scale.
+// Keep the options per reading object; set OnLink and
 // LoadImage only to caller-authorized actions. Nil LoadImage does not load media.
 // View, not Stream, renders completed/local updates without reveal animation.
 func ReadingMarkdown() markdown.Options {
+	th := &markdown.Theme{}
+	applyReadingTypography(th, theme.FontBody)
 	return markdown.Options{
-		Theme: &markdown.Theme{FontSize: theme.FontBody},
+		Theme: th,
 		CodeBlock: func(c *ui.Context, b *markdown.CodeBlockView) {
 			ui.Column(c).MinWidth(0).Gap(theme.SpaceInline).Children(func() {
 				if b.Language != "" {

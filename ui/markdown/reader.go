@@ -155,13 +155,7 @@ func (s *MarkdownState) presentation(parent *ui.Theme, o MarkdownReaderOptions) 
 	codeFace, syntax := s.code.Resolve(parent, o.Style, o.ColorMode, nil)
 	face := codeFaceForMarkdown(parent, codeFace.Dark)
 	th := markdown.DefaultTheme(face)
-	th.FontSize, th.LineHeight, th.CodeSize, th.CodeLineHeight = body, 1.7, 13/theme.FontBody, 1.5
-	th.BlockSpacing, th.ItemSpacing, th.ListIndent = 12/theme.FontBody, 4/theme.FontBody, 24/theme.FontBody
-	sizes := [6]float32{2, 22 / theme.FontBody, 18 / theme.FontBody, 16 / theme.FontBody, 1, 1}
-	for i := range th.Headings {
-		th.Headings[i] = markdown.HeadingStyle{Size: sizes[i], Weight: 600, Color: face.Text, Top: 24 / theme.FontBody, Bottom: 8 / theme.FontBody}
-	}
-	th.Headings[5].Color = face.TextMuted
+	applyReadingTypography(th, body)
 	th.CodeBlockBackground, th.CodeBlockBorder, th.CodeBlockRadius, th.CodeBlockPadding = syntax.Background, codeFace.Border, 8, 12/theme.FontBody
 	th.CodeColors = syntax
 	th.CodeBackground = face.Text.Alpha(.07)

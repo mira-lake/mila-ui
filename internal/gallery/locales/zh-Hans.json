@@ -4212,10 +4212,10 @@
   "foundationDanger": "危险",
   "foundationSuccess": "成功",
   "foundationWarning": "警示",
-  "foundationTitleSample": "标题 / 清楚表达当前任务",
-  "foundationSectionSample": "区块 / 让相关内容靠近",
-  "foundationBodySample": "正文 14 · 主要说明与长中文内容",
-  "foundationSecondarySample": "辅助 · 标签、说明与次要信息",
+  "foundationTitleSample": "清楚表达当前任务",
+  "foundationSectionSample": "让相关内容靠近",
+  "foundationBodySample": "正文 14 · 解释当前任务与下一步操作。文字换行后，也保留清楚的阅读节奏。",
+  "foundationSecondarySample": "辅助说明 · 比正文安静，与对应内容放在一起。",
   "foundationMetadataSample": "元信息 12 · 来源与版本",
   "foundationDisabledSample": "不可用文字 · 与控件禁用状态配合",
   "foundationSpacingSample": "间距 4 / 6 / 12 / 24 / 32     圆角 6 / 12",
@@ -5529,5 +5529,10 @@
   "foundationFast": "快速",
   "foundationApply": "应用更改",
   "foundationCompositionHint": "试着切换模式与快速选项，再点击应用。只有主操作使用实色强调。",
-  "foundationApplyFeedback": "已收到应用点击 · 本示例不写入文档。"
+  "foundationApplyFeedback": "已收到应用点击 · 本示例不写入文档。",
+  "foundationUIRole": "界面文字 · 清楚扫视与操作",
+  "foundationTypeMeaning": "界面正文用 14，连续阅读用 16。标题、正文和元信息按用途分组，用字重、颜色与留白建立层级。",
+  "foundationReadingTypography": "阅读排版 · Markdown",
+  "foundationReadingMeaning": "这里直接使用同一个 Markdown Reader：正文 16、行高 1.7、阅读面最大 760、内边距 20。默认紧凑正文为 14，标题和段落间距随正文同比例缩放。",
+  "foundationReadingSource": "## 从一段正文开始\n\n长文阅读使用更舒展的正文。**重要结论**靠字重表达，段落之间留出停顿，标题与它所属的内容保持联系。\n\n- 界面正文 14，服务扫视与操作。\n- 阅读正文 16，服务连续阅读。\n\n行内代码 `reader.BodySize` 保留等宽字形，中文与 English 共用同一阅读节奏。"
 }
