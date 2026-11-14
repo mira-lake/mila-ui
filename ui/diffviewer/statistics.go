@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -42,7 +44,7 @@ const (
 )
 
 // DiffStatsOptions supplies observed line counts without constructing a diff.
-// Partial counts are lower bounds, never estimates of the complete comparison.
+// Partial counts are lower bounds, marked with ≥, never estimates of the complete comparison.
 // Unknown, pending, binary, uncountable and invalid statuses ignore the counts.
 type DiffStatsOptions struct {
 	Added, Deleted uint64
@@ -86,6 +88,9 @@ func statsCells(added, deleted uint64) (green, red int) {
 		return 0, 0
 	}
 	filled := min(5, max(1, int(math.Ceil(math.Log10(total+1)*2))))
+	if added > 0 && deleted > 0 {
+		filled = max(2, filled)
+	}
 	green = int(math.Round(float64(added) / total * float64(filled)))
 	// Preserve both signs even when a minority is too small to round to a cell.
 	if added > 0 && deleted > 0 && filled >= 2 {
@@ -94,13 +99,44 @@ func statsCells(added, deleted uint64) (green, red int) {
 	return green, filled - green
 }
 
+func groupedCount(n uint64) string {
+	digits := strconv.FormatUint(n, 10)
+	var b strings.Builder
+	for i := range digits {
+		if i > 0 && (len(digits)-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteByte(digits[i])
+	}
+	return b.String()
+}
+
+func statisticsBar(c *ui.Context, o DiffStatsOptions) {
+	green, red := statsCells(o.Added, o.Deleted)
+	for i := range 5 {
+		color := c.Theme().Border
+		if o.Status == StatsPending {
+			if i%2 == 0 {
+				color = c.Theme().TextMuted.Alpha(.5)
+			}
+		} else if i < green {
+			color = c.Theme().Success
+		} else if i < green+red {
+			color = c.Theme().Danger
+		}
+		ui.Box(c).Size(5, 8).Radius(1).Background(color).AccessHidden(true)
+	}
+}
+
 // DiffStats renders standalone change statistics using caller-supplied facts.
 // Bar and compact forms are native buttons with exact values in their semantic
 // tree and a native popover opened by pointer, Enter or Space and closed by Escape.
+// Detail text is selectable; copy writes exact ungrouped counts with ≥ for partial data.
 // No DiffState, document, clock or business action is created. Key each instance
 // before construction; retain no returned element beyond the current build.
 func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	value, detail, counted := statsText(c, o)
+	t, services := c.Theme(), c.Services()
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "inlineStatsLabel", nil)
@@ -114,45 +150,87 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 		root = ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center)
 	}
 	if o.Variant == StatsBar {
-		root.Gap(1)
+		root.Gap(2)
 	}
 	root.Label(label).Value(value).Description(detail).Tooltip(detail)
+	open := ui.Local(root, "statistics-detail", func() bool { return false })
+	if interactive && *open {
+		root.Background(t.SurfaceHover)
+	}
 	if !interactive {
 		root.Role(ui.RoleGroup).Wrap()
 	}
 	root.Children(func() {
 		if !counted {
-			ui.Text(c, value).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
+			if o.Variant == StatsBar && o.Status == StatsPending {
+				statisticsBar(c, DiffStatsOptions{Status: StatsPending})
+				return
+			}
+			text := value
+			compact := o.Variant == StatsBar || o.Variant == StatsCompact
+			if compact {
+				switch o.Status {
+				case StatsBinary:
+					text = i18n.Text(c, "inlineStatsBinaryShort", nil)
+				case StatsUncountable:
+					text = i18n.Text(c, "inlineStatsUncountableShort", nil)
+				case StatsUnknown:
+					text = "—"
+				default:
+					if o.Status > StatsUncountable {
+						text = "—"
+					}
+				}
+			}
+			e := ui.Text(c, text).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+			if compact && (o.Status == StatsBinary || o.Status == StatsUncountable) {
+				e.FontSize(10).FontWeight(500).Padding(1, 4).Border(1, t.Border).Radius(3)
+			}
 			return
 		}
+		if o.Status == StatsPartial {
+			ui.Text(c, "≥").FontSize(theme.FontCaption).TextColor(t.TextMuted).AccessHidden(true)
+		}
 		if o.Variant == StatsBar {
-			green, red := statsCells(o.Added, o.Deleted)
-			for i := range 5 {
-				color := c.Theme().Border
-				if i < green {
-					color = c.Theme().Success
-				} else if i < green+red {
-					color = c.Theme().Danger
-				}
-				ui.Box(c).Size(6, 6).Radius(1).Background(color).AccessHidden(true)
-			}
+			statisticsBar(c, o)
 		} else {
 			added, deleted := strconv.FormatUint(o.Added, 10), strconv.FormatUint(o.Deleted, 10)
 			if o.Variant == StatsCompact {
 				added, deleted = compactCount(o.Added), compactCount(o.Deleted)
 			}
-			ui.Text(c, "+"+added).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().Success).SingleLine().AccessHidden(true)
-			ui.Text(c, "−"+deleted).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().Danger).SingleLine().AccessHidden(true)
-		}
-		if o.Status == StatsPartial {
-			ui.Text(c, "…").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).AccessHidden(true)
+			addInk, deleteInk := t.TextMuted, t.TextMuted
+			if o.Added > 0 {
+				addInk = t.Success
+			}
+			if o.Deleted > 0 {
+				deleteInk = t.Danger
+			}
+			ui.Text(c, "+"+added).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
+			ui.Text(c, "−"+deleted).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
 		}
 	})
 	if interactive {
-		open := ui.Local(root, "statistics-detail", func() bool { return false })
 		root.Expanded(*open).OnClick(func() { *open = !*open })
-		ui.Popover(c, root, open, func() {
-			ui.Text(c, detail).MaxWidth(240).FontSize(theme.FontCaption)
+		ui.PopoverBase(c, root, open, func(panel ui.Element) {
+			w, _ := c.Size()
+			surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
+				Padding(10, 12).Gap(6).Radius(6).Border(1, t.Border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			display := detail
+			if counted {
+				key := "inlineStatsComplete"
+				if o.Status == StatsPartial {
+					key = "inlineStatsPartial"
+				}
+				display = i18n.Text(c, key, nil) + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": groupedCount(o.Added), "deleted": groupedCount(o.Deleted)})
+			}
+			ui.Text(c, display).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
+			copied := value
+			if o.Status == StatsPartial {
+				copied = "≥ " + value
+			}
+			button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !counted}}).
+				AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(copied) })
 		})
 	}
 	return root

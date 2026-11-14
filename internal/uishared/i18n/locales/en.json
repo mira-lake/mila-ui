@@ -454,5 +454,9 @@
   "inlineTimeUnknown": "Event time unknown",
   "inlineTimeUnknownNow": "Observation time unknown",
   "inlineTimeFutureDetail": "Future event",
-  "inlineTimeFutureDate": "{date} (future)"
+  "inlineTimeFutureDate": "{date} (future)",
+  "inlineStatsBinaryShort": "BIN",
+  "inlineStatsUncountableShort": "N/A",
+  "inlineStatsCopy": "Copy exact counts",
+  "inlineTimeCopy": "Copy full date"
 }

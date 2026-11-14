@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -16,11 +17,12 @@ import (
 var inlineReadoutIDs = []string{"inline-stats-numbers", "inline-stats-bar", "inline-stats-compact", "inline-relative-time", "inline-relative-boundaries"}
 
 type inlineReadoutDemo struct {
-	Sample    string
-	Inspected int
-	Offset    time.Duration
-	Live      bool
-	Started   time.Time
+	Sample     string
+	TimeSample string
+	Inspected  int
+	Offset     time.Duration
+	Live       bool
+	Started    time.Time
 }
 
 type inlineReadoutFamily struct{ Forms, Modules, Previews [5]inlineReadoutDemo }
@@ -29,7 +31,7 @@ func inlineCopy(language, key string) string { return galleryText(language, "inl
 
 var inlineStatsSamples = []diffviewer.DiffStatsOptions{
 	{Added: 37, Deleted: 8, Status: diffviewer.StatsComplete},
-	{Added: 18446744073709551615, Deleted: 7, Status: diffviewer.StatsComplete},
+	{Added: 12480, Deleted: 392, Status: diffviewer.StatsComplete},
 	{Status: diffviewer.StatsComplete},
 	{Added: 12, Status: diffviewer.StatsPartial},
 	{Status: diffviewer.StatsPartial},
@@ -39,9 +41,10 @@ var inlineStatsSamples = []diffviewer.DiffStatsOptions{
 	{Status: diffviewer.StatsUncountable},
 	{Added: 240, Status: diffviewer.StatsComplete},
 	{Deleted: 240, Status: diffviewer.StatsComplete},
+	{Added: 18446744073709551615, Deleted: 7, Status: diffviewer.StatsComplete},
 }
 
-var inlineStatsSampleIDs = []string{"mixed", "large", "zero", "partial", "partial-zero", "pending", "unknown", "binary", "uncountable", "added", "deleted"}
+var inlineStatsSampleIDs = []string{"mixed", "large", "zero", "partial", "partial-zero", "pending", "unknown", "binary", "uncountable", "added", "deleted", "extreme"}
 
 func (d *inlineReadoutDemo) statistics() diffviewer.DiffStatsOptions {
 	if d.Sample == "" {
@@ -62,8 +65,45 @@ func inlineStatsChoices(language string) []segmented.SegmentOption {
 	return options
 }
 
+var inlineTimeIDs = []string{"recent", "minute", "hour", "day", "week", "date", "year", "future", "unknown", "unknown-now"}
+var inlineTimeAges = []time.Duration{50 * time.Second, time.Minute, time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 35 * 24 * time.Hour, 366 * 24 * time.Hour, -2 * time.Hour}
+
+func inlineEpoch() time.Time { return time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC) }
+
+func (d *inlineReadoutDemo) eventTime(index int, now time.Time) timer.RelativeTimeOptions {
+	if d.TimeSample == "" {
+		d.TimeSample = "recent"
+		if index == 4 {
+			d.TimeSample = "minute"
+		}
+	}
+	i := slices.Index(inlineTimeIDs, d.TimeSample)
+	o := timer.RelativeTimeOptions{Time: inlineEpoch().Add(-50 * time.Second), Now: now}
+	if i >= 0 && i < len(inlineTimeAges) {
+		o.Time = inlineEpoch().Add(-inlineTimeAges[i])
+	}
+	if d.TimeSample == "unknown" {
+		o.Time = time.Time{}
+	}
+	if d.TimeSample == "unknown-now" {
+		o.Now = time.Time{}
+	}
+	return o
+}
+
+func inlineTimeChoices(language string, index int) []segmented.SegmentOption {
+	options := []segmented.SegmentOption{}
+	for i, id := range inlineTimeIDs {
+		if index == 4 && (i < 1 || i > 5) {
+			continue
+		}
+		options = append(options, segmented.SegmentOption{ID: id, Label: inlineCopy(language, fmt.Sprintf("Time%d", i))})
+	}
+	return options
+}
+
 func (d *inlineReadoutDemo) now(frame time.Time) time.Time {
-	now := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC).Add(d.Offset)
+	now := inlineEpoch().Add(d.Offset)
 	if d.Live {
 		now = now.Add(max(0, frame.Sub(d.Started)))
 	}
@@ -71,46 +111,113 @@ func (d *inlineReadoutDemo) now(frame time.Time) time.Time {
 }
 
 func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact, active bool) {
-	frame := c.Now()
-	now := d.now(frame)
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+	now := d.now(c.Now())
+	root := ui.Column(c).FillWidth().MaxWidth(340).MinWidth(0).AlignSelf(ui.Start).Gap(14)
 	root.Children(func() {
-		readout := func(c *ui.Context) ui.Element {
+		readout := func(c *ui.Context, label string) ui.Element {
 			if index < 3 {
 				o := d.statistics()
 				o.Variant = diffviewer.StatsVariant(index)
+				o.Label = label
 				return diffviewer.DiffStats(c, o)
-			} else {
-				event := time.Date(2032, 6, 18, 11, 59, 10, 0, time.UTC)
-				return timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: now})
 			}
+			o := d.eventTime(index, now)
+			o.Label = label
+			return timer.RelativeTime(c, o)
 		}
-		readout(c.Key("standalone"))
-		ui.Row(c.Key("composed-row")).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
-			b := button.StyleButton(c, ui.ButtonBase(c.Key("original-item")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
-				Width(0).Grow(1).MinWidth(0).Padding(0).Justify(ui.Start).Label(inlineCopy(c.Locale(), "Item"))
-			b.Children(func() {
-				ui.Text(c, inlineCopy(c.Locale(), "Item")).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).AccessHidden(true)
-			})
-			b.OnClick(func() { d.Inspected++ })
-			readout(c.Key("trailing")).AlignSelf(ui.Center)
+		ui.Row(c.Key("standalone")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+			if !compact {
+				ui.Text(c, inlineCopy(c.Locale(), "Standalone")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
+			}
+			readout(c.Key("reading"), "").AlignSelf(ui.Center)
 		})
+		primary := func(c *ui.Context) {
+			inlineReadoutRow(c, inlineCopy(c.Locale(), "Item"), func() { d.Inspected++ }, func(c *ui.Context) { readout(c, "").AlignSelf(ui.Center) })
+		}
 		if compact {
+			primary(c.Key("primary"))
 			return
 		}
-		if index == 4 {
-			for i, age := range []time.Duration{0, time.Minute, time.Hour, 24 * time.Hour, 7 * 24 * time.Hour, 35 * 24 * time.Hour, -30 * time.Second, -2 * time.Hour} {
-				ui.Row(c.Key(i)).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, fmt.Sprint(age)).Grow(1).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-					timer.RelativeTime(c, timer.RelativeTimeOptions{Time: now.Add(-age), Now: now})
+		ui.Column(c.Key("sidebar")).FillWidth().MinWidth(0).Padding(8).Gap(4).Radius(8).
+			Border(1, c.Theme().Border.Alpha(.6)).Background(c.Theme().Background).Children(func() {
+			if index == 4 {
+				o := d.eventTime(index, now)
+				for i, delta := range []time.Duration{time.Second, 0, -time.Second} {
+					if delta == 0 {
+						primary(c.Key("primary"))
+						continue
+					}
+					name := "Before"
+					if delta < 0 {
+						name = "After"
+					}
+					r := o
+					r.Time = o.Time.Add(delta)
+					r.Label = inlineCopy(c.Locale(), "ReferenceTime")
+					inlineReadoutRow(c.Key(i), inlineCopy(c.Locale(), name), nil, func(c *ui.Context) { timer.RelativeTime(c, r).AlignSelf(ui.Center) })
+				}
+				return
+			}
+			primary(c.Key("primary"))
+			for i, name := range []string{"notes/preview.go", "README.md", "assets/cover.png"} {
+				inlineReadoutRow(c.Key(i), name, nil, func(c *ui.Context) {
+					if index < 3 {
+						o := diffviewer.DiffStatsOptions{Added: 84, Deleted: 19, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsVariant(index), Label: inlineCopy(c.Locale(), "ReferenceStats")}
+						if i == 1 {
+							o.Added, o.Deleted = 0, 0
+						}
+						if i == 2 {
+							o.Status = diffviewer.StatsBinary
+						}
+						diffviewer.DiffStats(c, o).AlignSelf(ui.Center)
+					} else {
+						o := timer.RelativeTimeOptions{Time: inlineEpoch().Add(-3 * time.Hour), Now: now, Label: inlineCopy(c.Locale(), "ReferenceTime")}
+						if i == 1 {
+							o.Time = inlineEpoch().Add(-40 * 24 * time.Hour)
+						}
+						if i == 2 {
+							o.Time = time.Time{}
+						}
+						timer.RelativeTime(c, o).AlignSelf(ui.Center)
+					}
 				})
 			}
-			timer.RelativeTime(c.Key("unknown"), timer.RelativeTimeOptions{})
+		})
+	})
+	if index == 3 {
+		o := d.eventTime(index, now)
+		refreshTimer(c, root, active && d.Live && !o.Time.IsZero() && !o.Now.IsZero(), time.Second)
+	}
+}
+
+func inlineReadoutRow(c *ui.Context, name string, action func(), trailing func(*ui.Context)) {
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Gap(8).AlignItems(ui.Center).Children(func() {
+		if action != nil {
+			b := button.StyleButton(c, ui.ButtonBase(c.Key("original-item")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+				Width(0).Grow(1).MinWidth(0).Padding(0).Justify(ui.Start).Label(name).Tooltip(name)
+			b.Children(func() {
+				ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).AccessHidden(true)
+			})
+			b.OnClick(action)
+		} else {
+			ui.Text(c, name).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).Tooltip(name)
 		}
-		ui.Row(c.Key("controls")).Wrap().Gap(4).Children(func() {
-			if index < 3 {
-				segmented.Segmented(c.Key("data"), &d.Sample, inlineStatsChoices(c.Locale()), segmented.SegmentedOptions{Label: inlineCopy(c.Locale(), "Data"), Size: button.Small})
-			} else {
+		trailing(c.Key("trailing"))
+	})
+}
+
+func renderInlineReadoutSettings(c *ui.Context, index int, d *inlineReadoutDemo) {
+	frame := c.Now()
+	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		if index < 3 {
+			ui.Text(c, inlineCopy(c.Locale(), "Data")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			segmented.Segmented(c.Key("data"), &d.Sample, inlineStatsChoices(c.Locale()), segmented.SegmentedOptions{Label: inlineCopy(c.Locale(), "Data"), Size: button.Small, ReduceMotion: true})
+		} else {
+			ui.Text(c, inlineCopy(c.Locale(), "TimeData")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			segmented.Segmented(c.Key("time-data"), &d.TimeSample, inlineTimeChoices(c.Locale(), index), segmented.SegmentedOptions{Label: inlineCopy(c.Locale(), "TimeData"), Size: button.Small, ReduceMotion: true})
+		}
+		if index == 3 {
+			ui.Row(c.Key("controls")).Wrap().Gap(4).Children(func() {
 				button.Button(c.Key("advance"), inlineCopy(c.Locale(), "Advance"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Offset += time.Minute })
 				label := "Start"
 				if d.Live {
@@ -125,13 +232,9 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 					d.Live = !d.Live
 				})
 				button.Button(c.Key("reset"), inlineCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Offset = 0; d.Live = false })
-			}
-		})
-		ui.Text(c, fmt.Sprintf(inlineCopy(c.Locale(), "Feedback"), d.Inspected)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			})
+		}
 	})
-	if index >= 3 {
-		refreshTimer(c, root, active && d.Live, time.Second)
-	}
 }
 
 func (s *State) inlineReadoutSections(index int) []documentSection {
@@ -139,7 +242,7 @@ func (s *State) inlineReadoutSections(index int) []documentSection {
 	if s.Browser.ModuleStageOnly {
 		d = &s.InlineReadouts.Modules[index]
 	}
-	return []documentSection{{ID: "usage", Title: inlineCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, _ float32) {
+	return []documentSection{{ID: "usage", Title: inlineCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
 		ui.Text(c, inlineCopy(c.Locale(), "Help")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 		code := ""
 		if index < 3 {
@@ -147,9 +250,20 @@ func (s *State) inlineReadoutSections(index int) []documentSection {
 			code = fmt.Sprintf("diffviewer.DiffStats(c.Key(\"original-change\"), diffviewer.DiffStatsOptions{\n    Added: %d, Deleted: %d,\n    Status: diffviewer.%s, Variant: diffviewer.%s,\n})", o.Added, o.Deleted, [...]string{"StatsUnknown", "StatsComplete", "StatsPartial", "StatsPending", "StatsBinary", "StatsUncountable"}[o.Status], [...]string{"StatsNumbers", "StatsBar", "StatsCompact"}[index])
 		} else {
 			code = "// The application retains event/now and schedules refresh only while visible.\n// Convert event.In(viewerLocation) to select the display zone.\ntimer.RelativeTime(c.Key(\"original-event\"), timer.RelativeTimeOptions{\n    Time: event, Now: now,\n})"
+			if d.TimeSample == "unknown" {
+				code = strings.Replace(code, "Time: event", "Time: time.Time{}", 1)
+			}
+			if d.TimeSample == "unknown-now" {
+				code = strings.Replace(code, "Now: now", "Now: time.Time{}", 1)
+			}
+			if index == 4 {
+				code = "// One original event, inspected before/at/after the chosen age boundary.\nfor i, delta := range []time.Duration{time.Second, 0, -time.Second} {\n    timer.RelativeTime(c.Key(i), timer.RelativeTimeOptions{Time: event.Add(delta), Now: now})\n}"
+			}
 		}
 		s.documentExample(c, documentExampleOptions{ID: inlineReadoutIDs[index], Label: inlineCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: code, Preview: func() {
 			renderInlineReadout(c, index, d, false, s.Mode == "" || s.Browser.ModuleStageOnly)
+		}, Settings: func() { renderInlineReadoutSettings(c, index, d) }, Feedback: func() {
+			ui.Text(c, fmt.Sprintf(inlineCopy(c.Locale(), "Feedback"), d.Inspected)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}})
 	}}}
 }

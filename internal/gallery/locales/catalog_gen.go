@@ -19877,3 +19877,147 @@ func InlineReadoutSample10() string { return In(i18n.Locale()).InlineReadoutSamp
 func (msgs Messages) InlineReadoutSample10() string {
 	return Catalog.Format(msgs.locale, "inlineReadoutSample10", nil)
 }
+
+// InlineReadoutSample11 returns a localized message.
+func InlineReadoutSample11() string { return In(i18n.Locale()).InlineReadoutSample11() }
+
+// InlineReadoutSample11 returns a localized message.
+func (msgs Messages) InlineReadoutSample11() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample11", nil)
+}
+
+// InlineReadoutStandalone returns a localized message.
+func InlineReadoutStandalone() string { return In(i18n.Locale()).InlineReadoutStandalone() }
+
+// InlineReadoutStandalone returns a localized message.
+func (msgs Messages) InlineReadoutStandalone() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutStandalone", nil)
+}
+
+// InlineReadoutUsage returns a localized message.
+func InlineReadoutUsage() string { return In(i18n.Locale()).InlineReadoutUsage() }
+
+// InlineReadoutUsage returns a localized message.
+func (msgs Messages) InlineReadoutUsage() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutUsage", nil)
+}
+
+// InlineReadoutBefore returns a localized message.
+func InlineReadoutBefore() string { return In(i18n.Locale()).InlineReadoutBefore() }
+
+// InlineReadoutBefore returns a localized message.
+func (msgs Messages) InlineReadoutBefore() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutBefore", nil)
+}
+
+// InlineReadoutAfter returns a localized message.
+func InlineReadoutAfter() string { return In(i18n.Locale()).InlineReadoutAfter() }
+
+// InlineReadoutAfter returns a localized message.
+func (msgs Messages) InlineReadoutAfter() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutAfter", nil)
+}
+
+// InlineReadoutReferenceStats returns a localized message.
+func InlineReadoutReferenceStats() string { return In(i18n.Locale()).InlineReadoutReferenceStats() }
+
+// InlineReadoutReferenceStats returns a localized message.
+func (msgs Messages) InlineReadoutReferenceStats() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutReferenceStats", nil)
+}
+
+// InlineReadoutReferenceTime returns a localized message.
+func InlineReadoutReferenceTime() string { return In(i18n.Locale()).InlineReadoutReferenceTime() }
+
+// InlineReadoutReferenceTime returns a localized message.
+func (msgs Messages) InlineReadoutReferenceTime() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutReferenceTime", nil)
+}
+
+// InlineReadoutTimeData returns a localized message.
+func InlineReadoutTimeData() string { return In(i18n.Locale()).InlineReadoutTimeData() }
+
+// InlineReadoutTimeData returns a localized message.
+func (msgs Messages) InlineReadoutTimeData() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTimeData", nil)
+}
+
+// InlineReadoutTime0 returns a localized message.
+func InlineReadoutTime0() string { return In(i18n.Locale()).InlineReadoutTime0() }
+
+// InlineReadoutTime0 returns a localized message.
+func (msgs Messages) InlineReadoutTime0() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime0", nil)
+}
+
+// InlineReadoutTime1 returns a localized message.
+func InlineReadoutTime1() string { return In(i18n.Locale()).InlineReadoutTime1() }
+
+// InlineReadoutTime1 returns a localized message.
+func (msgs Messages) InlineReadoutTime1() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime1", nil)
+}
+
+// InlineReadoutTime2 returns a localized message.
+func InlineReadoutTime2() string { return In(i18n.Locale()).InlineReadoutTime2() }
+
+// InlineReadoutTime2 returns a localized message.
+func (msgs Messages) InlineReadoutTime2() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime2", nil)
+}
+
+// InlineReadoutTime3 returns a localized message.
+func InlineReadoutTime3() string { return In(i18n.Locale()).InlineReadoutTime3() }
+
+// InlineReadoutTime3 returns a localized message.
+func (msgs Messages) InlineReadoutTime3() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime3", nil)
+}
+
+// InlineReadoutTime4 returns a localized message.
+func InlineReadoutTime4() string { return In(i18n.Locale()).InlineReadoutTime4() }
+
+// InlineReadoutTime4 returns a localized message.
+func (msgs Messages) InlineReadoutTime4() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime4", nil)
+}
+
+// InlineReadoutTime5 returns a localized message.
+func InlineReadoutTime5() string { return In(i18n.Locale()).InlineReadoutTime5() }
+
+// InlineReadoutTime5 returns a localized message.
+func (msgs Messages) InlineReadoutTime5() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime5", nil)
+}
+
+// InlineReadoutTime6 returns a localized message.
+func InlineReadoutTime6() string { return In(i18n.Locale()).InlineReadoutTime6() }
+
+// InlineReadoutTime6 returns a localized message.
+func (msgs Messages) InlineReadoutTime6() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime6", nil)
+}
+
+// InlineReadoutTime7 returns a localized message.
+func InlineReadoutTime7() string { return In(i18n.Locale()).InlineReadoutTime7() }
+
+// InlineReadoutTime7 returns a localized message.
+func (msgs Messages) InlineReadoutTime7() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime7", nil)
+}
+
+// InlineReadoutTime8 returns a localized message.
+func InlineReadoutTime8() string { return In(i18n.Locale()).InlineReadoutTime8() }
+
+// InlineReadoutTime8 returns a localized message.
+func (msgs Messages) InlineReadoutTime8() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime8", nil)
+}
+
+// InlineReadoutTime9 returns a localized message.
+func InlineReadoutTime9() string { return In(i18n.Locale()).InlineReadoutTime9() }
+
+// InlineReadoutTime9 returns a localized message.
+func (msgs Messages) InlineReadoutTime9() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutTime9", nil)
+}

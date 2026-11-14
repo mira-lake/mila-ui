@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -69,7 +70,9 @@ func FormatRelativeTime(event, now time.Time, language string) string {
 // It exposes the full date, numeric UTC offset and zone in native semantics and
 // a tooltip. Its native button opens the same detail on Enter, Space or pointer;
 // Escape dismisses it. The application owns Now and refresh scheduling: this
-// function never reads a clock, schedules a frame or starts a ticker.
+// function never reads a clock, schedules time refreshes or starts a ticker.
+// Detail text is selectable; its copy action writes the displayed full date
+// without future/observation annotations and is disabled for an unknown event.
 func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	value := FormatRelativeTime(o.Time, o.Now, c.Locale())
 	label := o.Label
@@ -87,11 +90,26 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	}
 	root := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
 		Height(24).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Label(label).Value(value).Description(detail).Tooltip(detail)
-	root.Children(func() {
-		ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
-	})
 	open := ui.Local(root, "relative-time-detail", func() bool { return false })
+	ink := c.Theme().TextMuted
+	if *open {
+		root.Background(c.Theme().SurfaceHover)
+		ink = c.Theme().Text
+	}
+	root.Children(func() {
+		ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(ink).SingleLine().AccessHidden(true)
+	})
 	root.Expanded(*open).OnClick(func() { *open = !*open })
-	ui.Popover(c, root, open, func() { ui.Text(c, detail).MaxWidth(240).FontSize(theme.FontCaption) })
+	services := c.Services()
+	ui.PopoverBase(c, root, open, func(panel ui.Element) {
+		w, _ := c.Size()
+		surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
+			Padding(10, 12).Gap(6).Radius(6).Border(1, c.Theme().Border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, detail).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
+		date := o.Time.Format("2006-01-02 15:04:05 -07:00 MST")
+		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Time.IsZero()}}).
+			AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(date) })
+	})
 	return root
 }

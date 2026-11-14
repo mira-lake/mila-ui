@@ -628,5 +628,9 @@
   "inlineTimeUnknown": "事件时间未知",
   "inlineTimeUnknownNow": "观测时间未知",
   "inlineTimeFutureDetail": "未来事件",
-  "inlineTimeFutureDate": "{date}（未来）"
+  "inlineTimeFutureDate": "{date}（未来）",
+  "inlineStatsBinaryShort": "二进制",
+  "inlineStatsUncountableShort": "不可计",
+  "inlineStatsCopy": "复制精确计数",
+  "inlineTimeCopy": "复制完整日期"
 }

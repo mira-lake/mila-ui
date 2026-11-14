@@ -11,10 +11,28 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func mountInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, active bool) {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+		renderInlineReadout(c.Key("preview"), index, d, false, active)
+		renderInlineReadoutSettings(c.Key("settings"), index, d)
+	})
+}
+
+func chooseInlineData(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	a, ok := tt.AccessByRole(ui.RoleRadio, label)
+	if !ok {
+		t.Fatalf("missing data choice %q", label)
+	}
+	x, y := a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2
+	tt.Press(x, y)
+	tt.Release(x, y)
+}
+
 func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 	for index := range 5 {
 		d := inlineReadoutDemo{}
-		tt := ui.NewTester(func(c *ui.Context) { renderInlineReadout(c, index, &d, false, true) }, 390, 650)
+		tt := ui.NewTester(func(c *ui.Context) { mountInlineReadout(c, index, &d, true) }, 390, 650)
 		tt.SetLocale("en")
 		if err := tt.Click(inlineCopy("en", "Item")); err != nil {
 			t.Fatal(err)
@@ -34,7 +52,7 @@ func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 			if d.Sample != "large" {
 				t.Fatal("data control failed")
 			}
-		} else {
+		} else if index == 3 {
 			tt.Click("Event time")
 			if d.Inspected != 1 || !tt.HasText("2032-06-18 11:59:10 +00:00 UTC") {
 				t.Fatal("time activated primary or did not open")
@@ -54,6 +72,13 @@ func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 			if d.Live || d.Offset != 0 {
 				t.Fatal("reset failed")
 			}
+		} else {
+			if err := tt.Click(inlineCopy("en", "Time2")); err != nil {
+				t.Fatal(err)
+			}
+			if d.TimeSample != "hour" {
+				t.Fatal("cannot select a boundary")
+			}
 		}
 	}
 	s := New()
@@ -70,7 +95,7 @@ func TestInlineReadoutDataChoiceKeyboardAndIdentity(t *testing.T) {
 		shown := true
 		tt := ui.NewTester(func(c *ui.Context) {
 			if shown {
-				renderInlineReadout(c, index, &d, false, true)
+				mountInlineReadout(c, index, &d, true)
 			}
 		}, 390, 800)
 		tt.SetLocale("en")
@@ -115,13 +140,46 @@ func TestInlineReadoutDataChoiceKeyboardAndIdentity(t *testing.T) {
 		for i, id := range inlineStatsSampleIDs {
 			tt.SetLocale("en")
 			choice := inlineStatsChoices("en")[i]
-			if err := tt.Click(choice.Label); err != nil {
-				t.Fatal(err)
-			}
+			chooseInlineData(t, tt, choice.Label)
 			if d.Sample != id {
 				t.Fatalf("cannot choose %s", id)
 			}
 		}
+	}
+}
+
+func TestInlineReadoutTimeDataAndCopy(t *testing.T) {
+	d := inlineReadoutDemo{}
+	shown := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		if shown {
+			mountInlineReadout(c, 3, &d, true)
+		}
+	}, 390, 750)
+	tt.SetLocale("en")
+	wants := []string{"now", "1m", "1h", "1d", "1w", "5/14", "2031/6/18", "in 2h", "—", "—"}
+	for i, choice := range inlineTimeChoices("en", 3) {
+		chooseInlineData(t, tt, choice.Label)
+		a, ok := tt.AccessByRole(ui.RoleButton, "Event time")
+		if !ok || a.Value != wants[i] || d.TimeSample != choice.ID || d.Inspected != 0 {
+			t.Fatalf("time sample %s: %+v, model=%+v", choice.ID, a, d)
+		}
+	}
+	chooseInlineData(t, tt, "Future")
+	tt.Click("Event time")
+	tt.Click("Copy full date")
+	if tt.Clipboard() != "2032-06-18 14:00:00 +00:00 UTC" {
+		t.Fatal("date copy did not use original event")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.SetLocale("zh-Hans")
+	tt.SetSize(280, 750)
+	shown = false
+	tt.Frame()
+	shown = true
+	tt.Frame()
+	if d.TimeSample != "future" {
+		t.Fatal("time selection replaced on locale/size/remount")
 	}
 }
 
@@ -133,15 +191,15 @@ func TestInlineReadoutClockVisibilityAndRemount(t *testing.T) {
 		builds++
 		ui.Scroll(c).TrackScroll(&scroll).Fill().Children(func() {
 			if shown {
-				renderInlineReadout(c, 3, &d, false, active)
+				mountInlineReadout(c, 3, &d, active)
 			}
 			ui.Box(c).Height(1000)
 		})
-	}, 390, 250)
+	}, 390, 500)
 	tt.SetLocale("en")
 	tt.Click("Run example clock")
 	tt.Advance(2 * time.Second)
-	for _, mode := range []string{"inactive", "window", "offscreen", "unmounted"} {
+	for _, mode := range []string{"inactive", "window", "offscreen", "unmounted", "unknown", "unknown-now"} {
 		switch mode {
 		case "inactive":
 			active = false
@@ -151,6 +209,8 @@ func TestInlineReadoutClockVisibilityAndRemount(t *testing.T) {
 			scroll.Y = scroll.MaxY
 		case "unmounted":
 			shown = false
+		case "unknown", "unknown-now":
+			d.TimeSample = mode
 		}
 		tt.Frame()
 		tt.Advance(2 * time.Second)
@@ -160,6 +220,7 @@ func TestInlineReadoutClockVisibilityAndRemount(t *testing.T) {
 			t.Fatalf("%s clock kept refreshing", mode)
 		}
 		active, shown, scroll.Y = true, true, 0
+		d.TimeSample = "recent"
 		tt.SetWindowHidden(false)
 		tt.Frame()
 		tt.Frame()
@@ -250,5 +311,30 @@ func TestInlineReadoutDataStateVisuals(t *testing.T) {
 		}, 390, 1000)
 		tt.SetLocale("en")
 		shot(t, tt, fmt.Sprintf("inline-data-states-dark-%t", dark))
+	}
+}
+
+func TestInlineReadoutDetailVisuals(t *testing.T) {
+	if os.Getenv("MILA_EVIDENCE") == "" {
+		t.Skip("visual evidence requested explicitly")
+	}
+	for _, dark := range []bool{false, true} {
+		for _, index := range []int{1, 3} {
+			d := inlineReadoutDemo{Sample: "extreme", TimeSample: "future"}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				ui.Column(c).Fill().Padding(20).Background(c.Theme().Background).Children(func() { renderInlineReadout(c, index, &d, false, true) })
+			}, 390, 440)
+			tt.SetLocale("en")
+			label := "Change statistics"
+			if index == 3 {
+				label = "Event time"
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			shot(t, tt, fmt.Sprintf("inline-detail-%d-dark-%t", index, dark))
+		}
 	}
 }

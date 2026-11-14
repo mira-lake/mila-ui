@@ -73,8 +73,19 @@ func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 	if !tt.HasText(a.Description) {
 		t.Fatal("keyboard full date absent")
 	}
+	tt.Key(0, ui.KeyTab)
+	copy, _ := tt.AccessByRole(ui.RoleButton, "Copy full date")
+	if !copy.Focused {
+		t.Fatalf("date copy is not keyboard reachable: %+v", copy)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if tt.Clipboard() != a.Description {
+		t.Fatal("full date copy changed the supplied zone")
+	}
 	tt.Key(0, ui.KeyEscape)
-	if tt.HasText(a.Description) {
+	closed, _ := tt.AccessByRole(ui.RoleButton, "Updated")
+	_, copyStillVisible := tt.AccessByRole(ui.RoleButton, "Copy full date")
+	if closed.Expanded || copyStillVisible {
 		t.Fatal("Escape failed")
 	}
 	now = event.Add(time.Hour)
