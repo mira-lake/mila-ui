@@ -17,6 +17,9 @@ var navigationEnglishNames = map[string]string{
 	"录音":           "Recorder",
 
 	"信息列表":         "Information List",
+
+	"事件时间":         "Relative Time",
+	"变更统计":         "Change Statistics",
 	"对话框":          "Dialog",
 	"骨架屏":          "Skeleton",
 	"饼环图":          "Pie & Donut",

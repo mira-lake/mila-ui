@@ -70,6 +70,7 @@ type State struct {
 	Gauges                  gaugeFamily
 	Lists                   listFamily
 	Timers                  timerFamily
+	InlineReadouts          inlineReadoutFamily
 	NoticeFamily            notificationFamily
 	PieCharts               pieChartFamily
 	BarCharts               barChartFamily

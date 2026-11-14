@@ -1,0 +1,115 @@
+package timer
+
+import (
+	"strconv"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// RelativeTimeOptions describes an event observed at an explicit Now.
+// A zero Time or Now means unknown. Time's location controls absolute dates;
+// convert it with Time.In before calling to choose the viewer's time zone.
+type RelativeTimeOptions struct {
+	Time, Now time.Time
+	Label     string
+}
+
+// FormatRelativeTime formats an event in Chinese or English (Chinese fallback).
+// Past ages below one minute say now; whole minutes, hours, days and weeks are
+// floored at 1m, 1h, 24h and 7d. At 35d it shows a local month/day, with year when
+// different from Now in Time's location. Future times use the same thresholds
+// with explicit future wording, including below one minute. Zero inputs return —.
+func FormatRelativeTime(event, now time.Time, language string) string {
+	if event.IsZero() || now.IsZero() {
+		return "—"
+	}
+	format := func(key string, args map[string]any) string { return i18n.Catalog.Format(language, key, args) }
+	future := event.After(now)
+	age := now.Sub(event)
+	if future {
+		age = event.Sub(now)
+	}
+	if age < time.Minute {
+		if future {
+			return format("inlineTimeSoon", nil)
+		}
+		return format("inlineTimeNow", nil)
+	}
+	key, n := "", int64(0)
+	switch {
+	case age < time.Hour:
+		key, n = "inlineTimeMinutes", int64(age/time.Minute)
+	case age < 24*time.Hour:
+		key, n = "inlineTimeHours", int64(age/time.Hour)
+	case age < 7*24*time.Hour:
+		key, n = "inlineTimeDays", int64(age/(24*time.Hour))
+	case age < 35*24*time.Hour:
+		key, n = "inlineTimeWeeks", int64(age/(7*24*time.Hour))
+	default:
+		key = "inlineTimeDate"
+		if event.Year() != now.In(event.Location()).Year() {
+			key = "inlineTimeYearDate"
+		}
+	}
+	text := format(key, map[string]any{"n": strconv.FormatInt(n, 10), "year": strconv.Itoa(event.Year()), "month": strconv.Itoa(int(event.Month())), "day": strconv.Itoa(event.Day())})
+	if future {
+		if age >= 35*24*time.Hour {
+			return format("inlineTimeFutureDate", map[string]any{"date": text})
+		}
+		return format("inlineTimeFuture", map[string]any{"time": text})
+	}
+	return text
+}
+
+// RelativeTime renders a compact event timestamp independent of duration timers.
+// It exposes the full date, numeric UTC offset and zone in native semantics and
+// a tooltip. Its native button opens the same detail on Enter, Space or pointer;
+// Escape dismisses it. The application owns Now and refresh scheduling: this
+// function never reads a clock, schedules time refreshes or starts a ticker.
+// Detail text is selectable; its copy action writes the displayed full date
+// without future/observation annotations and is disabled for an unknown event.
+func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
+	value := FormatRelativeTime(o.Time, o.Now, c.Locale())
+	label := o.Label
+	if label == "" {
+		label = i18n.Text(c, "inlineTimeLabel", nil)
+	}
+	detail := i18n.Text(c, "inlineTimeUnknown", nil)
+	if !o.Time.IsZero() {
+		detail = o.Time.Format("2006-01-02 15:04:05 -07:00 MST")
+		if o.Now.IsZero() {
+			detail += " · " + i18n.Text(c, "inlineTimeUnknownNow", nil)
+		} else if o.Time.After(o.Now) {
+			detail += " · " + i18n.Text(c, "inlineTimeFutureDetail", nil)
+		}
+	}
+	root := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+		Height(24).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Label(label).Value(value).Description(detail).Tooltip(detail)
+	open := ui.Local(root, "relative-time-detail", func() bool { return false })
+	ink := c.Theme().TextMuted
+	if *open {
+		root.Background(c.Theme().SurfaceHover)
+		ink = c.Theme().Text
+	}
+	root.Children(func() {
+		ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(ink).SingleLine().AccessHidden(true)
+	})
+	root.Expanded(*open).OnClick(func() { *open = !*open })
+	services := c.Services()
+	ui.PopoverBase(c, root, open, func(panel ui.Element) {
+		w, _ := c.Size()
+		surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).
+			Padding(10, 12).Gap(6).Radius(6).Border(1, c.Theme().Border).Margin(4, 0, 0, 0).AttachEdgeMargin(12)
+		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, detail).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
+		date := o.Time.Format("2006-01-02 15:04:05 -07:00 MST")
+		button.Button(c.Key("copy"), i18n.Text(c, "inlineTimeCopy", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Time.IsZero()}}).
+			AlignSelf(ui.Start).OnClick(func() { services.WriteClipboard(date) })
+	})
+	return root
+}
