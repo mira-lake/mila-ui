@@ -123,7 +123,7 @@ func renderRecorder(c *ui.Context, d *recorderDemo) {
 		}
 		t := c.Theme()
 		ui.Row(c).FillWidth().MinWidth(0).Height(48).Padding(4, 0).Gap(8).
-			AlignItems(ui.Center).Radius(12).Background(t.Surface.Mix(t.Background, .5)).Children(func() {
+			AlignItems(ui.Center).Radius(12).Background(t.Surface).Children(func() {
 			tools := func() {
 				c.Key("toolbar-tools")
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -242,7 +242,7 @@ ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
 		return `// Keep utility controls and Send outside the recording area's bounds.
 t := c.Theme()
 toolbar := ui.Row(c).FillWidth().MinWidth(0).Height(48).Padding(4,0).Gap(8).
-    AlignItems(ui.Center).Radius(12).Background(t.Surface.Mix(t.Background,.5))
+    AlignItems(ui.Center).Radius(12).Background(t.Surface)
 toolbar.Children(func() {
 ` + "    " + strings.ReplaceAll(body, "\n", "\n    ") + `
     c.Key("toolbar-send")
