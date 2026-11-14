@@ -346,3 +346,143 @@ func TestRecorderProcessingFeedbackOnlyRepaintsAndRespectsReducedMotion(t *testi
 		})
 	}
 }
+
+func TestRecorderAutoPlacementKeepsActionsInsideArea(t *testing.T) {
+	for _, width := range []int{160, 300, 760} {
+		for _, align := range []ui.Align{ui.Start, ui.Center, ui.End} {
+			t.Run(fmt.Sprintf("%d/%d", width, align), func(t *testing.T) {
+				phase := recorder.Idle
+				tt := ui.NewTester(func(c *ui.Context) {
+					area := ui.Row(c).FillWidth().Height(100).Padding(10).Justify(align).AlignItems(ui.Center)
+					area.Children(func() {
+						recorder.Recorder(c, recorder.RecorderOptions{
+							Phase: phase, Expansion: recorder.SlideAuto, SlideBounds: ui.Rect{X: 10, W: float32(width - 20)},
+							OnStart: func() { phase = recorder.Recording }, OnConfirm: func() { phase = recorder.Processing }, OnCancel: func() { phase = recorder.Idle },
+						})
+					})
+				}, width, 140)
+				tt.SetLocale("en")
+				tt.Advance(time.Millisecond)
+				mic, _ := tt.Find("Start recording")
+				tt.Key(0, ui.KeyTab)
+				tt.Key(0, ui.KeyEnter)
+				tt.Advance(time.Second)
+				finish, ok := tt.Find("Finish recording")
+				cancel, present := tt.Find("Cancel recording")
+				if !ok || !present || math.Abs(float64(finish.X+finish.W/2-mic.X-mic.W/2)) > .1 || finish.Y != mic.Y {
+					t.Fatalf("automatic reveal moved the anchor: mic=%+v finish=%+v", mic, finish)
+				}
+				if cancel.X < 10 || cancel.X+cancel.W > float32(width-10) || cancel.W < 32 || cancel.X < finish.X+finish.W && cancel.X+cancel.W > finish.X {
+					t.Fatalf("automatic reveal clipped or overlapped actions: cancel=%+v finish=%+v", cancel, finish)
+				}
+				if (cancel.X > finish.X) != (align == ui.Start) {
+					t.Fatal("automatic reveal did not select the available side")
+				}
+				if !tt.Focused("Cancel recording") {
+					t.Fatal("opening lost trigger focus")
+				}
+				if err := tt.Click("Finish recording"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(time.Second)
+				if phase != recorder.Processing {
+					t.Fatal("finish was not usable outside the anchor slot")
+				}
+				if err := tt.Click("Cancel recording"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(40 * time.Millisecond)
+				if err := tt.Click("Start recording"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(time.Second)
+				tt.Key(0, ui.KeyEscape)
+				tt.Advance(time.Second)
+				if phase != recorder.Idle || !tt.Focused("Start recording") || tt.FramePending() {
+					t.Fatal("reversed reveal lost Escape, focus or settling")
+				}
+			})
+		}
+	}
+}
+
+func TestRecorderRightSlideAndAutoResize(t *testing.T) {
+	for _, expansion := range []recorder.Expansion{recorder.SlideRight, recorder.SlideAuto} {
+		t.Run(fmt.Sprint(expansion), func(t *testing.T) {
+			phase := recorder.Idle
+			tt := ui.NewTester(func(c *ui.Context) {
+				area := ui.Row(c).FillWidth().Height(100).Padding(10).Justify(ui.Start).AlignItems(ui.Center)
+				area.Children(func() {
+					recorder.Recorder(c, recorder.RecorderOptions{Phase: phase, Expansion: expansion, SlideBounds: ui.Rect{X: area.Bounds().X + 10, W: area.Bounds().W - 20}, OnStart: func() { phase = recorder.Recording }, OnCancel: func() { phase = recorder.Idle }, OnConfirm: func() {}})
+				})
+			}, 760, 140)
+			tt.SetLocale("en")
+			if err := tt.Click("Start recording"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			tt.SetSize(180, 140)
+			tt.Advance(time.Second)
+			finish, _ := tt.Find("Finish recording")
+			cancel, _ := tt.Find("Cancel recording")
+			if cancel.X <= finish.X || cancel.X+cancel.W > 170.1 {
+				t.Fatalf("resizing clipped the rightward reveal: %+v", cancel)
+			}
+			if err := tt.Click("Cancel recording"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("resized recorder kept polling geometry")
+			}
+		})
+	}
+}
+
+func TestRecorderAutoInitialActiveMountAndStableDirection(t *testing.T) {
+	phase, align := recorder.Recording, ui.Start
+	tt := ui.NewTester(func(c *ui.Context) {
+		area := ui.Row(c).FillWidth().Height(100).Padding(10).Justify(align).AlignItems(ui.Center)
+		area.Children(func() {
+			recorder.Recorder(c, recorder.RecorderOptions{
+				Phase: phase, Expansion: recorder.SlideAuto, ReduceMotion: true,
+				ConfirmLabel: "Finish", CancelLabel: "Cancel", StartLabel: "Start",
+				OnStart: func() { phase = recorder.Recording }, OnConfirm: func() {}, OnCancel: func() { phase = recorder.Idle },
+			})
+		})
+	}, 760, 140)
+	tt.Advance(time.Millisecond)
+	finish, _ := tt.Find("Finish")
+	cancel, _ := tt.Find("Cancel")
+	if cancel.X <= finish.X {
+		t.Fatal("initial active mount did not measure the available side")
+	}
+	align = ui.Center
+	tt.Frame()
+	tt.Frame() // Bounds use the committed frame after the parent repositions.
+	finish, _ = tt.Find("Finish")
+	cancel, _ = tt.Find("Cancel")
+	if cancel.X <= finish.X {
+		t.Fatal("recording flipped direction while its chosen side still fit")
+	}
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Millisecond)
+	if err := tt.Click("Start"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Millisecond)
+	finish, _ = tt.Find("Finish")
+	cancel, _ = tt.Find("Cancel")
+	if cancel.X >= finish.X {
+		t.Fatal("next recording did not reconsider placement")
+	}
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("reduced recorder kept measuring after returning idle")
+	}
+}

@@ -1177,7 +1177,18 @@
   "catalog_recorder_expanding_purpose": "Click the microphone to reveal a small waveform strip. Finish or cancel to fold it away.",
   "navRecorder": "Recorder",
   "recorderSlideTitle": "Sliding Voice Recorder",
-  "recorderSlideDescription": "Keep the microphone fixed while the strip slides out to the left and returns along the same path.",
+  "recorderSlideDescription": "Keep the microphone fixed; the strip chooses an available side and returns along the same path.",
   "catalog_recorder_sliding_name": "Sliding Voice Recorder",
-  "catalog_recorder_sliding_purpose": "Keep the microphone fixed while the strip slides out to the left and returns along the same path."
+  "catalog_recorder_sliding_purpose": "Keep the microphone fixed; the strip chooses an available side and returns along the same path.",
+  "recorderPlacement": "Microphone position",
+  "recorderPlaceLeft": "Left",
+  "recorderPlaceCenter": "Center",
+  "recorderPlaceRight": "Right",
+  "recorderDirection": "Reveal direction",
+  "recorderAuto": "Auto",
+  "recorderToLeft": "To left",
+  "recorderToRight": "To right",
+  "recorderToolbarAdd": "Add tool (example)",
+  "recorderToolbarModel": "Model ▾",
+  "recorderToolbarSend": "Send button (example)"
 }

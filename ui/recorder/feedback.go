@@ -6,11 +6,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func processingLabel(c *ui.Context, label string, reduced bool, started time.Time) {
+func processingLabel(c *ui.Context, label string, reduced bool, started time.Time, right bool) {
 	ink, base := c.Theme().Text, c.Theme().TextMuted
 	// The flexible slot aligns a content-sized label beside the time. The
 	// shimmer travels over those glyphs rather than the empty signal slot.
-	ui.Row(c).Grow(1).MinWidth(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+	slot := ui.Row(c).Grow(1).MinWidth(0).Justify(ui.End).AlignItems(ui.Center)
+	if right {
+		slot.Justify(ui.Start)
+	}
+	slot.Children(func() {
 		ui.Text(c, label).Font("").FontSize(13).TextColor(ui.Transparent).
 			MinWidth(0).SingleLine().ClipX().Role(ui.RoleStatus).Busy(true).
 			Draw(func(p *ui.Painter, r ui.Rect) {

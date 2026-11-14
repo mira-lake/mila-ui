@@ -5354,8 +5354,19 @@
   "catalog_recorder_expanding_name": "展开录音",
   "catalog_recorder_expanding_purpose": "点击小麦克风，展开一条声波；确认完成，或取消收回。",
   "navRecorder": "录音",
-  "recorderSlideTitle": "左滑录音",
-  "recorderSlideDescription": "麦克风保持原位，录音条向左滑出，结束后沿原路滑回。",
-  "catalog_recorder_sliding_name": "左滑录音",
-  "catalog_recorder_sliding_purpose": "麦克风保持原位，录音条向左滑出，结束后沿原路滑回。"
+  "recorderSlideTitle": "滑出录音",
+  "recorderSlideDescription": "麦克风保持原位，录音条按可用空间向左或向右滑出，结束后原路收回。",
+  "catalog_recorder_sliding_name": "滑出录音",
+  "catalog_recorder_sliding_purpose": "麦克风保持原位，录音条按可用空间向左或向右滑出，结束后原路收回。",
+  "recorderPlacement": "麦克风位置",
+  "recorderPlaceLeft": "左侧",
+  "recorderPlaceCenter": "中间",
+  "recorderPlaceRight": "右侧",
+  "recorderDirection": "展开方向",
+  "recorderAuto": "自动",
+  "recorderToLeft": "向左",
+  "recorderToRight": "向右",
+  "recorderToolbarAdd": "添加工具（示意）",
+  "recorderToolbarModel": "模型 ▾",
+  "recorderToolbarSend": "发送按钮（示意）"
 }

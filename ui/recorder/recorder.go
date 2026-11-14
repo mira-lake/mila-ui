@@ -43,6 +43,12 @@ const (
 	// The microphone and finish action share the same fixed center. The caller
 	// supplies enough unclipped space to the left through Width.
 	SlideLeft
+	// SlideRight preserves the microphone slot and reveals the capsule to its right.
+	SlideRight
+	// SlideAuto prefers leftward expansion when it fits, otherwise chooses the
+	// side with more room inside SlideBounds. The direction stays stable until
+	// closing finishes, unless resizing leaves too little room for the actions.
+	SlideAuto
 )
 
 // RecorderOptions configures a controlled recording strip. Samples is amplitude
@@ -50,8 +56,11 @@ const (
 // Values are clamped to [0,1], and nonfinite values are treated as silence.
 // Elapsed is supplied by the caller and never advances on its own.
 // Width defaults to 320 DIPs. Centered shrinks to the available parent width;
-// SlideLeft requires that much unclipped space ending at the microphone's right
-// edge. A parent can bound Width to its available recording area.
+// Sliding modes keep a 40-DIP slot. SlideBounds optionally supplies the allowed
+// horizontal area in window DIPs; its zero value uses the window. Width is
+// capped to the selected side's space. Provide at least 80 DIPs on one side,
+// including the anchor; narrow strips omit time, then the waveform.
+// Ancestors must allow the capsule to paint within that area without clipping.
 //
 // OnStart, OnConfirm and OnCancel are deferred native input actions. Set Phase
 // in the caller after accepting the action. Confirm requests stopping capture;
@@ -65,6 +74,7 @@ type RecorderOptions struct {
 	Elapsed                                                 time.Duration
 	Samples                                                 []float32
 	Width                                                   float32
+	SlideBounds                                             ui.Rect
 	Disabled, ReduceMotion                                  bool
 	Label, StartLabel, CancelLabel, ConfirmLabel, BusyLabel string
 	OnStart, OnConfirm, OnCancel                            func()
@@ -78,15 +88,18 @@ type recorderMotion struct {
 	exitSamples          [waveformBars]float32
 	processingAt         time.Time
 	hovered, suppressTip bool
+	slideRight, slideSet bool
+	windowWidth          float32
 }
 
 // Recorder renders a 40-DIP microphone that expands into a recording capsule.
 // Set c.Key before calling, and retain the caller's recording model per object
 // and window. The returned group is valid only in this build. Centered owns an
 // animated layout width. SlideLeft keeps that group 40 DIPs wide, paints the
-// capsule outside it to the left, and preserves its anchor throughout reversal.
+// capsule outside it, and preserves its anchor throughout reversal. SlideRight
+// and SlideAuto retain the same slot and ownership contract.
 // Configure Width rather than overriding either form's layout width afterward.
-// SlideLeft must not be placed inside a clipping ancestor that cuts its reveal.
+// Sliding forms must not be placed inside an ancestor that clips their reveal.
 //
 // Tab navigates native buttons; Enter or Space activates them. Escape cancels
 // while focus is inside the active strip. Opening moves existing trigger focus
@@ -100,7 +113,7 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 		phase = Idle
 	}
 	active := phase != Idle
-	sliding := o.Expansion == SlideLeft
+	sliding := o.Expansion >= SlideLeft && o.Expansion <= SlideAuto
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	width := o.Width
 	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
@@ -127,6 +140,10 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 		amount = root.AnimateTo("recorder-expand", amount, ui.Animation{
 			Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0},
 		})
+	}
+	right := false
+	if sliding {
+		right, width = slidePlacement(c, root, o, m, phase, width, amount)
 	}
 	span := 40 + (width-40)*amount
 	root.Width(span).MaxWidth(width)
@@ -165,7 +182,12 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 		pane := ui.Row(c).FillWidth().MinWidth(0).Height(40).Radius(20).
 			Background(fill).Border(1, edge)
 		if sliding {
-			pane.Absolute().Top(0).Right(0).Width(span)
+			pane.Absolute().Top(0).Width(span)
+			if right {
+				pane.Left(0)
+			} else {
+				pane.Right(0)
+			}
 		}
 		if !t.Dark {
 			pane.Shadow(0, 1, 4, 0, ui.Hex("#000000").Alpha(.065*amount))
@@ -178,28 +200,54 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 				// The clipped signal stays opaque through most of its travel.
 				// Its actions become inert immediately when the host closes it.
 				c.Key("strip")
-				ui.Row(c).Absolute().Top(0).Left(0).Right(38).Height(38).MinWidth(0).
+				strip := ui.Row(c).Absolute().Top(0).Height(38).MinWidth(0).
 					Padding(0, 3).Gap(8).AlignItems(ui.Center).ClipX().
-					Opacity(min(1, amount/.25)).Disabled(!active).AccessHidden(!active).Children(func() {
-					c.Key("cancel")
-					recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced).Bind(&m.cancel)
-					if m.phase == Idle && active && focus {
-						m.cancel.Focus(c)
+					Opacity(min(1, amount/.25)).Disabled(!active).AccessHidden(!active)
+				if right {
+					strip.Left(38).Right(0).Justify(ui.End)
+				} else {
+					strip.Left(0).Right(38)
+				}
+				strip.Children(func() {
+					cancel := func() {
+						c.Key("cancel")
+						recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced).Bind(&m.cancel)
+						if m.phase == Idle && active && focus {
+							m.cancel.Focus(c)
+						}
 					}
-					c.Key("signal")
-					if visiblePhase == Processing {
-						processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced, m.processingAt)
-					} else {
-						waveform(c, samples, reduced, t.Text)
+					signal := func() {
+						if width < 104 || visiblePhase == Processing && width < 160 {
+							return
+						}
+						c.Key("signal")
+						if visiblePhase == Processing {
+							processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced, m.processingAt, right)
+						} else {
+							waveform(c, samples, reduced, t.Text)
+						}
 					}
 					seconds := int64(max(0, elapsed) / time.Second)
 					reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 					if active {
 						root.Value(reading)
 					}
-					ui.Text(c, reading).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted).
-						MinWidth(36).MaxWidth(56).Shrink(0).TextAlign(ui.End).
-						SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)
+					timeLabel := func() {
+						if width >= 160 {
+							ui.Text(c, reading).FontFeatures("tnum").FontSize(12).TextColor(t.TextMuted).
+								MinWidth(36).MaxWidth(56).Shrink(0).TextAlign(ui.End).
+								SingleLine().Ellipsis("…").Tooltip(reading).AccessHidden(true)
+						}
+					}
+					if right {
+						timeLabel()
+						signal()
+						cancel()
+					} else {
+						cancel()
+						signal()
+						timeLabel()
+					}
 				})
 			}
 			// One native target owns the anchor; old glyphs are decoration,
@@ -209,8 +257,12 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 				key = "confirm"
 			}
 			c.Key(key)
-			anchor := recorderAnchor(c, o, m, phase, visiblePhase, amount, reduced).
-				Absolute().Top(0).Right(0)
+			anchor := recorderAnchor(c, o, m, phase, visiblePhase, amount, reduced).Absolute().Top(0)
+			if right {
+				anchor.Left(0)
+			} else {
+				anchor.Right(0)
+			}
 			if !active {
 				anchor.Bind(&m.start)
 				if m.phase != Idle && focus {

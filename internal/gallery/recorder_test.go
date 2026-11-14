@@ -97,12 +97,13 @@ import (
 )
 func TestCopiedRecorder(t *testing.T) {
 `)
-	for _, sliding := range []bool{false, true} {
+	for _, setting := range []recorderDemo{{}, {Sliding: true}, {Sliding: true, Placement: "left", Direction: "right"}, {Sliding: true, Placement: "center", Direction: "left"}} {
 		for _, soft := range []bool{false, true} {
 			for _, disabled := range []bool{false, true} {
 				for _, reduced := range []bool{false, true} {
-					d := recorderDemo{Soft: soft, Disabled: disabled, Reduced: reduced, Sliding: sliding}
-					fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", fmt.Sprintf("sliding%t/soft%t/disabled%t/reduced%t", sliding, soft, disabled, reduced))
+					d := setting
+					d.Soft, d.Disabled, d.Reduced = soft, disabled, reduced
+					fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", fmt.Sprintf("sliding%t/%s/%s/soft%t/disabled%t/reduced%t", d.Sliding, d.Placement, d.Direction, soft, disabled, reduced))
 					source.WriteString(`
     phase, elapsed, samples := recorder.Idle, 3*time.Second, []float32{.2,.8,.4}
     startCapture := func() { phase = recorder.Recording }
@@ -193,5 +194,45 @@ func TestRecorderSlidingGalleryAndNativeEvidence(t *testing.T) {
 		}
 		shot(t, tt, "recorder-slide-route")
 		s.Close()
+	}
+}
+
+func TestRecorderToolbarPlacementEvidence(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{300, 760} {
+			for _, placement := range []string{"left", "center", "right"} {
+				d := recorderDemo{Sliding: true, Placement: placement}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(dark))
+					ui.Column(c).Fill().Padding(20).Children(func() { renderRecorder(c, &d) })
+				}, width, 160)
+				tt.SetLocale("zh-Hans")
+				tt.Advance(time.Millisecond)
+				send, _ := tt.Find("发送按钮（示意）")
+				mic, _ := tt.Find("开始录音")
+				prefix := fmt.Sprintf("recorder-toolbar-%s-%d-dark-%t", placement, width, dark)
+				shot(t, tt, prefix+"-idle")
+				mustClick(t, tt, "开始录音")
+				tt.Advance(40 * time.Millisecond)
+				shot(t, tt, prefix+"-opening")
+				tt.Advance(time.Second)
+				finish, _ := tt.Find("完成录音")
+				current, _ := tt.Find("发送按钮（示意）")
+				if send != current || finish.X+finish.W/2 != mic.X+mic.W/2 {
+					t.Fatal("toolbar layout or microphone moved")
+				}
+				cancel, _ := tt.Find("取消录音")
+				if cancel.X+cancel.W > send.X || cancel.X < 20 {
+					t.Fatalf("reveal covered Send or left the area: %+v send=%+v", cancel, send)
+				}
+				shot(t, tt, prefix+"-recording")
+				mustClick(t, tt, "完成录音")
+				tt.Advance(200 * time.Millisecond)
+				shot(t, tt, prefix+"-processing")
+				mustClick(t, tt, "取消录音")
+				tt.Advance(time.Second)
+				shot(t, tt, prefix+"-returned")
+			}
+		}
 	}
 }

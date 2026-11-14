@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/recorder"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,6 +42,7 @@ type recorderDemo struct {
 	Samples                        [56]float32
 	Soft, Disabled, Reduced, Muted bool
 	Sliding                        bool
+	Placement, Direction           string
 	Last                           string
 	code                           exampleCodeCache[recorderCodeKey]
 }
@@ -48,10 +52,19 @@ type recorderFamily struct{ Forms, Modules, Previews [2]recorderDemo }
 func recorderExample(examples *[2]recorderDemo, index int) *recorderDemo {
 	d := &examples[index]
 	d.Sliding = index == 1
+	if d.Placement == "" {
+		d.Placement = "right"
+	}
+	if d.Direction == "" {
+		d.Direction = "auto"
+	}
 	return d
 }
 
-type recorderCodeKey struct{ Soft, Disabled, Reduced, Sliding bool }
+type recorderCodeKey struct {
+	Soft, Disabled, Reduced, Sliding bool
+	Placement, Direction             string
+}
 
 func recorderCopy(language, key string) string { return galleryText(language, "recorder"+key) }
 
@@ -77,7 +90,12 @@ func (d *recorderDemo) options(c *ui.Context) recorder.RecorderOptions {
 	}
 	expansion := recorder.Centered
 	if d.Sliding {
-		expansion = recorder.SlideLeft
+		expansion = recorder.SlideAuto
+		if d.Direction == "left" {
+			expansion = recorder.SlideLeft
+		} else if d.Direction == "right" {
+			expansion = recorder.SlideRight
+		}
 	}
 	return recorder.RecorderOptions{
 		Phase: d.Phase, Elapsed: d.Elapsed, Samples: d.Samples[:],
@@ -108,20 +126,39 @@ func recorderDemoLevel(seconds float64) float32 {
 
 func renderRecorder(c *ui.Context, d *recorderDemo) {
 	stage := ui.Row(c).FillWidth().MinWidth(0).Height(96).Center()
-	if d.Sliding {
-		stage.Justify(ui.End)
-	}
 	stage.Children(func() {
-		o := d.options(c)
-		if d.Sliding {
-			width := float32(320)
-			if available := stage.Bounds().W; available > 0 {
-				width = min(width, available)
-			}
-			o.Width = width
+		if !d.Sliding {
+			c.Key("voice-recorder")
+			recorder.Recorder(c, d.options(c))
+			return
 		}
-		c.Key("voice-recorder")
-		recorder.Recorder(c, o)
+		ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+			lane := ui.Row(c).Grow(1).MinWidth(40).Height(40).AlignItems(ui.Center).Justify(recorderAlignment(d.Placement))
+			lane.Children(func() {
+				c.Key("toolbar-add")
+				add := button.IconButton(c, recorderCopy(c.Locale(), "ToolbarAdd"), icons.Plus(), button.ButtonStyle{Variant: button.Quiet}).Size(32, 32).Radius(16).Absolute().Top(4)
+				if d.Placement == "left" {
+					add.Right(0)
+				} else {
+					add.Left(0)
+				}
+				if lane.Bounds().W >= 400 {
+					c.Key("toolbar-model")
+					model := button.Button(c, recorderCopy(c.Locale(), "ToolbarModel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}}).Absolute().Top(2)
+					if d.Placement == "left" {
+						model.Right(36)
+					} else {
+						model.Left(36)
+					}
+				}
+				o := d.options(c)
+				o.SlideBounds = lane.Bounds()
+				c.Key("voice-recorder")
+				recorder.Recorder(c, o)
+			})
+			c.Key("toolbar-send")
+			button.IconButton(c, recorderCopy(c.Locale(), "ToolbarSend"), icons.ArrowUp(), button.ButtonStyle{Variant: button.Neutral}).Size(40, 40)
+		})
 	})
 	if !c.WindowHidden() && stage.InView() {
 		if d.Phase == recorder.Recording {
@@ -132,15 +169,31 @@ func renderRecorder(c *ui.Context, d *recorderDemo) {
 	}
 }
 
+func recorderAlignment(placement string) ui.Align {
+	if placement == "left" {
+		return ui.Start
+	}
+	if placement == "center" {
+		return ui.Center
+	}
+	return ui.End
+}
+
 func (d *recorderDemo) source() string {
-	return d.code.get(recorderCodeKey{d.Soft, d.Disabled, d.Reduced, d.Sliding}, func() string {
+	return d.code.get(recorderCodeKey{d.Soft, d.Disabled, d.Reduced, d.Sliding, d.Placement, d.Direction}, func() string {
 		appearance := "Outline"
 		if d.Soft {
 			appearance = "Soft"
 		}
 		expansion := ""
 		if d.Sliding {
-			expansion = "\n    Expansion: recorder.SlideLeft, Width: width,"
+			direction := "SlideAuto"
+			if d.Direction == "left" {
+				direction = "SlideLeft"
+			} else if d.Direction == "right" {
+				direction = "SlideRight"
+			}
+			expansion = "\n    Expansion: recorder." + direction + ", SlideBounds: area.Bounds(),"
 		}
 		code := fmt.Sprintf(`// Retain phase, elapsed and samples in the host model per object/window.
 // Capture callbacks update that model; finishCapture may show Processing.
@@ -152,13 +205,16 @@ recorder.Recorder(c, recorder.RecorderOptions{
     OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
 })`, expansion, appearance, d.Disabled, d.Reduced)
 		if d.Sliding {
-			code = `stage := ui.Row(c).FillWidth().MinWidth(0).Height(96).
-    Justify(ui.End).AlignItems(ui.Center)
-stage.Children(func() {
-    width := float32(320)
-    if available := stage.Bounds().W; available > 0 {
-        width = min(width, available)
-    }
+			alignment := "End"
+			if d.Placement == "left" {
+				alignment = "Start"
+			} else if d.Placement == "center" {
+				alignment = "Center"
+			}
+			code = `// Bound the reveal to its recording area, excluding persistent actions.
+area := ui.Row(c).FillWidth().MinWidth(160).Height(96).
+    Justify(ui.` + alignment + `).AlignItems(ui.Center)
+area.Children(func() {
 ` + "    " + strings.ReplaceAll(code, "\n", "\n    ") + "\n})"
 		}
 		return code
@@ -181,6 +237,22 @@ func (s *State) recorderSections(index int) []documentSection {
 			s.documentExample(c, documentExampleOptions{ID: recorderIDs[index], Label: recorderFormCopy(c.Locale(), index, "Title"), Code: code,
 				Preview: func() { renderRecorder(c, d) },
 				Settings: func() {
+					if index == 1 {
+						for _, setting := range []struct {
+							key     string
+							value   *string
+							choices []segmented.SegmentOption
+						}{
+							{"Placement", &d.Placement, []segmented.SegmentOption{{ID: "left", Label: recorderCopy(c.Locale(), "PlaceLeft")}, {ID: "center", Label: recorderCopy(c.Locale(), "PlaceCenter")}, {ID: "right", Label: recorderCopy(c.Locale(), "PlaceRight")}}},
+							{"Direction", &d.Direction, []segmented.SegmentOption{{ID: "auto", Label: recorderCopy(c.Locale(), "Auto")}, {ID: "left", Label: recorderCopy(c.Locale(), "ToLeft")}, {ID: "right", Label: recorderCopy(c.Locale(), "ToRight")}}},
+						} {
+							c.Key(setting.key)
+							ui.Column(c).FillWidth().Gap(6).Children(func() {
+								ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+								segmented.Segmented(c, setting.value, setting.choices, segmented.SegmentedOptions{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
+							})
+						}
+					}
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 						checkbox.Checkbox(c, &d.Soft, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Soft")})
 						checkbox.Checkbox(c, &d.Muted, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Muted")})
