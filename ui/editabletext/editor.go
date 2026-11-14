@@ -148,6 +148,9 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 					}
 					return false
 				})
+			if !s.editing && editor.FocusVisible() && !o.Disabled {
+				editor.BorderColor(c.Theme().Focus.Alpha(.55))
+			}
 			if s.editing {
 				editor.Background(theme.Colors(c.Theme().Dark).Inset).BorderColor(c.Theme().Focus)
 			}
