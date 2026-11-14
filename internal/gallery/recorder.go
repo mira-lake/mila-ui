@@ -84,19 +84,8 @@ func (d *recorderDemo) options(c *ui.Context) recorder.RecorderOptions {
 	if d.Phase == recorder.Processing && !now.Before(d.DoneAt) {
 		d.Phase, d.Last = recorder.Idle, "Done"
 	}
-	appearance := recorder.Outline
-	if d.Soft {
-		appearance = recorder.Soft
-	}
-	expansion := recorder.Centered
-	if d.Sliding {
-		expansion = recorder.SlideAuto
-		if d.Direction == "left" {
-			expansion = recorder.SlideLeft
-		} else if d.Direction == "right" {
-			expansion = recorder.SlideRight
-		}
-	}
+	appearance, _ := d.appearance()
+	expansion, _ := d.expansion()
 	return recorder.RecorderOptions{
 		Phase: d.Phase, Elapsed: d.Elapsed, Samples: d.Samples[:],
 		Expansion: expansion, Appearance: appearance, Disabled: d.Disabled, ReduceMotion: d.Reduced,
@@ -132,30 +121,38 @@ func renderRecorder(c *ui.Context, d *recorderDemo) {
 			recorder.Recorder(c, d.options(c))
 			return
 		}
-		ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			lane := ui.Row(c).Grow(1).MinWidth(40).Height(40).AlignItems(ui.Center).Justify(recorderAlignment(d.Placement))
-			lane.Children(func() {
-				c.Key("toolbar-add")
-				add := button.IconButton(c, recorderCopy(c.Locale(), "ToolbarAdd"), icons.Plus(), button.ButtonStyle{Variant: button.Quiet}).Size(32, 32).Radius(16).Absolute().Top(4)
-				if d.Placement == "left" {
-					add.Right(0)
-				} else {
-					add.Left(0)
-				}
-				if lane.Bounds().W >= 400 {
-					c.Key("toolbar-model")
-					model := button.Button(c, recorderCopy(c.Locale(), "ToolbarModel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}}).Absolute().Top(2)
-					if d.Placement == "left" {
-						model.Right(36)
-					} else {
-						model.Left(36)
+		t := c.Theme()
+		ui.Row(c).FillWidth().MinWidth(0).Height(48).Padding(4, 0).Gap(8).
+			AlignItems(ui.Center).Radius(12).Background(t.Surface.Mix(t.Background, .5)).Children(func() {
+			tools := func() {
+				c.Key("toolbar-tools")
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+					c.Key("toolbar-add")
+					button.IconButton(c, recorderCopy(c.Locale(), "ToolbarAdd"), icons.Plus(), button.ButtonStyle{Variant: button.Quiet}).Size(32, 32).Radius(16)
+					if stage.Bounds().W >= 400 {
+						c.Key("toolbar-model")
+						button.Button(c, recorderCopy(c.Locale(), "ToolbarModel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}})
 					}
-				}
-				o := d.options(c)
-				o.SlideBounds = lane.Bounds()
-				c.Key("voice-recorder")
-				recorder.Recorder(c, o)
-			})
+				})
+			}
+			recording := func() {
+				c.Key("recording-area")
+				alignment, _ := recorderAlignment(d.Placement)
+				area := ui.Row(c).Grow(1).MinWidth(120).Height(40).AlignItems(ui.Center).Justify(alignment)
+				area.Children(func() {
+					o := d.options(c)
+					o.SlideBounds = area.Bounds()
+					c.Key("voice-recorder")
+					recorder.Recorder(c, o)
+				})
+			}
+			if d.Placement == "left" {
+				recording()
+				tools()
+			} else {
+				tools()
+				recording()
+			}
 			c.Key("toolbar-send")
 			button.IconButton(c, recorderCopy(c.Locale(), "ToolbarSend"), icons.ArrowUp(), button.ButtonStyle{Variant: button.Neutral}).Size(40, 40)
 		})
@@ -169,30 +166,44 @@ func renderRecorder(c *ui.Context, d *recorderDemo) {
 	}
 }
 
-func recorderAlignment(placement string) ui.Align {
-	if placement == "left" {
-		return ui.Start
+func (d *recorderDemo) appearance() (recorder.Appearance, string) {
+	if d.Soft {
+		return recorder.Soft, "Soft"
 	}
-	if placement == "center" {
-		return ui.Center
+	return recorder.Outline, "Outline"
+}
+
+func (d *recorderDemo) expansion() (recorder.Expansion, string) {
+	if !d.Sliding {
+		return recorder.Centered, "Centered"
 	}
-	return ui.End
+	switch d.Direction {
+	case "left":
+		return recorder.SlideLeft, "SlideLeft"
+	case "right":
+		return recorder.SlideRight, "SlideRight"
+	default:
+		return recorder.SlideAuto, "SlideAuto"
+	}
+}
+
+func recorderAlignment(placement string) (ui.Align, string) {
+	switch placement {
+	case "left":
+		return ui.Start, "Start"
+	case "center":
+		return ui.Center, "Center"
+	default:
+		return ui.End, "End"
+	}
 }
 
 func (d *recorderDemo) source() string {
 	return d.code.get(recorderCodeKey{d.Soft, d.Disabled, d.Reduced, d.Sliding, d.Placement, d.Direction}, func() string {
-		appearance := "Outline"
-		if d.Soft {
-			appearance = "Soft"
-		}
+		_, appearance := d.appearance()
+		_, direction := d.expansion()
 		expansion := ""
 		if d.Sliding {
-			direction := "SlideAuto"
-			if d.Direction == "left" {
-				direction = "SlideLeft"
-			} else if d.Direction == "right" {
-				direction = "SlideRight"
-			}
 			expansion = "\n    Expansion: recorder." + direction + ", SlideBounds: area.Bounds(),"
 		}
 		code := fmt.Sprintf(`// Retain phase, elapsed and samples in the host model per object/window.
@@ -204,20 +215,41 @@ recorder.Recorder(c, recorder.RecorderOptions{
     Appearance: recorder.%s, Disabled: %t, ReduceMotion: %t,
     OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
 })`, expansion, appearance, d.Disabled, d.Reduced)
-		if d.Sliding {
-			alignment := "End"
-			if d.Placement == "left" {
-				alignment = "Start"
-			} else if d.Placement == "center" {
-				alignment = "Center"
-			}
-			code = `// Bound the reveal to its recording area, excluding persistent actions.
-area := ui.Row(c).FillWidth().MinWidth(160).Height(96).
+		if !d.Sliding {
+			return code
+		}
+		_, alignment := recorderAlignment(d.Placement)
+		recording := `c.Key("recording-area")
+area := ui.Row(c).Grow(1).MinWidth(120).Height(40).
     Justify(ui.` + alignment + `).AlignItems(ui.Center)
 area.Children(func() {
 ` + "    " + strings.ReplaceAll(code, "\n", "\n    ") + "\n})"
+		tools := `c.Key("toolbar-tools")
+ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+    c.Key("toolbar-add")
+    button.IconButton(c, "Add tool (example)", icons.Plus(), button.ButtonStyle{
+        Variant: button.Quiet,
+    }).Size(32,32).Radius(16)
+    if toolbar.Bounds().W >= 400 {
+        c.Key("toolbar-model")
+        button.Button(c, "Model ▾", button.ButtonOptions{Style: button.ButtonStyle{Variant:button.Quiet}})
+    }
+})`
+		body := tools + "\n" + recording
+		if d.Placement == "left" {
+			body = recording + "\n" + tools
 		}
-		return code
+		return `// Keep utility controls and Send outside the recording area's bounds.
+t := c.Theme()
+toolbar := ui.Row(c).FillWidth().MinWidth(0).Height(48).Padding(4,0).Gap(8).
+    AlignItems(ui.Center).Radius(12).Background(t.Surface.Mix(t.Background,.5))
+toolbar.Children(func() {
+` + "    " + strings.ReplaceAll(body, "\n", "\n    ") + `
+    c.Key("toolbar-send")
+    button.IconButton(c, "Send button (example)", icons.ArrowUp(), button.ButtonStyle{
+        Variant: button.Neutral,
+    }).Size(40,40)
+})`
 	})
 }
 

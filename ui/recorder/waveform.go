@@ -1,7 +1,6 @@
 package recorder
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -34,7 +33,7 @@ func waveform(c *ui.Context, samples []float32, reduced bool, ink ui.Color) {
 	var next [waveformBars]float32
 	n := min(len(samples), waveformBars)
 	for i, value := range samples[len(samples)-n:] {
-		if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) {
+		if !finite(value) {
 			value = 0
 		}
 		next[waveformBars-n+i] = min(max(value, 0), 1)

@@ -209,6 +209,8 @@ func TestRecorderToolbarPlacementEvidence(t *testing.T) {
 				tt.SetLocale("zh-Hans")
 				tt.Advance(time.Millisecond)
 				send, _ := tt.Find("发送按钮（示意）")
+				add, _ := tt.Find("添加工具（示意）")
+				model, hasModel := tt.Find("模型 ▾")
 				mic, _ := tt.Find("开始录音")
 				prefix := fmt.Sprintf("recorder-toolbar-%s-%d-dark-%t", placement, width, dark)
 				shot(t, tt, prefix+"-idle")
@@ -218,12 +220,23 @@ func TestRecorderToolbarPlacementEvidence(t *testing.T) {
 				tt.Advance(time.Second)
 				finish, _ := tt.Find("完成录音")
 				current, _ := tt.Find("发送按钮（示意）")
+				currentAdd, _ := tt.Find("添加工具（示意）")
+				currentModel, modelPresent := tt.Find("模型 ▾")
 				if send != current || finish.X+finish.W/2 != mic.X+mic.W/2 {
 					t.Fatal("toolbar layout or microphone moved")
+				}
+				if add != currentAdd || modelPresent != hasModel || hasModel && currentModel != model {
+					t.Fatal("utility controls moved or disappeared during recording")
 				}
 				cancel, _ := tt.Find("取消录音")
 				if cancel.X+cancel.W > send.X || cancel.X < 20 {
 					t.Fatalf("reveal covered Send or left the area: %+v send=%+v", cancel, send)
+				}
+				left, right := min(finish.X, cancel.X), max(finish.X+finish.W, cancel.X+cancel.W)
+				for _, utility := range []ui.Rect{add, model} {
+					if utility.W > 0 && left < utility.X+utility.W && right > utility.X {
+						t.Fatal("recording capsule covered a utility control")
+					}
 				}
 				shot(t, tt, prefix+"-recording")
 				mustClick(t, tt, "完成录音")

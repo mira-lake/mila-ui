@@ -149,6 +149,19 @@ func TestRecorderNarrowGeometryAndInvalidSamples(t *testing.T) {
 	}
 }
 
+func TestRecorderHonorsFiniteWidth(t *testing.T) {
+	for _, width := range []float32{160, 220, 400} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			recorder.Recorder(c, recorder.RecorderOptions{Phase: recorder.Recording, Width: width, ReduceMotion: true})
+		}, 760, 100)
+		tt.SetLocale("en")
+		group, ok := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+		if !ok || group.Bounds.W != width {
+			t.Fatalf("finite width %v was replaced by the default: %+v", width, group.Bounds)
+		}
+	}
+}
+
 func TestRecorderPaintInterpolationSettlesWithoutBuilds(t *testing.T) {
 	samples, builds := []float32{.2, .8, .4, 1}, 0
 	tt := ui.NewTester(func(c *ui.Context) {

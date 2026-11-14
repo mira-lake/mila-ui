@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func slidePlacement(c *ui.Context, root ui.Element, o RecorderOptions, m *recorderMotion, phase Phase, width, amount float32) (right bool, span float32) {
+func slidePlacement(c *ui.Context, root ui.Element, o RecorderOptions, m *recorderMotion, phase Phase, width, amount float32) (right bool, extent float32) {
 	window, _ := c.Size()
 	// Bounds come from the committed frame. Remeasure once after mounting or
 	// resizing, without introducing a continuous geometry polling loop.
@@ -30,10 +30,6 @@ func slidePlacement(c *ui.Context, root ui.Element, o RecorderOptions, m *record
 		if !m.slideSet || m.phase == Idle && amount <= .001 {
 			m.slideRight = leftSpace < width && rightSpace > leftSpace
 			m.slideSet = true
-		} else if m.slideRight && rightSpace < 80 && leftSpace >= 80 {
-			m.slideRight = false
-		} else if !m.slideRight && leftSpace < 80 && rightSpace >= 80 {
-			m.slideRight = true
 		}
 		right = m.slideRight
 	}
@@ -42,6 +38,9 @@ func slidePlacement(c *ui.Context, root ui.Element, o RecorderOptions, m *record
 		right = false
 	} else if !right && leftSpace < 80 && rightSpace >= 80 {
 		right = true
+	}
+	if o.Expansion == SlideAuto {
+		m.slideRight = right
 	}
 	space := leftSpace
 	if right {

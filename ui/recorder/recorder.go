@@ -2,7 +2,6 @@ package recorder
 
 import (
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -117,7 +116,7 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 	sliding := o.Expansion >= SlideLeft && o.Expansion <= SlideAuto
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	width := o.Width
-	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
+	if width <= 0 || !finite(width) {
 		width = 320
 	}
 	width = max(160, width)
@@ -127,9 +126,6 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 	m := ui.Local(root, "recorder-motion", func() recorderMotion { return recorderMotion{} })
 	root.Bind(&m.scope)
 	focus := m.scope.FocusWithin(c)
-	if phase != m.phase && m.hovered {
-		m.suppressTip = true
-	}
 	if phase == Processing && m.phase != Processing {
 		m.processingAt = c.Now()
 	}
@@ -147,9 +143,10 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 		right, width = slidePlacement(c, root, o, m, phase, width, amount)
 	}
 	span := 40 + (width-40)*amount
-	root.Width(span).MaxWidth(width)
 	if sliding {
 		root.Width(40).MaxWidth(40).Shrink(0).ZIndex(1)
+	} else {
+		root.Width(span).MaxWidth(width)
 	}
 	if active {
 		m.exitPhase, m.exitElapsed = phase, o.Elapsed

@@ -26,6 +26,9 @@ func processingLabel(c *ui.Context, label string, reduced bool, started time.Tim
 				center := -18 + phase*(r.W+48)
 				for i := -4; i <= 4; i++ {
 					x := r.X + center + float32(i)*6
+					if x+6 <= r.X || x >= r.X+r.W {
+						continue
+					}
 					color := base.Mix(ink, 1-float32(max(i, -i))/5)
 					p.Clip(ui.Rect{X: x, Y: r.Y, W: 6, H: r.H}, 0, func() { p.Text(r.X, r.Y, label, 13, color) })
 				}

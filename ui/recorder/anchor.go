@@ -25,6 +25,9 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 	if action != nil {
 		b.OnClick(action)
 	}
+	if phase != m.phase && m.hovered {
+		m.suppressTip = true
+	}
 	_, _, over := b.PointerPosition()
 	// A newly keyed target has no committed rectangle in the first build.
 	// Do not mistake that for a pointer leaving the fixed anchor.
@@ -87,20 +90,26 @@ func recorderAnchor(c *ui.Context, o RecorderOptions, m *recorderMotion, phase, 
 	return b
 }
 
+var processingArc = func() [25][2]float32 {
+	var points [25][2]float32
+	for i := range points {
+		a := -math.Pi/2 + float64(i)/24*math.Pi*1.1
+		points[i] = [2]float32{7 * float32(math.Cos(a)), 7 * float32(math.Sin(a))}
+	}
+	return points
+}()
+
 func drawProcessingRing(p *ui.Painter, r ui.Rect, ink ui.Color, reduced bool, started time.Time) {
 	const radius = float32(7)
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
 	p.Stroke(ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}, ink.Alpha(.2), radius, 1.4)
-	angle := -math.Pi / 2
+	angle := float32(0)
 	if !reduced {
-		angle += float64(max(0, p.Now().Sub(started))%(1200*time.Millisecond)) / float64(1200*time.Millisecond) * 2 * math.Pi
+		angle = float32(max(0, p.Now().Sub(started))%(1200*time.Millisecond)) / float32(1200*time.Millisecond) * 360
 	}
-	var points [25][2]float32
-	for i := range points {
-		a := angle + float64(i)/24*math.Pi*1.1
-		points[i] = [2]float32{cx + radius*float32(math.Cos(a)), cy + radius*float32(math.Sin(a))}
-	}
-	p.StrokePolyline(points[:], 1.4, ink)
+	p.Transform(ui.Rotation(angle).Then(ui.Translation(cx, cy)), 0, 0, func() {
+		p.StrokePolyline(processingArc[:], 1.4, ink)
+	})
 	if !reduced {
 		p.AnimationFrameRate(30)
 	}
