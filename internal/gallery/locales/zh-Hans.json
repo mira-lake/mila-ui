@@ -5538,5 +5538,101 @@
   "inputMonthlySuffix": "/月",
   "@inputMonthlySuffix": {
     "description": "Billing period displayed after a currency amount; not part of the editable value."
+  },
+  "navColorPicker": "颜色选择器",
+  "@navColorPicker": {
+    "description": "Color picker family navigation module label."
+  },
+  "catalog_color_picker_name": "颜色选择器",
+  "@catalog_color_picker_name": {
+    "description": "Catalog name for ColorPicker-01."
+  },
+  "catalog_color_picker_purpose": "色块触发器原位展开一体调色面板，支持二维明暗饱和度、色相、透明度、Hex/RGB/HSL/OKLCH 输入、对比度读数与保存色板。",
+  "@catalog_color_picker_purpose": {
+    "description": "Catalog purpose summary for ColorPicker-01."
+  },
+  "colorPickerDemoTitle": "颜色选择器",
+  "@colorPickerDemoTitle": {
+    "description": "Section title and default Chinese name for ColorPicker-01."
+  },
+  "colorPickerDemoDescription": "点击色块从左上对齐展开一体面板：顶部保留当前色块、名称与色值，下方依次为二维饱和度明度调色面、色相与透明度滑轨、可切换格式的文本输入、基于宿主背景的真实对比度读数，以及归宿主所有的保存色板。",
+  "@colorPickerDemoDescription": {
+    "description": "Lead description for the ColorPicker-01 showcase."
+  },
+  "colorPickerDemoLabel": "强调色",
+  "@colorPickerDemoLabel": {
+    "description": "Field label passed to the demo ColorPicker."
+  },
+  "colorPickerDemoPresetCoral": "回填珊瑚色",
+  "@colorPickerDemoPresetCoral": {
+    "description": "Host backfill action button in the ColorPicker demo."
+  },
+  "colorPickerDemoResetDefault": "恢复默认",
+  "@colorPickerDemoResetDefault": {
+    "description": "Host reset button restoring default color and swatches."
+  },
+  "colorPickerDemoClearDraft": "清空草稿",
+  "@colorPickerDemoClearDraft": {
+    "description": "Host action demonstrating direct SetDraft(\"\") clear without confirmation."
+  },
+  "colorPickerDemoTokenCardTitle": "宿主令牌预览",
+  "@colorPickerDemoTokenCardTitle": {
+    "description": "Title of the companion host token card next to the ColorPicker."
+  },
+  "colorPickerDemoSamplePrimary": "主按钮示例",
+  "@colorPickerDemoSamplePrimary": {
+    "description": "Solid accent sample pill inside the companion host token card."
+  },
+  "colorPickerDemoSampleTinted": "浅底标记",
+  "@colorPickerDemoSampleTinted": {
+    "description": "Translucent tinted badge inside the companion host token card."
+  },
+  "colorPickerDemoContrastNote": "当前宿主背景合成对比度",
+  "@colorPickerDemoContrastNote": {
+    "description": "Caption prefix reporting WCAG contrast against the selected opaque host backdrop."
+  },
+  "colorPickerDemoUnknownBackdropNote": "宿主未指定确定不透明背景，面板对比度保持未知（—），不编造等级。",
+  "@colorPickerDemoUnknownBackdropNote": {
+    "description": "Caption shown when the host backdrop is set to unknown."
+  },
+  "colorPickerDemoBackdropLabel": "宿主背景",
+  "@colorPickerDemoBackdropLabel": {
+    "description": "Segmented setting label for switching the demo host backdrop."
+  },
+  "colorPickerDemoBackdropPaper": "浅色纸面",
+  "@colorPickerDemoBackdropPaper": {
+    "description": "Opaque light backdrop option in ColorPicker demo settings."
+  },
+  "colorPickerDemoBackdropDark": "深色底面",
+  "@colorPickerDemoBackdropDark": {
+    "description": "Opaque dark backdrop option in ColorPicker demo settings."
+  },
+  "colorPickerDemoBackdropUnknown": "未知背景",
+  "@colorPickerDemoBackdropUnknown": {
+    "description": "Nil backdrop option demonstrating honest unknown contrast."
+  },
+  "colorPickerDemoReadOnly": "只读检视",
+  "@colorPickerDemoReadOnly": {
+    "description": "Checkbox label toggling ReadOnly on the ColorPicker demo."
+  },
+  "colorPickerDemoReduced": "减少动效",
+  "@colorPickerDemoReduced": {
+    "description": "Checkbox label toggling ReduceMotion on the ColorPicker demo."
+  },
+  "colorPickerDemoDisabled": "禁用控件",
+  "@colorPickerDemoDisabled": {
+    "description": "Checkbox label toggling Disabled on the ColorPicker demo."
+  },
+  "colorPickerDemoSwatchesSuffix": "个保存色块",
+  "@colorPickerDemoSwatchesSuffix": {
+    "description": "Feedback suffix reporting how many swatches the demo host currently holds."
+  },
+  "colorPickerDemoContractTitle": "职责与支持边界",
+  "@colorPickerDemoContractTitle": {
+    "description": "Contract section heading for ColorPicker-01."
+  },
+  "colorPickerDemoContract": "颜色值、保存色板顺序、背景参照和持久化均归宿主所有。灰色或全黑调节保留当前工作色相，切换 Hex／RGB／HSL／OKLCH 格式不会令二维指示器跳变；超出 sRGB 色域的 OKLCH 输入按感知色度收敛并提示。透明色按宿主不透明背景真实合成后再计算 WCAG 2.1 对比度，背景未知时显示 —。Escape 在输入框含未提交草稿时先恢复当前色值，再次按下关闭面板并将焦点还给色块触发器。MyGo v0.8.3 暂未提供跨平台屏幕取色接口，控件不展示伪装吸管按钮。",
+  "@colorPickerDemoContract": {
+    "description": "Ownership, color conversion, contrast, keyboard, and eyedropper boundary summary."
   }
 }

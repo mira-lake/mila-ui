@@ -480,5 +480,33 @@
   "recorderStart": "Start recording",
   "recorderCancel": "Cancel recording",
   "recorderConfirm": "Finish recording",
-  "recorderBusy": "Processing"
+  "recorderBusy": "Processing",
+  "colorPickerLabel": "Color",
+  "colorPickerClose": "Collapse color picker",
+  "colorPickerSVLabel": "Saturation and brightness",
+  "colorPickerHueLabel": "Hue",
+  "colorPickerOpacityLabel": "Opacity",
+  "colorPickerFormatLabel": "Color format",
+  "colorPickerInputLabel": "Color value",
+  "colorPickerInvalid": "Invalid color value. Enter Hex, RGB, HSL, or OKLCH.",
+  "colorPickerGamutClamped": "Mapped into sRGB gamut.",
+  "colorPickerContrastLabel": "Contrast",
+  "colorPickerContrastUnknown": "Unknown background",
+  "colorPickerGradeFail": "Fail",
+  "colorPickerGradeAALarge": "AA large",
+  "colorPickerGradeAA": "AA",
+  "colorPickerGradeAAA": "AAA",
+  "colorPickerSwatchesLabel": "Saved colors",
+  "colorPickerSwatchSelect": "Select swatch {color}",
+  "@colorPickerSwatchSelect": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
+  "colorPickerSwatchAdd": "Save current color",
+  "colorPickerSwatchMoveLeft": "Move earlier",
+  "colorPickerSwatchMoveRight": "Move later",
+  "colorPickerSwatchRemove": "Remove swatch"
 }

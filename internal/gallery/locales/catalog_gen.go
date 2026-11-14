@@ -20965,3 +20965,199 @@ func InputMonthlySuffix() string { return In(i18n.Locale()).InputMonthlySuffix()
 func (msgs Messages) InputMonthlySuffix() string {
 	return Catalog.Format(msgs.locale, "inputMonthlySuffix", nil)
 }
+
+// NavColorPicker returns a localized message.
+func NavColorPicker() string { return In(i18n.Locale()).NavColorPicker() }
+
+// NavColorPicker returns a localized message.
+func (msgs Messages) NavColorPicker() string {
+	return Catalog.Format(msgs.locale, "navColorPicker", nil)
+}
+
+// CatalogColorPickerName returns a localized message.
+func CatalogColorPickerName() string { return In(i18n.Locale()).CatalogColorPickerName() }
+
+// CatalogColorPickerName returns a localized message.
+func (msgs Messages) CatalogColorPickerName() string {
+	return Catalog.Format(msgs.locale, "catalog_color_picker_name", nil)
+}
+
+// CatalogColorPickerPurpose returns a localized message.
+func CatalogColorPickerPurpose() string { return In(i18n.Locale()).CatalogColorPickerPurpose() }
+
+// CatalogColorPickerPurpose returns a localized message.
+func (msgs Messages) CatalogColorPickerPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_color_picker_purpose", nil)
+}
+
+// ColorPickerDemoTitle returns a localized message.
+func ColorPickerDemoTitle() string { return In(i18n.Locale()).ColorPickerDemoTitle() }
+
+// ColorPickerDemoTitle returns a localized message.
+func (msgs Messages) ColorPickerDemoTitle() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoTitle", nil)
+}
+
+// ColorPickerDemoDescription returns a localized message.
+func ColorPickerDemoDescription() string { return In(i18n.Locale()).ColorPickerDemoDescription() }
+
+// ColorPickerDemoDescription returns a localized message.
+func (msgs Messages) ColorPickerDemoDescription() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoDescription", nil)
+}
+
+// ColorPickerDemoLabel returns a localized message.
+func ColorPickerDemoLabel() string { return In(i18n.Locale()).ColorPickerDemoLabel() }
+
+// ColorPickerDemoLabel returns a localized message.
+func (msgs Messages) ColorPickerDemoLabel() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoLabel", nil)
+}
+
+// ColorPickerDemoPresetCoral returns a localized message.
+func ColorPickerDemoPresetCoral() string { return In(i18n.Locale()).ColorPickerDemoPresetCoral() }
+
+// ColorPickerDemoPresetCoral returns a localized message.
+func (msgs Messages) ColorPickerDemoPresetCoral() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoPresetCoral", nil)
+}
+
+// ColorPickerDemoResetDefault returns a localized message.
+func ColorPickerDemoResetDefault() string { return In(i18n.Locale()).ColorPickerDemoResetDefault() }
+
+// ColorPickerDemoResetDefault returns a localized message.
+func (msgs Messages) ColorPickerDemoResetDefault() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoResetDefault", nil)
+}
+
+// ColorPickerDemoClearDraft returns a localized message.
+func ColorPickerDemoClearDraft() string { return In(i18n.Locale()).ColorPickerDemoClearDraft() }
+
+// ColorPickerDemoClearDraft returns a localized message.
+func (msgs Messages) ColorPickerDemoClearDraft() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoClearDraft", nil)
+}
+
+// ColorPickerDemoTokenCardTitle returns a localized message.
+func ColorPickerDemoTokenCardTitle() string { return In(i18n.Locale()).ColorPickerDemoTokenCardTitle() }
+
+// ColorPickerDemoTokenCardTitle returns a localized message.
+func (msgs Messages) ColorPickerDemoTokenCardTitle() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoTokenCardTitle", nil)
+}
+
+// ColorPickerDemoSamplePrimary returns a localized message.
+func ColorPickerDemoSamplePrimary() string { return In(i18n.Locale()).ColorPickerDemoSamplePrimary() }
+
+// ColorPickerDemoSamplePrimary returns a localized message.
+func (msgs Messages) ColorPickerDemoSamplePrimary() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoSamplePrimary", nil)
+}
+
+// ColorPickerDemoSampleTinted returns a localized message.
+func ColorPickerDemoSampleTinted() string { return In(i18n.Locale()).ColorPickerDemoSampleTinted() }
+
+// ColorPickerDemoSampleTinted returns a localized message.
+func (msgs Messages) ColorPickerDemoSampleTinted() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoSampleTinted", nil)
+}
+
+// ColorPickerDemoContrastNote returns a localized message.
+func ColorPickerDemoContrastNote() string { return In(i18n.Locale()).ColorPickerDemoContrastNote() }
+
+// ColorPickerDemoContrastNote returns a localized message.
+func (msgs Messages) ColorPickerDemoContrastNote() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoContrastNote", nil)
+}
+
+// ColorPickerDemoUnknownBackdropNote returns a localized message.
+func ColorPickerDemoUnknownBackdropNote() string {
+	return In(i18n.Locale()).ColorPickerDemoUnknownBackdropNote()
+}
+
+// ColorPickerDemoUnknownBackdropNote returns a localized message.
+func (msgs Messages) ColorPickerDemoUnknownBackdropNote() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoUnknownBackdropNote", nil)
+}
+
+// ColorPickerDemoBackdropLabel returns a localized message.
+func ColorPickerDemoBackdropLabel() string { return In(i18n.Locale()).ColorPickerDemoBackdropLabel() }
+
+// ColorPickerDemoBackdropLabel returns a localized message.
+func (msgs Messages) ColorPickerDemoBackdropLabel() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropLabel", nil)
+}
+
+// ColorPickerDemoBackdropPaper returns a localized message.
+func ColorPickerDemoBackdropPaper() string { return In(i18n.Locale()).ColorPickerDemoBackdropPaper() }
+
+// ColorPickerDemoBackdropPaper returns a localized message.
+func (msgs Messages) ColorPickerDemoBackdropPaper() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropPaper", nil)
+}
+
+// ColorPickerDemoBackdropDark returns a localized message.
+func ColorPickerDemoBackdropDark() string { return In(i18n.Locale()).ColorPickerDemoBackdropDark() }
+
+// ColorPickerDemoBackdropDark returns a localized message.
+func (msgs Messages) ColorPickerDemoBackdropDark() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropDark", nil)
+}
+
+// ColorPickerDemoBackdropUnknown returns a localized message.
+func ColorPickerDemoBackdropUnknown() string {
+	return In(i18n.Locale()).ColorPickerDemoBackdropUnknown()
+}
+
+// ColorPickerDemoBackdropUnknown returns a localized message.
+func (msgs Messages) ColorPickerDemoBackdropUnknown() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoBackdropUnknown", nil)
+}
+
+// ColorPickerDemoReadOnly returns a localized message.
+func ColorPickerDemoReadOnly() string { return In(i18n.Locale()).ColorPickerDemoReadOnly() }
+
+// ColorPickerDemoReadOnly returns a localized message.
+func (msgs Messages) ColorPickerDemoReadOnly() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoReadOnly", nil)
+}
+
+// ColorPickerDemoReduced returns a localized message.
+func ColorPickerDemoReduced() string { return In(i18n.Locale()).ColorPickerDemoReduced() }
+
+// ColorPickerDemoReduced returns a localized message.
+func (msgs Messages) ColorPickerDemoReduced() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoReduced", nil)
+}
+
+// ColorPickerDemoDisabled returns a localized message.
+func ColorPickerDemoDisabled() string { return In(i18n.Locale()).ColorPickerDemoDisabled() }
+
+// ColorPickerDemoDisabled returns a localized message.
+func (msgs Messages) ColorPickerDemoDisabled() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoDisabled", nil)
+}
+
+// ColorPickerDemoSwatchesSuffix returns a localized message.
+func ColorPickerDemoSwatchesSuffix() string { return In(i18n.Locale()).ColorPickerDemoSwatchesSuffix() }
+
+// ColorPickerDemoSwatchesSuffix returns a localized message.
+func (msgs Messages) ColorPickerDemoSwatchesSuffix() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoSwatchesSuffix", nil)
+}
+
+// ColorPickerDemoContractTitle returns a localized message.
+func ColorPickerDemoContractTitle() string { return In(i18n.Locale()).ColorPickerDemoContractTitle() }
+
+// ColorPickerDemoContractTitle returns a localized message.
+func (msgs Messages) ColorPickerDemoContractTitle() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoContractTitle", nil)
+}
+
+// ColorPickerDemoContract returns a localized message.
+func ColorPickerDemoContract() string { return In(i18n.Locale()).ColorPickerDemoContract() }
+
+// ColorPickerDemoContract returns a localized message.
+func (msgs Messages) ColorPickerDemoContract() string {
+	return Catalog.Format(msgs.locale, "colorPickerDemoContract", nil)
+}

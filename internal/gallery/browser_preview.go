@@ -49,7 +49,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if e.ID == contextPercentID || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 {
 		return true
 	}
-	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" {
+	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" || e.ID == colorPickerID {
 		return true
 	}
 	return false
@@ -236,6 +236,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if e.ID == sessionStatusID {
 		renderSessionStatus(c, &s.SessionStatuses.Preview)
+		return
+	}
+	if e.ID == colorPickerID {
+		renderColorPickerPreview(c, &s.ColorPickers.Preview, s.Appearance)
 		return
 	}
 	if e.ID == contextPercentID {

@@ -654,5 +654,33 @@
   "recorderStart": "开始录音",
   "recorderCancel": "取消录音",
   "recorderConfirm": "完成录音",
-  "recorderBusy": "处理中"
+  "recorderBusy": "处理中",
+  "colorPickerLabel": "颜色",
+  "colorPickerClose": "收起颜色选择器",
+  "colorPickerSVLabel": "饱和度与明度",
+  "colorPickerHueLabel": "色相",
+  "colorPickerOpacityLabel": "不透明度",
+  "colorPickerFormatLabel": "颜色格式",
+  "colorPickerInputLabel": "颜色值",
+  "colorPickerInvalid": "颜色值格式无效，请输入有效的 Hex、RGB、HSL 或 OKLCH。",
+  "colorPickerGamutClamped": "已按感知色域映射至 sRGB。",
+  "colorPickerContrastLabel": "对比度",
+  "colorPickerContrastUnknown": "未提供不透明背景",
+  "colorPickerGradeFail": "未达标",
+  "colorPickerGradeAALarge": "AA 大字",
+  "colorPickerGradeAA": "AA",
+  "colorPickerGradeAAA": "AAA",
+  "colorPickerSwatchesLabel": "已保存色板",
+  "colorPickerSwatchSelect": "选择色板 {color}",
+  "@colorPickerSwatchSelect": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
+  "colorPickerSwatchAdd": "保存当前颜色",
+  "colorPickerSwatchMoveLeft": "向前移动",
+  "colorPickerSwatchMoveRight": "向后移动",
+  "colorPickerSwatchRemove": "移除色板"
 }
