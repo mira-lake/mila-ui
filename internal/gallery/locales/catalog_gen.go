@@ -20701,3 +20701,219 @@ func RecorderMicCancelWait() string { return In(i18n.Locale()).RecorderMicCancel
 func (msgs Messages) RecorderMicCancelWait() string {
 	return Catalog.Format(msgs.locale, "recorderMicCancelWait", nil)
 }
+
+// FoundationEmphasis returns a localized message.
+func FoundationEmphasis() string { return In(i18n.Locale()).FoundationEmphasis() }
+
+// FoundationEmphasis returns a localized message.
+func (msgs Messages) FoundationEmphasis() string {
+	return Catalog.Format(msgs.locale, "foundationEmphasis", nil)
+}
+
+// FoundationStates returns a localized message.
+func FoundationStates() string { return In(i18n.Locale()).FoundationStates() }
+
+// FoundationStates returns a localized message.
+func (msgs Messages) FoundationStates() string {
+	return Catalog.Format(msgs.locale, "foundationStates", nil)
+}
+
+// FoundationComposition returns a localized message.
+func FoundationComposition() string { return In(i18n.Locale()).FoundationComposition() }
+
+// FoundationComposition returns a localized message.
+func (msgs Messages) FoundationComposition() string {
+	return Catalog.Format(msgs.locale, "foundationComposition", nil)
+}
+
+// FoundationColorMeaning returns a localized message.
+func FoundationColorMeaning() string { return In(i18n.Locale()).FoundationColorMeaning() }
+
+// FoundationColorMeaning returns a localized message.
+func (msgs Messages) FoundationColorMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationColorMeaning", nil)
+}
+
+// FoundationEmphasisMeaning returns a localized message.
+func FoundationEmphasisMeaning() string { return In(i18n.Locale()).FoundationEmphasisMeaning() }
+
+// FoundationEmphasisMeaning returns a localized message.
+func (msgs Messages) FoundationEmphasisMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationEmphasisMeaning", nil)
+}
+
+// FoundationMainActionRole returns a localized message.
+func FoundationMainActionRole() string { return In(i18n.Locale()).FoundationMainActionRole() }
+
+// FoundationMainActionRole returns a localized message.
+func (msgs Messages) FoundationMainActionRole() string {
+	return Catalog.Format(msgs.locale, "foundationMainActionRole", nil)
+}
+
+// FoundationRegularActionRole returns a localized message.
+func FoundationRegularActionRole() string { return In(i18n.Locale()).FoundationRegularActionRole() }
+
+// FoundationRegularActionRole returns a localized message.
+func (msgs Messages) FoundationRegularActionRole() string {
+	return Catalog.Format(msgs.locale, "foundationRegularActionRole", nil)
+}
+
+// FoundationQuietActionRole returns a localized message.
+func FoundationQuietActionRole() string { return In(i18n.Locale()).FoundationQuietActionRole() }
+
+// FoundationQuietActionRole returns a localized message.
+func (msgs Messages) FoundationQuietActionRole() string {
+	return Catalog.Format(msgs.locale, "foundationQuietActionRole", nil)
+}
+
+// FoundationRiskActionRole returns a localized message.
+func FoundationRiskActionRole() string { return In(i18n.Locale()).FoundationRiskActionRole() }
+
+// FoundationRiskActionRole returns a localized message.
+func (msgs Messages) FoundationRiskActionRole() string {
+	return Catalog.Format(msgs.locale, "foundationRiskActionRole", nil)
+}
+
+// FoundationMainAction returns a localized message.
+func FoundationMainAction() string { return In(i18n.Locale()).FoundationMainAction() }
+
+// FoundationMainAction returns a localized message.
+func (msgs Messages) FoundationMainAction() string {
+	return Catalog.Format(msgs.locale, "foundationMainAction", nil)
+}
+
+// FoundationRegularAction returns a localized message.
+func FoundationRegularAction() string { return In(i18n.Locale()).FoundationRegularAction() }
+
+// FoundationRegularAction returns a localized message.
+func (msgs Messages) FoundationRegularAction() string {
+	return Catalog.Format(msgs.locale, "foundationRegularAction", nil)
+}
+
+// FoundationQuietAction returns a localized message.
+func FoundationQuietAction() string { return In(i18n.Locale()).FoundationQuietAction() }
+
+// FoundationQuietAction returns a localized message.
+func (msgs Messages) FoundationQuietAction() string {
+	return Catalog.Format(msgs.locale, "foundationQuietAction", nil)
+}
+
+// FoundationRiskAction returns a localized message.
+func FoundationRiskAction() string { return In(i18n.Locale()).FoundationRiskAction() }
+
+// FoundationRiskAction returns a localized message.
+func (msgs Messages) FoundationRiskAction() string {
+	return Catalog.Format(msgs.locale, "foundationRiskAction", nil)
+}
+
+// FoundationStatesMeaning returns a localized message.
+func FoundationStatesMeaning() string { return In(i18n.Locale()).FoundationStatesMeaning() }
+
+// FoundationStatesMeaning returns a localized message.
+func (msgs Messages) FoundationStatesMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationStatesMeaning", nil)
+}
+
+// FoundationReady returns a localized message.
+func FoundationReady() string { return In(i18n.Locale()).FoundationReady() }
+
+// FoundationReady returns a localized message.
+func (msgs Messages) FoundationReady() string {
+	return Catalog.Format(msgs.locale, "foundationReady", nil)
+}
+
+// FoundationBusy returns a localized message.
+func FoundationBusy() string { return In(i18n.Locale()).FoundationBusy() }
+
+// FoundationBusy returns a localized message.
+func (msgs Messages) FoundationBusy() string {
+	return Catalog.Format(msgs.locale, "foundationBusy", nil)
+}
+
+// FoundationUnavailable returns a localized message.
+func FoundationUnavailable() string { return In(i18n.Locale()).FoundationUnavailable() }
+
+// FoundationUnavailable returns a localized message.
+func (msgs Messages) FoundationUnavailable() string {
+	return Catalog.Format(msgs.locale, "foundationUnavailable", nil)
+}
+
+// FoundationSelected returns a localized message.
+func FoundationSelected() string { return In(i18n.Locale()).FoundationSelected() }
+
+// FoundationSelected returns a localized message.
+func (msgs Messages) FoundationSelected() string {
+	return Catalog.Format(msgs.locale, "foundationSelected", nil)
+}
+
+// FoundationStatesHint returns a localized message.
+func FoundationStatesHint() string { return In(i18n.Locale()).FoundationStatesHint() }
+
+// FoundationStatesHint returns a localized message.
+func (msgs Messages) FoundationStatesHint() string {
+	return Catalog.Format(msgs.locale, "foundationStatesHint", nil)
+}
+
+// FoundationCompositionMeaning returns a localized message.
+func FoundationCompositionMeaning() string { return In(i18n.Locale()).FoundationCompositionMeaning() }
+
+// FoundationCompositionMeaning returns a localized message.
+func (msgs Messages) FoundationCompositionMeaning() string {
+	return Catalog.Format(msgs.locale, "foundationCompositionMeaning", nil)
+}
+
+// FoundationWorkspace returns a localized message.
+func FoundationWorkspace() string { return In(i18n.Locale()).FoundationWorkspace() }
+
+// FoundationWorkspace returns a localized message.
+func (msgs Messages) FoundationWorkspace() string {
+	return Catalog.Format(msgs.locale, "foundationWorkspace", nil)
+}
+
+// FoundationReview returns a localized message.
+func FoundationReview() string { return In(i18n.Locale()).FoundationReview() }
+
+// FoundationReview returns a localized message.
+func (msgs Messages) FoundationReview() string {
+	return Catalog.Format(msgs.locale, "foundationReview", nil)
+}
+
+// FoundationEdit returns a localized message.
+func FoundationEdit() string { return In(i18n.Locale()).FoundationEdit() }
+
+// FoundationEdit returns a localized message.
+func (msgs Messages) FoundationEdit() string {
+	return Catalog.Format(msgs.locale, "foundationEdit", nil)
+}
+
+// FoundationFast returns a localized message.
+func FoundationFast() string { return In(i18n.Locale()).FoundationFast() }
+
+// FoundationFast returns a localized message.
+func (msgs Messages) FoundationFast() string {
+	return Catalog.Format(msgs.locale, "foundationFast", nil)
+}
+
+// FoundationApply returns a localized message.
+func FoundationApply() string { return In(i18n.Locale()).FoundationApply() }
+
+// FoundationApply returns a localized message.
+func (msgs Messages) FoundationApply() string {
+	return Catalog.Format(msgs.locale, "foundationApply", nil)
+}
+
+// FoundationCompositionHint returns a localized message.
+func FoundationCompositionHint() string { return In(i18n.Locale()).FoundationCompositionHint() }
+
+// FoundationCompositionHint returns a localized message.
+func (msgs Messages) FoundationCompositionHint() string {
+	return Catalog.Format(msgs.locale, "foundationCompositionHint", nil)
+}
+
+// FoundationApplyFeedback returns a localized message.
+func FoundationApplyFeedback() string { return In(i18n.Locale()).FoundationApplyFeedback() }
+
+// FoundationApplyFeedback returns a localized message.
+func (msgs Messages) FoundationApplyFeedback() string {
+	return Catalog.Format(msgs.locale, "foundationApplyFeedback", nil)
+}

@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -11,6 +12,7 @@ func foundationCopy(locale, key string) string { return galleryText(locale, "fou
 func (s *State) designFoundationSections() []documentSection {
 	return []documentSection{
 		{ID: "colors", Title: foundationCopy(s.locale, "Colors"), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, foundationCopy(c.Locale(), "ColorMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
 			s.documentExample(c, documentExampleOptions{ID: "foundation-colors", Label: foundationCopy(c.Locale(), "Colors"), Code: "palette, theme := theme.Colors(dark), c.Theme()\nfor _, color := range []ui.Color{\n    palette.Brand, theme.Accent,\n    theme.Danger, theme.Success, theme.Warning,\n} {\n    ui.Box(c).Size(44, 24).Radius(theme.Radius).Background(color)\n}", Preview: func() {
 				palette, theme := uitheme.Colors(s.Dark), c.Theme()
 				ui.Row(c).Wrap().Gap(uitheme.SpaceSection).Children(func() {
@@ -24,6 +26,69 @@ func (s *State) designFoundationSections() []documentSection {
 							ui.Text(c, foundationCopy(c.Locale(), item.key)).FontSize(uitheme.FontCaption).TextColor(palette.Secondary)
 						})
 					}
+				})
+			}})
+		}},
+		{ID: "emphasis", Title: foundationCopy(s.locale, "Emphasis"), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, foundationCopy(c.Locale(), "EmphasisMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
+			s.documentExample(c, documentExampleOptions{ID: "foundation-emphasis", Label: foundationCopy(c.Locale(), "Emphasis"), Code: foundationEmphasisCode, Preview: func() {
+				ui.Row(c).Wrap().Gap(uitheme.SpaceSection).Children(func() {
+					for _, item := range []struct {
+						key     string
+						variant button.Variant
+					}{{"MainAction", button.Primary}, {"RegularAction", button.Neutral}, {"QuietAction", button.Quiet}, {"RiskAction", button.Danger}} {
+						c.Key(item.key)
+						ui.Column(c).Gap(uitheme.SpaceInline).AlignItems(ui.Start).Children(func() {
+							ui.Text(c, foundationCopy(c.Locale(), item.key+"Role")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+							button.Button(c, foundationCopy(c.Locale(), item.key), button.ButtonOptions{Style: button.ButtonStyle{Variant: item.variant}})
+						})
+					}
+				})
+			}})
+		}},
+		{ID: "states", Title: foundationCopy(s.locale, "States"), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, foundationCopy(c.Locale(), "StatesMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
+			s.documentExample(c, documentExampleOptions{ID: "foundation-states", Label: foundationCopy(c.Locale(), "States"), Code: foundationStatesCode, Preview: func() {
+				ui.Column(c).FillWidth().Gap(16).Children(func() {
+					button.ActionGroup(c).Gap(12).Children(func() {
+						c.Key("ready")
+						button.Button(c, foundationCopy(c.Locale(), "Ready"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary}})
+						c.Key("busy")
+						button.LoadingButton(c, foundationCopy(c.Locale(), "Busy"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Busy: true, ReduceMotion: true}})
+						c.Key("disabled")
+						button.Button(c, foundationCopy(c.Locale(), "Unavailable"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Disabled: true}})
+					})
+					owner := ui.Column(c).FillWidth().Gap(uitheme.SpaceInline)
+					selected := ui.Local(owner, "foundation-selected", func() bool { return true })
+					owner.Children(func() {
+						button.ToggleButton(c, selected, foundationCopy(c.Locale(), "Selected"), button.ButtonOptions{Icon: icons.Zap()}).AlignSelf(ui.Start)
+						ui.Text(c, foundationCopy(c.Locale(), "StatesHint")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
+					})
+				})
+			}})
+		}},
+		{ID: "composition", Title: foundationCopy(s.locale, "Composition"), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, foundationCopy(c.Locale(), "CompositionMeaning")).FontSize(uitheme.FontBody).LineHeight(1.6)
+			s.documentExample(c, documentExampleOptions{ID: "foundation-composition", Label: foundationCopy(c.Locale(), "Composition"), Code: foundationCompositionCode, Preview: func() {
+				owner := ui.Column(c).FillWidth().Gap(16)
+				d := ui.Local(owner, "foundation-toolbar", func() foundationToolbar { return foundationToolbar{Fast: true} })
+				owner.Children(func() {
+					ui.Text(c, foundationCopy(c.Locale(), "Workspace")).FontSize(uitheme.FontBody).FontWeight(600)
+					button.ActionGroup(c).Gap(12).Children(func() {
+						c.Key("mode")
+						button.ModeButton(c, &d.Edit,
+							button.ButtonMode{Label: foundationCopy(c.Locale(), "Review"), Icon: icons.Eye()},
+							button.ButtonMode{Label: foundationCopy(c.Locale(), "Edit"), Icon: icons.Pencil()}, button.ButtonStyle{})
+						c.Key("fast")
+						button.ToggleButton(c, &d.Fast, foundationCopy(c.Locale(), "Fast"), button.ButtonOptions{Icon: icons.Zap()})
+						c.Key("apply")
+						button.Button(c, foundationCopy(c.Locale(), "Apply"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary}, Icon: icons.Check()}).OnClick(func() { d.Applied = true })
+					})
+					key := "CompositionHint"
+					if d.Applied {
+						key = "ApplyFeedback"
+					}
+					ui.Text(c, foundationCopy(c.Locale(), key)).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
 				})
 			}})
 		}},
@@ -65,3 +130,54 @@ func (s *State) designFoundationSections() []documentSection {
 		}},
 	}
 }
+
+type foundationToolbar struct {
+	Fast, Edit, Applied bool
+}
+
+const foundationEmphasisCode = `for _, action := range []struct {
+    label string
+    variant button.Variant
+}{
+    {"Apply", button.Primary},
+    {"Save draft", button.Neutral},
+    {"More", button.Quiet},
+    {"Delete", button.Danger},
+} {
+    c.Key(action.label)
+    button.Button(c, action.label, button.ButtonOptions{
+        Style: button.ButtonStyle{Variant: action.variant},
+    })
+}`
+
+const foundationStatesCode = `button.Button(c, "Ready", button.ButtonOptions{
+    Style: button.ButtonStyle{Variant: button.Primary},
+})
+button.LoadingButton(c, "Processing", button.ButtonOptions{
+    Style: button.ButtonStyle{
+        Variant: button.Primary, Busy: true, ReduceMotion: true,
+    },
+})
+button.Button(c, "Unavailable", button.ButtonOptions{
+    Style: button.ButtonStyle{Variant: button.Primary, Disabled: true},
+})
+// selected belongs to the caller; it starts true in this example.
+button.ToggleButton(c, &selected, "Fast mode", button.ButtonOptions{
+    Icon: icons.Zap(),
+})`
+
+const foundationCompositionCode = `// Keep fast, edit and applied on the caller's model. Start fast = true.
+button.ActionGroup(c).Gap(12).Children(func() {
+    c.Key("mode")
+    button.ModeButton(c, &edit,
+        button.ButtonMode{Label: "Review", Icon: icons.Eye()},
+        button.ButtonMode{Label: "Edit", Icon: icons.Pencil()},
+        button.ButtonStyle{},
+    )
+    c.Key("fast")
+    button.ToggleButton(c, &fast, "Fast", button.ButtonOptions{Icon: icons.Zap()})
+    c.Key("apply")
+    button.Button(c, "Apply changes", button.ButtonOptions{
+        Style: button.ButtonStyle{Variant: button.Primary}, Icon: icons.Check(),
+    }).OnClick(func() { applied = true }) // Demo click receipt, not a saved result.
+})`
