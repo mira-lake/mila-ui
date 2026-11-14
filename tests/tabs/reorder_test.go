@@ -494,3 +494,59 @@ func TestTabsDragOverflowAutoScrollRTLDisabledAndReduceMotion(t *testing.T) {
 		t.Fatalf("disabled strip handled keyboard reorder: %v", rtlOrder)
 	}
 }
+
+func TestTabsRapidConsecutiveDragsMidSpringAndNilSelectedID(t *testing.T) {
+	// 1. Nil selectedID must not panic and still renders enabled pages cleanly.
+	ttNil := ui.NewTester(func(c *ui.Context) {
+		tabs.Tabs(c, nil, []tabs.TabItem{
+			{ID: "first", Label: "First"},
+			{ID: "second", Label: "Second"},
+		}, tabs.TabsOptions{Variant: tabs.TabsDeck})
+	}, 360, 160)
+	if !ttNil.HasText("First") || !ttNil.HasText("Second") {
+		t.Fatal("nil selectedID failed to render tabs")
+	}
+
+	// 2. Starting a second drag only 30ms after releasing the first drag (mid-spring)
+	// must compute clean layout slots rather than snapshotting in-flight AnimatePose offsets.
+	selected := "a"
+	order := []string{"a", "b", "c", "d"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			items := make([]tabs.TabItem, len(order))
+			for i, id := range order {
+				items[i] = tabs.TabItem{ID: id, Label: "Item " + id, Closable: true}
+			}
+			tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+				Variant: tabs.TabsDeck,
+				OnClose: func(string) {},
+				OnAdd:   func() {},
+				OnReorder: func(id string, toIndex int) {
+					order = moveSliceItem(order, indexOfString(order, id), toIndex)
+				},
+			})
+		})
+	}, 600, 220)
+
+	ax, ay, _ := tabCenter(t, tt, "Item a")
+	_, _, cRect := tabCenter(t, tt, "Item c")
+	tt.Press(ax, ay)
+	tt.Move(cRect.X+cRect.W-8, ay)
+	tt.Release(cRect.X+cRect.W-8, ay)
+	// Advance only 30ms (spring is still in flight!) and immediately start a second drag.
+	tt.Advance(30 * time.Millisecond)
+
+	dx, dy, _ := tabCenter(t, tt, "Item d")
+	_, _, bRect := tabCenter(t, tt, "Item b")
+	tt.Press(dx, dy)
+	tt.Move(bRect.X+4, dy)
+	tt.Release(bRect.X+4, dy)
+	tt.Advance(450 * time.Millisecond)
+
+	if !slices.Equal(order, []string{"d", "b", "c", "a"}) {
+		t.Fatalf("rapid mid-spring second drag drifted: got %v, want [d b c a]", order)
+	}
+	if tt.FramePending() {
+		t.Fatal("pending frames remained after rapid consecutive drags settled")
+	}
+}

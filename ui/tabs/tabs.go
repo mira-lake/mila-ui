@@ -71,6 +71,10 @@ type tabsLocal struct {
 // when OnReorder is set, horizontal pointer drag and Alt+Shift+Left/Right emit
 // reorder intents without replacing page state or accidentally switching selection.
 func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.Element {
+	var fallbackSelected string
+	if selectedID == nil {
+		selectedID = &fallbackSelected
+	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Disabled(o.Disabled)
 	local := ui.Local(root, "tabs", func() tabsLocal { return tabsLocal{} })
 	rtl := c.Direction() == ui.RightToLeft
@@ -96,13 +100,16 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 	elements := make([]ui.Element, len(items))
 	hovered := make([]bool, len(items))
 	canReorder := o.OnReorder != nil && !o.Disabled && len(items) > 1
+	divColor := deckDividerColor(c.Theme())
 
 	root.Children(func() {
 		c.Key("strip")
 		stripRow := styleTabStrip(c, o)
 		stripRow.Children(func() {
 			c.Key("scroll")
-			ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&local.strip).Children(func() {
+			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&local.strip)
+			var listEl ui.Element
+			scrollView.Children(func() {
 				c.Key("list")
 				tabs := ui.TabsBase(c, &index, len(items))
 				label := o.Label
@@ -113,6 +120,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 				if o.Variant == TabsDeck {
 					list.Padding(3)
 				}
+				listEl = list
 				list.Children(func() {
 					for i, item := range items {
 						item := item
@@ -181,19 +189,23 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 						})
 					}
 
-					visualDrag, _, _, _ := stepTabDrag(c, local, list, elements, items, *selectedID, o)
-					if o.Variant == TabsDeck && !visualDrag {
-						divColor := c.Theme().Border.Alpha(.62)
-						if c.Theme().Dark {
-							divColor = c.Theme().Border.Alpha(.8)
+					visualDrag, dragActiveIdx, dragTargetIdx, _ := stepTabDrag(c, local, list, elements, items, *selectedID, o)
+					if o.Variant == TabsDeck {
+						order := identityTabOrder(len(items))
+						if visualDrag {
+							order = displacedTabOrder(len(items), dragActiveIdx, dragTargetIdx)
 						}
-						for i := 0; i+1 < len(items); i++ {
-							onCur := selected >= 0 && index == i
-							onNext := selected >= 0 && index == i+1
-							if onCur || onNext || hovered[i] || hovered[i+1] {
+						for k := 0; k+1 < len(order); k++ {
+							leftIdx, rightIdx := order[k], order[k+1]
+							if leftIdx < 0 || rightIdx < 0 {
 								continue
 							}
-							elements[i].Draw(func(p *ui.Painter, r ui.Rect) {
+							onLeft := selected >= 0 && index == leftIdx
+							onRight := selected >= 0 && index == rightIdx
+							if onLeft || onRight || hovered[leftIdx] || hovered[rightIdx] {
+								continue
+							}
+							elements[leftIdx].Draw(func(p *ui.Painter, r ui.Rect) {
 								if r.W <= 0 || r.H <= 0 {
 									return
 								}
@@ -210,6 +222,49 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 				// Flush composite tab input so drag suppression can inspect index cleanly.
 				_ = list.Changed()
 			})
+			if o.Variant == TabsDeck {
+				railFill := theme.Colors(c.Theme().Dark).Inset
+				railRadius := max(float32(0), c.Theme().Radius+2)
+				hasAdd := o.OnAdd != nil
+				scrollView.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if r.W <= 24 || r.H <= 4 {
+						return
+					}
+					lb := listEl.Bounds()
+					if lb.W <= r.W+1 {
+						return
+					}
+					fadeW := min(float32(18), r.W*.18)
+					if lb.X < r.X-1 {
+						leftR := railRadius
+						if rtl && hasAdd {
+							leftR = 0
+						}
+						box := ui.Rect{X: r.X, Y: r.Y + 1, W: fadeW, H: r.H - 2}
+						p.Clip(box, leftR, func() {
+							p.FillGradient(box, ui.LinearGradient{
+								From:  railFill,
+								To:    railFill.Alpha(0),
+								Angle: 90,
+							}, 0)
+						})
+					}
+					if lb.X+lb.W > r.X+r.W+1 {
+						rightR := railRadius
+						if !rtl && hasAdd {
+							rightR = 0
+						}
+						box := ui.Rect{X: r.X + r.W - fadeW, Y: r.Y + 1, W: fadeW, H: r.H - 2}
+						p.Clip(box, rightR, func() {
+							p.FillGradient(box, ui.LinearGradient{
+								From:  railFill,
+								To:    railFill.Alpha(0),
+								Angle: 270,
+							}, 0)
+						})
+					}
+				})
+			}
 			if o.OnAdd != nil {
 				c.Key("add")
 				addBtn := button.IconButton(c, i18n.Text(c, "tabsAdd", nil), icons.Plus(), button.ButtonStyle{
@@ -223,6 +278,16 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 					} else {
 						addBtn.Margin(0, 4, 0, 0)
 					}
+					addBtn.Draw(func(p *ui.Painter, r ui.Rect) {
+						if r.W <= 0 || r.H <= 0 {
+							return
+						}
+						x := r.X - theme.SpaceMicro/2 - .5
+						if rtl {
+							x = r.X + r.W + theme.SpaceMicro/2 - .5
+						}
+						p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-16)/2, W: 1, H: 16}, divColor, .5)
+					})
 				}
 			}
 		})
@@ -431,9 +496,9 @@ func styleDraggedTab(c *ui.Context, tab ui.Element, o TabsOptions) {
 		tab.Radius(t.Radius).Background(face).Border(1, edge)
 	}
 	if t.Dark {
-		tab.Shadow(0, 2, 6, -1, ui.RGBA(0, 0, 0, .45))
+		tab.Shadow(0, 3, 8, -1, ui.RGBA(0, 0, 0, .5))
 	} else {
-		tab.Shadow(0, 2, 6, -1, t.Text.Alpha(.14))
+		tab.Shadow(0, 3, 8, -1, t.Text.Alpha(.16))
 	}
 }
 
@@ -448,4 +513,41 @@ func deckElevatedColors(t *ui.Theme, customAccent bool, accent ui.Color) (face, 
 		edge = accent.Alpha(.48)
 	}
 	return face, edge
+}
+
+func deckDividerColor(t *ui.Theme) ui.Color {
+	if t.Dark {
+		return t.Border.Mix(t.TextMuted, .22)
+	}
+	return t.Border.Mix(t.TextMuted, .34)
+}
+
+func identityTabOrder(n int) []int {
+	out := make([]int, n)
+	for i := range n {
+		out[i] = i
+	}
+	return out
+}
+
+func displacedTabOrder(n, activeIdx, targetIdx int) []int {
+	if activeIdx < 0 || activeIdx >= n || targetIdx < 0 || targetIdx >= n {
+		return identityTabOrder(n)
+	}
+	out := make([]int, 0, n)
+	pos := 0
+	for i := range n {
+		if i == activeIdx {
+			continue
+		}
+		if pos == targetIdx {
+			out = append(out, -1)
+		}
+		out = append(out, i)
+		pos++
+	}
+	if pos == targetIdx {
+		out = append(out, -1)
+	}
+	return out
 }

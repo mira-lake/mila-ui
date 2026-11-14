@@ -147,7 +147,7 @@ func stepTabDrag(
 					d.rawDX += dx
 					if !d.lifted && abs32(d.rawDX) >= tabDragThreshold {
 						if len(d.slots) != len(items) {
-							d.slots = captureTabSlots(list, elements, items)
+							d.slots = captureTabSlots(list, elements, items, o.Variant, rtl)
 						}
 						if len(d.slots) == len(items) {
 							ptrX, _, _ := list.PointerPosition()
@@ -225,7 +225,7 @@ func stepTabDrag(
 			d.rawDX = dx
 			d.lifted = false
 			d.canceled = false
-			d.slots = captureTabSlots(list, elements, items)
+			d.slots = captureTabSlots(list, elements, items, o.Variant, rtl)
 			if abs32(d.rawDX) >= tabDragThreshold && len(d.slots) == len(items) {
 				ptrX, _, _ := list.PointerPosition()
 				grab := (ptrX - d.rawDX) - d.slots[i].x
@@ -275,7 +275,11 @@ func applyTabPoses(
 			visX = d.awaitVisualX
 		}
 		dragOffsetX := visX - slots[activeIdx].x
-		elements[activeIdx].Translate(dragOffsetX, 0).ZIndex(10).Cursor(ui.CursorGrabbing)
+		liftY := float32(0)
+		if o.Variant == TabsDeck {
+			liftY = -1
+		}
+		elements[activeIdx].Translate(dragOffsetX, liftY).ZIndex(10).Cursor(ui.CursorGrabbing)
 		styleDraggedTab(c, elements[activeIdx], o)
 
 		step := slots[activeIdx].w + theme.SpaceMicro
@@ -293,26 +297,45 @@ func applyTabPoses(
 			}
 		}
 
-		// Paint the recessed landing well behind the lifted tab inside the strip list.
+		// Paint a sculpted recessed socket inside the vacated slot without a perimeter
+		// dashed blue stroke that would visually collide with the lifted card's edge.
 		landX := slotLandingX(slots, activeIdx, targetIdx, rtl)
 		landY := slots[activeIdx].y
 		landW := slots[activeIdx].w
 		landH := slots[activeIdx].h
+		t := c.Theme()
 		accent := theme.EmphasisColor(c, o.Accent)
-		fill := accent.Alpha(.08)
-		stroke := accent.Alpha(.45)
-		if c.Theme().Dark {
-			fill = accent.Alpha(.12)
-			stroke = accent.Alpha(.55)
+		fill := t.Text.Alpha(.065)
+		rim := t.Border.Mix(t.Text, .14).Alpha(.75)
+		pill := accent.Alpha(.48)
+		if t.Dark {
+			fill = ui.RGBA(0, 0, 0, .26)
+			rim = ui.RGBA(255, 255, 255, .07)
+			pill = accent.Alpha(.58)
 		}
-		radius := c.Theme().Radius
+		radius := t.Radius
 		list.Draw(func(p *ui.Painter, r ui.Rect) {
-			if landW <= 2 || landH <= 2 {
+			if landW <= 8 || landH <= 8 {
 				return
 			}
-			well := ui.Rect{X: r.X + landX + .75, Y: r.Y + landY + .75, W: landW - 1.5, H: landH - 1.5}
-			p.Fill(well, fill, max(0, radius-.75))
-			p.StrokeDashed(well, stroke, max(0, radius-.75), 1.25)
+			inset := float32(2.5)
+			well := ui.Rect{
+				X: r.X + landX + inset,
+				Y: r.Y + landY + inset,
+				W: landW - inset*2,
+				H: landH - inset*2,
+			}
+			wellRadius := max(0, radius-inset+.5)
+			p.Fill(well, fill, wellRadius)
+			p.Stroke(well, rim, wellRadius, 1)
+			barW := min(float32(18), max(8, well.W*.22))
+			bar := ui.Rect{
+				X: well.X + (well.W-barW)/2,
+				Y: well.Y + (well.H-2)/2,
+				W: barW,
+				H: 2,
+			}
+			p.Fill(bar, pill, 1)
 		})
 		return
 	}
@@ -343,20 +366,37 @@ func applyTabPoses(
 	d.skipNeighborPose = false
 }
 
-func captureTabSlots(list ui.Element, elements []ui.Element, items []TabItem) []tabSlot {
+func captureTabSlots(list ui.Element, elements []ui.Element, items []TabItem, variant TabsVariant, rtl bool) []tabSlot {
 	lb := list.Bounds()
 	if lb.W <= 0 || len(elements) != len(items) {
 		return nil
 	}
+	pad := float32(0)
+	if variant == TabsDeck {
+		pad = 3
+	}
 	out := make([]tabSlot, len(items))
+	cursor := pad
+	if rtl {
+		cursor = lb.W - pad
+	}
 	for i, el := range elements {
 		b := el.Bounds()
 		if b.W <= 0 {
 			return nil
 		}
+		var slotX float32
+		if rtl {
+			cursor -= b.W
+			slotX = cursor
+			cursor -= theme.SpaceMicro
+		} else {
+			slotX = cursor
+			cursor += b.W + theme.SpaceMicro
+		}
 		out[i] = tabSlot{
 			id: items[i].ID,
-			x:  b.X - lb.X,
+			x:  slotX,
 			y:  b.Y - lb.Y,
 			w:  b.W,
 			h:  b.H,

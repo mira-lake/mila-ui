@@ -264,7 +264,7 @@
       }
     }
   },
-  "tabsReorderHint": "Drag horizontally to reorder, press Alt+Shift+Left/Right on a focused tab, or press Esc to cancel an active drag.",
+  "tabsReorderHint": "Drag tabs horizontally to reorder, use Alt+Shift+Left/Right when focused, or press Esc to cancel.",
   "@tabsReorderHint": {
     "description": "Interaction hint for same-strip draggable tabs."
   },
