@@ -5722,6 +5722,8 @@
   "threadInfoStorage": "会话存储",
   "threadInfoStoredFiles": "文件",
   "threadInfoSearch": "搜索产物",
+  "threadInfoCollapseFolders": "折叠全部目录",
+  "threadInfoWorkingStats": "未提交变更统计",
   "threadInfoCloseSearch": "关闭产物搜索",
   "threadInfoNarrow": "窄栏",
   "threadInfoRelatedSections": "显示关联分区",

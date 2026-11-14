@@ -161,3 +161,46 @@ func TestThreadInfoDisclosureFromInitialFrame(t *testing.T) {
 		t.Fatalf("initial more: %v; selected: %v; bounds: %v", d.Expanded, d.Selected, b.Bounds)
 	}
 }
+
+func TestThreadInfoEmbeddedStorageAndOriginalActions(t *testing.T) {
+	d := threadInfoModel{}
+	tt := threadInfoTester(&d, 420, true, "en")
+	tt.Frame()
+	tree, ok := tt.AccessByRole(ui.RoleTree, "Files")
+	if !ok || tree.Bounds.H > 60 {
+		t.Fatalf("collapsed storage kept a fixed empty viewport: %+v", tree)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Reveal active file"); ok {
+		t.Fatal("storage repeated the standalone tree toolbar")
+	}
+	root, ok := tt.AccessByRole(ui.RoleTreeItem, "Artifacts")
+	if !ok {
+		t.Fatal("missing original artifact folder")
+	}
+	tt.ClickAt(root.Bounds.X+14, root.Bounds.Y+root.Bounds.H/2)
+	tt.Frame()
+	if !d.Storage.Nodes[0].Expanded {
+		t.Fatal("embedded storage disclosure failed")
+	}
+	mustClick(t, tt, "Collapse all folders")
+	tt.Frame()
+	if d.Storage.Nodes[0].Expanded {
+		t.Fatal("host collapse action did not reach the original tree")
+	}
+	copy, ok := tt.AccessByRole(ui.RoleButton, "Copy commit SHA")
+	if !ok {
+		t.Fatal("quiet copy action is no longer discoverable")
+	}
+	tt.ClickAt(copy.Bounds.X+copy.Bounds.W/2, copy.Bounds.Y+copy.Bounds.H/2)
+	if tt.Clipboard() != threadInfoCommits[0].SHA || d.Selected["commits"] != "" {
+		t.Fatal("independent copy lost original SHA or selected the row")
+	}
+	d.Extras = true
+	tt.SetDirection(ui.RightToLeft)
+	tt.Frame()
+	stats, ok := tt.AccessByRole(ui.RoleGroup, "Uncommitted change statistics")
+	if !ok || stats.Value != "+42 −9" {
+		t.Fatalf("working summary does not describe the supplied files: %+v", stats)
+	}
+	saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), "info-related-rtl.png")
+}

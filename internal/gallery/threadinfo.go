@@ -50,11 +50,14 @@ func (d *threadInfoModel) section(c *ui.Context, id, title string, count int, ac
 		open = &value
 	}
 	c.Key(id)
-	card.ExpandableCard(c, open, card.ExpandableCardOptions{
+	section := card.ExpandableCard(c, open, card.ExpandableCardOptions{
 		Title: title, Flat: true,
 		Summary: func() { ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted) },
 		Actions: actions,
 	}, body)
+	if id == "storage" {
+		section.BorderWidth(0)
+	}
 }
 
 func (d *threadInfoModel) rows(c *ui.Context, id, label string, items []list.Item, timeline bool, trailing float32) {
@@ -69,7 +72,7 @@ func (d *threadInfoModel) rows(c *ui.Context, id, label string, items []list.Ite
 	}
 	c.Key(id)
 	list.List(c, state, items, list.Options{
-		Label: label, SelectedID: d.Selected[id], Timeline: timeline,
+		Label: label, SelectedID: d.Selected[id], Timeline: timeline, Flush: true,
 		Limit: limit, Expanded: d.Expanded[id], TrailingWidth: trailing, ActionsWidth: 24,
 		OnSelect:         func(key string) { d.Selected[id] = key },
 		OnExpandedChange: func(value bool) { d.Expanded[id] = value },
@@ -81,10 +84,10 @@ func (d *threadInfoModel) rows(c *ui.Context, id, label string, items []list.Ite
 func renderThreadInfo(c *ui.Context, d *threadInfoModel, height float32) ui.Element {
 	d.init()
 	return ui.Column(c).FillWidth().MaxWidth(520).MinWidth(0).Height(height).
-		Background(c.Theme().Background).Border(1, c.Theme().Border.Alpha(.6)).
+		Background(c.Theme().Surface.Mix(c.Theme().Background, .35)).Border(1, c.Theme().Border.Alpha(.5)).Radius(6).Padding(2).Clip().
 		Role(ui.RoleGroup).Label(threadInfoText(c.Locale(), "Title")).Children(func() {
 		ui.Scroll(c).TrackScroll(&d.Scroll).Fill().Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(8, 12, 12).Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Padding(8, 4, 12).Children(func() {
 				renderThreadInfoMetadata(c, d)
 				if d.Extras {
 					renderThreadInfoAutomations(c, d)

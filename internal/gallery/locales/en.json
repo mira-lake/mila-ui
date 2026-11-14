@@ -1544,6 +1544,8 @@
   "threadInfoStorage": "Thread storage",
   "threadInfoStoredFiles": "Files",
   "threadInfoSearch": "Search artifacts",
+  "threadInfoCollapseFolders": "Collapse all folders",
+  "threadInfoWorkingStats": "Uncommitted change statistics",
   "threadInfoCloseSearch": "Close artifact search",
   "threadInfoNarrow": "Narrow panel",
   "threadInfoRelatedSections": "Show related sections",

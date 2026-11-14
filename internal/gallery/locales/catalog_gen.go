@@ -22496,6 +22496,22 @@ func (msgs Messages) ThreadInfoSearch() string {
 	return Catalog.Format(msgs.locale, "threadInfoSearch", nil)
 }
 
+// ThreadInfoCollapseFolders returns a localized message.
+func ThreadInfoCollapseFolders() string { return In(i18n.Locale()).ThreadInfoCollapseFolders() }
+
+// ThreadInfoCollapseFolders returns a localized message.
+func (msgs Messages) ThreadInfoCollapseFolders() string {
+	return Catalog.Format(msgs.locale, "threadInfoCollapseFolders", nil)
+}
+
+// ThreadInfoWorkingStats returns a localized message.
+func ThreadInfoWorkingStats() string { return In(i18n.Locale()).ThreadInfoWorkingStats() }
+
+// ThreadInfoWorkingStats returns a localized message.
+func (msgs Messages) ThreadInfoWorkingStats() string {
+	return Catalog.Format(msgs.locale, "threadInfoWorkingStats", nil)
+}
+
 // ThreadInfoCloseSearch returns a localized message.
 func ThreadInfoCloseSearch() string { return In(i18n.Locale()).ThreadInfoCloseSearch() }
 
