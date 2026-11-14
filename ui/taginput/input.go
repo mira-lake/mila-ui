@@ -128,7 +128,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				}
 				chip := ui.ButtonBase(c).Bind(h).Label(name).
 					Tooltip(value).MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
-					Radius(5).Border(1, t.Border).Background(t.Surface).Disabled(disabled || o.ReadOnly)
+					Radius(5).Border(1, t.Border).Background(t.Surface).Disabled(disabled || o.ReadOnly).DimDisabled(false)
 				edge := t.Border
 				if h.Focused(c) || state.duplicate == value {
 					edge = t.Focus
@@ -165,7 +165,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			}
 			c.Key("editor")
 			editor := ui.TextInputBase(c, &state.Draft).Bind(&state.editor).Label(o.Label).Placeholder(o.Placeholder).
-				ReadOnly(o.ReadOnly).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(theme.FontBody)
+				ReadOnly(o.ReadOnly).DimDisabled(false).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(theme.FontBody)
 			if label.Valid() {
 				editor.LabelledBy(label)
 			}
