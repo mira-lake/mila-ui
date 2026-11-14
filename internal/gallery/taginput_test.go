@@ -1,8 +1,9 @@
 package gallery
 
 import (
-	"github.com/egoist/mygo/ui"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestTagInputRoutesAndHostActions(t *testing.T) {

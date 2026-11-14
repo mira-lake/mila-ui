@@ -1,11 +1,12 @@
 package taginput_test
 
 import (
+	"slices"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/taginput"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"slices"
-	"testing"
 )
 
 func TestConfirmationDuplicateFocusAndRemoval(t *testing.T) {

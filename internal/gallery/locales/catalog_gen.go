@@ -24413,3 +24413,19 @@ func TagInputClear() string { return In(i18n.Locale()).TagInputClear() }
 func (msgs Messages) TagInputClear() string {
 	return Catalog.Format(msgs.locale, "tagInputClear", nil)
 }
+
+// CatalogTagInputName returns a localized message.
+func CatalogTagInputName() string { return In(i18n.Locale()).CatalogTagInputName() }
+
+// CatalogTagInputName returns a localized message.
+func (msgs Messages) CatalogTagInputName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_input_name", nil)
+}
+
+// CatalogTagInputPurpose returns a localized message.
+func CatalogTagInputPurpose() string { return In(i18n.Locale()).CatalogTagInputPurpose() }
+
+// CatalogTagInputPurpose returns a localized message.
+func (msgs Messages) CatalogTagInputPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_input_purpose", nil)
+}

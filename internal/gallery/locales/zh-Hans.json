@@ -6053,5 +6053,7 @@
   "tagInputNarrow": "窄宽度",
   "tagInputReduced": "减少动态效果",
   "tagInputReplace": "应用发布标签",
-  "tagInputClear": "清空标签与输入"
+  "tagInputClear": "清空标签与输入",
+  "catalog_tag_input_name": "自由标签输入",
+  "catalog_tag_input_purpose": "输入文字并确认为可移除标签。"
 }

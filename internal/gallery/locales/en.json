@@ -1860,5 +1860,7 @@
   "tagInputNarrow": "Narrow width",
   "tagInputReduced": "Reduced motion",
   "tagInputReplace": "Apply release tags",
-  "tagInputClear": "Clear tags and text"
+  "tagInputClear": "Clear tags and text",
+  "catalog_tag_input_name": "Free Tag Input",
+  "catalog_tag_input_purpose": "Turn free text into removable tags."
 }
