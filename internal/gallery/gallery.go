@@ -111,6 +111,7 @@ func New() *State {
 	}
 	s.WorkingBars = newWorkingBarFamily()
 	s.LineCharts = newLineChartFamily()
+	s.Recorders.open = availableMicrophone()
 	return s
 }
 
@@ -176,6 +177,7 @@ func (s *State) componentView(c *ui.Context) {
 					current := catalogEntry(s.Page)
 					label := catalogLabel(current, current.Name)
 					ui.Select(c, &label, labels).Label("组件目录").FillWidth().OnChange(func() {
+						s.Recorders.stopMicrophones()
 						for i, n := range labels {
 							if n == label {
 								s.Page = entries[i].Index
@@ -201,7 +203,7 @@ func (s *State) componentView(c *ui.Context) {
 					}
 					c.Key(fmt.Sprint("nav", i))
 					button.StyleButton(c, ui.Button(c, catalogLabel(entry, entry.Name)), button.ButtonStyle{Variant: v}).
-						FillWidth().Justify(ui.Start).OnClick(func() { s.Page = i })
+						FillWidth().Justify(ui.Start).OnClick(func() { s.Recorders.stopMicrophones(); s.Page = i })
 				}
 			})
 			pad := float32(32)

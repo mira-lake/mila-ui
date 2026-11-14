@@ -1172,7 +1172,7 @@
   "recorderDone": "Finished. Ready for another recording.",
   "recorderCanceled": "Canceled. Ready to start again.",
   "recorderContractTitle": "State and usage",
-  "recorderContract": "The strip displays caller-supplied amplitude history, elapsed time and phase. Finish, Cancel and Escape emit action intents. The application owns audio capture, permissions, results and lifetime. The gallery signal and processing receipt are simulated locally.",
+  "recorderContract": "The strip displays caller-supplied levels, elapsed time and phase. The host owns capture, permissions and lifetime. This web demo can read your microphone for local level display without saving or uploading audio. Turn off Use microphone to try the simulated mode.",
   "catalog_recorder_expanding_name": "Expanding Voice Recorder",
   "catalog_recorder_expanding_purpose": "Click the microphone to reveal a small waveform strip. Finish or cancel to fold it away.",
   "navRecorder": "Recorder",
@@ -1190,5 +1190,17 @@
   "recorderToRight": "Prefer right",
   "recorderToolbarAdd": "Add tool (example)",
   "recorderToolbarModel": "Model ▾",
-  "recorderToolbarSend": "Send button (example)"
+  "recorderToolbarSend": "Send button (example)",
+  "recorderMicrophone": "Use microphone",
+  "recorderMicReady": "Click the microphone, allow access, then speak. Levels stay on your device; audio is neither saved nor uploaded.",
+  "recorderMicRequest": "Waiting for microphone access… Check your browser’s permission prompt.",
+  "recorderMicListening": "Microphone on · waveform follows your voice. Audio is neither saved nor uploaded.",
+  "recorderMicStopped": "Microphone off. No audio saved. Ready to try again.",
+  "recorderMicDenied": "Microphone access denied. Allow it in your browser’s site permissions, then try again.",
+  "recorderMicMissing": "No microphone found. Connect or enable one, then try again.",
+  "recorderMicBusy": "The microphone could not be read. Check the device and other apps, then try again.",
+  "recorderMicUnsupported": "Microphone access is unavailable here. Open this HTTPS page in a browser that supports audio input.",
+  "recorderMicFailed": "The microphone could not start. Check browser permissions and the device, then try again.",
+  "recorderMicPending": "A browser permission request is still pending. Allow or dismiss it before trying again.",
+  "recorderMicCancelWait": "Cancel waiting"
 }

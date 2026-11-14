@@ -43,13 +43,18 @@ type recorderDemo struct {
 	Elapsed                        time.Duration
 	Samples                        [56]float32
 	Soft, Disabled, Reduced, Muted bool
+	Microphone                     bool
+	input                          *recorderInput
 	Sliding                        bool
 	Placement, Direction           string
 	Last                           string
 	code                           exampleCodeCache[recorderCodeKey]
 }
 
-type recorderFamily struct{ Forms, Modules, Previews [2]recorderDemo }
+type recorderFamily struct {
+	Forms, Modules, Previews [2]recorderDemo
+	open                     microphoneOpener
+}
 
 func recorderExample(examples *[2]recorderDemo, index int) *recorderDemo {
 	d := &examples[index]
@@ -73,13 +78,18 @@ func recorderCopy(language, key string) string { return galleryText(language, "r
 func (d *recorderDemo) options(c *ui.Context) recorder.RecorderOptions {
 	now := c.Now()
 	if d.Phase == recorder.Recording {
+		if d.Started.IsZero() {
+			d.Started = now
+		}
 		d.Elapsed = max(0, now.Sub(d.Started))
-		tick := int64(d.Elapsed / recorderSamplePeriod)
-		for i := range d.Samples {
-			at := tick - int64(len(d.Samples)-1-i)
-			d.Samples[i] = 0
-			if at >= 0 && !d.Muted {
-				d.Samples[i] = recorderDemoLevel(float64(at) * .07)
+		if !d.Microphone {
+			tick := int64(d.Elapsed / recorderSamplePeriod)
+			for i := range d.Samples {
+				at := tick - int64(len(d.Samples)-1-i)
+				d.Samples[i] = 0
+				if at >= 0 && !d.Muted {
+					d.Samples[i] = recorderDemoLevel(float64(at) * .07)
+				}
 			}
 		}
 	}
@@ -90,21 +100,35 @@ func (d *recorderDemo) options(c *ui.Context) recorder.RecorderOptions {
 	expansion, _ := d.expansion()
 	return recorder.RecorderOptions{
 		Phase: d.Phase, Elapsed: d.Elapsed, Samples: d.Samples[:],
-		Expansion: expansion, Appearance: appearance, Disabled: d.Disabled, ReduceMotion: d.Reduced,
+		Expansion: expansion, Appearance: appearance, Disabled: d.Disabled || d.input != nil && d.input.pending, ReduceMotion: d.Reduced,
 		OnStart: func() {
+			if d.Microphone && d.input != nil {
+				d.startMicrophone()
+				return
+			}
 			d.Phase, d.Started, d.Elapsed = recorder.Recording, c.Now(), 0
 			d.Samples, d.Last = [56]float32{}, "Listening"
 		},
 		OnConfirm: func() {
+			if d.Microphone {
+				d.stopMicrophone()
+				return
+			}
 			d.Elapsed = max(0, c.Now().Sub(d.Started))
 			d.Phase, d.DoneAt, d.Last = recorder.Processing, c.Now().Add(700*time.Millisecond), "Processing"
 		},
-		OnCancel: func() { d.Phase, d.Last = recorder.Idle, "Canceled" },
+		OnCancel: func() {
+			if d.Microphone {
+				d.stopMicrophone()
+			} else {
+				d.Phase, d.Last = recorder.Idle, "Canceled"
+			}
+		},
 	}
 }
 
-// Only the showroom synthesizes amplitudes and a processing receipt. The
-// public control has no microphone, clock or completion policy of its own.
+// The showroom supplies either local microphone levels or a synthetic signal.
+// The public control has no capture, clock or completion policy of its own.
 func recorderDemoLevel(seconds float64) float32 {
 	phrase := math.Mod(seconds, 6)
 	if phrase < .3 || phrase > 4.9 || phrase > 2.1 && phrase < 2.8 {
@@ -160,7 +184,7 @@ func renderRecorder(c *ui.Context, d *recorderDemo) {
 		})
 	})
 	if !c.WindowHidden() && stage.InView() {
-		if d.Phase == recorder.Recording {
+		if d.Phase == recorder.Recording && !d.Microphone {
 			c.After(recorderSamplePeriod - d.Elapsed%recorderSamplePeriod)
 		} else if d.Phase == recorder.Processing {
 			c.After(max(0, d.DoneAt.Sub(c.Now())))
@@ -210,7 +234,7 @@ func (d *recorderDemo) source() string {
 		}
 		code := fmt.Sprintf(`// Retain phase, elapsed and samples in the host model per object/window.
 // Capture callbacks update that model; finishCapture may show Processing.
-// Replace the showroom's simulated signal with your audio input.
+// Supply microphone amplitudes or a simulated signal from the host.
 c.Key("voice-recorder")
 recorder.Recorder(c, recorder.RecorderOptions{
     Phase: phase, Elapsed: elapsed, Samples: samples,%s
@@ -261,6 +285,7 @@ func (s *State) recorderSections(index int) []documentSection {
 		examples = &s.Recorders.Modules
 	}
 	d := recorderExample(examples, index)
+	s.bindRecorderInput(d)
 	return []documentSection{
 		{ID: "usage", Title: recorderFormCopy(s.locale, index, "Title"), Body: func(c *ui.Context, _ float32) {
 			code := ""
@@ -288,18 +313,34 @@ func (s *State) recorderSections(index int) []documentSection {
 						}
 					}
 					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+						if d.input != nil {
+							checkbox.Checkbox(c, &d.Microphone, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Microphone")}).OnChange(func() {
+								d.stopMicrophone()
+								d.Phase, d.Last = recorder.Idle, ""
+							})
+						}
 						checkbox.Checkbox(c, &d.Soft, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Soft")})
-						checkbox.Checkbox(c, &d.Muted, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Muted")})
+						checkbox.Checkbox(c, &d.Muted, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Muted"), Disabled: d.Microphone})
 						checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: recorderCopy(c.Locale(), "Disabled")}).OnChange(func() {
+							if d.Disabled {
+								d.stopMicrophone()
+							}
+						})
 					})
 				},
 				Feedback: func() {
 					key := d.Last
 					if key == "" {
 						key = "Ready"
+						if d.Microphone {
+							key = "MicReady"
+						}
 					}
 					ui.Text(c, recorderCopy(c.Locale(), key)).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					if d.input != nil && d.input.pending {
+						button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
+					}
 				},
 			})
 		}},
