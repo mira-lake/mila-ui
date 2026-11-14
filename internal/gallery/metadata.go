@@ -134,11 +134,11 @@ func (s *State) metadataSections(index int) []documentSection {
 }
 
 func metadataCatalogEntry(index int) CatalogEntry {
-	module, doc := "描述列表", "descriptions"
+	module, doc, category := "描述列表", "descriptions", "数据展示"
 	if index >= 2 {
-		module, doc = "选择器", "picker"
+		module, doc, category = "选择器", "picker", "输入与选择"
 	}
-	return CatalogEntry{Index: 540 + index, ID: metadataIDs[index], Name: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: metadataText("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: module, Category: "数据展示", Doc: "docs/components/" + doc + ".md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 540 + index, ID: metadataIDs[index], Name: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: metadataText("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: module, Category: category, Doc: "docs/components/" + doc + ".md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.metadataSections(index) },
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.metadataSections(index) {

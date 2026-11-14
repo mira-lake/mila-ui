@@ -67,6 +67,9 @@ func TestMetadataRoutesAndInstanceIsolation(t *testing.T) {
 		if !ok || entry.Index != 540+index || entry.ID != metadataIDs[index] {
 			t.Fatalf("missing fixed identity: %s", code)
 		}
+		if index >= 2 && entry.Category != "输入与选择" {
+			t.Fatal("minimal select left its selection category")
+		}
 		for _, width := range []int{390, 1440} {
 			s := New()
 			s.ComponentsOnly = true
