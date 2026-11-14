@@ -37,6 +37,12 @@ func slidePlacement(c *ui.Context, root ui.Element, o RecorderOptions, m *record
 		}
 		right = m.slideRight
 	}
+	// A preferred direction must not strand Cancel beyond a nearby edge.
+	if right && rightSpace < 80 && leftSpace >= 80 {
+		right = false
+	} else if !right && leftSpace < 80 && rightSpace >= 80 {
+		right = true
+	}
 	space := leftSpace
 	if right {
 		space = rightSpace

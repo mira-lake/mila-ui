@@ -407,7 +407,7 @@ func TestRecorderAutoPlacementKeepsActionsInsideArea(t *testing.T) {
 }
 
 func TestRecorderRightSlideAndAutoResize(t *testing.T) {
-	for _, expansion := range []recorder.Expansion{recorder.SlideRight, recorder.SlideAuto} {
+	for _, expansion := range []recorder.Expansion{recorder.SlideLeft, recorder.SlideRight, recorder.SlideAuto} {
 		t.Run(fmt.Sprint(expansion), func(t *testing.T) {
 			phase := recorder.Idle
 			tt := ui.NewTester(func(c *ui.Context) {

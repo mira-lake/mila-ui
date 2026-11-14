@@ -5364,8 +5364,8 @@
   "recorderPlaceRight": "右侧",
   "recorderDirection": "展开方向",
   "recorderAuto": "自动",
-  "recorderToLeft": "向左",
-  "recorderToRight": "向右",
+  "recorderToLeft": "优先向左",
+  "recorderToRight": "优先向右",
   "recorderToolbarAdd": "添加工具（示意）",
   "recorderToolbarModel": "模型 ▾",
   "recorderToolbarSend": "发送按钮（示意）"

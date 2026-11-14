@@ -60,6 +60,7 @@ const (
 // horizontal area in window DIPs; its zero value uses the window. Width is
 // capped to the selected side's space. Provide at least 80 DIPs on one side,
 // including the anchor; narrow strips omit time, then the waveform.
+// Even a fixed direction reverses when only the other side fits both actions.
 // Ancestors must allow the capsule to paint within that area without clipping.
 //
 // OnStart, OnConfirm and OnCancel are deferred native input actions. Set Phase

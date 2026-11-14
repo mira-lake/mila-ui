@@ -1186,8 +1186,8 @@
   "recorderPlaceRight": "Right",
   "recorderDirection": "Reveal direction",
   "recorderAuto": "Auto",
-  "recorderToLeft": "To left",
-  "recorderToRight": "To right",
+  "recorderToLeft": "Prefer left",
+  "recorderToRight": "Prefer right",
   "recorderToolbarAdd": "Add tool (example)",
   "recorderToolbarModel": "Model ▾",
   "recorderToolbarSend": "Send button (example)"

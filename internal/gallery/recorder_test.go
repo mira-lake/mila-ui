@@ -97,7 +97,7 @@ import (
 )
 func TestCopiedRecorder(t *testing.T) {
 `)
-	for _, setting := range []recorderDemo{{}, {Sliding: true}, {Sliding: true, Placement: "left", Direction: "right"}, {Sliding: true, Placement: "center", Direction: "left"}} {
+	for _, setting := range []recorderDemo{{}, {Sliding: true}, {Sliding: true, Placement: "left", Direction: "right"}, {Sliding: true, Placement: "center", Direction: "left"}, {Sliding: true, Placement: "left", Direction: "left"}, {Sliding: true, Placement: "right", Direction: "right"}} {
 		for _, soft := range []bool{false, true} {
 			for _, disabled := range []bool{false, true} {
 				for _, reduced := range []bool{false, true} {
