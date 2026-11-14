@@ -15,6 +15,7 @@ type waveformMotion struct {
 	count, pastCount   int
 	changed            time.Time
 	duration           time.Duration
+	period             time.Duration
 	scrollStart        float32 // Remaining travel in sample slots, not DIPs.
 	morph              bool
 }
@@ -63,6 +64,18 @@ func (m *waveformMotion) update(next [waveformBars]float32, count int, now time.
 		}
 	}
 	if shift > 0 {
+		// Track time per captured column, not time per arriving packet. A
+		// delayed packet can contain several columns without speeding up the
+		// whole trace to finish another fixed-duration tween.
+		interval := now.Sub(m.changed)
+		if !m.morph && m.duration > 0 && interval > 0 && interval <= time.Duration(shift)*250*time.Millisecond {
+			if m.period == 0 {
+				m.period = interval / time.Duration(shift)
+			} else {
+				// Average roughly 32 columns to absorb packet-size jitter.
+				m.period = (31*m.period + interval) / time.Duration(31+shift)
+			}
+		}
 		// Keep a bounded tail until its columns leave the clipping window.
 		dropped := m.count + shift - count
 		keep := min(m.pastCount, waveformBars-dropped)
@@ -71,14 +84,20 @@ func (m *waveformMotion) update(next [waveformBars]float32, count int, now time.
 		m.pastCount = keep + dropped
 		m.scrollStart = offset + float32(shift)
 		m.morph = false
+		period := m.period
+		if period <= 0 {
+			period = 90 * time.Millisecond
+		}
+		m.duration = time.Duration(float64(period) * float64(m.scrollStart))
 	} else {
 		// A replacement snapshot is not a history append. Preserve the existing
 		// amplitude transition for callers that edit supplied samples in place.
 		m.from = m.values(now)
 		m.pastCount, m.scrollStart = 0, offset
 		m.morph = true
+		m.period, m.duration = 0, 90*time.Millisecond
 	}
-	m.target, m.count, m.changed, m.duration = next, count, now, 90*time.Millisecond
+	m.target, m.count, m.changed = next, count, now
 }
 
 func waveform(c *ui.Context, samples []float32, reduced bool, ink ui.Color) {

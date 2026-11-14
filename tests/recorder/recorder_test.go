@@ -256,6 +256,60 @@ func TestRecorderSilenceRailStaysStill(t *testing.T) {
 	}
 }
 
+func TestRecorderBatchedHistoryKeepsScrollSpeed(t *testing.T) {
+	const scale = 4
+	samples := make([]float32, 56)
+	samples[40] = .8
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		recorder.Recorder(c, recorder.RecorderOptions{Phase: recorder.Recording, Samples: samples})
+	}, 360, 100)
+	tt.SetScale(scale)
+	tt.Advance(time.Second)
+	appendSamples := func(count int) {
+		copy(samples, samples[count:])
+		clear(samples[len(samples)-count:])
+		tt.Frame()
+	}
+	peak := func() float64 {
+		t.Helper()
+		tt.Frame()
+		img := tt.Image()
+		background := int(img.RGBAAt(70*scale, 12*scale).R)
+		var sum, weight float64
+		for x := 70 * scale; x < 230*scale; x++ {
+			ink := float64(max(0, background-int(img.RGBAAt(x, 12*scale).R)))
+			sum += float64(x) * ink
+			weight += ink
+		}
+		if weight == 0 {
+			t.Fatal("travelling peak disappeared")
+		}
+		return sum / weight / scale
+	}
+	for range 4 {
+		tt.Advance(70 * time.Millisecond)
+		appendSamples(1)
+	}
+	before := peak()
+	tt.Advance(48 * time.Millisecond)
+	normal := before - peak()
+	tt.Advance(22 * time.Millisecond)
+	appendSamples(2)
+	before = peak()
+	tt.Advance(48 * time.Millisecond)
+	batched := before - peak()
+	t.Logf("trace travel over 48ms: normal=%v batched=%v DIPs", normal, batched)
+	// Four device pixels per DIP bound software-raster rounding error.
+	if normal <= 1 || math.Abs(batched-normal) > .6 {
+		t.Fatalf("packet size changed the trace speed abruptly: normal=%v batched=%v", normal, batched)
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("stopped history kept scrolling")
+	}
+}
+
 func TestRecorderSystemReducedMotionAndIndependentInstances(t *testing.T) {
 	phase := recorder.Idle
 	tt := ui.NewTesterWith(func(c *ui.Context) {

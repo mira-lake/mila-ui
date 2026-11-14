@@ -17,6 +17,8 @@ import (
 
 const recorderID = "recorder-expanding"
 
+const recorderSamplePeriod = 70 * time.Millisecond
+
 var recorderIDs = [...]string{recorderID, "recorder-sliding"}
 
 func recorderIndex(id string) int {
@@ -72,7 +74,7 @@ func (d *recorderDemo) options(c *ui.Context) recorder.RecorderOptions {
 	now := c.Now()
 	if d.Phase == recorder.Recording {
 		d.Elapsed = max(0, now.Sub(d.Started))
-		tick := int64(d.Elapsed / (70 * time.Millisecond))
+		tick := int64(d.Elapsed / recorderSamplePeriod)
 		for i := range d.Samples {
 			at := tick - int64(len(d.Samples)-1-i)
 			d.Samples[i] = 0
@@ -159,7 +161,7 @@ func renderRecorder(c *ui.Context, d *recorderDemo) {
 	})
 	if !c.WindowHidden() && stage.InView() {
 		if d.Phase == recorder.Recording {
-			c.After(70 * time.Millisecond)
+			c.After(recorderSamplePeriod - d.Elapsed%recorderSamplePeriod)
 		} else if d.Phase == recorder.Processing {
 			c.After(max(0, d.DoneAt.Sub(c.Now())))
 		}
