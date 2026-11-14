@@ -4,27 +4,32 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var sidebarFormIDs = [7]string{
+var sidebarFormIDs = [9]string{
 	"sidebar-navigation",
 	"sidebar-icons",
 	"navigation-nested",
 	"navigation-accordion",
 	"navigation-decorated",
 	"navigation-scroll",
-	"session-sidebar",
+	"sidebar-collapsible",
+	"sidebar-arrowless",
+	"project-session-navigation",
 }
 
-var sidebarFormIndices = [7]int{85, 95, 182, 183, 184, 185, 186}
+var sidebarFormIndices = [9]int{85, 95, 182, 183, 184, 185, 421, 422, 423}
 
 func sidebarIndex(id string) int { return slices.Index(sidebarFormIDs[:], id) }
 
@@ -40,27 +45,30 @@ type sidebarCodeKey struct {
 }
 
 type sidebarForm struct {
+	Archives                 map[string]*button.UndoButtonState
+	Archived                 map[string]bool
+	ShowAll                  map[string]bool
+	Observations             map[string]status.SessionStatusOptions
+	RowMenus                 map[string]*menu.ActionMenuState
+	ItemLabels               map[string]string
 	Nodes                    []sidebar.SidebarNode
-	Projects                 []sidebar.SessionProject
-	Scope                    sidebar.SessionScope
-	SearchOpen               bool
-	SearchQuery              string
+	Scroll                   ui.ScrollState
+	ArchiveReflowUntil       time.Time
 	Selected, Last, language string
 	Changes                  int
 	Disabled, WithIcons      bool
-	Menus                    map[string]*menu.ActionMenuState
-	labels                   map[string]string
 	code                     exampleCodeCache[sidebarCodeKey]
 }
 
 type sidebarDemo struct {
-	Forms, Previews [7]sidebarForm
+	Forms, Modules, Previews [9]sidebarForm
 }
 
 func newSidebarDemo() sidebarDemo {
 	var d sidebarDemo
 	for i := range d.Forms {
 		d.Forms[i] = newSidebarForm(i)
+		d.Modules[i] = newSidebarForm(i)
 		d.Previews[i] = newSidebarForm(i)
 	}
 	return d
@@ -70,7 +78,6 @@ func newSidebarForm(index int) sidebarForm {
 	d := sidebarForm{
 		Selected:  "buttons",
 		WithIcons: index != 0,
-		Menus:     map[string]*menu.ActionMenuState{},
 	}
 	switch index {
 	case 0, 1:
@@ -93,10 +100,25 @@ func newSidebarForm(index int) sidebarForm {
 			})
 		}
 		d.syncIcons(index)
-	case 6:
-		d.Selected = "session-ui"
-		d.Scope = sidebar.ScopeAll
-		d.Projects = newSessionSidebarProjects()
+	case 6, 7:
+		d.WithIcons = true
+		d.Nodes = []sidebar.SidebarNode{
+			{ID: "overview", Icon: icons.LayoutDashboard()},
+			{ID: "components", Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "buttons", Icon: icons.MousePointer()}, {ID: "fields", Icon: icons.TextCursorInput()},
+			}},
+			{ID: "resources", Children: []sidebar.SidebarNode{
+				{ID: "files", Icon: icons.FileText()}, {ID: "archive", Icon: icons.Archive(), Disabled: true},
+			}},
+		}
+	case projectNavigationFormIndex:
+		d.Selected = "conversation-spacing"
+		d.Nodes = projectNavigationNodes()
+		d.Observations = projectNavigationObservations()
+		d.RowMenus = make(map[string]*menu.ActionMenuState)
+		d.Archives = make(map[string]*button.UndoButtonState)
+		d.Archived = make(map[string]bool)
+		d.ShowAll = make(map[string]bool)
 	default:
 		d.Nodes = []sidebar.SidebarNode{
 			{ID: "overview", Icon: icons.LayoutDashboard()},
@@ -166,12 +188,9 @@ func sidebarNodeIcon(index int, id string) *ui.SVG {
 		return icons.MousePointer()
 	case "inputs":
 		return icons.TextCursorInput()
-	case "resources", "project-workbench", "project-runtime", "project-empty":
+	case "resources":
 		return icons.Folder()
 	default:
-		if strings.HasPrefix(id, "session-") {
-			return icons.Bot()
-		}
 		if strings.HasPrefix(id, "resource-") {
 			return icons.FileText()
 		}
@@ -198,6 +217,12 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "FileText"
 	}
 	switch id {
+	case "conversation-spacing", "conversation-guide", "conversation-tests", "conversation-performance":
+		return "Codex"
+	case "conversation-review", "conversation-release":
+		return "Gemini"
+	case "conversation-notes", "conversation-docs":
+		return "Claude"
 	case "overview":
 		return "LayoutDashboard"
 	case "components":
@@ -206,17 +231,23 @@ func sidebarNodeIconExpr(index int, id string) string {
 		return "MousePointer"
 	case "inputs":
 		return "TextCursorInput"
-	case "resources", "project-workbench", "project-runtime", "project-empty":
+	case "resources":
 		return "Folder"
+	case "buttons":
+		return "MousePointer"
+	case "fields":
+		return "TextCursorInput"
+	case "archive":
+		return "Archive"
 	default:
-		if strings.HasPrefix(id, "session-") {
-			return "Bot"
-		}
 		return "FileText"
 	}
 }
 
 func sidebarNodeLabel(index int, language, id string) string {
+	if index == projectNavigationFormIndex {
+		return projectNavigationText(language, id)
+	}
 	if index <= 1 {
 		switch id {
 		case "overview":
@@ -249,6 +280,12 @@ func sidebarFormLabel(index int, language string) string {
 		return galleryText(language, "sidebarSections02")
 	case 1:
 		return galleryText(language, "sidebarSections04")
+	case 6:
+		return galleryText(language, "catalog_sidebar_collapsible_name")
+	case 7:
+		return galleryText(language, "catalog_sidebar_arrowless_name")
+	case projectNavigationFormIndex:
+		return galleryText(language, "catalog_project_session_navigation_name")
 	default:
 		return navCopy(language, "Label")
 	}
@@ -261,8 +298,10 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	switch index {
 	case 1:
 		return 460
-	case 6:
-		return 890
+	case 6, 7:
+		return 420
+	case projectNavigationFormIndex:
+		return 520
 	default:
 		return 360
 	}
@@ -274,26 +313,21 @@ func (d *sidebarForm) localize(index int, language string) {
 		return
 	}
 	d.language = language
-	d.labels = make(map[string]string)
-	if index == 6 {
-		d.localizeSessionSidebar(language)
-		return
+	if index == projectNavigationFormIndex {
+		d.ItemLabels = make(map[string]string)
 	}
 	var walk func([]sidebar.SidebarNode)
 	walk = func(nodes []sidebar.SidebarNode) {
 		for i := range nodes {
 			n := &nodes[i]
 			n.Label = sidebarNodeLabel(index, language, n.ID)
+			if index == projectNavigationFormIndex {
+				d.ItemLabels[n.ID] = n.Label
+			}
 			if n.Status != "" {
 				switch n.ID {
 				case "menus":
 					n.Status = navCopy(language, "New")
-				case "session-ui":
-					n.Status = navCopy(language, "Updated")
-				case "session-review":
-					n.Status = navCopy(language, "Unread")
-				case "session-build":
-					n.Status = navCopy(language, "Running")
 				}
 			}
 			walk(n.Children)
@@ -304,37 +338,62 @@ func (d *sidebarForm) localize(index int, language string) {
 
 func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 	d.localize(index, c.Locale())
-	if index == 6 {
-		renderSessionSidebarForm(c, d, compact)
-		return
-	}
 	d.syncIcons(index)
+	if index == projectNavigationFormIndex {
+		for i := range d.Nodes {
+			d.Nodes[i].Children = slices.DeleteFunc(d.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return d.Archived[n.ID] })
+			for j := range d.Nodes[i].Children {
+				n := &d.Nodes[i].Children[j]
+				n.IconColor = ui.Transparent
+				o := d.Observations[n.ID]
+				if status.SessionHasUnread(o.Tone, o.Unread) {
+					n.IconColor = status.SessionUnreadColor(c.Theme())
+				}
+			}
+		}
+	}
 	o := sidebar.SidebarOptions{
-		Label:         sidebarFormLabel(index, c.Locale()),
-		SelectedID:    d.Selected,
-		Disabled:      d.Disabled,
-		Accordion:     index == 3,
-		SelectOnFocus: index <= 1,
+		Label:          sidebarFormLabel(index, c.Locale()),
+		TreeGuides:     index >= 6,
+		HideDisclosure: index >= 7,
+		AnimateChanges: index == projectNavigationFormIndex,
+		SelectedID:     d.Selected,
+		Disabled:       d.Disabled,
+		Accordion:      index == 3,
+		SelectOnFocus:  index <= 1,
 		OnSelect: func(id string) {
 			d.Selected = id
 			d.Changes++
 			d.Last = "view · " + id
 		},
 	}
+	if index == projectNavigationFormIndex {
+		o.Trailing = d.projectNavigationTrailing
+		o.NeutralSelection = true
+		o.Scroll = &d.Scroll
+	}
 	height := sidebarFormHeight(index, compact)
 	c.Key("sidebar")
-	pane := sidebar.Sidebar(c, d.Nodes, o).Width(320).MaxWidthPercent(100).Height(height)
+	paneWidth := float32(320)
+	if index >= 6 {
+		paneWidth = 352
+	}
+	nodes := d.Nodes
+	if index == projectNavigationFormIndex {
+		nodes = d.projectNavigationWindow(c)
+	}
+	pane := sidebar.Sidebar(c, nodes, o).Width(paneWidth).MaxWidthPercent(100).Height(height)
 	if !compact {
 		pane.Background(c.Theme().Background).Radius(theme.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
+		if index >= 6 {
+			pane.Radius(16).BorderWidth(0)
+		}
 	}
 }
 
 func sidebarFormCode(index int, d *sidebarForm, language string) string {
 	language = exampleLocale([]string{language})
 	return d.code.get(sidebarCodeKey{index, language, d.Disabled, d.WithIcons}, func() string {
-		if index == 6 {
-			return sessionSidebarCode(d, language)
-		}
 		var b strings.Builder
 		b.WriteString("// Retain model.Nodes ([]sidebar.SidebarNode) with this original window;\n// initialize once so Expanded values persist across builds.\nif model.Nodes == nil {\n    model.Nodes = []sidebar.SidebarNode{\n")
 		var writeNodes func([]sidebar.SidebarNode, int)
@@ -361,7 +420,11 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 					b.WriteString(", Danger: true")
 				}
 				if n.Icon != nil {
-					fmt.Fprintf(&b, ", Icon: icons.%s()", sidebarNodeIconExpr(index, n.ID))
+					pkg := "icons"
+					if index == projectNavigationFormIndex {
+						pkg = "brands"
+					}
+					fmt.Fprintf(&b, ", Icon: %s.%s()", pkg, sidebarNodeIconExpr(index, n.ID))
 				}
 				if n.Children != nil {
 					b.WriteString(", Children: []sidebar.SidebarNode{\n")
@@ -376,8 +439,40 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		initial.syncIcons(index)
 		initial.localize(index, language)
 		writeNodes(initial.Nodes, 2)
-		b.WriteString("    }\n}\n\n")
-		fmt.Fprintf(&b, "sidebar.Sidebar(c, model.Nodes, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(index, language), d.Disabled)
+		b.WriteString("    }\n")
+		if index == projectNavigationFormIndex {
+			b.WriteString(projectNavigationStateCode(&initial))
+		}
+		b.WriteString("}\n\n")
+		if index == projectNavigationFormIndex {
+			b.WriteString(projectNavigationTrailingCode(language))
+			b.WriteString(`for i := range model.Nodes {
+    model.Nodes[i].Children = slices.DeleteFunc(model.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return model.Archived[n.ID] })
+    for j := range model.Nodes[i].Children {
+        n := &model.Nodes[i].Children[j]
+        n.IconColor = ui.Transparent
+        observation := model.Observations[n.ID]
+        if status.SessionHasUnread(observation.Tone, observation.Unread) { n.IconColor = status.SessionUnreadColor(c.Theme()) }
+    }
+}
+
+`)
+		}
+		nodesExpr := "model.Nodes"
+		if index == projectNavigationFormIndex {
+			b.WriteString(projectNavigationWindowCode(language))
+			nodesExpr = "displayNodes"
+		}
+		fmt.Fprintf(&b, "sidebar.Sidebar(c, %s, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", nodesExpr, sidebarFormLabel(index, language), d.Disabled)
+		if index >= 6 {
+			b.WriteString(", TreeGuides: true")
+		}
+		if index >= 7 {
+			b.WriteString(", HideDisclosure: true")
+		}
+		if index == projectNavigationFormIndex {
+			b.WriteString(", Trailing: buildTrailing, AnimateChanges: true, NeutralSelection: true, Scroll: &model.Scroll")
+		}
 		if index == 3 {
 			b.WriteString(", Accordion: true")
 		}
@@ -385,18 +480,31 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			b.WriteString(", SelectOnFocus: true")
 		}
 		b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
-		fmt.Fprintf(&b, "}).Width(320).MaxWidthPercent(100).Height(%d)\n", int(sidebarFormHeight(index, false)))
+		width := 320
+		if index >= 6 {
+			width = 352
+		}
+		fmt.Fprintf(&b, "}).Width(%d).MaxWidthPercent(100).Height(%d)\n", width, int(sidebarFormHeight(index, false)))
 		return b.String()
 	})
 }
 
 func (s *State) sidebarSections(index int) []documentSection {
 	d := &s.Sidebar.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Sidebar.Modules[index]
+	}
 	return []documentSection{
 		{ID: "usage", Title: navCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			var feedback func()
 			if index >= 2 && d.Last != "" {
-				feedback = func() { ui.Text(c, navCopy(c.Locale(), "Intent")+" · "+d.Last).FontSize(theme.FontCaption) }
+				feedback = func() {
+					label := navCopy(c.Locale(), "Intent") + " · " + d.Last
+					if index == projectNavigationFormIndex && strings.HasPrefix(d.Last, "home · ") {
+						label = projectNavigationText(c.Locale(), "home")
+					}
+					ui.Text(c, label).FontSize(theme.FontCaption)
+				}
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID:      "usage",
@@ -411,6 +519,10 @@ func (s *State) sidebarSections(index int) []documentSection {
 						}
 						c.Key("disabled")
 						checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: navCopy(c.Locale(), "Disabled")})
+						if index == projectNavigationFormIndex {
+							c.Key("reset-project-navigation")
+							button.Button(c, holdCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() { *d = newSidebarForm(index) })
+						}
 					})
 				},
 				Feedback: feedback,
@@ -425,14 +537,7 @@ func (s *State) sidebarSections(index int) []documentSection {
 				{"SelectOnFocus · bool", galleryText(c.Locale(), "sidebarSections15")},
 				{"StyleNavigationRow", galleryText(c.Locale(), "sidebarSections17")},
 			}
-			if index == 6 {
-				sig = "SessionSidebar(c, projects, options) ui.Element"
-				rows = [][2]string{
-					{"projects · []SessionProject", "项目分组切片，宿主自持 Expanded 折叠态与 ShowAll 全量展开态。"},
-					{"SessionItem", "单条会话元数据（程序图标、标题、语义状态圆点 Tone、未读态与可选子会话树 Children）。"},
-					{"SessionSidebarOptions", "固定品牌与筛选首部、项目组标题快捷动作、右键 ActionMenu 槽位（Trailing）与可选归档入口。"},
-				}
-			}
+
 			ui.Text(c, sig).Font("monospace").FontSize(13).Selectable()
 			for _, row := range rows {
 				ui.Column(c).FillWidth().Gap(6).Padding(12, 0).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
@@ -452,15 +557,19 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 		purpose = galleryText("zh-Hans", "sidebarCatalogEntry01")
 	}
 	group, module := "基础控件", "侧边栏"
-	if index == 6 {
+	if index == projectNavigationFormIndex {
 		group, module = "场景组合", "项目与会话导航"
 	}
 	name := galleryText("zh-Hans", key+"_name")
+	doc := "docs/components/sidebar.md"
+	if index == projectNavigationFormIndex {
+		doc = "docs/components/project-navigation.md"
+	}
 	return CatalogEntry{
 		Index: sidebarFormIndices[index], ID: id,
 		Name: name, ShortName: name, Purpose: purpose,
 		NavigationGroup: group, NavigationModule: module, Category: "导航与组织",
-		Doc: "docs/components/sidebar.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		Doc: doc, Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.sidebarSections(index) },
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.sidebarSections(index) {

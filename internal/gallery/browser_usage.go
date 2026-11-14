@@ -1,8 +1,18 @@
 package gallery
 
 var browserUsage = map[string]string{
-	"docs/components/inline-edit.md":   `inlineedit.View(c, &model.Edit, inlineedit.Options{Text: document, OnRequest: requestRewrite, OnCancel: cancelRewrite, OnAccept: acceptRewrite})`,
-	"docs/components/text-diff.md":     `textdiff.View(c, comparison, textdiff.Options{Description: "Text comparison"})`,
+	"docs/components/inline-edit.md":        `inlineedit.View(c, &model.Edit, inlineedit.Options{Text: document, OnRequest: requestRewrite, OnCancel: cancelRewrite, OnAccept: acceptRewrite})`,
+	"docs/components/text-diff.md":          `textdiff.View(c, comparison, textdiff.Options{Description: "Text comparison"})`,
+	"docs/components/project-navigation.md": sidebarFormCode(projectNavigationFormIndex, &sidebarForm{WithIcons: true}, "en"),
+	"docs/components/dialog.md":             (&dialogDemo{}).source(0, "en"),
+	"docs/components/spoiler.md":            `spoiler.Text(c, &model.Value, "reader@example.com", spoiler.Options{Label: "Account", Variant: spoiler.Veil})`,
+	"docs/components/speech-bubble.md": `c.Key("message-73")
+speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", Metadata: "Turn 73"})`,
+	"docs/components/timer.md": `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
+	"docs/components/skeleton.md": `style := skeleton.Style{Animation: skeleton.Pulse}
+skeleton.Group(c, "Loading report", func() {
+    skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 4})
+})`,
 	"docs/components/pie-chart.md":     `chart.PieChart(c, &model.Chart, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true})`,
 	"docs/components/bar-chart.md":     `chart.BarChart(c, &model.Chart, chart.BarChartOptions{Label: "Usage"})`,
 	"docs/components/area-chart.md":    `chart.AreaChart(c, &model.Chart, chart.AreaChartOptions{})`,

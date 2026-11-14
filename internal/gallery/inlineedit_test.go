@@ -14,7 +14,7 @@ func TestInlineEditFormsOwnersAndStreaming(t *testing.T) {
 	defer s.Close()
 	for i, id := range inlineEditIDs {
 		entry, ok := LookupCatalogID(id)
-		if !ok || entry.Index != 398+i || entry.NavigationModule != "AI 行内编辑" || entry.Code == "" {
+		if !ok || entry.Index != 442+i || entry.NavigationModule != "AI 行内编辑" || entry.Code == "" {
 			t.Fatalf("missing identity: %s", id)
 		}
 		form := s.InlineEdits.owner(i, false, false, "en")

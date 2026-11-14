@@ -1135,6 +1135,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.CircleDot()
 	case "外观设置":
 		return icons.Palette()
+	case "计时器":
+		return icons.Timer()
 	case "环形仪表":
 		return icons.CircleDot()
 	case "活动地形":
@@ -1195,9 +1197,11 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Table2()
 	case "数据展示":
 		return icons.Table()
+	case "骨架屏":
+		return icons.RectangleEllipsis()
 	case "状态与反馈":
 		return icons.Activity()
-	case "弹层":
+	case "对话框", "弹层":
 		return icons.Layers()
 	case "布局与容器":
 		return icons.LayoutTemplate()
@@ -1237,6 +1241,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Activity()
 	case "活动指示器":
 		return icons.Circle()
+	case "遮盖文本":
+		return icons.EyeOff()
 	case "消息与过程":
 		return icons.MessageSquare()
 	case "会话输入区":

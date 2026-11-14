@@ -1,0 +1,201 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var dialogIDs = []string{"dialog-basic", "dialog-icon", "dialog-form", "dialog-scroll", "dialog-confirmation", "dialog-nested"}
+
+func dialogIndex(id string) int              { return slices.Index(dialogIDs, id) }
+func dialogCopy(language, key string) string { return galleryText(language, "dialog"+key) }
+
+type dialogDemo struct {
+	Open, Child, Busy, Attempted, Confirmed bool
+	ChildWasOpen                            bool
+	ChildTrigger                            ui.Handle
+	Value                                   string
+	Width                                   float32
+	Footerless                              bool
+	Scroll, ChildScroll                     ui.ScrollState
+	code                                    exampleCodeCache[dialogCodeKey]
+}
+type dialogFamily struct{ Forms, Modules, Previews [6]dialogDemo }
+type dialogCodeKey struct {
+	Language         string
+	Width            float32
+	Busy, Footerless bool
+}
+
+func dialogOptions(index int, language string, width float32) surface.DialogOptions {
+	o := surface.DialogOptions{Title: dialogCopy(language, fmt.Sprintf("Heading%d", index)), Description: dialogCopy(language, fmt.Sprintf("Description%d", index)), Width: width}
+	switch index {
+	case 1:
+		o.Icon = icons.Info()
+	case 4:
+		o.Icon = icons.TriangleAlert()
+	}
+	return o
+}
+
+func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
+	language := c.Locale()
+	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+		if !compact {
+			ui.Text(c, dialogCopy(language, "PreviewHint")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.55)
+		}
+		ui.Row(c).Children(func() {
+			button.StyleButton(c, ui.Button(c, dialogCopy(language, "Open")), button.ButtonStyle{Variant: button.Neutral}).OnClick(func() { d.Open = true })
+		})
+		if d.Confirmed && !compact {
+			ui.Text(c, dialogCopy(language, "Receipt")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted).FontSize(theme.FontCaption)
+		}
+	})
+	if !d.Open {
+		d.Child = false
+		return
+	}
+	o := dialogOptions(index, language, d.Width)
+	show := surface.Dialog
+	if index == 4 {
+		show = surface.AlertDialog
+	}
+	body := func() {
+		switch index {
+		case 2:
+			errorText := ""
+			if d.Attempted && strings.TrimSpace(d.Value) == "" {
+				errorText = dialogCopy(language, "Required")
+			}
+			c.Key("value-field")
+			input.SettingRow(c, input.FieldOptions{Label: dialogCopy(language, "Field"), Help: dialogCopy(language, "FieldHelp"), Error: errorText, Stacked: true}, func() ui.Element {
+				c.Key("value")
+				return input.Input(c, &d.Value, input.InputOptions{Label: dialogCopy(language, "Field"), Placeholder: dialogCopy(language, "Placeholder"), Invalid: errorText != "", Disabled: d.Busy}).AutoFocus().OnSubmit(func() { d.submit(index) })
+			})
+		case 3:
+			section, paragraph := dialogCopy(language, "Section"), dialogCopy(language, "Paragraph")
+			for i := range 12 {
+				c.Key(i)
+				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+					ui.Text(c, fmt.Sprintf("%02d · %s", i+1, section)).FontWeight(500)
+					ui.Text(c, paragraph).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				})
+			}
+		case 5:
+			ui.Text(c, dialogCopy(language, "NestedBody")).LineHeight(1.6)
+			c.Key("child-trigger")
+			button.StyleButton(c, ui.Button(c, dialogCopy(language, "OpenChild")), button.ButtonStyle{}).Bind(&d.ChildTrigger).AutoFocus().OnClick(func() { d.Child = true })
+			c.Key(&d.Child)
+			surface.Dialog(c, &d.Child, surface.DialogOptions{Title: dialogCopy(language, "ChildTitle"), Description: dialogCopy(language, "ChildDescription"), Width: 360}, func() {
+				ui.Text(c, dialogCopy(language, "ChildBody")).LineHeight(1.6)
+			}, func() {
+				button.StyleButton(c, ui.Button(c, dialogCopy(language, "Back")), button.ButtonStyle{Variant: button.Primary}).AutoFocus().OnClick(func() { d.Child = false })
+			}, &d.ChildScroll)
+			// Explicitly target the nested trigger: MyGo may first move focus to
+			// the parent's first control when its top modal scope disappears.
+			if d.ChildWasOpen && !d.Child {
+				d.ChildTrigger.Focus(c)
+			}
+			d.ChildWasOpen = d.Child
+		default:
+			ui.Text(c, dialogCopy(language, fmt.Sprintf("Body%d", index))).FontSize(theme.FontBody).LineHeight(1.6)
+		}
+	}
+	var actions func()
+	if !d.Footerless || index != 0 {
+		actions = func() {
+			cancel := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Cancel")), button.ButtonStyle{Variant: button.Quiet}).OnClick(func() { d.Open = false })
+			if index == 4 {
+				cancel.AutoFocus()
+			}
+			label, variant := dialogCopy(language, "Continue"), button.Primary
+			if index == 2 {
+				label = dialogCopy(language, "Submit")
+			}
+			if index == 4 {
+				label, variant = dialogCopy(language, "Confirm"), button.Danger
+			}
+			button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: variant, Busy: d.Busy}).OnClick(func() { d.submit(index) })
+		}
+	}
+	c.Key(d)
+	show(c, &d.Open, o, body, actions, &d.Scroll)
+	// Descendant presentation must not reappear after the parent was dismissed.
+	if !d.Open {
+		d.Child = false
+	}
+}
+
+func (d *dialogDemo) submit(index int) {
+	if d.Busy {
+		return
+	}
+	d.Attempted = true
+	if index == 2 && strings.TrimSpace(d.Value) == "" {
+		return
+	}
+	d.Confirmed, d.Open = true, false
+}
+
+func (s *State) dialogSections(index int) []documentSection {
+	d := &s.Dialogs.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Dialogs.Modules[index]
+	}
+	title := rawCatalogText(s.locale, CatalogEntry{ID: dialogIDs[index]}, "name")
+	return []documentSection{
+		{ID: "usage", Title: title, Body: func(c *ui.Context, width float32) {
+			code := ""
+			if !s.Browser.ModuleStageOnly {
+				code = d.source(index, c.Locale())
+			}
+			s.documentExample(c, documentExampleOptions{ID: dialogIDs[index], Label: title, Code: code, Preview: func() { renderDialog(c, index, d, false) }, Settings: func() {
+				ui.Column(c).Gap(12).Children(func() {
+					ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, dialogCopy(c.Locale(), "Width")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						for _, w := range []float32{360, 440, 640} {
+							c.Key(w)
+							button.StyleButton(c, ui.Button(c, fmt.Sprintf("%.0f", w)), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Width = w })
+						}
+					})
+					if index == 0 {
+						checkbox.Checkbox(c, &d.Footerless, checkbox.CheckboxOptions{Label: dialogCopy(c.Locale(), "Footerless")})
+					}
+					if index == 2 {
+						checkbox.Checkbox(c, &d.Busy, checkbox.CheckboxOptions{Label: dialogCopy(c.Locale(), "Busy")})
+					}
+				})
+			}})
+		}},
+		{ID: "contract", Title: dialogCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
+			ui.Text(c, dialogCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		}},
+	}
+}
+
+func dialogCatalogEntry(index int) CatalogEntry {
+	id := dialogIDs[index]
+	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
+	name := galleryText("zh-Hans", key+"_name")
+	return CatalogEntry{Index: 415 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Doc: "docs/components/dialog.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) []documentSection { return s.dialogSections(index) },
+		render: func(s *State, c *ui.Context, size demoSize) {
+			for _, section := range s.dialogSections(index) {
+				c.Key(section.ID)
+				ui.Column(c).FillWidth().Gap(14).Children(func() {
+					ui.Text(c, section.Title).FontSize(theme.FontSection).FontWeight(600)
+					section.Body(c, size.ContentWidth)
+				})
+			}
+		},
+	}
+}

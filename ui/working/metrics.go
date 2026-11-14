@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+const workingStatusWidth float32 = 92
+
 // MetricsRef identifies the original observation and its local ending slot.
 // Window must distinguish simultaneously open windows.
 type MetricsRef struct{ Session, Thread, Round, Window string }
@@ -63,9 +65,7 @@ type MetricStripOptions struct {
 	Metrics    []Metric
 	IDs        []string
 	Scroll     *ui.ScrollState
-	sweep      bool
 	fitContent bool
-	frame      *workingTextFrame
 }
 
 func selectedMetrics(metrics []Metric, ids []string) []Metric {
@@ -92,7 +92,7 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			c.Key(m.ID)
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(m.summary()).Tooltip(m.summary()).Children(func() {
-				metricText(c, m.Label, o).TextColor(c.Theme().TextMuted)
+				metricText(c, m.Label).TextColor(c.Theme().TextMuted)
 				value := m.Missing
 				if m.Known {
 					value = m.Value
@@ -100,7 +100,7 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 						value = m.Compact
 					}
 				}
-				v := metricText(c, value, o).FontWeight(500).TextColor(c.Theme().Text).TextAlign(ui.End)
+				v := metricText(c, value).FontWeight(500).TextColor(c.Theme().Text).TextAlign(ui.End)
 				switch m.ID {
 				case "elapsed":
 					v.MinWidth(56)
@@ -110,24 +110,18 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 					v.MinWidth(48)
 				}
 				if m.Known && m.Unit != "" {
-					metricText(c, m.Unit, o).TextColor(c.Theme().TextMuted)
+					metricText(c, m.Unit).TextColor(c.Theme().TextMuted)
 				}
 				if m.Quality != "" {
-					metricText(c, "· "+m.Quality, o).TextColor(c.Theme().TextMuted)
+					metricText(c, "· "+m.Quality).TextColor(c.Theme().TextMuted)
 				}
 			})
 		}
 	})
 }
 
-func metricText(c *ui.Context, text string, o MetricStripOptions) ui.Element {
-	var e ui.Element
-	if o.frame != nil {
-		e = workingText(c, text, o.frame)
-	} else {
-		e = motionText(c, text, o.sweep)
-	}
-	return e.SingleLine().Shrink(0).FontSize(themepkg.FontCaption).FontFeatures("tnum")
+func metricText(c *ui.Context, text string) ui.Element {
+	return ui.Text(c, text).SingleLine().Shrink(0).FontSize(themepkg.FontCaption).FontFeatures("tnum")
 }
 
 // MetricsOptions binds a snapshot to its original local slot. Mismatched slots
@@ -225,7 +219,6 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		Ref  MetricsRef
 	}{"working", o.Snapshot.Ref})
 	open := ui.Local(root, "metrics-open", func() bool { return false })
-	paint := ui.Local(root, "working-motion", func() workingBarMotion { return workingBarMotion{} })
 	return root.Children(func() {
 		if !o.Visible || o.Slot != o.Snapshot.Ref {
 			*open = false
@@ -256,15 +249,17 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		quietBorder := theme.Border.Mix(theme.Background, .55)
 		activeBorder := theme.Border.Mix(theme.Accent, .42)
 		root.Padding(0, 9).Radius(8).Background(quietSurface.Mix(activeSurface, face)).Border(1, quietBorder.Mix(activeBorder, face))
-		root.Draw(func(p *ui.Painter, r ui.Rect) { paint.paint(p, r, running && o.AnimateActivity, motion) })
 		c.Key("activity")
 		WorkingActivity(c, WorkingActivityOptions{Variant: o.Activity, Active: running && o.AnimateActivity, ReduceMotion: o.ReduceMotion, OrbPhase: phase})
 		c.Key("status")
 		statusColor := themepkg.Colors(c.Theme().Dark).Secondary
+		if running {
+			statusColor = theme.Text.Mix(statusColor, .25)
+		}
 		if o.Disconnected {
 			statusColor = theme.Warning.Mix(statusColor, .2)
 		}
-		workingText(c, status, &paint.frame).Width(92).Shrink(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).TextColor(statusColor).Role(ui.RoleStatus)
+		workingStatusText(c, status, statusColor, running && o.AnimateActivity, motion && o.AnimateActivity && !o.Disconnected).Width(workingStatusWidth).Shrink(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
 			return
 		}
@@ -274,7 +269,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		}
 		c.Key(o.Snapshot.Ref)
 		ui.Row(c).Grow(1).MinWidth(0).Gap(12).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, frame: &paint.frame, fitContent: true})
+			MetricStrip(c, MetricStripOptions{Metrics: o.Snapshot.Metrics, IDs: ids, Scroll: o.Scroll, fitContent: true})
 			b := metricsDetailButton(c, open)
 			metricDetails(c, b, open, o.MetricsOptions, "working")
 		})

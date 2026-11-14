@@ -2,90 +2,63 @@ package sidebar_test
 
 import (
 	"fmt"
-	"image/png"
-	"math"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestSessionSidebarUsesHostTextRoles(t *testing.T) {
-	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		for _, highContrast := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/contrast=%t", mode, highContrast), func(t *testing.T) {
-				appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast})
-				assertSessionSidebarTextRoles(t, appearance.Theme)
-			})
-		}
-	}
-	t.Run("custom", func(t *testing.T) {
-		theme := theme.Theme(false)
-		theme.Text = ui.Hex("#783b26")
-		theme.TextMuted = ui.Hex("#2e5278")
-		assertSessionSidebarTextRoles(t, theme)
-	})
-}
-
-func assertSessionSidebarTextRoles(t *testing.T, palette *ui.Theme) {
-	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(palette)
-		sidebar.SessionSidebar(c, nil, sidebar.SessionSidebarOptions{
-			BrandTitle: "Workspace", ProjectsHeading: "Projects",
-		}).Width(320).Height(520)
-	}, 340, 540)
-	background := tt.Image().RGBAAt(2, 250)
-	bg := theme.RelativeLuminance(ui.Color{R: background.R, G: background.G, B: background.B, A: background.A})
-	fg := theme.RelativeLuminance(palette.TextMuted)
-	if contrast := (max(fg, bg) + .05) / (min(fg, bg) + .05); contrast < 4.5 {
-		t.Errorf("small secondary text contrast = %.3f, want at least 4.5", contrast)
-	}
-	for label, want := range map[string]ui.Color{"Workspace": palette.Text, "Projects": palette.TextMuted} {
-		r, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("missing %q", label)
-		}
-		found := false
-		for y := int(r.Y); y < int(math.Ceil(float64(r.Y+r.H))); y++ {
-			for x := int(r.X); x < int(math.Ceil(float64(r.X+r.W))); x++ {
-				pixel := tt.Image().RGBAAt(x, y)
-				distance := abs(int(pixel.R)-int(want.R)) + abs(int(pixel.G)-int(want.G)) + abs(int(pixel.B)-int(want.B))
-				if distance <= 24 {
-					found = true
-				}
+func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+			neutral := false
+			themeValue := theme.Theme(dark)
+			tint := ui.Hex("#79bc92")
+			nodes := []sidebar.SidebarNode{{ID: "root", Label: "Project", Expanded: true, Children: []sidebar.SidebarNode{
+				{ID: "current", Label: "Current conversation", Icon: icons.Circle(), IconColor: tint},
+			}}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(themeValue)
+				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: true, SelectedID: "current", NeutralSelection: neutral}).Width(320).Height(200)
+			}, 340, 220)
+			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Current conversation")
+			if !ok || !row.Selected {
+				t.Fatal("selected destination missing")
 			}
-		}
-		if !found {
-			t.Errorf("%q ignores the host text role %v", label, want)
-		}
+			label, ok := tt.Find("Current conversation")
+			if !ok {
+				t.Fatal("title missing")
+			}
+			inkCount := func(r ui.Rect, color ui.Color) int {
+				count := 0
+				for y := int(r.Y); y < int(r.Y+r.H); y++ {
+					for x := int(r.X); x < int(r.X+r.W); x++ {
+						p := tt.Image().RGBAAt(x, y)
+						if p.R == color.R && p.G == color.G && p.B == color.B {
+							count++
+						}
+					}
+				}
+				return count
+			}
+			if inkCount(label, themeValue.Text) != 0 {
+				t.Fatal("default selection unexpectedly uses neutral title ink")
+			}
+			x, y := int(row.Bounds.X+row.Bounds.W-8), int(row.Bounds.Y+5)
+			background := tt.Image().RGBAAt(x, y)
+			icon := ui.Rect{X: label.X - 28, Y: label.Y + (label.H-16)/2, W: 16, H: 16}
+			beforeIcon := inkCount(icon, tint)
+			neutral = true
+			tt.Frame()
+			after, ok := tt.AccessByRole(ui.RoleTreeItem, "Current conversation")
+			if !ok || !after.Selected || after.Bounds != row.Bounds || tt.Image().RGBAAt(x, y) != background {
+				t.Fatal("neutral ink changed selected surface, geometry or semantics")
+			}
+			if inkCount(label, themeValue.Text) == 0 || beforeIcon == 0 || inkCount(icon, tint) != beforeIcon {
+				t.Fatal("neutral title ink is missing or replaced the supplied status tint")
+			}
+		})
 	}
-	if dir := os.Getenv("MILA_SIDEBAR_EVIDENCE"); dir != "" {
-		path := filepath.Join(dir, filepath.FromSlash(t.Name())+".png")
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			t.Fatal(err)
-		}
-		file, err := os.Create(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		err = png.Encode(file, tt.Image())
-		closeErr := file.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if closeErr != nil {
-			t.Fatal(closeErr)
-		}
-	}
-}
-
-func abs(value int) int {
-	if value < 0 {
-		return -value
-	}
-	return value
 }

@@ -30,7 +30,7 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 		t.Fatal("design foundations lost its current identity or visual-standards home")
 	}
 	entries := browserMatches("侧边栏", "基础控件")
-	if len(entries) != 6 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[2].ID != "navigation-nested" || entries[5].ID != "navigation-scroll" {
+	if len(entries) != 8 || entries[0].ID != "sidebar-navigation" || entries[1].ID != "sidebar-icons" || entries[2].ID != "navigation-nested" || entries[5].ID != "navigation-scroll" || entries[6].ID != "sidebar-collapsible" || entries[7].ID != "sidebar-arrowless" {
 		t.Fatalf("unified sidebar module entries unexpected: %d", len(entries))
 	}
 	if navigationGroup(CatalogEntry{NavigationGroup: "unknown"}) != pendingGroup {

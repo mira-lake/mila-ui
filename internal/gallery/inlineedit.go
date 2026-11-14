@@ -265,7 +265,7 @@ func (s *State) inlineEditSections(i int) []documentSection {
 func inlineEditCatalogEntry(i int) CatalogEntry {
 	id := inlineEditIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 398 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "AI 行内编辑", Category: "阅读与媒体", Doc: "docs/components/inline-edit.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 442 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "AI 行内编辑", Category: "阅读与媒体", Doc: "docs/components/inline-edit.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.inlineEditSections(i) {
 			section.Body(c, size.ContentWidth)
 		}

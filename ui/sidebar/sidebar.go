@@ -11,7 +11,8 @@ import (
 // or top-level section partition. IDs must be nonempty and unique across the
 // sidebar.
 //
-// A nil Children slice defines a selectable destination leaf. A non-nil Children
+// A nil Children slice defines a destination leaf, or a command with OnActivate.
+// A non-nil Children
 // slice (including an empty slice) defines a branch or section header.
 //
 // Disclosure state belongs to the caller:
@@ -27,6 +28,9 @@ import (
 type SidebarNode struct {
 	ID, Label, Badge, Status string
 	Icon                     *ui.SVG
+	// IconColor overrides icon ink when nontransparent; danger retains priority.
+	// The zero value follows the row's normal theme and selection colors.
+	IconColor                ui.Color
 	IconBadge, TrailingBadge *badge.BadgeOptions
 	Section, Fixed           bool
 	// Selectable allows a branch node to also act as a navigable destination
@@ -36,6 +40,9 @@ type SidebarNode struct {
 	Expanded         bool
 	Open             *bool
 	Children         []SidebarNode
+	// OnActivate turns a leaf into a row-local command instead of a destination.
+	// Commands never change selection or activate merely from keyboard focus.
+	OnActivate func()
 }
 
 // SidebarOptions separates destinations, disclosure and object actions.
@@ -54,6 +61,18 @@ type SidebarNode struct {
 // UI only; Trailing can attach Menu or ActionMenu to the current-build row,
 // keyed to its original ID.
 type SidebarOptions struct {
+	// TreeGuides draws parent/child connectors with 28-DIP indentation and a separate guide gutter.
+	// It changes presentation only; selection never forces a branch open.
+	TreeGuides bool
+	// AnimateChanges enables finite native row and disclosure transitions.
+	// Exiting content is inert; system ReduceMotion makes changes immediate.
+	AnimateChanges bool
+	// NeutralSelection uses normal foreground ink for the selected title and
+	// icon, retaining the selected surface, weight and focus treatment.
+	NeutralSelection bool
+	// HideDisclosure omits the chevron while preserving branch-row disclosure
+	// and native tree keyboard navigation. The trailing slot remains available.
+	HideDisclosure      bool
 	Label, SelectedID   string
 	Disabled, Accordion bool
 	SelectOnFocus       bool
@@ -100,6 +119,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 	pad := o.ContentPadding
 	if pad == ([4]float32{}) {
 		pad = [4]float32{theme.SpaceControl, theme.SpaceControl, theme.SpaceControl, theme.SpaceControl}
+		if o.TreeGuides {
+			pad = [4]float32{20, 16, 20, 16}
+		}
 	}
 
 	var pendingSelect string
@@ -126,9 +148,17 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 			focusVisible, focusedLeaf, focusedDisabled := false, false, false
 			rowCount := 0
 
-			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-				var build func([]SidebarNode, int, float32, bool)
-				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool) {
+			rowGap := float32(theme.SpaceMicro)
+			if o.TreeGuides {
+				rowGap = 6
+			}
+			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(rowGap).Children(func() {
+				var build func([]SidebarNode, int, float32, bool, []bool)
+				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, ancestors []bool) {
+					lastGuide := len(siblings) - 1
+					for lastGuide >= 0 && siblings[lastGuide].OnActivate != nil {
+						lastGuide--
+					}
 					siblingHasLeafIcon := false
 					for i := range siblings {
 						if siblings[i].Children == nil && siblings[i].Icon != nil {
@@ -139,7 +169,14 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 
 					for i := range siblings {
 						n := &siblings[i]
+						var path []bool
+						if o.TreeGuides && depth > 0 {
+							path = make([]bool, depth)
+							copy(path, ancestors)
+							path[depth-1] = i < lastGuide
+						}
 						branch := n.Children != nil
+						command := !branch && n.OnActivate != nil
 						collapsible := branch && !n.Fixed
 						topSection := branch && n.Section && depth == 0
 						rowDisabled := parentDisabled || n.Disabled
@@ -159,9 +196,12 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							closeSidebarPeers(siblings, n.ID)
 						}
 
-						selected := (!branch || n.Selectable) && n.ID == o.SelectedID
+						selected := !command && (!branch || n.Selectable) && n.ID == o.SelectedID
 						activeBranch := branch && !selected && !topSection && sidebarContainsID(n.Children, o.SelectedID)
 						row := StyleNavigationRow(c, part.Row, 0, selected).Padding(0, 10).PaddingStart(10 + indent).Level(depth + 1).Disabled(n.Disabled)
+						if o.Trailing != nil {
+							row.Label(n.Label)
+						}
 
 						if topSection {
 							if above {
@@ -175,12 +215,28 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								row.Background(t.Surface).BorderWidth(1).BorderColor(t.Border.Alpha(.55))
 							}
 						} else {
-							if branch && n.Section && above {
+							if branch && n.Section && above && !o.TreeGuides {
 								row.Margin(8, 0, 0, 0)
 							}
 							if n.Fixed {
 								row.Background(ui.Transparent)
 							}
+						}
+						if o.TreeGuides {
+							styleConnectedRow(c, row, depth, selected)
+							if depth == 0 && above && !topSection {
+								row.Margin(8, 0, 0, 0)
+							}
+							expanded := branch && len(n.Children) > 0 && (n.Fixed || *open)
+							if !command {
+								drawTreeGuides(c, row, path, selected || activeBranch, expanded, treeGuideStyle{inset: 16.5, step: connectedIndent, elbow: 6, gap: rowGap, stem: 14, stroke: p.Secondary.Alpha(.16), active: p.Secondary.Alpha(.22)})
+							}
+						}
+						if command {
+							row.Height(32)
+						}
+						if o.AnimateChanges {
+							row.Transition(sidebarChangeTransition)
 						}
 
 						iconSummary := ""
@@ -210,7 +266,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						row.Tooltip(n.Label)
 
 						chevronToggled := false
-						if collapsible || !branch || n.Selectable {
+						if command {
+							row.OnClick(n.OnActivate)
+						} else if collapsible || !branch || n.Selectable {
 							row.OnClick(func() {
 								if chevronToggled {
 									return
@@ -246,7 +304,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						if o.SelectOnFocus && row.Focused() {
 							currentFocused = n.ID
 							focusVisible = row.FocusVisible()
-							focusedLeaf = !branch
+							focusedLeaf = !branch && !command
 							focusedDisabled = rowDisabled
 						}
 
@@ -267,10 +325,16 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									iconColor = t.Danger
 								case selected:
 									iconColor = theme.EmphasisColor(c, t.Accent)
+									if o.NeutralSelection {
+										iconColor = t.Text
+									}
 								case topSection || activeBranch || hovered:
 									iconColor = t.Text
 								case branch || depth == 0:
 									iconColor = p.Secondary
+								}
+								if n.IconColor.A > 0 && !n.Danger {
+									iconColor = n.IconColor
 								}
 								if n.IconBadge != nil {
 									bo := *n.IconBadge
@@ -287,13 +351,16 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								} else {
 									ui.Icon(c, n.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(iconColor).AccessHidden(true)
 								}
-							} else if !branch && siblingHasLeafIcon {
+							} else if !branch && (o.TreeGuides || siblingHasLeafIcon) {
 								ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 							}
 
 							fontSize := float32(theme.FontBody)
 							fontWeight := 400
 							textColor := t.TextMuted
+							if o.TreeGuides {
+								textColor = p.Secondary
+							}
 							switch {
 							case topSection:
 								fontSize = 15
@@ -305,6 +372,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							case selected:
 								fontWeight = 500
 								textColor = theme.EmphasisColor(c, t.Accent)
+								if o.NeutralSelection {
+									textColor = t.Text
+								}
 							case branch:
 								fontWeight = 500
 								textColor = p.Secondary
@@ -316,11 +386,18 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							case depth == 0:
 								textColor = p.Secondary
 							}
+							if o.TreeGuides && branch && depth == 0 {
+								fontSize, fontWeight = 15, 600
+								textColor = t.Text
+							}
 							if n.Danger {
 								textColor = t.Danger
 							}
+							if command {
+								fontSize = theme.FontCaption
+							}
 
-							ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine()
+							ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 
 							if n.Icon == nil && n.IconBadge != nil {
 								bo := *n.IconBadge
@@ -349,7 +426,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							if o.Trailing != nil {
 								o.Trailing(c, n.ID, row)
 							}
-							if collapsible {
+							if collapsible && !o.HideDisclosure {
 								target := float32(0)
 								if *open {
 									target = 1
@@ -384,18 +461,24 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						if n.Icon != nil {
 							step = theme.IconDefault + 12
 						}
+						if o.TreeGuides {
+							step = connectedIndent
+						}
 						childIndent := indent + step
 						if collapsible {
-							part.Group(func() { build(n.Children, depth+1, childIndent, rowDisabled) }).Gap(theme.SpaceMicro).Disabled(n.Disabled)
+							group := part.Group(func() { build(n.Children, depth+1, childIndent, rowDisabled, path) }).Gap(rowGap).Disabled(n.Disabled)
+							if o.AnimateChanges {
+								group.Transition(sidebarChangeTransition)
+							}
 						} else if branch && n.Fixed && len(n.Children) > 0 {
 							c.Key(n.ID + ":fixed")
-							ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceMicro).Disabled(n.Disabled).Children(func() {
-								build(n.Children, depth+1, childIndent, rowDisabled)
+							ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(rowGap).Disabled(n.Disabled).Children(func() {
+								build(n.Children, depth+1, childIndent, rowDisabled, path)
 							})
 						}
 					}
 				}
-				build(nodes, 0, 0, o.Disabled)
+				build(nodes, 0, 0, o.Disabled, nil)
 
 				if lastFocused != nil {
 					prev := *lastFocused

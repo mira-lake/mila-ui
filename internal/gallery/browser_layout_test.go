@@ -214,7 +214,7 @@ func TestBrowserDetailToolbarFitsNarrowWindows(t *testing.T) {
 					tt.SetLocale(language)
 					for _, label := range []string{
 						galleryText(language, "shellBack"),
-						galleryText(language, "moduleViewAll", map[string]any{"count": 6}),
+						galleryText(language, "moduleViewAll", map[string]any{"count": 8}),
 						galleryText(language, "siblingPrev"), galleryText(language, "siblingNext"),
 						galleryText(language, "shellContents"),
 					} {

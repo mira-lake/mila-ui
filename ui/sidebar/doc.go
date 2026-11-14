@@ -1,2 +1,3 @@
-// Package sidebar provides grouped navigation trees, collapsible icon rails, and project session sidebars.
+// Package sidebar provides grouped and connected navigation trees
+// and collapsible icon rails.
 package sidebar

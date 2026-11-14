@@ -1,0 +1,87 @@
+package sidebar_test
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestConnectedSidebarGuideGeometryAndFolding(t *testing.T) {
+	for _, width := range []int{280, 360} {
+		for _, dark := range []bool{false, true} {
+			for _, rtl := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%d/dark=%t/rtl=%t", width, dark, rtl), func(t *testing.T) {
+					nodes := []sidebar.SidebarNode{{ID: "root", Label: "Workspace", Expanded: true, Children: []sidebar.SidebarNode{
+						{ID: "branch", Label: "Components", Expanded: true, Children: []sidebar.SidebarNode{{ID: "task", Label: "Buttons"}}},
+						{ID: "review", Label: "Review"},
+					}}}
+					guides := true
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(theme.Theme(dark))
+						sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: guides, SelectedID: "task"}).Width(float32(width)).Height(320)
+					}, width, 320)
+					if rtl {
+						tt.SetDirection(ui.RightToLeft)
+					}
+					root, _ := tt.AccessByRole(ui.RoleTreeItem, "Workspace")
+					task, _ := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+					review, _ := tt.AccessByRole(ui.RoleTreeItem, "Review")
+					if root.Level != 1 || task.Level != 3 || task.Bounds.X != root.Bounds.X || task.Bounds.W != root.Bounds.W {
+						t.Fatal("connectors changed native levels or full-width hit targets")
+					}
+					x := int(review.Bounds.X + 16)
+					innerX := x + 28
+					if rtl {
+						x = int(review.Bounds.X + review.Bounds.W - 17)
+						innerX = x - 28
+					}
+					top, bottom := int(review.Bounds.Y+3), int(review.Bounds.Y+review.Bounds.H-3)
+					taskBottom := int(task.Bounds.Y + task.Bounds.H - 3)
+					with := tt.Image()
+					if dir := os.Getenv("MILA_SIDEBAR_EVIDENCE"); dir != "" {
+						file, err := os.Create(filepath.Join(dir, fmt.Sprintf("connected-%d-dark-%t-rtl-%t.png", width, dark, rtl)))
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = png.Encode(file, with)
+						closeErr := file.Close()
+						if err != nil || closeErr != nil {
+							t.Fatalf("write evidence: %v / %v", err, closeErr)
+						}
+					}
+					background := with.RGBAAt(int(review.Bounds.X+2), bottom)
+					if with.RGBAAt(x, top) == background || with.RGBAAt(x, bottom) != background {
+						t.Fatal("last-child rail is missing or continues below its elbow")
+					}
+					if with.RGBAAt(x, taskBottom) == background || with.RGBAAt(innerX, taskBottom) != background {
+						t.Fatal("ancestor rail does not continue independently of the nested last-child rail")
+					}
+					guides = true
+					tt.Frame()
+					for cycle := 0; cycle < 6; cycle++ {
+						if err := tt.Click("Workspace"); err != nil {
+							t.Fatal(err)
+						}
+						tt.Frame()
+						if nodes[0].Expanded || tt.HasText("Buttons") {
+							t.Fatal("selected descendant forced a guided branch open")
+						}
+						if err := tt.Click("Workspace"); err != nil {
+							t.Fatal(err)
+						}
+						item, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
+						if !ok || !(item.Selected || item.Checked) || !nodes[0].Children[0].Expanded {
+							t.Fatal("reopening lost the nested fold or selection")
+						}
+					}
+				})
+			}
+		}
+	}
+}

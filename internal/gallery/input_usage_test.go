@@ -16,7 +16,7 @@ var uiPkgCandidates = []string{
 	"checklist", "codeblock", "codeeditor", "descriptions", "diffviewer",
 	"filetree", "gauge", "heatmap", "icons", "input", "link", "markdown",
 	"menu", "menubar", "meter", "motion", "notification", "picker", "radiocard",
-	"segmented", "sidebar", "slider", "split", "status", "stepper", "surface",
+	"segmented", "sidebar", "skeleton", "slider", "speechbubble", "split", "status", "stepper", "surface",
 	"table", "tabs", "tag", "terrain", "textarea", "theme", "toggle", "treetable", "working",
 }
 
@@ -97,15 +97,20 @@ func TestCopiedPasswordVisibility(t *testing.T) {
 func TestCopiedTabsNavigationAndStepperUsage(t *testing.T) {
 	tabDemo := newTabsDemo(0)
 	groupedDemo := newSidebarForm(0)
-	sessionDemo := newSidebarForm(6)
+	basicDemo := newSidebarForm(6)
+	arrowlessDemo := newSidebarForm(7)
+	projectDemo := newSidebarForm(projectNavigationFormIndex)
 	stepDemo := newStepperDemo(0)
 	source := `package input_test
 import (
+	"errors"
 	"strings"
+	"slices"
+	"strconv"
+	"time"
 	"testing"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
 )
 func TestCopiedMilestoneSnippets(t *testing.T) {
 	t.Run("tabs", func(t *testing.T) {
@@ -144,38 +149,160 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			t.Fatalf("copied grouped sidebar did not update selectedID: %q", selectedID)
 		}
 	})
-	t.Run("session-sidebar", func(t *testing.T) {
-		model := struct {
-			Projects    []sidebar.SessionProject
-			Menus       map[string]*menu.ActionMenuState
-			Labels      map[string]string
-			Scope       sidebar.SessionScope
-			SearchOpen  bool
-			SearchQuery string
-		}{}
-		selectedID := "session-ui"
-		lastAction := ""
+	t.Run("basic-collapsible-menu", func(t *testing.T) {
+		var model struct { Nodes []sidebar.SidebarNode }
+		selectedID := "buttons"
+		navigateOriginalDestination := func(id string) { selectedID = id }
+		tt := ui.NewTester(func(c *ui.Context) {
+` + sidebarFormCode(6, &basicDemo, "en") + `
+		}, 360, 380)
+		for cycle := 0; cycle < 8; cycle++ {
+			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
+			tt.Frame()
+			if model.Nodes[1].Expanded || tt.HasText(model.Nodes[1].Children[0].Label) || selectedID != "buttons" {
+				t.Fatal("copied basic menu reset disclosure or selection")
+			}
+			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
+			if !model.Nodes[1].Expanded || !tt.HasText(model.Nodes[1].Children[0].Label) {
+				t.Fatal("copied basic menu failed to reopen")
+			}
+		}
+	})
+	t.Run("arrowless-collapsible-menu", func(t *testing.T) {
+		var model struct { Nodes []sidebar.SidebarNode }
+		selectedID := "buttons"
+		navigateOriginalDestination := func(id string) { selectedID = id }
+		tt := ui.NewTester(func(c *ui.Context) {
+` + sidebarFormCode(7, &arrowlessDemo, "en") + `
+		}, 360, 380)
+		for cycle := 0; cycle < 8; cycle++ {
+			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
+			tt.Frame()
+			if model.Nodes[1].Expanded || tt.HasText(model.Nodes[1].Children[0].Label) || selectedID != "buttons" {
+				t.Fatal("copied basic menu reset disclosure or selection")
+			}
+			if err := tt.Click(model.Nodes[1].Label); err != nil { t.Fatal(err) }
+			if !model.Nodes[1].Expanded || !tt.HasText(model.Nodes[1].Children[0].Label) {
+				t.Fatal("copied basic menu failed to reopen")
+			}
+		}
+	})
+	t.Run("project-session-list", func(t *testing.T) {
+		var model struct {
+			Nodes []sidebar.SidebarNode
+			Observations map[string]status.SessionStatusOptions
+			RowMenus map[string]*menu.ActionMenuState
+			Archives map[string]*button.UndoButtonState
+			Archived map[string]bool
+			ShowAll map[string]bool
+			Labels map[string]string
+			Scroll ui.ScrollState
+			ArchiveReflowUntil time.Time
+		}
+		selectedID, lastAction := "conversation-spacing", ""
+		homeCalls := 0
+		requestHome := func() { homeCalls++ }
 		navigateOriginalDestination := func(id string) { selectedID = id }
 		requestOriginalObject := func(id, action string) { lastAction = action + ":" + id }
+        var archiveResult error
+        deferArchiveReceipt := false
+        var archiveReceipt func(error)
+        requestArchive := func(id string, ticket uint64, complete func(error)) {
+            lastAction = "archive:" + id
+            if ticket == 0 { t.Fatal("copied archive lost its ticket") }
+            if deferArchiveReceipt { archiveReceipt = complete; return }
+            complete(archiveResult)
+        }
+        readReady := true
+        confirmOriginalRead := func(id string) {
+            if !readReady { return }
+            observation, ok := model.Observations[id]
+            if !ok { return }
+            observation.Unread = false
+            if observation.Tone == status.SessionUnread { observation.Tone = status.SessionIdle }
+            model.Observations[id] = observation
+        }
 		tt := ui.NewTester(func(c *ui.Context) {
-` + sidebarFormCode(6, &sessionDemo, "zh-Hans") + `
-		}, 420, 940)
-		if err := tt.RightClick("studio-app-ui设计"); err != nil {
-			t.Fatal(err)
+` + sidebarFormCode(projectNavigationFormIndex, &projectDemo, "en") + `
+		}, 390, 720)
+        if err := tt.Click("Show more · 2"); err != nil { t.Fatal(err) }
+        if !model.ShowAll["project-studio"] || selectedID != "conversation-spacing" || lastAction != "" { t.Fatal("copied more action changed navigation") }
+        tt.Advance(250*time.Millisecond)
+        if err := tt.Click("Scrolling and performance review"); err != nil { t.Fatal(err) }
+        if err := tt.Click("Show less"); err != nil { t.Fatal(err) }
+        tt.Advance(250*time.Millisecond)
+        if _, ok := tt.Find("Scrolling and performance review"); !ok { t.Fatal("copied collapse hid the current conversation") }
+        if model.ShowAll["project-studio"] || selectedID != "conversation-performance" { t.Fatal("copied collapse lost its caller state") }
+        if err := tt.Click("Sidebar spacing and hierarchy"); err != nil { t.Fatal(err) }
+        if model.Observations["conversation-spacing"].Unread || model.Nodes[0].Children[0].IconColor != ui.Transparent { t.Fatal("copied opening did not clear unread") }
+        if r, ok := tt.Find("studio-app"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("project missing") }
+		if err := tt.Click("New conversation · studio-app"); err != nil { t.Fatal(err) }
+		if lastAction != "new:project-studio" || !model.Nodes[0].Expanded || selectedID != "conversation-spacing" {
+			t.Fatal("copied new action folded or selected its project")
 		}
-		if err := tt.Click("重命名"); err != nil {
-			t.Fatalf("copied session sidebar menu closed or reset across frames: %v", err)
+        if r, ok := tt.Find("Design notes and decisions"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("conversation missing") }
+		if err := tt.Click("Archive · Design notes and decisions"); err != nil { t.Fatal(err) }
+        if lastAction != "new:project-studio" || model.Archives["conversation-notes"].Phase() != button.UndoPending { t.Fatal("copied archive skipped its undo window") }
+        tt.Move(388,718)
+        tt.Advance(time.Second)
+        if err := tt.Click("Undo archive · Design notes and decisions"); err != nil { t.Fatal(err) }
+        tt.Advance(2*time.Second)
+        if lastAction != "new:project-studio" { t.Fatal("copied canceled archive committed") }
+        if r, ok := tt.Find("Design notes and decisions"); ok { tt.Move(r.X+r.W/2,r.Y+r.H/2) } else { t.Fatal("conversation missing after undo") }
+        if err := tt.Click("Archive · Design notes and decisions"); err != nil { t.Fatal(err) }
+        tt.Advance(2500*time.Millisecond)
+        if lastAction != "archive:conversation-notes" || selectedID != "conversation-spacing" || !model.Observations["conversation-notes"].Unread { t.Fatal("copied archive lost original ID or selection/unread") }
+        tt.Advance(600*time.Millisecond)
+        tt.Advance(250*time.Millisecond)
+        tt.Advance(time.Millisecond)
+        if tt.HasText("Design notes and decisions") { t.Fatal("copied successful archive did not remove its own row") }
+		if err := tt.RightClick("Review component interactions"); err != nil { t.Fatal(err) }
+		if err := tt.Click("Rename"); err != nil { t.Fatal(err) }
+		if lastAction != "rename:conversation-review" || selectedID != "conversation-spacing" {
+			t.Fatal("copied context menu changed selection or lost its original object")
 		}
-		if lastAction != "rename:session-ui" {
-			t.Fatalf("unexpected object action %q", lastAction)
+		for cycle := 0; cycle < 6; cycle++ {
+			if err := tt.Click("studio-app"); err != nil { t.Fatal(err) }
+			tt.Frame()
+			if model.Nodes[0].Expanded || tt.HasText("Sidebar spacing and hierarchy") { t.Fatal("selected child forced the copied project open") }
+			if err := tt.Click("studio-app"); err != nil { t.Fatal(err) }
 		}
-		if err := tt.Click("studio-app · 6"); err != nil {
-			t.Fatal(err)
-		}
-		if model.Projects[0].Expanded {
-			t.Fatal("copied session sidebar reset project disclosure on rebuild")
-		}
-		_ = brands.OpenAI
+        tt.Advance(250*time.Millisecond)
+        observation := model.Observations["conversation-review"]
+        observation.Unread = true
+        model.Observations["conversation-review"] = observation
+        readReady = false
+        tt.Frame()
+        if err:=tt.Click("Review component interactions");err!=nil {t.Fatal(err)}
+        if !model.Observations["conversation-review"].Unread {t.Fatal("an unaccepted read cleared unread")}
+        readReady = true
+        if err:=tt.Click("Review component interactions");err!=nil {t.Fatal(err)}
+        if o:=model.Observations["conversation-review"];o.Unread || o.Tone!=status.SessionWaiting {t.Fatal("reopening the current row did not accept the read independently of selection")}
+        archiveResult = errors.New("archive unavailable")
+        if r,ok:=tt.Find("Review component interactions");ok {tt.Move(r.X+r.W/2,r.Y+r.H/2)} else {t.Fatal("review missing")}
+        action,ok:=tt.Find("Archive · Review component interactions")
+        if !ok {t.Fatal("current archive missing")}
+        tt.ClickAt(action.X+action.W/2,action.Y+action.H/2)
+        tt.Advance(2500*time.Millisecond)
+        if selectedID!="conversation-review" || homeCalls!=0 || model.Archives["conversation-review"].Phase()!=button.UndoFailed {t.Fatal("failed archive navigated home")}
+        archiveResult = nil
+        tt.ClickAt(action.X+action.W/2,action.Y+action.H/2)
+        if selectedID!="conversation-review" || homeCalls!=0 {t.Fatal("undo window navigated home")}
+        tt.Advance(2500*time.Millisecond)
+        if selectedID!="" || homeCalls!=1 {t.Fatal("accepted current archive did not return home exactly once")}
+        tt.Advance(time.Second)
+        selectedID = "conversation-spacing"
+        deferArchiveReceipt = true
+        tt.Frame()
+        if r,ok:=tt.Find("Sidebar spacing and hierarchy");ok {tt.Move(r.X+10,r.Y+r.H/2)} else {t.Fatal("spacing missing")}
+        if err:=tt.Click("Archive · Sidebar spacing and hierarchy");err!=nil {t.Fatal(err)}
+        tt.Advance(2500*time.Millisecond)
+        if archiveReceipt==nil {t.Fatal("archive receipt was not retained")}
+        selectedID = "conversation-performance"
+        archiveReceipt(nil)
+        tt.Frame()
+        if selectedID!="conversation-performance" || homeCalls!=1 {t.Fatal("late archive receipt stole the new destination")}
+
 	})
 	t.Run("stepper", func(t *testing.T) {
 		var model stepper.StepperState

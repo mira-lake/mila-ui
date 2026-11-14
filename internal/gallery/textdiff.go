@@ -160,7 +160,7 @@ func (s *State) textDiffSections(i int) []documentSection {
 func textDiffCatalogEntry(i int) CatalogEntry {
 	id := textDiffIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 392 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "正文差异", Category: "阅读与媒体", Doc: "docs/components/text-diff.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 436 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "正文差异", Category: "阅读与媒体", Doc: "docs/components/text-diff.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.textDiffSections(i) {
 			section.Body(c, size.ContentWidth)
 		}

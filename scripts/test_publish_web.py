@@ -50,7 +50,7 @@ class PayloadLifecycleTest(unittest.TestCase):
                     if path.endswith('upload-token'):return {'jwt':'fixture'}
                     if path.endswith('check-missing'):return []
                     return {'id':'deployment','url':'https://fixed.example','latest_stage':{'status':'success'}}
-                with BuildJob(root/'scratch') as job, patch.dict(os.environ,job.env), patch.object(publisher.sys,'argv',['publish-web.py','--config',str(config)]), patch.object(publisher.subprocess,'run',side_effect=build), patch.object(publisher.subprocess,'check_output',side_effect=output), patch.object(publisher,'api',side_effect=api), patch.object(publisher,'confirms_version',return_value=True):
+                with BuildJob(root/'scratch', root/'cache-store') as job, patch.dict(os.environ,job.env), patch.object(publisher.sys,'argv',['publish-web.py','--config',str(config)]), patch.object(publisher.subprocess,'run',side_effect=build), patch.object(publisher.subprocess,'check_output',side_effect=output), patch.object(publisher,'api',side_effect=api), patch.object(publisher,'confirms_version',return_value=True):
                     scratch=job.path
                     if fail:
                         with self.assertRaises(subprocess.CalledProcessError):publisher.main()
