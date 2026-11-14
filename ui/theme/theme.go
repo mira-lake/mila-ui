@@ -36,7 +36,7 @@ func Theme(dark bool) *ui.Theme {
 		t.Border = ui.Hex("#41413b")
 		t.Text = ui.Hex("#e8e6e0")
 		t.Accent = ui.Hex("#3875b8")
-		t.AccentHover = ui.Hex("#4384ca")
+		t.AccentHover = ui.Hex("#326caa")
 		t.AccentPressed = ui.Hex("#2c639d")
 		t.Focus = ui.Hex("#88b9f0")
 		t.Danger = ui.Hex("#ee9da2")

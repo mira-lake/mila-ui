@@ -22,8 +22,7 @@ func buttonInterior(img *image.RGBA, r ui.Rect) []byte {
 	return out
 }
 
-// Native disabled painting changes opacity; compare the white glyph footprint,
-// not idle/busy pixel colors, while retaining that native availability feedback.
+// buttonInkBounds finds the glyph footprint without including the outline.
 func buttonInkBounds(img *image.RGBA, r ui.Rect) image.Rectangle {
 	bg := img.RGBAAt(int(r.X)+8, int(r.Y)+8)
 	base := int(bg.R) + int(bg.G) + int(bg.B)
@@ -67,12 +66,16 @@ func TestOutlineLoadingKeepsContentAndPaintsWithoutRebuild(t *testing.T) {
 			}, 400, 140)
 			before, _ := tt.Find("Submit")
 			ink := buttonInkBounds(tt.Image(), before)
+			idleContent := buttonInterior(tt.Image(), before)
 			busy = true
 			tt.Frame()
 			after, _ := tt.Find("Submit")
 			busyInk := buttonInkBounds(tt.Image(), after)
 			if before != after || ink.Empty() || busyInk.Empty() || absInt(ink.Min.X-busyInk.Min.X) > 1 || absInt(ink.Max.X-busyInk.Max.X) > 1 || absInt(ink.Min.Y-busyInk.Min.Y) > 1 || absInt(ink.Max.Y-busyInk.Max.Y) > 1 {
 				t.Fatalf("dark=%v kind=%s: loading changed content or geometry %v -> %v", dark, kind, before, after)
+			}
+			if !bytes.Equal(idleContent, buttonInterior(tt.Image(), after)) {
+				t.Fatalf("dark=%v kind=%s: busy dimmed the label or icon", dark, kind)
 			}
 			_ = tt.Click("Submit")
 			if calls != 0 {

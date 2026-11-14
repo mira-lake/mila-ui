@@ -12,11 +12,19 @@ func ToggleButton(c *ui.Context, on *bool, label string, o ButtonOptions) ui.Ele
 	b := StyleButton(c, ui.ToggleBase(c, on), o.Style).Label(label)
 	if *on {
 		t := c.Theme()
-		ink := t.Accent
+		ink := t.AccentPressed
 		if t.Dark {
 			ink = t.Focus
 		}
-		b.Background(t.Accent.Alpha(.14)).TextColor(ink).Border(1, t.Accent.Alpha(.5))
+		alpha := float32(.14)
+		if !b.IsDisabled() {
+			if b.Pressed() {
+				alpha = .3
+			} else if b.Hovered() {
+				alpha = .22
+			}
+		}
+		b.Background(t.Accent.Alpha(alpha)).TextColor(ink).Border(1, t.Accent.Alpha(.5))
 	}
 	RenderContent(c, b, label, o)
 	if o.Style.IconOnly {

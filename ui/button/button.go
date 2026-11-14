@@ -89,7 +89,9 @@ func StyleButton(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 // rows, whose geometry cannot use the fixed height of ordinary actions.
 func StyleFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 	t := c.Theme()
-	b.Disabled(o.Disabled || o.Busy).Busy(o.Busy).Shrink(0).
+	// Busy blocks activation but keeps work in progress readable; unavailable
+	// actions still use native dimming, including an enclosing disabled group.
+	b.Disabled(o.Disabled || o.Busy).DimDisabled(o.Disabled || !o.Busy).Busy(o.Busy).Shrink(0).
 		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500)
 	bg, fg, edge := t.Surface, t.Text, t.Border
 	hover, press := t.SurfaceHover, t.SurfacePressed
