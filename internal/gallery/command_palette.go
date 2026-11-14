@@ -17,7 +17,14 @@ type commandPaletteDemo struct {
 	Loading, Failed, NoSearch bool
 	Receipt                   string
 	Width                     float32
+	code                      exampleCodeCache[commandPaletteCodeKey]
 }
+type commandPaletteCodeKey struct {
+	Language                  string
+	Width                     float32
+	Loading, Failed, NoSearch bool
+}
+
 type commandPaletteFamily struct{ Form, Module, Preview commandPaletteDemo }
 
 func paletteCopy(language, key string) string { return galleryText(language, "palette"+key) }
@@ -133,6 +140,10 @@ func commandPaletteCatalogEntry() CatalogEntry {
 }
 
 func (d *commandPaletteDemo) source(language string) string {
+	return d.code.get(commandPaletteCodeKey{language, d.Width, d.Loading, d.Failed, d.NoSearch}, func() string { return d.buildSource(language) })
+}
+
+func (d *commandPaletteDemo) buildSource(language string) string {
 	var entries strings.Builder
 	for i, item := range paletteItems(language) {
 		fmt.Fprintf(&entries, "        {ID: %q, Label: %q, Group: %q, Icon: icons.%s()", item.ID, item.Label, item.Group, paletteIconNames[i])

@@ -120,3 +120,41 @@ func TestCopiedPalette%d(t *testing.T) {
 		t.Fatalf("copied usage: %v\n%s", err, output)
 	}
 }
+
+func TestCommandPaletteUsageCacheInvalidation(t *testing.T) {
+	d := &commandPaletteDemo{}
+	original := d.source("en")
+	d.Receipt = "Selected a document"
+	d.Palette.Query = "handbook"
+	d.Palette.Open = true
+	if allocs := testing.AllocsPerRun(20, func() {
+		if d.source("en") != original {
+			t.Fatal("interaction changed source")
+		}
+	}); allocs != 0 {
+		t.Fatalf("unchanged source rebuilt: %g allocations", allocs)
+	}
+	checks := []struct {
+		change func()
+		needle string
+	}{
+		{func() { d.Loading = true }, "Loading: true"},
+		{func() { d.Failed = true }, paletteCopy("en", "Error")},
+		{func() { d.Width = 400 }, "Width: 400"},
+		{func() { d.NoSearch = true }, "options.OnSearch"},
+	}
+	for _, check := range checks {
+		previous := d.source("en")
+		check.change()
+		next := d.source("en")
+		if next == previous {
+			t.Fatal("configuration failed to invalidate source")
+		}
+		if strings.Contains(next, check.needle) != (check.needle != "options.OnSearch") {
+			t.Fatalf("configuration missing from source: %s", check.needle)
+		}
+	}
+	if english := d.source("en"); d.source("zh-Hans") == english {
+		t.Fatal("locale failed to invalidate source")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -206,5 +207,78 @@ func TestPointerAndInstanceIsolation(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if !tt.Focused("Second") {
 		t.Fatal("second focus return")
+	}
+}
+
+func TestPreparedResultsKeepSelectionVisibleAfterReorder(t *testing.T) {
+	s := commandpalette.State{Open: true}
+	items := make([]commandpalette.Item, 30)
+	for i := range items {
+		items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Command %02d", i)}
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", HostFiltered: true})
+	}, 600, 400)
+	first := items[0]
+	items = append(items[1:], first)
+	tt.Frame()
+	selected, ok := tt.AccessByRole(ui.RoleOption, "Command 00")
+	if !ok || !selected.Selected || selected.Offscreen {
+		t.Fatalf("retained selected ID scrolled out of view after result update: %+v", selected)
+	}
+}
+
+func TestLongErrorStaysWithinBody(t *testing.T) {
+	s := commandpalette.State{Open: true}
+	message := "Unavailable"
+	tt := ui.NewTester(func(c *ui.Context) {
+		commandpalette.Palette(c, &s, nil, commandpalette.Options{Title: "Commands", Error: message})
+	}, 320, 360)
+	panel, _ := tt.AccessByRole(ui.RoleDialog, "Commands")
+	baseline := tt.Image()
+	message = strings.Repeat("The command directory is unavailable. ", 30)
+	tt.Frame()
+	actual := tt.Image()
+	// The footer and pixels outside the panel must not gain error text.
+	for y := int(panel.Bounds.Y+panel.Bounds.H) - 36; y < actual.Bounds().Max.Y; y++ {
+		for x := 0; x < actual.Bounds().Max.X; x++ {
+			r, g, b, a := baseline.At(x, y).RGBA()
+			nr, ng, nb, na := actual.At(x, y).RGBA()
+			if r != nr || g != ng || b != nb || a != na {
+				t.Fatalf("long error painted over footer/outside panel at (%d,%d)", x, y)
+			}
+		}
+	}
+	if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
+		f, err := os.Create(filepath.Join(dir, "palette-long-error.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, actual); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestQueryAndFocusSurvivePresentationChanges(t *testing.T) {
+	s := commandpalette.State{Open: true}
+	dark := false
+	o := commandpalette.Options{Title: "Commands"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(dark))
+		commandpalette.Palette(c, &s, []commandpalette.Item{{ID: "a", Label: "中文 Alpha"}}, o)
+	}, 390, 680)
+	tt.Type("中文")
+	dark = true
+	o.Width = 360
+	tt.SetLocale("en")
+	tt.Frame()
+	if s.Query != "中文" || !tt.Focused("Commands") {
+		t.Fatal("presentation changes replaced editor/focus")
+	}
+	tt.Type(" alpha")
+	if s.Query != "中文 alpha" {
+		t.Fatalf("input continued in the wrong editor: %q", s.Query)
 	}
 }

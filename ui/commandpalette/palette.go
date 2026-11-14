@@ -133,8 +133,11 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			if o.Error != "" {
 				message = o.Error
 			}
-			ui.Column(c).Height(min(float32(160), max(0, h-140))).MinHeight(0).Shrink(1).Center().Padding(16).Children(func() {
-				ui.Text(c, message).Role(ui.RoleStatus).TextColor(t.TextMuted).FontSize(theme.FontBody).LineHeight(1.5)
+			bodyHeight := min(float32(160), max(0, h-140))
+			ui.Scroll(c).Height(bodyHeight).MinHeight(0).Shrink(1).Padding(16).Children(func() {
+				ui.Column(c).FillWidth().MinWidth(0).MinHeight(max(0, bodyHeight-32)).Justify(ui.Center).Children(func() {
+					ui.Text(c, message).Role(ui.RoleStatus).TextColor(t.TextMuted).FontSize(theme.FontBody).LineHeight(1.5)
+				})
 			})
 		} else {
 			if s.shown != s.active {
