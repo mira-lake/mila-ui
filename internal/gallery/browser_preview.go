@@ -187,6 +187,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderSpoiler(c, index, &s.Spoilers.Previews[index], true)
 		return
 	}
+	if index := dropzoneIndex(e.ID); index >= 0 {
+		s.renderDropzone(c, dropzoneExample(&s.Dropzones.Previews, index, true, c.Locale()))
+		return
+	}
 	if index := recorderIndex(e.ID); index >= 0 {
 		renderRecorder(c, recorderExample(&s.Recorders.Previews, index))
 		return

@@ -61,6 +61,7 @@ func main() {
 			window.SetTitle(gallery.WindowTitle(language))
 		})
 		s.ConfigureHost(func(fn func()) { window.Update(fn) })
+		configureFilePicker(s, window)
 		closeNavigation := configureNavigation(s, func(fn func()) { window.Update(fn) })
 		window.OnClosed(func() { closeLocale(); closeNavigation(); s.Close() })
 	})

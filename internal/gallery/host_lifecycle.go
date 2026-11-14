@@ -25,6 +25,7 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
+	s.Dropzones.close()
 	s.Recorders.stopMicrophones()
 	s.Switches.close()
 	s.TreeTables.close()
