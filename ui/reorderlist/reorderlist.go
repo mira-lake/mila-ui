@@ -114,6 +114,40 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	maxH := finitePositive(o.MaxHeight)
 	boundedScroll := fixedH || maxH
 
+	const (
+		narrowEnterWidth = 440
+		narrowExitWidth  = 456
+	)
+	hasAccessories := false
+	for i := range items {
+		if items[i].Trailing != nil || items[i].Actions != nil {
+			hasAccessories = true
+			break
+		}
+	}
+	if hasAccessories {
+		availW := root.Bounds().W
+		if availW <= 0 {
+			winW, _ := c.Size()
+			availW = max(float32(0), winW-32)
+			if !guard.measured {
+				guard.measured = true
+				c.AnimationFrame()
+			}
+		} else {
+			guard.measured = true
+		}
+		if availW > 0 {
+			if guard.narrow {
+				if availW >= narrowExitWidth {
+					guard.narrow = false
+				}
+			} else if availW < narrowEnterWidth {
+				guard.narrow = true
+			}
+		}
+	}
+
 	buildStack := func() (ui.Element, []ui.Element) {
 		rows := make([]ui.Element, len(items))
 		grips := make([]ui.Element, len(items))
@@ -151,6 +185,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				}
 
 				rowReorderable := canReorder && !item.Disabled
+				stackAccessories := guard.narrow && (item.Trailing != nil || item.Actions != nil)
 				cardFill := cardSurfaceColor(t)
 				edge := t.Border.Mix(cardFill, .24)
 				shade := float32(.045)
@@ -163,15 +198,18 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					FillWidth().
 					MinWidth(0).
 					MinHeight(rowMinHeight).
-					Padding(7, 16, 7, 7).
 					Gap(10).
-					AlignItems(ui.Center).
 					Radius(theme.RadiusPanel).
 					Border(1, edge).
 					Background(cardFill).
 					Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, shade)).
 					TransformOrigin(.5, .5).
 					Role(ui.RoleListItem)
+				if stackAccessories {
+					row.Padding(9, 14, 9, 8).AlignItems(ui.Start)
+				} else {
+					row.Padding(7, 16, 7, 7).AlignItems(ui.Center)
+				}
 				if !reduced {
 					row.Transition(ui.ElementTransition{
 						Colors:    true,
@@ -192,6 +230,125 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				handleHint := ""
 				if rowReorderable {
 					handleHint = i18n.Text(c, "reorderListHandleHint", nil)
+				}
+
+				renderLeading := func() {
+					if item.Leading == nil && item.Icon == nil {
+						return
+					}
+					c.Key("leading")
+					lead := ui.Row(c).Shrink(0).AlignItems(ui.Center)
+					lead.Children(func() {
+						if item.Leading != nil {
+							item.Leading(c)
+							return
+						}
+						iconChip := ui.Row(c).
+							Size(32, 32).
+							Radius(8).
+							AlignItems(ui.Center).
+							Justify(ui.Center).
+							Background(t.Surface.Mix(cardFill, .35)).
+							Border(1, edge.Alpha(.7))
+						iconChip.Children(func() {
+							ic := ui.Icon(c, item.Icon).
+								Size(theme.IconDefault, theme.IconDefault).
+								Shrink(0).
+								TextColor(t.Text.Mix(t.TextMuted, .28)).
+								AccessHidden(true)
+							if item.Disabled {
+								ic.TextColor(t.TextMuted.Alpha(.55))
+							}
+						})
+					})
+				}
+
+				renderCopy := func() {
+					c.Key("copy")
+					copyCol := ui.Column(c).Grow(1).MinWidth(0).Gap(2)
+					copyCol.Children(func() {
+						c.Key("title")
+						titleColor := t.Text
+						if item.Disabled && !o.Disabled {
+							titleColor = t.Text.Mix(t.TextMuted, .42)
+						}
+						titleEl := ui.Text(c, item.Title).
+							FontSize(theme.FontBody).
+							FontWeight(500).
+							TextColor(titleColor).
+							MinWidth(0).
+							Selectable().
+							Hidden(item.Title == "")
+						if o.Wrap {
+							titleEl.LineHeight(theme.LineHeightHeading)
+						} else {
+							titleEl.SingleLine().Tooltip(item.Title)
+						}
+
+						c.Key("detail")
+						detailColor := t.TextMuted
+						if item.Disabled && !o.Disabled {
+							detailColor = t.TextMuted.Alpha(.72)
+						}
+						detailEl := ui.Text(c, item.Detail).
+							FontSize(theme.FontCaption).
+							TextColor(detailColor).
+							MinWidth(0).
+							Selectable().
+							Hidden(item.Detail == "")
+						if o.Wrap {
+							detailEl.LineHeight(theme.LineHeightCaption)
+						} else {
+							detailEl.SingleLine().Tooltip(item.Detail)
+						}
+					})
+				}
+
+				renderTrailing := func() {
+					if item.Trailing == nil {
+						return
+					}
+					c.Key("trailing")
+					ui.Row(c).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+						item.Trailing(c)
+					})
+				}
+
+				renderActions := func() {
+					if item.Actions == nil {
+						return
+					}
+					c.Key("actions")
+					ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+						item.Actions(c)
+					})
+				}
+
+				renderOrdinal := func() {
+					if o.HideNumbers {
+						return
+					}
+					c.Key("ordinal")
+					ordText := formatOrdinal(ordPos)
+					ordColor := t.TextMuted
+					if visActive && i == visFrom {
+						ordColor = theme.EmphasisColor(c, o.Accent)
+					} else if item.Disabled && !o.Disabled {
+						ordColor = t.TextMuted.Alpha(.6)
+					}
+					numEl := ui.Text(c, ordText).
+						FontSize(theme.FontCaption).
+						FontWeight(500).
+						FontFeatures("tnum").
+						TextColor(ordColor).
+						Shrink(0)
+					if !reduced {
+						numEl.ContentTransition(ui.ContentTransition{
+							Numeric:   true,
+							Down:      prevOrd > 0 && ordPos < prevOrd,
+							Animation: &ordinalSpring,
+						})
+					}
 				}
 
 				row.Children(func() {
@@ -259,110 +416,30 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					}
 					grips[i] = grip
 
-					if item.Leading != nil || item.Icon != nil {
-						c.Key("leading")
-						lead := ui.Row(c).Shrink(0).AlignItems(ui.Center)
-						lead.Children(func() {
-							if item.Leading != nil {
-								item.Leading(c)
-								return
-							}
-							iconChip := ui.Row(c).
-								Size(32, 32).
-								Radius(8).
-								AlignItems(ui.Center).
-								Justify(ui.Center).
-								Background(t.Surface.Mix(cardFill, .35)).
-								Border(1, edge.Alpha(.7))
-							iconChip.Children(func() {
-								ic := ui.Icon(c, item.Icon).
-									Size(theme.IconDefault, theme.IconDefault).
-									Shrink(0).
-									TextColor(t.Text.Mix(t.TextMuted, .28)).
-									AccessHidden(true)
-								if item.Disabled {
-									ic.TextColor(t.TextMuted.Alpha(.55))
-								}
+					if stackAccessories {
+						c.Key("stack")
+						ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
+							c.Key("primary")
+							ui.Row(c).FillWidth().MinWidth(0).MinHeight(gripSize).Gap(10).AlignItems(ui.Center).Children(func() {
+								renderLeading()
+								renderCopy()
+								renderOrdinal()
+							})
+							c.Key("accessories")
+							ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+								renderTrailing()
+								ui.Spacer(c)
+								renderActions()
 							})
 						})
+						return
 					}
 
-					c.Key("copy")
-					copyCol := ui.Column(c).Grow(1).MinWidth(0).Gap(2)
-					copyCol.Children(func() {
-						c.Key("title")
-						titleColor := t.Text
-						if item.Disabled && !o.Disabled {
-							titleColor = t.Text.Mix(t.TextMuted, .42)
-						}
-						titleEl := ui.Text(c, item.Title).
-							FontSize(theme.FontBody).
-							FontWeight(500).
-							TextColor(titleColor).
-							MinWidth(0).
-							Selectable().
-							Hidden(item.Title == "")
-						if o.Wrap {
-							titleEl.LineHeight(theme.LineHeightHeading)
-						} else {
-							titleEl.SingleLine().Tooltip(item.Title)
-						}
-
-						c.Key("detail")
-						detailColor := t.TextMuted
-						if item.Disabled && !o.Disabled {
-							detailColor = t.TextMuted.Alpha(.72)
-						}
-						detailEl := ui.Text(c, item.Detail).
-							FontSize(theme.FontCaption).
-							TextColor(detailColor).
-							MinWidth(0).
-							Selectable().
-							Hidden(item.Detail == "")
-						if o.Wrap {
-							detailEl.LineHeight(theme.LineHeightCaption)
-						} else {
-							detailEl.SingleLine().Tooltip(item.Detail)
-						}
-					})
-
-					if item.Trailing != nil {
-						c.Key("trailing")
-						ui.Row(c).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-							item.Trailing(c)
-						})
-					}
-
-					if item.Actions != nil {
-						c.Key("actions")
-						ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-							item.Actions(c)
-						})
-					}
-
-					if !o.HideNumbers {
-						c.Key("ordinal")
-						ordText := formatOrdinal(ordPos)
-						ordColor := t.TextMuted
-						if visActive && i == visFrom {
-							ordColor = theme.EmphasisColor(c, o.Accent)
-						} else if item.Disabled && !o.Disabled {
-							ordColor = t.TextMuted.Alpha(.6)
-						}
-						numEl := ui.Text(c, ordText).
-							FontSize(theme.FontCaption).
-							FontWeight(500).
-							FontFeatures("tnum").
-							TextColor(ordColor).
-							Shrink(0)
-						if !reduced {
-							numEl.ContentTransition(ui.ContentTransition{
-								Numeric:   true,
-								Down:      prevOrd > 0 && ordPos < prevOrd,
-								Animation: &ordinalSpring,
-							})
-						}
-					}
+					renderLeading()
+					renderCopy()
+					renderTrailing()
+					renderActions()
+					renderOrdinal()
 				})
 			}
 

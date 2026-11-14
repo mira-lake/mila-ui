@@ -571,4 +571,72 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 	if ttScroll.FramePending() {
 		t.Fatal("ReduceMotion + bounded auto-scroll left pending frames after release")
 	}
+
+	// 3. Narrow container (<440 DIP) with Trailing tags and inline Actions stacks accessories onto a secondary shelf so Title retains wide readable space.
+	var narrowState reorderlist.State
+	narrowEntries := []modelEntry{
+		{id: "rev", title: "Review staged diff", detail: "Inspect architecture risks"},
+		{id: "sec", title: "Run security guardrails", detail: "Scan secrets before push"},
+	}
+	narrowBuilds := 0
+	ttNarrow := ui.NewTester(func(c *ui.Context) {
+		narrowBuilds++
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			items := make([]reorderlist.Item, len(narrowEntries))
+			for i, e := range narrowEntries {
+				e := e
+				items[i] = reorderlist.Item{
+					ID:     e.id,
+					Title:  e.title,
+					Detail: e.detail,
+					Trailing: func(c *ui.Context) {
+						ui.Text(c, "Pinned")
+						ui.Text(c, "⌘⇧G")
+					},
+					Actions: func(c *ui.Context) {
+						button.IconButton(c, "Remove "+e.id, icons.X(), button.ButtonStyle{
+							Variant: button.Quiet,
+							Size:    button.Small,
+						})
+					},
+				}
+			}
+			c.Key("narrow")
+			reorderlist.List(c, &narrowState, items, reorderlist.Options{
+				OnReorder: func(m reorderlist.Move) {
+					narrowEntries = reorderlist.MoveSlice(narrowEntries, m.From, m.To)
+				},
+			})
+		})
+	}, 320, 320)
+
+	ttNarrow.Advance(100 * time.Millisecond)
+	titleRect, ok := ttNarrow.Find("Review staged diff")
+	if !ok {
+		t.Fatal("missing narrow row title")
+	}
+	removeRect, ok := ttNarrow.Find("Remove rev")
+	if !ok {
+		t.Fatal("missing narrow row action button")
+	}
+	if titleRect.W < 120 {
+		t.Fatalf("narrow container crushed primary title width: got %v DIP", titleRect.W)
+	}
+	if removeRect.Y <= titleRect.Y+8 {
+		t.Fatalf("expected narrow accessory shelf to stack below primary title: titleY=%v actionY=%v", titleRect.Y, removeRect.Y)
+	}
+	gxRev, gyRev, _ := gripCenter(t, ttNarrow, "Review staged diff", 1, 2)
+	_, gySec, secGrip := gripCenter(t, ttNarrow, "Run security guardrails", 2, 2)
+	ttNarrow.Press(gxRev, gyRev)
+	ttNarrow.Move(gxRev, gySec+secGrip.H)
+	ttNarrow.Release(gxRev, gySec+secGrip.H)
+	ttNarrow.Advance(450 * time.Millisecond)
+	if !slices.Equal(entryIDs(narrowEntries), []string{"sec", "rev"}) {
+		t.Fatalf("narrow stacked drag reorder failed: got %v", entryIDs(narrowEntries))
+	}
+	settledBuilds := narrowBuilds
+	ttNarrow.Advance(time.Second)
+	if narrowBuilds != settledBuilds || ttNarrow.FramePending() {
+		t.Fatalf("narrow stacked list kept rebuilding while stationary: %d -> %d, pending=%v", settledBuilds, narrowBuilds, ttNarrow.FramePending())
+	}
 }

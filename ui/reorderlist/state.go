@@ -153,7 +153,9 @@ func MoveSlice[T any](items []T, from, to int) []T {
 }
 
 type mountGuard struct {
-	state *State
+	state    *State
+	measured bool
+	narrow   bool
 }
 
 // Close clears transient gesture state when a mounted List leaves the tree.
