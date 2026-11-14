@@ -113,7 +113,7 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
 		} else {
 			b.WriteString("c.Key(\"choice\")\n")
 		}
-		fmt.Fprintf(&b, "%smila.Segmented(c, &model.Selected, options, segmented.SegmentedOptions{\n%s    Label: %q,\n", indent, indent, o.Label)
+		fmt.Fprintf(&b, "%ssegmented.Segmented(c, &model.Selected, options, segmented.SegmentedOptions{\n%s    Label: %q,\n", indent, indent, o.Label)
 		if index == 4 {
 			fmt.Fprintf(&b, "%s    Size: size,\n", indent)
 		}

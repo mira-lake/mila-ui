@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -322,4 +323,27 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 }
 `
 	testCopiedUsage(t, source, "TestCopiedMilestoneSnippets")
+}
+
+func TestCopiedSegmentedSamplesUsePublicPackages(t *testing.T) {
+	var views strings.Builder
+	for i := range segmentedIDs {
+		fmt.Fprintf(&views, "c.Key(%d)\nui.Column(c).Children(func() {\n%s\n})\n", i, segmentedCode(i, &segmentedDemo{Reduced: true}, "en"))
+	}
+	source := `package input_test
+import (
+    "testing"
+    "github.com/egoist/mygo/ui"
+)
+func TestCopiedSegmentedSamples(t *testing.T) {
+    model := struct{ Selected string }{Selected: "week"}
+    tt := ui.NewTester(func(c *ui.Context) {
+        ui.Column(c).Width(500).Children(func() {
+` + views.String() + `
+        })
+    }, 600, 1000)
+    tt.Frame()
+}
+`
+	testCopiedUsage(t, source, "TestCopiedSegmentedSamples")
 }

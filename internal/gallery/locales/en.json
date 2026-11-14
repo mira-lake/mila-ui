@@ -1407,5 +1407,10 @@
   "inputOptions15": "Enter an identifier",
   "renderInputExample01": "Check the project name.",
   "renderInputExample02": "Project name",
-  "renderInputExample03": "Use a name you can recognize."
+  "renderInputExample03": "Use a name you can recognize.",
+  "catalog_input_icon_purpose": "Compare decorative leading and trailing icons.",
+  "catalog_input_prefix_purpose": "A fixed prefix explains the field while the editable value stays independent.",
+  "catalog_input_affixes_purpose": "A prefix and suffix describe the unit or format without entering the value.",
+  "catalog_input_placeholder_purpose": "An empty field suggests the expected content without claiming a completed value.",
+  "catalog_input_label_help_purpose": "A persistent label, help and error message explain the current field."
 }
