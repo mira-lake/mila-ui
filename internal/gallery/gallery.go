@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	TagInputs          tagInputFamily
 	CommandPalettes    commandPaletteFamily
 	ThreadInfoNavigate func(string)
 	ThreadInfos        [2]threadInfoModel

@@ -1849,5 +1849,16 @@
   "workingTitle5": "Lifecycle and Rounds",
   "workingTitle6": "Mila Five-Line Mark",
   "workingTitle7": "Fluid Orb",
-  "workingTitle9": "Particle Orb"
+  "workingTitle9": "Particle Orb",
+  "tagInputTitle": "Free Tag Input",
+  "tagInputPurpose": "Turn free text into removable tags.",
+  "tagInputLabel": "Project tags",
+  "tagInputPlaceholder": "Add a tag…",
+  "tagInputHelp": "Enter or comma to add. Backspace twice to remove.",
+  "tagInputDisabled": "Disabled",
+  "tagInputReadOnly": "Read only",
+  "tagInputNarrow": "Narrow width",
+  "tagInputReduced": "Reduced motion",
+  "tagInputReplace": "Apply release tags",
+  "tagInputClear": "Clear tags and text"
 }

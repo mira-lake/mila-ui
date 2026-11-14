@@ -1,0 +1,32 @@
+package gallery
+
+import (
+	"github.com/egoist/mygo/ui"
+	"testing"
+)
+
+func TestTagInputRoutesAndHostActions(t *testing.T) {
+	for _, route := range []string{"#components/TagInput-01", "#components/tag-input", "#components/459"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation(route)
+		tt := ui.NewTester(s.View, 1100, 900)
+		tt.SetLocale("en")
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "Project tags"); !ok {
+			t.Fatalf("missing editor at %s", route)
+		}
+		if err := tt.Click("Apply release tags"); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.HasText("本周发布") {
+			t.Fatal("host replacement not displayed")
+		}
+		if err := tt.Click("Clear tags and text"); err != nil {
+			t.Fatal(err)
+		}
+		if tt.HasText("本周发布") {
+			t.Fatal("host clear failed")
+		}
+		s.Close()
+	}
+}
