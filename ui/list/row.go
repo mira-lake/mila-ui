@@ -35,6 +35,8 @@ type RowOptions struct {
 	Timeline, First, Last bool
 	// ReserveLeading keeps mixed icon and plain rows on one reading edge.
 	ReserveLeading bool
+	// Flush leaves horizontal insets to the containing surface.
+	Flush bool
 	// Selected emphasizes the marker of the caller's inspection selection.
 	Selected                    bool
 	TrailingWidth, ActionsWidth float32
@@ -68,6 +70,9 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 	titleWidth, _ := c.MeasureText(0, ui.Span{Text: item.Title, Font: t.Font, Size: nameSize, Weight: 500})
 	row := ui.Row(c).FillWidth().MinWidth(0).Height(rowHeight).Padding(0, 6).
 		Gap(6).AlignItems(ui.Center).Disabled(o.Disabled)
+	if o.Flush {
+		row.Padding(0)
+	}
 	childDisabled = item.Disabled && !row.IsDisabled()
 	row.Children(func() {
 		c.Key("leading")
