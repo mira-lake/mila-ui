@@ -73,15 +73,14 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				trigger = ui.Row(c)
 			}
 			height := float32(40)
-			inset := float32(theme.SpaceControl)
-			if o.Flat {
-				height, inset = 32, 0
-			}
 			if o.Description != "" {
 				height += 20
 			}
-			trigger.Grow(1).MinWidth(0).MinHeight(height).Padding(8, inset).
+			trigger.Grow(1).MinWidth(0).MinHeight(height).Padding(8, theme.SpaceControl).
 				Gap(theme.SpaceInline).AlignItems(ui.Center)
+			if o.Flat {
+				trigger.Radius(t.Radius)
+			}
 			if expanded != nil && content != nil && trigger.Hovered() {
 				trigger.Background(t.SurfaceHover)
 			}
@@ -90,15 +89,8 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				c.Key("icon")
 				ui.Icon(c, o.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(t.TextMuted).Hidden(o.Icon == nil)
 				c.Key("copy")
-				copyColumn := ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro)
-				if !o.Flat {
-					copyColumn.Grow(1)
-				}
-				copyColumn.Children(func() {
-					title := ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).SingleLine()
-					if o.Flat {
-						title.FontSize(theme.FontCaption).TextColor(t.TextMuted)
-					}
+				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+					ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).MinWidth(0).SingleLine()
 					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted).MinWidth(0).SingleLine().Hidden(o.Description == "")
 				})
 				c.Key("summary")
@@ -117,11 +109,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					TextColor(t.TextMuted).Rotate(rotation).Hidden(expanded == nil || content == nil)
 			})
 			c.Key("actions")
-			actions := ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).PaddingEnd(theme.SpaceInline).Hidden(o.Actions == nil)
-			if o.Flat {
-				actions.PaddingEnd(0)
-			}
-			actions.Children(func() {
+			ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).PaddingEnd(theme.SpaceInline).Hidden(o.Actions == nil).Children(func() {
 				if o.Actions != nil {
 					o.Actions()
 				}
@@ -131,11 +119,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; local.trigger.Focus(c) })
 		}
 		c.Key("overview")
-		inset := float32(theme.SpaceControl)
-		if o.Flat {
-			inset = 0
-		}
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Padding(0, inset, theme.SpaceControl).
+		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Padding(0, theme.SpaceControl, theme.SpaceControl).
 			Hidden(o.Overview == nil).Children(func() {
 			if o.Overview != nil {
 				o.Overview()
@@ -148,11 +132,9 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			Hidden(content == nil || closed && progress == 0)
 		var inner ui.Element
 		clip.Children(func() {
-			inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceInline)
-			if o.Flat {
-				inner.Padding(0, 0, theme.SpaceControl)
-			} else {
-				inner.Padding(theme.SpaceControl).Background(t.Surface.Mix(t.Background, .5))
+			inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceInline).Padding(theme.SpaceControl)
+			if !o.Flat {
+				inner.Background(t.Surface.Mix(t.Background, .5))
 				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, edge, 0)
 				})
@@ -168,7 +150,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		}
 		inner.Opacity(max(0, min(1, (progress-.2)/.8)))
 		c.Key("footer")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Padding(0, inset, theme.SpaceControl).Hidden(o.Footer == nil).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Padding(0, theme.SpaceControl, theme.SpaceControl).Hidden(o.Footer == nil).Children(func() {
 			if o.Footer != nil {
 				o.Footer()
 			}

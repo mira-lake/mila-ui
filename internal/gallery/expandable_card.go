@@ -220,6 +220,9 @@ func (s *State) expandableCardSections(index int) []documentSection {
 				if index == 1 || index == 2 || index >= 5 {
 					checkbox.Checkbox(c, &d.Long, checkbox.CheckboxOptions{Label: cardCopy(c.Locale(), "Long")})
 				}
+				if index >= 5 {
+					ui.Text(c, fmt.Sprintf(flatCardCopy(c.Locale(), "Revision"), d.Version)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				}
 			}})
 		}},
 		{ID: "contract", Title: cardCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
