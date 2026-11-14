@@ -258,6 +258,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderColorPickerPreview(c, &s.ColorPickers.Preview, s.Appearance)
 		return
 	}
+	if index := hoverCardIndex(e.ID); index >= 0 {
+		renderHoverCardPreview(c, index, &s.HoverCards.Previews[index], s.Appearance)
+		return
+	}
 	if e.ID == contextPercentID {
 		renderContextPercent(c, &s.ContextPercents.Preview, "percent-preview")
 		return

@@ -4606,6 +4606,84 @@ func (msgs Messages) CatalogHeatmapYearPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_heatmap_year_purpose", nil)
 }
 
+// CatalogHoverCardHandoffName returns a localized message.
+func CatalogHoverCardHandoffName() string { return In(i18n.Locale()).CatalogHoverCardHandoffName() }
+
+// CatalogHoverCardHandoffName returns a localized message.
+func (msgs Messages) CatalogHoverCardHandoffName() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_handoff_name", nil)
+}
+
+// CatalogHoverCardHandoffPurpose returns a localized message.
+func CatalogHoverCardHandoffPurpose() string {
+	return In(i18n.Locale()).CatalogHoverCardHandoffPurpose()
+}
+
+// CatalogHoverCardHandoffPurpose returns a localized message.
+func (msgs Messages) CatalogHoverCardHandoffPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_handoff_purpose", nil)
+}
+
+// CatalogHoverCardHandoffShort returns a localized message.
+func CatalogHoverCardHandoffShort() string { return In(i18n.Locale()).CatalogHoverCardHandoffShort() }
+
+// CatalogHoverCardHandoffShort returns a localized message.
+func (msgs Messages) CatalogHoverCardHandoffShort() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_handoff_short", nil)
+}
+
+// CatalogHoverCardInlineName returns a localized message.
+func CatalogHoverCardInlineName() string { return In(i18n.Locale()).CatalogHoverCardInlineName() }
+
+// CatalogHoverCardInlineName returns a localized message.
+func (msgs Messages) CatalogHoverCardInlineName() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_inline_name", nil)
+}
+
+// CatalogHoverCardInlinePurpose returns a localized message.
+func CatalogHoverCardInlinePurpose() string { return In(i18n.Locale()).CatalogHoverCardInlinePurpose() }
+
+// CatalogHoverCardInlinePurpose returns a localized message.
+func (msgs Messages) CatalogHoverCardInlinePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_inline_purpose", nil)
+}
+
+// CatalogHoverCardInlineShort returns a localized message.
+func CatalogHoverCardInlineShort() string { return In(i18n.Locale()).CatalogHoverCardInlineShort() }
+
+// CatalogHoverCardInlineShort returns a localized message.
+func (msgs Messages) CatalogHoverCardInlineShort() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_inline_short", nil)
+}
+
+// CatalogHoverCardPlacementName returns a localized message.
+func CatalogHoverCardPlacementName() string { return In(i18n.Locale()).CatalogHoverCardPlacementName() }
+
+// CatalogHoverCardPlacementName returns a localized message.
+func (msgs Messages) CatalogHoverCardPlacementName() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_placement_name", nil)
+}
+
+// CatalogHoverCardPlacementPurpose returns a localized message.
+func CatalogHoverCardPlacementPurpose() string {
+	return In(i18n.Locale()).CatalogHoverCardPlacementPurpose()
+}
+
+// CatalogHoverCardPlacementPurpose returns a localized message.
+func (msgs Messages) CatalogHoverCardPlacementPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_placement_purpose", nil)
+}
+
+// CatalogHoverCardPlacementShort returns a localized message.
+func CatalogHoverCardPlacementShort() string {
+	return In(i18n.Locale()).CatalogHoverCardPlacementShort()
+}
+
+// CatalogHoverCardPlacementShort returns a localized message.
+func (msgs Messages) CatalogHoverCardPlacementShort() string {
+	return Catalog.Format(msgs.locale, "catalog_hover_card_placement_short", nil)
+}
+
 // CatalogInformationListActionsName returns a localized message.
 func CatalogInformationListActionsName() string {
 	return In(i18n.Locale()).CatalogInformationListActionsName()
@@ -12056,6 +12134,638 @@ func HoldReset() string { return In(i18n.Locale()).HoldReset() }
 // HoldReset returns a localized message.
 func (msgs Messages) HoldReset() string {
 	return Catalog.Format(msgs.locale, "holdReset", nil)
+}
+
+// HoverCardContract returns a localized message.
+func HoverCardContract() string { return In(i18n.Locale()).HoverCardContract() }
+
+// HoverCardContract returns a localized message.
+func (msgs Messages) HoverCardContract() string {
+	return Catalog.Format(msgs.locale, "hoverCardContract", nil)
+}
+
+// HoverCardContractTitle returns a localized message.
+func HoverCardContractTitle() string { return In(i18n.Locale()).HoverCardContractTitle() }
+
+// HoverCardContractTitle returns a localized message.
+func (msgs Messages) HoverCardContractTitle() string {
+	return Catalog.Format(msgs.locale, "hoverCardContractTitle", nil)
+}
+
+// HoverCardDesc0 returns a localized message.
+func HoverCardDesc0() string { return In(i18n.Locale()).HoverCardDesc0() }
+
+// HoverCardDesc0 returns a localized message.
+func (msgs Messages) HoverCardDesc0() string {
+	return Catalog.Format(msgs.locale, "hoverCardDesc0", nil)
+}
+
+// HoverCardDesc1 returns a localized message.
+func HoverCardDesc1() string { return In(i18n.Locale()).HoverCardDesc1() }
+
+// HoverCardDesc1 returns a localized message.
+func (msgs Messages) HoverCardDesc1() string {
+	return Catalog.Format(msgs.locale, "hoverCardDesc1", nil)
+}
+
+// HoverCardDesc2 returns a localized message.
+func HoverCardDesc2() string { return In(i18n.Locale()).HoverCardDesc2() }
+
+// HoverCardDesc2 returns a localized message.
+func (msgs Messages) HoverCardDesc2() string {
+	return Catalog.Format(msgs.locale, "hoverCardDesc2", nil)
+}
+
+// HoverCardDisabled returns a localized message.
+func HoverCardDisabled() string { return In(i18n.Locale()).HoverCardDisabled() }
+
+// HoverCardDisabled returns a localized message.
+func (msgs Messages) HoverCardDisabled() string {
+	return Catalog.Format(msgs.locale, "hoverCardDisabled", nil)
+}
+
+// HoverCardFeedbackIdle returns a localized message.
+func HoverCardFeedbackIdle() string { return In(i18n.Locale()).HoverCardFeedbackIdle() }
+
+// HoverCardFeedbackIdle returns a localized message.
+func (msgs Messages) HoverCardFeedbackIdle() string {
+	return Catalog.Format(msgs.locale, "hoverCardFeedbackIdle", nil)
+}
+
+// HoverCardFeedbackOpened returns a localized message.
+func HoverCardFeedbackOpened(target string, count string) string {
+	return In(i18n.Locale()).HoverCardFeedbackOpened(target, count)
+}
+
+// HoverCardFeedbackOpened returns a localized message.
+func (msgs Messages) HoverCardFeedbackOpened(target string, count string) string {
+	return Catalog.Format(msgs.locale, "hoverCardFeedbackOpened", map[string]any{"target": target, "count": count})
+}
+
+// HoverCardInlineHint returns a localized message.
+func HoverCardInlineHint() string { return In(i18n.Locale()).HoverCardInlineHint() }
+
+// HoverCardInlineHint returns a localized message.
+func (msgs Messages) HoverCardInlineHint() string {
+	return Catalog.Format(msgs.locale, "hoverCardInlineHint", nil)
+}
+
+// HoverCardListFeedback returns a localized message.
+func HoverCardListFeedback(selected string, active string) string {
+	return In(i18n.Locale()).HoverCardListFeedback(selected, active)
+}
+
+// HoverCardListFeedback returns a localized message.
+func (msgs Messages) HoverCardListFeedback(selected string, active string) string {
+	return Catalog.Format(msgs.locale, "hoverCardListFeedback", map[string]any{"selected": selected, "active": active})
+}
+
+// HoverCardListHeading returns a localized message.
+func HoverCardListHeading() string { return In(i18n.Locale()).HoverCardListHeading() }
+
+// HoverCardListHeading returns a localized message.
+func (msgs Messages) HoverCardListHeading() string {
+	return Catalog.Format(msgs.locale, "hoverCardListHeading", nil)
+}
+
+// HoverCardListNone returns a localized message.
+func HoverCardListNone() string { return In(i18n.Locale()).HoverCardListNone() }
+
+// HoverCardListNone returns a localized message.
+func (msgs Messages) HoverCardListNone() string {
+	return Catalog.Format(msgs.locale, "hoverCardListNone", nil)
+}
+
+// HoverCardLogLine0 returns a localized message.
+func HoverCardLogLine0() string { return In(i18n.Locale()).HoverCardLogLine0() }
+
+// HoverCardLogLine0 returns a localized message.
+func (msgs Messages) HoverCardLogLine0() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogLine0", nil)
+}
+
+// HoverCardLogLine1 returns a localized message.
+func HoverCardLogLine1() string { return In(i18n.Locale()).HoverCardLogLine1() }
+
+// HoverCardLogLine1 returns a localized message.
+func (msgs Messages) HoverCardLogLine1() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogLine1", nil)
+}
+
+// HoverCardLogLine2 returns a localized message.
+func HoverCardLogLine2() string { return In(i18n.Locale()).HoverCardLogLine2() }
+
+// HoverCardLogLine2 returns a localized message.
+func (msgs Messages) HoverCardLogLine2() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogLine2", nil)
+}
+
+// HoverCardLogLine3 returns a localized message.
+func HoverCardLogLine3() string { return In(i18n.Locale()).HoverCardLogLine3() }
+
+// HoverCardLogLine3 returns a localized message.
+func (msgs Messages) HoverCardLogLine3() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogLine3", nil)
+}
+
+// HoverCardLogLine4 returns a localized message.
+func HoverCardLogLine4() string { return In(i18n.Locale()).HoverCardLogLine4() }
+
+// HoverCardLogLine4 returns a localized message.
+func (msgs Messages) HoverCardLogLine4() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogLine4", nil)
+}
+
+// HoverCardLogLine5 returns a localized message.
+func HoverCardLogLine5() string { return In(i18n.Locale()).HoverCardLogLine5() }
+
+// HoverCardLogLine5 returns a localized message.
+func (msgs Messages) HoverCardLogLine5() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogLine5", nil)
+}
+
+// HoverCardLogLine6 returns a localized message.
+func HoverCardLogLine6() string { return In(i18n.Locale()).HoverCardLogLine6() }
+
+// HoverCardLogLine6 returns a localized message.
+func (msgs Messages) HoverCardLogLine6() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogLine6", nil)
+}
+
+// HoverCardLogLine7 returns a localized message.
+func HoverCardLogLine7() string { return In(i18n.Locale()).HoverCardLogLine7() }
+
+// HoverCardLogLine7 returns a localized message.
+func (msgs Messages) HoverCardLogLine7() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogLine7", nil)
+}
+
+// HoverCardLogSub returns a localized message.
+func HoverCardLogSub() string { return In(i18n.Locale()).HoverCardLogSub() }
+
+// HoverCardLogSub returns a localized message.
+func (msgs Messages) HoverCardLogSub() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogSub", nil)
+}
+
+// HoverCardLogTitle returns a localized message.
+func HoverCardLogTitle() string { return In(i18n.Locale()).HoverCardLogTitle() }
+
+// HoverCardLogTitle returns a localized message.
+func (msgs Messages) HoverCardLogTitle() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogTitle", nil)
+}
+
+// HoverCardLogTrigger returns a localized message.
+func HoverCardLogTrigger() string { return In(i18n.Locale()).HoverCardLogTrigger() }
+
+// HoverCardLogTrigger returns a localized message.
+func (msgs Messages) HoverCardLogTrigger() string {
+	return Catalog.Format(msgs.locale, "hoverCardLogTrigger", nil)
+}
+
+// HoverCardManifestBody returns a localized message.
+func HoverCardManifestBody() string { return In(i18n.Locale()).HoverCardManifestBody() }
+
+// HoverCardManifestBody returns a localized message.
+func (msgs Messages) HoverCardManifestBody() string {
+	return Catalog.Format(msgs.locale, "hoverCardManifestBody", nil)
+}
+
+// HoverCardManifestFooter returns a localized message.
+func HoverCardManifestFooter() string { return In(i18n.Locale()).HoverCardManifestFooter() }
+
+// HoverCardManifestFooter returns a localized message.
+func (msgs Messages) HoverCardManifestFooter() string {
+	return Catalog.Format(msgs.locale, "hoverCardManifestFooter", nil)
+}
+
+// HoverCardManifestMetric0Label returns a localized message.
+func HoverCardManifestMetric0Label() string { return In(i18n.Locale()).HoverCardManifestMetric0Label() }
+
+// HoverCardManifestMetric0Label returns a localized message.
+func (msgs Messages) HoverCardManifestMetric0Label() string {
+	return Catalog.Format(msgs.locale, "hoverCardManifestMetric0Label", nil)
+}
+
+// HoverCardManifestMetric0Val returns a localized message.
+func HoverCardManifestMetric0Val() string { return In(i18n.Locale()).HoverCardManifestMetric0Val() }
+
+// HoverCardManifestMetric0Val returns a localized message.
+func (msgs Messages) HoverCardManifestMetric0Val() string {
+	return Catalog.Format(msgs.locale, "hoverCardManifestMetric0Val", nil)
+}
+
+// HoverCardManifestMetric1Label returns a localized message.
+func HoverCardManifestMetric1Label() string { return In(i18n.Locale()).HoverCardManifestMetric1Label() }
+
+// HoverCardManifestMetric1Label returns a localized message.
+func (msgs Messages) HoverCardManifestMetric1Label() string {
+	return Catalog.Format(msgs.locale, "hoverCardManifestMetric1Label", nil)
+}
+
+// HoverCardManifestMetric1Val returns a localized message.
+func HoverCardManifestMetric1Val() string { return In(i18n.Locale()).HoverCardManifestMetric1Val() }
+
+// HoverCardManifestMetric1Val returns a localized message.
+func (msgs Messages) HoverCardManifestMetric1Val() string {
+	return Catalog.Format(msgs.locale, "hoverCardManifestMetric1Val", nil)
+}
+
+// HoverCardManifestTitle returns a localized message.
+func HoverCardManifestTitle() string { return In(i18n.Locale()).HoverCardManifestTitle() }
+
+// HoverCardManifestTitle returns a localized message.
+func (msgs Messages) HoverCardManifestTitle() string {
+	return Catalog.Format(msgs.locale, "hoverCardManifestTitle", nil)
+}
+
+// HoverCardManifestTrigger returns a localized message.
+func HoverCardManifestTrigger() string { return In(i18n.Locale()).HoverCardManifestTrigger() }
+
+// HoverCardManifestTrigger returns a localized message.
+func (msgs Messages) HoverCardManifestTrigger() string {
+	return Catalog.Format(msgs.locale, "hoverCardManifestTrigger", nil)
+}
+
+// HoverCardNoteHeading returns a localized message.
+func HoverCardNoteHeading() string { return In(i18n.Locale()).HoverCardNoteHeading() }
+
+// HoverCardNoteHeading returns a localized message.
+func (msgs Messages) HoverCardNoteHeading() string {
+	return Catalog.Format(msgs.locale, "hoverCardNoteHeading", nil)
+}
+
+// HoverCardNoteLead returns a localized message.
+func HoverCardNoteLead() string { return In(i18n.Locale()).HoverCardNoteLead() }
+
+// HoverCardNoteLead returns a localized message.
+func (msgs Messages) HoverCardNoteLead() string {
+	return Catalog.Format(msgs.locale, "hoverCardNoteLead", nil)
+}
+
+// HoverCardPlaceBottom returns a localized message.
+func HoverCardPlaceBottom() string { return In(i18n.Locale()).HoverCardPlaceBottom() }
+
+// HoverCardPlaceBottom returns a localized message.
+func (msgs Messages) HoverCardPlaceBottom() string {
+	return Catalog.Format(msgs.locale, "hoverCardPlaceBottom", nil)
+}
+
+// HoverCardPlaceEnd returns a localized message.
+func HoverCardPlaceEnd() string { return In(i18n.Locale()).HoverCardPlaceEnd() }
+
+// HoverCardPlaceEnd returns a localized message.
+func (msgs Messages) HoverCardPlaceEnd() string {
+	return Catalog.Format(msgs.locale, "hoverCardPlaceEnd", nil)
+}
+
+// HoverCardPlaceLabel returns a localized message.
+func HoverCardPlaceLabel() string { return In(i18n.Locale()).HoverCardPlaceLabel() }
+
+// HoverCardPlaceLabel returns a localized message.
+func (msgs Messages) HoverCardPlaceLabel() string {
+	return Catalog.Format(msgs.locale, "hoverCardPlaceLabel", nil)
+}
+
+// HoverCardPlaceStart returns a localized message.
+func HoverCardPlaceStart() string { return In(i18n.Locale()).HoverCardPlaceStart() }
+
+// HoverCardPlaceStart returns a localized message.
+func (msgs Messages) HoverCardPlaceStart() string {
+	return Catalog.Format(msgs.locale, "hoverCardPlaceStart", nil)
+}
+
+// HoverCardPlaceTop returns a localized message.
+func HoverCardPlaceTop() string { return In(i18n.Locale()).HoverCardPlaceTop() }
+
+// HoverCardPlaceTop returns a localized message.
+func (msgs Messages) HoverCardPlaceTop() string {
+	return Catalog.Format(msgs.locale, "hoverCardPlaceTop", nil)
+}
+
+// HoverCardReduced returns a localized message.
+func HoverCardReduced() string { return In(i18n.Locale()).HoverCardReduced() }
+
+// HoverCardReduced returns a localized message.
+func (msgs Messages) HoverCardReduced() string {
+	return Catalog.Format(msgs.locale, "hoverCardReduced", nil)
+}
+
+// HoverCardRefFileBody returns a localized message.
+func HoverCardRefFileBody() string { return In(i18n.Locale()).HoverCardRefFileBody() }
+
+// HoverCardRefFileBody returns a localized message.
+func (msgs Messages) HoverCardRefFileBody() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefFileBody", nil)
+}
+
+// HoverCardRefFileFooter returns a localized message.
+func HoverCardRefFileFooter() string { return In(i18n.Locale()).HoverCardRefFileFooter() }
+
+// HoverCardRefFileFooter returns a localized message.
+func (msgs Messages) HoverCardRefFileFooter() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefFileFooter", nil)
+}
+
+// HoverCardRefFileMetric0Label returns a localized message.
+func HoverCardRefFileMetric0Label() string { return In(i18n.Locale()).HoverCardRefFileMetric0Label() }
+
+// HoverCardRefFileMetric0Label returns a localized message.
+func (msgs Messages) HoverCardRefFileMetric0Label() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefFileMetric0Label", nil)
+}
+
+// HoverCardRefFileMetric0Val returns a localized message.
+func HoverCardRefFileMetric0Val() string { return In(i18n.Locale()).HoverCardRefFileMetric0Val() }
+
+// HoverCardRefFileMetric0Val returns a localized message.
+func (msgs Messages) HoverCardRefFileMetric0Val() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefFileMetric0Val", nil)
+}
+
+// HoverCardRefFileMetric1Label returns a localized message.
+func HoverCardRefFileMetric1Label() string { return In(i18n.Locale()).HoverCardRefFileMetric1Label() }
+
+// HoverCardRefFileMetric1Label returns a localized message.
+func (msgs Messages) HoverCardRefFileMetric1Label() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefFileMetric1Label", nil)
+}
+
+// HoverCardRefFileMetric1Val returns a localized message.
+func HoverCardRefFileMetric1Val() string { return In(i18n.Locale()).HoverCardRefFileMetric1Val() }
+
+// HoverCardRefFileMetric1Val returns a localized message.
+func (msgs Messages) HoverCardRefFileMetric1Val() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefFileMetric1Val", nil)
+}
+
+// HoverCardRefFileTitle returns a localized message.
+func HoverCardRefFileTitle() string { return In(i18n.Locale()).HoverCardRefFileTitle() }
+
+// HoverCardRefFileTitle returns a localized message.
+func (msgs Messages) HoverCardRefFileTitle() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefFileTitle", nil)
+}
+
+// HoverCardRefSessionBody returns a localized message.
+func HoverCardRefSessionBody() string { return In(i18n.Locale()).HoverCardRefSessionBody() }
+
+// HoverCardRefSessionBody returns a localized message.
+func (msgs Messages) HoverCardRefSessionBody() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSessionBody", nil)
+}
+
+// HoverCardRefSessionFooter returns a localized message.
+func HoverCardRefSessionFooter() string { return In(i18n.Locale()).HoverCardRefSessionFooter() }
+
+// HoverCardRefSessionFooter returns a localized message.
+func (msgs Messages) HoverCardRefSessionFooter() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSessionFooter", nil)
+}
+
+// HoverCardRefSessionMetric0Label returns a localized message.
+func HoverCardRefSessionMetric0Label() string {
+	return In(i18n.Locale()).HoverCardRefSessionMetric0Label()
+}
+
+// HoverCardRefSessionMetric0Label returns a localized message.
+func (msgs Messages) HoverCardRefSessionMetric0Label() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSessionMetric0Label", nil)
+}
+
+// HoverCardRefSessionMetric0Val returns a localized message.
+func HoverCardRefSessionMetric0Val() string { return In(i18n.Locale()).HoverCardRefSessionMetric0Val() }
+
+// HoverCardRefSessionMetric0Val returns a localized message.
+func (msgs Messages) HoverCardRefSessionMetric0Val() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSessionMetric0Val", nil)
+}
+
+// HoverCardRefSessionMetric1Label returns a localized message.
+func HoverCardRefSessionMetric1Label() string {
+	return In(i18n.Locale()).HoverCardRefSessionMetric1Label()
+}
+
+// HoverCardRefSessionMetric1Label returns a localized message.
+func (msgs Messages) HoverCardRefSessionMetric1Label() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSessionMetric1Label", nil)
+}
+
+// HoverCardRefSessionMetric1Val returns a localized message.
+func HoverCardRefSessionMetric1Val() string { return In(i18n.Locale()).HoverCardRefSessionMetric1Val() }
+
+// HoverCardRefSessionMetric1Val returns a localized message.
+func (msgs Messages) HoverCardRefSessionMetric1Val() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSessionMetric1Val", nil)
+}
+
+// HoverCardRefSessionTag returns a localized message.
+func HoverCardRefSessionTag() string { return In(i18n.Locale()).HoverCardRefSessionTag() }
+
+// HoverCardRefSessionTag returns a localized message.
+func (msgs Messages) HoverCardRefSessionTag() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSessionTag", nil)
+}
+
+// HoverCardRefSessionTitle returns a localized message.
+func HoverCardRefSessionTitle() string { return In(i18n.Locale()).HoverCardRefSessionTitle() }
+
+// HoverCardRefSessionTitle returns a localized message.
+func (msgs Messages) HoverCardRefSessionTitle() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSessionTitle", nil)
+}
+
+// HoverCardRefSpecBody returns a localized message.
+func HoverCardRefSpecBody() string { return In(i18n.Locale()).HoverCardRefSpecBody() }
+
+// HoverCardRefSpecBody returns a localized message.
+func (msgs Messages) HoverCardRefSpecBody() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSpecBody", nil)
+}
+
+// HoverCardRefSpecFooter returns a localized message.
+func HoverCardRefSpecFooter() string { return In(i18n.Locale()).HoverCardRefSpecFooter() }
+
+// HoverCardRefSpecFooter returns a localized message.
+func (msgs Messages) HoverCardRefSpecFooter() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSpecFooter", nil)
+}
+
+// HoverCardRefSpecMetric0Label returns a localized message.
+func HoverCardRefSpecMetric0Label() string { return In(i18n.Locale()).HoverCardRefSpecMetric0Label() }
+
+// HoverCardRefSpecMetric0Label returns a localized message.
+func (msgs Messages) HoverCardRefSpecMetric0Label() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSpecMetric0Label", nil)
+}
+
+// HoverCardRefSpecMetric0Val returns a localized message.
+func HoverCardRefSpecMetric0Val() string { return In(i18n.Locale()).HoverCardRefSpecMetric0Val() }
+
+// HoverCardRefSpecMetric0Val returns a localized message.
+func (msgs Messages) HoverCardRefSpecMetric0Val() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSpecMetric0Val", nil)
+}
+
+// HoverCardRefSpecMetric1Label returns a localized message.
+func HoverCardRefSpecMetric1Label() string { return In(i18n.Locale()).HoverCardRefSpecMetric1Label() }
+
+// HoverCardRefSpecMetric1Label returns a localized message.
+func (msgs Messages) HoverCardRefSpecMetric1Label() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSpecMetric1Label", nil)
+}
+
+// HoverCardRefSpecMetric1Val returns a localized message.
+func HoverCardRefSpecMetric1Val() string { return In(i18n.Locale()).HoverCardRefSpecMetric1Val() }
+
+// HoverCardRefSpecMetric1Val returns a localized message.
+func (msgs Messages) HoverCardRefSpecMetric1Val() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSpecMetric1Val", nil)
+}
+
+// HoverCardRefSpecTitle returns a localized message.
+func HoverCardRefSpecTitle() string { return In(i18n.Locale()).HoverCardRefSpecTitle() }
+
+// HoverCardRefSpecTitle returns a localized message.
+func (msgs Messages) HoverCardRefSpecTitle() string {
+	return Catalog.Format(msgs.locale, "hoverCardRefSpecTitle", nil)
+}
+
+// HoverCardRow0Body returns a localized message.
+func HoverCardRow0Body() string { return In(i18n.Locale()).HoverCardRow0Body() }
+
+// HoverCardRow0Body returns a localized message.
+func (msgs Messages) HoverCardRow0Body() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow0Body", nil)
+}
+
+// HoverCardRow0Meta returns a localized message.
+func HoverCardRow0Meta() string { return In(i18n.Locale()).HoverCardRow0Meta() }
+
+// HoverCardRow0Meta returns a localized message.
+func (msgs Messages) HoverCardRow0Meta() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow0Meta", nil)
+}
+
+// HoverCardRow0Sub returns a localized message.
+func HoverCardRow0Sub() string { return In(i18n.Locale()).HoverCardRow0Sub() }
+
+// HoverCardRow0Sub returns a localized message.
+func (msgs Messages) HoverCardRow0Sub() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow0Sub", nil)
+}
+
+// HoverCardRow0Title returns a localized message.
+func HoverCardRow0Title() string { return In(i18n.Locale()).HoverCardRow0Title() }
+
+// HoverCardRow0Title returns a localized message.
+func (msgs Messages) HoverCardRow0Title() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow0Title", nil)
+}
+
+// HoverCardRow1Body returns a localized message.
+func HoverCardRow1Body() string { return In(i18n.Locale()).HoverCardRow1Body() }
+
+// HoverCardRow1Body returns a localized message.
+func (msgs Messages) HoverCardRow1Body() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow1Body", nil)
+}
+
+// HoverCardRow1Meta returns a localized message.
+func HoverCardRow1Meta() string { return In(i18n.Locale()).HoverCardRow1Meta() }
+
+// HoverCardRow1Meta returns a localized message.
+func (msgs Messages) HoverCardRow1Meta() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow1Meta", nil)
+}
+
+// HoverCardRow1Sub returns a localized message.
+func HoverCardRow1Sub() string { return In(i18n.Locale()).HoverCardRow1Sub() }
+
+// HoverCardRow1Sub returns a localized message.
+func (msgs Messages) HoverCardRow1Sub() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow1Sub", nil)
+}
+
+// HoverCardRow1Title returns a localized message.
+func HoverCardRow1Title() string { return In(i18n.Locale()).HoverCardRow1Title() }
+
+// HoverCardRow1Title returns a localized message.
+func (msgs Messages) HoverCardRow1Title() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow1Title", nil)
+}
+
+// HoverCardRow2Body returns a localized message.
+func HoverCardRow2Body() string { return In(i18n.Locale()).HoverCardRow2Body() }
+
+// HoverCardRow2Body returns a localized message.
+func (msgs Messages) HoverCardRow2Body() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow2Body", nil)
+}
+
+// HoverCardRow2Meta returns a localized message.
+func HoverCardRow2Meta() string { return In(i18n.Locale()).HoverCardRow2Meta() }
+
+// HoverCardRow2Meta returns a localized message.
+func (msgs Messages) HoverCardRow2Meta() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow2Meta", nil)
+}
+
+// HoverCardRow2Sub returns a localized message.
+func HoverCardRow2Sub() string { return In(i18n.Locale()).HoverCardRow2Sub() }
+
+// HoverCardRow2Sub returns a localized message.
+func (msgs Messages) HoverCardRow2Sub() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow2Sub", nil)
+}
+
+// HoverCardRow2Title returns a localized message.
+func HoverCardRow2Title() string { return In(i18n.Locale()).HoverCardRow2Title() }
+
+// HoverCardRow2Title returns a localized message.
+func (msgs Messages) HoverCardRow2Title() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow2Title", nil)
+}
+
+// HoverCardRow3Body returns a localized message.
+func HoverCardRow3Body() string { return In(i18n.Locale()).HoverCardRow3Body() }
+
+// HoverCardRow3Body returns a localized message.
+func (msgs Messages) HoverCardRow3Body() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow3Body", nil)
+}
+
+// HoverCardRow3Meta returns a localized message.
+func HoverCardRow3Meta() string { return In(i18n.Locale()).HoverCardRow3Meta() }
+
+// HoverCardRow3Meta returns a localized message.
+func (msgs Messages) HoverCardRow3Meta() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow3Meta", nil)
+}
+
+// HoverCardRow3Sub returns a localized message.
+func HoverCardRow3Sub() string { return In(i18n.Locale()).HoverCardRow3Sub() }
+
+// HoverCardRow3Sub returns a localized message.
+func (msgs Messages) HoverCardRow3Sub() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow3Sub", nil)
+}
+
+// HoverCardRow3Title returns a localized message.
+func HoverCardRow3Title() string { return In(i18n.Locale()).HoverCardRow3Title() }
+
+// HoverCardRow3Title returns a localized message.
+func (msgs Messages) HoverCardRow3Title() string {
+	return Catalog.Format(msgs.locale, "hoverCardRow3Title", nil)
+}
+
+// HoverCardUsage returns a localized message.
+func HoverCardUsage() string { return In(i18n.Locale()).HoverCardUsage() }
+
+// HoverCardUsage returns a localized message.
+func (msgs Messages) HoverCardUsage() string {
+	return Catalog.Format(msgs.locale, "hoverCardUsage", nil)
 }
 
 // IndicatorChangesDescription returns a localized message.

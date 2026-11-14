@@ -395,4 +395,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Select-09", "Minimal Select", metadataCatalogEntry(2)),
 	catalogIdentity("Select-10", "Minimal Searchable Select", metadataCatalogEntry(3)),
 	catalogIdentity("Descriptions-09", "Compact Bordered Descriptions", compactDescriptionsCatalogEntry()),
+	catalogIdentity("HoverCard-01", "Inline Reference Hover Card", hoverCardCatalogEntry(0)),
+	catalogIdentity("HoverCard-02", "Scoped List Hover Card", hoverCardCatalogEntry(1)),
+	catalogIdentity("HoverCard-03", "Placement and Scroll Hover Card", hoverCardCatalogEntry(2)),
 }
