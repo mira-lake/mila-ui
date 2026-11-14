@@ -5372,7 +5372,7 @@
   "flatSectionDocuments": "参考文档",
   "flatSectionLongTitle": "面向国际编辑与无障碍审阅团队的参考文档及长期维护说明",
   "flatSectionRefresh": "刷新文档",
-  "flatSectionRevision": "本地修订 %d",
+  "flatSectionRevision": "刷新次数 · %d",
   "flatSectionChecklist": "编辑检查清单",
   "flatSectionGuidelines": "配图使用指引",
   "flatSectionReleaseNotes": "版本更新说明",

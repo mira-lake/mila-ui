@@ -2,13 +2,86 @@ package card_test
 
 import (
 	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestFlatSectionFocusRingAndInlineSummary(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, rtl := range []bool{false, true} {
+			t.Run(fmt.Sprintf("dark=%t/rtl=%t", dark, rtl), func(t *testing.T) {
+				open := false
+				direction := ui.LeftToRight
+				if rtl {
+					direction = ui.RightToLeft
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(dark))
+					ui.Column(c).FillWidth().Padding(16).Direction(direction).Children(func() {
+						card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+							Flat: true, Title: "Plan", Summary: func() { ui.Text(c, "3") },
+							Actions: func() {
+								button.IconButton(c, "Refresh", icons.RefreshCw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small})
+							},
+						}, func() { ui.Text(c, "Details") })
+					})
+				}, 320, 180)
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Plan") {
+					t.Fatal("keyboard did not focus the disclosure")
+				}
+				trigger, _ := tt.Find("Plan")
+				count, _ := tt.Find("3")
+				if !rtl && count.X > trigger.X+trigger.W/2 || rtl && count.X+count.W < trigger.X+trigger.W/2 {
+					t.Fatalf("short title summary moved to the trailing controls: trigger=%+v count=%+v", trigger, count)
+				}
+				picture := tt.Image()
+				focus := theme.Theme(dark).Focus
+				for side, point := range map[string][2]int{
+					"left":   {int(trigger.X - 3), int(trigger.Y + trigger.H/2)},
+					"right":  {int(trigger.X + trigger.W + 3), int(trigger.Y + trigger.H/2)},
+					"top":    {int(trigger.X + trigger.W/2), int(trigger.Y - 3)},
+					"bottom": {int(trigger.X + trigger.W/2), int(trigger.Y + trigger.H + 3)},
+				} {
+					pixel := picture.RGBAAt(point[0], point[1])
+					if abs(int(pixel.R)-int(focus.R)) > 8 || abs(int(pixel.G)-int(focus.G)) > 8 || abs(int(pixel.B)-int(focus.B)) > 8 {
+						t.Fatalf("%s focus ring clipped or missing at %v: got=%v want=%v trigger=%+v", side, point, pixel, focus, trigger)
+					}
+				}
+				if dir := os.Getenv("MILA_CARD_EVIDENCE"); dir != "" {
+					file, err := os.Create(filepath.Join(dir, fmt.Sprintf("flat-focus-dark%t-rtl%t.png", dark, rtl)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					err = png.Encode(file, picture)
+					closeErr := file.Close()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if closeErr != nil {
+						t.Fatal(closeErr)
+					}
+				}
+			})
+		}
+	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
 
 func TestFlatSectionsRetainIndependentScrollAndOriginalIdentity(t *testing.T) {
 	type section struct {

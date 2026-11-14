@@ -1,7 +1,11 @@
 package gallery
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +59,7 @@ func TestFlatSectionsGalleryLayoutsAndEvidence(t *testing.T) {
 						t.Fatal("folding documents changed another section")
 					}
 					mustClick(t, tt, title)
+					tt.Move(0, 0)
 					tt.Advance(time.Second)
 					if direction == ui.LeftToRight {
 						saveExpandableCardEvidence(t, tt, fmt.Sprintf("flat-stack-%s-%d-dark%t", locale, width, dark))
@@ -65,6 +70,65 @@ func TestFlatSectionsGalleryLayoutsAndEvidence(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestFlatSectionsCopiedUsage(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	replacements := map[string]string{}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		for _, long := range []bool{false, true} {
+			for index := 5; index <= 6; index++ {
+				d := expandableCardDemo{Long: long}
+				number := len(replacements)
+				source := fmt.Sprintf(`package card_test
+import (
+ "testing"
+ "time"
+ "github.com/egoist/mygo/ui"
+ "github.com/mira-lake/mila-ui/ui/button"
+ "github.com/mira-lake/mila-ui/ui/card"
+ "github.com/mira-lake/mila-ui/ui/icons"
+ "github.com/mira-lake/mila-ui/ui/theme"
+)
+func TestFlatCopiedUsage%d(t *testing.T) {
+ model := struct { Open, More, EmptyOpen bool; Version int }{Open: true, More: true, Version: 1}
+ tt := ui.NewTester(func(c *ui.Context) {
+ %s
+ }, 390, 600)
+ tt.SetLocale(%q)
+ if err := tt.Click(%q); err != nil { t.Fatal(err) }
+ if model.Version != 2 || !model.Open { t.Fatal("copied action changed expansion or missed its callback") }
+ if err := tt.Click(%q); err != nil { t.Fatal(err) }
+ tt.Advance(time.Second)
+ if model.Open { t.Fatal("copied disclosure did not fold") }
+}
+`, number, expandableCardSource(index, &d, locale), locale, flatCardCopy(locale, "Refresh"), flatCardTitle(locale, long))
+				name := fmt.Sprintf("flat_copy_%02d_test.go", number)
+				path := filepath.Join(dir, name)
+				if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+					t.Fatal(err)
+				}
+				replacements[filepath.Join(root, "tests/card", name)] = path
+			}
+		}
+	}
+	data, err := json.Marshal(map[string]any{"Replace": replacements})
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlay := filepath.Join(dir, "overlay.json")
+	if err := os.WriteFile(overlay, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("go", "test", "-overlay="+overlay, "-count=1", "./tests/card", "-run", "^TestFlatCopiedUsage")
+	cmd.Dir = root
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("copied flat-section consumers: %v\n%s", err, output)
 	}
 }
 
