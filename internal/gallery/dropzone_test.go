@@ -106,6 +106,20 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 	if d == nil || d.State == nil || d.State.Len() != 3 {
 		t.Fatalf("expected 3 seeded items in FileDropzone-01, got %v", d)
 	}
+	// M5: Seeded in default zh-Hans then switched to en -> failed item error must translate to English without wiping items.
+	if gotErr := d.State.Items()[2].Error; gotErr != "Connection lost" {
+		t.Fatalf("expected failed demo error to localize to 'Connection lost', got %q", gotErr)
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	if gotErr := d.State.Items()[2].Error; gotErr != "连接中断" {
+		t.Fatalf("expected failed demo error to localize back to '连接中断', got %q", gotErr)
+	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if gotErr := d.State.Items()[2].Error; gotErr != "Connection lost" {
+		t.Fatalf("expected failed demo error to return to 'Connection lost', got %q", gotErr)
+	}
 
 	// Retry failed raw-footage.mp4 and verify simulated host completes without network access.
 	mustClick(t, tt, "Retry raw-footage.mp4")
@@ -119,6 +133,13 @@ func TestDropzoneSimulatedUploadRetryReplaceClearAndPicker(t *testing.T) {
 	}
 	if !slices.Contains(d.HostStored, "raw-footage.mp4") {
 		t.Fatalf("expected HostStored to record uploaded raw-footage.mp4, got %v", d.HostStored)
+	}
+
+	// L3: Removing one item from selection keeps HostStored intact and preserves the specific removal receipt.
+	mustClick(t, tt, "Remove launch-deck.pdf")
+	tt.Frame()
+	if !strings.Contains(d.LastSummary, "host-stored files were not deleted") {
+		t.Fatalf("expected removal receipt to remain visible after OnChange, got %q", d.LastSummary)
 	}
 
 	// Clear current selection: current list becomes 0, while HostStored records stay untouched.
@@ -163,7 +184,7 @@ func TestDropzoneFoldingAndCompanionInputPasteIsolation(t *testing.T) {
 
 	for _, language := range []string{"zh-Hans", "en"} {
 		for _, dark := range []bool{false, true} {
-			for _, width := range []int{340, 760} {
+			for _, width := range []int{280, 340, 760} {
 				t.Run(fmt.Sprintf("%s/dark-%t/%d", language, dark, width), func(t *testing.T) {
 					s := New()
 					defer s.Close()

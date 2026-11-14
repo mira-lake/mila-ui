@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+var sampleWebP2x2 = []byte{
+	0x52, 0x49, 0x46, 0x46, 0x1e, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+	0x56, 0x50, 0x38, 0x4c, 0x11, 0x00, 0x00, 0x00, 0x2f, 0x01, 0x40, 0x00,
+	0x00, 0x07, 0xd0, 0xca, 0x22, 0xf5, 0xbd, 0xff, 0x81, 0x88, 0xe8, 0x7f,
+	0x00, 0x00,
+}
 
 func encodeSamplePNG(t *testing.T, w, h int, c color.RGBA) []byte {
 	t.Helper()
@@ -131,6 +139,8 @@ func TestDropFilesThumbnailsAndLifecycleRelease(t *testing.T) {
 	if !tt.DropFiles(box.X+box.W/2, box.Y+box.H/2, imgPath, pdfPath) {
 		t.Fatal("DropFiles was not accepted by dropzone")
 	}
+	st.FlushAsync()
+	tt.Frame()
 
 	items := st.Items()
 	if len(items) != 2 {
@@ -161,6 +171,7 @@ func TestSameNameDistinctIdentityAndStaleUploadRejection(t *testing.T) {
 	pathB := writeTempFile(t, dir, "sub-b/report.pdf", []byte("alpha-report-v1"))
 
 	attempts := make(map[string]dropzone.UploadAttempt)
+	var eventLog []string
 	canceled := make(map[string]int)
 
 	st := dropzone.NewState()
@@ -173,6 +184,12 @@ func TestSameNameDistinctIdentityAndStaleUploadRejection(t *testing.T) {
 			return func() {
 				canceled[item.ID]++
 			}
+		},
+		OnChange: func(items []dropzone.Item) {
+			eventLog = append(eventLog, "change")
+		},
+		OnRemove: func(item dropzone.Item) {
+			eventLog = append(eventLog, "remove:"+item.ID)
 		},
 	})
 
@@ -190,9 +207,14 @@ func TestSameNameDistinctIdentityAndStaleUploadRejection(t *testing.T) {
 		t.Fatal("expected active progress update on first report.pdf")
 	}
 
+	eventLog = nil
 	// Remove only the second report.pdf; first report.pdf stays uploading at 45%.
 	if !st.Remove(added[1].ID) {
 		t.Fatal("expected second report.pdf removal")
+	}
+	// OnChange runs before OnRemove so removal receipts are not overwritten by count summaries.
+	if !slices.Equal(eventLog, []string{"change", "remove:" + added[1].ID}) {
+		t.Fatalf("expected OnChange before OnRemove, got %v", eventLog)
 	}
 	if canceled[added[1].ID] != 1 {
 		t.Fatalf("expected cancel callback for removed item, got %d", canceled[added[1].ID])
@@ -221,6 +243,62 @@ func TestSameNameDistinctIdentityAndStaleUploadRejection(t *testing.T) {
 	if st.Len() != 0 {
 		t.Fatalf("Clear must empty selection directly, got %d", st.Len())
 	}
+}
+
+func TestExplicitIDCollisionAvoidanceWebPPixelCapAndDataOwnership(t *testing.T) {
+	// H1: Restoring explicit "dz-1" / mixed empty+explicit IDs must never collide with later auto-allocated IDs.
+	st := dropzone.NewStateWithItems([]dropzone.Item{
+		{ID: "", Name: "unnamed-first.pdf", Size: 512, Status: dropzone.StatusUploaded},
+		{ID: "dz-1", Name: "restored-one.pdf", Size: 1024, Status: dropzone.StatusUploaded},
+		{ID: "dz-3", Name: "restored-three.pdf", Size: 2048, Status: dropzone.StatusUploaded},
+	})
+	defer st.Close()
+	st.Configure(dropzone.Rules{Locale: "en", MaxFiles: 8})
+
+	// M1 + M4: Pass WebP bytes in Candidate.Data, then mutate the caller's slice immediately after AddCandidates.
+	callerWebP := bytes.Clone(sampleWebP2x2)
+	added := st.AddCandidates([]dropzone.Candidate{
+		{Name: "hero-banner.webp", Size: int64(len(callerWebP)), Data: callerWebP},
+	})
+	if len(added) != 1 {
+		t.Fatalf("expected 1 added WebP candidate, got %d", len(added))
+	}
+	// Mutate caller's backing slice in place to verify DecodeBitmap kept an isolated clone.
+	for i := range callerWebP {
+		callerWebP[i] = 0xff
+	}
+	if added[0].Thumbnail == nil || st.OwnedThumbnailCount() != 1 {
+		t.Fatalf("expected owned WebP thumbnail, got thumb=%v count=%d", added[0].Thumbnail, st.OwnedThumbnailCount())
+	}
+	// Force re-decode after ReleasePixels to ensure cloned backing bytes remain valid.
+	added[0].Thumbnail.ReleasePixels()
+
+	seen := make(map[string]bool)
+	for _, it := range st.Items() {
+		if it.ID == "" || seen[it.ID] {
+			t.Fatalf("duplicate or empty item ID detected: %q in %+v", it.ID, st.Items())
+		}
+		seen[it.ID] = true
+	}
+
+	// H2: Oversized pixel dimensions (> 4096 px wide, despite tiny encoded byte size) must skip DecodeBitmap.
+	wideBannerPNG := encodeSamplePNG(t, 4200, 4, color.RGBA{R: 120, G: 80, B: 200, A: 255})
+	wideAdded := st.AddCandidates([]dropzone.Candidate{
+		{Name: "ultra-wide.png", Size: int64(len(wideBannerPNG)), Data: wideBannerPNG},
+	})
+	if len(wideAdded) != 1 {
+		t.Fatalf("expected oversized-dimension image to still enter selection as file row, got %d", len(wideAdded))
+	}
+	if wideAdded[0].Thumbnail != nil || st.OwnedThumbnailCount() != 1 {
+		t.Fatalf("image exceeding 4096px dimension cap must fall back to file icon without allocating bitmap: thumb=%v count=%d", wideAdded[0].Thumbnail, st.OwnedThumbnailCount())
+	}
+
+	// Render frame to ensure re-decoding the WebP bitmap after caller slice mutation succeeds cleanly.
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		dropzone.View(c, st, dropzone.Options{MaxFiles: 8, ReduceMotion: true})
+	}, 480, 360)
+	_ = tt.Image()
 }
 
 func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T) {
@@ -262,6 +340,8 @@ func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T
 	}
 	tt.SetClipboardData(fileClip)
 	tt.Key(ui.Cmd, ui.KeyV)
+	st.FlushAsync()
+	tt.Frame()
 	if st.Len() != 0 {
 		t.Fatalf("dropzone hijacked paste while TextInput had focus: %+v", st.Items())
 	}
@@ -273,13 +353,15 @@ func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T
 		t.Fatalf("TextInput did not receive pasted text: got %q", textDraft)
 	}
 
-	// 2. Move focus to dropzone trigger and paste file clipboard -> file is added!
+	// 2. Move focus to dropzone trigger and paste file clipboard -> file is added off-thread!
 	tt.SetClipboardData(fileClip)
 	if err := tt.Click("Drop or paste assets"); err != nil {
 		t.Fatal(err)
 	}
 	st.ClearError()
 	tt.Key(ui.Cmd, ui.KeyV)
+	st.FlushAsync()
+	tt.Frame()
 	if st.Len() != 1 || st.Items()[0].Name != "notes.md" {
 		t.Fatalf("expected pasted file notes.md in dropzone, got %+v", st.Items())
 	}
@@ -288,7 +370,11 @@ func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T
 	pngClip := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, shotPNG)))
 	tt.SetClipboardData(pngClip)
 	tt.Key(ui.Cmd, ui.KeyV)
+	st.FlushAsync()
+	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyV)
+	st.FlushAsync()
+	tt.Frame()
 	if st.Len() != 3 {
 		t.Fatalf("expected 3 items after two PNG screenshot pastes, got %d", st.Len())
 	}
@@ -297,7 +383,7 @@ func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T
 	}
 }
 
-func TestCompactFoldingPlacementValidationAndKeyboardFocus(t *testing.T) {
+func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) {
 	dir := t.TempDir()
 	validPDF := writeTempFile(t, dir, "receipt-01.pdf", bytes.Repeat([]byte("a"), 2048))
 	secondPDF := writeTempFile(t, dir, "receipt-02.pdf", bytes.Repeat([]byte("b"), 3072))
@@ -338,10 +424,16 @@ func TestCompactFoldingPlacementValidationAndKeyboardFocus(t *testing.T) {
 		})
 	}, 640, 560)
 	tt.SetLocale("en")
+	tt.Frame()
+	_ = tt.Announcements()
 
-	// Expanded prompt shows note before reaching CompactAt=2.
-	if !tt.HasText("Accepted: image/*,.pdf") {
-		t.Fatal("expanded prompt should show accepted note")
+	// M2: Expanded prompt attaches BOTH description and note to trigger's accessible Description.
+	accExpanded, ok := tt.AccessByRole(ui.RoleButton, "Add receipts")
+	if !ok {
+		t.Fatal("Add receipts button missing from accessibility tree")
+	}
+	if !strings.Contains(accExpanded.Description, "Drop, paste, or choose files") || !strings.Contains(accExpanded.Description, "Accepted: image/*,.pdf") {
+		t.Fatalf("expected expanded button Description to contain both guidance and note, got %q", accExpanded.Description)
 	}
 
 	// Activate native picker button via click.
@@ -354,8 +446,31 @@ func TestCompactFoldingPlacementValidationAndKeyboardFocus(t *testing.T) {
 	if st.Len() != 1 {
 		t.Fatalf("expected 1 picked file, got %d", st.Len())
 	}
-	attempts[st.Items()[0].ID].Complete()
+
+	// H3: Adding a file emits exactly one polite announcement, and ordinary frames do not repeat it.
+	anns := tt.Announcements()
+	if len(anns) != 1 || !strings.Contains(anns[0], "1 file added") {
+		t.Fatalf("expected single polite announcement for file add, got %q", anns)
+	}
 	tt.Frame()
+	if dup := tt.Announcements(); len(dup) != 0 {
+		t.Fatalf("ordinary rebuild must not re-announce: %q", dup)
+	}
+
+	// M3: Active progress bar exposes numeric Min=0, Max=100, Now=62.
+	firstID := st.Items()[0].ID
+	attempts[firstID].SetProgress(62)
+	tt.Frame()
+	progInfo, ok := tt.AccessByRole(ui.RoleProgress, "Uploading receipt-01.pdf")
+	if !ok || progInfo.Min != 0 || progInfo.Max != 100 || progInfo.Now != 62 {
+		t.Fatalf("expected progress bar Range(0, 100, 62), got ok=%t %+v", ok, progInfo)
+	}
+
+	attempts[firstID].Complete()
+	tt.Frame()
+	if upAnns := tt.Announcements(); len(upAnns) != 1 || !strings.Contains(upAnns[0], "receipt-01.pdf uploaded") {
+		t.Fatalf("expected upload completion announcement once, got %q", upAnns)
+	}
 
 	// Reject disallowed file type (.zip) with RoleAlert banner.
 	st.AddPaths([]string{badZip})
@@ -367,11 +482,17 @@ func TestCompactFoldingPlacementValidationAndKeyboardFocus(t *testing.T) {
 	// Add second valid PDF and oversized PDF -> reaches CompactAt=2 (folds prompt) and marks oversized non-retryable failed.
 	st.AddPaths([]string{secondPDF, hugePDF})
 	tt.Frame()
+	_ = tt.Announcements()
 	if st.Len() != 3 {
 		t.Fatalf("expected 3 items, got %d", st.Len())
 	}
 	if tt.HasText("Accepted: image/*,.pdf") {
 		t.Fatal("folded prompt at CompactAt=2 should collapse the bottom note")
+	}
+	// M2 when compact: Description retains guidance without collapsed note.
+	accCompact, ok := tt.AccessByRole(ui.RoleButton, "Add receipts")
+	if !ok || !strings.Contains(accCompact.Description, "Drop, paste, or choose files") || strings.Contains(accCompact.Description, "Accepted:") {
+		t.Fatalf("unexpected compact button Description: %q", accCompact.Description)
 	}
 	if !tt.HasText("File is larger than 4 KB") {
 		t.Fatal("oversized file should display size failure reason")
@@ -380,12 +501,18 @@ func TestCompactFoldingPlacementValidationAndKeyboardFocus(t *testing.T) {
 		t.Fatal("oversized file must not show a Retry button")
 	}
 
-	// Fail secondPDF upload so it becomes retryable, then verify Retry -> moves focus to Remove.
+	// Fail secondPDF upload so it becomes retryable, verify polite failure announcement, then verify Retry -> moves focus to Remove.
 	secondID := st.Items()[1].ID
 	attempts[secondID].Fail("Connection lost", true)
 	tt.Frame()
-	if !tt.HasText("Failed: Connection lost") {
-		t.Fatal("expected Failed: Connection lost status")
+	if failAnns := tt.Announcements(); len(failAnns) != 1 || !strings.Contains(failAnns[0], "Connection lost") {
+		t.Fatalf("expected failure announcement once, got %q", failAnns)
+	}
+	if !tt.HasText("Connection lost") {
+		t.Fatal("expected concise visible Connection lost reason")
+	}
+	if _, hasFailedAcc := tt.Access("Failed: Connection lost"); !hasFailedAcc {
+		t.Fatal("expected accessible Failed: Connection lost label")
 	}
 	if err := tt.Click("Retry receipt-02.pdf"); err != nil {
 		t.Fatal(err)
@@ -428,6 +555,8 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 	})
 	defer st.Close()
 
+	sizeCaption := dropzone.FormatFileSize(14_800_000)
+	var ltrSizeBox, rtlSizeBox ui.Rect
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		for _, width := range []int{640, 380, 280} {
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -443,6 +572,7 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 			}, width, 420)
 			tt.SetLocale("en")
 			tt.SetDirection(dir)
+			tt.Frame()
 			if tt.FramePending() {
 				t.Fatalf("seeded dropzone must not request idle frames (width=%d dir=%v)", width, dir)
 			}
@@ -453,7 +583,28 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 			if width <= 440 && retryBox.W > 34 {
 				t.Fatalf("expected compact icon-only retry button <= 34 DIP at width=%d, got %.1f", width, retryBox.W)
 			}
+			if width == 280 {
+				sb, ok := tt.Find(sizeCaption)
+				if !ok {
+					t.Fatalf("row size caption %q not found at width=280", sizeCaption)
+				}
+				if dir == ui.LeftToRight {
+					ltrSizeBox = sb
+				} else {
+					rtlSizeBox = sb
+				}
+			}
 		}
+	}
+
+	// L1: Verify logical PaddingStart(14) at width=280 (hideLeading=true):
+	// Outer padding(8) + border(1) + PaddingStart(14) = 23 DIP inset on left in LTR, and 280 - 23 = 257 right edge in RTL.
+	if ltrSizeBox.X < 21 || ltrSizeBox.X > 25 {
+		t.Fatalf("expected LTR metadata start X near 23 DIPs (8+1+14), got %.1f", ltrSizeBox.X)
+	}
+	rtlRightEdge := rtlSizeBox.X + rtlSizeBox.W
+	if rtlRightEdge < 255 || rtlRightEdge > 259 {
+		t.Fatalf("expected RTL metadata end X+W near 257 DIPs (280 - 23), got %.1f (box=%+v)", rtlRightEdge, rtlSizeBox)
 	}
 
 	// Clicking prompt when OnPickFiles is nil surfaces platform boundary message and settles shake cleanly.

@@ -26,7 +26,8 @@ type PickerRequest struct {
 }
 
 // PickerFunc opens a platform file picker for req.
-// Selected local file paths should be delivered back to State.AddPaths on the UI thread.
+// Selected local file paths should be prepared via PreparePaths off the UI thread
+// (or delivered via State.AddPaths on the UI thread).
 type PickerFunc func(req PickerRequest)
 
 // Options configures the visual presentation, constraints, and host hooks of a FileDropzone.
@@ -49,7 +50,7 @@ type Options struct {
 	MaxSize int64
 	// ListPlacement places selected rows below or inside the drop target border.
 	ListPlacement ListPlacement
-	// CompactAt folds the prompt into a slim bar once at least CompactAt files are present (when > 0).
+	// CompactAt folds the prompt into a slim horizontal strip once at least CompactAt files are present (when > 0).
 	CompactAt int
 	// Accent overrides the active drag/progress emphasis color; zero uses theme.EmphasisColor.
 	Accent ui.Color
@@ -65,7 +66,8 @@ type Options struct {
 	// OnUpload starts host-owned upload execution for newly added or retried files.
 	// When nil, added files remain plain local selections (StatusNone).
 	OnUpload UploadHandler
-	// OnChange runs whenever the selection list or upload state changes.
+	// OnChange runs when the selection list changes or an upload attempt starts, completes, or fails.
+	// Intermediate SetProgress ticks do not re-clone the items slice.
 	OnChange func([]Item)
 	// OnRemove runs when an item is explicitly removed from the current selection.
 	OnRemove func(Item)
@@ -81,16 +83,23 @@ type rowHandles struct {
 }
 
 type viewLocal struct {
-	root        ui.Handle
-	zone        ui.Handle
-	trigger     ui.Handle
-	list        ui.Handle
-	rows        map[string]*rowHandles
-	hovered     bool
-	focusInside bool
-	pointerNorm [2]float32
-	pointerInit bool
+	root            ui.Handle
+	zone            ui.Handle
+	trigger         ui.Handle
+	list            ui.Handle
+	rows            map[string]*rowHandles
+	dashPath        ui.Path
+	hovered         bool
+	focusInside     bool
+	pointerNorm     [2]float32
+	pointerInit     bool
+	seenAnnounceSeq uint64
 }
+
+const (
+	dashPeriodDIP = 7.0
+	circleKappa   = 0.55228475
+)
 
 var (
 	smoothSpring = ui.Animation{
@@ -146,6 +155,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		OnChange:   o.OnChange,
 		OnRemove:   o.OnRemove,
 	})
+	s.drainAsync()
 
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
@@ -221,7 +231,6 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 	}
 
-	var draggingNow bool
 	var zoneHoveredNow bool
 
 	root.Children(func() {
@@ -230,14 +239,11 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		zone.Bind(&local.zone)
 
 		dragging := !o.Disabled && zone.FileDragOver()
-		draggingNow = dragging
 		zoneHoveredNow = zone.Hovered()
 
 		if !o.Disabled {
 			if dropped := zone.DroppedFiles(); len(dropped) > 0 {
-				s.AddPaths(dropped)
-				compact = o.CompactAt > 0 && len(s.items) >= o.CompactAt
-				rowsInside = inside && len(s.items) > 0
+				s.enqueueDropPaths(c.Services(), dropped)
 			}
 		}
 
@@ -286,7 +292,6 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			glowY = zone.AnimateTo("glow-y", local.pointerNorm[1], smoothSpring)
 		}
 
-		var triggerElem ui.Element
 		var promptHover bool
 		zone.Children(func() {
 			c.Key("trigger")
@@ -352,9 +357,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				renderPromptIllustration(c, showIllustration, promptHover, dragging, reduced, rtl, t, p, accent)
 
 				c.Key("heading")
-				ui.Text(c, heading).FontSize(theme.FontBody).FontWeight(600).
+				ui.Text(c, heading).FontSize(theme.FontBody).FontWeight(500).
 					TextColor(t.Text).TextAlign(ui.Center).
-					MaxWidthPercent(100).SingleLine().Ellipsis("…")
+					MaxWidthPercent(100).SingleLine().Ellipsis("\u2026")
 
 				c.Key("description")
 				ui.Column(c).Padding(6, 0, 0, 0).AlignItems(ui.Center).MaxWidthPercent(100).Children(func() {
@@ -377,16 +382,16 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 					noteSlot.Children(func() {
 						ui.Box(c).Height(6)
 						noteElem = ui.Text(c, noteCopy).FontSize(theme.FontCaption).LineHeight(1.35).
-							TextColor(t.TextMuted).TextAlign(ui.Center).SingleLine().Ellipsis("…")
+							TextColor(t.TextMuted).TextAlign(ui.Center).SingleLine().Ellipsis("\u2026")
 					})
 				}
 			})
-			if !compact && noteElem != (ui.Element{}) {
-				btn.DescribedBy(descElem)
-			} else if descElem != (ui.Element{}) {
+			if descElem != (ui.Element{}) {
 				btn.DescribedBy(descElem)
 			}
-			triggerElem = btn
+			if !compact && noteElem != (ui.Element{}) {
+				btn.DescribedBy(noteElem)
+			}
 
 			if inside && len(s.items) > 0 {
 				c.Key("list-inside")
@@ -394,7 +399,6 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			}
 		})
 
-		_ = triggerElem
 		surfaceFill := t.Surface
 		if promptHover {
 			surfaceFill = t.SurfaceHover
@@ -407,12 +411,17 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 		zone.Background(surfaceFill)
 
-		// Paint pointer-tracking wash and dashed/solid perimeter stroke over the dropzone surface.
-		edgeColor := t.Border
-		if promptHover {
-			edgeColor = t.TextMuted
+		// Keep the border contrast and fit dashes to the measured perimeter.
+		strongBorderMix := float32(0.28)
+		if t.Dark {
+			strongBorderMix = 0.44
 		}
-		solidEdgeColor := accent.Mix(t.Border, 0.35)
+		edgeColor := t.Border.Mix(t.TextMuted, strongBorderMix)
+		if promptHover {
+			edgeColor = t.TextMuted.Mix(p.Secondary, 0.35)
+		}
+		solidEdgeColor := accent.Mix(t.Border, 0.4)
+
 		zone.DrawOver(func(pt *ui.Painter, r ui.Rect) {
 			if r.W <= 2 || r.H <= 2 {
 				return
@@ -434,12 +443,16 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				}, rad)
 			}
 			inset := ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}
-			strokeRad := max(0, rad-0.5)
-			if dragging || dragGlow > 0.65 {
-				pt.Stroke(inset, solidEdgeColor, strokeRad, 1.25)
-			} else {
-				pt.StrokeDashed(inset, edgeColor, strokeRad, 1)
+			strokeRad := max(0, min(rad-0.5, min(inset.W, inset.H)/2))
+			if dragging || dragGlow >= 0.99 {
+				pt.Stroke(inset, solidEdgeColor, strokeRad, 1.2)
+				return
 			}
+			strokeCol := edgeColor
+			if dragGlow > 0.01 {
+				strokeCol = edgeColor.Mix(solidEdgeColor, dragGlow)
+			}
+			strokePerimeterDashed(pt, &local.dashPath, inset, strokeRad, dragGlow, strokeCol)
 		})
 
 		if errMsg := s.Error(); errMsg != "" {
@@ -465,7 +478,13 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		}
 	})
 
-	_ = draggingNow
+	if s.announceSeq > local.seenAnnounceSeq {
+		local.seenAnnounceSeq = s.announceSeq
+		if ann := s.Announcement(); ann != "" {
+			c.Announce(ann)
+		}
+	}
+
 	local.hovered = zoneHoveredNow || root.Hovered()
 	nowFocusInside := root.FocusWithin()
 
@@ -490,6 +509,49 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 	local.focusInside = nowFocusInside
 
 	return root
+}
+
+// strokePerimeterDashed fits uniform ~3.5px dashes around the exact measured rounded-rect
+// perimeter so corners and seams never produce runt or double dashes, and smoothly closes
+// the gaps into a solid line as dragGlow approaches 1.
+func strokePerimeterDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, dragGlow float32, color ui.Color) {
+	w, h := r.W, r.H
+	rad = max(0, min(rad, min(w, h)/2))
+	perim := float64(2*(w+h)-8*rad) + 2*math.Pi*float64(rad)
+	if perim <= 0 {
+		return
+	}
+	periods := math.Max(8, math.Round(perim/dashPeriodDIP))
+	seg := float32(perim / (2.0 * periods))
+
+	path.Reset().Cap(ui.ButtCap).Join(ui.RoundJoin)
+	x, y := r.X, r.Y
+	c := rad * circleKappa
+	path.MoveTo(x+rad, y)
+	path.LineTo(x+w-rad, y)
+	if rad > 0 {
+		path.CubeTo(x+w-rad+c, y, x+w, y+rad-c, x+w, y+rad)
+	}
+	path.LineTo(x+w, y+h-rad)
+	if rad > 0 {
+		path.CubeTo(x+w, y+h-rad+c, x+w-rad+c, y+h, x+w-rad, y+h)
+	}
+	path.LineTo(x+rad, y+h)
+	if rad > 0 {
+		path.CubeTo(x+rad-c, y+h, x, y+h-rad+c, x, y+h-rad)
+	}
+	path.LineTo(x, y+rad)
+	if rad > 0 {
+		path.CubeTo(x, y+rad-c, x+rad-c, y, x+rad, y)
+	}
+	path.Close()
+
+	glow := clamp01(dragGlow)
+	onLen := seg * (1 + glow)
+	offLen := max(0.01, seg*(1-glow))
+	offset := seg * 0.5 * glow
+	path.Dash(offset, onLen, offLen)
+	pt.StrokePath(path, 1+0.2*glow, color)
 }
 
 func renderPromptIllustration(
@@ -537,11 +599,13 @@ func renderPromptIllustration(
 		}
 
 		sheetFill := theme.OverlaySurfaceColor(t)
+		sheetEdge := t.Border.Mix(t.TextMuted, 0.18)
+		sheetInk := t.TextMuted.Mix(p.Secondary, 0.18)
 		if t.Dark {
-			sheetFill = t.SurfaceHover.Mix(sheetFill, 0.5)
+			sheetFill = theme.OverlaySurfaceColor(t).Mix(t.SurfaceHover, 0.42)
+			sheetEdge = t.Border.Mix(t.TextMuted, 0.36)
+			sheetInk = t.TextMuted.Mix(p.Secondary, 0.42)
 		}
-		sheetEdge := t.Border
-		sheetInk := t.TextMuted
 		if dragging {
 			sheetEdge = accent.Mix(t.Border, 0.45)
 			sheetInk = p.Secondary
@@ -555,6 +619,8 @@ func renderPromptIllustration(
 					TransformOrigin(0.5, 1.0)
 				if !t.Dark {
 					card.Shadow(0, 2, 6, 0, ui.Hex("#000000").Alpha(0.055))
+				} else {
+					card.Shadow(0, 2, 6, 0, ui.Hex("#000000").Alpha(0.22))
 				}
 				rot, tx, ty := targetRot, targetX, targetY
 				if !reduced {
@@ -563,7 +629,7 @@ func renderPromptIllustration(
 					ty = card.AnimateTo("ty", targetY, snappySpring)
 				}
 				card.Translate(tx*dirSign, ty).Rotate(rot * dirSign)
-				ruleColor := sheetInk.Alpha(0.28)
+				ruleColor := sheetInk.Alpha(0.34)
 				card.Draw(func(pt *ui.Painter, r ui.Rect) {
 					if r.W < 24 || r.H < 20 {
 						return
@@ -749,7 +815,7 @@ func renderFileRow(
 	outer.Children(func() {
 		c.Key("card")
 		card := ui.Row(c).FillWidth().MinWidth(0).MinHeight(58).
-			Padding(8, 8, 8, padStart).Gap(12).AlignItems(ui.Center).
+			Padding(8).PaddingStart(padStart).PaddingEnd(8).Gap(12).AlignItems(ui.Center).
 			Radius(8).Background(rowFill).Border(1, rowEdge)
 
 		if item.shakeSeq > 0 && !reduced {
@@ -817,25 +883,25 @@ func renderFileRow(
 			c.Key("copy")
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Text(c, itemName).FontSize(theme.FontBody).FontWeight(500).
-					TextColor(t.Text).SingleLine().Ellipsis("…").Tooltip(itemName)
+					TextColor(t.Text).SingleLine().Ellipsis("\u2026").Tooltip(itemName)
 
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
 					ui.Text(c, FormatFileSize(item.Size)).FontSize(theme.FontCaption).
 						FontFeatures("tnum").TextColor(t.TextMuted).Shrink(0).SingleLine()
 
 					if phase != StatusNone {
-						ui.Text(c, "·").FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+						ui.Text(c, "\u00b7").FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 						switch phase {
 						case StatusUploading:
 							pctInt := int(math.Round(float64(clampPercent(shownPct))))
 							ui.Text(c, i18n.Text(c, "dropzoneUploading", map[string]any{"percent": pctInt})).
 								FontSize(theme.FontCaption).FontFeatures("tnum").
-								TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+								TextColor(t.TextMuted).SingleLine().Ellipsis("\u2026")
 						case StatusUploaded:
 							ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
 								ui.Icon(c, icons.CircleCheck()).Size(14, 14).TextColor(t.Success).Shrink(0).AccessHidden(true)
 								ui.Text(c, i18n.Text(c, "dropzoneUploaded", nil)).
-									FontSize(theme.FontCaption).TextColor(p.Secondary).SingleLine().Ellipsis("…")
+									FontSize(theme.FontCaption).TextColor(p.Secondary).SingleLine().Ellipsis("\u2026")
 							})
 						case StatusFailed:
 							reason := item.Error
@@ -843,11 +909,13 @@ func renderFileRow(
 								reason = i18n.Text(c, "dropzoneFailedDefault", nil)
 							}
 							failedText := i18n.Text(c, "dropzoneFailedPrefix", map[string]any{"reason": reason})
-							ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
+							// Show the concise error reason beside the alert icon visually,
+							// while exposing the full "Failed: <reason>" phrase to assistive technology.
+							ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(5).Label(failedText).Children(func() {
 								ui.Icon(c, icons.CircleAlert()).Size(14, 14).TextColor(t.Danger).Shrink(0).AccessHidden(true)
-								ui.Text(c, failedText).Grow(1).MinWidth(0).
+								ui.Text(c, reason).Grow(1).MinWidth(0).
 									FontSize(theme.FontCaption).TextColor(t.Danger).
-									SingleLine().Ellipsis("…").Tooltip(failedText)
+									SingleLine().Ellipsis("\u2026").Tooltip(reason).AccessHidden(true)
 							})
 						}
 					}
@@ -860,7 +928,8 @@ func renderFileRow(
 					ui.Box(c).FillWidth().Padding(5, 0, 2, 0).Children(func() {
 						ui.Row(c).FillWidth().Height(4).Radius(999).Clip().
 							Background(t.Border).
-							Role(ui.RoleProgress).Label(barLabel).Value(fmt.Sprintf("%d%%", pctInt)).
+							Role(ui.RoleProgress).Label(barLabel).
+							Range(0, 100, float64(pctInt)).Value(fmt.Sprintf("%d%%", pctInt)).
 							Children(func() {
 								if shownPct > 0 {
 									ui.Box(c).WidthPercent(clampPercent(shownPct)).Height(4).Radius(999).Background(accent)
@@ -884,7 +953,7 @@ func renderFileRow(
 					if narrowRetry {
 						rb.Width(30).Padding(0)
 					} else {
-						rb.Padding(0, 12, 0, 10).Gap(5)
+						rb.Padding(0).PaddingStart(10).PaddingEnd(12).Gap(5)
 					}
 					if !o.Disabled && rb.Hovered() {
 						rb.Background(t.SurfaceHover).BorderColor(t.TextMuted)
@@ -940,6 +1009,9 @@ func renderFileRow(
 }
 
 func tryClipboardPaste(c *ui.Context, s *State) {
+	if !c.Shortcut(ui.Cmd, ui.KeyV) || c.ShortcutRepeated() {
+		return
+	}
 	svc := c.Services()
 	formats := svc.ClipboardFormats()
 	hasFiles := slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList)
@@ -947,20 +1019,17 @@ func tryClipboardPaste(c *ui.Context, s *State) {
 	if !hasFiles && !hasPNG {
 		return
 	}
-	if !c.Shortcut(ui.Cmd, ui.KeyV) || c.ShortcutRepeated() {
-		return
-	}
 	if hasFiles {
 		data := svc.ReadClipboardData(transfer.FileList, transfer.URIList)
 		if paths, err := data.Files(); err == nil && len(paths) > 0 {
-			s.AddPaths(paths)
+			s.enqueueDropPaths(svc, paths)
 			return
 		}
 	}
 	if hasPNG {
 		data := svc.ReadClipboardData(transfer.PNG)
 		if pngBytes, err := data.Read(transfer.PNG); err == nil && len(pngBytes) > 0 {
-			s.AddPNGBytes("", pngBytes)
+			s.enqueueClipboardPNG(svc, pngBytes)
 		}
 	}
 }

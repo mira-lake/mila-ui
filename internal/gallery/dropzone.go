@@ -383,24 +383,60 @@ func (d *dropzoneDemo) clearSelection(language string) {
 	d.LastSummary = dropzoneCopy(language, "ClearedReceipt")
 }
 
+func (d *dropzoneDemo) syncLocale(locale string) {
+	if locale == "" {
+		locale = "zh-Hans"
+	}
+	if d.lastLocale == locale {
+		return
+	}
+	prevConnLost := dropzoneCopy(d.lastLocale, "ConnectionLost")
+	nextConnLost := dropzoneCopy(locale, "ConnectionLost")
+	d.lastLocale = locale
+	if d.State == nil || prevConnLost == nextConnLost {
+		return
+	}
+	zhConnLost := dropzoneCopy("zh-Hans", "ConnectionLost")
+	enConnLost := dropzoneCopy("en", "ConnectionLost")
+	for _, it := range d.State.Items() {
+		if it.Status == dropzone.StatusFailed && (it.Error == prevConnLost || it.Error == zhConnLost || it.Error == enConnLost) {
+			d.State.SetItemError(it.ID, nextConnLost)
+		}
+	}
+}
+
 func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
 	locale := c.Locale()
-	d.lastLocale = locale
+	d.syncLocale(locale)
 	now := c.Now()
 	d.stepUploads(now, locale)
 
 	placement, _ := d.placement()
 	var pickFn dropzone.PickerFunc
 	if s.Dropzones.pick != nil {
+		pickLocale := locale
+		if pickLocale == "" {
+			pickLocale = "zh-Hans"
+		}
 		pickFn = func(req dropzone.PickerRequest) {
 			if d.picking {
 				return
 			}
 			d.picking = true
 			s.Dropzones.pick(req, func(paths []string) {
+				var prepared []dropzone.Candidate
+				if len(paths) > 0 {
+					prepared = dropzone.PreparePaths(paths, pickLocale)
+				}
 				s.publish(func() {
 					d.picking = false
-					if len(paths) == 0 || d.State == nil {
+					if len(prepared) == 0 {
+						return
+					}
+					if d.State == nil {
+						var disposed dropzone.State
+						disposed.Close()
+						disposed.AddCandidates(prepared)
 						return
 					}
 					lang := d.lastLocale
@@ -408,7 +444,7 @@ func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
 						lang = "zh-Hans"
 					}
 					d.State.Configure(d.rules(lang, func() time.Time { return time.Time{} }))
-					added := d.State.AddPaths(paths)
+					added := d.State.AddCandidates(prepared)
 					if len(added) > 0 {
 						d.LastSummary = dropzoneCopy(lang, "PickedReceipt", map[string]any{"count": len(added)})
 					}

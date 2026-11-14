@@ -220,11 +220,11 @@ func ClassifyFile(name, mimeType string) FileCategory {
 
 func decodableBitmapExtension(name, mimeType string) bool {
 	switch fileExtension(name) {
-	case "png", "jpg", "jpeg", "gif", "bmp":
+	case "png", "jpg", "jpeg", "gif", "webp", "bmp":
 		return true
 	}
 	switch strings.ToLower(strings.TrimSpace(mimeType)) {
-	case "image/png", "image/jpeg", "image/gif", "image/bmp":
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp":
 		return true
 	default:
 		return false
