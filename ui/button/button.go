@@ -20,7 +20,7 @@ const (
 	Danger
 )
 
-// Size selects a fixed control height and its corresponding icon size.
+// Size selects a fixed height, icon size and proportional content spacing.
 type Size int
 
 const (
@@ -56,6 +56,17 @@ func (s Size) IconSize() float32 {
 	}
 }
 
+func (s Size) spacing(t *ui.Theme) (padding, gap float32) {
+	switch s {
+	case Small:
+		return t.Space(2), t.Space(1)
+	case Large:
+		return t.Space(4), t.Space(2)
+	default:
+		return t.Space(3), t.Space(1.5)
+	}
+}
+
 // ButtonStyle configures a native button's face and availability.
 // Busy preserves the label and geometry, blocks activation and exposes the
 // accessibility busy state. Render progress text beside the button if needed.
@@ -77,7 +88,8 @@ type ButtonStyle struct {
 // Call once per build; never retain the element across build passes.
 func StyleButton(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 	t := c.Theme()
-	b.Height(o.Size.Height()).Padding(0, t.Space(3)).Gap(theme.SpaceInline)
+	padding, gap := o.Size.spacing(t)
+	b.Height(o.Size.Height()).Padding(0, padding).Gap(gap)
 	if o.IconOnly {
 		b.Width(o.Size.Height()).Padding(0)
 	}

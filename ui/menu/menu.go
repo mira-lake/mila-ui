@@ -58,7 +58,8 @@ type MenuGroup struct {
 }
 
 // MenuOptions configures one menu instance. The host owns open, data and actions.
-// Width defaults to 280 DIP, MaxHeight to 360; both respect the current window.
+// Width zero fits short vertical menus to content; rich or side-opening menus
+// start at 280 DIP. MaxHeight defaults to 360; both respect the current window.
 // Hover adds delayed pointer entry/leave while retaining native click/keys.
 // Title/Detail optionally identify the original target, without selecting it.
 type MenuOptions struct {
@@ -105,10 +106,13 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 	m.Popup(func(panel ui.Element) {
 		_, commandPanelWidth := menuCommandLayout(c, groups)
 		requestedWidth := o.Width
-		if requestedWidth <= 0 {
+		if requestedWidth <= 0 && !simpleMenu(groups, o) {
 			requestedWidth = max(float32(280), commandPanelWidth)
 		}
-		width := menuPanelWidth(c, requestedWidth, menuHasChildren(groups))
+		width := requestedWidth
+		if width > 0 {
+			width = menuPanelWidth(c, width, menuHasChildren(groups))
+		}
 		styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
 		if button {
 			attachMenu(panel, m.Trigger, width, o.Placement)
@@ -200,13 +204,32 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 
 func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appearance *theme.Appearance) ui.Element {
 	w, h := c.Size()
-	if width <= 0 {
-		width = 280
-	}
 	if height <= 0 {
 		height = 360
 	}
-	return StyleMenuPanel(c, panel, appearance).AttachEdgeMargin(12).Width(min(width, max(float32(0), w-24))).MaxHeight(min(height, max(float32(0), h-24)))
+	panel = StyleMenuPanel(c, panel, appearance).AttachEdgeMargin(12).MaxHeight(min(height, max(float32(0), h-24)))
+	if width > 0 {
+		width = min(width, max(float32(0), w-24))
+		panel.Width(width).MinWidth(min(120, width)).MaxWidth(width)
+	}
+	return panel
+}
+
+func simpleMenu(groups []MenuGroup, o MenuOptions) bool {
+	if o.Title != "" || o.Detail != "" || o.HeaderIcon != nil || o.Placement == MenuAfter || o.Placement == MenuBefore {
+		return false
+	}
+	for _, group := range groups {
+		if group.Label != "" {
+			return false
+		}
+		for _, item := range group.Items {
+			if item.Description != "" || item.Prefix != "" || item.Shortcut != nil || item.Badge != nil || item.IconBadge != nil || len(item.Children) > 0 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Keep adjacent native submenu levels narrow enough to fit together.
@@ -236,14 +259,16 @@ func menuHasChildren(groups []MenuGroup) bool {
 // retaining native flip-and-shift on that axis. Opposite side anchors only flip
 // in this SDK and can overflow when neither side fits, especially after resize.
 func attachMenu(panel, trigger ui.Element, width float32, placement MenuPlacement) {
+	panel.Margin(0)
 	switch placement {
 	case MenuAfter:
-		panel.AttachTo(trigger, ui.AnchorEnd, ui.AnchorEnd).MarginStart(width)
+		panel.AttachTo(trigger, ui.AnchorEnd, ui.AnchorEnd).MarginStart(width + 4)
 	case MenuBefore:
-		panel.AttachTo(trigger, ui.AnchorStart, ui.AnchorStart).MarginEnd(width)
+		panel.AttachTo(trigger, ui.AnchorStart, ui.AnchorStart).MarginEnd(width + 4)
 	default:
 		at, self := menuAnchors(placement)
 		panel.AttachTo(trigger, at, self)
+		menuPanelGap(panel, at, self)
 	}
 }
 

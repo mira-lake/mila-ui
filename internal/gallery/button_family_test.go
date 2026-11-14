@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"math"
 	"strings"
 	"testing"
 
@@ -109,6 +110,40 @@ func TestLoadingSpecimensKeepContentWidthWhenBusy(t *testing.T) {
 					t.Fatal("loading changed the specimen width")
 				}
 			})
+		}
+	}
+}
+
+func TestButtonMenuExamplesFitAndAlign(t *testing.T) {
+	for _, width := range []int{390, 1440} {
+		for _, dark := range []bool{false, true} {
+			for _, split := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%d/%v/split=%v", width, dark, split), func(t *testing.T) {
+					s := New()
+					defer s.Close()
+					s.ComponentsOnly, s.Dark = true, dark
+					code, label := "Button-06", galleryText("zh-Hans", "buttonSections35")
+					if split {
+						code, label = "Button-07", galleryText("zh-Hans", "buttonSections42")
+					}
+					s.RestoreBrowserLocation("#components/" + code)
+					tt := ui.NewTester(s.View, width, 900)
+					mustClick(t, tt, label)
+					trigger, _ := tt.AccessByRole(ui.RoleMenuButton, label)
+					panel, ok := tt.AccessByRole(ui.RoleMenu, "")
+					if !ok || panel.Bounds.W >= 200 || panel.Bounds.X < 0 || panel.Bounds.X+panel.Bounds.W > float32(width) {
+						t.Fatalf("short menu did not fit its example: %+v", panel)
+					}
+					if split && math.Abs(float64(panel.Bounds.X+panel.Bounds.W-trigger.Bounds.X-trigger.Bounds.W)) > 1 {
+						t.Fatalf("split popup detached from the joined end: trigger=%v panel=%v", trigger.Bounds, panel.Bounds)
+					}
+					shot(t, tt, fmt.Sprintf("%s-open-%d-%v", code, width, dark))
+					tt.Key(0, ui.KeyEscape)
+					if !tt.Focused(label) {
+						t.Fatal("popup dismissal lost the native trigger focus")
+					}
+				})
+			}
 		}
 	}
 }

@@ -117,7 +117,8 @@ action, menu := button.SplitButton(c, &exportOpen, "导出", "其他导出选项
 })
 action.OnClick(exportDefault)
 menu.Popup(func(panel ui.Element) {
-    menu.StyleMenuPanel(c, panel, appearance)
+    menu.StyleMenuPanel(c, panel, appearance).
+        AttachTo(menu.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
     for i, action := range []struct { label string; run func() }{
         {"导出 Markdown", exportMarkdown}, {"导出 JSON", exportJSON},
     } {

@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // UndoButtonOptions configures a delayed action with a reversible waiting window.
@@ -210,10 +209,11 @@ func UndoButton(c *ui.Context, state *UndoButtonState, label string, o UndoButto
 	}
 	if !style.IconOnly {
 		width := float32(0)
+		padding, gap := style.Size.spacing(c.Theme())
 		for _, text := range labels {
 			width = max(width, buttonLabelWidth(c, text))
 		}
-		b.MinWidth(width + style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2)
+		b.MinWidth(width + style.Size.IconSize() + gap + 2*padding + 2)
 	}
 	RenderContent(c, b, shown, ButtonOptions{Style: style, Icon: icon, Progress: true})
 	if phase == UndoPending || phase == UndoCommitting || phase == UndoSucceeded {

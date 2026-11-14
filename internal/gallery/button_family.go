@@ -177,7 +177,7 @@ func (s *State) buttonSections(kind string) []documentSection {
 				action, menu := uibutton.SplitButton(c, &d.Open, galleryText(c.Locale(), "buttonSections41"), galleryText(c.Locale(), "buttonSections42"), uibutton.ButtonOptions{Style: buttonStyle(d), Icon: icons.Download()})
 				action.OnClick(func() { d.Last, d.LastArgs = "buttonSections43", nil })
 				menu.Popup(func(panel ui.Element) {
-					uimenu.StyleMenuPanel(c, panel, s.Appearance)
+					uimenu.StyleMenuPanel(c, panel, s.Appearance).AttachTo(menu.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 					for i, label := range []string{galleryText(c.Locale(), "buttonSections44"), galleryText(c.Locale(), "buttonSections45")} {
 						c.Key(i)
 						uimenu.StyleMenuItem(c, menu.Item()).Label(label).Children(func() { ui.Text(c, label) }).OnClick(func() {

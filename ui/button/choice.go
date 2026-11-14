@@ -3,7 +3,6 @@ package button
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ToggleButton is a persistent on/off button, using native toggle semantics.
@@ -57,12 +56,13 @@ func ModeButton(c *ui.Context, second *bool, first, alternate ButtonMode, style 
 		Tooltip(i18n.Text(c, "modeHint", map[string]any{"current": current.Label, "next": next.Label}))
 	// Match the actual text styling rather than estimating string length.
 	width := float32(0)
+	padding, gap := style.Size.spacing(c.Theme())
 	for _, mode := range []ButtonMode{first, alternate} {
 		w, _ := c.MeasureText(0, ui.Span{Text: mode.Label, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 500})
 		if first.Icon != nil || alternate.Icon != nil {
-			w += style.Size.IconSize() + theme.SpaceInline
+			w += style.Size.IconSize() + gap
 		}
-		width = max(width, w+2*c.Theme().Space(3)+2)
+		width = max(width, w+2*padding+2)
 	}
 	b.MinWidth(width)
 	RenderContent(c, b, current.Label, ButtonOptions{Style: style, Icon: current.Icon, Progress: first.Icon != nil || alternate.Icon != nil})

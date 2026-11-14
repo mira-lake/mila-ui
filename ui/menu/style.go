@@ -8,10 +8,37 @@ import (
 
 // StyleMenuPanel styles a native MenuBase or ContextMenuBase panel. In narrow
 // windows each level uses at most half the available width, leaving room for a
-// submenu on either side. MyGo owns positioning, scrolling, keys and focus.
+// submenu on either side. Short menus fit content with a 120 DIP minimum and a
+// 280 DIP cap. MyGo owns positioning, scrolling, keys and focus.
 func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*theme.Appearance) ui.Element {
 	w, _ := c.Size()
-	return surface.StyleFloating(c, panel, appearance).Width(min(280, (w-48)/2)).Padding(4).Radius(c.Theme().Radius+2).Border(1, c.Theme().Border)
+	limit := max(float32(0), min(280, (w-48)/2))
+	at, self := panel.AttachedAnchors()
+	// Native parts ask below for roots and after for submenus. Readback may
+	// report last frame's flip; margins must follow the requested anchors so
+	// native attachment carries the same gap when it flips again.
+	if (at == ui.AnchorTopStart || at == ui.AnchorTopEnd) && (self == ui.AnchorBottomStart || self == ui.AnchorBottomEnd) {
+		at, self = ui.AnchorBottomStart, ui.AnchorTopStart
+	} else if at == ui.AnchorTopStart && self == ui.AnchorTopEnd {
+		at, self = ui.AnchorTopEnd, ui.AnchorTopStart
+	}
+	menuPanelGap(panel, at, self)
+	return surface.StyleFloating(c, panel, appearance).MinWidth(min(120, limit)).MaxWidth(limit).
+		Padding(4).Radius(c.Theme().Radius+2).Border(1, c.Theme().Border)
+}
+
+func menuPanelGap(panel ui.Element, at, self ui.Anchor) {
+	panel.Margin(0)
+	switch {
+	case (at == ui.AnchorBottomStart || at == ui.AnchorBottomEnd) && (self == ui.AnchorTopStart || self == ui.AnchorTopEnd):
+		panel.Margin(4, 0, 0, 0)
+	case (at == ui.AnchorTopStart || at == ui.AnchorTopEnd) && (self == ui.AnchorBottomStart || self == ui.AnchorBottomEnd):
+		panel.Margin(0, 0, 4, 0)
+	case at == ui.AnchorTopEnd && self == ui.AnchorTopStart:
+		panel.MarginStart(4)
+	case at == ui.AnchorTopStart && self == ui.AnchorTopEnd:
+		panel.MarginEnd(4)
+	}
 }
 
 // StyleMenuItem styles an item created by native menu parts. Label supplies its

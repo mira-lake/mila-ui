@@ -16,11 +16,28 @@ func MenuButton(c *ui.Context, open *bool, label string, o ButtonOptions) ui.Men
 func menuButton(c *ui.Context, open *bool, label string, o ButtonOptions, face ButtonStyle) ui.MenuParts {
 	p := ui.MenuBase(c, open)
 	StyleButton(c, p.Trigger, face).Label(label)
+	if p.Open() && !p.Trigger.IsDisabled() {
+		t := c.Theme()
+		background := t.SurfacePressed
+		switch face.Variant {
+		case Primary:
+			background = t.AccentPressed
+		case Danger:
+			background = t.Danger.Alpha(.24)
+		}
+		p.Trigger.Background(background)
+	}
 	if o.Style.IconOnly && !face.IconOnly {
 		p.Trigger.Width(o.Style.Size.Height()).Padding(0)
+		if p.Open() {
+			o.Icon = icons.ChevronUp()
+		}
 	}
 	if o.EndIcon == nil && !o.Style.IconOnly {
 		o.EndIcon = icons.ChevronDown()
+		if p.Open() {
+			o.EndIcon = icons.ChevronUp()
+		}
 	}
 	RenderContent(c, p.Trigger, label, o)
 	if o.Style.IconOnly {
