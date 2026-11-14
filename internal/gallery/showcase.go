@@ -39,7 +39,7 @@ func (s *State) View(c *ui.Context) {
 	w, h := c.Size()
 	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
 		ui.Row(c).Height(64).FillWidth().Padding(theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-			action(c, "showcase-home", "mila / ui", button.ButtonStyle{Variant: button.Quiet}, func() { s.Mode = "catalog" })
+			action(c, "showcase-home", "mila / ui", button.ButtonStyle{Variant: button.Quiet}, func() { s.Recorders.stopMicrophones(); s.Mode = "catalog" })
 			if s.PreviewVersion != "" {
 				ui.Text(c, s.PreviewVersion).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
@@ -103,7 +103,7 @@ func (s *State) catalogView(c *ui.Context, width float32) {
 						cardWidth = max(0, width-2*theme.SpaceSection)
 					}
 					surface.InfoCard(c).Width(cardWidth).Padding(theme.SpaceControl).Gap(theme.SpaceInline).Children(func() {
-						action(c, fmt.Sprintf("catalog-%d", e.Index), catalogLabel(e, e.Name), button.ButtonStyle{Variant: button.Quiet}, func() { s.Page = e.Index; s.Mode = "" })
+						action(c, fmt.Sprintf("catalog-%d", e.Index), catalogLabel(e, e.Name), button.ButtonStyle{Variant: button.Quiet}, func() { s.Recorders.stopMicrophones(); s.Page = e.Index; s.Mode = "" })
 						text(c, e.Purpose, theme.FontCaption, p.Secondary)
 						text(c, fmt.Sprintf("-page %d · %s", e.Index, e.Doc), theme.FontCaption, p.Tertiary)
 					})

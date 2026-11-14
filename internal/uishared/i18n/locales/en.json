@@ -475,5 +475,10 @@
   "inlineEditAccept": "Accept",
   "annotationAdd": "Add annotation",
   "annotationCard": "Annotation card {number}",
-  "annotationCollapseQuote": "Collapse quote"
+  "annotationCollapseQuote": "Collapse quote",
+  "recorderLabel": "Voice recorder",
+  "recorderStart": "Start recording",
+  "recorderCancel": "Cancel recording",
+  "recorderConfirm": "Finish recording",
+  "recorderBusy": "Processing"
 }

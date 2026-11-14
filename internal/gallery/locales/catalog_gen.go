@@ -20355,3 +20355,349 @@ func TextDiffSample4Before() string { return In(i18n.Locale()).TextDiffSample4Be
 func (msgs Messages) TextDiffSample4Before() string {
 	return Catalog.Format(msgs.locale, "textDiffSample4Before", nil)
 }
+
+// RecorderTitle returns a localized message.
+func RecorderTitle() string { return In(i18n.Locale()).RecorderTitle() }
+
+// RecorderTitle returns a localized message.
+func (msgs Messages) RecorderTitle() string {
+	return Catalog.Format(msgs.locale, "recorderTitle", nil)
+}
+
+// RecorderDescription returns a localized message.
+func RecorderDescription() string { return In(i18n.Locale()).RecorderDescription() }
+
+// RecorderDescription returns a localized message.
+func (msgs Messages) RecorderDescription() string {
+	return Catalog.Format(msgs.locale, "recorderDescription", nil)
+}
+
+// RecorderSoft returns a localized message.
+func RecorderSoft() string { return In(i18n.Locale()).RecorderSoft() }
+
+// RecorderSoft returns a localized message.
+func (msgs Messages) RecorderSoft() string {
+	return Catalog.Format(msgs.locale, "recorderSoft", nil)
+}
+
+// RecorderMuted returns a localized message.
+func RecorderMuted() string { return In(i18n.Locale()).RecorderMuted() }
+
+// RecorderMuted returns a localized message.
+func (msgs Messages) RecorderMuted() string {
+	return Catalog.Format(msgs.locale, "recorderMuted", nil)
+}
+
+// RecorderReduced returns a localized message.
+func RecorderReduced() string { return In(i18n.Locale()).RecorderReduced() }
+
+// RecorderReduced returns a localized message.
+func (msgs Messages) RecorderReduced() string {
+	return Catalog.Format(msgs.locale, "recorderReduced", nil)
+}
+
+// RecorderDisabled returns a localized message.
+func RecorderDisabled() string { return In(i18n.Locale()).RecorderDisabled() }
+
+// RecorderDisabled returns a localized message.
+func (msgs Messages) RecorderDisabled() string {
+	return Catalog.Format(msgs.locale, "recorderDisabled", nil)
+}
+
+// RecorderReady returns a localized message.
+func RecorderReady() string { return In(i18n.Locale()).RecorderReady() }
+
+// RecorderReady returns a localized message.
+func (msgs Messages) RecorderReady() string {
+	return Catalog.Format(msgs.locale, "recorderReady", nil)
+}
+
+// RecorderListening returns a localized message.
+func RecorderListening() string { return In(i18n.Locale()).RecorderListening() }
+
+// RecorderListening returns a localized message.
+func (msgs Messages) RecorderListening() string {
+	return Catalog.Format(msgs.locale, "recorderListening", nil)
+}
+
+// RecorderProcessing returns a localized message.
+func RecorderProcessing() string { return In(i18n.Locale()).RecorderProcessing() }
+
+// RecorderProcessing returns a localized message.
+func (msgs Messages) RecorderProcessing() string {
+	return Catalog.Format(msgs.locale, "recorderProcessing", nil)
+}
+
+// RecorderDone returns a localized message.
+func RecorderDone() string { return In(i18n.Locale()).RecorderDone() }
+
+// RecorderDone returns a localized message.
+func (msgs Messages) RecorderDone() string {
+	return Catalog.Format(msgs.locale, "recorderDone", nil)
+}
+
+// RecorderCanceled returns a localized message.
+func RecorderCanceled() string { return In(i18n.Locale()).RecorderCanceled() }
+
+// RecorderCanceled returns a localized message.
+func (msgs Messages) RecorderCanceled() string {
+	return Catalog.Format(msgs.locale, "recorderCanceled", nil)
+}
+
+// RecorderContractTitle returns a localized message.
+func RecorderContractTitle() string { return In(i18n.Locale()).RecorderContractTitle() }
+
+// RecorderContractTitle returns a localized message.
+func (msgs Messages) RecorderContractTitle() string {
+	return Catalog.Format(msgs.locale, "recorderContractTitle", nil)
+}
+
+// RecorderContract returns a localized message.
+func RecorderContract() string { return In(i18n.Locale()).RecorderContract() }
+
+// RecorderContract returns a localized message.
+func (msgs Messages) RecorderContract() string {
+	return Catalog.Format(msgs.locale, "recorderContract", nil)
+}
+
+// CatalogRecorderExpandingName returns a localized message.
+func CatalogRecorderExpandingName() string { return In(i18n.Locale()).CatalogRecorderExpandingName() }
+
+// CatalogRecorderExpandingName returns a localized message.
+func (msgs Messages) CatalogRecorderExpandingName() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_expanding_name", nil)
+}
+
+// CatalogRecorderExpandingPurpose returns a localized message.
+func CatalogRecorderExpandingPurpose() string {
+	return In(i18n.Locale()).CatalogRecorderExpandingPurpose()
+}
+
+// CatalogRecorderExpandingPurpose returns a localized message.
+func (msgs Messages) CatalogRecorderExpandingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_expanding_purpose", nil)
+}
+
+// NavRecorder returns a localized message.
+func NavRecorder() string { return In(i18n.Locale()).NavRecorder() }
+
+// NavRecorder returns a localized message.
+func (msgs Messages) NavRecorder() string {
+	return Catalog.Format(msgs.locale, "navRecorder", nil)
+}
+
+// RecorderSlideTitle returns a localized message.
+func RecorderSlideTitle() string { return In(i18n.Locale()).RecorderSlideTitle() }
+
+// RecorderSlideTitle returns a localized message.
+func (msgs Messages) RecorderSlideTitle() string {
+	return Catalog.Format(msgs.locale, "recorderSlideTitle", nil)
+}
+
+// RecorderSlideDescription returns a localized message.
+func RecorderSlideDescription() string { return In(i18n.Locale()).RecorderSlideDescription() }
+
+// RecorderSlideDescription returns a localized message.
+func (msgs Messages) RecorderSlideDescription() string {
+	return Catalog.Format(msgs.locale, "recorderSlideDescription", nil)
+}
+
+// CatalogRecorderSlidingName returns a localized message.
+func CatalogRecorderSlidingName() string { return In(i18n.Locale()).CatalogRecorderSlidingName() }
+
+// CatalogRecorderSlidingName returns a localized message.
+func (msgs Messages) CatalogRecorderSlidingName() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_sliding_name", nil)
+}
+
+// CatalogRecorderSlidingPurpose returns a localized message.
+func CatalogRecorderSlidingPurpose() string { return In(i18n.Locale()).CatalogRecorderSlidingPurpose() }
+
+// CatalogRecorderSlidingPurpose returns a localized message.
+func (msgs Messages) CatalogRecorderSlidingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_sliding_purpose", nil)
+}
+
+// RecorderPlacement returns a localized message.
+func RecorderPlacement() string { return In(i18n.Locale()).RecorderPlacement() }
+
+// RecorderPlacement returns a localized message.
+func (msgs Messages) RecorderPlacement() string {
+	return Catalog.Format(msgs.locale, "recorderPlacement", nil)
+}
+
+// RecorderPlaceLeft returns a localized message.
+func RecorderPlaceLeft() string { return In(i18n.Locale()).RecorderPlaceLeft() }
+
+// RecorderPlaceLeft returns a localized message.
+func (msgs Messages) RecorderPlaceLeft() string {
+	return Catalog.Format(msgs.locale, "recorderPlaceLeft", nil)
+}
+
+// RecorderPlaceCenter returns a localized message.
+func RecorderPlaceCenter() string { return In(i18n.Locale()).RecorderPlaceCenter() }
+
+// RecorderPlaceCenter returns a localized message.
+func (msgs Messages) RecorderPlaceCenter() string {
+	return Catalog.Format(msgs.locale, "recorderPlaceCenter", nil)
+}
+
+// RecorderPlaceRight returns a localized message.
+func RecorderPlaceRight() string { return In(i18n.Locale()).RecorderPlaceRight() }
+
+// RecorderPlaceRight returns a localized message.
+func (msgs Messages) RecorderPlaceRight() string {
+	return Catalog.Format(msgs.locale, "recorderPlaceRight", nil)
+}
+
+// RecorderDirection returns a localized message.
+func RecorderDirection() string { return In(i18n.Locale()).RecorderDirection() }
+
+// RecorderDirection returns a localized message.
+func (msgs Messages) RecorderDirection() string {
+	return Catalog.Format(msgs.locale, "recorderDirection", nil)
+}
+
+// RecorderAuto returns a localized message.
+func RecorderAuto() string { return In(i18n.Locale()).RecorderAuto() }
+
+// RecorderAuto returns a localized message.
+func (msgs Messages) RecorderAuto() string {
+	return Catalog.Format(msgs.locale, "recorderAuto", nil)
+}
+
+// RecorderToLeft returns a localized message.
+func RecorderToLeft() string { return In(i18n.Locale()).RecorderToLeft() }
+
+// RecorderToLeft returns a localized message.
+func (msgs Messages) RecorderToLeft() string {
+	return Catalog.Format(msgs.locale, "recorderToLeft", nil)
+}
+
+// RecorderToRight returns a localized message.
+func RecorderToRight() string { return In(i18n.Locale()).RecorderToRight() }
+
+// RecorderToRight returns a localized message.
+func (msgs Messages) RecorderToRight() string {
+	return Catalog.Format(msgs.locale, "recorderToRight", nil)
+}
+
+// RecorderToolbarAdd returns a localized message.
+func RecorderToolbarAdd() string { return In(i18n.Locale()).RecorderToolbarAdd() }
+
+// RecorderToolbarAdd returns a localized message.
+func (msgs Messages) RecorderToolbarAdd() string {
+	return Catalog.Format(msgs.locale, "recorderToolbarAdd", nil)
+}
+
+// RecorderToolbarModel returns a localized message.
+func RecorderToolbarModel() string { return In(i18n.Locale()).RecorderToolbarModel() }
+
+// RecorderToolbarModel returns a localized message.
+func (msgs Messages) RecorderToolbarModel() string {
+	return Catalog.Format(msgs.locale, "recorderToolbarModel", nil)
+}
+
+// RecorderToolbarSend returns a localized message.
+func RecorderToolbarSend() string { return In(i18n.Locale()).RecorderToolbarSend() }
+
+// RecorderToolbarSend returns a localized message.
+func (msgs Messages) RecorderToolbarSend() string {
+	return Catalog.Format(msgs.locale, "recorderToolbarSend", nil)
+}
+
+// RecorderMicrophone returns a localized message.
+func RecorderMicrophone() string { return In(i18n.Locale()).RecorderMicrophone() }
+
+// RecorderMicrophone returns a localized message.
+func (msgs Messages) RecorderMicrophone() string {
+	return Catalog.Format(msgs.locale, "recorderMicrophone", nil)
+}
+
+// RecorderMicReady returns a localized message.
+func RecorderMicReady() string { return In(i18n.Locale()).RecorderMicReady() }
+
+// RecorderMicReady returns a localized message.
+func (msgs Messages) RecorderMicReady() string {
+	return Catalog.Format(msgs.locale, "recorderMicReady", nil)
+}
+
+// RecorderMicRequest returns a localized message.
+func RecorderMicRequest() string { return In(i18n.Locale()).RecorderMicRequest() }
+
+// RecorderMicRequest returns a localized message.
+func (msgs Messages) RecorderMicRequest() string {
+	return Catalog.Format(msgs.locale, "recorderMicRequest", nil)
+}
+
+// RecorderMicListening returns a localized message.
+func RecorderMicListening() string { return In(i18n.Locale()).RecorderMicListening() }
+
+// RecorderMicListening returns a localized message.
+func (msgs Messages) RecorderMicListening() string {
+	return Catalog.Format(msgs.locale, "recorderMicListening", nil)
+}
+
+// RecorderMicStopped returns a localized message.
+func RecorderMicStopped() string { return In(i18n.Locale()).RecorderMicStopped() }
+
+// RecorderMicStopped returns a localized message.
+func (msgs Messages) RecorderMicStopped() string {
+	return Catalog.Format(msgs.locale, "recorderMicStopped", nil)
+}
+
+// RecorderMicDenied returns a localized message.
+func RecorderMicDenied() string { return In(i18n.Locale()).RecorderMicDenied() }
+
+// RecorderMicDenied returns a localized message.
+func (msgs Messages) RecorderMicDenied() string {
+	return Catalog.Format(msgs.locale, "recorderMicDenied", nil)
+}
+
+// RecorderMicMissing returns a localized message.
+func RecorderMicMissing() string { return In(i18n.Locale()).RecorderMicMissing() }
+
+// RecorderMicMissing returns a localized message.
+func (msgs Messages) RecorderMicMissing() string {
+	return Catalog.Format(msgs.locale, "recorderMicMissing", nil)
+}
+
+// RecorderMicBusy returns a localized message.
+func RecorderMicBusy() string { return In(i18n.Locale()).RecorderMicBusy() }
+
+// RecorderMicBusy returns a localized message.
+func (msgs Messages) RecorderMicBusy() string {
+	return Catalog.Format(msgs.locale, "recorderMicBusy", nil)
+}
+
+// RecorderMicUnsupported returns a localized message.
+func RecorderMicUnsupported() string { return In(i18n.Locale()).RecorderMicUnsupported() }
+
+// RecorderMicUnsupported returns a localized message.
+func (msgs Messages) RecorderMicUnsupported() string {
+	return Catalog.Format(msgs.locale, "recorderMicUnsupported", nil)
+}
+
+// RecorderMicFailed returns a localized message.
+func RecorderMicFailed() string { return In(i18n.Locale()).RecorderMicFailed() }
+
+// RecorderMicFailed returns a localized message.
+func (msgs Messages) RecorderMicFailed() string {
+	return Catalog.Format(msgs.locale, "recorderMicFailed", nil)
+}
+
+// RecorderMicPending returns a localized message.
+func RecorderMicPending() string { return In(i18n.Locale()).RecorderMicPending() }
+
+// RecorderMicPending returns a localized message.
+func (msgs Messages) RecorderMicPending() string {
+	return Catalog.Format(msgs.locale, "recorderMicPending", nil)
+}
+
+// RecorderMicCancelWait returns a localized message.
+func RecorderMicCancelWait() string { return In(i18n.Locale()).RecorderMicCancelWait() }
+
+// RecorderMicCancelWait returns a localized message.
+func (msgs Messages) RecorderMicCancelWait() string {
+	return Catalog.Format(msgs.locale, "recorderMicCancelWait", nil)
+}

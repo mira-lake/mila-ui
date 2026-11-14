@@ -149,6 +149,7 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 	} else if u.Path != "" && u.Path != "components" {
 		return
 	}
+	s.Recorders.stopMicrophones()
 	s.Mode = "catalog"
 	if modTarget != "" {
 		if s.Browser.Module != modTarget {
@@ -230,6 +231,7 @@ func (s *State) browserGroupOpen(group string) *bool {
 }
 
 func (s *State) browserNavigate(page int, group string) {
+	s.Recorders.stopMicrophones()
 	s.browserRemember(true)
 	s.Mode = "catalog"
 	if page >= 0 {
@@ -253,6 +255,7 @@ func (s *State) browserNavigateModule(modKey string) {
 	if len(browserModuleEntries(modKey)) == 0 {
 		return
 	}
+	s.Recorders.stopMicrophones()
 	s.browserRemember(true)
 	if s.Mode != "module" || s.Browser.Module != modKey {
 		s.Browser.InfoScroll.Y = 0
@@ -519,6 +522,7 @@ func (s *State) browserView(c *ui.Context) {
 func (s *State) browserSearch(c *ui.Context) {
 	c.Key("catalog-search")
 	changed := func() {
+		s.Recorders.stopMicrophones()
 		s.Mode = "catalog"
 		s.Browser.CatalogScroll.Y = 0
 		s.browserRemember(true)
@@ -1113,6 +1117,8 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 
 func browserModuleIcon(module string) *ui.SVG {
 	switch module {
+	case "录音":
+		return icons.Mic()
 	case "会话状态":
 		return icons.CircleDot()
 	case "设计基础":

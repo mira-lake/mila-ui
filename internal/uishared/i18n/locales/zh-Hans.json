@@ -649,5 +649,10 @@
   "inlineEditAccept": "接受",
   "annotationAdd": "添加批注",
   "annotationCard": "批注卡片 {number}",
-  "annotationCollapseQuote": "收起引文"
+  "annotationCollapseQuote": "收起引文",
+  "recorderLabel": "录音",
+  "recorderStart": "开始录音",
+  "recorderCancel": "取消录音",
+  "recorderConfirm": "完成录音",
+  "recorderBusy": "处理中"
 }
