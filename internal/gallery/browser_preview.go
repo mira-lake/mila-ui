@@ -187,6 +187,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderSpoiler(c, index, &s.Spoilers.Previews[index], true)
 		return
 	}
+	if index := recorderIndex(e.ID); index >= 0 {
+		renderRecorder(c, recorderExample(&s.Recorders.Previews, index))
+		return
+	}
 	if index := speechBubbleIndex(e.ID); index >= 0 {
 		renderSpeechBubble(c, index, true)
 		return
@@ -264,6 +268,18 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := markdownReaderIndex(e.ID); index >= 0 {
 		renderMarkdownReader(c, index, s.MarkdownReaders.form(index, true), s.Mode == "catalog")
+		return
+	}
+	if index := inlineEditIndex(e.ID); index >= 0 {
+		renderInlineEdit(c, s.InlineEdits.owner(index, true, false, c.Locale()), true)
+		return
+	}
+	if index := annotationIndex(e.ID); index >= 0 {
+		renderAnnotation(c, s.Annotations.owner(index, true, false, c.Locale()), true)
+		return
+	}
+	if index := textDiffIndex(e.ID); index >= 0 {
+		renderTextDiff(c, s.TextDiffs.owner(index, true, false, c.Locale()), true)
 		return
 	}
 	if index := diffViewerIndex(e.ID); index >= 0 {

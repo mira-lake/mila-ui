@@ -1,0 +1,175 @@
+package annotation
+
+import (
+	"strconv"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// ReaderOptions controls annotation reading and collection. Embedded keeps the
+// selection input in flow. ReadOnly keeps highlights, markers and native copying
+// but prevents new comments. Selection does not steal focus: click the input or
+// press Tab to enter it. ReduceMotion also respects the system preference.
+// OnLocate requests a host-owned review surface when a source marker is activated.
+type ReaderOptions struct {
+	Label                            string
+	FontSize, LineHeight             float32
+	Embedded, ReadOnly, ReduceMotion bool
+	OnLocate                         func(Note)
+}
+
+// Reader renders native selectable rich paragraphs, persistent range highlights
+// and numbered margin markers. Paragraph text is never decorated with extra copy
+// characters. Select with the pointer or Ctrl/Super+K after keyboard selection.
+// A changed document leaves prior notes intact, disables capture and displays a
+// source-change notice; Reset explicitly adopts a new source. Key before calling.
+func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+	if s == nil || d == nil {
+		return root
+	}
+	if s.document == nil {
+		s.Reset(d)
+	}
+	s.labels(c)
+	current := s.document.same(d)
+	if current && s.document != d {
+		s.document = d
+		s.rebuild()
+	}
+
+	size, height := o.FontSize, o.LineHeight
+	if size <= 0 {
+		size = 16
+	}
+	if height <= 0 {
+		height = 1.7
+	}
+	root.Children(func() {
+		if !current {
+			sourceChangedNotice(c)
+		}
+		scope := ui.Column(c.Key("selection")).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
+		capture := func() {
+			if current && !o.ReadOnly {
+				s.capture = true
+			}
+		}
+		if s.capture {
+			s.capture = false
+			parts := scope.SelectedTexts()
+			if current && !o.ReadOnly && len(parts) > 0 {
+				valid, last := true, -1
+				for _, part := range parts {
+					id, found := s.ids[part.ID]
+					index := d.index[id]
+					if !found || index <= last || d.paragraphs[index].text != part.Text {
+						valid = false
+						break
+					}
+					last = index
+				}
+				if valid {
+					_ = s.Select(d, Range{Start: Position{Paragraph: s.ids[parts[0].ID], Offset: parts[0].Start},
+						End: Position{Paragraph: s.ids[parts[len(parts)-1].ID], Offset: parts[len(parts)-1].End}})
+				}
+			}
+		}
+		var enterInput func()
+		scope.OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
+		if current && s.selection != nil && s.open && !o.ReadOnly {
+			enterInput = func() { s.editor.Focus(c) }
+			if s.reader.Focused(c) {
+				scope.OnShortcut(0, ui.KeyTab, enterInput)
+			}
+			scope.OnShortcut(0, ui.KeyEscape, func() { s.Cancel(); s.reader.Focus(c) })
+		}
+		if s.ids == nil {
+			s.ids = make(map[uint64]string, len(d.paragraphs))
+		} else {
+			clear(s.ids)
+		}
+		var anchor ui.Element
+		view := paragraphRenderer{state: s, current: current, compact: readerWidth(c, root, 0) < 480,
+			size: size, lineHeight: height, options: o, onTab: enterInput, onInput: func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp && !ev.Canceled {
+					capture()
+				}
+			}}
+		scope.Children(func() {
+			for i, p := range d.paragraphs {
+				if part := view.render(c.Key(p.ID), p, i); part.Valid() {
+					anchor = part
+				}
+			}
+		})
+		if !current {
+			return
+		}
+		if s.selection == nil || !s.open || o.ReadOnly {
+			return
+		}
+		bar := func() { selectionInput(c, s, o) }
+		if o.Embedded {
+			ui.Column(c.Key("comment")).FillWidth().MinWidth(0).Gap(8).Padding(12).
+				Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(8).Children(bar)
+		} else if anchor.Valid() {
+			panel := ui.PopoverBase(c.Key(scope.ID()), anchor, &s.open, func(panel ui.Element) {
+				width := readerWidth(c, root, 24)
+				surface.StylePopover(c, panel).Background(theme.OverlaySurfaceColor(c.Theme())).Width(min(360, width)).Padding(12).Gap(8)
+				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+					panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Height: true, Position: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
+				}
+				ui.Scroll(c.Key("input-scroll")).FillWidth().MaxHeight(200).MinHeight(0).Gap(8).Children(bar)
+				if panel.OverlayShortcut(0, ui.KeyEscape) {
+					s.Cancel()
+					s.reader.Focus(c)
+				}
+			})
+			if panel.Dismissed() {
+				s.Cancel()
+			}
+		}
+	})
+	return root
+}
+
+func (s *State) labels(c *ui.Context) {
+	language := c.Locale()
+	if language == "" {
+		language = "zh-Hans"
+	}
+	if s.labelsLanguage == language {
+		return
+	}
+	s.labelsLanguage, s.countLabel = language, strconv.Itoa(len(s.notes))
+	for i := range s.notes {
+		note := &s.notes[i]
+		note.number = strconv.Itoa(i + 1)
+		args := map[string]any{"number": i + 1}
+		note.label = i18n.Text(c, "annotationNumber", args)
+		note.cardLabel = i18n.Text(c, "annotationCard", args)
+		note.openLabel = i18n.Text(c, "annotationOpenNote", args)
+		note.sourceLabel = i18n.Text(c, "annotationLocateSource", args)
+	}
+}
+
+func readerWidth(c *ui.Context, root ui.Element, fallbackMargin float32) float32 {
+	if width := root.Bounds().W; width > 0 {
+		return width
+	}
+	width, _ := c.Size()
+	return width - fallbackMargin
+}
+
+func sourceChangedNotice(c *ui.Context) {
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
+		ui.Icon(c, icons.Info()).Size(14, 14).TextColor(c.Theme().TextMuted)
+		ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+	})
+}

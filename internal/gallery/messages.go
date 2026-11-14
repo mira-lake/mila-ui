@@ -29,6 +29,7 @@ func galleryText(language, key string, args ...map[string]any) string {
 }
 
 var navigationMessageKeys = map[string]string{
+	"录音":           "navRecorder",
 	"对话框":          "navDialog",
 	"骨架屏":          "navSkeleton",
 	"饼环图":          "navPieChart",
@@ -89,6 +90,9 @@ var navigationMessageKeys = map[string]string{
 	"Markdown 阅读器": "navMarkdown",
 	"代码展示":         "navCodeDisplay",
 	"差异对比":         "navDiffViewer",
+	"正文差异":         "navTextDiff",
+	"AI 行内编辑":      "navInlineEdit",
+	"文本批注":         "navTextAnnotation",
 	"代码编辑器":        "navCodeEditor",
 	"终端":           "navTerminal",
 	"日历":           "navCalendar",

@@ -19539,3 +19539,1165 @@ func ProjectNavigationhiddenUnreadLabel() string {
 func (msgs Messages) ProjectNavigationhiddenUnreadLabel() string {
 	return Catalog.Format(msgs.locale, "projectNavigationhiddenUnreadLabel", nil)
 }
+
+// TextDiffUsage returns a localized message.
+func TextDiffUsage() string { return In(i18n.Locale()).TextDiffUsage() }
+
+// TextDiffUsage returns a localized message.
+func (msgs Messages) TextDiffUsage() string {
+	return Catalog.Format(msgs.locale, "textDiffUsage", nil)
+}
+
+// CatalogTextDiffCharactersPurpose returns a localized message.
+func CatalogTextDiffCharactersPurpose() string {
+	return In(i18n.Locale()).CatalogTextDiffCharactersPurpose()
+}
+
+// CatalogTextDiffCharactersPurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffCharactersPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_characters_purpose", nil)
+}
+
+// TextDiffCoarse returns a localized message.
+func TextDiffCoarse() string { return In(i18n.Locale()).TextDiffCoarse() }
+
+// TextDiffCoarse returns a localized message.
+func (msgs Messages) TextDiffCoarse() string {
+	return Catalog.Format(msgs.locale, "textDiffCoarse", nil)
+}
+
+// TextDiffDisplay returns a localized message.
+func TextDiffDisplay() string { return In(i18n.Locale()).TextDiffDisplay() }
+
+// TextDiffDisplay returns a localized message.
+func (msgs Messages) TextDiffDisplay() string {
+	return Catalog.Format(msgs.locale, "textDiffDisplay", nil)
+}
+
+// AnnotationExcerpt returns a localized message.
+func AnnotationExcerpt() string { return In(i18n.Locale()).AnnotationExcerpt() }
+
+// AnnotationExcerpt returns a localized message.
+func (msgs Messages) AnnotationExcerpt() string {
+	return Catalog.Format(msgs.locale, "annotationExcerpt", nil)
+}
+
+// CatalogInlineEditDeletionPurpose returns a localized message.
+func CatalogInlineEditDeletionPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditDeletionPurpose()
+}
+
+// CatalogInlineEditDeletionPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditDeletionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_deletion_purpose", nil)
+}
+
+// InlineEditDemoError returns a localized message.
+func InlineEditDemoError() string { return In(i18n.Locale()).InlineEditDemoError() }
+
+// InlineEditDemoError returns a localized message.
+func (msgs Messages) InlineEditDemoError() string {
+	return Catalog.Format(msgs.locale, "inlineEditDemoError", nil)
+}
+
+// TextDiffCopyReplacement returns a localized message.
+func TextDiffCopyReplacement() string { return In(i18n.Locale()).TextDiffCopyReplacement() }
+
+// TextDiffCopyReplacement returns a localized message.
+func (msgs Messages) TextDiffCopyReplacement() string {
+	return Catalog.Format(msgs.locale, "textDiffCopyReplacement", nil)
+}
+
+// CatalogTextDiffParagraphsPurpose returns a localized message.
+func CatalogTextDiffParagraphsPurpose() string {
+	return In(i18n.Locale()).CatalogTextDiffParagraphsPurpose()
+}
+
+// CatalogTextDiffParagraphsPurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffParagraphsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_paragraphs_purpose", nil)
+}
+
+// CatalogInlineEditEmbeddedName returns a localized message.
+func CatalogInlineEditEmbeddedName() string { return In(i18n.Locale()).CatalogInlineEditEmbeddedName() }
+
+// CatalogInlineEditEmbeddedName returns a localized message.
+func (msgs Messages) CatalogInlineEditEmbeddedName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_embedded_name", nil)
+}
+
+// TextDiffSample3After returns a localized message.
+func TextDiffSample3After() string { return In(i18n.Locale()).TextDiffSample3After() }
+
+// TextDiffSample3After returns a localized message.
+func (msgs Messages) TextDiffSample3After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample3After", nil)
+}
+
+// InlineEditExcerpt returns a localized message.
+func InlineEditExcerpt() string { return In(i18n.Locale()).InlineEditExcerpt() }
+
+// InlineEditExcerpt returns a localized message.
+func (msgs Messages) InlineEditExcerpt() string {
+	return Catalog.Format(msgs.locale, "inlineEditExcerpt", nil)
+}
+
+// TextDiffLargeBefore returns a localized message.
+func TextDiffLargeBefore() string { return In(i18n.Locale()).TextDiffLargeBefore() }
+
+// TextDiffLargeBefore returns a localized message.
+func (msgs Messages) TextDiffLargeBefore() string {
+	return Catalog.Format(msgs.locale, "textDiffLargeBefore", nil)
+}
+
+// InlineEditReset returns a localized message.
+func InlineEditReset() string { return In(i18n.Locale()).InlineEditReset() }
+
+// InlineEditReset returns a localized message.
+func (msgs Messages) InlineEditReset() string {
+	return Catalog.Format(msgs.locale, "inlineEditReset", nil)
+}
+
+// CatalogInlineEditEmbeddedPurpose returns a localized message.
+func CatalogInlineEditEmbeddedPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditEmbeddedPurpose()
+}
+
+// CatalogInlineEditEmbeddedPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditEmbeddedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_embedded_purpose", nil)
+}
+
+// CatalogTextAnnotationSelectionPurpose returns a localized message.
+func CatalogTextAnnotationSelectionPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationSelectionPurpose()
+}
+
+// CatalogTextAnnotationSelectionPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationSelectionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_selection_purpose", nil)
+}
+
+// CatalogTextDiffCharactersName returns a localized message.
+func CatalogTextDiffCharactersName() string { return In(i18n.Locale()).CatalogTextDiffCharactersName() }
+
+// CatalogTextDiffCharactersName returns a localized message.
+func (msgs Messages) CatalogTextDiffCharactersName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_characters_name", nil)
+}
+
+// CatalogInlineEditErrorName returns a localized message.
+func CatalogInlineEditErrorName() string { return In(i18n.Locale()).CatalogInlineEditErrorName() }
+
+// CatalogInlineEditErrorName returns a localized message.
+func (msgs Messages) CatalogInlineEditErrorName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_error_name", nil)
+}
+
+// InlineEditDraft returns a localized message.
+func InlineEditDraft() string { return In(i18n.Locale()).InlineEditDraft() }
+
+// InlineEditDraft returns a localized message.
+func (msgs Messages) InlineEditDraft() string {
+	return Catalog.Format(msgs.locale, "inlineEditDraft", nil)
+}
+
+// AnnotationRichStart returns a localized message.
+func AnnotationRichStart() string { return In(i18n.Locale()).AnnotationRichStart() }
+
+// AnnotationRichStart returns a localized message.
+func (msgs Messages) AnnotationRichStart() string {
+	return Catalog.Format(msgs.locale, "annotationRichStart", nil)
+}
+
+// AnnotationCollected returns a localized message.
+func AnnotationCollected(count string) string { return In(i18n.Locale()).AnnotationCollected(count) }
+
+// AnnotationCollected returns a localized message.
+func (msgs Messages) AnnotationCollected(count string) string {
+	return Catalog.Format(msgs.locale, "annotationCollected", map[string]any{"count": count})
+}
+
+// CatalogInlineEditReviewName returns a localized message.
+func CatalogInlineEditReviewName() string { return In(i18n.Locale()).CatalogInlineEditReviewName() }
+
+// CatalogInlineEditReviewName returns a localized message.
+func (msgs Messages) CatalogInlineEditReviewName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_review_name", nil)
+}
+
+// CatalogTextDiffWordsPurpose returns a localized message.
+func CatalogTextDiffWordsPurpose() string { return In(i18n.Locale()).CatalogTextDiffWordsPurpose() }
+
+// CatalogTextDiffWordsPurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffWordsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_words_purpose", nil)
+}
+
+// CatalogTextDiffParagraphsName returns a localized message.
+func CatalogTextDiffParagraphsName() string { return In(i18n.Locale()).CatalogTextDiffParagraphsName() }
+
+// CatalogTextDiffParagraphsName returns a localized message.
+func (msgs Messages) CatalogTextDiffParagraphsName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_paragraphs_name", nil)
+}
+
+// AnnotationDemoClosing returns a localized message.
+func AnnotationDemoClosing() string { return In(i18n.Locale()).AnnotationDemoClosing() }
+
+// AnnotationDemoClosing returns a localized message.
+func (msgs Messages) AnnotationDemoClosing() string {
+	return Catalog.Format(msgs.locale, "annotationDemoClosing", nil)
+}
+
+// AnnotationReset returns a localized message.
+func AnnotationReset() string { return In(i18n.Locale()).AnnotationReset() }
+
+// AnnotationReset returns a localized message.
+func (msgs Messages) AnnotationReset() string {
+	return Catalog.Format(msgs.locale, "annotationReset", nil)
+}
+
+// TextDiffSample4After returns a localized message.
+func TextDiffSample4After() string { return In(i18n.Locale()).TextDiffSample4After() }
+
+// TextDiffSample4After returns a localized message.
+func (msgs Messages) TextDiffSample4After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample4After", nil)
+}
+
+// CatalogTextAnnotationReviewPurpose returns a localized message.
+func CatalogTextAnnotationReviewPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationReviewPurpose()
+}
+
+// CatalogTextAnnotationReviewPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationReviewPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_review_purpose", nil)
+}
+
+// AnnotationUsage returns a localized message.
+func AnnotationUsage() string { return In(i18n.Locale()).AnnotationUsage() }
+
+// AnnotationUsage returns a localized message.
+func (msgs Messages) AnnotationUsage() string {
+	return Catalog.Format(msgs.locale, "annotationUsage", nil)
+}
+
+// CatalogTextDiffWhitespaceName returns a localized message.
+func CatalogTextDiffWhitespaceName() string { return In(i18n.Locale()).CatalogTextDiffWhitespaceName() }
+
+// CatalogTextDiffWhitespaceName returns a localized message.
+func (msgs Messages) CatalogTextDiffWhitespaceName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_whitespace_name", nil)
+}
+
+// TextDiffSample3Before returns a localized message.
+func TextDiffSample3Before() string { return In(i18n.Locale()).TextDiffSample3Before() }
+
+// TextDiffSample3Before returns a localized message.
+func (msgs Messages) TextDiffSample3Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample3Before", nil)
+}
+
+// AnnotationCommentChange returns a localized message.
+func AnnotationCommentChange() string { return In(i18n.Locale()).AnnotationCommentChange() }
+
+// AnnotationCommentChange returns a localized message.
+func (msgs Messages) AnnotationCommentChange() string {
+	return Catalog.Format(msgs.locale, "annotationCommentChange", nil)
+}
+
+// TextDiffLargeAfter returns a localized message.
+func TextDiffLargeAfter() string { return In(i18n.Locale()).TextDiffLargeAfter() }
+
+// TextDiffLargeAfter returns a localized message.
+func (msgs Messages) TextDiffLargeAfter() string {
+	return Catalog.Format(msgs.locale, "textDiffLargeAfter", nil)
+}
+
+// TextDiffSample5Before returns a localized message.
+func TextDiffSample5Before() string { return In(i18n.Locale()).TextDiffSample5Before() }
+
+// TextDiffSample5Before returns a localized message.
+func (msgs Messages) TextDiffSample5Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample5Before", nil)
+}
+
+// AnnotationNextOpening returns a localized message.
+func AnnotationNextOpening() string { return In(i18n.Locale()).AnnotationNextOpening() }
+
+// AnnotationNextOpening returns a localized message.
+func (msgs Messages) AnnotationNextOpening() string {
+	return Catalog.Format(msgs.locale, "annotationNextOpening", nil)
+}
+
+// TextDiffContract returns a localized message.
+func TextDiffContract() string { return In(i18n.Locale()).TextDiffContract() }
+
+// TextDiffContract returns a localized message.
+func (msgs Messages) TextDiffContract() string {
+	return Catalog.Format(msgs.locale, "textDiffContract", nil)
+}
+
+// NavInlineEdit returns a localized message.
+func NavInlineEdit() string { return In(i18n.Locale()).NavInlineEdit() }
+
+// NavInlineEdit returns a localized message.
+func (msgs Messages) NavInlineEdit() string {
+	return Catalog.Format(msgs.locale, "navInlineEdit", nil)
+}
+
+// CatalogTextDiffEmptyName returns a localized message.
+func CatalogTextDiffEmptyName() string { return In(i18n.Locale()).CatalogTextDiffEmptyName() }
+
+// CatalogTextDiffEmptyName returns a localized message.
+func (msgs Messages) CatalogTextDiffEmptyName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_empty_name", nil)
+}
+
+// TextDiffSample1Before returns a localized message.
+func TextDiffSample1Before() string { return In(i18n.Locale()).TextDiffSample1Before() }
+
+// TextDiffSample1Before returns a localized message.
+func (msgs Messages) TextDiffSample1Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample1Before", nil)
+}
+
+// TextDiffSample2Before returns a localized message.
+func TextDiffSample2Before() string { return In(i18n.Locale()).TextDiffSample2Before() }
+
+// TextDiffSample2Before returns a localized message.
+func (msgs Messages) TextDiffSample2Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample2Before", nil)
+}
+
+// CatalogTextAnnotationVersionPurpose returns a localized message.
+func CatalogTextAnnotationVersionPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationVersionPurpose()
+}
+
+// CatalogTextAnnotationVersionPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationVersionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_version_purpose", nil)
+}
+
+// InlineEditSource returns a localized message.
+func InlineEditSource() string { return In(i18n.Locale()).InlineEditSource() }
+
+// InlineEditSource returns a localized message.
+func (msgs Messages) InlineEditSource() string {
+	return Catalog.Format(msgs.locale, "inlineEditSource", nil)
+}
+
+// CatalogTextDiffEmptyPurpose returns a localized message.
+func CatalogTextDiffEmptyPurpose() string { return In(i18n.Locale()).CatalogTextDiffEmptyPurpose() }
+
+// CatalogTextDiffEmptyPurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffEmptyPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_empty_purpose", nil)
+}
+
+// CatalogTextDiffWhitespacePurpose returns a localized message.
+func CatalogTextDiffWhitespacePurpose() string {
+	return In(i18n.Locale()).CatalogTextDiffWhitespacePurpose()
+}
+
+// CatalogTextDiffWhitespacePurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffWhitespacePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_whitespace_purpose", nil)
+}
+
+// InlineEditContract returns a localized message.
+func InlineEditContract() string { return In(i18n.Locale()).InlineEditContract() }
+
+// InlineEditContract returns a localized message.
+func (msgs Messages) InlineEditContract() string {
+	return Catalog.Format(msgs.locale, "inlineEditContract", nil)
+}
+
+// InlineEditDocument returns a localized message.
+func InlineEditDocument() string { return In(i18n.Locale()).InlineEditDocument() }
+
+// InlineEditDocument returns a localized message.
+func (msgs Messages) InlineEditDocument() string {
+	return Catalog.Format(msgs.locale, "inlineEditDocument", nil)
+}
+
+// CatalogTextDiffWordsName returns a localized message.
+func CatalogTextDiffWordsName() string { return In(i18n.Locale()).CatalogTextDiffWordsName() }
+
+// CatalogTextDiffWordsName returns a localized message.
+func (msgs Messages) CatalogTextDiffWordsName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_words_name", nil)
+}
+
+// InlineEditAccepted returns a localized message.
+func InlineEditAccepted() string { return In(i18n.Locale()).InlineEditAccepted() }
+
+// InlineEditAccepted returns a localized message.
+func (msgs Messages) InlineEditAccepted() string {
+	return Catalog.Format(msgs.locale, "inlineEditAccepted", nil)
+}
+
+// CatalogTextAnnotationReviewName returns a localized message.
+func CatalogTextAnnotationReviewName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationReviewName()
+}
+
+// CatalogTextAnnotationReviewName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationReviewName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_review_name", nil)
+}
+
+// TextDiffSample0Before returns a localized message.
+func TextDiffSample0Before() string { return In(i18n.Locale()).TextDiffSample0Before() }
+
+// TextDiffSample0Before returns a localized message.
+func (msgs Messages) TextDiffSample0Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample0Before", nil)
+}
+
+// InlineEditTitle returns a localized message.
+func InlineEditTitle() string { return In(i18n.Locale()).InlineEditTitle() }
+
+// InlineEditTitle returns a localized message.
+func (msgs Messages) InlineEditTitle() string {
+	return Catalog.Format(msgs.locale, "inlineEditTitle", nil)
+}
+
+// InlineEditResult returns a localized message.
+func InlineEditResult() string { return In(i18n.Locale()).InlineEditResult() }
+
+// InlineEditResult returns a localized message.
+func (msgs Messages) InlineEditResult() string {
+	return Catalog.Format(msgs.locale, "inlineEditResult", nil)
+}
+
+// TextDiffCombined returns a localized message.
+func TextDiffCombined() string { return In(i18n.Locale()).TextDiffCombined() }
+
+// TextDiffCombined returns a localized message.
+func (msgs Messages) TextDiffCombined() string {
+	return Catalog.Format(msgs.locale, "textDiffCombined", nil)
+}
+
+// CatalogTextDiffLargeName returns a localized message.
+func CatalogTextDiffLargeName() string { return In(i18n.Locale()).CatalogTextDiffLargeName() }
+
+// CatalogTextDiffLargeName returns a localized message.
+func (msgs Messages) CatalogTextDiffLargeName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_large_name", nil)
+}
+
+// InlineEditInstruction returns a localized message.
+func InlineEditInstruction() string { return In(i18n.Locale()).InlineEditInstruction() }
+
+// InlineEditInstruction returns a localized message.
+func (msgs Messages) InlineEditInstruction() string {
+	return Catalog.Format(msgs.locale, "inlineEditInstruction", nil)
+}
+
+// AnnotationRichStrong returns a localized message.
+func AnnotationRichStrong() string { return In(i18n.Locale()).AnnotationRichStrong() }
+
+// AnnotationRichStrong returns a localized message.
+func (msgs Messages) AnnotationRichStrong() string {
+	return Catalog.Format(msgs.locale, "annotationRichStrong", nil)
+}
+
+// CatalogTextAnnotationSelectionName returns a localized message.
+func CatalogTextAnnotationSelectionName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationSelectionName()
+}
+
+// CatalogTextAnnotationSelectionName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationSelectionName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_selection_name", nil)
+}
+
+// TextDiffCompare returns a localized message.
+func TextDiffCompare() string { return In(i18n.Locale()).TextDiffCompare() }
+
+// TextDiffCompare returns a localized message.
+func (msgs Messages) TextDiffCompare() string {
+	return Catalog.Format(msgs.locale, "textDiffCompare", nil)
+}
+
+// CatalogInlineEditReviewPurpose returns a localized message.
+func CatalogInlineEditReviewPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditReviewPurpose()
+}
+
+// CatalogInlineEditReviewPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditReviewPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_review_purpose", nil)
+}
+
+// AnnotationDemoTitle returns a localized message.
+func AnnotationDemoTitle() string { return In(i18n.Locale()).AnnotationDemoTitle() }
+
+// AnnotationDemoTitle returns a localized message.
+func (msgs Messages) AnnotationDemoTitle() string {
+	return Catalog.Format(msgs.locale, "annotationDemoTitle", nil)
+}
+
+// NavTextAnnotation returns a localized message.
+func NavTextAnnotation() string { return In(i18n.Locale()).NavTextAnnotation() }
+
+// NavTextAnnotation returns a localized message.
+func (msgs Messages) NavTextAnnotation() string {
+	return Catalog.Format(msgs.locale, "navTextAnnotation", nil)
+}
+
+// CatalogTextDiffLargePurpose returns a localized message.
+func CatalogTextDiffLargePurpose() string { return In(i18n.Locale()).CatalogTextDiffLargePurpose() }
+
+// CatalogTextDiffLargePurpose returns a localized message.
+func (msgs Messages) CatalogTextDiffLargePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_diff_large_purpose", nil)
+}
+
+// TextDiffSample2After returns a localized message.
+func TextDiffSample2After() string { return In(i18n.Locale()).TextDiffSample2After() }
+
+// TextDiffSample2After returns a localized message.
+func (msgs Messages) TextDiffSample2After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample2After", nil)
+}
+
+// InlineEditUsage returns a localized message.
+func InlineEditUsage() string { return In(i18n.Locale()).InlineEditUsage() }
+
+// InlineEditUsage returns a localized message.
+func (msgs Messages) InlineEditUsage() string {
+	return Catalog.Format(msgs.locale, "inlineEditUsage", nil)
+}
+
+// CatalogInlineEditSelectionPurpose returns a localized message.
+func CatalogInlineEditSelectionPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditSelectionPurpose()
+}
+
+// CatalogInlineEditSelectionPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditSelectionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_selection_purpose", nil)
+}
+
+// CatalogInlineEditStreamPurpose returns a localized message.
+func CatalogInlineEditStreamPurpose() string {
+	return In(i18n.Locale()).CatalogInlineEditStreamPurpose()
+}
+
+// CatalogInlineEditStreamPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditStreamPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_stream_purpose", nil)
+}
+
+// AnnotationRichItem returns a localized message.
+func AnnotationRichItem() string { return In(i18n.Locale()).AnnotationRichItem() }
+
+// AnnotationRichItem returns a localized message.
+func (msgs Messages) AnnotationRichItem() string {
+	return Catalog.Format(msgs.locale, "annotationRichItem", nil)
+}
+
+// AnnotationNextVersion returns a localized message.
+func AnnotationNextVersion() string { return In(i18n.Locale()).AnnotationNextVersion() }
+
+// AnnotationNextVersion returns a localized message.
+func (msgs Messages) AnnotationNextVersion() string {
+	return Catalog.Format(msgs.locale, "annotationNextVersion", nil)
+}
+
+// CatalogInlineEditSelectionName returns a localized message.
+func CatalogInlineEditSelectionName() string {
+	return In(i18n.Locale()).CatalogInlineEditSelectionName()
+}
+
+// CatalogInlineEditSelectionName returns a localized message.
+func (msgs Messages) CatalogInlineEditSelectionName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_selection_name", nil)
+}
+
+// AnnotationDemoOpening returns a localized message.
+func AnnotationDemoOpening() string { return In(i18n.Locale()).AnnotationDemoOpening() }
+
+// AnnotationDemoOpening returns a localized message.
+func (msgs Messages) AnnotationDemoOpening() string {
+	return Catalog.Format(msgs.locale, "annotationDemoOpening", nil)
+}
+
+// CatalogTextAnnotationEmbeddedName returns a localized message.
+func CatalogTextAnnotationEmbeddedName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationEmbeddedName()
+}
+
+// CatalogTextAnnotationEmbeddedName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationEmbeddedName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_embedded_name", nil)
+}
+
+// CatalogTextAnnotationRichPurpose returns a localized message.
+func CatalogTextAnnotationRichPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationRichPurpose()
+}
+
+// CatalogTextAnnotationRichPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationRichPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_rich_purpose", nil)
+}
+
+// TextDiffOriginal returns a localized message.
+func TextDiffOriginal() string { return In(i18n.Locale()).TextDiffOriginal() }
+
+// TextDiffOriginal returns a localized message.
+func (msgs Messages) TextDiffOriginal() string {
+	return Catalog.Format(msgs.locale, "textDiffOriginal", nil)
+}
+
+// AnnotationContract returns a localized message.
+func AnnotationContract() string { return In(i18n.Locale()).AnnotationContract() }
+
+// AnnotationContract returns a localized message.
+func (msgs Messages) AnnotationContract() string {
+	return Catalog.Format(msgs.locale, "annotationContract", nil)
+}
+
+// CatalogTextAnnotationRichName returns a localized message.
+func CatalogTextAnnotationRichName() string { return In(i18n.Locale()).CatalogTextAnnotationRichName() }
+
+// CatalogTextAnnotationRichName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationRichName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_rich_name", nil)
+}
+
+// TextDiffSample0After returns a localized message.
+func TextDiffSample0After() string { return In(i18n.Locale()).TextDiffSample0After() }
+
+// TextDiffSample0After returns a localized message.
+func (msgs Messages) TextDiffSample0After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample0After", nil)
+}
+
+// NavTextDiff returns a localized message.
+func NavTextDiff() string { return In(i18n.Locale()).NavTextDiff() }
+
+// NavTextDiff returns a localized message.
+func (msgs Messages) NavTextDiff() string {
+	return Catalog.Format(msgs.locale, "navTextDiff", nil)
+}
+
+// AnnotationDocumentLabel returns a localized message.
+func AnnotationDocumentLabel() string { return In(i18n.Locale()).AnnotationDocumentLabel() }
+
+// AnnotationDocumentLabel returns a localized message.
+func (msgs Messages) AnnotationDocumentLabel() string {
+	return Catalog.Format(msgs.locale, "annotationDocumentLabel", nil)
+}
+
+// CatalogTextAnnotationVersionName returns a localized message.
+func CatalogTextAnnotationVersionName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationVersionName()
+}
+
+// CatalogTextAnnotationVersionName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationVersionName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_version_name", nil)
+}
+
+// TextDiffSample5After returns a localized message.
+func TextDiffSample5After() string { return In(i18n.Locale()).TextDiffSample5After() }
+
+// TextDiffSample5After returns a localized message.
+func (msgs Messages) TextDiffSample5After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample5After", nil)
+}
+
+// TextDiffSample1After returns a localized message.
+func TextDiffSample1After() string { return In(i18n.Locale()).TextDiffSample1After() }
+
+// TextDiffSample1After returns a localized message.
+func (msgs Messages) TextDiffSample1After() string {
+	return Catalog.Format(msgs.locale, "textDiffSample1After", nil)
+}
+
+// CatalogInlineEditErrorPurpose returns a localized message.
+func CatalogInlineEditErrorPurpose() string { return In(i18n.Locale()).CatalogInlineEditErrorPurpose() }
+
+// CatalogInlineEditErrorPurpose returns a localized message.
+func (msgs Messages) CatalogInlineEditErrorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_error_purpose", nil)
+}
+
+// AnnotationCommentKeep returns a localized message.
+func AnnotationCommentKeep() string { return In(i18n.Locale()).AnnotationCommentKeep() }
+
+// AnnotationCommentKeep returns a localized message.
+func (msgs Messages) AnnotationCommentKeep() string {
+	return Catalog.Format(msgs.locale, "annotationCommentKeep", nil)
+}
+
+// TextDiffEmpty returns a localized message.
+func TextDiffEmpty() string { return In(i18n.Locale()).TextDiffEmpty() }
+
+// TextDiffEmpty returns a localized message.
+func (msgs Messages) TextDiffEmpty() string {
+	return Catalog.Format(msgs.locale, "textDiffEmpty", nil)
+}
+
+// CatalogInlineEditDeletionName returns a localized message.
+func CatalogInlineEditDeletionName() string { return In(i18n.Locale()).CatalogInlineEditDeletionName() }
+
+// CatalogInlineEditDeletionName returns a localized message.
+func (msgs Messages) CatalogInlineEditDeletionName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_deletion_name", nil)
+}
+
+// CatalogTextAnnotationOverlapName returns a localized message.
+func CatalogTextAnnotationOverlapName() string {
+	return In(i18n.Locale()).CatalogTextAnnotationOverlapName()
+}
+
+// CatalogTextAnnotationOverlapName returns a localized message.
+func (msgs Messages) CatalogTextAnnotationOverlapName() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_overlap_name", nil)
+}
+
+// CatalogInlineEditStreamName returns a localized message.
+func CatalogInlineEditStreamName() string { return In(i18n.Locale()).CatalogInlineEditStreamName() }
+
+// CatalogInlineEditStreamName returns a localized message.
+func (msgs Messages) CatalogInlineEditStreamName() string {
+	return Catalog.Format(msgs.locale, "catalog_inline_edit_stream_name", nil)
+}
+
+// TextDiffReplacement returns a localized message.
+func TextDiffReplacement() string { return In(i18n.Locale()).TextDiffReplacement() }
+
+// TextDiffReplacement returns a localized message.
+func (msgs Messages) TextDiffReplacement() string {
+	return Catalog.Format(msgs.locale, "textDiffReplacement", nil)
+}
+
+// AnnotationDemoDetails returns a localized message.
+func AnnotationDemoDetails() string { return In(i18n.Locale()).AnnotationDemoDetails() }
+
+// AnnotationDemoDetails returns a localized message.
+func (msgs Messages) AnnotationDemoDetails() string {
+	return Catalog.Format(msgs.locale, "annotationDemoDetails", nil)
+}
+
+// TextDiffBody returns a localized message.
+func TextDiffBody() string { return In(i18n.Locale()).TextDiffBody() }
+
+// TextDiffBody returns a localized message.
+func (msgs Messages) TextDiffBody() string {
+	return Catalog.Format(msgs.locale, "textDiffBody", nil)
+}
+
+// InlineEditBody returns a localized message.
+func InlineEditBody() string { return In(i18n.Locale()).InlineEditBody() }
+
+// InlineEditBody returns a localized message.
+func (msgs Messages) InlineEditBody() string {
+	return Catalog.Format(msgs.locale, "inlineEditBody", nil)
+}
+
+// CatalogTextAnnotationEmbeddedPurpose returns a localized message.
+func CatalogTextAnnotationEmbeddedPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationEmbeddedPurpose()
+}
+
+// CatalogTextAnnotationEmbeddedPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationEmbeddedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_embedded_purpose", nil)
+}
+
+// InlineEditAlternative returns a localized message.
+func InlineEditAlternative() string { return In(i18n.Locale()).InlineEditAlternative() }
+
+// InlineEditAlternative returns a localized message.
+func (msgs Messages) InlineEditAlternative() string {
+	return Catalog.Format(msgs.locale, "inlineEditAlternative", nil)
+}
+
+// AnnotationRichEnd returns a localized message.
+func AnnotationRichEnd() string { return In(i18n.Locale()).AnnotationRichEnd() }
+
+// AnnotationRichEnd returns a localized message.
+func (msgs Messages) AnnotationRichEnd() string {
+	return Catalog.Format(msgs.locale, "annotationRichEnd", nil)
+}
+
+// CatalogTextAnnotationOverlapPurpose returns a localized message.
+func CatalogTextAnnotationOverlapPurpose() string {
+	return In(i18n.Locale()).CatalogTextAnnotationOverlapPurpose()
+}
+
+// CatalogTextAnnotationOverlapPurpose returns a localized message.
+func (msgs Messages) CatalogTextAnnotationOverlapPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_text_annotation_overlap_purpose", nil)
+}
+
+// TextDiffCopyOriginal returns a localized message.
+func TextDiffCopyOriginal() string { return In(i18n.Locale()).TextDiffCopyOriginal() }
+
+// TextDiffCopyOriginal returns a localized message.
+func (msgs Messages) TextDiffCopyOriginal() string {
+	return Catalog.Format(msgs.locale, "textDiffCopyOriginal", nil)
+}
+
+// TextDiffSample4Before returns a localized message.
+func TextDiffSample4Before() string { return In(i18n.Locale()).TextDiffSample4Before() }
+
+// TextDiffSample4Before returns a localized message.
+func (msgs Messages) TextDiffSample4Before() string {
+	return Catalog.Format(msgs.locale, "textDiffSample4Before", nil)
+}
+
+// RecorderTitle returns a localized message.
+func RecorderTitle() string { return In(i18n.Locale()).RecorderTitle() }
+
+// RecorderTitle returns a localized message.
+func (msgs Messages) RecorderTitle() string {
+	return Catalog.Format(msgs.locale, "recorderTitle", nil)
+}
+
+// RecorderDescription returns a localized message.
+func RecorderDescription() string { return In(i18n.Locale()).RecorderDescription() }
+
+// RecorderDescription returns a localized message.
+func (msgs Messages) RecorderDescription() string {
+	return Catalog.Format(msgs.locale, "recorderDescription", nil)
+}
+
+// RecorderSoft returns a localized message.
+func RecorderSoft() string { return In(i18n.Locale()).RecorderSoft() }
+
+// RecorderSoft returns a localized message.
+func (msgs Messages) RecorderSoft() string {
+	return Catalog.Format(msgs.locale, "recorderSoft", nil)
+}
+
+// RecorderMuted returns a localized message.
+func RecorderMuted() string { return In(i18n.Locale()).RecorderMuted() }
+
+// RecorderMuted returns a localized message.
+func (msgs Messages) RecorderMuted() string {
+	return Catalog.Format(msgs.locale, "recorderMuted", nil)
+}
+
+// RecorderReduced returns a localized message.
+func RecorderReduced() string { return In(i18n.Locale()).RecorderReduced() }
+
+// RecorderReduced returns a localized message.
+func (msgs Messages) RecorderReduced() string {
+	return Catalog.Format(msgs.locale, "recorderReduced", nil)
+}
+
+// RecorderDisabled returns a localized message.
+func RecorderDisabled() string { return In(i18n.Locale()).RecorderDisabled() }
+
+// RecorderDisabled returns a localized message.
+func (msgs Messages) RecorderDisabled() string {
+	return Catalog.Format(msgs.locale, "recorderDisabled", nil)
+}
+
+// RecorderReady returns a localized message.
+func RecorderReady() string { return In(i18n.Locale()).RecorderReady() }
+
+// RecorderReady returns a localized message.
+func (msgs Messages) RecorderReady() string {
+	return Catalog.Format(msgs.locale, "recorderReady", nil)
+}
+
+// RecorderListening returns a localized message.
+func RecorderListening() string { return In(i18n.Locale()).RecorderListening() }
+
+// RecorderListening returns a localized message.
+func (msgs Messages) RecorderListening() string {
+	return Catalog.Format(msgs.locale, "recorderListening", nil)
+}
+
+// RecorderProcessing returns a localized message.
+func RecorderProcessing() string { return In(i18n.Locale()).RecorderProcessing() }
+
+// RecorderProcessing returns a localized message.
+func (msgs Messages) RecorderProcessing() string {
+	return Catalog.Format(msgs.locale, "recorderProcessing", nil)
+}
+
+// RecorderDone returns a localized message.
+func RecorderDone() string { return In(i18n.Locale()).RecorderDone() }
+
+// RecorderDone returns a localized message.
+func (msgs Messages) RecorderDone() string {
+	return Catalog.Format(msgs.locale, "recorderDone", nil)
+}
+
+// RecorderCanceled returns a localized message.
+func RecorderCanceled() string { return In(i18n.Locale()).RecorderCanceled() }
+
+// RecorderCanceled returns a localized message.
+func (msgs Messages) RecorderCanceled() string {
+	return Catalog.Format(msgs.locale, "recorderCanceled", nil)
+}
+
+// RecorderContractTitle returns a localized message.
+func RecorderContractTitle() string { return In(i18n.Locale()).RecorderContractTitle() }
+
+// RecorderContractTitle returns a localized message.
+func (msgs Messages) RecorderContractTitle() string {
+	return Catalog.Format(msgs.locale, "recorderContractTitle", nil)
+}
+
+// RecorderContract returns a localized message.
+func RecorderContract() string { return In(i18n.Locale()).RecorderContract() }
+
+// RecorderContract returns a localized message.
+func (msgs Messages) RecorderContract() string {
+	return Catalog.Format(msgs.locale, "recorderContract", nil)
+}
+
+// CatalogRecorderExpandingName returns a localized message.
+func CatalogRecorderExpandingName() string { return In(i18n.Locale()).CatalogRecorderExpandingName() }
+
+// CatalogRecorderExpandingName returns a localized message.
+func (msgs Messages) CatalogRecorderExpandingName() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_expanding_name", nil)
+}
+
+// CatalogRecorderExpandingPurpose returns a localized message.
+func CatalogRecorderExpandingPurpose() string {
+	return In(i18n.Locale()).CatalogRecorderExpandingPurpose()
+}
+
+// CatalogRecorderExpandingPurpose returns a localized message.
+func (msgs Messages) CatalogRecorderExpandingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_expanding_purpose", nil)
+}
+
+// NavRecorder returns a localized message.
+func NavRecorder() string { return In(i18n.Locale()).NavRecorder() }
+
+// NavRecorder returns a localized message.
+func (msgs Messages) NavRecorder() string {
+	return Catalog.Format(msgs.locale, "navRecorder", nil)
+}
+
+// RecorderSlideTitle returns a localized message.
+func RecorderSlideTitle() string { return In(i18n.Locale()).RecorderSlideTitle() }
+
+// RecorderSlideTitle returns a localized message.
+func (msgs Messages) RecorderSlideTitle() string {
+	return Catalog.Format(msgs.locale, "recorderSlideTitle", nil)
+}
+
+// RecorderSlideDescription returns a localized message.
+func RecorderSlideDescription() string { return In(i18n.Locale()).RecorderSlideDescription() }
+
+// RecorderSlideDescription returns a localized message.
+func (msgs Messages) RecorderSlideDescription() string {
+	return Catalog.Format(msgs.locale, "recorderSlideDescription", nil)
+}
+
+// CatalogRecorderSlidingName returns a localized message.
+func CatalogRecorderSlidingName() string { return In(i18n.Locale()).CatalogRecorderSlidingName() }
+
+// CatalogRecorderSlidingName returns a localized message.
+func (msgs Messages) CatalogRecorderSlidingName() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_sliding_name", nil)
+}
+
+// CatalogRecorderSlidingPurpose returns a localized message.
+func CatalogRecorderSlidingPurpose() string { return In(i18n.Locale()).CatalogRecorderSlidingPurpose() }
+
+// CatalogRecorderSlidingPurpose returns a localized message.
+func (msgs Messages) CatalogRecorderSlidingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_recorder_sliding_purpose", nil)
+}
+
+// RecorderPlacement returns a localized message.
+func RecorderPlacement() string { return In(i18n.Locale()).RecorderPlacement() }
+
+// RecorderPlacement returns a localized message.
+func (msgs Messages) RecorderPlacement() string {
+	return Catalog.Format(msgs.locale, "recorderPlacement", nil)
+}
+
+// RecorderPlaceLeft returns a localized message.
+func RecorderPlaceLeft() string { return In(i18n.Locale()).RecorderPlaceLeft() }
+
+// RecorderPlaceLeft returns a localized message.
+func (msgs Messages) RecorderPlaceLeft() string {
+	return Catalog.Format(msgs.locale, "recorderPlaceLeft", nil)
+}
+
+// RecorderPlaceCenter returns a localized message.
+func RecorderPlaceCenter() string { return In(i18n.Locale()).RecorderPlaceCenter() }
+
+// RecorderPlaceCenter returns a localized message.
+func (msgs Messages) RecorderPlaceCenter() string {
+	return Catalog.Format(msgs.locale, "recorderPlaceCenter", nil)
+}
+
+// RecorderPlaceRight returns a localized message.
+func RecorderPlaceRight() string { return In(i18n.Locale()).RecorderPlaceRight() }
+
+// RecorderPlaceRight returns a localized message.
+func (msgs Messages) RecorderPlaceRight() string {
+	return Catalog.Format(msgs.locale, "recorderPlaceRight", nil)
+}
+
+// RecorderDirection returns a localized message.
+func RecorderDirection() string { return In(i18n.Locale()).RecorderDirection() }
+
+// RecorderDirection returns a localized message.
+func (msgs Messages) RecorderDirection() string {
+	return Catalog.Format(msgs.locale, "recorderDirection", nil)
+}
+
+// RecorderAuto returns a localized message.
+func RecorderAuto() string { return In(i18n.Locale()).RecorderAuto() }
+
+// RecorderAuto returns a localized message.
+func (msgs Messages) RecorderAuto() string {
+	return Catalog.Format(msgs.locale, "recorderAuto", nil)
+}
+
+// RecorderToLeft returns a localized message.
+func RecorderToLeft() string { return In(i18n.Locale()).RecorderToLeft() }
+
+// RecorderToLeft returns a localized message.
+func (msgs Messages) RecorderToLeft() string {
+	return Catalog.Format(msgs.locale, "recorderToLeft", nil)
+}
+
+// RecorderToRight returns a localized message.
+func RecorderToRight() string { return In(i18n.Locale()).RecorderToRight() }
+
+// RecorderToRight returns a localized message.
+func (msgs Messages) RecorderToRight() string {
+	return Catalog.Format(msgs.locale, "recorderToRight", nil)
+}
+
+// RecorderToolbarAdd returns a localized message.
+func RecorderToolbarAdd() string { return In(i18n.Locale()).RecorderToolbarAdd() }
+
+// RecorderToolbarAdd returns a localized message.
+func (msgs Messages) RecorderToolbarAdd() string {
+	return Catalog.Format(msgs.locale, "recorderToolbarAdd", nil)
+}
+
+// RecorderToolbarModel returns a localized message.
+func RecorderToolbarModel() string { return In(i18n.Locale()).RecorderToolbarModel() }
+
+// RecorderToolbarModel returns a localized message.
+func (msgs Messages) RecorderToolbarModel() string {
+	return Catalog.Format(msgs.locale, "recorderToolbarModel", nil)
+}
+
+// RecorderToolbarSend returns a localized message.
+func RecorderToolbarSend() string { return In(i18n.Locale()).RecorderToolbarSend() }
+
+// RecorderToolbarSend returns a localized message.
+func (msgs Messages) RecorderToolbarSend() string {
+	return Catalog.Format(msgs.locale, "recorderToolbarSend", nil)
+}
+
+// RecorderMicrophone returns a localized message.
+func RecorderMicrophone() string { return In(i18n.Locale()).RecorderMicrophone() }
+
+// RecorderMicrophone returns a localized message.
+func (msgs Messages) RecorderMicrophone() string {
+	return Catalog.Format(msgs.locale, "recorderMicrophone", nil)
+}
+
+// RecorderMicReady returns a localized message.
+func RecorderMicReady() string { return In(i18n.Locale()).RecorderMicReady() }
+
+// RecorderMicReady returns a localized message.
+func (msgs Messages) RecorderMicReady() string {
+	return Catalog.Format(msgs.locale, "recorderMicReady", nil)
+}
+
+// RecorderMicRequest returns a localized message.
+func RecorderMicRequest() string { return In(i18n.Locale()).RecorderMicRequest() }
+
+// RecorderMicRequest returns a localized message.
+func (msgs Messages) RecorderMicRequest() string {
+	return Catalog.Format(msgs.locale, "recorderMicRequest", nil)
+}
+
+// RecorderMicListening returns a localized message.
+func RecorderMicListening() string { return In(i18n.Locale()).RecorderMicListening() }
+
+// RecorderMicListening returns a localized message.
+func (msgs Messages) RecorderMicListening() string {
+	return Catalog.Format(msgs.locale, "recorderMicListening", nil)
+}
+
+// RecorderMicStopped returns a localized message.
+func RecorderMicStopped() string { return In(i18n.Locale()).RecorderMicStopped() }
+
+// RecorderMicStopped returns a localized message.
+func (msgs Messages) RecorderMicStopped() string {
+	return Catalog.Format(msgs.locale, "recorderMicStopped", nil)
+}
+
+// RecorderMicDenied returns a localized message.
+func RecorderMicDenied() string { return In(i18n.Locale()).RecorderMicDenied() }
+
+// RecorderMicDenied returns a localized message.
+func (msgs Messages) RecorderMicDenied() string {
+	return Catalog.Format(msgs.locale, "recorderMicDenied", nil)
+}
+
+// RecorderMicMissing returns a localized message.
+func RecorderMicMissing() string { return In(i18n.Locale()).RecorderMicMissing() }
+
+// RecorderMicMissing returns a localized message.
+func (msgs Messages) RecorderMicMissing() string {
+	return Catalog.Format(msgs.locale, "recorderMicMissing", nil)
+}
+
+// RecorderMicBusy returns a localized message.
+func RecorderMicBusy() string { return In(i18n.Locale()).RecorderMicBusy() }
+
+// RecorderMicBusy returns a localized message.
+func (msgs Messages) RecorderMicBusy() string {
+	return Catalog.Format(msgs.locale, "recorderMicBusy", nil)
+}
+
+// RecorderMicUnsupported returns a localized message.
+func RecorderMicUnsupported() string { return In(i18n.Locale()).RecorderMicUnsupported() }
+
+// RecorderMicUnsupported returns a localized message.
+func (msgs Messages) RecorderMicUnsupported() string {
+	return Catalog.Format(msgs.locale, "recorderMicUnsupported", nil)
+}
+
+// RecorderMicFailed returns a localized message.
+func RecorderMicFailed() string { return In(i18n.Locale()).RecorderMicFailed() }
+
+// RecorderMicFailed returns a localized message.
+func (msgs Messages) RecorderMicFailed() string {
+	return Catalog.Format(msgs.locale, "recorderMicFailed", nil)
+}
+
+// RecorderMicPending returns a localized message.
+func RecorderMicPending() string { return In(i18n.Locale()).RecorderMicPending() }
+
+// RecorderMicPending returns a localized message.
+func (msgs Messages) RecorderMicPending() string {
+	return Catalog.Format(msgs.locale, "recorderMicPending", nil)
+}
+
+// RecorderMicCancelWait returns a localized message.
+func RecorderMicCancelWait() string { return In(i18n.Locale()).RecorderMicCancelWait() }
+
+// RecorderMicCancelWait returns a localized message.
+func (msgs Messages) RecorderMicCancelWait() string {
+	return Catalog.Format(msgs.locale, "recorderMicCancelWait", nil)
+}

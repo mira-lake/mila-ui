@@ -72,6 +72,9 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range diffViewerIDs {
 		routes = append(routes, "#components/"+id)
 	}
+	for _, id := range annotationIDs {
+		routes = append(routes, "#components/"+id)
+	}
 	for _, id := range codeEditorIDs {
 		routes = append(routes, "#components/"+id)
 	}

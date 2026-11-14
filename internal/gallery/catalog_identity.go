@@ -14,6 +14,7 @@ func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
 }
 
 var navigationEnglishNames = map[string]string{
+	"录音":           "Recorder",
 	"对话框":          "Dialog",
 	"骨架屏":          "Skeleton",
 	"饼环图":          "Pie & Donut",
@@ -76,6 +77,9 @@ var navigationEnglishNames = map[string]string{
 	"Markdown 阅读器": "Markdown Reader",
 	"代码展示":         "Code Display",
 	"差异对比":         "Diff Viewer",
+	"正文差异":         "Text Diff",
+	"AI 行内编辑":      "AI Inline Edit",
+	"文本批注":         "Text Annotation",
 	"代码编辑器":        "Code Editor",
 	"终端":           "Terminal",
 	"日历":           "Calendar",
