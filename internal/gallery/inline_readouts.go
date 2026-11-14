@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -15,10 +16,11 @@ import (
 var inlineReadoutIDs = []string{"inline-stats-numbers", "inline-stats-bar", "inline-stats-compact", "inline-relative-time", "inline-relative-boundaries"}
 
 type inlineReadoutDemo struct {
-	Sample, Inspected int
-	Offset            time.Duration
-	Live              bool
-	Started           time.Time
+	Sample    string
+	Inspected int
+	Offset    time.Duration
+	Live      bool
+	Started   time.Time
 }
 
 type inlineReadoutFamily struct{ Forms, Modules, Previews [5]inlineReadoutDemo }
@@ -39,6 +41,27 @@ var inlineStatsSamples = []diffviewer.DiffStatsOptions{
 	{Deleted: 240, Status: diffviewer.StatsComplete},
 }
 
+var inlineStatsSampleIDs = []string{"mixed", "large", "zero", "partial", "partial-zero", "pending", "unknown", "binary", "uncountable", "added", "deleted"}
+
+func (d *inlineReadoutDemo) statistics() diffviewer.DiffStatsOptions {
+	if d.Sample == "" {
+		d.Sample = inlineStatsSampleIDs[0]
+	}
+	index := slices.Index(inlineStatsSampleIDs, d.Sample)
+	if index < 0 {
+		index = 0
+	}
+	return inlineStatsSamples[index]
+}
+
+func inlineStatsChoices(language string) []segmented.SegmentOption {
+	options := make([]segmented.SegmentOption, len(inlineStatsSampleIDs))
+	for i, id := range inlineStatsSampleIDs {
+		options[i] = segmented.SegmentOption{ID: id, Label: inlineCopy(language, fmt.Sprintf("Sample%d", i))}
+	}
+	return options
+}
+
 func (d *inlineReadoutDemo) now(frame time.Time) time.Time {
 	now := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC).Add(d.Offset)
 	if d.Live {
@@ -54,7 +77,7 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 	root.Children(func() {
 		readout := func(c *ui.Context) ui.Element {
 			if index < 3 {
-				o := inlineStatsSamples[d.Sample%len(inlineStatsSamples)]
+				o := d.statistics()
 				o.Variant = diffviewer.StatsVariant(index)
 				return diffviewer.DiffStats(c, o)
 			} else {
@@ -86,7 +109,7 @@ func renderInlineReadout(c *ui.Context, index int, d *inlineReadoutDemo, compact
 		}
 		ui.Row(c.Key("controls")).Wrap().Gap(4).Children(func() {
 			if index < 3 {
-				button.Button(c, inlineCopy(c.Locale(), "NextSample"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Sample = (d.Sample + 1) % len(inlineStatsSamples) })
+				segmented.Segmented(c.Key("data"), &d.Sample, inlineStatsChoices(c.Locale()), segmented.SegmentedOptions{Label: inlineCopy(c.Locale(), "Data"), Size: button.Small})
 			} else {
 				button.Button(c.Key("advance"), inlineCopy(c.Locale(), "Advance"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Offset += time.Minute })
 				label := "Start"
@@ -120,7 +143,7 @@ func (s *State) inlineReadoutSections(index int) []documentSection {
 		ui.Text(c, inlineCopy(c.Locale(), "Help")).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 		code := ""
 		if index < 3 {
-			o := inlineStatsSamples[d.Sample%len(inlineStatsSamples)]
+			o := d.statistics()
 			code = fmt.Sprintf("diffviewer.DiffStats(c.Key(\"original-change\"), diffviewer.DiffStatsOptions{\n    Added: %d, Deleted: %d,\n    Status: diffviewer.%s, Variant: diffviewer.%s,\n})", o.Added, o.Deleted, [...]string{"StatsUnknown", "StatsComplete", "StatsPartial", "StatsPending", "StatsBinary", "StatsUncountable"}[o.Status], [...]string{"StatsNumbers", "StatsBar", "StatsCompact"}[index])
 		} else {
 			code = "// The application retains event/now and schedules refresh only while visible.\n// Convert event.In(viewerLocation) to select the display zone.\ntimer.RelativeTime(c.Key(\"original-event\"), timer.RelativeTimeOptions{\n    Time: event, Now: now,\n})"

@@ -5374,7 +5374,6 @@
   "inlineReadoutPurpose3": "调用方提供事件时间、观测时间和刷新调度。",
   "inlineReadoutPurpose4": "检查分钟、小时、周、日期、未知与未来边界。",
   "inlineReadoutItem": "整理长篇中文与英文项目文档 · component-layout-notes.md",
-  "inlineReadoutNextSample": "切换数据",
   "inlineReadoutAdvance": "快进 1 分钟",
   "inlineReadoutStart": "运行示例时钟",
   "inlineReadoutPause": "暂停示例时钟",
@@ -5392,5 +5391,17 @@
   "catalog_inline_relative_boundaries_name": "相对时间边界",
   "catalog_inline_relative_boundaries_purpose": "检查分钟、小时、周、日期、未知与未来边界。",
   "inlineReadoutNavTime": "事件时间",
-  "inlineReadoutNavStats": "变更统计"
+  "inlineReadoutNavStats": "变更统计",
+  "inlineReadoutData": "示例数据",
+  "inlineReadoutSample0": "混合",
+  "inlineReadoutSample1": "大数",
+  "inlineReadoutSample2": "零",
+  "inlineReadoutSample3": "部分",
+  "inlineReadoutSample4": "部分零",
+  "inlineReadoutSample5": "统计中",
+  "inlineReadoutSample6": "未知",
+  "inlineReadoutSample7": "二进制",
+  "inlineReadoutSample8": "不可计数",
+  "inlineReadoutSample9": "全增",
+  "inlineReadoutSample10": "全删"
 }

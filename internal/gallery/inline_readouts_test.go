@@ -30,8 +30,8 @@ func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 				}
 				tt.Key(0, ui.KeyEscape)
 			}
-			tt.Click("Next data state")
-			if d.Sample != 1 {
+			tt.Click("Large")
+			if d.Sample != "large" {
 				t.Fatal("data control failed")
 			}
 		} else {
@@ -61,6 +61,67 @@ func TestInlineReadoutNativeActionsAndSeparateOwners(t *testing.T) {
 	s.InlineReadouts.Forms[3].Offset = time.Hour
 	if s.InlineReadouts.Modules[3].Offset != 0 || s.InlineReadouts.Previews[3].Offset != 0 {
 		t.Fatal("clock owners shared")
+	}
+}
+
+func TestInlineReadoutDataChoiceKeyboardAndIdentity(t *testing.T) {
+	for index := range 3 {
+		d := inlineReadoutDemo{}
+		shown := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			if shown {
+				renderInlineReadout(c, index, &d, false, true)
+			}
+		}, 390, 800)
+		tt.SetLocale("en")
+		if d.Sample != "mixed" {
+			t.Fatal("initial data is not mixed")
+		}
+		if err := tt.Click("Zero"); err != nil {
+			t.Fatal(err)
+		}
+		if d.Sample != "zero" || d.Inspected != 0 {
+			t.Fatal("direct selection did not stay independent")
+		}
+		a, ok := tt.AccessByRole(ui.RoleRadio, "Zero")
+		if !ok || !a.Checked {
+			t.Fatalf("selection not exposed: %+v", a)
+		}
+		tt.Key(0, ui.KeyRight)
+		if d.Sample != "partial" {
+			t.Fatal("arrow selection failed")
+		}
+		if index > 0 {
+			tt.Click("Change statistics")
+			if !tt.HasText("Partial counts (at least): 12 additions, 0 deletions") {
+				t.Fatal("selection did not update exact disclosure")
+			}
+			tt.Key(0, ui.KeyEscape)
+		} else if !tt.HasText("+12") {
+			t.Fatal("selection did not update exact readout")
+		}
+		tt.SetLocale("zh-Hans")
+		tt.SetSize(280, 800)
+		if d.Sample != "partial" {
+			t.Fatal("locale/resize replaced data ID")
+		}
+		shown = false
+		tt.Frame()
+		shown = true
+		tt.Frame()
+		if d.Sample != "partial" {
+			t.Fatal("remount replaced selection")
+		}
+		for i, id := range inlineStatsSampleIDs {
+			tt.SetLocale("en")
+			choice := inlineStatsChoices("en")[i]
+			if err := tt.Click(choice.Label); err != nil {
+				t.Fatal(err)
+			}
+			if d.Sample != id {
+				t.Fatalf("cannot choose %s", id)
+			}
+		}
 	}
 }
 
@@ -159,7 +220,7 @@ func TestInlineReadoutVisualSpecimen(t *testing.T) {
 						})
 					}
 				})
-			}, width, 850)
+			}, width, 1250)
 			tt.SetLocale("zh-Hans")
 			shot(t, tt, fmt.Sprintf("inline-specimen-dark-%t-%d", dark, width))
 		}

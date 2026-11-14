@@ -1196,7 +1196,6 @@
   "inlineReadoutPurpose3": "Event time and observation time supplied and refreshed by the caller.",
   "inlineReadoutPurpose4": "Inspect minute, hour, week, date, unknown and future boundaries.",
   "inlineReadoutItem": "Refine long component documentation · component-layout-notes.md",
-  "inlineReadoutNextSample": "Next data state",
   "inlineReadoutAdvance": "Advance 1 minute",
   "inlineReadoutStart": "Run example clock",
   "inlineReadoutPause": "Pause example clock",
@@ -1214,5 +1213,17 @@
   "catalog_inline_relative_boundaries_name": "Relative Time Boundaries",
   "catalog_inline_relative_boundaries_purpose": "Inspect minute, hour, week, date, unknown and future boundaries.",
   "inlineReadoutNavTime": "Relative time",
-  "inlineReadoutNavStats": "Change statistics"
+  "inlineReadoutNavStats": "Change statistics",
+  "inlineReadoutData": "Example data",
+  "inlineReadoutSample0": "Mixed",
+  "inlineReadoutSample1": "Large",
+  "inlineReadoutSample2": "Zero",
+  "inlineReadoutSample3": "Partial",
+  "inlineReadoutSample4": "Partial zero",
+  "inlineReadoutSample5": "Counting",
+  "inlineReadoutSample6": "Unknown",
+  "inlineReadoutSample7": "Binary",
+  "inlineReadoutSample8": "Uncountable",
+  "inlineReadoutSample9": "Only added",
+  "inlineReadoutSample10": "Only removed"
 }

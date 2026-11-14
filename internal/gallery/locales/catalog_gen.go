@@ -19628,14 +19628,6 @@ func (msgs Messages) InlineReadoutItem() string {
 	return Catalog.Format(msgs.locale, "inlineReadoutItem", nil)
 }
 
-// InlineReadoutNextSample returns a localized message.
-func InlineReadoutNextSample() string { return In(i18n.Locale()).InlineReadoutNextSample() }
-
-// InlineReadoutNextSample returns a localized message.
-func (msgs Messages) InlineReadoutNextSample() string {
-	return Catalog.Format(msgs.locale, "inlineReadoutNextSample", nil)
-}
-
 // InlineReadoutAdvance returns a localized message.
 func InlineReadoutAdvance() string { return In(i18n.Locale()).InlineReadoutAdvance() }
 
@@ -19788,4 +19780,100 @@ func InlineReadoutNavStats() string { return In(i18n.Locale()).InlineReadoutNavS
 // InlineReadoutNavStats returns a localized message.
 func (msgs Messages) InlineReadoutNavStats() string {
 	return Catalog.Format(msgs.locale, "inlineReadoutNavStats", nil)
+}
+
+// InlineReadoutData returns a localized message.
+func InlineReadoutData() string { return In(i18n.Locale()).InlineReadoutData() }
+
+// InlineReadoutData returns a localized message.
+func (msgs Messages) InlineReadoutData() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutData", nil)
+}
+
+// InlineReadoutSample0 returns a localized message.
+func InlineReadoutSample0() string { return In(i18n.Locale()).InlineReadoutSample0() }
+
+// InlineReadoutSample0 returns a localized message.
+func (msgs Messages) InlineReadoutSample0() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample0", nil)
+}
+
+// InlineReadoutSample1 returns a localized message.
+func InlineReadoutSample1() string { return In(i18n.Locale()).InlineReadoutSample1() }
+
+// InlineReadoutSample1 returns a localized message.
+func (msgs Messages) InlineReadoutSample1() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample1", nil)
+}
+
+// InlineReadoutSample2 returns a localized message.
+func InlineReadoutSample2() string { return In(i18n.Locale()).InlineReadoutSample2() }
+
+// InlineReadoutSample2 returns a localized message.
+func (msgs Messages) InlineReadoutSample2() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample2", nil)
+}
+
+// InlineReadoutSample3 returns a localized message.
+func InlineReadoutSample3() string { return In(i18n.Locale()).InlineReadoutSample3() }
+
+// InlineReadoutSample3 returns a localized message.
+func (msgs Messages) InlineReadoutSample3() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample3", nil)
+}
+
+// InlineReadoutSample4 returns a localized message.
+func InlineReadoutSample4() string { return In(i18n.Locale()).InlineReadoutSample4() }
+
+// InlineReadoutSample4 returns a localized message.
+func (msgs Messages) InlineReadoutSample4() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample4", nil)
+}
+
+// InlineReadoutSample5 returns a localized message.
+func InlineReadoutSample5() string { return In(i18n.Locale()).InlineReadoutSample5() }
+
+// InlineReadoutSample5 returns a localized message.
+func (msgs Messages) InlineReadoutSample5() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample5", nil)
+}
+
+// InlineReadoutSample6 returns a localized message.
+func InlineReadoutSample6() string { return In(i18n.Locale()).InlineReadoutSample6() }
+
+// InlineReadoutSample6 returns a localized message.
+func (msgs Messages) InlineReadoutSample6() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample6", nil)
+}
+
+// InlineReadoutSample7 returns a localized message.
+func InlineReadoutSample7() string { return In(i18n.Locale()).InlineReadoutSample7() }
+
+// InlineReadoutSample7 returns a localized message.
+func (msgs Messages) InlineReadoutSample7() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample7", nil)
+}
+
+// InlineReadoutSample8 returns a localized message.
+func InlineReadoutSample8() string { return In(i18n.Locale()).InlineReadoutSample8() }
+
+// InlineReadoutSample8 returns a localized message.
+func (msgs Messages) InlineReadoutSample8() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample8", nil)
+}
+
+// InlineReadoutSample9 returns a localized message.
+func InlineReadoutSample9() string { return In(i18n.Locale()).InlineReadoutSample9() }
+
+// InlineReadoutSample9 returns a localized message.
+func (msgs Messages) InlineReadoutSample9() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample9", nil)
+}
+
+// InlineReadoutSample10 returns a localized message.
+func InlineReadoutSample10() string { return In(i18n.Locale()).InlineReadoutSample10() }
+
+// InlineReadoutSample10 returns a localized message.
+func (msgs Messages) InlineReadoutSample10() string {
+	return Catalog.Format(msgs.locale, "inlineReadoutSample10", nil)
 }
