@@ -7,7 +7,12 @@ var browserUsage = map[string]string{
 	"docs/components/thread-info.md": `// Compose caller-owned records using the public controls documented in this guide.
 list.List(c.Key("collaborators"), &model.List, items, list.Options{Label: "Collaborators"})
 diffviewer.DiffStats(c.Key("changes"), diffviewer.DiffStatsOptions{Added: added, Deleted: deleted, Status: diffviewer.StatsComplete})`,
-	"docs/components/date-reel.md":       (&dateReelDemo{}).source(0, "en"),
+	"docs/components/date-reel.md": (&dateReelDemo{}).source(0, "en"),
+	"docs/components/shortcut-recorder.md": `c.Key("palette-shortcut")
+shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOptions{
+    BindingID: "nav.palette", Scope: "!terminalFocus", Label: "Command Palette: Toggle",
+    Compact: true, Clearable: true, HasReset: true, ResetValue: shortcut.NewChord(ui.Ctrl, ui.KeyK),
+})`,
 	"docs/components/command-palette.md": (&commandPaletteDemo{}).source("en"),
 	"docs/components/recorder.md":        (&recorderDemo{}).source(),
 	"docs/components/color-picker.md":    (&colorPickerDemo{}).source(),

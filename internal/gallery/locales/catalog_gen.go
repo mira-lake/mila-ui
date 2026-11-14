@@ -6396,6 +6396,86 @@ func (msgs Messages) CatalogSelectTreePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_select_tree_purpose", nil)
 }
 
+// CatalogShortcutKeysName returns a localized message.
+func CatalogShortcutKeysName() string { return In(i18n.Locale()).CatalogShortcutKeysName() }
+
+// CatalogShortcutKeysName returns a localized message.
+func (msgs Messages) CatalogShortcutKeysName() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_keys_name", nil)
+}
+
+// CatalogShortcutKeysPurpose returns a localized message.
+func CatalogShortcutKeysPurpose() string { return In(i18n.Locale()).CatalogShortcutKeysPurpose() }
+
+// CatalogShortcutKeysPurpose returns a localized message.
+func (msgs Messages) CatalogShortcutKeysPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_keys_purpose", nil)
+}
+
+// CatalogShortcutKeysShort returns a localized message.
+func CatalogShortcutKeysShort() string { return In(i18n.Locale()).CatalogShortcutKeysShort() }
+
+// CatalogShortcutKeysShort returns a localized message.
+func (msgs Messages) CatalogShortcutKeysShort() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_keys_short", nil)
+}
+
+// CatalogShortcutRecorderConflictName returns a localized message.
+func CatalogShortcutRecorderConflictName() string {
+	return In(i18n.Locale()).CatalogShortcutRecorderConflictName()
+}
+
+// CatalogShortcutRecorderConflictName returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderConflictName() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_conflict_name", nil)
+}
+
+// CatalogShortcutRecorderConflictPurpose returns a localized message.
+func CatalogShortcutRecorderConflictPurpose() string {
+	return In(i18n.Locale()).CatalogShortcutRecorderConflictPurpose()
+}
+
+// CatalogShortcutRecorderConflictPurpose returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderConflictPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_conflict_purpose", nil)
+}
+
+// CatalogShortcutRecorderConflictShort returns a localized message.
+func CatalogShortcutRecorderConflictShort() string {
+	return In(i18n.Locale()).CatalogShortcutRecorderConflictShort()
+}
+
+// CatalogShortcutRecorderConflictShort returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderConflictShort() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_conflict_short", nil)
+}
+
+// CatalogShortcutRecorderName returns a localized message.
+func CatalogShortcutRecorderName() string { return In(i18n.Locale()).CatalogShortcutRecorderName() }
+
+// CatalogShortcutRecorderName returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderName() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_name", nil)
+}
+
+// CatalogShortcutRecorderPurpose returns a localized message.
+func CatalogShortcutRecorderPurpose() string {
+	return In(i18n.Locale()).CatalogShortcutRecorderPurpose()
+}
+
+// CatalogShortcutRecorderPurpose returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_purpose", nil)
+}
+
+// CatalogShortcutRecorderShort returns a localized message.
+func CatalogShortcutRecorderShort() string { return In(i18n.Locale()).CatalogShortcutRecorderShort() }
+
+// CatalogShortcutRecorderShort returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderShort() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_short", nil)
+}
+
 // CatalogSidebarArrowlessName returns a localized message.
 func CatalogSidebarArrowlessName() string { return In(i18n.Locale()).CatalogSidebarArrowlessName() }
 
@@ -19454,6 +19534,296 @@ func ShellTry() string { return In(i18n.Locale()).ShellTry() }
 // ShellTry returns a localized message.
 func (msgs Messages) ShellTry() string {
 	return Catalog.Format(msgs.locale, "shellTry", nil)
+}
+
+// ShortcutDemoAllowSingleKey returns a localized message.
+func ShortcutDemoAllowSingleKey() string { return In(i18n.Locale()).ShortcutDemoAllowSingleKey() }
+
+// ShortcutDemoAllowSingleKey returns a localized message.
+func (msgs Messages) ShortcutDemoAllowSingleKey() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoAllowSingleKey", nil)
+}
+
+// ShortcutDemoChordCapsHeading returns a localized message.
+func ShortcutDemoChordCapsHeading() string { return In(i18n.Locale()).ShortcutDemoChordCapsHeading() }
+
+// ShortcutDemoChordCapsHeading returns a localized message.
+func (msgs Messages) ShortcutDemoChordCapsHeading() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoChordCapsHeading", nil)
+}
+
+// ShortcutDemoContract0 returns a localized message.
+func ShortcutDemoContract0() string { return In(i18n.Locale()).ShortcutDemoContract0() }
+
+// ShortcutDemoContract0 returns a localized message.
+func (msgs Messages) ShortcutDemoContract0() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoContract0", nil)
+}
+
+// ShortcutDemoContract1 returns a localized message.
+func ShortcutDemoContract1() string { return In(i18n.Locale()).ShortcutDemoContract1() }
+
+// ShortcutDemoContract1 returns a localized message.
+func (msgs Messages) ShortcutDemoContract1() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoContract1", nil)
+}
+
+// ShortcutDemoContract2 returns a localized message.
+func ShortcutDemoContract2() string { return In(i18n.Locale()).ShortcutDemoContract2() }
+
+// ShortcutDemoContract2 returns a localized message.
+func (msgs Messages) ShortcutDemoContract2() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoContract2", nil)
+}
+
+// ShortcutDemoContractTitle returns a localized message.
+func ShortcutDemoContractTitle() string { return In(i18n.Locale()).ShortcutDemoContractTitle() }
+
+// ShortcutDemoContractTitle returns a localized message.
+func (msgs Messages) ShortcutDemoContractTitle() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoContractTitle", nil)
+}
+
+// ShortcutDemoDisabled returns a localized message.
+func ShortcutDemoDisabled() string { return In(i18n.Locale()).ShortcutDemoDisabled() }
+
+// ShortcutDemoDisabled returns a localized message.
+func (msgs Messages) ShortcutDemoDisabled() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoDisabled", nil)
+}
+
+// ShortcutDemoEventCleared returns a localized message.
+func ShortcutDemoEventCleared(id string) string {
+	return In(i18n.Locale()).ShortcutDemoEventCleared(id)
+}
+
+// ShortcutDemoEventCleared returns a localized message.
+func (msgs Messages) ShortcutDemoEventCleared(id string) string {
+	return Catalog.Format(msgs.locale, "shortcutDemoEventCleared", map[string]any{"id": id})
+}
+
+// ShortcutDemoEventOverride returns a localized message.
+func ShortcutDemoEventOverride(id string, chord string, other string) string {
+	return In(i18n.Locale()).ShortcutDemoEventOverride(id, chord, other)
+}
+
+// ShortcutDemoEventOverride returns a localized message.
+func (msgs Messages) ShortcutDemoEventOverride(id string, chord string, other string) string {
+	return Catalog.Format(msgs.locale, "shortcutDemoEventOverride", map[string]any{"id": id, "chord": chord, "other": other})
+}
+
+// ShortcutDemoEventRecorded returns a localized message.
+func ShortcutDemoEventRecorded(id string, chord string) string {
+	return In(i18n.Locale()).ShortcutDemoEventRecorded(id, chord)
+}
+
+// ShortcutDemoEventRecorded returns a localized message.
+func (msgs Messages) ShortcutDemoEventRecorded(id string, chord string) string {
+	return Catalog.Format(msgs.locale, "shortcutDemoEventRecorded", map[string]any{"id": id, "chord": chord})
+}
+
+// ShortcutDemoEventReset returns a localized message.
+func ShortcutDemoEventReset(id string, chord string) string {
+	return In(i18n.Locale()).ShortcutDemoEventReset(id, chord)
+}
+
+// ShortcutDemoEventReset returns a localized message.
+func (msgs Messages) ShortcutDemoEventReset(id string, chord string) string {
+	return Catalog.Format(msgs.locale, "shortcutDemoEventReset", map[string]any{"id": id, "chord": chord})
+}
+
+// ShortcutDemoLivePressed returns a localized message.
+func ShortcutDemoLivePressed() string { return In(i18n.Locale()).ShortcutDemoLivePressed() }
+
+// ShortcutDemoLivePressed returns a localized message.
+func (msgs Messages) ShortcutDemoLivePressed() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoLivePressed", nil)
+}
+
+// ShortcutDemoMacSymbols returns a localized message.
+func ShortcutDemoMacSymbols() string { return In(i18n.Locale()).ShortcutDemoMacSymbols() }
+
+// ShortcutDemoMacSymbols returns a localized message.
+func (msgs Messages) ShortcutDemoMacSymbols() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoMacSymbols", nil)
+}
+
+// ShortcutDemoMutedCaps returns a localized message.
+func ShortcutDemoMutedCaps() string { return In(i18n.Locale()).ShortcutDemoMutedCaps() }
+
+// ShortcutDemoMutedCaps returns a localized message.
+func (msgs Messages) ShortcutDemoMutedCaps() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoMutedCaps", nil)
+}
+
+// ShortcutDemoNarrowWidth returns a localized message.
+func ShortcutDemoNarrowWidth() string { return In(i18n.Locale()).ShortcutDemoNarrowWidth() }
+
+// ShortcutDemoNarrowWidth returns a localized message.
+func (msgs Messages) ShortcutDemoNarrowWidth() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoNarrowWidth", nil)
+}
+
+// ShortcutDemoPrimaryActionHint returns a localized message.
+func ShortcutDemoPrimaryActionHint() string { return In(i18n.Locale()).ShortcutDemoPrimaryActionHint() }
+
+// ShortcutDemoPrimaryActionHint returns a localized message.
+func (msgs Messages) ShortcutDemoPrimaryActionHint() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPrimaryActionHint", nil)
+}
+
+// ShortcutDemoPrimaryActionTitle returns a localized message.
+func ShortcutDemoPrimaryActionTitle() string {
+	return In(i18n.Locale()).ShortcutDemoPrimaryActionTitle()
+}
+
+// ShortcutDemoPrimaryActionTitle returns a localized message.
+func (msgs Messages) ShortcutDemoPrimaryActionTitle() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPrimaryActionTitle", nil)
+}
+
+// ShortcutDemoPurpose0 returns a localized message.
+func ShortcutDemoPurpose0() string { return In(i18n.Locale()).ShortcutDemoPurpose0() }
+
+// ShortcutDemoPurpose0 returns a localized message.
+func (msgs Messages) ShortcutDemoPurpose0() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPurpose0", nil)
+}
+
+// ShortcutDemoPurpose1 returns a localized message.
+func ShortcutDemoPurpose1() string { return In(i18n.Locale()).ShortcutDemoPurpose1() }
+
+// ShortcutDemoPurpose1 returns a localized message.
+func (msgs Messages) ShortcutDemoPurpose1() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPurpose1", nil)
+}
+
+// ShortcutDemoPurpose2 returns a localized message.
+func ShortcutDemoPurpose2() string { return In(i18n.Locale()).ShortcutDemoPurpose2() }
+
+// ShortcutDemoPurpose2 returns a localized message.
+func (msgs Messages) ShortcutDemoPurpose2() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPurpose2", nil)
+}
+
+// ShortcutDemoReplaceConflict returns a localized message.
+func ShortcutDemoReplaceConflict() string { return In(i18n.Locale()).ShortcutDemoReplaceConflict() }
+
+// ShortcutDemoReplaceConflict returns a localized message.
+func (msgs Messages) ShortcutDemoReplaceConflict() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoReplaceConflict", nil)
+}
+
+// ShortcutDemoResetAllRows returns a localized message.
+func ShortcutDemoResetAllRows() string { return In(i18n.Locale()).ShortcutDemoResetAllRows() }
+
+// ShortcutDemoResetAllRows returns a localized message.
+func (msgs Messages) ShortcutDemoResetAllRows() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoResetAllRows", nil)
+}
+
+// ShortcutDemoRowEditorFind returns a localized message.
+func ShortcutDemoRowEditorFind() string { return In(i18n.Locale()).ShortcutDemoRowEditorFind() }
+
+// ShortcutDemoRowEditorFind returns a localized message.
+func (msgs Messages) ShortcutDemoRowEditorFind() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowEditorFind", nil)
+}
+
+// ShortcutDemoRowPalette returns a localized message.
+func ShortcutDemoRowPalette() string { return In(i18n.Locale()).ShortcutDemoRowPalette() }
+
+// ShortcutDemoRowPalette returns a localized message.
+func (msgs Messages) ShortcutDemoRowPalette() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowPalette", nil)
+}
+
+// ShortcutDemoRowProjectSearch returns a localized message.
+func ShortcutDemoRowProjectSearch() string { return In(i18n.Locale()).ShortcutDemoRowProjectSearch() }
+
+// ShortcutDemoRowProjectSearch returns a localized message.
+func (msgs Messages) ShortcutDemoRowProjectSearch() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowProjectSearch", nil)
+}
+
+// ShortcutDemoRowTerminalFind returns a localized message.
+func ShortcutDemoRowTerminalFind() string { return In(i18n.Locale()).ShortcutDemoRowTerminalFind() }
+
+// ShortcutDemoRowTerminalFind returns a localized message.
+func (msgs Messages) ShortcutDemoRowTerminalFind() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowTerminalFind", nil)
+}
+
+// ShortcutDemoRowTogglePanel returns a localized message.
+func ShortcutDemoRowTogglePanel() string { return In(i18n.Locale()).ShortcutDemoRowTogglePanel() }
+
+// ShortcutDemoRowTogglePanel returns a localized message.
+func (msgs Messages) ShortcutDemoRowTogglePanel() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowTogglePanel", nil)
+}
+
+// ShortcutDemoRowUnassigned returns a localized message.
+func ShortcutDemoRowUnassigned() string { return In(i18n.Locale()).ShortcutDemoRowUnassigned() }
+
+// ShortcutDemoRowUnassigned returns a localized message.
+func (msgs Messages) ShortcutDemoRowUnassigned() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowUnassigned", nil)
+}
+
+// ShortcutDemoSingleCapsHeading returns a localized message.
+func ShortcutDemoSingleCapsHeading() string { return In(i18n.Locale()).ShortcutDemoSingleCapsHeading() }
+
+// ShortcutDemoSingleCapsHeading returns a localized message.
+func (msgs Messages) ShortcutDemoSingleCapsHeading() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoSingleCapsHeading", nil)
+}
+
+// ShortcutDemoSmallCaps returns a localized message.
+func ShortcutDemoSmallCaps() string { return In(i18n.Locale()).ShortcutDemoSmallCaps() }
+
+// ShortcutDemoSmallCaps returns a localized message.
+func (msgs Messages) ShortcutDemoSmallCaps() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoSmallCaps", nil)
+}
+
+// ShortcutDemoTitle0 returns a localized message.
+func ShortcutDemoTitle0() string { return In(i18n.Locale()).ShortcutDemoTitle0() }
+
+// ShortcutDemoTitle0 returns a localized message.
+func (msgs Messages) ShortcutDemoTitle0() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoTitle0", nil)
+}
+
+// ShortcutDemoTitle1 returns a localized message.
+func ShortcutDemoTitle1() string { return In(i18n.Locale()).ShortcutDemoTitle1() }
+
+// ShortcutDemoTitle1 returns a localized message.
+func (msgs Messages) ShortcutDemoTitle1() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoTitle1", nil)
+}
+
+// ShortcutDemoTitle2 returns a localized message.
+func ShortcutDemoTitle2() string { return In(i18n.Locale()).ShortcutDemoTitle2() }
+
+// ShortcutDemoTitle2 returns a localized message.
+func (msgs Messages) ShortcutDemoTitle2() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoTitle2", nil)
+}
+
+// ShortcutDemoUsage returns a localized message.
+func ShortcutDemoUsage() string { return In(i18n.Locale()).ShortcutDemoUsage() }
+
+// ShortcutDemoUsage returns a localized message.
+func (msgs Messages) ShortcutDemoUsage() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoUsage", nil)
+}
+
+// ShortcutDemoWhenLabel returns a localized message.
+func ShortcutDemoWhenLabel() string { return In(i18n.Locale()).ShortcutDemoWhenLabel() }
+
+// ShortcutDemoWhenLabel returns a localized message.
+func (msgs Messages) ShortcutDemoWhenLabel() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoWhenLabel", nil)
 }
 
 // SiblingNext returns a localized message.

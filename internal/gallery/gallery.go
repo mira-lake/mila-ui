@@ -96,11 +96,13 @@ type State struct {
 	NavScroll               ui.ScrollState
 
 	CompactDescriptions compactDescriptionsFamily
+	Shortcuts           shortcutFamily
 }
 
 // New returns the initial gallery model.
 func New() *State {
 	s := &State{
+		Shortcuts:     newShortcutFamily(),
 		Metadata:      newMetadataFamily(),
 		Skeletons:     newSkeletonFamily(),
 		Layouts:       newLayoutFamily(),
