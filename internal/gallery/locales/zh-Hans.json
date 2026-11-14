@@ -5398,5 +5398,15 @@
   "metadataName": "北辰资料集",
   "metadataCollectionName": "观测笔记",
   "metadataShortNote": "季节观测笔记与参考资料。",
-  "metadataLongText": "展示长文本"
+  "metadataLongText": "展示长文本",
+  "compactBorderedDescriptionsTitle": "紧凑带框",
+  "compactBorderedDescriptionsPurpose": "基于带框描述列表压缩字号与行间距，保留名称列浅底、细分隔和原有阅读顺序。",
+  "compactBorderedDescriptionsContract": "与 Descriptions-03 使用同一组字段和同一套边框样式；通过 Compact 与 Bordered 组合得到紧凑版本。正文仍可完整换行和选择复制，宽窄与长文本设置只影响当前示例。",
+  "compactBorderedDescriptionsLabel": "应用资料",
+  "compactBorderedDescriptionsName": "应用名称",
+  "compactBorderedDescriptionsModel": "当前模型",
+  "compactBorderedDescriptionsMode": "工作模式",
+  "compactBorderedDescriptionsRegion": "运行区域",
+  "compactBorderedDescriptionsNote": "说明",
+  "compactBorderedDescriptionsLongValue": "这组数据描述当前运行环境。只读字段可以随宿主数据刷新；较长的说明完整换行，便于阅读和复制。"
 }

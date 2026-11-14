@@ -82,6 +82,8 @@ type State struct {
 	Switches                switchFamily
 	Checkboxes              checkboxFamily
 	NavScroll               ui.ScrollState
+
+	CompactDescriptions compactDescriptionsFamily
 }
 
 // New returns the initial gallery model.

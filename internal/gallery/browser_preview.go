@@ -183,6 +183,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderMetadata(c, index, &s.Metadata.Previews[index])
 		return
 	}
+	if e.ID == compactDescriptionsID {
+		renderCompactDescriptions(c, &s.CompactDescriptions.Preview)
+		return
+	}
 	if index := dialogIndex(e.ID); index >= 0 {
 		renderDialog(c, index, &s.Dialogs.Previews[index], true)
 		return

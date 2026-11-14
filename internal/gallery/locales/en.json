@@ -1220,5 +1220,15 @@
   "metadataName": "Northstar Archive",
   "metadataCollectionName": "Field notebooks",
   "metadataShortNote": "Seasonal notes and reference material.",
-  "metadataLongText": "Show long text"
+  "metadataLongText": "Show long text",
+  "compactBorderedDescriptionsTitle": "Compact bordered descriptions",
+  "compactBorderedDescriptionsPurpose": "A denser version of bordered descriptions, retaining the shaded label column, fine dividers and reading order.",
+  "compactBorderedDescriptionsContract": "Uses the same fields and border treatment as Descriptions-03. Combine Compact with Bordered for the denser form. Text still wraps and supports native selection/copy. Width and long-text settings affect only this example.",
+  "compactBorderedDescriptionsLabel": "Application",
+  "compactBorderedDescriptionsName": "Name",
+  "compactBorderedDescriptionsModel": "Model",
+  "compactBorderedDescriptionsMode": "Mode",
+  "compactBorderedDescriptionsRegion": "Region",
+  "compactBorderedDescriptionsNote": "Note",
+  "compactBorderedDescriptionsLongValue": "These fields describe the current environment. Read-only values can follow host data updates; longer notes wrap in full for reading and copying."
 }

@@ -19827,3 +19827,103 @@ func MetadataLongText() string { return In(i18n.Locale()).MetadataLongText() }
 func (msgs Messages) MetadataLongText() string {
 	return Catalog.Format(msgs.locale, "metadataLongText", nil)
 }
+
+// CompactBorderedDescriptionsTitle returns a localized message.
+func CompactBorderedDescriptionsTitle() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsTitle()
+}
+
+// CompactBorderedDescriptionsTitle returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsTitle() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsTitle", nil)
+}
+
+// CompactBorderedDescriptionsPurpose returns a localized message.
+func CompactBorderedDescriptionsPurpose() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsPurpose()
+}
+
+// CompactBorderedDescriptionsPurpose returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsPurpose() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsPurpose", nil)
+}
+
+// CompactBorderedDescriptionsContract returns a localized message.
+func CompactBorderedDescriptionsContract() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsContract()
+}
+
+// CompactBorderedDescriptionsContract returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsContract() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsContract", nil)
+}
+
+// CompactBorderedDescriptionsLabel returns a localized message.
+func CompactBorderedDescriptionsLabel() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsLabel()
+}
+
+// CompactBorderedDescriptionsLabel returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsLabel() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsLabel", nil)
+}
+
+// CompactBorderedDescriptionsName returns a localized message.
+func CompactBorderedDescriptionsName() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsName()
+}
+
+// CompactBorderedDescriptionsName returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsName() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsName", nil)
+}
+
+// CompactBorderedDescriptionsModel returns a localized message.
+func CompactBorderedDescriptionsModel() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsModel()
+}
+
+// CompactBorderedDescriptionsModel returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsModel() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsModel", nil)
+}
+
+// CompactBorderedDescriptionsMode returns a localized message.
+func CompactBorderedDescriptionsMode() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsMode()
+}
+
+// CompactBorderedDescriptionsMode returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsMode() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsMode", nil)
+}
+
+// CompactBorderedDescriptionsRegion returns a localized message.
+func CompactBorderedDescriptionsRegion() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsRegion()
+}
+
+// CompactBorderedDescriptionsRegion returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsRegion() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsRegion", nil)
+}
+
+// CompactBorderedDescriptionsNote returns a localized message.
+func CompactBorderedDescriptionsNote() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsNote()
+}
+
+// CompactBorderedDescriptionsNote returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsNote() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsNote", nil)
+}
+
+// CompactBorderedDescriptionsLongValue returns a localized message.
+func CompactBorderedDescriptionsLongValue() string {
+	return In(i18n.Locale()).CompactBorderedDescriptionsLongValue()
+}
+
+// CompactBorderedDescriptionsLongValue returns a localized message.
+func (msgs Messages) CompactBorderedDescriptionsLongValue() string {
+	return Catalog.Format(msgs.locale, "compactBorderedDescriptionsLongValue", nil)
+}
