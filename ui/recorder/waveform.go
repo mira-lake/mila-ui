@@ -72,8 +72,9 @@ func (m *waveformMotion) update(next [waveformBars]float32, count int, now time.
 			if m.period == 0 {
 				m.period = interval / time.Duration(shift)
 			} else {
-				// Average roughly 32 columns to absorb packet-size jitter.
-				m.period = (31*m.period + interval) / time.Duration(31+shift)
+				// Average roughly eight columns to absorb packet-size jitter
+				// while finding the live cadence promptly after startup.
+				m.period = (7*m.period + interval) / time.Duration(7+shift)
 			}
 		}
 		// Keep a bounded tail until its columns leave the clipping window.
