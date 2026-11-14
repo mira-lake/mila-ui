@@ -21089,3 +21089,171 @@ func ListUnpin() string { return In(i18n.Locale()).ListUnpin() }
 func (msgs Messages) ListUnpin() string {
 	return Catalog.Format(msgs.locale, "listUnpin", nil)
 }
+
+// ExpandCardName5 returns a localized message.
+func ExpandCardName5() string { return In(i18n.Locale()).ExpandCardName5() }
+
+// ExpandCardName5 returns a localized message.
+func (msgs Messages) ExpandCardName5() string {
+	return Catalog.Format(msgs.locale, "expandCardName5", nil)
+}
+
+// ExpandCardPurpose5 returns a localized message.
+func ExpandCardPurpose5() string { return In(i18n.Locale()).ExpandCardPurpose5() }
+
+// ExpandCardPurpose5 returns a localized message.
+func (msgs Messages) ExpandCardPurpose5() string {
+	return Catalog.Format(msgs.locale, "expandCardPurpose5", nil)
+}
+
+// ExpandCardHeading5 returns a localized message.
+func ExpandCardHeading5() string { return In(i18n.Locale()).ExpandCardHeading5() }
+
+// ExpandCardHeading5 returns a localized message.
+func (msgs Messages) ExpandCardHeading5() string {
+	return Catalog.Format(msgs.locale, "expandCardHeading5", nil)
+}
+
+// ExpandCardName6 returns a localized message.
+func ExpandCardName6() string { return In(i18n.Locale()).ExpandCardName6() }
+
+// ExpandCardName6 returns a localized message.
+func (msgs Messages) ExpandCardName6() string {
+	return Catalog.Format(msgs.locale, "expandCardName6", nil)
+}
+
+// ExpandCardPurpose6 returns a localized message.
+func ExpandCardPurpose6() string { return In(i18n.Locale()).ExpandCardPurpose6() }
+
+// ExpandCardPurpose6 returns a localized message.
+func (msgs Messages) ExpandCardPurpose6() string {
+	return Catalog.Format(msgs.locale, "expandCardPurpose6", nil)
+}
+
+// ExpandCardHeading6 returns a localized message.
+func ExpandCardHeading6() string { return In(i18n.Locale()).ExpandCardHeading6() }
+
+// ExpandCardHeading6 returns a localized message.
+func (msgs Messages) ExpandCardHeading6() string {
+	return Catalog.Format(msgs.locale, "expandCardHeading6", nil)
+}
+
+// FlatSectionDocuments returns a localized message.
+func FlatSectionDocuments() string { return In(i18n.Locale()).FlatSectionDocuments() }
+
+// FlatSectionDocuments returns a localized message.
+func (msgs Messages) FlatSectionDocuments() string {
+	return Catalog.Format(msgs.locale, "flatSectionDocuments", nil)
+}
+
+// FlatSectionLongTitle returns a localized message.
+func FlatSectionLongTitle() string { return In(i18n.Locale()).FlatSectionLongTitle() }
+
+// FlatSectionLongTitle returns a localized message.
+func (msgs Messages) FlatSectionLongTitle() string {
+	return Catalog.Format(msgs.locale, "flatSectionLongTitle", nil)
+}
+
+// FlatSectionRefresh returns a localized message.
+func FlatSectionRefresh() string { return In(i18n.Locale()).FlatSectionRefresh() }
+
+// FlatSectionRefresh returns a localized message.
+func (msgs Messages) FlatSectionRefresh() string {
+	return Catalog.Format(msgs.locale, "flatSectionRefresh", nil)
+}
+
+// FlatSectionRevision returns a localized message.
+func FlatSectionRevision() string { return In(i18n.Locale()).FlatSectionRevision() }
+
+// FlatSectionRevision returns a localized message.
+func (msgs Messages) FlatSectionRevision() string {
+	return Catalog.Format(msgs.locale, "flatSectionRevision", nil)
+}
+
+// FlatSectionChecklist returns a localized message.
+func FlatSectionChecklist() string { return In(i18n.Locale()).FlatSectionChecklist() }
+
+// FlatSectionChecklist returns a localized message.
+func (msgs Messages) FlatSectionChecklist() string {
+	return Catalog.Format(msgs.locale, "flatSectionChecklist", nil)
+}
+
+// FlatSectionGuidelines returns a localized message.
+func FlatSectionGuidelines() string { return In(i18n.Locale()).FlatSectionGuidelines() }
+
+// FlatSectionGuidelines returns a localized message.
+func (msgs Messages) FlatSectionGuidelines() string {
+	return Catalog.Format(msgs.locale, "flatSectionGuidelines", nil)
+}
+
+// FlatSectionReleaseNotes returns a localized message.
+func FlatSectionReleaseNotes() string { return In(i18n.Locale()).FlatSectionReleaseNotes() }
+
+// FlatSectionReleaseNotes returns a localized message.
+func (msgs Messages) FlatSectionReleaseNotes() string {
+	return Catalog.Format(msgs.locale, "flatSectionReleaseNotes", nil)
+}
+
+// FlatSectionReady returns a localized message.
+func FlatSectionReady() string { return In(i18n.Locale()).FlatSectionReady() }
+
+// FlatSectionReady returns a localized message.
+func (msgs Messages) FlatSectionReady() string {
+	return Catalog.Format(msgs.locale, "flatSectionReady", nil)
+}
+
+// FlatSectionDraft returns a localized message.
+func FlatSectionDraft() string { return In(i18n.Locale()).FlatSectionDraft() }
+
+// FlatSectionDraft returns a localized message.
+func (msgs Messages) FlatSectionDraft() string {
+	return Catalog.Format(msgs.locale, "flatSectionDraft", nil)
+}
+
+// FlatSectionUpdated returns a localized message.
+func FlatSectionUpdated() string { return In(i18n.Locale()).FlatSectionUpdated() }
+
+// FlatSectionUpdated returns a localized message.
+func (msgs Messages) FlatSectionUpdated() string {
+	return Catalog.Format(msgs.locale, "flatSectionUpdated", nil)
+}
+
+// FlatSectionActivity returns a localized message.
+func FlatSectionActivity() string { return In(i18n.Locale()).FlatSectionActivity() }
+
+// FlatSectionActivity returns a localized message.
+func (msgs Messages) FlatSectionActivity() string {
+	return Catalog.Format(msgs.locale, "flatSectionActivity", nil)
+}
+
+// FlatSectionReviewed returns a localized message.
+func FlatSectionReviewed() string { return In(i18n.Locale()).FlatSectionReviewed() }
+
+// FlatSectionReviewed returns a localized message.
+func (msgs Messages) FlatSectionReviewed() string {
+	return Catalog.Format(msgs.locale, "flatSectionReviewed", nil)
+}
+
+// FlatSectionPublished returns a localized message.
+func FlatSectionPublished() string { return In(i18n.Locale()).FlatSectionPublished() }
+
+// FlatSectionPublished returns a localized message.
+func (msgs Messages) FlatSectionPublished() string {
+	return Catalog.Format(msgs.locale, "flatSectionPublished", nil)
+}
+
+// FlatSectionSaved returns a localized message.
+func FlatSectionSaved() string { return In(i18n.Locale()).FlatSectionSaved() }
+
+// FlatSectionSaved returns a localized message.
+func (msgs Messages) FlatSectionSaved() string {
+	return Catalog.Format(msgs.locale, "flatSectionSaved", nil)
+}
+
+// FlatSectionEmpty returns a localized message.
+func FlatSectionEmpty() string { return In(i18n.Locale()).FlatSectionEmpty() }
+
+// FlatSectionEmpty returns a localized message.
+func (msgs Messages) FlatSectionEmpty() string {
+	return Catalog.Format(msgs.locale, "flatSectionEmpty", nil)
+}

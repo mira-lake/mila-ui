@@ -183,6 +183,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ExpandableCard-03", "Updating Summary Card", expandableCardCatalogEntry(2)),
 	catalogIdentity("ExpandableCard-04", "Independent Card Actions", expandableCardCatalogEntry(3)),
 	catalogIdentity("ExpandableCard-05", "Morphing Information Card", expandableCardCatalogEntry(4)),
+	catalogIdentity("ExpandableCard-06", "Flat Information Section", expandableCardCatalogEntry(5)),
+	catalogIdentity("ExpandableCard-07", "Stacked Information Sections", expandableCardCatalogEntry(6)),
 	catalogIdentity("ContextWindow-01", "Detailed Context Window", contextWindowCatalogEntry(0)),
 	catalogIdentity("ContextWindow-02", "Context Compaction", contextWindowCatalogEntry(1)),
 	catalogIdentity("ContextPercent-01", "Context Percent", contextPercentCatalogEntry()),
