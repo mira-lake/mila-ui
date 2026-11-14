@@ -32,19 +32,30 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		ids = []string{*single}
 	}
 	summary := selectSummary(c, ids, choices, o)
+	font := theme.FontBody
+	inputHeight, chipHeight := float32(28), float32(28)
+	if o.Variant == SelectMinimal {
+		font = 13
+		inputHeight, chipHeight = 24, 24
+	}
+	compactSummary := o.Variant == SelectMinimal && single != nil && len(ids) > 0 && *query == "" && !frame.FocusWithin()
 	var cb ui.ComboboxParts
 	frame.Children(func() {
-		ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(theme.SpaceMicro).Padding(4, 12).AlignItems(ui.Center).Children(func() {
+		vertical, inset := float32(4), float32(12)
+		if o.Variant == SelectMinimal {
+			vertical, inset = 0, 0
+		}
+		ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(theme.SpaceMicro).Padding(vertical, inset).AlignItems(ui.Center).Children(func() {
 			if removable {
 				for _, id := range ids {
 					c.Key("tag:" + id)
 					label, glyph := selectLabel(c, id, choices, o)
-					ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(28).Gap(4).PaddingStart(8).Radius(4).Background(c.Theme().SurfacePressed).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).MaxWidthPercent(100).MinWidth(0).MinHeight(chipHeight).Gap(4).PaddingStart(8).Radius(4).Background(c.Theme().SurfacePressed).AlignItems(ui.Center).Children(func() {
 						if glyph != nil {
 							ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
 						}
-						ui.Text(c, label).FontSize(theme.FontBody).SingleLine().MinWidth(0).Shrink(1)
-						selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading).OnClick(func() {
+						ui.Text(c, label).FontSize(font).SingleLine().MinWidth(0).Shrink(1)
+						selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": label}), icons.X(), o.Disabled || o.Loading, o.Variant).OnClick(func() {
 							if i := slices.Index(*multiple, id); i >= 0 {
 								*multiple = slices.Delete(*multiple, i, i+1)
 								selectChanged(o)
@@ -59,7 +70,10 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 						ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
 					}
 				}
-				ui.Text(c, summary).FontSize(theme.FontBody).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
+				text := ui.Text(c, summary).FontSize(font).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
+				if compactSummary {
+					text.MaxWidthPercent(100)
+				}
 			}
 			c.Key("query")
 			cb = ui.ComboboxBase(c, query)
@@ -67,8 +81,13 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			if len(ids) > 0 {
 				placeholder = ""
 			}
-			cb.Input.MinWidth(36).Grow(1).Height(28).Padding(0).FontSize(theme.FontBody).Label(o.Label).Description(summary).
+			cb.Input.MinWidth(36).Grow(1).Height(inputHeight).Padding(0).FontSize(font).Label(o.Label).Description(summary).
 				Placeholder(placeholder).ReadOnly(o.Query == nil).Disabled(o.Disabled).Busy(o.Loading).Invalid(o.Invalid || o.Error != "").FocusRing(false).AutoComplete(ui.AutoCompleteList)
+			if compactSummary {
+				// Keep the native editor mounted, so focus and query identity survive
+				// the transition from a quiet selected value to editable search.
+				cb.Input.MinWidth(0).Width(1).Grow(0)
+			}
 		})
 		selectClear(c, frame, o, ids, func() {
 			if multiple != nil {
@@ -80,7 +99,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			cb.SetOpen(false)
 		})
 		c.Key("disclose")
-		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled).OnClick(func() { cb.SetOpen(!cb.Open()); cb.Input.Focus() })
+		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, o.Variant).OnClick(func() { cb.SetOpen(!cb.Open()); cb.Input.Focus() })
 	})
 	frame.OnClick(func() {
 		if !o.Disabled {

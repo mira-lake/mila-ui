@@ -1,0 +1,204 @@
+package picker_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
+	for _, search := range []bool{false, true} {
+		for _, width := range []int{160, 640} {
+			for _, dark := range []bool{false, true} {
+				t.Run(fmt.Sprintf("search=%v/width=%d/dark=%v", search, width, dark), func(t *testing.T) {
+					selected, other, query := "a", "b", ""
+					changes := 0
+					variant := picker.SelectMinimal
+					loading, failed, disabled := false, false, false
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(theme.Theme(dark))
+						ui.Column(c).Fill().Padding(8).Gap(16).Children(func() {
+							o := picker.SelectOptions{Label: "Channel", Variant: variant, Clearable: true, Loading: loading, Disabled: disabled, OnChange: func() { changes++ }}
+							if search {
+								o.Query = &query
+							}
+							if failed {
+								o.Error = "Choices unavailable"
+							}
+							c.Key("first")
+							picker.Select(c, &selected, []picker.SelectOption{
+								{ID: "a", Label: "很长的中文名称 and an extended English selected label", Group: "Published"},
+								{ID: "locked", Label: "Locked", Group: "Drafts", Disabled: true},
+								{ID: "b", Label: "Beta", Group: "Drafts"},
+							}, o)
+							c.Key("second")
+							picker.Select(c, &other, pickerChoices(), picker.SelectOptions{Label: "Other", Variant: picker.SelectMinimal})
+						})
+					}, width, 500)
+					role := ui.RolePopUpButton
+					if search {
+						role = ui.RoleComboBox
+					}
+					node, ok := tt.AccessByRole(role, "Channel")
+					if !ok || node.Bounds.X < 8 || node.Bounds.X+node.Bounds.W > float32(width-7) {
+						t.Fatalf("minimal trigger escaped: %v", node.Bounds)
+					}
+					pickerClickRole(t, tt, role, "Channel")
+					if search {
+						tt.Type("Beta")
+						// Appearance changes retain the editor, query and popup identity.
+						variant = picker.SelectDefault
+						tt.Frame()
+						variant = picker.SelectMinimal
+						tt.Frame()
+						if query != "Beta" || changes != 0 || selected != "a" {
+							t.Fatal("appearance reset editor or confirmed a value")
+						}
+					} else {
+						tt.Key(0, ui.KeyDown)
+					}
+					tt.Key(0, ui.KeyEnter)
+					if selected != "b" || other != "b" || changes != 1 {
+						t.Fatalf("native confirmation/instance boundary failed: %q/%q/%d", selected, other, changes)
+					}
+					for _, unavailable := range []string{"loading", "error"} {
+						loading, failed = unavailable == "loading", unavailable == "error"
+						tt.Frame()
+						pickerClickRole(t, tt, role, "Channel")
+						if loading && !tt.HasText("正在读取选项…") {
+							t.Fatalf("missing loading state: %v", tt.Texts())
+						}
+						if failed && !tt.HasText("Choices unavailable") {
+							t.Fatal("missing failure")
+						}
+						tt.Key(0, ui.KeyDown)
+						tt.Key(0, ui.KeyEnter)
+						tt.Key(0, ui.KeyEscape)
+						if selected != "b" || changes != 1 {
+							t.Fatal("unavailable options changed value")
+						}
+					}
+					loading, failed = false, false
+					tt.Frame()
+					if search {
+						pickerClickRole(t, tt, role, "Channel")
+						tt.Type("no result")
+						if !tt.HasText("没有匹配项") {
+							t.Fatal("missing empty state")
+						}
+						tt.Key(0, ui.KeyEscape)
+					}
+					if err := tt.Click("清空选择"); err != nil {
+						t.Fatal(err)
+					}
+					if selected != "" || query != "" || changes != 2 || other != "b" {
+						t.Fatal("clear crossed instance boundaries")
+					}
+					disabled = true
+					tt.Frame()
+					pickerClickRole(t, tt, role, "Channel")
+					if n, _ := tt.AccessByRole(role, "Channel"); n.Expanded {
+						t.Fatal("disabled popup opened")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestMinimalMultiSelectRetainsRemovalAndSearch(t *testing.T) {
+	ids, query := []string{"a", "missing"}, ""
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(220).Children(func() {
+			picker.MultiSelect(c, &ids, pickerChoices(), picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{
+				Label: "Choices", Variant: picker.SelectMinimal, Query: &query, Clearable: true,
+				MissingLabels: map[string]string{"missing": "Original unavailable choice"}, OnChange: func() { changes++ },
+			}, Removable: true})
+		})
+	}, 240, 500)
+	if err := tt.Click("移除 Original unavailable choice"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(ids, []string{"a"}) || changes != 1 {
+		t.Fatal("minimal removal lost original ID")
+	}
+	pickerClickRole(t, tt, ui.RoleComboBox, "Choices")
+	tt.Type("Gamma")
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(ids, []string{"a", "c"}) || changes != 2 {
+		t.Fatal("minimal multiple confirmation failed")
+	}
+	if node, _ := tt.AccessByRole(ui.RoleComboBox, "Choices"); !node.Expanded {
+		t.Fatal("minimal multiple confirmation closed popup")
+	}
+	tt.Key(0, ui.KeyEscape)
+}
+
+func TestMinimalPopupKeepsLongChoicesReadable(t *testing.T) {
+	for _, search := range []bool{false, true} {
+		for _, width := range []int{200, 640} {
+			selected, query := "stable", ""
+			long := "Preview — extended seasonal observations and reference appendices"
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(12).Children(func() {
+					o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal}
+					if search {
+						o.Query = &query
+					}
+					picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}, {ID: "preview", Label: long}}, o)
+				})
+			}, width, 500)
+			role := ui.RolePopUpButton
+			if search {
+				role = ui.RoleComboBox
+			}
+			trigger, _ := tt.AccessByRole(role, "Channel")
+			pickerClickRole(t, tt, role, "Channel")
+			choice, ok := tt.Find(long)
+			if !ok || choice.X < 0 || choice.X+choice.W > float32(width) {
+				t.Fatalf("popup escaped narrow viewport: %v", choice)
+			}
+			if width == 640 && (choice.W <= trigger.Bounds.W || choice.H > 100) {
+				t.Fatalf("short trigger squeezed the long candidate: trigger=%v choice=%v", trigger.Bounds, choice)
+			}
+		}
+	}
+}
+
+func TestMinimalSearchCollapsesWithoutReplacingItsEditor(t *testing.T) {
+	selected, query := "stable", ""
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Gap(20).Children(func() {
+			picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, picker.SelectOptions{
+				Label: "Channel", Variant: picker.SelectMinimal, Query: &query, Clearable: true, OnChange: func() { changes++ },
+			})
+			ui.Button(c, "Next")
+		})
+	}, 640, 400)
+	closed, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+	if closed.Bounds.W > 200 {
+		t.Fatalf("idle search editor added empty width: %v", closed.Bounds)
+	}
+	pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
+	tt.Type("draft")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	if err := tt.Click("Next"); err != nil {
+		t.Fatal(err)
+	}
+	collapsed, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+	if query != "" || collapsed.Bounds.W > closed.Bounds.W+1 {
+		t.Fatal("empty editor did not return to compact geometry")
+	}
+	pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if query != "draft" || selected != "stable" || changes != 0 {
+		t.Fatalf("collapse replaced editor history or selection: query=%q selected=%q changes=%d", query, selected, changes)
+	}
+}

@@ -21,6 +21,7 @@ type State struct {
 	ContextWindows  contextWindowFamily
 	UsageMeters     usageFamily
 	ExpandableCards expandableCardFamily
+	Metadata        metadataFamily
 
 	locale         string
 	setLocale      func(string)
@@ -86,11 +87,14 @@ type State struct {
 	Switches                switchFamily
 	Checkboxes              checkboxFamily
 	NavScroll               ui.ScrollState
+
+	CompactDescriptions compactDescriptionsFamily
 }
 
 // New returns the initial gallery model.
 func New() *State {
 	s := &State{
+		Metadata:      newMetadataFamily(),
 		Skeletons:     newSkeletonFamily(),
 		Layouts:       newLayoutFamily(),
 		Segmented:     newSegmentedFamily(),

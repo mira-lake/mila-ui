@@ -372,4 +372,10 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("List-02", "Information List Actions", listCatalogEntry(1)),
 	catalogIdentity("List-03", "Expandable Information List", listCatalogEntry(2)),
 	catalogIdentity("Timeline-01", "Compact Timeline", listCatalogEntry(3)),
+
+	catalogIdentity("Descriptions-07", "Compact Icon Descriptions", metadataCatalogEntry(0)),
+	catalogIdentity("Descriptions-08", "Interactive Description Values", metadataCatalogEntry(1)),
+	catalogIdentity("Select-09", "Minimal Select", metadataCatalogEntry(2)),
+	catalogIdentity("Select-10", "Minimal Searchable Select", metadataCatalogEntry(3)),
+	catalogIdentity("Descriptions-09", "Compact Bordered Descriptions", compactDescriptionsCatalogEntry()),
 }
