@@ -1,6 +1,8 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/text-annotation.md": `annotation.Reader(c.Key("reader"), &model.Notes, document, annotation.ReaderOptions{})
+annotation.Review(c.Key("feedback"), &model.Notes, document, annotation.ReviewOptions{OnSubmit: submitFeedback})`,
 	"docs/components/inline-edit.md":        `inlineedit.View(c, &model.Edit, inlineedit.Options{Text: document, OnRequest: requestRewrite, OnCancel: cancelRewrite, OnAccept: acceptRewrite})`,
 	"docs/components/text-diff.md":          `textdiff.View(c, comparison, textdiff.Options{Description: "Text comparison"})`,
 	"docs/components/project-navigation.md": sidebarFormCode(projectNavigationFormIndex, &sidebarForm{WithIcons: true}, "en"),
