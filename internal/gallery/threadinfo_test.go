@@ -27,7 +27,7 @@ func TestThreadInfoNativeComposition(t *testing.T) {
 					d := threadInfoModel{}
 					tt := threadInfoTester(&d, width, dark, language)
 					label := func(key string) string { return threadInfoText(language, key) }
-					for _, key := range []string{"Project", "Children", "Commits", "FilesChanged", "Storage"} {
+					for _, key := range []string{"Project", "Collaboration", "Commits", "FilesChanged", "Artifacts"} {
 						if key == "FilesChanged" {
 							continue
 						}
@@ -38,20 +38,20 @@ func TestThreadInfoNativeComposition(t *testing.T) {
 					if added, deleted := threadInfoFileTotals(threadInfoCommittedFiles); added != 318 || deleted != 74 {
 						t.Fatal("incoherent committed totals")
 					}
-					if threadInfoStorageCount(d.Storage.Nodes) != 7 {
-						t.Fatal("storage count does not match files")
+					if len(threadInfoCollaborators) != 6 || len(threadInfoArtifacts) != 5 {
+						t.Fatal("collaboration or artifact records missing")
 					}
 					saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), fmt.Sprintf("info-%s-%d-dark-%v.png", language, width, dark))
 					mustClick(t, tt, label("CopyDirectory"))
 					if tt.Clipboard() != "/workspace/atlas/worktrees/review-markers" {
 						t.Fatal("path copy lost original value")
 					}
-					mustClick(t, tt, label("Children"))
+					mustClick(t, tt, label("Collaboration"))
 					tt.Advance(time.Second)
-					if *d.Open["children"] || !*d.Open["commits"] || !*d.Open["storage"] {
+					if *d.Open["collaboration"] || !*d.Open["commits"] || !*d.Open["artifacts"] {
 						t.Fatal("fold crossed section state")
 					}
-					mustClick(t, tt, label("Children"))
+					mustClick(t, tt, label("Collaboration"))
 					tt.Advance(time.Second)
 					tt.ClickAt(0, 0)
 					tt.Advance(time.Second)
@@ -108,14 +108,14 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 		t.Fatal("folding discarded the list window")
 	}
 	mustClick(t, tt, "Search artifacts")
-	d.Storage.Query = "keyboard"
+	d.Artifacts.Query = "keyboard"
 	tt.Frame()
-	if !tt.HasText("keyboard-checklist.md") || d.Storage.Nodes[0].Expanded {
-		t.Fatal("search failed or overwrote tree expansion")
+	if !tt.HasText("Keyboard verification report") || !d.Collaboration.normal.Open.Has("revision") {
+		t.Fatal("artifact search failed or crossed collaboration state")
 	}
 	mustClick(t, tt, "Close artifact search")
-	if d.Storage.Query != "" || d.Storage.Nodes[0].Expanded {
-		t.Fatal("closing search lost original tree state")
+	if d.Artifacts.Query != "" || !d.Collaboration.normal.Open.Has("revision") {
+		t.Fatal("closing artifact search changed collaboration state")
 	}
 }
 
@@ -162,31 +162,9 @@ func TestThreadInfoDisclosureFromInitialFrame(t *testing.T) {
 	}
 }
 
-func TestThreadInfoEmbeddedStorageAndOriginalActions(t *testing.T) {
+func TestThreadInfoOriginalActionsAndWorkingSummary(t *testing.T) {
 	d := threadInfoModel{}
 	tt := threadInfoTester(&d, 420, true, "en")
-	tt.Frame()
-	tree, ok := tt.AccessByRole(ui.RoleTree, "Files")
-	if !ok || tree.Bounds.H > 60 {
-		t.Fatalf("collapsed storage kept a fixed empty viewport: %+v", tree)
-	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Reveal active file"); ok {
-		t.Fatal("storage repeated the standalone tree toolbar")
-	}
-	root, ok := tt.AccessByRole(ui.RoleTreeItem, "Artifacts")
-	if !ok {
-		t.Fatal("missing original artifact folder")
-	}
-	tt.ClickAt(root.Bounds.X+14, root.Bounds.Y+root.Bounds.H/2)
-	tt.Frame()
-	if !d.Storage.Nodes[0].Expanded {
-		t.Fatal("embedded storage disclosure failed")
-	}
-	mustClick(t, tt, "Collapse all folders")
-	tt.Frame()
-	if d.Storage.Nodes[0].Expanded {
-		t.Fatal("host collapse action did not reach the original tree")
-	}
 	copy, ok := tt.AccessByRole(ui.RoleButton, "Copy commit SHA")
 	if !ok {
 		t.Fatal("quiet copy action is no longer discoverable")

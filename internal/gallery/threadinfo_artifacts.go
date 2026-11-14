@@ -1,0 +1,134 @@
+package gallery
+
+import (
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/surface"
+)
+
+type threadInfoArtifactState struct {
+	Version string
+	Open    bool
+	focus   bool
+	anchor  ui.Handle
+}
+
+type threadInfoArtifactsModel struct {
+	List            list.State
+	States          map[string]*threadInfoArtifactState
+	Search          bool
+	Query, Selected string
+}
+
+func (m *threadInfoArtifactsModel) open(id string) {
+	for key, state := range m.States {
+		state.Open = key == id
+		state.focus = state.Open
+	}
+}
+
+func threadInfoArtifactGlyph(kind string) *ui.SVG {
+	switch kind {
+	case "image":
+		return icons.Images()
+	case "page":
+		return icons.Globe()
+	case "data":
+		return icons.FileJson()
+	default:
+		return icons.FileText()
+	}
+}
+
+func threadInfoArtifactDetails(c *ui.Context, d *threadInfoModel, artifact threadInfoArtifact, state *threadInfoArtifactState) {
+	t := func(key string) string { return threadInfoText(c.Locale(), key) }
+	options := make([]picker.SelectOption, 0, len(artifact.Revisions))
+	var revision threadInfoArtifactRevision
+	for _, version := range artifact.Revisions {
+		options = append(options, picker.SelectOption{ID: version.ID, Label: "v" + version.ID})
+		if version.ID == state.Version {
+			revision = version
+		}
+	}
+	ui.Text(c, t(artifact.Title)).FontSize(14).FontWeight(600).MinWidth(0)
+	descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("ArtifactDetails"), Compact: true, LabelWidth: 76, Items: []descriptions.DescriptionItem{
+		{ID: "version", Label: t("ArtifactVersion"), SingleLine: true, Content: func() {
+			picker.Select(c, &state.Version, options, picker.SelectOptions{Label: t("ArtifactVersion"), Variant: picker.SelectMinimal})
+		}},
+		{ID: "source", Label: t("ArtifactSource"), SingleLine: true, Content: func() {
+			if artifact.Source == "" {
+				ui.Text(c, t("CurrentThread")).FontSize(13)
+				return
+			}
+			source := threadInfoCollaboratorByID(artifact.Source)
+			button.Button(c, t(source.Title), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
+				Padding(0).Height(24).FillWidth().MinWidth(0).Justify(ui.Start).TextColor(c.Theme().Accent).
+				Label(t("LocateArtifactSource")).Tooltip(t(source.Title)).OnClick(func() {
+				state.Open = false
+				d.revealCollaborator(artifact.Source)
+			})
+		}},
+		{ID: "updated", Label: t("Updated"), SingleLine: true, Value: d.Now.Add(-time.Duration(revision.Minutes) * time.Minute).Format("2006-01-02 15:04")},
+		{ID: "path", Label: t("ArtifactLocation"), SingleLine: true, Content: func() { threadInfoPath(c, revision.Path, t("CopyArtifactPath")) }},
+	}})
+}
+
+func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
+	t := func(key string) string { return threadInfoText(c.Locale(), key) }
+	m := &d.Artifacts
+	d.section(c, "artifacts", t("Artifacts"), len(threadInfoArtifacts), func() {
+		threadInfoSearchAction(c, &m.Search, &m.Query, t("Search"), t("CloseSearch"))
+	}, func() {
+		if m.Search {
+			input.StyleInput(c, ui.SearchField(c.Key("artifact-query"), &m.Query)).Label(t("Search")).Placeholder(t("Search")).FillWidth()
+		}
+		needle := strings.ToLower(strings.TrimSpace(m.Query))
+		items := make([]list.Item, 0, len(threadInfoArtifacts))
+		for _, artifact := range threadInfoArtifacts {
+			state := m.States[artifact.ID]
+			searchText := t(artifact.Title)
+			for _, version := range artifact.Revisions {
+				searchText += "\n" + version.Path
+			}
+			if !strings.Contains(strings.ToLower(searchText), needle) {
+				continue
+			}
+			items = append(items, list.Item{ID: artifact.ID, Title: t(artifact.Title), Icon: threadInfoArtifactGlyph(artifact.Kind), Trailing: func(c *ui.Context) {
+				anchor := button.Button(c, "v"+state.Version, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
+					Bind(&state.anchor).
+					Label(t("ArtifactDetails")+": "+t(artifact.Title)).Tooltip(t("ArtifactDetails")).Padding(0, 4).Size(32, 24).
+					FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).OnClick(func() {
+					if state.Open {
+						state.Open = false
+					} else {
+						m.open(artifact.ID)
+					}
+				})
+				ui.PopoverBase(c, anchor, &state.Open, func(panel ui.Element) {
+					width, _ := c.Size()
+					surface.StyleFloating(c, panel, nil).Column().Width(min(360, width-24)).MaxWidthPercent(100).MinWidth(0).
+						Padding(12).Gap(8).Radius(8).AttachEdgeMargin(12).Label(t("ArtifactDetails")).TabStop(true).FocusRing(false).
+						OnShortcut(0, ui.KeyEscape, func() { state.Open = false; state.anchor.Focus(c) })
+					// Focus belongs to the open overlay, so Escape does not also
+					// reach the expandable section under the original title.
+					if state.focus {
+						panel.Focus()
+						state.focus = false
+					}
+					threadInfoArtifactDetails(c, d, artifact, state)
+				})
+			}})
+		}
+		list.List(c, &m.List, items, list.Options{Label: t("Artifacts"), Flush: true, TrailingWidth: 32, SelectedID: m.Selected, EmptyMessage: t("NoArtifacts"),
+			OnSelect: func(id string) { m.Selected = id }, OnActivate: m.open,
+		})
+	})
+}

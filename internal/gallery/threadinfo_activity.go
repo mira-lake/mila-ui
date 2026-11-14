@@ -16,19 +16,11 @@ func threadInfoTimestamp(c *ui.Context, d *threadInfoModel, minutes int) {
 	timer.RelativeTime(c, timer.RelativeTimeOptions{Time: d.Now.Add(-time.Duration(minutes) * time.Minute), Now: d.Now, Label: threadInfoText(c.Locale(), "Updated")})
 }
 
-func renderThreadInfoChildren(c *ui.Context, d *threadInfoModel, forks bool) {
+func renderThreadInfoForks(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
-	id, title, keys := "children", t("Children"), []string{"ChildRevision", "ChildKeyboard", "ChildRegression"}
-	if forks {
-		id, title, keys = "forks", t("Forks"), []string{"ForkTitle"}
-	}
-	items := make([]list.Item, 0, len(keys))
-	for i, key := range keys {
-		minutes := [3]int{4, 12, 39}[i]
-		item := list.Item{ID: key, Title: t(key), Icon: icons.GitFork(), Trailing: func(c *ui.Context) { threadInfoTimestamp(c, d, minutes) }}
-		items = append(items, item)
-	}
-	d.section(c, id, title, len(items), nil, func() { d.rows(c, id, title, items, false, 40) })
+	title := t("Forks")
+	items := []list.Item{{ID: "comparison", Title: t("ForkTitle"), Icon: icons.GitFork(), Trailing: func(c *ui.Context) { threadInfoTimestamp(c, d, 4) }}}
+	d.section(c, "forks", title, len(items), nil, func() { d.rows(c, "forks", title, items, false, 40) })
 }
 
 func renderThreadInfoCommits(c *ui.Context, d *threadInfoModel) {

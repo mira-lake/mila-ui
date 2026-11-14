@@ -1,9 +1,6 @@
 package gallery
 
-import (
-	"github.com/mira-lake/mila-ui/ui/filetree"
-	"path"
-)
+import "github.com/mira-lake/mila-ui/ui/status"
 
 type threadInfoCommit struct {
 	SHA, Title string
@@ -48,31 +45,16 @@ func threadInfoFileTotals(files []threadInfoFile) (added, deleted uint64) {
 	return
 }
 
-func threadInfoStorageNodes() []*filetree.FileNode {
-	file := func(name string) *filetree.FileNode {
-		return &filetree.FileNode{ID: name, Name: path.Base(name), Path: name, Loaded: true}
-	}
-	folder := func(name string, children ...*filetree.FileNode) *filetree.FileNode {
-		return &filetree.FileNode{ID: name, Name: path.Base(name), Path: name, Directory: true, Loaded: true, Children: children}
-	}
-	return []*filetree.FileNode{
-		folder("Artifacts",
-			file("Artifacts/review-notes.md"),
-			file("Artifacts/keyboard-checklist.md"),
-			file("Artifacts/revision-cases.md"),
-			folder("Artifacts/screenshots", file("Artifacts/screenshots/review-dark.png"), file("Artifacts/screenshots/review-light.png"))),
-		folder("Logs", file("Logs/test-output.txt"), file("Logs/keyboard-check.txt")),
-	}
+type threadInfoCollaborator struct {
+	ID, Parent, Title string
+	Tone              status.SessionTone
 }
 
-func threadInfoStorageCount(nodes []*filetree.FileNode) int {
-	total := 0
-	for _, n := range nodes {
-		if n.Directory {
-			total += threadInfoStorageCount(n.Children)
-		} else {
-			total++
-		}
-	}
-	return total
+var threadInfoCollaborators = []threadInfoCollaborator{
+	{"revision", "", "ChildRevision", status.SessionAgents},
+	{"visual", "revision", "TreeVisual", status.SessionIdle},
+	{"keyboard", "revision", "ChildKeyboard", status.SessionAgents},
+	{"regression", "keyboard", "TreeRegression", status.SessionRunning},
+	{"architecture", "", "TreeArchitecture", status.SessionWaiting},
+	{"terminology", "", "TreeTerminology", status.SessionIdle},
 }

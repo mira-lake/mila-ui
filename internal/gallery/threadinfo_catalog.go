@@ -37,7 +37,7 @@ func (s *State) threadInfoSections() []documentSection {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 				for _, item := range []struct{ Code, Key string }{
 					{"Descriptions-07", "UseMetadata"}, {"Select-10", "UsePicker"}, {"ExpandableCard-07", "UseSections"},
-					{"List-01", "UseList"}, {"Timeline-01", "UseTimeline"}, {"DiffStats-02", "UseStats"}, {"RelativeTime-01", "UseTime"}, {"FileTree-01", "UseTree"},
+					{"List-01", "UseList"}, {"Timeline-01", "UseTimeline"}, {"DiffStats-02", "UseStats"}, {"RelativeTime-01", "UseTime"}, {"SessionStatus-01", "UseCollaboration"},
 				} {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 						button.Button(c, item.Code, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: s.ThreadInfoNavigate == nil}}).Width(170).Justify(ui.Start).OnClick(func() {

@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
-	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/list"
 )
 
@@ -15,9 +14,10 @@ const threadInfoPage = 580
 type threadInfoModel struct {
 	initialized                                  bool
 	Parent, ParentQuery, Notify, Base, BaseQuery string
-	Extras, Narrow, Search                       bool
+	Extras, Narrow                               bool
 	Scroll                                       ui.ScrollState
-	Storage                                      filetree.FileTreeState
+	Collaboration                                threadInfoCollaboration
+	Artifacts                                    threadInfoArtifactsModel
 	Open                                         map[string]*bool
 	Lists                                        map[string]*list.State
 	Expanded                                     map[string]bool
@@ -36,8 +36,12 @@ func (d *threadInfoModel) init() {
 	d.Lists = make(map[string]*list.State)
 	d.Expanded = make(map[string]bool)
 	d.Selected = make(map[string]string)
-	d.Storage.Ref = filetree.FileRef{Root: "/threads/review-markers", Path: "/threads/review-markers"}
-	d.Storage.Nodes = threadInfoStorageNodes()
+	d.Collaboration.cursor, d.Collaboration.searchCursor = -1, -1
+	d.Collaboration.normal.Open.Add("revision")
+	d.Artifacts.States = make(map[string]*threadInfoArtifactState)
+	for _, artifact := range threadInfoArtifacts {
+		d.Artifacts.States[artifact.ID] = &threadInfoArtifactState{Version: artifact.Revisions[len(artifact.Revisions)-1].ID}
+	}
 }
 
 func threadInfoText(language, key string) string { return galleryText(language, "threadInfo"+key) }
@@ -55,7 +59,7 @@ func (d *threadInfoModel) section(c *ui.Context, id, title string, count int, ac
 		Summary: func() { ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted) },
 		Actions: actions,
 	}, body)
-	if id == "storage" {
+	if id == "artifacts" {
 		section.BorderWidth(0)
 	}
 }
@@ -92,15 +96,15 @@ func renderThreadInfo(c *ui.Context, d *threadInfoModel, height float32) ui.Elem
 				if d.Extras {
 					renderThreadInfoAutomations(c, d)
 				}
-				renderThreadInfoChildren(c, d, false)
+				renderThreadInfoCollaboration(c, d)
 				if d.Extras {
-					renderThreadInfoChildren(c, d, true)
+					renderThreadInfoForks(c, d)
 				}
 				renderThreadInfoCommits(c, d)
 				if d.Extras {
 					renderThreadInfoUncommitted(c, d)
 				}
-				renderThreadInfoStorage(c, d)
+				renderThreadInfoArtifacts(c, d)
 			})
 		})
 	})

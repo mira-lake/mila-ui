@@ -22631,3 +22631,203 @@ func CatalogThreadInfoPurpose() string { return In(i18n.Locale()).CatalogThreadI
 func (msgs Messages) CatalogThreadInfoPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_thread_info_purpose", nil)
 }
+
+// ThreadInfoCollaboration returns a localized message.
+func ThreadInfoCollaboration() string { return In(i18n.Locale()).ThreadInfoCollaboration() }
+
+// ThreadInfoCollaboration returns a localized message.
+func (msgs Messages) ThreadInfoCollaboration() string {
+	return Catalog.Format(msgs.locale, "threadInfoCollaboration", nil)
+}
+
+// ThreadInfoSearchCollaboration returns a localized message.
+func ThreadInfoSearchCollaboration() string { return In(i18n.Locale()).ThreadInfoSearchCollaboration() }
+
+// ThreadInfoSearchCollaboration returns a localized message.
+func (msgs Messages) ThreadInfoSearchCollaboration() string {
+	return Catalog.Format(msgs.locale, "threadInfoSearchCollaboration", nil)
+}
+
+// ThreadInfoCloseCollaborationSearch returns a localized message.
+func ThreadInfoCloseCollaborationSearch() string {
+	return In(i18n.Locale()).ThreadInfoCloseCollaborationSearch()
+}
+
+// ThreadInfoCloseCollaborationSearch returns a localized message.
+func (msgs Messages) ThreadInfoCloseCollaborationSearch() string {
+	return Catalog.Format(msgs.locale, "threadInfoCloseCollaborationSearch", nil)
+}
+
+// ThreadInfoNoCollaborators returns a localized message.
+func ThreadInfoNoCollaborators() string { return In(i18n.Locale()).ThreadInfoNoCollaborators() }
+
+// ThreadInfoNoCollaborators returns a localized message.
+func (msgs Messages) ThreadInfoNoCollaborators() string {
+	return Catalog.Format(msgs.locale, "threadInfoNoCollaborators", nil)
+}
+
+// ThreadInfoTreeCounts returns a localized message.
+func ThreadInfoTreeCounts() string { return In(i18n.Locale()).ThreadInfoTreeCounts() }
+
+// ThreadInfoTreeCounts returns a localized message.
+func (msgs Messages) ThreadInfoTreeCounts() string {
+	return Catalog.Format(msgs.locale, "threadInfoTreeCounts", nil)
+}
+
+// ThreadInfoTreeVisual returns a localized message.
+func ThreadInfoTreeVisual() string { return In(i18n.Locale()).ThreadInfoTreeVisual() }
+
+// ThreadInfoTreeVisual returns a localized message.
+func (msgs Messages) ThreadInfoTreeVisual() string {
+	return Catalog.Format(msgs.locale, "threadInfoTreeVisual", nil)
+}
+
+// ThreadInfoTreeRegression returns a localized message.
+func ThreadInfoTreeRegression() string { return In(i18n.Locale()).ThreadInfoTreeRegression() }
+
+// ThreadInfoTreeRegression returns a localized message.
+func (msgs Messages) ThreadInfoTreeRegression() string {
+	return Catalog.Format(msgs.locale, "threadInfoTreeRegression", nil)
+}
+
+// ThreadInfoTreeArchitecture returns a localized message.
+func ThreadInfoTreeArchitecture() string { return In(i18n.Locale()).ThreadInfoTreeArchitecture() }
+
+// ThreadInfoTreeArchitecture returns a localized message.
+func (msgs Messages) ThreadInfoTreeArchitecture() string {
+	return Catalog.Format(msgs.locale, "threadInfoTreeArchitecture", nil)
+}
+
+// ThreadInfoTreeTerminology returns a localized message.
+func ThreadInfoTreeTerminology() string { return In(i18n.Locale()).ThreadInfoTreeTerminology() }
+
+// ThreadInfoTreeTerminology returns a localized message.
+func (msgs Messages) ThreadInfoTreeTerminology() string {
+	return Catalog.Format(msgs.locale, "threadInfoTreeTerminology", nil)
+}
+
+// ThreadInfoArtifacts returns a localized message.
+func ThreadInfoArtifacts() string { return In(i18n.Locale()).ThreadInfoArtifacts() }
+
+// ThreadInfoArtifacts returns a localized message.
+func (msgs Messages) ThreadInfoArtifacts() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifacts", nil)
+}
+
+// ThreadInfoNoArtifacts returns a localized message.
+func ThreadInfoNoArtifacts() string { return In(i18n.Locale()).ThreadInfoNoArtifacts() }
+
+// ThreadInfoNoArtifacts returns a localized message.
+func (msgs Messages) ThreadInfoNoArtifacts() string {
+	return Catalog.Format(msgs.locale, "threadInfoNoArtifacts", nil)
+}
+
+// ThreadInfoArtifactSpecification returns a localized message.
+func ThreadInfoArtifactSpecification() string {
+	return In(i18n.Locale()).ThreadInfoArtifactSpecification()
+}
+
+// ThreadInfoArtifactSpecification returns a localized message.
+func (msgs Messages) ThreadInfoArtifactSpecification() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactSpecification", nil)
+}
+
+// ThreadInfoArtifactKeyboard returns a localized message.
+func ThreadInfoArtifactKeyboard() string { return In(i18n.Locale()).ThreadInfoArtifactKeyboard() }
+
+// ThreadInfoArtifactKeyboard returns a localized message.
+func (msgs Messages) ThreadInfoArtifactKeyboard() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactKeyboard", nil)
+}
+
+// ThreadInfoArtifactScreenshots returns a localized message.
+func ThreadInfoArtifactScreenshots() string { return In(i18n.Locale()).ThreadInfoArtifactScreenshots() }
+
+// ThreadInfoArtifactScreenshots returns a localized message.
+func (msgs Messages) ThreadInfoArtifactScreenshots() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactScreenshots", nil)
+}
+
+// ThreadInfoArtifactPreview returns a localized message.
+func ThreadInfoArtifactPreview() string { return In(i18n.Locale()).ThreadInfoArtifactPreview() }
+
+// ThreadInfoArtifactPreview returns a localized message.
+func (msgs Messages) ThreadInfoArtifactPreview() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactPreview", nil)
+}
+
+// ThreadInfoArtifactVerification returns a localized message.
+func ThreadInfoArtifactVerification() string {
+	return In(i18n.Locale()).ThreadInfoArtifactVerification()
+}
+
+// ThreadInfoArtifactVerification returns a localized message.
+func (msgs Messages) ThreadInfoArtifactVerification() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactVerification", nil)
+}
+
+// ThreadInfoArtifactDetails returns a localized message.
+func ThreadInfoArtifactDetails() string { return In(i18n.Locale()).ThreadInfoArtifactDetails() }
+
+// ThreadInfoArtifactDetails returns a localized message.
+func (msgs Messages) ThreadInfoArtifactDetails() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactDetails", nil)
+}
+
+// ThreadInfoArtifactVersion returns a localized message.
+func ThreadInfoArtifactVersion() string { return In(i18n.Locale()).ThreadInfoArtifactVersion() }
+
+// ThreadInfoArtifactVersion returns a localized message.
+func (msgs Messages) ThreadInfoArtifactVersion() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactVersion", nil)
+}
+
+// ThreadInfoArtifactSource returns a localized message.
+func ThreadInfoArtifactSource() string { return In(i18n.Locale()).ThreadInfoArtifactSource() }
+
+// ThreadInfoArtifactSource returns a localized message.
+func (msgs Messages) ThreadInfoArtifactSource() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactSource", nil)
+}
+
+// ThreadInfoCurrentThread returns a localized message.
+func ThreadInfoCurrentThread() string { return In(i18n.Locale()).ThreadInfoCurrentThread() }
+
+// ThreadInfoCurrentThread returns a localized message.
+func (msgs Messages) ThreadInfoCurrentThread() string {
+	return Catalog.Format(msgs.locale, "threadInfoCurrentThread", nil)
+}
+
+// ThreadInfoLocateArtifactSource returns a localized message.
+func ThreadInfoLocateArtifactSource() string {
+	return In(i18n.Locale()).ThreadInfoLocateArtifactSource()
+}
+
+// ThreadInfoLocateArtifactSource returns a localized message.
+func (msgs Messages) ThreadInfoLocateArtifactSource() string {
+	return Catalog.Format(msgs.locale, "threadInfoLocateArtifactSource", nil)
+}
+
+// ThreadInfoCopyArtifactPath returns a localized message.
+func ThreadInfoCopyArtifactPath() string { return In(i18n.Locale()).ThreadInfoCopyArtifactPath() }
+
+// ThreadInfoCopyArtifactPath returns a localized message.
+func (msgs Messages) ThreadInfoCopyArtifactPath() string {
+	return Catalog.Format(msgs.locale, "threadInfoCopyArtifactPath", nil)
+}
+
+// ThreadInfoUseCollaboration returns a localized message.
+func ThreadInfoUseCollaboration() string { return In(i18n.Locale()).ThreadInfoUseCollaboration() }
+
+// ThreadInfoUseCollaboration returns a localized message.
+func (msgs Messages) ThreadInfoUseCollaboration() string {
+	return Catalog.Format(msgs.locale, "threadInfoUseCollaboration", nil)
+}
+
+// ThreadInfoArtifactLocation returns a localized message.
+func ThreadInfoArtifactLocation() string { return In(i18n.Locale()).ThreadInfoArtifactLocation() }
+
+// ThreadInfoArtifactLocation returns a localized message.
+func (msgs Messages) ThreadInfoArtifactLocation() string {
+	return Catalog.Format(msgs.locale, "threadInfoArtifactLocation", nil)
+}
