@@ -277,7 +277,7 @@ func applyTabPoses(
 		dragOffsetX := visX - slots[activeIdx].x
 		liftY := float32(0)
 		if o.Variant == TabsDeck {
-			liftY = -1
+			liftY = -1.5
 		}
 		elements[activeIdx].Translate(dragOffsetX, liftY).ZIndex(10).Cursor(ui.CursorGrabbing)
 		styleDraggedTab(c, elements[activeIdx], o)
@@ -297,45 +297,51 @@ func applyTabPoses(
 			}
 		}
 
-		// Paint a sculpted recessed socket inside the vacated slot without a perimeter
-		// dashed blue stroke that would visually collide with the lifted card's edge.
+		// Paint a sculpted recessed cavity plus a floor-gutter magnetic landing bar
+		// so the target slot reads clearly both mid-cross and immediately before drop,
+		// without a perimeter dashed stroke colliding parallel to the card's border.
 		landX := slotLandingX(slots, activeIdx, targetIdx, rtl)
 		landY := slots[activeIdx].y
 		landW := slots[activeIdx].w
 		landH := slots[activeIdx].h
+		isDeck := o.Variant == TabsDeck
 		t := c.Theme()
 		accent := theme.EmphasisColor(c, o.Accent)
-		fill := t.Text.Alpha(.065)
-		rim := t.Border.Mix(t.Text, .14).Alpha(.75)
-		pill := accent.Alpha(.48)
+		fill := t.Text.Alpha(.078)
+		rim := t.Border.Mix(t.Text, .18).Alpha(.72)
+		barColor := accent.Alpha(.78)
 		if t.Dark {
-			fill = ui.RGBA(0, 0, 0, .26)
+			fill = ui.RGBA(0, 0, 0, .32)
 			rim = ui.RGBA(255, 255, 255, .07)
-			pill = accent.Alpha(.58)
+			barColor = accent.Alpha(.86)
 		}
 		radius := t.Radius
 		list.Draw(func(p *ui.Painter, r ui.Rect) {
 			if landW <= 8 || landH <= 8 {
 				return
 			}
-			inset := float32(2.5)
+			inset := float32(1.5)
 			well := ui.Rect{
 				X: r.X + landX + inset,
 				Y: r.Y + landY + inset,
 				W: landW - inset*2,
 				H: landH - inset*2,
 			}
-			wellRadius := max(0, radius-inset+.5)
+			wellRadius := max(0, radius-1)
 			p.Fill(well, fill, wellRadius)
 			p.Stroke(well, rim, wellRadius, 1)
-			barW := min(float32(18), max(8, well.W*.22))
-			bar := ui.Rect{
-				X: well.X + (well.W-barW)/2,
-				Y: well.Y + (well.H-2)/2,
-				W: barW,
+			barInset := min(float32(10), max(4, landW*.1))
+			barY := r.Y + landY + landH - 2
+			if isDeck {
+				barY = r.Y + landY + landH + .5
+			}
+			railBar := ui.Rect{
+				X: r.X + landX + barInset,
+				Y: barY,
+				W: max(8, landW-barInset*2),
 				H: 2,
 			}
-			p.Fill(bar, pill, 1)
+			p.Fill(railBar, barColor, 1)
 		})
 		return
 	}
