@@ -24325,3 +24325,211 @@ func WorkingWaiting() string { return In(i18n.Locale()).WorkingWaiting() }
 func (msgs Messages) WorkingWaiting() string {
 	return Catalog.Format(msgs.locale, "workingWaiting", nil)
 }
+
+// EditableTextTitle0 returns a localized message.
+func EditableTextTitle0() string { return In(i18n.Locale()).EditableTextTitle0() }
+
+// EditableTextTitle0 returns a localized message.
+func (msgs Messages) EditableTextTitle0() string {
+	return Catalog.Format(msgs.locale, "editableTextTitle0", nil)
+}
+
+// EditableTextTitle1 returns a localized message.
+func EditableTextTitle1() string { return In(i18n.Locale()).EditableTextTitle1() }
+
+// EditableTextTitle1 returns a localized message.
+func (msgs Messages) EditableTextTitle1() string {
+	return Catalog.Format(msgs.locale, "editableTextTitle1", nil)
+}
+
+// EditableTextPurpose0 returns a localized message.
+func EditableTextPurpose0() string { return In(i18n.Locale()).EditableTextPurpose0() }
+
+// EditableTextPurpose0 returns a localized message.
+func (msgs Messages) EditableTextPurpose0() string {
+	return Catalog.Format(msgs.locale, "editableTextPurpose0", nil)
+}
+
+// EditableTextPurpose1 returns a localized message.
+func EditableTextPurpose1() string { return In(i18n.Locale()).EditableTextPurpose1() }
+
+// EditableTextPurpose1 returns a localized message.
+func (msgs Messages) EditableTextPurpose1() string {
+	return Catalog.Format(msgs.locale, "editableTextPurpose1", nil)
+}
+
+// EditableTextNameLabel returns a localized message.
+func EditableTextNameLabel() string { return In(i18n.Locale()).EditableTextNameLabel() }
+
+// EditableTextNameLabel returns a localized message.
+func (msgs Messages) EditableTextNameLabel() string {
+	return Catalog.Format(msgs.locale, "editableTextNameLabel", nil)
+}
+
+// EditableTextProjectLabel returns a localized message.
+func EditableTextProjectLabel() string { return In(i18n.Locale()).EditableTextProjectLabel() }
+
+// EditableTextProjectLabel returns a localized message.
+func (msgs Messages) EditableTextProjectLabel() string {
+	return Catalog.Format(msgs.locale, "editableTextProjectLabel", nil)
+}
+
+// EditableTextDescriptionLabel returns a localized message.
+func EditableTextDescriptionLabel() string { return In(i18n.Locale()).EditableTextDescriptionLabel() }
+
+// EditableTextDescriptionLabel returns a localized message.
+func (msgs Messages) EditableTextDescriptionLabel() string {
+	return Catalog.Format(msgs.locale, "editableTextDescriptionLabel", nil)
+}
+
+// EditableTextNameValue returns a localized message.
+func EditableTextNameValue() string { return In(i18n.Locale()).EditableTextNameValue() }
+
+// EditableTextNameValue returns a localized message.
+func (msgs Messages) EditableTextNameValue() string {
+	return Catalog.Format(msgs.locale, "editableTextNameValue", nil)
+}
+
+// EditableTextProjectValue returns a localized message.
+func EditableTextProjectValue() string { return In(i18n.Locale()).EditableTextProjectValue() }
+
+// EditableTextProjectValue returns a localized message.
+func (msgs Messages) EditableTextProjectValue() string {
+	return Catalog.Format(msgs.locale, "editableTextProjectValue", nil)
+}
+
+// EditableTextDescriptionValue returns a localized message.
+func EditableTextDescriptionValue() string { return In(i18n.Locale()).EditableTextDescriptionValue() }
+
+// EditableTextDescriptionValue returns a localized message.
+func (msgs Messages) EditableTextDescriptionValue() string {
+	return Catalog.Format(msgs.locale, "editableTextDescriptionValue", nil)
+}
+
+// EditableTextPlaceholder returns a localized message.
+func EditableTextPlaceholder() string { return In(i18n.Locale()).EditableTextPlaceholder() }
+
+// EditableTextPlaceholder returns a localized message.
+func (msgs Messages) EditableTextPlaceholder() string {
+	return Catalog.Format(msgs.locale, "editableTextPlaceholder", nil)
+}
+
+// EditableTextReadOnly returns a localized message.
+func EditableTextReadOnly() string { return In(i18n.Locale()).EditableTextReadOnly() }
+
+// EditableTextReadOnly returns a localized message.
+func (msgs Messages) EditableTextReadOnly() string {
+	return Catalog.Format(msgs.locale, "editableTextReadOnly", nil)
+}
+
+// EditableTextDisabled returns a localized message.
+func EditableTextDisabled() string { return In(i18n.Locale()).EditableTextDisabled() }
+
+// EditableTextDisabled returns a localized message.
+func (msgs Messages) EditableTextDisabled() string {
+	return Catalog.Format(msgs.locale, "editableTextDisabled", nil)
+}
+
+// EditableTextNarrow returns a localized message.
+func EditableTextNarrow() string { return In(i18n.Locale()).EditableTextNarrow() }
+
+// EditableTextNarrow returns a localized message.
+func (msgs Messages) EditableTextNarrow() string {
+	return Catalog.Format(msgs.locale, "editableTextNarrow", nil)
+}
+
+// EditableTextReplace returns a localized message.
+func EditableTextReplace() string { return In(i18n.Locale()).EditableTextReplace() }
+
+// EditableTextReplace returns a localized message.
+func (msgs Messages) EditableTextReplace() string {
+	return Catalog.Format(msgs.locale, "editableTextReplace", nil)
+}
+
+// EditableTextClear returns a localized message.
+func EditableTextClear() string { return In(i18n.Locale()).EditableTextClear() }
+
+// EditableTextClear returns a localized message.
+func (msgs Messages) EditableTextClear() string {
+	return Catalog.Format(msgs.locale, "editableTextClear", nil)
+}
+
+// EditableTextExternal returns a localized message.
+func EditableTextExternal() string { return In(i18n.Locale()).EditableTextExternal() }
+
+// EditableTextExternal returns a localized message.
+func (msgs Messages) EditableTextExternal() string {
+	return Catalog.Format(msgs.locale, "editableTextExternal", nil)
+}
+
+// EditableTextSwitch returns a localized message.
+func EditableTextSwitch() string { return In(i18n.Locale()).EditableTextSwitch() }
+
+// EditableTextSwitch returns a localized message.
+func (msgs Messages) EditableTextSwitch() string {
+	return Catalog.Format(msgs.locale, "editableTextSwitch", nil)
+}
+
+// EditableTextReplacement returns a localized message.
+func EditableTextReplacement() string { return In(i18n.Locale()).EditableTextReplacement() }
+
+// EditableTextReplacement returns a localized message.
+func (msgs Messages) EditableTextReplacement() string {
+	return Catalog.Format(msgs.locale, "editableTextReplacement", nil)
+}
+
+// EditableTextExternalValue returns a localized message.
+func EditableTextExternalValue() string { return In(i18n.Locale()).EditableTextExternalValue() }
+
+// EditableTextExternalValue returns a localized message.
+func (msgs Messages) EditableTextExternalValue() string {
+	return Catalog.Format(msgs.locale, "editableTextExternalValue", nil)
+}
+
+// EditableTextOtherValue returns a localized message.
+func EditableTextOtherValue() string { return In(i18n.Locale()).EditableTextOtherValue() }
+
+// EditableTextOtherValue returns a localized message.
+func (msgs Messages) EditableTextOtherValue() string {
+	return Catalog.Format(msgs.locale, "editableTextOtherValue", nil)
+}
+
+// EditableTextRequired returns a localized message.
+func EditableTextRequired() string { return In(i18n.Locale()).EditableTextRequired() }
+
+// EditableTextRequired returns a localized message.
+func (msgs Messages) EditableTextRequired() string {
+	return Catalog.Format(msgs.locale, "editableTextRequired", nil)
+}
+
+// EditableTextTooLong returns a localized message.
+func EditableTextTooLong() string { return In(i18n.Locale()).EditableTextTooLong() }
+
+// EditableTextTooLong returns a localized message.
+func (msgs Messages) EditableTextTooLong() string {
+	return Catalog.Format(msgs.locale, "editableTextTooLong", nil)
+}
+
+// EditableTextChanged returns a localized message.
+func EditableTextChanged() string { return In(i18n.Locale()).EditableTextChanged() }
+
+// EditableTextChanged returns a localized message.
+func (msgs Messages) EditableTextChanged() string {
+	return Catalog.Format(msgs.locale, "editableTextChanged", nil)
+}
+
+// EditableTextContractTitle returns a localized message.
+func EditableTextContractTitle() string { return In(i18n.Locale()).EditableTextContractTitle() }
+
+// EditableTextContractTitle returns a localized message.
+func (msgs Messages) EditableTextContractTitle() string {
+	return Catalog.Format(msgs.locale, "editableTextContractTitle", nil)
+}
+
+// EditableTextContract returns a localized message.
+func EditableTextContract() string { return In(i18n.Locale()).EditableTextContract() }
+
+// EditableTextContract returns a localized message.
+func (msgs Messages) EditableTextContract() string {
+	return Catalog.Format(msgs.locale, "editableTextContract", nil)
+}

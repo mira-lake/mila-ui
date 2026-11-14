@@ -590,5 +590,8 @@
   "windowOver": "Usage exceeds the context window; the grid shows window capacity.",
   "windowReleased": "Freed {amount}",
   "windowRunning": "Summarizing older messages",
-  "windowThreshold": "Compacts at {percent}%"
+  "windowThreshold": "Compacts at {percent}%",
+  "editableTextConfirm": "Confirm text",
+  "editableTextCancel": "Cancel editing",
+  "editableTextEdit": "Edit text"
 }

@@ -56,7 +56,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uikernel/colorcore":     0,
 	"internal/uikernel/textdiffcore":  0,
 	"internal/uikernel/gaugecore":     0, "internal/uikernel/terraincore": 0, "internal/uikernel/workingcore": 0,
-	"ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/input": 1, "ui/link": 1,
+	"ui/editabletext": 1, "ui/badge": 1, "ui/button": 1, "ui/checkbox": 1, "ui/input": 1, "ui/link": 1,
 	"ui/radiocard": 1, "ui/segmented": 1, "ui/skeleton": 1, "ui/slider": 1, "ui/status": 1,
 	"ui/spoiler": 1, "ui/tag": 1, "ui/textarea": 1, "ui/toggle": 1,
 	"ui/breadcrumb": 2, "ui/card": 2, "ui/checklist": 2, "ui/colorpicker": 2, "ui/descriptions": 2,
@@ -72,6 +72,7 @@ var responsibilityLayer = map[string]int{
 
 var peerComposition = map[string]map[string]bool{
 	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
+	"ui/editabletext":                 {"ui/button": true},
 	"ui/input":                        {"ui/button": true},
 	"ui/segmented":                    {"ui/button": true},
 	"ui/slider":                       {"ui/input": true},

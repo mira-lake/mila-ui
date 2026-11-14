@@ -764,5 +764,8 @@
   "windowOver": "已超过上下文窗口；网格仅显示窗口范围。",
   "windowReleased": "已释放 {amount}",
   "windowRunning": "正在整理较早消息",
-  "windowThreshold": "{percent}% 压缩阈值"
+  "windowThreshold": "{percent}% 压缩阈值",
+  "editableTextConfirm": "确认文字",
+  "editableTextCancel": "取消编辑",
+  "editableTextEdit": "编辑文字"
 }
