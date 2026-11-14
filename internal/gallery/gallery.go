@@ -13,15 +13,17 @@ import (
 )
 
 type State struct {
-	Recorders       recorderFamily
-	Dialogs         dialogFamily
-	Spoilers        spoilerFamily
-	SessionStatuses sessionStatusFamily
-	ContextPercents contextPercentFamily
-	ContextWindows  contextWindowFamily
-	UsageMeters     usageFamily
-	ExpandableCards expandableCardFamily
-	Metadata        metadataFamily
+	ThreadInfoNavigate func(string)
+	ThreadInfos        [2]threadInfoModel
+	Recorders          recorderFamily
+	Dialogs            dialogFamily
+	Spoilers           spoilerFamily
+	SessionStatuses    sessionStatusFamily
+	ContextPercents    contextPercentFamily
+	ContextWindows     contextWindowFamily
+	UsageMeters        usageFamily
+	ExpandableCards    expandableCardFamily
+	Metadata           metadataFamily
 
 	locale         string
 	setLocale      func(string)
@@ -117,6 +119,11 @@ func New() *State {
 		Scroll:        make([]ui.ScrollState, len(pageNames)),
 		Dark:          true,
 		Last:          "尚未触发示例动作",
+	}
+	s.ThreadInfoNavigate = func(code string) {
+		if entry, ok := LookupCatalogCode(code); ok {
+			s.browserNavigate(entry.Index, "~")
+		}
 	}
 	s.WorkingBars = newWorkingBarFamily()
 	s.LineCharts = newLineChartFamily()

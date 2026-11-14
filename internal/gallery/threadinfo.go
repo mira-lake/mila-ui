@@ -1,0 +1,104 @@
+package gallery
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/list"
+)
+
+const threadInfoPage = 580
+
+type threadInfoModel struct {
+	initialized                                  bool
+	Parent, ParentQuery, Notify, Base, BaseQuery string
+	Extras, Narrow, Search                       bool
+	Scroll                                       ui.ScrollState
+	Storage                                      filetree.FileTreeState
+	Open                                         map[string]*bool
+	Lists                                        map[string]*list.State
+	Expanded                                     map[string]bool
+	Selected                                     map[string]string
+	Now                                          time.Time
+}
+
+func (d *threadInfoModel) init() {
+	if d.initialized {
+		return
+	}
+	d.initialized = true
+	d.Parent, d.Notify, d.Base = "none", "changes", "main"
+	d.Now = time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
+	d.Open = make(map[string]*bool)
+	d.Lists = make(map[string]*list.State)
+	d.Expanded = make(map[string]bool)
+	d.Selected = make(map[string]string)
+	d.Storage.Ref = filetree.FileRef{Root: "/threads/review-markers", Path: "/threads/review-markers"}
+	d.Storage.Nodes = threadInfoStorageNodes()
+}
+
+func threadInfoText(language, key string) string { return galleryText(language, "threadInfo"+key) }
+
+func (d *threadInfoModel) section(c *ui.Context, id, title string, count int, actions, body func()) {
+	open := d.Open[id]
+	if open == nil {
+		value := true
+		d.Open[id] = &value
+		open = &value
+	}
+	c.Key(id)
+	card.ExpandableCard(c, open, card.ExpandableCardOptions{
+		Title: title, Flat: true,
+		Summary: func() { ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted) },
+		Actions: actions,
+	}, body)
+}
+
+func (d *threadInfoModel) rows(c *ui.Context, id, label string, items []list.Item, timeline bool, trailing float32) {
+	state := d.Lists[id]
+	if state == nil {
+		state = &list.State{}
+		d.Lists[id] = state
+	}
+	limit := 0
+	if len(items) > 6 {
+		limit = 5
+	}
+	c.Key(id)
+	list.List(c, state, items, list.Options{
+		Label: label, SelectedID: d.Selected[id], Timeline: timeline,
+		Limit: limit, Expanded: d.Expanded[id], TrailingWidth: trailing, ActionsWidth: 24,
+		OnSelect:         func(key string) { d.Selected[id] = key },
+		OnExpandedChange: func(value bool) { d.Expanded[id] = value },
+	})
+}
+
+// renderThreadInfo composes only the information-tab content. Its readers and
+// execution services remain with a consuming application.
+func renderThreadInfo(c *ui.Context, d *threadInfoModel, height float32) ui.Element {
+	d.init()
+	return ui.Column(c).FillWidth().MaxWidth(520).MinWidth(0).Height(height).
+		Background(c.Theme().Background).Border(1, c.Theme().Border.Alpha(.6)).
+		Role(ui.RoleGroup).Label(threadInfoText(c.Locale(), "Title")).Children(func() {
+		ui.Scroll(c).TrackScroll(&d.Scroll).Fill().Children(func() {
+			ui.Column(c).FillWidth().MinWidth(0).Padding(8, 12, 12).Children(func() {
+				renderThreadInfoMetadata(c, d)
+				if d.Extras {
+					renderThreadInfoAutomations(c, d)
+				}
+				renderThreadInfoChildren(c, d, false)
+				if d.Extras {
+					renderThreadInfoChildren(c, d, true)
+				}
+				renderThreadInfoCommits(c, d)
+				if d.Extras {
+					renderThreadInfoUncommitted(c, d)
+				}
+				renderThreadInfoStorage(c, d)
+			})
+		})
+	})
+}
