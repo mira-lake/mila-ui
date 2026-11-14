@@ -70,7 +70,7 @@ func (s *TreeSelectState) Expanded(id string) bool {
 // a focused descendant becomes hidden, focus returns to the visible ancestor.
 func (s *TreeSelectState) SetExpanded(id string, expanded bool) { s.node(id).open = expanded }
 
-// TreeSelect edits one caller-owned ID using a native TreeBase in a PopoverBase.
+// TreeSelect edits one caller-owned ID using a native TreeBase in an overlay popover.
 // Empty ID means unselected; unknown or folded selections are retained. Key the
 // instance before construction. Arrows navigate/expand without selecting; Enter,
 // Space or a selectable row confirms. Disclosure arrows never confirm. Escape,
@@ -89,7 +89,7 @@ func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes [
 			Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
 			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
 			MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8)
-		trigger.OnClick(func() { state.open = !state.open })
+		trigger.OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
 		trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
 		trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
 		trigger.Children(func() {
@@ -119,12 +119,21 @@ func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes [
 	}
 	// Native focus is committed independently of construction order. Reconcile
 	// hidden descendants before building the tree, without touching selection.
+	treeFocused := false
 	for id, n := range state.nodes {
+		treeFocused = treeFocused || n.handle.FocusWithin(c)
 		if n.handle.Focused(c) {
 			state.active = id
 		}
 	}
 	target, visible := treeSelectFocus(nodes, state, state.active, *selected)
+	// Resolve Tab/blur before constructing the overlay so a closed popup
+	// cannot linger until a later native frame. Do not reclaim the new focus.
+	unavailable := target == "" || o.Loading || o.Error != ""
+	leavingTree := state.hadTreeFocus && !treeFocused && !frame.PressedInside()
+	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin()) {
+		state.open = false
+	}
 	confirm := func(id string) {
 		if o.Disabled || o.Loading || o.Error != "" {
 			return
@@ -136,40 +145,51 @@ func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes [
 			selectChanged(options)
 		}
 	}
-	panel := ui.PopoverBase(c, trigger, &state.open, func(panel ui.Element) {
-		selectPopup(c, panel, frame, options, func() {
-			if selectStatus(c, options) {
-				return
-			}
-			tree := ui.TreeBase(c)
-			trigger.Controls(tree.Root)
-			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Children(func() {
-				treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
+	var panel ui.Element
+	if state.open {
+		ui.Overlay(c, func() {
+			// Tooltips and other overlays must not shift this tree's identity.
+			c.Key(state)
+			panel = ui.Box(c).Role(ui.RolePopup).OnClick(func() {})
+			panel.Children(func() {
+				selectPopup(c, panel, frame, options, func() {
+					if selectStatus(c, options) {
+						return
+					}
+					tree := ui.TreeBase(c)
+					trigger.Controls(tree.Root)
+					tree.Root.Label(o.Label).FillWidth().MinWidth(0).Children(func() {
+						treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
+					})
+					if len(nodes) == 0 {
+						ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+					}
+				})
 			})
-			if len(nodes) == 0 {
-				ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+			// Tab order follows AttachTo's anchor. Keep the native anchor on the
+			// focusable trigger, while accounting for the shared frame's 1-DIP
+			// border so the popup still aligns with the complete field.
+			panel.AttachTo(trigger, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(5, 0, 0)
+			offset := float32(-1)
+			if c.Direction() == ui.RightToLeft {
+				offset = 1
+			}
+			panel.Left(offset)
+			if panel.OverlayShortcut(0, ui.KeyEscape) {
+				state.open = false
+				state.trigger.Focus(c)
+			} else if panel.PressedOutside() && frame.PressedOutside() {
+				// The frame's clear/disclosure buttons belong to this field too.
+				// Dismissing on their pointer-down would reopen on pointer-up.
+				state.open = false
 			}
 		})
-	})
-	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible) {
+	}
+	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible || state.trigger.Focused(c)) {
 		state.node(target).handle.Focus(c)
 		state.active = target
 	}
-	if panel.Valid() && panel.Dismissed() {
-		// Escape restores the trigger. Outside presses retain the native target.
-		if active := state.nodes[state.active]; active != nil && !frame.FocusWithin() && active.handle.FocusWithin(c) {
-			state.trigger.Focus(c)
-		}
-	}
-	if state.open && panel.Valid() {
-		focused := panel.FocusWithin()
-		if wasOpen && !focused && (state.hadTreeFocus || (target == "" || o.Loading || o.Error != "") && !frame.FocusWithin()) {
-			state.open = false
-		}
-		state.hadTreeFocus = focused
-	} else {
-		state.hadTreeFocus = false
-	}
+	state.hadTreeFocus = state.open && panel.Valid() && panel.FocusWithin()
 	state.shown = state.open
 	trigger.Expanded(state.open)
 	selectFrameState(c, frame, options)

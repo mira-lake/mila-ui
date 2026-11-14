@@ -288,3 +288,137 @@ func TestTreeSelectNarrowRowsKeepWholeHitArea(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeSelectTabFollowsTriggerOrder(t *testing.T) {
+	for _, value := range []string{"", "a"} {
+		for _, reverse := range []bool{false, true} {
+			f := newTreeFixture()
+			f.value = value
+			f.tt.Frame()
+			f.open(t)
+			mods := ui.Modifiers(0)
+			want := "Next"
+			if value != "" {
+				want = "清空选择"
+			}
+			if reverse {
+				mods = ui.Shift
+				want = "Choice"
+			}
+			f.tt.Key(mods, ui.KeyTab)
+			treeOpen(t, f, false)
+			if _, visible := f.tt.AccessByRole(ui.RolePopup, ""); visible {
+				t.Fatal("Tab left a visible popup after dismissal")
+			}
+			if !f.tt.Focused(want) {
+				t.Fatalf("value=%q reverse=%v: Tab did not focus %q", value, reverse, want)
+			}
+			if f.value != value || f.changes != 0 {
+				t.Fatal("Tab changed the host value")
+			}
+		}
+	}
+}
+
+func TestTreeSelectDisclosureButtonClosesOpenPopup(t *testing.T) {
+	f := newTreeFixture()
+	f.open(t)
+	pickerClickRole(t, f.tt, ui.RoleButton, "展开或收起选项")
+	treeOpen(t, f, false)
+	if f.value != "" || f.changes != 0 {
+		t.Fatal("disclosure changed the value")
+	}
+}
+
+func TestTreeSelectPopupKeepsFieldAlignment(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		for _, above := range []bool{false, true} {
+			state := picker.TreeSelectState{}
+			value := "a"
+			tt := ui.NewTester(func(c *ui.Context) {
+				pane := ui.Column(c).Width(280).Margin(0, 12)
+				if rtl {
+					pane.Direction(ui.RightToLeft)
+				}
+				if above {
+					pane.Padding(220, 0, 0)
+				}
+				pane.Children(func() {
+					picker.TreeSelect(c, &value, &state, treeChoices(), picker.TreeSelectOptions{Label: "Choice", Clearable: true})
+				})
+			}, 320, 320)
+			pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
+			field, _ := tt.AccessByRole(ui.RoleGroup, "Choice")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "")
+			if !ok || popup.Bounds.X != field.Bounds.X || popup.Bounds.W != field.Bounds.W {
+				t.Fatalf("rtl=%v above=%v: popup/field edges differ: %v / %v", rtl, above, popup.Bounds, field.Bounds)
+			}
+			gap := popup.Bounds.Y - field.Bounds.Y - field.Bounds.H
+			if above {
+				gap = field.Bounds.Y - popup.Bounds.Y - popup.Bounds.H
+			}
+			if gap != 4 {
+				t.Fatalf("rtl=%v above=%v: popup gap=%v, want 4", rtl, above, gap)
+			}
+		}
+	}
+}
+
+func TestTreeSelectOutsidePressKeepsTargetFocus(t *testing.T) {
+	state := picker.TreeSelectState{}
+	selected := "a"
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Gap(16).Children(func() {
+			ui.Column(c).Width(280).Children(func() {
+				picker.TreeSelect(c, &selected, &state, treeChoices(), picker.TreeSelectOptions{Label: "Choice", Clearable: true, OnChange: func() { changes++ }})
+			})
+			ui.Button(c, "Outside")
+		})
+	}, 600, 400)
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
+	if err := tt.Click("Outside"); err != nil {
+		t.Fatal(err)
+	}
+	trigger, _ := tt.AccessByRole(ui.RolePopUpButton, "Choice")
+	if trigger.Expanded || !tt.Focused("Outside") || selected != "a" || changes != 0 {
+		t.Fatal("outside dismissal stole focus or changed the value")
+	}
+}
+
+func TestTreeSelectTriggerClosesOpenPopup(t *testing.T) {
+	f := newTreeFixture()
+	f.open(t)
+	f.open(t)
+	treeOpen(t, f, false)
+	if _, visible := f.tt.AccessByRole(ui.RolePopup, ""); visible {
+		t.Fatal("trigger left the popup visible")
+	}
+}
+
+func TestTreeSelectFocusSurvivesUnrelatedOverlay(t *testing.T) {
+	state := picker.TreeSelectState{}
+	state.SetExpanded("group", true)
+	state.SetExpanded("nested", true)
+	selected := "b"
+	hint := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		if hint {
+			ui.Overlay(c, func() { ui.Text(c, "Hint").Absolute().Top(360).Left(12) })
+		}
+		ui.Column(c).Width(280).Children(func() {
+			picker.TreeSelect(c, &selected, &state, treeChoices(), picker.TreeSelectOptions{Label: "Choice", Clearable: true})
+		})
+	}, 320, 420)
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
+	treeFocused(t, tt, "Beta")
+	for _, visible := range []bool{true, false} {
+		hint = visible
+		tt.Frame()
+		treeFocused(t, tt, "Beta")
+		trigger, _ := tt.AccessByRole(ui.RolePopUpButton, "Choice")
+		if !trigger.Expanded || selected != "b" {
+			t.Fatal("another overlay dismissed the tree or changed its value")
+		}
+	}
+}
