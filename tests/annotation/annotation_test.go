@@ -125,3 +125,52 @@ func TestDocumentSnapshotAndValidation(t *testing.T) {
 		t.Fatal("blank comment accepted")
 	}
 }
+
+func TestFailedCollectionKeepsSelectionDraftAndIdentity(t *testing.T) {
+	d := document(t, "v1")
+	var s annotation.State
+	if err := s.Select(d, selected("first", 0, 4)); err != nil {
+		t.Fatal(err)
+	}
+	s.Draft = "  \n"
+	if _, err := s.Collect(); err == nil || s.Draft != "  \n" || len(s.Notes()) != 0 {
+		t.Fatal("invalid collection changed the current draft or notes")
+	}
+	s.Draft = "A corrected current opinion"
+	note, err := s.Collect()
+	if err != nil || note.ID != 1 || note.Quote != "Same" || s.Draft != "" {
+		t.Fatalf("failed collection lost selection/identity: %+v %v", note, err)
+	}
+}
+
+func TestCrossEmptyParagraphsAndSpanBoundariesPreserveQuoteAndCopy(t *testing.T) {
+	d, err := annotation.NewDocument("sample", "v1", []annotation.Paragraph{
+		{ID: "a", Spans: []ui.Span{{Text: "A"}, {Text: ""}, {Text: "👩‍💻", Weight: 600}, {Text: ""}}},
+		{ID: "empty"},
+		{ID: "b", Spans: []ui.Span{{Text: "中文 xyz", Italic: true}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	tt := ui.NewTester(func(c *ui.Context) { annotation.Reader(c, &s, d, annotation.ReaderOptions{ReduceMotion: true}) }, 420, 900)
+	copySource := func() string {
+		t.Helper()
+		if err := tt.Click("A👩‍💻"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Key(ui.Ctrl, ui.KeyC)
+		return tt.Clipboard()
+	}
+	before := copySource()
+	r := annotation.Range{Start: annotation.Position{Paragraph: "a", Offset: 1}, End: annotation.Position{Paragraph: "b", Offset: 2}}
+	note, err := s.Add(r, "Cross empty paragraph")
+	if err != nil || note.Quote != "👩‍💻\n\n\n\n中文" {
+		t.Fatalf("wrong quote: %q %v", note.Quote, err)
+	}
+	tt.Frame()
+	if after := copySource(); before == "" || after != before {
+		t.Fatalf("annotation changed native copy: %q -> %q", before, after)
+	}
+}

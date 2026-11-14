@@ -278,3 +278,62 @@ func TestPreparedSelectionHasUsableFloatingInputOnFirstMount(t *testing.T) {
 		t.Fatalf("unusable first-mount popup: %v", r)
 	}
 }
+
+func TestMarkerTabWhileSelectionDraftIsOpen(t *testing.T) {
+	d, err := annotation.NewDocument("id", "v1", []annotation.Paragraph{
+		{ID: "a", Spans: []ui.Span{{Text: "Alpha sentence."}}},
+		{ID: "b", Spans: []ui.Span{{Text: "Beta sentence."}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s annotation.State
+	s.Reset(d)
+	first, _ := s.Add(annotation.Range{Start: annotation.Position{Paragraph: "a", Offset: 0}, End: annotation.Position{Paragraph: "a", Offset: 5}}, "First")
+	s.Add(annotation.Range{Start: annotation.Position{Paragraph: "b", Offset: 0}, End: annotation.Position{Paragraph: "b", Offset: 4}}, "Second")
+	s.Select(d, annotation.Range{Start: annotation.Position{Paragraph: "a", Offset: 0}, End: annotation.Position{Paragraph: "a", Offset: 5}})
+	s.Draft = "Uncollected current opinion"
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Reader(c, &s, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
+	}, 420, 900)
+	tt.SetLocale("en")
+	s.LocateSource(first.ID)
+	tt.Frame()
+	if !tt.Focused("Open annotation 1") {
+		t.Fatal("source location did not focus first marker")
+	}
+	tt.Key(0, ui.KeyTab)
+	if tt.Focused("Annotation comment") {
+		t.Fatal("marker Tab was intercepted by the selection-to-editor shortcut")
+	}
+	if s.Draft != "Uncollected current opinion" {
+		t.Fatal("traversing markers changed current draft")
+	}
+}
+
+func TestChangedSourceShortcutsLeaveHiddenDraftIntact(t *testing.T) {
+	original := document(t, "v1")
+	shown := original
+	var s annotation.State
+	s.Select(original, selected("first", 0, 4))
+	s.Draft = "Uncollected current opinion"
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Reader(c, &s, shown, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
+	}, 420, 900)
+	tt.SetLocale("en")
+	shown = document(t, "v2")
+	tt.Frame()
+	if err := tt.Click("Same text."); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyTab)
+	if s.Draft != "Uncollected current opinion" {
+		t.Fatal("a changed source's shortcut changed the hidden draft")
+	}
+	shown = original
+	tt.Frame()
+	if _, ok := tt.Find("Annotation comment"); !ok || tt.Focused("Annotation comment") {
+		t.Fatal("returning lost the draft input or consumed hidden focus")
+	}
+}

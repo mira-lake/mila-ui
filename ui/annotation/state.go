@@ -47,6 +47,11 @@ type textRun struct {
 	draft bool
 }
 
+type paragraphRuns struct {
+	text    []textRun
+	markers []int
+}
+
 // State retains one document's notes, current selection comment and overall
 // message. Its zero value binds on the first Reader call or Reset. Keep one per
 // document/window; do not copy after use. All mutations run on the owning UI
@@ -58,13 +63,12 @@ type State struct {
 	serial         uint64
 	selection      *Range
 	open, capture  bool
-	showingSource  bool
 	selected       uint64
 	editing        uint64
 	toSource       uint64
 	toCard         uint64
 	ids            map[uint64]string
-	runs           [][]textRun
+	runs           []paragraphRuns
 	reader         ui.Handle
 	editor         ui.Handle
 	labelsLanguage string
@@ -77,7 +81,6 @@ type State struct {
 func (s *State) Reset(d *Document) {
 	s.document, s.notes, s.selection = d, nil, nil
 	s.Draft, s.Message, s.open, s.capture = "", "", false, false
-	s.showingSource = false
 	s.selected, s.toSource, s.toCard, s.ids = 0, 0, 0, nil
 	s.editing = 0
 	s.labelsLanguage = ""
@@ -124,10 +127,21 @@ func (s *State) Cancel() {
 	s.rebuild()
 }
 
-// Add collects a nonblank comment against the bound document, without selecting,
-// saving or sending. It supports overlapping and cross-paragraph ranges and
-// keeps review/feedback in document order without changing existing IDs.
+// Add collects a nonblank comment against the bound document, without opening
+// a selection input, saving or sending. It supports overlapping and
+// cross-paragraph ranges and keeps review/feedback in document order without
+// changing existing IDs.
 func (s *State) Add(r Range, comment string) (Note, error) {
+	note, err := s.add(r, comment)
+	if err == nil {
+		s.rebuild()
+	}
+	return note, err
+}
+
+// add changes note data only after validation; the caller rebuilds the final
+// presentation after deciding whether to clear the selection input too.
+func (s *State) add(r Range, comment string) (Note, error) {
 	quote, err := s.document.Quote(r)
 	if err != nil {
 		return Note{}, err
@@ -153,7 +167,6 @@ func (s *State) Add(r Range, comment string) (Note, error) {
 	})
 	s.labelsLanguage = ""
 	s.selected = note.ID
-	s.rebuild()
 	return note, nil
 }
 
@@ -162,9 +175,10 @@ func (s *State) Collect() (Note, error) {
 	if s.selection == nil {
 		return Note{}, fmt.Errorf("annotation: select text first")
 	}
-	note, err := s.Add(*s.selection, s.Draft)
+	note, err := s.add(*s.selection, s.Draft)
 	if err == nil {
-		s.Cancel()
+		s.selection, s.Draft, s.open = nil, "", false
+		s.rebuild()
 	}
 	return note, err
 }
@@ -255,63 +269,60 @@ func (s *State) rebuild() {
 	if s.document == nil {
 		return
 	}
+	s.runs = make([]paragraphRuns, len(s.document.paragraphs))
+	windows := make([]rangeWindow, len(s.notes))
+	for n := range s.notes {
+		// Add/Select validate ranges against this immutable source. A styled
+		// equivalent Document keeps the same paragraph identities and order.
+		windows[n], _ = s.document.bounds(s.notes[n].Range)
+		first := windows[n].first
+		s.runs[first].markers = append(s.runs[first].markers, n)
+	}
+	var draft rangeWindow
+	if s.selection != nil {
+		draft, _ = s.document.bounds(*s.selection)
+	}
+	type coverage struct {
+		start, end int
+		id         uint64
+	}
+	var active []coverage
+	var points []int
 	for i, p := range s.document.paragraphs {
-		points := []int{0, len(p.runes)}
-		inside := func(r Range) (int, int) {
-			a, b, _ := s.document.bounds(r)
-			if i < a || i > b {
-				return 0, 0
+		points = append(points[:0], 0)
+		points = append(points, p.spanEnds...)
+		active = active[:0]
+		for n, window := range windows {
+			start, end := window.paragraph(i, len(p.runes))
+			if start < end {
+				points = append(points, start, end)
+				active = append(active, coverage{start: start, end: end, id: s.notes[n].ID})
 			}
-			start, end := 0, len(p.runes)
-			if i == a {
-				start = r.Start.Offset
-			}
-			if i == b {
-				end = r.End.Offset
-			}
-			return start, end
 		}
-		for _, note := range s.notes {
-			a, b := inside(note.Range)
-			points = append(points, a, b)
-		}
+		draftStart, draftEnd := 0, 0
 		if s.selection != nil {
-			a, b := inside(*s.selection)
-			points = append(points, a, b)
-		}
-		at := 0
-		for _, span := range p.Spans {
-			at += utf8.RuneCountInString(span.Text)
-			points = append(points, at)
+			draftStart, draftEnd = draft.paragraph(i, len(p.runes))
+			points = append(points, draftStart, draftEnd)
 		}
 		slices.Sort(points)
 		points = slices.Compact(points)
-		var runs []textRun
-		spanIndex, spanEnd := 0, 0
-		if len(p.Spans) > 0 {
-			spanEnd = utf8.RuneCountInString(p.Spans[0].Text)
-		}
+		runs := make([]textRun, 0, len(points)-1)
+		spanIndex := 0
 		for n := 0; n+1 < len(points); n++ {
 			from, to := points[n], points[n+1]
-			for spanIndex+1 < len(p.Spans) && from >= spanEnd {
+			for spanIndex+1 < len(p.Spans) && from >= p.spanEnds[spanIndex] {
 				spanIndex++
-				spanEnd += utf8.RuneCountInString(p.Spans[spanIndex].Text)
 			}
 			span := p.Spans[spanIndex]
 			span.Text = string(p.runes[from:to])
-			run := textRun{span: span}
-			for _, note := range s.notes {
-				a, b := inside(note.Range)
-				if a <= from && b >= to && a != b {
-					run.notes = append(run.notes, note.ID)
+			run := textRun{span: span, draft: draftStart <= from && draftEnd >= to && draftStart != draftEnd}
+			for _, cover := range active {
+				if cover.start <= from && cover.end >= to {
+					run.notes = append(run.notes, cover.id)
 				}
-			}
-			if s.selection != nil {
-				a, b := inside(*s.selection)
-				run.draft = a <= from && b >= to && a != b
 			}
 			runs = append(runs, run)
 		}
-		s.runs = append(s.runs, runs)
+		s.runs[i].text = runs
 	}
 }

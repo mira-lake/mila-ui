@@ -1,17 +1,13 @@
 package annotation
 
 import (
-	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,13 +42,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		s.document = d
 		s.rebuild()
 	}
-	// A different displayed version hides the uncollected input without
-	// deleting the current draft owned by the original document.
-	if !current {
-		s.open, s.showingSource = false, false
-	} else if !s.showingSource {
-		s.open, s.showingSource = s.selection != nil, true
-	}
+
 	size, height := o.FontSize, o.LineHeight
 	if size <= 0 {
 		size = 16
@@ -61,6 +51,9 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		height = 1.7
 	}
 	root.Children(func() {
+		if !current {
+			sourceChangedNotice(c)
+		}
 		scope := ui.Column(c.Key("selection")).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
 		capture := func() {
 			if current && !o.ReadOnly {
@@ -87,9 +80,13 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				}
 			}
 		}
+		var enterInput func()
 		scope.OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
-		if s.selection != nil && s.open && !o.ReadOnly {
-			scope.OnShortcut(0, ui.KeyTab, func() { s.editor.Focus(c) })
+		if current && s.selection != nil && s.open && !o.ReadOnly {
+			enterInput = func() { s.editor.Focus(c) }
+			if s.reader.Focused(c) {
+				scope.OnShortcut(0, ui.KeyTab, enterInput)
+			}
 			scope.OnShortcut(0, ui.KeyEscape, func() { s.Cancel(); s.reader.Focus(c) })
 		}
 		if s.ids == nil {
@@ -98,106 +95,20 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			clear(s.ids)
 		}
 		var anchor ui.Element
-		width := root.Bounds().W
-		if width <= 0 {
-			width, _ = c.Size()
-		}
-		compact := width < 480
+		view := paragraphRenderer{state: s, current: current, compact: readerWidth(c, root, 0) < 480,
+			size: size, lineHeight: height, options: o, onTab: enterInput, onInput: func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp && !ev.Canceled {
+					capture()
+				}
+			}}
 		scope.Children(func() {
 			for i, p := range d.paragraphs {
-				var paragraph ui.Element
-				if compact || p.Heading > 0 {
-					paragraph = ui.Column(c.Key(p.ID)).Gap(4)
-				} else {
-					paragraph = ui.Row(c.Key(p.ID)).AlignItems(ui.Start).Gap(8)
+				if part := view.render(c.Key(p.ID), p, i); part.Valid() {
+					anchor = part
 				}
-				paragraph.FillWidth().MinWidth(0)
-				paragraph.Children(func() {
-					content := func() {
-						text := ui.RichText(c.Key("text")).Grow(1).MinWidth(0).FontSize(size).LineHeight(height).Selectable()
-						if compact || p.Heading > 0 {
-							text.FillWidth().Grow(0)
-						}
-						if p.Heading > 0 {
-							text.FontSize(size + float32(7-p.Heading)*2).FontWeight(600).Role(ui.RoleHeading).Level(p.Heading)
-						}
-						s.ids[text.ID()] = p.ID
-						text.ObserveInput(func(ev ui.InputEvent) {
-							if ev.Kind == ui.InputPointerUp && !ev.Canceled {
-								capture()
-							}
-						})
-						text.Children(func() {
-							if !current {
-								ui.RichText(c, p.Spans...)
-								return
-							}
-							for j, run := range s.runs[i] {
-								span := run.span
-								if len(run.notes) > 0 {
-									alpha := float32(.10) + .09*float32(min(len(run.notes)-1, 3))
-									if len(run.notes) > 1 {
-										span.Underline = true
-									}
-									if slices.Contains(run.notes, s.selected) {
-										alpha += .08
-									}
-									span.Background = c.Theme().Accent.Alpha(alpha)
-								}
-								if run.draft {
-									if len(run.notes) == 0 {
-										span.Background = c.Theme().Accent.Alpha(.06)
-									}
-									span.DottedUnderline = true
-								}
-								part := ui.RichText(c.Key(j), span)
-								if run.draft {
-									anchor = part
-								}
-							}
-						})
-					}
-					markers := func() {
-						if !current {
-							return
-						}
-						for n := range s.notes {
-							note := &s.notes[n]
-							if note.Range.Start.Paragraph != p.ID {
-								continue
-							}
-							marker := button.Button(c.Key(note.ID), note.number, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}}).
-								MinWidth(28).Padding(0, 6).Radius(14).Label(note.openLabel).Bind(&note.marker)
-							if s.selected == note.ID {
-								marker.Background(c.Theme().Accent.Alpha(.14)).TextColor(theme.EmphasisColor(c, ui.Color{})).Border(1, theme.EmphasisColor(c, ui.Color{}).Alpha(.4))
-							}
-							marker.OnClick(func() {
-								s.LocateNote(note.ID)
-								if o.OnLocate != nil {
-									o.OnLocate(note.Note)
-								}
-							})
-							if s.toSource == note.ID {
-								marker.ScrollIntoView()
-								marker.Focus()
-								s.toSource = 0
-							}
-						}
-					}
-					// Both layouts keep markers outside selectable text. Wide rows
-					// reserve a stable rail; narrow paragraphs always use full width,
-					// with a marker row below, so collection cannot rewrap the source.
-					content()
-					rail := ui.Row(c.Key("markers")).Wrap().Gap(4).Unselectable()
-					if !compact && p.Heading == 0 {
-						rail.Width(60).Shrink(0)
-					}
-					rail.Children(markers)
-				})
 			}
 		})
 		if !current {
-			ui.Text(c, i18n.Text(c, "annotationChanged", nil)).FontSize(13).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 			return
 		}
 		if s.selection == nil || !s.open || o.ReadOnly {
@@ -209,11 +120,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(8).Children(bar)
 		} else if anchor.Valid() {
 			panel := ui.PopoverBase(c.Key(scope.ID()), anchor, &s.open, func(panel ui.Element) {
-				width := root.Bounds().W
-				if width <= 0 {
-					w, _ := c.Size()
-					width = w - 24
-				}
+				width := readerWidth(c, root, 24)
 				surface.StylePopover(c, panel).Background(theme.OverlaySurfaceColor(c.Theme())).Width(min(360, width)).Padding(12).Gap(8)
 				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 					panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Height: true, Position: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
@@ -252,32 +159,17 @@ func (s *State) labels(c *ui.Context) {
 	}
 }
 
-func selectionInput(c *ui.Context, s *State, o ReaderOptions) {
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		ui.Text(c, i18n.Text(c, "annotationSelection", nil)).FontSize(13).FontWeight(600).Grow(1)
-		ui.Text(c, i18n.Text(c, "annotationShortcut", nil)).FontSize(11).TextColor(c.Theme().TextMuted)
-	})
-	input := textarea.TextArea(c.Key("draft"), &s.Draft, textarea.TextAreaOptions{Label: i18n.Text(c, "annotationComment", nil), Placeholder: i18n.Text(c, "annotationPlaceholder", nil), MinLines: 2, MaxLines: 4}).Bind(&s.editor)
-	wasComposing := ui.Local(input, "composing", func() bool { return false })
-	composing := *wasComposing || input.Composing()
-	*wasComposing = input.Composing()
-	collect := func() {
-		if composing {
-			return
-		}
-		if _, err := s.Collect(); err == nil {
-			s.reader.Focus(c)
-		}
+func readerWidth(c *ui.Context, root ui.Element, fallbackMargin float32) float32 {
+	if width := root.Bounds().W; width > 0 {
+		return width
 	}
-	input.OnShortcut(ui.Ctrl, ui.KeyEnter, collect).OnShortcut(ui.Super, ui.KeyEnter, collect).
-		OnShortcut(0, ui.KeyEscape, func() {
-			if !composing {
-				s.Cancel()
-				s.reader.Focus(c)
-			}
-		})
-	ui.Row(c).FillWidth().Justify(ui.End).Gap(6).Children(func() {
-		button.Button(c.Key("cancel"), i18n.Text(c, "annotationCancel", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(func() { s.Cancel(); s.reader.Focus(c) })
-		button.Button(c.Key("collect"), i18n.Text(c, "annotationAdd", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: strings.TrimSpace(s.Draft) == "", ReduceMotion: o.ReduceMotion}, Icon: icons.Plus()}).OnClick(collect)
+	width, _ := c.Size()
+	return width - fallbackMargin
+}
+
+func sourceChangedNotice(c *ui.Context) {
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
+		ui.Icon(c, icons.Info()).Size(14, 14).TextColor(c.Theme().TextMuted)
+		ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 	})
 }

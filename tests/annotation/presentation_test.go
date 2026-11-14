@@ -177,3 +177,66 @@ func TestReviewEditMotionKeepsCardsSeparated(t *testing.T) {
 		t.Fatal("review motion did not settle")
 	}
 }
+
+func TestChangedSourceNoticePrecedesRetainedNotes(t *testing.T) {
+	original := document(t, "v1")
+	var s annotation.State
+	s.Reset(original)
+	s.Add(selected("first", 0, 4), "Keep the original meaning")
+	current := document(t, "v2")
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Review(c, &s, current, annotation.ReviewOptions{ReduceMotion: true})
+	}, 420, 900)
+	tt.SetLocale("en")
+	notice, ok := tt.Find("The document changed. Notes still belong to their original version.")
+	card, ok2 := tt.Find("Annotation card 1")
+	if !ok || !ok2 || notice.Y+notice.H > card.Y {
+		t.Fatal("source-change explanation follows editable feedback")
+	}
+}
+
+func TestBusyReviewKeepsEditingAndDetachedSubmission(t *testing.T) {
+	d := document(t, "v1")
+	var s annotation.State
+	s.Reset(d)
+	if _, err := s.Add(selected("first", 0, 4), "Original comment"); err != nil {
+		t.Fatal(err)
+	}
+	s.Message = "Overall opinion"
+	busy, readOnly := false, false
+	var submitted []annotation.Feedback
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Review(c, &s, d, annotation.ReviewOptions{Busy: busy, ReadOnly: readOnly, ReduceMotion: true, OnSubmit: func(f annotation.Feedback) {
+			submitted = append(submitted, f)
+			busy = true
+		}})
+	}, 420, 900)
+	tt.SetLocale("en")
+	if err := tt.Click("Submit feedback"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Click("Submit feedback")
+	if len(submitted) != 1 || len(submitted[0].Notes) != 1 {
+		t.Fatal("busy state allowed a duplicate or empty submission")
+	}
+	if err := tt.Click("Annotation 1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Edited while busy")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if s.Notes()[0].Comment != "Edited while busy" || submitted[0].Notes[0].Comment != "Original comment" || s.Message != "Overall opinion" {
+		t.Fatal("busy editing cleared current input or mutated an earlier submission")
+	}
+	readOnly = true
+	tt.Frame()
+	if _, ok := tt.Find("Annotation 1"); ok {
+		t.Fatal("read-only review retained an editing action")
+	}
+	if _, ok := tt.Find("Submit feedback"); ok {
+		t.Fatal("read-only review retained a submission action")
+	}
+	if _, ok := tt.Find("Edited while busy"); !ok {
+		t.Fatal("read-only review hid the current comment")
+	}
+}

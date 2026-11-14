@@ -21,8 +21,9 @@ type Paragraph struct {
 
 type paragraph struct {
 	Paragraph
-	text  string
-	runes []rune
+	text     string
+	runes    []rune
+	spanEnds []int
 }
 
 // Document is an immutable, prepared rich-text snapshot. Construct it outside
@@ -51,6 +52,8 @@ func NewDocument(id, revision string, paragraphs []Paragraph) (*Document, error)
 		}
 		p.Spans = append([]ui.Span(nil), p.Spans...)
 		var text strings.Builder
+		ends := make([]int, 0, len(p.Spans))
+		runes := 0
 		for _, span := range p.Spans {
 			if !utf8.ValidString(span.Text) || span.ObjectWidth != 0 {
 				return nil, fmt.Errorf("annotation: paragraph spans must contain valid UTF-8 text without inline objects")
@@ -60,11 +63,13 @@ func NewDocument(id, revision string, paragraphs []Paragraph) (*Document, error)
 				return nil, fmt.Errorf("annotation: document text must be at most 256 KiB")
 			}
 			text.WriteString(span.Text)
+			runes += utf8.RuneCountInString(span.Text)
+			ends = append(ends, runes)
 		}
 		raw := text.String()
 		fmt.Fprintf(hash, "%d:%s%d:%s", len(p.ID), p.ID, len(raw), raw)
 		d.index[p.ID] = i
-		d.paragraphs = append(d.paragraphs, paragraph{Paragraph: p, text: raw, runes: []rune(raw)})
+		d.paragraphs = append(d.paragraphs, paragraph{Paragraph: p, text: raw, runes: []rune(raw), spanEnds: ends})
 	}
 	copy(d.fingerprint[:], hash.Sum(nil))
 	return d, nil
@@ -86,34 +91,46 @@ type Position struct {
 // the prepared document's order; source formatting contributes no extra offsets.
 type Range struct{ Start, End Position }
 
-func (d *Document) bounds(r Range) (int, int, bool) {
+type rangeWindow struct {
+	first, last, start, end int
+}
+
+func (w rangeWindow) paragraph(i, length int) (int, int) {
+	if i < w.first || i > w.last {
+		return 0, 0
+	}
+	start, end := 0, length
+	if i == w.first {
+		start = w.start
+	}
+	if i == w.last {
+		end = w.end
+	}
+	return start, end
+}
+
+func (d *Document) bounds(r Range) (rangeWindow, bool) {
 	if d == nil {
-		return 0, 0, false
+		return rangeWindow{}, false
 	}
 	a, aok := d.index[r.Start.Paragraph]
 	b, bok := d.index[r.End.Paragraph]
 	valid := aok && bok && a <= b && r.Start.Offset >= 0 && r.End.Offset >= 0 &&
 		r.Start.Offset <= len(d.paragraphs[a].runes) && r.End.Offset <= len(d.paragraphs[b].runes) &&
 		(a != b || r.Start.Offset < r.End.Offset)
-	return a, b, valid
+	return rangeWindow{first: a, last: b, start: r.Start.Offset, end: r.End.Offset}, valid
 }
 
 // Quote returns the exact selected paragraph text, joined by two newlines across
 // paragraphs. It rejects empty, whitespace-only and out-of-bounds selections.
 func (d *Document) Quote(r Range) (string, error) {
-	a, b, ok := d.bounds(r)
+	window, ok := d.bounds(r)
 	if !ok {
 		return "", fmt.Errorf("annotation: invalid paragraph/rune range")
 	}
-	parts := make([]string, 0, b-a+1)
-	for i := a; i <= b; i++ {
-		start, end := 0, len(d.paragraphs[i].runes)
-		if i == a {
-			start = r.Start.Offset
-		}
-		if i == b {
-			end = r.End.Offset
-		}
+	parts := make([]string, 0, window.last-window.first+1)
+	for i := window.first; i <= window.last; i++ {
+		start, end := window.paragraph(i, len(d.paragraphs[i].runes))
 		parts = append(parts, string(d.paragraphs[i].runes[start:end]))
 	}
 	quote := strings.Join(parts, "\n\n")
