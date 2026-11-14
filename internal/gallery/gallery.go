@@ -26,6 +26,7 @@ type State struct {
 	ExpandableCards    expandableCardFamily
 	Metadata           metadataFamily
 	ColorPickers colorPickerFamily
+	Dropzones dropzoneFamily
 
 	locale         string
 	setLocale      func(string)

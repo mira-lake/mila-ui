@@ -17,6 +17,8 @@ var navigationEnglishNames = map[string]string{
 	"命令面板":         "Command Palette",
 
 	"颜色选择器":        "Color Picker",
+
+	"文件投放区":        "File Dropzone",
 	"录音":           "Recorder",
 	"信息列表":         "Information List",
 	"事件时间":         "Relative Time",

@@ -1,0 +1,629 @@
+package dropzone_test
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var sampleWebP2x2 = []byte{
+	0x52, 0x49, 0x46, 0x46, 0x1e, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+	0x56, 0x50, 0x38, 0x4c, 0x11, 0x00, 0x00, 0x00, 0x2f, 0x01, 0x40, 0x00,
+	0x00, 0x07, 0xd0, 0xca, 0x22, 0xf5, 0xbd, 0xff, 0x81, 0x88, 0xe8, 0x7f,
+	0x00, 0x00,
+}
+
+func encodeSamplePNG(t *testing.T, w, h int, c color.RGBA) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func writeTempFile(t *testing.T, dir, name string, content []byte) string {
+	t.Helper()
+	full := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return full
+}
+
+func TestValidationAndFormattingAlgorithms(t *testing.T) {
+	cases := []struct {
+		bytes int64
+		want  string
+	}{
+		{-5, "0 B"},
+		{0, "0 B"},
+		{512, "512 B"},
+		{1024, "1 KB"},
+		{289_792, "283 KB"},
+		{1_887_437, "1.8 MB"},
+		{5 * 1024 * 1024, "5 MB"},
+		{14_260_634, "14 MB"},
+	}
+	for _, tc := range cases {
+		if got := dropzone.FormatFileSize(tc.bytes); got != tc.want {
+			t.Fatalf("FormatFileSize(%d) = %q, want %q", tc.bytes, got, tc.want)
+		}
+	}
+
+	spec := dropzone.ParseAccept(" .PDF , image/* , video/quicktime , .pdf ")
+	if len(spec.Extensions) != 1 || spec.Extensions[0] != "pdf" {
+		t.Fatalf("unexpected extensions: %+v", spec.Extensions)
+	}
+	if len(spec.MIMETypes) != 2 || spec.MIMETypes[0] != "image/*" || spec.MIMETypes[1] != "video/quicktime" {
+		t.Fatalf("unexpected mime types: %+v", spec.MIMETypes)
+	}
+
+	if !dropzone.MatchesAccept(".pdf,image/*", "guide.PDF", "") {
+		t.Fatal("expected uppercase .PDF to match .pdf")
+	}
+	if !dropzone.MatchesAccept(".pdf,image/*", "hero.jpg", "") {
+		t.Fatal("expected hero.jpg to match image/*")
+	}
+	if dropzone.MatchesAccept(".pdf,image/*", "archive.zip", "") {
+		t.Fatal("expected archive.zip to be rejected")
+	}
+	if !dropzone.MatchesAccept("", "anything.bin", "") {
+		t.Fatal("empty accept should allow all files")
+	}
+
+	if dropzone.ClassifyFile("clip.mov", "") != dropzone.CategoryVideo || dropzone.FileIcon("clip.mov", "") == nil {
+		t.Fatal("expected video classification and non-nil icon")
+	}
+	if dropzone.ClassifyFile("bundle.tar.gz", "") != dropzone.CategoryArchive || dropzone.FileIcon("bundle.tar.gz", "") == nil {
+		t.Fatal("expected archive classification")
+	}
+	if dropzone.ClassifyFile("spec.md", "") != dropzone.CategoryDocument {
+		t.Fatal("expected document classification")
+	}
+}
+
+func TestDropFilesThumbnailsAndLifecycleRelease(t *testing.T) {
+	dir := t.TempDir()
+	pngData := encodeSamplePNG(t, 24, 24, color.RGBA{R: 217, G: 119, B: 87, A: 255})
+	imgPath := writeTempFile(t, dir, "lounge-chair.png", pngData)
+	pdfPath := writeTempFile(t, dir, "brand-guidelines.pdf", bytes.Repeat([]byte("%PDF-1.4\n"), 200))
+
+	st := dropzone.NewState()
+	defer st.Close()
+	appTheme := theme.Theme(true)
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(appTheme)
+		ui.Column(c).Padding(24).FillWidth().Children(func() {
+			dropzone.View(c, st, dropzone.Options{
+				Label:        "Add launch assets",
+				Accept:       ".pdf,image/*",
+				MaxFiles:     4,
+				MaxSize:      10 * 1024 * 1024,
+				ReduceMotion: true,
+			})
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+
+	if tt.FramePending() {
+		t.Fatal("idle empty dropzone must not request animation frames")
+	}
+
+	box, ok := tt.Find("Add launch assets")
+	if !ok {
+		t.Fatal("dropzone trigger not found")
+	}
+	if !tt.DropFiles(box.X+box.W/2, box.Y+box.H/2, imgPath, pdfPath) {
+		t.Fatal("DropFiles was not accepted by dropzone")
+	}
+	st.FlushAsync()
+	tt.Frame()
+
+	items := st.Items()
+	if len(items) != 2 {
+		t.Fatalf("expected 2 items after drop, got %d", len(items))
+	}
+	if items[0].Thumbnail == nil || st.OwnedThumbnailCount() != 1 {
+		t.Fatalf("expected 1 owned decoded bitmap thumbnail for PNG, got thumb=%v count=%d", items[0].Thumbnail, st.OwnedThumbnailCount())
+	}
+	if !tt.HasText("lounge-chair.png") || !tt.HasText("brand-guidelines.pdf") {
+		t.Fatal("dropped file rows did not render")
+	}
+
+	// Removing from current selection releases owned thumbnail and keeps local OS file intact.
+	if !st.Remove(items[0].ID) {
+		t.Fatal("Remove failed")
+	}
+	if st.OwnedThumbnailCount() != 0 {
+		t.Fatalf("expected owned thumbnail count 0 after removal, got %d", st.OwnedThumbnailCount())
+	}
+	if _, err := os.Stat(imgPath); err != nil {
+		t.Fatalf("removing item from selection must never delete local file: %v", err)
+	}
+}
+
+func TestSameNameDistinctIdentityAndStaleUploadRejection(t *testing.T) {
+	dir := t.TempDir()
+	pathA := writeTempFile(t, dir, "sub-a/report.pdf", []byte("alpha-report-v1"))
+	pathB := writeTempFile(t, dir, "sub-b/report.pdf", []byte("alpha-report-v1"))
+
+	attempts := make(map[string]dropzone.UploadAttempt)
+	var eventLog []string
+	canceled := make(map[string]int)
+
+	st := dropzone.NewState()
+	defer st.Close()
+	st.Configure(dropzone.Rules{
+		Locale:   "en",
+		MaxFiles: 5,
+		OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
+			attempts[item.ID] = attempt
+			return func() {
+				canceled[item.ID]++
+			}
+		},
+		OnChange: func(items []dropzone.Item) {
+			eventLog = append(eventLog, "change")
+		},
+		OnRemove: func(item dropzone.Item) {
+			eventLog = append(eventLog, "remove:"+item.ID)
+		},
+	})
+
+	added := st.AddPaths([]string{pathA, pathB})
+	if len(added) != 2 {
+		t.Fatalf("two distinct files sharing basename report.pdf must both be added, got %d", len(added))
+	}
+	if added[0].ID == added[1].ID {
+		t.Fatalf("items must have distinct IDs, got %q", added[0].ID)
+	}
+
+	firstAttempt := attempts[added[0].ID]
+	secondAttempt := attempts[added[1].ID]
+	if !firstAttempt.SetProgress(45) {
+		t.Fatal("expected active progress update on first report.pdf")
+	}
+
+	eventLog = nil
+	// Remove only the second report.pdf; first report.pdf stays uploading at 45%.
+	if !st.Remove(added[1].ID) {
+		t.Fatal("expected second report.pdf removal")
+	}
+	// OnChange runs before OnRemove so removal receipts are not overwritten by count summaries.
+	if !slices.Equal(eventLog, []string{"change", "remove:" + added[1].ID}) {
+		t.Fatalf("expected OnChange before OnRemove, got %v", eventLog)
+	}
+	if canceled[added[1].ID] != 1 {
+		t.Fatalf("expected cancel callback for removed item, got %d", canceled[added[1].ID])
+	}
+	if secondAttempt.SetProgress(80) || secondAttempt.Complete() || secondAttempt.Fail("late error", true) {
+		t.Fatal("late upload callbacks for removed item must be rejected")
+	}
+	if st.Len() != 1 || st.Items()[0].ID != added[0].ID || st.Items()[0].Progress != 45 {
+		t.Fatalf("removing second report.pdf corrupted first item: %+v", st.Items())
+	}
+
+	// Explicit Replace per input-interactions cancels in-flight uploads and rejects stale completions.
+	st.Replace([]dropzone.Item{{Name: "replacement.txt", Size: 128, Status: dropzone.StatusUploaded}})
+	if canceled[added[0].ID] != 1 {
+		t.Fatalf("Replace must cancel superseded upload, got %d", canceled[added[0].ID])
+	}
+	if firstAttempt.Complete() {
+		t.Fatal("late upload completion from prior epoch must not write into replaced selection")
+	}
+	if st.Len() != 1 || st.Items()[0].Name != "replacement.txt" {
+		t.Fatalf("Replace did not directly overwrite selection: %+v", st.Items())
+	}
+
+	// Explicit Clear empties immediately without confirmation or keeping old items.
+	st.Clear()
+	if st.Len() != 0 {
+		t.Fatalf("Clear must empty selection directly, got %d", st.Len())
+	}
+}
+
+func TestExplicitIDCollisionAvoidanceWebPPixelCapAndDataOwnership(t *testing.T) {
+	// H1: Restoring explicit "dz-1" / mixed empty+explicit IDs must never collide with later auto-allocated IDs.
+	st := dropzone.NewStateWithItems([]dropzone.Item{
+		{ID: "", Name: "unnamed-first.pdf", Size: 512, Status: dropzone.StatusUploaded},
+		{ID: "dz-1", Name: "restored-one.pdf", Size: 1024, Status: dropzone.StatusUploaded},
+		{ID: "dz-3", Name: "restored-three.pdf", Size: 2048, Status: dropzone.StatusUploaded},
+	})
+	defer st.Close()
+	st.Configure(dropzone.Rules{Locale: "en", MaxFiles: 8})
+
+	// M1 + M4: Pass WebP bytes in Candidate.Data, then mutate the caller's slice immediately after AddCandidates.
+	callerWebP := bytes.Clone(sampleWebP2x2)
+	added := st.AddCandidates([]dropzone.Candidate{
+		{Name: "hero-banner.webp", Size: int64(len(callerWebP)), Data: callerWebP},
+	})
+	if len(added) != 1 {
+		t.Fatalf("expected 1 added WebP candidate, got %d", len(added))
+	}
+	// Mutate caller's backing slice in place to verify DecodeBitmap kept an isolated clone.
+	for i := range callerWebP {
+		callerWebP[i] = 0xff
+	}
+	if added[0].Thumbnail == nil || st.OwnedThumbnailCount() != 1 {
+		t.Fatalf("expected owned WebP thumbnail, got thumb=%v count=%d", added[0].Thumbnail, st.OwnedThumbnailCount())
+	}
+	// Force re-decode after ReleasePixels to ensure cloned backing bytes remain valid.
+	added[0].Thumbnail.ReleasePixels()
+
+	seen := make(map[string]bool)
+	for _, it := range st.Items() {
+		if it.ID == "" || seen[it.ID] {
+			t.Fatalf("duplicate or empty item ID detected: %q in %+v", it.ID, st.Items())
+		}
+		seen[it.ID] = true
+	}
+
+	// H2: Oversized pixel dimensions (> 4096 px wide, despite tiny encoded byte size) must skip DecodeBitmap.
+	wideBannerPNG := encodeSamplePNG(t, 4200, 4, color.RGBA{R: 120, G: 80, B: 200, A: 255})
+	wideAdded := st.AddCandidates([]dropzone.Candidate{
+		{Name: "ultra-wide.png", Size: int64(len(wideBannerPNG)), Data: wideBannerPNG},
+	})
+	if len(wideAdded) != 1 {
+		t.Fatalf("expected oversized-dimension image to still enter selection as file row, got %d", len(wideAdded))
+	}
+	if wideAdded[0].Thumbnail != nil || st.OwnedThumbnailCount() != 1 {
+		t.Fatalf("image exceeding 4096px dimension cap must fall back to file icon without allocating bitmap: thumb=%v count=%d", wideAdded[0].Thumbnail, st.OwnedThumbnailCount())
+	}
+
+	// Render frame to ensure re-decoding the WebP bitmap after caller slice mutation succeeds cleanly.
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		dropzone.View(c, st, dropzone.Options{MaxFiles: 8, ReduceMotion: true})
+	}, 480, 360)
+	_ = tt.Image()
+}
+
+func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T) {
+	dir := t.TempDir()
+	docPath := writeTempFile(t, dir, "notes.md", []byte("# Launch Notes\n"))
+	shotPNG := encodeSamplePNG(t, 16, 16, color.RGBA{R: 56, G: 117, B: 184, A: 255})
+
+	st := dropzone.NewState()
+	defer st.Close()
+	var textDraft string
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Gap(12).FillWidth().Children(func() {
+			c.Key("dz")
+			dropzone.View(c, st, dropzone.Options{
+				Label:        "Drop or paste assets",
+				MaxFiles:     5,
+				ReduceMotion: true,
+			})
+			c.Key("draft-input")
+			ui.TextInput(c, &textDraft).Label("Message body").FillWidth()
+		})
+	}, 640, 480)
+	tt.SetLocale("en")
+
+	// 1. Focus the text input and hover the dropzone: pasting files/text MUST NOT be hijacked by dropzone.
+	if err := tt.Click("Message body"); err != nil {
+		t.Fatal(err)
+	}
+	dzBox, ok := tt.Find("Drop or paste assets")
+	if !ok {
+		t.Fatal("dropzone not found")
+	}
+	tt.Move(dzBox.X+20, dzBox.Y+20)
+	fileClip, err := transfer.FileData(docPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt.SetClipboardData(fileClip)
+	tt.Key(ui.Cmd, ui.KeyV)
+	st.FlushAsync()
+	tt.Frame()
+	if st.Len() != 0 {
+		t.Fatalf("dropzone hijacked paste while TextInput had focus: %+v", st.Items())
+	}
+
+	// Verify plain text paste into TextInput still works cleanly while hovering dropzone.
+	tt.SetClipboard("hello composer")
+	tt.Key(ui.Cmd, ui.KeyV)
+	if textDraft != "hello composer" {
+		t.Fatalf("TextInput did not receive pasted text: got %q", textDraft)
+	}
+
+	// 2. Move focus to dropzone trigger and paste file clipboard -> file is added off-thread!
+	tt.SetClipboardData(fileClip)
+	if err := tt.Click("Drop or paste assets"); err != nil {
+		t.Fatal(err)
+	}
+	st.ClearError()
+	tt.Key(ui.Cmd, ui.KeyV)
+	st.FlushAsync()
+	tt.Frame()
+	if st.Len() != 1 || st.Items()[0].Name != "notes.md" {
+		t.Fatalf("expected pasted file notes.md in dropzone, got %+v", st.Items())
+	}
+
+	// 3. Paste two PNG screenshots sequentially -> both added with distinct IDs and owned thumbnails!
+	pngClip := transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, shotPNG)))
+	tt.SetClipboardData(pngClip)
+	tt.Key(ui.Cmd, ui.KeyV)
+	st.FlushAsync()
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyV)
+	st.FlushAsync()
+	tt.Frame()
+	if st.Len() != 3 {
+		t.Fatalf("expected 3 items after two PNG screenshot pastes, got %d", st.Len())
+	}
+	if st.Items()[1].ID == st.Items()[2].ID || st.OwnedThumbnailCount() != 2 {
+		t.Fatalf("expected distinct screenshot IDs and 2 owned thumbnails, got count=%d", st.OwnedThumbnailCount())
+	}
+}
+
+func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) {
+	dir := t.TempDir()
+	validPDF := writeTempFile(t, dir, "receipt-01.pdf", bytes.Repeat([]byte("a"), 2048))
+	secondPDF := writeTempFile(t, dir, "receipt-02.pdf", bytes.Repeat([]byte("b"), 3072))
+	hugePDF := writeTempFile(t, dir, "oversized.pdf", bytes.Repeat([]byte("c"), 8192))
+	badZip := writeTempFile(t, dir, "archive.zip", []byte("PK"))
+
+	var pickedReq dropzone.PickerRequest
+	pickQueue := [][]string{{validPDF}}
+	attempts := make(map[string]dropzone.UploadAttempt)
+
+	st := dropzone.NewState()
+	defer st.Close()
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Padding(16).FillWidth().Children(func() {
+			dropzone.View(c, st, dropzone.Options{
+				Label:         "Add receipts",
+				Accept:        "image/*,.pdf",
+				MaxFiles:      3,
+				MaxSize:       4096,
+				CompactAt:     2,
+				ListPlacement: dropzone.ListInside,
+				ReduceMotion:  true,
+				OnPickFiles: func(req dropzone.PickerRequest) {
+					pickedReq = req
+					if len(pickQueue) > 0 {
+						next := pickQueue[0]
+						pickQueue = pickQueue[1:]
+						st.AddPaths(next)
+					}
+				},
+				OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
+					attempts[item.ID] = attempt
+					return nil
+				},
+			})
+		})
+	}, 640, 560)
+	tt.SetLocale("en")
+	tt.Frame()
+	_ = tt.Announcements()
+
+	// M2: Expanded prompt attaches BOTH description and note to trigger's accessible Description.
+	accExpanded, ok := tt.AccessByRole(ui.RoleButton, "Add receipts")
+	if !ok {
+		t.Fatal("Add receipts button missing from accessibility tree")
+	}
+	if !strings.Contains(accExpanded.Description, "Drop, paste, or choose files") || !strings.Contains(accExpanded.Description, "Accepted: image/*,.pdf") {
+		t.Fatalf("expected expanded button Description to contain both guidance and note, got %q", accExpanded.Description)
+	}
+
+	// Activate native picker button via click.
+	if err := tt.Click("Add receipts"); err != nil {
+		t.Fatal(err)
+	}
+	if !pickedReq.Multiple || pickedReq.Accept != "image/*,.pdf" || len(pickedReq.Filter.Extensions) != 1 {
+		t.Fatalf("unexpected PickerRequest: %+v", pickedReq)
+	}
+	if st.Len() != 1 {
+		t.Fatalf("expected 1 picked file, got %d", st.Len())
+	}
+
+	// H3: Adding a file emits exactly one polite announcement, and ordinary frames do not repeat it.
+	anns := tt.Announcements()
+	if len(anns) != 1 || !strings.Contains(anns[0], "1 file added") {
+		t.Fatalf("expected single polite announcement for file add, got %q", anns)
+	}
+	tt.Frame()
+	if dup := tt.Announcements(); len(dup) != 0 {
+		t.Fatalf("ordinary rebuild must not re-announce: %q", dup)
+	}
+
+	// M3: Active progress bar exposes numeric Min=0, Max=100, Now=62.
+	firstID := st.Items()[0].ID
+	attempts[firstID].SetProgress(62)
+	tt.Frame()
+	progInfo, ok := tt.AccessByRole(ui.RoleProgress, "Uploading receipt-01.pdf")
+	if !ok || progInfo.Min != 0 || progInfo.Max != 100 || progInfo.Now != 62 {
+		t.Fatalf("expected progress bar Range(0, 100, 62), got ok=%t %+v", ok, progInfo)
+	}
+
+	attempts[firstID].Complete()
+	tt.Frame()
+	if upAnns := tt.Announcements(); len(upAnns) != 1 || !strings.Contains(upAnns[0], "receipt-01.pdf uploaded") {
+		t.Fatalf("expected upload completion announcement once, got %q", upAnns)
+	}
+
+	// Reject disallowed file type (.zip) with RoleAlert banner.
+	st.AddPaths([]string{badZip})
+	tt.Frame()
+	if !strings.Contains(st.Error(), "archive.zip") || !tt.HasText("archive.zip is not an accepted file type.") {
+		t.Fatalf("expected type rejection alert, got %q", st.Error())
+	}
+
+	// Add second valid PDF and oversized PDF -> reaches CompactAt=2 (folds prompt) and marks oversized non-retryable failed.
+	st.AddPaths([]string{secondPDF, hugePDF})
+	tt.Frame()
+	_ = tt.Announcements()
+	if st.Len() != 3 {
+		t.Fatalf("expected 3 items, got %d", st.Len())
+	}
+	if tt.HasText("Accepted: image/*,.pdf") {
+		t.Fatal("folded prompt at CompactAt=2 should collapse the bottom note")
+	}
+	// M2 when compact: Description retains guidance without collapsed note.
+	accCompact, ok := tt.AccessByRole(ui.RoleButton, "Add receipts")
+	if !ok || !strings.Contains(accCompact.Description, "Drop, paste, or choose files") || strings.Contains(accCompact.Description, "Accepted:") {
+		t.Fatalf("unexpected compact button Description: %q", accCompact.Description)
+	}
+	if !tt.HasText("File is larger than 4 KB") {
+		t.Fatal("oversized file should display size failure reason")
+	}
+	if _, hasOversizedRetry := tt.Find("Retry oversized.pdf"); hasOversizedRetry {
+		t.Fatal("oversized file must not show a Retry button")
+	}
+
+	// Fail secondPDF upload so it becomes retryable, verify polite failure announcement, then verify Retry -> moves focus to Remove.
+	secondID := st.Items()[1].ID
+	attempts[secondID].Fail("Connection lost", true)
+	tt.Frame()
+	if failAnns := tt.Announcements(); len(failAnns) != 1 || !strings.Contains(failAnns[0], "Connection lost") {
+		t.Fatalf("expected failure announcement once, got %q", failAnns)
+	}
+	if !tt.HasText("Connection lost") {
+		t.Fatal("expected concise visible Connection lost reason")
+	}
+	if _, hasFailedAcc := tt.Access("Failed: Connection lost"); !hasFailedAcc {
+		t.Fatal("expected accessible Failed: Connection lost label")
+	}
+	if err := tt.Click("Retry receipt-02.pdf"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Remove receipt-02.pdf") {
+		t.Fatal("activating Retry should move focus to that row's Remove button")
+	}
+
+	// Keyboard ArrowUp / ArrowDown between rows and Delete focus restoration.
+	tt.Key(0, ui.KeyUp)
+	if !tt.Focused("Remove receipt-01.pdf") {
+		t.Fatal("ArrowUp should move focus to previous row's Remove button")
+	}
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused("Remove receipt-02.pdf") {
+		t.Fatal("ArrowDown should move focus to next row's Remove button")
+	}
+
+	// Delete removes receipt-02.pdf and moves focus to neighbor oversized.pdf's Remove button.
+	tt.Key(0, ui.KeyDelete)
+	if !tt.Focused("Remove oversized.pdf") {
+		t.Fatal("removing middle row should focus next neighbor's Remove button")
+	}
+	// Backspace removes oversized.pdf and moves focus to previous neighbor receipt-01.pdf.
+	tt.Key(0, ui.KeyBackspace)
+	if !tt.Focused("Remove receipt-01.pdf") {
+		t.Fatal("removing last row should focus previous neighbor's Remove button")
+	}
+	// Removing the final remaining row restores focus to the dropzone prompt button!
+	tt.Key(0, ui.KeyDelete)
+	if st.Len() != 0 || !tt.Focused("Add receipts") {
+		t.Fatalf("removing final item should restore focus to prompt button, len=%d", st.Len())
+	}
+}
+
+func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
+	st := dropzone.NewStateWithItems([]dropzone.Item{
+		{ID: "1", Name: "very-long-quarterly-architecture-specification-v2.pdf", Size: 290_000, Status: dropzone.StatusUploaded},
+		{ID: "2", Name: "launch-cut-4k-master.mov", Size: 14_800_000, Status: dropzone.StatusFailed, Error: "Connection lost", Retryable: true},
+	})
+	defer st.Close()
+
+	sizeCaption := dropzone.FormatFileSize(14_800_000)
+	var ltrSizeBox, rtlSizeBox ui.Rect
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		for _, width := range []int{640, 380, 280} {
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).FillWidth().Padding(8).Children(func() {
+					dropzone.View(c, st, dropzone.Options{
+						Label: "Add launch assets",
+						OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
+							return nil
+						},
+					})
+				})
+			}, width, 420)
+			tt.SetLocale("en")
+			tt.SetDirection(dir)
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatalf("seeded dropzone must not request idle frames (width=%d dir=%v)", width, dir)
+			}
+			retryBox, ok := tt.Find("Retry launch-cut-4k-master.mov")
+			if !ok {
+				t.Fatalf("retry action missing at width=%d", width)
+			}
+			if width <= 440 && retryBox.W > 34 {
+				t.Fatalf("expected compact icon-only retry button <= 34 DIP at width=%d, got %.1f", width, retryBox.W)
+			}
+			if width == 280 {
+				sb, ok := tt.Find(sizeCaption)
+				if !ok {
+					t.Fatalf("row size caption %q not found at width=280", sizeCaption)
+				}
+				if dir == ui.LeftToRight {
+					ltrSizeBox = sb
+				} else {
+					rtlSizeBox = sb
+				}
+			}
+		}
+	}
+
+	// L1: Verify logical PaddingStart(14) at width=280 (hideLeading=true):
+	// Outer padding(8) + border(1) + PaddingStart(14) = 23 DIP inset on left in LTR, and 280 - 23 = 257 right edge in RTL.
+	if ltrSizeBox.X < 21 || ltrSizeBox.X > 25 {
+		t.Fatalf("expected LTR metadata start X near 23 DIPs (8+1+14), got %.1f", ltrSizeBox.X)
+	}
+	rtlRightEdge := rtlSizeBox.X + rtlSizeBox.W
+	if rtlRightEdge < 255 || rtlRightEdge > 259 {
+		t.Fatalf("expected RTL metadata end X+W near 257 DIPs (280 - 23), got %.1f (box=%+v)", rtlRightEdge, rtlSizeBox)
+	}
+
+	// Clicking prompt when OnPickFiles is nil surfaces platform boundary message and settles shake cleanly.
+	stNoPicker := dropzone.NewState()
+	defer stNoPicker.Close()
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		dropzone.View(c, stNoPicker, dropzone.Options{Label: "Choose files"})
+	}, 480, 320)
+	tt.SetLocale("en")
+	if err := tt.Click("Choose files"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stNoPicker.Error(), "Native file picker is unavailable") {
+		t.Fatalf("expected honest picker boundary message, got %q", stNoPicker.Error())
+	}
+	// Advance clock past 420ms refusal shake and ensure zero permanent frame requests remain.
+	tt.Advance(600 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("refusal shake animation must settle completely with zero lingering frame requests")
+	}
+}

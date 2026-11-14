@@ -1,0 +1,1271 @@
+package dropzone
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+)
+
+// Status describes the upload lifecycle of a selected file row.
+type Status uint8
+
+const (
+	// StatusNone indicates a local selection with no upload lifecycle attached.
+	StatusNone Status = iota
+	// StatusUploading indicates an active host-driven upload in progress.
+	StatusUploading
+	// StatusUploaded indicates the host confirmed upload completion.
+	StatusUploaded
+	// StatusFailed indicates validation refusal (such as size limit) or upload failure.
+	StatusFailed
+)
+
+// ListPlacement controls whether selected file rows appear below or inside the drop target.
+type ListPlacement uint8
+
+const (
+	// ListBelow renders the file list beneath the drop target.
+	ListBelow ListPlacement = iota
+	// ListInside renders the file list inside the drop target border below the prompt.
+	ListInside
+)
+
+// SourceKind identifies how an item entered the current selection.
+type SourceKind uint8
+
+const (
+	// SourceInitial marks items supplied by the host as initial state.
+	SourceInitial SourceKind = iota
+	// SourcePath marks items added from a local or virtual dropped file path.
+	SourcePath
+	// SourceClipboardImage marks screenshots pasted from clipboard image bytes.
+	SourceClipboardImage
+	// SourceMemory marks in-memory candidates supplied directly by the caller.
+	SourceMemory
+)
+
+// Candidate describes an incoming file before validation and unique ID assignment.
+type Candidate struct {
+	// Name is the display filename (for example, "launch-deck.pdf").
+	Name string
+	// Size is the file length in bytes.
+	Size int64
+	// MIMEType optionally specifies the media type; empty infers from Name.
+	MIMEType string
+	// Path is the local filesystem path when backed by a file on disk.
+	Path string
+	// Data holds optional in-memory bytes (such as a pasted PNG screenshot).
+	Data []byte
+	// Source records how this candidate originated; zero defaults to SourceMemory or SourcePath.
+	Source SourceKind
+	// Thumbnail optionally supplies a preview bitmap. Caller-supplied bitmaps remain caller-owned;
+	// bitmaps decoded by PreparePaths or PreparePNGBytes transfer ownership to State on AddCandidates.
+	Thumbnail *ui.Bitmap
+	// ReadError optionally marks an unreadable local file so the row surfaces a clear failure reason.
+	ReadError string
+
+	modNano      int64
+	ownedThumb   bool
+	thumbChecked bool
+}
+
+// Item represents one occurrence in the dropzone's current attachment selection.
+type Item struct {
+	// ID uniquely identifies this selection entry; never derived from Name alone.
+	ID string
+	// Name is the human-readable file basename.
+	Name string
+	// Size is the file length in bytes.
+	Size int64
+	// MIMEType is the normalized or inferred media type.
+	MIMEType string
+	// Source records how this item entered the selection.
+	Source SourceKind
+	// Path is the local file path when selected or dropped from the OS; empty otherwise.
+	Path string
+	// Data holds copied bytes for in-memory or pasted items; nil for path-backed items.
+	Data []byte
+	// Status reports upload or size-validation state; StatusNone means plain local selection.
+	Status Status
+	// Progress is upload percentage in [0, 100].
+	Progress float32
+	// Error describes why validation or upload failed when Status is StatusFailed.
+	Error string
+	// Retryable reports whether a failed row may be retried through UploadHandler.
+	Retryable bool
+	// Thumbnail holds an optional preview bitmap for image items.
+	Thumbnail *ui.Bitmap
+
+	attemptSeq uint64
+	modNano    int64
+	fresh      bool
+	shakeSeq   uint64
+}
+
+// UploadHandler starts a host-owned upload for item and returns an optional cancel callback.
+// Report progress, completion, or failure on the owning UI thread through attempt.
+type UploadHandler func(item Item, attempt UploadAttempt) (cancel func())
+
+// UploadAttempt binds asynchronous host upload receipts to one exact selection epoch and item attempt.
+// Late receipts after removal, retry, Replace, Clear, or Close are safely ignored.
+type UploadAttempt struct {
+	state  *State
+	itemID string
+	epoch  uint64
+	seq    uint64
+}
+
+// ItemID returns the unique item ID associated with this upload attempt.
+func (a UploadAttempt) ItemID() string { return a.itemID }
+
+// Active reports whether this upload attempt still matches the live item and selection epoch.
+func (a UploadAttempt) Active() bool {
+	s := a.state
+	if s == nil || s.closed || s.epoch != a.epoch {
+		return false
+	}
+	idx := s.indexOf(a.itemID)
+	if idx < 0 {
+		return false
+	}
+	it := &s.items[idx]
+	return it.attemptSeq == a.seq && it.Status == StatusUploading
+}
+
+// SetProgress monotonically updates the item's upload percentage in [0, 100].
+// It returns false without mutating state if the attempt is no longer active.
+func (a UploadAttempt) SetProgress(percent float32) bool {
+	if !a.Active() {
+		return false
+	}
+	idx := a.state.indexOf(a.itemID)
+	clamped := clampPercent(percent)
+	if clamped > a.state.items[idx].Progress {
+		a.state.items[idx].Progress = clamped
+	}
+	return true
+}
+
+// Complete marks the upload as StatusUploaded at 100% if this attempt is still active.
+func (a UploadAttempt) Complete() bool {
+	if !a.Active() {
+		return false
+	}
+	s := a.state
+	idx := s.indexOf(a.itemID)
+	delete(s.cancels, a.itemID)
+	it := &s.items[idx]
+	it.Status = StatusUploaded
+	it.Progress = 100
+	it.Error = ""
+	s.setAnnouncement(s.msg("dropzoneAnnounceUploaded", map[string]any{"name": it.Name}))
+	s.notifyChange()
+	return true
+}
+
+// Fail marks the upload as StatusFailed with reason if this attempt is still active.
+func (a UploadAttempt) Fail(reason string, retryable bool) bool {
+	if !a.Active() {
+		return false
+	}
+	s := a.state
+	idx := s.indexOf(a.itemID)
+	delete(s.cancels, a.itemID)
+	it := &s.items[idx]
+	msg := strings.TrimSpace(reason)
+	if msg == "" {
+		msg = s.msg("dropzoneFailedDefault", nil)
+	}
+	it.Status = StatusFailed
+	it.Error = msg
+	it.Retryable = retryable
+	it.shakeSeq++
+	s.setAnnouncement(s.msg("dropzoneAnnounceFailed", map[string]any{"name": it.Name, "reason": msg}))
+	s.notifyChange()
+	return true
+}
+
+// Rules configures validation and upload hooks synced with State.
+type Rules struct {
+	Accept     string
+	SingleFile bool
+	MaxFiles   int
+	MaxSize    int64
+	Locale     string
+	OnUpload   UploadHandler
+	// OnChange runs when the selection list changes or an upload attempt starts, completes, or fails.
+	// Intermediate SetProgress ticks do not re-clone the items slice.
+	OnChange func([]Item)
+	OnRemove func(Item)
+}
+
+const (
+	maxThumbnailDecodeBytes = 16 * 1024 * 1024
+	maxThumbnailDimension   = 4096
+	maxThumbnailPixels      = 16_777_216 // 4096 * 4096
+)
+
+var prepareWorkerSem = make(chan struct{}, 2)
+
+type asyncPreparedBatch struct {
+	epoch      uint64
+	candidates []Candidate
+}
+
+// State owns the local selection, validation feedback, preview bitmap lifetimes,
+// and in-flight upload attempt tokens for one FileDropzone instance.
+// Retain one State per component instance on its owning window and call Close when disposed.
+type State struct {
+	items        []Item
+	ownedThumbs  map[string]*ui.Bitmap
+	cancels      map[string]func()
+	rules        Rules
+	nextID       uint64
+	epoch        uint64
+	errText      string
+	announcement string
+	announceSeq  uint64
+	shakeSeq     uint64
+	closed       bool
+
+	// Focus restoration intent consumed on the next UI frame when focus was inside the control.
+	pendingFocusID     string
+	pendingFocusPrompt bool
+
+	// Background file/image preparation queue draining onto the UI thread.
+	asyncMu       sync.Mutex
+	asyncCond     *sync.Cond
+	asyncInFlight int
+	asyncReady    []asyncPreparedBatch
+	asyncEpoch    uint64
+	asyncClosed   bool
+}
+
+// NewState creates an empty FileDropzone state.
+func NewState() *State {
+	return &State{
+		ownedThumbs: make(map[string]*ui.Bitmap),
+		cancels:     make(map[string]func()),
+	}
+}
+
+// NewStateWithItems creates a FileDropzone state seeded with initial items.
+// Initial items render immediately in place without playing arrival animations.
+func NewStateWithItems(initial []Item) *State {
+	s := NewState()
+	s.setNormalizedItems(initial, false)
+	return s
+}
+
+// PreparePaths reads local file metadata and decodes bounded image preview bitmaps
+// without touching UI state, making it safe to run on a background worker goroutine
+// before publishing the resulting slice to State.AddCandidates on the UI thread.
+func PreparePaths(paths []string, locale string) []Candidate {
+	if len(paths) == 0 {
+		return nil
+	}
+	if locale == "" {
+		locale = "zh-Hans"
+	}
+	unreadableMsg := i18n.Catalog.Format(locale, "dropzoneUnreadable", nil)
+	candidates := make([]Candidate, 0, len(paths))
+	for _, raw := range paths {
+		cleaned := strings.TrimSpace(raw)
+		if cleaned == "" {
+			continue
+		}
+		base := filepath.Base(cleaned)
+		info, err := os.Stat(cleaned)
+		if err != nil {
+			candidates = append(candidates, Candidate{
+				Name:         base,
+				Path:         cleaned,
+				MIMEType:     InferMIMEType(base),
+				Source:       SourcePath,
+				ReadError:    unreadableMsg,
+				thumbChecked: true,
+			})
+			continue
+		}
+		if info.IsDir() {
+			continue
+		}
+		mime := InferMIMEType(info.Name())
+		var bmp *ui.Bitmap
+		if decodableBitmapExtension(info.Name(), mime) && info.Size() > 0 && info.Size() <= maxThumbnailDecodeBytes {
+			bmp = decodeFileBitmap(cleaned)
+		}
+		candidates = append(candidates, Candidate{
+			Name:         info.Name(),
+			Size:         info.Size(),
+			MIMEType:     mime,
+			Path:         cleaned,
+			Source:       SourcePath,
+			Thumbnail:    bmp,
+			ownedThumb:   bmp != nil,
+			thumbChecked: true,
+			modNano:      info.ModTime().UnixNano(),
+		})
+	}
+	return candidates
+}
+
+// PreparePNGBytes clones pngData and decodes a bounded preview bitmap without touching
+// UI state, making it safe to run on a background worker goroutine.
+func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, bool) {
+	if len(pngData) == 0 {
+		return Candidate{}, false
+	}
+	if locale == "" {
+		locale = "zh-Hans"
+	}
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		trimmed = i18n.Catalog.Format(locale, "dropzoneClipboardImage", nil)
+	}
+	cloned := bytes.Clone(pngData)
+	bmp := decodeBoundedBitmap(cloned)
+	return Candidate{
+		Name:         trimmed,
+		Size:         int64(len(cloned)),
+		MIMEType:     "image/png",
+		Data:         cloned,
+		Source:       SourceClipboardImage,
+		Thumbnail:    bmp,
+		ownedThumb:   bmp != nil,
+		thumbChecked: true,
+	}, true
+}
+
+// Configure updates validation, locale, and host callbacks used by imperative State mutations.
+// Dropzone calls Configure automatically on each render pass with its current Options.
+func (s *State) Configure(rules Rules) {
+	if s == nil || s.closed {
+		return
+	}
+	s.rules = rules
+}
+
+// Epoch returns the current selection generation counter.
+// Explicit Replace, Clear, and Close advance Epoch to invalidate stale async receipts.
+func (s *State) Epoch() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.epoch
+}
+
+// Len returns the number of items currently in the selection.
+func (s *State) Len() int {
+	if s == nil {
+		return 0
+	}
+	return len(s.items)
+}
+
+// Items returns a snapshot copy of the current items in display order.
+func (s *State) Items() []Item {
+	if s == nil || len(s.items) == 0 {
+		return nil
+	}
+	out := make([]Item, len(s.items))
+	for i, it := range s.items {
+		cp := it
+		if len(it.Data) > 0 {
+			cp.Data = bytes.Clone(it.Data)
+		}
+		out[i] = cp
+	}
+	return out
+}
+
+// Error returns the current dropzone-level refusal message (type mismatch, count limit, or picker boundary).
+func (s *State) Error() string {
+	if s == nil {
+		return ""
+	}
+	return s.errText
+}
+
+// SetError sets a dropzone-level error banner and triggers the refusal cue when non-empty.
+func (s *State) SetError(message string) {
+	if s == nil || s.closed {
+		return
+	}
+	trimmed := strings.TrimSpace(message)
+	s.errText = trimmed
+	if trimmed != "" {
+		s.shakeSeq++
+	}
+}
+
+// ClearError clears any dropzone-level refusal banner.
+func (s *State) ClearError() {
+	if s != nil {
+		s.errText = ""
+	}
+}
+
+// SetItemError updates the failure message of an existing StatusFailed item
+// without resetting selection state, thumbnails, or active upload attempts.
+func (s *State) SetItemError(id, reason string) bool {
+	if s == nil || s.closed || id == "" {
+		return false
+	}
+	idx := s.indexOf(id)
+	if idx < 0 || s.items[idx].Status != StatusFailed {
+		return false
+	}
+	msg := strings.TrimSpace(reason)
+	if msg == "" {
+		msg = s.msg("dropzoneFailedDefault", nil)
+	}
+	s.items[idx].Error = msg
+	return true
+}
+
+// Announcement returns the latest polite assistive status message.
+func (s *State) Announcement() string {
+	if s == nil {
+		return ""
+	}
+	return s.announcement
+}
+
+// OwnedThumbnailCount returns the number of decoded preview bitmaps currently retained by State.
+func (s *State) OwnedThumbnailCount() int {
+	if s == nil {
+		return 0
+	}
+	return len(s.ownedThumbs)
+}
+
+// PendingAsync reports whether background file or image preparation work is in flight
+// or waiting to be drained onto the UI thread.
+func (s *State) PendingAsync() bool {
+	if s == nil {
+		return false
+	}
+	s.asyncMu.Lock()
+	defer s.asyncMu.Unlock()
+	return s.asyncInFlight > 0 || len(s.asyncReady) > 0
+}
+
+// FlushAsync waits for any in-flight background file or image preparation jobs
+// to complete and applies their results on the calling UI thread.
+func (s *State) FlushAsync() bool {
+	if s == nil {
+		return false
+	}
+	s.asyncMu.Lock()
+	cond := s.condLocked()
+	for s.asyncInFlight > 0 {
+		cond.Wait()
+	}
+	s.asyncMu.Unlock()
+	return s.drainAsync()
+}
+
+// AddPaths reads metadata (and bounded image thumbnails) from local or virtual dropped paths
+// and adds them under the active validation rules. It never modifies or deletes files on disk.
+// For off-UI-thread preparation in picker callbacks, call PreparePaths first and pass the slice
+// to AddCandidates on the UI thread.
+func (s *State) AddPaths(paths []string) []Item {
+	if s == nil || s.closed || len(paths) == 0 {
+		return nil
+	}
+	return s.AddCandidates(PreparePaths(paths, s.effectiveLocale()))
+}
+
+// AddPNGBytes adds a pasted or captured PNG image from memory, decoding a managed preview bitmap.
+func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
+	if s == nil || s.closed || len(pngData) == 0 {
+		return Item{}, false
+	}
+	cand, ok := PreparePNGBytes(name, pngData, s.effectiveLocale())
+	if !ok {
+		return Item{}, false
+	}
+	added := s.AddCandidates([]Candidate{cand})
+	if len(added) == 0 {
+		return Item{}, false
+	}
+	return added[0], true
+}
+
+// AddCandidates validates candidates against Accept, SingleFile, MaxFiles, and MaxSize,
+// assigns unique item identities, decodes bounded image thumbnails, and starts uploads when configured.
+func (s *State) AddCandidates(incoming []Candidate) []Item {
+	if s == nil || s.closed || len(incoming) == 0 {
+		releasePreparedCandidates(incoming)
+		return nil
+	}
+	if s.ownedThumbs == nil {
+		s.ownedThumbs = make(map[string]*ui.Bitmap)
+	}
+	if s.cancels == nil {
+		s.cancels = make(map[string]func())
+	}
+
+	matching := make([]Candidate, 0, len(incoming))
+	for _, cand := range incoming {
+		name := strings.TrimSpace(cand.Name)
+		if name == "" && cand.Path != "" {
+			name = filepath.Base(cand.Path)
+		}
+		if name == "" {
+			name = "attachment"
+		}
+		cand.Name = name
+		if cand.MIMEType == "" {
+			cand.MIMEType = InferMIMEType(name)
+		}
+		if MatchesAccept(s.rules.Accept, cand.Name, cand.MIMEType) {
+			matching = append(matching, cand)
+		} else {
+			releaseCandidateThumb(&cand)
+		}
+	}
+
+	single := s.rules.SingleFile
+	maxFiles := s.effectiveMaxFiles()
+	var kept []Item
+	if !single {
+		kept = s.items
+	}
+
+	// Deduplicate only exact same OS path + size + mtime occurrences; identically named
+	// distinct files or repeated clipboard pastes retain distinct identities.
+	fresh := make([]Candidate, 0, len(matching))
+	for i, cand := range matching {
+		dupInBatch := false
+		for j := 0; j < i; j++ {
+			if samePathObject(matching[j], cand) {
+				dupInBatch = true
+				break
+			}
+		}
+		if dupInBatch {
+			releaseCandidateThumb(&cand)
+			continue
+		}
+		dupInKept := false
+		for _, existing := range kept {
+			if sameExistingPathObject(existing, cand) {
+				dupInKept = true
+				break
+			}
+		}
+		if dupInKept {
+			releaseCandidateThumb(&cand)
+			continue
+		}
+		fresh = append(fresh, cand)
+	}
+
+	room := 1
+	if !single {
+		room = max(0, maxFiles-len(kept))
+	}
+	limit := min(len(fresh), room)
+	for i := limit; i < len(fresh); i++ {
+		releaseCandidateThumb(&fresh[i])
+	}
+
+	added := make([]Item, 0, limit)
+	batchUsed := make(map[string]bool, limit)
+
+	for _, cand := range fresh[:limit] {
+		id := s.allocIDAvoiding(nil, batchUsed)
+		batchUsed[id] = true
+
+		source := cand.Source
+		if source == SourceInitial {
+			if cand.Path != "" {
+				source = SourcePath
+			} else {
+				source = SourceMemory
+			}
+		}
+
+		// Clone caller bytes BEFORE any DecodeBitmap call, because DecodeBitmap retains
+		// its backing byte slice without copying to re-decode after ReleasePixels.
+		var dataCopy []byte
+		if len(cand.Data) > 0 {
+			dataCopy = bytes.Clone(cand.Data)
+		}
+		cand.Data = dataCopy
+
+		thumb, owned := s.resolveThumbnail(cand)
+		if owned && thumb != nil {
+			s.ownedThumbs[id] = thumb
+		}
+
+		tooLarge := s.rules.MaxSize > 0 && cand.Size > s.rules.MaxSize
+		unreadable := cand.ReadError != ""
+		status := StatusNone
+		errReason := ""
+		retryable := true
+		if unreadable {
+			status = StatusFailed
+			errReason = cand.ReadError
+			retryable = false
+		} else if tooLarge {
+			status = StatusFailed
+			errReason = s.msg("dropzoneTooLarge", map[string]any{"size": FormatFileSize(s.rules.MaxSize)})
+			retryable = false
+		} else if s.rules.OnUpload != nil {
+			status = StatusUploading
+		}
+
+		it := Item{
+			ID:        id,
+			Name:      cand.Name,
+			Size:      max(0, cand.Size),
+			MIMEType:  cand.MIMEType,
+			Source:    source,
+			Path:      cand.Path,
+			Data:      dataCopy,
+			Status:    status,
+			Progress:  0,
+			Error:     errReason,
+			Retryable: retryable,
+			Thumbnail: thumb,
+			modNano:   cand.modNano,
+			fresh:     true,
+		}
+		if status == StatusFailed {
+			it.shakeSeq = 1
+		}
+		added = append(added, it)
+	}
+
+	rejectedCount := len(incoming) - len(matching)
+	overflow := len(fresh) > len(added)
+	switch {
+	case rejectedCount > 0:
+		if rejectedCount == 1 && len(incoming) == 1 {
+			firstName := strings.TrimSpace(incoming[0].Name)
+			if firstName == "" && incoming[0].Path != "" {
+				firstName = filepath.Base(incoming[0].Path)
+			}
+			s.errText = s.msg("dropzoneTypeRejectedSingle", map[string]any{"name": firstName})
+		} else {
+			s.errText = s.msg("dropzoneTypeRejectedMany", nil)
+		}
+		s.shakeSeq++
+	case overflow:
+		if maxFiles == 1 {
+			s.errText = s.msg("dropzoneLimitExceededSingle", nil)
+		} else {
+			s.errText = s.msg("dropzoneLimitExceeded", map[string]any{"count": maxFiles})
+		}
+		s.shakeSeq++
+	default:
+		s.errText = ""
+	}
+
+	if len(added) == 0 {
+		return nil
+	}
+
+	if single {
+		// Explicit single-file selection directly replaces any prior attachment,
+		// canceling superseded uploads and releasing owned thumbnails immediately.
+		s.bumpEpoch()
+		s.cancelAllUploads()
+		for _, old := range s.items {
+			s.releaseOwnedThumb(old.ID)
+		}
+		s.items = append(s.items[:0], added...)
+	} else {
+		s.items = append(s.items, added...)
+	}
+
+	var failedParts []string
+	for _, it := range added {
+		if it.Status == StatusFailed && it.Error != "" {
+			failedParts = append(failedParts, fmt.Sprintf("%s: %s", it.Name, it.Error))
+		}
+	}
+	baseAnnounce := s.msg("dropzoneAnnounceAddedMany", map[string]any{"count": len(added)})
+	if len(added) == 1 {
+		baseAnnounce = s.msg("dropzoneAnnounceAddedSingle", nil)
+	}
+	if len(failedParts) > 0 {
+		baseAnnounce += " " + strings.Join(failedParts, ". ") + "."
+	}
+	s.setAnnouncement(baseAnnounce)
+	s.notifyChange()
+
+	for _, it := range added {
+		if it.Status == StatusUploading {
+			s.beginUpload(it.ID)
+		}
+	}
+
+	out := make([]Item, len(added))
+	for i, it := range added {
+		cp := it
+		if len(it.Data) > 0 {
+			cp.Data = bytes.Clone(it.Data)
+		}
+		out[i] = cp
+	}
+	return out
+}
+
+// Remove removes only the item with id from the current selection.
+// It cancels any in-flight upload for that item and releases its owned preview bitmap,
+// without deleting local files or host-persisted records.
+func (s *State) Remove(id string) bool {
+	if s == nil || s.closed || id == "" {
+		return false
+	}
+	idx := s.indexOf(id)
+	if idx < 0 {
+		return false
+	}
+	removed := s.items[idx]
+	if len(removed.Data) > 0 {
+		removed.Data = bytes.Clone(removed.Data)
+	}
+	s.cancelItemUpload(id)
+	s.releaseOwnedThumb(id)
+
+	neighborID := ""
+	if idx+1 < len(s.items) {
+		neighborID = s.items[idx+1].ID
+	} else if idx-1 >= 0 {
+		neighborID = s.items[idx-1].ID
+	}
+
+	s.items = append(s.items[:idx], s.items[idx+1:]...)
+	s.errText = ""
+	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
+	if neighborID != "" {
+		s.pendingFocusID = neighborID
+		s.pendingFocusPrompt = false
+	} else {
+		s.pendingFocusID = ""
+		s.pendingFocusPrompt = true
+	}
+
+	s.notifyChange()
+	if s.rules.OnRemove != nil {
+		s.rules.OnRemove(removed)
+	}
+	return true
+}
+
+// Retry restarts upload for a failed, retryable item with id when OnUpload is configured.
+func (s *State) Retry(id string) bool {
+	if s == nil || s.closed || s.rules.OnUpload == nil {
+		return false
+	}
+	idx := s.indexOf(id)
+	if idx < 0 {
+		return false
+	}
+	it := &s.items[idx]
+	if it.Status != StatusFailed || !it.Retryable {
+		return false
+	}
+	s.setAnnouncement(s.msg("dropzoneAnnounceRetrying", map[string]any{"name": it.Name}))
+	s.pendingFocusID = id
+	s.pendingFocusPrompt = false
+	s.beginUpload(id)
+	s.notifyChange()
+	return true
+}
+
+// Replace directly overwrites the current attachment selection with items.
+// Per input-interactions, explicit replacement cancels superseded uploads, releases owned
+// preview bitmaps, clears validation errors, and never concatenates or prompts for confirmation.
+func (s *State) Replace(items []Item) {
+	if s == nil || s.closed {
+		return
+	}
+	s.bumpEpoch()
+	s.cancelAllUploads()
+	s.releaseAllOwnedThumbs()
+	s.errText = ""
+	s.pendingFocusID = ""
+	s.pendingFocusPrompt = false
+	s.setNormalizedItems(items, false)
+	s.notifyChange()
+}
+
+// Clear directly empties the current attachment selection, canceling active uploads
+// and releasing owned preview bitmaps without confirmation or host deletion.
+func (s *State) Clear() {
+	s.Replace(nil)
+}
+
+// Close aborts all active uploads, discards pending background decode jobs,
+// and releases all owned preview bitmaps.
+func (s *State) Close() {
+	if s == nil || s.closed {
+		return
+	}
+	s.closed = true
+	s.bumpEpoch()
+	s.asyncMu.Lock()
+	s.asyncClosed = true
+	stale := s.asyncReady
+	s.asyncReady = nil
+	s.asyncMu.Unlock()
+	for _, batch := range stale {
+		releasePreparedCandidates(batch.candidates)
+	}
+	s.cancelAllUploads()
+	s.releaseAllOwnedThumbs()
+	s.items = nil
+}
+
+func (s *State) condLocked() *sync.Cond {
+	if s.asyncCond == nil {
+		s.asyncCond = sync.NewCond(&s.asyncMu)
+	}
+	return s.asyncCond
+}
+
+func (s *State) bumpEpoch() {
+	s.epoch++
+	s.asyncMu.Lock()
+	s.asyncEpoch = s.epoch
+	stale := s.asyncReady
+	s.asyncReady = nil
+	s.asyncMu.Unlock()
+	for _, batch := range stale {
+		releasePreparedCandidates(batch.candidates)
+	}
+}
+
+func (s *State) enqueueDropPaths(svc ui.Services, paths []string) {
+	if s == nil || s.closed || len(paths) == 0 {
+		return
+	}
+	copiedPaths := append([]string(nil), paths...)
+	locale := s.effectiveLocale()
+
+	s.asyncMu.Lock()
+	if s.asyncClosed {
+		s.asyncMu.Unlock()
+		return
+	}
+	epoch := s.epoch
+	s.asyncEpoch = epoch
+	s.asyncInFlight++
+	_ = s.condLocked()
+	s.asyncMu.Unlock()
+
+	go func() {
+		prepareWorkerSem <- struct{}{}
+		prepared := PreparePaths(copiedPaths, locale)
+		<-prepareWorkerSem
+
+		s.finishAsyncBatch(svc, epoch, prepared)
+	}()
+}
+
+func (s *State) enqueueClipboardPNG(svc ui.Services, pngBytes []byte) {
+	if s == nil || s.closed || len(pngBytes) == 0 {
+		return
+	}
+	copiedBytes := bytes.Clone(pngBytes)
+	locale := s.effectiveLocale()
+
+	s.asyncMu.Lock()
+	if s.asyncClosed {
+		s.asyncMu.Unlock()
+		return
+	}
+	epoch := s.epoch
+	s.asyncEpoch = epoch
+	s.asyncInFlight++
+	_ = s.condLocked()
+	s.asyncMu.Unlock()
+
+	go func() {
+		prepareWorkerSem <- struct{}{}
+		var prepared []Candidate
+		if cand, ok := PreparePNGBytes("", copiedBytes, locale); ok {
+			prepared = []Candidate{cand}
+		}
+		<-prepareWorkerSem
+
+		s.finishAsyncBatch(svc, epoch, prepared)
+	}()
+}
+
+func (s *State) finishAsyncBatch(svc ui.Services, epoch uint64, prepared []Candidate) {
+	var discard []Candidate
+	shouldWake := false
+
+	s.asyncMu.Lock()
+	s.asyncInFlight--
+	if s.asyncClosed || epoch != s.asyncEpoch {
+		discard = prepared
+	} else if len(prepared) > 0 {
+		s.asyncReady = append(s.asyncReady, asyncPreparedBatch{
+			epoch:      epoch,
+			candidates: prepared,
+		})
+		shouldWake = true
+	}
+	s.condLocked().Broadcast()
+	s.asyncMu.Unlock()
+
+	if len(discard) > 0 {
+		releasePreparedCandidates(discard)
+	}
+	if shouldWake {
+		svc.Invalidate()
+	}
+}
+
+func (s *State) drainAsync() bool {
+	if s == nil || s.closed {
+		return false
+	}
+	s.asyncMu.Lock()
+	if len(s.asyncReady) == 0 {
+		s.asyncMu.Unlock()
+		return false
+	}
+	batches := s.asyncReady
+	s.asyncReady = nil
+	s.asyncMu.Unlock()
+
+	applied := false
+	for _, batch := range batches {
+		if s.closed || batch.epoch != s.epoch {
+			releasePreparedCandidates(batch.candidates)
+			continue
+		}
+		s.AddCandidates(batch.candidates)
+		applied = true
+	}
+	return applied
+}
+
+func (s *State) setAnnouncement(msg string) {
+	s.announcement = msg
+	if msg != "" {
+		s.announceSeq++
+	}
+}
+
+func (s *State) beginUpload(id string) {
+	if s.rules.OnUpload == nil {
+		return
+	}
+	s.cancelItemUpload(id)
+	idx := s.indexOf(id)
+	if idx < 0 {
+		return
+	}
+	it := &s.items[idx]
+	it.attemptSeq++
+	it.Status = StatusUploading
+	it.Progress = 0
+	it.Error = ""
+	seq := it.attemptSeq
+	epoch := s.epoch
+	snapshot := *it
+	if len(it.Data) > 0 {
+		snapshot.Data = bytes.Clone(it.Data)
+	}
+	attempt := UploadAttempt{
+		state:  s,
+		itemID: id,
+		epoch:  epoch,
+		seq:    seq,
+	}
+	cancel := s.rules.OnUpload(snapshot, attempt)
+	// OnUpload may complete or fail synchronously before returning; only retain cancel if still uploading.
+	if cur := s.indexOf(id); cur >= 0 && s.epoch == epoch && s.items[cur].attemptSeq == seq && s.items[cur].Status == StatusUploading && cancel != nil {
+		s.cancels[id] = cancel
+	}
+}
+
+func (s *State) setNormalizedItems(incoming []Item, fresh bool) {
+	s.items = s.items[:0]
+	if len(incoming) == 0 {
+		return
+	}
+	if s.ownedThumbs == nil {
+		s.ownedThumbs = make(map[string]*ui.Bitmap)
+	}
+	// First pass: reserve all explicit non-empty IDs and advance nextID past any "dz-<n>" IDs
+	// so auto-generated IDs never collide with caller-supplied or restored items.
+	reserved := make(map[string]bool, len(incoming))
+	for _, raw := range incoming {
+		trimmedID := strings.TrimSpace(raw.ID)
+		if trimmedID == "" {
+			continue
+		}
+		reserved[trimmedID] = true
+		if n, ok := parseAutoID(trimmedID); ok && n > s.nextID {
+			s.nextID = n
+		}
+	}
+
+	used := make(map[string]bool, len(incoming))
+	for _, raw := range incoming {
+		cp := raw
+		trimmedID := strings.TrimSpace(cp.ID)
+		if trimmedID == "" || used[trimmedID] {
+			trimmedID = s.allocIDAvoiding(reserved, used)
+		}
+		used[trimmedID] = true
+		cp.ID = trimmedID
+		if cp.MIMEType == "" {
+			cp.MIMEType = InferMIMEType(cp.Name)
+		}
+		cp.Progress = clampPercent(cp.Progress)
+		if cp.Status == StatusUploaded {
+			cp.Progress = 100
+		}
+		if len(cp.Data) > 0 {
+			cp.Data = bytes.Clone(cp.Data)
+		}
+		if cp.Thumbnail == nil && decodableBitmapExtension(cp.Name, cp.MIMEType) {
+			if bmp := decodeCandidateBytes(cp.Path, cp.Data); bmp != nil {
+				cp.Thumbnail = bmp
+				s.ownedThumbs[cp.ID] = bmp
+			}
+		}
+		cp.fresh = fresh
+		s.items = append(s.items, cp)
+	}
+}
+
+func (s *State) resolveThumbnail(cand Candidate) (*ui.Bitmap, bool) {
+	if cand.Thumbnail != nil {
+		return cand.Thumbnail, cand.ownedThumb
+	}
+	if cand.thumbChecked || cand.ReadError != "" || !decodableBitmapExtension(cand.Name, cand.MIMEType) {
+		return nil, false
+	}
+	if cand.Size > maxThumbnailDecodeBytes {
+		return nil, false
+	}
+	bmp := decodeCandidateBytes(cand.Path, cand.Data)
+	if bmp == nil {
+		return nil, false
+	}
+	return bmp, true
+}
+
+func decodeCandidateBytes(path string, clonedData []byte) *ui.Bitmap {
+	if len(clonedData) > 0 {
+		return decodeBoundedBitmap(clonedData)
+	}
+	if path != "" {
+		return decodeFileBitmap(path)
+	}
+	return nil
+}
+
+func decodeFileBitmap(path string) *ui.Bitmap {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || info.IsDir() || info.Size() <= 0 || info.Size() > maxThumbnailDecodeBytes {
+		return nil
+	}
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil || !validBitmapDimensions(cfg.Width, cfg.Height) {
+		return nil
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxThumbnailDecodeBytes+1))
+	if err != nil || len(raw) == 0 || len(raw) > maxThumbnailDecodeBytes {
+		return nil
+	}
+	bmp, err := ui.DecodeBitmap(raw)
+	if err != nil {
+		return nil
+	}
+	return bmp
+}
+
+func decodeBoundedBitmap(clonedData []byte) *ui.Bitmap {
+	if len(clonedData) == 0 || len(clonedData) > maxThumbnailDecodeBytes {
+		return nil
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(clonedData))
+	if err != nil || !validBitmapDimensions(cfg.Width, cfg.Height) {
+		return nil
+	}
+	bmp, err := ui.DecodeBitmap(clonedData)
+	if err != nil {
+		return nil
+	}
+	return bmp
+}
+
+func validBitmapDimensions(w, h int) bool {
+	if w <= 0 || h <= 0 || w > maxThumbnailDimension || h > maxThumbnailDimension {
+		return false
+	}
+	return int64(w)*int64(h) <= maxThumbnailPixels
+}
+
+func releaseCandidateThumb(cand *Candidate) {
+	if cand != nil && cand.ownedThumb && cand.Thumbnail != nil {
+		cand.Thumbnail.ReleasePixels()
+		cand.Thumbnail = nil
+		cand.ownedThumb = false
+	}
+}
+
+func releasePreparedCandidates(candidates []Candidate) {
+	for i := range candidates {
+		releaseCandidateThumb(&candidates[i])
+	}
+}
+
+func (s *State) cancelItemUpload(id string) {
+	if cancel, ok := s.cancels[id]; ok {
+		delete(s.cancels, id)
+		if cancel != nil {
+			cancel()
+		}
+	}
+}
+
+func (s *State) cancelAllUploads() {
+	if len(s.cancels) == 0 {
+		return
+	}
+	pending := make([]func(), 0, len(s.cancels))
+	for id, fn := range s.cancels {
+		delete(s.cancels, id)
+		if fn != nil {
+			pending = append(pending, fn)
+		}
+	}
+	for _, fn := range pending {
+		fn()
+	}
+}
+
+func (s *State) releaseOwnedThumb(id string) {
+	if bmp, ok := s.ownedThumbs[id]; ok {
+		delete(s.ownedThumbs, id)
+		if bmp != nil {
+			bmp.ReleasePixels()
+		}
+	}
+}
+
+func (s *State) releaseAllOwnedThumbs() {
+	for id, bmp := range s.ownedThumbs {
+		delete(s.ownedThumbs, id)
+		if bmp != nil {
+			bmp.ReleasePixels()
+		}
+	}
+}
+
+func (s *State) effectiveMaxFiles() int {
+	if s.rules.SingleFile {
+		return 1
+	}
+	if s.rules.MaxFiles <= 0 {
+		return 5
+	}
+	return s.rules.MaxFiles
+}
+
+func (s *State) effectiveLocale() string {
+	if s.rules.Locale == "" {
+		return "zh-Hans"
+	}
+	return s.rules.Locale
+}
+
+func (s *State) allocIDAvoiding(reserved, used map[string]bool) string {
+	for {
+		s.nextID++
+		cand := fmt.Sprintf("dz-%d", s.nextID)
+		if reserved[cand] || used[cand] || s.indexOf(cand) >= 0 {
+			continue
+		}
+		if _, hasThumb := s.ownedThumbs[cand]; hasThumb {
+			continue
+		}
+		if _, hasCancel := s.cancels[cand]; hasCancel {
+			continue
+		}
+		return cand
+	}
+}
+
+func parseAutoID(id string) (uint64, bool) {
+	rest, ok := strings.CutPrefix(id, "dz-")
+	if !ok || rest == "" {
+		return 0, false
+	}
+	n, err := strconv.ParseUint(rest, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+func (s *State) indexOf(id string) int {
+	for i := range s.items {
+		if s.items[i].ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func (s *State) notifyChange() {
+	if s.rules.OnChange != nil {
+		s.rules.OnChange(s.Items())
+	}
+}
+
+func (s *State) msg(key string, args map[string]any) string {
+	return i18n.Catalog.Format(s.effectiveLocale(), key, args)
+}
+
+func samePathObject(a, b Candidate) bool {
+	return a.Path != "" && b.Path != "" && a.Path == b.Path && a.Size == b.Size && a.modNano == b.modNano
+}
+
+func sameExistingPathObject(existing Item, cand Candidate) bool {
+	return existing.Path != "" && cand.Path != "" && existing.Path == cand.Path && existing.Size == cand.Size && existing.modNano == cand.modNano
+}
+
+func clampPercent(v float32) float32 {
+	if math.IsNaN(float64(v)) || v <= 0 {
+		return 0
+	}
+	if v >= 100 {
+		return 100
+	}
+	return v
+}

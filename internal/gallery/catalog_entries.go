@@ -11,6 +11,9 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ThreadInfo-01", "Thread Info", threadInfoCatalogEntry()),
 
 	catalogIdentity("ColorPicker-01", "Color Picker", colorPickerCatalogEntry()),
+
+	catalogIdentity("FileDropzone-01", "Upload File Dropzone", dropzoneCatalogEntry(0)),
+	catalogIdentity("FileDropzone-02", "Folding Compact File Dropzone", dropzoneCatalogEntry(1)),
 	catalogIdentity("Recorder-01", "Expanding Voice Recorder", recorderCatalogEntry(0)),
 	catalogIdentity("Recorder-02", "Sliding Voice Recorder", recorderCatalogEntry(1)),
 	catalogIdentity("Dialog-01", "Basic Dialog", dialogCatalogEntry(0)),
