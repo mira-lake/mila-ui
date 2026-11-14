@@ -26,10 +26,16 @@ type FileTreeOptions struct {
 	CanMove     func([]FileTreeItem, FileTreeItem) bool
 	Label       string
 	Height      float32
-	Multiple    bool
-	Compact     bool
-	Search      bool
-	ReadOnly    bool
+	// FitContent lets the native outline size the tree up to Height (default 340).
+	// Taller content keeps its native scrolling and viewport rendering.
+	FitContent bool
+	// HideHeader omits the built-in toolbar when a host supplies the heading.
+	// Row context menus, keyboard commands and Search remain available.
+	HideHeader bool
+	Multiple   bool
+	Compact    bool
+	Search     bool
+	ReadOnly   bool
 	// Active is the document shown by the host, independently of selection.
 	Active          FileTreeItem
 	AutoReveal      bool
@@ -99,12 +105,19 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 	if docked {
 		roots = append([]FileTreeItem{m.Edit}, roots...)
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Border(1, t.Border).Radius(8).Clip().Gap(0)
+	root := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Border(1, t.Border).Radius(8).Clip().Gap(0)
+	if o.FitContent {
+		root.MaxHeight(height)
+	} else {
+		root.Height(height)
+	}
 	if m.Edit != (FileTreeItem{}) && m.pending == nil {
 		root.OnShortcut(0, ui.KeyEscape, s.CancelEdit)
 	}
 	root.Children(func() {
-		s.fileTreeHeader(c, label, o)
+		if !o.HideHeader {
+			s.fileTreeHeader(c, label, o)
+		}
 		if o.Search {
 			ui.Column(c).FillWidth().Padding(0, 10, 8).Children(func() {
 				inputpkg.StyleInput(c, ui.SearchField(c, &s.Query)).Label(fileTreeText(c, "Search")).Placeholder(fileTreeText(c, "Search")).FillWidth()
@@ -210,6 +223,19 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			}
 		})
 		out.OnShortcut(ui.Shift, ui.KeyF10, func() { m.menu, m.menuOpen = m.current(), true })
+		if o.HideHeader {
+			// The toolbar normally hosts the keyboard cursor's menu. An embedded
+			// tree keeps that menu on the native outline instead of losing it
+			// together with the toolbar's trigger.
+			if !m.menuOpen {
+				m.menu = m.current()
+			}
+			key, services := m.menu, c.Services()
+			menu.ContextMenu(c.Key("outline-actions"), out, &m.menuOpen, s.fileMenu(c, key, o), menu.ContextMenuOptions{
+				Title: s.fileName(key), Label: fileTreeText(c, "Actions"),
+				OnAction: func(action string) { s.fileAction(services, key, action, o) },
+			})
+		}
 		out.OnShortcut(0, ui.KeyF5, func() {
 			if o.Refresh != nil && !o.Refreshing {
 				o.Refresh(refreshRef)

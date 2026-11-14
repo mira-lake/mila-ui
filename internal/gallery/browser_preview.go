@@ -183,6 +183,14 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderCommandPalette(c, &s.CommandPalettes.Preview, true)
 		return
 	}
+	if index := metadataIndex(e.ID); index >= 0 {
+		renderMetadata(c, index, &s.Metadata.Previews[index])
+		return
+	}
+	if e.ID == compactDescriptionsID {
+		renderCompactDescriptions(c, &s.CompactDescriptions.Preview)
+		return
+	}
 	if index := dialogIndex(e.ID); index >= 0 {
 		renderDialog(c, index, &s.Dialogs.Previews[index], true)
 		return
@@ -256,6 +264,14 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := calendarIndex(e.ID); index >= 0 {
 		renderCalendarForm(c, index, &s.Calendars.Previews[index])
+		return
+	}
+	if index := listIndex(e.ID); index >= 0 {
+		renderInformationList(c, index, &s.Lists.Previews[index], true)
+		return
+	}
+	if index := inlineReadoutIndex(e.ID); index >= 0 {
+		renderInlineReadout(c, index, &s.InlineReadouts.Previews[index], true, s.Mode == "catalog")
 		return
 	}
 	if index := timerIndex(e.ID); index >= 0 {

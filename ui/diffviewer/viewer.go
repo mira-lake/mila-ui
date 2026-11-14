@@ -116,8 +116,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o DiffViewerOptions) ui.Elem
 					if local.count == 0 {
 						ui.Text(c, i18n.Text(c, "diffEqual", nil)).FontSize(theme.FontCaption).TextColor(face.TextMuted).Role(ui.RoleStatus)
 					} else {
-						ui.Text(c, fmt.Sprintf("+%d", local.added)).FontSize(theme.FontCaption).TextColor(face.Success)
-						ui.Text(c, fmt.Sprintf("−%d", local.deleted)).FontSize(theme.FontCaption).TextColor(face.Danger)
+						DiffStats(c.Key("statistics"), DiffStatsOptions{Added: uint64(local.added), Deleted: uint64(local.deleted), Status: StatsComplete})
 					}
 				})
 			}

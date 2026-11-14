@@ -13,15 +13,18 @@ import (
 )
 
 type State struct {
-	CommandPalettes commandPaletteFamily
-	Recorders       recorderFamily
-	Dialogs         dialogFamily
-	Spoilers        spoilerFamily
-	SessionStatuses sessionStatusFamily
-	ContextPercents contextPercentFamily
-	ContextWindows  contextWindowFamily
-	UsageMeters     usageFamily
-	ExpandableCards expandableCardFamily
+	CommandPalettes    commandPaletteFamily
+	ThreadInfoNavigate func(string)
+	ThreadInfos        [2]threadInfoModel
+	Recorders          recorderFamily
+	Dialogs            dialogFamily
+	Spoilers           spoilerFamily
+	SessionStatuses    sessionStatusFamily
+	ContextPercents    contextPercentFamily
+	ContextWindows     contextWindowFamily
+	UsageMeters        usageFamily
+	ExpandableCards    expandableCardFamily
+	Metadata           metadataFamily
 
 	locale         string
 	setLocale      func(string)
@@ -68,7 +71,9 @@ type State struct {
 	Terrains                terrainFamily
 	Badges                  badgeFamily
 	Gauges                  gaugeFamily
+	Lists                   listFamily
 	Timers                  timerFamily
+	InlineReadouts          inlineReadoutFamily
 	NoticeFamily            notificationFamily
 	PieCharts               pieChartFamily
 	BarCharts               barChartFamily
@@ -86,11 +91,14 @@ type State struct {
 	Switches                switchFamily
 	Checkboxes              checkboxFamily
 	NavScroll               ui.ScrollState
+
+	CompactDescriptions compactDescriptionsFamily
 }
 
 // New returns the initial gallery model.
 func New() *State {
 	s := &State{
+		Metadata:      newMetadataFamily(),
 		Skeletons:     newSkeletonFamily(),
 		Layouts:       newLayoutFamily(),
 		Segmented:     newSegmentedFamily(),
@@ -112,6 +120,11 @@ func New() *State {
 		Scroll:        make([]ui.ScrollState, len(pageNames)),
 		Dark:          true,
 		Last:          "尚未触发示例动作",
+	}
+	s.ThreadInfoNavigate = func(code string) {
+		if entry, ok := LookupCatalogCode(code); ok {
+			s.browserNavigate(entry.Index, "~")
+		}
 	}
 	s.WorkingBars = newWorkingBarFamily()
 	s.LineCharts = newLineChartFamily()

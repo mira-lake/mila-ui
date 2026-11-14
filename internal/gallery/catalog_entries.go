@@ -8,6 +8,7 @@ import (
 // physical row order never determines navigation, documentation, measure or rendering.
 var catalogEntries = []CatalogEntry{
 	catalogIdentity("CommandPalette-01", "Command Palette", commandPaletteCatalogEntry()),
+	catalogIdentity("ThreadInfo-01", "Thread Info", threadInfoCatalogEntry()),
 	catalogIdentity("Recorder-01", "Expanding Voice Recorder", recorderCatalogEntry(0)),
 	catalogIdentity("Recorder-02", "Sliding Voice Recorder", recorderCatalogEntry(1)),
 	catalogIdentity("Dialog-01", "Basic Dialog", dialogCatalogEntry(0)),
@@ -184,6 +185,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ExpandableCard-03", "Updating Summary Card", expandableCardCatalogEntry(2)),
 	catalogIdentity("ExpandableCard-04", "Independent Card Actions", expandableCardCatalogEntry(3)),
 	catalogIdentity("ExpandableCard-05", "Morphing Information Card", expandableCardCatalogEntry(4)),
+	catalogIdentity("ExpandableCard-06", "Flat Information Section", expandableCardCatalogEntry(5)),
+	catalogIdentity("ExpandableCard-07", "Stacked Information Sections", expandableCardCatalogEntry(6)),
 	catalogIdentity("ContextWindow-01", "Detailed Context Window", contextWindowCatalogEntry(0)),
 	catalogIdentity("ContextWindow-02", "Context Compaction", contextWindowCatalogEntry(1)),
 	catalogIdentity("ContextPercent-01", "Context Percent", contextPercentCatalogEntry()),
@@ -359,6 +362,11 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Timer-05", "Timer States", timerCatalogEntry(4)),
 	catalogIdentity("Timer-06", "Countdown Timer", timerCatalogEntry(5)),
 	catalogIdentity("Timer-07", "Timer with Controls", timerCatalogEntry(6)),
+	catalogIdentity("DiffStats-01", "Exact Change Statistics", inlineReadoutCatalogEntry(0)),
+	catalogIdentity("DiffStats-02", "Five-Cell Change Overview", inlineReadoutCatalogEntry(1)),
+	catalogIdentity("DiffStats-03", "Compact Change Statistics", inlineReadoutCatalogEntry(2)),
+	catalogIdentity("RelativeTime-01", "Relative Event Time", inlineReadoutCatalogEntry(3)),
+	catalogIdentity("RelativeTime-02", "Relative Time Boundaries", inlineReadoutCatalogEntry(4)),
 	catalogIdentity("Skeleton-01", "Paragraph Skeleton", skeletonCatalogEntry(0)),
 	catalogIdentity("Skeleton-02", "Skeleton Shapes", skeletonCatalogEntry(1)),
 	catalogIdentity("Skeleton-03", "Shimmer Skeleton", skeletonCatalogEntry(2)),
@@ -367,4 +375,14 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Skeleton-06", "Table Skeleton", skeletonCatalogEntry(5)),
 	catalogIdentity("Skeleton-07", "Article Skeleton", skeletonCatalogEntry(6)),
 	catalogIdentity("Skeleton-08", "Skeleton Content Replacement", skeletonCatalogEntry(7)),
+	catalogIdentity("List-01", "Compact Information List", listCatalogEntry(0)),
+	catalogIdentity("List-02", "Information List Actions", listCatalogEntry(1)),
+	catalogIdentity("List-03", "Expandable Information List", listCatalogEntry(2)),
+	catalogIdentity("Timeline-01", "Compact Timeline", listCatalogEntry(3)),
+
+	catalogIdentity("Descriptions-07", "Compact Icon Descriptions", metadataCatalogEntry(0)),
+	catalogIdentity("Descriptions-08", "Interactive Description Values", metadataCatalogEntry(1)),
+	catalogIdentity("Select-09", "Minimal Select", metadataCatalogEntry(2)),
+	catalogIdentity("Select-10", "Minimal Searchable Select", metadataCatalogEntry(3)),
+	catalogIdentity("Descriptions-09", "Compact Bordered Descriptions", compactDescriptionsCatalogEntry()),
 }
