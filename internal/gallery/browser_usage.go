@@ -1,6 +1,12 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/list.md":            listSource(0, "en", &listDemo{}),
+	"docs/components/diff-statistics.md": `diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 12, Deleted: 3, Status: diffviewer.StatsComplete})`,
+	"docs/components/relative-time.md":   `timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: now})`,
+	"docs/components/thread-info.md": `// Compose caller-owned records using the public controls documented in this guide.
+list.List(c.Key("collaborators"), &model.List, items, list.Options{Label: "Collaborators"})
+diffviewer.DiffStats(c.Key("changes"), diffviewer.DiffStatsOptions{Added: added, Deleted: deleted, Status: diffviewer.StatsComplete})`,
 	"docs/components/date-reel.md":       (&dateReelDemo{}).source(0, "en"),
 	"docs/components/command-palette.md": (&commandPaletteDemo{}).source("en"),
 	"docs/components/recorder.md":        (&recorderDemo{}).source(),

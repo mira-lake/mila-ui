@@ -27,7 +27,9 @@ func TestHoldButtonGalleryFormsAndHostReset(t *testing.T) {
 					if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) || a.Bounds.Y+a.Bounds.H > 844 {
 						t.Fatalf("first specimen is not usable: %+v", a)
 					}
-					mustClick(t, tt, label)
+					// Use the specimen bounds; the navigation leaf has the same label.
+					tt.Press(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+					tt.Release(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
 					d := buttonExampleState(&s.ButtonFamily.Examples, id)
 					if d.Confirmed {
 						t.Fatal("click confirmed gallery action")

@@ -51,7 +51,7 @@ func TestGenerateBrowserPreviews(t *testing.T) {
 			mode = "dark"
 		}
 		for page := range pageNames {
-			if pageNames[page] == "" || liveBrowserPreview(page) {
+			if pageNames[page] == "" || liveBrowserPreview(page) || (os.Getenv("MILA_PREVIEW_PAGE") != "" && os.Getenv("MILA_PREVIEW_PAGE") != fmt.Sprint(page)) {
 				continue
 			}
 			s := New()
