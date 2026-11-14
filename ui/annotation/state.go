@@ -1,6 +1,7 @@
 package annotation
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -34,8 +35,10 @@ type Feedback struct {
 
 type noteState struct {
 	Note
-	marker, card                          ui.Handle
+	marker, card, editor, reading         ui.Handle
 	number, label, openLabel, sourceLabel string
+	expanded                              bool
+	preview                               string
 }
 
 type textRun struct {
@@ -57,6 +60,7 @@ type State struct {
 	open, capture  bool
 	showingSource  bool
 	selected       uint64
+	editing        uint64
 	toSource       uint64
 	toCard         uint64
 	ids            map[uint64]string
@@ -75,11 +79,13 @@ func (s *State) Reset(d *Document) {
 	s.Draft, s.Message, s.open, s.capture = "", "", false, false
 	s.showingSource = false
 	s.selected, s.toSource, s.toCard, s.ids = 0, 0, 0, nil
+	s.editing = 0
 	s.labelsLanguage = ""
 	s.rebuild()
 }
 
-// Notes returns a detached copy in current review order.
+// Notes returns a detached copy in document order. Equal ranges keep collection
+// order; displayed numbers may change when another note is inserted or removed.
 func (s *State) Notes() []Note {
 	if len(s.notes) == 0 {
 		return nil
@@ -119,7 +125,8 @@ func (s *State) Cancel() {
 }
 
 // Add collects a nonblank comment against the bound document, without selecting,
-// saving or sending. It supports overlapping and cross-paragraph ranges.
+// saving or sending. It supports overlapping and cross-paragraph ranges and
+// keeps review/feedback in document order without changing existing IDs.
 func (s *State) Add(r Range, comment string) (Note, error) {
 	quote, err := s.document.Quote(r)
 	if err != nil {
@@ -130,7 +137,20 @@ func (s *State) Add(r Range, comment string) (Note, error) {
 	}
 	s.serial++
 	note := Note{ID: s.serial, DocumentID: s.document.id, Revision: s.document.revision, Range: r, Quote: quote, Comment: comment}
-	s.notes = append(s.notes, noteState{Note: note})
+	s.notes = append(s.notes, noteState{Note: note, preview: strings.Join(strings.Fields(quote), " ")})
+	slices.SortStableFunc(s.notes, func(a, b noteState) int {
+		for _, pair := range [][2]int{
+			{s.document.index[a.Range.Start.Paragraph], s.document.index[b.Range.Start.Paragraph]},
+			{a.Range.Start.Offset, b.Range.Start.Offset},
+			{s.document.index[a.Range.End.Paragraph], s.document.index[b.Range.End.Paragraph]},
+			{a.Range.End.Offset, b.Range.End.Offset},
+		} {
+			if order := cmp.Compare(pair[0], pair[1]); order != 0 {
+				return order
+			}
+		}
+		return 0
+	})
 	s.labelsLanguage = ""
 	s.selected = note.ID
 	s.rebuild()
@@ -178,6 +198,9 @@ func (s *State) Remove(id uint64) bool {
 			}
 			if s.selected == id {
 				s.selected = 0
+			}
+			if s.editing == id {
+				s.editing = 0
 			}
 			s.rebuild()
 			return true

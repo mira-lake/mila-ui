@@ -619,5 +619,12 @@
   "annotationOverallPlaceholder": "补充对整份内容的意见…",
   "annotationSubmit": "提交意见",
   "annotationOpenNote": "查看批注 {number}",
-  "annotationLocateSource": "定位批注 {number} 的原文"
+  "annotationLocateSource": "定位批注 {number} 的原文",
+  "annotationShortcut": "Ctrl/⌘ + Enter",
+  "annotationQuote": "原文引文",
+  "annotationExpandQuote": "展开完整引文",
+  "annotationCollapseQuote": "收起引文",
+  "annotationDone": "完成编辑",
+  "annotationEdit": "编辑这条意见",
+  "annotationSelection": "选区批注"
 }

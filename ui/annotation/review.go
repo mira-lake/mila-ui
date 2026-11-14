@@ -2,12 +2,14 @@ package annotation
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ReviewOptions configures the collected-note list and one explicit submission.
@@ -22,7 +24,10 @@ type ReviewOptions struct {
 	OnLocate                     func(Note)
 }
 
-// Review builds paired quotes/comments, removal actions and overall feedback.
+// Review builds compact quotes/comments, single-note inline editing, removal
+// actions and overall feedback. Editing changes the current comment immediately;
+// Done or Escape returns to reading without rolling it back. Native editors
+// retain their identity and undo while hidden in reading mode.
 // Share the same retained State with Reader in this window, including when one
 // surface is hidden. A different document keeps notes readable but disables
 // source location and submission. Source text and host chat drafts never change.
@@ -44,45 +49,105 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 			ui.Text(c, s.countLabel).FontSize(12).TextColor(c.Theme().TextMuted)
 		})
 		if len(s.notes) == 0 {
-			ui.Text(c, i18n.Text(c, "annotationEmpty", nil)).FontSize(13).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			ui.Text(c, i18n.Text(c, "annotationEmpty", nil)).Padding(8, 0).FontSize(13).TextColor(c.Theme().TextMuted).LineHeight(1.6)
 		}
 		for i := range s.notes {
 			note := &s.notes[i]
-			card := ui.Column(c.Key(note.ID)).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(10).Border(1, c.Theme().Border)
+			card := ui.Column(c.Key(note.ID)).FillWidth().MinWidth(0).Padding(12).Gap(8).Radius(8).Border(1, c.Theme().Border)
+			if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+				card.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Height: true, Colors: true,
+					Enter: &ui.Motion{Collapse: true, Opacity: 1}, Exit: &ui.Motion{Collapse: true, Opacity: 1}})
+			}
 			if s.selected == note.ID {
-				card.Background(c.Theme().Accent.Alpha(.05))
+				card.Background(c.Theme().Accent.Alpha(.04)).BorderColor(theme.EmphasisColor(c, ui.Color{}).Alpha(.45))
 			}
 			card.Children(func() {
-				ui.Row(c.Key("quote-row")).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(6).Children(func() {
-					quote := ui.ButtonBase(c.Key("quote")).Grow(1).MinWidth(0).Padding(4).Radius(6).Label(note.sourceLabel).Description(note.Quote).Bind(&note.card).
-						Disabled(!valid).Children(func() {
+				ui.Row(c.Key("quote-row")).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(8).Children(func() {
+					var quote ui.Element
+					if valid {
+						quote = ui.ButtonBase(c.Key("quote")).Label(note.sourceLabel)
+					} else {
+						// The historical quote is information, not a disabled action.
+						quote = ui.Column(c.Key("quote")).Role(ui.RoleGroup).Label(i18n.Text(c, "annotationQuote", nil))
+					}
+					quote.Grow(1).MinWidth(0).Padding(2, 0).Radius(4).Description(note.Quote).Bind(&note.card).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
-							ui.Text(c, note.number).FontSize(12).TextColor(c.Theme().Accent).Shrink(0)
-							ui.Text(c, note.Quote).Grow(1).MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+							ui.Text(c, note.number).FontSize(13).LineHeight(1.5).TextColor(theme.EmphasisColor(c, ui.Color{})).Shrink(0)
+							preview := note.Quote
+							if !note.expanded {
+								preview = note.preview
+							}
+							text := ui.Text(c, preview).Grow(1).MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+							if !note.expanded {
+								text.MaxLines(2)
+							}
 						})
-					}).OnClick(func() {
-						s.LocateSource(note.ID)
-						if o.OnLocate != nil {
-							o.OnLocate(note.Note)
-						}
 					})
+					if valid {
+						quote.OnClick(func() {
+							s.LocateSource(note.ID)
+							if o.OnLocate != nil {
+								o.OnLocate(note.Note)
+							}
+						})
+					}
 					if s.toCard == note.ID {
 						quote.ScrollIntoView()
-						quote.Focus()
+						if valid {
+							quote.Focus()
+						}
 						s.toCard = 0
 					}
+					label, icon := "annotationExpandQuote", icons.ChevronDown()
+					if note.expanded {
+						label, icon = "annotationCollapseQuote", icons.ChevronUp()
+					}
+					button.Button(c.Key("expand"), i18n.Text(c, label, nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: o.ReduceMotion}, Icon: icon}).OnClick(func() { note.expanded = !note.expanded })
 					if !o.ReadOnly {
 						button.Button(c.Key("remove"), i18n.Text(c, "annotationRemove", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true, ReduceMotion: o.ReduceMotion}, Icon: icons.X()}).OnClick(func() { s.Remove(note.ID) })
 					}
 				})
-				textarea.TextArea(c.Key("comment"), &note.Comment, textarea.TextAreaOptions{Label: note.label, ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
+				editing := s.editing == note.ID && !o.ReadOnly
+				// Keep the native editor mounted while reading so focus, selection
+				// and undo belong to this stable note rather than its list index.
+				input := textarea.TextArea(c.Key("comment"), &note.Comment, textarea.TextAreaOptions{Label: note.label, ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5}).Bind(&note.editor).Hidden(!editing)
+				wasComposing := ui.Local(input, "composing", func() bool { return false })
+				composing := *wasComposing || input.Composing()
+				*wasComposing = input.Composing()
+				done := func() {
+					if !composing {
+						s.editing = 0
+						note.reading.Focus(c)
+					}
+				}
+				input.OnShortcut(ui.Ctrl, ui.KeyEnter, done).OnShortcut(ui.Super, ui.KeyEnter, done).OnShortcut(0, ui.KeyEscape, done)
+				if editing {
+					button.Button(c.Key("done"), i18n.Text(c, "annotationDone", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).AlignSelf(ui.End).OnClick(done)
+				} else {
+					comment := note.Comment
+					if comment == "" {
+						comment = i18n.Text(c, "annotationPlaceholder", nil)
+					}
+					if o.ReadOnly {
+						ui.Text(c, comment).FontSize(14).LineHeight(1.5).Selectable()
+					} else {
+						ui.ButtonBase(c.Key("read-comment")).FillWidth().MinWidth(0).Padding(4, 0).Radius(4).Label(note.label).Description(comment).Tooltip(i18n.Text(c, "annotationEdit", nil)).Bind(&note.reading).Children(func() {
+							ui.Text(c, comment).FillWidth().FontSize(14).LineHeight(1.5)
+						}).OnClick(func() { s.editing = note.ID; note.editor.Focus(c) })
+					}
+				}
 			})
 		}
-		ui.Text(c, i18n.Text(c, "annotationOverall", nil)).FontSize(13).FontWeight(500)
-		textarea.TextArea(c.Key("overall"), &s.Message, textarea.TextAreaOptions{Label: i18n.Text(c, "annotationOverall", nil), Placeholder: i18n.Text(c, "annotationOverallPlaceholder", nil), ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
-		if !valid && s.document != nil {
-			ui.Text(c, i18n.Text(c, "annotationChanged", nil)).FontSize(13).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-		}
+		ui.Column(c.Key("overall-section")).FillWidth().MinWidth(0).MarginY(8).Gap(8).Children(func() {
+			ui.Text(c, i18n.Text(c, "annotationOverall", nil)).FontSize(13).FontWeight(600)
+			textarea.TextArea(c.Key("overall"), &s.Message, textarea.TextAreaOptions{Label: i18n.Text(c, "annotationOverall", nil), Placeholder: i18n.Text(c, "annotationOverallPlaceholder", nil), ReadOnly: o.ReadOnly, MinLines: 2, MaxLines: 5})
+			if !valid && s.document != nil {
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+					ui.Icon(c, icons.Info()).Size(14, 14).TextColor(c.Theme().TextMuted)
+					ui.Text(c, i18n.Text(c, "annotationChanged", nil)).Grow(1).MinWidth(0).FontSize(13).LineHeight(1.5).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+				})
+			}
+		})
 		eligible := strings.TrimSpace(s.Message) != ""
 		for _, note := range s.notes {
 			eligible = eligible || strings.TrimSpace(note.Comment) != ""

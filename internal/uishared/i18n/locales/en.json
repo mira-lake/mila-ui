@@ -445,5 +445,12 @@
   "annotationOverallPlaceholder": "Add feedback about the whole document…",
   "annotationSubmit": "Submit feedback",
   "annotationOpenNote": "Open annotation {number}",
-  "annotationLocateSource": "Locate source for annotation {number}"
+  "annotationLocateSource": "Locate source for annotation {number}",
+  "annotationShortcut": "Ctrl/⌘ + Enter",
+  "annotationQuote": "Original quote",
+  "annotationExpandQuote": "Show full quote",
+  "annotationCollapseQuote": "Collapse quote",
+  "annotationDone": "Done",
+  "annotationEdit": "Edit this comment",
+  "annotationSelection": "Comment on selection"
 }

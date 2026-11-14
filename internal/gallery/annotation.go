@@ -102,7 +102,7 @@ func renderAnnotation(c *ui.Context, d *annotationDemo, preview bool) {
 		padding = 12
 	}
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(20).Children(func() {
-		ui.Column(c.Key("document")).FillWidth().MinWidth(0).Padding(padding).Radius(14).Border(1, c.Theme().Border).Background(c.Theme().Surface).Children(func() {
+		ui.Column(c.Key("document")).FillWidth().MinWidth(0).Padding(padding).Radius(10).Background(c.Theme().Surface).Children(func() {
 			annotation.Reader(c.Key("reader"), &d.Notes, d.Document, annotation.ReaderOptions{Embedded: d.Embedded, Label: galleryText(c.Locale(), "annotationDocumentLabel")})
 		})
 		annotation.Review(c.Key("review"), &d.Notes, d.Document, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {

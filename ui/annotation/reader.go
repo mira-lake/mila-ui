@@ -98,53 +98,78 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			clear(s.ids)
 		}
 		var anchor ui.Element
+		width := root.Bounds().W
+		if width <= 0 {
+			width, _ = c.Size()
+		}
+		compact := width < 480
 		scope.Children(func() {
 			for i, p := range d.paragraphs {
-				ui.Row(c.Key(p.ID)).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(8).Children(func() {
-					text := ui.RichText(c.Key("text")).Grow(1).MinWidth(0).FontSize(size).LineHeight(height).Selectable()
-					if p.Heading > 0 {
-						text.FontSize(size + float32(7-p.Heading)*2).FontWeight(600).Role(ui.RoleHeading).Level(p.Heading)
-					}
-					s.ids[text.ID()] = p.ID
-					text.ObserveInput(func(ev ui.InputEvent) {
-						if ev.Kind == ui.InputPointerUp && !ev.Canceled {
-							capture()
+				var paragraph ui.Element
+				if compact || p.Heading > 0 {
+					paragraph = ui.Column(c.Key(p.ID)).Gap(4)
+				} else {
+					paragraph = ui.Row(c.Key(p.ID)).AlignItems(ui.Start).Gap(8)
+				}
+				paragraph.FillWidth().MinWidth(0)
+				paragraph.Children(func() {
+					content := func() {
+						text := ui.RichText(c.Key("text")).Grow(1).MinWidth(0).FontSize(size).LineHeight(height).Selectable()
+						if compact || p.Heading > 0 {
+							text.FillWidth().Grow(0)
 						}
-					})
-					text.Children(func() {
-						if !current {
-							ui.RichText(c, p.Spans...)
-							return
+						if p.Heading > 0 {
+							text.FontSize(size + float32(7-p.Heading)*2).FontWeight(600).Role(ui.RoleHeading).Level(p.Heading)
 						}
-						for j, run := range s.runs[i] {
-							span := run.span
-							if len(run.notes) > 0 || run.draft {
-								span.Background = c.Theme().Accent.Alpha(.12)
-								if run.draft || slices.Contains(run.notes, s.selected) {
-									span.Background = c.Theme().Accent.Alpha(.22)
+						s.ids[text.ID()] = p.ID
+						text.ObserveInput(func(ev ui.InputEvent) {
+							if ev.Kind == ui.InputPointerUp && !ev.Canceled {
+								capture()
+							}
+						})
+						text.Children(func() {
+							if !current {
+								ui.RichText(c, p.Spans...)
+								return
+							}
+							for j, run := range s.runs[i] {
+								span := run.span
+								if len(run.notes) > 0 {
+									alpha := float32(.10) + .09*float32(min(len(run.notes)-1, 3))
+									if len(run.notes) > 1 {
+										span.Underline = true
+									}
+									if slices.Contains(run.notes, s.selected) {
+										alpha += .08
+									}
+									span.Background = c.Theme().Accent.Alpha(alpha)
+								}
+								if run.draft {
+									if len(run.notes) == 0 {
+										span.Background = c.Theme().Accent.Alpha(.06)
+									}
+									span.DottedUnderline = true
+								}
+								part := ui.RichText(c.Key(j), span)
+								if run.draft {
+									anchor = part
 								}
 							}
-							part := ui.RichText(c.Key(j), span)
-							if run.draft {
-								anchor = part
-							}
-						}
-					})
-					// Markers are real buttons outside the selectable paragraph;
-					// their numbers cannot shift offsets or copied source text.
-					ui.Column(c.Key("markers")).Width(30).Shrink(0).Gap(4).Unselectable().Children(func() {
+						})
+					}
+					markers := func() {
 						if !current {
 							return
 						}
 						for n := range s.notes {
 							note := &s.notes[n]
-							if note.Range.End.Paragraph != p.ID {
+							if note.Range.Start.Paragraph != p.ID {
 								continue
 							}
-							marker := button.Button(c.Key(note.ID), note.number, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, ReduceMotion: o.ReduceMotion}}).
-								Width(30).Padding(0).Label(note.openLabel).Bind(&note.marker)
+							marker := button.Button(c.Key(note.ID), note.number, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, ReduceMotion: o.ReduceMotion}}).
+								MinWidth(28).Padding(0, 6).Radius(14).Label(note.openLabel).Bind(&note.marker)
 							if s.selected == note.ID {
-								marker.Background(c.Theme().Accent.Alpha(.16)).TextColor(c.Theme().Accent)
+								marker.Background(c.Theme().Accent.Alpha(.14)).TextColor(theme.EmphasisColor(c, ui.Color{})).Border(1, theme.EmphasisColor(c, ui.Color{}).Alpha(.4))
 							}
 							marker.OnClick(func() {
 								s.LocateNote(note.ID)
@@ -158,7 +183,16 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 								s.toSource = 0
 							}
 						}
-					})
+					}
+					// Both layouts keep markers outside selectable text. Wide rows
+					// reserve a stable rail; narrow paragraphs always use full width,
+					// with a marker row below, so collection cannot rewrap the source.
+					content()
+					rail := ui.Row(c.Key("markers")).Wrap().Gap(4).Unselectable()
+					if !compact && p.Heading == 0 {
+						rail.Width(60).Shrink(0)
+					}
+					rail.Children(markers)
 				})
 			}
 		})
@@ -172,7 +206,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		bar := func() { selectionInput(c, s, o) }
 		if o.Embedded {
 			ui.Column(c.Key("comment")).FillWidth().MinWidth(0).Gap(8).Padding(12).
-				Background(theme.OverlaySurfaceColor(c.Theme())).Border(1, c.Theme().Border).Radius(12).Children(bar)
+				Background(c.Theme().Surface).Border(1, c.Theme().Border).Radius(8).Children(bar)
 		} else if anchor.Valid() {
 			panel := ui.PopoverBase(c.Key(scope.ID()), anchor, &s.open, func(panel ui.Element) {
 				width := root.Bounds().W
@@ -182,7 +216,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				}
 				surface.StylePopover(c, panel).Background(theme.OverlaySurfaceColor(c.Theme())).Width(min(360, width)).Padding(12).Gap(8)
 				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-					panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Height: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
+					panel.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Height: true, Position: true, Enter: &ui.Motion{Opacity: .9, Y: 2}})
 				}
 				ui.Scroll(c.Key("input-scroll")).FillWidth().MaxHeight(200).MinHeight(0).Gap(8).Children(bar)
 				if panel.OverlayShortcut(0, ui.KeyEscape) {
@@ -218,7 +252,10 @@ func (s *State) labels(c *ui.Context) {
 }
 
 func selectionInput(c *ui.Context, s *State, o ReaderOptions) {
-	ui.Text(c, i18n.Text(c, "annotationAdd", nil)).FontSize(13).FontWeight(600)
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+		ui.Text(c, i18n.Text(c, "annotationSelection", nil)).FontSize(13).FontWeight(600).Grow(1)
+		ui.Text(c, i18n.Text(c, "annotationShortcut", nil)).FontSize(11).TextColor(c.Theme().TextMuted)
+	})
 	input := textarea.TextArea(c.Key("draft"), &s.Draft, textarea.TextAreaOptions{Label: i18n.Text(c, "annotationComment", nil), Placeholder: i18n.Text(c, "annotationPlaceholder", nil), MinLines: 2, MaxLines: 4}).Bind(&s.editor)
 	wasComposing := ui.Local(input, "composing", func() bool { return false })
 	composing := *wasComposing || input.Composing()
