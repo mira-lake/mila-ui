@@ -16,7 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var expandableCardIDs = []string{"expandable-card-compact", "expandable-card-description", "expandable-card-updates", "expandable-card-actions", "expandable-card-morph"}
+var expandableCardIDs = []string{"expandable-card-compact", "expandable-card-description", "expandable-card-updates", "expandable-card-actions", "expandable-card-morph", "expandable-card-flat", "expandable-card-flat-stack"}
 
 func expandableCardIndex(id string) int  { return slices.Index(expandableCardIDs, id) }
 func cardCopy(locale, key string) string { return galleryText(locale, "expandCard"+key) }
@@ -27,15 +27,16 @@ type expandableCardCodeKey struct {
 	Long   bool
 }
 type expandableCardDemo struct {
-	Open, More, Long, initialized bool
-	Version                       int
-	code                          exampleCodeCache[expandableCardCodeKey]
+	Open, More, Long, EmptyOpen, initialized bool
+	Version                                  int
+	code                                     exampleCodeCache[expandableCardCodeKey]
 }
-type expandableCardFamily struct{ Forms, Previews [5]expandableCardDemo }
+type expandableCardFamily struct{ Forms, Previews [7]expandableCardDemo }
 
 func (d *expandableCardDemo) init(index int) {
 	if !d.initialized {
-		d.Open, d.Version, d.initialized = index == 1 || index == 2, 1, true
+		d.Open, d.Version, d.initialized = index == 1 || index == 2 || index >= 5, 1, true
+		d.More = index == 6
 	}
 }
 
@@ -107,6 +108,10 @@ func cardOptions(c *ui.Context, index int, d *expandableCardDemo) card.Expandabl
 
 func renderExpandableCard(c *ui.Context, index int, d *expandableCardDemo) {
 	d.init(index)
+	if index >= 5 {
+		renderFlatSections(c, index, d)
+		return
+	}
 	width := float32(380)
 	if index == 4 {
 		width = 640
@@ -130,6 +135,9 @@ func renderExpandableCard(c *ui.Context, index int, d *expandableCardDemo) {
 
 func expandableCardSource(index int, d *expandableCardDemo, locale string) string {
 	return d.code.get(expandableCardCodeKey{index, locale, d.Long}, func() string {
+		if index >= 5 {
+			return flatSectionsSource(index, d, locale)
+		}
 		var b strings.Builder
 		b.WriteString("// Keep model.Open and other values with the original object/window.\n")
 		if index == 3 {
@@ -209,7 +217,7 @@ func (s *State) expandableCardSections(index int) []documentSection {
 				if index == 2 {
 					button.ToggleButton(c, &d.More, cardCopy(c.Locale(), "Advance"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 				}
-				if index == 1 || index == 2 {
+				if index == 1 || index == 2 || index >= 5 {
 					checkbox.Checkbox(c, &d.Long, checkbox.CheckboxOptions{Label: cardCopy(c.Locale(), "Long")})
 				}
 			}})
@@ -221,7 +229,11 @@ func (s *State) expandableCardSections(index int) []documentSection {
 }
 
 func expandableCardCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 245 + index, ID: expandableCardIDs[index], Name: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), ShortName: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), Purpose: cardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息面板", Category: "布局与容器", Doc: "docs/components/expandable-card.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	page := 245 + index
+	if index >= 5 {
+		page = 520 + index - 5
+	}
+	return CatalogEntry{Index: page, ID: expandableCardIDs[index], Name: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), ShortName: cardCopy("zh-Hans", fmt.Sprintf("Name%d", index)), Purpose: cardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息面板", Category: "布局与容器", Doc: "docs/components/expandable-card.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.expandableCardSections(index) {
 				c.Key(section.ID)

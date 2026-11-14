@@ -1,2 +1,2 @@
-// Package card provides collapsible disclosure cards with preserved body state.
+// Package card provides collapsible disclosure cards and flat sections with preserved body state.
 package card

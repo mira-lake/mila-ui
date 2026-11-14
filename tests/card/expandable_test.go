@@ -10,100 +10,108 @@ import (
 )
 
 func TestExpandableCardIndependentActionsKeysAndRetainedEditor(t *testing.T) {
-	open, other, actions := false, false, 0
-	draft := "first"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Gap(12).Children(func() {
-			c.Key("first")
-			card.ExpandableCard(c, &open, card.ExpandableCardOptions{Title: "First", Actions: func() {
-				button.Button(c, "Refresh", button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { actions++ })
-			}}, func() { ui.TextInput(c, &draft).Label("Draft") })
-			c.Key("second")
-			card.ExpandableCard(c, &other, card.ExpandableCardOptions{Title: "Second"}, func() { ui.Text(c, "Other details") })
+	for _, flat := range []bool{false, true} {
+		t.Run(fmt.Sprintf("flat=%t", flat), func(t *testing.T) {
+			open, other, actions := false, false, 0
+			draft := "first"
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(360).Gap(12).Children(func() {
+					c.Key("first")
+					card.ExpandableCard(c, &open, card.ExpandableCardOptions{Flat: flat, Title: "First", Actions: func() {
+						button.Button(c, "Refresh", button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { actions++ })
+					}}, func() { ui.TextInput(c, &draft).Label("Draft") })
+					c.Key("second")
+					card.ExpandableCard(c, &other, card.ExpandableCardOptions{Flat: flat, Title: "Second"}, func() { ui.Text(c, "Other details") })
+				})
+			}, 500, 500)
+			if tt.HasText("Draft") {
+				t.Fatal("folded details are exposed")
+			}
+			if err := tt.Click("Refresh"); err != nil {
+				t.Fatal(err)
+			}
+			if open || actions != 1 {
+				t.Fatal("independent action also changed the disclosure")
+			}
+			if err := tt.Click("First"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if !open || other || !tt.HasText("Draft") {
+				t.Fatal("disclosure crossed card identities or failed to open")
+			}
+			if err := tt.Click("Draft"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type("edited")
+			if draft != "edited" {
+				t.Fatal("native editor did not receive input")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+			if open || !tt.Focused("First") || tt.HasText("Draft") {
+				t.Fatal("Escape did not fold details and return native focus")
+			}
+			tt.Key(0, ui.KeySpace)
+			tt.Advance(time.Second)
+			if err := tt.Click("Draft"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Ctrl, ui.KeyZ)
+			if draft != "first" {
+				t.Fatal("folding discarded native undo state")
+			}
+			if err := tt.Click("Second"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if !open || !other {
+				t.Fatal("opening another card closed its neighbor")
+			}
 		})
-	}, 500, 500)
-	if tt.HasText("Draft") {
-		t.Fatal("folded details are exposed")
-	}
-	if err := tt.Click("Refresh"); err != nil {
-		t.Fatal(err)
-	}
-	if open || actions != 1 {
-		t.Fatal("independent action also changed the disclosure")
-	}
-	if err := tt.Click("First"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	if !open || other || !tt.HasText("Draft") {
-		t.Fatal("disclosure crossed card identities or failed to open")
-	}
-	if err := tt.Click("Draft"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Type("edited")
-	if draft != "edited" {
-		t.Fatal("native editor did not receive input")
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Advance(time.Second)
-	if open || !tt.Focused("First") || tt.HasText("Draft") {
-		t.Fatal("Escape did not fold details and return native focus")
-	}
-	tt.Key(0, ui.KeySpace)
-	tt.Advance(time.Second)
-	if err := tt.Click("Draft"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if draft != "first" {
-		t.Fatal("folding discarded native undo state")
-	}
-	if err := tt.Click("Second"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	if !open || !other {
-		t.Fatal("opening another card closed its neighbor")
 	}
 }
 
 func TestExpandableCardFixedWidthOverviewAndReducedMotion(t *testing.T) {
-	open, count := false, 2
-	var bounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Children(func() {
-			e := card.ExpandableCard(c, &open, card.ExpandableCardOptions{Title: "Plan", Summary: func() { ui.Text(c, "Summary") }, Overview: func() { ui.Text(c, "Always visible") }}, func() {
-				ui.Text(c, "Details")
-				ui.Text(c, fmt.Sprint(count))
-			})
-			bounds = e.Bounds()
+	for _, flat := range []bool{false, true} {
+		t.Run(fmt.Sprintf("flat=%t", flat), func(t *testing.T) {
+			open, count := false, 2
+			var bounds ui.Rect
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(360).Children(func() {
+					e := card.ExpandableCard(c, &open, card.ExpandableCardOptions{Flat: flat, Title: "Plan", Summary: func() { ui.Text(c, "Summary") }, Overview: func() { ui.Text(c, "Always visible") }}, func() {
+						ui.Text(c, "Details")
+						ui.Text(c, fmt.Sprint(count))
+					})
+					bounds = e.Bounds()
+				})
+			}, 500, 400)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.Frame()
+			before := bounds
+			if !tt.HasText("Always visible") || tt.HasText("Details") {
+				t.Fatal("overview and details have the same lifetime")
+			}
+			if err := tt.Click("Plan"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			tt.Frame()
+			if bounds.X != before.X || bounds.W != before.W || !tt.HasText("Details") {
+				t.Fatalf("fixed-width reduced-motion expansion: before=%+v after=%+v details=%v pending=%v", before, bounds, tt.HasText("Details"), tt.FramePending())
+			}
+			// Native reduced motion still permits a finite hover-color transition.
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("reduced-motion panel did not settle")
+			}
+			count = 3
+			tt.Frame()
+			if !open || !tt.HasText("3") {
+				t.Fatal("snapshot update replaced the open preference")
+			}
 		})
-	}, 500, 400)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	before := bounds
-	if !tt.HasText("Always visible") || tt.HasText("Details") {
-		t.Fatal("overview and details have the same lifetime")
-	}
-	if err := tt.Click("Plan"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	tt.Frame()
-	if bounds.X != before.X || bounds.W != before.W || !tt.HasText("Details") {
-		t.Fatalf("fixed-width reduced-motion expansion: before=%+v after=%+v details=%v pending=%v", before, bounds, tt.HasText("Details"), tt.FramePending())
-	}
-	// Native reduced motion still permits a finite hover-color transition.
-	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("reduced-motion panel did not settle")
-	}
-	count = 3
-	tt.Frame()
-	if !open || !tt.HasText("3") {
-		t.Fatal("snapshot update replaced the open preference")
 	}
 }
 
