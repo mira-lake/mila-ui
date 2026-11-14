@@ -241,7 +241,7 @@ func project(items []Item, query string, prepared bool) []row {
 		if item.ID == "" {
 			continue
 		}
-		if !prepared {
+		if !prepared && len(words) > 0 {
 			haystack := strings.ToLower(item.Label + " " + item.ID + " " + item.Detail + " " + item.Keywords + " " + item.Meta)
 			match := true
 			for _, word := range words {
