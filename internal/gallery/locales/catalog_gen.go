@@ -24325,3 +24325,51 @@ func WorkingWaiting() string { return In(i18n.Locale()).WorkingWaiting() }
 func (msgs Messages) WorkingWaiting() string {
 	return Catalog.Format(msgs.locale, "workingWaiting", nil)
 }
+
+// CatalogFilterName returns a localized message.
+func CatalogFilterName() string { return In(i18n.Locale()).CatalogFilterName() }
+
+// CatalogFilterName returns a localized message.
+func (msgs Messages) CatalogFilterName() string {
+	return Catalog.Format(msgs.locale, "catalog_filter_name", nil)
+}
+
+// CatalogFilterShort returns a localized message.
+func CatalogFilterShort() string { return In(i18n.Locale()).CatalogFilterShort() }
+
+// CatalogFilterShort returns a localized message.
+func (msgs Messages) CatalogFilterShort() string {
+	return Catalog.Format(msgs.locale, "catalog_filter_short", nil)
+}
+
+// CatalogFilterPurpose returns a localized message.
+func CatalogFilterPurpose() string { return In(i18n.Locale()).CatalogFilterPurpose() }
+
+// CatalogFilterPurpose returns a localized message.
+func (msgs Messages) CatalogFilterPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_filter_purpose", nil)
+}
+
+// CatalogFilterSidebarName returns a localized message.
+func CatalogFilterSidebarName() string { return In(i18n.Locale()).CatalogFilterSidebarName() }
+
+// CatalogFilterSidebarName returns a localized message.
+func (msgs Messages) CatalogFilterSidebarName() string {
+	return Catalog.Format(msgs.locale, "catalog_filter_sidebar_name", nil)
+}
+
+// CatalogFilterSidebarShort returns a localized message.
+func CatalogFilterSidebarShort() string { return In(i18n.Locale()).CatalogFilterSidebarShort() }
+
+// CatalogFilterSidebarShort returns a localized message.
+func (msgs Messages) CatalogFilterSidebarShort() string {
+	return Catalog.Format(msgs.locale, "catalog_filter_sidebar_short", nil)
+}
+
+// CatalogFilterSidebarPurpose returns a localized message.
+func CatalogFilterSidebarPurpose() string { return In(i18n.Locale()).CatalogFilterSidebarPurpose() }
+
+// CatalogFilterSidebarPurpose returns a localized message.
+func (msgs Messages) CatalogFilterSidebarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_filter_sidebar_purpose", nil)
+}

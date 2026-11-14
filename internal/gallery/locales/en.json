@@ -1849,5 +1849,11 @@
   "workingTitle5": "Lifecycle and Rounds",
   "workingTitle6": "Mila Five-Line Mark",
   "workingTitle7": "Fluid Orb",
-  "workingTitle9": "Particle Orb"
+  "workingTitle9": "Particle Orb",
+  "catalog_filter_name": "Condition Filter",
+  "catalog_filter_short": "Condition Filter",
+  "catalog_filter_purpose": "Condition Filter",
+  "catalog_filter_sidebar_name": "Sidebar Condition Filter",
+  "catalog_filter_sidebar_short": "Sidebar Condition Filter",
+  "catalog_filter_sidebar_purpose": "Sidebar Condition Filter"
 }

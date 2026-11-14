@@ -83,6 +83,7 @@ type State struct {
 	LineCharts              lineChartFamily
 	WorkingBars             workingBarFamily
 	Calendars               calendarFamily
+	Filters                 filterFamily
 	DateReels               dateReelFamily
 	Tables                  tableFamily
 	TreeTables              treeTableFamily

@@ -395,4 +395,6 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Select-09", "Minimal Select", metadataCatalogEntry(2)),
 	catalogIdentity("Select-10", "Minimal Searchable Select", metadataCatalogEntry(3)),
 	catalogIdentity("Descriptions-09", "Compact Bordered Descriptions", compactDescriptionsCatalogEntry()),
+	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
+	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
 }
