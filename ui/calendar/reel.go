@@ -360,6 +360,22 @@ func formatReelFieldText(c *ui.Context, t time.Time, twentyFour bool) string {
 	return datePart + " · " + timePart
 }
 
+func (s *DateReelState) retireActiveHolds() {
+	if s == nil {
+		return
+	}
+	for i := range s.cols {
+		if s.cols[i].dragging || s.cols[i].pointerDown {
+			s.cols[i].suppressHold = true
+		}
+		s.cols[i].dragging = false
+		s.cols[i].dragMoved = false
+		s.cols[i].dragAccum = 0
+		s.cols[i].flingVel = 0
+		s.cols[i].useFlingVel = false
+	}
+}
+
 func (s *DateReelState) abortDrag(today, minDay, maxDay time.Time, cons DateConstraints, layout DateReelLayout, twentyFour bool, step int) bool {
 	if s == nil {
 		return false
@@ -368,6 +384,7 @@ func (s *DateReelState) abortDrag(today, minDay, maxDay time.Time, cons DateCons
 	for i := range s.cols {
 		if s.cols[i].dragging {
 			anyDragging = true
+			s.cols[i].suppressHold = true
 			s.cols[i].target = s.cols[i].dragOriginTarget
 			s.cols[i].shown = s.cols[i].dragOriginTarget
 			s.cols[i].forceJump = true
@@ -619,9 +636,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 	boundsChanged := s.initialized && (s.lastMinDayNum != dateNumber(minDay) || s.lastMaxDayNum != dateNumber(maxDay) || s.lastTodayNum != dateNumber(todayCivil))
 	externalChanged := s.hasObserved && !sameWallMoment(s.observed, *value)
 	if !s.initialized || externalChanged {
-		for i := range s.cols {
-			s.cols[i].dragging = false
-		}
+		s.retireActiveHolds()
 		s.seedFrom(*value, refNow, step, o.Layout, o.Constraints)
 		s.observed = *value
 		s.hasObserved = true
@@ -689,10 +704,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		if !canConfirm {
 			return
 		}
-		for i := range s.cols {
-			s.cols[i].dragging = false
-			s.cols[i].dragMoved = false
-		}
+		s.retireActiveHolds()
 		// Always commit the discrete resolved draft target so mid-flight springs
 		// or rapid consecutive steps never adopt an intermediate or stale index.
 		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, true)
@@ -867,10 +879,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 						if o.Disabled || o.ReadOnly || !allowed {
 							return
 						}
-						for i := range s.cols {
-							s.cols[i].dragging = false
-							s.cols[i].dragMoved = false
-						}
+						s.retireActiveHolds()
 						s.draft = presetTarget
 						s.pendingSpeak = true
 						s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced)

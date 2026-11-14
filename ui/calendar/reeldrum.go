@@ -46,6 +46,8 @@ type reelColumnState struct {
 	forceJump        bool
 	dragging         bool
 	dragMoved        bool
+	pointerDown      bool
+	suppressHold     bool
 	dragAccum        float32
 	dragRaw          float32
 	dragOriginTarget float32
@@ -56,6 +58,9 @@ type reelColumnState struct {
 }
 
 func (c *reelColumnState) halt() {
+	if c.dragging || c.pointerDown {
+		c.suppressHold = true
+	}
 	c.flingVel = 0
 	c.useFlingVel = false
 	c.dragging = false
@@ -770,9 +775,16 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 				}
 
 				// 1. Pointer drag, rubber-band, fling inertia, and press cancel.
+				_, dy, held := elem.Dragged()
+				if !held {
+					col.pointerDown = false
+				}
 				if !p.disabled && !p.readOnly {
-					_, dy, held := elem.Dragged()
-					if held {
+					if col.suppressHold {
+						if !held {
+							col.suppressHold = false
+						}
+					} else if held {
 						if !col.dragging {
 							col.dragging = true
 							col.dragMoved = false
@@ -822,32 +834,29 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 					} else if elem.PressCanceled() {
 						col.wheelAcc = 0
 					}
-				} else if col.dragging {
-					s.abortDrag(p.today, p.minDay, p.maxDay, p.constraints, p.layout, p.twentyFour, p.minuteStep)
+				} else {
+					if !held {
+						col.suppressHold = false
+					}
+					if col.dragging {
+						s.abortDrag(p.today, p.minDay, p.maxDay, p.constraints, p.layout, p.twentyFour, p.minuteStep)
+					}
 				}
 
 				// 2. Keyboard navigation, typeahead, wheel/trackpad scrolling, and slot tap.
 				elem.HandleInput(func(ev ui.InputEvent) bool {
 					if ev.Kind == ui.InputPointerUp && ev.Canceled {
+						col.pointerDown = false
+						col.suppressHold = false
 						if col.dragging {
 							s.abortDrag(p.today, p.minDay, p.maxDay, p.constraints, p.layout, p.twentyFour, p.minuteStep)
 						}
 						col.wheelAcc = 0
 						return false
 					}
-					if p.disabled {
-						return false
-					}
-					switch ev.Kind {
-					case ui.InputPointerDown:
-						if ev.Button == 0 {
-							s.focusCol = idxCopy
-							s.handles[idxCopy].Focus(c)
-						}
-						return false
-
-					case ui.InputPointerUp:
-						if ev.Button != 0 || ev.Canceled || p.readOnly || col.dragMoved {
+					if ev.Kind == ui.InputPointerUp && ev.Button == 0 {
+						col.pointerDown = false
+						if p.disabled || p.readOnly || col.dragMoved || col.suppressHold {
 							return false
 						}
 						dy := ev.Y - stageH/2
@@ -880,6 +889,20 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 						if bestK != 0 {
 							s.applySlotTarget(idxCopy, specs, centerSlot+bestK, p, true)
 							return true
+						}
+						return false
+					}
+					if p.disabled {
+						return false
+					}
+					switch ev.Kind {
+					case ui.InputPointerDown:
+						if ev.Button == 0 {
+							col.pointerDown = true
+							col.suppressHold = false
+							col.dragMoved = false
+							s.focusCol = idxCopy
+							s.handles[idxCopy].Focus(c)
 						}
 						return false
 

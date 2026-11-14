@@ -806,6 +806,74 @@ func TestDateReelDynamicWindowAndTodayShift(t *testing.T) {
 	if calState.Draft().Year() != 2027 {
 		t.Fatalf("after Min year shift, stepping Year Down produced %d, want 2027", calState.Draft().Year())
 	}
+
+	// 3. Direct Today shift: both fixed-bounds (only lastTodayNum changes) and
+	// default rolling window ([Today-30d, Today+1y]).
+	liveToday := reelMoment(2026, time.November, 12, 9, 0, loc)
+	fixedVal := reelMoment(2026, time.November, 13, 9, 0, loc)
+	var fixedTodayState calendar.DateReelState
+	ttFixedToday := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("fixed-today")
+			calendar.DateReel(c, &fixedTodayState, &fixedVal, calendar.DateReelOptions{
+				Today:  liveToday,
+				Layout: calendar.DateReelRelative,
+				Clock:  calendar.DateReelClock24,
+				Constraints: calendar.DateConstraints{
+					Min: reelMoment(2026, time.November, 1, 0, 0, loc),
+					Max: reelMoment(2026, time.November, 30, 0, 0, loc),
+				},
+				ReduceMotion: true,
+			})
+		})
+	}, 520, 520)
+	ttFixedToday.SetLocale("en")
+	ttFixedToday.Frame()
+	dayNode, ok := ttFixedToday.AccessByRole(ui.RoleStepper, "Day")
+	if !ok || dayNode.Value != "Fri, Nov 13" {
+		t.Fatalf("initial Day stepper before Today shift = %+v, want Fri, Nov 13", dayNode)
+	}
+	// Advance Today to Nov 13 while Min/Max remain unchanged (isolates lastTodayNum).
+	liveToday = reelMoment(2026, time.November, 13, 9, 0, loc)
+	ttFixedToday.Frame()
+	dayNode, ok = ttFixedToday.AccessByRole(ui.RoleStepper, "Day")
+	if !ok || dayNode.Value != "Today" {
+		t.Fatalf("Day stepper after fixed-bounds Today shift = %+v, want Today", dayNode)
+	}
+
+	rollingToday := reelMoment(2026, time.November, 12, 9, 0, loc)
+	rollingVal := reelMoment(2026, time.November, 13, 9, 0, loc)
+	var rollingState calendar.DateReelState
+	ttRolling := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("rolling-today")
+			calendar.DateReel(c, &rollingState, &rollingVal, calendar.DateReelOptions{
+				Today:        rollingToday,
+				Layout:       calendar.DateReelRelative,
+				Clock:        calendar.DateReelClock24,
+				ReduceMotion: true,
+			})
+		})
+	}, 520, 520)
+	ttRolling.SetLocale("en")
+	ttRolling.Frame()
+	// Shift Today forward by 1 day with default rolling [-30d, +1y] window:
+	// draft Nov 13 remains valid, label becomes "Today", and Down steps to Nov 14.
+	rollingToday = reelMoment(2026, time.November, 13, 9, 0, loc)
+	ttRolling.Frame()
+	dayNode, ok = ttRolling.AccessByRole(ui.RoleStepper, "Day")
+	if !ok || dayNode.Value != "Today" {
+		t.Fatalf("Day stepper after rolling Today shift = %+v, want Today", dayNode)
+	}
+	if err := ttRolling.Click("Day"); err != nil {
+		t.Fatal(err)
+	}
+	ttRolling.Key(0, ui.KeyDown)
+	if got := rollingState.Draft().Format("2006-01-02"); got != "2026-11-14" {
+		t.Fatalf("after rolling Today shift, stepping Day Down got %s, want 2026-11-14", got)
+	}
 }
 
 func TestDateReelMinuteStep20(t *testing.T) {
@@ -847,5 +915,82 @@ func TestDateReelMinuteStep20(t *testing.T) {
 	tt.Key(0, ui.KeyUp) // 40 -> 20 -> 00
 	if state.Draft().Minute() != 0 {
 		t.Fatalf("MinuteStep 20 step Up expected 0, got %d", state.Draft().Minute())
+	}
+}
+
+func TestDateReelMidDragConfirmAndPresetSuppressRelease(t *testing.T) {
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.November, 12, 9, 0, loc)
+	value := reelMoment(2026, time.November, 12, 10, 0, loc)
+	var state calendar.DateReelState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("mid-hold-confirm")
+			calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+				Today:        today,
+				Clock:        calendar.DateReelClock24,
+				MinuteStep:   15,
+				ReduceMotion: true,
+				Presets: []calendar.DateReelPreset{
+					{ID: "tonight", Label: "Tonight", Time: reelMoment(2026, time.November, 12, 20, 0, loc)},
+				},
+			})
+		})
+	}, 520, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	hourNode, ok := tt.AccessByRole(ui.RoleStepper, "Hour")
+	if !ok {
+		t.Fatal("Hour stepper not found")
+	}
+	hx := hourNode.Bounds.X + hourNode.Bounds.W/2
+	hy := hourNode.Bounds.Y + hourNode.Bounds.H/2
+
+	// 1. Press -> Move (10 -> 13) -> Enter Confirm while holding -> further Move -> off-center Release.
+	tt.Press(hx, hy)
+	tt.Move(hx, hy-126)
+	if state.Draft().Hour() != 13 {
+		t.Fatalf("expected mid-drag hour 13 before Enter, got %d", state.Draft().Hour())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if value.Hour() != 13 || state.Draft().Hour() != 13 {
+		t.Fatalf("Enter mid-drag did not commit 13:00: value=%v draft=%v", value, state.Draft())
+	}
+	// Pointer is still held; moving and releasing on an off-center curved slot must NOT mutate draft!
+	tt.Move(hx, hy-168)
+	tt.Release(hx, hy-76)
+	tt.Frame()
+	if value.Hour() != 13 || state.Draft().Hour() != 13 {
+		t.Fatalf("off-center release after mid-drag Enter mutated state: value=%v draft=%v", value, state.Draft())
+	}
+
+	// Ensure subsequent normal curved-slot tap still works once the retired press is released.
+	tt.Press(hx, hy+38)
+	tt.Release(hx, hy+38)
+	tt.Frame()
+	if state.Draft().Hour() != 14 {
+		t.Fatalf("subsequent curved-slot tap failed after retired press: got hour %d, want 14", state.Draft().Hour())
+	}
+
+	// 2. Press -> Move -> keyboard activate Preset while pointer is still held -> off-center Release.
+	tt.Press(hx, hy)
+	tt.Move(hx, hy-84)
+	if state.Draft().Hour() != 16 {
+		t.Fatalf("expected mid-drag hour 16 before preset, got %d", state.Draft().Hour())
+	}
+	// Tab from Hour -> Minute -> Tonight preset chip, then activate with Enter while pointer remains held.
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if state.Draft().Hour() != 20 || state.Draft().Minute() != 0 {
+		t.Fatalf("keyboard preset activation while holding did not set 20:00: got %v", state.Draft())
+	}
+	tt.Release(hx, hy-76)
+	tt.Frame()
+	if state.Draft().Hour() != 20 || state.Draft().Minute() != 0 {
+		t.Fatalf("off-center release after mid-drag preset overwrote 20:00: got %v", state.Draft())
 	}
 }
