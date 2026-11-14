@@ -1,78 +1,129 @@
 {
-  "notificationClose": "Close notification",
-  "executionCompleted": "Completed",
-  "executionWorking": "Working",
-  "@copyFailed": {
-    "description": "Clipboard write receipt shown by CopyButton."
+  "@@locale": "en",
+  "@badgeUnread": {
+    "description": "Accessible fallback description for a dot badge when no explicit label is supplied."
   },
-  "diffPrevious": "Previous change",
-  "inlineEditPlaceholder": "How should this text change?",
-  "inlineStatsUncountable": "Uncountable",
+  "@breadcrumbLabel": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "@breadcrumbMore": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  },
+  "@colorPickerSwatchSelect": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
   "@copyCopied": {
     "description": "Clipboard write receipt shown by CopyButton."
   },
-  "executionFailed": "Failed",
-  "breadcrumbLabel": "Breadcrumb",
-  "usageUsed": "used",
-  "@selectPlaceholder": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  "@copyFailed": {
+    "description": "Clipboard write receipt shown by CopyButton."
   },
-  "inlineTimeDays": "{n}d",
-  "usageBuffer": "Reserved buffer",
-  "fileTreeEmpty": "No files to show",
-  "diffRevert": "Revert",
-  "codeBlockCloseFind": "Close find",
-  "sessionInterrupting": "Interruption pending confirmation",
-  "usageLoadedFiles": "Loaded files",
-  "sessionRunning": "Running",
-  "paletteSelect": "select",
+  "@linkExternal": {
+    "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
+  },
+  "@presenceAccessible": {
+    "description": "Accessible label combining an entity or node name with its presence state.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "@presenceBusy": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
   "@presenceDegraded": {
     "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "codeEditorReadOnly": "Read-only",
-  "inlineTimeMinutes": "{n}m",
-  "codeEditorCopy": "Copy edited text",
-  "diffTitle": "Diff viewer",
-  "inlineStatsLabel": "Change statistics",
-  "sessionProgramUnread": "{program} · Unread replies",
-  "annotationSelection": "Comment on selection",
-  "undoFailure": "Failed, retry",
-  "fileTreeConfirm": "Confirm",
-  "inlineTimeDate": "{month}/{day}",
-  "fileTreeCollapseAll": "Collapse all folders",
-  "annotationReview": "Annotations",
-  "codeEditorReplacement": "Replacement text",
-  "fileTreeIgnored": "Ignored",
-  "recorderConfirm": "Finish recording",
-  "fileTreeLabel": "Files",
-  "codeBlockNext": "Next match",
-  "codeEditorReplaceOne": "Replace current",
-  "usageFree": "Free",
-  "selectEmpty": "No matching options",
-  "annotationChanged": "The document changed. Notes still belong to their original version.",
-  "executionDisconnected": "Connection interrupted",
-  "tabsAdd": "Add tab",
-  "selectLoading": "Loading options…",
-  "usageEstimateScope": "Segments use window capacity; blank space is not actual remaining capacity.",
-  "inlineTimeUnknown": "Event time unknown",
-  "fileTreeDelete": "Delete…",
-  "barInspectVerticalHelp": "Hover to inspect; Tab then Up/Down, Home/End; Esc clears",
-  "indicatorAccessible": "{label}, {state}",
-  "timerFinished": "Finished",
-  "saveUnknown": "Result unknown · reconcile before continuing",
-  "@tabsAdd": {
-    "description": "Native content tab actions."
+  "@presenceError": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "terrainEmpty": "No hourly data",
-  "fileTreeRefresh": "Refresh files",
+  "@presenceOffline": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "@presenceOnline": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  },
+  "@saveConfirmed": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@saveFailed": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@saveSaving": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@saveUnchanged": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@saveUnknown": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@saveUnsaved": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@selectClear": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectEmpty": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectLoading": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectOpen": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectPlaceholder": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectRemove": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@sliderNumberInvalid": {
+    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
+  },
+  "@sliderNumberStepInvalid": {
+    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
+  },
+  "@stepperEmpty": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  },
+  "@stepperLabel": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  },
+  "@stepperNumber": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "@switchCheck": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
-  "saveFailed": "Save failed · changes retained",
-  "calendarApply": "Apply",
-  "terrainMore": "More",
-  "inlineTimeFutureDetail": "Future event",
-  "selectPlaceholder": "Select…",
+  "@switchNotLoaded": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@switchRetry": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@tabsAdd": {
+    "description": "Native content tab actions."
+  },
   "@tabsClose": {
     "description": "Native tab list, close and add actions. Close label names the original tab.",
     "placeholders": {
@@ -81,60 +132,17 @@
       }
     }
   },
-  "@presenceBusy": {
-    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  "@tabsLabel": {
+    "description": "Native content tab actions."
   },
-  "codeEditorCopied": "Edited text copied",
-  "codeEditorContent": "Code editor",
-  "gaugeUnavailable": "Reading unavailable",
-  "calendarClear": "Clear date",
-  "codeEditorUnmodified": "Unmodified",
-  "fileTreeInvalidName": "Enter a name without path separators.",
-  "windowFailed": "Compaction failed",
-  "fileTreeContainsChanges": "Contains changed files",
-  "presenceOffline": "Offline",
-  "inlineEditUnchanged": "The result matches the original",
-  "sessionUnread": "Idle with unread replies",
-  "fileTreeMissing": "This object is unavailable. Cancel this draft to choose another object.",
-  "terrainStage": "Activity terrain stage",
-  "codeBlockWholeWord": "Whole word",
-  "lineLegendHelp": "Hover to highlight; press to show or hide this series",
-  "@saveSaving": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  "@tagClose": {
+    "description": "Accessible label for a tag's trailing remove button; host owns actual removal.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
   },
-  "annotationCollapseQuote": "Collapse quote",
-  "codeEditorSave": "Save edited text",
-  "inlineTimeLabel": "Event time",
-  "indicatorUnknown": "Status unknown",
-  "pieZero": "The visible total is 0; composition shares are undefined.",
-  "@@locale": "en",
-  "inlineTimeFutureDate": "{date} (future)",
-  "timerPause": "Pause timer",
-  "undoBusy": "Working",
-  "inlineTimeYearDate": "{year}/{month}/{day}",
-  "selectClear": "Clear selection",
-  "@linkExternal": {
-    "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
-  },
-  "usageOver": "{amount} over limit · marker shows the limit",
-  "codeBlockNumbers": "Line numbers",
-  "windowCompacting": "Compacting",
-  "heatmapMore": "More",
-  "undoSuccess": "Done",
-  "breadcrumbMore": "More ancestors",
-  "checklistAction": "{action}: {task}",
-  "checklistEmpty": "No checklist items supplied",
-  "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel.",
-  "areaNormalizedHelp": "Shares use visible series; missing components break the stack; zero totals have no share.",
-  "codeBlockContent": "Code content",
-  "codeEditorUnfoldAll": "Unfold all",
-  "areaTotal": "Total",
-  "diffNext": "Next change",
-  "annotationEdit": "Edit this comment",
-  "calendarToday": "Today",
-  "paletteTitle": "Command palette",
-  "sessionWaiting": "A question or approval needs attention; execution may continue",
-  "heatmapLess": "Less",
   "@usageCategoryCaption": {
     "placeholders": {
       "label": {
@@ -145,11 +153,6 @@
       }
     }
   },
-  "codeEditorReplaceAll": "Replace all",
-  "stepperEmpty": "No steps supplied",
-  "inlineTimeNow": "now",
-  "terrainCoverage": "{count}/168 known hours · hatching means missing",
-  "checklistLabel": "Task checklist",
   "@usageOver": {
     "placeholders": {
       "amount": {
@@ -157,74 +160,6 @@
       }
     }
   },
-  "codeBlockRegex": "Regular expression",
-  "selectOpen": "Toggle options",
-  "@stepperEmpty": {
-    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
-  },
-  "fileTreePartial": "Partial",
-  "diffReadOnly": "Read-only comparison",
-  "usageTotalCaption": "of {limit} · {percent} used",
-  "codeBlockEmpty": "No code",
-  "codeBlockMatchCase": "Match case",
-  "@selectOpen": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
-  },
-  "sessionWithUnread": "{status} · Unread replies",
-  "@stepperNumber": {
-    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback.",
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  },
-  "listMore": "{count} more",
-  "codeBlockExpand": "Expand code",
-  "fileTreeNewFile": "New file",
-  "codeEditorRedo": "Redo edit",
-  "fileTreeModified": "Unsaved changes",
-  "fileTreePending": "Waiting for the operation…",
-  "presenceError": "Connection error",
-  "terrainTotal": "Total this week",
-  "inlineEditStop": "Stop",
-  "windowAvailable": "{amount} available",
-  "markdownWrapCode": "Wrap code lines",
-  "inlineTimeUnknownNow": "Observation time unknown",
-  "@saveUnchanged": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "timerRunning": "Running",
-  "dialogClose": "Close dialog",
-  "inlineEditFailure": "The rewrite failed. Try again.",
-  "codeBlockCopy": "Copy original source",
-  "annotationEmpty": "Select document text to add a note, or leave overall feedback.",
-  "codeBlockCopied": "Original source copied",
-  "diffEditable": "Editable new version",
-  "windowThreshold": "Compacts at {percent}%",
-  "annotationShortcut": "Ctrl/⌘ + Enter",
-  "annotationDone": "Done",
-  "pieUnknown": "A visible category is missing; composition is unknown. Hide missing categories to inspect the known composition.",
-  "areaShareUnknown": "Share unknown",
-  "fileTreeCancel": "Cancel",
-  "codePosition": "{label}, digit {position}",
-  "sessionIdle": "Idle, round finished or interrupted",
-  "paletteNavigate": "navigate",
-  "areaInvalidData": "Cannot stack these values; percentage composition requires nonnegative values.",
-  "calendarEnd": "Choose end date",
-  "terrainLess": "Less",
-  "timerUnknown": "Unavailable",
-  "codeEditorLineCount": "{count} lines",
-  "terrainKeys": "Arrows browse hours; Shift + arrows orbit; plus/minus zoom; Enter focuses; Escape returns to the week, then clears.",
-  "indicatorDone": "Completed",
-  "@saveFailed": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "timerLabel": "Timer",
-  "inlineEditSubmit": "Rewrite",
-  "inlineTimeWeeks": "{n}w",
-  "codeEditorReplace": "Find and replace",
-  "sliderNumberStepInvalid": "Enter a valid value from {min} to {max}, in steps of {step}.",
   "@usageRemaining": {
     "placeholders": {
       "amount": {
@@ -232,288 +167,381 @@
       }
     }
   },
-  "spoilerHide": "Hide {label}",
-  "@saveConfirmed": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "lineInspectHelp": "Hover to inspect; Tab then arrows, Home/End; Esc clears",
-  "fileTreeReadOnly": "Read only",
-  "spoilerShow": "Show {label}",
-  "timerEnding": "Ending soon",
-  "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo.",
-  "inlineTimeFuture": "in {time}",
-  "listLess": "Show less",
-  "@presenceOffline": {
-    "description": "Endpoint, CLI, server or collaborator connectivity status."
-  },
-  "tabsLabel": "Content tabs",
-  "usageBreakdown": "Breakdown",
-  "codeBlockPlain": "Plain text",
-  "switchNotLoaded": "Current setting has not been loaded",
-  "terrainNoPeak": "No nonzero peaks",
-  "annotationAdd": "Add annotation",
-  "terrainTop": "Top view",
-  "annotationExpandQuote": "Show full quote",
-  "paletteEmpty": "No matching commands",
-  "inlineStatsComplete": "Complete counts",
-  "selectRemove": "Remove {label}",
-  "executionWaiting": "Waiting for reply",
-  "inlineStatsPending": "Counting",
-  "sessionError": "Known execution error",
-  "fileTreeLoading": "Loading",
-  "windowDone": "Compacted",
-  "barInvalidData": "Cannot plot this composition; percentage mode requires nonnegative values and no raw-value targets.",
-  "stepperLabel": "Step progress",
-  "inlineEditFormal": "More formal",
-  "recorderStart": "Start recording",
-  "calendarNext": "Next page",
-  "tabsClose": "Close {label}",
-  "windowCancelled": "Compaction cancelled",
-  "stepperNumber": "Step {number}",
-  "switchRetry": "Retry save",
-  "windowOver": "Usage exceeds the context window; the grid shows window capacity.",
-  "lineInvalidRange": "The Y range must be finite and increasing.",
-  "codeEditorPosition": "Ln {line} · Col {column}",
-  "usageNear": "Approaching the limit",
-  "inlineStatsPartial": "Partial counts (at least)",
-  "fileTreeNewDirectory": "New folder",
-  "codeEditorFoldAll": "Fold all",
-  "codeBlockCollapse": "Collapse code",
-  "codeBlockInSelection": "Find in selection",
-  "annotationCancel": "Cancel",
-  "recorderBusy": "Processing",
-  "terrainLoading": "Loading hourly activity…",
-  "codeBlockQuery": "Find text",
-  "@saveUnsaved": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "saveSaving": "Saving · awaiting receipt",
-  "usageMismatch": "Breakdown differs from total; the bar shows total usage only.",
-  "annotationCard": "Annotation card {number}",
-  "fileTreeRename": "Rename",
-  "lineEmpty": "No observations yet",
-  "inlineEditGenerating": "Rewriting…",
-  "inlineEditDiscard": "Discard",
-  "inlineEditFormalPrompt": "Rewrite this text in a more formal, clear tone.",
-  "windowMismatch": "Categories do not match the total; the grid shows total usage.",
-  "usageCategoryCaption": "{label} · {percent} of allowance",
-  "heatmapEmpty": "No activity data",
-  "spoilerLabel": "Hidden text",
-  "switchCheck": "Check save result",
-  "sliderNumberInvalid": "Enter a valid value from {min} to {max}.",
-  "@stepperLabel": {
-    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
-  },
-  "codeEditorUndo": "Undo edit",
-  "usageContextUnknown": "Total usage unavailable; supplied categories remain visible.",
-  "inlineEditShorterPrompt": "Make this text shorter while preserving its meaning.",
-  "palettePlaceholder": "Type a command or search…",
-  "@breadcrumbMore": {
-    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
-  },
-  "diffKeep": "Keep",
-  "diffKeepHint": "Adopt New lines in Old; changes the in-memory baseline",
-  "inlineStatsExact": "{added} additions, {deleted} deletions",
-  "@sliderNumberStepInvalid": {
-    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
-  },
-  "codeBlockWrap": "Soft wrap",
-  "heatmapSelected": "Selected date",
-  "badgeUnread": "Unread notification",
-  "presenceBusy": "Busy",
-  "codeBlockPrevious": "Previous match",
-  "inlineTimeSoon": "in <1m",
-  "usageRemaining": "{amount} remaining",
-  "diffCopied": "New text copied",
-  "indicatorRunning": "In progress",
-  "windowReleased": "Freed {amount}",
-  "executionPaused": "Paused",
-  "heatmapLoading": "Updating…",
-  "saveUnchanged": "Unchanged",
-  "codeBlockFind": "Find in code",
-  "timerIdle": "Ready",
-  "indicatorFailed": "Failed",
-  "terrainBusiest": "Busiest day",
-  "terrainView": "View",
-  "@tagClose": {
-    "description": "Accessible label for a tag's trailing remove button; host owns actual removal.",
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "saveUnsaved": "Unsaved changes",
-  "inlineEditConflict": "The document changed. Select the text again.",
-  "inlineEditEdit": "Edit instruction",
   "@usageTotalCaption": {
     "placeholders": {
-      "percent": {
-        "type": "String"
-      },
       "limit": {
         "type": "String"
-      }
-    }
-  },
-  "paletteSearch": "search mode",
-  "usageNotComparable": "Categories cannot be combined into a ratio; values remain available.",
-  "copyCopied": "Copied",
-  "annotationLocateSource": "Locate source for annotation {number}",
-  "pieTotal": "Visible total",
-  "timerReset": "Reset timer",
-  "terrainPerspective": "Perspective",
-  "@presenceAccessible": {
-    "description": "Accessible label combining an entity or node name with its presence state.",
-    "placeholders": {
-      "status": {
-        "type": "String"
       },
-      "name": {
+      "percent": {
         "type": "String"
       }
     }
   },
-  "@sliderNumberInvalid": {
-    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
-  },
-  "inlineEditAsk": "Ask AI",
-  "timerResume": "Resume timer",
-  "fileTreeActions": "File actions",
-  "diffRevertHint": "Put old lines back in New; changes the in-memory draft",
-  "usageUnknown": "Usage unavailable",
-  "inlineStatsBinaryShort": "BIN",
-  "sessionAgents": "Main session idle; known subtasks are running",
-  "copyFailed": "Copy failed",
-  "executionReady": "Ready",
-  "annotationOverallPlaceholder": "Add feedback about the whole document…",
-  "inlineEditGrammarPrompt": "Correct spelling and grammar while preserving the meaning.",
-  "undoAction": "Undo {action}",
-  "presenceOnline": "Online",
-  "inlineEditClose": "Close rewrite",
-  "presenceAccessible": "{name}, {status}",
-  "@selectClear": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
-  },
-  "fileTreeRetry": "Retry",
-  "sessionUnknown": "Connection or execution awaiting confirmation",
-  "inlineEditAccept": "Accept",
-  "@selectEmpty": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
-  },
-  "usageUnknownValue": "—",
-  "windowCompact": "Compact context",
-  "sessionReleased": "Confirmed released or not started",
-  "annotationPlaceholder": "Suggest a change, ask a question, or say what to keep…",
-  "@switchNotLoaded": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "saveConfirmed": "Confirmed",
-  "annotationSubmit": "Submit feedback",
-  "usageContextOver": "Over the context window; the bar represents total usage.",
-  "annotationQuote": "Original quote",
-  "terrainPeaks": "Peak hours",
-  "usageContext": "Context",
-  "fileTreeLink": "Symbolic link",
-  "heatmapLevel": "Highlight level {level}",
-  "fileTreeUnloaded": "Not loaded",
-  "terrainHint": "Drag to orbit · pinch or wheel to zoom · select a bar to focus",
-  "inlineTimeCopy": "Copy full date",
-  "@tabsLabel": {
-    "description": "Native content tab actions."
-  },
-  "codeEditorGoToLine": "Go to line",
-  "inlineEditShorter": "Make shorter",
-  "timerStart": "Start timer",
-  "@selectLoading": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
-  },
-  "presenceDegraded": "Degraded",
-  "fileTreeSearch": "Search loaded names or paths",
-  "markdownCopySource": "Copy original Markdown",
-  "windowCompleted": "Context compacted",
-  "inlineStatsUnknown": "Unknown",
-  "diffExpand": "Expand all context",
-  "paletteLoading": "Loading commands…",
-  "diffEqual": "No text differences",
-  "recorderCancel": "Cancel recording",
-  "barTarget": "Target",
-  "fileTreeReveal": "Reveal active file",
-  "@presenceError": {
-    "description": "Endpoint, CLI, server or collaborator connectivity status."
-  },
-  "markdownCopiedSource": "Original Markdown copied",
-  "fileTreeName": "Name",
-  "terrainKnownTotal": "Known-hour total",
-  "annotationRemove": "Remove annotation",
-  "@breadcrumbLabel": {
-    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
-  },
-  "inlineTimeHours": "{n}h",
-  "inlineEditRetry": "Try again",
-  "usageContextMismatch": "Breakdown differs from total; the bar shows observed usage.",
-  "lineAllMissing": "All observations in this range are missing.",
-  "annotationOpenNote": "Open annotation {number}",
-  "calendarPrevious": "Previous page",
-  "annotationNumber": "Annotation {number}",
-  "usageContextBudgetUnknown": "Reserve/remainder is incomplete; blank space is not actual free capacity.",
-  "executionThinking": "Thinking",
-  "windowRunning": "Summarizing older messages",
-  "codeEditorModified": "Modified",
-  "tagClose": "Remove {label}",
-  "passwordShow": "Show password",
-  "fileTreeCopyPath": "Copy path",
-  "@badgeUnread": {
-    "description": "Accessible fallback description for a dot badge when no explicit label is supplied."
-  },
-  "diffCopyNew": "Copy new text",
-  "linkExternal": "External link",
-  "skeletonLoading": "Loading content",
-  "terrainZoomIn": "Zoom in",
-  "diffUnified": "Unified view",
-  "windowCellUnknown": "Distribution unknown",
-  "@presenceOnline": {
-    "description": "Endpoint, CLI, server or collaborator connectivity status."
-  },
-  "lineLoading": "Loading data…",
-  "inlineEditInstruction": "Rewrite instruction",
-  "@saveUnknown": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "executionStopped": "Stopped",
-  "lineAllHidden": "All series are hidden. Use the legend to restore them.",
-  "checklistSummary": "This list: {done} of {total} completed",
-  "terrainZoomOut": "Zoom out",
-  "@selectRemove": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text.",
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "timerPaused": "Paused",
-  "calendarCancel": "Cancel",
-  "@switchRetry": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "timerOverdue": "Overdue",
+  "annotationAdd": "Add annotation",
+  "annotationCancel": "Cancel",
+  "annotationCard": "Annotation card {number}",
+  "annotationChanged": "The document changed. Notes still belong to their original version.",
+  "annotationCollapseQuote": "Collapse quote",
   "annotationComment": "Annotation comment",
-  "modeSwitch": "{current}, switch to {next}",
-  "inlineEditHint": "Select text to edit it with AI",
-  "calendarPlaceholder": "Select date",
-  "inlineStatsBinary": "Binary",
-  "inlineEditGrammar": "Fix grammar",
-  "holdConfirmed": "Confirmed",
+  "annotationDone": "Done",
+  "annotationEdit": "Edit this comment",
+  "annotationEmpty": "Select document text to add a note, or leave overall feedback.",
+  "annotationExpandQuote": "Show full quote",
+  "annotationLocateSource": "Locate source for annotation {number}",
+  "annotationNumber": "Annotation {number}",
+  "annotationOpenNote": "Open annotation {number}",
   "annotationOverall": "Overall feedback",
-  "passwordHide": "Hide password",
-  "modeHint": "{current} → {next}",
-  "inlineStatsCopy": "Copy exact counts",
-  "recorderLabel": "Voice recorder",
-  "inlineStatsUncountableShort": "N/A",
-  "usageEstimates": "Readable composition · estimated",
-  "lineMissing": "Missing",
-  "terrainReset": "Reset view",
+  "annotationOverallPlaceholder": "Add feedback about the whole document…",
+  "annotationPlaceholder": "Suggest a change, ask a question, or say what to keep…",
+  "annotationQuote": "Original quote",
+  "annotationRemove": "Remove annotation",
+  "annotationReview": "Annotations",
+  "annotationSelection": "Comment on selection",
+  "annotationShortcut": "Ctrl/⌘ + Enter",
+  "annotationSubmit": "Submit feedback",
+  "areaInvalidData": "Cannot stack these values; percentage composition requires nonnegative values.",
+  "areaNormalizedHelp": "Shares use visible series; missing components break the stack; zero totals have no share.",
+  "areaShareUnknown": "Share unknown",
+  "areaTotal": "Total",
+  "badgeUnread": "Unread notification",
+  "barInspectVerticalHelp": "Hover to inspect; Tab then Up/Down, Home/End; Esc clears",
+  "barInvalidData": "Cannot plot this composition; percentage mode requires nonnegative values and no raw-value targets.",
+  "barTarget": "Target",
+  "breadcrumbLabel": "Breadcrumb",
+  "breadcrumbMore": "More ancestors",
+  "calendarApply": "Apply",
+  "calendarCancel": "Cancel",
+  "calendarClear": "Clear date",
+  "calendarEnd": "Choose end date",
+  "calendarNext": "Next page",
+  "calendarPlaceholder": "Select date",
+  "calendarPrevious": "Previous page",
+  "calendarToday": "Today",
+  "checklistAction": "{action}: {task}",
+  "checklistEmpty": "No checklist items supplied",
+  "checklistLabel": "Task checklist",
+  "checklistSummary": "This list: {done} of {total} completed",
+  "codeBlockCloseFind": "Close find",
+  "codeBlockCollapse": "Collapse code",
+  "codeBlockContent": "Code content",
+  "codeBlockCopied": "Original source copied",
+  "codeBlockCopy": "Copy original source",
+  "codeBlockEmpty": "No code",
+  "codeBlockExpand": "Expand code",
+  "codeBlockFind": "Find in code",
+  "codeBlockInSelection": "Find in selection",
+  "codeBlockMatchCase": "Match case",
+  "codeBlockNext": "Next match",
+  "codeBlockNumbers": "Line numbers",
+  "codeBlockPlain": "Plain text",
+  "codeBlockPrevious": "Previous match",
+  "codeBlockQuery": "Find text",
+  "codeBlockRegex": "Regular expression",
+  "codeBlockWholeWord": "Whole word",
+  "codeBlockWrap": "Soft wrap",
+  "codeEditorContent": "Code editor",
+  "codeEditorCopied": "Edited text copied",
+  "codeEditorCopy": "Copy edited text",
+  "codeEditorFoldAll": "Fold all",
+  "codeEditorGoToLine": "Go to line",
+  "codeEditorLineCount": "{count} lines",
+  "codeEditorModified": "Modified",
+  "codeEditorPosition": "Ln {line} · Col {column}",
+  "codeEditorReadOnly": "Read-only",
+  "codeEditorRedo": "Redo edit",
+  "codeEditorReplace": "Find and replace",
+  "codeEditorReplaceAll": "Replace all",
+  "codeEditorReplaceOne": "Replace current",
+  "codeEditorReplacement": "Replacement text",
+  "codeEditorSave": "Save edited text",
+  "codeEditorUndo": "Undo edit",
+  "codeEditorUnfoldAll": "Unfold all",
+  "codeEditorUnmodified": "Unmodified",
+  "codePosition": "{label}, digit {position}",
+  "colorPickerClose": "Collapse color picker",
+  "colorPickerContrastLabel": "Contrast",
+  "colorPickerContrastUnknown": "Unknown background",
+  "colorPickerFormatLabel": "Color format",
+  "colorPickerGamutClamped": "Mapped into sRGB gamut.",
+  "colorPickerGradeAA": "AA",
+  "colorPickerGradeAAA": "AAA",
+  "colorPickerGradeAALarge": "AA large",
+  "colorPickerGradeFail": "Fail",
+  "colorPickerHueLabel": "Hue",
+  "colorPickerInputLabel": "Color value",
+  "colorPickerInvalid": "Invalid color value. Enter Hex, RGB, HSL, or OKLCH.",
+  "colorPickerLabel": "Color",
+  "colorPickerOpacityLabel": "Opacity",
+  "colorPickerSVLabel": "Saturation and brightness",
+  "colorPickerSwatchAdd": "Save current color",
+  "colorPickerSwatchMoveLeft": "Move earlier",
+  "colorPickerSwatchMoveRight": "Move later",
+  "colorPickerSwatchRemove": "Remove swatch",
+  "colorPickerSwatchSelect": "Select swatch {color}",
+  "colorPickerSwatchesLabel": "Saved colors",
+  "copyCopied": "Copied",
+  "copyFailed": "Copy failed",
+  "dialogClose": "Close dialog",
+  "diffCopied": "New text copied",
+  "diffCopyNew": "Copy new text",
+  "diffEditable": "Editable new version",
+  "diffEqual": "No text differences",
+  "diffExpand": "Expand all context",
+  "diffKeep": "Keep",
+  "diffKeepHint": "Adopt New lines in Old; changes the in-memory baseline",
+  "diffNext": "Next change",
+  "diffPrevious": "Previous change",
+  "diffReadOnly": "Read-only comparison",
+  "diffRevert": "Revert",
+  "diffRevertHint": "Put old lines back in New; changes the in-memory draft",
+  "diffTitle": "Diff viewer",
+  "diffUnified": "Unified view",
+  "executionCompleted": "Completed",
+  "executionDisconnected": "Connection interrupted",
+  "executionFailed": "Failed",
+  "executionPaused": "Paused",
+  "executionReady": "Ready",
+  "executionStopped": "Stopped",
+  "executionThinking": "Thinking",
+  "executionWaiting": "Waiting for reply",
+  "executionWorking": "Working",
+  "fileTreeActions": "File actions",
+  "fileTreeCancel": "Cancel",
+  "fileTreeCollapseAll": "Collapse all folders",
+  "fileTreeConfirm": "Confirm",
+  "fileTreeContainsChanges": "Contains changed files",
+  "fileTreeCopyPath": "Copy path",
+  "fileTreeDelete": "Delete…",
+  "fileTreeEmpty": "No files to show",
+  "fileTreeIgnored": "Ignored",
+  "fileTreeInvalidName": "Enter a name without path separators.",
+  "fileTreeLabel": "Files",
+  "fileTreeLink": "Symbolic link",
+  "fileTreeLoading": "Loading",
+  "fileTreeMissing": "This object is unavailable. Cancel this draft to choose another object.",
+  "fileTreeModified": "Unsaved changes",
+  "fileTreeName": "Name",
+  "fileTreeNewDirectory": "New folder",
+  "fileTreeNewFile": "New file",
+  "fileTreePartial": "Partial",
+  "fileTreePending": "Waiting for the operation…",
+  "fileTreeReadOnly": "Read only",
+  "fileTreeRefresh": "Refresh files",
+  "fileTreeRename": "Rename",
+  "fileTreeRetry": "Retry",
+  "fileTreeReveal": "Reveal active file",
+  "fileTreeSearch": "Search loaded names or paths",
+  "fileTreeUnloaded": "Not loaded",
+  "gaugeUnavailable": "Reading unavailable",
+  "heatmapEmpty": "No activity data",
+  "heatmapLess": "Less",
+  "heatmapLevel": "Highlight level {level}",
+  "heatmapLoading": "Updating…",
+  "heatmapMore": "More",
+  "heatmapSelected": "Selected date",
+  "holdConfirmed": "Confirmed",
+  "holdHint": "Hold for {seconds} seconds to confirm. Hold Space or Enter; release or press Escape to cancel.",
+  "indicatorAccessible": "{label}, {state}",
+  "indicatorDone": "Completed",
+  "indicatorFailed": "Failed",
   "indicatorPending": "Pending",
-  "windowCell": "About {amount} per cell"
+  "indicatorRunning": "In progress",
+  "indicatorUnknown": "Status unknown",
+  "inlineEditAccept": "Accept",
+  "inlineEditAsk": "Ask AI",
+  "inlineEditClose": "Close rewrite",
+  "inlineEditConflict": "The document changed. Select the text again.",
+  "inlineEditDiscard": "Discard",
+  "inlineEditEdit": "Edit instruction",
+  "inlineEditFailure": "The rewrite failed. Try again.",
+  "inlineEditFormal": "More formal",
+  "inlineEditFormalPrompt": "Rewrite this text in a more formal, clear tone.",
+  "inlineEditGenerating": "Rewriting…",
+  "inlineEditGrammar": "Fix grammar",
+  "inlineEditGrammarPrompt": "Correct spelling and grammar while preserving the meaning.",
+  "inlineEditHint": "Select text to edit it with AI",
+  "inlineEditInstruction": "Rewrite instruction",
+  "inlineEditPlaceholder": "How should this text change?",
+  "inlineEditRetry": "Try again",
+  "inlineEditShorter": "Make shorter",
+  "inlineEditShorterPrompt": "Make this text shorter while preserving its meaning.",
+  "inlineEditStop": "Stop",
+  "inlineEditSubmit": "Rewrite",
+  "inlineEditUnchanged": "The result matches the original",
+  "inlineStatsBinary": "Binary",
+  "inlineStatsBinaryShort": "BIN",
+  "inlineStatsComplete": "Complete counts",
+  "inlineStatsCopy": "Copy exact counts",
+  "inlineStatsExact": "{added} additions, {deleted} deletions",
+  "inlineStatsLabel": "Change statistics",
+  "inlineStatsPartial": "Partial counts (at least)",
+  "inlineStatsPending": "Counting",
+  "inlineStatsUncountable": "Uncountable",
+  "inlineStatsUncountableShort": "N/A",
+  "inlineStatsUnknown": "Unknown",
+  "inlineTimeCopy": "Copy full date",
+  "inlineTimeDate": "{month}/{day}",
+  "inlineTimeDays": "{n}d",
+  "inlineTimeFuture": "in {time}",
+  "inlineTimeFutureDate": "{date} (future)",
+  "inlineTimeFutureDetail": "Future event",
+  "inlineTimeHours": "{n}h",
+  "inlineTimeLabel": "Event time",
+  "inlineTimeMinutes": "{n}m",
+  "inlineTimeNow": "now",
+  "inlineTimeSoon": "in <1m",
+  "inlineTimeUnknown": "Event time unknown",
+  "inlineTimeUnknownNow": "Observation time unknown",
+  "inlineTimeWeeks": "{n}w",
+  "inlineTimeYearDate": "{year}/{month}/{day}",
+  "lineAllHidden": "All series are hidden. Use the legend to restore them.",
+  "lineAllMissing": "All observations in this range are missing.",
+  "lineEmpty": "No observations yet",
+  "lineInspectHelp": "Hover to inspect; Tab then arrows, Home/End; Esc clears",
+  "lineInvalidRange": "The Y range must be finite and increasing.",
+  "lineLegendHelp": "Hover to highlight; press to show or hide this series",
+  "lineLoading": "Loading data…",
+  "lineMissing": "Missing",
+  "linkExternal": "External link",
+  "listLess": "Show less",
+  "listMore": "{count} more",
+  "markdownCopiedSource": "Original Markdown copied",
+  "markdownCopySource": "Copy original Markdown",
+  "markdownWrapCode": "Wrap code lines",
+  "modeHint": "{current} → {next}",
+  "modeSwitch": "{current}, switch to {next}",
+  "notificationClose": "Close notification",
+  "paletteEmpty": "No matching commands",
+  "paletteLoading": "Loading commands…",
+  "paletteNavigate": "navigate",
+  "palettePlaceholder": "Type a command or search…",
+  "paletteSearch": "search mode",
+  "paletteSelect": "select",
+  "paletteTitle": "Command palette",
+  "passwordHide": "Hide password",
+  "passwordShow": "Show password",
+  "pieTotal": "Visible total",
+  "pieUnknown": "A visible category is missing; composition is unknown. Hide missing categories to inspect the known composition.",
+  "pieZero": "The visible total is 0; composition shares are undefined.",
+  "presenceAccessible": "{name}, {status}",
+  "presenceBusy": "Busy",
+  "presenceDegraded": "Degraded",
+  "presenceError": "Connection error",
+  "presenceOffline": "Offline",
+  "presenceOnline": "Online",
+  "recorderBusy": "Processing",
+  "recorderCancel": "Cancel recording",
+  "recorderConfirm": "Finish recording",
+  "recorderLabel": "Voice recorder",
+  "recorderStart": "Start recording",
+  "saveConfirmed": "Confirmed",
+  "saveFailed": "Save failed · changes retained",
+  "saveSaving": "Saving · awaiting receipt",
+  "saveUnchanged": "Unchanged",
+  "saveUnknown": "Result unknown · reconcile before continuing",
+  "saveUnsaved": "Unsaved changes",
+  "selectClear": "Clear selection",
+  "selectEmpty": "No matching options",
+  "selectLoading": "Loading options…",
+  "selectOpen": "Toggle options",
+  "selectPlaceholder": "Select…",
+  "selectRemove": "Remove {label}",
+  "sessionAgents": "Main session idle; known subtasks are running",
+  "sessionError": "Known execution error",
+  "sessionIdle": "Idle, round finished or interrupted",
+  "sessionInterrupting": "Interruption pending confirmation",
+  "sessionProgramUnread": "{program} · Unread replies",
+  "sessionReleased": "Confirmed released or not started",
+  "sessionRunning": "Running",
+  "sessionUnknown": "Connection or execution awaiting confirmation",
+  "sessionUnread": "Idle with unread replies",
+  "sessionWaiting": "A question or approval needs attention; execution may continue",
+  "sessionWithUnread": "{status} · Unread replies",
+  "skeletonLoading": "Loading content",
+  "sliderNumberInvalid": "Enter a valid value from {min} to {max}.",
+  "sliderNumberStepInvalid": "Enter a valid value from {min} to {max}, in steps of {step}.",
+  "spoilerHide": "Hide {label}",
+  "spoilerLabel": "Hidden text",
+  "spoilerShow": "Show {label}",
+  "stepperEmpty": "No steps supplied",
+  "stepperLabel": "Step progress",
+  "stepperNumber": "Step {number}",
+  "switchCheck": "Check save result",
+  "switchNotLoaded": "Current setting has not been loaded",
+  "switchRetry": "Retry save",
+  "tabsAdd": "Add tab",
+  "tabsClose": "Close {label}",
+  "tabsLabel": "Content tabs",
+  "tagClose": "Remove {label}",
+  "terrainBusiest": "Busiest day",
+  "terrainCoverage": "{count}/168 known hours · hatching means missing",
+  "terrainEmpty": "No hourly data",
+  "terrainHint": "Drag to orbit · pinch or wheel to zoom · select a bar to focus",
+  "terrainKeys": "Arrows browse hours; Shift + arrows orbit; plus/minus zoom; Enter focuses; Escape returns to the week, then clears.",
+  "terrainKnownTotal": "Known-hour total",
+  "terrainLess": "Less",
+  "terrainLoading": "Loading hourly activity…",
+  "terrainMore": "More",
+  "terrainNoPeak": "No nonzero peaks",
+  "terrainPeaks": "Peak hours",
+  "terrainPerspective": "Perspective",
+  "terrainReset": "Reset view",
+  "terrainStage": "Activity terrain stage",
+  "terrainTop": "Top view",
+  "terrainTotal": "Total this week",
+  "terrainView": "View",
+  "terrainZoomIn": "Zoom in",
+  "terrainZoomOut": "Zoom out",
+  "timerEnding": "Ending soon",
+  "timerFinished": "Finished",
+  "timerIdle": "Ready",
+  "timerLabel": "Timer",
+  "timerOverdue": "Overdue",
+  "timerPause": "Pause timer",
+  "timerPaused": "Paused",
+  "timerReset": "Reset timer",
+  "timerResume": "Resume timer",
+  "timerRunning": "Running",
+  "timerStart": "Start timer",
+  "timerUnknown": "Unavailable",
+  "undoAction": "Undo {action}",
+  "undoBusy": "Working",
+  "undoFailure": "Failed, retry",
+  "undoHint": "Runs after {seconds} seconds. Activate again or press Escape while focused to undo.",
+  "undoSuccess": "Done",
+  "usageBreakdown": "Breakdown",
+  "usageBuffer": "Reserved buffer",
+  "usageCategoryCaption": "{label} · {percent} of allowance",
+  "usageContext": "Context",
+  "usageContextBudgetUnknown": "Reserve/remainder is incomplete; blank space is not actual free capacity.",
+  "usageContextMismatch": "Breakdown differs from total; the bar shows observed usage.",
+  "usageContextOver": "Over the context window; the bar represents total usage.",
+  "usageContextUnknown": "Total usage unavailable; supplied categories remain visible.",
+  "usageEstimateScope": "Segments use window capacity; blank space is not actual remaining capacity.",
+  "usageEstimates": "Readable composition · estimated",
+  "usageFree": "Free",
+  "usageLoadedFiles": "Loaded files",
+  "usageMismatch": "Breakdown differs from total; the bar shows total usage only.",
+  "usageNear": "Approaching the limit",
+  "usageNotComparable": "Categories cannot be combined into a ratio; values remain available.",
+  "usageOver": "{amount} over limit · marker shows the limit",
+  "usageRemaining": "{amount} remaining",
+  "usageTotalCaption": "of {limit} · {percent} used",
+  "usageUnknown": "Usage unavailable",
+  "usageUnknownValue": "—",
+  "usageUsed": "used",
+  "windowAvailable": "{amount} available",
+  "windowCancelled": "Compaction cancelled",
+  "windowCell": "About {amount} per cell",
+  "windowCellUnknown": "Distribution unknown",
+  "windowCompact": "Compact context",
+  "windowCompacting": "Compacting",
+  "windowCompleted": "Context compacted",
+  "windowDone": "Compacted",
+  "windowFailed": "Compaction failed",
+  "windowMismatch": "Categories do not match the total; the grid shows total usage.",
+  "windowOver": "Usage exceeds the context window; the grid shows window capacity.",
+  "windowReleased": "Freed {amount}",
+  "windowRunning": "Summarizing older messages",
+  "windowThreshold": "Compacts at {percent}%"
 }

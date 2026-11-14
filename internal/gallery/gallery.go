@@ -25,6 +25,7 @@ type State struct {
 	UsageMeters        usageFamily
 	ExpandableCards    expandableCardFamily
 	Metadata           metadataFamily
+	ColorPickers colorPickerFamily
 
 	locale         string
 	setLocale      func(string)

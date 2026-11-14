@@ -1173,6 +1173,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ListFilter()
 	case "滑块":
 		return icons.SlidersHorizontal()
+	case "颜色选择器":
+		return icons.SwatchBook()
 	case "选择控件":
 		return icons.CircleDot()
 	case "菜单":

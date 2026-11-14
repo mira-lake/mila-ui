@@ -3,6 +3,7 @@ package gallery
 var browserUsage = map[string]string{
 	"docs/components/command-palette.md": (&commandPaletteDemo{}).source("en"),
 	"docs/components/recorder.md":        (&recorderDemo{}).source(),
+	"docs/components/color-picker.md": (&colorPickerDemo{}).source(),
 	"docs/components/text-annotation.md": `annotation.Reader(c.Key("reader"), &model.Notes, document, annotation.ReaderOptions{})
 annotation.Review(c.Key("feedback"), &model.Notes, document, annotation.ReviewOptions{OnSubmit: submitFeedback})`,
 	"docs/components/inline-edit.md":        `inlineedit.View(c, &model.Edit, inlineedit.Options{Text: document, OnRequest: requestRewrite, OnCancel: cancelRewrite, OnAccept: acceptRewrite})`,

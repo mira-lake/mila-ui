@@ -15,6 +15,8 @@ func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
 
 var navigationEnglishNames = map[string]string{
 	"命令面板":         "Command Palette",
+
+	"颜色选择器":        "Color Picker",
 	"录音":           "Recorder",
 	"信息列表":         "Information List",
 	"事件时间":         "Relative Time",

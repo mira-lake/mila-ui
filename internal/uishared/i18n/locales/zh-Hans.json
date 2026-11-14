@@ -1,48 +1,42 @@
 {
-  "notificationClose": "关闭通知",
-  "executionCompleted": "已完成",
-  "executionWorking": "Working",
-  "@copyFailed": {
-    "description": "Clipboard write receipt shown by CopyButton."
+  "@@locale": "zh-Hans",
+  "@badgeUnread": {
+    "description": "Accessible fallback description for a dot badge when no explicit label is supplied."
   },
-  "diffPrevious": "上一个差异",
-  "inlineEditPlaceholder": "想怎样修改这段文字？",
-  "inlineStatsUncountable": "不可计数",
-  "@copyCopied": {
-    "description": "Clipboard write receipt shown by CopyButton."
+  "@breadcrumbLabel": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   },
-  "executionFailed": "失败",
-  "breadcrumbLabel": "页面路径",
-  "usageUsed": "已使用",
-  "@selectPlaceholder": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  "@breadcrumbMore": {
+    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
   },
-  "inlineTimeDays": "{n}天",
-  "usageBuffer": "预留缓冲",
-  "fileTreeEmpty": "没有可显示的文件",
-  "diffRevert": "还原",
-  "codeBlockCloseFind": "关闭查找",
-  "sessionInterrupting": "中断结果待确认",
-  "usageLoadedFiles": "已加载文件",
-  "@terrainTotal": {
-    "description": "Activity Terrain native chart label or hint."
+  "@checklistAction": {
+    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "task": {
+        "type": "String"
+      }
+    }
   },
-  "sessionRunning": "正在执行",
-  "paletteSelect": "确认",
-  "@presenceDegraded": {
-    "description": "Endpoint, CLI, server or collaborator connectivity status."
+  "@checklistEmpty": {
+    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned."
   },
-  "codeEditorReadOnly": "只读",
-  "inlineTimeMinutes": "{n}分",
-  "codeEditorCopy": "复制编辑内容",
-  "diffTitle": "差异对比",
-  "inlineStatsLabel": "变更统计",
-  "sessionProgramUnread": "{program} · 有未读回复",
-  "annotationSelection": "选区批注",
-  "undoFailure": "失败，重试",
-  "fileTreeConfirm": "确认",
-  "metricsDetails": "详情",
-  "inlineTimeDate": "{month}月{day}日",
+  "@checklistLabel": {
+    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned."
+  },
+  "@checklistSummary": {
+    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@codePosition": {
     "description": "Accessible name of a code slot; position starts at one.",
     "placeholders": {
@@ -55,341 +49,19 @@
       }
     }
   },
-  "fileTreeCollapseAll": "全部折叠",
-  "annotationReview": "批注意见",
-  "codeEditorReplacement": "替换内容",
-  "fileTreeIgnored": "已忽略",
-  "recorderConfirm": "完成录音",
-  "fileTreeLabel": "文件树",
-  "codeBlockNext": "下一个匹配",
-  "codeEditorReplaceOne": "替换当前",
-  "usageFree": "剩余额度",
-  "selectEmpty": "没有匹配项",
-  "annotationChanged": "正文版本已变化；原批注仍保留，请回到原版本查看或明确开始新批注。",
-  "executionDisconnected": "连接中断",
-  "tabsAdd": "新增标签页",
-  "selectLoading": "正在读取选项…",
-  "usageEstimateScope": "分段占窗口容量；留白不代表实际剩余。",
-  "@terrainLess": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "inlineTimeUnknown": "事件时间未知",
-  "fileTreeDelete": "删除…",
-  "barInspectVerticalHelp": "悬停读数；Tab 后用上下键、Home／End，Esc 清除",
-  "indicatorAccessible": "{label}，{state}",
-  "timerFinished": "已结束",
-  "saveUnknown": "结果未知 · 请核对后再操作",
-  "@tabsAdd": {
-    "description": "Native content tab actions."
-  },
-  "@checklistLabel": {
-    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned."
-  },
-  "terrainEmpty": "暂无小时数据",
-  "@modeSwitch": {
-    "description": "Accessible name of current mode and the next mode.",
+  "@colorPickerSwatchSelect": {
     "placeholders": {
-      "next": {
-        "type": "String"
-      },
-      "current": {
+      "color": {
         "type": "String"
       }
     }
   },
-  "fileTreeRefresh": "刷新文件",
-  "@switchCheck": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  "@copyCopied": {
+    "description": "Clipboard write receipt shown by CopyButton."
   },
-  "saveFailed": "保存失败 · 修改仍保留",
-  "calendarApply": "确定",
-  "terrainMore": "较多",
-  "inlineTimeFutureDetail": "未来事件",
-  "selectPlaceholder": "请选择…",
-  "@terrainReset": {
-    "description": "Activity Terrain native chart label or hint."
+  "@copyFailed": {
+    "description": "Clipboard write receipt shown by CopyButton."
   },
-  "@tabsClose": {
-    "description": "Native tab list, close and add actions. Close label names the original tab.",
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
-  "@presenceBusy": {
-    "description": "Endpoint, CLI, server or collaborator connectivity status."
-  },
-  "codeEditorCopied": "已复制编辑内容",
-  "codeEditorContent": "代码编辑",
-  "gaugeUnavailable": "暂无读数",
-  "calendarClear": "清除日期",
-  "codeEditorUnmodified": "未修改",
-  "fileTreeInvalidName": "名称不能为空，且不能包含路径分隔符。",
-  "windowFailed": "压缩未完成",
-  "fileTreeContainsChanges": "包含变化的文件",
-  "presenceOffline": "离线",
-  "inlineEditUnchanged": "这次结果与原文一致",
-  "sessionUnread": "空闲且有未读回复",
-  "fileTreeMissing": "此对象已不可用，可取消草稿后重新选择。",
-  "terrainStage": "活动地形舞台",
-  "codeBlockWholeWord": "全词匹配",
-  "lineLegendHelp": "悬停高亮，点击显示或隐藏此序列",
-  "@saveSaving": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "@terrainStage": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "annotationCollapseQuote": "收起引文",
-  "codeEditorSave": "保存编辑内容",
-  "inlineTimeLabel": "事件时间",
-  "indicatorUnknown": "状态未知",
-  "pieZero": "可见总量为 0，暂无组成比例。",
-  "@@locale": "zh-Hans",
-  "inlineTimeFutureDate": "{date}（未来）",
-  "timerPause": "暂停计时",
-  "undoBusy": "正在执行",
-  "inlineTimeYearDate": "{year}年{month}月{day}日",
-  "selectClear": "清空选择",
-  "@linkExternal": {
-    "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
-  },
-  "usageOver": "超出额度 {amount} · 竖线为额度上限",
-  "codeBlockNumbers": "显示行号",
-  "windowCompacting": "正在压缩",
-  "heatmapMore": "多",
-  "undoSuccess": "已完成",
-  "breadcrumbMore": "更多层级",
-  "checklistAction": "{action}：{task}",
-  "checklistEmpty": "未提供清单条目",
-  "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
-  "areaNormalizedHelp": "占比以当前可见系列为分母；缺测断开，全零不计算占比。",
-  "codeBlockContent": "代码内容",
-  "codeEditorUnfoldAll": "展开全部",
-  "metricsRequests": "本轮请求 · {count}",
-  "areaTotal": "合计",
-  "diffNext": "下一个差异",
-  "annotationEdit": "编辑这条意见",
-  "calendarToday": "今天",
-  "paletteTitle": "命令面板",
-  "sessionWaiting": "有问题或许可待处理，执行可能仍在继续",
-  "heatmapLess": "少",
-  "@usageCategoryCaption": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      },
-      "percent": {
-        "type": "String"
-      }
-    }
-  },
-  "codeEditorReplaceAll": "全部替换",
-  "stepperEmpty": "尚无步骤",
-  "inlineTimeNow": "刚刚",
-  "terrainCoverage": "已知 {count}/168 小时 · 斜线为缺测",
-  "checklistLabel": "任务清单",
-  "@usageOver": {
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      }
-    }
-  },
-  "codeBlockRegex": "正则表达式",
-  "selectOpen": "展开或收起选项",
-  "@stepperEmpty": {
-    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
-  },
-  "fileTreePartial": "未取全",
-  "@indicatorPending": {
-    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
-  },
-  "diffReadOnly": "只读比较",
-  "usageTotalCaption": "额度 {limit} · {percent} 已使用",
-  "codeBlockEmpty": "暂无代码",
-  "codeBlockMatchCase": "区分大小写",
-  "@selectOpen": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
-  },
-  "sessionWithUnread": "{status} · 有未读回复",
-  "@stepperNumber": {
-    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback.",
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  },
-  "listMore": "还有 {count} 项",
-  "codeBlockExpand": "展开代码",
-  "fileTreeNewFile": "新建文件",
-  "codeEditorRedo": "重做编辑",
-  "fileTreeModified": "未保存修改",
-  "fileTreePending": "等待操作结果…",
-  "presenceError": "连接异常",
-  "terrainTotal": "本周总量",
-  "inlineEditStop": "停止",
-  "windowAvailable": "{amount} 可用",
-  "markdownWrapCode": "代码自动换行",
-  "inlineTimeUnknownNow": "观测时间未知",
-  "@saveUnchanged": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "timerRunning": "运行中",
-  "dialogClose": "关闭对话框",
-  "inlineEditFailure": "改写失败，请再试一次。",
-  "codeBlockCopy": "复制原文",
-  "annotationEmpty": "选中正文后添加批注，也可以只写整体意见。",
-  "codeBlockCopied": "已复制原文",
-  "diffEditable": "新版本可编辑",
-  "windowThreshold": "{percent}% 压缩阈值",
-  "metricsSettings": "显示项目",
-  "annotationShortcut": "Ctrl/⌘ + Enter",
-  "@terrainLoading": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "annotationDone": "完成编辑",
-  "pieUnknown": "存在缺测，组成比例未知；可用图例隐藏缺测分类后查看。",
-  "metricsRound": "第 {round} 轮",
-  "areaShareUnknown": "占比未知",
-  "fileTreeCancel": "取消",
-  "treeTableLoad": "读取子项",
-  "codePosition": "{label}第{position}位",
-  "sessionIdle": "空闲、本轮完成或已中断",
-  "treeTableLoading": "正在读取子项…",
-  "paletteNavigate": "导航",
-  "areaInvalidData": "当前数据无法堆叠；百分比组成须为非负值。",
-  "calendarEnd": "选择结束日期",
-  "terrainLess": "较少",
-  "timerUnknown": "读数不可用",
-  "tableEmpty": "暂无数据",
-  "codeEditorLineCount": "共 {count} 行",
-  "terrainKeys": "方向键浏览小时；Shift 加方向键旋转；加减键缩放；Enter 聚焦；Esc 返回全周，再次按下清除。",
-  "indicatorDone": "已完成",
-  "@saveFailed": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "timerLabel": "计时器",
-  "inlineEditSubmit": "开始改写",
-  "inlineTimeWeeks": "{n}周",
-  "codeEditorReplace": "查找与替换",
-  "sliderNumberStepInvalid": "请输入 {min}–{max} 之间的有效数值，步进为 {step}。",
-  "@usageRemaining": {
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      }
-    }
-  },
-  "spoilerHide": "隐藏{label}",
-  "@saveConfirmed": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "lineInspectHelp": "悬停读数；Tab 后用方向键、Home／End，Esc 清除",
-  "fileTreeReadOnly": "只读",
-  "spoilerShow": "显示{label}",
-  "@passwordShow": {
-    "description": "Inline password reveal action."
-  },
-  "timerEnding": "即将结束",
-  "undoHint": "将在 {seconds} 秒后执行；再次点击或聚焦时按 Esc 撤销。",
-  "listLess": "收起",
-  "@checklistEmpty": {
-    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned."
-  },
-  "@presenceOffline": {
-    "description": "Endpoint, CLI, server or collaborator connectivity status."
-  },
-  "tabsLabel": "内容标签页",
-  "usageBreakdown": "分类明细",
-  "codeBlockPlain": "纯文本",
-  "switchNotLoaded": "尚未读取当前设置",
-  "metricsSpeedBasis": "速度依据",
-  "terrainNoPeak": "暂无非零峰值",
-  "terrainTop": "俯视",
-  "annotationExpandQuote": "展开完整引文",
-  "annotationAdd": "添加批注",
-  "paletteEmpty": "没有匹配的命令",
-  "inlineStatsComplete": "完整统计",
-  "selectRemove": "移除 {label}",
-  "executionWaiting": "等待回复",
-  "inlineStatsPending": "统计中",
-  "sessionError": "已知执行异常",
-  "fileTreeLoading": "读取中",
-  "@indicatorDone": {
-    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
-  },
-  "@terrainCoverage": {
-    "description": "Activity Terrain native chart label or hint.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "windowDone": "已整理",
-  "barInvalidData": "当前组成无法绘制；百分比须为非负值且不叠加原始目标。",
-  "stepperLabel": "步骤进度",
-  "inlineEditFormal": "更正式",
-  "recorderStart": "开始录音",
-  "calendarNext": "下一页",
-  "tabsClose": "关闭{label}",
-  "windowCancelled": "已取消整理",
-  "treeTableSelectRow": "选择 {name}",
-  "stepperNumber": "步骤 {number}",
-  "switchRetry": "重试保存",
-  "@checklistAction": {
-    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned.",
-    "placeholders": {
-      "action": {
-        "type": "String"
-      },
-      "task": {
-        "type": "String"
-      }
-    }
-  },
-  "@indicatorFailed": {
-    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
-  },
-  "windowOver": "已超过上下文窗口；网格仅显示窗口范围。",
-  "@indicatorRunning": {
-    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
-  },
-  "lineInvalidRange": "纵轴范围必须是有限递增数值。",
-  "codeEditorPosition": "行 {line} · 列 {column}",
-  "usageNear": "接近额度上限",
-  "inlineStatsPartial": "部分统计（至少）",
-  "fileTreeNewDirectory": "新建文件夹",
-  "codeEditorFoldAll": "折叠全部",
-  "codeBlockCollapse": "收起代码",
-  "codeBlockInSelection": "在选区中查找",
-  "@terrainMore": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "annotationCancel": "取消",
-  "recorderBusy": "处理中",
-  "terrainLoading": "正在读取小时数据…",
-  "codeBlockQuery": "查找内容",
-  "@saveUnsaved": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "saveSaving": "保存中 · 等待回执",
-  "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
-  "annotationCard": "批注卡片 {number}",
-  "fileTreeRename": "重命名",
-  "lineEmpty": "暂无观测数据",
-  "inlineEditGenerating": "正在改写…",
-  "inlineEditDiscard": "放弃",
-  "metricsRoundOutcome": "第 {round} 轮 · {outcome}",
-  "inlineEditFormalPrompt": "用更正式、清晰的语气改写这段文字。",
-  "windowMismatch": "分类与总量未对齐；网格显示已用总量。",
-  "usageCategoryCaption": "{label} · 占额度 {percent}",
-  "heatmapEmpty": "尚无活动数据",
-  "spoilerLabel": "遮盖文本",
-  "switchCheck": "核对保存结果",
   "@indicatorAccessible": {
     "description": "Noninteractive task/operation indicator state; animation never changes this fact.",
     "placeholders": {
@@ -401,64 +73,42 @@
       }
     }
   },
-  "sliderNumberInvalid": "请输入 {min}–{max} 之间的有效数值。",
-  "@stepperLabel": {
-    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  "@indicatorDone": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
   },
-  "codeEditorUndo": "撤销编辑",
-  "usageContextUnknown": "总量未知；保留已提供的分类。",
-  "inlineEditShorterPrompt": "精简这段文字，保留原意。",
-  "@terrainZoomOut": {
-    "description": "Activity Terrain native chart label or hint."
+  "@indicatorFailed": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
   },
-  "palettePlaceholder": "输入命令或搜索…",
-  "@breadcrumbMore": {
-    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  "@indicatorPending": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
   },
-  "diffKeep": "采用",
-  "diffKeepHint": "将新内容纳入旧对照，仅修改内存基线",
-  "@terrainEmpty": {
-    "description": "Activity Terrain native chart label or hint."
+  "@indicatorRunning": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
   },
-  "inlineStatsExact": "新增 {added} 行，删除 {deleted} 行",
-  "@sliderNumberStepInvalid": {
-    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
+  "@indicatorUnknown": {
+    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
   },
-  "codeBlockWrap": "自动换行",
-  "heatmapSelected": "已选择的日期",
-  "badgeUnread": "有未读提醒",
-  "presenceBusy": "繁忙",
-  "codeBlockPrevious": "上一个匹配",
-  "inlineTimeSoon": "不到1分后",
-  "usageRemaining": "剩余 {amount}",
-  "diffCopied": "已复制新版本文本",
-  "indicatorRunning": "处理中",
-  "windowReleased": "已释放 {amount}",
-  "executionPaused": "已暂停",
-  "heatmapLoading": "正在更新…",
-  "saveUnchanged": "未修改",
-  "codeBlockFind": "查找代码",
-  "timerIdle": "就绪",
-  "indicatorFailed": "失败",
-  "terrainBusiest": "最活跃日",
-  "terrainView": "查看方式",
-  "@tagClose": {
-    "description": "Accessible label for a tag's trailing remove button; host owns actual removal.",
+  "@linkExternal": {
+    "description": "Accessible description of a link marked as an external resource; does not promise a new tab."
+  },
+  "@modeHint": {
+    "description": "Tooltip naming the current and next mode.",
     "placeholders": {
-      "label": {
+      "current": {
+        "type": "String"
+      },
+      "next": {
         "type": "String"
       }
     }
   },
-  "saveUnsaved": "有未保存修改",
-  "inlineEditConflict": "正文已变化，请重新选择要改写的内容",
-  "inlineEditEdit": "修改要求",
-  "@usageTotalCaption": {
+  "@modeSwitch": {
+    "description": "Accessible name of current mode and the next mode.",
     "placeholders": {
-      "percent": {
+      "current": {
         "type": "String"
       },
-      "limit": {
+      "next": {
         "type": "String"
       }
     }
@@ -466,192 +116,68 @@
   "@passwordHide": {
     "description": "Inline password conceal action."
   },
-  "paletteSearch": "搜索模式",
-  "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",
-  "copyCopied": "已复制",
-  "annotationLocateSource": "定位批注 {number} 的原文",
-  "pieTotal": "可见合计",
-  "timerReset": "重置计时",
-  "terrainPerspective": "透视",
+  "@passwordShow": {
+    "description": "Inline password reveal action."
+  },
   "@presenceAccessible": {
     "description": "Accessible label combining an entity or node name with its presence state.",
     "placeholders": {
-      "status": {
-        "type": "String"
-      },
       "name": {
         "type": "String"
-      }
-    }
-  },
-  "@modeHint": {
-    "description": "Tooltip naming the current and next mode.",
-    "placeholders": {
-      "next": {
-        "type": "String"
       },
-      "current": {
+      "status": {
         "type": "String"
       }
     }
   },
-  "@sliderNumberInvalid": {
-    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
+  "@presenceBusy": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "inlineEditAsk": "AI 改写",
-  "timerResume": "继续计时",
-  "fileTreeActions": "文件操作",
-  "@terrainKnownTotal": {
-    "description": "Activity Terrain native chart label or hint."
+  "@presenceDegraded": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "diffRevertHint": "将旧内容放回新版本，仅修改内存文稿",
-  "usageUnknown": "用量未知",
-  "inlineStatsBinaryShort": "二进制",
-  "sessionAgents": "主会话空闲，已知子任务仍在运行",
-  "copyFailed": "复制失败",
-  "executionReady": "待机",
-  "annotationOverallPlaceholder": "补充对整份内容的意见…",
-  "inlineEditGrammarPrompt": "纠正这段文字的错别字与语法，保留原意。",
-  "undoAction": "撤销{action}",
-  "presenceOnline": "在线",
-  "treeTableRetry": "重试读取",
-  "presenceAccessible": "{name}，{status}",
-  "inlineEditClose": "关闭改写",
-  "@selectClear": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
-  },
-  "fileTreeRetry": "重试",
-  "sessionUnknown": "连接或运行事实待确认",
-  "inlineEditAccept": "接受",
-  "@selectEmpty": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
-  },
-  "usageUnknownValue": "—",
-  "windowCompact": "压缩上下文",
-  "sessionReleased": "已确认释放或尚未运行",
-  "annotationPlaceholder": "写下修改建议、问题，或希望保留的内容…",
-  "@switchNotLoaded": {
-    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
-  },
-  "saveConfirmed": "已确认",
-  "annotationSubmit": "提交意见",
-  "usageContextOver": "已超过上下文窗口；条形按总用量展示。",
-  "annotationQuote": "原文引文",
-  "terrainPeaks": "峰值时段",
-  "@terrainHint": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "usageContext": "上下文",
-  "fileTreeLink": "符号链接",
-  "heatmapLevel": "突出色阶 {level}",
-  "@terrainBusiest": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "@terrainKeys": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "fileTreeUnloaded": "未加载",
-  "terrainHint": "拖动旋转 · 捏合或滚轮缩放 · 点选柱体聚焦",
-  "inlineTimeCopy": "复制完整日期",
-  "@indicatorUnknown": {
-    "description": "Noninteractive task/operation indicator state; animation never changes this fact."
-  },
-  "@tabsLabel": {
-    "description": "Native content tab actions."
-  },
-  "codeEditorGoToLine": "跳转到行",
-  "inlineEditShorter": "精简",
-  "timerStart": "开始计时",
-  "@selectLoading": {
-    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
-  },
-  "presenceDegraded": "状态降级",
-  "fileTreeSearch": "搜索已加载的名称或路径",
-  "markdownCopySource": "复制原始Markdown",
-  "windowCompleted": "上下文已整理",
-  "inlineStatsUnknown": "未知",
-  "diffExpand": "展开全部上下文",
-  "paletteLoading": "正在加载命令…",
-  "@terrainView": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "diffEqual": "没有文本差异",
-  "recorderCancel": "取消录音",
-  "barTarget": "目标",
-  "fileTreeReveal": "定位当前文件",
   "@presenceError": {
     "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "markdownCopiedSource": "已复制原始Markdown",
-  "fileTreeName": "名称",
-  "terrainKnownTotal": "已知小时合计",
-  "annotationRemove": "移除批注",
-  "@breadcrumbLabel": {
-    "description": "Breadcrumb navigation and gallery presentation; keep component IDs independent of translation."
+  "@presenceOffline": {
+    "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "inlineTimeHours": "{n}时",
-  "inlineEditRetry": "再试一次",
-  "usageContextMismatch": "分类与总量未对齐；条形显示已用总量。",
-  "lineAllMissing": "此范围均为缺测，尚无有效读数。",
-  "annotationOpenNote": "查看批注 {number}",
-  "calendarPrevious": "上一页",
-  "annotationNumber": "批注 {number}",
-  "usageContextBudgetUnknown": "预留／余量未完整对齐；留白不代表实际余量。",
-  "executionThinking": "Thinking",
-  "@terrainZoomIn": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "windowRunning": "正在整理较早消息",
-  "@terrainPeaks": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "codeEditorModified": "已修改",
-  "@terrainTop": {
-    "description": "Activity Terrain native chart label or hint."
-  },
-  "tagClose": "移除{label}",
-  "passwordShow": "显示密码",
-  "fileTreeCopyPath": "复制路径",
-  "@badgeUnread": {
-    "description": "Accessible fallback description for a dot badge when no explicit label is supplied."
-  },
-  "diffCopyNew": "复制新版本文本",
-  "linkExternal": "外部链接",
-  "@checklistSummary": {
-    "description": "Small finite task checklist; counts refer only to supplied items and actions remain caller-owned.",
-    "placeholders": {
-      "total": {
-        "type": "int"
-      },
-      "done": {
-        "type": "int"
-      }
-    }
-  },
-  "skeletonLoading": "正在加载内容",
-  "terrainZoomIn": "放大地形",
-  "inlineTimeFuture": "{time}后",
-  "diffUnified": "统一视图",
-  "windowCellUnknown": "分布未知",
   "@presenceOnline": {
     "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "lineLoading": "正在读取数据…",
-  "inlineEditInstruction": "改写要求",
+  "@saveConfirmed": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@saveFailed": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@saveSaving": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@saveUnchanged": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
   "@saveUnknown": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
-  "@treeTableSelectRow": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
+  "@saveUnsaved": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
-  "executionStopped": "已停止",
-  "lineAllHidden": "所有序列已隐藏，可点图例恢复。",
-  "checklistSummary": "当前清单：{done} / {total} 已完成",
-  "terrainZoomOut": "缩小地形",
+  "@selectClear": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectEmpty": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectLoading": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectOpen": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
+  "@selectPlaceholder": {
+    "description": "Finite select field, availability or explicit selection action; never creates values from search text."
+  },
   "@selectRemove": {
     "description": "Finite select field, availability or explicit selection action; never creates values from search text.",
     "placeholders": {
@@ -660,34 +186,536 @@
       }
     }
   },
-  "timerPaused": "已暂停",
-  "calendarCancel": "取消",
+  "@sliderNumberInvalid": {
+    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
+  },
+  "@sliderNumberStepInvalid": {
+    "description": "Slider numeric draft validation; bounds and step are formatted numeric strings."
+  },
+  "@stepperEmpty": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  },
+  "@stepperLabel": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback."
+  },
+  "@stepperNumber": {
+    "description": "Finite step sequence accessible label, empty state and unnamed-step fallback.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "@switchCheck": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
+  "@switchNotLoaded": {
+    "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
+  },
   "@switchRetry": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
-  "timerOverdue": "已超时",
-  "annotationComment": "批注意见",
-  "modeSwitch": "{current}，切换到{next}",
-  "inlineEditHint": "选中正文，用 AI 修改这一段",
-  "calendarPlaceholder": "选择日期",
-  "inlineStatsBinary": "二进制",
-  "inlineEditGrammar": "纠正语法",
-  "@terrainPerspective": {
+  "@tabsAdd": {
+    "description": "Native content tab actions."
+  },
+  "@tabsClose": {
+    "description": "Native tab list, close and add actions. Close label names the original tab.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@tabsLabel": {
+    "description": "Native content tab actions."
+  },
+  "@tagClose": {
+    "description": "Accessible label for a tag's trailing remove button; host owns actual removal.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "@terrainBusiest": {
     "description": "Activity Terrain native chart label or hint."
   },
-  "holdConfirmed": "已确认",
-  "annotationOverall": "整体意见",
-  "passwordHide": "隐藏密码",
-  "modeHint": "{current} → {next}",
-  "inlineStatsCopy": "复制精确计数",
+  "@terrainCoverage": {
+    "description": "Activity Terrain native chart label or hint.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@terrainEmpty": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainHint": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainKeys": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainKnownTotal": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainLess": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainLoading": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainMore": {
+    "description": "Activity Terrain native chart label or hint."
+  },
   "@terrainNoPeak": {
     "description": "Activity Terrain native chart label or hint."
   },
-  "recorderLabel": "录音",
-  "inlineStatsUncountableShort": "不可计",
-  "usageEstimates": "可读内容组成 · 粗估",
-  "lineMissing": "缺测",
-  "terrainReset": "重置视角",
+  "@terrainPeaks": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainPerspective": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainReset": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainStage": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainTop": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainTotal": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainView": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainZoomIn": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@terrainZoomOut": {
+    "description": "Activity Terrain native chart label or hint."
+  },
+  "@treeTableSelectRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageCategoryCaption": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageRemaining": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@usageTotalCaption": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "annotationAdd": "添加批注",
+  "annotationCancel": "取消",
+  "annotationCard": "批注卡片 {number}",
+  "annotationChanged": "正文版本已变化；原批注仍保留，请回到原版本查看或明确开始新批注。",
+  "annotationCollapseQuote": "收起引文",
+  "annotationComment": "批注意见",
+  "annotationDone": "完成编辑",
+  "annotationEdit": "编辑这条意见",
+  "annotationEmpty": "选中正文后添加批注，也可以只写整体意见。",
+  "annotationExpandQuote": "展开完整引文",
+  "annotationLocateSource": "定位批注 {number} 的原文",
+  "annotationNumber": "批注 {number}",
+  "annotationOpenNote": "查看批注 {number}",
+  "annotationOverall": "整体意见",
+  "annotationOverallPlaceholder": "补充对整份内容的意见…",
+  "annotationPlaceholder": "写下修改建议、问题，或希望保留的内容…",
+  "annotationQuote": "原文引文",
+  "annotationRemove": "移除批注",
+  "annotationReview": "批注意见",
+  "annotationSelection": "选区批注",
+  "annotationShortcut": "Ctrl/⌘ + Enter",
+  "annotationSubmit": "提交意见",
+  "areaInvalidData": "当前数据无法堆叠；百分比组成须为非负值。",
+  "areaNormalizedHelp": "占比以当前可见系列为分母；缺测断开，全零不计算占比。",
+  "areaShareUnknown": "占比未知",
+  "areaTotal": "合计",
+  "badgeUnread": "有未读提醒",
+  "barInspectVerticalHelp": "悬停读数；Tab 后用上下键、Home／End，Esc 清除",
+  "barInvalidData": "当前组成无法绘制；百分比须为非负值且不叠加原始目标。",
+  "barTarget": "目标",
+  "breadcrumbLabel": "页面路径",
+  "breadcrumbMore": "更多层级",
+  "calendarApply": "确定",
+  "calendarCancel": "取消",
+  "calendarClear": "清除日期",
+  "calendarEnd": "选择结束日期",
+  "calendarNext": "下一页",
+  "calendarPlaceholder": "选择日期",
+  "calendarPrevious": "上一页",
+  "calendarToday": "今天",
+  "checklistAction": "{action}：{task}",
+  "checklistEmpty": "未提供清单条目",
+  "checklistLabel": "任务清单",
+  "checklistSummary": "当前清单：{done} / {total} 已完成",
+  "codeBlockCloseFind": "关闭查找",
+  "codeBlockCollapse": "收起代码",
+  "codeBlockContent": "代码内容",
+  "codeBlockCopied": "已复制原文",
+  "codeBlockCopy": "复制原文",
+  "codeBlockEmpty": "暂无代码",
+  "codeBlockExpand": "展开代码",
+  "codeBlockFind": "查找代码",
+  "codeBlockInSelection": "在选区中查找",
+  "codeBlockMatchCase": "区分大小写",
+  "codeBlockNext": "下一个匹配",
+  "codeBlockNumbers": "显示行号",
+  "codeBlockPlain": "纯文本",
+  "codeBlockPrevious": "上一个匹配",
+  "codeBlockQuery": "查找内容",
+  "codeBlockRegex": "正则表达式",
+  "codeBlockWholeWord": "全词匹配",
+  "codeBlockWrap": "自动换行",
+  "codeEditorContent": "代码编辑",
+  "codeEditorCopied": "已复制编辑内容",
+  "codeEditorCopy": "复制编辑内容",
+  "codeEditorFoldAll": "折叠全部",
+  "codeEditorGoToLine": "跳转到行",
+  "codeEditorLineCount": "共 {count} 行",
+  "codeEditorModified": "已修改",
+  "codeEditorPosition": "行 {line} · 列 {column}",
+  "codeEditorReadOnly": "只读",
+  "codeEditorRedo": "重做编辑",
+  "codeEditorReplace": "查找与替换",
+  "codeEditorReplaceAll": "全部替换",
+  "codeEditorReplaceOne": "替换当前",
+  "codeEditorReplacement": "替换内容",
+  "codeEditorSave": "保存编辑内容",
+  "codeEditorUndo": "撤销编辑",
+  "codeEditorUnfoldAll": "展开全部",
+  "codeEditorUnmodified": "未修改",
+  "codePosition": "{label}第{position}位",
+  "colorPickerClose": "收起颜色选择器",
+  "colorPickerContrastLabel": "对比度",
+  "colorPickerContrastUnknown": "未提供不透明背景",
+  "colorPickerFormatLabel": "颜色格式",
+  "colorPickerGamutClamped": "已按感知色域映射至 sRGB。",
+  "colorPickerGradeAA": "AA",
+  "colorPickerGradeAAA": "AAA",
+  "colorPickerGradeAALarge": "AA 大字",
+  "colorPickerGradeFail": "未达标",
+  "colorPickerHueLabel": "色相",
+  "colorPickerInputLabel": "颜色值",
+  "colorPickerInvalid": "颜色值格式无效，请输入有效的 Hex、RGB、HSL 或 OKLCH。",
+  "colorPickerLabel": "颜色",
+  "colorPickerOpacityLabel": "不透明度",
+  "colorPickerSVLabel": "饱和度与明度",
+  "colorPickerSwatchAdd": "保存当前颜色",
+  "colorPickerSwatchMoveLeft": "向前移动",
+  "colorPickerSwatchMoveRight": "向后移动",
+  "colorPickerSwatchRemove": "移除色板",
+  "colorPickerSwatchSelect": "选择色板 {color}",
+  "colorPickerSwatchesLabel": "已保存色板",
+  "copyCopied": "已复制",
+  "copyFailed": "复制失败",
+  "dialogClose": "关闭对话框",
+  "diffCopied": "已复制新版本文本",
+  "diffCopyNew": "复制新版本文本",
+  "diffEditable": "新版本可编辑",
+  "diffEqual": "没有文本差异",
+  "diffExpand": "展开全部上下文",
+  "diffKeep": "采用",
+  "diffKeepHint": "将新内容纳入旧对照，仅修改内存基线",
+  "diffNext": "下一个差异",
+  "diffPrevious": "上一个差异",
+  "diffReadOnly": "只读比较",
+  "diffRevert": "还原",
+  "diffRevertHint": "将旧内容放回新版本，仅修改内存文稿",
+  "diffTitle": "差异对比",
+  "diffUnified": "统一视图",
+  "executionCompleted": "已完成",
+  "executionDisconnected": "连接中断",
+  "executionFailed": "失败",
+  "executionPaused": "已暂停",
+  "executionReady": "待机",
+  "executionStopped": "已停止",
+  "executionThinking": "Thinking",
+  "executionWaiting": "等待回复",
+  "executionWorking": "Working",
+  "fileTreeActions": "文件操作",
+  "fileTreeCancel": "取消",
+  "fileTreeCollapseAll": "全部折叠",
+  "fileTreeConfirm": "确认",
+  "fileTreeContainsChanges": "包含变化的文件",
+  "fileTreeCopyPath": "复制路径",
+  "fileTreeDelete": "删除…",
+  "fileTreeEmpty": "没有可显示的文件",
+  "fileTreeIgnored": "已忽略",
+  "fileTreeInvalidName": "名称不能为空，且不能包含路径分隔符。",
+  "fileTreeLabel": "文件树",
+  "fileTreeLink": "符号链接",
+  "fileTreeLoading": "读取中",
+  "fileTreeMissing": "此对象已不可用，可取消草稿后重新选择。",
+  "fileTreeModified": "未保存修改",
+  "fileTreeName": "名称",
+  "fileTreeNewDirectory": "新建文件夹",
+  "fileTreeNewFile": "新建文件",
+  "fileTreePartial": "未取全",
+  "fileTreePending": "等待操作结果…",
+  "fileTreeReadOnly": "只读",
+  "fileTreeRefresh": "刷新文件",
+  "fileTreeRename": "重命名",
+  "fileTreeRetry": "重试",
+  "fileTreeReveal": "定位当前文件",
+  "fileTreeSearch": "搜索已加载的名称或路径",
+  "fileTreeUnloaded": "未加载",
+  "gaugeUnavailable": "暂无读数",
+  "heatmapEmpty": "尚无活动数据",
+  "heatmapLess": "少",
+  "heatmapLevel": "突出色阶 {level}",
+  "heatmapLoading": "正在更新…",
+  "heatmapMore": "多",
+  "heatmapSelected": "已选择的日期",
+  "holdConfirmed": "已确认",
+  "holdHint": "按住 {seconds} 秒确认；也可持续按住空格或回车，松开或按 Esc 取消。",
+  "indicatorAccessible": "{label}，{state}",
+  "indicatorDone": "已完成",
+  "indicatorFailed": "失败",
   "indicatorPending": "等待中",
-  "windowCell": "每格约 {amount}"
+  "indicatorRunning": "处理中",
+  "indicatorUnknown": "状态未知",
+  "inlineEditAccept": "接受",
+  "inlineEditAsk": "AI 改写",
+  "inlineEditClose": "关闭改写",
+  "inlineEditConflict": "正文已变化，请重新选择要改写的内容",
+  "inlineEditDiscard": "放弃",
+  "inlineEditEdit": "修改要求",
+  "inlineEditFailure": "改写失败，请再试一次。",
+  "inlineEditFormal": "更正式",
+  "inlineEditFormalPrompt": "用更正式、清晰的语气改写这段文字。",
+  "inlineEditGenerating": "正在改写…",
+  "inlineEditGrammar": "纠正语法",
+  "inlineEditGrammarPrompt": "纠正这段文字的错别字与语法，保留原意。",
+  "inlineEditHint": "选中正文，用 AI 修改这一段",
+  "inlineEditInstruction": "改写要求",
+  "inlineEditPlaceholder": "想怎样修改这段文字？",
+  "inlineEditRetry": "再试一次",
+  "inlineEditShorter": "精简",
+  "inlineEditShorterPrompt": "精简这段文字，保留原意。",
+  "inlineEditStop": "停止",
+  "inlineEditSubmit": "开始改写",
+  "inlineEditUnchanged": "这次结果与原文一致",
+  "inlineStatsBinary": "二进制",
+  "inlineStatsBinaryShort": "二进制",
+  "inlineStatsComplete": "完整统计",
+  "inlineStatsCopy": "复制精确计数",
+  "inlineStatsExact": "新增 {added} 行，删除 {deleted} 行",
+  "inlineStatsLabel": "变更统计",
+  "inlineStatsPartial": "部分统计（至少）",
+  "inlineStatsPending": "统计中",
+  "inlineStatsUncountable": "不可计数",
+  "inlineStatsUncountableShort": "不可计",
+  "inlineStatsUnknown": "未知",
+  "inlineTimeCopy": "复制完整日期",
+  "inlineTimeDate": "{month}月{day}日",
+  "inlineTimeDays": "{n}天",
+  "inlineTimeFuture": "{time}后",
+  "inlineTimeFutureDate": "{date}（未来）",
+  "inlineTimeFutureDetail": "未来事件",
+  "inlineTimeHours": "{n}时",
+  "inlineTimeLabel": "事件时间",
+  "inlineTimeMinutes": "{n}分",
+  "inlineTimeNow": "刚刚",
+  "inlineTimeSoon": "不到1分后",
+  "inlineTimeUnknown": "事件时间未知",
+  "inlineTimeUnknownNow": "观测时间未知",
+  "inlineTimeWeeks": "{n}周",
+  "inlineTimeYearDate": "{year}年{month}月{day}日",
+  "lineAllHidden": "所有序列已隐藏，可点图例恢复。",
+  "lineAllMissing": "此范围均为缺测，尚无有效读数。",
+  "lineEmpty": "暂无观测数据",
+  "lineInspectHelp": "悬停读数；Tab 后用方向键、Home／End，Esc 清除",
+  "lineInvalidRange": "纵轴范围必须是有限递增数值。",
+  "lineLegendHelp": "悬停高亮，点击显示或隐藏此序列",
+  "lineLoading": "正在读取数据…",
+  "lineMissing": "缺测",
+  "linkExternal": "外部链接",
+  "listLess": "收起",
+  "listMore": "还有 {count} 项",
+  "markdownCopiedSource": "已复制原始Markdown",
+  "markdownCopySource": "复制原始Markdown",
+  "markdownWrapCode": "代码自动换行",
+  "metricsDetails": "详情",
+  "metricsRequests": "本轮请求 · {count}",
+  "metricsRound": "第 {round} 轮",
+  "metricsRoundOutcome": "第 {round} 轮 · {outcome}",
+  "metricsSettings": "显示项目",
+  "metricsSpeedBasis": "速度依据",
+  "modeHint": "{current} → {next}",
+  "modeSwitch": "{current}，切换到{next}",
+  "notificationClose": "关闭通知",
+  "paletteEmpty": "没有匹配的命令",
+  "paletteLoading": "正在加载命令…",
+  "paletteNavigate": "导航",
+  "palettePlaceholder": "输入命令或搜索…",
+  "paletteSearch": "搜索模式",
+  "paletteSelect": "确认",
+  "paletteTitle": "命令面板",
+  "passwordHide": "隐藏密码",
+  "passwordShow": "显示密码",
+  "pieTotal": "可见合计",
+  "pieUnknown": "存在缺测，组成比例未知；可用图例隐藏缺测分类后查看。",
+  "pieZero": "可见总量为 0，暂无组成比例。",
+  "presenceAccessible": "{name}，{status}",
+  "presenceBusy": "繁忙",
+  "presenceDegraded": "状态降级",
+  "presenceError": "连接异常",
+  "presenceOffline": "离线",
+  "presenceOnline": "在线",
+  "recorderBusy": "处理中",
+  "recorderCancel": "取消录音",
+  "recorderConfirm": "完成录音",
+  "recorderLabel": "录音",
+  "recorderStart": "开始录音",
+  "saveConfirmed": "已确认",
+  "saveFailed": "保存失败 · 修改仍保留",
+  "saveSaving": "保存中 · 等待回执",
+  "saveUnchanged": "未修改",
+  "saveUnknown": "结果未知 · 请核对后再操作",
+  "saveUnsaved": "有未保存修改",
+  "selectClear": "清空选择",
+  "selectEmpty": "没有匹配项",
+  "selectLoading": "正在读取选项…",
+  "selectOpen": "展开或收起选项",
+  "selectPlaceholder": "请选择…",
+  "selectRemove": "移除 {label}",
+  "sessionAgents": "主会话空闲，已知子任务仍在运行",
+  "sessionError": "已知执行异常",
+  "sessionIdle": "空闲、本轮完成或已中断",
+  "sessionInterrupting": "中断结果待确认",
+  "sessionProgramUnread": "{program} · 有未读回复",
+  "sessionReleased": "已确认释放或尚未运行",
+  "sessionRunning": "正在执行",
+  "sessionUnknown": "连接或运行事实待确认",
+  "sessionUnread": "空闲且有未读回复",
+  "sessionWaiting": "有问题或许可待处理，执行可能仍在继续",
+  "sessionWithUnread": "{status} · 有未读回复",
+  "skeletonLoading": "正在加载内容",
+  "sliderNumberInvalid": "请输入 {min}–{max} 之间的有效数值。",
+  "sliderNumberStepInvalid": "请输入 {min}–{max} 之间的有效数值，步进为 {step}。",
+  "spoilerHide": "隐藏{label}",
+  "spoilerLabel": "遮盖文本",
+  "spoilerShow": "显示{label}",
+  "stepperEmpty": "尚无步骤",
+  "stepperLabel": "步骤进度",
+  "stepperNumber": "步骤 {number}",
+  "switchCheck": "核对保存结果",
+  "switchNotLoaded": "尚未读取当前设置",
+  "switchRetry": "重试保存",
+  "tableEmpty": "暂无数据",
+  "tabsAdd": "新增标签页",
+  "tabsClose": "关闭{label}",
+  "tabsLabel": "内容标签页",
+  "tagClose": "移除{label}",
+  "terrainBusiest": "最活跃日",
+  "terrainCoverage": "已知 {count}/168 小时 · 斜线为缺测",
+  "terrainEmpty": "暂无小时数据",
+  "terrainHint": "拖动旋转 · 捏合或滚轮缩放 · 点选柱体聚焦",
+  "terrainKeys": "方向键浏览小时；Shift 加方向键旋转；加减键缩放；Enter 聚焦；Esc 返回全周，再次按下清除。",
+  "terrainKnownTotal": "已知小时合计",
+  "terrainLess": "较少",
+  "terrainLoading": "正在读取小时数据…",
+  "terrainMore": "较多",
+  "terrainNoPeak": "暂无非零峰值",
+  "terrainPeaks": "峰值时段",
+  "terrainPerspective": "透视",
+  "terrainReset": "重置视角",
+  "terrainStage": "活动地形舞台",
+  "terrainTop": "俯视",
+  "terrainTotal": "本周总量",
+  "terrainView": "查看方式",
+  "terrainZoomIn": "放大地形",
+  "terrainZoomOut": "缩小地形",
+  "timerEnding": "即将结束",
+  "timerFinished": "已结束",
+  "timerIdle": "就绪",
+  "timerLabel": "计时器",
+  "timerOverdue": "已超时",
+  "timerPause": "暂停计时",
+  "timerPaused": "已暂停",
+  "timerReset": "重置计时",
+  "timerResume": "继续计时",
+  "timerRunning": "运行中",
+  "timerStart": "开始计时",
+  "timerUnknown": "读数不可用",
+  "treeTableLoad": "读取子项",
+  "treeTableLoading": "正在读取子项…",
+  "treeTableRetry": "重试读取",
+  "treeTableSelectRow": "选择 {name}",
+  "undoAction": "撤销{action}",
+  "undoBusy": "正在执行",
+  "undoFailure": "失败，重试",
+  "undoHint": "将在 {seconds} 秒后执行；再次点击或聚焦时按 Esc 撤销。",
+  "undoSuccess": "已完成",
+  "usageBreakdown": "分类明细",
+  "usageBuffer": "预留缓冲",
+  "usageCategoryCaption": "{label} · 占额度 {percent}",
+  "usageContext": "上下文",
+  "usageContextBudgetUnknown": "预留／余量未完整对齐；留白不代表实际余量。",
+  "usageContextMismatch": "分类与总量未对齐；条形显示已用总量。",
+  "usageContextOver": "已超过上下文窗口；条形按总用量展示。",
+  "usageContextUnknown": "总量未知；保留已提供的分类。",
+  "usageEstimateScope": "分段占窗口容量；留白不代表实际剩余。",
+  "usageEstimates": "可读内容组成 · 粗估",
+  "usageFree": "剩余额度",
+  "usageLoadedFiles": "已加载文件",
+  "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
+  "usageNear": "接近额度上限",
+  "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",
+  "usageOver": "超出额度 {amount} · 竖线为额度上限",
+  "usageRemaining": "剩余 {amount}",
+  "usageTotalCaption": "额度 {limit} · {percent} 已使用",
+  "usageUnknown": "用量未知",
+  "usageUnknownValue": "—",
+  "usageUsed": "已使用",
+  "windowAvailable": "{amount} 可用",
+  "windowCancelled": "已取消整理",
+  "windowCell": "每格约 {amount}",
+  "windowCellUnknown": "分布未知",
+  "windowCompact": "压缩上下文",
+  "windowCompacting": "正在压缩",
+  "windowCompleted": "上下文已整理",
+  "windowDone": "已整理",
+  "windowFailed": "压缩未完成",
+  "windowMismatch": "分类与总量未对齐；网格显示已用总量。",
+  "windowOver": "已超过上下文窗口；网格仅显示窗口范围。",
+  "windowReleased": "已释放 {amount}",
+  "windowRunning": "正在整理较早消息",
+  "windowThreshold": "{percent}% 压缩阈值"
 }

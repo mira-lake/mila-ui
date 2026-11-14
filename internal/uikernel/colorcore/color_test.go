@@ -1,0 +1,201 @@
+package colorcore
+
+import (
+	"math"
+	"testing"
+)
+
+func approxRGBA8(a, b RGBA8, tol int) bool {
+	diff := func(x, y uint8) int {
+		d := int(x) - int(y)
+		if d < 0 {
+			return -d
+		}
+		return d
+	}
+	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol && diff(a.A, b.A) <= tol
+}
+
+func TestFormatMatchesFormatContract(t *testing.T) {
+	opaque := RGBA8{R: 47, G: 107, B: 255, A: 255} // #2F6BFF
+	if got := FormatRGBA8(opaque, FormatHex); got != "#2F6BFF" {
+		t.Fatalf("Hex opaque = %q, want #2F6BFF", got)
+	}
+	if got := FormatRGBA8(opaque, FormatRGB); got != "rgb(47 107 255)" {
+		t.Fatalf("RGB opaque = %q, want rgb(47 107 255)", got)
+	}
+	if got := FormatRGBA8(opaque, FormatHSL); got != "hsl(223 100% 59%)" {
+		t.Fatalf("HSL opaque = %q, want hsl(223 100%% 59%%)", got)
+	}
+	if got := FormatRGBA8(opaque, FormatOKLCH); got != "oklch(58.1% 0.229 263.9)" {
+		t.Fatalf("OKLCH opaque = %q, want oklch(58.1%% 0.229 263.9)", got)
+	}
+
+	translucent := RGBA8{R: 47, G: 107, B: 255, A: 204} // 80% alpha
+	if got := FormatRGBA8(translucent, FormatHex); got != "#2F6BFFCC" {
+		t.Fatalf("Hex alpha = %q, want #2F6BFFCC", got)
+	}
+	if got := FormatRGBA8(translucent, FormatRGB); got != "rgb(47 107 255 / 80%)" {
+		t.Fatalf("RGB alpha = %q, want rgb(47 107 255 / 80%%)", got)
+	}
+	if got := FormatRGBA8(translucent, FormatHSL); got != "hsl(223 100% 59% / 80%)" {
+		t.Fatalf("HSL alpha = %q, want hsl(223 100%% 59%% / 80%%)", got)
+	}
+	if got := FormatRGBA8(translucent, FormatOKLCH); got != "oklch(58.1% 0.229 263.9 / 80%)" {
+		t.Fatalf("OKLCH alpha = %q, want oklch(58.1%% 0.229 263.9 / 80%%)", got)
+	}
+}
+
+func TestGrayscaleAndBlackPreserveFallbackHue(t *testing.T) {
+	gray := RGBA8{R: 128, G: 128, B: 128, A: 255}
+	hsv := FromRGBA8WithFallback(gray, 223.5, 0.7)
+	if math.Abs(hsv.H-223.5) > 1e-9 || hsv.S != 0 || math.Abs(hsv.V-128.0/255) > 1e-9 {
+		t.Fatalf("gray fallback HSV = %+v, want H=223.5 S=0", hsv)
+	}
+
+	black := RGBA8{R: 0, G: 0, B: 0, A: 200}
+	hsvBlack := FromRGBA8WithFallback(black, 145, 0.62)
+	if math.Abs(hsvBlack.H-145) > 1e-9 || math.Abs(hsvBlack.S-0.62) > 1e-9 || hsvBlack.V != 0 {
+		t.Fatalf("black fallback HSV = %+v, want H=145 S=0.62 V=0", hsvBlack)
+	}
+}
+
+func TestParseAllSupportedFormats(t *testing.T) {
+	cases := []struct {
+		input       string
+		want        RGBA8
+		tol         int
+		wantClamped bool
+	}{
+		{input: "#2f6bff", want: RGBA8{47, 107, 255, 255}},
+		{input: "2F6BFF", want: RGBA8{47, 107, 255, 255}},
+		{input: "#f80", want: RGBA8{255, 136, 0, 255}},
+		{input: "#f80c", want: RGBA8{255, 136, 0, 204}},
+		{input: "#2F6BFFCC", want: RGBA8{47, 107, 255, 204}},
+		{input: "rgb(47 107 255)", want: RGBA8{47, 107, 255, 255}},
+		{input: "rgb(47 107 255 / 80%)", want: RGBA8{47, 107, 255, 204}},
+		{input: "rgba(47, 107, 255, 0.8)", want: RGBA8{47, 107, 255, 204}},
+		{input: "rgb(100%, 0%, 50%, 50%)", want: RGBA8{255, 0, 128, 128}, tol: 1},
+		{input: "rgb(300 -20 100 / 150%)", want: RGBA8{255, 0, 100, 255}, wantClamped: true},
+		{input: "hsl(223 100% 59% / 80%)", want: RGBA8{46, 107, 255, 204}, tol: 2},
+		{input: "hsla(0.5turn, 100%, 50%, 0.5)", want: RGBA8{0, 255, 255, 128}, tol: 1},
+		{input: "hsl(200grad 100% 50%)", want: RGBA8{0, 255, 255, 255}, tol: 1},
+		{input: "oklch(58.1% 0.229 263.9 / 80%)", want: RGBA8{47, 107, 255, 204}, tol: 2},
+		{input: "oklch(0.581 0.229 263.9deg)", want: RGBA8{47, 107, 255, 255}, tol: 2},
+		{input: "oklch(75% 0.38 145)", want: RGBA8{0, 214, 0, 255}, tol: 1, wantClamped: true},
+		{input: "oklch(74% 0.34 152)", want: RGBA8{0, 208, 92, 255}, tol: 1, wantClamped: true},
+		{input: "oklch(75% 1e300 145)", want: RGBA8{0, 214, 0, 255}, tol: 1, wantClamped: true},
+		{input: "transparent", want: RGBA8{0, 0, 0, 0}},
+		{input: "  TRANSPARENT ", want: RGBA8{0, 0, 0, 0}},
+	}
+
+	for _, tc := range cases {
+		got, err := Parse(tc.input)
+		if err != nil {
+			t.Fatalf("Parse(%q) unexpected error: %v", tc.input, err)
+		}
+		if !approxRGBA8(got.RGBA, tc.want, tc.tol) {
+			t.Fatalf("Parse(%q) = %+v, want %+v (tol %d)", tc.input, got.RGBA, tc.want, tc.tol)
+		}
+		if got.Clamped != tc.wantClamped {
+			t.Fatalf("Parse(%q) Clamped = %v, want %v", tc.input, got.Clamped, tc.wantClamped)
+		}
+	}
+}
+
+func TestAll256AlphaValuesRoundTripLosslessly(t *testing.T) {
+	formats := []Format{FormatHex, FormatRGB, FormatHSL, FormatOKLCH}
+	for a := range 256 {
+		src := RGBA8{R: 47, G: 107, B: 255, A: uint8(a)}
+		for _, f := range formats {
+			text := FormatRGBA8(src, f)
+			parsed, err := Parse(text)
+			if err != nil {
+				t.Fatalf("alpha=%d format=%s text=%q parse error: %v", a, f, text, err)
+			}
+			if parsed.RGBA.A != uint8(a) {
+				t.Fatalf("alpha=%d format=%s text=%q round-trip A=%d, want %d", a, f, text, parsed.RGBA.A, a)
+			}
+			if f == FormatHex || f == FormatRGB {
+				if parsed.RGBA != src {
+					t.Fatalf("alpha=%d format=%s text=%q round-trip RGBA=%+v, want %+v", a, f, text, parsed.RGBA, src)
+				}
+			}
+			if parsed.Clamped {
+				t.Fatalf("alpha=%d format=%s text=%q unexpectedly flagged Clamped=true", a, f, text)
+			}
+		}
+	}
+}
+
+func TestParseAchromaticHuePreservation(t *testing.T) {
+	got, err := Parse("hsl(280 0% 50%)")
+	if err != nil {
+		t.Fatalf("Parse achromatic HSL: %v", err)
+	}
+	if !got.HasHue || math.Abs(got.HSV.H-280) > 1e-6 {
+		t.Fatalf("achromatic HSL lost hue: %+v", got)
+	}
+
+	noneHue, err := Parse("oklch(60% 0 none)")
+	if err != nil {
+		t.Fatalf("Parse oklch none hue: %v", err)
+	}
+	if noneHue.HasHue {
+		t.Fatalf("oklch none hue should report HasHue=false: %+v", noneHue)
+	}
+}
+
+func TestParseRejectsInvalidInputs(t *testing.T) {
+	bad := []string{
+		"",
+		"   ",
+		"#12",
+		"#12345",
+		"#1234567",
+		"#GGGGGG",
+		"rgb()",
+		"rgb(10 20)",
+		"rgb(10, 20, 50%)", // mixed number and percent in legacy comma mode
+		"rgb(10, 20, 30 / 50%)",
+		"rgb(10 20 30 /)",
+		"rgb(NaN 0 0)",
+		"rgb(Inf 0 0)",
+		"rgb(1_0 20 30)",
+		"hsl(120 50 50%)", // missing % on saturation
+		"oklch(50%, 0.1, 200)",
+		"cmyk(0 100% 100% 0)",
+	}
+	for _, input := range bad {
+		if got, err := Parse(input); err == nil {
+			t.Fatalf("Parse(%q) succeeded with %+v; want error", input, got)
+		}
+	}
+}
+
+func TestContrastCompositingAndUnknownBackground(t *testing.T) {
+	// Unknown background must never fabricate a WCAG grade.
+	ratio, grade, _ := Contrast(RGBA8{47, 107, 255, 255}, RGBA8{}, false)
+	if grade != GradeUnknown || ratio != 0 {
+		t.Fatalf("missing background = (%v, %v), want GradeUnknown", ratio, grade)
+	}
+	// Translucent background has an unknown backdrop behind it.
+	ratio, grade, _ = Contrast(RGBA8{47, 107, 255, 255}, RGBA8{255, 255, 255, 128}, true)
+	if grade != GradeUnknown || ratio != 0 {
+		t.Fatalf("translucent background = (%v, %v), want GradeUnknown", ratio, grade)
+	}
+
+	ratio, grade, comp := Contrast(RGBA8{47, 107, 255, 204}, RGBA8{255, 255, 255, 255}, true)
+	if math.Abs(ratio-3.27) > 0.02 || grade != GradeAALarge {
+		t.Fatalf("#2F6BFFCC on white = (%.2f, %v), want (3.27, GradeAALarge)", ratio, grade)
+	}
+	if !approxRGBA8(comp, RGBA8{89, 137, 255, 255}, 1) {
+		t.Fatalf("composited = %+v, want ~{89, 137, 255, 255}", comp)
+	}
+
+	// Pure black on pure white = 21:1 AAA.
+	ratio, grade, _ = Contrast(RGBA8{0, 0, 0, 255}, RGBA8{255, 255, 255, 255}, true)
+	if math.Abs(ratio-21.0) > 1e-6 || grade != GradeAAA {
+		t.Fatalf("black on white = (%.2f, %v), want (21.00, GradeAAA)", ratio, grade)
+	}
+}

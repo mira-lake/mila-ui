@@ -9,6 +9,8 @@ import (
 var catalogEntries = []CatalogEntry{
 	catalogIdentity("CommandPalette-01", "Command Palette", commandPaletteCatalogEntry()),
 	catalogIdentity("ThreadInfo-01", "Thread Info", threadInfoCatalogEntry()),
+
+	catalogIdentity("ColorPicker-01", "Color Picker", colorPickerCatalogEntry()),
 	catalogIdentity("Recorder-01", "Expanding Voice Recorder", recorderCatalogEntry(0)),
 	catalogIdentity("Recorder-02", "Sliding Voice Recorder", recorderCatalogEntry(1)),
 	catalogIdentity("Dialog-01", "Basic Dialog", dialogCatalogEntry(0)),

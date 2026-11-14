@@ -519,6 +519,12 @@
   "@catalog_checkbox_purpose": {
     "description": "Checkbox family: caller-owned selections; finite groups skip unavailable leaves."
   },
+  "@catalog_color_picker_name": {
+    "description": "Catalog name for ColorPicker-01."
+  },
+  "@catalog_color_picker_purpose": {
+    "description": "Catalog purpose summary for ColorPicker-01."
+  },
   "@catalog_input_action_name": {
     "description": "Catalogue display name; route ID stays input-action"
   },
@@ -1242,6 +1248,69 @@
   },
   "@codeAction": {
     "description": "Component browser"
+  },
+  "@colorPickerDemoBackdropDark": {
+    "description": "Opaque dark backdrop option in ColorPicker demo settings."
+  },
+  "@colorPickerDemoBackdropLabel": {
+    "description": "Segmented setting label for switching the demo host backdrop."
+  },
+  "@colorPickerDemoBackdropPaper": {
+    "description": "Opaque light backdrop option in ColorPicker demo settings."
+  },
+  "@colorPickerDemoBackdropUnknown": {
+    "description": "Nil backdrop option demonstrating honest unknown contrast."
+  },
+  "@colorPickerDemoClearDraft": {
+    "description": "Host action demonstrating direct SetDraft(\"\") clear without confirmation."
+  },
+  "@colorPickerDemoContract": {
+    "description": "Ownership, color conversion, contrast, keyboard, and eyedropper boundary summary."
+  },
+  "@colorPickerDemoContractTitle": {
+    "description": "Contract section heading for ColorPicker-01."
+  },
+  "@colorPickerDemoContrastNote": {
+    "description": "Caption prefix reporting WCAG contrast against the selected opaque host backdrop."
+  },
+  "@colorPickerDemoDescription": {
+    "description": "Lead description for the ColorPicker-01 showcase."
+  },
+  "@colorPickerDemoDisabled": {
+    "description": "Checkbox label toggling Disabled on the ColorPicker demo."
+  },
+  "@colorPickerDemoLabel": {
+    "description": "Field label passed to the demo ColorPicker."
+  },
+  "@colorPickerDemoPresetCoral": {
+    "description": "Host backfill action button in the ColorPicker demo."
+  },
+  "@colorPickerDemoReadOnly": {
+    "description": "Checkbox label toggling ReadOnly on the ColorPicker demo."
+  },
+  "@colorPickerDemoReduced": {
+    "description": "Checkbox label toggling ReduceMotion on the ColorPicker demo."
+  },
+  "@colorPickerDemoResetDefault": {
+    "description": "Host reset button restoring default color and swatches."
+  },
+  "@colorPickerDemoSamplePrimary": {
+    "description": "Solid accent sample pill inside the companion host token card."
+  },
+  "@colorPickerDemoSampleTinted": {
+    "description": "Translucent tinted badge inside the companion host token card."
+  },
+  "@colorPickerDemoSwatchesSuffix": {
+    "description": "Feedback suffix reporting how many swatches the demo host currently holds."
+  },
+  "@colorPickerDemoTitle": {
+    "description": "Section title and default Chinese name for ColorPicker-01."
+  },
+  "@colorPickerDemoTokenCardTitle": {
+    "description": "Title of the companion host token card next to the ColorPicker."
+  },
+  "@colorPickerDemoUnknownBackdropNote": {
+    "description": "Caption shown when the host backdrop is set to unknown."
   },
   "@documentCode01": {
     "description": "internal/gallery/browser_document.go · documentCode; keep API identifiers unchanged."
@@ -1979,6 +2048,9 @@
   },
   "@navCodeInputs": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
+  },
+  "@navColorPicker": {
+    "description": "Color picker family navigation module label."
   },
   "@navCombinedInputs": {
     "description": "Navigation display label; canonical route/group value remains unchanged."
@@ -3434,6 +3506,8 @@
   "catalog_code_editor_themes_purpose": "分别切换语法与三组亮暗主题，保留当前文稿。",
   "catalog_code_editor_wrap_name": "长行与换行",
   "catalog_code_editor_wrap_purpose": "在横向滚动与自动换行之间切换，保持原生编辑状态。",
+  "catalog_color_picker_name": "颜色选择器",
+  "catalog_color_picker_purpose": "色块触发器原位展开一体调色面板，支持二维明暗饱和度、色相、透明度、Hex/RGB/HSL/OKLCH 输入、对比度读数与保存色板。",
   "catalog_date_picker_basic_name": "基础日期选择",
   "catalog_date_picker_basic_purpose": "点击字段打开日历，选中日期后直接回填并关闭。",
   "catalog_date_picker_clear_name": "可清空日期",
@@ -4013,6 +4087,27 @@
   "codeEditorUnknown": "模拟结果未知",
   "codeEditorUnknownSimulation": "模拟回执未知，请核对原请求后继续；当前稿保留。",
   "codeEditorUsage": "用法与交互",
+  "colorPickerDemoBackdropDark": "深色底面",
+  "colorPickerDemoBackdropLabel": "宿主背景",
+  "colorPickerDemoBackdropPaper": "浅色纸面",
+  "colorPickerDemoBackdropUnknown": "未知背景",
+  "colorPickerDemoClearDraft": "清空草稿",
+  "colorPickerDemoContract": "颜色值、保存色板顺序、背景参照和持久化均归宿主所有。灰色或全黑调节保留当前工作色相，切换 Hex／RGB／HSL／OKLCH 格式不会令二维指示器跳变；超出 sRGB 色域的 OKLCH 输入按 CSS Color 4 感知色域映射至 sRGB 并提示。透明色按宿主不透明背景真实合成后再计算 WCAG 2.1 对比度，背景未知时提示“未知背景”。Escape 在输入框含未提交草稿时先恢复当前色值，再次按下关闭面板并将焦点还给色块触发器。MyGo v0.8.3 暂未提供跨平台屏幕取色接口，控件不展示伪装吸管按钮。",
+  "colorPickerDemoContractTitle": "职责与支持边界",
+  "colorPickerDemoContrastNote": "当前宿主背景合成对比度",
+  "colorPickerDemoDescription": "点击色块从左上对齐展开一体面板：顶部保留当前色块、名称与色值，下方依次为二维饱和度明度调色面、色相与透明度滑轨、可切换格式的文本输入、基于宿主背景的真实对比度读数，以及归宿主所有的保存色板。",
+  "colorPickerDemoDisabled": "禁用控件",
+  "colorPickerDemoLabel": "强调色",
+  "colorPickerDemoPresetCoral": "回填珊瑚色",
+  "colorPickerDemoReadOnly": "只读检视",
+  "colorPickerDemoReduced": "减少动效",
+  "colorPickerDemoResetDefault": "恢复默认",
+  "colorPickerDemoSamplePrimary": "主按钮示例",
+  "colorPickerDemoSampleTinted": "浅底标记",
+  "colorPickerDemoSwatchesSuffix": "个保存色块",
+  "colorPickerDemoTitle": "颜色选择器",
+  "colorPickerDemoTokenCardTitle": "宿主令牌预览",
+  "colorPickerDemoUnknownBackdropNote": "宿主未指定确定不透明背景，面板对比度保持未知（—），不编造等级。",
   "compactBorderedDescriptionsContract": "与 Descriptions-03 使用同一组字段和同一套边框样式；通过 Compact 与 Bordered 组合得到紧凑版本。正文仍可完整换行和选择复制，宽窄与长文本设置只影响当前示例。",
   "compactBorderedDescriptionsLabel": "应用资料",
   "compactBorderedDescriptionsLongValue": "这组数据描述当前运行环境。只读字段可以随宿主数据刷新；较长的说明完整换行，便于阅读和复制。",
@@ -4838,6 +4933,7 @@
   "navCodeDisplay": "代码展示",
   "navCodeEditor": "代码编辑器",
   "navCodeInputs": "验证码输入",
+  "navColorPicker": "颜色选择器",
   "navCombinedInputs": "组合输入框",
   "navCommandPalette": "命令面板",
   "navComposer": "会话输入区",
