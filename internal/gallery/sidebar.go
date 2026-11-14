@@ -61,13 +61,14 @@ type sidebarForm struct {
 }
 
 type sidebarDemo struct {
-	Forms, Previews [9]sidebarForm
+	Forms, Modules, Previews [9]sidebarForm
 }
 
 func newSidebarDemo() sidebarDemo {
 	var d sidebarDemo
 	for i := range d.Forms {
 		d.Forms[i] = newSidebarForm(i)
+		d.Modules[i] = newSidebarForm(i)
 		d.Previews[i] = newSidebarForm(i)
 	}
 	return d
@@ -490,6 +491,9 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 
 func (s *State) sidebarSections(index int) []documentSection {
 	d := &s.Sidebar.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Sidebar.Modules[index]
+	}
 	return []documentSection{
 		{ID: "usage", Title: navCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 			var feedback func()

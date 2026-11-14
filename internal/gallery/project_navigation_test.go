@@ -109,6 +109,34 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 	}
 }
 
+func TestProjectNavigationModuleDetailRoundTripRetainsSeparateOwners(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	detail := &s.Sidebar.Forms[projectNavigationFormIndex]
+	detail.Selected = "conversation-review"
+	tt.Frame()
+	entry, ok := LookupCatalogCode("ProjectNavigation-01")
+	if !ok {
+		t.Fatal("project navigation missing")
+	}
+	moduleRoute := "#components/module/" + browserModuleSlug(browserModuleKey(entry.NavigationGroup, entry.NavigationModule))
+	for range 3 {
+		s.RestoreBrowserLocation(moduleRoute)
+		tt.Frame()
+		module := &s.Sidebar.Modules[projectNavigationFormIndex]
+		module.Selected = "conversation-notes"
+		tt.Frame()
+		s.RestoreBrowserLocation("#components/ProjectNavigation-01")
+		tt.Frame()
+		if detail.Selected != "conversation-review" || module.Selected != "conversation-notes" {
+			t.Fatal("module/detail navigation replaced or shared caller-owned state")
+		}
+	}
+}
+
 func TestProjectNavigationArchiveCurrentReturnsHomeAfterAcceptance(t *testing.T) {
 	d := newSidebarForm(projectNavigationFormIndex)
 	tt := ui.NewTesterWith(func(c *ui.Context) {
