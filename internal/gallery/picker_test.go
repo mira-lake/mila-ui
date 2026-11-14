@@ -11,7 +11,7 @@ import (
 func TestSelectCatalogFormsAndCode(t *testing.T) {
 	for i, id := range selectIDs {
 		e, ok := LookupCatalogID(id)
-		if !ok || e.Legacy || e.Index != 131+i {
+		if !ok || e.Legacy || e.Index != selectPage(i) {
 			t.Fatal(id)
 		}
 		for _, width := range []int{390, 1440} {
@@ -26,7 +26,7 @@ func TestSelectCatalogFormsAndCode(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := &s.Selects.Forms[i]
-			if !d.Disabled || s.Selects.Previews[i].Disabled || s.Selects.Forms[(i+1)%8].Disabled {
+			if !d.Disabled || s.Selects.Previews[i].Disabled || s.Selects.Forms[(i+1)%len(selectIDs)].Disabled {
 				t.Fatal("settings leaked")
 			}
 			code := selectCode(i, d, "zh-Hans")
@@ -39,4 +39,11 @@ func TestSelectCatalogFormsAndCode(t *testing.T) {
 			s.Close()
 		}
 	}
+}
+
+func selectPage(index int) int {
+	if index == 8 {
+		return 424
+	}
+	return 131 + index
 }

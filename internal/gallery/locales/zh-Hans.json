@@ -5538,5 +5538,19 @@
   "inputMonthlySuffix": "/月",
   "@inputMonthlySuffix": {
     "description": "Billing period displayed after a currency amount; not part of the editable value."
-  }
+  },
+  "catalog_select_tree_name": "树形单选",
+  "catalog_select_tree_purpose": "从多层分类中选择一项资源。箭头展开，可选行确认。",
+  "treeSelectLabel": "资源",
+  "treeSelectPlaceholder": "选择一项资源",
+  "treeSelectResources": "资源分类",
+  "treeSelectDesign": "设计",
+  "treeSelectGuidelines": "无障碍界面设计与共享交互模式的详细指南",
+  "treeSelectResearch": "研究",
+  "treeSelectEngineering": "工程",
+  "treeSelectPlatform": "平台",
+  "treeSelectArchive": "归档（不可用）",
+  "treeSelectShared": "共享集合",
+  "treeSelectContract": "宿主保留一个选中 ID 和 TreeSelectState。分类负责展开，只有明确可选的行才确认。方向键导航当前可见树，Enter 确认，Escape 关闭。展开、焦点和数据暂缺都不改选中值。禁用子树保留可读，键盘导航跳过。",
+  "treeSelectContractTitle": "选择与展开边界"
 }

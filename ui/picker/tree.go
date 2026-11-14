@@ -1,0 +1,303 @@
+package picker
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// TreeSelectNode is a caller-owned local choice with a stable, nonempty ID,
+// unique across the whole tree. Labels may repeat. Selectable explicitly allows
+// confirmation, including on branches; its zero value makes a category only.
+// Disabled makes this node and its descendants unavailable. Children is finite
+// local data, with no loading or file-system semantics.
+type TreeSelectNode struct {
+	ID, Label, Description string
+	Icon                   *ui.SVG
+	Selectable, Disabled   bool
+	Children               []TreeSelectNode
+}
+
+// TreeSelectOptions styles a tree picker using the ordinary Select frame and
+// popup. MissingLabels supplies names for IDs temporarily absent from the tree data.
+// OnChange reports changed values from confirmation or explicit clear only.
+// Disabled, Loading and Error prevent confirmation without discarding the value.
+type TreeSelectOptions struct {
+	OnChange                              func()
+	Label, Placeholder                    string
+	Clearable, Disabled, Invalid, Loading bool
+	Error                                 string
+	MissingLabels                         map[string]string
+	Appearance                            *theme.Appearance
+}
+
+// TreeSelectState retains expansion, popup visibility and native focus identity.
+// Keep one zero-value-ready state per keyed instance and window, outside the
+// view. The selected ID and tree data remain separately owned by the caller.
+type TreeSelectState struct {
+	open         bool
+	active       string
+	hadTreeFocus bool
+	shown        bool
+	trigger      ui.Handle
+	nodes        map[string]*treeSelectNodeState
+}
+
+type treeSelectNodeState struct {
+	open   bool
+	handle ui.Handle
+}
+
+func (s *TreeSelectState) node(id string) *treeSelectNodeState {
+	if s.nodes == nil {
+		s.nodes = make(map[string]*treeSelectNodeState)
+	}
+	if s.nodes[id] == nil {
+		s.nodes[id] = &treeSelectNodeState{}
+	}
+	return s.nodes[id]
+}
+
+// Expanded reports retained branch expansion, even while the popup is closed.
+func (s *TreeSelectState) Expanded(id string) bool {
+	n := s.nodes[id]
+	return n != nil && n.open
+}
+
+// SetExpanded changes branch expansion without changing the selected ID. When
+// a focused descendant becomes hidden, focus returns to the visible ancestor.
+func (s *TreeSelectState) SetExpanded(id string, expanded bool) { s.node(id).open = expanded }
+
+// TreeSelect edits one caller-owned ID using a native TreeBase in a PopoverBase.
+// Empty ID means unselected; unknown or folded selections are retained. Key the
+// instance before construction. Arrows navigate/expand without selecting; Enter,
+// Space or a selectable row confirms. Disclosure arrows never confirm. Escape,
+// Tab away and outside presses dismiss without changing the value.
+func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes []TreeSelectNode, o TreeSelectOptions) ui.Element {
+	options := SelectOptions{OnChange: o.OnChange, Label: o.Label, Placeholder: o.Placeholder,
+		Clearable: o.Clearable, Disabled: o.Disabled, Invalid: o.Invalid, Loading: o.Loading,
+		Error: o.Error, MissingLabels: o.MissingLabels, Appearance: o.Appearance}
+	frame := selectFrame(c, options)
+	label, glyph := treeSelectLabel(*selected, nodes, o.MissingLabels)
+	wasOpen := state.shown
+	var trigger ui.Element
+	frame.Children(func() {
+		c.Key("trigger")
+		trigger = ui.ButtonBase(c).Bind(&state.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
+			Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
+			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
+			MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8)
+		trigger.OnClick(func() { state.open = !state.open })
+		trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
+		trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
+		trigger.Children(func() {
+			if glyph != nil {
+				ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+			}
+			text := label
+			if *selected == "" {
+				text = selectPlaceholder(c, options)
+			}
+			value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
+			if *selected == "" {
+				value.TextColor(c.Theme().TextMuted)
+			}
+		})
+		var ids []string
+		if *selected != "" {
+			ids = []string{*selected}
+		}
+		selectClear(c, frame, options, ids, func() { *selected = ""; state.open = false; state.trigger.Focus(c) })
+		c.Key("disclose")
+		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled).TabStop(false).
+			OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
+	})
+	if o.Disabled {
+		state.open = false
+	}
+	// Native focus is committed independently of construction order. Reconcile
+	// hidden descendants before building the tree, without touching selection.
+	for id, n := range state.nodes {
+		if n.handle.Focused(c) {
+			state.active = id
+		}
+	}
+	target, visible := treeSelectFocus(nodes, state, state.active, *selected)
+	confirm := func(id string) {
+		if o.Disabled || o.Loading || o.Error != "" {
+			return
+		}
+		state.open = false
+		state.trigger.Focus(c)
+		if *selected != id {
+			*selected = id
+			selectChanged(options)
+		}
+	}
+	panel := ui.PopoverBase(c, trigger, &state.open, func(panel ui.Element) {
+		selectPopup(c, panel, frame, options, func() {
+			if selectStatus(c, options) {
+				return
+			}
+			tree := ui.TreeBase(c)
+			trigger.Controls(tree.Root)
+			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Children(func() {
+				treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
+			})
+			if len(nodes) == 0 {
+				ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+			}
+		})
+	})
+	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible) {
+		state.node(target).handle.Focus(c)
+		state.active = target
+	}
+	if panel.Valid() && panel.Dismissed() {
+		// Escape restores the trigger. Outside presses retain the native target.
+		if active := state.nodes[state.active]; active != nil && !frame.FocusWithin() && active.handle.FocusWithin(c) {
+			state.trigger.Focus(c)
+		}
+	}
+	if state.open && panel.Valid() {
+		focused := panel.FocusWithin()
+		if wasOpen && !focused && (state.hadTreeFocus || (target == "" || o.Loading || o.Error != "") && !frame.FocusWithin()) {
+			state.open = false
+		}
+		state.hadTreeFocus = focused
+	} else {
+		state.hadTreeFocus = false
+	}
+	state.shown = state.open
+	trigger.Expanded(state.open)
+	selectFrameState(c, frame, options)
+	return frame
+}
+
+func treeSelectLabel(id string, nodes []TreeSelectNode, missing map[string]string) (string, *ui.SVG) {
+	var find func([]TreeSelectNode) *TreeSelectNode
+	find = func(nodes []TreeSelectNode) *TreeSelectNode {
+		for i := range nodes {
+			if nodes[i].ID == id {
+				return &nodes[i]
+			}
+			if n := find(nodes[i].Children); n != nil {
+				return n
+			}
+		}
+		return nil
+	}
+	if n := find(nodes); n != nil {
+		return n.Label, n.Icon
+	}
+	if label := missing[id]; label != "" {
+		return label, nil
+	}
+	return id, nil
+}
+
+// treeSelectFocus prefers the active visible node, its folded ancestor, then
+// the visible selected node and finally the first available node.
+func treeSelectFocus(nodes []TreeSelectNode, s *TreeSelectState, active, selected string) (string, bool) {
+	first, chosen, target := "", "", ""
+	visible := false
+	var walk func([]TreeSelectNode, string, bool)
+	walk = func(nodes []TreeSelectNode, ancestor string, disabled bool) {
+		for _, n := range nodes {
+			blocked := disabled || n.Disabled
+			isVisible := ancestor == "" && !blocked
+			if isVisible {
+				if first == "" {
+					first = n.ID
+				}
+				if n.ID == selected {
+					chosen = n.ID
+				}
+			}
+			if n.ID == active {
+				visible = isVisible
+				if !blocked {
+					target = n.ID
+					if ancestor != "" {
+						target = ancestor
+					}
+				}
+			}
+			next := ancestor
+			if next == "" && !s.node(n.ID).open {
+				next = n.ID
+			}
+			walk(n.Children, next, blocked)
+		}
+	}
+	walk(nodes, "", false)
+	if target != "" {
+		return target, visible
+	}
+	if chosen != "" {
+		return chosen, false
+	}
+	return first, false
+}
+
+func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *TreeSelectState, selected string, disabled bool, depth int, confirm func(string)) {
+	for _, n := range nodes {
+		ns := s.node(n.ID)
+		blocked := disabled || n.Disabled
+		var open *bool
+		if len(n.Children) > 0 {
+			open = &ns.open
+		}
+		c.Key(n.ID)
+		var row ui.Element
+		var children func(func())
+		if blocked {
+			// TreeBase's navigation includes every Item, even disabled ones.
+			// Unavailable subtrees remain readable but are not navigation stops.
+			row = ui.Row(c).Role(ui.RoleTreeItem).Level(depth + 1)
+			if open != nil {
+				row.Expanded(*open)
+			}
+			children = func(fn func()) {
+				if open != nil && *open {
+					ui.Column(c).FillWidth().Children(fn)
+				}
+			}
+		} else {
+			part := tree.Item(open)
+			row = part.Row.Bind(&ns.handle)
+			children = func(fn func()) { part.Group(fn) }
+		}
+		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}
+		selectOptionFacePrefix(c, row, choice, selected == n.ID, false, func() {
+			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
+			if open != nil {
+				arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
+				glyph := icons.ChevronRight()
+				if c.Direction() == ui.RightToLeft {
+					glyph = icons.ChevronLeft()
+				}
+				if *open {
+					glyph = icons.ChevronDown()
+				}
+				arrow.Children(func() { ui.Icon(c, glyph).Size(14, 14).AccessHidden(true) })
+			}
+		})
+		row.PaddingStart(12 + 16*float32(depth)).AccessSelected(selected == n.ID)
+		if !blocked && (row.Hovered() || row.FocusVisible()) {
+			row.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
+		}
+		row.OnClick(func() {
+			if !blocked {
+				if n.Selectable {
+					confirm(n.ID)
+				} else if open != nil {
+					*open = !*open
+				}
+			}
+		})
+		children(func() { treeSelectRows(c, tree, n.Children, s, selected, blocked, depth+1, confirm) })
+	}
+}

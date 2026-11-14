@@ -72,6 +72,7 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Select-06", "Tag Select", selectCatalogEntry(5, "select-tags")),
 	catalogIdentity("Select-07", "Icon Select", selectCatalogEntry(6, "select-icons")),
 	catalogIdentity("Select-08", "Searchable Multiple Select", selectCatalogEntry(7, "select-multiple-search")),
+ catalogIdentity("Select-09", "Tree Select", selectCatalogEntry(8, "select-tree")),
 	catalogIdentity("Slider-01", "Basic Slider", sliderCatalogEntry(0, "slider")),
 	catalogIdentity("Slider-02", "Icon Slider", sliderCatalogEntry(1, "slider-icons")),
 	catalogIdentity("Slider-03", "Stepped Slider", sliderCatalogEntry(2, "slider-step")),

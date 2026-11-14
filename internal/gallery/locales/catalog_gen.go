@@ -20965,3 +20965,115 @@ func InputMonthlySuffix() string { return In(i18n.Locale()).InputMonthlySuffix()
 func (msgs Messages) InputMonthlySuffix() string {
 	return Catalog.Format(msgs.locale, "inputMonthlySuffix", nil)
 }
+
+// CatalogSelectTreeName returns a localized message.
+func CatalogSelectTreeName() string { return In(i18n.Locale()).CatalogSelectTreeName() }
+
+// CatalogSelectTreeName returns a localized message.
+func (msgs Messages) CatalogSelectTreeName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_tree_name", nil)
+}
+
+// CatalogSelectTreePurpose returns a localized message.
+func CatalogSelectTreePurpose() string { return In(i18n.Locale()).CatalogSelectTreePurpose() }
+
+// CatalogSelectTreePurpose returns a localized message.
+func (msgs Messages) CatalogSelectTreePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_tree_purpose", nil)
+}
+
+// TreeSelectLabel returns a localized message.
+func TreeSelectLabel() string { return In(i18n.Locale()).TreeSelectLabel() }
+
+// TreeSelectLabel returns a localized message.
+func (msgs Messages) TreeSelectLabel() string {
+	return Catalog.Format(msgs.locale, "treeSelectLabel", nil)
+}
+
+// TreeSelectPlaceholder returns a localized message.
+func TreeSelectPlaceholder() string { return In(i18n.Locale()).TreeSelectPlaceholder() }
+
+// TreeSelectPlaceholder returns a localized message.
+func (msgs Messages) TreeSelectPlaceholder() string {
+	return Catalog.Format(msgs.locale, "treeSelectPlaceholder", nil)
+}
+
+// TreeSelectResources returns a localized message.
+func TreeSelectResources() string { return In(i18n.Locale()).TreeSelectResources() }
+
+// TreeSelectResources returns a localized message.
+func (msgs Messages) TreeSelectResources() string {
+	return Catalog.Format(msgs.locale, "treeSelectResources", nil)
+}
+
+// TreeSelectDesign returns a localized message.
+func TreeSelectDesign() string { return In(i18n.Locale()).TreeSelectDesign() }
+
+// TreeSelectDesign returns a localized message.
+func (msgs Messages) TreeSelectDesign() string {
+	return Catalog.Format(msgs.locale, "treeSelectDesign", nil)
+}
+
+// TreeSelectGuidelines returns a localized message.
+func TreeSelectGuidelines() string { return In(i18n.Locale()).TreeSelectGuidelines() }
+
+// TreeSelectGuidelines returns a localized message.
+func (msgs Messages) TreeSelectGuidelines() string {
+	return Catalog.Format(msgs.locale, "treeSelectGuidelines", nil)
+}
+
+// TreeSelectResearch returns a localized message.
+func TreeSelectResearch() string { return In(i18n.Locale()).TreeSelectResearch() }
+
+// TreeSelectResearch returns a localized message.
+func (msgs Messages) TreeSelectResearch() string {
+	return Catalog.Format(msgs.locale, "treeSelectResearch", nil)
+}
+
+// TreeSelectEngineering returns a localized message.
+func TreeSelectEngineering() string { return In(i18n.Locale()).TreeSelectEngineering() }
+
+// TreeSelectEngineering returns a localized message.
+func (msgs Messages) TreeSelectEngineering() string {
+	return Catalog.Format(msgs.locale, "treeSelectEngineering", nil)
+}
+
+// TreeSelectPlatform returns a localized message.
+func TreeSelectPlatform() string { return In(i18n.Locale()).TreeSelectPlatform() }
+
+// TreeSelectPlatform returns a localized message.
+func (msgs Messages) TreeSelectPlatform() string {
+	return Catalog.Format(msgs.locale, "treeSelectPlatform", nil)
+}
+
+// TreeSelectArchive returns a localized message.
+func TreeSelectArchive() string { return In(i18n.Locale()).TreeSelectArchive() }
+
+// TreeSelectArchive returns a localized message.
+func (msgs Messages) TreeSelectArchive() string {
+	return Catalog.Format(msgs.locale, "treeSelectArchive", nil)
+}
+
+// TreeSelectShared returns a localized message.
+func TreeSelectShared() string { return In(i18n.Locale()).TreeSelectShared() }
+
+// TreeSelectShared returns a localized message.
+func (msgs Messages) TreeSelectShared() string {
+	return Catalog.Format(msgs.locale, "treeSelectShared", nil)
+}
+
+// TreeSelectContract returns a localized message.
+func TreeSelectContract() string { return In(i18n.Locale()).TreeSelectContract() }
+
+// TreeSelectContract returns a localized message.
+func (msgs Messages) TreeSelectContract() string {
+	return Catalog.Format(msgs.locale, "treeSelectContract", nil)
+}
+
+// TreeSelectContractTitle returns a localized message.
+func TreeSelectContractTitle() string { return In(i18n.Locale()).TreeSelectContractTitle() }
+
+// TreeSelectContractTitle returns a localized message.
+func (msgs Messages) TreeSelectContractTitle() string {
+	return Catalog.Format(msgs.locale, "treeSelectContractTitle", nil)
+}
