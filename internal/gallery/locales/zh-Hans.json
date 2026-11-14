@@ -993,6 +993,12 @@
   "@catalog_tabs_controlled_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
+  "@catalog_tabs_draggable_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "@catalog_tabs_draggable_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
   "@catalog_tabs_icons_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -2815,6 +2821,14 @@
   "@tabsOpenPlan": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
+  "@tabsOrderSummary": {
+    "description": "Live order readout in the draggable tabs gallery form.",
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
   "@tabsOverview": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -2835,8 +2849,17 @@
       }
     }
   },
+  "@tabsReduceMotion": {
+    "description": "Toggle immediate displacement without spring motion in the draggable tabs demo."
+  },
+  "@tabsReorderHint": {
+    "description": "Interaction hint for same-strip draggable tabs."
+  },
   "@tabsReports": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "@tabsResetOrder": {
+    "description": "Restore the initial pages and order in the draggable tabs demo."
   },
   "@tabsResources": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
@@ -3807,6 +3830,8 @@
   "catalog_tabs_closable_purpose": "使用叉号或 Delete 请求关闭页面，用加号新增独立页面。",
   "catalog_tabs_controlled_name": "宿主控制标签页",
   "catalog_tabs_controlled_purpose": "分别尝试提示更新与展开计划，提示状态不会自动切页。",
+  "catalog_tabs_draggable_name": "可拖拽排序标签页",
+  "catalog_tabs_draggable_purpose": "在嵌入式轨道内左右拖拽标签越过邻项换序，保留原稳定 ID、编辑内容与原生撤销。",
   "catalog_tabs_icons_name": "图标标签页",
   "catalog_tabs_icons_purpose": "用前置图标辅助识别页面，文字名称与原生导航保持可用。",
   "catalog_tabs_scrollable_name": "可滚动标签页",
@@ -5392,7 +5417,7 @@
   "tabsChanges": "变更",
   "tabsClearNotice": "清除提示",
   "tabsConsole": "控制台",
-  "tabsContract": "标签页只切换本地内容。方向键、Home 和 End 选择页面并跳过禁用项；切页保留输入与撤销。叉号或标签上的 Delete 发出关闭请求，宿主决定是否移除；加号由宿主新增页面。提示标记独立于选中项，外部控制由宿主在 UI 线程执行，这里不接真实 Agent 工具。",
+  "tabsContract": "标签页只切换本地内容。方向键、Home 和 End 选择页面并跳过禁用项；切页与拖拽换序均保留原稳定 ID、输入与撤销。设置 OnReorder 后，左右拖动或聚焦标签按 Alt+Shift+←/→ 发出重排意图，拖动中按 Esc 取消。叉号或标签上的 Delete 发出关闭请求，加号由宿主新增页面。提示标记独立于选中项，外部控制由宿主在 UI 线程执行，这里不接真实 Agent 工具。",
   "tabsContractTitle": "交互约定",
   "tabsDisableLast": "禁用最后一页",
   "tabsDisabled": "禁用标签页",
@@ -5410,12 +5435,16 @@
   "tabsNotes": "备注",
   "tabsNotifications": "通知",
   "tabsOpenPlan": "展开计划",
+  "tabsOrderSummary": "当前顺序：{order}",
   "tabsOverview": "概览",
   "tabsPermissions": "权限",
   "tabsPlan": "计划",
   "tabsPlanNotice": "计划有更新",
   "tabsPreviewBody": "当前页面：{label}",
+  "tabsReduceMotion": "减少动态效果",
+  "tabsReorderHint": "左右拖拽标签换序，聚焦标签时按 Alt+Shift+←/→ 调整顺序，拖动中按 Esc 取消。",
   "tabsReports": "报表",
+  "tabsResetOrder": "重置标签顺序",
   "tabsResources": "资源",
   "tabsSearch": "搜索",
   "tabsSettings": "设置",

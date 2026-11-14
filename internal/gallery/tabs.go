@@ -15,9 +15,25 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var tabsIDs = []string{"tabs-basic", "tabs-icons", "tabs-accent", "tabs-closable", "tabs-scrollable", "tabs-controlled"}
+var tabsIDs = []string{
+	"tabs-basic",
+	"tabs-icons",
+	"tabs-accent",
+	"tabs-closable",
+	"tabs-scrollable",
+	"tabs-controlled",
+	"tabs-draggable",
+}
 
 func tabsIndex(id string) int { return slices.Index(tabsIDs, id) }
+
+func tabsCatalogIndex(index int) int {
+	if index == 6 {
+		return 452
+	}
+	return 168 + index
+}
+
 func tabsCopy(language, key string, args ...map[string]any) string {
 	return galleryText(language, "tabs"+key, args...)
 }
@@ -26,31 +42,43 @@ type tabsPage struct {
 	ID, Key, Draft string
 	Number         int
 }
+
 type tabsCodeKey struct {
 	index                  int
 	language               string
 	disabled, last, notice bool
+	reduceMotion           bool
 }
+
 type tabsDemo struct {
-	Pages                         []*tabsPage
-	Selected                      string
-	Disabled, DisableLast, Notice bool
-	next                          int
-	code                          exampleCodeCache[tabsCodeKey]
+	Pages                                       []*tabsPage
+	Selected                                    string
+	Disabled, DisableLast, Notice, ReduceMotion bool
+	next                                        int
+	code                                        exampleCodeCache[tabsCodeKey]
 }
-type tabsFamily struct{ Forms, Previews [6]tabsDemo }
+
+type tabsFamily struct{ Forms, Previews [7]tabsDemo }
+
+func defaultTabsKeys(index int) []string {
+	keys := []string{"Overview", "Plan", "Notes"}
+	switch index {
+	case 4:
+		keys = append(keys, "Files", "Activity", "Settings", "History", "Search", "Resources", "Models", "Members", "Permissions", "Integrations", "Reports", "Notifications", "Audit", "Versions", "Branches", "Changes", "Console")
+	case 6:
+		keys = append(keys, "Files", "History")
+	}
+	return keys
+}
 
 func newTabsDemo(index int) tabsDemo {
 	d := tabsDemo{Selected: "overview", next: 1}
-	keys := []string{"Overview", "Plan", "Notes"}
-	if index == 4 {
-		keys = append(keys, "Files", "Activity", "Settings", "History", "Search", "Resources", "Models", "Members", "Permissions", "Integrations", "Reports", "Notifications", "Audit", "Versions", "Branches", "Changes", "Console")
-	}
-	for _, key := range keys {
+	for _, key := range defaultTabsKeys(index) {
 		d.Pages = append(d.Pages, &tabsPage{ID: strings.ToLower(key), Key: key})
 	}
 	return d
 }
+
 func newTabsFamily() tabsFamily {
 	var f tabsFamily
 	for i := range f.Forms {
@@ -59,12 +87,29 @@ func newTabsFamily() tabsFamily {
 	}
 	return f
 }
+
 func tabsPageLabel(p *tabsPage, language string) string {
 	if p.Number > 0 {
 		return tabsCopy(language, "NewPage", map[string]any{"number": p.Number})
 	}
 	return tabsCopy(language, p.Key)
 }
+
+func tabsPageIcon(id string) *ui.SVG {
+	switch id {
+	case "overview":
+		return icons.House()
+	case "plan":
+		return icons.ListChecks()
+	case "files":
+		return icons.Folder()
+	case "history":
+		return icons.History()
+	default:
+		return icons.FileText()
+	}
+}
+
 func (d *tabsDemo) close(id string) {
 	for i, p := range d.Pages {
 		if p.ID == id {
@@ -73,43 +118,107 @@ func (d *tabsDemo) close(id string) {
 		}
 	}
 }
+
 func (d *tabsDemo) add() {
 	p := &tabsPage{ID: fmt.Sprintf("extra-%d", d.next), Number: d.next}
 	d.next++
 	d.Pages = append(d.Pages, p)
 	d.Selected = p.ID
 }
+
+func (d *tabsDemo) reorder(id string, toIndex int) {
+	from := -1
+	for i, p := range d.Pages {
+		if p.ID == id {
+			from = i
+			break
+		}
+	}
+	if from < 0 || toIndex < 0 || toIndex >= len(d.Pages) || from == toIndex {
+		return
+	}
+	page := d.Pages[from]
+	d.Pages = slices.Delete(d.Pages, from, from+1)
+	d.Pages = slices.Insert(d.Pages, toIndex, page)
+}
+
+func (d *tabsDemo) resetOrder(index int) {
+	existing := make(map[string]*tabsPage, len(d.Pages))
+	for _, p := range d.Pages {
+		existing[p.ID] = p
+	}
+	keys := defaultTabsKeys(index)
+	next := make([]*tabsPage, 0, len(keys))
+	for _, key := range keys {
+		id := strings.ToLower(key)
+		if p, ok := existing[id]; ok {
+			next = append(next, p)
+		} else {
+			next = append(next, &tabsPage{ID: id, Key: key})
+		}
+	}
+	d.Pages = next
+	if d.Selected == "" {
+		d.Selected = "overview"
+	}
+}
+
+func tabsOrderSummaryText(d *tabsDemo, language string) string {
+	labels := make([]string, len(d.Pages))
+	for i, p := range d.Pages {
+		labels[i] = tabsPageLabel(p, language)
+	}
+	return tabsCopy(language, "OrderSummary", map[string]any{"order": strings.Join(labels, " → ")})
+}
+
 func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.TabsOptions {
 	o := tabs.TabsOptions{Label: tabsCopy(c.Locale(), "Navigation"), Disabled: d.Disabled}
-	if index == 2 {
+	switch index {
+	case 2:
 		o.Accent = theme.Colors(c.Theme().Dark).Brand
-	}
-	if index == 3 {
+	case 3:
 		o.Variant = tabs.TabsCard
 		o.OnClose = d.close
 		o.OnAdd = d.add
+	case 6:
+		o.Variant = tabs.TabsDeck
+		o.ReduceMotion = d.ReduceMotion
+		o.OnClose = d.close
+		o.OnAdd = d.add
+		o.OnReorder = d.reorder
 	}
 	return o
 }
+
 func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 	items := make([]tabs.TabItem, len(d.Pages))
 	for i, p := range d.Pages {
+		p := p
 		label := tabsPageLabel(p, c.Locale())
-		items[i] = tabs.TabItem{ID: p.ID, Label: label, Disabled: d.DisableLast && i == len(d.Pages)-1, Closable: index == 3, Content: func(c *ui.Context) {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-				bodyKey := "Body"
-				if preview {
-					bodyKey = "PreviewBody"
-				}
-				ui.Text(c, tabsCopy(c.Locale(), bodyKey, map[string]any{"label": tabsPageLabel(p, c.Locale())})).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
-				if !preview {
-					c.Key("draft")
-					input.Input(c, &p.Draft, input.InputOptions{Label: tabsCopy(c.Locale(), "Draft"), Placeholder: tabsCopy(c.Locale(), "DraftHint")}).FillWidth()
-				}
-			})
-		}}
+		items[i] = tabs.TabItem{
+			ID:       p.ID,
+			Label:    label,
+			Disabled: d.DisableLast && i == len(d.Pages)-1,
+			Closable: index == 3 || index == 6,
+			Content: func(c *ui.Context) {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+					bodyKey := "Body"
+					if preview {
+						bodyKey = "PreviewBody"
+					}
+					ui.Text(c, tabsCopy(c.Locale(), bodyKey, map[string]any{"label": tabsPageLabel(p, c.Locale())})).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
+					if !preview {
+						c.Key("draft")
+						input.Input(c, &p.Draft, input.InputOptions{Label: tabsCopy(c.Locale(), "Draft"), Placeholder: tabsCopy(c.Locale(), "DraftHint")}).FillWidth()
+					}
+				})
+			},
+		}
 		if index == 1 {
 			items[i].Icon = []*ui.SVG{icons.House(), icons.ListChecks(), icons.FileText()}[i%3]
+		}
+		if index == 6 {
+			items[i].Icon = tabsPageIcon(p.ID)
 		}
 		if index == 5 && p.ID == "plan" && d.Notice {
 			items[i].Attention = tabsCopy(c.Locale(), "PlanNotice")
@@ -120,9 +229,16 @@ func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
 	if len(d.Pages) == 0 {
 		ui.Text(c, tabsCopy(c.Locale(), "Empty")).TextColor(c.Theme().TextMuted)
 	}
+	if !preview && index == 6 && len(d.Pages) > 0 {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Margin(8, 0, 0, 0).Children(func() {
+			ui.Text(c, tabsOrderSummaryText(d, c.Locale())).FontSize(theme.FontCaption).TextColor(c.Theme().Text)
+			ui.Text(c, tabsCopy(c.Locale(), "ReorderHint")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		})
+	}
 }
+
 func tabsCode(index int, d *tabsDemo, language string) string {
-	key := tabsCodeKey{index, language, d.Disabled, d.DisableLast, d.Notice}
+	key := tabsCodeKey{index, language, d.Disabled, d.DisableLast, d.Notice, d.ReduceMotion}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		if index == 4 {
@@ -132,23 +248,28 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		if d.DisableLast {
 			b.WriteString("        Disabled: i == len(model.Pages)-1,\n")
 		}
-		if index == 3 {
+		if index == 3 || index == 6 {
 			b.WriteString("        Closable: true,\n")
 		}
 		fmt.Fprintf(&b, "        Content: func(c *ui.Context) {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            input.Input(c, &page.Draft, input.InputOptions{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
 		if index == 1 {
 			b.WriteString("    items[i].Icon = []*ui.SVG{icons.House(), icons.ListChecks(), icons.FileText()}[i%3]\n")
 		}
+		if index == 6 {
+			b.WriteString("    items[i].Icon = page.Icon\n")
+		}
 		if index == 5 && d.Notice {
 			fmt.Fprintf(&b, "    if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
 		}
 		b.WriteString("}\n")
 		fmt.Fprintf(&b, "options := tabs.TabsOptions{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled)
-		if index == 2 {
+		switch index {
+		case 2:
 			b.WriteString("options.Accent = theme.Colors(c.Theme().Dark).Brand\n")
-		}
-		if index == 3 {
+		case 3:
 			b.WriteString("options.Variant = tabs.TabsCard\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
+		case 6:
+			fmt.Fprintf(&b, "options.Variant = tabs.TabsDeck\noptions.ReduceMotion = %t\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n", d.ReduceMotion)
 		}
 		b.WriteString("c.Key(\"tabs\")\ntabs.Tabs(c, &model.SelectedID, items, options)")
 		if index == 5 {
@@ -157,6 +278,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 		return b.String()
 	})
 }
+
 func (s *State) tabsSections(index int) []documentSection {
 	d := &s.Tabs.Forms[index]
 	return []documentSection{{ID: "usage", Title: tabsCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
@@ -167,6 +289,9 @@ func (s *State) tabsSections(index int) []documentSection {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: tabsCopy(c.Locale(), "Disabled")})
 					checkbox.Checkbox(c, &d.DisableLast, checkbox.CheckboxOptions{Label: tabsCopy(c.Locale(), "DisableLast")})
+					if index == 6 {
+						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: tabsCopy(c.Locale(), "ReduceMotion")})
+					}
 				})
 				if index == 5 {
 					ui.Row(c).Wrap().Gap(8).Children(func() {
@@ -175,15 +300,38 @@ func (s *State) tabsSections(index int) []documentSection {
 						button.Button(c, tabsCopy(c.Locale(), "ClearNotice"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.Notice = false })
 					})
 				}
+				if index == 6 {
+					ui.Row(c).Wrap().Gap(8).Children(func() {
+						button.Button(c, tabsCopy(c.Locale(), "ResetOrder"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.resetOrder(index) })
+					})
+				}
 			})
 		}})
 	}}, {ID: "contract", Title: tabsCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
 		ui.Text(c, tabsCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
+
 func tabsCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 168 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "标签页", Category: "导航与组织", Doc: "docs/components/tabs.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	navOrder := 0
+	if index == 6 {
+		navOrder = 174
+	}
+	return CatalogEntry{
+		Index:            tabsCatalogIndex(index),
+		ID:               id,
+		Name:             galleryText("zh-Hans", key+"_name"),
+		ShortName:        galleryText("zh-Hans", key+"_name"),
+		Purpose:          galleryText("zh-Hans", key+"_purpose"),
+		NavigationGroup:  "基础控件",
+		NavigationModule: "标签页",
+		NavigationOrder:  navOrder,
+		Category:         "导航与组织",
+		Doc:              "docs/components/tabs.md",
+		Measure:          MeasureReading,
+		LivePreview:      true,
+		frame:            scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {
 			for _, section := range s.tabsSections(index) {
 				c.Key(section.ID)
@@ -192,5 +340,7 @@ func tabsCatalogEntry(index int, id string) CatalogEntry {
 					section.Body(c, d.ContentWidth)
 				})
 			}
-		}, sections: func(s *State) []documentSection { return s.tabsSections(index) }}
+		},
+		sections: func(s *State) []documentSection { return s.tabsSections(index) },
+	}
 }

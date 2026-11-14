@@ -132,6 +132,12 @@
   "@catalog_tabs_controlled_purpose": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
+  "@catalog_tabs_draggable_name": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
+  "@catalog_tabs_draggable_purpose": {
+    "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
+  },
   "@catalog_tabs_icons_name": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -360,6 +366,14 @@
   "@tabsOpenPlan": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
+  "@tabsOrderSummary": {
+    "description": "Live order readout in the draggable tabs gallery form.",
+    "placeholders": {
+      "order": {
+        "type": "String"
+      }
+    }
+  },
   "@tabsOverview": {
     "description": "Tabs gallery and host-control demonstration. IDs and user drafts are not translated."
   },
@@ -380,8 +394,17 @@
       }
     }
   },
+  "@tabsReduceMotion": {
+    "description": "Toggle immediate displacement without spring motion in the draggable tabs demo."
+  },
+  "@tabsReorderHint": {
+    "description": "Interaction hint for same-strip draggable tabs."
+  },
   "@tabsReports": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
+  },
+  "@tabsResetOrder": {
+    "description": "Restore the initial pages and order in the draggable tabs demo."
   },
   "@tabsResources": {
     "description": "Named sample pages fill the horizontal overflow demonstration in wide windows."
@@ -729,6 +752,8 @@
   "catalog_tabs_closable_purpose": "Request closing with the close button or Delete, and add independent pages with the plus button.",
   "catalog_tabs_controlled_name": "Controlled Tabs",
   "catalog_tabs_controlled_purpose": "Try marking an update and revealing a plan separately; attention does not automatically switch pages.",
+  "catalog_tabs_draggable_name": "Draggable Tabs",
+  "catalog_tabs_draggable_purpose": "Drag tabs horizontally across neighbors within the inset deck rail while keeping original IDs, drafts, and native undo.",
   "catalog_tabs_icons_name": "Icon Tabs",
   "catalog_tabs_icons_purpose": "Add leading icons while keeping meaningful names and native navigation.",
   "catalog_tabs_scrollable_name": "Scrollable Tabs",
@@ -1463,7 +1488,7 @@
   "tabsChanges": "Changes",
   "tabsClearNotice": "Clear notice",
   "tabsConsole": "Console",
-  "tabsContract": "Tabs switch local content only. Arrows, Home and End select pages, skipping disabled items. Switching preserves input and undo. Close buttons or Delete on a tab request closing; the host decides whether to remove it. The plus button asks the host to add a page. Attention is independent of selection. External control runs on the host UI thread; this example connects no real Agent tools.",
+  "tabsContract": "Tabs switch local content only. Arrows, Home and End select pages, skipping disabled items. Switching and reordering preserve original IDs, input, and undo. When OnReorder is set, horizontal drag or Alt+Shift+Left/Right on a focused tab emits a reorder intent, and Esc cancels an active drag. Close buttons or Delete request closing; the plus button asks the host to add a page. Attention is independent of selection. External control runs on the host UI thread; this example connects no real Agent tools.",
   "tabsContractTitle": "Interaction contract",
   "tabsDisableLast": "Disable the last page",
   "tabsDisabled": "Disable tabs",
@@ -1481,12 +1506,16 @@
   "tabsNotes": "Notes",
   "tabsNotifications": "Notifications",
   "tabsOpenPlan": "Reveal plan",
+  "tabsOrderSummary": "Current order: {order}",
   "tabsOverview": "Overview",
   "tabsPermissions": "Permissions",
   "tabsPlan": "Plan",
   "tabsPlanNotice": "Plan updated",
   "tabsPreviewBody": "Current page: {label}",
+  "tabsReduceMotion": "Reduce motion",
+  "tabsReorderHint": "Drag tabs horizontally to reorder, use Alt+Shift+Left/Right when focused, or press Esc to cancel.",
   "tabsReports": "Reports",
+  "tabsResetOrder": "Reset tab order",
   "tabsResources": "Resources",
   "tabsSearch": "Search",
   "tabsSettings": "Settings",
