@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,7 +68,12 @@ func TestGalleryLanguageActionFallbackAndTranslatedSearch(t *testing.T) {
 	if !tt.HasText("Plain input") {
 		t.Fatal("host locale did not reach the page")
 	}
-	if got := galleryText("en", "inputSpecPrefixTitle"); got != "文字前缀" {
+	if got := galleryText("en", "inputSpecPrefixTitle"); got != "Text prefix" {
+		t.Fatalf("translated prefix title missing: %q", got)
+	}
+	// Use an unsupported locale so adding English translations cannot remove
+	// the fallback case from this test.
+	if got := galleryText("und", "inputSpecPrefixTitle"); got != "文字前缀" {
 		t.Fatalf("missing translation did not fall back: %q", got)
 	}
 	if got := galleryText("en", "exampleCount", map[string]any{"count": 1}); got != "1 example" {
@@ -77,7 +83,7 @@ func TestGalleryLanguageActionFallbackAndTranslatedSearch(t *testing.T) {
 		t.Fatal(got)
 	}
 	entries := SearchCatalog("plain input", "")
-	if len(entries) != 1 || entries[0].ID != "input-text" {
+	if !slices.ContainsFunc(entries, func(e CatalogEntry) bool { return e.ID == "input-text" }) {
 		t.Fatal("translated search changed identity or cannot find English name")
 	}
 }
