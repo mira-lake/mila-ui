@@ -29,7 +29,7 @@ var sidebarFormIDs = [9]string{
 	"project-session-navigation",
 }
 
-var sidebarFormIndices = [9]int{85, 95, 182, 183, 184, 185, 393, 395, 394}
+var sidebarFormIndices = [9]int{85, 95, 182, 183, 184, 185, 421, 422, 423}
 
 func sidebarIndex(id string) int { return slices.Index(sidebarFormIDs[:], id) }
 

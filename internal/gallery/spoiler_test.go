@@ -1,0 +1,132 @@
+package gallery
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
+	for index, id := range spoilerIDs {
+		code := fmt.Sprintf("Spoiler-%02d", index+1)
+		e, ok := LookupCatalogCode(code)
+		if !ok || e.ID != id || navigationGroup(e) != "基础控件" || e.NavigationModule != "遮盖文本" {
+			t.Fatalf("missing spoiler form: %s", code)
+		}
+		for _, language := range []string{"zh-Hans", "en"} {
+			for _, dark := range []bool{false, true} {
+				for _, width := range []int{240, 820} {
+					d := &spoilerDemo{}
+					tt := ui.NewTester(func(c *ui.Context) {
+						c.SetTheme(theme.Theme(dark))
+						ui.Column(c).Fill().Padding(20).Children(func() { renderSpoiler(c, index, d, false) })
+					}, width, 400)
+					tt.SetLocale(language)
+					shot(t, tt, fmt.Sprintf("%s-%s-%d-dark-%v-hidden", code, language, width, dark))
+					value := spoilerCopy(language, "Body")
+					if index == 1 {
+						value = spoilerAccount
+						accountCopy, _ := tt.AccessByRole(ui.RoleButton, spoilerCopy(language, "Copy"))
+						linkCopy, _ := tt.AccessByRole(ui.RoleButton, spoilerCopy(language, "CopySubscription"))
+						if !accountCopy.Disabled || !linkCopy.Disabled || accountCopy.Bounds.X != linkCopy.Bounds.X || accountCopy.Bounds.W != 28 || linkCopy.Bounds.W != 28 {
+							t.Fatalf("copy actions lost their shared column: account=%+v link=%+v", accountCopy, linkCopy)
+						}
+					}
+					if tt.HasText(value) {
+						t.Fatal("concealed demo value was mounted")
+					}
+					label := "Show " + spoilerOptions(index, language).Label
+					if language == "zh-Hans" {
+						label = "显示" + spoilerOptions(index, language).Label
+					}
+					mustClick(t, tt, label)
+					tt.Move(0, 0)
+					tt.Advance(90 * time.Millisecond)
+					if language == "zh-Hans" && !dark && width == 820 {
+						shot(t, tt, code+"-reveal-in-progress")
+					}
+					tt.Advance(time.Second)
+					if !tt.HasText(value) || !d.Value.Revealed {
+						t.Fatal("gallery form did not reveal its original text")
+					}
+					if index == 1 {
+						mustClick(t, tt, spoilerCopy(language, "Copy"))
+						if tt.Clipboard() != spoilerAccount || d.URL.Revealed || tt.HasText(spoilerSubscription) {
+							t.Fatal("account copy affected the original value or subscription visibility")
+						}
+						tt.Move(0, 0)
+						tt.Advance(4 * time.Second)
+						linkLabel := "Show " + spoilerCopy(language, "Subscription")
+						if language == "zh-Hans" {
+							linkLabel = "显示" + spoilerCopy(language, "Subscription")
+						}
+						before, _ := tt.AccessByRole(ui.RoleButton, linkLabel)
+						mustClick(t, tt, linkLabel)
+						tt.Move(0, 0)
+						tt.Advance(time.Second)
+						openedLabel := "Hide " + spoilerCopy(language, "Subscription")
+						if language == "zh-Hans" {
+							openedLabel = "隐藏" + spoilerCopy(language, "Subscription")
+						}
+						after, _ := tt.AccessByRole(ui.RoleButton, openedLabel)
+						if before.Bounds != after.Bounds || !tt.HasText(spoilerSubscription) {
+							t.Fatalf("subscription geometry changed: hidden=%+v open=%+v", before.Bounds, after.Bounds)
+						}
+					}
+					if tt.FramePending() {
+						t.Fatal("gallery form did not settle")
+					}
+					shot(t, tt, fmt.Sprintf("%s-%s-%d-dark-%v-revealed", code, language, width, dark))
+				}
+			}
+			if !strings.Contains(spoilerSource(index, language), "spoiler.Text") || !strings.Contains(spoilerSource(index, language), fmt.Sprintf("%q", spoilerOptions(index, language).Label)) {
+				t.Fatal("usage does not match the rendered form")
+			}
+		}
+	}
+	for _, width := range []int{390, 1440} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Spoiler-03")
+		tt := ui.NewTester(s.View, width, 1000)
+		shot(t, tt, fmt.Sprintf("spoiler-account-detail-%d", width))
+		if s.Page != 414 || s.Spoilers.Details[1].Value.Revealed || s.Spoilers.Previews[1].Value.Revealed {
+			t.Fatal("detail entry unexpectedly changed visibility")
+		}
+	}
+}
+
+func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
+	if entry, ok := LookupCatalogPage(397); !ok || entry.Code != "Timer-03" {
+		t.Fatal("spoiler integration replaced the existing timer numeric identity")
+	}
+	forms := 0
+	for _, entry := range Catalog() {
+		if strings.HasPrefix(entry.Code, "Spoiler-") {
+			forms++
+			if entry.Code == "Spoiler-03" || entry.ID == "spoiler-account" {
+				t.Fatal("account usage remained a separate discoverable form")
+			}
+		}
+	}
+	if forms != 2 {
+		t.Fatalf("expected two visual treatments, got %d", forms)
+	}
+	for _, locator := range []string{"Spoiler-03", "spoiler-account"} {
+		entry, ok := catalogLocator(locator)
+		if !ok || entry.Code != "Spoiler-02" || entry.ID != "spoiler-veil" {
+			t.Fatalf("old account link %q did not resolve to the frosted form", locator)
+		}
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + locator)
+		if s.Page != 414 {
+			t.Fatalf("old account route %q opened page %d", locator, s.Page)
+		}
+		s.Close()
+	}
+}

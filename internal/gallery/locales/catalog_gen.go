@@ -1700,22 +1700,6 @@ func (msgs Messages) LoadingSpec01() string {
 	return Catalog.Format(msgs.locale, "loadingSpec01", nil)
 }
 
-// LoadingSpec02 returns a localized message.
-func LoadingSpec02() string { return In(i18n.Locale()).LoadingSpec02() }
-
-// LoadingSpec02 returns a localized message.
-func (msgs Messages) LoadingSpec02() string {
-	return Catalog.Format(msgs.locale, "loadingSpec02", nil)
-}
-
-// LoadingSpec03 returns a localized message.
-func LoadingSpec03() string { return In(i18n.Locale()).LoadingSpec03() }
-
-// LoadingSpec03 returns a localized message.
-func (msgs Messages) LoadingSpec03() string {
-	return Catalog.Format(msgs.locale, "loadingSpec03", nil)
-}
-
 // LoadingSpec04 returns a localized message.
 func LoadingSpec04() string { return In(i18n.Locale()).LoadingSpec04() }
 
@@ -1842,14 +1826,6 @@ func ButtonFamilyPreview09() string { return In(i18n.Locale()).ButtonFamilyPrevi
 // ButtonFamilyPreview09 returns a localized message.
 func (msgs Messages) ButtonFamilyPreview09() string {
 	return Catalog.Format(msgs.locale, "buttonFamilyPreview09", nil)
-}
-
-// ButtonFamilyPreview10 returns a localized message.
-func ButtonFamilyPreview10() string { return In(i18n.Locale()).ButtonFamilyPreview10() }
-
-// ButtonFamilyPreview10 returns a localized message.
-func (msgs Messages) ButtonFamilyPreview10() string {
-	return Catalog.Format(msgs.locale, "buttonFamilyPreview10", nil)
 }
 
 // ButtonFamilyPreview11 returns a localized message.
@@ -17996,6 +17972,1326 @@ func TreeTableEmpty() string { return In(i18n.Locale()).TreeTableEmpty() }
 // TreeTableEmpty returns a localized message.
 func (msgs Messages) TreeTableEmpty() string {
 	return Catalog.Format(msgs.locale, "treeTableEmpty", nil)
+}
+
+// CatalogSpeechBubbleUserName returns a localized message.
+func CatalogSpeechBubbleUserName() string { return In(i18n.Locale()).CatalogSpeechBubbleUserName() }
+
+// CatalogSpeechBubbleUserName returns a localized message.
+func (msgs Messages) CatalogSpeechBubbleUserName() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_user_name", nil)
+}
+
+// CatalogSpeechBubbleUserPurpose returns a localized message.
+func CatalogSpeechBubbleUserPurpose() string {
+	return In(i18n.Locale()).CatalogSpeechBubbleUserPurpose()
+}
+
+// CatalogSpeechBubbleUserPurpose returns a localized message.
+func (msgs Messages) CatalogSpeechBubbleUserPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_user_purpose", nil)
+}
+
+// CatalogSpeechBubblePlacementName returns a localized message.
+func CatalogSpeechBubblePlacementName() string {
+	return In(i18n.Locale()).CatalogSpeechBubblePlacementName()
+}
+
+// CatalogSpeechBubblePlacementName returns a localized message.
+func (msgs Messages) CatalogSpeechBubblePlacementName() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_placement_name", nil)
+}
+
+// CatalogSpeechBubblePlacementPurpose returns a localized message.
+func CatalogSpeechBubblePlacementPurpose() string {
+	return In(i18n.Locale()).CatalogSpeechBubblePlacementPurpose()
+}
+
+// CatalogSpeechBubblePlacementPurpose returns a localized message.
+func (msgs Messages) CatalogSpeechBubblePlacementPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_placement_purpose", nil)
+}
+
+// CatalogSpeechBubbleLongName returns a localized message.
+func CatalogSpeechBubbleLongName() string { return In(i18n.Locale()).CatalogSpeechBubbleLongName() }
+
+// CatalogSpeechBubbleLongName returns a localized message.
+func (msgs Messages) CatalogSpeechBubbleLongName() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_long_name", nil)
+}
+
+// CatalogSpeechBubbleLongPurpose returns a localized message.
+func CatalogSpeechBubbleLongPurpose() string {
+	return In(i18n.Locale()).CatalogSpeechBubbleLongPurpose()
+}
+
+// CatalogSpeechBubbleLongPurpose returns a localized message.
+func (msgs Messages) CatalogSpeechBubbleLongPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_speech_bubble_long_purpose", nil)
+}
+
+// BubbleBody returns a localized message.
+func BubbleBody() string { return In(i18n.Locale()).BubbleBody() }
+
+// BubbleBody returns a localized message.
+func (msgs Messages) BubbleBody() string {
+	return Catalog.Format(msgs.locale, "bubbleBody", nil)
+}
+
+// BubbleShortBody returns a localized message.
+func BubbleShortBody() string { return In(i18n.Locale()).BubbleShortBody() }
+
+// BubbleShortBody returns a localized message.
+func (msgs Messages) BubbleShortBody() string {
+	return Catalog.Format(msgs.locale, "bubbleShortBody", nil)
+}
+
+// BubbleStartBody returns a localized message.
+func BubbleStartBody() string { return In(i18n.Locale()).BubbleStartBody() }
+
+// BubbleStartBody returns a localized message.
+func (msgs Messages) BubbleStartBody() string {
+	return Catalog.Format(msgs.locale, "bubbleStartBody", nil)
+}
+
+// BubbleCenterBody returns a localized message.
+func BubbleCenterBody() string { return In(i18n.Locale()).BubbleCenterBody() }
+
+// BubbleCenterBody returns a localized message.
+func (msgs Messages) BubbleCenterBody() string {
+	return Catalog.Format(msgs.locale, "bubbleCenterBody", nil)
+}
+
+// BubbleLongBody returns a localized message.
+func BubbleLongBody() string { return In(i18n.Locale()).BubbleLongBody() }
+
+// BubbleLongBody returns a localized message.
+func (msgs Messages) BubbleLongBody() string {
+	return Catalog.Format(msgs.locale, "bubbleLongBody", nil)
+}
+
+// BubbleTurn returns a localized message.
+func BubbleTurn() string { return In(i18n.Locale()).BubbleTurn() }
+
+// BubbleTurn returns a localized message.
+func (msgs Messages) BubbleTurn() string {
+	return Catalog.Format(msgs.locale, "bubbleTurn", nil)
+}
+
+// BubbleCopy returns a localized message.
+func BubbleCopy() string { return In(i18n.Locale()).BubbleCopy() }
+
+// BubbleCopy returns a localized message.
+func (msgs Messages) BubbleCopy() string {
+	return Catalog.Format(msgs.locale, "bubbleCopy", nil)
+}
+
+// BubbleUsage returns a localized message.
+func BubbleUsage() string { return In(i18n.Locale()).BubbleUsage() }
+
+// BubbleUsage returns a localized message.
+func (msgs Messages) BubbleUsage() string {
+	return Catalog.Format(msgs.locale, "bubbleUsage", nil)
+}
+
+// BubbleDescription0 returns a localized message.
+func BubbleDescription0() string { return In(i18n.Locale()).BubbleDescription0() }
+
+// BubbleDescription0 returns a localized message.
+func (msgs Messages) BubbleDescription0() string {
+	return Catalog.Format(msgs.locale, "bubbleDescription0", nil)
+}
+
+// BubbleDescription1 returns a localized message.
+func BubbleDescription1() string { return In(i18n.Locale()).BubbleDescription1() }
+
+// BubbleDescription1 returns a localized message.
+func (msgs Messages) BubbleDescription1() string {
+	return Catalog.Format(msgs.locale, "bubbleDescription1", nil)
+}
+
+// BubbleDescription2 returns a localized message.
+func BubbleDescription2() string { return In(i18n.Locale()).BubbleDescription2() }
+
+// BubbleDescription2 returns a localized message.
+func (msgs Messages) BubbleDescription2() string {
+	return Catalog.Format(msgs.locale, "bubbleDescription2", nil)
+}
+
+// BubbleContractTitle returns a localized message.
+func BubbleContractTitle() string { return In(i18n.Locale()).BubbleContractTitle() }
+
+// BubbleContractTitle returns a localized message.
+func (msgs Messages) BubbleContractTitle() string {
+	return Catalog.Format(msgs.locale, "bubbleContractTitle", nil)
+}
+
+// BubbleContract returns a localized message.
+func BubbleContract() string { return In(i18n.Locale()).BubbleContract() }
+
+// BubbleContract returns a localized message.
+func (msgs Messages) BubbleContract() string {
+	return Catalog.Format(msgs.locale, "bubbleContract", nil)
+}
+
+// NavSpoiler returns a localized message.
+func NavSpoiler() string { return In(i18n.Locale()).NavSpoiler() }
+
+// NavSpoiler returns a localized message.
+func (msgs Messages) NavSpoiler() string {
+	return Catalog.Format(msgs.locale, "navSpoiler", nil)
+}
+
+// SpoilerLabel returns a localized message.
+func SpoilerLabel() string { return In(i18n.Locale()).SpoilerLabel() }
+
+// SpoilerLabel returns a localized message.
+func (msgs Messages) SpoilerLabel() string {
+	return Catalog.Format(msgs.locale, "spoilerLabel", nil)
+}
+
+// SpoilerBody returns a localized message.
+func SpoilerBody() string { return In(i18n.Locale()).SpoilerBody() }
+
+// SpoilerBody returns a localized message.
+func (msgs Messages) SpoilerBody() string {
+	return Catalog.Format(msgs.locale, "spoilerBody", nil)
+}
+
+// SpoilerAccount returns a localized message.
+func SpoilerAccount() string { return In(i18n.Locale()).SpoilerAccount() }
+
+// SpoilerAccount returns a localized message.
+func (msgs Messages) SpoilerAccount() string {
+	return Catalog.Format(msgs.locale, "spoilerAccount", nil)
+}
+
+// SpoilerSubscription returns a localized message.
+func SpoilerSubscription() string { return In(i18n.Locale()).SpoilerSubscription() }
+
+// SpoilerSubscription returns a localized message.
+func (msgs Messages) SpoilerSubscription() string {
+	return Catalog.Format(msgs.locale, "spoilerSubscription", nil)
+}
+
+// SpoilerCopy returns a localized message.
+func SpoilerCopy() string { return In(i18n.Locale()).SpoilerCopy() }
+
+// SpoilerCopy returns a localized message.
+func (msgs Messages) SpoilerCopy() string {
+	return Catalog.Format(msgs.locale, "spoilerCopy", nil)
+}
+
+// SpoilerHint returns a localized message.
+func SpoilerHint() string { return In(i18n.Locale()).SpoilerHint() }
+
+// SpoilerHint returns a localized message.
+func (msgs Messages) SpoilerHint() string {
+	return Catalog.Format(msgs.locale, "spoilerHint", nil)
+}
+
+// SpoilerUsage returns a localized message.
+func SpoilerUsage() string { return In(i18n.Locale()).SpoilerUsage() }
+
+// SpoilerUsage returns a localized message.
+func (msgs Messages) SpoilerUsage() string {
+	return Catalog.Format(msgs.locale, "spoilerUsage", nil)
+}
+
+// SpoilerContractTitle returns a localized message.
+func SpoilerContractTitle() string { return In(i18n.Locale()).SpoilerContractTitle() }
+
+// SpoilerContractTitle returns a localized message.
+func (msgs Messages) SpoilerContractTitle() string {
+	return Catalog.Format(msgs.locale, "spoilerContractTitle", nil)
+}
+
+// SpoilerContract returns a localized message.
+func SpoilerContract() string { return In(i18n.Locale()).SpoilerContract() }
+
+// SpoilerContract returns a localized message.
+func (msgs Messages) SpoilerContract() string {
+	return Catalog.Format(msgs.locale, "spoilerContract", nil)
+}
+
+// CatalogSpoilerGrainName returns a localized message.
+func CatalogSpoilerGrainName() string { return In(i18n.Locale()).CatalogSpoilerGrainName() }
+
+// CatalogSpoilerGrainName returns a localized message.
+func (msgs Messages) CatalogSpoilerGrainName() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_grain_name", nil)
+}
+
+// CatalogSpoilerGrainPurpose returns a localized message.
+func CatalogSpoilerGrainPurpose() string { return In(i18n.Locale()).CatalogSpoilerGrainPurpose() }
+
+// CatalogSpoilerGrainPurpose returns a localized message.
+func (msgs Messages) CatalogSpoilerGrainPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_grain_purpose", nil)
+}
+
+// CatalogSpoilerVeilName returns a localized message.
+func CatalogSpoilerVeilName() string { return In(i18n.Locale()).CatalogSpoilerVeilName() }
+
+// CatalogSpoilerVeilName returns a localized message.
+func (msgs Messages) CatalogSpoilerVeilName() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_veil_name", nil)
+}
+
+// CatalogSpoilerVeilPurpose returns a localized message.
+func CatalogSpoilerVeilPurpose() string { return In(i18n.Locale()).CatalogSpoilerVeilPurpose() }
+
+// CatalogSpoilerVeilPurpose returns a localized message.
+func (msgs Messages) CatalogSpoilerVeilPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spoiler_veil_purpose", nil)
+}
+
+// SpoilerCopySubscription returns a localized message.
+func SpoilerCopySubscription() string { return In(i18n.Locale()).SpoilerCopySubscription() }
+
+// SpoilerCopySubscription returns a localized message.
+func (msgs Messages) SpoilerCopySubscription() string {
+	return Catalog.Format(msgs.locale, "spoilerCopySubscription", nil)
+}
+
+// LoadingSpecDone returns a localized message.
+func LoadingSpecDone() string { return In(i18n.Locale()).LoadingSpecDone() }
+
+// LoadingSpecDone returns a localized message.
+func (msgs Messages) LoadingSpecDone() string {
+	return Catalog.Format(msgs.locale, "loadingSpecDone", nil)
+}
+
+// LoadingSpecAgain returns a localized message.
+func LoadingSpecAgain() string { return In(i18n.Locale()).LoadingSpecAgain() }
+
+// LoadingSpecAgain returns a localized message.
+func (msgs Messages) LoadingSpecAgain() string {
+	return Catalog.Format(msgs.locale, "loadingSpecAgain", nil)
+}
+
+// NavTimer returns a localized message.
+func NavTimer() string { return In(i18n.Locale()).NavTimer() }
+
+// NavTimer returns a localized message.
+func (msgs Messages) NavTimer() string {
+	return Catalog.Format(msgs.locale, "navTimer", nil)
+}
+
+// TimerLabel returns a localized message.
+func TimerLabel() string { return In(i18n.Locale()).TimerLabel() }
+
+// TimerLabel returns a localized message.
+func (msgs Messages) TimerLabel() string {
+	return Catalog.Format(msgs.locale, "timerLabel", nil)
+}
+
+// TimerRemaining returns a localized message.
+func TimerRemaining() string { return In(i18n.Locale()).TimerRemaining() }
+
+// TimerRemaining returns a localized message.
+func (msgs Messages) TimerRemaining() string {
+	return Catalog.Format(msgs.locale, "timerRemaining", nil)
+}
+
+// TimerDisabled returns a localized message.
+func TimerDisabled() string { return In(i18n.Locale()).TimerDisabled() }
+
+// TimerDisabled returns a localized message.
+func (msgs Messages) TimerDisabled() string {
+	return Catalog.Format(msgs.locale, "timerDisabled", nil)
+}
+
+// TimerContractTitle returns a localized message.
+func TimerContractTitle() string { return In(i18n.Locale()).TimerContractTitle() }
+
+// TimerContractTitle returns a localized message.
+func (msgs Messages) TimerContractTitle() string {
+	return Catalog.Format(msgs.locale, "timerContractTitle", nil)
+}
+
+// TimerContract returns a localized message.
+func TimerContract() string { return In(i18n.Locale()).TimerContract() }
+
+// TimerContract returns a localized message.
+func (msgs Messages) TimerContract() string {
+	return Catalog.Format(msgs.locale, "timerContract", nil)
+}
+
+// TimerTitle0 returns a localized message.
+func TimerTitle0() string { return In(i18n.Locale()).TimerTitle0() }
+
+// TimerTitle0 returns a localized message.
+func (msgs Messages) TimerTitle0() string {
+	return Catalog.Format(msgs.locale, "timerTitle0", nil)
+}
+
+// TimerTitle1 returns a localized message.
+func TimerTitle1() string { return In(i18n.Locale()).TimerTitle1() }
+
+// TimerTitle1 returns a localized message.
+func (msgs Messages) TimerTitle1() string {
+	return Catalog.Format(msgs.locale, "timerTitle1", nil)
+}
+
+// TimerTitle2 returns a localized message.
+func TimerTitle2() string { return In(i18n.Locale()).TimerTitle2() }
+
+// TimerTitle2 returns a localized message.
+func (msgs Messages) TimerTitle2() string {
+	return Catalog.Format(msgs.locale, "timerTitle2", nil)
+}
+
+// TimerTitle3 returns a localized message.
+func TimerTitle3() string { return In(i18n.Locale()).TimerTitle3() }
+
+// TimerTitle3 returns a localized message.
+func (msgs Messages) TimerTitle3() string {
+	return Catalog.Format(msgs.locale, "timerTitle3", nil)
+}
+
+// TimerTitle4 returns a localized message.
+func TimerTitle4() string { return In(i18n.Locale()).TimerTitle4() }
+
+// TimerTitle4 returns a localized message.
+func (msgs Messages) TimerTitle4() string {
+	return Catalog.Format(msgs.locale, "timerTitle4", nil)
+}
+
+// TimerTitle5 returns a localized message.
+func TimerTitle5() string { return In(i18n.Locale()).TimerTitle5() }
+
+// TimerTitle5 returns a localized message.
+func (msgs Messages) TimerTitle5() string {
+	return Catalog.Format(msgs.locale, "timerTitle5", nil)
+}
+
+// TimerTitle6 returns a localized message.
+func TimerTitle6() string { return In(i18n.Locale()).TimerTitle6() }
+
+// TimerTitle6 returns a localized message.
+func (msgs Messages) TimerTitle6() string {
+	return Catalog.Format(msgs.locale, "timerTitle6", nil)
+}
+
+// TimerPurpose0 returns a localized message.
+func TimerPurpose0() string { return In(i18n.Locale()).TimerPurpose0() }
+
+// TimerPurpose0 returns a localized message.
+func (msgs Messages) TimerPurpose0() string {
+	return Catalog.Format(msgs.locale, "timerPurpose0", nil)
+}
+
+// TimerPurpose1 returns a localized message.
+func TimerPurpose1() string { return In(i18n.Locale()).TimerPurpose1() }
+
+// TimerPurpose1 returns a localized message.
+func (msgs Messages) TimerPurpose1() string {
+	return Catalog.Format(msgs.locale, "timerPurpose1", nil)
+}
+
+// TimerPurpose2 returns a localized message.
+func TimerPurpose2() string { return In(i18n.Locale()).TimerPurpose2() }
+
+// TimerPurpose2 returns a localized message.
+func (msgs Messages) TimerPurpose2() string {
+	return Catalog.Format(msgs.locale, "timerPurpose2", nil)
+}
+
+// TimerPurpose3 returns a localized message.
+func TimerPurpose3() string { return In(i18n.Locale()).TimerPurpose3() }
+
+// TimerPurpose3 returns a localized message.
+func (msgs Messages) TimerPurpose3() string {
+	return Catalog.Format(msgs.locale, "timerPurpose3", nil)
+}
+
+// TimerPurpose4 returns a localized message.
+func TimerPurpose4() string { return In(i18n.Locale()).TimerPurpose4() }
+
+// TimerPurpose4 returns a localized message.
+func (msgs Messages) TimerPurpose4() string {
+	return Catalog.Format(msgs.locale, "timerPurpose4", nil)
+}
+
+// TimerPurpose5 returns a localized message.
+func TimerPurpose5() string { return In(i18n.Locale()).TimerPurpose5() }
+
+// TimerPurpose5 returns a localized message.
+func (msgs Messages) TimerPurpose5() string {
+	return Catalog.Format(msgs.locale, "timerPurpose5", nil)
+}
+
+// TimerPurpose6 returns a localized message.
+func TimerPurpose6() string { return In(i18n.Locale()).TimerPurpose6() }
+
+// TimerPurpose6 returns a localized message.
+func (msgs Messages) TimerPurpose6() string {
+	return Catalog.Format(msgs.locale, "timerPurpose6", nil)
+}
+
+// TimerState0 returns a localized message.
+func TimerState0() string { return In(i18n.Locale()).TimerState0() }
+
+// TimerState0 returns a localized message.
+func (msgs Messages) TimerState0() string {
+	return Catalog.Format(msgs.locale, "timerState0", nil)
+}
+
+// TimerState1 returns a localized message.
+func TimerState1() string { return In(i18n.Locale()).TimerState1() }
+
+// TimerState1 returns a localized message.
+func (msgs Messages) TimerState1() string {
+	return Catalog.Format(msgs.locale, "timerState1", nil)
+}
+
+// TimerState2 returns a localized message.
+func TimerState2() string { return In(i18n.Locale()).TimerState2() }
+
+// TimerState2 returns a localized message.
+func (msgs Messages) TimerState2() string {
+	return Catalog.Format(msgs.locale, "timerState2", nil)
+}
+
+// TimerState3 returns a localized message.
+func TimerState3() string { return In(i18n.Locale()).TimerState3() }
+
+// TimerState3 returns a localized message.
+func (msgs Messages) TimerState3() string {
+	return Catalog.Format(msgs.locale, "timerState3", nil)
+}
+
+// TimerState4 returns a localized message.
+func TimerState4() string { return In(i18n.Locale()).TimerState4() }
+
+// TimerState4 returns a localized message.
+func (msgs Messages) TimerState4() string {
+	return Catalog.Format(msgs.locale, "timerState4", nil)
+}
+
+// TimerState5 returns a localized message.
+func TimerState5() string { return In(i18n.Locale()).TimerState5() }
+
+// TimerState5 returns a localized message.
+func (msgs Messages) TimerState5() string {
+	return Catalog.Format(msgs.locale, "timerState5", nil)
+}
+
+// TimerState6 returns a localized message.
+func TimerState6() string { return In(i18n.Locale()).TimerState6() }
+
+// TimerState6 returns a localized message.
+func (msgs Messages) TimerState6() string {
+	return Catalog.Format(msgs.locale, "timerState6", nil)
+}
+
+// NavSkeleton returns a localized message.
+func NavSkeleton() string { return In(i18n.Locale()).NavSkeleton() }
+
+// NavSkeleton returns a localized message.
+func (msgs Messages) NavSkeleton() string {
+	return Catalog.Format(msgs.locale, "navSkeleton", nil)
+}
+
+// SkeletonUsage returns a localized message.
+func SkeletonUsage() string { return In(i18n.Locale()).SkeletonUsage() }
+
+// SkeletonUsage returns a localized message.
+func (msgs Messages) SkeletonUsage() string {
+	return Catalog.Format(msgs.locale, "skeletonUsage", nil)
+}
+
+// SkeletonLoading returns a localized message.
+func SkeletonLoading() string { return In(i18n.Locale()).SkeletonLoading() }
+
+// SkeletonLoading returns a localized message.
+func (msgs Messages) SkeletonLoading() string {
+	return Catalog.Format(msgs.locale, "skeletonLoading", nil)
+}
+
+// SkeletonAnimation0 returns a localized message.
+func SkeletonAnimation0() string { return In(i18n.Locale()).SkeletonAnimation0() }
+
+// SkeletonAnimation0 returns a localized message.
+func (msgs Messages) SkeletonAnimation0() string {
+	return Catalog.Format(msgs.locale, "skeletonAnimation0", nil)
+}
+
+// SkeletonAnimation1 returns a localized message.
+func SkeletonAnimation1() string { return In(i18n.Locale()).SkeletonAnimation1() }
+
+// SkeletonAnimation1 returns a localized message.
+func (msgs Messages) SkeletonAnimation1() string {
+	return Catalog.Format(msgs.locale, "skeletonAnimation1", nil)
+}
+
+// SkeletonAnimation2 returns a localized message.
+func SkeletonAnimation2() string { return In(i18n.Locale()).SkeletonAnimation2() }
+
+// SkeletonAnimation2 returns a localized message.
+func (msgs Messages) SkeletonAnimation2() string {
+	return Catalog.Format(msgs.locale, "skeletonAnimation2", nil)
+}
+
+// SkeletonReduced returns a localized message.
+func SkeletonReduced() string { return In(i18n.Locale()).SkeletonReduced() }
+
+// SkeletonReduced returns a localized message.
+func (msgs Messages) SkeletonReduced() string {
+	return Catalog.Format(msgs.locale, "skeletonReduced", nil)
+}
+
+// SkeletonLoaded returns a localized message.
+func SkeletonLoaded() string { return In(i18n.Locale()).SkeletonLoaded() }
+
+// SkeletonLoaded returns a localized message.
+func (msgs Messages) SkeletonLoaded() string {
+	return Catalog.Format(msgs.locale, "skeletonLoaded", nil)
+}
+
+// SkeletonContentTitle returns a localized message.
+func SkeletonContentTitle() string { return In(i18n.Locale()).SkeletonContentTitle() }
+
+// SkeletonContentTitle returns a localized message.
+func (msgs Messages) SkeletonContentTitle() string {
+	return Catalog.Format(msgs.locale, "skeletonContentTitle", nil)
+}
+
+// SkeletonContentBody returns a localized message.
+func SkeletonContentBody() string { return In(i18n.Locale()).SkeletonContentBody() }
+
+// SkeletonContentBody returns a localized message.
+func (msgs Messages) SkeletonContentBody() string {
+	return Catalog.Format(msgs.locale, "skeletonContentBody", nil)
+}
+
+// SkeletonContractTitle returns a localized message.
+func SkeletonContractTitle() string { return In(i18n.Locale()).SkeletonContractTitle() }
+
+// SkeletonContractTitle returns a localized message.
+func (msgs Messages) SkeletonContractTitle() string {
+	return Catalog.Format(msgs.locale, "skeletonContractTitle", nil)
+}
+
+// SkeletonContract returns a localized message.
+func SkeletonContract() string { return In(i18n.Locale()).SkeletonContract() }
+
+// SkeletonContract returns a localized message.
+func (msgs Messages) SkeletonContract() string {
+	return Catalog.Format(msgs.locale, "skeletonContract", nil)
+}
+
+// CatalogSkeletonParagraphName returns a localized message.
+func CatalogSkeletonParagraphName() string { return In(i18n.Locale()).CatalogSkeletonParagraphName() }
+
+// CatalogSkeletonParagraphName returns a localized message.
+func (msgs Messages) CatalogSkeletonParagraphName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_paragraph_name", nil)
+}
+
+// CatalogSkeletonParagraphPurpose returns a localized message.
+func CatalogSkeletonParagraphPurpose() string {
+	return In(i18n.Locale()).CatalogSkeletonParagraphPurpose()
+}
+
+// CatalogSkeletonParagraphPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonParagraphPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_paragraph_purpose", nil)
+}
+
+// CatalogSkeletonShapesName returns a localized message.
+func CatalogSkeletonShapesName() string { return In(i18n.Locale()).CatalogSkeletonShapesName() }
+
+// CatalogSkeletonShapesName returns a localized message.
+func (msgs Messages) CatalogSkeletonShapesName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_shapes_name", nil)
+}
+
+// CatalogSkeletonShapesPurpose returns a localized message.
+func CatalogSkeletonShapesPurpose() string { return In(i18n.Locale()).CatalogSkeletonShapesPurpose() }
+
+// CatalogSkeletonShapesPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonShapesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_shapes_purpose", nil)
+}
+
+// CatalogSkeletonShimmerName returns a localized message.
+func CatalogSkeletonShimmerName() string { return In(i18n.Locale()).CatalogSkeletonShimmerName() }
+
+// CatalogSkeletonShimmerName returns a localized message.
+func (msgs Messages) CatalogSkeletonShimmerName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_shimmer_name", nil)
+}
+
+// CatalogSkeletonShimmerPurpose returns a localized message.
+func CatalogSkeletonShimmerPurpose() string { return In(i18n.Locale()).CatalogSkeletonShimmerPurpose() }
+
+// CatalogSkeletonShimmerPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonShimmerPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_shimmer_purpose", nil)
+}
+
+// CatalogSkeletonListName returns a localized message.
+func CatalogSkeletonListName() string { return In(i18n.Locale()).CatalogSkeletonListName() }
+
+// CatalogSkeletonListName returns a localized message.
+func (msgs Messages) CatalogSkeletonListName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_list_name", nil)
+}
+
+// CatalogSkeletonListPurpose returns a localized message.
+func CatalogSkeletonListPurpose() string { return In(i18n.Locale()).CatalogSkeletonListPurpose() }
+
+// CatalogSkeletonListPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonListPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_list_purpose", nil)
+}
+
+// CatalogSkeletonCardName returns a localized message.
+func CatalogSkeletonCardName() string { return In(i18n.Locale()).CatalogSkeletonCardName() }
+
+// CatalogSkeletonCardName returns a localized message.
+func (msgs Messages) CatalogSkeletonCardName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_card_name", nil)
+}
+
+// CatalogSkeletonCardPurpose returns a localized message.
+func CatalogSkeletonCardPurpose() string { return In(i18n.Locale()).CatalogSkeletonCardPurpose() }
+
+// CatalogSkeletonCardPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonCardPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_card_purpose", nil)
+}
+
+// CatalogSkeletonTableName returns a localized message.
+func CatalogSkeletonTableName() string { return In(i18n.Locale()).CatalogSkeletonTableName() }
+
+// CatalogSkeletonTableName returns a localized message.
+func (msgs Messages) CatalogSkeletonTableName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_table_name", nil)
+}
+
+// CatalogSkeletonTablePurpose returns a localized message.
+func CatalogSkeletonTablePurpose() string { return In(i18n.Locale()).CatalogSkeletonTablePurpose() }
+
+// CatalogSkeletonTablePurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonTablePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_table_purpose", nil)
+}
+
+// CatalogSkeletonArticleName returns a localized message.
+func CatalogSkeletonArticleName() string { return In(i18n.Locale()).CatalogSkeletonArticleName() }
+
+// CatalogSkeletonArticleName returns a localized message.
+func (msgs Messages) CatalogSkeletonArticleName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_article_name", nil)
+}
+
+// CatalogSkeletonArticlePurpose returns a localized message.
+func CatalogSkeletonArticlePurpose() string { return In(i18n.Locale()).CatalogSkeletonArticlePurpose() }
+
+// CatalogSkeletonArticlePurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonArticlePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_article_purpose", nil)
+}
+
+// CatalogSkeletonReplacementName returns a localized message.
+func CatalogSkeletonReplacementName() string {
+	return In(i18n.Locale()).CatalogSkeletonReplacementName()
+}
+
+// CatalogSkeletonReplacementName returns a localized message.
+func (msgs Messages) CatalogSkeletonReplacementName() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_replacement_name", nil)
+}
+
+// CatalogSkeletonReplacementPurpose returns a localized message.
+func CatalogSkeletonReplacementPurpose() string {
+	return In(i18n.Locale()).CatalogSkeletonReplacementPurpose()
+}
+
+// CatalogSkeletonReplacementPurpose returns a localized message.
+func (msgs Messages) CatalogSkeletonReplacementPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_skeleton_replacement_purpose", nil)
+}
+
+// UndoIconTitle returns a localized message.
+func UndoIconTitle() string { return In(i18n.Locale()).UndoIconTitle() }
+
+// UndoIconTitle returns a localized message.
+func (msgs Messages) UndoIconTitle() string {
+	return Catalog.Format(msgs.locale, "undoIconTitle", nil)
+}
+
+// UndoIconPurpose returns a localized message.
+func UndoIconPurpose() string { return In(i18n.Locale()).UndoIconPurpose() }
+
+// UndoIconPurpose returns a localized message.
+func (msgs Messages) UndoIconPurpose() string {
+	return Catalog.Format(msgs.locale, "undoIconPurpose", nil)
+}
+
+// UndoTextTitle returns a localized message.
+func UndoTextTitle() string { return In(i18n.Locale()).UndoTextTitle() }
+
+// UndoTextTitle returns a localized message.
+func (msgs Messages) UndoTextTitle() string {
+	return Catalog.Format(msgs.locale, "undoTextTitle", nil)
+}
+
+// UndoTextPurpose returns a localized message.
+func UndoTextPurpose() string { return In(i18n.Locale()).UndoTextPurpose() }
+
+// UndoTextPurpose returns a localized message.
+func (msgs Messages) UndoTextPurpose() string {
+	return Catalog.Format(msgs.locale, "undoTextPurpose", nil)
+}
+
+// UndoRowTitle returns a localized message.
+func UndoRowTitle() string { return In(i18n.Locale()).UndoRowTitle() }
+
+// UndoRowTitle returns a localized message.
+func (msgs Messages) UndoRowTitle() string {
+	return Catalog.Format(msgs.locale, "undoRowTitle", nil)
+}
+
+// UndoRowPurpose returns a localized message.
+func UndoRowPurpose() string { return In(i18n.Locale()).UndoRowPurpose() }
+
+// UndoRowPurpose returns a localized message.
+func (msgs Messages) UndoRowPurpose() string {
+	return Catalog.Format(msgs.locale, "undoRowPurpose", nil)
+}
+
+// UndoArchive returns a localized message.
+func UndoArchive() string { return In(i18n.Locale()).UndoArchive() }
+
+// UndoArchive returns a localized message.
+func (msgs Messages) UndoArchive() string {
+	return Catalog.Format(msgs.locale, "undoArchive", nil)
+}
+
+// UndoCancel returns a localized message.
+func UndoCancel() string { return In(i18n.Locale()).UndoCancel() }
+
+// UndoCancel returns a localized message.
+func (msgs Messages) UndoCancel() string {
+	return Catalog.Format(msgs.locale, "undoCancel", nil)
+}
+
+// UndoWorking returns a localized message.
+func UndoWorking() string { return In(i18n.Locale()).UndoWorking() }
+
+// UndoWorking returns a localized message.
+func (msgs Messages) UndoWorking() string {
+	return Catalog.Format(msgs.locale, "undoWorking", nil)
+}
+
+// UndoArchived returns a localized message.
+func UndoArchived() string { return In(i18n.Locale()).UndoArchived() }
+
+// UndoArchived returns a localized message.
+func (msgs Messages) UndoArchived() string {
+	return Catalog.Format(msgs.locale, "undoArchived", nil)
+}
+
+// UndoFailed returns a localized message.
+func UndoFailed() string { return In(i18n.Locale()).UndoFailed() }
+
+// UndoFailed returns a localized message.
+func (msgs Messages) UndoFailed() string {
+	return Catalog.Format(msgs.locale, "undoFailed", nil)
+}
+
+// UndoSample returns a localized message.
+func UndoSample() string { return In(i18n.Locale()).UndoSample() }
+
+// UndoSample returns a localized message.
+func (msgs Messages) UndoSample() string {
+	return Catalog.Format(msgs.locale, "undoSample", nil)
+}
+
+// UndoFast returns a localized message.
+func UndoFast() string { return In(i18n.Locale()).UndoFast() }
+
+// UndoFast returns a localized message.
+func (msgs Messages) UndoFast() string {
+	return Catalog.Format(msgs.locale, "undoFast", nil)
+}
+
+// UndoSimulateFailure returns a localized message.
+func UndoSimulateFailure() string { return In(i18n.Locale()).UndoSimulateFailure() }
+
+// UndoSimulateFailure returns a localized message.
+func (msgs Messages) UndoSimulateFailure() string {
+	return Catalog.Format(msgs.locale, "undoSimulateFailure", nil)
+}
+
+// UndoReset returns a localized message.
+func UndoReset() string { return In(i18n.Locale()).UndoReset() }
+
+// UndoReset returns a localized message.
+func (msgs Messages) UndoReset() string {
+	return Catalog.Format(msgs.locale, "undoReset", nil)
+}
+
+// UndoReady returns a localized message.
+func UndoReady() string { return In(i18n.Locale()).UndoReady() }
+
+// UndoReady returns a localized message.
+func (msgs Messages) UndoReady() string {
+	return Catalog.Format(msgs.locale, "undoReady", nil)
+}
+
+// UndoWaiting returns a localized message.
+func UndoWaiting() string { return In(i18n.Locale()).UndoWaiting() }
+
+// UndoWaiting returns a localized message.
+func (msgs Messages) UndoWaiting() string {
+	return Catalog.Format(msgs.locale, "undoWaiting", nil)
+}
+
+// UndoDescription returns a localized message.
+func UndoDescription() string { return In(i18n.Locale()).UndoDescription() }
+
+// UndoDescription returns a localized message.
+func (msgs Messages) UndoDescription() string {
+	return Catalog.Format(msgs.locale, "undoDescription", nil)
+}
+
+// UndoContract returns a localized message.
+func UndoContract() string { return In(i18n.Locale()).UndoContract() }
+
+// UndoContract returns a localized message.
+func (msgs Messages) UndoContract() string {
+	return Catalog.Format(msgs.locale, "undoContract", nil)
+}
+
+// UndoAPI returns a localized message.
+func UndoAPI() string { return In(i18n.Locale()).UndoAPI() }
+
+// UndoAPI returns a localized message.
+func (msgs Messages) UndoAPI() string {
+	return Catalog.Format(msgs.locale, "undoAPI", nil)
+}
+
+// DialogHeading0 returns a localized message.
+func DialogHeading0() string { return In(i18n.Locale()).DialogHeading0() }
+
+// DialogHeading0 returns a localized message.
+func (msgs Messages) DialogHeading0() string {
+	return Catalog.Format(msgs.locale, "dialogHeading0", nil)
+}
+
+// DialogHeading1 returns a localized message.
+func DialogHeading1() string { return In(i18n.Locale()).DialogHeading1() }
+
+// DialogHeading1 returns a localized message.
+func (msgs Messages) DialogHeading1() string {
+	return Catalog.Format(msgs.locale, "dialogHeading1", nil)
+}
+
+// DialogHeading2 returns a localized message.
+func DialogHeading2() string { return In(i18n.Locale()).DialogHeading2() }
+
+// DialogHeading2 returns a localized message.
+func (msgs Messages) DialogHeading2() string {
+	return Catalog.Format(msgs.locale, "dialogHeading2", nil)
+}
+
+// DialogHeading3 returns a localized message.
+func DialogHeading3() string { return In(i18n.Locale()).DialogHeading3() }
+
+// DialogHeading3 returns a localized message.
+func (msgs Messages) DialogHeading3() string {
+	return Catalog.Format(msgs.locale, "dialogHeading3", nil)
+}
+
+// DialogHeading4 returns a localized message.
+func DialogHeading4() string { return In(i18n.Locale()).DialogHeading4() }
+
+// DialogHeading4 returns a localized message.
+func (msgs Messages) DialogHeading4() string {
+	return Catalog.Format(msgs.locale, "dialogHeading4", nil)
+}
+
+// DialogHeading5 returns a localized message.
+func DialogHeading5() string { return In(i18n.Locale()).DialogHeading5() }
+
+// DialogHeading5 returns a localized message.
+func (msgs Messages) DialogHeading5() string {
+	return Catalog.Format(msgs.locale, "dialogHeading5", nil)
+}
+
+// DialogDescription0 returns a localized message.
+func DialogDescription0() string { return In(i18n.Locale()).DialogDescription0() }
+
+// DialogDescription0 returns a localized message.
+func (msgs Messages) DialogDescription0() string {
+	return Catalog.Format(msgs.locale, "dialogDescription0", nil)
+}
+
+// DialogDescription1 returns a localized message.
+func DialogDescription1() string { return In(i18n.Locale()).DialogDescription1() }
+
+// DialogDescription1 returns a localized message.
+func (msgs Messages) DialogDescription1() string {
+	return Catalog.Format(msgs.locale, "dialogDescription1", nil)
+}
+
+// DialogDescription2 returns a localized message.
+func DialogDescription2() string { return In(i18n.Locale()).DialogDescription2() }
+
+// DialogDescription2 returns a localized message.
+func (msgs Messages) DialogDescription2() string {
+	return Catalog.Format(msgs.locale, "dialogDescription2", nil)
+}
+
+// DialogDescription3 returns a localized message.
+func DialogDescription3() string { return In(i18n.Locale()).DialogDescription3() }
+
+// DialogDescription3 returns a localized message.
+func (msgs Messages) DialogDescription3() string {
+	return Catalog.Format(msgs.locale, "dialogDescription3", nil)
+}
+
+// DialogDescription4 returns a localized message.
+func DialogDescription4() string { return In(i18n.Locale()).DialogDescription4() }
+
+// DialogDescription4 returns a localized message.
+func (msgs Messages) DialogDescription4() string {
+	return Catalog.Format(msgs.locale, "dialogDescription4", nil)
+}
+
+// DialogDescription5 returns a localized message.
+func DialogDescription5() string { return In(i18n.Locale()).DialogDescription5() }
+
+// DialogDescription5 returns a localized message.
+func (msgs Messages) DialogDescription5() string {
+	return Catalog.Format(msgs.locale, "dialogDescription5", nil)
+}
+
+// DialogBody0 returns a localized message.
+func DialogBody0() string { return In(i18n.Locale()).DialogBody0() }
+
+// DialogBody0 returns a localized message.
+func (msgs Messages) DialogBody0() string {
+	return Catalog.Format(msgs.locale, "dialogBody0", nil)
+}
+
+// DialogBody1 returns a localized message.
+func DialogBody1() string { return In(i18n.Locale()).DialogBody1() }
+
+// DialogBody1 returns a localized message.
+func (msgs Messages) DialogBody1() string {
+	return Catalog.Format(msgs.locale, "dialogBody1", nil)
+}
+
+// DialogBody4 returns a localized message.
+func DialogBody4() string { return In(i18n.Locale()).DialogBody4() }
+
+// DialogBody4 returns a localized message.
+func (msgs Messages) DialogBody4() string {
+	return Catalog.Format(msgs.locale, "dialogBody4", nil)
+}
+
+// DialogOpen returns a localized message.
+func DialogOpen() string { return In(i18n.Locale()).DialogOpen() }
+
+// DialogOpen returns a localized message.
+func (msgs Messages) DialogOpen() string {
+	return Catalog.Format(msgs.locale, "dialogOpen", nil)
+}
+
+// DialogPreviewHint returns a localized message.
+func DialogPreviewHint() string { return In(i18n.Locale()).DialogPreviewHint() }
+
+// DialogPreviewHint returns a localized message.
+func (msgs Messages) DialogPreviewHint() string {
+	return Catalog.Format(msgs.locale, "dialogPreviewHint", nil)
+}
+
+// DialogCancel returns a localized message.
+func DialogCancel() string { return In(i18n.Locale()).DialogCancel() }
+
+// DialogCancel returns a localized message.
+func (msgs Messages) DialogCancel() string {
+	return Catalog.Format(msgs.locale, "dialogCancel", nil)
+}
+
+// DialogContinue returns a localized message.
+func DialogContinue() string { return In(i18n.Locale()).DialogContinue() }
+
+// DialogContinue returns a localized message.
+func (msgs Messages) DialogContinue() string {
+	return Catalog.Format(msgs.locale, "dialogContinue", nil)
+}
+
+// DialogSubmit returns a localized message.
+func DialogSubmit() string { return In(i18n.Locale()).DialogSubmit() }
+
+// DialogSubmit returns a localized message.
+func (msgs Messages) DialogSubmit() string {
+	return Catalog.Format(msgs.locale, "dialogSubmit", nil)
+}
+
+// DialogConfirm returns a localized message.
+func DialogConfirm() string { return In(i18n.Locale()).DialogConfirm() }
+
+// DialogConfirm returns a localized message.
+func (msgs Messages) DialogConfirm() string {
+	return Catalog.Format(msgs.locale, "dialogConfirm", nil)
+}
+
+// DialogReceipt returns a localized message.
+func DialogReceipt() string { return In(i18n.Locale()).DialogReceipt() }
+
+// DialogReceipt returns a localized message.
+func (msgs Messages) DialogReceipt() string {
+	return Catalog.Format(msgs.locale, "dialogReceipt", nil)
+}
+
+// DialogField returns a localized message.
+func DialogField() string { return In(i18n.Locale()).DialogField() }
+
+// DialogField returns a localized message.
+func (msgs Messages) DialogField() string {
+	return Catalog.Format(msgs.locale, "dialogField", nil)
+}
+
+// DialogFieldHelp returns a localized message.
+func DialogFieldHelp() string { return In(i18n.Locale()).DialogFieldHelp() }
+
+// DialogFieldHelp returns a localized message.
+func (msgs Messages) DialogFieldHelp() string {
+	return Catalog.Format(msgs.locale, "dialogFieldHelp", nil)
+}
+
+// DialogPlaceholder returns a localized message.
+func DialogPlaceholder() string { return In(i18n.Locale()).DialogPlaceholder() }
+
+// DialogPlaceholder returns a localized message.
+func (msgs Messages) DialogPlaceholder() string {
+	return Catalog.Format(msgs.locale, "dialogPlaceholder", nil)
+}
+
+// DialogRequired returns a localized message.
+func DialogRequired() string { return In(i18n.Locale()).DialogRequired() }
+
+// DialogRequired returns a localized message.
+func (msgs Messages) DialogRequired() string {
+	return Catalog.Format(msgs.locale, "dialogRequired", nil)
+}
+
+// DialogSection returns a localized message.
+func DialogSection() string { return In(i18n.Locale()).DialogSection() }
+
+// DialogSection returns a localized message.
+func (msgs Messages) DialogSection() string {
+	return Catalog.Format(msgs.locale, "dialogSection", nil)
+}
+
+// DialogParagraph returns a localized message.
+func DialogParagraph() string { return In(i18n.Locale()).DialogParagraph() }
+
+// DialogParagraph returns a localized message.
+func (msgs Messages) DialogParagraph() string {
+	return Catalog.Format(msgs.locale, "dialogParagraph", nil)
+}
+
+// DialogNestedBody returns a localized message.
+func DialogNestedBody() string { return In(i18n.Locale()).DialogNestedBody() }
+
+// DialogNestedBody returns a localized message.
+func (msgs Messages) DialogNestedBody() string {
+	return Catalog.Format(msgs.locale, "dialogNestedBody", nil)
+}
+
+// DialogOpenChild returns a localized message.
+func DialogOpenChild() string { return In(i18n.Locale()).DialogOpenChild() }
+
+// DialogOpenChild returns a localized message.
+func (msgs Messages) DialogOpenChild() string {
+	return Catalog.Format(msgs.locale, "dialogOpenChild", nil)
+}
+
+// DialogChildTitle returns a localized message.
+func DialogChildTitle() string { return In(i18n.Locale()).DialogChildTitle() }
+
+// DialogChildTitle returns a localized message.
+func (msgs Messages) DialogChildTitle() string {
+	return Catalog.Format(msgs.locale, "dialogChildTitle", nil)
+}
+
+// DialogChildDescription returns a localized message.
+func DialogChildDescription() string { return In(i18n.Locale()).DialogChildDescription() }
+
+// DialogChildDescription returns a localized message.
+func (msgs Messages) DialogChildDescription() string {
+	return Catalog.Format(msgs.locale, "dialogChildDescription", nil)
+}
+
+// DialogChildBody returns a localized message.
+func DialogChildBody() string { return In(i18n.Locale()).DialogChildBody() }
+
+// DialogChildBody returns a localized message.
+func (msgs Messages) DialogChildBody() string {
+	return Catalog.Format(msgs.locale, "dialogChildBody", nil)
+}
+
+// DialogBack returns a localized message.
+func DialogBack() string { return In(i18n.Locale()).DialogBack() }
+
+// DialogBack returns a localized message.
+func (msgs Messages) DialogBack() string {
+	return Catalog.Format(msgs.locale, "dialogBack", nil)
+}
+
+// DialogWidth returns a localized message.
+func DialogWidth() string { return In(i18n.Locale()).DialogWidth() }
+
+// DialogWidth returns a localized message.
+func (msgs Messages) DialogWidth() string {
+	return Catalog.Format(msgs.locale, "dialogWidth", nil)
+}
+
+// DialogFooterless returns a localized message.
+func DialogFooterless() string { return In(i18n.Locale()).DialogFooterless() }
+
+// DialogFooterless returns a localized message.
+func (msgs Messages) DialogFooterless() string {
+	return Catalog.Format(msgs.locale, "dialogFooterless", nil)
+}
+
+// DialogBusy returns a localized message.
+func DialogBusy() string { return In(i18n.Locale()).DialogBusy() }
+
+// DialogBusy returns a localized message.
+func (msgs Messages) DialogBusy() string {
+	return Catalog.Format(msgs.locale, "dialogBusy", nil)
+}
+
+// DialogContractTitle returns a localized message.
+func DialogContractTitle() string { return In(i18n.Locale()).DialogContractTitle() }
+
+// DialogContractTitle returns a localized message.
+func (msgs Messages) DialogContractTitle() string {
+	return Catalog.Format(msgs.locale, "dialogContractTitle", nil)
+}
+
+// DialogContract returns a localized message.
+func DialogContract() string { return In(i18n.Locale()).DialogContract() }
+
+// DialogContract returns a localized message.
+func (msgs Messages) DialogContract() string {
+	return Catalog.Format(msgs.locale, "dialogContract", nil)
+}
+
+// NavDialog returns a localized message.
+func NavDialog() string { return In(i18n.Locale()).NavDialog() }
+
+// NavDialog returns a localized message.
+func (msgs Messages) NavDialog() string {
+	return Catalog.Format(msgs.locale, "navDialog", nil)
+}
+
+// CatalogDialogBasicName returns a localized message.
+func CatalogDialogBasicName() string { return In(i18n.Locale()).CatalogDialogBasicName() }
+
+// CatalogDialogBasicName returns a localized message.
+func (msgs Messages) CatalogDialogBasicName() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_basic_name", nil)
+}
+
+// CatalogDialogBasicPurpose returns a localized message.
+func CatalogDialogBasicPurpose() string { return In(i18n.Locale()).CatalogDialogBasicPurpose() }
+
+// CatalogDialogBasicPurpose returns a localized message.
+func (msgs Messages) CatalogDialogBasicPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_basic_purpose", nil)
+}
+
+// CatalogDialogIconName returns a localized message.
+func CatalogDialogIconName() string { return In(i18n.Locale()).CatalogDialogIconName() }
+
+// CatalogDialogIconName returns a localized message.
+func (msgs Messages) CatalogDialogIconName() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_icon_name", nil)
+}
+
+// CatalogDialogIconPurpose returns a localized message.
+func CatalogDialogIconPurpose() string { return In(i18n.Locale()).CatalogDialogIconPurpose() }
+
+// CatalogDialogIconPurpose returns a localized message.
+func (msgs Messages) CatalogDialogIconPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_icon_purpose", nil)
+}
+
+// CatalogDialogFormName returns a localized message.
+func CatalogDialogFormName() string { return In(i18n.Locale()).CatalogDialogFormName() }
+
+// CatalogDialogFormName returns a localized message.
+func (msgs Messages) CatalogDialogFormName() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_form_name", nil)
+}
+
+// CatalogDialogFormPurpose returns a localized message.
+func CatalogDialogFormPurpose() string { return In(i18n.Locale()).CatalogDialogFormPurpose() }
+
+// CatalogDialogFormPurpose returns a localized message.
+func (msgs Messages) CatalogDialogFormPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_form_purpose", nil)
+}
+
+// CatalogDialogScrollName returns a localized message.
+func CatalogDialogScrollName() string { return In(i18n.Locale()).CatalogDialogScrollName() }
+
+// CatalogDialogScrollName returns a localized message.
+func (msgs Messages) CatalogDialogScrollName() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_scroll_name", nil)
+}
+
+// CatalogDialogScrollPurpose returns a localized message.
+func CatalogDialogScrollPurpose() string { return In(i18n.Locale()).CatalogDialogScrollPurpose() }
+
+// CatalogDialogScrollPurpose returns a localized message.
+func (msgs Messages) CatalogDialogScrollPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_scroll_purpose", nil)
+}
+
+// CatalogDialogConfirmationName returns a localized message.
+func CatalogDialogConfirmationName() string { return In(i18n.Locale()).CatalogDialogConfirmationName() }
+
+// CatalogDialogConfirmationName returns a localized message.
+func (msgs Messages) CatalogDialogConfirmationName() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_confirmation_name", nil)
+}
+
+// CatalogDialogConfirmationPurpose returns a localized message.
+func CatalogDialogConfirmationPurpose() string {
+	return In(i18n.Locale()).CatalogDialogConfirmationPurpose()
+}
+
+// CatalogDialogConfirmationPurpose returns a localized message.
+func (msgs Messages) CatalogDialogConfirmationPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_confirmation_purpose", nil)
+}
+
+// CatalogDialogNestedName returns a localized message.
+func CatalogDialogNestedName() string { return In(i18n.Locale()).CatalogDialogNestedName() }
+
+// CatalogDialogNestedName returns a localized message.
+func (msgs Messages) CatalogDialogNestedName() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_nested_name", nil)
+}
+
+// CatalogDialogNestedPurpose returns a localized message.
+func CatalogDialogNestedPurpose() string { return In(i18n.Locale()).CatalogDialogNestedPurpose() }
+
+// CatalogDialogNestedPurpose returns a localized message.
+func (msgs Messages) CatalogDialogNestedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_dialog_nested_purpose", nil)
 }
 
 // CatalogSidebarCollapsibleName returns a localized message.

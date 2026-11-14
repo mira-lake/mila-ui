@@ -29,6 +29,8 @@ func galleryText(language, key string, args ...map[string]any) string {
 }
 
 var navigationMessageKeys = map[string]string{
+	"对话框":          "navDialog",
+	"骨架屏":          "navSkeleton",
 	"饼环图":          "navPieChart",
 	"柱状图":          "navBarChart",
 	"面积图":          "navAreaChart",
@@ -48,6 +50,7 @@ var navigationMessageKeys = map[string]string{
 	"可调分栏":         "navResizable",
 	"单选卡片":         "navRadioCards",
 	"外观设置":         "navAppearanceCards",
+	"计时器":          "navTimer",
 	"环形仪表":         "navGauge",
 	"活动地形":         "navigation_activity_terrain",
 	"活动热力图":        "navigation_activity_heatmap",
@@ -95,6 +98,7 @@ var navigationMessageKeys = map[string]string{
 	"数据图表":         "navCharts",
 	"表单与设置":        "navForms",
 	"项目与会话导航":      "navSessions",
+	"遮盖文本":         "navSpoiler",
 	"消息与过程":        "navMessages",
 	"会话输入区":        "navComposer",
 	"问答与审批":        "navApprovals",

@@ -120,13 +120,22 @@ func TestSidebarCatalogRetiresSessionForms(t *testing.T) {
 			t.Fatalf("retired form %s is still registered", id)
 		}
 	}
-	for _, page := range []int{186, 392} {
+	for _, page := range []int{186} {
 		if _, ok := LookupCatalogPage(page); ok {
 			t.Fatalf("retired page %d was reused", page)
 		}
 	}
 	entry, ok := LookupCatalogCode("Sidebar-07")
-	if !ok || entry.ID != "sidebar-collapsible" || entry.Index != 393 {
+	if !ok || entry.ID != "sidebar-collapsible" || entry.Index != 421 {
 		t.Fatal("connected sidebar lost its retained identity")
+	}
+	for page, code := range map[int]string{
+		392: "SpeechBubble-01", 393: "SpeechBubble-02", 394: "SpeechBubble-03",
+		395: "Timer-01", 421: "Sidebar-07", 422: "Sidebar-08", 423: "ProjectNavigation-01",
+	} {
+		entry, ok := LookupCatalogPage(page)
+		if !ok || entry.Code != code {
+			t.Fatalf("page %d resolved to %q, want %s", page, entry.Code, code)
+		}
 	}
 }

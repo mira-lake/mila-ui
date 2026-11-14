@@ -3,10 +3,12 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/skeleton"
 )
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
@@ -27,6 +29,10 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 		routes = append(routes, "#components/"+id)
 	}
 	routes = append(routes, "#components/module/resizable", "#components/module/workbench-shell")
+	for _, id := range skeletonIDs {
+		routes = append(routes, "#components/"+id)
+	}
+	routes = append(routes, "#components/module/skeleton")
 	for _, id := range pieChartIDs {
 		routes = append(routes, "#components/"+id)
 	}
@@ -84,21 +90,24 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
-
+			if strings.HasPrefix(route, "#components/skeleton-") || route == "#components/module/skeleton" {
+				// This fixture checks quiescent presentations. Active skeletons
+				// legitimately request paint frames; their separate regression
+				// checks that they never rebuild and stop when hidden.
+				for i := range s.Skeletons.Forms {
+					s.Skeletons.Forms[i].Style.Animation = skeleton.Static
+					s.Skeletons.Modules[i].Style.Animation = skeleton.Static
+				}
+			}
 			if route == "#components/project-session-navigation" {
 				for id, observation := range s.Sidebar.Forms[projectNavigationFormIndex].Observations {
 					observation.ReduceMotion = true
 					s.Sidebar.Forms[projectNavigationFormIndex].Observations[id] = observation
 				}
 			}
+
 			builds := 0
 			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
-			if route == "#components?q=保持" {
-				// This search starts with an intentionally busy loading preview.
-				// Freeze its paint animation for this idle assertion; normal
-				// paint-only and offscreen behavior has a separate probe below.
-				tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
-			}
 			tt.Advance(time.Second)
 			before := builds
 			tt.Advance(2 * time.Second)
@@ -126,13 +135,16 @@ func TestCatalogVisibleLoadingPaintsWithoutRebuildAndStopsOffscreen(t *testing.T
 	s.RestoreBrowserLocation("#components?q=加载")
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 800, 420)
-	loading, ok := tt.AccessByRole(ui.RoleButton, galleryText("zh-Hans", "buttonFamilyPreview10"))
+	label := galleryText("zh-Hans", "loadingSpec01")
+	mustClick(t, tt, label)
+	loading, ok := tt.AccessByRole(ui.RoleButton, label)
 	if !ok || !loading.Busy || loading.Bounds.Y < 0 || loading.Bounds.Y > 420 {
 		t.Fatal("loading preview must actually be active and visible")
 	}
-	tt.Advance(time.Second)
+	// Let press feedback settle, then probe paint before the 1.2 s result.
+	tt.Advance(800 * time.Millisecond)
 	before := builds
-	tt.Advance(2 * time.Second)
+	tt.Advance(200 * time.Millisecond)
 	if builds != before || !tt.FramePending() {
 		t.Fatal("visible loading must paint without rebuilding")
 	}
