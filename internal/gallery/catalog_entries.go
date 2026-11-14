@@ -398,4 +398,5 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ShortcutKeys-01", "Shortcut Keycaps", shortcutCatalogEntry(0)),
 	catalogIdentity("ShortcutRecorder-01", "Shortcut Recorder", shortcutCatalogEntry(1)),
 	catalogIdentity("ShortcutRecorder-02", "Scoped Shortcut Rows", shortcutCatalogEntry(2)),
+	catalogIdentity("Keybindings-01", "Keybindings Settings", keybindingsCatalogEntry()),
 }

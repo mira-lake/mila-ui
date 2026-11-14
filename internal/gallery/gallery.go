@@ -97,6 +97,7 @@ type State struct {
 
 	CompactDescriptions compactDescriptionsFamily
 	Shortcuts           shortcutFamily
+	Keybindings         keybindingsFamily
 }
 
 // New returns the initial gallery model.
