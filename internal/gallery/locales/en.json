@@ -1850,10 +1850,10 @@
   "workingTitle6": "Mila Five-Line Mark",
   "workingTitle7": "Fluid Orb",
   "workingTitle9": "Particle Orb",
-  "catalog_filter_name": "Condition Filter",
-  "catalog_filter_short": "Condition Filter",
-  "catalog_filter_purpose": "Condition Filter",
-  "catalog_filter_sidebar_name": "Sidebar Condition Filter",
-  "catalog_filter_sidebar_short": "Sidebar Condition Filter",
-  "catalog_filter_sidebar_purpose": "Sidebar Condition Filter"
+  "catalog_condition_filter_name": "Condition Filter",
+  "catalog_condition_filter_short": "Condition Filter",
+  "catalog_condition_filter_purpose": "Edit a flat set of field conditions.",
+  "catalog_condition_filter_sidebar_name": "Sidebar Condition Filter",
+  "catalog_condition_filter_sidebar_short": "Sidebar Condition Filter",
+  "catalog_condition_filter_sidebar_purpose": "Edit conditions in a narrow sidebar."
 }

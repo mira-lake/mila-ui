@@ -57,7 +57,7 @@ func renderFilter(c *ui.Context, d *filterDemo, stacked bool) {
 }
 func filterCatalogEntry(index int) CatalogEntry {
 	ids := []string{"condition-filter", "condition-filter-sidebar"}
-	key := []string{"catalog_filter", "catalog_filter_sidebar"}[index]
+	key := []string{"catalog_condition_filter", "catalog_condition_filter_sidebar"}[index]
 	return CatalogEntry{ID: ids[index], Index: 590 + index, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_short"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Doc: "docs/components/filter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) { renderFilter(c, &s.Filters.Previews[index], index == 1) },
 		sections: func(s *State) []documentSection {

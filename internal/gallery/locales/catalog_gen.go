@@ -24326,50 +24326,56 @@ func (msgs Messages) WorkingWaiting() string {
 	return Catalog.Format(msgs.locale, "workingWaiting", nil)
 }
 
-// CatalogFilterName returns a localized message.
-func CatalogFilterName() string { return In(i18n.Locale()).CatalogFilterName() }
+// CatalogConditionFilterName returns a localized message.
+func CatalogConditionFilterName() string { return In(i18n.Locale()).CatalogConditionFilterName() }
 
-// CatalogFilterName returns a localized message.
-func (msgs Messages) CatalogFilterName() string {
-	return Catalog.Format(msgs.locale, "catalog_filter_name", nil)
+// CatalogConditionFilterName returns a localized message.
+func (msgs Messages) CatalogConditionFilterName() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_name", nil)
 }
 
-// CatalogFilterShort returns a localized message.
-func CatalogFilterShort() string { return In(i18n.Locale()).CatalogFilterShort() }
+// CatalogConditionFilterShort returns a localized message.
+func CatalogConditionFilterShort() string { return In(i18n.Locale()).CatalogConditionFilterShort() }
 
-// CatalogFilterShort returns a localized message.
-func (msgs Messages) CatalogFilterShort() string {
-	return Catalog.Format(msgs.locale, "catalog_filter_short", nil)
+// CatalogConditionFilterShort returns a localized message.
+func (msgs Messages) CatalogConditionFilterShort() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_short", nil)
 }
 
-// CatalogFilterPurpose returns a localized message.
-func CatalogFilterPurpose() string { return In(i18n.Locale()).CatalogFilterPurpose() }
+// CatalogConditionFilterPurpose returns a localized message.
+func CatalogConditionFilterPurpose() string { return In(i18n.Locale()).CatalogConditionFilterPurpose() }
 
-// CatalogFilterPurpose returns a localized message.
-func (msgs Messages) CatalogFilterPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_filter_purpose", nil)
+// CatalogConditionFilterPurpose returns a localized message.
+func (msgs Messages) CatalogConditionFilterPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_purpose", nil)
 }
 
-// CatalogFilterSidebarName returns a localized message.
-func CatalogFilterSidebarName() string { return In(i18n.Locale()).CatalogFilterSidebarName() }
-
-// CatalogFilterSidebarName returns a localized message.
-func (msgs Messages) CatalogFilterSidebarName() string {
-	return Catalog.Format(msgs.locale, "catalog_filter_sidebar_name", nil)
+// CatalogConditionFilterSidebarName returns a localized message.
+func CatalogConditionFilterSidebarName() string {
+	return In(i18n.Locale()).CatalogConditionFilterSidebarName()
 }
 
-// CatalogFilterSidebarShort returns a localized message.
-func CatalogFilterSidebarShort() string { return In(i18n.Locale()).CatalogFilterSidebarShort() }
-
-// CatalogFilterSidebarShort returns a localized message.
-func (msgs Messages) CatalogFilterSidebarShort() string {
-	return Catalog.Format(msgs.locale, "catalog_filter_sidebar_short", nil)
+// CatalogConditionFilterSidebarName returns a localized message.
+func (msgs Messages) CatalogConditionFilterSidebarName() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_sidebar_name", nil)
 }
 
-// CatalogFilterSidebarPurpose returns a localized message.
-func CatalogFilterSidebarPurpose() string { return In(i18n.Locale()).CatalogFilterSidebarPurpose() }
+// CatalogConditionFilterSidebarShort returns a localized message.
+func CatalogConditionFilterSidebarShort() string {
+	return In(i18n.Locale()).CatalogConditionFilterSidebarShort()
+}
 
-// CatalogFilterSidebarPurpose returns a localized message.
-func (msgs Messages) CatalogFilterSidebarPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_filter_sidebar_purpose", nil)
+// CatalogConditionFilterSidebarShort returns a localized message.
+func (msgs Messages) CatalogConditionFilterSidebarShort() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_sidebar_short", nil)
+}
+
+// CatalogConditionFilterSidebarPurpose returns a localized message.
+func CatalogConditionFilterSidebarPurpose() string {
+	return In(i18n.Locale()).CatalogConditionFilterSidebarPurpose()
+}
+
+// CatalogConditionFilterSidebarPurpose returns a localized message.
+func (msgs Messages) CatalogConditionFilterSidebarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_sidebar_purpose", nil)
 }

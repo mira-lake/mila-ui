@@ -6043,10 +6043,10 @@
   "workingUsage": "经典工作状态",
   "workingWaitForReply": "等待用户回复",
   "workingWaiting": "等待回复",
-  "catalog_filter_name": "条件筛选器",
-  "catalog_filter_short": "条件筛选器",
-  "catalog_filter_purpose": "条件筛选器",
-  "catalog_filter_sidebar_name": "侧栏条件筛选器",
-  "catalog_filter_sidebar_short": "侧栏条件筛选器",
-  "catalog_filter_sidebar_purpose": "侧栏条件筛选器"
+  "catalog_condition_filter_name": "条件筛选器",
+  "catalog_condition_filter_short": "条件筛选器",
+  "catalog_condition_filter_purpose": "编辑字段、操作符和值组成的平铺条件。",
+  "catalog_condition_filter_sidebar_name": "侧栏条件筛选器",
+  "catalog_condition_filter_sidebar_short": "侧栏条件筛选器",
+  "catalog_condition_filter_sidebar_purpose": "在窄侧栏中逐项编辑条件。"
 }
