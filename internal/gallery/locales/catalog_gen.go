@@ -20965,3 +20965,251 @@ func InputMonthlySuffix() string { return In(i18n.Locale()).InputMonthlySuffix()
 func (msgs Messages) InputMonthlySuffix() string {
 	return Catalog.Format(msgs.locale, "inputMonthlySuffix", nil)
 }
+
+// NavCommandPalette returns a localized message.
+func NavCommandPalette() string { return In(i18n.Locale()).NavCommandPalette() }
+
+// NavCommandPalette returns a localized message.
+func (msgs Messages) NavCommandPalette() string {
+	return Catalog.Format(msgs.locale, "navCommandPalette", nil)
+}
+
+// PaletteTitle returns a localized message.
+func PaletteTitle() string { return In(i18n.Locale()).PaletteTitle() }
+
+// PaletteTitle returns a localized message.
+func (msgs Messages) PaletteTitle() string {
+	return Catalog.Format(msgs.locale, "paletteTitle", nil)
+}
+
+// PalettePurpose returns a localized message.
+func PalettePurpose() string { return In(i18n.Locale()).PalettePurpose() }
+
+// PalettePurpose returns a localized message.
+func (msgs Messages) PalettePurpose() string {
+	return Catalog.Format(msgs.locale, "palettePurpose", nil)
+}
+
+// PaletteHint returns a localized message.
+func PaletteHint() string { return In(i18n.Locale()).PaletteHint() }
+
+// PaletteHint returns a localized message.
+func (msgs Messages) PaletteHint() string {
+	return Catalog.Format(msgs.locale, "paletteHint", nil)
+}
+
+// PaletteOpen returns a localized message.
+func PaletteOpen() string { return In(i18n.Locale()).PaletteOpen() }
+
+// PaletteOpen returns a localized message.
+func (msgs Messages) PaletteOpen() string {
+	return Catalog.Format(msgs.locale, "paletteOpen", nil)
+}
+
+// PaletteLoading returns a localized message.
+func PaletteLoading() string { return In(i18n.Locale()).PaletteLoading() }
+
+// PaletteLoading returns a localized message.
+func (msgs Messages) PaletteLoading() string {
+	return Catalog.Format(msgs.locale, "paletteLoading", nil)
+}
+
+// PaletteFailed returns a localized message.
+func PaletteFailed() string { return In(i18n.Locale()).PaletteFailed() }
+
+// PaletteFailed returns a localized message.
+func (msgs Messages) PaletteFailed() string {
+	return Catalog.Format(msgs.locale, "paletteFailed", nil)
+}
+
+// PaletteNoSearch returns a localized message.
+func PaletteNoSearch() string { return In(i18n.Locale()).PaletteNoSearch() }
+
+// PaletteNoSearch returns a localized message.
+func (msgs Messages) PaletteNoSearch() string {
+	return Catalog.Format(msgs.locale, "paletteNoSearch", nil)
+}
+
+// PaletteError returns a localized message.
+func PaletteError() string { return In(i18n.Locale()).PaletteError() }
+
+// PaletteError returns a localized message.
+func (msgs Messages) PaletteError() string {
+	return Catalog.Format(msgs.locale, "paletteError", nil)
+}
+
+// PaletteChosen returns a localized message.
+func PaletteChosen() string { return In(i18n.Locale()).PaletteChosen() }
+
+// PaletteChosen returns a localized message.
+func (msgs Messages) PaletteChosen() string {
+	return Catalog.Format(msgs.locale, "paletteChosen", nil)
+}
+
+// PaletteSearchRequested returns a localized message.
+func PaletteSearchRequested() string { return In(i18n.Locale()).PaletteSearchRequested() }
+
+// PaletteSearchRequested returns a localized message.
+func (msgs Messages) PaletteSearchRequested() string {
+	return Catalog.Format(msgs.locale, "paletteSearchRequested", nil)
+}
+
+// PaletteSuggestions returns a localized message.
+func PaletteSuggestions() string { return In(i18n.Locale()).PaletteSuggestions() }
+
+// PaletteSuggestions returns a localized message.
+func (msgs Messages) PaletteSuggestions() string {
+	return Catalog.Format(msgs.locale, "paletteSuggestions", nil)
+}
+
+// PaletteRecent returns a localized message.
+func PaletteRecent() string { return In(i18n.Locale()).PaletteRecent() }
+
+// PaletteRecent returns a localized message.
+func (msgs Messages) PaletteRecent() string {
+	return Catalog.Format(msgs.locale, "paletteRecent", nil)
+}
+
+// PaletteNavigation returns a localized message.
+func PaletteNavigation() string { return In(i18n.Locale()).PaletteNavigation() }
+
+// PaletteNavigation returns a localized message.
+func (msgs Messages) PaletteNavigation() string {
+	return Catalog.Format(msgs.locale, "paletteNavigation", nil)
+}
+
+// PaletteContractTitle returns a localized message.
+func PaletteContractTitle() string { return In(i18n.Locale()).PaletteContractTitle() }
+
+// PaletteContractTitle returns a localized message.
+func (msgs Messages) PaletteContractTitle() string {
+	return Catalog.Format(msgs.locale, "paletteContractTitle", nil)
+}
+
+// PaletteContract returns a localized message.
+func PaletteContract() string { return In(i18n.Locale()).PaletteContract() }
+
+// PaletteContract returns a localized message.
+func (msgs Messages) PaletteContract() string {
+	return Catalog.Format(msgs.locale, "paletteContract", nil)
+}
+
+// PaletteItem0 returns a localized message.
+func PaletteItem0() string { return In(i18n.Locale()).PaletteItem0() }
+
+// PaletteItem0 returns a localized message.
+func (msgs Messages) PaletteItem0() string {
+	return Catalog.Format(msgs.locale, "paletteItem0", nil)
+}
+
+// PaletteItem1 returns a localized message.
+func PaletteItem1() string { return In(i18n.Locale()).PaletteItem1() }
+
+// PaletteItem1 returns a localized message.
+func (msgs Messages) PaletteItem1() string {
+	return Catalog.Format(msgs.locale, "paletteItem1", nil)
+}
+
+// PaletteItem2 returns a localized message.
+func PaletteItem2() string { return In(i18n.Locale()).PaletteItem2() }
+
+// PaletteItem2 returns a localized message.
+func (msgs Messages) PaletteItem2() string {
+	return Catalog.Format(msgs.locale, "paletteItem2", nil)
+}
+
+// PaletteItem3 returns a localized message.
+func PaletteItem3() string { return In(i18n.Locale()).PaletteItem3() }
+
+// PaletteItem3 returns a localized message.
+func (msgs Messages) PaletteItem3() string {
+	return Catalog.Format(msgs.locale, "paletteItem3", nil)
+}
+
+// PaletteItem4 returns a localized message.
+func PaletteItem4() string { return In(i18n.Locale()).PaletteItem4() }
+
+// PaletteItem4 returns a localized message.
+func (msgs Messages) PaletteItem4() string {
+	return Catalog.Format(msgs.locale, "paletteItem4", nil)
+}
+
+// PaletteItem5 returns a localized message.
+func PaletteItem5() string { return In(i18n.Locale()).PaletteItem5() }
+
+// PaletteItem5 returns a localized message.
+func (msgs Messages) PaletteItem5() string {
+	return Catalog.Format(msgs.locale, "paletteItem5", nil)
+}
+
+// PaletteItem6 returns a localized message.
+func PaletteItem6() string { return In(i18n.Locale()).PaletteItem6() }
+
+// PaletteItem6 returns a localized message.
+func (msgs Messages) PaletteItem6() string {
+	return Catalog.Format(msgs.locale, "paletteItem6", nil)
+}
+
+// PaletteItem7 returns a localized message.
+func PaletteItem7() string { return In(i18n.Locale()).PaletteItem7() }
+
+// PaletteItem7 returns a localized message.
+func (msgs Messages) PaletteItem7() string {
+	return Catalog.Format(msgs.locale, "paletteItem7", nil)
+}
+
+// PaletteItem8 returns a localized message.
+func PaletteItem8() string { return In(i18n.Locale()).PaletteItem8() }
+
+// PaletteItem8 returns a localized message.
+func (msgs Messages) PaletteItem8() string {
+	return Catalog.Format(msgs.locale, "paletteItem8", nil)
+}
+
+// PaletteItem9 returns a localized message.
+func PaletteItem9() string { return In(i18n.Locale()).PaletteItem9() }
+
+// PaletteItem9 returns a localized message.
+func (msgs Messages) PaletteItem9() string {
+	return Catalog.Format(msgs.locale, "paletteItem9", nil)
+}
+
+// PaletteItem10 returns a localized message.
+func PaletteItem10() string { return In(i18n.Locale()).PaletteItem10() }
+
+// PaletteItem10 returns a localized message.
+func (msgs Messages) PaletteItem10() string {
+	return Catalog.Format(msgs.locale, "paletteItem10", nil)
+}
+
+// PaletteItem11 returns a localized message.
+func PaletteItem11() string { return In(i18n.Locale()).PaletteItem11() }
+
+// PaletteItem11 returns a localized message.
+func (msgs Messages) PaletteItem11() string {
+	return Catalog.Format(msgs.locale, "paletteItem11", nil)
+}
+
+// PaletteItem12 returns a localized message.
+func PaletteItem12() string { return In(i18n.Locale()).PaletteItem12() }
+
+// PaletteItem12 returns a localized message.
+func (msgs Messages) PaletteItem12() string {
+	return Catalog.Format(msgs.locale, "paletteItem12", nil)
+}
+
+// PaletteItem13 returns a localized message.
+func PaletteItem13() string { return In(i18n.Locale()).PaletteItem13() }
+
+// PaletteItem13 returns a localized message.
+func (msgs Messages) PaletteItem13() string {
+	return Catalog.Format(msgs.locale, "paletteItem13", nil)
+}
+
+// PaletteItem14 returns a localized message.
+func PaletteItem14() string { return In(i18n.Locale()).PaletteItem14() }
+
+// PaletteItem14 returns a localized message.
+func (msgs Messages) PaletteItem14() string {
+	return Catalog.Format(msgs.locale, "paletteItem14", nil)
+}

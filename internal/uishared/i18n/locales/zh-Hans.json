@@ -654,5 +654,12 @@
   "recorderStart": "开始录音",
   "recorderCancel": "取消录音",
   "recorderConfirm": "完成录音",
-  "recorderBusy": "处理中"
+  "recorderBusy": "处理中",
+  "paletteTitle": "命令面板",
+  "palettePlaceholder": "输入命令或搜索…",
+  "paletteEmpty": "没有匹配的命令",
+  "paletteLoading": "正在加载命令…",
+  "paletteNavigate": "导航",
+  "paletteSelect": "确认",
+  "paletteSearch": "搜索模式"
 }

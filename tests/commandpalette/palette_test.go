@@ -1,0 +1,210 @@
+package commandpalette_test
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestTypingSelectionDismissalAndFocus(t *testing.T) {
+	var s commandpalette.State
+	var chosen []string
+	items := []commandpalette.Item{
+		{ID: "create", Label: "Create note", Group: "Actions", Icon: icons.Plus()},
+		{ID: "blocked", Label: "Unavailable", Group: "Actions", Disabled: true},
+		{ID: "doc", Label: "中文手册", Group: "Documents", Keywords: "guide", Meta: "DOC-109"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Button(c, "Open").OnClick(func() { s.Open = true })
+		commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = append(chosen, id) }})
+	}, 800, 640)
+	if err := tt.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Commands") {
+		t.Fatal("search did not receive initial focus")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if s.Open || len(chosen) != 1 || chosen[0] != "doc" {
+		t.Fatalf("skip/confirm: open=%t choices=%v", s.Open, chosen)
+	}
+	if !tt.Focused("Open") {
+		t.Fatal("confirmation did not return focus")
+	}
+	tt.Click("Open")
+	for range 4 {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("Open") {
+			t.Fatal("focus escaped modal")
+		}
+	}
+	tt.Type("中文")
+	if s.Query != "中文" {
+		t.Fatalf("lost native input: %q", s.Query)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Open || s.Query != "中文" || !tt.Focused("Open") {
+		t.Fatal("escape lost query or focus")
+	}
+	tt.Click("Open")
+	tt.Key(0, ui.KeyEnter)
+	if len(chosen) != 2 || chosen[1] != "doc" {
+		t.Fatalf("reopen: %v", chosen)
+	}
+	tt.Click("Open")
+	tt.ClickAt(2, 2)
+	if s.Open || len(chosen) != 2 || !tt.Focused("Open") {
+		t.Fatal("backdrop invoked or failed focus return")
+	}
+}
+
+func TestResultsChangesAndHostStates(t *testing.T) {
+	s := commandpalette.State{Open: true}
+	items := []commandpalette.Item{{ID: "a", Label: "Alpha", Keywords: "first"}, {ID: "b", Label: "Beta"}}
+	o := commandpalette.Options{Title: "Commands"}
+	chosen, searches := 0, 0
+	o.OnChoose = func(string) { chosen++ }
+	o.OnSearch = func(q string) {
+		searches++
+		if q != "alpha" {
+			t.Errorf("search query: %q", q)
+		}
+	}
+	tt := ui.NewTester(func(c *ui.Context) { commandpalette.Palette(c, &s, items, o) }, 600, 500)
+	tt.SetLocale("en")
+	tt.Type("zzzzz")
+	tt.Key(0, ui.KeyEnter)
+	if !s.Open || chosen != 0 || !tt.HasText("No matching commands") {
+		t.Fatal("empty results invoked or missing empty copy")
+	}
+	s.Query = ""
+	o.Loading = true
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if chosen != 0 || !tt.HasText("Loading commands…") {
+		t.Fatal("loading confirmed")
+	}
+	o.Loading = false
+	o.Error = "Failed to load"
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if chosen != 0 || !tt.HasText(o.Error) {
+		t.Fatal("error confirmed")
+	}
+	o.Error = ""
+	items = []commandpalette.Item{{ID: "b", Label: "Beta", Disabled: true}}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if chosen != 0 {
+		t.Fatal("disabled invoked")
+	}
+	items = []commandpalette.Item{{ID: "b", Label: "Beta"}}
+	s.Query = "alpha"
+	o.HostFiltered = true
+	tt.Frame()
+	// Host results must remain selectable even if the local query does not match.
+	if _, ok := tt.AccessByRole(ui.RoleOption, "Beta"); !ok {
+		t.Fatal("host-filtered result lost")
+	}
+	tt.Key(0, ui.KeyTab)
+	if s.Open || searches != 1 || chosen != 0 {
+		t.Fatalf("Tab handoff: open=%t search=%d chosen=%d", s.Open, searches, chosen)
+	}
+	tt.Frame()
+	tt.Frame()
+	if searches != 1 {
+		t.Fatal("search callback repeated")
+	}
+}
+
+func TestLongListWrapScrollAndGeometry(t *testing.T) {
+	for _, size := range [][2]int{{320, 360}, {390, 680}, {1280, 900}} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%d-dark-%t", size[0], dark), func(t *testing.T) {
+				s := commandpalette.State{Open: true}
+				items := make([]commandpalette.Item, 40)
+				for i := range items {
+					items[i] = commandpalette.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Command %02d", i), Group: fmt.Sprintf("Group %d", i/5), Icon: icons.FileText(), Meta: "DOC-109", Shortcut: []string{"G", "N"}}
+				}
+				items[3].Label = "A very long command title that must truncate without moving the metadata column"
+				items[4].Detail = "Supporting information remains readable and can wrap onto another line."
+				chosen := ""
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(dark))
+					commandpalette.Palette(c, &s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
+				}, size[0], size[1])
+				tt.SetLocale("en")
+				panel, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
+				if !ok || panel.Bounds.X < 11 || panel.Bounds.Y < 11 || panel.Bounds.X+panel.Bounds.W > float32(size[0])-11 || panel.Bounds.Y+panel.Bounds.H > float32(size[1])-11 {
+					t.Fatalf("unbounded panel %+v", panel)
+				}
+				tt.Key(0, ui.KeyUp)
+				last, ok := tt.AccessByRole(ui.RoleOption, "Command 39")
+				if !ok || !last.Selected || last.Offscreen || last.Bounds.Y < panel.Bounds.Y+45 || last.Bounds.Y+last.Bounds.H > panel.Bounds.Y+panel.Bounds.H-35 {
+					t.Fatalf("last row not selected/visible: %+v", last)
+				}
+				tt.Key(0, ui.KeyDown)
+				first, ok := tt.AccessByRole(ui.RoleOption, "Command 00")
+				if !ok || !first.Selected || first.Offscreen {
+					t.Fatalf("wrap to first %+v", first)
+				}
+				if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
+					f, err := os.Create(filepath.Join(dir, fmt.Sprintf("palette-%d-dark-%t.png", size[0], dark)))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := png.Encode(f, tt.Image()); err != nil {
+						t.Fatal(err)
+					}
+					f.Close()
+				}
+				tt.Key(0, ui.KeyEnter)
+				if chosen != "0" {
+					t.Fatalf("wrap choice %q", chosen)
+				}
+			})
+		}
+	}
+}
+
+func TestPointerAndInstanceIsolation(t *testing.T) {
+	var a, b commandpalette.State
+	chosen := 0
+	items := []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Button(c, "First").OnClick(func() { a.Open = true })
+		ui.Button(c, "Second").OnClick(func() { b.Open = true })
+		c.Key("first")
+		commandpalette.Palette(c, &a, items, commandpalette.Options{Title: "First palette", OnChoose: func(string) { chosen++ }})
+		c.Key("second")
+		commandpalette.Palette(c, &b, items, commandpalette.Options{Title: "Second palette", OnChoose: func(string) { chosen++ }})
+	}, 800, 640)
+	tt.Click("First")
+	tt.Type("beta")
+	target, ok := tt.AccessByRole(ui.RoleOption, "Beta")
+	if !ok {
+		t.Fatal("missing Beta option")
+	}
+	tt.ClickAt(target.Bounds.X+target.Bounds.W/2, target.Bounds.Y+target.Bounds.H/2)
+	tt.Frame()
+	tt.Frame()
+	if chosen != 1 || a.Open || a.Query != "beta" {
+		t.Fatalf("pointer action: chosen=%d open=%t query=%q", chosen, a.Open, a.Query)
+	}
+	tt.Click("Second")
+	if b.Query != "" || !b.Open || !tt.Focused("Second palette") {
+		t.Fatal("instances share input/focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Second") {
+		t.Fatal("second focus return")
+	}
+}

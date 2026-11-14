@@ -1207,6 +1207,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.RectangleEllipsis()
 	case "状态与反馈":
 		return icons.Activity()
+	case "命令面板":
+		return icons.Command()
 	case "对话框", "弹层":
 		return icons.Layers()
 	case "布局与容器":

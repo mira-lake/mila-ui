@@ -179,6 +179,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderDescriptions(c, index)
 		return
 	}
+	if e.ID == "command-palette" {
+		renderCommandPalette(c, &s.CommandPalettes.Preview, true)
+		return
+	}
 	if index := dialogIndex(e.ID); index >= 0 {
 		renderDialog(c, index, &s.Dialogs.Previews[index], true)
 		return

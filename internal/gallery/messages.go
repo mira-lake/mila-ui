@@ -29,6 +29,7 @@ func galleryText(language, key string, args ...map[string]any) string {
 }
 
 var navigationMessageKeys = map[string]string{
+	"命令面板":         "navCommandPalette",
 	"录音":           "navRecorder",
 	"对话框":          "navDialog",
 	"骨架屏":          "navSkeleton",

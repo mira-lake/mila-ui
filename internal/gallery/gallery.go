@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	CommandPalettes commandPaletteFamily
 	Recorders       recorderFamily
 	Dialogs         dialogFamily
 	Spoilers        spoilerFamily
