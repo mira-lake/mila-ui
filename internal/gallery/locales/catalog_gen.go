@@ -19539,3 +19539,259 @@ func ProjectNavigationhiddenUnreadLabel() string {
 func (msgs Messages) ProjectNavigationhiddenUnreadLabel() string {
 	return Catalog.Format(msgs.locale, "projectNavigationhiddenUnreadLabel", nil)
 }
+
+// MetadataTitle0 returns a localized message.
+func MetadataTitle0() string { return In(i18n.Locale()).MetadataTitle0() }
+
+// MetadataTitle0 returns a localized message.
+func (msgs Messages) MetadataTitle0() string {
+	return Catalog.Format(msgs.locale, "metadataTitle0", nil)
+}
+
+// MetadataTitle1 returns a localized message.
+func MetadataTitle1() string { return In(i18n.Locale()).MetadataTitle1() }
+
+// MetadataTitle1 returns a localized message.
+func (msgs Messages) MetadataTitle1() string {
+	return Catalog.Format(msgs.locale, "metadataTitle1", nil)
+}
+
+// MetadataTitle2 returns a localized message.
+func MetadataTitle2() string { return In(i18n.Locale()).MetadataTitle2() }
+
+// MetadataTitle2 returns a localized message.
+func (msgs Messages) MetadataTitle2() string {
+	return Catalog.Format(msgs.locale, "metadataTitle2", nil)
+}
+
+// MetadataTitle3 returns a localized message.
+func MetadataTitle3() string { return In(i18n.Locale()).MetadataTitle3() }
+
+// MetadataTitle3 returns a localized message.
+func (msgs Messages) MetadataTitle3() string {
+	return Catalog.Format(msgs.locale, "metadataTitle3", nil)
+}
+
+// MetadataPurpose0 returns a localized message.
+func MetadataPurpose0() string { return In(i18n.Locale()).MetadataPurpose0() }
+
+// MetadataPurpose0 returns a localized message.
+func (msgs Messages) MetadataPurpose0() string {
+	return Catalog.Format(msgs.locale, "metadataPurpose0", nil)
+}
+
+// MetadataPurpose1 returns a localized message.
+func MetadataPurpose1() string { return In(i18n.Locale()).MetadataPurpose1() }
+
+// MetadataPurpose1 returns a localized message.
+func (msgs Messages) MetadataPurpose1() string {
+	return Catalog.Format(msgs.locale, "metadataPurpose1", nil)
+}
+
+// MetadataPurpose2 returns a localized message.
+func MetadataPurpose2() string { return In(i18n.Locale()).MetadataPurpose2() }
+
+// MetadataPurpose2 returns a localized message.
+func (msgs Messages) MetadataPurpose2() string {
+	return Catalog.Format(msgs.locale, "metadataPurpose2", nil)
+}
+
+// MetadataPurpose3 returns a localized message.
+func MetadataPurpose3() string { return In(i18n.Locale()).MetadataPurpose3() }
+
+// MetadataPurpose3 returns a localized message.
+func (msgs Messages) MetadataPurpose3() string {
+	return Catalog.Format(msgs.locale, "metadataPurpose3", nil)
+}
+
+// MetadataUsage returns a localized message.
+func MetadataUsage() string { return In(i18n.Locale()).MetadataUsage() }
+
+// MetadataUsage returns a localized message.
+func (msgs Messages) MetadataUsage() string {
+	return Catalog.Format(msgs.locale, "metadataUsage", nil)
+}
+
+// MetadataContractTitle returns a localized message.
+func MetadataContractTitle() string { return In(i18n.Locale()).MetadataContractTitle() }
+
+// MetadataContractTitle returns a localized message.
+func (msgs Messages) MetadataContractTitle() string {
+	return Catalog.Format(msgs.locale, "metadataContractTitle", nil)
+}
+
+// MetadataContract returns a localized message.
+func MetadataContract() string { return In(i18n.Locale()).MetadataContract() }
+
+// MetadataContract returns a localized message.
+func (msgs Messages) MetadataContract() string {
+	return Catalog.Format(msgs.locale, "metadataContract", nil)
+}
+
+// MetadataProfile returns a localized message.
+func MetadataProfile() string { return In(i18n.Locale()).MetadataProfile() }
+
+// MetadataProfile returns a localized message.
+func (msgs Messages) MetadataProfile() string {
+	return Catalog.Format(msgs.locale, "metadataProfile", nil)
+}
+
+// MetadataObject returns a localized message.
+func MetadataObject() string { return In(i18n.Locale()).MetadataObject() }
+
+// MetadataObject returns a localized message.
+func (msgs Messages) MetadataObject() string {
+	return Catalog.Format(msgs.locale, "metadataObject", nil)
+}
+
+// MetadataCollection returns a localized message.
+func MetadataCollection() string { return In(i18n.Locale()).MetadataCollection() }
+
+// MetadataCollection returns a localized message.
+func (msgs Messages) MetadataCollection() string {
+	return Catalog.Format(msgs.locale, "metadataCollection", nil)
+}
+
+// MetadataEdition returns a localized message.
+func MetadataEdition() string { return In(i18n.Locale()).MetadataEdition() }
+
+// MetadataEdition returns a localized message.
+func (msgs Messages) MetadataEdition() string {
+	return Catalog.Format(msgs.locale, "metadataEdition", nil)
+}
+
+// MetadataDirectory returns a localized message.
+func MetadataDirectory() string { return In(i18n.Locale()).MetadataDirectory() }
+
+// MetadataDirectory returns a localized message.
+func (msgs Messages) MetadataDirectory() string {
+	return Catalog.Format(msgs.locale, "metadataDirectory", nil)
+}
+
+// MetadataNotes returns a localized message.
+func MetadataNotes() string { return In(i18n.Locale()).MetadataNotes() }
+
+// MetadataNotes returns a localized message.
+func (msgs Messages) MetadataNotes() string {
+	return Catalog.Format(msgs.locale, "metadataNotes", nil)
+}
+
+// MetadataLongName returns a localized message.
+func MetadataLongName() string { return In(i18n.Locale()).MetadataLongName() }
+
+// MetadataLongName returns a localized message.
+func (msgs Messages) MetadataLongName() string {
+	return Catalog.Format(msgs.locale, "metadataLongName", nil)
+}
+
+// MetadataLongNote returns a localized message.
+func MetadataLongNote() string { return In(i18n.Locale()).MetadataLongNote() }
+
+// MetadataLongNote returns a localized message.
+func (msgs Messages) MetadataLongNote() string {
+	return Catalog.Format(msgs.locale, "metadataLongNote", nil)
+}
+
+// MetadataAvailability returns a localized message.
+func MetadataAvailability() string { return In(i18n.Locale()).MetadataAvailability() }
+
+// MetadataAvailability returns a localized message.
+func (msgs Messages) MetadataAvailability() string {
+	return Catalog.Format(msgs.locale, "metadataAvailability", nil)
+}
+
+// MetadataReady returns a localized message.
+func MetadataReady() string { return In(i18n.Locale()).MetadataReady() }
+
+// MetadataReady returns a localized message.
+func (msgs Messages) MetadataReady() string {
+	return Catalog.Format(msgs.locale, "metadataReady", nil)
+}
+
+// MetadataCopyPath returns a localized message.
+func MetadataCopyPath() string { return In(i18n.Locale()).MetadataCopyPath() }
+
+// MetadataCopyPath returns a localized message.
+func (msgs Messages) MetadataCopyPath() string {
+	return Catalog.Format(msgs.locale, "metadataCopyPath", nil)
+}
+
+// MetadataChannel returns a localized message.
+func MetadataChannel() string { return In(i18n.Locale()).MetadataChannel() }
+
+// MetadataChannel returns a localized message.
+func (msgs Messages) MetadataChannel() string {
+	return Catalog.Format(msgs.locale, "metadataChannel", nil)
+}
+
+// MetadataStable returns a localized message.
+func MetadataStable() string { return In(i18n.Locale()).MetadataStable() }
+
+// MetadataStable returns a localized message.
+func (msgs Messages) MetadataStable() string {
+	return Catalog.Format(msgs.locale, "metadataStable", nil)
+}
+
+// MetadataPublished returns a localized message.
+func MetadataPublished() string { return In(i18n.Locale()).MetadataPublished() }
+
+// MetadataPublished returns a localized message.
+func (msgs Messages) MetadataPublished() string {
+	return Catalog.Format(msgs.locale, "metadataPublished", nil)
+}
+
+// MetadataDrafts returns a localized message.
+func MetadataDrafts() string { return In(i18n.Locale()).MetadataDrafts() }
+
+// MetadataDrafts returns a localized message.
+func (msgs Messages) MetadataDrafts() string {
+	return Catalog.Format(msgs.locale, "metadataDrafts", nil)
+}
+
+// MetadataPreview returns a localized message.
+func MetadataPreview() string { return In(i18n.Locale()).MetadataPreview() }
+
+// MetadataPreview returns a localized message.
+func (msgs Messages) MetadataPreview() string {
+	return Catalog.Format(msgs.locale, "metadataPreview", nil)
+}
+
+// MetadataPreviewDetail returns a localized message.
+func MetadataPreviewDetail() string { return In(i18n.Locale()).MetadataPreviewDetail() }
+
+// MetadataPreviewDetail returns a localized message.
+func (msgs Messages) MetadataPreviewDetail() string {
+	return Catalog.Format(msgs.locale, "metadataPreviewDetail", nil)
+}
+
+// MetadataArchived returns a localized message.
+func MetadataArchived() string { return In(i18n.Locale()).MetadataArchived() }
+
+// MetadataArchived returns a localized message.
+func (msgs Messages) MetadataArchived() string {
+	return Catalog.Format(msgs.locale, "metadataArchived", nil)
+}
+
+// MetadataFailure returns a localized message.
+func MetadataFailure() string { return In(i18n.Locale()).MetadataFailure() }
+
+// MetadataFailure returns a localized message.
+func (msgs Messages) MetadataFailure() string {
+	return Catalog.Format(msgs.locale, "metadataFailure", nil)
+}
+
+// MetadataNarrow returns a localized message.
+func MetadataNarrow() string { return In(i18n.Locale()).MetadataNarrow() }
+
+// MetadataNarrow returns a localized message.
+func (msgs Messages) MetadataNarrow() string {
+	return Catalog.Format(msgs.locale, "metadataNarrow", nil)
+}
+
+// MetadataChanged returns a localized message.
+func MetadataChanged() string { return In(i18n.Locale()).MetadataChanged() }
+
+// MetadataChanged returns a localized message.
+func (msgs Messages) MetadataChanged() string {
+	return Catalog.Format(msgs.locale, "metadataChanged", nil)
+}

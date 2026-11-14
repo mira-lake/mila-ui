@@ -1,0 +1,150 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/link"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var metadataIDs = []string{"descriptions-icons", "descriptions-interactive", "select-minimal", "select-minimal-search"}
+
+const metadataPath = "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
+
+type metadataCodeKey struct {
+	index                             int
+	language                          string
+	narrow, disabled, loading, failed bool
+}
+
+type metadataDemo struct {
+	Selected, Query                   string
+	Changes                           int
+	Narrow, Disabled, Loading, Failed bool
+	code                              exampleCodeCache[metadataCodeKey]
+}
+
+type metadataFamily struct{ Forms, Previews [4]metadataDemo }
+
+func newMetadataFamily() metadataFamily {
+	var f metadataFamily
+	for i := range f.Forms {
+		f.Forms[i].Selected = "stable"
+		f.Previews[i].Selected = "stable"
+	}
+	return f
+}
+
+func metadataIndex(id string) int              { return slices.Index(metadataIDs, id) }
+func metadataText(language, key string) string { return galleryText(language, "metadata"+key) }
+
+func metadataChoices(language string) []picker.SelectOption {
+	t := func(key string) string { return metadataText(language, key) }
+	return []picker.SelectOption{
+		{ID: "stable", Label: t("Stable"), Group: t("Published")},
+		{ID: "preview", Label: t("Preview"), Group: t("Drafts"), Description: t("PreviewDetail")},
+		{ID: "archived", Label: t("Archived"), Group: t("Drafts"), Disabled: true},
+	}
+}
+
+func metadataSelectOptions(d *metadataDemo, search bool, language string) picker.SelectOptions {
+	o := picker.SelectOptions{Label: metadataText(language, "Channel"), Variant: picker.SelectMinimal, Clearable: true, Disabled: d.Disabled, Loading: d.Loading, OnChange: func() { d.Changes++ }}
+	if search {
+		o.Query = &d.Query
+	}
+	if d.Failed {
+		o.Error = metadataText(language, "Failure")
+	}
+	return o
+}
+
+func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
+	t := func(key string) string { return metadataText(c.Locale(), key) }
+	width := float32(480)
+	if d.Narrow {
+		width = 280
+	}
+	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).Children(func() {
+		if index >= 2 {
+			picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale()))
+			return
+		}
+		items := []descriptions.DescriptionItem{
+			{ID: "object", Label: t("Object"), Icon: icons.Box(), Value: t("LongName"), SingleLine: true},
+			{ID: "collection", Label: t("Collection"), Icon: icons.BookOpen(), Value: "Northstar Archive", SingleLine: true},
+			{ID: "edition", Label: t("Edition"), Value: "2026.11", SingleLine: true},
+			{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
+				descriptions.PathValue(c, metadataPath, descriptions.PathValueOptions{Compact: true})
+			}},
+			{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: t("LongNote")},
+		}
+		if index == 1 {
+			items = []descriptions.DescriptionItem{
+				{ID: "object", Label: t("Object"), Icon: icons.Box(), SingleLine: true, Content: func() {
+					link.Link(c, "Northstar Archive", "https://example.com/collections/northstar", link.LinkOptions{}).SingleLine().FontSize(13)
+				}},
+				{ID: "availability", Label: t("Availability"), Icon: icons.CircleCheck(), SingleLine: true, Content: func() {
+					status.StatusIndicator(c, status.StatusIndicatorOptions{State: status.StatusDone, Label: t("Ready"), ReduceMotion: true})
+				}},
+				{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
+					ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+						descriptions.PathValue(c, metadataPath, descriptions.PathValueOptions{Compact: true}).Grow(1)
+						c.Key("copy-path")
+						button.CopyButton(c, t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Shrink(0)
+					})
+				}},
+				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
+					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, false, c.Locale()))
+				}},
+				{ID: "notes", Label: t("Notes"), Value: t("LongNote")},
+			}
+		}
+		descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Profile"), Compact: true, LabelWidth: 116, Items: items})
+	})
+}
+
+func (s *State) metadataSections(index int) []documentSection {
+	d := &s.Metadata.Forms[index]
+	return []documentSection{{ID: "usage", Title: metadataText(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
+		s.documentExample(c, documentExampleOptions{ID: metadataIDs[index], Label: metadataText(c.Locale(), "Usage"), Code: metadataCode(index, d, c.Locale()), Preview: func() { renderMetadata(c, index, d) }, Settings: func() {
+			ui.Row(c).Wrap().Gap(16).Children(func() {
+				checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: metadataText(c.Locale(), "Narrow")})
+				if index >= 2 {
+					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectDisabled")})
+					checkbox.Checkbox(c, &d.Loading, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectLoading")})
+					checkbox.Checkbox(c, &d.Failed, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectFailed")})
+				}
+			})
+		}, Feedback: func() {
+			if d.Changes > 0 {
+				ui.Text(c, metadataText(c.Locale(), "Changed")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			}
+		}})
+	}}, {ID: "contract", Title: metadataText(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
+		ui.Text(c, metadataText(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+	}}}
+}
+
+func metadataCatalogEntry(index int) CatalogEntry {
+	module, doc := "描述列表", "descriptions"
+	if index >= 2 {
+		module, doc = "选择器", "picker"
+	}
+	return CatalogEntry{Index: 540 + index, ID: metadataIDs[index], Name: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: metadataText("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: module, Category: "数据展示", Doc: "docs/components/" + doc + ".md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) []documentSection { return s.metadataSections(index) },
+		render: func(s *State, c *ui.Context, size demoSize) {
+			for _, section := range s.metadataSections(index) {
+				c.Key(section.ID)
+				ui.Column(c).FillWidth().Gap(14).Children(func() { ui.Text(c, section.Title).FontWeight(600); section.Body(c, size.ContentWidth) })
+			}
+		},
+	}
+}

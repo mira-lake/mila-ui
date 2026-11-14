@@ -346,4 +346,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Skeleton-06", "Table Skeleton", skeletonCatalogEntry(5)),
 	catalogIdentity("Skeleton-07", "Article Skeleton", skeletonCatalogEntry(6)),
 	catalogIdentity("Skeleton-08", "Skeleton Content Replacement", skeletonCatalogEntry(7)),
+	catalogIdentity("Descriptions-07", "Compact Icon Descriptions", metadataCatalogEntry(0)),
+	catalogIdentity("Descriptions-08", "Interactive Description Values", metadataCatalogEntry(1)),
+	catalogIdentity("Select-09", "Minimal Select", metadataCatalogEntry(2)),
+	catalogIdentity("Select-10", "Minimal Searchable Select", metadataCatalogEntry(3)),
 }

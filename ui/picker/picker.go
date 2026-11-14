@@ -20,12 +20,24 @@ type SelectOption struct {
 	Disabled                      bool
 }
 
+// SelectVariant chooses the trigger surface without replacing native selection.
+type SelectVariant uint8
+
+const (
+	// SelectDefault uses the standard inset field.
+	SelectDefault SelectVariant = iota
+	// SelectMinimal uses a compact, transparent trigger for inline rich values.
+	// Hover, focus and invalid states remain visible. The popup is unchanged.
+	SelectMinimal
+)
+
 // SelectOptions styles both single and multiple choice fields. Query enables
 // native editable search when non-nil; retain it outside rendering. Typing is
 // not selection and never creates a new option. Clearable enables an explicit
 // clear action. MissingLabels retains host-known names of out-of-catalog IDs.
 // Loading/Error suppress candidates without changing existing selections.
 type SelectOptions struct {
+	Variant                               SelectVariant
 	OnChange                              func()
 	Label, Placeholder                    string
 	Query                                 *string
@@ -63,8 +75,14 @@ func selectSummary(c *ui.Context, ids []string, choices []SelectOption, o Select
 	return strings.Join(names, ", ")
 }
 func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
-	return ui.Row(c).FillWidth().MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
+	frame := ui.Row(c).MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		Radius(c.Theme().Radius).Background(theme.Colors(c.Theme().Dark).Inset).Border(1, c.Theme().Border).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
+	if o.Variant == SelectMinimal {
+		frame.MinHeight(28).BorderWidth(0).Background(ui.Color{}).MaxWidthPercent(100).AlignSelf(ui.Start)
+	} else {
+		frame.FillWidth()
+	}
+	return frame
 }
 func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions) {
 	edge := c.Theme().Border
@@ -75,6 +93,18 @@ func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions) {
 		edge = c.Theme().Danger
 	}
 	frame.BorderColor(edge)
+	if o.Variant == SelectMinimal {
+		if frame.Hovered() {
+			frame.Background(c.Theme().SurfaceHover)
+		}
+		if frame.FocusWithin() {
+			frame.Background(c.Theme().Surface)
+		}
+		if frame.FocusWithin() || o.Invalid || o.Error != "" {
+			radius := c.Theme().Radius
+			frame.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
+		}
+	}
 }
 func selectPlaceholder(c *ui.Context, o SelectOptions) string {
 	if o.Placeholder != "" {

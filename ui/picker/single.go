@@ -22,7 +22,11 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 		c.Key("trigger")
 		sel = ui.SelectBase(c, selected)
 		label, glyph := selectLabel(c, *selected, choices, o)
-		sel.Trigger.MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8).Label(o.Label).Value(label).
+		height, inset := button.Medium.Height()-2, float32(12)
+		if o.Variant == SelectMinimal {
+			height, inset = 28, 0
+		}
+		sel.Trigger.MinWidth(0).Grow(1).Height(height).Padding(0, inset).Gap(8).Label(o.Label).Value(label).Tooltip(label).
 			Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
 			OnChange(func() { selectChanged(o) }).Children(func() {
 			if glyph != nil {

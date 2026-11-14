@@ -34,7 +34,11 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 	summary := selectSummary(c, ids, choices, o)
 	var cb ui.ComboboxParts
 	frame.Children(func() {
-		ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(theme.SpaceMicro).Padding(4, 12).AlignItems(ui.Center).Children(func() {
+		vertical, inset := float32(4), float32(12)
+		if o.Variant == SelectMinimal {
+			vertical, inset = 0, 0
+		}
+		ui.Row(c).MinWidth(0).Grow(1).Wrap().Gap(theme.SpaceMicro).Padding(vertical, inset).AlignItems(ui.Center).Children(func() {
 			if removable {
 				for _, id := range ids {
 					c.Key("tag:" + id)

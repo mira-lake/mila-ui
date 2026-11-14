@@ -10,10 +10,15 @@ import (
 // an empty string stays empty. Content, when set, replaces Value and builds
 // immediately in the current scope. Detail is optional supporting text.
 // FullWidth starts a separate full row in a flowing multicolumn list.
+// Icon decorates the label; lists containing any icon reserve that slot for
+// every label. SingleLine ellipsizes the label and plain value while retaining
+// their original text for selection, accessibility and tooltips. It does not
+// constrain Content or Detail.
 type DescriptionItem struct {
 	ID, Label, Value, Detail string
+	Icon                     *ui.SVG
 	Content                  func()
-	FullWidth                bool
+	FullWidth, SingleLine    bool
 }
 
 // DescriptionsOptions controls one read-only field list. Compact reduces row
@@ -34,6 +39,10 @@ type DescriptionsOptions struct {
 // It owns no data, selection model, clock or actions. Text remains selectable;
 // optional Content retains the native behavior of its supplied controls.
 func Descriptions(c *ui.Context, o DescriptionsOptions) ui.Element {
+	withIcons := false
+	for _, item := range o.Items {
+		withIcons = withIcons || item.Icon != nil
+	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleList).Label(o.Label)
 	if o.MinColumnWidth > 0 {
 		root.Row().Wrap().AlignItems(ui.Stretch).Gap(20)
@@ -65,12 +74,12 @@ func Descriptions(c *ui.Context, o DescriptionsOptions) ui.Element {
 					field.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border)
 				}
 			}
-			field.Children(func() { descriptionField(c, item, o) })
+			field.Children(func() { descriptionField(c, item, o, withIcons) })
 		}
 	})
 }
 
-func descriptionField(c *ui.Context, item DescriptionItem, o DescriptionsOptions) {
+func descriptionField(c *ui.Context, item DescriptionItem, o DescriptionsOptions, withIcons bool) {
 	padding, font := float32(10), theme.FontBody
 	if o.Compact {
 		padding, font = 5, 13
@@ -82,12 +91,27 @@ func descriptionField(c *ui.Context, item DescriptionItem, o DescriptionsOptions
 	label := ui.Column(c).MinWidth(0).Padding(padding, 0)
 	if !o.Vertical {
 		label.Width(labelWidth).MaxWidthPercent(42).Shrink(0).PaddingEnd(theme.SpaceControl)
+		if item.SingleLine && item.Detail == "" {
+			label.Justify(ui.Center)
+		}
 	}
 	if o.Bordered {
 		label.Padding(padding, theme.SpaceControl).Background(c.Theme().Surface)
 	}
 	label.Children(func() {
-		ui.Text(c, item.Label).MinWidth(0).FontSize(font).LineHeight(1.5).TextColor(c.Theme().TextMuted).Selectable()
+		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Children(func() {
+			if withIcons {
+				ui.Box(c).Size(theme.IconSmall, font*1.5).Shrink(0).Center().AccessHidden(true).Children(func() {
+					if item.Icon != nil {
+						ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).TextColor(c.Theme().TextMuted).AccessHidden(true)
+					}
+				})
+			}
+			text := ui.Text(c, item.Label).Grow(1).MinWidth(0).FontSize(font).LineHeight(1.5).TextColor(c.Theme().TextMuted).Selectable()
+			if item.SingleLine {
+				text.SingleLine().Tooltip(item.Label)
+			}
+		})
 	})
 	value := ui.Column(c).MinWidth(0).Gap(theme.SpaceMicro).Padding(padding, 0)
 	if !o.Vertical {
@@ -103,6 +127,9 @@ func descriptionField(c *ui.Context, item DescriptionItem, o DescriptionsOptions
 			item.Content()
 		} else {
 			text := ui.Text(c, item.Value).MinWidth(0).FontSize(font).LineHeight(1.5).FontFeatures("tnum").Selectable()
+			if item.SingleLine {
+				text.SingleLine().Tooltip(item.Value)
+			}
 			if o.ValueEnd {
 				text.TextAlign(ui.End)
 			}
