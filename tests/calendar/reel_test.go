@@ -1,0 +1,634 @@
+package calendar_test
+
+import (
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func reelMoment(y int, m time.Month, d, hr, mn int, loc *time.Location) time.Time {
+	return time.Date(y, m, d, hr, mn, 0, 0, loc)
+}
+
+func TestDateReelDraftSeparationConfirmResetAndExternalSync(t *testing.T) {
+	loc := time.FixedZone("UTC-05", -5*3600)
+	today := reelMoment(2026, time.November, 12, 9, 0, loc)
+	committed := reelMoment(2026, time.November, 13, 9, 0, loc)
+	var state calendar.DateReelState
+	confirmedCount := 0
+
+	presets := []calendar.DateReelPreset{
+		{ID: "evening", Label: "This evening", Time: reelMoment(2026, time.November, 12, 18, 0, loc)},
+		{ID: "monday", Label: "Next Monday", Time: reelMoment(2026, time.November, 16, 9, 30, loc)},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("reel")
+			calendar.DateReel(c, &state, &committed, calendar.DateReelOptions{
+				Title:        "Send later",
+				Today:        today,
+				Clock:        calendar.DateReelClock12,
+				MinuteStep:   5,
+				Presets:      presets,
+				ConfirmLabel: "Schedule",
+				ShowCancel:   true,
+				OnConfirm: func(got time.Time) {
+					if !got.Equal(committed) {
+						t.Fatalf("OnConfirm fired before binding updated: got %v, committed %v", got, committed)
+					}
+					confirmedCount++
+				},
+			})
+		})
+	}, 560, 560)
+	tt.SetLocale("en")
+
+	if state.Draft().Format("2006-01-02 15:04 -0700") != "2026-11-13 09:00 -0500" {
+		t.Fatalf("unexpected initial draft: %v", state.Draft())
+	}
+
+	// Choosing a preset updates only draft, not committed value.
+	if err := tt.Click("Next Monday"); err != nil {
+		t.Fatal(err)
+	}
+	if committed.Day() != 13 || confirmedCount != 0 {
+		t.Fatalf("preset mutated committed value prematurely: %v", committed)
+	}
+	if state.Draft().Day() != 16 || state.Draft().Hour() != 9 || state.Draft().Minute() != 30 {
+		t.Fatalf("preset did not update draft: %v", state.Draft())
+	}
+
+	// Reset reverts draft back to committed value without confirming.
+	if err := tt.Click("Reset"); err != nil {
+		t.Fatal(err)
+	}
+	if state.Draft().Day() != 13 || state.Draft().Minute() != 0 || confirmedCount != 0 {
+		t.Fatalf("reset failed: draft=%v confirmed=%d", state.Draft(), confirmedCount)
+	}
+
+	// Focus Day reel, step +1 day, move right to Hour, step +2 hours, move right to Minute, step +3 (15m), move right to Period -> PM.
+	if err := tt.Click("Day"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown) // Nov 14
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyDown) // 10
+	tt.Key(0, ui.KeyDown) // 11
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown) // :15
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyDown) // PM -> 23:15
+
+	if committed.Day() != 13 || committed.Hour() != 9 {
+		t.Fatalf("keyboard navigation mutated committed value before confirm: %v", committed)
+	}
+
+	// Confirm immediately while springs are still in motion: must commit exact target 2026-11-14 23:15 -0500!
+	if err := tt.Click("Schedule"); err != nil {
+		t.Fatal(err)
+	}
+	if confirmedCount != 1 {
+		t.Fatalf("expected 1 confirm, got %d", confirmedCount)
+	}
+	if got := committed.Format("2006-01-02 15:04 -0700"); got != "2026-11-14 23:15 -0500" {
+		t.Fatalf("mid-animation confirm committed wrong moment: %s", got)
+	}
+	if committed.Location() != loc {
+		t.Fatalf("location lost: got %v, want %v", committed.Location(), loc)
+	}
+
+	// External update from host syncs draft cleanly.
+	committed = reelMoment(2026, time.December, 1, 8, 45, loc)
+	tt.Frame()
+	if got := state.Draft().Format("2006-01-02 15:04 -0700"); got != "2026-12-01 08:45 -0500" {
+		t.Fatalf("external update did not sync draft: %s", got)
+	}
+}
+
+func TestDateReelPickerPopoverDismissFocusAndClear(t *testing.T) {
+	loc := time.FixedZone("Asia/Shanghai", 8*3600)
+	today := reelMoment(2026, time.November, 12, 10, 0, loc)
+	var value time.Time // Initially empty!
+	var field calendar.DateReelFieldState
+	changes := 0
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(20).Children(func() {
+			c.Key("picker")
+			calendar.DateReelPicker(c, &field, &value, calendar.DateReelPickerOptions{
+				DateReelOptions: calendar.DateReelOptions{
+					Label:      "Publish at",
+					Today:      today,
+					Clock:      calendar.DateReelClock24,
+					MinuteStep: 5,
+				},
+				Placeholder: "Pick moment",
+				Clearable:   true,
+				OnChange: func(next time.Time) {
+					if !next.Equal(value) {
+						t.Fatalf("OnChange preceded value write")
+					}
+					changes++
+				},
+			})
+		})
+	}, 640, 680)
+	tt.SetLocale("en")
+
+	// Render with zero value must never rewrite caller value.
+	if !value.IsZero() {
+		t.Fatalf("zero value mutated on render: %v", value)
+	}
+
+	openTrigger := func() {
+		t.Helper()
+		if err := tt.Click("Publish at"); err != nil {
+			t.Fatal(err)
+		}
+		if !field.Open {
+			tt.Key(0, ui.KeyEnter)
+			tt.Frame()
+		}
+		if !field.Open {
+			t.Fatal("failed to open DateReelPicker")
+		}
+	}
+
+	// 1. Open, modify draft, press Escape -> closes, discards draft, returns focus to trigger, halts motion.
+	openTrigger()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	tt.Frame()
+	if field.Open || !value.IsZero() || changes != 0 {
+		t.Fatalf("Escape adopted draft or stayed open: open=%v value=%v changes=%d", field.Open, value, changes)
+	}
+	if !tt.Focused("Publish at") {
+		t.Fatalf("Escape did not return focus to trigger")
+	}
+	if tt.FramePending() {
+		t.Fatalf("animation still pending after Escape close")
+	}
+
+	// 2. Open, modify draft, click Cancel -> closes without adopting.
+	openTrigger()
+	tt.Key(0, ui.KeyDown)
+	if err := tt.Click("Cancel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if field.Open || !value.IsZero() || changes != 0 {
+		t.Fatalf("Cancel adopted draft: open=%v value=%v", field.Open, value)
+	}
+
+	// 3. Open, modify draft, click outside -> closes without adopting.
+	openTrigger()
+	tt.Key(0, ui.KeyDown)
+	tt.ClickAt(635, 5)
+	tt.Frame()
+	if field.Open || !value.IsZero() || changes != 0 {
+		t.Fatalf("outside click adopted draft: open=%v value=%v", field.Open, value)
+	}
+
+	// 4. Open, step +2 days and +1 hour, click Confirm -> adopts exact date+time in loc!
+	openTrigger()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown) // Nov 14
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyDown) // 11:00
+	if err := tt.Click("Confirm"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if field.Open || changes != 1 {
+		t.Fatalf("Confirm failed: open=%v changes=%d", field.Open, changes)
+	}
+	if got := value.Format("2006-01-02 15:04 -0700"); got != "2026-11-14 11:00 +0800" {
+		t.Fatalf("unexpected confirmed value: %s", got)
+	}
+
+	// 5. Reopen after previous cancelled edit: starts from committed Nov 14 11:00.
+	openTrigger()
+	if got := field.Draft().Format("2006-01-02 15:04"); got != "2026-11-14 11:00" {
+		t.Fatalf("reopen did not start from committed value: %s", got)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+
+	// 6. Clearable button resets to zero time and invokes OnChange(zero).
+	if err := tt.Click("Clear date and time"); err != nil {
+		t.Fatal(err)
+	}
+	if !value.IsZero() || changes != 2 {
+		t.Fatalf("Clear failed: value=%v changes=%d", value, changes)
+	}
+}
+
+func TestDateReelMonthEndLeapYearCrossYearAndTimeExtremes(t *testing.T) {
+	loc := time.FixedZone("UTC+09", 9*3600)
+	today := reelMoment(2024, time.January, 31, 23, 59, loc)
+	value := today
+	var state calendar.DateReelState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("cal-reel")
+			calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+				Layout:     calendar.DateReelCalendar,
+				Clock:      calendar.DateReelClock24,
+				MinuteStep: 1,
+				Today:      today,
+			})
+		})
+	}, 560, 540)
+	tt.SetLocale("en")
+
+	// Focus Month (col 0): Jan 31, 2024 -> step Down to Feb -> must clamp Day to Feb 29 (leap year 2024)!
+	if err := tt.Click("Month"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if got := state.Draft().Format("2006-01-02 15:04"); got != "2024-02-29 23:59" {
+		t.Fatalf("leap year Feb clamp failed: %s", got)
+	}
+
+	// Move right twice to Year (col 2): 2024 -> 2025 -> must clamp Feb 29 to Feb 28!
+	tt.Key(0, ui.KeyRight) // Day
+	tt.Key(0, ui.KeyRight) // Year
+	tt.Key(0, ui.KeyDown)  // 2025
+	if got := state.Draft().Format("2006-01-02 15:04"); got != "2025-02-28 23:59" {
+		t.Fatalf("non-leap year Feb clamp failed: %s", got)
+	}
+
+	// Move right to Hour (23) -> Down wraps to 00; right to Minute (59) -> Down wraps to 00 -> 00:00!
+	tt.Key(0, ui.KeyRight) // Hour
+	tt.Key(0, ui.KeyDown)  // 00
+	tt.Key(0, ui.KeyRight) // Minute
+	tt.Key(0, ui.KeyDown)  // 00
+	if got := state.Draft().Format("2006-01-02 15:04"); got != "2025-02-28 00:00" {
+		t.Fatalf("00:00 boundary failed: %s", got)
+	}
+
+	// Move back to Month, jump End (December), Day -> End (31): 2025-12-31 00:00!
+	if err := tt.Click("Month"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd) // Dec
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnd) // 31
+	if got := state.Draft().Format("2006-01-02 15:04"); got != "2025-12-31 00:00" {
+		t.Fatalf("Dec 31 boundary failed: %s", got)
+	}
+
+	// Step Month +1 (Dec -> Jan) and Year +1 (2025 -> 2026), Hour -> End (23), Minute -> End (59): 2026-01-31 23:59!
+	if err := tt.Click("Month"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown) // Jan
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyRight) // Year
+	tt.Key(0, ui.KeyDown)  // 2026
+	tt.Key(0, ui.KeyRight) // Hour
+	tt.Key(0, ui.KeyEnd)   // 23
+	tt.Key(0, ui.KeyRight) // Minute
+	tt.Key(0, ui.KeyEnd)   // 59
+
+	// Press Enter directly on reel to confirm!
+	tt.Key(0, ui.KeyEnter)
+	if got := value.Format("2006-01-02 15:04 -0700"); got != "2026-01-31 23:59 +0900" {
+		t.Fatalf("Enter confirm at 23:59 failed: %s", got)
+	}
+}
+
+func TestDateReelWheelDragTapCancelAndIdle(t *testing.T) {
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.December, 31, 10, 0, loc)
+	value := today
+	var state calendar.DateReelState
+	var outerScroll ui.ScrollState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Scroll(c).Size(520, 420).TrackScroll(&outerScroll).Children(func() {
+			ui.Column(c).Padding(16).Gap(20).Children(func() {
+				c.Key("reel")
+				calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+					Today:      today,
+					Clock:      calendar.DateReelClock24,
+					MinuteStep: 5,
+				})
+				ui.Box(c).Size(400, 500)
+			})
+		})
+	}, 520, 420)
+	tt.SetLocale("en")
+
+	// Idle at rest initially.
+	if tt.FramePending() {
+		t.Fatal("DateReel should not request animation frames while idle at rest")
+	}
+
+	hourRect, ok := tt.Find("Hour")
+	if !ok {
+		t.Fatal("missing Hour reel")
+	}
+	minRect, ok := tt.Find("Minute")
+	if !ok {
+		t.Fatal("missing Minute reel")
+	}
+	dayRect, ok := tt.Find("Day")
+	if !ok {
+		t.Fatal("missing Day reel")
+	}
+
+	// 1. Wheel on Minute turns only Minute and never scrolls the outer Scroll container!
+	tt.Wheel(minRect.X+minRect.W/2, minRect.Y+minRect.H/2, 0, 80) // +2 steps -> :10
+	if outerScroll.Y != 0 {
+		t.Fatalf("reel wheel leaked to behind scroll container: %v", outerScroll.Y)
+	}
+	if state.Draft().Minute() != 10 || state.Draft().Hour() != 10 {
+		t.Fatalf("wheel changed wrong column: %v", state.Draft())
+	}
+
+	// Settle animation and verify idle again!
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("reel did not return to idle after wheel spring settled")
+	}
+
+	// 2. Click visible slot below lens on Day (Dec 31 -> Jan 1, 2027 cross-year!):
+	// Slot +1 sits ~41.4 DIP below center.
+	tt.ClickAt(dayRect.X+dayRect.W/2, dayRect.Y+dayRect.H/2+41)
+	if got := state.Draft().Format("2006-01-02"); got != "2027-01-01" {
+		t.Fatalf("tap on lower visible day slot did not select Jan 1, 2027: %s", got)
+	}
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+
+	// 3. Vertical drag on Hour upward by ~84 DIP (+2 hours: 10 -> 12):
+	hx, hy := hourRect.X+hourRect.W/2, hourRect.Y+hourRect.H/2
+	tt.Press(hx, hy)
+	tt.Move(hx, hy-42)
+	tt.Move(hx, hy-84)
+	tt.Release(hx, hy-84)
+	if state.Draft().Hour() < 12 {
+		t.Fatalf("upward drag did not advance Hour: %v", state.Draft())
+	}
+	settledHour := state.Draft().Hour()
+	tt.Advance(800 * time.Millisecond)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("reel did not stop animating after drag settled")
+	}
+
+	// 4. PressCanceled during a drag restores pre-drag target and starts no fling!
+	tt.Press(hx, hy)
+	tt.Move(hx, hy-126)
+	tt.CancelPress()
+	tt.Frame()
+	if state.Draft().Hour() != settledHour {
+		t.Fatalf("PressCanceled did not restore pre-drag hour: got %d, want %d", state.Draft().Hour(), settledHour)
+	}
+}
+
+func TestDateReelDisableReadOnlyReduceMotionAndMultiInstance(t *testing.T) {
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.November, 12, 9, 0, loc)
+	valA := reelMoment(2026, time.November, 12, 9, 0, loc)
+	valB := reelMoment(2026, time.November, 20, 15, 30, loc)
+	var stateA, stateB calendar.DateReelState
+	disabledA := false
+	readOnlyB := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Row(c).Padding(12).Gap(12).Children(func() {
+			c.Key("reel-a")
+			calendar.DateReel(c, &stateA, &valA, calendar.DateReelOptions{
+				Label:        "Reel A",
+				Today:        today,
+				Clock:        calendar.DateReelClock24,
+				ConfirmLabel: "Save A",
+				Disabled:     disabledA,
+			})
+			c.Key("reel-b")
+			calendar.DateReel(c, &stateB, &valB, calendar.DateReelOptions{
+				Label:        "Reel B",
+				Today:        today,
+				Clock:        calendar.DateReelClock24,
+				ConfirmLabel: "Save B",
+				ReadOnly:     readOnlyB,
+			})
+		})
+	}, 1080, 560)
+	tt.SetLocale("en")
+
+	// Instance A and B have independent initial drafts.
+	if stateA.Draft().Day() != 12 || stateB.Draft().Day() != 20 {
+		t.Fatalf("instances cross-contaminated: A=%v B=%v", stateA.Draft(), stateB.Draft())
+	}
+
+	// Start animating A, then disable A mid-animation -> immediately stops animation!
+	if err := tt.Click("Day"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if !tt.FramePending() {
+		t.Fatal("expected spring animation before disable")
+	}
+	disabledA = true
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("disabling DateReel did not stop active animation")
+	}
+
+	// Re-enable A with ReduceMotion preference -> steps land immediately with zero animation frames!
+	disabledA = false
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	if err := tt.Click("Day"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown) // Nov 14
+	if tt.FramePending() {
+		t.Fatal("ReduceMotion should settle immediately without pending animation frames")
+	}
+	if err := tt.Click("Save A"); err != nil {
+		t.Fatal(err)
+	}
+	if valA.Day() != 14 || valB.Day() != 20 {
+		t.Fatalf("confirming A affected B or failed: A=%v B=%v", valA, valB)
+	}
+
+	// ReadOnly B rejects changes and Confirm.
+	_ = tt.Click("Save B")
+	if valB.Day() != 20 || valB.Hour() != 15 {
+		t.Fatalf("ReadOnly instance mutated value: %v", valB)
+	}
+}
+
+func TestDateReelConstraintsNeverMutateCommittedValue(t *testing.T) {
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.November, 12, 9, 0, loc)
+	// Caller holds an existing historical value before Min constraint.
+	committed := reelMoment(2026, time.November, 1, 14, 20, loc)
+	var state calendar.DateReelState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(16).Children(func() {
+			c.Key("constrained")
+			calendar.DateReel(c, &state, &committed, calendar.DateReelOptions{
+				Today: today,
+				Clock: calendar.DateReelClock24,
+				Constraints: calendar.DateConstraints{
+					Min: today,
+					Max: today.AddDate(0, 0, 14),
+					DisabledDate: func(d time.Time) bool {
+						return d.Weekday() == time.Sunday
+					},
+				},
+			})
+		})
+	}, 520, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Rendering MUST NOT overwrite caller's committed value!
+	if committed.Day() != 1 || committed.Month() != time.November || committed.Minute() != 20 {
+		t.Fatalf("rendering rewrote committed value: %v", committed)
+	}
+	// Draft is clamped into the valid window preserving 14:20!
+	if state.Draft().Before(today) || state.Draft().Hour() != 14 || state.Draft().Minute() != 20 {
+		t.Fatalf("draft did not clamp cleanly into valid window: %v", state.Draft())
+	}
+}
+
+func TestDateReelRenderEvidence(t *testing.T) {
+	dir := os.Getenv("MILA_CALENDAR_EVIDENCE")
+	if dir == "" {
+		t.Skip("set MILA_CALENDAR_EVIDENCE to capture native DateReel PNGs")
+	}
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.November, 12, 9, 0, loc)
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{360, 1000} {
+			val := reelMoment(2026, time.November, 13, 9, 0, loc)
+			var state calendar.DateReelState
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				ui.Column(c).Fill().Background(c.Theme().Background).Padding(16).Children(func() {
+					c.Key("reel")
+					calendar.DateReel(c, &state, &val, calendar.DateReelOptions{
+						Title:        "Send later",
+						Today:        today,
+						Clock:        calendar.DateReelClock12,
+						ConfirmLabel: "Schedule",
+						Presets: []calendar.DateReelPreset{
+							{ID: "eve", Label: "This evening", Time: reelMoment(2026, time.November, 12, 18, 0, loc)},
+							{ID: "tom", Label: "Tomorrow", Time: reelMoment(2026, time.November, 13, 9, 0, loc)},
+							{ID: "mon", Label: "Monday", Time: reelMoment(2026, time.November, 16, 9, 0, loc)},
+						},
+					})
+				})
+			}, width, 560)
+			tt.SetLocale("en")
+			tt.Frame()
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			sz := "wide"
+			if width == 360 {
+				sz = "narrow"
+			}
+			f, err := os.Create(filepath.Join(dir, "date-reel-"+mode+"-"+sz+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = png.Encode(f, tt.Image())
+			f.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestDateReelRapidReverseTypeaheadAndShortViewport(t *testing.T) {
+	loc := time.FixedZone("UTC+08", 8*3600)
+	today := reelMoment(2026, time.November, 12, 10, 0, loc)
+	value := today
+	var state calendar.DateReelState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(8).Children(func() {
+			c.Key("reel")
+			calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+				Today:      today,
+				Clock:      calendar.DateReelClock12,
+				MinuteStep: 5,
+			})
+		})
+	}, 320, 340)
+	tt.SetLocale("en")
+
+	// 1. Narrow & short viewport (320x340): every reel column and Confirm button must fit inside viewport!
+	for _, name := range []string{"Day", "Hour", "Minute", "AM or PM", "Confirm"} {
+		r, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("missing %s in 320x340 viewport", name)
+		}
+		if r.X < 0 || r.Y < 0 || r.X+r.W > 320.5 || r.Y+r.H > 340.5 || r.W < 28 || r.H < 24 {
+			t.Fatalf("%s clipped or collapsed in 320x340 viewport: %+v", name, r)
+		}
+	}
+
+	// 2. Rapid reverse input + mid-flight Confirm:
+	hourRect, _ := tt.Find("Hour")
+	hx, hy := hourRect.X+hourRect.W/2, hourRect.Y+hourRect.H/2
+	tt.ClickAt(hx, hy)
+	tt.Wheel(hx, hy, 0, 120) // +3
+	tt.Advance(80 * time.Millisecond)
+	tt.Frame()
+	tt.Wheel(hx, hy, 0, -160) // -4 -> net -1 (9:00 AM)
+	tt.Advance(40 * time.Millisecond)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown) // +2 -> net +1 (11:00 AM)
+	if !tt.FramePending() {
+		t.Fatal("expected spring still in motion during rapid reverse")
+	}
+
+	// Typeahead on Minute ("35") and AM or PM ("p" -> PM):
+	if err := tt.Click("Minute"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("35")
+	if err := tt.Click("AM or PM"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("p")
+
+	// Confirm immediately while springs are still moving!
+	if err := tt.Click("Confirm"); err != nil {
+		t.Fatal(err)
+	}
+	if got := value.Format("2006-01-02 15:04 -0700"); got != "2026-11-12 23:35 +0800" {
+		t.Fatalf("rapid reverse + typeahead mid-motion confirm committed wrong moment: %s", got)
+	}
+}

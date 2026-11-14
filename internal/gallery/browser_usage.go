@@ -1,6 +1,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/date-reel.md":       (&dateReelDemo{}).source(0, "en"),
 	"docs/components/command-palette.md": (&commandPaletteDemo{}).source("en"),
 	"docs/components/recorder.md":        (&recorderDemo{}).source(),
 	"docs/components/text-annotation.md": `annotation.Reader(c.Key("reader"), &model.Notes, document, annotation.ReaderOptions{})

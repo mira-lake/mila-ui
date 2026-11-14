@@ -487,5 +487,20 @@
   "paletteLoading": "Loading commands…",
   "paletteNavigate": "navigate",
   "paletteSelect": "select",
-  "paletteSearch": "search mode"
+  "paletteSearch": "search mode",
+  "calendarReelLabel": "Date and time",
+  "calendarReelPlaceholder": "Select date and time",
+  "calendarReelClear": "Clear date and time",
+  "calendarReelDay": "Day",
+  "calendarReelMonth": "Month",
+  "calendarReelYear": "Year",
+  "calendarReelHour": "Hour",
+  "calendarReelMinute": "Minute",
+  "calendarReelPeriod": "AM or PM",
+  "calendarReelPresets": "Quick picks",
+  "calendarReelConfirm": "Confirm",
+  "calendarReelReset": "Reset",
+  "calendarReelAt": "{day} at {time}",
+  "calendarReelAM": "AM",
+  "calendarReelPM": "PM"
 }

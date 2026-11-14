@@ -661,5 +661,20 @@
   "paletteLoading": "正在加载命令…",
   "paletteNavigate": "导航",
   "paletteSelect": "确认",
-  "paletteSearch": "搜索模式"
+  "paletteSearch": "搜索模式",
+  "calendarReelLabel": "日期与时间",
+  "calendarReelPlaceholder": "选择日期与时间",
+  "calendarReelClear": "清除日期与时间",
+  "calendarReelDay": "日期",
+  "calendarReelMonth": "月份",
+  "calendarReelYear": "年份",
+  "calendarReelHour": "小时",
+  "calendarReelMinute": "分钟",
+  "calendarReelPeriod": "上午或下午",
+  "calendarReelPresets": "快捷时间",
+  "calendarReelConfirm": "确定",
+  "calendarReelReset": "重置",
+  "calendarReelAt": "{day} {time}",
+  "calendarReelAM": "上午",
+  "calendarReelPM": "下午"
 }

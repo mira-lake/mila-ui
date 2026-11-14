@@ -76,6 +76,7 @@ type State struct {
 	LineCharts              lineChartFamily
 	WorkingBars             workingBarFamily
 	Calendars               calendarFamily
+	DateReels               dateReelFamily
 	Tables                  tableFamily
 	TreeTables              treeTableFamily
 	Links                   linkFamily
