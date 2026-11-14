@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -11,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/link"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,16 +21,16 @@ var metadataIDs = []string{"descriptions-icons", "descriptions-interactive", "se
 const metadataPath = "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
 
 type metadataCodeKey struct {
-	index                             int
-	language                          string
-	narrow, disabled, loading, failed bool
+	index                                       int
+	language                                    string
+	narrow, longText, disabled, loading, failed bool
 }
 
 type metadataDemo struct {
-	Selected, Query                   string
-	Changes                           int
-	Narrow, Disabled, Loading, Failed bool
-	code                              exampleCodeCache[metadataCodeKey]
+	Selected, Query                             string
+	Changes                                     int
+	Narrow, LongText, Disabled, Loading, Failed bool
+	code                                        exampleCodeCache[metadataCodeKey]
 }
 
 type metadataFamily struct{ Forms, Previews [4]metadataDemo }
@@ -45,6 +46,21 @@ func newMetadataFamily() metadataFamily {
 
 func metadataIndex(id string) int              { return slices.Index(metadataIDs, id) }
 func metadataText(language, key string) string { return galleryText(language, "metadata"+key) }
+
+func metadataLabelWidth(language string) float32 {
+	if strings.HasPrefix(language, "en") {
+		return 108
+	}
+	return 88
+}
+
+func metadataContent(d *metadataDemo, language string) (name, note string) {
+	name, note = metadataText(language, "Name"), metadataText(language, "ShortNote")
+	if d.LongText {
+		name, note = metadataText(language, "LongName"), metadataText(language, "LongNote")
+	}
+	return name, note
+}
 
 func metadataChoices(language string) []picker.SelectOption {
 	t := func(key string) string { return metadataText(language, key) }
@@ -68,66 +84,83 @@ func metadataSelectOptions(d *metadataDemo, search bool, language string) picker
 
 func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
 	t := func(key string) string { return metadataText(c.Locale(), key) }
-	width := float32(480)
+	width := float32(520)
 	if d.Narrow {
 		width = 280
 	}
 	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).Children(func() {
 		if index >= 2 {
-			picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale()))
+			descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: []descriptions.DescriptionItem{
+				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
+					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale()))
+				}},
+			}})
 			return
 		}
+		name, note := metadataContent(d, c.Locale())
 		items := []descriptions.DescriptionItem{
-			{ID: "object", Label: t("Object"), Icon: icons.Box(), Value: t("LongName"), SingleLine: true},
-			{ID: "collection", Label: t("Collection"), Icon: icons.BookOpen(), Value: "Northstar Archive", SingleLine: true},
-			{ID: "edition", Label: t("Edition"), Value: "2026.11", SingleLine: true},
+			{ID: "object", Label: t("Object"), Icon: icons.Box(), Value: name, SingleLine: true},
+			{ID: "collection", Label: t("Collection"), Icon: icons.BookOpen(), Value: t("CollectionName"), SingleLine: true},
+			{ID: "edition", Label: t("Edition"), Icon: icons.Tag(), Value: "2026.11", SingleLine: true},
 			{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
 				descriptions.PathValue(c, metadataPath, descriptions.PathValueOptions{Compact: true})
 			}},
-			{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: t("LongNote")},
+			{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: note},
 		}
 		if index == 1 {
 			items = []descriptions.DescriptionItem{
 				{ID: "object", Label: t("Object"), Icon: icons.Box(), SingleLine: true, Content: func() {
 					link.Link(c, "Northstar Archive", "https://example.com/collections/northstar", link.LinkOptions{}).SingleLine().FontSize(13)
 				}},
-				{ID: "availability", Label: t("Availability"), Icon: icons.CircleCheck(), SingleLine: true, Content: func() {
-					status.StatusIndicator(c, status.StatusIndicatorOptions{State: status.StatusDone, Label: t("Ready"), ReduceMotion: true})
+				{ID: "availability", Label: t("Availability"), Icon: icons.Shield(), SingleLine: true, Content: func() {
+					ui.Row(c).Children(func() {
+						tag.Tag(c, t("Ready"), tag.TagOptions{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(t("Ready"))
+					})
 				}},
 				{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 						descriptions.PathValue(c, metadataPath, descriptions.PathValueOptions{Compact: true}).Grow(1)
 						c.Key("copy-path")
-						button.CopyButton(c, t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Shrink(0)
+						copy := button.CopyButton(c, t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
+						if !copy.Hovered() && !copy.Focused() {
+							copy.TextColor(c.Theme().TextMuted)
+						}
 					})
 				}},
 				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
-					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, false, c.Locale()))
+					o := metadataSelectOptions(d, false, c.Locale())
+					o.Clearable = false
+					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), o)
 				}},
-				{ID: "notes", Label: t("Notes"), Value: t("LongNote")},
+				{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: note},
 			}
 		}
-		descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Profile"), Compact: true, LabelWidth: 116, Items: items})
+		descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: items})
 	})
 }
 
 func (s *State) metadataSections(index int) []documentSection {
 	d := &s.Metadata.Forms[index]
 	return []documentSection{{ID: "usage", Title: metadataText(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
+		var feedback func()
+		if index > 0 && d.Changes > 0 {
+			feedback = func() {
+				ui.Text(c, metadataText(c.Locale(), "Changed")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			}
+		}
 		s.documentExample(c, documentExampleOptions{ID: metadataIDs[index], Label: metadataText(c.Locale(), "Usage"), Code: metadataCode(index, d, c.Locale()), Preview: func() { renderMetadata(c, index, d) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(16).Children(func() {
 				checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: metadataText(c.Locale(), "Narrow")})
+				if index < 2 {
+					checkbox.Checkbox(c, &d.LongText, checkbox.CheckboxOptions{Label: metadataText(c.Locale(), "LongText")})
+				}
 				if index >= 2 {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectDisabled")})
 					checkbox.Checkbox(c, &d.Loading, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectLoading")})
 					checkbox.Checkbox(c, &d.Failed, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "selectFailed")})
 				}
 			})
-		}, Feedback: func() {
-			if d.Changes > 0 {
-				ui.Text(c, metadataText(c.Locale(), "Changed")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-			}
-		}})
+		}, Feedback: feedback})
 	}}, {ID: "contract", Title: metadataText(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
 		ui.Text(c, metadataText(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}

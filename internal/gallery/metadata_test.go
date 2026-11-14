@@ -22,6 +22,20 @@ func TestMetadataFormsNativeEvidence(t *testing.T) {
 						ui.Column(c).Fill().Padding(12).Children(func() { renderMetadata(c, index, &d) })
 					}, width, 500)
 					tt.SetLocale(language)
+					if index < 2 {
+						keys := []string{"Object", "Collection", "Edition", "Directory"}
+						if index == 1 {
+							keys = []string{"Object", "Availability", "Directory", "Channel"}
+						}
+						var height float32
+						for _, key := range keys {
+							row, ok := tt.AccessByRole(ui.RoleListItem, metadataText(language, key))
+							if !ok || (height > 0 && row.Bounds.H != height) {
+								t.Fatalf("mixed value types broke the compact row rhythm: %s %v", key, row.Bounds)
+							}
+							height = row.Bounds.H
+						}
+					}
 					for _, name := range []string{metadataText(language, "Object"), metadataText(language, "Directory"), metadataText(language, "Channel")} {
 						if node, ok := tt.Access(name); ok && (node.Bounds.X < 12 || node.Bounds.X+node.Bounds.W > float32(width-11)) {
 							t.Fatalf("form=%d language=%s width=%d: %s escaped: %v", index, language, width, name, node.Bounds)
@@ -75,6 +89,9 @@ func TestMetadataRoutesAndInstanceIsolation(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
 			tt := ui.NewTester(s.View, width, 1000)
+			if tt.HasText(galleryText("zh-Hans", "documentExample02")) {
+				t.Fatal("untouched example showed an empty feedback section")
+			}
 			mustClick(t, tt, metadataText("zh-Hans", "Narrow"))
 			d := &s.Metadata.Forms[index]
 			if !d.Narrow || s.Metadata.Previews[index].Narrow || s.Metadata.Forms[(index+1)%4].Narrow {
@@ -84,6 +101,13 @@ func TestMetadataRoutesAndInstanceIsolation(t *testing.T) {
 				t.Fatal("usage did not follow narrow setting")
 			}
 			saveDescriptionsEvidence(t, tt, fmt.Sprintf("%s-page-%d", code, width))
+			if index < 2 {
+				mustClick(t, tt, metadataText("zh-Hans", "LongText"))
+				if !d.LongText || s.Metadata.Previews[index].LongText || !tt.HasText(metadataText("zh-Hans", "LongNote")) || !strings.Contains(metadataCode(index, d, "zh-Hans"), metadataText("zh-Hans", "LongNote")) {
+					t.Fatal("long-text setting lost its isolated preview or matching usage")
+				}
+				saveDescriptionsEvidence(t, tt, fmt.Sprintf("%s-long-page-%d", code, width))
+			}
 			s.Close()
 		}
 	}

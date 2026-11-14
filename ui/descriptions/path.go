@@ -64,7 +64,11 @@ func fitPath(value string, width float32, measure func(string) float32) string {
 	runes := []rune(value)
 	// Reserve the final segment first. If it alone is too wide, keep as much
 	// of its ending as fits. Work in runes so multilingual names stay valid UTF-8.
-	tail := []rune(value[strings.LastIndexAny(value, "/\\")+1:])
+	tailStart := strings.LastIndexAny(value, "/\\")
+	if tailStart < 0 {
+		tailStart = 0
+	}
+	tail := []rune(value[tailStart:])
 	if len(tail) == 0 {
 		tail = runes
 	}

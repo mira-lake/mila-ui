@@ -5394,5 +5394,9 @@
   "metadataArchived": "归档版本（不可选）",
   "metadataFailure": "候选暂时不可用，请切换失败设置后重试。",
   "metadataNarrow": "窄栏（280 DIP）",
-  "metadataChanged": "已触发选择意图；示例已更新当前值。"
+  "metadataChanged": "已触发选择意图；示例已更新当前值。",
+  "metadataName": "北辰资料集",
+  "metadataCollectionName": "观测笔记",
+  "metadataShortNote": "季节观测笔记与参考资料。",
+  "metadataLongText": "展示长文本"
 }

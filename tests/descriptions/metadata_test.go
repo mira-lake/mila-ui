@@ -59,12 +59,15 @@ func TestCompactIconsAndSingleLineRetainReadingEdges(t *testing.T) {
 }
 
 func TestPathValuePaintsTailAndKeepsOriginalName(t *testing.T) {
-	for _, path := range []string{"/collections/observations/reference-index.md", `C:\collections\observations\reference-index.md`, "/资料/季节观测/参考目录.md"} {
+	cases := []struct{ path, tail string }{
+		{"/collections/observations/reference-index.md", "…reference-index.md"},
+		{"/collections/observations/reference-index.md", "…/reference-index.md"},
+		{`C:\collections\observations\reference-index.md`, `…\reference-index.md`},
+		{"/资料/季节观测/参考目录.md", "…/参考目录.md"},
+	}
+	for _, test := range cases {
+		path, tail := test.path, test.tail
 		for _, dark := range []bool{false, true} {
-			tail := "…reference-index.md"
-			if path == "/资料/季节观测/参考目录.md" {
-				tail = "…参考目录.md"
-			}
 			var width float32
 			view := func(expected bool) func(*ui.Context) {
 				return func(c *ui.Context) {

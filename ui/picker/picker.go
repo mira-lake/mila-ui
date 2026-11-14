@@ -27,7 +27,7 @@ const (
 	// SelectDefault uses the standard inset field.
 	SelectDefault SelectVariant = iota
 	// SelectMinimal uses a compact, transparent trigger for inline rich values.
-	// Hover, focus and invalid states remain visible. The popup is unchanged.
+	// Hover, focus and invalid states remain visible; native popup behavior stays shared.
 	SelectMinimal
 )
 
@@ -78,7 +78,7 @@ func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
 	frame := ui.Row(c).MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		Radius(c.Theme().Radius).Background(theme.Colors(c.Theme().Dark).Inset).Border(1, c.Theme().Border).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
 	if o.Variant == SelectMinimal {
-		frame.MinHeight(28).BorderWidth(0).Background(ui.Color{}).MaxWidthPercent(100).AlignSelf(ui.Start)
+		frame.MinHeight(24).Gap(0).Radius(5).BorderWidth(0).Background(ui.Color{}).MaxWidthPercent(100).AlignSelf(ui.Start)
 	} else {
 		frame.FillWidth()
 	}
@@ -101,8 +101,11 @@ func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions) {
 			frame.Background(c.Theme().Surface)
 		}
 		if frame.FocusWithin() || o.Invalid || o.Error != "" {
-			radius := c.Theme().Radius
-			frame.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, edge, radius, 1) })
+			// An outer outline leaves breathing room around the first glyph while
+			// preserving the host's shared text edge for inline values.
+			frame.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				p.Stroke(ui.Rect{X: r.X - 2, Y: r.Y - 2, W: r.W + 4, H: r.H + 4}, edge, 7, 1)
+			})
 		}
 	}
 }
@@ -112,20 +115,35 @@ func selectPlaceholder(c *ui.Context, o SelectOptions) string {
 	}
 	return i18n.Text(c, "selectPlaceholder", nil)
 }
-func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool) ui.Element {
-	return button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: true}).
+func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, variant SelectVariant) ui.Element {
+	action := button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: true}).
 		Size(28, 28).Padding(0).BorderWidth(0).KeepFocus()
+	if variant == SelectMinimal {
+		action.Size(24, 24)
+		if !action.Hovered() && !action.Focused() {
+			action.TextColor(c.Theme().TextMuted)
+		}
+	}
+	return action
 }
 func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string, clear func()) {
 	if o.Clearable && len(ids) > 0 {
 		c.Key("clear")
-		selectAction(c, i18n.Text(c, "selectClear", nil), icons.CircleX(), o.Disabled || o.Loading).
+		glyph := icons.CircleX()
+		if o.Variant == SelectMinimal {
+			glyph = icons.X()
+		}
+		selectAction(c, i18n.Text(c, "selectClear", nil), glyph, o.Disabled || o.Loading, o.Variant).
 			OnClick(func() { clear(); selectChanged(o) })
 	}
 }
 func selectPopup(c *ui.Context, panel, frame ui.Element, o SelectOptions, body func()) {
 	w, h := c.Size()
-	width := min(max(float32(160), frame.Bounds().W), max(float32(80), w-32))
+	minimum := float32(160)
+	if o.Variant == SelectMinimal {
+		minimum = 280
+	}
+	width := min(max(minimum, frame.Bounds().W), max(float32(80), w-32))
 	surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).MinWidth(0).Width(width).
 		AttachTo(frame, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
 	ui.Scroll(c).FillWidth().MaxHeight(max(float32(64), min(float32(280), h-40))).Children(body)
@@ -181,7 +199,11 @@ func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selec
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			ui.Text(c, choice.Label).FontSize(theme.FontBody).LineHeight(1.5).AccessHidden(true)
 			if choice.Description != "" {
-				ui.Text(c, choice.Description).FontSize(theme.FontCaption).LineHeight(1.5).AccessHidden(true)
+				color := t.TextMuted
+				if item.Highlighted() {
+					color = t.AccentText.Alpha(.82)
+				}
+				ui.Text(c, choice.Description).FontSize(theme.FontCaption).LineHeight(1.5).TextColor(color).AccessHidden(true)
 			}
 		})
 		if selected && !multi {

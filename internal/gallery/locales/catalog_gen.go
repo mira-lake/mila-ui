@@ -19795,3 +19795,35 @@ func MetadataChanged() string { return In(i18n.Locale()).MetadataChanged() }
 func (msgs Messages) MetadataChanged() string {
 	return Catalog.Format(msgs.locale, "metadataChanged", nil)
 }
+
+// MetadataName returns a localized message.
+func MetadataName() string { return In(i18n.Locale()).MetadataName() }
+
+// MetadataName returns a localized message.
+func (msgs Messages) MetadataName() string {
+	return Catalog.Format(msgs.locale, "metadataName", nil)
+}
+
+// MetadataCollectionName returns a localized message.
+func MetadataCollectionName() string { return In(i18n.Locale()).MetadataCollectionName() }
+
+// MetadataCollectionName returns a localized message.
+func (msgs Messages) MetadataCollectionName() string {
+	return Catalog.Format(msgs.locale, "metadataCollectionName", nil)
+}
+
+// MetadataShortNote returns a localized message.
+func MetadataShortNote() string { return In(i18n.Locale()).MetadataShortNote() }
+
+// MetadataShortNote returns a localized message.
+func (msgs Messages) MetadataShortNote() string {
+	return Catalog.Format(msgs.locale, "metadataShortNote", nil)
+}
+
+// MetadataLongText returns a localized message.
+func MetadataLongText() string { return In(i18n.Locale()).MetadataLongText() }
+
+// MetadataLongText returns a localized message.
+func (msgs Messages) MetadataLongText() string {
+	return Catalog.Format(msgs.locale, "metadataLongText", nil)
+}

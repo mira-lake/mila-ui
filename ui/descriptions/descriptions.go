@@ -84,6 +84,10 @@ func descriptionField(c *ui.Context, item DescriptionItem, o DescriptionsOptions
 	if o.Compact {
 		padding, font = 5, 13
 	}
+	compactLine := o.Compact && item.SingleLine && item.Detail == "" && !o.Vertical
+	if compactLine {
+		padding = 4
+	}
 	labelWidth := o.LabelWidth
 	if labelWidth <= 0 {
 		labelWidth = 112
@@ -97,6 +101,9 @@ func descriptionField(c *ui.Context, item DescriptionItem, o DescriptionsOptions
 	}
 	if o.Bordered {
 		label.Padding(padding, theme.SpaceControl).Background(c.Theme().Surface)
+	}
+	if compactLine {
+		label.MinHeight(32)
 	}
 	label.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Children(func() {
@@ -121,6 +128,9 @@ func descriptionField(c *ui.Context, item DescriptionItem, o DescriptionsOptions
 	}
 	if o.Bordered {
 		value.Padding(padding, theme.SpaceControl)
+	}
+	if compactLine {
+		value.MinHeight(32).Justify(ui.Center)
 	}
 	value.Children(func() {
 		if item.Content != nil {

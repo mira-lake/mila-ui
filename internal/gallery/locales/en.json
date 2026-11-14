@@ -1216,5 +1216,9 @@
   "metadataArchived": "Archived edition (unavailable)",
   "metadataFailure": "Choices are unavailable. Turn off the failure setting to retry.",
   "metadataNarrow": "Narrow column (280 DIP)",
-  "metadataChanged": "Selection intent received; the example updated its current value."
+  "metadataChanged": "Selection intent received; the example updated its current value.",
+  "metadataName": "Northstar Archive",
+  "metadataCollectionName": "Field notebooks",
+  "metadataShortNote": "Seasonal notes and reference material.",
+  "metadataLongText": "Show long text"
 }

@@ -138,3 +138,67 @@ func TestMinimalMultiSelectRetainsRemovalAndSearch(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 }
+
+func TestMinimalPopupKeepsLongChoicesReadable(t *testing.T) {
+	for _, search := range []bool{false, true} {
+		for _, width := range []int{200, 640} {
+			selected, query := "stable", ""
+			long := "Preview — extended seasonal observations and reference appendices"
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(12).Children(func() {
+					o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal}
+					if search {
+						o.Query = &query
+					}
+					picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}, {ID: "preview", Label: long}}, o)
+				})
+			}, width, 500)
+			role := ui.RolePopUpButton
+			if search {
+				role = ui.RoleComboBox
+			}
+			trigger, _ := tt.AccessByRole(role, "Channel")
+			pickerClickRole(t, tt, role, "Channel")
+			choice, ok := tt.Find(long)
+			if !ok || choice.X < 0 || choice.X+choice.W > float32(width) {
+				t.Fatalf("popup escaped narrow viewport: %v", choice)
+			}
+			if width == 640 && (choice.W <= trigger.Bounds.W || choice.H > 100) {
+				t.Fatalf("short trigger squeezed the long candidate: trigger=%v choice=%v", trigger.Bounds, choice)
+			}
+		}
+	}
+}
+
+func TestMinimalSearchCollapsesWithoutReplacingItsEditor(t *testing.T) {
+	selected, query := "stable", ""
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Gap(20).Children(func() {
+			picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, picker.SelectOptions{
+				Label: "Channel", Variant: picker.SelectMinimal, Query: &query, Clearable: true, OnChange: func() { changes++ },
+			})
+			ui.Button(c, "Next")
+		})
+	}, 640, 400)
+	closed, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+	if closed.Bounds.W > 200 {
+		t.Fatalf("idle search editor added empty width: %v", closed.Bounds)
+	}
+	pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
+	tt.Type("draft")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	if err := tt.Click("Next"); err != nil {
+		t.Fatal(err)
+	}
+	collapsed, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+	if query != "" || collapsed.Bounds.W > closed.Bounds.W+1 {
+		t.Fatal("empty editor did not return to compact geometry")
+	}
+	pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if query != "draft" || selected != "stable" || changes != 0 {
+		t.Fatalf("collapse replaced editor history or selection: query=%q selected=%q changes=%d", query, selected, changes)
+	}
+}
