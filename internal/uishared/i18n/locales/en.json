@@ -480,5 +480,7 @@
   "recorderStart": "Start recording",
   "recorderCancel": "Cancel recording",
   "recorderConfirm": "Finish recording",
-  "recorderBusy": "Processing"
+  "recorderBusy": "Processing",
+  "listMore": "{count} more",
+  "listLess": "Show less"
 }

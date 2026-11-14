@@ -654,5 +654,7 @@
   "recorderStart": "开始录音",
   "recorderCancel": "取消录音",
   "recorderConfirm": "完成录音",
-  "recorderBusy": "处理中"
+  "recorderBusy": "处理中",
+  "listMore": "还有 {count} 项",
+  "listLess": "收起"
 }
