@@ -145,3 +145,49 @@ func radioMotionBounds(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 	}
 	return info.Bounds
 }
+
+func TestSegmentedBlockFaceLayoutHiddenAndReducedSettling(t *testing.T) {
+	selected, hidden, reduced := "b", false, false
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			ui.Column(c).FillWidth().Hidden(hidden).Children(func() {
+				segmented.Segmented(c.Key("mode"), &selected, []segmented.SegmentOption{
+					{ID: "a", Label: "Day"}, {ID: "b", Label: "Week"}, {ID: "c", Label: "Month"},
+				}, segmented.SegmentedOptions{Label: "Motion", Block: true, ReduceMotion: reduced})
+			})
+		})
+	}, 520, 160)
+	for _, width := range []int{280, 760, 390} {
+		tt.SetSize(width, 160)
+		want := radioMotionBounds(t, tt, "Week")
+		if math.Abs(segmentedFaceCenter(t, tt)-float64(want.X+want.W/2)) > 2 || tt.FramePending() {
+			t.Fatalf("block resize %d left selected face behind: %+v", width, want)
+		}
+	}
+	if err := tt.Click("Month"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(60 * time.Millisecond)
+	hidden = true
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("hidden active transition kept requesting frames")
+	}
+	selected, reduced = "a", true
+	tt.Frame()
+	hidden = false
+	tt.Frame()
+	want := radioMotionBounds(t, tt, "Day")
+	if math.Abs(segmentedFaceCenter(t, tt)-float64(want.X+want.W/2)) > 2 || tt.FramePending() {
+		t.Fatal("reduced-motion reveal did not settle on host selection")
+	}
+	before := builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatalf("idle control rebuilt: builds %d -> %d", before, builds)
+	}
+}
