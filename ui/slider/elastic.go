@@ -45,10 +45,12 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		pointer = x / width
 	}
 	pull := float32(0)
-	if pressed && !reduced {
-		outside := pointer - max(0, min(1, pointer))
+	if pressed && !reduced && width > 0 {
+		// Work in float64 pixel distances: multiplying a distant finite
+		// float32 pointer by the stretch factor can overflow before saturation.
+		outside := float64(x) - float64(max(0, min(width, x)))
 		// Saturate the visible extension at 12 DIP, independently of range.
-		pull = 12 * outside * width / (48 + float32(math.Abs(float64(outside*width))))
+		pull = float32(12 * outside / (48 + math.Abs(outside)))
 	}
 	animate := func(key string, target float32, direct bool) float32 {
 		if reduced || direct {
