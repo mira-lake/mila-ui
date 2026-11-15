@@ -14,6 +14,9 @@ import (
 
 type State struct {
 	TagInputs          tagInputFamily
+
+	EditableTexts      [2]editableTextDemo
+	EditablePreviews   [2]editableTextDemo
 	CommandPalettes    commandPaletteFamily
 	ThreadInfoNavigate func(string)
 	ThreadInfos        [2]threadInfoModel
