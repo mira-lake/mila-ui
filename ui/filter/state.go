@@ -2,6 +2,7 @@ package filter
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"reflect"
 	"slices"
 	"strings"
@@ -146,16 +147,21 @@ func copyConditions(v []Condition) []Condition {
 // State owns one transient editor. Use one State per mounted instance; never share
 // it concurrently. External scope/revision/value changes discard the draft.
 type State struct {
-	epoch       uint64
-	scope       string
-	revision    uint64
-	snapshot    []Condition
-	initialized bool
-	editing     bool
-	target      string
-	draft       Condition
-	single      string
-	serial      uint64
+	anchor       ui.Handle
+	fieldStage   bool
+	query        string
+	focus        ui.Handle
+	focusPending bool
+	epoch        uint64
+	scope        string
+	revision     uint64
+	snapshot     []Condition
+	initialized  bool
+	editing      bool
+	target       string
+	draft        Condition
+	single       string
+	serial       uint64
 }
 
 func (s *State) sync(scope string, revision uint64, values []Condition) {
@@ -172,6 +178,9 @@ func (s *State) sync(scope string, revision uint64, values []Condition) {
 }
 func (s *State) start(v Condition) {
 	s.epoch++
+	s.fieldStage = v.ID == ""
+	s.query = ""
+	s.focusPending = true
 	s.draft = clone(v)
 	s.target = v.ID
 	s.single = ""
@@ -188,4 +197,16 @@ func (s *State) nextID(values []Condition) string {
 			return id
 		}
 	}
+}
+
+func (s *State) chooseField(f Field) {
+	if s.draft.Field != f.ID {
+		s.draft = Condition{ID: s.target, Field: f.ID}
+		s.single = ""
+		if len(f.Operators) == 1 {
+			s.draft.Operator = f.Operators[0].ID
+		}
+	}
+	s.fieldStage = false
+	s.focusPending = true
 }

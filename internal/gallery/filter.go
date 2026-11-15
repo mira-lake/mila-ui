@@ -1,9 +1,11 @@
 package gallery
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filter"
+	"strings"
 )
 
 type filterFamily struct{ Forms, Previews, Modules [2]filterDemo }
@@ -46,13 +48,15 @@ func renderFilter(c *ui.Context, d *filterDemo, stacked bool) {
 	}
 	col.Children(func() {
 		filter.Editor(c, &d.Editor, d.Conditions, filterFields(c, d.Retired), filter.Options{Scope: "sessions", Revision: d.Revision, Stacked: stacked, OnChange: func(v []filter.Condition) { d.Conditions = v }})
-		ui.Row(c).Wrap().Gap(8).Children(func() {
-			button.StyleButton(c, ui.Button(c, filterText(c, "Replace conditions", "替换条件")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
-				d.Revision++
-				d.Conditions = []filter.Condition{{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}}}
-			})
-			button.StyleButton(c, ui.Button(c, filterText(c, "Refresh project options", "更新项目选项")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Retired = !d.Retired })
+	})
+}
+func filterSettings(c *ui.Context, d *filterDemo) {
+	ui.Row(c).Wrap().Gap(8).Children(func() {
+		button.StyleButton(c, ui.Button(c, filterText(c, "Replace conditions", "替换条件")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
+			d.Revision++
+			d.Conditions = []filter.Condition{{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}}}
 		})
+		button.StyleButton(c, ui.Button(c, filterText(c, "Refresh project options", "更新项目选项")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Retired = !d.Retired })
 	})
 }
 func filterCatalogEntry(index int) CatalogEntry {
@@ -61,7 +65,10 @@ func filterCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{ID: ids[index], Index: 590 + index, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_short"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Doc: "docs/components/filter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) { renderFilter(c, &s.Filters.Previews[index], index == 1) },
 		sections: func(s *State) []documentSection {
-			return []documentSection{{ID: "usage", Title: galleryText(s.locale, key+"_name"), Body: func(c *ui.Context, _ float32) { renderFilter(c, filterFormState(s, index), index == 1) }}}
+			return []documentSection{{ID: "usage", Title: galleryText(s.locale, key+"_name"), Body: func(c *ui.Context, _ float32) {
+				d := filterFormState(s, index)
+				s.documentExample(c, documentExampleOptions{ID: ids[index], Label: galleryText(c.Locale(), key+"_name"), Code: filterCode(c, d, index == 1), Preview: func() { renderFilter(c, d, index == 1) }, Settings: func() { filterSettings(c, d) }})
+			}}}
 		}}
 }
 
@@ -70,4 +77,35 @@ func filterFormState(s *State, index int) *filterDemo {
 		return &s.Filters.Modules[index]
 	}
 	return &s.Filters.Forms[index]
+}
+
+func filterCode(c *ui.Context, d *filterDemo, stacked bool) string {
+	var b strings.Builder
+	b.WriteString("var state filter.State\nconditions := []filter.Condition{\n")
+	for _, v := range d.Conditions {
+		fmt.Fprintf(&b, "    {ID: %q, Field: %q, Operator: %q, Text: %q, Values: []string{", v.ID, v.Field, v.Operator, v.Text)
+		for _, id := range v.Values {
+			fmt.Fprintf(&b, "%q,", id)
+		}
+		b.WriteString("}},\n")
+	}
+	b.WriteString("}\nfields := []filter.Field{\n")
+	for _, f := range filterFields(c, d.Retired) {
+		kind := []string{"Text", "Choice", "Multiple", "Date"}[f.Kind]
+		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Kind: filter.%s,\n        Operators: []filter.Operator{", f.ID, f.Label, kind)
+		for _, op := range f.Operators {
+			fmt.Fprintf(&b, "{ID: %q, Label: %q},", op.ID, op.Label)
+		}
+		b.WriteString("},\n")
+		if len(f.Options) > 0 {
+			b.WriteString("        Options: []filter.Option{")
+			for _, v := range f.Options {
+				fmt.Fprintf(&b, "{ID: %q, Label: %q},", v.ID, v.Label)
+			}
+			b.WriteString("},\n")
+		}
+		b.WriteString("    },\n")
+	}
+	fmt.Fprintf(&b, "}\nfilter.Editor(c, &state, conditions, fields, filter.Options{\n    Scope: \"sessions\", Stacked: %t, Revision: %d,\n    OnChange: func(next []filter.Condition) { conditions = next },\n})", stacked, d.Revision)
+	return b.String()
 }

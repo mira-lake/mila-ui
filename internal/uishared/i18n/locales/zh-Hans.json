@@ -784,5 +784,7 @@
   "filterUse YYYY-MM-DD": "请输入 YYYY-MM-DD 日期",
   "filterChoose a value": "请选择值",
   "filterValue unavailable": "值已不可用",
-  "filterValue editor unavailable": "值编辑器不可用"
+  "filterValue editor unavailable": "值编辑器不可用",
+  "filterSearchFields": "搜索字段…",
+  "filterNoMatchingFields": "没有匹配的字段"
 }

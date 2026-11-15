@@ -610,5 +610,7 @@
   "filterUse YYYY-MM-DD": "Use YYYY-MM-DD",
   "filterChoose a value": "Choose a value",
   "filterValue unavailable": "Value unavailable",
-  "filterValue editor unavailable": "Value editor unavailable"
+  "filterValue editor unavailable": "Value editor unavailable",
+  "filterSearchFields": "Search fields…",
+  "filterNoMatchingFields": "No matching fields"
 }

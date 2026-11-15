@@ -25,6 +25,14 @@ func click(t *testing.T, tt *ui.Tester, role ui.Role, name string) {
 }
 func choose(t *testing.T, tt *ui.Tester, label string, steps int) {
 	t.Helper()
+	if label == "Field" {
+		click(t, tt, ui.RoleButton, "Field "+fields()[steps-1].ID)
+		return
+	}
+	if label == "Value" {
+		click(t, tt, ui.RoleRadio, []string{"Value p1", "Value p2"}[steps-1])
+		return
+	}
 	click(t, tt, ui.RolePopUpButton, label)
 	for range steps {
 		tt.Key(0, ui.KeyDown)
@@ -247,5 +255,75 @@ func TestMultipleDraftKeyboardAndPopupEscape(t *testing.T) {
 	click(t, tt, ui.RoleButton, "Apply")
 	if len(values) != 1 || len(values[0].Values) != 2 || changes != 1 {
 		t.Fatalf("multi %#v changes=%d", values, changes)
+	}
+}
+
+func TestProgressiveSearchEnterAndOutsideCancel(t *testing.T) {
+	var state filter.State
+	var values []filter.Condition
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(480).Gap(20).Children(func() {
+			filter.Editor(c, &state, values, fields(), filter.Options{OnChange: func(v []filter.Condition) { values = v; changes++ }})
+			ui.Box(c).Height(360)
+			ui.Button(c, "Outside")
+		})
+	}, 520, 700)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Add condition")
+	if _, ok := tt.AccessByRole(ui.RoleTextField, "Value"); ok {
+		t.Fatal("value editor disclosed before field selection")
+	}
+	click(t, tt, ui.RoleTextField, "Field")
+	tt.Type("Title")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("中文 keyboard")
+	tt.Key(0, ui.KeyEnter)
+	if len(values) != 1 || values[0].Text != "中文 keyboard" || changes != 1 {
+		t.Fatalf("progressive keyboard submit %#v %d", values, changes)
+	}
+	click(t, tt, ui.RoleButton, "Edit "+values[0].ID)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("discard this")
+	click(t, tt, ui.RoleButton, "Outside")
+	if values[0].Text != "中文 keyboard" || changes != 1 {
+		t.Fatal("outside press committed draft")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Apply"); ok {
+		t.Fatal("outside press retained popover")
+	}
+}
+
+func TestPopoverOwnershipWhenSwitchingInstances(t *testing.T) {
+	var states [2]filter.State
+	var values [2][]filter.Condition
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Gap(40).Children(func() {
+			for i := range states {
+				c.Key(i)
+				ui.Column(c).Width(320).Children(func() {
+					filter.Editor(c, &states[i], values[i], fields(), filter.Options{Labels: filter.Labels{Add: []string{"Add A", "Add B"}[i]}, OnChange: func(v []filter.Condition) { values[i] = v }})
+				})
+			}
+		})
+	}, 760, 700)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Add A")
+	choose(t, tt, "Field", 1)
+	click(t, tt, ui.RoleTextField, "Value")
+	tt.Type("uncommitted A")
+	click(t, tt, ui.RoleButton, "Add B")
+	choose(t, tt, "Field", 1)
+	click(t, tt, ui.RoleTextField, "Value")
+	tt.Type("committed B")
+	click(t, tt, ui.RoleButton, "Apply")
+	if len(values[0]) != 0 || len(values[1]) != 1 || values[1][0].Text != "committed B" {
+		t.Fatalf("popover ownership %#v", values)
+	}
+	click(t, tt, ui.RoleButton, "Add A")
+	choose(t, tt, "Field", 1)
+	a, _ := tt.AccessByRole(ui.RoleTextField, "Value")
+	if a.Value != "" {
+		t.Fatalf("old instance draft resurfaced %q", a.Value)
 	}
 }
