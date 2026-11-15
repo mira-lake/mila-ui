@@ -694,5 +694,17 @@
   "filterFiniteChoices": "Requires finite choices",
   "filterDifferentOperator": "Different predicate",
   "filterMultiple conditions for one field": "Multiple conditions for one field",
-  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated"
+  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated",
+  "imageViewerLabel": "Image viewer",
+  "imageViewerOpen": "Inspect image",
+  "imageViewerOpenNamed": "Inspect image: {title}",
+  "imageViewerClose": "Close image viewer",
+  "imageViewerZoomIn": "Zoom in",
+  "imageViewerZoomOut": "Zoom out",
+  "imageViewerFit": "Fit",
+  "imageViewerFitHint": "Fit to window",
+  "imageViewerActual": "1:1",
+  "imageViewerActualHint": "Actual size",
+  "imageViewerLoading": "Loading high-resolution image…",
+  "imageViewerUnavailable": "Image unavailable"
 }

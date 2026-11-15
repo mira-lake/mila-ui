@@ -27827,3 +27827,261 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// NavImageViewer returns a localized message.
+func NavImageViewer() string { return In(i18n.Locale()).NavImageViewer() }
+
+// NavImageViewer returns a localized message.
+func (msgs Messages) NavImageViewer() string {
+	return Catalog.Format(msgs.locale, "navImageViewer", nil)
+}
+
+// CatalogImageViewerStandardName returns a localized message.
+func CatalogImageViewerStandardName() string {
+	return In(i18n.Locale()).CatalogImageViewerStandardName()
+}
+
+// CatalogImageViewerStandardName returns a localized message.
+func (msgs Messages) CatalogImageViewerStandardName() string {
+	return Catalog.Format(msgs.locale, "catalog_image_viewer_standard_name", nil)
+}
+
+// CatalogImageViewerStandardShort returns a localized message.
+func CatalogImageViewerStandardShort() string {
+	return In(i18n.Locale()).CatalogImageViewerStandardShort()
+}
+
+// CatalogImageViewerStandardShort returns a localized message.
+func (msgs Messages) CatalogImageViewerStandardShort() string {
+	return Catalog.Format(msgs.locale, "catalog_image_viewer_standard_short", nil)
+}
+
+// CatalogImageViewerStandardPurpose returns a localized message.
+func CatalogImageViewerStandardPurpose() string {
+	return In(i18n.Locale()).CatalogImageViewerStandardPurpose()
+}
+
+// CatalogImageViewerStandardPurpose returns a localized message.
+func (msgs Messages) CatalogImageViewerStandardPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_image_viewer_standard_purpose", nil)
+}
+
+// CatalogImageViewerBoundsName returns a localized message.
+func CatalogImageViewerBoundsName() string { return In(i18n.Locale()).CatalogImageViewerBoundsName() }
+
+// CatalogImageViewerBoundsName returns a localized message.
+func (msgs Messages) CatalogImageViewerBoundsName() string {
+	return Catalog.Format(msgs.locale, "catalog_image_viewer_bounds_name", nil)
+}
+
+// CatalogImageViewerBoundsShort returns a localized message.
+func CatalogImageViewerBoundsShort() string { return In(i18n.Locale()).CatalogImageViewerBoundsShort() }
+
+// CatalogImageViewerBoundsShort returns a localized message.
+func (msgs Messages) CatalogImageViewerBoundsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_image_viewer_bounds_short", nil)
+}
+
+// CatalogImageViewerBoundsPurpose returns a localized message.
+func CatalogImageViewerBoundsPurpose() string {
+	return In(i18n.Locale()).CatalogImageViewerBoundsPurpose()
+}
+
+// CatalogImageViewerBoundsPurpose returns a localized message.
+func (msgs Messages) CatalogImageViewerBoundsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_image_viewer_bounds_purpose", nil)
+}
+
+// ImageViewerDemoUsage returns a localized message.
+func ImageViewerDemoUsage() string { return In(i18n.Locale()).ImageViewerDemoUsage() }
+
+// ImageViewerDemoUsage returns a localized message.
+func (msgs Messages) ImageViewerDemoUsage() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoUsage", nil)
+}
+
+// ImageViewerDemoDesc0 returns a localized message.
+func ImageViewerDemoDesc0() string { return In(i18n.Locale()).ImageViewerDemoDesc0() }
+
+// ImageViewerDemoDesc0 returns a localized message.
+func (msgs Messages) ImageViewerDemoDesc0() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoDesc0", nil)
+}
+
+// ImageViewerDemoDesc1 returns a localized message.
+func ImageViewerDemoDesc1() string { return In(i18n.Locale()).ImageViewerDemoDesc1() }
+
+// ImageViewerDemoDesc1 returns a localized message.
+func (msgs Messages) ImageViewerDemoDesc1() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoDesc1", nil)
+}
+
+// ImageViewerDemoLead0 returns a localized message.
+func ImageViewerDemoLead0() string { return In(i18n.Locale()).ImageViewerDemoLead0() }
+
+// ImageViewerDemoLead0 returns a localized message.
+func (msgs Messages) ImageViewerDemoLead0() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoLead0", nil)
+}
+
+// ImageViewerDemoLead1 returns a localized message.
+func ImageViewerDemoLead1() string { return In(i18n.Locale()).ImageViewerDemoLead1() }
+
+// ImageViewerDemoLead1 returns a localized message.
+func (msgs Messages) ImageViewerDemoLead1() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoLead1", nil)
+}
+
+// ImageViewerDemoStdTitle returns a localized message.
+func ImageViewerDemoStdTitle() string { return In(i18n.Locale()).ImageViewerDemoStdTitle() }
+
+// ImageViewerDemoStdTitle returns a localized message.
+func (msgs Messages) ImageViewerDemoStdTitle() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoStdTitle", nil)
+}
+
+// ImageViewerDemoStdCaption returns a localized message.
+func ImageViewerDemoStdCaption() string { return In(i18n.Locale()).ImageViewerDemoStdCaption() }
+
+// ImageViewerDemoStdCaption returns a localized message.
+func (msgs Messages) ImageViewerDemoStdCaption() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoStdCaption", nil)
+}
+
+// ImageViewerDemoTallTitle returns a localized message.
+func ImageViewerDemoTallTitle() string { return In(i18n.Locale()).ImageViewerDemoTallTitle() }
+
+// ImageViewerDemoTallTitle returns a localized message.
+func (msgs Messages) ImageViewerDemoTallTitle() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoTallTitle", nil)
+}
+
+// ImageViewerDemoTallCaption returns a localized message.
+func ImageViewerDemoTallCaption() string { return In(i18n.Locale()).ImageViewerDemoTallCaption() }
+
+// ImageViewerDemoTallCaption returns a localized message.
+func (msgs Messages) ImageViewerDemoTallCaption() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoTallCaption", nil)
+}
+
+// ImageViewerDemoWideTitle returns a localized message.
+func ImageViewerDemoWideTitle() string { return In(i18n.Locale()).ImageViewerDemoWideTitle() }
+
+// ImageViewerDemoWideTitle returns a localized message.
+func (msgs Messages) ImageViewerDemoWideTitle() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoWideTitle", nil)
+}
+
+// ImageViewerDemoWideCaption returns a localized message.
+func ImageViewerDemoWideCaption() string { return In(i18n.Locale()).ImageViewerDemoWideCaption() }
+
+// ImageViewerDemoWideCaption returns a localized message.
+func (msgs Messages) ImageViewerDemoWideCaption() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoWideCaption", nil)
+}
+
+// ImageViewerDemoCompactTitle returns a localized message.
+func ImageViewerDemoCompactTitle() string { return In(i18n.Locale()).ImageViewerDemoCompactTitle() }
+
+// ImageViewerDemoCompactTitle returns a localized message.
+func (msgs Messages) ImageViewerDemoCompactTitle() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoCompactTitle", nil)
+}
+
+// ImageViewerDemoCompactCaption returns a localized message.
+func ImageViewerDemoCompactCaption() string { return In(i18n.Locale()).ImageViewerDemoCompactCaption() }
+
+// ImageViewerDemoCompactCaption returns a localized message.
+func (msgs Messages) ImageViewerDemoCompactCaption() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoCompactCaption", nil)
+}
+
+// ImageViewerDemoPinAction returns a localized message.
+func ImageViewerDemoPinAction() string { return In(i18n.Locale()).ImageViewerDemoPinAction() }
+
+// ImageViewerDemoPinAction returns a localized message.
+func (msgs Messages) ImageViewerDemoPinAction() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoPinAction", nil)
+}
+
+// ImageViewerDemoSpecLabel returns a localized message.
+func ImageViewerDemoSpecLabel() string { return In(i18n.Locale()).ImageViewerDemoSpecLabel() }
+
+// ImageViewerDemoSpecLabel returns a localized message.
+func (msgs Messages) ImageViewerDemoSpecLabel() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoSpecLabel", nil)
+}
+
+// ImageViewerDemoSpecTall returns a localized message.
+func ImageViewerDemoSpecTall() string { return In(i18n.Locale()).ImageViewerDemoSpecTall() }
+
+// ImageViewerDemoSpecTall returns a localized message.
+func (msgs Messages) ImageViewerDemoSpecTall() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoSpecTall", nil)
+}
+
+// ImageViewerDemoSpecWide returns a localized message.
+func ImageViewerDemoSpecWide() string { return In(i18n.Locale()).ImageViewerDemoSpecWide() }
+
+// ImageViewerDemoSpecWide returns a localized message.
+func (msgs Messages) ImageViewerDemoSpecWide() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoSpecWide", nil)
+}
+
+// ImageViewerDemoSpecCompact returns a localized message.
+func ImageViewerDemoSpecCompact() string { return In(i18n.Locale()).ImageViewerDemoSpecCompact() }
+
+// ImageViewerDemoSpecCompact returns a localized message.
+func (msgs Messages) ImageViewerDemoSpecCompact() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoSpecCompact", nil)
+}
+
+// ImageViewerDemoShowCaption returns a localized message.
+func ImageViewerDemoShowCaption() string { return In(i18n.Locale()).ImageViewerDemoShowCaption() }
+
+// ImageViewerDemoShowCaption returns a localized message.
+func (msgs Messages) ImageViewerDemoShowCaption() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoShowCaption", nil)
+}
+
+// ImageViewerDemoReduced returns a localized message.
+func ImageViewerDemoReduced() string { return In(i18n.Locale()).ImageViewerDemoReduced() }
+
+// ImageViewerDemoReduced returns a localized message.
+func (msgs Messages) ImageViewerDemoReduced() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoReduced", nil)
+}
+
+// ImageViewerDemoFeedbackIdle returns a localized message.
+func ImageViewerDemoFeedbackIdle() string { return In(i18n.Locale()).ImageViewerDemoFeedbackIdle() }
+
+// ImageViewerDemoFeedbackIdle returns a localized message.
+func (msgs Messages) ImageViewerDemoFeedbackIdle() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoFeedbackIdle", nil)
+}
+
+// ImageViewerDemoFeedbackStats returns a localized message.
+func ImageViewerDemoFeedbackStats(target string, opens string, actions string) string {
+	return In(i18n.Locale()).ImageViewerDemoFeedbackStats(target, opens, actions)
+}
+
+// ImageViewerDemoFeedbackStats returns a localized message.
+func (msgs Messages) ImageViewerDemoFeedbackStats(target string, opens string, actions string) string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoFeedbackStats", map[string]any{"target": target, "opens": opens, "actions": actions})
+}
+
+// ImageViewerDemoContractTitle returns a localized message.
+func ImageViewerDemoContractTitle() string { return In(i18n.Locale()).ImageViewerDemoContractTitle() }
+
+// ImageViewerDemoContractTitle returns a localized message.
+func (msgs Messages) ImageViewerDemoContractTitle() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoContractTitle", nil)
+}
+
+// ImageViewerDemoContract returns a localized message.
+func ImageViewerDemoContract() string { return In(i18n.Locale()).ImageViewerDemoContract() }
+
+// ImageViewerDemoContract returns a localized message.
+func (msgs Messages) ImageViewerDemoContract() string {
+	return Catalog.Format(msgs.locale, "imageViewerDemoContract", nil)
+}

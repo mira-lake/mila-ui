@@ -23,6 +23,7 @@ shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOption
 	"docs/components/color-picker.md":    (&colorPickerDemo{}).source(),
 	"docs/components/file-dropzone.md":   (&dropzoneDemo{}).source(),
 	"docs/components/hover-card.md":      hoverCardSource(0, "en", hoverCardCodeKey{}),
+	"docs/components/image-viewer.md":    imageViewerSource(0, "en", imageViewerCodeKey{ShowCaption: true}),
 	"docs/components/text-annotation.md": `annotation.Reader(c.Key("reader"), &model.Notes, document, annotation.ReaderOptions{})
 annotation.Review(c.Key("feedback"), &model.Notes, document, annotation.ReviewOptions{OnSubmit: submitFeedback})`,
 	"docs/components/inline-edit.md":        `inlineedit.View(c, &model.Edit, inlineedit.Options{Text: document, OnRequest: requestRewrite, OnCancel: cancelRewrite, OnAccept: acceptRewrite})`,

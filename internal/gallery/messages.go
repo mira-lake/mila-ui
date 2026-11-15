@@ -114,6 +114,7 @@ var navigationMessageKeys = map[string]string{
 	"数据展示":         "navData",
 	"状态与反馈":        "navFeedback",
 	"弹层":           "navOverlays",
+	"图片查看器":        "navImageViewer",
 	"布局与容器":        "navLayout",
 	"Markdown 阅读器": "navMarkdown",
 	"代码展示":         "navCodeDisplay",

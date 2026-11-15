@@ -418,4 +418,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
 	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
 	catalogIdentity("Filter-03", "Cascading Condition Filter", filterCatalogEntry(2)),
+
+	catalogIdentity("ImageViewer-01", "Standard Image Zoom", imageViewerCatalogEntry(0)),
+	catalogIdentity("ImageViewer-02", "Long Capture and Aspect Bounds", imageViewerCatalogEntry(1)),
 })
