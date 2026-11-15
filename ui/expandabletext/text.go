@@ -12,6 +12,7 @@ import (
 // defaults to the current theme; LineHeight is a multiplier, defaulting to 1.6.
 // Font defaults to the theme family. MoreLabel and LessLabel are host-localized
 // and default to Read more and Show less. ReduceMotion also honors the system.
+// Lines is a maximum line-box budget; trailing empty preview lines are omitted.
 // The component has no content slot: links are literal, never hidden controls.
 type Options struct {
 	Lines                      int
@@ -23,6 +24,8 @@ type Options struct {
 type measurement struct {
 	value, family, locale      string
 	primed                     bool
+	lines                      int
+	preview                    float32
 	width, size, leading, full float32
 }
 
@@ -72,17 +75,21 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			}
 		})
 		full := body.Bounds().H
-		changed := width > 0 && (cache.value != value || cache.locale != c.Locale() || cache.family != family || cache.width != width || cache.size != size || cache.leading != leading)
+		changed := width > 0 && (cache.lines != lines || cache.value != value || cache.locale != c.Locale() || cache.family != family || cache.width != width || cache.size != size || cache.leading != leading)
 		if changed {
 			layout := ui.ShapeText(value, ui.Font{Family: family, Size: size, Weight: 400, LineHeight: leading, Lang: c.Locale()}, width)
 			_, full = layout.Size()
-			*cache = measurement{primed: true, locale: c.Locale(), value: value, family: family, width: width, size: size, leading: leading, full: full}
+			*cache = measurement{primed: true, locale: c.Locale(), value: value, family: family, width: width, size: size, leading: leading, full: full, lines: lines, preview: previewEnd(layout, value, lines, float32(lines)*size*leading)}
 		} else if width > 0 {
 			full = cache.full
 		}
 
-		limit := float32(lines) * size * leading
-		overflow := full > limit+.5 && expanded != nil
+		budget := float32(lines) * size * leading
+		limit := cache.preview
+		if width <= 0 {
+			limit = budget
+		}
+		overflow := full > budget+.5 && expanded != nil
 		open := expanded == nil || *expanded
 		target := full
 		if overflow && !open {
@@ -119,24 +126,33 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		}
 		b := ui.ButtonBase(c).AlignSelf(ui.Start).MinHeight(28).Padding(2, 4).Gap(5).
 			AlignItems(ui.Center).Label(label).Expanded(open).Hidden(!overflow).Cursor(ui.CursorPointer)
+		// One geometric progress keeps the label and chevron in step with
+		// height, including a mid-flight reversal and reduced motion.
 		progress := float32(0)
-		if open {
+		if full > limit {
+			progress = max(0, min(1, (height-limit)/(full-limit)))
+		} else if open {
 			progress = 1
 		}
-		if o.ReduceMotion || !root.InView() {
-			b.Jump("label", progress)
-		} else {
-			progress = b.AnimateTo("label", progress, ui.Animation{Duration: 180 * time.Millisecond})
+		ink := c.Theme().TextMuted
+		if b.Pressed() {
+			ink = c.Theme().Text
+			b.Background(c.Theme().SurfacePressed)
+		} else if b.Hovered() {
+			ink = c.Theme().Text
+			b.Background(c.Theme().SurfaceHover)
 		}
+		b.Radius(c.Theme().Radius)
+
 		b.Children(func() {
 			mw, _ := c.MeasureText(0, ui.Span{Text: more, Size: 13})
 			lw, _ := c.MeasureText(0, ui.Span{Text: less, Size: 13})
 			ui.Box(c).Width(max(mw, lw)).Children(func() {
-				// Both labels own layout space; only the button exposes a name.
-				ui.Text(c, more).FontSize(13).TextColor(c.Theme().TextMuted).Opacity(1 - progress).AccessHidden(true)
-				ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(13).TextColor(c.Theme().TextMuted).Opacity(progress).AccessHidden(true)
+				// Reserve the wider label; only the button exposes a name.
+				ui.Text(c, more).FontSize(13).TextColor(ink).Opacity(1 - progress).AccessHidden(true)
+				ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(13).TextColor(ink).Opacity(progress).AccessHidden(true)
 			})
-			ui.Icon(c, icons.ChevronDown()).Size(12, 12).TextColor(c.Theme().TextMuted).Rotate(180 * progress)
+			ui.Icon(c, icons.ChevronDown()).Size(12, 12).TextColor(ink).Rotate(180 * progress)
 		})
 		if overflow {
 			b.OnClick(func() { *expanded = !*expanded })

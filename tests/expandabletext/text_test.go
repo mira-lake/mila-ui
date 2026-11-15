@@ -163,3 +163,34 @@ func TestEmptyAndUncontrolledStayIdle(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewTrimsOnlyTrailingEmptyLineBoxes(t *testing.T) {
+	value := "First 中文😀\n\nSecond paragraph\n\nThird paragraph\n\nFourth paragraph"
+	for _, tc := range []struct {
+		lines int
+		wantY float32
+	}{{2, 34}, {4, 94}} {
+		open := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			expandabletext.Text(c, &open, value, expandabletext.Options{Lines: tc.lines, FontSize: 20, LineHeight: 1.5, ReduceMotion: true}).Width(500)
+		}, 600, 700)
+		tt.Frame()
+		toggle, ok := tt.Find("Read more")
+		if !ok || toggle.Y != tc.wantY {
+			t.Fatalf("%d-line budget: toggle at %+v, want Y=%v (preserving interior gaps)", tc.lines, toggle, tc.wantY)
+		}
+		if !tt.HasText(value) {
+			t.Fatal("clamp changed full original value")
+		}
+		if err := tt.Click("Read more"); err != nil {
+			t.Fatal(err)
+		}
+		r, _ := tt.Find(value)
+		tt.ClickAt(r.X+10, r.Y+10)
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Key(ui.Cmd, ui.KeyC)
+		if tt.Clipboard() != value {
+			t.Fatal("full-value selection changed paragraph breaks")
+		}
+	}
+}
