@@ -2258,7 +2258,22 @@
  	// inlineRects is placeInline's scratch, kept from frame to frame.
  	inlineRects []text.Rect
  	// byPosition holds the keys whose press stood for its physical key
-@@ -786,6 +793,7 @@
+@@ -452,9 +459,11 @@
+ 	partPaints    int
+ 	noParts       bool
+ 	paceEvery     int
+-	paceRate      float32
+-	pacedAt       time.Time
+-	pacedNext     time.Time
++	// paceInterval bounds pure repaint frequency when the display rate is unknown.
++	paceInterval time.Duration
++	paceRate     float32
++	pacedAt      time.Time
++	pacedNext    time.Time
+ 	// inkStale tells that elements moved since commit found their ink
+ 	// (node.ink), as poses do in frames that only paint: painting then
+ 	// skips none.
+@@ -786,6 +795,7 @@
  	clear(rt.texts)
  	rt.texts = rt.texts[:0]
  	rt.collectSelectable(root, false)
@@ -2266,6 +2281,60 @@
  	rt.syncTextSelection()
  	rt.stats.lap(phaseLayout)
  	rt.insp.lap(1)
+@@ -905,9 +915,13 @@
+ // surface is told, where it can have the display refresh as often
+ // (platform.FrameRateSurface), as ProMotion displays do; elsewhere, and
+ // until it does, the refreshes between draw nothing (surfaceFrame). With
+-// the display's rate unknown, as in browsers, frames come at each.
++// the display's rate unknown, as in browsers, a time interval bounds repainting.
+ func (rt *engine) pace(fps float32) {
+ 	every, rate := 1, float32(0)
++	rt.paceInterval = 0
++	if fps > 0 && rt.host.refreshRate() <= 0 {
++		rt.paceInterval = time.Duration(float64(time.Second) / float64(fps))
++	}
+ 	if hz := rt.host.refreshRate(); fps > 0 && hz > 0 {
+ 		// A display of 59.94 Hz draws 30 frames a second every 2.
+ 		every = max(1, int(hz/fps+0.05))
+@@ -927,7 +941,15 @@
+ // early at most, as refreshes come a little late or early.
+ func (rt *engine) paceSkips() bool {
+ 	hz := rt.host.refreshRate()
+-	if !rt.redraw || rt.paceEvery <= 1 || hz <= 0 || rt.pacedAt.IsZero() {
++	if !rt.redraw || rt.pacedAt.IsZero() {
++		return false
++	}
++	if rt.paceInterval > 0 {
++		// A small tolerance avoids losing a whole refresh to clock rounding
++		// or slightly early rAF callbacks at an otherwise exact deadline.
++		return rt.now().Sub(rt.pacedAt) < rt.paceInterval-min(time.Millisecond, rt.paceInterval/20)
++	}
++	if rt.paceEvery <= 1 || hz <= 0 {
+ 		return false
+ 	}
+ 	due := time.Duration((float32(rt.paceEvery) - 0.5) * float32(time.Second) / hz)
+@@ -959,7 +981,11 @@
+ 			// A frame asked for would come at once, again and again
+ 			// until this one is due: the repaint timer asks for it then.
+ 			hz := rt.host.refreshRate()
+-			rt.repaintDue = rt.pacedAt.Add(time.Duration(float64(rt.paceEvery) * float64(time.Second) / float64(hz)))
++			interval := rt.paceInterval
++			if interval == 0 {
++				interval = time.Duration(float64(rt.paceEvery) * float64(time.Second) / float64(hz))
++			}
++			rt.repaintDue = rt.pacedAt.Add(interval)
+ 			rt.pacedNext = rt.repaintDue
+ 			rt.host.repaintTimer(rt.repaintDue)
+ 			return
+@@ -974,7 +1000,7 @@
+ 		// The frame the timer asked for keeps the pace's own times, as the
+ 		// timer fires a little late: frames would come later and later.
+ 		rt.pacedNext = time.Time{}
+-		if d := rt.pacedAt.Sub(next); d > -time.Millisecond && float32(d.Seconds())*rt.host.refreshRate() < 1 {
++		if d := rt.pacedAt.Sub(next); d > -time.Millisecond && float32(d.Seconds())*rt.host.refreshRate() < 1 && (rt.paceInterval == 0 || d < rt.paceInterval) {
+ 			rt.pacedAt = next
+ 		}
+ 	}
 --- a/ui/scroll.go
 +++ b/ui/scroll.go
 @@ -15,7 +15,13 @@
@@ -4078,3 +4147,144 @@
  	if shape.Justify {
  		text.Shared().UseJustify()
  	}
+--- /dev/null
++++ b/ui/repaint_rate_test.go
+@@ -0,0 +1,138 @@
++package ui
++
++import (
++	"fmt"
++	"testing"
++	"time"
++
++	"github.com/egoist/mygo/internal/platform"
++)
++
++func TestAnimationFrameRateUnknownRefresh(t *testing.T) {
++	for _, hz := range []int{60, 90, 120} {
++		t.Run(fmt.Sprint(hz), func(t *testing.T) {
++			draws := 0
++			tt := newRepaintTester(func(c *context) {
++				coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) {
++					draws++
++					p.AnimationFrameRate(30)
++				})
++			})
++			tt.h.hz = 0
++			tt.rt.changed()
++			tt.frame(0)
++			start, builds := draws, tt.builds
++			for range hz * 2 {
++				if built, more := tt.frame(time.Second / time.Duration(hz)); built || !more {
++					t.Fatalf("pure repaint built=%v, requested=%v", built, more)
++				}
++			}
++			if got := draws - start; got != 60 || tt.builds != builds {
++				t.Fatalf("unknown refresh with %d callbacks/s: %d paints, %d extra builds; want 60 paints over 2s and no builds", hz, got, tt.builds-builds)
++			}
++		})
++	}
++}
++
++func TestAnimationFrameRateUnknownRefreshChanges(t *testing.T) {
++	rate, full, moving := float32(30), false, true
++	draws := 0
++	tt := newRepaintTester(func(c *context) {
++		coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) {
++			draws++
++			if moving {
++				p.AnimationFrameRate(30)
++			}
++		})
++		coreBox(c).Size(10, 10).Draw(func(p *Painter, _ Rect) {
++			if moving {
++				p.AnimationFrameRate(rate)
++			}
++			if full {
++				p.AnimationFrame()
++			}
++		})
++	})
++	tt.h.hz = 0
++	reset := func() { tt.rt.changed(); tt.frame(0) }
++	reset()
++	before := draws
++	tt.frame(time.Second / 60)
++	if draws != before {
++		t.Fatal("painted before the 30fps deadline")
++	}
++	tt.rt.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: 150, Y: 50})
++	if built, _ := tt.frame(time.Millisecond); !built || draws == before {
++		t.Fatal("pacing delayed input")
++	}
++	tt.rt.changed()
++	if built, _ := tt.frame(time.Millisecond); !built {
++		t.Fatal("pacing delayed an application update")
++	}
++	// A second painter's higher rate wins; unrestricted paint requests win too.
++	for _, unrestricted := range []bool{false, true} {
++		full = unrestricted
++		rate = 60
++		if full {
++			rate = 30
++		}
++		reset()
++		start := draws
++		for range 60 {
++			tt.frame(time.Second / 60)
++		}
++		if draws-start != 60 {
++			t.Fatal("pacing ignored a faster painter")
++		}
++	}
++	full = false
++	rate = 30
++	reset()
++	// Finite view animation must not inherit pure-paint pacing.
++	tt.rt.animating = true
++	tt.rt.next()
++	if tt.rt.paceSkips() {
++		t.Fatal("paced a view animation")
++	}
++	tt.rt.animating = false
++	reset()
++	tt.h.hidden = true
++	before = draws
++	tt.frame(time.Second / 60)
++	if !tt.rt.held || draws != before {
++		t.Fatal("hidden animation kept painting")
++	}
++	tt.h.hidden = false
++	reset()
++	moving = false
++	reset()
++	if tt.FramePending() {
++		t.Fatal("static/reduced-motion drawing kept requesting frames")
++	}
++}
++
++func TestAnimationFrameRateUnknownRefreshImmediateSurface(t *testing.T) {
++	draws := 0
++	tt := newRepaintTester(func(c *context) {
++		coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) { draws++; p.AnimationFrameRate(30) })
++	})
++	tt.h.hz = 0
++	tt.h.atOnce = true
++	tt.rt.changed()
++	tt.frame(0)
++	before := draws
++	if _, more := tt.frame(time.Millisecond); more || tt.rt.repaintDue.IsZero() || draws != before {
++		t.Fatal("immediate surface did not wait on its repaint timer")
++	}
++	due := tt.rt.repaintDue
++	tt.frame(due.Sub(tt.clock))
++	if draws != before+1 {
++		t.Fatal("timer deadline did not repaint")
++	}
++	// A late timer must not retain a deadline far behind the current clock.
++	tt.frame(time.Millisecond)
++	tt.frame(time.Second)
++	if tt.clock.Sub(tt.rt.pacedAt) > time.Second/30 {
++		t.Fatal("late timer left pacing in the past")
++	}
++}
