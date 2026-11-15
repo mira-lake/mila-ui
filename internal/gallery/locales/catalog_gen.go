@@ -27827,3 +27827,99 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// EtMore returns a localized message.
+func EtMore() string { return In(i18n.Locale()).EtMore() }
+
+// EtMore returns a localized message.
+func (msgs Messages) EtMore() string {
+	return Catalog.Format(msgs.locale, "etMore", nil)
+}
+
+// EtLess returns a localized message.
+func EtLess() string { return In(i18n.Locale()).EtLess() }
+
+// EtLess returns a localized message.
+func (msgs Messages) EtLess() string {
+	return Catalog.Format(msgs.locale, "etLess", nil)
+}
+
+// EtCopy returns a localized message.
+func EtCopy() string { return In(i18n.Locale()).EtCopy() }
+
+// EtCopy returns a localized message.
+func (msgs Messages) EtCopy() string {
+	return Catalog.Format(msgs.locale, "etCopy", nil)
+}
+
+// EtUsage returns a localized message.
+func EtUsage() string { return In(i18n.Locale()).EtUsage() }
+
+// EtUsage returns a localized message.
+func (msgs Messages) EtUsage() string {
+	return Catalog.Format(msgs.locale, "etUsage", nil)
+}
+
+// EtContract returns a localized message.
+func EtContract() string { return In(i18n.Locale()).EtContract() }
+
+// EtContract returns a localized message.
+func (msgs Messages) EtContract() string {
+	return Catalog.Format(msgs.locale, "etContract", nil)
+}
+
+// EtBody returns a localized message.
+func EtBody() string { return In(i18n.Locale()).EtBody() }
+
+// EtBody returns a localized message.
+func (msgs Messages) EtBody() string {
+	return Catalog.Format(msgs.locale, "etBody", nil)
+}
+
+// CatalogExpandableText0Name returns a localized message.
+func CatalogExpandableText0Name() string { return In(i18n.Locale()).CatalogExpandableText0Name() }
+
+// CatalogExpandableText0Name returns a localized message.
+func (msgs Messages) CatalogExpandableText0Name() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_text_0_name", nil)
+}
+
+// CatalogExpandableText0Purpose returns a localized message.
+func CatalogExpandableText0Purpose() string { return In(i18n.Locale()).CatalogExpandableText0Purpose() }
+
+// CatalogExpandableText0Purpose returns a localized message.
+func (msgs Messages) CatalogExpandableText0Purpose() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_text_0_purpose", nil)
+}
+
+// CatalogExpandableText1Name returns a localized message.
+func CatalogExpandableText1Name() string { return In(i18n.Locale()).CatalogExpandableText1Name() }
+
+// CatalogExpandableText1Name returns a localized message.
+func (msgs Messages) CatalogExpandableText1Name() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_text_1_name", nil)
+}
+
+// CatalogExpandableText1Purpose returns a localized message.
+func CatalogExpandableText1Purpose() string { return In(i18n.Locale()).CatalogExpandableText1Purpose() }
+
+// CatalogExpandableText1Purpose returns a localized message.
+func (msgs Messages) CatalogExpandableText1Purpose() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_text_1_purpose", nil)
+}
+
+// CatalogExpandableText2Name returns a localized message.
+func CatalogExpandableText2Name() string { return In(i18n.Locale()).CatalogExpandableText2Name() }
+
+// CatalogExpandableText2Name returns a localized message.
+func (msgs Messages) CatalogExpandableText2Name() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_text_2_name", nil)
+}
+
+// CatalogExpandableText2Purpose returns a localized message.
+func CatalogExpandableText2Purpose() string { return In(i18n.Locale()).CatalogExpandableText2Purpose() }
+
+// CatalogExpandableText2Purpose returns a localized message.
+func (msgs Messages) CatalogExpandableText2Purpose() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_text_2_purpose", nil)
+}

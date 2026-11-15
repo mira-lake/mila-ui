@@ -1,6 +1,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/expandable-text.md":  expandableTextSource(0, "en"),
 	"docs/components/editable-text.md":    editableTextSource(0, "en", &editableTextDemo{}),
 	"docs/components/tag-input.md":        `taginput.Input(c, &state, &tags, taginput.Options{Label: "Project tags", Comma: true})`,
 	"docs/components/list.md":             listSource(0, "en", &listDemo{}),

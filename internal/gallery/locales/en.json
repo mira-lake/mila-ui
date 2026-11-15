@@ -2328,5 +2328,53 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "etMore": "Read more",
+  "@etMore": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etLess": "Show less",
+  "@etLess": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etCopy": "Copy full text",
+  "@etCopy": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etUsage": "Usage",
+  "@etUsage": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etContract": "Plain text preserves line breaks. Folding keeps the original value. Select text when open; full-text copy always uses the original.",
+  "@etContract": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etBody": "Read the existing implementation first and establish who owns the data before changing behavior. Each message keeps its own identity when text is appended or the list is reordered.\n\nAfter the change, check wrapping in narrow containers, keyboard operation, and copied content. Keep the original text intact and preserve the expansion state supplied by the caller.\n\nRecord the behavior that was verified and the limits that remain, so the next reader can continue from an accurate account.",
+  "@etBody": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_0_name": "Expandable text",
+  "@catalog_expandable_text_0_name": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_0_purpose": "Preview three lines and reveal the full text",
+  "@catalog_expandable_text_0_purpose": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_1_name": "Compact instructions",
+  "@catalog_expandable_text_1_name": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_1_purpose": "Two-line preview for dense instructions",
+  "@catalog_expandable_text_1_purpose": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_2_name": "Multi-paragraph response",
+  "@catalog_expandable_text_2_name": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_2_purpose": "Six-line preview preserving paragraph structure",
+  "@catalog_expandable_text_2_purpose": {
+    "description": "Expandable text gallery and usage."
+  }
 }

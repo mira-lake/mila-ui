@@ -52,6 +52,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "状态指示器", "status-indicator", strings.Fields("StatusIndicator-01")},
 	{"基础控件", "骨架屏", "skeleton", strings.Fields("Skeleton-01 Skeleton-02 Skeleton-03 Skeleton-04 Skeleton-05 Skeleton-06 Skeleton-07 Skeleton-08")},
 	{"基础控件", "通知提醒", "notification", strings.Fields("Notification-01 Notification-02 Notification-03 Notification-04 Notification-05 Notification-06")},
+	{"基础控件", "长文本折叠", "expandable-text", strings.Fields("ExpandableText-01 ExpandableText-02 ExpandableText-03")},
 	{"基础控件", "遮盖文本", "spoiler-text", strings.Fields("Spoiler-01 Spoiler-02")},
 	{"基础控件", "对话框", "dialog", strings.Fields("Dialog-01 Dialog-02 Dialog-03 Dialog-04 Dialog-05 Dialog-06")},
 	{"基础控件", "弹层", "overlay", strings.Fields("HoverCard-01 HoverCard-02 HoverCard-03")},

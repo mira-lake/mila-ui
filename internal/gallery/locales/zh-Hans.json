@@ -6534,5 +6534,53 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "etMore": "阅读全文",
+  "@etMore": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etLess": "收起正文",
+  "@etLess": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etCopy": "复制全文",
+  "@etCopy": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etUsage": "用法",
+  "@etUsage": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etContract": "普通文本保留换行；折叠不改变原文。展开后可以选择文字，复制全文始终使用原值。",
+  "@etContract": {
+    "description": "Expandable text gallery and usage."
+  },
+  "etBody": "请先阅读现有实现，确认数据由谁持有，再修改对应行为。每条消息都有独立的身份，文本追加和列表排序不会改变它。\n\n完成修改后，检查窄容器下的换行、键盘操作和复制结果。不要让摘要替代原文，也不要在渲染时覆盖调用方保存的展开状态。\n\n交付时说明验证过的行为和仍然未知的部分，让下一位阅读者能够从准确的记录继续工作。",
+  "@etBody": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_0_name": "长文本折叠",
+  "@catalog_expandable_text_0_name": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_0_purpose": "预览前三行，按需阅读全部正文",
+  "@catalog_expandable_text_0_purpose": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_1_name": "紧凑指令",
+  "@catalog_expandable_text_1_name": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_1_purpose": "两行紧凑预览，保留长指令全文",
+  "@catalog_expandable_text_1_purpose": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_2_name": "多段正文",
+  "@catalog_expandable_text_2_name": {
+    "description": "Expandable text gallery and usage."
+  },
+  "catalog_expandable_text_2_purpose": "六行阅读预览，保留多段落结构",
+  "@catalog_expandable_text_2_purpose": {
+    "description": "Expandable text gallery and usage."
+  }
 }
