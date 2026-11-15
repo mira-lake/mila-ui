@@ -6047,5 +6047,18 @@
   "workingUpdateReadings": "更新示例读数",
   "workingUsage": "经典工作状态",
   "workingWaitForReply": "等待用户回复",
-  "workingWaiting": "等待回复"
+  "workingWaiting": "等待回复",
+  "tagInputTitle": "自由标签输入",
+  "tagInputPurpose": "输入文字并确认为可移除标签。",
+  "tagInputLabel": "项目标签",
+  "tagInputPlaceholder": "添加标签…",
+  "tagInputHelp": "Enter 或逗号添加；空输入时按两次退格移除标签。",
+  "tagInputDisabled": "禁用",
+  "tagInputReadOnly": "只读",
+  "tagInputNarrow": "窄宽度",
+  "tagInputReduced": "减少动态效果",
+  "tagInputReplace": "应用发布标签",
+  "tagInputClear": "清空标签与输入",
+  "catalog_tag_input_name": "自由标签输入",
+  "catalog_tag_input_purpose": "输入文字并确认为可移除标签。"
 }

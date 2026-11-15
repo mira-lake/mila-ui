@@ -24365,3 +24365,107 @@ func WorkingWaiting() string { return In(i18n.Locale()).WorkingWaiting() }
 func (msgs Messages) WorkingWaiting() string {
 	return Catalog.Format(msgs.locale, "workingWaiting", nil)
 }
+
+// TagInputTitle returns a localized message.
+func TagInputTitle() string { return In(i18n.Locale()).TagInputTitle() }
+
+// TagInputTitle returns a localized message.
+func (msgs Messages) TagInputTitle() string {
+	return Catalog.Format(msgs.locale, "tagInputTitle", nil)
+}
+
+// TagInputPurpose returns a localized message.
+func TagInputPurpose() string { return In(i18n.Locale()).TagInputPurpose() }
+
+// TagInputPurpose returns a localized message.
+func (msgs Messages) TagInputPurpose() string {
+	return Catalog.Format(msgs.locale, "tagInputPurpose", nil)
+}
+
+// TagInputLabel returns a localized message.
+func TagInputLabel() string { return In(i18n.Locale()).TagInputLabel() }
+
+// TagInputLabel returns a localized message.
+func (msgs Messages) TagInputLabel() string {
+	return Catalog.Format(msgs.locale, "tagInputLabel", nil)
+}
+
+// TagInputPlaceholder returns a localized message.
+func TagInputPlaceholder() string { return In(i18n.Locale()).TagInputPlaceholder() }
+
+// TagInputPlaceholder returns a localized message.
+func (msgs Messages) TagInputPlaceholder() string {
+	return Catalog.Format(msgs.locale, "tagInputPlaceholder", nil)
+}
+
+// TagInputHelp returns a localized message.
+func TagInputHelp() string { return In(i18n.Locale()).TagInputHelp() }
+
+// TagInputHelp returns a localized message.
+func (msgs Messages) TagInputHelp() string {
+	return Catalog.Format(msgs.locale, "tagInputHelp", nil)
+}
+
+// TagInputDisabled returns a localized message.
+func TagInputDisabled() string { return In(i18n.Locale()).TagInputDisabled() }
+
+// TagInputDisabled returns a localized message.
+func (msgs Messages) TagInputDisabled() string {
+	return Catalog.Format(msgs.locale, "tagInputDisabled", nil)
+}
+
+// TagInputReadOnly returns a localized message.
+func TagInputReadOnly() string { return In(i18n.Locale()).TagInputReadOnly() }
+
+// TagInputReadOnly returns a localized message.
+func (msgs Messages) TagInputReadOnly() string {
+	return Catalog.Format(msgs.locale, "tagInputReadOnly", nil)
+}
+
+// TagInputNarrow returns a localized message.
+func TagInputNarrow() string { return In(i18n.Locale()).TagInputNarrow() }
+
+// TagInputNarrow returns a localized message.
+func (msgs Messages) TagInputNarrow() string {
+	return Catalog.Format(msgs.locale, "tagInputNarrow", nil)
+}
+
+// TagInputReduced returns a localized message.
+func TagInputReduced() string { return In(i18n.Locale()).TagInputReduced() }
+
+// TagInputReduced returns a localized message.
+func (msgs Messages) TagInputReduced() string {
+	return Catalog.Format(msgs.locale, "tagInputReduced", nil)
+}
+
+// TagInputReplace returns a localized message.
+func TagInputReplace() string { return In(i18n.Locale()).TagInputReplace() }
+
+// TagInputReplace returns a localized message.
+func (msgs Messages) TagInputReplace() string {
+	return Catalog.Format(msgs.locale, "tagInputReplace", nil)
+}
+
+// TagInputClear returns a localized message.
+func TagInputClear() string { return In(i18n.Locale()).TagInputClear() }
+
+// TagInputClear returns a localized message.
+func (msgs Messages) TagInputClear() string {
+	return Catalog.Format(msgs.locale, "tagInputClear", nil)
+}
+
+// CatalogTagInputName returns a localized message.
+func CatalogTagInputName() string { return In(i18n.Locale()).CatalogTagInputName() }
+
+// CatalogTagInputName returns a localized message.
+func (msgs Messages) CatalogTagInputName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_input_name", nil)
+}
+
+// CatalogTagInputPurpose returns a localized message.
+func CatalogTagInputPurpose() string { return In(i18n.Locale()).CatalogTagInputPurpose() }
+
+// CatalogTagInputPurpose returns a localized message.
+func (msgs Messages) CatalogTagInputPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_input_purpose", nil)
+}

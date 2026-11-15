@@ -1,0 +1,228 @@
+package taginput
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// State retains the current draft and native focus identities for one instance.
+// Keep it on the window model, separate from the application's confirmed values.
+// Assign Draft directly to replace or clear current text; no backup is retained.
+type State struct {
+	Draft     string
+	editor    ui.Handle
+	field     ui.Handle
+	tags      map[string]*ui.Handle
+	duplicate string
+	composing bool
+}
+
+// Options configures free-text entry. The host owns validation and persistence.
+type Options struct {
+	Label, Placeholder, Description string
+	Disabled, ReadOnly, Invalid     bool
+	// Comma confirms a draft ending in an ASCII comma, including pasted text.
+	// Other commas remain literal; this is not a bulk import parser.
+	Comma        bool
+	ReduceMotion bool
+	// OnChange receives an independent full snapshot after an add or removal.
+	// Draft edits, rejected duplicates and external assignments do not call it.
+	OnChange func([]string)
+}
+
+// Input edits values using Enter and optional trailing comma confirmation.
+// Values are trimmed and deduplicated with strings.EqualFold on entry. Empty
+// submissions clear whitespace only. Duplicates retain the draft for correction.
+// Blur preserves the draft. With an empty draft, Left/Backspace focuses the last
+// tag; arrows navigate tags, Escape returns to editing, Delete/Backspace removes.
+// The host may replace values and State.Draft directly, including explicit clears.
+// Give each instance a stable Context key and its own State. Returns the frame.
+func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element {
+	t := c.Theme()
+	disabled := o.Disabled || state == nil || values == nil
+	if state == nil {
+		state = &State{}
+	}
+	if values == nil {
+		values = new([]string)
+	}
+	if state.tags == nil {
+		state.tags = make(map[string]*ui.Handle)
+	}
+	for value := range state.tags {
+		if !slices.Contains(*values, value) {
+			delete(state.tags, value)
+		}
+	}
+	for _, value := range *values {
+		if state.tags[value] == nil {
+			state.tags[value] = &ui.Handle{}
+		}
+	}
+	if disabled || o.ReadOnly || !state.field.FocusWithin(c) || !slices.Contains(*values, state.duplicate) || !strings.EqualFold(strings.TrimSpace(state.Draft), strings.TrimSpace(state.duplicate)) {
+		state.duplicate = ""
+	}
+	editable := !disabled && !o.ReadOnly
+	notify := func() {
+		if o.OnChange != nil {
+			o.OnChange(slices.Clone(*values))
+		}
+	}
+	remove := func(index int) {
+		if !editable || index >= len(*values) {
+			return
+		}
+		next := slices.Clone(*values)
+		*values = append(next[:index], next[index+1:]...)
+		state.duplicate = ""
+		state.editor.Focus(c)
+		notify()
+	}
+	commit := func(comma bool) {
+		if !editable {
+			return
+		}
+		draft := state.Draft
+		if comma {
+			draft = strings.TrimSuffix(draft, ",")
+		}
+		value := strings.TrimSpace(draft)
+		if value == "" {
+			state.Draft = ""
+			state.duplicate = ""
+			return
+		}
+		for _, existing := range *values {
+			if strings.EqualFold(strings.TrimSpace(existing), value) {
+				state.Draft = draft
+				state.duplicate = existing
+				return
+			}
+		}
+		*values = append(slices.Clone(*values), value)
+		state.Draft = ""
+		state.duplicate = ""
+		notify()
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Bind(&state.field).Disabled(disabled)
+	root.Children(func() {
+		var label ui.Element
+		if o.Label != "" {
+			label = ui.Text(c, o.Label).FontSize(theme.FontBody).FontWeight(500)
+		}
+		c.Key("field")
+		frame := ui.Row(c).FillWidth().MinWidth(0).MinHeight(38).Wrap().Gap(6).Padding(6).
+			AlignItems(ui.Center).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).Radius(t.Radius)
+		frame.Children(func() {
+			for index, value := range *values {
+				c.Key(value)
+				h := state.tags[value]
+				name := value
+				if !o.ReadOnly {
+					name = i18n.Text(c, "tagClose", map[string]any{"label": value})
+				}
+				chip := ui.ButtonBase(c).Bind(h).Label(name).
+					MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
+					Radius(5).Border(1, t.Border).Background(t.Surface).Disabled(disabled || o.ReadOnly).DimDisabled(false)
+				edge := t.Border
+				if state.duplicate == value {
+					edge = t.TextMuted
+					chip.Background(t.SurfaceHover)
+				}
+				if h.Focused(c) {
+					edge = t.Focus
+				}
+				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+					edge = chip.AnimateColor("edge", edge, ui.Animation{Duration: 120 * time.Millisecond})
+				}
+				chip.BorderColor(edge)
+				closeColor := t.TextMuted
+				if editable {
+					chip.Cursor(ui.CursorPointer)
+					if chip.Hovered() || chip.Pressed() {
+						chip.Background(t.SurfaceHover)
+						if !h.Focused(c) {
+							chip.BorderColor(t.TextMuted)
+						}
+						closeColor = t.Text
+					}
+					if chip.Pressed() {
+						chip.Background(t.SurfacePressed)
+					}
+				}
+				var text ui.Element
+				chip.Children(func() {
+					text = ui.Text(c, value).Font(t.Font).FontSize(theme.FontCaption).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(true)
+					if !o.ReadOnly {
+						ui.Icon(c, icons.X()).Size(12, 12).Shrink(0).TextColor(closeColor).AccessHidden(true)
+					}
+				})
+				// Compare native shaping with the committed text box, so only
+				// ellipsized values describe themselves on hover/keyboard focus.
+				width, _ := c.MeasureText(0, ui.Span{Text: value, Font: t.Font, Size: theme.FontCaption, Weight: 500})
+				if available := text.Bounds().W; available > 0 && width > available+.5 {
+					chip.Tooltip(value)
+				}
+				if editable {
+					chip.OnClick(func() { remove(index) }).OnShortcut(0, ui.KeyBackspace, func() { remove(index) }).OnShortcut(0, ui.KeyDelete, func() { remove(index) })
+					chip.OnShortcut(0, ui.KeyEscape, func() { state.editor.Focus(c) })
+					chip.OnShortcut(0, ui.KeyLeft, func() {
+						if index > 0 {
+							state.tags[(*values)[index-1]].Focus(c)
+						}
+					})
+					chip.OnShortcut(0, ui.KeyRight, func() {
+						if index+1 < len(*values) {
+							state.tags[(*values)[index+1]].Focus(c)
+						} else {
+							state.editor.Focus(c)
+						}
+					})
+				}
+			}
+			c.Key("editor")
+			editor := ui.TextInputBase(c, &state.Draft).Bind(&state.editor).Label(o.Label).Placeholder(o.Placeholder).
+				ReadOnly(o.ReadOnly).DimDisabled(false).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(theme.FontBody)
+			if label.Valid() {
+				editor.LabelledBy(label)
+			}
+			composing := state.composing || editor.Composing()
+			state.composing = editor.Composing()
+			editor.OnChange(func() {
+				state.duplicate = ""
+				if !composing && o.Comma && strings.HasSuffix(state.Draft, ",") {
+					commit(true)
+				}
+			}).OnSubmit(func() {
+				if !composing {
+					commit(false)
+				}
+			})
+			editor.OnTextKey(func(k ui.TextKey) bool {
+				if editable && k.Mods == 0 && k.Text() == "" && len(*values) > 0 && (k.Key == ui.KeyBackspace || k.Key == ui.KeyLeft) {
+					state.tags[(*values)[len(*values)-1]].Focus(c)
+					return true
+				}
+				return false
+			})
+		})
+		if state.editor.Focused(c) && !disabled {
+			frame.BorderColor(t.Focus).Shadow(0, 0, 0, 2, t.Focus.Alpha(.22))
+		}
+		if o.Invalid {
+			frame.BorderColor(t.Danger)
+		}
+		if state.duplicate != "" {
+			ui.Text(c, i18n.Text(c, "tagInputDuplicate", map[string]any{"label": state.duplicate})).Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+		} else if o.Description != "" {
+			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+		}
+	})
+	return root
+}

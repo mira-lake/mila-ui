@@ -254,6 +254,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderSessionStatus(c, &s.SessionStatuses.Preview)
 		return
 	}
+	if e.ID == "tag-input" {
+		renderTagInput(c, &s.TagInputs.Preview)
+		return
+	}
 	if e.ID == colorPickerID {
 		renderColorPickerPreview(c, &s.ColorPickers.Preview, s.Appearance)
 		return
