@@ -2342,5 +2342,7 @@
   "iconPickerCompact": "Icon trigger",
   "navIconPicker": "Icon Picker",
   "catalog_icon_picker_name": "Icon Picker",
-  "catalog_icon_picker_purpose": "Find a project icon by category or search."
+  "catalog_icon_picker_purpose": "Find a project icon by category or search.",
+  "iconPickerClearSearch": "Clear search",
+  "iconPickerCount": "icons"
 }

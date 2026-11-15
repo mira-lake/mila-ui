@@ -2,6 +2,7 @@ package iconpicker
 
 import (
 	"fmt"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -11,9 +12,12 @@ import (
 
 // Options configures the field and localized tool labels. Nil Catalog uses the
 // full embedded vocabulary. OnChange fires once for a changed explicit choice
-// or clear, never for browsing. The host owns adoption and persistence.
+// or clear, never for browsing. ClearSearchLabel names query-only clearing;
+// CountText is the localized count unit (default "icons").
+// The host owns adoption and persistence.
 type Options struct {
 	Label, Placeholder, SearchLabel, EmptyText, ClearLabel, UnavailableText string
+	ClearSearchLabel, CountText                                             string
 	Catalog                                                                 *Catalog
 	Disabled, Clearable, IconOnly                                           bool
 	Appearance                                                              *theme.Appearance
@@ -59,6 +63,12 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		Background(t.Surface).Border(1, t.Border).Radius(t.Radius).Label(label).Value(*value).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Expanded(s.Open).Disabled(o.Disabled)
 	if o.IconOnly {
 		b.Width(36).Padding(0).Center()
+		if *value == "" {
+			b.BorderStyle(ui.BorderDashed).TextColor(t.TextMuted)
+		}
+		if !s.Open {
+			b.Tooltip(label)
+		}
 	}
 	b.OnClick(func() { s.Open = !s.Open }).OnShortcut(0, ui.KeyDown, func() { s.Open = true })
 	if b.Hovered() {
@@ -67,7 +77,10 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	b.Children(func() {
 		glyph, ok := icons.ByName(*value)
 		if !ok {
-			glyph = icons.Shapes()
+			glyph = icons.CircleHelp()
+			if *value == "" {
+				glyph = icons.Plus()
+			}
 		}
 		ui.Icon(c, glyph).Size(16, 16).AccessHidden(true)
 		if !o.IconOnly {
@@ -117,26 +130,48 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			panel.AttachTo(b, ui.AnchorTopStart, ui.AnchorTopStart)
 		}
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Bind(&s.panel).Column().Width(min(float32(344), w-24)).MaxHeight(height).Padding(8).Gap(8).Radius(theme.RadiusPanel).Border(1, t.Border).AttachEdgeMargin(12).Label(label)
-		c.Key("search")
-		edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).FillWidth().Height(32).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
-		edit.OnShortcut(0, ui.KeyDown, func() {
-			if len(s.results) > 0 {
-				s.highlight(c, max(0, s.cursor))
-			}
+		c.Key("search-frame")
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			c.Key("search")
+			edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).Grow(1).MinWidth(0).Height(32).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
+			edit.OnShortcut(0, ui.KeyDown, func() {
+				if len(s.results) > 0 {
+					s.highlight(c, max(0, s.cursor))
+				}
+			})
+			c.Key("clear-query")
+			clear := text(o.ClearSearchLabel, "Clear search")
+			ui.ButtonBase(c).Size(28, 28).Center().Radius(t.Radius).Label(clear).Tooltip(clear).TabStop(false).Disabled(s.Query == "").OnClick(func() { s.Query = ""; s.search.Focus(c) }).Children(func() { ui.Icon(c, icons.X()).Size(14, 14) })
 		})
 		if *value != "" {
 			if _, ok := cat.index[*value]; !ok {
 				ui.Text(c, text(o.UnavailableText, "Current icon is outside this set")).FontSize(11).TextColor(t.TextMuted)
 			}
 		}
-		groupedGrid(c, s, *value, min(float32(344), w-24)-18, max(float32(36), height-82), label, confirm)
-		if len(s.results) == 0 {
-			ui.Text(c, text(o.EmptyText, "No matching icons")).FontSize(12).TextColor(t.TextMuted)
+		bodyHeight := max(float32(42), height-94)
+		// The resting panel starts with a header and complete 42-DIP icon rows.
+		// Native wheel scrolling stays continuous instead of snapping every gesture.
+		if bodyHeight >= 70 {
+			bodyHeight = 28 + float32(int((bodyHeight-28)/42))*42
 		}
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, fmt.Sprint(len(s.results))).FontSize(11).TextColor(t.TextMuted).Grow(1)
+		if len(s.results) == 0 {
+			c.Key("empty")
+			ui.Box(c).FillWidth().Height(min(float32(112), bodyHeight)).Center().Children(func() {
+				ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(12).TextColor(t.TextMuted)
+			})
+		} else {
+			groupedGrid(c, s, *value, min(float32(344), w-24)-18, bodyHeight, label, confirm)
+		}
+		c.Key("footer")
+		ui.Row(c).FillWidth().Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
+			reading := fmt.Sprintf("%d %s", len(s.results), text(o.CountText, "icons"))
+			if s.list.Focused(c) && s.cursor >= 0 && s.cursor < len(s.results) {
+				reading = cat.entries[s.results[s.cursor]].Name
+			}
+			ui.Text(c, reading).Role(ui.RoleStatus).FontSize(11).SingleLine().MinWidth(0).Grow(1).Tooltip(reading).TextColor(t.TextMuted)
 			if o.Clearable && *value != "" {
-				ui.ButtonBase(c).Label(text(o.ClearLabel, "Clear icon")).Padding(4, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Icon(c, icons.X()).Size(14, 14) })
+				clear := text(o.ClearLabel, "Clear icon")
+				ui.ButtonBase(c).Label(clear).Height(28).Padding(0, 8).Radius(t.Radius).OnClick(func() { confirm("") }).Children(func() { ui.Text(c, clear).FontSize(11).SingleLine() })
 			}
 		})
 	})

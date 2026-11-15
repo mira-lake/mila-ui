@@ -1,10 +1,12 @@
 package iconpicker_test
 
 import (
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"testing"
 )
 
 func click(t *testing.T, tt *ui.Tester, role ui.Role, label string) {
@@ -352,5 +354,64 @@ func BenchmarkPickerFirstMount(b *testing.B) {
 			c.Key("picker")
 			iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon"})
 		}, 380, 450)
+	}
+}
+
+func TestSearchClearAndValueClearAreDistinct(t *testing.T) {
+	var s iconpicker.State
+	value := "folder"
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("picker")
+		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon", Clearable: true, OnChange: func(string) { changes++ }})
+	}, 380, 450)
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	tt.Type("zzzzzz")
+	empty, ok := tt.AccessByRole(ui.RoleStatus, "No matching icons")
+	if !ok {
+		t.Fatal("empty status missing")
+	}
+	search, _ := tt.AccessByRole(ui.RoleTextField, "Search icons")
+	if empty.Bounds.Y > search.Bounds.Y+150 {
+		t.Fatal("empty status dropped below blank grid")
+	}
+	click(t, tt, ui.RoleButton, "Clear search")
+	if s.Query != "" || value != "folder" || changes != 0 || !s.Open {
+		t.Fatal("clearing query changed value or closed picker")
+	}
+	click(t, tt, ui.RoleButton, "Clear icon")
+	if value != "" || changes != 1 || s.Open {
+		t.Fatal("value clear failed")
+	}
+}
+
+func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
+	var s iconpicker.State
+	value := "folder"
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("picker")
+		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon"})
+	}, 380, 450)
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	grid, _ := tt.AccessByRole(ui.RoleList, "Icon")
+	tile, ok := tt.AccessByRole(ui.RoleButton, "folder")
+	if !ok || tile.Offscreen || tile.Bounds.Y < grid.Bounds.Y+28 {
+		t.Fatal("selected icon hidden by sticky heading")
+	}
+	tt.Move(tile.Bounds.X+tile.Bounds.W/2, tile.Bounds.Y+tile.Bounds.H/2)
+	tt.Advance(700 * time.Millisecond)
+	if !tt.HasText("2017 icons") {
+		t.Fatal("count lacks unit")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "folders"); !ok {
+		t.Fatal("no stable keyboard current-name readout")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "folder"); ok {
+		t.Fatal("old pointer tooltip labels new keyboard candidate")
+	}
+	if value != "folder" {
+		t.Fatal("navigation adopted highlight")
 	}
 }

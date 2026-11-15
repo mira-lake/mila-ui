@@ -31,7 +31,7 @@ func (d *iconPickerExample) render(c *ui.Context, app *theme.Appearance) {
 			ui.Text(c, iconPickerCopy(c.Locale(), "Project")).FontSize(16).FontWeight(600)
 		})
 		c.Key("icon-picker")
-		iconpicker.Picker(c, &d.Value, &d.State, iconpicker.Options{Label: iconPickerCopy(c.Locale(), "Label"), SearchLabel: iconPickerCopy(c.Locale(), "Search"), EmptyText: iconPickerCopy(c.Locale(), "Empty"), ClearLabel: iconPickerCopy(c.Locale(), "Clear"), Placeholder: iconPickerCopy(c.Locale(), "Placeholder"), UnavailableText: iconPickerCopy(c.Locale(), "Unavailable"), Clearable: true, Disabled: d.Disabled, IconOnly: d.Compact, Appearance: app}).Width(func() float32 {
+		iconpicker.Picker(c, &d.Value, &d.State, iconpicker.Options{Label: iconPickerCopy(c.Locale(), "Label"), SearchLabel: iconPickerCopy(c.Locale(), "Search"), EmptyText: iconPickerCopy(c.Locale(), "Empty"), ClearLabel: iconPickerCopy(c.Locale(), "Clear"), ClearSearchLabel: iconPickerCopy(c.Locale(), "ClearSearch"), CountText: iconPickerCopy(c.Locale(), "Count"), Placeholder: iconPickerCopy(c.Locale(), "Placeholder"), UnavailableText: iconPickerCopy(c.Locale(), "Unavailable"), Clearable: true, Disabled: d.Disabled, IconOnly: d.Compact, Appearance: app}).Width(func() float32 {
 			if d.Compact {
 				return 36
 			}

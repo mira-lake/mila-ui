@@ -6548,5 +6548,7 @@
   "iconPickerCompact": "图标触发器",
   "navIconPicker": "图标选择器",
   "catalog_icon_picker_name": "图标选择器",
-  "catalog_icon_picker_purpose": "通过分类或搜索选择项目图标。"
+  "catalog_icon_picker_purpose": "通过分类或搜索选择项目图标。",
+  "iconPickerClearSearch": "清空搜索",
+  "iconPickerCount": "个图标"
 }

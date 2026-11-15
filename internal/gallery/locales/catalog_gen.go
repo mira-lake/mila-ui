@@ -27939,3 +27939,19 @@ func CatalogIconPickerPurpose() string { return In(i18n.Locale()).CatalogIconPic
 func (msgs Messages) CatalogIconPickerPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_icon_picker_purpose", nil)
 }
+
+// IconPickerClearSearch returns a localized message.
+func IconPickerClearSearch() string { return In(i18n.Locale()).IconPickerClearSearch() }
+
+// IconPickerClearSearch returns a localized message.
+func (msgs Messages) IconPickerClearSearch() string {
+	return Catalog.Format(msgs.locale, "iconPickerClearSearch", nil)
+}
+
+// IconPickerCount returns a localized message.
+func IconPickerCount() string { return In(i18n.Locale()).IconPickerCount() }
+
+// IconPickerCount returns a localized message.
+func (msgs Messages) IconPickerCount() string {
+	return Catalog.Format(msgs.locale, "iconPickerCount", nil)
+}
