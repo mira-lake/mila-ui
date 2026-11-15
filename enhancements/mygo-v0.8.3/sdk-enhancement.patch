@@ -2538,7 +2538,7 @@
  	if s.textScope == 0 {
  		return false
  	}
-@@ -530,3 +538,350 @@
+@@ -530,3 +538,366 @@
  	rt.focused, rt.focusVisible = s.id, false
  	return true
  }
@@ -2888,6 +2888,22 @@
 +		}
 +	}
 +	return false
++}
++
++// FocusTextParagraph returns keyboard focus to native selectable text without
++// making it an independent focusable control or breaking its shared selection.
++// The paragraph must belong to the current build, as WalkTextParagraphs returns.
++func FocusTextParagraph(paragraph Element) error {
++	n := paragraph.node()
++	if n == nil || n.kind != kindText || n.isInline() {
++		return errors.New("ui: not a paragraph")
++	}
++	rt := n.c.rt
++	if rt.focused != n.id {
++		rt.focused = n.id
++		rt.blinkStart = rt.now()
++	}
++	return nil
 +}
 --- a/ui/textselection_test.go
 +++ b/ui/textselection_test.go
@@ -4298,7 +4314,7 @@
 +			continue
 +		}
 +		if el, _, ok := ui.TextParagraph(view, info.id); ok {
-+			el.Focus()
++			_ = ui.FocusTextParagraph(el)
 +			return
 +		}
 +	}

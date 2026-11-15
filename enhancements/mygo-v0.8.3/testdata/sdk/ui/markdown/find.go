@@ -126,7 +126,7 @@ func (f *FindState) FocusReading(view ui.Element) {
 			continue
 		}
 		if el, _, ok := ui.TextParagraph(view, info.id); ok {
-			el.Focus()
+			_ = ui.FocusTextParagraph(el)
 			return
 		}
 	}

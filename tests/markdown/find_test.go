@@ -204,3 +204,40 @@ func TestFindEscapeAndHiddenLifecycle(t *testing.T) {
 		t.Fatal("hidden window retained search decorations")
 	}
 }
+
+func TestFindPreservesContinuousSelection(t *testing.T) {
+	if !markdownui.FindAvailable() {
+		t.Skip("enhanced SDK")
+	}
+	var state markdownui.MarkdownState
+	source := "# 阅读标题\n\n正文压缩内容。\n\n```go\nconst keep = true\n```\n"
+	tt := ui.NewTester(func(c *ui.Context) {
+		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Find: true, Height: 250})
+	}, 500, 420)
+	if err := tt.Click("正文压缩内容。"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyC)
+	before := tt.Clipboard()
+	if !strings.Contains(before, "阅读标题") || !strings.Contains(before, "const keep") {
+		t.Fatal("precondition: continuous selection missing")
+	}
+	if err := tt.Click("文内查找"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("压缩")
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != before {
+		t.Fatal("find cleared the original continuous selection")
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != before {
+		t.Fatal("focus return isolated a paragraph from native selection")
+	}
+}

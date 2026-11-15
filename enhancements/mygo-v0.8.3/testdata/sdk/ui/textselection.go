@@ -885,3 +885,19 @@ func readerInlineTransforms(n *node) bool {
 	}
 	return false
 }
+
+// FocusTextParagraph returns keyboard focus to native selectable text without
+// making it an independent focusable control or breaking its shared selection.
+// The paragraph must belong to the current build, as WalkTextParagraphs returns.
+func FocusTextParagraph(paragraph Element) error {
+	n := paragraph.node()
+	if n == nil || n.kind != kindText || n.isInline() {
+		return errors.New("ui: not a paragraph")
+	}
+	rt := n.c.rt
+	if rt.focused != n.id {
+		rt.focused = n.id
+		rt.blinkStart = rt.now()
+	}
+	return nil
+}

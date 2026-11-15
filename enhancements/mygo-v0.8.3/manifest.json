@@ -121,7 +121,7 @@
       "kind": "sdk-derived",
       "path": "ui/textselection.go",
       "before": "75cbb24d0e1c25eaf44741e1c14b6e2f31554b7124fe115ee6bc1093d6ca1ef1",
-      "after": "4d3b0be95c52a9066425f8974a2bda6c74b21d8482e5bc953b6023d276e165b4"
+      "after": "6ab03d68ef4a714e423466b00b7f4c555e959ce5b36e9ac230ecb7d59e8cd54c"
     },
     {
       "kind": "sdk-derived",
@@ -199,7 +199,7 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/find.go",
       "before": null,
-      "after": "a4a4ef04e7b9cc150a2e871294cbc05fe9e861c1d1d857920a42634b6fe87959"
+      "after": "59ad9920889806e4a86a84a7aa693d6053d33f1cef77ca897ac28b55e5c2cd47"
     },
     {
       "kind": "sdk-derived",
