@@ -92,3 +92,38 @@ func TestTerrainTopViewKeepsCoordinateAndMissingFootprints(t *testing.T) {
 		}
 	}
 }
+
+func TestTerrainFittedFlyGeometryMatchesRayIntersection(t *testing.T) {
+	var heights [168]float32
+	for i := range heights {
+		heights[i] = .045 + float32((i*71+i*i)%101)/12
+	}
+	for _, camera := range []terraincore.Camera{
+		{Yaw: -.48, Pitch: .3, Zoom: .7},
+		{Yaw: 2.4, Pitch: .78, Zoom: 1.85, X: 11.5, Y: 4, Z: 3},
+		{Yaw: -2.7, Pitch: 1.2, Zoom: 3, X: -11.5, Y: 2, Z: -3},
+		{Pitch: math.Pi / 2, Zoom: 1.85, X: 3.5, Y: 4, Z: 1},
+	} {
+		for _, width := range []float32{300, 800} {
+			p := terraincore.NewProjection(camera, width, 280)
+			p.FitHeights(&heights)
+			faces := terraincore.Scene(nil, p, &heights)
+			for _, face := range faces {
+				for _, point := range face.Points {
+					if math.IsNaN(float64(point.X)) || math.IsNaN(float64(point.Y)) || math.IsInf(float64(point.X), 0) || math.IsInf(float64(point.Y), 0) {
+						t.Fatalf("camera=%+v width=%g: non-finite face %+v", camera, width, face)
+					}
+				}
+			}
+			for y := float32(11.37); y < 280; y += 7.1 {
+				for x := float32(9.73); x < width; x += 8.2 {
+					got := terraincore.Pick(faces, x, y)
+					want := terrainRayPick(p, &heights, x, y)
+					if got != want {
+						t.Fatalf("camera=%+v width=%g at %g,%g: painted %d but nearest ray hit %d", camera, width, x, y, got, want)
+					}
+				}
+			}
+		}
+	}
+}
