@@ -510,6 +510,7 @@
   "shortcutCleared": "Shortcut cleared",
   "shortcutConflict": "Already used by {action}",
   "shortcutConflictScope": "Already used by {action} ({scope})",
+  "shortcutKeepCurrent": "Keep current",
   "shortcutLabel": "Keyboard shortcut",
   "shortcutModifierRequired": "Include a modifier key, or press F1–F12",
   "shortcutPlaceholder": "Record shortcut",

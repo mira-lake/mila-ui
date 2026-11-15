@@ -63,18 +63,32 @@ shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOption
 bindings := host.CurrentBindings()
 for _, row := range rows {
     c.Key(row.ID)
-    shortcut.Recorder(c, &row.Chord, host.RecorderState(row.ID), shortcut.RecorderOptions{
-        BindingID:  row.ID,
-        Scope:      row.Scope,
-        Label:      row.Title,
-        Platform:   %s,
-        Compact:    true,
-        Clearable:  true,
-        HasReset:   true,
-        ResetValue: row.Default,
-        Disabled:   %t,
-        Bindings:   bindings,
-        OnChange:   host.ResolveScopedChange,
+    state := host.RecorderState(row.ID)
+    opts := shortcut.RecorderOptions{
+        BindingID:          row.ID,
+        Scope:              row.Scope,
+        Label:              row.Title,
+        Platform:           %s,
+        Compact:            true,
+        AutoHideActions:    true,
+        HideConflictBanner: true,
+        Clearable:          true,
+        HasReset:           true,
+        ResetValue:         row.Default,
+        Disabled:           %t,
+        Bindings:           bindings,
+        OnChange:           host.ResolveScopedChange,
+    }
+    ui.Column(c).FillWidth().Gap(8).Children(func() {
+        ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+            ui.Text(c, row.Title)
+            c.Key("recorder")
+            shortcut.Recorder(c, &row.Chord, state, opts)
+        })
+        if state.HasConflict() {
+            c.Key("conflict")
+            shortcut.ConflictBanner(c, &row.Chord, state, opts)
+        }
     })
 }`, platExpr, d.Disabled)
 		}

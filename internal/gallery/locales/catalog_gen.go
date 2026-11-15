@@ -13724,6 +13724,14 @@ func (msgs Messages) KeybindingsCatalogShortName() string {
 	return Catalog.Format(msgs.locale, "keybindingsCatalogShortName", nil)
 }
 
+// KeybindingsClearBinding returns a localized message.
+func KeybindingsClearBinding() string { return In(i18n.Locale()).KeybindingsClearBinding() }
+
+// KeybindingsClearBinding returns a localized message.
+func (msgs Messages) KeybindingsClearBinding() string {
+	return Catalog.Format(msgs.locale, "keybindingsClearBinding", nil)
+}
+
 // KeybindingsClearSearch returns a localized message.
 func KeybindingsClearSearch() string { return In(i18n.Locale()).KeybindingsClearSearch() }
 
@@ -13738,6 +13746,14 @@ func KeybindingsClearedFeedback() string { return In(i18n.Locale()).KeybindingsC
 // KeybindingsClearedFeedback returns a localized message.
 func (msgs Messages) KeybindingsClearedFeedback() string {
 	return Catalog.Format(msgs.locale, "keybindingsClearedFeedback", nil)
+}
+
+// KeybindingsCopyJSON returns a localized message.
+func KeybindingsCopyJSON() string { return In(i18n.Locale()).KeybindingsCopyJSON() }
+
+// KeybindingsCopyJSON returns a localized message.
+func (msgs Messages) KeybindingsCopyJSON() string {
+	return Catalog.Format(msgs.locale, "keybindingsCopyJSON", nil)
 }
 
 // KeybindingsCmdChatFind returns a localized message.
@@ -14166,6 +14182,14 @@ func (msgs Messages) KeybindingsPageHeading() string {
 	return Catalog.Format(msgs.locale, "keybindingsPageHeading", nil)
 }
 
+// KeybindingsReplacedFeedback returns a localized message.
+func KeybindingsReplacedFeedback() string { return In(i18n.Locale()).KeybindingsReplacedFeedback() }
+
+// KeybindingsReplacedFeedback returns a localized message.
+func (msgs Messages) KeybindingsReplacedFeedback() string {
+	return Catalog.Format(msgs.locale, "keybindingsReplacedFeedback", nil)
+}
+
 // KeybindingsResetAll returns a localized message.
 func KeybindingsResetAll() string { return In(i18n.Locale()).KeybindingsResetAll() }
 
@@ -14232,6 +14256,14 @@ func KeybindingsSettingReplaceConflict() string {
 // KeybindingsSettingReplaceConflict returns a localized message.
 func (msgs Messages) KeybindingsSettingReplaceConflict() string {
 	return Catalog.Format(msgs.locale, "keybindingsSettingReplaceConflict", nil)
+}
+
+// KeybindingsShortcutHint returns a localized message.
+func KeybindingsShortcutHint() string { return In(i18n.Locale()).KeybindingsShortcutHint() }
+
+// KeybindingsShortcutHint returns a localized message.
+func (msgs Messages) KeybindingsShortcutHint() string {
+	return Catalog.Format(msgs.locale, "keybindingsShortcutHint", nil)
 }
 
 // KeybindingsTotalCount returns a localized message.

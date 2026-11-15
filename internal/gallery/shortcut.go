@@ -239,38 +239,51 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 				if i > 0 {
 					ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(0.7))
 				}
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Padding(12, 16).Children(func() {
-					ui.Column(c).MinWidth(140).Grow(1).Gap(4).Children(func() {
-						ui.Text(c, t(row.Title)).FontSize(theme.FontBody).FontWeight(500)
-						ui.Row(c).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-							ui.Text(c, t("WhenLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-							ui.Text(c, row.Scope).Font("monospace").FontSize(theme.FontCaption).TextColor(c.Theme().Text).Padding(1, 6).Radius(4).Background(theme.Colors(c.Theme().Dark).Inset)
-						})
-					})
-					c.Key("recorder")
-					shortcut.Recorder(c, &row.Chord, &row.State, shortcut.RecorderOptions{
-						BindingID:    row.ID,
-						Scope:        row.Scope,
-						Label:        t(row.Title),
-						Platform:     plat,
-						Compact:      true,
-						Clearable:    true,
-						HasReset:     true,
-						ResetValue:   row.Default,
-						Disabled:     d.Disabled,
-						ReduceMotion: preview,
-						Bindings:     bindings,
-						OnChange: func(ch shortcut.ChangeDetail) {
-							if ch.Reason == shortcut.ChangeUseAnyway && ch.Conflict != nil && d.ReplaceOnConflict {
-								for j := range d.Rows {
-									if d.Rows[j].ID == ch.Conflict.ID {
-										d.Rows[j].Chord = shortcut.Chord{}
-									}
+				recOpts := shortcut.RecorderOptions{
+					BindingID:          row.ID,
+					Scope:              row.Scope,
+					Label:              t(row.Title),
+					Platform:           plat,
+					Compact:            true,
+					AutoHideActions:    !d.Narrow,
+					HideConflictBanner: true,
+					Clearable:          true,
+					HasReset:           true,
+					ResetValue:         row.Default,
+					Disabled:           d.Disabled,
+					ReduceMotion:       preview,
+					Bindings:           bindings,
+					OnChange: func(ch shortcut.ChangeDetail) {
+						if ch.Reason == shortcut.ChangeUseAnyway && ch.Conflict != nil && d.ReplaceOnConflict {
+							for j := range d.Rows {
+								if d.Rows[j].ID == ch.Conflict.ID {
+									d.Rows[j].Chord = shortcut.Chord{}
 								}
 							}
-							d.LastChange = formatShortcutChange(loc, ch, plat)
-						},
+						}
+						d.LastChange = formatShortcutChange(loc, ch, plat)
+					},
+				}
+				rowBox := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16)
+				if !preview && !d.Disabled && !row.State.HasConflict() && rowBox.Hovered() {
+					rowBox.Background(c.Theme().Text.Alpha(0.035))
+				}
+				rowBox.Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Children(func() {
+						ui.Column(c).MinWidth(140).Grow(1).Gap(4).Children(func() {
+							ui.Text(c, t(row.Title)).FontSize(theme.FontBody).FontWeight(500)
+							ui.Row(c).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+								ui.Text(c, t("WhenLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+								ui.Text(c, row.Scope).Font("monospace").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Padding(1, 6).Radius(5).Background(theme.Colors(c.Theme().Dark).Inset).Border(1, c.Theme().Border.Alpha(0.5))
+							})
+						})
+						c.Key("recorder")
+						shortcut.Recorder(c, &row.Chord, &row.State, recOpts)
 					})
+					if row.State.HasConflict() {
+						c.Key("conflict")
+						shortcut.ConflictBanner(c, &row.Chord, &row.State, recOpts)
+					}
 				})
 			}
 		})

@@ -25,23 +25,23 @@ func (s CapSize) height() float32 {
 
 func (s CapSize) minWidth() float32 {
 	if s == CapSmall {
-		return 20
+		return 24
 	}
-	return 24
+	return 28
 }
 
 func (s CapSize) padX() float32 {
 	if s == CapSmall {
-		return 5
+		return 6
 	}
-	return 6
+	return 7
 }
 
 func (s CapSize) radius() float32 {
 	if s == CapSmall {
-		return 4
+		return 5
 	}
-	return 5
+	return 6
 }
 
 func (s CapSize) fontSize() float32 {
@@ -69,32 +69,38 @@ func Kbd(c *ui.Context, text string, o KbdOptions) ui.Element {
 
 func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Element {
 	t := c.Theme()
-	dark := t.Dark
-	bg := t.Background
-	if dark {
-		bg = t.SurfaceHover
+	bg := ui.Hex("#fffdf9")
+	border := ui.Hex("#c8c3b6")
+	if t.Dark {
+		bg = t.SurfacePressed
+		border = ui.Hex("#4d4c45")
 	}
-	border := t.Border
 	fg := t.Text
+	bottomBorder := float32(2)
+	topPad := float32(0)
 	if o.Pressed {
 		accent := theme.EmphasisColor(c, ui.Color{})
-		bg = accent.Alpha(0.18)
+		bg = accent.Alpha(0.20)
 		border = accent
+		bottomBorder = 1
+		topPad = 1
 	}
 	if o.Muted {
 		fg = t.TextMuted
 	}
 
+	padX := o.Size.padX()
 	capBox := ui.Row(c).
 		Height(o.Size.height()).
 		MinWidth(o.Size.minWidth()).
-		Padding(0, o.Size.padX()).
+		Padding(topPad, padX, 0, padX).
 		Radius(o.Size.radius()).
 		AlignItems(ui.Center).
 		Justify(ui.Center).
 		Shrink(0).
 		Background(bg).
-		Border(1, border)
+		Border(1, border).
+		BorderWidth(1, 1, bottomBorder, 1)
 
 	if o.Muted {
 		capBox.Opacity(0.65)
@@ -108,7 +114,7 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 	capBox.Children(func() {
 		lbl := ui.Text(c, text).
 			FontSize(o.Size.fontSize()).
-			FontWeight(500).
+			FontWeight(600).
 			FontFeatures("tnum").
 			TextColor(fg).
 			SingleLine()
@@ -190,7 +196,7 @@ func Keys(c *ui.Context, chord Chord, o KeysOptions) ui.Element {
 	})
 
 	spoken := n.Spoken(o.Platform)
-	group := ui.Row(c).Gap(theme.SpaceMicro).AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(spoken)
+	group := ui.Row(c).Gap(5).AlignItems(ui.Center).Shrink(0).Role(ui.RoleGroup).Label(spoken)
 	group.Children(func() {
 		for i, tok := range tokens {
 			c.Key(i)

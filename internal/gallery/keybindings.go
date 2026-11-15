@@ -166,9 +166,13 @@ func (d *keybindingsDemo) submitAddDialog(locale string) bool {
 	if scope == "" {
 		scope = "Always"
 	}
+	var replacedTitle string
 	if d.ReplaceOnConflict && !d.AddChord.IsZero() {
 		for i := range d.Items {
 			if !d.Items[i].Chord.IsZero() && d.Items[i].Chord.Equal(d.AddChord) && keybindingsScopesOverlap(scope, d.Items[i].Scope) {
+				if replacedTitle == "" {
+					replacedTitle = d.Items[i].title(locale)
+				}
 				d.Items[i].Chord = shortcut.Chord{}
 			}
 		}
@@ -186,7 +190,11 @@ func (d *keybindingsDemo) submitAddDialog(locale string) bool {
 	d.AddOpen = false
 	d.AddError = ""
 	d.Query = ""
-	d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "AddedFeedback"), title)
+	if replacedTitle != "" {
+		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ReplacedFeedback"), title, d.AddChord.Format(d.platform()), replacedTitle)
+	} else {
+		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "AddedFeedback"), title)
+	}
 	return true
 }
 
@@ -214,7 +222,7 @@ func renderKeybindingsPreview(c *ui.Context, d *keybindingsDemo) {
 				row.Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Text(c, it.title(locale)).FontSize(theme.FontCaption).FontWeight(500).SingleLine()
-						ui.Text(c, txt("WhenLabel")+" "+it.Scope).FontSize(11).TextColor(t.TextMuted).SingleLine()
+						ui.Text(c, txt("WhenLabel")+" "+it.Scope).Font("monospace").FontSize(11).TextColor(t.TextMuted).SingleLine()
 					})
 					shortcut.Keys(c, it.Chord, shortcut.KeysOptions{Platform: plat, Size: shortcut.CapSmall})
 				})
@@ -264,7 +272,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 		c.Key("kb-header")
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, txt("PageHeading")).FontSize(theme.FontSection).FontWeight(600)
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
 				var summary string
 				if strings.TrimSpace(d.Query) != "" {
 					summary = fmt.Sprintf(txt("FilteredCount"), matchedTotal, len(d.Items))
@@ -274,13 +282,18 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 				if modifiedCount > 0 {
 					summary += " · " + fmt.Sprintf(txt("ModifiedCount"), modifiedCount)
 				}
-				ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine()
 				if modifiedCount > 0 {
 					c.Key("reset-modified")
-					button.Button(c, txt("ResetModified"), button.ButtonOptions{
+					resetLabel := txt("ResetModified")
+					resetBtn := button.Button(c, resetLabel, button.ButtonOptions{
 						Icon:  icons.RotateCcw(),
-						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() {
+						Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: isNarrow},
+					})
+					if isNarrow {
+						resetBtn.Size(28, 28).Tooltip(resetLabel)
+					}
+					resetBtn.OnClick(func() {
 						d.resetAll()
 					})
 				}
@@ -294,33 +307,46 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 			Children(func() {
 				renderSearchInput := func() {
 					c.Key("search-box")
-					searchRow := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(4)
+					searchFrame := ui.Row(c).MinWidth(0).Height(button.Medium.Height()).AlignItems(ui.Center).Gap(0).
+						Background(theme.Colors(t.Dark).Inset).Radius(t.Radius).Border(1, t.Border)
 					if isNarrow {
-						searchRow.FillWidth()
+						searchFrame.FillWidth()
 					} else {
-						searchRow.Grow(1)
+						searchFrame.Grow(1)
 					}
-					searchRow.Children(func() {
-						c.Key("search-input")
-						ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-							c.Key("field")
-							input.Input(c, &d.Query, input.InputOptions{
-								Label:       txt("SearchLabel"),
-								Placeholder: txt("SearchPlaceholder"),
-								Icon:        icons.Search(),
-							})
+					var searchEditor ui.Element
+					searchFrame.Children(func() {
+						ui.Row(c).Shrink(0).AlignItems(ui.Center).PaddingStart(12).PaddingEnd(8).Children(func() {
+							ui.Icon(c, icons.Search()).Size(theme.IconDefault, theme.IconDefault).TextColor(t.TextMuted).AccessHidden(true)
 						})
+						c.Key("field")
+						searchEditor = ui.TextInputBase(c, &d.Query).Grow(1).MinWidth(0).Height(button.Medium.Height()-2).
+							Padding(0, 8, 0, 0).FontSize(theme.FontBody).Label(txt("SearchLabel")).
+							Placeholder(txt("SearchPlaceholder")).FocusRing(false)
+						if d.Query != "" && searchEditor.Focused() && searchEditor.Shortcut(0, ui.KeyEscape) {
+							d.Query = ""
+						}
 						if d.Query != "" {
 							c.Key("clear-query")
 							clearLabel := txt("ClearSearch")
-							button.Button(c, clearLabel, button.ButtonOptions{
+							clearBtn := button.Button(c, clearLabel, button.ButtonOptions{
 								Icon:  icons.X(),
 								Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-							}).Tooltip(clearLabel).OnClick(func() {
+							}).Size(26, 26).Margin(0, 4, 0, 0).Shrink(0).Tooltip(clearLabel)
+							if !clearBtn.Hovered() && !clearBtn.Focused() {
+								clearBtn.TextColor(t.TextMuted)
+							}
+							clearBtn.OnClick(func() {
 								d.Query = ""
+								searchEditor.Focus()
 							})
 						}
 					})
+					if searchFrame.FocusWithin() {
+						searchFrame.BorderColor(t.Focus)
+					} else if searchFrame.Hovered() {
+						searchFrame.BorderColor(t.Text.Alpha(0.26))
+					}
 				}
 
 				renderToolbarActions := func() {
@@ -384,109 +410,168 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					})
 				})
 		} else {
+			padX := float32(18)
+			if isNarrow {
+				padX = 14
+			}
 			c.Key("kb-scroll")
-			ui.Scroll(c).TrackScroll(&d.Scroll).FillWidth().MaxHeight(520).Padding(0, 4, 4, 0).Gap(20).Children(func() {
+			ui.Scroll(c).TrackScroll(&d.Scroll).FillWidth().MaxHeight(520).Padding(0, 0, 4, 0).Gap(20).Children(func() {
 				for _, groupID := range keybindingGroupOrder {
 					indices := grouped[groupID]
 					if len(indices) == 0 {
 						continue
 					}
 					c.Key("group-" + groupID)
-					ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
-						ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Padding(0, 2).Children(func() {
-							ui.Text(c, keybindingGroupTitle(locale, groupID)).FontSize(theme.FontBody).FontWeight(600)
+					ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+						ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Padding(0, padX).Children(func() {
+							ui.Text(c, keybindingGroupTitle(locale, groupID)).FontSize(theme.FontReading).FontWeight(600)
 							ui.Text(c, fmt.Sprint(len(indices))).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 						})
 
 						ui.Column(c).FillWidth().MinWidth(0).
-							Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).
+							Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).Clip().
 							Children(func() {
 								for pos, itemIdx := range indices {
 									item := &d.Items[itemIdx]
 									itemTitle := item.title(locale)
 									c.Key(item.ID)
 
-									padX := float32(18)
-									if isNarrow {
-										padX = 14
-									}
-									row := ui.Column(c).FillWidth().MinWidth(0).Padding(12, padX)
+									row := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, padX)
 									if pos > 0 {
 										row.BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
 									}
-									row.Children(func() {
-										renderMeta := func() {
-											ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-												ui.Row(c).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-													ui.Text(c, itemTitle).FontSize(theme.FontBody).FontWeight(500).MinWidth(0)
-													if item.Custom {
-														ui.Box(c).Padding(1, 6).Radius(4).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).Children(func() {
-															ui.Text(c, txt("CustomBadge")).FontSize(11).TextColor(t.TextMuted).SingleLine()
-														})
+									if !isNarrow && !item.State.HasConflict() && row.Hovered() {
+										row.Background(t.Text.Alpha(0.035))
+									}
+
+									recOpts := shortcut.RecorderOptions{
+										BindingID:          item.ID,
+										Scope:              item.Scope,
+										Label:              itemTitle,
+										Platform:           plat,
+										Compact:            true,
+										AutoHideActions:    true,
+										HideConflictBanner: true,
+										HideActionButtons:  isNarrow,
+										Clearable:          true,
+										HasReset:           !item.Custom,
+										ResetValue:         item.Default,
+										Bindings:           activeBindings,
+										ScopesOverlap:      keybindingsScopesOverlap,
+										OnChange: func(detail shortcut.ChangeDetail) {
+											var replacedOther string
+											if detail.Reason == shortcut.ChangeUseAnyway && detail.Conflict != nil && d.ReplaceOnConflict {
+												for j := range d.Items {
+													if d.Items[j].ID == detail.Conflict.ID {
+														replacedOther = d.Items[j].title(locale)
+														d.Items[j].Chord = shortcut.Chord{}
 													}
-												})
-												ui.Row(c).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-													ui.Text(c, txt("WhenLabel")).FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0)
-													c.Key("when")
-													ui.Row(c).MinWidth(0).MaxWidthPercent(100).Padding(0, 6).Radius(6).
-														Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).
-														Children(func() {
-															c.Key("select")
-															picker.Select(c, &item.Scope, whenChoices, picker.SelectOptions{
-																Variant: picker.SelectMinimal,
-																Label:   itemTitle + " " + txt("WhenLabel"),
-																OnChange: func() {
-																	d.LastChange = fmt.Sprintf(txt("ScopeUpdatedFeedback"), itemTitle, item.Scope)
-																},
-															})
-														})
-												})
+												}
+											}
+											switch {
+											case detail.Current.IsZero():
+												d.LastChange = fmt.Sprintf(txt("ClearedFeedback"), itemTitle)
+											case replacedOther != "":
+												d.LastChange = fmt.Sprintf(txt("ReplacedFeedback"), itemTitle, detail.Current.Format(plat), replacedOther)
+											default:
+												d.LastChange = fmt.Sprintf(txt("UpdatedFeedback"), itemTitle, detail.Current.Format(plat))
+											}
+										},
+									}
+
+									row.Children(func() {
+										renderTitleBadge := func() {
+											ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+												ui.Text(c, itemTitle).FontSize(theme.FontBody).FontWeight(500).MinWidth(0)
+												if item.Custom {
+													ui.Box(c).Padding(1, 6).Radius(4).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).Children(func() {
+														ui.Text(c, txt("CustomBadge")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+													})
+												}
+											})
+										}
+
+										renderWhenRow := func() {
+											ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
+												ui.Text(c, txt("WhenLabel")).FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0)
+												c.Key("when")
+												sel := picker.Select(c, &item.Scope, whenChoices, picker.SelectOptions{
+													Variant: picker.SelectMinimal,
+													Label:   itemTitle + " " + txt("WhenLabel"),
+													OnChange: func() {
+														d.LastChange = fmt.Sprintf(txt("ScopeUpdatedFeedback"), itemTitle, item.Scope)
+													},
+												}).Font("monospace").FontSize(theme.FontCaption).Padding(0, 6).Radius(5)
+												if !sel.Hovered() && !sel.FocusWithin() {
+													sel.Background(theme.Colors(t.Dark).Inset).Border(1, t.Border.Alpha(0.5)).TextColor(t.TextMuted)
+												} else {
+													sel.Border(1, t.Border)
+												}
 											})
 										}
 
 										renderControl := func() {
 											c.Key("recorder")
-											shortcut.Recorder(c, &item.Chord, &item.State, shortcut.RecorderOptions{
-												BindingID:       item.ID,
-												Scope:           item.Scope,
-												Label:           itemTitle,
-												Platform:        plat,
-												Compact:         true,
-												AutoHideActions: !isNarrow,
-												Clearable:       true,
-												HasReset:        !item.Custom,
-												ResetValue:      item.Default,
-												Bindings:        activeBindings,
-												ScopesOverlap:   keybindingsScopesOverlap,
-												OnChange: func(detail shortcut.ChangeDetail) {
-													if detail.Reason == shortcut.ChangeUseAnyway && detail.Conflict != nil && d.ReplaceOnConflict {
-														for j := range d.Items {
-															if d.Items[j].ID == detail.Conflict.ID {
-																d.Items[j].Chord = shortcut.Chord{}
-															}
-														}
-													}
-													if detail.Current.IsZero() {
-														d.LastChange = fmt.Sprintf(txt("ClearedFeedback"), itemTitle)
-													} else {
-														d.LastChange = fmt.Sprintf(txt("UpdatedFeedback"), itemTitle, detail.Current.String())
-													}
-												},
-											})
+											shortcut.Recorder(c, &item.Chord, &item.State, recOpts)
 										}
 
 										if isNarrow {
-											ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
-												renderMeta()
-												ui.Row(c).FillWidth().MinWidth(0).Justify(ui.Start).Children(func() {
-													renderControl()
-												})
+											ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
+												renderTitleBadge()
+												renderControl()
+											})
+											ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
+												renderWhenRow()
+												if !item.State.Recording() && ((!item.Custom && !item.Chord.Equal(item.Default)) || !item.Chord.IsZero()) {
+													ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(2).Children(func() {
+														if !item.Custom && !item.Chord.Equal(item.Default) {
+															c.Key("narrow-reset")
+															resetLbl := txt("ResetModified")
+															btn := button.Button(c, resetLbl, button.ButtonOptions{
+																Icon:  icons.RotateCcw(),
+																Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+															}).Size(28, 28).Tooltip(resetLbl)
+															if !btn.Hovered() && !btn.Focused() {
+																btn.TextColor(t.TextMuted)
+															}
+															btn.OnClick(func() {
+																item.State.Cancel()
+																item.Chord = item.Default
+																d.LastChange = fmt.Sprintf(txt("UpdatedFeedback"), itemTitle, item.Default.Format(plat))
+															})
+														}
+														if !item.Chord.IsZero() {
+															c.Key("narrow-clear")
+															clearLbl := txt("ClearBinding")
+															btn := button.Button(c, clearLbl, button.ButtonOptions{
+																Icon:  icons.X(),
+																Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+															}).Size(28, 28).Tooltip(clearLbl)
+															if !btn.Hovered() && !btn.Focused() {
+																btn.TextColor(t.TextMuted)
+															}
+															btn.OnClick(func() {
+																item.State.Cancel()
+																item.Chord = shortcut.Chord{}
+																d.LastChange = fmt.Sprintf(txt("ClearedFeedback"), itemTitle)
+															})
+														}
+													})
+												}
 											})
 										} else {
 											ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(16).Children(func() {
-												renderMeta()
+												ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+													renderTitleBadge()
+													renderWhenRow()
+												})
 												renderControl()
 											})
+										}
+
+										if item.State.HasConflict() {
+											c.Key("conflict")
+											shortcut.ConflictBanner(c, &item.Chord, &item.State, recOpts)
 										}
 									})
 								}
@@ -520,6 +605,9 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 							d.AddError = ""
 						}
 					})
+					ed.OnSubmit(func() {
+						d.submitAddDialog(locale)
+					})
 				})
 
 				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
@@ -550,6 +638,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 						Bindings:      activeBindings,
 						ScopesOverlap: keybindingsScopesOverlap,
 					})
+					ui.Text(c, txt("ShortcutHint")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 				})
 
 				if d.AddError != "" {
@@ -574,13 +663,13 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 
 		// "{}" Keybindings JSON overrides modal dialog
 		c.Key("json-dialog")
+		jsonText := formatKeybindingsJSON(d.Items)
 		surface.Dialog(c, &d.JSONOpen, surface.DialogOptions{
 			Title:       txt("JSONDialogTitle"),
 			Description: txt("JSONDialogDesc"),
 			Icon:        icons.Braces(),
 			Width:       520,
 		}, func() {
-			jsonText := formatKeybindingsJSON(d.Items)
 			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 				if modifiedCount == 0 {
 					ui.Text(c, txt("JSONEmptyHint")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
@@ -588,7 +677,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 				ui.Column(c).FillWidth().MinWidth(0).Padding(12, 14).
 					Radius(t.Radius).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).
 					Children(func() {
-						ui.Text(c, jsonText).FontSize(theme.FontCaption).LineHeight(1.55)
+						ui.Text(c, jsonText).Font("monospace").FontSize(theme.FontCaption).LineHeight(1.55)
 					})
 			})
 		}, func() {
@@ -601,6 +690,10 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					d.resetAll()
 				})
 			}
+			c.Key("copy-json")
+			button.CopyButton(c, txt("CopyJSON"), jsonText, button.CopyButtonOptions{
+				Style: button.ButtonStyle{Variant: button.Neutral},
+			})
 			c.Key("close-json")
 			button.Button(c, txt("DialogClose"), button.ButtonOptions{
 				Style: button.ButtonStyle{Variant: button.Neutral},

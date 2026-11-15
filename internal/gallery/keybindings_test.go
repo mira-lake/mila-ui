@@ -214,6 +214,21 @@ func TestKeybindingsAddDialogEscapeIsolationAndNarrowLayout(t *testing.T) {
 		t.Fatal("Escape during active recording must NOT dismiss surface.Dialog")
 	}
 
+	// Record conflicting Ctrl+K inside Add dialog and press Escape: dismisses conflict without closing dialog!
+	recBtn, _ = tt.AccessByRole(ui.RoleButton, "Shortcut: Record shortcut")
+	tt.ClickAt(recBtn.Bounds.X+16, recBtn.Bounds.Y+12)
+	tt.Key(ui.Ctrl, ui.KeyK)
+	if !d.AddRecorder.HasConflict() {
+		t.Fatal("expected Ctrl+K inside Add dialog to conflict with Command Palette: Toggle")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if d.AddRecorder.HasConflict() {
+		t.Fatal("Escape should dismiss active conflict inside Add dialog")
+	}
+	if !d.AddOpen {
+		t.Fatal("Escape dismissing conflict inside Add dialog must NOT dismiss surface.Dialog")
+	}
+
 	// Record Ctrl+Alt+R and save custom binding.
 	recBtn, _ = tt.AccessByRole(ui.RoleButton, "Shortcut: Record shortcut")
 	tt.ClickAt(recBtn.Bounds.X+16, recBtn.Bounds.Y+12)
@@ -227,14 +242,18 @@ func TestKeybindingsAddDialogEscapeIsolationAndNarrowLayout(t *testing.T) {
 		t.Fatalf("expected custom binding added (29 total) and dialog closed, open=%v len=%d", d.AddOpen, len(d.Items))
 	}
 
-	// Verify narrow 390x844 mobile viewport renders cleanly without panics.
+	// Verify narrow 390x844 mobile viewport renders compact two-row rows with accessible touch clear actions.
 	narrowState := New()
 	defer narrowState.Close()
 	narrowState.ComponentsOnly = true
 	narrowState.RestoreBrowserLocation("#components/Keybindings-01")
 	narrowTester := ui.NewTester(narrowState.View, 390, 844)
+	narrowTester.SetLocale("en")
 	narrowTester.Frame()
 	if !narrowTester.HasText("Keybindings-01") {
 		t.Fatal("narrow 390x844 Keybindings-01 view failed to render")
+	}
+	if _, hasClear := narrowTester.AccessByRole(ui.RoleButton, "Clear shortcut"); !hasClear {
+		t.Fatal("expected narrow 390x844 rows to keep Clear shortcut touch button accessible without hover")
 	}
 }

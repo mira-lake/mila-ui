@@ -408,12 +408,12 @@ func TestRecorderScopeAwareConflictsDoNotSilentlyUnbindOthers(t *testing.T) {
 		t.Fatal("expected inline conflict message naming Global Search")
 	}
 
-	// Cancel preserves original value.
-	if err := tt.Click("Cancel"); err != nil {
-		t.Fatalf("click Cancel failed: %v", err)
+	// Keep current preserves original value.
+	if err := tt.Click("Keep current"); err != nil {
+		t.Fatalf("click Keep current failed: %v", err)
 	}
 	if editorState.HasConflict() || !editorFind.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyF)) {
-		t.Fatal("Cancel did not discard conflict candidate cleanly")
+		t.Fatal("Keep current did not discard conflict candidate cleanly")
 	}
 
 	// Record conflicting chord again and click "Use anyway": adopts candidate and reports Conflict without mutating globalSearch!
@@ -431,6 +431,117 @@ func TestRecorderScopeAwareConflictsDoNotSilentlyUnbindOthers(t *testing.T) {
 	}
 	if lastChange.Reason != shortcut.ChangeUseAnyway || lastChange.Conflict == nil || !strings.EqualFold(lastChange.Conflict.ID, "global.search") {
 		t.Fatalf("expected ChangeUseAnyway with conflict metadata, got %+v", lastChange)
+	}
+}
+
+func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
+	diffChord := shortcut.NewChord(ui.Ctrl, ui.KeyD)
+	closeChord := shortcut.NewChord(ui.Ctrl, ui.KeyW)
+	var diffState shortcut.RecorderState
+	var overlayDismissed bool
+	var titleRect ui.Rect
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		c.OnWindowShortcut(0, ui.KeyEscape, func() { overlayDismissed = true })
+		bindings := []shortcut.Binding{
+			{ID: "nav.diff", Label: "Diff Panel: Toggle", Scope: "rightPanelOpen && !terminalFocus", Chord: diffChord},
+			{ID: "thread.close", Label: "Close Thread / Archive Session", Scope: "Always", Chord: closeChord},
+		}
+		recOpts := shortcut.RecorderOptions{
+			BindingID:          "nav.diff",
+			Label:              "Diff Panel: Toggle",
+			Scope:              "rightPanelOpen && !terminalFocus",
+			Platform:           shortcut.PlatformStandard,
+			Compact:            true,
+			AutoHideActions:    true,
+			HideConflictBanner: true,
+			Clearable:          true,
+			Bindings:           bindings,
+		}
+		ui.Column(c).Width(520).Padding(16).Gap(8).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(16).Children(func() {
+				titleEl := ui.Text(c, "Diff Panel: Toggle")
+				titleRect = titleEl.Bounds()
+				c.Key("rec")
+				shortcut.Recorder(c, &diffChord, &diffState, recOpts)
+			})
+			shortcut.ConflictBanner(c, &diffChord, &diffState, recOpts)
+		})
+	}, 560, 260)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	initialTitleW := titleRect.W
+	trig, ok := tt.AccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
+	if !ok {
+		t.Fatal("missing Diff Panel recorder trigger")
+	}
+	initialRight := trig.Bounds.X + trig.Bounds.W
+
+	// Record conflicting Ctrl+W: long English conflict notice renders in ConflictBanner footer without crushing title or shifting trigger!
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	tt.Key(ui.Ctrl, ui.KeyW)
+	if !diffState.HasConflict() {
+		t.Fatal("expected conflict against Close Thread / Archive Session")
+	}
+	if !tt.HasText("Already used by Close Thread / Archive Session") {
+		t.Fatal("expected ConflictBanner footer text")
+	}
+	trigAfter, _ := tt.AccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
+	if titleRect.W < initialTitleW-1 {
+		t.Fatalf("row footer conflict banner crushed command title width from %v to %v", initialTitleW, titleRect.W)
+	}
+	if trigAfter.Bounds.X+trigAfter.Bounds.W != initialRight {
+		t.Fatalf("row footer conflict banner shifted trigger right edge from %v to %v", initialRight, trigAfter.Bounds.X+trigAfter.Bounds.W)
+	}
+
+	// Pressing Escape while trigger still holds focus dismisses the conflict candidate without firing outer window shortcut!
+	tt.Key(0, ui.KeyEscape)
+	if diffState.HasConflict() {
+		t.Fatal("expected Escape on focused trigger to dismiss conflict candidate")
+	}
+	if overlayDismissed {
+		t.Fatal("Escape dismissing conflict must not leak to outer window shortcut")
+	}
+
+	// Narrow 280px container: ConflictBanner must wrap action buttons underneath so conflict text uses full width (>= 220px).
+	narrowChord := shortcut.NewChord(ui.Ctrl, ui.KeyD)
+	var narrowState shortcut.RecorderState
+	narrowTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		opts := shortcut.RecorderOptions{
+			BindingID:          "nav.diff",
+			Label:              "Diff Panel: Toggle",
+			Scope:              "rightPanelOpen && !terminalFocus",
+			Platform:           shortcut.PlatformStandard,
+			Compact:            true,
+			HideConflictBanner: true,
+			HideActionButtons:  true,
+			Clearable:          true,
+			Bindings: []shortcut.Binding{
+				{ID: "nav.diff", Label: "Diff Panel: Toggle", Scope: "rightPanelOpen && !terminalFocus", Chord: narrowChord},
+				{ID: "thread.close", Label: "Close Thread / Archive Session", Scope: "Always", Chord: closeChord},
+			},
+		}
+		ui.Column(c).Width(280).Padding(8).Gap(8).Children(func() {
+			c.Key("rec")
+			shortcut.Recorder(c, &narrowChord, &narrowState, opts)
+			shortcut.ConflictBanner(c, &narrowChord, &narrowState, opts)
+		})
+	}, 300, 260)
+	narrowTester.SetLocale("en")
+	narrowTester.Frame()
+
+	ntrig, _ := narrowTester.AccessByRole(ui.RoleButton, "Diff Panel: Toggle: Control + D")
+	narrowTester.ClickAt(ntrig.Bounds.X+8, ntrig.Bounds.Y+8)
+	narrowTester.Key(ui.Ctrl, ui.KeyW)
+	useBtn, ok := narrowTester.AccessByRole(ui.RoleButton, "Use anyway")
+	if !ok {
+		t.Fatal("missing Use anyway button in narrow ConflictBanner")
+	}
+	if useBtn.Bounds.X > 80 {
+		t.Fatalf("expected narrow 280px ConflictBanner to wrap Use anyway to next row (X <= 80), got X=%v", useBtn.Bounds.X)
 	}
 }
 

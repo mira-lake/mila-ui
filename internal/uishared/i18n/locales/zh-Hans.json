@@ -679,6 +679,7 @@
   "shortcutCleared": "已清除快捷键",
   "shortcutConflict": "已用于「{action}」",
   "shortcutConflictScope": "已用于「{action}」（{scope}）",
+  "shortcutKeepCurrent": "保留当前",
   "shortcutLabel": "快捷键",
   "shortcutModifierRequired": "请配合修饰键，或按 F1–F12 功能键",
   "shortcutPlaceholder": "录入快捷键",
