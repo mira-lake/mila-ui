@@ -5938,6 +5938,26 @@ func (msgs Messages) CatalogNotificationBasicPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_notification_basic_purpose", nil)
 }
 
+// CatalogNotificationCollapsibleName returns a localized message.
+func CatalogNotificationCollapsibleName() string {
+	return In(i18n.Locale()).CatalogNotificationCollapsibleName()
+}
+
+// CatalogNotificationCollapsibleName returns a localized message.
+func (msgs Messages) CatalogNotificationCollapsibleName() string {
+	return Catalog.Format(msgs.locale, "catalog_notification_collapsible_name", nil)
+}
+
+// CatalogNotificationCollapsiblePurpose returns a localized message.
+func CatalogNotificationCollapsiblePurpose() string {
+	return In(i18n.Locale()).CatalogNotificationCollapsiblePurpose()
+}
+
+// CatalogNotificationCollapsiblePurpose returns a localized message.
+func (msgs Messages) CatalogNotificationCollapsiblePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_notification_collapsible_purpose", nil)
+}
+
 // CatalogNotificationProgressName returns a localized message.
 func CatalogNotificationProgressName() string {
 	return In(i18n.Locale()).CatalogNotificationProgressName()
@@ -16926,6 +16946,206 @@ func NoticeFinishTitle() string { return In(i18n.Locale()).NoticeFinishTitle() }
 // NoticeFinishTitle returns a localized message.
 func (msgs Messages) NoticeFinishTitle() string {
 	return Catalog.Format(msgs.locale, "noticeFinishTitle", nil)
+}
+
+// NoticeFoldedAnchorBottom returns a localized message.
+func NoticeFoldedAnchorBottom() string { return In(i18n.Locale()).NoticeFoldedAnchorBottom() }
+
+// NoticeFoldedAnchorBottom returns a localized message.
+func (msgs Messages) NoticeFoldedAnchorBottom() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedAnchorBottom", nil)
+}
+
+// NoticeFoldedAnchorTop returns a localized message.
+func NoticeFoldedAnchorTop() string { return In(i18n.Locale()).NoticeFoldedAnchorTop() }
+
+// NoticeFoldedAnchorTop returns a localized message.
+func (msgs Messages) NoticeFoldedAnchorTop() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedAnchorTop", nil)
+}
+
+// NoticeFoldedArchiveFeedback returns a localized message.
+func NoticeFoldedArchiveFeedback() string { return In(i18n.Locale()).NoticeFoldedArchiveFeedback() }
+
+// NoticeFoldedArchiveFeedback returns a localized message.
+func (msgs Messages) NoticeFoldedArchiveFeedback() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedArchiveFeedback", nil)
+}
+
+// NoticeFoldedArrival returns a localized message.
+func NoticeFoldedArrival() string { return In(i18n.Locale()).NoticeFoldedArrival() }
+
+// NoticeFoldedArrival returns a localized message.
+func (msgs Messages) NoticeFoldedArrival() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedArrival", nil)
+}
+
+// NoticeFoldedBillingBody returns a localized message.
+func NoticeFoldedBillingBody() string { return In(i18n.Locale()).NoticeFoldedBillingBody() }
+
+// NoticeFoldedBillingBody returns a localized message.
+func (msgs Messages) NoticeFoldedBillingBody() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedBillingBody", nil)
+}
+
+// NoticeFoldedBillingTitle returns a localized message.
+func NoticeFoldedBillingTitle() string { return In(i18n.Locale()).NoticeFoldedBillingTitle() }
+
+// NoticeFoldedBillingTitle returns a localized message.
+func (msgs Messages) NoticeFoldedBillingTitle() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedBillingTitle", nil)
+}
+
+// NoticeFoldedContract returns a localized message.
+func NoticeFoldedContract() string { return In(i18n.Locale()).NoticeFoldedContract() }
+
+// NoticeFoldedContract returns a localized message.
+func (msgs Messages) NoticeFoldedContract() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedContract", nil)
+}
+
+// NoticeFoldedDescription returns a localized message.
+func NoticeFoldedDescription() string { return In(i18n.Locale()).NoticeFoldedDescription() }
+
+// NoticeFoldedDescription returns a localized message.
+func (msgs Messages) NoticeFoldedDescription() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedDescription", nil)
+}
+
+// NoticeFoldedHeading returns a localized message.
+func NoticeFoldedHeading() string { return In(i18n.Locale()).NoticeFoldedHeading() }
+
+// NoticeFoldedHeading returns a localized message.
+func (msgs Messages) NoticeFoldedHeading() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedHeading", nil)
+}
+
+// NoticeFoldedMemberBody returns a localized message.
+func NoticeFoldedMemberBody() string { return In(i18n.Locale()).NoticeFoldedMemberBody() }
+
+// NoticeFoldedMemberBody returns a localized message.
+func (msgs Messages) NoticeFoldedMemberBody() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedMemberBody", nil)
+}
+
+// NoticeFoldedMemberTitle returns a localized message.
+func NoticeFoldedMemberTitle() string { return In(i18n.Locale()).NoticeFoldedMemberTitle() }
+
+// NoticeFoldedMemberTitle returns a localized message.
+func (msgs Messages) NoticeFoldedMemberTitle() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedMemberTitle", nil)
+}
+
+// NoticeFoldedOpenArchive returns a localized message.
+func NoticeFoldedOpenArchive() string { return In(i18n.Locale()).NoticeFoldedOpenArchive() }
+
+// NoticeFoldedOpenArchive returns a localized message.
+func (msgs Messages) NoticeFoldedOpenArchive() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedOpenArchive", nil)
+}
+
+// NoticeFoldedOpenBatch returns a localized message.
+func NoticeFoldedOpenBatch() string { return In(i18n.Locale()).NoticeFoldedOpenBatch() }
+
+// NoticeFoldedOpenBatch returns a localized message.
+func (msgs Messages) NoticeFoldedOpenBatch() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedOpenBatch", nil)
+}
+
+// NoticeFoldedReleaseBody returns a localized message.
+func NoticeFoldedReleaseBody() string { return In(i18n.Locale()).NoticeFoldedReleaseBody() }
+
+// NoticeFoldedReleaseBody returns a localized message.
+func (msgs Messages) NoticeFoldedReleaseBody() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedReleaseBody", nil)
+}
+
+// NoticeFoldedReleaseTitle returns a localized message.
+func NoticeFoldedReleaseTitle() string { return In(i18n.Locale()).NoticeFoldedReleaseTitle() }
+
+// NoticeFoldedReleaseTitle returns a localized message.
+func (msgs Messages) NoticeFoldedReleaseTitle() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedReleaseTitle", nil)
+}
+
+// NoticeFoldedRetryAction returns a localized message.
+func NoticeFoldedRetryAction() string { return In(i18n.Locale()).NoticeFoldedRetryAction() }
+
+// NoticeFoldedRetryAction returns a localized message.
+func (msgs Messages) NoticeFoldedRetryAction() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedRetryAction", nil)
+}
+
+// NoticeFoldedRetryFeedback returns a localized message.
+func NoticeFoldedRetryFeedback() string { return In(i18n.Locale()).NoticeFoldedRetryFeedback() }
+
+// NoticeFoldedRetryFeedback returns a localized message.
+func (msgs Messages) NoticeFoldedRetryFeedback() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedRetryFeedback", nil)
+}
+
+// NoticeFoldedStorageBody returns a localized message.
+func NoticeFoldedStorageBody() string { return In(i18n.Locale()).NoticeFoldedStorageBody() }
+
+// NoticeFoldedStorageBody returns a localized message.
+func (msgs Messages) NoticeFoldedStorageBody() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedStorageBody", nil)
+}
+
+// NoticeFoldedStorageTitle returns a localized message.
+func NoticeFoldedStorageTitle() string { return In(i18n.Locale()).NoticeFoldedStorageTitle() }
+
+// NoticeFoldedStorageTitle returns a localized message.
+func (msgs Messages) NoticeFoldedStorageTitle() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedStorageTitle", nil)
+}
+
+// NoticeFoldedSyncDoneBody returns a localized message.
+func NoticeFoldedSyncDoneBody() string { return In(i18n.Locale()).NoticeFoldedSyncDoneBody() }
+
+// NoticeFoldedSyncDoneBody returns a localized message.
+func (msgs Messages) NoticeFoldedSyncDoneBody() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedSyncDoneBody", nil)
+}
+
+// NoticeFoldedSyncDoneTitle returns a localized message.
+func NoticeFoldedSyncDoneTitle() string { return In(i18n.Locale()).NoticeFoldedSyncDoneTitle() }
+
+// NoticeFoldedSyncDoneTitle returns a localized message.
+func (msgs Messages) NoticeFoldedSyncDoneTitle() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedSyncDoneTitle", nil)
+}
+
+// NoticeFoldedSyncFinish returns a localized message.
+func NoticeFoldedSyncFinish() string { return In(i18n.Locale()).NoticeFoldedSyncFinish() }
+
+// NoticeFoldedSyncFinish returns a localized message.
+func (msgs Messages) NoticeFoldedSyncFinish() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedSyncFinish", nil)
+}
+
+// NoticeFoldedSyncStart returns a localized message.
+func NoticeFoldedSyncStart() string { return In(i18n.Locale()).NoticeFoldedSyncStart() }
+
+// NoticeFoldedSyncStart returns a localized message.
+func (msgs Messages) NoticeFoldedSyncStart() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedSyncStart", nil)
+}
+
+// NoticeFoldedSyncStartBody returns a localized message.
+func NoticeFoldedSyncStartBody() string { return In(i18n.Locale()).NoticeFoldedSyncStartBody() }
+
+// NoticeFoldedSyncStartBody returns a localized message.
+func (msgs Messages) NoticeFoldedSyncStartBody() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedSyncStartBody", nil)
+}
+
+// NoticeFoldedSyncStartTitle returns a localized message.
+func NoticeFoldedSyncStartTitle() string { return In(i18n.Locale()).NoticeFoldedSyncStartTitle() }
+
+// NoticeFoldedSyncStartTitle returns a localized message.
+func (msgs Messages) NoticeFoldedSyncStartTitle() string {
+	return Catalog.Format(msgs.locale, "noticeFoldedSyncStartTitle", nil)
 }
 
 // NoticeInfo returns a localized message.

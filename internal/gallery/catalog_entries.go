@@ -418,4 +418,6 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
 	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
 	catalogIdentity("Filter-03", "Cascading Condition Filter", filterCatalogEntry(2)),
+
+	catalogIdentity("Notification-07", "Collapsible Notification Stack", notificationCatalogEntry(6)),
 })
