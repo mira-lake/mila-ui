@@ -61,10 +61,6 @@ type SidebarNode struct {
 // UI only; Trailing can attach Menu or ActionMenu to the current-build row,
 // keyed to its original ID.
 type SidebarOptions struct {
-	// SeparateBranchDisclosure makes selectable branch activation navigate without
-	// opening or folding its children. The chevron and native Left/Right keys
-	// continue to control disclosure. The default keeps select-and-expand behavior.
-	SeparateBranchDisclosure bool
 	// TreeGuides draws parent/child connectors with 28-DIP indentation and a separate guide gutter.
 	// It changes presentation only; selection never forces a branch open.
 	TreeGuides bool
@@ -278,12 +274,6 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									return
 								}
 								if n.Selectable {
-									if o.SeparateBranchDisclosure {
-										if n.ID != o.SelectedID && o.OnSelect != nil {
-											o.OnSelect(n.ID)
-										}
-										return
-									}
 									if n.ID != o.SelectedID {
 										if collapsible && !*open {
 											*open = true

@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestCatalogModuleDisclosureStartsClosedAndStaysIndependent(t *testing.T) {
+func TestCatalogModuleDisclosureStartsClosedAndRespondsToRowActivation(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			s := New()
@@ -34,8 +34,8 @@ func TestCatalogModuleDisclosureStartsClosedAndStaysIndependent(t *testing.T) {
 				t.Fatal("opening a group pre-expanded its first module")
 			}
 			clickTree(navigationText("zh-Hans", "按钮"))
-			if s.Mode != "module" || *s.browserModuleOpen("基础控件", "按钮") {
-				t.Fatal("module title navigation expanded forms")
+			if s.Mode != "module" || !*s.browserModuleOpen("基础控件", "按钮") {
+				t.Fatal("module title did not navigate and expand forms")
 			}
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
@@ -45,6 +45,10 @@ func TestCatalogModuleDisclosureStartsClosedAndStaysIndependent(t *testing.T) {
 				t.Fatal("module row missing")
 			}
 			location := s.BrowserLocation()
+			clickTree(navigationText("zh-Hans", "按钮"))
+			if *s.browserModuleOpen("基础控件", "按钮") || s.BrowserLocation() != location {
+				t.Fatal("selected module row did not fold independently of navigation")
+			}
 			tt.ClickAt(row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2)
 			if !*s.browserModuleOpen("基础控件", "按钮") || s.BrowserLocation() != location {
 				t.Fatal("disclosure changed navigation or did not expand")
@@ -55,8 +59,8 @@ func TestCatalogModuleDisclosureStartsClosedAndStaysIndependent(t *testing.T) {
 			}
 			s.RestoreBrowserLocation("#components/module/button")
 			tt.Frame()
-			if *s.browserModuleOpen("基础控件", "按钮") {
-				t.Fatal("history overrode explicit collapsed state")
+			if !*s.browserModuleOpen("基础控件", "按钮") {
+				t.Fatal("explicit module URL did not reveal its forms")
 			}
 		})
 	}

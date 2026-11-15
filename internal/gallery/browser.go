@@ -172,8 +172,9 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		}
 	}
 	if modTarget != "" {
-		group, _ := splitBrowserModuleKey(modTarget)
+		group, module := splitBrowserModuleKey(modTarget)
 		*s.browserGroupOpen(group) = true
+		*s.browserModuleOpen(group, module) = true
 	} else if page >= 0 {
 		s.expandGroup(browserGroup(page))
 	}
@@ -205,8 +206,8 @@ func (s *State) browserModuleOpen(group, module string) *bool {
 		s.Browser.Expanded = make(map[string]*bool)
 	}
 	if s.Browser.Expanded[key] == nil {
-		// Module navigation and disclosure are independent. An initial explicit
-		// detail view reveals its form, including native -page launches.
+		// Overview modules start closed. Explicit detail views reveal their form,
+		// including native -page launches.
 		entry := catalogEntry(s.Page)
 		open := s.Mode == "" && group == navigationGroup(entry) && module == entry.NavigationModule
 		s.Browser.Expanded[key] = &open
@@ -264,8 +265,9 @@ func (s *State) browserNavigateModule(modKey string) {
 	}
 	s.Browser.Module = modKey
 	s.Mode = "module"
-	group, _ := splitBrowserModuleKey(modKey)
+	group, module := splitBrowserModuleKey(modKey)
 	*s.browserGroupOpen(group) = true
+	*s.browserModuleOpen(group, module) = true
 	s.Browser.InfoOpen = false
 	s.Browser.NavigationOpen = false
 	s.browserRemember(false)
@@ -676,12 +678,11 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}
 	c.Key("component-sidebar")
 	return sidebar.Sidebar(c, b.navNodes, sidebar.SidebarOptions{
-		Label:                    galleryText(c.Locale(), "shellBrowse"),
-		SelectedID:               target,
-		SelectOnFocus:            true,
-		SeparateBranchDisclosure: true,
-		ContentPadding:           [4]float32{16, 12, 16, 12},
-		Scroll:                   &s.NavScroll,
+		Label:          galleryText(c.Locale(), "shellBrowse"),
+		SelectedID:     target,
+		SelectOnFocus:  true,
+		ContentPadding: [4]float32{16, 12, 16, 12},
+		Scroll:         &s.NavScroll,
 		OnSelect: func(id string) {
 			b.NavigationSelected = id
 			if id == "catalog-overview" {
