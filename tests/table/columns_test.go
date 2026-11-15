@@ -195,3 +195,27 @@ func ExampleColumnLayout() {
 	_ = tt
 	// Output:
 }
+
+func TestColumnLayoutInPlaceEditsAndIndependentSnapshots(t *testing.T) {
+	var state table.ColumnLayout
+	var layout ui.TableLayout
+	catalog := []ui.TableColumn{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}, {ID: "c", Title: "Third"}}
+	hidden := map[string]bool{}
+	first := state.Project(&layout, catalog, hidden)
+	layout.Order[0], layout.Order[1] = layout.Order[1], layout.Order[0]
+	hidden["b"] = true
+	second := state.Project(&layout, catalog, hidden)
+	if !slices.Equal(layout.Order, []string{"b", "a", "c"}) || len(second) != 2 {
+		t.Fatal("in-place host order/visibility ignored")
+	}
+	first[0].Title = "Changed snapshot"
+	if second[0].Title != "First" || catalog[0].Title != "First" {
+		t.Fatal("projection snapshots alias caller or earlier output")
+	}
+	catalog[1].ID = "new"
+	catalog[0].Title = "Translated"
+	third := state.Project(&layout, catalog, hidden)
+	if !slices.Equal(layout.Order, []string{"a", "c", "new"}) || len(third) != 3 || third[0].Title != "Translated" {
+		t.Fatal("same-length catalog edit ignored", layout.Order, third)
+	}
+}

@@ -34,7 +34,7 @@ type tableDemo struct {
 	ColumnLayout table.ColumnLayout
 }
 
-type tableCodeKey struct{ Reduced, Empty bool }
+type tableCodeKey struct{ Reduced, Empty, Managed bool }
 
 type tableFamily struct {
 	Form, Preview, Module                      *tableDemo
@@ -226,13 +226,14 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 }
 
 func tableCode(d *tableDemo) string {
-	if d.Managed {
-		return tableColumnsCode(d)
-	}
-	return d.code.get(tableCodeKey{d.Reduced, d.Empty}, func() string {
+	return d.code.get(tableCodeKey{d.Reduced, d.Empty, d.Managed}, func() string {
 		empty := ""
 		if d.Empty {
 			empty = "\nrows = nil // An empty supplied snapshot."
+		}
+		columnSettings := ""
+		if d.Managed {
+			columnSettings = columnSettingsUsage
 		}
 		return fmt.Sprintf(`// Retain the source snapshot, rows, list, selection and sort per window.
 // When sort or source changes, derive rows from sourceRows once:
@@ -249,10 +250,10 @@ columns := []ui.TableColumn{
     {ID: "status", Title: "Status", Width: 120},
     {ID: "due", Title: "Due", Width: 110, Sortable: true},
     {ID: "score", Title: "Score", Width: 90, Align: ui.End, Sortable: true},
-}
+}%s
 // Build the header checkbox during this Table call; clear the callback after it.
 list.HeaderCell = func(_ ui.Element, col int) {
-    if col != 0 { return }
+    if columns[col].ID != "selection" { return }
     checked := 0
     for _, row := range rows { if selected.Has(row.ID) { checked++ } }
     all := ui.CheckOff
@@ -268,7 +269,7 @@ list.HeaderCell = func(_ ui.Element, col int) {
 }
 table.Table(c, &list, columns, len(rows), func(i, col int) {
     row := rows[i]
-    if col == 0 {
+    if columns[col].ID == "selection" {
         checked := ui.CheckOff
         if selected.Has(row.ID) { checked = ui.CheckOn }
         checkbox.CheckboxState(c, &checked, checkbox.CheckboxOptions{
@@ -278,13 +279,13 @@ table.Table(c, &list, columns, len(rows), func(i, col int) {
         })
         return
     }
-    renderProjectCell(row, col-1) // Name, owner, status tag, date and score.
+    renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.
 }, table.TableOptions{
     Label: "Project health", ReduceMotion: %t, SubtleSelection: true,
 }).Height(336)
 list.HeaderCell = nil
 // Restore supplied order without changing selected IDs:
-// sort = ui.SortOrder{}; rows = slices.Clone(sourceRows).`, empty, d.Reduced)
+// sort = ui.SortOrder{}; rows = slices.Clone(sourceRows).`, empty, columnSettings, d.Reduced)
 	})
 }
 

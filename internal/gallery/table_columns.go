@@ -1,8 +1,6 @@
 package gallery
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -70,16 +68,10 @@ func tableColumnsCatalogEntry() CatalogEntry {
 		}, sections: func(s *State) []documentSection { return s.tableColumnsSections() }}
 }
 
-func tableColumnsCode(d *tableDemo) string {
-	return d.code.get(tableCodeKey{d.Reduced, d.Empty}, func() string { return buildTableColumnsCode(d) })
-}
-
-func buildTableColumnsCode(d *tableDemo) string {
-	// Derive the full table example so headers, row selection and cell content
-	// stay identical to the consumer behind this form.
-	copy := tableDemo{Reduced: d.Reduced, Empty: d.Empty}
-	code := tableCode(&copy)
-	code = strings.Replace(code, "// Build the header checkbox", `// Retain one table.ColumnLayout and hidden map[string]bool per table/window.
+// columnSettingsUsage is inserted before the common ID-based native callbacks.
+// Keep the source declaration explicit; prose and whitespace are not patch keys.
+const columnSettingsUsage = `
+// Retain one table.ColumnLayout and hidden map[string]bool per table/window.
 // Initialize hidden once from host defaults, never on every render.
 catalog := columns
 columns = columnLayout.Project(&list.Columns, catalog, hidden)
@@ -122,10 +114,4 @@ if sort.Column != "" {
     if hidden[sort.Column] { label += " (hidden)" }
     ui.Text(c, "Sorted by " + label + " · " + direction).Role(ui.RoleStatus)
 }
-// Keep the existing Restore supplied order action available for hidden sorts.
-// Build the header checkbox`, 1)
-	code = strings.Replace(code, "if col != 0 { return }", `if columns[col].ID != "selection" { return }`, 1)
-	code = strings.Replace(code, "if col == 0 {", `if columns[col].ID == "selection" {`, 1)
-	code = strings.Replace(code, "renderProjectCell(row, col-1) // Name, owner, status tag, date and score.", "renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.", 1)
-	return code
-}
+`

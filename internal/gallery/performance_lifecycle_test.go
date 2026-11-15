@@ -12,7 +12,7 @@ import (
 )
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
-	routes := []string{"#components/" + holdMenuID, "#components", "#components?q=保持", "#components/textarea-fixed", "#components/status-indicator", "#components/task-checklist", "#components/table-sortable", "#components/module/table", "#components/tree-table-basic", "#components/tree-table-selection", "#components/tree-table-lazy"}
+	routes := []string{"#components/" + holdMenuID, "#components", "#components?q=保持", "#components/textarea-fixed", "#components/status-indicator", "#components/task-checklist", "#components/table-sortable", "#components/table-columns", "#components/module/table", "#components/tree-table-basic", "#components/tree-table-selection", "#components/tree-table-lazy"}
 	for _, id := range editableTextIDs {
 		routes = append(routes, "#components/"+id)
 	}

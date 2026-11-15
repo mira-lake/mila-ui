@@ -173,3 +173,17 @@ func TestTableColumnsCompactSortCanBeCleared(t *testing.T) {
 		t.Fatal("compact hidden sort cannot be cleared")
 	}
 }
+
+func TestTableUsageCompositionTracksPresentation(t *testing.T) {
+	d := newTableDemo()
+	for _, managed := range []bool{false, true, false} {
+		d.Managed = managed
+		code := tableCode(d)
+		if !strings.Contains(code, `if columns[col].ID != "selection"`) || !strings.Contains(code, "renderProjectCellByID(row, columns[col].ID)") {
+			t.Fatal("usage no longer matches native ID mapping")
+		}
+		if strings.Contains(code, "columnLayout.Project") != managed || strings.Contains(code, "menu.DropdownMenu") != managed {
+			t.Fatal("usage cache/composition does not match presentation")
+		}
+	}
+}

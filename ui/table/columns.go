@@ -11,7 +11,8 @@ import (
 // The zero value is ready to use. It owns no visibility, widths, rows or elements.
 // Do not copy a ColumnLayout after first use.
 type ColumnLayout struct {
-	order []string
+	order      []string
+	catalogIDs []string
 }
 
 // Project returns the catalog entries not named by hidden, in catalog order,
@@ -28,6 +29,33 @@ type ColumnLayout struct {
 // modified, including entries for removed IDs. Prune those explicitly if needed.
 // Required columns and defaults are host policy: omit required IDs from hidden.
 func (s *ColumnLayout) Project(layout *ui.TableLayout, catalog []ui.TableColumn, hidden map[string]bool) []ui.TableColumn {
+	// Native pointer/animation frames usually change neither catalog nor order.
+	// Compare contents: callers may edit either slice in place.
+	if !s.sameCatalog(catalog) || !slices.Equal(layout.Order, s.order) {
+		s.reconcile(layout, catalog)
+	}
+	visible := make([]ui.TableColumn, 0, len(catalog))
+	for _, col := range catalog {
+		if !hidden[col.ID] {
+			visible = append(visible, col)
+		}
+	}
+	return visible
+}
+
+func (s *ColumnLayout) sameCatalog(catalog []ui.TableColumn) bool {
+	if len(s.catalogIDs) != len(catalog) {
+		return false
+	}
+	for i, col := range catalog {
+		if s.catalogIDs[i] != col.ID {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *ColumnLayout) reconcile(layout *ui.TableLayout, catalog []ui.TableColumn) {
 	known := make(map[string]bool, len(catalog))
 	for _, col := range catalog {
 		known[col.ID] = true
@@ -59,13 +87,11 @@ func (s *ColumnLayout) Project(layout *ui.TableLayout, catalog []ui.TableColumn,
 		}
 	}
 	s.order = order
+	clear(s.catalogIDs)
+	s.catalogIDs = s.catalogIDs[:0]
+	for _, col := range catalog {
+		s.catalogIDs = append(s.catalogIDs, col.ID)
+	}
 	// Keep separate storage: native input and host code may replace or edit Order.
 	layout.Order = slices.Clone(order)
-	visible := make([]ui.TableColumn, 0, len(catalog))
-	for _, col := range catalog {
-		if !hidden[col.ID] {
-			visible = append(visible, col)
-		}
-	}
-	return visible
 }
