@@ -57,7 +57,6 @@ const (
 	actionStepIn
 	actionStepOut
 	actionSetActual
-	actionPanDelta
 )
 
 // State owns single-image viewer presentation and viewport state for one
@@ -74,8 +73,6 @@ type State struct {
 	immediate bool
 
 	pending       stageAction
-	pendingPanDX  float32
-	pendingPanDY  float32
 	lastFitScale  float32
 	lastEffective float32
 
@@ -96,6 +93,10 @@ func (s *State) Open(item Item) Request {
 	s.item = item
 	s.open = true
 	s.resetViewport(false)
+	s.lastFitScale = 0
+	s.lastEffective = 0
+	s.dragActive = false
+	s.dragMoved = false
 	return s.req
 }
 
@@ -112,8 +113,6 @@ func (s *State) finishDismiss() {
 	s.dragActive = false
 	s.dragMoved = false
 	s.pending = actionNone
-	s.pendingPanDX = 0
-	s.pendingPanDY = 0
 }
 
 // Invalidate closes the viewer and rejects pending updates only when the
@@ -246,8 +245,6 @@ func (s *State) resetViewport(immediate bool) {
 	s.panY = 0
 	s.immediate = immediate
 	s.pending = actionNone
-	s.pendingPanDX = 0
-	s.pendingPanDY = 0
 }
 
 func (s *State) currentScale(fit float32) float32 {

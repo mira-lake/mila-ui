@@ -234,12 +234,6 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			state.setScaleCentered(min(cur, max(minManualScale, cur/zoomStepFactor)))
 		case actionSetActual:
 			state.setScaleCentered(1)
-		case actionPanDelta:
-			state.panX += state.pendingPanDX
-			state.panY += state.pendingPanDY
-			state.pending = actionNone
-			state.pendingPanDX = 0
-			state.pendingPanDY = 0
 		}
 	}
 
@@ -318,6 +312,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 	// Resolve current rendered image box for both Overlay 2 painting and Overlay 3 hit-testing.
 	shownW, shownH := targetW, targetH
+	shownScale := scale
 	shownPanX, shownPanY := state.panX, state.panY
 
 	// Overlay 2 (middle): Occurrence-keyed flying image stage above scrim and below floating chrome.
@@ -330,20 +325,20 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 		ui.Overlay(c, func() {
 			c.Key(flightMatchKey{Origin: item.Origin})
-			flight := ui.Box(c).Absolute().Clip().IgnoreInput(true).AccessHidden(true)
+			flight := ui.Box(c).Absolute().IgnoreInput(true).AccessHidden(true)
 
 			if reduceMotion || state.immediate {
-				shownW = flight.Jump("iw", targetW)
-				shownH = flight.Jump("ih", targetH)
+				shownScale = flight.Jump("scale", scale)
 				shownPanX = flight.Jump("px", state.panX)
 				shownPanY = flight.Jump("py", state.panY)
 			} else {
-				zoomAnim := ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: 0}}
-				shownW = flight.AnimateTo("iw", targetW, zoomAnim)
-				shownH = flight.AnimateTo("ih", targetH, zoomAnim)
+				zoomAnim := ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}
+				shownScale = flight.AnimateTo("scale", scale, zoomAnim)
 				shownPanX = flight.AnimateTo("px", state.panX, zoomAnim)
 				shownPanY = flight.AnimateTo("py", state.panY, zoomAnim)
 			}
+			shownW = iw * shownScale
+			shownH = ih * shownScale
 
 			imgX := stageCX + shownPanX - shownW*0.5
 			imgY := stageCY + shownPanY - shownH*0.5
@@ -354,9 +349,13 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			if shownW > stageW || shownH > stageH {
 				radius = 3
 			}
-			flight.Left(imgX).Top(imgY).Size(shownW, shownH).Radius(radius).
+			fitW := max(float32(1), iw*fit)
+			fitH := max(float32(1), ih*fit)
+			flight.Left(stageCX-fitW*0.5).Top(stageCY-fitH*0.5).Size(fitW, fitH).Radius(radius).
 				Border(1, ui.RGBA(255, 255, 255, 0.08)).
 				Shadow(0, 18, 48, 0, ui.RGBA(0, 0, 0, 0.38))
+			// Transform the fitted box so zoom frames do not relayout its image and shadow.
+			flight.Translate(shownPanX, shownPanY).Scale(shownScale/fit, shownScale/fit)
 
 			var flightTrans ui.ElementTransition
 			if reduceMotion {
@@ -364,11 +363,11 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			} else if hasTrigger {
 				tcx := trigRect.X + trigRect.W*0.5
 				tcy := trigRect.Y + trigRect.H*0.5
-				fitX := stageCX - (iw*fit)*0.5
-				fitY := stageCY - (ih*fit)*0.5
-				fitCX := fitX + (iw*fit)*0.5
-				fitCY := fitY + (ih*fit)*0.5
-				enterScale := max(float32(0.04), min(float32(4), min(trigRect.W/max(1, iw*fit), trigRect.H/max(1, ih*fit))))
+				fitX := stageCX - fitW*0.5
+				fitY := stageCY - fitH*0.5
+				fitCX := fitX + fitW*0.5
+				fitCY := fitY + fitH*0.5
+				enterScale := max(float32(0.04), min(float32(4), min(trigRect.W/fitW, trigRect.H/fitH)))
 				exitScale := max(float32(0.04), min(float32(4), min(trigRect.W/max(1, shownW), trigRect.H/max(1, shownH))))
 				openSpring := ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0}}
 				flightTrans = ui.ElementTransition{
@@ -402,7 +401,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			}
 			flight.Transition(flightTrans)
 			flight.Children(func() {
-				ui.Image(c, item.Image).Fill().Fit(ui.Contain)
+				// Round the image primitive itself. A transformed ancestor Clip
+				// rasterizes and uploads a viewport-sized coverage mask each frame.
+				ui.Image(c, item.Image).Fill().Fit(ui.Contain).Radius(max(0, radius-1))
 			})
 		})
 	}
@@ -506,7 +507,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				}
 				dx := ev.X - state.dragStartX
 				dy := ev.Y - state.dragStartY
-				if math.Hypot(float64(dx), float64(dy)) > 4 {
+				if dx*dx+dy*dy > 16 {
 					state.dragMoved = true
 				}
 				if canPan {
