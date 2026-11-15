@@ -1,0 +1,1071 @@
+package hovercard_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestHoverOpenDelayAndEarlyLeaveCancel(t *testing.T) {
+	var events []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("trigger")
+			b := button.Button(c, "router.go", button.ButtonOptions{})
+			hovercard.HoverCard(c, b, hovercard.Options{
+				ID:           "router",
+				OnOpenChange: func(open bool) { events = append(events, open) },
+			}, func() {
+				hovercard.Summary(c, hovercard.SummaryOptions{
+					Icon:      icons.Must("file-code"),
+					Title:     "router.go",
+					Subtitle:  "internal/http/router.go",
+					Monospace: true,
+					Body:      "Mounts health, static asset, and session dispatch routes.",
+				})
+			})
+		})
+	}, 640, 420)
+
+	info, ok := tt.AccessByRole(ui.RoleButton, "router.go")
+	if !ok {
+		t.Fatal("missing trigger button")
+	}
+	cx, cy := info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2
+
+	// Leaving before DefaultOpenDelay cancels opening and leaves no pending frame loop.
+	tt.Move(cx, cy)
+	tt.Advance(200 * time.Millisecond)
+	if _, open := tt.AccessByRole(ui.RoleTooltip, ""); open {
+		t.Fatal("hover card opened before DefaultOpenDelay")
+	}
+	tt.Move(600, 380)
+	tt.Advance(400 * time.Millisecond)
+	if _, open := tt.AccessByRole(ui.RoleTooltip, ""); open || len(events) != 0 {
+		t.Fatalf("early leave still opened card: open=%v events=%v", open, events)
+	}
+	if tt.FramePending() {
+		t.Fatal("idle closed hover card still requests frames")
+	}
+
+	// Resting for DefaultOpenDelay opens the preview.
+	tt.Move(cx, cy)
+	tt.Advance(hovercard.DefaultOpenDelay - 20*time.Millisecond)
+	if _, open := tt.AccessByRole(ui.RoleTooltip, ""); open {
+		t.Fatal("opened 20ms early")
+	}
+	tt.Advance(25 * time.Millisecond)
+	if _, open := tt.AccessByRole(ui.RoleTooltip, ""); !open {
+		t.Fatal("expected hover card to open after DefaultOpenDelay")
+	}
+	if len(events) != 1 || !events[0] {
+		t.Fatalf("unexpected open events: %v", events)
+	}
+}
+
+func TestPointerCorridorTriggerToCardAndBackWithoutFlicker(t *testing.T) {
+	var events []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("trigger")
+			b := button.Button(c, "session-42", button.ButtonOptions{})
+			hovercard.HoverCard(c, b, hovercard.Options{
+				ID:           "session-42",
+				ReduceMotion: true,
+				OnOpenChange: func(open bool) { events = append(events, open) },
+			}, func() {
+				hovercard.Summary(c, hovercard.SummaryOptions{
+					Icon:       icons.Must("terminal"),
+					Title:      "Refactor overlay lifecycle",
+					Subtitle:   "branch · feat/hover-card",
+					Body:       "Verified Escape, focus leave, and scroll dismissal contracts.",
+					Metrics:    []hovercard.Metric{{Value: "+184 / -12", Label: "Changes"}, {Value: "6 files", Label: "Touched"}},
+					FooterIcon: icons.Must("clock"),
+					Footer:     "Updated 14m ago",
+				})
+			})
+		})
+	}, 640, 420)
+
+	btn, _ := tt.AccessByRole(ui.RoleButton, "session-42")
+	bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
+
+	tt.Move(bx, by)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok {
+		t.Fatal("card did not open")
+	}
+
+	// Cross the gap between trigger and card within DefaultCloseDelay.
+	gapY := (btn.Bounds.Y + btn.Bounds.H + tip.Bounds.Y) / 2
+	tt.Move(bx, gapY)
+	tt.Advance(60 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("card closed while crossing trigger-to-card gap")
+	}
+
+	// Enter the card and stay well beyond DefaultCloseDelay.
+	px, py := tip.Bounds.X+tip.Bounds.W/2, tip.Bounds.Y+tip.Bounds.H/2
+	tt.Move(px, py)
+	tt.Advance(2 * time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("card closed while pointer rested inside card")
+	}
+
+	// Return across gap back onto trigger: must not flicker closed/open.
+	tt.Move(bx, gapY)
+	tt.Advance(40 * time.Millisecond)
+	tt.Move(bx, by)
+	tt.Advance(time.Second)
+	if len(events) != 1 || !events[0] {
+		t.Fatalf("returning from card to trigger flickered: events=%v", events)
+	}
+
+	// Leaving both trigger and card closes after DefaultCloseDelay with zero remaining timers.
+	tt.Move(610, 390)
+	tt.Advance(hovercard.DefaultCloseDelay - 30*time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("card closed before DefaultCloseDelay expired")
+	}
+	tt.Advance(40 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("card remained open after DefaultCloseDelay")
+	}
+	if len(events) != 2 || events[1] {
+		t.Fatalf("expected single close transition, got %v", events)
+	}
+	if tt.FramePending() {
+		t.Fatal("closed hover card left pending frame/timer")
+	}
+}
+
+func TestScopedWarmHandoffAndSingleOpenExclusivity(t *testing.T) {
+	var scope hovercard.Scope
+	items := []string{"file-a.go", "file-b.go", "file-c.go"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Row(c).Fill().Padding(24).Gap(12).AlignItems(ui.Start).Children(func() {
+			for _, name := range items {
+				c.Key(name)
+				b := button.Button(c, name, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}})
+				hovercard.HoverCard(c, b, hovercard.Options{
+					ID:           name,
+					Scope:        &scope,
+					ReduceMotion: true,
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{
+						Title: "Preview " + name,
+						Body:  "Read-only summary for " + name,
+					})
+				})
+			}
+		})
+	}, 720, 420)
+
+	centerOf := func(label string) (float32, float32) {
+		info, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok {
+			t.Fatalf("missing button %s", label)
+		}
+		return info.Bounds.X + info.Bounds.W/2, info.Bounds.Y + info.Bounds.H/2
+	}
+
+	xA, yA := centerOf("file-a.go")
+	xB, yB := centerOf("file-b.go")
+	xC, yC := centerOf("file-c.go")
+
+	// Cold open on A takes DefaultOpenDelay.
+	tt.Move(xA, yA)
+	tt.Advance(hovercard.DefaultOpenDelay + 5*time.Millisecond)
+	if scope.ActiveID() != "file-a.go" || !scope.IsOpen() {
+		t.Fatalf("expected file-a.go active, got %q", scope.ActiveID())
+	}
+
+	// Forward sweep A -> B -> C switches within DefaultWarmDelay and keeps a single tooltip.
+	tt.Move(xB, yB)
+	tt.Advance(hovercard.DefaultWarmDelay + 5*time.Millisecond)
+	if scope.ActiveID() != "file-b.go" {
+		t.Fatalf("expected warm handoff to file-b.go, got %q", scope.ActiveID())
+	}
+	if tt.HasText("Preview file-a.go") {
+		t.Fatal("previous sibling card file-a.go remained mounted alongside file-b.go")
+	}
+	if !tt.HasText("Preview file-b.go") {
+		t.Fatal("expected file-b.go preview text")
+	}
+
+	tt.Move(xC, yC)
+	tt.Advance(hovercard.DefaultWarmDelay + 5*time.Millisecond)
+	if scope.ActiveID() != "file-c.go" {
+		t.Fatalf("expected warm handoff to file-c.go, got %q", scope.ActiveID())
+	}
+
+	// Reverse sweep C -> A (earlier sibling in build order) also hands off cleanly in one frame.
+	tt.Move(xA, yA)
+	tt.Advance(hovercard.DefaultWarmDelay + 5*time.Millisecond)
+	if scope.ActiveID() != "file-a.go" {
+		t.Fatalf("expected reverse warm handoff to file-a.go, got %q", scope.ActiveID())
+	}
+	if tt.HasText("Preview file-c.go") {
+		t.Fatal("later sibling card file-c.go remained mounted after reverse handoff")
+	}
+
+	// Cooling down past CloseDelay + WarmWindow restores cold OpenDelay.
+	tt.Move(700, 400)
+	tt.Advance(hovercard.DefaultCloseDelay + hovercard.DefaultWarmWindow + 50*time.Millisecond)
+	if scope.IsOpen() || scope.ActiveID() != "" {
+		t.Fatalf("expected cooled closed scope, got open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+	}
+	tt.Move(xB, yB)
+	tt.Advance(hovercard.DefaultWarmDelay + 40*time.Millisecond)
+	if scope.IsOpen() {
+		t.Fatal("cooled scope opened at warm delay instead of full OpenDelay")
+	}
+}
+
+func TestKeyboardFocusEscapeAndDescribedByWithoutFocusTheft(t *testing.T) {
+	var scope hovercard.Scope
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Fill().Padding(24).Gap(16).AlignItems(ui.Start).Children(func() {
+			c.Key("first")
+			b1 := button.Button(c, "spec.md", button.ButtonOptions{})
+			hovercard.HoverCard(c, b1, hovercard.Options{
+				ID:           "spec",
+				Scope:        &scope,
+				ReduceMotion: true,
+			}, func() {
+				hovercard.Summary(c, hovercard.SummaryOptions{
+					Title:    "Overlay specification",
+					Subtitle: "docs/components/hover-card.md",
+					Body:     "Read-only preview anchored to inline references.",
+				})
+			})
+
+			c.Key("second")
+			b2 := button.Button(c, "notes.md", button.ButtonOptions{})
+			hovercard.HoverCard(c, b2, hovercard.Options{
+				ID:           "notes",
+				Scope:        &scope,
+				ReduceMotion: true,
+			}, func() {
+				hovercard.Summary(c, hovercard.SummaryOptions{
+					Title: "Architecture notes",
+					Body:  "Layer 2 composition over floating surface tokens.",
+				})
+			})
+		})
+	}, 640, 420)
+
+	// Tab focuses first trigger and opens immediately without waiting for hover delay.
+	tt.Key(0, ui.KeyTab)
+	if scope.ActiveID() != "spec" {
+		t.Fatalf("Tab focus did not immediately open first hover card: active=%q", scope.ActiveID())
+	}
+	firstInfo, ok := tt.AccessByRole(ui.RoleButton, "spec.md")
+	if !ok || !firstInfo.Focused {
+		t.Fatalf("expected spec.md trigger to retain keyboard focus: %+v", firstInfo)
+	}
+	if !strings.Contains(firstInfo.Description, "Overlay specification") || !strings.Contains(firstInfo.Description, "Read-only preview") {
+		t.Fatalf("expected trigger Description to expose HoverCard copy via DescribedBy, got %q", firstInfo.Description)
+	}
+
+	// Pressing inside the read-only card must NOT steal keyboard focus away from the trigger.
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok {
+		t.Fatal("missing tooltip access node")
+	}
+	tt.ClickAt(tip.Bounds.X+tip.Bounds.W/2, tip.Bounds.Y+tip.Bounds.H/2)
+	firstInfo, _ = tt.AccessByRole(ui.RoleButton, "spec.md")
+	if !firstInfo.Focused || scope.ActiveID() != "spec" {
+		t.Fatalf("clicking inside read-only card stole focus or closed card: focused=%v active=%q", firstInfo.Focused, scope.ActiveID())
+	}
+
+	// Escape dismisses immediately and suppresses re-opening while focus stays on the trigger.
+	tt.Key(0, ui.KeyEscape)
+	if scope.IsOpen() {
+		t.Fatal("Escape did not dismiss open hover card")
+	}
+	tt.Advance(time.Second)
+	if scope.IsOpen() {
+		t.Fatal("dismissed hover card reopened without focus/pointer re-entry")
+	}
+
+	// Tab advances directly to the second trigger (never trapping inside the card) and opens it.
+	tt.Key(0, ui.KeyTab)
+	if scope.ActiveID() != "notes" {
+		t.Fatalf("expected Tab to focus second trigger and open its card, got %q", scope.ActiveID())
+	}
+	secondInfo, _ := tt.AccessByRole(ui.RoleButton, "notes.md")
+	if !secondInfo.Focused {
+		t.Fatal("second trigger did not receive focus on Tab")
+	}
+}
+
+func TestTriggerPrimaryClickTouchContractAndPlacementEdgeFlip(t *testing.T) {
+	clicks := 0
+	var scope hovercard.Scope
+	placements := []hovercard.Placement{
+		hovercard.BottomStart,
+		hovercard.Bottom,
+		hovercard.BottomEnd,
+		hovercard.TopStart,
+		hovercard.Top,
+		hovercard.TopEnd,
+		hovercard.EndStart,
+		hovercard.End,
+		hovercard.StartStart,
+		hovercard.Start,
+	}
+	activePlacement := hovercard.BottomStart
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(12).AlignItems(ui.End).Justify(ui.End).Children(func() {
+			c.Key("nav-trigger")
+			b := button.Button(c, "Open commit", button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, ReduceMotion: true}})
+			b.OnClick(func() { clicks++ })
+			hovercard.HoverCard(c, b, hovercard.Options{
+				ID:           "commit",
+				Scope:        &scope,
+				Placement:    activePlacement,
+				Width:        340,
+				ReduceMotion: true,
+			}, func() {
+				hovercard.Summary(c, hovercard.SummaryOptions{
+					Title:    "713dd05 · Reconcile catalog identities",
+					Subtitle: "ui/hovercard/hovercard.go",
+					Body:     "Preserves primary navigation and clamps card geometry inside narrow viewports.",
+				})
+			})
+		})
+	}, 320, 280)
+
+	btn, _ := tt.AccessByRole(ui.RoleButton, "Open commit")
+	bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
+
+	for _, p := range placements {
+		activePlacement = p
+		scope.Close()
+		tt.Move(10, 10)
+		tt.Move(bx, by)
+		tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+		if !ok {
+			t.Fatalf("placement %d failed to open", p)
+		}
+		if tip.Bounds.X < 11 || tip.Bounds.X+tip.Bounds.W > 309 || tip.Bounds.Y < 11 || tip.Bounds.Y+tip.Bounds.H > 269 {
+			t.Fatalf("placement %d overflowed 320x280 viewport: bounds=%+v", p, tip.Bounds)
+		}
+	}
+
+	// Clicking the trigger executes its primary OnClick handler unimpeded and dismisses the preview.
+	tt.ClickAt(bx, by)
+	if clicks != 1 {
+		t.Fatalf("expected primary trigger click to fire once, got %d", clicks)
+	}
+	if scope.IsOpen() {
+		t.Fatal("expected trigger click to dismiss floating preview")
+	}
+
+	// Touch-only devices (all pointers coarse and non-hover) never hijack taps or open on synthetic hover.
+	tt.SetPreferences(ui.Preferences{NoHover: true, NoAnyHover: true, Pointer: ui.PointerCoarse, AnyPointer: ui.PointerCoarse})
+	tt.Move(10, 10)
+	tt.Move(bx, by)
+	tt.Advance(time.Second)
+	if scope.IsOpen() {
+		t.Fatal("NoHover touch environment unexpectedly opened HoverCard on pointer hover")
+	}
+	tt.ClickAt(bx, by)
+	if clicks != 2 {
+		t.Fatalf("expected direct tap activation under NoHover, got clicks=%d", clicks)
+	}
+
+	// Non-coarse headless/remote-desktop environments reporting NoHover with PointerNone or PointerFine still open on mouse rest.
+	tt.SetPreferences(ui.Preferences{NoHover: true, Pointer: ui.PointerNone})
+	tt.Move(10, 10)
+	tt.Move(bx, by)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	if !scope.IsOpen() {
+		t.Fatal("non-coarse environment failed to open HoverCard on mouse rest")
+	}
+}
+
+func TestScrollContainerDismissalInnerScrollWindowHiddenAndUnmount(t *testing.T) {
+	var scope hovercard.Scope
+	var outerScroll ui.ScrollState
+	mounted := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Scroll(c).Fill().TrackScroll(&outerScroll).Padding(16).Gap(24).Children(func() {
+			if mounted {
+				c.Key("mounted-trigger")
+				b := button.Button(c, "diagnostics.log", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+				hovercard.HoverCard(c, b, hovercard.Options{
+					ID:        "diag",
+					Scope:     &scope,
+					MaxHeight: 140,
+				}, func() {
+					for i := range 14 {
+						c.Key(i)
+						ui.Text(c, fmt.Sprintf("Line %02d · check passed in 12ms", i+1)).FontSize(13)
+					}
+				})
+			}
+			ui.Box(c).Size(200, 900)
+		})
+	}, 480, 320)
+
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+
+	btn, _ := tt.AccessByRole(ui.RoleButton, "diagnostics.log")
+	bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
+	tt.Move(bx, by)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok {
+		t.Fatal("expected diagnostics card open")
+	}
+
+	// Scrolling inside the bounded read-only card scrolls its content and keeps the card open.
+	tx, ty := tip.Bounds.X+tip.Bounds.W/2, tip.Bounds.Y+tip.Bounds.H/2
+	tt.Move(tx, ty)
+	tt.Scroll(tx, ty, 0, 80)
+	if !scope.IsOpen() {
+		t.Fatal("scrolling inside scrollable HoverCard unexpectedly closed it")
+	}
+
+	// Scrolling the outer container so the trigger moves dismisses the open card cleanly.
+	tt.Scroll(420, 280, 0, 120)
+	tt.Frame()
+	if scope.IsOpen() {
+		t.Fatal("outer scroll moving the trigger did not dismiss HoverCard")
+	}
+
+	// Scroll back, reopen, then test WindowHidden and trigger unmount cleanup.
+	outerScroll.Y = 0
+	tt.Frame()
+	btn, _ = tt.AccessByRole(ui.RoleButton, "diagnostics.log")
+	bx, by = btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
+	tt.Move(10, 300)
+	tt.Move(bx, by)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	if scope.ActiveID() != "diag" {
+		t.Fatalf("expected diag reopened, got %q", scope.ActiveID())
+	}
+
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	if scope.IsOpen() || tt.FramePending() {
+		t.Fatalf("hidden window kept card open or left pending frames: open=%v pending=%v", scope.IsOpen(), tt.FramePending())
+	}
+	tt.SetWindowHidden(false)
+	tt.Move(10, 300)
+	tt.Move(bx, by)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	if scope.ActiveID() != "diag" {
+		t.Fatalf("expected diag reopened after unhide, got %q", scope.ActiveID())
+	}
+
+	mounted = false
+	tt.Frame()
+	if scope.IsOpen() || scope.ActiveID() != "" {
+		t.Fatalf("unmounting trigger leaked Scope active state: open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("unmounting trigger left overlay tooltip mounted")
+	}
+	if tt.FramePending() {
+		t.Fatal("unmounted trigger left pending frame/timer")
+	}
+}
+
+func TestMultiWindowAndMultiScopeIsolation(t *testing.T) {
+	var scopeA, scopeB hovercard.Scope
+	buildWindow := func(scope *hovercard.Scope, id string) *ui.Tester {
+		return ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			c.Key(id)
+			b := button.Button(c, id, button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+			hovercard.HoverCard(c, b, hovercard.Options{
+				ID:           id,
+				Scope:        scope,
+				ReduceMotion: true,
+			}, func() {
+				hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card " + id})
+			})
+		}, 360, 240)
+	}
+
+	winA := buildWindow(&scopeA, "win-a")
+	winB := buildWindow(&scopeB, "win-b")
+
+	winA.Key(0, ui.KeyTab)
+	if scopeA.ActiveID() != "win-a" || scopeB.IsOpen() {
+		t.Fatalf("opening winA affected winB: A=%q B=%q", scopeA.ActiveID(), scopeB.ActiveID())
+	}
+	winB.Key(0, ui.KeyTab)
+	if scopeA.ActiveID() != "win-a" || scopeB.ActiveID() != "win-b" {
+		t.Fatalf("independent windows interfered: A=%q B=%q", scopeA.ActiveID(), scopeB.ActiveID())
+	}
+	scopeA.Close()
+	winA.Frame()
+	if scopeA.IsOpen() || scopeB.ActiveID() != "win-b" {
+		t.Fatalf("closing scopeA affected scopeB: A=%q B=%q", scopeA.ActiveID(), scopeB.ActiveID())
+	}
+}
+
+func TestMotionMidCloseReversalAndWarmCrossfade(t *testing.T) {
+	var scope hovercard.Scope
+	reduce := false
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Gap(16).Padding(16).Children(func() {
+			for _, id := range []string{"alpha", "beta"} {
+				c.Key(id)
+				b := button.Button(c, id, button.ButtonOptions{})
+				hovercard.HoverCard(c, b, hovercard.Options{
+					ID:           id,
+					Scope:        &scope,
+					ReduceMotion: reduce,
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{
+						Title: "Preview " + id,
+						Body:  "Motion transition and mid-close reversal verification.",
+					})
+				})
+			}
+		})
+	}, 520, 320)
+
+	alphaBtn, _ := tt.AccessByRole(ui.RoleButton, "alpha")
+	betaBtn, _ := tt.AccessByRole(ui.RoleButton, "beta")
+	ax, ay := alphaBtn.Bounds.X+alphaBtn.Bounds.W/2, alphaBtn.Bounds.Y+alphaBtn.Bounds.H/2
+	bx, by := betaBtn.Bounds.X+betaBtn.Bounds.W/2, betaBtn.Bounds.Y+betaBtn.Bounds.H/2
+
+	// Cold open with normal motion schedules transition frames and settles cleanly.
+	tt.Move(ax, ay)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	if scope.ActiveID() != "alpha" {
+		t.Fatalf("expected alpha open, got %q", scope.ActiveID())
+	}
+	tt.Advance(220 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("open transition did not settle with zero idle animation loop")
+	}
+
+	// Pointer leaves briefly (< CloseDelay) and reverses back onto the trigger without closing or losing content.
+	tt.Move(480, 280)
+	tt.Advance(hovercard.DefaultCloseDelay / 2)
+	tt.Move(ax, ay)
+	tt.Advance(hovercard.DefaultCloseDelay * 2)
+	if scope.ActiveID() != "alpha" || !tt.HasText("Preview alpha") {
+		t.Fatalf("mid-close grace reversal dropped alpha card: active=%q", scope.ActiveID())
+	}
+
+	// Rapid switch to sibling uses warm handoff (60ms), immediately removes the prior card without double-card overlap, and settles cleanly.
+	tt.Move(bx, by)
+	tt.Advance(hovercard.DefaultWarmDelay + 10*time.Millisecond)
+	if scope.ActiveID() != "beta" || !tt.HasText("Preview beta") {
+		t.Fatalf("warm handoff failed to switch to beta: active=%q", scope.ActiveID())
+	}
+	if tt.HasText("Preview alpha") {
+		t.Fatal("warm handoff left prior card text visible concurrently (double-card ghosting)")
+	}
+	tt.Advance(200 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("warm handoff left pending frames after settling")
+	}
+
+	// Dismiss and verify ReduceMotion settles immediately without scheduling transition frames.
+	tt.Move(480, 280)
+	tt.Advance(hovercard.DefaultCloseDelay + 200*time.Millisecond)
+	if scope.IsOpen() || tt.FramePending() {
+		t.Fatalf("closed card leaked active state or animation frames: open=%v pending=%v", scope.IsOpen(), tt.FramePending())
+	}
+
+	reduce = true
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Advance(hovercard.DefaultWarmWindow + 50*time.Millisecond)
+	tt.Move(ax, ay)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	if scope.ActiveID() != "alpha" {
+		t.Fatalf("expected alpha open under ReduceMotion, got %q", scope.ActiveID())
+	}
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("ReduceMotion open scheduled extra animation frames")
+	}
+}
+
+func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
+	t.Run("PendingTriggerUnmountAndOpenUnmount", func(t *testing.T) {
+		var scope hovercard.Scope
+		var eventsA, eventsB []bool
+		mountA := true
+		mountB := true
+
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Row(c).Padding(24).Gap(16).Children(func() {
+				ui.Box(c).Key("slot-a").Width(120).Height(36).Children(func() {
+					if mountA {
+						bA := button.Button(c, "trigger-a", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+						hovercard.HoverCard(c, bA, hovercard.Options{
+							ID:           "a",
+							Scope:        &scope,
+							ReduceMotion: true,
+							OnOpenChange: func(open bool) { eventsA = append(eventsA, open) },
+						}, func() {
+							hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card A"})
+						})
+					}
+				})
+				if mountB {
+					c.Key("slot-b")
+					bB := button.Button(c, "trigger-b", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+					hovercard.HoverCard(c, bB, hovercard.Options{
+						ID:           "b",
+						Scope:        &scope,
+						ReduceMotion: true,
+						OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
+					}, func() {
+						hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card B"})
+					})
+				}
+			})
+		}, 520, 300)
+
+		btnA, _ := tt.AccessByRole(ui.RoleButton, "trigger-a")
+		tt.Move(btnA.Bounds.X+btnA.Bounds.W/2, btnA.Bounds.Y+btnA.Bounds.H/2)
+		tt.Advance(100 * time.Millisecond)
+		if scope.IsOpen() || len(eventsA) != 0 {
+			t.Fatalf("expected pending-only A before OpenDelay, got open=%v eventsA=%v", scope.IsOpen(), eventsA)
+		}
+
+		// Unmount pending trigger A, move pointer away, and advance past A's original cold-open due time.
+		mountA = false
+		tt.Frame()
+		tt.Move(480, 260)
+		tt.Advance(hovercard.DefaultOpenDelay)
+
+		// Opening B via keyboard focus must fire OnOpenChange(true) once and never be preempted by stale A pending state.
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		if scope.ActiveID() != "b" {
+			t.Fatalf("expected B active after pending A unmount, got %q", scope.ActiveID())
+		}
+		if len(eventsA) != 0 || !slices.Equal(eventsB, []bool{true}) {
+			t.Fatalf("unexpected callback history after pending unmount: A=%v B=%v", eventsA, eventsB)
+		}
+
+		// Unmounting open trigger B releases Scope and delivers paired OnOpenChange(false).
+		mountB = false
+		tt.Frame()
+		if scope.IsOpen() || scope.ActiveID() != "" {
+			t.Fatalf("expected empty Scope after open B unmount, got open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+		}
+		if !slices.Equal(eventsB, []bool{true, false}) {
+			t.Fatalf("expected paired [true false] callbacks on open unmount, got %v", eventsB)
+		}
+	})
+
+	t.Run("PendingScopeSwitchReleasesOldScope", func(t *testing.T) {
+		var scope1, scope2 hovercard.Scope
+		var eventsA, eventsB []bool
+		aScope := &scope1
+
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Row(c).Padding(24).Gap(16).Children(func() {
+				c.Key("a")
+				bA := button.Button(c, "switch-a", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+				hovercard.HoverCard(c, bA, hovercard.Options{
+					ID:           "a",
+					Scope:        aScope,
+					ReduceMotion: true,
+					OnOpenChange: func(open bool) { eventsA = append(eventsA, open) },
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card A"})
+				})
+
+				c.Key("b")
+				bB := button.Button(c, "stay-b", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+				hovercard.HoverCard(c, bB, hovercard.Options{
+					ID:           "b",
+					Scope:        &scope1,
+					ReduceMotion: true,
+					OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{Title: "Card B"})
+				})
+			})
+		}, 520, 300)
+
+		btnA, _ := tt.AccessByRole(ui.RoleButton, "switch-a")
+		tt.Move(btnA.Bounds.X+btnA.Bounds.W/2, btnA.Bounds.Y+btnA.Bounds.H/2)
+		tt.Advance(100 * time.Millisecond)
+
+		// Move A to scope2 while still pending, move pointer away, and advance past original due time.
+		aScope = &scope2
+		tt.Frame()
+		tt.Move(480, 260)
+		tt.Advance(hovercard.DefaultOpenDelay)
+
+		// Focus B (second button) in scope1; stale pending token from A must not preempt B.
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyTab)
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		if scope1.ActiveID() != "b" || !slices.Equal(eventsB, []bool{true}) {
+			t.Fatalf("stale pending after Scope switch corrupted scope1: active=%q eventsA=%v eventsB=%v", scope1.ActiveID(), eventsA, eventsB)
+		}
+	})
+}
+
+func TestKeyboardFocusAndPointerHoverHandoffWithoutScopeContention(t *testing.T) {
+	for _, reverseOrder := range []bool{false, true} {
+		name := "OrderAB"
+		if reverseOrder {
+			name = "OrderBA"
+		}
+		t.Run(name, func(t *testing.T) {
+			var scope hovercard.Scope
+			var eventsA, eventsB []bool
+
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				buildA := func() {
+					c.Key("a")
+					bA := button.Button(c, "focus-a", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+					hovercard.HoverCard(c, bA, hovercard.Options{
+						ID:           "a",
+						Scope:        &scope,
+						ReduceMotion: true,
+						OnOpenChange: func(open bool) { eventsA = append(eventsA, open) },
+					}, func() {
+						hovercard.Summary(c, hovercard.SummaryOptions{Title: "Preview A"})
+					})
+				}
+				buildB := func() {
+					c.Key("b")
+					bB := button.Button(c, "hover-b", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+					hovercard.HoverCard(c, bB, hovercard.Options{
+						ID:           "b",
+						Scope:        &scope,
+						ReduceMotion: true,
+						OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
+					}, func() {
+						hovercard.Summary(c, hovercard.SummaryOptions{Title: "Preview B"})
+					})
+				}
+				ui.Row(c).Padding(24).Gap(20).Children(func() {
+					if reverseOrder {
+						buildB()
+						buildA()
+					} else {
+						buildA()
+						buildB()
+					}
+				})
+			}, 560, 320)
+
+			// Focus A via Tab so A opens immediately.
+			tt.Key(0, ui.KeyTab)
+			if reverseOrder {
+				tt.Key(0, ui.KeyTab)
+				eventsB = nil
+			}
+			if scope.ActiveID() != "a" || !slices.Equal(eventsA, []bool{true}) {
+				t.Fatalf("expected A focused and open once, got active=%q eventsA=%v", scope.ActiveID(), eventsA)
+			}
+
+			// Keep keyboard focus on A while hovering sibling B across DefaultWarmDelay.
+			btnB, _ := tt.AccessByRole(ui.RoleButton, "hover-b")
+			bx, by := btnB.Bounds.X+btnB.Bounds.W/2, btnB.Bounds.Y+btnB.Bounds.H/2
+			tt.Move(bx, by)
+			tt.Advance(hovercard.DefaultWarmDelay + 10*time.Millisecond)
+			tt.Frame()
+			tt.Advance(120 * time.Millisecond)
+
+			if scope.ActiveID() != "b" || !tt.HasText("Preview B") || tt.HasText("Preview A") {
+				t.Fatalf("hovering B while A stayed focused failed to hold B: active=%q hasA=%v hasB=%v", scope.ActiveID(), tt.HasText("Preview A"), tt.HasText("Preview B"))
+			}
+			if !slices.Equal(eventsA, []bool{true, false}) || !slices.Equal(eventsB, []bool{true}) {
+				t.Fatalf("expected single clean handoff A=[true false] B=[true], got A=%v B=%v", eventsA, eventsB)
+			}
+
+			// Leaving B with the pointer closes B cleanly without A reclaiming Scope from stale focus.
+			tt.Move(520, 280)
+			tt.Advance(hovercard.DefaultCloseDelay + 30*time.Millisecond)
+			if scope.IsOpen() || scope.ActiveID() != "" {
+				t.Fatalf("expected Scope closed after pointer left B, got open=%v id=%q", scope.IsOpen(), scope.ActiveID())
+			}
+			if !slices.Equal(eventsA, []bool{true, false}) || !slices.Equal(eventsB, []bool{true, false}) {
+				t.Fatalf("unexpected callbacks after pointer leave: A=%v B=%v", eventsA, eventsB)
+			}
+
+			// Moving keyboard focus off A and back onto A re-enables immediate focus activation.
+			if reverseOrder {
+				tt.Key(ui.Shift, ui.KeyTab)
+				tt.Key(0, ui.KeyTab)
+			} else {
+				tt.Key(0, ui.KeyTab)
+				tt.Key(ui.Shift, ui.KeyTab)
+			}
+			if scope.ActiveID() != "a" || !slices.Equal(eventsA, []bool{true, false, true}) {
+				t.Fatalf("expected focus re-entry on A to reopen A cleanly, got active=%q eventsA=%v", scope.ActiveID(), eventsA)
+			}
+		})
+	}
+}
+
+func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
+	modes := []string{"disabled", "nil-content", "unmounted"}
+	for _, reverseOrder := range []bool{false, true} {
+		for _, mode := range modes {
+			orderName := "AB"
+			if reverseOrder {
+				orderName = "BA"
+			}
+			t.Run(orderName+"_"+mode, func(t *testing.T) {
+				var scope hovercard.Scope
+				var eventsA, eventsB []bool
+				cancelB := false
+
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(false))
+					buildA := func() {
+						c.Key("a")
+						bA := button.Button(c, "item-a", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+						hovercard.HoverCard(c, bA, hovercard.Options{
+							ID:           "a",
+							Scope:        &scope,
+							ReduceMotion: true,
+							OnOpenChange: func(open bool) { eventsA = append(eventsA, open) },
+						}, func() {
+							hovercard.Summary(c, hovercard.SummaryOptions{Title: "Summary A"})
+						})
+					}
+					buildB := func() {
+						ui.Box(c).Key("slot-b").Width(120).Height(36).Children(func() {
+							if cancelB && mode == "unmounted" {
+								return
+							}
+							bB := button.Button(c, "item-b", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+							var content func()
+							if !(cancelB && mode == "nil-content") {
+								content = func() {
+									hovercard.Summary(c, hovercard.SummaryOptions{Title: "Summary B"})
+								}
+							}
+							hovercard.HoverCard(c, bB, hovercard.Options{
+								ID:           "b",
+								Scope:        &scope,
+								Disabled:     cancelB && mode == "disabled",
+								ReduceMotion: true,
+								OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
+							}, content)
+						})
+					}
+					ui.Row(c).Padding(24).Gap(20).Children(func() {
+						if reverseOrder {
+							buildB()
+							buildA()
+						} else {
+							buildA()
+							buildB()
+						}
+					})
+				}, 560, 320)
+
+				btnA, _ := tt.AccessByRole(ui.RoleButton, "item-a")
+				btnB, _ := tt.AccessByRole(ui.RoleButton, "item-b")
+				tt.Move(btnA.Bounds.X+btnA.Bounds.W/2, btnA.Bounds.Y+btnA.Bounds.H/2)
+				tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+				if scope.ActiveID() != "a" {
+					t.Fatalf("expected A open initially, got %q", scope.ActiveID())
+				}
+
+				// Move pointer to B to arm warm pending handoff, then cancel B right before maturity.
+				tt.Move(btnB.Bounds.X+btnB.Bounds.W/2, btnB.Bounds.Y+btnB.Bounds.H/2)
+				tt.Advance(hovercard.DefaultWarmDelay / 2)
+				cancelB = true
+				tt.Advance(hovercard.DefaultWarmDelay)
+
+				_, hasTip := tt.AccessByRole(ui.RoleTooltip, "")
+				if hasTip != scope.IsOpen() {
+					t.Fatalf("Scope.IsOpen()=%v ActiveID=%q out of sync with visible tooltip=%v (eventsA=%v eventsB=%v)", scope.IsOpen(), scope.ActiveID(), hasTip, eventsA, eventsB)
+				}
+				if !hasTip && scope.ActiveID() != "" {
+					t.Fatalf("orphan ActiveID=%q with no visible tooltip", scope.ActiveID())
+				}
+				if len(eventsB) != 0 {
+					t.Fatalf("cancelled pending successor B should never emit OnOpenChange, got %v", eventsB)
+				}
+
+				// Advance past CloseDelay to ensure everything settles cleanly with zero orphan state.
+				tt.Advance(hovercard.DefaultCloseDelay + 50*time.Millisecond)
+				_, hasTip = tt.AccessByRole(ui.RoleTooltip, "")
+				if hasTip || scope.IsOpen() || scope.ActiveID() != "" {
+					t.Fatalf("expected settled empty Scope, got tip=%v open=%v id=%q", hasTip, scope.IsOpen(), scope.ActiveID())
+				}
+				if !slices.Equal(eventsA, []bool{true, false}) {
+					t.Fatalf("expected A callbacks [true false], got %v", eventsA)
+				}
+			})
+		}
+	}
+}
+
+func TestTinyViewportsObeyTwelveDIPEdgeMargins(t *testing.T) {
+	viewports := []struct {
+		w, h int
+	}{
+		{140, 180},
+		{240, 100},
+		{136, 92},
+	}
+	placements := []hovercard.Placement{
+		hovercard.BottomStart,
+		hovercard.Bottom,
+		hovercard.BottomEnd,
+		hovercard.TopStart,
+		hovercard.Top,
+		hovercard.TopEnd,
+		hovercard.EndStart,
+		hovercard.End,
+		hovercard.StartStart,
+		hovercard.Start,
+	}
+
+	for _, vp := range viewports {
+		for _, pl := range placements {
+			t.Run(fmt.Sprintf("%dx%d_p%d", vp.w, vp.h, pl), func(t *testing.T) {
+				var scope hovercard.Scope
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(false))
+					ui.Column(c).Fill().Padding(10).AlignItems(ui.Start).Children(func() {
+						c.Key("tiny-trigger")
+						b := button.Button(c, "ref", button.ButtonOptions{
+							Style: button.ButtonStyle{Size: button.Small, ReduceMotion: true},
+						})
+						hovercard.HoverCard(c, b, hovercard.Options{
+							ID:           "tiny",
+							Scope:        &scope,
+							Placement:    pl,
+							ReduceMotion: true,
+						}, func() {
+							hovercard.Summary(c, hovercard.SummaryOptions{
+								Title:    "Compact viewport check",
+								Subtitle: "ui/hovercard/hovercard.go",
+								Body:     "Verifies 12 DIP edge margins on both width-constrained and height-constrained windows.",
+							})
+						})
+					})
+				}, vp.w, vp.h)
+
+				tt.Key(0, ui.KeyTab)
+				tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+				if !ok {
+					t.Fatal("expected tooltip mounted")
+				}
+				const eps = 0.5
+				maxRight := float32(vp.w) - 12 + eps
+				maxBottom := float32(vp.h) - 12 + eps
+				if tip.Bounds.W <= 0 || tip.Bounds.H <= 0 {
+					t.Fatalf("non-positive tooltip size: %+v", tip.Bounds)
+				}
+				if tip.Bounds.X < 12-eps || tip.Bounds.X+tip.Bounds.W > maxRight || tip.Bounds.Y < 12-eps || tip.Bounds.Y+tip.Bounds.H > maxBottom {
+					t.Fatalf("tooltip %+v violated 12 DIP margin inside %dx%d viewport", tip.Bounds, vp.w, vp.h)
+				}
+			})
+		}
+	}
+
+	// Degenerate < 24 DIP viewport must never panic or pass negative dimensions.
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		c.Key("deg")
+		b := button.Button(c, "x", button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, ReduceMotion: true}})
+		hovercard.HoverCard(c, b, hovercard.Options{ID: "deg", ReduceMotion: true}, func() {
+			hovercard.Summary(c, hovercard.SummaryOptions{Title: "Degenerate"})
+		})
+	}, 18, 18)
+	tt.Key(0, ui.KeyTab)
+	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Bounds.W <= 0 || tip.Bounds.H <= 0 {
+		t.Fatalf("expected non-negative tooltip in degenerate 18x18 window, got ok=%v bounds=%+v", ok, tip.Bounds)
+	}
+}
+
+func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T) {
+	clicks := 0
+	var scope hovercard.Scope
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(24).Children(func() {
+			c.Key("hybrid-trigger")
+			b := button.Button(c, "session.go", button.ButtonOptions{Style: button.ButtonStyle{ReduceMotion: true}})
+			b.OnClick(func() { clicks++ })
+			hovercard.HoverCard(c, b, hovercard.Options{
+				ID:           "hybrid",
+				Scope:        &scope,
+				ReduceMotion: true,
+			}, func() {
+				hovercard.Summary(c, hovercard.SummaryOptions{Title: "Hybrid input preview"})
+			})
+		})
+	}, 420, 260)
+
+	btn, _ := tt.AccessByRole(ui.RoleButton, "session.go")
+	bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
+
+	// Pure touch device (all pointers coarse and non-hover) skips hover and activates tap directly.
+	tt.SetPreferences(ui.Preferences{
+		NoHover:    true,
+		NoAnyHover: true,
+		Pointer:    ui.PointerCoarse,
+		AnyPointer: ui.PointerCoarse,
+	})
+	tt.Move(bx, by)
+	tt.Advance(time.Second)
+	if scope.IsOpen() {
+		t.Fatal("pure touch device unexpectedly opened HoverCard on hover")
+	}
+	tt.ClickAt(bx, by)
+	if clicks != 1 {
+		t.Fatalf("expected pure touch tap to fire OnClick once, got %d", clicks)
+	}
+
+	// Hybrid touch-primary device with an attached fine mouse/trackpad opens on hover and preserves click.
+	tt.SetPreferences(ui.Preferences{
+		NoHover:    true,
+		NoAnyHover: false,
+		Pointer:    ui.PointerCoarse,
+		AnyPointer: ui.PointerFine,
+	})
+	tt.Move(380, 220)
+	tt.Move(bx, by)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	if scope.ActiveID() != "hybrid" {
+		t.Fatalf("hybrid touch+mouse device failed to open HoverCard on hover: active=%q", scope.ActiveID())
+	}
+	tt.ClickAt(bx, by)
+	if clicks != 2 || scope.IsOpen() {
+		t.Fatalf("expected click on hybrid device to trigger action and close preview: clicks=%d open=%v", clicks, scope.IsOpen())
+	}
+}

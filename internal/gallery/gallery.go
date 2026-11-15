@@ -28,6 +28,7 @@ type State struct {
 	Metadata           metadataFamily
 	ColorPickers       colorPickerFamily
 	Dropzones          dropzoneFamily
+	HoverCards         hoverCardFamily
 
 	locale         string
 	setLocale      func(string)

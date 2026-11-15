@@ -15,7 +15,7 @@ import (
 var uiPkgCandidates = []string{
 	"badge", "breadcrumb", "button", "calendar", "card", "chart", "checkbox",
 	"checklist", "codeblock", "codeeditor", "colorpicker", "descriptions", "diffviewer",
-	"filetree", "gauge", "heatmap", "icons", "input", "link", "markdown",
+	"filetree", "gauge", "heatmap", "hovercard", "icons", "input", "link", "markdown",
 	"menu", "menubar", "meter", "motion", "notification", "picker", "radiocard", "recorder",
 	"segmented", "sidebar", "skeleton", "slider", "speechbubble", "split", "status", "stepper", "surface",
 	"table", "tabs", "tag", "terrain", "textarea", "theme", "toggle", "treetable", "working",

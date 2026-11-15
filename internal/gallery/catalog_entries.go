@@ -407,4 +407,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("ShortcutRecorder-01", "Shortcut Recorder", shortcutCatalogEntry(1)),
 	catalogIdentity("ShortcutRecorder-02", "Scoped Shortcut Rows", shortcutCatalogEntry(2)),
 	catalogIdentity("Keybindings-01", "Keybindings Settings", keybindingsCatalogEntry()),
+
+	catalogIdentity("HoverCard-01", "Inline Reference Hover Card", hoverCardCatalogEntry(0)),
+	catalogIdentity("HoverCard-02", "Scoped List Hover Card", hoverCardCatalogEntry(1)),
+	catalogIdentity("HoverCard-03", "Placement and Scroll Hover Card", hoverCardCatalogEntry(2)),
 }
