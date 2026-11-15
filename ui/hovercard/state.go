@@ -25,13 +25,16 @@ var nextCardToken atomic.Uint64
 // The zero value is ready for use. Keep each Scope on the owning window or view
 // model rather than in package-global state.
 type Scope struct {
-	activeToken  uint64
-	activeID     string
-	activeY      float32
-	warmUntil    time.Time
-	lastClosed   uint64
-	pendingToken uint64
-	pendingDue   time.Time
+	activeToken      uint64
+	activeID         string
+	activeY          float32
+	warmUntil        time.Time
+	lastClosed       uint64
+	lastClosedY      float32
+	lastClosedAt     time.Time
+	pendingToken     uint64
+	pendingDue       time.Time
+	pendingClaimedAt time.Time
 }
 
 // IsOpen reports whether any HoverCard in s is currently open.
@@ -59,8 +62,11 @@ func (s *Scope) Close() {
 	s.activeY = 0
 	s.warmUntil = time.Time{}
 	s.lastClosed = 0
+	s.lastClosedY = 0
+	s.lastClosedAt = time.Time{}
 	s.pendingToken = 0
 	s.pendingDue = time.Time{}
+	s.pendingClaimedAt = time.Time{}
 }
 
 func (s *Scope) owns(token uint64) bool {
@@ -84,6 +90,7 @@ func (s *Scope) armPending(token uint64, due time.Time) bool {
 	notify := s.pendingToken != token && s.activeToken != 0 && s.activeToken != token
 	s.pendingToken = token
 	s.pendingDue = due
+	s.pendingClaimedAt = time.Time{}
 	return notify
 }
 
@@ -93,41 +100,61 @@ func (s *Scope) clearPending(token uint64) {
 	}
 	s.pendingToken = 0
 	s.pendingDue = time.Time{}
+	s.pendingClaimedAt = time.Time{}
 }
 
 func (s *Scope) preempted(token uint64, now time.Time) bool {
 	if s == nil || s.pendingToken == 0 || s.pendingToken == token || now.IsZero() {
 		return false
 	}
-	return !now.Before(s.pendingDue)
+	if now.Before(s.pendingDue) {
+		return false
+	}
+	if !s.pendingClaimedAt.IsZero() && !s.pendingClaimedAt.Equal(now) {
+		s.pendingToken = 0
+		s.pendingDue = time.Time{}
+		s.pendingClaimedAt = time.Time{}
+		return false
+	}
+	s.pendingClaimedAt = now
+	return true
 }
 
 func (s *Scope) hasPendingOther(token uint64) bool {
 	return s != nil && s.pendingToken != 0 && s.pendingToken != token
 }
 
-// claim marks token as the active card in s and returns whether another open
-// sibling card was evicted along with its previous vertical anchor coordinate.
-func (s *Scope) claim(token uint64, id string, anchorY float32, now time.Time, warmWindow time.Duration) (evicted bool, warm bool, prevY float32) {
+// claim marks token as the active card in s and returns whether an active
+// sibling card still needs invalidation (evicted), whether a sibling was
+// replaced on this frame (swapped), whether warm timing applies, and the
+// replaced sibling's anchor Y coordinate.
+func (s *Scope) claim(token uint64, id string, anchorY float32, now time.Time, warmWindow time.Duration) (evicted bool, swapped bool, warm bool, prevY float32) {
 	if s == nil {
-		return false, false, 0
+		return false, false, false, 0
 	}
 	evicted = s.activeToken != 0 && s.activeToken != token
-	prevY = s.activeY
-	warm = evicted || (!s.warmUntil.IsZero() && !now.After(s.warmUntil))
+	justPreempted := !evicted && s.lastClosed != 0 && s.lastClosed != token && !now.IsZero() && s.lastClosedAt.Equal(now)
+	swapped = evicted || justPreempted
+	if evicted {
+		prevY = s.activeY
+	} else if justPreempted {
+		prevY = s.lastClosedY
+	}
+	warm = swapped || (!s.warmUntil.IsZero() && !now.After(s.warmUntil))
 	s.activeToken = token
 	s.activeID = id
 	s.activeY = anchorY
-	if s.pendingToken == token {
+	if s.pendingToken == token || (!s.pendingDue.IsZero() && !now.Before(s.pendingDue)) {
 		s.pendingToken = 0
 		s.pendingDue = time.Time{}
+		s.pendingClaimedAt = time.Time{}
 	}
 	if warmWindow > 0 && !now.IsZero() {
 		s.warmUntil = now.Add(warmWindow)
 	} else {
 		s.warmUntil = time.Time{}
 	}
-	return evicted, warm, prevY
+	return evicted, swapped, warm, prevY
 }
 
 func (s *Scope) touch(token uint64, id string, anchorY float32, now time.Time, warmWindow time.Duration) {
@@ -150,14 +177,17 @@ func (s *Scope) release(token uint64, now time.Time, warmWindow time.Duration, c
 	if s.pendingToken == token {
 		s.pendingToken = 0
 		s.pendingDue = time.Time{}
+		s.pendingClaimedAt = time.Time{}
 	}
 	if s.activeToken != token {
 		return
 	}
+	s.lastClosed = token
+	s.lastClosedY = s.activeY
+	s.lastClosedAt = now
 	s.activeToken = 0
 	s.activeID = ""
 	s.activeY = 0
-	s.lastClosed = token
 	if clearWarm || warmWindow <= 0 || now.IsZero() {
 		s.warmUntil = time.Time{}
 		return
