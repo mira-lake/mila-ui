@@ -66,7 +66,7 @@ type Options struct {
 	Disabled bool
 	// ReduceMotion disables open/close transitions in addition to system ReduceMotion preferences.
 	ReduceMotion bool
-	// Appearance supplies the window appearance for translucent/opaque floating surface styling.
+	// Appearance supplies the window appearance whose overlay RGB tone is rendered opaque for preview legibility.
 	Appearance *theme.Appearance
 	// OnOpenChange runs when the card transitions between closed and open states.
 	OnOpenChange func(open bool)
@@ -80,6 +80,7 @@ type cardLocal struct {
 	open            bool
 	openedByFocus   bool
 	warmEntered     bool
+	instantSwap     bool
 	dismissed       bool
 	panelWasHovered bool
 	hoverSince      time.Time
@@ -304,6 +305,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				evicted, warm = o.Scope.claim(st.token, id, now, warmWindow)
 			}
 			st.warmEntered = warm
+			st.instantSwap = evicted
 			st.openedByFocus = true
 			st.openAnchor = bounds
 			st.openWinW, st.openWinH = winW, winH
@@ -323,8 +325,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				delay = warmDelay
 			}
 			due := st.hoverSince.Add(delay)
-			if o.Scope != nil {
-				o.Scope.armPending(st.token, due)
+			if o.Scope != nil && o.Scope.armPending(st.token, due) {
+				c.Invalidate()
 			}
 			if wait := due.Sub(now); wait > 0 {
 				c.After(wait)
@@ -335,6 +337,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				evicted, warm = o.Scope.claim(st.token, id, now, warmWindow)
 			}
 			st.warmEntered = warm
+			st.instantSwap = evicted
 			st.openedByFocus = false
 			st.openAnchor = bounds
 			st.openWinW, st.openWinH = winW, winH
@@ -426,7 +429,8 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			appearances = []*theme.Appearance{o.Appearance}
 		}
 		t := c.Theme()
-		cardBg := theme.OverlayColor(theme.OverlaySurfaceColor(t), appearances).Alpha(1)
+		rawBg := theme.OverlayColor(theme.OverlaySurfaceColor(t), appearances)
+		cardBg := ui.RGB(rawBg.R, rawBg.G, rawBg.B)
 		surface.StyleFloating(c, panel, nil)
 		shadowAlpha := float32(0.11)
 		if t.Dark {
@@ -444,17 +448,30 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		}
 		if reduced {
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
+		} else if st.instantSwap {
+			warmExit := 90 * time.Millisecond
+			if exitDur < 0 {
+				warmExit = -1
+			}
+			panel.Transition(ui.ElementTransition{
+				Duration:     55 * time.Millisecond,
+				Ease:         ui.EaseOut,
+				ExitDuration: warmExit,
+				ExitEase:     ui.EaseIn,
+				Enter:        &ui.Motion{Opacity: 0.86},
+				Exit:         &ui.Motion{Opacity: 0},
+			})
 		} else if st.warmEntered {
 			warmExit := 90 * time.Millisecond
 			if exitDur < 0 {
 				warmExit = -1
 			}
 			panel.Transition(ui.ElementTransition{
-				Duration:     110 * time.Millisecond,
+				Duration:     95 * time.Millisecond,
 				Ease:         ui.EaseOut,
 				ExitDuration: warmExit,
 				ExitEase:     ui.EaseIn,
-				Enter:        &ui.Motion{Opacity: 0},
+				Enter:        &ui.Motion{Opacity: 0, Scale: 0.98},
 				Exit:         &ui.Motion{Opacity: 0},
 			})
 		} else {

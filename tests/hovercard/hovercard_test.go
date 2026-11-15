@@ -575,15 +575,18 @@ func TestMotionMidCloseReversalAndWarmCrossfade(t *testing.T) {
 		t.Fatalf("mid-close grace reversal dropped alpha card: active=%q", scope.ActiveID())
 	}
 
-	// Rapid switch to sibling uses warm crossfade (60ms) and settles with zero lingering timers.
+	// Rapid switch to sibling uses warm handoff (60ms), immediately removes the prior card without double-card overlap, and settles cleanly.
 	tt.Move(bx, by)
 	tt.Advance(hovercard.DefaultWarmDelay + 10*time.Millisecond)
 	if scope.ActiveID() != "beta" || !tt.HasText("Preview beta") {
-		t.Fatalf("warm crossfade failed to switch to beta: active=%q", scope.ActiveID())
+		t.Fatalf("warm handoff failed to switch to beta: active=%q", scope.ActiveID())
+	}
+	if tt.HasText("Preview alpha") {
+		t.Fatal("warm handoff left prior card text visible concurrently (double-card ghosting)")
 	}
 	tt.Advance(200 * time.Millisecond)
 	if tt.FramePending() {
-		t.Fatal("warm crossfade left pending frames after settling")
+		t.Fatal("warm handoff left pending frames after settling")
 	}
 
 	// Dismiss and verify ReduceMotion settles immediately without scheduling transition frames.

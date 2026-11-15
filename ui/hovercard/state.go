@@ -75,12 +75,14 @@ func (s *Scope) isWarm(token uint64, now time.Time) bool {
 	return !s.warmUntil.IsZero() && !now.After(s.warmUntil) && s.lastClosed != token
 }
 
-func (s *Scope) armPending(token uint64, due time.Time) {
+func (s *Scope) armPending(token uint64, due time.Time) bool {
 	if s == nil {
-		return
+		return false
 	}
+	notify := s.pendingToken != token && s.activeToken != 0 && s.activeToken != token
 	s.pendingToken = token
 	s.pendingDue = due
+	return notify
 }
 
 func (s *Scope) clearPending(token uint64) {
