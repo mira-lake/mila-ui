@@ -27851,3 +27851,33 @@ func TagInputSuggestionsHelp() string { return In(i18n.Locale()).TagInputSuggest
 func (msgs Messages) TagInputSuggestionsHelp() string {
 	return Catalog.Format(msgs.locale, "tagInputSuggestionsHelp", nil)
 }
+
+// CatalogTagInputSuggestionsName returns a localized message.
+func CatalogTagInputSuggestionsName() string {
+	return In(i18n.Locale()).CatalogTagInputSuggestionsName()
+}
+
+// CatalogTagInputSuggestionsName returns a localized message.
+func (msgs Messages) CatalogTagInputSuggestionsName() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_input_suggestions_name", nil)
+}
+
+// CatalogTagInputSuggestionsShort returns a localized message.
+func CatalogTagInputSuggestionsShort() string {
+	return In(i18n.Locale()).CatalogTagInputSuggestionsShort()
+}
+
+// CatalogTagInputSuggestionsShort returns a localized message.
+func (msgs Messages) CatalogTagInputSuggestionsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_input_suggestions_short", nil)
+}
+
+// CatalogTagInputSuggestionsPurpose returns a localized message.
+func CatalogTagInputSuggestionsPurpose() string {
+	return In(i18n.Locale()).CatalogTagInputSuggestionsPurpose()
+}
+
+// CatalogTagInputSuggestionsPurpose returns a localized message.
+func (msgs Messages) CatalogTagInputSuggestionsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tag_input_suggestions_purpose", nil)
+}

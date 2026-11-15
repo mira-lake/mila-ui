@@ -33,3 +33,10 @@ func TestTagInputRoutesAndHostActions(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestTagInputSuggestionsCatalogTranslation(t *testing.T) {
+	entry := tagSuggestionsCatalogEntry()
+	if got := rawCatalogText("en", entry, "purpose"); got != "Choose existing tags or create a new one while typing." {
+		t.Fatalf("purpose = %q", got)
+	}
+}

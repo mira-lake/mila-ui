@@ -6537,5 +6537,8 @@
   "navOrganizedworking_state": "工作状态",
   "tagInputSuggestionsTitle": "标签候选输入",
   "tagInputSuggestionsPurpose": "输入中选择已有标签，也可创建新标签。",
-  "tagInputSuggestionsHelp": "输入搜索标签，选择候选或创建。↑ ↓ 切换，Esc 收起。"
+  "tagInputSuggestionsHelp": "输入搜索标签，选择候选或创建。↑ ↓ 切换，Esc 收起。",
+  "catalog_tag_input_suggestions_name": "标签候选输入",
+  "catalog_tag_input_suggestions_short": "标签候选输入",
+  "catalog_tag_input_suggestions_purpose": "输入中选择已有标签，也可创建新标签。"
 }
