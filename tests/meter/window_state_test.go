@@ -1,0 +1,291 @@
+package meter_test
+
+import (
+	"image/color"
+	"math"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	meterui "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func windowCellSamples(tt *ui.Tester, first, second ui.Rect) (out [200]color.RGBA) {
+	img := tt.Image()
+	step := second.X - first.X
+	for i := range out {
+		x := int(first.X + float32(i%20)*step + first.W/2)
+		y := int(first.Y + float32(i/20)*step + first.H/2)
+		out[i] = img.RGBAAt(x, y)
+	}
+	return out
+}
+
+func TestContextWindowInterruptedMapKeepsPaintedColors(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil, nil)
+	tt := windowTester(&v, &o)
+	m, ok := tt.AccessByRole(ui.RoleMeter, "")
+	if !ok {
+		t.Fatal("missing occupancy map")
+	}
+	row := windowGridRow(t, tt, m.Bounds, 1)
+	v = windowSnapshot(true)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	before := windowCellSamples(tt, row[0], row[1])
+	// A second balanced update takes over at the same instant, without changing
+	// most target cells. Its first frame must start at what was actually painted.
+	v.Used.Amount += 1000
+	v.Remaining.Amount -= 1000
+	v.Categories[5].Value.Amount += 1000
+	tt.Frame()
+	after := windowCellSamples(tt, row[0], row[1])
+	for i := range before {
+		if after[i] != before[i] {
+			t.Errorf("cell %d jumped on interruption: %v -> %v", i, before[i], after[i])
+			break
+		}
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("123.0k") || !tt.HasText("324.0k 可用") || tt.FramePending() {
+		t.Fatal("interrupted update did not settle at the new balanced snapshot")
+	}
+}
+
+func TestContextWindowCompactionTargetsOnlyKnownPrefixes(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil, nil)
+	tt := windowTester(&v, &o)
+	m, ok := tt.AccessByRole(ui.RoleMeter, "")
+	if !ok {
+		t.Fatal("missing occupancy map")
+	}
+	row := windowGridRow(t, tt, m.Bounds, 1)
+	before := windowCellSamples(tt, row[0], row[1])
+	o.Compaction = meterui.ContextCompaction{
+		ID: "prefix-request", Phase: meterui.ContextCompactionRunning,
+		Targets: []meterui.ContextCompactionTarget{
+			{CategoryID: "messages", Amount: 20000},
+			{CategoryID: "files", Amount: 21201},
+			{CategoryID: "system", Amount: -1},
+			{CategoryID: "tools", Amount: math.NaN()},
+			{CategoryID: "skills", Amount: math.Inf(1)},
+			{CategoryID: "summary", Amount: 1},
+			{CategoryID: "absent", Amount: 20000},
+		},
+	}
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	after := windowCellSamples(tt, row[0], row[1])
+	for i := range before {
+		// Messages starts at 61,400. Cells sample the middle of each
+		// 2,375-unit interval; only its first 20,000 units may shimmer.
+		at := (float64(i) + .5) * 2375
+		wantChanged := at >= 61400 && at < 81400
+		if changed := after[i] != before[i]; changed != wantChanged {
+			t.Errorf("cell %d at %.0f changed=%t, want %t", i, at, changed, wantChanged)
+		}
+	}
+	// Independent observations remain host-controlled during a running request.
+	v = windowSnapshot(true)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") || o.Compaction.Phase != meterui.ContextCompactionRunning {
+		t.Fatal("running compaction blocked an independent snapshot or advanced itself")
+	}
+	o.ReduceMotion = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("instance reduced motion retained the running paint loop")
+	}
+}
+
+func TestContextWindowCurrentCallbackAndExplicitRelease(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil, nil)
+	oldCalls, calls := 0, 0
+	o.OnCompact = func() { oldCalls++ }
+	tt := windowTester(&v, &o)
+	o.OnCompact = func() {
+		calls++
+		o.Compaction = meterui.ContextCompaction{ID: "current", Phase: meterui.ContextCompactionRunning}
+	}
+	tt.Frame()
+	if err := tt.Click("压缩上下文"); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err := tt.Click("正在压缩"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeySpace)
+	}
+	if oldCalls != 0 || calls != 1 {
+		t.Fatalf("stale or repeated action: old=%d current=%d", oldCalls, calls)
+	}
+	v = windowSnapshot(true)
+	o.Compaction.Phase = meterui.ContextCompactionDone
+	for _, release := range []meterui.ContextAmount{
+		{}, {Known: true, Amount: -1}, {Known: true, Amount: math.NaN()}, {Known: true, Amount: math.Inf(1)},
+	} {
+		o.Compaction.Released = release
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleStatus, "上下文已整理"); !ok {
+			t.Fatalf("invalid/unknown release inferred savings: %+v", release)
+		}
+	}
+	o.Compaction.Released = meterui.ContextAmount{Known: true, Text: "none", Quality: "="}
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "已释放 = none"); !ok {
+		t.Fatal("explicit zero release lost host formatting or quality")
+	}
+}
+
+func TestContextWindowCategoryAndFileIdentityAcrossReplacement(t *testing.T) {
+	v := windowSnapshot(false)
+	original := slices.Clone(v.Categories)
+	open, files := true, false
+	o := windowOptions(&open, &files)
+	tt := windowTester(&v, &o)
+	if err := tt.Click("Files, 21.2k, 4.5%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if err := tt.Click("Messages, 257.0k, 54.1%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(480, 880)
+	if !reflect.DeepEqual(v.Categories, original) {
+		t.Fatal("inspection mutated caller-owned categories")
+	}
+	slices.Reverse(v.Categories)
+	v.Categories[0].Name = "Recent messages"
+	v.Categories[0].Value.Amount += 1000
+	v.Used.Amount += 1000
+	v.Remaining.Amount -= 1000
+	tt.Frame()
+	if !tt.Focused("Recent messages, 258.0k, 54.3%") || !tt.HasText("Recent messages · 258.0k") {
+		t.Fatal("replacement/reorder lost original category focus or inspected stale values")
+	}
+	// A missing file category moves the same independent preference to the
+	// separate disclosure. Removing a pinned category must not pin its successor.
+	v.Categories = []meterui.ContextCategory{{ID: "replacement", Name: "Replacement", Value: v.Used}}
+	tt.Frame()
+	tt.Advance(time.Second)
+	replacement, ok := tt.Access("Replacement, 319.4k, 67.2%")
+	if !ok || replacement.Checked || tt.HasText("Recent messages · 258.0k") || !files || !tt.HasText("AGENTS.md") {
+		t.Fatal("removed IDs leaked inspection or reset independent file preference")
+	}
+	open = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	open = true
+	v = windowSnapshot(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if !files || !tt.HasText("AGENTS.md") {
+		t.Fatal("inline file preference did not survive folding and category replacement")
+	}
+}
+
+func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
+	v := meterui.ContextSnapshot{
+		Used:                 meterui.ContextAmount{Known: true, Amount: 100},
+		Window:               meterui.ContextAmount{Known: true, Amount: 200},
+		Remaining:            meterui.ContextAmount{Known: true, Amount: 80},
+		CategoriesComparable: true,
+		Categories: []meterui.ContextCategory{
+			{ID: "tiny", Name: "Tiny", Value: meterui.ContextAmount{Known: true, Amount: .2, Text: "0.2"}, Color: meterui.UsageColor(0)},
+			{ID: "files", Name: "Files", Value: meterui.ContextAmount{Known: true, Amount: 19.8, Text: "19.8"}, Color: meterui.UsageColor(1)},
+			{ID: "messages", Name: "Messages", Value: meterui.ContextAmount{Known: true, Amount: 80}, Color: meterui.UsageColor(2)},
+		},
+	}
+	reserve := meterui.ContextAmount{Known: true, Amount: 20}
+	o := meterui.ContextWindowOptions{Usage: meterui.ContextUsageOptions{Buffer: &reserve}, ReduceMotion: true}
+	tt := windowTester(&v, &o)
+	m, ok := tt.AccessByRole(ui.RoleMeter, "")
+	if !ok || m.Now != 100 || m.Max != 200 {
+		t.Fatalf("map replaced exact observations: %+v", m)
+	}
+	row := windowGridRow(t, tt, m.Bounds, 1)
+	paint := windowCellSamples(tt, row[0], row[1])
+	th := theme.Theme(false)
+	free := th.Border.Mix(th.Surface, .65)
+	for i := 0; i < 180; i++ {
+		want := v.Categories[1].Color
+		if i >= 20 {
+			want = v.Categories[2].Color
+		}
+		if i >= 100 {
+			want = free
+		}
+		if got := paint[i]; got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}) {
+			t.Fatalf("cell %d painted %v, want %v", i, got, want)
+		}
+	}
+	step := row[1].X - row[0].X
+	for _, probe := range []struct {
+		cell int
+		want string
+	}{{0, "Files · 19.8"}, {19, "Files · 19.8"}, {20, "Messages · 80"}, {99, "Messages · 80"}, {100, "剩余额度 · 80"}, {179, "剩余额度 · 80"}, {180, "预留缓冲 · 20"}, {199, "预留缓冲 · 20"}} {
+		tt.Move(row[0].X+float32(probe.cell%20)*step+row[0].W/2, row[0].Y+float32(probe.cell/20)*step+row[0].H/2)
+		if !tt.HasText(probe.want) {
+			t.Errorf("cell %d did not inspect %q", probe.cell, probe.want)
+		}
+	}
+	tt.Move(480, 880)
+	if err := tt.Click("Tiny, 0.2, 0.1%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(480, 880)
+	if !tt.HasText("Tiny · 0.2") || !tt.HasText("19.8") {
+		t.Fatal("a below-resolution category or independent exact amount became unavailable")
+	}
+	v.Categories[0].Value.Text = "0.20 units"
+	v.Categories[0].Value.Quality = "≈"
+	tt.Frame()
+	if !tt.HasText("Tiny · ≈ 0.20 units") {
+		t.Fatal("inspection discarded updated host precision or quality")
+	}
+	tt.Key(0, ui.KeyEscape)
+	v.Remaining.Known = false
+	tt.Frame()
+	tt.Move(row[0].X+row[0].W/2, row[0].Y+5*step+row[0].H/2)
+	if tt.HasText("剩余额度 · 80") || !tt.HasText("— 可用") {
+		t.Fatal("an incomplete budget invented available cells")
+	}
+	tt.Move(480, 880)
+	v.Used.Amount = 220
+	tt.Frame()
+	m, ok = tt.AccessByRole(ui.RoleMeter, "")
+	if !ok || m.Now != 220 || m.Max != 220 || !tt.HasText("110.0%") {
+		t.Fatalf("overage was clipped to map capacity: %+v", m)
+	}
+}
+
+func TestContextWindowMapDoesNotCreateCellTabStops(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil, nil)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(360).Children(func() {
+			ui.Button(c, "Before")
+			meterui.ContextWindow(c, v, o)
+			ui.Button(c, "After")
+		})
+	}, 500, 900)
+	if err := tt.Click("Before"); err != nil {
+		t.Fatal(err)
+	}
+	for range 8 {
+		tt.Key(0, ui.KeyTab)
+		if tt.Focused("After") {
+			return
+		}
+	}
+	t.Fatal("map trapped Tab traversal instead of using category-level inspection")
+}
