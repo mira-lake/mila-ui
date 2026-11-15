@@ -361,3 +361,25 @@ func TestEmptyReaderDoesNotCopyPlaceholderAsValue(t *testing.T) {
 		t.Fatal("placeholder became field content")
 	}
 }
+
+func TestEscapeFromFocusedActionsCancelsDraft(t *testing.T) {
+	for _, tabs := range []int{1, 2} {
+		f, tt := setup()
+		click(t, tt, "First")
+		tt.Type("unconfirmed")
+		for i := 0; i < tabs; i++ {
+			tt.Key(0, ui.KeyTab)
+		}
+		action := "Confirm text: First"
+		if tabs == 2 {
+			action = "Cancel editing: First"
+		}
+		if !tt.Focused(action) {
+			t.Fatalf("action was not focused: %s", action)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if f.state[0].Editing() || f.state[0].Draft() != f.source[0].Value || len(f.changes) != 0 || !tt.Focused("First") {
+			t.Fatalf("Escape from %s did not discard and return focus", action)
+		}
+	}
+}
