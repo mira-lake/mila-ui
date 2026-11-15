@@ -51,51 +51,6 @@
   "@presenceOnline": {
     "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "@reorderListEmpty": {
-    "description": "Fallback empty-state caption when a reorderable list has zero items."
-  },
-  "@reorderListHandle": {
-    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      },
-      "title": {
-        "type": "String"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListHandleHint": {
-    "description": "Accessible description on an active reorder grip handle."
-  },
-  "@reorderListLabel": {
-    "description": "Default accessible label for a reorderable priority list."
-  },
-  "@reorderListMoved": {
-    "description": "Live announcement emitted when an item moves to a new 1-based position.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      },
-      "title": {
-        "type": "String"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListUntitled": {
-    "description": "Fallback item name when Title is empty.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      }
-    }
-  },
   "@saveConfirmed": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
@@ -526,12 +481,6 @@
   "recorderConfirm": "Finish recording",
   "recorderLabel": "Voice recorder",
   "recorderStart": "Start recording",
-  "reorderListEmpty": "No items to reorder",
-  "reorderListHandle": "{title}, item {position} of {total}",
-  "reorderListHandleHint": "Drag handle or press Up and Down arrow keys to reorder",
-  "reorderListLabel": "Reorderable list",
-  "reorderListMoved": "{title} moved to item {position} of {total}",
-  "reorderListUntitled": "Item {position}",
   "saveConfirmed": "Confirmed",
   "saveFailed": "Save failed · changes retained",
   "saveSaving": "Saving · awaiting receipt",
@@ -555,28 +504,9 @@
   "sessionUnread": "Idle with unread replies",
   "sessionWaiting": "A question or approval needs attention; execution may continue",
   "sessionWithUnread": "{status} · Unread replies",
-  "shortcutCancel": "Cancel",
-  "shortcutCancelRecording": "Cancel recording",
-  "shortcutClear": "Clear shortcut",
-  "shortcutCleared": "Shortcut cleared",
-  "shortcutConflict": "Already used by {action}",
-  "shortcutConflictScope": "Already used by {action} ({scope})",
-  "shortcutKeepCurrent": "Keep current",
-  "shortcutLabel": "Keyboard shortcut",
-  "shortcutModifierRequired": "Include a modifier key, or press F1–F12",
-  "shortcutPlaceholder": "Record shortcut",
-  "shortcutRecordedAnnounce": "Recorded {shortcut}",
-  "shortcutRecording": "Press keys…",
-  "shortcutRecordingAnnounce": "Recording shortcut. Press Escape to cancel.",
-  "shortcutReservedBrowser": "Browsers commonly intercept this shortcut",
-  "shortcutReservedSystem": "Reserved by the operating system",
-  "shortcutReset": "Reset shortcut",
-  "shortcutUnassigned": "Unassigned",
-  "shortcutUseAnyway": "Use anyway",
   "skeletonLoading": "Loading content",
   "sliderNumberInvalid": "Enter a valid value from {min} to {max}.",
   "sliderNumberStepInvalid": "Enter a valid value from {min} to {max}, in steps of {step}.",
-  "sparklineEmpty": "No samples",
   "spoilerHide": "Hide {label}",
   "spoilerLabel": "Hidden text",
   "spoilerShow": "Show {label}",
@@ -668,5 +598,100 @@
         "type": "String"
       }
     }
-  }
+  },
+  "@reorderListEmpty": {
+    "description": "Fallback empty-state caption when a reorderable list has zero items."
+  },
+  "@reorderListHandle": {
+    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListHandleHint": {
+    "description": "Accessible description on an active reorder grip handle."
+  },
+  "@reorderListLabel": {
+    "description": "Default accessible label for a reorderable priority list."
+  },
+  "@reorderListMoved": {
+    "description": "Live announcement emitted when an item moves to a new 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListUntitled": {
+    "description": "Fallback item name when Title is empty.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "reorderListEmpty": "No items to reorder",
+  "reorderListHandle": "{title}, item {position} of {total}",
+  "reorderListHandleHint": "Drag handle or press Up and Down arrow keys to reorder",
+  "reorderListLabel": "Reorderable list",
+  "reorderListMoved": "{title} moved to item {position} of {total}",
+  "reorderListUntitled": "Item {position}",
+  "sparklineEmpty": "No samples",
+  "shortcutCancel": "Cancel",
+  "shortcutCancelRecording": "Cancel recording",
+  "shortcutClear": "Clear shortcut",
+  "shortcutCleared": "Shortcut cleared",
+  "shortcutConflict": "Already used by {action}",
+  "shortcutConflictScope": "Already used by {action} ({scope})",
+  "shortcutKeepCurrent": "Keep current",
+  "shortcutLabel": "Keyboard shortcut",
+  "shortcutModifierRequired": "Include a modifier key, or press F1–F12",
+  "shortcutPlaceholder": "Record shortcut",
+  "shortcutRecordedAnnounce": "Recorded {shortcut}",
+  "shortcutRecording": "Press keys…",
+  "shortcutRecordingAnnounce": "Recording shortcut. Press Escape to cancel.",
+  "shortcutReservedBrowser": "Browsers commonly intercept this shortcut",
+  "shortcutReservedSystem": "Reserved by the operating system",
+  "shortcutReset": "Reset shortcut",
+  "shortcutUnassigned": "Unassigned",
+  "shortcutUseAnyway": "Use anyway",
+  "editableTextConfirm": "Confirm text",
+  "editableTextCancel": "Cancel editing",
+  "editableTextEdit": "Edit text",
+  "filterAdd condition": "Add filter",
+  "filterClear all": "Clear all",
+  "filterRemove": "Remove",
+  "filterField": "Field",
+  "filterMatch all conditions": "Active filters",
+  "filterNo conditions": "No filters applied",
+  "filterNeeds attention": "Needs attention",
+  "filterField unavailable": "Field unavailable",
+  "filterChoose an available operator": "Choose an available operator",
+  "filterThis operator takes no value": "This operator takes no value",
+  "filterEnter a value": "Enter a value",
+  "filterUse YYYY-MM-DD": "Use YYYY-MM-DD",
+  "filterChoose a value": "Choose a value",
+  "filterValue unavailable": "Value unavailable",
+  "filterValue editor unavailable": "Value editor unavailable",
+  "filterBackFields": "Back to fields",
+  "filterNoValues": "No available values",
+  "filterDuplicateField": "Multiple conditions",
+  "filterFiniteChoices": "Requires finite choices",
+  "filterDifferentOperator": "Different predicate",
+  "filterMultiple conditions for one field": "Multiple conditions for one field",
+  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated"
 }

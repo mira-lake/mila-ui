@@ -13,9 +13,10 @@ import (
 )
 
 type State struct {
-	TagInputs          tagInputFamily
+	TagInputs tagInputFamily
 
 	EditableTexts      [2]editableTextDemo
+	EditableModules    [2]editableTextDemo
 	EditablePreviews   [2]editableTextDemo
 	CommandPalettes    commandPaletteFamily
 	ThreadInfoNavigate func(string)

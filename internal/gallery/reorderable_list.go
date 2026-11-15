@@ -339,7 +339,7 @@ func (s *State) reorderListSections(index int) []documentSection {
 
 func reorderListCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{
-		Index:            459 + index,
+		Index:            600 + index,
 		ID:               reorderListIDs[index],
 		Name:             reorderListCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		ShortName:        reorderListCopy("zh-Hans", fmt.Sprintf("Title%d", index)),

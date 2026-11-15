@@ -13,9 +13,9 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 		id   string
 		page int
 	}{
-		{"ShortcutKeys-01", "shortcut-keys", 581},
-		{"ShortcutRecorder-01", "shortcut-recorder", 582},
-		{"ShortcutRecorder-02", "shortcut-recorder-conflict", 583},
+		{"ShortcutKeys-01", "shortcut-keys", 602},
+		{"ShortcutRecorder-01", "shortcut-recorder", 603},
+		{"ShortcutRecorder-02", "shortcut-recorder-conflict", 604},
 	}
 	for _, want := range expected {
 		entry, ok := LookupCatalogCode(want.code)

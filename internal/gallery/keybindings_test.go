@@ -15,7 +15,7 @@ func TestKeybindingsCatalogAndLazyOwners(t *testing.T) {
 	if !ok {
 		t.Fatal("LookupCatalogCode(Keybindings-01) failed")
 	}
-	if entry.ID != keybindingsSettingsID || entry.Index != 584 || entry.NavigationGroup != "场景组合" || entry.NavigationModule != "表单与设置" {
+	if entry.ID != keybindingsSettingsID || entry.Index != 605 || entry.NavigationGroup != "场景组合" || entry.NavigationModule != "表单与设置" {
 		t.Fatalf("unexpected Keybindings-01 metadata: %+v", entry)
 	}
 

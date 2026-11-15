@@ -87,6 +87,9 @@ func renderEditableText(c *ui.Context, index int, d *editableTextDemo) {
 
 func (s *State) editableTextSections(index int) []documentSection {
 	d := &s.EditableTexts[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.EditableModules[index]
+	}
 	d.ensure(index, s.locale)
 	return []documentSection{{ID: "usage", Title: editableCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
 		language := c.Locale()

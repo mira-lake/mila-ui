@@ -145,51 +145,6 @@
   "@presenceOnline": {
     "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
-  "@reorderListEmpty": {
-    "description": "Fallback empty-state caption when a reorderable list has zero items."
-  },
-  "@reorderListHandle": {
-    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      },
-      "title": {
-        "type": "String"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListHandleHint": {
-    "description": "Accessible description on an active reorder grip handle."
-  },
-  "@reorderListLabel": {
-    "description": "Default accessible label for a reorderable priority list."
-  },
-  "@reorderListMoved": {
-    "description": "Live announcement emitted when an item moves to a new 1-based position.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      },
-      "title": {
-        "type": "String"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "@reorderListUntitled": {
-    "description": "Fallback item name when Title is empty.",
-    "placeholders": {
-      "position": {
-        "type": "int"
-      }
-    }
-  },
   "@saveConfirmed": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
@@ -695,12 +650,6 @@
   "recorderConfirm": "完成录音",
   "recorderLabel": "录音",
   "recorderStart": "开始录音",
-  "reorderListEmpty": "暂无可排序条目",
-  "reorderListHandle": "{title}，第 {position} 项（共 {total} 项）",
-  "reorderListHandleHint": "拖动握柄或按上下方向键调整顺序",
-  "reorderListLabel": "拖拽排序列表",
-  "reorderListMoved": "{title} 已移至第 {position} 项（共 {total} 项）",
-  "reorderListUntitled": "第 {position} 项",
   "saveConfirmed": "已确认",
   "saveFailed": "保存失败 · 修改仍保留",
   "saveSaving": "保存中 · 等待回执",
@@ -724,28 +673,9 @@
   "sessionUnread": "空闲且有未读回复",
   "sessionWaiting": "有问题或许可待处理，执行可能仍在继续",
   "sessionWithUnread": "{status} · 有未读回复",
-  "shortcutCancel": "取消",
-  "shortcutCancelRecording": "取消录入",
-  "shortcutClear": "清除快捷键",
-  "shortcutCleared": "已清除快捷键",
-  "shortcutConflict": "已用于「{action}」",
-  "shortcutConflictScope": "已用于「{action}」（{scope}）",
-  "shortcutKeepCurrent": "保留当前",
-  "shortcutLabel": "快捷键",
-  "shortcutModifierRequired": "请配合修饰键，或按 F1–F12 功能键",
-  "shortcutPlaceholder": "录入快捷键",
-  "shortcutRecordedAnnounce": "已设为 {shortcut}",
-  "shortcutRecording": "请按下快捷键…",
-  "shortcutRecordingAnnounce": "正在录入快捷键，按 Esc 取消",
-  "shortcutReservedBrowser": "浏览器环境可能会优先截获此组合键",
-  "shortcutReservedSystem": "操作系统保留组合键，应用可能无法收到此按键",
-  "shortcutReset": "恢复默认快捷键",
-  "shortcutUnassigned": "未绑定",
-  "shortcutUseAnyway": "仍然使用",
   "skeletonLoading": "正在加载内容",
   "sliderNumberInvalid": "请输入 {min}–{max} 之间的有效数值。",
   "sliderNumberStepInvalid": "请输入 {min}–{max} 之间的有效数值，步进为 {step}。",
-  "sparklineEmpty": "暂无样本",
   "spoilerHide": "隐藏{label}",
   "spoilerLabel": "遮盖文本",
   "spoilerShow": "显示{label}",
@@ -842,5 +772,100 @@
         "type": "String"
       }
     }
-  }
+  },
+  "@reorderListEmpty": {
+    "description": "Fallback empty-state caption when a reorderable list has zero items."
+  },
+  "@reorderListHandle": {
+    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListHandleHint": {
+    "description": "Accessible description on an active reorder grip handle."
+  },
+  "@reorderListLabel": {
+    "description": "Default accessible label for a reorderable priority list."
+  },
+  "@reorderListMoved": {
+    "description": "Live announcement emitted when an item moves to a new 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListUntitled": {
+    "description": "Fallback item name when Title is empty.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
+  "reorderListEmpty": "暂无可排序条目",
+  "reorderListHandle": "{title}，第 {position} 项（共 {total} 项）",
+  "reorderListHandleHint": "拖动握柄或按上下方向键调整顺序",
+  "reorderListLabel": "拖拽排序列表",
+  "reorderListMoved": "{title} 已移至第 {position} 项（共 {total} 项）",
+  "reorderListUntitled": "第 {position} 项",
+  "sparklineEmpty": "暂无样本",
+  "shortcutCancel": "取消",
+  "shortcutCancelRecording": "取消录入",
+  "shortcutClear": "清除快捷键",
+  "shortcutCleared": "已清除快捷键",
+  "shortcutConflict": "已用于「{action}」",
+  "shortcutConflictScope": "已用于「{action}」（{scope}）",
+  "shortcutKeepCurrent": "保留当前",
+  "shortcutLabel": "快捷键",
+  "shortcutModifierRequired": "请配合修饰键，或按 F1–F12 功能键",
+  "shortcutPlaceholder": "录入快捷键",
+  "shortcutRecordedAnnounce": "已设为 {shortcut}",
+  "shortcutRecording": "请按下快捷键…",
+  "shortcutRecordingAnnounce": "正在录入快捷键，按 Esc 取消",
+  "shortcutReservedBrowser": "浏览器环境可能会优先截获此组合键",
+  "shortcutReservedSystem": "操作系统保留组合键，应用可能无法收到此按键",
+  "shortcutReset": "恢复默认快捷键",
+  "shortcutUnassigned": "未绑定",
+  "shortcutUseAnyway": "仍然使用",
+  "editableTextConfirm": "确认文字",
+  "editableTextCancel": "取消编辑",
+  "editableTextEdit": "编辑文字",
+  "filterAdd condition": "添加筛选",
+  "filterClear all": "清空条件",
+  "filterRemove": "删除",
+  "filterField": "字段",
+  "filterMatch all conditions": "当前筛选",
+  "filterNo conditions": "未应用筛选",
+  "filterNeeds attention": "需要处理",
+  "filterField unavailable": "字段不可用",
+  "filterChoose an available operator": "请选择可用操作符",
+  "filterThis operator takes no value": "该操作符无需值",
+  "filterEnter a value": "请输入值",
+  "filterUse YYYY-MM-DD": "请输入 YYYY-MM-DD 日期",
+  "filterChoose a value": "请选择值",
+  "filterValue unavailable": "值已不可用",
+  "filterValue editor unavailable": "值编辑器不可用",
+  "filterBackFields": "返回字段",
+  "filterNoValues": "没有可用选项",
+  "filterDuplicateField": "多个条件",
+  "filterFiniteChoices": "需要有限选项",
+  "filterDifferentOperator": "其他操作符",
+  "filterMultiple conditions for one field": "同一字段存在多个条件",
+  "filterCondition ID is missing or duplicated": "条件标识缺失或重复"
 }
