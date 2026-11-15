@@ -17,12 +17,13 @@ type FindState struct {
 	current, count, seen    int
 	source, query           string
 	extensions              parser.Extensions
-	cache                   map[[2]int]findText
+	cache                   map[[2]int]*findText
 	reveal, applied         uint64
 }
 type findText struct {
-	text   string
-	ranges [][2]int
+	text        string
+	ranges      [][2]int
+	decorations []ui.TextDecoration
 }
 
 // Count returns the last build's visible-text match count.
@@ -47,28 +48,32 @@ func (f *FindState) begin(source string, ext parser.Extensions) {
 	if source != f.source || f.Query != f.query || ext != f.extensions {
 		f.extensions = ext
 		f.source, f.query = source, f.Query
-		f.cache = make(map[[2]int]findText)
+		f.cache = make(map[[2]int]*findText)
 		f.current = 0
 		f.count = 0
 		f.reveal++
 	}
 	f.seen = 0
 }
-func (f *FindState) finish() {
-	f.count = f.seen
-	if f.count == 0 {
-		f.current = 0
-	}
-	f.applied = f.reveal
+
+// findPass and its paragraph references exist only during one native build.
+// The view clears its temporary pass pointer before returning; FindState stores
+// only text, ranges and reusable decoration values across builds.
+type findPass struct {
+	state *FindState
+	first findRecord
 }
-func (f *FindState) text(el ui.Element, block, line int, text string, th Theme) {
-	if f.Query == "" || text == "" {
-		return
-	}
+type findRecord struct {
+	element     ui.Element
+	block, line int
+	text        *findText
+}
+
+func (f *FindState) index(block, line int, text string) *findText {
 	key := [2]int{block, line}
 	cached, ok := f.cache[key]
 	if !ok || cached.text != text {
-		cached = findText{text: text}
+		cached = &findText{text: text}
 		runeAt := 0
 		for at := 0; at < len(text); {
 			n := strings.Index(text[at:], f.Query)
@@ -85,32 +90,72 @@ func (f *FindState) text(el ui.Element, block, line int, text string, th Theme) 
 			runeAt += utf8.RuneCountInString(text[at:z])
 			at = z
 		}
+		cached.decorations = make([]ui.TextDecoration, len(cached.ranges))
 		f.cache[key] = cached
 	}
 
-	hs := make([]ui.TextDecoration, 0, len(cached.ranges))
-	for j, r := range cached.ranges {
+	return cached
+}
+
+func (r findRecord) decorate(current int, th Theme) bool {
+	for j, hit := range r.text.ranges {
 		color := th.Link.Alpha(.18)
-		if f.seen+j == f.current {
+		if j == current {
 			color = th.Link.Alpha(.38)
 		}
-		hs = append(hs, ui.TextDecoration{Start: r[0], End: r[1], Color: color})
+		r.text.decorations[j] = ui.TextDecoration{Start: hit[0], End: hit[1], Color: color}
 	}
-	if len(hs) == 0 {
+	// Native copies the values for this build, so cache storage can be reused.
+	return ui.DecorateText(r.element, r.text.decorations) == nil
+}
+
+func (f *FindState) selectRecord(r findRecord, at int) {
+	f.targetBlock, f.targetLine = r.block, r.line
+	if f.applied != f.reveal {
+		hit := r.text.ranges[at]
+		_ = ui.RevealParagraphRange(r.element, ui.ParagraphRange{ID: r.element.ID(), Start: hit[0], End: hit[1]})
+	}
+}
+
+func (p *findPass) text(el ui.Element, block, line int, text string, th Theme) {
+	f := p.state
+	if f.Query == "" || text == "" {
 		return
 	}
+	cached := f.index(block, line, text)
+	if len(cached.ranges) == 0 {
+		return
+	}
+	record := findRecord{element: el, block: block, line: line, text: cached}
+	at := f.current - f.seen
 	// A custom transform or unsupported paragraph must not create phantom hits.
-	if err := ui.DecorateText(el, hs); err != nil {
+	if !record.decorate(at, th) {
 		return
 	}
-	if at := f.current - f.seen; at >= 0 && at < len(cached.ranges) {
-		f.targetBlock, f.targetLine = block, line
-		if f.applied != f.reveal {
-			r := cached.ranges[at]
-			_ = ui.RevealParagraphRange(el, ui.ParagraphRange{ID: el.ID(), Start: r[0], End: r[1]})
-		}
+	if f.seen == 0 {
+		p.first = record
+	}
+	if at >= 0 && at < len(cached.ranges) {
+		f.selectRecord(record, at)
 	}
 	f.seen += len(cached.ranges)
+}
+
+func (p *findPass) finish(th Theme) {
+	f := p.state
+	f.count = f.seen
+	if f.count == 0 {
+		f.current = 0
+	} else if f.current >= f.count {
+		// The selected record disappeared. Reset to the first remaining hit and
+		// repair its decoration and target in this build, without a redraw loop.
+		f.current = 0
+		f.reveal++
+		if p.first.decorate(0, th) {
+			f.selectRecord(p.first, 0)
+		}
+	}
+	f.applied = f.reveal
 }
 
 // FocusReading returns keyboard focus to the current hit's native paragraph.
@@ -122,7 +167,7 @@ func (f *FindState) FocusReading(view ui.Element) {
 	}
 	st := *p
 	for _, info := range st.elems {
-		if f.count > 0 && f.source == st.doc.Source() && (info.block != f.targetBlock || info.line != f.targetLine) {
+		if f.count > 0 && f.source == st.reveal.src && (info.block != f.targetBlock || info.line != f.targetLine) {
 			continue
 		}
 		if el, _, ok := ui.TextParagraph(view, info.id); ok {

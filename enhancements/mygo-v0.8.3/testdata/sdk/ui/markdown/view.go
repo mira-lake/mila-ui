@@ -217,6 +217,8 @@ type viewState struct {
 	sb            spanBuilder
 	fade          func(src int) float32
 	tail          tailState
+	// find exists only while build runs; it is cleared before Elements expire.
+	find *findPass
 }
 
 type paraCache struct {
@@ -301,8 +303,12 @@ func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
 		}
 	}
 	st.elems = st.elems[:0]
+	var find *findPass
 	if o.Find != nil {
 		o.Find.begin(src, ext)
+		find = &findPass{state: o.Find}
+		st.find = find
+		defer func() { st.find = nil }()
 	}
 	st.numberNotes()
 	root.Children(func() {
@@ -310,7 +316,7 @@ func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
 		st.footnotes(c)
 	})
 	if o.Find != nil {
-		o.Find.finish()
+		find.finish(*th)
 	}
 	if revealing || st.reveal.fading() || len(st.tail.marks) > 0 {
 		c.AnimationFrame()
@@ -347,25 +353,17 @@ func (st *viewState) forget() {
 
 func (st *viewState) note(el ui.Element, block, line int) {
 	st.elems = append(st.elems, elemInfo{el.ID(), block, line})
-	if f := st.o.Find; f != nil && f.Query != "" {
-		var text strings.Builder
-		if cached, ok := f.cache[[2]int{block, line}]; ok {
-			f.text(el, block, line, cached.text, st.th)
+
+	if pass := st.find; pass != nil && pass.state.Query != "" {
+		// Only original native prose/cell paragraphs and code Body chunks belong
+		// to find. Read the renderer's current flattened string, including newly
+		// revealed text; unchanged native strings reuse the match cache directly.
+		if line != -1 && st.doc.Block(block).Kind != parser.CodeBlock {
 			return
 		}
-		if line == -1 {
-			for _, pc := range st.paras[block].p.pieces {
-				for _, sp := range pc.spans {
-					text.WriteString(sp.Text)
-				}
-			}
-		} else if st.doc.Block(block).Kind == parser.CodeBlock {
-			cs := st.codeState(block)
-			for _, sp := range cs.chunks[line/chunkLines].spans {
-				text.WriteString(sp.Text)
-			}
+		if _, text, ok := ui.TextParagraph(el, el.ID()); ok {
+			pass.text(el, block, line, text, st.th)
 		}
-		f.text(el, block, line, text.String(), st.th)
 	}
 }
 

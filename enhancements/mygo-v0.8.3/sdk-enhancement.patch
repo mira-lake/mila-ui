@@ -818,15 +818,17 @@
  }
  
  // stateKey keys a view's state among its root's.
-@@ -203,6 +216,7 @@
+@@ -203,6 +216,9 @@
  	notes         map[string]int
  	sb            spanBuilder
  	fade          func(src int) float32
 +	tail          tailState
++	// find exists only while build runs; it is cleared before Elements expire.
++	find *findPass
  }
  
  type paraCache struct {
-@@ -241,7 +255,17 @@
+@@ -241,7 +257,17 @@
  	st.theme(c)
  	th := &st.th
  
@@ -845,7 +847,7 @@
  	st.doc.SetStreaming(streaming || revealing)
  	if !strings.HasPrefix(src[:shown], st.doc.Source()) {
  		// Another text, not more of it: blocks where blocks were may
-@@ -255,6 +279,9 @@
+@@ -255,6 +281,9 @@
  	}
  	st.anchor, st.anchorVersion = o.Anchor, o.AnchorVersion
  	st.fade = st.reveal.fader(c, o.Reveal)
@@ -855,12 +857,16 @@
  
  	root.FontSize(th.FontSize).LineHeight(th.LineHeight).TextColor(th.Text)
  	if th.Font != "" {
-@@ -274,12 +301,18 @@
+@@ -274,12 +303,22 @@
  		}
  	}
  	st.elems = st.elems[:0]
++	var find *findPass
 +	if o.Find != nil {
 +		o.Find.begin(src, ext)
++		find = &findPass{state: o.Find}
++		st.find = find
++		defer func() { st.find = nil }()
 +	}
  	st.numberNotes()
  	root.Children(func() {
@@ -869,13 +875,13 @@
  	})
 -	if revealing || st.reveal.fading() {
 +	if o.Find != nil {
-+		o.Find.finish()
++		find.finish(*th)
 +	}
 +	if revealing || st.reveal.fading() || len(st.tail.marks) > 0 {
  		c.AnimationFrame()
  	}
  	return root
-@@ -312,8 +345,28 @@
+@@ -312,8 +351,20 @@
  	clear(st.tables)
  }
  
@@ -883,30 +889,22 @@
 -	st.elems = append(st.elems, elemInfo{id, block, line})
 +func (st *viewState) note(el ui.Element, block, line int) {
 +	st.elems = append(st.elems, elemInfo{el.ID(), block, line})
-+	if f := st.o.Find; f != nil && f.Query != "" {
-+		var text strings.Builder
-+		if cached, ok := f.cache[[2]int{block, line}]; ok {
-+			f.text(el, block, line, cached.text, st.th)
++
++	if pass := st.find; pass != nil && pass.state.Query != "" {
++		// Only original native prose/cell paragraphs and code Body chunks belong
++		// to find. Read the renderer's current flattened string, including newly
++		// revealed text; unchanged native strings reuse the match cache directly.
++		if line != -1 && st.doc.Block(block).Kind != parser.CodeBlock {
 +			return
 +		}
-+		if line == -1 {
-+			for _, pc := range st.paras[block].p.pieces {
-+				for _, sp := range pc.spans {
-+					text.WriteString(sp.Text)
-+				}
-+			}
-+		} else if st.doc.Block(block).Kind == parser.CodeBlock {
-+			cs := st.codeState(block)
-+			for _, sp := range cs.chunks[line/chunkLines].spans {
-+				text.WriteString(sp.Text)
-+			}
++		if _, text, ok := ui.TextParagraph(el, el.ID()); ok {
++			pass.text(el, block, line, text, st.th)
 +		}
-+		f.text(el, block, line, text.String(), st.th)
 +	}
  }
  
  // blocks builds the children of block parent, spaced; tight tells the
-@@ -409,7 +462,7 @@
+@@ -409,7 +460,7 @@
  			return box.Children(func() { st.o.HTML(c, html) })
  		}
  		el := ui.Text(c, html).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).TextColor(th.Muted)
@@ -915,7 +913,7 @@
  		return el
  	case parser.MathBlock:
  		tex := strings.TrimRight(d.Lines(i), "\n")
-@@ -420,7 +473,7 @@
+@@ -420,7 +471,7 @@
  		box := ui.ScrollHorizontal(c).AlignSelf(ui.Stretch)
  		return box.Children(func() {
  			el := ui.Text(c, tex).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).TextColor(th.Muted).NoWrap().Margin(0, ui.Auto)
@@ -924,7 +922,7 @@
  		})
  	case parser.Quote:
  		if b.Alert != parser.NoAlert {
-@@ -461,7 +514,7 @@
+@@ -461,7 +512,7 @@
  // spans, and the rest of blocks, as a code block's box or a table's
  // lines, by their opacity.
  func (st *viewState) fadeIn(el ui.Element, b *parser.Block) {
@@ -933,7 +931,7 @@
  		return
  	}
  	switch b.Kind {
-@@ -490,6 +543,7 @@
+@@ -490,6 +541,7 @@
  	sb := &st.sb
  	sb.block = i
  	sb.fade = st.fade
@@ -941,7 +939,7 @@
  	sb.notes = st.noteNumber
  	sb.math = st.o.InlineMath
  	sb.linkIcon = st.o.LinkIcon
-@@ -552,7 +606,7 @@
+@@ -552,7 +604,7 @@
  			}
  		})
  	}
@@ -950,7 +948,7 @@
  	return el
  }
  
-@@ -800,3 +854,437 @@
+@@ -800,3 +852,437 @@
  		})
  	}
  }
@@ -2486,7 +2484,7 @@
  		c.ReplaceText(r, s)
 --- a/ui/textselection.go
 +++ b/ui/textselection.go
-@@ -1,8 +1,11 @@
+@@ -1,8 +1,12 @@
  package ui
  
  import (
@@ -2495,10 +2493,11 @@
  	"runtime"
  	"strings"
 +	"sync/atomic"
++	"unicode/utf8"
  )
  
  // textPoint identifies a rune of a paragraph by its stable element ID.
-@@ -297,6 +300,7 @@
+@@ -297,6 +301,7 @@
  	if p.id == 0 {
  		return false
  	}
@@ -2506,7 +2505,7 @@
  	t := &rt.selection
  	if t.scope != scope || mods&Shift == 0 || rt.textPointIndex(t.anchor) < 0 {
  		*t = textSelection{scope: scope, anchor: p, caret: p}
-@@ -319,6 +323,7 @@
+@@ -319,6 +324,7 @@
  }
  
  func (rt *engine) moveTextSelection(x, y float32) {
@@ -2514,7 +2513,7 @@
  	t := &rt.selection
  	p := rt.textSelectionAt(t.scope, x, y)
  	if p.id == 0 {
-@@ -348,6 +353,7 @@
+@@ -348,6 +354,7 @@
  	}
  	switch name {
  	case "selectAll":
@@ -2522,7 +2521,7 @@
  		var first, last *state
  		for _, p := range rt.texts {
  			if p.textScope == s.textScope {
-@@ -444,6 +450,7 @@
+@@ -444,6 +451,7 @@
  		}
  		return rt.textSelectionCommand(s, name)
  	}
@@ -2530,7 +2529,7 @@
  	t := &rt.selection
  	if t.scope != s.textScope || rt.textPointIndex(t.caret) < 0 {
  		p := textPoint{s.id, s.editor.caret}
-@@ -519,6 +526,7 @@
+@@ -519,6 +527,7 @@
  }
  
  func (rt *engine) textSelectionMenu(s *state, x, y float32) bool {
@@ -2538,7 +2537,7 @@
  	if s.textScope == 0 {
  		return false
  	}
-@@ -530,3 +538,366 @@
+@@ -530,3 +539,373 @@
  	rt.focused, rt.focusVisible = s.id, false
  	return true
  }
@@ -2813,7 +2812,14 @@
 +	if readerInlineTransforms(n) {
 +		return errors.New("ui: transformed inline ranges unsupported")
 +	}
-+	count := len([]rune(n.text))
++	// Reuse the native read-only buffer's count when it describes this exact
++	// paragraph. New/revealing text falls back until selection preparation.
++	count := 0
++	if n.st != nil && n.st.editor != nil && n.st.editor.source == n.text {
++		count = n.st.editor.buf.n
++	} else {
++		count = utf8.RuneCountInString(n.text)
++	}
 +	for _, r := range ranges {
 +		if r.Start < 0 || r.End < r.Start || r.End > count {
 +			return errors.New("ui: invalid rune range")
@@ -4185,7 +4191,7 @@
  	})
 --- /dev/null
 +++ b/ui/markdown/find.go
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,178 @@
 +package markdown
 +
 +import (
@@ -4205,12 +4211,13 @@
 +	current, count, seen    int
 +	source, query           string
 +	extensions              parser.Extensions
-+	cache                   map[[2]int]findText
++	cache                   map[[2]int]*findText
 +	reveal, applied         uint64
 +}
 +type findText struct {
-+	text   string
-+	ranges [][2]int
++	text        string
++	ranges      [][2]int
++	decorations []ui.TextDecoration
 +}
 +
 +// Count returns the last build's visible-text match count.
@@ -4235,28 +4242,32 @@
 +	if source != f.source || f.Query != f.query || ext != f.extensions {
 +		f.extensions = ext
 +		f.source, f.query = source, f.Query
-+		f.cache = make(map[[2]int]findText)
++		f.cache = make(map[[2]int]*findText)
 +		f.current = 0
 +		f.count = 0
 +		f.reveal++
 +	}
 +	f.seen = 0
 +}
-+func (f *FindState) finish() {
-+	f.count = f.seen
-+	if f.count == 0 {
-+		f.current = 0
-+	}
-+	f.applied = f.reveal
++
++// findPass and its paragraph references exist only during one native build.
++// The view clears its temporary pass pointer before returning; FindState stores
++// only text, ranges and reusable decoration values across builds.
++type findPass struct {
++	state *FindState
++	first findRecord
 +}
-+func (f *FindState) text(el ui.Element, block, line int, text string, th Theme) {
-+	if f.Query == "" || text == "" {
-+		return
-+	}
++type findRecord struct {
++	element     ui.Element
++	block, line int
++	text        *findText
++}
++
++func (f *FindState) index(block, line int, text string) *findText {
 +	key := [2]int{block, line}
 +	cached, ok := f.cache[key]
 +	if !ok || cached.text != text {
-+		cached = findText{text: text}
++		cached = &findText{text: text}
 +		runeAt := 0
 +		for at := 0; at < len(text); {
 +			n := strings.Index(text[at:], f.Query)
@@ -4273,32 +4284,72 @@
 +			runeAt += utf8.RuneCountInString(text[at:z])
 +			at = z
 +		}
++		cached.decorations = make([]ui.TextDecoration, len(cached.ranges))
 +		f.cache[key] = cached
 +	}
 +
-+	hs := make([]ui.TextDecoration, 0, len(cached.ranges))
-+	for j, r := range cached.ranges {
++	return cached
++}
++
++func (r findRecord) decorate(current int, th Theme) bool {
++	for j, hit := range r.text.ranges {
 +		color := th.Link.Alpha(.18)
-+		if f.seen+j == f.current {
++		if j == current {
 +			color = th.Link.Alpha(.38)
 +		}
-+		hs = append(hs, ui.TextDecoration{Start: r[0], End: r[1], Color: color})
++		r.text.decorations[j] = ui.TextDecoration{Start: hit[0], End: hit[1], Color: color}
 +	}
-+	if len(hs) == 0 {
++	// Native copies the values for this build, so cache storage can be reused.
++	return ui.DecorateText(r.element, r.text.decorations) == nil
++}
++
++func (f *FindState) selectRecord(r findRecord, at int) {
++	f.targetBlock, f.targetLine = r.block, r.line
++	if f.applied != f.reveal {
++		hit := r.text.ranges[at]
++		_ = ui.RevealParagraphRange(r.element, ui.ParagraphRange{ID: r.element.ID(), Start: hit[0], End: hit[1]})
++	}
++}
++
++func (p *findPass) text(el ui.Element, block, line int, text string, th Theme) {
++	f := p.state
++	if f.Query == "" || text == "" {
 +		return
 +	}
++	cached := f.index(block, line, text)
++	if len(cached.ranges) == 0 {
++		return
++	}
++	record := findRecord{element: el, block: block, line: line, text: cached}
++	at := f.current - f.seen
 +	// A custom transform or unsupported paragraph must not create phantom hits.
-+	if err := ui.DecorateText(el, hs); err != nil {
++	if !record.decorate(at, th) {
 +		return
 +	}
-+	if at := f.current - f.seen; at >= 0 && at < len(cached.ranges) {
-+		f.targetBlock, f.targetLine = block, line
-+		if f.applied != f.reveal {
-+			r := cached.ranges[at]
-+			_ = ui.RevealParagraphRange(el, ui.ParagraphRange{ID: el.ID(), Start: r[0], End: r[1]})
-+		}
++	if f.seen == 0 {
++		p.first = record
++	}
++	if at >= 0 && at < len(cached.ranges) {
++		f.selectRecord(record, at)
 +	}
 +	f.seen += len(cached.ranges)
++}
++
++func (p *findPass) finish(th Theme) {
++	f := p.state
++	f.count = f.seen
++	if f.count == 0 {
++		f.current = 0
++	} else if f.current >= f.count {
++		// The selected record disappeared. Reset to the first remaining hit and
++		// repair its decoration and target in this build, without a redraw loop.
++		f.current = 0
++		f.reveal++
++		if p.first.decorate(0, th) {
++			f.selectRecord(p.first, 0)
++		}
++	}
++	f.applied = f.reveal
 +}
 +
 +// FocusReading returns keyboard focus to the current hit's native paragraph.
@@ -4310,7 +4361,7 @@
 +	}
 +	st := *p
 +	for _, info := range st.elems {
-+		if f.count > 0 && f.source == st.doc.Source() && (info.block != f.targetBlock || info.line != f.targetLine) {
++		if f.count > 0 && f.source == st.reveal.src && (info.block != f.targetBlock || info.line != f.targetLine) {
 +			continue
 +		}
 +		if el, _, ok := ui.TextParagraph(view, info.id); ok {

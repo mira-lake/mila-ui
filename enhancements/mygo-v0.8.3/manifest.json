@@ -61,7 +61,7 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/view.go",
       "before": "21cdde4f7a969bfeeba771835f638b45304417eb9cc0bc2e673c2c912563295a",
-      "after": "3891465dfc926cb165f9bda296ca9b70ac9b443fd33968c7bf3de40308a4aab9"
+      "after": "99605719ba077d7dcd2e22e416f4ac050706f50e3a801887206252e890309129"
     },
     {
       "kind": "sdk-derived",
@@ -121,7 +121,7 @@
       "kind": "sdk-derived",
       "path": "ui/textselection.go",
       "before": "75cbb24d0e1c25eaf44741e1c14b6e2f31554b7124fe115ee6bc1093d6ca1ef1",
-      "after": "6ab03d68ef4a714e423466b00b7f4c555e959ce5b36e9ac230ecb7d59e8cd54c"
+      "after": "1a8262878d8b9d26411b5f71b314fe90ae45844526a28010995111d37113078e"
     },
     {
       "kind": "sdk-derived",
@@ -199,7 +199,7 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/find.go",
       "before": null,
-      "after": "59ad9920889806e4a86a84a7aa693d6053d33f1cef77ca897ac28b55e5c2cd47"
+      "after": "94fcf6224eef204988b97f2bd294b3222a17eda110821bdb433223182bb3bfe1"
     },
     {
       "kind": "sdk-derived",
