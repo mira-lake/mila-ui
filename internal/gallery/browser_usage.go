@@ -8,7 +8,12 @@ var browserUsage = map[string]string{
 	"docs/components/thread-info.md": `// Compose caller-owned records using the public controls documented in this guide.
 list.List(c.Key("collaborators"), &model.List, items, list.Options{Label: "Collaborators"})
 diffviewer.DiffStats(c.Key("changes"), diffviewer.DiffStatsOptions{Added: added, Deleted: deleted, Status: diffviewer.StatsComplete})`,
-	"docs/components/date-reel.md":       (&dateReelDemo{}).source(0, "en"),
+	"docs/components/date-reel.md": (&dateReelDemo{}).source(0, "en"),
+	"docs/components/shortcut-recorder.md": `c.Key("palette-shortcut")
+shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOptions{
+    BindingID: "nav.palette", Scope: "!terminalFocus", Label: "Command Palette: Toggle",
+    Compact: true, Clearable: true, HasReset: true, ResetValue: shortcut.NewChord(ui.Ctrl, ui.KeyK),
+})`,
 	"docs/components/command-palette.md": (&commandPaletteDemo{}).source("en"),
 	"docs/components/recorder.md":        (&recorderDemo{}).source(),
 	"docs/components/color-picker.md":    (&colorPickerDemo{}).source(),
@@ -99,13 +104,14 @@ sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
     SelectedID: selectedID,
     OnSelect:   navigate,
 }).Width(280).Height(500)`,
-	"docs/components/button.md":       "c.Key(\"apply\")\nbutton.StyleButton(c,\n    ui.Button(c, \"应用\"),\n    button.ButtonStyle{\n        Variant: button.Primary,\n    },\n).OnClick(apply)\n\nc.Key(\"copy-reply\")\nbutton.CopyButton(c, \"Copy reply\", replyText, button.CopyButtonOptions{\n    Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true},\n})",
-	"docs/components/calendar.md":     `calendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{Label: "Date"})`,
-	"docs/components/foundation.md":   "c.SetTheme(theme.Theme(dark))",
-	"docs/components/surface.md":      "c.Key(\"notes\")\nsurface.Surface(c, &state.Open, surface.SurfaceOptions{\n    Label: \"Notes\", Drawer: true, Expanded: state.Expanded,\n}, func() {\n    surface.PanelHeader(c, surface.PanelHeaderOptions{\n        Title: \"Notes\", Narrow: narrow, Expanded: state.Expanded,\n        Expand: func() { state.Expanded = !state.Expanded },\n        Close: func() { state.Open = false },\n    })\n}, func() {\n    c.Key(\"draft\")\n    input.StyleInput(c, ui.TextInput(c, &state.Draft)).Label(\"Note\")\n}, func() {\n    // Explicit consumer actions. No implicit persistence or task cancellation.\n}, &state.Scroll)",
-	"docs/components/file-tree.md":    `filetree.FileTree(c, &state, filetree.FileTreeOptions{Label: "Project", Height: 352})`,
-	"docs/components/badge.md":        "badge.BadgeBox(c, badge.BadgeOptions{Count: state.Unread, Max: 99, Tone: badge.BadgeAccent}, func() { ui.Icon(c, icons.Mail()).Size(20, 20) })\nbadge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: \"claude-code CLI\", Icon: icons.Terminal(), Shape: badge.AvatarTile, Presence: badge.PresenceOnline})\nbadge.Badge(c, badge.BadgeOptions{Text: \"NEW\", Tone: badge.BadgeBrand})",
-	"docs/components/tag.md":          "tag.Tag(c, \"processing\", tag.TagOptions{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})\ntag.LinkTag(c, \"Docs\", \"https://example.com\", tag.LinkTagOptions{External: true})\ntag.CheckableTag(c, &state.Selected, \"MyGo\", tag.TagOptions{})",
-	"docs/components/shell-layout.md": codeLayoutUsage,
-	"docs/components/split.md":        "// Retain FirstWidth on the window model.\nui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()",
+	"docs/components/button.md":               "c.Key(\"apply\")\nbutton.StyleButton(c,\n    ui.Button(c, \"应用\"),\n    button.ButtonStyle{\n        Variant: button.Primary,\n    },\n).OnClick(apply)\n\nc.Key(\"copy-reply\")\nbutton.CopyButton(c, \"Copy reply\", replyText, button.CopyButtonOptions{\n    Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, IconOnly: true},\n})",
+	"docs/components/calendar.md":             `calendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{Label: "Date"})`,
+	"docs/components/foundation.md":           "c.SetTheme(theme.Theme(dark))",
+	"docs/components/surface.md":              "c.Key(\"notes\")\nsurface.Surface(c, &state.Open, surface.SurfaceOptions{\n    Label: \"Notes\", Drawer: true, Expanded: state.Expanded,\n}, func() {\n    surface.PanelHeader(c, surface.PanelHeaderOptions{\n        Title: \"Notes\", Narrow: narrow, Expanded: state.Expanded,\n        Expand: func() { state.Expanded = !state.Expanded },\n        Close: func() { state.Open = false },\n    })\n}, func() {\n    c.Key(\"draft\")\n    input.StyleInput(c, ui.TextInput(c, &state.Draft)).Label(\"Note\")\n}, func() {\n    // Explicit consumer actions. No implicit persistence or task cancellation.\n}, &state.Scroll)",
+	"docs/components/file-tree.md":            `filetree.FileTree(c, &state, filetree.FileTreeOptions{Label: "Project", Height: 352})`,
+	"docs/components/badge.md":                "badge.BadgeBox(c, badge.BadgeOptions{Count: state.Unread, Max: 99, Tone: badge.BadgeAccent}, func() { ui.Icon(c, icons.Mail()).Size(20, 20) })\nbadge.PresenceAvatar(c, badge.PresenceAvatarOptions{Name: \"claude-code CLI\", Icon: icons.Terminal(), Shape: badge.AvatarTile, Presence: badge.PresenceOnline})\nbadge.Badge(c, badge.BadgeOptions{Text: \"NEW\", Tone: badge.BadgeBrand})",
+	"docs/components/tag.md":                  "tag.Tag(c, \"processing\", tag.TagOptions{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})\ntag.LinkTag(c, \"Docs\", \"https://example.com\", tag.LinkTagOptions{External: true})\ntag.CheckableTag(c, &state.Selected, \"MyGo\", tag.TagOptions{})",
+	"docs/components/shell-layout.md":         codeLayoutUsage,
+	"docs/components/split.md":                "// Retain FirstWidth on the window model.\nui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()",
+	"docs/components/keybindings-settings.md": "// Compose ui/input, ui/picker, ui.Scroll, and ui/shortcut over caller-owned grouped bindings.\nc.Key(item.ID)\nshortcut.Recorder(c, &item.Chord, &item.State, shortcut.RecorderOptions{BindingID: item.ID, Scope: item.Scope, Compact: true, AutoHideActions: true, Clearable: true, HasReset: true, ResetValue: item.Default, Bindings: activeBindings})",
 }

@@ -374,6 +374,14 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		s.checkboxPreview(c, index)
 		return
 	}
+	if index := shortcutIndex(e.ID); index >= 0 {
+		renderShortcutExample(c, index, s.Shortcuts.owner(index, true, false), true)
+		return
+	}
+	if e.ID == keybindingsSettingsID {
+		renderKeybindingsPreview(c, s.Keybindings.owner(true, false))
+		return
+	}
 	if e.ID == "task-checklist" {
 		checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: galleryText(c.Locale(), "checklistPreviewTitle"), Items: []checklist.TaskChecklistItem{
 			{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: status.StatusDone},

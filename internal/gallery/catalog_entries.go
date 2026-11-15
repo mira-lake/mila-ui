@@ -402,4 +402,9 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Sparkline-01", "Metric Sparkline", sparklineCatalogEntry(0)),
 	catalogIdentity("Sparkline-02", "Inline Row Sparkline", sparklineCatalogEntry(1)),
 	catalogIdentity("Sparkline-03", "Bar Sparkline", sparklineCatalogEntry(2)),
+
+	catalogIdentity("ShortcutKeys-01", "Shortcut Keycaps", shortcutCatalogEntry(0)),
+	catalogIdentity("ShortcutRecorder-01", "Shortcut Recorder", shortcutCatalogEntry(1)),
+	catalogIdentity("ShortcutRecorder-02", "Scoped Shortcut Rows", shortcutCatalogEntry(2)),
+	catalogIdentity("Keybindings-01", "Keybindings Settings", keybindingsCatalogEntry()),
 }

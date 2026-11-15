@@ -5122,6 +5122,36 @@ func (msgs Messages) CatalogInputTooltipPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_input_tooltip_purpose", nil)
 }
 
+// CatalogKeybindingsSettingsName returns a localized message.
+func CatalogKeybindingsSettingsName() string {
+	return In(i18n.Locale()).CatalogKeybindingsSettingsName()
+}
+
+// CatalogKeybindingsSettingsName returns a localized message.
+func (msgs Messages) CatalogKeybindingsSettingsName() string {
+	return Catalog.Format(msgs.locale, "catalog_keybindings_settings_name", nil)
+}
+
+// CatalogKeybindingsSettingsPurpose returns a localized message.
+func CatalogKeybindingsSettingsPurpose() string {
+	return In(i18n.Locale()).CatalogKeybindingsSettingsPurpose()
+}
+
+// CatalogKeybindingsSettingsPurpose returns a localized message.
+func (msgs Messages) CatalogKeybindingsSettingsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_keybindings_settings_purpose", nil)
+}
+
+// CatalogKeybindingsSettingsShort returns a localized message.
+func CatalogKeybindingsSettingsShort() string {
+	return In(i18n.Locale()).CatalogKeybindingsSettingsShort()
+}
+
+// CatalogKeybindingsSettingsShort returns a localized message.
+func (msgs Messages) CatalogKeybindingsSettingsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_keybindings_settings_short", nil)
+}
+
 // CatalogLineBasicName returns a localized message.
 func CatalogLineBasicName() string { return In(i18n.Locale()).CatalogLineBasicName() }
 
@@ -6454,6 +6484,86 @@ func CatalogSelectTreePurpose() string { return In(i18n.Locale()).CatalogSelectT
 // CatalogSelectTreePurpose returns a localized message.
 func (msgs Messages) CatalogSelectTreePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_select_tree_purpose", nil)
+}
+
+// CatalogShortcutKeysName returns a localized message.
+func CatalogShortcutKeysName() string { return In(i18n.Locale()).CatalogShortcutKeysName() }
+
+// CatalogShortcutKeysName returns a localized message.
+func (msgs Messages) CatalogShortcutKeysName() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_keys_name", nil)
+}
+
+// CatalogShortcutKeysPurpose returns a localized message.
+func CatalogShortcutKeysPurpose() string { return In(i18n.Locale()).CatalogShortcutKeysPurpose() }
+
+// CatalogShortcutKeysPurpose returns a localized message.
+func (msgs Messages) CatalogShortcutKeysPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_keys_purpose", nil)
+}
+
+// CatalogShortcutKeysShort returns a localized message.
+func CatalogShortcutKeysShort() string { return In(i18n.Locale()).CatalogShortcutKeysShort() }
+
+// CatalogShortcutKeysShort returns a localized message.
+func (msgs Messages) CatalogShortcutKeysShort() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_keys_short", nil)
+}
+
+// CatalogShortcutRecorderConflictName returns a localized message.
+func CatalogShortcutRecorderConflictName() string {
+	return In(i18n.Locale()).CatalogShortcutRecorderConflictName()
+}
+
+// CatalogShortcutRecorderConflictName returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderConflictName() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_conflict_name", nil)
+}
+
+// CatalogShortcutRecorderConflictPurpose returns a localized message.
+func CatalogShortcutRecorderConflictPurpose() string {
+	return In(i18n.Locale()).CatalogShortcutRecorderConflictPurpose()
+}
+
+// CatalogShortcutRecorderConflictPurpose returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderConflictPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_conflict_purpose", nil)
+}
+
+// CatalogShortcutRecorderConflictShort returns a localized message.
+func CatalogShortcutRecorderConflictShort() string {
+	return In(i18n.Locale()).CatalogShortcutRecorderConflictShort()
+}
+
+// CatalogShortcutRecorderConflictShort returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderConflictShort() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_conflict_short", nil)
+}
+
+// CatalogShortcutRecorderName returns a localized message.
+func CatalogShortcutRecorderName() string { return In(i18n.Locale()).CatalogShortcutRecorderName() }
+
+// CatalogShortcutRecorderName returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderName() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_name", nil)
+}
+
+// CatalogShortcutRecorderPurpose returns a localized message.
+func CatalogShortcutRecorderPurpose() string {
+	return In(i18n.Locale()).CatalogShortcutRecorderPurpose()
+}
+
+// CatalogShortcutRecorderPurpose returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_purpose", nil)
+}
+
+// CatalogShortcutRecorderShort returns a localized message.
+func CatalogShortcutRecorderShort() string { return In(i18n.Locale()).CatalogShortcutRecorderShort() }
+
+// CatalogShortcutRecorderShort returns a localized message.
+func (msgs Messages) CatalogShortcutRecorderShort() string {
+	return Catalog.Format(msgs.locale, "catalog_shortcut_recorder_short", nil)
 }
 
 // CatalogSidebarArrowlessName returns a localized message.
@@ -13646,6 +13756,716 @@ func (msgs Messages) InputSpecUnderlinedTitle() string {
 	return Catalog.Format(msgs.locale, "inputSpecUnderlinedTitle", nil)
 }
 
+// KeybindingsAddDialogDesc returns a localized message.
+func KeybindingsAddDialogDesc() string { return In(i18n.Locale()).KeybindingsAddDialogDesc() }
+
+// KeybindingsAddDialogDesc returns a localized message.
+func (msgs Messages) KeybindingsAddDialogDesc() string {
+	return Catalog.Format(msgs.locale, "keybindingsAddDialogDesc", nil)
+}
+
+// KeybindingsAddDialogTitle returns a localized message.
+func KeybindingsAddDialogTitle() string { return In(i18n.Locale()).KeybindingsAddDialogTitle() }
+
+// KeybindingsAddDialogTitle returns a localized message.
+func (msgs Messages) KeybindingsAddDialogTitle() string {
+	return Catalog.Format(msgs.locale, "keybindingsAddDialogTitle", nil)
+}
+
+// KeybindingsAddErrorResolveConflict returns a localized message.
+func KeybindingsAddErrorResolveConflict() string {
+	return In(i18n.Locale()).KeybindingsAddErrorResolveConflict()
+}
+
+// KeybindingsAddErrorResolveConflict returns a localized message.
+func (msgs Messages) KeybindingsAddErrorResolveConflict() string {
+	return Catalog.Format(msgs.locale, "keybindingsAddErrorResolveConflict", nil)
+}
+
+// KeybindingsAddErrorTitleRequired returns a localized message.
+func KeybindingsAddErrorTitleRequired() string {
+	return In(i18n.Locale()).KeybindingsAddErrorTitleRequired()
+}
+
+// KeybindingsAddErrorTitleRequired returns a localized message.
+func (msgs Messages) KeybindingsAddErrorTitleRequired() string {
+	return Catalog.Format(msgs.locale, "keybindingsAddErrorTitleRequired", nil)
+}
+
+// KeybindingsAddKeybinding returns a localized message.
+func KeybindingsAddKeybinding() string { return In(i18n.Locale()).KeybindingsAddKeybinding() }
+
+// KeybindingsAddKeybinding returns a localized message.
+func (msgs Messages) KeybindingsAddKeybinding() string {
+	return Catalog.Format(msgs.locale, "keybindingsAddKeybinding", nil)
+}
+
+// KeybindingsAddedFeedback returns a localized message.
+func KeybindingsAddedFeedback() string { return In(i18n.Locale()).KeybindingsAddedFeedback() }
+
+// KeybindingsAddedFeedback returns a localized message.
+func (msgs Messages) KeybindingsAddedFeedback() string {
+	return Catalog.Format(msgs.locale, "keybindingsAddedFeedback", nil)
+}
+
+// KeybindingsCatalogName returns a localized message.
+func KeybindingsCatalogName() string { return In(i18n.Locale()).KeybindingsCatalogName() }
+
+// KeybindingsCatalogName returns a localized message.
+func (msgs Messages) KeybindingsCatalogName() string {
+	return Catalog.Format(msgs.locale, "keybindingsCatalogName", nil)
+}
+
+// KeybindingsCatalogPurpose returns a localized message.
+func KeybindingsCatalogPurpose() string { return In(i18n.Locale()).KeybindingsCatalogPurpose() }
+
+// KeybindingsCatalogPurpose returns a localized message.
+func (msgs Messages) KeybindingsCatalogPurpose() string {
+	return Catalog.Format(msgs.locale, "keybindingsCatalogPurpose", nil)
+}
+
+// KeybindingsCatalogShortName returns a localized message.
+func KeybindingsCatalogShortName() string { return In(i18n.Locale()).KeybindingsCatalogShortName() }
+
+// KeybindingsCatalogShortName returns a localized message.
+func (msgs Messages) KeybindingsCatalogShortName() string {
+	return Catalog.Format(msgs.locale, "keybindingsCatalogShortName", nil)
+}
+
+// KeybindingsClearBinding returns a localized message.
+func KeybindingsClearBinding() string { return In(i18n.Locale()).KeybindingsClearBinding() }
+
+// KeybindingsClearBinding returns a localized message.
+func (msgs Messages) KeybindingsClearBinding() string {
+	return Catalog.Format(msgs.locale, "keybindingsClearBinding", nil)
+}
+
+// KeybindingsClearSearch returns a localized message.
+func KeybindingsClearSearch() string { return In(i18n.Locale()).KeybindingsClearSearch() }
+
+// KeybindingsClearSearch returns a localized message.
+func (msgs Messages) KeybindingsClearSearch() string {
+	return Catalog.Format(msgs.locale, "keybindingsClearSearch", nil)
+}
+
+// KeybindingsClearedFeedback returns a localized message.
+func KeybindingsClearedFeedback() string { return In(i18n.Locale()).KeybindingsClearedFeedback() }
+
+// KeybindingsClearedFeedback returns a localized message.
+func (msgs Messages) KeybindingsClearedFeedback() string {
+	return Catalog.Format(msgs.locale, "keybindingsClearedFeedback", nil)
+}
+
+// KeybindingsCopyJSON returns a localized message.
+func KeybindingsCopyJSON() string { return In(i18n.Locale()).KeybindingsCopyJSON() }
+
+// KeybindingsCopyJSON returns a localized message.
+func (msgs Messages) KeybindingsCopyJSON() string {
+	return Catalog.Format(msgs.locale, "keybindingsCopyJSON", nil)
+}
+
+// KeybindingsCmdChatFind returns a localized message.
+func KeybindingsCmdChatFind() string { return In(i18n.Locale()).KeybindingsCmdChatFind() }
+
+// KeybindingsCmdChatFind returns a localized message.
+func (msgs Messages) KeybindingsCmdChatFind() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_ChatFind", nil)
+}
+
+// KeybindingsCmdChatFocusComposer returns a localized message.
+func KeybindingsCmdChatFocusComposer() string {
+	return In(i18n.Locale()).KeybindingsCmdChatFocusComposer()
+}
+
+// KeybindingsCmdChatFocusComposer returns a localized message.
+func (msgs Messages) KeybindingsCmdChatFocusComposer() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_ChatFocusComposer", nil)
+}
+
+// KeybindingsCmdChatNew returns a localized message.
+func KeybindingsCmdChatNew() string { return In(i18n.Locale()).KeybindingsCmdChatNew() }
+
+// KeybindingsCmdChatNew returns a localized message.
+func (msgs Messages) KeybindingsCmdChatNew() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_ChatNew", nil)
+}
+
+// KeybindingsCmdChatNewLocal returns a localized message.
+func KeybindingsCmdChatNewLocal() string { return In(i18n.Locale()).KeybindingsCmdChatNewLocal() }
+
+// KeybindingsCmdChatNewLocal returns a localized message.
+func (msgs Messages) KeybindingsCmdChatNewLocal() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_ChatNewLocal", nil)
+}
+
+// KeybindingsCmdChatOpenRecent returns a localized message.
+func KeybindingsCmdChatOpenRecent() string { return In(i18n.Locale()).KeybindingsCmdChatOpenRecent() }
+
+// KeybindingsCmdChatOpenRecent returns a localized message.
+func (msgs Messages) KeybindingsCmdChatOpenRecent() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_ChatOpenRecent", nil)
+}
+
+// KeybindingsCmdCommandPalette returns a localized message.
+func KeybindingsCmdCommandPalette() string { return In(i18n.Locale()).KeybindingsCmdCommandPalette() }
+
+// KeybindingsCmdCommandPalette returns a localized message.
+func (msgs Messages) KeybindingsCmdCommandPalette() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_CommandPalette", nil)
+}
+
+// KeybindingsCmdDiffNextChange returns a localized message.
+func KeybindingsCmdDiffNextChange() string { return In(i18n.Locale()).KeybindingsCmdDiffNextChange() }
+
+// KeybindingsCmdDiffNextChange returns a localized message.
+func (msgs Messages) KeybindingsCmdDiffNextChange() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_DiffNextChange", nil)
+}
+
+// KeybindingsCmdDiffPanelToggle returns a localized message.
+func KeybindingsCmdDiffPanelToggle() string { return In(i18n.Locale()).KeybindingsCmdDiffPanelToggle() }
+
+// KeybindingsCmdDiffPanelToggle returns a localized message.
+func (msgs Messages) KeybindingsCmdDiffPanelToggle() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_DiffPanelToggle", nil)
+}
+
+// KeybindingsCmdDiffPrevChange returns a localized message.
+func KeybindingsCmdDiffPrevChange() string { return In(i18n.Locale()).KeybindingsCmdDiffPrevChange() }
+
+// KeybindingsCmdDiffPrevChange returns a localized message.
+func (msgs Messages) KeybindingsCmdDiffPrevChange() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_DiffPrevChange", nil)
+}
+
+// KeybindingsCmdEditorComment returns a localized message.
+func KeybindingsCmdEditorComment() string { return In(i18n.Locale()).KeybindingsCmdEditorComment() }
+
+// KeybindingsCmdEditorComment returns a localized message.
+func (msgs Messages) KeybindingsCmdEditorComment() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_EditorComment", nil)
+}
+
+// KeybindingsCmdEditorFind returns a localized message.
+func KeybindingsCmdEditorFind() string { return In(i18n.Locale()).KeybindingsCmdEditorFind() }
+
+// KeybindingsCmdEditorFind returns a localized message.
+func (msgs Messages) KeybindingsCmdEditorFind() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_EditorFind", nil)
+}
+
+// KeybindingsCmdEditorFormat returns a localized message.
+func KeybindingsCmdEditorFormat() string { return In(i18n.Locale()).KeybindingsCmdEditorFormat() }
+
+// KeybindingsCmdEditorFormat returns a localized message.
+func (msgs Messages) KeybindingsCmdEditorFormat() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_EditorFormat", nil)
+}
+
+// KeybindingsCmdEditorGotoLine returns a localized message.
+func KeybindingsCmdEditorGotoLine() string { return In(i18n.Locale()).KeybindingsCmdEditorGotoLine() }
+
+// KeybindingsCmdEditorGotoLine returns a localized message.
+func (msgs Messages) KeybindingsCmdEditorGotoLine() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_EditorGotoLine", nil)
+}
+
+// KeybindingsCmdEditorReplace returns a localized message.
+func KeybindingsCmdEditorReplace() string { return In(i18n.Locale()).KeybindingsCmdEditorReplace() }
+
+// KeybindingsCmdEditorReplace returns a localized message.
+func (msgs Messages) KeybindingsCmdEditorReplace() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_EditorReplace", nil)
+}
+
+// KeybindingsCmdEditorSave returns a localized message.
+func KeybindingsCmdEditorSave() string { return In(i18n.Locale()).KeybindingsCmdEditorSave() }
+
+// KeybindingsCmdEditorSave returns a localized message.
+func (msgs Messages) KeybindingsCmdEditorSave() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_EditorSave", nil)
+}
+
+// KeybindingsCmdFilePickerToggle returns a localized message.
+func KeybindingsCmdFilePickerToggle() string {
+	return In(i18n.Locale()).KeybindingsCmdFilePickerToggle()
+}
+
+// KeybindingsCmdFilePickerToggle returns a localized message.
+func (msgs Messages) KeybindingsCmdFilePickerToggle() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_FilePickerToggle", nil)
+}
+
+// KeybindingsCmdInspectorToggle returns a localized message.
+func KeybindingsCmdInspectorToggle() string { return In(i18n.Locale()).KeybindingsCmdInspectorToggle() }
+
+// KeybindingsCmdInspectorToggle returns a localized message.
+func (msgs Messages) KeybindingsCmdInspectorToggle() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_InspectorToggle", nil)
+}
+
+// KeybindingsCmdOpenFavorite returns a localized message.
+func KeybindingsCmdOpenFavorite() string { return In(i18n.Locale()).KeybindingsCmdOpenFavorite() }
+
+// KeybindingsCmdOpenFavorite returns a localized message.
+func (msgs Messages) KeybindingsCmdOpenFavorite() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_OpenFavorite", nil)
+}
+
+// KeybindingsCmdProjectSearchToggle returns a localized message.
+func KeybindingsCmdProjectSearchToggle() string {
+	return In(i18n.Locale()).KeybindingsCmdProjectSearchToggle()
+}
+
+// KeybindingsCmdProjectSearchToggle returns a localized message.
+func (msgs Messages) KeybindingsCmdProjectSearchToggle() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_ProjectSearchToggle", nil)
+}
+
+// KeybindingsCmdRightPanelClose returns a localized message.
+func KeybindingsCmdRightPanelClose() string { return In(i18n.Locale()).KeybindingsCmdRightPanelClose() }
+
+// KeybindingsCmdRightPanelClose returns a localized message.
+func (msgs Messages) KeybindingsCmdRightPanelClose() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_RightPanelClose", nil)
+}
+
+// KeybindingsCmdRightPanelNew returns a localized message.
+func KeybindingsCmdRightPanelNew() string { return In(i18n.Locale()).KeybindingsCmdRightPanelNew() }
+
+// KeybindingsCmdRightPanelNew returns a localized message.
+func (msgs Messages) KeybindingsCmdRightPanelNew() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_RightPanelNew", nil)
+}
+
+// KeybindingsCmdRightPanelToggle returns a localized message.
+func KeybindingsCmdRightPanelToggle() string {
+	return In(i18n.Locale()).KeybindingsCmdRightPanelToggle()
+}
+
+// KeybindingsCmdRightPanelToggle returns a localized message.
+func (msgs Messages) KeybindingsCmdRightPanelToggle() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_RightPanelToggle", nil)
+}
+
+// KeybindingsCmdSidebarToggle returns a localized message.
+func KeybindingsCmdSidebarToggle() string { return In(i18n.Locale()).KeybindingsCmdSidebarToggle() }
+
+// KeybindingsCmdSidebarToggle returns a localized message.
+func (msgs Messages) KeybindingsCmdSidebarToggle() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_SidebarToggle", nil)
+}
+
+// KeybindingsCmdTerminalClear returns a localized message.
+func KeybindingsCmdTerminalClear() string { return In(i18n.Locale()).KeybindingsCmdTerminalClear() }
+
+// KeybindingsCmdTerminalClear returns a localized message.
+func (msgs Messages) KeybindingsCmdTerminalClear() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_TerminalClear", nil)
+}
+
+// KeybindingsCmdTerminalFind returns a localized message.
+func KeybindingsCmdTerminalFind() string { return In(i18n.Locale()).KeybindingsCmdTerminalFind() }
+
+// KeybindingsCmdTerminalFind returns a localized message.
+func (msgs Messages) KeybindingsCmdTerminalFind() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_TerminalFind", nil)
+}
+
+// KeybindingsCmdTerminalNew returns a localized message.
+func KeybindingsCmdTerminalNew() string { return In(i18n.Locale()).KeybindingsCmdTerminalNew() }
+
+// KeybindingsCmdTerminalNew returns a localized message.
+func (msgs Messages) KeybindingsCmdTerminalNew() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_TerminalNew", nil)
+}
+
+// KeybindingsCmdTerminalToggle returns a localized message.
+func KeybindingsCmdTerminalToggle() string { return In(i18n.Locale()).KeybindingsCmdTerminalToggle() }
+
+// KeybindingsCmdTerminalToggle returns a localized message.
+func (msgs Messages) KeybindingsCmdTerminalToggle() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_TerminalToggle", nil)
+}
+
+// KeybindingsCmdThemeToggle returns a localized message.
+func KeybindingsCmdThemeToggle() string { return In(i18n.Locale()).KeybindingsCmdThemeToggle() }
+
+// KeybindingsCmdThemeToggle returns a localized message.
+func (msgs Messages) KeybindingsCmdThemeToggle() string {
+	return Catalog.Format(msgs.locale, "keybindingsCmd_ThemeToggle", nil)
+}
+
+// KeybindingsContractBody returns a localized message.
+func KeybindingsContractBody() string { return In(i18n.Locale()).KeybindingsContractBody() }
+
+// KeybindingsContractBody returns a localized message.
+func (msgs Messages) KeybindingsContractBody() string {
+	return Catalog.Format(msgs.locale, "keybindingsContractBody", nil)
+}
+
+// KeybindingsContractTitle returns a localized message.
+func KeybindingsContractTitle() string { return In(i18n.Locale()).KeybindingsContractTitle() }
+
+// KeybindingsContractTitle returns a localized message.
+func (msgs Messages) KeybindingsContractTitle() string {
+	return Catalog.Format(msgs.locale, "keybindingsContractTitle", nil)
+}
+
+// KeybindingsCustomBadge returns a localized message.
+func KeybindingsCustomBadge() string { return In(i18n.Locale()).KeybindingsCustomBadge() }
+
+// KeybindingsCustomBadge returns a localized message.
+func (msgs Messages) KeybindingsCustomBadge() string {
+	return Catalog.Format(msgs.locale, "keybindingsCustomBadge", nil)
+}
+
+// KeybindingsDialogCancel returns a localized message.
+func KeybindingsDialogCancel() string { return In(i18n.Locale()).KeybindingsDialogCancel() }
+
+// KeybindingsDialogCancel returns a localized message.
+func (msgs Messages) KeybindingsDialogCancel() string {
+	return Catalog.Format(msgs.locale, "keybindingsDialogCancel", nil)
+}
+
+// KeybindingsDialogClose returns a localized message.
+func KeybindingsDialogClose() string { return In(i18n.Locale()).KeybindingsDialogClose() }
+
+// KeybindingsDialogClose returns a localized message.
+func (msgs Messages) KeybindingsDialogClose() string {
+	return Catalog.Format(msgs.locale, "keybindingsDialogClose", nil)
+}
+
+// KeybindingsDialogSave returns a localized message.
+func KeybindingsDialogSave() string { return In(i18n.Locale()).KeybindingsDialogSave() }
+
+// KeybindingsDialogSave returns a localized message.
+func (msgs Messages) KeybindingsDialogSave() string {
+	return Catalog.Format(msgs.locale, "keybindingsDialogSave", nil)
+}
+
+// KeybindingsEmptyHint returns a localized message.
+func KeybindingsEmptyHint() string { return In(i18n.Locale()).KeybindingsEmptyHint() }
+
+// KeybindingsEmptyHint returns a localized message.
+func (msgs Messages) KeybindingsEmptyHint() string {
+	return Catalog.Format(msgs.locale, "keybindingsEmptyHint", nil)
+}
+
+// KeybindingsEmptyTitle returns a localized message.
+func KeybindingsEmptyTitle() string { return In(i18n.Locale()).KeybindingsEmptyTitle() }
+
+// KeybindingsEmptyTitle returns a localized message.
+func (msgs Messages) KeybindingsEmptyTitle() string {
+	return Catalog.Format(msgs.locale, "keybindingsEmptyTitle", nil)
+}
+
+// KeybindingsFieldCommand returns a localized message.
+func KeybindingsFieldCommand() string { return In(i18n.Locale()).KeybindingsFieldCommand() }
+
+// KeybindingsFieldCommand returns a localized message.
+func (msgs Messages) KeybindingsFieldCommand() string {
+	return Catalog.Format(msgs.locale, "keybindingsFieldCommand", nil)
+}
+
+// KeybindingsFieldCommandPlaceholder returns a localized message.
+func KeybindingsFieldCommandPlaceholder() string {
+	return In(i18n.Locale()).KeybindingsFieldCommandPlaceholder()
+}
+
+// KeybindingsFieldCommandPlaceholder returns a localized message.
+func (msgs Messages) KeybindingsFieldCommandPlaceholder() string {
+	return Catalog.Format(msgs.locale, "keybindingsFieldCommandPlaceholder", nil)
+}
+
+// KeybindingsFieldGroup returns a localized message.
+func KeybindingsFieldGroup() string { return In(i18n.Locale()).KeybindingsFieldGroup() }
+
+// KeybindingsFieldGroup returns a localized message.
+func (msgs Messages) KeybindingsFieldGroup() string {
+	return Catalog.Format(msgs.locale, "keybindingsFieldGroup", nil)
+}
+
+// KeybindingsFieldShortcut returns a localized message.
+func KeybindingsFieldShortcut() string { return In(i18n.Locale()).KeybindingsFieldShortcut() }
+
+// KeybindingsFieldShortcut returns a localized message.
+func (msgs Messages) KeybindingsFieldShortcut() string {
+	return Catalog.Format(msgs.locale, "keybindingsFieldShortcut", nil)
+}
+
+// KeybindingsFilteredCount returns a localized message.
+func KeybindingsFilteredCount() string { return In(i18n.Locale()).KeybindingsFilteredCount() }
+
+// KeybindingsFilteredCount returns a localized message.
+func (msgs Messages) KeybindingsFilteredCount() string {
+	return Catalog.Format(msgs.locale, "keybindingsFilteredCount", nil)
+}
+
+// KeybindingsGroupEditor returns a localized message.
+func KeybindingsGroupEditor() string { return In(i18n.Locale()).KeybindingsGroupEditor() }
+
+// KeybindingsGroupEditor returns a localized message.
+func (msgs Messages) KeybindingsGroupEditor() string {
+	return Catalog.Format(msgs.locale, "keybindingsGroupEditor", nil)
+}
+
+// KeybindingsGroupNavigation returns a localized message.
+func KeybindingsGroupNavigation() string { return In(i18n.Locale()).KeybindingsGroupNavigation() }
+
+// KeybindingsGroupNavigation returns a localized message.
+func (msgs Messages) KeybindingsGroupNavigation() string {
+	return Catalog.Format(msgs.locale, "keybindingsGroupNavigation", nil)
+}
+
+// KeybindingsGroupPanels returns a localized message.
+func KeybindingsGroupPanels() string { return In(i18n.Locale()).KeybindingsGroupPanels() }
+
+// KeybindingsGroupPanels returns a localized message.
+func (msgs Messages) KeybindingsGroupPanels() string {
+	return Catalog.Format(msgs.locale, "keybindingsGroupPanels", nil)
+}
+
+// KeybindingsGroupTerminal returns a localized message.
+func KeybindingsGroupTerminal() string { return In(i18n.Locale()).KeybindingsGroupTerminal() }
+
+// KeybindingsGroupTerminal returns a localized message.
+func (msgs Messages) KeybindingsGroupTerminal() string {
+	return Catalog.Format(msgs.locale, "keybindingsGroupTerminal", nil)
+}
+
+// KeybindingsGroupThreads returns a localized message.
+func KeybindingsGroupThreads() string { return In(i18n.Locale()).KeybindingsGroupThreads() }
+
+// KeybindingsGroupThreads returns a localized message.
+func (msgs Messages) KeybindingsGroupThreads() string {
+	return Catalog.Format(msgs.locale, "keybindingsGroupThreads", nil)
+}
+
+// KeybindingsJSONDialogDesc returns a localized message.
+func KeybindingsJSONDialogDesc() string { return In(i18n.Locale()).KeybindingsJSONDialogDesc() }
+
+// KeybindingsJSONDialogDesc returns a localized message.
+func (msgs Messages) KeybindingsJSONDialogDesc() string {
+	return Catalog.Format(msgs.locale, "keybindingsJSONDialogDesc", nil)
+}
+
+// KeybindingsJSONDialogTitle returns a localized message.
+func KeybindingsJSONDialogTitle() string { return In(i18n.Locale()).KeybindingsJSONDialogTitle() }
+
+// KeybindingsJSONDialogTitle returns a localized message.
+func (msgs Messages) KeybindingsJSONDialogTitle() string {
+	return Catalog.Format(msgs.locale, "keybindingsJSONDialogTitle", nil)
+}
+
+// KeybindingsJSONEmptyHint returns a localized message.
+func KeybindingsJSONEmptyHint() string { return In(i18n.Locale()).KeybindingsJSONEmptyHint() }
+
+// KeybindingsJSONEmptyHint returns a localized message.
+func (msgs Messages) KeybindingsJSONEmptyHint() string {
+	return Catalog.Format(msgs.locale, "keybindingsJSONEmptyHint", nil)
+}
+
+// KeybindingsModifiedCount returns a localized message.
+func KeybindingsModifiedCount() string { return In(i18n.Locale()).KeybindingsModifiedCount() }
+
+// KeybindingsModifiedCount returns a localized message.
+func (msgs Messages) KeybindingsModifiedCount() string {
+	return Catalog.Format(msgs.locale, "keybindingsModifiedCount", nil)
+}
+
+// KeybindingsOpenJSON returns a localized message.
+func KeybindingsOpenJSON() string { return In(i18n.Locale()).KeybindingsOpenJSON() }
+
+// KeybindingsOpenJSON returns a localized message.
+func (msgs Messages) KeybindingsOpenJSON() string {
+	return Catalog.Format(msgs.locale, "keybindingsOpenJSON", nil)
+}
+
+// KeybindingsPageHeading returns a localized message.
+func KeybindingsPageHeading() string { return In(i18n.Locale()).KeybindingsPageHeading() }
+
+// KeybindingsPageHeading returns a localized message.
+func (msgs Messages) KeybindingsPageHeading() string {
+	return Catalog.Format(msgs.locale, "keybindingsPageHeading", nil)
+}
+
+// KeybindingsReplacedFeedback returns a localized message.
+func KeybindingsReplacedFeedback() string { return In(i18n.Locale()).KeybindingsReplacedFeedback() }
+
+// KeybindingsReplacedFeedback returns a localized message.
+func (msgs Messages) KeybindingsReplacedFeedback() string {
+	return Catalog.Format(msgs.locale, "keybindingsReplacedFeedback", nil)
+}
+
+// KeybindingsResetAll returns a localized message.
+func KeybindingsResetAll() string { return In(i18n.Locale()).KeybindingsResetAll() }
+
+// KeybindingsResetAll returns a localized message.
+func (msgs Messages) KeybindingsResetAll() string {
+	return Catalog.Format(msgs.locale, "keybindingsResetAll", nil)
+}
+
+// KeybindingsResetModified returns a localized message.
+func KeybindingsResetModified() string { return In(i18n.Locale()).KeybindingsResetModified() }
+
+// KeybindingsResetModified returns a localized message.
+func (msgs Messages) KeybindingsResetModified() string {
+	return Catalog.Format(msgs.locale, "keybindingsResetModified", nil)
+}
+
+// KeybindingsScopeUpdatedFeedback returns a localized message.
+func KeybindingsScopeUpdatedFeedback() string {
+	return In(i18n.Locale()).KeybindingsScopeUpdatedFeedback()
+}
+
+// KeybindingsScopeUpdatedFeedback returns a localized message.
+func (msgs Messages) KeybindingsScopeUpdatedFeedback() string {
+	return Catalog.Format(msgs.locale, "keybindingsScopeUpdatedFeedback", nil)
+}
+
+// KeybindingsSearchLabel returns a localized message.
+func KeybindingsSearchLabel() string { return In(i18n.Locale()).KeybindingsSearchLabel() }
+
+// KeybindingsSearchLabel returns a localized message.
+func (msgs Messages) KeybindingsSearchLabel() string {
+	return Catalog.Format(msgs.locale, "keybindingsSearchLabel", nil)
+}
+
+// KeybindingsSearchPlaceholder returns a localized message.
+func KeybindingsSearchPlaceholder() string { return In(i18n.Locale()).KeybindingsSearchPlaceholder() }
+
+// KeybindingsSearchPlaceholder returns a localized message.
+func (msgs Messages) KeybindingsSearchPlaceholder() string {
+	return Catalog.Format(msgs.locale, "keybindingsSearchPlaceholder", nil)
+}
+
+// KeybindingsSettingMac returns a localized message.
+func KeybindingsSettingMac() string { return In(i18n.Locale()).KeybindingsSettingMac() }
+
+// KeybindingsSettingMac returns a localized message.
+func (msgs Messages) KeybindingsSettingMac() string {
+	return Catalog.Format(msgs.locale, "keybindingsSettingMac", nil)
+}
+
+// KeybindingsSettingNarrow returns a localized message.
+func KeybindingsSettingNarrow() string { return In(i18n.Locale()).KeybindingsSettingNarrow() }
+
+// KeybindingsSettingNarrow returns a localized message.
+func (msgs Messages) KeybindingsSettingNarrow() string {
+	return Catalog.Format(msgs.locale, "keybindingsSettingNarrow", nil)
+}
+
+// KeybindingsSettingReplaceConflict returns a localized message.
+func KeybindingsSettingReplaceConflict() string {
+	return In(i18n.Locale()).KeybindingsSettingReplaceConflict()
+}
+
+// KeybindingsSettingReplaceConflict returns a localized message.
+func (msgs Messages) KeybindingsSettingReplaceConflict() string {
+	return Catalog.Format(msgs.locale, "keybindingsSettingReplaceConflict", nil)
+}
+
+// KeybindingsShortcutHint returns a localized message.
+func KeybindingsShortcutHint() string { return In(i18n.Locale()).KeybindingsShortcutHint() }
+
+// KeybindingsShortcutHint returns a localized message.
+func (msgs Messages) KeybindingsShortcutHint() string {
+	return Catalog.Format(msgs.locale, "keybindingsShortcutHint", nil)
+}
+
+// KeybindingsTotalCount returns a localized message.
+func KeybindingsTotalCount() string { return In(i18n.Locale()).KeybindingsTotalCount() }
+
+// KeybindingsTotalCount returns a localized message.
+func (msgs Messages) KeybindingsTotalCount() string {
+	return Catalog.Format(msgs.locale, "keybindingsTotalCount", nil)
+}
+
+// KeybindingsUpdatedFeedback returns a localized message.
+func KeybindingsUpdatedFeedback() string { return In(i18n.Locale()).KeybindingsUpdatedFeedback() }
+
+// KeybindingsUpdatedFeedback returns a localized message.
+func (msgs Messages) KeybindingsUpdatedFeedback() string {
+	return Catalog.Format(msgs.locale, "keybindingsUpdatedFeedback", nil)
+}
+
+// KeybindingsWhenDescAlways returns a localized message.
+func KeybindingsWhenDescAlways() string { return In(i18n.Locale()).KeybindingsWhenDescAlways() }
+
+// KeybindingsWhenDescAlways returns a localized message.
+func (msgs Messages) KeybindingsWhenDescAlways() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenDesc_Always", nil)
+}
+
+// KeybindingsWhenDescChat returns a localized message.
+func KeybindingsWhenDescChat() string { return In(i18n.Locale()).KeybindingsWhenDescChat() }
+
+// KeybindingsWhenDescChat returns a localized message.
+func (msgs Messages) KeybindingsWhenDescChat() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenDesc_Chat", nil)
+}
+
+// KeybindingsWhenDescDiff returns a localized message.
+func KeybindingsWhenDescDiff() string { return In(i18n.Locale()).KeybindingsWhenDescDiff() }
+
+// KeybindingsWhenDescDiff returns a localized message.
+func (msgs Messages) KeybindingsWhenDescDiff() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenDesc_Diff", nil)
+}
+
+// KeybindingsWhenDescEditor returns a localized message.
+func KeybindingsWhenDescEditor() string { return In(i18n.Locale()).KeybindingsWhenDescEditor() }
+
+// KeybindingsWhenDescEditor returns a localized message.
+func (msgs Messages) KeybindingsWhenDescEditor() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenDesc_Editor", nil)
+}
+
+// KeybindingsWhenDescNotTerminal returns a localized message.
+func KeybindingsWhenDescNotTerminal() string {
+	return In(i18n.Locale()).KeybindingsWhenDescNotTerminal()
+}
+
+// KeybindingsWhenDescNotTerminal returns a localized message.
+func (msgs Messages) KeybindingsWhenDescNotTerminal() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenDesc_NotTerminal", nil)
+}
+
+// KeybindingsWhenDescNotTerminalOrPreview returns a localized message.
+func KeybindingsWhenDescNotTerminalOrPreview() string {
+	return In(i18n.Locale()).KeybindingsWhenDescNotTerminalOrPreview()
+}
+
+// KeybindingsWhenDescNotTerminalOrPreview returns a localized message.
+func (msgs Messages) KeybindingsWhenDescNotTerminalOrPreview() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenDesc_NotTerminalOrPreview", nil)
+}
+
+// KeybindingsWhenDescRightPanel returns a localized message.
+func KeybindingsWhenDescRightPanel() string { return In(i18n.Locale()).KeybindingsWhenDescRightPanel() }
+
+// KeybindingsWhenDescRightPanel returns a localized message.
+func (msgs Messages) KeybindingsWhenDescRightPanel() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenDesc_RightPanel", nil)
+}
+
+// KeybindingsWhenDescTerminal returns a localized message.
+func KeybindingsWhenDescTerminal() string { return In(i18n.Locale()).KeybindingsWhenDescTerminal() }
+
+// KeybindingsWhenDescTerminal returns a localized message.
+func (msgs Messages) KeybindingsWhenDescTerminal() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenDesc_Terminal", nil)
+}
+
+// KeybindingsWhenLabel returns a localized message.
+func KeybindingsWhenLabel() string { return In(i18n.Locale()).KeybindingsWhenLabel() }
+
+// KeybindingsWhenLabel returns a localized message.
+func (msgs Messages) KeybindingsWhenLabel() string {
+	return Catalog.Format(msgs.locale, "keybindingsWhenLabel", nil)
+}
+
 // LayoutBoth returns a localized message.
 func LayoutBoth() string { return In(i18n.Locale()).LayoutBoth() }
 
@@ -20052,6 +20872,296 @@ func ShellTry() string { return In(i18n.Locale()).ShellTry() }
 // ShellTry returns a localized message.
 func (msgs Messages) ShellTry() string {
 	return Catalog.Format(msgs.locale, "shellTry", nil)
+}
+
+// ShortcutDemoAllowSingleKey returns a localized message.
+func ShortcutDemoAllowSingleKey() string { return In(i18n.Locale()).ShortcutDemoAllowSingleKey() }
+
+// ShortcutDemoAllowSingleKey returns a localized message.
+func (msgs Messages) ShortcutDemoAllowSingleKey() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoAllowSingleKey", nil)
+}
+
+// ShortcutDemoChordCapsHeading returns a localized message.
+func ShortcutDemoChordCapsHeading() string { return In(i18n.Locale()).ShortcutDemoChordCapsHeading() }
+
+// ShortcutDemoChordCapsHeading returns a localized message.
+func (msgs Messages) ShortcutDemoChordCapsHeading() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoChordCapsHeading", nil)
+}
+
+// ShortcutDemoContract0 returns a localized message.
+func ShortcutDemoContract0() string { return In(i18n.Locale()).ShortcutDemoContract0() }
+
+// ShortcutDemoContract0 returns a localized message.
+func (msgs Messages) ShortcutDemoContract0() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoContract0", nil)
+}
+
+// ShortcutDemoContract1 returns a localized message.
+func ShortcutDemoContract1() string { return In(i18n.Locale()).ShortcutDemoContract1() }
+
+// ShortcutDemoContract1 returns a localized message.
+func (msgs Messages) ShortcutDemoContract1() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoContract1", nil)
+}
+
+// ShortcutDemoContract2 returns a localized message.
+func ShortcutDemoContract2() string { return In(i18n.Locale()).ShortcutDemoContract2() }
+
+// ShortcutDemoContract2 returns a localized message.
+func (msgs Messages) ShortcutDemoContract2() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoContract2", nil)
+}
+
+// ShortcutDemoContractTitle returns a localized message.
+func ShortcutDemoContractTitle() string { return In(i18n.Locale()).ShortcutDemoContractTitle() }
+
+// ShortcutDemoContractTitle returns a localized message.
+func (msgs Messages) ShortcutDemoContractTitle() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoContractTitle", nil)
+}
+
+// ShortcutDemoDisabled returns a localized message.
+func ShortcutDemoDisabled() string { return In(i18n.Locale()).ShortcutDemoDisabled() }
+
+// ShortcutDemoDisabled returns a localized message.
+func (msgs Messages) ShortcutDemoDisabled() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoDisabled", nil)
+}
+
+// ShortcutDemoEventCleared returns a localized message.
+func ShortcutDemoEventCleared(id string) string {
+	return In(i18n.Locale()).ShortcutDemoEventCleared(id)
+}
+
+// ShortcutDemoEventCleared returns a localized message.
+func (msgs Messages) ShortcutDemoEventCleared(id string) string {
+	return Catalog.Format(msgs.locale, "shortcutDemoEventCleared", map[string]any{"id": id})
+}
+
+// ShortcutDemoEventOverride returns a localized message.
+func ShortcutDemoEventOverride(id string, chord string, other string) string {
+	return In(i18n.Locale()).ShortcutDemoEventOverride(id, chord, other)
+}
+
+// ShortcutDemoEventOverride returns a localized message.
+func (msgs Messages) ShortcutDemoEventOverride(id string, chord string, other string) string {
+	return Catalog.Format(msgs.locale, "shortcutDemoEventOverride", map[string]any{"id": id, "chord": chord, "other": other})
+}
+
+// ShortcutDemoEventRecorded returns a localized message.
+func ShortcutDemoEventRecorded(id string, chord string) string {
+	return In(i18n.Locale()).ShortcutDemoEventRecorded(id, chord)
+}
+
+// ShortcutDemoEventRecorded returns a localized message.
+func (msgs Messages) ShortcutDemoEventRecorded(id string, chord string) string {
+	return Catalog.Format(msgs.locale, "shortcutDemoEventRecorded", map[string]any{"id": id, "chord": chord})
+}
+
+// ShortcutDemoEventReset returns a localized message.
+func ShortcutDemoEventReset(id string, chord string) string {
+	return In(i18n.Locale()).ShortcutDemoEventReset(id, chord)
+}
+
+// ShortcutDemoEventReset returns a localized message.
+func (msgs Messages) ShortcutDemoEventReset(id string, chord string) string {
+	return Catalog.Format(msgs.locale, "shortcutDemoEventReset", map[string]any{"id": id, "chord": chord})
+}
+
+// ShortcutDemoLivePressed returns a localized message.
+func ShortcutDemoLivePressed() string { return In(i18n.Locale()).ShortcutDemoLivePressed() }
+
+// ShortcutDemoLivePressed returns a localized message.
+func (msgs Messages) ShortcutDemoLivePressed() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoLivePressed", nil)
+}
+
+// ShortcutDemoMacSymbols returns a localized message.
+func ShortcutDemoMacSymbols() string { return In(i18n.Locale()).ShortcutDemoMacSymbols() }
+
+// ShortcutDemoMacSymbols returns a localized message.
+func (msgs Messages) ShortcutDemoMacSymbols() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoMacSymbols", nil)
+}
+
+// ShortcutDemoMutedCaps returns a localized message.
+func ShortcutDemoMutedCaps() string { return In(i18n.Locale()).ShortcutDemoMutedCaps() }
+
+// ShortcutDemoMutedCaps returns a localized message.
+func (msgs Messages) ShortcutDemoMutedCaps() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoMutedCaps", nil)
+}
+
+// ShortcutDemoNarrowWidth returns a localized message.
+func ShortcutDemoNarrowWidth() string { return In(i18n.Locale()).ShortcutDemoNarrowWidth() }
+
+// ShortcutDemoNarrowWidth returns a localized message.
+func (msgs Messages) ShortcutDemoNarrowWidth() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoNarrowWidth", nil)
+}
+
+// ShortcutDemoPrimaryActionHint returns a localized message.
+func ShortcutDemoPrimaryActionHint() string { return In(i18n.Locale()).ShortcutDemoPrimaryActionHint() }
+
+// ShortcutDemoPrimaryActionHint returns a localized message.
+func (msgs Messages) ShortcutDemoPrimaryActionHint() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPrimaryActionHint", nil)
+}
+
+// ShortcutDemoPrimaryActionTitle returns a localized message.
+func ShortcutDemoPrimaryActionTitle() string {
+	return In(i18n.Locale()).ShortcutDemoPrimaryActionTitle()
+}
+
+// ShortcutDemoPrimaryActionTitle returns a localized message.
+func (msgs Messages) ShortcutDemoPrimaryActionTitle() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPrimaryActionTitle", nil)
+}
+
+// ShortcutDemoPurpose0 returns a localized message.
+func ShortcutDemoPurpose0() string { return In(i18n.Locale()).ShortcutDemoPurpose0() }
+
+// ShortcutDemoPurpose0 returns a localized message.
+func (msgs Messages) ShortcutDemoPurpose0() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPurpose0", nil)
+}
+
+// ShortcutDemoPurpose1 returns a localized message.
+func ShortcutDemoPurpose1() string { return In(i18n.Locale()).ShortcutDemoPurpose1() }
+
+// ShortcutDemoPurpose1 returns a localized message.
+func (msgs Messages) ShortcutDemoPurpose1() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPurpose1", nil)
+}
+
+// ShortcutDemoPurpose2 returns a localized message.
+func ShortcutDemoPurpose2() string { return In(i18n.Locale()).ShortcutDemoPurpose2() }
+
+// ShortcutDemoPurpose2 returns a localized message.
+func (msgs Messages) ShortcutDemoPurpose2() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoPurpose2", nil)
+}
+
+// ShortcutDemoReplaceConflict returns a localized message.
+func ShortcutDemoReplaceConflict() string { return In(i18n.Locale()).ShortcutDemoReplaceConflict() }
+
+// ShortcutDemoReplaceConflict returns a localized message.
+func (msgs Messages) ShortcutDemoReplaceConflict() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoReplaceConflict", nil)
+}
+
+// ShortcutDemoResetAllRows returns a localized message.
+func ShortcutDemoResetAllRows() string { return In(i18n.Locale()).ShortcutDemoResetAllRows() }
+
+// ShortcutDemoResetAllRows returns a localized message.
+func (msgs Messages) ShortcutDemoResetAllRows() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoResetAllRows", nil)
+}
+
+// ShortcutDemoRowEditorFind returns a localized message.
+func ShortcutDemoRowEditorFind() string { return In(i18n.Locale()).ShortcutDemoRowEditorFind() }
+
+// ShortcutDemoRowEditorFind returns a localized message.
+func (msgs Messages) ShortcutDemoRowEditorFind() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowEditorFind", nil)
+}
+
+// ShortcutDemoRowPalette returns a localized message.
+func ShortcutDemoRowPalette() string { return In(i18n.Locale()).ShortcutDemoRowPalette() }
+
+// ShortcutDemoRowPalette returns a localized message.
+func (msgs Messages) ShortcutDemoRowPalette() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowPalette", nil)
+}
+
+// ShortcutDemoRowProjectSearch returns a localized message.
+func ShortcutDemoRowProjectSearch() string { return In(i18n.Locale()).ShortcutDemoRowProjectSearch() }
+
+// ShortcutDemoRowProjectSearch returns a localized message.
+func (msgs Messages) ShortcutDemoRowProjectSearch() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowProjectSearch", nil)
+}
+
+// ShortcutDemoRowTerminalFind returns a localized message.
+func ShortcutDemoRowTerminalFind() string { return In(i18n.Locale()).ShortcutDemoRowTerminalFind() }
+
+// ShortcutDemoRowTerminalFind returns a localized message.
+func (msgs Messages) ShortcutDemoRowTerminalFind() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowTerminalFind", nil)
+}
+
+// ShortcutDemoRowTogglePanel returns a localized message.
+func ShortcutDemoRowTogglePanel() string { return In(i18n.Locale()).ShortcutDemoRowTogglePanel() }
+
+// ShortcutDemoRowTogglePanel returns a localized message.
+func (msgs Messages) ShortcutDemoRowTogglePanel() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowTogglePanel", nil)
+}
+
+// ShortcutDemoRowUnassigned returns a localized message.
+func ShortcutDemoRowUnassigned() string { return In(i18n.Locale()).ShortcutDemoRowUnassigned() }
+
+// ShortcutDemoRowUnassigned returns a localized message.
+func (msgs Messages) ShortcutDemoRowUnassigned() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoRowUnassigned", nil)
+}
+
+// ShortcutDemoSingleCapsHeading returns a localized message.
+func ShortcutDemoSingleCapsHeading() string { return In(i18n.Locale()).ShortcutDemoSingleCapsHeading() }
+
+// ShortcutDemoSingleCapsHeading returns a localized message.
+func (msgs Messages) ShortcutDemoSingleCapsHeading() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoSingleCapsHeading", nil)
+}
+
+// ShortcutDemoSmallCaps returns a localized message.
+func ShortcutDemoSmallCaps() string { return In(i18n.Locale()).ShortcutDemoSmallCaps() }
+
+// ShortcutDemoSmallCaps returns a localized message.
+func (msgs Messages) ShortcutDemoSmallCaps() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoSmallCaps", nil)
+}
+
+// ShortcutDemoTitle0 returns a localized message.
+func ShortcutDemoTitle0() string { return In(i18n.Locale()).ShortcutDemoTitle0() }
+
+// ShortcutDemoTitle0 returns a localized message.
+func (msgs Messages) ShortcutDemoTitle0() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoTitle0", nil)
+}
+
+// ShortcutDemoTitle1 returns a localized message.
+func ShortcutDemoTitle1() string { return In(i18n.Locale()).ShortcutDemoTitle1() }
+
+// ShortcutDemoTitle1 returns a localized message.
+func (msgs Messages) ShortcutDemoTitle1() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoTitle1", nil)
+}
+
+// ShortcutDemoTitle2 returns a localized message.
+func ShortcutDemoTitle2() string { return In(i18n.Locale()).ShortcutDemoTitle2() }
+
+// ShortcutDemoTitle2 returns a localized message.
+func (msgs Messages) ShortcutDemoTitle2() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoTitle2", nil)
+}
+
+// ShortcutDemoUsage returns a localized message.
+func ShortcutDemoUsage() string { return In(i18n.Locale()).ShortcutDemoUsage() }
+
+// ShortcutDemoUsage returns a localized message.
+func (msgs Messages) ShortcutDemoUsage() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoUsage", nil)
+}
+
+// ShortcutDemoWhenLabel returns a localized message.
+func ShortcutDemoWhenLabel() string { return In(i18n.Locale()).ShortcutDemoWhenLabel() }
+
+// ShortcutDemoWhenLabel returns a localized message.
+func (msgs Messages) ShortcutDemoWhenLabel() string {
+	return Catalog.Format(msgs.locale, "shortcutDemoWhenLabel", nil)
 }
 
 // SiblingNext returns a localized message.

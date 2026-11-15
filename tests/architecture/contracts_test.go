@@ -74,6 +74,7 @@ var peerComposition = map[string]map[string]bool{
 	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
 	"ui/input":                        {"ui/button": true},
 	"ui/segmented":                    {"ui/button": true},
+	"ui/shortcut":                     {"ui/button": true},
 	"ui/slider":                       {"ui/input": true},
 	"ui/status":                       {"ui/button": true, "ui/input": true},
 	"ui/textarea":                     {"ui/input": true},
