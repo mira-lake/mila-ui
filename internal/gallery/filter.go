@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filter"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"strings"
 )
 
@@ -30,18 +31,21 @@ func filterFields(c *ui.Context, retired bool) []filter.Field {
 		projects = projects[1:]
 	}
 	return []filter.Field{
-		{ID: "project", Label: filterText(c, "Project", "项目"), Kind: filter.Choice, Operators: eq, Options: projects},
-		{ID: "status", Label: filterText(c, "Run status", "运行状态"), Kind: filter.Multiple, Operators: []filter.Operator{{ID: "in", Label: filterText(c, "is any of", "属于任一")}}, Options: []filter.Option{{ID: "running", Label: filterText(c, "Running", "运行中")}, {ID: "idle", Label: filterText(c, "Idle", "空闲")}, {ID: "failed", Label: filterText(c, "Failed", "失败")}}},
-		{ID: "unread", Label: filterText(c, "Unread", "未读"), Kind: filter.Choice, Operators: eq, Options: []filter.Option{{ID: "true", Label: filterText(c, "Yes", "是")}, {ID: "false", Label: filterText(c, "No", "否")}}},
-		{ID: "model", Label: filterText(c, "Model / program", "模型 / 程序"), Kind: filter.Text, Operators: []filter.Operator{{ID: "contains", Label: filterText(c, "contains", "包含")}}},
-		{ID: "activity", Label: filterText(c, "Last active date", "最近活动日期"), Kind: filter.Date, Operators: []filter.Operator{{ID: "after", Label: filterText(c, "on or after", "当日或之后")}, {ID: "before", Label: filterText(c, "before", "早于")}}},
+		{ID: "project", Label: filterText(c, "Project", "项目"), Kind: filter.Choice, Icon: icons.Folder(), Operators: eq, DefaultOperator: "eq", Options: projects},
+		{ID: "status", Label: filterText(c, "Run status", "运行状态"), Kind: filter.Choice, Icon: icons.CircleDot(), Operators: []filter.Operator{{ID: "in", Label: filterText(c, "is any of", "属于任一")}}, Options: []filter.Option{{ID: "running", Label: filterText(c, "Running", "运行中")}, {ID: "idle", Label: filterText(c, "Idle", "空闲")}, {ID: "failed", Label: filterText(c, "Failed", "失败")}}},
+		{ID: "unread", Label: filterText(c, "Unread", "未读"), Kind: filter.Choice, Icon: icons.Mail(), Operators: eq, Options: []filter.Option{{ID: "true", Label: filterText(c, "Yes", "是")}, {ID: "false", Label: filterText(c, "No", "否")}}},
+		{ID: "model", Label: filterText(c, "Model / program", "模型 / 程序"), Kind: filter.Choice, Icon: icons.Cpu(), Operators: eq, Options: []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: filterText(c, "Local program", "本地程序")}}},
+		{ID: "activity", Label: filterText(c, "Last activity", "最近活动"), Kind: filter.Choice, Icon: icons.Clock(), Operators: []filter.Operator{{ID: "period", Label: filterText(c, "within", "在此期间")}}, Options: []filter.Option{{ID: "24h", Label: filterText(c, "Past 24 hours", "过去 24 小时")}, {ID: "7d", Label: filterText(c, "Past 7 days", "过去 7 天")}, {ID: "30d", Label: filterText(c, "Past 30 days", "过去 30 天")}}},
 	}
 }
-func renderFilter(c *ui.Context, d *filterDemo, stacked bool) {
+func (d *filterDemo) init() {
 	if !d.Initialized {
 		d.Initialized = true
 		d.Conditions = []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}, {ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}}}
 	}
+}
+func renderFilter(c *ui.Context, d *filterDemo, stacked bool) {
+	d.init()
 	col := ui.Column(c).FillWidth().Gap(18)
 	if stacked {
 		col.MaxWidth(320)
@@ -80,6 +84,7 @@ func filterFormState(s *State, index int) *filterDemo {
 }
 
 func filterCode(c *ui.Context, d *filterDemo, stacked bool) string {
+	d.init()
 	var b strings.Builder
 	b.WriteString("var state filter.State\nconditions := []filter.Condition{\n")
 	for _, v := range d.Conditions {
@@ -92,7 +97,7 @@ func filterCode(c *ui.Context, d *filterDemo, stacked bool) string {
 	b.WriteString("}\nfields := []filter.Field{\n")
 	for _, f := range filterFields(c, d.Retired) {
 		kind := []string{"Text", "Choice", "Multiple", "Date"}[f.Kind]
-		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Kind: filter.%s,\n        Operators: []filter.Operator{", f.ID, f.Label, kind)
+		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Kind: filter.%s, DefaultOperator: %q,\n        Operators: []filter.Operator{", f.ID, f.Label, kind, f.DefaultOperator)
 		for _, op := range f.Operators {
 			fmt.Fprintf(&b, "{ID: %q, Label: %q},", op.ID, op.Label)
 		}

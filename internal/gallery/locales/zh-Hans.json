@@ -6045,8 +6045,8 @@
   "workingWaiting": "等待回复",
   "catalog_condition_filter_name": "条件筛选器",
   "catalog_condition_filter_short": "条件筛选器",
-  "catalog_condition_filter_purpose": "编辑字段、操作符和值组成的平铺条件。",
+  "catalog_condition_filter_purpose": "选择字段与有限选项，即时添加或替换平铺 AND 条件。",
   "catalog_condition_filter_sidebar_name": "侧栏条件筛选器",
   "catalog_condition_filter_sidebar_short": "侧栏条件筛选器",
-  "catalog_condition_filter_sidebar_purpose": "在窄侧栏中逐项编辑条件。"
+  "catalog_condition_filter_sidebar_purpose": "窄侧栏中换行展示条件，并保留相同的两步选值流程。"
 }

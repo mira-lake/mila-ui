@@ -9,24 +9,28 @@ import (
 	"time"
 )
 
-// Kind selects a built-in value editor.
+// Kind describes stored values. Editor offers finite Choice facets; other kinds
+// are validated and preserved for host-owned editing.
 type Kind uint8
 
 const (
-	// Text edits a nonblank string.
+	// Text stores a nonblank string.
 	Text Kind = iota
-	// Choice edits one stable option ID.
+	// Choice stores one stable option ID and supports toolbar editing.
 	Choice
-	// Multiple edits one or more stable option IDs.
+	// Multiple stores one or more stable option IDs.
 	Multiple
-	// Date edits an ISO civil date, without timezone conversion.
+	// Date stores an ISO civil date, without timezone conversion.
 	Date
 )
 
 // Option is a stable value with a caller-provided label; labels may repeat.
 type Option struct {
 	ID, Label string
-	Disabled  bool
+	// Hint and Icon are optional host-owned presentation; Icon is read-only.
+	Hint     string
+	Icon     *ui.SVG
+	Disabled bool
 }
 
 // Operator is a host-defined predicate identifier. Unary operators take no value.
@@ -40,7 +44,11 @@ type Field struct {
 	ID, Label string
 	Kind      Kind
 	Operators []Operator
-	Options   []Option
+	// DefaultOperator identifies the fixed facet predicate; empty uses the first.
+	DefaultOperator string
+	// Icon is an optional read-only field glyph.
+	Icon    *ui.SVG
+	Options []Option
 }
 
 // Condition is a committed predicate. ID is unique within one instance.
@@ -61,12 +69,17 @@ type Problem struct {
 func Validate(fields []Field, conditions []Condition) []Problem {
 	var out []Problem
 	seen := map[string]bool{}
+	seenFields := map[string]bool{}
 	for i, v := range conditions {
 		message := issue(fields, v)
 		if v.ID == "" || seen[v.ID] {
 			message = "Condition ID is missing or duplicated"
 		}
 		seen[v.ID] = true
+		if seenFields[v.Field] {
+			message = "Multiple conditions for one field"
+		}
+		seenFields[v.Field] = true
 		if message != "" {
 			out = append(out, Problem{i, message})
 		}
@@ -145,49 +158,65 @@ func copyConditions(v []Condition) []Condition {
 }
 
 // State owns one transient editor. Use one State per mounted instance; never share
-// it concurrently. External scope/revision/value changes discard the draft.
+// it concurrently. External scope/revision/value changes dismiss the menu.
 type State struct {
-	anchor       ui.Handle
-	fieldStage   bool
-	query        string
-	focus        ui.Handle
-	focusPending bool
-	epoch        uint64
+	fieldsList, valuesList        ui.ListState
+	fieldIndex, valueIndex        int
+	focusList, lastItem, keyboard bool
+	pointerX, pointerY            float32
+	pointerKnown                  bool
+
 	scope        string
 	revision     uint64
 	snapshot     []Condition
 	initialized  bool
-	editing      bool
-	target       string
-	draft        Condition
-	single       string
+	open         bool
+	field        string
+	stage        uint64
+	scrollStage  uint64
+	scrollIndex  int
 	serial       uint64
+	add          ui.Handle
+	removers     map[conditionKey]*ui.Handle
+	focusRemove  conditionKey
+	focusAdd     bool
+	announcement string
 }
 
 func (s *State) sync(scope string, revision uint64, values []Condition) {
 	if !s.initialized || s.scope != scope || s.revision != revision || !reflect.DeepEqual(s.snapshot, values) {
-		s.epoch++
-		s.editing = false
-		s.draft = Condition{}
-		s.single = ""
+		s.open = false
+		s.field = ""
 		s.scope = scope
 		s.revision = revision
 		s.snapshot = copyConditions(values)
 		s.initialized = true
 	}
 }
-func (s *State) start(v Condition) {
-	s.epoch++
-	s.fieldStage = v.ID == ""
-	s.query = ""
-	s.focusPending = true
-	s.draft = clone(v)
-	s.target = v.ID
-	s.single = ""
-	if len(v.Values) > 0 {
-		s.single = v.Values[0]
+func (s *State) begin(last bool) {
+	s.open = true
+	s.field = ""
+	s.fieldIndex = 0
+	s.lastItem = last
+	s.focusList = true
+	s.stage++
+}
+func (s *State) enter(id string) {
+	s.field = id
+	s.valueIndex = 0
+	s.valuesList = ui.ListState{}
+	s.focusList = true
+	s.stage++
+}
+func (s *State) back() { s.field = ""; s.focusList = true; s.stage++ }
+func primaryOperator(f Field) (Operator, bool) {
+	if f.DefaultOperator != "" {
+		return findOperator(f, f.DefaultOperator)
 	}
-	s.editing = true
+	if len(f.Operators) > 0 {
+		return f.Operators[0], true
+	}
+	return Operator{}, false
 }
 func (s *State) nextID(values []Condition) string {
 	for {
@@ -197,16 +226,4 @@ func (s *State) nextID(values []Condition) string {
 			return id
 		}
 	}
-}
-
-func (s *State) chooseField(f Field) {
-	if s.draft.Field != f.ID {
-		s.draft = Condition{ID: s.target, Field: f.ID}
-		s.single = ""
-		if len(f.Operators) == 1 {
-			s.draft.Operator = f.Operators[0].ID
-		}
-	}
-	s.fieldStage = false
-	s.focusPending = true
 }

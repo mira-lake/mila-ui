@@ -1852,8 +1852,8 @@
   "workingTitle9": "Particle Orb",
   "catalog_condition_filter_name": "Condition Filter",
   "catalog_condition_filter_short": "Condition Filter",
-  "catalog_condition_filter_purpose": "Edit a flat set of field conditions.",
+  "catalog_condition_filter_purpose": "Select a field and finite value to apply an AND filter immediately.",
   "catalog_condition_filter_sidebar_name": "Sidebar Condition Filter",
   "catalog_condition_filter_sidebar_short": "Sidebar Condition Filter",
-  "catalog_condition_filter_sidebar_purpose": "Edit conditions in a narrow sidebar."
+  "catalog_condition_filter_sidebar_purpose": "Wrap readable filter chips and use the same two-step menu in a narrow sidebar."
 }

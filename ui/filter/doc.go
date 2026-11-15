@@ -1,2 +1,2 @@
-// Package filter edits flat, host-owned AND conditions without executing queries.
+// Package filter expresses host-owned flat AND conditions through a finite-choice toolbar.
 package filter
