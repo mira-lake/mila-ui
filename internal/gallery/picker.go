@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var selectIDs = []string{"select", "select-search", "select-multiple", "select-grouped", "select-clear", "select-tags", "select-icons", "select-multiple-search", "select-tree"}
+var selectIDs = []string{"select", "select-search", "select-multiple", "select-grouped", "select-clear", "select-tags", "select-icons", "select-multiple-search", "select-tree", "select-tree-multiple", "select-tree-cascade"}
 
 func selectIndex(id string) int { return slices.Index(selectIDs, id) }
 
@@ -31,7 +31,7 @@ type selectDemo struct {
 	code                      exampleCodeCache[selectCodeKey]
 }
 type selectFamily struct {
-	Forms, Previews [9]selectDemo
+	Forms, Previews [11]selectDemo
 	TreeModule      selectDemo
 }
 
@@ -40,6 +40,13 @@ func newSelectFamily() selectFamily {
 	for i := range f.Forms {
 		f.Forms[i] = selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
 		f.Previews[i] = selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
+	}
+	for i := 9; i < 11; i++ {
+		f.Forms[i].Multiple = []string{"guidelines", "research", "platform", "shared"}
+		f.Previews[i].Multiple = []string{"guidelines", "research"}
+		f.Forms[i].Tree.SetExpanded("resources", true)
+		f.Forms[i].Tree.SetExpanded("design", true)
+		f.Previews[i].Tree.SetExpanded("resources", true)
 	}
 	f.Forms[8].Single = ""
 	f.Previews[8].Single = ""
@@ -71,6 +78,10 @@ func selectDemoOptions(index int, d *selectDemo, language string) picker.SelectO
 	return o
 }
 func renderSelect(c *ui.Context, index int, d *selectDemo) {
+	if index >= 9 {
+		renderTreeMultiSelect(c, index, d)
+		return
+	}
 	if index == 8 {
 		renderTreeSelect(c, d)
 		return
@@ -89,6 +100,9 @@ func selectCode(index int, d *selectDemo, language string) string {
 }
 
 func buildSelectCode(index int, d *selectDemo, language string) string {
+	if index >= 9 {
+		return treeMultiSelectCode(index, d, language)
+	}
 	if index == 8 {
 		return treeSelectCode(d, language)
 	}
@@ -122,7 +136,7 @@ func (s *State) selectSections(index int) []documentSection {
 		d = &s.Selects.TreeModule
 	}
 	contractTitle := "selectContractTitle"
-	if index == 8 {
+	if index >= 8 {
 		contractTitle = "treeSelectContractTitle"
 	}
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "selectUsage"), Body: func(c *ui.Context, width float32) {
@@ -137,8 +151,11 @@ func (s *State) selectSections(index int) []documentSection {
 		}})
 	}}, {ID: "contract", Title: galleryText(s.locale, contractTitle), Body: func(c *ui.Context, width float32) {
 		key := "selectContract"
-		if index == 8 {
+		if index >= 8 {
 			key = "treeSelectContract"
+		}
+		if index >= 9 {
+			key = "treeMultiContract"
 		}
 		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
@@ -148,6 +165,9 @@ func selectCatalogEntry(index int, id string) CatalogEntry {
 	page := 131 + index
 	if index == 8 {
 		page = 424
+	}
+	if index >= 9 {
+		page = 425 + index - 9
 	}
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Doc: "docs/components/picker.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, d demoSize) {

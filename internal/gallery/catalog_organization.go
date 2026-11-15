@@ -31,7 +31,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "单选卡片", "radio-cards", strings.Fields("RadioCards-01 RadioCards-02 RadioCards-03 RadioCards-04 RadioCards-05 RadioCards-06")},
 	{"基础控件", "开关", "switch", strings.Fields("Switch-01 Switch-02 Switch-03 Switch-04 Switch-05 Switch-06 Switch-07")},
 	{"基础控件", "分段选择器", "segmented", strings.Fields("Segmented-01 Segmented-02 Segmented-03 Segmented-04 Segmented-05 Segmented-06 Segmented-07")},
-	{"基础控件", "选择器", "select", strings.Fields("Select-01 Select-02 Select-03 Select-04 Select-05 Select-06 Select-07 Select-08 Select-09 Select-10 Select-11")},
+	{"基础控件", "选择器", "select", strings.Fields("Select-01 Select-02 Select-03 Select-04 Select-05 Select-06 Select-07 Select-08 Select-09 Select-10 Select-11 Select-12 Select-13")},
 	{"基础控件", "条件筛选器", "condition-filter", strings.Fields("Filter-01 Filter-02 Filter-03")},
 	{"基础控件", "颜色选择器", "color-picker", strings.Fields("ColorPicker-01")},
 	{"基础控件", "滑块", "slider", strings.Fields("Slider-01 Slider-02 Slider-03 Slider-04 Slider-05 Slider-06 Slider-07 Slider-08")},

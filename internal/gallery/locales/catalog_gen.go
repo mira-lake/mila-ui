@@ -27827,3 +27827,47 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// CatalogSelectTreeMultipleName returns a localized message.
+func CatalogSelectTreeMultipleName() string { return In(i18n.Locale()).CatalogSelectTreeMultipleName() }
+
+// CatalogSelectTreeMultipleName returns a localized message.
+func (msgs Messages) CatalogSelectTreeMultipleName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_tree_multiple_name", nil)
+}
+
+// CatalogSelectTreeMultiplePurpose returns a localized message.
+func CatalogSelectTreeMultiplePurpose() string {
+	return In(i18n.Locale()).CatalogSelectTreeMultiplePurpose()
+}
+
+// CatalogSelectTreeMultiplePurpose returns a localized message.
+func (msgs Messages) CatalogSelectTreeMultiplePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_tree_multiple_purpose", nil)
+}
+
+// CatalogSelectTreeCascadeName returns a localized message.
+func CatalogSelectTreeCascadeName() string { return In(i18n.Locale()).CatalogSelectTreeCascadeName() }
+
+// CatalogSelectTreeCascadeName returns a localized message.
+func (msgs Messages) CatalogSelectTreeCascadeName() string {
+	return Catalog.Format(msgs.locale, "catalog_select_tree_cascade_name", nil)
+}
+
+// CatalogSelectTreeCascadePurpose returns a localized message.
+func CatalogSelectTreeCascadePurpose() string {
+	return In(i18n.Locale()).CatalogSelectTreeCascadePurpose()
+}
+
+// CatalogSelectTreeCascadePurpose returns a localized message.
+func (msgs Messages) CatalogSelectTreeCascadePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_select_tree_cascade_purpose", nil)
+}
+
+// TreeMultiContract returns a localized message.
+func TreeMultiContract() string { return In(i18n.Locale()).TreeMultiContract() }
+
+// TreeMultiContract returns a localized message.
+func (msgs Messages) TreeMultiContract() string {
+	return Catalog.Format(msgs.locale, "treeMultiContract", nil)
+}

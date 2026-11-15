@@ -6534,5 +6534,10 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "catalog_select_tree_multiple_name": "树形多选",
+  "catalog_select_tree_multiple_purpose": "独立勾选多个资源",
+  "catalog_select_tree_cascade_name": "联动树形多选",
+  "catalog_select_tree_cascade_purpose": "整组选择资源并显示半选",
+  "treeMultiContract": "方向键导航与展开，勾选行改变选择；收起分支保留选择。字段用首项名称与数量收纳，打开后可逐一移除所有标签，包括不可用资源。联动父项仅汇总启用且可选的叶子。"
 }

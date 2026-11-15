@@ -1,0 +1,210 @@
+package picker_test
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/picker"
+	"slices"
+	"testing"
+	"time"
+)
+
+type multiTreeFixture struct {
+	state           picker.TreeSelectState
+	ids             []string
+	nodes           []picker.TreeSelectNode
+	options         picker.TreeMultiSelectOptions
+	changes, builds int
+	tt              *ui.Tester
+}
+
+func newMultiTree(cascade bool) *multiTreeFixture {
+	f := &multiTreeFixture{nodes: treeChoices()}
+	f.state.SetExpanded("group", true)
+	f.state.SetExpanded("nested", true)
+	f.options = picker.TreeMultiSelectOptions{TreeSelectOptions: picker.TreeSelectOptions{Label: "Choices", Clearable: true, OnChange: func() { f.changes++ }}, Cascade: cascade}
+	f.tt = ui.NewTester(func(c *ui.Context) {
+		f.builds++
+		ui.Column(c).Width(240).Children(func() {
+			c.Key("multiple")
+			picker.TreeMultiSelect(c, &f.ids, &f.state, f.nodes, f.options)
+			ui.Button(c, "Next")
+		})
+	}, 320, 600)
+	return f
+}
+func (f *multiTreeFixture) open(t *testing.T) {
+	t.Helper()
+	pickerClickRole(t, f.tt, ui.RolePopUpButton, "Choices")
+}
+func (f *multiTreeFixture) want(t *testing.T, ids []string, changes int) {
+	t.Helper()
+	if !slices.Equal(f.ids, ids) || f.changes != changes {
+		t.Fatalf("ids=%v changes=%d; want %v / %d", f.ids, f.changes, ids, changes)
+	}
+}
+func TestTreeMultiIndependentAndNativeCheckbox(t *testing.T) {
+	f := newMultiTree(false)
+	f.open(t)
+	multiTreeCheckbox(t, f.tt, "Alpha")
+	f.want(t, []string{"a"}, 1)
+	pickerClickRole(t, f.tt, ui.RoleTreeItem, "Branch")
+	f.want(t, []string{"a", "nested"}, 2)
+	multiTreeCheckbox(t, f.tt, "Beta")
+	f.want(t, []string{"a", "nested", "b"}, 3)
+	a, _ := f.tt.AccessByRole(ui.RolePopUpButton, "Choices")
+	if !a.Expanded {
+		t.Fatal("toggle dismissed")
+	}
+	// Category row is neither a selection nor a disclosure target.
+	pickerClickRole(t, f.tt, ui.RoleTreeItem, "Category")
+	f.want(t, []string{"a", "nested", "b"}, 3)
+	if !f.state.Expanded("group") {
+		t.Fatal("category row collapsed")
+	}
+	multiTreeCheckbox(t, f.tt, "Alpha")
+	f.want(t, []string{"nested", "b"}, 4)
+}
+func TestTreeMultiCascadeMixedAndPreservation(t *testing.T) {
+	f := newMultiTree(true)
+	f.ids = []string{"unknown", "locked"}
+	f.tt.Frame()
+	f.open(t)
+	multiTreeCheckbox(t, f.tt, "Category")
+	f.want(t, []string{"unknown", "locked", "a", "b", "c"}, 1)
+	multiTreeCheckbox(t, f.tt, "Beta")
+	f.want(t, []string{"unknown", "locked", "a", "c"}, 2)
+	a, _ := f.tt.AccessByRole(ui.RoleTreeItem, "Category")
+	if !a.Mixed {
+		t.Fatal("parent not mixed")
+	}
+	multiTreeCheckbox(t, f.tt, "Category")
+	f.want(t, []string{"unknown", "locked", "a", "c", "b"}, 3)
+	multiTreeCheckbox(t, f.tt, "Category")
+	f.want(t, []string{"unknown", "locked"}, 4)
+	// Explicit removal remains independent of tree availability.
+	f.tt.Key(0, ui.KeyEscape)
+	f.nodes = nil
+	f.tt.Frame()
+	f.open(t)
+	pickerClickRole(t, f.tt, ui.RoleButton, "移除 unknown")
+	f.want(t, []string{"locked"}, 5)
+}
+func TestTreeMultiNavigationFoldAndExternalUpdates(t *testing.T) {
+	f := newMultiTree(true)
+	f.open(t)
+	f.tt.Key(0, ui.KeyEnd)
+	treeFocused(t, f.tt, "Last")
+	f.want(t, nil, 0)
+	f.tt.Key(0, ui.KeySpace)
+	f.want(t, []string{"last"}, 1)
+	f.tt.Key(0, ui.KeyHome)
+	f.tt.Key(0, ui.KeyLeft)
+	if f.state.Expanded("group") {
+		t.Fatal("Left did not collapse")
+	}
+	f.want(t, []string{"last"}, 1)
+	f.ids = []string{"b", "absent"}
+	f.tt.Frame()
+	f.want(t, []string{"b", "absent"}, 1)
+	f.tt.Key(0, ui.KeyEscape)
+	f.open(t)
+	pickerClickRole(t, f.tt, ui.RoleButton, "移除 absent")
+	f.want(t, []string{"b"}, 2)
+	f.tt.Key(0, ui.KeyEscape)
+	if !f.tt.Focused("Choices") {
+		t.Fatal("Escape did not restore trigger")
+	}
+}
+
+// Checkboxes are native pointer targets within native tree items. The pinned
+// SDK exposes tree items as accessibility leaves; checked/mixed live on the row.
+func multiTreeCheckbox(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	a, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+	if !ok {
+		t.Fatal(label)
+	}
+	tt.ClickAt(a.Bounds.X+12+16*float32(a.Level-1)+20+14, a.Bounds.Y+a.Bounds.H/2)
+}
+
+func TestTreeMultiDismissalDisabledAndIdle(t *testing.T) {
+	f := newMultiTree(true)
+	f.ids = []string{"locked"}
+	f.tt.Frame()
+	f.open(t)
+	pickerClickRole(t, f.tt, ui.RoleTreeItem, "Locked")
+	f.want(t, []string{"locked"}, 0)
+	a, _ := f.tt.AccessByRole(ui.RoleTreeItem, "Locked")
+	if !a.Disabled || !(a.Checked || a.Selected) {
+		t.Fatalf("disabled existing selection hidden: %+v", a)
+	}
+	f.tt.Key(0, ui.KeyEscape)
+	f.open(t)
+	f.tt.Key(0, ui.KeyHome)
+	f.tt.Key(0, ui.KeySpace)
+	f.want(t, []string{"locked", "a", "b", "c"}, 1)
+	f.tt.Advance(time.Second)
+	before := f.builds
+	f.tt.Advance(2 * time.Second)
+	if f.builds != before || f.tt.FramePending() {
+		t.Fatal("idle selection keeps rebuilding")
+	}
+	f.tt.Key(0, ui.KeyTab)
+	trigger, _ := f.tt.AccessByRole(ui.RolePopUpButton, "Choices")
+	if trigger.Expanded {
+		t.Fatal("Tab did not dismiss")
+	}
+	f.want(t, []string{"locked", "a", "b", "c"}, 1)
+	f.options.Disabled = true
+	f.tt.Frame()
+	f.open(t)
+	f.want(t, []string{"locked", "a", "b", "c"}, 1)
+	f.options.Disabled = false
+	f.nodes[0].Children[1].Disabled = true
+	f.tt.Frame()
+	f.open(t)
+	// A disabled branch is excluded from the group batch; its selected leaf remains.
+	pickerClickRole(t, f.tt, ui.RoleTreeItem, "Category")
+	f.want(t, []string{"locked", "b"}, 2)
+	f.tt.Key(0, ui.KeyEscape)
+	pickerClickRole(t, f.tt, ui.RoleButton, "清空选择")
+	f.want(t, nil, 3)
+}
+
+func TestTreeMultiNarrowOverflowAndReorder(t *testing.T) {
+	state := picker.TreeSelectState{}
+	ids := []string{"a", "b", "missing"}
+	nodes := treeChoices()
+	nodes[0].Children[0].Label = "A very long selected resource name which must not grow the field"
+	state.SetExpanded("group", true)
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(180).Children(func() {
+			picker.TreeMultiSelect(c, &ids, &state, nodes, picker.TreeMultiSelectOptions{TreeSelectOptions: picker.TreeSelectOptions{Label: "Narrow", Clearable: true, OnChange: func() { changes++ }}})
+		})
+	}, 220, 500)
+	field, _ := tt.AccessByRole(ui.RoleGroup, "Narrow")
+	if field.Bounds.H > 40 || field.Bounds.W > 180 {
+		t.Fatalf("unbounded field: %v", field.Bounds)
+	}
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Narrow")
+	popup, _ := tt.AccessByRole(ui.RolePopup, "")
+	if popup.Bounds.W > 180 {
+		t.Fatal("popup overflow")
+	}
+	nodes[0].Children[0], nodes[0].Children[2] = nodes[0].Children[2], nodes[0].Children[0]
+	tt.Frame()
+	if !slices.Equal(ids, []string{"a", "b", "missing"}) || changes != 0 {
+		t.Fatal("reorder changed selection")
+	}
+	tt.Key(0, ui.KeyEscape)
+	pickerClickRole(t, tt, ui.RoleButton, "清空选择")
+	if len(ids) != 0 || changes != 1 {
+		t.Fatal("clear failed")
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("reduce motion left repaint pending")
+	}
+}
