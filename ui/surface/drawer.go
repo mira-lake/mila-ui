@@ -82,7 +82,8 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 		})
 	})
 	return panel.Children(func() {
-		ui.Row(c).Shrink(0).Padding(18, 20, 14, 20).Gap(12).AlignItems(ui.Start).Children(func() {
+		ui.Row(c).Shrink(0).Padding(18, 20, 14, 20).Gap(12).AlignItems(ui.Start).
+			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 				ui.Text(c, o.Title).FontSize(theme.FontSection).FontWeight(600).MaxHeight(max(28, h*.2)).Clip()
 				if o.Description != "" {
