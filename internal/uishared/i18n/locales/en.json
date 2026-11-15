@@ -430,6 +430,7 @@
   "inlineTimeCopy": "Copy full date",
   "inlineTimeDate": "{month}/{day}",
   "inlineTimeDays": "{n}d",
+  "inlineTimePast": "{time}",
   "inlineTimeFuture": "in {time}",
   "inlineTimeFutureDate": "{date} (future)",
   "inlineTimeFutureDetail": "Future event",

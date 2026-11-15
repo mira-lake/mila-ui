@@ -222,3 +222,19 @@ func TestGenerateDateReelBrowserPreviews(t *testing.T) {
 		}
 	}
 }
+
+func TestDateReelTimeGalleryCommittedClock(t *testing.T) {
+	var d dateReelDemo
+	d.init(3)
+	d.Moment = demoReelToday().Add(9 * time.Hour)
+	tt := ui.NewTester(func(c *ui.Context) { renderDateReelForm(c, 3, &d, false) }, 390, 680)
+	tt.SetLocale("en")
+	if !tt.HasText("Committed moment: 6:00 PM") {
+		t.Fatal("12-hour committed readout should follow the selected clock")
+	}
+	d.TwentyFour = true
+	tt.Frame()
+	if !tt.HasText("Committed moment: 18:00") {
+		t.Fatal("24-hour committed readout should follow the selected clock")
+	}
+}

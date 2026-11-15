@@ -593,6 +593,9 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 		ui.PopoverBase(c, anchor, &s.Open, func(panel ui.Element) {
 			vw, vh := c.Size()
 			targetW := float32(480)
+			if o.Layout == DateReelTime {
+				targetW = 320
+			}
 			if o.Layout == DateReelCalendar {
 				targetW = 520
 			}
@@ -694,6 +697,9 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 
 	vw, vh := c.Size()
 	cardMaxW := float32(520)
+	if o.Layout == DateReelTime {
+		cardMaxW = 320
+	}
 	if fixedWidth != nil && *fixedWidth > 0 {
 		cardMaxW = *fixedWidth
 	}
@@ -974,10 +980,10 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		case compact && hasPresets:
 			ui.Column(c).FillWidth().Gap(10).Children(func() {
 				renderPresets(false)
-				renderActions(true, true)
+				renderActions(true, o.Layout != DateReelTime)
 			})
 		case compact:
-			renderActions(true, true)
+			renderActions(true, o.Layout != DateReelTime)
 		case hasPresets && !singleRowFits:
 			ui.Column(c).FillWidth().Gap(10).Children(func() {
 				renderPresets(false)

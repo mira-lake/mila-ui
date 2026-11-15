@@ -967,9 +967,14 @@ func testReelMidDrag(t *testing.T, layout calendar.DateReelLayout) {
 	hx := hourNode.Bounds.X + hourNode.Bounds.W/2
 	hy := hourNode.Bounds.Y + hourNode.Bounds.H/2
 
+	dragScale := float32(1)
+	if layout == calendar.DateReelTime {
+		dragScale = 36.0 / 42.0
+	}
+
 	// 1. Press -> Move (10 -> 13) -> Enter Confirm while holding -> further Move -> off-center Release.
 	tt.Press(hx, hy)
-	tt.Move(hx, hy-126)
+	tt.Move(hx, hy-126*dragScale)
 	if state.Draft().Hour() != 13 {
 		t.Fatalf("expected mid-drag hour 13 before Enter, got %d", state.Draft().Hour())
 	}
@@ -978,16 +983,16 @@ func testReelMidDrag(t *testing.T, layout calendar.DateReelLayout) {
 		t.Fatalf("Enter mid-drag did not commit 13:00: value=%v draft=%v", value, state.Draft())
 	}
 	// Pointer is still held; moving and releasing on an off-center curved slot must NOT mutate draft!
-	tt.Move(hx, hy-168)
-	tt.Release(hx, hy-76)
+	tt.Move(hx, hy-168*dragScale)
+	tt.Release(hx, hy-76*dragScale)
 	tt.Frame()
 	if value.Hour() != 13 || state.Draft().Hour() != 13 {
 		t.Fatalf("off-center release after mid-drag Enter mutated state: value=%v draft=%v", value, state.Draft())
 	}
 
 	// Ensure subsequent normal curved-slot tap still works once the retired press is released.
-	tt.Press(hx, hy+38)
-	tt.Release(hx, hy+38)
+	tt.Press(hx, hy+38*dragScale)
+	tt.Release(hx, hy+38*dragScale)
 	tt.Frame()
 	if state.Draft().Hour() != 14 {
 		t.Fatalf("subsequent curved-slot tap failed after retired press: got hour %d, want 14", state.Draft().Hour())
@@ -995,7 +1000,7 @@ func testReelMidDrag(t *testing.T, layout calendar.DateReelLayout) {
 
 	// 2. Press -> Move -> keyboard activate Preset while pointer is still held -> off-center Release.
 	tt.Press(hx, hy)
-	tt.Move(hx, hy-84)
+	tt.Move(hx, hy-84*dragScale)
 	if state.Draft().Hour() != 16 {
 		t.Fatalf("expected mid-drag hour 16 before preset, got %d", state.Draft().Hour())
 	}
@@ -1006,7 +1011,7 @@ func testReelMidDrag(t *testing.T, layout calendar.DateReelLayout) {
 	if state.Draft().Hour() != 20 || state.Draft().Minute() != 0 {
 		t.Fatalf("keyboard preset activation while holding did not set 20:00: got %v", state.Draft())
 	}
-	tt.Release(hx, hy-76)
+	tt.Release(hx, hy-76*dragScale)
 	tt.Frame()
 	if state.Draft().Hour() != 20 || state.Draft().Minute() != 0 {
 		t.Fatalf("off-center release after mid-drag preset overwrote 20:00: got %v", state.Draft())
@@ -1034,6 +1039,9 @@ func TestDateReelTimeSemanticsAndShapeChanges(t *testing.T) {
 	tt.SetLocale("en")
 	if !sameReelDateLocation(state.Draft(), original) || !value.Equal(original) || state.Draft().Minute() != 55 {
 		t.Fatalf("initialization changed date/location/binding: %v / %v", state.Draft(), value)
+	}
+	if group, ok := tt.AccessByRole(ui.RoleGroup, "Time"); !ok || group.Bounds.W > 320.5 {
+		t.Fatalf("time-only card should have a compact width: %+v", group)
 	}
 	if _, ok := tt.Find("Day"); ok {
 		t.Fatal("time layout exposes a date column")

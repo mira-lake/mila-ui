@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/calendar"
@@ -159,7 +160,11 @@ func renderDateReelForm(c *ui.Context, index int, d *dateReelDemo, compact bool)
 			if !d.Moment.IsZero() {
 				status = reelCopy(lang, "Committed", map[string]any{"value": func() string {
 					if index == 3 {
-						return d.Moment.Format("15:04")
+						hc, skeleton := 12, "hm"
+						if d.TwentyFour {
+							hc, skeleton = 24, "Hm"
+						}
+						return i18n.FormatDate(lang, d.Moment, i18n.DateOptions{Skeleton: skeleton, HourCycle: hc})
 					}
 					return d.Moment.Format("2006-01-02 15:04 -07:00")
 				}()})
