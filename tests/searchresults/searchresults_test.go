@@ -215,6 +215,15 @@ func TestNativeSelectionRevealScrollAndIntents(t *testing.T) {
 	if reader.Buffer.String() != doc.Text() {
 		t.Fatal("resize replaced original buffer")
 	}
+	reader.Font.Size = 18
+	reader.SoftWrap = true
+	s.Select(rows[1].ID())
+	tt.Frame()
+	top := reader.LineTop(reader.CursorPos().Line)
+	if reader.Selection().Anchor != rows[1].Match().Start || top < reader.ScrollY() || top >= reader.ScrollY()+reader.ViewportHeight() {
+		t.Fatal("font/wrap change lost measured native reveal")
+	}
+
 	tt.Key(0, ui.KeyEscape)
 	width = 900
 	tt.Frame()
