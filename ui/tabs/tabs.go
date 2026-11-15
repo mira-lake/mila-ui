@@ -60,6 +60,7 @@ type tabsLocal struct {
 	suppressRevealOnce bool
 	focusAfterClose    bool
 	drag               tabDragState
+	overflow           tabOverflow
 }
 
 // Tabs composes native TabsBase, scrolling, buttons and keyed content regions.
@@ -105,9 +106,27 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 	root.Children(func() {
 		c.Key("strip")
 		stripRow := styleTabStrip(c, o)
+		showNavigation := false
+		if o.Variant != TabsDeck {
+			stripRow.Bind(&local.overflow.rail)
+			var resized bool
+			showNavigation, resized = local.overflow.measure(c, o.OnAdd != nil, local.strip.Bounds(c).W)
+			if resized {
+				local.reveal = true
+			}
+			if showNavigation {
+				stripRow.Background(c.Theme().Background)
+			}
+		}
 		stripRow.Children(func() {
+			if showNavigation {
+				tabScrollButton(c, local, false, rtl)
+			}
 			c.Key("scroll")
 			scrollView := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&local.strip)
+			if o.Variant != TabsDeck {
+				scrollView.Scrollbars(false)
+			}
 			var listEl ui.Element
 			scrollView.Children(func() {
 				c.Key("list")
@@ -120,6 +139,9 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 				if o.Variant == TabsDeck {
 					list.Padding(3)
 				}
+				if o.Variant != TabsDeck {
+					list.Bind(&local.overflow.list)
+				}
 				listEl = list
 				list.Children(func() {
 					for i, item := range items {
@@ -130,7 +152,24 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 						elements[i] = tab
 						hovered[i] = tab.Hovered() && !item.Disabled && !o.Disabled
 						on := selected >= 0 && index == i
-						styleTab(c, tab, on, item.Closable, canReorder && !item.Disabled, o)
+						tabOptions := o
+						if o.Variant != TabsDeck && local.overflow.width > 0 {
+							// Use a stable cap independent of arrow visibility to avoid
+							// fit/overflow oscillation with a few very long labels.
+							limit := local.overflow.width
+							if len(items) > 1 {
+								limit -= 64
+							}
+							limit = max(float32(40), limit)
+							if o.OnAdd != nil {
+								limit = max(float32(40), limit-40)
+							}
+							if tabOptions.MaxTabWidth <= 0 {
+								tabOptions.MaxTabWidth = 260
+							}
+							tabOptions.MaxTabWidth = min(tabOptions.MaxTabWidth, limit)
+						}
+						styleTab(c, tab, on, item.Closable, canReorder && !item.Disabled, tabOptions)
 						tab.Checked(on)
 						if canReorder && !item.Disabled {
 							tab.KeyShortcuts(ui.Alt|ui.Shift, ui.KeyLeft).KeyShortcuts(ui.Alt|ui.Shift, ui.KeyRight)
@@ -264,6 +303,12 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 						})
 					}
 				})
+			}
+			if o.Variant != TabsDeck {
+				drawTabOverflow(c, scrollView, listEl)
+				if showNavigation {
+					tabScrollButton(c, local, true, rtl)
+				}
 			}
 			if o.OnAdd != nil {
 				c.Key("add")

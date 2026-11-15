@@ -121,6 +121,12 @@
   "@switchRetry": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
+  "@tabsScrollBack": {
+    "description": "Accessible name for scrolling the tab strip toward its logical start."
+  },
+  "@tabsScrollForward": {
+    "description": "Accessible name for scrolling the tab strip toward its logical end."
+  },
   "@tabsAdd": {
     "description": "Native content tab actions."
   },
@@ -517,6 +523,8 @@
   "switchCheck": "Check save result",
   "switchNotLoaded": "Current setting has not been loaded",
   "switchRetry": "Retry save",
+  "tabsScrollBack": "Scroll to earlier tabs",
+  "tabsScrollForward": "Scroll to later tabs",
   "tabsAdd": "Add tab",
   "tabsClose": "Close {label}",
   "tabsLabel": "Content tabs",

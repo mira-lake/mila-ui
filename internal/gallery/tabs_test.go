@@ -63,7 +63,13 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 				t.Fatal("settings crossed example owner")
 			}
 			selected := s.Tabs.Forms[index].Selected
-			mustClick(t, tt, "Notes")
+			// Overflow arrows reserve space at narrow widths; choose a visible
+			// nonselected neighbor rather than a possibly offscreen last tab.
+			disabledTarget := "Plan"
+			if selected == "plan" {
+				disabledTarget = "Overview"
+			}
+			mustClick(t, tt, disabledTarget)
 			if s.Tabs.Forms[index].Selected != selected {
 				t.Fatal("disabled gallery switched tabs")
 			}
