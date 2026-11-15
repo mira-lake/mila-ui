@@ -106,7 +106,11 @@ func treeMultiTags(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o 
 	if len(*selected) == 0 {
 		return
 	}
-	ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(80).Children(func() {
+	c.Key("selected-tags")
+	// Size to complete 28-DIP tags and their spacing; clipping halfway through
+	// the next tag makes the following tree appear to paint over the selection.
+	height := float32(min(len(*selected), 2)*32 + 4)
+	ui.Scroll(c).FillWidth().MinWidth(0).Height(height).Shrink(0).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Padding(4).Children(func() {
 			for _, id := range *selected {
 				c.Key("tag:" + id)
@@ -177,9 +181,6 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 				})
 			}
 		})
-		if check == ui.CheckOn {
-			row.Background(c.Theme().Accent.Alpha(.14))
-		}
 		row.Padding(0, 12).Checked(check == ui.CheckOn)
 		if check == ui.CheckMixed {
 			row.Mixed()

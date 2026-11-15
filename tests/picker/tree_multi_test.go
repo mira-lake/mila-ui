@@ -208,3 +208,34 @@ func TestTreeMultiNarrowOverflowAndReorder(t *testing.T) {
 		t.Fatal("reduce motion left repaint pending")
 	}
 }
+
+func TestTreeMultiSelectedTagsDoNotRunIntoTree(t *testing.T) {
+	f := newMultiTree(true)
+	f.ids = []string{"a", "b", "c", "missing"}
+	f.tt.Frame()
+	f.open(t)
+	second, ok := f.tt.AccessByRole(ui.RoleButton, "移除 Beta")
+	if !ok || second.Offscreen {
+		t.Fatal("second selected tag must be fully reachable")
+	}
+	category, _ := f.tt.AccessByRole(ui.RoleTreeItem, "Category")
+	if category.Bounds.Y < second.Bounds.Y+second.Bounds.H+8 {
+		t.Fatalf("selected tags and tree have no separation: tag=%v tree=%v", second.Bounds, category.Bounds)
+	}
+	hidden, _ := f.tt.AccessByRole(ui.RoleButton, "移除 missing")
+	if !hidden.Offscreen {
+		t.Fatal("overflow tag escaped selected viewport")
+	}
+	// Scroll the selected region only; tree position must remain unchanged.
+	f.tt.Scroll(second.Bounds.X-40, second.Bounds.Y+10, 0, 100)
+	last, _ := f.tt.AccessByRole(ui.RoleButton, "移除 missing")
+	if last.Offscreen {
+		t.Fatal("last selected ID is unreachable")
+	}
+	after, _ := f.tt.AccessByRole(ui.RoleTreeItem, "Category")
+	if after.Bounds.Y != category.Bounds.Y {
+		t.Fatal("tag scroll moved the tree")
+	}
+	pickerClickRole(t, f.tt, ui.RoleButton, "移除 missing")
+	f.want(t, []string{"a", "b", "c"}, 1)
+}

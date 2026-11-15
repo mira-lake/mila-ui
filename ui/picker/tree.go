@@ -191,21 +191,39 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 					if selectStatus(c, options) {
 						return
 					}
-					if multiple != nil {
-						treeMultiTags(c, multiple, nodes, o)
-					}
-					c.Key("tree")
-					tree := ui.TreeBase(c)
-					trigger.Controls(tree.Root)
-					tree.Root.Label(o.Label).Multiselectable(multiple != nil).FillWidth().MinWidth(0).Children(func() {
-						if multiple == nil {
-							treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
-						} else {
-							treeMultiRows(c, tree, nodes, state, *multiple, cascade, false, 0, confirm)
+					treeBody := func() {
+						c.Key("tree")
+						tree := ui.TreeBase(c)
+						trigger.Controls(tree.Root)
+						tree.Root.Label(o.Label).Multiselectable(multiple != nil).FillWidth().MinWidth(0).Children(func() {
+							if multiple == nil {
+								treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
+							} else {
+								treeMultiRows(c, tree, nodes, state, *multiple, cascade, false, 0, confirm)
+							}
+						})
+						if len(nodes) == 0 {
+							ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
 						}
-					})
-					if len(nodes) == 0 {
-						ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+					}
+					if multiple == nil {
+						treeBody()
+					} else {
+						ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+							tagHeight := float32(0)
+							if len(*multiple) > 0 {
+								treeMultiTags(c, multiple, nodes, o)
+								tagHeight = float32(min(len(*multiple), 2)*32 + 4)
+								ui.Box(c).FillWidth().Height(1).Shrink(0).Background(c.Theme().Border).AccessHidden(true)
+							}
+							_, height := c.Size()
+							room := max(float32(64), min(float32(280), height-40))
+							if tagHeight > 0 {
+								room -= tagHeight + 13
+							}
+							c.Key("tree-viewport")
+							ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(room).Shrink(0).Children(treeBody)
+						})
 					}
 				})
 			})
