@@ -57,6 +57,7 @@ func TestFindDocumentNavigationAndReplacement(t *testing.T) {
 	if !tt.HasText("5/5") {
 		t.Fatal("relayout changed results")
 	}
+	tt.Scroll(150, 250, 0, -80)
 	before := state.Scroll.Y
 	for range 4 {
 		tt.Frame()
