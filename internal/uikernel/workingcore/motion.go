@@ -189,7 +189,13 @@ func (m *ParticleOrbMotion) Step(now time.Time, phase WorkingOrbPhase, active bo
 		m.Light += (light - m.Light) * blend
 		m.Speed += (speed - m.Speed) * blend
 		m.Rate += (rate - m.Rate) * blend
-		m.Angle = math.Mod(m.Angle+dt*m.Speed, 2*math.Pi)
+		period := 2 * math.Pi
+		if figure == ParticleSphere {
+			// The sphere's geometry repeats at 2π, but its 1.8× surface
+			// light needs five turns to return to the same phase.
+			period = 10 * math.Pi
+		}
+		m.Angle = math.Mod(m.Angle+dt*m.Speed, period)
 		m.Breath = math.Mod(m.Breath+dt*m.Rate, 1)
 	} else {
 		m.Light = light + (m.exitLight-light)*float64(m.Glow)
