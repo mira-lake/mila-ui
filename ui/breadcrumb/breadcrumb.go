@@ -58,8 +58,8 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 		Gap(theme.SpaceInline).Role(ui.RoleNavigation).Label(label).Disabled(o.Disabled)
 	openID := ui.Local(root, "open-menu", func() breadcrumbKey { return breadcrumbKey{} })
 	previous := *openID
-	popups := make([]breadcrumbPopup, 0, len(items))
-	parts := make([]ui.MenuParts, 0, len(items))
+	var popups []breadcrumbPopup
+	var parts []ui.MenuParts
 	root.Children(func() {
 		for i := 0; i < len(items); i++ {
 			item := items[i]
@@ -80,6 +80,16 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 				case i == len(items)-1:
 					breadcrumbText(c, item, true)
 				case len(item.Children) > 0:
+					if popups == nil {
+						capacity := len(items)
+						if o.MaxItems >= 3 {
+							capacity = min(capacity, o.MaxItems)
+						}
+						// Bound scratch by visible positions, while keeping open
+						// pointers stable until all native menus finish this build.
+						popups = make([]breadcrumbPopup, 0, capacity)
+						parts = make([]ui.MenuParts, 0, capacity)
+					}
 					popups = append(popups, breadcrumbPopup{key: key, item: item, open: previous == key && !item.Disabled && !o.Disabled})
 					p := &popups[len(popups)-1]
 					parts = append(parts, breadcrumbTrigger(c, &p.open, item, fold))
