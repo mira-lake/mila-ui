@@ -24,11 +24,34 @@ type toggleGroupCodeKey struct {
 	Disabled, BlockLast, Reversed, Reduced bool
 }
 
+type toggleFormatState struct {
+	Bold, Italic, Underline, Strikethrough bool
+}
+
+type toggleSearchState struct {
+	MatchCase, WholeWord, Regex bool
+}
+
+type toggleGroupItemCacheKey struct {
+	Self                *toggleGroupDemo
+	Locale              string
+	BlockLast, Reversed bool
+}
+
 type toggleGroupDemo struct {
 	Bold, Italic, Underline, Strikethrough bool
 	MatchCase, WholeWord, Regex            bool
+	MediumFormat, LargeFormat              toggleFormatState
+	ToolbarFormat                          toggleFormatState
+	ToolbarSearch                          toggleSearchState
 	Disabled, BlockLast, Reversed, Reduced bool
 	code                                   exampleCodeCache[toggleGroupCodeKey]
+
+	itemKey                         toggleGroupItemCacheKey
+	formatLabel, searchLabel        string
+	primaryFmt, mediumFmt, largeFmt [4]button.ToggleItem
+	toolbarFmt                      [3]button.ToggleItem
+	primarySearch, toolbarSearch    [3]button.ToggleItem
 }
 
 type toggleGroupFamily struct {
@@ -49,31 +72,80 @@ func initToggleGroupDemo(d *toggleGroupDemo) {
 	d.Italic = true
 	d.MatchCase = true
 	d.WholeWord = true
+	d.MediumFormat = toggleFormatState{Bold: true, Italic: true}
+	d.LargeFormat = toggleFormatState{Italic: true, Underline: true}
+	d.ToolbarFormat = toggleFormatState{Bold: true}
+	d.ToolbarSearch = toggleSearchState{MatchCase: true, WholeWord: true}
+}
+
+func (d *toggleGroupDemo) ensureItems(locale string) {
+	key := toggleGroupItemCacheKey{Self: d, Locale: locale, BlockLast: d.BlockLast, Reversed: d.Reversed}
+	if d.itemKey == key {
+		return
+	}
+	d.itemKey = key
+	d.formatLabel = toggleGroupCopy(locale, "FormatGroup")
+	d.searchLabel = toggleGroupCopy(locale, "SearchGroup")
+
+	boldLbl := toggleGroupCopy(locale, "Bold")
+	italicLbl := toggleGroupCopy(locale, "Italic")
+	underLbl := toggleGroupCopy(locale, "Underline")
+	strikeLbl := toggleGroupCopy(locale, "Strike")
+	caseLbl := toggleGroupCopy(locale, "MatchCase")
+	wordLbl := toggleGroupCopy(locale, "WholeWord")
+	regexLbl := toggleGroupCopy(locale, "Regex")
+
+	buildFmt := func(b, it, u, s *bool) [4]button.ToggleItem {
+		arr := [4]button.ToggleItem{
+			{ID: "bold", Label: boldLbl, Icon: icons.Bold(), On: b},
+			{ID: "italic", Label: italicLbl, Icon: icons.Italic(), On: it},
+			{ID: "underline", Label: underLbl, Icon: icons.Underline(), On: u},
+			{ID: "strike", Label: strikeLbl, Icon: icons.Strikethrough(), On: s, Disabled: d.BlockLast},
+		}
+		if d.Reversed {
+			slices.Reverse(arr[:])
+		}
+		return arr
+	}
+	buildToolbarFmt := func(st *toggleFormatState) [3]button.ToggleItem {
+		arr := [3]button.ToggleItem{
+			{ID: "bold", Label: boldLbl, Icon: icons.Bold(), On: &st.Bold},
+			{ID: "italic", Label: italicLbl, Icon: icons.Italic(), On: &st.Italic},
+			{ID: "underline", Label: underLbl, Icon: icons.Underline(), On: &st.Underline, Disabled: d.BlockLast},
+		}
+		if d.Reversed {
+			slices.Reverse(arr[:])
+		}
+		return arr
+	}
+	buildSearch := func(mc, ww, rx *bool) [3]button.ToggleItem {
+		arr := [3]button.ToggleItem{
+			{ID: "case", Label: caseLbl, Icon: icons.CaseSensitive(), On: mc},
+			{ID: "word", Label: wordLbl, Icon: icons.WholeWord(), On: ww},
+			{ID: "regex", Label: regexLbl, Icon: icons.Regex(), On: rx, Disabled: d.BlockLast},
+		}
+		if d.Reversed {
+			slices.Reverse(arr[:])
+		}
+		return arr
+	}
+
+	d.primaryFmt = buildFmt(&d.Bold, &d.Italic, &d.Underline, &d.Strikethrough)
+	d.mediumFmt = buildFmt(&d.MediumFormat.Bold, &d.MediumFormat.Italic, &d.MediumFormat.Underline, &d.MediumFormat.Strikethrough)
+	d.largeFmt = buildFmt(&d.LargeFormat.Bold, &d.LargeFormat.Italic, &d.LargeFormat.Underline, &d.LargeFormat.Strikethrough)
+	d.toolbarFmt = buildToolbarFmt(&d.ToolbarFormat)
+	d.primarySearch = buildSearch(&d.MatchCase, &d.WholeWord, &d.Regex)
+	d.toolbarSearch = buildSearch(&d.ToolbarSearch.MatchCase, &d.ToolbarSearch.WholeWord, &d.ToolbarSearch.Regex)
 }
 
 func toggleGroupFormatItems(d *toggleGroupDemo, locale string) []button.ToggleItem {
-	items := []button.ToggleItem{
-		{ID: "bold", Label: toggleGroupCopy(locale, "Bold"), Icon: icons.Bold(), On: &d.Bold},
-		{ID: "italic", Label: toggleGroupCopy(locale, "Italic"), Icon: icons.Italic(), On: &d.Italic},
-		{ID: "underline", Label: toggleGroupCopy(locale, "Underline"), Icon: icons.Underline(), On: &d.Underline},
-		{ID: "strike", Label: toggleGroupCopy(locale, "Strike"), Icon: icons.Strikethrough(), On: &d.Strikethrough, Disabled: d.BlockLast},
-	}
-	if d.Reversed {
-		slices.Reverse(items)
-	}
-	return items
+	d.ensureItems(locale)
+	return d.primaryFmt[:]
 }
 
 func toggleGroupSearchItems(d *toggleGroupDemo, locale string) []button.ToggleItem {
-	items := []button.ToggleItem{
-		{ID: "case", Label: toggleGroupCopy(locale, "MatchCase"), Icon: icons.CaseSensitive(), On: &d.MatchCase},
-		{ID: "word", Label: toggleGroupCopy(locale, "WholeWord"), Icon: icons.WholeWord(), On: &d.WholeWord},
-		{ID: "regex", Label: toggleGroupCopy(locale, "Regex"), Icon: icons.Regex(), On: &d.Regex, Disabled: d.BlockLast},
-	}
-	if d.Reversed {
-		slices.Reverse(items)
-	}
-	return items
+	d.ensureItems(locale)
+	return d.primarySearch[:]
 }
 
 func toggleGroupFormatSummary(d *toggleGroupDemo, locale string) string {
@@ -113,15 +185,37 @@ func toggleGroupSearchSummary(d *toggleGroupDemo, locale string) string {
 	return strings.Join(active, " · ")
 }
 
+type toggleSearchCandidate struct {
+	loc, snippet string
+	matched      bool
+}
+
+func toggleGroupSearchCandidates(d *toggleGroupDemo) ([4]toggleSearchCandidate, int) {
+	rows := [4]toggleSearchCandidate{
+		{loc: "release.go:14", snippet: `tag := "v1.0"`, matched: true},
+		{loc: "Legacy.go:29", snippet: `Tag := "V1.0"`, matched: !d.MatchCase},
+		{loc: "bundle.go:53", snippet: `pkg := "app_v1.0_x64"`, matched: !d.WholeWord},
+		{loc: "semver.go:08", snippet: `ver := "v120"`, matched: d.Regex},
+	}
+	hits := 0
+	for _, row := range rows {
+		if row.matched {
+			hits++
+		}
+	}
+	return rows, hits
+}
+
 func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 	locale := c.Locale()
 	t := c.Theme()
+	d.ensureItems(locale)
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(560).Gap(theme.SpaceControl).AlignItems(ui.Start).Children(func() {
 		switch index {
 		case 0:
 			c.Key("formatting")
-			button.ToggleGroup(c, toggleGroupFormatItems(d, locale), button.ToggleGroupOptions{
-				Label:        toggleGroupCopy(locale, "FormatGroup"),
+			button.ToggleGroup(c, d.primaryFmt[:], button.ToggleGroupOptions{
+				Label:        d.formatLabel,
 				IconOnly:     true,
 				Disabled:     d.Disabled,
 				ReduceMotion: d.Reduced,
@@ -130,7 +224,7 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Padding(12, 14).
 				Radius(t.Radius).
 				Background(t.Surface.Alpha(.55)).
-				Border(1, t.Border.Alpha(.65)).
+				Border(1, t.Border.Alpha(.62)).
 				Children(func() {
 					sample := ui.Text(c, toggleGroupCopy(locale, "Specimen")).
 						FontSize(theme.FontReading).
@@ -154,20 +248,67 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 				})
 		case 1:
 			c.Key("search-flags")
-			button.ToggleGroup(c, toggleGroupSearchItems(d, locale), button.ToggleGroupOptions{
-				Label:        toggleGroupCopy(locale, "SearchGroup"),
+			button.ToggleGroup(c, d.primarySearch[:], button.ToggleGroupOptions{
+				Label:        d.searchLabel,
 				Disabled:     d.Disabled,
 				ReduceMotion: d.Reduced,
 			})
-			ui.Text(c, toggleGroupSearchSummary(d, locale)).
-				FontSize(theme.FontCaption).
-				TextColor(t.TextMuted)
+			c.Key("search-specimen")
+			rows, hits := toggleGroupSearchCandidates(d)
+			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 14).
+				Radius(t.Radius).
+				Background(t.Surface.Alpha(.55)).
+				Border(1, t.Border.Alpha(.62)).
+				Children(func() {
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+						ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
+							ui.Text(c, "v1.0").Font("monospace").FontSize(theme.FontCaption).FontWeight(600).
+								TextColor(t.Text).Padding(2, 7).Radius(5).
+								Background(t.SurfacePressed.Alpha(.7))
+							ui.Text(c, toggleGroupSearchSummary(d, locale)).
+								FontSize(theme.FontCaption).
+								TextColor(t.TextMuted).
+								SingleLine()
+						})
+						ui.Text(c, fmt.Sprintf("%d / %d", hits, len(rows))).
+							Font("monospace").
+							FontSize(theme.FontCaption).
+							TextColor(t.TextMuted).
+							Shrink(0)
+					})
+					ui.Column(c).FillWidth().Gap(3).Children(func() {
+						for idx, row := range rows {
+							c.Key(idx)
+							line := ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).
+								Padding(4, 8).Radius(max(t.Radius-2, 4)).Gap(10)
+							fg := t.TextMuted.Alpha(.62)
+							locColor := t.TextMuted.Alpha(.5)
+							if row.matched {
+								line.Background(t.SurfacePressed.Alpha(.52))
+								fg = t.Text
+								locColor = t.TextMuted
+							}
+							line.Children(func() {
+								ui.Text(c, row.snippet).Font("monospace").FontSize(theme.FontCaption).TextColor(fg).SingleLine()
+								ui.Text(c, row.loc).Font("monospace").FontSize(11).TextColor(locColor).Shrink(0)
+							})
+						}
+					})
+				})
 		default:
-			for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
-				c.Key(size)
-				button.ToggleGroup(c, toggleGroupFormatItems(d, locale), button.ToggleGroupOptions{
-					Label:        toggleGroupCopy(locale, "FormatGroup"),
-					Size:         size,
+			sizeGroups := []struct {
+				size  button.Size
+				items []button.ToggleItem
+			}{
+				{button.Small, d.primaryFmt[:]},
+				{button.Medium, d.mediumFmt[:]},
+				{button.Large, d.largeFmt[:]},
+			}
+			for _, sg := range sizeGroups {
+				c.Key(sg.size)
+				button.ToggleGroup(c, sg.items, button.ToggleGroupOptions{
+					Label:        d.formatLabel,
+					Size:         sg.size,
 					IconOnly:     true,
 					Disabled:     d.Disabled,
 					ReduceMotion: d.Reduced,
@@ -176,16 +317,16 @@ func renderToggleGroup(c *ui.Context, index int, d *toggleGroupDemo) {
 			c.Key("toolbar-row")
 			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 				c.Key("style")
-				button.ToggleGroup(c, toggleGroupFormatItems(d, locale)[:3], button.ToggleGroupOptions{
-					Label:        toggleGroupCopy(locale, "FormatGroup"),
+				button.ToggleGroup(c, d.toolbarFmt[:], button.ToggleGroupOptions{
+					Label:        d.formatLabel,
 					Size:         button.Small,
 					IconOnly:     true,
 					Disabled:     d.Disabled,
 					ReduceMotion: d.Reduced,
 				})
 				c.Key("flags")
-				button.ToggleGroup(c, toggleGroupSearchItems(d, locale), button.ToggleGroupOptions{
-					Label:        toggleGroupCopy(locale, "SearchGroup"),
+				button.ToggleGroup(c, d.toolbarSearch[:], button.ToggleGroupOptions{
+					Label:        d.searchLabel,
 					Size:         button.Small,
 					Disabled:     d.Disabled,
 					ReduceMotion: d.Reduced,

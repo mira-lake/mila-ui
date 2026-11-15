@@ -399,6 +399,108 @@ func TestToggleGroupSizesLabelsAndIconFallback(t *testing.T) {
 	}
 }
 
+func TestToggleGroupPaintDrivenZeroViewRebuildTailAndJoinedVisualUnity(t *testing.T) {
+	var b, i, u bool
+	builds := 0
+	pal := theme.Theme(true)
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(pal)
+		ui.Column(c).Fill().Padding(16).Background(pal.Background).Children(func() {
+			c.Key("tg")
+			button.ToggleGroup(c, []button.ToggleItem{
+				{ID: "b", Label: "Bold", Icon: icons.Bold(), On: &b},
+				{ID: "i", Label: "Italic", Icon: icons.Italic(), On: &i},
+				{ID: "u", Label: "Underline", Icon: icons.Underline(), On: &u},
+			}, button.ToggleGroupOptions{
+				Label:    "Formatting",
+				IconOnly: true,
+			})
+		})
+	}, 360, 140)
+
+	if tt.FramePending() {
+		t.Fatal("mount requested animation frames")
+	}
+
+	// Every click must drive its entire join/split motion through Painter.AnimationFrame
+	// (surfaceFrame -> repaintFrame -> repaintParts) with zero View rebuilds across all
+	// time-advancing animation frames, settling within <= 10 frames at 60Hz (~140ms).
+	for _, target := range []string{"Bold", "Italic", "Underline", "Italic"} {
+		if err := tt.Click(target); err != nil {
+			t.Fatal(err)
+		}
+		afterInput := builds
+		if !tt.FramePending() {
+			t.Fatalf("Click(%s) with motion enabled did not schedule paint frame", target)
+		}
+		paintFrames := 0
+		for tt.FramePending() && paintFrames < 30 {
+			tt.Advance(time.Second / 60)
+			paintFrames++
+		}
+		if tt.FramePending() {
+			t.Fatalf("Click(%s) did not settle within %d frames", target, paintFrames)
+		}
+		if paintFrames > 10 {
+			t.Fatalf("Click(%s) took %d frames at 60Hz, want <= 10 (~150ms)", target, paintFrames)
+		}
+		if builds != afterInput {
+			t.Fatalf("Click(%s) animation tail rebuilt View %d times (builds %d -> %d), want 0",
+				target, builds-afterInput, afterInput, builds)
+		}
+	}
+
+	// Re-join B+I+U and verify:
+	// 1. Hovering one active member keeps the joined block's fill uniform (no single-cell brightening).
+	// 2. Keyboard focus on middle Italic shows a bottom focus indicator without slicing the B|I seam vertically.
+	if err := tt.Click("Italic"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(500 * time.Millisecond)
+
+	rectOf := func(label string) ui.Rect {
+		n, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+		if !ok {
+			t.Fatalf("missing %s", label)
+		}
+		return n.Bounds
+	}
+	rb, ri := rectOf("Bold"), rectOf("Italic")
+
+	tt.Move(rb.X+4, rb.Y+4)
+	pxBoldHover := tt.Image().RGBAAt(int(rb.X+4), int(rb.Y+rb.H/2))
+	pxItalicRest := tt.Image().RGBAAt(int(ri.X+4), int(ri.Y+ri.H/2))
+	if pxBoldHover != pxItalicRest {
+		t.Fatalf("hovering active Bold broke joined block fill unity: bold=%+v italic=%+v", pxBoldHover, pxItalicRest)
+	}
+
+	// Move pointer away, then move keyboard focus via Left -> Right onto middle Italic.
+	tt.Move(2, 2)
+	unfocusedBottom := tt.Image().RGBAAt(int(ri.X+ri.W/2), int(ri.Y+ri.H-3))
+	seamBeforeFocus := tt.Image().RGBAAt(int(rb.X+rb.W), int(rb.Y+rb.H/2))
+
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Italic") {
+		t.Fatal("expected keyboard focus on Italic")
+	}
+	seamDuringFocus := tt.Image().RGBAAt(int(rb.X+rb.W), int(rb.Y+rb.H/2))
+	focusedBottom := tt.Image().RGBAAt(int(ri.X+ri.W/2), int(ri.Y+ri.H-3))
+
+	if focusedBottom == unfocusedBottom {
+		t.Fatalf("focused joined item missing visible bottom focus indicator: %+v", focusedBottom)
+	}
+	// Seam midpoint receives at most the subtle 7% focus tint, never a high-contrast vertical Focus stroke.
+	dr := int(seamDuringFocus.R) - int(seamBeforeFocus.R)
+	dg := int(seamDuringFocus.G) - int(seamBeforeFocus.G)
+	db := int(seamDuringFocus.B) - int(seamBeforeFocus.B)
+	if dr*dr+dg*dg+db*db > 900 {
+		t.Fatalf("focus ring sliced shared active seam vertically: before=%+v during=%+v", seamBeforeFocus, seamDuringFocus)
+	}
+}
+
 func BenchmarkToggleGroupRebuild(b *testing.B) {
 	bold, italic, underline := true, true, false
 	items := []button.ToggleItem{
@@ -414,5 +516,27 @@ func BenchmarkToggleGroupRebuild(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		tt.Frame()
+	}
+}
+
+func BenchmarkToggleGroupPaintStep(b *testing.B) {
+	bold, italic, underline := true, false, false
+	items := []button.ToggleItem{
+		{ID: "b", Label: "Bold", Icon: icons.Bold(), On: &bold},
+		{ID: "i", Label: "Italic", Icon: icons.Italic(), On: &italic},
+		{ID: "u", Label: "Underline", Icon: icons.Underline(), On: &underline},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("tg")
+		button.ToggleGroup(c, items, button.ToggleGroupOptions{Label: "Formatting", IconOnly: true})
+	}, 320, 100)
+	_ = tt.Click("Italic")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		if !tt.FramePending() {
+			_ = tt.Click("Italic")
+		}
+		tt.Advance(time.Second / 120)
 	}
 }

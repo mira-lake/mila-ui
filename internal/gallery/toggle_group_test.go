@@ -84,6 +84,23 @@ func TestToggleGroupGalleryFormsCodeAndIsolation(t *testing.T) {
 	if f0.Bold || f0.Italic || f0.Underline || f0.Strikethrough || !tt.HasText(toggleGroupCopy("zh-Hans", "NoneActive")) {
 		t.Fatal("all-off state failed on ToggleGroup-01")
 	}
+
+	// Verify ToggleGroup-02 live search specimen updates match count as flags toggle.
+	s.RestoreBrowserLocation("#components/ToggleGroup-02")
+	tt.Frame()
+	if !tt.HasText("1 / 4") {
+		t.Fatal("expected initial 1 / 4 match readout on ToggleGroup-02")
+	}
+	mustClick(t, tt, toggleGroupCopy("zh-Hans", "Regex"))
+	if !s.ToggleGroup.Forms[1].Regex || !tt.HasText("2 / 4") {
+		t.Fatal("toggling Regex on ToggleGroup-02 did not update live match specimen to 2 / 4")
+	}
+
+	// Verify ToggleGroup-03 groups maintain independent boolean models instead of coupling all 5 strips.
+	f2 := &s.ToggleGroup.Forms[2]
+	if f2.LargeFormat.Bold || !f2.LargeFormat.Italic || !f2.LargeFormat.Underline || !f2.MediumFormat.Bold {
+		t.Fatalf("unexpected initial independent group states on ToggleGroup-03: medium=%+v large=%+v", f2.MediumFormat, f2.LargeFormat)
+	}
 }
 
 func TestCopiedToggleGroupSamplesUsePublicPackages(t *testing.T) {
