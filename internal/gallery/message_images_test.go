@@ -200,3 +200,42 @@ func TestMessageImagesRevealAndViewerPosition(t *testing.T) {
 		t.Fatal("first previous remained enabled")
 	}
 }
+
+func TestMessageImagesSwitchResetsViewportAndDrag(t *testing.T) {
+	d := &messageImagesDemo{}
+	d.seed(1)
+	m := d.Messages[0]
+	d.Viewer.Open(d.item(m, m.Images[0], "en"))
+	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); renderMessageImages(c, d, 1) }, 1000, 800)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	d.Viewer.ActualSize()
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Press(500, 400)
+	tt.Move(560, 440)
+	if x, y := d.Viewer.Pan(); x == 0 && y == 0 {
+		t.Fatal("initial message original did not pan")
+	}
+	d.step(1, "en")
+	// A queued zoom before the next original's first layout must use its own
+	// fit scale, even when the previous original was actual-size and dragging.
+	d.Viewer.ZoomIn()
+	tt.Frame()
+	tt.Advance(time.Second)
+	want := float32(800-64-60) / 2640 * 1.5
+	if got := d.Viewer.EffectiveScale(); got < want-.001 || got > want+.001 {
+		t.Fatalf("group switch inherited stale scale: got %v want %v", got, want)
+	}
+	d.Viewer.ActualSize()
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Move(680, 500)
+	if x, y := d.Viewer.Pan(); x != 0 || y != 0 {
+		t.Fatalf("group switch inherited drag: (%v,%v)", x, y)
+	}
+	tt.Release(680, 500)
+	if !d.Viewer.IsOpen() {
+		t.Fatal("old gesture release dismissed new original")
+	}
+}
