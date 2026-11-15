@@ -39,8 +39,11 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, state
 	matches, create := suggestionValues(directory, selected, state.Draft)
 	cb.Popup(func(panel ui.Element) {
 		t := c.Theme()
-		_, height := c.Size()
-		surface.StyleFloating(c, panel, nil).MinWidth(0).Width(field.Bounds().W).
+		width, height := c.Size()
+		// Native anchoring keeps a four-DIP edge gutter; bound explicit width
+		// too, since a horizontally oversized host field can exceed the window.
+		panelWidth := min(field.Bounds().W, max(float32(0), width-8))
+		surface.StyleFloating(c, panel, nil).MinWidth(0).Width(panelWidth).
 			AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).Radius(t.Radius).Border(1, t.Border).
 			Role(ui.RoleListBox)
 		ui.Scroll(c).FillWidth().MaxHeight(min(float32(280), max(float32(64), height-40))).Children(func() {

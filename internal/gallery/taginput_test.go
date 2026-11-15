@@ -40,3 +40,36 @@ func TestTagInputSuggestionsCatalogTranslation(t *testing.T) {
 		t.Fatalf("purpose = %q", got)
 	}
 }
+
+func TestTagInputSuggestionsPreviewRetainsUndo(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=TagInput-02")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	mustClick(t, tt, "项目标签")
+	tt.Type("unfinished")
+	if s.TagInputs.SuggestionsPreview.State.Draft != "unfinished" {
+		t.Fatal("preview input missing")
+	}
+	s.RestoreBrowserLocation("#components?q=no-such-component")
+	for range 3 {
+		tt.Frame()
+	}
+	if s.Browser.LastFrameHiddenPreviews != 1 {
+		t.Fatal("interacted candidate preview not retained")
+	}
+	s.RestoreBrowserLocation("#components/button")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components?q=TagInput-02")
+	tt.Frame()
+	mustClick(t, tt, "项目标签")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if s.TagInputs.SuggestionsPreview.State.Draft != "" {
+		t.Fatal("preview round trip discarded native undo")
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+	if s.TagInputs.SuggestionsPreview.State.Draft != "unfinished" {
+		t.Fatal("preview round trip discarded native redo")
+	}
+}
