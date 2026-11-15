@@ -69,7 +69,7 @@ func drawTabOverflow(c *ui.Context, viewport, list ui.Element) {
 		if r.W <= 0 || bounds.W <= r.W+.5 {
 			return
 		}
-		width := min(float32(18), r.W*.15)
+		width := min(float32(24), r.W*.18)
 		if bounds.X < r.X-.5 {
 			p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: width, H: r.H}, ui.LinearGradient{
 				From: fill, To: fill.Alpha(0), Angle: 90,
