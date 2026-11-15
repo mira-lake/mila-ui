@@ -135,6 +135,12 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	for index, id := range editableTextIDs {
+		if e.ID == id {
+			renderEditableText(c, index, &s.EditablePreviews[index])
+			return
+		}
+	}
 	if index := skeletonIndex(e.ID); index >= 0 {
 		renderSkeleton(c, index, &skeletonDemo{}, true)
 		return
