@@ -173,6 +173,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderSegmented(c, index, &s.Segmented.Previews[index])
 		return
 	}
+	if index := toggleGroupIndex(e.ID); index >= 0 {
+		renderToggleGroup(c, index, &s.ToggleGroup.Previews[index])
+		return
+	}
 	if index := radioCardIndex(e.ID); index >= 0 {
 		s.renderRadioCards(c, index, &s.RadioCards.Previews[index], false)
 		return

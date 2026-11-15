@@ -27827,3 +27827,293 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// NavToggleGroup returns a localized message.
+func NavToggleGroup() string { return In(i18n.Locale()).NavToggleGroup() }
+
+// NavToggleGroup returns a localized message.
+func (msgs Messages) NavToggleGroup() string {
+	return Catalog.Format(msgs.locale, "navToggleGroup", nil)
+}
+
+// CatalogToggleGroupFormattingName returns a localized message.
+func CatalogToggleGroupFormattingName() string {
+	return In(i18n.Locale()).CatalogToggleGroupFormattingName()
+}
+
+// CatalogToggleGroupFormattingName returns a localized message.
+func (msgs Messages) CatalogToggleGroupFormattingName() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_formatting_name", nil)
+}
+
+// CatalogToggleGroupFormattingShort returns a localized message.
+func CatalogToggleGroupFormattingShort() string {
+	return In(i18n.Locale()).CatalogToggleGroupFormattingShort()
+}
+
+// CatalogToggleGroupFormattingShort returns a localized message.
+func (msgs Messages) CatalogToggleGroupFormattingShort() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_formatting_short", nil)
+}
+
+// CatalogToggleGroupFormattingPurpose returns a localized message.
+func CatalogToggleGroupFormattingPurpose() string {
+	return In(i18n.Locale()).CatalogToggleGroupFormattingPurpose()
+}
+
+// CatalogToggleGroupFormattingPurpose returns a localized message.
+func (msgs Messages) CatalogToggleGroupFormattingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_formatting_purpose", nil)
+}
+
+// CatalogToggleGroupLabelsName returns a localized message.
+func CatalogToggleGroupLabelsName() string { return In(i18n.Locale()).CatalogToggleGroupLabelsName() }
+
+// CatalogToggleGroupLabelsName returns a localized message.
+func (msgs Messages) CatalogToggleGroupLabelsName() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_labels_name", nil)
+}
+
+// CatalogToggleGroupLabelsShort returns a localized message.
+func CatalogToggleGroupLabelsShort() string { return In(i18n.Locale()).CatalogToggleGroupLabelsShort() }
+
+// CatalogToggleGroupLabelsShort returns a localized message.
+func (msgs Messages) CatalogToggleGroupLabelsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_labels_short", nil)
+}
+
+// CatalogToggleGroupLabelsPurpose returns a localized message.
+func CatalogToggleGroupLabelsPurpose() string {
+	return In(i18n.Locale()).CatalogToggleGroupLabelsPurpose()
+}
+
+// CatalogToggleGroupLabelsPurpose returns a localized message.
+func (msgs Messages) CatalogToggleGroupLabelsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_labels_purpose", nil)
+}
+
+// CatalogToggleGroupSizesName returns a localized message.
+func CatalogToggleGroupSizesName() string { return In(i18n.Locale()).CatalogToggleGroupSizesName() }
+
+// CatalogToggleGroupSizesName returns a localized message.
+func (msgs Messages) CatalogToggleGroupSizesName() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_sizes_name", nil)
+}
+
+// CatalogToggleGroupSizesShort returns a localized message.
+func CatalogToggleGroupSizesShort() string { return In(i18n.Locale()).CatalogToggleGroupSizesShort() }
+
+// CatalogToggleGroupSizesShort returns a localized message.
+func (msgs Messages) CatalogToggleGroupSizesShort() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_sizes_short", nil)
+}
+
+// CatalogToggleGroupSizesPurpose returns a localized message.
+func CatalogToggleGroupSizesPurpose() string {
+	return In(i18n.Locale()).CatalogToggleGroupSizesPurpose()
+}
+
+// CatalogToggleGroupSizesPurpose returns a localized message.
+func (msgs Messages) CatalogToggleGroupSizesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_toggle_group_sizes_purpose", nil)
+}
+
+// ToggleGroupTitle0 returns a localized message.
+func ToggleGroupTitle0() string { return In(i18n.Locale()).ToggleGroupTitle0() }
+
+// ToggleGroupTitle0 returns a localized message.
+func (msgs Messages) ToggleGroupTitle0() string {
+	return Catalog.Format(msgs.locale, "toggleGroupTitle0", nil)
+}
+
+// ToggleGroupPurpose0 returns a localized message.
+func ToggleGroupPurpose0() string { return In(i18n.Locale()).ToggleGroupPurpose0() }
+
+// ToggleGroupPurpose0 returns a localized message.
+func (msgs Messages) ToggleGroupPurpose0() string {
+	return Catalog.Format(msgs.locale, "toggleGroupPurpose0", nil)
+}
+
+// ToggleGroupTitle1 returns a localized message.
+func ToggleGroupTitle1() string { return In(i18n.Locale()).ToggleGroupTitle1() }
+
+// ToggleGroupTitle1 returns a localized message.
+func (msgs Messages) ToggleGroupTitle1() string {
+	return Catalog.Format(msgs.locale, "toggleGroupTitle1", nil)
+}
+
+// ToggleGroupPurpose1 returns a localized message.
+func ToggleGroupPurpose1() string { return In(i18n.Locale()).ToggleGroupPurpose1() }
+
+// ToggleGroupPurpose1 returns a localized message.
+func (msgs Messages) ToggleGroupPurpose1() string {
+	return Catalog.Format(msgs.locale, "toggleGroupPurpose1", nil)
+}
+
+// ToggleGroupTitle2 returns a localized message.
+func ToggleGroupTitle2() string { return In(i18n.Locale()).ToggleGroupTitle2() }
+
+// ToggleGroupTitle2 returns a localized message.
+func (msgs Messages) ToggleGroupTitle2() string {
+	return Catalog.Format(msgs.locale, "toggleGroupTitle2", nil)
+}
+
+// ToggleGroupPurpose2 returns a localized message.
+func ToggleGroupPurpose2() string { return In(i18n.Locale()).ToggleGroupPurpose2() }
+
+// ToggleGroupPurpose2 returns a localized message.
+func (msgs Messages) ToggleGroupPurpose2() string {
+	return Catalog.Format(msgs.locale, "toggleGroupPurpose2", nil)
+}
+
+// ToggleGroupFormatGroup returns a localized message.
+func ToggleGroupFormatGroup() string { return In(i18n.Locale()).ToggleGroupFormatGroup() }
+
+// ToggleGroupFormatGroup returns a localized message.
+func (msgs Messages) ToggleGroupFormatGroup() string {
+	return Catalog.Format(msgs.locale, "toggleGroupFormatGroup", nil)
+}
+
+// ToggleGroupSearchGroup returns a localized message.
+func ToggleGroupSearchGroup() string { return In(i18n.Locale()).ToggleGroupSearchGroup() }
+
+// ToggleGroupSearchGroup returns a localized message.
+func (msgs Messages) ToggleGroupSearchGroup() string {
+	return Catalog.Format(msgs.locale, "toggleGroupSearchGroup", nil)
+}
+
+// ToggleGroupBold returns a localized message.
+func ToggleGroupBold() string { return In(i18n.Locale()).ToggleGroupBold() }
+
+// ToggleGroupBold returns a localized message.
+func (msgs Messages) ToggleGroupBold() string {
+	return Catalog.Format(msgs.locale, "toggleGroupBold", nil)
+}
+
+// ToggleGroupItalic returns a localized message.
+func ToggleGroupItalic() string { return In(i18n.Locale()).ToggleGroupItalic() }
+
+// ToggleGroupItalic returns a localized message.
+func (msgs Messages) ToggleGroupItalic() string {
+	return Catalog.Format(msgs.locale, "toggleGroupItalic", nil)
+}
+
+// ToggleGroupUnderline returns a localized message.
+func ToggleGroupUnderline() string { return In(i18n.Locale()).ToggleGroupUnderline() }
+
+// ToggleGroupUnderline returns a localized message.
+func (msgs Messages) ToggleGroupUnderline() string {
+	return Catalog.Format(msgs.locale, "toggleGroupUnderline", nil)
+}
+
+// ToggleGroupStrike returns a localized message.
+func ToggleGroupStrike() string { return In(i18n.Locale()).ToggleGroupStrike() }
+
+// ToggleGroupStrike returns a localized message.
+func (msgs Messages) ToggleGroupStrike() string {
+	return Catalog.Format(msgs.locale, "toggleGroupStrike", nil)
+}
+
+// ToggleGroupMatchCase returns a localized message.
+func ToggleGroupMatchCase() string { return In(i18n.Locale()).ToggleGroupMatchCase() }
+
+// ToggleGroupMatchCase returns a localized message.
+func (msgs Messages) ToggleGroupMatchCase() string {
+	return Catalog.Format(msgs.locale, "toggleGroupMatchCase", nil)
+}
+
+// ToggleGroupWholeWord returns a localized message.
+func ToggleGroupWholeWord() string { return In(i18n.Locale()).ToggleGroupWholeWord() }
+
+// ToggleGroupWholeWord returns a localized message.
+func (msgs Messages) ToggleGroupWholeWord() string {
+	return Catalog.Format(msgs.locale, "toggleGroupWholeWord", nil)
+}
+
+// ToggleGroupRegex returns a localized message.
+func ToggleGroupRegex() string { return In(i18n.Locale()).ToggleGroupRegex() }
+
+// ToggleGroupRegex returns a localized message.
+func (msgs Messages) ToggleGroupRegex() string {
+	return Catalog.Format(msgs.locale, "toggleGroupRegex", nil)
+}
+
+// ToggleGroupSpecimen returns a localized message.
+func ToggleGroupSpecimen() string { return In(i18n.Locale()).ToggleGroupSpecimen() }
+
+// ToggleGroupSpecimen returns a localized message.
+func (msgs Messages) ToggleGroupSpecimen() string {
+	return Catalog.Format(msgs.locale, "toggleGroupSpecimen", nil)
+}
+
+// ToggleGroupNoneActive returns a localized message.
+func ToggleGroupNoneActive() string { return In(i18n.Locale()).ToggleGroupNoneActive() }
+
+// ToggleGroupNoneActive returns a localized message.
+func (msgs Messages) ToggleGroupNoneActive() string {
+	return Catalog.Format(msgs.locale, "toggleGroupNoneActive", nil)
+}
+
+// ToggleGroupDefaultSearch returns a localized message.
+func ToggleGroupDefaultSearch() string { return In(i18n.Locale()).ToggleGroupDefaultSearch() }
+
+// ToggleGroupDefaultSearch returns a localized message.
+func (msgs Messages) ToggleGroupDefaultSearch() string {
+	return Catalog.Format(msgs.locale, "toggleGroupDefaultSearch", nil)
+}
+
+// ToggleGroupUsage returns a localized message.
+func ToggleGroupUsage() string { return In(i18n.Locale()).ToggleGroupUsage() }
+
+// ToggleGroupUsage returns a localized message.
+func (msgs Messages) ToggleGroupUsage() string {
+	return Catalog.Format(msgs.locale, "toggleGroupUsage", nil)
+}
+
+// ToggleGroupDisable returns a localized message.
+func ToggleGroupDisable() string { return In(i18n.Locale()).ToggleGroupDisable() }
+
+// ToggleGroupDisable returns a localized message.
+func (msgs Messages) ToggleGroupDisable() string {
+	return Catalog.Format(msgs.locale, "toggleGroupDisable", nil)
+}
+
+// ToggleGroupBlockLast returns a localized message.
+func ToggleGroupBlockLast() string { return In(i18n.Locale()).ToggleGroupBlockLast() }
+
+// ToggleGroupBlockLast returns a localized message.
+func (msgs Messages) ToggleGroupBlockLast() string {
+	return Catalog.Format(msgs.locale, "toggleGroupBlockLast", nil)
+}
+
+// ToggleGroupReduced returns a localized message.
+func ToggleGroupReduced() string { return In(i18n.Locale()).ToggleGroupReduced() }
+
+// ToggleGroupReduced returns a localized message.
+func (msgs Messages) ToggleGroupReduced() string {
+	return Catalog.Format(msgs.locale, "toggleGroupReduced", nil)
+}
+
+// ToggleGroupReverse returns a localized message.
+func ToggleGroupReverse() string { return In(i18n.Locale()).ToggleGroupReverse() }
+
+// ToggleGroupReverse returns a localized message.
+func (msgs Messages) ToggleGroupReverse() string {
+	return Catalog.Format(msgs.locale, "toggleGroupReverse", nil)
+}
+
+// ToggleGroupContractTitle returns a localized message.
+func ToggleGroupContractTitle() string { return In(i18n.Locale()).ToggleGroupContractTitle() }
+
+// ToggleGroupContractTitle returns a localized message.
+func (msgs Messages) ToggleGroupContractTitle() string {
+	return Catalog.Format(msgs.locale, "toggleGroupContractTitle", nil)
+}
+
+// ToggleGroupContract returns a localized message.
+func ToggleGroupContract() string { return In(i18n.Locale()).ToggleGroupContract() }
+
+// ToggleGroupContract returns a localized message.
+func (msgs Messages) ToggleGroupContract() string {
+	return Catalog.Format(msgs.locale, "toggleGroupContract", nil)
+}

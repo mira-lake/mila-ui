@@ -54,6 +54,7 @@ var navigationEnglishNames = map[string]string{
 	"信息面板":         "Expandable Card",
 	"用量条":          "Usage Meter",
 	"分段选择器":        "Segmented",
+	"切换按钮组":        "Toggle Group",
 	"可调分栏":         "Resizable",
 	"单选卡片":         "Radio Cards",
 	"外观设置":         "Appearance Settings",

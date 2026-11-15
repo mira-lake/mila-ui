@@ -418,4 +418,8 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
 	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
 	catalogIdentity("Filter-03", "Cascading Condition Filter", filterCatalogEntry(2)),
+
+	catalogIdentity("ToggleGroup-01", "Formatting Toggle Group", toggleGroupCatalogEntry(0)),
+	catalogIdentity("ToggleGroup-02", "Icon and Text Toggle Group", toggleGroupCatalogEntry(1)),
+	catalogIdentity("ToggleGroup-03", "Compact and Toolbar Toggle Groups", toggleGroupCatalogEntry(2)),
 })
