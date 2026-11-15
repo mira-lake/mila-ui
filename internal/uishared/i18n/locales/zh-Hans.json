@@ -492,6 +492,7 @@
   "dropzoneLabel": "添加文件",
   "dropzoneLimitExceeded": "最多只能添加 {count} 个文件。",
   "dropzoneLimitExceededSingle": "最多只能添加 1 个文件。",
+  "dropzonePreparationBusy": "附件正在处理或本批过大，请稍后重试，或减少文件数量和图片大小。",
   "dropzonePickerUnavailable": "当前运行环境不支持系统文件选择框，请直接将文件拖入此处。",
   "dropzoneRemove": "移除",
   "dropzoneRemoveFile": "移除 {name}",

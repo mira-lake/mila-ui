@@ -215,11 +215,10 @@ const (
 	maxThumbnailPixels      = 16_777_216 // 4096 * 4096
 )
 
-var prepareWorkerSem = make(chan struct{}, 2)
-
 type asyncPreparedBatch struct {
 	epoch      uint64
 	candidates []Candidate
+	lease      *preparationLease
 }
 
 // State owns the local selection, validation feedback, preview bitmap lifetimes,
@@ -249,6 +248,7 @@ type State struct {
 	asyncReady    []asyncPreparedBatch
 	asyncEpoch    uint64
 	asyncClosed   bool
+	asyncCancel   chan struct{}
 }
 
 // NewState creates an empty FileDropzone state.
@@ -271,6 +271,10 @@ func NewStateWithItems(initial []Item) *State {
 // without touching UI state, making it safe to run on a background worker goroutine
 // before publishing the resulting slice to State.AddCandidates on the UI thread.
 func PreparePaths(paths []string, locale string) []Candidate {
+	return preparePaths(paths, locale, Rules{}, nil)
+}
+
+func preparePaths(paths []string, locale string, rules Rules, lease *preparationLease) []Candidate {
 	if len(paths) == 0 {
 		return nil
 	}
@@ -280,6 +284,9 @@ func PreparePaths(paths []string, locale string) []Candidate {
 	unreadableMsg := i18n.Catalog.Format(locale, "dropzoneUnreadable", nil)
 	candidates := make([]Candidate, 0, len(paths))
 	for _, raw := range paths {
+		if lease.canceled() {
+			break
+		}
 		cleaned := strings.TrimSpace(raw)
 		if cleaned == "" {
 			continue
@@ -302,8 +309,10 @@ func PreparePaths(paths []string, locale string) []Candidate {
 		}
 		mime := InferMIMEType(info.Name())
 		var bmp *ui.Bitmap
-		if decodableBitmapExtension(info.Name(), mime) && info.Size() > 0 && info.Size() <= maxThumbnailDecodeBytes {
-			bmp = decodeFileBitmap(cleaned)
+		if !lease.canceled() && MatchesAccept(rules.Accept, info.Name(), mime) &&
+			(rules.MaxSize <= 0 || info.Size() <= rules.MaxSize) &&
+			decodableBitmapExtension(info.Name(), mime) && info.Size() > 0 && info.Size() <= maxThumbnailDecodeBytes {
+			bmp = decodeFileBitmapReserved(cleaned, lease)
 		}
 		candidates = append(candidates, Candidate{
 			Name:         info.Name(),
@@ -323,7 +332,12 @@ func PreparePaths(paths []string, locale string) []Candidate {
 // PreparePNGBytes clones pngData and decodes a bounded preview bitmap without touching
 // UI state, making it safe to run on a background worker goroutine.
 func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, bool) {
-	if len(pngData) == 0 {
+	return preparePNGBytes(name, bytes.Clone(pngData), locale, Rules{}, nil)
+}
+
+// pngData is owned by the caller; public callers clone before entering here.
+func preparePNGBytes(name string, pngData []byte, locale string, rules Rules, lease *preparationLease) (Candidate, bool) {
+	if len(pngData) == 0 || lease.canceled() {
 		return Candidate{}, false
 	}
 	if locale == "" {
@@ -333,13 +347,15 @@ func PreparePNGBytes(name string, pngData []byte, locale string) (Candidate, boo
 	if trimmed == "" {
 		trimmed = i18n.Catalog.Format(locale, "dropzoneClipboardImage", nil)
 	}
-	cloned := bytes.Clone(pngData)
-	bmp := decodeBoundedBitmap(cloned)
+	var bmp *ui.Bitmap
+	if MatchesAccept(rules.Accept, trimmed, "image/png") && (rules.MaxSize <= 0 || int64(len(pngData)) <= rules.MaxSize) {
+		bmp = decodeBoundedBitmapReserved(pngData, lease)
+	}
 	return Candidate{
 		Name:         trimmed,
-		Size:         int64(len(cloned)),
+		Size:         int64(len(pngData)),
 		MIMEType:     "image/png",
-		Data:         cloned,
+		Data:         pngData,
 		Source:       SourceClipboardImage,
 		Thumbnail:    bmp,
 		ownedThumb:   bmp != nil,
@@ -790,7 +806,7 @@ func (s *State) Retry(id string) bool {
 }
 
 // Replace directly overwrites the current attachment selection with items.
-// Per input-interactions, explicit replacement cancels superseded uploads, releases owned
+// Explicit replacement cancels superseded uploads, releases owned
 // preview bitmaps, clears validation errors, and never concatenates or prompts for confirmation.
 func (s *State) Replace(items []Item) {
 	if s == nil || s.closed {
@@ -812,8 +828,9 @@ func (s *State) Clear() {
 	s.Replace(nil)
 }
 
-// Close aborts all active uploads, discards pending background decode jobs,
-// and releases all owned preview bitmaps.
+// Close cancels uploads and queued preparation, and releases owned previews.
+// An already running OS read or image decode may finish, but its result is
+// discarded and no subsequent file in that batch is prepared.
 func (s *State) Close() {
 	if s == nil || s.closed {
 		return
@@ -826,7 +843,7 @@ func (s *State) Close() {
 	s.asyncReady = nil
 	s.asyncMu.Unlock()
 	for _, batch := range stale {
-		releasePreparedCandidates(batch.candidates)
+		releasePreparedBatch(batch)
 	}
 	s.cancelAllUploads()
 	s.releaseAllOwnedThumbs()
@@ -844,92 +861,43 @@ func (s *State) bumpEpoch() {
 	s.epoch++
 	s.asyncMu.Lock()
 	s.asyncEpoch = s.epoch
+	if s.asyncCancel != nil {
+		close(s.asyncCancel)
+		s.asyncCancel = nil
+	}
 	stale := s.asyncReady
 	s.asyncReady = nil
 	s.asyncMu.Unlock()
 	for _, batch := range stale {
-		releasePreparedCandidates(batch.candidates)
+		releasePreparedBatch(batch)
 	}
 }
 
-func (s *State) enqueueDropPaths(svc ui.Services, paths []string) {
-	if s == nil || s.closed || len(paths) == 0 {
-		return
-	}
-	copiedPaths := append([]string(nil), paths...)
-	locale := s.effectiveLocale()
-
-	s.asyncMu.Lock()
-	if s.asyncClosed {
-		s.asyncMu.Unlock()
-		return
-	}
-	epoch := s.epoch
-	s.asyncEpoch = epoch
-	s.asyncInFlight++
-	_ = s.condLocked()
-	s.asyncMu.Unlock()
-
-	go func() {
-		prepareWorkerSem <- struct{}{}
-		prepared := PreparePaths(copiedPaths, locale)
-		<-prepareWorkerSem
-
-		s.finishAsyncBatch(svc, epoch, prepared)
-	}()
-}
-
-func (s *State) enqueueClipboardPNG(svc ui.Services, pngBytes []byte) {
-	if s == nil || s.closed || len(pngBytes) == 0 {
-		return
-	}
-	copiedBytes := bytes.Clone(pngBytes)
-	locale := s.effectiveLocale()
-
-	s.asyncMu.Lock()
-	if s.asyncClosed {
-		s.asyncMu.Unlock()
-		return
-	}
-	epoch := s.epoch
-	s.asyncEpoch = epoch
-	s.asyncInFlight++
-	_ = s.condLocked()
-	s.asyncMu.Unlock()
-
-	go func() {
-		prepareWorkerSem <- struct{}{}
-		var prepared []Candidate
-		if cand, ok := PreparePNGBytes("", copiedBytes, locale); ok {
-			prepared = []Candidate{cand}
-		}
-		<-prepareWorkerSem
-
-		s.finishAsyncBatch(svc, epoch, prepared)
-	}()
-}
-
-func (s *State) finishAsyncBatch(svc ui.Services, epoch uint64, prepared []Candidate) {
+func (s *State) finishAsyncBatch(svc ui.Services, epoch uint64, prepared []Candidate, lease *preparationLease) {
 	var discard []Candidate
 	shouldWake := false
 
 	s.asyncMu.Lock()
-	s.asyncInFlight--
 	if s.asyncClosed || epoch != s.asyncEpoch {
 		discard = prepared
 	} else if len(prepared) > 0 {
 		s.asyncReady = append(s.asyncReady, asyncPreparedBatch{
 			epoch:      epoch,
 			candidates: prepared,
+			lease:      lease,
 		})
 		shouldWake = true
 	}
-	s.condLocked().Broadcast()
 	s.asyncMu.Unlock()
 
-	if len(discard) > 0 {
+	if !shouldWake {
 		releasePreparedCandidates(discard)
+		lease.release()
 	}
+	s.asyncMu.Lock()
+	s.asyncInFlight--
+	s.condLocked().Broadcast()
+	s.asyncMu.Unlock()
 	if shouldWake {
 		svc.Invalidate()
 	}
@@ -951,10 +919,11 @@ func (s *State) drainAsync() bool {
 	applied := false
 	for _, batch := range batches {
 		if s.closed || batch.epoch != s.epoch {
-			releasePreparedCandidates(batch.candidates)
+			releasePreparedBatch(batch)
 			continue
 		}
 		s.AddCandidates(batch.candidates)
+		batch.lease.release()
 		applied = true
 	}
 	return applied
@@ -1080,6 +1049,13 @@ func decodeCandidateBytes(path string, clonedData []byte) *ui.Bitmap {
 }
 
 func decodeFileBitmap(path string) *ui.Bitmap {
+	return decodeFileBitmapReserved(path, nil)
+}
+
+func decodeFileBitmapReserved(path string, lease *preparationLease) *ui.Bitmap {
+	if lease.canceled() {
+		return nil
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil
@@ -1090,30 +1066,30 @@ func decodeFileBitmap(path string) *ui.Bitmap {
 	if err != nil || info.IsDir() || info.Size() <= 0 || info.Size() > maxThumbnailDecodeBytes {
 		return nil
 	}
-	cfg, _, err := image.DecodeConfig(f)
-	if err != nil || !validBitmapDimensions(cfg.Width, cfg.Height) {
+	if lease.canceled() || !lease.reserve(info.Size()) {
 		return nil
 	}
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
+	// Do not let a file growing after Stat exceed its encoded-byte reservation.
+	raw, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
+	if err != nil || len(raw) == 0 || int64(len(raw)) > info.Size() || lease.canceled() {
 		return nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, maxThumbnailDecodeBytes+1))
-	if err != nil || len(raw) == 0 || len(raw) > maxThumbnailDecodeBytes {
-		return nil
-	}
-	bmp, err := ui.DecodeBitmap(raw)
-	if err != nil {
-		return nil
-	}
-	return bmp
+	return decodeBoundedBitmapReserved(raw, lease)
 }
 
 func decodeBoundedBitmap(clonedData []byte) *ui.Bitmap {
+	return decodeBoundedBitmapReserved(clonedData, nil)
+}
+
+func decodeBoundedBitmapReserved(clonedData []byte, lease *preparationLease) *ui.Bitmap {
 	if len(clonedData) == 0 || len(clonedData) > maxThumbnailDecodeBytes {
 		return nil
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(clonedData))
 	if err != nil || !validBitmapDimensions(cfg.Width, cfg.Height) {
+		return nil
+	}
+	if lease.canceled() || !lease.reserve(int64(cfg.Width)*int64(cfg.Height)*4) {
 		return nil
 	}
 	bmp, err := ui.DecodeBitmap(clonedData)

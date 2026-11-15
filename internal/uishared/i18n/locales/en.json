@@ -329,6 +329,7 @@
   "dropzoneLabel": "Add files",
   "dropzoneLimitExceeded": "You can add up to {count} files.",
   "dropzoneLimitExceededSingle": "You can add up to 1 file.",
+  "dropzonePreparationBusy": "Attachments are busy or this batch is too large. Try fewer files or a smaller image shortly.",
   "dropzonePickerUnavailable": "Native file picker is unavailable on this platform; drag files here instead.",
   "dropzoneRemove": "Remove",
   "dropzoneRemoveFile": "Remove {name}",

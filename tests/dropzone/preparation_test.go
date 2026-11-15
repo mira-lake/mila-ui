@@ -1,0 +1,211 @@
+package dropzone_test
+
+import (
+	"image"
+	"image/color"
+	"io"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var preparationFormatOnce sync.Once
+var preparationProbe atomic.Pointer[decodeProbe]
+
+type decodeProbe struct {
+	started chan struct{}
+	release chan struct{}
+	calls   atomic.Int32
+	decoded atomic.Int32
+	size    int
+}
+
+// A registered synthetic image format blocks exactly at metadata decoding.
+// This exercises real public drop/paste paths without timing-dependent large
+// files, private imports, or production test hooks.
+func blockPreparation(t *testing.T) *decodeProbe {
+	t.Helper()
+	preparationFormatOnce.Do(func() {
+		image.RegisterFormat("mila-dropzone-test", "mila-dz-test", func(io.Reader) (image.Image, error) {
+			preparationProbe.Load().decoded.Add(1)
+			return image.NewRGBA(image.Rect(0, 0, 2, 2)), nil
+		}, func(io.Reader) (image.Config, error) {
+			p := preparationProbe.Load()
+			p.calls.Add(1)
+			p.started <- struct{}{}
+			<-p.release
+			return image.Config{ColorModel: color.RGBAModel, Width: p.size, Height: p.size}, nil
+		})
+	})
+	p := &decodeProbe{started: make(chan struct{}, 32), release: make(chan struct{}), size: 2}
+	preparationProbe.Store(p)
+	t.Cleanup(func() { preparationProbe.Store(nil) })
+	return p
+}
+
+func preparationView(s *dropzone.State) *ui.Tester {
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		dropzone.View(c, s, dropzone.Options{Label: "Attachments", MaxFiles: 20, ReduceMotion: true})
+	}, 640, 480)
+	tt.SetLocale("en")
+	return tt
+}
+
+func dropPreparation(t *testing.T, tt *ui.Tester, paths ...string) {
+	t.Helper()
+	b, ok := tt.Find("Attachments")
+	if !ok || !tt.DropFiles(b.X+b.W/2, b.Y+b.H/2, paths...) {
+		t.Fatal("drop target did not accept file event")
+	}
+}
+
+func waitForDecoders(t *testing.T, p *decodeProbe, n int) {
+	t.Helper()
+	for range n {
+		select {
+		case <-p.started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("preparation did not reach decoder")
+		}
+	}
+}
+
+func TestPreparationAdmissionAndCancellationAcrossInstances(t *testing.T) {
+	for _, action := range []string{"clear", "replace", "close"} {
+		t.Run(action, func(t *testing.T) {
+			p := blockPreparation(t)
+			a, b := dropzone.NewState(), dropzone.NewState()
+			t.Cleanup(func() {
+				a.Close()
+				b.Close()
+				close(p.release)
+				a.FlushAsync()
+				b.FlushAsync()
+			})
+			ta, tb := preparationView(a), preparationView(b)
+			path := writeTempFile(t, t.TempDir(), "asset.png", []byte("mila-dz-test"))
+			// Two decoders run; six batches wait across two windows/instances.
+			for range 4 {
+				dropPreparation(t, ta, path, path)
+				dropPreparation(t, tb, path, path)
+			}
+			waitForDecoders(t, p, 2)
+			dropPreparation(t, ta, path)
+			if !strings.Contains(a.Error(), "busy") {
+				t.Fatalf("ninth batch should report saturation, got %q", a.Error())
+			}
+			switch action {
+			case "clear":
+				a.Clear()
+				b.Clear()
+			case "replace":
+				a.Replace([]dropzone.Item{{ID: "new", Name: "new.txt"}})
+				b.Replace(nil)
+			case "close":
+				a.Close()
+				b.Close()
+			}
+			// Release the two already running operations. Queued batches and
+			// the second file of each running batch must never enter decoding.
+			p.release <- struct{}{}
+			p.release <- struct{}{}
+			a.FlushAsync()
+			b.FlushAsync()
+			if got := p.calls.Load(); got != 2 {
+				t.Fatalf("cancellation allowed obsolete decoding: got %d calls", got)
+			}
+			want := 0
+			if action == "replace" {
+				want = 1
+			}
+			if a.Len() != want || b.Len() != 0 || a.PendingAsync() || b.PendingAsync() || a.OwnedThumbnailCount() != 0 {
+				t.Fatal("obsolete results survived cancellation")
+			}
+			// Released admission permits are reusable by a fresh selection.
+			fresh := dropzone.NewState()
+			defer fresh.Close()
+			tf := preparationView(fresh)
+			text := writeTempFile(t, t.TempDir(), "new.txt", []byte("text"))
+			dropPreparation(t, tf, text)
+			fresh.FlushAsync()
+			if fresh.Len() != 1 || fresh.Error() != "" {
+				t.Fatal("canceled work did not release admission capacity")
+			}
+		})
+	}
+}
+
+func TestPreparationRejectsOversizedInputBeforeStartingWork(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	tt := preparationView(s)
+	paths := make([]string, 129)
+	for i := range paths {
+		paths[i] = "asset.png"
+	}
+	dropPreparation(t, tt, paths...)
+	if s.PendingAsync() || !strings.Contains(s.Error(), "busy") {
+		t.Fatal("oversized path batch was not refused synchronously")
+	}
+	s.ClearError()
+	if err := tt.Click("Attachments"); err != nil {
+		t.Fatal(err)
+	}
+	// The budget applies before cloning the clipboard payload into a job.
+	tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, make([]byte, (64<<20)+1)))))
+	tt.Key(ui.Cmd, ui.KeyV)
+	if s.PendingAsync() || !strings.Contains(s.Error(), "busy") {
+		t.Fatal("oversized PNG was not refused synchronously")
+	}
+}
+
+func TestPreparationPreviewBudgetPreservesAttachment(t *testing.T) {
+	p := blockPreparation(t)
+	p.size = 4096 // RGBA alone fills the budget; encoded bytes need room too.
+	close(p.release)
+	s := dropzone.NewState()
+	defer s.Close()
+	tt := preparationView(s)
+	path := writeTempFile(t, t.TempDir(), "large.png", []byte("mila-dz-test"))
+	dropPreparation(t, tt, path)
+	s.FlushAsync()
+	if s.Len() != 1 || s.Error() != "" || s.OwnedThumbnailCount() != 0 || p.decoded.Load() != 0 {
+		t.Fatal("preview budget must skip decoding while preserving the attachment")
+	}
+}
+
+func TestPreparationSkipsPreviewsRejectedByValidation(t *testing.T) {
+	p := blockPreparation(t)
+	close(p.release)
+	for _, o := range []dropzone.Options{{Accept: ".pdf"}, {MaxSize: 1}} {
+		s := dropzone.NewState()
+		func() {
+			defer s.Close()
+			o.Label, o.ReduceMotion = "Attachments", true
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				dropzone.View(c, s, o)
+			}, 640, 480)
+			path := writeTempFile(t, t.TempDir(), "invalid.png", []byte("mila-dz-test"))
+			dropPreparation(t, tt, path)
+			s.FlushAsync()
+			if p.calls.Load() != 0 || s.OwnedThumbnailCount() != 0 {
+				t.Fatal("validation-rejected image entered the decoder")
+			}
+			if o.Accept != "" && (s.Len() != 0 || s.Error() == "") {
+				t.Fatal("type rejection was lost")
+			}
+			if o.MaxSize > 0 && (s.Len() != 1 || s.Items()[0].Status != dropzone.StatusFailed) {
+				t.Fatal("size failure row was lost")
+			}
+		}()
+	}
+}
