@@ -83,3 +83,35 @@ func TestUnavailableValuePresentationPreservesHostCondition(t *testing.T) {
 		})
 	}
 }
+
+func TestInvalidConditionIDDiagnosticsAreLocalized(t *testing.T) {
+	for _, locale := range []struct{ tag, message string }{
+		{"en", "Condition ID is missing or duplicated"},
+		{"zh-Hans", "条件标识缺失或重复"},
+	} {
+		for _, id := range []string{"shared", ""} {
+			t.Run(locale.tag+"/"+id, func(t *testing.T) {
+				var state filter.State
+				values := []filter.Condition{
+					{ID: "shared", Field: "project", Operator: "eq", Values: []string{"p1"}},
+					{ID: id, Field: "status", Operator: "in", Values: []string{"running"}},
+				}
+				changes := 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					filter.Editor(c, &state, values, fields(), filter.Options{
+						Labels:   filter.Labels{Remove: "Remove"},
+						OnChange: func(next []filter.Condition) { values = next; changes++ },
+					})
+				}, 760, 600)
+				tt.SetLocale(locale.tag)
+				remove := access(t, tt, ui.RoleButton, "Remove Run status: Running")
+				if !strings.HasPrefix(remove.Description, locale.message+": ") && !strings.Contains(remove.Description, "\n"+locale.message+": ") {
+					t.Fatalf("diagnostic = %q; want localized %q", remove.Description, locale.message)
+				}
+				if changes != 0 || values[1].ID != id || len(filter.Validate(fields(), values)) != 1 {
+					t.Fatal("rendering diagnostics changed or accepted invalid caller data")
+				}
+			})
+		}
+	}
+}

@@ -24409,3 +24409,171 @@ func CatalogConditionFilterCascadingPurpose() string {
 func (msgs Messages) CatalogConditionFilterCascadingPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_condition_filter_cascading_purpose", nil)
 }
+
+// FilterDemoIs returns a localized message.
+func FilterDemoIs() string { return In(i18n.Locale()).FilterDemoIs() }
+
+// FilterDemoIs returns a localized message.
+func (msgs Messages) FilterDemoIs() string {
+	return Catalog.Format(msgs.locale, "filterDemoIs", nil)
+}
+
+// FilterDemoIsNot returns a localized message.
+func FilterDemoIsNot() string { return In(i18n.Locale()).FilterDemoIsNot() }
+
+// FilterDemoIsNot returns a localized message.
+func (msgs Messages) FilterDemoIsNot() string {
+	return Catalog.Format(msgs.locale, "filterDemoIsNot", nil)
+}
+
+// FilterDemoResearchWorkspace returns a localized message.
+func FilterDemoResearchWorkspace() string { return In(i18n.Locale()).FilterDemoResearchWorkspace() }
+
+// FilterDemoResearchWorkspace returns a localized message.
+func (msgs Messages) FilterDemoResearchWorkspace() string {
+	return Catalog.Format(msgs.locale, "filterDemoResearchWorkspace", nil)
+}
+
+// FilterDemoProject returns a localized message.
+func FilterDemoProject() string { return In(i18n.Locale()).FilterDemoProject() }
+
+// FilterDemoProject returns a localized message.
+func (msgs Messages) FilterDemoProject() string {
+	return Catalog.Format(msgs.locale, "filterDemoProject", nil)
+}
+
+// FilterDemoRunStatus returns a localized message.
+func FilterDemoRunStatus() string { return In(i18n.Locale()).FilterDemoRunStatus() }
+
+// FilterDemoRunStatus returns a localized message.
+func (msgs Messages) FilterDemoRunStatus() string {
+	return Catalog.Format(msgs.locale, "filterDemoRunStatus", nil)
+}
+
+// FilterDemoIsAnyOf returns a localized message.
+func FilterDemoIsAnyOf() string { return In(i18n.Locale()).FilterDemoIsAnyOf() }
+
+// FilterDemoIsAnyOf returns a localized message.
+func (msgs Messages) FilterDemoIsAnyOf() string {
+	return Catalog.Format(msgs.locale, "filterDemoIsAnyOf", nil)
+}
+
+// FilterDemoRunning returns a localized message.
+func FilterDemoRunning() string { return In(i18n.Locale()).FilterDemoRunning() }
+
+// FilterDemoRunning returns a localized message.
+func (msgs Messages) FilterDemoRunning() string {
+	return Catalog.Format(msgs.locale, "filterDemoRunning", nil)
+}
+
+// FilterDemoIdle returns a localized message.
+func FilterDemoIdle() string { return In(i18n.Locale()).FilterDemoIdle() }
+
+// FilterDemoIdle returns a localized message.
+func (msgs Messages) FilterDemoIdle() string {
+	return Catalog.Format(msgs.locale, "filterDemoIdle", nil)
+}
+
+// FilterDemoFailed returns a localized message.
+func FilterDemoFailed() string { return In(i18n.Locale()).FilterDemoFailed() }
+
+// FilterDemoFailed returns a localized message.
+func (msgs Messages) FilterDemoFailed() string {
+	return Catalog.Format(msgs.locale, "filterDemoFailed", nil)
+}
+
+// FilterDemoUnread returns a localized message.
+func FilterDemoUnread() string { return In(i18n.Locale()).FilterDemoUnread() }
+
+// FilterDemoUnread returns a localized message.
+func (msgs Messages) FilterDemoUnread() string {
+	return Catalog.Format(msgs.locale, "filterDemoUnread", nil)
+}
+
+// FilterDemoYes returns a localized message.
+func FilterDemoYes() string { return In(i18n.Locale()).FilterDemoYes() }
+
+// FilterDemoYes returns a localized message.
+func (msgs Messages) FilterDemoYes() string {
+	return Catalog.Format(msgs.locale, "filterDemoYes", nil)
+}
+
+// FilterDemoNo returns a localized message.
+func FilterDemoNo() string { return In(i18n.Locale()).FilterDemoNo() }
+
+// FilterDemoNo returns a localized message.
+func (msgs Messages) FilterDemoNo() string {
+	return Catalog.Format(msgs.locale, "filterDemoNo", nil)
+}
+
+// FilterDemoModel returns a localized message.
+func FilterDemoModel() string { return In(i18n.Locale()).FilterDemoModel() }
+
+// FilterDemoModel returns a localized message.
+func (msgs Messages) FilterDemoModel() string {
+	return Catalog.Format(msgs.locale, "filterDemoModel", nil)
+}
+
+// FilterDemoLocalProgram returns a localized message.
+func FilterDemoLocalProgram() string { return In(i18n.Locale()).FilterDemoLocalProgram() }
+
+// FilterDemoLocalProgram returns a localized message.
+func (msgs Messages) FilterDemoLocalProgram() string {
+	return Catalog.Format(msgs.locale, "filterDemoLocalProgram", nil)
+}
+
+// FilterDemoLastActivity returns a localized message.
+func FilterDemoLastActivity() string { return In(i18n.Locale()).FilterDemoLastActivity() }
+
+// FilterDemoLastActivity returns a localized message.
+func (msgs Messages) FilterDemoLastActivity() string {
+	return Catalog.Format(msgs.locale, "filterDemoLastActivity", nil)
+}
+
+// FilterDemoWithin returns a localized message.
+func FilterDemoWithin() string { return In(i18n.Locale()).FilterDemoWithin() }
+
+// FilterDemoWithin returns a localized message.
+func (msgs Messages) FilterDemoWithin() string {
+	return Catalog.Format(msgs.locale, "filterDemoWithin", nil)
+}
+
+// FilterDemoPastDay returns a localized message.
+func FilterDemoPastDay() string { return In(i18n.Locale()).FilterDemoPastDay() }
+
+// FilterDemoPastDay returns a localized message.
+func (msgs Messages) FilterDemoPastDay() string {
+	return Catalog.Format(msgs.locale, "filterDemoPastDay", nil)
+}
+
+// FilterDemoPastWeek returns a localized message.
+func FilterDemoPastWeek() string { return In(i18n.Locale()).FilterDemoPastWeek() }
+
+// FilterDemoPastWeek returns a localized message.
+func (msgs Messages) FilterDemoPastWeek() string {
+	return Catalog.Format(msgs.locale, "filterDemoPastWeek", nil)
+}
+
+// FilterDemoPastMonth returns a localized message.
+func FilterDemoPastMonth() string { return In(i18n.Locale()).FilterDemoPastMonth() }
+
+// FilterDemoPastMonth returns a localized message.
+func (msgs Messages) FilterDemoPastMonth() string {
+	return Catalog.Format(msgs.locale, "filterDemoPastMonth", nil)
+}
+
+// FilterDemoReplace returns a localized message.
+func FilterDemoReplace() string { return In(i18n.Locale()).FilterDemoReplace() }
+
+// FilterDemoReplace returns a localized message.
+func (msgs Messages) FilterDemoReplace() string {
+	return Catalog.Format(msgs.locale, "filterDemoReplace", nil)
+}
+
+// FilterDemoRefreshOptions returns a localized message.
+func FilterDemoRefreshOptions() string { return In(i18n.Locale()).FilterDemoRefreshOptions() }
+
+// FilterDemoRefreshOptions returns a localized message.
+func (msgs Messages) FilterDemoRefreshOptions() string {
+	return Catalog.Format(msgs.locale, "filterDemoRefreshOptions", nil)
+}

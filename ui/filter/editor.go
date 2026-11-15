@@ -103,7 +103,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	} else {
 		root.AlignItems(ui.Center)
 	}
-	problems := map[int]string{}
+	problems := make([]string, len(conditions))
 	for _, p := range Validate(fields, conditions) {
 		problems[p.Index] = p.Message
 	}
@@ -135,7 +135,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				if !ok {
 					f.Label = v.Field
 				}
-				description := summary(fields, v)
+				description := f.Label + " · " + valueSummary(f, v, "")
 				value := valueSummary(f, v, i18n.Text(c, "filterValue unavailable", nil))
 				if problem := problems[i]; problem != "" {
 					description = i18n.Text(c, "filter"+problem, nil) + ": " + description
@@ -214,7 +214,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		s.announcement = ""
 	}
 	if cascade {
-		cascadingPopup(c, cascadeMenu, root, conditions, fields, o, l, func(f Field, id string) {
+		cascadingPopup(c, cascadeMenu, root, narrow, conditions, fields, o, l, func(f Field, id string) {
 			if next, ok := s.selectValue(conditions, f, id); ok {
 				emit(next)
 				current, _ := fieldCondition(next, f.ID)
@@ -383,20 +383,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					list.ActiveDescendant(row)
 				}
 				row.Children(func() {
-					if data.icon != nil {
-						ui.Icon(c, data.icon).Size(14, 14).TextColor(c.Theme().TextMuted).AccessHidden(true)
-					}
-					ui.Text(c, data.label).FontSize(13).Grow(1).MinWidth(0).SingleLine()
-					if data.hint != "" {
-						ui.Text(c, data.hint).FontSize(12).TextColor(c.Theme().TextMuted).MaxWidth(104).MinWidth(0).SingleLine()
-					}
-					if s.field == "" {
-						ui.Icon(c, icons.ChevronRight()).Size(14, 14).TextColor(c.Theme().TextMuted).AccessHidden(true)
-					} else if data.selected {
-						ui.Icon(c, icons.Check()).Size(14, 14).TextColor(c.Theme().Text).AccessHidden(true)
-					} else {
-						ui.Box(c).Size(14, 14)
-					}
+					facetRowChildren(c, data.label, data.hint, data.icon, s.field == "", data.selected)
 				}).OnClick(func() { *active = r.Index; choose(r.Index) })
 			})
 			if s.focusList {
@@ -461,13 +448,6 @@ func valueSummary(f Field, v Condition, unavailable string) string {
 		value = op.Label + " " + value
 	}
 	return value
-}
-func summary(fields []Field, v Condition) string {
-	f, ok := findField(fields, v.Field)
-	if !ok {
-		f.Label = v.Field
-	}
-	return f.Label + " · " + valueSummary(f, v, "")
 }
 
 type facetRow struct {

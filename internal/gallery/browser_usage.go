@@ -1,11 +1,7 @@
 package gallery
 
 var browserUsage = map[string]string{
-	"docs/components/filter.md": `// Retain state and host-owned conditions outside View.
-filter.Editor(c, &state, conditions, fields, filter.Options{
-    Scope: scope, Revision: revision,
-    OnChange: func(next []filter.Condition) { conditions = next },
-})`,
+	"docs/components/filter.md":          (&filterDemo{}).source(0, "en"),
 	"docs/components/list.md":            listSource(0, "en", &listDemo{}),
 	"docs/components/diff-statistics.md": `diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 12, Deleted: 3, Status: diffviewer.StatsComplete})`,
 	"docs/components/relative-time.md":   `timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: now})`,

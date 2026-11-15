@@ -16,56 +16,53 @@ type filterDemo struct {
 	Conditions           []filter.Condition
 	Revision             uint64
 	Initialized, Retired bool
+	conditionVersion     uint64
+	code                 exampleCodeCache[filterCodeKey]
 }
 
-func filterText(c *ui.Context, en, zh string) string {
-	if c.Locale() == "en" {
-		return en
-	}
-	return zh
+func filterCopy(language, key string) string {
+	return galleryText(language, key)
 }
-func filterFields(c *ui.Context, retired bool) []filter.Field {
-	eq := []filter.Operator{{ID: "eq", Label: filterText(c, "is", "是")}, {ID: "neq", Label: filterText(c, "is not", "不是")}}
-	projects := []filter.Option{{ID: "p1", Label: filterText(c, "Atlas · Research workspace", "Atlas · 研究工作区")}, {ID: "p2", Label: "Atlas"}}
+
+func filterFields(language string, retired bool) []filter.Field {
+	eq := []filter.Operator{{ID: "eq", Label: filterCopy(language, "filterDemoIs")}, {ID: "neq", Label: filterCopy(language, "filterDemoIsNot")}}
+	projects := []filter.Option{{ID: "p1", Label: filterCopy(language, "filterDemoResearchWorkspace")}, {ID: "p2", Label: "Atlas"}}
 	if retired {
 		projects = projects[1:]
 	}
 	return []filter.Field{
-		{ID: "project", Label: filterText(c, "Project", "项目"), Kind: filter.Choice, Icon: icons.Folder(), Operators: eq, DefaultOperator: "eq", Options: projects},
-		{ID: "status", Label: filterText(c, "Run status", "运行状态"), Kind: filter.Choice, Icon: icons.CircleDot(), Operators: []filter.Operator{{ID: "in", Label: filterText(c, "is any of", "属于任一")}}, Options: []filter.Option{{ID: "running", Label: filterText(c, "Running", "运行中")}, {ID: "idle", Label: filterText(c, "Idle", "空闲")}, {ID: "failed", Label: filterText(c, "Failed", "失败")}}},
-		{ID: "unread", Label: filterText(c, "Unread", "未读"), Kind: filter.Choice, Icon: icons.Mail(), Operators: eq, Options: []filter.Option{{ID: "true", Label: filterText(c, "Yes", "是")}, {ID: "false", Label: filterText(c, "No", "否")}}},
-		{ID: "model", Label: filterText(c, "Model / program", "模型 / 程序"), Kind: filter.Choice, Icon: icons.Cpu(), Operators: eq, Options: []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: filterText(c, "Local program", "本地程序")}}},
-		{ID: "activity", Label: filterText(c, "Last activity", "最近活动"), Kind: filter.Choice, Icon: icons.Clock(), Operators: []filter.Operator{{ID: "period", Label: filterText(c, "within", "在此期间")}}, Options: []filter.Option{{ID: "24h", Label: filterText(c, "Past 24 hours", "过去 24 小时")}, {ID: "7d", Label: filterText(c, "Past 7 days", "过去 7 天")}, {ID: "30d", Label: filterText(c, "Past 30 days", "过去 30 天")}}},
+		{ID: "project", Label: filterCopy(language, "filterDemoProject"), Kind: filter.Choice, Icon: icons.Folder(), Operators: eq, DefaultOperator: "eq", Options: projects},
+		{ID: "status", Label: filterCopy(language, "filterDemoRunStatus"), Kind: filter.Choice, Icon: icons.CircleDot(), Operators: []filter.Operator{{ID: "in", Label: filterCopy(language, "filterDemoIsAnyOf")}}, Options: []filter.Option{{ID: "running", Label: filterCopy(language, "filterDemoRunning")}, {ID: "idle", Label: filterCopy(language, "filterDemoIdle")}, {ID: "failed", Label: filterCopy(language, "filterDemoFailed")}}},
+		{ID: "unread", Label: filterCopy(language, "filterDemoUnread"), Kind: filter.Choice, Icon: icons.Mail(), Operators: eq, Options: []filter.Option{{ID: "true", Label: filterCopy(language, "filterDemoYes")}, {ID: "false", Label: filterCopy(language, "filterDemoNo")}}},
+		{ID: "model", Label: filterCopy(language, "filterDemoModel"), Kind: filter.Choice, Icon: icons.Cpu(), Operators: eq, Options: []filter.Option{{ID: "model-a", Label: "Nova"}, {ID: "model-b", Label: "Orion"}, {ID: "program", Label: filterCopy(language, "filterDemoLocalProgram")}}},
+		{ID: "activity", Label: filterCopy(language, "filterDemoLastActivity"), Kind: filter.Choice, Icon: icons.Clock(), Operators: []filter.Operator{{ID: "period", Label: filterCopy(language, "filterDemoWithin")}}, Options: []filter.Option{{ID: "24h", Label: filterCopy(language, "filterDemoPastDay")}, {ID: "7d", Label: filterCopy(language, "filterDemoPastWeek")}, {ID: "30d", Label: filterCopy(language, "filterDemoPastMonth")}}},
 	}
 }
 func (d *filterDemo) init() {
 	if !d.Initialized {
 		d.Initialized = true
-		d.Conditions = []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}, {ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}}}
+		d.setConditions([]filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}, {ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}}})
 	}
 }
 func renderFilter(c *ui.Context, d *filterDemo, index int) {
-	stacked := index == 1
-	menuStyle := filter.ClickMenu
-	if index == 2 {
-		menuStyle = filter.CascadingMenu
-	}
+	stacked, menuStyle := filterLayout(index)
 	d.init()
 	col := ui.Column(c).FillWidth().Gap(18)
 	if stacked {
 		col.MaxWidth(320)
 	}
 	col.Children(func() {
-		filter.Editor(c, &d.Editor, d.Conditions, filterFields(c, d.Retired), filter.Options{Scope: "sessions", Revision: d.Revision, Stacked: stacked, MenuStyle: menuStyle, OnChange: func(v []filter.Condition) { d.Conditions = v }})
+		filter.Editor(c, &d.Editor, d.Conditions, filterFields(c.Locale(), d.Retired), filter.Options{Scope: "sessions", Revision: d.Revision, Stacked: stacked, MenuStyle: menuStyle, OnChange: d.setConditions})
 	})
 }
 func filterSettings(c *ui.Context, d *filterDemo) {
+	language := c.Locale()
 	ui.Row(c).Wrap().Gap(8).Children(func() {
-		button.StyleButton(c, ui.Button(c, filterText(c, "Replace conditions", "替换条件")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
+		button.StyleButton(c, ui.Button(c, filterCopy(language, "filterDemoReplace")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() {
 			d.Revision++
-			d.Conditions = []filter.Condition{{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+			d.setConditions([]filter.Condition{{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}}})
 		})
-		button.StyleButton(c, ui.Button(c, filterText(c, "Refresh project options", "更新项目选项")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Retired = !d.Retired })
+		button.StyleButton(c, ui.Button(c, filterCopy(language, "filterDemoRefreshOptions")), button.ButtonStyle{Size: button.Small, Variant: button.Quiet}).OnClick(func() { d.Retired = !d.Retired })
 	})
 }
 func filterCatalogEntry(index int) CatalogEntry {
@@ -76,7 +73,7 @@ func filterCatalogEntry(index int) CatalogEntry {
 		sections: func(s *State) []documentSection {
 			return []documentSection{{ID: "usage", Title: galleryText(s.locale, key+"_name"), Body: func(c *ui.Context, _ float32) {
 				d := filterFormState(s, index)
-				s.documentExample(c, documentExampleOptions{ID: ids[index], Label: galleryText(c.Locale(), key+"_name"), Code: filterCode(c, d, index), Preview: func() { renderFilter(c, d, index) }, Settings: func() { filterSettings(c, d) }})
+				s.documentExample(c, documentExampleOptions{ID: ids[index], Label: galleryText(c.Locale(), key+"_name"), Code: d.source(index, c.Locale()), Preview: func() { renderFilter(c, d, index) }, Settings: func() { filterSettings(c, d) }})
 			}}}
 		}}
 }
@@ -88,13 +85,38 @@ func filterFormState(s *State, index int) *filterDemo {
 	return &s.Filters.Forms[index]
 }
 
-func filterCode(c *ui.Context, d *filterDemo, index int) string {
-	stacked := index == 1
-	style := "ClickMenu"
+func filterLayout(index int) (bool, filter.MenuStyle) {
+	style := filter.ClickMenu
 	if index == 2 {
+		style = filter.CascadingMenu
+	}
+	return index == 1, style
+}
+
+func (d *filterDemo) setConditions(next []filter.Condition) {
+	d.Conditions = next
+	d.conditionVersion++
+}
+
+type filterCodeKey struct {
+	index                int
+	language             string
+	revision, conditions uint64
+	retired              bool
+}
+
+func (d *filterDemo) source(index int, language string) string {
+	d.init()
+	key := filterCodeKey{index: index, language: language, revision: d.Revision, conditions: d.conditionVersion, retired: d.Retired}
+	return d.code.get(key, func() string { return buildFilterCode(d, index, language) })
+}
+
+func buildFilterCode(d *filterDemo, index int, language string) string {
+	stacked, menuStyle := filterLayout(index)
+	style := "ClickMenu"
+	if menuStyle == filter.CascadingMenu {
 		style = "CascadingMenu"
 	}
-	d.init()
 	var b strings.Builder
 	b.WriteString("var state filter.State\nconditions := []filter.Condition{\n")
 	for _, v := range d.Conditions {
@@ -105,7 +127,7 @@ func filterCode(c *ui.Context, d *filterDemo, index int) string {
 		b.WriteString("}},\n")
 	}
 	b.WriteString("}\nfields := []filter.Field{\n")
-	for _, f := range filterFields(c, d.Retired) {
+	for _, f := range filterFields(language, d.Retired) {
 		kind := []string{"Text", "Choice", "Multiple", "Date"}[f.Kind]
 		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Kind: filter.%s, DefaultOperator: %q,\n        Operators: []filter.Operator{", f.ID, f.Label, kind, f.DefaultOperator)
 		for _, op := range f.Operators {

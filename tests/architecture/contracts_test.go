@@ -347,6 +347,66 @@ func markdownWithoutFences(text string) string {
 	return out.String()
 }
 
+// markdownLinkTargets shares link discovery between hygiene and record gates.
+// Inline code can use several backticks and contain shorter backtick runs.
+func markdownLinkTargets(text string) []string {
+	text = markdownWithoutFences(text)
+	var prose strings.Builder
+	for len(text) > 0 {
+		start := strings.IndexByte(text, '`')
+		if start < 0 {
+			prose.WriteString(text)
+			break
+		}
+		escapes := 0
+		for i := start - 1; i >= 0 && text[i] == '\\'; i-- {
+			escapes++
+		}
+		if escapes%2 != 0 {
+			prose.WriteString(text[:start+1])
+			text = text[start+1:]
+			continue
+		}
+		n := 1
+		for start+n < len(text) && text[start+n] == '`' {
+			n++
+		}
+		end := -1
+		for i := start + n; i < len(text); {
+			next := strings.IndexByte(text[i:], '`')
+			if next < 0 {
+				break
+			}
+			i += next
+			length := 1
+			for i+length < len(text) && text[i+length] == '`' {
+				length++
+			}
+			if length == n {
+				end = i + n
+				break
+			}
+			i += length
+		}
+		if end < 0 {
+			prose.WriteString(text[:start+n])
+			text = text[start+n:]
+			continue
+		}
+		prose.WriteString(text[:start])
+		prose.WriteByte(' ')
+		// Preserve table rows and paragraph boundaries while hiding code links.
+		prose.WriteString(strings.Repeat("\n", strings.Count(text[start:end], "\n")))
+		text = text[end:]
+	}
+	var targets []string
+	for _, match := range markdownLink.FindAllStringSubmatch(prose.String(), -1) {
+		targets = append(targets, strings.TrimSpace(match[2]))
+	}
+	return targets
+}
+
+var markdownLink = regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
 var markdownHeading = regexp.MustCompile(`^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$`)
 var explicitAnchor = regexp.MustCompile(`(?i)<(?:a|[a-z][a-z0-9]*)\s+[^>]*?(?:id|name)=["']([^"']+)["']`)
 var markdownLabel = regexp.MustCompile(`!?\[([^\]]+)\]\([^)]*\)`)

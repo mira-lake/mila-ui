@@ -767,13 +767,8 @@
   "windowThreshold": "{percent}% 压缩阈值",
   "filterAdd condition": "添加筛选",
   "filterClear all": "清空条件",
-  "filterApply": "应用",
-  "filterCancel": "取消",
   "filterRemove": "删除",
-  "filterEdit": "编辑",
   "filterField": "字段",
-  "filterOperator": "操作符",
-  "filterValue": "值",
   "filterMatch all conditions": "当前筛选",
   "filterNo conditions": "未应用筛选",
   "filterNeeds attention": "需要处理",
@@ -785,12 +780,11 @@
   "filterChoose a value": "请选择值",
   "filterValue unavailable": "值已不可用",
   "filterValue editor unavailable": "值编辑器不可用",
-  "filterSearchFields": "搜索字段…",
-  "filterNoMatchingFields": "没有匹配的字段",
   "filterBackFields": "返回字段",
   "filterNoValues": "没有可用选项",
   "filterDuplicateField": "多个条件",
   "filterFiniteChoices": "需要有限选项",
   "filterDifferentOperator": "其他操作符",
-  "filterMultiple conditions for one field": "同一字段存在多个条件"
+  "filterMultiple conditions for one field": "同一字段存在多个条件",
+  "filterCondition ID is missing or duplicated": "条件标识缺失或重复"
 }

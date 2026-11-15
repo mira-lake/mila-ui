@@ -593,13 +593,8 @@
   "windowThreshold": "Compacts at {percent}%",
   "filterAdd condition": "Add filter",
   "filterClear all": "Clear all",
-  "filterApply": "Apply",
-  "filterCancel": "Cancel",
   "filterRemove": "Remove",
-  "filterEdit": "Edit",
   "filterField": "Field",
-  "filterOperator": "Operator",
-  "filterValue": "Value",
   "filterMatch all conditions": "Active filters",
   "filterNo conditions": "No filters applied",
   "filterNeeds attention": "Needs attention",
@@ -611,12 +606,11 @@
   "filterChoose a value": "Choose a value",
   "filterValue unavailable": "Value unavailable",
   "filterValue editor unavailable": "Value editor unavailable",
-  "filterSearchFields": "Search fields…",
-  "filterNoMatchingFields": "No matching fields",
   "filterBackFields": "Back to fields",
   "filterNoValues": "No available values",
   "filterDuplicateField": "Multiple conditions",
   "filterFiniteChoices": "Requires finite choices",
   "filterDifferentOperator": "Different predicate",
-  "filterMultiple conditions for one field": "Multiple conditions for one field"
+  "filterMultiple conditions for one field": "Multiple conditions for one field",
+  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated"
 }

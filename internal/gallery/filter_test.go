@@ -1,6 +1,14 @@
 package gallery
 
-import "testing"
+import (
+	"go/parser"
+	"go/token"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
 
 func TestFilterCatalogLocalizesByStableSlug(t *testing.T) {
 	for code, want := range map[string]string{
@@ -18,5 +26,78 @@ func TestFilterCatalogLocalizesByStableSlug(t *testing.T) {
 		if got := catalogText("zh-Hans", entry, "purpose"); got == want || got == "" {
 			t.Fatalf("%s missing Chinese purpose", code)
 		}
+	}
+}
+
+func TestFilterSourceTracksInteractiveEdits(t *testing.T) {
+	var demo filterDemo
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Children(func() {
+			renderFilter(c, &demo, 0)
+			filterSettings(c, &demo)
+		})
+	}, 800, 700)
+	tt.SetLocale("en")
+	initial := demo.source(0, "en")
+	if browserUsage["docs/components/filter.md"] != initial {
+		t.Fatal("generic usage differs from the live form's initial public example")
+	}
+	click := func(role ui.Role, label string) {
+		t.Helper()
+		a, ok := tt.AccessByRole(role, label)
+		if !ok {
+			t.Fatalf("missing %v %q", role, label)
+		}
+		tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+		tt.Advance(time.Second)
+	}
+	conditions := func(source string) string { prefix, _, _ := strings.Cut(source, "fields :="); return prefix }
+	click(ui.RoleButton, "Add filter")
+	click(ui.RoleMenuItem, "Project")
+	click(ui.RoleMenuItemRadio, "Atlas · Research workspace")
+	if code := demo.source(0, "en"); !strings.Contains(conditions(code), `Field: "project"`) || code == initial {
+		t.Fatal("selected condition did not reach the copied source")
+	}
+	click(ui.RoleButton, "Clear all")
+	if strings.Contains(conditions(demo.source(0, "en")), "Field:") {
+		t.Fatal("clear left stale predicates in copied source")
+	}
+	click(ui.RoleButton, "Replace conditions")
+	code := demo.source(0, "en")
+	if !strings.Contains(conditions(code), `Values: []string{"p1",}`) || !strings.Contains(code, "Revision: 1") {
+		t.Fatal("host replacement/revision did not refresh source")
+	}
+	click(ui.RoleButton, "Refresh project options")
+	code = demo.source(0, "en")
+	if strings.Contains(code, "Research workspace") || !strings.Contains(conditions(code), `"p1"`) {
+		t.Fatal("dynamic options were stale or removed the caller's condition")
+	}
+	tt.SetLocale("zh-Hans")
+	if code := demo.source(0, "zh-Hans"); !strings.Contains(code, "项目") || strings.Contains(code, `Label: "Project"`) {
+		t.Fatal("source language did not follow the live catalog")
+	}
+	for index := range 3 {
+		code := demo.source(index, "en")
+		wantStacked := "Stacked: false"
+		if index == 1 {
+			wantStacked = "Stacked: true"
+		}
+		if !strings.Contains(code, wantStacked) || strings.Contains(code, "filter.CascadingMenu") != (index == 2) {
+			t.Fatalf("form %d source diverges from its layout", index)
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc example() {\n"+code+"\n}", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if (&filterDemo{}).source(0, "en") != initial {
+		t.Fatal("a separate instance inherited this form's source state")
+	}
+}
+
+func TestFilterSourceCacheAvoidsFormattingOnUnchangedFrames(t *testing.T) {
+	var demo filterDemo
+	demo.source(0, "en")
+	if allocations := testing.AllocsPerRun(100, func() { demo.source(0, "en") }); allocations != 0 {
+		t.Fatalf("unchanged source allocated %.1f times per build", allocations)
 	}
 }
