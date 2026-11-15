@@ -33,7 +33,12 @@ type Options struct {
 type mount struct{ state *State }
 
 // Close dismisses presentation when the trigger unmounts.
-func (m *mount) Close() error { m.state.Open = false; m.state.retired = nil; return nil }
+func (m *mount) Close() error {
+	m.state.Open = false
+	m.state.retired = nil
+	m.state.revealID = ""
+	return nil
+}
 
 func labels(l Labels) Labels {
 	dst := []*string{&l.Title, &l.All, &l.Unread, &l.MarkRead, &l.MarkUnread, &l.MarkAll, &l.Clear, &l.Empty, &l.CaughtUp, &l.Close}
@@ -83,6 +88,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			s.trigger.Focus(c)
 		}
 		s.wasOpen = false
+		s.revealID = ""
 		s.retired = nil
 		return wrap
 	}
@@ -129,14 +135,14 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 					if !unread {
 						b.Bind(&s.filter)
 					}
-					b.OnClick(func() { s.UnreadOnly = unread; s.scroll.Y = 0 })
+					b.OnClick(func() { s.UnreadOnly = unread; s.scroll.Y = 0; s.revealID = "" })
 				}
 				ui.Box(c).Grow(1).MinWidth(0)
 				c.Key("mark-all")
 				button.Button(c, l.MarkAll, button.ButtonOptions{Icon: icons.CheckCheck(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: len(s.unread) == 0 || o.OnIntent == nil, ReduceMotion: o.ReduceMotion}}).Bind(&s.markAll).FontSize(12).TextColor(c.Theme().TextMuted).OnClick(func() { o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true}) })
 			})
 		})
-		ui.Scroll(c).TrackScroll(&s.scroll).FillWidth().MinHeight(0).MaxHeight(max(24, min(414, room-176))).Children(func() {
+		ui.Scroll(c).Bind(&s.viewport).Label(l.Title).Scrollbars(true).KeepScrollbars(true).TrackScroll(&s.scroll).FillWidth().MinHeight(0).MaxHeight(max(24, min(414, room-164))).Children(func() {
 			ui.Column(c).FillWidth().Padding(8, 10).Gap(2).Children(func() {
 				n := 0
 				moving := false
@@ -203,7 +209,15 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 		if b.Hovered() && !r.expanded {
 			root.Background(c.Theme().Text.Alpha(.025))
 		}
-		b.OnClick(func() { r.expanded = !r.expanded; s.detailChanging = true })
+		b.OnClick(func() {
+			r.expanded = !r.expanded
+			s.detailChanging = true
+			s.revealID = ""
+			s.revealFinal = false
+			if r.expanded {
+				s.revealID = item.ID
+			}
+		})
 		b.Children(func() {
 			glyph := item.Icon
 			if glyph == nil {
@@ -267,12 +281,18 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 			inner.Opacity(max(0, min(1, progress*1.5)))
 		}
 	})
+	if s.revealID == item.ID && r.expanded {
+		revealExpanded(c, s, r, moving)
+	}
 	return moving
 }
 
 func rowAction(c *ui.Context, label string, icon *ui.SVG, disabled, reduced bool, fn func()) {
 	c.Key(label)
-	button.Button(c, label, button.ButtonOptions{Icon: icon, Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: disabled, ReduceMotion: reduced}}).FontSize(12).Height(28).BorderColor(c.Theme().Border.Alpha(.6)).Background(ui.Transparent).OnClick(fn)
+	b := button.Button(c, label, button.ButtonOptions{Icon: icon, Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: disabled, ReduceMotion: reduced}}).FontSize(12).Height(28).BorderColor(c.Theme().Border.Alpha(.6)).OnClick(fn)
+	if !b.Hovered() && !b.Pressed() {
+		b.Background(ui.Transparent)
+	}
 }
 
 func itemInk(c *ui.Context, tone Tone) ui.Color {

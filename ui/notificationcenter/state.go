@@ -58,6 +58,9 @@ type State struct {
 	retired          []*rowState
 	trigger, filter  ui.Handle
 	markAll, clear   ui.Handle
+	viewport         ui.Handle
+	revealID         string
+	revealFinal      bool
 	scroll           ui.ScrollState
 }
 
@@ -92,6 +95,9 @@ func (s *State) SetItems(items []Item) error {
 		if rows[item.ID] == nil || s.UnreadOnly && slices.Contains(read, item.ID) {
 			s.retired = append(s.retired, s.rows[item.ID])
 		}
+	}
+	if rows[s.revealID] == nil || s.UnreadOnly && slices.Contains(read, s.revealID) {
+		s.revealID = ""
 	}
 	s.items = slices.Clone(items)
 	s.rows = rows

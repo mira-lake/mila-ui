@@ -343,3 +343,96 @@ func TestCompletedBulkActionReturnsFocusToViewSwitch(t *testing.T) {
 		t.Fatal("completed clear left focus on disabled action")
 	}
 }
+
+func TestExpansionRevealsDetailsOnlyInsidePanel(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprint(reduced), func(t *testing.T) {
+			var s notificationcenter.State
+			var hostScroll ui.ScrollState
+			items := []notificationcenter.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta", Detail: "Useful detail", Action: "View Beta"}, {ID: "c", Title: "Gamma"}, {ID: "d", Title: "Delta"}}
+			if err := s.SetItems(items); err != nil {
+				t.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Scroll(c).Fill().TrackScroll(&hostScroll).Children(func() {
+					ui.Column(c).FillWidth().MinHeight(1000).Padding(16).Children(func() {
+						notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: reduced, OnAction: func(string) {}})
+					})
+				})
+			}, 640, 420)
+			click(t, tt, "Notifications, 4 Unread")
+			viewport, _ := tt.AccessByRole(ui.RoleScroll, "Notifications")
+			if hostScroll.Y != 0 {
+				t.Fatal("opening scrolled host")
+			}
+			click(t, tt, "Beta")
+			viewport, _ = tt.AccessByRole(ui.RoleScroll, "Notifications")
+			action, ok := tt.AccessByRole(ui.RoleButton, "View Beta")
+			if !ok || action.Bounds.Y < viewport.Bounds.Y || action.Bounds.Y+action.Bounds.H > viewport.Bounds.Y+viewport.Bounds.H+1 {
+				t.Fatalf("expanded action remains clipped: action %+v viewport %+v", action.Bounds, viewport.Bounds)
+			}
+			if hostScroll.Y != 0 {
+				t.Fatal("expansion scrolled outer host")
+			}
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("one-shot reveal keeps requesting frames")
+			}
+		})
+	}
+}
+
+func TestRollingUnreadBadgeNeverHasBlankFrame(t *testing.T) {
+	var s notificationcenter.State
+	adopt := func(n int) {
+		items := make([]notificationcenter.Item, n)
+		for i := range items {
+			items[i].ID = fmt.Sprint(i)
+		}
+		if err := s.SetItems(items); err != nil {
+			t.Fatal(err)
+		}
+	}
+	adopt(3)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() { notificationcenter.Center(c, &s, notificationcenter.Options{}) })
+	}, 640, 420)
+	for _, n := range []int{4, 2, 10, 9, 100, 0, 2} {
+		adopt(n)
+		tt.Frame()
+		if n == 0 {
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("hidden badge retains animation")
+			}
+			continue
+		}
+		for frame := 0; frame < 22; frame++ {
+			tt.Advance(8 * time.Millisecond)
+			trigger, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("Notifications, %d Unread", n))
+			if !ok {
+				t.Fatal("latest accepted count missing from accessible name")
+			}
+			img := tt.Image()
+			ink := 0
+			right, top := int(trigger.Bounds.X+trigger.Bounds.W)+5, int(trigger.Bounds.Y)-5
+			for y := top + 3; y < top+15; y++ {
+				for x := right - 15; x < right-3; x++ {
+					r, g, b, _ := img.At(x, y).RGBA()
+					if r > 45000 && g > 45000 && b > 45000 {
+						ink++
+					}
+				}
+			}
+			if ink == 0 {
+				t.Fatalf("empty numeral for %d, frame %d", n, frame)
+			}
+		}
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("counter never settles")
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 	"slices"
+	"strings"
 )
 
 type notificationCenterDemo struct {
@@ -15,6 +16,8 @@ type notificationCenterDemo struct {
 	serial      int
 	selected    string
 	initialized bool
+	language    string
+	completed   bool
 	reject      bool
 }
 
@@ -27,12 +30,18 @@ func ncText(c *ui.Context, key string) string { return galleryText(c.Locale(), "
 func (d *notificationCenterDemo) render(c *ui.Context) {
 	if !d.initialized {
 		d.initialized = true
+		d.language = c.Locale()
 		d.items = []notificationcenter.Item{
 			{ID: "index", Title: ncText(c, "Index"), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: "2m", Action: ncText(c, "View"), Icon: icons.FileText()},
 			{ID: "export", Tone: notificationcenter.Success, Title: ncText(c, "Export"), Preview: "workspace-notes.pdf · 2.4 MB", Detail: ncText(c, "ExportDetail"), Time: "18m", Action: ncText(c, "View"), Icon: icons.Download()},
 			{ID: "task", Tone: notificationcenter.Warning, Title: ncText(c, "Failed"), Preview: ncText(c, "FailedPreview"), Detail: ncText(c, "FailedDetail"), Time: "42m", Action: ncText(c, "View"), Icon: icons.TriangleAlert()},
 			{ID: "saved", Tone: notificationcenter.Success, Title: ncText(c, "Saved"), Preview: ncText(c, "SavedPreview"), Detail: ncText(c, "SavedDetail"), Time: "1h", Read: true, Action: ncText(c, "View"), Icon: icons.Check()},
 		}
+		d.adopt()
+	}
+	if d.language != c.Locale() {
+		d.language = c.Locale()
+		d.localize(c)
 		d.adopt()
 	}
 	summary := ncText(c, "Summary")
@@ -86,7 +95,9 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 		button.Button(c, ncText(c, "Update"), button.ButtonOptions{}).OnClick(func() {
 			for i := range d.items {
 				if d.items[i].ID == "task" {
+					d.completed = true
 					d.items[i].Title = ncText(c, "Recovered")
+					d.items[i].Preview = ncText(c, "IndexPreview")
 					d.items[i].Detail = ncText(c, "RecoveredBody")
 					d.items[i].Read = false
 					d.items[i].Tone = notificationcenter.Success
@@ -125,4 +136,42 @@ func (s *State) notificationCenterOwner() *notificationCenterDemo {
 		return &s.NotificationCenter[2]
 	}
 	return &s.NotificationCenter[0]
+}
+
+// localize models host-side adoption of translated content without replacing
+// message identities, read facts or the center's disclosure state.
+func (d *notificationCenterDemo) localize(c *ui.Context) {
+	for i := range d.items {
+		item := &d.items[i]
+		item.Action = ncText(c, "View")
+		switch item.ID {
+		case "index":
+			item.Title = ncText(c, "Index")
+			item.Preview = ncText(c, "IndexPreview")
+			item.Detail = ncText(c, "IndexDetail")
+		case "export":
+			item.Title = ncText(c, "Export")
+			item.Detail = ncText(c, "ExportDetail")
+		case "task":
+			item.Title = ncText(c, "Failed")
+			item.Preview = ncText(c, "FailedPreview")
+			item.Detail = ncText(c, "FailedDetail")
+			if d.completed {
+				item.Title = ncText(c, "Recovered")
+				item.Preview = ncText(c, "IndexPreview")
+				item.Detail = ncText(c, "RecoveredBody")
+			}
+		case "saved":
+			item.Title = ncText(c, "Saved")
+			item.Preview = ncText(c, "SavedPreview")
+			item.Detail = ncText(c, "SavedDetail")
+		default:
+			if suffix, ok := strings.CutPrefix(item.ID, "update-"); ok {
+				item.Title = ncText(c, "Index") + " " + suffix
+				item.Preview = ncText(c, "IndexPreview")
+				item.Detail = ncText(c, "IndexDetail")
+				item.Time = ncText(c, "Now")
+			}
+		}
+	}
 }
