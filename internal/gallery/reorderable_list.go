@@ -195,15 +195,15 @@ func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact
 	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
 		frame := ui.Column(c).FillWidth().MinWidth(0)
 		if !d.Wide && !compact {
-			maxW := float32(520)
+			maxW := float32(560)
 			if index == 1 {
-				maxW = 580
+				maxW = 600
 			}
 			frame.MaxWidth(maxW)
 		}
 		frame.Children(func() {
 			opts := reorderlist.Options{
-				Label:        reorderListCopy(language, fmt.Sprintf("Title%d", index)),
+				Label:        reorderListCopy(language, fmt.Sprintf("Section%d", index)),
 				EmptyMessage: reorderListCopy(language, "Empty"),
 				Disabled:     d.Disabled,
 				Wrap:         d.Wrap,
@@ -233,7 +233,7 @@ func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact
 				},
 			}
 			if index == 1 && !compact {
-				opts.MaxHeight = 296
+				opts.MaxHeight = 320
 			}
 			c.Key(reorderListIDs[index])
 			reorderlist.List(c, &d.State, items, opts)
@@ -250,12 +250,12 @@ func (s *State) reorderListSections(index int) []documentSection {
 	return []documentSection{
 		{
 			ID:    "usage",
-			Title: reorderListCopy(s.locale, fmt.Sprintf("Title%d", index)),
+			Title: reorderListCopy(s.locale, fmt.Sprintf("Section%d", index)),
 			Body: func(c *ui.Context, width float32) {
 				lang := c.Locale()
 				example := documentExampleOptions{
 					ID:      reorderListIDs[index],
-					Label:   reorderListCopy(lang, fmt.Sprintf("Title%d", index)),
+					Label:   reorderListCopy(lang, fmt.Sprintf("Section%d", index)),
 					Code:    reorderListSource(index, lang, d),
 					Preview: func() { renderReorderableList(c, index, d, false) },
 					Settings: func() {
@@ -377,14 +377,14 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 		}
 		b.WriteString("        }\n    }\n")
 		b.WriteString("    c.Key(\"model-priority\")\n")
-		fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, m.Items, reorderlist.Options{\n        Label: %q,\n        Disabled: %t, Wrap: %t, HideNumbers: %t, ReduceMotion: %t,\n", reorderListCopy(language, "Title0"), d.Disabled, d.Wrap, d.HideNumbers, d.ReduceMotion)
+		fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, m.Items, reorderlist.Options{\n        Label: %q,\n        Disabled: %t, Wrap: %t, HideNumbers: %t, ReduceMotion: %t,\n", reorderListCopy(language, "Section0"), d.Disabled, d.Wrap, d.HideNumbers, d.ReduceMotion)
 		if d.GuardTop {
 			b.WriteString("        OnReorder: func(mv reorderlist.Move) {\n            if mv.From == 0 || mv.To == 0 {\n                return // Host policy keeps slot #1 locked.\n            }\n            m.Items = reorderlist.MoveSlice(m.Items, mv.From, mv.To)\n        },\n    })")
 		} else {
 			b.WriteString("        OnReorder: func(mv reorderlist.Move) {\n            m.Items = reorderlist.MoveSlice(m.Items, mv.From, mv.To)\n        },\n    })")
 		}
 		if !d.Wide {
-			b.WriteString(".MaxWidth(520)")
+			b.WriteString(".MaxWidth(560)")
 		}
 		b.WriteString("\n}")
 		return b.String()
@@ -412,9 +412,9 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 	b.WriteString("                })\n")
 	b.WriteString("            },\n        }\n    }\n")
 	b.WriteString("    c.Key(\"quick-commands\")\n")
-	fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, items, reorderlist.Options{\n        Label: %q,\n        MaxHeight: 296, Disabled: %t, Wrap: %t, ReduceMotion: %t,\n        OnReorder: func(mv reorderlist.Move) {\n            m.Commands = reorderlist.MoveSlice(m.Commands, mv.From, mv.To)\n        },\n    })", reorderListCopy(language, "Title1"), d.Disabled, d.Wrap, d.ReduceMotion)
+	fmt.Fprintf(&b, "    reorderlist.List(c, &m.List, items, reorderlist.Options{\n        Label: %q,\n        MaxHeight: 320, Disabled: %t, Wrap: %t, ReduceMotion: %t,\n        OnReorder: func(mv reorderlist.Move) {\n            m.Commands = reorderlist.MoveSlice(m.Commands, mv.From, mv.To)\n        },\n    })", reorderListCopy(language, "Section1"), d.Disabled, d.Wrap, d.ReduceMotion)
 	if !d.Wide {
-		b.WriteString(".MaxWidth(580)")
+		b.WriteString(".MaxWidth(600)")
 	}
 	b.WriteString("\n}")
 	return b.String()

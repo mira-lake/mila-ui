@@ -19252,6 +19252,22 @@ func (msgs Messages) ReorderListDemoReverse() string {
 	return Catalog.Format(msgs.locale, "reorderListDemoReverse", nil)
 }
 
+// ReorderListDemoSection0 returns a localized message.
+func ReorderListDemoSection0() string { return In(i18n.Locale()).ReorderListDemoSection0() }
+
+// ReorderListDemoSection0 returns a localized message.
+func (msgs Messages) ReorderListDemoSection0() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection0", nil)
+}
+
+// ReorderListDemoSection1 returns a localized message.
+func ReorderListDemoSection1() string { return In(i18n.Locale()).ReorderListDemoSection1() }
+
+// ReorderListDemoSection1 returns a localized message.
+func (msgs Messages) ReorderListDemoSection1() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection1", nil)
+}
+
 // ReorderListDemoTitle0 returns a localized message.
 func ReorderListDemoTitle0() string { return In(i18n.Locale()).ReorderListDemoTitle0() }
 

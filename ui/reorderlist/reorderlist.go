@@ -125,27 +125,33 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			break
 		}
 	}
-	if hasAccessories {
-		availW := root.Bounds().W
-		if availW <= 0 {
-			winW, _ := c.Size()
-			availW = max(float32(0), winW-32)
-			if !guard.measured {
-				guard.measured = true
-				c.AnimationFrame()
-			}
-		} else {
+	availW := root.Bounds().W
+	if availW <= 0 {
+		winW, _ := c.Size()
+		availW = max(float32(0), winW-32)
+		if hasAccessories && !guard.measured {
 			guard.measured = true
+			c.AnimationFrame()
 		}
-		if availW > 0 {
-			if guard.narrow {
-				if availW >= narrowExitWidth {
-					guard.narrow = false
-				}
-			} else if availW < narrowEnterWidth {
-				guard.narrow = true
+	} else {
+		guard.measured = true
+	}
+	if availW > 0 {
+		if guard.narrow {
+			if availW >= narrowExitWidth {
+				guard.narrow = false
 			}
+		} else if availW < narrowEnterWidth {
+			guard.narrow = true
 		}
+	}
+
+	tRoot := c.Theme()
+	trayFill := traySurfaceColor(tRoot)
+	trayEdge := trayBorderColor(tRoot, trayFill)
+	root.Radius(trayRadius).Border(1, trayEdge).Background(trayFill)
+	if boundedScroll {
+		root.Clip()
 	}
 
 	buildStack := func() (ui.Element, []ui.Element) {
@@ -158,15 +164,19 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 
 		visActive, visFrom, visTo := previewVisualOrder(&state.drag, len(items))
 		t := c.Theme()
-		topPad := float32(0)
-
-		list := ui.Column(c).FillWidth().MinWidth(0).Gap(rowGap).Role(ui.RoleList).Label(label)
-		if boundedScroll {
-			// Reserve slight inset room inside the scroll viewport so focus rings,
-			// center-origin scale lift and card shadows do not clip against edges.
-			topPad = 4
-			list.Padding(topPad, 6, 4, 6)
+		topPad := trayPad
+		gSize := gripSize
+		if guard.narrow {
+			gSize = narrowGripSize
 		}
+
+		list := ui.Column(c).
+			FillWidth().
+			MinWidth(0).
+			Padding(trayPad).
+			Gap(rowGap).
+			Role(ui.RoleList).
+			Label(label)
 
 		list.Children(func() {
 			for i, item := range items {
@@ -185,30 +195,40 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				}
 
 				rowReorderable := canReorder && !item.Disabled
+				pinnedRow := item.Disabled && !o.Disabled
 				stackAccessories := guard.narrow && (item.Trailing != nil || item.Actions != nil)
 				cardFill := cardSurfaceColor(t)
-				edge := t.Border.Mix(cardFill, .24)
-				shade := float32(.045)
+				edge := t.Border.Mix(cardFill, .48)
+				shadeColor := ui.RGBA(24, 22, 16, .048)
 				if t.Dark {
-					edge = t.Border.Mix(cardFill, .16)
-					shade = .18
+					edge = t.Border.Mix(cardFill, .22)
+					shadeColor = ui.RGBA(0, 0, 0, .22)
 				}
 
 				row := ui.Row(c).
 					FillWidth().
 					MinWidth(0).
 					MinHeight(rowMinHeight).
-					Gap(10).
 					Radius(theme.RadiusPanel).
 					Border(1, edge).
 					Background(cardFill).
-					Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, shade)).
+					Shadow(0, 1, 2, 0, shadeColor).
 					TransformOrigin(.5, .5).
 					Role(ui.RoleListItem)
+				rowHovered := !visActive && row.Hovered()
+				if rowHovered && !o.Disabled {
+					hoverEdge := t.Border.Mix(cardFill, .20)
+					if t.Dark {
+						hoverEdge = t.Border.Mix(t.TextMuted, .16)
+					}
+					row.BorderColor(hoverEdge)
+				}
 				if stackAccessories {
-					row.Padding(9, 14, 9, 8).AlignItems(ui.Start)
+					row.Gap(8).Padding(8, 12, 8, 8).AlignItems(ui.Start)
+				} else if guard.narrow {
+					row.Gap(8).Padding(7, 12, 7, 7).AlignItems(ui.Center)
 				} else {
-					row.Padding(7, 16, 7, 7).AlignItems(ui.Center)
+					row.Gap(10).Padding(7, 14, 7, 7).AlignItems(ui.Center)
 				}
 				if !reduced {
 					row.Transition(ui.ElementTransition{
@@ -243,20 +263,30 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 							item.Leading(c)
 							return
 						}
+						chipSz := float32(32)
+						chipRad := float32(8)
+						if guard.narrow {
+							chipSz = 28
+							chipRad = 7
+						}
+						chipBg := t.Background.Mix(cardFill, .35)
+						if t.Dark {
+							chipBg = t.Surface.Mix(cardFill, .35)
+						}
 						iconChip := ui.Row(c).
-							Size(32, 32).
-							Radius(8).
+							Size(chipSz, chipSz).
+							Radius(chipRad).
 							AlignItems(ui.Center).
 							Justify(ui.Center).
-							Background(t.Surface.Mix(cardFill, .35)).
-							Border(1, edge.Alpha(.7))
+							Background(chipBg).
+							Border(1, edge.Alpha(.72))
 						iconChip.Children(func() {
 							ic := ui.Icon(c, item.Icon).
 								Size(theme.IconDefault, theme.IconDefault).
 								Shrink(0).
-								TextColor(t.Text.Mix(t.TextMuted, .28)).
+								TextColor(t.Text.Mix(t.TextMuted, .26)).
 								AccessHidden(true)
-							if item.Disabled {
+							if o.Disabled {
 								ic.TextColor(t.TextMuted.Alpha(.55))
 							}
 						})
@@ -265,12 +295,12 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 
 				renderCopy := func() {
 					c.Key("copy")
-					copyCol := ui.Column(c).Grow(1).MinWidth(0).Gap(2)
+					copyCol := ui.Column(c).Grow(1).MinWidth(0).Gap(3)
 					copyCol.Children(func() {
 						c.Key("title")
 						titleColor := t.Text
-						if item.Disabled && !o.Disabled {
-							titleColor = t.Text.Mix(t.TextMuted, .42)
+						if o.Disabled {
+							titleColor = t.Text.Mix(t.TextMuted, .45)
 						}
 						titleEl := ui.Text(c, item.Title).
 							FontSize(theme.FontBody).
@@ -287,8 +317,8 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 
 						c.Key("detail")
 						detailColor := t.TextMuted
-						if item.Disabled && !o.Disabled {
-							detailColor = t.TextMuted.Alpha(.72)
+						if o.Disabled {
+							detailColor = t.TextMuted.Alpha(.7)
 						}
 						detailEl := ui.Text(c, item.Detail).
 							FontSize(theme.FontCaption).
@@ -304,12 +334,19 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					})
 				}
 
-				renderTrailing := func() {
+				renderTrailing := func(inlineDesktop bool) {
 					if item.Trailing == nil {
 						return
 					}
 					c.Key("trailing")
-					ui.Row(c).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+					tr := ui.Row(c).Shrink(0).Gap(theme.SpaceInline).AlignItems(ui.Center)
+					if inlineDesktop && item.Actions != nil {
+						tr.PaddingEnd(2)
+					}
+					if visActive {
+						tr.Opacity(.62)
+					}
+					tr.Children(func() {
 						item.Trailing(c)
 					})
 				}
@@ -319,12 +356,16 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 						return
 					}
 					c.Key("actions")
-					ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+					act := ui.Row(c).Shrink(0).Gap(2).AlignItems(ui.Center)
+					if visActive {
+						act.Opacity(.58)
+					}
+					act.Children(func() {
 						item.Actions(c)
 					})
 				}
 
-				renderOrdinal := func() {
+				renderOrdinal := func(showDivider bool) {
 					if o.HideNumbers {
 						return
 					}
@@ -333,30 +374,44 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					ordColor := t.TextMuted
 					if visActive && i == visFrom {
 						ordColor = theme.EmphasisColor(c, o.Accent)
-					} else if item.Disabled && !o.Disabled {
-						ordColor = t.TextMuted.Alpha(.6)
+					} else if pinnedRow {
+						ordColor = t.TextMuted.Alpha(.75)
 					}
-					numEl := ui.Text(c, ordText).
-						FontSize(theme.FontCaption).
-						FontWeight(500).
-						FontFeatures("tnum").
-						TextColor(ordColor).
-						Shrink(0)
-					if !reduced {
-						numEl.ContentTransition(ui.ContentTransition{
-							Numeric:   true,
-							Down:      prevOrd > 0 && ordPos < prevOrd,
-							Animation: &ordinalSpring,
-						})
+					ordWrap := ui.Row(c).Shrink(0).AlignItems(ui.Center).Justify(ui.End)
+					if showDivider {
+						ordWrap.Gap(10).MinWidth(34)
+					} else {
+						ordWrap.MinWidth(22)
 					}
+					ordWrap.Children(func() {
+						if showDivider {
+							c.Key("sep")
+							ui.Row(c).Size(1, 14).Shrink(0).Background(t.Border.Alpha(.48))
+						}
+						c.Key("num")
+						numEl := ui.Text(c, ordText).
+							FontSize(theme.FontCaption).
+							FontWeight(500).
+							FontFeatures("tnum").
+							TextColor(ordColor).
+							Shrink(0)
+						if !reduced {
+							numEl.ContentTransition(ui.ContentTransition{
+								Numeric:   true,
+								Down:      prevOrd > 0 && ordPos < prevOrd,
+								Animation: &ordinalSpring,
+							})
+						}
+					})
 				}
 
 				row.Children(func() {
 					c.Key("grip")
 					grip := ui.ButtonBase(c).
-						Size(gripSize, gripSize).
+						Size(gSize, gSize).
 						Shrink(0).
 						Radius(gripRadius).
+						FocusRingOffset(2).
 						AlignItems(ui.Center).
 						Justify(ui.Center).
 						Label(handleLabel).
@@ -367,16 +422,23 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					if idsValid && item.ID != "" {
 						grip.Bind(state.handleFor(item.ID))
 					}
-					gripFill := gripRestSurface(t)
-					gripInk := t.TextMuted
+					gripFill := gripRestSurface(t, cardFill)
+					gripInk := gripRestInk(t, cardFill)
 					if !rowReorderable {
-						gripFill = gripFill.Alpha(.65)
-						gripInk = t.TextMuted.Alpha(.42)
+						if t.Dark {
+							gripFill = gripFill.Alpha(.55)
+						} else {
+							gripFill = ui.Transparent
+						}
+						gripInk = t.TextMuted.Alpha(.5)
 					} else {
 						grip.Cursor(ui.CursorGrab)
 						if grip.Hovered() || grip.FocusVisible() {
 							gripFill = gripHoverSurface(t)
 							gripInk = t.Text
+						} else if rowHovered {
+							gripFill = gripRowHoverSurface(t, cardFill)
+							gripInk = t.Text.Mix(t.TextMuted, .38)
 						}
 						grip.KeyShortcuts(0, ui.KeyUp).
 							KeyShortcuts(0, ui.KeyDown).
@@ -391,6 +453,13 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 						})
 					}
 					grip.Children(func() {
+						if pinnedRow {
+							ui.Icon(c, icons.Lock()).
+								Size(theme.IconSmall, theme.IconSmall).
+								Shrink(0).
+								AccessHidden(true)
+							return
+						}
 						ui.Icon(c, icons.GripVertical()).
 							Size(theme.IconDefault, theme.IconDefault).
 							Shrink(0).
@@ -418,17 +487,16 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 
 					if stackAccessories {
 						c.Key("stack")
-						ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 							c.Key("primary")
-							ui.Row(c).FillWidth().MinWidth(0).MinHeight(gripSize).Gap(10).AlignItems(ui.Center).Children(func() {
+							ui.Row(c).FillWidth().MinWidth(0).MinHeight(gSize).Gap(8).AlignItems(ui.Center).Children(func() {
 								renderLeading()
 								renderCopy()
-								renderOrdinal()
+								renderOrdinal(false)
 							})
 							c.Key("accessories")
 							ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
-								renderTrailing()
-								ui.Spacer(c)
+								renderTrailing(false)
 								renderActions()
 							})
 						})
@@ -437,9 +505,9 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 
 					renderLeading()
 					renderCopy()
-					renderTrailing()
+					renderTrailing(true)
 					renderActions()
-					renderOrdinal()
+					renderOrdinal(item.Actions != nil || item.Trailing != nil)
 				})
 			}
 
@@ -482,7 +550,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				FillWidth().
 				MinWidth(0).
 				TrackScroll(&state.scroll).
-				ScrollbarInsets(4)
+				ScrollbarInsets(6)
 			if fixedH {
 				scroller.Height(o.Height)
 			} else if maxH {
@@ -491,6 +559,34 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			scroller.Children(func() {
 				c.Key("list")
 				listEl, rowEls = buildStack()
+			})
+			fadeColor := trayFill
+			scroller.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				lb := listEl.Bounds()
+				if r.W <= 0 || r.H <= 0 || lb.H <= r.H+1 {
+					return
+				}
+				fadeH := min(float32(16), r.H*.14)
+				if overTop := r.Y - lb.Y; overTop > 1 {
+					alpha := min(float32(1), overTop/12)
+					topBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}
+					p.FillGradient(topBox, ui.LinearGradient{
+						From:  fadeColor.Alpha(alpha),
+						To:    fadeColor.Alpha(0),
+						Angle: 180,
+						Oklab: true,
+					}, 0)
+				}
+				if overBottom := (lb.Y + lb.H) - (r.Y + r.H); overBottom > 1 {
+					alpha := min(float32(1), overBottom/12)
+					botBox := ui.Rect{X: r.X, Y: r.Y + r.H - fadeH, W: r.W, H: fadeH}
+					p.FillGradient(botBox, ui.LinearGradient{
+						From:  fadeColor.Alpha(alpha),
+						To:    fadeColor.Alpha(0),
+						Angle: 0,
+						Oklab: true,
+					}, 0)
+				}
 			})
 		} else {
 			c.Key("list")
@@ -527,6 +623,23 @@ func finitePositive(v float32) bool {
 	return v > 0 && !math.IsInf(float64(v), 0) && !math.IsNaN(float64(v))
 }
 
+func traySurfaceColor(t *ui.Theme) ui.Color {
+	if t.Dark {
+		if t.Background == ui.Hex("#000000") {
+			return ui.Hex("#0a0a0a")
+		}
+		return t.Background.Mix(t.Surface, .18)
+	}
+	return t.Background.Mix(ui.Hex("#ffffff"), .28)
+}
+
+func trayBorderColor(t *ui.Theme, trayFill ui.Color) ui.Color {
+	if t.Dark {
+		return t.Border.Mix(trayFill, .42)
+	}
+	return t.Border.Mix(trayFill, .46)
+}
+
 func cardSurfaceColor(t *ui.Theme) ui.Color {
 	if t.Dark && t.Background == ui.Hex("#000000") {
 		return t.Surface.Mix(t.SurfaceHover, .42)
@@ -534,21 +647,35 @@ func cardSurfaceColor(t *ui.Theme) ui.Color {
 	return theme.OverlaySurfaceColor(t)
 }
 
-func gripRestSurface(t *ui.Theme) ui.Color {
+func gripRestSurface(t *ui.Theme, cardFill ui.Color) ui.Color {
 	if t.Dark {
 		if t.Background == ui.Hex("#000000") {
-			return ui.Hex("#181818")
+			return ui.Hex("#161616")
 		}
-		return t.Background.Mix(t.Surface, .45)
+		return t.Background.Mix(cardFill, .24)
 	}
-	return t.Background.Mix(t.Surface, .4)
+	return ui.Transparent
+}
+
+func gripRestInk(t *ui.Theme, cardFill ui.Color) ui.Color {
+	if t.Dark {
+		return t.TextMuted.Mix(cardFill, .24)
+	}
+	return t.TextMuted.Alpha(.82)
+}
+
+func gripRowHoverSurface(t *ui.Theme, cardFill ui.Color) ui.Color {
+	if t.Dark {
+		return t.SurfaceHover.Mix(cardFill, .35)
+	}
+	return t.Background.Mix(t.Surface, .48)
 }
 
 func gripHoverSurface(t *ui.Theme) ui.Color {
 	if t.Dark {
-		return t.SurfaceHover.Mix(t.SurfacePressed, .3)
+		return t.SurfaceHover.Mix(t.SurfacePressed, .35)
 	}
-	return t.Surface.Mix(t.SurfaceHover, .65)
+	return t.Surface.Mix(t.SurfaceHover, .55)
 }
 
 func gripActiveSurface(t *ui.Theme) ui.Color {

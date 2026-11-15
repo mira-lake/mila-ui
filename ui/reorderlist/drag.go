@@ -10,14 +10,17 @@ import (
 )
 
 const (
+	trayPad            float32 = 6
+	trayRadius         float32 = theme.RadiusPanel + 4
 	rowGap             float32 = 8
 	rowMinHeight       float32 = 56
 	gripSize           float32 = 40
-	gripRadius         float32 = 5
+	narrowGripSize     float32 = 36
+	gripRadius         float32 = 7
 	dragThreshold      float32 = 4
 	edgeScrollZone     float32 = 44
 	autoScrollInterval         = 14 * time.Millisecond
-	keyboardLiftHold           = 180 * time.Millisecond
+	dropGlowHold               = 150 * time.Millisecond
 )
 
 var (
@@ -25,10 +28,10 @@ var (
 		Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .03},
 	}
 	settleSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: 190 * time.Millisecond, Bounce: .02},
+		Spring: ui.SpringOptions{Duration: 195 * time.Millisecond, Bounce: .02},
 	}
-	liftSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: 150 * time.Millisecond, Bounce: 0},
+	declineSpring = ui.Animation{
+		Spring: ui.SpringOptions{Duration: 250 * time.Millisecond, Bounce: .14},
 	}
 	ordinalSpring = ui.Animation{
 		Spring: ui.SpringOptions{Duration: 180 * time.Millisecond, Bounce: 0},
@@ -63,10 +66,11 @@ type dragState struct {
 	settleID         string
 	settleResidualY  float32
 	settleSeeded     bool
+	settleDeclined   bool
 	skipNeighborPose bool
 
-	keyLiftID    string
-	keyLiftUntil time.Time
+	dropGlowID    string
+	dropGlowUntil time.Time
 }
 
 func (d *dragState) resetActive() {
@@ -156,12 +160,15 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 			"position": movedTo + 1,
 			"total":    len(items),
 		}))
+		d.settleDeclined = false
+		if !reduced {
+			d.dropGlowID = committedID
+			d.dropGlowUntil = c.Now().Add(dropGlowHold)
+		}
 		if wasKeyboard {
 			state.pendingFocusID = committedID
 			state.revealID = committedID
 			if !reduced {
-				d.keyLiftID = committedID
-				d.keyLiftUntil = c.Now().Add(keyboardLiftHold)
 				landingY := slotLandingY(slots, from, movedTo)
 				residual := slots[from].y - landingY
 				if abs32(residual) > .5 {
@@ -183,11 +190,12 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 		return
 	}
 
-	// Host declined the reorder request; glide displaced rows and the released card home.
+	// Host declined the reorder request; spring displaced rows and the released card home with elastic feedback.
 	if wasKeyboard {
 		state.pendingFocusID = committedID
 		return
 	}
+	d.settleDeclined = true
 	residual := visY - slots[from].y
 	if !reduced && abs32(residual) > .5 {
 		d.settleID = committedID
@@ -237,7 +245,7 @@ func stepReorderDrag(
 ) {
 	d := &state.drag
 	if !canReorder {
-		if d.pressID != "" || d.lifted || d.awaitCommitID != "" || d.settleID != "" || d.keyLiftID != "" {
+		if d.pressID != "" || d.lifted || d.awaitCommitID != "" || d.settleID != "" || d.dropGlowID != "" {
 			d.resetAll()
 		}
 		return
@@ -245,10 +253,7 @@ func stepReorderDrag(
 
 	prevLifted := d.lifted && !d.canceled
 	prevTo := d.toIndex
-	topPad := float32(0)
-	if boundedScroll {
-		topPad = 4
-	}
+	topPad := trayPad
 
 	if d.pressID != "" {
 		cur := itemIndexByID(items, d.pressID)
@@ -273,6 +278,7 @@ func stepReorderDrag(
 			if held && !sysCanceled {
 				if !d.canceled && (list.Shortcut(0, ui.KeyEscape) || c.Shortcut(0, ui.KeyEscape)) {
 					d.canceled = true
+					d.settleDeclined = false
 					if d.lifted && len(d.slots) == len(items) {
 						residual := d.dragVisualY - d.slots[cur].y
 						if !reduced && abs32(residual) > .5 {
@@ -298,7 +304,8 @@ func stepReorderDrag(
 						d.lifted = true
 						d.fromIndex = cur
 						d.settleID = ""
-						d.keyLiftID = ""
+						d.settleDeclined = false
+						d.dropGlowID = ""
 					}
 					if d.lifted && len(d.slots) == len(items) {
 						if boundedScroll {
@@ -307,7 +314,7 @@ func stepReorderDrag(
 						_, ptrY, _ := list.PointerPosition()
 						minY, maxBottom := rowSlotsSpan(d.slots)
 						h := d.slots[cur].h
-						d.dragVisualY = max(minY-6, min(ptrY-d.grabOffsetY, maxBottom-h+6))
+						d.dragVisualY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-h+4))
 						d.fromIndex = cur
 						d.toIndex = nearestLandingSlotY(d.slots, cur, d.dragVisualY)
 					}
@@ -336,6 +343,7 @@ func stepReorderDrag(
 							o.OnReorder(emitMove)
 						})
 					} else {
+						d.settleDeclined = false
 						residual := visY - slotsCopy[from].y
 						if !reduced && abs32(residual) > .5 {
 							d.settleID = releasedID
@@ -344,6 +352,7 @@ func stepReorderDrag(
 						}
 					}
 				} else if sysCanceled && len(slotsCopy) == len(items) && from >= 0 && from < len(slotsCopy) {
+					d.settleDeclined = false
 					residual := visY - slotsCopy[from].y
 					if !reduced && abs32(residual) > .5 {
 						d.settleID = releasedID
@@ -378,9 +387,10 @@ func stepReorderDrag(
 				if dragging && abs32(d.rawDY) >= dragThreshold {
 					d.lifted = true
 					d.settleID = ""
-					d.keyLiftID = ""
+					d.settleDeclined = false
+					d.dropGlowID = ""
 					minY, maxBottom := rowSlotsSpan(d.slots)
-					d.dragVisualY = max(minY-6, min(ptrY-d.grabOffsetY, maxBottom-d.slots[i].h+6))
+					d.dragVisualY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-d.slots[i].h+4))
 					d.toIndex = nearestLandingSlotY(d.slots, i, d.dragVisualY)
 				}
 			}
@@ -435,9 +445,6 @@ func applyRowPoses(
 		dragOffsetY := visY - slots[activeIdx].y
 		rows[activeIdx].Translate(0, dragOffsetY).ZIndex(20).Cursor(ui.CursorGrabbing)
 		grips[activeIdx].Cursor(ui.CursorGrabbing)
-		if !reduced {
-			rows[activeIdx].AnimatePose(ui.Pose{Scale: 1.016}, liftSpring)
-		}
 		styleLiftedRow(t, rows[activeIdx], grips[activeIdx], accent, true)
 
 		step := slots[activeIdx].h + rowGap
@@ -455,18 +462,16 @@ func applyRowPoses(
 			}
 		}
 
-		// Sculpted recessed landing cavity in the vacated target slot.
+		// Quiet recessed slot well in the vacated target position (no accent spur).
 		landX := slots[activeIdx].x
 		landY := slotLandingY(slots, activeIdx, targetIdx)
 		landW := slots[activeIdx].w
 		landH := slots[activeIdx].h
-		fill := t.Text.Alpha(.045)
-		rim := t.Border.Mix(accent, .28).Alpha(.7)
-		barColor := accent.Alpha(.78)
+		fill := ui.RGBA(32, 30, 24, .05)
+		rim := t.Border.Alpha(.38)
 		if t.Dark {
 			fill = ui.RGBA(0, 0, 0, .28)
-			rim = ui.RGBA(255, 255, 255, .09).Mix(accent, .26)
-			barColor = accent.Alpha(.86)
+			rim = ui.RGBA(0, 0, 0, .42)
 		}
 		list.Draw(func(p *ui.Painter, r ui.Rect) {
 			if landW <= 12 || landH <= 12 {
@@ -482,33 +487,25 @@ func applyRowPoses(
 			radius := max(float32(0), theme.RadiusPanel-inset)
 			p.Fill(well, fill, radius)
 			p.Stroke(well, rim, radius, 1)
-			railH := min(float32(22), max(12, landH*.38))
-			rail := ui.Rect{
-				X: well.X + 3,
-				Y: well.Y + (well.H-railH)/2,
-				W: 2.5,
-				H: railH,
-			}
-			p.Fill(rail, barColor, 1.25)
 		})
 		return
 	}
 
-	// Tactile press-lift while grip is held prior to crossing dragThreshold.
+	// Tactile press elevation while grip is held prior to crossing dragThreshold.
 	pressIdx := -1
 	if d.pressID != "" && !d.canceled && !d.lifted {
 		pressIdx = itemIndexByID(items, d.pressID)
 	}
 
-	keyLiftIdx := -1
-	if d.keyLiftID != "" {
+	dropGlowIdx := -1
+	if d.dropGlowID != "" {
 		now := c.Now()
-		if !reduced && now.Before(d.keyLiftUntil) {
-			keyLiftIdx = itemIndexByID(items, d.keyLiftID)
-			c.After(d.keyLiftUntil.Sub(now) + time.Millisecond)
+		if !reduced && now.Before(d.dropGlowUntil) {
+			dropGlowIdx = itemIndexByID(items, d.dropGlowID)
+			c.After(d.dropGlowUntil.Sub(now) + time.Millisecond)
 		} else {
-			d.keyLiftID = ""
-			d.keyLiftUntil = time.Time{}
+			d.dropGlowID = ""
+			d.dropGlowUntil = time.Time{}
 		}
 	}
 
@@ -519,75 +516,88 @@ func applyRowPoses(
 			styleLiftedRow(t, rows[pressIdx], grips[pressIdx], accent, false)
 		}
 		d.settleID = ""
+		d.settleDeclined = false
 		d.skipNeighborPose = false
 		return
 	}
 
+	returnSpring := neighborSpring
+	if d.settleDeclined {
+		returnSpring = declineSpring
+	}
+
 	for i, item := range items {
 		if i == pressIdx {
-			rows[i].ZIndex(10).AnimatePose(ui.Pose{Scale: 1.012}, liftSpring)
+			rows[i].ZIndex(10)
 			grips[i].Cursor(ui.CursorGrabbing)
 			styleLiftedRow(t, rows[i], grips[i], accent, false)
 			continue
 		}
+		if i == dropGlowIdx {
+			glowBorder := t.Border.Mix(accent, .42)
+			if t.Dark {
+				glowBorder = ui.RGBA(255, 255, 255, .12).Mix(accent, .38)
+			}
+			rows[i].Border(1, glowBorder)
+		}
 		if d.settleID != "" && item.ID == d.settleID {
-			scale := float32(0)
-			if i == keyLiftIdx {
-				scale = 1.012
-				styleLiftedRow(t, rows[i], grips[i], accent, false)
+			sp := settleSpring
+			if d.settleDeclined {
+				sp = declineSpring
 			}
 			if !d.settleSeeded {
-				pose := ui.Pose{Y: d.settleResidualY}
-				if scale > 0 {
-					pose.Scale = scale
-				}
-				rows[i].ZIndex(8).AnimatePose(pose, settleSpring)
+				rows[i].ZIndex(8).AnimatePose(ui.Pose{Y: d.settleResidualY}, sp)
 				d.settleSeeded = true
 				c.Invalidate()
 			} else {
-				pose := ui.Pose{}
-				if scale > 0 {
-					pose.Scale = scale
-				}
-				rows[i].AnimatePose(pose, settleSpring)
+				rows[i].AnimatePose(ui.Pose{}, sp)
 				d.settleID = ""
+				d.settleDeclined = false
 			}
-			continue
-		}
-		if i == keyLiftIdx {
-			rows[i].ZIndex(8).AnimatePose(ui.Pose{Scale: 1.012}, liftSpring)
-			styleLiftedRow(t, rows[i], grips[i], accent, false)
 			continue
 		}
 		if d.skipNeighborPose {
 			continue
 		}
-		rows[i].AnimatePose(ui.Pose{}, neighborSpring)
+		rows[i].AnimatePose(ui.Pose{}, returnSpring)
 	}
 	d.skipNeighborPose = false
 }
 
 func styleLiftedRow(t *ui.Theme, row, grip ui.Element, accent ui.Color, fullLift bool) {
-	border := t.Border.Mix(accent, .36)
+	cardBase := cardSurfaceColor(t)
 	gripFill := gripActiveSurface(t)
 	if fullLift {
-		border = t.Border.Mix(accent, .52)
-		shade := float32(.13)
-		ambient := float32(.06)
 		if t.Dark {
-			shade = .42
-			ambient = .24
+			elevated := cardBase.Mix(t.SurfaceHover, .65).Mix(t.Text, .04)
+			border := ui.RGBA(255, 255, 255, .14).Mix(accent, .32)
+			row.Background(elevated).
+				Border(1, border).
+				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .09)).
+				Shadow(0, 14, 30, -8, ui.RGBA(0, 0, 0, .58)).
+				Shadow(0, 3, 8, -2, ui.RGBA(0, 0, 0, .34))
+		} else {
+			border := t.Border.Mix(accent, .34)
+			row.Background(cardBase).
+				Border(1, border).
+				Shadow(0, 12, 28, -8, ui.RGBA(24, 22, 16, .16)).
+				Shadow(0, 2, 6, -1, ui.RGBA(24, 22, 16, .08))
 		}
-		row.Border(1, border).
-			Shadow(0, 10, 24, -6, ui.RGBA(0, 0, 0, shade)).
-			Shadow(0, 2, 6, -1, ui.RGBA(0, 0, 0, ambient))
 	} else {
-		shade := float32(.09)
 		if t.Dark {
-			shade = .3
+			elevated := cardBase.Mix(t.SurfaceHover, .38)
+			border := ui.RGBA(255, 255, 255, .12).Mix(accent, .24)
+			row.Background(elevated).
+				Border(1, border).
+				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, .06)).
+				Shadow(0, 6, 16, -4, ui.RGBA(0, 0, 0, .44))
+		} else {
+			border := t.Border.Mix(accent, .26)
+			row.Background(cardBase).
+				Border(1, border).
+				Shadow(0, 5, 14, -4, ui.RGBA(24, 22, 16, .11)).
+				Shadow(0, 1, 3, 0, ui.RGBA(24, 22, 16, .05))
 		}
-		row.Border(1, border).
-			Shadow(0, 4, 12, -3, ui.RGBA(0, 0, 0, shade))
 	}
 	grip.Background(gripFill).TextColor(t.Text)
 }

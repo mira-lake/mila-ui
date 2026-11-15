@@ -5457,6 +5457,8 @@
   "reorderListDemoRemovedReceipt": "已移除「{name}」",
   "reorderListDemoReset": "重置",
   "reorderListDemoReverse": "反转顺序",
+  "reorderListDemoSection0": "模型路由优先级",
+  "reorderListDemoSection1": "快捷指令顺序",
   "reorderListDemoTitle0": "优先级拖拽排序",
   "reorderListDemoTitle1": "带行内操作的拖拽排序",
   "reorderListDemoToggleAction": "启用 {name}",
