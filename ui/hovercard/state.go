@@ -98,6 +98,10 @@ func (s *Scope) preempted(token uint64, now time.Time) bool {
 	return !now.Before(s.pendingDue)
 }
 
+func (s *Scope) hasPendingOther(token uint64) bool {
+	return s != nil && s.pendingToken != 0 && s.pendingToken != token
+}
+
 // claim marks token as the active card in s and returns true if another open
 // sibling card was evicted.
 func (s *Scope) claim(token uint64, id string, now time.Time, warmWindow time.Duration) (evicted bool, warm bool) {

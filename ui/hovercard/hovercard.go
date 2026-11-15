@@ -249,20 +249,21 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 
 	prefs := c.Preferences()
-	canHover := prefs.Hover()
+	touchOnly := prefs.NoHover && prefs.Pointer == ui.PointerCoarse
+	canHover := !touchOnly
 	anchorHovered := canHover && anchor.Hovered()
 	anchorFocusVis := anchor.FocusVisible()
 	anchorFocused := anchor.Focused()
-	anchorClicked := anchor.Clicked()
+	anchorActivated := anchor.Clicked() || anchor.Pressed()
 
-	if !anchorHovered && !anchorFocused {
+	if !anchorHovered && !anchorFocused && !anchorActivated {
 		st.dismissed = false
 	}
 	if !anchorHovered && o.Scope != nil {
 		o.Scope.clearPending(st.token)
 	}
 
-	if anchorClicked {
+	if anchorActivated {
 		st.dismissed = true
 		if st.open {
 			setOpen(false, true)
@@ -425,22 +426,34 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		if o.Appearance != nil {
 			appearances = []*theme.Appearance{o.Appearance}
 		}
-		surface.StyleFloating(c, panel, appearances)
-		shadowAlpha := float32(0.10)
-		if c.Theme().Dark {
-			shadowAlpha = 0.36
+		t := c.Theme()
+		cardBg := theme.OverlayColor(theme.OverlaySurfaceColor(t), appearances).Alpha(1)
+		surface.StyleFloating(c, panel, nil)
+		shadowAlpha := float32(0.11)
+		if t.Dark {
+			shadowAlpha = 0.48
 		}
-		panel.Radius(theme.RadiusPanel).
-			Border(1, c.Theme().Border).
-			Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, shadowAlpha))
+		panel.Background(cardBg).
+			Radius(theme.RadiusPanel).
+			Clip().
+			Border(1, t.Border).
+			Shadow(0, 10, 28, -2, ui.RGBA(0, 0, 0, shadowAlpha))
 
+		exitDur := 110 * time.Millisecond
+		if o.Scope != nil && o.Scope.hasPendingOther(st.token) {
+			exitDur = -1
+		}
 		if reduced {
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 		} else if st.warmEntered {
+			warmExit := 90 * time.Millisecond
+			if exitDur < 0 {
+				warmExit = -1
+			}
 			panel.Transition(ui.ElementTransition{
 				Duration:     110 * time.Millisecond,
 				Ease:         ui.EaseOut,
-				ExitDuration: 90 * time.Millisecond,
+				ExitDuration: warmExit,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0},
 				Exit:         &ui.Motion{Opacity: 0},
@@ -449,7 +462,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			panel.Transition(ui.ElementTransition{
 				Duration:     150 * time.Millisecond,
 				Ease:         enterBezier,
-				ExitDuration: 110 * time.Millisecond,
+				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
 				Enter:        &ui.Motion{Opacity: 0, Scale: 0.96, X: dx, Y: dy, Flip: true},
 				Exit:         &ui.Motion{Opacity: 0, Scale: 0.98, X: dx * 0.5, Y: dy * 0.5, Flip: true},

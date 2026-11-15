@@ -49,7 +49,7 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10)
 	root.Children(func() {
 		if o.Icon != nil || o.Leading != nil || o.Title != "" || o.Subtitle != "" || o.Status != nil {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Start).Children(func() {
 				if o.Icon != nil {
 					tint := o.IconColor
 					if tint.A == 0 {
@@ -75,9 +75,8 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 							ui.Text(c, o.Title).
 								FontSize(theme.FontBody).
 								FontWeight(600).
+								LineHeight(1.32).
 								TextColor(t.Text).
-								SingleLine().
-								Ellipsis("…").
 								Selectable()
 						}
 						if o.Subtitle != "" {

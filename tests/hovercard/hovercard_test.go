@@ -390,6 +390,15 @@ func TestTriggerPrimaryClickTouchContractAndPlacementEdgeFlip(t *testing.T) {
 	if clicks != 2 {
 		t.Fatalf("expected direct tap activation under NoHover, got clicks=%d", clicks)
 	}
+
+	// Non-coarse headless/remote-desktop environments reporting NoHover with PointerNone or PointerFine still open on mouse rest.
+	tt.SetPreferences(ui.Preferences{NoHover: true, Pointer: ui.PointerNone})
+	tt.Move(10, 10)
+	tt.Move(bx, by)
+	tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+	if !scope.IsOpen() {
+		t.Fatal("non-coarse environment failed to open HoverCard on mouse rest")
+	}
 }
 
 func TestScrollContainerDismissalInnerScrollWindowHiddenAndUnmount(t *testing.T) {
