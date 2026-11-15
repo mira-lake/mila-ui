@@ -165,6 +165,9 @@ type State struct {
 	focusList, lastItem, keyboard bool
 	pointerX, pointerY            float32
 	pointerKnown                  bool
+	hoverField                    string
+	hoverStage                    uint64
+	hoverAt                       time.Time
 
 	scope        string
 	revision     uint64
@@ -187,6 +190,7 @@ func (s *State) sync(scope string, revision uint64, values []Condition) {
 	if !s.initialized || s.scope != scope || s.revision != revision || !reflect.DeepEqual(s.snapshot, values) {
 		s.open = false
 		s.field = ""
+		s.hoverField = ""
 		s.scope = scope
 		s.revision = revision
 		s.snapshot = copyConditions(values)
@@ -196,19 +200,21 @@ func (s *State) sync(scope string, revision uint64, values []Condition) {
 func (s *State) begin(last bool) {
 	s.open = true
 	s.field = ""
+	s.hoverField = ""
 	s.fieldIndex = 0
 	s.lastItem = last
 	s.focusList = true
 	s.stage++
 }
 func (s *State) enter(id string) {
+	s.hoverField = ""
 	s.field = id
 	s.valueIndex = 0
 	s.valuesList = ui.ListState{}
 	s.focusList = true
 	s.stage++
 }
-func (s *State) back() { s.field = ""; s.focusList = true; s.stage++ }
+func (s *State) back() { s.field = ""; s.hoverField = ""; s.focusList = true; s.stage++ }
 func primaryOperator(f Field) (Operator, bool) {
 	if f.DefaultOperator != "" {
 		return findOperator(f, f.DefaultOperator)

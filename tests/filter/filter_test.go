@@ -466,3 +466,37 @@ func TestCoarsePointerKeepsTapEntryAndHoverOwnership(t *testing.T) {
 		t.Fatal("hover or scope switch emitted")
 	}
 }
+
+func TestHoverPassThroughAndDismissalCancelPendingEntry(t *testing.T) {
+	var state filter.State
+	var values []filter.Condition
+	revision := uint64(0)
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fields(), filter.Options{Revision: revision, OnChange: func(v []filter.Condition) { values = v }})
+	}, 640, 700)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Add filter")
+	a := access(t, tt, ui.RoleMenuItem, "Project")
+	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
+	tt.Advance(30 * time.Millisecond)
+	a = access(t, tt, ui.RoleMenuItem, "Unread")
+	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItemRadio, "Yes")
+	if len(values) != 0 {
+		t.Fatal("passing a field committed")
+	}
+	tt.Key(0, ui.KeyEscape)
+	click(t, tt, ui.RoleButton, "Add filter")
+	a = access(t, tt, ui.RoleMenuItem, "Project")
+	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
+	tt.Advance(20 * time.Millisecond)
+	revision++
+	tt.Frame()
+	tt.Advance(time.Second)
+	absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	absent(t, tt, ui.RoleMenuItem, "Project")
+	if len(values) != 0 {
+		t.Fatal("dismissed hover emitted")
+	}
+}

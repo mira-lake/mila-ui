@@ -63,6 +63,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	emit := func(next []Condition) {
 		s.open = false
 		s.field = ""
+		s.hoverField = ""
 		s.focusAdd = true
 		if o.OnChange != nil {
 			o.OnChange(copyConditions(next))
@@ -293,7 +294,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		menuTheme.Accent, menuTheme.AccentText = menuTheme.SurfaceHover, menuTheme.Text
 		c.Key(facetMenuKey{s, s.stage})
 		ui.Themed(c, &menuTheme).FillWidth().MinHeight(0).Background(ui.Transparent).Children(func() {
-			list := ui.List(c, listState, len(rows)).Role(ui.RoleMenu).Label(title).Height(min(float32(len(rows))*32, min(float32(320), h*.55))).MinHeight(0).FillWidth().FocusRing(false).ItemKey(func(i int) any { return rows[i].id }).OnChange(func() { s.keyboard = true; reconcileActive(rows, active) })
+			list := ui.List(c, listState, len(rows)).Role(ui.RoleMenu).Label(title).Height(min(float32(len(rows))*32, min(float32(320), h*.55))).MinHeight(0).FillWidth().FocusRing(false).ItemKey(func(i int) any { return rows[i].id }).OnChange(func() { s.keyboard = true; s.hoverField = ""; reconcileActive(rows, active) })
 			// Register every key on the list itself before Rows builds native list
 			// input. This preserves native typeahead while owning facet navigation.
 			down, up := list.Shortcut(0, ui.KeyDown), list.Shortcut(0, ui.KeyUp)
@@ -301,6 +302,9 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			right, left := list.Shortcut(0, ui.KeyRight), list.Shortcut(0, ui.KeyLeft)
 			enter, space := list.Shortcut(0, ui.KeyEnter), list.Shortcut(0, ui.KeySpace)
 			tab, shiftTab := list.Shortcut(0, ui.KeyTab), list.Shortcut(ui.Shift, ui.KeyTab)
+			if down || up || home || end || right || left || enter || space || tab || shiftTab {
+				s.hoverField = ""
+			}
 			switch {
 			case down:
 				moveActive(rows, active, 1)
@@ -336,6 +340,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				listState.ScrollIntoView(*active)
 				s.scrollStage, s.scrollIndex = s.stage, *active
 			}
+			hoverField, hoverIndex := "", -1
 			list.Rows(func(r ui.ListRow) {
 				index := r.Index
 				data := rows[index]
@@ -356,11 +361,25 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 						if ev.Kind != ui.InputPointerMove || ev.Pointer != ui.PointerMouse || ev.Pressure != 0 || !s.open || s.stage != stage || s.field != "" {
 							return false
 						}
-						s.fieldIndex = index
+						if s.hoverField != data.id || s.hoverStage != stage {
+							s.hoverField, s.hoverStage, s.hoverAt = data.id, stage, ev.Time
+						}
 						s.keyboard = false
-						s.enter(data.id)
 						return true
 					})
+				}
+				if s.hoverField == data.id && s.hoverStage == s.stage {
+					if s.field == "" && !data.disabled && !o.Disabled && !s.keyboard && row.Hovered() && !row.Pressed() && c.Preferences().Hover() && c.Preferences().Pointer == ui.PointerFine {
+						// Let a pointer cross upper rows to reach a lower field.
+						// Only redraw is scheduled; no delayed callback commits.
+						if remaining := 100*time.Millisecond - c.Now().Sub(s.hoverAt); remaining > 0 {
+							c.After(remaining)
+						} else {
+							hoverField, hoverIndex = data.id, index
+						}
+					} else {
+						s.hoverField = ""
+					}
 				}
 				if !s.keyboard && moved && row.Hovered() && !data.disabled {
 					*active = r.Index
@@ -387,6 +406,12 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					}
 				}).OnClick(func() { *active = index; choose(index) })
 			})
+			if hoverField != "" {
+				s.fieldIndex = hoverIndex
+				s.enter(hoverField)
+				c.After(0)
+				return
+			}
 			if s.focusList {
 				list.Focus()
 				s.focusList = false
