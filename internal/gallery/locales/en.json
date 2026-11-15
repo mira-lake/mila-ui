@@ -2380,5 +2380,8 @@
   "messageImagesFailed": "Image could not load",
   "messageImagesRetry": "Retry",
   "messageImagesPrevious": "Previous image",
-  "messageImagesNext": "Next image"
+  "messageImagesNext": "Next image",
+  "messageImagesPosition": "Image {number} of {count}",
+  "messageImagesCollected": "First 4 of {count} images",
+  "messageImagesScrollHint": "Scroll for all {count} images"
 }

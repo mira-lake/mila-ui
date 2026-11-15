@@ -147,3 +147,56 @@ func TestMessageImagesIdentityAndRemoval(t *testing.T) {
 		t.Fatal("deleted message remained live")
 	}
 }
+
+func TestMessageImagesRevealAndViewerPosition(t *testing.T) {
+	d := &messageImagesDemo{}
+	var viewport ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		renderMessageImages(c, d, 2)
+		viewport = d.Messages[0].Scroll.Bounds(c)
+	}, 390, 1100)
+	tt.SetLocale("en")
+	m := d.Messages[0]
+	mustClick(t, tt, messageCopy("en", "Open", map[string]any{"message": m.ID, "id": m.Images[1].ID}))
+	tt.Advance(time.Second)
+	mustClick(t, tt, messageCopy("en", "Next"))
+	tt.Advance(time.Second)
+	if !m.Expanded || d.Viewer.Current().Origin.Item != "figure-4" || d.Viewer.Current().Title != "Image 5 of 8" || d.Viewer.Current().Metadata != "You · 10:42" {
+		t.Fatalf("wrong position: %+v", d.Viewer.Current())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	label := messageCopy("en", "Open", map[string]any{"message": m.ID, "id": "figure-4"})
+	r, ok := tt.Find(label)
+	if !ok || !tt.Focused(label) || r.Y < viewport.Y-.5 || r.Y+r.H > viewport.Y+viewport.H+.5 {
+		t.Fatalf("focused original outside viewport: thumb=%+v viewport=%+v", r, viewport)
+	}
+	// Switching to the end leaves no enabled forward target; unavailable slots
+	// are skipped and do not count as selectable originals.
+	d.Viewer.Open(d.item(m, m.Images[7], "en"))
+	d.Return = d.origin(m, m.Images[7])
+	tt.Frame()
+	tt.Advance(time.Second)
+	req := d.Viewer.Request()
+	next, ok := tt.AccessByRole(ui.RoleButton, messageCopy("en", "Next"))
+	if !ok || !next.Disabled {
+		t.Fatal("last next button remained enabled")
+	}
+	mustClick(t, tt, messageCopy("en", "Next"))
+	if d.Viewer.Request() != req {
+		t.Fatal("disabled next advanced generation")
+	}
+	mustClick(t, tt, messageCopy("en", "Previous"))
+	tt.Advance(time.Second)
+	if d.Viewer.Current().Title != "Image 7 of 8" {
+		t.Fatal("wrong reverse position")
+	}
+	d.Viewer.Open(d.item(m, m.Images[0], "en"))
+	tt.Frame()
+	tt.Advance(time.Second)
+	previous, ok := tt.AccessByRole(ui.RoleButton, messageCopy("en", "Previous"))
+	if !ok || !previous.Disabled {
+		t.Fatal("first previous remained enabled")
+	}
+}

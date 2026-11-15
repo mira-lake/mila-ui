@@ -6586,5 +6586,8 @@
   "messageImagesFailed": "图片加载失败",
   "messageImagesRetry": "重试",
   "messageImagesPrevious": "上一张",
-  "messageImagesNext": "下一张"
+  "messageImagesNext": "下一张",
+  "messageImagesPosition": "第 {number} 张 · 共 {count} 张",
+  "messageImagesCollected": "已显示 4 张 · 共 {count} 张",
+  "messageImagesScrollHint": "在图片区滚动查看全部 {count} 张"
 }

@@ -28269,3 +28269,33 @@ func MessageImagesNext() string { return In(i18n.Locale()).MessageImagesNext() }
 func (msgs Messages) MessageImagesNext() string {
 	return Catalog.Format(msgs.locale, "messageImagesNext", nil)
 }
+
+// MessageImagesPosition returns a localized message.
+func MessageImagesPosition(number string, count string) string {
+	return In(i18n.Locale()).MessageImagesPosition(number, count)
+}
+
+// MessageImagesPosition returns a localized message.
+func (msgs Messages) MessageImagesPosition(number string, count string) string {
+	return Catalog.Format(msgs.locale, "messageImagesPosition", map[string]any{"number": number, "count": count})
+}
+
+// MessageImagesCollected returns a localized message.
+func MessageImagesCollected(count string) string {
+	return In(i18n.Locale()).MessageImagesCollected(count)
+}
+
+// MessageImagesCollected returns a localized message.
+func (msgs Messages) MessageImagesCollected(count string) string {
+	return Catalog.Format(msgs.locale, "messageImagesCollected", map[string]any{"count": count})
+}
+
+// MessageImagesScrollHint returns a localized message.
+func MessageImagesScrollHint(count string) string {
+	return In(i18n.Locale()).MessageImagesScrollHint(count)
+}
+
+// MessageImagesScrollHint returns a localized message.
+func (msgs Messages) MessageImagesScrollHint(count string) string {
+	return Catalog.Format(msgs.locale, "messageImagesScrollHint", map[string]any{"count": count})
+}

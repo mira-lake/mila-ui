@@ -25,6 +25,7 @@ type messageImage struct {
 	Trigger ui.Handle
 }
 type imageMessage struct {
+	Side     int
 	ID       string
 	Expanded bool
 	Images   []*messageImage
@@ -58,7 +59,7 @@ func (d *messageImagesDemo) seed(index int) {
 	a := sharedImageViewerAssets()
 	assets := []ui.ImageSource{a.standard, a.tall, a.wide, a.compact, a.wide, a.standard, a.tall, a.compact}
 	for side := range 2 {
-		m := &imageMessage{ID: fmt.Sprintf("message-%d", side)}
+		m := &imageMessage{ID: fmt.Sprintf("message-%d", side), Side: side}
 		n := []int{1, 3, 8}[index]
 		if index == 1 && side == 0 {
 			n = 2
@@ -98,27 +99,50 @@ func (d *messageImagesDemo) find(o imageviewer.Origin) (*imageMessage, *messageI
 	return nil, nil
 }
 func (d *messageImagesDemo) item(m *imageMessage, im *messageImage, locale string) imageviewer.Item {
+	meta := fmt.Sprintf("Meta%d", m.Side)
 	return imageviewer.Item{Origin: d.origin(m, im), Image: im.Image, Trigger: &im.Trigger,
-		Title: messageCopy(locale, "Figure", map[string]any{"id": im.ID}), Metadata: m.ID}
+		Title: messageCopy(locale, "Position", map[string]any{"number": slices.Index(m.Images, im) + 1, "count": len(m.Images)}), Metadata: messageCopy(locale, meta)}
+}
+
+// adjacent resolves available originals in this message only, including gaps.
+func (d *messageImagesDemo) adjacent(delta int) (*imageMessage, *messageImage) {
+	m, im := d.find(d.Viewer.Current().Origin)
+	if im == nil || (delta != -1 && delta != 1) {
+		return nil, nil
+	}
+	for j := slices.Index(m.Images, im) + delta; j >= 0 && j < len(m.Images); j += delta {
+		if m.Images[j].Image != nil {
+			return m, m.Images[j]
+		}
+	}
+	return m, nil
+}
+
+// reveal changes only the attachment viewport, never the outer message scroll.
+func (m *imageMessage) reveal(im *messageImage) {
+	i := slices.Index(m.Images, im)
+	if i < 0 || len(m.Images) <= 4 {
+		return
+	}
+	if i >= 4 {
+		m.Expanded = true
+	}
+	top := float32(i/2) * 116
+	if top < m.Scroll.Y {
+		m.Scroll.Y = top
+	}
+	if top+110 > m.Scroll.Y+226 {
+		m.Scroll.Y = top + 110 - 226
+	}
 }
 func (d *messageImagesDemo) step(delta int, locale string) {
-	m, im := d.find(d.Viewer.Current().Origin)
-	if im == nil {
+	m, next := d.adjacent(delta)
+	if next == nil {
 		return
 	}
-	i := slices.Index(m.Images, im)
-	for j := i + delta; j >= 0 && j < len(m.Images); j += delta {
-		next := m.Images[j]
-		if next.Image == nil {
-			continue
-		}
-		if j >= 4 {
-			m.Expanded = true
-		}
-		d.Return = d.origin(m, next)
-		d.Viewer.Open(d.item(m, next, locale)) // Keep the same State: generation must never restart.
-		return
-	}
+	m.reveal(next)
+	d.Return = d.origin(m, next)
+	d.Viewer.Open(d.item(m, next, locale)) // Preserve State and its increasing generation.
 }
 func (d *messageImagesDemo) reconcile(c *ui.Context) {
 	if d.Viewer.IsOpen() {
@@ -135,6 +159,7 @@ func (d *messageImagesDemo) reconcile(c *ui.Context) {
 	if d.WasOpen && !d.Viewer.IsOpen() {
 		m, im := d.find(d.Return)
 		if im != nil && im.Trigger.Bounds(c).W > 0 {
+			m.reveal(im)
 			im.Trigger.Focus(c)
 		} else if m != nil && len(m.Images) > 4 {
 			m.Toggle.Focus(c)
@@ -148,7 +173,8 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo, index int) {
 	d.seed(index)
 	d.reconcile(c)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(24).Focusable().TabStop(false).Bind(&d.Fallback).Children(func() {
-		for side, m := range d.Messages {
+		for _, m := range d.Messages {
+			side := m.Side
 			c.Key(m.ID)
 			alignment := speechbubble.End
 			if side == 1 {
@@ -169,7 +195,12 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo, index int) {
 								label = messageCopy(c.Locale(), "Collapse", map[string]any{"count": len(m.Images)})
 							}
 							c.Key("collection-toggle")
-							button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Bind(&m.Toggle).OnClick(func() { m.Expanded = !m.Expanded; m.Scroll.ScrollTo(0, 0, ui.Animation{}) })
+							button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Bind(&m.Toggle).OnClick(func() { m.Expanded = !m.Expanded; m.Scroll.Y = 0 })
+							hint := "Collected"
+							if m.Expanded {
+								hint = "ScrollHint"
+							}
+							ui.Text(c, messageCopy(c.Locale(), hint, map[string]any{"count": len(m.Images)})).Height(18).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine()
 						}
 						n := len(m.Images)
 						if !m.Expanded {
@@ -217,7 +248,8 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo, index int) {
 			if step.delta > 0 {
 				icon = "arrow-right"
 			}
-			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).Label(messageCopy(c.Locale(), step.key)).Children(func() { ui.Icon(c, icons.Must(icon)).Size(14, 14) }).OnClick(func() { d.step(step.delta, c.Locale()) })
+			_, next := d.adjacent(step.delta)
+			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: next == nil}).Label(messageCopy(c.Locale(), step.key)).Children(func() { ui.Icon(c, icons.Must(icon)).Size(14, 14) }).OnClick(func() { d.step(step.delta, c.Locale()) })
 		}
 	}})
 }
