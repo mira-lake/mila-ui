@@ -2,6 +2,7 @@ package reorderlist
 
 import (
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -78,7 +79,8 @@ func (s *State) Cancel() {
 	}
 	s.drag.awaitCommitID = ""
 	s.drag.awaitSlots = nil
-	s.drag.awaitStartIDs = nil
+	s.drag.awaitVisualYs = nil
+	s.drag.lastAutoScroll = time.Time{}
 }
 
 func (s *State) handleFor(id string) *ui.Handle {

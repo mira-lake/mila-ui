@@ -640,3 +640,226 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 		t.Fatalf("narrow stacked list kept rebuilding while stationary: %d -> %d, pending=%v", settledBuilds, narrowBuilds, ttNarrow.FramePending())
 	}
 }
+
+func TestVariableHeightNeighborPreviewAndFastMidSpringReleaseContinuity(t *testing.T) {
+	var state reorderlist.State
+	entries := []modelEntry{
+		{
+			id:     "tall",
+			title:  "Tall Multi-Line Entry With Extensive Architectural Context Across Narrow Width",
+			detail: "Wraps across multiple lines so its height significantly exceeds compact single-line sibling entries below it.",
+		},
+		{id: "short1", title: "Short Alpha", detail: "Brief"},
+		{id: "short2", title: "Short Beta", detail: "Brief"},
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(340).Padding(8).Children(func() {
+			items := make([]reorderlist.Item, len(entries))
+			for i, e := range entries {
+				items[i] = reorderlist.Item{
+					ID:     e.id,
+					Title:  e.title,
+					Detail: e.detail,
+				}
+			}
+			c.Key("hetero")
+			reorderlist.List(c, &state, items, reorderlist.Options{
+				Wrap: true,
+				OnReorder: func(m reorderlist.Move) {
+					entries = reorderlist.MoveSlice(entries, m.From, m.To)
+				},
+			})
+		})
+	}, 420, 460)
+	tt.Advance(50 * time.Millisecond)
+
+	// 1. Tall-Short-Short dragged 0 -> 2: once neighbor springs settle in preview, both Short Alpha and Short Beta
+	// must occupy the exact Y coordinates they will hold in the post-drop [short1, short2, tall] layout!
+	gxTall, gyTall, gTall := gripCenter(t, tt, entries[0].title, 1, 3)
+	_, _, gShort2Before := gripCenter(t, tt, "Short Beta", 3, 3)
+	targetY := gShort2Before.Y + gShort2Before.H - gTall.H/2 + 6
+	tt.Press(gxTall, gyTall)
+	tt.Move(gxTall, targetY)
+	tt.Advance(320 * time.Millisecond)
+
+	_, _, gShort1Preview := gripCenter(t, tt, "Short Alpha", 1, 3)
+	_, _, gShort2Preview := gripCenter(t, tt, "Short Beta", 2, 3)
+	tt.Release(gxTall, targetY)
+	tt.Advance(450 * time.Millisecond)
+
+	if !slices.Equal(entryIDs(entries), []string{"short1", "short2", "tall"}) {
+		t.Fatalf("unexpected order after heterogeneous drag: %v", entryIDs(entries))
+	}
+	_, _, gShort1After := gripCenter(t, tt, "Short Alpha", 1, 3)
+	_, _, gShort2After := gripCenter(t, tt, "Short Beta", 2, 3)
+	if diff := gShort1Preview.Y - gShort1After.Y; diff < -1.5 || diff > 1.5 {
+		t.Fatalf("Short Alpha preview Y (%v) mismatched final layout Y (%v)", gShort1Preview.Y, gShort1After.Y)
+	}
+	if diff := gShort2Preview.Y - gShort2After.Y; diff < -1.5 || diff > 1.5 {
+		t.Fatalf("Short Beta preview Y (%v) mismatched final layout Y (%v)", gShort2Preview.Y, gShort2After.Y)
+	}
+
+	// 2. Fast flick-release mid-spring (only 35ms after crossing neighbors, while neighbor springs are mid-flight):
+	// accepted drop must preserve continuous neighbor visual Y without snapping instantaneously to final slot!
+	gx0, gy0, _ := gripCenter(t, tt, "Short Alpha", 1, 3)
+	_, gy2, g2 := gripCenter(t, tt, entries[2].title, 3, 3)
+	tt.Press(gx0, gy0)
+	tt.Move(gx0, gy2+g2.H/2)
+	tt.Advance(35 * time.Millisecond)
+
+	_, midSpringYBeforeRelease, _ := gripCenter(t, tt, "Short Beta", 1, 3)
+	tt.Release(gx0, gy2+g2.H/2)
+	tt.Frame()
+	_, immediatePostCommitY, _ := gripCenter(t, tt, "Short Beta", 1, 3)
+	if jump := immediatePostCommitY - midSpringYBeforeRelease; jump < -6 || jump > 6 {
+		t.Fatalf("in-flight neighbor snapped discontinuously on fast accepted release: beforeRelease=%v immediatePostCommit=%v (jump=%v)", midSpringYBeforeRelease, immediatePostCommitY, jump)
+	}
+
+	// 3. Re-grabbing while settle springs are still in flight (25ms later) must track smoothly and settle cleanly.
+	tt.Advance(25 * time.Millisecond)
+	gxRegrab, gyRegrab, _ := gripCenter(t, tt, "Short Beta", 1, 3)
+	tt.Press(gxRegrab, gyRegrab)
+	tt.Move(gxRegrab, gyRegrab+75)
+	tt.Advance(40 * time.Millisecond)
+	tt.Release(gxRegrab, gyRegrab+75)
+	tt.Advance(550 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("fast flick-release + mid-settle re-grab left pending animation frames")
+	}
+}
+
+func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScrollRate(t *testing.T) {
+	// 1. Direct State.Cancel() (sub-threshold & lifted) + active item becoming Disabled mid-drag.
+	var state reorderlist.State
+	entries := []modelEntry{
+		{id: "a", title: "Item A"},
+		{id: "b", title: "Item B"},
+		{id: "c", title: "Item C"},
+	}
+	moves := 0
+	boxW := float32(300)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Width(boxW).Children(func() {
+			items := make([]reorderlist.Item, len(entries))
+			for i, e := range entries {
+				items[i] = reorderlist.Item{
+					ID:       e.id,
+					Title:    e.title,
+					Disabled: e.disabled,
+				}
+			}
+			c.Key("list")
+			reorderlist.List(c, &state, items, reorderlist.Options{
+				OnReorder: func(m reorderlist.Move) {
+					moves++
+					entries = reorderlist.MoveSlice(entries, m.From, m.To)
+				},
+			})
+		})
+	}, 800, 420)
+
+	// Constrained 300 DIP parent inside 800 DIP window without Trailing/Actions must adopt 36x36 compact grip after initial measurement frame,
+	// and respect <440 enter / >468 exit hysteresis across container resizes.
+	tt.Frame()
+	_, _, gNarrow := gripCenter(t, tt, "Item A", 1, 3)
+	if gNarrow.W != 36 {
+		t.Fatalf("narrow constrained container without accessories kept desktop grip width=%v, want 36", gNarrow.W)
+	}
+	boxW = 455 // Inside [440, 468] hysteresis dead-band -> stays narrow (36)
+	tt.Frame()
+	tt.Frame()
+	_, _, gBand := gripCenter(t, tt, "Item A", 1, 3)
+	if gBand.W != 36 {
+		t.Fatalf("hysteresis dead-band 455 DIP exited narrow mode prematurely: grip width=%v, want 36", gBand.W)
+	}
+	boxW = 480 // > 468 -> exits narrow mode (40)
+	tt.Frame()
+	tt.Frame()
+	_, _, gWide := gripCenter(t, tt, "Item A", 1, 3)
+	if gWide.W != 40 {
+		t.Fatalf("width 480 DIP (>468) did not exit narrow mode: grip width=%v, want 40", gWide.W)
+	}
+
+	// Sub-threshold State.Cancel()
+	gxA, gyA, _ := gripCenter(t, tt, "Item A", 1, 3)
+	_, gyC, _ := gripCenter(t, tt, "Item C", 3, 3)
+	tt.Press(gxA, gyA)
+	state.Cancel()
+	tt.Move(gxA, gyC)
+	tt.Release(gxA, gyC)
+	if moves != 0 || state.Dragging() {
+		t.Fatalf("sub-threshold State.Cancel() still allowed drag/move: moves=%d dragging=%v", moves, state.Dragging())
+	}
+
+	// Lifted State.Cancel()
+	tt.Press(gxA, gyA)
+	tt.Move(gxA, gyC)
+	if !state.Dragging() {
+		t.Fatal("expected active drag before lifted State.Cancel()")
+	}
+	state.Cancel()
+	tt.Frame()
+	tt.Release(gxA, gyC)
+	tt.Advance(350 * time.Millisecond)
+	if moves != 0 || state.Dragging() {
+		t.Fatalf("lifted State.Cancel() emitted move: moves=%d", moves)
+	}
+
+	// Active item itself flips Item.Disabled = true mid-drag
+	tt.Press(gxA, gyA)
+	tt.Move(gxA, gyC)
+	entries[0].disabled = true
+	tt.Frame()
+	if state.Dragging() {
+		t.Fatal("disabling active item mid-drag did not cancel drag")
+	}
+	tt.Release(gxA, gyC)
+	entries[0].disabled = false
+	tt.Advance(350 * time.Millisecond)
+	if moves != 0 {
+		t.Fatalf("mid-drag active item disable emitted move: %d", moves)
+	}
+
+	// 2. Bounded auto-scroll dt velocity cap (<= 420 DIP/s) and immediate stop on leaving edge zone.
+	var scrollState reorderlist.State
+	many := make([]reorderlist.Item, 20)
+	for i := range many {
+		many[i] = reorderlist.Item{ID: fmt.Sprintf("r-%d", i), Title: fmt.Sprintf("Row %02d", i)}
+	}
+	ttRate := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(10).Children(func() {
+			c.Key("rate")
+			reorderlist.List(c, &scrollState, many, reorderlist.Options{
+				Height:       220,
+				ReduceMotion: true,
+				OnReorder:    func(reorderlist.Move) {},
+			})
+		})
+	}, 420, 300)
+	sx0, sy0, _ := gripCenter(t, ttRate, "Row 00", 1, 20)
+	_, beforeRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)
+	ttRate.Press(sx0, sy0)
+	ttRate.Move(sx0, 228) // Bottom edge of 10..230 viewport -> max speed (420 DIP/s)
+	ttRate.Advance(500 * time.Millisecond)
+	_, afterRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)
+	scrolled := beforeRow18Y - afterRow18Y
+	// Over 0.5s (+ initial 16ms tick), 420 DIP/s scrolls ~210-217 DIP; must be well above 150 and never exceed ~235 DIP!
+	if scrolled < 150 || scrolled > 235 {
+		t.Fatalf("auto-scroll distance over 500ms out of <=420 DIP/s contract: got %v DIP", scrolled)
+	}
+	// Move pointer back to viewport center (outside 44 DIP edge zone) -> auto-scroll must stop immediately.
+	ttRate.Move(sx0, 120)
+	ttRate.Advance(50 * time.Millisecond)
+	_, pausedRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)
+	ttRate.Advance(300 * time.Millisecond)
+	_, stillPausedRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)
+	if abs := stillPausedRow18Y - pausedRow18Y; abs < -.5 || abs > .5 {
+		t.Fatalf("auto-scroll kept moving after leaving edge zone: %v -> %v", pausedRow18Y, stillPausedRow18Y)
+	}
+	ttRate.Release(sx0, 120)
+	ttRate.Frame()
+	if ttRate.FramePending() {
+		t.Fatal("auto-scroll left pending frames after release")
+	}
+}

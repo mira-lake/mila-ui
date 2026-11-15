@@ -19,7 +19,11 @@ const (
 	gripRadius         float32 = 7
 	dragThreshold      float32 = 4
 	edgeScrollZone     float32 = 44
-	autoScrollInterval         = 14 * time.Millisecond
+	autoScrollMinSpeed float32 = 90
+	autoScrollMaxSpeed float32 = 420
+	autoScrollInitDT           = 16 * time.Millisecond
+	autoScrollMinDT            = 4 * time.Millisecond
+	autoScrollMaxDT            = 40 * time.Millisecond
 	dropGlowHold               = 150 * time.Millisecond
 )
 
@@ -43,6 +47,14 @@ type rowSlot struct {
 	x, y, w, h float32
 }
 
+type settlePose struct {
+	residual  float32
+	primary   bool
+	declined  bool
+	needBreak bool
+	seeded    bool
+}
+
 type dragState struct {
 	pressID        string
 	startIDs       []string
@@ -57,15 +69,13 @@ type dragState struct {
 	lastAutoScroll time.Time
 
 	awaitCommitID    string
-	awaitStartIDs    []string
 	awaitCommitFrom  int
 	awaitCommitTo    int
 	awaitVisualY     float32
 	awaitSlots       []rowSlot
+	awaitVisualYs    map[string]float32
 	awaitKeyboard    bool
-	settleID         string
-	settleResidualY  float32
-	settleSeeded     bool
+	settles          map[string]settlePose
 	settleDeclined   bool
 	skipNeighborPose bool
 
@@ -85,6 +95,16 @@ func (d *dragState) resetActive() {
 
 func (d *dragState) resetAll() {
 	*d = dragState{}
+}
+
+func (d *dragState) setSettle(id string, sp settlePose) {
+	if id == "" {
+		return
+	}
+	if d.settles == nil {
+		d.settles = make(map[string]settlePose, 4)
+	}
+	d.settles[id] = sp
 }
 
 func snapshotIDs(items []Item) []string {
@@ -140,10 +160,11 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 	from := d.awaitCommitFrom
 	visY := d.awaitVisualY
 	slots := d.awaitSlots
+	oldVisualYs := d.awaitVisualYs
 	wasKeyboard := d.awaitKeyboard
 	d.awaitCommitID = ""
 	d.awaitSlots = nil
-	d.awaitStartIDs = nil
+	d.awaitVisualYs = nil
 	d.awaitKeyboard = false
 
 	movedTo := itemIndexByID(items, committedID)
@@ -161,31 +182,74 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 			"total":    len(items),
 		}))
 		d.settleDeclined = false
+		clear(d.settles)
 		if !reduced {
 			d.dropGlowID = committedID
 			d.dropGlowUntil = c.Now().Add(dropGlowHold)
+		}
+		heightByID := make(map[string]float32, len(slots))
+		origYByID := make(map[string]float32, len(slots))
+		for _, s := range slots {
+			heightByID[s.id] = s.h
+			origYByID[s.id] = s.y
+		}
+		newYByID := make(map[string]float32, len(items))
+		cursor := trayPad
+		for _, it := range items {
+			h := heightByID[it.ID]
+			if h <= 0 {
+				h = rowMinHeight
+			}
+			newYByID[it.ID] = cursor
+			cursor += h + rowGap
 		}
 		if wasKeyboard {
 			state.pendingFocusID = committedID
 			state.revealID = committedID
 			if !reduced {
-				landingY := slotLandingY(slots, from, movedTo)
-				residual := slots[from].y - landingY
-				if abs32(residual) > .5 {
-					d.settleID = committedID
-					d.settleResidualY = residual
-					d.settleSeeded = false
+				d.skipNeighborPose = true
+				for _, it := range items {
+					oldY := origYByID[it.ID]
+					if oldVis, ok := oldVisualYs[it.ID]; ok {
+						oldY = oldVis
+					}
+					res := oldY - newYByID[it.ID]
+					if abs32(res) > .5 {
+						d.setSettle(it.ID, settlePose{
+							residual:  res,
+							primary:   it.ID == committedID,
+							needBreak: true,
+						})
+					}
 				}
 			}
 			return
 		}
 		d.skipNeighborPose = true
-		landingY := slotLandingY(slots, from, movedTo)
-		residual := visY - landingY
-		if !reduced && abs32(residual) > .5 {
-			d.settleID = committedID
-			d.settleResidualY = residual
-			d.settleSeeded = false
+		if !reduced {
+			for _, it := range items {
+				if it.ID == committedID {
+					res := visY - newYByID[committedID]
+					if abs32(res) > .5 {
+						d.setSettle(committedID, settlePose{
+							residual: res,
+							primary:  true,
+						})
+					}
+					continue
+				}
+				oldY, ok := oldVisualYs[it.ID]
+				if !ok {
+					continue
+				}
+				res := oldY - newYByID[it.ID]
+				if abs32(res) > .5 {
+					d.setSettle(it.ID, settlePose{
+						residual:  res,
+						needBreak: true,
+					})
+				}
+			}
 		}
 		return
 	}
@@ -196,11 +260,14 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 		return
 	}
 	d.settleDeclined = true
+	clear(d.settles)
 	residual := visY - slots[from].y
 	if !reduced && abs32(residual) > .5 {
-		d.settleID = committedID
-		d.settleResidualY = residual
-		d.settleSeeded = false
+		d.setSettle(committedID, settlePose{
+			residual: residual,
+			primary:  true,
+			declined: true,
+		})
 	}
 }
 
@@ -245,7 +312,7 @@ func stepReorderDrag(
 ) {
 	d := &state.drag
 	if !canReorder {
-		if d.pressID != "" || d.lifted || d.awaitCommitID != "" || d.settleID != "" || d.dropGlowID != "" {
+		if d.pressID != "" || d.lifted || d.awaitCommitID != "" || len(d.settles) > 0 || d.dropGlowID != "" {
 			d.resetAll()
 		}
 		return
@@ -265,6 +332,7 @@ func stepReorderDrag(
 				if stillDragging || grips[cur].Pressed() {
 					d.canceled = true
 					d.lifted = false
+					d.lastAutoScroll = time.Time{}
 				} else {
 					d.resetActive()
 				}
@@ -279,12 +347,14 @@ func stepReorderDrag(
 				if !d.canceled && (list.Shortcut(0, ui.KeyEscape) || c.Shortcut(0, ui.KeyEscape)) {
 					d.canceled = true
 					d.settleDeclined = false
+					d.lastAutoScroll = time.Time{}
 					if d.lifted && len(d.slots) == len(items) {
 						residual := d.dragVisualY - d.slots[cur].y
 						if !reduced && abs32(residual) > .5 {
-							d.settleID = d.pressID
-							d.settleResidualY = residual
-							d.settleSeeded = false
+							d.setSettle(d.pressID, settlePose{
+								residual: residual,
+								primary:  true,
+							})
 						}
 					}
 					d.toIndex = cur
@@ -298,12 +368,13 @@ func stepReorderDrag(
 					if !d.lifted && abs32(d.rawDY) >= dragThreshold && len(d.slots) == len(items) {
 						_, ptrY, _ := list.PointerPosition()
 						if d.grabOffsetY <= 0 {
-							grab := (ptrY - d.rawDY) - d.slots[cur].y
+							visTop := rowVisualTop(list, rows[cur], d.slots[cur].y)
+							grab := (ptrY - d.rawDY) - visTop
 							d.grabOffsetY = max(4, min(grab, d.slots[cur].h-4))
 						}
 						d.lifted = true
 						d.fromIndex = cur
-						d.settleID = ""
+						delete(d.settles, d.pressID)
 						d.settleDeclined = false
 						d.dropGlowID = ""
 					}
@@ -320,23 +391,28 @@ func stepReorderDrag(
 					}
 				}
 			} else {
-				wasLifted := d.lifted && !d.canceled && !sysCanceled
+				priorLifted := d.lifted
+				wasLifted := priorLifted && !d.canceled && !sysCanceled
 				releasedID := d.pressID
 				startSnap := slices.Clone(d.startIDs)
 				from := cur
 				to := d.toIndex
 				visY := d.dragVisualY
 				slotsCopy := slices.Clone(d.slots)
+				visualYs := captureRowVisualYs(list, rows, items)
+				if visualYs != nil && wasLifted {
+					visualYs[releasedID] = visY
+				}
 				d.resetActive()
 
 				if wasLifted && len(slotsCopy) == len(items) && equalIDs(startSnap, items) {
 					if to != from && to >= 0 && to < len(items) {
 						d.awaitCommitID = releasedID
-						d.awaitStartIDs = startSnap
 						d.awaitCommitFrom = from
 						d.awaitCommitTo = to
 						d.awaitVisualY = visY
 						d.awaitSlots = slotsCopy
+						d.awaitVisualYs = visualYs
 						d.awaitKeyboard = false
 						emitMove := Move{ID: releasedID, From: from, To: to}
 						root.SetChanged().OnChange(func() {
@@ -346,18 +422,20 @@ func stepReorderDrag(
 						d.settleDeclined = false
 						residual := visY - slotsCopy[from].y
 						if !reduced && abs32(residual) > .5 {
-							d.settleID = releasedID
-							d.settleResidualY = residual
-							d.settleSeeded = false
+							d.setSettle(releasedID, settlePose{
+								residual: residual,
+								primary:  true,
+							})
 						}
 					}
-				} else if sysCanceled && len(slotsCopy) == len(items) && from >= 0 && from < len(slotsCopy) {
+				} else if priorLifted && sysCanceled && len(slotsCopy) == len(items) && from >= 0 && from < len(slotsCopy) {
 					d.settleDeclined = false
 					residual := visY - slotsCopy[from].y
 					if !reduced && abs32(residual) > .5 {
-						d.settleID = releasedID
-						d.settleResidualY = residual
-						d.settleSeeded = false
+						d.setSettle(releasedID, settlePose{
+							residual: residual,
+							primary:  true,
+						})
 					}
 				}
 			}
@@ -382,11 +460,12 @@ func stepReorderDrag(
 			d.slots = captureRowSlots(list, rows, items, topPad)
 			if len(d.slots) == len(items) {
 				_, ptrY, _ := list.PointerPosition()
-				grab := (ptrY - dy) - d.slots[i].y
+				visTop := rowVisualTop(list, rows[i], d.slots[i].y)
+				grab := (ptrY - dy) - visTop
 				d.grabOffsetY = max(4, min(grab, d.slots[i].h-4))
 				if dragging && abs32(d.rawDY) >= dragThreshold {
 					d.lifted = true
-					d.settleID = ""
+					delete(d.settles, d.pressID)
 					d.settleDeclined = false
 					d.dropGlowID = ""
 					minY, maxBottom := rowSlotsSpan(d.slots)
@@ -515,7 +594,7 @@ func applyRowPoses(
 			grips[pressIdx].Cursor(ui.CursorGrabbing)
 			styleLiftedRow(t, rows[pressIdx], grips[pressIdx], accent, false)
 		}
-		d.settleID = ""
+		clear(d.settles)
 		d.settleDeclined = false
 		d.skipNeighborPose = false
 		return
@@ -526,11 +605,15 @@ func applyRowPoses(
 		returnSpring = declineSpring
 	}
 
+	needInvalidate := false
 	for i, item := range items {
 		if i == pressIdx {
 			rows[i].ZIndex(10)
 			grips[i].Cursor(ui.CursorGrabbing)
 			styleLiftedRow(t, rows[i], grips[i], accent, false)
+			if sp, ok := d.settles[item.ID]; ok {
+				rows[i].Translate(0, sp.residual)
+			}
 			continue
 		}
 		if i == dropGlowIdx {
@@ -540,26 +623,48 @@ func applyRowPoses(
 			}
 			rows[i].Border(1, glowBorder)
 		}
-		if d.settleID != "" && item.ID == d.settleID {
-			sp := settleSpring
-			if d.settleDeclined {
-				sp = declineSpring
+		if sp, ok := d.settles[item.ID]; ok {
+			anim := neighborSpring
+			if sp.primary {
+				anim = settleSpring
 			}
-			if !d.settleSeeded {
-				rows[i].ZIndex(8).AnimatePose(ui.Pose{Y: d.settleResidualY}, sp)
-				d.settleSeeded = true
-				c.Invalidate()
-			} else {
-				rows[i].AnimatePose(ui.Pose{}, sp)
-				d.settleID = ""
+			if sp.declined {
+				anim = declineSpring
+			}
+			if sp.needBreak {
+				if sp.primary {
+					rows[i].ZIndex(8)
+				}
+				rows[i].Translate(0, sp.residual)
+				sp.needBreak = false
+				d.settles[item.ID] = sp
+				needInvalidate = true
+				continue
+			}
+			if !sp.seeded {
+				if sp.primary {
+					rows[i].ZIndex(8)
+				}
+				rows[i].AnimatePose(ui.Pose{Y: sp.residual}, anim)
+				sp.seeded = true
+				d.settles[item.ID] = sp
+				needInvalidate = true
+				continue
+			}
+			delete(d.settles, item.ID)
+			if len(d.settles) == 0 {
 				d.settleDeclined = false
 			}
+			rows[i].AnimatePose(ui.Pose{}, anim)
 			continue
 		}
 		if d.skipNeighborPose {
 			continue
 		}
 		rows[i].AnimatePose(ui.Pose{}, returnSpring)
+	}
+	if needInvalidate {
+		c.Invalidate()
 	}
 	d.skipNeighborPose = false
 }
@@ -600,6 +705,31 @@ func styleLiftedRow(t *ui.Theme, row, grip ui.Element, accent ui.Color, fullLift
 		}
 	}
 	grip.Background(gripFill).TextColor(t.Text)
+}
+
+func rowVisualTop(list, row ui.Element, fallback float32) float32 {
+	lb := list.Bounds()
+	rb := row.Bounds()
+	if lb.W <= 0 || rb.H <= 0 {
+		return fallback
+	}
+	return rb.Y - lb.Y
+}
+
+func captureRowVisualYs(list ui.Element, rows []ui.Element, items []Item) map[string]float32 {
+	lb := list.Bounds()
+	if lb.W <= 0 || len(rows) != len(items) {
+		return nil
+	}
+	out := make(map[string]float32, len(items))
+	for i, el := range rows {
+		b := el.Bounds()
+		if b.H <= 0 {
+			continue
+		}
+		out[items[i].ID] = b.Y - lb.Y
+	}
+	return out
 }
 
 func captureRowSlots(list ui.Element, rows []ui.Element, items []Item, topPad float32) []rowSlot {
@@ -679,6 +809,7 @@ func autoScrollViewportOnDrag(c *ui.Context, scroll *ui.ScrollState, list ui.Ele
 	vp := scroll.Bounds(c)
 	lb := list.Bounds()
 	if vp.H <= 0 || lb.H <= vp.H {
+		d.lastAutoScroll = time.Time{}
 		return
 	}
 	maxScroll := lb.H - vp.H
@@ -686,32 +817,47 @@ func autoScrollViewportOnDrag(c *ui.Context, scroll *ui.ScrollState, list ui.Ele
 	winPtrY := lb.Y + ptrY
 	zone := min(edgeScrollZone, vp.H*.26)
 	if zone <= 0 {
+		d.lastAutoScroll = time.Time{}
 		return
 	}
 
-	delta := float32(0)
+	speed := float32(0)
 	if winPtrY < vp.Y+zone {
 		ratio := min(1, max(0, (vp.Y+zone-winPtrY)/zone))
-		delta = -(3 + 10*ratio)
+		speed = -(autoScrollMinSpeed + (autoScrollMaxSpeed-autoScrollMinSpeed)*ratio)
 	} else if winPtrY > vp.Y+vp.H-zone {
 		ratio := min(1, max(0, (winPtrY-(vp.Y+vp.H-zone))/zone))
-		delta = 3 + 10*ratio
+		speed = autoScrollMinSpeed + (autoScrollMaxSpeed-autoScrollMinSpeed)*ratio
 	}
-	if delta == 0 {
+	if speed == 0 {
+		d.lastAutoScroll = time.Time{}
 		return
 	}
-
-	nextY := max(0, min(maxScroll, scroll.Y+delta))
-	if abs32(nextY-scroll.Y) < .25 {
+	if (speed < 0 && scroll.Y <= .05) || (speed > 0 && scroll.Y >= maxScroll-.05) {
+		d.lastAutoScroll = time.Time{}
 		return
 	}
 
 	now := c.Now()
-	if d.lastAutoScroll.IsZero() || now.Sub(d.lastAutoScroll) >= autoScrollInterval {
-		scroll.Y = nextY
-		d.lastAutoScroll = now
+	dt := autoScrollInitDT
+	if !d.lastAutoScroll.IsZero() {
+		elapsed := now.Sub(d.lastAutoScroll)
+		if elapsed < autoScrollMinDT {
+			c.After(autoScrollInitDT - elapsed)
+			return
+		}
+		dt = min(autoScrollMaxDT, elapsed)
 	}
-	c.After(16 * time.Millisecond)
+
+	delta := speed * float32(dt.Seconds())
+	nextY := max(0, min(maxScroll, scroll.Y+delta))
+	if abs32(nextY-scroll.Y) < .05 {
+		d.lastAutoScroll = time.Time{}
+		return
+	}
+	scroll.Y = nextY
+	d.lastAutoScroll = now
+	c.After(autoScrollInitDT)
 }
 
 func revealItemInScroll(c *ui.Context, scroll *ui.ScrollState, list ui.Element, rows []ui.Element, idx int, reduced bool) {

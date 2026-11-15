@@ -116,20 +116,13 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 
 	const (
 		narrowEnterWidth = 440
-		narrowExitWidth  = 456
+		narrowExitWidth  = 468
 	)
-	hasAccessories := false
-	for i := range items {
-		if items[i].Trailing != nil || items[i].Actions != nil {
-			hasAccessories = true
-			break
-		}
-	}
 	availW := root.Bounds().W
 	if availW <= 0 {
 		winW, _ := c.Size()
 		availW = max(float32(0), winW-32)
-		if hasAccessories && !guard.measured {
+		if !guard.measured {
 			guard.measured = true
 			c.AnimationFrame()
 		}
@@ -138,7 +131,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	}
 	if availW > 0 {
 		if guard.narrow {
-			if availW >= narrowExitWidth {
+			if availW > narrowExitWidth {
 				guard.narrow = false
 			}
 		} else if availW < narrowEnterWidth {
@@ -520,10 +513,10 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					movedID := items[from].ID
 					slots := captureRowSlots(list, rows, items, topPad)
 					state.drag.awaitCommitID = movedID
-					state.drag.awaitStartIDs = snapshotIDs(items)
 					state.drag.awaitCommitFrom = from
 					state.drag.awaitCommitTo = to
 					state.drag.awaitSlots = slots
+					state.drag.awaitVisualYs = captureRowVisualYs(list, rows, items)
 					state.drag.awaitKeyboard = true
 					state.pendingFocusID = movedID
 					state.revealID = movedID
