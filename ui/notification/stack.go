@@ -28,12 +28,20 @@ const (
 	NotificationBottomEnd
 )
 
+// NotificationInsets describes physical-edge offsets in DIP.
+type NotificationInsets struct {
+	Top, Right, Bottom, Left float32
+}
+
 // NotificationViewportOptions configures the window's single toast viewport.
 // The zero value renders an expanded column at the top trailing corner.
 type NotificationViewportOptions struct {
 	Stack      NotificationStackMode
 	Placement  NotificationPlacement
 	Appearance *theme.Appearance
+	// Margin adds positive physical-edge offsets to the default 16 DIP card margin.
+	// Zero and negative values add no offset; available width and height shrink accordingly.
+	Margin NotificationInsets
 }
 
 const (
@@ -54,6 +62,7 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 	if o.Appearance != nil {
 		appearance = []*theme.Appearance{o.Appearance}
 	}
+	margin := NotificationInsets{Top: max(0, o.Margin.Top), Right: max(0, o.Margin.Right), Bottom: max(0, o.Margin.Bottom), Left: max(0, o.Margin.Left)}
 	bottom := o.Placement == NotificationBottomEnd
 	if o.Stack != NotificationStackCollapsible {
 		return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
@@ -62,13 +71,13 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 			if bottom {
 				justify = ui.End
 			}
-			viewport.Padding(8).Justify(justify).AlignItems(ui.End).Gap(12)
+			viewport.Padding(8+margin.Top, 8+margin.Right, 8+margin.Bottom, 8+margin.Left).Justify(justify).AlignItems(ui.End).Gap(12)
 			s.tick(c, viewport.Hovered(), viewport.FocusWithin())
 			if len(toasts) == 0 {
 				return
 			}
 			// Keep long content and stacked cards reachable at small window heights.
-			scroll := ui.Scroll(c).Width(min(400, max(0, w-16))).MaxHeight(max(0, h-16)).MinHeight(0).Padding(8).Gap(12)
+			scroll := ui.Scroll(c).Width(min(400, max(0, w-16-margin.Left-margin.Right))).MaxHeight(max(0, h-16-margin.Top-margin.Bottom)).MinHeight(0).Padding(8).Gap(12)
 			if bottom {
 				scroll.Reverse()
 			}
@@ -94,17 +103,17 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 			})
 		})
 	}
-	return collapsibleNotificationViewport(c, s, bottom, appearance)
+	return collapsibleNotificationViewport(c, s, bottom, margin, appearance)
 }
 
-func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom bool, appearance []*theme.Appearance) ui.Element {
+func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom bool, margin NotificationInsets, appearance []*theme.Appearance) ui.Element {
 	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
 		w, h := c.Size()
 		justify := ui.Start
 		if bottom {
 			justify = ui.End
 		}
-		viewport.Padding(8).Justify(justify).AlignItems(ui.End)
+		viewport.Padding(8+margin.Top, 8+margin.Right, 8+margin.Bottom, 8+margin.Left).Justify(justify).AlignItems(ui.End)
 
 		var active []ui.Toast
 		for _, toast := range toasts {
@@ -116,7 +125,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 		}
 
 		c.Key("stack-scroll")
-		scroll := ui.Scroll(c).Width(min(400, max(0, w-16))).MaxHeight(max(0, h-16)).MinHeight(0)
+		scroll := ui.Scroll(c).Width(min(400, max(0, w-16-margin.Left-margin.Right))).MaxHeight(max(0, h-16-margin.Top-margin.Bottom)).MinHeight(0)
 		if len(active) == 0 {
 			scroll.Padding(0).PassThrough().IgnoreInput(true)
 		} else {
@@ -197,7 +206,7 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 						Shadows:      true,
 						Animation:    &collapsibleStackSpring,
 						ExitDuration: 180 * time.Millisecond,
-						Enter:        &ui.Motion{Y: enterY, Opacity: 0, Scale: .96},
+						Enter:        &ui.Motion{Y: enterY, Opacity: 1, Scale: .97},
 						Exit:         &ui.Motion{Y: exitY, Opacity: 0, Scale: .95},
 					})
 				}

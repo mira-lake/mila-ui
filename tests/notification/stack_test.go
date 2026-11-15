@@ -317,3 +317,29 @@ func TestCollapsibleStackSmallViewportAndNativeToastCoexistence(t *testing.T) {
 		t.Fatal("native c.Toast notice should share collapsible viewport")
 	}
 }
+
+func TestViewportMarginOffsetsAndFits(t *testing.T) {
+	for _, mode := range []notification.NotificationStackMode{notification.NotificationStackExpanded, notification.NotificationStackCollapsible} {
+		var state notification.NotificationState
+		var margin notification.NotificationInsets
+		seed := true
+		var viewport ui.Handle
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			if seed {
+				seed = false
+				state.Show(c, notification.NotificationOptions{Title: "Margin notice", Action: "Review", Duration: -1})
+			}
+			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: mode, Margin: margin}).Bind(&viewport)
+		}, 320, 240)
+		tt.Advance(400 * time.Millisecond)
+		before, _ := tt.Find("Review")
+		margin = notification.NotificationInsets{Top: 52, Right: 20, Bottom: 10, Left: 8}
+		tt.Frame()
+		tt.Advance(400 * time.Millisecond)
+		after, ok := tt.Find("Review")
+		if !ok || after.Y-before.Y != 52 || after.X < 24 || after.X+after.W > 284 || after.Y+after.H > 214 {
+			t.Fatalf("mode %v: margin offset or bounds incorrect: before=%+v after=%+v", mode, before, after)
+		}
+	}
+}

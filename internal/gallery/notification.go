@@ -41,7 +41,7 @@ type notificationFamily struct {
 	Forms       [7]notificationDemo
 }
 
-func (f *notificationFamily) viewportOptions(app *theme.Appearance) notification.NotificationViewportOptions {
+func (f *notificationFamily) viewportOptions(app *theme.Appearance, componentsOnly bool) notification.NotificationViewportOptions {
 	if !f.Collapsible {
 		return notification.NotificationViewportOptions{Appearance: app}
 	}
@@ -49,7 +49,12 @@ func (f *notificationFamily) viewportOptions(app *theme.Appearance) notification
 	if f.TopEnd {
 		placement = notification.NotificationTopEnd
 	}
+	margin := notification.NotificationInsets{}
+	if componentsOnly && f.TopEnd {
+		margin.Top = 52
+	}
 	return notification.NotificationViewportOptions{
+		Margin:     margin,
 		Stack:      notification.NotificationStackCollapsible,
 		Placement:  placement,
 		Appearance: app,
@@ -80,7 +85,7 @@ func (s *State) renderNotification(c *ui.Context, index int) {
 	neutral := func(key, labelKey string, fn func()) {
 		button(key, noticeCopy(language, labelKey), uibutton.Neutral, fn)
 	}
-	ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Wrap().Justify(ui.SpaceBetween).Gap(10).AlignItems(ui.Center).Children(func() {
 		switch index {
 		case 0:
 			neutral("open", "Open", func() {
@@ -119,81 +124,85 @@ func (s *State) renderNotification(c *ui.Context, index int) {
 				show(notification.NotificationOptions{ID: "demo-countdown-continue", Title: noticeCopy(language, "Continue"), Description: noticeCopy(language, "ContinueBody"), Tone: notification.NotificationInfo, Duration: 8 * time.Second, ShowProgress: true, NoPauseOnHover: true})
 			})
 		case 6:
-			neutral("seed", "FoldedOpenBatch", func() {
-				show(notification.NotificationOptions{
-					ID:          "folded-member",
-					Title:       noticeCopy(language, "FoldedMemberTitle"),
-					Description: noticeCopy(language, "FoldedMemberBody"),
-					Tone:        notification.NotificationInfo,
-					Duration:    14 * time.Second,
-				})
-				show(notification.NotificationOptions{
-					ID:           "folded-storage",
-					Title:        noticeCopy(language, "FoldedStorageTitle"),
-					Description:  noticeCopy(language, "FoldedStorageBody"),
-					Tone:         notification.NotificationWarning,
-					Duration:     14 * time.Second,
-					ShowProgress: true,
-				})
-				show(notification.NotificationOptions{
-					ID:          "folded-billing",
-					Title:       noticeCopy(language, "FoldedBillingTitle"),
-					Description: noticeCopy(language, "FoldedBillingBody"),
-					Tone:        notification.NotificationError,
-					Duration:    -1,
-					Action:      noticeCopy(language, "FoldedRetryAction"),
-					OnAction:    func() { d.feedback = noticeCopy(language, "FoldedRetryFeedback") },
-				})
-			})
-			neutral("arrival", "FoldedArrival", func() {
-				d.arrivals++
-				show(notification.NotificationOptions{
-					ID:           fmt.Sprintf("folded-release-%d", d.arrivals),
-					Title:        fmt.Sprintf("%s #%d", noticeCopy(language, "FoldedReleaseTitle"), d.arrivals),
-					Description:  noticeCopy(language, "FoldedReleaseBody"),
-					Tone:         notification.NotificationSuccess,
-					Duration:     9 * time.Second,
-					ShowProgress: true,
-				})
-			})
-			syncLabel := "FoldedSyncStart"
-			if d.syncReady {
-				syncLabel = "FoldedSyncFinish"
-			}
-			neutral("morph", syncLabel, func() {
-				if !d.syncReady {
-					d.syncReady = true
+			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+				neutral("seed", "FoldedOpenBatch", func() {
 					show(notification.NotificationOptions{
-						ID:          "folded-sync",
-						Title:       noticeCopy(language, "FoldedSyncStartTitle"),
-						Description: noticeCopy(language, "FoldedSyncStartBody"),
+						ID:          "folded-member",
+						Title:       noticeCopy(language, "FoldedMemberTitle"),
+						Description: noticeCopy(language, "FoldedMemberBody"),
 						Tone:        notification.NotificationInfo,
-						Duration:    -1,
+						Duration:    14 * time.Second,
 					})
-					return
+					show(notification.NotificationOptions{
+						ID:           "folded-storage",
+						Title:        noticeCopy(language, "FoldedStorageTitle"),
+						Description:  noticeCopy(language, "FoldedStorageBody"),
+						Tone:         notification.NotificationWarning,
+						Duration:     14 * time.Second,
+						ShowProgress: true,
+					})
+					show(notification.NotificationOptions{
+						ID:          "folded-billing",
+						Title:       noticeCopy(language, "FoldedBillingTitle"),
+						Description: noticeCopy(language, "FoldedBillingBody"),
+						Tone:        notification.NotificationError,
+						Duration:    25 * time.Second,
+						Action:      noticeCopy(language, "FoldedRetryAction"),
+						OnAction:    func() { d.feedback = noticeCopy(language, "FoldedRetryFeedback") },
+					})
+				})
+				neutral("arrival", "FoldedArrival", func() {
+					d.arrivals++
+					show(notification.NotificationOptions{
+						ID:           fmt.Sprintf("folded-release-%d", d.arrivals),
+						Title:        fmt.Sprintf("%s #%d", noticeCopy(language, "FoldedReleaseTitle"), d.arrivals),
+						Description:  noticeCopy(language, "FoldedReleaseBody"),
+						Tone:         notification.NotificationSuccess,
+						Duration:     9 * time.Second,
+						ShowProgress: true,
+					})
+				})
+				syncLabel := "FoldedSyncStart"
+				if d.syncReady {
+					syncLabel = "FoldedSyncFinish"
 				}
-				d.syncReady = false
-				show(notification.NotificationOptions{
-					ID:           "folded-sync",
-					Title:        noticeCopy(language, "FoldedSyncDoneTitle"),
-					Description:  noticeCopy(language, "FoldedSyncDoneBody"),
-					Tone:         notification.NotificationSuccess,
-					Duration:     8 * time.Second,
-					ShowProgress: true,
-					Action:       noticeCopy(language, "FoldedOpenArchive"),
-					OnAction:     func() { d.feedback = noticeCopy(language, "FoldedArchiveFeedback") },
+				neutral("morph", syncLabel, func() {
+					if !d.syncReady {
+						d.syncReady = true
+						show(notification.NotificationOptions{
+							ID:          "folded-sync",
+							Title:       noticeCopy(language, "FoldedSyncStartTitle"),
+							Description: noticeCopy(language, "FoldedSyncStartBody"),
+							Tone:        notification.NotificationInfo,
+							Duration:    -1,
+						})
+						return
+					}
+					d.syncReady = false
+					show(notification.NotificationOptions{
+						ID:           "folded-sync",
+						Title:        noticeCopy(language, "FoldedSyncDoneTitle"),
+						Description:  noticeCopy(language, "FoldedSyncDoneBody"),
+						Tone:         notification.NotificationSuccess,
+						Duration:     8 * time.Second,
+						ShowProgress: true,
+						Action:       noticeCopy(language, "FoldedOpenArchive"),
+						OnAction:     func() { d.feedback = noticeCopy(language, "FoldedArchiveFeedback") },
+					})
 				})
 			})
-			anchorKey := "FoldedAnchorBottom"
-			if s.NoticeFamily.TopEnd {
-				anchorKey = "FoldedAnchorTop"
-			}
-			button("placement", noticeCopy(language, anchorKey), uibutton.Quiet, func() {
-				s.NoticeFamily.Collapsible = true
-				s.NoticeFamily.TopEnd = !s.NoticeFamily.TopEnd
-			})
-			button("clear", noticeCopy(language, "Clear"), uibutton.Quiet, func() {
-				s.NoticeFamily.Stack.Close(c, "")
+			ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
+				anchorKey := "FoldedAnchorBottom"
+				if s.NoticeFamily.TopEnd {
+					anchorKey = "FoldedAnchorTop"
+				}
+				button("placement", noticeCopy(language, anchorKey), uibutton.Quiet, func() {
+					s.NoticeFamily.Collapsible = true
+					s.NoticeFamily.TopEnd = !s.NoticeFamily.TopEnd
+				})
+				button("clear", noticeCopy(language, "Clear"), uibutton.Quiet, func() {
+					s.NoticeFamily.Stack.Close(c, "")
+				})
 			})
 		}
 	})

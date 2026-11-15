@@ -31,7 +31,7 @@ func (s *State) View(c *ui.Context) {
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 	}
 	c.SetTheme(s.Appearance.Theme)
-	defer notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(s.Appearance))
+	defer notification.NotificationViewportWithOptions(c, &s.NoticeFamily.Stack, s.NoticeFamily.viewportOptions(s.Appearance, s.ComponentsOnly))
 	if s.ComponentsOnly {
 		s.browserView(c)
 		return

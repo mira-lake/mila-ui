@@ -216,21 +216,29 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 	if face.tucked && face.depth > 0 {
 		t := c.Theme()
 		base := theme.OverlayColor(theme.OverlaySurfaceColor(t), face.appearance)
-		mix := float32(.045) * float32(face.depth)
+		mix := float32(.09) * float32(face.depth)
+		border := t.Border.Mix(t.TextMuted, .18).Alpha(.8)
 		if t.Dark {
 			mix = float32(.07) * float32(face.depth)
+			border = t.Border.Alpha(.65 * max(.3, 1-.25*float32(face.depth)))
 		}
-		root.Background(base.Mix(t.Background, min(.2, mix)))
+		target := t.TextMuted
+		if t.Dark {
+			target = t.Background
+		}
+		root.Background(base.Mix(target, min(.2, mix))).Border(1, border)
 	}
 	root.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Gap(10).AlignItems(ui.Start).
 			IgnoreInput(face.tucked).AccessHidden(face.tucked)
 		if face.collapsible {
 			fade := float32(0)
+			duration := 150 * time.Millisecond
 			if face.tucked {
 				fade = 1
+				duration = 70 * time.Millisecond
 			}
-			row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 150 * time.Millisecond})
+			row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
 		}
 		row.Children(func() {
 			if icon != nil {

@@ -110,3 +110,28 @@ func TestNotificationCollapsibleGalleryStageAndMorph(t *testing.T) {
 		t.Fatal("collapsible mode or active stack lost on page navigation")
 	}
 }
+
+func TestNotificationCollapsibleBillingExpiresAcrossPages(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Notification-07")
+	tt := ui.NewTester(s.View, 1280, 900)
+	if err := tt.Click(noticeCopy("zh-Hans", "FoldedOpenBatch")); err != nil {
+		t.Fatal(err)
+	}
+	s.RestoreBrowserLocation("#components/Notification-06")
+	tt.Frame()
+	tt.Move(1, 20)
+	tt.Advance(15 * time.Second)
+	if !tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) {
+		t.Fatal("billing notice should keep its longer lifetime across navigation")
+	}
+	tt.Advance(11 * time.Second)
+	if tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) {
+		t.Fatal("billing notice must expire across navigation")
+	}
+	if !strings.Contains(s.NoticeFamily.Forms[6].source(6, "en", false), "Duration: -1") {
+		t.Fatal("usage should retain persistent action example")
+	}
+}
