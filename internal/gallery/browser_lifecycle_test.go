@@ -173,6 +173,9 @@ func TestCatalogFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
 			if s.Browser.LastFrameHiddenPreviews != 1 || card.Value != "alpha bravo" {
 				t.Fatalf("filter did not retain exactly the edited preview: hidden=%d value=%q", s.Browser.LastFrameHiddenPreviews, card.Value)
 			}
+			// The filtered viewport can legitimately mount specialized fixtures.
+			// Returning to the input must not initialize any additional ones.
+			materialized := [4]bool{s.FileTrees.Previews[7] != nil, s.DiffViewers.Previews[0] != nil, s.CodeEditors.Previews[0] != nil, s.MarkdownReaders.Previews[0] != nil}
 			s.RestoreBrowserLocation("#components?q=Input-01")
 			s.Browser.CatalogScroll.Y = 0
 			tt.Frame()
@@ -197,7 +200,7 @@ func TestCatalogFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
 			if card.Value != "alpha bravo" {
 				t.Fatalf("filter round trip discarded native redo: got %q", card.Value)
 			}
-			if s.FileTrees.Previews[7] != nil || s.DiffViewers.Previews[0] != nil || s.CodeEditors.Previews[0] != nil || s.MarkdownReaders.Previews[0] != nil {
+			if after := [4]bool{s.FileTrees.Previews[7] != nil, s.DiffViewers.Previews[0] != nil, s.CodeEditors.Previews[0] != nil, s.MarkdownReaders.Previews[0] != nil}; after != materialized {
 				t.Fatal("retaining an input materialized unrelated heavy fixtures")
 			}
 		})

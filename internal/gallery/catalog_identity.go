@@ -14,7 +14,20 @@ func catalogIdentity(code, english string, entry CatalogEntry) CatalogEntry {
 }
 
 var navigationEnglishNames = map[string]string{
-	"命令面板": "Command Palette",
+	"工作状态":   "Working State",
+	"条件筛选器":  "Condition Filter",
+	"日期时间滚轮": "Date-Time Reels",
+	"上下文":    "Context",
+	"状态指示器":  "Status Indicator",
+	"可折叠面板":  "Collapsible Panels",
+	"列表与时间线": "Lists & Timelines",
+	"相对时间":   "Relative Time",
+	"快捷键":    "Shortcuts",
+	"任务清单":   "Task Checklist",
+	"可撤销操作":  "Reversible Actions",
+	"流式回复":   "Streaming Replies",
+	"消息气泡":   "Speech Bubbles",
+	"命令面板":   "Command Palette",
 
 	"颜色选择器": "Color Picker",
 
@@ -168,7 +181,7 @@ var catalogNameIndex = sync.OnceValue(func() map[string]catalogLocaleNames {
 			}
 		}
 		for id, english := range navigationEnglishNames {
-			names.navigation[id] = bilingualName(language, english, navigationLocalizedText(language, id))
+			names.navigation[id] = navigationShortText(language, id, english)
 		}
 		result[language] = names
 	}
@@ -196,9 +209,9 @@ func buildCatalogNames(language string, entry CatalogEntry) catalogNames {
 	if leaf == "" {
 		leaf = title
 	}
-	badge := entry.Code
-	if _, suffix, ok := strings.Cut(entry.Code, "-"); ok && suffix != "" {
-		badge = suffix
+	badge := ""
+	if entry.NavigationOrder > 0 {
+		badge = fmtModulePosition(entry.NavigationOrder)
 	}
 	if entry.Legacy {
 		title = galleryText(language, "legacyName", map[string]any{"name": title})
@@ -289,4 +302,11 @@ func catalogLocator(value string) (CatalogEntry, bool) {
 		return LookupCatalogPage(index)
 	}
 	return CatalogEntry{}, false
+}
+
+func fmtModulePosition(position int) string {
+	if position < 10 {
+		return "0" + strconv.Itoa(position)
+	}
+	return strconv.Itoa(position)
 }

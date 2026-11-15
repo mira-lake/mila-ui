@@ -51,7 +51,11 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	if !tt.HasText("9.8%") {
 		t.Fatal("missing context summary")
 	}
-	mustClick(t, tt, "上下文")
+	toggle, ok := tt.AccessByRole(ui.RoleDisclosure, "上下文")
+	if !ok {
+		t.Fatal("missing context disclosure")
+	}
+	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
 	tt.Advance(time.Second)
 	if s.UsageMeters.Forms[6].Expanded {
 		t.Fatal("actual context disclosure did not close")

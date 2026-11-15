@@ -13,7 +13,7 @@ import (
 
 func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 	entry, ok := LookupCatalogID("status-indicator")
-	if !ok || entry.Legacy || entry.NavigationModule != "状态与反馈" || entry.sections == nil {
+	if !ok || entry.Legacy || entry.NavigationModule != "状态指示器" || entry.sections == nil {
 		t.Fatal("status indicator is not discoverable")
 	}
 	for _, width := range []int{390, 1440} {

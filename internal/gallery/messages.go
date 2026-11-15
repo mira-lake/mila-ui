@@ -29,7 +29,20 @@ func galleryText(language, key string, args ...map[string]any) string {
 }
 
 var navigationMessageKeys = map[string]string{
-	"命令面板": "navCommandPalette",
+	"工作状态":   "navOrganizedworking_state",
+	"条件筛选器":  "navOrganizedcondition_filter",
+	"日期时间滚轮": "navOrganizeddate_time_reels",
+	"上下文":    "navOrganizedcontext",
+	"状态指示器":  "navOrganizedstatus_indicator",
+	"可折叠面板":  "navOrganizedcollapsible_panels",
+	"列表与时间线": "navOrganizedlists_timelines",
+	"相对时间":   "navOrganizedrelative_time",
+	"快捷键":    "navOrganizedshortcuts",
+	"任务清单":   "navOrganizedtask_checklist",
+	"可撤销操作":  "navOrganizedreversible_actions",
+	"流式回复":   "navOrganizedstreaming_replies",
+	"消息气泡":   "navOrganizedspeech_bubbles",
+	"命令面板":   "navCommandPalette",
 
 	"颜色选择器": "navColorPicker",
 
@@ -179,7 +192,7 @@ func navigationText(language, identity string) string {
 			return label
 		}
 	}
-	return bilingualName(language, navigationEnglishNames[identity], navigationLocalizedText(language, identity))
+	return navigationShortText(language, identity, navigationEnglishNames[identity])
 }
 
 // ConfigureLanguage connects the application-owned locale switch. No component
@@ -188,3 +201,10 @@ func (s *State) ConfigureLanguage(change func(string)) { s.setLocale = change }
 
 // WindowTitle localizes the host-owned native window title.
 func WindowTitle(language string) string { return galleryText(language, "windowTitle") }
+
+func navigationShortText(language, identity, english string) string {
+	if language == "en" || strings.HasPrefix(language, "en-") {
+		return english
+	}
+	return navigationLocalizedText(language, identity)
+}

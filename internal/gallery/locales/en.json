@@ -2315,5 +2315,18 @@
   "filterDemoPastWeek": "Past 7 days",
   "filterDemoPastMonth": "Past 30 days",
   "filterDemoReplace": "Replace conditions",
-  "filterDemoRefreshOptions": "Refresh project options"
+  "filterDemoRefreshOptions": "Refresh project options",
+  "navOrganizedspeech_bubbles": "Speech Bubbles",
+  "navOrganizedstreaming_replies": "Streaming Replies",
+  "navOrganizedreversible_actions": "Reversible Actions",
+  "navOrganizedtask_checklist": "Task Checklist",
+  "navOrganizedshortcuts": "Shortcuts",
+  "navOrganizedrelative_time": "Relative Time",
+  "navOrganizedlists_timelines": "Lists & Timelines",
+  "navOrganizedcollapsible_panels": "Collapsible Panels",
+  "navOrganizedstatus_indicator": "Status Indicator",
+  "navOrganizedcontext": "Context",
+  "navOrganizeddate_time_reels": "Date-Time Reels",
+  "navOrganizedcondition_filter": "Condition Filter",
+  "navOrganizedworking_state": "Working State"
 }

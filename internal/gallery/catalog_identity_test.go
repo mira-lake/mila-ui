@@ -60,7 +60,11 @@ func TestCatalogCanonicalNamesDoNotTranslate(t *testing.T) {
 		if !strings.HasPrefix(displayName(language, entry), "Basic Menu Bar") {
 			t.Fatal("canonical identity depends on translation")
 		}
-		if !strings.HasPrefix(navigationText(language, "菜单栏"), "Menu Bar") {
+		wantModule := "菜单栏"
+		if language == "en" {
+			wantModule = "Menu Bar"
+		}
+		if navigationText(language, "菜单栏") != wantModule {
 			t.Fatal("module canonical name translates")
 		}
 	}

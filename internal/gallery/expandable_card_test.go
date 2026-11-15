@@ -21,7 +21,7 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 		if !registered {
 			t.Fatal("missing stable catalog ID")
 		}
-		if e.ID != id || e.Code != fmt.Sprintf("ExpandableCard-%02d", i+1) || e.Legacy || e.sections == nil || e.NavigationModule != "信息面板" {
+		if e.ID != id || e.Code != fmt.Sprintf("ExpandableCard-%02d", i+1) || e.Legacy || e.sections == nil || e.NavigationModule != "可折叠面板" {
 			t.Fatalf("bad registration: %+v", e)
 		}
 		d := expandableCardDemo{}

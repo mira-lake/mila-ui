@@ -626,7 +626,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 			} else {
 				entries = browserMatches(s.Query, group)
 			}
-			if len(entries) == 0 && s.Query != "" {
+			if len(entries) == 0 {
 				continue
 			}
 			g := sidebar.SidebarNode{
@@ -636,11 +636,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				Open:     s.browserGroupOpen(group),
 				Children: []sidebar.SidebarNode{},
 			}
-			if len(entries) == 0 {
-				g.Label = galleryText(locale, "emptyGroup", map[string]any{"group": g.Label})
-				g.Fixed = true
-				g.Open = nil
-			} else if s.Query != "" {
+			if s.Query != "" {
 				g.Open = searchOpen(group)
 			}
 			if group == pendingGroup {
@@ -1127,13 +1123,13 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.CircleDot()
 	case "设计基础":
 		return icons.Palette()
-	case "状态定义":
+	case "状态定义", "工作状态":
 		return icons.Workflow()
-	case "读数标准":
+	case "读数标准", "上下文":
 		return icons.Gauge()
 	case "上下文窗口":
 		return icons.CircleDot()
-	case "C1区", "信息面板":
+	case "C1区", "信息面板", "可折叠面板":
 		return icons.PanelsTopLeft()
 	case "用量条":
 		return icons.ChartNoAxesCombined()
@@ -1145,9 +1141,9 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.CircleDot()
 	case "外观设置":
 		return icons.Palette()
-	case "信息列表":
+	case "信息列表", "列表与时间线":
 		return icons.List()
-	case "计时器", "事件时间":
+	case "计时器", "事件时间", "相对时间":
 		return icons.Timer()
 	case "环形仪表":
 		return icons.CircleDot()
@@ -1159,6 +1155,14 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.FolderTree()
 	case "按钮":
 		return icons.MousePointerClick()
+	case "快捷键":
+		return icons.Command()
+	case "可撤销操作":
+		return icons.Undo2()
+	case "流式回复":
+		return icons.MessageSquare()
+	case "条件筛选器":
+		return icons.ListFilter()
 	case "输入框":
 		return icons.TextCursorInput()
 	case "多行输入框":
@@ -1213,7 +1217,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Table()
 	case "骨架屏":
 		return icons.RectangleEllipsis()
-	case "状态与反馈":
+	case "状态与反馈", "状态指示器":
 		return icons.Activity()
 	case "命令面板":
 		return icons.Command()
@@ -1233,7 +1237,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Code()
 	case "终端":
 		return icons.Terminal()
-	case "日历", "日期选择", "日期范围", "日期与时间":
+	case "日历", "日期选择", "日期范围", "日期与时间", "日期时间滚轮":
 		return icons.Calendar()
 	case "饼环图":
 		return icons.ChartPie()
@@ -1261,13 +1265,13 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Circle()
 	case "遮盖文本":
 		return icons.EyeOff()
-	case "消息与过程":
+	case "消息与过程", "消息气泡":
 		return icons.MessageSquare()
 	case "会话输入区":
 		return icons.Send()
 	case "问答与审批":
 		return icons.ShieldCheck()
-	case "任务与计划":
+	case "任务与计划", "任务清单":
 		return icons.ListTodo()
 	case "文件与 Git":
 		return icons.GitBranch()

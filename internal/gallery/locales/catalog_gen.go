@@ -27723,3 +27723,107 @@ func FilterDemoRefreshOptions() string { return In(i18n.Locale()).FilterDemoRefr
 func (msgs Messages) FilterDemoRefreshOptions() string {
 	return Catalog.Format(msgs.locale, "filterDemoRefreshOptions", nil)
 }
+
+// NavOrganizedspeechBubbles returns a localized message.
+func NavOrganizedspeechBubbles() string { return In(i18n.Locale()).NavOrganizedspeechBubbles() }
+
+// NavOrganizedspeechBubbles returns a localized message.
+func (msgs Messages) NavOrganizedspeechBubbles() string {
+	return Catalog.Format(msgs.locale, "navOrganizedspeech_bubbles", nil)
+}
+
+// NavOrganizedstreamingReplies returns a localized message.
+func NavOrganizedstreamingReplies() string { return In(i18n.Locale()).NavOrganizedstreamingReplies() }
+
+// NavOrganizedstreamingReplies returns a localized message.
+func (msgs Messages) NavOrganizedstreamingReplies() string {
+	return Catalog.Format(msgs.locale, "navOrganizedstreaming_replies", nil)
+}
+
+// NavOrganizedreversibleActions returns a localized message.
+func NavOrganizedreversibleActions() string { return In(i18n.Locale()).NavOrganizedreversibleActions() }
+
+// NavOrganizedreversibleActions returns a localized message.
+func (msgs Messages) NavOrganizedreversibleActions() string {
+	return Catalog.Format(msgs.locale, "navOrganizedreversible_actions", nil)
+}
+
+// NavOrganizedtaskChecklist returns a localized message.
+func NavOrganizedtaskChecklist() string { return In(i18n.Locale()).NavOrganizedtaskChecklist() }
+
+// NavOrganizedtaskChecklist returns a localized message.
+func (msgs Messages) NavOrganizedtaskChecklist() string {
+	return Catalog.Format(msgs.locale, "navOrganizedtask_checklist", nil)
+}
+
+// NavOrganizedshortcuts returns a localized message.
+func NavOrganizedshortcuts() string { return In(i18n.Locale()).NavOrganizedshortcuts() }
+
+// NavOrganizedshortcuts returns a localized message.
+func (msgs Messages) NavOrganizedshortcuts() string {
+	return Catalog.Format(msgs.locale, "navOrganizedshortcuts", nil)
+}
+
+// NavOrganizedrelativeTime returns a localized message.
+func NavOrganizedrelativeTime() string { return In(i18n.Locale()).NavOrganizedrelativeTime() }
+
+// NavOrganizedrelativeTime returns a localized message.
+func (msgs Messages) NavOrganizedrelativeTime() string {
+	return Catalog.Format(msgs.locale, "navOrganizedrelative_time", nil)
+}
+
+// NavOrganizedlistsTimelines returns a localized message.
+func NavOrganizedlistsTimelines() string { return In(i18n.Locale()).NavOrganizedlistsTimelines() }
+
+// NavOrganizedlistsTimelines returns a localized message.
+func (msgs Messages) NavOrganizedlistsTimelines() string {
+	return Catalog.Format(msgs.locale, "navOrganizedlists_timelines", nil)
+}
+
+// NavOrganizedcollapsiblePanels returns a localized message.
+func NavOrganizedcollapsiblePanels() string { return In(i18n.Locale()).NavOrganizedcollapsiblePanels() }
+
+// NavOrganizedcollapsiblePanels returns a localized message.
+func (msgs Messages) NavOrganizedcollapsiblePanels() string {
+	return Catalog.Format(msgs.locale, "navOrganizedcollapsible_panels", nil)
+}
+
+// NavOrganizedstatusIndicator returns a localized message.
+func NavOrganizedstatusIndicator() string { return In(i18n.Locale()).NavOrganizedstatusIndicator() }
+
+// NavOrganizedstatusIndicator returns a localized message.
+func (msgs Messages) NavOrganizedstatusIndicator() string {
+	return Catalog.Format(msgs.locale, "navOrganizedstatus_indicator", nil)
+}
+
+// NavOrganizedcontext returns a localized message.
+func NavOrganizedcontext() string { return In(i18n.Locale()).NavOrganizedcontext() }
+
+// NavOrganizedcontext returns a localized message.
+func (msgs Messages) NavOrganizedcontext() string {
+	return Catalog.Format(msgs.locale, "navOrganizedcontext", nil)
+}
+
+// NavOrganizeddateTimeReels returns a localized message.
+func NavOrganizeddateTimeReels() string { return In(i18n.Locale()).NavOrganizeddateTimeReels() }
+
+// NavOrganizeddateTimeReels returns a localized message.
+func (msgs Messages) NavOrganizeddateTimeReels() string {
+	return Catalog.Format(msgs.locale, "navOrganizeddate_time_reels", nil)
+}
+
+// NavOrganizedconditionFilter returns a localized message.
+func NavOrganizedconditionFilter() string { return In(i18n.Locale()).NavOrganizedconditionFilter() }
+
+// NavOrganizedconditionFilter returns a localized message.
+func (msgs Messages) NavOrganizedconditionFilter() string {
+	return Catalog.Format(msgs.locale, "navOrganizedcondition_filter", nil)
+}
+
+// NavOrganizedworkingState returns a localized message.
+func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedworkingState() }
+
+// NavOrganizedworkingState returns a localized message.
+func (msgs Messages) NavOrganizedworkingState() string {
+	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
+}

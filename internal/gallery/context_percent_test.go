@@ -11,7 +11,7 @@ import (
 
 func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	entry, ok := LookupCatalogCode("ContextPercent-01")
-	if !ok || entry.Index != 230 || entry.Legacy || navigationGroup(entry) != "视觉标准" || entry.NavigationModule != "读数标准" {
+	if !ok || entry.Index != 230 || entry.Legacy || navigationGroup(entry) != "AI 组件" || entry.NavigationModule != "上下文" {
 		t.Fatal("shared reading standard was not discoverable")
 	}
 	s := New()

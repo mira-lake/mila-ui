@@ -14,7 +14,7 @@ func TestSpeechBubbleGalleryFormsAndNativeEvidence(t *testing.T) {
 	for index, id := range speechBubbleIDs {
 		code := fmt.Sprintf("SpeechBubble-%02d", index+1)
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || navigationGroup(e) != "AI 组件" || e.NavigationModule != "消息与过程" {
+		if !ok || e.ID != id || navigationGroup(e) != "AI 组件" || e.NavigationModule != "消息气泡" {
 			t.Fatalf("missing message flow form: %s", code)
 		}
 		for _, language := range []string{"zh-Hans", "en"} {

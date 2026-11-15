@@ -6,7 +6,7 @@ import (
 
 // catalogEntries is the sole registration source. IDs and legacy indices are explicit;
 // physical row order never determines navigation, documentation, measure or rendering.
-var catalogEntries = []CatalogEntry{
+var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("TagInput-01", "Free Tag Input", tagInputCatalogEntry()),
 
 	catalogIdentity("EditableText-01", "Editable Names", editableTextCatalogEntry(0)),
@@ -418,4 +418,4 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
 	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
 	catalogIdentity("Filter-03", "Cascading Condition Filter", filterCatalogEntry(2)),
-}
+})

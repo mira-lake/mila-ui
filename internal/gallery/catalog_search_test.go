@@ -26,6 +26,23 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 					continue
 				}
 				text := strings.ToLower(strings.Join([]string{fmt.Sprint(e.Index), e.ID, e.Code, e.EnglishName, navigationEnglishNames[navigationGroup(e)], navigationEnglishNames[e.NavigationModule], e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule, catalogText("en", e, "name"), catalogText("en", e, "purpose")}, " "))
+				// The retained module/code aliases are part of the search contract too.
+				for alias, target := range catalogModuleAliases {
+					if target == browserModuleKey(navigationGroup(e), e.NavigationModule) {
+						text += " " + alias
+					}
+				}
+				for alias, code := range catalogCodeAliases {
+					if code == e.Code {
+						text += " " + alias
+					}
+				}
+				for _, language := range galleryCatalog.Languages() {
+					text += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule))
+				}
+				if navigationGroup(e) == "AI 组件" {
+					text += " ai组件"
+				}
 				matches := true
 				for _, word := range strings.Fields(strings.ToLower(query)) {
 					matches = matches && strings.Contains(text, word)

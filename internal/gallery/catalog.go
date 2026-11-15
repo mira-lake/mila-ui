@@ -17,7 +17,7 @@ type CatalogEntry struct {
 	Index                                   int
 	Name, ShortName, Category, Purpose, Doc string
 	NavigationGroup, NavigationModule       string
-	NavigationOrder                         int // Explicit form order; zero falls back to the retained page index.
+	NavigationOrder                         int // Explicit one-based position within the current module.
 	Measure                                 MeasureKind
 	LivePreview                             bool
 	Legacy                                  bool
@@ -43,14 +43,7 @@ const pendingGroup = "待整理"
 
 var browserGroups = []string{"视觉标准", "基础控件", "专业组件", "场景组合", "AI 组件", "editor组件", pendingGroup}
 
-var navigationModules = map[string][]string{
-	"视觉标准":       {"设计基础", "读数标准", "状态定义", "会话状态"},
-	"基础控件":       {"命令面板", "颜色选择器", "录音", "按钮", "输入框", "多行输入框", "组合输入框", "验证码输入", "数字输入", "复选框", "单选卡片", "分段选择器", "开关", "选择器", "滑块", "选择控件", "文件投放区", "拖拽排序列表", "菜单", "菜单栏", "链接", "面包屑", "标签页", "步骤条", "侧边栏", "导航", "排版", "遮盖文本", "标签", "徽标", "计时器", "描述列表", "用量条", "表格", "数据展示", "状态与反馈", "骨架屏", "通知提醒", "对话框", "弹层", "信息面板", "可调分栏", "布局与容器", "信息列表", "事件时间"},
-	"专业组件":       {"活动地形", "活动热力图", "环形仪表", "文件树", "Markdown 阅读器", "代码展示", "代码编辑器", "差异对比", "正文差异", "文本批注", "终端", "日历", "日期选择", "日期范围", "日期与时间", "折线图", "迷你趋势图", "面积图", "柱状图", "饼环图", "数据图表", "活动指示器", "变更统计"},
-	"场景组合":       {"复选组合", "设置开关", "外观设置", "表单与设置"},
-	"AI 组件":      {"项目与会话导航", "工作状态条", "消息与过程", "会话输入区", "问答与审批", "任务与计划", "文件与 Git", "模型与资源管理", "上下文与用量", "上下文窗口", "AI 行内编辑"},
-	"editor组件": {"布局默认", "A2区", "C1区"},
-}
+var navigationModules = organizedNavigationModules()
 
 // Retained consumers and old group URLs keep their original category aliases.
 var catalogCategories = []string{"基础与动作", "输入与选择", "导航与组织", "布局与容器", "数据展示", "反馈与状态", "阅读与媒体", "Mila 专用组合"}
@@ -148,12 +141,6 @@ func sortNavigationEntries(entries []CatalogEntry) {
 			return am < bm
 		}
 		ao, bo := a.NavigationOrder, b.NavigationOrder
-		if ao == 0 {
-			ao = a.Index
-		}
-		if bo == 0 {
-			bo = b.Index
-		}
 		return ao < bo
 	})
 }
@@ -203,28 +190,15 @@ var catalogSearch struct {
 	text               map[string]string
 }
 
-func slugifyModuleName(name string) string {
-	var b strings.Builder
-	dash := false
-	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-			dash = false
-		} else if !dash && b.Len() > 0 {
-			b.WriteByte('-')
-			dash = true
-		}
-	}
-	return strings.TrimSuffix(b.String(), "-")
-}
-
 var searchCategoryAliases = map[string]string{
-	"基础":  "基础与动作",
-	"交互":  "输入与选择",
-	"布局":  "布局与容器",
-	"阅读":  "阅读与媒体",
-	"工作台": "Mila 专用组合",
-	"设置":  "Mila 专用组合",
+	"通用组合": "场景组合",
+	"AI组件": "AI 组件",
+	"基础":   "基础与动作",
+	"交互":   "输入与选择",
+	"布局":   "布局与容器",
+	"阅读":   "阅读与媒体",
+	"工作台":  "Mila 专用组合",
+	"设置":   "Mila 专用组合",
 }
 
 func prepareCatalogSearch() {
@@ -240,19 +214,10 @@ func prepareCatalogSearch() {
 		catalogSearch.byModule = make(map[string][]CatalogEntry, 32)
 		catalogSearch.moduleSlugs = make(map[string]string, 32)
 		catalogSearch.slugModules = make(map[string]string, 32)
-		for _, group := range browserGroups {
-			for _, module := range navigationModules[group] {
-				modKey := browserModuleKey(group, module)
-				slug := slugifyModuleName(navigationEnglishNames[module])
-				if slug == "" {
-					slug = modKey
-				}
-				if prev, taken := catalogSearch.slugModules[slug]; taken && prev != modKey {
-					slug = slugifyModuleName(navigationEnglishNames[group]) + "-" + slug
-				}
-				catalogSearch.moduleSlugs[modKey] = slug
-				catalogSearch.slugModules[slug] = modKey
-			}
+		for _, module := range catalogModules {
+			key := browserModuleKey(module.group, module.name)
+			catalogSearch.moduleSlugs[key] = module.slug
+			catalogSearch.slugModules[module.slug] = key
 		}
 		for _, e := range catalogSearch.navigation {
 			g := navigationGroup(e)
@@ -272,6 +237,25 @@ func prepareCatalogSearch() {
 		for _, e := range catalogSearch.numeric {
 			english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose") + " " + e.EnglishName + " " + e.Code + " " + e.ID + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]
 			catalogSearch.text[e.ID] = strings.ToLower(english + " " + fmt.Sprintf("%d %s %s %s %s %s %s %s", e.Index, e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule))
+			labels := ""
+			for _, language := range galleryCatalog.Languages() {
+				labels += " " + navigationLocalizedText(language, navigationGroup(e)) + " " + navigationLocalizedText(language, e.NavigationModule)
+			}
+			for alias, target := range catalogModuleAliases {
+				if target == browserModuleKey(navigationGroup(e), e.NavigationModule) {
+					labels += " " + alias
+				}
+			}
+			if navigationGroup(e) == "AI 组件" {
+				labels += " AI组件"
+			}
+			for alias, code := range catalogCodeAliases {
+				if code == e.Code {
+					labels += " " + alias
+				}
+			}
+			catalogSearch.text[e.ID] += strings.ToLower(labels)
+
 		}
 	})
 }
@@ -406,15 +390,8 @@ func browserModuleSlug(modKey string) string {
 func lookupBrowserModule(value string) (string, bool) {
 	prepareCatalogSearch()
 	value = strings.TrimSpace(value)
-	switch strings.ToLower(value) {
-	case "theme-and-scales", "theme and scales", "主题与尺度", "视觉标准/主题与尺度":
-		value = "design-foundations"
-	case "workbench-shell", "workbench shell", "工作台外壳", "场景组合/工作台外壳":
-		value = "default-layout"
-	}
-	// Retain qualified module links from before the domain groups were split.
-	if group, module, qualified := strings.Cut(value, "/"); qualified && (group == "场景组合" || group == "专业组件") {
-		value = module
+	if target, ok := catalogModuleAliases[strings.ToLower(value)]; ok {
+		value = target
 	}
 	if value == "" {
 		return "", false

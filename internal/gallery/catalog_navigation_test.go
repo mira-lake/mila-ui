@@ -40,7 +40,7 @@ func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
 		t.Fatal("unmapped module was presented as classified")
 	}
 	ordered := []CatalogEntry{
-		{ID: "navigation", Index: 0, NavigationGroup: "基础控件", NavigationModule: "导航"},
+		{ID: "navigation", Index: 0, NavigationGroup: "基础控件", NavigationModule: "侧边栏"},
 		{ID: "buttons", Index: 99, NavigationGroup: "基础控件", NavigationModule: "按钮"},
 		{ID: "retained", Index: 1, Legacy: true},
 	}
@@ -74,7 +74,10 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			for _, group := range browserGroups {
 				label := navigationText("zh-Hans", group)
 				if len(browserMatches("", group)) == 0 {
-					label = galleryText("zh-Hans", "emptyGroup", map[string]any{"group": label})
+					if _, ok := tt.AccessByRole(ui.RoleTreeItem, label); ok {
+						t.Fatal("empty navigation group visible")
+					}
+					continue
 				}
 				heading, ok := tt.AccessByRole(ui.RoleTreeItem, label)
 				if !ok || heading.Bounds.Y <= lastY {
@@ -101,7 +104,7 @@ func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
 		code, group, module, oldModule string
 	}{
 		{"ProjectNavigation-01", "AI 组件", "项目与会话导航", "场景组合/项目与会话导航"},
-		{"Working-01", "AI 组件", "工作状态条", "working-bar"},
+		{"Working-01", "AI 组件", "工作状态", "working-bar"},
 		{"AIInlineEdit-01", "AI 组件", "AI 行内编辑", "专业组件/AI 行内编辑"},
 		{"ShellLayout-01", "editor组件", "布局默认", "workbench-shell"},
 		{"ThreadInfo-01", "editor组件", "C1区", "c1-area"},
