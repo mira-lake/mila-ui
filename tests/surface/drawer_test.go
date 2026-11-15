@@ -83,11 +83,17 @@ func TestDrawerEdgesAndFixedRegions(t *testing.T) {
 				if side == surface.DrawerLeft && panel.Bounds.X != 0 || side == surface.DrawerRight && panel.Bounds.X != float32(w)-expected {
 					t.Fatalf("edge %+v", panel.Bounds)
 				}
-				before, _ := tt.Find("Done")
+				before, ok := tt.Find("Done")
+				if !ok {
+					t.Fatal("fixed footer missing")
+				}
 				for range 32 {
 					tt.Key(0, ui.KeyTab)
 				}
-				after, _ := tt.Find("Done")
+				after, ok := tt.Find("Done")
+				if !ok {
+					t.Fatal("fixed footer disappeared")
+				}
 				if before != after {
 					t.Fatalf("footer moved: %+v %+v", before, after)
 				}

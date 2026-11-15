@@ -66,11 +66,12 @@ func drawerCatalogEntry(index int) CatalogEntry {
 			}
 		}}
 }
-func drawerSource(index int) string {
-	side := "DrawerRight"
-	if index == 1 {
-		side = "DrawerLeft"
-	}
+
+var drawerSources = [2]string{buildDrawerSource("DrawerRight"), buildDrawerSource("DrawerLeft")}
+
+func drawerSource(index int) string { return drawerSources[index] }
+
+func buildDrawerSource(side string) string {
 	return fmt.Sprintf(`package main
 
 import (

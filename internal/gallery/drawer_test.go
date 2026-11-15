@@ -10,6 +10,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestDrawerSourceDoesNotAllocateWhenUnchanged(t *testing.T) {
+	if drawerSource(0) == drawerSource(1) {
+		t.Fatal("left and right sources are identical")
+	}
+	for i := range drawerIDs {
+		if allocs := testing.AllocsPerRun(50, func() { drawerSource(i) }); allocs != 0 {
+			t.Fatalf("drawerSource(%d) regenerated unchanged source: %g allocations", i, allocs)
+		}
+	}
+}
+
 func TestDrawerGalleryForms(t *testing.T) {
 	for i := range drawerIDs {
 		entry, ok := LookupCatalogCode([]string{"Drawer-01", "Drawer-02"}[i])
