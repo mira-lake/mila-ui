@@ -61,7 +61,7 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/view.go",
       "before": "21cdde4f7a969bfeeba771835f638b45304417eb9cc0bc2e673c2c912563295a",
-      "after": "51bd6abdf21afca69463c40d928894f5bc88ceed4131126114541275329a7409"
+      "after": "3891465dfc926cb165f9bda296ca9b70ac9b443fd33968c7bf3de40308a4aab9"
     },
     {
       "kind": "sdk-derived",
@@ -188,6 +188,24 @@
       "path": "ui/text_layout.go",
       "before": "896d0d5572ead18f4e8f434fc6eaa9107e30759d0ba306555863a567682d76d5",
       "after": "99503d442b3fa9903a1f67a654acc368bcd97f34bd2e39f35612fb9d07d55258"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/code.go",
+      "before": "67012c856c1b18da6e4c6fb3b6fe4878e7b1cdedcee106f7bee0d42e517cbdb3",
+      "after": "10eab7e818963d68c4a44dee433cbf9be688e0f4e6f7cf1d8839b92870348aa6"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/find.go",
+      "before": null,
+      "after": "a4a4ef04e7b9cc150a2e871294cbc05fe9e861c1d1d857920a42634b6fe87959"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/text_key_composing.go",
+      "before": null,
+      "after": "6096dc4a6fcb9ab9a271447cab344c43b257e2c0a0ecc01e598684ae386857e2"
     }
   ]
 }

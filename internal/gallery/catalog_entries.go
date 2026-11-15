@@ -322,6 +322,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("MarkdownReader-10", "Markdown and Exact Source", markdownReaderCatalogEntry(9)),
 	catalogIdentity("MarkdownReader-11", "Markdown Media and Fallbacks", markdownReaderCatalogEntry(10)),
 	catalogIdentity("MarkdownReader-12", "Long Markdown Document", markdownReaderCatalogEntry(11)),
+	catalogIdentity("MarkdownReader-13", "Find in Markdown Document", markdownReaderCatalogEntry(16)),
 	catalogIdentity("MarkdownStream-01", "Streaming Markdown Reply", markdownReaderCatalogEntry(12)),
 	catalogIdentity("MarkdownStream-02", "Incomplete Markdown Syntax", markdownReaderCatalogEntry(13)),
 	catalogIdentity("MarkdownStream-03", "Selection During Markdown Stream", markdownReaderCatalogEntry(14)),

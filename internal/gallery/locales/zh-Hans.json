@@ -6534,5 +6534,7 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "catalog_markdown_reader_find_name": "Markdown 文内查找",
+  "catalog_markdown_reader_find_purpose": "查找正文关键词，逐处定位后继续阅读。"
 }

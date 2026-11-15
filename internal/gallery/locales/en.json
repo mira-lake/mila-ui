@@ -2328,5 +2328,7 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "catalog_markdown_reader_find_name": "Find in Markdown Document",
+  "catalog_markdown_reader_find_purpose": "Find visible words, reveal each occurrence and continue reading."
 }

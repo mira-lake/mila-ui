@@ -27827,3 +27827,21 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// CatalogMarkdownReaderFindName returns a localized message.
+func CatalogMarkdownReaderFindName() string { return In(i18n.Locale()).CatalogMarkdownReaderFindName() }
+
+// CatalogMarkdownReaderFindName returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderFindName() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_find_name", nil)
+}
+
+// CatalogMarkdownReaderFindPurpose returns a localized message.
+func CatalogMarkdownReaderFindPurpose() string {
+	return In(i18n.Locale()).CatalogMarkdownReaderFindPurpose()
+}
+
+// CatalogMarkdownReaderFindPurpose returns a localized message.
+func (msgs Messages) CatalogMarkdownReaderFindPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_markdown_reader_find_purpose", nil)
+}

@@ -784,7 +784,16 @@
  
  	"github.com/egoist/mygo/internal/l10n"
  	"github.com/egoist/mygo/ui"
-@@ -99,6 +101,9 @@
+@@ -15,6 +17,8 @@
+ // the app's state and give it to every view of a kind, as the messages of
+ // a chat.
+ type Options struct {
++	// Find optionally decorates visible text in this retained view.
++	Find *FindState
+ 	// Theme is the look: DefaultTheme of the window's theme when nil,
+ 	// whose values those the theme leaves zero take.
+ 	Theme *Theme
+@@ -99,6 +103,9 @@
  
  	// Reveal is how Stream shows text as it comes: DefaultReveal when nil.
  	Reveal *Reveal
@@ -794,7 +803,7 @@
  	// ShareSelection leaves the selection to a Selectable container around
  	// the view, as one across a chat's messages, rather than giving the
  	// view one of its own.
-@@ -175,7 +180,13 @@
+@@ -175,7 +182,13 @@
  // until View shows it. It is false for an element neither returned.
  func Revealed(el ui.Element) bool {
  	st := ui.Local(el, stateKey{}, func() *viewState { return nil })
@@ -809,7 +818,7 @@
  }
  
  // stateKey keys a view's state among its root's.
-@@ -203,6 +214,7 @@
+@@ -203,6 +216,7 @@
  	notes         map[string]int
  	sb            spanBuilder
  	fade          func(src int) float32
@@ -817,7 +826,7 @@
  }
  
  type paraCache struct {
-@@ -241,7 +253,17 @@
+@@ -241,7 +255,17 @@
  	st.theme(c)
  	th := &st.th
  
@@ -836,7 +845,7 @@
  	st.doc.SetStreaming(streaming || revealing)
  	if !strings.HasPrefix(src[:shown], st.doc.Source()) {
  		// Another text, not more of it: blocks where blocks were may
-@@ -255,6 +277,9 @@
+@@ -255,6 +279,9 @@
  	}
  	st.anchor, st.anchorVersion = o.Anchor, o.AnchorVersion
  	st.fade = st.reveal.fader(c, o.Reveal)
@@ -846,16 +855,76 @@
  
  	root.FontSize(th.FontSize).LineHeight(th.LineHeight).TextColor(th.Text)
  	if th.Font != "" {
-@@ -279,7 +304,7 @@
+@@ -274,12 +301,18 @@
+ 		}
+ 	}
+ 	st.elems = st.elems[:0]
++	if o.Find != nil {
++		o.Find.begin(src, ext)
++	}
+ 	st.numberNotes()
+ 	root.Children(func() {
  		st.blocks(c, 0, false, spanStyle{})
  		st.footnotes(c)
  	})
 -	if revealing || st.reveal.fading() {
++	if o.Find != nil {
++		o.Find.finish()
++	}
 +	if revealing || st.reveal.fading() || len(st.tail.marks) > 0 {
  		c.AnimationFrame()
  	}
  	return root
-@@ -461,7 +486,7 @@
+@@ -312,8 +345,28 @@
+ 	clear(st.tables)
+ }
+ 
+-func (st *viewState) note(id uint64, block, line int) {
+-	st.elems = append(st.elems, elemInfo{id, block, line})
++func (st *viewState) note(el ui.Element, block, line int) {
++	st.elems = append(st.elems, elemInfo{el.ID(), block, line})
++	if f := st.o.Find; f != nil && f.Query != "" {
++		var text strings.Builder
++		if cached, ok := f.cache[[2]int{block, line}]; ok {
++			f.text(el, block, line, cached.text, st.th)
++			return
++		}
++		if line == -1 {
++			for _, pc := range st.paras[block].p.pieces {
++				for _, sp := range pc.spans {
++					text.WriteString(sp.Text)
++				}
++			}
++		} else if st.doc.Block(block).Kind == parser.CodeBlock {
++			cs := st.codeState(block)
++			for _, sp := range cs.chunks[line/chunkLines].spans {
++				text.WriteString(sp.Text)
++			}
++		}
++		f.text(el, block, line, text.String(), st.th)
++	}
+ }
+ 
+ // blocks builds the children of block parent, spaced; tight tells the
+@@ -409,7 +462,7 @@
+ 			return box.Children(func() { st.o.HTML(c, html) })
+ 		}
+ 		el := ui.Text(c, html).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).TextColor(th.Muted)
+-		st.note(el.ID(), i, 0)
++		st.note(el, i, 0)
+ 		return el
+ 	case parser.MathBlock:
+ 		tex := strings.TrimRight(d.Lines(i), "\n")
+@@ -420,7 +473,7 @@
+ 		box := ui.ScrollHorizontal(c).AlignSelf(ui.Stretch)
+ 		return box.Children(func() {
+ 			el := ui.Text(c, tex).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).TextColor(th.Muted).NoWrap().Margin(0, ui.Auto)
+-			st.note(el.ID(), i, 0)
++			st.note(el, i, 0)
+ 		})
+ 	case parser.Quote:
+ 		if b.Alert != parser.NoAlert {
+@@ -461,7 +514,7 @@
  // spans, and the rest of blocks, as a code block's box or a table's
  // lines, by their opacity.
  func (st *viewState) fadeIn(el ui.Element, b *parser.Block) {
@@ -864,7 +933,7 @@
  		return
  	}
  	switch b.Kind {
-@@ -490,6 +515,7 @@
+@@ -490,6 +543,7 @@
  	sb := &st.sb
  	sb.block = i
  	sb.fade = st.fade
@@ -872,7 +941,16 @@
  	sb.notes = st.noteNumber
  	sb.math = st.o.InlineMath
  	sb.linkIcon = st.o.LinkIcon
-@@ -800,3 +826,437 @@
+@@ -552,7 +606,7 @@
+ 			}
+ 		})
+ 	}
+-	st.note(el.ID(), i, -1)
++	st.note(el, i, -1)
+ 	return el
+ }
+ 
+@@ -800,3 +854,437 @@
  		})
  	}
  }
@@ -4078,3 +4156,158 @@
  	if shape.Justify {
  		text.Shared().UseJustify()
  	}
+--- a/ui/markdown/code.go
++++ b/ui/markdown/code.go
+@@ -169,7 +169,7 @@
+ 				if !st.o.WrapCode {
+ 					el.NoWrap()
+ 				}
+-				st.note(el.ID(), b.Index, k*chunkLines)
++				st.note(el, b.Index, k*chunkLines)
+ 			}
+ 		})
+ 	})
+--- /dev/null
++++ b/ui/markdown/find.go
+@@ -0,0 +1,133 @@
++package markdown
++
++import (
++	"strings"
++	"unicode/utf8"
++
++	"github.com/egoist/mygo/ui"
++	"github.com/egoist/mygo/ui/markdown/parser"
++)
++
++// FindState belongs to one retained Markdown view and window. Matching is literal,
++// case-sensitive, non-overlapping, within rendered paragraphs or code chunks.
++// Do not copy it after use. Query may change between builds.
++type FindState struct {
++	Query                   string
++	targetBlock, targetLine int
++	current, count, seen    int
++	source, query           string
++	extensions              parser.Extensions
++	cache                   map[[2]int]findText
++	reveal, applied         uint64
++}
++type findText struct {
++	text   string
++	ranges [][2]int
++}
++
++// Count returns the last build's visible-text match count.
++func (f *FindState) Count() int { return f.count }
++
++// Current returns the one-based current match, or zero without results.
++func (f *FindState) Current() int {
++	if f.count == 0 {
++		return 0
++	}
++	return f.current + 1
++}
++
++// Move wraps through results and requests one layout-derived reveal.
++func (f *FindState) Move(delta int) {
++	if f.count > 0 {
++		f.current = (f.current + delta%f.count + f.count) % f.count
++		f.reveal++
++	}
++}
++func (f *FindState) begin(source string, ext parser.Extensions) {
++	if source != f.source || f.Query != f.query || ext != f.extensions {
++		f.extensions = ext
++		f.source, f.query = source, f.Query
++		f.cache = make(map[[2]int]findText)
++		f.current = 0
++		f.count = 0
++		f.reveal++
++	}
++	f.seen = 0
++}
++func (f *FindState) finish() {
++	f.count = f.seen
++	if f.count == 0 {
++		f.current = 0
++	}
++	f.applied = f.reveal
++}
++func (f *FindState) text(el ui.Element, block, line int, text string, th Theme) {
++	if f.Query == "" || text == "" {
++		return
++	}
++	key := [2]int{block, line}
++	cached, ok := f.cache[key]
++	if !ok || cached.text != text {
++		cached = findText{text: text}
++		runeAt := 0
++		for at := 0; at < len(text); {
++			n := strings.Index(text[at:], f.Query)
++			if n < 0 {
++				break
++			}
++			a := at + n
++			z := a + len(f.Query)
++			if !strings.ContainsRune(text[a:z], '\uFFFC') {
++				start := runeAt + utf8.RuneCountInString(text[at:a])
++				end := start + utf8.RuneCountInString(text[a:z])
++				cached.ranges = append(cached.ranges, [2]int{start, end})
++			}
++			runeAt += utf8.RuneCountInString(text[at:z])
++			at = z
++		}
++		f.cache[key] = cached
++	}
++
++	hs := make([]ui.TextDecoration, 0, len(cached.ranges))
++	for j, r := range cached.ranges {
++		color := th.Link.Alpha(.18)
++		if f.seen+j == f.current {
++			color = th.Link.Alpha(.38)
++		}
++		hs = append(hs, ui.TextDecoration{Start: r[0], End: r[1], Color: color})
++	}
++	if len(hs) == 0 {
++		return
++	}
++	// A custom transform or unsupported paragraph must not create phantom hits.
++	if err := ui.DecorateText(el, hs); err != nil {
++		return
++	}
++	if at := f.current - f.seen; at >= 0 && at < len(cached.ranges) {
++		f.targetBlock, f.targetLine = block, line
++		if f.applied != f.reveal {
++			r := cached.ranges[at]
++			_ = ui.RevealParagraphRange(el, ui.ParagraphRange{ID: el.ID(), Start: r[0], End: r[1]})
++		}
++	}
++	f.seen += len(cached.ranges)
++}
++
++// FocusReading returns keyboard focus to the current hit's native paragraph.
++// Without a hit it uses the first source-backed paragraph. Call during build.
++func (f *FindState) FocusReading(view ui.Element) {
++	p := ui.Local(view, stateKey{}, func() *viewState { return nil })
++	if p == nil || *p == nil {
++		return
++	}
++	st := *p
++	for _, info := range st.elems {
++		if f.count > 0 && f.source == st.doc.Source() && (info.block != f.targetBlock || info.line != f.targetLine) {
++			continue
++		}
++		if el, _, ok := ui.TextParagraph(view, info.id); ok {
++			el.Focus()
++			return
++		}
++	}
++}
+--- /dev/null
++++ b/ui/text_key_composing.go
+@@ -0,0 +1,5 @@
++package ui
++
++// Composing reports the input method state while this text-key callback runs.
++// Enter during composition belongs to candidate confirmation, not navigation.
++func (k TextKey) Composing() bool { return k.valid().compose != "" }
