@@ -111,6 +111,7 @@ var navigationMessageKeys = map[string]string{
 	"通知提醒":         "navNotification",
 	"徽标":           "navBadge",
 	"表格":           "navTable",
+	"分页":           "navPagination",
 	"数据展示":         "navData",
 	"状态与反馈":        "navFeedback",
 	"弹层":           "navOverlays",

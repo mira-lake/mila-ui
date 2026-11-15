@@ -6534,5 +6534,47 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "navPagination": "分页",
+  "catalog_pagination_pages_name": "页码分页",
+  "catalog_pagination_pages_short": "页码分页",
+  "catalog_pagination_pages_purpose": "五页滑动窗口与弹簧当前页圆章，直接点击页码或前后翻页并平滑衔接连续切换。",
+  "catalog_pagination_load_more_name": "集合状态与加载更多分页",
+  "catalog_pagination_load_more_short": "加载更多分页",
+  "catalog_pagination_load_more_purpose": "面向未知总量与游标集合的真实状态分页，支持上一页/下一页与追加加载更多，不伪造末页。",
+  "@paginationDemoShowing": {
+    "placeholders": {
+      "end": {
+        "type": "int"
+      },
+      "start": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationDemoPresetPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "paginationDemoShowing": "显示第 {start}–{end} 项 · 共 {total} 项",
+  "paginationDemoPresetPages": "{count} 页",
+  "paginationDemoJumpFirst": "跳至首页",
+  "paginationDemoJumpLast": "跳至末页",
+  "paginationDemoDisabled": "禁用",
+  "paginationDemoReduceMotion": "减弱动态",
+  "paginationDemoModeAppend": "加载更多模式",
+  "paginationDemoModeCursor": "前后翻页模式",
+  "paginationDemoTotalUnknown": "总量未知",
+  "paginationDemoTotalKnown": "已知总量 (30)",
+  "paginationDemoBusy": "读取中",
+  "paginationDemoReset": "重置",
+  "paginationDemoContractTitle": "职责与交互说明",
+  "paginationDemoContract0": "当前页、总页数与翻页意图均由宿主持有；组件仅渲染最多五个连续页码槽位并在窗口移位时平滑滑动带出相邻页码。快速连续点击、中途反向点击与外部页数更新直接从当前姿态衔接，静止后停止请求帧。",
+  "paginationDemoContract1": "当数据源使用游标或流式分页、总条数尚未确定（Total < 0）时，使用 table.Pagination 表达真实的「总量未知」与 HasMore 边界，而不是估算伪造末页编号。"
 }

@@ -95,6 +95,7 @@ type State struct {
 	DateReels               dateReelFamily
 	Tables                  tableFamily
 	TreeTables              treeTableFamily
+	Paginations             paginationFamily
 	Links                   linkFamily
 	Menus                   menuFamily
 	HoldMenus               holdMenuFamily

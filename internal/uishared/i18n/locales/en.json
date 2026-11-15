@@ -694,5 +694,54 @@
   "filterFiniteChoices": "Requires finite choices",
   "filterDifferentOperator": "Different predicate",
   "filterMultiple conditions for one field": "Multiple conditions for one field",
-  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated"
+  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated",
+  "@paginationLabel": {
+    "description": "Default accessible name for a pagination navigation landmark."
+  },
+  "@paginationPage": {
+    "description": "Accessible name for a 1-based page button.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationStatusTotal": {
+    "description": "Collection pagination status readout when total count is known.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      },
+      "pageSize": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationStatusUnknown": {
+    "description": "Collection pagination status readout when total count is unknown.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      },
+      "pageSize": {
+        "type": "int"
+      }
+    }
+  },
+  "paginationLabel": "Pagination",
+  "paginationLoadMore": "Load more",
+  "paginationNext": "Next page",
+  "paginationPage": "Page {page}",
+  "paginationPrevious": "Previous page",
+  "paginationStatusTotal": "Page {page} · {pageSize} per page · {loaded} loaded · {total} total",
+  "paginationStatusUnknown": "Page {page} · {pageSize} per page · {loaded} loaded · Total unknown"
 }

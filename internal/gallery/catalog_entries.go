@@ -418,4 +418,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
 	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
 	catalogIdentity("Filter-03", "Cascading Condition Filter", filterCatalogEntry(2)),
+
+	catalogIdentity("Pagination-01", "Page Number Pagination", paginationCatalogEntry(0)),
+	catalogIdentity("Pagination-02", "Collection Status and Load More Pagination", paginationCatalogEntry(1)),
 })

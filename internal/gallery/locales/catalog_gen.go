@@ -27827,3 +27827,187 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// NavPagination returns a localized message.
+func NavPagination() string { return In(i18n.Locale()).NavPagination() }
+
+// NavPagination returns a localized message.
+func (msgs Messages) NavPagination() string {
+	return Catalog.Format(msgs.locale, "navPagination", nil)
+}
+
+// CatalogPaginationPagesName returns a localized message.
+func CatalogPaginationPagesName() string { return In(i18n.Locale()).CatalogPaginationPagesName() }
+
+// CatalogPaginationPagesName returns a localized message.
+func (msgs Messages) CatalogPaginationPagesName() string {
+	return Catalog.Format(msgs.locale, "catalog_pagination_pages_name", nil)
+}
+
+// CatalogPaginationPagesShort returns a localized message.
+func CatalogPaginationPagesShort() string { return In(i18n.Locale()).CatalogPaginationPagesShort() }
+
+// CatalogPaginationPagesShort returns a localized message.
+func (msgs Messages) CatalogPaginationPagesShort() string {
+	return Catalog.Format(msgs.locale, "catalog_pagination_pages_short", nil)
+}
+
+// CatalogPaginationPagesPurpose returns a localized message.
+func CatalogPaginationPagesPurpose() string { return In(i18n.Locale()).CatalogPaginationPagesPurpose() }
+
+// CatalogPaginationPagesPurpose returns a localized message.
+func (msgs Messages) CatalogPaginationPagesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_pagination_pages_purpose", nil)
+}
+
+// CatalogPaginationLoadMoreName returns a localized message.
+func CatalogPaginationLoadMoreName() string { return In(i18n.Locale()).CatalogPaginationLoadMoreName() }
+
+// CatalogPaginationLoadMoreName returns a localized message.
+func (msgs Messages) CatalogPaginationLoadMoreName() string {
+	return Catalog.Format(msgs.locale, "catalog_pagination_load_more_name", nil)
+}
+
+// CatalogPaginationLoadMoreShort returns a localized message.
+func CatalogPaginationLoadMoreShort() string {
+	return In(i18n.Locale()).CatalogPaginationLoadMoreShort()
+}
+
+// CatalogPaginationLoadMoreShort returns a localized message.
+func (msgs Messages) CatalogPaginationLoadMoreShort() string {
+	return Catalog.Format(msgs.locale, "catalog_pagination_load_more_short", nil)
+}
+
+// CatalogPaginationLoadMorePurpose returns a localized message.
+func CatalogPaginationLoadMorePurpose() string {
+	return In(i18n.Locale()).CatalogPaginationLoadMorePurpose()
+}
+
+// CatalogPaginationLoadMorePurpose returns a localized message.
+func (msgs Messages) CatalogPaginationLoadMorePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_pagination_load_more_purpose", nil)
+}
+
+// PaginationDemoShowing returns a localized message.
+func PaginationDemoShowing(end int, start int, total int) string {
+	return In(i18n.Locale()).PaginationDemoShowing(end, start, total)
+}
+
+// PaginationDemoShowing returns a localized message.
+func (msgs Messages) PaginationDemoShowing(end int, start int, total int) string {
+	return Catalog.Format(msgs.locale, "paginationDemoShowing", map[string]any{"end": end, "start": start, "total": total})
+}
+
+// PaginationDemoPresetPages returns a localized message.
+func PaginationDemoPresetPages(count int) string {
+	return In(i18n.Locale()).PaginationDemoPresetPages(count)
+}
+
+// PaginationDemoPresetPages returns a localized message.
+func (msgs Messages) PaginationDemoPresetPages(count int) string {
+	return Catalog.Format(msgs.locale, "paginationDemoPresetPages", map[string]any{"count": count})
+}
+
+// PaginationDemoJumpFirst returns a localized message.
+func PaginationDemoJumpFirst() string { return In(i18n.Locale()).PaginationDemoJumpFirst() }
+
+// PaginationDemoJumpFirst returns a localized message.
+func (msgs Messages) PaginationDemoJumpFirst() string {
+	return Catalog.Format(msgs.locale, "paginationDemoJumpFirst", nil)
+}
+
+// PaginationDemoJumpLast returns a localized message.
+func PaginationDemoJumpLast() string { return In(i18n.Locale()).PaginationDemoJumpLast() }
+
+// PaginationDemoJumpLast returns a localized message.
+func (msgs Messages) PaginationDemoJumpLast() string {
+	return Catalog.Format(msgs.locale, "paginationDemoJumpLast", nil)
+}
+
+// PaginationDemoDisabled returns a localized message.
+func PaginationDemoDisabled() string { return In(i18n.Locale()).PaginationDemoDisabled() }
+
+// PaginationDemoDisabled returns a localized message.
+func (msgs Messages) PaginationDemoDisabled() string {
+	return Catalog.Format(msgs.locale, "paginationDemoDisabled", nil)
+}
+
+// PaginationDemoReduceMotion returns a localized message.
+func PaginationDemoReduceMotion() string { return In(i18n.Locale()).PaginationDemoReduceMotion() }
+
+// PaginationDemoReduceMotion returns a localized message.
+func (msgs Messages) PaginationDemoReduceMotion() string {
+	return Catalog.Format(msgs.locale, "paginationDemoReduceMotion", nil)
+}
+
+// PaginationDemoModeAppend returns a localized message.
+func PaginationDemoModeAppend() string { return In(i18n.Locale()).PaginationDemoModeAppend() }
+
+// PaginationDemoModeAppend returns a localized message.
+func (msgs Messages) PaginationDemoModeAppend() string {
+	return Catalog.Format(msgs.locale, "paginationDemoModeAppend", nil)
+}
+
+// PaginationDemoModeCursor returns a localized message.
+func PaginationDemoModeCursor() string { return In(i18n.Locale()).PaginationDemoModeCursor() }
+
+// PaginationDemoModeCursor returns a localized message.
+func (msgs Messages) PaginationDemoModeCursor() string {
+	return Catalog.Format(msgs.locale, "paginationDemoModeCursor", nil)
+}
+
+// PaginationDemoTotalUnknown returns a localized message.
+func PaginationDemoTotalUnknown() string { return In(i18n.Locale()).PaginationDemoTotalUnknown() }
+
+// PaginationDemoTotalUnknown returns a localized message.
+func (msgs Messages) PaginationDemoTotalUnknown() string {
+	return Catalog.Format(msgs.locale, "paginationDemoTotalUnknown", nil)
+}
+
+// PaginationDemoTotalKnown returns a localized message.
+func PaginationDemoTotalKnown() string { return In(i18n.Locale()).PaginationDemoTotalKnown() }
+
+// PaginationDemoTotalKnown returns a localized message.
+func (msgs Messages) PaginationDemoTotalKnown() string {
+	return Catalog.Format(msgs.locale, "paginationDemoTotalKnown", nil)
+}
+
+// PaginationDemoBusy returns a localized message.
+func PaginationDemoBusy() string { return In(i18n.Locale()).PaginationDemoBusy() }
+
+// PaginationDemoBusy returns a localized message.
+func (msgs Messages) PaginationDemoBusy() string {
+	return Catalog.Format(msgs.locale, "paginationDemoBusy", nil)
+}
+
+// PaginationDemoReset returns a localized message.
+func PaginationDemoReset() string { return In(i18n.Locale()).PaginationDemoReset() }
+
+// PaginationDemoReset returns a localized message.
+func (msgs Messages) PaginationDemoReset() string {
+	return Catalog.Format(msgs.locale, "paginationDemoReset", nil)
+}
+
+// PaginationDemoContractTitle returns a localized message.
+func PaginationDemoContractTitle() string { return In(i18n.Locale()).PaginationDemoContractTitle() }
+
+// PaginationDemoContractTitle returns a localized message.
+func (msgs Messages) PaginationDemoContractTitle() string {
+	return Catalog.Format(msgs.locale, "paginationDemoContractTitle", nil)
+}
+
+// PaginationDemoContract0 returns a localized message.
+func PaginationDemoContract0() string { return In(i18n.Locale()).PaginationDemoContract0() }
+
+// PaginationDemoContract0 returns a localized message.
+func (msgs Messages) PaginationDemoContract0() string {
+	return Catalog.Format(msgs.locale, "paginationDemoContract0", nil)
+}
+
+// PaginationDemoContract1 returns a localized message.
+func PaginationDemoContract1() string { return In(i18n.Locale()).PaginationDemoContract1() }
+
+// PaginationDemoContract1 returns a localized message.
+func (msgs Messages) PaginationDemoContract1() string {
+	return Catalog.Format(msgs.locale, "paginationDemoContract1", nil)
+}

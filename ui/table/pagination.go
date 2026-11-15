@@ -1,9 +1,14 @@
 package table
 
 import (
-	"fmt"
+	"math"
+	"strconv"
+	"time"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -57,25 +62,309 @@ type PageOptions struct {
 // infers network page size from the viewport or mutates selection/query/scroll.
 func Pagination(c *ui.Context, o PageOptions) ui.Element {
 	return button.ActionGroup(c).FillWidth().AlignItems(ui.Center).Children(func() {
-		label := fmt.Sprintf("第 %d 页 · 每页 %d · 已载入 %d", o.Page, o.PageSize, o.Loaded)
-		if o.Total < 0 {
-			label += " · 总量未知"
-		} else {
-			label += fmt.Sprintf(" · 共 %d 项", o.Total)
+		statusKey := "paginationStatusTotal"
+		args := map[string]any{
+			"page":     o.Page,
+			"pageSize": o.PageSize,
+			"loaded":   o.Loaded,
+			"total":    o.Total,
 		}
-		ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		if o.Total < 0 {
+			statusKey = "paginationStatusUnknown"
+		}
+		ui.Text(c, i18n.Text(c, statusKey, args)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		if !o.More {
 			c.Key("previous")
-			button.StyleButton(c, ui.Button(c, "上一页"), button.ButtonStyle{}).Disabled(o.Busy || o.Page <= 1 || o.Previous == nil).OnClick(o.Previous)
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "paginationPrevious", nil)), button.ButtonStyle{}).
+				Disabled(o.Busy || o.Page <= 1 || o.Previous == nil).OnClick(o.Previous)
 		}
-		label = "下一页"
+		nextKey := "paginationNext"
 		if o.More {
-			label = "加载更多"
+			nextKey = "paginationLoadMore"
 		}
 		c.Key("next")
-		button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{}).Disabled(o.Busy || !o.HasMore || o.Next == nil).OnClick(o.Next)
+		button.StyleButton(c, ui.Button(c, i18n.Text(c, nextKey, nil)), button.ButtonStyle{}).
+			Disabled(o.Busy || !o.HasMore || o.Next == nil).OnClick(o.Next)
 	})
 }
+
+// PageNavOptions configures bounded 1-based page-number navigation.
+// Page and PageCount are caller-owned facts; PageCount <= 0 renders an empty
+// navigation landmark without inventing a page. Displayed Page clamps into
+// 1..PageCount without mutating caller state or firing OnPageChange during render.
+// OnPageChange reports explicit user navigation intents (1..PageCount) only when
+// the target page differs from the clamped current page and OnPageChange is non-nil.
+type PageNavOptions struct {
+	Label                        string
+	Page, PageCount              int
+	Disabled, Busy, ReduceMotion bool
+	OnPageChange                 func(page int)
+}
+
+const (
+	pageNavSlotSize  float32 = 34
+	pageNavSlotGap   float32 = 2
+	pageNavPitch     float32 = pageNavSlotSize + pageNavSlotGap
+	pageNavMaxWindow int     = 5
+	pageNavFadeSpan  float32 = 22
+	pageNavClipPadX  float32 = 14
+	pageNavClipPadY  float32 = 4
+)
+
+var (
+	pageNavMarkSpring = ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0.06, Precision: 0.05}
+	pageNavBeltSpring = ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.04, Precision: 0.05}
+)
+
+type pageNavMotion struct {
+	initialized bool
+	pageCount   int
+	visible     int
+}
+
+type pageNavItemKey struct {
+	page int
+}
+
+type pageNavTransitKey struct {
+	page int
+}
+
+// PageNav renders compact 1-based page navigation with previous/next arrows,
+// a centered five-page sliding window and a spring-animated current-page mark.
+// Give the control a stable Context key before calling. For collections whose
+// total count is unknown, use Pagination with Total < 0 or More instead of
+// inventing a synthetic PageCount.
+func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
+	label := o.Label
+	if label == "" {
+		label = i18n.Text(c, "paginationLabel", nil)
+	}
+	root := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(pageNavSlotGap).
+		Role(ui.RoleNavigation).Label(label).Disabled(o.Disabled).Busy(o.Busy).DimDisabled(false)
+	motion := ui.Local(root, "mila-pagenav-motion", func() pageNavMotion { return pageNavMotion{} })
+	if o.PageCount <= 0 {
+		*motion = pageNavMotion{}
+		return root
+	}
+
+	pageCount := o.PageCount
+	page := min(max(o.Page, 1), pageCount)
+	visible := min(pageNavMaxWindow, pageCount)
+	maxStart := max(1, pageCount-visible+1)
+	windowStart := min(max(page-2, 1), maxStart)
+	windowEnd := windowStart + visible - 1
+
+	beltTarget := float32(windowStart-1) * pageNavPitch
+	markTarget := float32(page-windowStart) * pageNavPitch
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+
+	var beltX, markX float32
+	if !motion.initialized || reduced || motion.pageCount != pageCount || motion.visible != visible {
+		beltX = root.Jump("belt-x", beltTarget)
+		markX = root.Jump("mark-x", markTarget)
+	} else {
+		beltX = root.Spring("belt-x", beltTarget, pageNavBeltSpring)
+		markX = root.Spring("mark-x", markTarget, pageNavMarkSpring)
+	}
+	*motion = pageNavMotion{initialized: true, pageCount: pageCount, visible: visible}
+
+	interactive := !o.Disabled && !o.Busy && o.OnPageChange != nil
+	onChange := o.OnPageChange
+
+	root.Children(func() {
+		c.Key("previous")
+		prevTarget := page - 1
+		prevBoundary := page <= 1
+		pageNavArrowButton(c, i18n.Text(c, "paginationPrevious", nil), icons.ChevronLeft(), !interactive || prevBoundary, o.Disabled || prevBoundary || onChange == nil, func() {
+			onChange(prevTarget)
+		})
+
+		viewportW := float32(visible)*pageNavSlotSize + float32(visible-1)*pageNavSlotGap
+		maxSlotX := float32(visible-1) * pageNavPitch
+		beltSettled := pageNavAbs(beltX-beltTarget) <= 0.05
+
+		c.Key("viewport")
+		viewport := ui.Box(c).Shrink(0).Size(viewportW, pageNavSlotSize).ZIndex(0)
+		viewport.Children(func() {
+			c.Key("active-mark")
+			pageNavActiveMark(c, markX, o.Disabled)
+
+			c.Key("belt")
+			clipW := viewportW + pageNavClipPadX*2
+			clipH := pageNavSlotSize + pageNavClipPadY*2
+			belt := ui.Box(c).Absolute().Left(-pageNavClipPadX).Top(-pageNavClipPadY).
+				Size(clipW, clipH).Clip().HitTest(pageNavNoHitTest)
+			belt.Children(func() {
+				if !beltSettled {
+					visMin := max(1, int(math.Floor(float64(beltX-pageNavFadeSpan)/float64(pageNavPitch)))+1)
+					visMax := min(pageCount, int(math.Ceil(float64(beltX+maxSlotX+pageNavFadeSpan)/float64(pageNavPitch)))+1)
+					for p := visMin; p <= visMax; p++ {
+						if p >= windowStart && p <= windowEnd {
+							continue
+						}
+						slotX := float32(p-1)*pageNavPitch - beltX
+						alpha := pageNavEdgeAlpha(slotX, maxSlotX)
+						if alpha <= 0.01 {
+							continue
+						}
+						c.Key(pageNavTransitKey{page: p})
+						pageNavTransitItem(c, p, slotX, alpha, o.Disabled)
+					}
+				}
+
+				for p := windowStart; p <= windowEnd; p++ {
+					targetPage := p
+					slotX := float32(targetPage-1)*pageNavPitch - beltX
+					alpha := float32(1)
+					if !beltSettled {
+						alpha = pageNavEdgeAlpha(slotX, maxSlotX)
+						slotX = min(max(slotX, -pageNavPitch*2), viewportW+pageNavPitch*2)
+					}
+					c.Key(pageNavItemKey{page: targetPage})
+					pageNavPageButton(c, targetPage, targetPage == page, slotX, alpha, interactive, o.Disabled, onChange)
+				}
+			})
+		})
+
+		c.Key("next")
+		nextTarget := page + 1
+		nextBoundary := page >= pageCount
+		pageNavArrowButton(c, i18n.Text(c, "paginationNext", nil), icons.ChevronRight(), !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, func() {
+			onChange(nextTarget)
+		})
+	})
+	return root
+}
+
+func pageNavArrowButton(c *ui.Context, label string, icon *ui.SVG, disabled, dim bool, onClick func()) {
+	t := c.Theme()
+	btn := ui.ButtonBase(c).
+		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize / 2).
+		Center().Shrink(0).ZIndex(2).FocusRingOffset(-2).
+		Label(label).Tooltip(label).Disabled(disabled).DimDisabled(dim)
+	color := t.TextMuted
+	if !btn.IsDisabled() {
+		btn.Cursor(ui.CursorPointer).OnClick(onClick)
+		if btn.Pressed() {
+			color = t.Text
+			btn.Background(t.Text.Alpha(.09))
+		} else if btn.Hovered() {
+			color = t.Text
+			btn.Background(t.Text.Alpha(.05))
+		}
+	}
+	btn.Children(func() {
+		ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).TextColor(color).AccessHidden(true)
+	})
+}
+
+func pageNavActiveMark(c *ui.Context, markX float32, disabled bool) {
+	t := c.Theme()
+	face := theme.OverlaySurfaceColor(t)
+	edge := t.Border.Alpha(.75)
+	if t.Dark {
+		face = t.Surface.Mix(t.SurfaceHover, .35)
+		edge = t.Border.Mix(t.Text, .16)
+	}
+	mark := ui.Box(c).Absolute().Left(markX).Top(0).
+		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize/2).
+		Background(face).Border(1, edge).ZIndex(-1).
+		AccessHidden(true).HitTest(pageNavNoHitTest)
+	if t.Dark {
+		mark.Shadow(0, 1, 2, 0, ui.Hex("#000000").Alpha(.38))
+	} else {
+		mark.Shadow(0, 1, 2, 0, t.Text.Alpha(.08))
+	}
+	if disabled {
+		mark.Opacity(.55)
+	}
+}
+
+func pageNavPageButton(c *ui.Context, page int, active bool, slotX, alpha float32, interactive, groupDisabled bool, onChange func(int)) {
+	t := c.Theme()
+	btn := ui.ButtonBase(c).
+		Absolute().Left(slotX+pageNavClipPadX).Top(pageNavClipPadY).
+		Size(pageNavSlotSize, pageNavSlotSize).Radius(pageNavSlotSize / 2).
+		Center().Shrink(0).FocusRingOffset(-2).
+		Label(i18n.Text(c, "paginationPage", map[string]any{"page": page})).
+		Disabled(!interactive).DimDisabled(false)
+	if groupDisabled {
+		alpha *= .5
+	}
+	if alpha < 0.999 {
+		btn.Opacity(alpha)
+	}
+	color := t.TextMuted
+	weight := 400
+	if active {
+		btn.Current(ui.CurrentPage)
+		color = t.Text
+		weight = 600
+	} else if !btn.IsDisabled() {
+		btn.Cursor(ui.CursorPointer).OnClick(func() {
+			onChange(page)
+		})
+		if btn.Pressed() {
+			color = t.Text
+			btn.Background(t.Text.Alpha(.09))
+		} else if btn.Hovered() {
+			color = t.Text
+			btn.Background(t.Text.Alpha(.05))
+		}
+	}
+	btn.Children(func() {
+		ui.Text(c, strconv.Itoa(page)).
+			SingleLine().FontSize(pageNavFontSize(page)).FontWeight(weight).
+			FontFeatures("tnum").TextColor(color).AccessHidden(true)
+	})
+}
+
+func pageNavTransitItem(c *ui.Context, page int, slotX, alpha float32, groupDisabled bool) {
+	if groupDisabled {
+		alpha *= .5
+	}
+	t := c.Theme()
+	ui.Box(c).
+		Absolute().Left(slotX+pageNavClipPadX).Top(pageNavClipPadY).
+		Size(pageNavSlotSize, pageNavSlotSize).Center().
+		Opacity(alpha).AccessHidden(true).HitTest(pageNavNoHitTest).
+		Children(func() {
+			ui.Text(c, strconv.Itoa(page)).
+				SingleLine().FontSize(pageNavFontSize(page)).FontWeight(400).
+				FontFeatures("tnum").TextColor(t.TextMuted).AccessHidden(true)
+		})
+}
+
+func pageNavFontSize(page int) float32 {
+	switch {
+	case page >= 10000:
+		return 11
+	case page >= 1000:
+		return 12
+	default:
+		return theme.FontBody
+	}
+}
+
+func pageNavEdgeAlpha(slotX, maxSlotX float32) float32 {
+	if slotX < 0 {
+		return min(max(1+slotX/pageNavFadeSpan, 0), 1)
+	}
+	if slotX > maxSlotX {
+		return min(max(1-(slotX-maxSlotX)/pageNavFadeSpan, 0), 1)
+	}
+	return 1
+}
+
+func pageNavAbs(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func pageNavNoHitTest(float32, float32, ui.Rect) bool { return false }
 
 // StyleTreeRow styles a native TreeBase Item.Row without replacing its focus or
 // keyboard engine. Call before Children; supply native Depth and selected ID match.
