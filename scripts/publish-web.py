@@ -76,9 +76,27 @@ def confirms_version(url, expected):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-only', action='store_true', help='build without publishing')
-    parser.add_argument('--config', type=Path, default=Path.home()/'.config/mila-ui-preview.json')
+    parser.add_argument('--config', type=Path, help='optional local configuration; required for publishing')
+    parser.add_argument('--output', type=Path, help='preview records/output directory')
     args = parser.parse_args()
-    config = json.loads(args.config.read_text())
+    config_path = args.config or Path.home()/'.config/mila-ui-preview.json'
+    config = {}
+    if args.config is not None or config_path.is_file():
+        try:
+            config = json.loads(config_path.read_text())
+        except (OSError, ValueError) as error:
+            parser.error(f'cannot read preview configuration: {error}')
+        if not isinstance(config, dict):
+            parser.error('preview configuration must be a JSON object')
+    if args.output is not None:
+        config['output'] = str(args.output)
+    if args.build_only:
+        config.setdefault('output', str(Path.home()/'.cache/mila-ui/web-preview'))
+    else:
+        missing = [key for key in ('output', 'credentials', 'project') if not config.get(key)]
+        if missing:
+            parser.error('publishing requires configuration keys: '+', '.join(missing)
+                         +'; use --build-only for a local preview without credentials')
     env = dict(os.environ)
     if config.get('go_binary'):
         env['PATH'] = str(Path(config['go_binary']).parent) + os.pathsep + env.get('PATH', '')

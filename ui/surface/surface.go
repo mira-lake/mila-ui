@@ -112,7 +112,8 @@ func InfoCard(c *ui.Context) ui.Element {
 	return Card(c, CardInfo)
 }
 
-// CardKind defines a surface model or configuration value.
+// CardKind selects the shared padding and border treatment of a Card.
+// The zero value is CardInfo.
 // These are the library's existing card roles, not arbitrary styling options.
 // Keep their shared surface here and retain each role's established density.
 type CardKind uint8

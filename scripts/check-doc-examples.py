@@ -41,6 +41,9 @@ def main():
             f'replace github.com/mira-lake/mila-ui => "{ROOT}"\n'
         )
         (work / "go.sum").write_bytes((ROOT / "go.sum").read_bytes())
+        consumer = work / "consumer"
+        consumer.mkdir()
+        (consumer / "consumer_test.go").write_bytes((ROOT / "scripts/testdata/consumer_test.go").read_bytes())
         for number, (path, index, source) in enumerate(complete):
             target = work / f"example{number:03}"
             target.mkdir()
@@ -50,10 +53,11 @@ def main():
         if sdk == "enhanced":
             command = [sys.executable, str(ROOT / "enhancements/mygo-v0.8.3/build.py")]
         result = subprocess.run(
-            [*command, "test", "-mod=mod", "./..."], cwd=work,
+            [*command, "test", "-count=1", "-timeout=5m", "-mod=mod", "./..."], cwd=work,
             env=dict(os.environ, CGO_ENABLED="0", GOWORK="off"),
         )
         print(f"{len(complete)} complete examples; {fragments} contextual fragments require their documented host state", flush=True)
+        print("Public composition smoke executed in an independent consumer module", flush=True)
         return result.returncode
 
 

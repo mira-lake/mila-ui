@@ -28,7 +28,9 @@ func NewCodeInput(length int) *CodeInputState {
 // Value joins the current slots; Complete distinguishes a full code from holes.
 func (s *CodeInputState) Value() string { return strings.Join(s.Cells, "") }
 
-// Complete performs the Complete operation on this input state.
+// Complete reports whether there is at least one slot and every slot contains
+// exactly one byte. CodeInput normalizes interactive input to ASCII; directly
+// assigned Cells remain caller-owned and are not validated as digits here.
 func (s *CodeInputState) Complete() bool {
 	if len(s.Cells) == 0 {
 		return false
