@@ -272,6 +272,9 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 					Size:         button.Small,
 					ReduceMotion: true,
 				}).Bind(&local.add).OnClick(o.OnAdd)
+				if o.Variant != TabsDeck {
+					addBtn.Margin(0, 4).FocusRingOffset(-2)
+				}
 				if o.Variant == TabsDeck {
 					if rtl {
 						addBtn.Margin(0, 0, 0, 4)
@@ -413,7 +416,7 @@ func styleTabStrip(c *ui.Context, o TabsOptions) ui.Element {
 		}
 		return row.Radius(t.Radius+3).Background(railFill).Border(1, railBorder)
 	}
-	return row.Border(1, t.Border).BorderWidth(0, 0, 1, 0)
+	return row.Border(1, t.Border.Alpha(.65)).BorderWidth(0, 0, 1, 0)
 }
 
 func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o TabsOptions) {
@@ -460,22 +463,55 @@ func styleTab(c *ui.Context, tab ui.Element, on, closable, reorderable bool, o T
 		return
 	}
 
-	tab.Height(button.Medium.Height()).Padding(0, theme.SpaceControl).Gap(theme.SpaceInline).MinWidth(0).MaxWidth(maxWidth).Shrink(0).FontSize(theme.FontBody).
-		TextColor(t.TextMuted).Border(1, ui.Transparent).BorderWidth(0, 0, 2, 0)
-	if tab.Hovered() && !tab.IsDisabled() {
-		tab.Background(t.SurfaceHover)
+	// Keep the underline and card forms distinct from the inset deck, while
+	// sharing its compact type, centered content and restrained surface hierarchy.
+	tab.Height(38).Padding(0, theme.SpaceControl).Gap(theme.SpaceInline).
+		AlignItems(ui.Center).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
+		FontSize(theme.FontBody).FontWeight(500).TextColor(t.TextMuted).
+		Radius(t.Radius, t.Radius, 0, 0).FocusRingOffset(-3)
+	if closable {
+		if c.Direction() == ui.RightToLeft {
+			tab.Padding(0, theme.SpaceControl, 0, 4)
+		} else {
+			tab.Padding(0, 4, 0, theme.SpaceControl)
+		}
 	}
 	if o.Variant == TabsCard {
-		tab.Radius(t.Radius, t.Radius, 0, 0).Border(1, t.Border).BorderWidth(1, 1, 2, 1)
+		tab.Border(1, t.Border.Alpha(.6)).BorderWidth(1, 1, 0, 1)
 		if on {
-			tab.Background(t.Surface)
+			face, edge := deckElevatedColors(t, o.Accent != (ui.Color{}), color)
+			tab.Background(face).BorderColor(edge)
 		}
 	}
 	if on {
-		tab.TextColor(color).FontWeight(600).BorderColor(color)
+		ink := t.Text
+		if o.Accent != (ui.Color{}) {
+			ink = color
+		}
+		tab.TextColor(ink).FontWeight(600)
+	}
+	if !tab.IsDisabled() {
+		if tab.Pressed() {
+			tab.Background(t.SurfacePressed)
+		} else if tab.Hovered() && !on {
+			tab.Background(t.Text.Alpha(.045)).TextColor(t.Text)
+		}
 	}
 	if tab.IsDisabled() {
-		tab.TextColor(t.TextMuted.Alpha(.55))
+		tab.TextColor(t.TextMuted.Alpha(.52))
+	}
+	if on {
+		// Paint the inset marker without changing the label's layout or baseline.
+		// The native focus ring remains separate from selection.
+		marker := color
+		if tab.IsDisabled() {
+			marker = t.TextMuted.Alpha(.35)
+		}
+		tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			inset := theme.SpaceControl
+			p.Fill(ui.Rect{X: r.X + inset, Y: r.Y + r.H - 2,
+				W: max(float32(0), r.W-2*inset), H: 2}, marker, 1)
+		})
 	}
 }
 
