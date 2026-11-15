@@ -48,8 +48,10 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 		cw = min(max(*o.ToolWidth, minPane), max(minPane, remaining-1-minPane))
 	}
 	return ui.Box(c).Direction(ui.LeftToRight).Width(o.Width).MinWidth(0).Children(func() {
+		// Hidden retains native capture state. Disable hidden rails as well
+		// so a held drag cannot change saved widths while they are absent.
 		c.Key("navigation-rail")
-		ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Hidden(!showA).Children(func() {
+		ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Hidden(!showA).Disabled(!showA).Children(func() {
 			ui.Split(c, o.NavigationWidth, func() {}, func() {}).SplitReset(o.NavigationReset).Fill()
 		})
 		c.Key("tool-rail")
@@ -57,7 +59,7 @@ func WorkbenchLayout(c *ui.Context, o WorkbenchLayoutOptions, navigation, conver
 		if showA {
 			left = aw + 1
 		}
-		ui.Box(c).Absolute().Top(0).Bottom(0).Left(left).Right(0).Direction(ui.RightToLeft).Hidden(!showC).Children(func() {
+		ui.Box(c).Absolute().Top(0).Bottom(0).Left(left).Right(0).Direction(ui.RightToLeft).Hidden(!showC).Disabled(!showC).Children(func() {
 			ui.Split(c, o.ToolWidth, func() {}, func() {}).SplitReset(o.ToolReset).Fill()
 		})
 		c.Key("slots")
