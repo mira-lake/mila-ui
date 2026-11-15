@@ -41,7 +41,8 @@ func PathValue(c *ui.Context, value string, o PathValueOptions) ui.Element {
 		}
 		if fit.text != value || fit.font != font || fit.size != size || fit.width != r.W {
 			display := strings.Map(func(r rune) rune {
-				if r == '\n' || r == '\r' || r == '\t' {
+				switch r {
+				case '\t', '\n', '\v', '\f', '\r', '\u0085', '\u2028', '\u2029':
 					return ' '
 				}
 				return r

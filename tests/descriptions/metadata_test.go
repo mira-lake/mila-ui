@@ -128,7 +128,8 @@ func TestRichValuesKeepIndependentNativeActionsThroughRebuilds(t *testing.T) {
 					}},
 				}
 				if reverse {
-					items[0], items[2] = items[2], items[0]
+					// Move the focused path slot as well as its siblings.
+					items[0], items[1], items[2] = items[2], items[0], items[1]
 				}
 				descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: "Metadata", Compact: true, Items: items})
 			}
@@ -148,7 +149,7 @@ func TestRichValuesKeepIndependentNativeActionsThroughRebuilds(t *testing.T) {
 		t.Fatal("copy action crossed control boundaries")
 	}
 	reverse = true
-	path = "/collections/updated/修订目录.md"
+	path = "/collections/updated/修订\u2028目录.md"
 	tt.Frame()
 	if !focused {
 		t.Fatal("reordering stable item IDs lost action focus")
