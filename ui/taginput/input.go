@@ -17,6 +17,7 @@ import (
 type State struct {
 	Draft     string
 	editor    ui.Handle
+	field     ui.Handle
 	tags      map[string]*ui.Handle
 	duplicate string
 	composing bool
@@ -64,7 +65,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			state.tags[value] = &ui.Handle{}
 		}
 	}
-	if !strings.EqualFold(strings.TrimSpace(state.Draft), state.duplicate) {
+	if disabled || o.ReadOnly || !state.field.FocusWithin(c) || !slices.Contains(*values, state.duplicate) || !strings.EqualFold(strings.TrimSpace(state.Draft), strings.TrimSpace(state.duplicate)) {
 		state.duplicate = ""
 	}
 	editable := !disabled && !o.ReadOnly
@@ -109,7 +110,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		state.duplicate = ""
 		notify()
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Disabled(disabled)
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Bind(&state.field).Disabled(disabled)
 	root.Children(func() {
 		var label ui.Element
 		if o.Label != "" {
@@ -127,25 +128,47 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					name = i18n.Text(c, "tagClose", map[string]any{"label": value})
 				}
 				chip := ui.ButtonBase(c).Bind(h).Label(name).
-					Tooltip(value).MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
+					MinWidth(0).MaxWidthPercent(100).Height(24).Padding(0, 7).Gap(5).
 					Radius(5).Border(1, t.Border).Background(t.Surface).Disabled(disabled || o.ReadOnly).DimDisabled(false)
 				edge := t.Border
-				if h.Focused(c) || state.duplicate == value {
+				if state.duplicate == value {
+					edge = t.TextMuted
+					chip.Background(t.SurfaceHover)
+				}
+				if h.Focused(c) {
 					edge = t.Focus
 				}
 				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
 					edge = chip.AnimateColor("edge", edge, ui.Animation{Duration: 120 * time.Millisecond})
 				}
 				chip.BorderColor(edge)
-				if chip.Hovered() && editable {
-					chip.Background(t.SurfaceHover)
+				closeColor := t.TextMuted
+				if editable {
+					chip.Cursor(ui.CursorPointer)
+					if chip.Hovered() || chip.Pressed() {
+						chip.Background(t.SurfaceHover)
+						if !h.Focused(c) {
+							chip.BorderColor(t.TextMuted)
+						}
+						closeColor = t.Text
+					}
+					if chip.Pressed() {
+						chip.Background(t.SurfacePressed)
+					}
 				}
+				var text ui.Element
 				chip.Children(func() {
-					ui.Text(c, value).FontSize(theme.FontCaption).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(true)
+					text = ui.Text(c, value).Font(t.Font).FontSize(theme.FontCaption).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).AccessHidden(true)
 					if !o.ReadOnly {
-						ui.Icon(c, icons.X()).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+						ui.Icon(c, icons.X()).Size(12, 12).Shrink(0).TextColor(closeColor).AccessHidden(true)
 					}
 				})
+				// Compare native shaping with the committed text box, so only
+				// ellipsized values describe themselves on hover/keyboard focus.
+				width, _ := c.MeasureText(0, ui.Span{Text: value, Font: t.Font, Size: theme.FontCaption, Weight: 500})
+				if available := text.Bounds().W; available > 0 && width > available+.5 {
+					chip.Tooltip(value)
+				}
 				if editable {
 					chip.OnClick(func() { remove(index) }).OnShortcut(0, ui.KeyBackspace, func() { remove(index) }).OnShortcut(0, ui.KeyDelete, func() { remove(index) })
 					chip.OnShortcut(0, ui.KeyEscape, func() { state.editor.Focus(c) })
@@ -189,7 +212,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				return false
 			})
 		})
-		if frame.FocusWithin() && !disabled {
+		if state.editor.Focused(c) && !disabled {
 			frame.BorderColor(t.Focus).Shadow(0, 0, 0, 2, t.Focus.Alpha(.22))
 		}
 		if o.Invalid {

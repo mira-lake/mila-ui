@@ -3,6 +3,7 @@ package taginput_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/taginput"
@@ -186,5 +187,95 @@ func TestWrappingLongTagsAndStableEditor(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if !slices.Equal(values, []string{"new", "resume"}) {
 		t.Fatal("external update replaced editor")
+	}
+}
+
+func TestDuplicateFeedbackEndsWithoutChangingDraft(t *testing.T) {
+	for _, change := range []string{"blur", "readonly", "disabled", "external"} {
+		t.Run(change, func(t *testing.T) {
+			var state taginput.State
+			values := []string{"web"}
+			readonly, disabled := false, false
+			calls := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Width(260).Children(func() {
+					c.Key("tags")
+					taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", ReadOnly: readonly, Disabled: disabled, Description: "Add project tags", OnChange: func([]string) { calls++ }})
+					ui.Button(c, "Outside")
+				})
+			}, 320, 220)
+			if err := tt.Click("Tags"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Type("WEB")
+			tt.Key(0, ui.KeyEnter)
+			if !tt.HasText("「web」已在标签中。") {
+				t.Fatal("missing unambiguous duplicate message")
+			}
+			switch change {
+			case "blur":
+				if err := tt.Click("Outside"); err != nil {
+					t.Fatal(err)
+				}
+			case "readonly":
+				readonly = true
+			case "disabled":
+				disabled = true
+			case "external":
+				values = []string{"host"}
+			}
+			tt.Frame()
+			if tt.HasText("「web」已在标签中。") || !tt.HasText("Add project tags") || state.Draft != "WEB" || calls != 0 {
+				t.Fatal("ending feedback changed the draft, called the host, or retained stale status")
+			}
+		})
+	}
+}
+
+func TestOnlyTruncatedTagsHaveHoverAndKeyboardTooltips(t *testing.T) {
+	var state taginput.State
+	long := "customer-facing-accessibility-review"
+	values := []string{"web", long}
+	width := float32(170)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(width).Children(func() {
+			c.Key("tags")
+			taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", ReduceMotion: true})
+		})
+	}, 600, 240)
+	tt.SetLocale("en")
+	tt.Frame()
+	short, _ := tt.AccessByRole(ui.RoleButton, "Remove web")
+	clipped, _ := tt.AccessByRole(ui.RoleButton, "Remove "+long)
+	if short.Description != "" || clipped.Description != long {
+		t.Fatalf("tooltip descriptions: short=%q long=%q", short.Description, clipped.Description)
+	}
+	tt.Move(short.Bounds.X+short.Bounds.W/2, short.Bounds.Y+short.Bounds.H/2)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("complete short tag shows redundant tooltip")
+	}
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Advance(time.Second)
+	if !tt.Focused("Remove " + long) {
+		t.Fatal("keyboard pick lost tag identity")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatalf("keyboard-focused clipped tag has no full-value tooltip; texts=%q", tt.Texts())
+	}
+	width = 560
+	tt.Frame()
+	tt.Frame()
+	expanded, _ := tt.AccessByRole(ui.RoleButton, "Remove "+long)
+	if expanded.Description != "" {
+		t.Fatal("tooltip remains after value fits")
+	}
+	if !tt.Focused("Remove " + long) {
+		t.Fatal("resize lost focus")
 	}
 }

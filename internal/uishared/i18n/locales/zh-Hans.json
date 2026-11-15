@@ -765,7 +765,7 @@
   "windowReleased": "已释放 {amount}",
   "windowRunning": "正在整理较早消息",
   "windowThreshold": "{percent}% 压缩阈值",
-  "tagInputDuplicate": "已添加「{label}」。",
+  "tagInputDuplicate": "「{label}」已在标签中。",
   "@tagInputDuplicate": {
     "placeholders": {
       "label": {
