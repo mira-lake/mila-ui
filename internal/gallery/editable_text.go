@@ -52,7 +52,8 @@ func (d *editableTextDemo) confirm(index int, language string, q editabletext.Ch
 }
 
 func renderEditableText(c *ui.Context, index int, d *editableTextDemo) {
-	d.ensure(index, c.Locale())
+	language := c.Locale()
+	d.ensure(index, language)
 	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(540).Gap(22)
 	if d.Narrow {
 		stage.MaxWidth(260)
@@ -72,9 +73,9 @@ func renderEditableText(c *ui.Context, index int, d *editableTextDemo) {
 				if index == 1 {
 					label = editableCopy(c.Locale(), "DescriptionLabel")
 				}
-				ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, label).PaddingStart(6).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				o := editabletext.Options{Label: label, Placeholder: editableCopy(c.Locale(), "Placeholder"), Multiline: index == 1,
-					ReadOnly: d.ReadOnly, Disabled: d.Disabled, OnConfirm: func(q editabletext.Change) error { return d.confirm(index, c.Locale(), q) }}
+					ReadOnly: d.ReadOnly, Disabled: d.Disabled, OnConfirm: func(q editabletext.Change) error { return d.confirm(index, language, q) }}
 				if index == 0 {
 					o.FontSize, o.FontWeight = 20, 600
 				}
@@ -88,33 +89,34 @@ func (s *State) editableTextSections(index int) []documentSection {
 	d := &s.EditableTexts[index]
 	d.ensure(index, s.locale)
 	return []documentSection{{ID: "usage", Title: editableCopy(s.locale, fmt.Sprintf("Title%d", index)), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: editableTextIDs[index], Label: editableCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Code: editableTextSource(index, c.Locale(), d),
+		language := c.Locale()
+		s.documentExample(c, documentExampleOptions{ID: editableTextIDs[index], Label: editableCopy(language, fmt.Sprintf("Title%d", index)), Code: editableTextSource(index, language, d),
 			Preview: func() { renderEditableText(c, index, d) }, Settings: func() {
 				ui.Row(c).Wrap().Gap(12).Children(func() {
-					checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: editableCopy(c.Locale(), "ReadOnly")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: editableCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: editableCopy(c.Locale(), "Narrow")})
+					checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: editableCopy(language, "ReadOnly")})
+					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: editableCopy(language, "Disabled")})
+					checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: editableCopy(language, "Narrow")})
 				})
 				ui.Row(c).Wrap().Gap(8).Children(func() {
 					for _, action := range []string{"Replace", "Clear", "External", "Switch"} {
 						c.Key(action)
-						button.Button(c, editableCopy(c.Locale(), action), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						button.Button(c, editableCopy(language, action), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 							switch action {
 							case "Replace":
-								d.Fields[0].ReplaceDraft(d.Sources[0].ID, editableCopy(c.Locale(), "Replacement"))
+								d.Fields[0].ReplaceDraft(d.Sources[0].ID, editableCopy(language, "Replacement"))
 							case "Clear":
 								d.Fields[0].ReplaceDraft(d.Sources[0].ID, "")
 							case "External":
 								d.Sources[0].Revision++
-								d.Sources[0].Value = editableCopy(c.Locale(), "ExternalValue")
+								d.Sources[0].Value = editableCopy(language, "ExternalValue")
 							case "Switch":
 								d.Other = !d.Other
-								id, value := "thread-17/title", editableCopy(c.Locale(), "NameValue")
+								id, value := "thread-17/title", editableCopy(language, "NameValue")
 								if index == 1 {
-									id, value = "project-8/description", editableCopy(c.Locale(), "DescriptionValue")
+									id, value = "project-8/description", editableCopy(language, "DescriptionValue")
 								}
 								if d.Other {
-									id, value = "thread-29/title", editableCopy(c.Locale(), "OtherValue")
+									id, value = "thread-29/title", editableCopy(language, "OtherValue")
 								}
 								d.Sources[0] = editabletext.Source{ID: id, Revision: d.Sources[0].Revision + 1, Value: value}
 							}
@@ -163,7 +165,7 @@ func editableTextSource(index int, language string, d *editableTextDemo) string 
 		if index == 1 {
 			label = editableCopy(language, "DescriptionLabel")
 		}
-		fmt.Fprintf(&b, "        c.Key(%d)\n        ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {\n            ui.Text(c, %q).FontSize(12).TextColor(c.Theme().TextMuted)\n            editabletext.Text(c, &m.Fields[%d], m.Sources[%d], editabletext.Options{\n                Label: %q, Placeholder: %q, Multiline: %t, ReadOnly: %t, Disabled: %t,\n", i, label, i, i, label, editableCopy(language, "Placeholder"), index == 1, d.ReadOnly, d.Disabled)
+		fmt.Fprintf(&b, "        c.Key(%d)\n        ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {\n            ui.Text(c, %q).PaddingStart(6).FontSize(12).TextColor(c.Theme().TextMuted)\n            editabletext.Text(c, &m.Fields[%d], m.Sources[%d], editabletext.Options{\n                Label: %q, Placeholder: %q, Multiline: %t, ReadOnly: %t, Disabled: %t,\n", i, label, i, i, label, editableCopy(language, "Placeholder"), index == 1, d.ReadOnly, d.Disabled)
 		if index == 0 {
 			b.WriteString("                FontSize: 20, FontWeight: 600,\n")
 		}

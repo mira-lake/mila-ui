@@ -30,8 +30,9 @@ type Options struct {
 
 // Text builds a naturally styled native reader/editor with reserved action space.
 // Key each instance before calling and retain a distinct State for each field.
-// Reading and editing share the same native text geometry. Click text or the
-// pencil, or focus the text and press Enter/F2, to edit with all text selected.
+// Reading and editing share typography, padding and available text width.
+// Click text or the pencil, or focus the text and press Enter/F2, to edit with
+// all text selected.
 // Read-only text remains selectable/copyable. Confirm/cancel returns focus to the
 // text; blur cancellation does not steal the destination's focus. External Source
 // changes overwrite the current draft, including during editing. Changing ID
@@ -63,14 +64,15 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			return
 		}
 		s.draft, s.errorText = source.Value, ""
-		s.editing, s.focus, s.selectAll, s.sawFocus = true, true, true, false
+		s.epoch++
+		s.editing, s.focus, s.selectAll, s.sawFocus, s.showFocus = true, true, true, false, false
 	}
 	cancel := func() {
 		if !current() || !s.editing {
 			return
 		}
 		s.Cancel()
-		s.focus = true
+		s.focus, s.showFocus = true, true
 	}
 	confirm := func(value string) {
 		if !current() || !s.editing || !writable {
@@ -89,7 +91,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			}
 		}
 		s.Cancel()
-		s.focus = true
+		s.focus, s.showFocus = true, true
 	}
 	fontSize := o.FontSize
 	if fontSize <= 0 {
@@ -106,10 +108,26 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Disabled(o.Disabled)
 	root.Children(func() {
 		row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Bind(&s.group)
+		if !s.editing && row.Hovered() && writable {
+			row.Background(c.Theme().Text.Alpha(.035)).Radius(6)
+		}
 		row.Children(func() {
 			c.Key(s.epoch)
 			var editor ui.Element
-			if o.Multiline {
+			readingName := !s.editing && !o.Multiline
+			if readingName {
+				display := s.draft
+				if display == "" {
+					display = o.Placeholder
+				}
+				editor = ui.Text(c, display).SingleLine().Focusable().Tooltip(s.draft).Description(s.draft).
+					OnShortcut(0, ui.KeyEnter, begin).OnShortcut(0, ui.KeyF2, begin)
+				if s.draft == "" {
+					editor.TextColor(c.Theme().TextMuted)
+				} else {
+					editor.Selectable()
+				}
+			} else if o.Multiline {
 				editor = ui.TextAreaBase(c, &s.draft).Lines(1, lines)
 			} else {
 				editor = ui.TextInputBase(c, &s.draft)
@@ -148,7 +166,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 					}
 					return false
 				})
-			if !s.editing && editor.FocusVisible() && !o.Disabled {
+			if !s.editing && (editor.FocusVisible() || s.showFocus && (s.editor.Focused(c) || s.focus)) && !o.Disabled {
 				editor.BorderColor(c.Theme().Focus.Alpha(.55))
 			}
 			if s.editing {
@@ -161,8 +179,15 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 				s.editor.Focus(c)
 				s.focus = false
 			}
+			if !s.editing && !readingName && s.readEpoch != s.epoch {
+				// A newly bound native editor starts with its caret at the end. Reading
+				// must start at the beginning, not inherit the last editing viewport.
+				editor.SetTextSelection(0, 0)
+				s.readEpoch = s.epoch
+			}
 			if s.selectAll {
-				editor.SetTextSelection(0, utf8.RuneCountInString(s.draft))
+				// Reverse selection keeps the caret and viewport at the beginning.
+				editor.SetTextSelection(utf8.RuneCountInString(s.draft), 0)
 				s.selectAll = false
 			}
 			// Both modes reserve two 28 DIP action slots so wrapping never changes

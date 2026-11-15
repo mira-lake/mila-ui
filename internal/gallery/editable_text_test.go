@@ -2,7 +2,10 @@ package gallery
 
 import (
 	"fmt"
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"strings"
 	"testing"
 )
 
@@ -46,5 +49,32 @@ func TestEditableTextCatalogUsesBothLanguages(t *testing.T) {
 				t.Fatalf("%s purpose: %q != %q", language, got, want)
 			}
 		}
+	}
+}
+
+func TestEditableTextValidationCapturesRenderLocale(t *testing.T) {
+	var d editableTextDemo
+	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(false)); renderEditableText(c, 0, &d) }, 650, 300)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if !d.Fields[0].Editing() {
+		t.Fatal("keyboard activation failed")
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyEnter)
+	if got := d.Fields[0].Error(); got != "Enter a name." {
+		t.Fatalf("English validation used %q", got)
+	}
+	tt.Type(strings.Repeat("x", 161))
+	tt.Key(0, ui.KeyEnter)
+	if got := d.Fields[0].Error(); got != "Use 160 characters or fewer." {
+		t.Fatalf("English length error used %q", got)
+	}
+	tt.SetLocale("zh-Hans")
+	tt.Key(0, ui.KeyEnter)
+	if got := d.Fields[0].Error(); got != "请控制在 160 个字符以内。" {
+		t.Fatalf("Chinese length error used %q", got)
 	}
 }

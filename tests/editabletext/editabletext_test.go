@@ -295,3 +295,69 @@ func TestReadOnlyCopiesAndMissingHandlerCannotActivate(t *testing.T) {
 		t.Fatal("missing handler allowed editing")
 	}
 }
+
+func TestLongNameReaderCopiesFullValueAndPreservesEditGeometry(t *testing.T) {
+	f, tt := setup()
+	f.source[0].Value = strings.Repeat("Quarterly release review ", 8)
+	tt.Frame()
+	before, _ := tt.Access("First")
+	click(t, tt, "First")
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Ctrl, ui.KeyC)
+	if tt.Clipboard() != f.source[0].Value {
+		t.Fatal("ellipsized reader copied a truncated business value")
+	}
+	tt.Key(0, ui.KeyF2)
+	after, _ := tt.Access("First")
+	if before.Bounds != after.Bounds {
+		t.Fatalf("name reader/editor geometry changed: %v -> %v", before.Bounds, after.Bounds)
+	}
+	tt.Type("Renamed without a hidden suffix")
+	tt.Key(0, ui.KeyEnter)
+	if len(f.changes) != 1 || f.changes[0].Value != "Renamed without a hidden suffix" {
+		t.Fatal("activation did not select the complete long value")
+	}
+}
+
+func TestDescriptionReadingReturnsToBeginningAfterConfirmation(t *testing.T) {
+	f, tt := setup()
+	f.multiline = true
+	f.source[0].Value = strings.Repeat("Beginning and middle of a long description. ", 12)
+	tt.Frame()
+	tt.Move(330, 390)
+	before := tt.Image()
+	bounds, _ := tt.Access("First")
+	click(t, tt, "First")
+	f.adopt = true
+	tt.Type(f.source[0].Value + " A new ending.")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if len(f.changes) != 1 {
+		t.Fatal("host adoption was not exercised")
+	}
+	tt.Move(330, 390)
+	after := tt.Image()
+	// Compare actual rendered text, excluding focus borders and neighboring actions.
+	r := bounds.Bounds
+	for y := int(r.Y) + 4; y < int(r.Y+r.H)-4; y++ {
+		for x := int(r.X) + 4; x < int(r.X+r.W)-4; x++ {
+			if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+				t.Fatalf("reading retained an editing viewport at (%d,%d)", x, y)
+			}
+		}
+	}
+}
+
+func TestEmptyReaderDoesNotCopyPlaceholderAsValue(t *testing.T) {
+	var state editabletext.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		editabletext.Text(c, &state, editabletext.Source{ID: "project/title"}, editabletext.Options{Label: "Title", Placeholder: "Add text"})
+	}, 300, 120)
+	tt.SetClipboard("existing clipboard")
+	click(t, tt, "Title")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Ctrl, ui.KeyC)
+	if tt.Clipboard() != "existing clipboard" || state.Draft() != "" {
+		t.Fatal("placeholder became field content")
+	}
+}

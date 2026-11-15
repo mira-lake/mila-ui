@@ -27,6 +27,8 @@ type State struct {
 	draft                               string
 	editing, sawFocus, focus, selectAll bool
 	errorText                           string
+	showFocus                           bool
+	readEpoch                           uint64
 	epoch                               uint64
 	group, editor                       ui.Handle
 }
