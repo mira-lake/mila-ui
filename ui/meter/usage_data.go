@@ -57,7 +57,9 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 	budgetValid := true
 	if o.Buffer != nil {
 		buffer = o.Buffer.Amount
-		budgetValid = o.Buffer.Known && contextFinite(buffer) && buffer >= 0 && v.Used.Amount+buffer <= v.Window.Amount
+		// Use the complete partition's rounding tolerance here too; a strict
+		// comparison rejects .1 used plus .2 reserved in a .3 window.
+		budgetValid = o.Buffer.Known && contextFinite(buffer) && buffer >= 0 && v.Used.Amount+buffer-v.Window.Amount <= 1e-9*v.Window.Amount
 		if budgetValid {
 			parts = append(parts, usageTrackItem{usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), buffer, c.Theme().TextMuted})
 		}

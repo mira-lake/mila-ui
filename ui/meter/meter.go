@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	statuspkg "github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 )
@@ -59,21 +58,15 @@ func usageValid(used, limit float64) bool {
 	return contextFinite(used) && contextFinite(limit) && used >= 0 && limit > 0 && contextFinite(used/limit*100)
 }
 
-func usageParts(o UsageMeterOptions) ([]statuspkg.CompositionPart, float64, bool) {
-	parts := make([]statuspkg.CompositionPart, 0, len(o.Segments))
+func usageSegmentTotal(o UsageMeterOptions) (float64, bool) {
 	sum := 0.0
-	for i, segment := range o.Segments {
+	for _, segment := range o.Segments {
 		if !contextFinite(segment.Value) || segment.Value < 0 {
-			return nil, 0, false
+			return 0, false
 		}
 		sum += segment.Value
-		color := segment.Color
-		if color == ui.Transparent {
-			color = UsageColor(i)
-		}
-		parts = append(parts, statuspkg.CompositionPart{Amount: segment.Value, Color: color})
 	}
-	return parts, sum, contextFinite(sum) && math.Abs(sum-o.Used) <= 1e-9*o.Used
+	return sum, contextFinite(sum) && math.Abs(sum-o.Used) <= 1e-9*o.Used
 }
 
 // UsageMeter shows the actual used/limit pair with optional colored categories.
@@ -105,12 +98,12 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			status = i18n.Text(c, "usageNear", nil)
 			tone = c.Theme().Warning
 		}
-		parts, sum, comparable := usageParts(o)
+		sum, comparable := usageSegmentTotal(o)
 		denominator := math.Max(o.Limit, o.Used)
 		if comparable {
 			denominator = math.Max(denominator, sum)
 		}
-		items := usageTrackItems(c, o, parts, comparable)
+		items := usageTrackItems(c, o, comparable)
 		state.reconcile(items)
 		c.OnShortcut(0, ui.KeyEscape, func() { state.hasPinned = false; state.suppressFocus = true })
 		// Build the headline slot first, then fill it after native hover/focus queries.
