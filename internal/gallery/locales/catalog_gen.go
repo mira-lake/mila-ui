@@ -27931,3 +27931,19 @@ func EtDuration() string { return In(i18n.Locale()).EtDuration() }
 func (msgs Messages) EtDuration() string {
 	return Catalog.Format(msgs.locale, "etDuration", nil)
 }
+
+// EtNarrow returns a localized message.
+func EtNarrow() string { return In(i18n.Locale()).EtNarrow() }
+
+// EtNarrow returns a localized message.
+func (msgs Messages) EtNarrow() string {
+	return Catalog.Format(msgs.locale, "etNarrow", nil)
+}
+
+// EtContractTitle returns a localized message.
+func EtContractTitle() string { return In(i18n.Locale()).EtContractTitle() }
+
+// EtContractTitle returns a localized message.
+func (msgs Messages) EtContractTitle() string {
+	return Catalog.Format(msgs.locale, "etContractTitle", nil)
+}

@@ -6586,5 +6586,13 @@
   "etDuration": "开合时长",
   "@etDuration": {
     "description": "Expandable text transition duration control."
+  },
+  "etNarrow": "窄栏（320 DIP）",
+  "@etNarrow": {
+    "description": "Expandable text settings and reading contract."
+  },
+  "etContractTitle": "阅读与复制",
+  "@etContractTitle": {
+    "description": "Expandable text settings and reading contract."
   }
 }

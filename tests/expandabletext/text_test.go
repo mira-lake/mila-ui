@@ -234,3 +234,59 @@ func TestConfigurableTransitionDurationAndEasing(t *testing.T) {
 		}
 	}
 }
+
+func TestMeasuredLineBudgetForTallGlyphs(t *testing.T) {
+	open := false
+	value := "中文😀\nSecond line"
+	tt := ui.NewTester(func(c *ui.Context) {
+		expandabletext.Text(c, &open, value, expandabletext.Options{Lines: 2, FontSize: 32, LineHeight: .2, ReduceMotion: true}).Width(700)
+	}, 800, 600)
+	tt.Frame()
+	if _, ok := tt.Find("Read more"); ok {
+		t.Fatal("exactly two measured rows must not expose a redundant disclosure with small leading")
+	}
+}
+
+func TestUnicodeWhitespaceAndLeadingBlankPreview(t *testing.T) {
+	open := false
+	value := "\u2003\nFirst 😀\n\u00a0\nLast paragraph"
+	tt := ui.NewTester(func(c *ui.Context) {
+		expandabletext.Text(c, &open, value, expandabletext.Options{Lines: 3, FontSize: 20, LineHeight: 1.5, ReduceMotion: true}).Width(500)
+	}, 600, 700)
+	tt.Frame()
+	toggle, ok := tt.Find("Read more")
+	if !ok || toggle.Y != 64 {
+		t.Fatalf("retain leading gap, omit trailing Unicode whitespace row: %+v", toggle)
+	}
+	if !tt.HasText(value) {
+		t.Fatal("original Unicode content disappeared")
+	}
+}
+
+func TestDisclosureMountingPreservesSiblingFocus(t *testing.T) {
+	value := "Short text"
+	open := false
+	var tail ui.Handle
+	focused := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			c.Key("message")
+			expandabletext.Text(c, &open, value, expandabletext.Options{ReduceMotion: true}).Width(300)
+			ui.Button(c, "Tail action").Bind(&tail)
+			focused = tail.Focused(c)
+		})
+	}, 500, 1000)
+	if err := tt.Click("Tail action"); err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{strings.Repeat("Long 中文 content. ", 30), "Short text again"} {
+		value = next
+		tt.Frame()
+		if !focused {
+			t.Fatal("disclosure mount/unmount changed an unrelated sibling's identity/focus")
+		}
+	}
+	if _, ok := tt.Find("Read more"); ok {
+		t.Fatal("short text kept disclosure subtree")
+	}
+}

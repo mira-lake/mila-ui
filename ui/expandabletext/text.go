@@ -26,11 +26,11 @@ type Options struct {
 }
 
 type measurement struct {
-	value, family, locale      string
-	primed                     bool
-	lines                      int
-	preview                    float32
-	width, size, leading, full float32
+	value                            string
+	font                             ui.Font
+	primed, overflow                 bool
+	lines                            int
+	width, preview, fadeHeight, full float32
 }
 
 // Text displays value without modifying it. Keep expanded with the original
@@ -52,6 +52,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 	if family == "" {
 		family = c.Theme().Font
 	}
+	font := ui.Font{Family: family, Size: size, Weight: 400, LineHeight: leading, Lang: c.Locale()}
 	more, less := o.MoreLabel, o.LessLabel
 	if more == "" {
 		more = "Read more"
@@ -67,7 +68,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		var body ui.Element
 		clip.Children(func() {
 			c.Key("text")
-			body = ui.Text(c, value).FillWidth().MinWidth(0).Shrink(0).Font(family).FontSize(size).FontWeight(400).LineHeight(leading).PreserveSpaces().Lang(c.Locale())
+			body = ui.Text(c, value).FillWidth().MinWidth(0).Shrink(0).Font(font.Family).FontSize(font.Size).FontWeight(font.Weight).LineHeight(font.LineHeight).PreserveSpaces().Lang(font.Lang)
 		})
 		width := clip.LayoutBounds().W
 		services := c.Services()
@@ -78,22 +79,22 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 				services.Invalidate()
 			}
 		})
-		full := body.Bounds().H
-		changed := width > 0 && (cache.lines != lines || cache.value != value || cache.locale != c.Locale() || cache.family != family || cache.width != width || cache.size != size || cache.leading != leading)
+		full := body.LayoutBounds().H
+		changed := width > 0 && (cache.lines != lines || cache.value != value || cache.font != font || cache.width != width)
 		if changed {
-			layout := ui.ShapeText(value, ui.Font{Family: family, Size: size, Weight: 400, LineHeight: leading, Lang: c.Locale()}, width)
+			layout := ui.ShapeText(value, font, width)
 			_, full = layout.Size()
-			*cache = measurement{primed: true, locale: c.Locale(), value: value, family: family, width: width, size: size, leading: leading, full: full, lines: lines, preview: previewEnd(layout, value, lines, float32(lines)*size*leading)}
+			preview, fadeHeight, overflow := previewMeasure(layout, value, lines)
+			*cache = measurement{primed: true, value: value, font: font, width: width, full: full, lines: lines, preview: preview, fadeHeight: fadeHeight, overflow: overflow}
 		} else if width > 0 {
 			full = cache.full
 		}
 
-		budget := float32(lines) * size * leading
 		limit := cache.preview
 		if width <= 0 {
-			limit = budget
+			limit = float32(lines) * size * leading
 		}
-		overflow := full > budget+.5 && expanded != nil
+		overflow := cache.overflow && expanded != nil
 		open := expanded == nil || *expanded
 		target := full
 		if overflow && !open {
@@ -115,17 +116,20 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			cache.primed = true
 			c.Invalidate()
 		}
-		if !overflow || open && height >= full-.5 {
+		if !overflow || open && height >= full {
 			body.Selectable()
 		}
 		// Coverage fades the glyphs themselves, so every underlying surface works.
-		if overflow && height < full-.5 {
-			fade := min(float32(1), (full-height)/max(1, size*leading))
-			start := max(float32(0), 1-size*leading/max(1, height))
+		if overflow && height < full {
+			fade := min(float32(1), (full-height)/max(1, cache.fadeHeight))
+			start := max(float32(0), 1-cache.fadeHeight/max(1, height))
 			clip.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 				{Color: ui.RGB(255, 255, 255), At: 0}, {Color: ui.RGB(255, 255, 255), At: start},
 				{Color: ui.RGB(255, 255, 255).Alpha(1 - fade), At: 1},
 			}})
+		}
+		if !overflow {
+			return
 		}
 		c.Key("toggle")
 		label := more
@@ -133,15 +137,10 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			label = less
 		}
 		b := ui.ButtonBase(c).AlignSelf(ui.Start).MinHeight(28).Padding(2, 4).Gap(5).
-			AlignItems(ui.Center).Label(label).Expanded(open).Hidden(!overflow).Cursor(ui.CursorPointer)
+			AlignItems(ui.Center).Label(label).Expanded(open).Cursor(ui.CursorPointer)
 		// One geometric progress keeps the label and chevron in step with
 		// height, including a mid-flight reversal and reduced motion.
-		progress := float32(0)
-		if full > limit {
-			progress = max(0, min(1, (height-limit)/(full-limit)))
-		} else if open {
-			progress = 1
-		}
+		progress := max(float32(0), min(1, (height-limit)/(full-limit)))
 		ink := c.Theme().TextMuted
 		if b.Pressed() {
 			ink = c.Theme().Text
@@ -162,9 +161,7 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			})
 			ui.Icon(c, icons.ChevronDown()).Size(12, 12).TextColor(ink).Rotate(180 * progress)
 		})
-		if overflow {
-			b.OnClick(func() { *expanded = !*expanded })
-		}
+		b.OnClick(func() { *expanded = !*expanded })
 	})
 }
 

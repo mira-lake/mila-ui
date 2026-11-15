@@ -213,8 +213,8 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderRecorder(c, recorderExample(&s.Recorders.Previews, index))
 		return
 	}
-	if e.Index >= 650 && e.Index <= 652 {
-		renderExpandableText(c, e.Index-650)
+	if index := expandableTextIndex(e.ID); index >= 0 {
+		renderExpandableText(c, index)
 		return
 	}
 	if index := speechBubbleIndex(e.ID); index >= 0 {

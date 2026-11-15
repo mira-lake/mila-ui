@@ -2380,5 +2380,13 @@
   "etDuration": "Transition time",
   "@etDuration": {
     "description": "Expandable text transition duration control."
+  },
+  "etNarrow": "Narrow column (320 DIP)",
+  "@etNarrow": {
+    "description": "Expandable text settings and reading contract."
+  },
+  "etContractTitle": "Reading and copying",
+  "@etContractTitle": {
+    "description": "Expandable text settings and reading contract."
   }
 }
