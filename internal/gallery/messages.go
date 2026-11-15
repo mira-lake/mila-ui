@@ -52,6 +52,7 @@ var navigationMessageKeys = map[string]string{
 	"信息列表":         "listNav",
 	"事件时间":         "inlineReadoutNavTime",
 	"变更统计":         "inlineReadoutNavStats",
+	"抽屉":           "navDrawer",
 	"对话框":          "navDialog",
 	"骨架屏":          "navSkeleton",
 	"饼环图":          "navPieChart",

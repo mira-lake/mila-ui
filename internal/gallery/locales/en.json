@@ -2328,5 +2328,18 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "navDrawer": "Drawer",
+  "drawerOpen": "Open panel",
+  "drawerTitle": "Reading preferences",
+  "drawerDescription": "Prepare a comfortable workspace for your next reading session.",
+  "drawerField": "Workspace name",
+  "drawerSave": "Save preferences",
+  "drawerSaved": "Preferences saved",
+  "drawerSection": "Reading and organization",
+  "drawerParagraph": "Keep related materials in a workspace, with a clear title and source for each note. Arrange reading by topic and return to where you left off.",
+  "catalog_drawer_right_name": "Right Drawer",
+  "catalog_drawer_right_purpose": "Read and edit in a side panel with stationary title and actions.",
+  "catalog_drawer_left_name": "Left Drawer",
+  "catalog_drawer_left_purpose": "Workspace preferences opening from the left edge."
 }

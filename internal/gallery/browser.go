@@ -1224,7 +1224,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Activity()
 	case "命令面板":
 		return icons.Command()
-	case "对话框", "弹层":
+	case "抽屉", "对话框", "弹层":
 		return icons.Layers()
 	case "布局与容器":
 		return icons.LayoutTemplate()

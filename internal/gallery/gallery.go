@@ -22,6 +22,7 @@ type State struct {
 	ThreadInfoNavigate func(string)
 	ThreadInfos        [2]threadInfoModel
 	Recorders          recorderFamily
+	Drawers            drawerFamily
 	Dialogs            dialogFamily
 	Spoilers           spoilerFamily
 	SessionStatuses    sessionStatusFamily

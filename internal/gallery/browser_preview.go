@@ -197,6 +197,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderCompactDescriptions(c, &s.CompactDescriptions.Preview)
 		return
 	}
+	if index := drawerIndex(e.ID); index >= 0 {
+		renderDrawer(c, index, &s.Drawers.Previews[index])
+		return
+	}
 	if index := dialogIndex(e.ID); index >= 0 {
 		renderDialog(c, index, &s.Dialogs.Previews[index], true)
 		return

@@ -27827,3 +27827,107 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// NavDrawer returns a localized message.
+func NavDrawer() string { return In(i18n.Locale()).NavDrawer() }
+
+// NavDrawer returns a localized message.
+func (msgs Messages) NavDrawer() string {
+	return Catalog.Format(msgs.locale, "navDrawer", nil)
+}
+
+// DrawerOpen returns a localized message.
+func DrawerOpen() string { return In(i18n.Locale()).DrawerOpen() }
+
+// DrawerOpen returns a localized message.
+func (msgs Messages) DrawerOpen() string {
+	return Catalog.Format(msgs.locale, "drawerOpen", nil)
+}
+
+// DrawerTitle returns a localized message.
+func DrawerTitle() string { return In(i18n.Locale()).DrawerTitle() }
+
+// DrawerTitle returns a localized message.
+func (msgs Messages) DrawerTitle() string {
+	return Catalog.Format(msgs.locale, "drawerTitle", nil)
+}
+
+// DrawerDescription returns a localized message.
+func DrawerDescription() string { return In(i18n.Locale()).DrawerDescription() }
+
+// DrawerDescription returns a localized message.
+func (msgs Messages) DrawerDescription() string {
+	return Catalog.Format(msgs.locale, "drawerDescription", nil)
+}
+
+// DrawerField returns a localized message.
+func DrawerField() string { return In(i18n.Locale()).DrawerField() }
+
+// DrawerField returns a localized message.
+func (msgs Messages) DrawerField() string {
+	return Catalog.Format(msgs.locale, "drawerField", nil)
+}
+
+// DrawerSave returns a localized message.
+func DrawerSave() string { return In(i18n.Locale()).DrawerSave() }
+
+// DrawerSave returns a localized message.
+func (msgs Messages) DrawerSave() string {
+	return Catalog.Format(msgs.locale, "drawerSave", nil)
+}
+
+// DrawerSaved returns a localized message.
+func DrawerSaved() string { return In(i18n.Locale()).DrawerSaved() }
+
+// DrawerSaved returns a localized message.
+func (msgs Messages) DrawerSaved() string {
+	return Catalog.Format(msgs.locale, "drawerSaved", nil)
+}
+
+// DrawerSection returns a localized message.
+func DrawerSection() string { return In(i18n.Locale()).DrawerSection() }
+
+// DrawerSection returns a localized message.
+func (msgs Messages) DrawerSection() string {
+	return Catalog.Format(msgs.locale, "drawerSection", nil)
+}
+
+// DrawerParagraph returns a localized message.
+func DrawerParagraph() string { return In(i18n.Locale()).DrawerParagraph() }
+
+// DrawerParagraph returns a localized message.
+func (msgs Messages) DrawerParagraph() string {
+	return Catalog.Format(msgs.locale, "drawerParagraph", nil)
+}
+
+// CatalogDrawerRightName returns a localized message.
+func CatalogDrawerRightName() string { return In(i18n.Locale()).CatalogDrawerRightName() }
+
+// CatalogDrawerRightName returns a localized message.
+func (msgs Messages) CatalogDrawerRightName() string {
+	return Catalog.Format(msgs.locale, "catalog_drawer_right_name", nil)
+}
+
+// CatalogDrawerRightPurpose returns a localized message.
+func CatalogDrawerRightPurpose() string { return In(i18n.Locale()).CatalogDrawerRightPurpose() }
+
+// CatalogDrawerRightPurpose returns a localized message.
+func (msgs Messages) CatalogDrawerRightPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_drawer_right_purpose", nil)
+}
+
+// CatalogDrawerLeftName returns a localized message.
+func CatalogDrawerLeftName() string { return In(i18n.Locale()).CatalogDrawerLeftName() }
+
+// CatalogDrawerLeftName returns a localized message.
+func (msgs Messages) CatalogDrawerLeftName() string {
+	return Catalog.Format(msgs.locale, "catalog_drawer_left_name", nil)
+}
+
+// CatalogDrawerLeftPurpose returns a localized message.
+func CatalogDrawerLeftPurpose() string { return In(i18n.Locale()).CatalogDrawerLeftPurpose() }
+
+// CatalogDrawerLeftPurpose returns a localized message.
+func (msgs Messages) CatalogDrawerLeftPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_drawer_left_purpose", nil)
+}

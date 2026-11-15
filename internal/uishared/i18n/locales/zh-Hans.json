@@ -868,5 +868,6 @@
   "filterFiniteChoices": "需要有限选项",
   "filterDifferentOperator": "其他操作符",
   "filterMultiple conditions for one field": "同一字段存在多个条件",
-  "filterCondition ID is missing or duplicated": "条件标识缺失或重复"
+  "filterCondition ID is missing or duplicated": "条件标识缺失或重复",
+  "drawerClose": "关闭面板"
 }
