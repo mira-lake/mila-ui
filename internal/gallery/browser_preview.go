@@ -173,6 +173,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderSegmented(c, index, &s.Segmented.Previews[index])
 		return
 	}
+	if index := checkboxCardIndex(e.ID); index >= 0 {
+		renderCheckboxCards(c, index, &s.CheckboxCards.Previews[index])
+		return
+	}
 	if index := radioCardIndex(e.ID); index >= 0 {
 		s.renderRadioCards(c, index, &s.RadioCards.Previews[index], false)
 		return

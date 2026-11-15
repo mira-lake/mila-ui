@@ -27827,3 +27827,293 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// NavCheckboxCards returns a localized message.
+func NavCheckboxCards() string { return In(i18n.Locale()).NavCheckboxCards() }
+
+// NavCheckboxCards returns a localized message.
+func (msgs Messages) NavCheckboxCards() string {
+	return Catalog.Format(msgs.locale, "navCheckboxCards", nil)
+}
+
+// CheckboxCardTitle0 returns a localized message.
+func CheckboxCardTitle0() string { return In(i18n.Locale()).CheckboxCardTitle0() }
+
+// CheckboxCardTitle0 returns a localized message.
+func (msgs Messages) CheckboxCardTitle0() string {
+	return Catalog.Format(msgs.locale, "checkboxCardTitle0", nil)
+}
+
+// CheckboxCardTitle1 returns a localized message.
+func CheckboxCardTitle1() string { return In(i18n.Locale()).CheckboxCardTitle1() }
+
+// CheckboxCardTitle1 returns a localized message.
+func (msgs Messages) CheckboxCardTitle1() string {
+	return Catalog.Format(msgs.locale, "checkboxCardTitle1", nil)
+}
+
+// CheckboxCardTitle2 returns a localized message.
+func CheckboxCardTitle2() string { return In(i18n.Locale()).CheckboxCardTitle2() }
+
+// CheckboxCardTitle2 returns a localized message.
+func (msgs Messages) CheckboxCardTitle2() string {
+	return Catalog.Format(msgs.locale, "checkboxCardTitle2", nil)
+}
+
+// CheckboxCardPurpose0 returns a localized message.
+func CheckboxCardPurpose0() string { return In(i18n.Locale()).CheckboxCardPurpose0() }
+
+// CheckboxCardPurpose0 returns a localized message.
+func (msgs Messages) CheckboxCardPurpose0() string {
+	return Catalog.Format(msgs.locale, "checkboxCardPurpose0", nil)
+}
+
+// CheckboxCardPurpose1 returns a localized message.
+func CheckboxCardPurpose1() string { return In(i18n.Locale()).CheckboxCardPurpose1() }
+
+// CheckboxCardPurpose1 returns a localized message.
+func (msgs Messages) CheckboxCardPurpose1() string {
+	return Catalog.Format(msgs.locale, "checkboxCardPurpose1", nil)
+}
+
+// CheckboxCardPurpose2 returns a localized message.
+func CheckboxCardPurpose2() string { return In(i18n.Locale()).CheckboxCardPurpose2() }
+
+// CheckboxCardPurpose2 returns a localized message.
+func (msgs Messages) CheckboxCardPurpose2() string {
+	return Catalog.Format(msgs.locale, "checkboxCardPurpose2", nil)
+}
+
+// CheckboxCardDesktop returns a localized message.
+func CheckboxCardDesktop() string { return In(i18n.Locale()).CheckboxCardDesktop() }
+
+// CheckboxCardDesktop returns a localized message.
+func (msgs Messages) CheckboxCardDesktop() string {
+	return Catalog.Format(msgs.locale, "checkboxCardDesktop", nil)
+}
+
+// CheckboxCardEmail returns a localized message.
+func CheckboxCardEmail() string { return In(i18n.Locale()).CheckboxCardEmail() }
+
+// CheckboxCardEmail returns a localized message.
+func (msgs Messages) CheckboxCardEmail() string {
+	return Catalog.Format(msgs.locale, "checkboxCardEmail", nil)
+}
+
+// CheckboxCardMobile returns a localized message.
+func CheckboxCardMobile() string { return In(i18n.Locale()).CheckboxCardMobile() }
+
+// CheckboxCardMobile returns a localized message.
+func (msgs Messages) CheckboxCardMobile() string {
+	return Catalog.Format(msgs.locale, "checkboxCardMobile", nil)
+}
+
+// CheckboxCardDesktopDescription returns a localized message.
+func CheckboxCardDesktopDescription() string {
+	return In(i18n.Locale()).CheckboxCardDesktopDescription()
+}
+
+// CheckboxCardDesktopDescription returns a localized message.
+func (msgs Messages) CheckboxCardDesktopDescription() string {
+	return Catalog.Format(msgs.locale, "checkboxCardDesktopDescription", nil)
+}
+
+// CheckboxCardEmailDescription returns a localized message.
+func CheckboxCardEmailDescription() string { return In(i18n.Locale()).CheckboxCardEmailDescription() }
+
+// CheckboxCardEmailDescription returns a localized message.
+func (msgs Messages) CheckboxCardEmailDescription() string {
+	return Catalog.Format(msgs.locale, "checkboxCardEmailDescription", nil)
+}
+
+// CheckboxCardMobileDescription returns a localized message.
+func CheckboxCardMobileDescription() string { return In(i18n.Locale()).CheckboxCardMobileDescription() }
+
+// CheckboxCardMobileDescription returns a localized message.
+func (msgs Messages) CheckboxCardMobileDescription() string {
+	return Catalog.Format(msgs.locale, "checkboxCardMobileDescription", nil)
+}
+
+// CheckboxCardInstant returns a localized message.
+func CheckboxCardInstant() string { return In(i18n.Locale()).CheckboxCardInstant() }
+
+// CheckboxCardInstant returns a localized message.
+func (msgs Messages) CheckboxCardInstant() string {
+	return Catalog.Format(msgs.locale, "checkboxCardInstant", nil)
+}
+
+// CheckboxCardDaily returns a localized message.
+func CheckboxCardDaily() string { return In(i18n.Locale()).CheckboxCardDaily() }
+
+// CheckboxCardDaily returns a localized message.
+func (msgs Messages) CheckboxCardDaily() string {
+	return Catalog.Format(msgs.locale, "checkboxCardDaily", nil)
+}
+
+// CheckboxCardAway returns a localized message.
+func CheckboxCardAway() string { return In(i18n.Locale()).CheckboxCardAway() }
+
+// CheckboxCardAway returns a localized message.
+func (msgs Messages) CheckboxCardAway() string {
+	return Catalog.Format(msgs.locale, "checkboxCardAway", nil)
+}
+
+// CheckboxCardUnavailable returns a localized message.
+func CheckboxCardUnavailable() string { return In(i18n.Locale()).CheckboxCardUnavailable() }
+
+// CheckboxCardUnavailable returns a localized message.
+func (msgs Messages) CheckboxCardUnavailable() string {
+	return Catalog.Format(msgs.locale, "checkboxCardUnavailable", nil)
+}
+
+// CheckboxCardGroup returns a localized message.
+func CheckboxCardGroup() string { return In(i18n.Locale()).CheckboxCardGroup() }
+
+// CheckboxCardGroup returns a localized message.
+func (msgs Messages) CheckboxCardGroup() string {
+	return Catalog.Format(msgs.locale, "checkboxCardGroup", nil)
+}
+
+// CheckboxCardNone returns a localized message.
+func CheckboxCardNone() string { return In(i18n.Locale()).CheckboxCardNone() }
+
+// CheckboxCardNone returns a localized message.
+func (msgs Messages) CheckboxCardNone() string {
+	return Catalog.Format(msgs.locale, "checkboxCardNone", nil)
+}
+
+// CheckboxCardSelected returns a localized message.
+func CheckboxCardSelected() string { return In(i18n.Locale()).CheckboxCardSelected() }
+
+// CheckboxCardSelected returns a localized message.
+func (msgs Messages) CheckboxCardSelected() string {
+	return Catalog.Format(msgs.locale, "checkboxCardSelected", nil)
+}
+
+// CheckboxCardContract returns a localized message.
+func CheckboxCardContract() string { return In(i18n.Locale()).CheckboxCardContract() }
+
+// CheckboxCardContract returns a localized message.
+func (msgs Messages) CheckboxCardContract() string {
+	return Catalog.Format(msgs.locale, "checkboxCardContract", nil)
+}
+
+// CatalogCheckboxCardsIconsName returns a localized message.
+func CatalogCheckboxCardsIconsName() string { return In(i18n.Locale()).CatalogCheckboxCardsIconsName() }
+
+// CatalogCheckboxCardsIconsName returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsIconsName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_icons_name", nil)
+}
+
+// CatalogCheckboxCardsIconsShort returns a localized message.
+func CatalogCheckboxCardsIconsShort() string {
+	return In(i18n.Locale()).CatalogCheckboxCardsIconsShort()
+}
+
+// CatalogCheckboxCardsIconsShort returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsIconsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_icons_short", nil)
+}
+
+// CatalogCheckboxCardsIconsPurpose returns a localized message.
+func CatalogCheckboxCardsIconsPurpose() string {
+	return In(i18n.Locale()).CatalogCheckboxCardsIconsPurpose()
+}
+
+// CatalogCheckboxCardsIconsPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsIconsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_icons_purpose", nil)
+}
+
+// CatalogCheckboxCardsMetaName returns a localized message.
+func CatalogCheckboxCardsMetaName() string { return In(i18n.Locale()).CatalogCheckboxCardsMetaName() }
+
+// CatalogCheckboxCardsMetaName returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsMetaName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_meta_name", nil)
+}
+
+// CatalogCheckboxCardsMetaShort returns a localized message.
+func CatalogCheckboxCardsMetaShort() string { return In(i18n.Locale()).CatalogCheckboxCardsMetaShort() }
+
+// CatalogCheckboxCardsMetaShort returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsMetaShort() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_meta_short", nil)
+}
+
+// CatalogCheckboxCardsMetaPurpose returns a localized message.
+func CatalogCheckboxCardsMetaPurpose() string {
+	return In(i18n.Locale()).CatalogCheckboxCardsMetaPurpose()
+}
+
+// CatalogCheckboxCardsMetaPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsMetaPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_meta_purpose", nil)
+}
+
+// CatalogCheckboxCardsListName returns a localized message.
+func CatalogCheckboxCardsListName() string { return In(i18n.Locale()).CatalogCheckboxCardsListName() }
+
+// CatalogCheckboxCardsListName returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsListName() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_list_name", nil)
+}
+
+// CatalogCheckboxCardsListShort returns a localized message.
+func CatalogCheckboxCardsListShort() string { return In(i18n.Locale()).CatalogCheckboxCardsListShort() }
+
+// CatalogCheckboxCardsListShort returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsListShort() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_list_short", nil)
+}
+
+// CatalogCheckboxCardsListPurpose returns a localized message.
+func CatalogCheckboxCardsListPurpose() string {
+	return In(i18n.Locale()).CatalogCheckboxCardsListPurpose()
+}
+
+// CatalogCheckboxCardsListPurpose returns a localized message.
+func (msgs Messages) CatalogCheckboxCardsListPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_checkbox_cards_list_purpose", nil)
+}
+
+// CheckboxCardUsage returns a localized message.
+func CheckboxCardUsage() string { return In(i18n.Locale()).CheckboxCardUsage() }
+
+// CheckboxCardUsage returns a localized message.
+func (msgs Messages) CheckboxCardUsage() string {
+	return Catalog.Format(msgs.locale, "checkboxCardUsage", nil)
+}
+
+// CheckboxCardContractTitle returns a localized message.
+func CheckboxCardContractTitle() string { return In(i18n.Locale()).CheckboxCardContractTitle() }
+
+// CheckboxCardContractTitle returns a localized message.
+func (msgs Messages) CheckboxCardContractTitle() string {
+	return Catalog.Format(msgs.locale, "checkboxCardContractTitle", nil)
+}
+
+// CheckboxCardDisable returns a localized message.
+func CheckboxCardDisable() string { return In(i18n.Locale()).CheckboxCardDisable() }
+
+// CheckboxCardDisable returns a localized message.
+func (msgs Messages) CheckboxCardDisable() string {
+	return Catalog.Format(msgs.locale, "checkboxCardDisable", nil)
+}
+
+// CheckboxCardReduced returns a localized message.
+func CheckboxCardReduced() string { return In(i18n.Locale()).CheckboxCardReduced() }
+
+// CheckboxCardReduced returns a localized message.
+func (msgs Messages) CheckboxCardReduced() string {
+	return Catalog.Format(msgs.locale, "checkboxCardReduced", nil)
+}
+
+// CheckboxCardReverse returns a localized message.
+func CheckboxCardReverse() string { return In(i18n.Locale()).CheckboxCardReverse() }
+
+// CheckboxCardReverse returns a localized message.
+func (msgs Messages) CheckboxCardReverse() string {
+	return Catalog.Format(msgs.locale, "checkboxCardReverse", nil)
+}

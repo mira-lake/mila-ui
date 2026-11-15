@@ -1140,6 +1140,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.PanelsTopLeft()
 	case "可调分栏":
 		return icons.Columns2()
+	case "多选卡片":
+		return icons.SquareCheck()
 	case "单选卡片":
 		return icons.CircleDot()
 	case "外观设置":
