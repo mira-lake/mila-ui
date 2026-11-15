@@ -1,0 +1,138 @@
+package filetree_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+)
+
+func TestFileTreeCursorFollowsLargeSnapshotReorder(t *testing.T) {
+	for _, multiple := range []bool{false, true} {
+		t.Run(fmt.Sprintf("multiple=%t", multiple), func(t *testing.T) {
+			s := filetree.FileTreeState{Ref: fileTestRef()}
+			for i := range 1200 {
+				s.Nodes = append(s.Nodes, &filetree.FileNode{
+					ID: fmt.Sprint(i), Name: fmt.Sprintf("file-%04d.go", i), Path: fmt.Sprintf("/file-%04d.go", i),
+				})
+			}
+			var activated []filetree.FileTreeItem
+			tt := ui.NewTester(func(c *ui.Context) {
+				filetree.FileTree(c, &s, filetree.FileTreeOptions{
+					Multiple: multiple,
+					Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item) },
+				})
+			}, 500, 400)
+			if err := tt.Click("file-0000.go"); err != nil {
+				t.Fatal(err)
+			}
+			original := s.Item(s.Nodes[0])
+			next := slices.Clone(s.Nodes)
+			slices.Reverse(next)
+			s.Replace(next)
+			tt.Frame()
+			activated = nil
+			tt.Key(0, ui.KeyEnter)
+			if !slices.Equal(activated, []filetree.FileTreeItem{original}) {
+				t.Fatalf("reordered cursor lost its original activation: %v", activated)
+			}
+			if got := s.Selection(); !slices.Equal(got, []filetree.FileTreeItem{original}) {
+				t.Fatalf("reordered selection changed identity: %v", got)
+			}
+		})
+	}
+}
+
+func TestFileTreeRemovedCursorDoesNotActivateNeighbor(t *testing.T) {
+	for _, multiple := range []bool{false, true} {
+		for _, replacement := range []string{"removed", "other-source", "ambiguous-paths"} {
+			t.Run(fmt.Sprintf("multiple=%t/%s", multiple, replacement), func(t *testing.T) {
+				s := outlineTestTree()
+				var activated []filetree.FileTreeItem
+				tt := ui.NewTester(func(c *ui.Context) {
+					filetree.FileTree(c, &s, filetree.FileTreeOptions{
+						Multiple: multiple,
+						Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item) },
+					})
+				}, 500, 400)
+				if err := tt.Click("one.go"); err != nil {
+					t.Fatal(err)
+				}
+				original := s.Nodes[0].Children[0]
+				remaining := s.Nodes[0].Children[1:]
+				switch replacement {
+				case "removed":
+					s.Nodes[0].Children = remaining
+				case "other-source":
+					next := *original
+					next.Ref = s.Ref
+					next.Ref.Source = "other"
+					s.Nodes[0].Children = append([]*filetree.FileNode{&next}, remaining...)
+				case "ambiguous-paths":
+					first, second := *original, *original
+					first.Path, second.Path = "/src/first.go", "/src/second.go"
+					s.Nodes[0].Children = append([]*filetree.FileNode{&first, &second}, remaining...)
+				}
+				s.Invalidate()
+				tt.Frame()
+				activated = nil
+				tt.Key(0, ui.KeyEnter)
+				if len(activated) != 0 || len(s.Selection()) != 0 {
+					t.Fatalf("removed cursor silently chose a neighbor: activated=%v selected=%v", activated, s.Selection())
+				}
+				if s.Selected != "" {
+					t.Fatalf("removed cursor left a stale legacy ID: %q", s.Selected)
+				}
+			})
+		}
+	}
+}
+
+func TestFileTreeRemovedCursorKeepsOtherChoicesAndPendingDraft(t *testing.T) {
+	s := outlineTestTree()
+	var requests []filetree.FileTreeActionRequest
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+			Multiple: true,
+			Action:   func(request filetree.FileTreeActionRequest) { requests = append(requests, request) },
+		})
+	}, 500, 400)
+	if err := tt.Click("two.go"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ClickWith(ui.Ctrl, "one.go"); err != nil {
+		t.Fatal(err)
+	}
+	original := s.Item(s.Nodes[0].Children[0])
+	remaining := s.Item(s.Nodes[0].Children[1])
+	tt.Key(0, ui.KeyF2)
+	tt.Type("draft")
+	tt.Key(0, ui.KeyEnter)
+	if len(requests) != 1 || requests[0].Target != original || requests[0].Name != "draft.go" {
+		t.Fatalf("original draft was not submitted: %v", requests)
+	}
+	s.Nodes[0].Children = s.Nodes[0].Children[1:]
+	s.Invalidate()
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyEnter)
+	if len(requests) != 1 || !tt.HasText("名称") || !tt.HasText("此对象已不可用") {
+		t.Fatal("cursor removal discarded or resubmitted an unknown pending operation")
+	}
+	if got := s.Selection(); !slices.Equal(got, []filetree.FileTreeItem{remaining}) {
+		t.Fatalf("cursor removal discarded unrelated choices: %v", got)
+	}
+	if !s.ResolveAction(requests[0], "not renamed") {
+		t.Fatal("original pending receipt was lost with its cursor")
+	}
+	tt.Frame()
+	if got := fileTreeDraft(t, tt); got != "draft.go" {
+		t.Fatalf("failure lost its frozen draft: %q", got)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if tt.HasText("名称") {
+		t.Fatal("resolved missing draft could not be cancelled")
+	}
+}

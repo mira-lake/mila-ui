@@ -207,8 +207,16 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 				}
 			}
 		}
-		if next := follow(previous); next != (FileTreeItem{}) && next != previous {
-			previous, m.restore = next, next
+		if previous != (FileTreeItem{}) {
+			if next := follow(previous); next != (FileTreeItem{}) {
+				previous = next
+			} else if s.Selected == m.selected && m.reveal == (FileTreeItem{}) {
+				// Pruning Chosen before Outline builds prevents the native
+				// list from following its removed key in multiple mode.
+				// Do not leave its numeric cursor on an unrelated row.
+				m.cursor = -1
+				s.Selected, m.selected = "", ""
+			}
 		}
 	}
 	m.query, m.compact, m.dirty, m.projectionDirty = query, compact, false, false
@@ -286,9 +294,12 @@ func (s *FileTreeState) prepare(compact bool) *fileTreeModel {
 				m.Chosen.Remove(alias)
 				m.Chosen.Add(visible)
 			}
-			m.restore = visible
 			s.Selected, m.selected = visible.ID, visible.ID
 		}
+		// Native List's key search is bounded. Reconcile the original
+		// cursor explicitly after any projection change, including large
+		// reorders where its item moves beyond that search window.
+		m.restore = visible
 	}
 	return m
 }
