@@ -131,8 +131,10 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			Epoch uint64
 		}{s, s.epoch})
 		ui.PopoverBase(c, anchor, &s.editing, func(panel ui.Element) {
-			surface.StylePopover(c, panel).Clip().Width(min(float32(300), func() float32 { w, _ := c.Size(); return w - 24 }())).Padding(8).Gap(8).Radius(16).AttachedOrigin().Label(l.Edit).Disabled(o.Disabled)
-			if s.target == "" {
+			w, _ := c.Size()
+			panelWidth := min(float32(300), w-24)
+			surface.StylePopover(c, panel).Clip().Width(panelWidth).Padding(8).Gap(8).Radius(16).AttachedOrigin().Label(l.Edit).Disabled(o.Disabled)
+			if s.target == "" && anchor.Bounds().X+anchor.Bounds().W-panelWidth >= root.Bounds().X {
 				panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 			}
 			if !c.Preferences().ReduceMotion {

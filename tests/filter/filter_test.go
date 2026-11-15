@@ -327,3 +327,26 @@ func TestPopoverOwnershipWhenSwitchingInstances(t *testing.T) {
 		t.Fatalf("old instance draft resurfaced %q", a.Value)
 	}
 }
+
+func TestSidebarPopoverStaysWithItsToolbar(t *testing.T) {
+	var state filter.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Gap(20).Children(func() {
+			ui.Box(c).Width(360)
+			ui.Column(c).Width(320).Children(func() { filter.Editor(c, &state, nil, fields(), filter.Options{Stacked: true}) })
+		})
+	}, 760, 700)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Add condition")
+	panel, ok := tt.AccessByRole(ui.RolePopup, "Edit")
+	if !ok {
+		t.Fatal("missing popover")
+	}
+	toolbar, ok := tt.AccessByRole(ui.RoleGroup, "Match all conditions")
+	if !ok {
+		t.Fatal("missing toolbar")
+	}
+	if panel.Bounds.X < toolbar.Bounds.X-1 || panel.Bounds.X+panel.Bounds.W > toolbar.Bounds.X+toolbar.Bounds.W+1 {
+		t.Fatalf("popover drifted from sidebar: panel=%v toolbar=%v", panel.Bounds, toolbar.Bounds)
+	}
+}
