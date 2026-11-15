@@ -2,6 +2,8 @@ package diffviewer_test
 
 import (
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +160,251 @@ func TestStatisticsSmallMixedChangeShowsBothDirections(t *testing.T) {
 	}
 	if !green || !red {
 		t.Fatal("small mixed change lost a nonzero direction in its overview")
+	}
+}
+
+func TestStatisticsCompactThresholdsKeepExactFacts(t *testing.T) {
+	o := diffviewer.DiffStatsOptions{Label: "Changes", Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact}
+	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffStats(c.Key("changes"), o) }, 340, 220)
+	tt.SetLocale("en")
+	for _, tc := range []struct {
+		n    uint64
+		want string
+	}{
+		{0, "0"}, {999, "999"}, {1_000, "1k"}, {999_999, "999k"},
+		{1_000_000, "1M"}, {999_999_999, "999M"},
+		{1_000_000_000, "1G"}, {999_999_999_999, "999G"},
+		{1_000_000_000_000, "1T"}, {999_999_999_999_999, "999T"},
+		{1_000_000_000_000_000, "1P"}, {999_999_999_999_999_999, "999P"},
+		{1_000_000_000_000_000_000, "1E"}, {math.MaxUint64, "18E"},
+	} {
+		o.Added, o.Deleted = tc.n, tc.n
+		tt.Frame()
+		texts := tt.Texts()
+		if !slices.Contains(texts, "+"+tc.want) || !slices.Contains(texts, "−"+tc.want) {
+			t.Fatalf("compact %d: %v", tc.n, texts)
+		}
+		a, ok := tt.AccessByRole(ui.RoleButton, "Changes")
+		want := fmt.Sprintf("+%d −%d", tc.n, tc.n)
+		if !ok || a.Value != want || a.Description != fmt.Sprintf("Complete counts: %d additions, %d deletions", tc.n, tc.n) {
+			t.Fatalf("exact facts %d: %+v", tc.n, a)
+		}
+		if err := tt.Click("Changes"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("Copy exact counts"); err != nil {
+			t.Fatal(err)
+		}
+		if tt.Clipboard() != want {
+			t.Fatalf("copy %d: %q", tc.n, tt.Clipboard())
+		}
+		tt.Key(0, ui.KeyEscape)
+	}
+}
+
+func TestStatisticsLocalizedStatusSemantics(t *testing.T) {
+	for _, language := range []string{"en", "zh-Hans"} {
+		for _, variant := range []diffviewer.StatsVariant{diffviewer.StatsNumbers, diffviewer.StatsBar, diffviewer.StatsCompact} {
+			o := diffviewer.DiffStatsOptions{Label: "Changes", Added: math.MaxUint64, Deleted: 7, Variant: variant}
+			tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffStats(c, o) }, 340, 220)
+			tt.SetLocale(language)
+			for _, tc := range []struct {
+				status diffviewer.StatsStatus
+				en, zh string
+			}{
+				{diffviewer.StatsUnknown, "Unknown", "未知"},
+				{diffviewer.StatsPending, "Counting", "统计中"},
+				{diffviewer.StatsBinary, "Binary", "二进制"},
+				{diffviewer.StatsUncountable, "Uncountable", "不可计数"},
+				{255, "Unknown", "未知"},
+			} {
+				o.Status = tc.status
+				tt.Frame()
+				want := tc.en
+				if language == "zh-Hans" {
+					want = tc.zh
+				}
+				role := ui.RoleButton
+				if variant == diffviewer.StatsNumbers {
+					role = ui.RoleGroup
+				}
+				a, ok := tt.AccessByRole(role, "Changes")
+				if !ok || a.Value != want || a.Description != want {
+					t.Fatalf("%s/%d/%d: %+v, want %q", language, variant, tc.status, a, want)
+				}
+				if variant != diffviewer.StatsNumbers {
+					if err := tt.Click("Changes"); err != nil {
+						t.Fatal(err)
+					}
+					copyLabel := "Copy exact counts"
+					if language == "zh-Hans" {
+						copyLabel = "复制精确计数"
+					}
+					copy, ok := tt.AccessByRole(ui.RoleButton, copyLabel)
+					if !ok || !copy.Disabled {
+						t.Fatalf("%s/%d/%d copy: %+v", language, variant, tc.status, copy)
+					}
+					tt.Key(0, ui.KeyEscape)
+				}
+			}
+		}
+	}
+}
+
+func TestStatisticsFiveCellMagnitudeAndOverflow(t *testing.T) {
+	palette := theme.Theme(false)
+	o := diffviewer.DiffStatsOptions{Label: "Changes", Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(palette)
+		diffviewer.DiffStats(c, o)
+	}, 120, 50)
+	for _, tc := range []struct {
+		added, deleted uint64
+		cells          string
+	}{
+		{0, 0, "....."}, {1, 0, "+...."}, {0, 1, "-...."},
+		{3, 0, "++..."}, {9, 0, "++..."}, {10, 0, "+++.."},
+		{31, 0, "++++."}, {99, 0, "++++."}, {100, 0, "+++++"},
+		{1, 1, "+-..."}, {30, 10, "+++-."},
+		{math.MaxUint64, 0, "+++++"}, {0, math.MaxUint64, "-----"},
+		{math.MaxUint64, 1, "++++-"}, {1, math.MaxUint64, "+----"},
+		{1 << 63, 1 << 63, "+++--"}, {math.MaxUint64, math.MaxUint64, "+++--"},
+	} {
+		o.Added, o.Deleted = tc.added, tc.deleted
+		tt.Frame()
+		a, ok := tt.AccessByRole(ui.RoleButton, "Changes")
+		if !ok || a.Bounds.W != 43 || a.Bounds.H != 24 {
+			t.Fatalf("five-cell geometry changed: %+v", a)
+		}
+		im := tt.Image()
+		for i, sign := range tc.cells {
+			want := palette.Border
+			switch sign {
+			case '+':
+				want = palette.Success
+			case '-':
+				want = palette.Danger
+			}
+			p := im.RGBAAt(int(a.Bounds.X)+6+i*7, int(a.Bounds.Y)+12)
+			if p.R != want.R || p.G != want.G || p.B != want.B {
+				t.Fatalf("+%d −%d cell %d: %v, want %v (%s)", tc.added, tc.deleted, i, p, want, tc.cells)
+			}
+		}
+	}
+}
+
+func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
+	o := diffviewer.DiffStatsOptions{Label: "Changes", Added: 12, Deleted: 7, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
+	hidden := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c.Key("owner")).Hidden(hidden).Children(func() { diffviewer.DiffStats(c.Key("changes"), o) })
+	}, 340, 240)
+	tt.SetLocale("en")
+	if err := tt.Click("Changes"); err != nil {
+		t.Fatal(err)
+	}
+	o.Added, o.Deleted, o.Status, o.Variant = math.MaxUint64, math.MaxUint64, diffviewer.StatsPartial, diffviewer.StatsCompact
+	tt.Frame()
+	if !tt.HasText("Partial counts (at least): 18,446,744,073,709,551,615 additions, 18,446,744,073,709,551,615 deletions") {
+		t.Fatal("open detail retained replaced facts")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeySpace)
+	if tt.Clipboard() != "≥ +18446744073709551615 −18446744073709551615" {
+		t.Fatal("keyboard copy retained old count/status")
+	}
+	o.Status = diffviewer.StatsBinary
+	tt.Frame()
+	a, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts")
+	if !ok || !a.Disabled {
+		t.Fatalf("replacement unavailable status retained enabled copy: %+v", a)
+	}
+	o.Added, o.Deleted, o.Status = 0, 0, diffviewer.StatsPartial
+	hidden = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
+		t.Fatal("hidden owner retained an accessible copy action")
+	}
+	hidden = false
+	tt.Frame()
+	if err := tt.Click("Copy exact counts"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != "≥ +0 −0" {
+		t.Fatal("partial zero copy lost its lower bound after hide/show")
+	}
+	tt.Key(0, ui.KeyEscape)
+	a, _ = tt.AccessByRole(ui.RoleButton, "Changes")
+	if a.Expanded || !a.Focused {
+		t.Fatalf("Escape did not restore trigger focus: %+v", a)
+	}
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		tt.Key(0, key)
+		a, _ = tt.AccessByRole(ui.RoleButton, "Changes")
+		if !a.Expanded {
+			t.Fatalf("%v activation did not open exactly once: %+v", key, a)
+		}
+		tt.Key(0, key)
+		a, _ = tt.AccessByRole(ui.RoleButton, "Changes")
+		if a.Expanded {
+			t.Fatalf("%v activation did not close exactly once: %+v", key, a)
+		}
+	}
+	tt.Click("Changes")
+	o.Status, o.Variant = diffviewer.StatsComplete, diffviewer.StatsNumbers
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
+		t.Fatal("numbers variant retained a detail action")
+	}
+	a, ok = tt.AccessByRole(ui.RoleGroup, "Changes")
+	if !ok || a.Value != "+0 −0" || a.Focusable {
+		t.Fatalf("numbers variant is not a current noninteractive group: %+v", a)
+	}
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		tt.Key(0, key)
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
+			t.Fatal("numbers variant retained trigger activation")
+		}
+	}
+}
+
+// BenchmarkDiffStatsRebuild measures forced warm software builds/paint, not idle
+// work, GPU performance, or a real device frame budget.
+func BenchmarkDiffStatsRebuild(b *testing.B) {
+	for _, tc := range []struct {
+		name    string
+		variant diffviewer.StatsVariant
+		rows    int
+		open    bool
+	}{
+		{"numbers-30", diffviewer.StatsNumbers, 30, false},
+		{"bar-30", diffviewer.StatsBar, 30, false},
+		{"compact-30", diffviewer.StatsCompact, 30, false},
+		{"compact-open", diffviewer.StatsCompact, 1, true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Children(func() {
+					for i := range tc.rows {
+						diffviewer.DiffStats(c.Key(i), diffviewer.DiffStatsOptions{
+							Label: "Changes", Added: math.MaxUint64, Deleted: 7,
+							Status: diffviewer.StatsPartial, Variant: tc.variant,
+						})
+					}
+				})
+			}, 340, 900)
+			tt.SetLocale("en")
+			if tc.open {
+				if err := tt.Click("Changes"); err != nil {
+					b.Fatal(err)
+				}
+			}
+			tt.Advance(time.Second)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				tt.Frame()
+			}
+		})
 	}
 }
