@@ -151,3 +151,18 @@ func TestRelativeMarkdownAnchorFixtures(t *testing.T) {
 		t.Fatal("fenced example became a document anchor")
 	}
 }
+
+func TestMarkdownLinkTargetsIgnoreCode(t *testing.T) {
+	for _, source := range []string{
+		"[Real](ok.md) `[Literal](bad.md)`",
+		"`` a ` [Literal](bad.md) `` [Real](ok.md)",
+		"~~~md\n[Literal](bad.md)\n~~~\n[Real](ok.md)",
+		"inline ``unclosed [Real](ok.md)",
+		"\\`[Real](ok.md)\\`",
+		"[Joined]`code`(bad.md) [Real](ok.md)",
+	} {
+		if targets := markdownLinkTargets(source); len(targets) != 1 || targets[0] != "ok.md" {
+			t.Fatalf("links in %q = %v; want only ok.md", source, targets)
+		}
+	}
+}

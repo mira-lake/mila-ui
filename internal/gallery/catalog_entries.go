@@ -414,4 +414,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("HoverCard-01", "Inline Reference Hover Card", hoverCardCatalogEntry(0)),
 	catalogIdentity("HoverCard-02", "Scoped List Hover Card", hoverCardCatalogEntry(1)),
 	catalogIdentity("HoverCard-03", "Placement and Scroll Hover Card", hoverCardCatalogEntry(2)),
+
+	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
+	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
+	catalogIdentity("Filter-03", "Cascading Condition Filter", filterCatalogEntry(2)),
 }

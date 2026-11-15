@@ -359,8 +359,6 @@ func TestOpenSourceSanitizationAndDocLinks(t *testing.T) {
 		"docs/architecture/migration.md":        true,
 	}
 
-	mdLink := regexp.MustCompile(`\[([^\]]+)\]\(([^)]+)\)`)
-
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -403,10 +401,9 @@ func TestOpenSourceSanitizationAndDocLinks(t *testing.T) {
 		}
 
 		if ext == ".md" {
-			stripped := markdownWithoutFences(text)
-			for _, match := range mdLink.FindAllStringSubmatch(stripped, -1) {
-				if err := relativeMarkdownLink(path, strings.TrimSpace(match[2])); err != nil {
-					t.Errorf("%s has broken link %q: %v", rel, match[2], err)
+			for _, target := range markdownLinkTargets(text) {
+				if err := relativeMarkdownLink(path, target); err != nil {
+					t.Errorf("%s has broken link %q: %v", rel, target, err)
 				}
 			}
 		}

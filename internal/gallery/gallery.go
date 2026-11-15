@@ -90,6 +90,7 @@ type State struct {
 	Sparklines              sparklineFamily
 	WorkingBars             workingBarFamily
 	Calendars               calendarFamily
+	Filters                 filterFamily
 	DateReels               dateReelFamily
 	Tables                  tableFamily
 	TreeTables              treeTableFamily
