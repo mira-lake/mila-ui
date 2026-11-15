@@ -2362,5 +2362,8 @@
   "ncRecovered": "Index task completed",
   "ncRecoveredBody": "The attachment was read successfully and the document index is up to date.",
   "catalog_notification_center_name": "Notification center",
-  "catalog_notification_center_purpose": "Read and act on workspace updates"
+  "catalog_notification_center_purpose": "Read and act on workspace updates",
+  "ncSummary": "{count} updates waiting for you",
+  "ncReadCount": "{count} read",
+  "ncSummaryOne": "One update waiting for you"
 }

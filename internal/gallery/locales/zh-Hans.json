@@ -6568,5 +6568,8 @@
   "ncRecovered": "索引任务已完成",
   "ncRecoveredBody": "附件已成功读取，文档索引更新完成。",
   "catalog_notification_center_name": "通知中心",
-  "catalog_notification_center_purpose": "查看工作台更新并处理未读消息"
+  "catalog_notification_center_purpose": "查看工作台更新并处理未读消息",
+  "ncSummary": "{count} 条更新待查看",
+  "ncReadCount": "{count} 条已读",
+  "ncSummaryOne": "1 条更新待查看"
 }

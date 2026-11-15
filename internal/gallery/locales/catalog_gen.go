@@ -28101,3 +28101,27 @@ func CatalogNotificationCenterPurpose() string {
 func (msgs Messages) CatalogNotificationCenterPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_notification_center_purpose", nil)
 }
+
+// NcSummary returns a localized message.
+func NcSummary(count string) string { return In(i18n.Locale()).NcSummary(count) }
+
+// NcSummary returns a localized message.
+func (msgs Messages) NcSummary(count string) string {
+	return Catalog.Format(msgs.locale, "ncSummary", map[string]any{"count": count})
+}
+
+// NcReadCount returns a localized message.
+func NcReadCount(count string) string { return In(i18n.Locale()).NcReadCount(count) }
+
+// NcReadCount returns a localized message.
+func (msgs Messages) NcReadCount(count string) string {
+	return Catalog.Format(msgs.locale, "ncReadCount", map[string]any{"count": count})
+}
+
+// NcSummaryOne returns a localized message.
+func NcSummaryOne() string { return In(i18n.Locale()).NcSummaryOne() }
+
+// NcSummaryOne returns a localized message.
+func (msgs Messages) NcSummaryOne() string {
+	return Catalog.Format(msgs.locale, "ncSummaryOne", nil)
+}

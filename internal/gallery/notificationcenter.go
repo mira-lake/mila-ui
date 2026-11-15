@@ -29,17 +29,21 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 		d.initialized = true
 		d.items = []notificationcenter.Item{
 			{ID: "index", Title: ncText(c, "Index"), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: "2m", Action: ncText(c, "View"), Icon: icons.FileText()},
-			{ID: "export", Title: ncText(c, "Export"), Preview: "workspace-notes.pdf · 2.4 MB", Detail: ncText(c, "ExportDetail"), Time: "18m", Action: ncText(c, "View"), Icon: icons.Download()},
-			{ID: "task", Title: ncText(c, "Failed"), Preview: ncText(c, "FailedPreview"), Detail: ncText(c, "FailedDetail"), Time: "42m", Action: ncText(c, "View"), Icon: icons.TriangleAlert()},
-			{ID: "saved", Title: ncText(c, "Saved"), Preview: ncText(c, "SavedPreview"), Detail: ncText(c, "SavedDetail"), Time: "1h", Read: true, Action: ncText(c, "View"), Icon: icons.Check()},
+			{ID: "export", Tone: notificationcenter.Success, Title: ncText(c, "Export"), Preview: "workspace-notes.pdf · 2.4 MB", Detail: ncText(c, "ExportDetail"), Time: "18m", Action: ncText(c, "View"), Icon: icons.Download()},
+			{ID: "task", Tone: notificationcenter.Warning, Title: ncText(c, "Failed"), Preview: ncText(c, "FailedPreview"), Detail: ncText(c, "FailedDetail"), Time: "42m", Action: ncText(c, "View"), Icon: icons.TriangleAlert()},
+			{ID: "saved", Tone: notificationcenter.Success, Title: ncText(c, "Saved"), Preview: ncText(c, "SavedPreview"), Detail: ncText(c, "SavedDetail"), Time: "1h", Read: true, Action: ncText(c, "View"), Icon: icons.Check()},
 		}
 		d.adopt()
+	}
+	summary := ncText(c, "Summary")
+	if d.center.UnreadCount() == 1 {
+		summary = ncText(c, "SummaryOne")
 	}
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
 		ui.Text(c, ncText(c, "Workspace")).Grow(1).FontWeight(600)
 		c.Key("center")
 		notificationcenter.Center(c, &d.center, notificationcenter.Options{
-			Labels: notificationcenter.Labels{Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"), MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"), Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"), Close: ncText(c, "Close")},
+			Labels: notificationcenter.Labels{Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"), MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"), Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"), Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount")},
 			OnIntent: func(intent notificationcenter.Intent) {
 				if d.reject {
 					return
@@ -85,6 +89,7 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 					d.items[i].Title = ncText(c, "Recovered")
 					d.items[i].Detail = ncText(c, "RecoveredBody")
 					d.items[i].Read = false
+					d.items[i].Tone = notificationcenter.Success
 					d.items[i].Icon = icons.Check()
 				}
 			}

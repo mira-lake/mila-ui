@@ -10,12 +10,27 @@ import (
 // MaxItems is the explicit capacity of one center; oversized snapshots are rejected.
 const MaxItems = 200
 
+// Tone selects the host-reported semantic icon color from the current theme.
+type Tone uint8
+
+const (
+	// Neutral keeps ordinary update icons subdued.
+	Neutral Tone = iota
+	// Success identifies a completed operation.
+	Success
+	// Warning identifies an update needing attention.
+	Warning
+	// Danger identifies a failed operation.
+	Danger
+)
+
 // Item is a host-supplied fact. ID must be nonempty and unique. Icon is read-only.
 // Time is already formatted by the host; no clock or time polling is started.
 type Item struct {
 	ID, Title, Preview, Detail, Time, Action string
 	Icon                                     *ui.SVG
 	Read                                     bool
+	Tone                                     Tone
 }
 
 // Intent is one atomic request over IDs captured at activation time.
@@ -36,11 +51,13 @@ type rowState struct {
 type State struct {
 	Open, UnreadOnly bool
 	wasOpen          bool
+	detailChanging   bool
 	items            []Item
 	rows             map[string]*rowState
 	unread, readIDs  []string
 	retired          []*rowState
 	trigger, filter  ui.Handle
+	markAll, clear   ui.Handle
 	scroll           ui.ScrollState
 }
 

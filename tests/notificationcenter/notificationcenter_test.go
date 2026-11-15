@@ -258,3 +258,88 @@ func TestEscapeDoesNotCloseParentDialog(t *testing.T) {
 		t.Fatal("parent dialog could not handle subsequent Escape")
 	}
 }
+
+func TestClosingDetailsWithdrawsActionsBeforeMotionEnds(t *testing.T) {
+	var s notificationcenter.State
+	if err := s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Alpha", Detail: "Full details", Action: "View object"}}); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() { notificationcenter.Center(c, &s, notificationcenter.Options{OnAction: func(string) {}}) })
+	}, 640, 720)
+	click(t, tt, "Notifications, 1 Unread")
+	click(t, tt, "Alpha")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "View object"); !ok {
+		t.Fatal("expanded action absent")
+	}
+	a, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
+	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "View object"); ok {
+		t.Fatal("closing action remains accessible during animation")
+	}
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("closed details retain animation work")
+	}
+}
+
+func TestExpandingDetailsDoesNotOverlapNextRow(t *testing.T) {
+	var s notificationcenter.State
+	if err := s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Alpha", Detail: "Details wrap over several lines to exercise the growing layout and the row below it.", Action: "View object"}, {ID: "b", Title: "Beta"}}); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() { notificationcenter.Center(c, &s, notificationcenter.Options{OnAction: func(string) {}}) })
+	}, 640, 720)
+	click(t, tt, "Notifications, 2 Unread")
+	a, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
+	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	for i := 0; i < 12; i++ {
+		tt.Advance(20 * time.Millisecond)
+		next, ok := tt.AccessByRole(ui.RoleButton, "Beta")
+		if !ok {
+			t.Fatal("next row absent")
+		}
+		row, visible := tt.AccessByRole(ui.RoleGroup, "Alpha")
+		if !visible {
+			t.Fatal("expanded notification group absent")
+		}
+		if row.Bounds.Y+row.Bounds.H > next.Bounds.Y+1 {
+			t.Fatalf("overlap at step %d: row %+v, next %+v", i, row.Bounds, next.Bounds)
+		}
+	}
+}
+
+func TestCompletedBulkActionReturnsFocusToViewSwitch(t *testing.T) {
+	var s notificationcenter.State
+	items := []notificationcenter.Item{{ID: "a", Title: "Alpha"}}
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true, OnIntent: func(i notificationcenter.Intent) {
+				if i.Remove {
+					items = nil
+				} else {
+					items[0].Read = i.Read
+				}
+				if err := s.SetItems(items); err != nil {
+					t.Fatal(err)
+				}
+			}})
+		})
+	}, 640, 720)
+	click(t, tt, "Notifications, 1 Unread")
+	click(t, tt, "Mark all read")
+	if a, _ := tt.AccessByRole(ui.RoleButton, "All"); !a.Focused {
+		t.Fatal("completed mark-all left focus on disabled action")
+	}
+	click(t, tt, "Clear read")
+	if a, _ := tt.AccessByRole(ui.RoleButton, "All"); !a.Focused {
+		t.Fatal("completed clear left focus on disabled action")
+	}
+}
