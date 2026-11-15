@@ -27,16 +27,22 @@ type selectionToolbarResult struct {
 }
 
 type selectionToolbarDemo struct {
+	Reduced  bool
 	Rows     []selectionToolbarRow
 	Source   []selectionToolbarRow
 	List     ui.ListState
 	Selected ui.Selection[string]
 	Focus    ui.Handle
 	Result   selectionToolbarResult
+	code     exampleCodeCache[selectionToolbarCodeKey]
+}
+
+type selectionToolbarCodeKey struct {
+	Floating, Reduced bool
+	Language          string
 }
 
 type selectionToolbarFamily struct {
-	Reduced                  bool
 	Forms, Previews, Modules [2]*selectionToolbarDemo
 }
 
@@ -329,7 +335,7 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 		ui.Column(c).Fill().MinWidth(0).Padding(12).Children(func() {
 			renderTable(252)
 		})
-		ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).Justify(ui.Center).Children(func() {
+		ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).Children(func() {
 			renderBar(true)
 		})
 	})
@@ -369,10 +375,10 @@ func (s *State) selectionToolbarSections() []documentSection {
 	floating := f.demo(1, false, module)
 	usage := func(c *ui.Context, id, label string, floating bool, d *selectionToolbarDemo) {
 		s.documentExample(c, documentExampleOptions{
-			ID: id, Label: label, Code: selectionToolbarCode(floating, c.Locale()),
-			Preview: func() { renderSelectionToolbar(c, d, floating, f.Reduced) },
+			ID: id, Label: label, Code: d.usage(floating, c.Locale()),
+			Preview: func() { renderSelectionToolbar(c, d, floating, d.Reduced) },
 			Settings: func() {
-				checkbox.Checkbox(c, &f.Reduced, checkbox.CheckboxOptions{Label: selectionToolbarCopy(c.Locale(), "ReduceMotion")})
+				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: selectionToolbarCopy(c.Locale(), "ReduceMotion")})
 				button.Button(c, selectionToolbarCopy(c.Locale(), "Restore"), button.ButtonOptions{
 					Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
 				}).AlignSelf(ui.Start).OnClick(d.reset)
@@ -393,20 +399,27 @@ func (s *State) selectionToolbarSections() []documentSection {
 	}
 }
 
-func selectionToolbarCode(floating bool, language string) string {
+func (d *selectionToolbarDemo) usage(floating bool, language string) string {
+	return d.code.get(selectionToolbarCodeKey{floating, d.Reduced, language}, func() string {
+		return selectionToolbarCode(floating, d.Reduced, language)
+	})
+}
+
+func selectionToolbarCode(floating, reduced bool, language string) string {
 	options := fmt.Sprintf(`options := selectionbar.Options{
     Count: selection.Len(), Total: len(rows),
     Noun: %q, NounPlural: %q,
     Actions: []selectionbar.Action{
         {ID: "archive", Label: %q, Icon: icons.Archive(), OnClick: archiveSelected},
-        {ID: "review", Label: %q, Icon: icons.CheckCheck(), OnClick: markReviewed},
+        {ID: "review", Label: %q, Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
         {ID: "delete", Label: %q, Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
     },
     OnClear: func() { selection.Clear() },
     ReturnFocus: &tableFocus,
+    ReduceMotion: %t,
 }`, selectionToolbarCopy(language, "Project"), selectionToolbarCopy(language, "Projects"),
 		selectionToolbarCopy(language, "Archive"), selectionToolbarCopy(language, "MarkReviewed"),
-		selectionToolbarCopy(language, "Delete"))
+		selectionToolbarCopy(language, "Delete"), reduced)
 	if !floating {
 		return options + `
 
@@ -418,10 +431,10 @@ selectionbar.Bar(c, options)`
 options.Floating = true
 
 // Position the bar inside the host's bounded container; it is never fixed to
-// the window. Leave room below the table for the floating slot.
+// the window. This host allows the bar to overlay the table's lower inset.
 ui.Box(c).FillWidth().Height(304).Clip().Children(func() {
     ui.Column(c).Fill().Padding(12).Children(func() { renderTable(c) })
-    ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).Justify(ui.Center).Children(func() {
+    ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).Children(func() {
         c.Key("selection-bar")
         selectionbar.Bar(c, options)
     })

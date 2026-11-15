@@ -32,9 +32,9 @@ type Action struct {
 // empty values use localized "item"/"items". OnClear only reports the intent to
 // clear and must reset the host's selection. Floating selects the raised
 // bounded-container appearance; placement remains with the caller. ReturnFocus,
-// when set, receives focus only after an action or clear activated while the
-// keyboard focus was inside the bar and the bar then left. ReduceMotion removes
-// travel while keeping a short fade.
+// when set, receives focus if the keyboard focus is still inside the bar when
+// the host clears the selection, including after asynchronous actions.
+// ReduceMotion removes surface travel and digit rolling while keeping fades.
 type Options struct {
 	Count        int
 	Total        int
@@ -58,15 +58,15 @@ const (
 )
 
 type barState struct {
-	focus        ui.Handle
-	shown        bool
-	entering     bool
-	exiting      bool
-	exitAt       time.Time
-	last         Options
-	lastCount    int
-	announced    bool
-	pendingFocus bool
+	focus     ui.Handle
+	shown     bool
+	entering  bool
+	exiting   bool
+	exitAt    time.Time
+	last      Options
+	lastCount int
+	announced bool
+	countDown bool
 }
 
 // Bar renders the selection bar for the current host facts. Call it every pass
@@ -87,19 +87,8 @@ func Bar(c *ui.Context, o Options) ui.Element {
 	}
 	root.Bind(&st.focus)
 
-	// A focus return is decided by the action that made the bar leave. Only
-	// request it when this build still has no selection; an action that leaves
-	// some rows selected keeps the focus where the person put it.
-	if st.pendingFocus {
-		if o.Count == 0 && o.ReturnFocus != nil {
-			o.ReturnFocus.Focus(c)
-		}
-		st.pendingFocus = false
-	}
-
 	now := c.Now()
 	draw := o
-	down := false
 	switch {
 	case o.Count > 0:
 		if !st.shown {
@@ -107,8 +96,8 @@ func Bar(c *ui.Context, o Options) ui.Element {
 			st.lastCount, st.announced = 0, false
 		}
 		st.exiting = false
-		down = st.announced && o.Count < st.lastCount
 		if !st.announced || o.Count != st.lastCount {
+			st.countDown = st.announced && o.Count < st.lastCount
 			c.Announce(countSentence(c, o, o.Count))
 		}
 		st.announced = true
@@ -116,6 +105,12 @@ func Bar(c *ui.Context, o Options) ui.Element {
 		st.last = cloneOptions(o)
 	case st.shown:
 		if !st.exiting {
+			// Read committed focus before disabling the disappearing children.
+			// This also handles delayed actions and external count changes,
+			// without pulling focus back after the person moved elsewhere.
+			if o.ReturnFocus != nil && st.focus.FocusWithin(c) {
+				o.ReturnFocus.Focus(c)
+			}
 			st.exiting = true
 			st.exitAt = now.Add(exitAnimationDuration(c, o))
 			st.announced = false
@@ -132,12 +127,13 @@ func Bar(c *ui.Context, o Options) ui.Element {
 		// Keep the last visible facts while the bar leaves; the selection is
 		// already empty and the bar must not claim otherwise during its exit.
 		draw = st.last
+		draw.ReduceMotion = o.ReduceMotion
 	default:
 		return root
 	}
 
 	root.Children(func() {
-		buildBar(c, st, draw, down)
+		buildBar(c, st, draw, st.countDown)
 	})
 	return root
 }
@@ -167,9 +163,9 @@ func buildBar(c *ui.Context, st *barState, o Options, down bool) {
 	bar.Children(func() {
 		countBlock(c, o, down)
 		for i, a := range o.Actions {
-			actionButton(c, st, o, i, a)
+			actionButton(c, o, i, a)
 		}
-		clearButton(c, st, o)
+		clearButton(c, o)
 	})
 
 	pose := ui.Pose{}
@@ -198,19 +194,22 @@ func buildBar(c *ui.Context, st *barState, o Options, down bool) {
 
 func countBlock(c *ui.Context, o Options, down bool) {
 	t := c.Theme()
-	block := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).
+	block := ui.Row(c).Shrink(1).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		PaddingEnd(10).BorderColor(t.Border).BorderEndWidth(1)
 	block.Children(func() {
 		c.Key("count")
+		// Explicit instance reduction must match the native preference for
+		// content as well as the enclosing surface pose.
+		numeric := ui.ContentTransition{Numeric: !reduced(c, o), Down: down}
 		ui.Text(c, strconv.Itoa(o.Count)).
-			Width(countSlotWidth(c, o)).
+			Width(countSlotWidth(c, o)).Shrink(0).
 			TextAlign(ui.End).
 			FontSize(theme.FontBody).FontWeight(600).FontFeatures("tnum").
 			SingleLine().
-			ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
+			ContentTransition(numeric)
 		c.Key("noun")
 		ui.Text(c, nounFor(c, o, o.Count)).
-			Width(nounSlotWidth(c, o)).
+			Width(nounSlotWidth(c, o)).MinWidth(0).Shrink(1).
 			FontSize(theme.FontBody).FontWeight(500).TextColor(t.TextMuted).
 			SingleLine().Ellipsis("…").
 			ContentTransition(ui.ContentTransition{})

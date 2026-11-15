@@ -1,6 +1,8 @@
 package selectionbar_test
 
 import (
+	"bytes"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -528,7 +530,7 @@ func TestBarFloatingWithinBoundedHost(t *testing.T) {
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().Padding(20).Children(func() {
 			ui.Box(c).FillWidth().Height(220).Clip().Bind(&container).Background(c.Theme().Surface).Children(func() {
-				ui.Box(c).Absolute().Left(10).Right(10).Bottom(10).Justify(ui.Center).Children(func() {
+				ui.Box(c).Absolute().Left(10).Right(10).Bottom(10).AlignItems(ui.Center).Children(func() {
 					selectionbar.Bar(c, selectionbar.Options{
 						Count: count, Total: 12, Noun: "project", NounPlural: "projects",
 						Actions:  barActions(calls, false),
@@ -550,6 +552,11 @@ func TestBarFloatingWithinBoundedHost(t *testing.T) {
 	if panel.W <= 0 || panel.H <= 0 || action.X < panel.X || action.X+action.W > panel.X+panel.W ||
 		action.Y < panel.Y || action.Y+action.H > panel.Y+panel.H {
 		t.Fatalf("floating bar escaped its bounded host: panel=%+v action=%+v", panel, action)
+	}
+	toolbar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
+	offset := toolbar.Bounds.X + toolbar.Bounds.W/2 - (panel.X + panel.W/2)
+	if !ok || offset > 1 || offset < -1 {
+		t.Fatalf("floating bar is not centered inside its host: toolbar=%+v panel=%+v", toolbar.Bounds, panel)
 	}
 	if err := tt.Click("Archive"); err != nil {
 		t.Fatal(err)
@@ -613,5 +620,106 @@ func TestBarReversesDuringExitWithoutLosingSelection(t *testing.T) {
 	}
 	if calls["archive"] != 1 {
 		t.Fatal("reversed bar was not interactive")
+	}
+}
+
+// A decrement must keep its travel direction when unrelated host input rebuilds
+// the view halfway through the paint-only transition.
+func TestBarDecrementKeepsDirectionAcrossRebuild(t *testing.T) {
+	count := 3
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		selectionbar.Bar(c, selectionbar.Options{Count: count, Total: 12})
+	}, 400, 160)
+	tt.Advance(time.Second)
+	count = 2
+	tt.Frame()
+	tt.Advance(50 * time.Millisecond)
+	before := slices.Clone(tt.Image().Pix)
+	tt.Frame() // Same time and facts: no pixel should jump.
+	if !bytes.Equal(before, tt.Image().Pix) {
+		t.Fatal("unchanged rebuild changed the in-flight decrement")
+	}
+}
+
+func TestBarInstanceReducedMotionMatchesSystemPreference(t *testing.T) {
+	render := func(system bool) []byte {
+		count := 1
+		tt := ui.NewTesterWith(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			selectionbar.Bar(c, selectionbar.Options{Count: count, Total: 12, ReduceMotion: !system})
+		}, 400, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: system}})
+		tt.Advance(time.Second)
+		count = 2
+		tt.Frame()
+		tt.Advance(50 * time.Millisecond)
+		return slices.Clone(tt.Image().Pix)
+	}
+	if !bytes.Equal(render(false), render(true)) {
+		t.Fatal("instance reduced motion still moves count content unlike the system preference")
+	}
+}
+
+func TestBarExternalAndDelayedClearRecoverOnlyFocusInsideBar(t *testing.T) {
+	for _, delayed := range []bool{false, true} {
+		t.Run(fmt.Sprint(delayed), func(t *testing.T) {
+			count := 2
+			var collection ui.Handle
+			requested := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Children(func() {
+					ui.Button(c, "Unrelated")
+					ui.Button(c, "Collection").Bind(&collection)
+					selectionbar.Bar(c, selectionbar.Options{
+						Count: count, ReturnFocus: &collection,
+						Actions: []selectionbar.Action{{ID: "archive", Label: "Archive", OnClick: func() { requested = true }}},
+					})
+				})
+			}, 500, 200)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Archive") {
+				t.Fatal("action did not receive focus")
+			}
+			if delayed {
+				tt.Key(0, ui.KeyEnter)
+				if !requested {
+					t.Fatal("host action was not requested")
+				}
+				tt.Frame() // Host is still waiting for its result.
+			}
+			count = 0
+			tt.Frame()
+			tt.Advance(200 * time.Millisecond)
+			if !tt.Focused("Collection") {
+				t.Fatal("disappearing bar lost focus instead of returning to the collection")
+			}
+		})
+	}
+}
+
+func TestBarCompactHostContainsLongNounAndActions(t *testing.T) {
+	for _, width := range []int{180, 240} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			noun := strings.Repeat("selected document ", 8)
+			action := "Archive selected documents and notify owners"
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(10).Children(func() {
+					selectionbar.Bar(c, selectionbar.Options{
+						Count: 123456789, Total: 123456789, Noun: noun,
+						Actions: []selectionbar.Action{{ID: "archive", Label: action, OnClick: func() {}}},
+					})
+				})
+			}, width, 300)
+			tt.SetLocale("en")
+			tt.Advance(time.Second)
+			for _, label := range []string{"123456789", noun, action, "Clear selection"} {
+				r, ok := tt.Find(label)
+				if !ok || r.X < 10 || r.X+r.W > float32(width-10) {
+					t.Fatalf("%q escapes compact host: %+v (found %v)", label, r, ok)
+				}
+			}
+		})
 	}
 }
