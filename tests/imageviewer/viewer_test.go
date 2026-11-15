@@ -306,6 +306,68 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 	}
 }
 
+func TestReopenQueuesZoomAgainstNewImageBounds(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "large"},
+		Image:  solidBitmap(2400, 1200),
+	})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
+	}, 1000, 720)
+	tt.Advance(250 * time.Millisecond)
+	if fit := state.EffectiveScale(); fit >= 0.5 {
+		t.Fatalf("large image fit scale=%v, want below 0.5", fit)
+	}
+
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "small"},
+		Image:  solidBitmap(64, 64),
+	})
+	state.ZoomOut()
+	tt.Frame()
+
+	want := float32(1) / 1.5
+	if got := state.EffectiveScale(); math.Abs(float64(got-want)) > 1e-4 {
+		t.Fatalf("zoom before replacement's first layout used stale bounds: got=%v want=%v", got, want)
+	}
+}
+
+func TestOpenDuringDragDiscardsPreviousGesture(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "first"},
+		Image:  solidBitmap(1800, 1200),
+	})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
+	}, 1000, 720)
+	tt.Advance(250 * time.Millisecond)
+	state.ActualSize()
+	tt.Frame()
+
+	tt.Press(500, 360)
+	tt.Move(560, 400)
+	if x, y := state.Pan(); x == 0 && y == 0 {
+		t.Fatal("expected initial drag to pan")
+	}
+
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "replacement"},
+		Image:  solidBitmap(2400, 1200),
+	})
+	tt.Frame()
+	state.ActualSize()
+	tt.Frame()
+	tt.Move(680, 500)
+	if x, y := state.Pan(); x != 0 || y != 0 {
+		t.Fatalf("replacement inherited previous drag: pan=(%v,%v)", x, y)
+	}
+	tt.Release(680, 500)
+}
+
 func TestDoubleClickPointZoomToggle(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{
@@ -340,6 +402,26 @@ func TestDoubleClickPointZoomToggle(t *testing.T) {
 	tt.ClickAt(500, 360)
 	if !state.IsFitted() || math.Abs(float64(state.EffectiveScale()-fit)) > 1e-4 {
 		t.Fatalf("second double-click did not reset to fit: scale=%v fit=%v", state.EffectiveScale(), fit)
+	}
+}
+
+func TestZoomSettlesWithoutSpringTail(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "zoom"},
+		Image:  solidBitmap(1600, 1000),
+	})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		imageviewer.Viewer(c, &state, imageviewer.Options{})
+	}, 1440, 1000)
+	tt.Advance(time.Second)
+
+	state.ZoomIn()
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("zoom retained a spring tail after its visible transition")
 	}
 }
 
@@ -396,7 +478,11 @@ func TestFiniteMotionReduceMotionAndDisappearingTrigger(t *testing.T) {
 			t.Fatal("settled open viewer still requests animation frames")
 		}
 
-		// Unmount triggers while viewer is open, then dismiss safely.
+		state.ZoomIn()
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+
+		// Unmount triggers while the transformed image is zoomed, then dismiss safely.
 		showTriggers = false
 		tt.Frame()
 		tt.Key(0, ui.KeyEscape)
@@ -437,4 +523,38 @@ func TestFiniteMotionReduceMotionAndDisappearingTrigger(t *testing.T) {
 			t.Fatal("reduced-motion close did not settle cleanly")
 		}
 	})
+}
+
+// Rounding belongs to the image paint, so removing the ancestor coverage mask
+// must not expose square bitmap corners during fit or stage-crossing zoom.
+func TestZoomPreservesRoundedImageCorners(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 400, 250))
+	for y := range 250 {
+		for x := range 400 {
+			img.SetRGBA(x, y, color.RGBA{R: 255, A: 255})
+		}
+	}
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: ui.NewBitmap(img)})
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		imageviewer.Viewer(c, &state, imageviewer.Options{})
+	}, 640, 480)
+	tt.Advance(time.Second)
+	check := func(corner, inside image.Point) {
+		t.Helper()
+		pixels := tt.Image()
+		if got := pixels.RGBAAt(corner.X, corner.Y); got.R > 100 {
+			t.Errorf("square image corner at %v: %v", corner, got)
+		}
+		if got := pixels.RGBAAt(inside.X, inside.Y); got.R < 240 || got.G > 20 {
+			t.Errorf("missing image interior at %v: %v", inside, got)
+		}
+	}
+	check(image.Pt(121, 136), image.Pt(132, 147))
+	state.ZoomIn()
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	// At 150%, the 600-DIP picture crosses the 592-DIP stage width.
+	check(image.Pt(22, 74), image.Pt(32, 85))
 }
