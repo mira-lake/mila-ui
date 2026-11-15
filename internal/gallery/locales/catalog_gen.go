@@ -27923,3 +27923,11 @@ func CatalogExpandableText2Purpose() string { return In(i18n.Locale()).CatalogEx
 func (msgs Messages) CatalogExpandableText2Purpose() string {
 	return Catalog.Format(msgs.locale, "catalog_expandable_text_2_purpose", nil)
 }
+
+// EtDuration returns a localized message.
+func EtDuration() string { return In(i18n.Locale()).EtDuration() }
+
+// EtDuration returns a localized message.
+func (msgs Messages) EtDuration() string {
+	return Catalog.Format(msgs.locale, "etDuration", nil)
+}

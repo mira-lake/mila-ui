@@ -6582,5 +6582,9 @@
   "catalog_expandable_text_2_purpose": "六行阅读预览，保留多段落结构",
   "@catalog_expandable_text_2_purpose": {
     "description": "Expandable text gallery and usage."
+  },
+  "etDuration": "开合时长",
+  "@etDuration": {
+    "description": "Expandable text transition duration control."
   }
 }

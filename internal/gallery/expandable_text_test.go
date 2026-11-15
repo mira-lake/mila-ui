@@ -32,3 +32,11 @@ func TestExpandableTextFormsAndFullCopy(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandableTextDurationUsage(t *testing.T) {
+	for _, language := range []string{"en", "zh-Hans"} {
+		if !strings.Contains(expandableTextSourceDuration(0, language, 180), "Duration: 180 * time.Millisecond") {
+			t.Fatal("usage did not reflect chosen duration")
+		}
+	}
+}

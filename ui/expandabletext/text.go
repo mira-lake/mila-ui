@@ -19,6 +19,10 @@ type Options struct {
 	FontSize, LineHeight       float32
 	Font, MoreLabel, LessLabel string
 	ReduceMotion               bool
+	// Duration sets the height transition time; nonpositive values use 240 ms.
+	Duration time.Duration
+	// Ease uses native easing; nil uses ui.EaseOut. Use a monotone 0..1 curve.
+	Ease ui.Easing
 }
 
 type measurement struct {
@@ -95,11 +99,15 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		if overflow && !open {
 			target = limit
 		}
+		duration := o.Duration
+		if duration <= 0 {
+			duration = 240 * time.Millisecond
+		}
 		height := target
 		if o.ReduceMotion || changed || !root.InView() {
 			clip.Jump("height", target)
 		} else {
-			height = clip.AnimateTo("height", target, ui.Animation{Duration: 420 * time.Millisecond})
+			height = clip.AnimateTo("height", target, ui.Animation{Duration: duration, Ease: o.Ease})
 		}
 		if full > 0 {
 			clip.Height(height)

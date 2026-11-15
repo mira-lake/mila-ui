@@ -194,3 +194,43 @@ func TestPreviewTrimsOnlyTrailingEmptyLineBoxes(t *testing.T) {
 		}
 	}
 }
+
+func TestConfigurableTransitionDurationAndEasing(t *testing.T) {
+	for _, tc := range []struct{ configured, expected time.Duration }{
+		{0, 240 * time.Millisecond}, {180 * time.Millisecond, 180 * time.Millisecond},
+		{600 * time.Millisecond, 600 * time.Millisecond}, {-time.Second, 240 * time.Millisecond},
+	} {
+		open := false
+		value := strings.Repeat("Readable prose 中文 with a clear final line. ", 12)
+		tt := ui.NewTester(func(c *ui.Context) {
+			expandabletext.Text(c, &open, value, expandabletext.Options{Duration: tc.configured, Ease: ui.Linear}).Width(300)
+		}, 500, 1000)
+		tt.Frame()
+		closed, _ := tt.Find("Read more")
+		fullOpen := true
+		fullTester := ui.NewTester(func(c *ui.Context) {
+			expandabletext.Text(c, &fullOpen, value, expandabletext.Options{ReduceMotion: true}).Width(300)
+		}, 500, 1000)
+		fullTester.Frame()
+		full, _ := fullTester.Find("Show less")
+		if err := tt.Click("Read more"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(tc.expected / 2)
+		moving, _ := tt.Find("Show less")
+		want := (closed.Y + full.Y) / 2
+		// Native frames quantize sampling; distinguish linear from ease-out
+		// without asserting a sub-frame timestamp.
+		tolerance := (full.Y - closed.Y) * .04
+		if delta := moving.Y - want; delta > tolerance || delta < -tolerance {
+			t.Fatalf("duration=%v: half-time Y=%v, expected linear midpoint %v", tc.configured, moving.Y, want)
+		}
+		if !tt.FramePending() {
+			t.Fatalf("duration=%v stopped before completing", tc.configured)
+		}
+		tt.Advance(tc.expected)
+		if tt.FramePending() {
+			t.Fatalf("duration=%v kept requesting frames", tc.configured)
+		}
+	}
+}

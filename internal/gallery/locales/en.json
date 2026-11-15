@@ -2376,5 +2376,9 @@
   "catalog_expandable_text_2_purpose": "Six-line preview preserving paragraph structure",
   "@catalog_expandable_text_2_purpose": {
     "description": "Expandable text gallery and usage."
+  },
+  "etDuration": "Transition time",
+  "@etDuration": {
+    "description": "Expandable text transition duration control."
   }
 }
