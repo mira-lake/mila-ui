@@ -2244,10 +2244,11 @@
 +}
 --- a/ui/runtime.go
 +++ b/ui/runtime.go
-@@ -103,6 +103,13 @@
+@@ -103,6 +103,14 @@
  // the view function, lays them out, paints them and routes input to the
  // elements of the last frame. Main thread only, except where noted.
  type engine struct {
++	afterLayout []func()
 +	// Reading actions are window-local and monotonic. Touchpad momentum keeps
 +	// the preceding direct packet's sequence, even when its consumer changes.
 +	readInputSequence, readTouchpadSequence uint64
@@ -2258,7 +2259,27 @@
  	// inlineRects is placeInline's scratch, kept from frame to frame.
  	inlineRects []text.Rect
  	// byPosition holds the keys whose press stood for its physical key
-@@ -786,6 +793,7 @@
+@@ -704,6 +712,7 @@
+ 		rt.nextRegs = rt.nextRegs[:0]
+ 		clear(rt.kept)
+ 		rt.c.reset(now, appW, h)
++		rt.afterLayout = rt.afterLayout[:0]
+ 		rt.view(&rt.c)
+ 		if rt.closing {
+ 			// The view closed the window, as a close button does: the
+@@ -770,6 +779,11 @@
+ 	layoutTree(root, appW, h)
+ 	rt.measureFit(root)
+ 	rt.commit(root, w, h)
++	callbacks := rt.afterLayout
++	rt.afterLayout = nil
++	for _, fn := range callbacks {
++		fn()
++	}
+ 	// Scrolling can put a new native drop target under a stationary
+ 	// pointer. Resolve it against this frame's geometry, then rebuild if
+ 	// needed so DragOver/DataDragOver show the new target too.
+@@ -786,6 +800,7 @@
  	clear(rt.texts)
  	rt.texts = rt.texts[:0]
  	rt.collectSelectable(root, false)
@@ -4078,3 +4099,49 @@
  	if shape.Justify {
  		text.Shared().UseJustify()
  	}
+diff --git a/ui/afterlayout.go b/ui/afterlayout.go
+new file mode 100644
+--- /dev/null
++++ b/ui/afterlayout.go
+@@ -0,0 +1,12 @@
++package ui
++
++// AfterLayout runs fn once after the final build pass's layout is committed,
++// before drawing. Registrations from superseded passes are discarded. The
++// callback may read Handle bounds and publish model geometry; it must not build
++// elements. Ask Services.Invalidate for another view only when values changed.
++// The callback is released in this frame, never retained across frames.
++func AfterLayout(c *Context, fn func()) {
++	if rt := c.runtime(); rt != nil && fn != nil {
++		rt.afterLayout = append(rt.afterLayout, fn)
++	}
++}
+diff --git a/ui/afterlayout_test.go b/ui/afterlayout_test.go
+new file mode 100644
+--- /dev/null
++++ b/ui/afterlayout_test.go
+@@ -0,0 +1,24 @@
++package ui
++
++import "testing"
++
++func TestAfterLayoutCommittedAndReleased(t *testing.T) {
++	var h Handle
++	calls := 0
++	var committed Rect
++	tt := NewTester(func(c *Context) {
++		Box(c).Size(123, 45).Bind(&h)
++		AfterLayout(c, func() { calls++; committed = h.Bounds(c) })
++	}, 300, 200)
++	if committed.W != 123 || committed.H != 45 {
++		t.Fatalf("uncommitted geometry: %v", committed)
++	}
++	before := calls
++	tt.Frame()
++	if calls != before+1 {
++		t.Fatalf("callbacks repeated: %d -> %d", before, calls)
++	}
++	if tt.FramePending() {
++		t.Fatal("callback itself requested frames")
++	}
++}

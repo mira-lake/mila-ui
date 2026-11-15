@@ -1,0 +1,111 @@
+package markdown
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+	"strconv"
+)
+
+// Heading identifies a visible heading in one exact source revision. ID is a
+// source revision digest plus byte offset, not a slug: duplicate and Unicode
+// labels stay distinct.
+// Position is in the reader's content coordinates, measured from native layout.
+type Heading struct {
+	ID, Label string
+	Level     int
+	Position  float32
+}
+
+type headingMarker struct {
+	heading Heading
+	handle  ui.Handle
+}
+type outlineState struct {
+	source    string
+	revision  string
+	markers   []*headingMarker
+	cursor    int
+	root      ui.Handle
+	signature ui.Rect
+	pinned    string
+	target    float32
+	ready     bool
+}
+
+func (s *MarkdownState) trackHeading(c *ui.Context, d *parser.Document, i int) bool {
+	b := d.Block(i)
+	if b.Kind != parser.Heading {
+		return false
+	}
+	o := &s.outline
+	n := o.cursor
+	o.cursor++
+	if n >= len(o.markers) {
+		o.markers = append(o.markers, &headingMarker{heading: Heading{ID: o.revision + ":" + strconv.Itoa(b.Start), Label: parser.PlainText(d.Inlines(i)), Level: b.Level}})
+	}
+	ui.Box(c.Key("heading-position")).Size(0, 0).Bind(&o.markers[n].handle).AccessHidden(true)
+	return false
+}
+
+// Headings returns a detached snapshot from the last committed native layout.
+// Call after a reader with TrackHeadings. Source changes invalidate the previous
+// snapshot. The host owns layout invalidation and must allow a committed frame
+// before consuming a new layout. No Element or Context is retained.
+func (s *MarkdownState) Headings(c *ui.Context) []Heading {
+	o := &s.outline
+	r := o.root.Bounds(c)
+	if r.H <= 0 || (HeadingTrackingAvailable() && !o.ready) {
+		return nil
+	}
+	result := make([]Heading, len(o.markers))
+	for i, m := range o.markers {
+		result[i] = m.heading
+		result[i].Position = m.handle.Bounds(c).Y - r.Y
+	}
+	return result
+}
+
+// ScrollToHeading smoothly reveals a measured heading in this reader's own
+// bounded viewport. A new call can repeat the same target; native manual input
+// cancels the glide. Unknown identities return false. Offset is shared with the
+// consuming scroll spy. Focus remains with the navigation control.
+func (s *MarkdownState) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
+	if s.Scroll.Bounds(c).H <= 0 {
+		return false
+	}
+	offset = max(0, offset)
+	for _, h := range s.Headings(c) {
+		if h.ID == id {
+			s.outline.pinned = id
+			s.outline.target = max(0, min(s.Scroll.MaxY, h.Position-offset))
+			s.Scroll.ScrollTo(0, s.outline.target, ui.Smooth)
+			return true
+		}
+	}
+	return false
+}
+
+// NavigationHeading returns the last clicked heading after its glide settles.
+// Manual article input clears it, so an unreachable short section can remain
+// current at the bottom until the reader resumes scrolling.
+func (s *MarkdownState) NavigationHeading() string {
+	if s.Scroll.Scrolling() {
+		return ""
+	}
+	if s.Scroll.Y != s.outline.target {
+		s.outline.pinned = ""
+	}
+	return s.outline.pinned
+}
+func (s *MarkdownState) outlineInput(ev ui.InputEvent) {
+	if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+		s.outline.pinned = ""
+	}
+}
+
+func outlineRevision(source string) string {
+	sum := sha256.Sum256([]byte(source))
+	return hex.EncodeToString(sum[:16])
+}

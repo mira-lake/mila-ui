@@ -103,7 +103,7 @@
       "kind": "sdk-derived",
       "path": "ui/runtime.go",
       "before": "03dcc09c177589d4356a80b3af20bddc5ab778e511449755a4654750d319cac9",
-      "after": "53835d008e378f85db012e01d0cc63b284985864fb6cf717205332d2f8dbbb38"
+      "after": "7346b8ff92deb549111e9d972d74a745c1b7e8c64218078c76c1f5dcd14a50e1"
     },
     {
       "kind": "sdk-derived",
@@ -188,6 +188,18 @@
       "path": "ui/text_layout.go",
       "before": "896d0d5572ead18f4e8f434fc6eaa9107e30759d0ba306555863a567682d76d5",
       "after": "99503d442b3fa9903a1f67a654acc368bcd97f34bd2e39f35612fb9d07d55258"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/afterlayout.go",
+      "before": null,
+      "after": "1f46248b37fbc3887eb83ab6378d81989b68d069f2c2c992786102794467ea39"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/afterlayout_test.go",
+      "before": null,
+      "after": "57b6a245f98f31fb9ac74ab7956c945e49420b9c334562fd79163a938f407246"
     }
   ]
 }

@@ -103,6 +103,7 @@ type host interface {
 // the view function, lays them out, paints them and routes input to the
 // elements of the last frame. Main thread only, except where noted.
 type engine struct {
+	afterLayout []func()
 	// Reading actions are window-local and monotonic. Touchpad momentum keeps
 	// the preceding direct packet's sequence, even when its consumer changes.
 	readInputSequence, readTouchpadSequence uint64
@@ -711,6 +712,7 @@ func (rt *engine) runFrame() {
 		rt.nextRegs = rt.nextRegs[:0]
 		clear(rt.kept)
 		rt.c.reset(now, appW, h)
+		rt.afterLayout = rt.afterLayout[:0]
 		rt.view(&rt.c)
 		if rt.closing {
 			// The view closed the window, as a close button does: the
@@ -777,6 +779,11 @@ func (rt *engine) runFrame() {
 	layoutTree(root, appW, h)
 	rt.measureFit(root)
 	rt.commit(root, w, h)
+	callbacks := rt.afterLayout
+	rt.afterLayout = nil
+	for _, fn := range callbacks {
+		fn()
+	}
 	// Scrolling can put a new native drop target under a stationary
 	// pointer. Resolve it against this frame's geometry, then rebuild if
 	// needed so DragOver/DataDragOver show the new target too.

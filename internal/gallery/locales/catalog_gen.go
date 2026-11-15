@@ -27827,3 +27827,35 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// TocTitle returns a localized message.
+func TocTitle() string { return In(i18n.Locale()).TocTitle() }
+
+// TocTitle returns a localized message.
+func (msgs Messages) TocTitle() string {
+	return Catalog.Format(msgs.locale, "tocTitle", nil)
+}
+
+// TocLabel returns a localized message.
+func TocLabel() string { return In(i18n.Locale()).TocLabel() }
+
+// TocLabel returns a localized message.
+func (msgs Messages) TocLabel() string {
+	return Catalog.Format(msgs.locale, "tocLabel", nil)
+}
+
+// TocPurpose returns a localized message.
+func TocPurpose() string { return In(i18n.Locale()).TocPurpose() }
+
+// TocPurpose returns a localized message.
+func (msgs Messages) TocPurpose() string {
+	return Catalog.Format(msgs.locale, "tocPurpose", nil)
+}
+
+// NavContents returns a localized message.
+func NavContents() string { return In(i18n.Locale()).NavContents() }
+
+// NavContents returns a localized message.
+func (msgs Messages) NavContents() string {
+	return Catalog.Format(msgs.locale, "navContents", nil)
+}

@@ -6534,5 +6534,9 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "tocTitle": "长文目录",
+  "tocLabel": "本文目录",
+  "tocPurpose": "跟随真实正文阅读位置，在层级目录中定位章节。",
+  "navContents": "文章目录"
 }

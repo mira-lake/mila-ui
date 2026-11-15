@@ -2328,5 +2328,9 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "tocTitle": "Article Table of Contents",
+  "tocLabel": "On this page",
+  "tocPurpose": "Navigate headings and follow the actual reading position.",
+  "navContents": "Table of Contents"
 }
