@@ -46,7 +46,7 @@ type Options struct {
 	Scope *Scope
 	// Placement selects the preferred side and alignment relative to the trigger.
 	Placement Placement
-	// Width sets the preferred card width in DIPs (default 304, clamped to viewport - 24).
+	// Width sets the preferred card width in DIPs (default 320, clamped to viewport - 24).
 	Width float32
 	// MaxHeight bounds vertical card height before internal scrolling engages (default 340).
 	MaxHeight float32
@@ -393,7 +393,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 
 	cardW := o.Width
 	if cardW <= 0 {
-		cardW = 304
+		cardW = 320
 	}
 	if winW > 0 {
 		if sidePlaced && bounds.W > 0 {

@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -328,7 +327,7 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo, app *theme.Appearan
 	}
 
 	ui.Row(c).FillWidth().MinWidth(0).MinHeight(228).AlignItems(ui.Start).Children(func() {
-		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(420).MinWidth(0).Padding(12).Gap(8).Children(func() {
+		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(396).MinWidth(0).Padding(12).Gap(8).Children(func() {
 			ui.Text(c, hoverCardCopy(locale, "ListHeading")).
 				FontSize(theme.FontCaption).
 				FontWeight(600).
@@ -357,21 +356,18 @@ func renderHoverCardHandoff(c *ui.Context, d *hoverCardDemo, app *theme.Appearan
 						Label(title)
 					bg := ui.Transparent
 					border := ui.Transparent
-					if selected {
-						bg = t.Accent.Alpha(0.10)
-						border = t.Accent.Alpha(0.28)
+					if active {
+						bg = t.Accent.Alpha(0.11)
+						border = t.Accent.Alpha(0.45)
+					} else if selected {
+						bg = t.Text.Alpha(0.05)
+						border = t.Border.Alpha(0.75)
 					}
 					if rowBtn.Pressed() {
 						bg = t.SurfacePressed
-					} else if active || rowBtn.Hovered() {
-						if !selected {
-							bg = t.SurfaceHover
-						}
-						if active {
-							border = t.Accent.Alpha(0.45)
-						} else if !selected {
-							border = t.Border.Alpha(0.65)
-						}
+					} else if rowBtn.Hovered() && !active {
+						bg = t.SurfaceHover
+						border = t.Border.Alpha(0.80)
 					}
 					rowBtn.Background(bg).Border(1, border)
 					rowBtn.Children(func() {
@@ -420,84 +416,133 @@ func renderHoverCardPlacement(c *ui.Context, d *hoverCardDemo, app *theme.Appear
 	locale := c.Locale()
 	placement, _ := d.placementEnum()
 	activeID := d.Scope.ActiveID()
+	winW, _ := c.Size()
+	narrow := winW > 0 && winW < 620
 
-	surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(580).MinWidth(0).Padding(0).Gap(0).Children(func() {
-		if !c.WindowHidden() {
-			c.Key("placement-bar")
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(12, 16).Gap(12).
-				AlignItems(ui.Center).Justify(ui.SpaceBetween).
-				BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.55)).
-				Children(func() {
+	surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(680).MinWidth(0).Padding(0).Gap(0).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(0).AlignItems(ui.Stretch).Children(func() {
+			if !c.WindowHidden() {
+				c.Key("placement-rail")
+				rail := ui.Column(c).MinWidth(0).Padding(14).Gap(8)
+				if narrow {
+					rail.FillWidth().BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.55))
+				} else {
+					rail.Width(148).Shrink(0).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.55))
+				}
+				rail.Children(func() {
 					ui.Text(c, hoverCardCopy(locale, "PlaceLabel")).
-						FontSize(theme.FontCaption).FontWeight(500).TextColor(pal.Secondary)
-					segmented.Segmented(c, &d.Placement, []segmented.SegmentOption{
-						{ID: "bottom", Label: hoverCardCopy(locale, "PlaceBottom")},
-						{ID: "top", Label: hoverCardCopy(locale, "PlaceTop")},
-						{ID: "end", Label: hoverCardCopy(locale, "PlaceEnd")},
-						{ID: "start", Label: hoverCardCopy(locale, "PlaceStart")},
-					}, segmented.SegmentedOptions{
-						Label:        hoverCardCopy(locale, "PlaceLabel"),
-						Size:         button.Small,
-						ReduceMotion: d.Reduced,
+						FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Margin(0, 4, 2, 4)
+
+					opts := []struct{ id, key string }{
+						{"bottom", "PlaceBottom"},
+						{"top", "PlaceTop"},
+						{"end", "PlaceEnd"},
+						{"start", "PlaceStart"},
+					}
+					list := ui.Column(c).FillWidth().Gap(3)
+					if narrow {
+						list = ui.Row(c).FillWidth().Wrap().Gap(6)
+					}
+					list.Children(func() {
+						for _, opt := range opts {
+							c.Key(opt.id)
+							lbl := hoverCardCopy(locale, opt.key)
+							sel := d.Placement == opt.id
+							b := ui.ButtonBase(c).
+								MinHeight(28).
+								Padding(5, 9).
+								Radius(6).
+								AlignItems(ui.Center).
+								Justify(ui.Start).
+								Role(ui.RoleRadio).
+								Checked(sel).
+								Label(lbl)
+							if !narrow {
+								b.FillWidth()
+							}
+							bg := ui.Transparent
+							fg := pal.Secondary
+							border := ui.Transparent
+							if sel {
+								bg = t.Surface
+								fg = t.Text
+								border = t.Border.Alpha(0.85)
+							} else if b.Hovered() {
+								bg = t.SurfaceHover
+								fg = t.Text
+							}
+							b.Background(bg).Border(1, border)
+							b.Children(func() {
+								w := 400
+								if sel {
+									w = 600
+								}
+								ui.Text(c, lbl).FontSize(12).FontWeight(w).TextColor(fg).SingleLine()
+							})
+							b.OnClick(func() {
+								d.Placement = opt.id
+							})
+						}
 					})
 				})
-		}
+			}
 
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(16).Padding(34, 20, 42, 20).
-			AlignItems(ui.Center).Justify(ui.Center).MinHeight(140).Children(func() {
-			c.Key("manifest-trigger")
-			mBtn := hoverCardTriggerChip(c, hoverCardCopy(locale, "ManifestTrigger"), icons.Must("sliders-horizontal"), t.Accent, activeID == "manifest", d.Reduced)
-			hovercard.HoverCard(c, mBtn, hovercard.Options{
-				ID:           "manifest",
-				Scope:        &d.Scope,
-				Placement:    placement,
-				ReduceMotion: d.Reduced,
-				Appearance:   app,
-			}, func() {
-				hovercard.Summary(c, hovercard.SummaryOptions{
-					Icon:      icons.Must("sliders-horizontal"),
-					IconColor: t.Accent,
-					Title:     hoverCardCopy(locale, "ManifestTitle"),
-					Subtitle:  "mygo.json",
-					Monospace: true,
-					Body:      hoverCardCopy(locale, "ManifestBody"),
-					Metrics: []hovercard.Metric{
-						{Value: hoverCardCopy(locale, "ManifestMetric0Val"), Label: hoverCardCopy(locale, "ManifestMetric0Label")},
-						{Value: hoverCardCopy(locale, "ManifestMetric1Val"), Label: hoverCardCopy(locale, "ManifestMetric1Label")},
-					},
-					FooterIcon: icons.Must("compass"),
-					Footer:     hoverCardCopy(locale, "ManifestFooter"),
+			ui.Row(c).Grow(1).MinWidth(220).Wrap().Gap(14).Padding(36, 20, 40, 20).
+				AlignItems(ui.Center).Justify(ui.Center).MinHeight(156).Children(func() {
+				c.Key("manifest-trigger")
+				mBtn := hoverCardTriggerChip(c, hoverCardCopy(locale, "ManifestTrigger"), icons.Must("sliders-horizontal"), t.Accent, activeID == "manifest", d.Reduced)
+				hovercard.HoverCard(c, mBtn, hovercard.Options{
+					ID:           "manifest",
+					Scope:        &d.Scope,
+					Placement:    placement,
+					ReduceMotion: d.Reduced,
+					Appearance:   app,
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{
+						Icon:      icons.Must("sliders-horizontal"),
+						IconColor: t.Accent,
+						Title:     hoverCardCopy(locale, "ManifestTitle"),
+						Subtitle:  "mygo.json",
+						Monospace: true,
+						Body:      hoverCardCopy(locale, "ManifestBody"),
+						Metrics: []hovercard.Metric{
+							{Value: hoverCardCopy(locale, "ManifestMetric0Val"), Label: hoverCardCopy(locale, "ManifestMetric0Label")},
+							{Value: hoverCardCopy(locale, "ManifestMetric1Val"), Label: hoverCardCopy(locale, "ManifestMetric1Label")},
+						},
+						FooterIcon: icons.Must("compass"),
+						Footer:     hoverCardCopy(locale, "ManifestFooter"),
+					})
 				})
-			})
 
-			c.Key("log-trigger")
-			lBtn := hoverCardTriggerChip(c, hoverCardCopy(locale, "LogTrigger"), icons.Must("scroll-text"), pal.Brand, activeID == "verification-log", d.Reduced)
-			hovercard.HoverCard(c, lBtn, hovercard.Options{
-				ID:           "verification-log",
-				Scope:        &d.Scope,
-				Placement:    placement,
-				MaxHeight:    208,
-				ReduceMotion: d.Reduced,
-				Appearance:   app,
-			}, func() {
-				hovercard.Summary(c, hovercard.SummaryOptions{
-					Icon:      icons.Must("scroll-text"),
-					IconColor: pal.Brand,
-					Title:     hoverCardCopy(locale, "LogTitle"),
-					Subtitle:  hoverCardCopy(locale, "LogSub"),
-					Monospace: true,
-					Extra: func() {
-						ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.60)).Margin(0, 0, 2, 0)
-						for i := range 8 {
-							c.Key(i)
-							ui.Text(c, hoverCardCopy(locale, fmt.Sprintf("LogLine%d", i))).
-								FontSize(12).
-								LineHeight(1.5).
-								Font("monospace").
-								TextColor(pal.Secondary).
-								Selectable()
-						}
-					},
+				c.Key("log-trigger")
+				lBtn := hoverCardTriggerChip(c, hoverCardCopy(locale, "LogTrigger"), icons.Must("scroll-text"), pal.Brand, activeID == "verification-log", d.Reduced)
+				hovercard.HoverCard(c, lBtn, hovercard.Options{
+					ID:           "verification-log",
+					Scope:        &d.Scope,
+					Placement:    placement,
+					MaxHeight:    208,
+					ReduceMotion: d.Reduced,
+					Appearance:   app,
+				}, func() {
+					hovercard.Summary(c, hovercard.SummaryOptions{
+						Icon:      icons.Must("scroll-text"),
+						IconColor: pal.Brand,
+						Title:     hoverCardCopy(locale, "LogTitle"),
+						Subtitle:  hoverCardCopy(locale, "LogSub"),
+						Monospace: true,
+						Extra: func() {
+							ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.60)).Margin(0, 0, 2, 0)
+							for i := range 8 {
+								c.Key(i)
+								ui.Text(c, hoverCardCopy(locale, fmt.Sprintf("LogLine%d", i))).
+									FontSize(12).
+									LineHeight(1.5).
+									Font("monospace").
+									TextColor(pal.Secondary).
+									Selectable()
+							}
+						},
+					})
 				})
 			})
 		})
