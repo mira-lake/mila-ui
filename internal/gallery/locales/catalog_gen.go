@@ -27868,22 +27868,6 @@ func (msgs Messages) IconPickerSearch() string {
 	return Catalog.Format(msgs.locale, "iconPickerSearch", nil)
 }
 
-// IconPickerCategory returns a localized message.
-func IconPickerCategory() string { return In(i18n.Locale()).IconPickerCategory() }
-
-// IconPickerCategory returns a localized message.
-func (msgs Messages) IconPickerCategory() string {
-	return Catalog.Format(msgs.locale, "iconPickerCategory", nil)
-}
-
-// IconPickerAll returns a localized message.
-func IconPickerAll() string { return In(i18n.Locale()).IconPickerAll() }
-
-// IconPickerAll returns a localized message.
-func (msgs Messages) IconPickerAll() string {
-	return Catalog.Format(msgs.locale, "iconPickerAll", nil)
-}
-
 // IconPickerEmpty returns a localized message.
 func IconPickerEmpty() string { return In(i18n.Locale()).IconPickerEmpty() }
 

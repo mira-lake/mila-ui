@@ -13,15 +13,15 @@ import (
 // full embedded vocabulary. OnChange fires once for a changed explicit choice
 // or clear, never for browsing. The host owns adoption and persistence.
 type Options struct {
-	Label, Placeholder, SearchLabel, CategoryLabel, AllLabel, EmptyText, ClearLabel, UnavailableText string
-	Catalog                                                                                          *Catalog
-	Disabled, Clearable, IconOnly                                                                    bool
-	Appearance                                                                                       *theme.Appearance
-	OnChange                                                                                         func(string)
+	Label, Placeholder, SearchLabel, EmptyText, ClearLabel, UnavailableText string
+	Catalog                                                                 *Catalog
+	Disabled, Clearable, IconOnly                                           bool
+	Appearance                                                              *theme.Appearance
+	OnChange                                                                func(string)
 }
 
 // Picker edits a caller-owned canonical icon name through a native popover and
-// windowed GridView. Key before construction. Arrows move a separate highlight;
+// windowed grouped icon list. Key before construction. Arrows move a separate highlight;
 // click or grid Enter confirms. Search Enter never selects (including IME).
 // Escape, outside press and Tab away dismiss without adoption. Missing values
 // remain readable; candidate replacement never silently chooses another icon.
@@ -88,6 +88,15 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 				return
 			}
 		}
+		s.active = name
+		s.cursor = -1
+		for j, i := range s.results {
+			if cat.entries[i].Name == name {
+				s.cursor = j
+				break
+			}
+		}
+		s.reveal = s.cursor >= 0
 		s.Open = false
 		s.trigger.Focus(c)
 		if *value != name {
@@ -112,64 +121,15 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).FillWidth().Height(32).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
 		edit.OnShortcut(0, ui.KeyDown, func() {
 			if len(s.results) > 0 {
-				s.cursor = max(0, s.cursor)
-				s.grid.Focus(c)
+				s.highlight(c, max(0, s.cursor))
 			}
-		})
-		c.Key("categories")
-		choices := ui.SelectBase(c, &s.Category)
-		categoryLabel := text(o.AllLabel, "All categories")
-		for _, g := range cat.categories {
-			if g.ID == s.Category {
-				categoryLabel = g.Label
-			}
-		}
-		choices.Trigger.FillWidth().Height(28).Padding(0, 8).Radius(t.Radius).Background(t.SurfaceHover).Label(text(o.CategoryLabel, "Category")).Value(categoryLabel).Children(func() { ui.Text(c, categoryLabel).Grow(1).SingleLine(); ui.Icon(c, icons.ChevronDown()).Size(14, 14) })
-		choices.Popup(func(p ui.Element) {
-			surface.StyleFloating(c, p, nil).Width(min(float32(310), w-40)).Padding(4).Radius(t.Radius)
-			ui.Scroll(c).MaxHeight(min(float32(220), h-40)).Children(func() {
-				choices.Item("").Padding(6, 8).Label(text(o.AllLabel, "All categories")).Children(func() { ui.Text(c, text(o.AllLabel, "All categories")) })
-				for _, g := range cat.categories {
-					c.Key(g.ID)
-					choices.Item(g.ID).Padding(6, 8).Label(g.Label).Children(func() { ui.Text(c, g.Label) })
-				}
-			})
 		})
 		if *value != "" {
 			if _, ok := cat.index[*value]; !ok {
 				ui.Text(c, text(o.UnavailableText, "Current icon is outside this set")).FontSize(11).TextColor(t.TextMuted)
 			}
 		}
-		s.grid.Selected = &s.cursor
-		s.grid.Key = func(i int) any { return cat.entries[s.results[i]].Name }
-		s.grid.Label = func(i int) string { return cat.entries[s.results[i]].Name }
-		c.Key("grid")
-		grid := ui.GridView(c, &s.grid, len(s.results), 36, 36, func(i int) {
-			name := cat.entries[s.results[i]].Name
-			c.Key(name)
-			tile := ui.ButtonBase(c).FillWidth().Height(36).Center().Radius(t.Radius).TabStop(false).Label(name).Tooltip(name).AccessSelected(name == *value).OnClick(func() { confirm(name) })
-			if name == *value {
-				tile.Background(t.Accent).TextColor(t.AccentText)
-			} else if tile.Hovered() {
-				tile.Background(t.SurfaceHover)
-			}
-			tile.Children(func() { glyph, _ := icons.ByName(name); ui.Icon(c, glyph).Size(18, 18).AccessHidden(true) })
-		}).FillWidth().Height(max(float32(36), height-116)).MinHeight(0).Label(label)
-		if s.reveal > 0 && s.cursor >= 0 {
-			s.grid.ScrollTo(s.cursor, ui.Center)
-			s.reveal--
-			c.Invalidate()
-		}
-		grid.OnChange(func() {
-			if s.cursor >= 0 && s.cursor < len(s.results) {
-				s.active = cat.entries[s.results[s.cursor]].Name
-			}
-		})
-		grid.OnSubmit(func() {
-			if s.cursor >= 0 && s.cursor < len(s.results) {
-				confirm(cat.entries[s.results[s.cursor]].Name)
-			}
-		})
+		groupedGrid(c, s, *value, min(float32(344), w-24)-18, max(float32(36), height-82), label, confirm)
 		if len(s.results) == 0 {
 			ui.Text(c, text(o.EmptyText, "No matching icons")).FontSize(12).TextColor(t.TextMuted)
 		}
@@ -186,8 +146,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			for j, i := range s.results {
 				if cat.entries[i].Name == s.active {
 					s.cursor = j
-					s.grid.ScrollTo(j, ui.Center)
-					s.reveal = 2
+					s.reveal = true
 					break
 				}
 			}

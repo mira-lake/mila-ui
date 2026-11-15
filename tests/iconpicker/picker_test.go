@@ -218,18 +218,18 @@ func TestInstancesAndDisable(t *testing.T) {
 		})
 	}, 280, 300)
 	click(t, tt, ui.RolePopUpButton, "A")
-	tt.Type("camera")
-	click(t, tt, ui.RoleButton, "camera")
-	if av != "camera" || bv != "heart" || b.Query != "" {
-		t.Fatal("state crossed instance")
+	tt.Type("camera-off")
+	click(t, tt, ui.RoleButton, "camera-off")
+	if av != "camera-off" || bv != "heart" || b.Query != "" {
+		t.Fatalf("state crossed instance: av=%s bv=%s query=%s open=%v", av, bv, b.Query, a.Open)
 	}
 	click(t, tt, ui.RolePopUpButton, "A")
-	if a.Query != "camera" {
+	if a.Query != "camera-off" {
 		t.Fatal("draft lost on reopen")
 	}
 	av = "star"
 	tt.Frame()
-	if a.Query != "camera" {
+	if a.Query != "camera-off" {
 		t.Fatal("external value erased search")
 	}
 	disabled = true
@@ -253,13 +253,104 @@ func TestFullDirectoryEndAndViewport(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyEnd)
-	names := icons.Names()
-	last := names[len(names)-1]
+	last := "waves-vertical" // Last canonical candidate in the final semantic group.
 	if _, ok := tt.AccessByRole(ui.RoleButton, last); !ok {
 		t.Fatal("last canonical icon not mounted after End")
 	}
 	tt.Key(0, ui.KeyEnter)
 	if v != last {
 		t.Fatalf("End confirmed %q instead of %q", v, last)
+	}
+}
+
+func TestInlineGroupsNavigationAndSearch(t *testing.T) {
+	cat, err := iconpicker.NewCatalog([]iconpicker.Entry{
+		{Name: "folder", Categories: []string{"files", "favorites"}},
+		{Name: "file", Categories: []string{"files"}},
+		{Name: "heart", Categories: []string{"favorites"}},
+		{Name: "star", Categories: []string{"favorites"}},
+	}, []iconpicker.Category{{ID: "files", Label: "Files"}, {ID: "favorites", Label: "Favorites"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s iconpicker.State
+	value := "folder"
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(160).Children(func() {
+			c.Key("picker")
+			iconpicker.Picker(c, &value, &s, iconpicker.Options{Catalog: cat, Label: "Icon", OnChange: func(string) { changes++ }})
+		})
+	}, 280, 400)
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	for _, label := range []string{"Files", "Favorites"} {
+		if _, ok := tt.AccessByRole(ui.RoleHeading, label); !ok {
+			t.Fatal("missing inline group", label)
+		}
+	}
+	if _, ok := tt.AccessByRole(ui.RolePopUpButton, "Category"); ok {
+		t.Fatal("category dropdown remains")
+	}
+	tt.Key(0, ui.KeyDown) // Search to the current candidate.
+	tt.Key(0, ui.KeyDown) // Cross the group title; titles never become candidates.
+	tt.Key(0, ui.KeyEnter)
+	if value != "heart" || changes != 1 {
+		t.Fatalf("cross-group confirmation %q (%d)", value, changes)
+	}
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	s.Query = "star"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleHeading, "Files"); ok {
+		t.Fatal("empty group retained")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleHeading, "Favorites"); !ok {
+		t.Fatal("matching group lost")
+	}
+	tt.SetSize(220, 240)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if value != "star" || changes != 2 {
+		t.Fatal("resize changed candidate identity", value)
+	}
+}
+
+func TestScrollThenClickUsesCanonicalName(t *testing.T) {
+	var s iconpicker.State
+	value := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("picker")
+		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon"})
+	}, 380, 450)
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	tt.Type("camera")
+	for step := 0; step < 20; step++ {
+		tile, ok := tt.AccessByRole(ui.RoleButton, "camera")
+		if ok && !tile.Offscreen {
+			click(t, tt, ui.RoleButton, "camera")
+			if value != "camera" {
+				t.Fatal("wrong original name", value)
+			}
+			return
+		}
+		grid, ok := tt.AccessByRole(ui.RoleList, "Icon")
+		if !ok {
+			t.Fatal("grid missing")
+		}
+		tt.Wheel(grid.Bounds.X+grid.Bounds.W/2, grid.Bounds.Y+grid.Bounds.H/2, 0, 60)
+	}
+	t.Fatal("camera not reachable by scrolling grouped results")
+}
+
+// This measures the first mounted panel with shared SVG resources already warm;
+// process startup and a cold graphics-driver upload are separate costs.
+func BenchmarkPickerFirstMount(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		s := iconpicker.State{Open: true}
+		value := "folder"
+		ui.NewTester(func(c *ui.Context) {
+			c.Key("picker")
+			iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon"})
+		}, 380, 450)
 	}
 }

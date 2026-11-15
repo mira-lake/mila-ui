@@ -25,6 +25,7 @@ type Catalog struct {
 	categories []Category
 	index      map[string]int
 	search     []string
+	members    [][]int
 }
 
 //go:embed catalog.json
@@ -82,7 +83,7 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 	}
 	if categories == nil {
 		for id := range groups {
-			c.categories = append(c.categories, Category{id, strings.ReplaceAll(id, "-", " ")})
+			c.categories = append(c.categories, Category{id, strings.ToUpper(id[:1]) + strings.ReplaceAll(id[1:], "-", " ")})
 		}
 		slices.SortFunc(c.categories, func(a, b Category) int { return strings.Compare(a.ID, b.ID) })
 	} else {
@@ -99,6 +100,33 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 				return nil, fmt.Errorf("iconpicker: missing category %q", id)
 			}
 		}
+	}
+
+	// Assign each icon one browsing location, following the host's category order.
+	// Other memberships remain searchable and available to Category filtering.
+	groupIndex := make(map[string]int, len(c.categories))
+	for i, group := range c.categories {
+		groupIndex[group.ID] = i
+	}
+	for _, entry := range c.entries {
+		if len(entry.Categories) == 0 {
+			if _, ok := groupIndex["other"]; !ok {
+				groupIndex["other"] = len(c.categories)
+				c.categories = append(c.categories, Category{"other", "Other"})
+			}
+			break
+		}
+	}
+	c.members = make([][]int, len(c.categories))
+	for i, entry := range c.entries {
+		group := len(c.categories)
+		for _, id := range entry.Categories {
+			group = min(group, groupIndex[id])
+		}
+		if group == len(c.categories) {
+			group = groupIndex["other"]
+		}
+		c.members[group] = append(c.members[group], i)
 	}
 	return c, nil
 }
