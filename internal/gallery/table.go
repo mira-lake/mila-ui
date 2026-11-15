@@ -28,11 +28,18 @@ type tableDemo struct {
 	Reduced      bool
 	Empty        bool
 	code         exampleCodeCache[tableCodeKey]
+	Managed      bool
+	ColumnsOpen  bool
+	Hidden       map[string]bool
+	ColumnLayout table.ColumnLayout
 }
 
 type tableCodeKey struct{ Reduced, Empty bool }
 
-type tableFamily struct{ Form, Preview, Module *tableDemo }
+type tableFamily struct {
+	Form, Preview, Module                      *tableDemo
+	ColumnsForm, ColumnsPreview, ColumnsModule *tableDemo
+}
 
 func newTableDemo() *tableDemo {
 	rows := []tableProject{
@@ -128,6 +135,10 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 		{ID: "due", Title: tableCopy(locale, "Due"), Width: 110, MinWidth: 90, Sortable: true},
 		{ID: "score", Title: tableCopy(locale, "Score"), Width: 90, MinWidth: 70, Align: ui.End, Sortable: true},
 	}
+	catalog := columns
+	if d.Managed {
+		columns = d.ColumnLayout.Project(&d.List.Columns, catalog, d.Hidden)
+	}
 	height := float32(336)
 	count := len(d.Rows)
 	if compact {
@@ -138,7 +149,7 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 		count = 0
 	}
 	d.List.HeaderCell = func(_ ui.Element, col int) {
-		if col != 0 {
+		if columns[col].ID != "selection" {
 			return
 		}
 		all := d.allState(count)
@@ -150,14 +161,33 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, tableCopy(locale, "Caption")).FontSize(theme.FontBody).FontWeight(600)
 			ui.Box(c).Grow(1)
-			if !compact {
+			if d.Managed {
+				renderColumnMenu(c, d, catalog)
+			}
+			if !compact || d.Managed {
 				button.StyleButton(c, ui.Button(c, tableCopy(locale, "ResetSort")), button.ButtonStyle{Size: button.Small}).Disabled(d.Sort.Column == "").OnClick(func() { d.Sort = ui.SortOrder{} })
 			}
 		})
+		if d.Managed && d.Sort.Column != "" {
+			label := d.Sort.Column
+			for _, col := range catalog {
+				if col.ID == d.Sort.Column {
+					label = col.Title
+				}
+			}
+			direction := "Ascending"
+			if d.Sort.Descending {
+				direction = "Descending"
+			}
+			if d.Hidden[d.Sort.Column] {
+				label += tableCopy(locale, "Hidden")
+			}
+			ui.Text(c, tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+		}
 		c.Key("projects")
 		table.Table(c, &d.List, columns, count, func(i, col int) {
 			row := d.Rows[i]
-			if col == 0 {
+			if columns[col].ID == "selection" {
 				value := ui.CheckOff
 				if d.Selected.Has(row.ID) {
 					value = ui.CheckOn
@@ -172,16 +202,16 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 				return
 			}
 			ui.Row(c).MinHeight(32).MinWidth(0).AlignItems(ui.Center).Children(func() {
-				switch col - 1 {
-				case 0:
+				switch columns[col].ID {
+				case "name":
 					ui.Text(c, row.Name).FontWeight(500).SingleLine().Ellipsis("…")
-				case 1:
+				case "owner":
 					ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
-				case 2:
+				case "status":
 					tag.Tag(c, tableCopy(locale, row.Status), tag.TagOptions{Tone: row.Tone, Borderless: true})
-				case 3:
+				case "due":
 					ui.Text(c, fmt.Sprintf("11 / %02d", row.Due)).FontFeatures("tnum").SingleLine()
-				case 4:
+				case "score":
 					ui.Text(c, fmt.Sprint(row.Score)).FontFeatures("tnum").FontWeight(600).SingleLine()
 				}
 			})
@@ -196,6 +226,9 @@ func renderTable(c *ui.Context, d *tableDemo, compact bool) {
 }
 
 func tableCode(d *tableDemo) string {
+	if d.Managed {
+		return tableColumnsCode(d)
+	}
 	return d.code.get(tableCodeKey{d.Reduced, d.Empty}, func() string {
 		empty := ""
 		if d.Empty {
@@ -263,9 +296,17 @@ func (s *State) tableSections() []documentSection {
 		}
 		d = s.Tables.Module
 	}
+	return s.tableSectionsFor(d)
+}
+
+func (s *State) tableSectionsFor(d *tableDemo) []documentSection {
+	usage, contract := "Usage", "Contract"
+	if d.Managed {
+		usage, contract = "ColumnsUsage", "ColumnsContract"
+	}
 	return []documentSection{
-		{ID: "usage", Title: tableCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-			s.documentExample(c, documentExampleOptions{ID: "usage", Label: tableCopy(c.Locale(), "Usage"), Code: tableCode(d), Preview: func() { renderTable(c, d, false) }, Settings: func() {
+		{ID: "usage", Title: tableCopy(s.locale, usage), Body: func(c *ui.Context, width float32) {
+			s.documentExample(c, documentExampleOptions{ID: "usage", Label: tableCopy(c.Locale(), usage), Code: tableCode(d), Preview: func() { renderTable(c, d, false) }, Settings: func() {
 				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
 					checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: tableCopy(c.Locale(), "ReduceMotion")})
 					checkbox.Checkbox(c, &d.Empty, checkbox.CheckboxOptions{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
@@ -273,7 +314,7 @@ func (s *State) tableSections() []documentSection {
 			}})
 		}},
 		{ID: "contract", Title: tableCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
-			ui.Text(c, tableCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+			ui.Text(c, tableCopy(c.Locale(), contract)).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }

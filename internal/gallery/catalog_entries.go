@@ -343,6 +343,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ActivityTerrain-03", "Top View Activity Terrain", terrainCatalogEntry(2)),
 	catalogIdentity("ActivityTerrain-04", "Terrain Data States", terrainCatalogEntry(3)),
 	catalogIdentity("Table-01", "Sortable Data Table", tableCatalogEntry()),
+	catalogIdentity("Table-02", "Column Visibility Table", tableColumnsCatalogEntry()),
 	catalogIdentity("TreeTable-01", "Hierarchical Resource Table", treeTableCatalogEntry(0)),
 	catalogIdentity("TreeTable-02", "Cascading Selection Tree Table", treeTableCatalogEntry(1)),
 	catalogIdentity("TreeTable-03", "Lazy Loading Tree Table", treeTableCatalogEntry(2)),

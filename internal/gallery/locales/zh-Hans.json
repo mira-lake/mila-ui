@@ -6534,5 +6534,17 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "tableColumns": "列",
+  "tableSelectionColumn": "行选择",
+  "tableRequiredColumn": "必需，始终显示",
+  "tableRestoreColumns": "恢复默认显示列",
+  "tableAscending": "升序",
+  "tableDescending": "降序",
+  "tableHidden": "（已隐藏）",
+  "tableSortedBy": "排序：{column} · {direction}",
+  "tableColumnsUsage": "列设置与状态保留",
+  "tableColumnsContract": "按稳定列 ID 勾选显隐。选择和项目始终显示；恢复默认显示全部字段，保留调宽、换序、行选择与排序。隐藏排序字段时仍保留排序，可用“恢复原序”取消。",
+  "catalog_table_columns_name": "列管理表格",
+  "catalog_table_columns_purpose": "勾选显示字段，保留列宽、顺序与行选择。"
 }

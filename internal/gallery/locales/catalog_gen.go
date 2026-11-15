@@ -27827,3 +27827,101 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// TableColumns returns a localized message.
+func TableColumns() string { return In(i18n.Locale()).TableColumns() }
+
+// TableColumns returns a localized message.
+func (msgs Messages) TableColumns() string {
+	return Catalog.Format(msgs.locale, "tableColumns", nil)
+}
+
+// TableSelectionColumn returns a localized message.
+func TableSelectionColumn() string { return In(i18n.Locale()).TableSelectionColumn() }
+
+// TableSelectionColumn returns a localized message.
+func (msgs Messages) TableSelectionColumn() string {
+	return Catalog.Format(msgs.locale, "tableSelectionColumn", nil)
+}
+
+// TableRequiredColumn returns a localized message.
+func TableRequiredColumn() string { return In(i18n.Locale()).TableRequiredColumn() }
+
+// TableRequiredColumn returns a localized message.
+func (msgs Messages) TableRequiredColumn() string {
+	return Catalog.Format(msgs.locale, "tableRequiredColumn", nil)
+}
+
+// TableRestoreColumns returns a localized message.
+func TableRestoreColumns() string { return In(i18n.Locale()).TableRestoreColumns() }
+
+// TableRestoreColumns returns a localized message.
+func (msgs Messages) TableRestoreColumns() string {
+	return Catalog.Format(msgs.locale, "tableRestoreColumns", nil)
+}
+
+// TableAscending returns a localized message.
+func TableAscending() string { return In(i18n.Locale()).TableAscending() }
+
+// TableAscending returns a localized message.
+func (msgs Messages) TableAscending() string {
+	return Catalog.Format(msgs.locale, "tableAscending", nil)
+}
+
+// TableDescending returns a localized message.
+func TableDescending() string { return In(i18n.Locale()).TableDescending() }
+
+// TableDescending returns a localized message.
+func (msgs Messages) TableDescending() string {
+	return Catalog.Format(msgs.locale, "tableDescending", nil)
+}
+
+// TableHidden returns a localized message.
+func TableHidden() string { return In(i18n.Locale()).TableHidden() }
+
+// TableHidden returns a localized message.
+func (msgs Messages) TableHidden() string {
+	return Catalog.Format(msgs.locale, "tableHidden", nil)
+}
+
+// TableSortedBy returns a localized message.
+func TableSortedBy(column string, direction string) string {
+	return In(i18n.Locale()).TableSortedBy(column, direction)
+}
+
+// TableSortedBy returns a localized message.
+func (msgs Messages) TableSortedBy(column string, direction string) string {
+	return Catalog.Format(msgs.locale, "tableSortedBy", map[string]any{"column": column, "direction": direction})
+}
+
+// TableColumnsUsage returns a localized message.
+func TableColumnsUsage() string { return In(i18n.Locale()).TableColumnsUsage() }
+
+// TableColumnsUsage returns a localized message.
+func (msgs Messages) TableColumnsUsage() string {
+	return Catalog.Format(msgs.locale, "tableColumnsUsage", nil)
+}
+
+// TableColumnsContract returns a localized message.
+func TableColumnsContract() string { return In(i18n.Locale()).TableColumnsContract() }
+
+// TableColumnsContract returns a localized message.
+func (msgs Messages) TableColumnsContract() string {
+	return Catalog.Format(msgs.locale, "tableColumnsContract", nil)
+}
+
+// CatalogTableColumnsName returns a localized message.
+func CatalogTableColumnsName() string { return In(i18n.Locale()).CatalogTableColumnsName() }
+
+// CatalogTableColumnsName returns a localized message.
+func (msgs Messages) CatalogTableColumnsName() string {
+	return Catalog.Format(msgs.locale, "catalog_table_columns_name", nil)
+}
+
+// CatalogTableColumnsPurpose returns a localized message.
+func CatalogTableColumnsPurpose() string { return In(i18n.Locale()).CatalogTableColumnsPurpose() }
+
+// CatalogTableColumnsPurpose returns a localized message.
+func (msgs Messages) CatalogTableColumnsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_table_columns_purpose", nil)
+}
