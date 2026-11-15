@@ -40,3 +40,42 @@ func TestExpandableTextDurationUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
+	s := New()
+	s.Page = 650
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() { s.expandableTextSections(0)[0].Body(c, 720) })
+	}, 800, 1000)
+	tt.SetLocale("en")
+	tt.Frame()
+	toggle, ok := tt.Find("Read more")
+	if !ok {
+		t.Fatal("missing preview disclosure")
+	}
+	heading, ok := tt.Find(galleryText("en", "documentExample01"))
+	if !ok {
+		t.Fatal("missing shared customization area")
+	}
+	control, ok := tt.Find("Transition time")
+	if !ok || heading.Y < toggle.Y+toggle.H || control.Y < heading.Y {
+		t.Fatalf("settings should follow preview: toggle=%+v heading=%+v slider=%+v", toggle, heading, control)
+	}
+	if err := tt.Click("320 DIP"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	if err := tt.Click("Copy code: Usage"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(tt.Clipboard(), "Duration: 600 * time.Millisecond") {
+		t.Fatal("customization did not update copyable code")
+	}
+	s.Browser.ModuleStageOnly = true
+	tt.Frame()
+	if _, ok := tt.Find("Transition time"); ok {
+		t.Fatal("module stage leaked customization controls")
+	}
+}
