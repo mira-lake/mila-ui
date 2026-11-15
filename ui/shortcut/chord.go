@@ -82,31 +82,48 @@ func (c Chord) HasModifier() bool {
 	return c.Normalized().Modifiers != 0
 }
 
-// PrimaryModifier returns the primary shortcut modifier for platform (Command on macOS, Ctrl elsewhere).
+// PrimaryModifier returns the runtime primary shortcut modifier for platform (Command on macOS, Ctrl elsewhere).
 func PrimaryModifier(platform Platform) ui.Modifiers {
-	if platform == PlatformAuto {
-		return ui.Cmd
+	if platform.Effective() == PlatformMac {
+		return runtimeModifiers(ui.Super)
 	}
-	if platform == PlatformMac {
-		return ui.Super
-	}
-	return ui.Ctrl
+	return runtimeModifiers(ui.Ctrl)
 }
 
-func displayModifiers(mods ui.Modifiers, platform Platform) ui.Modifiers {
-	mods &= knownModifiers
-	if platform == PlatformAuto && webMacSwapsCmd() {
-		ctrl := mods&ui.Ctrl != 0
-		super := mods&ui.Super != 0
-		mods &^= ui.Ctrl | ui.Super
-		if ctrl {
-			mods |= ui.Super
-		}
-		if super {
-			mods |= ui.Ctrl
-		}
+func swapCtrlSuper(mods ui.Modifiers) ui.Modifiers {
+	ctrl := mods&ui.Ctrl != 0
+	super := mods&ui.Super != 0
+	mods &^= ui.Ctrl | ui.Super
+	if ctrl {
+		mods |= ui.Super
+	}
+	if super {
+		mods |= ui.Ctrl
 	}
 	return mods
+}
+
+// logicalModifiers maps MyGo runtime modifiers into canonical physical modifiers
+// where ui.Ctrl is always Control and ui.Super is always Command/Meta/Super.
+func logicalModifiers(mods ui.Modifiers) ui.Modifiers {
+	m := mods & knownModifiers
+	if webMacSwapsCmd() {
+		return swapCtrlSuper(m)
+	}
+	return m
+}
+
+// runtimeModifiers maps canonical physical modifiers into MyGo runtime modifiers.
+func runtimeModifiers(logical ui.Modifiers) ui.Modifiers {
+	m := logical & knownModifiers
+	if webMacSwapsCmd() {
+		return swapCtrlSuper(m)
+	}
+	return m
+}
+
+func displayModifiers(mods ui.Modifiers, _ Platform) ui.Modifiers {
+	return logicalModifiers(mods)
 }
 
 // String formats c into a canonical, platform-independent string such as "Ctrl+Shift+K".
@@ -116,17 +133,18 @@ func (c Chord) String() string {
 	if n.IsZero() {
 		return ""
 	}
+	mods := logicalModifiers(n.Modifiers)
 	var parts []string
-	if n.Modifiers&ui.Ctrl != 0 {
+	if mods&ui.Ctrl != 0 {
 		parts = append(parts, "Ctrl")
 	}
-	if n.Modifiers&ui.Alt != 0 {
+	if mods&ui.Alt != 0 {
 		parts = append(parts, "Alt")
 	}
-	if n.Modifiers&ui.Shift != 0 {
+	if mods&ui.Shift != 0 {
 		parts = append(parts, "Shift")
 	}
-	if n.Modifiers&ui.Super != 0 {
+	if mods&ui.Super != 0 {
 		parts = append(parts, "Super")
 	}
 	parts = append(parts, canonicalKeyName(n.Key))
@@ -156,7 +174,7 @@ func (c Chord) Format(platform Platform) string {
 		return strings.Join(parts, "")
 	}
 	var out []string
-	mods := displayModifiers(n.Modifiers, platform)
+	mods := logicalModifiers(n.Modifiers)
 	if mods&ui.Ctrl != 0 {
 		out = append(out, "Ctrl")
 	}
@@ -180,7 +198,7 @@ func (c Chord) Spoken(platform Platform) string {
 		return ""
 	}
 	eff := platform.Effective()
-	mods := displayModifiers(n.Modifiers, platform)
+	mods := logicalModifiers(n.Modifiers)
 	var words []string
 	if eff == PlatformMac {
 		if mods&ui.Ctrl != 0 {
@@ -220,7 +238,7 @@ func (c Chord) Reserved(platform Platform) ReservedKind {
 		return ReservedNone
 	}
 	eff := platform.Effective()
-	mods := displayModifiers(n.Modifiers, platform)
+	mods := logicalModifiers(n.Modifiers)
 	if eff == PlatformMac {
 		if mods == ui.Super && (n.Key == ui.KeyTab || n.Key == ui.KeySpace || n.Key == ui.KeyQ || n.Key == ui.KeyH) {
 			return ReservedSystem
@@ -244,9 +262,6 @@ func (c Chord) Reserved(platform Platform) ReservedKind {
 		primary = ui.Super
 	}
 	if mods == primary && (n.Key == ui.KeyW || n.Key == ui.KeyT || n.Key == ui.KeyN) {
-		if isBrowserRuntime() || platform != PlatformAuto {
-			return ReservedBrowser
-		}
 		return ReservedBrowser
 	}
 	if mods == (primary|ui.Shift) && (n.Key == ui.KeyN || n.Key == ui.KeyT || n.Key == ui.KeyW) {
@@ -261,7 +276,7 @@ func (c Chord) Reserved(platform Platform) ReservedKind {
 // ModifierParts returns ordered keycap tokens for held or bound modifiers.
 func ModifierParts(mods ui.Modifiers, platform Platform) []string {
 	eff := platform.Effective()
-	m := displayModifiers(mods, platform)
+	m := logicalModifiers(mods)
 	var parts []string
 	if eff == PlatformMac {
 		if m&ui.Ctrl != 0 {
@@ -324,10 +339,7 @@ func ParseChordFor(text string, platform Platform) (Chord, bool) {
 			}
 			mods |= m
 		case "ctrl", "control", "⌃":
-			m := ui.Ctrl
-			if platform == PlatformAuto && webMacSwapsCmd() {
-				m = ui.Super
-			}
+			m := runtimeModifiers(ui.Ctrl)
 			if mods&m != 0 {
 				return Chord{}, false
 			}
@@ -343,10 +355,7 @@ func ParseChordFor(text string, platform Platform) (Chord, bool) {
 			}
 			mods |= ui.Shift
 		case "super", "meta", "cmd", "command", "win", "⌘":
-			m := ui.Super
-			if platform == PlatformAuto && webMacSwapsCmd() {
-				m = ui.Ctrl
-			}
+			m := runtimeModifiers(ui.Super)
 			if mods&m != 0 {
 				return Chord{}, false
 			}
@@ -436,8 +445,19 @@ func IsRecordableKey(key ui.Key) bool {
 	return false
 }
 
-var allRecordableKeys = func() []ui.Key {
+var recordableChords = func() []Chord {
 	keys := make([]ui.Key, 0, 72)
+	// Place Escape, Backspace, and Delete first so cancel/clear keys at mask 0
+	// resolve at the front of the slice without registering later chords.
+	keys = append(keys,
+		ui.KeyEscape, ui.KeyBackspace, ui.KeyDelete,
+		ui.KeyEnter, ui.KeyTab, ui.KeySpace,
+		ui.KeyInsert, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown,
+		ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown,
+		ui.KeyMinus, ui.KeyEqual, ui.KeyComma, ui.KeyPeriod, ui.KeySlash,
+		ui.KeySemicolon, ui.KeyQuote, ui.KeyBracketLeft, ui.KeyBracketRight,
+		ui.KeyBackslash, ui.KeyBackquote, ui.KeyContextMenu, ui.KeyBack, ui.KeyForward,
+	)
 	for k := ui.KeyA; k <= ui.KeyZ; k++ {
 		keys = append(keys, k)
 	}
@@ -447,15 +467,16 @@ var allRecordableKeys = func() []ui.Key {
 	for k := ui.KeyF1; k <= ui.KeyF12; k++ {
 		keys = append(keys, k)
 	}
-	keys = append(keys,
-		ui.KeyEnter, ui.KeyEscape, ui.KeyBackspace, ui.KeyTab, ui.KeySpace,
-		ui.KeyDelete, ui.KeyInsert, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown,
-		ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown,
-		ui.KeyMinus, ui.KeyEqual, ui.KeyComma, ui.KeyPeriod, ui.KeySlash,
-		ui.KeySemicolon, ui.KeyQuote, ui.KeyBracketLeft, ui.KeyBracketRight,
-		ui.KeyBackslash, ui.KeyBackquote, ui.KeyContextMenu, ui.KeyBack, ui.KeyForward,
-	)
-	return keys
+	chords := make([]Chord, 0, len(keys)*16)
+	for mask := ui.Modifiers(0); mask <= knownModifiers; mask++ {
+		for _, k := range keys {
+			if k == ui.KeyTab && (mask&^ui.Shift) == 0 {
+				continue
+			}
+			chords = append(chords, Chord{Modifiers: mask, Key: k})
+		}
+	}
+	return chords
 }()
 
 // ResolveEventKey extracts the normalized non-modifier key from an InputKeyDown or InputKeyUp event,

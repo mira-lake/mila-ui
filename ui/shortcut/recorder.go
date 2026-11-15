@@ -57,14 +57,14 @@ type RecorderOptions struct {
 	// Bindings supplies existing bindings for built-in scope-aware conflict checks when ConflictFunc is nil.
 	Bindings []Binding
 	// ScopesOverlap customizes whether two Scope strings can collide when checking Bindings.
-	// When nil, global scopes ("", "Always", "always", "*") overlap every scope and identical non-empty scopes overlap.
+	// When nil, global scopes ("", "Always", "always", "global", "*") overlap every scope and identical non-empty scopes overlap.
 	ScopesOverlap func(scopeA, scopeB string) bool
 	// OnChange runs after a shortcut is recorded, confirmed over a conflict, cleared, or reset.
 	OnChange func(ChangeDetail)
 }
 
 // ScopesCollide reports the default scope-overlap rule used when RecorderOptions.ScopesOverlap is nil.
-// Global scopes ("", "Always", "always", "*") overlap all scopes, and identical scope strings overlap.
+// Global scopes ("", "Always", "always", "global", "*") overlap all scopes, and identical scope strings overlap.
 func ScopesCollide(scopeA, scopeB string) bool {
 	a := strings.TrimSpace(scopeA)
 	b := strings.TrimSpace(scopeB)
@@ -221,16 +221,6 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 	current := value.Normalized()
 	*value = current
 
-	if o.Disabled || c.WindowHidden() {
-		if state.recording || state.hasConflict {
-			state.Cancel()
-		}
-	}
-	// Keep reserved notice synchronized if caller externally replaced or cleared *value.
-	if !state.recording && !state.hasConflict && (state.notice == NoticeReservedSystem || state.notice == NoticeReservedBrowser) && !state.noticeChord.Equal(current) {
-		state.applyReservedNotice(current, o.Platform, o.SuppressReservedWarning)
-	}
-
 	t := c.Theme()
 	capSize := CapMedium
 	if o.Size == button.Small || o.Compact {
@@ -258,11 +248,41 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 		recordingPrompt = i18n.Text(c, "shortcutRecording", nil)
 	}
 
+	outer := ui.Column(c).MinWidth(0).Gap(theme.SpaceInline).Role(ui.RoleGroup).Label(labelBase)
+	m := ui.Local(outer, "mila-shortcut-recorder", func() recorderMount { return recorderMount{} })
+	if state.mount == nil {
+		if m.state != nil && m.state != state && m.state.mount == m {
+			m.state.Cancel()
+			m.state.mount = nil
+		}
+		m.state = state
+		state.mount = m
+	} else if state.mount != m {
+		// Each mounted Recorder requires its own RecorderState. Isolate duplicate
+		// mounts onto a local fallback state so the primary owner's active capture,
+		// focus requests, and unmount cleanup cannot corrupt or ping-pong.
+		if m.state != nil && m.state != state && m.state.mount == m {
+			m.state.Cancel()
+			m.state.mount = nil
+		}
+		m.state = nil
+		state = &fallbackState
+	}
+
+	if o.Disabled || c.WindowHidden() {
+		if state.recording || state.hasConflict || state.focusTrigger {
+			state.Cancel()
+		}
+	}
+	// Keep reserved notice synchronized if caller externally replaced or cleared *value.
+	if !state.recording && !state.hasConflict && (state.notice == NoticeReservedSystem || state.notice == NoticeReservedBrowser) && !state.noticeChord.Equal(current) {
+		state.applyReservedNotice(current, o.Platform, o.SuppressReservedWarning)
+	}
+
 	commitChange := func(next Chord, reason ChangeReason, conflict *Conflict) {
 		commitRecorderChange(c, value, state, o, next, reason, conflict)
 	}
 
-	outer := ui.Column(c).MinWidth(0).Gap(theme.SpaceInline).Role(ui.RoleGroup).Label(labelBase)
 	if !o.Compact {
 		outer.FillWidth()
 	} else {
@@ -368,13 +388,6 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				trigger.MinHeight(controlHeight-2).MinWidth(0).Grow(1).Padding(2, 6, 2, 0).Justify(ui.Start)
 			}
 
-			m := ui.Local(trigger, "mila-shortcut-recorder", func() recorderMount { return recorderMount{} })
-			if m.state != state {
-				_ = m.Close()
-				m.state = state
-				state.mount = m
-			}
-
 			if state.focusTrigger && !o.Disabled {
 				trigger.Focus()
 				state.focusTrigger = false
@@ -415,16 +428,24 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 					var captured bool
 					var capMods ui.Modifiers
 					var capKey ui.Key
-					for mask := ui.Modifiers(0); mask <= knownModifiers; mask++ {
-						for _, k := range allRecordableKeys {
-							if k == ui.KeyTab && (mask&^ui.Shift) == 0 {
-								continue
-							}
-							matched := trigger.Shortcut(mask, k)
-							if wasRecording && matched && !captured && !c.ShortcutRepeated() {
+					if wasRecording && state.hasFallback {
+						captured = true
+						capMods = state.fallbackChord.Modifiers
+						capKey = state.fallbackChord.Key
+						state.hasFallback = false
+						state.fallbackChord = Chord{}
+					}
+					stoppedAt := 0
+					if !captured {
+						stoppedAt = len(recordableChords)
+						for idx, ch := range recordableChords {
+							matched := trigger.Shortcut(ch.Modifiers, ch.Key)
+							if wasRecording && matched && !c.ShortcutRepeated() {
 								captured = true
-								capMods = mask
-								capKey = k
+								capMods = ch.Modifiers
+								capKey = ch.Key
+								stoppedAt = idx + 1
+								break
 							}
 						}
 					}
@@ -453,6 +474,38 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 								}
 							}
 						}
+					}
+					if state.recording {
+						for _, ch := range recordableChords[stoppedAt:] {
+							trigger.Shortcut(ch.Modifiers, ch.Key)
+						}
+						recState := state
+						trigger.InputMethod(false)
+						trigger.ObserveInput(func(ev ui.InputEvent) {
+							switch ev.Kind {
+							case ui.InputCompose:
+								recState.composing = ev.Text != ""
+							case ui.InputText:
+								recState.composing = false
+							}
+						})
+						trigger.HandleInput(func(ev ui.InputEvent) bool {
+							if !recState.recording || recState.composing || ev.Kind != ui.InputKeyDown || ev.Repeat {
+								return false
+							}
+							// Named keys flow through trigger.Shortcut so focused-chain shortcuts
+							// beat OnWindowShortcut and Dialog OverlayShortcut(Escape) while Tab moves focus.
+							if ev.Key != ui.KeyUnknown {
+								return false
+							}
+							chord, ok := EventChord(ev)
+							if !ok {
+								return false
+							}
+							recState.hasFallback = true
+							recState.fallbackChord = chord
+							return true
+						})
 					}
 				} else {
 					if state.HasConflict() && (trigger.Focused() || outer.FocusWithin()) && trigger.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
@@ -502,7 +555,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 				trigger.Cursor(ui.CursorPointer)
 			}
 
-			// Accessible description reflects current value and recording mode.
+			// Accessible description and persistent pressed state reflect current value and recording mode.
 			accessText := labelBase + ": "
 			switch {
 			case state.recording:
@@ -512,7 +565,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			default:
 				accessText += activeCurrent.Spoken(o.Platform)
 			}
-			trigger.Label(accessText)
+			trigger.Label(accessText).Checked(state.recording)
 
 			var heldMods ui.Modifiers
 			if state.recording && !c.WindowHidden() {

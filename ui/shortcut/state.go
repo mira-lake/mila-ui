@@ -61,17 +61,22 @@ const (
 
 // RecorderState retains transient capture, pending conflict, and feedback state for one Recorder.
 // Retain it in caller state across frames; the zero value is ready to use.
+// Each mounted Recorder requires its own RecorderState instance; do not copy an active
+// RecorderState by value or share one pointer across multiple mounted controls or windows.
 type RecorderState struct {
-	recording    bool
-	justStarted  bool
-	armedLayout  bool
-	focusTrigger bool
-	hasConflict  bool
-	pending      Chord
-	conflict     Conflict
-	notice       RecorderNotice
-	noticeChord  Chord
-	mount        *recorderMount
+	recording     bool
+	justStarted   bool
+	armedLayout   bool
+	focusTrigger  bool
+	composing     bool
+	hasFallback   bool
+	fallbackChord Chord
+	hasConflict   bool
+	pending       Chord
+	conflict      Conflict
+	notice        RecorderNotice
+	noticeChord   Chord
+	mount         *recorderMount
 }
 
 type recorderMount struct {
@@ -84,6 +89,7 @@ func (m *recorderMount) Close() error {
 		m.state.Cancel()
 		m.state.mount = nil
 	}
+	m.state = nil
 	return nil
 }
 
@@ -101,6 +107,9 @@ func (s *RecorderState) Start() {
 	s.justStarted = true
 	s.armedLayout = false
 	s.focusTrigger = true
+	s.composing = false
+	s.hasFallback = false
+	s.fallbackChord = Chord{}
 	s.hasConflict = false
 	s.pending = Chord{}
 	s.conflict = Conflict{}
@@ -109,7 +118,8 @@ func (s *RecorderState) Start() {
 	}
 }
 
-// Cancel ends active capture and discards any unconfirmed conflict candidate without changing the bound Chord.
+// Cancel ends active capture, clears any pending focus request, and discards any unconfirmed
+// conflict candidate without changing the bound Chord.
 func (s *RecorderState) Cancel() {
 	if s == nil {
 		return
@@ -117,6 +127,10 @@ func (s *RecorderState) Cancel() {
 	s.recording = false
 	s.justStarted = false
 	s.armedLayout = false
+	s.focusTrigger = false
+	s.composing = false
+	s.hasFallback = false
+	s.fallbackChord = Chord{}
 	s.hasConflict = false
 	s.pending = Chord{}
 	s.conflict = Conflict{}

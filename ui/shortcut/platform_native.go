@@ -11,7 +11,3 @@ func hostIsMac() bool {
 func webMacSwapsCmd() bool {
 	return false
 }
-
-func isBrowserRuntime() bool {
-	return false
-}

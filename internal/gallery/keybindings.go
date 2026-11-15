@@ -459,15 +459,19 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 										Bindings:           activeBindings,
 										ScopesOverlap:      keybindingsScopesOverlap,
 										OnChange: func(detail shortcut.ChangeDetail) {
-											var replacedOther string
-											if detail.Reason == shortcut.ChangeUseAnyway && detail.Conflict != nil && d.ReplaceOnConflict {
+											var replacedTitles []string
+											if detail.Reason == shortcut.ChangeUseAnyway && !detail.Current.IsZero() && d.ReplaceOnConflict {
 												for j := range d.Items {
-													if d.Items[j].ID == detail.Conflict.ID {
-														replacedOther = d.Items[j].title(locale)
+													if d.Items[j].ID == item.ID {
+														continue
+													}
+													if !d.Items[j].Chord.IsZero() && d.Items[j].Chord.Equal(detail.Current) && keybindingsScopesOverlap(item.Scope, d.Items[j].Scope) {
+														replacedTitles = append(replacedTitles, d.Items[j].title(locale))
 														d.Items[j].Chord = shortcut.Chord{}
 													}
 												}
 											}
+											replacedOther := strings.Join(replacedTitles, ", ")
 											switch {
 											case detail.Current.IsZero():
 												d.LastChange = fmt.Sprintf(txt("ClearedFeedback"), itemTitle)

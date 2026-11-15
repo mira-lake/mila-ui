@@ -143,29 +143,35 @@ func evalWhenClause(expr string, st focusContextState) (bool, bool) {
 		return true, true
 	}
 	parts := strings.Split(expr, "&&")
+	result := true
 	for _, raw := range parts {
 		tok := strings.TrimSpace(raw)
 		if tok == "" {
-			continue
+			return false, false
 		}
 		neg := false
 		if after, ok := strings.CutPrefix(tok, "!"); ok {
 			neg = true
 			tok = strings.TrimSpace(after)
+			if tok == "" {
+				return false, false
+			}
 		}
 		var val bool
-		switch tok {
-		case "terminalFocus":
+		switch {
+		case tok == "*" || strings.EqualFold(tok, "always") || strings.EqualFold(tok, "global"):
+			val = true
+		case tok == "terminalFocus":
 			val = st.focus == "terminal"
-		case "editorFocus":
+		case tok == "editorFocus":
 			val = st.focus == "editor"
-		case "previewFocus":
+		case tok == "previewFocus":
 			val = st.focus == "preview"
-		case "chatFocus":
+		case tok == "chatFocus":
 			val = st.focus == "chat"
-		case "diffFocus":
+		case tok == "diffFocus":
 			val = st.focus == "diff"
-		case "rightPanelOpen":
+		case tok == "rightPanelOpen":
 			val = st.rightPanelOpen
 		default:
 			return false, false
@@ -174,21 +180,22 @@ func evalWhenClause(expr string, st focusContextState) (bool, bool) {
 			val = !val
 		}
 		if !val {
-			return false, true
+			result = false
 		}
 	}
-	return true, true
+	return result, true
 }
 
 // keybindingsScopesOverlap evaluates boolean "When" context expressions across
 // mutually exclusive focus targets so disjoint scopes (e.g. editorFocus vs terminalFocus,
 // or terminalFocus vs !terminalFocus) coexist cleanly while overlapping scopes collide.
+// Unknown or malformed expressions conservatively return true so potential conflicts are never missed.
 func keybindingsScopesOverlap(scopeA, scopeB string) bool {
 	for _, st := range allFocusContextStates {
 		okA, knownA := evalWhenClause(scopeA, st)
 		okB, knownB := evalWhenClause(scopeB, st)
 		if !knownA || !knownB {
-			return shortcut.ScopesCollide(scopeA, scopeB)
+			return true
 		}
 		if okA && okB {
 			return true
@@ -212,42 +219,42 @@ func defaultKeybindingItems() []keybindingItem {
 	}
 	return []keybindingItem{
 		// Navigation (8)
-		row("nav.diffPanel", "navigation", "DiffPanelToggle", "!terminalFocus", ui.Ctrl, ui.KeyD),
-		row("nav.openFavorite", "navigation", "OpenFavorite", "Always", ui.Ctrl|ui.Shift, ui.KeyO),
-		row("nav.filePicker", "navigation", "FilePickerToggle", "Always", ui.Ctrl, ui.KeyP),
-		row("nav.projectSearch", "navigation", "ProjectSearchToggle", "!terminalFocus", ui.Ctrl|ui.Shift, ui.KeyF),
-		row("nav.rightPanelClose", "navigation", "RightPanelClose", "rightPanelOpen && !terminalFocus", ui.Ctrl, ui.KeyW),
-		row("nav.rightPanelNew", "navigation", "RightPanelNew", "rightPanelOpen && !terminalFocus", ui.Ctrl|ui.Shift, ui.KeyR),
-		row("nav.rightPanelToggle", "navigation", "RightPanelToggle", "Always", ui.Ctrl|ui.Alt, ui.KeyB),
-		row("nav.sidebarToggle", "navigation", "SidebarToggle", "Always", ui.Ctrl, ui.KeyB),
+		row("nav.diffPanel", "navigation", "DiffPanelToggle", "!terminalFocus", ui.Cmd, ui.KeyD),
+		row("nav.openFavorite", "navigation", "OpenFavorite", "Always", ui.Cmd|ui.Shift, ui.KeyO),
+		row("nav.filePicker", "navigation", "FilePickerToggle", "Always", ui.Cmd, ui.KeyP),
+		row("nav.projectSearch", "navigation", "ProjectSearchToggle", "!terminalFocus", ui.Cmd|ui.Shift, ui.KeyF),
+		row("nav.rightPanelClose", "navigation", "RightPanelClose", "rightPanelOpen && !terminalFocus", ui.Cmd, ui.KeyW),
+		row("nav.rightPanelNew", "navigation", "RightPanelNew", "rightPanelOpen && !terminalFocus", ui.Cmd|ui.Shift, ui.KeyR),
+		row("nav.rightPanelToggle", "navigation", "RightPanelToggle", "Always", ui.Cmd|ui.Alt, ui.KeyB),
+		row("nav.sidebarToggle", "navigation", "SidebarToggle", "Always", ui.Cmd, ui.KeyB),
 
 		// Threads (6)
-		row("chat.palette", "threads", "CommandPalette", "Always", ui.Ctrl, ui.KeyK),
-		row("chat.find", "threads", "ChatFind", "chatFocus", ui.Ctrl, ui.KeyF),
-		row("chat.new", "threads", "ChatNew", "Always", ui.Ctrl|ui.Shift, ui.KeyN),
-		row("chat.openRecent", "threads", "ChatOpenRecent", "Always", ui.Ctrl|ui.Shift, ui.KeyT),
-		row("chat.newLocal", "threads", "ChatNewLocal", "Always", ui.Ctrl|ui.Shift, ui.KeyL),
-		row("chat.focusComposer", "threads", "ChatFocusComposer", "!terminalFocus", ui.Ctrl, ui.KeyL),
+		row("chat.palette", "threads", "CommandPalette", "Always", ui.Cmd, ui.KeyK),
+		row("chat.find", "threads", "ChatFind", "chatFocus", ui.Cmd, ui.KeyF),
+		row("chat.new", "threads", "ChatNew", "Always", ui.Cmd|ui.Shift, ui.KeyN),
+		row("chat.openRecent", "threads", "ChatOpenRecent", "Always", ui.Cmd|ui.Shift, ui.KeyT),
+		row("chat.newLocal", "threads", "ChatNewLocal", "Always", ui.Cmd|ui.Shift, ui.KeyL),
+		row("chat.focusComposer", "threads", "ChatFocusComposer", "!terminalFocus", ui.Cmd, ui.KeyL),
 
 		// Editor (6)
-		row("editor.find", "editor", "EditorFind", "editorFocus", ui.Ctrl, ui.KeyF),
-		row("editor.replace", "editor", "EditorReplace", "editorFocus", ui.Ctrl, ui.KeyH),
-		row("editor.gotoLine", "editor", "EditorGotoLine", "editorFocus", ui.Ctrl, ui.KeyG),
-		row("editor.comment", "editor", "EditorComment", "editorFocus", ui.Ctrl, ui.KeySlash),
-		row("editor.format", "editor", "EditorFormat", "editorFocus", ui.Ctrl|ui.Shift, ui.KeyI),
-		row("editor.save", "editor", "EditorSave", "editorFocus", ui.Ctrl, ui.KeyS),
+		row("editor.find", "editor", "EditorFind", "editorFocus", ui.Cmd, ui.KeyF),
+		row("editor.replace", "editor", "EditorReplace", "editorFocus", ui.Cmd, ui.KeyH),
+		row("editor.gotoLine", "editor", "EditorGotoLine", "editorFocus", ui.Cmd, ui.KeyG),
+		row("editor.comment", "editor", "EditorComment", "editorFocus", ui.Cmd, ui.KeySlash),
+		row("editor.format", "editor", "EditorFormat", "editorFocus", ui.Cmd|ui.Shift, ui.KeyI),
+		row("editor.save", "editor", "EditorSave", "editorFocus", ui.Cmd, ui.KeyS),
 
 		// Terminal (4)
-		row("terminal.toggle", "terminal", "TerminalToggle", "Always", ui.Ctrl, ui.KeyJ),
-		row("terminal.new", "terminal", "TerminalNew", "terminalFocus", ui.Ctrl|ui.Shift, ui.KeyBackquote),
-		row("terminal.find", "terminal", "TerminalFind", "terminalFocus", ui.Ctrl, ui.KeyF),
-		row("terminal.clear", "terminal", "TerminalClear", "terminalFocus", ui.Ctrl, ui.KeyL),
+		row("terminal.toggle", "terminal", "TerminalToggle", "Always", ui.Cmd, ui.KeyJ),
+		row("terminal.new", "terminal", "TerminalNew", "terminalFocus", ui.Cmd|ui.Shift, ui.KeyBackquote),
+		row("terminal.find", "terminal", "TerminalFind", "terminalFocus", ui.Cmd, ui.KeyF),
+		row("terminal.clear", "terminal", "TerminalClear", "terminalFocus", ui.Cmd, ui.KeyL),
 
 		// Panels & Review (4)
 		row("diff.next", "panels", "DiffNextChange", "diffFocus", 0, ui.KeyF7),
 		row("diff.prev", "panels", "DiffPrevChange", "diffFocus", ui.Shift, ui.KeyF7),
-		row("inspector.toggle", "panels", "InspectorToggle", "!terminalFocus", ui.Ctrl|ui.Shift, ui.KeyM),
-		row("theme.toggle", "panels", "ThemeToggle", "Always", ui.Ctrl|ui.Shift, ui.KeyD),
+		row("inspector.toggle", "panels", "InspectorToggle", "!terminalFocus", ui.Cmd|ui.Shift, ui.KeyM),
+		row("theme.toggle", "panels", "ThemeToggle", "Always", ui.Cmd|ui.Shift, ui.KeyD),
 	}
 }
 
@@ -294,6 +301,14 @@ type keybindingJSONEntry struct {
 	When    string `json:"when,omitempty"`
 }
 
+func normalizeWhenJSON(scope string) string {
+	s := strings.TrimSpace(scope)
+	if s == "" || s == "*" || strings.EqualFold(s, "Always") || strings.EqualFold(s, "global") {
+		return ""
+	}
+	return s
+}
+
 func formatKeybindingsJSON(items []keybindingItem) string {
 	entries := make([]keybindingJSONEntry, 0, 8)
 	for i := range items {
@@ -301,21 +316,20 @@ func formatKeybindingsJSON(items []keybindingItem) string {
 		if !it.isModified() {
 			continue
 		}
-		keyStr := ""
+		if !it.Custom && !it.Default.IsZero() {
+			entries = append(entries, keybindingJSONEntry{
+				Command: it.ID,
+				Key:     "-" + strings.ToLower(it.Default.String()),
+				When:    normalizeWhenJSON(it.DefaultScope),
+			})
+		}
 		if !it.Chord.IsZero() {
-			keyStr = strings.ToLower(it.Chord.String())
-		} else {
-			keyStr = "-" + strings.ToLower(it.Default.String())
+			entries = append(entries, keybindingJSONEntry{
+				Command: it.ID,
+				Key:     strings.ToLower(it.Chord.String()),
+				When:    normalizeWhenJSON(it.Scope),
+			})
 		}
-		whenStr := it.Scope
-		if strings.EqualFold(whenStr, "Always") {
-			whenStr = ""
-		}
-		entries = append(entries, keybindingJSONEntry{
-			Command: it.ID,
-			Key:     keyStr,
-			When:    whenStr,
-		})
 	}
 	buf, err := json.MarshalIndent(entries, "", "  ")
 	if err != nil {

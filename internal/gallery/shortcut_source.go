@@ -61,7 +61,8 @@ shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOption
 		default:
 			return fmt.Sprintf(`// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
 bindings := host.CurrentBindings()
-for _, row := range rows {
+for i := range rows {
+    row := &rows[i]
     c.Key(row.ID)
     state := host.RecorderState(row.ID)
     opts := shortcut.RecorderOptions{

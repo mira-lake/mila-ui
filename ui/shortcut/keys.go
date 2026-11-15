@@ -102,13 +102,17 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 		Border(1, border).
 		BorderWidth(1, 1, bottomBorder, 1)
 
+	spoken := o.SpokenLabel
+	if spoken == "" && !decorative {
+		spoken = defaultKbdSpokenLabel(text)
+	}
 	if o.Muted {
 		capBox.Opacity(0.65)
 	}
 	if decorative {
 		capBox.AccessHidden(true)
-	} else if o.SpokenLabel != "" {
-		capBox.Role(ui.RoleGroup).Label(o.SpokenLabel)
+	} else if spoken != "" {
+		capBox.Role(ui.RoleGroup).Label(spoken)
 	}
 
 	capBox.Children(func() {
@@ -118,11 +122,49 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 			FontFeatures("tnum").
 			TextColor(fg).
 			SingleLine()
-		if decorative || o.SpokenLabel != "" {
+		if decorative || spoken != "" {
 			lbl.AccessHidden(true)
 		}
 	})
 	return capBox
+}
+
+func defaultKbdSpokenLabel(text string) string {
+	switch text {
+	case "⌘":
+		return "Command"
+	case "⌥":
+		return "Option"
+	case "⌃", "Ctrl":
+		return "Control"
+	case "⇧":
+		return "Shift"
+	case "⏎", "↵", "⌤":
+		return "Enter"
+	case "⎋", "Esc":
+		return "Escape"
+	case "⌫":
+		return "Backspace"
+	case "⌦", "Del":
+		return "Delete"
+	case "⇥":
+		return "Tab"
+	case "←":
+		return "Left Arrow"
+	case "→":
+		return "Right Arrow"
+	case "↑":
+		return "Up Arrow"
+	case "↓":
+		return "Down Arrow"
+	case "Ins":
+		return "Insert"
+	case "PgUp":
+		return "Page Up"
+	case "PgDn":
+		return "Page Down"
+	}
+	return ""
 }
 
 // KeysOptions configures a keycap sequence for a normalized Chord.

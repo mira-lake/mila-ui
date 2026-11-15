@@ -55,10 +55,10 @@ type shortcutFamily struct {
 }
 
 func newShortcutDemo() shortcutDemo {
-	cmdPalette := shortcut.NewChord(ui.Ctrl, ui.KeyK)
-	projSearch := shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyF)
-	edFind := shortcut.NewChord(ui.Ctrl, ui.KeyF)
-	termFind := shortcut.NewChord(ui.Ctrl, ui.KeyR)
+	cmdPalette := shortcut.NewChord(ui.Cmd, ui.KeyK)
+	projSearch := shortcut.NewChord(ui.Cmd|ui.Shift, ui.KeyF)
+	edFind := shortcut.NewChord(ui.Cmd, ui.KeyF)
+	termFind := shortcut.NewChord(ui.Cmd, ui.KeyR)
 	return shortcutDemo{
 		initialized:    true,
 		LivePressed:    true,
@@ -109,7 +109,7 @@ func (d *shortcutDemo) platform() shortcut.Platform {
 	if d.Mac {
 		return shortcut.PlatformMac
 	}
-	return shortcut.PlatformStandard
+	return shortcut.PlatformAuto
 }
 
 func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bool) {
@@ -254,9 +254,9 @@ func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bo
 					ReduceMotion:       preview,
 					Bindings:           bindings,
 					OnChange: func(ch shortcut.ChangeDetail) {
-						if ch.Reason == shortcut.ChangeUseAnyway && ch.Conflict != nil && d.ReplaceOnConflict {
+						if ch.Reason == shortcut.ChangeUseAnyway && !ch.Current.IsZero() && d.ReplaceOnConflict {
 							for j := range d.Rows {
-								if d.Rows[j].ID == ch.Conflict.ID {
+								if d.Rows[j].ID != row.ID && !d.Rows[j].Chord.IsZero() && d.Rows[j].Chord.Equal(ch.Current) && shortcut.ScopesCollide(row.Scope, d.Rows[j].Scope) {
 									d.Rows[j].Chord = shortcut.Chord{}
 								}
 							}

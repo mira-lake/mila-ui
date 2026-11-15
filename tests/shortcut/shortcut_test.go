@@ -18,7 +18,7 @@ func TestChordParseFormatSpokenAndReserved(t *testing.T) {
 	}
 
 	std, ok := shortcut.ParseChordFor("mod+shift+f", shortcut.PlatformStandard)
-	if !ok || std.Modifiers != (ui.Ctrl|ui.Shift) || std.Key != ui.KeyF {
+	if !ok || std.Modifiers != (shortcut.PrimaryModifier(shortcut.PlatformStandard)|ui.Shift) || std.Key != ui.KeyF {
 		t.Fatalf("unexpected standard mod chord: %+v ok=%v", std, ok)
 	}
 	if !slices.Equal(std.Parts(shortcut.PlatformStandard), []string{"Ctrl", "⇧", "F"}) {
@@ -32,7 +32,7 @@ func TestChordParseFormatSpokenAndReserved(t *testing.T) {
 	}
 
 	mac, ok := shortcut.ParseChordFor("mod+alt+shift+k", shortcut.PlatformMac)
-	if !ok || mac.Modifiers != (ui.Super|ui.Alt|ui.Shift) || mac.Key != ui.KeyK {
+	if !ok || mac.Modifiers != (shortcut.PrimaryModifier(shortcut.PlatformMac)|ui.Alt|ui.Shift) || mac.Key != ui.KeyK {
 		t.Fatalf("unexpected mac mod chord: %+v ok=%v", mac, ok)
 	}
 	if !slices.Equal(mac.Parts(shortcut.PlatformMac), []string{"⌥", "⇧", "⌘", "K"}) {
@@ -615,5 +615,213 @@ func TestRecorderCompactAutoHideActionsKeepsRightEdgeFlush(t *testing.T) {
 	}
 	if _, hasClear := tt.AccessByRole(ui.RoleButton, "Clear shortcut"); !hasClear {
 		t.Fatal("expected hover to reveal Clear shortcut button")
+	}
+}
+
+func TestRecorderPhysicalAndCodeFallbackAndIMESafety(t *testing.T) {
+	bound := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	var state shortcut.RecorderState
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+			Label:    "Capture Fallback",
+			Platform: shortcut.PlatformStandard,
+		})
+	}, 480, 160)
+	tt.SetLocale("en")
+
+	// 1. Shift-only non-US physical key fallback (Key == KeyUnknown, PhysicalKey == Key1).
+	trig, ok := tt.AccessByRole(ui.RoleButton, "Capture Fallback: Control + P")
+	if !ok {
+		t.Fatal("missing recorder trigger")
+	}
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	tt.KeyAt(ui.Shift, ui.Key1)
+	if state.Recording() || !bound.Equal(shortcut.NewChord(ui.Shift, ui.Key1)) {
+		t.Fatalf("Shift-only physical key fallback failed: recording=%v bound=%v", state.Recording(), bound)
+	}
+
+	// 2. Code-only numpad fallback (CodeNumpadAdd -> KeyEqual).
+	trig, ok = tt.AccessByRole(ui.RoleButton, "Capture Fallback: Shift + 1")
+	if !ok {
+		t.Fatal("missing updated Shift+1 trigger")
+	}
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	tt.CodeDown(ui.Ctrl, ui.CodeNumpadAdd)
+	tt.CodeUp(ui.Ctrl, ui.CodeNumpadAdd)
+	if state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
+		t.Fatalf("CodeNumpadAdd fallback failed: recording=%v bound=%v", state.Recording(), bound)
+	}
+
+	// 3. IME composition and TextInput never synthesize fake chords while armed.
+	trig, _ = tt.AccessByRole(ui.RoleButton, "Capture Fallback: Control + Equals")
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	tt.Compose("ni", 2)
+	tt.CodeDown(ui.Ctrl, ui.CodeKeyK)
+	tt.CodeUp(ui.Ctrl, ui.CodeKeyK)
+	if !state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
+		t.Fatalf("raw key during active IME composition should be ignored: recording=%v bound=%v", state.Recording(), bound)
+	}
+	tt.Compose("", 0)
+	tt.Type("你")
+	if !state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
+		t.Fatalf("TextInput completion must not record a chord: recording=%v bound=%v", state.Recording(), bound)
+	}
+
+	// 4. KeyDown(Escape) immediately cancels without blocking subsequent Enter activation.
+	tt.KeyDown(ui.KeyEscape)
+	tt.KeyUp(ui.KeyEscape)
+	if state.Recording() {
+		t.Fatal("Escape did not cancel recording")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !state.Recording() {
+		t.Fatal("Enter immediately after Escape did not re-arm recording")
+	}
+}
+
+func TestRecorderCancelFocusIsolationAndDuplicateMountSafety(t *testing.T) {
+	bound := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+	var state shortcut.RecorderState
+	disabled := true
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Gap(8).Children(func() {
+			c.Key("rec")
+			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+				Label:    "Primary",
+				Platform: shortcut.PlatformStandard,
+				Disabled: disabled,
+			})
+			c.Key("other")
+			button.Button(c, "Other", button.ButtonOptions{})
+		})
+	}, 480, 200)
+	tt.SetLocale("en")
+
+	// Calling Start() while Disabled must cancel cleanly AND clear any pending focus request.
+	state.Start()
+	tt.Frame()
+	if state.Recording() {
+		t.Fatal("disabled recorder must not remain recording")
+	}
+	if err := tt.Click("Other"); err != nil {
+		t.Fatal(err)
+	}
+	disabled = false
+	tt.Frame()
+	if tt.Focused("Primary: Control + P") {
+		t.Fatal("cancelled capture leaked focusTrigger and stole focus when re-enabled")
+	}
+
+	// Accidental duplicate mount sharing the same *RecorderState must keep primary owner stable.
+	chordA := shortcut.NewChord(ui.Ctrl, ui.KeyA)
+	chordB := shortcut.NewChord(ui.Ctrl, ui.KeyB)
+	var shared shortcut.RecorderState
+	dupTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Gap(8).Children(func() {
+			c.Key("first")
+			shortcut.Recorder(c, &chordA, &shared, shortcut.RecorderOptions{
+				Label:    "First",
+				Platform: shortcut.PlatformStandard,
+			})
+			c.Key("second")
+			shortcut.Recorder(c, &chordB, &shared, shortcut.RecorderOptions{
+				Label:    "Second",
+				Platform: shortcut.PlatformStandard,
+				Disabled: true,
+			})
+		})
+	}, 480, 200)
+	dupTester.SetLocale("en")
+
+	firstBtn, ok := dupTester.AccessByRole(ui.RoleButton, "First: Control + A")
+	if !ok {
+		t.Fatal("missing First recorder")
+	}
+	dupTester.ClickAt(firstBtn.Bounds.X+8, firstBtn.Bounds.Y+8)
+	if !shared.Recording() {
+		t.Fatal("duplicate disabled mount cancelled primary owner's active recording")
+	}
+	dupTester.Key(ui.Ctrl, ui.KeyK)
+	if shared.Recording() || !chordA.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
+		t.Fatalf("primary owner failed to record Ctrl+K when state was shared: recording=%v chordA=%v", shared.Recording(), chordA)
+	}
+	if !chordB.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyB)) {
+		t.Fatalf("isolated duplicate mount unexpectedly mutated chordB: %v", chordB)
+	}
+}
+
+func TestKbdDefaultSpokenLabelsAndRecorderCheckedState(t *testing.T) {
+	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	var state shortcut.RecorderState
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Gap(8).Children(func() {
+			shortcut.Kbd(c, "⌘", shortcut.KbdOptions{})
+			shortcut.Kbd(c, "⌥", shortcut.KbdOptions{})
+			shortcut.Kbd(c, "⏎", shortcut.KbdOptions{})
+			c.Key("rec")
+			shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+				Label:    "Palette",
+				Platform: shortcut.PlatformStandard,
+			})
+		})
+	}, 480, 240)
+	tt.SetLocale("en")
+
+	for _, want := range []string{"Command", "Option", "Enter"} {
+		if _, ok := tt.AccessByRole(ui.RoleGroup, want); !ok {
+			t.Fatalf("expected default Kbd spoken group label %q without explicit SpokenLabel", want)
+		}
+	}
+
+	idleInfo, ok := tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
+	if !ok || idleInfo.Checked {
+		t.Fatalf("expected idle recorder button with Checked=false, got ok=%v info=%+v", ok, idleInfo)
+	}
+	tt.ClickAt(idleInfo.Bounds.X+8, idleInfo.Bounds.Y+8)
+	recInfo, ok := tt.AccessByRole(ui.RoleButton, "Palette: Press keys…")
+	if !ok || !recInfo.Checked {
+		t.Fatalf("expected active recording button to expose Checked=true, got ok=%v info=%+v", ok, recInfo)
+	}
+	tt.Key(0, ui.KeyEscape)
+	afterInfo, ok := tt.AccessByRole(ui.RoleButton, "Palette: Control + K")
+	if !ok || afterInfo.Checked {
+		t.Fatalf("expected cancelled recorder button to restore Checked=false, got ok=%v info=%+v", ok, afterInfo)
+	}
+}
+
+func BenchmarkRecorderArmedFrame(b *testing.B) {
+	bound := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+	var state shortcut.RecorderState
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		shortcut.Recorder(c, &bound, &state, shortcut.RecorderOptions{
+			BindingID:    "nav.palette",
+			Label:        "Command Palette",
+			Platform:     shortcut.PlatformStandard,
+			ReduceMotion: true,
+		})
+	}, 480, 160)
+	tt.SetLocale("en")
+
+	trig, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Control + K")
+	if !ok {
+		b.Fatal("missing trigger")
+	}
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	if !state.Recording() {
+		b.Fatal("recorder did not enter recording state")
+	}
+	tt.Frame()
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tt.Frame()
 	}
 }

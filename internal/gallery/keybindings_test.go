@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,10 +71,21 @@ func TestKeybindingsBooleanWhenScopesOverlap(t *testing.T) {
 		{"!terminalFocus && !previewFocus", "previewFocus", false},
 		{"!terminalFocus && !previewFocus", "chatFocus", true},
 		{"diffFocus", "editorFocus", false},
+		{"Always && editorFocus", "terminalFocus", false},
+		{"Always && editorFocus", "editorFocus", true},
+		// Unknown host context identifiers conservatively overlap so conflicts are never missed.
+		{"customFocus", "Always && customFocus", true},
+		{"customFocusA", "customFocusB", true},
 	}
 	for _, tc := range cases {
 		if got := keybindingsScopesOverlap(tc.a, tc.b); got != tc.want {
 			t.Errorf("keybindingsScopesOverlap(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+
+	for _, bad := range []string{"&&", "!", "! ", "editorFocus &&", "&& editorFocus", "editorFocus && && terminalFocus"} {
+		if _, known := evalWhenClause(bad, focusContextState{}); known {
+			t.Errorf("malformed When clause %q was unexpectedly accepted as valid", bad)
 		}
 	}
 }
@@ -149,34 +162,126 @@ func TestKeybindingsConflictReplacementAndJSONOverrides(t *testing.T) {
 		t.Fatal("missing editor.find or chat.palette in default items")
 	}
 
-	// Record Ctrl+K (conflicts with Always-scoped Command Palette: Toggle).
-	trig, ok := tt.AccessByRole(ui.RoleButton, "Editor: Find: Control + F")
+	// Record Cmd+K (conflicts with Always-scoped Command Palette: Toggle).
+	expectedSpoken := shortcut.NewChord(ui.Cmd, ui.KeyF).Spoken(shortcut.PlatformAuto)
+	trig, ok := tt.AccessByRole(ui.RoleButton, "Editor: Find: "+expectedSpoken)
 	if !ok {
 		t.Fatal("missing Editor: Find recorder trigger")
 	}
 	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
-	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Key(ui.Cmd, ui.KeyK)
 	if !d.Items[edIdx].State.HasConflict() {
 		t.Fatal("expected conflict against Command Palette: Toggle (Always)")
 	}
 	if err := tt.Click("Use anyway"); err != nil {
 		t.Fatalf("click Use anyway failed: %v", err)
 	}
-	if !d.Items[edIdx].Chord.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
-		t.Fatalf("expected editor.find to adopt Ctrl+K, got %v", d.Items[edIdx].Chord)
+	if !d.Items[edIdx].Chord.Equal(shortcut.NewChord(ui.Cmd, ui.KeyK)) {
+		t.Fatalf("expected editor.find to adopt Cmd+K, got %v", d.Items[edIdx].Chord)
 	}
 	if !d.Items[paletteIdx].Chord.IsZero() {
 		t.Fatalf("expected ReplaceOnConflict to unbind chat.palette, got %v", d.Items[paletteIdx].Chord)
 	}
 
 	jsonOut := formatKeybindingsJSON(d.Items)
-	if !strings.Contains(jsonOut, `"command": "editor.find"`) || !strings.Contains(jsonOut, `"-ctrl+k"`) {
-		t.Fatalf("unexpected JSON overrides output:\n%s", jsonOut)
+	var gotEntries []keybindingJSONEntry
+	if err := json.Unmarshal([]byte(jsonOut), &gotEntries); err != nil {
+		t.Fatalf("unmarshal formatKeybindingsJSON failed: %v\n%s", err, jsonOut)
+	}
+	defaultFind := strings.ToLower(shortcut.NewChord(ui.Cmd, ui.KeyF).String())
+	defaultPalette := strings.ToLower(shortcut.NewChord(ui.Cmd, ui.KeyK).String())
+	wantEntries := []keybindingJSONEntry{
+		{Command: "chat.palette", Key: "-" + defaultPalette},
+		{Command: "editor.find", Key: "-" + defaultFind, When: "editorFocus"},
+		{Command: "editor.find", Key: defaultPalette, When: "editorFocus"},
+	}
+	if !slices.Equal(gotEntries, wantEntries) {
+		t.Fatalf("unexpected JSON override entries:\ngot:  %+v\nwant: %+v", gotEntries, wantEntries)
 	}
 
 	d.resetAll()
 	if d.modifiedCount() != 0 {
 		t.Fatalf("expected resetAll to restore 0 modified items, got %d", d.modifiedCount())
+	}
+}
+
+func TestKeybindingsMultiConflictReplacementJSONEdgeCasesAndSnippet(t *testing.T) {
+	// 1. Multi-conflict replacement: Command Palette (Always) recording Cmd+F must unbind ALL
+	// overlapping Cmd+F rows (chatFocus, editorFocus, terminalFocus), not just the first match.
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Keybindings-01")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := s.Keybindings.Form
+	d.Query = "Command Palette: Toggle"
+	tt.Frame()
+
+	expectedPalette := shortcut.NewChord(ui.Cmd, ui.KeyK).Spoken(shortcut.PlatformAuto)
+	trig, ok := tt.AccessByRole(ui.RoleButton, "Command Palette: Toggle: "+expectedPalette)
+	if !ok {
+		t.Fatal("missing Command Palette recorder trigger")
+	}
+	tt.ClickAt(trig.Bounds.X+8, trig.Bounds.Y+8)
+	tt.Key(ui.Cmd, ui.KeyF)
+	if err := tt.Click("Use anyway"); err != nil {
+		t.Fatalf("click Use anyway failed: %v", err)
+	}
+	for _, id := range []string{"chat.find", "editor.find", "terminal.find"} {
+		for i := range d.Items {
+			if d.Items[i].ID == id && !d.Items[i].Chord.IsZero() {
+				t.Fatalf("expected ReplaceOnConflict to unbind overlapping %s, still has %v", id, d.Items[i].Chord)
+			}
+		}
+	}
+
+	// 2. JSON edge cases: cleared built-in with modified Scope uses DefaultScope for unbind;
+	// unassigned custom item never emits invalid `"key": "-"`; swapped built-ins unbind both defaults.
+	edgeItems := []keybindingItem{
+		{
+			ID: "editor.find", DefaultScope: "editorFocus", Scope: "terminalFocus",
+			Default: shortcut.NewChord(ui.Ctrl, ui.KeyF), Chord: shortcut.Chord{},
+		},
+		{
+			ID: "custom.empty", Custom: true, CustomTitle: "Empty Custom",
+			DefaultScope: "Always", Scope: "Always", Chord: shortcut.Chord{},
+		},
+		{
+			ID: "nav.filePicker", DefaultScope: "Always", Scope: "Always",
+			Default: shortcut.NewChord(ui.Ctrl, ui.KeyP), Chord: shortcut.NewChord(ui.Ctrl, ui.KeyK),
+		},
+		{
+			ID: "chat.palette", DefaultScope: "Always", Scope: "Always",
+			Default: shortcut.NewChord(ui.Ctrl, ui.KeyK), Chord: shortcut.NewChord(ui.Ctrl, ui.KeyP),
+		},
+	}
+	rawJSON := formatKeybindingsJSON(edgeItems)
+	if strings.Contains(rawJSON, `"key": "-"`) {
+		t.Fatalf("unassigned custom item emitted invalid empty negative key:\n%s", rawJSON)
+	}
+	var gotEdge []keybindingJSONEntry
+	if err := json.Unmarshal([]byte(rawJSON), &gotEdge); err != nil {
+		t.Fatalf("unmarshal edge JSON failed: %v", err)
+	}
+	wantEdge := []keybindingJSONEntry{
+		{Command: "editor.find", Key: "-ctrl+f", When: "editorFocus"},
+		{Command: "nav.filePicker", Key: "-ctrl+p"},
+		{Command: "nav.filePicker", Key: "ctrl+k"},
+		{Command: "chat.palette", Key: "-ctrl+k"},
+		{Command: "chat.palette", Key: "ctrl+p"},
+	}
+	if !slices.Equal(gotEdge, wantEdge) {
+		t.Fatalf("unexpected edge JSON entries:\ngot:  %+v\nwant: %+v", gotEdge, wantEdge)
+	}
+
+	// 3. ShortcutRecorder-02 generated snippet indexes slice elements (`row := &rows[i]`) rather than range copies.
+	sd := newShortcutDemo()
+	snippet := shortcutCode(2, &sd, "en")
+	if !strings.Contains(snippet, "row := &rows[i]") || strings.Contains(snippet, "for _, row := range rows") {
+		t.Fatalf("expected ShortcutRecorder-02 code snippet to index &rows[i], got:\n%s", snippet)
 	}
 }
 
@@ -214,12 +319,12 @@ func TestKeybindingsAddDialogEscapeIsolationAndNarrowLayout(t *testing.T) {
 		t.Fatal("Escape during active recording must NOT dismiss surface.Dialog")
 	}
 
-	// Record conflicting Ctrl+K inside Add dialog and press Escape: dismisses conflict without closing dialog!
+	// Record conflicting Cmd+K inside Add dialog and press Escape: dismisses conflict without closing dialog!
 	recBtn, _ = tt.AccessByRole(ui.RoleButton, "Shortcut: Record shortcut")
 	tt.ClickAt(recBtn.Bounds.X+16, recBtn.Bounds.Y+12)
-	tt.Key(ui.Ctrl, ui.KeyK)
+	tt.Key(ui.Cmd, ui.KeyK)
 	if !d.AddRecorder.HasConflict() {
-		t.Fatal("expected Ctrl+K inside Add dialog to conflict with Command Palette: Toggle")
+		t.Fatal("expected Cmd+K inside Add dialog to conflict with Command Palette: Toggle")
 	}
 	tt.Key(0, ui.KeyEscape)
 	if d.AddRecorder.HasConflict() {
@@ -229,10 +334,10 @@ func TestKeybindingsAddDialogEscapeIsolationAndNarrowLayout(t *testing.T) {
 		t.Fatal("Escape dismissing conflict inside Add dialog must NOT dismiss surface.Dialog")
 	}
 
-	// Record Ctrl+Alt+R and save custom binding.
+	// Record Cmd+Alt+R and save custom binding.
 	recBtn, _ = tt.AccessByRole(ui.RoleButton, "Shortcut: Record shortcut")
 	tt.ClickAt(recBtn.Bounds.X+16, recBtn.Bounds.Y+12)
-	tt.Key(ui.Ctrl|ui.Alt, ui.KeyR)
+	tt.Key(ui.Cmd|ui.Alt, ui.KeyR)
 	d.AddTitle = "Workflow: Run Current"
 	tt.Frame()
 	if !d.submitAddDialog("en") {
