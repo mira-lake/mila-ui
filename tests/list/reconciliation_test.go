@@ -1,0 +1,214 @@
+package list_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/list"
+)
+
+func TestReplacementAtSelectedIndexHonorsCaller(t *testing.T) {
+	var state list.State
+	items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
+	selected, activated := "a", ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		list.List(c, &state, items, list.Options{
+			SelectedID: selected, OnActivate: func(id string) { activated = id },
+		}).Width(300)
+	}, 320, 100)
+	// Replace the selected object with another ID at the same numeric index.
+	items[0] = list.Item{ID: "c", Title: "Gamma"}
+	selected = "c"
+	for range 3 {
+		tt.Frame()
+		row, ok := tt.AccessByRole(ui.RoleListItem, "Gamma")
+		if !ok || !row.Selected {
+			t.Fatalf("replacement lost host selection: %+v", row)
+		}
+	}
+	// Removing the chosen ID without a new choice must not inspect a neighbor.
+	items = items[1:]
+	tt.Frame()
+	row, _ := tt.AccessByRole(ui.RoleListItem, "Beta")
+	if row.Selected || selected != "c" {
+		t.Fatal("removal changed caller selection or selected a neighbor")
+	}
+	if activated != "" {
+		t.Fatal("replacement activated an object")
+	}
+}
+
+func TestRevealHiddenTargetTracksIDUntilExpansion(t *testing.T) {
+	var state list.State
+	items := make([]list.Item, 30)
+	for i := range items {
+		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
+	}
+	expanded := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		list.List(c, &state, items, list.Options{Limit: 2, Expanded: expanded}).Width(300).Height(84)
+	}, 320, 100)
+	state.Reveal(items[25].ID)
+	tt.Frame()
+	items[25], items[15] = items[15], items[25]
+	expanded = true
+	tt.Frame()
+	row, ok := tt.AccessByRole(ui.RoleListItem, items[15].Title)
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 84 {
+		t.Fatalf("hidden reveal did not follow ID: %+v", row)
+	}
+}
+
+func TestRevealAcrossHiddenMountAndReplacement(t *testing.T) {
+	var state list.State
+	items := make([]list.Item, 30)
+	for i := range items {
+		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
+	}
+	show := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(!show).Children(func() {
+			list.List(c, &state, items, list.Options{}).Width(300).Height(84)
+		})
+	}, 320, 100)
+	show = false
+	tt.Frame()
+	state.Reveal(items[25].ID)
+	tt.Frame()
+	items[25], items[15] = items[15], items[25]
+	tt.Frame()
+	show = true
+	tt.Frame()
+	row, ok := tt.AccessByRole(ui.RoleListItem, items[15].Title)
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 84 {
+		t.Fatalf("hidden mount reveal did not follow ID: %+v", row)
+	}
+}
+
+func TestRevealMissingIDCancelsBeforeRestoration(t *testing.T) {
+	var state list.State
+	items := make([]list.Item, 30)
+	for i := range items {
+		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
+	}
+	expanded := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		list.List(c, &state, items, list.Options{Limit: 2, Expanded: expanded}).Width(300).Height(84)
+	}, 320, 100)
+	state.Reveal("25")
+	tt.Frame()
+	removed := items[25]
+	items[25] = list.Item{ID: "replacement", Title: "Replacement"}
+	tt.Frame() // The requested ID is no longer supplied.
+	items[25] = removed
+	expanded = true
+	tt.Frame()
+	first, ok := tt.AccessByRole(ui.RoleListItem, "Record 0")
+	if !ok || first.Bounds.Y != 0 {
+		t.Fatalf("cancelled request scrolled when ID returned: %+v", first)
+	}
+}
+
+func TestRevealRequestedAsMountHides(t *testing.T) {
+	var state list.State
+	items := make([]list.Item, 30)
+	for i := range items {
+		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
+	}
+	show := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(!show).Children(func() {
+			list.List(c, &state, items, list.Options{}).Width(300).Height(84)
+		})
+	}, 320, 100)
+	// The old committed viewport contains the target, but this build hides it.
+	show = false
+	state.Reveal("0")
+	tt.Frame()
+	items[0], items[25] = items[25], items[0]
+	tt.Frame()
+	show = true
+	tt.Frame()
+	row, ok := tt.AccessByRole(ui.RoleListItem, "Record 0")
+	if !ok || row.Bounds.Y < 0 || row.Bounds.Y+row.Bounds.H > 84 {
+		t.Fatalf("request was acknowledged by the pre-hide viewport: %+v", row)
+	}
+}
+
+func TestMissingRevealReplacesHiddenIndexRequest(t *testing.T) {
+	var state list.State
+	items := make([]list.Item, 30)
+	for i := range items {
+		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
+	}
+	show := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(!show).Children(func() {
+			list.List(c, &state, items, list.Options{}).Width(300).Height(84)
+		})
+	}, 320, 100)
+	show = false
+	tt.Frame()
+	state.Reveal("25")
+	tt.Frame()
+	state.Reveal("absent")
+	tt.Frame()
+	show = true
+	tt.Frame()
+	first, ok := tt.AccessByRole(ui.RoleListItem, "Record 0")
+	if !ok || first.Bounds.Y != 0 {
+		t.Fatalf("missing request left the previous index pending: %+v", first)
+	}
+}
+
+func TestReplacementCallbacksAndDisabledSlots(t *testing.T) {
+	var state list.State
+	selected, activated, acted := "a", "", ""
+	makeItem := func(id, title string) list.Item {
+		return list.Item{ID: id, Title: title, Context: "Context " + title,
+			Actions: func(c *ui.Context) {
+				button.Button(c, "Action "+title, button.ButtonOptions{}).OnClick(func() { acted = id })
+			}}
+	}
+	items := []list.Item{makeItem("a", "Alpha"), makeItem("b", "Beta")}
+	tt := ui.NewTester(func(c *ui.Context) {
+		list.List(c, &state, items, list.Options{
+			SelectedID: selected, ActionsWidth: 100,
+			OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = id },
+		}).Width(400)
+	}, 420, 100)
+	if err := tt.Click("Action Alpha"); err != nil {
+		t.Fatal(err)
+	}
+	items = []list.Item{makeItem("b", "Beta revised"), makeItem("a", "Alpha revised")}
+	tt.Frame()
+	if !tt.Focused("Action Alpha revised") {
+		t.Fatal("action focus did not follow retained ID")
+	}
+	tt.Key(0, ui.KeySpace)
+	if acted != "a" || selected != "a" || activated != "" {
+		t.Fatalf("reordered action used another row: %q %q %q", acted, selected, activated)
+	}
+	items[1] = makeItem("c", "Gamma")
+	tt.Frame()
+	if err := tt.Click("Action Gamma"); err != nil {
+		t.Fatal(err)
+	}
+	if acted != "c" || selected != "a" {
+		t.Fatal("replacement action used stale item or changed selection")
+	}
+	items[1].Disabled = true
+	tt.Frame()
+	acted = ""
+	if err := tt.Click("Action Gamma"); err != nil {
+		t.Fatal(err)
+	}
+	row, _ := tt.AccessByRole(ui.RoleListItem, "Gamma")
+	tt.ClickAt(row.Bounds.X+4, row.Bounds.Y+row.Bounds.H/2)
+	tt.Key(0, ui.KeyEnter)
+	if acted != "" || activated != "" || selected != "c" {
+		t.Fatalf("disabled item inspection/activation: %q %q %q", acted, selected, activated)
+	}
+}
