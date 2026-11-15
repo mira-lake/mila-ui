@@ -54,7 +54,7 @@ func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
 	lo, hi, value, known := gaugeReading(o)
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	text := gaugeText(value, lo, hi, o)
-	_, band := gaugeBand(o, value)
+	tone, band := gaugeBand(o, value)
 	if !known {
 		text = i18n.Text(c, "gaugeUnavailable", nil)
 		band = ""
@@ -116,12 +116,19 @@ func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
 			if active && known {
 				p.AnimationFrameRate(60)
 			}
-			reading := lo + fraction*(hi-lo)
-			tone, label := gaugeBand(o, reading)
-			color := gaugeColor(&theme, tone)
+			// At the target, reuse the exact supplied reading and band. A
+			// fraction-to-units round trip can lose an endpoint or fall just
+			// below an equal-start threshold, besides repeating formatting.
+			readout, label, displayedTone := text, band, tone
+			if known && fraction != target {
+				reading := lo + fraction*(hi-lo)
+				displayedTone, label = gaugeBand(o, reading)
+				readout = gaugeText(reading, lo, hi, o)
+			}
+			color := gaugeColor(&theme, displayedTone)
 			if !known {
 				color = theme.TextMuted
-				label = ""
+				readout = "—"
 			}
 			cx, cy, radius, stroke := r.X+r.W/2, r.Y+size/2, (size-8)/2, float32(6)
 			if o.Compact {
@@ -130,10 +137,6 @@ func Gauge(c *ui.Context, o GaugeOptions) ui.Element {
 			gaugeArc(p, cx, cy, radius, stroke, 1, theme.Border)
 			if known && fraction > 0 {
 				gaugeArc(p, cx, cy, radius, stroke, fraction, color)
-			}
-			readout := gaugeText(reading, lo, hi, o)
-			if !known {
-				readout = "—"
 			}
 			font := min(float32(32), size*.22)
 			weight := 600
