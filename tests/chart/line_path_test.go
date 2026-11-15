@@ -1,0 +1,119 @@
+package chart_test
+
+import (
+	"bytes"
+	"fmt"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	native "github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/chart"
+)
+
+func linePathData(n int) chart.LineChartSnapshot {
+	d := chart.LineChartSnapshot{Series: []chart.LineChartSeries{{ID: "s", Values: make([]float64, n)}}}
+	for i := range n {
+		d.Points = append(d.Points, chart.LineChartPoint{ID: fmt.Sprint(i), X: float64(i)})
+		d.Series[0].Values[i] = 40 + 10*math.Sin(float64(i)*.2)
+	}
+	return d
+}
+
+func TestLineChartSettledPathMatchesFreshPlot(t *testing.T) {
+	var s chart.LineChartState
+	d := linePathData(36)
+	d.Series[0].Values[8] = math.NaN()
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	o := chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone}
+	tt := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &s, o) }, 640, 400)
+	check := func() {
+		t.Helper()
+		tt.Frame()
+		fresh := ui.NewTester(func(c *ui.Context) { chart.LineChart(c, &s, o) }, 640, 400)
+		if !bytes.Equal(tt.Image().Pix, fresh.Image().Pix) {
+			t.Fatal("retained path differs from fresh plot")
+		}
+	}
+	check()
+	o.Curve = native.CurveStepAfter
+	check()
+	o.Height = 160
+	check()
+	o.Range = &chart.LineChartRange{Min: 0, Max: 100}
+	check()
+	s.SetSeriesVisible("s", false)
+	check()
+	s.SetSeriesVisible("s", true)
+	check()
+	d.Series[0].Values[8] = 70
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	o.ReduceMotion = false
+	d.Series[0].Values[3] = 65
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	_ = tt.Image()
+	tt.Advance(90 * time.Millisecond)
+	_ = tt.Image()
+	d.Series[0].Values[4] = 75
+	if err := s.Replace(d); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	_ = tt.Image()
+	o.ReduceMotion = true
+	check()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("settled path kept animation scheduled")
+	}
+}
+
+func BenchmarkLineChartSettledMonotone(b *testing.B) {
+	for _, n := range []int{36, 1024} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			var s chart.LineChartState
+			if err := s.Replace(linePathData(n)); err != nil {
+				b.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: native.CurveMonotone})
+			}, 800, 400)
+			tt.Frame()
+			_ = tt.Image()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				tt.Frame()
+				_ = tt.Image()
+			}
+		})
+	}
+}
+
+func TestLineChartSettledCurveAllocationBudget(t *testing.T) {
+	allocs := func(curve native.Curve) float64 {
+		var s chart.LineChartState
+		if err := s.Replace(linePathData(1024)); err != nil {
+			t.Fatal(err)
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			chart.LineChart(c, &s, chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Curve: curve})
+		}, 800, 400)
+		return testing.AllocsPerRun(20, func() { tt.Frame(); _ = tt.Image() })
+	}
+	linear, smooth := allocs(native.CurveLinear), allocs(native.CurveMonotone)
+	// Smooth geometry needs temporary native interpolation buffers only when
+	// it changes. Settled repaints should cost no more than a straight line.
+	if smooth > linear+1 {
+		t.Fatalf("settled smooth path allocates each repaint: linear=%g smooth=%g", linear, smooth)
+	}
+}

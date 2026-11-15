@@ -9,13 +9,16 @@ import (
 
 type linePaintPoint struct{ x, y, base float32 }
 type linePaintSeries struct {
-	color    ui.Color
-	hidden   bool
-	id       string
-	from, to []linePaintPoint
-	xs, ys   []float32
-	lows     []float32
-	path     ui.Path
+	color       ui.Color
+	hidden      bool
+	id          string
+	from, to    []linePaintPoint
+	xs, ys      []float32
+	lows        []float32
+	path        ui.Path
+	pathRect    ui.Rect
+	pathCurve   chart.Curve
+	pathSettled bool
 }
 
 // Paint-only finite motion keeps the retained view at rest. The cache holds
@@ -146,7 +149,14 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 			if highlight != "" && highlight != v.id {
 				color = color.Alpha(.2)
 			}
-			p.StrokePath(chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve), 2, color)
+			// Inspection and highlighting do not change settled line geometry.
+			// prepare replaces series on data/domain changes; Area retains its
+			// existing fill and boundary construction.
+			if area != nil || q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve {
+				chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
+				v.pathRect, v.pathCurve, v.pathSettled = r, o.Curve, area == nil && q == 1
+			}
+			p.StrokePath(&v.path, 2, color)
 			for i := range v.xs {
 				if math.IsNaN(float64(v.ys[i])) {
 					continue
