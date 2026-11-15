@@ -255,8 +255,9 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	anchorFocusVis := anchor.FocusVisible()
 	anchorFocused := anchor.Focused()
 	anchorActivated := anchor.Clicked() || anchor.Pressed()
+	focusHeld := anchorFocusVis || (st.openedByFocus && anchorFocused)
 
-	if !anchorHovered && !anchorFocused && !anchorActivated {
+	if !anchorHovered && !focusHeld && !anchorActivated {
 		st.dismissed = false
 	}
 	if !anchorHovered && o.Scope != nil {
@@ -291,8 +292,6 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			st.openAnchor = bounds
 		}
 	}
-
-	focusHeld := anchorFocusVis || (st.openedByFocus && anchorFocused)
 
 	if !st.open {
 		if st.dismissed {
