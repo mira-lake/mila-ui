@@ -387,3 +387,82 @@ func TestHostStorageValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestMouseHoverEntersValuesWithoutCommitting(t *testing.T) {
+	var state filter.State
+	var values []filter.Condition
+	changes := 0
+	fs := append(fields(), filter.Field{ID: "unsupported", Label: "Unsupported", Kind: filter.Text})
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(v []filter.Condition) { values = v; changes++ }})
+	}, 640, 700)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Add filter")
+	a := access(t, tt, ui.RoleMenuItem, "Project")
+	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	if changes != 0 || len(values) != 0 {
+		t.Fatal("hover committed a predicate")
+	}
+	// Moving across values only highlights, and never applies.
+	v := access(t, tt, ui.RoleMenuItemRadio, "中文项目")
+	tt.Move(v.Bounds.X+60, v.Bounds.Y+16)
+	tt.Advance(time.Second)
+	if changes != 0 {
+		t.Fatal("value hover committed")
+	}
+	tt.Key(0, ui.KeyLeft)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItem, "Project")
+	tt.Frame()
+	access(t, tt, ui.RoleMenuItem, "Project") // Stationary mouse after Back cannot reenter.
+	// A disabled field never drills in.
+	a = access(t, tt, ui.RoleMenuItem, "Unsupported")
+	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItem, "Project")
+	a = access(t, tt, ui.RoleMenuItem, "Unread")
+	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItemRadio, "Yes")
+	click(t, tt, ui.RoleMenuItemRadio, "No")
+	if changes != 1 || len(values) != 1 || values[0].Field != "unread" || values[0].Values[0] != "false" {
+		t.Fatalf("leaf choice %#v changes %d", values, changes)
+	}
+}
+
+func TestCoarsePointerKeepsTapEntryAndHoverOwnership(t *testing.T) {
+	var state filter.State
+	var values []filter.Condition
+	scope := "one"
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fields(), filter.Options{Scope: scope, OnChange: func(v []filter.Condition) { values = v; changes++ }})
+	}, 640, 700)
+	tt.SetLocale("en")
+	tt.SetPreferences(ui.Preferences{NoHover: true, Pointer: ui.PointerCoarse})
+	tt.UsePointer(ui.PointerTouch, 0)
+	click(t, tt, ui.RoleButton, "Add filter")
+	a := access(t, tt, ui.RoleMenuItem, "Project")
+	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItem, "Project")
+	absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	click(t, tt, ui.RoleMenuItem, "Project")
+	access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	tt.Key(0, ui.KeyEscape)
+	tt.UsePointer(ui.PointerMouse, 0)
+	tt.SetPreferences(ui.Preferences{})
+	click(t, tt, ui.RoleButton, "Add filter")
+	a = access(t, tt, ui.RoleMenuItem, "Run status")
+	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItemRadio, "Running")
+	scope = "two"
+	tt.Frame()
+	absent(t, tt, ui.RoleMenuItemRadio, "Running")
+	if changes != 0 || len(values) != 0 {
+		t.Fatal("hover or scope switch emitted")
+	}
+}

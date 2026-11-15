@@ -51,9 +51,10 @@ type facetMenuKey struct {
 type facetMotionKey struct{ Owner *State }
 
 // choose a value. Choosing immediately adds/replaces that field and closes the
-// menu. Modify through Add again; chip bodies are summaries with separate remove
-// buttons. Back, Escape and outside dismissal never change conditions. Fields
-// use finite Choice options and a host-selected fixed operator. Legacy text,
+// menu. On a hover-capable fine pointer, moving over a field also enters its
+// values without committing. Modify through Add again; chip bodies are summaries
+// with separate remove buttons. Back, Escape and outside dismissal never change
+// conditions. Fields use finite Choice options and a host-selected fixed operator. Legacy text,
 // date and multi-value conditions remain visible/removable without conversion.
 // Key before calling; keep one stable State per mounted instance.
 func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o Options) ui.Element {
@@ -336,7 +337,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				s.scrollStage, s.scrollIndex = s.stage, *active
 			}
 			list.Rows(func(r ui.ListRow) {
-				data := rows[r.Index]
+				index := r.Index
+				data := rows[index]
 				c.Key(data.id)
 				role := ui.RoleMenuItem
 				if s.field != "" {
@@ -345,6 +347,20 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				row := ui.ButtonBase(c).Role(role).Label(data.label).Description(data.id).FillWidth().MinWidth(0).Height(32).Padding(7, 10).Gap(8).Radius(8).Disabled(data.disabled).KeepFocus().TabStop(false).FocusRing(false)
 				if s.field != "" {
 					row.Checked(data.selected)
+				}
+				// Use an actual unpressed mouse move, not a row revealed under
+				// a stationary pointer after Back, keyboard input or layout.
+				if s.field == "" && !data.disabled && !o.Disabled && c.Preferences().Hover() && c.Preferences().Pointer == ui.PointerFine {
+					stage := s.stage
+					row.HandleInput(func(ev ui.InputEvent) bool {
+						if ev.Kind != ui.InputPointerMove || ev.Pointer != ui.PointerMouse || ev.Pressure != 0 || !s.open || s.stage != stage || s.field != "" {
+							return false
+						}
+						s.fieldIndex = index
+						s.keyboard = false
+						s.enter(data.id)
+						return true
+					})
 				}
 				if !s.keyboard && moved && row.Hovered() && !data.disabled {
 					*active = r.Index
@@ -369,7 +385,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					} else {
 						ui.Box(c).Size(14, 14)
 					}
-				}).OnClick(func() { *active = r.Index; choose(r.Index) })
+				}).OnClick(func() { *active = index; choose(index) })
 			})
 			if s.focusList {
 				list.Focus()
