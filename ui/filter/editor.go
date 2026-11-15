@@ -100,13 +100,11 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 						if invalid {
 							ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(c.Theme().Danger).AccessHidden(true)
 						}
-						ui.Text(c, f.Label).FontSize(13).TextColor(c.Theme().TextMuted).MinWidth(0).MaxWidth(110).SingleLine().Shrink(0).AccessHidden(true)
-						ui.Text(c, "·").FontSize(12).TextColor(c.Theme().TextMuted).AccessHidden(true)
 						text := valueSummary(f, v)
 						if op.Unary {
 							text = op.Label
 						}
-						ui.Text(c, text).FontSize(13).FontWeight(500).MinWidth(0).Shrink(1).LineHeight(1.4).AccessHidden(true)
+						ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: c.Theme().TextMuted, Weight: 400}, ui.Span{Text: text, Color: c.Theme().Text, Weight: 500}).FontSize(13).MinWidth(0).Shrink(1).LineHeight(1.4).AccessHidden(true)
 					}).OnClick(func() { s.start(v) })
 					button.IconButton(c, l.Remove+" "+v.ID, icons.X(), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled, ReduceMotion: true}).Size(26, 28).Radius(14).MarginEnd(3).OnClick(func() { out := copyConditions(conditions); out = append(out[:i], out[i+1:]...); emit(out) })
 				})

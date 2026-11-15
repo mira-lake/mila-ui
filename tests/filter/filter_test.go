@@ -350,3 +350,21 @@ func TestSidebarPopoverStaysWithItsToolbar(t *testing.T) {
 		t.Fatalf("popover drifted from sidebar: panel=%v toolbar=%v", panel.Bounds, toolbar.Bounds)
 	}
 }
+
+func TestLongChipUsesTheSidebarReadingWidth(t *testing.T) {
+	var state filter.State
+	fs := fields()
+	fs[0].Label = "Model / program"
+	values := []filter.Condition{{ID: "long", Field: "title", Operator: "contains", Text: "中文模型 Atlas reasoning program with a long descriptive value for session filtering"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(320).Children(func() { filter.Editor(c, &state, values, fs, filter.Options{Stacked: true}) })
+	}, 360, 600)
+	tt.SetLocale("en")
+	chip, ok := tt.AccessByRole(ui.RoleButton, "Edit long")
+	if !ok {
+		t.Fatal("missing long condition")
+	}
+	if chip.Bounds.H > 90 || chip.Bounds.W > 294 {
+		t.Fatalf("long condition lost its reading width: %v", chip.Bounds)
+	}
+}
