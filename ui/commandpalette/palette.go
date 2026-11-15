@@ -60,12 +60,8 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		}
 		return i18n.Text(c, key, nil)
 	}
-	rows := project(items, s.Query, o.HostFiltered)
-	if o.Loading || o.Error != "" {
-		rows = nil
-	}
-	s.reconcile(rows, !s.wasOpen || s.query != s.Query)
-	s.query, s.wasOpen = s.Query, true
+	// Deferred actions read the projection built after the editor applies input.
+	var rows []row
 	choose := func(id string) {
 		if !s.Open || o.Loading || o.Error != "" || o.OnChoose == nil {
 			return
@@ -108,12 +104,11 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 			keycap(c, "Esc")
 		})
 		// TextInputBase edits before the results are projected, preserving CJK input.
-		rows = project(items, s.Query, o.HostFiltered)
-		if o.Loading || o.Error != "" {
-			rows = nil
+		if !o.Loading && o.Error == "" {
+			rows = project(items, s.Query, o.HostFiltered)
 		}
-		s.reconcile(rows, s.query != s.Query)
-		s.query = s.Query
+		s.reconcile(rows, !s.wasOpen || s.query != s.Query)
+		s.query, s.wasOpen = s.Query, true
 		panel.OnShortcut(0, ui.KeyDown, func() { s.move(rows, 1) }).
 			OnShortcut(0, ui.KeyUp, func() { s.move(rows, -1) })
 		if o.OnSearch != nil {
@@ -234,7 +229,10 @@ func keycap(c *ui.Context, label string) {
 }
 
 func project(items []Item, query string, prepared bool) []row {
-	words := strings.Fields(strings.ToLower(query))
+	var words []string
+	if !prepared {
+		words = strings.Fields(strings.ToLower(query))
+	}
 	var rows []row
 	group := ""
 	for _, item := range items {
