@@ -117,7 +117,9 @@ func (s *FileTreeState) Subscription(visible, connected, paused bool, current st
 }
 
 // RetainFileNodes retains expansion and loaded subtrees by original source, ID
-// and literal path. It updates next without modifying the old snapshot.
+// and literal path. Complete next children (Loaded and not Partial) supersede
+// that directory's pending read; unloaded or partial nodes retain it. Unloaded
+// descendants keep their own reads. It updates next, not a distinct old snapshot.
 func RetainFileNodes(old, next []*FileNode) {
 	type identity struct {
 		id, path string
@@ -133,7 +135,13 @@ func RetainFileNodes(old, next []*FileNode) {
 	for _, n := range next {
 		if p := previous[identity{n.ID, n.Path, n.Ref}]; p != nil {
 			n.Expanded = p.Expanded
-			n.Request, n.Loading = p.Request, p.Loading
+			if !n.Loaded || n.Partial {
+				n.Request, n.Loading = p.Request, p.Loading
+			} else {
+				// Complete host children supersede any earlier read of this
+				// directory. Unread descendants retain their own attempts below.
+				n.Request, n.Loading = 0, false
+			}
 			if !n.Loaded {
 				n.Children = p.Children
 				n.Loaded = p.Loaded

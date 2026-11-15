@@ -136,7 +136,9 @@ func (s *FileTreeState) model() *fileTreeModel {
 func (s *FileTreeState) Invalidate() { s.model().dirty = true }
 
 // Replace publishes a host snapshot, retaining expansion and loaded subtrees
-// for the same ID and literal path. It does not complete any write operation.
+// for the same source, ID and literal path. A complete directory supersedes its
+// pending read; unloaded/partial nodes retain pending attempts. This does not
+// complete any write operation.
 func (s *FileTreeState) Replace(nodes []*FileNode) {
 	RetainFileNodes(s.Nodes, nodes)
 	s.Nodes = nodes

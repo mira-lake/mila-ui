@@ -11,7 +11,8 @@ import (
 	"unicode/utf8"
 )
 
-// FileContent defines a codeeditor model or configuration value.
+// FileContent describes the completeness or failure of host-read file content.
+// The zero value, FileWaiting, means no read result has been adopted yet.
 type FileContent int
 
 const (
@@ -35,13 +36,16 @@ type FileSnapshot struct {
 	Media                                     markdownpkg.MediaItem
 }
 
-// FileRead defines a codeeditor model or configuration value.
+// FileRead identifies one read attempt for the original document and window.
+// Return it unchanged to that FileDocument.ApplyRead on the owning UI thread.
 type FileRead struct {
 	Ref     filetree.FileRef
 	Request uint64
 }
 
-// FileSave defines a codeeditor model or configuration value.
+// FileSave freezes a write intent: original reference, expected disk version,
+// request ID and submitted bytes. The host performs the version-checked write
+// and returns this unchanged token to the original document's ApplySave.
 type FileSave struct {
 	Ref     filetree.FileRef
 	Version string
@@ -49,7 +53,9 @@ type FileSave struct {
 	Text    string
 }
 
-// FileSaveReply defines a codeeditor model or configuration value.
+// FileSaveReply is the host's write receipt, not an optimistic UI result.
+// Confirmed requires a nonempty authoritative Version; SaveUnknown retains the
+// original request for reconciliation. Conflict optionally supplies observed disk content.
 type FileSaveReply struct {
 	State           status.SaveState
 	Version, Detail string
@@ -58,7 +64,9 @@ type FileSaveReply struct {
 }
 
 // FileDocument owns modes, native undo/scroll, disk and draft for one open item.
-// All methods run on the original UI thread; publish host replies in Window.Update.
+// Initialize it with NewFileDocument; the zero value has no native buffers and
+// cannot adopt file content. All methods run on the original UI thread; publish
+// host replies in the original Window.Update, even after switching tabs.
 type FileDocument struct {
 	Ref                                                 filetree.FileRef
 	Disk                                                FileSnapshot
@@ -77,7 +85,9 @@ type FileDocument struct {
 	closed                                              bool
 }
 
-// NewFileDocument constructs an initialized FileDocument value.
+// NewFileDocument initializes independent editable/source buffers and reading
+// options for ref. Retain the returned owner for this file/window; do not
+// recreate it while rendering or retarget its Ref to a different file.
 func NewFileDocument(ref filetree.FileRef) *FileDocument {
 	d := &FileDocument{Ref: ref, Disk: FileSnapshot{Ref: ref}, Mode: "阅读", Markdown: markdownpkg.ReadingMarkdown()}
 	d.Editor = editor.State{Buffer: editor.NewBuffer(""), KeepScrollbars: true, NoScrollPastEnd: true, Label: "文件编辑"}
@@ -85,7 +95,9 @@ func NewFileDocument(ref filetree.FileRef) *FileDocument {
 	return d
 }
 
-// BeginRead performs the BeginRead operation on this codeeditor state.
+// BeginRead supersedes the previous read attempt and returns a token for the
+// host's next read. It performs no I/O or cancellation of host work. Use it on
+// an open document and return the snapshot through ApplyRead.
 func (d *FileDocument) BeginRead() FileRead {
 	d.serial++
 	d.read = FileRead{d.Ref, d.serial}
@@ -95,15 +107,19 @@ func (d *FileDocument) BeginRead() FileRead {
 // CancelRead invalidates pending reading without cancelling a save or clearing draft.
 func (d *FileDocument) CancelRead() { d.serial++; d.read = FileRead{} }
 
-// Dirty performs the Dirty operation on this codeeditor state.
+// Dirty reports whether the current normalized editor text differs from the
+// last adopted or confirmed baseline. It does not inspect the filesystem.
 func (d *FileDocument) Dirty() bool { return d.Editor.Buffer.String() != d.baseline }
 
-// Protected performs the Protected operation on this codeeditor state.
+// Protected reports whether a local draft, active save or unknown save outcome
+// prevents a read from automatically replacing the editor buffer.
 func (d *FileDocument) Protected() bool {
 	return d.Dirty() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown
 }
 
-// Editable performs the Editable operation on this codeeditor state.
+// Editable reports whether the adopted file is complete, writable UTF-8 text
+// without a read-only reason and the document is open. Editing can continue
+// during a save; BeginSave independently prevents duplicate or unresolved writes.
 func (d *FileDocument) Editable() bool {
 	return d.Disk.State == FileComplete && d.ReadOnlyReason == "" && !d.closed
 }
@@ -181,7 +197,10 @@ func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
 	return true
 }
 
-// BeginSave performs the BeginSave operation on this codeeditor state.
+// BeginSave freezes the current draft and expected disk version, entering Saving.
+// It returns false for an uneditable or unchanged file, a pending/unknown save,
+// or an unresolved disk conflict. The host owns I/O; later typing stays local.
+// Submitted bytes preserve the adopted file's CRLF convention when present.
 func (d *FileDocument) BeginSave() (FileSave, bool) {
 	if !d.Editable() || !d.Dirty() || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown || d.Conflict != nil {
 		return FileSave{}, false
@@ -198,7 +217,9 @@ func (d *FileDocument) BeginSave() (FileSave, bool) {
 }
 
 // ApplySave confirms only the frozen bytes. It never resets the editor or undo.
-// Unknown retains this same request for explicit host reconciliation.
+// A confirmation invalidates reads begun before it; a later refresh must begin
+// a new read. Already observed external conflicts remain available. Unknown
+// retains this same request for explicit host reconciliation.
 func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 	if d.closed || t != d.saving || t.Ref != d.Ref || (d.Feedback != status.Saving && d.Feedback != status.SaveUnknown) {
 		return false
@@ -216,6 +237,10 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 		d.Conflict = &s
 	}
 	if r.State == status.Confirmed {
+		// Any read already in flight may have observed disk before this write.
+		// A refresh begun after confirmation gets a new token; observations
+		// already applied below remain available for conflict reconciliation.
+		d.CancelRead()
 		// An explicit refresh may observe this exact write before its receipt.
 		// Adopt only that confirmed observation; a later external version stays.
 		if observed := d.Conflict; observed != nil && observed.Ref == d.Ref && observed.State == FileComplete && observed.Version == r.Version && observed.Text == t.Text {
@@ -237,7 +262,9 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 	return true
 }
 
-// PendingSave performs the PendingSave operation on this codeeditor state.
+// PendingSave returns the retained write request and whether its outcome is
+// unknown and needs explicit host reconciliation. The boolean is false during
+// ordinary Saving; it is not a general in-flight indicator.
 func (d *FileDocument) PendingSave() (FileSave, bool) {
 	return d.saving, d.Feedback == status.SaveUnknown
 }
@@ -255,7 +282,9 @@ func (d *FileDocument) Discard() bool {
 	return true
 }
 
-// Close performs the Close operation on this codeeditor state.
+// Close permanently invalidates this document's read and save receipts. It does
+// not cancel host I/O or resolve an unknown write. The host handles leave/save
+// guards before closing and releases this owner to reclaim retained buffers.
 func (d *FileDocument) Close() {
 	d.closed = true
 	d.serial++
@@ -271,7 +300,9 @@ type FileLocation struct {
 	Line, Column int
 }
 
-// Locate performs the Locate operation on this codeeditor state.
+// Locate selects source mode and moves its caret once for the location ID.
+// It rejects a closed document, mismatched file/version, incomplete content or
+// out-of-range one-based line/Unicode column, updating LocationFeedback.
 func (d *FileDocument) Locate(l FileLocation) bool {
 	if l.ID == "" || l.Ref != d.Ref || l.Version != d.Disk.Version || d.Disk.State != FileComplete || d.closed {
 		d.LocationFeedback = "定位失效或正文不完整"

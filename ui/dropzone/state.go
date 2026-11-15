@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -703,6 +704,7 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 		for _, old := range s.items {
 			s.releaseOwnedThumb(old.ID)
 		}
+		clear(s.items)
 		s.items = append(s.items[:0], added...)
 	} else {
 		s.items = append(s.items, added...)
@@ -766,7 +768,7 @@ func (s *State) Remove(id string) bool {
 		neighborID = s.items[idx-1].ID
 	}
 
-	s.items = append(s.items[:idx], s.items[idx+1:]...)
+	s.items = slices.Delete(s.items, idx, idx+1)
 	s.errText = ""
 	s.setAnnouncement(s.msg("dropzoneAnnounceRemoved", map[string]any{"name": removed.Name}))
 	if neighborID != "" {
@@ -970,6 +972,7 @@ func (s *State) beginUpload(id string) {
 }
 
 func (s *State) setNormalizedItems(incoming []Item, fresh bool) {
+	clear(s.items)
 	s.items = s.items[:0]
 	if len(incoming) == 0 {
 		return
