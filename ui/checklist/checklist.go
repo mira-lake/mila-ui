@@ -29,7 +29,8 @@ type TaskChecklistOptions struct {
 // TaskChecklist composes StatusIndicator, shared buttons and native list semantics.
 // The host owns items, order, state and any work. Rendering, clicks and animation
 // never mutate those facts. Give the whole checklist a stable task-group/window
-// key. For long worker histories use the existing virtualized TaskList instead.
+// key. Every supplied item is constructed; large histories need a separately
+// designed virtualized view.
 func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 	title := o.Title
 	if title == "" {
