@@ -29,7 +29,6 @@ type Item struct {
 	Leading  func(*ui.Context)
 	Trailing func(*ui.Context)
 	Actions  func(*ui.Context)
-	section  bool
 }
 
 // Options configures a reorderable priority list. Host state owns the
@@ -42,8 +41,6 @@ type Item struct {
 type Options struct {
 	// Compact keeps each item on one line with a 32-DIP grip and no detail.
 	Compact      bool
-	allowMove    func(int, int) bool
-	position     func(int) (int, int)
 	Label        string
 	EmptyMessage string
 	Accent       ui.Color
@@ -71,6 +68,18 @@ type Options struct {
 // Trailing/Actions slots receive normal pointer and keyboard input without
 // triggering moves.
 func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
+	return renderList(c, state, items, o, listConfig{})
+}
+
+// listConfig keeps grouped row structure and policy out of the public value API.
+type listConfig struct {
+	grouped   bool
+	allowMove func(int, int) bool
+	position  func(int) (int, int)
+	movable   func(string) bool
+}
+
+func renderList(c *ui.Context, state *State, items []Item, o Options, config listConfig) ui.Element {
 	if state == nil {
 		panic("reorderlist: a retained State is required")
 	}
@@ -88,7 +97,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	state.pruneItems(items)
-	resolvePostCommitDrag(c, state, items, reduced, o)
+	resolvePostCommitDrag(c, state, items, reduced, config)
 
 	if len(items) == 0 {
 		state.drag.resetAll()
@@ -199,7 +208,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					prevOrd = state.recordPosition(item.ID, ordPos)
 				}
 
-				rowReorderable := canReorder && !item.Disabled
+				rowReorderable := canReorder && !item.Disabled && (config.movable == nil || config.movable(item.ID))
 				pinnedRow := item.Disabled && !o.Disabled
 				stackAccessories := !o.Compact && guard.narrow && (item.Trailing != nil || item.Actions != nil)
 				cardFill := cardSurfaceColor(t)
@@ -219,7 +228,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					Background(cardFill).
 					TransformOrigin(.5, .5).
 					Role(ui.RoleListItem)
-				if !item.section {
+				if !(config.grouped && isGroupHeader(item)) {
 					row.Shadow(0, 1, 2, 0, shadeColor)
 				}
 				rowHovered := !visActive && row.Hovered()
@@ -246,7 +255,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					})
 				}
 				rows[i] = row
-				if item.section {
+				if config.grouped && isGroupHeader(item) {
 					row.MinHeight(36).Padding(6, 10).Background(ui.Transparent).Border(0, ui.Transparent).Role(ui.RoleHeading)
 					row.Children(func() {
 						grips[i] = ui.Row(c).Size(0, 0).AccessHidden(true)
@@ -255,13 +264,13 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					continue
 				}
 
+				handlePosition, handleTotal := ordPos, len(items)
+				if config.position != nil {
+					handlePosition, handleTotal = config.position(i)
+				}
 				titleForLabel := item.Title
 				if titleForLabel == "" {
-					titleForLabel = i18n.Text(c, "reorderListUntitled", map[string]any{"position": ordPos})
-				}
-				handlePosition, handleTotal := ordPos, len(items)
-				if o.position != nil {
-					handlePosition, handleTotal = o.position(i)
+					titleForLabel = i18n.Text(c, "reorderListUntitled", map[string]any{"position": handlePosition})
 				}
 				handleLabel := i18n.Text(c, "reorderListHandle", map[string]any{
 					"title":    titleForLabel,
@@ -500,7 +509,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 							keyTargets[i] = i + 1
 						case home && i > 0:
 							keyTargets[i] = 0
-							if o.allowMove != nil {
+							if config.allowMove != nil {
 								keyTargets[i] = 1
 							}
 						case end && i+1 < len(items):
@@ -538,7 +547,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			// Commit at most one keyboard move when no pointer gesture or commit is active.
 			if canReorder && state.drag.pressID == "" && state.drag.awaitCommitID == "" {
 				for from, to := range keyTargets {
-					if to < 0 || to == from || to >= len(items) || (o.allowMove != nil && !o.allowMove(from, to)) {
+					if to < 0 || to == from || to >= len(items) || (config.allowMove != nil && !config.allowMove(from, to)) {
 						continue
 					}
 					movedID := items[from].ID
@@ -559,7 +568,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				}
 			}
 
-			stepReorderDrag(c, state, root, list, rows, grips, items, canReorder, boundedScroll, reduced, o)
+			stepReorderDrag(c, state, root, list, rows, grips, items, canReorder, boundedScroll, reduced, o, config)
 		})
 
 		return list, rows

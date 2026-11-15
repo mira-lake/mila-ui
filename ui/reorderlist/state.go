@@ -69,7 +69,8 @@ func (s *State) TargetIndex() int {
 }
 
 // Cancel aborts any active grip press or lifted pointer drag without emitting
-// OnReorder or OnMove.
+// OnReorder or OnMove. Call Cancel before hiding a still-mounted parent panel;
+// native Hidden preserves the subtree rather than unmounting it.
 func (s *State) Cancel() {
 	if s == nil {
 		return
@@ -97,7 +98,7 @@ func (s *State) handleFor(id string) *ui.Handle {
 }
 
 func (s *State) pruneItems(items []Item) {
-	if len(s.handles) == 0 && len(s.prevPositions) == 0 {
+	if len(s.handles) == 0 && len(s.prevPositions) == 0 && len(s.drag.settles) == 0 {
 		return
 	}
 	keep := make(map[string]struct{}, len(items))
@@ -115,6 +116,14 @@ func (s *State) pruneItems(items []Item) {
 		if _, ok := keep[id]; !ok {
 			delete(s.prevPositions, id)
 		}
+	}
+	for id := range s.drag.settles {
+		if _, ok := keep[id]; !ok {
+			delete(s.drag.settles, id)
+		}
+	}
+	if len(s.drag.settles) == 0 {
+		s.drag.settleDeclined = false
 	}
 }
 

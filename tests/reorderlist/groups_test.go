@@ -2,10 +2,11 @@ package reorderlist_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/reorderlist"
 )
 
 func TestGroupsTransferEmptyCancelRejectMutationAndFocus(t *testing.T) {

@@ -50,29 +50,53 @@ func Groups(c *ui.Context, state *State, groups []Group, o GroupOptions) ui.Elem
 	items, valid := groupRows(groups)
 	opts := o.List
 	opts.HideNumbers = true
-	visual := items
-	if active, from, to := previewVisualOrder(&state.drag, len(items)); active {
-		visual = MoveSlice(items, from, to)
-	}
-	positions := map[string]int{}
+	config := listConfig{grouped: true}
+	positions := make(map[string]int, len(items))
 	total := 0
-	for _, it := range visual {
-		if !it.section {
+	// Awaiting host adoption is not a second preview of the adopted sequence.
+	previewing := state.Dragging() && equalIDs(state.drag.startIDs, items)
+	for i := range items {
+		source := i
+		if previewing {
+			source = movedRowIndex(i, state.drag.fromIndex, state.drag.toIndex)
+		}
+		it := items[source]
+		if !isGroupHeader(it) {
 			total++
 			positions[it.ID] = total
 		}
 	}
-	opts.position = func(i int) (int, int) { return positions[items[i].ID], total }
+	config.position = func(i int) (int, int) { return positions[items[i].ID], total }
+	accepting := 0
+	for _, g := range groups {
+		if !g.RejectIncoming {
+			accepting++
+		}
+	}
+	movable := make(map[string]bool, total)
+	anyMovable := false
+	for _, g := range groups {
+		otherReceivers := accepting
+		if !g.RejectIncoming {
+			otherReceivers--
+		}
+		for _, it := range g.Items {
+			canMove := !it.Disabled && (len(g.Items) > 1 || otherReceivers > 0)
+			movable[it.ID] = canMove
+			anyMovable = anyMovable || canMove
+		}
+	}
+	config.movable = func(id string) bool { return movable[id] }
 	opts.OnReorder = nil
-	if valid && o.OnMove != nil {
-		opts.allowMove = func(from, to int) bool { _, ok := groupIntent(groups, items, from, to); return ok }
+	if valid && anyMovable && o.OnMove != nil {
+		config.allowMove = func(from, to int) bool { _, ok := groupIntent(groups, items, from, to); return ok }
 		opts.OnReorder = func(m Move) {
 			if intent, ok := groupIntent(groups, items, m.From, m.To); ok {
 				o.OnMove(intent)
 			}
 		}
 	}
-	return List(c, state, items, opts)
+	return renderList(c, state, items, opts, config)
 }
 
 func groupRows(groups []Group) ([]Item, bool) {
@@ -89,7 +113,7 @@ func groupRows(groups []Group) ([]Item, bool) {
 		if g.RejectIncoming {
 			title += " · ⊘"
 		}
-		rows = append(rows, Item{ID: "\x00group:" + g.ID, Title: title, Disabled: true, section: true})
+		rows = append(rows, Item{ID: "\x00group:" + g.ID, Title: title, Disabled: true})
 		for _, it := range g.Items {
 			if it.ID == "" || seen[it.ID] || strings.ContainsRune(it.ID, 0) {
 				valid = false
@@ -102,7 +126,7 @@ func groupRows(groups []Group) ([]Item, bool) {
 }
 
 func groupIntent(groups []Group, rows []Item, from, to int) (GroupMove, bool) {
-	if from < 0 || from >= len(rows) || to <= 0 || to >= len(rows) || from == to || rows[from].Disabled || rows[from].section {
+	if from < 0 || from >= len(rows) || to <= 0 || to >= len(rows) || from == to || rows[from].Disabled || isGroupHeader(rows[from]) {
 		return GroupMove{}, false
 	}
 	var m GroupMove
@@ -115,11 +139,11 @@ func groupIntent(groups []Group, rows []Item, from, to int) (GroupMove, bool) {
 			}
 		}
 	}
-	moved := MoveSlice(rows, from, to)
 	groupID := ""
 	index := 0
-	for _, it := range moved {
-		if it.section {
+	for i := 0; i <= to; i++ {
+		it := rows[movedRowIndex(i, from, to)]
+		if isGroupHeader(it) {
 			groupID = strings.TrimPrefix(it.ID, "\x00group:")
 			index = 0
 			continue
@@ -177,4 +201,20 @@ func ApplyGroupMove(groups []Group, m GroupMove) []Group {
 	out[a].Items = slices.Delete(out[a].Items, m.From, m.From+1)
 	out[b].Items = slices.Insert(out[b].Items, m.To, it)
 	return out
+}
+
+func isGroupHeader(item Item) bool { return strings.HasPrefix(item.ID, "\x00group:") }
+
+// movedRowIndex maps a visual slot back to its source without copying Item values.
+func movedRowIndex(i, from, to int) int {
+	if i == to {
+		return from
+	}
+	if from < to && i >= from && i < to {
+		return i + 1
+	}
+	if from > to && i > to && i <= from {
+		return i - 1
+	}
+	return i
 }
