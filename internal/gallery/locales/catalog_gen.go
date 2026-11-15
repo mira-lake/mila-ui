@@ -24379,3 +24379,33 @@ func CatalogConditionFilterSidebarPurpose() string {
 func (msgs Messages) CatalogConditionFilterSidebarPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_condition_filter_sidebar_purpose", nil)
 }
+
+// CatalogConditionFilterCascadingName returns a localized message.
+func CatalogConditionFilterCascadingName() string {
+	return In(i18n.Locale()).CatalogConditionFilterCascadingName()
+}
+
+// CatalogConditionFilterCascadingName returns a localized message.
+func (msgs Messages) CatalogConditionFilterCascadingName() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_cascading_name", nil)
+}
+
+// CatalogConditionFilterCascadingShort returns a localized message.
+func CatalogConditionFilterCascadingShort() string {
+	return In(i18n.Locale()).CatalogConditionFilterCascadingShort()
+}
+
+// CatalogConditionFilterCascadingShort returns a localized message.
+func (msgs Messages) CatalogConditionFilterCascadingShort() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_cascading_short", nil)
+}
+
+// CatalogConditionFilterCascadingPurpose returns a localized message.
+func CatalogConditionFilterCascadingPurpose() string {
+	return In(i18n.Locale()).CatalogConditionFilterCascadingPurpose()
+}
+
+// CatalogConditionFilterCascadingPurpose returns a localized message.
+func (msgs Messages) CatalogConditionFilterCascadingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_condition_filter_cascading_purpose", nil)
+}

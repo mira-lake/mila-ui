@@ -165,32 +165,30 @@ type State struct {
 	focusList, lastItem, keyboard bool
 	pointerX, pointerY            float32
 	pointerKnown                  bool
-	hoverField                    string
-	hoverStage                    uint64
-	hoverAt                       time.Time
 
-	scope        string
-	revision     uint64
-	snapshot     []Condition
-	initialized  bool
-	open         bool
-	field        string
-	stage        uint64
-	scrollStage  uint64
-	scrollIndex  int
-	serial       uint64
-	add          ui.Handle
-	removers     map[conditionKey]*ui.Handle
-	focusRemove  conditionKey
-	focusAdd     bool
-	announcement string
+	scope         string
+	revision      uint64
+	snapshot      []Condition
+	initialized   bool
+	open          bool
+	menuStyle     MenuStyle
+	viewportWidth float32
+	field         string
+	stage         uint64
+	scrollStage   uint64
+	scrollIndex   int
+	serial        uint64
+	add           ui.Handle
+	removers      map[conditionKey]*ui.Handle
+	focusRemove   conditionKey
+	focusAdd      bool
+	announcement  string
 }
 
 func (s *State) sync(scope string, revision uint64, values []Condition) {
 	if !s.initialized || s.scope != scope || s.revision != revision || !reflect.DeepEqual(s.snapshot, values) {
 		s.open = false
 		s.field = ""
-		s.hoverField = ""
 		s.scope = scope
 		s.revision = revision
 		s.snapshot = copyConditions(values)
@@ -200,21 +198,19 @@ func (s *State) sync(scope string, revision uint64, values []Condition) {
 func (s *State) begin(last bool) {
 	s.open = true
 	s.field = ""
-	s.hoverField = ""
 	s.fieldIndex = 0
 	s.lastItem = last
 	s.focusList = true
 	s.stage++
 }
 func (s *State) enter(id string) {
-	s.hoverField = ""
 	s.field = id
 	s.valueIndex = 0
 	s.valuesList = ui.ListState{}
 	s.focusList = true
 	s.stage++
 }
-func (s *State) back() { s.field = ""; s.hoverField = ""; s.focusList = true; s.stage++ }
+func (s *State) back() { s.field = ""; s.focusList = true; s.stage++ }
 func primaryOperator(f Field) (Operator, bool) {
 	if f.DefaultOperator != "" {
 		return findOperator(f, f.DefaultOperator)
@@ -232,4 +228,33 @@ func (s *State) nextID(values []Condition) string {
 			return id
 		}
 	}
+}
+
+// selectValue constructs only an explicit valid leaf choice and preserves all
+// other caller predicates, including invalid conditions requiring host review.
+func (s *State) selectValue(conditions []Condition, f Field, id string) ([]Condition, bool) {
+	op, ok := primaryOperator(f)
+	if !ok {
+		return nil, false
+	}
+	next := Condition{Field: f.ID, Operator: op.ID, Values: []string{id}}
+	if issue([]Field{f}, next) != "" {
+		return nil, false
+	}
+	out := copyConditions(conditions)
+	for i, v := range out {
+		if v.Field == f.ID {
+			next.ID = v.ID
+			out[i] = next
+			return out, true
+		}
+	}
+	next.ID = f.ID
+	for _, v := range out {
+		if v.ID == next.ID {
+			next.ID = s.nextID(out)
+			break
+		}
+	}
+	return append(out, next), true
 }

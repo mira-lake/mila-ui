@@ -388,115 +388,258 @@ func TestHostStorageValidation(t *testing.T) {
 	}
 }
 
-func TestMouseHoverEntersValuesWithoutCommitting(t *testing.T) {
+func TestClickVariantDoesNotDrillOnHover(t *testing.T) {
 	var state filter.State
 	var values []filter.Condition
-	changes := 0
-	fs := append(fields(), filter.Field{ID: "unsupported", Label: "Unsupported", Kind: filter.Text})
 	tt := ui.NewTester(func(c *ui.Context) {
-		filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(v []filter.Condition) { values = v; changes++ }})
-	}, 640, 700)
+		filter.Editor(c, &state, values, fields(), filter.Options{MenuStyle: filter.ClickMenu, OnChange: func(v []filter.Condition) { values = v }})
+	}, 900, 700)
 	tt.SetLocale("en")
 	click(t, tt, ui.RoleButton, "Add filter")
 	a := access(t, tt, ui.RoleMenuItem, "Project")
 	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
 	tt.Advance(time.Second)
-	access(t, tt, ui.RoleMenuItemRadio, "Atlas")
-	if changes != 0 || len(values) != 0 {
-		t.Fatal("hover committed a predicate")
-	}
-	// Moving across values only highlights, and never applies.
-	v := access(t, tt, ui.RoleMenuItemRadio, "中文项目")
-	tt.Move(v.Bounds.X+60, v.Bounds.Y+16)
-	tt.Advance(time.Second)
-	if changes != 0 {
-		t.Fatal("value hover committed")
-	}
-	tt.Key(0, ui.KeyLeft)
-	tt.Advance(time.Second)
-	access(t, tt, ui.RoleMenuItem, "Project")
-	tt.Frame()
-	access(t, tt, ui.RoleMenuItem, "Project") // Stationary mouse after Back cannot reenter.
-	// A disabled field never drills in.
-	a = access(t, tt, ui.RoleMenuItem, "Unsupported")
-	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
-	tt.Advance(time.Second)
-	access(t, tt, ui.RoleMenuItem, "Project")
-	a = access(t, tt, ui.RoleMenuItem, "Unread")
-	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
-	tt.Advance(time.Second)
-	access(t, tt, ui.RoleMenuItemRadio, "Yes")
-	click(t, tt, ui.RoleMenuItemRadio, "No")
-	if changes != 1 || len(values) != 1 || values[0].Field != "unread" || values[0].Values[0] != "false" {
-		t.Fatalf("leaf choice %#v changes %d", values, changes)
-	}
-}
-
-func TestCoarsePointerKeepsTapEntryAndHoverOwnership(t *testing.T) {
-	var state filter.State
-	var values []filter.Condition
-	scope := "one"
-	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		filter.Editor(c, &state, values, fields(), filter.Options{Scope: scope, OnChange: func(v []filter.Condition) { values = v; changes++ }})
-	}, 640, 700)
-	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{NoHover: true, Pointer: ui.PointerCoarse})
-	tt.UsePointer(ui.PointerTouch, 0)
-	click(t, tt, ui.RoleButton, "Add filter")
-	a := access(t, tt, ui.RoleMenuItem, "Project")
-	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
-	tt.Advance(time.Second)
-	access(t, tt, ui.RoleMenuItem, "Project")
+	access(t, tt, ui.RoleMenuItem, "Unread")
 	absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
 	click(t, tt, ui.RoleMenuItem, "Project")
 	access(t, tt, ui.RoleMenuItemRadio, "Atlas")
-	tt.Key(0, ui.KeyEscape)
-	tt.UsePointer(ui.PointerMouse, 0)
-	tt.SetPreferences(ui.Preferences{})
-	click(t, tt, ui.RoleButton, "Add filter")
-	a = access(t, tt, ui.RoleMenuItem, "Run status")
-	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
-	tt.Advance(time.Second)
-	access(t, tt, ui.RoleMenuItemRadio, "Running")
-	scope = "two"
-	tt.Frame()
-	absent(t, tt, ui.RoleMenuItemRadio, "Running")
-	if changes != 0 || len(values) != 0 {
-		t.Fatal("hover or scope switch emitted")
+	if len(values) != 0 {
+		t.Fatal("field entry emitted")
 	}
 }
 
-func TestHoverPassThroughAndDismissalCancelPendingEntry(t *testing.T) {
+func TestCascadingHoverKeepsParentAndPointerRoute(t *testing.T) {
 	var state filter.State
 	var values []filter.Condition
-	revision := uint64(0)
+	changes := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		filter.Editor(c, &state, values, fields(), filter.Options{Revision: revision, OnChange: func(v []filter.Condition) { values = v }})
-	}, 640, 700)
+		ui.Column(c).Width(600).Children(func() {
+			filter.Editor(c, &state, values, fields(), filter.Options{MenuStyle: filter.CascadingMenu, OnChange: func(v []filter.Condition) { values = v; changes++ }})
+		})
+	}, 1100, 800)
 	tt.SetLocale("en")
-	click(t, tt, ui.RoleButton, "Add filter")
+	click(t, tt, ui.RoleMenuButton, "Add filter")
 	a := access(t, tt, ui.RoleMenuItem, "Project")
 	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
-	tt.Advance(30 * time.Millisecond)
-	a = access(t, tt, ui.RoleMenuItem, "Unread")
-	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
 	tt.Advance(time.Second)
-	access(t, tt, ui.RoleMenuItemRadio, "Yes")
-	if len(values) != 0 {
-		t.Fatal("passing a field committed")
+	parent := access(t, tt, ui.RoleMenu, "Add filter")
+	child := access(t, tt, ui.RoleMenu, "Project")
+	access(t, tt, ui.RoleMenuItem, "Unread")
+	first := access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	if delta := first.Bounds.Y - a.Bounds.Y; delta < -1 || delta > 1 {
+		t.Fatalf("first value is not reachable horizontally: delta %v", delta)
 	}
-	tt.Key(0, ui.KeyEscape)
-	click(t, tt, ui.RoleButton, "Add filter")
+	if child.Bounds.X+child.Bounds.W > parent.Bounds.X+1 && child.Bounds.X < parent.Bounds.X+parent.Bounds.W-1 {
+		t.Fatalf("submenu covers parent: parent %+v child %+v", parent.Bounds, child.Bounds)
+	}
+	// Travel horizontally into the child, then down to a value.
+	startX, y := a.Bounds.X+50, a.Bounds.Y+16
+	endX := child.Bounds.X + child.Bounds.W/2
+	for i := 1; i <= 12; i++ {
+		tt.Move(startX+(endX-startX)*float32(i)/12, y)
+		tt.Advance(12 * time.Millisecond)
+	}
+	v := access(t, tt, ui.RoleMenuItemRadio, "中文项目")
+	tt.Move(v.Bounds.X+40, v.Bounds.Y+16)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItem, "Project")
+	if changes != 0 {
+		t.Fatal("moving into child committed")
+	}
+	click(t, tt, ui.RoleMenuItemRadio, "中文项目")
+	if changes != 1 || len(values) != 1 || values[0].Values[0] != "p3" {
+		t.Fatalf("leaf selection %#v changes %d", values, changes)
+	}
+	absent(t, tt, ui.RoleMenu, "Add filter")
+	if !tt.Focused("Add filter") {
+		t.Fatal("selection focus return")
+	}
+	click(t, tt, ui.RoleMenuButton, "Add filter")
 	a = access(t, tt, ui.RoleMenuItem, "Project")
-	tt.Move(a.Bounds.X+50, a.Bounds.Y+16)
-	tt.Advance(20 * time.Millisecond)
+	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	if !access(t, tt, ui.RoleMenuItemRadio, "中文项目").Checked {
+		t.Fatal("current choice missing")
+	}
+	click(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	if changes != 2 || len(values) != 1 || values[0].ID != "project" || values[0].Values[0] != "p1" {
+		t.Fatal("cascade replacement contract")
+	}
+}
+
+func TestCascadingKeyboardInvalidOptionsAndOwnership(t *testing.T) {
+	var state filter.State
+	var values []filter.Condition
+	fs := fields()
+	revision := uint64(0)
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fs, filter.Options{MenuStyle: filter.CascadingMenu, Revision: revision, OnChange: func(v []filter.Condition) { values = v; changes++ }})
+	}, 1000, 800)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleMenuButton, "Add filter")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	access(t, tt, ui.RoleMenuItemRadio, "Running")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if len(values) != 1 || values[0].Values[0] != "idle" {
+		t.Fatalf("disabled skip %#v", values)
+	}
+	click(t, tt, ui.RoleMenuButton, "Add filter")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEscape)
+	absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	access(t, tt, ui.RoleMenuItem, "Project")
+	tt.Key(0, ui.KeyRight)
+	access(t, tt, ui.RoleMenuItemRadio, "Atlas")
 	revision++
 	tt.Frame()
 	tt.Advance(time.Second)
+	absent(t, tt, ui.RoleMenu, "Add filter")
+	if changes != 1 {
+		t.Fatal("navigation/replacement emitted")
+	}
+	click(t, tt, ui.RoleMenuButton, "Add filter")
+	a := access(t, tt, ui.RoleMenuItem, "Project")
+	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	fs = fs[1:]
+	tt.Frame()
+	tt.Advance(time.Second)
 	absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
-	absent(t, tt, ui.RoleMenuItem, "Project")
-	if len(values) != 0 {
-		t.Fatal("dismissed hover emitted")
+	access(t, tt, ui.RoleMenuItem, "Unread")
+}
+
+func TestCascadingEdgeFlipAndNarrowFallback(t *testing.T) {
+	t.Run("flip", func(t *testing.T) {
+		var state filter.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Row(c).Children(func() {
+				ui.Box(c).Width(700)
+				ui.Column(c).Width(320).Children(func() {
+					filter.Editor(c, &state, nil, fields(), filter.Options{MenuStyle: filter.CascadingMenu, Stacked: true, OnChange: func([]filter.Condition) {}})
+				})
+			})
+		}, 1100, 800)
+		tt.SetLocale("en")
+		click(t, tt, ui.RoleMenuButton, "Add filter")
+		a := access(t, tt, ui.RoleMenuItem, "Project")
+		tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+		tt.Advance(time.Second)
+		parent := access(t, tt, ui.RoleMenu, "Add filter")
+		child := access(t, tt, ui.RoleMenu, "Project")
+		if child.Bounds.X < 0 || child.Bounds.X+child.Bounds.W > 1100 || child.Bounds.X+child.Bounds.W > parent.Bounds.X+1 {
+			t.Fatalf("edge submenu overlap/overflow: parent %+v child %+v", parent.Bounds, child.Bounds)
+		}
+	})
+	t.Run("narrow", func(t *testing.T) {
+		var state filter.State
+		var values []filter.Condition
+		tt := ui.NewTester(func(c *ui.Context) {
+			filter.Editor(c, &state, values, fields(), filter.Options{MenuStyle: filter.CascadingMenu, OnChange: func(v []filter.Condition) { values = v }})
+		}, 390, 800)
+		tt.SetLocale("en")
+		click(t, tt, ui.RoleButton, "Add filter")
+		a := access(t, tt, ui.RoleMenuItem, "Project")
+		tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+		tt.Advance(time.Second)
+		access(t, tt, ui.RoleMenuItem, "Project")
+		absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+		click(t, tt, ui.RoleMenuItem, "Project")
+		click(t, tt, ui.RoleMenuItemRadio, "中文项目")
+		if len(values) != 1 {
+			t.Fatal("narrow click fallback")
+		}
+		tt.SetSize(700, 800)
+		tt.Advance(time.Second)
+		click(t, tt, ui.RoleButton, "Add filter")
+		a = access(t, tt, ui.RoleMenuItem, "Project")
+		tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+		tt.Advance(time.Second)
+		absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	})
+}
+
+func TestCascadingResizeAndIndependentClickInstance(t *testing.T) {
+	var states [2]filter.State
+	var values [2][]filter.Condition
+	changes := [2]int{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(600).Gap(24).Children(func() {
+			for i := range states {
+				c.Key(i)
+				style := filter.ClickMenu
+				if i == 1 {
+					style = filter.CascadingMenu
+				}
+				filter.Editor(c, &states[i], values[i], fields(), filter.Options{MenuStyle: style, Labels: filter.Labels{Add: []string{"Click filters", "Cascade filters"}[i]}, OnChange: func(v []filter.Condition) { values[i] = v; changes[i]++ }})
+			}
+		})
+	}, 1100, 900)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleMenuButton, "Cascade filters")
+	a := access(t, tt, ui.RoleMenuItem, "Project")
+	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	access(t, tt, ui.RoleMenuItemRadio, "中文项目")
+	tt.SetSize(390, 900)
+	tt.Advance(time.Second)
+	absent(t, tt, ui.RoleMenuItemRadio, "中文项目")
+	access(t, tt, ui.RoleButton, "Cascade filters")
+	if changes[0] != 0 || changes[1] != 0 {
+		t.Fatal("resize emitted")
+	}
+	tt.SetSize(1100, 900)
+	tt.Advance(time.Second)
+	click(t, tt, ui.RoleMenuButton, "Cascade filters")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyRight)
+	click(t, tt, ui.RoleMenuItemRadio, "中文项目")
+	if len(values[0]) != 0 || len(values[1]) != 1 || changes[1] != 1 {
+		t.Fatal("cross-instance cascade mutation")
+	}
+	click(t, tt, ui.RoleButton, "Click filters")
+	a = access(t, tt, ui.RoleMenuItem, "Unread")
+	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	absent(t, tt, ui.RoleMenuItemRadio, "Yes")
+	click(t, tt, ui.RoleMenuItem, "Unread")
+	click(t, tt, ui.RoleMenuItemRadio, "Yes")
+	if len(values[0]) != 1 || values[0][0].Field != "unread" || values[1][0].Field != "project" || changes != [2]int{1, 1} {
+		t.Fatalf("instance ownership %#v %v", values, changes)
+	}
+}
+
+func TestCascadeOptionIDsAreScopedToTheirField(t *testing.T) {
+	fs := []filter.Field{
+		{ID: "unread", Label: "Unread", Kind: filter.Choice, Operators: []filter.Operator{{ID: "eq"}}, Options: []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}}},
+		{ID: "pinned", Label: "Pinned", Kind: filter.Choice, Operators: []filter.Operator{{ID: "eq"}}, Options: []filter.Option{{ID: "true", Label: "Yes"}, {ID: "false", Label: "No"}}},
+	}
+	var state filter.State
+	values := []filter.Condition{{ID: "a", Field: "unread", Operator: "eq", Values: []string{"true"}}, {ID: "b", Field: "pinned", Operator: "eq", Values: []string{"false"}}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fs, filter.Options{MenuStyle: filter.CascadingMenu, OnChange: func(v []filter.Condition) { values = v }})
+	}, 1100, 800)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleMenuButton, "Add filter")
+	a := access(t, tt, ui.RoleMenuItem, "Unread")
+	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	if !access(t, tt, ui.RoleMenuItemRadio, "Yes").Checked {
+		t.Fatal("Unread choice")
+	}
+	a = access(t, tt, ui.RoleMenuItem, "Pinned")
+	tt.Move(a.Bounds.X+40, a.Bounds.Y+16)
+	tt.Advance(time.Second)
+	if !access(t, tt, ui.RoleMenuItemRadio, "No").Checked {
+		t.Fatal("Pinned choice reused another field")
+	}
+	click(t, tt, ui.RoleMenuItemRadio, "Yes")
+	if len(values) != 2 || values[0].ID != "a" || values[0].Values[0] != "true" || values[1].ID != "b" || values[1].Values[0] != "true" {
+		t.Fatalf("field ownership %#v", values)
 	}
 }

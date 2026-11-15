@@ -6045,8 +6045,11 @@
   "workingWaiting": "等待回复",
   "catalog_condition_filter_name": "条件筛选器",
   "catalog_condition_filter_short": "条件筛选器",
-  "catalog_condition_filter_purpose": "选择字段与有限选项，即时添加或替换平铺 AND 条件。",
+  "catalog_condition_filter_purpose": "点击字段进入选项，再点选值应用平铺 AND 条件。",
   "catalog_condition_filter_sidebar_name": "侧栏条件筛选器",
   "catalog_condition_filter_sidebar_short": "侧栏条件筛选器",
-  "catalog_condition_filter_sidebar_purpose": "窄侧栏中换行展示条件，并保留相同的两步选值流程。"
+  "catalog_condition_filter_sidebar_purpose": "窄侧栏中换行展示条件，并保留相同的两步选值流程。",
+  "catalog_condition_filter_cascading_name": "级联条件筛选器",
+  "catalog_condition_filter_cascading_short": "级联条件筛选器",
+  "catalog_condition_filter_cascading_purpose": "字段菜单保持可见，悬停后从旁侧子菜单点选值。"
 }

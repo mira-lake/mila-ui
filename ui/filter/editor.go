@@ -16,6 +16,17 @@ import (
 // the former rule editor; the facet toolbar does not render those actions.
 type Labels struct{ Add, Clear, Apply, Cancel, Remove, Edit, Field, Operator, Value, All, Empty, Invalid string }
 
+// MenuStyle selects field-to-value navigation without changing condition data.
+type MenuStyle uint8
+
+const (
+	// ClickMenu enters a field's values in place after a click or keyboard action.
+	ClickMenu MenuStyle = iota
+	// CascadingMenu keeps fields visible and opens an adjacent native submenu.
+	// Windows narrower than 800 DIP use ClickMenu so both levels remain usable.
+	CascadingMenu
+)
+
 // Options configures a controlled, flat AND facet toolbar. Scope identifies the
 // dataset; Revision advances on explicit host replacement, even for equal data.
 // OnChange receives a detached full snapshot on value selection, removal or clear.
@@ -25,6 +36,7 @@ type Options struct {
 	Scope             string
 	Revision          uint64
 	Stacked, Disabled bool
+	MenuStyle         MenuStyle
 	Labels            Labels
 	OnChange          func([]Condition)
 }
@@ -50,20 +62,35 @@ type facetMenuKey struct {
 }
 type facetMotionKey struct{ Owner *State }
 
-// choose a value. Choosing immediately adds/replaces that field and closes the
-// menu. On a hover-capable fine pointer, moving over a field also enters its
-// values without committing. Modify through Add again; chip bodies are summaries
-// with separate remove buttons. Back, Escape and outside dismissal never change
-// conditions. Fields use finite Choice options and a host-selected fixed operator. Legacy text,
+// Editor renders controlled finite facets with click-through or cascading menus.
+// ClickMenu follows Add, field, value; CascadingMenu keeps both levels visible.
+// Choosing immediately adds/replaces that field and closes the menu. Modify
+// through Add again; chip bodies are summaries with separate remove buttons. Back, Escape and outside dismissal never change conditions. Fields
+// use finite Choice options and a host-selected fixed operator. Legacy text,
 // date and multi-value conditions remain visible/removable without conversion.
 // Key before calling; keep one stable State per mounted instance.
 func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o Options) ui.Element {
 	s.sync(o.Scope, o.Revision, conditions)
+	width, _ := c.Size()
+	// Resize commits toolbar bounds after this build. Follow once so responsive
+	// composition settles before the next input, even when menu style is unchanged.
+	if s.viewportWidth != width {
+		s.viewportWidth = width
+		c.After(0)
+	}
+	menuStyle := o.MenuStyle
+	if menuStyle != CascadingMenu || width < 800 {
+		menuStyle = ClickMenu
+	}
+	if s.menuStyle != menuStyle {
+		s.open, s.field, s.menuStyle = false, "", menuStyle
+		s.stage++
+	}
+	cascade := menuStyle == CascadingMenu
 	l := labels(c, o.Labels)
 	emit := func(next []Condition) {
 		s.open = false
 		s.field = ""
-		s.hoverField = ""
 		s.focusAdd = true
 		if o.OnChange != nil {
 			o.OnChange(copyConditions(next))
@@ -82,6 +109,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	}
 	nextHandles := make(map[conditionKey]*ui.Handle, len(conditions))
 	var add ui.Element
+	var cascadeMenu ui.MenuParts
 	root.Children(func() {
 		chips := ui.Row(c).Wrap().MinWidth(0).Gap(6).AlignItems(ui.Center)
 		if narrow {
@@ -145,14 +173,22 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		}
 		actions.Children(func() {
 			c.Key("add")
-			add = button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Size: button.Small, Variant: button.Neutral, Disabled: o.Disabled || len(fields) == 0}).Label(l.Add).Radius(16).MinHeight(30).Bind(&s.add).Children(func() { ui.Icon(c, icons.Plus()).Size(14, 14).AccessHidden(true); ui.Text(c, l.Add).FontSize(13) })
-			add.HasPopup(ui.PopupMenu).Expanded(s.open).OnClick(func() {
-				if s.open {
-					s.open = false
-				} else {
-					s.begin(false)
-				}
-			}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
+			if cascade {
+				cascadeMenu = ui.MenuBase(c, &s.open)
+				add = cascadeMenu.Trigger
+			} else {
+				add = ui.ButtonBase(c)
+			}
+			add = button.StyleButton(c, add, button.ButtonStyle{Size: button.Small, Variant: button.Neutral, Disabled: o.Disabled || len(fields) == 0}).Label(l.Add).Radius(16).MinHeight(30).Bind(&s.add).Children(func() { ui.Icon(c, icons.Plus()).Size(14, 14).AccessHidden(true); ui.Text(c, l.Add).FontSize(13) })
+			if !cascade {
+				add.HasPopup(ui.PopupMenu).Expanded(s.open).OnClick(func() {
+					if s.open {
+						s.open = false
+					} else {
+						s.begin(false)
+					}
+				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
+			}
 			if len(conditions) > 0 {
 				button.StyleButton(c, ui.Button(c, l.Clear), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil}).FontSize(13).TextColor(c.Theme().TextMuted).OnClick(func() { emit(nil); s.announcement = l.Clear })
 			}
@@ -173,6 +209,17 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		c.Announce(s.announcement)
 		s.announcement = ""
 	}
+	if cascade {
+		cascadingPopup(c, cascadeMenu, root, conditions, fields, o, l, func(f Field, id string) {
+			if next, ok := s.selectValue(conditions, f, id); ok {
+				emit(next)
+				current, _ := fieldCondition(next, f.ID)
+				s.announcement = f.Label + ": " + valueSummary(f, current)
+			}
+		})
+		return root
+	}
+
 	c.Key(facetMotionKey{s})
 	ui.PopoverBase(c, add, &s.open, func(panel ui.Element) {
 		w, h := c.Size()
@@ -234,33 +281,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			if !ok {
 				return
 			}
-			op, ok := primaryOperator(f)
+			out, ok := s.selectValue(conditions, f, r.id)
 			if !ok {
-				return
-			}
-			next := Condition{Field: f.ID, Operator: op.ID, Values: []string{r.id}}
-			out := copyConditions(conditions)
-			at := -1
-			for i, v := range out {
-				if v.Field == f.ID {
-					at = i
-					break
-				}
-			}
-			if at >= 0 {
-				next.ID = out[at].ID
-				out[at] = next
-			} else {
-				next.ID = f.ID
-				for _, v := range out {
-					if v.ID == next.ID {
-						next.ID = s.nextID(out)
-						break
-					}
-				}
-				out = append(out, next)
-			}
-			if issue(fields, next) != "" {
 				return
 			}
 			emit(out)
@@ -294,7 +316,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		menuTheme.Accent, menuTheme.AccentText = menuTheme.SurfaceHover, menuTheme.Text
 		c.Key(facetMenuKey{s, s.stage})
 		ui.Themed(c, &menuTheme).FillWidth().MinHeight(0).Background(ui.Transparent).Children(func() {
-			list := ui.List(c, listState, len(rows)).Role(ui.RoleMenu).Label(title).Height(min(float32(len(rows))*32, min(float32(320), h*.55))).MinHeight(0).FillWidth().FocusRing(false).ItemKey(func(i int) any { return rows[i].id }).OnChange(func() { s.keyboard = true; s.hoverField = ""; reconcileActive(rows, active) })
+			list := ui.List(c, listState, len(rows)).Role(ui.RoleMenu).Label(title).Height(min(float32(len(rows))*32, min(float32(320), h*.55))).MinHeight(0).FillWidth().FocusRing(false).ItemKey(func(i int) any { return rows[i].id }).OnChange(func() { s.keyboard = true; reconcileActive(rows, active) })
 			// Register every key on the list itself before Rows builds native list
 			// input. This preserves native typeahead while owning facet navigation.
 			down, up := list.Shortcut(0, ui.KeyDown), list.Shortcut(0, ui.KeyUp)
@@ -302,9 +324,6 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			right, left := list.Shortcut(0, ui.KeyRight), list.Shortcut(0, ui.KeyLeft)
 			enter, space := list.Shortcut(0, ui.KeyEnter), list.Shortcut(0, ui.KeySpace)
 			tab, shiftTab := list.Shortcut(0, ui.KeyTab), list.Shortcut(ui.Shift, ui.KeyTab)
-			if down || up || home || end || right || left || enter || space || tab || shiftTab {
-				s.hoverField = ""
-			}
 			switch {
 			case down:
 				moveActive(rows, active, 1)
@@ -340,10 +359,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				listState.ScrollIntoView(*active)
 				s.scrollStage, s.scrollIndex = s.stage, *active
 			}
-			hoverField, hoverIndex := "", -1
 			list.Rows(func(r ui.ListRow) {
-				index := r.Index
-				data := rows[index]
+				data := rows[r.Index]
 				c.Key(data.id)
 				role := ui.RoleMenuItem
 				if s.field != "" {
@@ -352,34 +369,6 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				row := ui.ButtonBase(c).Role(role).Label(data.label).Description(data.id).FillWidth().MinWidth(0).Height(32).Padding(7, 10).Gap(8).Radius(8).Disabled(data.disabled).KeepFocus().TabStop(false).FocusRing(false)
 				if s.field != "" {
 					row.Checked(data.selected)
-				}
-				// Use an actual unpressed mouse move, not a row revealed under
-				// a stationary pointer after Back, keyboard input or layout.
-				if s.field == "" && !data.disabled && !o.Disabled && c.Preferences().Hover() && c.Preferences().Pointer == ui.PointerFine {
-					stage := s.stage
-					row.HandleInput(func(ev ui.InputEvent) bool {
-						if ev.Kind != ui.InputPointerMove || ev.Pointer != ui.PointerMouse || ev.Pressure != 0 || !s.open || s.stage != stage || s.field != "" {
-							return false
-						}
-						if s.hoverField != data.id || s.hoverStage != stage {
-							s.hoverField, s.hoverStage, s.hoverAt = data.id, stage, ev.Time
-						}
-						s.keyboard = false
-						return true
-					})
-				}
-				if s.hoverField == data.id && s.hoverStage == s.stage {
-					if s.field == "" && !data.disabled && !o.Disabled && !s.keyboard && row.Hovered() && !row.Pressed() && c.Preferences().Hover() && c.Preferences().Pointer == ui.PointerFine {
-						// Let a pointer cross upper rows to reach a lower field.
-						// Only redraw is scheduled; no delayed callback commits.
-						if remaining := 100*time.Millisecond - c.Now().Sub(s.hoverAt); remaining > 0 {
-							c.After(remaining)
-						} else {
-							hoverField, hoverIndex = data.id, index
-						}
-					} else {
-						s.hoverField = ""
-					}
 				}
 				if !s.keyboard && moved && row.Hovered() && !data.disabled {
 					*active = r.Index
@@ -404,14 +393,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					} else {
 						ui.Box(c).Size(14, 14)
 					}
-				}).OnClick(func() { *active = index; choose(index) })
+				}).OnClick(func() { *active = r.Index; choose(r.Index) })
 			})
-			if hoverField != "" {
-				s.fieldIndex = hoverIndex
-				s.enter(hoverField)
-				c.After(0)
-				return
-			}
 			if s.focusList {
 				list.Focus()
 				s.focusList = false

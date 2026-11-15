@@ -397,4 +397,5 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Descriptions-09", "Compact Bordered Descriptions", compactDescriptionsCatalogEntry()),
 	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
 	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
+	catalogIdentity("Filter-03", "Cascading Condition Filter", filterCatalogEntry(2)),
 }

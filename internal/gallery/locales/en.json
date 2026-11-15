@@ -1852,8 +1852,11 @@
   "workingTitle9": "Particle Orb",
   "catalog_condition_filter_name": "Condition Filter",
   "catalog_condition_filter_short": "Condition Filter",
-  "catalog_condition_filter_purpose": "Select a field and finite value to apply an AND filter immediately.",
+  "catalog_condition_filter_purpose": "Click a field, then select a finite value to apply an AND filter.",
   "catalog_condition_filter_sidebar_name": "Sidebar Condition Filter",
   "catalog_condition_filter_sidebar_short": "Sidebar Condition Filter",
-  "catalog_condition_filter_sidebar_purpose": "Wrap readable filter chips and use the same two-step menu in a narrow sidebar."
+  "catalog_condition_filter_sidebar_purpose": "Wrap readable filter chips and use the same two-step menu in a narrow sidebar.",
+  "catalog_condition_filter_cascading_name": "Cascading condition filter",
+  "catalog_condition_filter_cascading_short": "Cascading filter",
+  "catalog_condition_filter_cascading_purpose": "Keep fields visible while hovering into an adjacent value submenu."
 }

@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-type filterFamily struct{ Forms, Previews, Modules [2]filterDemo }
+type filterFamily struct{ Forms, Previews, Modules [3]filterDemo }
 
 type filterDemo struct {
 	Editor               filter.State
@@ -44,14 +44,19 @@ func (d *filterDemo) init() {
 		d.Conditions = []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}, {ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}}}
 	}
 }
-func renderFilter(c *ui.Context, d *filterDemo, stacked bool) {
+func renderFilter(c *ui.Context, d *filterDemo, index int) {
+	stacked := index == 1
+	menuStyle := filter.ClickMenu
+	if index == 2 {
+		menuStyle = filter.CascadingMenu
+	}
 	d.init()
 	col := ui.Column(c).FillWidth().Gap(18)
 	if stacked {
 		col.MaxWidth(320)
 	}
 	col.Children(func() {
-		filter.Editor(c, &d.Editor, d.Conditions, filterFields(c, d.Retired), filter.Options{Scope: "sessions", Revision: d.Revision, Stacked: stacked, OnChange: func(v []filter.Condition) { d.Conditions = v }})
+		filter.Editor(c, &d.Editor, d.Conditions, filterFields(c, d.Retired), filter.Options{Scope: "sessions", Revision: d.Revision, Stacked: stacked, MenuStyle: menuStyle, OnChange: func(v []filter.Condition) { d.Conditions = v }})
 	})
 }
 func filterSettings(c *ui.Context, d *filterDemo) {
@@ -64,14 +69,14 @@ func filterSettings(c *ui.Context, d *filterDemo) {
 	})
 }
 func filterCatalogEntry(index int) CatalogEntry {
-	ids := []string{"condition-filter", "condition-filter-sidebar"}
-	key := []string{"catalog_condition_filter", "catalog_condition_filter_sidebar"}[index]
+	ids := []string{"condition-filter", "condition-filter-sidebar", "condition-filter-cascading"}
+	key := []string{"catalog_condition_filter", "catalog_condition_filter_sidebar", "catalog_condition_filter_cascading"}[index]
 	return CatalogEntry{ID: ids[index], Index: 590 + index, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_short"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Doc: "docs/components/filter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) { renderFilter(c, &s.Filters.Previews[index], index == 1) },
+		render: func(s *State, c *ui.Context, size demoSize) { renderFilter(c, &s.Filters.Previews[index], index) },
 		sections: func(s *State) []documentSection {
 			return []documentSection{{ID: "usage", Title: galleryText(s.locale, key+"_name"), Body: func(c *ui.Context, _ float32) {
 				d := filterFormState(s, index)
-				s.documentExample(c, documentExampleOptions{ID: ids[index], Label: galleryText(c.Locale(), key+"_name"), Code: filterCode(c, d, index == 1), Preview: func() { renderFilter(c, d, index == 1) }, Settings: func() { filterSettings(c, d) }})
+				s.documentExample(c, documentExampleOptions{ID: ids[index], Label: galleryText(c.Locale(), key+"_name"), Code: filterCode(c, d, index), Preview: func() { renderFilter(c, d, index) }, Settings: func() { filterSettings(c, d) }})
 			}}}
 		}}
 }
@@ -83,7 +88,12 @@ func filterFormState(s *State, index int) *filterDemo {
 	return &s.Filters.Forms[index]
 }
 
-func filterCode(c *ui.Context, d *filterDemo, stacked bool) string {
+func filterCode(c *ui.Context, d *filterDemo, index int) string {
+	stacked := index == 1
+	style := "ClickMenu"
+	if index == 2 {
+		style = "CascadingMenu"
+	}
 	d.init()
 	var b strings.Builder
 	b.WriteString("var state filter.State\nconditions := []filter.Condition{\n")
@@ -111,6 +121,6 @@ func filterCode(c *ui.Context, d *filterDemo, stacked bool) string {
 		}
 		b.WriteString("    },\n")
 	}
-	fmt.Fprintf(&b, "}\nfilter.Editor(c, &state, conditions, fields, filter.Options{\n    Scope: \"sessions\", Stacked: %t, Revision: %d,\n    OnChange: func(next []filter.Condition) { conditions = next },\n})", stacked, d.Revision)
+	fmt.Fprintf(&b, "}\nfilter.Editor(c, &state, conditions, fields, filter.Options{\n    Scope: \"sessions\", Stacked: %t, Revision: %d, MenuStyle: filter.%s,\n    OnChange: func(next []filter.Condition) { conditions = next },\n})", stacked, d.Revision, style)
 	return b.String()
 }
