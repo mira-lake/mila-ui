@@ -51,6 +51,51 @@
   "@presenceOnline": {
     "description": "Endpoint, CLI, server or collaborator connectivity status."
   },
+  "@reorderListEmpty": {
+    "description": "Fallback empty-state caption when a reorderable list has zero items."
+  },
+  "@reorderListHandle": {
+    "description": "Accessible name of a reorder grip handle combining item title and 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListHandleHint": {
+    "description": "Accessible description on an active reorder grip handle."
+  },
+  "@reorderListLabel": {
+    "description": "Default accessible label for a reorderable priority list."
+  },
+  "@reorderListMoved": {
+    "description": "Live announcement emitted when an item moves to a new 1-based position.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "title": {
+        "type": "String"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@reorderListUntitled": {
+    "description": "Fallback item name when Title is empty.",
+    "placeholders": {
+      "position": {
+        "type": "int"
+      }
+    }
+  },
   "@saveConfirmed": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
@@ -481,6 +526,12 @@
   "recorderConfirm": "Finish recording",
   "recorderLabel": "Voice recorder",
   "recorderStart": "Start recording",
+  "reorderListEmpty": "No items to reorder",
+  "reorderListHandle": "{title}, item {position} of {total}",
+  "reorderListHandleHint": "Drag handle or press Up and Down arrow keys to reorder",
+  "reorderListLabel": "Reorderable list",
+  "reorderListMoved": "{title} moved to item {position} of {total}",
+  "reorderListUntitled": "Item {position}",
   "saveConfirmed": "Confirmed",
   "saveFailed": "Save failed · changes retained",
   "saveSaving": "Saving · awaiting receipt",

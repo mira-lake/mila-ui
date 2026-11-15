@@ -19,6 +19,7 @@ var navigationEnglishNames = map[string]string{
 	"颜色选择器": "Color Picker",
 
 	"文件投放区":        "File Dropzone",
+	"拖拽排序列表":       "Reorderable List",
 	"录音":           "Recorder",
 	"信息列表":         "Information List",
 	"事件时间":         "Relative Time",

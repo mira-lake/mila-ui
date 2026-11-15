@@ -75,6 +75,7 @@ type State struct {
 	Badges                  badgeFamily
 	Gauges                  gaugeFamily
 	Lists                   listFamily
+	ReorderLists            reorderListFamily
 	Timers                  timerFamily
 	InlineReadouts          inlineReadoutFamily
 	NoticeFamily            notificationFamily

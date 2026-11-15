@@ -1119,6 +1119,8 @@ func browserModuleIcon(module string) *ui.SVG {
 	switch module {
 	case "文件投放区":
 		return icons.Upload()
+	case "拖拽排序列表":
+		return icons.ArrowUpDown()
 	case "录音":
 		return icons.Mic()
 	case "会话状态":
