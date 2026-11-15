@@ -868,5 +868,33 @@
   "filterFiniteChoices": "需要有限选项",
   "filterDifferentOperator": "其他操作符",
   "filterMultiple conditions for one field": "同一字段存在多个条件",
-  "filterCondition ID is missing or duplicated": "条件标识缺失或重复"
+  "filterCondition ID is missing or duplicated": "条件标识缺失或重复",
+  "@selectionBarAnnounce": {
+    "description": "宿主选择变化后的无障碍数量播报；数量和名词均为宿主事实。",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "noun": {
+        "type": "String"
+      }
+    }
+  },
+  "@selectionBarClear": {
+    "description": "清除选择图标按钮的无障碍名称和提示。"
+  },
+  "@selectionBarItem": {
+    "description": "所选对象的默认单数名词。"
+  },
+  "@selectionBarItems": {
+    "description": "所选对象的默认复数名词。"
+  },
+  "@selectionBarLabel": {
+    "description": "上下文选择操作条的无障碍名称。"
+  },
+  "selectionBarAnnounce": "已选择 {count} {noun}",
+  "selectionBarClear": "清除选择",
+  "selectionBarItem": "项",
+  "selectionBarItems": "项",
+  "selectionBarLabel": "选择操作"
 }

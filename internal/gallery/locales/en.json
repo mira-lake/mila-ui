@@ -2328,5 +2328,72 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "catalog_selection_toolbar_name": "Selection Toolbar",
+  "catalog_selection_toolbar_purpose": "Show count, bulk actions and clear for checked table rows, embedded below a table or floated inside a host-bounded container.",
+  "selectionToolbarEmbedded": "Embedded",
+  "selectionToolbarFloating": "Bounded floating",
+  "selectionToolbarContractTitle": "Contract",
+  "selectionToolbarContract": "The bar reads only the host-supplied count, actions and availability. An action or clear reports one callback; the host decides whether to clear the selection, how to execute and what to report. The count slot reserves room from Total so action positions stay fixed as digits change. Entry and exit happen in the host layout, and a floating host places the bar inside its own bounded container.",
+  "selectionToolbarReduceMotion": "Reduce motion",
+  "selectionToolbarRestore": "Restore projects",
+  "selectionToolbarCaption": "Projects",
+  "selectionToolbarProject": "project",
+  "selectionToolbarProjects": "projects",
+  "selectionToolbarOwner": "Owner",
+  "selectionToolbarStatus": "Status",
+  "selectionToolbarReview": "In review",
+  "selectionToolbarActive": "Active",
+  "selectionToolbarRisk": "At risk",
+  "selectionToolbarDone": "Done",
+  "selectionToolbarSelectAll": "Select all projects",
+  "selectionToolbarSelectRow": "Select {name}",
+  "selectionToolbarArchive": "Archive",
+  "selectionToolbarMarkReviewed": "Mark reviewed",
+  "selectionToolbarDelete": "Delete",
+  "selectionToolbarNoResult": "No action yet",
+  "selectionToolbarArchivedOne": "Archived 1 project",
+  "selectionToolbarArchivedMany": "Archived {count} projects",
+  "selectionToolbarDeletedOne": "Deleted 1 project",
+  "selectionToolbarDeletedMany": "Deleted {count} projects",
+  "selectionToolbarReviewedOne": "Marked 1 project reviewed",
+  "selectionToolbarReviewedMany": "Marked {count} projects reviewed",
+  "selectionToolbarClearedOne": "Cleared 1 project",
+  "selectionToolbarClearedMany": "Cleared {count} projects",
+  "@selectionToolbarSelectRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@selectionToolbarArchivedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@selectionToolbarDeletedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@selectionToolbarReviewedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@selectionToolbarClearedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectionToolbarColumnProject": "Project"
 }

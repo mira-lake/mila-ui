@@ -694,5 +694,33 @@
   "filterFiniteChoices": "Requires finite choices",
   "filterDifferentOperator": "Different predicate",
   "filterMultiple conditions for one field": "Multiple conditions for one field",
-  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated"
+  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated",
+  "@selectionBarAnnounce": {
+    "description": "Accessible count announcement after the host selection changes; the number and noun are host facts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "noun": {
+        "type": "String"
+      }
+    }
+  },
+  "@selectionBarClear": {
+    "description": "Accessible name and tooltip of the selection-clearing icon button."
+  },
+  "@selectionBarItem": {
+    "description": "Default singular noun for the selected objects."
+  },
+  "@selectionBarItems": {
+    "description": "Default plural noun for the selected objects."
+  },
+  "@selectionBarLabel": {
+    "description": "Accessible name of the contextual selection action toolbar."
+  },
+  "selectionBarAnnounce": "{count} {noun} selected",
+  "selectionBarClear": "Clear selection",
+  "selectionBarItem": "item",
+  "selectionBarItems": "items",
+  "selectionBarLabel": "Selection actions"
 }

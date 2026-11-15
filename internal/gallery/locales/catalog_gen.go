@@ -27827,3 +27827,271 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// CatalogSelectionToolbarName returns a localized message.
+func CatalogSelectionToolbarName() string { return In(i18n.Locale()).CatalogSelectionToolbarName() }
+
+// CatalogSelectionToolbarName returns a localized message.
+func (msgs Messages) CatalogSelectionToolbarName() string {
+	return Catalog.Format(msgs.locale, "catalog_selection_toolbar_name", nil)
+}
+
+// CatalogSelectionToolbarPurpose returns a localized message.
+func CatalogSelectionToolbarPurpose() string {
+	return In(i18n.Locale()).CatalogSelectionToolbarPurpose()
+}
+
+// CatalogSelectionToolbarPurpose returns a localized message.
+func (msgs Messages) CatalogSelectionToolbarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_selection_toolbar_purpose", nil)
+}
+
+// SelectionToolbarEmbedded returns a localized message.
+func SelectionToolbarEmbedded() string { return In(i18n.Locale()).SelectionToolbarEmbedded() }
+
+// SelectionToolbarEmbedded returns a localized message.
+func (msgs Messages) SelectionToolbarEmbedded() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarEmbedded", nil)
+}
+
+// SelectionToolbarFloating returns a localized message.
+func SelectionToolbarFloating() string { return In(i18n.Locale()).SelectionToolbarFloating() }
+
+// SelectionToolbarFloating returns a localized message.
+func (msgs Messages) SelectionToolbarFloating() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarFloating", nil)
+}
+
+// SelectionToolbarContractTitle returns a localized message.
+func SelectionToolbarContractTitle() string { return In(i18n.Locale()).SelectionToolbarContractTitle() }
+
+// SelectionToolbarContractTitle returns a localized message.
+func (msgs Messages) SelectionToolbarContractTitle() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarContractTitle", nil)
+}
+
+// SelectionToolbarContract returns a localized message.
+func SelectionToolbarContract() string { return In(i18n.Locale()).SelectionToolbarContract() }
+
+// SelectionToolbarContract returns a localized message.
+func (msgs Messages) SelectionToolbarContract() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarContract", nil)
+}
+
+// SelectionToolbarReduceMotion returns a localized message.
+func SelectionToolbarReduceMotion() string { return In(i18n.Locale()).SelectionToolbarReduceMotion() }
+
+// SelectionToolbarReduceMotion returns a localized message.
+func (msgs Messages) SelectionToolbarReduceMotion() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarReduceMotion", nil)
+}
+
+// SelectionToolbarRestore returns a localized message.
+func SelectionToolbarRestore() string { return In(i18n.Locale()).SelectionToolbarRestore() }
+
+// SelectionToolbarRestore returns a localized message.
+func (msgs Messages) SelectionToolbarRestore() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarRestore", nil)
+}
+
+// SelectionToolbarCaption returns a localized message.
+func SelectionToolbarCaption() string { return In(i18n.Locale()).SelectionToolbarCaption() }
+
+// SelectionToolbarCaption returns a localized message.
+func (msgs Messages) SelectionToolbarCaption() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarCaption", nil)
+}
+
+// SelectionToolbarProject returns a localized message.
+func SelectionToolbarProject() string { return In(i18n.Locale()).SelectionToolbarProject() }
+
+// SelectionToolbarProject returns a localized message.
+func (msgs Messages) SelectionToolbarProject() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarProject", nil)
+}
+
+// SelectionToolbarProjects returns a localized message.
+func SelectionToolbarProjects() string { return In(i18n.Locale()).SelectionToolbarProjects() }
+
+// SelectionToolbarProjects returns a localized message.
+func (msgs Messages) SelectionToolbarProjects() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarProjects", nil)
+}
+
+// SelectionToolbarOwner returns a localized message.
+func SelectionToolbarOwner() string { return In(i18n.Locale()).SelectionToolbarOwner() }
+
+// SelectionToolbarOwner returns a localized message.
+func (msgs Messages) SelectionToolbarOwner() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarOwner", nil)
+}
+
+// SelectionToolbarStatus returns a localized message.
+func SelectionToolbarStatus() string { return In(i18n.Locale()).SelectionToolbarStatus() }
+
+// SelectionToolbarStatus returns a localized message.
+func (msgs Messages) SelectionToolbarStatus() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarStatus", nil)
+}
+
+// SelectionToolbarReview returns a localized message.
+func SelectionToolbarReview() string { return In(i18n.Locale()).SelectionToolbarReview() }
+
+// SelectionToolbarReview returns a localized message.
+func (msgs Messages) SelectionToolbarReview() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarReview", nil)
+}
+
+// SelectionToolbarActive returns a localized message.
+func SelectionToolbarActive() string { return In(i18n.Locale()).SelectionToolbarActive() }
+
+// SelectionToolbarActive returns a localized message.
+func (msgs Messages) SelectionToolbarActive() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarActive", nil)
+}
+
+// SelectionToolbarRisk returns a localized message.
+func SelectionToolbarRisk() string { return In(i18n.Locale()).SelectionToolbarRisk() }
+
+// SelectionToolbarRisk returns a localized message.
+func (msgs Messages) SelectionToolbarRisk() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarRisk", nil)
+}
+
+// SelectionToolbarDone returns a localized message.
+func SelectionToolbarDone() string { return In(i18n.Locale()).SelectionToolbarDone() }
+
+// SelectionToolbarDone returns a localized message.
+func (msgs Messages) SelectionToolbarDone() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarDone", nil)
+}
+
+// SelectionToolbarSelectAll returns a localized message.
+func SelectionToolbarSelectAll() string { return In(i18n.Locale()).SelectionToolbarSelectAll() }
+
+// SelectionToolbarSelectAll returns a localized message.
+func (msgs Messages) SelectionToolbarSelectAll() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarSelectAll", nil)
+}
+
+// SelectionToolbarSelectRow returns a localized message.
+func SelectionToolbarSelectRow(name string) string {
+	return In(i18n.Locale()).SelectionToolbarSelectRow(name)
+}
+
+// SelectionToolbarSelectRow returns a localized message.
+func (msgs Messages) SelectionToolbarSelectRow(name string) string {
+	return Catalog.Format(msgs.locale, "selectionToolbarSelectRow", map[string]any{"name": name})
+}
+
+// SelectionToolbarArchive returns a localized message.
+func SelectionToolbarArchive() string { return In(i18n.Locale()).SelectionToolbarArchive() }
+
+// SelectionToolbarArchive returns a localized message.
+func (msgs Messages) SelectionToolbarArchive() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarArchive", nil)
+}
+
+// SelectionToolbarMarkReviewed returns a localized message.
+func SelectionToolbarMarkReviewed() string { return In(i18n.Locale()).SelectionToolbarMarkReviewed() }
+
+// SelectionToolbarMarkReviewed returns a localized message.
+func (msgs Messages) SelectionToolbarMarkReviewed() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarMarkReviewed", nil)
+}
+
+// SelectionToolbarDelete returns a localized message.
+func SelectionToolbarDelete() string { return In(i18n.Locale()).SelectionToolbarDelete() }
+
+// SelectionToolbarDelete returns a localized message.
+func (msgs Messages) SelectionToolbarDelete() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarDelete", nil)
+}
+
+// SelectionToolbarNoResult returns a localized message.
+func SelectionToolbarNoResult() string { return In(i18n.Locale()).SelectionToolbarNoResult() }
+
+// SelectionToolbarNoResult returns a localized message.
+func (msgs Messages) SelectionToolbarNoResult() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarNoResult", nil)
+}
+
+// SelectionToolbarArchivedOne returns a localized message.
+func SelectionToolbarArchivedOne() string { return In(i18n.Locale()).SelectionToolbarArchivedOne() }
+
+// SelectionToolbarArchivedOne returns a localized message.
+func (msgs Messages) SelectionToolbarArchivedOne() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarArchivedOne", nil)
+}
+
+// SelectionToolbarArchivedMany returns a localized message.
+func SelectionToolbarArchivedMany(count int) string {
+	return In(i18n.Locale()).SelectionToolbarArchivedMany(count)
+}
+
+// SelectionToolbarArchivedMany returns a localized message.
+func (msgs Messages) SelectionToolbarArchivedMany(count int) string {
+	return Catalog.Format(msgs.locale, "selectionToolbarArchivedMany", map[string]any{"count": count})
+}
+
+// SelectionToolbarDeletedOne returns a localized message.
+func SelectionToolbarDeletedOne() string { return In(i18n.Locale()).SelectionToolbarDeletedOne() }
+
+// SelectionToolbarDeletedOne returns a localized message.
+func (msgs Messages) SelectionToolbarDeletedOne() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarDeletedOne", nil)
+}
+
+// SelectionToolbarDeletedMany returns a localized message.
+func SelectionToolbarDeletedMany(count int) string {
+	return In(i18n.Locale()).SelectionToolbarDeletedMany(count)
+}
+
+// SelectionToolbarDeletedMany returns a localized message.
+func (msgs Messages) SelectionToolbarDeletedMany(count int) string {
+	return Catalog.Format(msgs.locale, "selectionToolbarDeletedMany", map[string]any{"count": count})
+}
+
+// SelectionToolbarReviewedOne returns a localized message.
+func SelectionToolbarReviewedOne() string { return In(i18n.Locale()).SelectionToolbarReviewedOne() }
+
+// SelectionToolbarReviewedOne returns a localized message.
+func (msgs Messages) SelectionToolbarReviewedOne() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarReviewedOne", nil)
+}
+
+// SelectionToolbarReviewedMany returns a localized message.
+func SelectionToolbarReviewedMany(count int) string {
+	return In(i18n.Locale()).SelectionToolbarReviewedMany(count)
+}
+
+// SelectionToolbarReviewedMany returns a localized message.
+func (msgs Messages) SelectionToolbarReviewedMany(count int) string {
+	return Catalog.Format(msgs.locale, "selectionToolbarReviewedMany", map[string]any{"count": count})
+}
+
+// SelectionToolbarClearedOne returns a localized message.
+func SelectionToolbarClearedOne() string { return In(i18n.Locale()).SelectionToolbarClearedOne() }
+
+// SelectionToolbarClearedOne returns a localized message.
+func (msgs Messages) SelectionToolbarClearedOne() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarClearedOne", nil)
+}
+
+// SelectionToolbarClearedMany returns a localized message.
+func SelectionToolbarClearedMany(count int) string {
+	return In(i18n.Locale()).SelectionToolbarClearedMany(count)
+}
+
+// SelectionToolbarClearedMany returns a localized message.
+func (msgs Messages) SelectionToolbarClearedMany(count int) string {
+	return Catalog.Format(msgs.locale, "selectionToolbarClearedMany", map[string]any{"count": count})
+}
+
+// SelectionToolbarColumnProject returns a localized message.
+func SelectionToolbarColumnProject() string { return In(i18n.Locale()).SelectionToolbarColumnProject() }
+
+// SelectionToolbarColumnProject returns a localized message.
+func (msgs Messages) SelectionToolbarColumnProject() string {
+	return Catalog.Format(msgs.locale, "selectionToolbarColumnProject", nil)
+}
