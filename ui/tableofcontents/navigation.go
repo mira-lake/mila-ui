@@ -10,15 +10,17 @@ import (
 // State retains directory focus, measured rows and a finite reading animation.
 // Use one state per mounted navigation surface; do not copy it after first use.
 type State struct {
-	rows        map[string]*ui.Handle
-	scroll      ui.ScrollState
-	last        int
-	value       float32
-	stamp       time.Time
-	manualUntil time.Time
-	origin      ui.Handle
-	geometry    map[string]ui.Rect
-	lane        laneGeometry
+	rows          map[string]*ui.Handle
+	scroll        ui.ScrollState
+	last          int
+	value         float32
+	stamp         time.Time
+	manualUntil   time.Time
+	origin        ui.Handle
+	geometry      map[string]ui.Rect
+	lane          laneGeometry
+	viewportSize  ui.Rect
+	revealPending bool
 }
 
 // Options configures navigation. OnNavigate receives a heading identity; the
@@ -87,7 +89,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 			return false
 		})
 		viewport.Children(func() {
-			column := ui.Column(c).FillWidth().MinWidth(0).Bind(&s.origin)
+			column := ui.Column(c).FillWidth().MinWidth(0).Padding(6, 0).Bind(&s.origin)
 			origin := s.origin.Bounds(c)
 			points := make([]ui.Rect, len(items))
 			for i, h := range items {
@@ -99,18 +101,11 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 					}
 				}
 			}
-			if active >= 0 && active < len(points) && active != s.last && now.After(s.manualUntil) && points[active].H > 0 {
-				viewportBox := s.scroll.Bounds(c)
-				row := points[active]
-				y := row.Y + origin.Y - viewportBox.Y
-				if y < 0 {
-					s.scroll.ScrollTo(0, s.scroll.Y+y, ui.Smooth)
-				} else if y+row.H > viewportBox.H {
-					s.scroll.ScrollTo(0, s.scroll.Y+y+row.H-viewportBox.H, ui.Smooth)
-				}
+			if active >= 0 && active < len(points) && (active != s.last || s.revealPending) && now.After(s.manualUntil) && points[active].H > 0 {
+				s.revealRow(c, s.rows[items[active].ID])
+				s.revealPending = false
 			}
 			if len(items) > 0 && origin.H == 0 {
-
 				c.AnimationFrame()
 			}
 			base, accent := c.Theme().Border, c.Theme().Accent
@@ -131,13 +126,13 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 					h := item
 					color := c.Theme().TextMuted
 					if i < active {
-						color = c.Theme().Text
+						color = c.Theme().Text.Alpha(.78)
 					}
 					if i == active {
-						color = c.Theme().Accent
+						color = c.Theme().Text
 					}
 					b := ui.ButtonBase(c.Key(h.ID)).Bind(handle).FillWidth().MinWidth(0).MinHeight(28).Padding(5, 8, 5, 24+float32(min(2, max(0, h.Level-1)))*12).Radius(4).TextColor(color).Label(h.Label)
-					if b.Hovered() || b.Focused() {
+					if b.Hovered() {
 						b.Background(c.Theme().Accent.Alpha(.08))
 					}
 					if i == active {
@@ -158,12 +153,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 						if n >= 0 && n < len(items) {
 							handle := s.rows[items[n].ID]
 							handle.Focus(c)
-							row, viewport := handle.Bounds(c), s.scroll.Bounds(c)
-							if row.Y < viewport.Y {
-								s.scroll.ScrollTo(0, s.scroll.Y+row.Y-viewport.Y, ui.Smooth)
-							} else if row.Y+row.H > viewport.Y+viewport.H {
-								s.scroll.ScrollTo(0, s.scroll.Y+row.Y+row.H-viewport.Y-viewport.H, ui.Smooth)
-							}
+							s.revealRow(c, handle)
 						}
 					}
 					handle.OnShortcut(c, 0, ui.KeyDown, func() { move(index + 1) })
@@ -274,5 +264,19 @@ func drawLane(p *ui.Painter, g *laneGeometry, value float32, base, accent ui.Col
 		var dot ui.Path
 		dot.Circle(tip.x, tip.y, 2.5)
 		p.FillPath(&dot, accent)
+	}
+}
+
+// revealRow changes only the directory scroll, leaving the article untouched.
+func (s *State) revealRow(c *ui.Context, handle *ui.Handle) {
+	row, viewport := handle.Bounds(c), s.scroll.Bounds(c)
+	const inset = float32(6)
+	if viewport.H <= 0 {
+		return
+	}
+	if row.Y < viewport.Y+inset || row.H > viewport.H-2*inset {
+		s.scroll.ScrollTo(0, s.scroll.Y+row.Y-viewport.Y-inset, ui.Smooth)
+	} else if row.Y+row.H > viewport.Y+viewport.H-inset {
+		s.scroll.ScrollTo(0, s.scroll.Y+row.Y+row.H-viewport.Y-viewport.H+inset, ui.Smooth)
 	}
 }

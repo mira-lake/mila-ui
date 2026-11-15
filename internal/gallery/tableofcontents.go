@@ -52,9 +52,12 @@ func contentsView(c *ui.Context, width float32) {
 		}
 		showNav := func() {
 			headings := d.reader.Headings(c)
-			items := make([]tableofcontents.Item, len(headings))
-			for i, h := range headings {
-				items[i] = tableofcontents.Item{ID: h.ID, Label: h.Label, Level: max(1, h.Level-1), Position: h.Position}
+			items := make([]tableofcontents.Item, 0, len(headings))
+			for _, h := range headings {
+				if h.Level < 2 {
+					continue
+				}
+				items = append(items, tableofcontents.Item{ID: h.ID, Label: h.Label, Level: h.Level - 1, Position: h.Position})
 			}
 			tableofcontents.Navigation(c, &d.nav, items, tableofcontents.Reading{Y: d.reader.Scroll.Y, Max: d.reader.Scroll.MaxY, Height: 460, Offset: 20, ActiveID: d.reader.NavigationHeading()}, tableofcontents.Options{Label: galleryText(c.Locale(), "tocLabel"), Height: navHeight, OnNavigate: func(id string) { d.reader.ScrollToHeading(c, id, 20) }})
 		}
@@ -62,7 +65,7 @@ func contentsView(c *ui.Context, width float32) {
 			markdown.MarkdownReader(c, &d.reader, d.source, markdown.MarkdownReaderOptions{Height: 460, BodySize: 16, HideHeader: true, CopyCode: true, TrackHeadings: true})
 		}
 		if width < 620 {
-			ui.Column(c).FillWidth().MinWidth(0).MaxHeight(180).Children(showNav)
+			ui.Column(c).FillWidth().MinWidth(0).MaxHeight(180).Margin(0, 0, 20).Children(showNav)
 			showReader()
 		} else {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(28).Children(func() {

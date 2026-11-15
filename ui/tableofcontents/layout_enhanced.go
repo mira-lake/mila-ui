@@ -12,6 +12,12 @@ func observeRows(c *ui.Context, s *State, items []Item) {
 			s.geometry = make(map[string]ui.Rect)
 		}
 		changed := false
+		viewport := s.scroll.Bounds(c)
+		if viewport.W != s.viewportSize.W || viewport.H != s.viewportSize.H {
+			s.viewportSize = viewport
+			s.revealPending = true
+			changed = true
+		}
 		for _, h := range items {
 			r := s.rows[h.ID].Bounds(c)
 			r.X = 0
