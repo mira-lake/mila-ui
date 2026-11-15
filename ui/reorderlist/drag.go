@@ -150,7 +150,7 @@ func itemIndexByID(items []Item, id string) int {
 	return -1
 }
 
-func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bool) {
+func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bool, o Options) {
 	d := &state.drag
 	d.skipNeighborPose = false
 	if d.awaitCommitID == "" {
@@ -176,10 +176,14 @@ func resolvePostCommitDrag(c *ui.Context, state *State, items []Item, reduced bo
 		if title == "" {
 			title = i18n.Text(c, "reorderListUntitled", map[string]any{"position": movedTo + 1})
 		}
+		position, total := movedTo+1, len(items)
+		if o.position != nil {
+			position, total = o.position(movedTo)
+		}
 		c.Announce(i18n.Text(c, "reorderListMoved", map[string]any{
 			"title":    title,
-			"position": movedTo + 1,
-			"total":    len(items),
+			"position": position,
+			"total":    total,
 		}))
 		d.settleDeclined = false
 		clear(d.settles)
@@ -387,7 +391,7 @@ func stepReorderDrag(
 						h := d.slots[cur].h
 						d.dragVisualY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-h+4))
 						d.fromIndex = cur
-						d.toIndex = nearestLandingSlotY(d.slots, cur, d.dragVisualY)
+						d.toIndex = allowedLandingSlot(d.slots, cur, d.dragVisualY, o.allowMove)
 					}
 				}
 			} else {
@@ -406,7 +410,7 @@ func stepReorderDrag(
 				d.resetActive()
 
 				if wasLifted && len(slotsCopy) == len(items) && equalIDs(startSnap, items) {
-					if to != from && to >= 0 && to < len(items) {
+					if to != from && to >= 0 && to < len(items) && (o.allowMove == nil || o.allowMove(from, to)) {
 						d.awaitCommitID = releasedID
 						d.awaitCommitFrom = from
 						d.awaitCommitTo = to
@@ -470,7 +474,7 @@ func stepReorderDrag(
 					d.dropGlowID = ""
 					minY, maxBottom := rowSlotsSpan(d.slots)
 					d.dragVisualY = max(minY-4, min(ptrY-d.grabOffsetY, maxBottom-d.slots[i].h+4))
-					d.toIndex = nearestLandingSlotY(d.slots, i, d.dragVisualY)
+					d.toIndex = allowedLandingSlot(d.slots, i, d.dragVisualY, o.allowMove)
 				}
 			}
 			break
@@ -813,8 +817,12 @@ func autoScrollViewportOnDrag(c *ui.Context, scroll *ui.ScrollState, list ui.Ele
 		return
 	}
 	maxScroll := lb.H - vp.H
-	_, ptrY, _ := list.PointerPosition()
+	ptrX, ptrY, _ := list.PointerPosition()
 	winPtrY := lb.Y + ptrY
+	if lb.X+ptrX < vp.X || lb.X+ptrX > vp.X+vp.W || winPtrY < vp.Y || winPtrY > vp.Y+vp.H {
+		d.lastAutoScroll = time.Time{}
+		return
+	}
 	zone := min(edgeScrollZone, vp.H*.26)
 	if zone <= 0 {
 		d.lastAutoScroll = time.Time{}
@@ -897,4 +905,12 @@ func abs32(v float32) float32 {
 		return -v
 	}
 	return v
+}
+
+func allowedLandingSlot(slots []rowSlot, from int, y float32, allow func(int, int) bool) int {
+	target := nearestLandingSlotY(slots, from, y)
+	if allow != nil && !allow(from, target) {
+		return from
+	}
+	return target
 }

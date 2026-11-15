@@ -15,9 +15,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
+var reorderListPages = []int{600, 601, 606, 607}
+
 var reorderListIDs = []string{
 	"reorderable-list-priority",
 	"reorderable-list-actions",
+	"reorderable-list-compact",
+	"reorderable-list-groups",
 }
 
 var reorderModelSpecs = [...]struct {
@@ -55,21 +59,24 @@ func reorderListCopy(language, key string, args ...map[string]any) string {
 }
 
 type reorderListDemo struct {
-	State        reorderlist.State
-	Ready        bool
-	Order        []int
-	Enabled      [8]bool
-	Disabled     bool
-	Wrap         bool
-	HideNumbers  bool
-	ReduceMotion bool
-	GuardTop     bool
-	Wide         bool
-	LastReceipt  string
+	State          reorderlist.State
+	Groups         []reorderlist.Group
+	Ready          bool
+	Order          []int
+	Enabled        [8]bool
+	Disabled       bool
+	Wrap           bool
+	HideNumbers    bool
+	ReduceMotion   bool
+	GuardTop       bool
+	Wide           bool
+	Narrow         bool
+	RejectIncoming bool
+	LastReceipt    string
 }
 
 type reorderListFamily struct {
-	Forms, Modules, Previews [2]reorderListDemo
+	Forms, Modules, Previews [4]reorderListDemo
 }
 
 func (d *reorderListDemo) ensure(index int) {
@@ -77,6 +84,13 @@ func (d *reorderListDemo) ensure(index int) {
 		return
 	}
 	d.Ready = true
+	if index >= 2 {
+		d.Order = []int{0, 1, 2, 3, 4}
+		for i := range d.Enabled {
+			d.Enabled[i] = true
+		}
+		return
+	}
 	if index == 0 {
 		d.Order = []int{0, 1, 2, 3, 4}
 		return
@@ -91,6 +105,7 @@ func (d *reorderListDemo) reset(index int) {
 	d.Ready = false
 	d.LastReceipt = ""
 	d.State.Cancel()
+	d.Groups = nil
 	d.ensure(index)
 }
 
@@ -190,6 +205,10 @@ func (d *reorderListDemo) items(index int, language string, compact bool) []reor
 }
 
 func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact bool) {
+	if index >= 2 {
+		renderCompactReorder(c, index, d, compact)
+		return
+	}
 	language := c.Locale()
 	items := d.items(index, language, compact)
 	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
@@ -262,10 +281,23 @@ func (s *State) reorderListSections(index int) []documentSection {
 						ui.Column(c).Gap(8).Children(func() {
 							ui.Row(c).Wrap().Gap(12).Children(func() {
 								checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Disabled")})
-								checkbox.Checkbox(c, &d.Wrap, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Wrap")})
-								if index == 0 {
-									checkbox.Checkbox(c, &d.HideNumbers, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "HideNumbers")})
-									checkbox.Checkbox(c, &d.GuardTop, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "GuardTop")})
+								if index < 2 {
+									checkbox.Checkbox(c, &d.Wrap, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Wrap")})
+								} else {
+									checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Narrow")})
+								}
+								if index == 0 || index == 3 {
+									if index == 0 {
+										checkbox.Checkbox(c, &d.HideNumbers, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "HideNumbers")})
+									}
+									if index == 3 {
+										checkbox.Checkbox(c, &d.RejectIncoming, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "RejectIncoming")})
+									}
+									guardLabel := reorderListCopy(lang, "GuardTop")
+									if index == 3 {
+										guardLabel = reorderListCopy(lang, "DeclineMoves")
+									}
+									checkbox.Checkbox(c, &d.GuardTop, checkbox.CheckboxOptions{Label: guardLabel})
 								}
 								checkbox.Checkbox(c, &d.ReduceMotion, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "ReduceMotion")})
 								checkbox.Checkbox(c, &d.Wide, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Wide")})
@@ -339,7 +371,7 @@ func (s *State) reorderListSections(index int) []documentSection {
 
 func reorderListCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{
-		Index:            600 + index,
+		Index:            reorderListPages[index],
 		ID:               reorderListIDs[index],
 		Name:             reorderListCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
 		ShortName:        reorderListCopy("zh-Hans", fmt.Sprintf("Title%d", index)),
@@ -365,6 +397,9 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 }
 
 func reorderListSource(index int, language string, d *reorderListDemo) string {
+	if index >= 2 {
+		return compactReorderSource(index, d)
+	}
 	var b strings.Builder
 	b.WriteString("// Retain one PriorityEditor per mounted view/window.\n")
 	if index == 0 {

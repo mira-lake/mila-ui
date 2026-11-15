@@ -59,7 +59,8 @@ func (s *State) ActiveID() string {
 }
 
 // TargetIndex returns the zero-based preview slot index while Dragging is
-// true, or -1 when idle.
+// true, or -1 when idle. Groups includes its non-draggable header slots;
+// use GroupMove indices to update host membership.
 func (s *State) TargetIndex() int {
 	if !s.Dragging() {
 		return -1
@@ -68,7 +69,7 @@ func (s *State) TargetIndex() int {
 }
 
 // Cancel aborts any active grip press or lifted pointer drag without emitting
-// OnReorder.
+// OnReorder or OnMove.
 func (s *State) Cancel() {
 	if s == nil {
 		return

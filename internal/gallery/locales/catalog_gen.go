@@ -27827,3 +27827,183 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// ReorderListDemoTitle2 returns a localized message.
+func ReorderListDemoTitle2() string { return In(i18n.Locale()).ReorderListDemoTitle2() }
+
+// ReorderListDemoTitle2 returns a localized message.
+func (msgs Messages) ReorderListDemoTitle2() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoTitle2", nil)
+}
+
+// ReorderListDemoTitle3 returns a localized message.
+func ReorderListDemoTitle3() string { return In(i18n.Locale()).ReorderListDemoTitle3() }
+
+// ReorderListDemoTitle3 returns a localized message.
+func (msgs Messages) ReorderListDemoTitle3() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoTitle3", nil)
+}
+
+// ReorderListDemoSection2 returns a localized message.
+func ReorderListDemoSection2() string { return In(i18n.Locale()).ReorderListDemoSection2() }
+
+// ReorderListDemoSection2 returns a localized message.
+func (msgs Messages) ReorderListDemoSection2() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection2", nil)
+}
+
+// ReorderListDemoSection3 returns a localized message.
+func ReorderListDemoSection3() string { return In(i18n.Locale()).ReorderListDemoSection3() }
+
+// ReorderListDemoSection3 returns a localized message.
+func (msgs Messages) ReorderListDemoSection3() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoSection3", nil)
+}
+
+// ReorderListDemoPurpose2 returns a localized message.
+func ReorderListDemoPurpose2() string { return In(i18n.Locale()).ReorderListDemoPurpose2() }
+
+// ReorderListDemoPurpose2 returns a localized message.
+func (msgs Messages) ReorderListDemoPurpose2() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoPurpose2", nil)
+}
+
+// ReorderListDemoPurpose3 returns a localized message.
+func ReorderListDemoPurpose3() string { return In(i18n.Locale()).ReorderListDemoPurpose3() }
+
+// ReorderListDemoPurpose3 returns a localized message.
+func (msgs Messages) ReorderListDemoPurpose3() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoPurpose3", nil)
+}
+
+// ReorderListDemoFavorites returns a localized message.
+func ReorderListDemoFavorites() string { return In(i18n.Locale()).ReorderListDemoFavorites() }
+
+// ReorderListDemoFavorites returns a localized message.
+func (msgs Messages) ReorderListDemoFavorites() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoFavorites", nil)
+}
+
+// ReorderListDemoAvailable returns a localized message.
+func ReorderListDemoAvailable() string { return In(i18n.Locale()).ReorderListDemoAvailable() }
+
+// ReorderListDemoAvailable returns a localized message.
+func (msgs Messages) ReorderListDemoAvailable() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoAvailable", nil)
+}
+
+// ReorderListDemoLater returns a localized message.
+func ReorderListDemoLater() string { return In(i18n.Locale()).ReorderListDemoLater() }
+
+// ReorderListDemoLater returns a localized message.
+func (msgs Messages) ReorderListDemoLater() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoLater", nil)
+}
+
+// ReorderListDemoGroupMoved returns a localized message.
+func ReorderListDemoGroupMoved() string { return In(i18n.Locale()).ReorderListDemoGroupMoved() }
+
+// ReorderListDemoGroupMoved returns a localized message.
+func (msgs Messages) ReorderListDemoGroupMoved() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoGroupMoved", nil)
+}
+
+// ReorderListDemoGroupDeclined returns a localized message.
+func ReorderListDemoGroupDeclined() string { return In(i18n.Locale()).ReorderListDemoGroupDeclined() }
+
+// ReorderListDemoGroupDeclined returns a localized message.
+func (msgs Messages) ReorderListDemoGroupDeclined() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoGroupDeclined", nil)
+}
+
+// ReorderListDemoNarrow returns a localized message.
+func ReorderListDemoNarrow() string { return In(i18n.Locale()).ReorderListDemoNarrow() }
+
+// ReorderListDemoNarrow returns a localized message.
+func (msgs Messages) ReorderListDemoNarrow() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoNarrow", nil)
+}
+
+// ReorderListDemoDeclineMoves returns a localized message.
+func ReorderListDemoDeclineMoves() string { return In(i18n.Locale()).ReorderListDemoDeclineMoves() }
+
+// ReorderListDemoDeclineMoves returns a localized message.
+func (msgs Messages) ReorderListDemoDeclineMoves() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoDeclineMoves", nil)
+}
+
+// ReorderListDemoLongCommand returns a localized message.
+func ReorderListDemoLongCommand() string { return In(i18n.Locale()).ReorderListDemoLongCommand() }
+
+// ReorderListDemoLongCommand returns a localized message.
+func (msgs Messages) ReorderListDemoLongCommand() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoLongCommand", nil)
+}
+
+// CatalogReorderableListCompactName returns a localized message.
+func CatalogReorderableListCompactName() string {
+	return In(i18n.Locale()).CatalogReorderableListCompactName()
+}
+
+// CatalogReorderableListCompactName returns a localized message.
+func (msgs Messages) CatalogReorderableListCompactName() string {
+	return Catalog.Format(msgs.locale, "catalog_reorderable_list_compact_name", nil)
+}
+
+// CatalogReorderableListCompactShort returns a localized message.
+func CatalogReorderableListCompactShort() string {
+	return In(i18n.Locale()).CatalogReorderableListCompactShort()
+}
+
+// CatalogReorderableListCompactShort returns a localized message.
+func (msgs Messages) CatalogReorderableListCompactShort() string {
+	return Catalog.Format(msgs.locale, "catalog_reorderable_list_compact_short", nil)
+}
+
+// CatalogReorderableListCompactPurpose returns a localized message.
+func CatalogReorderableListCompactPurpose() string {
+	return In(i18n.Locale()).CatalogReorderableListCompactPurpose()
+}
+
+// CatalogReorderableListCompactPurpose returns a localized message.
+func (msgs Messages) CatalogReorderableListCompactPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_reorderable_list_compact_purpose", nil)
+}
+
+// CatalogReorderableListGroupsName returns a localized message.
+func CatalogReorderableListGroupsName() string {
+	return In(i18n.Locale()).CatalogReorderableListGroupsName()
+}
+
+// CatalogReorderableListGroupsName returns a localized message.
+func (msgs Messages) CatalogReorderableListGroupsName() string {
+	return Catalog.Format(msgs.locale, "catalog_reorderable_list_groups_name", nil)
+}
+
+// CatalogReorderableListGroupsShort returns a localized message.
+func CatalogReorderableListGroupsShort() string {
+	return In(i18n.Locale()).CatalogReorderableListGroupsShort()
+}
+
+// CatalogReorderableListGroupsShort returns a localized message.
+func (msgs Messages) CatalogReorderableListGroupsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_reorderable_list_groups_short", nil)
+}
+
+// CatalogReorderableListGroupsPurpose returns a localized message.
+func CatalogReorderableListGroupsPurpose() string {
+	return In(i18n.Locale()).CatalogReorderableListGroupsPurpose()
+}
+
+// CatalogReorderableListGroupsPurpose returns a localized message.
+func (msgs Messages) CatalogReorderableListGroupsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_reorderable_list_groups_purpose", nil)
+}
+
+// ReorderListDemoRejectIncoming returns a localized message.
+func ReorderListDemoRejectIncoming() string { return In(i18n.Locale()).ReorderListDemoRejectIncoming() }
+
+// ReorderListDemoRejectIncoming returns a localized message.
+func (msgs Messages) ReorderListDemoRejectIncoming() string {
+	return Catalog.Format(msgs.locale, "reorderListDemoRejectIncoming", nil)
+}

@@ -146,3 +146,50 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 		t.Fatal("ReorderableList-02 continues requesting frames after settling")
 	}
 }
+
+func TestCompactGroupedReorderRoutesAndHostAdoption(t *testing.T) {
+	for index, code := range []string{"ReorderableList-03", "ReorderableList-04"} {
+		entry, ok := LookupCatalogCode(code)
+		if !ok || entry.Index != 606+index {
+			t.Fatalf("missing stable form %s: %+v", code, entry)
+		}
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + code)
+		tt := ui.NewTester(s.View, 960, 1100)
+		tt.SetLocale("en")
+		tt.Frame()
+		d := &s.ReorderLists.Forms[index+2]
+		mustClick(t, tt, reorderListCopy("en", "FocusFirst"))
+		tt.Frame()
+		if index == 0 {
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+			if d.Order[1] != 0 {
+				t.Fatal("compact keyboard reorder failed")
+			}
+		} else {
+			// Last item moves into the initially empty group via End.
+			d.State.FocusHandle(nil, "cmd-simplify")
+			tt.Frame()
+			tt.Key(0, ui.KeyEnd)
+			tt.Advance(time.Second)
+			if len(d.Groups[2].Items) != 1 || d.Groups[2].Items[0].ID != "cmd-simplify" {
+				t.Fatal("empty group transfer failed")
+			}
+			mustClick(t, tt, reorderListCopy("en", "DeclineMoves"))
+			tt.Frame()
+			tt.Key(0, ui.KeyHome)
+			tt.Advance(time.Second)
+			if len(d.Groups[2].Items) != 1 {
+				t.Fatal("host decline changed membership")
+			}
+		}
+		mustClick(t, tt, reorderListCopy("en", "Narrow"))
+		tt.Frame()
+		tt.SetLocale("zh-Hans")
+		tt.Frame()
+		tt.Advance(time.Second)
+		s.Close()
+	}
+}
