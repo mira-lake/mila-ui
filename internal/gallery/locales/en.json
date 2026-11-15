@@ -2328,5 +2328,8 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "tagInputSuggestionsTitle": "Tag suggestions",
+  "tagInputSuggestionsPurpose": "Choose existing tags or create a new one while typing.",
+  "tagInputSuggestionsHelp": "Search tags, then choose a match or Create. ↑ ↓ to navigate; Esc to close."
 }

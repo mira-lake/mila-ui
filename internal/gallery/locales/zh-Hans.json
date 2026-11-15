@@ -6534,5 +6534,8 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "tagInputSuggestionsTitle": "标签候选输入",
+  "tagInputSuggestionsPurpose": "输入中选择已有标签，也可创建新标签。",
+  "tagInputSuggestionsHelp": "输入搜索标签，选择候选或创建。↑ ↓ 切换，Esc 收起。"
 }

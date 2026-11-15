@@ -27827,3 +27827,27 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// TagInputSuggestionsTitle returns a localized message.
+func TagInputSuggestionsTitle() string { return In(i18n.Locale()).TagInputSuggestionsTitle() }
+
+// TagInputSuggestionsTitle returns a localized message.
+func (msgs Messages) TagInputSuggestionsTitle() string {
+	return Catalog.Format(msgs.locale, "tagInputSuggestionsTitle", nil)
+}
+
+// TagInputSuggestionsPurpose returns a localized message.
+func TagInputSuggestionsPurpose() string { return In(i18n.Locale()).TagInputSuggestionsPurpose() }
+
+// TagInputSuggestionsPurpose returns a localized message.
+func (msgs Messages) TagInputSuggestionsPurpose() string {
+	return Catalog.Format(msgs.locale, "tagInputSuggestionsPurpose", nil)
+}
+
+// TagInputSuggestionsHelp returns a localized message.
+func TagInputSuggestionsHelp() string { return In(i18n.Locale()).TagInputSuggestionsHelp() }
+
+// TagInputSuggestionsHelp returns a localized message.
+func (msgs Messages) TagInputSuggestionsHelp() string {
+	return Catalog.Format(msgs.locale, "tagInputSuggestionsHelp", nil)
+}

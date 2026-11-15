@@ -1,2 +1,2 @@
-// Package taginput provides native free-text tag entry without a candidate list.
+// Package taginput provides native free-text tags with optional local completion.
 package taginput

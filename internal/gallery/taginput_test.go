@@ -7,13 +7,15 @@ import (
 )
 
 func TestTagInputRoutesAndHostActions(t *testing.T) {
-	for _, route := range []string{"#components/TagInput-01", "#components/tag-input", "#components/459"} {
+	for _, route := range []string{"#components/TagInput-01", "#components/tag-input", "#components/459", "#components/TagInput-02", "#components/tag-input-suggestions", "#components/461"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)
 		tt := ui.NewTester(s.View, 1100, 900)
 		tt.SetLocale("en")
-		if _, ok := tt.AccessByRole(ui.RoleTextField, "Project tags"); !ok {
+		_, textField := tt.AccessByRole(ui.RoleTextField, "Project tags")
+		_, combo := tt.AccessByRole(ui.RoleComboBox, "Project tags")
+		if !textField && !combo {
 			t.Fatalf("missing editor at %s", route)
 		}
 		if err := tt.Click("Apply release tags"); err != nil {
