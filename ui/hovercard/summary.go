@@ -46,7 +46,7 @@ type SummaryOptions struct {
 func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 	t := c.Theme()
 	pal := theme.Colors(t.Dark)
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10)
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
 	root.Children(func() {
 		if o.Icon != nil || o.Leading != nil || o.Title != "" || o.Subtitle != "" || o.Status != nil {
 			ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Start).Children(func() {
@@ -62,38 +62,53 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 					ui.Row(c).Size(36, 36).Shrink(0).Radius(9).
 						AlignItems(ui.Center).Justify(ui.Center).
 						Background(tint.Alpha(bgAlpha)).
-						Border(1, tint.Alpha(bgAlpha*1.4)).
+						Border(1, tint.Alpha(bgAlpha*1.35)).
 						Children(func() {
 							ui.Icon(c, o.Icon).Size(18, 18).TextColor(tint)
 						})
 				} else if o.Leading != nil {
 					o.Leading()
 				}
-				if o.Title != "" || o.Subtitle != "" {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				if o.Title != "" || o.Subtitle != "" || o.Status != nil {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 						if o.Title != "" {
-							ui.Text(c, o.Title).
-								FontSize(theme.FontBody).
-								FontWeight(600).
-								LineHeight(1.32).
-								TextColor(t.Text).
-								Selectable()
+							ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
+								ui.Text(c, o.Title).
+									Grow(1).
+									MinWidth(0).
+									FontSize(theme.FontBody).
+									FontWeight(600).
+									LineHeight(1.32).
+									TextColor(t.Text).
+									Balance().
+									MaxLines(2).
+									Selectable()
+								if o.Subtitle == "" && o.Status != nil {
+									ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(o.Status)
+								}
+							})
 						}
 						if o.Subtitle != "" {
-							sub := ui.Text(c, o.Subtitle).
-								FontSize(theme.FontCaption).
-								TextColor(pal.Secondary).
-								SingleLine().
-								Ellipsis("…").
-								Selectable()
-							if o.Monospace {
-								sub.Font("monospace")
-							}
+							ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+								sub := ui.Text(c, o.Subtitle).
+									Grow(1).
+									MinWidth(0).
+									FontSize(theme.FontCaption).
+									TextColor(pal.Secondary).
+									SingleLine().
+									Ellipsis("…").
+									Selectable()
+								if o.Monospace {
+									sub.Font("monospace")
+								}
+								if o.Status != nil {
+									ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(o.Status)
+								}
+							})
+						} else if o.Title == "" && o.Status != nil {
+							ui.Row(c).AlignItems(ui.Center).Children(o.Status)
 						}
 					})
-				}
-				if o.Status != nil {
-					ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(o.Status)
 				}
 			})
 		}
@@ -101,8 +116,8 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 		if o.Body != "" {
 			ui.Text(c, o.Body).
 				FontSize(13).
-				LineHeight(1.5).
-				TextColor(t.Text).
+				LineHeight(1.52).
+				TextColor(pal.Secondary).
 				Selectable()
 		}
 
@@ -110,17 +125,14 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(o.Extra)
 		}
 
-		if len(o.Metrics) > 0 || o.Footer != "" {
-			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.75)).Margin(2, 0, 0, 0)
-		}
-
 		if len(o.Metrics) > 0 {
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(8).Children(func() {
+			ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.60))
+			ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(22).GapY(8).Children(func() {
 				for i, m := range o.Metrics {
 					c.Key(i)
-					ui.Column(c).MinWidth(0).Gap(1).Children(func() {
+					ui.Column(c).MinWidth(0).Gap(2).Children(func() {
 						ui.Text(c, m.Value).
-							FontSize(13).
+							FontSize(theme.FontBody).
 							FontWeight(600).
 							FontFeatures("tnum").
 							TextColor(t.Text).
@@ -134,7 +146,11 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 		}
 
 		if o.Footer != "" {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
+			foot := ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center)
+			if len(o.Metrics) == 0 {
+				foot.Margin(2, 0, 0, 0)
+			}
+			foot.Children(func() {
 				if o.FooterIcon != nil {
 					ui.Icon(c, o.FooterIcon).Size(13, 13).Shrink(0).TextColor(t.TextMuted)
 				}

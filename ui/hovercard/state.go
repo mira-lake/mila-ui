@@ -27,6 +27,7 @@ var nextCardToken atomic.Uint64
 type Scope struct {
 	activeToken  uint64
 	activeID     string
+	activeY      float32
 	warmUntil    time.Time
 	lastClosed   uint64
 	pendingToken uint64
@@ -55,6 +56,7 @@ func (s *Scope) Close() {
 	}
 	s.activeToken = 0
 	s.activeID = ""
+	s.activeY = 0
 	s.warmUntil = time.Time{}
 	s.lastClosed = 0
 	s.pendingToken = 0
@@ -104,16 +106,18 @@ func (s *Scope) hasPendingOther(token uint64) bool {
 	return s != nil && s.pendingToken != 0 && s.pendingToken != token
 }
 
-// claim marks token as the active card in s and returns true if another open
-// sibling card was evicted.
-func (s *Scope) claim(token uint64, id string, now time.Time, warmWindow time.Duration) (evicted bool, warm bool) {
+// claim marks token as the active card in s and returns whether another open
+// sibling card was evicted along with its previous vertical anchor coordinate.
+func (s *Scope) claim(token uint64, id string, anchorY float32, now time.Time, warmWindow time.Duration) (evicted bool, warm bool, prevY float32) {
 	if s == nil {
-		return false, false
+		return false, false, 0
 	}
 	evicted = s.activeToken != 0 && s.activeToken != token
+	prevY = s.activeY
 	warm = evicted || (!s.warmUntil.IsZero() && !now.After(s.warmUntil))
 	s.activeToken = token
 	s.activeID = id
+	s.activeY = anchorY
 	if s.pendingToken == token {
 		s.pendingToken = 0
 		s.pendingDue = time.Time{}
@@ -123,14 +127,17 @@ func (s *Scope) claim(token uint64, id string, now time.Time, warmWindow time.Du
 	} else {
 		s.warmUntil = time.Time{}
 	}
-	return evicted, warm
+	return evicted, warm, prevY
 }
 
-func (s *Scope) touch(token uint64, id string, now time.Time, warmWindow time.Duration) {
+func (s *Scope) touch(token uint64, id string, anchorY float32, now time.Time, warmWindow time.Duration) {
 	if s == nil || s.activeToken != token {
 		return
 	}
 	s.activeID = id
+	if anchorY > 0 {
+		s.activeY = anchorY
+	}
 	if warmWindow > 0 && !now.IsZero() {
 		s.warmUntil = now.Add(warmWindow)
 	}
@@ -149,6 +156,7 @@ func (s *Scope) release(token uint64, now time.Time, warmWindow time.Duration, c
 	}
 	s.activeToken = 0
 	s.activeID = ""
+	s.activeY = 0
 	s.lastClosed = token
 	if clearWarm || warmWindow <= 0 || now.IsZero() {
 		s.warmUntil = time.Time{}

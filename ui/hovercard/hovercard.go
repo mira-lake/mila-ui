@@ -81,6 +81,7 @@ type cardLocal struct {
 	openedByFocus   bool
 	warmEntered     bool
 	instantSwap     bool
+	handoffDY       float32
 	dismissed       bool
 	panelWasHovered bool
 	hoverSince      time.Time
@@ -114,26 +115,26 @@ func resolveDuration(val, def time.Duration) time.Duration {
 func placementSpec(p Placement, gap float32) (at, self ui.Anchor, dx, dy float32, side bool) {
 	switch p {
 	case Bottom:
-		return ui.AnchorBottom, ui.AnchorTop, 0, -4, false
+		return ui.AnchorBottom, ui.AnchorTop, 0, -3, false
 	case BottomEnd:
-		return ui.AnchorBottomEnd, ui.AnchorTopEnd, 0, -4, false
+		return ui.AnchorBottomEnd, ui.AnchorTopEnd, 0, -3, false
 	case TopStart:
-		return ui.AnchorTopStart, ui.AnchorBottomStart, 0, 4, false
+		return ui.AnchorTopStart, ui.AnchorBottomStart, 0, 3, false
 	case Top:
-		return ui.AnchorTop, ui.AnchorBottom, 0, 4, false
+		return ui.AnchorTop, ui.AnchorBottom, 0, 3, false
 	case TopEnd:
-		return ui.AnchorTopEnd, ui.AnchorBottomEnd, 0, 4, false
+		return ui.AnchorTopEnd, ui.AnchorBottomEnd, 0, 3, false
 	case EndStart:
-		return ui.AnchorTopEnd, ui.AnchorTopStart, -4, 0, true
+		return ui.AnchorTopEnd, ui.AnchorTopStart, -3, 0, true
 	case End:
-		return ui.AnchorEnd, ui.AnchorStart, -4, 0, true
+		return ui.AnchorEnd, ui.AnchorStart, -3, 0, true
 	case StartStart:
-		return ui.AnchorTopStart, ui.AnchorTopEnd, 4, 0, true
+		return ui.AnchorTopStart, ui.AnchorTopEnd, 3, 0, true
 	case Start:
-		return ui.AnchorStart, ui.AnchorEnd, 4, 0, true
+		return ui.AnchorStart, ui.AnchorEnd, 3, 0, true
 	default:
 		_ = gap
-		return ui.AnchorBottomStart, ui.AnchorTopStart, 0, -4, false
+		return ui.AnchorBottomStart, ui.AnchorTopStart, 0, -3, false
 	}
 }
 
@@ -150,7 +151,7 @@ func applyPlacementGap(panel ui.Element, p Placement, gap float32) {
 	}
 }
 
-var enterBezier = ui.CubicBezier(0.16, 1, 0.3, 1)
+var enterBezier = ui.CubicBezier(0.22, 1, 0.36, 1)
 
 // HoverCard attaches a read-only rich preview overlay to anchor.
 //
@@ -299,13 +300,28 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			st.hoverSince = time.Time{}
 			return ui.Element{}
 		}
+		computeHandoff := func(evicted bool, prevY float32) float32 {
+			if !evicted || prevY <= 0 || bounds.Y <= 0 {
+				return 0
+			}
+			delta := bounds.Y - prevY
+			if delta > 6 {
+				return -5
+			}
+			if delta < -6 {
+				return 5
+			}
+			return 0
+		}
 		if anchorFocusVis {
 			var evicted, warm bool
+			var prevY float32
 			if o.Scope != nil {
-				evicted, warm = o.Scope.claim(st.token, id, now, warmWindow)
+				evicted, warm, prevY = o.Scope.claim(st.token, id, bounds.Y, now, warmWindow)
 			}
 			st.warmEntered = warm
 			st.instantSwap = evicted
+			st.handoffDY = computeHandoff(evicted, prevY)
 			st.openedByFocus = true
 			st.openAnchor = bounds
 			st.openWinW, st.openWinH = winW, winH
@@ -333,11 +349,13 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				return ui.Element{}
 			}
 			var evicted, warm bool
+			var prevY float32
 			if o.Scope != nil {
-				evicted, warm = o.Scope.claim(st.token, id, now, warmWindow)
+				evicted, warm, prevY = o.Scope.claim(st.token, id, bounds.Y, now, warmWindow)
 			}
 			st.warmEntered = warm
 			st.instantSwap = evicted
+			st.handoffDY = computeHandoff(evicted, prevY)
 			st.openedByFocus = false
 			st.openAnchor = bounds
 			st.openWinW, st.openWinH = winW, winH
@@ -363,7 +381,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 
 	if o.Scope != nil {
-		o.Scope.touch(st.token, id, now, warmWindow)
+		o.Scope.touch(st.token, id, bounds.Y, now, warmWindow)
 	}
 
 	gap := o.Offset
@@ -431,16 +449,20 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		t := c.Theme()
 		rawBg := theme.OverlayColor(theme.OverlaySurfaceColor(t), appearances)
 		cardBg := ui.RGB(rawBg.R, rawBg.G, rawBg.B)
-		surface.StyleFloating(c, panel, nil)
-		shadowAlpha := float32(0.11)
-		if t.Dark {
-			shadowAlpha = 0.48
-		}
+		surface.StyleFloating(c, panel, nil).NoShadow()
 		panel.Background(cardBg).
 			Radius(theme.RadiusPanel).
-			Clip().
-			Border(1, t.Border).
-			Shadow(0, 10, 28, -2, ui.RGBA(0, 0, 0, shadowAlpha))
+			Clip()
+		if t.Dark {
+			edge := t.Border.Mix(ui.RGB(255, 255, 255), 0.08)
+			panel.Border(1, edge).
+				InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.05)).
+				Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, 0.34))
+		} else {
+			panel.Border(1, t.Border.Alpha(0.82)).
+				Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, 0.04)).
+				Shadow(0, 12, 28, -4, ui.RGBA(0, 0, 0, 0.09))
+		}
 
 		exitDur := 110 * time.Millisecond
 		if o.Scope != nil && o.Scope.hasPendingOther(st.token) {
@@ -454,11 +476,11 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				warmExit = -1
 			}
 			panel.Transition(ui.ElementTransition{
-				Duration:     55 * time.Millisecond,
-				Ease:         ui.EaseOut,
+				Duration:     85 * time.Millisecond,
+				Ease:         enterBezier,
 				ExitDuration: warmExit,
 				ExitEase:     ui.EaseIn,
-				Enter:        &ui.Motion{Opacity: 0.86},
+				Enter:        &ui.Motion{Opacity: 0.80, Y: st.handoffDY},
 				Exit:         &ui.Motion{Opacity: 0},
 			})
 		} else if st.warmEntered {
@@ -467,26 +489,26 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				warmExit = -1
 			}
 			panel.Transition(ui.ElementTransition{
-				Duration:     95 * time.Millisecond,
-				Ease:         ui.EaseOut,
+				Duration:     110 * time.Millisecond,
+				Ease:         enterBezier,
 				ExitDuration: warmExit,
 				ExitEase:     ui.EaseIn,
-				Enter:        &ui.Motion{Opacity: 0, Scale: 0.98},
+				Enter:        &ui.Motion{Opacity: 0, Scale: 0.985},
 				Exit:         &ui.Motion{Opacity: 0},
 			})
 		} else {
 			panel.Transition(ui.ElementTransition{
-				Duration:     150 * time.Millisecond,
+				Duration:     170 * time.Millisecond,
 				Ease:         enterBezier,
 				ExitDuration: exitDur,
 				ExitEase:     ui.EaseIn,
-				Enter:        &ui.Motion{Opacity: 0, Scale: 0.96, X: dx, Y: dy, Flip: true},
-				Exit:         &ui.Motion{Opacity: 0, Scale: 0.98, X: dx * 0.5, Y: dy * 0.5, Flip: true},
+				Enter:        &ui.Motion{Opacity: 0, Scale: 0.97, X: dx, Y: dy, Flip: true},
+				Exit:         &ui.Motion{Opacity: 0, Scale: 0.985, X: dx * 0.5, Y: dy * 0.5, Flip: true},
 			})
 		}
 
 		panel.Children(func() {
-			sc := ui.Scroll(c).MaxHeight(maxH).MinHeight(0).MinWidth(0).Padding(14, 16).Gap(10)
+			sc := ui.Scroll(c).MaxHeight(maxH).MinHeight(0).MinWidth(0).Padding(16).Gap(12).Scrollbars(true)
 			if scroll != nil {
 				sc.TrackScroll(scroll)
 			}
