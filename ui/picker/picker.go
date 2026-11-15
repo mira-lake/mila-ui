@@ -167,9 +167,9 @@ func selectStatus(c *ui.Context, o SelectOptions) bool {
 	return false
 }
 
-// MatchOption renders or updates picker elements.
-// needle is normalized once for the popup, never once per candidate. An open
-// unfiltered menu needs no temporary search strings at all.
+// MatchOption reports whether needle occurs in the option's lowercased ID,
+// label, group or description. The caller must lowercase needle once before
+// matching candidates. An empty needle matches every option, including disabled ones.
 func MatchOption(choice SelectOption, needle string) bool {
 	return needle == "" || strings.Contains(strings.ToLower(choice.ID+" "+choice.Label+" "+choice.Group+" "+choice.Description), needle)
 }

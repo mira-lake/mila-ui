@@ -96,9 +96,9 @@ func StyleButton(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 	return StyleFace(c, b, o)
 }
 
-// StyleFace renders or updates button elements.
-// styleButtonFace shares appearance and feedback with content-height navigation
-// rows, whose geometry cannot use the fixed height of ordinary actions.
+// StyleFace applies button appearance and disabled/busy feedback to this build's
+// element without imposing a fixed height. The caller supplies content, identity
+// and actions; Busy blocks activation without starting or completing work.
 func StyleFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 	t := c.Theme()
 	// Busy blocks activation but keeps work in progress readable; unavailable

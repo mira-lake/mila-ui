@@ -25,9 +25,9 @@ func Link(c *ui.Context, label, url string, o LinkOptions) ui.Element {
 	return Navigation(c, label, url, o, false)
 }
 
-// Navigation renders or updates link elements.
-// navigationLink shares the native target and painted icon color with muted
-// ancestor navigation, while the public standalone Link keeps its emphasis.
+// Navigation builds a native link with optional muted ancestor styling.
+// Empty destinations are disabled; navigation and external opening follow Link's
+// host-owned routing contract. The returned element belongs to this build.
 func Navigation(c *ui.Context, label, url string, o LinkOptions, muted bool) ui.Element {
 	link := ui.Link(c, label, url).Label(label).Disabled(o.Disabled || url == "").AlignSelf(ui.Start).MaxWidthPercent(100)
 	t := c.Theme()

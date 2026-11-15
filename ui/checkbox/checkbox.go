@@ -68,7 +68,8 @@ func IconCheckbox(c *ui.Context, checked *bool, o IconCheckboxOptions) ui.Elemen
 	return checkboxFace(c, e, state, CheckboxOptions{Label: o.Label, Color: o.Color, Disabled: o.Disabled}, glyph)
 }
 
-// StateColors renders or updates checkbox elements.
+// StateColors returns an opaque checked fill and the higher-contrast black or
+// white foreground. A fully transparent color selects the theme accent.
 func StateColors(c *ui.Context, color ui.Color) (ui.Color, ui.Color) {
 	if color.A == 0 {
 		color = c.Theme().Accent

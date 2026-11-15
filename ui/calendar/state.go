@@ -82,7 +82,8 @@ func monthStart(d time.Time) time.Time {
 	return time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, d.Location())
 }
 
-// ShiftMonth renders or updates calendar elements.
+// ShiftMonth shifts d by n calendar months, clamping its day to the target
+// month's last day. The result is midnight in d's location.
 func ShiftMonth(d time.Time, n int) time.Time {
 	last := time.Date(d.Year(), d.Month()+time.Month(n)+1, 0, 0, 0, 0, 0, d.Location())
 	return time.Date(last.Year(), last.Month(), min(d.Day(), last.Day()), 0, 0, 0, 0, d.Location())

@@ -62,8 +62,8 @@ func StyleInput(c *ui.Context, input ui.Element) ui.Element {
 	return StyleFace(c, input).Height(button.Medium.Height())
 }
 
-// StyleFace renders or updates input elements.
-// styleInputFace shares the field appearance without imposing a single-line height.
+// StyleFace applies shared field width, padding, surface, border and typography
+// without imposing height or changing native editing, focus or read-only policy.
 func StyleFace(c *ui.Context, input ui.Element) ui.Element {
 	t := c.Theme()
 	return input.MinWidth(0).FillWidth().Padding(8, 12).

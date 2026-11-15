@@ -18,7 +18,8 @@ func setRowMotion(state *ui.ListState, reduced bool) bool {
 	return true
 }
 
-// SetTableSurfaces renders or updates motion elements.
+// SetTableSurfaces sets enhanced table row and sorted-column backgrounds.
+// A nil state is ignored; call on the owning UI thread.
 func SetTableSurfaces(state *ui.ListState, surface, sorted ui.Color) {
 	if state != nil {
 		state.RowBackground = surface
@@ -26,7 +27,9 @@ func SetTableSurfaces(state *ui.ListState, surface, sorted ui.Color) {
 	}
 }
 
-// SetTableSelectionColors renders or updates motion elements.
+// SetTableSelectionColors sets enhanced table selection fill and text colors.
+// It returns true to report SDK support, even for a nil state. Transparent
+// colors restore native defaults; call on the owning UI thread.
 func SetTableSelectionColors(state *ui.ListState, fill, ink ui.Color) bool {
 	if state != nil {
 		state.SelectedBackground, state.SelectedText = fill, ink

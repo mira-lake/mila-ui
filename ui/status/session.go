@@ -47,7 +47,8 @@ func sessionStatusColors(t *ui.Theme) sessionStatusPalette {
 	return sessionStatusPalette{ui.Hex("#327bb4"), ui.Hex("#a97221"), ui.Hex("#8561bb"), ui.Hex("#377d53"), ui.Hex("#b73f3a"), t.TextMuted}
 }
 
-// SessionHasUnread renders or updates status elements.
+// SessionHasUnread reports unread content from either the independent unread
+// flag or the legacy SessionUnread tone; it does not mark the session as read.
 func SessionHasUnread(tone SessionTone, unread bool) bool { return unread || tone == SessionUnread }
 
 func sessionEffectiveTone(tone SessionTone, unread bool) SessionTone {

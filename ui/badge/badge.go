@@ -221,7 +221,9 @@ func BadgeVisible(o BadgeOptions) bool {
 	return BadgeDisplayText(o) != ""
 }
 
-// AccessibleSummary renders or updates badge elements.
+// AccessibleSummary returns the visible badge's accessible description, preferring
+// an explicit label, then display text, presence or an unread-dot description.
+// Invisible or empty badges return an empty string.
 func AccessibleSummary(c *ui.Context, o BadgeOptions) string {
 	if !BadgeVisible(o) {
 		return ""

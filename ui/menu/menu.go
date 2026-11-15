@@ -94,13 +94,16 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) 
 	return trigger
 }
 
-// BuildPopup renders or updates menu elements.
+// BuildPopup builds grouped menu content in this build's native menu popup and
+// reports whether the pointer is inside it. When button is true, it attaches the
+// popup to the menu trigger using the configured placement.
 func BuildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool) bool {
 	return BuildPopupNavigation(c, m, groups, o, button, nil)
 }
 
-// BuildPopupNavigation renders or updates menu elements.
-// navigate only extends the root level; native submenus keep their own keys.
+// BuildPopupNavigation builds the popup as BuildPopup does, invoking navigate
+// once for the root panel when supplied. The callback receives the panel and
+// whether it contains a submenu; native submenus retain their keyboard navigation.
 func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool)) bool {
 	inside := false
 	m.Popup(func(panel ui.Element) {

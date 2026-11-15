@@ -44,7 +44,8 @@ func LoadingButton(c *ui.Context, label string, o ButtonOptions) ui.Element {
 	return Button(c, label, o)
 }
 
-// RenderContent renders or updates button elements.
+// RenderContent adds label and decorative icons to this build's button, plus
+// outline progress when requested and busy. It sets no action or accessible label.
 func RenderContent(c *ui.Context, b ui.Element, label string, o ButtonOptions) {
 	b.Children(func() {
 		if o.Icon != nil || o.Style.IconOnly {

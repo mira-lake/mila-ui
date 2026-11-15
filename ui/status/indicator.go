@@ -57,8 +57,8 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 	return row
 }
 
-// Presentation renders or updates status elements.
-// statusPresentation is shared with step sequences; it reports supplied facts.
+// Presentation returns the localization key, glyph and theme color for state.
+// Unrecognized states use the unknown presentation; no elements are built.
 func Presentation(c *ui.Context, state StatusState) (string, *ui.SVG, ui.Color) {
 	t := c.Theme()
 	key, glyph, color := "indicatorUnknown", icons.Minus(), t.TextMuted
@@ -78,8 +78,9 @@ func Presentation(c *ui.Context, state StatusState) (string, *ui.SVG, ui.Color) 
 	return key, glyph, color
 }
 
-// Symbol renders or updates status elements.
-// statusSymbol only fills this build's marker. Geometry belongs to its caller.
+// Symbol builds a decorative status glyph or text inside this build's marker.
+// The caller owns marker geometry. Running spins and Done reveals its check
+// unless reduced is true; no animation changes the supplied status.
 func Symbol(c *ui.Context, marker ui.Element, state StatusState, glyph *ui.SVG, text string, color ui.Color, size float32, reduced bool) {
 	target := float32(0)
 	if state == StatusDone {

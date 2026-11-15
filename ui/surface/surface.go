@@ -124,7 +124,8 @@ const (
 	CardQuestion
 )
 
-// Card renders or updates surface elements.
+// Card creates a themed column with padding for kind and a shared panel radius.
+// Question cards omit the border; the caller adds content to this build's element.
 func Card(c *ui.Context, kind CardKind) ui.Element {
 	padding := theme.SpaceControl
 	switch kind {
@@ -164,8 +165,9 @@ func styleOverlaySurface(panel ui.Element, fallback ui.Color, appearance []*them
 	return panel
 }
 
-// StyleFloating renders or updates surface elements.
-// styleFloatingSurface keeps dropdowns on the same floating material.
+// StyleFloating applies shared floating material and shadow to this build's
+// panel. Appearance overrides control translucency; placement and content remain
+// with the caller.
 func StyleFloating(c *ui.Context, panel ui.Element, appearance []*theme.Appearance) ui.Element {
 	alpha := float32(.12)
 	if c.Theme().Dark {

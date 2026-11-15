@@ -37,7 +37,8 @@ func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count i
 	return table
 }
 
-// EmptyState renders or updates table elements.
+// EmptyState adds a centered status overlay inside this build's table.
+// An empty message uses the localized default. The caller checks for empty rows.
 func EmptyState(c *ui.Context, table ui.Element, message string) {
 	if message == "" {
 		message = i18n.Text(c, "tableEmpty", nil)
@@ -51,7 +52,8 @@ func EmptyState(c *ui.Context, table ui.Element, message string) {
 	})
 }
 
-// ApplyStyle renders or updates table elements.
+// ApplyStyle applies shared table width, typography, surface, border and label
+// to this build's table without changing its rows, selection or ordering.
 func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
 	return table.
 		FillWidth().MinWidth(0).FontSize(theme.FontBody).

@@ -97,7 +97,9 @@ func (s *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot)
 // Close dismisses only local presentation, preserving disclosure preference.
 func (s *ContextCapacityState) Close() { s.open = false }
 
-// ContextRatio renders or updates meter elements.
+// ContextRatio returns used capacity divided by the window capacity.
+// The boolean is false for unknown, non-finite or invalid amounts. Valid ratios
+// may exceed one; this function does not clamp over-capacity observations.
 func ContextRatio(v ContextSnapshot) (float64, bool) {
 	if !v.Used.Known || !v.Window.Known || !contextFinite(v.Used.Amount) || !contextFinite(v.Window.Amount) || v.Used.Amount < 0 || v.Window.Amount <= 0 {
 		return 0, false
@@ -182,9 +184,9 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 	})
 }
 
-// ContextRing renders or updates meter elements.
-// contextRing is only geometry: MyGo 0.8.3 has no determinate ring widget.
-// Four cubic circle segments use native Path/Trim; no input or event machinery.
+// ContextRing draws a small capacity ring with its fill clamped to one turn.
+// Unknown capacity shows only the track. This decorative geometry owns no input
+// or accessibility label; the containing control supplies those semantics.
 func ContextRing(c *ui.Context, v ContextSnapshot) {
 	ratio, known := contextPercentRatio(v)
 	base, accent := c.Theme().Border, ContextPercentColor(c, v)
@@ -204,7 +206,9 @@ func ContextRing(c *ui.Context, v ContextSnapshot) {
 	})
 }
 
-// ContextCapacityTrack renders or updates meter elements.
+// ContextCapacityTrack draws comparable category amounts against the window,
+// falling back to total usage when categories are absent or incomparable.
+// Unknown or overflowing capacity uses CompositionTrack's warning presentation.
 func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
 	total := float64(0)
 	if v.Window.Known {
