@@ -9,6 +9,8 @@ type State struct {
 	cursor      int
 	reveal      string
 	revealIndex int
+	// An empty ID is still a request and must cancel an older native request.
+	revealPending bool
 }
 
 // Reveal requests scrolling to an original ID on the next build in which that
@@ -18,6 +20,7 @@ type State struct {
 func (s *State) Reveal(id string) {
 	s.reveal = id
 	s.revealIndex = -1
+	s.revealPending = true
 }
 
 // Focus requests native list focus, including while its mount is hidden.

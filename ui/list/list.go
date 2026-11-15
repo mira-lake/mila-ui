@@ -63,7 +63,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			break
 		}
 	}
-	if state.reveal != "" {
+	if state.revealPending {
 		found := false
 		for i, item := range items {
 			if item.ID == state.reveal {
@@ -75,7 +75,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					first, last := state.native.Visible()
 					bounds := state.native.Handle.Bounds(c)
 					if state.revealIndex == i && bounds.W > 0 && bounds.H > 0 && i >= first && i <= last {
-						state.reveal = ""
+						state.reveal, state.revealPending = "", false
 					}
 					state.revealIndex = i
 					state.native.ScrollIntoView(i)
@@ -84,7 +84,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			}
 		}
 		if !found {
-			state.reveal = ""
+			state.reveal, state.revealPending = "", false
 			// A hidden list may still hold the last index request. Replace
 			// it with its previous viewport rather than locating a neighbor.
 			first, _ := state.native.Visible()

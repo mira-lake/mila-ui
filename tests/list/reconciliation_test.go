@@ -138,28 +138,32 @@ func TestRevealRequestedAsMountHides(t *testing.T) {
 }
 
 func TestMissingRevealReplacesHiddenIndexRequest(t *testing.T) {
-	var state list.State
-	items := make([]list.Item, 30)
-	for i := range items {
-		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
-	}
-	show := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Hidden(!show).Children(func() {
-			list.List(c, &state, items, list.Options{}).Width(300).Height(84)
+	for _, id := range []string{"absent", ""} {
+		t.Run(fmt.Sprintf("id=%q", id), func(t *testing.T) {
+			var state list.State
+			items := make([]list.Item, 30)
+			for i := range items {
+				items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i)}
+			}
+			show := true
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Hidden(!show).Children(func() {
+					list.List(c, &state, items, list.Options{}).Width(300).Height(84)
+				})
+			}, 320, 100)
+			show = false
+			tt.Frame()
+			state.Reveal("25")
+			tt.Frame()
+			state.Reveal(id)
+			tt.Frame()
+			show = true
+			tt.Frame()
+			first, ok := tt.AccessByRole(ui.RoleListItem, "Record 0")
+			if !ok || first.Bounds.Y != 0 {
+				t.Fatalf("missing request left the previous index pending: %+v", first)
+			}
 		})
-	}, 320, 100)
-	show = false
-	tt.Frame()
-	state.Reveal("25")
-	tt.Frame()
-	state.Reveal("absent")
-	tt.Frame()
-	show = true
-	tt.Frame()
-	first, ok := tt.AccessByRole(ui.RoleListItem, "Record 0")
-	if !ok || first.Bounds.Y != 0 {
-		t.Fatalf("missing request left the previous index pending: %+v", first)
 	}
 }
 
