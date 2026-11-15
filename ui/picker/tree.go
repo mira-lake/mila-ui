@@ -94,41 +94,53 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	wasOpen := state.shown
 	var trigger ui.Element
 	frame.Children(func() {
-		c.Key("trigger")
-		trigger = ui.ButtonBase(c).Bind(&state.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
-			Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
-			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
-			MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8)
-		trigger.OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
-		trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
-		trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
-		if multiple != nil && len(*multiple) > 0 {
-			trigger.Background(c.Theme().SurfacePressed).Radius(4)
-			id := (*multiple)[0]
-			selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": firstLabel}), icons.X(), o.Disabled || o.Loading || o.Error != "", options.Variant).OnClick(func() {
-				treeMultiRemove(multiple, id, o.OnChange)
-				state.trigger.Focus(c)
+		buildValue := func() {
+			c.Key("trigger")
+			trigger = ui.ButtonBase(c).Bind(&state.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
+				Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
+				Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
+				MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8)
+			trigger.OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
+			trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
+			trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
+			trigger.Children(func() {
+				if glyph != nil {
+					ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+				}
+				text := label
+				if multiple != nil {
+					text = firstLabel
+				}
+				if *selected == "" {
+					text = selectPlaceholder(c, options)
+				}
+				value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
+				if *selected == "" {
+					value.TextColor(c.Theme().TextMuted)
+				}
+				if multiple != nil && len(*multiple) > 1 {
+					ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).Shrink(0).AccessHidden(true)
+				}
 			})
+			if multiple != nil && len(*multiple) > 0 {
+				id := (*multiple)[0]
+				c.Key("remove-first")
+				selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": firstLabel}), icons.X(), o.Disabled || o.Loading || o.Error != "", options.Variant).OnClick(func() {
+					treeMultiRemove(multiple, id, o.OnChange)
+					state.trigger.Focus(c)
+				})
+			}
 		}
-		trigger.Children(func() {
-			if glyph != nil {
-				ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+		if multiple == nil {
+			buildValue()
+		} else {
+			c.Key("value-chip")
+			chip := ui.Row(c).MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Radius(4)
+			if len(*multiple) > 0 {
+				chip.Background(c.Theme().SurfacePressed)
 			}
-			text := label
-			if multiple != nil {
-				text = firstLabel
-			}
-			if *selected == "" {
-				text = selectPlaceholder(c, options)
-			}
-			value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
-			if *selected == "" {
-				value.TextColor(c.Theme().TextMuted)
-			}
-			if multiple != nil && len(*multiple) > 1 {
-				ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).Shrink(0).AccessHidden(true)
-			}
-		})
+			chip.Children(buildValue)
+		}
 		var ids []string
 		if *selected != "" {
 			ids = []string{*selected}

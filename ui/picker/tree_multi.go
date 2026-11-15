@@ -157,11 +157,17 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		if blocked && slices.Contains(selected, n.ID) {
 			check = ui.CheckOn
 		}
+		// Categories remain keyboard navigation stops, but a row with no
+		// selection action must not advertise a pointer action with a full fill.
+		highlighted := !blocked && (row.FocusVisible() || len(targets) > 0 && row.Hovered())
 		choice := SelectOption{ID: n.ID, Label: n.Label, Description: n.Description, Icon: n.Icon, Disabled: blocked}
 		selectOptionFacePrefix(c, row, choice, false, false, func() {
 			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
 			if open != nil {
 				arrow.OnClick(func() { *open = !*open; ns.handle.Focus(c) })
+				if !blocked && arrow.Hovered() {
+					arrow.Background(c.Theme().SurfaceHover).Radius(4)
+				}
 				glyph := icons.ChevronRight()
 				if c.Direction() == ui.RightToLeft {
 					glyph = icons.ChevronLeft()
@@ -173,7 +179,11 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			}
 			if len(targets) > 0 || blocked {
 				value := check
-				checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: n.Label, HideLabel: true, Disabled: blocked}).TabStop(false).OnClick(func() {
+				color := ui.Color{}
+				if highlighted {
+					color = c.Theme().AccentText
+				}
+				checkbox.CheckboxState(c, &value, checkbox.CheckboxOptions{Label: n.Label, HideLabel: true, Disabled: blocked, Color: color}).TabStop(false).OnClick(func() {
 					if !blocked {
 						confirm(n.ID)
 						ns.handle.Focus(c)
@@ -186,7 +196,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 			row.Mixed()
 		}
 		row.PaddingStart(12 + min(float32(64), 16*float32(depth)))
-		if !blocked && (row.Hovered() || row.FocusVisible()) {
+		if highlighted {
 			row.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
 		}
 		row.OnClick(func() {

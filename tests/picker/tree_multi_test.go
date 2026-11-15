@@ -239,3 +239,40 @@ func TestTreeMultiSelectedTagsDoNotRunIntoTree(t *testing.T) {
 	pickerClickRole(t, f.tt, ui.RoleButton, "移除 missing")
 	f.want(t, []string{"a", "b", "c"}, 1)
 }
+
+func TestTreeMultiHighlightedCheckboxKeepsVisibleBox(t *testing.T) {
+	for _, ids := range [][]string{{"a"}, {"a", "b", "c"}} {
+		f := newMultiTree(true)
+		f.ids = ids
+		f.tt.Frame()
+		f.open(t)
+		row, _ := f.tt.AccessByRole(ui.RoleTreeItem, "Category")
+		f.tt.Move(row.Bounds.X+row.Bounds.W-8, row.Bounds.Y+row.Bounds.H/2)
+		img := f.tt.Image()
+		// Read the checkbox fill near its corner, away from the check/dash,
+		// and the highlighted row's empty trailing area.
+		mark := img.At(int(row.Bounds.X+47), int(row.Bounds.Y+12))
+		background := img.At(int(row.Bounds.X+row.Bounds.W-8), int(row.Bounds.Y+12))
+		mr, mg, mb, _ := mark.RGBA()
+		br, bg, bb, _ := background.RGBA()
+		if mr == br && mg == bg && mb == bb {
+			t.Fatalf("highlight swallowed checkbox box for %v", ids)
+		}
+	}
+}
+
+func TestTreeMultiFirstChipRemovalPreservesIdentity(t *testing.T) {
+	f := newMultiTree(false)
+	f.open(t)
+	multiTreeCheckbox(t, f.tt, "Alpha")
+	f.tt.Key(0, ui.KeyEscape)
+	pickerClickRole(t, f.tt, ui.RoleButton, "移除 Alpha")
+	f.want(t, nil, 2)
+	if !f.tt.Focused("Choices") {
+		t.Fatal("removal did not return focus to retained trigger")
+	}
+	f.tt.Key(0, ui.KeyDown)
+	treeFocused(t, f.tt, "Alpha")
+	f.tt.Key(0, ui.KeySpace)
+	f.want(t, []string{"a"}, 3)
+}
