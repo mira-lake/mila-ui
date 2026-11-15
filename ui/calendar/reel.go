@@ -15,7 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// DateReelLayout selects the date columns displayed alongside the time drums.
+// DateReelLayout selects date-and-time or time-only drums.
 type DateReelLayout uint8
 
 const (
@@ -25,6 +25,9 @@ const (
 	// DateReelCalendar displays independent month, day-of-month, and year
 	// drums paired with hour, minute, and optional AM/PM.
 	DateReelCalendar
+	// DateReelTime displays only hour, minute, and optional AM/PM drums.
+	// Dates and Location are retained; date constraints are ignored.
+	DateReelTime
 )
 
 // DateReelClock controls 12-hour vs 24-hour time drums.
@@ -41,12 +44,14 @@ const (
 
 // DateReelPreset defines a caller-supplied quick-pick moment in the caller's
 // intended time.Location. Choosing a preset updates only the local draft.
+// DateReelTime uses only Time.Hour and Time.Minute as wall-clock components,
+// retaining the draft date and Location rather than converting the preset.
 type DateReelPreset struct {
 	ID, Label string
 	Time      time.Time
 }
 
-// DateReelOptions configures an inline cylindrical date-and-time reel card.
+// DateReelOptions configures an inline cylindrical date-and-time or time-only reel card.
 // Committed values remain caller-owned in *value; turning reels or clicking
 // presets edits only the local draft until Confirm is activated. Zero *value
 // means absent and seeds the initial draft from Today (or Context.Now) in that
@@ -60,13 +65,14 @@ type DateReelOptions struct {
 	ConfirmLabel string
 	// CancelLabel overrides the optional reset/cancel action text.
 	CancelLabel string
-	// Layout chooses compact relative days or explicit month/day/year drums.
+	// Layout chooses relative days, month/day/year, or time-only drums.
 	Layout DateReelLayout
 	// Clock chooses locale-automatic, 12-hour, or 24-hour time drums.
 	Clock DateReelClock
 	// MinuteStep is the finite minute interval (1, 5, 10, 15, 20, or 30; 0 defaults to 5).
 	MinuteStep int
 	// Constraints limits selectable civil dates via inclusive Min/Max and DisabledDate.
+	// DateReelTime ignores these constraints because it does not edit dates.
 	Constraints DateConstraints
 	// Today provides a deterministic local reference moment and fallback Location.
 	Today time.Time
@@ -399,7 +405,7 @@ func (s *DateReelState) abortDrag(today, minDay, maxDay time.Time, cons DateCons
 		return false
 	}
 	if !s.dragOriginDraft.IsZero() {
-		restored, _ := clampMomentToValidDay(snapMomentToStep(s.dragOriginDraft, step), minDay, maxDay, cons)
+		restored, _ := resolveReelMoment(snapMomentToStep(s.dragOriginDraft, step), minDay, maxDay, cons, layout)
 		s.draft = restored
 		s.pendingSpeak = false
 		s.syncColumns(today, minDay, maxDay, layout, twentyFour, step, true)
@@ -426,6 +432,9 @@ func (s *DateReelState) halt() {
 }
 
 func (s *DateReelState) seedFrom(value, refNow time.Time, step int, layout DateReelLayout, cons DateConstraints) {
+	if layout == DateReelTime {
+		cons = DateConstraints{}
+	}
 	minDay, maxDay := reelBounds(refNow, layout, cons)
 	var base time.Time
 	if !value.IsZero() {
@@ -433,11 +442,11 @@ func (s *DateReelState) seedFrom(value, refNow time.Time, step int, layout DateR
 	} else {
 		base = snapMomentToStep(refNow, step)
 	}
-	clamped, _ := clampMomentToValidDay(base, minDay, maxDay, cons)
+	clamped, _ := resolveReelMoment(base, minDay, maxDay, cons, layout)
 	s.draft = clamped
 }
 
-// DateReel renders an inline cylindrical date-and-time wheel card. Turning any
+// DateReel renders an inline cylindrical date-and-time or time-only wheel card. Turning any
 // column, clicking visible entries, scrolling the wheel, typing digits/letters,
 // or choosing a quick-pick preset modifies only s.Draft(); *value is written
 // and OnConfirm is called only when Confirm is explicitly activated.
@@ -457,6 +466,9 @@ func DateReel(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptio
 // hosting DateReel. Opening seeds the draft from *value; Cancel, Escape, and
 // outside clicks close without mutating *value and restore focus to the trigger.
 func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o DateReelPickerOptions) ui.Element {
+	if o.Layout == DateReelTime {
+		o.Constraints = DateConstraints{}
+	}
 	if s == nil {
 		var local DateReelFieldState
 		s = &local
@@ -493,15 +505,18 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 	}
 
 	display := formatReelFieldText(c, *value, twentyFour)
+	if o.Layout == DateReelTime && !value.IsZero() {
+		display = formatReelTime(c, *value, twentyFour)
+	}
 	if display == "" {
 		display = o.Placeholder
 		if display == "" {
-			display = reelText(c, "Placeholder", nil)
+			display = reelModeText(c, o.Layout, "Placeholder")
 		}
 	}
 	groupLabel := o.Label
 	if groupLabel == "" {
-		groupLabel = reelText(c, "Label", nil)
+		groupLabel = reelModeText(c, o.Layout, "Label")
 	}
 
 	adopt := func(next time.Time) {
@@ -530,7 +545,11 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 				anchor.TextColor(c.Theme().TextMuted)
 			}
 			anchor.Children(func() {
-				ui.Icon(c, icons.Calendar()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
+				triggerIcon := icons.Calendar()
+				if o.Layout == DateReelTime {
+					triggerIcon = icons.Clock()
+				}
+				ui.Icon(c, triggerIcon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 				ui.Text(c, display).SingleLine().FontFeatures("tnum").Grow(1)
 				ui.Icon(c, icons.ChevronDown()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 			})
@@ -553,7 +572,7 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 				s.Open = !s.Open
 			})
 			if o.Clearable && !value.IsZero() {
-				clearText := reelText(c, "Clear", nil)
+				clearText := reelModeText(c, o.Layout, "Clear")
 				c.Key("clear")
 				button.Button(c, clearText, button.ButtonOptions{
 					Icon: icons.X(),
@@ -620,6 +639,9 @@ func DateReelPicker(c *ui.Context, s *DateReelFieldState, value *time.Time, o Da
 }
 
 func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelOptions, inPopover bool, fixedWidth *float32) ui.Element {
+	if o.Layout == DateReelTime {
+		o.Constraints = DateConstraints{}
+	}
 	t := c.Theme()
 	pal := theme.Colors(t.Dark)
 	step := normalizeMinuteStep(o.MinuteStep)
@@ -644,8 +666,17 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		s.initialized = true
 		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, firstInit || reduced)
 	} else if s.lastLayout != o.Layout || s.lastTwentyFour != twentyFour || s.lastStep != step || boundsChanged {
+		// Read actual committed focus before the handles are rebound to the new
+		// column positions. Preserve its semantic column, or the nearest survivor.
+		for i := 0; i < s.lastColCount; i++ {
+			if s.handles[i].Focused(c) {
+				s.focusCol = i
+				s.requestFocus = true
+				break
+			}
+		}
 		s.draft = snapMomentToStep(s.draft, step)
-		s.draft, _ = clampMomentToValidDay(s.draft, minDay, maxDay, o.Constraints)
+		s.draft, _ = resolveReelMoment(s.draft, minDay, maxDay, o.Constraints, o.Layout)
 		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced || boundsChanged)
 	}
 
@@ -653,10 +684,10 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		s.halt()
 	}
 
-	_, draftValid := clampMomentToValidDay(s.draft, minDay, maxDay, o.Constraints)
-	if !dayAllowed(s.draft, minDay, maxDay, o.Constraints) {
+	_, draftValid := resolveReelMoment(s.draft, minDay, maxDay, o.Constraints, o.Layout)
+	if o.Layout != DateReelTime && !dayAllowed(s.draft, minDay, maxDay, o.Constraints) {
 		var ok bool
-		s.draft, ok = clampMomentToValidDay(s.draft, minDay, maxDay, o.Constraints)
+		s.draft, ok = resolveReelMoment(s.draft, minDay, maxDay, o.Constraints, o.Layout)
 		draftValid = ok
 		s.syncColumns(todayCivil, minDay, maxDay, o.Layout, twentyFour, step, reduced)
 	}
@@ -680,7 +711,7 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 
 	groupLabel := o.Label
 	if groupLabel == "" {
-		groupLabel = reelText(c, "Label", nil)
+		groupLabel = reelModeText(c, o.Layout, "Label")
 	}
 	accent := o.Accent
 	if accent == (ui.Color{}) {
@@ -689,6 +720,10 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 
 	headline := formatReelHeadline(c, s.draft, todayCivil, twentyFour)
 	detail := formatReelDetail(c, s.draft)
+	if o.Layout == DateReelTime {
+		headline = formatReelTime(c, s.draft, twentyFour)
+		detail = ""
+	}
 
 	confirmText := o.ConfirmLabel
 	if confirmText == "" {
@@ -769,11 +804,13 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 					FontFeatures("tnum").
 					TextColor(t.Text).
 					SingleLine()
-				ui.Text(c, detail).
-					FontSize(13).
-					FontWeight(400).
-					TextColor(pal.Secondary).
-					SingleLine()
+				if detail != "" {
+					ui.Text(c, detail).
+						FontSize(13).
+						FontWeight(400).
+						TextColor(pal.Secondary).
+						SingleLine()
+				}
 			})
 		})
 
@@ -800,7 +837,10 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 
 		if !anyMoving && s.pendingSpeak {
 			s.pendingSpeak = false
-			spoken := headline + ", " + detail
+			spoken := headline
+			if detail != "" {
+				spoken += ", " + detail
+			}
 			if spoken != s.announced {
 				s.announced = spoken
 				c.Announce(spoken)
@@ -854,7 +894,11 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 					}
 					c.Key(key)
 					target := snapMomentToStep(p.Time.In(refNow.Location()), step)
-					allowed := dayAllowed(target, minDay, maxDay, o.Constraints)
+					if o.Layout == DateReelTime {
+						// Presets specify a wall-clock time, not a moment to convert.
+						target = snapMomentToStep(time.Date(s.draft.Year(), s.draft.Month(), s.draft.Day(), p.Time.Hour(), p.Time.Minute(), 0, 0, s.draft.Location()), step)
+					}
+					allowed := o.Layout == DateReelTime || dayAllowed(target, minDay, maxDay, o.Constraints)
 					active := sameWallMoment(s.draft, target)
 					chip := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{
 						Variant:  button.Neutral,
@@ -951,4 +995,18 @@ func dateReelCard(c *ui.Context, s *DateReelState, value *time.Time, o DateReelO
 		}
 	})
 	return root
+}
+
+func reelModeText(c *ui.Context, layout DateReelLayout, key string) string {
+	if layout == DateReelTime {
+		key = "Time" + key
+	}
+	return reelText(c, key, nil)
+}
+
+func resolveReelMoment(candidate, minDay, maxDay time.Time, cons DateConstraints, layout DateReelLayout) (time.Time, bool) {
+	if layout == DateReelTime {
+		return candidate, true
+	}
+	return clampMomentToValidDay(candidate, minDay, maxDay, cons)
 }

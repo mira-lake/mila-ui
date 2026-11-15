@@ -6534,5 +6534,16 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "reelTitle3": "提醒时间",
+  "reelEyebrow3": "每日提醒",
+  "reelTimePlaceholder": "选择时间",
+  "reelDesc3": "通过小时、分钟与可选上午/下午滚轮选择一天中的时刻，并明确确认。",
+  "reelMorning": "09:00",
+  "reelNoon": "12:00",
+  "reelEvening": "18:00",
+  "catalog_date_reel_time_name": "纯时间滚轮字段",
+  "catalog_date_reel_time_short": "时间滚轮",
+  "catalog_date_reel_time_purpose": "选择一天中的时刻",
+  "reelConfirm3": "设定时间"
 }

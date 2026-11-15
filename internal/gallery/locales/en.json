@@ -2328,5 +2328,16 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "reelTitle3": "Reminder time",
+  "reelEyebrow3": "Daily reminder",
+  "reelTimePlaceholder": "Select time",
+  "reelDesc3": "Choose a time of day with hour and minute drums, optional AM/PM, and explicit confirmation.",
+  "reelMorning": "09:00",
+  "reelNoon": "12:00",
+  "reelEvening": "18:00",
+  "catalog_date_reel_time_name": "Time Reel Picker",
+  "catalog_date_reel_time_short": "Time reel",
+  "catalog_date_reel_time_purpose": "Choose a time of day",
+  "reelConfirm3": "Set time"
 }

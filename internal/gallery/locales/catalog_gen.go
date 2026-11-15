@@ -27827,3 +27827,91 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// ReelTitle3 returns a localized message.
+func ReelTitle3() string { return In(i18n.Locale()).ReelTitle3() }
+
+// ReelTitle3 returns a localized message.
+func (msgs Messages) ReelTitle3() string {
+	return Catalog.Format(msgs.locale, "reelTitle3", nil)
+}
+
+// ReelEyebrow3 returns a localized message.
+func ReelEyebrow3() string { return In(i18n.Locale()).ReelEyebrow3() }
+
+// ReelEyebrow3 returns a localized message.
+func (msgs Messages) ReelEyebrow3() string {
+	return Catalog.Format(msgs.locale, "reelEyebrow3", nil)
+}
+
+// ReelTimePlaceholder returns a localized message.
+func ReelTimePlaceholder() string { return In(i18n.Locale()).ReelTimePlaceholder() }
+
+// ReelTimePlaceholder returns a localized message.
+func (msgs Messages) ReelTimePlaceholder() string {
+	return Catalog.Format(msgs.locale, "reelTimePlaceholder", nil)
+}
+
+// ReelDesc3 returns a localized message.
+func ReelDesc3() string { return In(i18n.Locale()).ReelDesc3() }
+
+// ReelDesc3 returns a localized message.
+func (msgs Messages) ReelDesc3() string {
+	return Catalog.Format(msgs.locale, "reelDesc3", nil)
+}
+
+// ReelMorning returns a localized message.
+func ReelMorning() string { return In(i18n.Locale()).ReelMorning() }
+
+// ReelMorning returns a localized message.
+func (msgs Messages) ReelMorning() string {
+	return Catalog.Format(msgs.locale, "reelMorning", nil)
+}
+
+// ReelNoon returns a localized message.
+func ReelNoon() string { return In(i18n.Locale()).ReelNoon() }
+
+// ReelNoon returns a localized message.
+func (msgs Messages) ReelNoon() string {
+	return Catalog.Format(msgs.locale, "reelNoon", nil)
+}
+
+// ReelEvening returns a localized message.
+func ReelEvening() string { return In(i18n.Locale()).ReelEvening() }
+
+// ReelEvening returns a localized message.
+func (msgs Messages) ReelEvening() string {
+	return Catalog.Format(msgs.locale, "reelEvening", nil)
+}
+
+// CatalogDateReelTimeName returns a localized message.
+func CatalogDateReelTimeName() string { return In(i18n.Locale()).CatalogDateReelTimeName() }
+
+// CatalogDateReelTimeName returns a localized message.
+func (msgs Messages) CatalogDateReelTimeName() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_time_name", nil)
+}
+
+// CatalogDateReelTimeShort returns a localized message.
+func CatalogDateReelTimeShort() string { return In(i18n.Locale()).CatalogDateReelTimeShort() }
+
+// CatalogDateReelTimeShort returns a localized message.
+func (msgs Messages) CatalogDateReelTimeShort() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_time_short", nil)
+}
+
+// CatalogDateReelTimePurpose returns a localized message.
+func CatalogDateReelTimePurpose() string { return In(i18n.Locale()).CatalogDateReelTimePurpose() }
+
+// CatalogDateReelTimePurpose returns a localized message.
+func (msgs Messages) CatalogDateReelTimePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_date_reel_time_purpose", nil)
+}
+
+// ReelConfirm3 returns a localized message.
+func ReelConfirm3() string { return In(i18n.Locale()).ReelConfirm3() }
+
+// ReelConfirm3 returns a localized message.
+func (msgs Messages) ReelConfirm3() string {
+	return Catalog.Format(msgs.locale, "reelConfirm3", nil)
+}
