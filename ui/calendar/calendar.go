@@ -70,6 +70,28 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 	if o.Months == 2 && w >= 700 && o.Mode < CalendarMonth && !s.zoom {
 		months = 2
 	}
+	if o.Mode < CalendarMonth && !s.zoom && !o.Disabled {
+		end := s.month.AddDate(0, months, 0)
+		visible := func(d time.Time) bool {
+			return dateNumber(d) >= dateNumber(s.month) && dateNumber(d) < dateNumber(end)
+		}
+		if !visible(s.cursor) || !calendarAllows(o, first, s.cursor) {
+			d := s.cursor
+			for range dateDays(s.month, end) - 1 {
+				if !visible(d) {
+					d = s.month
+				}
+				if calendarAllows(o, first, d) {
+					s.cursor = civil(d)
+					for i := range s.days {
+						s.focus = s.focus || s.days[i].Focused(c)
+					}
+					break
+				}
+				d = d.AddDate(0, 0, 1)
+			}
+		}
+	}
 	pick := func(d time.Time) {
 		if o.Disabled || o.ReadOnly {
 			return
@@ -280,6 +302,32 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 	if o.Mode == CalendarQuarter {
 		count, columns = 4, 2
 	}
+	unit := o.Mode
+	if s.zoom {
+		unit = CalendarMonth
+	}
+	first := calendarFirst(c, o.WeekStartsOn)
+	// This build's enabled units also choose the roving stop. Never retain a
+	// predicate result across builds: callers may change its captured inputs.
+	var dates [12]time.Time
+	var enabled [12]bool
+	for n := range count {
+		dates[n] = calendarUnitDate(month, n, o.Mode)
+		enabled[n] = s.zoom || o.Constraints.AllowsRange(dateUnit(dates[n], unit, first))
+	}
+	s.unitCursor = (s.unitCursor%count + count) % count
+	if !enabled[s.unitCursor] {
+		for offset := 1; offset <= count; offset++ {
+			at := (s.unitCursor + offset) % count
+			if enabled[at] {
+				s.unitCursor = at
+				for i := range s.units {
+					s.unitFocus = s.unitFocus || s.units[i].Focused(c)
+				}
+				break
+			}
+		}
+	}
 	names := s.labels.months
 	for row := 0; row < (count+columns-1)/columns; row++ {
 		c.Key(row)
@@ -289,28 +337,22 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 				if n >= count {
 					break
 				}
-				d := time.Date(month.Year(), time.Month(n+1), 1, 0, 0, 0, 0, month.Location())
+				d := dates[n]
 				label := names[n]
 				if o.Mode == CalendarYear {
-					d = time.Date(month.Year()/12*12+n, 1, 1, 0, 0, 0, 0, month.Location())
 					label = fmt.Sprint(d.Year())
 				}
 				if o.Mode == CalendarQuarter {
-					d = time.Date(month.Year(), time.Month(n*3+1), 1, 0, 0, 0, 0, month.Location())
 					label = fmt.Sprintf("Q%d", n+1)
 				}
-				unit := o.Mode
-				if s.zoom {
-					unit = CalendarMonth
-				}
-				r := dateUnit(d, unit, calendarFirst(c, o.WeekStartsOn))
+				r := dateUnit(d, unit, first)
 				selected := !o.Value.Start.IsZero() && dateNumber(o.Value.Start) >= dateNumber(r.Start) && dateNumber(o.Value.Start) <= dateNumber(r.End)
 				variant := button.Quiet
 				if selected {
 					variant = button.Primary
 				}
 				c.Key(col)
-				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: variant}}).Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).Height(48).Disabled(o.Disabled || (!s.zoom && !o.Constraints.AllowsRange(r)))
+				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: variant}}).Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).Height(48).Disabled(o.Disabled || !enabled[n])
 				b.Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly)
 				if s.unitFocus && n == s.unitCursor {
 					s.units[n].Focus(c)
@@ -323,14 +365,7 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 					b.OnShortcut(0, key.k, func() {
 						for tries := 1; tries <= count; tries++ {
 							at := (n + key.delta*tries + count*12) % count
-							target := time.Date(month.Year(), time.Month(at+1), 1, 0, 0, 0, 0, month.Location())
-							if o.Mode == CalendarYear {
-								target = time.Date(month.Year()/12*12+at, 1, 1, 0, 0, 0, 0, month.Location())
-							}
-							if o.Mode == CalendarQuarter {
-								target = time.Date(month.Year(), time.Month(at*3+1), 1, 0, 0, 0, 0, month.Location())
-							}
-							if s.zoom || o.Constraints.AllowsRange(dateUnit(target, o.Mode, calendarFirst(c, o.WeekStartsOn))) {
+							if enabled[at] {
 								s.unitCursor = at
 								s.unitFocus = true
 								break
@@ -365,4 +400,14 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 			}
 		})
 	}
+}
+
+func calendarUnitDate(month time.Time, n int, mode CalendarMode) time.Time {
+	if mode == CalendarYear {
+		return time.Date(month.Year()/12*12+n, 1, 1, 0, 0, 0, 0, month.Location())
+	}
+	if mode == CalendarQuarter {
+		n *= 3
+	}
+	return time.Date(month.Year(), time.Month(n+1), 1, 0, 0, 0, 0, month.Location())
 }

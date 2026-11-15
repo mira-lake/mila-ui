@@ -88,7 +88,7 @@ func DateRangePicker(c *ui.Context, s *DateFieldState, value *DateRange, o DateR
 	opts.Mode = CalendarRange
 	opts.Confirm = true
 	return dateField(c, s, CalendarValue{DateRange: *value}, opts, o.Presets, o.Months, func(v CalendarValue) {
-		*value = v.DateRange
+		*value = DateRange{civil(v.Start), civil(v.End)}
 		if o.OnChange != nil {
 			o.OnChange(*value)
 		}
