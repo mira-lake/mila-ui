@@ -84,6 +84,7 @@ type State struct {
 	Timers                  timerFamily
 	InlineReadouts          inlineReadoutFamily
 	NoticeFamily            notificationFamily
+	NotificationCenter      [3]notificationCenterDemo
 	PieCharts               pieChartFamily
 	BarCharts               barChartFamily
 	AreaCharts              areaChartFamily

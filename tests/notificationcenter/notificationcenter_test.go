@@ -1,0 +1,260 @@
+package notificationcenter_test
+
+import (
+	"fmt"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"slices"
+	"testing"
+	"time"
+)
+
+func click(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	a, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok {
+		t.Fatalf("missing button %q", label)
+	}
+	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	tt.Advance(time.Second)
+}
+
+func TestHostAdoptionAndIntentSnapshots(t *testing.T) {
+	var s notificationcenter.State
+	items := []notificationcenter.Item{{ID: "a", Title: "Alpha", Preview: "Preview", Detail: "Full detail", Action: "View object"}, {ID: "b", Title: "Beta", Read: true}}
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	var intents []notificationcenter.Intent
+	var target string
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true, OnIntent: func(i notificationcenter.Intent) { intents = append(intents, i) }, OnAction: func(id string) { target = id }})
+		})
+	}, 640, 720)
+	click(t, tt, "Notifications, 1 Unread")
+	click(t, tt, "Alpha")
+	click(t, tt, "View object")
+	if target != "a" || s.UnreadCount() != 1 {
+		t.Fatal("navigation changed read facts")
+	}
+	click(t, tt, "Mark read")
+	if len(intents) != 1 || !slices.Equal(intents[0].IDs, []string{"a"}) || !intents[0].Read || s.UnreadCount() != 1 {
+		t.Fatal("unadopted intent changed facts")
+	}
+	click(t, tt, "Mark all read")
+	snapshot := intents[len(intents)-1]
+	items = append([]notificationcenter.Item{{ID: "new", Title: "New"}}, items...)
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !slices.Equal(snapshot.IDs, []string{"a"}) || s.UnreadCount() != 2 {
+		t.Fatal("new message joined old bulk snapshot")
+	}
+	for i := range items {
+		if slices.Contains(snapshot.IDs, items[i].ID) {
+			items[i].Read = true
+		}
+	}
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	click(t, tt, "Unread")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Alpha"); ok {
+		t.Fatal("read row remained in unread projection")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "New"); !ok {
+		t.Fatal("new unread row absent")
+	}
+	click(t, tt, "All")
+	if a, ok := tt.AccessByRole(ui.RoleButton, "Alpha"); !ok || !a.Expanded {
+		t.Fatal("same-ID adoption lost expansion")
+	}
+	click(t, tt, "Clear read")
+	clear := intents[len(intents)-1]
+	if !clear.Remove || !slices.Equal(clear.IDs, []string{"a", "b"}) {
+		t.Fatalf("clear: %+v", clear)
+	}
+	if err := s.SetItems(nil); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	if s.UnreadCount() != 0 {
+		t.Fatal("empty snapshot count")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if s.Open {
+		t.Fatal("Escape did not close")
+	}
+	if tt.FramePending() {
+		t.Fatal("closed center schedules frames")
+	}
+}
+
+func TestInvalidSnapshotsAreAtomicAndCopied(t *testing.T) {
+	var s notificationcenter.State
+	items := []notificationcenter.Item{{ID: "one"}}
+	if err := s.SetItems(items); err != nil {
+		t.Fatal(err)
+	}
+	items[0].Read = true
+	if s.UnreadCount() != 1 {
+		t.Fatal("retained mutable host slice")
+	}
+	for _, bad := range [][]notificationcenter.Item{{{}}, {{ID: "a"}, {ID: "a"}}, make([]notificationcenter.Item, notificationcenter.MaxItems+1)} {
+		if s.SetItems(bad) == nil || s.UnreadCount() != 1 {
+			t.Fatal("invalid snapshot partially adopted")
+		}
+	}
+	max := make([]notificationcenter.Item, notificationcenter.MaxItems)
+	for i := range max {
+		max[i].ID = fmt.Sprint(i)
+	}
+	if err := s.SetItems(max); err != nil || s.UnreadCount() != len(max) {
+		t.Fatal("explicit capacity unsupported")
+	}
+}
+
+func TestFocusRemovalDisableUnmountAndMultipleInstances(t *testing.T) {
+	var a, b notificationcenter.State
+	if err := a.SetItems([]notificationcenter.Item{{ID: "a", Title: "Alpha"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.SetItems([]notificationcenter.Item{{ID: "b", Title: "Beta"}}); err != nil {
+		t.Fatal(err)
+	}
+	disabled, visible := false, true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			if visible {
+				c.Key("a")
+				notificationcenter.Center(c, &a, notificationcenter.Options{Labels: notificationcenter.Labels{Title: "First"}, Disabled: disabled, ReduceMotion: true})
+			}
+			c.Key("b")
+			notificationcenter.Center(c, &b, notificationcenter.Options{Labels: notificationcenter.Labels{Title: "Second"}, ReduceMotion: true})
+		})
+	}, 640, 720)
+	click(t, tt, "First, 1 Unread")
+	click(t, tt, "Alpha")
+	if err := a.SetItems(nil); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	if f, ok := tt.AccessByRole(ui.RoleButton, "All"); !ok || !f.Focused {
+		t.Fatal("removing focused row did not focus view switch")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if a.Open || b.Open {
+		t.Fatal("Escape leaked instance state")
+	}
+	if f, ok := tt.AccessByRole(ui.RoleButton, "First, 0 Unread"); !ok || !f.Focused {
+		t.Fatal("Escape failed to return focus")
+	}
+	click(t, tt, "Second, 1 Unread")
+	if a.Open || !b.Open {
+		t.Fatal("instances share open state")
+	}
+	b.Open = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if f, _ := tt.AccessByRole(ui.RoleButton, "Second, 1 Unread"); !f.Focused {
+		t.Fatal("external close lost trigger focus")
+	}
+	click(t, tt, "First, 0 Unread")
+	disabled = true
+	tt.Frame()
+	if a.Open {
+		t.Fatal("disabled trigger kept panel")
+	}
+	disabled = false
+	tt.Frame()
+	click(t, tt, "First, 0 Unread")
+	visible = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if a.Open {
+		t.Fatal("unmounted trigger retained open state")
+	}
+	if tt.FramePending() {
+		t.Fatal("static hidden panel still requests frames")
+	}
+}
+
+func TestMotionSettlesAndPanelFitsShortWindow(t *testing.T) {
+	for _, size := range [][2]int{{640, 720}, {320, 360}} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			var s notificationcenter.State
+			items := []notificationcenter.Item{{ID: "a", Title: "A very long notification title that must not push actions out", Detail: "A long detail with enough content to wrap across multiple lines in a narrow panel. A long detail with enough content to wrap across multiple lines in a narrow panel."}, {ID: "b", Title: "Beta"}}
+			if err := s.SetItems(items); err != nil {
+				t.Fatal(err)
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(16).Children(func() {
+					notificationcenter.Center(c, &s, notificationcenter.Options{OnIntent: func(i notificationcenter.Intent) {
+						for j := range items {
+							if slices.Contains(i.IDs, items[j].ID) {
+								items[j].Read = i.Read
+							}
+						}
+						if err := s.SetItems(items); err != nil {
+							t.Fatal(err)
+						}
+					}})
+				})
+			}, size[0], size[1])
+			click(t, tt, "Notifications, 2 Unread")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "Notifications")
+			if !ok {
+				t.Fatal("missing popup")
+			}
+			if popup.Bounds.X < 0 || popup.Bounds.Y < 0 || popup.Bounds.X+popup.Bounds.W > float32(size[0])+1 || popup.Bounds.Y+popup.Bounds.H > float32(size[1])+1 {
+				t.Fatalf("popup overflow: %+v", popup.Bounds)
+			}
+			click(t, tt, items[0].Title)
+			if !tt.HasText(items[0].Detail) {
+				t.Fatal("long details absent")
+			}
+			tt.Advance(2 * time.Second)
+			if tt.FramePending() {
+				t.Fatal("stationary panel schedules frames")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(2 * time.Second)
+			if tt.FramePending() {
+				t.Fatal("closed animated panel schedules frames")
+			}
+		})
+	}
+}
+
+func TestEscapeDoesNotCloseParentDialog(t *testing.T) {
+	var s notificationcenter.State
+	dialog := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.DialogBase(c, &dialog, func(back, panel ui.Element) {
+			panel.Column().Size(500, 400).Children(func() { notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true}) })
+		})
+	}, 640, 720)
+	click(t, tt, "Notifications, 0 Unread")
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if s.Open || !dialog {
+		t.Fatal("Escape closed parent dialog")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if dialog {
+		t.Fatal("parent dialog could not handle subsequent Escape")
+	}
+}

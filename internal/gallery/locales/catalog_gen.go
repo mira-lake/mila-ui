@@ -27827,3 +27827,277 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// NcTitle returns a localized message.
+func NcTitle() string { return In(i18n.Locale()).NcTitle() }
+
+// NcTitle returns a localized message.
+func (msgs Messages) NcTitle() string {
+	return Catalog.Format(msgs.locale, "ncTitle", nil)
+}
+
+// NcPurpose returns a localized message.
+func NcPurpose() string { return In(i18n.Locale()).NcPurpose() }
+
+// NcPurpose returns a localized message.
+func (msgs Messages) NcPurpose() string {
+	return Catalog.Format(msgs.locale, "ncPurpose", nil)
+}
+
+// NcWorkspace returns a localized message.
+func NcWorkspace() string { return In(i18n.Locale()).NcWorkspace() }
+
+// NcWorkspace returns a localized message.
+func (msgs Messages) NcWorkspace() string {
+	return Catalog.Format(msgs.locale, "ncWorkspace", nil)
+}
+
+// NcIndex returns a localized message.
+func NcIndex() string { return In(i18n.Locale()).NcIndex() }
+
+// NcIndex returns a localized message.
+func (msgs Messages) NcIndex() string {
+	return Catalog.Format(msgs.locale, "ncIndex", nil)
+}
+
+// NcIndexPreview returns a localized message.
+func NcIndexPreview() string { return In(i18n.Locale()).NcIndexPreview() }
+
+// NcIndexPreview returns a localized message.
+func (msgs Messages) NcIndexPreview() string {
+	return Catalog.Format(msgs.locale, "ncIndexPreview", nil)
+}
+
+// NcIndexDetail returns a localized message.
+func NcIndexDetail() string { return In(i18n.Locale()).NcIndexDetail() }
+
+// NcIndexDetail returns a localized message.
+func (msgs Messages) NcIndexDetail() string {
+	return Catalog.Format(msgs.locale, "ncIndexDetail", nil)
+}
+
+// NcExport returns a localized message.
+func NcExport() string { return In(i18n.Locale()).NcExport() }
+
+// NcExport returns a localized message.
+func (msgs Messages) NcExport() string {
+	return Catalog.Format(msgs.locale, "ncExport", nil)
+}
+
+// NcExportDetail returns a localized message.
+func NcExportDetail() string { return In(i18n.Locale()).NcExportDetail() }
+
+// NcExportDetail returns a localized message.
+func (msgs Messages) NcExportDetail() string {
+	return Catalog.Format(msgs.locale, "ncExportDetail", nil)
+}
+
+// NcFailed returns a localized message.
+func NcFailed() string { return In(i18n.Locale()).NcFailed() }
+
+// NcFailed returns a localized message.
+func (msgs Messages) NcFailed() string {
+	return Catalog.Format(msgs.locale, "ncFailed", nil)
+}
+
+// NcFailedPreview returns a localized message.
+func NcFailedPreview() string { return In(i18n.Locale()).NcFailedPreview() }
+
+// NcFailedPreview returns a localized message.
+func (msgs Messages) NcFailedPreview() string {
+	return Catalog.Format(msgs.locale, "ncFailedPreview", nil)
+}
+
+// NcFailedDetail returns a localized message.
+func NcFailedDetail() string { return In(i18n.Locale()).NcFailedDetail() }
+
+// NcFailedDetail returns a localized message.
+func (msgs Messages) NcFailedDetail() string {
+	return Catalog.Format(msgs.locale, "ncFailedDetail", nil)
+}
+
+// NcSaved returns a localized message.
+func NcSaved() string { return In(i18n.Locale()).NcSaved() }
+
+// NcSaved returns a localized message.
+func (msgs Messages) NcSaved() string {
+	return Catalog.Format(msgs.locale, "ncSaved", nil)
+}
+
+// NcSavedPreview returns a localized message.
+func NcSavedPreview() string { return In(i18n.Locale()).NcSavedPreview() }
+
+// NcSavedPreview returns a localized message.
+func (msgs Messages) NcSavedPreview() string {
+	return Catalog.Format(msgs.locale, "ncSavedPreview", nil)
+}
+
+// NcSavedDetail returns a localized message.
+func NcSavedDetail() string { return In(i18n.Locale()).NcSavedDetail() }
+
+// NcSavedDetail returns a localized message.
+func (msgs Messages) NcSavedDetail() string {
+	return Catalog.Format(msgs.locale, "ncSavedDetail", nil)
+}
+
+// NcView returns a localized message.
+func NcView() string { return In(i18n.Locale()).NcView() }
+
+// NcView returns a localized message.
+func (msgs Messages) NcView() string {
+	return Catalog.Format(msgs.locale, "ncView", nil)
+}
+
+// NcAll returns a localized message.
+func NcAll() string { return In(i18n.Locale()).NcAll() }
+
+// NcAll returns a localized message.
+func (msgs Messages) NcAll() string {
+	return Catalog.Format(msgs.locale, "ncAll", nil)
+}
+
+// NcUnread returns a localized message.
+func NcUnread() string { return In(i18n.Locale()).NcUnread() }
+
+// NcUnread returns a localized message.
+func (msgs Messages) NcUnread() string {
+	return Catalog.Format(msgs.locale, "ncUnread", nil)
+}
+
+// NcMarkRead returns a localized message.
+func NcMarkRead() string { return In(i18n.Locale()).NcMarkRead() }
+
+// NcMarkRead returns a localized message.
+func (msgs Messages) NcMarkRead() string {
+	return Catalog.Format(msgs.locale, "ncMarkRead", nil)
+}
+
+// NcMarkUnread returns a localized message.
+func NcMarkUnread() string { return In(i18n.Locale()).NcMarkUnread() }
+
+// NcMarkUnread returns a localized message.
+func (msgs Messages) NcMarkUnread() string {
+	return Catalog.Format(msgs.locale, "ncMarkUnread", nil)
+}
+
+// NcMarkAll returns a localized message.
+func NcMarkAll() string { return In(i18n.Locale()).NcMarkAll() }
+
+// NcMarkAll returns a localized message.
+func (msgs Messages) NcMarkAll() string {
+	return Catalog.Format(msgs.locale, "ncMarkAll", nil)
+}
+
+// NcClear returns a localized message.
+func NcClear() string { return In(i18n.Locale()).NcClear() }
+
+// NcClear returns a localized message.
+func (msgs Messages) NcClear() string {
+	return Catalog.Format(msgs.locale, "ncClear", nil)
+}
+
+// NcEmpty returns a localized message.
+func NcEmpty() string { return In(i18n.Locale()).NcEmpty() }
+
+// NcEmpty returns a localized message.
+func (msgs Messages) NcEmpty() string {
+	return Catalog.Format(msgs.locale, "ncEmpty", nil)
+}
+
+// NcCaughtUp returns a localized message.
+func NcCaughtUp() string { return In(i18n.Locale()).NcCaughtUp() }
+
+// NcCaughtUp returns a localized message.
+func (msgs Messages) NcCaughtUp() string {
+	return Catalog.Format(msgs.locale, "ncCaughtUp", nil)
+}
+
+// NcClose returns a localized message.
+func NcClose() string { return In(i18n.Locale()).NcClose() }
+
+// NcClose returns a localized message.
+func (msgs Messages) NcClose() string {
+	return Catalog.Format(msgs.locale, "ncClose", nil)
+}
+
+// NcObjectTitle returns a localized message.
+func NcObjectTitle() string { return In(i18n.Locale()).NcObjectTitle() }
+
+// NcObjectTitle returns a localized message.
+func (msgs Messages) NcObjectTitle() string {
+	return Catalog.Format(msgs.locale, "ncObjectTitle", nil)
+}
+
+// NcObjectBody returns a localized message.
+func NcObjectBody() string { return In(i18n.Locale()).NcObjectBody() }
+
+// NcObjectBody returns a localized message.
+func (msgs Messages) NcObjectBody() string {
+	return Catalog.Format(msgs.locale, "ncObjectBody", nil)
+}
+
+// NcAdd returns a localized message.
+func NcAdd() string { return In(i18n.Locale()).NcAdd() }
+
+// NcAdd returns a localized message.
+func (msgs Messages) NcAdd() string {
+	return Catalog.Format(msgs.locale, "ncAdd", nil)
+}
+
+// NcUpdate returns a localized message.
+func NcUpdate() string { return In(i18n.Locale()).NcUpdate() }
+
+// NcUpdate returns a localized message.
+func (msgs Messages) NcUpdate() string {
+	return Catalog.Format(msgs.locale, "ncUpdate", nil)
+}
+
+// NcReject returns a localized message.
+func NcReject() string { return In(i18n.Locale()).NcReject() }
+
+// NcReject returns a localized message.
+func (msgs Messages) NcReject() string {
+	return Catalog.Format(msgs.locale, "ncReject", nil)
+}
+
+// NcNow returns a localized message.
+func NcNow() string { return In(i18n.Locale()).NcNow() }
+
+// NcNow returns a localized message.
+func (msgs Messages) NcNow() string {
+	return Catalog.Format(msgs.locale, "ncNow", nil)
+}
+
+// NcRecovered returns a localized message.
+func NcRecovered() string { return In(i18n.Locale()).NcRecovered() }
+
+// NcRecovered returns a localized message.
+func (msgs Messages) NcRecovered() string {
+	return Catalog.Format(msgs.locale, "ncRecovered", nil)
+}
+
+// NcRecoveredBody returns a localized message.
+func NcRecoveredBody() string { return In(i18n.Locale()).NcRecoveredBody() }
+
+// NcRecoveredBody returns a localized message.
+func (msgs Messages) NcRecoveredBody() string {
+	return Catalog.Format(msgs.locale, "ncRecoveredBody", nil)
+}
+
+// CatalogNotificationCenterName returns a localized message.
+func CatalogNotificationCenterName() string { return In(i18n.Locale()).CatalogNotificationCenterName() }
+
+// CatalogNotificationCenterName returns a localized message.
+func (msgs Messages) CatalogNotificationCenterName() string {
+	return Catalog.Format(msgs.locale, "catalog_notification_center_name", nil)
+}
+
+// CatalogNotificationCenterPurpose returns a localized message.
+func CatalogNotificationCenterPurpose() string {
+	return In(i18n.Locale()).CatalogNotificationCenterPurpose()
+}
+
+// CatalogNotificationCenterPurpose returns a localized message.
+func (msgs Messages) CatalogNotificationCenterPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_notification_center_purpose", nil)
+}
