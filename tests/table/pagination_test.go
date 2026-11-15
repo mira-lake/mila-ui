@@ -71,6 +71,37 @@ func TestPaginationIntentsAndAvailability(t *testing.T) {
 	}
 }
 
+func TestPaginationFooterKeepsActionsStableAcrossDigitCount(t *testing.T) {
+	for _, width := range []float32{380, 733, 1280} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			page, loaded := 9, 9
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(24).Children(func() {
+					table.Pagination(c, table.PageOptions{
+						Page: page, PageSize: 1, Loaded: loaded, Total: 100,
+						HasMore: true, Previous: func() {}, Next: func() {},
+					})
+				})
+			}, int(width), 240)
+			tt.SetLocale("en")
+			before, ok := tt.Find("Next page")
+			if !ok {
+				t.Fatal("missing next action")
+			}
+			page, loaded = 10, 10
+			tt.Frame()
+			after, _ := tt.Find("Next page")
+			previous, _ := tt.Find("Previous page")
+			if before != after {
+				t.Fatalf("digit count moved action: before=%+v after=%+v", before, after)
+			}
+			if after.X+after.W > width-24 || previous.X < 24 || previous.Y != after.Y || previous.X+previous.W > after.X {
+				t.Fatalf("footer actions overlap or escape width %v: previous=%+v next=%+v", width, previous, after)
+			}
+		})
+	}
+}
+
 func TestPageNavWindowRulesAndBoundaries(t *testing.T) {
 	page, pageCount := 1, 0
 	var intents []int
@@ -357,6 +388,49 @@ func TestPageNavExternalUpdatesKeyboardFocusAndReduceMotion(t *testing.T) {
 	}
 	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"4", "5", "6", "7", "8"}) {
 		t.Fatalf("ReduceMotion window = %v, want [4 5 6 7 8]", got)
+	}
+}
+
+func TestPageNavFarJumpEntersNearDestination(t *testing.T) {
+	page := 2
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			table.PageNav(c.Key("pager"), table.PageNavOptions{
+				Page: page, PageCount: 50,
+				OnPageChange: func(next int) { page = next },
+			})
+			ui.Button(c, "Last page").OnClick(func() { page = 50 })
+			ui.Button(c, "First page").OnClick(func() { page = 1 })
+		})
+	}, 520, 200)
+
+	for _, jump := range []struct {
+		label string
+		page  int
+	}{
+		{"Last page", 50},
+		{"First page", 1},
+	} {
+		if err := tt.Click(jump.label); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.FramePending() {
+			t.Fatal("far jump must retain a short directional spring")
+		}
+		for range 24 {
+			for p := 20; p <= 30; p++ {
+				if tt.HasText(fmt.Sprint(p)) {
+					t.Fatalf("far jump toward %d swept unrelated page %d", jump.page, p)
+				}
+			}
+			tt.Advance(20 * time.Millisecond)
+		}
+		tt.Advance(time.Second)
+		info, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("第 %d 页", jump.page))
+		if !ok || info.Current != ui.CurrentPage || page != jump.page || tt.FramePending() {
+			t.Fatalf("far jump did not settle on %d: info=%+v page=%d pending=%v", jump.page, info, page, tt.FramePending())
+		}
 	}
 }
 

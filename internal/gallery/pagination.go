@@ -104,13 +104,14 @@ func renderPaginationStage(c *ui.Context, d *paginationDemo, index int) {
 				"start": start,
 				"end":   end,
 				"total": total,
-			})).FontSize(theme.FontBody).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			})).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
 
 			c.Key("pager")
 			table.PageNav(c, table.PageNavOptions{
 				Page:         d.Page,
 				PageCount:    d.PageCount,
 				Disabled:     d.Disabled,
+				Busy:         d.Busy,
 				ReduceMotion: d.Reduced,
 				OnPageChange: func(next int) {
 					d.Page = next
@@ -197,6 +198,11 @@ func renderPaginationSettings(c *ui.Context, d *paginationDemo, index int) {
 				Label: galleryText(lang, "paginationDemoDisabled"),
 			})
 
+			c.Key("busy")
+			checkbox.Checkbox(c, &d.Busy, checkbox.CheckboxOptions{
+				Label: galleryText(lang, "paginationDemoBusy"),
+			})
+
 			c.Key("reduced")
 			checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{
 				Label: galleryText(lang, "paginationDemoReduceMotion"),
@@ -276,11 +282,12 @@ table.PageNav(c.Key("pager"), table.PageNavOptions{
 	Page:         page,
 	PageCount:    %d,
 	Disabled:     %t,
+	Busy:         %t,
 	ReduceMotion: %t,
 	OnPageChange: func(next int) {
 		page = next
 	},
-})`, d.Page, d.PageCount, d.Disabled, d.Reduced)
+})`, d.Page, d.PageCount, d.Disabled, d.Busy, d.Reduced)
 	}
 	total := -1
 	if d.KnownTotal {

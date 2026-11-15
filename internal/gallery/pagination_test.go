@@ -101,6 +101,18 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 		t.Fatalf("preset 12 pages not reflected: count=%d", demo.PageCount)
 	}
 
+	click(ui.RoleCheckBox, "Busy")
+	if !demo.Busy || !strings.Contains(demo.source(0, "en"), "Busy:         true") {
+		t.Fatal("Busy setting did not update PageNav and its snippet")
+	}
+	if nav, ok := tt.AccessByRole(ui.RoleNavigation, "Pagination"); !ok || !nav.Busy {
+		t.Fatalf("Busy setting did not reach navigation semantics: %+v", nav)
+	}
+	click(ui.RoleButton, "Page 6")
+	if demo.Page != 5 {
+		t.Fatal("Busy PageNav accepted a navigation intent")
+	}
+
 	for index := range 2 {
 		var d paginationDemo
 		code := d.source(index, "en")
