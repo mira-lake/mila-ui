@@ -1,11 +1,10 @@
 package gallery
 
 import (
-	"fmt"
+	_ "embed"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
-	"strings"
 )
 
 type contentsDemo struct {
@@ -14,31 +13,13 @@ type contentsDemo struct {
 	source string
 }
 
+//go:embed content/anthropic-terms.md
+var contentsArticle string
+
 func newContentsDemo() *contentsDemo {
-	d := &contentsDemo{}
-	var b strings.Builder
-	b.WriteString("# 城市里的慢行网络\n\n一条可步行的街道，让日常目的地重新靠近。本文从观察、路线和街区尺度，讨论怎样把零散的路径连接成一张完整的慢行网络。\n\n")
-	titles := []string{"从日常出发", "一公里的生活半径", "观察路口与停留", "看见不同的步行速度", "把断点连接起来", "跨越河流与铁路", "让学校成为邻里的一部分：从清晨上学到傍晚散步的共同路径", "树荫、水与季节", "留下可以停留的位置", "夜间的方向与安全", "记录变化", "下一段路"}
-	for i, title := range titles {
-		level := "##"
-		if i%3 != 0 {
-			level = "###"
-		}
-		if i == 3 || i == 7 {
-			level = "####"
-		}
-		fmt.Fprintf(&b, "%s %s\n\n", level, title)
-		for j := 0; j < 3; j++ {
-			b.WriteString("沿着街道步行时，最容易记住的常常是细小的地方：转角的树、临街的座位、等候信号灯时可以避雨的屋檐。**连续的体验**来自这些地方之间可靠的连接，而不只是一条画在地图上的线。\n\n")
-		}
-		if i == 4 {
-			b.WriteString("```go\ntype Route struct {\n    Name string\n    Length int\n}\n```\n\n")
-		}
-	}
-	b.WriteString("## 继续阅读\n\n带着一张地图，走进下一条街道。\n")
-	d.source = b.String()
-	return d
+	return &contentsDemo{source: contentsArticle}
 }
+
 func contentsView(c *ui.Context, width float32) {
 	root := ui.Column(c).FillWidth().MinWidth(0)
 	d := *ui.Local(root, "contents", newContentsDemo)
