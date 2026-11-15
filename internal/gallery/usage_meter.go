@@ -204,7 +204,7 @@ func (s *State) usageMeterSections(index int) []documentSection {
 func usageMeterCatalogEntry(index int) CatalogEntry {
 	group, module := "基础控件", "用量条"
 	if index == 6 {
-		group, module = "场景组合", "上下文与用量"
+		group, module = "AI 组件", "上下文与用量"
 	}
 	return CatalogEntry{Index: 238 + index, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Doc: "docs/components/usage-meter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.usageMeterSections(index) {

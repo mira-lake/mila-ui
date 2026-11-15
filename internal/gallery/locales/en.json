@@ -1,4 +1,8 @@
 {
+  "catalog_menu_session_context_name": "Row Action Menu",
+  "catalog_menu_session_context_purpose": "Row actions share one menu between the more button and right click, without changing selection or the original target.",
+  "menuHoldTitle": "Hold-to-Confirm Action Menu",
+  "menuHoldPurpose": "Hold a dangerous menu action for 0.6 seconds to confirm; ordinary actions remain single-click.",
   "@@locale": "en",
   "@actionBranchFeedback": {
     "description": "Copy and expanding button examples; retain public API identifiers."
@@ -1274,7 +1278,13 @@
   "navCombinedInputs": "Combined inputs",
   "navCommandPalette": "Command palette",
   "navComposer": "Conversation composer",
-  "navCompositions": "Compositions",
+  "navAIComponents": "AI Components",
+  "navMilacodeComponents": "editor Components",
+  "navDefaultLayout": "Default Layout",
+  "navA2Area": "A2 Area",
+  "navC1Area": "C1 Area",
+  "layoutCodeTitle": "Layout Skeleton",
+  "navCompositions": "General Compositions",
   "navData": "Data display",
   "navDates": "Date and time",
   "navDemoAccount": "Example account · Regional",

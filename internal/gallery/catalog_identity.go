@@ -47,7 +47,12 @@ var navigationEnglishNames = map[string]string{
 	"活动地形":         "Activity Terrain",
 	"基础控件":         "Foundation",
 	"专业组件":         "Specialized",
-	"场景组合":         "Compositions",
+	"AI 组件":        "AI Components",
+	"editor组件":   "editor Components",
+	"布局默认":         "Default Layout",
+	"A2区":          "A2 Area",
+	"C1区":          "C1 Area",
+	"场景组合":         "General Compositions",
 	"完整页面":         "Pages",
 	"待整理":          "Unsorted",
 	"按钮":           "Button",
@@ -244,6 +249,8 @@ func sidebarBadge(entry CatalogEntry) string {
 // LookupCatalogCode resolves an exact component code independently of locale,
 // current classification, display order or retained numeric page aliases.
 var catalogCodeAliases = map[string]string{
+	"sessionmenu-02":    "ActionMenu-01",
+	"sessionmenu-03":    "ActionMenu-02",
 	"legacy-001":        "DesignFoundation-01",
 	"editor-03":       "ShellLayout-01",
 	"navigationmenu-01": "Sidebar-03",

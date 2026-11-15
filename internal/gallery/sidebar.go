@@ -558,7 +558,7 @@ func sidebarCatalogEntry(index int) CatalogEntry {
 	}
 	group, module := "基础控件", "侧边栏"
 	if index == projectNavigationFormIndex {
-		group, module = "场景组合", "项目与会话导航"
+		group, module = "AI 组件", "项目与会话导航"
 	}
 	name := galleryText("zh-Hans", key+"_name")
 	doc := "docs/components/sidebar.md"

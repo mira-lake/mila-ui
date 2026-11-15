@@ -10,7 +10,7 @@ import (
 )
 
 func TestCatalogNavigationKeepsLegacyAndUnknownEntries(t *testing.T) {
-	if !slices.Equal(browserGroups, []string{"视觉标准", "基础控件", "专业组件", "场景组合", "完整页面", "待整理"}) {
+	if !slices.Equal(browserGroups, []string{"视觉标准", "基础控件", "专业组件", "场景组合", "AI 组件", "editor组件", "待整理"}) {
 		t.Fatal("navigation order differs from the adopted taxonomy")
 	}
 	seen := map[string]bool{}
@@ -91,6 +91,41 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(0)))
 			if s.Page != 0 || s.Browser.NavigationOpen {
 				t.Fatal("design foundation example cannot be opened from visual standards")
+			}
+		})
+	}
+}
+
+func TestDomainNavigationPreservesFormsAndModuleLinks(t *testing.T) {
+	for _, item := range []struct {
+		code, group, module, oldModule string
+	}{
+		{"ProjectNavigation-01", "AI 组件", "项目与会话导航", "场景组合/项目与会话导航"},
+		{"Working-01", "AI 组件", "工作状态条", "working-bar"},
+		{"AIInlineEdit-01", "AI 组件", "AI 行内编辑", "专业组件/AI 行内编辑"},
+		{"ShellLayout-01", "editor组件", "布局默认", "workbench-shell"},
+		{"ThreadInfo-01", "editor组件", "C1区", "c1-area"},
+		{"SessionMenu-01", "editor组件", "A2区", "a2-area"},
+		{"ActionMenu-01", "基础控件", "菜单", "menu"},
+		{"ActionMenu-02", "基础控件", "菜单", "menu"},
+	} {
+		t.Run(item.code, func(t *testing.T) {
+			entry, ok := LookupCatalogCode(item.code)
+			if !ok || navigationGroup(entry) != item.group || entry.NavigationModule != item.module {
+				t.Fatalf("%s is missing from %s / %s", item.code, item.group, item.module)
+			}
+			s := New()
+			defer s.Close()
+			for _, locator := range []string{item.code, entry.ID, fmt.Sprint(entry.Index)} {
+				s.RestoreBrowserLocation("#components/" + locator)
+				if s.Mode != "" || s.Page != entry.Index || s.BrowserLocation() != "#components/"+item.code {
+					t.Fatalf("form locator %q lost its stable identity", locator)
+				}
+			}
+			s.RestoreBrowserLocation("#components/module/" + item.oldModule)
+			wantModule := browserModuleKey(item.group, item.module)
+			if s.Mode != "module" || s.Browser.Module != wantModule || !*s.browserGroupOpen(item.group) || !*s.browserModuleOpen(item.group, item.module) {
+				t.Fatalf("module link %q did not open its new home", item.oldModule)
 			}
 		})
 	}

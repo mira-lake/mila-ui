@@ -15840,6 +15840,46 @@ func (msgs Messages) NavComposer() string {
 	return Catalog.Format(msgs.locale, "navComposer", nil)
 }
 
+// NavAIComponents returns a localized message.
+func NavAIComponents() string { return In(i18n.Locale()).NavAIComponents() }
+
+// NavAIComponents returns a localized message.
+func (msgs Messages) NavAIComponents() string {
+	return Catalog.Format(msgs.locale, "navAIComponents", nil)
+}
+
+// NavMilacodeComponents returns a localized message.
+func NavMilacodeComponents() string { return In(i18n.Locale()).NavMilacodeComponents() }
+
+// NavMilacodeComponents returns a localized message.
+func (msgs Messages) NavMilacodeComponents() string {
+	return Catalog.Format(msgs.locale, "navMilacodeComponents", nil)
+}
+
+// NavDefaultLayout returns a localized message.
+func NavDefaultLayout() string { return In(i18n.Locale()).NavDefaultLayout() }
+
+// NavDefaultLayout returns a localized message.
+func (msgs Messages) NavDefaultLayout() string {
+	return Catalog.Format(msgs.locale, "navDefaultLayout", nil)
+}
+
+// NavA2Area returns a localized message.
+func NavA2Area() string { return In(i18n.Locale()).NavA2Area() }
+
+// NavA2Area returns a localized message.
+func (msgs Messages) NavA2Area() string {
+	return Catalog.Format(msgs.locale, "navA2Area", nil)
+}
+
+// NavC1Area returns a localized message.
+func NavC1Area() string { return In(i18n.Locale()).NavC1Area() }
+
+// NavC1Area returns a localized message.
+func (msgs Messages) NavC1Area() string {
+	return Catalog.Format(msgs.locale, "navC1Area", nil)
+}
+
 // NavCompositions returns a localized message.
 func NavCompositions() string { return In(i18n.Locale()).NavCompositions() }
 

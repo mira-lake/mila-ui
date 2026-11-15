@@ -1131,7 +1131,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Gauge()
 	case "上下文窗口":
 		return icons.CircleDot()
-	case "信息面板":
+	case "C1区", "信息面板":
 		return icons.PanelsTopLeft()
 	case "用量条":
 		return icons.ChartNoAxesCombined()
@@ -1249,7 +1249,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ToggleRight()
 	case "表单与设置":
 		return icons.SlidersVertical()
-	case "项目与会话导航":
+	case "A2区", "项目与会话导航":
 		return icons.Folder()
 	case "工作状态条":
 		return icons.Activity()
@@ -1271,7 +1271,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Cpu()
 	case "上下文与用量":
 		return icons.Gauge()
-	case "工作台外壳":
+	case "工作台外壳", "布局默认":
 		return icons.AppWindow()
 	case "工作台":
 		return icons.PanelsLeftBottom()
