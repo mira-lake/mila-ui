@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,42 @@ func TestTableSourceCacheDoesNotRebuildDuringMovement(t *testing.T) {
 	d.Reduced = true
 	if tableCode(d) == before {
 		t.Fatal("motion option failed to update matching usage")
+	}
+}
+
+func TestTableHostOnlyReordersWhenSortChanges(t *testing.T) {
+	d := newTableDemo()
+	tt := ui.NewTester(func(c *ui.Context) { renderTable(c, d, false) }, 1040, 440)
+	first := &d.Rows[0]
+	for range 3 {
+		tt.Frame()
+	}
+	if &d.Rows[0] != first || d.List.HeaderCell != nil {
+		t.Fatal("unchanged caller rebuilt its row snapshot or retained its build callback")
+	}
+	d.Sort = ui.SortOrder{Column: "score"}
+	tt.Frame()
+	if d.Rows[0].ID != "cinder" || &d.Rows[0] == first {
+		t.Fatal("sort change did not derive a new ordered snapshot")
+	}
+	first = &d.Rows[0]
+	for range 3 {
+		tt.Frame()
+	}
+	if &d.Rows[0] != first || d.List.HeaderCell != nil {
+		t.Fatal("sort/motion rebuild repeated host sorting or retained its build callback")
+	}
+	// A data edit unrelated to order must not sort or replace the supplied
+	// snapshot on its own; real source replacement remains host-owned.
+	d.Selected.Add("aurora")
+	tt.Frame()
+	if &d.Rows[0] != first || !d.Selected.Has("aurora") {
+		t.Fatal("selection rebuild replaced host data")
+	}
+	d.Sort = ui.SortOrder{}
+	tt.Frame()
+	if !slices.EqualFunc(d.Rows, d.source, func(a, b tableProject) bool { return a.ID == b.ID }) {
+		t.Fatal("clearing the requested sort did not restore supplied order")
 	}
 }
 
