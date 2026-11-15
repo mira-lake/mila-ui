@@ -694,5 +694,22 @@
   "filterFiniteChoices": "Requires finite choices",
   "filterDifferentOperator": "Different predicate",
   "filterMultiple conditions for one field": "Multiple conditions for one field",
-  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated"
+  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated",
+  "searchResultsQuery": "Search files",
+  "searchResultsPlaceholder": "Search text or code…",
+  "searchResultsSearch": "Search",
+  "searchResultsReady": "Search within source files",
+  "searchResultsCount": "%d matches for “%s”",
+  "searchResultsLoading": "%d matches · Searching “%s”…",
+  "searchResultsEdited": "Input changed · Results for “%s”",
+  "searchResultsEmpty": "No matching text. Try another query.",
+  "searchResultsRetry": "Search again to retry.",
+  "searchResultsMatches": "Text matches",
+  "searchResultsBack": "← Results",
+  "searchResultsOpen": "Open source ↗",
+  "searchResultsSelect": "Select a match to read its source.",
+  "searchResultsKeys": "↓ Results   ↑ ↓ Browse   Enter Preview   Esc Back   Alt+Enter Open",
+  "searchResultsPrevious": "Previous match",
+  "searchResultsNext": "Next match",
+  "searchResultsPartial": "%d matches · Incomplete “%s”"
 }

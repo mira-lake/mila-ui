@@ -42,6 +42,7 @@ var navigationMessageKeys = map[string]string{
 	"可撤销操作":  "navOrganizedreversible_actions",
 	"流式回复":   "navOrganizedstreaming_replies",
 	"消息气泡":   "navOrganizedspeech_bubbles",
+	"搜索结果":   "navSearchResults",
 	"命令面板":   "navCommandPalette",
 
 	"颜色选择器": "navColorPicker",

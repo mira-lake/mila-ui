@@ -31,6 +31,7 @@ func (s *State) Close() {
 	s.TreeTables.close()
 	s.Timers = timerFamily{}
 	s.CodeEditors.close()
+	s.SearchResults.close()
 	s.Browser.Images = nil
 	s.Browser.History = nil
 	s.Browser.navNodes = nil

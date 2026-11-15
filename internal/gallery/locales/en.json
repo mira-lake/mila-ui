@@ -2328,5 +2328,19 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "searchResultsTitle": "Search Results",
+  "searchResultsPurpose": "Browse exact text matches and read their original source.",
+  "searchResultsPalette": "Search and commands…",
+  "searchResultsPreview": "Match source preview",
+  "searchResultsSource": "Original source",
+  "searchResultsReturn": "← Search results",
+  "searchResultsWidth": "Wide / narrow parent",
+  "searchResultsLoading": "Searching",
+  "searchResultsPartial": "Partial results",
+  "searchResultsFailed": "Search failed",
+  "searchResultsFailure": "Source search failed. Search again to retry.",
+  "navSearchResults": "Search results",
+  "catalog_search_results_name": "Search Results",
+  "catalog_search_results_purpose": "Browse exact text matches and read their original source."
 }

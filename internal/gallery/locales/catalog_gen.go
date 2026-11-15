@@ -27827,3 +27827,115 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// SearchResultsTitle returns a localized message.
+func SearchResultsTitle() string { return In(i18n.Locale()).SearchResultsTitle() }
+
+// SearchResultsTitle returns a localized message.
+func (msgs Messages) SearchResultsTitle() string {
+	return Catalog.Format(msgs.locale, "searchResultsTitle", nil)
+}
+
+// SearchResultsPurpose returns a localized message.
+func SearchResultsPurpose() string { return In(i18n.Locale()).SearchResultsPurpose() }
+
+// SearchResultsPurpose returns a localized message.
+func (msgs Messages) SearchResultsPurpose() string {
+	return Catalog.Format(msgs.locale, "searchResultsPurpose", nil)
+}
+
+// SearchResultsPalette returns a localized message.
+func SearchResultsPalette() string { return In(i18n.Locale()).SearchResultsPalette() }
+
+// SearchResultsPalette returns a localized message.
+func (msgs Messages) SearchResultsPalette() string {
+	return Catalog.Format(msgs.locale, "searchResultsPalette", nil)
+}
+
+// SearchResultsPreview returns a localized message.
+func SearchResultsPreview() string { return In(i18n.Locale()).SearchResultsPreview() }
+
+// SearchResultsPreview returns a localized message.
+func (msgs Messages) SearchResultsPreview() string {
+	return Catalog.Format(msgs.locale, "searchResultsPreview", nil)
+}
+
+// SearchResultsSource returns a localized message.
+func SearchResultsSource() string { return In(i18n.Locale()).SearchResultsSource() }
+
+// SearchResultsSource returns a localized message.
+func (msgs Messages) SearchResultsSource() string {
+	return Catalog.Format(msgs.locale, "searchResultsSource", nil)
+}
+
+// SearchResultsReturn returns a localized message.
+func SearchResultsReturn() string { return In(i18n.Locale()).SearchResultsReturn() }
+
+// SearchResultsReturn returns a localized message.
+func (msgs Messages) SearchResultsReturn() string {
+	return Catalog.Format(msgs.locale, "searchResultsReturn", nil)
+}
+
+// SearchResultsWidth returns a localized message.
+func SearchResultsWidth() string { return In(i18n.Locale()).SearchResultsWidth() }
+
+// SearchResultsWidth returns a localized message.
+func (msgs Messages) SearchResultsWidth() string {
+	return Catalog.Format(msgs.locale, "searchResultsWidth", nil)
+}
+
+// SearchResultsLoading returns a localized message.
+func SearchResultsLoading() string { return In(i18n.Locale()).SearchResultsLoading() }
+
+// SearchResultsLoading returns a localized message.
+func (msgs Messages) SearchResultsLoading() string {
+	return Catalog.Format(msgs.locale, "searchResultsLoading", nil)
+}
+
+// SearchResultsPartial returns a localized message.
+func SearchResultsPartial() string { return In(i18n.Locale()).SearchResultsPartial() }
+
+// SearchResultsPartial returns a localized message.
+func (msgs Messages) SearchResultsPartial() string {
+	return Catalog.Format(msgs.locale, "searchResultsPartial", nil)
+}
+
+// SearchResultsFailed returns a localized message.
+func SearchResultsFailed() string { return In(i18n.Locale()).SearchResultsFailed() }
+
+// SearchResultsFailed returns a localized message.
+func (msgs Messages) SearchResultsFailed() string {
+	return Catalog.Format(msgs.locale, "searchResultsFailed", nil)
+}
+
+// SearchResultsFailure returns a localized message.
+func SearchResultsFailure() string { return In(i18n.Locale()).SearchResultsFailure() }
+
+// SearchResultsFailure returns a localized message.
+func (msgs Messages) SearchResultsFailure() string {
+	return Catalog.Format(msgs.locale, "searchResultsFailure", nil)
+}
+
+// NavSearchResults returns a localized message.
+func NavSearchResults() string { return In(i18n.Locale()).NavSearchResults() }
+
+// NavSearchResults returns a localized message.
+func (msgs Messages) NavSearchResults() string {
+	return Catalog.Format(msgs.locale, "navSearchResults", nil)
+}
+
+// CatalogSearchResultsName returns a localized message.
+func CatalogSearchResultsName() string { return In(i18n.Locale()).CatalogSearchResultsName() }
+
+// CatalogSearchResultsName returns a localized message.
+func (msgs Messages) CatalogSearchResultsName() string {
+	return Catalog.Format(msgs.locale, "catalog_search_results_name", nil)
+}
+
+// CatalogSearchResultsPurpose returns a localized message.
+func CatalogSearchResultsPurpose() string { return In(i18n.Locale()).CatalogSearchResultsPurpose() }
+
+// CatalogSearchResultsPurpose returns a localized message.
+func (msgs Messages) CatalogSearchResultsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_search_results_purpose", nil)
+}

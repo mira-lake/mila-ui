@@ -19,6 +19,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "菜单", "menu", strings.Fields("Menu-01 Menu-02 Menu-03 Menu-04 Menu-05 Menu-06 Menu-07 Menu-08 ContextMenu-01 ActionMenu-01 ActionMenu-02")},
 	{"基础控件", "菜单栏", "menu-bar", strings.Fields("MenuBar-01 MenuBar-02 MenuBar-03 MenuBar-04")},
 	{"基础控件", "命令面板", "command-palette", strings.Fields("CommandPalette-01")},
+	{"基础控件", "搜索结果", "search-results", strings.Fields("SearchResults-01")},
 	{"基础控件", "输入框", "input", strings.Fields("Input-01 Input-02 Input-03 Input-04 Input-05 Input-06 Input-07 Input-08 Input-09 TagInput-01 EditableText-01 EditableText-02")},
 	{"基础控件", "多行输入框", "text-area", strings.Fields("TextArea-01 TextArea-02")},
 	{"基础控件", "组合输入框", "input-group", strings.Fields("InputGroup-01 InputGroup-02 InputGroup-03 InputGroup-04")},

@@ -868,5 +868,22 @@
   "filterFiniteChoices": "需要有限选项",
   "filterDifferentOperator": "其他操作符",
   "filterMultiple conditions for one field": "同一字段存在多个条件",
-  "filterCondition ID is missing or duplicated": "条件标识缺失或重复"
+  "filterCondition ID is missing or duplicated": "条件标识缺失或重复",
+  "searchResultsQuery": "搜索文件",
+  "searchResultsPlaceholder": "搜索文本或代码…",
+  "searchResultsSearch": "搜索",
+  "searchResultsReady": "在源文件中搜索",
+  "searchResultsCount": "%d 处命中 · “%s”",
+  "searchResultsLoading": "%d 处命中 · 正在搜索 “%s”…",
+  "searchResultsEdited": "输入已更改 · 当前结果属于 “%s”",
+  "searchResultsEmpty": "没有匹配文本，试试其他关键词。",
+  "searchResultsRetry": "重新搜索以重试。",
+  "searchResultsMatches": "文本命中",
+  "searchResultsBack": "← 结果",
+  "searchResultsOpen": "打开原文 ↗",
+  "searchResultsSelect": "选择一处命中以阅读原文。",
+  "searchResultsKeys": "↓ 结果   ↑ ↓ 浏览   Enter 预览   Esc 返回   Alt+Enter 打开",
+  "searchResultsPrevious": "上一处命中",
+  "searchResultsNext": "下一处命中",
+  "searchResultsPartial": "%d 处命中 · “%s” 尚未完成"
 }
