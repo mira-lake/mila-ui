@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -58,6 +59,43 @@ func TestCatalogRetainsEveryModuleAliasAndLocalizedSearch(t *testing.T) {
 		found, ok := lookupBrowserModule(module.slug)
 		if !ok || found != key {
 			t.Fatalf("module %s has no canonical URL", key)
+		}
+	}
+}
+
+func TestCatalogPositionsAndAliasesAreUnambiguous(t *testing.T) {
+	prepareCatalogSearch()
+	for _, module := range catalogModules {
+		entries := catalogSearch.byModule[browserModuleKey(module.group, module.name)]
+		for position, entry := range entries {
+			if entry.NavigationOrder != position+1 || sidebarBadge(entry) != fmtModulePosition(position+1) {
+				t.Fatalf("nonconsecutive display positions in %s", module.name)
+			}
+		}
+	}
+	for alias, target := range catalogModuleAliases {
+		if canonical, exists := catalogSearch.slugModules[alias]; exists && canonical != target {
+			t.Fatalf("module alias shadows canonical route: %s", alias)
+		}
+	}
+	for alias, target := range catalogCodeAliases {
+		entry, ok := LookupCatalogCode(alias)
+		if !ok || entry.Code != target {
+			t.Fatalf("code alias %s lost its form", alias)
+		}
+		for _, e := range catalogEntries {
+			if strings.EqualFold(e.Code, alias) && e.Code != target {
+				t.Fatalf("code alias shadows current form: %s", alias)
+			}
+		}
+	}
+	for _, check := range []struct {
+		code     string
+		position int
+	}{{"Descriptions-09", 4}, {"CodeEditor-13", 8}, {"CodeEditor-12", 13}} {
+		entry, ok := LookupCatalogCode(check.code)
+		if !ok || entry.NavigationOrder != check.position {
+			t.Fatalf("%s not alongside related capabilities", check.code)
 		}
 	}
 }

@@ -533,3 +533,47 @@ func TestSidebarSelectableBranchNavigatesAndFoldsIndependently(t *testing.T) {
 		t.Fatalf("chevron click navigated instead of folding in place: open=%v selected=%q changes=%d", inner, selected, changes)
 	}
 }
+
+func TestSidebarOptionalSeparateBranchDisclosure(t *testing.T) {
+	for _, separate := range []bool{false, true} {
+		t.Run(fmt.Sprint(separate), func(t *testing.T) {
+			open, selected, calls := false, "", 0
+			nodes := []sidebar.SidebarNode{{ID: "module", Label: "Module", Selectable: true, Open: &open, Children: []sidebar.SidebarNode{{ID: "form", Label: "Form"}}}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+					Label: "Modules", SelectedID: selected, SeparateBranchDisclosure: separate, OnSelect: func(id string) { selected = id; calls++ },
+				}).Width(300).Height(400)
+			}, 360, 440)
+			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Module")
+			if !ok {
+				t.Fatal("module missing")
+			}
+			tt.ClickAt(row.Bounds.X+60, row.Bounds.Y+row.Bounds.H/2)
+			if selected != "module" || calls != 1 || open == separate {
+				t.Fatal("branch navigation did not respect disclosure mode")
+			}
+			tt.ClickAt(row.Bounds.X+60, row.Bounds.Y+row.Bounds.H/2)
+			if calls != 1 || open {
+				t.Fatal("selected title unexpectedly navigated or opened")
+			}
+			row, _ = tt.AccessByRole(ui.RoleTreeItem, "Module")
+			tt.ClickAt(row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2)
+			if !open || calls != 1 {
+				t.Fatal("chevron changed navigation instead of disclosure")
+			}
+			tt.ClickAt(row.Bounds.X+60, row.Bounds.Y+row.Bounds.H/2)
+			if open != separate || calls != 1 {
+				t.Fatal("selected title changed explicit disclosure mode")
+			}
+			tt.Key(0, ui.KeyLeft)
+			if open || calls != 1 {
+				t.Fatal("Left did not close independently")
+			}
+			tt.Key(0, ui.KeyRight)
+			if !open || calls != 1 {
+				t.Fatal("Right did not open independently")
+			}
+
+		})
+	}
+}
