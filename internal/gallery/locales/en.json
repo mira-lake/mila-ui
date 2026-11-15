@@ -2328,5 +2328,21 @@
   "navOrganizedcontext": "Context",
   "navOrganizeddate_time_reels": "Date-Time Reels",
   "navOrganizedcondition_filter": "Condition Filter",
-  "navOrganizedworking_state": "Working State"
+  "navOrganizedworking_state": "Working State",
+  "iconPickerTitle": "Icon Picker",
+  "iconPickerPurpose": "Find a project icon by category or search.",
+  "iconPickerProject": "Field notes",
+  "iconPickerLabel": "Project icon",
+  "iconPickerSearch": "Search icons…",
+  "iconPickerCategory": "Category",
+  "iconPickerAll": "All categories",
+  "iconPickerEmpty": "No matching icons",
+  "iconPickerClear": "Clear icon",
+  "iconPickerPlaceholder": "Choose icon",
+  "iconPickerUnavailable": "Current icon is outside this set",
+  "iconPickerDisabled": "Disabled",
+  "iconPickerCompact": "Icon trigger",
+  "navIconPicker": "Icon Picker",
+  "catalog_icon_picker_name": "Icon Picker",
+  "catalog_icon_picker_purpose": "Find a project icon by category or search."
 }

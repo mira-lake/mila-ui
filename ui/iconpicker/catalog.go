@@ -1,0 +1,121 @@
+package iconpicker
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Category gives a stable category ID and its host-localized display label.
+type Category struct{ ID, Label string }
+
+// Entry describes a canonical embedded icon and its semantic search metadata.
+// Categories contain stable IDs, never display labels. Tags are search terms.
+type Entry struct {
+	Name             string
+	Categories, Tags []string
+}
+
+// Catalog is an immutable candidate snapshot. Construct another snapshot when
+// candidates change; the picker never changes a selected value to fit it.
+type Catalog struct {
+	entries    []Entry
+	categories []Category
+	index      map[string]int
+	search     []string
+}
+
+//go:embed catalog.json
+var catalogJSON []byte
+var embedded = func() *Catalog {
+	var entries []Entry
+	if err := json.Unmarshal(catalogJSON, &entries); err != nil {
+		panic(err)
+	}
+	c, err := NewCatalog(entries, nil)
+	if err != nil {
+		panic(err)
+	}
+	return c
+}()
+
+// DefaultCatalog returns the shared immutable Lucide 1.66.0 and custom-shape
+// catalog. It performs no network I/O or SVG parsing.
+func DefaultCatalog() *Catalog { return embedded }
+
+// NewCatalog copies and validates canonical names against the embedded inventory.
+// Duplicate names/category IDs and empty IDs are errors. Nil categories derive
+// human-readable English labels; supplied categories must cover every entry ID.
+// An empty entries slice deliberately creates an empty candidate set.
+func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
+	c := &Catalog{index: make(map[string]int)}
+	known := map[string]bool{}
+	// The embedded JSON is also the canonical inventory, without parsing SVGs.
+	var inventory []Entry
+	if err := json.Unmarshal(catalogJSON, &inventory); err != nil {
+		return nil, err
+	}
+	for _, e := range inventory {
+		known[e.Name] = true
+	}
+	groups := map[string]bool{}
+	for _, e := range entries {
+		if !known[e.Name] {
+			return nil, fmt.Errorf("iconpicker: unknown canonical name %q", e.Name)
+		}
+		if _, ok := c.index[e.Name]; ok {
+			return nil, fmt.Errorf("iconpicker: duplicate name %q", e.Name)
+		}
+		e.Categories = slices.Clone(e.Categories)
+		e.Tags = slices.Clone(e.Tags)
+		for _, id := range e.Categories {
+			if id == "" || strings.HasPrefix(id, "$") {
+				return nil, fmt.Errorf("iconpicker: invalid category %q", id)
+			}
+			groups[id] = true
+		}
+		c.index[e.Name] = len(c.entries)
+		c.entries = append(c.entries, e)
+		c.search = append(c.search, strings.ToLower(e.Name+" "+strings.Join(e.Tags, " ")+" "+strings.Join(e.Categories, " ")))
+	}
+	if categories == nil {
+		for id := range groups {
+			c.categories = append(c.categories, Category{id, strings.ReplaceAll(id, "-", " ")})
+		}
+		slices.SortFunc(c.categories, func(a, b Category) int { return strings.Compare(a.ID, b.ID) })
+	} else {
+		seen := map[string]bool{}
+		for _, g := range categories {
+			if g.ID == "" || g.Label == "" || seen[g.ID] {
+				return nil, fmt.Errorf("iconpicker: invalid category %q", g.ID)
+			}
+			seen[g.ID] = true
+			c.categories = append(c.categories, g)
+		}
+		for id := range groups {
+			if !seen[id] {
+				return nil, fmt.Errorf("iconpicker: missing category %q", id)
+			}
+		}
+	}
+	return c, nil
+}
+
+// Entries returns an independent copy suitable for a host-defined subset.
+func (c *Catalog) Entries() []Entry {
+	out := make([]Entry, len(c.entries))
+	for i, e := range c.entries {
+		e.Categories = slices.Clone(e.Categories)
+		e.Tags = slices.Clone(e.Tags)
+		out[i] = e
+	}
+	return out
+}
+
+// Categories returns a copy of the category vocabulary in navigation order.
+func (c *Catalog) Categories() []Category { return slices.Clone(c.categories) }
+
+// Len returns the number of canonical candidates.
+func (c *Catalog) Len() int { return len(c.entries) }

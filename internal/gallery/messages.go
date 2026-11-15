@@ -44,6 +44,7 @@ var navigationMessageKeys = map[string]string{
 	"消息气泡":   "navOrganizedspeech_bubbles",
 	"命令面板":   "navCommandPalette",
 
+	"图标选择器": "navIconPicker",
 	"颜色选择器": "navColorPicker",
 
 	"文件投放区":        "navFileDropzone",

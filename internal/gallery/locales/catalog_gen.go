@@ -27827,3 +27827,131 @@ func NavOrganizedworkingState() string { return In(i18n.Locale()).NavOrganizedwo
 func (msgs Messages) NavOrganizedworkingState() string {
 	return Catalog.Format(msgs.locale, "navOrganizedworking_state", nil)
 }
+
+// IconPickerTitle returns a localized message.
+func IconPickerTitle() string { return In(i18n.Locale()).IconPickerTitle() }
+
+// IconPickerTitle returns a localized message.
+func (msgs Messages) IconPickerTitle() string {
+	return Catalog.Format(msgs.locale, "iconPickerTitle", nil)
+}
+
+// IconPickerPurpose returns a localized message.
+func IconPickerPurpose() string { return In(i18n.Locale()).IconPickerPurpose() }
+
+// IconPickerPurpose returns a localized message.
+func (msgs Messages) IconPickerPurpose() string {
+	return Catalog.Format(msgs.locale, "iconPickerPurpose", nil)
+}
+
+// IconPickerProject returns a localized message.
+func IconPickerProject() string { return In(i18n.Locale()).IconPickerProject() }
+
+// IconPickerProject returns a localized message.
+func (msgs Messages) IconPickerProject() string {
+	return Catalog.Format(msgs.locale, "iconPickerProject", nil)
+}
+
+// IconPickerLabel returns a localized message.
+func IconPickerLabel() string { return In(i18n.Locale()).IconPickerLabel() }
+
+// IconPickerLabel returns a localized message.
+func (msgs Messages) IconPickerLabel() string {
+	return Catalog.Format(msgs.locale, "iconPickerLabel", nil)
+}
+
+// IconPickerSearch returns a localized message.
+func IconPickerSearch() string { return In(i18n.Locale()).IconPickerSearch() }
+
+// IconPickerSearch returns a localized message.
+func (msgs Messages) IconPickerSearch() string {
+	return Catalog.Format(msgs.locale, "iconPickerSearch", nil)
+}
+
+// IconPickerCategory returns a localized message.
+func IconPickerCategory() string { return In(i18n.Locale()).IconPickerCategory() }
+
+// IconPickerCategory returns a localized message.
+func (msgs Messages) IconPickerCategory() string {
+	return Catalog.Format(msgs.locale, "iconPickerCategory", nil)
+}
+
+// IconPickerAll returns a localized message.
+func IconPickerAll() string { return In(i18n.Locale()).IconPickerAll() }
+
+// IconPickerAll returns a localized message.
+func (msgs Messages) IconPickerAll() string {
+	return Catalog.Format(msgs.locale, "iconPickerAll", nil)
+}
+
+// IconPickerEmpty returns a localized message.
+func IconPickerEmpty() string { return In(i18n.Locale()).IconPickerEmpty() }
+
+// IconPickerEmpty returns a localized message.
+func (msgs Messages) IconPickerEmpty() string {
+	return Catalog.Format(msgs.locale, "iconPickerEmpty", nil)
+}
+
+// IconPickerClear returns a localized message.
+func IconPickerClear() string { return In(i18n.Locale()).IconPickerClear() }
+
+// IconPickerClear returns a localized message.
+func (msgs Messages) IconPickerClear() string {
+	return Catalog.Format(msgs.locale, "iconPickerClear", nil)
+}
+
+// IconPickerPlaceholder returns a localized message.
+func IconPickerPlaceholder() string { return In(i18n.Locale()).IconPickerPlaceholder() }
+
+// IconPickerPlaceholder returns a localized message.
+func (msgs Messages) IconPickerPlaceholder() string {
+	return Catalog.Format(msgs.locale, "iconPickerPlaceholder", nil)
+}
+
+// IconPickerUnavailable returns a localized message.
+func IconPickerUnavailable() string { return In(i18n.Locale()).IconPickerUnavailable() }
+
+// IconPickerUnavailable returns a localized message.
+func (msgs Messages) IconPickerUnavailable() string {
+	return Catalog.Format(msgs.locale, "iconPickerUnavailable", nil)
+}
+
+// IconPickerDisabled returns a localized message.
+func IconPickerDisabled() string { return In(i18n.Locale()).IconPickerDisabled() }
+
+// IconPickerDisabled returns a localized message.
+func (msgs Messages) IconPickerDisabled() string {
+	return Catalog.Format(msgs.locale, "iconPickerDisabled", nil)
+}
+
+// IconPickerCompact returns a localized message.
+func IconPickerCompact() string { return In(i18n.Locale()).IconPickerCompact() }
+
+// IconPickerCompact returns a localized message.
+func (msgs Messages) IconPickerCompact() string {
+	return Catalog.Format(msgs.locale, "iconPickerCompact", nil)
+}
+
+// NavIconPicker returns a localized message.
+func NavIconPicker() string { return In(i18n.Locale()).NavIconPicker() }
+
+// NavIconPicker returns a localized message.
+func (msgs Messages) NavIconPicker() string {
+	return Catalog.Format(msgs.locale, "navIconPicker", nil)
+}
+
+// CatalogIconPickerName returns a localized message.
+func CatalogIconPickerName() string { return In(i18n.Locale()).CatalogIconPickerName() }
+
+// CatalogIconPickerName returns a localized message.
+func (msgs Messages) CatalogIconPickerName() string {
+	return Catalog.Format(msgs.locale, "catalog_icon_picker_name", nil)
+}
+
+// CatalogIconPickerPurpose returns a localized message.
+func CatalogIconPickerPurpose() string { return In(i18n.Locale()).CatalogIconPickerPurpose() }
+
+// CatalogIconPickerPurpose returns a localized message.
+func (msgs Messages) CatalogIconPickerPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_icon_picker_purpose", nil)
+}

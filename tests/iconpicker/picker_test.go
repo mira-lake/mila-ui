@@ -1,0 +1,265 @@
+package iconpicker_test
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/iconpicker"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"testing"
+)
+
+func click(t *testing.T, tt *ui.Tester, role ui.Role, label string) {
+	t.Helper()
+	a, ok := tt.AccessByRole(role, label)
+	if !ok {
+		t.Fatalf("missing %s", label)
+	}
+	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+}
+func TestCatalogInventoryAndOwnership(t *testing.T) {
+	c := iconpicker.DefaultCatalog()
+	if c.Len() != len(icons.Names()) {
+		t.Fatal(c.Len())
+	}
+	entries := c.Entries()
+	entries[0].Name = "mutated"
+	if c.Entries()[0].Name == "mutated" {
+		t.Fatal("mutable snapshot")
+	}
+	for _, e := range c.Entries() {
+		if len(e.Categories) == 0 {
+			t.Fatal(e.Name)
+		}
+		for _, id := range e.Categories {
+			if id[0] == '$' {
+				t.Fatal(id)
+			}
+		}
+	}
+	if _, err := iconpicker.NewCatalog([]iconpicker.Entry{{Name: "alarm-check"}}, nil); err == nil {
+		t.Fatal("alias accepted as canonical")
+	}
+}
+func TestExplicitConfirmationAndCancellation(t *testing.T) {
+	var s iconpicker.State
+	value := "folder"
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(260).Children(func() {
+			c.Key("picker")
+			iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project", OnChange: func(string) { changes++ }})
+			ui.Button(c, "Next")
+		})
+	}, 400, 550)
+	click(t, tt, ui.RolePopUpButton, "Project")
+	if !s.Open {
+		t.Fatal("not open")
+	}
+	s.Query = "alarm-clock-check"
+	tt.Frame()
+	if value != "folder" || changes != 0 {
+		t.Fatal("search adopted")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if s.Open || value != "folder" {
+		t.Fatal("escape adopted")
+	}
+	click(t, tt, ui.RolePopUpButton, "Project")
+	click(t, tt, ui.RoleButton, "alarm-clock-check")
+	if value != "alarm-clock-check" || changes != 1 || s.Open {
+		t.Fatalf("%q %d %v", value, changes, s.Open)
+	}
+}
+func TestReplacementAndBoundedGrid(t *testing.T) {
+	var s iconpicker.State
+	value := "folder"
+	cat := iconpicker.DefaultCatalog()
+	built := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("picker")
+		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Icon", Catalog: cat})
+	}, 380, 450)
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	for _, e := range cat.Entries() {
+		if _, ok := tt.AccessByRole(ui.RoleButton, e.Name); ok {
+			built++
+		}
+	}
+	if built == 0 || built > 100 {
+		t.Fatalf("mounted icons %d", built)
+	}
+	t.Logf("%d of %d canonical icons mounted", built, cat.Len())
+	var err error
+	cat, err = iconpicker.NewCatalog([]iconpicker.Entry{{Name: "heart", Categories: []string{"favorites"}}}, []iconpicker.Category{{ID: "favorites", Label: "Favorites"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if value != "folder" {
+		t.Fatal("replacement selected")
+	}
+	s.Query = "heart"
+	tt.Frame()
+	click(t, tt, ui.RoleButton, "heart")
+	if value != "heart" {
+		t.Fatal(value)
+	}
+}
+
+func TestKeyboardFocusAndIME(t *testing.T) {
+	var s iconpicker.State
+	value := "folder"
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(240).Children(func() {
+			c.Key("picker")
+			iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project", Clearable: true, OnChange: func(string) { changes++ }})
+			ui.Button(c, "Next")
+		})
+	}, 320, 360)
+	click(t, tt, ui.RolePopUpButton, "Project")
+	tt.Type("heart")
+	tt.Compose("心", 1)
+	tt.Key(0, ui.KeyEnter)
+	if value != "folder" || changes != 0 {
+		t.Fatal("composition adopted")
+	}
+	tt.Compose("", 0)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("heart")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnter)
+	if value == "folder" || changes != 1 || s.Open {
+		t.Fatalf("grid confirmation: %s %d %v", value, changes, s.Open)
+	}
+	click(t, tt, ui.RolePopUpButton, "Project")
+	before := value
+	// Tab cycles tools and grid, then leaves; it must not adopt a highlight.
+	for i := 0; i < 6 && s.Open; i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if s.Open || value != before || changes != 1 {
+		t.Fatal("tab did not dismiss without adoption")
+	}
+	click(t, tt, ui.RolePopUpButton, "Project")
+	tt.ClickAt(310, 350)
+	if s.Open || value != before {
+		t.Fatal("outside adopted")
+	}
+}
+
+func TestCategoryIntersectionAndIdle(t *testing.T) {
+	var s iconpicker.State
+	v := "folder"
+	tt := ui.NewTester(func(c *ui.Context) { c.Key("picker"); iconpicker.Picker(c, &v, &s, iconpicker.Options{Label: "Icon"}) }, 280, 240)
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	s.Category = "time"
+	s.Query = "alarm-clock-check"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "alarm-clock-check"); !ok {
+		t.Fatal("inherited category missing")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "folder"); ok {
+		t.Fatal("intersection leaked")
+	}
+	if tt.FramePending() {
+		t.Fatal("open idle keeps requesting frames")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if tt.FramePending() {
+		t.Fatal("closed keeps requesting frames")
+	}
+}
+
+func BenchmarkPicker(b *testing.B) {
+	for _, scenario := range []string{"closed", "open", "search", "category"} {
+		b.Run(scenario, func(b *testing.B) {
+			var s iconpicker.State
+			v := "folder"
+			tt := ui.NewTester(func(c *ui.Context) { c.Key("picker"); iconpicker.Picker(c, &v, &s, iconpicker.Options{Label: "Icon"}) }, 380, 450)
+			if scenario != "closed" {
+				s.Open = true
+				tt.Frame()
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				switch scenario {
+				case "search":
+					if i%2 == 0 {
+						s.Query = "camera"
+					} else {
+						s.Query = "heart"
+					}
+				case "category":
+					if i%2 == 0 {
+						s.Category = "time"
+					} else {
+						s.Category = "files"
+					}
+				}
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestInstancesAndDisable(t *testing.T) {
+	var a, b iconpicker.State
+	av, bv := "folder", "heart"
+	disabled := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(200).Children(func() {
+			c.Key("a")
+			iconpicker.Picker(c, &av, &a, iconpicker.Options{Label: "A", Disabled: disabled})
+			c.Key("b")
+			iconpicker.Picker(c, &bv, &b, iconpicker.Options{Label: "B"})
+		})
+	}, 280, 300)
+	click(t, tt, ui.RolePopUpButton, "A")
+	tt.Type("camera")
+	click(t, tt, ui.RoleButton, "camera")
+	if av != "camera" || bv != "heart" || b.Query != "" {
+		t.Fatal("state crossed instance")
+	}
+	click(t, tt, ui.RolePopUpButton, "A")
+	if a.Query != "camera" {
+		t.Fatal("draft lost on reopen")
+	}
+	av = "star"
+	tt.Frame()
+	if a.Query != "camera" {
+		t.Fatal("external value erased search")
+	}
+	disabled = true
+	tt.Frame()
+	click(t, tt, ui.RolePopUpButton, "A")
+	if a.Open || av != "star" {
+		t.Fatal("disabled changed value")
+	}
+}
+
+func TestFullDirectoryEndAndViewport(t *testing.T) {
+	var s iconpicker.State
+	v := "folder"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(180).Children(func() { c.Key("picker"); iconpicker.Picker(c, &v, &s, iconpicker.Options{Label: "Icon"}) })
+	}, 240, 240)
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	input, ok := tt.AccessByRole(ui.RoleTextField, "Search icons")
+	if !ok || input.Bounds.Y < 0 || input.Bounds.Y+input.Bounds.H > 240 {
+		t.Fatal("search outside viewport")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnd)
+	names := icons.Names()
+	last := names[len(names)-1]
+	if _, ok := tt.AccessByRole(ui.RoleButton, last); !ok {
+		t.Fatal("last canonical icon not mounted after End")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if v != last {
+		t.Fatalf("End confirmed %q instead of %q", v, last)
+	}
+}

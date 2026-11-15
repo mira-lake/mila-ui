@@ -31,6 +31,7 @@ type State struct {
 	ExpandableCards    expandableCardFamily
 	Metadata           metadataFamily
 	ColorPickers       colorPickerFamily
+	IconPickers        iconPickerFamily
 	Dropzones          dropzoneFamily
 	HoverCards         hoverCardFamily
 

@@ -6534,5 +6534,21 @@
   "navOrganizedcontext": "上下文",
   "navOrganizeddate_time_reels": "日期时间滚轮",
   "navOrganizedcondition_filter": "条件筛选器",
-  "navOrganizedworking_state": "工作状态"
+  "navOrganizedworking_state": "工作状态",
+  "iconPickerTitle": "图标选择器",
+  "iconPickerPurpose": "通过分类或搜索选择项目图标。",
+  "iconPickerProject": "田野笔记",
+  "iconPickerLabel": "项目图标",
+  "iconPickerSearch": "搜索图标…",
+  "iconPickerCategory": "分类",
+  "iconPickerAll": "全部分类",
+  "iconPickerEmpty": "没有匹配的图标",
+  "iconPickerClear": "清除图标",
+  "iconPickerPlaceholder": "选择图标",
+  "iconPickerUnavailable": "当前图标不在候选中",
+  "iconPickerDisabled": "禁用",
+  "iconPickerCompact": "图标触发器",
+  "navIconPicker": "图标选择器",
+  "catalog_icon_picker_name": "图标选择器",
+  "catalog_icon_picker_purpose": "通过分类或搜索选择项目图标。"
 }

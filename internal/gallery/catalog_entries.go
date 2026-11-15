@@ -17,6 +17,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("CommandPalette-01", "Command Palette", commandPaletteCatalogEntry()),
 	catalogIdentity("ThreadInfo-01", "Thread Info", threadInfoCatalogEntry()),
 
+	catalogIdentity("IconPicker-01", "Icon Picker", iconPickerCatalogEntry()),
 	catalogIdentity("ColorPicker-01", "Color Picker", colorPickerCatalogEntry()),
 
 	catalogIdentity("FileDropzone-01", "Upload File Dropzone", dropzoneCatalogEntry(0)),
