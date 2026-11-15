@@ -30,7 +30,7 @@ func cascadingPopup(c *ui.Context, m ui.MenuParts, toolbar ui.Element, condition
 		} else {
 			panel.AttachTo(m.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
 		}
-		ui.Text(c, l.Add).FontSize(13).TextColor(c.Theme().TextMuted).Padding(6, 8)
+		ui.Text(c, l.Add).FontSize(13).FontWeight(500).Padding(6, 8)
 		for _, f := range fields {
 			c.Key(f.ID)
 			hint, disabled := fieldHint(c, f, conditions)
@@ -75,7 +75,7 @@ func cascadeRow(c *ui.Context, row ui.Element, label, hint string, icon *ui.SVG,
 		case branch:
 			ui.Icon(c, icons.ChevronRight()).Size(14, 14).TextColor(c.Theme().TextMuted).AccessHidden(true)
 		case checked:
-			ui.Icon(c, icons.Check()).Size(14, 14).TextColor(c.Theme().TextMuted).AccessHidden(true)
+			ui.Icon(c, icons.Check()).Size(14, 14).TextColor(c.Theme().Text).AccessHidden(true)
 		default:
 			ui.Box(c).Size(14, 14)
 		}

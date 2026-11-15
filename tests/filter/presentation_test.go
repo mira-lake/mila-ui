@@ -1,0 +1,85 @@
+package filter_test
+
+import (
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/filter"
+)
+
+func TestActionsStayBesideFirstConditionRow(t *testing.T) {
+	var state filter.State
+	values := []filter.Condition{
+		{ID: "status", Field: "status", Operator: "in", Values: []string{"running"}},
+		{ID: "unread", Field: "unread", Operator: "eq", Values: []string{"true"}},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(694).Children(func() {
+			filter.Editor(c, &state, values, fields(), filter.Options{OnChange: func(next []filter.Condition) { values = next }})
+		})
+	}, 740, 700)
+	tt.SetLocale("en")
+	check := func() {
+		t.Helper()
+		first := access(t, tt, ui.RoleButton, "Remove Run status: Running").Bounds
+		add := access(t, tt, ui.RoleButton, "Add filter").Bounds
+		if delta := math.Abs(float64(first.Y + first.H/2 - add.Y - add.H/2)); delta > 2 {
+			t.Fatalf("actions left first row: first %+v, add %+v", first, add)
+		}
+	}
+	check()
+	values = append(values,
+		filter.Condition{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}},
+		filter.Condition{ID: "model", Field: "model", Operator: "eq", Values: []string{"model-a"}},
+	)
+	tt.Frame()
+	tt.Advance(time.Second)
+	first := access(t, tt, ui.RoleButton, "Remove Run status: Running").Bounds
+	last := access(t, tt, ui.RoleButton, "Remove Model / program: Nova").Bounds
+	if last.Y < first.Y+first.H {
+		t.Fatal("fixture did not wrap conditions")
+	}
+	check()
+	values = values[:2]
+	tt.Frame()
+	tt.Advance(time.Second)
+	check()
+}
+
+func TestUnavailableValuePresentationPreservesHostCondition(t *testing.T) {
+	for _, test := range []struct{ locale, unavailable string }{
+		{"en", "Value unavailable"},
+		{"zh-Hans", "值已不可用"},
+	} {
+		t.Run(test.locale, func(t *testing.T) {
+			var state filter.State
+			fs := fields()
+			values := []filter.Condition{{ID: "kept", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+			changes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				filter.Editor(c, &state, values, fs, filter.Options{
+					Labels:   filter.Labels{Add: "Add filter", Remove: "Remove item"},
+					OnChange: func(next []filter.Condition) { values = next; changes++ },
+				})
+			}, 680, 650)
+			tt.SetLocale(test.locale)
+			fs[0].Options = fs[0].Options[1:]
+			tt.Frame()
+			access(t, tt, ui.RoleText, "Project · "+test.unavailable)
+			remove := access(t, tt, ui.RoleButton, "Remove item Project: "+test.unavailable)
+			if !strings.Contains(remove.Description, "p1") {
+				t.Fatal("unavailable ID lost from accessible diagnostics")
+			}
+			if changes != 0 || values[0].ID != "kept" || values[0].Values[0] != "p1" || len(filter.Validate(fs, values)) != 1 {
+				t.Fatal("presentation change mutated or accepted an invalid condition")
+			}
+			pick(t, tt, "Project", "Atlas")
+			if changes != 1 || values[0].ID != "kept" || values[0].Values[0] != "p2" || len(filter.Validate(fs, values)) != 0 {
+				t.Fatal("explicit repair did not preserve the condition's identity")
+			}
+		})
+	}
+}

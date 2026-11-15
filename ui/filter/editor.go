@@ -136,6 +136,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					f.Label = v.Field
 				}
 				description := summary(fields, v)
+				value := valueSummary(f, v, i18n.Text(c, "filterValue unavailable", nil))
 				if problem := problems[i]; problem != "" {
 					description = i18n.Text(c, "filter"+problem, nil) + ": " + description
 				}
@@ -150,8 +151,8 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					if problems[i] != "" {
 						ui.Icon(c, icons.CircleAlert()).Size(13, 13).TextColor(c.Theme().Danger).AccessHidden(true)
 					}
-					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: c.Theme().TextMuted, Weight: 400}, ui.Span{Text: valueSummary(f, v), Color: c.Theme().Text, Weight: 500}).FontSize(13).MinWidth(0).Shrink(1).LineHeight(1.4)
-					button.IconButton(c, l.Remove+" "+f.Label+": "+valueSummary(f, v), icons.X(), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil, ReduceMotion: true}).Size(24, 24).Radius(12).Bind(handle).OnClick(func() {
+					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: c.Theme().TextMuted, Weight: 400}, ui.Span{Text: value, Color: c.Theme().Text, Weight: 500}).FontSize(13).MinWidth(0).Shrink(1).LineHeight(1.4)
+					button.IconButton(c, l.Remove+" "+f.Label+": "+value, icons.X(), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil, ReduceMotion: true}).Description(description).Size(24, 24).Radius(12).Bind(handle).OnClick(func() {
 						out := copyConditions(conditions)
 						out = append(out[:i], out[i+1:]...)
 						emit(out)
@@ -170,6 +171,9 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		actions := ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0)
 		if narrow {
 			actions.AlignSelf(ui.End)
+		} else if len(conditions) > 0 {
+			// Keep actions beside the first 32 DIP chip row when chips wrap.
+			actions.AlignSelf(ui.Start).Margin(1, 0, 0, 0)
 		}
 		actions.Children(func() {
 			c.Key("add")
@@ -214,7 +218,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			if next, ok := s.selectValue(conditions, f, id); ok {
 				emit(next)
 				current, _ := fieldCondition(next, f.ID)
-				s.announcement = f.Label + ": " + valueSummary(f, current)
+				s.announcement = f.Label + ": " + valueSummary(f, current, i18n.Text(c, "filterValue unavailable", nil))
 			}
 		})
 		return root
@@ -244,7 +248,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		title := l.Field
 		listState, active := &s.fieldsList, &s.fieldIndex
 		if s.field == "" {
-			ui.Text(c, l.Add).FontSize(13).TextColor(c.Theme().TextMuted).Padding(6, 8)
+			ui.Text(c, l.Add).FontSize(13).FontWeight(500).Padding(6, 8)
 			for _, f := range fields {
 				hint, disabled := fieldHint(c, f, conditions)
 				rows = append(rows, facetRow{id: f.ID, label: f.Label, hint: hint, icon: f.Icon, disabled: disabled})
@@ -389,7 +393,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					if s.field == "" {
 						ui.Icon(c, icons.ChevronRight()).Size(14, 14).TextColor(c.Theme().TextMuted).AccessHidden(true)
 					} else if data.selected {
-						ui.Icon(c, icons.Check()).Size(14, 14).TextColor(c.Theme().TextMuted).AccessHidden(true)
+						ui.Icon(c, icons.Check()).Size(14, 14).TextColor(c.Theme().Text).AccessHidden(true)
 					} else {
 						ui.Box(c).Size(14, 14)
 					}
@@ -427,17 +431,22 @@ func fieldHint(c *ui.Context, f Field, conditions []Condition) (string, bool) {
 		return i18n.Text(c, "filterDifferentOperator", nil), true
 	}
 	if n == 1 {
-		return valueSummary(f, v), false
+		return valueSummary(f, v, i18n.Text(c, "filterValue unavailable", nil)), false
 	}
 	return "", false
 }
-func valueSummary(f Field, v Condition) string {
+
+// valueSummary keeps raw IDs for diagnostics when unavailable is empty.
+func valueSummary(f Field, v Condition, unavailable string) string {
 	parts := []string{}
 	if v.Text != "" {
 		parts = append(parts, v.Text)
 	}
 	for _, id := range v.Values {
-		label := id
+		label := unavailable
+		if label == "" {
+			label = id
+		}
 		for _, o := range f.Options {
 			if o.ID == id {
 				label = o.Label
@@ -458,7 +467,7 @@ func summary(fields []Field, v Condition) string {
 	if !ok {
 		f.Label = v.Field
 	}
-	return f.Label + " · " + valueSummary(f, v)
+	return f.Label + " · " + valueSummary(f, v, "")
 }
 
 type facetRow struct {

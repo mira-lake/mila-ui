@@ -230,7 +230,7 @@ func TestPreserveUnknownIncompleteAndUnsupportedPredicates(t *testing.T) {
 		}
 	}
 	tt.Key(0, ui.KeyEscape)
-	click(t, tt, ui.RoleButton, "Remove missing: lost")
+	click(t, tt, ui.RoleButton, "Remove missing: Value unavailable")
 	if changes != 1 || len(values) != 3 || values[0].Text != "keep me" || values[1].Operator != "neq" {
 		t.Fatalf("preservation %#v", values)
 	}
