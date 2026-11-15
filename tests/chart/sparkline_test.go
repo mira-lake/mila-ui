@@ -510,6 +510,419 @@ func TestSparklineRapidUpdatesMotionContinuityAndIdle(t *testing.T) {
 	}
 }
 
+func TestSparklineBareSiblingIdentityAndNilStateIsolation(t *testing.T) {
+	var states [2]chart.SparklineState
+	for i := range states {
+		if err := states[i].Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{
+				{ID: "a", Label: "t0", Value: float64(10 * (i + 1))},
+				{ID: "b", Label: "t1", Value: float64(25 * (i + 1))},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Gap(6).Children(func() {
+			// Two bare inline static sparklines under one parent.
+			for i := range states {
+				c.Key(i)
+				chart.Sparkline(c, &states[i], chart.SparklineOptions{
+					Inline:       true,
+					Static:       true,
+					ReduceMotion: true,
+				})
+			}
+			// Two bare interactive block sparklines (no header) under the same parent.
+			for i := range states {
+				c.Key(fmt.Sprintf("bare-block-%d", i))
+				chart.Sparkline(c, &states[i], chart.SparklineOptions{
+					Label:        "",
+					Width:        160,
+					Height:       32,
+					ReduceMotion: true,
+				})
+			}
+			// Two nil-state sparklines under the same parent.
+			for i := range 2 {
+				c.Key(fmt.Sprintf("nil-%d", i))
+				chart.Sparkline(c, nil, chart.SparklineOptions{
+					Inline:       true,
+					ReduceMotion: true,
+				})
+			}
+		})
+	}, 240, 220)
+
+	// Hovering the first interactive bare block must not select the second state.
+	tt.Move(20, 74)
+	if states[0].SelectedID() == "" || states[1].SelectedID() != "" {
+		t.Fatalf("bare sibling sparklines shared state: s0=%q s1=%q", states[0].SelectedID(), states[1].SelectedID())
+	}
+}
+
+func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T) {
+	var s chart.SparklineState
+	if err := s.Replace(chart.SparklineSnapshot{
+		Points: []chart.SparklinePoint{
+			{ID: "a", Label: "old", Value: 10},
+			{ID: "b", Label: "latest", Value: 20},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	staticMode := false
+	disabledMode := false
+	var events []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		chart.Sparkline(c, &s, chart.SparklineOptions{
+			Label:        "metric",
+			Static:       staticMode,
+			Disabled:     disabledMode,
+			ShowValue:    true,
+			ReduceMotion: true,
+			OnInspect:    func(id string) { events = append(events, id) },
+		})
+	}, 300, 100)
+
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	if s.SelectedID() != "a" || !tt.HasText("old") {
+		t.Fatalf("expected historical point a inspected: id=%q texts=%v", s.SelectedID(), tt.Texts())
+	}
+
+	// Switching to Static clears active inspection and aligns visual text with RoleImage summary.
+	staticMode = true
+	tt.Frame()
+	imgNode, ok := tt.AccessByRole(ui.RoleImage, "metric: 20")
+	if !ok || s.SelectedID() != "" || tt.HasText("old") || !tt.HasText("20") {
+		t.Fatalf("Static switch left stale inspection: ok=%t name=%q selected=%q texts=%v", ok, imgNode.Name, s.SelectedID(), tt.Texts())
+	}
+	if len(events) == 0 || events[len(events)-1] != "" {
+		t.Fatalf("Static switch did not report cleared inspection via OnInspect: %v", events)
+	}
+
+	// Returning to interactive mode works cleanly, and switching Disabled also clears inspection.
+	staticMode = false
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyHome)
+	if s.SelectedID() != "a" {
+		t.Fatalf("failed to re-inspect after leaving Static: %q", s.SelectedID())
+	}
+
+	disabledMode = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleImage, "metric: 20"); !ok || s.SelectedID() != "" || tt.HasText("old") {
+		t.Fatalf("Disabled switch left stale inspection: selected=%q texts=%v", s.SelectedID(), tt.Texts())
+	}
+	if events[len(events)-1] != "" {
+		t.Fatalf("Disabled switch did not report cleared inspection: %v", events)
+	}
+}
+
+func TestSparklineHeaderAccessibilityOrderMatchesVisualOrder(t *testing.T) {
+	var s chart.SparklineState
+	if err := s.Replace(sparklineSample()); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		chart.Sparkline(c, &s, chart.SparklineOptions{
+			Label:        "Throughput",
+			Unit:         "tok/s",
+			ShowValue:    true,
+			ReduceMotion: true,
+		})
+	}, 300, 110)
+
+	first, okFirst := tt.Access("Throughput")
+	plot, okPlot := tt.AccessByRole(ui.RoleGroup, "Throughput")
+	if !okFirst || !okPlot {
+		t.Fatalf("missing accessibility nodes: first=%t plot=%t", okFirst, okPlot)
+	}
+	if first.Role == ui.RoleGroup || !(first.Bounds.Y < plot.Bounds.Y) {
+		t.Fatalf("accessibility tree visited plot before visual header: first=%+v plot=%+v", first, plot)
+	}
+	texts := tt.Texts()
+	if len(texts) < 2 || texts[0] != "Throughput" || texts[1] != "54 tok/s" {
+		t.Fatalf("expected header texts first in tree order, got %v", texts)
+	}
+
+	// Pointer scrub still updates the header on the exact same frame.
+	tt.Move(plot.Bounds.X+4, plot.Bounds.Y+plot.Bounds.H/2)
+	if !tt.HasText("0 tok/s") || !tt.HasText("10:00") {
+		t.Fatalf("header failed same-frame update during hover: %v", tt.Texts())
+	}
+}
+
+func TestSparklineDivergingBarCrossZeroAndBaselineMotion(t *testing.T) {
+	var s chart.SparklineState
+	snap := func(v float64) chart.SparklineSnapshot {
+		return chart.SparklineSnapshot{Points: []chart.SparklinePoint{{ID: "a", Value: v}}}
+	}
+	if err := s.Replace(snap(-50)); err != nil {
+		t.Fatal(err)
+	}
+	bg := ui.Hex("#101216")
+	posInk := ui.Hex("#00ff00")
+	negInk := ui.Hex("#ff3355")
+	tt := ui.NewTester(func(c *ui.Context) {
+		th := theme.Theme(true)
+		th.Background = bg
+		c.SetTheme(th)
+		ui.Box(c).Fill().Background(bg).Children(func() {
+			chart.Sparkline(c, &s, chart.SparklineOptions{
+				Inline:        true,
+				Static:        true,
+				Kind:          chart.SparklineBar,
+				Width:         100,
+				Height:        100,
+				Range:         &chart.LineChartRange{Min: -100, Max: 100},
+				Color:         posInk,
+				NegativeColor: negInk,
+			})
+		})
+	}, 100, 100)
+
+	countRegions := func() (above, below int) {
+		im := tt.Image()
+		for y := range 100 {
+			for x := range 100 {
+				p := im.RGBAAt(x, y)
+				isBar := (p.G > 180 && p.R < 60) || (p.R > 180 && p.G < 90)
+				if !isBar {
+					continue
+				}
+				if y < 49 {
+					above++
+				} else if y > 51 {
+					below++
+				}
+			}
+		}
+		return
+	}
+
+	tt.Advance(time.Second)
+	aboveBefore, belowBefore := countRegions()
+	if aboveBefore != 0 || belowBefore == 0 {
+		t.Fatalf("expected settled negative bar strictly below zero: above=%d below=%d", aboveBefore, belowBefore)
+	}
+
+	// Updating -50 -> +50 must NOT flip above zero on frame 0.
+	if err := s.Replace(snap(50)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	aboveF0, belowF0 := countRegions()
+	if aboveF0 != 0 || belowF0 != belowBefore {
+		t.Fatalf("cross-zero bar flipped on frame 0: before=(%d,%d) frame0=(%d,%d)", aboveBefore, belowBefore, aboveF0, belowF0)
+	}
+
+	tt.Advance(time.Second)
+	aboveEnd, belowEnd := countRegions()
+	if aboveEnd == 0 || belowEnd != 0 {
+		t.Fatalf("expected settled positive bar strictly above zero: above=%d below=%d", aboveEnd, belowEnd)
+	}
+}
+
+func TestSparklineDisjointWindowMorphPreservesSilhouetteAndGaps(t *testing.T) {
+	bg := ui.Hex("#101216")
+	ink := ui.Hex("#00ff00")
+
+	t.Run("three-to-two-peak-and-single-point", func(t *testing.T) {
+		var s chart.SparklineState
+		if err := s.Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{
+				{ID: "a", Value: 0},
+				{ID: "b", Value: 100},
+				{ID: "c", Value: 0},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			th := theme.Theme(true)
+			th.Background = bg
+			c.SetTheme(th)
+			ui.Box(c).Fill().Background(bg).Children(func() {
+				chart.Sparkline(c, &s, chart.SparklineOptions{
+					Inline: true,
+					Static: true,
+					Width:  200,
+					Height: 80,
+					Range:  &chart.LineChartRange{Min: 0, Max: 100},
+					Color:  ink,
+				})
+			})
+		}, 200, 80)
+
+		peakInk := func() int {
+			im := tt.Image()
+			n := 0
+			for y := range 40 {
+				for x := 80; x < 120; x++ {
+					p := im.RGBAAt(x, y)
+					if p.G > 200 && p.R < 50 && p.B < 50 {
+						n++
+					}
+				}
+			}
+			return n
+		}
+
+		tt.Advance(time.Second)
+		before := peakInk()
+		if before < 30 {
+			t.Fatalf("expected strong peak ink before morph, got %d", before)
+		}
+
+		// Replace 3-point arch with 2-point flat line using distinct IDs.
+		if err := s.Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{
+				{ID: "x", Value: 10},
+				{ID: "y", Value: 10},
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		f0 := peakInk()
+		if f0 < before-6 {
+			t.Fatalf("3->2 new-window morph lost peak on frame 0: before=%d frame0=%d", before, f0)
+		}
+		tt.Advance(time.Second)
+		if after := peakInk(); after != 0 {
+			t.Fatalf("settled low flat line still had top peak ink: %d", after)
+		}
+
+		// Restore 3-point arch, settle, then morph 3-point -> 1-point.
+		_ = s.Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{{ID: "p0", Value: 0}, {ID: "p1", Value: 100}, {ID: "p2", Value: 0}},
+		})
+		tt.Frame()
+		tt.Advance(time.Second)
+		beforeSingle := peakInk()
+		_ = s.Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{{ID: "only", Value: 50}},
+		})
+		tt.Frame()
+		if f0Single := peakInk(); f0Single < beforeSingle-6 {
+			t.Fatalf("3->1 morph lost curve silhouette on frame 0: before=%d frame0=%d", beforeSingle, f0Single)
+		}
+		tt.Advance(time.Second)
+		if tt.FramePending() {
+			t.Fatal("3->1 morph left pending frame after settling")
+		}
+	})
+
+	t.Run("step-and-missing-gap-preservation", func(t *testing.T) {
+		var s chart.SparklineState
+		curveMode := chart.SparklineStep
+		_ = s.Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{
+				{ID: "s0", Value: 0},
+				{ID: "s1", Value: 100},
+			},
+		})
+		tt := ui.NewTester(func(c *ui.Context) {
+			th := theme.Theme(true)
+			th.Background = bg
+			c.SetTheme(th)
+			ui.Box(c).Fill().Background(bg).Children(func() {
+				chart.Sparkline(c, &s, chart.SparklineOptions{
+					Inline: true,
+					Static: true,
+					Curve:  curveMode,
+					Width:  200,
+					Height: 80,
+					Range:  &chart.LineChartRange{Min: 0, Max: 100},
+					Color:  ink,
+				})
+			})
+		}, 200, 80)
+
+		boxInk := func(x0, x1, y0, y1 int) int {
+			im := tt.Image()
+			n := 0
+			for y := y0; y < y1; y++ {
+				for x := x0; x < x1; x++ {
+					p := im.RGBAAt(x, y)
+					if p.G > 180 && p.R < 50 {
+						n++
+					}
+				}
+			}
+			return n
+		}
+
+		tt.Advance(time.Second)
+		// CurveStepAfter holds y=0 (bottom) across almost the entire width before stepping at x=1.
+		if topMid := boxInk(70, 130, 0, 35); topMid != 0 {
+			t.Fatalf("step curve unexpectedly drew ink in upper middle: %d", topMid)
+		}
+		_ = s.Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{{ID: "u0", Value: 90}, {ID: "u1", Value: 90}, {ID: "u2", Value: 90}},
+		})
+		tt.Frame()
+		if topMidF0 := boxInk(70, 130, 0, 35); topMidF0 != 0 {
+			t.Fatalf("step morph jumped to upper middle on frame 0: %d", topMidF0)
+		}
+		tt.Advance(time.Second)
+
+		// Missing NaN gap must NOT be bridged on frame 0 when recovering to a full series.
+		curveMode = chart.SparklineSmooth
+		_ = s.Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{
+				{ID: "g0", Value: 90},
+				{ID: "g1", Value: math.NaN()},
+				{ID: "g2", Value: 90},
+			},
+		})
+		tt.Frame()
+		tt.Advance(time.Second)
+		if gapBefore := boxInk(80, 120, 0, 40); gapBefore != 0 {
+			t.Fatalf("expected open NaN gap before recovery, got ink=%d", gapBefore)
+		}
+		_ = s.Replace(chart.SparklineSnapshot{
+			Points: []chart.SparklinePoint{
+				{ID: "r0", Value: 90},
+				{ID: "r1", Value: 90},
+				{ID: "r2", Value: 90},
+			},
+		})
+		tt.Frame()
+		if gapF0 := boxInk(80, 120, 0, 40); gapF0 != 0 {
+			t.Fatalf("NaN recovery bridged missing gap on frame 0: ink=%d", gapF0)
+		}
+		tt.Advance(time.Second)
+		if gapRecovered := boxInk(80, 120, 0, 40); gapRecovered == 0 {
+			t.Fatal("recovered series failed to draw continuous line after settling")
+		}
+	})
+}
+
+func TestSparklineWarmReplaceZeroAllocs(t *testing.T) {
+	var s chart.SparklineState
+	snap := sparklineSample()
+	if err := s.Replace(snap); err != nil {
+		t.Fatal(err)
+	}
+	allocs := testing.AllocsPerRun(50, func() {
+		if err := s.Replace(snap); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("expected 0 allocations on warm SparklineState.Replace, got %v", allocs)
+	}
+}
+
 func BenchmarkSparklineTable24(b *testing.B) {
 	const n = 24
 	var states [n]chart.SparklineState
@@ -536,5 +949,39 @@ func BenchmarkSparklineTable24(b *testing.B) {
 	b.ResetTimer()
 	for range b.N {
 		tt.Frame()
+	}
+}
+
+func BenchmarkSparklineReplace(b *testing.B) {
+	var s chart.SparklineState
+	snap := sparklineSample()
+	if err := s.Replace(snap); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		_ = s.Replace(snap)
+	}
+}
+
+func BenchmarkSparklineScrubRedraw(b *testing.B) {
+	var s chart.SparklineState
+	if err := s.Replace(sparklineSample()); err != nil {
+		b.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.Sparkline(c, &s, chart.SparklineOptions{
+			Label:        "Throughput",
+			Area:         true,
+			ShowValue:    true,
+			ReduceMotion: true,
+		})
+	}, 320, 120)
+	tt.Advance(time.Second)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		tt.Move(float32(20+(i%240)), 80)
 	}
 }

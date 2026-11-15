@@ -3,6 +3,7 @@ package chart
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -92,21 +93,13 @@ type sparklineInputState struct {
 // readout and point scrubbing. Caller-owned state stays detached and starts no
 // timers or background sampling jobs.
 func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element {
-	if s == nil {
-		holder := ui.Box(c).Key("mila.sparkline.nil")
-		s = ui.Local(holder, "mila.sparkline.fallback", func() SparklineState { return SparklineState{} })
-	}
-	if !s.ready {
-		s.selected, s.ready = -1, true
-	}
-
 	format := o.FormatValue
 	if format == nil {
 		format = func(v float64) string { return fmt.Sprintf("%g", v) }
 	}
 	t := c.Theme()
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	before := s.SelectedID()
+	var before string
 	activated := ""
 
 	showReadout := o.ShowValue || o.Value != "" || o.Change != ""
@@ -129,24 +122,36 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	}
 
 	invalidRange := o.Range != nil && (!lineFinite(o.Range.Min) || !lineFinite(o.Range.Max) || o.Range.Max <= o.Range.Min || !lineFinite(o.Range.Max-o.Range.Min) || math.Abs(o.Range.Min) > math.MaxFloat64/8 || math.Abs(o.Range.Max) > math.MaxFloat64/8)
-	if invalidRange && s.selected >= 0 {
-		s.selected = -1
-	}
 
 	primaryColor := sparklineColor(t, o)
 	negColor := o.NegativeColor
 	curve := sparklineNativeCurve(o.Curve)
 
+	initState := func(root ui.Element) {
+		if s == nil {
+			s = ui.Local(root, "mila.sparkline.fallback", func() SparklineState { return SparklineState{} })
+		}
+		if !s.ready {
+			s.selected, s.ready = -1, true
+		}
+		before = s.SelectedID()
+		if invalidRange && s.selected >= 0 {
+			s.selected = -1
+		}
+	}
+
 	buildPlot := func(area ui.Element) {
-		area.Key("sparkline-plot").Disabled(o.Disabled)
+		area.Disabled(o.Disabled)
 		if invalidRange {
+			s.selected = -1
 			area.Children(func() {
 				ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(theme.FontCaption).TextColor(t.Danger).SingleLine()
 			})
 			return
 		}
 
-		xs, yScale, base, hasDiverging := sparklineGeometry(s, o)
+		paint := ui.Local(area, "mila.sparkline.paint", newSparklinePaint)
+		xs, yScale, base, hasDiverging := paint.geometry(s, o)
 		interactive := !o.Static && !o.Disabled && len(s.points) > 0
 		a11yLabel := o.Label
 		if a11yLabel == "" {
@@ -171,11 +176,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 				}
 			}
 		} else {
-			if s.selected >= 0 && (o.Static || o.Disabled || len(s.points) == 0) {
-				if len(s.points) == 0 {
-					s.selected = -1
-				}
-			}
+			s.selected = -1
 			summary := a11yLabel
 			if restingSummary != "" {
 				summary = a11yLabel + ": " + restingSummary
@@ -183,8 +184,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			area.Role(ui.RoleImage).Label(summary).Description(o.Description)
 		}
 
-		paint := ui.Local(area, "mila.sparkline.paint", newSparklinePaint)
-		paint.prepare(c.Now(), s, xs, yScale, base, o.Kind, reduced)
+		paint.prepare(c.Now(), s, xs, yScale, base, o.Kind, curve, reduced)
 		selected := s.selected
 		if selected >= len(s.points) {
 			selected = -1
@@ -208,12 +208,15 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 			readoutTrack = ui.Fixed(o.ReadoutWidth)
 		}
 		root = ui.Grid(c).ColumnTracks(ui.Fixed(plotW), readoutTrack).RowTracks(ui.FitContent()).GapX(8).AlignItems(ui.Center).Disabled(o.Disabled)
+		initState(root)
 		if o.Label != "" {
 			root.Label(o.Label)
 		}
 		root.Children(func() {
+			c.Key("sparkline-plot")
 			area := ui.Box(c).ColumnStart(1).RowStart(1).Width(plotW).Height(plotH)
 			buildPlot(area)
+			c.Key("sparkline-readout")
 			readoutRow := ui.Row(c).ColumnStart(2).RowStart(1).AlignItems(ui.Baseline).Justify(ui.End).Gap(5)
 			if o.ReadoutWidth > 0 {
 				readoutRow.FillWidth().MinWidth(0)
@@ -231,23 +234,30 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 
 	case o.Inline:
 		area := ui.Box(c).Width(plotW).Height(plotH).Disabled(o.Disabled)
+		initState(area)
 		buildPlot(area)
 		root = area
 
 	case showHeader:
 		grid := ui.Grid(c).RowTracks(ui.FitContent(), ui.Fixed(plotH)).GapY(8).Disabled(o.Disabled)
+		initState(grid)
 		if plotW > 0 {
 			grid.Width(plotW).ColumnTracks(ui.Fr(1))
 		} else {
 			grid.FillWidth().MinWidth(0).ColumnTracks(ui.Fr(1))
 		}
 		grid.Children(func() {
-			// Build the plot area first so pointer/key updates to s.selected are
-			// reflected by the header readout on the exact same frame.
+			// Create header before plot so accessibility tree order matches visual
+			// top-to-bottom order, then populate header children after buildPlot
+			// updates s.selected on the current frame.
+			c.Key("sparkline-header")
+			header := ui.Column(c).ColumnStart(1).RowStart(1).FillWidth().MinWidth(0).Gap(3)
+
+			c.Key("sparkline-plot")
 			area := ui.Box(c).ColumnStart(1).RowStart(2).Height(plotH).FillWidth().MinWidth(0)
 			buildPlot(area)
 
-			ui.Column(c).ColumnStart(1).RowStart(1).FillWidth().MinWidth(0).Gap(3).Children(func() {
+			header.Children(func() {
 				if o.Label != "" {
 					ui.Text(c, o.Label).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 				}
@@ -262,6 +272,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 
 	default:
 		area := ui.Box(c).Height(plotH).Disabled(o.Disabled)
+		initState(area)
 		if plotW > 0 {
 			area.Width(plotW)
 		} else {
@@ -421,6 +432,11 @@ func sparklineSelect(c *ui.Context, area ui.Element, s *SparklineState, xs []flo
 	if s.selected >= n {
 		s.selected = -1
 	}
+	if s.selected < 0 && st.last >= 0 {
+		st.keyboard = false
+		st.touchActive = false
+		st.last = -1
+	}
 	if area.FocusLeft() {
 		st.keyboard = false
 		if !st.hovering && !st.touchActive {
@@ -539,9 +555,25 @@ func sparklineSelect(c *ui.Context, area ui.Element, s *SparklineState, xs []flo
 	return tapTarget
 }
 
-func sparklineGeometry(s *SparklineState, o SparklineOptions) ([]float32, chart.Linear, float32, bool) {
+func (m *sparklinePaint) geometry(s *SparklineState, o SparklineOptions) ([]float32, chart.Linear, float32, bool) {
+	hasRange := o.Range != nil
+	var rMin, rMax float64
+	if hasRange {
+		rMin, rMax = o.Range.Min, o.Range.Max
+	}
+	includeZero := o.IncludeZero || o.Kind == SparklineBar
+	if m.geom.valid &&
+		m.geom.revision == s.revision &&
+		m.geom.kind == o.Kind &&
+		m.geom.includeZero == includeZero &&
+		m.geom.hasRange == hasRange &&
+		(!hasRange || (m.geom.rangeMin == rMin && m.geom.rangeMax == rMax)) &&
+		len(m.geom.xs) == len(s.points) {
+		return m.geom.xs, m.geom.yScale, m.geom.base, m.geom.diverging
+	}
+
 	n := len(s.points)
-	xs := make([]float32, n)
+	xs := slices.Grow(m.geom.xs[:0], n)[:n]
 	if n == 1 {
 		xs[0] = 0.5
 	} else if o.Kind == SparklineBar {
@@ -566,10 +598,9 @@ func sparklineGeometry(s *SparklineState, o SparklineOptions) ([]float32, chart.
 		}
 	}
 
-	includeZero := o.IncludeZero || o.Kind == SparklineBar
 	switch {
-	case o.Range != nil:
-		lo, hi = o.Range.Min, o.Range.Max
+	case hasRange:
+		lo, hi = rMin, rMax
 	case !known:
 		lo, hi = 0, 1
 	case lo == hi:
@@ -602,6 +633,19 @@ func sparklineGeometry(s *SparklineState, o SparklineOptions) ([]float32, chart.
 	y := chart.NewLinear(lo, hi)
 	base := max(float32(0), min(float32(1), y.At(0)))
 	hasDiverging := known && y.Lo < 0 && y.Hi > 0
+	m.geom = sparklineGeomCache{
+		valid:       true,
+		revision:    s.revision,
+		kind:        o.Kind,
+		includeZero: includeZero,
+		hasRange:    hasRange,
+		rangeMin:    rMin,
+		rangeMax:    rMax,
+		xs:          xs,
+		yScale:      y,
+		base:        base,
+		diverging:   hasDiverging,
+	}
 	return xs, y, base, hasDiverging
 }
 

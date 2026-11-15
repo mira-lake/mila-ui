@@ -1554,6 +1554,7 @@
   "sparklineMetricLatency": "First-token latency",
   "sparklineMetricSpeed": "Generation speed",
   "sparklineMissing": "Insert missing gap",
+  "sparklineMissingValue": "Missing",
   "sparklinePurpose0": "Pair a compact metric readout and delta with a scrubbable recent trend.",
   "sparklinePurpose1": "Embed ultra-compact sparklines in table rows and narrow sidebars without focus clutter or floating popups.",
   "sparklinePurpose2": "Anchor discrete usage buckets and signed latency deltas to a truthful zero baseline.",

@@ -5529,6 +5529,7 @@
   "sparklineMetricLatency": "首字耗时",
   "sparklineMetricSpeed": "生成速度",
   "sparklineMissing": "插入缺测点",
+  "sparklineMissingValue": "缺测",
   "sparklinePurpose0": "紧凑组合指标当前值、涨跌与平滑历史曲线，支持悬停与键盘逐点回看。",
   "sparklinePurpose1": "嵌入表格行与窄侧栏的超紧凑行内趋势，默认静态不占焦点，也可开启逐点读数。",
   "sparklinePurpose2": "以真实零基线呈现离散区间用量与正负波动，区分真零细线与缺测留白。",

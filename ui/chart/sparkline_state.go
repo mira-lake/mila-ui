@@ -33,27 +33,37 @@ type SparklineState struct {
 // leave the previous data and inspection untouched. An empty snapshot clears
 // the sparkline.
 func (s *SparklineState) Replace(data SparklineSnapshot) error {
-	ids := make(map[string]bool, len(data.Points))
+	var ids map[string]struct{}
+	if len(data.Points) > 64 {
+		ids = make(map[string]struct{}, len(data.Points))
+	}
 	for i, p := range data.Points {
-		if p.ID == "" || ids[p.ID] {
+		if p.ID == "" {
 			return fmt.Errorf("sparkline: invalid or duplicate point ID at %d", i)
+		}
+		if ids != nil {
+			if _, dup := ids[p.ID]; dup {
+				return fmt.Errorf("sparkline: invalid or duplicate point ID at %d", i)
+			}
+			ids[p.ID] = struct{}{}
+		} else {
+			for j := range i {
+				if data.Points[j].ID == p.ID {
+					return fmt.Errorf("sparkline: invalid or duplicate point ID at %d", i)
+				}
+			}
 		}
 		if math.IsInf(p.Value, 0) || (!math.IsNaN(p.Value) && math.Abs(p.Value) > math.MaxFloat64/8) {
 			return fmt.Errorf("sparkline: value exceeds drawable range at %q", p.ID)
 		}
-		ids[p.ID] = true
 	}
 	selected := s.SelectedID()
-	next := slices.Clone(data.Points)
-	s.points = next
+	s.points = append(s.points[:0], data.Points...)
 	s.selected, s.ready = -1, true
 	if selected != "" {
-		for i, p := range next {
-			if p.ID == selected {
-				s.selected = i
-				break
-			}
-		}
+		s.selected = slices.IndexFunc(s.points, func(p SparklinePoint) bool {
+			return p.ID == selected
+		})
 	}
 	s.revision++
 	return nil
@@ -78,11 +88,9 @@ func (s *SparklineState) Inspect(id string) bool {
 		s.selected, s.ready = -1, true
 		return true
 	}
-	for i, p := range s.points {
-		if p.ID == id {
-			s.selected, s.ready = i, true
-			return true
-		}
+	if i := slices.IndexFunc(s.points, func(p SparklinePoint) bool { return p.ID == id }); i >= 0 {
+		s.selected, s.ready = i, true
+		return true
 	}
 	return false
 }

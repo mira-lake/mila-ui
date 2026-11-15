@@ -20056,6 +20056,14 @@ func (msgs Messages) SparklineMissing() string {
 	return Catalog.Format(msgs.locale, "sparklineMissing", nil)
 }
 
+// SparklineMissingValue returns a localized message.
+func SparklineMissingValue() string { return In(i18n.Locale()).SparklineMissingValue() }
+
+// SparklineMissingValue returns a localized message.
+func (msgs Messages) SparklineMissingValue() string {
+	return Catalog.Format(msgs.locale, "sparklineMissingValue", nil)
+}
+
 // SparklinePurpose0 returns a localized message.
 func SparklinePurpose0() string { return In(i18n.Locale()).SparklinePurpose0() }
 
