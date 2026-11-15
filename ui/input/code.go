@@ -121,7 +121,9 @@ func CodeInput(c *ui.Context, s *CodeInputState, o CodeInputOptions) ui.Element 
 				s.pasteText, s.pasteAt = code, i
 				return true
 			}).OnTextKey(func(k ui.TextKey) bool {
-				if o.Disabled || o.ReadOnly || k.Mods != 0 {
+				// Preedit can leave the committed cell empty. Let the native
+				// editor handle its keys instead of clearing a neighboring slot.
+				if composing || o.Disabled || o.ReadOnly || k.Mods != 0 {
 					return false
 				}
 				switch {

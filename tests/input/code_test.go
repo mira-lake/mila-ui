@@ -1,0 +1,127 @@
+package input_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/input"
+)
+
+func TestCodeInputCompositionBackspaceDoesNotClearPreviousCell(t *testing.T) {
+	state := input.NewCodeInput(3)
+	state.Cells[0] = "4"
+	tt := ui.NewTester(func(c *ui.Context) {
+		input.CodeInput(c, state, input.CodeInputOptions{Label: "Code", Uppercase: true})
+	}, 200, 100)
+	tt.SetLocale("en")
+	if err := tt.Click("Code, digit 2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Compose("a", 1)
+	if state.Value() != "4" || !tt.Focused("Code, digit 2") {
+		t.Fatal("preedit changed the committed code or focus")
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if state.Value() != "4" || !tt.Focused("Code, digit 2") {
+		t.Fatalf("composition Backspace invoked empty-cell navigation: cells=%q", state.Cells)
+	}
+	tt.Compose("b", 1)
+	tt.Type("b")
+	if state.Cells[1] != "B" || !tt.Focused("Code, digit 3") {
+		t.Fatalf("committed composition did not normalize and advance: cells=%q", state.Cells)
+	}
+}
+
+func TestCodeInputCompositionArrowsLeavePreeditWithNativeEditor(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  ui.Key
+	}{{name: "left", key: ui.KeyLeft}, {name: "right", key: ui.KeyRight}} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := input.NewCodeInput(3)
+			state.Cells[0] = "4"
+			tt := ui.NewTester(func(c *ui.Context) {
+				input.CodeInput(c, state, input.CodeInputOptions{Label: "Code", Uppercase: true})
+			}, 200, 100)
+			tt.SetLocale("en")
+			if err := tt.Click("Code, digit 2"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Compose("a", 1)
+			tt.Key(0, tc.key)
+			// In the software native editor an arrow commits preedit before
+			// editing. It must not be discarded by cross-cell navigation.
+			if state.Value() != "4A" || !tt.Focused("Code, digit 3") {
+				t.Fatalf("arrow discarded native composition: cells=%q", state.Cells)
+			}
+		})
+	}
+}
+
+func TestCodeInputPastePreservesUnrelatedCellsAndRejectsAtomically(t *testing.T) {
+	state := input.NewCodeInput(6)
+	copy(state.Cells, []string{"1", "2", "3", "4", "5", "6"})
+	tt := ui.NewTester(func(c *ui.Context) {
+		input.CodeInput(c, state, input.CodeInputOptions{Label: "Code", Uppercase: true})
+	}, 300, 100)
+	tt.SetLocale("en")
+	if err := tt.Click("Code, digit 3"); err != nil {
+		t.Fatal(err)
+	}
+	tt.SetClipboard("a-b")
+	tt.Command("paste")
+	want := []string{"1", "2", "A", "B", "5", "6"}
+	if !slices.Equal(state.Cells, want) || !tt.Focused("Code, digit 5") {
+		t.Fatalf("short paste lost cells or focus: cells=%q", state.Cells)
+	}
+	// Focus selects the existing character for replacement, without Ctrl+A.
+	tt.Type("c")
+	want[4] = "C"
+	if !slices.Equal(state.Cells, want) || !tt.Focused("Code, digit 6") {
+		t.Fatalf("paste target was not selected for replacement: cells=%q", state.Cells)
+	}
+	for _, text := range []string{"ab!def", "ab界def", " -- \t"} {
+		tt.SetClipboard(text)
+		tt.Key(ui.Ctrl, ui.KeyV)
+		if !slices.Equal(state.Cells, want) || !tt.Focused("Code, digit 6") {
+			t.Fatalf("rejected paste %q changed cells or focus: cells=%q", text, state.Cells)
+		}
+	}
+	// A full paste into a populated later slot still starts at the first cell.
+	tt.SetClipboard("de-fg hi")
+	tt.Command("paste")
+	if state.Value() != "DEFGHI" || !tt.Focused("Code, digit 6") {
+		t.Fatalf("full paste was overwritten by a native binding: cells=%q", state.Cells)
+	}
+}
+
+func TestCodeInputReadonlyPreservesCopyAndSuppressesNavigation(t *testing.T) {
+	state := input.NewCodeInput(3)
+	copy(state.Cells, []string{"1", "2", "3"})
+	readonly := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		input.CodeInput(c, state, input.CodeInputOptions{Label: "Code", ReadOnly: readonly})
+	}, 200, 100)
+	tt.SetLocale("en")
+	if err := tt.Click("Code, digit 2"); err != nil {
+		t.Fatal(err)
+	}
+	readonly = true
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Ctrl, ui.KeyC)
+	tt.SetClipboard("9")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Key(0, ui.KeyBackspace)
+	tt.Key(0, ui.KeyLeft)
+	tt.Key(0, ui.KeyRight)
+	tt.Type("8")
+	if state.Value() != "123" || !tt.Focused("Code, digit 2") {
+		t.Fatalf("read-only code changed cells or moved focus: cells=%q", state.Cells)
+	}
+	tt.Key(ui.Ctrl, ui.KeyC)
+	if tt.Clipboard() != "2" {
+		t.Fatal("read-only code lost native selection/copy")
+	}
+}
