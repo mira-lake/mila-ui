@@ -276,6 +276,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderHoverCardPreview(c, index, &s.HoverCards.Previews[index], s.Appearance)
 		return
 	}
+	if index := toolbarIndex(e.ID); index >= 0 {
+		renderToolbarPreview(c, index, &s.Toolbars.Previews[index], s.Appearance)
+		return
+	}
 	if e.ID == contextPercentID {
 		renderContextPercent(c, &s.ContextPercents.Preview, "percent-preview")
 		return

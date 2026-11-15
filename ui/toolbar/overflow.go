@@ -1,0 +1,502 @@
+package toolbar
+
+import (
+	"math"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func badgeSeverityRank(bo badge.BadgeOptions) int {
+	if !badge.BadgeVisible(bo) {
+		return 0
+	}
+	if bo.Presence != badge.PresenceNone {
+		switch bo.Presence {
+		case badge.PresenceError:
+			return 60
+		case badge.PresenceDegraded, badge.PresenceBusy:
+			return 50
+		case badge.PresenceOnline:
+			return 20
+		case badge.PresenceOffline:
+			return 10
+		}
+	}
+	switch bo.Tone {
+	case badge.BadgeDanger:
+		return 60
+	case badge.BadgeWarning:
+		return 50
+	case badge.BadgeBrand:
+		return 40
+	case badge.BadgeAccent:
+		return 30
+	case badge.BadgeSuccess:
+		return 20
+	default:
+		return 15
+	}
+}
+
+func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.BadgeOptions, bool) {
+	if o.MoreBadge != nil && badge.BadgeVisible(*o.MoreBadge) {
+		bo := *o.MoreBadge
+		bo.Size = badge.BadgeSmall
+		return bo, true
+	}
+	if o.OverflowSummary == OverflowSummaryNone {
+		return badge.BadgeOptions{}, false
+	}
+
+	bestRank := 0
+	var chosen badge.BadgeOptions
+	consider := func(cand *badge.BadgeOptions) {
+		if cand == nil {
+			return
+		}
+		r := badgeSeverityRank(*cand)
+		if r > bestRank {
+			bestRank = r
+			chosen = *cand
+		}
+	}
+	for _, g := range overflowGroups {
+		for _, it := range g.Items {
+			if it.Disabled || o.Disabled {
+				continue
+			}
+			consider(it.IconBadge)
+			consider(it.Badge)
+		}
+	}
+	if bestRank == 0 {
+		return badge.BadgeOptions{}, false
+	}
+	return badge.BadgeOptions{
+		Dot:      true,
+		Tone:     chosen.Tone,
+		Presence: chosen.Presence,
+		Color:    chosen.Color,
+		Size:     badge.BadgeSmall,
+	}, true
+}
+
+func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, o Options) ui.MenuParts {
+	t := c.Theme()
+	moreLabel := o.MoreLabel
+	if moreLabel == "" {
+		moreLabel = i18n.Text(c, "toolbarMore", nil)
+	}
+	moreGlyph := o.MoreIcon
+	if moreGlyph == nil {
+		moreGlyph = icons.EllipsisVertical()
+	}
+
+	parts := ui.MenuBase(c, open)
+	trig := parts.Trigger
+	h := o.Size.Height()
+	iconSz := o.Size.IconSize()
+	button.StyleButton(c, trig, button.ButtonStyle{
+		Variant:      button.Quiet,
+		Size:         o.Size,
+		IconOnly:     true,
+		Disabled:     o.Disabled,
+		ReduceMotion: o.ReduceMotion,
+	}).Width(h).Shrink(0).Label(moreLabel).Tooltip(moreLabel)
+
+	cutout := t.Background
+	if o.Chrome {
+		cutout = t.Surface
+	}
+	if !trig.IsDisabled() {
+		if parts.Open() || trig.Pressed() {
+			trig.Background(t.SurfacePressed)
+			cutout = t.SurfacePressed
+		} else if trig.Hovered() {
+			trig.Background(t.SurfaceHover)
+			cutout = t.SurfaceHover
+		}
+	}
+
+	summaryBadge, hasSummary := summarizeOverflowBadge(overflowGroups, o)
+	if hasSummary {
+		desc := badge.AccessibleSummary(c, summaryBadge)
+		if o.MoreBadge == nil || summaryBadge.Label == "" {
+			desc = i18n.Text(c, "toolbarMoreAttention", nil)
+		}
+		if desc != "" {
+			trig.Description(desc)
+		}
+	}
+
+	trig.Children(func() {
+		renderIcon := func() {
+			ui.Box(c).Size(iconSz, iconSz).Shrink(0).Center().AccessHidden(true).Children(func() {
+				ui.Icon(c, moreGlyph).Size(iconSz, iconSz).AccessHidden(true)
+			})
+		}
+		if hasSummary {
+			summaryBadge.Decorative = true
+			summaryBadge.Disabled = trig.IsDisabled()
+			summaryBadge.ReduceMotion = o.ReduceMotion || c.Preferences().ReduceMotion
+			if summaryBadge.CutoutColor.A == 0 && !summaryBadge.NoCutout {
+				summaryBadge.CutoutColor = cutout
+			}
+			c.Key("more-summary-badge")
+			badge.BadgeBox(c, summaryBadge, renderIcon)
+		} else {
+			c.Key("more-icon")
+			renderIcon()
+		}
+	})
+	return parts
+}
+
+func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32 {
+	winW, _ := c.Size()
+	maxAllowed := max(float32(120), min(320, winW-24))
+	if o.MenuWidth > 0 {
+		return min(o.MenuWidth, maxAllowed)
+	}
+
+	t := c.Theme()
+	width := float32(180)
+	for _, g := range groups {
+		leadSlot := groupUsesLeadingSlot(g)
+		for _, it := range g.Items {
+			rowW := float32(28) // panel + row horizontal padding
+			if it.Switch && it.Checked != nil {
+				if it.Icon != nil {
+					rowW += theme.IconDefault + theme.SpaceInline
+				}
+			} else if leadSlot {
+				rowW += theme.IconDefault + theme.SpaceInline
+			}
+			lw, _ := c.MeasureText(0, ui.Span{Text: it.Label, Font: t.Font, Size: t.FontSize, Weight: 500})
+			textColW := float32(math.Ceil(float64(lw))) + 4
+			if it.Description != "" {
+				dw, _ := c.MeasureText(0, ui.Span{Text: it.Description, Font: t.Font, Size: theme.FontCaption})
+				textColW = max(textColW, min(float32(210), float32(math.Ceil(float64(dw)))+4))
+			}
+			rowW += textColW
+
+			if it.Badge != nil && badge.BadgeVisible(*it.Badge) {
+				rowW += measureSmallBadgeWidth(c, *it.Badge) + theme.SpaceInline
+			}
+			if it.Icon == nil && it.IconBadge != nil && badge.BadgeVisible(*it.IconBadge) {
+				rowW += measureSmallBadgeWidth(c, *it.IconBadge) + theme.SpaceInline
+			}
+			if it.Shortcut != nil && it.Shortcut.Hint != "" {
+				sw, _ := c.MeasureText(0, ui.Span{Text: it.Shortcut.Hint, Font: t.Font, Size: theme.FontCaption})
+				rowW += float32(math.Ceil(float64(sw))) + 14
+			}
+			if it.Switch && it.Checked != nil {
+				rowW += 36 + 12
+			} else if len(it.Children) > 0 || (it.Checked != nil && *it.Checked && it.Icon != nil) {
+				rowW += theme.IconSmall + theme.SpaceInline
+			}
+			width = max(width, rowW)
+		}
+	}
+	return min(width, maxAllowed)
+}
+
+func groupUsesLeadingSlot(g Group) bool {
+	for _, it := range g.Items {
+		if it.Switch && it.Checked != nil {
+			if it.Icon != nil {
+				return true
+			}
+			continue
+		}
+		if it.Icon != nil || it.Checked != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Group, o Options) {
+	moreLabel := o.MoreLabel
+	if moreLabel == "" {
+		moreLabel = i18n.Text(c, "toolbarMore", nil)
+	}
+	parts.Popup(func(panel ui.Element) {
+		winW, winH := c.Size()
+		panelW := measureOverflowPanelWidth(c, overflowGroups, o)
+		maxH := o.MenuMaxHeight
+		if maxH <= 0 {
+			maxH = 360
+		}
+		menu.StyleMenuPanel(c, panel, o.Appearance).
+			AttachEdgeMargin(12).
+			MaxHeight(min(maxH, max(float32(0), winH-24))).
+			Width(panelW).MinWidth(min(140, panelW)).MaxWidth(panelW)
+		panel.AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd).Margin(4, 0, 0, 0)
+		panel.Label(moreLabel)
+
+		seenGroupKeys := make(map[string]int, len(overflowGroups))
+		seenItemKeys := make(map[string]int)
+		shownGroups := 0
+
+		for _, grp := range overflowGroups {
+			if len(grp.Items) == 0 {
+				continue
+			}
+			gk := seenGroupKeys[grp.ID]
+			seenGroupKeys[grp.ID] = gk + 1
+			if grp.ID != "" && gk == 0 {
+				c.Key(grp.ID)
+			} else {
+				c.Key(toolbarFallbackKey{id: "ovf-grp:" + grp.ID, dup: gk + shownGroups})
+			}
+
+			grpBox := ui.Column(c).FillWidth().MinWidth(0)
+			if grp.Label != "" {
+				grpBox.Role(ui.RoleGroup).Label(grp.Label)
+			}
+			leadSlot := groupUsesLeadingSlot(grp)
+
+			grpBox.Children(func() {
+				if shownGroups > 0 {
+					ui.Box(c).Height(1).Margin(4, 6).Background(c.Theme().Border).Role(ui.RoleSeparator)
+				}
+				shownGroups++
+				if grp.Label != "" {
+					ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				}
+
+				for _, entry := range grp.Items {
+					dupCount := seenItemKeys[entry.ID]
+					seenItemKeys[entry.ID] = dupCount + 1
+					if entry.ID != "" && dupCount == 0 {
+						c.Key(entry.ID)
+					} else {
+						c.Key(toolbarFallbackKey{id: "ovf-item:" + entry.ID, dup: dupCount})
+					}
+
+					renderOverflowEntry(c, parts, entry, leadSlot, winW, winH, o)
+				}
+			})
+		}
+	})
+}
+
+func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, leadSlot bool, winW, winH float32, o Options) {
+	t := c.Theme()
+	hasSubmenu := len(entry.Children) > 0
+	isSwitch := entry.Switch && entry.Checked != nil && !hasSubmenu
+	isToggle := entry.Checked != nil && !entry.Switch && !hasSubmenu
+
+	var row ui.Element
+	switch {
+	case hasSubmenu:
+		row = parts.SubmenuItem()
+	case isSwitch || isToggle:
+		row = parts.CheckItem(*entry.Checked)
+	default:
+		row = parts.Item()
+	}
+
+	disabled := o.Disabled || entry.Disabled || entry.Busy
+	row.Disabled(disabled)
+	if entry.KeepOpen || isSwitch {
+		row.KeepOpen()
+	}
+
+	menu.StyleMenuItem(c, row).Label(entry.Label).Gap(theme.SpaceInline).MinHeight(34).AlignItems(ui.Center)
+	fg, secondary := t.Text, t.TextMuted
+	cutout := t.Surface
+	row.Background(ui.Transparent)
+	if (entry.Danger || entry.Variant == VariantDanger) && !isSwitch {
+		fg = t.Danger
+	}
+	if row.Highlighted() && !disabled {
+		row.Background(t.SurfaceHover)
+		cutout = t.SurfaceHover
+		if (entry.Danger || entry.Variant == VariantDanger) && !isSwitch {
+			pal := theme.Colors(t.Dark)
+			row.Background(pal.DestructiveFill)
+			cutout = pal.DestructiveFill
+			fg, secondary = pal.OnDestructive, pal.OnDestructive.Alpha(.8)
+		}
+	}
+	row.TextColor(fg)
+
+	if entry.Shortcut != nil {
+		row.KeyShortcuts(entry.Shortcut.Modifiers, entry.Shortcut.Key)
+	}
+	if desc := itemAccessibleDescription(c, entry); desc != "" {
+		row.Description(desc)
+	}
+
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	row.Children(func() {
+		showLeadingBox := (!isSwitch && leadSlot) || (isSwitch && entry.Icon != nil)
+		if showLeadingBox {
+			renderSlot := func() {
+				ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().AccessHidden(true).Children(func() {
+					switch {
+					case entry.Icon != nil:
+						ic := ui.Icon(c, entry.Icon).Size(theme.IconDefault, theme.IconDefault)
+						if isToggle && *entry.Checked {
+							ink := t.AccentPressed
+							if t.Dark {
+								ink = t.Focus
+							}
+							ic.TextColor(ink)
+						}
+					case isToggle && *entry.Checked:
+						ui.Icon(c, icons.Check()).Size(theme.IconDefault, theme.IconDefault)
+					}
+				})
+			}
+			if entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) && (entry.Icon != nil || (isToggle && *entry.Checked)) {
+				bo := *entry.IconBadge
+				bo.Size = badge.BadgeSmall
+				bo.Decorative = true
+				bo.Disabled = bo.Disabled || disabled
+				bo.ReduceMotion = bo.ReduceMotion || reduced
+				if bo.CutoutColor.A == 0 && !bo.NoCutout {
+					bo.CutoutColor = cutout
+				}
+				c.Key("icon-badge")
+				badge.BadgeBox(c, bo, renderSlot)
+			} else {
+				c.Key("lead-slot")
+				renderSlot()
+			}
+		}
+
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+				lbl := ui.Text(c, entry.Label).MinWidth(0).Shrink(1).SingleLine()
+				if isSwitch {
+					lbl.FontWeight(500)
+				}
+			})
+			if entry.Description != "" {
+				ui.Text(c, entry.Description).FontSize(theme.FontCaption).TextColor(secondary).LineHeight(1.35).AccessHidden(true)
+			}
+		})
+
+		if entry.Icon == nil && entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) {
+			bo := *entry.IconBadge
+			bo.Size = badge.BadgeSmall
+			bo.Decorative = true
+			bo.NoCutout = true
+			bo.Disabled = bo.Disabled || disabled
+			bo.ReduceMotion = bo.ReduceMotion || reduced
+			c.Key("icon-badge-fallback")
+			badge.Badge(c, bo)
+		}
+		if entry.Badge != nil && badge.BadgeVisible(*entry.Badge) {
+			bo := *entry.Badge
+			bo.Size = badge.BadgeSmall
+			bo.Decorative = true
+			bo.NoCutout = true
+			bo.Disabled = bo.Disabled || disabled
+			bo.ReduceMotion = bo.ReduceMotion || reduced
+			c.Key("trailing-badge")
+			badge.Badge(c, bo)
+		}
+		if isToggle && *entry.Checked && entry.Icon != nil {
+			ink := t.AccentPressed
+			if t.Dark {
+				ink = t.Focus
+			}
+			c.Key("toggle-check")
+			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(ink).AccessHidden(true)
+		}
+		if entry.Shortcut != nil && entry.Shortcut.Hint != "" {
+			ui.Text(c, entry.Shortcut.Hint).FontSize(theme.FontCaption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
+		}
+		if isSwitch {
+			c.Key("menu-switch-track")
+			renderCompactSwitchTrack(c, row, *entry.Checked, button.Small, disabled, reduced)
+		} else if hasSubmenu {
+			chev := icons.ChevronRight()
+			if c.Direction() == ui.RightToLeft {
+				chev = icons.ChevronLeft()
+			}
+			ui.Icon(c, chev).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+		}
+	})
+
+	if hasSubmenu {
+		parts.Submenu(row, func(subPanel ui.Element) {
+			subW := max(float32(180), min(280, (winW-48)/2))
+			if o.MenuWidth > 0 {
+				subW = min(o.MenuWidth, subW)
+			}
+			maxH := o.MenuMaxHeight
+			if maxH <= 0 {
+				maxH = 360
+			}
+			menu.StyleMenuPanel(c, subPanel, o.Appearance).
+				AttachEdgeMargin(12).
+				MaxHeight(min(maxH, max(float32(0), winH-24))).
+				Width(subW).MinWidth(min(120, subW)).MaxWidth(subW)
+			subPanel.AttachTo(row, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(subW)
+			buildCascadingMenuGroups(c, parts, entry.Children, winW, winH, o)
+		})
+		return
+	}
+
+	row.OnClick(func() {
+		if disabled {
+			return
+		}
+		if entry.Checked != nil {
+			*entry.Checked = !*entry.Checked
+		}
+		invokeItemCallbacks(entry, o)
+	})
+}
+
+func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.MenuGroup, winW, winH float32, o Options) {
+	shown := false
+	for _, grp := range groups {
+		if len(grp.Items) == 0 {
+			continue
+		}
+		c.Key(grp.ID)
+		box := ui.Column(c).FillWidth().MinWidth(0)
+		if grp.Label != "" {
+			box.Role(ui.RoleGroup).Label(grp.Label)
+		}
+		box.Children(func() {
+			if shown {
+				ui.Box(c).Height(1).Margin(4, 6).Background(c.Theme().Border).Role(ui.RoleSeparator)
+			}
+			shown = true
+			if grp.Label != "" {
+				ui.Text(c, grp.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			}
+			for _, me := range grp.Items {
+				c.Key(me.ID)
+				converted := Item{
+					ID:          me.ID,
+					Label:       me.Label,
+					Description: me.Description,
+					Icon:        me.Icon,
+					IconBadge:   me.IconBadge,
+					Badge:       me.Badge,
+					Shortcut:    me.Shortcut,
+					Disabled:    me.Disabled,
+					Danger:      me.Danger,
+					KeepOpen:    me.KeepOpen,
+					Checked:     me.Checked,
+					Children:    me.Children,
+				}
+				renderOverflowEntry(c, parts, converted, true, winW, winH, o)
+			}
+		})
+	}
+}

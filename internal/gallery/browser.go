@@ -1192,6 +1192,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Menu()
 	case "菜单栏":
 		return icons.PanelTop()
+	case "工具栏":
+		return icons.LayoutPanelTop()
 	case "链接":
 		return icons.Link()
 	case "面包屑":

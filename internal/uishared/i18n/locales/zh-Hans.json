@@ -868,5 +868,17 @@
   "filterFiniteChoices": "需要有限选项",
   "filterDifferentOperator": "其他操作符",
   "filterMultiple conditions for one field": "同一字段存在多个条件",
-  "filterCondition ID is missing or duplicated": "条件标识缺失或重复"
+  "filterCondition ID is missing or duplicated": "条件标识缺失或重复",
+  "@toolbarLabel": {
+    "description": "Default accessible label for an adaptive toolbar when no explicit label is supplied."
+  },
+  "@toolbarMore": {
+    "description": "Default accessible label and tooltip for the trailing overflow menu trigger."
+  },
+  "@toolbarMoreAttention": {
+    "description": "Accessible description on the overflow trigger when hidden items carry active status or notification badges."
+  },
+  "toolbarLabel": "工具栏",
+  "toolbarMore": "更多操作",
+  "toolbarMoreAttention": "包含带状态或提醒的操作"
 }

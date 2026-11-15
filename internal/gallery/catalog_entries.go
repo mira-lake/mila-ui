@@ -418,4 +418,9 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Filter-01", "Condition Filter", filterCatalogEntry(0)),
 	catalogIdentity("Filter-02", "Sidebar Condition Filter", filterCatalogEntry(1)),
 	catalogIdentity("Filter-03", "Cascading Condition Filter", filterCatalogEntry(2)),
+
+	catalogIdentity("Toolbar-01", "Adaptive Action Toolbar", toolbarCatalogEntry(0)),
+	catalogIdentity("Toolbar-02", "Compact Session and Switch Toolbar", toolbarCatalogEntry(1)),
+	catalogIdentity("Toolbar-03", "Badged Overflow Toolbar", toolbarCatalogEntry(2)),
+	catalogIdentity("Toolbar-04", "Pinned Primary and Submenu Toolbar", toolbarCatalogEntry(3)),
 })

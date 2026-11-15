@@ -694,5 +694,17 @@
   "filterFiniteChoices": "Requires finite choices",
   "filterDifferentOperator": "Different predicate",
   "filterMultiple conditions for one field": "Multiple conditions for one field",
-  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated"
+  "filterCondition ID is missing or duplicated": "Condition ID is missing or duplicated",
+  "@toolbarLabel": {
+    "description": "Default accessible label for an adaptive toolbar when no explicit label is supplied."
+  },
+  "@toolbarMore": {
+    "description": "Default accessible label and tooltip for the trailing overflow menu trigger."
+  },
+  "@toolbarMoreAttention": {
+    "description": "Accessible description on the overflow trigger when hidden items carry active status or notification badges."
+  },
+  "toolbarLabel": "Toolbar",
+  "toolbarMore": "More actions",
+  "toolbarMoreAttention": "Contains actions with active status or notifications"
 }

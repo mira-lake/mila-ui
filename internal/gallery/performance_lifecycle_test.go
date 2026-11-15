@@ -94,7 +94,10 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range reorderListIDs {
 		routes = append(routes, "#components/"+id)
 	}
-	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "radio-cards", "appearance-settings", "segmented", "calendar", "date-picker", "date-range-picker", "file-tree", "code-display", "code-editor", "diff-viewer", "markdown-reader", "gauge", "activity-heatmap", "reorderable-list"} {
+	for _, id := range toolbarIDs {
+		routes = append(routes, "#components/"+id)
+	}
+	for _, slug := range []string{"button", "tag", "badge", "select", "sidebar", "notification", "radio-cards", "appearance-settings", "segmented", "calendar", "date-picker", "date-range-picker", "file-tree", "code-display", "code-editor", "diff-viewer", "markdown-reader", "gauge", "activity-heatmap", "reorderable-list", "toolbar"} {
 		routes = append(routes, "#components/module/"+slug)
 	}
 	for _, route := range routes {
