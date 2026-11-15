@@ -227,6 +227,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderLineChart(c, index, &s.LineCharts.Previews[index], true)
 		return
 	}
+	if index := sparklineIndex(e.ID); index >= 0 {
+		renderSparklinePreview(c, index, &s.Sparklines.Previews[index])
+		return
+	}
 	if index := workingIndex(e.ID); index >= 0 {
 		if index == 10 || index == 12 {
 			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {

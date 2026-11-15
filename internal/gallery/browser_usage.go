@@ -31,6 +31,7 @@ skeleton.Group(c, "Loading report", func() {
 	"docs/components/bar-chart.md":     `chart.BarChart(c, &model.Chart, chart.BarChartOptions{Label: "Usage"})`,
 	"docs/components/area-chart.md":    `chart.AreaChart(c, &model.Chart, chart.AreaChartOptions{})`,
 	"docs/components/line-chart.md":    `chart.LineChart(c, &model.Chart, chart.LineChartOptions{Label: "Throughput"})`,
+	"docs/components/sparkline.md":     `chart.Sparkline(c, &model.Sparkline, chart.SparklineOptions{Label: "Generation speed", Unit: "tok/s", Area: true})`,
 	"docs/components/particle-ring.md": `working.ParticleRing(c, working.ParticleRingOptions{Size: 144, Phase: working.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/components/particle-orb.md":  `working.ParticleOrb(c, working.ParticleOrbOptions{Size: 144, Phase: working.OrbThinking, Active: visible && !paused, ReduceMotion: reducedMotion})`,
 	"docs/components/descriptions.md":  `descriptions.Descriptions(c, descriptions.DescriptionsOptions{Items: []descriptions.DescriptionItem{{ID: "model", Label: "Model", Value: "Sol"}}})`,

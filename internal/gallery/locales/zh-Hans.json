@@ -867,6 +867,24 @@
   "@catalog_slider_step_purpose": {
     "description": "Horizontal slider gallery form, interaction or host label; no service integration."
   },
+  "@catalog_sparkline_bar_name": {
+    "description": "Compact sparkline gallery form name; no service integration."
+  },
+  "@catalog_sparkline_bar_purpose": {
+    "description": "Compact sparkline gallery form purpose; no service integration."
+  },
+  "@catalog_sparkline_inline_name": {
+    "description": "Compact sparkline gallery form name; no service integration."
+  },
+  "@catalog_sparkline_inline_purpose": {
+    "description": "Compact sparkline gallery form purpose; no service integration."
+  },
+  "@catalog_sparkline_metric_name": {
+    "description": "Compact sparkline gallery form name; no service integration."
+  },
+  "@catalog_sparkline_metric_purpose": {
+    "description": "Compact sparkline gallery form purpose; no service integration."
+  },
   "@catalog_status_indicator_name": {
     "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
   },
@@ -3918,6 +3936,12 @@
   "catalog_slider_range_purpose": "双滑块共同限定消耗筛选范围。",
   "catalog_slider_step_name": "步进刻度滑块",
   "catalog_slider_step_purpose": "每次调整 10，只停在固定刻度值。",
+  "catalog_sparkline_bar_name": "迷你柱状趋势",
+  "catalog_sparkline_bar_purpose": "表达带真实零基线的日用量、次数桶或正负差值分布。",
+  "catalog_sparkline_inline_name": "行内紧凑趋势",
+  "catalog_sparkline_inline_purpose": "嵌入高密度表格行与窄侧栏，静默展示或按需逐点回看，不产生悬浮遮挡。",
+  "catalog_sparkline_metric_name": "指标迷你趋势",
+  "catalog_sparkline_metric_purpose": "将核心指标读数、涨跌幅度与近期走势并排呈现，悬停或方向键可回看样本。",
   "catalog_speech_bubble_long_name": "长发言气泡",
   "catalog_speech_bubble_long_purpose": "长段落、空行和路径完整保留，随可用宽度换行。",
   "catalog_speech_bubble_placement_name": "气泡位置",
@@ -5139,6 +5163,7 @@
   "navSidebars": "侧边栏",
   "navSkeleton": "骨架屏",
   "navSlider": "滑块",
+  "navSparkline": "迷你趋势图",
   "navSpecialized": "专业组件",
   "navSpoiler": "遮盖文本",
   "navStateDefinitions": "状态定义",
@@ -5604,6 +5629,51 @@
   "sliderRangeContract": "两个滑块分别设置下限和上限，始终保持下限不大于上限。点击滑轨移动较近的一端；Tab 切换端点，方向键、Home／End 调整当前端点。",
   "sliderRangeLabel": "消耗范围",
   "sliderUsage": "用法与交互",
+  "sparklineActivatedPrefix": "已触发激活：",
+  "sparklineArea": "面积柔光",
+  "sparklineBarDaily": "每日 Token 用量",
+  "sparklineBarDelta": "响应耗时基线差值",
+  "sparklineContract": "保留指标卡片、行内紧凑与迷你柱状三种形态；面积柔光通过 Area 合并到折线形态，多序列对比交由完整折线／面积图，不设遮挡邻行的悬浮气泡。宿主拥有权威读数与格式化；0 显示为基线观测，math.NaN() 显示为缺测，单样本只画真实单点而不伪造趋势线；Static 模式不占 Tab 焦点且不拦截纵向滚动。",
+  "sparklineContractTitle": "设计取舍与数据契约",
+  "sparklineDisabled": "禁用交互",
+  "sparklineIncludeZero": "包含零基线",
+  "sparklineInspectHelp": "悬停、触控拖动或按 Tab 后用方向键／Home／End 查看样本，Enter 触发激活，Esc 或失焦恢复当前值",
+  "sparklineInspectingPrefix": "正在检查样本：",
+  "sparklineMetricCache": "缓存命中率",
+  "sparklineMetricLatency": "首字耗时",
+  "sparklineMetricSpeed": "生成速度",
+  "sparklineMissing": "插入缺测点",
+  "sparklineMissingValue": "缺测",
+  "sparklinePurpose0": "紧凑组合指标当前值、涨跌与平滑历史曲线，支持悬停与键盘逐点回看。",
+  "sparklinePurpose1": "嵌入表格行与窄侧栏的超紧凑行内趋势，默认静态不占焦点，也可开启逐点读数。",
+  "sparklinePurpose2": "以真实零基线呈现离散区间用量与正负波动，区分真零细线与缺测留白。",
+  "sparklinePushSample": "追加新样本",
+  "sparklineRange1H": "近 1 小时",
+  "sparklineRange24H": "近 24 小时",
+  "sparklineRange7D": "近 7 天",
+  "sparklineReceiptIdle": "悬停或用方向键查看历史样本；点击或按 Enter 单独触发宿主激活回调。",
+  "sparklineReduced": "减少动态效果",
+  "sparklineRow0": "快速编码通道",
+  "sparklineRow0Sub": "生成吞吐 · tok/s",
+  "sparklineRow1": "深度推理通道",
+  "sparklineRow1Sub": "首字响应 · ms",
+  "sparklineRow2": "本地语义索引",
+  "sparklineRow2Sub": "检索耗时 · 含缺测窗口",
+  "sparklineRow3": "上下文缓存复用",
+  "sparklineRow3Sub": "命中稳定期 · 常量序列",
+  "sparklineRow4": "超时重试计数",
+  "sparklineRow4Sub": "真零基线 · 无重试",
+  "sparklineState0": "常规窗口",
+  "sparklineState1": "单点样本",
+  "sparklineState2": "常量序列",
+  "sparklineState3": "空快照",
+  "sparklineStaticRows": "静态表格行（零焦点）",
+  "sparklineTableHeaderItem": "工作台指标",
+  "sparklineTableHeaderTrend": "近期走势与当前值",
+  "sparklineTitle0": "指标迷你趋势",
+  "sparklineTitle1": "行内紧凑趋势",
+  "sparklineTitle2": "迷你柱状趋势",
+  "sparklineUsage": "交互示例",
   "spoilerAccount": "订阅账号",
   "spoilerBody": "那封未拆开的信，原来是未来的她写给自己的。",
   "spoilerContract": "遮盖与展开使用同一份原生文本排版，换行、占位和操作列均保持一致。遮盖时不绘制原文，不参与选择复制或读屏。调用方保留每条记录的状态，决定重新遮盖时机。",

@@ -398,4 +398,8 @@ var catalogEntries = []CatalogEntry{
 	catalogIdentity("Descriptions-09", "Compact Bordered Descriptions", compactDescriptionsCatalogEntry()),
 	catalogIdentity("ReorderableList-01", "Priority Reorderable List", reorderListCatalogEntry(0)),
 	catalogIdentity("ReorderableList-02", "Actionable Reorderable List", reorderListCatalogEntry(1)),
+
+	catalogIdentity("Sparkline-01", "Metric Sparkline", sparklineCatalogEntry(0)),
+	catalogIdentity("Sparkline-02", "Inline Row Sparkline", sparklineCatalogEntry(1)),
+	catalogIdentity("Sparkline-03", "Bar Sparkline", sparklineCatalogEntry(2)),
 }

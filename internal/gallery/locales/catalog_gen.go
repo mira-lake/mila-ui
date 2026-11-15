@@ -6772,6 +6772,54 @@ func (msgs Messages) CatalogSliderStepPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_slider_step_purpose", nil)
 }
 
+// CatalogSparklineBarName returns a localized message.
+func CatalogSparklineBarName() string { return In(i18n.Locale()).CatalogSparklineBarName() }
+
+// CatalogSparklineBarName returns a localized message.
+func (msgs Messages) CatalogSparklineBarName() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_bar_name", nil)
+}
+
+// CatalogSparklineBarPurpose returns a localized message.
+func CatalogSparklineBarPurpose() string { return In(i18n.Locale()).CatalogSparklineBarPurpose() }
+
+// CatalogSparklineBarPurpose returns a localized message.
+func (msgs Messages) CatalogSparklineBarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_bar_purpose", nil)
+}
+
+// CatalogSparklineInlineName returns a localized message.
+func CatalogSparklineInlineName() string { return In(i18n.Locale()).CatalogSparklineInlineName() }
+
+// CatalogSparklineInlineName returns a localized message.
+func (msgs Messages) CatalogSparklineInlineName() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_inline_name", nil)
+}
+
+// CatalogSparklineInlinePurpose returns a localized message.
+func CatalogSparklineInlinePurpose() string { return In(i18n.Locale()).CatalogSparklineInlinePurpose() }
+
+// CatalogSparklineInlinePurpose returns a localized message.
+func (msgs Messages) CatalogSparklineInlinePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_inline_purpose", nil)
+}
+
+// CatalogSparklineMetricName returns a localized message.
+func CatalogSparklineMetricName() string { return In(i18n.Locale()).CatalogSparklineMetricName() }
+
+// CatalogSparklineMetricName returns a localized message.
+func (msgs Messages) CatalogSparklineMetricName() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_metric_name", nil)
+}
+
+// CatalogSparklineMetricPurpose returns a localized message.
+func CatalogSparklineMetricPurpose() string { return In(i18n.Locale()).CatalogSparklineMetricPurpose() }
+
+// CatalogSparklineMetricPurpose returns a localized message.
+func (msgs Messages) CatalogSparklineMetricPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_sparkline_metric_purpose", nil)
+}
+
 // CatalogSpeechBubbleLongName returns a localized message.
 func CatalogSpeechBubbleLongName() string { return In(i18n.Locale()).CatalogSpeechBubbleLongName() }
 
@@ -16676,6 +16724,14 @@ func (msgs Messages) NavSlider() string {
 	return Catalog.Format(msgs.locale, "navSlider", nil)
 }
 
+// NavSparkline returns a localized message.
+func NavSparkline() string { return In(i18n.Locale()).NavSparkline() }
+
+// NavSparkline returns a localized message.
+func (msgs Messages) NavSparkline() string {
+	return Catalog.Format(msgs.locale, "navSparkline", nil)
+}
+
 // NavSpecialized returns a localized message.
 func NavSpecialized() string { return In(i18n.Locale()).NavSpecialized() }
 
@@ -20428,6 +20484,366 @@ func SliderUsage() string { return In(i18n.Locale()).SliderUsage() }
 // SliderUsage returns a localized message.
 func (msgs Messages) SliderUsage() string {
 	return Catalog.Format(msgs.locale, "sliderUsage", nil)
+}
+
+// SparklineActivatedPrefix returns a localized message.
+func SparklineActivatedPrefix() string { return In(i18n.Locale()).SparklineActivatedPrefix() }
+
+// SparklineActivatedPrefix returns a localized message.
+func (msgs Messages) SparklineActivatedPrefix() string {
+	return Catalog.Format(msgs.locale, "sparklineActivatedPrefix", nil)
+}
+
+// SparklineArea returns a localized message.
+func SparklineArea() string { return In(i18n.Locale()).SparklineArea() }
+
+// SparklineArea returns a localized message.
+func (msgs Messages) SparklineArea() string {
+	return Catalog.Format(msgs.locale, "sparklineArea", nil)
+}
+
+// SparklineBarDaily returns a localized message.
+func SparklineBarDaily() string { return In(i18n.Locale()).SparklineBarDaily() }
+
+// SparklineBarDaily returns a localized message.
+func (msgs Messages) SparklineBarDaily() string {
+	return Catalog.Format(msgs.locale, "sparklineBarDaily", nil)
+}
+
+// SparklineBarDelta returns a localized message.
+func SparklineBarDelta() string { return In(i18n.Locale()).SparklineBarDelta() }
+
+// SparklineBarDelta returns a localized message.
+func (msgs Messages) SparklineBarDelta() string {
+	return Catalog.Format(msgs.locale, "sparklineBarDelta", nil)
+}
+
+// SparklineContract returns a localized message.
+func SparklineContract() string { return In(i18n.Locale()).SparklineContract() }
+
+// SparklineContract returns a localized message.
+func (msgs Messages) SparklineContract() string {
+	return Catalog.Format(msgs.locale, "sparklineContract", nil)
+}
+
+// SparklineContractTitle returns a localized message.
+func SparklineContractTitle() string { return In(i18n.Locale()).SparklineContractTitle() }
+
+// SparklineContractTitle returns a localized message.
+func (msgs Messages) SparklineContractTitle() string {
+	return Catalog.Format(msgs.locale, "sparklineContractTitle", nil)
+}
+
+// SparklineDisabled returns a localized message.
+func SparklineDisabled() string { return In(i18n.Locale()).SparklineDisabled() }
+
+// SparklineDisabled returns a localized message.
+func (msgs Messages) SparklineDisabled() string {
+	return Catalog.Format(msgs.locale, "sparklineDisabled", nil)
+}
+
+// SparklineIncludeZero returns a localized message.
+func SparklineIncludeZero() string { return In(i18n.Locale()).SparklineIncludeZero() }
+
+// SparklineIncludeZero returns a localized message.
+func (msgs Messages) SparklineIncludeZero() string {
+	return Catalog.Format(msgs.locale, "sparklineIncludeZero", nil)
+}
+
+// SparklineInspectHelp returns a localized message.
+func SparklineInspectHelp() string { return In(i18n.Locale()).SparklineInspectHelp() }
+
+// SparklineInspectHelp returns a localized message.
+func (msgs Messages) SparklineInspectHelp() string {
+	return Catalog.Format(msgs.locale, "sparklineInspectHelp", nil)
+}
+
+// SparklineInspectingPrefix returns a localized message.
+func SparklineInspectingPrefix() string { return In(i18n.Locale()).SparklineInspectingPrefix() }
+
+// SparklineInspectingPrefix returns a localized message.
+func (msgs Messages) SparklineInspectingPrefix() string {
+	return Catalog.Format(msgs.locale, "sparklineInspectingPrefix", nil)
+}
+
+// SparklineMetricCache returns a localized message.
+func SparklineMetricCache() string { return In(i18n.Locale()).SparklineMetricCache() }
+
+// SparklineMetricCache returns a localized message.
+func (msgs Messages) SparklineMetricCache() string {
+	return Catalog.Format(msgs.locale, "sparklineMetricCache", nil)
+}
+
+// SparklineMetricLatency returns a localized message.
+func SparklineMetricLatency() string { return In(i18n.Locale()).SparklineMetricLatency() }
+
+// SparklineMetricLatency returns a localized message.
+func (msgs Messages) SparklineMetricLatency() string {
+	return Catalog.Format(msgs.locale, "sparklineMetricLatency", nil)
+}
+
+// SparklineMetricSpeed returns a localized message.
+func SparklineMetricSpeed() string { return In(i18n.Locale()).SparklineMetricSpeed() }
+
+// SparklineMetricSpeed returns a localized message.
+func (msgs Messages) SparklineMetricSpeed() string {
+	return Catalog.Format(msgs.locale, "sparklineMetricSpeed", nil)
+}
+
+// SparklineMissing returns a localized message.
+func SparklineMissing() string { return In(i18n.Locale()).SparklineMissing() }
+
+// SparklineMissing returns a localized message.
+func (msgs Messages) SparklineMissing() string {
+	return Catalog.Format(msgs.locale, "sparklineMissing", nil)
+}
+
+// SparklineMissingValue returns a localized message.
+func SparklineMissingValue() string { return In(i18n.Locale()).SparklineMissingValue() }
+
+// SparklineMissingValue returns a localized message.
+func (msgs Messages) SparklineMissingValue() string {
+	return Catalog.Format(msgs.locale, "sparklineMissingValue", nil)
+}
+
+// SparklinePurpose0 returns a localized message.
+func SparklinePurpose0() string { return In(i18n.Locale()).SparklinePurpose0() }
+
+// SparklinePurpose0 returns a localized message.
+func (msgs Messages) SparklinePurpose0() string {
+	return Catalog.Format(msgs.locale, "sparklinePurpose0", nil)
+}
+
+// SparklinePurpose1 returns a localized message.
+func SparklinePurpose1() string { return In(i18n.Locale()).SparklinePurpose1() }
+
+// SparklinePurpose1 returns a localized message.
+func (msgs Messages) SparklinePurpose1() string {
+	return Catalog.Format(msgs.locale, "sparklinePurpose1", nil)
+}
+
+// SparklinePurpose2 returns a localized message.
+func SparklinePurpose2() string { return In(i18n.Locale()).SparklinePurpose2() }
+
+// SparklinePurpose2 returns a localized message.
+func (msgs Messages) SparklinePurpose2() string {
+	return Catalog.Format(msgs.locale, "sparklinePurpose2", nil)
+}
+
+// SparklinePushSample returns a localized message.
+func SparklinePushSample() string { return In(i18n.Locale()).SparklinePushSample() }
+
+// SparklinePushSample returns a localized message.
+func (msgs Messages) SparklinePushSample() string {
+	return Catalog.Format(msgs.locale, "sparklinePushSample", nil)
+}
+
+// SparklineRange1H returns a localized message.
+func SparklineRange1H() string { return In(i18n.Locale()).SparklineRange1H() }
+
+// SparklineRange1H returns a localized message.
+func (msgs Messages) SparklineRange1H() string {
+	return Catalog.Format(msgs.locale, "sparklineRange1H", nil)
+}
+
+// SparklineRange24H returns a localized message.
+func SparklineRange24H() string { return In(i18n.Locale()).SparklineRange24H() }
+
+// SparklineRange24H returns a localized message.
+func (msgs Messages) SparklineRange24H() string {
+	return Catalog.Format(msgs.locale, "sparklineRange24H", nil)
+}
+
+// SparklineRange7D returns a localized message.
+func SparklineRange7D() string { return In(i18n.Locale()).SparklineRange7D() }
+
+// SparklineRange7D returns a localized message.
+func (msgs Messages) SparklineRange7D() string {
+	return Catalog.Format(msgs.locale, "sparklineRange7D", nil)
+}
+
+// SparklineReceiptIdle returns a localized message.
+func SparklineReceiptIdle() string { return In(i18n.Locale()).SparklineReceiptIdle() }
+
+// SparklineReceiptIdle returns a localized message.
+func (msgs Messages) SparklineReceiptIdle() string {
+	return Catalog.Format(msgs.locale, "sparklineReceiptIdle", nil)
+}
+
+// SparklineReduced returns a localized message.
+func SparklineReduced() string { return In(i18n.Locale()).SparklineReduced() }
+
+// SparklineReduced returns a localized message.
+func (msgs Messages) SparklineReduced() string {
+	return Catalog.Format(msgs.locale, "sparklineReduced", nil)
+}
+
+// SparklineRow0 returns a localized message.
+func SparklineRow0() string { return In(i18n.Locale()).SparklineRow0() }
+
+// SparklineRow0 returns a localized message.
+func (msgs Messages) SparklineRow0() string {
+	return Catalog.Format(msgs.locale, "sparklineRow0", nil)
+}
+
+// SparklineRow0Sub returns a localized message.
+func SparklineRow0Sub() string { return In(i18n.Locale()).SparklineRow0Sub() }
+
+// SparklineRow0Sub returns a localized message.
+func (msgs Messages) SparklineRow0Sub() string {
+	return Catalog.Format(msgs.locale, "sparklineRow0Sub", nil)
+}
+
+// SparklineRow1 returns a localized message.
+func SparklineRow1() string { return In(i18n.Locale()).SparklineRow1() }
+
+// SparklineRow1 returns a localized message.
+func (msgs Messages) SparklineRow1() string {
+	return Catalog.Format(msgs.locale, "sparklineRow1", nil)
+}
+
+// SparklineRow1Sub returns a localized message.
+func SparklineRow1Sub() string { return In(i18n.Locale()).SparklineRow1Sub() }
+
+// SparklineRow1Sub returns a localized message.
+func (msgs Messages) SparklineRow1Sub() string {
+	return Catalog.Format(msgs.locale, "sparklineRow1Sub", nil)
+}
+
+// SparklineRow2 returns a localized message.
+func SparklineRow2() string { return In(i18n.Locale()).SparklineRow2() }
+
+// SparklineRow2 returns a localized message.
+func (msgs Messages) SparklineRow2() string {
+	return Catalog.Format(msgs.locale, "sparklineRow2", nil)
+}
+
+// SparklineRow2Sub returns a localized message.
+func SparklineRow2Sub() string { return In(i18n.Locale()).SparklineRow2Sub() }
+
+// SparklineRow2Sub returns a localized message.
+func (msgs Messages) SparklineRow2Sub() string {
+	return Catalog.Format(msgs.locale, "sparklineRow2Sub", nil)
+}
+
+// SparklineRow3 returns a localized message.
+func SparklineRow3() string { return In(i18n.Locale()).SparklineRow3() }
+
+// SparklineRow3 returns a localized message.
+func (msgs Messages) SparklineRow3() string {
+	return Catalog.Format(msgs.locale, "sparklineRow3", nil)
+}
+
+// SparklineRow3Sub returns a localized message.
+func SparklineRow3Sub() string { return In(i18n.Locale()).SparklineRow3Sub() }
+
+// SparklineRow3Sub returns a localized message.
+func (msgs Messages) SparklineRow3Sub() string {
+	return Catalog.Format(msgs.locale, "sparklineRow3Sub", nil)
+}
+
+// SparklineRow4 returns a localized message.
+func SparklineRow4() string { return In(i18n.Locale()).SparklineRow4() }
+
+// SparklineRow4 returns a localized message.
+func (msgs Messages) SparklineRow4() string {
+	return Catalog.Format(msgs.locale, "sparklineRow4", nil)
+}
+
+// SparklineRow4Sub returns a localized message.
+func SparklineRow4Sub() string { return In(i18n.Locale()).SparklineRow4Sub() }
+
+// SparklineRow4Sub returns a localized message.
+func (msgs Messages) SparklineRow4Sub() string {
+	return Catalog.Format(msgs.locale, "sparklineRow4Sub", nil)
+}
+
+// SparklineState0 returns a localized message.
+func SparklineState0() string { return In(i18n.Locale()).SparklineState0() }
+
+// SparklineState0 returns a localized message.
+func (msgs Messages) SparklineState0() string {
+	return Catalog.Format(msgs.locale, "sparklineState0", nil)
+}
+
+// SparklineState1 returns a localized message.
+func SparklineState1() string { return In(i18n.Locale()).SparklineState1() }
+
+// SparklineState1 returns a localized message.
+func (msgs Messages) SparklineState1() string {
+	return Catalog.Format(msgs.locale, "sparklineState1", nil)
+}
+
+// SparklineState2 returns a localized message.
+func SparklineState2() string { return In(i18n.Locale()).SparklineState2() }
+
+// SparklineState2 returns a localized message.
+func (msgs Messages) SparklineState2() string {
+	return Catalog.Format(msgs.locale, "sparklineState2", nil)
+}
+
+// SparklineState3 returns a localized message.
+func SparklineState3() string { return In(i18n.Locale()).SparklineState3() }
+
+// SparklineState3 returns a localized message.
+func (msgs Messages) SparklineState3() string {
+	return Catalog.Format(msgs.locale, "sparklineState3", nil)
+}
+
+// SparklineStaticRows returns a localized message.
+func SparklineStaticRows() string { return In(i18n.Locale()).SparklineStaticRows() }
+
+// SparklineStaticRows returns a localized message.
+func (msgs Messages) SparklineStaticRows() string {
+	return Catalog.Format(msgs.locale, "sparklineStaticRows", nil)
+}
+
+// SparklineTableHeaderItem returns a localized message.
+func SparklineTableHeaderItem() string { return In(i18n.Locale()).SparklineTableHeaderItem() }
+
+// SparklineTableHeaderItem returns a localized message.
+func (msgs Messages) SparklineTableHeaderItem() string {
+	return Catalog.Format(msgs.locale, "sparklineTableHeaderItem", nil)
+}
+
+// SparklineTableHeaderTrend returns a localized message.
+func SparklineTableHeaderTrend() string { return In(i18n.Locale()).SparklineTableHeaderTrend() }
+
+// SparklineTableHeaderTrend returns a localized message.
+func (msgs Messages) SparklineTableHeaderTrend() string {
+	return Catalog.Format(msgs.locale, "sparklineTableHeaderTrend", nil)
+}
+
+// SparklineTitle0 returns a localized message.
+func SparklineTitle0() string { return In(i18n.Locale()).SparklineTitle0() }
+
+// SparklineTitle0 returns a localized message.
+func (msgs Messages) SparklineTitle0() string {
+	return Catalog.Format(msgs.locale, "sparklineTitle0", nil)
+}
+
+// SparklineTitle1 returns a localized message.
+func SparklineTitle1() string { return In(i18n.Locale()).SparklineTitle1() }
+
+// SparklineTitle1 returns a localized message.
+func (msgs Messages) SparklineTitle1() string {
+	return Catalog.Format(msgs.locale, "sparklineTitle1", nil)
+}
+
+// SparklineTitle2 returns a localized message.
+func SparklineTitle2() string { return In(i18n.Locale()).SparklineTitle2() }
+
+// SparklineTitle2 returns a localized message.
+func (msgs Messages) SparklineTitle2() string {
+	return Catalog.Format(msgs.locale, "sparklineTitle2", nil)
+}
+
+// SparklineUsage returns a localized message.
+func SparklineUsage() string { return In(i18n.Locale()).SparklineUsage() }
+
+// SparklineUsage returns a localized message.
+func (msgs Messages) SparklineUsage() string {
+	return Catalog.Format(msgs.locale, "sparklineUsage", nil)
 }
 
 // SpoilerAccount returns a localized message.

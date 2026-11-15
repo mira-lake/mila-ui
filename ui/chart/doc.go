@@ -1,2 +1,2 @@
-// Package chart provides interactive line, area, bar, and pie/donut charts with shared axes and legends.
+// Package chart provides interactive line, area, bar, pie/donut, and compact sparkline charts.
 package chart

@@ -42,6 +42,10 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 	for _, id := range areaChartIDs {
 		routes = append(routes, "#components/"+id)
 	}
+	for _, id := range sparklineIDs {
+		routes = append(routes, "#components/"+id)
+	}
+	routes = append(routes, "#components/module/sparkline")
 	for _, id := range holdButtonIDs {
 		routes = append(routes, "#components/"+id)
 	}
