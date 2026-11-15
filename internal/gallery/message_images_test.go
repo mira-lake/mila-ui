@@ -1,0 +1,149 @@
+package gallery
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestMessageImagesRoutes(t *testing.T) {
+	for i, id := range messageImageIDs {
+		code := fmt.Sprintf("SpeechBubble-%02d", i+4)
+		e, ok := LookupCatalogCode(code)
+		if !ok || e.ID != id || e.NavigationModule != "消息气泡" {
+			t.Fatalf("missing %s: %+v", code, e)
+		}
+		s := New()
+		s.RestoreBrowserLocation("#components/" + code)
+		if s.Page != 632+i {
+			t.Fatal("wrong route")
+		}
+		s.Close()
+	}
+}
+func TestMessageImagesComposition(t *testing.T) {
+	for _, width := range []int{260, 740} {
+		for index := range 3 {
+			d := &messageImagesDemo{}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(8).Children(func() { renderMessageImages(c, d, index) })
+			}, width, 1100)
+			tt.SetLocale("en")
+			tt.Advance(time.Second)
+			for _, m := range d.Messages {
+				for _, im := range m.Images[:min(4, len(m.Images))] {
+					if im.Image == nil {
+						continue
+					}
+					r, _ := tt.Find(messageCopy("en", "Open", map[string]any{"message": m.ID, "id": im.ID}))
+					if r.W <= 0 || r.H < 100 || r.X < 0 || r.X+r.W > float32(width)+1 {
+						t.Fatalf("width=%d index=%d invalid thumb %+v", width, index, r)
+					}
+				}
+			}
+			m := d.Messages[0]
+			im := m.Images[0]
+			label := messageCopy("en", "Open", map[string]any{"message": m.ID, "id": im.ID})
+			mustClick(t, tt, label)
+			tt.Advance(time.Second)
+			if d.Viewer.Current().Origin != d.origin(m, im) {
+				t.Fatal("wrong original")
+			}
+			old := d.Viewer.Request()
+			if len(m.Images) > 1 {
+				if width < 390 {
+					d.step(1, "en")
+					tt.Frame()
+				} else {
+					mustClick(t, tt, messageCopy("en", "Next"))
+				}
+				tt.Advance(time.Second)
+				if d.Viewer.Current().Origin != d.origin(m, m.Images[1]) {
+					t.Fatal("switch crossed message")
+				}
+				if d.Viewer.Apply(old, d.item(m, im, "en")) {
+					t.Fatal("late result accepted")
+				}
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+			if d.Viewer.IsOpen() {
+				t.Fatal("escape")
+			}
+			target := m.Images[0]
+			if len(m.Images) > 1 {
+				target = m.Images[1]
+			}
+			if !tt.Focused(messageCopy("en", "Open", map[string]any{"message": m.ID, "id": target.ID})) {
+				t.Fatal("close did not focus current original")
+			}
+			if index == 2 {
+				before, _ := tt.Find(messageCopy("en", "Expand", map[string]any{"count": 8}))
+				mustClick(t, tt, messageCopy("en", "Expand", map[string]any{"count": 8}))
+				tt.Advance(time.Second)
+				after, _ := tt.Find(messageCopy("en", "Collapse", map[string]any{"count": 8}))
+				if before.Y != after.Y || !m.Expanded {
+					t.Fatal("expansion moved reading position")
+				}
+				// Open the last original through host switching; keep the message scope.
+				d.Viewer.Open(d.item(m, m.Images[6], "en"))
+				tt.Advance(time.Second)
+				d.step(1, "en")
+				tt.Frame()
+				tt.Advance(time.Second)
+				if d.Viewer.Current().Origin.Item != "figure-7" {
+					t.Fatal("last original inaccessible")
+				}
+				tt.Key(0, ui.KeyEscape)
+				tt.Advance(time.Second)
+				mustClick(t, tt, messageCopy("en", "Collapse", map[string]any{"count": 8}))
+				tt.Advance(time.Second)
+				if m.Expanded {
+					t.Fatal("collapse")
+				}
+			}
+			tt.Move(0, 0)
+			tt.Advance(3 * time.Second)
+			if tt.FramePending() {
+				t.Fatal("idle frame loop")
+			}
+		}
+	}
+}
+func TestMessageImagesIdentityAndRemoval(t *testing.T) {
+	d := &messageImagesDemo{}
+	d.seed(2)
+	other := &messageImagesDemo{}
+	other.seed(2)
+	m := d.Messages[0]
+	im := m.Images[0]
+	req := d.Viewer.Open(d.item(m, im, "en"))
+	if d.Viewer.Apply(imageviewer.Request{Origin: other.origin(other.Messages[0], other.Messages[0].Images[0]), Generation: req.Generation}, d.item(m, im, "en")) {
+		t.Fatal("cross-window receipt")
+	}
+	slices.Reverse(m.Images)
+	d.step(-1, "en")
+	if d.Viewer.Current().Origin.Source != m.ID {
+		t.Fatal("reorder lost message")
+	}
+	req = d.Viewer.Open(d.item(m, im, "en"))
+	m.Images = slices.DeleteFunc(m.Images, func(x *messageImage) bool { return x.ID == im.ID })
+	tt := ui.NewTester(func(c *ui.Context) { d.reconcile(c) }, 400, 400)
+	tt.Advance(time.Second)
+	if d.Viewer.IsOpen() || d.Viewer.Apply(req, d.item(m, im, "en")) {
+		t.Fatal("deleted original remained live")
+	}
+	d.Viewer.Open(d.item(d.Messages[1], d.Messages[1].Images[0], "en"))
+	d.Messages = d.Messages[:1]
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.Viewer.IsOpen() {
+		t.Fatal("deleted message remained live")
+	}
+}
