@@ -22,6 +22,7 @@ type flatItem struct {
 	itemIdx  int
 	width    float32
 	pinned   bool
+	compact  bool
 }
 
 type itemBadges struct {
@@ -217,6 +218,20 @@ func partitionToolbar(c *ui.Context, groups []Group, availW float32, o Options) 
 		}
 	}
 
+	// Compact pinned labeled icons before allowing them to leave the row.
+	for i := len(flat) - 1; i >= 0; i-- {
+		it := groups[flat[i].groupIdx].Items[flat[i].itemIdx]
+		if !keep[i] || !it.Pinned || it.Icon == nil || !it.ShowLabel {
+			continue
+		}
+		it.ShowLabel = false
+		flat[i].width = measureInlineItemWidth(c, it, o)
+		flat[i].compact = true
+		if calcKeptRowWidth(flat, keep, moreW, true) <= budget {
+			return filterToolbarGroups(groups, flat, keep, true), filterToolbarGroups(groups, flat, keep, false)
+		}
+	}
+
 	// Still wider than budget: drop pinned items from trailing end so the row
 	// never clips or wraps past available width.
 	for i := len(flat) - 1; i >= 0; i-- {
@@ -242,7 +257,11 @@ func filterToolbarGroups(groups []Group, flat []flatItem, keep []bool, wantKept 
 		var picked []Item
 		for j := 0; j < n; j++ {
 			if keep[cursor+j] == wantKept {
-				picked = append(picked, g.Items[j])
+				item := g.Items[j]
+				if wantKept && flat[cursor+j].compact {
+					item.ShowLabel = false
+				}
+				picked = append(picked, item)
 			}
 		}
 		cursor += n

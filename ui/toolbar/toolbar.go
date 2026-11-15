@@ -155,7 +155,11 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	root := ui.Row(c).MinWidth(0).AlignItems(ui.Center).Gap(toolbarItemGap).
 		Role(ui.RoleToolbar).Label(barLabel).FocusGroup(ui.Horizontal).Disabled(o.Disabled)
 	if o.Width > 0 {
-		root.Width(o.Width).Shrink(0)
+		if o.Chrome && o.Align == AlignStart {
+			root.MaxWidth(o.Width).AlignSelf(ui.Start).Shrink(0)
+		} else {
+			root.Width(o.Width).Shrink(0)
+		}
 	} else {
 		root.FillWidth()
 	}
@@ -317,7 +321,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 			}
 			menu.BuildPopup(c, parts, slot.item.Children, menu.MenuOptions{
 				Label:      slot.item.Label,
-				Width:      o.MenuWidth,
+				Width:      measureChildMenuWidth(c, slot.item.Children, o),
 				MaxHeight:  o.MenuMaxHeight,
 				Appearance: o.Appearance,
 				OnAction:   o.OnAction,
@@ -436,7 +440,7 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 		Busy:         item.Busy,
 		ReduceMotion: o.ReduceMotion,
 	}
-	button.StyleButton(c, elem, bStyle)
+	button.StyleButton(c, elem, bStyle).FocusRingOffset(1).FocusRingColor(t.Focus)
 
 	restingCutout := t.Background
 	if o.Chrome {
@@ -445,8 +449,8 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 
 	// Preserve subtle surface & hairline border even for icon-only VariantSubtle items.
 	if item.Variant == VariantSubtle && !item.Danger && !toggled {
-		bg := t.Surface
-		restingCutout = t.Surface
+		bg := subtleToolbarFill(t, o)
+		restingCutout = bg
 		if !disabled {
 			if open || elem.Pressed() {
 				bg = t.SurfacePressed
@@ -486,7 +490,11 @@ func applyInlineToolbarFace(c *ui.Context, elem ui.Element, item Item, iconOnly,
 				alpha = .22
 			}
 		}
-		elem.Background(t.Accent.Alpha(alpha)).TextColor(ink).Border(1, t.Accent.Alpha(.5))
+		rim := t.Accent.Alpha(.5)
+		if elem.Focused() {
+			rim = ui.Transparent
+		}
+		elem.Background(t.Accent.Alpha(alpha)).TextColor(ink).Border(1, rim)
 		return restingCutout.Mix(t.Accent, alpha)
 	}
 
@@ -639,7 +647,7 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 	elem := ui.SwitchBase(c, item.Checked).
 		Width(itemW).Height(h).Padding(0, pad).Gap(gap).Shrink(0).
 		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500).
-		Disabled(disabled).Busy(item.Busy).Center()
+		Disabled(disabled).Busy(item.Busy).Center().FocusRingOffset(1).FocusRingColor(t.Focus)
 
 	bg := ui.Transparent
 	cutout := t.Background
@@ -647,8 +655,8 @@ func renderInlineSwitch(c *ui.Context, item Item, itemW float32, o Options) ui.E
 		cutout = t.Surface
 	}
 	if item.Variant == VariantSubtle {
-		bg = t.Surface
-		cutout = t.Surface
+		bg = subtleToolbarFill(t, o)
+		cutout = bg
 		elem.Border(1, t.Border)
 	}
 	if !disabled {
@@ -729,6 +737,9 @@ func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, on bool, size but
 	trackW, trackH, thumbSz := inlineSwitchTrackDims(size)
 	active, _ := checkbox.StateColors(c, ui.Color{})
 	inactive := t.Border.Mix(t.Text, .22).Alpha(1)
+	if t.Dark {
+		inactive = t.Surface.Mix(t.Text, .13)
+	}
 
 	target := float32(0)
 	if on {
@@ -749,8 +760,18 @@ func renderCompactSwitchTrack(c *ui.Context, owner ui.Element, on bool, size but
 
 	inset := (trackH - thumbSz) / 2
 	travel := trackW - thumbSz - 2*inset
-	ui.Box(c).Size(trackW, trackH).Shrink(0).Radius(trackH / 2).Background(trackFill).AccessHidden(true).Children(func() {
+	ui.Box(c).Size(trackW, trackH).Shrink(0).Radius(trackH/2).Background(trackFill).Border(1, t.Border.Alpha(.85).Mix(active, pos)).AccessHidden(true).Children(func() {
 		ui.Box(c).Absolute().Start(inset+pos*travel).Top(inset).
 			Size(thumbSz, thumbSz).Radius(thumbSz / 2).Background(thumbColor)
 	})
+}
+
+func subtleToolbarFill(t *ui.Theme, o Options) ui.Color {
+	if !o.Chrome {
+		return t.Surface
+	}
+	if t.Dark {
+		return t.Surface.Mix(t.SurfaceHover, .65)
+	}
+	return t.Background
 }

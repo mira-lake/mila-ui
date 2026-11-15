@@ -108,7 +108,7 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, o Opti
 		IconOnly:     true,
 		Disabled:     o.Disabled,
 		ReduceMotion: o.ReduceMotion,
-	}).Width(h).Shrink(0).Label(moreLabel).Tooltip(moreLabel)
+	}).Width(h).Shrink(0).Label(moreLabel).Tooltip(moreLabel).FocusRingOffset(1).FocusRingColor(t.Focus)
 
 	cutout := t.Background
 	if o.Chrome {
@@ -162,7 +162,7 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 	winW, _ := c.Size()
 	maxAllowed := max(float32(120), min(320, winW-24))
 	if o.MenuWidth > 0 {
-		return min(o.MenuWidth, maxAllowed)
+		return o.MenuWidth
 	}
 
 	t := c.Theme()
@@ -431,10 +431,7 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, leadSlot
 
 	if hasSubmenu {
 		parts.Submenu(row, func(subPanel ui.Element) {
-			subW := max(float32(180), min(280, (winW-48)/2))
-			if o.MenuWidth > 0 {
-				subW = min(o.MenuWidth, subW)
-			}
+			subW := measureChildMenuWidth(c, entry.Children, o)
 			maxH := o.MenuMaxHeight
 			if maxH <= 0 {
 				maxH = 360
@@ -499,4 +496,49 @@ func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.M
 			}
 		})
 	}
+}
+
+// measureChildMenuWidth shares a content budget between inline dropdowns and
+// overflow cascades. The menu renderer always reserves a leading glyph slot.
+func measureChildMenuWidth(c *ui.Context, groups []menu.MenuGroup, o Options) float32 {
+	if o.MenuWidth > 0 {
+		return o.MenuWidth
+	}
+	t := c.Theme()
+	measure := func(text, font string, size float32) float32 {
+		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: font, Size: size})
+		return float32(math.Ceil(float64(w)))
+	}
+	prefixW := float32(0)
+	for _, g := range groups {
+		for _, e := range g.Items {
+			prefixW = max(prefixW, measure(e.Prefix, "monospace", theme.FontCaption))
+		}
+	}
+	width := float32(160)
+	for _, g := range groups {
+		width = max(width, 28+measure(g.Label, t.Font, theme.FontCaption))
+		for _, e := range g.Items {
+			textW := measure(e.Label, t.Font, t.FontSize) + 4
+			if e.Prefix != "" {
+				textW += prefixW + theme.SpaceInline
+			}
+			textW = max(textW, min(210, measure(e.Description, t.Font, theme.FontCaption)))
+			rowW := 28 + theme.IconDefault + theme.SpaceInline + textW
+			if e.Shortcut != nil && e.Shortcut.Hint != "" {
+				rowW += theme.SpaceInline + measure(e.Shortcut.Hint, t.Font, theme.FontCaption)
+			}
+			if len(e.Children) > 0 || e.TrailingIcon != nil {
+				rowW += theme.SpaceInline + theme.IconSmall
+			}
+			if e.Badge != nil {
+				rowW += theme.SpaceInline + measureSmallBadgeWidth(c, *e.Badge)
+			}
+			if e.Icon == nil && e.IconBadge != nil {
+				rowW += theme.SpaceInline + measureSmallBadgeWidth(c, *e.IconBadge)
+			}
+			width = max(width, rowW)
+		}
+	}
+	return min(width, 300)
 }

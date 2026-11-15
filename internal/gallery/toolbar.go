@@ -167,6 +167,11 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 						Icon:     icons.Lock(),
 						Disabled: true,
 					},
+				},
+			},
+			{
+				ID: "danger",
+				Items: []toolbar.Item{
 					{
 						ID:        "clear-cache",
 						Label:     toolbarCopy(locale, "ActClearCache"),
@@ -416,7 +421,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 
 	ui.Column(c).FillWidth().MinWidth(0).Gap(14).Children(func() {
 		// Bounded resizable toolbar frame so responsive overflow is directly testable.
-		stage := ui.Column(c).Width(effectiveW).MaxWidth(maxAvail).MinWidth(0).Padding(12, 14).Gap(8).
+		stage := ui.Column(c).Width(effectiveW).MaxWidth(maxAvail).MinWidth(0).Padding(12, 14).Gap(10).
 			Radius(theme.RadiusPanel).Background(pal.Inset).Border(1, t.Border.Alpha(.65))
 		if index == 1 {
 			stage.AlignItems(ui.End)
@@ -424,7 +429,7 @@ func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, appearance *th
 		stage.Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Text(c, toolbarCopy(locale, "StageCaption", map[string]any{"width": int(effectiveW)})).
-					Font("monospace").FontSize(11).TextColor(t.TextMuted)
+					SingleLine().Font("monospace").FontSize(11).TextColor(t.TextMuted)
 			})
 			toolbar.Toolbar(c, &d.Bar, toolbarBuildGroups(locale, index, d), toolbar.Options{
 				Label:           toolbarCopy(locale, fmt.Sprintf("BarLabel%02d", index+1)),
@@ -650,7 +655,7 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 			)
 		default:
 			return fmt.Sprintf(
-				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"session\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},\n        {ID: \"run-checks\", Label: %q, Icon: icons.Play(), ShowLabel: true},\n    }},\n    {ID: \"workspace\", Items: []toolbar.Item{\n        {ID: \"switch-branch\", Label: %q, Icon: icons.GitBranch(), ShowLabel: true},\n        {ID: \"audit-policy\", Label: %q, Icon: icons.Lock(), Disabled: true},\n        {ID: \"clear-cache\", Label: %q, Icon: icons.Trash2(), ShowLabel: true, Danger: true},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: %q, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t,\n    OnAction: host.Dispatch,\n})",
+				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"session\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},\n        {ID: \"run-checks\", Label: %q, Icon: icons.Play(), ShowLabel: true},\n    }},\n    {ID: \"workspace\", Items: []toolbar.Item{\n        {ID: \"switch-branch\", Label: %q, Icon: icons.GitBranch(), ShowLabel: true},\n        {ID: \"audit-policy\", Label: %q, Icon: icons.Lock(), Disabled: true},\n    }},\n    {ID: \"danger\", Items: []toolbar.Item{\n        {ID: \"clear-cache\", Label: %q, Icon: icons.Trash2(), ShowLabel: true, Danger: true},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: %q, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t,\n    OnAction: host.Dispatch,\n})",
 				toolbarCopy(language, "ActOverview"),
 				toolbarCopy(language, "ActRunChecks"),
 				toolbarCopy(language, "ActSwitchBranch"),

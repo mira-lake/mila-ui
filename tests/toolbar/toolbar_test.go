@@ -1,6 +1,7 @@
 package toolbar_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -441,5 +442,81 @@ func TestToolbarPinnedRetentionSubmenuCascadeKeyboardAndFocusRecovery(t *testing
 	}
 	if state.MoreOpen {
 		t.Fatal("activating cascading submenu item did not close More")
+	}
+}
+
+func TestToolbarPinnedCompactFallbackAndChromeBudget(t *testing.T) {
+	width := float32(300)
+	var state toolbar.State
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		toolbar.Toolbar(c, &state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
+			{ID: "run", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, OnClick: func() { calls++ }},
+			{ID: "other", Label: "Secondary command", ShowLabel: true},
+		}}}, toolbar.Options{Label: "Actions", Width: width, Chrome: true, ReduceMotion: true})
+	}, 640, 320)
+	tt.SetLocale("en")
+	full := mustAccess(t, tt, ui.RoleButton, "Run pipeline").Bounds.W
+	width = 140
+	tt.Frame()
+	compact := mustAccess(t, tt, ui.RoleButton, "Run pipeline")
+	if compact.Bounds.W >= full {
+		t.Fatal("pinned action did not compact")
+	}
+	bar := mustAccess(t, tt, ui.RoleToolbar, "Actions")
+	more := mustAccess(t, tt, ui.RoleMenuButton, "More actions")
+	if bar.Bounds.W >= width || more.Bounds.X+more.Bounds.W > bar.Bounds.X+bar.Bounds.W {
+		t.Fatal("Chrome did not wrap its contents within budget")
+	}
+	mustClick(t, tt, "Run pipeline")
+	if calls != 1 {
+		t.Fatalf("compact action invoked %d times", calls)
+	}
+	width = 60
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Run pipeline"); ok {
+		t.Fatal("pinned icon should overflow when even compact width cannot fit")
+	}
+	mustClick(t, tt, "More actions")
+	mustAccess(t, tt, ui.RoleMenuItem, "Run pipeline")
+	tt.Key(0, ui.KeyEscape)
+	width = 300
+	tt.Frame()
+	if got := mustAccess(t, tt, ui.RoleButton, "Run pipeline").Bounds.W; got != full {
+		t.Fatalf("widening did not restore label width: %v != %v", got, full)
+	}
+}
+
+func TestToolbarChildMenuContentWidthAndOverride(t *testing.T) {
+	for _, overflow := range []bool{false, true} {
+		for _, requested := range []float32{0, 232} {
+			t.Run(fmt.Sprintf("overflow=%v/width=%v", overflow, requested), func(t *testing.T) {
+				checked := true
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(false))
+					w := float32(500)
+					if overflow {
+						w = 60
+					}
+					toolbar.Toolbar(c, nil, []toolbar.Group{{ID: "targets", Items: []toolbar.Item{{ID: "target", Label: "Target", Icon: icons.Folder(), ShowLabel: true, Children: []menu.MenuGroup{{ID: "env", Label: "Environment", Items: []menu.MenuEntry{{ID: "stage", Label: "Staging", Checked: &checked}}}}}}}}, toolbar.Options{Width: w, MenuWidth: requested, ReduceMotion: true, OnAction: func(string) {}})
+				}, 720, 400)
+				tt.SetLocale("en")
+				if overflow {
+					mustClick(t, tt, "More actions")
+					tt.Key(0, ui.KeyEnd)
+					tt.Key(0, ui.KeyRight)
+				} else {
+					mustClick(t, tt, "Target")
+				}
+				row := mustAccess(t, tt, ui.RoleMenuItemCheckBox, "Staging")
+				if requested == 0 && row.Bounds.W > 180 {
+					t.Fatalf("short child menu is too wide: %v", row.Bounds.W)
+				}
+				if requested > 0 && row.Bounds.W < 200 {
+					t.Fatalf("explicit width was ignored: %v", row.Bounds.W)
+				}
+			})
+		}
 	}
 }
