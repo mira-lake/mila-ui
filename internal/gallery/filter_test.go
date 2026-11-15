@@ -3,7 +3,11 @@ package gallery
 import "testing"
 
 func TestFilterCatalogLocalizesByStableSlug(t *testing.T) {
-	for code, want := range map[string]string{"Filter-01": "Edit a flat set of field conditions.", "Filter-02": "Edit conditions in a narrow sidebar."} {
+	for code, want := range map[string]string{
+		"Filter-01": "Click a field, then select a finite value to apply an AND filter.",
+		"Filter-02": "Wrap readable filter chips and use the same two-step menu in a narrow sidebar.",
+		"Filter-03": "Keep fields visible while hovering into an adjacent value submenu.",
+	} {
 		entry, ok := LookupCatalogCode(code)
 		if !ok {
 			t.Fatal(code)
