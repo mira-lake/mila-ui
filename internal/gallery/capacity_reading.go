@@ -33,7 +33,7 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []meter.Read
 
 func renderCapacityReading(c *ui.Context, index int, d *usageDemo) {
 	rows := capacityReadingOptions(index, d, c.Locale())
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 		for i, row := range rows {
 			c.Key(i)
 			if index == 7 {
@@ -46,7 +46,8 @@ func renderCapacityReading(c *ui.Context, index int, d *usageDemo) {
 			}
 		}
 		if index == 9 {
-			ui.Text(c, usageCopy(c.Locale(), "CycleMeaning")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			meaning := usageCopy(c.Locale(), "CycleMeaning")
+			ui.Text(c, strings.ReplaceAll(meaning, "\n", " ")).SingleLine().Tooltip(meaning).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}
 	})
 }

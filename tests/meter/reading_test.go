@@ -90,8 +90,8 @@ func TestReadingRowsAlignmentUnknownAndOverage(t *testing.T) {
 		}
 		label, _ := tt.Find("较长的中文名称 Archive")
 		zeroLabel, _ := tt.Find("Zero")
-		if label.H <= zeroLabel.H || label.Y != a.Y || zeroLabel.Y != b.Y {
-			t.Fatal("wrapped label and trailing text lost their first-line anchor")
+		if label.H != zeroLabel.H || label.Y != a.Y || zeroLabel.Y != b.Y {
+			t.Fatal("long label changed single-line height or reading alignment")
 		}
 		overage, ok := tt.AccessByRole(ui.RoleMeter, "较长的中文名称 Archive · 112.0% · 112 / 100 GB")
 		if !ok {
@@ -99,7 +99,7 @@ func TestReadingRowsAlignmentUnknownAndOverage(t *testing.T) {
 		}
 		zero, ok := tt.AccessByRole(ui.RoleMeter, "Zero · 0.0% · 0% remaining")
 		if !ok || overage.Bounds.Y-label.Y != zero.Bounds.Y-zeroLabel.Y {
-			t.Fatal("wrapped label moved the bar away from its first line")
+			t.Fatal("long label moved the bar away from the reading line")
 		}
 		for _, value := range []float64{math.NaN(), math.Inf(1), -1} {
 			o.Value = value
@@ -118,6 +118,7 @@ func TestCapacityBarReducedMotionAndInvalidReference(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) { views++; c.SetTheme(theme.Theme(false)); meter.CapacityBar(c, o) }, 100, 40)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.SetZoom(1.25)
+	tt.Move(99, 39)
 	o.Value = 80
 	tt.Frame()
 	before := views
@@ -171,6 +172,95 @@ func TestReadingRowQualifiedValueAlignment(t *testing.T) {
 			}
 			if _, ok := tt.AccessByRole(ui.RoleGroup, "Primary · — · "+qualifiers[0]+" —"); !ok {
 				t.Fatal("unknown qualified reading invented a numeric value")
+			}
+		}
+	}
+}
+
+func TestReadingRowSingleLineTooltipAndFiniteHover(t *testing.T) {
+	const name = "图片与影音资料库 Archive and media"
+	views := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		views++
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Padding(24).Children(func() {
+			meter.ReadingRow(c, meter.ReadingRowOptions{Label: name, ValueText: "112 / 100 GB", Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100}})
+		})
+	}, 280, 180)
+	tt.Move(270, 170)
+	tt.Advance(time.Second)
+	label, _ := tt.Find(name)
+	value, _ := tt.Find("112 / 100 GB")
+	if label.H != value.H || label.H > 20 {
+		t.Fatal("long label wrapped instead of staying on one line")
+	}
+	tt.Move(label.X+4, label.Y+label.H/2)
+	before := views
+	tt.Advance(160 * time.Millisecond)
+	if views != before {
+		t.Fatal("hover animation rebuilt View")
+	}
+	// The hover material belongs behind the reading, preserving foreground ink.
+	ink := theme.Theme(true).Text
+	hasInk := false
+	for y := int(value.Y); y < int(value.Y+value.H); y++ {
+		for x := int(value.X); x < int(value.X+value.W); x++ {
+			r, g, b, _ := tt.Image().At(x, y).RGBA()
+			hasInk = hasInk || uint8(r>>8) == ink.R && uint8(g>>8) == ink.G && uint8(b>>8) == ink.B
+		}
+	}
+	if !hasInk {
+		t.Fatal("hover background dimmed the reading foreground")
+	}
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("native tooltip did not disclose the long label")
+	}
+	if info, ok := tt.AccessByRole(ui.RoleText, name); !ok || info.Description != name {
+		t.Fatal("single-line label lost its complete native description")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Move(270, 170)
+	tt.Advance(time.Second)
+	before = views
+	tt.Advance(time.Second)
+	if views != before || tt.FramePending() {
+		t.Fatal("hover/tooltip did not become idle after pointer leave")
+	}
+}
+
+func TestCapacityBarReferenceGapAndScale(t *testing.T) {
+	for _, zoom := range []float32{1, 1.25, 2} {
+		ref := 30.0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			meter.CapacityBar(c, meter.CapacityBarOptions{Value: 95.8, Capacity: 100, Reference: &ref})
+		}, 100, 40)
+		tt.Move(99, 39)
+		tt.SetZoom(zoom)
+		tt.Advance(time.Second)
+		img := tt.Image()
+		ink := theme.Theme(false).Text
+		first, last := -1, -1
+		y := int(2 * zoom)
+		for x := 0; x < img.Bounds().Dx(); x++ {
+			r, g, b, _ := img.At(x, y).RGBA()
+			if uint8(r>>8) == ink.R && uint8(g>>8) == ink.G && uint8(b>>8) == ink.B {
+				if first < 0 {
+					first = x
+				}
+				last = x
+			}
+		}
+		if first < 0 || last-first+1 < 2 || math.Abs(float64(first+last+1)/2-30) > 1 {
+			// The bar fills the zoomed viewport: its coordinate remains 30% of100px.
+			t.Fatalf("zoom %g: reference is not crisp on the shared coordinate: %d..%d", zoom, first, last)
+		}
+		for _, x := range []int{first - 1, last + 1} {
+			r, g, b, _ := img.At(x, int(7*zoom)).RGBA()
+			bg := theme.Theme(false).Background
+			if uint8(r>>8) != bg.R || uint8(g>>8) != bg.G || uint8(b>>8) != bg.B {
+				t.Fatal("reference has no neutral gap beside the fill")
 			}
 		}
 	}

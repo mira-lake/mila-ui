@@ -30,6 +30,10 @@ func capacityRatio(o CapacityBarOptions) (float64, bool) {
 // Geometry clamps to capacity while the native value and text retain overage.
 // Fill changes use finite paint-only translation; no timer or View loop is added.
 func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
+	return capacityBar(c, o, false)
+}
+
+func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Element {
 	ratio, known := capacityRatio(o)
 	label := o.Label
 	if known {
@@ -43,6 +47,11 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 	root := ui.Box(c).FillWidth().MinWidth(0).Height(14).Role(ui.RoleGroup).Label(label)
 	if known {
 		root.Role(ui.RoleMeter).Range(0, math.Max(o.Capacity, o.Value), o.Value)
+	}
+	highlighted = root.Hovered() || highlighted
+	fade := float32(1)
+	if highlighted {
+		fade = 0
 	}
 	ink := o.Color
 	if ink == ui.Transparent {
@@ -60,6 +69,9 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 			} else {
 				fill.TranslatePercent(-100, 0)
 			}
+			fill.Children(func() {
+				ui.Box(c).FillWidth().Height(6).Radius(3).Background(c.Theme().Text.Alpha(.12)).IgnoreInput(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+			})
 		})
 	})
 	if o.Reference != nil && contextFinite(*o.Reference) && contextFinite(o.Capacity) && o.Capacity > 0 && *o.Reference >= 0 && *o.Reference <= o.Capacity {
@@ -67,21 +79,28 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 		border, text := c.Theme().Background, c.Theme().Text
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			scale := p.Scale()
-			// Both ends are the track's exact edges; keep the boundary stroke inside.
-			width := 1 / scale
-			x := float32(math.Round(float64((r.X+r.W*float32(ref))*scale))) / scale
+			if r.W <= 0 {
+				return
+			}
+			// Center on the shared coordinate, snapping both stroke edges to pixels.
+			// Boundary strokes stay inside; side gaps annotate rather than rescale fill.
+			width := min(r.W, max(1, float32(math.Round(float64(2*scale))))/scale)
+			gap := max(1, float32(math.Round(float64(scale)))) / scale
+			x := float32(math.Round(float64((r.X+r.W*float32(ref)-width/2)*scale))) / scale
 			x = max(r.X, min(r.X+r.W-width, x))
-			p.Fill(ui.Rect{X: x - width, Y: r.Y + 1, W: width * 3, H: 12}, border, 0)
+			left, right := max(r.X, x-gap), min(r.X+r.W, x+width+gap)
+			p.Fill(ui.Rect{X: left, Y: r.Y + 4, W: right - left, H: 6}, border, 0)
 			p.Fill(ui.Rect{X: x, Y: r.Y + 1, W: width, H: 12}, text, 0)
 		})
 	}
+	root.Tooltip(label)
 	return root
 }
 
 // ReadingRowOptions composes a label, CapacityBar and host-formatted trailing text.
 // Use identical LabelWidth and ValueWidth for aligned independent rows. Defaults
-// are 80 and 88 DIPs. Text wraps within those columns; the bar and trailing text
-// align with the first label line. The bar takes the remaining width.
+// are 80 and 88 DIPs. Text stays on one line, ellipsizing within its column;
+// native tooltips preserve full text. The bar takes the remaining width.
 // ValueLabel optionally separates a muted qualifier from the larger ValueText.
 // Both are host-formatted; together they must identify the reading's meaning.
 type ReadingRowOptions struct {
@@ -105,11 +124,16 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	if _, known := capacityRatio(o.Bar); !known {
 		text = "—"
 	}
-	// Keep the marker lane centered on the first caption line when text wraps.
-	laneInset := (theme.FontCaption*theme.LineHeightCaption - 14) / 2
-	return ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceInline).Children(func() {
-		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
-		ui.Box(c).Grow(1).Basis(0).MinWidth(0).Padding(laneInset, 0, 0, 0).Children(func() {
+	root := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).PaddingY(theme.SpaceMicro)
+	hovered := root.Hovered()
+	fade := float32(1)
+	if hovered {
+		fade = 0
+	}
+	return root.Children(func() {
+		ui.Box(c).Absolute().Left(0).Right(0).Top(0).Bottom(0).ZIndex(-1).Radius(theme.SpaceMicro).Background(c.Theme().SurfaceHover.Alpha(.5)).IgnoreInput(true).AccessHidden(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.Label).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
+		ui.Box(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
 			bar := o.Bar
 			bar.Label = o.Label
 			if bar.Text == "" {
@@ -118,14 +142,14 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 					bar.Text = o.ValueLabel + " " + text
 				}
 			}
-			CapacityBar(c, bar)
+			capacityBar(c, bar, hovered)
 		})
 		if o.ValueLabel == "" {
-			ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).TextAlign(ui.End).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).FontFeatures("tnum")
+			ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).SingleLine().Tooltip(text).TextAlign(ui.End).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).FontFeatures("tnum")
 		} else {
 			ui.Row(c).Width(vw).MinWidth(0).Shrink(1).Margin(0, 0, 0, theme.SpaceInline).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
-				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
-				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontBody).FixedLineHeight(theme.FontCaption * theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
+				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.ValueLabel).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(o.ValueLabel + " " + text).TextAlign(ui.End).FontSize(theme.FontBody).FixedLineHeight(theme.FontCaption * theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
 			})
 		}
 	})
