@@ -55,6 +55,7 @@ var navigationEnglishNames = map[string]string{
 	"用量条":          "Usage Meter",
 	"分段选择器":        "Segmented",
 	"可调分栏":         "Resizable",
+	"多选卡片":         "Checkbox Cards",
 	"单选卡片":         "Radio Cards",
 	"外观设置":         "Appearance Settings",
 	"计时器":          "Timer",

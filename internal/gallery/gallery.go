@@ -66,6 +66,7 @@ type State struct {
 	Breadcrumbs             breadcrumbFamily
 	Segmented               segmentedFamily
 	Layouts                 layoutFamily
+	CheckboxCards           checkboxCardFamily
 	RadioCards              radioCardFamily
 	Tags                    tagFamily
 	FileTrees               fileTreeFamily
@@ -122,6 +123,7 @@ func New() *State {
 		Steppers:      newStepperFamily(),
 		Tabs:          newTabsFamily(),
 		Tags:          newTagFamily(),
+		CheckboxCards: newCheckboxCardFamily(),
 		RadioCards:    newRadioCardFamily(),
 		Badges:        newBadgeFamily(),
 		Links:         newLinkFamily(),

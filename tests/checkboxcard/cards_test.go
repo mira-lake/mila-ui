@@ -1,0 +1,261 @@
+package checkboxcard_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/checkboxcard"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func access(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+	t.Helper()
+	a, ok := tt.AccessByRole(ui.RoleCheckBox, name)
+	if !ok {
+		t.Fatalf("missing checkbox %q", name)
+	}
+	return a
+}
+func click(t *testing.T, tt *ui.Tester, name string) {
+	t.Helper()
+	a := access(t, tt, name)
+	// Use the far edge of the full card, outside its mark and label.
+	tt.ClickAt(a.Bounds.X+a.Bounds.W-10, a.Bounds.Y+15)
+}
+func TestIndependentNativeInputCallbacksAndKeyboard(t *testing.T) {
+	a, b, locked := false, false, true
+	disabled := false
+	var changes []string
+	items := []checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: &a}, {ID: "b", Label: "Beta", Checked: &b}, {ID: "locked", Label: "Locked", Checked: &locked, DisabledReason: "Connect a device"}, {ID: "nil", Label: "No value"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			c.Key("choices")
+			checkboxcard.CheckboxCards(c, items, checkboxcard.Options{Label: "Channels", Disabled: disabled, OnChange: func(id string, v bool) {
+				changes = append(changes, id)
+				if (id == "a" && v != a) || (id == "b" && v != b) {
+					t.Fatal("callback before binding")
+				}
+			}})
+			ui.Button(c, "After")
+		})
+	}, 720, 400)
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Channels"); !ok {
+		t.Fatal("missing named group")
+	}
+	if a || b || len(changes) != 0 {
+		t.Fatal("render initialized values")
+	}
+	click(t, tt, "Alpha")
+	click(t, tt, "Beta")
+	if !a || !b || !access(t, tt, "Alpha").Checked || !access(t, tt, "Beta").Checked {
+		t.Fatal("second selection replaced first")
+	}
+	click(t, tt, "Alpha")
+	if a || !b || len(changes) != 3 {
+		t.Fatal("clear was not independent or callback repeated")
+	}
+	tt.Key(0, ui.KeySpace)
+	if !a || len(changes) != 4 {
+		t.Fatal("Space did not toggle once")
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("Alpha") || len(changes) != 4 {
+		t.Fatal("checkbox used radio arrow behavior")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Beta") {
+		t.Fatal("each checkbox must be a Tab stop")
+	}
+	tt.Key(0, ui.KeySpace)
+	if b || len(changes) != 5 {
+		t.Fatal("second keyboard toggle failed")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("disabled and nil values kept tab stops")
+	}
+	for _, name := range []string{"Locked", "No value"} {
+		click(t, tt, name)
+		if !access(t, tt, name).Disabled {
+			t.Fatal("not disabled")
+		}
+	}
+	if !locked || len(changes) != 5 || access(t, tt, "Locked").Description != "Connect a device" {
+		t.Fatal("disabled value or description lost")
+	}
+	disabled = true
+	tt.Frame()
+	click(t, tt, "Alpha")
+	if !a || len(changes) != 5 {
+		t.Fatal("disabled group accepted input")
+	}
+	disabled = false
+	tt.Frame()
+	click(t, tt, "Alpha")
+	if a || b {
+		t.Fatal("cannot clear all")
+	}
+	for range 8 {
+		click(t, tt, "Beta")
+	}
+	tt.Frame()
+	tt.Frame()
+	if b || len(changes) != 14 {
+		t.Fatalf("rapid/rebuild callbacks: %v %v", b, changes)
+	}
+}
+
+func TestHostRefillReorderRemovalDuplicateNamesAndInstances(t *testing.T) {
+	a, b, other := false, true, false
+	items := []checkboxcard.Option{{ID: "a", Label: "Same", Checked: &a}, {ID: "b", Label: "Same", Checked: &b}}
+	calls := 0
+	build := func(c *ui.Context) {
+		ui.Column(c).Fill().Gap(12).Children(func() {
+			c.Key("first")
+			checkboxcard.CheckboxCards(c, items, checkboxcard.Options{OnChange: func(string, bool) { calls++ }})
+			c.Key("other")
+			checkboxcard.CheckboxCards(c, []checkboxcard.Option{{ID: "a", Label: "Other instance", Checked: &other}}, checkboxcard.Options{})
+		})
+	}
+	tt := ui.NewTester(build, 600, 400)
+	// Same-name controls remain distinct by their original IDs and bounds.
+	first := access(t, tt, "Same")
+	tt.ClickAt(first.Bounds.X+20, first.Bounds.Y+16)
+	if !a || !b || calls != 1 || other {
+		t.Fatal("same-name identity collided")
+	}
+	items[0], items[1] = items[1], items[0]
+	tt.Frame()
+	tt.Key(0, ui.KeySpace)
+	if a || !b || calls != 2 {
+		t.Fatal("reordering changed focused identity")
+	}
+	a = true
+	items = items[:1]
+	tt.Frame()
+	if !a || !b || calls != 2 {
+		t.Fatal("removal cleared host data")
+	}
+	items = append(items, checkboxcard.Option{ID: "a", Label: "Renamed", Checked: &a, Disabled: true})
+	tt.Frame()
+	if !access(t, tt, "Renamed").Checked {
+		t.Fatal("removed/refilled value not retained")
+	}
+	b = false
+	tt.Frame()
+	if access(t, tt, "Same").Checked || calls != 2 {
+		t.Fatal("external refill notified or stayed stale")
+	}
+	windowValue := false
+	second := ui.NewTester(func(c *ui.Context) {
+		c.Key("first")
+		checkboxcard.CheckboxCards(c, []checkboxcard.Option{{ID: "a", Label: "Window", Checked: &windowValue}}, checkboxcard.Options{})
+	}, 400, 200)
+	click(t, second, "Window")
+	tt.Frame()
+	if !windowValue || !a || other {
+		t.Fatal("window values crossed")
+	}
+}
+
+func TestActualParentWidthAndLongContent(t *testing.T) {
+	for _, layout := range []checkboxcard.Layout{checkboxcard.Grid, checkboxcard.List} {
+		a, b := true, false
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(230).Padding(12).Children(func() {
+				checkboxcard.CheckboxCards(c, []checkboxcard.Option{
+					{ID: "a", Label: "较长的渠道名称自然换行", Description: "在实际父容器很窄时，这段详细说明也应完整可读。", Meta: "每天一次的汇总", Icon: icons.Mail(), Checked: &a},
+					{ID: "b", Label: "Other", Checked: &b},
+				}, checkboxcard.Options{Layout: layout})
+			})
+		}, 900, 800)
+		first, second := access(t, tt, "较长的渠道名称自然换行"), access(t, tt, "Other")
+		for _, item := range []ui.AccessInfo{first, second} {
+			if item.Bounds.X < 12 || item.Bounds.X+item.Bounds.W > 218.1 || item.Bounds.W <= 0 {
+				t.Fatalf("outside parent: %+v", item.Bounds)
+			}
+		}
+		if first.Bounds.H < 100 || second.Bounds.Y <= first.Bounds.Y {
+			t.Fatal("narrow layout did not wrap")
+		}
+	}
+}
+
+func TestInPlaceTransitionInterruptionReductionAndRest(t *testing.T) {
+	a, b := true, false
+	reduced, hidden, removed := false, false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Hidden(hidden).Children(func() {
+			if removed {
+				return
+			}
+			c.Key("cards")
+			checkboxcard.CheckboxCards(c, []checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: &a}, {ID: "b", Label: "Beta", Checked: &b}}, checkboxcard.Options{ReduceMotion: reduced})
+		})
+	}, 600, 250)
+	first, second := access(t, tt, "Alpha").Bounds, access(t, tt, "Beta").Bounds
+	edge := func(rect ui.Rect) ui.Color {
+		// Center of the top border, away from mark and focus ring.
+		p := tt.Image().RGBAAt(int(rect.X+rect.W/2), int(rect.Y))
+		return ui.RGBA(p.R, p.G, p.B, float32(p.A)/255)
+	}
+	initialA, initialB := edge(first), edge(second)
+	if tt.FramePending() {
+		t.Fatal("initial values animate on mount")
+	}
+	click(t, tt, "Beta")
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame()
+	middle := edge(second)
+	if edge(first) != initialA || middle == initialB {
+		t.Fatal("first edge moved or second did not interpolate")
+	}
+	click(t, tt, "Beta")
+	if edge(second) != middle {
+		t.Fatal("interruption jumped instead of continuing")
+	}
+	tt.Advance(time.Second)
+	if edge(second) != initialB || tt.FramePending() {
+		t.Fatal("clear transition did not settle")
+	}
+	click(t, tt, "Beta")
+	tt.Advance(time.Second)
+	if edge(first) != initialA || edge(second) != initialA {
+		t.Fatal("both selected edges did not remain on their own cards")
+	}
+	if access(t, tt, "Alpha").Bounds != first || access(t, tt, "Beta").Bounds != second {
+		t.Fatal("selection moved cards")
+	}
+	reduced = true
+	tt.Frame()
+	click(t, tt, "Alpha")
+	if edge(first) != initialB || tt.FramePending() {
+		t.Fatal("explicit reduced motion did not snap")
+	}
+	reduced = false
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	click(t, tt, "Beta")
+	if tt.FramePending() {
+		t.Fatal("system reduction did not snap")
+	}
+	tt.SetPreferences(ui.Preferences{})
+	click(t, tt, "Alpha")
+	hidden = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("hidden cards kept refreshing")
+	}
+	hidden = false
+	tt.Frame()
+	click(t, tt, "Beta")
+	removed = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("removed cards kept refreshing")
+	}
+}
