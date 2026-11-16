@@ -136,6 +136,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := dividerIndex(e.ID); index >= 0 {
+		renderDivider(c, index, s.Dividers.demo(index, true, false), true)
+		return
+	}
 	for index, id := range editableTextIDs {
 		if e.ID == id {
 			renderEditableText(c, index, &s.EditablePreviews[index])

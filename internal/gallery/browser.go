@@ -1220,6 +1220,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Menu()
 	case "菜单栏":
 		return icons.PanelTop()
+	case "分隔线":
+		return icons.SeparatorHorizontal()
 	case "工具栏":
 		return icons.LayoutPanelTop()
 	case "链接":
