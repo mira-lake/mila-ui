@@ -851,7 +851,7 @@
   "capacityWindow": "Window",
   "capacityWindowShare": "{percent} of window",
   "messageNavSearch": "Search conversation",
-  "messageNavPlaceholder": "Find turns, chapters or text…",
+  "messageNavPlaceholder": "Find a prompt, chapter, or enter #turn",
   "messageNavCount": "{count} entries",
   "messageNavPartial": "{count} entries · loaded history only",
   "messageNavEmpty": "No entries yet",
@@ -866,6 +866,44 @@
   "@messageNavPartial": {
     "placeholders": {
       "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageNavTitle": "Turns & chapters",
+  "messageNavOpen": "Open turn directory",
+  "messageNavClose": "Close turn directory",
+  "messageNavRefresh": "Refresh directory",
+  "messageNavRefreshing": "Refreshing directory…",
+  "messageNavPin": "Pin directory",
+  "messageNavIncludeReverted": "Include reverted history",
+  "messageNavLatest": "Return to latest",
+  "messageNavIndex": "{indexed} / {total} turns · {saved} saved",
+  "messageNavIndexed": "{indexed} turns indexed",
+  "messageNavPartialIndex": "{indexed} turns indexed · partial history",
+  "@messageNavIndex": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "saved": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavIndexed": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavPartialIndex": {
+    "placeholders": {
+      "indexed": {
         "type": "int"
       }
     }

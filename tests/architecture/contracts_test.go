@@ -77,6 +77,7 @@ var responsibilityLayer = map[string]int{
 }
 
 var peerComposition = map[string]map[string]bool{
+	"ui/messagenav":                   {"ui/surface": true},
 	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
 	"ui/editabletext":                 {"ui/button": true},
 	"ui/input":                        {"ui/button": true},

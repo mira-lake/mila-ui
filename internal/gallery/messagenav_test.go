@@ -29,7 +29,10 @@ func TestMessageNavOriginalChapterScrollAndTotal(t *testing.T) {
 	if d.selected != "" || d.scroll.Y >= before {
 		t.Fatal("manual scrolling did not release navigation pin")
 	}
-	if err := tt.Click(galleryText("en", "messageNavLatest")); err != nil {
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Return to latest"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
@@ -40,8 +43,14 @@ func TestMessageNavOriginalChapterScrollAndTotal(t *testing.T) {
 
 func TestMessageNavSearchAndCompactComposition(t *testing.T) {
 	d := &messageNavDemo{}
-	tt := ui.NewTester(func(c *ui.Context) { d.render(c, 420, 2) }, 420, 800)
+	tt := ui.NewTester(func(c *ui.Context) { d.render(c, 420, 1) }, 420, 800)
 	tt.SetLocale("en")
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Pin directory"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Search conversation"); err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +64,21 @@ func TestMessageNavSearchAndCompactComposition(t *testing.T) {
 		t.Fatal("keyboard did not locate a filtered original anchor")
 	}
 	tt.Key(0, ui.KeyEscape)
-	info, ok := tt.AccessByRole(ui.RoleTextField, "Search conversation")
-	if !ok || !info.Focused {
-		t.Fatal("Escape lost native editor focus")
+	if d.nav.Open {
+		t.Fatal("Escape did not close directory")
+	}
+}
+
+func TestMessageNavWithdrawnFormsResolveToIntegratedDirectory(t *testing.T) {
+	for _, entry := range Catalog() {
+		if entry.Code == "MessageNavigation-03" || entry.Code == "MessageNavigation-04" {
+			t.Fatal("withdrawn form remains active")
+		}
+	}
+	for _, locator := range []string{"MessageNavigation-03", "MessageNavigation-04", "message-search", "message-chapter-directory", "722", "723"} {
+		entry, ok := catalogLocator(locator)
+		if !ok || entry.Code != "MessageNavigation-02" {
+			t.Fatalf("withdrawn locator %s resolved to %+v", locator, entry)
+		}
 	}
 }

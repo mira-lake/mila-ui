@@ -1025,7 +1025,7 @@
   "capacityWindow": "窗口",
   "capacityWindowShare": "占窗 {percent}",
   "messageNavSearch": "搜索会话",
-  "messageNavPlaceholder": "查找轮次、章节或内容…",
+  "messageNavPlaceholder": "查找原话、章节，或输入 #轮次",
   "messageNavCount": "{count} 个条目",
   "messageNavPartial": "{count} 个条目 · 仅已载入历史",
   "messageNavEmpty": "还没有目录条目",
@@ -1040,6 +1040,44 @@
   "@messageNavPartial": {
     "placeholders": {
       "count": {
+        "type": "int"
+      }
+    }
+  },
+  "messageNavTitle": "轮次与章节",
+  "messageNavOpen": "打开轮次目录",
+  "messageNavClose": "关闭轮次目录",
+  "messageNavRefresh": "刷新目录",
+  "messageNavRefreshing": "正在刷新目录…",
+  "messageNavPin": "固定目录",
+  "messageNavIncludeReverted": "包含回退记录",
+  "messageNavLatest": "回到最新",
+  "messageNavIndex": "{indexed} / {total} 轮 · 已保存 {saved} 轮",
+  "messageNavIndexed": "已索引 {indexed} 轮",
+  "messageNavPartialIndex": "已索引 {indexed} 轮 · 部分历史尚未载入",
+  "@messageNavIndex": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "saved": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavIndexed": {
+    "placeholders": {
+      "indexed": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavPartialIndex": {
+    "placeholders": {
+      "indexed": {
         "type": "int"
       }
     }

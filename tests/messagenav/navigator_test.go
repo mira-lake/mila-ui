@@ -1,0 +1,163 @@
+package messagenav_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/messagenav"
+)
+
+func TestNavigatorSearchNumberPinAndOriginalHistory(t *testing.T) {
+	var state messagenav.NavigatorState
+	chosen := ""
+	refreshes, outside := 0, 0
+	entries := []messagenav.Entry{
+		{ID: "turn-a", Round: 1, Label: "Opening", Meta: "Turn 1"},
+		{ID: "turn-b", Round: 4, Label: "Typography", Meta: "Turn 4"},
+		{ID: "chapter-a", Round: 4, Kind: messagenav.Chapter, Label: "Paper", Meta: "Chapter · Turn 4"},
+		{ID: "reverted", Round: 4, Label: "Old proposal", Meta: "Reverted · Turn 4", Reverted: true},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).FillWidth().Gap(30).Children(func() {
+			messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{Label: "Turns", ActiveID: "turn-a", ReducedMotion: true, OnNavigate: func(id string) { chosen = id }}, TotalTurns: 2, SavedTurns: 3, OnRefresh: func() { refreshes++ }, OnLatest: func() { chosen = "latest" }})
+			ui.Button(c, "Reader action").MarginStart(440).OnClick(func() { outside++ })
+		})
+	}, 800, 650)
+	tt.SetLocale("en")
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	if !state.Open {
+		t.Fatal("trigger did not open")
+	}
+	tt.Move(16, 16)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Open turn directory"); ok {
+		t.Fatal("trigger tooltip covers the open directory")
+	}
+	if _, ok := tt.Find("Old proposal"); ok {
+		t.Fatal("reverted source shown without opt-in")
+	}
+	if !tt.HasText("2 / 2 turns · 3 saved") {
+		t.Fatal("missing original index facts")
+	}
+	if err := tt.Click("Search conversation"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("#4")
+	if chosen != "" {
+		t.Fatal("typing navigated")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if chosen != "turn-b" || state.Open {
+		t.Fatalf("number jump %q open=%v", chosen, state.Open)
+	}
+	if a, ok := tt.AccessByRole(ui.RoleButton, "Open turn directory"); !ok || !a.Focused {
+		t.Fatal("close did not restore trigger focus")
+	}
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	if state.Directory.Query != "#4" {
+		t.Fatal("closing erased query")
+	}
+	if err := tt.Click("Pin directory"); err != nil {
+		t.Fatal(err)
+	}
+	if !state.Pinned {
+		t.Fatal("pin did not bind")
+	}
+	if err := tt.Click("Include reverted history"); err != nil {
+		t.Fatal(err)
+	}
+	if !state.IncludeReverted {
+		t.Fatal("history toggle did not bind")
+	}
+	if err := tt.Click("Old proposal"); err != nil {
+		t.Fatal(err)
+	}
+	if chosen != "reverted" || !state.Open {
+		t.Fatal("pinned source selection lost original identity or closed")
+	}
+	if err := tt.Click("Reader action"); err != nil {
+		t.Fatal(err)
+	}
+	if outside != 1 || !state.Open {
+		t.Fatal("pinned overlay blocked reader input or dismissed")
+	}
+	if err := tt.Click("Refresh directory"); err != nil {
+		t.Fatal(err)
+	}
+	if refreshes != 1 {
+		t.Fatal("refresh did not report one host intent")
+	}
+	if err := tt.Click("Return to latest"); err != nil {
+		t.Fatal(err)
+	}
+	if chosen != "latest" || !state.Open {
+		t.Fatal("pinned latest action closed")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if state.Open {
+		t.Fatal("Escape did not dismiss pinned panel")
+	}
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Pin directory"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Reader action"); err != nil {
+		t.Fatal(err)
+	}
+	if state.Open || outside != 2 {
+		t.Fatal("outside press did not dismiss and reach reader")
+	}
+	tt.Move(780, 630)
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("closed navigator keeps requesting frames")
+	}
+}
+
+func TestNavigatorUnmountDismissesItsPanel(t *testing.T) {
+	var state messagenav.NavigatorState
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		if mounted {
+			messagenav.Navigator(c, &state, nil, messagenav.NavigatorOptions{})
+		}
+	}, 500, 600)
+	state.Open = true
+	tt.Frame()
+	mounted = false
+	tt.Frame()
+	if state.Open {
+		t.Fatal("unmounted trigger retained its popup")
+	}
+	mounted = true
+	tt.Frame()
+	if state.Open {
+		t.Fatal("remount reopened old popup")
+	}
+}
+
+func TestNavigatorSmallWindowAndHostFailure(t *testing.T) {
+	state := messagenav.NavigatorState{Open: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Navigator(c, &state, []messagenav.Entry{{ID: "a", Round: 1, Label: "A long source prompt that wraps in the narrow directory"}}, messagenav.NavigatorOptions{Options: messagenav.Options{ReducedMotion: true}, TotalTurns: -1, SavedTurns: -1, Error: "Index unavailable", Refreshing: true, OnRefresh: func() { t.Fatal("busy refresh activated") }})
+	}, 300, 400)
+	tt.SetLocale("en")
+	panel, ok := tt.AccessByRole(ui.RolePopup, "Turns & chapters")
+	if !ok || panel.Bounds.X < 0 || panel.Bounds.Y < 0 || panel.Bounds.X+panel.Bounds.W > 300 || panel.Bounds.Y+panel.Bounds.H > 400 {
+		t.Fatalf("popup outside small window: %+v", panel)
+	}
+	if !tt.HasText("Index unavailable") {
+		t.Fatal("host failure was hidden")
+	}
+	refresh, ok := tt.AccessByRole(ui.RoleButton, "Refresh directory")
+	if !ok || !refresh.Disabled || !refresh.Busy {
+		t.Fatal("refreshing state lost native availability")
+	}
+}

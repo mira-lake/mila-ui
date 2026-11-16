@@ -4,17 +4,15 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
 type messageNavDemo struct {
-	nav      messagenav.State
+	nav      messagenav.NavigatorState
 	scroll   ui.ScrollState
 	origin   ui.Handle
-	anchors  [12]ui.Handle
+	anchors  [13]ui.Handle
 	active   string
 	selected string
 }
@@ -33,7 +31,7 @@ func conversationBlocks(c *ui.Context) []conversationBlock {
 	chapter := 0
 	for n := range 8 {
 		i := n + 1
-		blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: fmt.Sprintf("turn-%d", i), Label: messageNavText(c, fmt.Sprintf("Prompt%d", i)), Detail: messageNavText(c, fmt.Sprintf("Reply%d", i)), Meta: fmt.Sprintf(messageNavText(c, "Turn"), i)}, response: messageNavText(c, fmt.Sprintf("Reply%d", i))})
+		blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: fmt.Sprintf("turn-%d", i), Label: messageNavText(c, fmt.Sprintf("Prompt%d", i)), Detail: messageNavText(c, fmt.Sprintf("Reply%d", i)), Round: i, Meta: fmt.Sprintf(messageNavText(c, "Turn"), i)}, response: messageNavText(c, fmt.Sprintf("Reply%d", i))})
 		if i == 2 || i == 4 || i == 6 {
 			count := 1
 			if i == 4 {
@@ -41,8 +39,11 @@ func conversationBlocks(c *ui.Context) []conversationBlock {
 			}
 			for range count {
 				chapter++
-				blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: fmt.Sprintf("chapter-%d", chapter), Kind: messagenav.Chapter, Label: messageNavText(c, fmt.Sprintf("Chapter%d", chapter)), Detail: messageNavText(c, fmt.Sprintf("ChapterDetail%d", chapter)), Meta: fmt.Sprintf(messageNavText(c, "ChapterMeta"), i)}, response: messageNavText(c, fmt.Sprintf("ChapterDetail%d", chapter))})
+				blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: fmt.Sprintf("chapter-%d", chapter), Kind: messagenav.Chapter, Round: i, Label: messageNavText(c, fmt.Sprintf("Chapter%d", chapter)), Detail: messageNavText(c, fmt.Sprintf("ChapterDetail%d", chapter)), Meta: fmt.Sprintf(messageNavText(c, "ChapterMeta"), i)}, response: messageNavText(c, fmt.Sprintf("ChapterDetail%d", chapter))})
 			}
+		}
+		if i == 5 {
+			blocks = append(blocks, conversationBlock{entry: messagenav.Entry{ID: "reverted-5", Round: 5, Reverted: true, Label: messageNavText(c, "RevertedPrompt"), Detail: messageNavText(c, "RevertedReply"), Meta: messageNavText(c, "RevertedMeta")}, response: messageNavText(c, "RevertedReply")})
 		}
 	}
 	return blocks
@@ -76,7 +77,7 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 	}
 	currentTurn := 1
 	for _, b := range blocks {
-		if b.entry.Kind == messagenav.Turn {
+		if b.entry.Kind == messagenav.Turn && !b.entry.Reverted {
 			fmt.Sscanf(b.entry.ID, "turn-%d", &currentTurn)
 		}
 		if b.entry.ID == d.active {
@@ -93,7 +94,6 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 				ui.Text(c, messageNavText(c, "Conversation")).FontSize(15).FontWeight(600)
 				ui.Text(c, fmt.Sprintf(messageNavText(c, "Reading"), currentTurn, 8)).FontSize(11).TextColor(c.Theme().TextMuted)
 			})
-			button.Button(c.Key("latest"), messageNavText(c, "Latest"), button.ButtonOptions{Icon: icons.ArrowDown(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { navigate("turn-8") })
 		})
 		showReader := func() {
 			observe := func(ev ui.InputEvent) {
@@ -104,6 +104,9 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 			ui.Scroll(c.Key("conversation")).TrackScroll(&d.scroll).FillWidth().MinWidth(0).Height(400).Role(ui.RoleLog).Label(messageNavText(c, "Conversation")).ObserveInput(observe).HandleInput(func(ev ui.InputEvent) bool { observe(ev); return false }).Children(func() {
 				ui.Column(c.Key("messages")).FillWidth().MinWidth(0).Padding(16, 8, 80).Gap(24).Bind(&d.origin).Children(func() {
 					for i, b := range blocks {
+						if b.entry.Reverted && !d.nav.IncludeReverted {
+							continue
+						}
 						ui.Column(c.Key(b.entry.ID)).FillWidth().MinWidth(0).Gap(14).Bind(&d.anchors[i]).Children(func() {
 							if b.entry.Kind == messagenav.Chapter {
 								ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(12).Margin(8, 0, 0).Children(func() {
@@ -129,6 +132,9 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 					line = viewport.Y + viewport.H
 				}
 				for i, b := range blocks {
+					if b.entry.Reverted && !d.nav.IncludeReverted {
+						continue
+					}
 					if variant == 0 && b.entry.Kind == messagenav.Chapter {
 						continue
 					}
@@ -139,63 +145,32 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 				}
 			}
 		}
-		showNav := func() {
-			o := messagenav.Options{Label: messageNavText(c, "Label"), Height: 320, ActiveID: d.active, OnNavigate: navigate}
-			if variant < 2 {
-				messagenav.Rail(c.Key("rail"), &d.nav, entries, o)
-			} else {
-				o.Height = 400
-				if width < 620 {
-					o.Height = 240
-				}
-				messagenav.Directory(c.Key("directory"), &d.nav, entries, messagenav.DirectoryOptions{Options: o, Search: variant == 2, ChaptersOnly: variant == 3})
-			}
-		}
-		if variant >= 2 && width < 620 {
-			showNav()
-			showReader()
-		} else {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(20).Children(func() {
-				if variant < 2 {
-					showNav()
-				}
-				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(showReader)
-				if variant >= 2 {
-					ui.Column(c).Width(260).Shrink(0).Children(showNav)
-				}
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(12).Children(func() {
+			messagenav.Navigator(c.Key("navigator"), &d.nav, entries, messagenav.NavigatorOptions{
+				Options:    messagenav.Options{Label: messageNavText(c, "Label"), Height: 320, ActiveID: d.active, OnNavigate: navigate},
+				TotalTurns: 8, SavedTurns: 9, OnLatest: func() { navigate("turn-8") },
+				OnRefresh: func() { d.selected = "" },
 			})
-		}
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(showReader)
+		})
 	})
 }
 
-const messageNavUsage = `// Retain one state per navigation surface/window.
-messagenav.Rail(c, &state, anchors, messagenav.Options{
-    Label: "Conversation", ActiveID: readingAnchor,
-    OnNavigate: func(id string) { locateOriginalAnchor(id) },
-})
-// Chapters have their own IDs, including several within one turn.
-// Directory uses the same entries, with Search or ChaptersOnly enabled.`
-
-func messageNavSource(variant int) string {
-	if variant < 2 {
-		return messageNavUsage
-	}
-	mode := "Search: true"
-	if variant == 3 {
-		mode = "ChaptersOnly: true"
-	}
-	return `messagenav.Directory(c, &state, anchors, messagenav.DirectoryOptions{
+const messageNavUsage = `// Retain one NavigatorState per conversation/window.
+messagenav.Navigator(c, &state, anchors, messagenav.NavigatorOptions{
     Options: messagenav.Options{
-        Label: "Conversation", Height: 400, ActiveID: readingAnchor,
-        OnNavigate: func(id string) { locateOriginalAnchor(id) },
+        Label: "Turns & chapters", ActiveID: readingAnchor,
+        OnNavigate: locateOriginalAnchor,
     },
-    ` + mode + `,
-})`
-}
+    TotalTurns: totalTurns, SavedTurns: savedTurns,
+    OnRefresh: refreshIndex, OnLatest: returnToLatest,
+})
+// Entry.Round supports exact numeric jumps; chapters retain independent IDs.
+// Entry.Reverted is revealed by the panel's saved-history switch.`
 
 func messageNavSections(s *State, variant int) []documentSection {
 	return []documentSection{{ID: "navigation", Title: galleryText(s.locale, fmt.Sprintf("messageNavName%d", variant)), Body: func(c *ui.Context, w float32) {
-		s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("message-navigation-%d", variant), Label: messageNavText(c, "Conversation"), Code: messageNavSource(variant), Preview: func() {
+		s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("message-navigation-%d", variant), Label: messageNavText(c, "Conversation"), Code: messageNavUsage, Preview: func() {
 			root := ui.Column(c).FillWidth().MinWidth(0)
 			d := ui.Local(root, "conversation", func() *messageNavDemo { return &messageNavDemo{} })
 			root.Children(func() { (*d).render(c, w, variant) })
@@ -204,7 +179,7 @@ func messageNavSections(s *State, variant int) []documentSection {
 }
 
 func messageNavCatalogEntry(variant int) CatalogEntry {
-	ids := []string{"message-turn-rail", "message-chapter-rail", "message-search", "message-chapter-directory"}
+	ids := []string{"message-turn-rail", "message-chapter-rail"}
 	return CatalogEntry{Index: 720 + variant, ID: ids[variant], Name: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), ShortName: galleryText("zh-Hans", fmt.Sprintf("messageNavName%d", variant)), Purpose: galleryText("zh-Hans", fmt.Sprintf("messageNavPurpose%d", variant)), NavigationGroup: "AI 组件", NavigationModule: "轮次与章节", Category: "会话导航", Doc: "docs/components/message-navigation.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, sections: func(s *State) []documentSection { return messageNavSections(s, variant) }, render: func(s *State, c *ui.Context, size demoSize) {
 		root := ui.Column(c).FillWidth().MinWidth(0)
 		d := ui.Local(root, "conversation", func() *messageNavDemo { return &messageNavDemo{} })

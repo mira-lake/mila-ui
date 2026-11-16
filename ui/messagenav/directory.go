@@ -1,6 +1,7 @@
 package messagenav
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -18,6 +19,13 @@ import (
 type DirectoryOptions struct {
 	Options
 	Search, ChaptersOnly, Incomplete bool
+	// Numbered displays source prompts with original turn numbers and supports
+	// exact numeric queries (optionally prefixed by #).
+	Numbered bool
+	// Summary replaces the local result count with a host-supplied index summary.
+	Summary string
+	// OnDismiss replaces result-to-query Escape behavior in an anchored panel.
+	OnDismiss func()
 }
 
 // Directory renders a virtual, bounded turn/chapter index with optional local
@@ -40,15 +48,22 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		if o.Search {
 			query = strings.ToLower(strings.TrimSpace(s.Query))
 		}
+		round, numeric := queryRound(query)
 		for _, e := range entries {
 			if o.ChaptersOnly && e.Kind != Chapter {
 				continue
 			}
-			if query == "" || strings.Contains(strings.ToLower(e.Label+"\n"+e.Detail+"\n"+e.Meta), query) {
+			matches := query == "" || strings.Contains(strings.ToLower(e.Label+"\n"+e.Detail+"\n"+e.Meta), query)
+			if o.Numbered && numeric {
+				matches = e.Round == round
+			}
+			if matches {
 				visible = append(visible, e)
 			}
 		}
-		if o.Search || o.Incomplete {
+		if o.Summary != "" {
+			ui.Text(c, o.Summary).FontSize(11).TextColor(t.TextMuted).Height(30).Padding(7, 0).Role(ui.RoleStatus)
+		} else if o.Search || o.Incomplete {
 			key := "messageNavCount"
 			if o.Incomplete {
 				key = "messageNavPartial"
@@ -83,14 +98,27 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				s.list.Focus(c)
 			}
 			editor.OnShortcut(0, ui.KeyDown, enter).OnSubmit(enter)
+			if o.OnDismiss != nil {
+				editor.OnShortcut(0, ui.KeyEscape, o.OnDismiss)
+			}
 		}
 		quiet := *t
 		quiet.Accent, quiet.InactiveAccent, quiet.AccentText = t.SurfaceHover, t.SurfaceHover, t.Text
+		if o.Numbered {
+			quiet.Accent = t.Accent.Alpha(.08)
+			quiet.InactiveAccent = quiet.Accent
+		}
 		ui.Themed(c.Key("results"), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
 			list := ui.List(c.Key("entries"), &s.list, len(visible)).Background(ui.Transparent).Fill().MinHeight(0).Label(o.Label).ItemKey(func(i int) any { return visible[i].ID })
 			list.OnChange(choose).OnSubmit(choose)
 			if o.Search {
-				list.OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) })
+				list.OnShortcut(0, ui.KeyEscape, func() {
+					if o.OnDismiss != nil {
+						o.OnDismiss()
+					} else {
+						s.input.Focus(c)
+					}
+				})
 			}
 			list.Rows(func(row ui.ListRow) {
 				e := visible[row.Index]
@@ -101,6 +129,10 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				}
 				b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() { s.cursor = row.Index; choose(); s.list.Focus(c) })
 				b.Children(func() {
+					if o.Numbered {
+						sourceRow(row.Context, e, query, current, t)
+						return
+					}
 					ui.Column(row.Context).FillWidth().MinWidth(0).Gap(5).Children(func() {
 						ui.Row(row.Context).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 							if e.Kind == Chapter {
@@ -119,6 +151,44 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		})
 	})
 	return root
+}
+
+func queryRound(query string) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimPrefix(query, "#"))
+	return n, err == nil && n > 0
+}
+
+func sourceRow(c *ui.Context, e Entry, query string, current bool, t *ui.Theme) {
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+		number := "—"
+		if e.Round > 0 {
+			number = strconv.Itoa(e.Round)
+		}
+		ui.Text(c, number).Font("monospace").FontSize(11).TextColor(t.TextMuted).Width(24).Shrink(0)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
+				if e.Kind == Chapter {
+					ui.Box(c).Size(4, 4).Radius(1).Background(t.Accent).Shrink(0)
+				}
+				highlight(c, e.Meta, query, t.Accent.Alpha(.16)).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				if current {
+					ui.Box(c).Size(4, 4).Radius(2).Background(t.Accent).Shrink(0)
+				}
+			})
+			ink := t.Text
+			if e.Kind == Chapter {
+				ink = t.Accent
+			}
+			if e.Reverted {
+				ink = t.TextMuted
+			}
+			source := e.Label
+			if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
+				source = e.Detail
+			}
+			highlight(c, excerpt(source, query), query, t.Accent.Alpha(.16)).FontSize(13).TextColor(ink).LineHeight(1.5).FillWidth().MinWidth(0).MaxHeight(40).Clip()
+		})
+	})
 }
 
 func excerpt(text, query string) string {

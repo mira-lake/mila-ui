@@ -19,6 +19,9 @@ const (
 type Entry struct {
 	ID, Label, Detail, Meta string
 	Kind                    Kind
+	Round int
+	// Reverted identifies saved history excluded from the current conversation.
+	Reverted bool
 }
 
 // State retains native viewport, keyboard inspection and local search text.

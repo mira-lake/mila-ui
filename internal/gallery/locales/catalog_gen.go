@@ -31858,22 +31858,6 @@ func (msgs Messages) MessageNavName1() string {
 	return Catalog.Format(msgs.locale, "messageNavName1", nil)
 }
 
-// MessageNavName2 returns a localized message.
-func MessageNavName2() string { return In(i18n.Locale()).MessageNavName2() }
-
-// MessageNavName2 returns a localized message.
-func (msgs Messages) MessageNavName2() string {
-	return Catalog.Format(msgs.locale, "messageNavName2", nil)
-}
-
-// MessageNavName3 returns a localized message.
-func MessageNavName3() string { return In(i18n.Locale()).MessageNavName3() }
-
-// MessageNavName3 returns a localized message.
-func (msgs Messages) MessageNavName3() string {
-	return Catalog.Format(msgs.locale, "messageNavName3", nil)
-}
-
 // MessageNavPurpose0 returns a localized message.
 func MessageNavPurpose0() string { return In(i18n.Locale()).MessageNavPurpose0() }
 
@@ -31888,22 +31872,6 @@ func MessageNavPurpose1() string { return In(i18n.Locale()).MessageNavPurpose1()
 // MessageNavPurpose1 returns a localized message.
 func (msgs Messages) MessageNavPurpose1() string {
 	return Catalog.Format(msgs.locale, "messageNavPurpose1", nil)
-}
-
-// MessageNavPurpose2 returns a localized message.
-func MessageNavPurpose2() string { return In(i18n.Locale()).MessageNavPurpose2() }
-
-// MessageNavPurpose2 returns a localized message.
-func (msgs Messages) MessageNavPurpose2() string {
-	return Catalog.Format(msgs.locale, "messageNavPurpose2", nil)
-}
-
-// MessageNavPurpose3 returns a localized message.
-func MessageNavPurpose3() string { return In(i18n.Locale()).MessageNavPurpose3() }
-
-// MessageNavPurpose3 returns a localized message.
-func (msgs Messages) MessageNavPurpose3() string {
-	return Catalog.Format(msgs.locale, "messageNavPurpose3", nil)
 }
 
 // MessageNavConversation returns a localized message.
@@ -32180,38 +32148,26 @@ func (msgs Messages) CatalogMessageChapterRailPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_message_chapter_rail_purpose", nil)
 }
 
-// CatalogMessageSearchName returns a localized message.
-func CatalogMessageSearchName() string { return In(i18n.Locale()).CatalogMessageSearchName() }
+// MessageNavRevertedPrompt returns a localized message.
+func MessageNavRevertedPrompt() string { return In(i18n.Locale()).MessageNavRevertedPrompt() }
 
-// CatalogMessageSearchName returns a localized message.
-func (msgs Messages) CatalogMessageSearchName() string {
-	return Catalog.Format(msgs.locale, "catalog_message_search_name", nil)
+// MessageNavRevertedPrompt returns a localized message.
+func (msgs Messages) MessageNavRevertedPrompt() string {
+	return Catalog.Format(msgs.locale, "messageNavRevertedPrompt", nil)
 }
 
-// CatalogMessageSearchPurpose returns a localized message.
-func CatalogMessageSearchPurpose() string { return In(i18n.Locale()).CatalogMessageSearchPurpose() }
+// MessageNavRevertedReply returns a localized message.
+func MessageNavRevertedReply() string { return In(i18n.Locale()).MessageNavRevertedReply() }
 
-// CatalogMessageSearchPurpose returns a localized message.
-func (msgs Messages) CatalogMessageSearchPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_message_search_purpose", nil)
+// MessageNavRevertedReply returns a localized message.
+func (msgs Messages) MessageNavRevertedReply() string {
+	return Catalog.Format(msgs.locale, "messageNavRevertedReply", nil)
 }
 
-// CatalogMessageChapterDirectoryName returns a localized message.
-func CatalogMessageChapterDirectoryName() string {
-	return In(i18n.Locale()).CatalogMessageChapterDirectoryName()
-}
+// MessageNavRevertedMeta returns a localized message.
+func MessageNavRevertedMeta() string { return In(i18n.Locale()).MessageNavRevertedMeta() }
 
-// CatalogMessageChapterDirectoryName returns a localized message.
-func (msgs Messages) CatalogMessageChapterDirectoryName() string {
-	return Catalog.Format(msgs.locale, "catalog_message_chapter_directory_name", nil)
-}
-
-// CatalogMessageChapterDirectoryPurpose returns a localized message.
-func CatalogMessageChapterDirectoryPurpose() string {
-	return In(i18n.Locale()).CatalogMessageChapterDirectoryPurpose()
-}
-
-// CatalogMessageChapterDirectoryPurpose returns a localized message.
-func (msgs Messages) CatalogMessageChapterDirectoryPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_message_chapter_directory_purpose", nil)
+// MessageNavRevertedMeta returns a localized message.
+func (msgs Messages) MessageNavRevertedMeta() string {
+	return Catalog.Format(msgs.locale, "messageNavRevertedMeta", nil)
 }
