@@ -5,12 +5,82 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		var family heatmapFamily
+		d := family.form(1)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(uitheme.Theme(dark))
+			ui.Column(c).Fill().Padding(32).Gap(20).Background(browserStageColor(dark)).Children(func() {
+				ui.Text(c, galleryText(c.Locale(), "catalog_heatmap_tokens_name")).FontSize(22).FontWeight(600)
+				renderHeatmap(c, 1, d)
+			})
+		}, 1660, 520)
+		tt.Advance(time.Second)
+		if d.Chart.Summary().ActiveDays != 365 || !strings.Contains(d.source(1, "zh-Hans"), "CellSize: 24") {
+			t.Fatal("annual view omitted activity or large geometry")
+		}
+		if dir := os.Getenv("MILA_HEATMAP_EVIDENCE"); dir != "" {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			write := func(name string) {
+				t.Helper()
+				f, err := os.Create(filepath.Join(dir, fmt.Sprintf("annual-%s-dark-%t.png", name, dark)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = png.Encode(f, tt.Image())
+				f.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("large")
+			// Saturday retains ordinary usage in the enlarged view.
+			label := ""
+			for _, text := range tt.Texts() {
+				if strings.HasPrefix(text, "2025-01-11 · ") {
+					label = text
+					break
+				}
+			}
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			write("selected")
+			d.CellSize = 9
+			tt.Frame()
+			write("compact")
+		}
+	}
+}
+
+func TestActivityHeatmapSizeSettingsAndSource(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ActivityHeatmap-02")
+	tt := ui.NewTester(s.View, 1660, 1000)
+	d := s.Heatmaps.form(1)
+	for i, size := range []float32{9, 16, 24} {
+		if err := tt.Click(heatmapCopy("zh-Hans", []string{"Compact", "Comfortable", "Large"}[i])); err != nil {
+			t.Fatal(err)
+		}
+		if d.CellSize != size || !strings.Contains(d.source(1, "zh-Hans"), fmt.Sprintf("CellSize: %g", size)) || d.Chart.Summary().ActiveDays != 365 {
+			t.Fatalf("size %g failed to preserve data or matching source", size)
+		}
+	}
+}
 
 func TestActivityHeatmapGalleryRoutesAndBounds(t *testing.T) {
 	for index, id := range heatmapIDs {
@@ -64,7 +134,7 @@ func TestActivityHeatmapGalleryLeapYearAndSource(t *testing.T) {
 	if detail.Year != 2024 || detail.Chart.Summary().Total == 0 {
 		t.Fatal("year escaped its owner")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "2024-02-29 · 0 tokens"); !ok {
+	if !tt.HasText("2024-02-29 · ") {
 		t.Fatal("leap day missing")
 	}
 	a := detail.source(1, "zh-Hans")

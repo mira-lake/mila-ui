@@ -16,9 +16,11 @@ import (
 // bounds; an all-zero array selects quarters of the peak. Invalid arrays fall
 // back to that automatic scale. Legend emphasis changes no underlying values.
 type ActivityHeatmapOptions struct {
-	Label, Unit                        string
-	Color                              ui.Color
-	Thresholds                         [3]float64
+	Label, Unit string
+	Color       ui.Color
+	Thresholds  [3]float64
+	// CellSize is the square side in DIPs, clamped to 9–32. Zero or nonfinite uses 9.
+	CellSize                           float32
 	WeekStartsOn                       time.Weekday // Sunday (default) or Monday.
 	ShowLegend, ReduceMotion, Disabled bool
 	Loading                            bool
@@ -28,11 +30,7 @@ type ActivityHeatmapOptions struct {
 	FormatValue func(float64) string
 }
 
-const (
-	heatmapPitch float32 = 12 // Dense calendar geometry: 9-DIP cells and 3-DIP gaps.
-	heatmapCell  float32 = 9
-	heatmapSweep         = 600 * time.Millisecond
-)
+const heatmapSweep = 600 * time.Millisecond
 
 type heatmapMotion struct {
 	revision           uint64
@@ -96,6 +94,13 @@ func heatmapProgress(now, start time.Time, column, columns int, reduced bool) fl
 // Finite paint-only waves settle without rebuilding the view every frame.
 func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Element {
 	t := c.Theme()
+	cellSize := o.CellSize
+	if cellSize <= 0 || math.IsNaN(float64(cellSize)) || math.IsInf(float64(cellSize), 0) {
+		cellSize = 9
+	}
+	cellSize = max(9, min(32, cellSize))
+	pitch := cellSize + max(3, cellSize/6)
+	radius := min(float32(4), cellSize*2/9)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Label(o.Label).Role(ui.RoleGroup).Busy(o.Loading)
 	motion := ui.Local(root, "activity-heatmap", func() heatmapMotion { return heatmapMotion{} })
 	// Native input observation leaves focus-group keys and button activation intact.
@@ -172,8 +177,8 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			return
 		}
 		// Only months and dates scroll. Weekday references remain beside the grid.
-		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-			ui.Box(c).Width(22).Shrink(0).Height(7*heatmapPitch).Margin(18+theme.SpaceInline, 0, 0, 0).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
+			ui.Box(c).Width(22).Shrink(0).Height(7*pitch).Margin(18+theme.SpaceInline, 0, 0, 0).Children(func() {
 				for row := 0; row < 7; row++ {
 					day := time.Weekday((int(week) + row) % 7)
 					if day != time.Monday && day != time.Wednesday && day != time.Friday {
@@ -183,7 +188,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 					if c.Locale() != "en" && c.Locale() != "en-US" {
 						label = []string{"日", "一", "二", "三", "四", "五", "六"}[day]
 					}
-					chart.Anchor(c, 0, 1-(float32(row)*heatmapPitch+heatmapCell/2)/(7*heatmapPitch), ui.Start, ui.Center, func() {
+					ui.Row(c).Absolute().Left(0).Top(float32(row) * pitch).Height(cellSize).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, label).FontSize(theme.FontCaption).TextColor(t.TextMuted).NoWrap()
 					})
 				}
@@ -191,7 +196,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 			viewport := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&motion.scroll)
 			viewWidth := motion.scroll.Bounds(c).W
 			viewport.Children(func() {
-				width := float32(columns) * heatmapPitch
+				width := float32(columns) * pitch
 				ui.Column(c).Width(width).Shrink(0).Gap(theme.SpaceInline).Padding(0, 0, t.ScrollbarWidth+theme.SpaceInline, 0).Children(func() {
 					months := ui.Box(c).Width(width).Height(18)
 					months.Children(func() {
@@ -210,7 +215,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							if c.Locale() != "en" && c.Locale() != "en-US" {
 								text = fmt.Sprintf("%d月", date.Month())
 							}
-							ui.Text(c, text).Absolute().Left(float32(col) * heatmapPitch).Top(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).NoWrap()
+							ui.Text(c, text).Absolute().Left(float32(col) * pitch).Top(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).NoWrap()
 						}
 					})
 					active, focusedDay := -1, -1
@@ -219,9 +224,9 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 						for i, day := range s.days {
 							col, row := (offset+i)/7, (offset+i)%7
 							c.Key(day.Date)
-							mark := chart.Rect(c, chart.Span{Lo: float32(col) / float32(columns), Hi: (float32(col) + heatmapCell/heatmapPitch) / float32(columns)}, chart.Span{Lo: 1 - (float32(row)+heatmapCell/heatmapPitch)/7, Hi: 1 - float32(row)/7})
+							mark := chart.Rect(c, chart.Span{Lo: float32(col) / float32(columns), Hi: (float32(col) + cellSize/pitch) / float32(columns)}, chart.Span{Lo: 1 - (float32(row)+cellSize/pitch)/7, Hi: 1 - float32(row)/7})
 							mark.Children(func() {
-								cell := ui.ButtonBase(c).Fill().Padding(0).Radius(2).Label(day.Label).Disabled(disabled).Bind(&motion.handles[i])
+								cell := ui.ButtonBase(c).Fill().Padding(0).Radius(radius).Label(day.Label).Disabled(disabled).Bind(&motion.handles[i])
 								cell.OnClick(func() {
 									s.Selected = day.Date
 									motion.dismissed = ""
@@ -264,13 +269,13 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 									if motion.initial && !reduced {
 										r.Y += (1 - progress) * 3
 									}
-									p.Fill(r, fill, 2)
+									p.Fill(r, fill, radius)
 									if selected {
 										// Selection stays inside the cell; native keyboard focus owns the blue outer ring.
-										p.Stroke(r, t.Text, 2, 1)
+										p.Stroke(r, t.Text, radius, 1)
 									}
 									if shortcutFocus && !disabled {
-										p.FocusRing(r, [4]float32{2, 2, 2, 2})
+										p.FocusRing(r, [4]float32{radius, radius, radius, radius})
 									}
 									if progress < 1 {
 										p.AnimationFrameRate(60)
@@ -297,7 +302,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 							if viewWidth > 0 {
 								tooltipWidth = min(tooltipWidth, max(60, viewWidth-2*theme.SpaceControl))
 							}
-							left := max(motion.scroll.X, min(motion.scroll.X+max(0, viewWidth-tooltipWidth), (float32(col)+.5)*heatmapPitch-tooltipWidth/2))
+							left := max(motion.scroll.X, min(motion.scroll.X+max(0, viewWidth-tooltipWidth), (float32(col)+.5)*pitch-tooltipWidth/2))
 							anchor := ui.Box(c).Absolute().Size(0, 0).Left(left + tooltipWidth/2).Top(0)
 							ui.Overlay(c, func() {
 								readout := ui.Text(c, day.Label).Role(ui.RoleTooltip).Width(tooltipWidth).MinWidth(0).MaxLines(2).FontSize(theme.FontCaption).TextColor(t.Text).Background(theme.OverlaySurfaceColor(t)).Padding(theme.SpaceInline, theme.SpaceControl).Radius(t.Radius).Border(1, t.Border).PassThrough()
@@ -308,7 +313,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 								}
 							})
 						}
-					}).Width(width).Height(7 * heatmapPitch)
+					}).Width(width).Height(7 * pitch)
 				})
 			})
 		})
@@ -326,7 +331,8 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 						label += fmt.Sprintf(": ≤ %g", thresholds[level-1])
 					}
 					on := motion.highlight == level+1
-					b := ui.ToggleBase(c, &on).Size(22, 24).Padding(0).Label(label).Tooltip(label).Disabled(o.Disabled)
+					legendSize := min(float32(14), cellSize)
+					b := ui.ToggleBase(c, &on).Size(22, 24).AlignItems(ui.Center).Justify(ui.Center).Padding(0).Label(label).Tooltip(label).Disabled(o.Disabled)
 					if !o.Disabled {
 						if b.Pressed() {
 							b.Background(t.SurfacePressed).Radius(3)
@@ -342,7 +348,7 @@ func ActivityHeatmap(c *ui.Context, s *ActivityHeatmapState, o ActivityHeatmapOp
 						}
 					})
 					b.Children(func() {
-						ui.Box(c).Size(heatmapCell, heatmapCell).Radius(2).Background(color).AlignSelf(ui.Center).Margin(6, 0, 0, 0)
+						ui.Box(c).Size(legendSize, legendSize).Radius(min(float32(3), radius)).Background(color)
 					})
 					if motion.highlight == level+1 {
 						b.Background(c.Theme().Selection).Radius(3)

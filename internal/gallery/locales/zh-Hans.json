@@ -2923,6 +2923,9 @@
   "@switchContractTitle": {
     "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
   },
+  "@switchDarkMode": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
   "@switchDescription": {
     "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
   },
@@ -2930,6 +2933,18 @@
     "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
   },
   "@switchHappy": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "@switchIconRowDescription": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "@switchIconRowTitle": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "@switchIconSectionDescription": {
+    "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
+  },
+  "@switchIconSectionTitle": {
     "description": "Switch family gallery text; local save outcomes are explicitly simulated, never a real product receipt."
   },
   "@switchLabel": {
@@ -4266,7 +4281,7 @@
   "catalog_switch_icon_name": "带图标开关",
   "catalog_switch_icon_purpose": "轨道内固定图标，和滑块位置共同表达状态。",
   "catalog_switch_icon_state_name": "图标变化开关",
-  "catalog_switch_icon_state_purpose": "太阳与月亮随状态变化。",
+  "catalog_switch_icon_state_purpose": "太阳与月亮随状态变化，也可用前置图标说明设置项。",
   "catalog_switch_name": "基础开关",
   "catalog_switch_purpose": "原生点击、空格、焦点与禁用行为。",
   "catalog_switch_text_icon_name": "文字与图标开关",
@@ -4992,6 +5007,9 @@
   "heatmapBlue": "蓝色",
   "heatmapChartLabel": "每日活动热力图",
   "heatmapClay": "陶土色",
+  "heatmapCompact": "紧凑 · 9",
+  "heatmapComfortable": "舒适 · 16",
+  "heatmapLarge": "放大 · 24",
   "heatmapContract": "每格是一天，颜色表示数量区间。上下键移动一天，左右键移动一周，Home / End 到首尾，Enter / Space 查看当天，Esc 隐藏提示。图例仅突出相应色阶，不过滤或修改数据。示例为合成数据；真实活动、时区汇总及每日详情由宿主提供。",
   "heatmapContractTitle": "数据与交互",
   "heatmapEmpty": "全年零活动",
@@ -6585,9 +6603,14 @@
   "switchAutoDescription": "切换后立即发出保存请求，等待宿主回执。",
   "switchContract": "点击开关或整行标题，或聚焦后按空格切换。状态属于调用方；图标、文字和动效只表达当前值，不执行保存。禁用时保留值且退出键盘焦点顺序。适合立即生效的设置；随表单提交的多选用复选框。",
   "switchContractTitle": "使用边界",
+  "switchDarkMode": "深色模式",
   "switchDescription": "任务完成或需要你处理时显示通知，可随时关闭。",
   "switchDisable": "禁用当前示例",
   "switchHappy": "开心",
+  "switchIconRowDescription": "有需要你处理的事项时提醒你。",
+  "switchIconRowTitle": "推送通知",
+  "switchIconSectionDescription": "在设置项标题前放一个含义明确的图标，便于在长列表中快速定位；图标不新增输入或焦点目标，整行仍共享一个原生开关。",
+  "switchIconSectionTitle": "前置图标",
   "switchLabel": "自动换行",
   "switchMockChecked": "已核对原请求的内存记录；未重发保存。",
   "switchMockReceipt": "内存宿主的模拟回执；未写入真实设置。",
