@@ -102,6 +102,32 @@ func TestInputDocumentSettingsAndCardDraftsStayIndependent(t *testing.T) {
 	}
 }
 
+func TestInputCodeGalleryCompositionAndPasteKeepOriginalDraft(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/input-code")
+	tt := ui.NewTester(s.View, 390, 844)
+	d := inputExampleState(&s.InputFamily.Examples, "code-digits")
+	mustClick(t, tt, "数字验证码第1位")
+	tt.Type("4")
+	tt.Compose("a", 1)
+	tt.Key(0, ui.KeyBackspace)
+	if d.Code.Value() != "4" || !tt.Focused("数字验证码第2位") {
+		t.Fatal("real gallery caller cleared a neighboring cell during composition")
+	}
+	tt.SetClipboard("12-34 56")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	if d.Code.Value() != "123456" || !d.Code.Complete() || !tt.Focused("数字验证码第6位") {
+		t.Fatalf("real gallery paste lost the original code draft: %q", d.Code.Cells)
+	}
+	tt.SetClipboard("12x456")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	if d.Code.Value() != "123456" || d.Last != "" || d.Sent != "" {
+		t.Fatal("invalid paste changed or automatically submitted the gallery draft")
+	}
+}
+
 func TestPlaceholderAndFieldHelpKeepEnglishUsageAndEditingAligned(t *testing.T) {
 	for _, id := range []string{"placeholder", "label-help"} {
 		d := &inputExample{}
