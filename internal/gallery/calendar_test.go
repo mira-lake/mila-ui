@@ -43,6 +43,21 @@ func TestCalendarGalleryForms(t *testing.T) {
 	}
 }
 
+func TestCalendarGallerySourceUsesPublicPackage(t *testing.T) {
+	for i, id := range calendarIDs {
+		t.Run(id, func(t *testing.T) {
+			d := calendarDemo{}
+			source := d.source(i, "en")
+			if strings.Contains(source, "mila.") {
+				t.Fatal("source references an unimported legacy package", source)
+			}
+			if i < 3 && (!strings.Contains(source, "state calendar.CalendarState") || !strings.Contains(source, "calendar.Calendar(c, &state,")) {
+				t.Fatal("inline source must not shadow the calendar package with its state", source)
+			}
+		})
+	}
+}
+
 // The overview's 176-DIP cards cannot contain a full calendar. Keep native
 // snapshots there and the actual interactive grid on module/detail pages.
 func TestCalendarPreviewAssets(t *testing.T) {

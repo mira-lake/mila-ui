@@ -110,7 +110,7 @@ func (d *calendarDemo) source(index int, language string) string {
 		common := fmt.Sprintf("Label: %q, Today: today, WeekStartsOn: &first,\n    ShowToday: true, Disabled: %t, ReadOnly: %t,", calCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled, d.ReadOnly)
 		modes := map[calendar.CalendarMode]string{calendar.CalendarDay: "CalendarDay", calendar.CalendarMultiple: "CalendarMultiple", calendar.CalendarRange: "CalendarRange", calendar.CalendarWeek: "CalendarWeek", calendar.CalendarMonth: "CalendarMonth", calendar.CalendarQuarter: "CalendarQuarter", calendar.CalendarYear: "CalendarYear"}
 		if index < 3 {
-			return "// Window model: calendar calendar.CalendarState, value calendar.CalendarValue.\n// Initialize today in the intended location, outside View.\n" + first + "c.Key(\"calendar\")\ncalendar.Calendar(c, &calendar, calendar.CalendarOptions{\n    " + common + "\n    Value: value, Mode: mila." + modes[calMode(index)] + ",\n    OnChange: func(next calendar.CalendarValue) { value = next },\n})"
+			return "// Window model: state calendar.CalendarState, value calendar.CalendarValue.\n// Initialize today in the intended location, outside View.\n" + first + "c.Key(\"calendar\")\ncalendar.Calendar(c, &state, calendar.CalendarOptions{\n    " + common + "\n    Value: value, Mode: calendar." + modes[calMode(index)] + ",\n    OnChange: func(next calendar.CalendarValue) { value = next },\n})"
 		}
 		constraints := ""
 		if index == 5 {
@@ -120,7 +120,7 @@ func (d *calendarDemo) source(index int, language string) string {
 			constraints = "\n        Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, -14), Max: today.AddDate(0, 1, 0), MaxDays: 7},"
 		}
 		if index < 11 {
-			return "// Window model: field calendar.DateFieldState, day time.Time. Zero day means empty.\n// Initialize today in the intended location, outside View.\n" + first + "c.Key(\"date\")\ncalendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{\n    " + common + "\n    Mode: mila." + modes[calMode(index)] + fmt.Sprintf(", Clearable: %t, Confirm: %t,", index == 4, index == 6) + constraints + "\n})"
+			return "// Window model: field calendar.DateFieldState, day time.Time. Zero day means empty.\n// Initialize today in the intended location, outside View.\n" + first + "c.Key(\"date\")\ncalendar.DatePicker(c, &field, &day, calendar.DatePickerOptions{\n    " + common + "\n    Mode: calendar." + modes[calMode(index)] + fmt.Sprintf(", Clearable: %t, Confirm: %t,", index == 4, index == 6) + constraints + "\n})"
 		}
 		presets := ""
 		if index == 12 {

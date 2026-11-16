@@ -92,7 +92,8 @@ func dateDays(a, b time.Time) int {
 	// UTC is used only to count civil dates, avoiding DST's 23/25-hour days.
 	x := time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, time.UTC)
 	y := time.Date(b.Year(), b.Month(), b.Day(), 0, 0, 0, 0, time.UTC)
-	return int(y.Sub(x)/(24*time.Hour)) + 1
+	// Unix seconds avoid time.Duration's roughly 292-year saturation limit.
+	return int((y.Unix()-x.Unix())/86400) + 1
 }
 func (l DateConstraints) allows(d time.Time) bool {
 	return !d.IsZero() && (l.Min.IsZero() || dateNumber(d) >= dateNumber(l.Min)) && (l.Max.IsZero() || dateNumber(d) <= dateNumber(l.Max)) && (l.DisabledDate == nil || !l.DisabledDate(d))
@@ -104,8 +105,10 @@ func orderedRange(a, b time.Time) DateRange {
 	return DateRange{civil(a), civil(b)}
 }
 
-// AllowsRange performs the AllowsRange operation on this calendar state.
+// AllowsRange reports whether both inclusive civil endpoints and every day
+// between them satisfy the constraints. Predicates receive normalized local days.
 func (l DateConstraints) AllowsRange(r DateRange) bool {
+	r = DateRange{civil(r.Start), civil(r.End)}
 	if !l.allows(r.Start) || !l.allows(r.End) || dateNumber(r.End) < dateNumber(r.Start) {
 		return false
 	}
@@ -113,10 +116,20 @@ func (l DateConstraints) AllowsRange(r DateRange) bool {
 		return false
 	}
 	if l.DisabledDate != nil {
-		for d := r.Start; dateNumber(d) <= dateNumber(r.End); d = d.AddDate(0, 0, 1) {
+		for d := r.Start; dateNumber(d) <= dateNumber(r.End); {
 			if l.DisabledDate(d) {
 				return false
 			}
+			if sameDate(d, r.End) {
+				break
+			}
+			next := civil(d.AddDate(0, 0, 1))
+			// Some location transitions omit a local day or midnight. Do not
+			// loop forever when time.Date normalizes back to the same date.
+			if dateNumber(next) <= dateNumber(d) {
+				return false
+			}
+			d = next
 		}
 	}
 	return true
