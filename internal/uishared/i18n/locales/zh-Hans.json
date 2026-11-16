@@ -215,6 +215,12 @@
   "@switchRetry": {
     "description": "Preference save receipt or explicit retry/reconciliation action; never implies persistence without a host receipt."
   },
+  "@tabsScrollBack": {
+    "description": "Accessible name for scrolling the tab strip toward its logical start."
+  },
+  "@tabsScrollForward": {
+    "description": "Accessible name for scrolling the tab strip toward its logical end."
+  },
   "@tabsAdd": {
     "description": "Native content tab actions."
   },
@@ -687,6 +693,8 @@
   "switchNotLoaded": "尚未读取当前设置",
   "switchRetry": "重试保存",
   "tableEmpty": "暂无数据",
+  "tabsScrollBack": "向前浏览标签页",
+  "tabsScrollForward": "向后浏览标签页",
   "tabsAdd": "新增标签页",
   "tabsClose": "关闭{label}",
   "tabsLabel": "内容标签页",
