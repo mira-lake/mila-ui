@@ -29,6 +29,7 @@ type Entry struct {
 type State struct {
 	Query     string
 	list      ui.ListState
+	viewport  ui.ScrollState
 	cursor    int
 	inspected string
 	input     ui.Handle

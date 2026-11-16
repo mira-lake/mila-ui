@@ -110,6 +110,9 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		}
 		ui.Themed(c.Key("results"), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
 			list := ui.List(c.Key("entries"), &s.list, len(visible)).Background(ui.Transparent).Fill().MinHeight(0).Label(o.Label).ItemKey(func(i int) any { return visible[i].ID })
+			if o.Numbered {
+				sourceEdges(c, list, &s.viewport)
+			}
 			list.OnChange(choose).OnSubmit(choose)
 			if o.Search {
 				list.OnShortcut(0, ui.KeyEscape, func() {
@@ -165,6 +168,27 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 func queryRound(query string) (int, bool) {
 	n, err := strconv.Atoi(strings.TrimPrefix(query, "#"))
 	return n, err == nil && n > 0
+}
+
+func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState) {
+	list.TrackScroll(viewport)
+	height := viewport.Bounds(c).H
+	if height <= 0 || viewport.MaxY <= 0 {
+		return
+	}
+	opaque := ui.RGB(0, 0, 0)
+	top, bottom := opaque, opaque
+	if viewport.Y > 0 {
+		top = ui.Transparent
+	}
+	if viewport.Y < viewport.MaxY {
+		bottom = ui.Transparent
+	}
+	edge := min(float32(.5), 8/height)
+	list.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+		{Color: top, At: 0}, {Color: opaque, At: edge},
+		{Color: opaque, At: 1 - edge}, {Color: bottom, At: 1},
+	}})
 }
 
 func sourceRow(c *ui.Context, e Entry, query string, t *ui.Theme) {

@@ -1,12 +1,81 @@
 package messagenav_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 )
+
+func TestNavigatorKeepsScrolledTextClearOfFooter(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, height := range []int{340, 700} {
+			t.Run(fmt.Sprintf("dark=%v/height=%d", dark, height), func(t *testing.T) {
+				state := messagenav.NavigatorState{Open: true, Pinned: true}
+				state.Directory.Query = "journal"
+				entries := make([]messagenav.Entry, 20)
+				for i := range entries {
+					entries[i] = messagenav.Entry{ID: fmt.Sprint(i), Round: i + 1, Label: fmt.Sprintf("Entry %d", i+1), Detail: fmt.Sprintf("Journal source %d: arrange the photographs and handwritten notes around one quiet moment from each day of the journey.", i+1)}
+				}
+				chosen := ""
+				tt := ui.NewTester(func(c *ui.Context) {
+					if dark {
+						c.SetTheme(ui.DarkTheme())
+					} else {
+						c.SetTheme(ui.LightTheme())
+					}
+					messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{ReducedMotion: true, OnNavigate: func(id string) { chosen = id }}})
+				}, 640, height)
+				tt.SetLocale("en")
+				first, ok := tt.Find(entries[0].Detail)
+				if !ok {
+					t.Fatal("matching source snippet missing")
+				}
+				if err := tt.Click(entries[0].Detail); err != nil {
+					t.Fatal(err)
+				}
+				checkBoundary := func() {
+					t.Helper()
+					footer, ok := tt.AccessByRole(ui.RoleCheckBox, "Include reverted history")
+					if !ok {
+						t.Fatal("footer missing")
+					}
+					img := tt.Image()
+					for y := int(footer.Bounds.Y) - 14; y < int(footer.Bounds.Y)-10; y++ {
+						background := img.RGBAAt(int(footer.Bounds.X)+2, y)
+						for x := int(footer.Bounds.X) + 36; x < int(footer.Bounds.X+footer.Bounds.W)-12; x++ {
+							if img.RGBAAt(x, y) != background {
+								t.Fatalf("source ink enters footer separation at %d,%d", x, y)
+							}
+						}
+					}
+					chosen = ""
+					tt.ClickAt(footer.Bounds.X+100, footer.Bounds.Y-11)
+					if chosen != "" {
+						t.Fatalf("source takes presses in footer separation: %q", chosen)
+					}
+				}
+				for range 4 {
+					checkBoundary()
+					tt.Wheel(first.X+first.W/2, first.Y+10, 0, 17)
+				}
+				tt.ClickAt(first.X+100, first.Y+10)
+				tt.Key(0, ui.KeyEnd)
+				if chosen != entries[len(entries)-1].ID || !state.Open {
+					t.Fatalf("end navigation lost source or pinned panel: %q open=%v", chosen, state.Open)
+				}
+				last, ok := tt.Find(entries[len(entries)-1].Detail)
+				footer, _ := tt.AccessByRole(ui.RoleCheckBox, "Include reverted history")
+				if !ok || last.H < 30 || last.Y+last.H > footer.Bounds.Y-16 {
+					t.Fatalf("last source is clipped by footer: source=%+v footer=%+v", last, footer.Bounds)
+				}
+				checkBoundary()
+			})
+		}
+	}
+}
 
 func TestNavigatorSearchNumberPinAndOriginalHistory(t *testing.T) {
 	var state messagenav.NavigatorState

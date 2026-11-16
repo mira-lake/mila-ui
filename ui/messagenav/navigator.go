@@ -162,7 +162,6 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			}
 			directoryOptions := DirectoryOptions{Options: o.Options, Search: true, Numbered: true, Summary: summary}
 			directoryOptions.OnDismiss = func() { closePanel(true) }
-			directoryOptions.Height = height - 126
 			directoryOptions.Label = label
 			directoryOptions.OnNavigate = func(id string) {
 				if o.OnNavigate != nil {
@@ -172,8 +171,8 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					closePanel(true)
 				}
 			}
-			ui.Column(c.Key("directory-body")).FillWidth().Grow(1).MinHeight(0).Padding(0, 12).Children(func() {
-				Directory(c.Key("source-directory"), &s.Directory, shown, directoryOptions)
+			ui.Column(c.Key("directory-body")).FillWidth().Grow(1).MinHeight(0).Padding(0, 12, 8).Clip().Children(func() {
+				Directory(c.Key("source-directory"), &s.Directory, shown, directoryOptions).FillHeight().MinHeight(0)
 				if opening {
 					s.Directory.input.Focus(c)
 				}
