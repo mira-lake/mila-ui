@@ -30,6 +30,11 @@ type MenuBarOptions struct {
 	OnAction         func(string)
 }
 
+type menuBarHover struct {
+	id      string
+	pointer [2]float32
+}
+
 // MenuBar builds one native horizontal focus group of native menu triggers.
 // Retain openID with the original window; empty means closed. Only one top-level
 // popup opens. The closed bar uses native roving focus; the open bar switches on
@@ -40,7 +45,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 	bar := ui.ScrollHorizontal(c).FillWidth().MinWidth(0).Role(ui.RoleMenuBar).
 		Label(o.Label).FocusGroup(ui.Horizontal).Disabled(o.Disabled).
 		Padding(3).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
-	hover := ui.Local(bar, "hover", func() string { return "" })
+	hover := ui.Local(bar, "hover", func() menuBarHover { return menuBarHover{} })
 	parts := make([]ui.MenuParts, len(menus))
 	opened := make([]bool, len(menus))
 	previous := *openID
@@ -135,15 +140,23 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 				active = i
 			}
 		}
-		if active >= 0 && hovered != "" && hovered != *hover && c.Preferences().Hover() {
-			for i, menu := range menus {
-				if menu.ID == hovered {
-					active = i
-					break
+		if active >= 0 && c.Preferences().Hover() {
+			x, y, _ := bar.PointerPosition()
+			x, y = bar.LocalToWindow(x, y)
+			pointer := [2]float32{x, y}
+			// Scrolling or reordering can move a different trigger beneath a
+			// stationary pointer. Only actual pointer entry takes over from keys.
+			if previous != "" && hovered != "" && hovered != hover.id && pointer != hover.pointer {
+				for i, menu := range menus {
+					if menu.ID == hovered {
+						active = i
+						break
+					}
 				}
 			}
+			hover.pointer = pointer
 		}
-		*hover = hovered
+		hover.id = hovered
 		*openID = ""
 		for i := range opened {
 			opened[i] = i == active

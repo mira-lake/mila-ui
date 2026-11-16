@@ -257,6 +257,120 @@ func TestMenuBarNoHoverDynamicIdentityAndOpenIdle(t *testing.T) {
 	}
 }
 
+func TestMenuBarStationaryPointerDoesNotSwitchAfterReorder(t *testing.T) {
+	open, checked, action := "", false, ""
+	menus := barMenus(&checked)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{
+				Label: "Application", OnAction: func(id string) { action = id },
+			})
+		})
+	}, 600, 400)
+	menuClick(t, tt, "File")
+	tt.Key(0, ui.KeyRight)
+	if open != "edit" {
+		t.Fatalf("keyboard switch = %q, want edit", open)
+	}
+	// The pointer remains over the first slot. Moving another trigger beneath it
+	// is not pointer entry and must not take ownership back from the keyboard.
+	menus = []menubar.MenuBarMenu{
+		{ID: "view", Label: "View", Groups: menus[0].Groups},
+		menus[2], menus[0], menus[1],
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	if open != "edit" || action != "" {
+		t.Fatalf("stationary pointer changed menu after reorder: open=%q action=%q", open, action)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open != "" || !tt.Focused("Edit") {
+		t.Fatal("reordered menu did not return focus to its surviving trigger")
+	}
+	// Real pointer entry still switches an open bar after the layout change.
+	menuClick(t, tt, "Edit")
+	b := menuAccess(t, tt, ui.RoleMenuItem, "View").Bounds
+	tt.Move(b.X+b.W/2, b.Y+b.H/2)
+	tt.Advance(time.Millisecond)
+	if open != "view" || action != "" {
+		t.Fatalf("pointer entry after reorder: open=%q action=%q", open, action)
+	}
+}
+
+func TestMenuBarKeyboardSwitchRevealsTriggerWithoutHoverTakeover(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(map[bool]string{false: "ltr", true: "rtl"}[rtl], func(t *testing.T) {
+			open := ""
+			groups := []menu.MenuGroup{{ID: "actions", Items: []menu.MenuEntry{{ID: "run", Label: "Run"}}}}
+			menus := []menubar.MenuBarMenu{
+				{ID: "file", Label: "File", Groups: groups},
+				{ID: "edit", Label: "Edit", Groups: groups},
+				{ID: "view", Label: "View", Groups: groups},
+				{ID: "help", Label: "Help", Groups: groups},
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(12).Children(func() {
+					menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", OnAction: func(string) {}})
+				})
+			}, 160, 320)
+			back := ui.KeyLeft
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+				back = ui.KeyRight
+			}
+			menuClick(t, tt, "File")
+			// Wrap to the opposite end: revealing Help scrolls other triggers
+			// beneath the stationary pointer that opened File.
+			tt.Key(0, back)
+			tt.Advance(time.Second)
+			if open != "help" {
+				t.Fatalf("keyboard switch after scroll = %q, want help", open)
+			}
+			b := menuAccess(t, tt, ui.RoleMenuItem, "Help").Bounds
+			if b.X < 0 || b.X+b.W > 160 {
+				t.Fatalf("keyboard-opened trigger not revealed: %+v", b)
+			}
+			tt.Key(0, ui.KeyEscape)
+			if open != "" || !tt.Focused("Help") {
+				t.Fatal("Escape did not retain keyboard-selected trigger")
+			}
+		})
+	}
+}
+
+func TestMenuBarUsesCurrentCheckedValueAndAction(t *testing.T) {
+	open, checked, replacement := "", false, false
+	menus := barMenus(&checked)
+	oldCalls, action := 0, ""
+	onAction := func(string) { oldCalls++ }
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{Label: "Application", OnAction: onAction})
+		})
+	}, 500, 400)
+	menuClick(t, tt, "Edit")
+	// Keep every ID and slice length unchanged; neither callback nor bool
+	// ownership may be cached from the preceding build.
+	menus[2].Groups[0].Items[1].Checked = &replacement
+	onAction = func(id string) { action = id }
+	tt.Frame()
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeySpace)
+	if checked || !replacement || oldCalls != 0 || action != "check" || open != "edit" {
+		t.Fatalf("current leaf ownership: old=%t replacement=%t oldCalls=%d action=%q open=%q",
+			checked, replacement, oldCalls, action, open)
+	}
+	onAction = nil
+	tt.Frame()
+	if !menuAccess(t, tt, ui.RoleMenuItem, "Copy").Disabled {
+		t.Fatal("ordinary leaf without a current command handler remains enabled")
+	}
+	tt.Key(0, ui.KeySpace)
+	if replacement || checked || oldCalls != 0 {
+		t.Fatal("native checked activation lost current caller ownership without an action handler")
+	}
+}
+
 func TestMenuBarRootAndNestedPanelsStayInWindow(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		open, checked := "", false
