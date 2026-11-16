@@ -44,8 +44,13 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 	}
 	canExpand := o.Limit > 0 && len(items) > o.Limit
 	leading := o.Timeline || canExpand
-	for _, item := range items {
-		leading = leading || item.Icon != nil
+	if !leading {
+		for i := range items {
+			if items[i].Icon != nil {
+				leading = true
+				break
+			}
+		}
 	}
 	t := c.Theme()
 	quiet := *t
@@ -58,23 +63,36 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			break
 		}
 	}
-	if state.reveal != "" {
+	if state.revealPending {
 		found := false
 		for i, item := range items {
 			if item.ID == state.reveal {
 				found = true
 				if i < count {
+					// Keep the original ID until committed layout confirms it
+					// is shown. Hidden lists cannot consume an index request:
+					// their items may move again before layout resumes.
+					first, last := state.native.Visible()
+					bounds := state.native.Handle.Bounds(c)
+					if state.revealIndex == i && bounds.W > 0 && bounds.H > 0 && i >= first && i <= last {
+						state.reveal, state.revealPending = "", false
+					}
+					state.revealIndex = i
 					state.native.ScrollIntoView(i)
-					state.reveal = ""
 				}
 				break
 			}
 		}
 		if !found {
-			state.reveal = ""
+			state.reveal, state.revealPending = "", false
+			// A hidden list may still hold the last index request. Replace
+			// it with its previous viewport rather than locating a neighbor.
+			first, _ := state.native.Visible()
+			state.native.ScrollIntoView(first)
 		}
 	}
 	state.native.Selected = &state.cursor
+	selected := state.cursor
 	state.native.Label = func(i int) string { return items[i].Title }
 	root := ui.Column(c).FillWidth().MinWidth(0).Disabled(o.Disabled)
 	root.Children(func() {
@@ -104,6 +122,14 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 							ReserveLeading: leading, Flush: o.Flush, Selected: r.Selected(), TrailingWidth: o.TrailingWidth, ActionsWidth: o.ActionsWidth, OnActivate: activate})
 					})
 				})
+				// The SDK also follows its previous selection key when the
+				// numeric index is unchanged. A host-selected replacement at
+				// that index must win unless input explicitly chose another row.
+				// Request a fresh frame because Rows already styled its choice.
+				if !native.Changed() && state.cursor != selected {
+					state.cursor = selected
+					c.Invalidate()
+				}
 				native.OnChange(func() {
 					if state.cursor >= 0 && state.cursor < count && o.OnSelect != nil {
 						o.OnSelect(items[state.cursor].ID)
