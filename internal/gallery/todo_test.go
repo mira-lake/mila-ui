@@ -47,3 +47,20 @@ func TestAITodoGalleryExternalPopupAndMatchingUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestAITodoDirectoryPreviewUsesIndependentPublicControl(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	entry, _ := LookupCatalogCode("TodoList-01")
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Children(func() { s.browserPreview(c, entry) })
+	}, 500, 600)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Todos")
+	if !s.AITodoPreview.popup.Open || s.AITodo.popup.Open {
+		t.Fatal("directory popup is missing or shares presentation with the detail example")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleListItem, "Adjusting layout and spacing, In progress"); !ok {
+		t.Fatal("directory card does not mount the genuine Todo control")
+	}
+}

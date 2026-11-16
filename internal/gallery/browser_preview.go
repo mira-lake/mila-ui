@@ -446,6 +446,13 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderKeybindingsPreview(c, s.Keybindings.owner(true, false))
 		return
 	}
+	if e.ID == "ai-todo-popover" {
+		ui.Column(c).FillWidth().Center().Gap(12).Children(func() {
+			ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			checklist.TodoPopover(c, &s.AITodoPreview.popup, s.AITodoPreview.options(c.Locale()))
+		})
+		return
+	}
 	if e.ID == "task-checklist" {
 		checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: galleryText(c.Locale(), "checklistPreviewTitle"), Items: []checklist.TaskChecklistItem{
 			{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: status.StatusDone},

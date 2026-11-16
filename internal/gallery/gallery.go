@@ -67,6 +67,7 @@ type State struct {
 	StatusIndicator         statusIndicatorDemo
 	TaskChecklist           taskChecklistFamily
 	AITodo                  todoDemo
+	AITodoPreview           todoDemo
 	Steppers                stepperFamily
 	Tabs                    tabsFamily
 	Breadcrumbs             breadcrumbFamily
@@ -146,6 +147,7 @@ func New() *State {
 		Checkboxes:    newCheckboxFamily(),
 		TaskChecklist: newTaskChecklists(),
 		AITodo:        todoDemo{completed: 1},
+		AITodoPreview: todoDemo{completed: 1},
 		Appearance:    theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
 		Scroll:        make([]ui.ScrollState, len(pageNames)),
 		Dark:          true,
