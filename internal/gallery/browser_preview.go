@@ -422,6 +422,12 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderMenu(c, index, &s.Menus.Previews[index])
 		return
 	}
+	for index, id := range identityMenuIDs {
+		if e.ID == id {
+			renderIdentityMenu(c, index, &s.IdentityMenus.Previews[index])
+			return
+		}
+	}
 	if index := sliderIndex(e.ID); index >= 0 {
 		renderSlider(c, index, &s.Sliders.Previews[index])
 		return

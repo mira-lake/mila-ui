@@ -16,7 +16,7 @@ var catalogModules = []catalogModule{
 	{"视觉标准", "设计基础", "design-foundations", strings.Fields("DesignFoundation-01")},
 	{"基础控件", "按钮", "button", strings.Fields("Button-01 Button-02 Button-03 Button-04 Button-05 Button-06 Button-07 Button-08 Button-09 Button-10 Button-11 Button-12 Button-13 Button-14 Button-15 Button-16 Button-17")},
 	{"基础控件", "链接", "link", strings.Fields("Link-01 Link-02 Link-03")},
-	{"基础控件", "菜单", "menu", strings.Fields("Menu-01 Menu-02 Menu-03 Menu-04 Menu-05 Menu-06 Menu-07 Menu-08 ContextMenu-01 ActionMenu-01 ActionMenu-02")},
+	{"基础控件", "菜单", "menu", strings.Fields("Menu-01 Menu-02 Menu-03 Menu-04 Menu-05 Menu-06 Menu-07 Menu-08 Menu-09 Menu-10 ContextMenu-01 ActionMenu-01 ActionMenu-02")},
 	{"基础控件", "菜单栏", "menu-bar", strings.Fields("MenuBar-01 MenuBar-02 MenuBar-03 MenuBar-04")},
 	{"基础控件", "工具栏", "toolbar", strings.Fields("Toolbar-01 Toolbar-02 Toolbar-03 Toolbar-04")},
 	{"基础控件", "命令面板", "command-palette", strings.Fields("CommandPalette-01")},

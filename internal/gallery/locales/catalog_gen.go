@@ -18936,6 +18936,158 @@ func (msgs Messages) MenuHoverContract() string {
 	return Catalog.Format(msgs.locale, "menuHoverContract", nil)
 }
 
+// MenuIdentityAccountActions returns a localized message.
+func MenuIdentityAccountActions() string { return In(i18n.Locale()).MenuIdentityAccountActions() }
+
+// MenuIdentityAccountActions returns a localized message.
+func (msgs Messages) MenuIdentityAccountActions() string {
+	return Catalog.Format(msgs.locale, "menuIdentityAccountActions", nil)
+}
+
+// MenuIdentityAccountPurpose returns a localized message.
+func MenuIdentityAccountPurpose() string { return In(i18n.Locale()).MenuIdentityAccountPurpose() }
+
+// MenuIdentityAccountPurpose returns a localized message.
+func (msgs Messages) MenuIdentityAccountPurpose() string {
+	return Catalog.Format(msgs.locale, "menuIdentityAccountPurpose", nil)
+}
+
+// MenuIdentityAccountTitle returns a localized message.
+func MenuIdentityAccountTitle() string { return In(i18n.Locale()).MenuIdentityAccountTitle() }
+
+// MenuIdentityAccountTitle returns a localized message.
+func (msgs Messages) MenuIdentityAccountTitle() string {
+	return Catalog.Format(msgs.locale, "menuIdentityAccountTitle", nil)
+}
+
+// MenuIdentityAccounts returns a localized message.
+func MenuIdentityAccounts() string { return In(i18n.Locale()).MenuIdentityAccounts() }
+
+// MenuIdentityAccounts returns a localized message.
+func (msgs Messages) MenuIdentityAccounts() string {
+	return Catalog.Format(msgs.locale, "menuIdentityAccounts", nil)
+}
+
+// MenuIdentityAdd returns a localized message.
+func MenuIdentityAdd() string { return In(i18n.Locale()).MenuIdentityAdd() }
+
+// MenuIdentityAdd returns a localized message.
+func (msgs Messages) MenuIdentityAdd() string {
+	return Catalog.Format(msgs.locale, "menuIdentityAdd", nil)
+}
+
+// MenuIdentityBilling returns a localized message.
+func MenuIdentityBilling() string { return In(i18n.Locale()).MenuIdentityBilling() }
+
+// MenuIdentityBilling returns a localized message.
+func (msgs Messages) MenuIdentityBilling() string {
+	return Catalog.Format(msgs.locale, "menuIdentityBilling", nil)
+}
+
+// MenuIdentityManage returns a localized message.
+func MenuIdentityManage() string { return In(i18n.Locale()).MenuIdentityManage() }
+
+// MenuIdentityManage returns a localized message.
+func (msgs Messages) MenuIdentityManage() string {
+	return Catalog.Format(msgs.locale, "menuIdentityManage", nil)
+}
+
+// MenuIdentityMembers returns a localized message.
+func MenuIdentityMembers() string { return In(i18n.Locale()).MenuIdentityMembers() }
+
+// MenuIdentityMembers returns a localized message.
+func (msgs Messages) MenuIdentityMembers() string {
+	return Catalog.Format(msgs.locale, "menuIdentityMembers", nil)
+}
+
+// MenuIdentityMessages returns a localized message.
+func MenuIdentityMessages() string { return In(i18n.Locale()).MenuIdentityMessages() }
+
+// MenuIdentityMessages returns a localized message.
+func (msgs Messages) MenuIdentityMessages() string {
+	return Catalog.Format(msgs.locale, "menuIdentityMessages", nil)
+}
+
+// MenuIdentityOverview returns a localized message.
+func MenuIdentityOverview() string { return In(i18n.Locale()).MenuIdentityOverview() }
+
+// MenuIdentityOverview returns a localized message.
+func (msgs Messages) MenuIdentityOverview() string {
+	return Catalog.Format(msgs.locale, "menuIdentityOverview", nil)
+}
+
+// MenuIdentityPersonal returns a localized message.
+func MenuIdentityPersonal() string { return In(i18n.Locale()).MenuIdentityPersonal() }
+
+// MenuIdentityPersonal returns a localized message.
+func (msgs Messages) MenuIdentityPersonal() string {
+	return Catalog.Format(msgs.locale, "menuIdentityPersonal", nil)
+}
+
+// MenuIdentityPlan returns a localized message.
+func MenuIdentityPlan() string { return In(i18n.Locale()).MenuIdentityPlan() }
+
+// MenuIdentityPlan returns a localized message.
+func (msgs Messages) MenuIdentityPlan() string {
+	return Catalog.Format(msgs.locale, "menuIdentityPlan", nil)
+}
+
+// MenuIdentityProjects returns a localized message.
+func MenuIdentityProjects() string { return In(i18n.Locale()).MenuIdentityProjects() }
+
+// MenuIdentityProjects returns a localized message.
+func (msgs Messages) MenuIdentityProjects() string {
+	return Catalog.Format(msgs.locale, "menuIdentityProjects", nil)
+}
+
+// MenuIdentitySettings returns a localized message.
+func MenuIdentitySettings() string { return In(i18n.Locale()).MenuIdentitySettings() }
+
+// MenuIdentitySettings returns a localized message.
+func (msgs Messages) MenuIdentitySettings() string {
+	return Catalog.Format(msgs.locale, "menuIdentitySettings", nil)
+}
+
+// MenuIdentityTeam returns a localized message.
+func MenuIdentityTeam() string { return In(i18n.Locale()).MenuIdentityTeam() }
+
+// MenuIdentityTeam returns a localized message.
+func (msgs Messages) MenuIdentityTeam() string {
+	return Catalog.Format(msgs.locale, "menuIdentityTeam", nil)
+}
+
+// MenuIdentityTeamActions returns a localized message.
+func MenuIdentityTeamActions() string { return In(i18n.Locale()).MenuIdentityTeamActions() }
+
+// MenuIdentityTeamActions returns a localized message.
+func (msgs Messages) MenuIdentityTeamActions() string {
+	return Catalog.Format(msgs.locale, "menuIdentityTeamActions", nil)
+}
+
+// MenuIdentityTeamPurpose returns a localized message.
+func MenuIdentityTeamPurpose() string { return In(i18n.Locale()).MenuIdentityTeamPurpose() }
+
+// MenuIdentityTeamPurpose returns a localized message.
+func (msgs Messages) MenuIdentityTeamPurpose() string {
+	return Catalog.Format(msgs.locale, "menuIdentityTeamPurpose", nil)
+}
+
+// MenuIdentityTeamTitle returns a localized message.
+func MenuIdentityTeamTitle() string { return In(i18n.Locale()).MenuIdentityTeamTitle() }
+
+// MenuIdentityTeamTitle returns a localized message.
+func (msgs Messages) MenuIdentityTeamTitle() string {
+	return Catalog.Format(msgs.locale, "menuIdentityTeamTitle", nil)
+}
+
+// MenuIdentityWorkspace returns a localized message.
+func MenuIdentityWorkspace() string { return In(i18n.Locale()).MenuIdentityWorkspace() }
+
+// MenuIdentityWorkspace returns a localized message.
+func (msgs Messages) MenuIdentityWorkspace() string {
+	return Catalog.Format(msgs.locale, "menuIdentityWorkspace", nil)
+}
+
 // MenuIntent returns a localized message.
 func MenuIntent(action string) string { return In(i18n.Locale()).MenuIntent(action) }
 

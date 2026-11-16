@@ -46,8 +46,12 @@ type MenuEntry struct {
 	Shortcut                       *MenuShortcut
 	Disabled, Danger, KeepOpen     bool
 	Checked                        *bool
-	Highlight                      *MenuHighlight
-	Children                       []MenuGroup
+	// Selected is a read-only radio state; OnAction owns exclusive selection.
+	// Checked takes precedence when both are supplied.
+	Selected  *bool
+	Avatar    *badge.PresenceAvatarOptions
+	Highlight *MenuHighlight
+	Children  []MenuGroup
 }
 
 // MenuGroup separates actions with optional headings. IDs are stable among
@@ -65,12 +69,16 @@ type MenuGroup struct {
 type MenuOptions struct {
 	Label, Title, Detail string
 	HeaderIcon           *ui.SVG
-	Trigger              buttonpkg.ButtonOptions
-	Placement            MenuPlacement
-	Width, MaxHeight     float32
-	Hover                bool
-	Appearance           *theme.Appearance
-	OnAction             func(string)
+	// TriggerIdentity replaces the ordinary button face without changing Label.
+	// HeaderIdentity replaces Title/Detail/HeaderIcon in the popup.
+	TriggerIdentity, HeaderIdentity *MenuIdentity
+	Footer                          []MenuFooterAction
+	Trigger                         buttonpkg.ButtonOptions
+	Placement                       MenuPlacement
+	Width, MaxHeight                float32
+	Hover                           bool
+	Appearance                      *theme.Appearance
+	OnAction                        func(string)
 }
 
 // DropdownMenu composes native MenuBase parts. It returns the actual menu
@@ -86,7 +94,13 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) 
 	var trigger ui.Element
 	inside := false
 	root.Children(func() {
-		m := buttonpkg.MenuButton(c, open, o.Label, o.Trigger)
+		var m ui.MenuParts
+		if o.TriggerIdentity == nil {
+			m = buttonpkg.MenuButton(c, open, o.Label, o.Trigger)
+		} else {
+			m = ui.MenuBase(c, open)
+			styleIdentityTrigger(c, m.Trigger, *o.TriggerIdentity, o, m.Open())
+		}
 		trigger = m.Trigger
 		inside = BuildPopup(c, m, groups, o, true)
 	})
@@ -122,7 +136,14 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 		}
 		panel.Label(o.Label)
 		inside = panel.Hovered()
-		menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
+		if o.HeaderIdentity != nil {
+			ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
+				menuIdentityContent(c, *o.HeaderIdentity, 36)
+			})
+			menuSeparator(c)
+		} else {
+			menuHeader(c, o.Title, o.Detail, o.HeaderIcon)
+		}
 		rootSubmenu := false
 		var build func([]MenuGroup, bool)
 		build = func(groups []MenuGroup, root bool) {
@@ -133,7 +154,7 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 					continue
 				}
 				c.Key(group.ID)
-				groupBox := ui.Column(c).FillWidth().MinWidth(0)
+				groupBox := ui.Column(c).FillWidth().MinWidth(0).Gap(2)
 				if group.Label != "" {
 					groupBox.Role(ui.RoleGroup).Label(group.Label)
 				}
@@ -143,7 +164,7 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 					}
 					shown = true
 					if group.Label != "" {
-						ui.Text(c, group.Label).Padding(6, 10).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+						ui.Text(c, group.Label).Padding(8, 10, 6).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
 					}
 					for _, entry := range group.Items {
 						c.Key(entry.ID)
@@ -153,6 +174,8 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 							item = m.SubmenuItem()
 						case entry.Checked != nil:
 							item = m.CheckItem(*entry.Checked)
+						case entry.Selected != nil:
+							item = m.RadioItem(*entry.Selected)
 						default:
 							item = m.Item()
 						}
@@ -198,6 +221,7 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 			}
 		}
 		build(groups, true)
+		menuFooter(c, m, o.Footer, o.OnAction)
 		if navigate != nil {
 			navigate(panel, rootSubmenu)
 		}
@@ -219,7 +243,7 @@ func styleMenuPopup(c *ui.Context, panel ui.Element, width, height float32, appe
 }
 
 func simpleMenu(groups []MenuGroup, o MenuOptions) bool {
-	if o.Title != "" || o.Detail != "" || o.HeaderIcon != nil || o.Placement == MenuAfter || o.Placement == MenuBefore {
+	if o.Title != "" || o.Detail != "" || o.HeaderIcon != nil || o.HeaderIdentity != nil || len(o.Footer) > 0 || o.Placement == MenuAfter || o.Placement == MenuBefore {
 		return false
 	}
 	for _, group := range groups {
@@ -227,7 +251,7 @@ func simpleMenu(groups []MenuGroup, o MenuOptions) bool {
 			return false
 		}
 		for _, item := range group.Items {
-			if item.Description != "" || item.Prefix != "" || item.Shortcut != nil || item.Badge != nil || item.IconBadge != nil || len(item.Children) > 0 {
+			if item.Description != "" || item.Avatar != nil || item.Prefix != "" || item.Shortcut != nil || item.Badge != nil || item.IconBadge != nil || len(item.Children) > 0 {
 				return false
 			}
 		}
@@ -285,7 +309,7 @@ func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			if title != "" {
-				ui.Text(c, title).FontSize(theme.FontCaption).FontWeight(600).SingleLine().MinWidth(0)
+				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
 			}
 			if detail != "" {
 				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).LineHeight(1.5)
@@ -296,7 +320,7 @@ func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
 }
 
 func menuSeparator(c *ui.Context) {
-	ui.Box(c).Height(1).Margin(4, 6).Background(c.Theme().Border).Role(ui.RoleSeparator)
+	ui.Box(c).Height(1).Margin(6, 4).Background(c.Theme().Border.Alpha(.55)).Role(ui.RoleSeparator)
 }
 
 func menuAnchors(p MenuPlacement) (ui.Anchor, ui.Anchor) {

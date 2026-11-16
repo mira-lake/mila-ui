@@ -1,0 +1,88 @@
+package menu
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// MenuIdentity identifies a person or workspace using an avatar and two text
+// levels. Image resources and their lifetime remain with the caller. Name and
+// Detail stay readable; the avatar itself is decorative.
+type MenuIdentity struct {
+	Name, Detail string
+	Avatar       badge.PresenceAvatarOptions
+}
+
+// MenuFooterAction is a leaf command in the popup's separated, wrapping footer.
+// It remains a native menu item in Up/Down order, rather than a nested button.
+// IDs must be unique across the footer and all other actions in this menu.
+type MenuFooterAction struct {
+	ID, Label string
+	Icon      *ui.SVG
+	Disabled  bool
+}
+
+func menuAvatar(c *ui.Context, avatar badge.PresenceAvatarOptions, size float32, disabled bool, cutout ui.Color) {
+	avatar.Size = size
+	avatar.Decorative = true
+	avatar.Disabled = avatar.Disabled || disabled
+	avatar.CutoutColor = cutout
+	badge.PresenceAvatar(c, avatar)
+}
+
+func menuIdentityContent(c *ui.Context, identity MenuIdentity, size float32) {
+	avatar := identity.Avatar
+	if avatar.Name == "" {
+		avatar.Name = identity.Name
+	}
+	menuAvatar(c, avatar, size, false, theme.OverlaySurfaceColor(c.Theme()))
+	ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+		ui.Text(c, identity.Name).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
+		if identity.Detail != "" {
+			ui.Text(c, identity.Detail).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)
+		}
+	})
+}
+
+func styleIdentityTrigger(c *ui.Context, trigger ui.Element, identity MenuIdentity, o MenuOptions, open bool) {
+	t := c.Theme()
+	face := o.Trigger.Style
+	face.Variant, face.IconOnly = button.Neutral, false
+	button.StyleButton(c, trigger, face).Label(o.Label).Description(identity.Name+" · "+identity.Detail).
+		Height(56).MaxWidth(280).MinWidth(0).Padding(8, 10).Gap(10).Radius(theme.RadiusPanel)
+	if open && !trigger.IsDisabled() {
+		trigger.Background(t.SurfaceHover)
+	}
+	trigger.Children(func() {
+		menuIdentityContent(c, identity, 32)
+		chevron := icons.ChevronsUpDown()
+		ui.Icon(c, chevron).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+	})
+}
+
+func menuFooter(c *ui.Context, parts ui.MenuParts, actions []MenuFooterAction, invoke func(string)) {
+	if len(actions) == 0 {
+		return
+	}
+	menuSeparator(c)
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(4).Gap(8).Children(func() {
+		for _, action := range actions {
+			c.Key(action.ID)
+			item := parts.Item().Label(action.Label).Disabled(action.Disabled || invoke == nil)
+			StyleMenuItem(c, item).Grow(1).MinHeight(34).Justify(ui.Center).Gap(6).
+				Border(1, c.Theme().Border.Alpha(.65)).FontSize(theme.FontCaption).FontWeight(500)
+			item.Children(func() {
+				if action.Icon != nil {
+					ui.Icon(c, action.Icon).Size(14, 14).AccessHidden(true)
+				}
+				ui.Text(c, action.Label).SingleLine().MinWidth(0)
+			})
+			if invoke != nil && !action.Disabled {
+				item.OnClick(func() { invoke(action.ID) })
+			}
+		}
+	})
+}

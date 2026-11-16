@@ -108,6 +108,7 @@ type State struct {
 	Paginations             paginationFamily
 	Links                   linkFamily
 	Menus                   menuFamily
+	IdentityMenus           identityMenuFamily
 	HoldMenus               holdMenuFamily
 	Sliders                 sliderFamily
 	Selects                 selectFamily
