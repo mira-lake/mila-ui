@@ -123,14 +123,23 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			list.Rows(func(row ui.ListRow) {
 				e := visible[row.Index]
 				current := e.ID == o.ActiveID
-				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Height(76).Padding(9, 10).Radius(6).TabStop(false).KeepFocus().Label(e.Label).Description(e.Meta + " · " + e.Detail)
+				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(6).TabStop(false).KeepFocus().Label(e.Label).Description(e.Meta + " · " + e.Detail)
+				if o.Numbered {
+					minHeight := float32(40)
+					if c.Preferences().Pointer == ui.PointerCoarse {
+						minHeight = 44
+					}
+					b.MinHeight(minHeight).Padding(8, 10)
+				} else {
+					b.Height(76).Padding(9, 10)
+				}
 				if current {
 					b.Current(ui.CurrentLocation).Background(t.Accent.Alpha(.08))
 				}
 				b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() { s.cursor = row.Index; choose(); s.list.Focus(c) })
 				b.Children(func() {
 					if o.Numbered {
-						sourceRow(row.Context, e, query, current, t)
+						sourceRow(row.Context, e, query, t)
 						return
 					}
 					ui.Column(row.Context).FillWidth().MinWidth(0).Gap(5).Children(func() {
@@ -158,36 +167,26 @@ func queryRound(query string) (int, bool) {
 	return n, err == nil && n > 0
 }
 
-func sourceRow(c *ui.Context, e Entry, query string, current bool, t *ui.Theme) {
+func sourceRow(c *ui.Context, e Entry, query string, t *ui.Theme) {
 	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 		number := "—"
 		if e.Round > 0 {
 			number = strconv.Itoa(e.Round)
 		}
 		ui.Text(c, number).Font("monospace").FontSize(11).TextColor(t.TextMuted).Width(24).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-				if e.Kind == Chapter {
-					ui.Box(c).Size(4, 4).Radius(1).Background(t.Accent).Shrink(0)
-				}
-				highlight(c, e.Meta, query, t.Accent.Alpha(.16)).FontSize(10).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				if current {
-					ui.Box(c).Size(4, 4).Radius(2).Background(t.Accent).Shrink(0)
-				}
-			})
-			ink := t.Text
-			if e.Kind == Chapter {
-				ink = t.Accent
-			}
-			if e.Reverted {
-				ink = t.TextMuted
-			}
-			source := e.Label
-			if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
-				source = e.Detail
-			}
-			highlight(c, excerpt(source, query), query, t.Accent.Alpha(.16)).FontSize(13).TextColor(ink).LineHeight(1.5).FillWidth().MinWidth(0).MaxHeight(40).Clip()
-		})
+		ink := t.Text
+		if e.Kind == Chapter {
+			ui.Box(c).Size(4, 4).Radius(1).Background(t.Accent).Shrink(0)
+			ink = t.Accent
+		}
+		if e.Reverted {
+			ink = t.TextMuted
+		}
+		source := e.Label
+		if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
+			source = e.Detail
+		}
+		highlight(c, excerpt(source, query), query, t.Accent.Alpha(.16)).FontSize(13).TextColor(ink).LineHeight(1.5).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
 	})
 }
 

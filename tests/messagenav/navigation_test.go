@@ -2,12 +2,57 @@ package messagenav_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 )
+
+func TestNumberedDirectoryFitsSourceTextWithoutRepeatedMetadata(t *testing.T) {
+	var state messagenav.State
+	chosen := ""
+	entries := []messagenav.Entry{
+		{ID: "short", Round: 1, Label: "Plan the journal", Meta: "Turn 1 · User", Detail: "Original request"},
+		{ID: "long", Round: 2, Label: strings.Repeat("Keep the original source readable. ", 8), Meta: "Turn 2 · User"},
+		{ID: "chapter", Round: 2, Kind: messagenav.Chapter, Label: "Reading rhythm", Meta: "Chapter · Turn 2"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{
+			Options: messagenav.Options{Height: 320, OnNavigate: func(id string) { chosen = id }}, Numbered: true,
+		})
+	}, 280, 360)
+	short, ok := tt.AccessByRole(ui.RoleButton, entries[0].Label)
+	if !ok || short.Bounds.H < 36 || short.Bounds.H > 44 {
+		t.Fatalf("short source retains empty vertical space: %+v", short.Bounds)
+	}
+	long, ok := tt.AccessByRole(ui.RoleButton, entries[1].Label)
+	if !ok || long.Bounds.H <= short.Bounds.H || long.Bounds.H > 60 {
+		t.Fatalf("long source must grow to two bounded lines: short=%+v long=%+v", short.Bounds, long.Bounds)
+	}
+	if short.Description != "Turn 1 · User · Original request" {
+		t.Fatalf("original context lost from accessibility: %q", short.Description)
+	}
+	for _, entry := range entries {
+		for _, text := range tt.Texts() {
+			if text == entry.Meta {
+				t.Fatalf("numbered source repeats metadata %q", entry.Meta)
+			}
+		}
+	}
+	if err := tt.Click("Reading rhythm"); err != nil {
+		t.Fatal(err)
+	}
+	if chosen != "chapter" {
+		t.Fatalf("compact chapter lost source identity: %q", chosen)
+	}
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse})
+	short, _ = tt.AccessByRole(ui.RoleButton, entries[0].Label)
+	if short.Bounds.H < 44 {
+		t.Fatalf("compact coarse-pointer target too small: %+v", short.Bounds)
+	}
+}
 
 func TestDirectorySearchKeepsOriginalAnchorAndDoesNotNavigateOnTyping(t *testing.T) {
 	var s messagenav.State
