@@ -15,16 +15,16 @@ const contextPercentID = "context-percent-standard"
 func percentCopy(locale, key string) string { return galleryText(locale, "contextPercent"+key) }
 
 type contextPercentCodeKey struct {
-	Locale  string
-	Used    float64
-	Unknown bool
+	Locale              string
+	Used                float64
+	Unknown, Categories bool
 }
 type contextPercentDemo struct {
-	Used                 float64
-	Unknown, initialized bool
-	locale               string
-	capacity             *meter.ContextCapacityState
-	code                 exampleCodeCache[contextPercentCodeKey]
+	Used                             float64
+	Unknown, Categories, initialized bool
+	locale                           string
+	capacity                         *meter.ContextCapacityState
+	code                             exampleCodeCache[contextPercentCodeKey]
 }
 type contextPercentFamily struct{ Form, Preview, Module contextPercentDemo }
 
@@ -38,16 +38,24 @@ func (d *contextPercentDemo) snapshot(locale, window string) meter.ContextSnapsh
 	d.init()
 	if d.capacity != nil && d.locale == locale {
 		old := d.capacity.Snapshot()
-		if old.Ref.Window == window && old.Used.Amount == d.Used && old.Used.Known == !d.Unknown {
+		if old.Ref.Window == window && old.Used.Amount == d.Used && old.Used.Known == !d.Unknown && (len(old.Categories) > 0) == (d.Categories && !d.Unknown) {
 			return old
 		}
 	}
-	return meter.ContextSnapshot{
+	v := meter.ContextSnapshot{
 		Ref:   meter.ContextRef{Program: "synthetic", Session: "reading-standard", Window: window, Snapshot: "demo", Source: "local-example"},
 		Scope: percentCopy(locale, "Scope"), Basis: percentCopy(locale, "Basis"), At: percentCopy(locale, "At"), SourceLabel: percentCopy(locale, "Source"), Body: percentCopy(locale, "Body"),
 		Used: meter.ContextAmount{Known: !d.Unknown, Amount: d.Used, Text: fmt.Sprintf("%.1f", d.Used)}, Window: meter.ContextAmount{Known: true, Amount: 100, Text: "100"},
 		Remaining: meter.ContextAmount{Known: !d.Unknown, Amount: max(0, 100-d.Used), Text: fmt.Sprintf("%.1f", max(0, 100-d.Used))},
 	}
+	if d.Categories && !d.Unknown {
+		v.CategoriesComparable = true
+		v.Categories = []meter.ContextCategory{
+			{ID: "messages", Name: percentCopy(locale, "Messages"), Value: meter.ContextAmount{Known: true, Amount: d.Used * .6, Text: fmt.Sprintf("%.1f", d.Used*.6)}},
+			{ID: "tools", Name: percentCopy(locale, "Tools"), Value: meter.ContextAmount{Known: true, Amount: d.Used * .4, Text: fmt.Sprintf("%.1f", d.Used*.4)}},
+		}
+	}
+	return v
 }
 
 func renderContextPercent(c *ui.Context, d *contextPercentDemo, window string) {
@@ -56,7 +64,7 @@ func renderContextPercent(c *ui.Context, d *contextPercentDemo, window string) {
 		d.capacity = meter.NewContextCapacityState(v)
 	} else {
 		old := d.capacity.Snapshot()
-		if old.Used != v.Used || d.locale != c.Locale() {
+		if old.Used != v.Used || d.locale != c.Locale() || len(old.Categories) != len(v.Categories) {
 			d.capacity.Update(old.Ref, v)
 		}
 	}
@@ -71,8 +79,17 @@ func renderContextPercent(c *ui.Context, d *contextPercentDemo, window string) {
 
 func contextPercentSource(d *contextPercentDemo, locale string) string {
 	d.init()
-	return d.code.get(contextPercentCodeKey{locale, d.Used, d.Unknown}, func() string {
-		return fmt.Sprintf("snapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g},\n    Window: meter.ContextAmount{Known: true, Amount: 100},\n}\nmeter.ContextPercent(c, snapshot)\n\n// The same occupancy tone can be used by other native indicators.\ntone := meter.ContextPercentColor(c, snapshot)\n_ = tone", !d.Unknown, d.Used)
+	return d.code.get(contextPercentCodeKey{locale, d.Used, d.Unknown, d.Categories}, func() string {
+		v := d.snapshot(locale, "percent-form")
+		code := fmt.Sprintf("snapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: 100, Text: %q},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n}\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+		if len(v.Categories) > 0 {
+			code += "snapshot.CategoriesComparable = true\nsnapshot.Categories = []meter.ContextCategory{\n"
+			for _, cat := range v.Categories {
+				code += fmt.Sprintf("    {ID: %q, Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, cat.Value.Amount, cat.Value.Text)
+			}
+			code += "}\n"
+		}
+		return code + "\n// Retain capacity on the original host object, outside View.\ncapacity := meter.NewContextCapacityState(snapshot)\n\n// In View, use the original snapshot and capacity state.\nmeter.ContextPercent(c, snapshot)\nmeter.ContextCapacity(c, capacity, nil)\n\n// The same occupancy tone can be used by other native indicators.\ntone := meter.ContextPercentColor(c, snapshot)\n_ = tone\n"
 	})
 }
 
@@ -98,6 +115,7 @@ func (s *State) contextPercentSections() []documentSection {
 				}
 			})
 			checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: percentCopy(c.Locale(), "Unknown")})
+			checkbox.Checkbox(c, &d.Categories, checkbox.CheckboxOptions{Label: percentCopy(c.Locale(), "Categories")})
 			ui.Text(c, percentCopy(c.Locale(), "Bands")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		}})
 	}}, {ID: "contract", Title: percentCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {

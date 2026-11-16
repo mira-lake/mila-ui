@@ -12,7 +12,7 @@ import (
 // Gutters use room inside measured spans, never inflate their quantities.
 const (
 	usageTrackGap      float32 = 2
-	usageTrackHeight   float32 = 14
+	usageTrackHeight           = theme.CapacityTrackHeight
 	usageHoverDuration         = 160 * time.Millisecond
 )
 
@@ -105,7 +105,7 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usag
 type usageTrackGeometry struct{ Height, Gap float32 }
 
 func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o UsageMeterOptions, s *usageInspection, hovered, focused *int, geometry usageTrackGeometry) (ui.Element, []ui.Element) {
-	root := ui.Row(c).FillWidth().MinWidth(0).Height(geometry.Height).Radius(geometry.Height / 2).Clip().FocusGroup(ui.Horizontal | ui.Vertical)
+	root := ui.Box(c).FillWidth().MinWidth(0).Height(geometry.Height).FocusGroup(ui.Horizontal | ui.Vertical)
 	var rail ui.Rect
 	var needsLeadingGap bool
 	// Draw runs before the children on each paint. All spans share this vertical
@@ -114,68 +114,72 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 	var parts []ui.Element
 	surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
 	root.Children(func() {
-		end := 0.0
-		for i, item := range items {
-			end += item.value
-			if item.key.kind == 3 && end < denominator {
-				// Anchor a known reserve at the end even when the remaining
-				// budget is unknown. The unclaimed gap is not called available.
-				c.Key("unclaimed-budget")
-				ui.Box(c).WidthPercent(float32((denominator - end) / denominator * 100)).Shrink(0).AccessHidden(true)
-			}
-			c.Key(item.key)
-			chosen := s.hasPinned && s.pinned == item.key
-			cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(geometry.Height).MinWidth(0).Shrink(0).Padding(0).
-				Label(item.label + ", " + usageQuantity(item.value, o.Unit)).TabStop(o.Compact).AccessHidden(!o.Compact).
-				Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) }).
-				Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond}}})
-			if cell.Hovered() {
-				*hovered = i
-			}
-			if cell.Focused() {
-				*focused = i
-			}
-			amount, rest, color := item.value, math.Max(0, denominator-end), item.color
-			if item.key.kind == 3 {
-				rest = 0
-			}
-			cell.Draw(func(p *ui.Painter, r ui.Rect) {
-				if amount <= 0 || r.W <= 0 {
-					return
+		capacityTrack(c, geometry.Height).Children(func() {
+			end := 0.0
+			for i, item := range items {
+				end += item.value
+				if item.key.kind == 3 && end < denominator {
+					// Anchor a known reserve at the end even when the remaining
+					// budget is unknown. The unclaimed gap is not called available.
+					c.Key("unclaimed-budget")
+					ui.Box(c).WidthPercent(float32((denominator - end) / denominator * 100)).Shrink(0).AccessHidden(true)
 				}
-				scale := p.Scale()
-				x0 := float32(math.Round(float64(r.X * scale)))
-				x1 := float32(math.Round(float64((r.X + r.W) * scale)))
-				width := x1 - x0
-				if width <= 0 {
-					return
+				c.Key(item.key)
+				chosen := s.hasPinned && s.pinned == item.key
+				cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(geometry.Height).MinWidth(0).Shrink(0).Padding(0).
+					Label(item.label + ", " + usageQuantity(item.value, o.Unit)).TabStop(o.Compact).AccessHidden(!o.Compact).
+					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) }).
+					Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond}}})
+				if cell.Hovered() {
+					*hovered = i
 				}
-				gap := max(1, float32(math.Round(float64(geometry.Gap*scale))))
-				left, right := float32(0), float32(0)
-				// A narrow span keeps its visible pixel. Its following neighbor
-				// supplies the gutter instead of erasing it and widening the hole.
-				if needsLeadingGap && width > gap {
-					left = gap
+				if cell.Focused() {
+					*focused = i
 				}
-				if rest > 0 && width-left > gap {
-					right = gap
-				}
-				needsLeadingGap = rest > 0 && right == 0
-				y0 := float32(math.Round(float64(rail.Y * scale)))
-				y1 := float32(math.Round(float64((rail.Y + rail.H) * scale)))
-				box := ui.Rect{X: (x0 + left) / scale, Y: y0 / scale, W: (width - left - right) / scale, H: (y1 - y0) / scale}
+				amount, rest, color := item.value, math.Max(0, denominator-end), item.color
 				if item.key.kind == 3 {
-					usageReservePaint(p, box, color, surface, 0)
-				} else {
-					p.Fill(box, color, 0)
+					rest = 0
 				}
-			})
-			parts = append(parts, cell)
-		}
+				cell.Draw(func(p *ui.Painter, r ui.Rect) {
+					if amount <= 0 || r.W <= 0 {
+						return
+					}
+					scale := p.Scale()
+					x0 := float32(math.Round(float64(r.X * scale)))
+					x1 := float32(math.Round(float64((r.X + r.W) * scale)))
+					width := x1 - x0
+					if width <= 0 {
+						return
+					}
+					gap := max(1, float32(math.Round(float64(geometry.Gap*scale))))
+					left, right := float32(0), float32(0)
+					// A narrow span keeps its visible pixel. Its following neighbor
+					// supplies the gutter instead of erasing it and widening the hole.
+					if needsLeadingGap && width > gap {
+						left = gap
+					}
+					if rest > 0 && width-left > gap {
+						right = gap
+					}
+					needsLeadingGap = rest > 0 && right == 0
+					y0 := float32(math.Round(float64(rail.Y * scale)))
+					y1 := float32(math.Round(float64((rail.Y + rail.H) * scale)))
+					box := ui.Rect{X: (x0 + left) / scale, Y: y0 / scale, W: (width - left - right) / scale, H: (y1 - y0) / scale}
+					if item.key.kind == 3 {
+						usageReservePaint(p, box, color, surface, 0)
+					} else {
+						p.Fill(box, color, 0)
+					}
+				})
+				parts = append(parts, cell)
+			}
+		})
 	})
 	if o.Used > o.Limit {
-		ink, share := c.Theme().Text, float32(o.Limit/denominator)
-		root.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Fill(ui.Rect{X: r.X + r.W*share - 1, Y: r.Y, W: 2, H: r.H}, ink, 0) })
+		ink, background, share := c.Theme().Text, c.Theme().Background, o.Limit/denominator
+		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			capacityReference(p, r, share, capacityMarkHeight(geometry.Height), background, ink)
+		})
 	}
 	return root, parts
 }

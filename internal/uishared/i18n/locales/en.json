@@ -839,5 +839,15 @@
   "inlineTimePast": "{time}",
   "calendarReelTimeLabel": "Time",
   "calendarReelTimePlaceholder": "Select time",
-  "calendarReelTimeClear": "Clear time"
+  "calendarReelTimeClear": "Clear time",
+  "capacityCompositionUnknown": "Category composition unavailable",
+  "capacityOver": "Above window capacity; fill stops at its boundary.",
+  "capacityRead": "View full context",
+  "capacityRemaining": "Remaining",
+  "capacityTitle": "Context window",
+  "capacityTrigger": "Context capacity {percent}",
+  "capacityUnknown": "Occupancy unavailable",
+  "capacityUsed": "Used",
+  "capacityWindow": "Window",
+  "capacityWindowShare": "{percent} of window"
 }

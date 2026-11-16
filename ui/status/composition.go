@@ -82,7 +82,7 @@ func CompositionTrack(c *ui.Context, total float64, parts []CompositionPart, fal
 	if !valid {
 		return ui.Text(c, fallback).Role(ui.RoleStatus)
 	}
-	return ui.Row(c).FillWidth().Height(8).Radius(4).Clip().Background(c.Theme().Border).Children(func() {
+	return ui.Row(c).FillWidth().Height(8).Radius(min(theme.CapacityTrackRadius, 8.0/2)).Clip().Background(c.Theme().Border).Children(func() {
 		for _, p := range parts {
 			if p.Amount > 0 {
 				ui.Box(c).WidthPercent(float32(p.Amount / total * 100)).Height(8).Background(p.Color)

@@ -81,12 +81,12 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			contextUsageSummary(c, v, o.Expanded == nil || *o.Expanded)
 			known := v.Used.Known && v.Window.Known && usageValid(v.Used.Amount, v.Window.Amount)
 			if known {
-				track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: 6, Gap: 1})
+				track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: theme.CapacityTrackCompactHeight, Gap: 1})
 				track.Role(ui.RoleMeter).Range(0, math.Max(v.Window.Amount, v.Used.Amount), v.Used.Amount).
 					Label(title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window))
 				cells = parts
 			} else {
-				ui.Box(c).FillWidth().Height(6).Radius(3).Background(c.Theme().Border).Label(i18n.Text(c, "usageUnknown", nil))
+				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(c.Theme().Border).Label(i18n.Text(c, "usageUnknown", nil))
 			}
 			if note != "" {
 				tone := c.Theme().TextMuted

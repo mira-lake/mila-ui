@@ -88,6 +88,16 @@ const (
 	IconLarge    float32 = 20
 )
 
+const (
+	// CapacityTrackHeight is the regular capacity rail height in DIPs.
+	CapacityTrackHeight float32 = 16
+	// CapacityTrackCompactHeight is the compact capacity rail height in DIPs.
+	CapacityTrackCompactHeight float32 = 6
+	// CapacityTrackRadius is the maximum outer radius of capacity rails and fills.
+	// Thin rails clamp it to half their height; category seams remain square.
+	CapacityTrackRadius float32 = 4
+)
+
 // AppearanceMode is a resolved window appearance. The host resolves system
 // preference from actual system observations before constructing an appearance.
 type AppearanceMode string
