@@ -84,18 +84,28 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			trigger.Bind(&state.trigger).OnClick(func() { state.Expanded = !state.Expanded })
 		}
 		trigger.Children(func() {
-			phaseMark(c, o, description)
+			c.Key("status-marks")
+			ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
+				c.Key("execution")
+				phaseMark(c, o, description)
+				if o.Observation.Attention {
+					c.Key("attention")
+					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
+				}
+			})
+			c.Key("title")
 			ui.Text(c, o.Attempt.Title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).FontWeight(500).AccessHidden(true)
-			if o.Observation.Attention {
-				status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
-			}
 			if o.Observation.Unread {
-				ui.Box(c).Size(5, 5).Radius(3).Background(status.SessionUnreadColor(t)).Role(ui.RoleStatus).Label(l.Unread)
+				c.Key("unread")
+				ui.Box(c).Size(12, 14).Shrink(0).Center().Role(ui.RoleStatus).Label(l.Unread).Tooltip(l.Unread).Children(func() {
+					ui.Box(c).Size(5, 5).Radius(3).Background(status.SessionUnreadColor(t)).AccessHidden(true)
+				})
 			}
 			arrow := icons.ChevronDown()
 			if open {
 				arrow = icons.ChevronUp()
 			}
+			c.Key("chevron")
 			chevron := ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 			if trigger.Hovered() || trigger.FocusVisible() || trigger.Pressed() {
 				chevron.TextColor(t.Text)

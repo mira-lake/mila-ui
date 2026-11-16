@@ -115,6 +115,31 @@ func TestSelectionFocusAndOperationsSurviveFactUpdate(t *testing.T) {
 	}
 }
 
+func TestAttentionGroupsWithExecutionAndUnreadStaysTrailing(t *testing.T) {
+	for _, side := range []taskcard.Side{taskcard.Sent, taskcard.Received} {
+		state := taskcard.State{}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				taskcard.Card(c, &state, taskcard.Options{
+					Attempt:      taskcard.Attempt{Title: "Task"},
+					Observation:  taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true},
+					Side:         side,
+					ReduceMotion: true,
+				})
+			})
+		}, 320, 200)
+		phase, phaseOK := tt.Find("Running · Needs attention · Unread update")
+		attention, attentionOK := tt.Find("Needs attention")
+		unread, unreadOK := tt.Find("Unread update")
+		if !phaseOK || !attentionOK || !unreadOK {
+			t.Fatal("execution, attention and unread must remain separately named")
+		}
+		if attention.X <= phase.X || attention.X-phase.X > 40 || unread.X-attention.X < 100 {
+			t.Fatalf("side=%v execution=%+v attention=%+v unread=%+v", side, phase, attention, unread)
+		}
+	}
+}
+
 func TestNarrowAndIdleLifecycle(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{240, 360, 700} {
