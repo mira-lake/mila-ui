@@ -6989,5 +6989,19 @@
   "catalog_reorderable_list_groups_name": "分组拖拽排序列表",
   "catalog_reorderable_list_groups_short": "分组拖拽排序列表",
   "catalog_reorderable_list_groups_purpose": "在常用、备选和稍后分组间移动命令，空组也可接收。",
-  "reorderListDemoRejectIncoming": "常用组不接收移入"
+  "reorderListDemoRejectIncoming": "常用组不接收移入",
+  "searchResultsTitle": "搜索结果",
+  "searchResultsPurpose": "浏览精确的文本命中，阅读并打开源文件。",
+  "searchResultsPalette": "搜索与命令…",
+  "searchResultsPreview": "命中原文预览",
+  "searchResultsSource": "原始源文档",
+  "searchResultsReturn": "← 搜索结果",
+  "searchResultsWidth": "宽 / 窄父容器",
+  "searchResultsLoading": "查询中",
+  "searchResultsPartial": "部分结果",
+  "searchResultsFailed": "查询失败",
+  "searchResultsFailure": "源文件搜索失败，请重新搜索。",
+  "navSearchResults": "搜索结果",
+  "catalog_search_results_name": "搜索结果",
+  "catalog_search_results_purpose": "浏览精确的文本命中，阅读并打开源文件。"
 }

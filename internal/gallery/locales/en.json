@@ -2786,5 +2786,19 @@
   "catalog_reorderable_list_groups_name": "Grouped reorderable list",
   "catalog_reorderable_list_groups_short": "Grouped reorderable list",
   "catalog_reorderable_list_groups_purpose": "Move commands between favorites, available and later; empty groups receive items.",
-  "reorderListDemoRejectIncoming": "Favorites reject incoming"
+  "reorderListDemoRejectIncoming": "Favorites reject incoming",
+  "searchResultsTitle": "Search Results",
+  "searchResultsPurpose": "Browse exact text matches and read their original source.",
+  "searchResultsPalette": "Search and commands…",
+  "searchResultsPreview": "Match source preview",
+  "searchResultsSource": "Original source",
+  "searchResultsReturn": "← Search results",
+  "searchResultsWidth": "Wide / narrow parent",
+  "searchResultsLoading": "Searching",
+  "searchResultsPartial": "Partial results",
+  "searchResultsFailed": "Search failed",
+  "searchResultsFailure": "Source search failed. Search again to retry.",
+  "navSearchResults": "Search results",
+  "catalog_search_results_name": "Search Results",
+  "catalog_search_results_purpose": "Browse exact text matches and read their original source."
 }

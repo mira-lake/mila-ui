@@ -1,0 +1,391 @@
+package searchresults_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/searchresults"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func hits(t testing.TB, doc *searchresults.Document, q string) []searchresults.Result {
+	t.Helper()
+	var rows []searchresults.Result
+	for _, at := range searchresults.Find(doc.Text(), q) {
+		r, err := searchresults.NewResult(fmt.Sprintf("%s:%d", doc.ID(), at.Start), doc, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, r)
+	}
+	return rows
+}
+func TestCoordinatesAndExcerpts(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "copy.go", "src/中文/copy.go", "header\r\n中文 🧭 İK 定位\r\n"+strings.Repeat("长", 70)+"定位 定位\r\n")
+	rows := hits(t, doc, "定位")
+	if len(rows) != 3 {
+		t.Fatalf("hits=%d", len(rows))
+	}
+	line, col := rows[0].Position()
+	if line != 2 || col != 9 {
+		t.Fatalf("position=%d:%d", line, col)
+	}
+	for _, r := range rows {
+		at := r.Match()
+		if doc.Text()[at.Start:at.End] != "定位" {
+			t.Fatal("source range corrupted")
+		}
+		snippet, local := r.Snippet()
+		if snippet[local.Start:local.End] != "定位" {
+			t.Fatal("excerpt range corrupted")
+		}
+	}
+	if len(searchresults.Find("K k K İ i 🧭", "k")) != 3 || len(searchresults.Find(doc.Text(), "")) != 0 || len(searchresults.Find("a.*b", ".*")) != 1 {
+		t.Fatal("literal folding/empty semantics")
+	}
+	for _, at := range []searchresults.Range{{Start: 0, End: 0}, {Start: -1, End: 2}, {Start: 8, End: 9}, {Start: 0, End: 9999}} {
+		if _, err := searchresults.NewResult("bad", doc, at); err == nil {
+			t.Fatalf("accepted invalid range %+v", at)
+		}
+	}
+}
+func TestRequestAdoptionAndVersionedSelection(t *testing.T) {
+	a := searchresults.NewDocument("a", "v1", "same.go", "a/same.go", "hit hit")
+	b := searchresults.NewDocument("b", "v1", "same.go", "b/same.go", "hit")
+	rows := append(hits(t, a, "hit"), hits(t, b, "hit")...)
+	var s, other searchresults.State
+	old := s.Begin("hit")
+	current := s.Begin("hit")
+	if s.Apply(old, searchresults.Batch{Results: rows, Complete: true}) || other.Apply(current, searchresults.Batch{Results: rows}) {
+		t.Fatal("stale/cross-instance accepted")
+	}
+	if !s.Apply(current, searchresults.Batch{Results: rows}) || !s.Loading() {
+		t.Fatal("partial receipt")
+	}
+	s.Select(rows[1].ID())
+	selected, _ := s.Selected()
+	if selected.Match().Start != 4 || selected.Document() != a {
+		t.Fatal("same-file hit identity")
+	}
+	reordered := []searchresults.Result{rows[2], rows[1]}
+	if !s.Apply(current, searchresults.Batch{Results: reordered, Complete: true}) {
+		t.Fatal("replace")
+	}
+	selected, _ = s.Selected()
+	if selected.ID() != rows[1].ID() {
+		t.Fatal("reorder changed selection")
+	}
+	if s.Apply(current, searchresults.Batch{Results: rows}) {
+		t.Fatal("completed receipt overwritten")
+	}
+	r := s.Begin("hit")
+	s.Query = "changed"
+	if s.Apply(r, searchresults.Batch{Results: rows}) {
+		t.Fatal("edited input accepted old results")
+	}
+	r = s.Begin("hit")
+	if s.Apply(r, searchresults.Batch{Results: []searchresults.Result{rows[0], rows[0]}}) {
+		t.Fatal("duplicate IDs")
+	}
+	newer := searchresults.NewDocument("a", "v2", "same.go", "a/same.go", "hit changed")
+	if s.Apply(r, searchresults.Batch{Results: append(rows[:1:1], hits(t, newer, "hit")...)}) {
+		t.Fatal("mixed document versions")
+	}
+	if !s.Apply(r, searchresults.Batch{Results: rows[:1], Complete: true}) {
+		t.Fatal("valid batch")
+	}
+	r = s.Begin("hit")
+	s.Apply(r, searchresults.Batch{Results: rows})
+	s.Select(rows[2].ID())
+	s.Apply(r, searchresults.Batch{Results: rows[:2], Complete: true})
+	selected, _ = s.Selected()
+	if selected.ID() != rows[1].ID() {
+		t.Fatal("deleted selection did not choose nearest neighbor")
+	}
+	r = s.Begin("hit")
+	s.Close()
+	s.Begin("hit")
+	if s.Apply(r, searchresults.Batch{Results: rows}) {
+		t.Fatal("retired lifetime accepted receipt")
+	}
+}
+func TestNativeSelectionRevealScrollAndIntents(t *testing.T) {
+	doc := searchresults.NewDocument("a", "v1", "copy.go", "a/long/path/copy.go", strings.Repeat("// unchanged\n", 80)+"// 中文 🧭 hit hit\n")
+	rows := hits(t, doc, "hit")
+	var s searchresults.State
+	s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+	reader := editor.State{Buffer: editor.NewBuffer(doc.Text()), ReadOnly: true, SoftWrap: true, KeepScrollbars: true}
+	var reveal uint64
+	var searches, opens int
+	width := float32(900)
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		searchresults.Panel(c, &s, searchresults.Options{Width: width, OnSearch: func(r searchresults.Request) { searches++ }, OnOpen: func(r searchresults.Result) { opens++ }, Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
+			if p.Active && reveal != p.Reveal {
+				m := p.Result.Match()
+				reader.Select(m.Start, m.End)
+				reveal = p.Reveal
+			}
+			return codeeditor.CodeEditor(c, &reader, codeeditor.CodeEditorOptions{Title: doc.Title(), Label: "preview", Height: 240})
+		}})
+	}, 900, 520)
+	tt.SetLocale("en")
+	tt.Frame()
+	if reader.SelectedText() != "hit" || reader.ScrollY() == 0 {
+		t.Fatal("native reader failed to reveal distant match")
+	}
+	reader.SetScrollY(0)
+	for i := 0; i < 5; i++ {
+		tt.Frame()
+	}
+	if reader.ScrollY() != 0 {
+		t.Fatal("manual scroll pulled back")
+	}
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	chosen, _ := s.Selected()
+	if chosen.ID() != rows[1].ID() || reader.Selection().Anchor != rows[1].Match().Start || opens != 0 {
+		t.Fatalf("native list selected=%s want=%s reader=%+v want=%+v opens=%d", chosen.ID(), rows[1].ID(), reader.Selection(), rows[1].Match(), opens)
+	}
+	tt.Key(0, ui.KeyDown)
+	chosen, _ = s.Selected()
+	if chosen.ID() != rows[1].ID() {
+		t.Fatal("end wrapped")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !tt.Focused("preview") {
+		t.Fatal("Enter did not focus native reader")
+	}
+	tt.Key(ui.Ctrl, ui.KeyC)
+	if tt.Clipboard() != "hit" {
+		t.Fatal("native readonly selection copy")
+	}
+	tt.Type("changed")
+	if reader.Buffer.String() != doc.Text() {
+		t.Fatal("readonly preview changed source")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(ui.Alt, ui.KeyEnter)
+	if opens != 1 {
+		t.Fatal("explicit open intent")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Type("new query")
+	tt.Key(0, ui.KeyEnter)
+	if searches != 1 {
+		t.Fatal("query submit intent")
+	}
+	request := s.Begin("hit")
+	s.Apply(request, searchresults.Batch{Results: rows})
+	tt.Frame()
+	reader.SetScrollY(0)
+	s.Apply(request, searchresults.Batch{Results: rows, Complete: true})
+	tt.Frame()
+	if reader.ScrollY() != 0 {
+		t.Fatal("unchanged final batch repeated source reveal")
+	}
+	request = s.Begin("hit")
+	s.Apply(request, searchresults.Batch{Results: rows})
+	s.Select(rows[1].ID())
+	tt.Frame()
+	s.Apply(request, searchresults.Batch{Results: rows[:1], Complete: true})
+	tt.Frame()
+	if got, ok := s.Selected(); !ok || got.ID() != rows[0].ID() {
+		t.Fatal("native row deletion lost fallback selection")
+	}
+	s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+	width = 420
+	tt.Frame()
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if reader.Buffer.String() != doc.Text() {
+		t.Fatal("resize replaced original buffer")
+	}
+	reader.Font.Size = 18
+	reader.SoftWrap = true
+	s.Select(rows[1].ID())
+	tt.Frame()
+	top := reader.LineTop(reader.CursorPos().Line)
+	if reader.Selection().Anchor != rows[1].Match().Start || top < reader.ScrollY() || top >= reader.ScrollY()+reader.ViewportHeight() {
+		t.Fatal("font/wrap change lost measured native reveal")
+	}
+
+	tt.Key(0, ui.KeyEscape)
+	width = 900
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("stationary component keeps requesting frames")
+	}
+}
+func BenchmarkSearchResultsRebuild(b *testing.B) {
+	for _, n := range []int{30, 5000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit")
+			rows := make([]searchresults.Result, n)
+			for i := range rows {
+				rows[i], _ = searchresults.NewResult(fmt.Sprint(i), doc, searchresults.Range{Start: 0, End: 3})
+			}
+			var s searchresults.State
+			s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+			tt := ui.NewTester(func(c *ui.Context) { searchresults.Panel(c, &s, searchresults.Options{Width: 900, ReduceMotion: true}) }, 900, 500)
+			tt.Advance(time.Second)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func TestFadePaintsWithoutViewLoop(t *testing.T) {
+	var reveal uint64 = 1
+	reduced := false
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		e := ui.Box(c).Size(120, 60).Background(ui.RGB(90, 120, 150))
+		searchresults.FadePreview(c, e, reveal, reduced)
+	}, 160, 80)
+	tt.Advance(time.Second)
+	reveal++
+	tt.Frame()
+	before := builds
+	tt.Advance(40 * time.Millisecond)
+	if builds != before {
+		t.Fatalf("pose fade rebuilt view: %d -> %d", before, builds)
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("fade did not settle")
+	}
+	reduced = true
+	reveal++
+	tt.Frame()
+	before = builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatal("reduced fade scheduled builds")
+	}
+}
+
+func TestEscapeStaysInsideOuterDialog(t *testing.T) {
+	var s searchresults.State
+	doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit")
+	s.Apply(s.Begin("hit"), searchresults.Batch{Results: hits(t, doc, "hit"), Complete: true})
+	opened := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		if opened {
+			ui.DialogBase(c, &opened, func(_, panel ui.Element) { panel.Width(740).Height(520) }).Children(func() { searchresults.Panel(c, &s, searchresults.Options{Width: 720}) })
+		}
+	}, 800, 600)
+	tt.SetLocale("en")
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEscape)
+	if !opened || !tt.Focused("Search files") {
+		t.Fatal("result Escape escaped its scope")
+	}
+}
+
+func TestHoverDoesNotImpersonateCurrentMatch(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit\nhit")
+		rows := hits(t, doc, "hit")
+		var s searchresults.State
+		s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(dark))
+			searchresults.Panel(c, &s, searchresults.Options{Width: 900, ReduceMotion: true})
+		}, 900, 500)
+		first, ok := tt.Find("copy.go · ui/copy.go · 1:1")
+		if !ok {
+			t.Fatal("first row missing")
+		}
+		second, ok := tt.Find("copy.go · ui/copy.go · 2:1")
+		if !ok {
+			t.Fatal("second row missing")
+		}
+		tt.Move(second.X+6, second.Y+20)
+		tt.Advance(time.Second)
+		img := tt.Image()
+		current := img.RGBAAt(int(first.X+6), int(first.Y+20))
+		hovered := img.RGBAAt(int(second.X+6), int(second.Y+20))
+		if current == hovered {
+			t.Fatalf("dark=%v: hovered row looks identical to current match", dark)
+		}
+		if selected, _ := s.Selected(); selected.ID() != rows[0].ID() {
+			t.Fatal("hover changed selection")
+		}
+	}
+}
+
+func TestStateHintsRetryAndPreviewIdentity(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "copy.go", "nested/original/copy.go", "hit\nhit")
+	rows := hits(t, doc, "hit")
+	var s searchresults.State
+	submissions := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		searchresults.Panel(c, &s, searchresults.Options{Width: 430, ReduceMotion: true, OnSearch: func(searchresults.Request) { submissions++ }, OnOpen: func(searchresults.Result) {}})
+	}, 450, 500)
+	tt.SetLocale("en")
+	request := s.Begin("hit")
+	tt.Frame()
+	if !tt.HasText("Searching “hit”…") {
+		t.Fatal("empty loading pretended to know its count")
+	}
+	assertNoNavigation := func() {
+		t.Helper()
+		text := strings.Join(tt.Texts(), " ")
+		if strings.Contains(text, "Enter Preview") || strings.Contains(text, "Alt+Enter") || strings.Contains(text, "Select a match") {
+			t.Fatal("unavailable navigation advertised")
+		}
+	}
+	assertNoNavigation()
+	s.Apply(request, searchresults.Batch{Error: "Source unavailable"})
+	tt.Frame()
+	assertNoNavigation()
+	if err := tt.Click("Retry search"); err != nil {
+		t.Fatal(err)
+	}
+	if submissions != 1 || !s.Loading() || !tt.Focused("Search files") {
+		t.Fatal("retry did not emit exactly one fresh search")
+	}
+	s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+	tt.Frame()
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText(doc.Path()) || !tt.HasText("1 / 2") {
+		t.Fatal("narrow preview lost source identity")
+	}
+	text := strings.Join(tt.Texts(), " ")
+	if strings.Contains(text, "Enter Preview") || !strings.Contains(text, "Esc Results") {
+		t.Fatal("reader hints describe a hidden list")
+	}
+	s.Apply(s.Begin("hit"), searchresults.Batch{Complete: true})
+	tt.Frame()
+	assertNoNavigation()
+	if !tt.HasText("No matching text. Try another query.") {
+		t.Fatal("empty replacement stayed in an unavailable reader")
+	}
+}

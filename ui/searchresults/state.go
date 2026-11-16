@@ -1,0 +1,179 @@
+package searchresults
+
+import (
+	"github.com/egoist/mygo/ui"
+	"strings"
+)
+
+// Request identifies one explicit search in one original State. Its opaque
+// identity rejects previous instances, repeated submissions and closed owners.
+// Deliver host responses on the original window's update queue.
+type Request struct {
+	query    string
+	identity *byte
+}
+
+// Query returns the submitted query, which must also be used for retrieval.
+func (r Request) Query() string { return r.query }
+
+// Batch reports the current results of a Request. Complete ends acceptance for
+// that request. Partial batches replace (not append to) earlier partial rows.
+// Error is a host failure message; results supplied with an error are ignored.
+type Batch struct {
+	Results  []Result
+	Complete bool
+	Error    string
+}
+
+// State retains one window's query, accepted batch, selection and native list.
+// Keep it at a stable key, separate for each window. Query is the editable input;
+// Begin submits it. Editing makes old results visibly stale and non-actionable.
+// Close invalidates receipts on permanent removal; hiding retains this owner.
+type State struct {
+	Query         string
+	request       Request
+	ran, observed string
+	results       []Result
+	selected      int
+	loading       bool
+	failure       string
+	preview       bool
+	serial        uint64
+	batch         uint64
+	list          ui.ListState
+	input         ui.Handle
+	focusReader   bool
+	complete      bool
+	shown         string
+}
+
+// Begin starts a fresh search, even for the same query. It clears prior results,
+// invalidates previous receipts and records the query separately from input.
+// The host performs retrieval; this method launches no work.
+func (s *State) Begin(query string) Request {
+	s.Query, s.observed, s.ran = query, query, query
+	s.request = Request{query: query, identity: new(byte)}
+	s.results = nil
+	s.list = ui.ListState{}
+	s.selected = -1
+	s.failure = ""
+	s.preview = false
+	s.focusReader = false
+	s.loading = strings.TrimSpace(query) != ""
+	s.complete = !s.loading
+	s.shown = ""
+	s.serial++
+	s.batch++
+	return s.request
+}
+
+// Apply adopts only the active request for unchanged input. Each hit must match
+// the literal query in its actual document; duplicate hit IDs, mixed versions of
+// one document and invalid hits reject the whole batch without altering state.
+// A completed or failed receipt cannot later be overwritten by that request.
+func (s *State) Apply(request Request, batch Batch) bool {
+	if request.identity == nil || request != s.request || s.Query != request.query {
+		return false
+	}
+	rows := make([]Result, 0, len(batch.Results))
+	ids := map[string]bool{}
+	docs := map[string]*Document{}
+	if batch.Error == "" {
+		for _, r := range batch.Results {
+			if r.document == nil || r.id == "" || ids[r.id] || strings.TrimSpace(request.query) == "" || !strings.EqualFold(r.document.text[r.match.Start:r.match.End], request.query) {
+				return false
+			}
+			if d := docs[r.document.id]; d != nil && d != r.document {
+				return false
+			}
+			ids[r.id] = true
+			docs[r.document.id] = r.document
+			r.titleRanges = Find(r.document.title, request.query)
+			r.pathRanges = Find(r.document.path, request.query)
+			rows = append(rows, r)
+		}
+	}
+	old, _ := s.Selected()
+	index := s.selected
+	s.results = rows
+	s.selected = -1
+	for i, r := range rows {
+		if r.id == old.id {
+			s.selected = i
+			break
+		}
+	}
+	if s.selected < 0 && len(rows) > 0 {
+		s.selected = min(max(index, 0), len(rows)-1)
+	}
+	s.loading = !batch.Complete && batch.Error == ""
+	s.complete = batch.Complete || batch.Error != ""
+	s.failure = batch.Error
+	if batch.Complete || batch.Error != "" {
+		s.request = Request{}
+	}
+	s.batch++
+	current, _ := s.Selected()
+	if current.id != old.id || current.document != old.document || current.match != old.match {
+		s.serial++
+	}
+	s.shown = ""
+	return true
+}
+
+// Results returns a copy of the current batch; rendering does not search it.
+func (s *State) Results() []Result { return append([]Result(nil), s.results...) }
+
+// RanQuery returns the query to which the displayed batch belongs.
+func (s *State) RanQuery() string { return s.ran }
+
+// Loading reports whether the active request is awaiting completion.
+func (s *State) Loading() bool { return s.loading }
+
+// Selected returns the current hit only when its batch still matches the input.
+func (s *State) Selected() (Result, bool) {
+	if s.Query != s.ran || s.selected < 0 || s.selected >= len(s.results) || s.failure != "" {
+		return Result{}, false
+	}
+	return s.results[s.selected], true
+}
+
+// Select chooses a stable hit without opening its object. An explicit choice
+// increments the reveal serial even when choosing the same row again.
+func (s *State) Select(id string) bool {
+	if s.Query != s.ran {
+		return false
+	}
+	for i, r := range s.results {
+		if r.id == id {
+			s.selected = i
+			s.serial++
+			return true
+		}
+	}
+	return false
+}
+
+// Close retires the owner and releases the batch. Begin may reuse it later;
+// replies from its previous lifetime will still be rejected.
+func (s *State) Close() {
+	s.request = Request{}
+	s.results = nil
+	s.list = ui.ListState{}
+	s.selected = -1
+	s.loading = false
+	s.preview = false
+	s.serial++
+}
+func (s *State) observeQuery() {
+	if s.observed != s.Query {
+		s.request = Request{}
+		s.loading = false
+		s.observed = s.Query
+		s.preview = false
+	}
+}
+
+// FocusQuery requests focus for this instance's native search input. It can be
+// used after a dismissed CommandPalette hands its query to this workspace.
+func (s *State) FocusQuery(c *ui.Context) { s.input.Focus(c) }
