@@ -13,7 +13,7 @@ import (
 
 // State belongs to one attempt occurrence and window. Keep separate instances
 // for sender/receiver, details and other windows. Disclosure retains native body
-// selection and Scroll. It never acknowledges a result or changes host facts.
+// selection and Scroll. It never acknowledges unread updates or changes host facts.
 type State struct {
 	Expanded bool
 	Scroll   ui.ScrollState
@@ -24,7 +24,7 @@ type State struct {
 // From and To precede the host-resolved identity. Status labels name phases;
 // Waiting names the independent attention mark and never changes execution.
 type Labels struct {
-	From, To, Copy, Instruction, Result, Unread, Waiting                          string
+	From, To, Copy, Instruction, Unread, Waiting                                  string
 	Unknown, Dispatched, Queued, Running, Returned, Failed, Interrupted, Canceled string
 }
 
@@ -70,12 +70,10 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	return root.Children(func() {
 		c.Key("summary")
 		description := phaseLabel(o.Observation, l)
-		if o.Observation.Detail != "" {
-			description += " · " + o.Observation.Detail
+		if o.Observation.Attention {
+			description += " · " + l.Waiting
 		}
-		if o.Observation.ObservedAt != "" {
-			description += " · " + o.Observation.ObservedAt
-		}
+
 		if o.Observation.Unread {
 			description += " · " + l.Unread
 		}
@@ -91,6 +89,9 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 		trigger.Children(func() {
 			phaseMark(c, o, description)
 			ui.Text(c, o.Attempt.Title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).FontWeight(500).AccessHidden(true)
+			if o.Observation.Attention {
+				status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
+			}
 			if o.Observation.Unread {
 				ui.Box(c).Size(5, 5).Radius(3).Background(status.SessionUnreadColor(t)).Role(ui.RoleStatus).Label(l.Unread)
 			}
@@ -100,22 +101,6 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			}
 			ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 		})
-		c.Key("attention")
-		ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(0, 12, 8).AlignItems(ui.Start).Hidden(o.Observation.Attention == "").Children(func() {
-			status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
-			ui.Text(c, o.Observation.Attention).Grow(1).MinWidth(0).FontSize(theme.FontBody).LineHeight(1.5)
-			action(c, o, ResolveAttention, o.Actions.Resolve)
-		})
-		c.Key("reason")
-		reason := o.Observation.Detail
-		if o.Observation.Phase == Unknown && o.Observation.ObservedAt != "" {
-			reason += " · " + o.Observation.ObservedAt
-		}
-		ui.Text(c, reason).FillWidth().MinWidth(0).Padding(0, 12, 8).
-			FontSize(theme.FontBody).LineHeight(1.5).TextColor(t.TextMuted).Hidden(!summaryReason(o.Observation))
-		c.Key("result")
-		ui.Text(c, o.Observation.Result).FillWidth().MinWidth(0).Padding(0, 12, 8).
-			FontSize(theme.FontBody).SingleLine().Ellipsis("…").Label(l.Result + ": " + o.Observation.Result).Hidden(o.Observation.Result == "")
 		c.Key("body")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(0, 12, 10).Hidden(!open).Children(func() {
 			parts := make([]string, 0, 4)
@@ -127,9 +112,6 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 
 			c.Key("metadata")
 			ui.Text(c, strings.Join(parts, " · ")).FillWidth().MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).Hidden(len(parts) == 0)
-			c.Key("step")
-			ui.Text(c, o.Observation.Detail).FillWidth().MinWidth(0).FontSize(theme.FontBody).LineHeight(1.5).
-				TextColor(t.TextMuted).Hidden(o.Observation.Detail == "" || summaryReason(o.Observation))
 			h := o.BodyHeight
 			if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
 				h = 224
@@ -159,16 +141,11 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 				action(c, o, OpenOrigin, o.Actions.Origin)
 			}
 			action(c, o, OpenDetails, o.Actions.Details)
-			action(c, o, Retry, o.Actions.Retry)
 		})
 		if open && state != nil {
 			c.OnShortcut(0, ui.KeyEscape, func() { state.Expanded = false; state.trigger.Focus(c) })
 		}
 	})
-}
-
-func summaryReason(o Observation) bool {
-	return o.Detail != "" && (o.Phase == Unknown || o.Phase == Failed || o.Phase == Interrupted || o.Phase == Canceled)
 }
 
 func phaseMark(c *ui.Context, o Options, label string) {
@@ -234,8 +211,6 @@ func action(c *ui.Context, o Options, kind IntentKind, label string) {
 		icon = icons.CornerUpLeft()
 	case OpenDetails:
 		icon = icons.PanelRightOpen()
-	case Retry:
-		icon = icons.RotateCcw()
 	}
 	button.IconButton(c, label, icon, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
 		OnClick(func() { o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: kind}) })
@@ -266,7 +241,7 @@ func defaults(l Labels) Labels {
 	pairs := []struct {
 		p *string
 		v string
-	}{{&l.From, "From"}, {&l.To, "To"}, {&l.Copy, "Copy instructions"}, {&l.Instruction, "Original instructions"}, {&l.Result, "Result"}, {&l.Unread, "Unread result"}, {&l.Waiting, "Needs attention"}, {&l.Unknown, "Status unconfirmed"}, {&l.Dispatched, "Dispatched"}, {&l.Queued, "Queued"}, {&l.Running, "Running"}, {&l.Returned, "Returned"}, {&l.Failed, "Failed"}, {&l.Interrupted, "Interrupted"}, {&l.Canceled, "Canceled"}}
+	}{{&l.From, "From"}, {&l.To, "To"}, {&l.Copy, "Copy instructions"}, {&l.Instruction, "Original instructions"}, {&l.Unread, "Unread update"}, {&l.Waiting, "Needs attention"}, {&l.Unknown, "Status unconfirmed"}, {&l.Dispatched, "Dispatched"}, {&l.Queued, "Queued"}, {&l.Running, "Running"}, {&l.Returned, "Returned"}, {&l.Failed, "Failed"}, {&l.Interrupted, "Interrupted"}, {&l.Canceled, "Canceled"}}
 	for _, p := range pairs {
 		if *p.p == "" {
 			*p.p = p.v

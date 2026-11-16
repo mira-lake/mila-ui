@@ -14,7 +14,7 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	original := strings.Repeat("原文 🧭 é — preserve the complete instruction.\n", 40)
 	attempt := taskcard.Attempt{TaskID: "task", ID: "attempt-1", Title: "Keyboard navigation", Instruction: original, Source: "Planning", Target: "Implementation"}
 	states := [2]taskcard.State{}
-	fact := taskcard.Observation{Phase: taskcard.Running, Attention: "Waiting for planning", Unread: true}
+	fact := taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true}
 	side := 0
 	var adopted taskcard.Intent
 	view := func(c *ui.Context) {
@@ -23,7 +23,7 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 			for i := range states {
 				c.Key(i)
 				ui.Column(c).FillWidth().Hidden(i != side).Children(func() {
-					taskcard.Card(c, &states[i], taskcard.Options{Attempt: attempt, Observation: fact, Side: taskcard.Side(i), ReduceMotion: true, Actions: taskcard.Actions{Session: "Other endpoint", Details: "Details", Resolve: "Respond", OnIntent: func(v taskcard.Intent) { adopted = v; side = 1 - side }}})
+					taskcard.Card(c, &states[i], taskcard.Options{Attempt: attempt, Observation: fact, Side: taskcard.Side(i), ReduceMotion: true, Actions: taskcard.Actions{Session: "Other endpoint", Details: "Details", OnIntent: func(v taskcard.Intent) { adopted = v; side = 1 - side }}})
 				})
 			}
 		})
@@ -64,7 +64,6 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	}
 	side = 0
 	fact.Phase = taskcard.Returned
-	fact.Result = "Keyboard paths added"
 	tt.Frame()
 	if !states[0].Expanded || states[0].Scroll.Y != before || !fact.Unread {
 		t.Fatal("fact update stole reading state or acknowledged unread")
@@ -76,8 +75,8 @@ func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	if states[0].Expanded {
 		t.Fatal("Escape did not close")
 	}
-	if !tt.HasText(fact.Result) {
-		t.Fatal("folding hid actual result")
+	if tt.HasText(original) {
+		t.Fatal("folded original remained exposed")
 	}
 }
 
@@ -99,8 +98,7 @@ func TestSelectionFocusAndOperationsSurviveFactUpdate(t *testing.T) {
 		tt.ClickAt(r.X+10, r.Y+10)
 	}
 	tt.Key(ui.Cmd, ui.KeyA)
-	fact.Attention = "Waiting for confirmation"
-	fact.Detail = "Still running"
+	fact.Attention = true
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyC)
 	if tt.Clipboard() != original || !state.Expanded {
@@ -110,7 +108,6 @@ func TestSelectionFocusAndOperationsSurviveFactUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	fact.Phase = taskcard.Failed
-	fact.Detail = "Build failed"
 	tt.Frame()
 	tt.Key(0, ui.KeySpace)
 	if calls != 2 || !state.Expanded {
@@ -128,7 +125,7 @@ func TestNarrowAndIdleLifecycle(t *testing.T) {
 				builds++
 				c.SetTheme(theme.Theme(dark))
 				ui.Column(c).Fill().Padding(12).Hidden(hidden).Children(func() {
-					taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "A long but stable task title", Instruction: strings.Repeat("Long text 中文 🧭\n", 30), Source: "Project planning", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Running, Attention: "Confirm keyboard behavior", Unread: true}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}, ReduceMotion: false})
+					taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "A long but stable task title", Instruction: strings.Repeat("Long text 中文 🧭\n", 30), Source: "Project planning", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}, ReduceMotion: false})
 				})
 			}, width, 800)
 			for _, label := range []string{"Copy instructions", "Open conversation", "View details"} {
@@ -217,13 +214,12 @@ func TestReceivedInstructionsOccupyTrailingInputSide(t *testing.T) {
 	}
 }
 
-func TestCompactDispatchDoesNotTurnReceiptsIntoCaptionRows(t *testing.T) {
+func TestCompactDispatchRetainsOriginalDetails(t *testing.T) {
 	state := taskcard.State{}
-	detail := strings.Repeat("Delivery receipt and current execution detail. ", 8)
 	var bounds ui.Rect
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() {
-			card := taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "Task", Instruction: "Original instructions", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Dispatched, Detail: detail}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}})
+			card := taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "Task", Instruction: "Original instructions", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}})
 			bounds = card.Bounds()
 		})
 	}, 700, 700)
@@ -235,7 +231,7 @@ func TestCompactDispatchDoesNotTurnReceiptsIntoCaptionRows(t *testing.T) {
 	if err := tt.Click("Task"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("Original instructions") || !tt.HasText(detail) {
-		t.Fatal("folding replaced or discarded original facts")
+	if !tt.HasText("Original instructions") {
+		t.Fatal("folding replaced or discarded original instructions")
 	}
 }

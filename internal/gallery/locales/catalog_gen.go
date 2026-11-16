@@ -31652,44 +31652,12 @@ func (msgs Messages) NavOrganizedtaskCards() string {
 	return Catalog.Format(msgs.locale, "navOrganizedtask_cards", nil)
 }
 
-// TcAfterMessage returns a localized message.
-func TcAfterMessage() string { return In(i18n.Locale()).TcAfterMessage() }
-
-// TcAfterMessage returns a localized message.
-func (msgs Messages) TcAfterMessage() string {
-	return Catalog.Format(msgs.locale, "tcAfterMessage", nil)
-}
-
-// TcAsk returns a localized message.
-func TcAsk() string { return In(i18n.Locale()).TcAsk() }
-
-// TcAsk returns a localized message.
-func (msgs Messages) TcAsk() string {
-	return Catalog.Format(msgs.locale, "tcAsk", nil)
-}
-
 // TcBody returns a localized message.
 func TcBody() string { return In(i18n.Locale()).TcBody() }
 
 // TcBody returns a localized message.
 func (msgs Messages) TcBody() string {
 	return Catalog.Format(msgs.locale, "tcBody", nil)
-}
-
-// TcCancel returns a localized message.
-func TcCancel() string { return In(i18n.Locale()).TcCancel() }
-
-// TcCancel returns a localized message.
-func (msgs Messages) TcCancel() string {
-	return Catalog.Format(msgs.locale, "tcCancel", nil)
-}
-
-// TcCancelReason returns a localized message.
-func TcCancelReason() string { return In(i18n.Locale()).TcCancelReason() }
-
-// TcCancelReason returns a localized message.
-func (msgs Messages) TcCancelReason() string {
-	return Catalog.Format(msgs.locale, "tcCancelReason", nil)
 }
 
 // TcCanceled returns a localized message.
@@ -31708,14 +31676,6 @@ func (msgs Messages) TcClose() string {
 	return Catalog.Format(msgs.locale, "tcClose", nil)
 }
 
-// TcConfirm returns a localized message.
-func TcConfirm() string { return In(i18n.Locale()).TcConfirm() }
-
-// TcConfirm returns a localized message.
-func (msgs Messages) TcConfirm() string {
-	return Catalog.Format(msgs.locale, "tcConfirm", nil)
-}
-
 // TcContract returns a localized message.
 func TcContract() string { return In(i18n.Locale()).TcContract() }
 
@@ -31730,14 +31690,6 @@ func TcContractTitle() string { return In(i18n.Locale()).TcContractTitle() }
 // TcContractTitle returns a localized message.
 func (msgs Messages) TcContractTitle() string {
 	return Catalog.Format(msgs.locale, "tcContractTitle", nil)
-}
-
-// TcConversation returns a localized message.
-func TcConversation() string { return In(i18n.Locale()).TcConversation() }
-
-// TcConversation returns a localized message.
-func (msgs Messages) TcConversation() string {
-	return Catalog.Format(msgs.locale, "tcConversation", nil)
 }
 
 // TcCopy returns a localized message.
@@ -31772,28 +31724,12 @@ func (msgs Messages) TcDispatched() string {
 	return Catalog.Format(msgs.locale, "tcDispatched", nil)
 }
 
-// TcFail returns a localized message.
-func TcFail() string { return In(i18n.Locale()).TcFail() }
-
-// TcFail returns a localized message.
-func (msgs Messages) TcFail() string {
-	return Catalog.Format(msgs.locale, "tcFail", nil)
-}
-
 // TcFailed returns a localized message.
 func TcFailed() string { return In(i18n.Locale()).TcFailed() }
 
 // TcFailed returns a localized message.
 func (msgs Messages) TcFailed() string {
 	return Catalog.Format(msgs.locale, "tcFailed", nil)
-}
-
-// TcFailureReason returns a localized message.
-func TcFailureReason() string { return In(i18n.Locale()).TcFailureReason() }
-
-// TcFailureReason returns a localized message.
-func (msgs Messages) TcFailureReason() string {
-	return Catalog.Format(msgs.locale, "tcFailureReason", nil)
 }
 
 // TcFrom returns a localized message.
@@ -31818,22 +31754,6 @@ func TcInterrupted() string { return In(i18n.Locale()).TcInterrupted() }
 // TcInterrupted returns a localized message.
 func (msgs Messages) TcInterrupted() string {
 	return Catalog.Format(msgs.locale, "tcInterrupted", nil)
-}
-
-// TcLastKnown returns a localized message.
-func TcLastKnown() string { return In(i18n.Locale()).TcLastKnown() }
-
-// TcLastKnown returns a localized message.
-func (msgs Messages) TcLastKnown() string {
-	return Catalog.Format(msgs.locale, "tcLastKnown", nil)
-}
-
-// TcMarkRead returns a localized message.
-func TcMarkRead() string { return In(i18n.Locale()).TcMarkRead() }
-
-// TcMarkRead returns a localized message.
-func (msgs Messages) TcMarkRead() string {
-	return Catalog.Format(msgs.locale, "tcMarkRead", nil)
 }
 
 // TcMessage returns a localized message.
@@ -31892,22 +31812,6 @@ func (msgs Messages) TcOrigin() string {
 	return Catalog.Format(msgs.locale, "tcOrigin", nil)
 }
 
-// TcOutcome returns a localized message.
-func TcOutcome() string { return In(i18n.Locale()).TcOutcome() }
-
-// TcOutcome returns a localized message.
-func (msgs Messages) TcOutcome() string {
-	return Catalog.Format(msgs.locale, "tcOutcome", nil)
-}
-
-// TcPartial returns a localized message.
-func TcPartial() string { return In(i18n.Locale()).TcPartial() }
-
-// TcPartial returns a localized message.
-func (msgs Messages) TcPartial() string {
-	return Catalog.Format(msgs.locale, "tcPartial", nil)
-}
-
 // TcPurpose returns a localized message.
 func TcPurpose() string { return In(i18n.Locale()).TcPurpose() }
 
@@ -31916,44 +31820,12 @@ func (msgs Messages) TcPurpose() string {
 	return Catalog.Format(msgs.locale, "tcPurpose", nil)
 }
 
-// TcQuestion returns a localized message.
-func TcQuestion() string { return In(i18n.Locale()).TcQuestion() }
-
-// TcQuestion returns a localized message.
-func (msgs Messages) TcQuestion() string {
-	return Catalog.Format(msgs.locale, "tcQuestion", nil)
-}
-
 // TcQueued returns a localized message.
 func TcQueued() string { return In(i18n.Locale()).TcQueued() }
 
 // TcQueued returns a localized message.
 func (msgs Messages) TcQueued() string {
 	return Catalog.Format(msgs.locale, "tcQueued", nil)
-}
-
-// TcReceipt returns a localized message.
-func TcReceipt() string { return In(i18n.Locale()).TcReceipt() }
-
-// TcReceipt returns a localized message.
-func (msgs Messages) TcReceipt() string {
-	return Catalog.Format(msgs.locale, "tcReceipt", nil)
-}
-
-// TcReceive returns a localized message.
-func TcReceive() string { return In(i18n.Locale()).TcReceive() }
-
-// TcReceive returns a localized message.
-func (msgs Messages) TcReceive() string {
-	return Catalog.Format(msgs.locale, "tcReceive", nil)
-}
-
-// TcReceivedReceipt returns a localized message.
-func TcReceivedReceipt() string { return In(i18n.Locale()).TcReceivedReceipt() }
-
-// TcReceivedReceipt returns a localized message.
-func (msgs Messages) TcReceivedReceipt() string {
-	return Catalog.Format(msgs.locale, "tcReceivedReceipt", nil)
 }
 
 // TcReceivedTitle returns a localized message.
@@ -31970,54 +31842,6 @@ func TcReply() string { return In(i18n.Locale()).TcReply() }
 // TcReply returns a localized message.
 func (msgs Messages) TcReply() string {
 	return Catalog.Format(msgs.locale, "tcReply", nil)
-}
-
-// TcResolve returns a localized message.
-func TcResolve() string { return In(i18n.Locale()).TcResolve() }
-
-// TcResolve returns a localized message.
-func (msgs Messages) TcResolve() string {
-	return Catalog.Format(msgs.locale, "tcResolve", nil)
-}
-
-// TcResult returns a localized message.
-func TcResult() string { return In(i18n.Locale()).TcResult() }
-
-// TcResult returns a localized message.
-func (msgs Messages) TcResult() string {
-	return Catalog.Format(msgs.locale, "tcResult", nil)
-}
-
-// TcResumed returns a localized message.
-func TcResumed() string { return In(i18n.Locale()).TcResumed() }
-
-// TcResumed returns a localized message.
-func (msgs Messages) TcResumed() string {
-	return Catalog.Format(msgs.locale, "tcResumed", nil)
-}
-
-// TcRetry returns a localized message.
-func TcRetry() string { return In(i18n.Locale()).TcRetry() }
-
-// TcRetry returns a localized message.
-func (msgs Messages) TcRetry() string {
-	return Catalog.Format(msgs.locale, "tcRetry", nil)
-}
-
-// TcReturn returns a localized message.
-func TcReturn() string { return In(i18n.Locale()).TcReturn() }
-
-// TcReturn returns a localized message.
-func (msgs Messages) TcReturn() string {
-	return Catalog.Format(msgs.locale, "tcReturn", nil)
-}
-
-// TcReturnFact returns a localized message.
-func TcReturnFact() string { return In(i18n.Locale()).TcReturnFact() }
-
-// TcReturnFact returns a localized message.
-func (msgs Messages) TcReturnFact() string {
-	return Catalog.Format(msgs.locale, "tcReturnFact", nil)
 }
 
 // TcReturned returns a localized message.
@@ -32052,30 +31876,6 @@ func (msgs Messages) TcSource() string {
 	return Catalog.Format(msgs.locale, "tcSource", nil)
 }
 
-// TcStart returns a localized message.
-func TcStart() string { return In(i18n.Locale()).TcStart() }
-
-// TcStart returns a localized message.
-func (msgs Messages) TcStart() string {
-	return Catalog.Format(msgs.locale, "tcStart", nil)
-}
-
-// TcStep returns a localized message.
-func TcStep() string { return In(i18n.Locale()).TcStep() }
-
-// TcStep returns a localized message.
-func (msgs Messages) TcStep() string {
-	return Catalog.Format(msgs.locale, "tcStep", nil)
-}
-
-// TcStopped returns a localized message.
-func TcStopped() string { return In(i18n.Locale()).TcStopped() }
-
-// TcStopped returns a localized message.
-func (msgs Messages) TcStopped() string {
-	return Catalog.Format(msgs.locale, "tcStopped", nil)
-}
-
 // TcTarget returns a localized message.
 func TcTarget() string { return In(i18n.Locale()).TcTarget() }
 
@@ -32098,14 +31898,6 @@ func TcTo() string { return In(i18n.Locale()).TcTo() }
 // TcTo returns a localized message.
 func (msgs Messages) TcTo() string {
 	return Catalog.Format(msgs.locale, "tcTo", nil)
-}
-
-// TcUnconfirm returns a localized message.
-func TcUnconfirm() string { return In(i18n.Locale()).TcUnconfirm() }
-
-// TcUnconfirm returns a localized message.
-func (msgs Messages) TcUnconfirm() string {
-	return Catalog.Format(msgs.locale, "tcUnconfirm", nil)
 }
 
 // TcUnknown returns a localized message.
@@ -32140,18 +31932,50 @@ func (msgs Messages) TcWaiting() string {
 	return Catalog.Format(msgs.locale, "tcWaiting", nil)
 }
 
-// TcReset returns a localized message.
-func TcReset() string { return In(i18n.Locale()).TcReset() }
-
-// TcReset returns a localized message.
-func (msgs Messages) TcReset() string {
-	return Catalog.Format(msgs.locale, "tcReset", nil)
-}
-
 // TcReceivedReply returns a localized message.
 func TcReceivedReply() string { return In(i18n.Locale()).TcReceivedReply() }
 
 // TcReceivedReply returns a localized message.
 func (msgs Messages) TcReceivedReply() string {
 	return Catalog.Format(msgs.locale, "tcReceivedReply", nil)
+}
+
+// TcIconsTarget returns a localized message.
+func TcIconsTarget() string { return In(i18n.Locale()).TcIconsTarget() }
+
+// TcIconsTarget returns a localized message.
+func (msgs Messages) TcIconsTarget() string {
+	return Catalog.Format(msgs.locale, "tcIconsTarget", nil)
+}
+
+// TcIconsReply returns a localized message.
+func TcIconsReply() string { return In(i18n.Locale()).TcIconsReply() }
+
+// TcIconsReply returns a localized message.
+func (msgs Messages) TcIconsReply() string {
+	return Catalog.Format(msgs.locale, "tcIconsReply", nil)
+}
+
+// TcTaskSelection returns a localized message.
+func TcTaskSelection() string { return In(i18n.Locale()).TcTaskSelection() }
+
+// TcTaskSelection returns a localized message.
+func (msgs Messages) TcTaskSelection() string {
+	return Catalog.Format(msgs.locale, "tcTaskSelection", nil)
+}
+
+// TcStatus returns a localized message.
+func TcStatus() string { return In(i18n.Locale()).TcStatus() }
+
+// TcStatus returns a localized message.
+func (msgs Messages) TcStatus() string {
+	return Catalog.Format(msgs.locale, "tcStatus", nil)
+}
+
+// TcAttention returns a localized message.
+func TcAttention() string { return In(i18n.Locale()).TcAttention() }
+
+// TcAttention returns a localized message.
+func (msgs Messages) TcAttention() string {
+	return Catalog.Format(msgs.locale, "tcAttention", nil)
 }
