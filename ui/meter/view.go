@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"time"
@@ -80,11 +79,19 @@ func (s *usageInspection) active(items []usageTrackItem, hovered, focused int) i
 	return -1
 }
 
-func usageTrackItems(c *ui.Context, o UsageMeterOptions, parts []status.CompositionPart, comparable bool) []usageTrackItem {
-	items := make([]usageTrackItem, 0, len(parts)+1)
+func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usageTrackItem {
+	count := 2
+	if len(o.Segments) > 0 && comparable {
+		count = len(o.Segments) + 1
+	}
+	items := make([]usageTrackItem, 0, count)
 	if len(o.Segments) > 0 && comparable {
 		for i, segment := range o.Segments {
-			items = append(items, usageTrackItem{usageItemKey{ID: segment.ID}, segment.Label, segment.Value, parts[i].Color})
+			color := segment.Color
+			if color == ui.Transparent {
+				color = UsageColor(i)
+			}
+			items = append(items, usageTrackItem{usageItemKey{ID: segment.ID}, segment.Label, segment.Value, color})
 		}
 	} else {
 		items = append(items, usageTrackItem{usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), o.Used, c.Theme().Accent})
@@ -194,8 +201,9 @@ func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterO
 		for i, item := range items {
 			c.Key(item.key)
 			chosen := s.hasPinned && s.pinned == item.key
+			quantity := usageQuantity(item.value, o.Unit)
 			b := ui.ToggleBase(c, &chosen).Column().AlignItems(ui.Stretch).Justify(ui.Start).MinWidth(0).Basis(100).Grow(1).Shrink(1).Padding(0).Radius(c.Theme().Radius).
-				Label(item.label + ", " + usageQuantity(item.value, o.Unit)).Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) })
+				Label(item.label + ", " + quantity).Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) })
 			if b.Hovered() {
 				*hovered = i
 			}
@@ -209,7 +217,7 @@ func usageInteractiveLegend(c *ui.Context, items []usageTrackItem, o UsageMeterO
 					ui.Box(c).Size(7, 7).Radius(2).Margin(theme.SpaceMicro, 0, 0, 0).Background(item.color).Shrink(0)
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 						ui.Text(c, item.label).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-						ui.Text(c, usageQuantity(item.value, o.Unit)).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").FontWeight(500)
+						ui.Text(c, quantity).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").FontWeight(500)
 					})
 				})
 			})
