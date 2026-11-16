@@ -113,7 +113,7 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 }
 
 func notificationCenterCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 623, ID: "notification-center", Name: galleryText("zh-Hans", "ncTitle"), ShortName: galleryText("zh-Hans", "ncTitle"), Purpose: galleryText("zh-Hans", "ncPurpose"), NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Doc: "docs/components/notification-center.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+	return CatalogEntry{Index: 708, ID: "notification-center", Name: galleryText("zh-Hans", "ncTitle"), ShortName: galleryText("zh-Hans", "ncTitle"), Purpose: galleryText("zh-Hans", "ncPurpose"), NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Doc: "docs/components/notification-center.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) { s.NotificationCenter[1].render(c) },
 		sections: func(s *State) []documentSection {
 			return []documentSection{{ID: "usage", Title: galleryText(s.locale, "ncTitle"), Body: func(c *ui.Context, width float32) {

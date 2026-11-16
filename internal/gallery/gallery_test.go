@@ -38,7 +38,7 @@ func TestCatalogStableAndUsable(t *testing.T) {
 			t.Fatalf("retired legacy entry remained in active catalog: %s", e.ID)
 		}
 		if e.Name != pageNames[e.Index] || (i > 0 && e.Index <= entries[i-1].Index) {
-			t.Fatalf("changed index at position %d: code=%s index=%d name=%q legacy=%q", i, e.Code, e.Index, e.Name, pageNames[e.Index])
+			t.Errorf("changed index at position %d: code=%s index=%d name=%q legacy=%q", i, e.Code, e.Index, e.Name, pageNames[e.Index])
 		}
 		if _, err := os.Stat("../../" + e.Doc); err != nil {
 			t.Errorf("page %d: %s: %v", i, e.Doc, err)

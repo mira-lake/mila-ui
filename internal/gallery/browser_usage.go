@@ -1,6 +1,8 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/search-results.md":      searchResultsUsage,
+	"docs/components/table-of-contents.md":   `tableofcontents.Navigation(c, &directory, headings, reading, tableofcontents.Options{Label: "Contents", OnNavigate: navigate})`,
 	"docs/components/notification-center.md": notificationCenterSource,
 	"docs/components/expandable-text.md":     expandableTextSource(0, "en"),
 	"docs/components/editable-text.md":       editableTextSource(0, "en", &editableTextDemo{}),
@@ -84,6 +86,7 @@ notices.Show(c, notification.NotificationOptions{
 })`,
 	"docs/components/tree-table.md":        `treetable.TreeTable(c, model, columns, renderCell, treetable.TreeTableOptions{Label: "Resources", Compare: compareValues}).Height(480)`,
 	"docs/components/table.md":             `table.Table(c, &model.List, columns, len(rows), cell, table.TableOptions{Label: "Projects"}).Height(318)`,
+	"docs/components/toolbar.md":           `toolbar.Toolbar(c, &bar, groups, toolbar.Options{Label: "Actions"})`,
 	"docs/components/selection-toolbar.md": `selectionbar.Bar(c, selectionbar.Options{Count: selection.Len(), Total: len(rows), Actions: actions, OnClear: selection.Clear, ReturnFocus: &tableFocus})`,
 	"docs/components/stepper.md":           `stepper.Stepper(c, model.Items, stepper.StepperOptions{CurrentID: model.CurrentID})`,
 	"docs/components/tabs.md":              `tabs.Tabs(c, &model.SelectedID, pages, tabs.TabsOptions{Label: "Content tabs"})`,
