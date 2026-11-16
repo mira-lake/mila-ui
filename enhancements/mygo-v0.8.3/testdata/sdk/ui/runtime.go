@@ -459,9 +459,11 @@ type engine struct {
 	partPaints    int
 	noParts       bool
 	paceEvery     int
-	paceRate      float32
-	pacedAt       time.Time
-	pacedNext     time.Time
+	// paceInterval bounds pure repaint frequency when the display rate is unknown.
+	paceInterval time.Duration
+	paceRate     float32
+	pacedAt      time.Time
+	pacedNext    time.Time
 	// inkStale tells that elements moved since commit found their ink
 	// (node.ink), as poses do in frames that only paint: painting then
 	// skips none.
@@ -913,9 +915,13 @@ func (rt *engine) next() {
 // surface is told, where it can have the display refresh as often
 // (platform.FrameRateSurface), as ProMotion displays do; elsewhere, and
 // until it does, the refreshes between draw nothing (surfaceFrame). With
-// the display's rate unknown, as in browsers, frames come at each.
+// the display's rate unknown, as in browsers, a time interval bounds repainting.
 func (rt *engine) pace(fps float32) {
 	every, rate := 1, float32(0)
+	rt.paceInterval = 0
+	if fps > 0 && rt.host.refreshRate() <= 0 {
+		rt.paceInterval = time.Duration(float64(time.Second) / float64(fps))
+	}
 	if hz := rt.host.refreshRate(); fps > 0 && hz > 0 {
 		// A display of 59.94 Hz draws 30 frames a second every 2.
 		every = max(1, int(hz/fps+0.05))
@@ -935,7 +941,15 @@ func (rt *engine) pace(fps float32) {
 // early at most, as refreshes come a little late or early.
 func (rt *engine) paceSkips() bool {
 	hz := rt.host.refreshRate()
-	if !rt.redraw || rt.paceEvery <= 1 || hz <= 0 || rt.pacedAt.IsZero() {
+	if !rt.redraw || rt.pacedAt.IsZero() {
+		return false
+	}
+	if rt.paceInterval > 0 {
+		// A small tolerance avoids losing a whole refresh to clock rounding
+		// or slightly early rAF callbacks at an otherwise exact deadline.
+		return rt.now().Sub(rt.pacedAt) < rt.paceInterval-min(time.Millisecond, rt.paceInterval/20)
+	}
+	if rt.paceEvery <= 1 || hz <= 0 {
 		return false
 	}
 	due := time.Duration((float32(rt.paceEvery) - 0.5) * float32(time.Second) / hz)
@@ -967,7 +981,11 @@ func (rt *engine) surfaceFrame() {
 			// A frame asked for would come at once, again and again
 			// until this one is due: the repaint timer asks for it then.
 			hz := rt.host.refreshRate()
-			rt.repaintDue = rt.pacedAt.Add(time.Duration(float64(rt.paceEvery) * float64(time.Second) / float64(hz)))
+			interval := rt.paceInterval
+			if interval == 0 {
+				interval = time.Duration(float64(rt.paceEvery) * float64(time.Second) / float64(hz))
+			}
+			rt.repaintDue = rt.pacedAt.Add(interval)
 			rt.pacedNext = rt.repaintDue
 			rt.host.repaintTimer(rt.repaintDue)
 			return
@@ -982,7 +1000,7 @@ func (rt *engine) surfaceFrame() {
 		// The frame the timer asked for keeps the pace's own times, as the
 		// timer fires a little late: frames would come later and later.
 		rt.pacedNext = time.Time{}
-		if d := rt.pacedAt.Sub(next); d > -time.Millisecond && float32(d.Seconds())*rt.host.refreshRate() < 1 {
+		if d := rt.pacedAt.Sub(next); d > -time.Millisecond && float32(d.Seconds())*rt.host.refreshRate() < 1 && (rt.paceInterval == 0 || d < rt.paceInterval) {
 			rt.pacedAt = next
 		}
 	}
