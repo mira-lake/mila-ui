@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -156,9 +157,7 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 					for i, cat := range v.Categories {
 						c.Key(cat.ID)
 						ui.Column(c).Gap(theme.SpaceMicro).Children(func() {
-							amount := cat.Value
-							amount.Quality = ""
-							value := contextUsageAmount(amount)
+							value := contextCapacityAmount(cat.Value)
 							label := cat.Name + " · " + value
 							if cat.Value.Quality != "" {
 								label += " · " + cat.Value.Quality
@@ -257,6 +256,17 @@ func contextCapacityCategoryColor(index int, cat ContextCategory) ui.Color {
 	return UsageColor(index)
 }
 
+// An unformatted quantity must not acquire the integer precision of token counts.
+func contextCapacityAmount(v ContextAmount) string {
+	if !contextWindowAmountValid(v) {
+		return "—"
+	}
+	if v.Text != "" {
+		return v.Text
+	}
+	return strconv.FormatFloat(v.Amount, 'g', -1, 64)
+}
+
 func contextCapacityValues(c *ui.Context, v ContextSnapshot) {
 	items := []struct {
 		label string
@@ -278,9 +288,7 @@ func contextCapacityValues(c *ui.Context, v ContextSnapshot) {
 		ui.Row(c).FillWidth().Gap(theme.SpaceControl).AlignItems(ui.Baseline).Children(func() {
 			for i, item := range items {
 				c.Key(i)
-				value := item.value
-				value.Quality = ""
-				text := contextUsageAmount(value)
+				text := contextCapacityAmount(item.value)
 				t := ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(text).FontFeatures("tnum").Selectable()
 				if i == 0 {
 					t.FontSize(theme.FontSection).FontWeight(600).TextColor(ContextPercentColor(c, v))

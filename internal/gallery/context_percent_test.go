@@ -28,7 +28,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 		t.Fatal("state did not update locally or crossed into the directory preview")
 	}
 	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))
-	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 2 || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "snapshot.Categories") {
+	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 2 || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "snapshot.Categories") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), `Text: "49.2"`) {
 		t.Fatal("category setting did not update the actual popup snapshot and public usage")
 	}
 	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))
@@ -46,7 +46,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 		t.Fatal("overflow was clipped")
 	}
 	source := contextPercentSource(&s.ContextPercents.Form, "zh-Hans")
-	if !strings.Contains(source, "Amount: 110") || !strings.Contains(source, "meter.ContextPercent(c, snapshot)") {
+	if !strings.Contains(source, "Amount: 110") || !strings.Contains(source, "meter.ContextPercent(c, snapshot)") || !strings.Contains(source, `Remaining: meter.ContextAmount{Known: true, Amount: 0, Text: "0.0"}`) {
 		t.Fatal("usage did not match the current example")
 	}
 	if n := testing.AllocsPerRun(20, func() { contextPercentSource(&s.ContextPercents.Form, "zh-Hans") }); n != 0 {

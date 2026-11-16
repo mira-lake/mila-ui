@@ -147,3 +147,33 @@ func TestContextCapacityCompositionKeepsSmallAmountsAndSharedColors(t *testing.T
 		}
 	}
 }
+
+func TestContextCapacityDefaultAmountsPreserveFractions(t *testing.T) {
+	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: .2}, Window: meter.ContextAmount{Known: true, Amount: 1}, Remaining: meter.ContextAmount{Known: true, Amount: .8}, CategoriesComparable: true, Categories: []meter.ContextCategory{{ID: "trace", Name: "Trace", Value: meter.ContextAmount{Known: true, Amount: .2}}}}
+	state := meter.NewContextCapacityState(v)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Padding(12).Children(func() { meter.ContextCapacity(c, state, nil) })
+	}, 390, 600)
+	tt.SetLocale("en")
+	if err := tt.Click("Context capacity 20.0%"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("0.2") || !tt.HasText("0.8") {
+		t.Fatalf("unformatted fractions were lost: %v", tt.Texts())
+	}
+	if err := tt.Click("Breakdown"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasText("Trace · 0.2") {
+		t.Fatal("unformatted category fraction was rounded to zero")
+	}
+	next := state.Snapshot()
+	next.Used.Text = "≈0.20"
+	state.Update(next.Ref, next)
+	tt.Frame()
+	if !tt.HasText("≈0.20") {
+		t.Fatal("host amount formatting was not preserved")
+	}
+}

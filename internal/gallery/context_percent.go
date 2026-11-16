@@ -80,11 +80,16 @@ func renderContextPercent(c *ui.Context, d *contextPercentDemo, window string) {
 func contextPercentSource(d *contextPercentDemo, locale string) string {
 	d.init()
 	return d.code.get(contextPercentCodeKey{locale, d.Used, d.Unknown, d.Categories}, func() string {
-		code := fmt.Sprintf("snapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g},\n    Window: meter.ContextAmount{Known: true, Amount: 100},\n}\nmeter.ContextPercent(c, snapshot)\n\n// The same occupancy tone can be used by other native indicators.\ntone := meter.ContextPercentColor(c, snapshot)\n_ = tone", !d.Unknown, d.Used)
-		if d.Categories && !d.Unknown {
-			code += fmt.Sprintf("\nsnapshot.CategoriesComparable = true\nsnapshot.Categories = []meter.ContextCategory{\n {ID: \"messages\", Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g}},\n {ID: \"tools\", Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g}},\n}\n", percentCopy(locale, "Messages"), d.Used*.6, percentCopy(locale, "Tools"), d.Used*.4)
+		v := d.snapshot(locale, "percent-form")
+		code := fmt.Sprintf("snapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: 100, Text: %q},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n}\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+		if len(v.Categories) > 0 {
+			code += "snapshot.CategoriesComparable = true\nsnapshot.Categories = []meter.ContextCategory{\n"
+			for _, cat := range v.Categories {
+				code += fmt.Sprintf("    {ID: %q, Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, cat.Value.Amount, cat.Value.Text)
+			}
+			code += "}\n"
 		}
-		return code + "\n// Retain capacity on the original host object, outside View.\ncapacity := meter.NewContextCapacityState(snapshot)\nmeter.ContextCapacity(c, capacity, nil)\n"
+		return code + "\n// Retain capacity on the original host object, outside View.\ncapacity := meter.NewContextCapacityState(snapshot)\n\n// In View, use the original snapshot and capacity state.\nmeter.ContextPercent(c, snapshot)\nmeter.ContextCapacity(c, capacity, nil)\n\n// The same occupancy tone can be used by other native indicators.\ntone := meter.ContextPercentColor(c, snapshot)\n_ = tone\n"
 	})
 }
 
