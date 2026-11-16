@@ -50,7 +50,8 @@ type Options struct {
 
 // Card renders a compact dispatch with independent disclosure and operation
 // regions. Key it by the stable original attempt/occurrence before construction.
-// Nil state keeps details open. Updates never toggle disclosure or scroll to end.
+// Nil state keeps details open without a disclosure control. Updates never
+// toggle disclosure or scroll to end.
 // There are no timers, polling, percentage guesses or session-state inference.
 func Card(c *ui.Context, state *State, o Options) ui.Element {
 	t := c.Theme()
@@ -77,9 +78,15 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 		if o.Observation.Unread {
 			description += " · " + l.Unread
 		}
-		trigger := ui.ButtonBase(c).FillWidth().MinWidth(0).MinHeight(40).Padding(10, 12).
-			Gap(9).AlignItems(ui.Center).Radius(theme.RadiusPanel).Label(o.Attempt.Title).
-			Description(description).Expanded(open).Cursor(ui.CursorPointer)
+		var trigger ui.Element
+		if state == nil {
+			trigger = ui.Row(c).Role(ui.RoleGroup)
+		} else {
+			trigger = ui.ButtonBase(c).Expanded(open).Cursor(ui.CursorPointer)
+		}
+		trigger.FillWidth().MinWidth(0).MinHeight(40).Padding(10, 12).
+			Gap(9).AlignItems(ui.Center).Radius(theme.RadiusPanel).
+			Label(o.Attempt.Title).Description(description)
 		if state != nil {
 			trigger.Bind(&state.trigger).OnClick(func() { state.Expanded = !state.Expanded })
 		}
@@ -106,8 +113,8 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 				arrow = icons.ChevronUp()
 			}
 			c.Key("chevron")
-			chevron := ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
-			if trigger.Hovered() || trigger.FocusVisible() || trigger.Pressed() {
+			chevron := ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true).Hidden(state == nil)
+			if state != nil && (trigger.Hovered() || trigger.FocusVisible() || trigger.Pressed()) {
 				chevron.TextColor(t.Text)
 			}
 		})

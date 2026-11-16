@@ -10,6 +10,26 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestNilReadingStateShowsOriginalWithoutInertDisclosure(t *testing.T) {
+	const title = "Original dispatch"
+	const original = "Keep the entire instruction 中文 🧭."
+	tt := ui.NewTester(func(c *ui.Context) {
+		taskcard.Card(c, nil, taskcard.Options{Attempt: taskcard.Attempt{Title: title, Instruction: original}})
+	}, 440, 400)
+	if !tt.HasText(original) {
+		t.Fatal("nil reading state must keep the original open")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, title); ok {
+		t.Fatal("fixed-open reading must not advertise an inert disclosure button")
+	}
+	if err := tt.Click("Copy instructions"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != original || !tt.HasText(original) {
+		t.Fatal("fixed-open original lost reading or copying")
+	}
+}
+
 func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
 	original := strings.Repeat("原文 🧭 é — preserve the complete instruction.\n", 40)
 	attempt := taskcard.Attempt{TaskID: "task", ID: "attempt-1", Title: "Keyboard navigation", Instruction: original, Source: "Planning", Target: "Implementation"}
