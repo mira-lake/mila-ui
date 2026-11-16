@@ -1023,5 +1023,16 @@
   "capacityUnknown": "占用比例未知",
   "capacityUsed": "占用",
   "capacityWindow": "窗口",
-  "capacityWindowShare": "占窗 {percent}"
+  "capacityWindowShare": "占窗 {percent}",
+  "todoTitle": "任务清单",
+  "todoAllDone": "全部完成",
+  "todoCount": "已完成 {done} / {total} 项",
+  "todoClose": "关闭任务清单",
+  "todoUpdating": "正在更新计划…",
+  "todoEmpty": "暂无执行步骤",
+  "todoPending": "待办",
+  "todoRunning": "进行中",
+  "todoCompleted": "已完成",
+  "todoUnknown": "状态未知",
+  "todoItem": "{title}，{status}"
 }

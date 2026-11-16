@@ -1316,7 +1316,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Send()
 	case "问答与审批":
 		return icons.ShieldCheck()
-	case "任务与计划", "任务清单":
+	case "AI 任务清单", "任务与计划", "任务清单":
 		return icons.ListTodo()
 	case "文件与 Git":
 		return icons.GitBranch()
