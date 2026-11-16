@@ -799,5 +799,33 @@
   "searchResultsKeysSearch": "Enter Search",
   "searchResultsKeysList": "↓ Results   ↑ ↓ Browse   Enter Preview",
   "searchResultsKeysPreview": "Esc Results",
-  "searchResultsKeysOpen": "Alt+Enter Open"
+  "searchResultsKeysOpen": "Alt+Enter Open",
+  "@selectionBarAnnounce": {
+    "description": "Accessible count announcement after the host selection changes; the number and noun are host facts.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "noun": {
+        "type": "String"
+      }
+    }
+  },
+  "@selectionBarClear": {
+    "description": "Accessible name and tooltip of the selection-clearing icon button."
+  },
+  "@selectionBarItem": {
+    "description": "Default singular noun for the selected objects."
+  },
+  "@selectionBarItems": {
+    "description": "Default plural noun for the selected objects."
+  },
+  "@selectionBarLabel": {
+    "description": "Accessible name of the contextual selection action toolbar."
+  },
+  "selectionBarAnnounce": "{count} {noun} selected",
+  "selectionBarClear": "Clear selection",
+  "selectionBarItem": "item",
+  "selectionBarItems": "items",
+  "selectionBarLabel": "Selection actions"
 }

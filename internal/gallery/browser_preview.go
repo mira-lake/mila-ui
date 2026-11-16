@@ -153,6 +153,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderTable(c, s.Tables.demo(true), true)
 		return
 	}
+	if e.ID == "selection-toolbar" {
+		renderSelectionToolbarPreview(c, s.SelectionToolbars.demo(0, true, false))
+		return
+	}
 	if index := sidebarIndex(e.ID); index >= 0 {
 		renderSidebarForm(c, index, &s.Sidebar.Previews[index], true)
 		return

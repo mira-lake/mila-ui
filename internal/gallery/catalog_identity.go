@@ -103,6 +103,7 @@ var navigationEnglishNames = map[string]string{
 	"徽标":           "Badge",
 	"表格":           "Table",
 	"分页":           "Pagination",
+	"多选操作条":        "Selection Toolbar",
 	"数据展示":         "Data Display",
 	"状态与反馈":        "Status & Feedback",
 	"弹层":           "Overlay",

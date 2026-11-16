@@ -7003,5 +7003,72 @@
   "searchResultsFailure": "源文件搜索失败，请重新搜索。",
   "navSearchResults": "搜索结果",
   "catalog_search_results_name": "搜索结果",
-  "catalog_search_results_purpose": "浏览精确的文本命中，阅读并打开源文件。"
+  "catalog_search_results_purpose": "浏览精确的文本命中，阅读并打开源文件。",
+  "catalog_selection_toolbar_name": "多选操作条",
+  "catalog_selection_toolbar_purpose": "勾选表格行后显示数量、批量动作和清除入口；可嵌入表格下方，也可由宿主放在自己的有界容器内悬浮。",
+  "selectionToolbarEmbedded": "嵌入使用",
+  "selectionToolbarFloating": "容器内悬浮",
+  "selectionToolbarContractTitle": "控件合同",
+  "selectionToolbarContract": "操作条只读取宿主提供的数量、动作和可用性。点击动作或清除只触发一次对应回调；是否清空选择、如何执行以及结果文案都由宿主决定。数量槽按 Total 预留宽度，数字增减不会推动动作按钮。进入和退出在宿主布局中完成，悬浮形态的位置也由宿主的有界容器安排。",
+  "selectionToolbarReduceMotion": "减少动画",
+  "selectionToolbarRestore": "恢复项目",
+  "selectionToolbarCaption": "项目",
+  "selectionToolbarProject": "个项目",
+  "selectionToolbarProjects": "个项目",
+  "selectionToolbarOwner": "负责人",
+  "selectionToolbarStatus": "状态",
+  "selectionToolbarReview": "评审中",
+  "selectionToolbarActive": "进行中",
+  "selectionToolbarRisk": "有风险",
+  "selectionToolbarDone": "已完成",
+  "selectionToolbarSelectAll": "全选项目",
+  "selectionToolbarSelectRow": "选择 {name}",
+  "selectionToolbarArchive": "归档",
+  "selectionToolbarMarkReviewed": "标记已评审",
+  "selectionToolbarDelete": "删除",
+  "selectionToolbarNoResult": "尚未执行动作",
+  "selectionToolbarArchivedOne": "已归档 1 个项目",
+  "selectionToolbarArchivedMany": "已归档 {count} 个项目",
+  "selectionToolbarDeletedOne": "已删除 1 个项目",
+  "selectionToolbarDeletedMany": "已删除 {count} 个项目",
+  "selectionToolbarReviewedOne": "已将 1 个项目标记为已评审",
+  "selectionToolbarReviewedMany": "已将 {count} 个项目标记为已评审",
+  "selectionToolbarClearedOne": "已清除 1 个项目的选择",
+  "selectionToolbarClearedMany": "已清除 {count} 个项目的选择",
+  "@selectionToolbarSelectRow": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@selectionToolbarArchivedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@selectionToolbarDeletedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@selectionToolbarReviewedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@selectionToolbarClearedMany": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "selectionToolbarColumnProject": "项目"
 }

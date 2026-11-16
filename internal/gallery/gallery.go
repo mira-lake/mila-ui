@@ -102,6 +102,7 @@ type State struct {
 	Filters                 filterFamily
 	DateReels               dateReelFamily
 	Tables                  tableFamily
+	SelectionToolbars       selectionToolbarFamily
 	TreeTables              treeTableFamily
 	Paginations             paginationFamily
 	Links                   linkFamily
