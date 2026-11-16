@@ -2,12 +2,14 @@ package meter
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"slices"
+	"strings"
 )
 
 // ContextRef identifies the original program, session, window incarnation and
@@ -115,70 +117,66 @@ func contextFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) 
 func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRead)) ui.Element {
 	v := s.snapshot
 	ratio, known := contextPercentRatio(v)
-	percent := "未知"
-	if known {
-		percent = contextPercentText(c, v, ratio, known)
-	}
+	percent := contextPercentText(c, v, ratio, known)
 	return ui.Row(c).AlignSelf(ui.Start).Children(func() {
 		c.Key("context-capacity")
 		b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).AlignSelf(ui.Start).Bind(&s.anchor).
-			Label("上下文容量 " + percent).Children(func() {
+			Label(i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})).Children(func() {
 			ContextRing(c, v)
 			ContextPercent(c, v)
 		}).OnClick(func() { s.open = !s.open })
 		surface.Popover(c, b, &s.open, func() {
-			ui.Text(c, "上下文窗口").FontWeight(600)
-			ui.Text(c, v.Scope+" · "+v.Basis+" · "+v.At+" · "+v.SourceLabel).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
-			ui.Row(c).Wrap().AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
-				for _, item := range []struct {
-					name  string
-					value ContextAmount
-				}{{"占用", v.Used}, {"窗口", v.Window}, {"余量", v.Remaining}} {
-					c.Key(item.name)
-					status.StableValue(c, status.ValueOptions{Label: item.name, Known: item.value.Known, Value: item.value.Text, Missing: "未知", Quality: item.value.Quality})
+			ui.Text(c, i18n.Text(c, "capacityTitle", nil)).FontWeight(600)
+			meta := []string{}
+			for _, text := range []string{v.Scope, v.Basis, v.At, v.SourceLabel} {
+				if text != "" {
+					meta = append(meta, text)
 				}
-			})
-			if known && ratio > 1 {
-				ui.Text(c, "已超过最大窗口；图形不表示完整占用比例").TextColor(ContextPercentColor(c, v))
 			}
+			if len(meta) > 0 {
+				ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+			}
+			contextCapacityValues(c, v)
 			ContextCapacityTrack(c, v)
 			if v.Detail != "" {
 				ui.Text(c, v.Detail).FontSize(theme.FontCaption).Selectable()
 			}
-			ui.Text(c, v.Body).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			if v.Body != "" {
+				ui.Text(c, v.Body).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			}
 			c.Key("read-context")
-			button.StyleButton(c, ui.Button(c, "查看完整上下文"), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: read == nil || !v.Readable}).OnClick(func() {
+			button.StyleButton(c, ui.Button(c, i18n.Text(c, "capacityRead", nil)), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: read == nil || !v.Readable}).AlignSelf(ui.Start).OnClick(func() {
 				if read != nil && v.Readable {
 					read(ContextRead{Ref: v.Ref})
 				}
 			})
 			if len(v.Categories) > 0 {
 				c.Key("context-categories")
-				ui.Collapsible(c, "分类明细", &s.expanded, func() {
-					for _, cat := range v.Categories {
+				ui.Collapsible(c, i18n.Text(c, "usageBreakdown", nil), &s.expanded, func() {
+					for i, cat := range v.Categories {
 						c.Key(cat.ID)
 						ui.Column(c).Gap(theme.SpaceMicro).Children(func() {
-							value := "未知"
-							if cat.Value.Known {
-								value = cat.Value.Text
-							}
+							amount := cat.Value
+							amount.Quality = ""
+							value := contextUsageAmount(amount)
 							label := cat.Name + " · " + value
 							if cat.Value.Quality != "" {
 								label += " · " + cat.Value.Quality
 							}
 							if v.Window.Known && contextFinite(v.Window.Amount) && v.Window.Amount > 0 && cat.Value.Known && contextFinite(cat.Value.Amount) && cat.Value.Amount >= 0 && cat.Percent != "" {
-								label += " · 占窗 " + cat.Percent
+								label += " · " + i18n.Text(c, "capacityWindowShare", map[string]any{"percent": cat.Percent})
 							}
-							if cat.Readable && read != nil {
-								button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet}).MinWidth(0).Padding(theme.SpaceInline).Label(label).Justify(ui.Start).Children(func() { ui.Text(c, label).MinWidth(0) }).OnClick(func() { read(ContextRead{Ref: v.Ref, Category: cat.ID}) })
-							} else {
-								ui.Text(c, label).Selectable()
-							}
+							ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+								ui.Box(c).Size(7, 7).Radius(2).Shrink(0).Background(contextCapacityCategoryColor(i, cat)).AccessHidden(true)
+								if cat.Readable && read != nil {
+									button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet}).Grow(1).MinWidth(0).Padding(theme.SpaceInline).Label(label).Justify(ui.Start).Children(func() { ui.Text(c, label).MinWidth(0) }).OnClick(func() { read(ContextRead{Ref: v.Ref, Category: cat.ID}) })
+								} else {
+									ui.Text(c, label).MinWidth(0).Selectable()
+								}
+							})
 						})
 					}
 				})
-			} else {
-				ui.Text(c, "未提供分类统计").FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
 		})
 	})
@@ -207,33 +205,101 @@ func ContextRing(c *ui.Context, v ContextSnapshot) {
 }
 
 // ContextCapacityTrack draws comparable category amounts against the window,
-// falling back to total usage when categories are absent or incomparable.
-// Unknown or overflowing capacity uses CompositionTrack's warning presentation.
+// falling back to observed usage when categories are absent or incomparable.
+// Known overage saturates the rail and retains a specific over-window notice;
+// unknown/invalid observations keep an empty rail and an unavailable reading.
+// Invalid comparable category compositions retain CompositionTrack's fallback.
 func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
-	total := float64(0)
-	if v.Window.Known {
-		total = v.Window.Amount
-	}
-	parts := []status.CompositionPart{}
-	if len(v.Categories) > 0 && v.CategoriesComparable {
-		for i, cat := range v.Categories {
-			amount := math.NaN()
-			if cat.Value.Known {
-				amount = cat.Value.Amount
-			}
-			color := cat.Color
-			if color == ui.Transparent {
-				colors := []ui.Color{c.Theme().Accent, theme.Colors(c.Theme().Dark).Brand, c.Theme().Warning}
-				color = colors[i%len(colors)]
-			}
-			parts = append(parts, status.CompositionPart{Amount: amount, Color: color})
+	ratio, known := contextPercentRatio(v)
+	total := v.Window.Amount
+	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
+		unknown := !v.Window.Known || !contextFinite(total) || total <= 0
+		categories := len(v.Categories) > 0 && v.CategoriesComparable
+		if !known && !categories {
+			unknown = true
 		}
-	} else if v.Used.Known {
-		parts = append(parts, status.CompositionPart{Amount: v.Used.Amount, Color: c.Theme().Accent})
-	} else {
-		total = 0
+		if unknown {
+			capacityTrack(c, 8).Background(c.Theme().Border).Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
+		} else if known && ratio > 1 {
+			// This is observed overage, not an invalid category decomposition.
+			status.CompositionTrack(c, total, []status.CompositionPart{{Amount: total, Color: c.Theme().Accent}}, "")
+		} else {
+			parts := make([]status.CompositionPart, 0, len(v.Categories)+1)
+			if categories {
+				for i, cat := range v.Categories {
+					amount := math.NaN()
+					if cat.Value.Known {
+						amount = cat.Value.Amount
+					}
+					parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(i, cat)})
+				}
+			} else {
+				parts = append(parts, status.CompositionPart{Amount: v.Used.Amount, Color: c.Theme().Accent})
+			}
+			status.CompositionTrack(c, total, parts, i18n.Text(c, "capacityCompositionUnknown", nil))
+		}
+		notice := ""
+		if !known {
+			notice = i18n.Text(c, "capacityUnknown", nil)
+		} else if ratio > 1 {
+			notice = i18n.Text(c, "capacityOver", nil)
+		}
+		if notice != "" {
+			ui.Text(c, notice).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(notice).Role(ui.RoleStatus)
+		}
+	})
+}
+
+func contextCapacityCategoryColor(index int, cat ContextCategory) ui.Color {
+	if cat.Color != ui.Transparent {
+		return cat.Color
 	}
-	status.CompositionTrack(c, total, parts, "容量比例未知或超出窗口")
+	return UsageColor(index)
+}
+
+func contextCapacityValues(c *ui.Context, v ContextSnapshot) {
+	items := []struct {
+		label string
+		value ContextAmount
+	}{
+		{i18n.Text(c, "capacityUsed", nil), v.Used},
+		{i18n.Text(c, "capacityWindow", nil), v.Window},
+		{i18n.Text(c, "capacityRemaining", nil), v.Remaining},
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
+		ui.Row(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+			for i, item := range items {
+				t := ui.Text(c, item.label).Grow(1).Basis(0).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				if i > 0 {
+					t.TextAlign(ui.End)
+				}
+			}
+		})
+		ui.Row(c).FillWidth().Gap(theme.SpaceControl).AlignItems(ui.Baseline).Children(func() {
+			for i, item := range items {
+				c.Key(i)
+				value := item.value
+				value.Quality = ""
+				text := contextUsageAmount(value)
+				t := ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(text).FontFeatures("tnum").Selectable()
+				if i == 0 {
+					t.FontSize(theme.FontSection).FontWeight(600).TextColor(ContextPercentColor(c, v))
+				} else {
+					t.FontSize(theme.FontBody).TextAlign(ui.End)
+				}
+			}
+		})
+		if v.Used.Quality != "" || v.Window.Quality != "" || v.Remaining.Quality != "" {
+			ui.Row(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
+				for i, item := range items {
+					t := ui.Text(c, item.value.Quality).Grow(1).Basis(0).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					if i > 0 {
+						t.TextAlign(ui.End)
+					}
+				}
+			})
+		}
+	})
 }
 
 // Open reports whether the capacity popover is currently open.

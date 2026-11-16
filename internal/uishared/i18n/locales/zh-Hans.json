@@ -1013,5 +1013,15 @@
   "inlineTimePast": "{time}前",
   "calendarReelTimeLabel": "时间",
   "calendarReelTimePlaceholder": "选择时间",
-  "calendarReelTimeClear": "清除时间"
+  "calendarReelTimeClear": "清除时间",
+  "capacityCompositionUnknown": "分类组成不可用",
+  "capacityOver": "已超过窗口；填充在窗口边界饱和。",
+  "capacityRead": "查看完整上下文",
+  "capacityRemaining": "余量",
+  "capacityTitle": "上下文窗口",
+  "capacityTrigger": "上下文容量 {percent}",
+  "capacityUnknown": "占用比例未知",
+  "capacityUsed": "占用",
+  "capacityWindow": "窗口",
+  "capacityWindowShare": "占窗 {percent}"
 }

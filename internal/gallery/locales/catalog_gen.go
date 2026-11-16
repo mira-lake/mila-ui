@@ -31817,3 +31817,27 @@ func UsageReadingContract() string { return In(i18n.Locale()).UsageReadingContra
 func (msgs Messages) UsageReadingContract() string {
 	return Catalog.Format(msgs.locale, "usageReadingContract", nil)
 }
+
+// ContextPercentCategories returns a localized message.
+func ContextPercentCategories() string { return In(i18n.Locale()).ContextPercentCategories() }
+
+// ContextPercentCategories returns a localized message.
+func (msgs Messages) ContextPercentCategories() string {
+	return Catalog.Format(msgs.locale, "contextPercentCategories", nil)
+}
+
+// ContextPercentMessages returns a localized message.
+func ContextPercentMessages() string { return In(i18n.Locale()).ContextPercentMessages() }
+
+// ContextPercentMessages returns a localized message.
+func (msgs Messages) ContextPercentMessages() string {
+	return Catalog.Format(msgs.locale, "contextPercentMessages", nil)
+}
+
+// ContextPercentTools returns a localized message.
+func ContextPercentTools() string { return In(i18n.Locale()).ContextPercentTools() }
+
+// ContextPercentTools returns a localized message.
+func (msgs Messages) ContextPercentTools() string {
+	return Catalog.Format(msgs.locale, "contextPercentTools", nil)
+}

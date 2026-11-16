@@ -27,6 +27,14 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	if !tt.HasText("82.0%") || s.ContextPercents.Form.Used != 82 || s.ContextPercents.Preview.Used == 82 {
 		t.Fatal("state did not update locally or crossed into the directory preview")
 	}
+	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))
+	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 2 || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "snapshot.Categories") {
+		t.Fatal("category setting did not update the actual popup snapshot and public usage")
+	}
+	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))
+	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 0 {
+		t.Fatal("category toggle retained stale popup data")
+	}
 	mustClick(t, tt, "上下文容量 82.0%")
 	if !tt.HasText(percentCopy("zh-Hans", "Body")) {
 		t.Fatal("the original ring no longer opens its native capacity summary")
