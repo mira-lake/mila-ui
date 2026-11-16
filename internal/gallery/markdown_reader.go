@@ -379,10 +379,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 	} else {
 		d = s.MarkdownReaders.form(i, false)
 	}
-	active := s.Mode == "" && s.Page == 258+i
-	if i == 16 {
-		active = s.Mode == "" && s.Page == 613
-	}
+	active := s.Mode == "" && s.Page == markdownReaderPage(i)
 	if module {
 		active = s.Mode == "module"
 	}
@@ -472,12 +469,16 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 		ui.Text(c, markdownCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
+func markdownReaderPage(i int) int {
+	if i == 16 {
+		return 613
+	}
+	return 356 + i
+}
+
 func markdownReaderCatalogEntry(i int) CatalogEntry {
 	id := markdownReaderIDs[i]
-	page := 356 + i
-	if i == 16 {
-		page = 613
-	}
+	page := markdownReaderPage(i)
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Doc: "docs/components/markdown-reader.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.markdownReaderSections(i) {

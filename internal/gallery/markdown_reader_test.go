@@ -73,6 +73,53 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownStreamStartsFromItsCatalogPage(t *testing.T) {
+	for _, i := range []int{12, 14, 15} {
+		t.Run(markdownReaderIDs[i], func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Markdown" + fmt.Sprintf("Stream-%02d", i-11))
+			tt := ui.NewTester(s.View, 1440, 1050)
+			d := s.MarkdownReaders.Forms[i]
+			if d == nil || s.Page != markdownReaderPage(i) {
+				t.Fatalf("detail page did not own streaming demo: page=%d", s.Page)
+			}
+			if err := tt.Click(markdownCopy("zh-Hans", "Start")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			for n := 0; n < 40 && !d.Done; n++ {
+				tt.Advance(150 * time.Millisecond)
+			}
+			tt.Advance(time.Second)
+			if !d.Done || d.Chunk == 0 || !d.Revealed || !strings.Contains(d.Source, "完成了") {
+				t.Fatalf("detail page stream did not finish: chunk=%d done=%t revealed=%t", d.Chunk, d.Done, d.Revealed)
+			}
+		})
+	}
+}
+
+func TestMarkdownStreamCompletesIncompleteSyntaxOnDetailPage(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownStream-02")
+	tt := ui.NewTester(s.View, 1440, 1050)
+	d := s.MarkdownReaders.Forms[13]
+	if d == nil || s.Page != markdownReaderPage(13) {
+		t.Fatalf("detail page did not own syntax demo: page=%d", s.Page)
+	}
+	if err := tt.Click(markdownCopy("zh-Hans", "CompleteSyntax")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !d.Done || !d.Revealed || !strings.Contains(d.Source, "现在完成了") {
+		t.Fatalf("detail syntax completion did not reveal: done=%t revealed=%t", d.Done, d.Revealed)
+	}
+}
+
 func TestMarkdownReaderStreamAndOriginalOwner(t *testing.T) {
 	d := newMarkdownReaderDemo(12)
 	active := true
