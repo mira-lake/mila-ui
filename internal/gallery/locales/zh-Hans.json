@@ -6804,5 +6804,7 @@
   "catalog_icon_picker_name": "图标选择器",
   "catalog_icon_picker_purpose": "通过分类或搜索选择项目图标。",
   "iconPickerClearSearch": "清空搜索",
-  "iconPickerCount": "个图标"
+  "iconPickerCount": "个图标",
+  "catalog_markdown_reader_find_name": "Markdown 文内查找",
+  "catalog_markdown_reader_find_purpose": "查找正文关键词，逐处定位后继续阅读。"
 }

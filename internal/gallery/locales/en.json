@@ -2541,5 +2541,7 @@
   "catalog_icon_picker_name": "Icon Picker",
   "catalog_icon_picker_purpose": "Find a project icon by category or search.",
   "iconPickerClearSearch": "Clear search",
-  "iconPickerCount": "icons"
+  "iconPickerCount": "icons",
+  "catalog_markdown_reader_find_name": "Find in Markdown Document",
+  "catalog_markdown_reader_find_purpose": "Find visible words, reveal each occurrence and continue reading."
 }

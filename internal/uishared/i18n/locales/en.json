@@ -715,5 +715,6 @@
       }
     }
   },
-  "drawerClose": "Close panel"
+  "drawerClose": "Close panel",
+  "markdownFind": "Find in document"
 }

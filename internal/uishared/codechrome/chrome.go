@@ -93,8 +93,7 @@ func (p PanelParts) Bind(c *ui.Context, s *editor.State, find, replace, line ui.
 // Keep native find bindings and state; only its layout and shared faces adapt.
 func FindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	t := c.Theme()
-	bar.Column().Left(6).Right(6).MinWidth(0).MaxWidth(500).Padding(6).Gap(4).
-		Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
+	FindSurface(c, bar).Left(6).Right(6)
 	bar.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
 			f.QueryInput(input.StyleInput(c, ui.TextInputBase(c.Key("query"), f.Query())).Height(28).FontSize(13).Padding(0, 6).Grow(1).MinWidth(0).Background(t.Background)).Label(i18n.Text(c, "codeBlockQuery", nil))
@@ -139,4 +138,11 @@ func GoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 		})
 		ui.Text(c, i18n.Text(c, "codeEditorLineCount", map[string]any{"count": g.LineCount()})).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 	})
+}
+
+// FindSurface applies the shared compact native find panel appearance.
+// Positioning, content, focus and search behavior remain with the caller.
+func FindSurface(c *ui.Context, bar ui.Element) ui.Element {
+	t := c.Theme()
+	return bar.Column().MinWidth(0).MaxWidth(500).Padding(6).Gap(4).Background(t.Surface).Border(1, t.Border).Radius(t.Radius)
 }

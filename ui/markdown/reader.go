@@ -16,6 +16,7 @@ import (
 // image, extension and block callbacks. Do not copy this state after first use.
 // The parser, selection and code caches stay in the keyed native view.
 type MarkdownState struct {
+	find         readerFind
 	Native       markdown.Options
 	Scroll       ui.ScrollState
 	key          markdownStyleKey
@@ -41,7 +42,9 @@ type MarkdownReaderOptions struct {
 	Theme                                                         *markdown.Theme
 	Streaming, Paused, Controls, CopySource, CopyCode, HideHeader bool
 	TrackHeadings                                                 bool
-	Actions                                                       func(*ui.Context)
+	// Find enables literal visible-text search when FindAvailable reports true.
+	Find    bool
+	Actions func(*ui.Context)
 }
 
 type markdownStyleKey struct {
@@ -61,6 +64,9 @@ type markdownStyleKey struct {
 // source mapping and selection queries, not the surrounding frame. Keep a stable
 // key, and independent state for catalog/module/detail owners.
 func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) ui.Element {
+	enabledFind := o.Find && FindAvailable() && !o.Streaming && !o.Paused && !c.WindowHidden()
+	s.findCommands(c, enabledFind)
+	s.configureFind(enabledFind)
 	s.expireCopiedSource(source, o.CopySource, c.Now())
 	if o.TrackHeadings {
 		if s.outline.source != source {
@@ -90,14 +96,18 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 		s.Native.Reveal = &markdownStillReveal
 	}
 	defer func() { s.Native.Reveal = reveal }()
-	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent)
+	root := ui.Themed(c, s.face).FillWidth().MinWidth(0).Background(ui.Transparent).Bind(&s.find.scope)
 	if o.ColorMode == codeblock.CodeColorLight || o.ColorMode == codeblock.CodeColorDark {
 		root.Background(s.face.Background).Radius(8)
 	}
 	var view ui.Element
 	root.Children(func() {
-		if !o.HideHeader && (o.Title != "" || o.Controls || o.CopySource || o.Actions != nil) {
+		if !o.HideHeader && (o.Title != "" || o.Controls || o.CopySource || enabledFind || o.Actions != nil) {
 			markdownReaderHeader(c, s, source, o)
+		}
+		var findSlot ui.Element
+		if enabledFind && s.find.open {
+			findSlot = ui.Column(c.Key("find-slot")).FillWidth().MinWidth(0).Padding(0, 0, 8)
 		}
 		body := func() {
 			if o.Streaming {
@@ -114,6 +124,11 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 					c.AnimationFrame()
 				}
 			}
+			if s.find.returnFocus && !o.Paused && !c.WindowHidden() {
+				s.find.native.focusReading(view)
+				s.find.returnFocus = false
+			}
+
 			if o.Label != "" {
 				view.Label(o.Label)
 			}
@@ -122,6 +137,9 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 			ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height).KeepScrollbars(true).ObserveInput(s.outlineInput).HandleInput(func(ev ui.InputEvent) bool { s.outlineInput(ev); return false }).Children(body)
 		} else {
 			ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(body)
+		}
+		if findSlot.Valid() {
+			findSlot.Children(func() { s.findBar(c) })
 		}
 	})
 	if o.TrackHeadings {
@@ -150,6 +168,16 @@ func markdownReaderHeader(c *ui.Context, s *MarkdownState, source string, o Mark
 		}
 		if o.Actions != nil {
 			ui.Row(c.Key("host")).Gap(4).Children(func() { o.Actions(c) })
+		}
+		if o.Find && FindAvailable() && !o.Streaming && !o.Paused && !c.WindowHidden() {
+			button.IconButton(c.Key("find-document"), i18n.Text(c, "markdownFind", nil), icons.Search(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.find.open).OnClick(func() {
+				s.find.open = !s.find.open
+				if s.find.open {
+					s.find.input.Focus(c)
+				} else {
+					s.find.returnFocus = true
+				}
+			})
 		}
 		if o.Controls {
 			b := button.IconButton(c.Key("wrap"), i18n.Text(c, "markdownWrapCode", nil), icons.WrapText(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Checked(s.Native.WrapCode)

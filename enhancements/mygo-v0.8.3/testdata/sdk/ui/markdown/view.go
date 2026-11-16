@@ -17,6 +17,8 @@ import (
 // the app's state and give it to every view of a kind, as the messages of
 // a chat.
 type Options struct {
+	// Find optionally decorates visible text in this retained view.
+	Find *FindState
 	// Theme is the look: DefaultTheme of the window's theme when nil,
 	// whose values those the theme leaves zero take.
 	Theme *Theme
@@ -215,6 +217,8 @@ type viewState struct {
 	sb            spanBuilder
 	fade          func(src int) float32
 	tail          tailState
+	// find exists only while build runs; it is cleared before Elements expire.
+	find *findPass
 }
 
 type paraCache struct {
@@ -299,11 +303,21 @@ func build(c *ui.Context, src string, o *Options, streaming bool) ui.Element {
 		}
 	}
 	st.elems = st.elems[:0]
+	var find *findPass
+	if o.Find != nil {
+		o.Find.begin(src, ext)
+		find = &findPass{state: o.Find}
+		st.find = find
+		defer func() { st.find = nil }()
+	}
 	st.numberNotes()
 	root.Children(func() {
 		st.blocks(c, 0, false, spanStyle{})
 		st.footnotes(c)
 	})
+	if o.Find != nil {
+		find.finish(*th)
+	}
 	if revealing || st.reveal.fading() || len(st.tail.marks) > 0 {
 		c.AnimationFrame()
 	}
@@ -337,8 +351,20 @@ func (st *viewState) forget() {
 	clear(st.tables)
 }
 
-func (st *viewState) note(id uint64, block, line int) {
-	st.elems = append(st.elems, elemInfo{id, block, line})
+func (st *viewState) note(el ui.Element, block, line int) {
+	st.elems = append(st.elems, elemInfo{el.ID(), block, line})
+
+	if pass := st.find; pass != nil && pass.state.Query != "" {
+		// Only original native prose/cell paragraphs and code Body chunks belong
+		// to find. Read the renderer's current flattened string, including newly
+		// revealed text; unchanged native strings reuse the match cache directly.
+		if line != -1 && st.doc.Block(block).Kind != parser.CodeBlock {
+			return
+		}
+		if _, text, ok := ui.TextParagraph(el, el.ID()); ok {
+			pass.text(el, block, line, text, st.th)
+		}
+	}
 }
 
 // blocks builds the children of block parent, spaced; tight tells the
@@ -434,7 +460,7 @@ func (st *viewState) defaultBlock(c *ui.Context, i int, tight bool, base spanSty
 			return box.Children(func() { st.o.HTML(c, html) })
 		}
 		el := ui.Text(c, html).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).TextColor(th.Muted)
-		st.note(el.ID(), i, 0)
+		st.note(el, i, 0)
 		return el
 	case parser.MathBlock:
 		tex := strings.TrimRight(d.Lines(i), "\n")
@@ -445,7 +471,7 @@ func (st *viewState) defaultBlock(c *ui.Context, i int, tight bool, base spanSty
 		box := ui.ScrollHorizontal(c).AlignSelf(ui.Stretch)
 		return box.Children(func() {
 			el := ui.Text(c, tex).Font(th.CodeFont).FontSize(th.em(th.CodeSize)).TextColor(th.Muted).NoWrap().Margin(0, ui.Auto)
-			st.note(el.ID(), i, 0)
+			st.note(el, i, 0)
 		})
 	case parser.Quote:
 		if b.Alert != parser.NoAlert {
@@ -578,7 +604,7 @@ func (st *viewState) paragraph(c *ui.Context, i int, base spanStyle) ui.Element 
 			}
 		})
 	}
-	st.note(el.ID(), i, -1)
+	st.note(el, i, -1)
 	return el
 }
 

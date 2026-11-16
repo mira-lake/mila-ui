@@ -889,5 +889,6 @@
       }
     }
   },
-  "drawerClose": "关闭面板"
+  "drawerClose": "关闭面板",
+  "markdownFind": "文内查找"
 }

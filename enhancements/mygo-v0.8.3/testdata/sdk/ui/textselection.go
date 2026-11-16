@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 )
 
 // textPoint identifies a rune of a paragraph by its stable element ID.
@@ -809,7 +810,14 @@ func DecorateText(paragraph Element, ranges []TextDecoration) error {
 	if readerInlineTransforms(n) {
 		return errors.New("ui: transformed inline ranges unsupported")
 	}
-	count := len([]rune(n.text))
+	// Reuse the native read-only buffer's count when it describes this exact
+	// paragraph. New/revealing text falls back until selection preparation.
+	count := 0
+	if n.st != nil && n.st.editor != nil && n.st.editor.source == n.text {
+		count = n.st.editor.buf.n
+	} else {
+		count = utf8.RuneCountInString(n.text)
+	}
 	for _, r := range ranges {
 		if r.Start < 0 || r.End < r.Start || r.End > count {
 			return errors.New("ui: invalid rune range")
@@ -884,4 +892,20 @@ func readerInlineTransforms(n *node) bool {
 		}
 	}
 	return false
+}
+
+// FocusTextParagraph returns keyboard focus to native selectable text without
+// making it an independent focusable control or breaking its shared selection.
+// The paragraph must belong to the current build, as WalkTextParagraphs returns.
+func FocusTextParagraph(paragraph Element) error {
+	n := paragraph.node()
+	if n == nil || n.kind != kindText || n.isInline() {
+		return errors.New("ui: not a paragraph")
+	}
+	rt := n.c.rt
+	if rt.focused != n.id {
+		rt.focused = n.id
+		rt.blinkStart = rt.now()
+	}
+	return nil
 }

@@ -16,11 +16,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var markdownReaderIDs = []string{"markdown-reader-basic", "markdown-reader-inline", "markdown-reader-lists", "markdown-reader-quotes", "markdown-reader-tables", "markdown-reader-links", "markdown-reader-code", "markdown-reader-wrap", "markdown-reader-themes", "markdown-reader-source", "markdown-reader-fallbacks", "markdown-reader-document", "markdown-stream-reply", "markdown-stream-incomplete", "markdown-stream-selection", "markdown-stream-messages"}
+var markdownReaderIDs = []string{"markdown-reader-basic", "markdown-reader-inline", "markdown-reader-lists", "markdown-reader-quotes", "markdown-reader-tables", "markdown-reader-links", "markdown-reader-code", "markdown-reader-wrap", "markdown-reader-themes", "markdown-reader-source", "markdown-reader-fallbacks", "markdown-reader-document", "markdown-stream-reply", "markdown-stream-incomplete", "markdown-stream-selection", "markdown-stream-messages", "markdown-reader-find"}
 
 func markdownReaderIndex(id string) int { return slices.Index(markdownReaderIDs, id) }
 
-type markdownReaderFamily struct{ Forms, Previews, Modules [16]*markdownReaderDemo }
+type markdownReaderFamily struct{ Forms, Previews, Modules [17]*markdownReaderDemo }
 
 func (f *markdownReaderFamily) form(i int, preview bool) *markdownReaderDemo {
 	a := &f.Forms
@@ -88,6 +88,9 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 		}
 		d.Source = b.String()
 	}
+	if i == 16 {
+		d.Source = markdownFindDocument()
+	}
 	d.Reader.Native.OnLink = func(dest string) {
 		if strings.HasPrefix(dest, "#") {
 			d.Reader.Native.Anchor = dest
@@ -96,7 +99,7 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 		}
 		d.Feedback = dest
 	}
-	if i >= 12 {
+	if i >= 12 && i <= 15 {
 		d.Done = false
 		d.Reader.Native.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 		d.Source = "## 一份正在形成的回复\n\n已经到达的内容可以先读，也可以选择和复制。\n\n"
@@ -168,14 +171,14 @@ func (d *markdownReaderDemo) advance(c *ui.Context, active bool) {
 }
 func (d *markdownReaderDemo) options(c *ui.Context, i int, active bool) uimarkdown.MarkdownReaderOptions {
 	body, _ := strconv.ParseFloat(d.Body, 32)
-	return uimarkdown.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: markdownReaderHeight(i), BodySize: float32(body), Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.Mode), Controls: true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8, Streaming: i >= 12 && !d.Done, Paused: !active}
+	return uimarkdown.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: markdownReaderHeight(i), BodySize: float32(body), Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.Mode), Controls: true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8, Streaming: i >= 12 && !d.Done, Paused: !active, Find: i == 16}
 }
 
 // Short documents flow naturally. Long documents and replies keep a stable
 // viewport so appending content does not move the demo controls out of reach.
 func markdownReaderHeight(i int) float32 {
 	switch i {
-	case 4, 6, 8, 11:
+	case 4, 6, 8, 11, 16:
 		return 340
 	case 9:
 		return 220
@@ -220,7 +223,7 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 		}
 	}
 	o := d.options(c, i, active)
-	if i >= 12 {
+	if i >= 12 && i <= 15 {
 		o.Title = "reply.md"
 	}
 	if i == 9 {
@@ -344,7 +347,7 @@ ui.Column(c).Height(380).Selectable().Children(func() {
 		}
 		streaming := "false"
 		title := "README.md"
-		if i >= 12 {
+		if i >= 12 && i <= 15 {
 			title = "reply.md"
 			streaming = "!message.Done"
 			extra += `// The host appends to the SAME message's source and dispatches on its window.
@@ -359,8 +362,11 @@ view := markdown.MarkdownReader(c.Key("original-document"), &reader, %s, markdow
     Streaming:%s, Paused:!active,
 })
 _ = view // Current-build native element, not persistent app state.`, source, title, markdownReaderHeight(i), i == 6 || i == 7 || i == 8, d.Body, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.Mode)), streaming)
-		if i >= 12 {
+		if i >= 12 && i <= 15 {
 			out += "\nif message.Done && markdown.Revealed(view) { showDeliveredMetadata(c) }\n// Do not equate parser/reveal completion with saved or executed business work."
+		}
+		if i == 16 {
+			out = strings.Replace(out, "Controls:true,", "Find:true, Controls:true,", 1)
 		}
 		return out
 	})
@@ -374,6 +380,9 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 		d = s.MarkdownReaders.form(i, false)
 	}
 	active := s.Mode == "" && s.Page == 258+i
+	if i == 16 {
+		active = s.Mode == "" && s.Page == 613
+	}
 	if module {
 		active = s.Mode == "module"
 	}
@@ -388,7 +397,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 		if i == 8 || i == 11 || i >= 12 {
 			o.Settings = func() {
 				switch i {
-				case 8:
+				case 8, 16:
 					picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Width(220)
 					modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
 					picker.Select(c, &d.Mode, modes, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Width(220)
@@ -424,7 +433,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 				}
 			}
 		}
-		if i == 5 || i == 9 || i == 10 || i == 11 || i >= 12 {
+		if i == 5 || i == 9 || i == 10 || i == 11 || (i >= 12 && i <= 15) {
 			o.Feedback = func() {
 				key := "SourceHint"
 				switch i {
@@ -435,7 +444,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 				case 11:
 					key = "LongHint"
 				default:
-					if i >= 12 {
+					if i >= 12 && i <= 15 {
 						key = "StreamHint"
 					}
 				}
@@ -443,7 +452,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 				if i == 5 && d.Feedback != "" {
 					ui.Text(c, d.Feedback).FontSize(theme.FontCaption).Selectable()
 				}
-				if i >= 12 {
+				if i >= 12 && i <= 15 {
 					key := "Waiting"
 					if d.Running {
 						key = "Receiving"
@@ -465,10 +474,37 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 }
 func markdownReaderCatalogEntry(i int) CatalogEntry {
 	id := markdownReaderIDs[i]
+	page := 356 + i
+	if i == 16 {
+		page = 613
+	}
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 356 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Doc: "docs/components/markdown-reader.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Doc: "docs/components/markdown-reader.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.markdownReaderSections(i) {
 			section.Body(c, size.ContentWidth)
 		}
 	}, sections: func(s *State) []documentSection { return s.markdownReaderSections(i) }}
+}
+
+func markdownFindDocument() string {
+	var b strings.Builder
+	b.WriteString("# 上下文压缩指南\n\n[查看发布前检查](#发布前检查) · [阅读策略](https://example.test/guide)\n\n长文阅读时先保留目标与关键决定，再组织可恢复的工作记录。\n\n")
+	for i := 1; i <= 18; i++ {
+		fmt.Fprintf(&b, "## 阅读阶段 %d\n\n保存原始资料与当前结论，确认下一步需要的证据。文字、表格与代码应保留各自的阅读节奏。\n\n", i)
+		switch i {
+		case 2:
+			b.WriteString("压**缩**保留关键决定，不能丢掉未决问题。\n\n")
+		case 5:
+			b.WriteString("- [压缩](https://example.test/policy)记录后，继续核对原文。\n\n")
+		case 8:
+			b.WriteString("| 策略 | 结果 |\n| --- | --- |\n| 压缩 | 保留恢复线索 |\n\n")
+		case 11:
+			b.WriteString("```go\n// 压缩前保存原始来源。\nconst keepOriginal = true\n```\n\n")
+		case 14:
+			b.WriteString("软换行中的压\n缩按照原生正文中的空格呈现。完整的压缩关键词仍可定位。\n\n")
+		case 17:
+			b.WriteString("## 发布前检查\n\n压缩完成后验证引用与原始资料一致。\n\n")
+		}
+	}
+	return b.String()
 }

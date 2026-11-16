@@ -36,11 +36,14 @@ func markdownImage(t *testing.T, tt *ui.Tester, name string) {
 func TestMarkdownReaderGalleryForms(t *testing.T) {
 	for i, id := range markdownReaderIDs {
 		code := fmt.Sprintf("MarkdownReader-%02d", i+1)
-		if i >= 12 {
+		if i >= 12 && i <= 15 {
 			code = fmt.Sprintf("MarkdownStream-%02d", i-11)
 		}
+		if i == 16 {
+			code = "MarkdownReader-13"
+		}
 		group, module := "专业组件", "Markdown 阅读器"
-		if i >= 12 {
+		if i >= 12 && i <= 15 {
 			group, module = "AI 组件", "流式回复"
 		}
 		e, ok := LookupCatalogCode(code)
@@ -226,4 +229,16 @@ func TestMarkdownReaderExplicitModeInheritsHostThemeChanges(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMarkdownFindFixtureAndRegistration(t *testing.T) {
+	entry, ok := LookupCatalogCode("MarkdownReader-13")
+	if !ok || entry.Index != 613 || entry.ID != "markdown-reader-find" {
+		t.Fatal("find identity collision", entry)
+	}
+	source := markdownFindDocument()
+	if strings.Count(source, "## 阅读阶段 ") != 18 || !strings.Contains(source, "压**缩**") {
+		t.Fatal("find fixture lost long formatted document")
+	}
+	t.Logf("find fixture: %d source bytes, 18 reading stages, 7 visible keyword matches", len(source))
 }
