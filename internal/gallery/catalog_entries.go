@@ -395,6 +395,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("SpeechBubble-04", "Single Image Messages", messageImagesCatalogEntry(0)),
 	catalogIdentity("SpeechBubble-05", "Compact Image Messages", messageImagesCatalogEntry(1)),
 	catalogIdentity("SpeechBubble-06", "Collected Image Messages", messageImagesCatalogEntry(2)),
+	catalogIdentity("SpeechBubble-07", "Mixed Attachment Messages", messageImagesCatalogEntry(3)),
 	catalogIdentity("Timer-01", "Basic Timer", timerCatalogEntry(0)),
 	catalogIdentity("Timer-02", "Timer Appearance", timerCatalogEntry(1)),
 	catalogIdentity("Timer-03", "Timer Sizes", timerCatalogEntry(2)),

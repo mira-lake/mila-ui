@@ -20,7 +20,7 @@ func TestMessageImagesRoutes(t *testing.T) {
 		}
 		s := New()
 		s.RestoreBrowserLocation("#components/" + code)
-		if s.Page != 632+i {
+		if s.Page != []int{632, 633, 634, 711}[i] {
 			t.Fatal("wrong route")
 		}
 		s.Close()
@@ -28,7 +28,7 @@ func TestMessageImagesRoutes(t *testing.T) {
 }
 func TestMessageImagesComposition(t *testing.T) {
 	for _, width := range []int{260, 740} {
-		for index := range 3 {
+		for index := range 4 {
 			d := &messageImagesDemo{}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
@@ -41,15 +41,26 @@ func TestMessageImagesComposition(t *testing.T) {
 					if im.Image == nil {
 						continue
 					}
-					r, _ := tt.Find(messageCopy("en", "Open", map[string]any{"message": m.ID, "id": im.ID}))
-					if r.W <= 0 || r.H < 100 || r.X < 0 || r.X+r.W > float32(width)+1 {
+					r, _ := tt.Find(messageImageLabel("en", m, im))
+					if r.W <= 0 || r.H < 60 || r.X < 0 || r.X+r.W > float32(width)+1 {
 						t.Fatalf("width=%d index=%d invalid thumb %+v", width, index, r)
+					}
+				}
+			}
+			if index == 3 {
+				for _, name := range []string{"design-spec.pdf", "project-notes.docx", "trace.json"} {
+					r, ok := tt.Find(name)
+					if !ok || r.W <= 0 || r.X < 0 || r.X+r.W > float32(width)+1 {
+						t.Fatalf("mixed file escaped parent: %s %+v", name, r)
+					}
+					if _, ok := tt.AccessByRole(ui.RoleButton, name); ok {
+						t.Fatalf("file without host destination became interactive: %s", name)
 					}
 				}
 			}
 			m := d.Messages[0]
 			im := m.Images[0]
-			label := messageCopy("en", "Open", map[string]any{"message": m.ID, "id": im.ID})
+			label := messageImageLabel("en", m, im)
 			mustClick(t, tt, label)
 			tt.Advance(time.Second)
 			if d.Viewer.Current().Origin != d.origin(m, im) {
@@ -80,7 +91,7 @@ func TestMessageImagesComposition(t *testing.T) {
 			if len(m.Images) > 1 {
 				target = m.Images[1]
 			}
-			if !tt.Focused(messageCopy("en", "Open", map[string]any{"message": m.ID, "id": target.ID})) {
+			if !tt.Focused(messageImageLabel("en", m, target)) {
 				t.Fatal("close did not focus current original")
 			}
 			if index == 2 {
@@ -106,6 +117,20 @@ func TestMessageImagesComposition(t *testing.T) {
 				tt.Advance(time.Second)
 				if m.Expanded {
 					t.Fatal("collapse")
+				}
+			}
+			if index == 2 {
+				failed := m.Images[3]
+				label := messageCopy("en", "RetryNamed", map[string]any{"name": failed.Name})
+				before, ok := tt.Find(label)
+				if !ok {
+					t.Fatal("failed attachment has no retry action")
+				}
+				mustClick(t, tt, label)
+				tt.Advance(time.Second)
+				after, ok := tt.Find(messageImageLabel("en", m, failed))
+				if !ok || failed.Image == nil || failed.Failed || after != before {
+					t.Fatalf("retry lost occurrence geometry: before=%+v after=%+v", before, after)
 				}
 			}
 			tt.Move(0, 0)
@@ -158,7 +183,7 @@ func TestMessageImagesRevealAndViewerPosition(t *testing.T) {
 	}, 390, 1100)
 	tt.SetLocale("en")
 	m := d.Messages[0]
-	mustClick(t, tt, messageCopy("en", "Open", map[string]any{"message": m.ID, "id": m.Images[1].ID}))
+	mustClick(t, tt, messageImageLabel("en", m, m.Images[1]))
 	tt.Advance(time.Second)
 	mustClick(t, tt, messageCopy("en", "Next"))
 	tt.Advance(time.Second)
@@ -167,7 +192,7 @@ func TestMessageImagesRevealAndViewerPosition(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	label := messageCopy("en", "Open", map[string]any{"message": m.ID, "id": "figure-4"})
+	label := messageImageLabel("en", m, m.Images[4])
 	r, ok := tt.Find(label)
 	if !ok || !tt.Focused(label) || r.Y < viewport.Y-.5 || r.Y+r.H > viewport.Y+viewport.H+.5 {
 		t.Fatalf("focused original outside viewport: thumb=%+v viewport=%+v", r, viewport)

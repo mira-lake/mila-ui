@@ -29830,6 +29830,60 @@ func (msgs Messages) CatalogMessageImagesCollectedPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_message_images_collected_purpose", nil)
 }
 
+// CatalogMessageAttachmentsMixedName returns a localized message.
+func CatalogMessageAttachmentsMixedName() string {
+	return In(i18n.Locale()).CatalogMessageAttachmentsMixedName()
+}
+
+// CatalogMessageAttachmentsMixedName returns a localized message.
+func (msgs Messages) CatalogMessageAttachmentsMixedName() string {
+	return Catalog.Format(msgs.locale, "catalog_message_attachments_mixed_name", nil)
+}
+
+// CatalogMessageAttachmentsMixedPurpose returns a localized message.
+func CatalogMessageAttachmentsMixedPurpose() string {
+	return In(i18n.Locale()).CatalogMessageAttachmentsMixedPurpose()
+}
+
+// CatalogMessageAttachmentsMixedPurpose returns a localized message.
+func (msgs Messages) CatalogMessageAttachmentsMixedPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_message_attachments_mixed_purpose", nil)
+}
+
+// MessageImagesMixedBody0 returns a localized message.
+func MessageImagesMixedBody0() string { return In(i18n.Locale()).MessageImagesMixedBody0() }
+
+// MessageImagesMixedBody0 returns a localized message.
+func (msgs Messages) MessageImagesMixedBody0() string {
+	return Catalog.Format(msgs.locale, "messageImagesMixedBody0", nil)
+}
+
+// MessageImagesMixedBody1 returns a localized message.
+func MessageImagesMixedBody1() string { return In(i18n.Locale()).MessageImagesMixedBody1() }
+
+// MessageImagesMixedBody1 returns a localized message.
+func (msgs Messages) MessageImagesMixedBody1() string {
+	return Catalog.Format(msgs.locale, "messageImagesMixedBody1", nil)
+}
+
+// MessageImagesFailedRetry returns a localized message.
+func MessageImagesFailedRetry() string { return In(i18n.Locale()).MessageImagesFailedRetry() }
+
+// MessageImagesFailedRetry returns a localized message.
+func (msgs Messages) MessageImagesFailedRetry() string {
+	return Catalog.Format(msgs.locale, "messageImagesFailedRetry", nil)
+}
+
+// MessageImagesRetryNamed returns a localized message.
+func MessageImagesRetryNamed(name string) string {
+	return In(i18n.Locale()).MessageImagesRetryNamed(name)
+}
+
+// MessageImagesRetryNamed returns a localized message.
+func (msgs Messages) MessageImagesRetryNamed(name string) string {
+	return Catalog.Format(msgs.locale, "messageImagesRetryNamed", map[string]any{"name": name})
+}
+
 // MessageImagesUsage returns a localized message.
 func MessageImagesUsage() string { return In(i18n.Locale()).MessageImagesUsage() }
 
@@ -29887,13 +29941,13 @@ func (msgs Messages) MessageImagesFigure(id string) string {
 }
 
 // MessageImagesOpen returns a localized message.
-func MessageImagesOpen(message string, id string) string {
-	return In(i18n.Locale()).MessageImagesOpen(message, id)
+func MessageImagesOpen(name string, sender string) string {
+	return In(i18n.Locale()).MessageImagesOpen(name, sender)
 }
 
 // MessageImagesOpen returns a localized message.
-func (msgs Messages) MessageImagesOpen(message string, id string) string {
-	return Catalog.Format(msgs.locale, "messageImagesOpen", map[string]any{"message": message, "id": id})
+func (msgs Messages) MessageImagesOpen(name string, sender string) string {
+	return Catalog.Format(msgs.locale, "messageImagesOpen", map[string]any{"name": name, "sender": sender})
 }
 
 // MessageImagesExpand returns a localized message.
