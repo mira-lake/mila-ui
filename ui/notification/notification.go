@@ -1,14 +1,16 @@
 package notification
 
 import (
+	"slices"
+	"time"
+	"unicode/utf8"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"slices"
-	"time"
 )
 
 // NotificationTone selects an optional semantic icon. The surface stays neutral.
@@ -46,7 +48,9 @@ type NotificationOptions struct {
 // Call all methods on the UI thread; do not copy a state after first use.
 // Keep rendering NotificationViewport even when the originating page is hidden.
 type NotificationState struct {
-	clocks []*notificationClock
+	clocks            []*notificationClock
+	keyboardFocusedID string
+	focusNext         string
 }
 
 type notificationClock struct {
@@ -72,7 +76,12 @@ func (s *NotificationState) Show(c *ui.Context, o NotificationOptions) string {
 	clock := &notificationClock{options: o, life: life, left: life, at: c.Now(), active: true}
 	index := slices.IndexFunc(s.clocks, func(v *notificationClock) bool { return o.ID != "" && v.id == o.ID })
 	if index >= 0 {
-		s.clocks[index].active = false
+		old := s.clocks[index]
+		old.active = false
+		clock.close, clock.action = old.close, old.action
+		if s.keyboardFocusedID == old.id && old.action.Focused(c) && o.Action == "" {
+			s.focusNext = old.id
+		}
 		s.clocks[index] = clock
 	} else {
 		s.clocks = append(s.clocks, clock)
@@ -84,6 +93,16 @@ func (s *NotificationState) Show(c *ui.Context, o NotificationOptions) string {
 			clock.active = false
 			if i := slices.Index(s.clocks, clock); i >= 0 {
 				s.clocks = slices.Delete(s.clocks, i, i+1)
+				if s.keyboardFocusedID == clock.id {
+					if len(s.clocks) > 0 {
+						next := s.clocks[min(i, len(s.clocks)-1)]
+						s.focusNext = next.id
+						s.keyboardFocusedID = next.id
+					} else {
+						s.focusNext = ""
+						s.keyboardFocusedID = ""
+					}
+				}
 			}
 			if o.OnClose != nil {
 				o.OnClose()
@@ -107,10 +126,28 @@ func (s *NotificationState) Close(c *ui.Context, id string) {
 	}
 }
 
-func (s *NotificationState) tick(c *ui.Context, hover bool) {
-	focused := false
+func (s *NotificationState) hasFocus(c *ui.Context) bool {
+	if s == nil {
+		return false
+	}
+	if s.focusNext != "" {
+		return true
+	}
 	for _, clock := range s.clocks {
-		focused = focused || clock.close.Focused(c) || clock.action.Focused(c)
+		if clock.active && (clock.close.Focused(c) || clock.action.Focused(c)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *NotificationState) tick(c *ui.Context, hover, extraFocus bool) bool {
+	if s == nil {
+		return extraFocus
+	}
+	focused := extraFocus || s.hasFocus(c)
+	if !focused && s.focusNext == "" {
+		s.keyboardFocusedID = ""
 	}
 	var expired []*notificationClock
 	for _, clock := range s.clocks {
@@ -134,30 +171,14 @@ func (s *NotificationState) tick(c *ui.Context, hover bool) {
 			c.CloseToast(clock.id)
 		}
 	}
+	return focused
 }
 
-// NotificationViewport styles the window's one native toast viewport. Call once
-// in the window's root view, outside conditional pages. It does not steal focus
-// or block the rest of the window. Native c.Toast/AddToast notices share its face.
+// NotificationViewport styles the window's one native toast viewport using the
+// default expanded top-end column. Call once in the window's root view, outside
+// conditional pages. It does not steal focus or block the rest of the window.
 func NotificationViewport(c *ui.Context, s *NotificationState) ui.Element {
-	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
-		w, h := c.Size()
-		viewport.Padding(8).Justify(ui.Start).AlignItems(ui.End).Gap(12)
-		s.tick(c, viewport.Hovered())
-		if len(toasts) == 0 {
-			return
-		}
-		// Keep long content and stacked cards reachable at small window heights.
-		ui.Scroll(c).Width(min(400, max(0, w-16))).MaxHeight(max(0, h-16)).MinHeight(0).Padding(8).Gap(12).Children(func() {
-			for _, toast := range toasts {
-				clock, _ := toast.Data.(*notificationClock)
-				if clock != nil && !clock.active {
-					continue
-				}
-				notificationCard(c, toast, clock)
-			}
-		})
-	})
+	return NotificationViewportWithOptions(c, s, NotificationViewportOptions{})
 }
 
 func notificationSymbol(c *ui.Context, tone NotificationTone) (*ui.SVG, ui.Color) {
@@ -175,17 +196,51 @@ func notificationSymbol(c *ui.Context, tone NotificationTone) (*ui.SVG, ui.Color
 	}
 }
 
-func notificationCard(c *ui.Context, toast ui.Toast, clock *notificationClock) {
+type notificationCardFace struct {
+	appearance  []*theme.Appearance
+	depth       int
+	tucked      bool
+	collapsible bool
+	bottom      bool
+}
+
+func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock *notificationClock, face notificationCardFace) ui.Element {
 	parts := ui.ToastBase(c, toast)
 	tone := NotificationPlain
 	if clock != nil {
 		tone = clock.options.Tone
 	}
 	icon, color := notificationSymbol(c, tone)
-	root := surface.StyleFloating(c, parts.Root, nil).Column().FillWidth().MinWidth(0).
+	root := surface.StyleFloating(c, parts.Root, face.appearance).Column().FillWidth().MinWidth(0).
 		Shrink(0).Padding(16).Gap(10).Radius(10).Border(1, c.Theme().Border.Alpha(.65))
+	if face.tucked && face.depth > 0 {
+		t := c.Theme()
+		base := theme.OverlayColor(theme.OverlaySurfaceColor(t), face.appearance)
+		mix := float32(.09) * float32(face.depth)
+		border := t.Border.Mix(t.TextMuted, .18).Alpha(.8)
+		if t.Dark {
+			mix = float32(.07) * float32(face.depth)
+			border = t.Border.Alpha(.65 * max(.3, 1-.25*float32(face.depth)))
+		}
+		target := t.TextMuted
+		if t.Dark {
+			target = t.Background
+		}
+		root.Background(base.Mix(target, min(.2, mix))).Border(1, border)
+	}
 	root.Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Start).Children(func() {
+		row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Gap(10).AlignItems(ui.Start).
+			IgnoreInput(face.tucked).AccessHidden(face.tucked)
+		if face.collapsible {
+			fade := float32(0)
+			duration := 150 * time.Millisecond
+			if face.tucked {
+				fade = 1
+				duration = 70 * time.Millisecond
+			}
+			row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
+		}
+		row.Children(func() {
 			if icon != nil {
 				ui.Icon(c, icon).Size(20, 20).Margin(2, 0, 0, 0).TextColor(color).Shrink(0).AccessHidden(true)
 			}
@@ -197,11 +252,17 @@ func notificationCard(c *ui.Context, toast ui.Toast, clock *notificationClock) {
 				if toast.Action != "" {
 					c.Key("action")
 					b := button.StyleButton(c, parts.ActionButton(), button.ButtonStyle{Size: button.Small}).AlignSelf(ui.Start).Margin(5, 0, 0, 0).
-						MaxWidthPercent(100).MinWidth(0).Label(toast.Action).Tooltip(toast.Action)
+						MaxWidthPercent(100).MinWidth(0).Label(toast.Action)
+					if utf8.RuneCountInString(toast.Action) > 20 {
+						b.Tooltip(toast.Action)
+					}
 					if clock != nil {
 						b.Bind(&clock.action)
+						if b.FocusVisible() && s != nil {
+							s.keyboardFocusedID = clock.id
+						}
 					}
-					b.Children(func() { ui.Text(c, toast.Action).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…") })
+					b.Children(func() { ui.Text(c, toast.Action).SingleLine().MinWidth(0).Shrink(1).Ellipsis("\u2026") })
 				}
 			})
 			c.Key("close")
@@ -209,13 +270,25 @@ func notificationCard(c *ui.Context, toast ui.Toast, clock *notificationClock) {
 				Size(24, 24).Shrink(0).Label(i18n.Text(c, "notificationClose", nil))
 			if clock != nil {
 				b.Bind(&clock.close)
+				if b.FocusVisible() && s != nil {
+					s.keyboardFocusedID = clock.id
+				}
 			}
 			button.RenderContent(c, b, "", button.ButtonOptions{Icon: icons.X(), Style: button.ButtonStyle{IconOnly: true, Size: button.Small}})
 		})
 	})
-	if clock != nil && clock.active && clock.life > 0 && clock.options.ShowProgress {
+	if s != nil && clock != nil && s.focusNext != "" && s.focusNext == clock.id && !face.tucked {
+		s.focusNext = ""
+		if toast.Action != "" {
+			clock.action.Focus(c)
+		} else {
+			clock.close.Focus(c)
+		}
+	}
+	if !face.tucked && clock != nil && clock.active && clock.life > 0 && clock.options.ShowProgress {
 		notificationCountdown(c, root, clock, color)
 	}
+	return root
 }
 
 func notificationCountdown(c *ui.Context, root ui.Element, clock *notificationClock, color ui.Color) {

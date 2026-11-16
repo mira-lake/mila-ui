@@ -12,9 +12,13 @@ import (
 func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 	for i, id := range notificationIDs {
 		code := fmt.Sprintf("Notification-%02d", i+1)
+		wantIndex := 203 + i
+		if i == 6 {
+			wantIndex = 640
+		}
 		entry, ok := LookupCatalogCode(code)
-		if !ok || entry.ID != id || entry.Index != 203+i || entry.NavigationModule != "通知提醒" {
-			t.Fatalf("bad notification registration: %+v", entry)
+		if !ok || entry.ID != id || entry.Index != wantIndex || entry.NavigationModule != "通知提醒" {
+			t.Fatalf("bad notification registration for %s: %+v", code, entry)
 		}
 		for _, width := range []int{390, 1280} {
 			s := New()
@@ -24,7 +28,7 @@ func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 			if !tt.HasText(code) {
 				t.Fatalf("missing identity %s at %d", code, width)
 			}
-			source := s.NoticeFamily.Forms[i].source(i, "zh-Hans")
+			source := s.NoticeFamily.Forms[i].source(i, "zh-Hans", false)
 			if !strings.Contains(source, "NotificationViewport") || !strings.Contains(source, "notices.Show") {
 				t.Fatal("usage omits public viewport or event wiring")
 			}
@@ -34,7 +38,10 @@ func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 			if i == 2 && !strings.Contains(source, "Duration: -1") {
 				t.Fatal("persistent demo differs from code")
 			}
-			if allocs := testing.AllocsPerRun(20, func() { s.NoticeFamily.Forms[i].source(i, "zh-Hans") }); allocs != 0 {
+			if i == 6 && (!strings.Contains(source, "NotificationViewportWithOptions") || !strings.Contains(source, "NotificationStackCollapsible")) {
+				t.Fatal("collapsible stack usage omits NotificationViewportWithOptions or NotificationStackCollapsible")
+			}
+			if allocs := testing.AllocsPerRun(20, func() { s.NoticeFamily.Forms[i].source(i, "zh-Hans", false) }); allocs != 0 {
 				t.Fatalf("cached source allocated: %v", allocs)
 			}
 			s.Close()
@@ -61,5 +68,70 @@ func TestNotificationGalleryGlobalViewportAndPageChange(t *testing.T) {
 	if tt.HasText(noticeCopy("zh-Hans", "PauseBody")) {
 		t.Fatal("originating page change prevented expiration")
 	}
+}
 
+func TestNotificationCollapsibleGalleryStageAndMorph(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Notification-07")
+	tt := ui.NewTester(s.View, 1280, 900)
+	if err := tt.Click(noticeCopy("zh-Hans", "FoldedOpenBatch")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(20, 20)
+	tt.Advance(400 * time.Millisecond)
+	if !tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) {
+		t.Fatal("collapsible batch did not open front notice")
+	}
+	// Tucked back notice controls remain hidden while folded; hovering expands them.
+	front, ok := tt.Find(noticeCopy("zh-Hans", "FoldedBillingTitle"))
+	if !ok {
+		t.Fatal("missing front notice")
+	}
+	tt.Move(front.X+20, front.Y+8)
+	tt.Advance(450 * time.Millisecond)
+	if !tt.HasText(noticeCopy("zh-Hans", "FoldedMemberTitle")) || !tt.HasText(noticeCopy("zh-Hans", "FoldedStorageTitle")) {
+		t.Fatal("hovering collapsible stack did not reveal older notices")
+	}
+	// Same-ID sync morph updates in place and survives navigation to another page.
+	if err := tt.Click(noticeCopy("zh-Hans", "FoldedSyncStart")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(noticeCopy("zh-Hans", "FoldedSyncFinish")); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(noticeCopy("zh-Hans", "FoldedSyncDoneTitle")) {
+		t.Fatal("same-ID morph did not update collapsible stack notice")
+	}
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+	if !s.NoticeFamily.Collapsible || !tt.HasText(noticeCopy("zh-Hans", "FoldedSyncDoneTitle")) {
+		t.Fatal("collapsible mode or active stack lost on page navigation")
+	}
+}
+
+func TestNotificationCollapsibleBillingExpiresAcrossPages(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Notification-07")
+	tt := ui.NewTester(s.View, 1280, 900)
+	if err := tt.Click(noticeCopy("zh-Hans", "FoldedOpenBatch")); err != nil {
+		t.Fatal(err)
+	}
+	s.RestoreBrowserLocation("#components/Notification-06")
+	tt.Frame()
+	tt.Move(1, 20)
+	tt.Advance(15 * time.Second)
+	if !tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) {
+		t.Fatal("billing notice should keep its longer lifetime across navigation")
+	}
+	tt.Advance(11 * time.Second)
+	if tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) {
+		t.Fatal("billing notice must expire across navigation")
+	}
+	if !strings.Contains(s.NoticeFamily.Forms[6].source(6, "en", false), "Duration: -1") {
+		t.Fatal("usage should retain persistent action example")
+	}
 }

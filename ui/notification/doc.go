@@ -1,2 +1,2 @@
-// Package notification provides non-modal toast notifications, stacked viewports, and action banners.
+// Package notification provides non-modal window toast notifications with expanded and collapsible stack viewports.
 package notification

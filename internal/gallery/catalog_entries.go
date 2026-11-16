@@ -442,4 +442,5 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Toolbar-04", "Pinned Primary and Submenu Toolbar", toolbarCatalogEntry(3)),
 	catalogIdentity("ImageViewer-01", "Standard Image Zoom", imageViewerCatalogEntry(0)),
 	catalogIdentity("ImageViewer-02", "Long Capture and Aspect Bounds", imageViewerCatalogEntry(1)),
+	catalogIdentity("Notification-07", "Collapsible Notification Stack", notificationCatalogEntry(6)),
 })
