@@ -17,7 +17,7 @@ type SegmentOption struct {
 
 // SegmentedOptions configures a short, finite single-choice control.
 // Block distributes horizontal items equally across the actual parent width.
-// Vertical stacks them; IconOnly requires an Icon on every option.
+// Vertical stacks them; IconOnly hides labels only where an Icon is available.
 // OnChange observes the updated caller-owned ID after native input.
 type SegmentedOptions struct {
 	Label        string
