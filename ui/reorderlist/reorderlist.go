@@ -39,6 +39,8 @@ type Item struct {
 // duplicated, grip handles become non-interactive while body copy and row
 // Actions remain usable.
 type Options struct {
+	// Compact keeps each item on one line with a 32-DIP grip and no detail.
+	Compact      bool
 	Label        string
 	EmptyMessage string
 	Accent       ui.Color
@@ -66,6 +68,18 @@ type Options struct {
 // Trailing/Actions slots receive normal pointer and keyboard input without
 // triggering moves.
 func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
+	return renderList(c, state, items, o, listConfig{})
+}
+
+// listConfig keeps grouped row structure and policy out of the public value API.
+type listConfig struct {
+	grouped   bool
+	allowMove func(int, int) bool
+	position  func(int) (int, int)
+	movable   func(string) bool
+}
+
+func renderList(c *ui.Context, state *State, items []Item, o Options, config listConfig) ui.Element {
 	if state == nil {
 		panic("reorderlist: a retained State is required")
 	}
@@ -83,7 +97,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	state.pruneItems(items)
-	resolvePostCommitDrag(c, state, items, reduced)
+	resolvePostCommitDrag(c, state, items, reduced, config)
 
 	if len(items) == 0 {
 		state.drag.resetAll()
@@ -158,9 +172,16 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 		visActive, visFrom, visTo := previewVisualOrder(&state.drag, len(items))
 		t := c.Theme()
 		topPad := trayPad
+		minRowHeight := rowMinHeight
+		if o.Compact {
+			minRowHeight = 40
+		}
 		gSize := gripSize
 		if guard.narrow {
 			gSize = narrowGripSize
+		}
+		if o.Compact {
+			gSize = 32
 		}
 
 		list := ui.Column(c).
@@ -187,9 +208,9 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					prevOrd = state.recordPosition(item.ID, ordPos)
 				}
 
-				rowReorderable := canReorder && !item.Disabled
+				rowReorderable := canReorder && !item.Disabled && (config.movable == nil || config.movable(item.ID))
 				pinnedRow := item.Disabled && !o.Disabled
-				stackAccessories := guard.narrow && (item.Trailing != nil || item.Actions != nil)
+				stackAccessories := !o.Compact && guard.narrow && (item.Trailing != nil || item.Actions != nil)
 				cardFill := cardSurfaceColor(t)
 				edge := t.Border.Mix(cardFill, .48)
 				shadeColor := ui.RGBA(24, 22, 16, .048)
@@ -201,13 +222,15 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				row := ui.Row(c).
 					FillWidth().
 					MinWidth(0).
-					MinHeight(rowMinHeight).
+					MinHeight(minRowHeight).
 					Radius(theme.RadiusPanel).
 					Border(1, edge).
 					Background(cardFill).
-					Shadow(0, 1, 2, 0, shadeColor).
 					TransformOrigin(.5, .5).
 					Role(ui.RoleListItem)
+				if !(config.grouped && isGroupHeader(item)) {
+					row.Shadow(0, 1, 2, 0, shadeColor)
+				}
 				rowHovered := !visActive && row.Hovered()
 				if rowHovered && !o.Disabled {
 					hoverEdge := t.Border.Mix(cardFill, .20)
@@ -216,7 +239,9 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					}
 					row.BorderColor(hoverEdge)
 				}
-				if stackAccessories {
+				if o.Compact {
+					row.Gap(8).Padding(3, 8, 3, 3).AlignItems(ui.Center)
+				} else if stackAccessories {
 					row.Gap(8).Padding(8, 12, 8, 8).AlignItems(ui.Start)
 				} else if guard.narrow {
 					row.Gap(8).Padding(7, 12, 7, 7).AlignItems(ui.Center)
@@ -230,15 +255,27 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					})
 				}
 				rows[i] = row
+				if config.grouped && isGroupHeader(item) {
+					row.MinHeight(36).Padding(6, 10).Background(ui.Transparent).Border(0, ui.Transparent).Role(ui.RoleHeading)
+					row.Children(func() {
+						grips[i] = ui.Row(c).Size(0, 0).AccessHidden(true)
+						ui.Text(c, item.Title).FontSize(theme.FontCaption).FontWeight(600).TextColor(t.TextMuted).SingleLine().Tooltip(item.Title)
+					})
+					continue
+				}
 
+				handlePosition, handleTotal := ordPos, len(items)
+				if config.position != nil {
+					handlePosition, handleTotal = config.position(i)
+				}
 				titleForLabel := item.Title
 				if titleForLabel == "" {
-					titleForLabel = i18n.Text(c, "reorderListUntitled", map[string]any{"position": ordPos})
+					titleForLabel = i18n.Text(c, "reorderListUntitled", map[string]any{"position": handlePosition})
 				}
 				handleLabel := i18n.Text(c, "reorderListHandle", map[string]any{
 					"title":    titleForLabel,
-					"position": ordPos,
-					"total":    len(items),
+					"position": handlePosition,
+					"total":    handleTotal,
 				})
 				handleHint := ""
 				if rowReorderable {
@@ -302,7 +339,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 							MinWidth(0).
 							Selectable().
 							Hidden(item.Title == "")
-						if o.Wrap {
+						if o.Wrap && !o.Compact {
 							titleEl.LineHeight(theme.LineHeightHeading)
 						} else {
 							titleEl.SingleLine().Tooltip(item.Title)
@@ -318,8 +355,8 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 							TextColor(detailColor).
 							MinWidth(0).
 							Selectable().
-							Hidden(item.Detail == "")
-						if o.Wrap {
+							Hidden(item.Detail == "" || o.Compact)
+						if o.Wrap && !o.Compact {
 							detailEl.LineHeight(theme.LineHeightCaption)
 						} else {
 							detailEl.SingleLine().Tooltip(item.Detail)
@@ -472,6 +509,9 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 							keyTargets[i] = i + 1
 						case home && i > 0:
 							keyTargets[i] = 0
+							if config.allowMove != nil {
+								keyTargets[i] = 1
+							}
 						case end && i+1 < len(items):
 							keyTargets[i] = len(items) - 1
 						}
@@ -507,7 +547,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 			// Commit at most one keyboard move when no pointer gesture or commit is active.
 			if canReorder && state.drag.pressID == "" && state.drag.awaitCommitID == "" {
 				for from, to := range keyTargets {
-					if to < 0 || to == from || to >= len(items) {
+					if to < 0 || to == from || to >= len(items) || (config.allowMove != nil && !config.allowMove(from, to)) {
 						continue
 					}
 					movedID := items[from].ID
@@ -528,7 +568,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 				}
 			}
 
-			stepReorderDrag(c, state, root, list, rows, grips, items, canReorder, boundedScroll, reduced, o)
+			stepReorderDrag(c, state, root, list, rows, grips, items, canReorder, boundedScroll, reduced, o, config)
 		})
 
 		return list, rows

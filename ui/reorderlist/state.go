@@ -59,7 +59,8 @@ func (s *State) ActiveID() string {
 }
 
 // TargetIndex returns the zero-based preview slot index while Dragging is
-// true, or -1 when idle.
+// true, or -1 when idle. Groups includes its non-draggable header slots;
+// use GroupMove indices to update host membership.
 func (s *State) TargetIndex() int {
 	if !s.Dragging() {
 		return -1
@@ -68,7 +69,8 @@ func (s *State) TargetIndex() int {
 }
 
 // Cancel aborts any active grip press or lifted pointer drag without emitting
-// OnReorder.
+// OnReorder or OnMove. Call Cancel before hiding a still-mounted parent panel;
+// native Hidden preserves the subtree rather than unmounting it.
 func (s *State) Cancel() {
 	if s == nil {
 		return
@@ -96,7 +98,7 @@ func (s *State) handleFor(id string) *ui.Handle {
 }
 
 func (s *State) pruneItems(items []Item) {
-	if len(s.handles) == 0 && len(s.prevPositions) == 0 {
+	if len(s.handles) == 0 && len(s.prevPositions) == 0 && len(s.drag.settles) == 0 {
 		return
 	}
 	keep := make(map[string]struct{}, len(items))
@@ -114,6 +116,14 @@ func (s *State) pruneItems(items []Item) {
 		if _, ok := keep[id]; !ok {
 			delete(s.prevPositions, id)
 		}
+	}
+	for id := range s.drag.settles {
+		if _, ok := keep[id]; !ok {
+			delete(s.drag.settles, id)
+		}
+	}
+	if len(s.drag.settles) == 0 {
+		s.drag.settleDeclined = false
 	}
 }
 
