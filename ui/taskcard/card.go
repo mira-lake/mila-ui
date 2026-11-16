@@ -83,9 +83,6 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 		if state != nil {
 			trigger.Bind(&state.trigger).OnClick(func() { state.Expanded = !state.Expanded })
 		}
-		if trigger.Hovered() {
-			trigger.Background(t.Text.Alpha(.025))
-		}
 		trigger.Children(func() {
 			phaseMark(c, o, description)
 			ui.Text(c, o.Attempt.Title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).FontWeight(500).AccessHidden(true)
@@ -99,7 +96,10 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			if open {
 				arrow = icons.ChevronUp()
 			}
-			ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+			chevron := ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+			if trigger.Hovered() || trigger.FocusVisible() || trigger.Pressed() {
+				chevron.TextColor(t.Text)
+			}
 		})
 		c.Key("body")
 		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(0, 12, 10).Hidden(!open).Children(func() {
