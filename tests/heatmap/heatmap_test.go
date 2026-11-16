@@ -246,6 +246,77 @@ func BenchmarkActivityHeatmapYear(b *testing.B) {
 	}
 }
 
+func TestActivityHeatmapRangeAdoptionRetainsDateFocusAndLatestCallback(t *testing.T) {
+	var s heatmap.ActivityHeatmapState
+	if err := s.Replace("2024-02-25", "2024-03-12", nil); err != nil {
+		t.Fatal(err)
+	}
+	var selected heatmap.HeatmapDay
+	visible := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		if visible {
+			heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{
+				ReduceMotion: true,
+				OnSelect:     func(day heatmap.HeatmapDay) { selected = day },
+			})
+		}
+	}, 850, 300)
+	if err := tt.Click("2024-02-29 · 0"); err != nil {
+		t.Fatal(err)
+	}
+	// The focused civil date changes index when the range gains a prefix.
+	if err := s.Replace("2024-02-20", "2024-03-12", []heatmap.HeatmapDay{{Date: "2024-02-29", Value: 9, Label: "Leap day"}}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("Leap day") || s.Selected != "2024-02-29" {
+		t.Fatal("range adoption lost retained date focus or selection")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if selected.Date != "2024-02-29" || selected.Value != 9 || selected.Label != "Leap day" {
+		t.Fatalf("activation used an obsolete snapshot: %+v", selected)
+	}
+	tt.Key(0, ui.KeyRight)
+	if !tt.Focused("2024-03-07 · 0") {
+		t.Fatal("week shortcut used an obsolete date index")
+	}
+	visible = false
+	tt.Frame()
+	visible = true
+	tt.Frame()
+	if s.Selected != "2024-02-29" {
+		t.Fatal("remount lost host-owned selection")
+	}
+}
+
+func TestActivityHeatmapNumericAndRangeBoundaries(t *testing.T) {
+	var s heatmap.ActivityHeatmapState
+	if err := s.Replace("2024-01-01", "2024-12-31", []heatmap.HeatmapDay{
+		{Date: "2024-01-01", Value: math.MaxFloat64},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s.Selected = "2024-01-01"
+	before := s.Summary()
+	if err := s.Replace("2024-01-01", "2024-12-31", []heatmap.HeatmapDay{
+		{Date: "2024-01-01", Value: math.MaxFloat64},
+		{Date: "2024-12-31", Value: math.MaxFloat64},
+	}); err == nil || s.Summary() != before || s.Selected != "2024-01-01" {
+		t.Fatal("overflowing total was not atomically rejected")
+	}
+	for _, bounds := range [][2]string{{"0000-01-01", "9999-12-31"}, {"9999-12-31", "0000-01-01"}, {"2024-01-01", "2025-01-01"}} {
+		if err := s.Replace(bounds[0], bounds[1], nil); err == nil || s.Summary() != before {
+			t.Fatalf("invalid range %v changed the snapshot", bounds)
+		}
+	}
+	if err := s.Replace("2024-02-29", "2024-02-29", []heatmap.HeatmapDay{{Date: "2024-02-29", Value: math.SmallestNonzeroFloat64}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Summary(); got.Total != math.SmallestNonzeroFloat64 || got.ActiveDays != 1 || got.LongestStreak != 1 || s.Selected != "" {
+		t.Fatalf("single-day boundary: %+v, selected %q", got, s.Selected)
+	}
+}
+
 func TestActivityHeatmapUnavailableIsDifferentFromKnownZero(t *testing.T) {
 	var s heatmap.ActivityHeatmapState
 	tt := ui.NewTester(func(c *ui.Context) { heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{Label: "Activity"}) }, 390, 300)
