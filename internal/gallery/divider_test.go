@@ -71,14 +71,22 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 			d := family.demo(5, false, false)
 			tt := ui.NewTester(func(c *ui.Context) { renderDivider(c, 5, d, false) }, width, 360)
 			tt.SetLocale("en")
+			trigger, ok := tt.AccessByRole(ui.RoleButton, "View summary")
+			if !ok || trigger.HasPopup != ui.PopupDialog || trigger.Expanded {
+				t.Fatalf("closed summary trigger semantics: %+v", trigger)
+			}
 			before, ok := tt.AccessByRole(ui.RoleText, dividerCopy("en", "EventAfter"))
 			if !ok {
 				t.Fatal("missing transcript after the divider")
 			}
 			mustClick(t, tt, "View summary")
-			popup, ok := tt.AccessByRole(ui.RolePopup, "Review summary")
+			popup, ok := tt.AccessByRole(ui.RoleDialog, "Review summary")
 			if !ok || !d.SummaryOpen || d.Expanded {
 				t.Fatal("summary did not open in its anchored popup")
+			}
+			trigger, ok = tt.AccessByRole(ui.RoleButton, "View summary")
+			if !ok || trigger.HasPopup != ui.PopupDialog || !trigger.Expanded {
+				t.Fatalf("open summary trigger semantics: %+v", trigger)
 			}
 			if popup.Bounds.X < 0 || popup.Bounds.Y < 0 || popup.Bounds.X+popup.Bounds.W > float32(width) || popup.Bounds.Y+popup.Bounds.H > 360 {
 				t.Fatalf("popup escaped the viewport: %+v", popup.Bounds)
@@ -92,12 +100,16 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 			}
 			d.Align = "end"
 			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RolePopup, "Review summary"); !ok {
+			if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); !ok {
 				t.Fatal("alignment change replaced the popup anchor")
 			}
 			tt.Key(0, ui.KeyEscape)
 			if d.SummaryOpen || !tt.Focused("View summary") {
 				t.Fatal("Escape did not close the popup and return trigger focus")
+			}
+			trigger, ok = tt.AccessByRole(ui.RoleButton, "View summary")
+			if !ok || trigger.Expanded {
+				t.Fatal("dismissed summary trigger remained expanded")
 			}
 			mustClick(t, tt, "View summary")
 			mustClick(t, tt, "Close summary")

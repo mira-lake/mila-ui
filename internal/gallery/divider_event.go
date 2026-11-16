@@ -28,6 +28,7 @@ func dividerEventAction(c *ui.Context, d *dividerDemo, popover bool) {
 			}
 		})
 	if popover {
+		anchor.HasPopup(ui.PopupDialog).Expanded(d.SummaryOpen)
 		surface.Popover(c.Key(anchor.ID()), anchor, &d.SummaryOpen, func() {
 			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, dividerCopy(c.Locale(), "SummaryTitle")).Grow(1).
@@ -40,7 +41,7 @@ func dividerEventAction(c *ui.Context, d *dividerDemo, popover bool) {
 			})
 			ui.Text(c, dividerCopy(c.Locale(), "Summary")).FontSize(theme.FontBody).
 				TextColor(c.Theme().TextMuted).LineHeight(1.7).Selectable()
-		}).Label(dividerCopy(c.Locale(), "SummaryTitle"))
+		}).Role(ui.RoleDialog).Label(dividerCopy(c.Locale(), "SummaryTitle"))
 	}
 }
 
@@ -111,6 +112,7 @@ divider.Divider(c.Key("event"), divider.Options{
         }).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
             TextColor(theme.Colors(c.Theme().Dark).Secondary).
             OnClick(func() { model.SummaryOpen = !model.SummaryOpen })
+        anchor.HasPopup(ui.PopupDialog).Expanded(model.SummaryOpen)
         surface.Popover(c.Key(anchor.ID()), anchor, &model.SummaryOpen, func() {
             ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
                 ui.Text(c, %q).Grow(1).FontSize(theme.FontBody).
@@ -123,7 +125,7 @@ divider.Divider(c.Key("event"), divider.Options{
             })
             ui.Text(c, %q).FontSize(theme.FontBody).
                 TextColor(c.Theme().TextMuted).LineHeight(1.7).Selectable()
-        }).Label(%q)
+        }).Role(ui.RoleDialog).Label(%q)
     },
 })`, align, dividerCopy(locale, "ReviewPoint"), dividerCopy(locale, "ViewSummary"),
 		dividerCopy(locale, "SummaryTitle"), dividerCopy(locale, "CloseSummary"),
