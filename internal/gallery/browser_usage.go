@@ -1,6 +1,7 @@
 package gallery
 
 var browserUsage = map[string]string{
+	"docs/components/message-navigation.md":  messageNavUsage,
 	"docs/components/search-results.md":      searchResultsUsage,
 	"docs/components/table-of-contents.md":   `tableofcontents.Navigation(c, &directory, headings, reading, tableofcontents.Options{Label: "Contents", OnNavigate: navigate})`,
 	"docs/components/notification-center.md": notificationCenterSource,

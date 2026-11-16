@@ -1023,5 +1023,25 @@
   "capacityUnknown": "占用比例未知",
   "capacityUsed": "占用",
   "capacityWindow": "窗口",
-  "capacityWindowShare": "占窗 {percent}"
+  "capacityWindowShare": "占窗 {percent}",
+  "messageNavSearch": "搜索会话",
+  "messageNavPlaceholder": "查找轮次、章节或内容…",
+  "messageNavCount": "{count} 个条目",
+  "messageNavPartial": "{count} 个条目 · 仅已载入历史",
+  "messageNavEmpty": "还没有目录条目",
+  "messageNavNoMatches": "没有匹配的条目",
+  "@messageNavCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@messageNavPartial": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }
