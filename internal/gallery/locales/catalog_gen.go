@@ -26788,6 +26788,14 @@ func (msgs Messages) SwitchContractTitle() string {
 	return Catalog.Format(msgs.locale, "switchContractTitle", nil)
 }
 
+// SwitchDarkMode returns a localized message.
+func SwitchDarkMode() string { return In(i18n.Locale()).SwitchDarkMode() }
+
+// SwitchDarkMode returns a localized message.
+func (msgs Messages) SwitchDarkMode() string {
+	return Catalog.Format(msgs.locale, "switchDarkMode", nil)
+}
+
 // SwitchDescription returns a localized message.
 func SwitchDescription() string { return In(i18n.Locale()).SwitchDescription() }
 
@@ -26810,6 +26818,38 @@ func SwitchHappy() string { return In(i18n.Locale()).SwitchHappy() }
 // SwitchHappy returns a localized message.
 func (msgs Messages) SwitchHappy() string {
 	return Catalog.Format(msgs.locale, "switchHappy", nil)
+}
+
+// SwitchIconRowDescription returns a localized message.
+func SwitchIconRowDescription() string { return In(i18n.Locale()).SwitchIconRowDescription() }
+
+// SwitchIconRowDescription returns a localized message.
+func (msgs Messages) SwitchIconRowDescription() string {
+	return Catalog.Format(msgs.locale, "switchIconRowDescription", nil)
+}
+
+// SwitchIconRowTitle returns a localized message.
+func SwitchIconRowTitle() string { return In(i18n.Locale()).SwitchIconRowTitle() }
+
+// SwitchIconRowTitle returns a localized message.
+func (msgs Messages) SwitchIconRowTitle() string {
+	return Catalog.Format(msgs.locale, "switchIconRowTitle", nil)
+}
+
+// SwitchIconSectionDescription returns a localized message.
+func SwitchIconSectionDescription() string { return In(i18n.Locale()).SwitchIconSectionDescription() }
+
+// SwitchIconSectionDescription returns a localized message.
+func (msgs Messages) SwitchIconSectionDescription() string {
+	return Catalog.Format(msgs.locale, "switchIconSectionDescription", nil)
+}
+
+// SwitchIconSectionTitle returns a localized message.
+func SwitchIconSectionTitle() string { return In(i18n.Locale()).SwitchIconSectionTitle() }
+
+// SwitchIconSectionTitle returns a localized message.
+func (msgs Messages) SwitchIconSectionTitle() string {
+	return Catalog.Format(msgs.locale, "switchIconSectionTitle", nil)
 }
 
 // SwitchLabel returns a localized message.
