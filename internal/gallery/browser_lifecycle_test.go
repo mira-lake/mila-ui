@@ -27,7 +27,7 @@ func TestDetailDoesNotBuildUnvisitedCatalog(t *testing.T) {
 	if detail == card || detail.Value != "detail draft" || card.Value != "card draft" {
 		t.Fatal("catalog and detail drafts crossed owners")
 	}
-	mustClick(t, tt, displayName("zh-Hans", catalogEntry(96)))
+	mustClick(t, tt, sidebarLabel("zh-Hans", catalogEntry(96)))
 	mustClick(t, tt, "项目名称")
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if detail.Value != "" || card.Value != "card draft" {
@@ -219,7 +219,7 @@ func TestCatalogNavigationFocusDoesNotRetainUntouchedPreview(t *testing.T) {
 			if !ok || s.CodeEditors.Previews[0] == nil {
 				t.Fatal("code-editor preview was not mounted")
 			}
-			title, trial := displayName("zh-Hans", e), galleryText("zh-Hans", "shellTry")
+			title, trial := sidebarLabel("zh-Hans", e), galleryText("zh-Hans", "shellOpen")
 			label := title
 			if navigation == "try-pointer" || navigation == "try-keyboard" {
 				label = trial
@@ -239,17 +239,17 @@ func TestCatalogNavigationFocusDoesNotRetainUntouchedPreview(t *testing.T) {
 				// Traverse the two adjacent navigation actions in both
 				// directions without entering the editor above them.
 				if label == title {
-					tt.Key(ui.Shift, ui.KeyTab)
+					tt.Key(0, ui.KeyTab)
 					if !tt.Focused(trial) {
-						t.Fatal("Shift+Tab did not reach the trial action")
-					}
-					tt.Key(0, ui.KeyTab)
-				} else {
-					tt.Key(0, ui.KeyTab)
-					if !tt.Focused(title) {
-						t.Fatal("Tab did not reach the title action")
+						t.Fatal("Tab did not reach the open action")
 					}
 					tt.Key(ui.Shift, ui.KeyTab)
+				} else {
+					tt.Key(ui.Shift, ui.KeyTab)
+					if !tt.Focused(title) {
+						t.Fatal("Shift+Tab did not reach the title action")
+					}
+					tt.Key(0, ui.KeyTab)
 				}
 				if !tt.Focused(label) || s.Browser.InteractedCatalogCards[e.Index] {
 					t.Fatal("keyboard navigation changed preview retention")

@@ -422,7 +422,7 @@ func (s *State) browserView(c *ui.Context) {
 			}
 			ui.Column(c).Width(available).MinWidth(0).MinHeight(0).Children(func() {
 				if s.Mode == "catalog" {
-					s.browserCategoryControl(c)
+					s.browserCatalogToolbar(c)
 				}
 				c.Key("browser-catalog")
 				catalogScroll := ui.Scroll(c).Hidden(s.Mode != "catalog").FillWidth().Grow(1).MinHeight(0).Padding(24).Gap(24)
@@ -561,29 +561,40 @@ func (s *State) browserSearch(c *ui.Context) {
 	}
 }
 
-func (s *State) browserCategoryControl(c *ui.Context) {
-	ui.Row(c).FillWidth().Padding(8, 24).Gap(10).AlignItems(ui.Center).Background(c.Theme().Background).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
-		ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
-		identities := append([]string{""}, browserGroups...)
-		options := make([]string, len(identities))
-		label := ""
-		for i, group := range identities {
-			options[i] = navigationText(c.Locale(), group)
-			if group == "" {
-				options[i] = galleryText(c.Locale(), "shellAll")
-			}
-			if s.Category == group {
-				label = options[i]
-			}
-		}
-		c.Key("browser-category")
-		ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Grow(1).MaxWidth(240).MinWidth(0).OnChange(func() {
-			for i, option := range options {
-				if label == option {
-					s.browserNavigate(-1, identities[i])
-					return
+func (s *State) browserCatalogToolbar(c *ui.Context) {
+	total, _ := s.cachedCatalogGroupSubsections()
+	title := navigationText(c.Locale(), s.Category)
+	if title == "" {
+		title = galleryText(c.Locale(), "shellComponents")
+	}
+	ui.Row(c).FillWidth().Padding(16, 24, 0, 24).Gap(12).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Shrink(0).MaxWidthPercent(100).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, title).FontSize(28).FontWeight(600)
+			ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)
+		})
+		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, galleryText(c.Locale(), "shellCategory")).FontSize(uitheme.FontCaption).TextColor(c.Theme().TextMuted)
+			identities := append([]string{""}, browserGroups...)
+			options := make([]string, len(identities))
+			label := ""
+			for i, group := range identities {
+				options[i] = navigationText(c.Locale(), group)
+				if group == "" {
+					options[i] = galleryText(c.Locale(), "shellAll")
+				}
+				if s.Category == group {
+					label = options[i]
 				}
 			}
+			c.Key("browser-category")
+			ui.Select(c, &label, options).Label(galleryText(c.Locale(), "shellCategory")).Width(160).OnChange(func() {
+				for i, option := range options {
+					if label == option {
+						s.browserNavigate(-1, identities[i])
+						return
+					}
+				}
+			})
 		})
 	})
 }
@@ -727,14 +738,7 @@ func (b *browserState) estimatedRowHeight(subKey string, row int, rowEntries []C
 	if h, ok := b.CatalogRowHeights[catalogRowKey{subKey: subKey, row: row}]; ok && h > 0 {
 		return h
 	}
-	h := float32(296)
-	for _, e := range rowEntries {
-		if !e.LivePreview {
-			h = 318
-			break
-		}
-	}
-	return h
+	return catalogRowPreviewHeight(rowEntries) + 144
 }
 
 func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, cardWidth float32) bool {
@@ -756,7 +760,27 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 	return overflow
 }
 
-func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth float32) {
+// catalogPreviewHeight groups small controls by their existing navigation module.
+// Everything else keeps the full preview viewport, including captured consumers.
+func catalogPreviewHeight(e CatalogEntry) float32 {
+	if e.LivePreview {
+		switch e.NavigationModule {
+		case "设计基础", "按钮", "输入框", "开关", "复选框", "分段选择", "徽标", "标签", "链接", "快捷键":
+			return 112
+		}
+	}
+	return 184
+}
+
+func catalogRowPreviewHeight(entries []CatalogEntry) float32 {
+	var height float32
+	for _, e := range entries {
+		height = max(height, catalogPreviewHeight(e))
+	}
+	return height
+}
+
+func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, previewHeight float32) {
 	b := &s.Browser
 	if b.VisitedCatalogCards == nil {
 		b.VisitedCatalogCards = make(map[int]bool, 64)
@@ -765,30 +789,27 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth float
 	b.VisitedCatalogCards[e.Index] = true
 	hdl := b.cardHandles(e.Index)
 	c.Key(e.Index)
-	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.45)).Background(c.Theme().Surface).Clip().Children(func() {
+	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.35)).Background(c.Theme().Surface).Clip().Children(func() {
 		c.Key("preview")
-		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(176).Clip().BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Background(uitheme.Colors(s.Dark).Inset).Padding(16).Center().Children(func() { s.browserPreview(c, e) })
-		ui.Column(c).FillWidth().Padding(12, 14, 14, 14).Gap(6).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted).Selectable()
-				ui.Box(c).Grow(1)
-				label := galleryText(c.Locale(), "shellTry")
-				if !e.LivePreview {
-					label = galleryText(c.Locale(), "shellOpen")
-				}
-				c.Key("example")
-				button.StyleButton(c, ui.Button(c, label), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FontSize(12).TextColor(c.Theme().TextMuted).Height(22).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
-			})
+		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(previewHeight).Clip().Padding(16).Center().Children(func() { s.browserPreview(c, e) })
+		ui.Column(c).FillWidth().Grow(1).Padding(0, 16, 12, 16).Gap(4).Children(func() {
 			c.Key("open")
-			name := displayName(c.Locale(), e)
+			name := sidebarLabel(c.Locale(), e)
 			title := button.StyleButton(c, ui.Button(c, name), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
 			if s.catalogTitleOverflows(c, e.Index, name, cardWidth) {
 				title.Tooltip(name)
 			}
-			ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).MinHeight(34)
-			if !e.LivePreview {
-				ui.Text(c, galleryText(c.Locale(), "shellStatic")).FontSize(12).TextColor(c.Theme().TextMuted)
+			if !strings.HasPrefix(c.Locale(), "en") {
+				ui.Text(c, e.EnglishName).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).Selectable()
 			}
+			ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).MinHeight(34)
+			ui.Box(c).Grow(1)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(uitheme.Colors(s.Dark).Secondary).Selectable()
+				ui.Box(c).Grow(1)
+				c.Key("example")
+				button.Button(c, galleryText(c.Locale(), "shellOpen"), button.ButtonOptions{EndIcon: icons.ArrowRight(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).FontSize(12).Height(26).Padding(0, 6).OnClick(func() { s.browserNavigate(e.Index, "~") })
+			})
 		})
 	})
 	if hdl.preview.FocusWithin(c) {
@@ -856,14 +877,6 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 		return
 	}
 	total, groupSubsections := s.cachedCatalogGroupSubsections()
-	title := navigationText(c.Locale(), s.Category)
-	if title == "" {
-		title = galleryText(c.Locale(), "shellComponents")
-	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Text(c, title).FontSize(28).FontWeight(600)
-		ui.Text(c, galleryText(c.Locale(), "exampleCount", map[string]any{"count": total})).FontSize(12).TextColor(c.Theme().TextMuted)
-	})
 	hasFilterBar := s.Query != "" || s.Category != ""
 	if hasFilterBar {
 		ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
@@ -909,7 +922,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 	clear(b.CatalogMountedRows)
 	b.CatalogMountedRows = b.CatalogMountedRows[:0]
 
-	baseCursorY := float32(24 + 36 + 24)
+	baseCursorY := float32(24)
 	if hasFilterBar {
 		baseCursorY += 52
 	}
@@ -1050,7 +1063,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 						})
 					}
 					c.Key("cards")
-					ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
+					ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Stretch).Children(func() {
 
 						rowTop := cardsStartY
 						for r := 0; r < numRows; r++ {
@@ -1066,7 +1079,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 									entries: rowEntries,
 								})
 								for _, e := range rowEntries {
-									s.renderCatalogCard(c, e, cardWidth)
+									s.renderCatalogCard(c, e, cardWidth, catalogRowPreviewHeight(rowEntries))
 								}
 							} else {
 								c.Key(catalogRowSpacerKey(r))

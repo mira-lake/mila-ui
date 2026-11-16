@@ -1986,7 +1986,7 @@
   "shellLight": "Bright Side of the Moon",
   "shellNoResults": "No matching components",
   "shellNoResultsHelp": "Try another term or clear the filters.",
-  "shellOpen": "Open example ↗",
+  "shellOpen": "Open example",
   "shellSearchLabel": "Search names or purposes",
   "shellSearchPlaceholder": "Search name, purpose or code; Enter to open",
   "shellStatic": "Static excerpt · open to interact",

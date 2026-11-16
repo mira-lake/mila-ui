@@ -147,3 +147,36 @@ func TestCatalogTitleOverflowRechecksFractionalBoundary(t *testing.T) {
 		t.Fatal("title still overflows after its exact fractional width fits")
 	}
 }
+
+func TestCatalogToolbarAndCardActionsFitResponsiveWidths(t *testing.T) {
+	for _, width := range []int{320, 390, 1280, 2000} {
+		for _, locale := range []string{"zh-Hans", "en"} {
+			t.Run(fmt.Sprintf("%d/%s", width, locale), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components?q=Button-01")
+				tt := ui.NewTester(s.View, width, 900)
+				tt.SetLocale(locale)
+				for range 3 {
+					tt.Frame()
+				}
+				title, ok := tt.Find(galleryText(locale, "shellComponents"))
+				if !ok || title.H > 48 {
+					t.Fatalf("catalog title compressed into multiple lines: %v", title)
+				}
+				shot(t, tt, fmt.Sprintf("catalog-toolbar-%d-%s", width, locale))
+				for _, label := range []string{galleryText(locale, "shellCategory"), galleryText(locale, "shellOpen")} {
+					r, ok := tt.Find(label)
+					if !ok || r.X < 0 || r.X+r.W > float32(width)+.1 || r.Y < 0 || r.Y+r.H > 900 {
+						t.Fatalf("catalog action %q clipped: %v", label, r)
+					}
+				}
+				mustClick(t, tt, galleryText(locale, "shellOpen"))
+				if s.BrowserLocation() != "#components/Button-01?q=Button-01" {
+					t.Fatalf("open action lost its route/filter: %s", s.BrowserLocation())
+				}
+			})
+		}
+	}
+}

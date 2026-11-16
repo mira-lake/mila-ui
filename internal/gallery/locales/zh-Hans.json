@@ -5929,7 +5929,7 @@
   "shellLight": "月之亮面",
   "shellNoResults": "没有找到相关组件",
   "shellNoResultsHelp": "换一个用途词，或清除筛选查看全部组件。",
-  "shellOpen": "打开示例 ↗",
+  "shellOpen": "打开示例",
   "shellSearchLabel": "搜索名称或用途",
   "shellSearchPlaceholder": "搜索名称、用途或编号，回车直达",
   "shellStatic": "静态节选 · 打开后可操作",
