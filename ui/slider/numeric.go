@@ -29,9 +29,9 @@ type sliderInputState struct {
 // Incomplete/invalid text remains editable without changing the value. Enter or
 // leaving the editor formats valid text and exposes invalid text's error. A new
 // slider or external value replaces the editor draft. No action saves or sends.
+// Hiding a retained composition preserves its draft without finishing the edit.
 // Key the composition to retain its local draft and native editing identity.
 func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputOptions) ui.Element {
-	checkSliderBounds(min, max, o.SliderOptions)
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	state := ui.Local(root, "number-draft", func() sliderInputState {
 		return sliderInputState{text: sliderNumber(*value), last: *value}
@@ -72,21 +72,20 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 			c.Key("slider")
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				options := o.SliderOptions
-				options.OnChange = func() {
+				// Native input is applied during construction. Replace the old
+				// draft before blur can adopt it over the slider's new value.
+				if Slider(c, value, min, max, o.SliderOptions).Changed() {
 					state.text, state.last, state.bad = sliderNumber(*value), *value, false
-					if o.OnChange != nil {
-						o.OnChange()
-					}
 				}
-				Slider(c, value, min, max, options)
 			})
 			c.Key("number")
 			ui.Box(c).Width(80).Shrink(0).Children(func() {
 				input := inputpkg.Input(c, &state.text, inputpkg.InputOptions{Label: o.InputLabel, Disabled: o.Disabled, Invalid: state.bad})
 				input.OnChange(func() { apply(false) }).OnSubmit(func() { apply(true) })
 				focused := input.Focused()
-				if state.focused && !focused && !o.Disabled {
+				// Hiding clears native focus and committed bounds, but is not
+				// an editing gesture: keep the draft and undo when it returns.
+				if state.focused && !focused && !input.IsDisabled() && input.LayoutBounds().W > 0 {
 					apply(true)
 				}
 				state.focused = focused

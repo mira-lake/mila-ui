@@ -1,11 +1,14 @@
 package slider_test
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -211,6 +214,226 @@ func TestSliderInputFractionalStops(t *testing.T) {
 	}
 }
 
+func TestSliderInputSliderIntentReplacesDraft(t *testing.T) {
+	for _, draft := range []string{"40", "059", "59.0", "", "-", "999", "NaN", "59.5"} {
+		t.Run(draft, func(t *testing.T) {
+			value := 40.0
+			var changes []float64
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.Key("volume")
+				slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+					SliderOptions: slider.SliderOptions{Label: "Volume", Step: 1, OnChange: func() { changes = append(changes, value) }},
+					InputLabel:    "Number",
+				})
+			}, 340, 180)
+			if err := tt.Click("Number"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(draft)
+			changes = nil
+			a := sliderAccess(t, tt, ui.RoleSlider, "Volume")
+			x, y := sliderPoint(a, .25)
+			tt.Press(x, y)
+			if value != 25 || !slices.Equal(changes, []float64{25}) {
+				t.Fatalf("press must adopt once immediately: value=%g changes=%v", value, changes)
+			}
+			tt.Release(x, y)
+			for range 3 {
+				tt.Frame()
+			}
+			number := sliderAccess(t, tt, ui.RoleTextField, "Number")
+			if value != 25 || number.Value != "25" || number.Invalid || !slices.Equal(changes, []float64{25}) {
+				t.Fatalf("slider intent lost to draft: value=%g number=%+v changes=%v", value, number, changes)
+			}
+		})
+	}
+}
+
+func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
+	value, disabled, hidden := 40.0, false, false
+	var changes []float64
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(hidden).Children(func() {
+			c.Key("level")
+			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+				SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, Disabled: disabled, OnChange: func() { changes = append(changes, value) }},
+				InputLabel:    "Number",
+			})
+		})
+	}, 340, 180)
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("059.0")
+	tt.Frame()
+	number := sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if number.Value != "059.0" || value != 59 || !slices.Equal(changes, []float64{59}) {
+		t.Fatalf("ordinary build replaced valid draft: number=%+v value=%g changes=%v", number, value, changes)
+	}
+	disabled = true
+	tt.Frame()
+	tt.Type("8")
+	disabled = false
+	tt.Frame()
+	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if number.Value != "059.0" {
+		t.Fatalf("disable replaced draft: %+v", number)
+	}
+	hidden = true
+	tt.Frame()
+	tt.Frame()
+	hidden = false
+	tt.Frame()
+	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if number.Value != "059.0" || value != 59 || !slices.Equal(changes, []float64{59}) {
+		t.Fatalf("hide/disable replaced draft or edited: number=%+v value=%g changes=%v", number, value, changes)
+	}
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("59.5")
+	hidden = true
+	tt.Frame()
+	tt.Frame()
+	hidden = false
+	tt.Frame()
+	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if number.Value != "59.5" || number.Invalid || value != 59 {
+		t.Fatalf("hiding finished an off-step draft: number=%+v value=%g", number, value)
+	}
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if number.Value != "59.5" || !number.Invalid || value != 59 {
+		t.Fatalf("off-step draft was rounded or discarded: number=%+v value=%g", number, value)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("60.0")
+	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if number.Value != "60.0" || number.Invalid || len(number.ErrorMessage) != 0 || value != 60 || !slices.Equal(changes, []float64{59, 60}) {
+		t.Fatalf("valid edit did not clear error once: number=%+v value=%g changes=%v", number, value, changes)
+	}
+	value = 80
+	tt.Frame()
+	number = sliderAccess(t, tt, ui.RoleTextField, "Number")
+	if number.Value != "80" || number.Invalid || !slices.Equal(changes, []float64{59, 60}) {
+		t.Fatalf("focused external update emitted an edit or kept draft: number=%+v changes=%v", number, changes)
+	}
+}
+
+func TestSliderReturnedNativeIdentityAndCurrentCallback(t *testing.T) {
+	value, step, revision, callbackRevision := 40.0, 0.0, 0, -1
+	disabled := false
+	var handle ui.Handle
+	var changes, notices []float64
+	handle.Focus()
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(280).Children(func() {
+			c.Key("level")
+			current := revision
+			control := slider.Slider(c, &value, 0, 100, slider.SliderOptions{
+				Label: "Level", Step: step, Disabled: disabled, OnChange: func() {
+					changes = append(changes, value)
+					callbackRevision = current
+				},
+			}).Bind(&handle)
+			if control.Changed() {
+				notices = append(notices, value)
+			}
+			ui.Button(c, "Next")
+		})
+	}, 340, 180)
+	if !tt.Focused("Level") {
+		t.Fatal("returned control did not accept handle focus")
+	}
+	step, revision = 10, 1
+	tt.Frame()
+	if !tt.Focused("Level") {
+		t.Fatal("changing continuous to stepped lost native identity")
+	}
+	tt.Key(0, ui.KeyRight)
+	if value != 50 || !slices.Equal(changes, []float64{50}) || !slices.Equal(notices, []float64{50}) || callbackRevision != 1 {
+		t.Fatalf("native notice/callback not current: value=%g changes=%v notices=%v revision=%d", value, changes, notices, callbackRevision)
+	}
+	value = 70
+	tt.Frame()
+	disabled = true
+	tt.Frame()
+	tt.Key(0, ui.KeyHome)
+	a := sliderAccess(t, tt, ui.RoleSlider, "Level")
+	x, y := sliderPoint(a, .2)
+	tt.ClickAt(x, y)
+	tt.Key(0, ui.KeyTab)
+	if value != 70 || !slices.Equal(changes, []float64{50}) || !tt.Focused("Next") {
+		t.Fatalf("disabled native control edited or trapped Tab: value=%g changes=%v", value, changes)
+	}
+}
+
+func TestSliderNumericScaleBoundaries(t *testing.T) {
+	for _, config := range []struct {
+		name           string
+		min, max, step float64
+	}{
+		{name: "large", min: -math.MaxFloat64 / 2, max: math.MaxFloat64 / 2, step: math.MaxFloat64 / 2},
+		{name: "tiny", min: 0, max: 4 * math.SmallestNonzeroFloat64, step: math.SmallestNonzeroFloat64},
+		{name: "dense", min: 0, max: 1, step: 1e-20},
+	} {
+		t.Run(config.name, func(t *testing.T) {
+			value := config.min
+			tt := ui.NewTester(func(c *ui.Context) {
+				slider.SliderInput(c, &value, config.min, config.max, slider.SliderInputOptions{
+					SliderOptions: slider.SliderOptions{Label: "Level", Step: config.step},
+					InputLabel:    "Number",
+				})
+			}, 340, 180)
+			if err := tt.Click("Number"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Type(fmt.Sprint(config.max))
+			tt.Key(0, ui.KeyEnter)
+			if value != config.max || sliderAccess(t, tt, ui.RoleTextField, "Number").Invalid {
+				t.Fatalf("finite endpoint rejected: value=%g want=%g", value, config.max)
+			}
+			tt.Key(ui.Shift, ui.KeyTab)
+			tt.Key(0, ui.KeyHome)
+			if value != config.min {
+				t.Fatalf("Home=%g want=%g", value, config.min)
+			}
+			tt.Key(0, ui.KeyEnd)
+			if value != config.max {
+				t.Fatalf("End=%g want=%g", value, config.max)
+			}
+		})
+	}
+}
+
+func BenchmarkSliderInputRebuild(b *testing.B) {
+	for _, marked := range []bool{false, true} {
+		b.Run(fmt.Sprintf("marks=%t", marked), func(b *testing.B) {
+			value := 50.0
+			options := slider.SliderInputOptions{SliderOptions: slider.SliderOptions{Label: "Level", Step: 1}, InputLabel: "Number"}
+			if marked {
+				options.Marks = []slider.SliderMark{{Value: 0, Label: "Low"}, {Value: 50, Label: "Mid"}, {Value: 100, Label: "High"}}
+			}
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				c.Key("level")
+				slider.SliderInput(c, &value, 0, 100, options)
+			}, 340, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				tt.Frame()
+			}
+		})
+	}
+}
+
 func TestSliderNarrowLayoutAndDraftIdentity(t *testing.T) {
 	v, dark := 50.0, false
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -280,20 +503,53 @@ func TestSliderRangeDisabledAndMirrored(t *testing.T) {
 }
 
 func TestSliderRejectsMisleadingScale(t *testing.T) {
-	for _, config := range []struct{ min, max, step float64 }{
-		{0, 0, 0}, {1, 0, 1}, {0, 100, -1}, {0, 100, 30}, {0, 1, math.Inf(1)}, {math.NaN(), 100, 1},
-	} {
-		t.Run("scale", func(t *testing.T) {
-			defer func() {
-				if recover() == nil {
-					t.Fatal("invalid scale accepted")
-				}
-			}()
-			v := 0.0
-			ui.NewTester(func(c *ui.Context) {
-				slider.Slider(c, &v, config.min, config.max, slider.SliderOptions{Step: config.step})
-			}, 200, 100)
-		})
+	for _, family := range []string{"single", "range", "numeric", "elastic"} {
+		for _, config := range []struct {
+			name           string
+			min, max, step float64
+			marks          []slider.SliderMark
+		}{
+			{name: "equal", min: 0, max: 0},
+			{name: "reversed", min: 1, max: 0, step: 1},
+			{name: "negative-step", min: 0, max: 100, step: -1},
+			{name: "uneven-step", min: 0, max: 100, step: 30},
+			{name: "oversized-step", min: 0, max: 100, step: 200},
+			{name: "infinite-step", min: 0, max: 1, step: math.Inf(1)},
+			{name: "nan-step", min: 0, max: 1, step: math.NaN()},
+			{name: "nan-bound", min: math.NaN(), max: 100, step: 1},
+			{name: "infinite-bound", min: 0, max: math.Inf(1)},
+			{name: "span-overflow", min: -math.MaxFloat64, max: math.MaxFloat64},
+			{name: "interval-overflow", min: 0, max: math.MaxFloat64, step: math.SmallestNonzeroFloat64},
+			{name: "mark-nan", min: 0, max: 1, marks: []slider.SliderMark{{Value: math.NaN()}}},
+			{name: "mark-infinite", min: 0, max: 1, marks: []slider.SliderMark{{Value: math.Inf(1)}}},
+			{name: "mark-outside", min: 0, max: 1, marks: []slider.SliderMark{{Value: -1}}},
+		} {
+			if family == "elastic" && len(config.marks) > 0 {
+				continue
+			}
+			t.Run(family+"/"+config.name, func(t *testing.T) {
+				defer func() {
+					failure := recover()
+					if failure == nil || !strings.HasPrefix(fmt.Sprint(failure), "mila: slider") {
+						t.Fatalf("invalid scale must fail explicitly, got %v", failure)
+					}
+				}()
+				value, low, high := config.min, config.min, config.max
+				ui.NewTester(func(c *ui.Context) {
+					options := slider.SliderOptions{Step: config.step, Marks: config.marks}
+					switch family {
+					case "single":
+						slider.Slider(c, &value, config.min, config.max, options)
+					case "range":
+						slider.RangeSlider(c, &low, &high, config.min, config.max, options)
+					case "numeric":
+						slider.SliderInput(c, &value, config.min, config.max, slider.SliderInputOptions{SliderOptions: options})
+					case "elastic":
+						slider.ElasticSlider(c, &value, config.min, config.max, slider.ElasticSliderOptions{Step: config.step})
+					}
+				}, 240, 100)
+			})
+		}
 	}
 }
 

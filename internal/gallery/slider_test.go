@@ -83,3 +83,36 @@ func TestElasticSliderGallerySettingsAndEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestSliderInputGalleryDraftReplacement(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Slider-06")
+	tt := ui.NewTester(s.View, 390, 844)
+	label := galleryText("zh-Hans", "sliderInputLabel")
+	mustClick(t, tt, label)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("059.0")
+	number, ok := tt.AccessByRole(ui.RoleTextField, label)
+	if !ok || number.Value != "059.0" || s.Sliders.Forms[5].Value != 59 {
+		t.Fatalf("real caller lost numeric draft: %+v value=%g", number, s.Sliders.Forms[5].Value)
+	}
+	control, ok := tt.AccessByRole(ui.RoleSlider, galleryText("zh-Hans", "sliderLabel"))
+	if !ok {
+		t.Fatal("missing numeric composition's native slider")
+	}
+	x, y := control.Bounds.X+10+(control.Bounds.W-20)*.25, control.Bounds.Y+10
+	tt.Press(x, y)
+	number, _ = tt.AccessByRole(ui.RoleTextField, label)
+	if number.Value != "25" || number.Invalid || s.Sliders.Forms[5].Value != 25 {
+		t.Fatalf("real caller delayed slider intent: %+v value=%g", number, s.Sliders.Forms[5].Value)
+	}
+	tt.Release(x, y)
+	s.Sliders.Forms[5].Value = 80
+	tt.Frame()
+	number, _ = tt.AccessByRole(ui.RoleTextField, label)
+	if number.Value != "80" || s.Sliders.Previews[5].Value != 60 || s.Sliders.Forms[0].Value != 60 {
+		t.Fatalf("external update failed or leaked across owners: %+v", number)
+	}
+}

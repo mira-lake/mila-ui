@@ -235,3 +235,23 @@ func TestElasticSliderDensityChangeRetainsFocusAndValue(t *testing.T) {
 		t.Fatal("native keys lost after density changes")
 	}
 }
+
+func TestElasticSliderFiniteDistantPointer(t *testing.T) {
+	value := 50.0
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{Label: "Level"}).Width(280)
+	}, 400, 120)
+	tt.Press(140, 24)
+	for _, x := range []float32{math.MaxFloat32, -math.MaxFloat32} {
+		tt.Move(x, 24)
+		tt.Image()
+		if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 100 {
+			t.Fatalf("distant pointer changed numeric bounds: %g", value)
+		}
+	}
+	tt.Release(350, 90)
+	tt.Advance(2 * time.Second)
+	if tt.FramePending() {
+		t.Fatal("distant pointer return did not settle")
+	}
+}
