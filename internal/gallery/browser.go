@@ -800,7 +800,7 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 				title.Tooltip(name)
 			}
 			if !strings.HasPrefix(c.Locale(), "en") {
-				ui.Text(c, e.EnglishName).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).Selectable()
+				ui.Text(c, e.EnglishName).Width(cardWidth - 34).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).Selectable()
 			}
 			ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).MinHeight(34)
 			ui.Box(c).Grow(1)

@@ -180,3 +180,26 @@ func TestCatalogToolbarAndCardActionsFitResponsiveWidths(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogCanonicalNameWrapsWithinCard(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=Pagination-02")
+	e, _ := LookupCatalogCode("Pagination-02")
+	var card ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		s.View(c)
+		if h := s.Browser.CatalogCardHandles[e.Index]; h != nil {
+			card = h.card.Bounds(c)
+		}
+	}, 320, 900)
+	for range 3 {
+		tt.Frame()
+	}
+	r, ok := tt.Find(e.EnglishName)
+	shot(t, tt, "catalog-canonical-name")
+	if !ok || r.X+r.W > card.X+card.W-16 || r.H < 24 {
+		t.Fatalf("canonical English name did not wrap within the narrow card: %v", r)
+	}
+}
