@@ -80,7 +80,7 @@ var navigationEnglishNames = map[string]string{
 	"输入框":          "Input",
 	"多行输入框":        "Text Area",
 	"组合输入框":        "Input Group",
-	"验证码输入":        "Code Input",
+	"验证码输入":        "Verification Code Input",
 	"数字输入":         "Number Input",
 	"复选框":          "Checkbox",
 	"开关":           "Switch",
@@ -324,6 +324,7 @@ func fmtModulePosition(position int) string {
 
 // Retained display vocabulary remains searchable without changing module keys.
 var retainedNavigationNames = map[string]string{
+	"验证码输入": "Code Input Code inputs",
 	"基础控件":  "Foundation",
 	"弹层":    "Overlay",
 	"A2区":   "A2 Area",
