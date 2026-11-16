@@ -10,7 +10,8 @@ var browserUsage = map[string]string{
 	"docs/components/diff-statistics.md":  `diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 12, Deleted: 3, Status: diffviewer.StatsComplete})`,
 	"docs/components/relative-time.md":    `timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: now})`,
 
-	"docs/components/filter.md": (&filterDemo{}).source(0, "en"),
+	"docs/components/filter.md":     (&filterDemo{}).source(0, "en"),
+	"docs/components/pagination.md": (&paginationDemo{}).source(0, "en"),
 	"docs/components/thread-info.md": `// Compose caller-owned records using the public controls documented in this guide.
 list.List(c.Key("collaborators"), &model.List, items, list.Options{Label: "Collaborators"})
 diffviewer.DiffStats(c.Key("changes"), diffviewer.DiffStatsOptions{Added: added, Deleted: deleted, Status: diffviewer.StatsComplete})`,

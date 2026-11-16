@@ -2723,5 +2723,47 @@
   "ncSummary": "{count} updates waiting for you",
   "ncReadCount": "{count} read",
   "ncSummaryOne": "One update waiting for you",
-  "ncDismiss": "Dismiss notification"
+  "ncDismiss": "Dismiss notification",
+  "navPagination": "Pagination",
+  "catalog_pagination_pages_name": "Page Number Pagination",
+  "catalog_pagination_pages_short": "Page Number Pagination",
+  "catalog_pagination_pages_purpose": "Five-page sliding window and spring-animated current-page disc for bounded 1-based page navigation.",
+  "catalog_pagination_load_more_name": "Collection Status and Load More Pagination",
+  "catalog_pagination_load_more_short": "Load More Pagination",
+  "catalog_pagination_load_more_purpose": "Truthful collection status and cursor/append pagination for unknown or bounded totals without inventing a final page.",
+  "@paginationDemoShowing": {
+    "placeholders": {
+      "end": {
+        "type": "int"
+      },
+      "start": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationDemoPresetPages": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "paginationDemoShowing": "Showing items {start}–{end} of {total}",
+  "paginationDemoPresetPages": "{count} pages",
+  "paginationDemoJumpFirst": "First page",
+  "paginationDemoJumpLast": "Last page",
+  "paginationDemoDisabled": "Disabled",
+  "paginationDemoReduceMotion": "Reduce motion",
+  "paginationDemoModeAppend": "Load more mode",
+  "paginationDemoModeCursor": "Previous/next mode",
+  "paginationDemoTotalUnknown": "Unknown total",
+  "paginationDemoTotalKnown": "Known total (30)",
+  "paginationDemoBusy": "Busy",
+  "paginationDemoReset": "Reset",
+  "paginationDemoContractTitle": "Ownership and motion contract",
+  "paginationDemoContract0": "Current page, page count, and navigation intents stay caller-owned. Up to five consecutive page slots appear at once, sliding incoming numbers smoothly into view when the window shifts while retargeting mid-flight clicks cleanly and settling to zero idle frame requests.",
+  "paginationDemoContract1": "When a collection uses cursor or append pagination with an unknown total (Total < 0), use table.Pagination to present truthful availability and HasMore boundaries rather than fabricating a final page number."
 }

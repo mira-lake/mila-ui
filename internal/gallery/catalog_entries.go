@@ -443,4 +443,6 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ImageViewer-01", "Standard Image Zoom", imageViewerCatalogEntry(0)),
 	catalogIdentity("ImageViewer-02", "Long Capture and Aspect Bounds", imageViewerCatalogEntry(1)),
 	catalogIdentity("Notification-07", "Collapsible Notification Stack", notificationCatalogEntry(6)),
+	catalogIdentity("Pagination-01", "Page Number Pagination", paginationCatalogEntry(0)),
+	catalogIdentity("Pagination-02", "Collection Status and Load More Pagination", paginationCatalogEntry(1)),
 })

@@ -46,6 +46,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "列表与时间线", "lists-timelines", strings.Fields("List-01 List-02 List-03 Timeline-01")},
 	{"基础控件", "拖拽排序列表", "reorderable-list", strings.Fields("ReorderableList-01 ReorderableList-02")},
 	{"基础控件", "表格", "table", strings.Fields("Table-01 TreeTable-01 TreeTable-02 TreeTable-03")},
+	{"基础控件", "分页", "pagination", strings.Fields("Pagination-01 Pagination-02")},
 	{"基础控件", "描述列表", "descriptions", strings.Fields("Descriptions-01 Descriptions-02 Descriptions-03 Descriptions-09 Descriptions-04 Descriptions-05 Descriptions-06 Descriptions-07 Descriptions-08")},
 	{"基础控件", "标签", "tag", strings.Fields("Tag-01 Tag-02 Tag-03 Tag-04 Tag-05 Tag-06")},
 	{"基础控件", "徽标", "badge", strings.Fields("Badge-01 Badge-02 Badge-03 Badge-04 Badge-05 Badge-06")},

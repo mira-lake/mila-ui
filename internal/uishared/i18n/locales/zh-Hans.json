@@ -902,5 +902,54 @@
   "imageViewerActual": "1:1",
   "imageViewerActualHint": "原始尺寸",
   "imageViewerLoading": "正在加载清晰原图…",
-  "imageViewerUnavailable": "暂无可显示的图片"
+  "imageViewerUnavailable": "暂无可显示的图片",
+  "@paginationLabel": {
+    "description": "Default accessible name for a pagination navigation landmark."
+  },
+  "@paginationPage": {
+    "description": "Accessible name for a 1-based page button.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationStatusTotal": {
+    "description": "Collection pagination status readout when total count is known.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      },
+      "pageSize": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@paginationStatusUnknown": {
+    "description": "Collection pagination status readout when total count is unknown.",
+    "placeholders": {
+      "loaded": {
+        "type": "int"
+      },
+      "page": {
+        "type": "int"
+      },
+      "pageSize": {
+        "type": "int"
+      }
+    }
+  },
+  "paginationLabel": "分页导航",
+  "paginationLoadMore": "加载更多",
+  "paginationNext": "下一页",
+  "paginationPage": "第 {page} 页",
+  "paginationPrevious": "上一页",
+  "paginationStatusTotal": "第 {page} 页 · 每页 {pageSize} · 已载入 {loaded} · 共 {total} 项",
+  "paginationStatusUnknown": "第 {page} 页 · 每页 {pageSize} · 已载入 {loaded} · 总量未知"
 }

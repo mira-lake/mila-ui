@@ -1222,6 +1222,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.List()
 	case "表格":
 		return icons.Table2()
+	case "分页":
+		return icons.ChevronsLeftRightEllipsis()
 	case "数据展示":
 		return icons.Table()
 	case "骨架屏":

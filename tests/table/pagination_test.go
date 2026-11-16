@@ -1,11 +1,15 @@
 package table_test
 
 import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
-	"testing"
 )
 
 func TestPaginationIntentsAndAvailability(t *testing.T) {
@@ -53,6 +57,11 @@ func TestPaginationIntentsAndAvailability(t *testing.T) {
 	if next != 2 {
 		t.Fatal("exhausted executed")
 	}
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText("Load more") {
+		t.Fatal("expected localized English Load more button")
+	}
 	for _, s := range []table.CollectionStatus{{Unknown: true}, {Loading: true}, {Count: 0}} {
 		status = s
 		tt.Frame()
@@ -60,4 +69,425 @@ func TestPaginationIntentsAndAvailability(t *testing.T) {
 			t.Fatal("notice hid retained content")
 		}
 	}
+}
+
+func TestPaginationFooterKeepsActionsStableAcrossDigitCount(t *testing.T) {
+	for _, width := range []float32{380, 733, 1280} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			page, loaded := 9, 9
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(24).Children(func() {
+					table.Pagination(c, table.PageOptions{
+						Page: page, PageSize: 1, Loaded: loaded, Total: 100,
+						HasMore: true, Previous: func() {}, Next: func() {},
+					})
+				})
+			}, int(width), 240)
+			tt.SetLocale("en")
+			before, ok := tt.Find("Next page")
+			if !ok {
+				t.Fatal("missing next action")
+			}
+			page, loaded = 10, 10
+			tt.Frame()
+			after, _ := tt.Find("Next page")
+			previous, _ := tt.Find("Previous page")
+			if before != after {
+				t.Fatalf("digit count moved action: before=%+v after=%+v", before, after)
+			}
+			if after.X+after.W > width-24 || previous.X < 24 || previous.Y != after.Y || previous.X+previous.W > after.X {
+				t.Fatalf("footer actions overlap or escape width %v: previous=%+v next=%+v", width, previous, after)
+			}
+		})
+	}
+}
+
+func TestPageNavWindowRulesAndBoundaries(t *testing.T) {
+	page, pageCount := 1, 0
+	var intents []int
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("pager")
+			table.PageNav(c, table.PageNavOptions{
+				Page:      page,
+				PageCount: pageCount,
+				OnPageChange: func(next int) {
+					intents = append(intents, next)
+					page = next
+				},
+			})
+		})
+	}, 480, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+	nav, ok := tt.AccessByRole(ui.RoleNavigation, "分页导航")
+	if !ok {
+		t.Fatal("missing navigation landmark when PageCount <= 0")
+	}
+	if nav.Disabled || len(pageNumerals(tt.Texts())) != 0 || tt.FramePending() {
+		t.Fatalf("empty PageNav invented pages or pending frames: texts=%v pending=%v", tt.Texts(), tt.FramePending())
+	}
+
+	pageCount = 1
+	tt.Frame()
+	if !reflect.DeepEqual(pageNumerals(tt.Texts()), []string{"1"}) {
+		t.Fatalf("PageCount=1 numerals = %v, want [1]", pageNumerals(tt.Texts()))
+	}
+	prevBtn, _ := tt.AccessByRole(ui.RoleButton, "上一页")
+	nextBtn, _ := tt.AccessByRole(ui.RoleButton, "下一页")
+	curBtn, _ := tt.AccessByRole(ui.RoleButton, "第 1 页")
+	if !prevBtn.Disabled || !nextBtn.Disabled || curBtn.Current != ui.CurrentPage {
+		t.Fatalf("PageCount=1 boundary/current mismatch: prev=%+v next=%+v cur=%+v", prevBtn, nextBtn, curBtn)
+	}
+	_ = tt.Click("1")
+	if len(intents) != 0 {
+		t.Fatalf("clicking already active page emitted duplicate intent: %v", intents)
+	}
+
+	pageCount = 3
+	page = 2
+	tt.Frame()
+	if !reflect.DeepEqual(pageNumerals(tt.Texts()), []string{"1", "2", "3"}) {
+		t.Fatalf("PageCount=3 numerals = %v, want [1 2 3]", pageNumerals(tt.Texts()))
+	}
+
+	pageCount = 12
+	wantWindows := map[int][]string{
+		1:  {"1", "2", "3", "4", "5"},
+		2:  {"1", "2", "3", "4", "5"},
+		3:  {"1", "2", "3", "4", "5"},
+		4:  {"2", "3", "4", "5", "6"},
+		5:  {"3", "4", "5", "6", "7"},
+		8:  {"6", "7", "8", "9", "10"},
+		10: {"8", "9", "10", "11", "12"},
+		11: {"8", "9", "10", "11", "12"},
+		12: {"8", "9", "10", "11", "12"},
+	}
+	for _, p := range []int{1, 2, 3, 4, 5, 8, 10, 11, 12, 10, 8, 4, 3, 1} {
+		page = p
+		tt.Frame()
+		if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, wantWindows[p]) {
+			t.Fatalf("page=%d window = %v, want %v", p, got, wantWindows[p])
+		}
+		info, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("第 %d 页", p))
+		if !ok || info.Current != ui.CurrentPage {
+			t.Fatalf("page=%d missing CurrentPage: %+v", p, info)
+		}
+	}
+}
+
+func TestPageNavClickFiveSlidesOutSixAndSettles(t *testing.T) {
+	page := 1
+	var intents []int
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("pager")
+			table.PageNav(c, table.PageNavOptions{
+				Page:      page,
+				PageCount: 6,
+				OnPageChange: func(next int) {
+					intents = append(intents, next)
+					page = next
+				},
+			})
+		})
+	}, 480, 200)
+
+	if tt.FramePending() {
+		t.Fatal("initial mount must start at rest without requesting frames")
+	}
+	r5Initial, ok := tt.Find("第 5 页")
+	if !ok {
+		t.Fatal("missing page 5 before click")
+	}
+
+	if err := tt.Click("5"); err != nil {
+		t.Fatalf("click 5: %v", err)
+	}
+	if !reflect.DeepEqual(intents, []int{5}) || page != 5 {
+		t.Fatalf("after click 5: intents=%v page=%d", intents, page)
+	}
+	if !tt.FramePending() {
+		t.Fatal("expected spring animation frames after clicking 5")
+	}
+
+	tt.Advance(70 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "第 1 页"); ok {
+		t.Fatal("outgoing page 1 must not remain an accessible button once window targets 2..6")
+	}
+	if !tt.HasText("1") || !tt.HasText("6") {
+		t.Fatalf("expected mid-flight conveyor to carry outgoing 1 and incoming 6; got texts %v", tt.Texts())
+	}
+	r6Early, ok := tt.Find("第 6 页")
+	if !ok {
+		t.Fatal("incoming page 6 button missing mid-flight")
+	}
+
+	tt.Advance(90 * time.Millisecond)
+	r6Mid, _ := tt.Find("第 6 页")
+	if !(r6Mid.X < r6Early.X) {
+		t.Fatalf("expected page 6 to slide left from right edge: early=%v mid=%v", r6Early.X, r6Mid.X)
+	}
+
+	tt.Advance(800 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("animation must stop requesting frames once settled")
+	}
+	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"2", "3", "4", "5", "6"}) {
+		t.Fatalf("settled numerals = %v, want [2 3 4 5 6]", got)
+	}
+	r6Settled, _ := tt.Find("第 6 页")
+	r5Settled, _ := tt.Find("第 5 页")
+	if pageNavTestAbs(r6Settled.X-r5Initial.X) > 0.5 {
+		t.Fatalf("page 6 settled X = %v, want slot-4 X %v", r6Settled.X, r5Initial.X)
+	}
+	if !(r5Settled.X < r6Settled.X) {
+		t.Fatalf("page 5 settled X = %v should sit one slot left of page 6 (%v)", r5Settled.X, r6Settled.X)
+	}
+	p5Info, _ := tt.AccessByRole(ui.RoleButton, "第 5 页")
+	if p5Info.Current != ui.CurrentPage {
+		t.Fatalf("settled page 5 lost CurrentPage: %+v", p5Info)
+	}
+}
+
+func TestPageNavRapidConsecutiveAndReverseClicks(t *testing.T) {
+	page := 1
+	var intents []int
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("pager")
+			table.PageNav(c, table.PageNavOptions{
+				Page:      page,
+				PageCount: 12,
+				OnPageChange: func(next int) {
+					intents = append(intents, next)
+					page = next
+				},
+			})
+		})
+	}, 520, 200)
+
+	// Rapid forward sequence while mid-flight: 1 -> click 5 -> Next (6) -> Next (7).
+	if err := tt.Click("5"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(50 * time.Millisecond)
+	if err := tt.Click("下一页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(50 * time.Millisecond)
+	if err := tt.Click("下一页"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Immediately reverse mid-flight toward page 4 while belt is still sliding right.
+	tt.Advance(40 * time.Millisecond)
+	r5BeforeReverse, _ := tt.Find("第 5 页")
+	if err := tt.Click("第 5 页"); err != nil {
+		t.Fatalf("mid-flight reverse click on page 5: %v", err)
+	}
+	tt.Advance(40 * time.Millisecond)
+	if err := tt.Click("上一页"); err != nil {
+		t.Fatalf("mid-flight reverse previous click: %v", err)
+	}
+	r5AfterReverse, _ := tt.Find("第 5 页")
+	if r5AfterReverse.X == r5BeforeReverse.X && !tt.FramePending() {
+		t.Fatal("expected continuous mid-flight retargeting on reversal")
+	}
+
+	wantIntents := []int{5, 6, 7, 5, 4}
+	if !reflect.DeepEqual(intents, wantIntents) || page != 4 {
+		t.Fatalf("rapid+reverse intents = %v (page=%d), want %v (page=4)", intents, page, wantIntents)
+	}
+
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("frame still pending after mid-flight reversal settled")
+	}
+	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"2", "3", "4", "5", "6"}) {
+		t.Fatalf("settled window after reversal = %v, want [2 3 4 5 6]", got)
+	}
+	info, ok := tt.AccessByRole(ui.RoleButton, "第 4 页")
+	if !ok || info.Current != ui.CurrentPage {
+		t.Fatalf("page 4 missing CurrentPage after reversal: %+v", info)
+	}
+}
+
+func TestPageNavExternalUpdatesKeyboardFocusAndReduceMotion(t *testing.T) {
+	callerPage, pageCount := 99, 12
+	reduceMotion := false
+	callbacks := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("pager")
+			table.PageNav(c, table.PageNavOptions{
+				Page:         callerPage,
+				PageCount:    pageCount,
+				ReduceMotion: reduceMotion,
+				OnPageChange: func(next int) {
+					callbacks++
+					callerPage = next
+				},
+			})
+		})
+	}, 520, 200)
+
+	// Out-of-bounds callerPage clamps display without mutating callerPage or invoking callback.
+	if callerPage != 99 || callbacks != 0 {
+		t.Fatalf("render mutated caller state: callerPage=%d callbacks=%d", callerPage, callbacks)
+	}
+	if info, ok := tt.AccessByRole(ui.RoleButton, "第 12 页"); !ok || info.Current != ui.CurrentPage {
+		t.Fatalf("clamped page 12 not marked current: %+v", info)
+	}
+
+	// External PageCount shrink while animating must drop stale high pages immediately.
+	callerPage = 10
+	tt.Frame()
+	tt.Advance(40 * time.Millisecond)
+	callerPage, pageCount = 2, 3
+	tt.Frame()
+	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"1", "2", "3"}) {
+		t.Fatalf("after external PageCount shrink, numerals = %v, want [1 2 3]", got)
+	}
+	if tt.FramePending() {
+		t.Fatal("PageCount shrink must snap cleanly without stale ghost frames")
+	}
+
+	// Keyboard traversal and focus retention when window shifts (Page 3 -> Enter on Page 4 shifts 1..5 to 2..6).
+	callerPage, pageCount = 3, 8
+	tt.Frame()
+	// Tab order: Previous -> Page 1 -> Page 2 -> Page 3 -> Page 4.
+	for range 5 {
+		tt.Key(0, ui.KeyTab)
+	}
+	p4Before, ok := tt.AccessByRole(ui.RoleButton, "第 4 页")
+	if !ok || !p4Before.Focused {
+		t.Fatalf("expected Tab to focus page 4; got %+v", p4Before)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if callerPage != 4 || callbacks != 1 {
+		t.Fatalf("Enter on focused page 4 did not emit intent: callerPage=%d callbacks=%d", callerPage, callbacks)
+	}
+	p4After, ok := tt.AccessByRole(ui.RoleButton, "第 4 页")
+	if !ok || !p4After.Focused || p4After.Current != ui.CurrentPage {
+		t.Fatalf("page 4 lost focus or CurrentPage when window shifted 1..5 -> 2..6: %+v", p4After)
+	}
+	tt.Advance(time.Second)
+
+	// Component-level ReduceMotion jumps immediately with zero pending animation frames.
+	reduceMotion = true
+	tt.Frame()
+	if err := tt.Click("第 6 页"); err != nil {
+		t.Fatal(err)
+	}
+	if callerPage != 6 || tt.FramePending() {
+		t.Fatalf("ReduceMotion jump left pending frames or wrong page: page=%d pending=%v", callerPage, tt.FramePending())
+	}
+	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"4", "5", "6", "7", "8"}) {
+		t.Fatalf("ReduceMotion window = %v, want [4 5 6 7 8]", got)
+	}
+}
+
+func TestPageNavFarJumpEntersNearDestination(t *testing.T) {
+	page := 2
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			table.PageNav(c.Key("pager"), table.PageNavOptions{
+				Page: page, PageCount: 50,
+				OnPageChange: func(next int) { page = next },
+			})
+			ui.Button(c, "Last page").OnClick(func() { page = 50 })
+			ui.Button(c, "First page").OnClick(func() { page = 1 })
+		})
+	}, 520, 200)
+
+	for _, jump := range []struct {
+		label string
+		page  int
+	}{
+		{"Last page", 50},
+		{"First page", 1},
+	} {
+		if err := tt.Click(jump.label); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.FramePending() {
+			t.Fatal("far jump must retain a short directional spring")
+		}
+		for range 24 {
+			for p := 20; p <= 30; p++ {
+				if tt.HasText(fmt.Sprint(p)) {
+					t.Fatalf("far jump toward %d swept unrelated page %d", jump.page, p)
+				}
+			}
+			tt.Advance(20 * time.Millisecond)
+		}
+		tt.Advance(time.Second)
+		info, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("第 %d 页", jump.page))
+		if !ok || info.Current != ui.CurrentPage || page != jump.page || tt.FramePending() {
+			t.Fatalf("far jump did not settle on %d: info=%+v page=%d pending=%v", jump.page, info, page, tt.FramePending())
+		}
+	}
+}
+
+func TestPageNavLargeRangeStaysBounded(t *testing.T) {
+	page := 1
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			c.Key("pager")
+			table.PageNav(c, table.PageNavOptions{
+				Page:         page,
+				PageCount:    1000,
+				OnPageChange: func(next int) { page = next },
+			})
+		})
+	}, 520, 200)
+
+	page = 998
+	tt.Frame()
+	for range 20 {
+		tt.Advance(30 * time.Millisecond)
+		if n := len(pageNumerals(tt.Texts())); n > 11 {
+			t.Fatalf("unbounded transit elements built on 1000-page jump: %d numerals", n)
+		}
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("large jump failed to settle")
+	}
+	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"996", "997", "998", "999", "1000"}) {
+		t.Fatalf("settled 1000-page window = %v, want [996 997 998 999 1000]", got)
+	}
+}
+
+func pageNumerals(texts []string) []string {
+	var out []string
+	for _, s := range texts {
+		if s == "" {
+			continue
+		}
+		digits := true
+		for i := 0; i < len(s); i++ {
+			if s[i] < '0' || s[i] > '9' {
+				digits = false
+				break
+			}
+		}
+		if digits {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func pageNavTestAbs(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
