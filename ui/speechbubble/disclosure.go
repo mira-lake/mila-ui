@@ -22,7 +22,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options) {
 	state := ui.Local(root, "geometry", func() contentGeometry { return contentGeometry{} })
 	root.Children(func() {
 		c.Key("viewport")
-		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).ClipY()
+		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Clip()
 		var content ui.Element
 		clip.Children(func() {
 			c.Key("content")
@@ -77,11 +77,20 @@ func messageContent(c *ui.Context, expanded *bool, o Options) {
 		content.IgnoreInput(cropped).AccessHidden(cropped)
 		if cropped {
 			root.Label(o.Text)
-			start := max(float32(0), 1-lineHeight/max(1, height))
-			clip.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: ui.RGB(255, 255, 255), At: 0}, {Color: ui.RGB(255, 255, 255), At: start},
-				{Color: ui.RGBA(255, 255, 255, 0), At: 1},
-			}})
+			// A gradient clip over native cards/images makes the WebGL builder
+			// rasterize nested clip textures on the CPU as the height changes.
+			// The message owns this opaque surface, so a small painted fade has
+			// the same appearance without masking every descendant. Translucent
+			// custom surfaces keep the hard preview clip instead of hiding them
+			// behind an invented opaque background.
+			bg := c.Theme().Surface
+			if bg.A == 255 {
+				clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					h := min(lineHeight, r.H)
+					r.Y, r.H = r.Y+r.H-h, h
+					p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg, Angle: 180}, 0)
+				})
+			}
 			if state.content.FocusWithin(c) {
 				state.toggle.Focus(c)
 			}
