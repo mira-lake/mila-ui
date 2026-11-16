@@ -209,10 +209,33 @@ func TestReceivedInstructionsOccupyTrailingInputSide(t *testing.T) {
 	}, 700, 500)
 	tt.Frame()
 	tt.Frame()
-	if sent.X != 20 || sent.W != 660 {
+	if sent.X != 20 || sent.W != 560 {
 		t.Fatalf("sent card left its assistant column: %+v", sent)
 	}
-	if received.X <= sent.X || received.X+received.W != 680 || received.W >= sent.W {
+	if received.X <= sent.X || received.X+received.W != 680 || received.W != sent.W {
 		t.Fatalf("received input did not align right: sent=%+v received=%+v", sent, received)
+	}
+}
+
+func TestCompactDispatchDoesNotTurnReceiptsIntoCaptionRows(t *testing.T) {
+	state := taskcard.State{}
+	detail := strings.Repeat("Delivery receipt and current execution detail. ", 8)
+	var bounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			card := taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "Task", Instruction: "Original instructions", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Dispatched, Detail: detail}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}})
+			bounds = card.Bounds()
+		})
+	}, 700, 700)
+	tt.Frame()
+	tt.Frame()
+	if bounds.H > 88 {
+		t.Fatalf("ordinary dispatch grew into a caption stack: %+v", bounds)
+	}
+	if err := tt.Click("Task"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Original instructions") || !tt.HasText(detail) {
+		t.Fatal("folding replaced or discarded original facts")
 	}
 }

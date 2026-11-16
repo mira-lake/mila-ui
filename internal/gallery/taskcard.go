@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -97,10 +98,9 @@ func taskLabels(language string) taskcard.Labels {
 func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 	text := func(key string) string { return taskCopy(c.Locale(), key) }
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(16)
+	cardWidth := float32(0)
 	if h.Narrow {
-		root.MaxWidth(320)
-	} else {
-		root.MaxWidth(680)
+		cardWidth = 320
 	}
 	root.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
@@ -139,9 +139,7 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 						h.Reveal = false
 					}
 					cardRow.Children(func() {
-						if h.Location == r.Envelope.ID {
-							ui.Text(c, text("Located")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-						}
+
 						actions := taskcard.Actions{Session: text("OpenTarget"), Details: text("Details"), OnIntent: h.adopt}
 						if side == taskcard.Received {
 							actions.Session, actions.Origin = text("OpenSource"), text("Origin")
@@ -153,7 +151,7 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 							actions.Retry = text("Retry")
 						}
 						c.Key("task-card")
-						taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Actions: actions, Labels: taskLabels(c.Locale())})
+						taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidth: cardWidth})
 					})
 				}
 				after := text("AfterMessage")
@@ -180,10 +178,10 @@ func (h *dispatchHost) detailView(c *ui.Context, r *dispatchRecord) {
 	panel.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, text("DetailTitle")).Grow(1).MinWidth(0).FontWeight(500)
-			button.Button(c, text("Close"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { h.Detail = "" })
+			button.IconButton(c, text("Close"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { h.Detail = "" })
 		})
 		ui.Text(c, r.Envelope.Title).FontSize(theme.FontBody).FontWeight(500)
-		ui.Text(c, r.Envelope.TaskID+" / "+r.Envelope.ID).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
+		ui.Text(c, r.Envelope.Source+" → "+r.Envelope.Target).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 		c.Key(r.Envelope.ID)
 		ui.Scroll(c).FillWidth().MaxHeight(180).Children(func() {
 			ui.Text(c, r.Envelope.Instruction).FillWidth().MinWidth(0).FontSize(theme.FontBody).LineHeight(1.6).PreserveSpaces().Selectable()
@@ -260,8 +258,8 @@ func (h *dispatchHost) controls(c *ui.Context) {
 	})
 }
 
-func taskcardSource() string {
-	return `// Host retains the same immutable envelope at both endpoints.
+func taskcardSource(compact bool) string {
+	code := `// Host retains the same immutable envelope at both endpoints.
 // Keep separate reading state for each attempt occurrence and window.
 c.Key(attempt.ID)
 taskcard.Card(c, &reading, taskcard.Options{
@@ -271,6 +269,10 @@ taskcard.Card(c, &reading, taskcard.Options{
         OnIntent: adoptIntent,
     },
 })`
+	if compact {
+		code = strings.Replace(code, "    Attempt:", "    MaxWidth: 320,\n    Attempt:", 1)
+	}
+	return code
 }
 
 func (s *State) taskcardSections(index int) []documentSection {
@@ -279,7 +281,7 @@ func (s *State) taskcardSections(index int) []documentSection {
 		root := ui.Column(c).FillWidth().MinWidth(0)
 		host := ui.Local(root, "dispatch-host", func() dispatchHost { return newDispatchHost(c.Locale(), taskcard.Side(index)) })
 		root.Children(func() {
-			s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("taskcard-%d", index), Label: taskCopy(c.Locale(), "Usage"), Code: strings.ReplaceAll(taskcardSource(), "taskcard.Sent", []string{"taskcard.Sent", "taskcard.Received"}[index]), Preview: func() { renderDispatchHost(c, host) }, Settings: func() { host.controls(c) }})
+			s.documentExample(c, documentExampleOptions{ID: fmt.Sprintf("taskcard-%d", index), Label: taskCopy(c.Locale(), "Usage"), Code: strings.ReplaceAll(taskcardSource(host.Narrow), "taskcard.Sent", []string{"taskcard.Sent", "taskcard.Received"}[index]), Preview: func() { renderDispatchHost(c, host) }, Settings: func() { host.controls(c) }})
 		})
 	}}, {ID: "contract", Title: taskCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
 		ui.Text(c, taskCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.6)

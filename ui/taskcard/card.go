@@ -22,7 +22,7 @@ type State struct {
 
 // Labels contains caller-localized UI copy. Zero values use English defaults.
 // From and To precede the host-resolved identity. Status labels name phases;
-// Waiting is used only when attention is present and execution is not running.
+// Waiting names the independent attention mark and never changes execution.
 type Labels struct {
 	From, To, Copy, Instruction, Result, Unread, Waiting                          string
 	Unknown, Dispatched, Queued, Running, Returned, Failed, Interrupted, Canceled string
@@ -32,7 +32,10 @@ type Labels struct {
 // original-text viewport. Content optionally builds rich instructions in that
 // viewport synchronously; it owns selection, while copy still uses Instruction.
 // Slots and intent callbacks are build-scoped and must not retain c or Elements.
-// ReduceMotion disables the paint-driven running marker, as do system preferences.
+// MaxWidth caps the message surface, defaulting to 560 DIPs. The host supplies
+// the full conversation column. Received cards use its trailing edge and at
+// most 90 percent of its width. ReduceMotion disables the paint-driven running
+// marker, as do system preferences.
 type Options struct {
 	Attempt      Attempt
 	Observation  Observation
@@ -40,6 +43,7 @@ type Options struct {
 	Actions      Actions
 	Labels       Labels
 	BodyHeight   float32
+	MaxWidth     float32
 	ReduceMotion bool
 	Content      func()
 }
@@ -52,8 +56,12 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	t := c.Theme()
 	l := defaults(o.Labels)
 	open := state == nil || state.Expanded
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusPanel).
-		Background(t.Surface).Border(1, t.Border.Mix(t.Surface, .65)).Gap(0).Role(ui.RoleGroup)
+	width := o.MaxWidth
+	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
+		width = 560
+	}
+	root := ui.Column(c).Width(width).MaxWidthPercent(100).MinWidth(0).Radius(theme.RadiusPanel).
+		Background(t.Surface).Border(1, t.Border.Mix(t.Surface, .7)).Gap(0).Role(ui.RoleGroup)
 	if o.Side == Received {
 		root.MaxWidthPercent(90).AlignSelf(ui.End)
 	} else {
@@ -62,82 +70,72 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	return root.Children(func() {
 		c.Key("summary")
 		description := phaseLabel(o.Observation, l)
+		if o.Observation.Detail != "" {
+			description += " · " + o.Observation.Detail
+		}
+		if o.Observation.ObservedAt != "" {
+			description += " · " + o.Observation.ObservedAt
+		}
 		if o.Observation.Unread {
 			description += " · " + l.Unread
 		}
-		trigger := ui.ButtonBase(c).FillWidth().MinWidth(0).MinHeight(38).Padding(9, 12).
-			Gap(8).AlignItems(ui.Center).Radius(theme.RadiusPanel).Label(o.Attempt.Title).Description(description).Expanded(open).Cursor(ui.CursorPointer)
+		trigger := ui.ButtonBase(c).FillWidth().MinWidth(0).MinHeight(40).Padding(10, 12).
+			Gap(9).AlignItems(ui.Center).Radius(theme.RadiusPanel).Label(o.Attempt.Title).
+			Description(description).Expanded(open).Cursor(ui.CursorPointer)
 		if state != nil {
 			trigger.Bind(&state.trigger).OnClick(func() { state.Expanded = !state.Expanded })
 		}
 		if trigger.Hovered() {
-			trigger.Background(t.SurfaceHover.Alpha(.5))
+			trigger.Background(t.Text.Alpha(.025))
 		}
 		trigger.Children(func() {
-			status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone(o.Observation), Label: phaseLabel(o.Observation, l), ReduceMotion: o.ReduceMotion})
+			phaseMark(c, o, description)
 			ui.Text(c, o.Attempt.Title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).FontWeight(500).AccessHidden(true)
 			if o.Observation.Unread {
-				ui.Box(c).Size(4, 4).Radius(2).Background(status.SessionUnreadColor(t)).Role(ui.RoleStatus).Label(l.Unread)
+				ui.Box(c).Size(5, 5).Radius(3).Background(status.SessionUnreadColor(t)).Role(ui.RoleStatus).Label(l.Unread)
 			}
-			ui.Text(c, phaseLabel(o.Observation, l)).FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 			arrow := icons.ChevronDown()
 			if open {
 				arrow = icons.ChevronUp()
 			}
-			ui.Icon(c, arrow).Size(12, 12).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			ui.Icon(c, arrow).Size(12, 12).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 		})
-		c.Key("facts")
-		ui.Column(c).FillWidth().MinWidth(0).Padding(0, 12, 8).Gap(5).Children(func() {
-			relation := l.To + " " + o.Attempt.Target
-			if o.Side == Received {
-				relation = l.From + " " + o.Attempt.Source
-			}
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, relation).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
-				action(c, o, OpenSession, o.Actions.Session)
-				if o.Side == Received {
-					action(c, o, OpenOrigin, o.Actions.Origin)
-				}
-			})
-			if o.Observation.Detail != "" {
-				ui.Text(c, o.Observation.Detail).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontCaption).TextColor(t.TextMuted)
-			}
-			if o.Observation.Attention != "" {
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
-					ui.Text(c, o.Observation.Attention).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.Text)
-					action(c, o, ResolveAttention, o.Actions.Resolve)
-				})
-			}
-			c.Key("result")
-			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Hidden(o.Observation.Result == "").Children(func() {
-				ui.Text(c, o.Observation.Result).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).Label(l.Result + ": " + o.Observation.Result)
-			})
+		c.Key("attention")
+		ui.Row(c).FillWidth().MinWidth(0).Gap(8).Padding(0, 12, 8).AlignItems(ui.Start).Hidden(o.Observation.Attention == "").Children(func() {
+			status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: l.Waiting})
+			ui.Text(c, o.Observation.Attention).Grow(1).MinWidth(0).FontSize(theme.FontBody).LineHeight(1.5)
+			action(c, o, ResolveAttention, o.Actions.Resolve)
 		})
+		c.Key("reason")
+		reason := o.Observation.Detail
+		if o.Observation.Phase == Unknown && o.Observation.ObservedAt != "" {
+			reason += " · " + o.Observation.ObservedAt
+		}
+		ui.Text(c, reason).FillWidth().MinWidth(0).Padding(0, 12, 8).
+			FontSize(theme.FontBody).LineHeight(1.5).TextColor(t.TextMuted).Hidden(!summaryReason(o.Observation))
+		c.Key("result")
+		ui.Text(c, o.Observation.Result).FillWidth().MinWidth(0).Padding(0, 12, 8).
+			FontSize(theme.FontBody).SingleLine().Ellipsis("…").Label(l.Result + ": " + o.Observation.Result).Hidden(o.Observation.Result == "")
 		c.Key("body")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(4, 12, 12).Hidden(!open).Children(func() {
-			parts := make([]string, 0, 3)
+		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(0, 12, 10).Hidden(!open).Children(func() {
+			parts := make([]string, 0, 4)
 			for _, value := range []string{o.Attempt.Model, o.Attempt.Effort, o.Attempt.DispatchedAt} {
 				if value != "" {
 					parts = append(parts, value)
 				}
 			}
-			meta := strings.Join(parts, " · ")
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, l.Instruction).FontSize(theme.FontCaption).FontWeight(500).TextColor(t.TextMuted)
-				if meta != "" {
-					ui.Text(c, meta).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
-				}
-				if o.Observation.ObservedAt != "" && o.Observation.ObservedAt != o.Attempt.DispatchedAt {
-					ui.Text(c, o.Observation.ObservedAt).FontSize(theme.FontCaption).TextColor(t.TextMuted)
-				}
-			})
+
+			c.Key("metadata")
+			ui.Text(c, strings.Join(parts, " · ")).FillWidth().MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).Hidden(len(parts) == 0)
+			c.Key("step")
+			ui.Text(c, o.Observation.Detail).FillWidth().MinWidth(0).FontSize(theme.FontBody).LineHeight(1.5).
+				TextColor(t.TextMuted).Hidden(o.Observation.Detail == "" || summaryReason(o.Observation))
 			h := o.BodyHeight
 			if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
 				h = 224
 			}
 			c.Key("instruction-scroll")
-			scroll := ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(h)
+			scroll := ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(h).Label(l.Instruction)
 			if state != nil {
 				scroll.TrackScroll(&state.Scroll)
 			}
@@ -153,9 +151,13 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 			})
 		})
 		c.Key("operations")
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(0, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Padding(0, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
+			sessionAction(c, o, l)
 			c.Key("copy")
 			button.CopyButton(c, l.Copy, o.Attempt.Instruction, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+			if o.Side == Received {
+				action(c, o, OpenOrigin, o.Actions.Origin)
+			}
 			action(c, o, OpenDetails, o.Actions.Details)
 			action(c, o, Retry, o.Actions.Retry)
 		})
@@ -165,30 +167,78 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	})
 }
 
+func summaryReason(o Observation) bool {
+	return o.Detail != "" && (o.Phase == Unknown || o.Phase == Failed || o.Phase == Interrupted || o.Phase == Canceled)
+}
+
+func phaseMark(c *ui.Context, o Options, label string) {
+	if o.Observation.Phase == Running || o.Observation.Phase == Unknown || o.Observation.Phase > Canceled {
+		tone := status.SessionUnknown
+		if o.Observation.Phase == Running {
+			tone = status.SessionRunning
+		}
+		ui.Box(c).Size(16, 16).Shrink(0).Center().Children(func() {
+			status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Label: label, ReduceMotion: o.ReduceMotion})
+		})
+		return
+	}
+	icon := icons.Send()
+	switch o.Observation.Phase {
+	case Queued:
+		icon = icons.Clock()
+	case Returned:
+		icon = icons.CircleCheck()
+	case Failed:
+		icon = icons.CircleAlert()
+	case Interrupted:
+		icon = icons.Pause()
+	case Canceled:
+		icon = icons.CircleSlash()
+	}
+	ink := c.Theme().TextMuted
+	if o.Observation.Phase == Failed {
+		ink = c.Theme().Danger
+	}
+	ui.Icon(c, icon).Size(16, 16).Shrink(0).TextColor(ink).Role(ui.RoleStatus).Label(label).Tooltip(label)
+}
+
+func sessionAction(c *ui.Context, o Options, l Labels) {
+	c.Key("session")
+	if o.Actions.Session == "" || o.Actions.OnIntent == nil {
+		ui.Box(c).Grow(1)
+		return
+	}
+	name, relation, icon := o.Attempt.Target, l.To, icons.ArrowUpRight()
+	if o.Side == Received {
+		name, relation, icon = o.Attempt.Source, l.From, icons.ArrowUpLeft()
+	}
+	b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+		Grow(1).Shrink(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Label(o.Actions.Session).Description(relation + " " + name).Tooltip(relation + " " + name)
+	b.Children(func() {
+		ui.Icon(c, icon).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
+		ui.Text(c, name).MinWidth(0).SingleLine().Ellipsis("…").FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).AccessHidden(true)
+	})
+	b.OnClick(func() {
+		o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: OpenSession})
+	})
+}
+
 func action(c *ui.Context, o Options, kind IntentKind, label string) {
 	c.Key(kind)
 	if label == "" || o.Actions.OnIntent == nil {
 		return
 	}
-	button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: kind}) })
-}
-
-func tone(o Observation) status.SessionTone {
-	switch o.Phase {
-	case Running:
-		return status.SessionRunning
-	case Failed:
-		return status.SessionError
-	case Dispatched, Queued:
-		if o.Attention != "" {
-			return status.SessionWaiting
-		}
-		return status.SessionOffline
-	case Unknown:
-		return status.SessionUnknown
-	default:
-		return status.SessionIdle
+	icon := icons.ArrowUpRight()
+	switch kind {
+	case OpenOrigin:
+		icon = icons.CornerUpLeft()
+	case OpenDetails:
+		icon = icons.PanelRightOpen()
+	case Retry:
+		icon = icons.RotateCcw()
 	}
+	button.IconButton(c, label, icon, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+		OnClick(func() { o.Actions.OnIntent(Intent{TaskID: o.Attempt.TaskID, AttemptID: o.Attempt.ID, Kind: kind}) })
 }
 
 func phaseLabel(o Observation, l Labels) string {

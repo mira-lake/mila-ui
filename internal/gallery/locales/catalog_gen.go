@@ -31828,14 +31828,6 @@ func (msgs Messages) TcLastKnown() string {
 	return Catalog.Format(msgs.locale, "tcLastKnown", nil)
 }
 
-// TcLocated returns a localized message.
-func TcLocated() string { return In(i18n.Locale()).TcLocated() }
-
-// TcLocated returns a localized message.
-func (msgs Messages) TcLocated() string {
-	return Catalog.Format(msgs.locale, "tcLocated", nil)
-}
-
 // TcMarkRead returns a localized message.
 func TcMarkRead() string { return In(i18n.Locale()).TcMarkRead() }
 
@@ -31898,14 +31890,6 @@ func TcOrigin() string { return In(i18n.Locale()).TcOrigin() }
 // TcOrigin returns a localized message.
 func (msgs Messages) TcOrigin() string {
 	return Catalog.Format(msgs.locale, "tcOrigin", nil)
-}
-
-// TcOtherTarget returns a localized message.
-func TcOtherTarget() string { return In(i18n.Locale()).TcOtherTarget() }
-
-// TcOtherTarget returns a localized message.
-func (msgs Messages) TcOtherTarget() string {
-	return Catalog.Format(msgs.locale, "tcOtherTarget", nil)
 }
 
 // TcOutcome returns a localized message.

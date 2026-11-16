@@ -3,6 +3,7 @@ package gallery
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"strings"
 	"testing"
 	"time"
 )
@@ -149,5 +150,34 @@ func TestTaskcardFormSwitchDoesNotReuseOtherEndpointHost(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(taskCopy("en", "Reply")) || tt.HasText(taskCopy("en", "ReceivedReply")) {
 		t.Fatal("sent form reused the receiving endpoint host")
+	}
+}
+
+func TestDispatchAlignmentUsesTheWholeConversationColumn(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		h := newDispatchHost("en", taskcard.Sent)
+		h.Narrow = compact
+		tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Padding(20).Children(func() { renderDispatchHost(c, &h) }) }, 1000, 1200)
+		tt.SetLocale("en")
+		tt.Frame()
+		sent, ok := tt.Find("View details")
+		if !ok {
+			t.Fatal("missing sent details action")
+		}
+		h.Side = taskcard.Received
+		tt.Frame()
+		received, ok := tt.Find("View details")
+		if !ok {
+			t.Fatal("missing received details action")
+		}
+		if received.X+received.W < 964 || received.X+received.W > 980 {
+			t.Fatalf("compact=%v: received card did not reach the actual column right edge: %+v", compact, received)
+		}
+		if received.X-sent.X < 300 {
+			t.Fatalf("compact=%v: both roles remained in a left-side subcolumn: sent=%+v received=%+v", compact, sent, received)
+		}
+		if strings.Contains(taskcardSource(compact), "MaxWidth: 320") != compact {
+			t.Fatal("compact setting differs from public usage")
+		}
 	}
 }
