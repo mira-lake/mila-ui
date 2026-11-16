@@ -2953,5 +2953,14 @@
   "catalog_select_tree_multiple_purpose": "Choose individual resources",
   "catalog_select_tree_cascade_name": "Cascade Tree Select",
   "catalog_select_tree_cascade_purpose": "Select resource groups with mixed states",
-  "treeMultiContract": "Arrows navigate and expand. Check rows to select; selections remain when branches fold. The first name and count keep the field compact. Open the field to remove any selected tag, including unavailable resources. Cascade groups summarize enabled selectable leaves only."
+  "treeMultiContract": "Arrows navigate and expand. Check rows to select; selections remain when branches fold. The first name and count keep the field compact. Open the field to remove any selected tag, including unavailable resources. Cascade groups summarize enabled selectable leaves only.",
+  "catalog_button_summary": "Save, cancel or confirm an action.",
+  "catalog_button_icon_text_summary": "Pair an action label with a recognizable icon.",
+  "catalog_button_icon_summary": "Keep copy and refresh actions compact.",
+  "catalog_button_toggle_summary": "Turn a feature on or off.",
+  "catalog_button_mode_summary": "Switch working modes, such as Plan and Build.",
+  "catalog_button_menu_summary": "Open the actions available for an object.",
+  "catalog_button_split_summary": "Run the default action or choose another option.",
+  "catalog_button_loading_summary": "Show a pending action and prevent repeat submissions.",
+  "catalog_button_motion_summary": "Rotate an icon in response to an action or state change."
 }

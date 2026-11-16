@@ -87,7 +87,7 @@ func TestCatalogTitleOverflowCacheUsesCurrentLayout(t *testing.T) {
 	measureSecond := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme)
-		measured, _ := c.MeasureText(0, ui.Span{Text: title, Font: theme.Font, Size: 14, Weight: 600})
+		measured, _ := c.MeasureText(0, ui.Span{Text: title, Font: theme.Font, Size: 16, Weight: 600})
 		want = measured > width-32
 		overflow = s.catalogTitleOverflows(c, 96, title, width)
 		if measureSecond {
@@ -133,7 +133,7 @@ func TestCatalogTitleOverflowRechecksFractionalBoundary(t *testing.T) {
 	var overflow bool
 	tt := ui.NewTester(func(c *ui.Context) {
 		if width == 0 {
-			measured, _ := c.MeasureText(0, ui.Span{Text: title, Font: c.Theme().Font, Size: 14, Weight: 600})
+			measured, _ := c.MeasureText(0, ui.Span{Text: title, Font: c.Theme().Font, Size: 16, Weight: 600})
 			width = measured + 32 - .01
 		}
 		overflow = s.catalogTitleOverflows(c, 96, title, width)

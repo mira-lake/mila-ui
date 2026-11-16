@@ -299,3 +299,37 @@ func TestRetiredWorkingStaticFormAliasesAndCount(t *testing.T) {
 		t.Fatal("retirement lost its navigation group")
 	}
 }
+
+func TestCatalogSummaryPreservesDetailPurpose(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		entry, _ := LookupCatalogCode("Button-03")
+		summary := catalogSummary(language, entry)
+		purpose := catalogText(language, entry, "purpose")
+		if summary == "" || summary == purpose {
+			t.Fatalf("%s directory summary did not specialize the full purpose", language)
+		}
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components?q=Button-03")
+		tt := ui.NewTester(s.View, 1280, 900)
+		tt.SetLocale(language)
+		tt.Frame()
+		if _, ok := tt.Find(summary); !ok {
+			t.Errorf("%s directory does not show its summary", language)
+		}
+		s.browserNavigate(entry.Index, "~")
+		tt.Frame()
+		if _, ok := tt.Find(purpose); !ok {
+			t.Errorf("%s detail lost its full purpose", language)
+		}
+		s.Close()
+		fallback, _ := LookupCatalogCode("Input-01")
+		if got := catalogSummary(language, fallback); got != catalogText(language, fallback, "purpose") {
+			t.Errorf("%s missing summary did not fall back to full purpose: %q", language, got)
+		}
+	}
+	entry, _ := LookupCatalogCode("Button-03")
+	if catalogSummary("en", entry) == catalogSummary("zh-Hans", entry) {
+		t.Fatal("English summary fell back to Chinese")
+	}
+}

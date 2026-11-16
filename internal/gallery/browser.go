@@ -754,7 +754,7 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 	if overflow, ok := b.CatalogTitleOverflow[page]; ok {
 		return overflow
 	}
-	textWidth, _ := c.MeasureText(0, ui.Span{Text: name, Font: c.Theme().Font, Size: 14, Weight: 600})
+	textWidth, _ := c.MeasureText(0, ui.Span{Text: name, Font: c.Theme().Font, Size: 16, Weight: 600})
 	overflow := textWidth > cardWidth-32
 	b.CatalogTitleOverflow[page] = overflow
 	return overflow
@@ -765,7 +765,9 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 func catalogPreviewHeight(e CatalogEntry) float32 {
 	if e.LivePreview {
 		switch e.NavigationModule {
-		case "设计基础", "按钮", "输入框", "开关", "复选框", "分段选择", "徽标", "标签", "链接", "快捷键":
+		case "按钮":
+			return 88
+		case "设计基础", "输入框", "开关", "复选框", "分段选择", "徽标", "标签", "链接", "快捷键":
 			return 112
 		}
 	}
@@ -789,22 +791,22 @@ func (s *State) renderCatalogCard(c *ui.Context, e CatalogEntry, cardWidth, prev
 	b.VisitedCatalogCards[e.Index] = true
 	hdl := b.cardHandles(e.Index)
 	c.Key(e.Index)
-	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.35)).Background(c.Theme().Surface).Clip().Children(func() {
+	ui.Column(c).Bind(&hdl.card).Width(cardWidth).Radius(uitheme.RadiusPanel).Border(1, c.Theme().Border.Alpha(.35)).Background(browserCatalogSurface(s.Dark)).Clip().Children(func() {
 		c.Key("preview")
 		ui.Column(c).Bind(&hdl.preview).FillWidth().Height(previewHeight).Clip().Padding(16).Center().Children(func() { s.browserPreview(c, e) })
 		ui.Column(c).FillWidth().Grow(1).Padding(0, 16, 12, 16).Gap(4).Children(func() {
 			c.Key("open")
 			name := sidebarLabel(c.Locale(), e)
-			title := button.StyleButton(c, ui.Button(c, name), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(24).FontSize(14).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
+			title := button.StyleButton(c, ui.Button(c, name), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0).Height(26).FontSize(16).FontWeight(600).TextColor(c.Theme().Text).OnClick(func() { s.browserNavigate(e.Index, "~") })
 			if s.catalogTitleOverflows(c, e.Index, name, cardWidth) {
 				title.Tooltip(name)
 			}
 			if !strings.HasPrefix(c.Locale(), "en") {
 				ui.Text(c, e.EnglishName).Width(cardWidth - 34).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).Selectable()
 			}
-			ui.Text(c, catalogText(c.Locale(), e, "purpose")).FontSize(12).TextColor(uitheme.Colors(s.Dark).Secondary).MinHeight(34)
+			ui.Text(c, catalogSummary(c.Locale(), e)).Width(cardWidth - 34).FontSize(13).LineHeight(1.4).TextColor(uitheme.Colors(s.Dark).Secondary)
 			ui.Box(c).Grow(1)
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row(c).FillWidth().Margin(4, 0, 0, 0).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, e.Code).Font("monospace").FontSize(11).TextColor(uitheme.Colors(s.Dark).Secondary).Selectable()
 				ui.Box(c).Grow(1)
 				c.Key("example")
@@ -1331,4 +1333,13 @@ func browserNavigationColor(dark bool) ui.Color {
 		return ui.Hex("#1a1a18")
 	}
 	return ui.Hex("#f2f1ec")
+}
+
+// browserCatalogSurface is the quiet directory backing, independent of the
+// component surfaces and input borders used by the real previews.
+func browserCatalogSurface(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#222220")
+	}
+	return ui.Hex("#f4f3ee")
 }

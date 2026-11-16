@@ -2956,6 +2956,14 @@ func (msgs Messages) CatalogButtonIconPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_icon_purpose", nil)
 }
 
+// CatalogButtonIconSummary returns a localized message.
+func CatalogButtonIconSummary() string { return In(i18n.Locale()).CatalogButtonIconSummary() }
+
+// CatalogButtonIconSummary returns a localized message.
+func (msgs Messages) CatalogButtonIconSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_icon_summary", nil)
+}
+
 // CatalogButtonIconTextName returns a localized message.
 func CatalogButtonIconTextName() string { return In(i18n.Locale()).CatalogButtonIconTextName() }
 
@@ -2970,6 +2978,14 @@ func CatalogButtonIconTextPurpose() string { return In(i18n.Locale()).CatalogBut
 // CatalogButtonIconTextPurpose returns a localized message.
 func (msgs Messages) CatalogButtonIconTextPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_icon_text_purpose", nil)
+}
+
+// CatalogButtonIconTextSummary returns a localized message.
+func CatalogButtonIconTextSummary() string { return In(i18n.Locale()).CatalogButtonIconTextSummary() }
+
+// CatalogButtonIconTextSummary returns a localized message.
+func (msgs Messages) CatalogButtonIconTextSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_icon_text_summary", nil)
 }
 
 // CatalogButtonLoadingName returns a localized message.
@@ -2988,6 +3004,14 @@ func (msgs Messages) CatalogButtonLoadingPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_loading_purpose", nil)
 }
 
+// CatalogButtonLoadingSummary returns a localized message.
+func CatalogButtonLoadingSummary() string { return In(i18n.Locale()).CatalogButtonLoadingSummary() }
+
+// CatalogButtonLoadingSummary returns a localized message.
+func (msgs Messages) CatalogButtonLoadingSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_loading_summary", nil)
+}
+
 // CatalogButtonMenuName returns a localized message.
 func CatalogButtonMenuName() string { return In(i18n.Locale()).CatalogButtonMenuName() }
 
@@ -3002,6 +3026,14 @@ func CatalogButtonMenuPurpose() string { return In(i18n.Locale()).CatalogButtonM
 // CatalogButtonMenuPurpose returns a localized message.
 func (msgs Messages) CatalogButtonMenuPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_menu_purpose", nil)
+}
+
+// CatalogButtonMenuSummary returns a localized message.
+func CatalogButtonMenuSummary() string { return In(i18n.Locale()).CatalogButtonMenuSummary() }
+
+// CatalogButtonMenuSummary returns a localized message.
+func (msgs Messages) CatalogButtonMenuSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_menu_summary", nil)
 }
 
 // CatalogButtonModeName returns a localized message.
@@ -3020,6 +3052,14 @@ func (msgs Messages) CatalogButtonModePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_mode_purpose", nil)
 }
 
+// CatalogButtonModeSummary returns a localized message.
+func CatalogButtonModeSummary() string { return In(i18n.Locale()).CatalogButtonModeSummary() }
+
+// CatalogButtonModeSummary returns a localized message.
+func (msgs Messages) CatalogButtonModeSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_mode_summary", nil)
+}
+
 // CatalogButtonMotionName returns a localized message.
 func CatalogButtonMotionName() string { return In(i18n.Locale()).CatalogButtonMotionName() }
 
@@ -3034,6 +3074,14 @@ func CatalogButtonMotionPurpose() string { return In(i18n.Locale()).CatalogButto
 // CatalogButtonMotionPurpose returns a localized message.
 func (msgs Messages) CatalogButtonMotionPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_motion_purpose", nil)
+}
+
+// CatalogButtonMotionSummary returns a localized message.
+func CatalogButtonMotionSummary() string { return In(i18n.Locale()).CatalogButtonMotionSummary() }
+
+// CatalogButtonMotionSummary returns a localized message.
+func (msgs Messages) CatalogButtonMotionSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_motion_summary", nil)
 }
 
 // CatalogButtonName returns a localized message.
@@ -3052,6 +3100,14 @@ func (msgs Messages) CatalogButtonPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_purpose", nil)
 }
 
+// CatalogButtonSummary returns a localized message.
+func CatalogButtonSummary() string { return In(i18n.Locale()).CatalogButtonSummary() }
+
+// CatalogButtonSummary returns a localized message.
+func (msgs Messages) CatalogButtonSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_summary", nil)
+}
+
 // CatalogButtonSplitName returns a localized message.
 func CatalogButtonSplitName() string { return In(i18n.Locale()).CatalogButtonSplitName() }
 
@@ -3068,6 +3124,14 @@ func (msgs Messages) CatalogButtonSplitPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_split_purpose", nil)
 }
 
+// CatalogButtonSplitSummary returns a localized message.
+func CatalogButtonSplitSummary() string { return In(i18n.Locale()).CatalogButtonSplitSummary() }
+
+// CatalogButtonSplitSummary returns a localized message.
+func (msgs Messages) CatalogButtonSplitSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_split_summary", nil)
+}
+
 // CatalogButtonToggleName returns a localized message.
 func CatalogButtonToggleName() string { return In(i18n.Locale()).CatalogButtonToggleName() }
 
@@ -3082,6 +3146,14 @@ func CatalogButtonTogglePurpose() string { return In(i18n.Locale()).CatalogButto
 // CatalogButtonTogglePurpose returns a localized message.
 func (msgs Messages) CatalogButtonTogglePurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_button_toggle_purpose", nil)
+}
+
+// CatalogButtonToggleSummary returns a localized message.
+func CatalogButtonToggleSummary() string { return In(i18n.Locale()).CatalogButtonToggleSummary() }
+
+// CatalogButtonToggleSummary returns a localized message.
+func (msgs Messages) CatalogButtonToggleSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_toggle_summary", nil)
 }
 
 // CatalogCalendarMultipleName returns a localized message.
