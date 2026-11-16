@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -16,21 +18,32 @@ func threadInfoTimestamp(c *ui.Context, d *threadInfoModel, minutes int) {
 	timer.RelativeTime(c, timer.RelativeTimeOptions{Time: d.Now.Add(-time.Duration(minutes) * time.Minute), Now: d.Now, Label: threadInfoText(c.Locale(), "Updated")})
 }
 
+// Match RelativeTime's 12-DIP medium tabular label, four-DIP button insets,
+// and one-DIP border on each side (transparent in the quiet face).
+// Measure before constructing the list so every timestamp shares one right edge.
+func threadInfoTimestampWidth(c *ui.Context, d *threadInfoModel, minutes int) float32 {
+	value := timer.FormatRelativeTime(d.Now.Add(-time.Duration(minutes)*time.Minute), d.Now, c.Locale())
+	width, _ := c.MeasureText(0, ui.Span{Text: value, Font: c.Theme().Font, Size: theme.FontCaption, Weight: 500, Features: "tnum"})
+	return float32(math.Ceil(float64(width))) + 10
+}
+
 func renderThreadInfoForks(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	title := t("Forks")
 	items := []list.Item{{ID: "comparison", Title: t("ForkTitle"), Icon: icons.GitFork(), Trailing: func(c *ui.Context) { threadInfoTimestamp(c, d, 4) }}}
-	d.section(c, "forks", title, len(items), nil, func() { d.rows(c, "forks", title, items, false, 40) })
+	d.section(c, "forks", title, len(items), nil, func() { d.rows(c, "forks", title, items, false, threadInfoTimestampWidth(c, d, 4)) })
 }
 
 func renderThreadInfoCommits(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	items := make([]list.Item, 0, len(threadInfoCommits))
+	timeWidth := float32(0)
 	for _, commit := range threadInfoCommits {
+		timeWidth = max(timeWidth, threadInfoTimestampWidth(c, d, commit.Minutes))
 		items = append(items, list.Item{ID: commit.SHA, Title: t(commit.Title), Trailing: func(c *ui.Context) { threadInfoTimestamp(c, d, commit.Minutes) }, Actions: func(c *ui.Context) { threadInfoCopy(c, t("CopySHA"), commit.SHA) }})
 	}
 	d.section(c, "commits", t("Commits"), len(items), nil, func() {
-		d.rows(c, "commits", t("Commits"), items, true, 40)
+		d.rows(c, "commits", t("Commits"), items, true, timeWidth)
 		added, deleted := threadInfoFileTotals(threadInfoCommittedFiles)
 		files := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Margin(8, 0, 0).PaddingStart(10).
 			BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border.Alpha(.65))
