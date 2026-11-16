@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/calendar"
@@ -12,9 +13,9 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var dateReelIDs = []string{"date-reel-schedule", "date-reel-calendar", "date-reel-picker"}
-var dateReelCodes = []string{"DateReel-01", "DateReel-02", "DateReel-03"}
-var dateReelEnglish = []string{"Schedule Date Reel", "Calendar Date-Time Reel", "Date Reel Picker"}
+var dateReelIDs = []string{"date-reel-schedule", "date-reel-calendar", "date-reel-picker", "date-reel-time"}
+var dateReelCodes = []string{"DateReel-01", "DateReel-02", "DateReel-03", "DateReel-04"}
+var dateReelEnglish = []string{"Schedule Date Reel", "Calendar Date-Time Reel", "Date Reel Picker", "Time Reel Picker"}
 
 func dateReelIndex(id string) int { return slices.Index(dateReelIDs, id) }
 func reelCopy(language, key string, args ...map[string]any) string {
@@ -40,7 +41,7 @@ type dateReelDemo struct {
 	code                             exampleCodeCache[dateReelCodeKey]
 }
 
-type dateReelFamily struct{ Forms, Previews, Modules [3]dateReelDemo }
+type dateReelFamily struct{ Forms, Previews, Modules [4]dateReelDemo }
 
 func demoReelToday() time.Time {
 	return time.Date(2026, time.November, 12, 9, 0, 0, 0, time.FixedZone("UTC+08", 8*3600))
@@ -60,7 +61,7 @@ func (d *dateReelDemo) init(index int) {
 	case 1:
 		d.Moment = time.Date(2026, time.January, 31, 14, 30, 0, 0, today.Location())
 		d.TwentyFour = true
-	case 2:
+	case 2, 3:
 		d.Moment = today.AddDate(0, 0, 1)
 		d.TwentyFour = false
 	}
@@ -123,21 +124,33 @@ func renderDateReelForm(c *ui.Context, index int, d *dateReelDemo, compact bool)
 				ReduceMotion: d.ReduceMotion,
 			})
 		default:
+			layout := calendar.DateReelRelative
+			title, eyebrow, placeholder, confirm := "Title2", "Eyebrow0", "Placeholder", "Confirm0"
+			presets := reelPresets(lang)
+			if index == 3 {
+				layout = calendar.DateReelTime
+				title, eyebrow, placeholder, confirm = "Title3", "Eyebrow3", "TimePlaceholder", "Confirm3"
+				presets = []calendar.DateReelPreset{
+					{ID: "morning", Label: reelCopy(lang, "Morning"), Time: today},
+					{ID: "noon", Label: reelCopy(lang, "Noon"), Time: today.Add(3 * time.Hour)},
+					{ID: "evening", Label: reelCopy(lang, "Evening"), Time: today.Add(9 * time.Hour)},
+				}
+			}
 			calendar.DateReelPicker(c, &d.Field, &d.Moment, calendar.DateReelPickerOptions{
 				DateReelOptions: calendar.DateReelOptions{
-					Label:        reelCopy(lang, "Title2"),
-					Title:        reelCopy(lang, "Eyebrow0"),
+					Label:        reelCopy(lang, title),
+					Title:        reelCopy(lang, eyebrow),
 					Today:        today,
-					Layout:       calendar.DateReelRelative,
+					Layout:       layout,
 					Clock:        clock,
 					MinuteStep:   step,
-					Presets:      reelPresets(lang),
-					ConfirmLabel: reelCopy(lang, "Confirm0"),
+					Presets:      presets,
+					ConfirmLabel: reelCopy(lang, confirm),
 					Disabled:     d.Disabled,
 					ReadOnly:     d.ReadOnly,
 					ReduceMotion: d.ReduceMotion,
 				},
-				Placeholder: reelCopy(lang, "Placeholder"),
+				Placeholder: reelCopy(lang, placeholder),
 				Clearable:   true,
 			})
 		}
@@ -145,7 +158,16 @@ func renderDateReelForm(c *ui.Context, index int, d *dateReelDemo, compact bool)
 		if !compact {
 			status := reelCopy(lang, "CommittedEmpty")
 			if !d.Moment.IsZero() {
-				status = reelCopy(lang, "Committed", map[string]any{"value": d.Moment.Format("2006-01-02 15:04 -07:00")})
+				status = reelCopy(lang, "Committed", map[string]any{"value": func() string {
+					if index == 3 {
+						hc, skeleton := 12, "hm"
+						if d.TwentyFour {
+							hc, skeleton = 24, "Hm"
+						}
+						return i18n.FormatDate(lang, d.Moment, i18n.DateOptions{Skeleton: skeleton, HourCycle: hc})
+					}
+					return d.Moment.Format("2006-01-02 15:04 -07:00")
+				}()})
 			}
 			ui.Text(c, status).
 				Role(ui.RoleStatus).
@@ -171,6 +193,7 @@ func (d *dateReelDemo) source(index int, language string) string {
 }
 
 func (d *dateReelDemo) buildSource(index int, language string) string {
+
 	clockExpr := "calendar.DateReelClock12"
 	if d.TwentyFour {
 		clockExpr = "calendar.DateReelClock24"
@@ -178,6 +201,53 @@ func (d *dateReelDemo) buildSource(index int, language string) string {
 	step := d.MinuteStep
 	if step <= 0 {
 		step = 5
+	}
+
+	if index == 3 {
+		return fmt.Sprintf(`import (
+    "time"
+
+    "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/ui/calendar"
+)
+
+type TimeReelExample struct {
+    Field calendar.DateReelFieldState
+    Reminder time.Time
+    Today time.Time
+}
+
+func (m *TimeReelExample) View(c *ui.Context) {
+    if m.Today.IsZero() {
+        m.Today = time.Date(2026, time.November, 12, 9, 0, 0, 0, time.FixedZone("UTC+08", 8*3600))
+        m.Reminder = m.Today.AddDate(0, 0, 1)
+    }
+    c.Key("reminder-time")
+    calendar.DateReelPicker(c, &m.Field, &m.Reminder, calendar.DateReelPickerOptions{
+        DateReelOptions: calendar.DateReelOptions{
+            Label: %q,
+            Title: %q,
+            Today: m.Today,
+            Layout: calendar.DateReelTime,
+            Clock: %s,
+            MinuteStep: %d,
+            Presets: []calendar.DateReelPreset{
+                {ID: "morning", Label: %q, Time: m.Today},
+                {ID: "noon", Label: %q, Time: m.Today.Add(3*time.Hour)},
+                {ID: "evening", Label: %q, Time: m.Today.Add(9*time.Hour)},
+            },
+            ConfirmLabel: %q,
+            Disabled: %t,
+            ReadOnly: %t,
+            ReduceMotion: %t,
+        },
+        Placeholder: %q,
+        Clearable: true,
+    })
+}
+`, reelCopy(language, "Title3"), reelCopy(language, "Eyebrow3"), clockExpr, step,
+			reelCopy(language, "Morning"), reelCopy(language, "Noon"), reelCopy(language, "Evening"),
+			reelCopy(language, "Confirm3"), d.Disabled, d.ReadOnly, d.ReduceMotion, reelCopy(language, "TimePlaceholder"))
 	}
 
 	switch index {
@@ -409,10 +479,12 @@ func dateReelCatalogEntry(index int) CatalogEntry {
 		keyBase = "catalog_date_reel_calendar"
 	case 2:
 		keyBase = "catalog_date_reel_picker"
+	case 3:
+		keyBase = "catalog_date_reel_time"
 	}
 	return CatalogEntry{
 		ID:               id,
-		Index:            456 + index,
+		Index:            dateReelCatalogIndex(index),
 		Name:             galleryText("zh-Hans", keyBase+"_name"),
 		ShortName:        galleryText("zh-Hans", keyBase+"_short"),
 		Purpose:          galleryText("zh-Hans", keyBase+"_purpose"),
@@ -421,7 +493,7 @@ func dateReelCatalogEntry(index int) CatalogEntry {
 		Category:         "输入与选择",
 		Doc:              "docs/components/date-reel.md",
 		Measure:          MeasureReading,
-		LivePreview:      index == 2,
+		LivePreview:      index >= 2,
 		frame:            scrollFrame,
 		render: func(s *State, c *ui.Context, size demoSize) {
 			for _, section := range s.dateReelSections(index) {
@@ -434,4 +506,11 @@ func dateReelCatalogEntry(index int) CatalogEntry {
 		},
 		sections: func(s *State) []documentSection { return s.dateReelSections(index) },
 	}
+}
+
+func dateReelCatalogIndex(index int) int {
+	if index == 3 {
+		return 468
+	}
+	return 456 + index
 }

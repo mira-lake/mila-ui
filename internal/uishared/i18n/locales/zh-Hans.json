@@ -602,11 +602,11 @@
   "inlineTimeFuture": "{time}后",
   "inlineTimeFutureDate": "{date}（未来）",
   "inlineTimeFutureDetail": "未来事件",
-  "inlineTimeHours": "{n}时",
+  "inlineTimeHours": "{n}小时",
   "inlineTimeLabel": "事件时间",
-  "inlineTimeMinutes": "{n}分",
+  "inlineTimeMinutes": "{n}分钟",
   "inlineTimeNow": "刚刚",
-  "inlineTimeSoon": "不到1分后",
+  "inlineTimeSoon": "不到1分钟后",
   "inlineTimeUnknown": "事件时间未知",
   "inlineTimeUnknownNow": "观测时间未知",
   "inlineTimeWeeks": "{n}周",
@@ -1009,5 +1009,9 @@
   "selectionBarClear": "清除选择",
   "selectionBarItem": "项",
   "selectionBarItems": "项",
-  "selectionBarLabel": "选择操作"
+  "selectionBarLabel": "选择操作",
+  "inlineTimePast": "{time}前",
+  "calendarReelTimeLabel": "时间",
+  "calendarReelTimePlaceholder": "选择时间",
+  "calendarReelTimeClear": "清除时间"
 }

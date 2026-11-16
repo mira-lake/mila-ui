@@ -2902,5 +2902,16 @@
   "tableUsage": "Sorting and selection",
   "tableContract": "Headers request ascending or descending order. Restore supplied order preserves selected IDs. Checkboxes change row selection independently; the header selects or clears all rows and shows mixed selection. Native row clicks, Ctrl/Cmd and Shift selection remain available. Empty rows retain the header. Narrow windows retain horizontal scrolling. The host supplies data and sorting; enhanced builds add subtle selection and sort surfaces with finite row motion.",
   "catalog_table_columns_name": "Column Visibility Table",
-  "catalog_table_columns_purpose": "Choose visible fields while preserving widths, order and row selection."
+  "catalog_table_columns_purpose": "Choose visible fields while preserving widths, order and row selection.",
+  "reelTitle3": "Reminder time",
+  "reelEyebrow3": "Daily reminder",
+  "reelTimePlaceholder": "Select time",
+  "reelDesc3": "Choose a time of day with hour and minute drums, optional AM/PM, and explicit confirmation.",
+  "reelMorning": "Morning",
+  "reelNoon": "Noon",
+  "reelEvening": "Evening",
+  "catalog_date_reel_time_name": "Time Reel Picker",
+  "catalog_date_reel_time_short": "Time reel",
+  "catalog_date_reel_time_purpose": "Choose a time of day",
+  "reelConfirm3": "Set time"
 }

@@ -21,23 +21,23 @@ func TestRelativeTimeBoundaries(t *testing.T) {
 		en, zh string
 	}{
 		{0, "now", "刚刚"}, {time.Minute - time.Nanosecond, "now", "刚刚"},
-		{time.Minute, "1m", "1分"}, {time.Hour - time.Nanosecond, "59m", "59分"},
-		{time.Minute + time.Nanosecond, "1m", "1分"},
-		{time.Hour, "1h", "1时"}, {24*time.Hour - time.Nanosecond, "23h", "23时"},
-		{time.Hour + time.Nanosecond, "1h", "1时"},
-		{24 * time.Hour, "1d", "1天"}, {7*24*time.Hour - time.Nanosecond, "6d", "6天"},
-		{24*time.Hour + time.Nanosecond, "1d", "1天"},
-		{7 * 24 * time.Hour, "1w", "1周"}, {35*24*time.Hour - time.Nanosecond, "4w", "4周"},
-		{7*24*time.Hour + time.Nanosecond, "1w", "1周"},
+		{time.Minute, "1m", "1分钟前"}, {time.Hour - time.Nanosecond, "59m", "59分钟前"},
+		{time.Minute + time.Nanosecond, "1m", "1分钟前"},
+		{time.Hour, "1h", "1小时前"}, {24*time.Hour - time.Nanosecond, "23h", "23小时前"},
+		{time.Hour + time.Nanosecond, "1h", "1小时前"},
+		{24 * time.Hour, "1d", "1天前"}, {7*24*time.Hour - time.Nanosecond, "6d", "6天前"},
+		{24*time.Hour + time.Nanosecond, "1d", "1天前"},
+		{7 * 24 * time.Hour, "1w", "1周前"}, {35*24*time.Hour - time.Nanosecond, "4w", "4周前"},
+		{7*24*time.Hour + time.Nanosecond, "1w", "1周前"},
 		{35 * 24 * time.Hour, "5/14", "5月14日"},
 		{35*24*time.Hour + time.Nanosecond, "5/14", "5月14日"},
-		{-time.Nanosecond, "in <1m", "不到1分后"}, {-time.Minute, "in 1m", "1分后"},
-		{-time.Minute + time.Nanosecond, "in <1m", "不到1分后"},
-		{-time.Minute - time.Nanosecond, "in 1m", "1分后"},
-		{-time.Hour + time.Nanosecond, "in 59m", "59分后"},
-		{-time.Hour, "in 1h", "1时后"}, {-35 * 24 * time.Hour, "7/23 (future)", "7月23日（未来）"},
-		{-time.Hour - time.Nanosecond, "in 1h", "1时后"},
-		{-24*time.Hour + time.Nanosecond, "in 23h", "23时后"},
+		{-time.Nanosecond, "in <1m", "不到1分钟后"}, {-time.Minute, "in 1m", "1分钟后"},
+		{-time.Minute + time.Nanosecond, "in <1m", "不到1分钟后"},
+		{-time.Minute - time.Nanosecond, "in 1m", "1分钟后"},
+		{-time.Hour + time.Nanosecond, "in 59m", "59分钟后"},
+		{-time.Hour, "in 1h", "1小时后"}, {-35 * 24 * time.Hour, "7/23 (future)", "7月23日（未来）"},
+		{-time.Hour - time.Nanosecond, "in 1h", "1小时后"},
+		{-24*time.Hour + time.Nanosecond, "in 23h", "23小时后"},
 		{-24 * time.Hour, "in 1d", "1天后"},
 		{-24*time.Hour - time.Nanosecond, "in 1d", "1天后"},
 		{-7*24*time.Hour + time.Nanosecond, "in 6d", "6天后"},
@@ -71,7 +71,7 @@ func TestRelativeTimeBoundaries(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, language := range []string{"", "fr"} {
-		if got := timer.FormatRelativeTime(now.Add(-time.Minute), now, language); got != "1分" {
+		if got := timer.FormatRelativeTime(now.Add(-time.Minute), now, language); got != "1分钟前" {
 			t.Errorf("Chinese fallback for %q = %q, want 1分", language, got)
 		}
 	}
@@ -317,7 +317,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 		{"en", -35 * 24 * time.Hour, "later 7:23"},
 		{"en", 366 * 24 * time.Hour, "2031:6:18"},
 		{"", 0, "刚刚"},
-		{"zh-Hans", time.Minute, "1分"},
+		{"zh-Hans", time.Minute, "1分钟前"},
 	} {
 		if got := timer.FormatRelativeTime(now.Add(-tc.age), now, tc.language); got != tc.want {
 			t.Errorf("locale %q / %v: got %q, want %q", tc.language, tc.age, got, tc.want)
@@ -327,7 +327,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 		timer.RelativeTime(c, timer.RelativeTimeOptions{Time: now.Add(-time.Minute), Now: now})
 	}, 340, 240)
 	a, ok := tt.AccessByRole(ui.RoleButton, "事件时间")
-	if !ok || a.Value != "1分" {
+	if !ok || a.Value != "1分钟前" {
 		t.Fatalf("empty native locale differs from fallback labels: %+v", a)
 	}
 	tt.SetLocale("en-GB")
@@ -341,7 +341,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 	}
 	tt.SetLocale("zh-Hans")
 	a, _ = tt.AccessByRole(ui.RoleButton, "事件时间")
-	if a.Value != "1分" || !strings.Contains(a.Description, "+00:00 UTC") {
+	if a.Value != "1分钟前" || !strings.Contains(a.Description, "+00:00 UTC") {
 		t.Fatalf("host override leaked into explicit Chinese: %+v", a)
 	}
 }
@@ -400,5 +400,32 @@ func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 	tt.Click("Updated")
 	if !tt.HasText(a.Description) {
 		t.Fatal("remounted timestamp cannot open details")
+	}
+}
+
+func TestRelativeTimeDetailSeparatesAnnotationAndCopiesDate(t *testing.T) {
+	event := time.Date(2032, 6, 18, 14, 0, 0, 0, time.UTC)
+	observed := event.Add(-2 * time.Hour)
+	tt := ui.NewTester(func(c *ui.Context) {
+		timer.RelativeTime(c.Key("event"), timer.RelativeTimeOptions{Label: "Updated", Time: event, Now: observed})
+	}, 360, 260)
+	tt.SetLocale("en")
+	if err := tt.Click("Updated"); err != nil {
+		t.Fatal(err)
+	}
+	date := event.Format("2006-01-02 15:04:05 -07:00 MST")
+	if !tt.HasText(date) || !tt.HasText("Future event") {
+		t.Fatal("date and future annotation must remain separately inspectable")
+	}
+	if err := tt.Click("Copy full date"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != date {
+		t.Fatalf("annotation leaked into copied date: %q", tt.Clipboard())
+	}
+	observed = time.Time{}
+	tt.Frame()
+	if !tt.HasText(date) || !tt.HasText("Observation time unknown") {
+		t.Fatal("unknown observation must preserve date and its own annotation")
 	}
 }

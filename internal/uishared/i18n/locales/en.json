@@ -835,5 +835,9 @@
   "selectionBarClear": "Clear selection",
   "selectionBarItem": "item",
   "selectionBarItems": "items",
-  "selectionBarLabel": "Selection actions"
+  "selectionBarLabel": "Selection actions",
+  "inlineTimePast": "{time}",
+  "calendarReelTimeLabel": "Time",
+  "calendarReelTimePlaceholder": "Select time",
+  "calendarReelTimeClear": "Clear time"
 }

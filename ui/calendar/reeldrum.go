@@ -194,7 +194,7 @@ func buildReelSpecs(c *ui.Context, s *DateReelState, p reelStageParams, fontSize
 				width: m.yearW + 22, padL: 11, padR: 11,
 			},
 		)
-	} else {
+	} else if p.layout != DateReelTime {
 		dayCount := max(1, dateDays(p.minDay, p.maxDay))
 		specs = append(specs, reelColSpec{
 			kind: reelColRelativeDay, key: "day", label: reelText(c, "Day", nil),
@@ -296,7 +296,7 @@ func (s *DateReelState) syncColumns(today, minDay, maxDay time.Time, layout Date
 			cyclic bool
 		}{reelColYear, yearCount, false}
 		n = 3
-	} else {
+	} else if layout != DateReelTime {
 		dayCount := max(1, dateDays(minDay, maxDay))
 		kinds[0] = struct {
 			kind   reelColKind
@@ -332,6 +332,19 @@ func (s *DateReelState) syncColumns(today, minDay, maxDay time.Time, layout Date
 	}
 
 	shapeChanged := s.lastColCount != n || s.lastLayout != layout || s.lastTwentyFour != twentyFour || s.lastStep != step
+	if shapeChanged {
+		oldDateCols := reelDateColumnCount(s.lastLayout)
+		newDateCols := reelDateColumnCount(layout)
+		if s.focusCol >= oldDateCols {
+			s.focusCol = newDateCols + s.focusCol - oldDateCols
+		} else if layout != s.lastLayout {
+			s.focusCol = 0
+		}
+		for i := range s.cols {
+			s.cols[i].halt()
+		}
+	}
+
 	s.lastColCount = n
 	s.lastLayout = layout
 	s.lastTwentyFour = twentyFour
@@ -431,7 +444,7 @@ func (s *DateReelState) applySlotTarget(colIdx int, specs []reelColSpec, rawSlot
 	}
 
 	candidate := time.Date(yr, mo, dy, hr, mn, 0, 0, loc)
-	resolved, _ := clampMomentToValidDay(candidate, p.minDay, p.maxDay, p.constraints)
+	resolved, _ := resolveReelMoment(candidate, p.minDay, p.maxDay, p.constraints, p.layout)
 	changed := !sameWallMoment(s.draft, resolved)
 	s.draft = resolved
 	if changed {
@@ -1247,4 +1260,15 @@ func renderReelStage(c *ui.Context, s *DateReelState, p reelStageParams) (anyMov
 	})
 
 	return anyMoving
+}
+
+func reelDateColumnCount(layout DateReelLayout) int {
+	switch layout {
+	case DateReelCalendar:
+		return 3
+	case DateReelTime:
+		return 0
+	default:
+		return 1
+	}
 }

@@ -7082,5 +7082,16 @@
   "tableColumnsUsage": "列设置与状态保留",
   "tableColumnsContract": "按稳定列 ID 勾选显隐。选择和项目始终显示；恢复默认显示全部字段，保留调宽、换序、行选择与排序。隐藏排序字段时仍保留排序，可用“恢复原序”取消。",
   "catalog_table_columns_name": "列管理表格",
-  "catalog_table_columns_purpose": "勾选显示字段，保留列宽、顺序与行选择。"
+  "catalog_table_columns_purpose": "勾选显示字段，保留列宽、顺序与行选择。",
+  "reelTitle3": "提醒时间",
+  "reelEyebrow3": "每日提醒",
+  "reelTimePlaceholder": "选择时间",
+  "reelDesc3": "通过小时、分钟与可选上午/下午滚轮选择一天中的时刻，并明确确认。",
+  "reelMorning": "早上",
+  "reelNoon": "中午",
+  "reelEvening": "晚上",
+  "catalog_date_reel_time_name": "纯时间滚轮字段",
+  "catalog_date_reel_time_short": "时间滚轮",
+  "catalog_date_reel_time_purpose": "选择一天中的时刻",
+  "reelConfirm3": "设定时间"
 }

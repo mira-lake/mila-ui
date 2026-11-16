@@ -18,7 +18,7 @@ import (
 func TestDateReelCatalogAndDemos(t *testing.T) {
 	for i, code := range dateReelCodes {
 		e, ok := LookupCatalogCode(code)
-		if !ok || e.Index != 456+i || e.ID != dateReelIDs[i] || e.EnglishName != dateReelEnglish[i] {
+		if !ok || e.Index != dateReelCatalogIndex(i) || e.ID != dateReelIDs[i] || e.EnglishName != dateReelEnglish[i] {
 			t.Fatalf("unexpected registration for %s: %+v (ok=%v)", code, e, ok)
 		}
 		if e.NavigationGroup != "专业组件" || e.NavigationModule != "日期时间滚轮" || e.Doc != "docs/components/date-reel.md" {
@@ -26,10 +26,13 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 		}
 	}
 
-	for index := range 3 {
+	for index := range 4 {
 		for _, lang := range []string{"en", "zh-Hans"} {
 			for _, dark := range []bool{false, true} {
 				for _, width := range []int{390, 1280} {
+					if index == 3 && (lang != "en" || dark || width != 390) {
+						continue
+					}
 					d := &dateReelDemo{}
 					tt := ui.NewTester(func(c *ui.Context) {
 						c.SetTheme(theme.Theme(dark))
@@ -59,8 +62,12 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 						if d.Moment.Month() != 2 || d.Moment.Day() != 28 || d.Moment.Hour() != 14 || d.Moment.Minute() != 30 {
 							t.Fatalf("calendar reel clamp/confirm unexpected: %v", d.Moment)
 						}
-					case 2:
-						mustClick(t, tt, reelCopy(lang, "Title2"))
+					case 2, 3:
+						title, preset, confirm := "Title2", "PresetEvening", "Confirm0"
+						if index == 3 {
+							title, preset, confirm = "Title3", "Evening", "Confirm3"
+						}
+						mustClick(t, tt, reelCopy(lang, title))
 						if !d.Field.Open {
 							tt.Key(0, ui.KeyEnter)
 							tt.Frame()
@@ -68,7 +75,7 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 						if !d.Field.Open {
 							t.Fatal("DateReelPicker did not open")
 						}
-						confirmRect, ok := tt.Find(reelCopy(lang, "Confirm0"))
+						confirmRect, ok := tt.Find(reelCopy(lang, confirm))
 						if !ok {
 							t.Fatal("missing Confirm inside open DateReelPicker")
 						}
@@ -81,8 +88,8 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 							map[bool]string{true: "dark", false: "light"}[dark],
 							map[bool]string{true: "narrow", false: "wide"}[width == 390],
 						))
-						mustClick(t, tt, reelCopy(lang, "PresetEvening"))
-						mustClick(t, tt, reelCopy(lang, "Confirm0"))
+						mustClick(t, tt, reelCopy(lang, preset))
+						mustClick(t, tt, reelCopy(lang, confirm))
 						tt.Frame()
 						if d.Field.Open || d.Moment.Hour() != 18 {
 							t.Fatalf("DateReelPicker confirm failed: open=%v moment=%v", d.Field.Open, d.Moment)
@@ -102,7 +109,7 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 }
 
 func TestDateReelUsageCacheAndIndependentSurfaces(t *testing.T) {
-	for index := range 3 {
+	for index := range 4 {
 		d := &dateReelDemo{}
 		orig := d.source(index, "en")
 		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+orig, parser.AllErrors); err != nil {
@@ -213,5 +220,21 @@ func TestGenerateDateReelBrowserPreviews(t *testing.T) {
 				t.Fatal(closeErr)
 			}
 		}
+	}
+}
+
+func TestDateReelTimeGalleryCommittedClock(t *testing.T) {
+	var d dateReelDemo
+	d.init(3)
+	d.Moment = demoReelToday().Add(9 * time.Hour)
+	tt := ui.NewTester(func(c *ui.Context) { renderDateReelForm(c, 3, &d, false) }, 390, 680)
+	tt.SetLocale("en")
+	if !tt.HasText("Committed moment: 6:00 PM") {
+		t.Fatal("12-hour committed readout should follow the selected clock")
+	}
+	d.TwentyFour = true
+	tt.Frame()
+	if !tt.HasText("Committed moment: 18:00") {
+		t.Fatal("24-hour committed readout should follow the selected clock")
 	}
 }

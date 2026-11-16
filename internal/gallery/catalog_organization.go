@@ -78,7 +78,7 @@ var catalogModules = []catalogModule{
 	{"专业组件", "日历", "calendar", strings.Fields("Calendar-01 Calendar-02 Calendar-03")},
 	{"专业组件", "日期选择", "date-picker", strings.Fields("DatePicker-01 DatePicker-02 DatePicker-03 DatePicker-04 DatePicker-05 DatePicker-06 DatePicker-07 DatePicker-08")},
 	{"专业组件", "日期范围", "date-range-picker", strings.Fields("DateRangePicker-01 DateRangePicker-02 DateRangePicker-03")},
-	{"专业组件", "日期时间滚轮", "date-time-reels", strings.Fields("DateReel-01 DateReel-02 DateReel-03")},
+	{"专业组件", "日期时间滚轮", "date-time-reels", strings.Fields("DateReel-01 DateReel-02 DateReel-03 DateReel-04")},
 	{"专业组件", "折线图", "line-chart", strings.Fields("LineChart-01 LineChart-02 LineChart-03 LineChart-04 LineChart-05 LineChart-06")},
 	{"专业组件", "面积图", "area-chart", strings.Fields("AreaChart-01 AreaChart-02 AreaChart-03 AreaChart-04 AreaChart-05")},
 	{"专业组件", "柱状图", "bar-chart", strings.Fields("BarChart-01 BarChart-02 BarChart-03 BarChart-04 BarChart-05 BarChart-06 BarChart-07")},

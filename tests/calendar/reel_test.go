@@ -116,6 +116,12 @@ func TestDateReelDraftSeparationConfirmResetAndExternalSync(t *testing.T) {
 }
 
 func TestDateReelPickerPopoverDismissFocusAndClear(t *testing.T) {
+	for _, layout := range []calendar.DateReelLayout{calendar.DateReelRelative, calendar.DateReelTime} {
+		t.Run(map[calendar.DateReelLayout]string{calendar.DateReelRelative: "date", calendar.DateReelTime: "time"}[layout], func(t *testing.T) { testReelPickerDismiss(t, layout) })
+	}
+}
+
+func testReelPickerDismiss(t *testing.T, layout calendar.DateReelLayout) {
 	loc := time.FixedZone("Asia/Shanghai", 8*3600)
 	today := reelMoment(2026, time.November, 12, 10, 0, loc)
 	var value time.Time // Initially empty!
@@ -128,6 +134,7 @@ func TestDateReelPickerPopoverDismissFocusAndClear(t *testing.T) {
 			c.Key("picker")
 			calendar.DateReelPicker(c, &field, &value, calendar.DateReelPickerOptions{
 				DateReelOptions: calendar.DateReelOptions{
+					Layout:     layout,
 					Label:      "Publish at",
 					Today:      today,
 					Clock:      calendar.DateReelClock24,
@@ -214,20 +221,24 @@ func TestDateReelPickerPopoverDismissFocusAndClear(t *testing.T) {
 	if field.Open || changes != 1 {
 		t.Fatalf("Confirm failed: open=%v changes=%d", field.Open, changes)
 	}
-	if got := value.Format("2006-01-02 15:04 -0700"); got != "2026-11-14 11:00 +0800" {
+	want := "2026-11-14 11:00"
+	if layout == calendar.DateReelTime {
+		want = "2026-11-12 12:05"
+	}
+	if got := value.Format("2006-01-02 15:04 -0700"); got != want+" +0800" {
 		t.Fatalf("unexpected confirmed value: %s", got)
 	}
 
 	// 5. Reopen after previous cancelled edit: starts from committed Nov 14 11:00.
 	openTrigger()
-	if got := field.Draft().Format("2006-01-02 15:04"); got != "2026-11-14 11:00" {
+	if got := field.Draft().Format("2006-01-02 15:04"); got != want {
 		t.Fatalf("reopen did not start from committed value: %s", got)
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
 	// 6. Clearable button resets to zero time and invokes OnChange(zero).
-	if err := tt.Click("Clear date and time"); err != nil {
+	if err := tt.Click(map[bool]string{true: "Clear time", false: "Clear date and time"}[layout == calendar.DateReelTime]); err != nil {
 		t.Fatal(err)
 	}
 	if !value.IsZero() || changes != 2 {
@@ -919,6 +930,12 @@ func TestDateReelMinuteStep20(t *testing.T) {
 }
 
 func TestDateReelMidDragConfirmAndPresetSuppressRelease(t *testing.T) {
+	for _, layout := range []calendar.DateReelLayout{calendar.DateReelRelative, calendar.DateReelTime} {
+		t.Run(map[calendar.DateReelLayout]string{calendar.DateReelRelative: "date", calendar.DateReelTime: "time"}[layout], func(t *testing.T) { testReelMidDrag(t, layout) })
+	}
+}
+
+func testReelMidDrag(t *testing.T, layout calendar.DateReelLayout) {
 	loc := time.FixedZone("UTC+08", 8*3600)
 	today := reelMoment(2026, time.November, 12, 9, 0, loc)
 	value := reelMoment(2026, time.November, 12, 10, 0, loc)
@@ -929,6 +946,7 @@ func TestDateReelMidDragConfirmAndPresetSuppressRelease(t *testing.T) {
 		ui.Column(c).Padding(16).Children(func() {
 			c.Key("mid-hold-confirm")
 			calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+				Layout:       layout,
 				Today:        today,
 				Clock:        calendar.DateReelClock24,
 				MinuteStep:   15,
@@ -949,9 +967,14 @@ func TestDateReelMidDragConfirmAndPresetSuppressRelease(t *testing.T) {
 	hx := hourNode.Bounds.X + hourNode.Bounds.W/2
 	hy := hourNode.Bounds.Y + hourNode.Bounds.H/2
 
+	dragScale := float32(1)
+	if layout == calendar.DateReelTime {
+		dragScale = 36.0 / 42.0
+	}
+
 	// 1. Press -> Move (10 -> 13) -> Enter Confirm while holding -> further Move -> off-center Release.
 	tt.Press(hx, hy)
-	tt.Move(hx, hy-126)
+	tt.Move(hx, hy-126*dragScale)
 	if state.Draft().Hour() != 13 {
 		t.Fatalf("expected mid-drag hour 13 before Enter, got %d", state.Draft().Hour())
 	}
@@ -960,16 +983,16 @@ func TestDateReelMidDragConfirmAndPresetSuppressRelease(t *testing.T) {
 		t.Fatalf("Enter mid-drag did not commit 13:00: value=%v draft=%v", value, state.Draft())
 	}
 	// Pointer is still held; moving and releasing on an off-center curved slot must NOT mutate draft!
-	tt.Move(hx, hy-168)
-	tt.Release(hx, hy-76)
+	tt.Move(hx, hy-168*dragScale)
+	tt.Release(hx, hy-76*dragScale)
 	tt.Frame()
 	if value.Hour() != 13 || state.Draft().Hour() != 13 {
 		t.Fatalf("off-center release after mid-drag Enter mutated state: value=%v draft=%v", value, state.Draft())
 	}
 
 	// Ensure subsequent normal curved-slot tap still works once the retired press is released.
-	tt.Press(hx, hy+38)
-	tt.Release(hx, hy+38)
+	tt.Press(hx, hy+38*dragScale)
+	tt.Release(hx, hy+38*dragScale)
 	tt.Frame()
 	if state.Draft().Hour() != 14 {
 		t.Fatalf("subsequent curved-slot tap failed after retired press: got hour %d, want 14", state.Draft().Hour())
@@ -977,7 +1000,7 @@ func TestDateReelMidDragConfirmAndPresetSuppressRelease(t *testing.T) {
 
 	// 2. Press -> Move -> keyboard activate Preset while pointer is still held -> off-center Release.
 	tt.Press(hx, hy)
-	tt.Move(hx, hy-84)
+	tt.Move(hx, hy-84*dragScale)
 	if state.Draft().Hour() != 16 {
 		t.Fatalf("expected mid-drag hour 16 before preset, got %d", state.Draft().Hour())
 	}
@@ -988,9 +1011,105 @@ func TestDateReelMidDragConfirmAndPresetSuppressRelease(t *testing.T) {
 	if state.Draft().Hour() != 20 || state.Draft().Minute() != 0 {
 		t.Fatalf("keyboard preset activation while holding did not set 20:00: got %v", state.Draft())
 	}
-	tt.Release(hx, hy-76)
+	tt.Release(hx, hy-76*dragScale)
 	tt.Frame()
 	if state.Draft().Hour() != 20 || state.Draft().Minute() != 0 {
 		t.Fatalf("off-center release after mid-drag preset overwrote 20:00: got %v", state.Draft())
 	}
+}
+
+func TestDateReelTimeSemanticsAndShapeChanges(t *testing.T) {
+	loc := time.FixedZone("retained", 19800)
+	value := time.Date(2001, 2, 3, 23, 58, 42, 17, loc)
+	original := value
+	var state calendar.DateReelState
+	layout := calendar.DateReelTime
+	clock := calendar.DateReelClock12
+	step := 5
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		calendar.DateReel(c, &state, &value, calendar.DateReelOptions{
+			Layout: layout, Clock: clock, MinuteStep: step,
+			Today:       time.Date(2026, 11, 12, 9, 0, 0, 0, loc),
+			Constraints: calendar.DateConstraints{DisabledDate: func(time.Time) bool { return true }},
+			Presets:     []calendar.DateReelPreset{{ID: "noon", Label: "Noon", Time: time.Date(2030, 7, 8, 12, 0, 0, 0, time.UTC)}},
+			ShowCancel:  true,
+		})
+	}, 560, 560)
+	tt.SetLocale("en")
+	if !sameReelDateLocation(state.Draft(), original) || !value.Equal(original) || state.Draft().Minute() != 55 {
+		t.Fatalf("initialization changed date/location/binding: %v / %v", state.Draft(), value)
+	}
+	if group, ok := tt.AccessByRole(ui.RoleGroup, "Time"); !ok || group.Bounds.W > 320.5 {
+		t.Fatalf("time-only card should have a compact width: %+v", group)
+	}
+	if _, ok := tt.Find("Day"); ok {
+		t.Fatal("time layout exposes a date column")
+	}
+	if err := tt.Click("Noon"); err != nil {
+		t.Fatal(err)
+	}
+	if !sameReelDateLocation(state.Draft(), original) || state.Draft().Hour() != 12 {
+		t.Fatalf("preset converted zone/date: %v", state.Draft())
+	}
+	if err := tt.Click("Confirm"); err != nil {
+		t.Fatal(err)
+	}
+	if !sameReelDateLocation(value, original) || value.Hour() != 12 || value.Second() != 0 || value.Nanosecond() != 0 {
+		t.Fatalf("confirm: %v", value)
+	}
+	if err := tt.Click("Hour"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyHome) // 12 PM
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnd) // 55
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyHome) // midnight
+	tt.Key(0, ui.KeyEnter)
+	if value.Hour() != 0 || value.Minute() != 55 {
+		t.Fatalf("midnight: %v", value)
+	}
+	if err := tt.Click("AM or PM"); err != nil {
+		t.Fatal(err)
+	}
+	clock, step = calendar.DateReelClock24, 20
+	tt.Frame()
+	if !tt.Focused("Minute") {
+		t.Fatal("removed period did not focus the surviving minute column")
+	}
+	if err := tt.Click("Minute"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if value.Minute() != 20 || !sameReelDateLocation(value, original) {
+		t.Fatalf("24h/step: %v", value)
+	}
+	// Switching through both old layouts must not retain typeahead or motion
+	// under a new column kind. Restore time mode and operate each drum.
+	layout = calendar.DateReelCalendar
+	tt.Frame()
+	layout = calendar.DateReelRelative
+	tt.Frame()
+	layout = calendar.DateReelTime
+	tt.Frame()
+	if err := tt.Click("Hour"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if value.Hour() != 23 {
+		t.Fatalf("shape change crossed columns: %v", value)
+	}
+	value = time.Time{}
+	tt.Frame()
+	if !value.IsZero() || state.Draft().Year() != 2026 || state.Draft().Location() != loc {
+		t.Fatalf("empty seed: %v / %v", value, state.Draft())
+	}
+}
+
+func sameReelDateLocation(a, b time.Time) bool {
+	return a.Year() == b.Year() && a.Month() == b.Month() && a.Day() == b.Day() && a.Location() == b.Location()
 }
