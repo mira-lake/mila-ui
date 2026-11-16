@@ -2025,6 +2025,9 @@
   "@menuSessionContract": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },
+  "@menuSessionDetail": {
+    "description": "Session command-menu program and project metadata below its title."
+  },
   "@menuSessionLabel": {
     "description": "Grouped action menu gallery form, host label or interaction explanation; fixture intents only."
   },
@@ -5635,10 +5638,11 @@
   "menuQuit": "释放运行资源",
   "menuRename": "重命名",
   "menuResume": "接回会话",
-  "menuSessionContract": "菜单沿会话操作、环境工具、生命周期和详情分组。命令前缀放在左侧正文前，淡色快捷键和程序标志放在右侧。F2 与 Alt+E 对应当前示例的重命名／导出请求；删除需要在同一项再次明确确认。只演示原对象的操作意图，不执行真实会话操作。",
+  "menuSessionContract": "会话操作、环境工具、生命周期和详情按组排列。操作名称加深，命令前缀、快捷键和程序信息使用次级文字。F2 重命名，Alt+E 导出；删除需持续按住 0.6 秒，松开、移出或 Esc 取消。确认始终携带打开菜单时的原会话 ID。",
+  "menuSessionDetail": "Codex · mila-ui",
   "menuSessionLabel": "会话标记",
-  "menuSessionTitle": "Codex · mila-ui：组件与菜单布局设计讨论",
-  "menuSessionTrigger": "示例会话菜单",
+  "menuSessionTitle": "组件与菜单布局设计讨论",
+  "menuSessionTrigger": "会话操作",
   "menuSettings": "设置",
   "menuShowHints": "显示快捷键提示",
   "menuTaller": "将最大展开高度改为 320",

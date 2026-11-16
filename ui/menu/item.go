@@ -112,7 +112,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
 				if e.Prefix != "" {
-					ui.Text(c, e.Prefix).Font("monospace").FontSize(theme.FontCaption).TextColor(foreground).Width(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
+					ui.Text(c, e.Prefix).Font("monospace").FontSize(theme.FontCaption).TextColor(secondary).Width(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
 				}
 				if e.InlineDescription && e.Description != "" {
 					description := e.Description

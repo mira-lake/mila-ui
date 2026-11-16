@@ -65,6 +65,53 @@ func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
 	}
 }
 
+func TestActionMenuLeadingIconHighlightAndLegacyPrecedence(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		state := menu.ActionMenuState{}
+		legacyCalls, actions := 0, 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(dark))
+			ui.Column(c).Padding(20).Children(func() {
+				menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+					ObjectID: "original", TriggerLabel: "Actions",
+					Actions: []menu.ActionItem{{
+						ID: "new", Label: "New", LeadingIcon: icons.Plus(),
+						Icon: func(c *ui.Context) { legacyCalls++; ui.Icon(c, icons.Square()) },
+						Invoke: func(id string) {
+							if id != "original" {
+								t.Fatal("icon changed action ownership")
+							}
+							actions++
+						},
+					}},
+				}, ui.Element{})
+			})
+		}, 500, 360)
+		menuClick(t, tt, "Actions")
+		row := menuAccess(t, tt, ui.RoleMenuItem, "New").Bounds
+		region := image.Rect(int(row.X+10), int(row.Y+row.H/2-8), int(row.X+26), int(row.Y+row.H/2+8))
+		idle := glyphPixels(tt.Image(), region)
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		pointer := glyphPixels(tt.Image(), region)
+		if bytes.Equal(idle, pointer) || legacyCalls != 0 {
+			t.Fatal("typed icon did not highlight or also invoked legacy content")
+		}
+		tt.Move(450, 300)
+		tt.Key(0, ui.KeyHome)
+		if !bytes.Equal(pointer, glyphPixels(tt.Image(), region)) {
+			t.Fatal("typed action icon has different pointer and keyboard highlights")
+		}
+		tt.Advance(time.Second)
+		if tt.FramePending() || actions != 0 {
+			t.Fatal("static action glyph keeps scheduling or dispatched on highlight")
+		}
+		tt.Key(0, ui.KeyEnter)
+		if state.Open || actions != 1 || !tt.Focused("Actions") {
+			t.Fatal("typed icon changed activation or focus return")
+		}
+	}
+}
+
 func glyphPixels(img *image.RGBA, r image.Rectangle) []byte {
 	var pixels []byte
 	for y := r.Min.Y; y < r.Max.Y; y++ {

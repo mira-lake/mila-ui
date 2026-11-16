@@ -19410,6 +19410,14 @@ func (msgs Messages) MenuSessionContract() string {
 	return Catalog.Format(msgs.locale, "menuSessionContract", nil)
 }
 
+// MenuSessionDetail returns a localized message.
+func MenuSessionDetail() string { return In(i18n.Locale()).MenuSessionDetail() }
+
+// MenuSessionDetail returns a localized message.
+func (msgs Messages) MenuSessionDetail() string {
+	return Catalog.Format(msgs.locale, "menuSessionDetail", nil)
+}
+
 // MenuSessionLabel returns a localized message.
 func MenuSessionLabel() string { return In(i18n.Locale()).MenuSessionLabel() }
 
