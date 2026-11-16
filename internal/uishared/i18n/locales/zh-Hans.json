@@ -890,5 +890,17 @@
     }
   },
   "drawerClose": "关闭面板",
-  "markdownFind": "文内查找"
+  "markdownFind": "文内查找",
+  "imageViewerLabel": "图片查看器",
+  "imageViewerOpen": "放大查看",
+  "imageViewerOpenNamed": "放大查看：{title}",
+  "imageViewerClose": "关闭图片查看",
+  "imageViewerZoomIn": "放大",
+  "imageViewerZoomOut": "缩小",
+  "imageViewerFit": "适合",
+  "imageViewerFitHint": "适合窗口",
+  "imageViewerActual": "1:1",
+  "imageViewerActualHint": "原始尺寸",
+  "imageViewerLoading": "正在加载清晰原图…",
+  "imageViewerUnavailable": "暂无可显示的图片"
 }

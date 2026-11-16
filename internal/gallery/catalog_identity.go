@@ -104,6 +104,7 @@ var navigationEnglishNames = map[string]string{
 	"数据展示":         "Data Display",
 	"状态与反馈":        "Status & Feedback",
 	"弹层":           "Overlay",
+	"图片查看器":        "Image Viewer",
 	"布局与容器":        "Layout",
 	"活动热力图":        "Activity Heatmap",
 	"文件树":          "File Tree",

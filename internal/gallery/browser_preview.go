@@ -300,6 +300,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderToolbarPreview(c, index, &s.Toolbars.Previews[index], s.Appearance)
 		return
 	}
+	if index := imageViewerIndex(e.ID); index >= 0 {
+		renderImageViewerPreview(c, index, &s.ImageViewers.Previews[index], s.Appearance)
+		return
+	}
 	if e.ID == contextPercentID {
 		renderContextPercent(c, &s.ContextPercents.Preview, "percent-preview")
 		return

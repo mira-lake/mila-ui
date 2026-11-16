@@ -716,5 +716,17 @@
     }
   },
   "drawerClose": "Close panel",
-  "markdownFind": "Find in document"
+  "markdownFind": "Find in document",
+  "imageViewerLabel": "Image viewer",
+  "imageViewerOpen": "Inspect image",
+  "imageViewerOpenNamed": "Inspect image: {title}",
+  "imageViewerClose": "Close image viewer",
+  "imageViewerZoomIn": "Zoom in",
+  "imageViewerZoomOut": "Zoom out",
+  "imageViewerFit": "Fit",
+  "imageViewerFitHint": "Fit to window",
+  "imageViewerActual": "1:1",
+  "imageViewerActualHint": "Actual size",
+  "imageViewerLoading": "Loading high-resolution image…",
+  "imageViewerUnavailable": "Image unavailable"
 }

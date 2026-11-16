@@ -36,6 +36,8 @@ type State struct {
 	Dropzones          dropzoneFamily
 	HoverCards         hoverCardFamily
 	Toolbars           toolbarFamily
+	ImageViewers       imageViewerFamily
+	MessageImages      messageImagesFamily
 
 	locale         string
 	setLocale      func(string)

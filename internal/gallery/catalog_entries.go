@@ -382,6 +382,9 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("SpeechBubble-01", "User Speech Bubble", speechBubbleCatalogEntry(0)),
 	catalogIdentity("SpeechBubble-02", "Speech Bubble Placement", speechBubbleCatalogEntry(1)),
 	catalogIdentity("SpeechBubble-03", "Long Speech Bubble", speechBubbleCatalogEntry(2)),
+	catalogIdentity("SpeechBubble-04", "Single Image Messages", messageImagesCatalogEntry(0)),
+	catalogIdentity("SpeechBubble-05", "Compact Image Messages", messageImagesCatalogEntry(1)),
+	catalogIdentity("SpeechBubble-06", "Collected Image Messages", messageImagesCatalogEntry(2)),
 	catalogIdentity("Timer-01", "Basic Timer", timerCatalogEntry(0)),
 	catalogIdentity("Timer-02", "Timer Appearance", timerCatalogEntry(1)),
 	catalogIdentity("Timer-03", "Timer Sizes", timerCatalogEntry(2)),
@@ -436,4 +439,6 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Toolbar-02", "Compact Session and Switch Toolbar", toolbarCatalogEntry(1)),
 	catalogIdentity("Toolbar-03", "Badged Overflow Toolbar", toolbarCatalogEntry(2)),
 	catalogIdentity("Toolbar-04", "Pinned Primary and Submenu Toolbar", toolbarCatalogEntry(3)),
+	catalogIdentity("ImageViewer-01", "Standard Image Zoom", imageViewerCatalogEntry(0)),
+	catalogIdentity("ImageViewer-02", "Long Capture and Aspect Bounds", imageViewerCatalogEntry(1)),
 })

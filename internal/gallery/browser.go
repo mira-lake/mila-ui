@@ -1232,6 +1232,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Command()
 	case "抽屉", "对话框", "弹层":
 		return icons.Layers()
+	case "图片查看器":
+		return icons.Image()
 	case "布局与容器":
 		return icons.LayoutTemplate()
 	case "Markdown 阅读器", "文章目录":
