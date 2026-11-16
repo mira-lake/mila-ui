@@ -6670,5 +6670,11 @@
   "workingUpdateReadings": "更新示例读数",
   "workingUsage": "经典工作状态",
   "workingWaitForReply": "等待用户回复",
-  "workingWaiting": "等待回复"
+  "workingWaiting": "等待回复",
+  "tagInputSuggestionsTitle": "标签候选输入",
+  "tagInputSuggestionsPurpose": "输入中选择已有标签，也可创建新标签。",
+  "tagInputSuggestionsHelp": "输入搜索标签，选择候选或创建。↑ ↓ 切换，Esc 收起。",
+  "catalog_tag_input_suggestions_name": "标签候选输入",
+  "catalog_tag_input_suggestions_short": "标签候选输入",
+  "catalog_tag_input_suggestions_purpose": "输入中选择已有标签，也可创建新标签。"
 }

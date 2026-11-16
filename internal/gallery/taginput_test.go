@@ -7,13 +7,15 @@ import (
 )
 
 func TestTagInputRoutesAndHostActions(t *testing.T) {
-	for _, route := range []string{"#components/TagInput-01", "#components/tag-input", "#components/459"} {
+	for _, route := range []string{"#components/TagInput-01", "#components/tag-input", "#components/459", "#components/TagInput-02", "#components/tag-input-suggestions", "#components/461"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)
 		tt := ui.NewTester(s.View, 1100, 900)
 		tt.SetLocale("en")
-		if _, ok := tt.AccessByRole(ui.RoleTextField, "Project tags"); !ok {
+		_, textField := tt.AccessByRole(ui.RoleTextField, "Project tags")
+		_, combo := tt.AccessByRole(ui.RoleComboBox, "Project tags")
+		if !textField && !combo {
 			t.Fatalf("missing editor at %s", route)
 		}
 		if err := tt.Click("Apply release tags"); err != nil {
@@ -29,5 +31,45 @@ func TestTagInputRoutesAndHostActions(t *testing.T) {
 			t.Fatal("host clear failed")
 		}
 		s.Close()
+	}
+}
+
+func TestTagInputSuggestionsCatalogTranslation(t *testing.T) {
+	entry := tagSuggestionsCatalogEntry()
+	if got := rawCatalogText("en", entry, "purpose"); got != "Choose existing tags or create a new one while typing." {
+		t.Fatalf("purpose = %q", got)
+	}
+}
+
+func TestTagInputSuggestionsPreviewRetainsUndo(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=TagInput-02")
+	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	mustClick(t, tt, "项目标签")
+	tt.Type("unfinished")
+	if s.TagInputs.SuggestionsPreview.State.Draft != "unfinished" {
+		t.Fatal("preview input missing")
+	}
+	s.RestoreBrowserLocation("#components?q=no-such-component")
+	for range 3 {
+		tt.Frame()
+	}
+	if s.Browser.LastFrameHiddenPreviews != 1 {
+		t.Fatal("interacted candidate preview not retained")
+	}
+	s.RestoreBrowserLocation("#components/button")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components?q=TagInput-02")
+	tt.Frame()
+	mustClick(t, tt, "项目标签")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if s.TagInputs.SuggestionsPreview.State.Draft != "" {
+		t.Fatal("preview round trip discarded native undo")
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+	if s.TagInputs.SuggestionsPreview.State.Draft != "unfinished" {
+		t.Fatal("preview round trip discarded native redo")
 	}
 }

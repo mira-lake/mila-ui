@@ -49,7 +49,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if e.ID == contextPercentID || usageMeterIndex(e.ID) >= 0 || calendarIndex(e.ID) >= 0 || dateReelIndex(e.ID) >= 0 || sidebarIndex(e.ID) >= 0 || tabsIndex(e.ID) >= 0 || reorderListIndex(e.ID) >= 0 {
 		return true
 	}
-	if e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" || e.ID == colorPickerID {
+	if e.ID == "tag-input-suggestions" || e.ID == "select-search" || e.ID == "select-multiple-search" || e.ID == "tag-editable" || e.ID == colorPickerID {
 		return true
 	}
 	return false
@@ -262,6 +262,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if e.ID == sessionStatusID {
 		renderSessionStatus(c, &s.SessionStatuses.Preview)
+		return
+	}
+	if e.ID == "tag-input-suggestions" {
+		renderTagInputMode(c, &s.TagInputs.SuggestionsPreview, true)
 		return
 	}
 	if e.ID == "tag-input" {

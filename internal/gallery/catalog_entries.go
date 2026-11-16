@@ -8,6 +8,7 @@ import (
 // physical row order never determines navigation, documentation, measure or rendering.
 var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("TagInput-01", "Free Tag Input", tagInputCatalogEntry()),
+	catalogIdentity("TagInput-02", "Tag Suggestions", tagSuggestionsCatalogEntry()),
 
 	catalogIdentity("EditableText-01", "Editable Names", editableTextCatalogEntry(0)),
 	catalogIdentity("EditableText-02", "Editable Description", editableTextCatalogEntry(1)),

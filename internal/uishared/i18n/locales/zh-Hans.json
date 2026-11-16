@@ -880,5 +880,13 @@
   },
   "toolbarLabel": "工具栏",
   "toolbarMore": "更多操作",
-  "toolbarMoreAttention": "包含带状态或提醒的操作"
+  "toolbarMoreAttention": "包含带状态或提醒的操作",
+  "tagInputCreate": "创建「{label}」",
+  "@tagInputCreate": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  }
 }

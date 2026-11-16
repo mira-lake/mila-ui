@@ -2407,5 +2407,11 @@
   "workingTitle5": "Lifecycle and Rounds",
   "workingTitle6": "Mila Five-Line Mark",
   "workingTitle7": "Fluid Orb",
-  "workingTitle9": "Particle Orb"
+  "workingTitle9": "Particle Orb",
+  "tagInputSuggestionsTitle": "Tag suggestions",
+  "tagInputSuggestionsPurpose": "Choose existing tags or create a new one while typing.",
+  "tagInputSuggestionsHelp": "Search tags, then choose a match or Create. ↑ ↓ to navigate; Esc to close.",
+  "catalog_tag_input_suggestions_name": "Tag suggestions",
+  "catalog_tag_input_suggestions_short": "Tag suggestions",
+  "catalog_tag_input_suggestions_purpose": "Choose existing tags or create a new one while typing."
 }

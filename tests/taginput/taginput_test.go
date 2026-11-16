@@ -279,3 +279,163 @@ func TestOnlyTruncatedTagsHaveHoverAndKeyboardTooltips(t *testing.T) {
 		t.Fatal("resize lost focus")
 	}
 }
+
+func TestSuggestionsSelectionCreationAndHostChanges(t *testing.T) {
+	var state taginput.State
+	values := []string{"free value"}
+	directory := []string{"设计系统", "设计评审", "Release", " release "}
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(240).Children(func() {
+			c.Key("tags")
+			taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", Suggestions: directory, Comma: true, OnChange: func([]string) { calls++ }})
+			ui.Button(c, "Outside")
+		})
+	}, 450, 500)
+	tt.SetLocale("en")
+	_ = tt.Click("Tags")
+	tt.Type("设")
+	if !tt.HasText("设计系统") || !tt.HasText("设计评审") || !tt.HasText("Create “设”") {
+		t.Fatalf("filter: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"free value", "设计系统"}) || state.Draft != "" || calls != 1 || !tt.Focused("Tags") {
+		t.Fatalf("choose: %v %q %d", values, state.Draft, calls)
+	}
+	tt.Type("新标签")
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Contains(values, "新标签") || calls != 2 {
+		t.Fatalf("create: %v", values)
+	}
+	tt.Type("release")
+	if tt.HasText("Create “release”") {
+		t.Fatal("exact match offered creation")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Contains(values, "Release") || slices.Contains(values, "release") {
+		t.Fatalf("canonical exact: %v", values)
+	}
+	tt.Type("draft")
+	tt.Key(0, ui.KeyEscape)
+	if state.Draft != "draft" || tt.HasText("Create “draft”") {
+		t.Fatal("Escape erased draft or retained popup")
+	}
+	_ = tt.Click("Outside")
+	if state.Draft != "draft" || calls != 3 {
+		t.Fatal("blur committed")
+	}
+	values = []string{"host", "unknown free value"}
+	state.Draft = ""
+	directory = []string{"updated"}
+	tt.Frame()
+	_ = tt.Click("Tags")
+	tt.Type("up")
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"host", "unknown free value", "updated"}) || calls != 4 {
+		t.Fatalf("host updates: %v %d", values, calls)
+	}
+	values = nil
+	state.Draft = ""
+	directory = []string{}
+	tt.Frame()
+	tt.Type("fresh,")
+	if len(values) != 0 {
+		t.Fatal("comma bypassed explicit creation")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"fresh,"}) {
+		t.Fatalf("empty directory: %v", values)
+	}
+}
+
+func TestSuggestionCompositionAndDirectoryChange(t *testing.T) {
+	var state taginput.State
+	var values []string
+	directory := []string{"中文", "Chinese"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(240).Children(func() { taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", Suggestions: directory}) })
+	}, 400, 400)
+	_ = tt.Click("Tags")
+	tt.Compose("zhong", 5)
+	tt.Key(0, ui.KeyEnter)
+	if len(values) != 0 {
+		t.Fatal("composition committed")
+	}
+	tt.Compose("", 0)
+	tt.Frame()
+	state.Draft = "中"
+	tt.Frame()
+	tt.Type("文")
+	directory = []string{"中文新目录"}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if slices.Contains(values, "中文") {
+		t.Fatal("removed directory value committed from stale row")
+	}
+}
+
+func TestExplicitCreationBesideMatchesAndDuplicate(t *testing.T) {
+	var state taginput.State
+	var values []string
+	disabled, readonly := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Width(240).Children(func() {
+			taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", Suggestions: []string{"设计系统", "设计评审"}, Disabled: disabled, ReadOnly: readonly})
+		})
+	}, 400, 400)
+	tt.SetLocale("en")
+	_ = tt.Click("Tags")
+	tt.Type("设")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"设"}) {
+		t.Fatalf("explicit create beside matches: %v", values)
+	}
+	tt.Type("设")
+	tt.Key(0, ui.KeyEnter)
+	if len(values) != 1 || !tt.HasText("设 is already added.") {
+		t.Fatalf("selected duplicate: %v %v", values, tt.Texts())
+	}
+	state.Draft = "设计"
+	tt.Frame()
+	tt.Type("系")
+	disabled = true
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if len(values) != 1 {
+		t.Fatal("disabled candidate committed")
+	}
+	disabled = false
+	readonly = true
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if len(values) != 1 {
+		t.Fatal("read-only candidate committed")
+	}
+}
+
+func TestSuggestionsPopupFitsWindowAndField(t *testing.T) {
+	for _, width := range []float32{120, 200, 520} {
+		var state taginput.State
+		var values []string
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Width(460).Children(func() {
+				taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", Suggestions: []string{"Alpha", "Beta"}})
+			})
+		}, int(width), 300)
+		_ = tt.Click("Tags")
+		tt.Type("A")
+		panel, ok := tt.AccessByRole(ui.RoleListBox, "")
+		if !ok || panel.Bounds.X < 0 || panel.Bounds.X+panel.Bounds.W > width || panel.Bounds.W > 460 {
+			t.Fatalf("window %v popup: %+v exists=%v", width, panel.Bounds, ok)
+		}
+		if width == 520 && panel.Bounds.W != 460 {
+			t.Fatalf("popup no longer matches field: %+v", panel.Bounds)
+		}
+	}
+}

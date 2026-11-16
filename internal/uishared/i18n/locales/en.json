@@ -706,5 +706,13 @@
   },
   "toolbarLabel": "Toolbar",
   "toolbarMore": "More actions",
-  "toolbarMoreAttention": "Contains actions with active status or notifications"
+  "toolbarMoreAttention": "Contains actions with active status or notifications",
+  "tagInputCreate": "Create “{label}”",
+  "@tagInputCreate": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  }
 }

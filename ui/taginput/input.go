@@ -34,9 +34,15 @@ type Options struct {
 	// OnChange receives an independent full snapshot after an add or removal.
 	// Draft edits, rejected duplicates and external assignments do not call it.
 	OnChange func([]string)
+	// Suggestions enables local completion when non-nil (an empty slice still
+	// offers creation). Nil preserves free-entry behavior. Values are strings,
+	// matched case-insensitively after trimming; the host retains ownership.
+	Suggestions []string
 }
 
 // Input edits values using Enter and optional trailing comma confirmation.
+// With non-nil Suggestions, Enter chooses only an active candidate or creation
+// row; commas are literal. Up/Down navigate; Escape closes without clearing.
 // Values are trimmed and deduplicated with strings.EqualFold on entry. Empty
 // submissions clear whitespace only. Duplicates retain the draft for correction.
 // Blur preserves the draft. With an empty draft, Left/Backspace focuses the last
@@ -111,6 +117,9 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		notify()
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Bind(&state.field).Disabled(disabled)
+	var cb ui.ComboboxParts
+	var field ui.Element
+	completion := o.Suggestions != nil
 	root.Children(func() {
 		var label ui.Element
 		if o.Label != "" {
@@ -119,6 +128,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		c.Key("field")
 		frame := ui.Row(c).FillWidth().MinWidth(0).MinHeight(38).Wrap().Gap(6).Padding(6).
 			AlignItems(ui.Center).Background(theme.Colors(t.Dark).Inset).Border(1, t.Border).Radius(t.Radius)
+		field = frame
 		frame.Children(func() {
 			for index, value := range *values {
 				c.Key(value)
@@ -187,7 +197,14 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 				}
 			}
 			c.Key("editor")
-			editor := ui.TextInputBase(c, &state.Draft).Bind(&state.editor).Label(o.Label).Placeholder(o.Placeholder).
+			var editor ui.Element
+			if completion {
+				cb = ui.ComboboxBase(c, &state.Draft)
+				editor = cb.Input.AutoComplete(ui.AutoCompleteList)
+			} else {
+				editor = ui.TextInputBase(c, &state.Draft)
+			}
+			editor.Bind(&state.editor).Label(o.Label).Placeholder(o.Placeholder).
 				ReadOnly(o.ReadOnly).DimDisabled(false).Invalid(o.Invalid).FocusRing(false).MinWidth(80).Grow(1).Height(24).Padding(0, 2).FontSize(theme.FontBody)
 			if label.Valid() {
 				editor.LabelledBy(label)
@@ -196,16 +213,25 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			state.composing = editor.Composing()
 			editor.OnChange(func() {
 				state.duplicate = ""
-				if !composing && o.Comma && strings.HasSuffix(state.Draft, ",") {
+				if !completion && !composing && o.Comma && strings.HasSuffix(state.Draft, ",") {
 					commit(true)
 				}
 			}).OnSubmit(func() {
 				if !composing {
-					commit(false)
+					if !completion {
+						commit(false)
+					} else {
+						for _, value := range *values {
+							if strings.EqualFold(strings.TrimSpace(value), strings.TrimSpace(state.Draft)) {
+								commit(false)
+								break
+							}
+						}
+					}
 				}
 			})
 			editor.OnTextKey(func(k ui.TextKey) bool {
-				if editable && k.Mods == 0 && k.Text() == "" && len(*values) > 0 && (k.Key == ui.KeyBackspace || k.Key == ui.KeyLeft) {
+				if !composing && editable && k.Mods == 0 && k.Text() == "" && len(*values) > 0 && (k.Key == ui.KeyBackspace || k.Key == ui.KeyLeft) {
 					state.tags[(*values)[len(*values)-1]].Focus(c)
 					return true
 				}
@@ -224,5 +250,20 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 			ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 		}
 	})
+	if completion {
+		if !editable || state.composing {
+			cb.SetOpen(false)
+		}
+		suggestionPopup(c, cb, field, state, *values, o.Suggestions)
+		if value, chosen := cb.Chosen(); chosen && editable && !state.composing {
+			matches, create := suggestionValues(o.Suggestions, *values, state.Draft)
+			if !slices.Contains(matches, value) && !(create && value == strings.TrimSpace(state.Draft)) {
+				return root
+			}
+			state.Draft = value
+			commit(false)
+			state.editor.Focus(c)
+		}
+	}
 	return root
 }
