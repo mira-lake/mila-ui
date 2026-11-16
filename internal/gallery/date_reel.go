@@ -15,7 +15,7 @@ import (
 
 var dateReelIDs = []string{"date-reel-schedule", "date-reel-calendar", "date-reel-picker", "date-reel-time"}
 var dateReelCodes = []string{"DateReel-01", "DateReel-02", "DateReel-03", "DateReel-04"}
-var dateReelEnglish = []string{"Schedule Date Reel", "Calendar Date-Time Reel", "Date Reel Picker", "Time Reel Picker"}
+var dateReelEnglish = []string{"Schedule Date Reel", "Calendar Date-Time Reel", "Date-Time Wheel Picker", "Time Reel Picker"}
 
 func dateReelIndex(id string) int { return slices.Index(dateReelIDs, id) }
 func reelCopy(language, key string, args ...map[string]any) string {

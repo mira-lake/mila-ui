@@ -59,20 +59,20 @@ var navigationEnglishNames = map[string]string{
 	"用量条":          "Usage Meter",
 	"分段选择器":        "Segmented",
 	"切换按钮组":        "Toggle Group",
-	"可调分栏":         "Resizable",
+	"可调分栏":         "Resizable Panels",
 	"多选卡片":         "Checkbox Cards",
 	"单选卡片":         "Radio Cards",
 	"外观设置":         "Appearance Settings",
 	"计时器":          "Timer",
 	"环形仪表":         "Gauge",
 	"活动地形":         "Activity Terrain",
-	"基础控件":         "Foundation",
+	"基础控件":         "Basic Controls",
 	"专业组件":         "Specialized",
 	"AI 组件":        "AI Components",
 	"editor组件":   "editor Components",
-	"布局默认":         "Default Layout",
-	"A2区":          "A2 Area",
-	"C1区":          "C1 Area",
+	"布局默认":         "Workbench Layout",
+	"A2区":          "Session Action Menu (A2)",
+	"C1区":          "Session Information Panel (C1)",
 	"场景组合":         "General Compositions",
 	"完整页面":         "Pages",
 	"待整理":          "Unsorted",
@@ -107,7 +107,7 @@ var navigationEnglishNames = map[string]string{
 	"多选操作条":        "Selection Toolbar",
 	"数据展示":         "Data Display",
 	"状态与反馈":        "Status & Feedback",
-	"弹层":           "Overlay",
+	"弹层":           "Hover Card",
 	"图片查看器":        "Image Viewer",
 	"布局与容器":        "Layout",
 	"活动热力图":        "Activity Heatmap",
@@ -128,7 +128,7 @@ var navigationEnglishNames = map[string]string{
 	"数据图表":         "Chart",
 	"复选组合":         "Checkbox Group",
 	"设置开关":         "Setting Switch",
-	"表单与设置":        "Form & Settings",
+	"表单与设置":        "Keyboard Shortcut Settings",
 	"项目与会话导航":      "Projects & Sessions",
 	"遮盖文本":         "Spoiler Text",
 	"消息与过程":        "Message Flow",
@@ -320,4 +320,32 @@ func fmtModulePosition(position int) string {
 		return "0" + strconv.Itoa(position)
 	}
 	return strconv.Itoa(position)
+}
+
+// Retained display vocabulary remains searchable without changing module keys.
+var retainedNavigationNames = map[string]string{
+	"基础控件":  "Foundation",
+	"弹层":    "Overlay",
+	"A2区":   "A2 Area",
+	"C1区":   "C1 Area",
+	"布局默认":  "Default Layout",
+	"表单与设置": "Form & Settings",
+	"可调分栏":  "Resizable",
+}
+
+// Earlier form titles are keywords, never replacement identities.
+var retainedFormNames = map[string]string{
+	"CodeInput-01":      "Code Input 分格验证码输入",
+	"DateReel-03":       "Date Reel Picker 弹出式日期时间滚轮 Date reel picker",
+	"AreaChart-05":      "Normalized Area Chart",
+	"BarChart-05":       "Normalized Bar Chart",
+	"CodeEditor-13":     "Code Editor Host Completions 宿主补全接点",
+	"DiffViewer-07":     "Local Diff Hunk Actions 内存块操作",
+	"DiffViewer-10":     "Host Diff Hunk Intent 宿主块请求",
+	"MarkdownReader-10": "Markdown and Exact Source 正文与原文",
+	"Button-04":         "开关按钮",
+	"Button-07":         "分裂按钮",
+	"Select-10":         "Minimal 搜索单选 Minimal Searchable Select",
+	"TextDiff-01":       "中英文词级差异 Word changes 英文按词 中文按字符",
+	"MarkdownReader-11": "媒体与透明回退 Markdown Media and Fallbacks",
 }

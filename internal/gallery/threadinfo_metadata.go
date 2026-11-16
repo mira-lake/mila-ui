@@ -28,6 +28,16 @@ func threadInfoPath(c *ui.Context, value, label string) {
 	})
 }
 
+// Both supplied refs resolve to the same revision; the panel does no Git I/O.
+var threadInfoComparison = struct {
+	Revision string
+	Behind   int
+}{Revision: "a71c9e2", Behind: 2}
+
+func threadInfoComparisonLabel(language, ref string) string {
+	return fmt.Sprintf(threadInfoText(language, "AheadBehind"), len(threadInfoCommits), threadInfoComparison.Behind, ref+" · "+threadInfoComparison.Revision)
+}
+
 func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	items := []descriptions.DescriptionItem{
@@ -49,11 +59,11 @@ func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 		descriptions.DescriptionItem{ID: "machine", Label: t("Machine"), SingleLine: true, Value: "Dev-01"},
 		descriptions.DescriptionItem{ID: "directory", Label: t("Directory"), SingleLine: true, Content: func() { threadInfoPath(c, "/workspace/atlas/worktrees/review-markers", t("CopyDirectory")) }},
 		descriptions.DescriptionItem{ID: "branch", Label: t("Branch"), SingleLine: true, Content: func() { threadInfoPath(c, "feature/review-markers", t("CopyBranch")) }},
-		descriptions.DescriptionItem{ID: "base", Label: t("Base"), SingleLine: true, Content: func() {
+		descriptions.DescriptionItem{ID: "base", Label: t("Base"), SingleLine: !strings.HasPrefix(c.Locale(), "en"), Content: func() {
 			picker.Select(c, &d.Base, []picker.SelectOption{{ID: "main", Label: "main"}, {ID: "origin/main", Label: "origin/main"}}, picker.SelectOptions{Variant: picker.SelectMinimal, Label: t("Base"), Query: &d.BaseQuery}).Font("monospace")
 		}},
 		descriptions.DescriptionItem{ID: "git", Label: t("GitStatus"), SingleLine: true, Content: func() {
-			ui.Text(c, fmt.Sprintf("↑ %d   ↓ %d", len(threadInfoCommits), 2)).FontSize(13).FontFeatures("tnum").Tooltip(fmt.Sprintf(t("AheadBehind"), len(threadInfoCommits), 2, d.Base)).Label(fmt.Sprintf(t("AheadBehind"), len(threadInfoCommits), 2, d.Base))
+			ui.Text(c, fmt.Sprintf("↑ %d   ↓ %d", len(threadInfoCommits), threadInfoComparison.Behind)).FontSize(13).FontFeatures("tnum").Tooltip(threadInfoComparisonLabel(c.Locale(), d.Base)).Label(threadInfoComparisonLabel(c.Locale(), d.Base))
 		}},
 	)
 	if d.Extras {
@@ -61,7 +71,7 @@ func renderThreadInfoMetadata(c *ui.Context, d *threadInfoModel) {
 	}
 	labelWidth := float32(76)
 	if strings.HasPrefix(c.Locale(), "en") {
-		labelWidth = 98
+		labelWidth = 132
 	}
 	descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("Metadata"), Compact: true, LabelWidth: labelWidth, Items: items}).Padding(0, 12, 12).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.5))
 }

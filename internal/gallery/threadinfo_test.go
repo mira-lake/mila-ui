@@ -182,3 +182,40 @@ func TestThreadInfoOriginalActionsAndWorkingSummary(t *testing.T) {
 	}
 	saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), "info-related-rtl.png")
 }
+
+func TestThreadInfoComparisonRefSelection(t *testing.T) {
+	for _, language := range []string{"zh-Hans", "en"} {
+		for _, width := range []int{300, 420} {
+			t.Run(fmt.Sprintf("%s-%d", language, width), func(t *testing.T) {
+				d := threadInfoModel{}
+				tt := threadInfoTester(&d, width, true, language)
+				for _, ref := range []string{"origin/main", "main"} {
+					field, ok := tt.AccessByRole(ui.RoleComboBox, threadInfoText(language, "Base"))
+					if !ok {
+						t.Fatal("missing comparison picker")
+					}
+					tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+					tt.Key(ui.Ctrl, ui.KeyA)
+					tt.Type(ref)
+					tt.Key(0, ui.KeyEnter)
+					tt.ClickAt(1, 1)
+					tt.Advance(time.Second)
+					if d.Base != ref {
+						t.Fatalf("selection=%s want=%s", d.Base, ref)
+					}
+					field, ok = tt.AccessByRole(ui.RoleComboBox, threadInfoText(language, "Base"))
+					if !ok || field.Description != ref || !tt.HasText(ref) {
+						t.Fatalf("current picker value did not follow %s: %+v", ref, field)
+					}
+					label := threadInfoComparisonLabel(language, ref)
+					if status, ok := tt.Access(label); !ok || status.Description != label {
+						t.Fatalf("status did not follow selected ref: %s", label)
+					}
+					if added, deleted := threadInfoFileTotals(threadInfoCommittedFiles); added != 318 || deleted != 74 || len(threadInfoCommits) != 7 {
+						t.Fatal("comparison ref changed shared revision statistics")
+					}
+				}
+			})
+		}
+	}
+}

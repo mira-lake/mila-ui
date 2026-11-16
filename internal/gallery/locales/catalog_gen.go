@@ -31553,3 +31553,59 @@ func TreeMultiContract() string { return In(i18n.Locale()).TreeMultiContract() }
 func (msgs Messages) TreeMultiContract() string {
 	return Catalog.Format(msgs.locale, "treeMultiContract", nil)
 }
+
+// RelatedButton returns a localized message.
+func RelatedButton() string { return In(i18n.Locale()).RelatedButton() }
+
+// RelatedButton returns a localized message.
+func (msgs Messages) RelatedButton() string {
+	return Catalog.Format(msgs.locale, "relatedButton", nil)
+}
+
+// RelatedSelectionToolbar returns a localized message.
+func RelatedSelectionToolbar() string { return In(i18n.Locale()).RelatedSelectionToolbar() }
+
+// RelatedSelectionToolbar returns a localized message.
+func (msgs Messages) RelatedSelectionToolbar() string {
+	return Catalog.Format(msgs.locale, "relatedSelectionToolbar", nil)
+}
+
+// RelatedToolbar returns a localized message.
+func RelatedToolbar() string { return In(i18n.Locale()).RelatedToolbar() }
+
+// RelatedToolbar returns a localized message.
+func (msgs Messages) RelatedToolbar() string {
+	return Catalog.Format(msgs.locale, "relatedToolbar", nil)
+}
+
+// RelatedStatusIndicator returns a localized message.
+func RelatedStatusIndicator() string { return In(i18n.Locale()).RelatedStatusIndicator() }
+
+// RelatedStatusIndicator returns a localized message.
+func (msgs Messages) RelatedStatusIndicator() string {
+	return Catalog.Format(msgs.locale, "relatedStatusIndicator", nil)
+}
+
+// RelatedActivityIndicator returns a localized message.
+func RelatedActivityIndicator() string { return In(i18n.Locale()).RelatedActivityIndicator() }
+
+// RelatedActivityIndicator returns a localized message.
+func (msgs Messages) RelatedActivityIndicator() string {
+	return Catalog.Format(msgs.locale, "relatedActivityIndicator", nil)
+}
+
+// RelatedSessionStatus returns a localized message.
+func RelatedSessionStatus() string { return In(i18n.Locale()).RelatedSessionStatus() }
+
+// RelatedSessionStatus returns a localized message.
+func (msgs Messages) RelatedSessionStatus() string {
+	return Catalog.Format(msgs.locale, "relatedSessionStatus", nil)
+}
+
+// RelatedWorking returns a localized message.
+func RelatedWorking() string { return In(i18n.Locale()).RelatedWorking() }
+
+// RelatedWorking returns a localized message.
+func (msgs Messages) RelatedWorking() string {
+	return Catalog.Format(msgs.locale, "relatedWorking", nil)
+}
