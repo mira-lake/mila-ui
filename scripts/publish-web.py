@@ -41,7 +41,7 @@ def next_build_number(output_root):
     return number
 
 
-def api(path, token, method='GET', payload=None, content_type=None):
+def api(path, token, method='GET', payload=None, content_type=None, timeout=60):
     if isinstance(payload, (dict, list)):
         payload = json.dumps(payload).encode()
         content_type = 'application/json'
@@ -50,7 +50,7 @@ def api(path, token, method='GET', payload=None, content_type=None):
         headers['Content-Type'] = content_type
     request = urllib.request.Request('https://api.cloudflare.com/client/v4' + path, data=payload, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
             data = json.load(response)
     except urllib.error.HTTPError as error:
         try:
@@ -173,7 +173,7 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
     missing = api('/pages/assets/check-missing', jwt, 'POST', {'hashes': list(manifest.values())})
     pending = [x for x in uploads if x['key'] in missing]
     if pending:
-        api('/pages/assets/upload', jwt, 'POST', pending)
+        api('/pages/assets/upload', jwt, 'POST', pending, timeout=180)
     api('/pages/assets/upsert-hashes', jwt, 'POST', {'hashes': list(manifest.values())})
     boundary = 'mila-'+uuid.uuid4().hex
     fields = {'manifest': json.dumps(manifest), 'branch': config.get('branch', 'main'), 'commit_hash': commit, 'commit_message': 'Component preview '+version, 'commit_dirty': str(dirty).lower()}
