@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -37,7 +38,7 @@ func TestDividerConsumerActionsAndIsolation(t *testing.T) {
 }
 
 func TestDividerEventsExpandTheirOwnSummary(t *testing.T) {
-	for _, index := range []int{4, 5} {
+	for _, index := range []int{4} {
 		t.Run(dividerIDs[index], func(t *testing.T) {
 			var family dividerFamily
 			d := family.demo(index, false, false)
@@ -59,8 +60,58 @@ func TestDividerEventsExpandTheirOwnSummary(t *testing.T) {
 			if !strings.Contains(usage, "Align: divider.End") || !strings.Contains(usage, "Variant: button.Quiet") {
 				t.Fatal("source does not match the quiet aligned action")
 			}
-			if index == 5 && (!strings.Contains(usage, "Inset: true") || !strings.Contains(usage, "Action: renderSummaryAction")) {
-				t.Fatal("source lost the inset action layout")
+		})
+	}
+}
+
+func TestDividerInsetSummaryPopover(t *testing.T) {
+	for _, width := range []int{360, 640} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			var family dividerFamily
+			d := family.demo(5, false, false)
+			tt := ui.NewTester(func(c *ui.Context) { renderDivider(c, 5, d, false) }, width, 360)
+			tt.SetLocale("en")
+			before, ok := tt.AccessByRole(ui.RoleText, dividerCopy("en", "EventAfter"))
+			if !ok {
+				t.Fatal("missing transcript after the divider")
+			}
+			mustClick(t, tt, "View summary")
+			popup, ok := tt.AccessByRole(ui.RolePopup, "Review summary")
+			if !ok || !d.SummaryOpen || d.Expanded {
+				t.Fatal("summary did not open in its anchored popup")
+			}
+			if popup.Bounds.X < 0 || popup.Bounds.Y < 0 || popup.Bounds.X+popup.Bounds.W > float32(width) || popup.Bounds.Y+popup.Bounds.H > 360 {
+				t.Fatalf("popup escaped the viewport: %+v", popup.Bounds)
+			}
+			after, ok := tt.AccessByRole(ui.RoleText, dividerCopy("en", "EventAfter"))
+			if !ok || before.Bounds != after.Bounds {
+				t.Fatal("opening the popup moved the transcript")
+			}
+			if family.demo(5, true, false).SummaryOpen || family.demo(5, false, true).SummaryOpen {
+				t.Fatal("opening the popup affected another presentation")
+			}
+			d.Align = "end"
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RolePopup, "Review summary"); !ok {
+				t.Fatal("alignment change replaced the popup anchor")
+			}
+			tt.Key(0, ui.KeyEscape)
+			if d.SummaryOpen || !tt.Focused("View summary") {
+				t.Fatal("Escape did not close the popup and return trigger focus")
+			}
+			mustClick(t, tt, "View summary")
+			mustClick(t, tt, "Close summary")
+			if d.SummaryOpen || !tt.Focused("View summary") {
+				t.Fatal("close action did not return trigger focus")
+			}
+			mustClick(t, tt, "View summary")
+			tt.ClickAt(1, 1)
+			if d.SummaryOpen {
+				t.Fatal("outside press left the popup open")
+			}
+			usage := dividerUsage(5, d, "en")
+			if !strings.Contains(usage, "surface.Popover") || !strings.Contains(usage, "model.SummaryOpen") || strings.Contains(usage, "if model.Expanded") {
+				t.Fatal("copied source still describes an inline summary")
 			}
 		})
 	}

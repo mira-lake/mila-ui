@@ -11862,6 +11862,14 @@ func (msgs Messages) DividerCenter() string {
 	return Catalog.Format(msgs.locale, "dividerCenter", nil)
 }
 
+// DividerCloseSummary returns a localized message.
+func DividerCloseSummary() string { return In(i18n.Locale()).DividerCloseSummary() }
+
+// DividerCloseSummary returns a localized message.
+func (msgs Messages) DividerCloseSummary() string {
+	return Catalog.Format(msgs.locale, "dividerCloseSummary", nil)
+}
+
 // DividerContract returns a localized message.
 func DividerContract() string { return In(i18n.Locale()).DividerContract() }
 
@@ -11996,6 +12004,14 @@ func DividerSummary() string { return In(i18n.Locale()).DividerSummary() }
 // DividerSummary returns a localized message.
 func (msgs Messages) DividerSummary() string {
 	return Catalog.Format(msgs.locale, "dividerSummary", nil)
+}
+
+// DividerSummaryTitle returns a localized message.
+func DividerSummaryTitle() string { return In(i18n.Locale()).DividerSummaryTitle() }
+
+// DividerSummaryTitle returns a localized message.
+func (msgs Messages) DividerSummaryTitle() string {
+	return Catalog.Format(msgs.locale, "dividerSummaryTitle", nil)
 }
 
 // DividerToday returns a localized message.

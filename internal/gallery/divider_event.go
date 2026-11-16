@@ -7,19 +7,41 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func dividerEventAction(c *ui.Context, d *dividerDemo) {
+func dividerEventAction(c *ui.Context, d *dividerDemo, popover bool) {
 	label := "ViewSummary"
-	if d.Expanded {
+	if !popover && d.Expanded {
 		label = "HideSummary"
 	}
-	button.Button(c.Key("summary-action"), dividerCopy(c.Locale(), label), button.ButtonOptions{
+	anchor := button.Button(c.Key("summary-action"), dividerCopy(c.Locale(), label), button.ButtonOptions{
 		Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
 	}).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
 		TextColor(theme.Colors(c.Theme().Dark).Secondary).
-		OnClick(func() { d.Expanded = !d.Expanded })
+		OnClick(func() {
+			if popover {
+				d.SummaryOpen = !d.SummaryOpen
+			} else {
+				d.Expanded = !d.Expanded
+			}
+		})
+	if popover {
+		surface.Popover(c.Key(anchor.ID()), anchor, &d.SummaryOpen, func() {
+			ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, dividerCopy(c.Locale(), "SummaryTitle")).Grow(1).
+					FontSize(theme.FontBody).FontWeight(600).Role(ui.RoleHeading)
+				button.StyleButton(c, ui.Button(c.Key("summary-close"), ""), button.ButtonStyle{
+					Size: button.Small, Variant: button.Quiet, IconOnly: true,
+				}).Label(dividerCopy(c.Locale(), "CloseSummary")).Children(func() {
+					ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
+				}).OnClick(func() { d.SummaryOpen = false })
+			})
+			ui.Text(c, dividerCopy(c.Locale(), "Summary")).FontSize(theme.FontBody).
+				TextColor(c.Theme().TextMuted).LineHeight(1.7).Selectable()
+		}).Label(dividerCopy(c.Locale(), "SummaryTitle"))
+	}
 }
 
 func dividerEventOptions(c *ui.Context, d *dividerDemo, inset bool) divider.Options {
@@ -34,30 +56,18 @@ func dividerEventOptions(c *ui.Context, d *dividerDemo, inset bool) divider.Opti
 		if inset {
 			ui.Text(c, "· 10:42").Shrink(0)
 		} else {
-			dividerEventAction(c, d)
+			dividerEventAction(c, d, false)
 		}
 	}
 	if inset {
-		o.Action = func() { dividerEventAction(c, d) }
+		o.Action = func() { dividerEventAction(c, d, true) }
 	}
 	return o
 }
 
 func dividerEventUsage(index int, locale, align string) string {
-	content := fmt.Sprintf(`    Content: func() {
-        ui.Icon(c, icons.NotebookPen()).Size(14, 14).Shrink(0).AccessHidden(true)
-        ui.Text(c, %q).MinWidth(0).SingleLine().Ellipsis("…")
-        renderSummaryAction()
-    },`, dividerCopy(locale, "NoteReady"))
-	inset := ""
 	if index == 5 {
-		inset = "\n    Inset: true,"
-		content = fmt.Sprintf(`    Content: func() {
-        ui.Icon(c, icons.History()).Size(14, 14).Shrink(0).AccessHidden(true)
-        ui.Text(c, %q).MinWidth(0).SingleLine().Ellipsis("…")
-        ui.Text(c, "· 10:42").Shrink(0)
-    },
-    Action: renderSummaryAction,`, dividerCopy(locale, "ReviewPoint"))
+		return dividerPopoverUsage(locale, align)
 	}
 	return fmt.Sprintf(`// Retain model.Expanded on this window's model.
 renderSummaryAction := func() {
@@ -71,11 +81,51 @@ renderSummaryAction := func() {
 }
 
 divider.Divider(c.Key("event"), divider.Options{
-    Align: divider.%s,%s
-%s
+    Align: divider.%s,
+    Content: func() {
+        ui.Icon(c, icons.NotebookPen()).Size(14, 14).Shrink(0).AccessHidden(true)
+        ui.Text(c, %q).MinWidth(0).SingleLine().Ellipsis("…")
+        renderSummaryAction()
+    },
 })
 if model.Expanded {
     ui.Text(c, %q).FontSize(theme.FontBody).
         TextColor(c.Theme().TextMuted).LineHeight(1.7)
-}`, dividerCopy(locale, "ViewSummary"), dividerCopy(locale, "HideSummary"), align, inset, content, dividerCopy(locale, "Summary"))
+}`, dividerCopy(locale, "ViewSummary"), dividerCopy(locale, "HideSummary"), align,
+		dividerCopy(locale, "NoteReady"), dividerCopy(locale, "Summary"))
+}
+
+func dividerPopoverUsage(locale, align string) string {
+	return fmt.Sprintf(`// Retain model.SummaryOpen on this window's model.
+divider.Divider(c.Key("event"), divider.Options{
+    Align: divider.%s,
+    Inset: true,
+    Content: func() {
+        ui.Icon(c, icons.History()).Size(14, 14).Shrink(0).AccessHidden(true)
+        ui.Text(c, %q).MinWidth(0).SingleLine().Ellipsis("…")
+        ui.Text(c, "· 10:42").Shrink(0)
+    },
+    Action: func() {
+        anchor := button.Button(c.Key("summary-action"), %q, button.ButtonOptions{
+            Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+        }).FontSize(theme.FontCaption).FontWeight(400).Padding(0, theme.SpaceInline).
+            TextColor(theme.Colors(c.Theme().Dark).Secondary).
+            OnClick(func() { model.SummaryOpen = !model.SummaryOpen })
+        surface.Popover(c.Key(anchor.ID()), anchor, &model.SummaryOpen, func() {
+            ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
+                ui.Text(c, %q).Grow(1).FontSize(theme.FontBody).
+                    FontWeight(600).Role(ui.RoleHeading)
+                button.StyleButton(c, ui.Button(c.Key("summary-close"), ""), button.ButtonStyle{
+                    Size: button.Small, Variant: button.Quiet, IconOnly: true,
+                }).Label(%q).Children(func() {
+                    ui.Icon(c, icons.X()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
+                }).OnClick(func() { model.SummaryOpen = false })
+            })
+            ui.Text(c, %q).FontSize(theme.FontBody).
+                TextColor(c.Theme().TextMuted).LineHeight(1.7).Selectable()
+        }).Label(%q)
+    },
+})`, align, dividerCopy(locale, "ReviewPoint"), dividerCopy(locale, "ViewSummary"),
+		dividerCopy(locale, "SummaryTitle"), dividerCopy(locale, "CloseSummary"),
+		dividerCopy(locale, "Summary"), dividerCopy(locale, "SummaryTitle"))
 }

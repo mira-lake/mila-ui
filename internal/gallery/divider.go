@@ -17,9 +17,10 @@ import (
 var dividerIDs = []string{"divider-single", "divider-double", "divider-filled", "divider-content", "divider-notice", "divider-inset-action"}
 
 type dividerDemo struct {
-	Align    string
-	Expanded bool
-	code     exampleCodeCache[dividerCodeKey]
+	Align       string
+	Expanded    bool
+	SummaryOpen bool
+	code        exampleCodeCache[dividerCodeKey]
 }
 
 type dividerCodeKey struct {
@@ -76,7 +77,7 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 			activity("before", "EventBefore")
 			c.Key("event")
 			divider.Divider(c, dividerEventOptions(c, d, index == 5))
-			if d.Expanded {
+			if index == 4 && d.Expanded {
 				c.Key("summary")
 				ui.Text(c, dividerCopy(locale, "Summary")).FontSize(theme.FontBody).
 					TextColor(c.Theme().TextMuted).LineHeight(1.7)
