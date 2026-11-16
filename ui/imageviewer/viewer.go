@@ -238,7 +238,15 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	}
 
 	scale := state.currentScale(fit)
-	scale = clampScale(scale, fit)
+	// Resolution replacement may legitimately carry a scale below the manual
+	// floor (or above its ceiling). Keep that allowance separate from input.
+	if state.mode == zoomCustom && finitePositive(state.resolutionScale) {
+		lo := min(minManualScale, fit, state.resolutionScale)
+		hi := max(maxManualScale, fit, state.resolutionScale)
+		scale = max(lo, min(hi, scale))
+	} else {
+		scale = clampScale(scale, fit)
+	}
 	if state.mode == zoomCustom {
 		state.scale = scale
 	}
@@ -261,8 +269,14 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		if !hasImage || !finitePositive(next) {
 			return
 		}
-		next = clampScale(next, fit)
 		cur := state.currentScale(fit)
+		// A carried resolution scale must approach the manual range gradually;
+		// clamping an outward gesture must never reverse its direction.
+		if next < cur {
+			next = min(cur, clampScale(next, fit))
+		} else if next > cur {
+			next = max(cur, clampScale(next, fit))
+		}
 		if cur > 0 {
 			relX := px - (stageCX + state.panX)
 			relY := py - (stageCY + state.panY)
@@ -328,12 +342,12 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			flight := ui.Box(c).Absolute().IgnoreInput(true).AccessHidden(true)
 
 			if reduceMotion || state.immediate {
-				shownScale = flight.Jump("scale", scale)
+				shownScale = flight.Jump("width", targetW) / iw
 				shownPanX = flight.Jump("px", state.panX)
 				shownPanY = flight.Jump("py", state.panY)
 			} else {
 				zoomAnim := ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}
-				shownScale = flight.AnimateTo("scale", scale, zoomAnim)
+				shownScale = flight.AnimateTo("width", targetW, zoomAnim) / iw
 				shownPanX = flight.AnimateTo("px", state.panX, zoomAnim)
 				shownPanY = flight.AnimateTo("py", state.panY, zoomAnim)
 			}
@@ -360,6 +374,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			var flightTrans ui.ElementTransition
 			if reduceMotion {
 				flightTrans = chromeFade
+				// Fade only: default transition properties also animate the fitted
+				// box size, which would defeat resolution-preserving transforms.
+				flightTrans.Colors = true
 			} else if hasTrigger {
 				tcx := trigRect.X + trigRect.W*0.5
 				tcy := trigRect.Y + trigRect.H*0.5
