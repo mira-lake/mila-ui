@@ -25,7 +25,7 @@ var imageViewerIDs = []string{
 	"image-viewer-bounds",
 }
 
-const imageViewerBasePage = 630
+const imageViewerBasePage = 709
 
 func imageViewerIndex(id string) int { return slices.Index(imageViewerIDs, id) }
 
