@@ -1,0 +1,179 @@
+package gallery
+
+import (
+	"fmt"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+	"slices"
+	"strings"
+)
+
+type notificationCenterDemo struct {
+	center      notificationcenter.State
+	items       []notificationcenter.Item
+	serial      int
+	selected    string
+	initialized bool
+	language    string
+	completed   bool
+	reject      bool
+}
+
+func (d *notificationCenterDemo) adopt() {
+	if err := d.center.SetItems(d.items); err != nil {
+		panic(err)
+	}
+}
+func ncText(c *ui.Context, key string) string { return galleryText(c.Locale(), "nc"+key) }
+func (d *notificationCenterDemo) render(c *ui.Context) {
+	if !d.initialized {
+		d.initialized = true
+		d.language = c.Locale()
+		d.items = []notificationcenter.Item{
+			{ID: "index", Title: ncText(c, "Index"), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: "2m", Action: ncText(c, "View"), Icon: icons.FileText()},
+			{ID: "export", Tone: notificationcenter.Success, Title: ncText(c, "Export"), Preview: "workspace-notes.pdf · 2.4 MB", Detail: ncText(c, "ExportDetail"), Time: "18m", Action: ncText(c, "View"), Icon: icons.Download()},
+			{ID: "task", Tone: notificationcenter.Warning, Title: ncText(c, "Failed"), Preview: ncText(c, "FailedPreview"), Detail: ncText(c, "FailedDetail"), Time: "42m", Action: ncText(c, "View"), Icon: icons.TriangleAlert()},
+			{ID: "saved", Tone: notificationcenter.Success, Title: ncText(c, "Saved"), Preview: ncText(c, "SavedPreview"), Detail: ncText(c, "SavedDetail"), Time: "1h", Read: true, Action: ncText(c, "View"), Icon: icons.Check()},
+		}
+		d.adopt()
+	}
+	if d.language != c.Locale() {
+		d.language = c.Locale()
+		d.localize(c)
+		d.adopt()
+	}
+	summary := ncText(c, "Summary")
+	if d.center.UnreadCount() == 1 {
+		summary = ncText(c, "SummaryOne")
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+			ui.Text(c, ncText(c, "Workspace")).Grow(1).FontWeight(600)
+			c.Key("center")
+			notificationcenter.Center(c, &d.center, notificationcenter.Options{
+				Labels: notificationcenter.Labels{Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"), MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"), Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"), Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount"), Dismiss: ncText(c, "Dismiss"), View: ncText(c, "View")},
+				OnIntent: func(intent notificationcenter.Intent) {
+					if d.reject {
+						return
+					}
+					if intent.Remove {
+						d.items = slices.DeleteFunc(d.items, func(i notificationcenter.Item) bool { return slices.Contains(intent.IDs, i.ID) })
+					} else {
+						for i := range d.items {
+							if slices.Contains(intent.IDs, d.items[i].ID) {
+								d.items[i].Read = intent.Read
+							}
+						}
+					}
+					d.adopt()
+				},
+				OnAction: func(id string) { d.selected = id; d.center.Open = false },
+			})
+		})
+		ui.Column(c).FillWidth().MinHeight(130).Padding(16).Gap(8).Border(1, c.Theme().Border).Radius(8).Children(func() {
+			found := false
+			for _, item := range d.items {
+				if item.ID == d.selected {
+					found = true
+					ui.Text(c, item.Title).FontWeight(600)
+					ui.Text(c, item.Detail).Selectable()
+				}
+			}
+			if !found {
+				ui.Text(c, ncText(c, "ObjectTitle")).FontWeight(600)
+				ui.Text(c, ncText(c, "ObjectBody")).TextColor(c.Theme().TextMuted)
+			}
+		})
+		ui.Row(c).Wrap().Gap(8).Children(func() {
+			button.Button(c, ncText(c, "Add"), button.ButtonOptions{Style: button.ButtonStyle{Disabled: len(d.items) >= notificationcenter.MaxItems}}).OnClick(func() {
+				d.serial++
+				id := fmt.Sprintf("update-%d", d.serial)
+				d.items = append([]notificationcenter.Item{{ID: id, Title: fmt.Sprintf("%s %d", ncText(c, "Index"), d.serial), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: ncText(c, "Now"), Action: ncText(c, "View"), Icon: icons.FileText()}}, d.items...)
+				d.adopt()
+			})
+			button.Button(c, ncText(c, "Update"), button.ButtonOptions{}).OnClick(func() {
+				for i := range d.items {
+					if d.items[i].ID == "task" {
+						d.completed = true
+						d.items[i].Title = ncText(c, "Recovered")
+						d.items[i].Preview = ncText(c, "IndexPreview")
+						d.items[i].Detail = ncText(c, "RecoveredBody")
+						d.items[i].Read = false
+						d.items[i].Tone = notificationcenter.Success
+						d.items[i].Icon = icons.Check()
+					}
+				}
+				d.adopt()
+			})
+			button.ToggleButton(c, &d.reject, ncText(c, "Reject"), button.ButtonOptions{})
+		})
+	})
+}
+
+func notificationCenterCatalogEntry() CatalogEntry {
+	return CatalogEntry{Index: 623, ID: "notification-center", Name: galleryText("zh-Hans", "ncTitle"), ShortName: galleryText("zh-Hans", "ncTitle"), Purpose: galleryText("zh-Hans", "ncPurpose"), NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Doc: "docs/components/notification-center.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		render: func(s *State, c *ui.Context, size demoSize) { s.NotificationCenter[1].render(c) },
+		sections: func(s *State) []documentSection {
+			return []documentSection{{ID: "usage", Title: galleryText(s.locale, "ncTitle"), Body: func(c *ui.Context, width float32) {
+				s.documentExample(c, documentExampleOptions{ID: "notification-center", Label: ncText(c, "Title"), Code: notificationCenterSource, Preview: func() { s.notificationCenterOwner().render(c) }})
+			}}}
+		},
+	}
+}
+
+const notificationCenterSource = `// Keep center and items on the window model. Adopt when the host data changes:
+if err := center.SetItems(items); err != nil { panic(err) }
+notificationcenter.Center(c, &center, notificationcenter.Options{
+    OnIntent: func(intent notificationcenter.Intent) {
+        // Apply intent.IDs to authoritative data, then adopt the accepted snapshot.
+        applyNotificationIntent(intent)
+    },
+    OnAction: func(id string) { openNotificationObject(id) },
+})`
+
+func (s *State) notificationCenterOwner() *notificationCenterDemo {
+	if s.Browser.ModuleStageOnly {
+		return &s.NotificationCenter[2]
+	}
+	return &s.NotificationCenter[0]
+}
+
+// localize models host-side adoption of translated content without replacing
+// message identities, read facts or the center's disclosure state.
+func (d *notificationCenterDemo) localize(c *ui.Context) {
+	for i := range d.items {
+		item := &d.items[i]
+		item.Action = ncText(c, "View")
+		switch item.ID {
+		case "index":
+			item.Title = ncText(c, "Index")
+			item.Preview = ncText(c, "IndexPreview")
+			item.Detail = ncText(c, "IndexDetail")
+		case "export":
+			item.Title = ncText(c, "Export")
+			item.Detail = ncText(c, "ExportDetail")
+		case "task":
+			item.Title = ncText(c, "Failed")
+			item.Preview = ncText(c, "FailedPreview")
+			item.Detail = ncText(c, "FailedDetail")
+			if d.completed {
+				item.Title = ncText(c, "Recovered")
+				item.Preview = ncText(c, "IndexPreview")
+				item.Detail = ncText(c, "RecoveredBody")
+			}
+		case "saved":
+			item.Title = ncText(c, "Saved")
+			item.Preview = ncText(c, "SavedPreview")
+			item.Detail = ncText(c, "SavedDetail")
+		default:
+			if suffix, ok := strings.CutPrefix(item.ID, "update-"); ok {
+				item.Title = ncText(c, "Index") + " " + suffix
+				item.Preview = ncText(c, "IndexPreview")
+				item.Detail = ncText(c, "IndexDetail")
+				item.Time = ncText(c, "Now")
+			}
+		}
+	}
+}

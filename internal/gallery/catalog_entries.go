@@ -167,6 +167,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Notification-04", "Updated Notification", notificationCatalogEntry(3)),
 	catalogIdentity("Notification-05", "Stacked Notifications", notificationCatalogEntry(4)),
 	catalogIdentity("Notification-06", "Countdown Notification", notificationCatalogEntry(5)),
+	catalogIdentity("NotificationCenter-01", "Notification Center", notificationCenterCatalogEntry()),
 	catalogIdentity("Working-01", "Working Lifecycle", workingBarCatalogEntry(5)),
 	catalogIdentity("Working-02", "Working Readings and Details", workingBarCatalogEntry(4)),
 	catalogIdentity("Working-03", "Codex Sheen Dot", workingBarCatalogEntry(0)),
