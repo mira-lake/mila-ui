@@ -15,6 +15,7 @@ type linePaintSeries struct {
 	from, to    []linePaintPoint
 	xs, ys      []float32
 	lows        []float32
+	fill        *ui.Path
 	path        ui.Path
 	pathRect    ui.Rect
 	pathCurve   chart.Curve
@@ -128,11 +129,16 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				if area.Mode != AreaOverlay {
 					alpha = .4
 				}
-				path := chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
+				// Share the boundary's settled key: prepare replaces the series
+				// on revision/domain/mode/visibility changes. Animated geometry
+				// is rebuilt until its final frame, keeping only the current fill.
+				if q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve {
+					v.fill = chart.Area(r, v.xs, v.lows, v.ys, o.Curve)
+				}
 				if area.Gradient {
-					p.FillPathGradient(path, ui.LinearGradient{Angle: 180, From: v.color.Alpha(.3 * factor), To: v.color.Alpha(.02 * factor)})
+					p.FillPathGradient(v.fill, ui.LinearGradient{Angle: 180, From: v.color.Alpha(.3 * factor), To: v.color.Alpha(.02 * factor)})
 				} else {
-					p.FillPath(path, v.color.Alpha(alpha*factor))
+					p.FillPath(v.fill, v.color.Alpha(alpha*factor))
 				}
 			}
 		}
@@ -150,11 +156,10 @@ func (m *lineChartPaint) draw(p *ui.Painter, r ui.Rect, o LineChartOptions, area
 				color = color.Alpha(.2)
 			}
 			// Inspection and highlighting do not change settled line geometry.
-			// prepare replaces series on data/domain changes; Area retains its
-			// existing fill and boundary construction.
-			if area != nil || q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve {
+			// prepare replaces series on data/domain/mode/visibility changes.
+			if q < 1 || !v.pathSettled || v.pathRect != r || v.pathCurve != o.Curve {
 				chart.LineInto(&v.path, r, v.xs, v.ys, o.Curve)
-				v.pathRect, v.pathCurve, v.pathSettled = r, o.Curve, area == nil && q == 1
+				v.pathRect, v.pathCurve, v.pathSettled = r, o.Curve, q == 1
 			}
 			p.StrokePath(&v.path, 2, color)
 			for i := range v.xs {
