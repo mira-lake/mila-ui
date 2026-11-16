@@ -1026,5 +1026,6 @@
   "capacityWindowShare": "占窗 {percent}",
   "speechBubbleMore": "展开全文",
   "speechBubbleLess": "收起",
-  "speechBubbleAttachments": "附件 {count} 个"
+  "speechBubbleAttachments": "附件 {count} 个",
+  "speechBubbleMoreContent": "展开全部"
 }

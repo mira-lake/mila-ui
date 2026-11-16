@@ -12,6 +12,7 @@ import (
 type contentGeometry struct {
 	width, height   float32
 	content, toggle ui.Handle
+	preview         textPreview
 }
 
 // messageContent clips the combined message, including attachment controls.
@@ -57,6 +58,14 @@ func messageContent(c *ui.Context, expanded *bool, o Options) {
 		limit := float32(lines) * lineHeight
 		full := bounds.H
 		overflow := o.PreviewLines >= 0 && full > limit+.5
+		trimmed := false
+		if overflow && o.Content == nil && o.Text != "" && bounds.W > 0 {
+			if end := state.preview.end(o.Text, font, bounds.W, lines); end > 0 && end < limit-.5 {
+				limit, trimmed = end, true
+			}
+		} else {
+			state.preview = textPreview{}
+		}
 		open := !overflow || *expanded
 		target := full
 		if !open || full <= 0 && o.PreviewLines >= 0 {
@@ -84,7 +93,9 @@ func messageContent(c *ui.Context, expanded *bool, o Options) {
 			// custom surfaces keep the hard preview clip instead of hiding them
 			// behind an invented opaque background.
 			bg := c.Theme().Surface
-			if bg.A == 255 {
+			// A trimmed text edge ends on a complete line, not a partial card.
+			// Keep that line readable; fade only while travelling beyond it.
+			if bg.A == 255 && (!trimmed || height > limit+.5) {
 				clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
 					h := min(lineHeight, r.H)
 					r.Y, r.H = r.Y+r.H-h, h
@@ -99,6 +110,9 @@ func messageContent(c *ui.Context, expanded *bool, o Options) {
 			return
 		}
 		more, less := i18n.Text(c, "speechBubbleMore", nil), i18n.Text(c, "speechBubbleLess", nil)
+		if o.Attachments != nil || o.AttachmentCount > 0 {
+			more = i18n.Text(c, "speechBubbleMoreContent", nil)
+		}
 		label := more
 		glyph := icons.ChevronDown()
 		if open {

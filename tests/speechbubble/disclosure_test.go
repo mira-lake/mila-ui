@@ -29,13 +29,13 @@ func TestBubbleDefaultDisclosureFoldsAttachmentsAndKeepsOriginalCopy(t *testing.
 	tt.Advance(time.Second)
 	before, ok := tt.Find("Turn 8")
 	_, attachmentVisible := tt.AccessByRole(ui.RoleGroup, "notes.pdf")
-	if !ok || !tt.HasText("Read more") || expanded || attachmentVisible {
+	if !ok || !tt.HasText("Show all") || expanded || attachmentVisible {
 		t.Fatal("long message did not fold its attachment together with the body")
 	}
 	if err := tt.Click("Copy original"); err != nil || tt.Clipboard() != body {
 		t.Fatal("folded copy lost the original body", err)
 	}
-	if err := tt.Click("Read more"); err != nil {
+	if err := tt.Click("Show all"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
@@ -133,7 +133,7 @@ func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
 	}, 360, 700)
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	if !tt.HasText("Read more") {
+	if !tt.HasText("Show all") {
 		t.Fatal("short text with overflowing attachments did not fold")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "first.pdf"); ok {
@@ -145,7 +145,7 @@ func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
 		t.Fatal("preview executed an attachment action before expansion")
 	}
 	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Read more") {
+	if !tt.Focused("Show all") {
 		t.Fatal("Tab entered an inert attachment preview")
 	}
 	tt.Key(0, ui.KeySpace)
@@ -164,13 +164,13 @@ func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
 	expanded = false
 	tt.Frame()
 	tt.Advance(time.Second)
-	if !tt.Focused("Read more") {
+	if !tt.Focused("Show all") {
 		t.Fatal("collapse stranded focus inside the hidden content")
 	}
 	count = 1
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.HasText("Read more") || tt.HasText("Show less") || tt.HasText("1 attachment") {
+	if tt.HasText("Show all") || tt.HasText("Show less") || tt.HasText("1 attachment") {
 		t.Fatal("a short message with one small attachment was unnecessarily folded")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "first.pdf"); !ok || tt.FramePending() {
@@ -193,7 +193,7 @@ func TestBubbleCompleteContentCanOptOutFromInitialLayout(t *testing.T) {
 	}, 360, 700)
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	if tt.HasText("Read more") || tt.HasText("Show less") {
+	if tt.HasText("Show all") || tt.HasText("Show less") {
 		t.Fatal("opted-out complete message acquired a disclosure")
 	}
 	if err := tt.Click("third.pdf"); err != nil || calls != 1 {

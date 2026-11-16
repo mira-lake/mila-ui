@@ -12,8 +12,8 @@ import (
 
 func TestBubbleAttachmentCountFollowsDisclosureAndHostUpdates(t *testing.T) {
 	for _, locale := range []struct{ language, more, four, one string }{
-		{"zh-Hans", "展开全文", "附件 4 个", "附件 1 个"},
-		{"en", "Read more", "4 attachments", "1 attachment"},
+		{"zh-Hans", "展开全部", "附件 4 个", "附件 1 个"},
+		{"en", "Show all", "4 attachments", "1 attachment"},
 	} {
 		t.Run(locale.language, func(t *testing.T) {
 			count := 4

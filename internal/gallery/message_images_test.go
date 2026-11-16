@@ -48,7 +48,7 @@ func TestMessageImagesComposition(t *testing.T) {
 			if !tt.HasText(fmt.Sprintf("%d attachments", int(count)+len(m.Files))) {
 				t.Fatal("folded message count omitted images or files")
 			}
-			mustClick(t, tt, "Read more")
+			mustClick(t, tt, "Show all")
 			tt.Advance(time.Second)
 			for _, im := range d.images(m) {
 				if im.Image == nil {
@@ -156,7 +156,7 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	}, 390, 1100)
 	tt.SetLocale("en")
 	m := d.Messages[0]
-	mustClick(t, tt, "Read more")
+	mustClick(t, tt, "Show all")
 	tt.Advance(time.Second)
 	mustClick(t, tt, messageImageLabel("en", m, m.Images[1]))
 	tt.Advance(time.Second)

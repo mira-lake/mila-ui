@@ -35,6 +35,7 @@ type Options struct {
 	// PreviewLines sets the complete message preview budget; zero uses six.
 	// Plain text uses measured lines. Content and attachments share the same
 	// typography-derived reading height. A negative value keeps everything open.
+	// Trailing empty plain-text rows at the preview boundary are omitted.
 	PreviewLines int
 	// Expanded optionally binds disclosure to host-owned per-message state.
 	// Nil retains local state under the bubble's stable key.
