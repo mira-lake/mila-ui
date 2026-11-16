@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
-func TestBubbleDefaultDisclosureKeepsAttachmentsAndOriginalCopy(t *testing.T) {
+func TestBubbleDefaultDisclosureFoldsAttachmentsAndKeepsOriginalCopy(t *testing.T) {
 	body := strings.Repeat("Keep this original line.\n", 9)
 	expanded := false
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -27,9 +27,10 @@ func TestBubbleDefaultDisclosureKeepsAttachmentsAndOriginalCopy(t *testing.T) {
 	}, 390, 900)
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	before, ok := tt.Find("notes.pdf")
-	if !ok || !tt.HasText("Read more") || expanded {
-		t.Fatal("long message did not start folded with its attachment visible")
+	before, ok := tt.Find("Turn 8")
+	_, attachmentVisible := tt.AccessByRole(ui.RoleGroup, "notes.pdf")
+	if !ok || !tt.HasText("Read more") || expanded || attachmentVisible {
+		t.Fatal("long message did not fold its attachment together with the body")
 	}
 	if err := tt.Click("Copy original"); err != nil || tt.Clipboard() != body {
 		t.Fatal("folded copy lost the original body", err)
@@ -38,8 +39,9 @@ func TestBubbleDefaultDisclosureKeepsAttachmentsAndOriginalCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	after, _ := tt.Find("notes.pdf")
-	if !expanded || after.Y <= before.Y || !tt.HasText("Show less") {
+	after, _ := tt.Find("Turn 8")
+	_, attachmentVisible = tt.AccessByRole(ui.RoleGroup, "notes.pdf")
+	if !expanded || !attachmentVisible || after.Y <= before.Y || !tt.HasText("Show less") {
 		t.Fatal("disclosure did not reveal the complete body above the attachment")
 	}
 	body += "An appended line."
@@ -51,8 +53,9 @@ func TestBubbleDefaultDisclosureKeepsAttachmentsAndOriginalCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if expanded || !tt.HasText("Turn 8") || !tt.HasText("notes.pdf") || tt.FramePending() {
-		t.Fatal("collapse hid independent content or failed to settle")
+	_, attachmentVisible = tt.AccessByRole(ui.RoleGroup, "notes.pdf")
+	if expanded || !tt.HasText("Turn 8") || attachmentVisible || tt.FramePending() {
+		t.Fatal("collapse failed to hide the complete body or settle")
 	}
 }
 
@@ -105,5 +108,98 @@ func TestBubbleDisclosureUsesMeasuredLinesAndRetainsKeyedLocalState(t *testing.T
 	tt.Advance(time.Second)
 	if tt.HasText("Read more") || tt.HasText("Show less") {
 		t.Fatal("negative line budget did not opt out of folding")
+	}
+}
+
+func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
+	expanded, count, calls := false, 3, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			c.Key("message")
+			speechbubble.Bubble(c, speechbubble.Options{
+				Text: "Here are the files.", Expanded: &expanded,
+				Attachments: func() {
+					for i := range count {
+						c.Key(i)
+						name := []string{"first.pdf", "second.pdf", "third.pdf"}[i]
+						speechbubble.Attachment(c, speechbubble.AttachmentOptions{
+							Name: name, OnOpen: func() { calls++ },
+						})
+					}
+				},
+			})
+		})
+	}, 360, 700)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	if !tt.HasText("Read more") {
+		t.Fatal("short text with overflowing attachments did not fold")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "first.pdf"); ok {
+		t.Fatal("cropped preview exposed an attachment action")
+	}
+	r, _ := tt.Find("first.pdf")
+	tt.ClickAt(r.X+r.W/2, r.Y+10)
+	if calls != 0 {
+		t.Fatal("preview executed an attachment action before expansion")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Read more") {
+		t.Fatal("Tab entered an inert attachment preview")
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Advance(40 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "third.pdf"); ok {
+		t.Fatal("opening animation exposed an attachment before the complete body was visible")
+	}
+	tt.Advance(time.Second)
+	if !expanded {
+		t.Fatal("one disclosure did not expand the complete message")
+	}
+	if err := tt.Click("third.pdf"); err != nil || calls != 1 {
+		t.Fatal("expanded attachment did not regain its action", err)
+	}
+	// A host collapse while a descendant has focus must leave focus reachable.
+	expanded = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if !tt.Focused("Read more") {
+		t.Fatal("collapse stranded focus inside the hidden content")
+	}
+	count = 1
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.HasText("Read more") || tt.HasText("Show less") {
+		t.Fatal("a short message with one small attachment was unnecessarily folded")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "first.pdf"); !ok || tt.FramePending() {
+		t.Fatal("short complete message did not restore its action or settle")
+	}
+}
+
+func TestBubbleCompleteContentCanOptOutFromInitialLayout(t *testing.T) {
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		speechbubble.Bubble(c, speechbubble.Options{
+			Text: "All files", PreviewLines: -1,
+			Attachments: func() {
+				for _, name := range []string{"first.pdf", "second.pdf", "third.pdf"} {
+					c.Key(name)
+					speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: name, OnOpen: func() { calls++ }})
+				}
+			},
+		})
+	}, 360, 700)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	if tt.HasText("Read more") || tt.HasText("Show less") {
+		t.Fatal("opted-out complete message acquired a disclosure")
+	}
+	if err := tt.Click("third.pdf"); err != nil || calls != 1 {
+		t.Fatal("initial full layout hid or disabled an attachment", err)
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("complete message did not settle")
 	}
 }

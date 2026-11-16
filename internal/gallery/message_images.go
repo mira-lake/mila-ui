@@ -147,8 +147,9 @@ func (d *messageImagesDemo) reconcile(c *ui.Context) {
 		}
 	}
 	if d.WasOpen && !d.Viewer.IsOpen() {
-		_, im := d.find(d.Return)
+		m, im := d.find(d.Return)
 		if im != nil && im.Trigger.Bounds(c).W > 0 {
+			m.Expanded = true
 			im.Trigger.Focus(c)
 		} else {
 			d.Fallback.Focus(c)

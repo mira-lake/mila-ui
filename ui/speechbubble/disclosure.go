@@ -1,0 +1,115 @@
+package speechbubble
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type contentGeometry struct {
+	width, height   float32
+	content, toggle ui.Handle
+}
+
+// messageContent clips the combined message, including attachment controls.
+// A cropped preview is inert: invisible or partially painted controls cannot
+// receive pointer, keyboard or accessibility actions before expansion finishes.
+func messageContent(c *ui.Context, expanded *bool, o Options) {
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Role(ui.RoleGroup)
+	state := ui.Local(root, "geometry", func() contentGeometry { return contentGeometry{} })
+	root.Children(func() {
+		c.Key("viewport")
+		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).ClipY()
+		var content ui.Element
+		clip.Children(func() {
+			c.Key("content")
+			content = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceControl).Bind(&state.content)
+			content.Children(func() {
+				if o.Content != nil {
+					o.Content()
+				} else if o.Text != "" {
+					ui.Text(c, o.Text).MinWidth(0).Selectable()
+				}
+				if o.Attachments != nil {
+					c.Key("attachments")
+					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(o.Attachments)
+				}
+			})
+		})
+		bounds := content.LayoutBounds()
+		services := c.Services()
+		content.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+			if r.W != bounds.W || r.H != bounds.H {
+				services.Invalidate()
+			}
+		})
+		lines := o.PreviewLines
+		if lines == 0 {
+			lines = 6
+		}
+		// Attachments have no text line count. Use the same typography's line
+		// height as a shared reading-height budget for the complete message.
+		font := ui.Font{Family: c.Theme().Font, Size: theme.FontBody, LineHeight: 1.6, Lang: c.Locale()}
+		_, lineHeight := ui.ShapeText("M", font, 0).Size()
+		limit := float32(lines) * lineHeight
+		full := bounds.H
+		overflow := o.PreviewLines >= 0 && full > limit+.5
+		open := !overflow || *expanded
+		target := full
+		if !open || full <= 0 && o.PreviewLines >= 0 {
+			target = limit
+		}
+		height := target
+		changed := state.width != bounds.W || state.height != full
+		if changed || c.Preferences().ReduceMotion || !root.InView() {
+			clip.Jump("height", target)
+		} else {
+			height = clip.AnimateTo("height", target, ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut})
+		}
+		state.width, state.height = bounds.W, full
+		if target >= 0 && (full > 0 || o.PreviewLines >= 0) {
+			clip.Height(height)
+		}
+		cropped := overflow && (!open || height < full-.5)
+		content.IgnoreInput(cropped).AccessHidden(cropped)
+		if cropped {
+			root.Label(o.Text)
+			start := max(float32(0), 1-lineHeight/max(1, height))
+			clip.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+				{Color: ui.RGB(255, 255, 255), At: 0}, {Color: ui.RGB(255, 255, 255), At: start},
+				{Color: ui.RGBA(255, 255, 255, 0), At: 1},
+			}})
+			if state.content.FocusWithin(c) {
+				state.toggle.Focus(c)
+			}
+		}
+		if !overflow {
+			return
+		}
+		label := i18n.Text(c, "speechBubbleMore", nil)
+		glyph := icons.ChevronDown()
+		if open {
+			label = i18n.Text(c, "speechBubbleLess", nil)
+			glyph = icons.ChevronUp()
+		}
+		c.Key("toggle")
+		b := ui.ButtonBase(c).AlignSelf(ui.Start).MinHeight(28).Padding(2, 4).Gap(5).
+			AlignItems(ui.Center).Label(label).Expanded(open).Bind(&state.toggle).Cursor(ui.CursorPointer)
+		ink := c.Theme().TextMuted
+		if b.Pressed() {
+			ink = c.Theme().Text
+			b.Background(c.Theme().SurfacePressed)
+		} else if b.Hovered() {
+			ink = c.Theme().Text
+			b.Background(c.Theme().SurfaceHover)
+		}
+		b.Radius(c.Theme().Radius).Children(func() {
+			ui.Text(c, label).FontSize(13).TextColor(ink)
+			ui.Icon(c, glyph).Size(12, 12).TextColor(ink)
+		})
+		b.OnClick(func() { *expanded = !*expanded })
+	})
+}

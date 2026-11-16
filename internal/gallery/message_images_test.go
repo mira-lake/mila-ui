@@ -44,6 +44,8 @@ func TestMessageImagesComposition(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
 			m := d.Messages[0]
+			mustClick(t, tt, "Read more")
+			tt.Advance(time.Second)
 			for _, im := range d.images(m) {
 				if im.Image == nil {
 					continue
@@ -150,13 +152,18 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	}, 390, 1100)
 	tt.SetLocale("en")
 	m := d.Messages[0]
+	mustClick(t, tt, "Read more")
+	tt.Advance(time.Second)
 	mustClick(t, tt, messageImageLabel("en", m, m.Images[1]))
 	tt.Advance(time.Second)
 	mustClick(t, tt, messageCopy("en", "Next"))
 	tt.Advance(time.Second)
-	if d.Viewer.Current().Origin.Item != "figure-4" || d.Viewer.Current().Title != "Image 5 of 8" || d.Viewer.Current().Metadata != "You · 10:42" || m.Expanded {
-		t.Fatalf("switch changed text disclosure or lost image position: %+v", d.Viewer.Current())
+	if d.Viewer.Current().Origin.Item != "figure-4" || d.Viewer.Current().Title != "Image 5 of 8" || d.Viewer.Current().Metadata != "You · 10:42" || !m.Expanded {
+		t.Fatalf("switch changed message disclosure or lost image position: %+v", d.Viewer.Current())
 	}
+	// A host may fold the source while the modal is open; return reveals it.
+	m.Expanded = false
+	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
 	label := messageImageLabel("en", m, m.Images[4])

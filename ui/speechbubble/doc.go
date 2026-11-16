@@ -1,3 +1,3 @@
-// Package speechbubble provides message surfaces with measured text disclosure,
+// Package speechbubble provides message surfaces with complete-content disclosure,
 // compact attachment cards, aligned metadata and caller-owned actions for MyGo.
 package speechbubble

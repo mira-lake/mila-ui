@@ -25,7 +25,7 @@ type AttachmentOptions struct {
 }
 
 // Attachment renders a compact attachment with a 40-DIP preview, filename and
-// supporting metadata. Place it inside Bubble.Content and key each occurrence
+// supporting metadata. Place it inside Bubble.Attachments and key each occurrence
 // before calling. The card fills its parent width, truncates long filenames
 // visually while retaining their accessible name, and has no remove control.
 // Bind its returned build-scoped element to a host Handle when focus return or

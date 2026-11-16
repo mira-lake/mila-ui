@@ -32,14 +32,15 @@ type Options struct {
 	Alignment        Alignment
 	MaxWidth         float32
 	Content, Actions func()
-	// PreviewLines is the collapsed plain-text line budget; zero uses six.
-	// A negative value keeps the complete text open. Content owns its own folding.
+	// PreviewLines sets the complete message preview budget; zero uses six.
+	// Plain text uses measured lines. Content and attachments share the same
+	// typography-derived reading height. A negative value keeps everything open.
 	PreviewLines int
 	// Expanded optionally binds disclosure to host-owned per-message state.
 	// Nil retains local state under the bubble's stable key.
 	Expanded *bool
 	// Attachments builds native attachment controls after the body text/content.
-	// It runs synchronously and stays visible while the text is collapsed.
+	// It runs synchronously and folds together with the text or custom content.
 	Attachments func()
 }
 
@@ -47,7 +48,7 @@ type Options struct {
 // optional footer outside it. It fills the available row, leaving alignment and
 // width ownership inside the component. Key each original message before calling
 // Bubble; never retain its returned build-scoped element. Body selection excludes
-// the metadata and actions. Custom content owns its own text selection semantics.
+// the metadata and actions. Custom content owns selection when fully visible.
 func Bubble(c *ui.Context, o Options) ui.Element {
 	align := ui.End
 	switch o.Alignment {
@@ -74,8 +75,8 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 				Border(1, t.Border.Mix(t.Surface, .65)).TextColor(t.Text).
 				FontSize(theme.FontBody).LineHeight(1.6)
 			body.Children(func() {
-				if o.Content != nil {
-					o.Content()
+				if o.Content != nil || o.Attachments != nil {
+					messageContent(c, expanded, o)
 				} else if o.PreviewLines < 0 {
 					ui.Text(c, o.Text).MinWidth(0).Selectable()
 				} else if o.Text != "" {
@@ -89,10 +90,6 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 						MoreLabel: i18n.Text(c, "speechBubbleMore", nil),
 						LessLabel: i18n.Text(c, "speechBubbleLess", nil),
 					})
-				}
-				if o.Attachments != nil {
-					c.Key("attachments")
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(o.Attachments)
 				}
 			})
 			if o.Metadata != "" || o.Actions != nil {
