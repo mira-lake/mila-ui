@@ -120,6 +120,33 @@ func TestMarkdownStreamCompletesIncompleteSyntaxOnDetailPage(t *testing.T) {
 	}
 }
 
+func TestMarkdownStreamReplayStartsFromOriginalSource(t *testing.T) {
+	for _, i := range []int{12, 14, 15} {
+		t.Run(markdownReaderIDs[i], func(t *testing.T) {
+			d := newMarkdownReaderDemo(i)
+			base := d.StreamBase
+			tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, i, d, true) }, 620, 500)
+			for run := 1; run <= 2; run++ {
+				d.start(tt.Now(), i)
+				if d.Source != base {
+					t.Fatalf("run %d started from stale source: %q", run, d.Source)
+				}
+				tt.Frame()
+				for n := 0; n < 40 && !d.Done; n++ {
+					tt.Advance(150 * time.Millisecond)
+				}
+				tt.Advance(time.Second)
+				if !d.Done || !d.Revealed {
+					t.Fatalf("run %d did not finish: done=%t revealed=%t", run, d.Done, d.Revealed)
+				}
+				if got := strings.Count(d.Source, "先保留原文"); got != 1 {
+					t.Fatalf("run %d duplicated the reply: %d occurrences", run, got)
+				}
+			}
+		})
+	}
+}
+
 func TestMarkdownReaderStreamAndOriginalOwner(t *testing.T) {
 	d := newMarkdownReaderDemo(12)
 	active := true
