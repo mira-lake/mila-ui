@@ -132,10 +132,11 @@ func codeReadable(color, background, ink ui.Color) ui.Color {
 }
 
 type codeThemeKey struct {
-	window ui.Theme
-	style  CodeStyle
-	mode   CodeColorMode
-	custom [5]ui.Color
+	window    ui.Theme
+	style     CodeStyle
+	mode      CodeColorMode
+	custom    [5]ui.Color
+	hasCustom bool
 }
 
 // AppearanceState caches one reading or editing surface's local UI and syntax
@@ -155,6 +156,7 @@ type AppearanceState struct {
 func (s *AppearanceState) Resolve(parent *ui.Theme, style CodeStyle, mode CodeColorMode, custom *editor.Theme) (*ui.Theme, *editor.Theme) {
 	key := codeThemeKey{window: *parent, style: ResolveStyle(style), mode: mode}
 	if custom != nil {
+		key.hasCustom = true
 		key.custom = [5]ui.Color{custom.Background, custom.Text, custom.LineNumber, custom.Cursor, custom.Selection}
 	}
 	if s.theme == nil || s.themeKey != key {

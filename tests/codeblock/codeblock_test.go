@@ -308,3 +308,31 @@ func TestCodeBlockFindUsesNativeQueryPolicy(t *testing.T) {
 		t.Fatal("native find query did not take focus")
 	}
 }
+
+func TestCodeBlockCollapsedCopyUsesCurrentSnapshot(t *testing.T) {
+	s := codeblock.CodeBlockState{Collapsed: true}
+	source := "old\r\n"
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Title: "source", Copy: true, Collapsible: true})
+	}, 420, 240)
+	for _, snapshot := range []string{"old\r\n", "\t中文  \r\n9007199254740993\n", ""} {
+		source = snapshot
+		tt.Frame()
+		if tt.HasText("已复制原文") {
+			t.Fatal("replacement inherited a previous copy confirmation")
+		}
+		if err := tt.Click("复制原文"); err != nil {
+			t.Fatal(err)
+		}
+		if tt.Clipboard() != source || !tt.HasText("已复制原文") {
+			t.Fatalf("collapsed copy did not export the current full source: %q", tt.Clipboard())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleTextField, "source"); ok {
+			t.Fatal("collapsed copy exposed the native body")
+		}
+	}
+	tt.Advance(3 * time.Second)
+	if tt.HasText("已复制原文") || tt.FramePending() {
+		t.Fatal("collapsed empty-source copy feedback did not settle")
+	}
+}

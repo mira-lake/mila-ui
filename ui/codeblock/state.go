@@ -112,13 +112,14 @@ func (s *CodeBlockState) SelectedSource() string {
 // selecting or activating another object.
 func (s *CodeBlockState) ScrollTo(line int) {
 	if s.ready {
-		s.view.ScrollTo(max(0, min(line-1, s.lines-1)))
+		s.view.ScrollTo(min(max(line, 1)-1, s.lines-1))
 		s.readingScroll, s.restoreReadingScroll = s.view.ScrollY(), true
 	}
 }
 
 func (s *CodeBlockState) rawOffset(offset int) int {
-	return min(len(s.source), offset+sort.SearchInts(s.breaks, offset))
+	offset = max(0, min(offset, len(s.source)-len(s.breaks)))
+	return offset + sort.SearchInts(s.breaks, offset)
 }
 
 func (s *CodeBlockState) viewOffset(offset int) int {
@@ -128,9 +129,11 @@ func (s *CodeBlockState) viewOffset(offset int) int {
 }
 
 // ViewOffset maps a raw source byte offset (including CRLF) to the normalized editor buffer byte offset.
+// Offsets outside the source clamp to its beginning or end.
 func (s *CodeBlockState) ViewOffset(rawByte int) int { return s.viewOffset(rawByte) }
 
 // RawOffset maps a normalized editor buffer byte offset back to the exact raw source byte offset.
+// Offsets outside the normalized buffer clamp to its beginning or end.
 func (s *CodeBlockState) RawOffset(viewByte int) int { return s.rawOffset(viewByte) }
 
 // Editor returns the underlying native read-only editor state for selection and match queries.

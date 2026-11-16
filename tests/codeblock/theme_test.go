@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"strings"
 	"testing"
@@ -164,5 +166,92 @@ func TestCodeBlockPaletteKeepsHostMetrics(t *testing.T) {
 	}, 400, 220)
 	if s.ResolvedTheme().Font != parent.Font || s.ResolvedTheme().FontSize != parent.FontSize || s.ResolvedTheme().Spacing != parent.Spacing || s.ResolvedTheme().Radius != parent.Radius || s.ResolvedTheme().FocusRingWidth != parent.FocusRingWidth || s.ResolvedTheme().FocusRingOffset != parent.FocusRingOffset || s.ResolvedTheme().ScrollbarWidth != parent.ScrollbarWidth {
 		t.Fatal("local appearance replaced host metrics")
+	}
+}
+
+func TestCodeAppearanceCustomPresenceInvalidatesCache(t *testing.T) {
+	parent := themeui.Theme(false)
+	parent.Focus = ui.Hex("#c02060")
+	empty := &editor.Theme{}
+	tokenOnly := &editor.Theme{}
+	tokenOnly.Tokens[editor.TokenKeyword].Color = ui.Hex("#123456")
+	for _, themes := range [][]*editor.Theme{
+		{nil, empty, tokenOnly, nil},
+		{empty, nil, tokenOnly, nil},
+	} {
+		var warm codeblock.AppearanceState
+		for _, custom := range themes {
+			var fresh codeblock.AppearanceState
+			wantFace, _ := fresh.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
+			gotFace, gotSyntax := warm.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
+			if *gotFace != *wantFace {
+				t.Errorf("custom=%t: cached focus=%v, fresh focus=%v", custom != nil, gotFace.Focus, wantFace.Focus)
+			}
+			if custom != nil && gotSyntax != custom {
+				t.Fatal("custom syntax theme was copied or replaced")
+			}
+			nextFace, nextSyntax := warm.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, custom)
+			if nextFace != gotFace || nextSyntax != gotSyntax {
+				t.Fatal("unchanged appearance was reconstructed")
+			}
+		}
+	}
+}
+
+func TestCodeThemeOwnershipAndParentMutation(t *testing.T) {
+	parent := themeui.Theme(false)
+	before := *parent
+	first := codeblock.CodeTheme(parent)
+	original := first.Tokens[editor.TokenKeyword]
+	first.Tokens[editor.TokenKeyword] = editor.TokenStyle{Color: ui.Hex("#123456")}
+	second := codeblock.CodeTheme(parent)
+	if second == first || second.Tokens[editor.TokenKeyword] != original || *parent != before {
+		t.Fatal("caller-owned theme mutation escaped into another palette or parent")
+	}
+	var appearance codeblock.AppearanceState
+	face, syntax := appearance.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
+	parent.Text = ui.Hex("#123456")
+	updatedFace, updatedSyntax := appearance.Resolve(parent, codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
+	if face == updatedFace || syntax == updatedSyntax || updatedFace.Text != parent.Text || updatedSyntax.Text != parent.Text {
+		t.Fatal("in-place parent theme update did not invalidate the cached appearance")
+	}
+}
+
+func TestCodeAppearanceConsumersSwitchCustomTheme(t *testing.T) {
+	for _, name := range []string{"block", "editor", "diff"} {
+		t.Run(name, func(t *testing.T) {
+			parent := themeui.Theme(false)
+			parent.Focus = ui.Hex("#c02060")
+			var block codeblock.CodeBlockState
+			var view editor.State
+			var diff editor.DiffState
+			var custom *editor.Theme
+			var focus ui.Color
+			actions := func(c *ui.Context) { focus = c.Theme().Focus }
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(parent)
+				switch name {
+				case "block":
+					codeblock.CodeBlock(c, &block, "source", codeblock.CodeBlockOptions{Theme: custom, Actions: actions})
+				case "editor":
+					codeeditor.CodeEditor(c, &view, codeeditor.CodeEditorOptions{Theme: custom, Actions: actions})
+				case "diff":
+					diffviewer.DiffViewer(c, &diff, diffviewer.DiffViewerOptions{Theme: custom, Actions: actions})
+				}
+			}, 420, 350)
+			tokenOnly := &editor.Theme{}
+			tokenOnly.Tokens[editor.TokenKeyword].Color = ui.Hex("#123456")
+			for _, theme := range []*editor.Theme{nil, {}, tokenOnly, nil} {
+				custom = theme
+				tt.Frame()
+				want := parent.Focus
+				if custom != nil {
+					want = parent.Accent
+				}
+				if focus != want {
+					t.Errorf("custom=%t focus=%v, want %v", custom != nil, focus, want)
+				}
+			}
+		})
 	}
 }
