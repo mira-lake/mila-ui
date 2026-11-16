@@ -4612,6 +4612,104 @@ func (msgs Messages) CatalogDiffViewerWrapPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_diff_viewer_wrap_purpose", nil)
 }
 
+// CatalogDividerContentName returns a localized message.
+func CatalogDividerContentName() string { return In(i18n.Locale()).CatalogDividerContentName() }
+
+// CatalogDividerContentName returns a localized message.
+func (msgs Messages) CatalogDividerContentName() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_content_name", nil)
+}
+
+// CatalogDividerContentPurpose returns a localized message.
+func CatalogDividerContentPurpose() string { return In(i18n.Locale()).CatalogDividerContentPurpose() }
+
+// CatalogDividerContentPurpose returns a localized message.
+func (msgs Messages) CatalogDividerContentPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_content_purpose", nil)
+}
+
+// CatalogDividerDoubleName returns a localized message.
+func CatalogDividerDoubleName() string { return In(i18n.Locale()).CatalogDividerDoubleName() }
+
+// CatalogDividerDoubleName returns a localized message.
+func (msgs Messages) CatalogDividerDoubleName() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_double_name", nil)
+}
+
+// CatalogDividerDoublePurpose returns a localized message.
+func CatalogDividerDoublePurpose() string { return In(i18n.Locale()).CatalogDividerDoublePurpose() }
+
+// CatalogDividerDoublePurpose returns a localized message.
+func (msgs Messages) CatalogDividerDoublePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_double_purpose", nil)
+}
+
+// CatalogDividerFilledName returns a localized message.
+func CatalogDividerFilledName() string { return In(i18n.Locale()).CatalogDividerFilledName() }
+
+// CatalogDividerFilledName returns a localized message.
+func (msgs Messages) CatalogDividerFilledName() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_filled_name", nil)
+}
+
+// CatalogDividerFilledPurpose returns a localized message.
+func CatalogDividerFilledPurpose() string { return In(i18n.Locale()).CatalogDividerFilledPurpose() }
+
+// CatalogDividerFilledPurpose returns a localized message.
+func (msgs Messages) CatalogDividerFilledPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_filled_purpose", nil)
+}
+
+// CatalogDividerInsetActionName returns a localized message.
+func CatalogDividerInsetActionName() string { return In(i18n.Locale()).CatalogDividerInsetActionName() }
+
+// CatalogDividerInsetActionName returns a localized message.
+func (msgs Messages) CatalogDividerInsetActionName() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_inset_action_name", nil)
+}
+
+// CatalogDividerInsetActionPurpose returns a localized message.
+func CatalogDividerInsetActionPurpose() string {
+	return In(i18n.Locale()).CatalogDividerInsetActionPurpose()
+}
+
+// CatalogDividerInsetActionPurpose returns a localized message.
+func (msgs Messages) CatalogDividerInsetActionPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_inset_action_purpose", nil)
+}
+
+// CatalogDividerNoticeName returns a localized message.
+func CatalogDividerNoticeName() string { return In(i18n.Locale()).CatalogDividerNoticeName() }
+
+// CatalogDividerNoticeName returns a localized message.
+func (msgs Messages) CatalogDividerNoticeName() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_notice_name", nil)
+}
+
+// CatalogDividerNoticePurpose returns a localized message.
+func CatalogDividerNoticePurpose() string { return In(i18n.Locale()).CatalogDividerNoticePurpose() }
+
+// CatalogDividerNoticePurpose returns a localized message.
+func (msgs Messages) CatalogDividerNoticePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_notice_purpose", nil)
+}
+
+// CatalogDividerSingleName returns a localized message.
+func CatalogDividerSingleName() string { return In(i18n.Locale()).CatalogDividerSingleName() }
+
+// CatalogDividerSingleName returns a localized message.
+func (msgs Messages) CatalogDividerSingleName() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_single_name", nil)
+}
+
+// CatalogDividerSinglePurpose returns a localized message.
+func CatalogDividerSinglePurpose() string { return In(i18n.Locale()).CatalogDividerSinglePurpose() }
+
+// CatalogDividerSinglePurpose returns a localized message.
+func (msgs Messages) CatalogDividerSinglePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_divider_single_purpose", nil)
+}
+
 // CatalogDrawerLeftName returns a localized message.
 func CatalogDrawerLeftName() string { return In(i18n.Locale()).CatalogDrawerLeftName() }
 
@@ -11746,6 +11844,206 @@ func DiffViewerWord() string { return In(i18n.Locale()).DiffViewerWord() }
 // DiffViewerWord returns a localized message.
 func (msgs Messages) DiffViewerWord() string {
 	return Catalog.Format(msgs.locale, "diffViewerWord", nil)
+}
+
+// DividerAlignment returns a localized message.
+func DividerAlignment() string { return In(i18n.Locale()).DividerAlignment() }
+
+// DividerAlignment returns a localized message.
+func (msgs Messages) DividerAlignment() string {
+	return Catalog.Format(msgs.locale, "dividerAlignment", nil)
+}
+
+// DividerCenter returns a localized message.
+func DividerCenter() string { return In(i18n.Locale()).DividerCenter() }
+
+// DividerCenter returns a localized message.
+func (msgs Messages) DividerCenter() string {
+	return Catalog.Format(msgs.locale, "dividerCenter", nil)
+}
+
+// DividerCloseSummary returns a localized message.
+func DividerCloseSummary() string { return In(i18n.Locale()).DividerCloseSummary() }
+
+// DividerCloseSummary returns a localized message.
+func (msgs Messages) DividerCloseSummary() string {
+	return Catalog.Format(msgs.locale, "dividerCloseSummary", nil)
+}
+
+// DividerContract returns a localized message.
+func DividerContract() string { return In(i18n.Locale()).DividerContract() }
+
+// DividerContract returns a localized message.
+func (msgs Messages) DividerContract() string {
+	return Catalog.Format(msgs.locale, "dividerContract", nil)
+}
+
+// DividerContractTitle returns a localized message.
+func DividerContractTitle() string { return In(i18n.Locale()).DividerContractTitle() }
+
+// DividerContractTitle returns a localized message.
+func (msgs Messages) DividerContractTitle() string {
+	return Catalog.Format(msgs.locale, "dividerContractTitle", nil)
+}
+
+// DividerEarlier returns a localized message.
+func DividerEarlier() string { return In(i18n.Locale()).DividerEarlier() }
+
+// DividerEarlier returns a localized message.
+func (msgs Messages) DividerEarlier() string {
+	return Catalog.Format(msgs.locale, "dividerEarlier", nil)
+}
+
+// DividerEnd returns a localized message.
+func DividerEnd() string { return In(i18n.Locale()).DividerEnd() }
+
+// DividerEnd returns a localized message.
+func (msgs Messages) DividerEnd() string {
+	return Catalog.Format(msgs.locale, "dividerEnd", nil)
+}
+
+// DividerEventAfter returns a localized message.
+func DividerEventAfter() string { return In(i18n.Locale()).DividerEventAfter() }
+
+// DividerEventAfter returns a localized message.
+func (msgs Messages) DividerEventAfter() string {
+	return Catalog.Format(msgs.locale, "dividerEventAfter", nil)
+}
+
+// DividerEventBefore returns a localized message.
+func DividerEventBefore() string { return In(i18n.Locale()).DividerEventBefore() }
+
+// DividerEventBefore returns a localized message.
+func (msgs Messages) DividerEventBefore() string {
+	return Catalog.Format(msgs.locale, "dividerEventBefore", nil)
+}
+
+// DividerHideEarlier returns a localized message.
+func DividerHideEarlier() string { return In(i18n.Locale()).DividerHideEarlier() }
+
+// DividerHideEarlier returns a localized message.
+func (msgs Messages) DividerHideEarlier() string {
+	return Catalog.Format(msgs.locale, "dividerHideEarlier", nil)
+}
+
+// DividerHideSummary returns a localized message.
+func DividerHideSummary() string { return In(i18n.Locale()).DividerHideSummary() }
+
+// DividerHideSummary returns a localized message.
+func (msgs Messages) DividerHideSummary() string {
+	return Catalog.Format(msgs.locale, "dividerHideSummary", nil)
+}
+
+// DividerLatest returns a localized message.
+func DividerLatest() string { return In(i18n.Locale()).DividerLatest() }
+
+// DividerLatest returns a localized message.
+func (msgs Messages) DividerLatest() string {
+	return Catalog.Format(msgs.locale, "dividerLatest", nil)
+}
+
+// DividerNoteReady returns a localized message.
+func DividerNoteReady() string { return In(i18n.Locale()).DividerNoteReady() }
+
+// DividerNoteReady returns a localized message.
+func (msgs Messages) DividerNoteReady() string {
+	return Catalog.Format(msgs.locale, "dividerNoteReady", nil)
+}
+
+// DividerPrevious returns a localized message.
+func DividerPrevious() string { return In(i18n.Locale()).DividerPrevious() }
+
+// DividerPrevious returns a localized message.
+func (msgs Messages) DividerPrevious() string {
+	return Catalog.Format(msgs.locale, "dividerPrevious", nil)
+}
+
+// DividerReview returns a localized message.
+func DividerReview() string { return In(i18n.Locale()).DividerReview() }
+
+// DividerReview returns a localized message.
+func (msgs Messages) DividerReview() string {
+	return Catalog.Format(msgs.locale, "dividerReview", nil)
+}
+
+// DividerReviewPoint returns a localized message.
+func DividerReviewPoint() string { return In(i18n.Locale()).DividerReviewPoint() }
+
+// DividerReviewPoint returns a localized message.
+func (msgs Messages) DividerReviewPoint() string {
+	return Catalog.Format(msgs.locale, "dividerReviewPoint", nil)
+}
+
+// DividerSectionBreak returns a localized message.
+func DividerSectionBreak() string { return In(i18n.Locale()).DividerSectionBreak() }
+
+// DividerSectionBreak returns a localized message.
+func (msgs Messages) DividerSectionBreak() string {
+	return Catalog.Format(msgs.locale, "dividerSectionBreak", nil)
+}
+
+// DividerShowEarlier returns a localized message.
+func DividerShowEarlier() string { return In(i18n.Locale()).DividerShowEarlier() }
+
+// DividerShowEarlier returns a localized message.
+func (msgs Messages) DividerShowEarlier() string {
+	return Catalog.Format(msgs.locale, "dividerShowEarlier", nil)
+}
+
+// DividerStart returns a localized message.
+func DividerStart() string { return In(i18n.Locale()).DividerStart() }
+
+// DividerStart returns a localized message.
+func (msgs Messages) DividerStart() string {
+	return Catalog.Format(msgs.locale, "dividerStart", nil)
+}
+
+// DividerSummary returns a localized message.
+func DividerSummary() string { return In(i18n.Locale()).DividerSummary() }
+
+// DividerSummary returns a localized message.
+func (msgs Messages) DividerSummary() string {
+	return Catalog.Format(msgs.locale, "dividerSummary", nil)
+}
+
+// DividerSummaryTitle returns a localized message.
+func DividerSummaryTitle() string { return In(i18n.Locale()).DividerSummaryTitle() }
+
+// DividerSummaryTitle returns a localized message.
+func (msgs Messages) DividerSummaryTitle() string {
+	return Catalog.Format(msgs.locale, "dividerSummaryTitle", nil)
+}
+
+// DividerToday returns a localized message.
+func DividerToday() string { return In(i18n.Locale()).DividerToday() }
+
+// DividerToday returns a localized message.
+func (msgs Messages) DividerToday() string {
+	return Catalog.Format(msgs.locale, "dividerToday", nil)
+}
+
+// DividerUnread returns a localized message.
+func DividerUnread() string { return In(i18n.Locale()).DividerUnread() }
+
+// DividerUnread returns a localized message.
+func (msgs Messages) DividerUnread() string {
+	return Catalog.Format(msgs.locale, "dividerUnread", nil)
+}
+
+// DividerUsage returns a localized message.
+func DividerUsage() string { return In(i18n.Locale()).DividerUsage() }
+
+// DividerUsage returns a localized message.
+func (msgs Messages) DividerUsage() string {
+	return Catalog.Format(msgs.locale, "dividerUsage", nil)
+}
+
+// DividerViewSummary returns a localized message.
+func DividerViewSummary() string { return In(i18n.Locale()).DividerViewSummary() }
+
+// DividerViewSummary returns a localized message.
+func (msgs Messages) DividerViewSummary() string {
+	return Catalog.Format(msgs.locale, "dividerViewSummary", nil)
 }
 
 // DocumentCode01 returns a localized message.
@@ -20280,6 +20578,14 @@ func NavDiffViewer() string { return In(i18n.Locale()).NavDiffViewer() }
 // NavDiffViewer returns a localized message.
 func (msgs Messages) NavDiffViewer() string {
 	return Catalog.Format(msgs.locale, "navDiffViewer", nil)
+}
+
+// NavDivider returns a localized message.
+func NavDivider() string { return In(i18n.Locale()).NavDivider() }
+
+// NavDivider returns a localized message.
+func (msgs Messages) NavDivider() string {
+	return Catalog.Format(msgs.locale, "navDivider", nil)
 }
 
 // NavDrawer returns a localized message.

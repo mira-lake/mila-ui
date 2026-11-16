@@ -90,6 +90,7 @@ var navigationEnglishNames = map[string]string{
 	"选择控件":         "Choice",
 	"菜单":           "Menu",
 	"菜单栏":          "Menu Bar",
+	"分隔线":          "Divider",
 	"工具栏":          "Toolbar",
 	"链接":           "Link",
 	"面包屑":          "Breadcrumb",

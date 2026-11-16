@@ -104,6 +104,7 @@ var navigationMessageKeys = map[string]string{
 	"选择控件":         "navChoices",
 	"菜单":           "navMenus",
 	"菜单栏":          "navMenubars",
+	"分隔线":          "navDivider",
 	"工具栏":          "navToolbar",
 	"链接":           "navLinks",
 	"面包屑":          "navBreadcrumbs",
