@@ -65,30 +65,39 @@ func TestSwitchNativeRowInputAndNarrowHelp(t *testing.T) {
 func TestSwitchRowLeadingIconStaysInsideSingleInput(t *testing.T) {
 	for _, width := range []int{220, 480} {
 		for _, card := range []bool{false, true} {
-			on := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.Key("setting")
-				toggle.SwitchRow(c, &on, toggle.SwitchRowOptions{
-					Icon:        icons.Bell(),
-					Title:       "Push notifications",
-					Description: "Get notified when something needs your attention.",
-					Card:        card,
-				})
-				ui.Button(c, "Next")
-			}, width, 180)
-			a := switchAccess(t, tt, "Push notifications")
-			if a.Bounds.W > float32(width) || !strings.Contains(a.Description, "something needs your attention") {
-				t.Fatalf("width=%d card=%v %+v", width, card, a)
-			}
-			// The leading icon is decoration inside the same native row, not a
-			// second click target or focus stop.
-			tt.ClickAt(a.Bounds.X+8, a.Bounds.Y+8)
-			if !on {
-				t.Fatalf("width=%d card=%v icon area did not toggle", width, card)
-			}
-			tt.Key(0, ui.KeyTab)
-			if !tt.Focused("Next") {
-				t.Fatalf("width=%d card=%v leading icon retained focus", width, card)
+			for _, rtl := range []bool{false, true} {
+				on := false
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.Key("setting")
+					toggle.SwitchRow(c, &on, toggle.SwitchRowOptions{
+						Icon:        icons.Bell(),
+						Title:       "Push notifications",
+						Description: "Get notified when something needs your attention.",
+						Card:        card,
+					})
+					ui.Button(c, "Next")
+				}, width, 180)
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				a := switchAccess(t, tt, "Push notifications")
+				if a.Bounds.W > float32(width) || !strings.Contains(a.Description, "something needs your attention") {
+					t.Fatalf("width=%d card=%v rtl=%v %+v", width, card, rtl, a)
+				}
+				// The leading icon is decoration inside the same native row, not a
+				// second click target or focus stop.
+				x := a.Bounds.X + 8
+				if rtl {
+					x = a.Bounds.X + a.Bounds.W - 8
+				}
+				tt.ClickAt(x, a.Bounds.Y+8)
+				if !on {
+					t.Fatalf("width=%d card=%v rtl=%v icon area did not toggle", width, card, rtl)
+				}
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Next") {
+					t.Fatalf("width=%d card=%v rtl=%v leading icon retained focus", width, card, rtl)
+				}
 			}
 		}
 	}
