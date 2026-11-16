@@ -1,5 +1,8 @@
 {
   "@@locale": "en",
+  "heatmapCompact": "Compact · 9",
+  "heatmapComfortable": "Comfortable · 16",
+  "heatmapLarge": "Large · 24",
   "@actionBranchFeedback": {
     "description": "Copy and expanding button examples; retain public API identifiers."
   },

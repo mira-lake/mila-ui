@@ -12768,6 +12768,30 @@ func (msgs Messages) HeatmapClay() string {
 	return Catalog.Format(msgs.locale, "heatmapClay", nil)
 }
 
+// HeatmapCompact returns a localized message.
+func HeatmapCompact() string { return In(i18n.Locale()).HeatmapCompact() }
+
+// HeatmapCompact returns a localized message.
+func (msgs Messages) HeatmapCompact() string {
+	return Catalog.Format(msgs.locale, "heatmapCompact", nil)
+}
+
+// HeatmapComfortable returns a localized message.
+func HeatmapComfortable() string { return In(i18n.Locale()).HeatmapComfortable() }
+
+// HeatmapComfortable returns a localized message.
+func (msgs Messages) HeatmapComfortable() string {
+	return Catalog.Format(msgs.locale, "heatmapComfortable", nil)
+}
+
+// HeatmapLarge returns a localized message.
+func HeatmapLarge() string { return In(i18n.Locale()).HeatmapLarge() }
+
+// HeatmapLarge returns a localized message.
+func (msgs Messages) HeatmapLarge() string {
+	return Catalog.Format(msgs.locale, "heatmapLarge", nil)
+}
+
 // HeatmapContract returns a localized message.
 func HeatmapContract() string { return In(i18n.Locale()).HeatmapContract() }
 
