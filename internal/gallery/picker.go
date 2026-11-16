@@ -31,8 +31,9 @@ type selectDemo struct {
 	code                      exampleCodeCache[selectCodeKey]
 }
 type selectFamily struct {
-	Forms, Previews [11]selectDemo
-	TreeModule      selectDemo
+	Forms, Previews  [11]selectDemo
+	TreeModule       selectDemo
+	TreeMultiModules [2]selectDemo
 }
 
 func newSelectFamily() selectFamily {
@@ -47,6 +48,12 @@ func newSelectFamily() selectFamily {
 		f.Forms[i].Tree.SetExpanded("resources", true)
 		f.Forms[i].Tree.SetExpanded("design", true)
 		f.Previews[i].Tree.SetExpanded("resources", true)
+	}
+	for i := range f.TreeMultiModules {
+		d := &f.TreeMultiModules[i]
+		d.Multiple = []string{"guidelines", "research", "platform", "shared"}
+		d.Tree.SetExpanded("resources", true)
+		d.Tree.SetExpanded("design", true)
 	}
 	f.Forms[8].Single = ""
 	f.Previews[8].Single = ""
@@ -132,8 +139,12 @@ func buildSelectCode(index int, d *selectDemo, language string) string {
 }
 func (s *State) selectSections(index int) []documentSection {
 	d := &s.Selects.Forms[index]
-	if index == 8 && s.Browser.ModuleStageOnly {
-		d = &s.Selects.TreeModule
+	if s.Browser.ModuleStageOnly {
+		if index == 8 {
+			d = &s.Selects.TreeModule
+		} else if index >= 9 {
+			d = &s.Selects.TreeMultiModules[index-9]
+		}
 	}
 	contractTitle := "selectContractTitle"
 	if index >= 8 {
