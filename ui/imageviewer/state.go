@@ -63,14 +63,16 @@ const (
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread or inside Window.Update.
 type State struct {
-	open      bool
-	req       Request
-	item      Item
-	mode      zoomMode
-	scale     float32
-	panX      float32
-	panY      float32
-	immediate bool
+	open  bool
+	req   Request
+	item  Item
+	mode  zoomMode
+	scale float32
+	// resolutionScale admits an equivalent display scale outside manual limits.
+	resolutionScale float32
+	panX            float32
+	panY            float32
+	immediate       bool
 
 	pending       stageAction
 	lastFitScale  float32
@@ -141,7 +143,8 @@ func (s *State) Apply(req Request, item Item) bool {
 	if s.mode == zoomCustom && oldW > 0 && newW > 0 && oldW != newW {
 		adjusted := s.scale * (oldW / newW)
 		if finitePositive(adjusted) {
-			s.scale = clampScale(adjusted, s.lastFitScale)
+			s.scale = adjusted
+			s.resolutionScale = adjusted
 		}
 	}
 	s.item = item
@@ -241,6 +244,7 @@ func (s *State) ZoomOut() {
 func (s *State) resetViewport(immediate bool) {
 	s.mode = zoomFit
 	s.scale = 0
+	s.resolutionScale = 0
 	s.panX = 0
 	s.panY = 0
 	s.immediate = immediate
