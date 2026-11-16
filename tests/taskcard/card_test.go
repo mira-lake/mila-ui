@@ -190,3 +190,29 @@ func TestSynchronousContentKeepsIntentAndOriginal(t *testing.T) {
 		t.Fatal("rich rendering replaced original copy")
 	}
 }
+
+func TestReceivedInstructionsOccupyTrailingInputSide(t *testing.T) {
+	var sent, received ui.Rect
+	states := [2]taskcard.State{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			for side := taskcard.Sent; side <= taskcard.Received; side++ {
+				c.Key(side)
+				card := taskcard.Card(c, &states[side], taskcard.Options{Side: side, Attempt: taskcard.Attempt{Title: "Same task", Instruction: "Same full original", Source: "Planning", Target: "Implementation"}})
+				if side == taskcard.Sent {
+					sent = card.Bounds()
+				} else {
+					received = card.Bounds()
+				}
+			}
+		})
+	}, 700, 500)
+	tt.Frame()
+	tt.Frame()
+	if sent.X != 20 || sent.W != 660 {
+		t.Fatalf("sent card left its assistant column: %+v", sent)
+	}
+	if received.X <= sent.X || received.X+received.W != 680 || received.W >= sent.W {
+		t.Fatalf("received input did not align right: sent=%+v received=%+v", sent, received)
+	}
+}

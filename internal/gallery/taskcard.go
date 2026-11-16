@@ -36,7 +36,7 @@ func newDispatchHost(language string, side taskcard.Side) dispatchHost {
 	instruction := taskCopy(language, "Body")
 	return dispatchHost{Side: side, Language: language, Records: []dispatchRecord{
 		{Envelope: taskcard.Attempt{TaskID: "navigation", ID: "navigation-1", Title: taskCopy(language, "Task"), Instruction: instruction, Source: taskCopy(language, "Source"), Target: taskCopy(language, "Target"), Model: "Sol", Effort: "xhigh", DispatchedAt: "14:32"}, Fact: taskcard.Observation{Phase: taskcard.Dispatched, Detail: taskCopy(language, "Receipt"), ObservedAt: "14:32"}, Version: 1},
-		{Envelope: taskcard.Attempt{TaskID: "icons", ID: "icons-1", Title: taskCopy(language, "OldTask"), Instruction: taskCopy(language, "OldBody"), Source: taskCopy(language, "Source"), Target: taskCopy(language, "OtherTarget"), DispatchedAt: "14:20"}, Fact: taskcard.Observation{Phase: taskcard.Interrupted, Detail: taskCopy(language, "Stopped"), Result: taskCopy(language, "Partial")}, Version: 2},
+		{Envelope: taskcard.Attempt{TaskID: "icons", ID: "icons-1", Title: taskCopy(language, "OldTask"), Instruction: taskCopy(language, "OldBody"), Source: taskCopy(language, "Source"), Target: taskCopy(language, "Target"), DispatchedAt: "14:20"}, Fact: taskcard.Observation{Phase: taskcard.Interrupted, Detail: taskCopy(language, "Stopped"), Result: taskCopy(language, "Partial")}, Version: 2},
 	}}
 }
 
@@ -122,8 +122,10 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 					sessionName = text("Target")
 				}
 				ui.Text(c, text("Conversation")+" · "+sessionName).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				speechbubble.Bubble(c, speechbubble.Options{Text: text("Message"), Metadata: "14:31", MaxWidth: 520})
-				ui.Text(c, text("Reply")).FontSize(theme.FontBody).LineHeight(1.6)
+				if side == taskcard.Sent {
+					speechbubble.Bubble(c, speechbubble.Options{Text: text("Message"), Metadata: "14:31", MaxWidth: 520})
+					ui.Text(c, text("Reply")).FontSize(theme.FontBody).LineHeight(1.6)
+				}
 				for i := range h.Records {
 					r := &h.Records[i]
 					c.Key(r.Envelope.ID)
@@ -150,7 +152,11 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 						taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Actions: actions, Labels: taskLabels(c.Locale())})
 					})
 				}
-				ui.Text(c, text("AfterMessage")).FontSize(theme.FontBody).LineHeight(1.6)
+				after := text("AfterMessage")
+				if side == taskcard.Received {
+					after = text("ReceivedReply")
+				}
+				ui.Text(c, after).FontSize(theme.FontBody).LineHeight(1.6)
 			})
 		}
 		if r := h.record(h.Detail); r != nil {

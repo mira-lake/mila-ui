@@ -111,3 +111,16 @@ func TestTaskcardRoutesAndHiddenIdle(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestReceivingConversationDoesNotRepeatSourceReply(t *testing.T) {
+	h := newDispatchHost("en", taskcard.Received)
+	tt := ui.NewTester(func(c *ui.Context) { renderDispatchHost(c, &h) }, 760, 1000)
+	tt.SetLocale("en")
+	tt.Frame()
+	if tt.HasText(taskCopy("en", "Reply")) || tt.HasText(taskCopy("en", "Message")) {
+		t.Fatal("receiver repeated the source conversation")
+	}
+	if !tt.HasText(taskCopy("en", "ReceivedReply")) {
+		t.Fatal("receiver lacks its own acknowledgement")
+	}
+}

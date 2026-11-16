@@ -45,7 +45,8 @@ type Observation struct {
 	Unread                     bool
 }
 
-// Side chooses the relationship wording; both forms consume the same Attempt.
+// Side chooses relationship wording and conversation placement. Sent is leading;
+// Received is a trailing input with a 90-percent width cap. Both consume the same Attempt.
 type Side uint8
 
 const (

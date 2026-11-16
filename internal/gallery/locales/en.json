@@ -3043,5 +3043,6 @@
   "tcUnread": "Unread result",
   "tcUsage": "Delegation in conversation",
   "tcWaiting": "Needs a response",
-  "tcReset": "Restart this flow"
+  "tcReset": "Restart this flow",
+  "tcReceivedReply": "I have received the full instructions. I will complete the keyboard paths and return to the source conversation for any clarification."
 }

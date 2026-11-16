@@ -54,6 +54,11 @@ func Card(c *ui.Context, state *State, o Options) ui.Element {
 	open := state == nil || state.Expanded
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusPanel).
 		Background(t.Surface).Border(1, t.Border.Mix(t.Surface, .65)).Gap(0).Role(ui.RoleGroup)
+	if o.Side == Received {
+		root.MaxWidthPercent(90).AlignSelf(ui.End)
+	} else {
+		root.AlignSelf(ui.Start)
+	}
 	return root.Children(func() {
 		c.Key("summary")
 		description := phaseLabel(o.Observation, l)

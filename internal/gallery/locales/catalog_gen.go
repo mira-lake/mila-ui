@@ -32163,3 +32163,11 @@ func TcReset() string { return In(i18n.Locale()).TcReset() }
 func (msgs Messages) TcReset() string {
 	return Catalog.Format(msgs.locale, "tcReset", nil)
 }
+
+// TcReceivedReply returns a localized message.
+func TcReceivedReply() string { return In(i18n.Locale()).TcReceivedReply() }
+
+// TcReceivedReply returns a localized message.
+func (msgs Messages) TcReceivedReply() string {
+	return Catalog.Format(msgs.locale, "tcReceivedReply", nil)
+}
