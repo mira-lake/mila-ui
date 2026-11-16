@@ -1,0 +1,454 @@
+package button
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	toggleGroupPad float32 = 3
+	toggleGroupGap float32 = 2
+
+	toggleEnterFadeDur  = 110 * time.Millisecond
+	toggleEnterScaleDur = 135 * time.Millisecond
+	toggleJoinDur       = 140 * time.Millisecond
+	toggleExitFadeDur   = 95 * time.Millisecond
+	toggleExitScaleDur  = 115 * time.Millisecond
+	toggleSplitDur      = 120 * time.Millisecond
+)
+
+// ToggleItem describes one independent on/off member of a ToggleGroup.
+// IDs must be nonempty and unique within the group; Label is required,
+// including for icon-only items. On points to caller-owned boolean state;
+// a nil On pointer leaves the item unchecked and unavailable.
+type ToggleItem struct {
+	ID, Label, Description string
+	Icon                   *ui.SVG
+	On                     *bool
+	Disabled               bool
+}
+
+// ToggleGroupOptions configures a compact multiple-selection toggle strip.
+// IconOnly renders square icon items with native tooltips while keeping Label
+// as the accessible name. OnChange runs once after native input flips an item's
+// caller-owned On value; rendering and external updates never invoke it.
+type ToggleGroupOptions struct {
+	Label        string
+	Size         Size
+	IconOnly     bool
+	Disabled     bool
+	ReduceMotion bool
+	OnChange     func(id string, on bool)
+}
+
+// ToggleGroup builds a single-row bordered multiple-selection toggle strip.
+// Each item binds directly to its caller-owned On pointer through native
+// ToggleBase semantics, allowing zero or multiple active items simultaneously
+// without double-inverting in OnClick. Adjacent active items bridge their gap
+// and square inner corners into one continuous fill via paint-driven motion,
+// splitting cleanly when separated without rebuilding surrounding views. The
+// strip is a single Tab stop; Left/Right and Home/End move focus among enabled
+// items without toggling, and Space, Enter, or Click toggles. Set c.Key before
+// calling. For exclusive single choice, use segmented.Segmented.
+func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Element {
+	t := c.Theme()
+	innerRadius := t.Radius
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	rtl := c.Direction() == ui.RightToLeft
+	now := c.Now()
+
+	itemHeight := o.Size.Height()
+	iconSize := o.Size.IconSize()
+	if !o.IconOnly && iconSize > 18 {
+		iconSize = 18
+	}
+	padX, contentGap, fontSize := toggleGroupMetrics(o.Size)
+
+	trackBg := t.Background.Mix(t.Surface, .45)
+	activeFill := t.SurfacePressed
+	if t.Dark {
+		trackBg = t.Surface
+		activeFill = t.SurfacePressed.Mix(t.Text, .06)
+	}
+
+	group := ui.ToggleGroup(c, func() {
+		for i, item := range items {
+			value := item.On
+			if value == nil {
+				value = new(bool)
+			}
+			on := *value
+			prevOn := i > 0 && toggleItemActive(items[i-1])
+			nextOn := i+1 < len(items) && toggleItemActive(items[i+1])
+			overlapNext := nextOn && (o.Disabled || !items[i+1].Disabled)
+			disabled := o.Disabled || item.Disabled || item.On == nil
+
+			c.Key(item.ID)
+			btn := ui.ToggleBase(c, value).
+				Label(item.Label).
+				Description(item.Description).
+				Disabled(disabled).
+				DimDisabled(!o.Disabled).
+				Shrink(0).
+				MinWidth(itemHeight).
+				Height(itemHeight).
+				Padding(0, padX).
+				Radius(innerRadius).
+				Background(ui.Transparent).
+				BorderWidth(0).
+				Shadow(0, 0, 0, 0, ui.Transparent).
+				Center().
+				FontSize(fontSize).
+				FontWeight(500).
+				FocusRing(false)
+
+			if o.IconOnly {
+				btn.Tooltip(item.Label)
+				if item.Icon != nil {
+					btn.Width(itemHeight).Padding(0)
+				}
+			}
+			if on {
+				btn.TextColor(t.Text)
+			} else {
+				btn.TextColor(t.TextMuted)
+			}
+
+			enabled := !btn.IsDisabled()
+			focusVisible := enabled && btn.FocusVisible()
+			if enabled {
+				btn.Cursor(ui.CursorPointer)
+				if btn.Hovered() || focusVisible {
+					btn.TextColor(t.Text)
+				}
+				if !on && btn.Hovered() {
+					btn.Background(t.Text.Alpha(.035))
+				}
+			}
+			if o.OnChange != nil && item.On != nil {
+				id := item.ID
+				ptr := item.On
+				btn.OnChange(func() {
+					o.OnChange(id, *ptr)
+				})
+			}
+
+			if focusVisible {
+				joinedRun := on && (prevOn || nextOn)
+				focusColor := t.Focus
+				ringRadius := max(innerRadius-1, 2)
+				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if joinedRun {
+						p.Fill(r, focusColor.Alpha(.07), 0)
+						barW := max(float32(12), min(r.W-12, 24))
+						p.Fill(ui.Rect{
+							X: r.X + (r.W-barW)/2,
+							Y: r.Y + r.H - 3.5,
+							W: barW,
+							H: 2,
+						}, focusColor, 1)
+						return
+					}
+					p.Stroke(ui.Rect{
+						X: r.X + 1.5,
+						Y: r.Y + 1.5,
+						W: max(float32(0), r.W-3),
+						H: max(float32(0), r.H-3),
+					}, focusColor, ringRadius, 1.5)
+				})
+			}
+
+			pressed := enabled && btn.Pressed()
+			tgt := toggleFaceTarget{
+				on:          on,
+				prevOn:      prevOn,
+				nextOn:      nextOn,
+				overlapNext: overlapNext,
+				rtl:         rtl,
+				radius:      innerRadius,
+			}
+
+			btn.Children(func() {
+				c.Key("fill")
+				fill := ui.Box(c).Absolute().Top(0).Bottom(0).Start(0).End(0).
+					ZIndex(-1).
+					AccessHidden(true).
+					HitTest(toggleGroupNoHitTest)
+
+				motion := ui.Local(fill, "mila-tg-face", func() toggleFaceMotion {
+					return toggleFaceMotion{}
+				})
+				motion.sync(now, tgt, reduced)
+
+				baseAlpha := float32(activeFill.A) / 255
+				fill.Draw(func(p *ui.Painter, r ui.Rect) {
+					moving := motion.advance(p.Now())
+					if motion.curOpacity > .001 {
+						box, radii := motion.geometry(r)
+						p.FillRadii(box, radii, activeFill.Alpha(baseAlpha*motion.curOpacity))
+					}
+					if moving {
+						p.AnimationFrame()
+					}
+				})
+
+				c.Key("content")
+				content := ui.Row(c).ZIndex(1).Gap(contentGap).Center().AccessHidden(true)
+				if pressed && !reduced {
+					pressScale := float32(.965)
+					if o.IconOnly && item.Icon != nil {
+						pressScale = .93
+					}
+					content.Scale(pressScale, pressScale)
+				}
+				content.Children(func() {
+					if item.Icon != nil {
+						ui.Icon(c, item.Icon).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
+					}
+					if !o.IconOnly || item.Icon == nil {
+						ui.Text(c, item.Label).SingleLine()
+					}
+				})
+			})
+		}
+	})
+
+	group.
+		Role(ui.RoleGroup).
+		Label(o.Label).
+		FocusGroup(ui.Horizontal).
+		Orientation(ui.Horizontal).
+		AlignSelf(ui.Start).
+		MinWidth(0).
+		MaxWidthPercent(100).
+		Padding(toggleGroupPad).
+		Gap(toggleGroupGap).
+		Radius(innerRadius+toggleGroupPad).
+		Background(trackBg).
+		Border(1, t.Border.Alpha(.62)).
+		Disabled(o.Disabled).
+		DimDisabled(o.Disabled)
+	if !t.Dark {
+		group.InsetShadow(0, 1, 1, 0, t.Text.Alpha(.045))
+	}
+	return group
+}
+
+type toggleFaceTarget struct {
+	on, prevOn, nextOn bool
+	overlapNext        bool
+	rtl                bool
+	radius             float32
+}
+
+type toggleFaceMotion struct {
+	inited  bool
+	moving  bool
+	target  toggleFaceTarget
+	startAt time.Time
+
+	fromOpacity, curOpacity, toOpacity float32
+	fromScaleX, curScaleX, toScaleX    float32
+	fromScaleY, curScaleY, toScaleY    float32
+	fromStartR, curStartR, toStartR    float32
+	fromEndR, curEndR, toEndR          float32
+	fromBridge, curBridge, toBridge    float32
+	anchorX                            float32
+
+	fadeDur, scaleDur, joinDur time.Duration
+}
+
+func (m *toggleFaceMotion) desired(tgt toggleFaceTarget) (opacity, scaleX, scaleY, startR, endR, bridge float32) {
+	if !tgt.on {
+		return 0, .95, .95, tgt.radius, tgt.radius, 0
+	}
+	startR = tgt.radius
+	if tgt.prevOn {
+		startR = 0
+	}
+	endR = tgt.radius
+	if tgt.nextOn {
+		endR = 0
+		bridge = toggleGroupGap
+		if tgt.overlapNext {
+			bridge += .5
+		}
+	}
+	return 1, 1, 1, startR, endR, bridge
+}
+
+func (m *toggleFaceMotion) sync(now time.Time, tgt toggleFaceTarget, reduced bool) {
+	wantOpacity, wantScaleX, wantScaleY, wantStartR, wantEndR, wantBridge := m.desired(tgt)
+	if !m.inited || reduced {
+		m.inited = true
+		m.moving = false
+		m.target = tgt
+		m.startAt = time.Time{}
+		m.curOpacity, m.toOpacity = wantOpacity, wantOpacity
+		m.curScaleX, m.toScaleX = wantScaleX, wantScaleX
+		m.curScaleY, m.toScaleY = wantScaleY, wantScaleY
+		m.curStartR, m.toStartR = wantStartR, wantStartR
+		m.curEndR, m.toEndR = wantEndR, wantEndR
+		m.curBridge, m.toBridge = wantBridge, wantBridge
+		m.anchorX = .5
+		return
+	}
+	if m.target == tgt {
+		return
+	}
+	if m.moving && !m.startAt.IsZero() && !now.IsZero() {
+		m.advance(now)
+	}
+
+	// Entering from completely hidden seeds clean starting geometry anchored to any active neighbor.
+	if tgt.on && !m.target.on && m.curOpacity <= .002 {
+		m.curOpacity = 0
+		m.curStartR = wantStartR
+		m.curEndR = wantEndR
+		m.curBridge = wantBridge
+		switch {
+		case tgt.prevOn && !tgt.nextOn:
+			m.curScaleX, m.curScaleY = .92, 1
+			m.anchorX = 0
+			if tgt.rtl {
+				m.anchorX = 1
+			}
+		case tgt.nextOn && !tgt.prevOn:
+			m.curScaleX, m.curScaleY = .92, 1
+			m.anchorX = 1
+			if tgt.rtl {
+				m.anchorX = 0
+			}
+		case tgt.prevOn && tgt.nextOn:
+			m.curScaleX, m.curScaleY = .94, 1
+			m.anchorX = .5
+		default:
+			m.curScaleX, m.curScaleY = .92, .92
+			m.anchorX = .5
+		}
+	} else {
+		m.anchorX = .5
+	}
+
+	m.fromOpacity, m.toOpacity = m.curOpacity, wantOpacity
+	m.fromScaleX, m.toScaleX = m.curScaleX, wantScaleX
+	m.fromScaleY, m.toScaleY = m.curScaleY, wantScaleY
+	m.fromStartR, m.toStartR = m.curStartR, wantStartR
+	m.fromEndR, m.toEndR = m.curEndR, wantEndR
+	m.fromBridge, m.toBridge = m.curBridge, wantBridge
+
+	if tgt.on {
+		m.fadeDur = toggleEnterFadeDur
+		m.scaleDur = toggleEnterScaleDur
+		m.joinDur = toggleJoinDur
+	} else {
+		m.fadeDur = toggleExitFadeDur
+		m.scaleDur = toggleExitScaleDur
+		m.joinDur = toggleSplitDur
+	}
+	m.target = tgt
+	m.startAt = now
+	m.moving = m.hasDelta()
+}
+
+func (m *toggleFaceMotion) advance(now time.Time) bool {
+	if !m.moving {
+		return false
+	}
+	if m.startAt.IsZero() {
+		m.startAt = now
+	}
+	elapsed := now.Sub(m.startAt)
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	tf := toggleEaseProgress(elapsed, m.fadeDur)
+	ts := toggleEaseProgress(elapsed, m.scaleDur)
+	tj := toggleEaseProgress(elapsed, m.joinDur)
+
+	m.curOpacity = toggleLerp(m.fromOpacity, m.toOpacity, tf)
+	m.curScaleX = toggleLerp(m.fromScaleX, m.toScaleX, ts)
+	m.curScaleY = toggleLerp(m.fromScaleY, m.toScaleY, ts)
+	m.curStartR = toggleLerp(m.fromStartR, m.toStartR, tj)
+	m.curEndR = toggleLerp(m.fromEndR, m.toEndR, tj)
+	m.curBridge = toggleLerp(m.fromBridge, m.toBridge, tj)
+
+	if tf >= 1 && ts >= 1 && tj >= 1 {
+		m.curOpacity = m.toOpacity
+		m.curScaleX = m.toScaleX
+		m.curScaleY = m.toScaleY
+		m.curStartR = m.toStartR
+		m.curEndR = m.toEndR
+		m.curBridge = m.toBridge
+		m.moving = false
+		return false
+	}
+	return true
+}
+
+func (m *toggleFaceMotion) hasDelta() bool {
+	return toggleAbs(m.fromOpacity-m.toOpacity) > .001 ||
+		toggleAbs(m.fromScaleX-m.toScaleX) > .001 ||
+		toggleAbs(m.fromScaleY-m.toScaleY) > .001 ||
+		toggleAbs(m.fromStartR-m.toStartR) > .01 ||
+		toggleAbs(m.fromEndR-m.toEndR) > .01 ||
+		toggleAbs(m.fromBridge-m.toBridge) > .01
+}
+
+func (m *toggleFaceMotion) geometry(r ui.Rect) (ui.Rect, [4]float32) {
+	baseX := r.X
+	if m.target.rtl {
+		baseX -= m.curBridge
+	}
+	baseW := r.W + m.curBridge
+	w := baseW * m.curScaleX
+	h := r.H * m.curScaleY
+	box := ui.Rect{
+		X: baseX + (baseW-w)*m.anchorX,
+		Y: r.Y + (r.H-h)*.5,
+		W: w,
+		H: h,
+	}
+	tl, tr, br, bl := m.curStartR, m.curEndR, m.curEndR, m.curStartR
+	if m.target.rtl {
+		tl, tr, br, bl = m.curEndR, m.curStartR, m.curStartR, m.curEndR
+	}
+	return box, [4]float32{tl, tr, br, bl}
+}
+
+func toggleEaseProgress(elapsed, dur time.Duration) float32 {
+	if dur <= 0 || elapsed >= dur {
+		return 1
+	}
+	u := float32(elapsed) / float32(dur)
+	inv := 1 - u
+	return 1 - inv*inv*inv
+}
+
+func toggleLerp(a, b, t float32) float32 { return a + (b-a)*t }
+
+func toggleAbs(x float32) float32 {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+func toggleItemActive(item ToggleItem) bool {
+	return item.On != nil && *item.On
+}
+
+func toggleGroupMetrics(size Size) (padX, gap, fontSize float32) {
+	switch size {
+	case Small:
+		return 8, 5, theme.FontCaption
+	case Large:
+		return 14, 8, theme.FontBody
+	default:
+		return 10, theme.SpaceInline, theme.FontBody
+	}
+}
+
+func toggleGroupNoHitTest(float32, float32, ui.Rect) bool { return false }

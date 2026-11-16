@@ -1160,6 +1160,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.FolderTree()
 	case "按钮":
 		return icons.MousePointerClick()
+	case "切换按钮组":
+		return icons.Bold()
 	case "快捷键":
 		return icons.Command()
 	case "可撤销操作":

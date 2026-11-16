@@ -70,6 +70,7 @@ type State struct {
 	Tabs                    tabsFamily
 	Breadcrumbs             breadcrumbFamily
 	Segmented               segmentedFamily
+	ToggleGroup             toggleGroupFamily
 	Layouts                 layoutFamily
 	CheckboxCards           checkboxCardFamily
 	RadioCards              radioCardFamily
@@ -127,6 +128,7 @@ func New() *State {
 		Skeletons:     newSkeletonFamily(),
 		Layouts:       newLayoutFamily(),
 		Segmented:     newSegmentedFamily(),
+		ToggleGroup:   newToggleGroupFamily(),
 		Sidebar:       newSidebarDemo(),
 		Steppers:      newStepperFamily(),
 		Tabs:          newTabsFamily(),

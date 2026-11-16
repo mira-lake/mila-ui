@@ -451,4 +451,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Notification-07", "Collapsible Notification Stack", notificationCatalogEntry(6)),
 	catalogIdentity("Pagination-01", "Page Number Pagination", paginationCatalogEntry(0)),
 	catalogIdentity("Pagination-02", "Collection Status and Load More Pagination", paginationCatalogEntry(1)),
+	catalogIdentity("ToggleGroup-01", "Formatting Toggle Group", toggleGroupCatalogEntry(0)),
+	catalogIdentity("ToggleGroup-02", "Icon and Text Toggle Group", toggleGroupCatalogEntry(1)),
+	catalogIdentity("ToggleGroup-03", "Compact and Toolbar Toggle Groups", toggleGroupCatalogEntry(2)),
 })
