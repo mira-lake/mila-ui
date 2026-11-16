@@ -443,7 +443,7 @@ ui.Box(c).FillWidth().Height(304).Clip().Children(func() {
 
 func selectionToolbarCatalogEntry() CatalogEntry {
 	return CatalogEntry{
-		Index: 613, ID: "selection-toolbar",
+		Index: 707, ID: "selection-toolbar",
 		Name:            galleryText("zh-Hans", "catalog_selection_toolbar_name"),
 		ShortName:       galleryText("zh-Hans", "catalog_selection_toolbar_name"),
 		Purpose:         galleryText("zh-Hans", "catalog_selection_toolbar_purpose"),

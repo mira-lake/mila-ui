@@ -2,13 +2,13 @@ package gallery
 
 var browserUsage = map[string]string{
 	"docs/components/notification-center.md": notificationCenterSource,
-	"docs/components/expandable-text.md":  expandableTextSource(0, "en"),
-	"docs/components/editable-text.md":    editableTextSource(0, "en", &editableTextDemo{}),
-	"docs/components/tag-input.md":        `taginput.Input(c, &state, &tags, taginput.Options{Label: "Project tags", Comma: true})`,
-	"docs/components/list.md":             listSource(0, "en", &listDemo{}),
-	"docs/components/reorderable-list.md": reorderListSource(0, "en", &reorderListDemo{}),
-	"docs/components/diff-statistics.md":  `diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 12, Deleted: 3, Status: diffviewer.StatsComplete})`,
-	"docs/components/relative-time.md":    `timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: now})`,
+	"docs/components/expandable-text.md":     expandableTextSource(0, "en"),
+	"docs/components/editable-text.md":       editableTextSource(0, "en", &editableTextDemo{}),
+	"docs/components/tag-input.md":           `taginput.Input(c, &state, &tags, taginput.Options{Label: "Project tags", Comma: true})`,
+	"docs/components/list.md":                listSource(0, "en", &listDemo{}),
+	"docs/components/reorderable-list.md":    reorderListSource(0, "en", &reorderListDemo{}),
+	"docs/components/diff-statistics.md":     `diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 12, Deleted: 3, Status: diffviewer.StatsComplete})`,
+	"docs/components/relative-time.md":       `timer.RelativeTime(c, timer.RelativeTimeOptions{Time: event, Now: now})`,
 
 	"docs/components/filter.md":     (&filterDemo{}).source(0, "en"),
 	"docs/components/pagination.md": (&paginationDemo{}).source(0, "en"),

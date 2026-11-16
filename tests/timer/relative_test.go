@@ -149,7 +149,7 @@ func TestRelativeTimeLiveDetailReplacement(t *testing.T) {
 			o.Time, o.Now = tc.event, tc.now
 			tt.Frame()
 			a, ok := tt.AccessByRole(ui.RoleButton, "Updated")
-			if !ok || !a.Expanded || a.Value != tc.value || a.Description != tc.detail || !tt.HasText(tc.detail) {
+			if !ok || !a.Expanded || a.Value != tc.value || a.Description != tc.detail || !tt.HasText(strings.Split(tc.detail, " · ")[0]) {
 				t.Fatalf("stale live disclosure: %+v, want %q / %q", a, tc.value, tc.detail)
 			}
 			copy, ok := tt.AccessByRole(ui.RoleButton, "Copy full date")

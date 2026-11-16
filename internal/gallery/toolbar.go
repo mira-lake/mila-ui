@@ -22,7 +22,7 @@ var toolbarIDs = []string{
 	"toolbar-pinned",
 }
 
-const toolbarBasePage = 630
+const toolbarBasePage = 700
 
 func toolbarIndex(id string) int { return slices.Index(toolbarIDs, id) }
 
