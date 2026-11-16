@@ -849,5 +849,7 @@
   "capacityUnknown": "Occupancy unavailable",
   "capacityUsed": "Used",
   "capacityWindow": "Window",
-  "capacityWindowShare": "{percent} of window"
+  "capacityWindowShare": "{percent} of window",
+  "speechBubbleMore": "Read more",
+  "speechBubbleLess": "Show less"
 }

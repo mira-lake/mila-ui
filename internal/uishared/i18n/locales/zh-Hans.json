@@ -1023,5 +1023,7 @@
   "capacityUnknown": "占用比例未知",
   "capacityUsed": "占用",
   "capacityWindow": "窗口",
-  "capacityWindowShare": "占窗 {percent}"
+  "capacityWindowShare": "占窗 {percent}",
+  "speechBubbleMore": "展开全文",
+  "speechBubbleLess": "收起"
 }

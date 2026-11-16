@@ -95,7 +95,7 @@ var catalogModules = []catalogModule{
 	{"场景组合", "可撤销操作", "reversible-actions", strings.Fields("Button-18")},
 	{"AI 组件", "项目与会话导航", "projects-sessions", strings.Fields("ProjectNavigation-01")},
 	{"AI 组件", "会话状态", "session-status", strings.Fields("SessionStatus-01")},
-	{"AI 组件", "消息气泡", "speech-bubbles", strings.Fields("SpeechBubble-01 SpeechBubble-02 SpeechBubble-03 SpeechBubble-04 SpeechBubble-05 SpeechBubble-06 SpeechBubble-07")},
+	{"AI 组件", "消息气泡", "speech-bubbles", strings.Fields("SpeechBubble-01 SpeechBubble-02 SpeechBubble-03 SpeechBubble-04")},
 	{"AI 组件", "流式回复", "streaming-replies", strings.Fields("MarkdownStream-01 MarkdownStream-02 MarkdownStream-03 MarkdownStream-04")},
 	{"AI 组件", "AI 行内编辑", "ai-inline-edit", strings.Fields("AIInlineEdit-01 AIInlineEdit-02 AIInlineEdit-03 AIInlineEdit-04 AIInlineEdit-05 AIInlineEdit-06")},
 	{"AI 组件", "工作状态", "working-state", strings.Fields("Working-01 Working-02 Working-03 Working-04 Working-05 Working-06 Working-07 Working-08 Working-09 Working-10 WorkingState-01")},
