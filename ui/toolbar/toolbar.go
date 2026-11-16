@@ -123,6 +123,7 @@ type Options struct {
 }
 
 type toolbarGuard struct {
+	layoutHandle  ui.Handle
 	measured      bool
 	lastWinW      float32
 	localMoreOpen bool
@@ -194,6 +195,10 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 				c.AnimationFrame()
 			}
 		}
+	}
+
+	if o.Width <= 0 {
+		observeToolbarLayout(c, root, &guard.layoutHandle, availW)
 	}
 
 	inlineGroups, overflowGroups := partitionToolbar(c, groups, availW, o)
