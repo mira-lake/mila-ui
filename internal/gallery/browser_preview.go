@@ -284,6 +284,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderTagInput(c, &s.TagInputs.Preview)
 		return
 	}
+	if e.ID == "icon-picker" {
+		s.IconPickers.Preview.render(c, s.Appearance)
+		return
+	}
 	if e.ID == colorPickerID {
 		renderColorPickerPreview(c, &s.ColorPickers.Preview, s.Appearance)
 		return

@@ -30,6 +30,7 @@ var navigationEnglishNames = map[string]string{
 	"消息气泡":   "Speech Bubbles",
 	"命令面板":   "Command Palette",
 
+	"图标选择器": "Icon Picker",
 	"颜色选择器": "Color Picker",
 
 	"文件投放区":        "File Dropzone",

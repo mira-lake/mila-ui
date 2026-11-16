@@ -21,6 +21,7 @@ shortcut.Recorder(c, &model.Chord, &model.RecorderState, shortcut.RecorderOption
 })`,
 	"docs/components/command-palette.md": (&commandPaletteDemo{}).source("en"),
 	"docs/components/recorder.md":        (&recorderDemo{}).source(),
+	"docs/components/icon-picker.md":     (&iconPickerExample{}).source(),
 	"docs/components/color-picker.md":    (&colorPickerDemo{}).source(),
 	"docs/components/file-dropzone.md":   (&dropzoneDemo{}).source(),
 	"docs/components/hover-card.md":      hoverCardSource(0, "en", hoverCardCodeKey{}),

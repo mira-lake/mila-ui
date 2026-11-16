@@ -35,6 +35,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "分段选择器", "segmented", strings.Fields("Segmented-01 Segmented-02 Segmented-03 Segmented-04 Segmented-05 Segmented-06 Segmented-07")},
 	{"基础控件", "选择器", "select", strings.Fields("Select-01 Select-02 Select-03 Select-04 Select-05 Select-06 Select-07 Select-08 Select-09 Select-10 Select-11")},
 	{"基础控件", "条件筛选器", "condition-filter", strings.Fields("Filter-01 Filter-02 Filter-03")},
+	{"基础控件", "图标选择器", "icon-picker", strings.Fields("IconPicker-01")},
 	{"基础控件", "颜色选择器", "color-picker", strings.Fields("ColorPicker-01")},
 	{"基础控件", "滑块", "slider", strings.Fields("Slider-01 Slider-02 Slider-03 Slider-04 Slider-05 Slider-06 Slider-07 Slider-08")},
 	{"基础控件", "面包屑", "breadcrumb", strings.Fields("Breadcrumb-01 Breadcrumb-02 Breadcrumb-03 Breadcrumb-04 Breadcrumb-05")},

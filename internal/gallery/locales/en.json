@@ -2525,5 +2525,21 @@
   "etContractTitle": "Reading and copying",
   "@etContractTitle": {
     "description": "Expandable text settings and reading contract."
-  }
+  },
+  "iconPickerTitle": "Icon Picker",
+  "iconPickerPurpose": "Find a project icon by category or search.",
+  "iconPickerProject": "Field notes",
+  "iconPickerLabel": "Project icon",
+  "iconPickerSearch": "Search icons…",
+  "iconPickerEmpty": "No matching icons",
+  "iconPickerClear": "Clear icon",
+  "iconPickerPlaceholder": "Choose icon",
+  "iconPickerUnavailable": "Current icon is outside this set",
+  "iconPickerDisabled": "Disabled",
+  "iconPickerCompact": "Icon trigger",
+  "navIconPicker": "Icon Picker",
+  "catalog_icon_picker_name": "Icon Picker",
+  "catalog_icon_picker_purpose": "Find a project icon by category or search.",
+  "iconPickerClearSearch": "Clear search",
+  "iconPickerCount": "icons"
 }
