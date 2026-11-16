@@ -97,10 +97,6 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 		c.Key("date")
 		divider.Divider(c, divider.Options{Variant: dividerVariant(index), Align: dividerAlign(d.Align), Text: dividerCopy(locale, "Today")})
 		activity("latest", "Latest")
-		if !preview {
-			c.Key("plain")
-			divider.Divider(c, divider.Options{Variant: dividerVariant(index), Label: dividerCopy(locale, "SectionBreak")})
-		}
 	})
 }
 
@@ -139,10 +135,7 @@ divider.Divider(c.Key("unread"), divider.Options{
     Variant: divider.%s,
     Align: divider.%s,
     Text: %q,
-})
-
-// Omit Text and Content for a plain structural break.
-divider.Divider(c, divider.Options{Variant: divider.%s, Label: %q})`, variant, align, dividerCopy(locale, "Today"), variant, dividerCopy(locale, "SectionBreak"))
+})`, variant, align, dividerCopy(locale, "Today"))
 	})
 }
 
