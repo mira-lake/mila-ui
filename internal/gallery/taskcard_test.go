@@ -1,0 +1,181 @@
+package gallery
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/taskcard"
+)
+
+func TestDispatchRoutesEachTaskToItsOwnConversation(t *testing.T) {
+	h := newDispatchHost("en", taskcard.Sent)
+	first, second := h.Records[0].Envelope, h.Records[1].Envelope
+	if first.TargetID == second.TargetID || first.SourceID != second.SourceID {
+		t.Fatal("fixture is not two separately addressed dispatches")
+	}
+	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { renderDispatchHost(c, &h) }) }, 1000, 1300)
+	tt.SetLocale("en")
+	tt.Frame()
+	assertCards := func(nav, icons bool) {
+		t.Helper()
+		if tt.HasText(first.Title) != nav || tt.HasText(second.Title) != icons {
+			t.Fatalf("session %s exposed the wrong task cards", h.Session)
+		}
+	}
+	assertCards(true, true)
+	if err := tt.Click("Open target ↗"); err != nil {
+		t.Fatal(err)
+	}
+	if h.Session != first.TargetID || h.Location != first.ID {
+		t.Fatal("first session link chose another task")
+	}
+	assertCards(true, false)
+	if err := tt.Click("Original message"); err != nil {
+		t.Fatal(err)
+	}
+	if h.Session != planningSession || h.Location != first.ID {
+		t.Fatal("origin did not locate the original task")
+	}
+	assertCards(true, true)
+	h.adopt(taskcard.Intent{TaskID: second.TaskID, AttemptID: second.ID, Kind: taskcard.OpenSession})
+	tt.Frame()
+	if h.Session != second.TargetID || h.Location != second.ID {
+		t.Fatal("second dispatch reused the first worker")
+	}
+	assertCards(false, true)
+	if err := tt.Click("Dispatch details"); err != nil {
+		t.Fatal(err)
+	}
+	if h.Detail != second.ID || !tt.HasText(second.Instruction) || tt.HasText(first.Instruction) {
+		t.Fatal("details did not belong to the selected dispatch")
+	}
+	if err := tt.Click("Copy instructions"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != second.Instruction {
+		t.Fatal("worker copied another task's instructions")
+	}
+}
+
+func TestDispatchStatusAdoptionPreservesEnvelopeAndOtherTask(t *testing.T) {
+	h := newDispatchHost("en", taskcard.Sent)
+	original := h.Records[0].Envelope
+	other := h.Records[1].Fact
+	fact := taskcard.Observation{Phase: taskcard.Failed, Attention: true, Unread: true}
+	if !h.apply(original.TaskID, original.ID, 2, fact) {
+		t.Fatal("fresh status rejected")
+	}
+	if h.apply(original.TaskID, original.ID, 1, taskcard.Observation{Phase: taskcard.Running}) || h.apply("wrong", original.ID, 3, fact) || h.apply(original.TaskID, "wrong-attempt", 3, fact) {
+		t.Fatal("foreign/stale status adopted")
+	}
+	if h.apply(original.TaskID, original.ID, 3, taskcard.Observation{Phase: taskcard.Running}) {
+		t.Fatal("terminal task restarted")
+	}
+	if h.Records[0].Envelope != original || h.Records[1].Fact != other {
+		t.Fatal("status changed dispatch details or another task")
+	}
+	// A hidden worker's stale navigation intent must not redirect this worker.
+	h.navigate(iconsSession, "")
+	h.adopt(taskcard.Intent{TaskID: original.TaskID, AttemptID: original.ID, Kind: taskcard.OpenSession})
+	if h.Session != iconsSession {
+		t.Fatal("unrelated conversation accepted stale navigation")
+	}
+}
+
+func TestTaskcardRoutesAndHiddenIdle(t *testing.T) {
+	for _, code := range []string{"TaskCard-01", "TaskCard-02"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + code)
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Advance(time.Second)
+		if !tt.HasText(taskCopy("en", "Task")) && !tt.HasText(taskCopy("zh-Hans", "Task")) {
+			t.Fatal("missing task card")
+		}
+		n := builds
+		tt.Advance(time.Second)
+		if n != builds {
+			t.Fatal("task view rebuilt at idle")
+		}
+		s.RestoreBrowserLocation("#components/DesignFoundation-01")
+		tt.Frame()
+		tt.Advance(time.Second)
+		n = builds
+		tt.Advance(time.Second)
+		if n != builds {
+			t.Fatal("hidden task view rebuilt")
+		}
+		s.Close()
+	}
+}
+
+func TestReceivingConversationDoesNotRepeatSourceReply(t *testing.T) {
+	h := newDispatchHost("en", taskcard.Received)
+	tt := ui.NewTester(func(c *ui.Context) { renderDispatchHost(c, &h) }, 1000, 1000)
+	tt.SetLocale("en")
+	tt.Frame()
+	if tt.HasText(taskCopy("en", "Reply")) || tt.HasText(taskCopy("en", "Message")) || tt.HasText(h.Records[1].Envelope.Title) {
+		t.Fatal("receiver inherited the coordinator's message list")
+	}
+	if !tt.HasText(taskCopy("en", "ReceivedReply")) {
+		t.Fatal("missing receiver acknowledgement")
+	}
+}
+
+func TestTaskcardFormSwitchDoesNotReuseOtherEndpointHost(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TaskCard-01")
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1000)
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText(taskCopy("en", "Reply")) {
+		t.Fatal("source form started elsewhere")
+	}
+	if err := tt.Click("Received Task Card"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(taskCopy("en", "ReceivedReply")) || tt.HasText(taskCopy("en", "Reply")) {
+		t.Fatal("receiver reused source host")
+	}
+	if err := tt.Click("Sent Task Card"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(taskCopy("en", "Reply")) {
+		t.Fatal("source reused receiving host")
+	}
+}
+
+func TestDispatchAlignmentUsesTheWholeConversationColumn(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		h := newDispatchHost("en", taskcard.Sent)
+		h.Narrow = compact
+		tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Padding(20).Children(func() { renderDispatchHost(c, &h) }) }, 1000, 1200)
+		tt.SetLocale("en")
+		tt.Frame()
+		sent, ok := tt.Find("Dispatch details")
+		if !ok {
+			t.Fatal("missing sent details")
+		}
+		h.navigate(navigationSession, "")
+		tt.Frame()
+		received, ok := tt.Find("Dispatch details")
+		if !ok {
+			t.Fatal("missing received details")
+		}
+		if received.X+received.W < 964 || received.X+received.W > 980 || received.X-sent.X < 300 {
+			t.Fatalf("compact=%v sent=%+v received=%+v", compact, sent, received)
+		}
+		if strings.Contains(taskcardSource(compact, h.side()), "MaxWidth: 320") != compact {
+			t.Fatal("compact usage differs")
+		}
+	}
+}
