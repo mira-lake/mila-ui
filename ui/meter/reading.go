@@ -17,7 +17,7 @@ const (
 	CapacityBarDefault CapacityBarSize = iota
 	// CapacityBarCompact is a six-DIP rail with a protruding reference mark.
 	CapacityBarCompact
-	// CapacityBarRegular is a sixteen-DIP track with an inset reference mark.
+	// CapacityBarRegular is a sixteen-DIP track with a protruding reference mark.
 	CapacityBarRegular
 )
 
@@ -36,14 +36,14 @@ type CapacityBarOptions struct {
 }
 
 type capacityBarGeometry struct {
-	track, lane, radius, mark float32
+	track, lane, radius, mark, stroke float32
 }
 
 func capacityGeometry(size CapacityBarSize) capacityBarGeometry {
 	if size == CapacityBarRegular {
-		return capacityBarGeometry{track: 16, lane: 16, radius: 4, mark: 10}
+		return capacityBarGeometry{track: 16, lane: 28, radius: 4, mark: 24, stroke: 1}
 	}
-	return capacityBarGeometry{track: 6, lane: 14, radius: 3, mark: 12}
+	return capacityBarGeometry{track: 6, lane: 14, radius: 3, mark: 12, stroke: 2}
 }
 
 func capacityRatio(o CapacityBarOptions) (float64, bool) {
@@ -51,7 +51,8 @@ func capacityRatio(o CapacityBarOptions) (float64, bool) {
 }
 
 // CapacityBar draws a standalone track, compact by default. Regular size uses
-// sixteen-DIP height with an inset mark; compact size has a fourteen-DIP lane.
+// a sixteen-DIP track inside a twenty-eight-DIP marker lane. Compact size has
+// a fourteen-DIP lane. Reference marks extend above and below both track sizes.
 // Geometry clamps to capacity while the native value and text retain overage.
 // Fill changes use finite paint-only translation; no timer or View loop is added.
 func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
@@ -112,7 +113,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 			}
 			// Center on the shared coordinate, snapping both stroke edges to pixels.
 			// Boundary strokes stay inside; side gaps annotate rather than rescale fill.
-			width := min(r.W, max(1, float32(math.Round(float64(2*scale))))/scale)
+			width := min(r.W, max(1, float32(math.Round(float64(geometry.stroke*scale))))/scale)
 			gap := max(1, float32(math.Round(float64(scale)))) / scale
 			x := float32(math.Round(float64((r.X+r.W*float32(ref)-width/2)*scale))) / scale
 			x = max(r.X, min(r.X+r.W-width, x))

@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestCapacityBarRegularProportionAndInsetMark(t *testing.T) {
+func TestCapacityBarRegularProportionAndProtrudingMark(t *testing.T) {
 	ref := 80.0
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
@@ -18,23 +18,24 @@ func TestCapacityBarRegularProportionAndInsetMark(t *testing.T) {
 	tt.Move(299, 90)
 	tt.Advance(time.Second)
 	reading, _ := tt.AccessByRole(ui.RoleMeter, "Storage · 49.0%")
-	if reading.Bounds.H != 16 {
-		t.Fatal("regular track did not use full sixteen-DIP height")
+	if reading.Bounds.H != 28 {
+		t.Fatal("regular track did not reserve marker clearance")
 	}
 	for _, sample := range []struct {
 		x, y int
 		want ui.Color
 	}{
-		{140, 8, theme.Theme(false).Accent},
-		{150, 8, theme.Theme(false).Border},
-		{239, 1, theme.Theme(false).Border},
-		{239, 8, theme.Theme(false).Text},
-		{238, 8, theme.Theme(false).Background},
-		{241, 8, theme.Theme(false).Background},
+		{140, 14, theme.Theme(false).Accent},
+		{150, 14, theme.Theme(false).Border},
+		{240, 3, theme.Theme(false).Text},
+		{240, 14, theme.Theme(false).Text},
+		{240, 24, theme.Theme(false).Text},
+		{239, 14, theme.Theme(false).Background},
+		{241, 14, theme.Theme(false).Background},
 	} {
 		r, g, b, _ := tt.Image().At(sample.x, sample.y).RGBA()
 		if uint8(r>>8) != sample.want.R || uint8(g>>8) != sample.want.G || uint8(b>>8) != sample.want.B {
-			t.Fatalf("regular track fill or inset reference wrong at%d,%d", sample.x, sample.y)
+			t.Fatalf("regular fill, projecting reference or side gap wrong at%d,%d", sample.x, sample.y)
 		}
 	}
 	for _, edge := range []float64{0, 100} {
@@ -44,7 +45,7 @@ func TestCapacityBarRegularProportionAndInsetMark(t *testing.T) {
 		if edge == 100 {
 			x = 299
 		}
-		r, g, b, _ := tt.Image().At(x, 8).RGBA()
+		r, g, b, _ := tt.Image().At(x, 14).RGBA()
 		ink := theme.Theme(false).Text
 		if uint8(r>>8) != ink.R || uint8(g>>8) != ink.G || uint8(b>>8) != ink.B {
 			t.Fatal("regular reference lost its shared-coordinate boundary")
@@ -65,7 +66,7 @@ func TestCapacityReadingHeaderTrackAndTruth(t *testing.T) {
 		title, _ := tt.Find(label)
 		value, _ := tt.Find(o.ValueText)
 		bar, ok := tt.AccessByRole(ui.RoleMeter, label+" · 49.0% · 49 / 100 GB")
-		if !ok || bar.Bounds.X != title.X || bar.Bounds.W != float32(width) || bar.Bounds.H != 16 || value.X+value.W != bar.Bounds.X+bar.Bounds.W || bar.Bounds.Y < title.Y+title.H+8 {
+		if !ok || bar.Bounds.X != title.X || bar.Bounds.W != float32(width) || bar.Bounds.H != 28 || value.X+value.W != bar.Bounds.X+bar.Bounds.W || bar.Bounds.Y < title.Y+title.H+8 {
 			t.Fatal("header and full-width track lost the reference proportions")
 		}
 		if title.H > 24 || title.X+title.W > value.X {
