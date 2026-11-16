@@ -7163,7 +7163,7 @@
   "usageWeekly": "周额度",
   "usageRemaining61": "剩余 61%",
   "usageRemainingFormat": "剩余 %.1f%%",
-  "usageCycleMeaning": "填充：已消耗 · 竖标：7天周期已过30% · 4.9天后重置。主额度周期未知，不显示刻度。",
+  "usageCycleMeaning": "填充：已消耗 · 竖标：7 天周期已过 30%。\n周额度 4.9 天后重置；主额度周期未知，无刻度。",
   "catalog_capacity_bar_name": "容量条",
   "catalog_capacity_bar_short": "容量条",
   "catalog_capacity_bar_purpose": "可独立放置的容量轨道。",

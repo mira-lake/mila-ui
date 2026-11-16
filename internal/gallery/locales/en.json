@@ -2988,7 +2988,7 @@
   "usageWeekly": "Weekly",
   "usageRemaining61": "61% left",
   "usageRemainingFormat": "%.1f%% left",
-  "usageCycleMeaning": "Fill: consumed · mark: 30% of 7-day cycle elapsed · resets in 4.9 days. Primary cycle unknown: no mark.",
+  "usageCycleMeaning": "Fill: consumed · mark: 30% of the 7-day cycle elapsed.\nWeekly resets in 4.9 days; primary cycle unknown, no mark.",
   "catalog_capacity_bar_name": "Capacity bar",
   "catalog_capacity_bar_short": "Capacity bar",
   "catalog_capacity_bar_purpose": "A standalone capacity track without a panel.",

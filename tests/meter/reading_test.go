@@ -88,8 +88,18 @@ func TestReadingRowsAlignmentUnknownAndOverage(t *testing.T) {
 		if a.X+a.W != b.X+b.W || a.X+a.W > float32(width) {
 			t.Fatal("tail columns not aligned")
 		}
-		if _, ok := tt.AccessByRole(ui.RoleMeter, "较长的中文名称 Archive · 112.0% · 112 / 100 GB"); !ok {
+		label, _ := tt.Find("较长的中文名称 Archive")
+		zeroLabel, _ := tt.Find("Zero")
+		if label.H <= zeroLabel.H || label.Y != a.Y || zeroLabel.Y != b.Y {
+			t.Fatal("wrapped label and trailing text lost their first-line anchor")
+		}
+		overage, ok := tt.AccessByRole(ui.RoleMeter, "较长的中文名称 Archive · 112.0% · 112 / 100 GB")
+		if !ok {
 			t.Fatal("overage truth lost")
+		}
+		zero, ok := tt.AccessByRole(ui.RoleMeter, "Zero · 0.0% · 0% remaining")
+		if !ok || overage.Bounds.Y-label.Y != zero.Bounds.Y-zeroLabel.Y {
+			t.Fatal("wrapped label moved the bar away from its first line")
 		}
 		for _, value := range []float64{math.NaN(), math.Inf(1), -1} {
 			o.Value = value

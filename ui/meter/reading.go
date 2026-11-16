@@ -80,7 +80,8 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 
 // ReadingRowOptions composes a label, CapacityBar and host-formatted trailing text.
 // Use identical LabelWidth and ValueWidth for aligned independent rows. Defaults
-// are 80 and 88 DIPs. Labels and values wrap within those columns; the bar shrinks.
+// are 80 and 88 DIPs. Text wraps within those columns; the bar and trailing text
+// align with the first label line. The bar takes the remaining width.
 // ValueText must identify its meaning (for example remaining versus consumed).
 type ReadingRowOptions struct {
 	Label, ValueText       string
@@ -102,9 +103,11 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	if _, known := capacityRatio(o.Bar); !known {
 		text = "—"
 	}
-	return ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-		ui.Box(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
+	// Keep the marker lane centered on the first caption line when text wraps.
+	laneInset := (theme.FontCaption*theme.LineHeightCaption - 14) / 2
+	return ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceInline).Children(func() {
+		ui.Text(c, o.Label).Width(lw).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
+		ui.Box(c).Grow(1).Basis(0).MinWidth(0).Padding(laneInset, 0, 0, 0).Children(func() {
 			bar := o.Bar
 			bar.Label = o.Label
 			if bar.Text == "" {
@@ -112,6 +115,6 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 			}
 			CapacityBar(c, bar)
 		})
-		ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).TextAlign(ui.End).FontSize(theme.FontCaption).FontFeatures("tnum")
+		ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).TextAlign(ui.End).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).FontFeatures("tnum")
 	})
 }

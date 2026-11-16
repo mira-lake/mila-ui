@@ -190,7 +190,7 @@ func (s *State) usageMeterSections(index int) []documentSection {
 	}
 	return []documentSection{
 		{ID: "usage", Title: usageCopy(s.locale, exampleKey), Body: func(c *ui.Context, width float32) {
-			if !s.Browser.ModuleStageOnly {
+			if !s.Browser.ModuleStageOnly && index < 7 {
 				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
