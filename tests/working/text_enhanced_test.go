@@ -110,6 +110,7 @@ func TestWorkingReadingsDoNotRestartStatusWave(t *testing.T) {
 		return func(c *ui.Context) { c.SetTheme(theme.Theme(true)); working.WorkingBar(c, *options) }
 	}
 	unchanged := o
+	unchanged.Snapshot.Metrics = append([]working.Metric(nil), o.Snapshot.Metrics...)
 	control := ui.NewTester(view(&unchanged), 640, 80)
 	updated := ui.NewTester(view(&o), 640, 80)
 	r, _ := updated.Find(o.Status)
@@ -118,6 +119,9 @@ func TestWorkingReadingsDoNotRestartStatusWave(t *testing.T) {
 		updated.Advance(50 * time.Millisecond)
 		o.Snapshot.Metrics[0].Value = fmt.Sprint(101 + i)
 		updated.Frame()
+		// Compare both owners at the same presentation time, even when a
+		// limited repaint skipped the control's most recent deadline.
+		control.Frame()
 		for y := int(r.Y); y < int(r.Y+r.H); y++ {
 			for x := int(r.X); x < int(r.X+r.W); x++ {
 				if control.Image().RGBAAt(x, y) != updated.Image().RGBAAt(x, y) {

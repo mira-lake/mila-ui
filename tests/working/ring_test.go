@@ -87,6 +87,12 @@ func TestParticleRingKeyedMountsKeepIndependentPoses(t *testing.T) {
 	if builds != count {
 		t.Fatal("ring animation rebuilt its host")
 	}
+	// Sample the same presentation instant before and after the forced rebuild.
+	// A paced repaint may leave Image at the previous deadline after Advance.
+	tt.Frame()
+	for i := range before {
+		before[i] = encodeSubImage(t, tt.Image(), ui.Rect{X: float32(i * 72), W: 72, H: 72})
+	}
 	order = []string{"working", "ready", "paused"}
 	tt.Frame()
 	for i, original := range []int{2, 0, 1} {

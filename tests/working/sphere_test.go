@@ -70,6 +70,8 @@ func TestParticleSphereKeyedMountsAndDensityChanges(t *testing.T) {
 	initial := capture(0)
 	still := capture(1)
 	tt.Advance(600 * time.Millisecond)
+	// Flush the current instant before comparing against a forced rebuild.
+	tt.Frame()
 	moving := capture(0)
 	if bytes.Equal(initial, moving) || !bytes.Equal(still, capture(1)) {
 		t.Fatal("independent spheres did not keep separate motion")
@@ -116,6 +118,8 @@ func TestParticleSphereSchedulingAndLongHiddenResume(t *testing.T) {
 			if bytes.Equal(before, tt.Image().Pix) || builds != count {
 				t.Fatal("active sphere failed paint-only motion")
 			}
+			// Window visibility changes force a frame; synchronize the held image.
+			tt.Frame()
 			held := append([]byte(nil), tt.Image().Pix...)
 			switch reason {
 			case "resting":
