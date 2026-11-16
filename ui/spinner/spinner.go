@@ -91,6 +91,11 @@ func paint(p *ui.Painter, r ui.Rect, ink ui.Color, head float64, track bool) {
 		circle := ui.Rect{X: float32(cx) - diameter/2 + inset, Y: float32(cy) - diameter/2 + inset, W: diameter - 2*inset, H: diameter - 2*inset}
 		p.Stroke(circle, ink.Alpha(.12), circle.W/2, stroke)
 	}
+	coreWidth, outerWidth := stroke, stroke*3.4
+	if diameter == float32(XSmall) {
+		// Give the smallest arc a clearer core without enlarging its halo.
+		coreWidth, outerWidth = 1.3, 3.5
+	}
 	// Short straight segments retain native round caps and support a smoothly
 	// fading tail without shader, bitmap or per-frame resource creation.
 	const pieces = 32
@@ -99,9 +104,9 @@ func paint(p *ui.Painter, r ui.Rect, ink ui.Color, head float64, track bool) {
 		width, alpha float32
 		lag          float64
 	}{
-		{stroke * 3.4, .045, .18},
+		{outerWidth, .045, .18},
 		{stroke * 2, .15, .09},
-		{stroke, 1, 0},
+		{coreWidth, 1, 0},
 	} {
 		for i := range pieces {
 			t := float64(i+1) / pieces
