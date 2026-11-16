@@ -27,8 +27,9 @@ type BarChartSnapshot struct {
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
-	trend   LineChartState
-	targets map[string]BarChartTarget
+	trend    LineChartState
+	targets  map[string]BarChartTarget
+	geometry *areaChartGeometry
 }
 
 // Replace validates the whole update before adopting it. Reordering preserves
@@ -52,7 +53,59 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 		return fmt.Errorf("bar chart: %w", err)
 	}
 	s.targets = targets
+	s.geometry = nil
 	return nil
+}
+
+func (s *BarChartState) barGeometry(mode BarChartMode) *areaChartGeometry {
+	g := s.trend.areaGeometry(AreaChartMode(mode))
+	if s.geometry == g {
+		return g
+	}
+	if mode == BarNormalized {
+		// Divide boundaries directly. Native normalized stacks multiply by
+		// 1/total, which overflows for supported subnormal observations.
+		for i, total := range g.total {
+			if !g.complete[i] || total == 0 {
+				continue
+			}
+			sum := 0.0
+			for k, series := range s.trend.data.Series {
+				if s.trend.hidden[series.ID] {
+					continue
+				}
+				g.low[k][i] = sum / total
+				sum += series.Values[i]
+				g.high[k][i] = sum / total
+			}
+		}
+	}
+	visible := false
+	for k, series := range s.trend.data.Series {
+		if s.trend.hidden[series.ID] {
+			continue
+		}
+		visible = true
+		if mode == BarStacked {
+			for i, low := range g.low[k] {
+				if !g.complete[i] {
+					continue
+				}
+				// A cancelling signed total does not bound either side of a stack.
+				high := g.high[k][i]
+				if !lineFinite(low) || !lineFinite(high) || math.Abs(low) > math.MaxFloat64/8 || math.Abs(high) > math.MaxFloat64/8 {
+					g.valid = false
+				}
+			}
+		}
+	}
+	if !visible {
+		for i := range g.complete {
+			g.complete[i] = false
+		}
+	}
+	s.geometry = g
+	return g
 }
 
 // SelectedID performs the SelectedID operation on this chart state.

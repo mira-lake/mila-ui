@@ -2,12 +2,13 @@ package chart
 
 import (
 	"fmt"
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"time"
 )
 
 // BarChartMode defines a chart model or configuration value.
@@ -35,8 +36,8 @@ type BarChartOptions struct {
 }
 
 // BarChart composes native Plot/Band/Rect marks and trend legend/readouts.
-// Horizontal inspection adds vertical-axis reading to native focus/shortcuts;
-// vertical inspection is handled by chart.Select. No sampling job is started.
+// Inspection uses native focus/shortcuts and nearest-category lookup along the
+// category axis. No sampling job is started.
 func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element {
 	s := &state.trend
 	if !s.ready {
@@ -78,15 +79,12 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).TextColor(t.Danger).Height(o.Height)
 			return
 		}
-		g := s.areaGeometry(AreaChartMode(o.Mode))
+		g := state.barGeometry(o.Mode)
 		if !g.valid || (o.Mode == BarNormalized && len(state.targets) > 0) {
 			ui.Text(c, i18n.Text(c, "barInvalidData", nil)).TextColor(t.Danger).Height(o.Height)
 			return
 		}
-		for _, target := range state.targets {
-			common.Thresholds = append(common.Thresholds, LineChartThreshold{Value: target.Value})
-		}
-		value, ticks := g.scale(s, AreaChartOptions{LineChartOptions: common, Mode: AreaChartMode(o.Mode)})
+		value, ticks := state.barScale(g, o)
 		labels := make([]string, len(s.data.Points))
 		xs := make([]float32, len(labels))
 		for i, p := range s.data.Points {
@@ -134,18 +132,14 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		chart.Plot(c, axis, func(area ui.Element) {
 			area.Key("bar-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled).Clip()
 			reading := func(i int) string {
-				text := areaReading(c, s, g, i, format, o.Unit)
+				text := barReading(c, s, g, i, format, o.Unit)
 				if target, ok := state.targets[s.data.Points[i].ID]; ok {
 					text += ", " + barTargetLabel(c, target) + ": " + format(target.Value) + " " + o.Unit
 				}
 				return text
 			}
 			if !o.Disabled {
-				if o.Horizontal {
-					barSelectY(c, area, s, xs, reading)
-				} else {
-					chart.Select(c, area, &s.selected, xs, reading)
-				}
+				barSelect(c, area, s, xs, reading, o.Horizontal)
 			}
 			if o.OnActivate != nil && s.SelectedID() != "" && !o.Disabled && (area.Clicked() || area.Shortcut(0, ui.KeyEnter)) {
 				activated = s.SelectedID()
@@ -262,7 +256,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				}
 				c.Key("shared-readout")
 				chart.Anchor(c, x, .96, ui.Center, ui.Start, func() {
-					chartReadout(c, s, g, s.selected, format, width, func() {
+					barReadout(c, s, g, s.selected, format, width, func() {
 						if target, ok := state.targets[s.SelectedID()]; ok {
 							ui.Text(c, barTargetLabel(c, target)+"  "+format(target.Value)).FontSize(theme.FontCaption).TextColor(t.Warning).FontFeatures("tnum")
 						}
@@ -312,29 +306,36 @@ func barTargetLabel(c *ui.Context, t BarChartTarget) string {
 	return i18n.Text(c, "barTarget", nil)
 }
 
-type barYSelection struct {
+type barSelection struct {
 	hovering bool
 	keyboard bool
-	y        float32
+	x, y     float32
 }
 
-// chart.Select supports only X. Reuse native focus/commands and nearest-point
-// lookup for Y, remembering absolute pointer movement so layout changes do not
+// Reuse native focus/commands and nearest-point lookup for either orientation,
+// remembering absolute pointer movement so layout changes do not
 // masquerade as mouse input after a keyboard choice.
-func barSelectY(c *ui.Context, area ui.Element, s *LineChartState, positions []float32, describe func(int) string) {
+func barSelect(c *ui.Context, area ui.Element, s *LineChartState, positions []float32, describe func(int) string, horizontal bool) {
 	area.Focusable()
-	st := ui.Local(area, "bar.select-y", func() barYSelection { return barYSelection{} })
+	// Clickable native elements also take Space by default. A chart activates
+	// only through a pointer click or Enter, not button-style Space presses.
+	area.Shortcut(0, ui.KeySpace)
+	st := ui.Local(area, "bar.selection", func() barSelection { return barSelection{} })
 	old := s.selected
 	keyboard := false
 	move := func(i int) { s.selected = max(0, min(len(positions)-1, i)); keyboard = true; st.keyboard = true }
+	next, previous := ui.KeyRight, ui.KeyLeft
+	if horizontal {
+		next, previous = ui.KeyDown, ui.KeyUp
+	}
 	switch {
-	case area.Shortcut(0, ui.KeyDown):
+	case area.Shortcut(0, next):
 		if s.selected < 0 {
 			move(0)
 		} else {
 			move(s.selected + 1)
 		}
-	case area.Shortcut(0, ui.KeyUp):
+	case area.Shortcut(0, previous):
 		if s.selected < 0 {
 			move(len(positions) - 1)
 		} else {
@@ -349,13 +350,18 @@ func barSelectY(c *ui.Context, area ui.Element, s *LineChartState, positions []f
 		keyboard = true
 		st.keyboard = true
 	}
-	if _, y, over := area.PointerPosition(); over {
-		absolute := y + area.Bounds().Y
-		if area.Bounds().H > 0 && !keyboard && ((!st.hovering && !st.keyboard) || absolute != st.y) {
-			s.selected = chart.Nearest(positions, y/area.Bounds().H)
+	if x, y, over := area.PointerPosition(); over {
+		bounds := area.Bounds()
+		absoluteX, absoluteY := x+bounds.X, y+bounds.Y
+		position, extent := x, bounds.W
+		if horizontal {
+			position, extent = y, bounds.H
+		}
+		if extent > 0 && !keyboard && (area.Pressed() || (!st.hovering && !st.keyboard) || absoluteX != st.x || absoluteY != st.y) {
+			s.selected = chart.Nearest(positions, position/extent)
 			st.keyboard = false
 		}
-		st.hovering, st.y = true, absolute
+		st.hovering, st.x, st.y = true, absoluteX, absoluteY
 	} else if st.hovering {
 		st.hovering = false
 		if !st.keyboard {
@@ -368,5 +374,61 @@ func barSelectY(c *ui.Context, area ui.Element, s *LineChartState, positions []f
 		if keyboard && old != s.selected {
 			c.Announce(reading)
 		}
+	}
+}
+
+func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart.Linear, []chart.Tick) {
+	lo, hi := 0.0, 0.0
+	for k, series := range s.trend.data.Series {
+		if s.trend.hidden[series.ID] {
+			continue
+		}
+		for i, high := range g.high[k] {
+			if lineFinite(high) {
+				lo, hi = min(lo, high), max(hi, high)
+			}
+			if low := g.low[k][i]; lineFinite(low) {
+				lo, hi = min(lo, low), max(hi, low)
+			}
+		}
+	}
+	for _, target := range s.targets {
+		lo, hi = min(lo, target.Value), max(hi, target.Value)
+	}
+	if lo == hi {
+		hi = lo + 1
+	} else {
+		pad := (hi - lo) * .1
+		if lo < 0 {
+			lo -= pad
+		}
+		if hi > 0 {
+			hi += pad
+		}
+	}
+	scale := chart.NewLinear(lo, hi)
+	// Native decimal ticks use a reciprocal power of ten below one. Avoid
+	// overflow there without changing the scale of supported tiny observations.
+	if hi-lo >= 4e-308 {
+		scale = scale.Nice(4)
+	}
+	if o.Range != nil {
+		scale = chart.NewLinear(o.Range.Min, o.Range.Max)
+	}
+	scale.Format = o.FormatValue
+	if o.Mode == BarNormalized {
+		scale = chart.NewLinear(0, 1)
+		scale.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
+	}
+	if scale.Hi-scale.Lo >= 4e-308 {
+		return scale, scale.Ticks(4)
+	}
+	format := scale.Format
+	if format == nil {
+		format = func(v float64) string { return fmt.Sprintf("%g", v) }
+	}
+	return scale, []chart.Tick{
+		{At: 0, Value: scale.Lo, Label: format(scale.Lo)},
+		{At: 1, Value: scale.Hi, Label: format(scale.Hi)},
 	}
 }
