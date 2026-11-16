@@ -24,8 +24,8 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []meter.Read
 			used = 98.2
 		}
 		rows = []meter.ReadingRowOptions{
-			{Label: usageCopy(locale, "Primary"), ValueText: usageCopy(locale, "Remaining61"), Bar: meter.CapacityBarOptions{Value: 39, Capacity: 100, Unknown: d.Unknown}},
-			{Label: usageCopy(locale, "Weekly"), ValueText: fmt.Sprintf(usageCopy(locale, "RemainingFormat"), 100-used), Bar: meter.CapacityBarOptions{Value: used, Capacity: 100, Reference: &elapsed, Unknown: d.Unknown, Text: usageCopy(locale, "CycleMeaning")}},
+			{Label: usageCopy(locale, "Primary"), ValueLabel: usageCopy(locale, "ValueLabel"), ValueText: "61%", Bar: meter.CapacityBarOptions{Value: 39, Capacity: 100, Unknown: d.Unknown}},
+			{Label: usageCopy(locale, "Weekly"), ValueLabel: usageCopy(locale, "ValueLabel"), ValueText: fmt.Sprintf("%.1f%%", 100-used), Bar: meter.CapacityBarOptions{Value: used, Capacity: 100, Reference: &elapsed, Unknown: d.Unknown, Text: usageCopy(locale, "CycleMeaning")}},
 		}
 	}
 	return rows
@@ -64,7 +64,11 @@ func capacityReadingSource(index int, d *usageDemo, locale string) string {
 		if index == 7 {
 			fmt.Fprintf(&b, "meter.CapacityBar(c, %s, Label: %q, Text: %q})\n", bar, row.Label, row.ValueText)
 		} else {
-			fmt.Fprintf(&b, "meter.ReadingRow(c, meter.ReadingRowOptions{Label: %q, ValueText: %q, Bar: %s}})\n", row.Label, row.ValueText, bar)
+			fmt.Fprintf(&b, "meter.ReadingRow(c, meter.ReadingRowOptions{Label: %q, ValueText: %q, ", row.Label, row.ValueText)
+			if row.ValueLabel != "" {
+				fmt.Fprintf(&b, "ValueLabel: %q, ", row.ValueLabel)
+			}
+			fmt.Fprintf(&b, "Bar: %s}})\n", bar)
 		}
 	}
 	return b.String()

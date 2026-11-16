@@ -31698,20 +31698,12 @@ func (msgs Messages) UsageWeekly() string {
 	return Catalog.Format(msgs.locale, "usageWeekly", nil)
 }
 
-// UsageRemaining61 returns a localized message.
-func UsageRemaining61() string { return In(i18n.Locale()).UsageRemaining61() }
+// UsageValueLabel returns a localized message.
+func UsageValueLabel() string { return In(i18n.Locale()).UsageValueLabel() }
 
-// UsageRemaining61 returns a localized message.
-func (msgs Messages) UsageRemaining61() string {
-	return Catalog.Format(msgs.locale, "usageRemaining61", nil)
-}
-
-// UsageRemainingFormat returns a localized message.
-func UsageRemainingFormat() string { return In(i18n.Locale()).UsageRemainingFormat() }
-
-// UsageRemainingFormat returns a localized message.
-func (msgs Messages) UsageRemainingFormat() string {
-	return Catalog.Format(msgs.locale, "usageRemainingFormat", nil)
+// UsageValueLabel returns a localized message.
+func (msgs Messages) UsageValueLabel() string {
+	return Catalog.Format(msgs.locale, "usageValueLabel", nil)
 }
 
 // UsageCycleMeaning returns a localized message.

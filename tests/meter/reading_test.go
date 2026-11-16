@@ -136,3 +136,42 @@ func TestCapacityBarReducedMotionAndInvalidReference(t *testing.T) {
 		}
 	}
 }
+
+func TestReadingRowQualifiedValueAlignment(t *testing.T) {
+	for _, width := range []int{220, 460} {
+		for _, qualifiers := range [][2]string{{"Left", "Free"}, {"剩余", "可用"}} {
+			main := meter.ReadingRowOptions{Label: "Primary", ValueLabel: qualifiers[0], ValueText: "61%", Bar: meter.CapacityBarOptions{Value: 39, Capacity: 100}}
+			weekly := meter.ReadingRowOptions{Label: "Weekly", ValueLabel: qualifiers[1], ValueText: "4.2%", Bar: meter.CapacityBarOptions{Value: 95.8, Capacity: 100}}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(float32(width)).Children(func() {
+					meter.ReadingRow(c, main)
+					meter.ReadingRow(c, weekly)
+				})
+			}, 500, 120)
+			qa, _ := tt.Find(qualifiers[0])
+			qb, _ := tt.Find(qualifiers[1])
+			a, _ := tt.Find("61%")
+			b, _ := tt.Find("4.2%")
+			if qa.X != qb.X || a.X+a.W != b.X+b.W || a.X+a.W > float32(width) || qa.X+qa.W >= a.X {
+				t.Fatal("qualified readings lost independent leading/trailing anchors or spacing")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleMeter, "Primary · 39.0% · "+qualifiers[0]+" 61%"); !ok {
+				t.Fatal("qualifier omitted from native reading")
+			}
+			weekly.ValueText, weekly.Bar.Value = "1.8%", 98.2
+			tt.Frame()
+			changed, _ := tt.Find("1.8%")
+			if changed != b {
+				t.Fatal("value update moved the reading slot")
+			}
+			main.Bar.Unknown = true
+			tt.Frame()
+			if tt.HasText("61%") || !tt.HasText(qualifiers[0]) {
+				t.Fatal("unknown reading lost its qualifier or retained the old number")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleGroup, "Primary · — · "+qualifiers[0]+" —"); !ok {
+				t.Fatal("unknown qualified reading invented a numeric value")
+			}
+		}
+	}
+}

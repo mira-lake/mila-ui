@@ -82,9 +82,11 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 // Use identical LabelWidth and ValueWidth for aligned independent rows. Defaults
 // are 80 and 88 DIPs. Text wraps within those columns; the bar and trailing text
 // align with the first label line. The bar takes the remaining width.
-// ValueText must identify its meaning (for example remaining versus consumed).
+// ValueLabel optionally separates a muted qualifier from the larger ValueText.
+// Both are host-formatted; together they must identify the reading's meaning.
 type ReadingRowOptions struct {
 	Label, ValueText       string
+	ValueLabel             string
 	Bar                    CapacityBarOptions
 	LabelWidth, ValueWidth float32
 }
@@ -112,9 +114,19 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 			bar.Label = o.Label
 			if bar.Text == "" {
 				bar.Text = text
+				if o.ValueLabel != "" {
+					bar.Text = o.ValueLabel + " " + text
+				}
 			}
 			CapacityBar(c, bar)
 		})
-		ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).TextAlign(ui.End).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).FontFeatures("tnum")
+		if o.ValueLabel == "" {
+			ui.Text(c, text).Width(vw).MinWidth(0).Shrink(1).TextAlign(ui.End).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).FontFeatures("tnum")
+		} else {
+			ui.Row(c).Width(vw).MinWidth(0).Shrink(1).Margin(0, 0, 0, theme.SpaceInline).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
+				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).FontSize(theme.FontCaption).LineHeight(theme.LineHeightCaption).TextColor(c.Theme().TextMuted)
+				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontBody).FixedLineHeight(theme.FontCaption * theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
+			})
+		}
 	})
 }
