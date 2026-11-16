@@ -185,7 +185,13 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 						o.OnIncludeRevertedChange(s.IncludeReverted)
 					}
 				})
-				button.Button(c.Key("latest"), text("Latest"), button.ButtonOptions{Icon: icons.ArrowDown(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReducedMotion}}).FillWidth().OnClick(func() {
+				latest := button.StyleButton(c, ui.Button(c.Key("latest"), ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReducedMotion}).FillWidth().Label(text("Latest")).Justify(ui.Start).Padding(0, 8).Gap(8)
+				latest.Children(func() {
+					ui.Icon(c, icons.ArrowDown()).Size(14, 14).Shrink(0).AccessHidden(true)
+					ui.Text(c, text("Latest")).FontSize(13).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					ui.Icon(c, icons.ArrowRight()).Size(14, 14).Shrink(0).AccessHidden(true)
+				})
+				latest.OnClick(func() {
 					if o.OnLatest != nil {
 						o.OnLatest()
 					}

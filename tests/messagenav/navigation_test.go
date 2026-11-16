@@ -132,6 +132,112 @@ func TestRailKeyboardWindowingAndSettling(t *testing.T) {
 	}
 }
 
+func TestRailKeyboardInspectionOwnsOnePreview(t *testing.T) {
+	var state messagenav.State
+	chosen := ""
+	entries := []messagenav.Entry{
+		{ID: "a", Label: "First", Detail: "First source detail"},
+		{ID: "b", Label: "Second", Detail: "Second source detail"},
+		{ID: "c", Label: "Third", Detail: "Third source detail"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Rail(c, &state, entries, messagenav.Options{OnNavigate: func(id string) { chosen = id }})
+	}, 500, 400)
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	third, _ := tt.Find("Third")
+	tt.Move(third.X+third.W/2, third.Y+third.H/2)
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText("Third source detail") {
+		t.Fatal("pointer preview did not open")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText("Second source detail") || tt.HasText("Third source detail") {
+		list, _ := tt.AccessByRole(ui.RoleList, "")
+		t.Fatalf("keyboard/pointer preview handoff: chosen=%s focused=%v %v", chosen, list.Focused, tt.Texts())
+	}
+}
+
+func TestRailHoveredChapterIsTheUniqueWavePeak(t *testing.T) {
+	var state messagenav.State
+	entries := []messagenav.Entry{{ID: "a", Label: "Turn"}, {ID: "b", Kind: messagenav.Chapter, Label: "First stage"}, {ID: "c", Kind: messagenav.Chapter, Label: "Next stage"}}
+	tt := ui.NewTester(func(c *ui.Context) { messagenav.Rail(c, &state, entries, messagenav.Options{ActiveID: "a"}) }, 400, 240)
+	row, _ := tt.Find("First stage")
+	tt.Move(row.X+row.W/2, row.Y+row.H/2)
+	tt.Advance(300 * time.Millisecond)
+	img := tt.Image()
+	widths := make([]int, len(entries))
+	for i, entry := range entries {
+		r, _ := tt.Find(entry.Label)
+		y := int(r.Y + r.H/2)
+		bg := img.RGBAAt(390, y)
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			if img.RGBAAt(x, y) != bg {
+				widths[i]++
+			}
+		}
+	}
+	if widths[1] <= widths[0] || widths[1] <= widths[2] || widths[1] > 28 || widths[2] <= 14 {
+		t.Fatalf("hovered chapter loses its peak to a neighbour: %v", widths)
+	}
+}
+
+func TestDirectorySearchFactsAndClearRecovery(t *testing.T) {
+	state := messagenav.State{Query: "missing"}
+	calls := 0
+	entries := []messagenav.Entry{{ID: "a", Label: "Paper"}, {ID: "b", Label: "Paper binding"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{Options: messagenav.Options{ReducedMotion: true, OnNavigate: func(string) { calls++ }}, Search: true, Numbered: true, Summary: "2 indexed · 3 saved"})
+	}, 340, 360)
+	tt.SetLocale("en")
+	if !tt.HasText("0 matches") || !tt.HasText("2 indexed · 3 saved") || !tt.HasText("No matching entries") {
+		t.Fatal("search outcome hid its result count or original index facts")
+	}
+	if err := tt.Click("Clear search"); err != nil {
+		t.Fatal(err)
+	}
+	input, _ := tt.AccessByRole(ui.RoleTextField, "Search conversation")
+	if state.Query != "" || calls != 0 || !input.Focused {
+		t.Fatal("clear search navigated or lost editor focus")
+	}
+	tt.Type("Paper")
+	if !tt.HasText("2 matches") || !tt.HasText("2 indexed · 3 saved") || calls != 0 {
+		t.Fatal("matching query changed source facts or navigated")
+	}
+}
+
+func TestDirectoryFilteringRemovesTheOldScrollFade(t *testing.T) {
+	entries := make([]messagenav.Entry, 20)
+	for i := range entries {
+		entries[i] = messagenav.Entry{ID: fmt.Sprint(i), Round: i + 1, Label: fmt.Sprintf("Source %d", i)}
+	}
+	entries[0].Label = "Paper and binding"
+	newDirectory := func(state *messagenav.State) *ui.Tester {
+		return ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(ui.DarkTheme())
+			messagenav.Directory(c, state, entries, messagenav.DirectoryOptions{Options: messagenav.Options{ActiveID: "0"}, Search: true, Numbered: true})
+		}, 340, 360)
+	}
+	var state messagenav.State
+	tt := newDirectory(&state)
+	list, _ := tt.AccessByRole(ui.RoleList, "")
+	tt.Wheel(list.Bounds.X+100, list.Bounds.Y+100, 0, 10000)
+	state.Query = "Paper"
+	tt.Frame()
+	reference := newDirectory(&messagenav.State{Query: "Paper"})
+	row, _ := reference.Find("Paper and binding")
+	got, want := tt.Image(), reference.Image()
+	for y := int(row.Y); y < int(row.Y+row.H); y++ {
+		for x := int(row.X); x < int(row.X+row.W); x++ {
+			if got.RGBAAt(x, y) != want.RGBAAt(x, y) {
+				t.Fatalf("filtered source keeps a stale scroll fade at %d,%d", x, y)
+			}
+		}
+	}
+}
+
 func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 	var state messagenav.State
 	entries := make([]messagenav.Entry, 10)

@@ -1029,6 +1029,16 @@
   "messageNavCount": "{count} 个条目",
   "messageNavPartial": "{count} 个条目 · 仅已载入历史",
   "messageNavEmpty": "还没有目录条目",
+  "messageNavMatches": "{count} 条结果",
+  "messageNavClearSearch": "清除搜索",
+  "messageNavReverted": "回退",
+  "@messageNavMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "messageNavNoMatches": "没有匹配的条目",
   "@messageNavCount": {
     "placeholders": {

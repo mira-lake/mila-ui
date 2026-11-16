@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
@@ -62,7 +63,12 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			}
 		}
 		if o.Summary != "" {
-			ui.Text(c, o.Summary).FontSize(11).TextColor(t.TextMuted).Height(30).Padding(7, 0).Role(ui.RoleStatus)
+			ui.Row(c).FillWidth().Height(30).Shrink(0).Padding(7, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, o.Summary).FontSize(11).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
+				if query != "" {
+					ui.Text(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": len(visible)})).FontSize(11).TextColor(t.TextMuted).Shrink(0).Role(ui.RoleStatus)
+				}
+			})
 		} else if o.Search || o.Incomplete {
 			key := "messageNavCount"
 			if o.Incomplete {
@@ -75,7 +81,15 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			if query != "" {
 				key = "messageNavNoMatches"
 			}
-			ui.Text(c, i18n.Text(c, key, nil)).FontSize(13).TextColor(t.TextMuted).Padding(16, 4).Role(ui.RoleStatus)
+			ui.Column(c).FillWidth().Padding(16, 4).Gap(8).Children(func() {
+				ui.Text(c, i18n.Text(c, key, nil)).FontSize(13).TextColor(t.TextMuted).Role(ui.RoleStatus)
+				if query != "" {
+					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReducedMotion}}).AlignSelf(ui.Start).OnClick(func() {
+						s.Query = ""
+						s.input.Focus(c)
+					})
+				}
+			})
 		}
 		s.inspect(visible, o.ActiveID)
 		choose := func() {
@@ -111,6 +125,7 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 		ui.Themed(c.Key("results"), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
 			list := ui.List(c.Key("entries"), &s.list, len(visible)).Background(ui.Transparent).Fill().MinHeight(0).Label(o.Label).ItemKey(func(i int) any { return visible[i].ID })
 			if o.Numbered {
+				s.list.Visible() // Rebuild the edge mask when filtering changes the viewport.
 				sourceEdges(c, list, &s.viewport)
 			}
 			list.OnChange(choose).OnSubmit(choose)
@@ -126,7 +141,11 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 			list.Rows(func(row ui.ListRow) {
 				e := visible[row.Index]
 				current := e.ID == o.ActiveID
-				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(6).TabStop(false).KeepFocus().Label(e.Label).Description(e.Meta + " · " + e.Detail)
+				description := e.Meta + " · " + e.Detail
+				if e.Reverted {
+					description += " · " + i18n.Text(c, "messageNavReverted", nil)
+				}
+				b := ui.ButtonBase(row.Context.Key(e.ID)).FillWidth().MinWidth(0).Radius(6).TabStop(false).KeepFocus().Label(e.Label).Description(description)
 				if o.Numbered {
 					minHeight := float32(40)
 					if c.Preferences().Pointer == ui.PointerCoarse {
@@ -184,7 +203,7 @@ func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState) {
 	if viewport.Y < viewport.MaxY {
 		bottom = ui.Transparent
 	}
-	edge := min(float32(.5), 8/height)
+	edge := min(float32(.5), 40/height)
 	list.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 		{Color: top, At: 0}, {Color: opaque, At: edge},
 		{Color: opaque, At: 1 - edge}, {Color: bottom, At: 1},
@@ -202,6 +221,9 @@ func sourceRow(c *ui.Context, e Entry, query string, t *ui.Theme) {
 		if e.Kind == Chapter {
 			ui.Box(c).Size(4, 4).Radius(1).Background(t.Accent).Shrink(0)
 			ink = t.Accent
+			if t.Dark {
+				ink = t.Focus
+			}
 		}
 		if e.Reverted {
 			ink = t.TextMuted
@@ -210,7 +232,10 @@ func sourceRow(c *ui.Context, e Entry, query string, t *ui.Theme) {
 		if query != "" && !strings.Contains(strings.ToLower(e.Label), query) && strings.Contains(strings.ToLower(e.Detail), query) {
 			source = e.Detail
 		}
-		highlight(c, excerpt(source, query), query, t.Accent.Alpha(.16)).FontSize(13).TextColor(ink).LineHeight(1.5).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
+		highlight(c, excerpt(source, query), query, t.Accent.Alpha(.24)).FontSize(13).TextColor(ink).LineHeight(1.5).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
+		if e.Reverted {
+			ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(10).TextColor(t.TextMuted).SingleLine().Shrink(0)
+		}
 	})
 }
 
@@ -256,7 +281,7 @@ func highlight(c *ui.Context, text, query string, color ui.Color) ui.Element {
 		if start < i {
 			spans = append(spans, ui.Span{Text: string(runes[start:i])})
 		}
-		spans = append(spans, ui.Span{Text: string(runes[i : i+len(needle)]), Background: color})
+		spans = append(spans, ui.Span{Text: string(runes[i : i+len(needle)]), Background: color, Color: c.Theme().Text, Weight: 600})
 		i += len(needle)
 		start = i
 	}

@@ -50,6 +50,7 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 		list.OnChange(func() { s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() { s.preview = false })
 		_, _, over := list.PointerPosition()
 		list.Rows(func(row ui.ListRow) {
+			keyboard := s.preview && row.ListFocused()
 			entry := entries[row.Index]
 			b := ui.ButtonBase(row.Context.Key(entry.ID)).FillWidth().Height(pitch).TabStop(false).KeepFocus().Label(entry.Label).Description(entry.Meta + " · " + entry.Detail)
 			current := entry.ID == o.ActiveID
@@ -63,9 +64,9 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 			if !over {
 				distance = 100
 			}
-			focused := row.ListFocused() && row.Selected() && s.preview
-			if focused {
-				distance = 0
+			focused := keyboard && row.Selected()
+			if keyboard {
+				distance = math.Abs(float64(row.Index - s.cursor))
 			}
 			x := float32(1 + 1.8*math.Exp(-distance*distance/5))
 			if o.ReducedMotion || c.Preferences().ReduceMotion {
@@ -87,16 +88,20 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 			if entry.ID == o.PendingID && o.PendingID != "" {
 				ink, width = t.Accent, 16
 			}
-			if distance < .55 && entry.Kind != Chapter {
-				ink = t.Text.Alpha(.85)
+			if distance < .55 {
+				if entry.Kind == Chapter {
+					ink, thickness = t.Accent, 2.5
+				} else {
+					ink = t.Text.Alpha(.85)
+				}
 			}
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
-				w := min(float32(28), min(r.W-2*railInset, width*x))
+				w := min(float32(28), min(r.W-2*railInset, width+(28-width)*(x-1)/1.8))
 				p.Fill(ui.Rect{X: r.X + railInset, Y: r.Y + (r.H-thickness)/2, W: w, H: thickness}, ink, thickness/2)
 			})
 			if focused {
 				ui.Overlay(row.Context, func() { preview(row.Context, b, entry) })
-			} else {
+			} else if !keyboard {
 				ui.TooltipBase(row.Context, b, func(tip ui.Element) { previewContent(row.Context, tip, b, entry) })
 			}
 		})
