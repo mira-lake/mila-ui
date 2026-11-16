@@ -33,6 +33,9 @@ const (
 type Options struct {
 	Variant Variant
 	Align   Alignment
+	// Inset keeps a short outer hairline beside Start or End content in the
+	// Single variant. Center, Double and Filled keep their existing geometry.
+	Inset bool
 	// Text is an optional compact label. Long text is visually ellipsized;
 	// its full value remains in native accessibility metadata.
 	Text string
@@ -40,6 +43,10 @@ type Options struct {
 	// it replaces Text. Keep interactive state and stable keys with the caller;
 	// size custom children to fit the available width.
 	Content func()
+	// Action builds a native action slot opposite Start or End content. With
+	// Center it follows the trailing rule; content centers in the remaining
+	// space. The caller owns action state, availability, sizing and execution.
+	Action func()
 	// Label optionally names the separator or content group for accessibility.
 	// Interactive children keep their own roles, names and focus behavior.
 	Label string
@@ -52,6 +59,7 @@ type Options struct {
 // orientation-adaptive native rule or a vertical toolbar separator.
 func Divider(c *ui.Context, o Options) ui.Element {
 	t := c.Theme()
+	edge := theme.ScaleAlpha(t.Border, .65)
 	variant := o.Variant
 	if variant > Filled {
 		variant = Single
@@ -60,7 +68,7 @@ func Divider(c *ui.Context, o Options) ui.Element {
 	if align > End {
 		align = Center
 	}
-	populated := o.Text != "" || o.Content != nil
+	populated := o.Text != "" || o.Content != nil || o.Action != nil
 	row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).AlignItems(ui.Center)
 	if populated {
 		row.Role(ui.RoleGroup)
@@ -72,13 +80,13 @@ func Divider(c *ui.Context, o Options) ui.Element {
 	}
 	switch variant {
 	case Double:
-		row.BorderWidth(1, 0).BorderColor(t.Border)
+		row.BorderWidth(1, 0).BorderColor(edge)
 	case Filled:
 		row.Background(t.Surface).Radius(theme.SpaceMicro)
 	}
 	if !populated {
 		if variant == Single {
-			return row.Height(1).Background(t.Border)
+			return row.Height(1).Background(edge)
 		}
 		return row.Height(8)
 	}
@@ -88,27 +96,42 @@ func Divider(c *ui.Context, o Options) ui.Element {
 		row.MinHeight(32).Padding(theme.SpaceInline, theme.SpaceControl)
 	}
 	row.Children(func() {
-		space := func(key string) {
+		action := func() {
+			c.Key("action")
+			ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center).Children(o.Action)
+		}
+		space := func(key string, outer bool) {
 			c.Key(key)
 			e := ui.Box(c).Width(0).MinWidth(0).Grow(1).AccessHidden(true)
+			if outer {
+				e.Width(16).Basis(16).Grow(0).Shrink(0)
+			}
 			if variant == Single {
-				e.Height(1).Background(t.Border)
+				e.Height(1).Background(edge)
 			}
 		}
-		if align != Start {
-			space("before")
+		if o.Action != nil && align == End {
+			action()
+		}
+		inset := o.Inset && variant == Single
+		if align != Start || inset {
+			space("before", align == Start)
 		}
 		c.Key("content")
-		ui.Row(c).MinWidth(0).Shrink(1).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).MinWidth(0).Shrink(1).Gap(theme.SpaceInline).AlignItems(ui.Center).
+			FontSize(theme.FontCaption).TextColor(t.TextMuted).Children(func() {
 			if o.Content != nil {
 				o.Content()
 			} else {
 				ui.Text(c, o.Text).MinWidth(0).FontSize(theme.FontCaption).
-					FontWeight(500).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
+					SingleLine().Ellipsis("…")
 			}
 		})
-		if align != End {
-			space("after")
+		if align != End || inset {
+			space("after", align == End)
+		}
+		if o.Action != nil && align != End {
+			action()
 		}
 	})
 	return row

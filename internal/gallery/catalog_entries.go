@@ -46,6 +46,8 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Divider-02", "Double Line Divider", dividerCatalogEntry(1)),
 	catalogIdentity("Divider-03", "Filled Divider", dividerCatalogEntry(2)),
 	catalogIdentity("Divider-04", "Divider with Controls", dividerCatalogEntry(3)),
+	catalogIdentity("Divider-05", "Event Divider", dividerCatalogEntry(4)),
+	catalogIdentity("Divider-06", "Inset Action Divider", dividerCatalogEntry(5)),
 	catalogIdentity("Button-01", "Text Button", buttonCatalogEntry(86, "button", galleryText("zh-Hans", "catalog_button_name"), galleryText("zh-Hans", "catalog_button_purpose"))),
 	catalogIdentity("Button-02", "Icon and Text Button", buttonCatalogEntry(87, "button-icon-text", galleryText("zh-Hans", "catalog_button_icon_text_name"), galleryText("zh-Hans", "catalog_button_icon_text_purpose"))),
 	catalogIdentity("Button-03", "Icon Button", buttonCatalogEntry(88, "button-icon", galleryText("zh-Hans", "catalog_button_icon_name"), galleryText("zh-Hans", "catalog_button_icon_purpose"))),

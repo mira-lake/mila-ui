@@ -14,7 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var dividerIDs = []string{"divider-single", "divider-double", "divider-filled", "divider-content"}
+var dividerIDs = []string{"divider-single", "divider-double", "divider-filled", "divider-content", "divider-notice", "divider-inset-action"}
 
 type dividerDemo struct {
 	Align    string
@@ -27,16 +27,19 @@ type dividerCodeKey struct {
 	Align, Locale string
 }
 
-type dividerFamily struct{ Forms, Modules, Previews [4]dividerDemo }
+type dividerFamily struct{ Forms, Modules, Previews [6]dividerDemo }
 
 func (f *dividerFamily) demo(index int, preview, module bool) *dividerDemo {
+	d := &f.Forms[index]
 	if preview {
-		return &f.Previews[index]
+		d = &f.Previews[index]
+	} else if module {
+		d = &f.Modules[index]
 	}
-	if module {
-		return &f.Modules[index]
+	if index == 5 && d.Align == "" {
+		d.Align = "start"
 	}
-	return &f.Forms[index]
+	return d
 }
 
 func dividerCopy(locale, key string) string { return galleryText(locale, "divider"+key) }
@@ -67,7 +70,21 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
 		activity := func(key, text string) {
 			c.Key(key)
-			ui.Text(c, dividerCopy(locale, text)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			ui.Text(c, dividerCopy(locale, text)).FontSize(theme.FontBody).TextColor(c.Theme().Text).LineHeight(1.6)
+		}
+		if index >= 4 {
+			activity("before", "EventBefore")
+			c.Key("event")
+			divider.Divider(c, dividerEventOptions(c, d, index == 5))
+			if d.Expanded {
+				c.Key("summary")
+				ui.Text(c, dividerCopy(locale, "Summary")).FontSize(theme.FontBody).
+					TextColor(c.Theme().TextMuted).LineHeight(1.7)
+			}
+			if !preview {
+				activity("after", "EventAfter")
+			}
+			return
 		}
 		if index == 3 {
 			if d.Expanded {
@@ -103,6 +120,9 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 func dividerUsage(index int, d *dividerDemo, locale string) string {
 	return d.code.get(dividerCodeKey{index, d.Align, locale}, func() string {
 		align := map[divider.Alignment]string{divider.Start: "Start", divider.Center: "Center", divider.End: "End"}[dividerAlign(d.Align)]
+		if index >= 4 {
+			return dividerEventUsage(index, locale, align)
+		}
 		if index == 3 {
 			return fmt.Sprintf(`// Retain model.Expanded on the window model.
 if model.Expanded {

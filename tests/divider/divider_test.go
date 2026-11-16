@@ -106,3 +106,58 @@ func TestContentKeepsKeyboardFocusAcrossPresentationChanges(t *testing.T) {
 		t.Fatalf("activation count=%d", count)
 	}
 }
+
+func TestInsetActionMirrorsAndKeepsFocus(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(fmt.Sprint(direction), func(t *testing.T) {
+			align, label, count := divider.Start, "Review point", 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Direction(direction).Children(func() {
+					divider.Divider(c.Key("point"), divider.Options{
+						Align: align, Inset: true, Text: label,
+						Action: func() {
+							ui.Button(c.Key("inspect"), "Inspect").OnClick(func() { count++ })
+						},
+					})
+				})
+			}, 300, 100)
+			tt.Key(0, ui.KeyTab)
+			for _, next := range []divider.Alignment{divider.Start, divider.End, divider.Center, divider.Start} {
+				align = next
+				tt.Frame()
+				if !tt.Focused("Inspect") {
+					t.Fatal("moving the action slot lost native keyboard focus")
+				}
+				text, ok := tt.AccessByRole(ui.RoleText, label)
+				if !ok {
+					t.Fatal("label is not accessible")
+				}
+				action, ok := tt.AccessByRole(ui.RoleButton, "Inspect")
+				if !ok || action.Bounds.W < 40 {
+					t.Fatalf("action lost its usable width: %+v", action)
+				}
+				if align != divider.Center {
+					labelFirst := text.Bounds.X < action.Bounds.X
+					wantFirst := (align == divider.Start) == (direction == ui.LeftToRight)
+					if labelFirst != wantFirst {
+						t.Fatal("action did not move to the opposite reading edge")
+					}
+					if text.Bounds.X < 27 || text.Bounds.X+text.Bounds.W > 273 {
+						t.Fatalf("label lost its outer inset: %+v", text.Bounds)
+					}
+				}
+				tt.Key(0, ui.KeyEnter)
+			}
+			if count != 4 {
+				t.Fatalf("action fired %d times, want 4", count)
+			}
+			label = strings.Repeat("A long review point ", 20)
+			tt.Frame()
+			text, ok := tt.AccessByRole(ui.RoleText, label)
+			action, actionOK := tt.AccessByRole(ui.RoleButton, "Inspect")
+			if !ok || !actionOK || text.Bounds.X < 0 || text.Bounds.X+text.Bounds.W > 300 || action.Bounds.W < 40 {
+				t.Fatalf("long content squeezed the action: text=%+v action=%+v", text.Bounds, action.Bounds)
+			}
+		})
+	}
+}
