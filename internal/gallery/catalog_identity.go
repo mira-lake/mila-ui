@@ -104,6 +104,7 @@ var navigationEnglishNames = map[string]string{
 	"布局与容器":        "Layout",
 	"活动热力图":        "Activity Heatmap",
 	"文件树":          "File Tree",
+	"文章目录":         "Table of Contents",
 	"Markdown 阅读器": "Markdown Reader",
 	"代码展示":         "Code Display",
 	"差异对比":         "Diff Viewer",

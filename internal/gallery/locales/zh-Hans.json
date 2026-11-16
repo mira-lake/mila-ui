@@ -6711,5 +6711,9 @@
   "checkboxCardContractTitle": "交互与使用边界",
   "checkboxCardDisable": "禁用整组",
   "checkboxCardReduced": "减少动态效果",
-  "checkboxCardReverse": "反转选项顺序"
+  "checkboxCardReverse": "反转选项顺序",
+  "tocTitle": "长文目录",
+  "tocLabel": "本文目录",
+  "tocPurpose": "跟随真实正文阅读位置，在层级目录中定位章节。",
+  "navContents": "文章目录"
 }

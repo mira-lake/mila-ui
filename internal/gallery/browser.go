@@ -1232,7 +1232,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Layers()
 	case "布局与容器":
 		return icons.LayoutTemplate()
-	case "Markdown 阅读器":
+	case "Markdown 阅读器", "文章目录":
 		return icons.BookOpen()
 	case "代码展示":
 		return icons.FileCode()

@@ -2448,5 +2448,9 @@
   "checkboxCardContractTitle": "Interaction and usage",
   "checkboxCardDisable": "Disable group",
   "checkboxCardReduced": "Reduce motion",
-  "checkboxCardReverse": "Reverse options"
+  "checkboxCardReverse": "Reverse options",
+  "tocTitle": "Article Table of Contents",
+  "tocLabel": "On this page",
+  "tocPurpose": "Navigate headings and follow the actual reading position.",
+  "navContents": "Table of Contents"
 }

@@ -3,6 +3,7 @@ package markdown
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -21,6 +22,7 @@ type MarkdownState struct {
 	face         *ui.Theme
 	theme        *markdown.Theme
 	code         codeblock.AppearanceState
+	outline      outlineState
 	copyCode     bool
 	copiedSource string
 	copiedAt     time.Time
@@ -38,6 +40,7 @@ type MarkdownReaderOptions struct {
 	ColorMode                                                     codeblock.CodeColorMode
 	Theme                                                         *markdown.Theme
 	Streaming, Paused, Controls, CopySource, CopyCode, HideHeader bool
+	TrackHeadings                                                 bool
 	Actions                                                       func(*ui.Context)
 }
 
@@ -59,6 +62,22 @@ type markdownStyleKey struct {
 // key, and independent state for catalog/module/detail owners.
 func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownReaderOptions) ui.Element {
 	s.expireCopiedSource(source, o.CopySource, c.Now())
+	if o.TrackHeadings {
+		if s.outline.source != source {
+			s.outline = outlineState{source: source, revision: outlineRevision(source)}
+			c.AnimationFrame()
+		}
+		s.outline.cursor = 0
+		original := s.Native.Block
+		s.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
+			s.trackHeading(c, d, i)
+			if original != nil {
+				return original(c, d, i)
+			}
+			return false
+		}
+		defer func() { s.Native.Block = original }()
+	}
 	s.presentation(c.Theme(), o)
 	s.Native.Theme = s.theme
 	s.copyCode = o.CopyCode
@@ -87,16 +106,27 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 				view = markdown.View(c.Key("markdown"), source, &s.Native)
 			}
 			view.FillWidth().MinWidth(0)
+			if o.TrackHeadings {
+				view.Bind(&s.outline.root)
+				r := view.Bounds()
+				if r != s.outline.signature {
+					s.outline.signature = r
+					c.AnimationFrame()
+				}
+			}
 			if o.Label != "" {
 				view.Label(o.Label)
 			}
 		}
 		if o.Height > 0 {
-			ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height).KeepScrollbars(true).Children(body)
+			ui.Scroll(c.Key("viewport")).TrackScroll(&s.Scroll).FillWidth().MinWidth(0).Height(o.Height).KeepScrollbars(true).ObserveInput(s.outlineInput).HandleInput(func(ev ui.InputEvent) bool { s.outlineInput(ev); return false }).Children(body)
 		} else {
 			ui.Column(c.Key("viewport")).FillWidth().MinWidth(0).Children(body)
 		}
 	})
+	if o.TrackHeadings {
+		afterReaderLayout(c, s)
+	}
 	return view
 }
 

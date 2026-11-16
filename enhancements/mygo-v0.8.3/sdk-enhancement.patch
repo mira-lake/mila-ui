@@ -1,3 +1,45 @@
+--- /dev/null
++++ b/ui/afterlayout.go
+@@ -0,0 +1,12 @@
++package ui
++
++// AfterLayout runs fn once after the final build pass's layout is committed,
++// before drawing. Registrations from superseded passes are discarded. The
++// callback may read Handle bounds and publish model geometry; it must not build
++// elements. Ask Services.Invalidate for another view only when values changed.
++// The callback is released in this frame, never retained across frames.
++func AfterLayout(c *Context, fn func()) {
++	if rt := c.runtime(); rt != nil && fn != nil {
++		rt.afterLayout = append(rt.afterLayout, fn)
++	}
++}
+--- /dev/null
++++ b/ui/afterlayout_test.go
+@@ -0,0 +1,24 @@
++package ui
++
++import "testing"
++
++func TestAfterLayoutCommittedAndReleased(t *testing.T) {
++	var h Handle
++	calls := 0
++	var committed Rect
++	tt := NewTester(func(c *Context) {
++		Box(c).Size(123, 45).Bind(&h)
++		AfterLayout(c, func() { calls++; committed = h.Bounds(c) })
++	}, 300, 200)
++	if committed.W != 123 || committed.H != 45 {
++		t.Fatalf("uncommitted geometry: %v", committed)
++	}
++	before := calls
++	tt.Frame()
++	if calls != before+1 {
++		t.Fatalf("callbacks repeated: %d -> %d", before, calls)
++	}
++	if tt.FramePending() {
++		t.Fatal("callback itself requested frames")
++	}
++}
 --- a/ui/element.go
 +++ b/ui/element.go
 @@ -332,19 +332,21 @@
@@ -218,6 +260,187 @@
  	known := map[string]bool{}
  	for _, f := range strings.Fields(read + " " + other) {
  		known[f] = true
+--- a/ui/list.go
++++ b/ui/list.go
+@@ -6,6 +6,7 @@
+ 	"runtime"
+ 	"slices"
+ 	"strings"
++	"time"
+ )
+ 
+ // A List builds only the rows in view, and keeps its place by a row, its
+@@ -31,6 +32,9 @@
+ // listSearch is how far from where it was a List looks for an item's key
+ // when its rows changed.
+ const listSearch = 1000
++
++var listRowRevealEnter = Motion{Y: -6}
++var listRowRevealExit = Motion{Y: -6}
+ 
+ // ListState is a List's place among its rows, how it behaves, and what it
+ // knows of the heights of its rows, kept in the app's state. Give each
+@@ -66,6 +70,36 @@
+ 	// goes on from where it is as more comes, and the user scrolling stops
+ 	// it. It shows the end at once where the desktop asks for less motion.
+ 	FollowAnimation *Animation
++	// ReorderAnimation moves retained visible rows to their new positions when
++	// the data order or layout changes. It applies to List, Table, Outline and
++	// OutlineTable. Give rows stable keys. Newly materialized virtual rows
++	// appear immediately; wheel/programmatic scrolling and viewport resizing
++	// cancel row movement so input stays direct. Nil keeps the native immediate
++	// behavior. It does not animate row height, insertion or removal.
++	ReorderAnimation *Animation
++	// RevealRows also fades materialized rows in/out on data changes. It uses
++	// ReorderAnimation for entering and a short exit; scrolling cancels these
++	// copies so virtualized rows never leave ghost trails. Nil animation or
++	// false flushes outgoing copies. This does not animate data or row height.
++	RevealRows bool
++	// RowBackground is the base fill of each row, transparent by default.
++	// Supply the collection's opaque surface when rows move across each other
++	// so text from different rows does not bleed through. Native selection
++	// and hover fills still take precedence.
++	RowBackground Color
++	// SortColumnBackground fills the primary sort column in Table and
++	// OutlineTable, including its full header and cells. Transparent keeps
++	// the default appearance. Selected rows/cell blocks keep their native
++	// selection fill instead of this background.
++	SortColumnBackground Color
++	// SelectedBackground and SelectedText override chosen row colors. Zero
++	// keeps each native color. They do not change row selection or cell blocks.
++	SelectedBackground, SelectedText Color
++	// OnRowClick, with Selected or Selection, runs after native selection
++	// for an unmodified row click.
++	// Descendant controls keep their own actions. With it, a double click
++	// sends row clicks without an additional submit; Enter still submits.
++	OnRowClick func(row int)
+ 	// Selected, when set, lets a click choose a row, as Up, Down, Home and
+ 	// End do while the list has the keyboard focus, and Page Up and Page
+ 	// Down on Linux and Windows: *Selected is the chosen row, -1 for none,
+@@ -206,12 +240,17 @@
+ 	// left it, followWas as the frame before left it, and followBase the
+ 	// glide as it was at the start of followFrame: the layouts of a frame
+ 	// all start from them.
+-	followLag   channel
+-	follow      followMark
+-	followWas   followMark
+-	followBase  channel
+-	followFrame uint64
+-	laidOut     bool
++	followLag        channel
++	follow           followMark
++	followWas        followMark
++	followBase       channel
++	followFrame      uint64
++	laidOut          bool
++	rowRevealActive  bool
++	rowMotionFrame   uint64
++	rowMotionInstant bool
++	rowMotionScroll  float64
++	rowMotionWidth   float32
+ 	// wroteY is the offset the list set, to tell it from scrolling.
+ 	wroteY  float64
+ 	req     listRequest
+@@ -498,7 +537,25 @@
+ 	gridList
+ )
+ 
++// cancelListRowExits also removes already departing rows, which no longer
++// occur in s.rows. Scope by their native parent so other lists keep animating.
++func cancelListRowExits(rt *engine, e *node) {
++	for id, r := range rt.trans {
++		if r.parent != e.id {
++			continue
++		}
++		if r.ghost != nil {
++			delete(rt.trans, id)
++		} else {
++			r.t.Exit = nil
++		}
++	}
++}
++
+ func buildList(c *context, e, owner *node, s *ListState, n int, row func(i int), kind listKind) {
++	if s.rowRevealActive && (!s.RevealRows || s.ReorderAnimation == nil) {
++		cancelListRowExits(c.rt, e)
++	}
+ 	flat, tree := kind == tableList || kind == treeTableList, kind == treeList || kind == treeTableList
+ 	rt := c.rt
+ 	f := &s.frame
+@@ -706,7 +763,7 @@
+ 	if s.Key != nil {
+ 		key = s.Key(i)
+ 	}
+-	w := coreBox(c).Key(key).Shrink(0)
++	w := coreBox(c).Key(key).Shrink(0).Background(s.RowBackground)
+ 	w.listRow, w.rowIndex = true, i
+ 	if s.Label != nil {
+ 		w.Label(s.Label(i))
+@@ -753,6 +810,12 @@
+ 			}
+ 		} else {
+ 			w.Selected(on)
++			if on && s.SelectedBackground != Transparent {
++				w.Background(s.SelectedBackground)
++			}
++			if on && s.SelectedText != Transparent {
++				w.TextColor(s.SelectedText)
++			}
+ 		}
+ 		switch r := t.Radius; {
+ 		case f.flat && !s.RoundRows:
+@@ -794,6 +857,13 @@
+ 	saved := c.row
+ 	c.row = rb
+ 	w.Children(func() { f.row(i) })
++	if s.OnRowClick != nil {
++		w.afterInput(func() {
++			if fn := s.OnRowClick; fn != nil && w.Clicked() && w.ClickModifiers() == 0 {
++				fn(i)
++			}
++		})
++	}
+ 	c.row, f.rb = saved, prev
+ 	f.rows = append(f.rows, listRow{i: i, key: key, e: w})
+ 	return w
+@@ -1565,6 +1635,19 @@
+ 		}
+ 	}
+ 	slices.SortFunc(f.rows, func(a, b listRow) int { return a.i - b.i })
++	// Scrolling changes the local coordinates of every virtual row. Keep it
++	// immediate, including later layout passes of this same frame.
++	if s.rowMotionFrame != e.c.rt.frame {
++		s.rowMotionFrame, s.rowMotionInstant = e.c.rt.frame, false
++	}
++	if s.rowMotionFrame != 0 && (scroll != s.rowMotionScroll || float32(cw) != s.rowMotionWidth) {
++		s.rowMotionInstant = true
++	}
++	if s.rowMotionInstant {
++		cancelListRowExits(e.c.rt, e)
++	}
++	s.rowRevealActive = s.RevealRows && s.ReorderAnimation != nil
++	s.rowMotionScroll, s.rowMotionWidth = scroll, cw
+ 	var prev *node
+ 	link := func(ch *node) {
+ 		ch.next = nil
+@@ -1580,6 +1663,17 @@
+ 		link(r.e)
+ 		r.e.x, r.e.y = e.contentX(), float32(r.y)
+ 		layoutBox(r.e, cw, float32(ht(r.i)))
++		if s.ReorderAnimation != nil {
++			motion := ElementTransition{Position: true, Animation: s.ReorderAnimation}
++			if s.RevealRows && !s.rowMotionInstant {
++				motion.Enter, motion.Exit = &listRowRevealEnter, &listRowRevealExit
++				motion.ExitDuration = 120 * time.Millisecond
++			}
++			if s.rowMotionInstant {
++				motion.Animation, motion.Duration = nil, -1
++			}
++			r.e.Transition(motion)
++		}
+ 	}
+ 	for _, ch := range extras {
+ 		link(ch)
 --- /dev/null
 +++ b/ui/markdown/review_motion_test.go
 @@ -0,0 +1,25 @@
@@ -1745,6 +1968,206 @@
 +  for i:=0;i<b.N;i++ {sb.build(&p,spanStyle{})}
 + })}
 +}
+--- a/ui/outline.go
++++ b/ui/outline.go
+@@ -23,6 +23,11 @@
+ 	List ListState
+ 	// Open holds the items showing their children.
+ 	Open Selection[K]
++	// OnOpenChange runs once for each changed item from native pointer,
++	// keyboard or accessibility expansion input. Rendering never calls it.
++	OnOpenChange func(item K, open bool)
++	// ReduceMotion makes the default disclosure arrow turn immediately.
++	ReduceMotion bool
+ 	// Indent is the width in DIPs each level adds before a row's arrow,
+ 	// without a Prefix, the theme's Space(4) when zero. It must not be
+ 	// negative.
+@@ -106,10 +111,14 @@
+ 
+ // setOpen opens or closes an item, and with all its children's children.
+ func (s *OutlineState[K]) setOpen(item K, open, all bool, children func(K) []K) {
++	wasOpen := s.Open.Has(item)
+ 	if open {
+ 		s.Open.Add(item)
+ 	} else {
+ 		s.Open.Remove(item)
++	}
++	if wasOpen != open && s.OnOpenChange != nil {
++		s.OnOpenChange(item, open)
+ 	}
+ 	if all {
+ 		for _, kid := range children(item) {
+@@ -247,7 +256,10 @@
+ 	}
+ 	a := arrow().Size(t.Space(4), t.Space(4))
+ 	if r.branch {
+-		turn := a.Animate("open", 90*b2f(open), 150*time.Millisecond)
++		turn := 90 * b2f(open)
++		if !s.ReduceMotion {
++			turn = a.Animate("open", turn, 150*time.Millisecond)
++		}
+ 		rtl := a.rtl()
+ 		a.Draw(func(p *Painter, rect Rect) {
+ 			p.StrokePath(disclosurePath(rect, turn, rtl), 1.5, arrowColor(t, item))
+@@ -316,6 +328,9 @@
+ // the accent's text on the item chosen.
+ func arrowColor(t *Theme, item *node) Color {
+ 	if item != nil && item.checked == 2 {
++		if item.ts.set&setColor != 0 {
++			return item.ts.color
++		}
+ 		return t.AccentText
+ 	}
+ 	return t.TextMuted
+--- /dev/null
++++ b/ui/outline_reveal_test.go
+@@ -0,0 +1,146 @@
++package ui
++
++import (
++	"fmt"
++	"testing"
++	"time"
++)
++
++func TestOutlineExpansionInputCallback(t *testing.T) {
++	selected := 0
++	events := []string{}
++	s := OutlineState[string]{List: ListState{Selected: &selected}, OnOpenChange: func(id string, open bool) { events = append(events, fmt.Sprint(id, ":", open)) }}
++	children := func(id string) []string {
++		if id == "a" {
++			return []string{"child"}
++		}
++		return nil
++	}
++	tt := coreNewTester(func(c *context) {
++		coreOutlineTable(c, &s, []TableColumn{{Title: "Name"}}, []string{"a", "z"}, children, func(id string, col int) { coreText(c, id) }).Fill()
++	}, 300, 200)
++	tt.Click("a")
++	tt.Key(0, KeyRight)
++	if len(events) != 1 || events[0] != "a:true" {
++		t.Fatalf("missing native expansion event: %v", events)
++	}
++	tt.Frame()
++	tt.Frame()
++	if len(events) != 1 {
++		t.Fatal("rendering repeated event")
++	}
++	tt.Key(0, KeyLeft)
++	if len(events) != 2 || events[1] != "a:false" {
++		t.Fatalf("missing collapse event: %v", events)
++	}
++}
++
++func TestOutlineRowRevealGhostsAndScrollCancellation(t *testing.T) {
++	selected := 0
++	s := OutlineState[string]{List: ListState{Selected: &selected, ReorderAnimation: &Snappy, RevealRows: true, KeepOffset: true}}
++	children := func(id string) []string {
++		if id == "a" {
++			return []string{"a1", "a2"}
++		}
++		return nil
++	}
++	nodes := map[string]*node{}
++	tt, now := clockTester(func(c *context) {
++		coreOutlineTable(c, &s, []TableColumn{{Title: "Name"}}, []string{"a", "z"}, children, func(id string, col int) {
++			for n := c.parent; n != nil; n = n.parent {
++				if n.listRow {
++					nodes[id] = n
++					break
++				}
++			}
++			coreText(c, id)
++		}).Fill()
++	}, 300, 200)
++	tt.Click("a")
++	tt.Key(0, KeyRight)
++	*now = now.Add(60 * time.Millisecond)
++	tt.Frame()
++	if r := tt.rt.trans[nodes["a1"].id]; r == nil || r.t.Enter == nil {
++		t.Fatal("new child has no reveal transition")
++	}
++	tt.Key(0, KeyDown)
++	bounds := nodes["a"].Bounds()
++	tt.ClickAt(bounds.X+18, bounds.Y+16)
++	if s.Open.Has("a") || selected != 0 {
++		t.Fatal("collapse failed to return current row to ancestor")
++	}
++	ghosts := 0
++	for _, r := range tt.rt.trans {
++		if r.ghost != nil {
++			ghosts++
++		}
++	}
++	if ghosts == 0 {
++		t.Fatal("removed children have no exit copies")
++	}
++	s.List.ReorderAnimation, s.List.RevealRows = nil, false
++	tt.Frame()
++	for _, r := range tt.rt.trans {
++		if r.ghost != nil {
++			t.Fatal("disabling motion kept an already departing row")
++		}
++	}
++	*now = now.Add(time.Second)
++	tt.Frame()
++	tt.Frame()
++	if tt.FramePending() {
++		t.Fatal("reveal failed to settle")
++	}
++	// Virtual materialization from scrolling must never create exit trails.
++	state := ListState{ReorderAnimation: &Snappy, RevealRows: true, KeepOffset: true, Key: func(i int) any { return i }}
++	view, clock := clockTester(func(c *context) {
++		coreTable(c, &state, []TableColumn{{Title: "N"}}, 1000, func(i, col int) { coreText(c, fmt.Sprint(i)).Height(30) }).Fill()
++	}, 300, 200)
++	state.ScrollTo(500, Start)
++	view.Frame()
++	for _, r := range view.rt.trans {
++		if r.ghost != nil {
++			t.Fatal("scroll left an exit copy")
++		}
++	}
++	*clock = clock.Add(time.Second)
++	view.Frame()
++	state.RevealRows = false
++	state.ReorderAnimation = nil
++	view.Frame()
++	for _, r := range view.rt.trans {
++		if r.ghost != nil {
++			t.Fatal("reduced row motion retained a copy")
++		}
++	}
++}
++
++func TestOutlineScrollCancelsAlreadyDepartingRows(t *testing.T) {
++	s := OutlineState[string]{List: ListState{ReorderAnimation: &Snappy, RevealRows: true, KeepOffset: true}}
++	s.Open.Add("a")
++	children := func(id string) []string {
++		if id == "a" {
++			return []string{"a1", "a2", "a3", "a4", "a5", "a6"}
++		}
++		return nil
++	}
++	tt, _ := clockTester(func(c *context) {
++		coreOutlineTable(c, &s, []TableColumn{{Title: "Name"}}, []string{"a", "z", "z1", "z2", "z3", "z4", "z5"}, children, func(id string, col int) { coreText(c, id).Height(30) }).Fill()
++	}, 300, 200)
++	s.Open.Remove("a")
++	tt.Frame()
++	ghost := false
++	for _, r := range tt.rt.trans {
++		ghost = ghost || r.ghost != nil
++	}
++	if !ghost {
++		t.Fatal("test requires an active departing row")
++	}
++	s.List.ScrollToEnd()
++	tt.Frame()
++	for _, r := range tt.rt.trans {
++		if r.ghost != nil {
++			t.Fatal("scrolling retained a departing row")
++		}
++	}
++}
 --- a/ui/paint.go
 +++ b/ui/paint.go
 @@ -861,6 +861,11 @@
@@ -1991,6 +2414,147 @@
 +	tt.Frame()
 +	if s.ReadAnchor.Found {
 +		t.Fatal("matched duplicate text")
++	}
++}
+--- /dev/null
++++ b/ui/repaint_rate_test.go
+@@ -0,0 +1,138 @@
++package ui
++
++import (
++	"fmt"
++	"testing"
++	"time"
++
++	"github.com/egoist/mygo/internal/platform"
++)
++
++func TestAnimationFrameRateUnknownRefresh(t *testing.T) {
++	for _, hz := range []int{60, 90, 120} {
++		t.Run(fmt.Sprint(hz), func(t *testing.T) {
++			draws := 0
++			tt := newRepaintTester(func(c *context) {
++				coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) {
++					draws++
++					p.AnimationFrameRate(30)
++				})
++			})
++			tt.h.hz = 0
++			tt.rt.changed()
++			tt.frame(0)
++			start, builds := draws, tt.builds
++			for range hz * 2 {
++				if built, more := tt.frame(time.Second / time.Duration(hz)); built || !more {
++					t.Fatalf("pure repaint built=%v, requested=%v", built, more)
++				}
++			}
++			if got := draws - start; got != 60 || tt.builds != builds {
++				t.Fatalf("unknown refresh with %d callbacks/s: %d paints, %d extra builds; want 60 paints over 2s and no builds", hz, got, tt.builds-builds)
++			}
++		})
++	}
++}
++
++func TestAnimationFrameRateUnknownRefreshChanges(t *testing.T) {
++	rate, full, moving := float32(30), false, true
++	draws := 0
++	tt := newRepaintTester(func(c *context) {
++		coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) {
++			draws++
++			if moving {
++				p.AnimationFrameRate(30)
++			}
++		})
++		coreBox(c).Size(10, 10).Draw(func(p *Painter, _ Rect) {
++			if moving {
++				p.AnimationFrameRate(rate)
++			}
++			if full {
++				p.AnimationFrame()
++			}
++		})
++	})
++	tt.h.hz = 0
++	reset := func() { tt.rt.changed(); tt.frame(0) }
++	reset()
++	before := draws
++	tt.frame(time.Second / 60)
++	if draws != before {
++		t.Fatal("painted before the 30fps deadline")
++	}
++	tt.rt.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: 150, Y: 50})
++	if built, _ := tt.frame(time.Millisecond); !built || draws == before {
++		t.Fatal("pacing delayed input")
++	}
++	tt.rt.changed()
++	if built, _ := tt.frame(time.Millisecond); !built {
++		t.Fatal("pacing delayed an application update")
++	}
++	// A second painter's higher rate wins; unrestricted paint requests win too.
++	for _, unrestricted := range []bool{false, true} {
++		full = unrestricted
++		rate = 60
++		if full {
++			rate = 30
++		}
++		reset()
++		start := draws
++		for range 60 {
++			tt.frame(time.Second / 60)
++		}
++		if draws-start != 60 {
++			t.Fatal("pacing ignored a faster painter")
++		}
++	}
++	full = false
++	rate = 30
++	reset()
++	// Finite view animation must not inherit pure-paint pacing.
++	tt.rt.animating = true
++	tt.rt.next()
++	if tt.rt.paceSkips() {
++		t.Fatal("paced a view animation")
++	}
++	tt.rt.animating = false
++	reset()
++	tt.h.hidden = true
++	before = draws
++	tt.frame(time.Second / 60)
++	if !tt.rt.held || draws != before {
++		t.Fatal("hidden animation kept painting")
++	}
++	tt.h.hidden = false
++	reset()
++	moving = false
++	reset()
++	if tt.FramePending() {
++		t.Fatal("static/reduced-motion drawing kept requesting frames")
++	}
++}
++
++func TestAnimationFrameRateUnknownRefreshImmediateSurface(t *testing.T) {
++	draws := 0
++	tt := newRepaintTester(func(c *context) {
++		coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) { draws++; p.AnimationFrameRate(30) })
++	})
++	tt.h.hz = 0
++	tt.h.atOnce = true
++	tt.rt.changed()
++	tt.frame(0)
++	before := draws
++	if _, more := tt.frame(time.Millisecond); more || tt.rt.repaintDue.IsZero() || draws != before {
++		t.Fatal("immediate surface did not wait on its repaint timer")
++	}
++	due := tt.rt.repaintDue
++	tt.frame(due.Sub(tt.clock))
++	if draws != before+1 {
++		t.Fatal("timer deadline did not repaint")
++	}
++	// A late timer must not retain a deadline far behind the current clock.
++	tt.frame(time.Millisecond)
++	tt.frame(time.Second)
++	if tt.clock.Sub(tt.rt.pacedAt) > time.Second/30 {
++		t.Fatal("late timer left pacing in the past")
 +	}
 +}
 --- /dev/null
@@ -2242,12 +2806,168 @@
 +		t.Fatal("new direct action not monotonic")
 +	}
 +}
+--- /dev/null
++++ b/ui/row_reorder_motion_test.go
+@@ -0,0 +1,152 @@
++package ui
++
++import (
++	"fmt"
++	"math"
++	"slices"
++	"testing"
++	"time"
++)
++
++func TestCollectionRowReorderMotion(t *testing.T) {
++	for _, kind := range []string{"List", "Table", "OutlineTable"} {
++		t.Run(kind, func(t *testing.T) {
++			order := []string{"A", "B", "C", "D"}
++			animation := Animation{Duration: 200 * time.Millisecond, Ease: Linear}
++			selection := Selection[string]{}
++			selection.Add("B")
++			state := ListState{Selection: &selection, KeepOffset: true, ReorderAnimation: &animation}
++			outline := OutlineState[string]{}
++			nodes := map[string]*node{}
++			tt, now := clockTester(func(c *context) {
++				state.Key = func(i int) any { return order[i] }
++				cell := func(id string) {
++					for n := c.parent; n != nil; n = n.parent {
++						if n.listRow {
++							nodes[id] = n
++							break
++						}
++					}
++					coreText(c, id).Height(30)
++				}
++				switch kind {
++				case "List":
++					coreList(c, &state, len(order), func(i int) { cell(order[i]) }).Fill()
++				case "Table":
++					coreTable(c, &state, []TableColumn{{Title: "Name"}}, len(order), func(i, col int) { cell(order[i]) }).Fill()
++				default:
++					outline.List.Selection, outline.List.KeepOffset, outline.List.ReorderAnimation = &selection, true, &animation
++					coreOutlineTable(c, &outline, []TableColumn{{Title: "Name"}}, order, func(string) []string { return nil }, func(id string, col int) { cell(id) }).Fill()
++				}
++			}, 400, 350)
++			before := nodes["A"].y
++			id := nodes["A"].id
++			slices.Reverse(order)
++			tt.Frame()
++			*now = now.Add(100 * time.Millisecond)
++			tt.Frame()
++			n := nodes["A"]
++			target := tt.rt.trans[n.id].target.y
++			if n.id != id || n.y <= before || n.y >= target {
++				t.Fatalf("row did not move between endpoints: before=%v current=%v target=%v", before, n.y, target)
++			}
++			if !selection.Has("B") || selection.Len() != 1 {
++				t.Fatal("selection lost its original key")
++			}
++			// Hit testing follows the moving whole row, not its destination.
++			bounds := n.Bounds()
++			tt.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
++			if !selection.Has("A") || selection.Len() != 1 {
++				t.Fatal("pointer hit did not follow the moving row")
++			}
++			// Reverse again while moving. The next frame begins from the current pose.
++			moving := n.y
++			slices.Reverse(order)
++			tt.Frame()
++			if math.Abs(float64(nodes["A"].y-moving)) > .1 {
++				t.Fatal("reversal jumped")
++			}
++			*now = now.Add(time.Second)
++			tt.Frame()
++			tt.Frame()
++			if nodes["A"].y != before || nodes["A"].Transitioning() {
++				t.Fatal("motion did not settle")
++			}
++			if tt.FramePending() {
++				t.Fatal("settled rows keep requesting frames")
++			}
++		})
++	}
++}
++
++func TestCollectionRowMotionScrollAndVirtualization(t *testing.T) {
++	animation := Animation{Duration: 200 * time.Millisecond, Ease: Linear}
++	state := ListState{KeepOffset: true, ReorderAnimation: &animation, Key: func(i int) any { return i }}
++	built := 0
++	tt, now := clockTester(func(c *context) {
++		built = 0
++		coreTable(c, &state, []TableColumn{{Title: "Name"}}, 10000, func(i, col int) { built++; coreText(c, fmt.Sprint(i)).Height(30) }).Fill()
++	}, 400, 300)
++	if built > 100 {
++		t.Fatalf("materialized %d of 10000 rows", built)
++	}
++	state.ScrollTo(5000, Start)
++	tt.Frame()
++	for _, r := range tt.rt.trans {
++		if r.moving != 0 {
++			t.Fatalf("programmatic scrolling animated row %d", r.elem.rowIndex)
++		}
++	}
++	*now = now.Add(time.Second)
++	tt.Frame()
++	if built > 100 {
++		t.Fatalf("scroll materialized %d rows", built)
++	}
++	tt.Scroll(100, 150, 0, 120)
++	for _, r := range tt.rt.trans {
++		if r.moving != 0 {
++			t.Fatal("wheel scrolling animated rows")
++		}
++	}
++}
++
++func TestCollectionRowMotionReducedAndDisable(t *testing.T) {
++	order := []string{"A", "B", "C"}
++	state := ListState{KeepOffset: true, ReorderAnimation: &Snappy, Key: func(i int) any { return order[i] }}
++	tt, _ := clockTester(func(c *context) {
++		coreList(c, &state, len(order), func(i int) { coreText(c, order[i]).Height(30) }).Fill()
++	}, 300, 300)
++	slices.Reverse(order)
++	tt.Frame()
++	tt.SetPreferences(Preferences{ReduceMotion: true})
++	tt.Frame()
++	for _, r := range tt.rt.trans {
++		if r.moving != 0 {
++			t.Fatal("reduced motion kept moving")
++		}
++	}
++	state.ReorderAnimation = nil
++	tt.Frame()
++	if len(tt.rt.trans) != 0 {
++		t.Fatal("disabled row motion retains transitions")
++	}
++}
++
++func BenchmarkCollectionRowMotion(b *testing.B) {
++	for _, enabled := range []bool{false, true} {
++		b.Run(fmt.Sprint(enabled), func(b *testing.B) {
++			state := ListState{Key: func(i int) any { return i }, KeepOffset: true}
++			if enabled {
++				state.ReorderAnimation = &Snappy
++			}
++			tt := coreNewTester(func(c *context) {
++				coreTable(c, &state, []TableColumn{{Title: "Name"}}, 10000, func(i, col int) { coreText(c, fmt.Sprint(i)) }).Fill()
++			}, 600, 400)
++			b.ReportAllocs()
++			b.ResetTimer()
++			for b.Loop() {
++				tt.Frame()
++			}
++		})
++	}
++}
 --- a/ui/runtime.go
 +++ b/ui/runtime.go
-@@ -103,6 +103,13 @@
+@@ -103,6 +103,14 @@
  // the view function, lays them out, paints them and routes input to the
  // elements of the last frame. Main thread only, except where noted.
  type engine struct {
++	afterLayout []func()
 +	// Reading actions are window-local and monotonic. Touchpad momentum keeps
 +	// the preceding direct packet's sequence, even when its consumer changes.
 +	readInputSequence, readTouchpadSequence uint64
@@ -2258,7 +2978,7 @@
  	// inlineRects is placeInline's scratch, kept from frame to frame.
  	inlineRects []text.Rect
  	// byPosition holds the keys whose press stood for its physical key
-@@ -452,9 +459,11 @@
+@@ -452,9 +460,11 @@
  	partPaints    int
  	noParts       bool
  	paceEvery     int
@@ -2273,7 +2993,27 @@
  	// inkStale tells that elements moved since commit found their ink
  	// (node.ink), as poses do in frames that only paint: painting then
  	// skips none.
-@@ -786,6 +795,7 @@
+@@ -704,6 +714,7 @@
+ 		rt.nextRegs = rt.nextRegs[:0]
+ 		clear(rt.kept)
+ 		rt.c.reset(now, appW, h)
++		rt.afterLayout = rt.afterLayout[:0]
+ 		rt.view(&rt.c)
+ 		if rt.closing {
+ 			// The view closed the window, as a close button does: the
+@@ -770,6 +781,11 @@
+ 	layoutTree(root, appW, h)
+ 	rt.measureFit(root)
+ 	rt.commit(root, w, h)
++	callbacks := rt.afterLayout
++	rt.afterLayout = nil
++	for _, fn := range callbacks {
++		fn()
++	}
+ 	// Scrolling can put a new native drop target under a stationary
+ 	// pointer. Resolve it against this frame's geometry, then rebuild if
+ 	// needed so DragOver/DataDragOver show the new target too.
+@@ -786,6 +802,7 @@
  	clear(rt.texts)
  	rt.texts = rt.texts[:0]
  	rt.collectSelectable(root, false)
@@ -2281,7 +3021,7 @@
  	rt.syncTextSelection()
  	rt.stats.lap(phaseLayout)
  	rt.insp.lap(1)
-@@ -905,9 +915,13 @@
+@@ -905,9 +922,13 @@
  // surface is told, where it can have the display refresh as often
  // (platform.FrameRateSurface), as ProMotion displays do; elsewhere, and
  // until it does, the refreshes between draw nothing (surfaceFrame). With
@@ -2296,7 +3036,7 @@
  	if hz := rt.host.refreshRate(); fps > 0 && hz > 0 {
  		// A display of 59.94 Hz draws 30 frames a second every 2.
  		every = max(1, int(hz/fps+0.05))
-@@ -927,7 +941,15 @@
+@@ -927,7 +948,15 @@
  // early at most, as refreshes come a little late or early.
  func (rt *engine) paceSkips() bool {
  	hz := rt.host.refreshRate()
@@ -2313,7 +3053,7 @@
  		return false
  	}
  	due := time.Duration((float32(rt.paceEvery) - 0.5) * float32(time.Second) / hz)
-@@ -959,7 +981,11 @@
+@@ -959,7 +988,11 @@
  			// A frame asked for would come at once, again and again
  			// until this one is due: the repaint timer asks for it then.
  			hz := rt.host.refreshRate()
@@ -2326,7 +3066,7 @@
  			rt.pacedNext = rt.repaintDue
  			rt.host.repaintTimer(rt.repaintDue)
  			return
-@@ -974,7 +1000,7 @@
+@@ -974,7 +1007,7 @@
  		// The frame the timer asked for keeps the pace's own times, as the
  		// timer fires a little late: frames would come later and later.
  		rt.pacedNext = time.Time{}
@@ -2458,6 +3198,149 @@
 +	}
 +	return false
 +}
+--- a/ui/table.go
++++ b/ui/table.go
+@@ -211,6 +211,12 @@
+ 			// Keyed by its column, a cell keeps its state as the columns
+ 			// move: a header being dragged keeps the press.
+ 			box := coreRow(c).Key(col.id()).Padding(t.Space(1.5), t.Space(2.5)).AlignItems(Center).Shrink(0).Clip().Role(role)
++			if s.SortColumnBackground.A != 0 {
++				if at, _ := s.sortPlace(col); at == 0 &&
++					(role == RoleColumnHeader || role == RoleCell && c.row != nil && !c.row.chosen) {
++					box.Background(s.SortColumnBackground)
++				}
++			}
+ 			if role == RoleCell && col.RowHeader {
+ 				box.Role(RoleRowHeader) // naming its row
+ 			}
+--- /dev/null
++++ b/ui/table_sort_background_test.go
+@@ -0,0 +1,125 @@
++package ui
++
++import "testing"
++
++func TestTableSortColumnBackground(t *testing.T) {
++	sort := SortOrder{Column: "name"}
++	selected := Selection[int]{}
++	selected.Add(1)
++	base, active := RGB(20, 20, 20), RGB(32, 32, 32)
++	state := ListState{Sort: &sort, Selection: &selected, RowBackground: base, SortColumnBackground: active}
++	headers := map[int]*node{}
++	cells := map[[2]int]*node{}
++	state.HeaderCell = func(e Element, col int) { headers[col] = e.node() }
++	tt := coreNewTester(func(c *context) {
++		coreTable(c, &state, []TableColumn{{ID: "name", Title: "Name", Width: 150, Sortable: true}, {ID: "score", Title: "Score", Width: 150, Sortable: true}}, 2, func(row, col int) {
++			cells[[2]int{row, col}] = c.parent
++			coreText(c, "value")
++		}).Fill()
++	}, 300, 200)
++	check := func(primary int) {
++		t.Helper()
++		for col := range 2 {
++			want := Transparent
++			if col == primary {
++				want = active
++			}
++			if headers[col].bg != want || cells[[2]int{0, col}].bg != want {
++				t.Fatalf("column %d: header=%v body=%v want=%v", col, headers[col].bg, cells[[2]int{0, col}].bg, want)
++			}
++			if cells[[2]int{1, col}].bg != Transparent {
++				t.Fatal("sort fill overrides selected row")
++			}
++		}
++	}
++	check(0)
++	sort.Column = "score"
++	tt.Frame()
++	check(1)
++	sort.Descending = true
++	tt.Frame()
++	check(1)
++	// The same column ID remains highlighted when native columns move.
++	state.Columns.Order = []string{"score", "name"}
++	tt.Frame()
++	check(1)
++	if cells[[2]int{0, 1}].Bounds().X >= cells[[2]int{0, 0}].Bounds().X {
++		t.Fatal("native column movement did not occur")
++	}
++	sort = SortOrder{}
++	tt.Frame()
++	check(-1)
++}
++
++func TestTableSelectedRowColorsKeepNativeSelection(t *testing.T) {
++	cursor := 0
++	fill, ink := RGB(220, 230, 240), RGB(20, 30, 40)
++	s := OutlineState[string]{List: ListState{Selected: &cursor, SelectedBackground: fill, SelectedText: ink}}
++	var row *node
++	var theme *Theme
++	tt := coreNewTester(func(c *context) {
++		theme = c.theme
++		coreOutlineTable(c, &s, []TableColumn{{ID: "name", Title: "Name"}}, []string{"parent"}, func(id string) []string {
++			if id == "parent" {
++				return []string{"child"}
++			}
++			return nil
++		}, func(id string, col int) {
++			for n := c.parent; n != nil; n = n.parent {
++				if n.listRow {
++					row = n
++					break
++				}
++			}
++			coreText(c, id)
++		}).Fill()
++	}, 300, 200)
++	if row.bg != fill || row.ts.color != ink || row.checked != 2 || arrowColor(theme, row) != ink {
++		t.Fatal("row color override changed selection or lost arrow contrast")
++	}
++	s.List.SelectedBackground, s.List.SelectedText = Transparent, Transparent
++	tt.Frame()
++	if row.bg != theme.Accent || row.ts.color != theme.AccentText {
++		t.Fatal("clearing colors did not restore native selection")
++	}
++}
++
++func TestTableRowClickKeepsNativeControlsAndEnter(t *testing.T) {
++	cursor, actions, submits := -1, 0, 0
++	var clicks []int
++	s := ListState{Selected: &cursor, OnRowClick: func(row int) { clicks = append(clicks, row) }}
++	tt := NewTester(func(c *Context) {
++		Table(c, &s, []TableColumn{{Title: "Name"}}, 2, func(row, col int) {
++			Textf(c, "row %d", row)
++			if row == 0 {
++				Button(c, "Object action").OnClick(func() { actions++ })
++			}
++		}).Fill().OnSubmit(func() { submits++ })
++	}, 400, 200)
++	if err := tt.Click("row 0"); err != nil {
++		t.Fatal(err)
++	}
++	if cursor != 0 || len(clicks) != 1 || clicks[0] != 0 {
++		t.Fatal("row click lost native cursor or action")
++	}
++	tt.Key(0, KeyEnter)
++	if submits != 1 || len(clicks) != 1 {
++		t.Fatal("Enter became a pointer action")
++	}
++	if err := tt.Click("Object action"); err != nil {
++		t.Fatal(err)
++	}
++	if actions != 1 || len(clicks) != 1 {
++		t.Fatal("descendant button also invoked row action")
++	}
++	r, _ := tt.Find("row 0")
++	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
++	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
++	if len(clicks) != 3 || submits != 1 {
++		t.Fatal("double click added a third submit action")
++	}
++	tt.ClickAtWith(Cmd, r.X+r.W/2, r.Y+r.H/2)
++	if len(clicks) != 3 {
++		t.Fatal("modified selection click activated the row")
++	}
++}
 --- a/ui/text_input_client.go
 +++ b/ui/text_input_client.go
 @@ -123,7 +123,13 @@
@@ -2475,6 +3358,106 @@
  func (a *textInputAdapter) ReplaceText(r *platform.TextRange, s string) {
  	if c, _ := a.client(); c != nil {
  		c.ReplaceText(r, s)
+--- a/ui/text_layout.go
++++ b/ui/text_layout.go
+@@ -97,6 +97,11 @@
+ type TextShape struct {
+ 	// Width wraps lines at it, in DIPs; zero only breaks at newlines.
+ 	Width float32
++	// MaxLines limits displayed lines, using the same native truncation as
++	// Element.MaxLines. Zero leaves the line count unlimited.
++	MaxLines int
++	// Ellipsis ends truncated text; empty uses the native default "…".
++	Ellipsis string
+ 	// Align aligns the lines within Width: Start (the default, the right
+ 	// in right-to-left paragraphs, and of a right-to-left Direction),
+ 	// Center or End.
+@@ -147,7 +152,8 @@
+ 
+ func shapeTextAligned(s string, font Font, shape TextShape, spans []Span) *TextLayout {
+ 	params := text.Params{Text: s, Style: font.style(), Width: shape.Width, KeepSpaces: true, Spans: encodeSpans(spans), RTL: shape.Direction == RightToLeft,
+-		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty}
++		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty,
++		MaxLines: shape.MaxLines, Ellipsis: shape.Ellipsis}
+ 	if shape.Justify {
+ 		text.Shared().UseJustify()
+ 	}
+--- /dev/null
++++ b/ui/text_motion_test.go
+@@ -0,0 +1,73 @@
++package ui
++
++import (
++	"bytes"
++	"fmt"
++	"testing"
++	"time"
++)
++
++func TestTextMotionUsesSpanLocalClustersWithoutRelayout(t *testing.T) {
++	frame := TextMotionFrame{Glyphs: []TextGlyphMotion{{Opacity: 1}, {Opacity: 1}}, Active: true}
++	builds := 0
++	tt := NewTester(func(c *Context) {
++		builds++
++		RichText(c, Span{Text: "xx"}, Span{Text: "AB", Motion: &frame}).FontSize(20).
++			Draw(func(p *Painter, _ Rect) { p.AnimationFrameRate(30) })
++	}, 200, 80)
++	r, ok := tt.Find("xxAB")
++	if !ok {
++		t.Fatal("missing native text")
++	}
++	initial := append([]byte(nil), tt.Image().Pix...)
++	count := builds
++	frame.Glyphs[0] = TextGlyphMotion{Opacity: 0}
++	frame.Glyphs[1] = TextGlyphMotion{Opacity: .7, OffsetY: 4, Blur: 1}
++	tt.Advance(34 * time.Millisecond)
++	after, _ := tt.Find("xxAB")
++	if builds != count || after != r || !tt.HasText("xxAB") || bytes.Equal(initial, tt.Image().Pix) {
++		t.Fatal("glyph motion rebuilt, changed geometry/semantics, or did not paint")
++	}
++	// The first span has no motion frame; source indices in the second span
++	// must be rebased before looking up its two local poses.
++	for y := 0; y < 40; y++ {
++		for x := 0; x < 16; x++ {
++			i := tt.Image().PixOffset(x, y)
++			if !bytes.Equal(initial[i:i+4], tt.Image().Pix[i:i+4]) {
++				t.Fatal("a later span's pose affected the prefix")
++			}
++		}
++	}
++	frame.Glyphs = nil
++	tt.Advance(34 * time.Millisecond)
++	if !bytes.Equal(initial, tt.Image().Pix) {
++		t.Fatal("missing poses did not restore the ordinary glyphs")
++	}
++}
++
++func TestTextMotionRetainedLayoutMatchesNativeSingleLine(t *testing.T) {
++	for _, direction := range []Direction{LeftToRight, RightToLeft} {
++		for _, label := range []string{"A long status that needs native truncation", "第一行\n第二行\n第三行"} {
++			for _, marker := range []string{"", "..."} {
++				t.Run(fmt.Sprintf("%s/%s/%q", direction, label, marker), func(t *testing.T) {
++					frame := &TextMotionFrame{}
++					native := NewTester(func(c *Context) {
++						Column(c).Size(200, 80).Direction(direction).Children(func() {
++							RichText(c, Span{Text: label, Motion: frame}).Width(92).SingleLine().Ellipsis(marker).FontSize(14).FontWeight(500)
++						})
++					}, 200, 80)
++					retained := NewTester(func(c *Context) {
++						Column(c).Size(200, 80).Direction(direction).Children(func() {
++							layout := ShapeRichTextWith([]Span{{Text: label, Motion: frame}}, Font{Family: c.Theme().Font, Size: 14, Weight: 500}, TextShape{Width: 92, MaxLines: 1, Ellipsis: marker, Direction: direction})
++							_, h := layout.Size()
++							Box(c).Size(92, h).Draw(func(p *Painter, r Rect) { p.TextLayout(layout, r.X, r.Y, p.Theme().Text) })
++						})
++					}, 200, 80)
++					if !bytes.Equal(native.Image().Pix, retained.Image().Pix) {
++						t.Fatal("retained truncation differs from native single-line text")
++					}
++				})
++			}
++		}
++	}
++}
 --- a/ui/textselection.go
 +++ b/ui/textselection.go
 @@ -1,8 +1,11 @@
@@ -3334,6 +4317,17 @@
 +		})
 +	}
 +}
+--- a/ui/value_input.go
++++ b/ui/value_input.go
+@@ -351,7 +351,7 @@
+ 			f.owner.Focus()
+ 		}
+ 	}
+-	if n.DoubleClicked() {
++	if n.DoubleClicked() && f.s.OnRowClick == nil {
+ 		f.owner.st.markSubmitted()
+ 	}
+ 	if !st.pressed {
 --- a/ui/wheel.go
 +++ b/ui/wheel.go
 @@ -17,6 +17,8 @@
@@ -3357,934 +4351,3 @@
  		if !moved && (dx != 0 || dy != 0) || !g.x.moving && !g.x.pending && !g.y.moving && !g.y.pending {
  			// At the end of the content, or there.
  			s.wheel = nil
---- a/ui/list.go
-+++ b/ui/list.go
-@@ -6,6 +6,7 @@
- 	"runtime"
- 	"slices"
- 	"strings"
-+	"time"
- )
- 
- // A List builds only the rows in view, and keeps its place by a row, its
-@@ -31,6 +32,9 @@
- // listSearch is how far from where it was a List looks for an item's key
- // when its rows changed.
- const listSearch = 1000
-+
-+var listRowRevealEnter = Motion{Y: -6}
-+var listRowRevealExit = Motion{Y: -6}
- 
- // ListState is a List's place among its rows, how it behaves, and what it
- // knows of the heights of its rows, kept in the app's state. Give each
-@@ -66,6 +70,36 @@
- 	// goes on from where it is as more comes, and the user scrolling stops
- 	// it. It shows the end at once where the desktop asks for less motion.
- 	FollowAnimation *Animation
-+	// ReorderAnimation moves retained visible rows to their new positions when
-+	// the data order or layout changes. It applies to List, Table, Outline and
-+	// OutlineTable. Give rows stable keys. Newly materialized virtual rows
-+	// appear immediately; wheel/programmatic scrolling and viewport resizing
-+	// cancel row movement so input stays direct. Nil keeps the native immediate
-+	// behavior. It does not animate row height, insertion or removal.
-+	ReorderAnimation *Animation
-+	// RevealRows also fades materialized rows in/out on data changes. It uses
-+	// ReorderAnimation for entering and a short exit; scrolling cancels these
-+	// copies so virtualized rows never leave ghost trails. Nil animation or
-+	// false flushes outgoing copies. This does not animate data or row height.
-+	RevealRows bool
-+	// RowBackground is the base fill of each row, transparent by default.
-+	// Supply the collection's opaque surface when rows move across each other
-+	// so text from different rows does not bleed through. Native selection
-+	// and hover fills still take precedence.
-+	RowBackground Color
-+	// SortColumnBackground fills the primary sort column in Table and
-+	// OutlineTable, including its full header and cells. Transparent keeps
-+	// the default appearance. Selected rows/cell blocks keep their native
-+	// selection fill instead of this background.
-+	SortColumnBackground Color
-+	// SelectedBackground and SelectedText override chosen row colors. Zero
-+	// keeps each native color. They do not change row selection or cell blocks.
-+	SelectedBackground, SelectedText Color
-+	// OnRowClick, with Selected or Selection, runs after native selection
-+	// for an unmodified row click.
-+	// Descendant controls keep their own actions. With it, a double click
-+	// sends row clicks without an additional submit; Enter still submits.
-+	OnRowClick func(row int)
- 	// Selected, when set, lets a click choose a row, as Up, Down, Home and
- 	// End do while the list has the keyboard focus, and Page Up and Page
- 	// Down on Linux and Windows: *Selected is the chosen row, -1 for none,
-@@ -206,12 +240,17 @@
- 	// left it, followWas as the frame before left it, and followBase the
- 	// glide as it was at the start of followFrame: the layouts of a frame
- 	// all start from them.
--	followLag   channel
--	follow      followMark
--	followWas   followMark
--	followBase  channel
--	followFrame uint64
--	laidOut     bool
-+	followLag        channel
-+	follow           followMark
-+	followWas        followMark
-+	followBase       channel
-+	followFrame      uint64
-+	laidOut          bool
-+	rowRevealActive  bool
-+	rowMotionFrame   uint64
-+	rowMotionInstant bool
-+	rowMotionScroll  float64
-+	rowMotionWidth   float32
- 	// wroteY is the offset the list set, to tell it from scrolling.
- 	wroteY  float64
- 	req     listRequest
-@@ -498,7 +537,25 @@
- 	gridList
- )
- 
-+// cancelListRowExits also removes already departing rows, which no longer
-+// occur in s.rows. Scope by their native parent so other lists keep animating.
-+func cancelListRowExits(rt *engine, e *node) {
-+	for id, r := range rt.trans {
-+		if r.parent != e.id {
-+			continue
-+		}
-+		if r.ghost != nil {
-+			delete(rt.trans, id)
-+		} else {
-+			r.t.Exit = nil
-+		}
-+	}
-+}
-+
- func buildList(c *context, e, owner *node, s *ListState, n int, row func(i int), kind listKind) {
-+	if s.rowRevealActive && (!s.RevealRows || s.ReorderAnimation == nil) {
-+		cancelListRowExits(c.rt, e)
-+	}
- 	flat, tree := kind == tableList || kind == treeTableList, kind == treeList || kind == treeTableList
- 	rt := c.rt
- 	f := &s.frame
-@@ -706,7 +763,7 @@
- 	if s.Key != nil {
- 		key = s.Key(i)
- 	}
--	w := coreBox(c).Key(key).Shrink(0)
-+	w := coreBox(c).Key(key).Shrink(0).Background(s.RowBackground)
- 	w.listRow, w.rowIndex = true, i
- 	if s.Label != nil {
- 		w.Label(s.Label(i))
-@@ -753,6 +810,12 @@
- 			}
- 		} else {
- 			w.Selected(on)
-+			if on && s.SelectedBackground != Transparent {
-+				w.Background(s.SelectedBackground)
-+			}
-+			if on && s.SelectedText != Transparent {
-+				w.TextColor(s.SelectedText)
-+			}
- 		}
- 		switch r := t.Radius; {
- 		case f.flat && !s.RoundRows:
-@@ -794,6 +857,13 @@
- 	saved := c.row
- 	c.row = rb
- 	w.Children(func() { f.row(i) })
-+	if s.OnRowClick != nil {
-+		w.afterInput(func() {
-+			if fn := s.OnRowClick; fn != nil && w.Clicked() && w.ClickModifiers() == 0 {
-+				fn(i)
-+			}
-+		})
-+	}
- 	c.row, f.rb = saved, prev
- 	f.rows = append(f.rows, listRow{i: i, key: key, e: w})
- 	return w
-@@ -1565,6 +1635,19 @@
- 		}
- 	}
- 	slices.SortFunc(f.rows, func(a, b listRow) int { return a.i - b.i })
-+	// Scrolling changes the local coordinates of every virtual row. Keep it
-+	// immediate, including later layout passes of this same frame.
-+	if s.rowMotionFrame != e.c.rt.frame {
-+		s.rowMotionFrame, s.rowMotionInstant = e.c.rt.frame, false
-+	}
-+	if s.rowMotionFrame != 0 && (scroll != s.rowMotionScroll || float32(cw) != s.rowMotionWidth) {
-+		s.rowMotionInstant = true
-+	}
-+	if s.rowMotionInstant {
-+		cancelListRowExits(e.c.rt, e)
-+	}
-+	s.rowRevealActive = s.RevealRows && s.ReorderAnimation != nil
-+	s.rowMotionScroll, s.rowMotionWidth = scroll, cw
- 	var prev *node
- 	link := func(ch *node) {
- 		ch.next = nil
-@@ -1580,6 +1663,17 @@
- 		link(r.e)
- 		r.e.x, r.e.y = e.contentX(), float32(r.y)
- 		layoutBox(r.e, cw, float32(ht(r.i)))
-+		if s.ReorderAnimation != nil {
-+			motion := ElementTransition{Position: true, Animation: s.ReorderAnimation}
-+			if s.RevealRows && !s.rowMotionInstant {
-+				motion.Enter, motion.Exit = &listRowRevealEnter, &listRowRevealExit
-+				motion.ExitDuration = 120 * time.Millisecond
-+			}
-+			if s.rowMotionInstant {
-+				motion.Animation, motion.Duration = nil, -1
-+			}
-+			r.e.Transition(motion)
-+		}
- 	}
- 	for _, ch := range extras {
- 		link(ch)
---- /dev/null
-+++ b/ui/row_reorder_motion_test.go
-@@ -0,0 +1,152 @@
-+package ui
-+
-+import (
-+	"fmt"
-+	"math"
-+	"slices"
-+	"testing"
-+	"time"
-+)
-+
-+func TestCollectionRowReorderMotion(t *testing.T) {
-+	for _, kind := range []string{"List", "Table", "OutlineTable"} {
-+		t.Run(kind, func(t *testing.T) {
-+			order := []string{"A", "B", "C", "D"}
-+			animation := Animation{Duration: 200 * time.Millisecond, Ease: Linear}
-+			selection := Selection[string]{}
-+			selection.Add("B")
-+			state := ListState{Selection: &selection, KeepOffset: true, ReorderAnimation: &animation}
-+			outline := OutlineState[string]{}
-+			nodes := map[string]*node{}
-+			tt, now := clockTester(func(c *context) {
-+				state.Key = func(i int) any { return order[i] }
-+				cell := func(id string) {
-+					for n := c.parent; n != nil; n = n.parent {
-+						if n.listRow {
-+							nodes[id] = n
-+							break
-+						}
-+					}
-+					coreText(c, id).Height(30)
-+				}
-+				switch kind {
-+				case "List":
-+					coreList(c, &state, len(order), func(i int) { cell(order[i]) }).Fill()
-+				case "Table":
-+					coreTable(c, &state, []TableColumn{{Title: "Name"}}, len(order), func(i, col int) { cell(order[i]) }).Fill()
-+				default:
-+					outline.List.Selection, outline.List.KeepOffset, outline.List.ReorderAnimation = &selection, true, &animation
-+					coreOutlineTable(c, &outline, []TableColumn{{Title: "Name"}}, order, func(string) []string { return nil }, func(id string, col int) { cell(id) }).Fill()
-+				}
-+			}, 400, 350)
-+			before := nodes["A"].y
-+			id := nodes["A"].id
-+			slices.Reverse(order)
-+			tt.Frame()
-+			*now = now.Add(100 * time.Millisecond)
-+			tt.Frame()
-+			n := nodes["A"]
-+			target := tt.rt.trans[n.id].target.y
-+			if n.id != id || n.y <= before || n.y >= target {
-+				t.Fatalf("row did not move between endpoints: before=%v current=%v target=%v", before, n.y, target)
-+			}
-+			if !selection.Has("B") || selection.Len() != 1 {
-+				t.Fatal("selection lost its original key")
-+			}
-+			// Hit testing follows the moving whole row, not its destination.
-+			bounds := n.Bounds()
-+			tt.ClickAt(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
-+			if !selection.Has("A") || selection.Len() != 1 {
-+				t.Fatal("pointer hit did not follow the moving row")
-+			}
-+			// Reverse again while moving. The next frame begins from the current pose.
-+			moving := n.y
-+			slices.Reverse(order)
-+			tt.Frame()
-+			if math.Abs(float64(nodes["A"].y-moving)) > .1 {
-+				t.Fatal("reversal jumped")
-+			}
-+			*now = now.Add(time.Second)
-+			tt.Frame()
-+			tt.Frame()
-+			if nodes["A"].y != before || nodes["A"].Transitioning() {
-+				t.Fatal("motion did not settle")
-+			}
-+			if tt.FramePending() {
-+				t.Fatal("settled rows keep requesting frames")
-+			}
-+		})
-+	}
-+}
-+
-+func TestCollectionRowMotionScrollAndVirtualization(t *testing.T) {
-+	animation := Animation{Duration: 200 * time.Millisecond, Ease: Linear}
-+	state := ListState{KeepOffset: true, ReorderAnimation: &animation, Key: func(i int) any { return i }}
-+	built := 0
-+	tt, now := clockTester(func(c *context) {
-+		built = 0
-+		coreTable(c, &state, []TableColumn{{Title: "Name"}}, 10000, func(i, col int) { built++; coreText(c, fmt.Sprint(i)).Height(30) }).Fill()
-+	}, 400, 300)
-+	if built > 100 {
-+		t.Fatalf("materialized %d of 10000 rows", built)
-+	}
-+	state.ScrollTo(5000, Start)
-+	tt.Frame()
-+	for _, r := range tt.rt.trans {
-+		if r.moving != 0 {
-+			t.Fatalf("programmatic scrolling animated row %d", r.elem.rowIndex)
-+		}
-+	}
-+	*now = now.Add(time.Second)
-+	tt.Frame()
-+	if built > 100 {
-+		t.Fatalf("scroll materialized %d rows", built)
-+	}
-+	tt.Scroll(100, 150, 0, 120)
-+	for _, r := range tt.rt.trans {
-+		if r.moving != 0 {
-+			t.Fatal("wheel scrolling animated rows")
-+		}
-+	}
-+}
-+
-+func TestCollectionRowMotionReducedAndDisable(t *testing.T) {
-+	order := []string{"A", "B", "C"}
-+	state := ListState{KeepOffset: true, ReorderAnimation: &Snappy, Key: func(i int) any { return order[i] }}
-+	tt, _ := clockTester(func(c *context) {
-+		coreList(c, &state, len(order), func(i int) { coreText(c, order[i]).Height(30) }).Fill()
-+	}, 300, 300)
-+	slices.Reverse(order)
-+	tt.Frame()
-+	tt.SetPreferences(Preferences{ReduceMotion: true})
-+	tt.Frame()
-+	for _, r := range tt.rt.trans {
-+		if r.moving != 0 {
-+			t.Fatal("reduced motion kept moving")
-+		}
-+	}
-+	state.ReorderAnimation = nil
-+	tt.Frame()
-+	if len(tt.rt.trans) != 0 {
-+		t.Fatal("disabled row motion retains transitions")
-+	}
-+}
-+
-+func BenchmarkCollectionRowMotion(b *testing.B) {
-+	for _, enabled := range []bool{false, true} {
-+		b.Run(fmt.Sprint(enabled), func(b *testing.B) {
-+			state := ListState{Key: func(i int) any { return i }, KeepOffset: true}
-+			if enabled {
-+				state.ReorderAnimation = &Snappy
-+			}
-+			tt := coreNewTester(func(c *context) {
-+				coreTable(c, &state, []TableColumn{{Title: "Name"}}, 10000, func(i, col int) { coreText(c, fmt.Sprint(i)) }).Fill()
-+			}, 600, 400)
-+			b.ReportAllocs()
-+			b.ResetTimer()
-+			for b.Loop() {
-+				tt.Frame()
-+			}
-+		})
-+	}
-+}
---- a/ui/table.go
-+++ b/ui/table.go
-@@ -211,6 +211,12 @@
- 			// Keyed by its column, a cell keeps its state as the columns
- 			// move: a header being dragged keeps the press.
- 			box := coreRow(c).Key(col.id()).Padding(t.Space(1.5), t.Space(2.5)).AlignItems(Center).Shrink(0).Clip().Role(role)
-+			if s.SortColumnBackground.A != 0 {
-+				if at, _ := s.sortPlace(col); at == 0 &&
-+					(role == RoleColumnHeader || role == RoleCell && c.row != nil && !c.row.chosen) {
-+					box.Background(s.SortColumnBackground)
-+				}
-+			}
- 			if role == RoleCell && col.RowHeader {
- 				box.Role(RoleRowHeader) // naming its row
- 			}
---- /dev/null
-+++ b/ui/table_sort_background_test.go
-@@ -0,0 +1,125 @@
-+package ui
-+
-+import "testing"
-+
-+func TestTableSortColumnBackground(t *testing.T) {
-+	sort := SortOrder{Column: "name"}
-+	selected := Selection[int]{}
-+	selected.Add(1)
-+	base, active := RGB(20, 20, 20), RGB(32, 32, 32)
-+	state := ListState{Sort: &sort, Selection: &selected, RowBackground: base, SortColumnBackground: active}
-+	headers := map[int]*node{}
-+	cells := map[[2]int]*node{}
-+	state.HeaderCell = func(e Element, col int) { headers[col] = e.node() }
-+	tt := coreNewTester(func(c *context) {
-+		coreTable(c, &state, []TableColumn{{ID: "name", Title: "Name", Width: 150, Sortable: true}, {ID: "score", Title: "Score", Width: 150, Sortable: true}}, 2, func(row, col int) {
-+			cells[[2]int{row, col}] = c.parent
-+			coreText(c, "value")
-+		}).Fill()
-+	}, 300, 200)
-+	check := func(primary int) {
-+		t.Helper()
-+		for col := range 2 {
-+			want := Transparent
-+			if col == primary {
-+				want = active
-+			}
-+			if headers[col].bg != want || cells[[2]int{0, col}].bg != want {
-+				t.Fatalf("column %d: header=%v body=%v want=%v", col, headers[col].bg, cells[[2]int{0, col}].bg, want)
-+			}
-+			if cells[[2]int{1, col}].bg != Transparent {
-+				t.Fatal("sort fill overrides selected row")
-+			}
-+		}
-+	}
-+	check(0)
-+	sort.Column = "score"
-+	tt.Frame()
-+	check(1)
-+	sort.Descending = true
-+	tt.Frame()
-+	check(1)
-+	// The same column ID remains highlighted when native columns move.
-+	state.Columns.Order = []string{"score", "name"}
-+	tt.Frame()
-+	check(1)
-+	if cells[[2]int{0, 1}].Bounds().X >= cells[[2]int{0, 0}].Bounds().X {
-+		t.Fatal("native column movement did not occur")
-+	}
-+	sort = SortOrder{}
-+	tt.Frame()
-+	check(-1)
-+}
-+
-+func TestTableSelectedRowColorsKeepNativeSelection(t *testing.T) {
-+	cursor := 0
-+	fill, ink := RGB(220, 230, 240), RGB(20, 30, 40)
-+	s := OutlineState[string]{List: ListState{Selected: &cursor, SelectedBackground: fill, SelectedText: ink}}
-+	var row *node
-+	var theme *Theme
-+	tt := coreNewTester(func(c *context) {
-+		theme = c.theme
-+		coreOutlineTable(c, &s, []TableColumn{{ID: "name", Title: "Name"}}, []string{"parent"}, func(id string) []string {
-+			if id == "parent" {
-+				return []string{"child"}
-+			}
-+			return nil
-+		}, func(id string, col int) {
-+			for n := c.parent; n != nil; n = n.parent {
-+				if n.listRow {
-+					row = n
-+					break
-+				}
-+			}
-+			coreText(c, id)
-+		}).Fill()
-+	}, 300, 200)
-+	if row.bg != fill || row.ts.color != ink || row.checked != 2 || arrowColor(theme, row) != ink {
-+		t.Fatal("row color override changed selection or lost arrow contrast")
-+	}
-+	s.List.SelectedBackground, s.List.SelectedText = Transparent, Transparent
-+	tt.Frame()
-+	if row.bg != theme.Accent || row.ts.color != theme.AccentText {
-+		t.Fatal("clearing colors did not restore native selection")
-+	}
-+}
-+
-+func TestTableRowClickKeepsNativeControlsAndEnter(t *testing.T) {
-+	cursor, actions, submits := -1, 0, 0
-+	var clicks []int
-+	s := ListState{Selected: &cursor, OnRowClick: func(row int) { clicks = append(clicks, row) }}
-+	tt := NewTester(func(c *Context) {
-+		Table(c, &s, []TableColumn{{Title: "Name"}}, 2, func(row, col int) {
-+			Textf(c, "row %d", row)
-+			if row == 0 {
-+				Button(c, "Object action").OnClick(func() { actions++ })
-+			}
-+		}).Fill().OnSubmit(func() { submits++ })
-+	}, 400, 200)
-+	if err := tt.Click("row 0"); err != nil {
-+		t.Fatal(err)
-+	}
-+	if cursor != 0 || len(clicks) != 1 || clicks[0] != 0 {
-+		t.Fatal("row click lost native cursor or action")
-+	}
-+	tt.Key(0, KeyEnter)
-+	if submits != 1 || len(clicks) != 1 {
-+		t.Fatal("Enter became a pointer action")
-+	}
-+	if err := tt.Click("Object action"); err != nil {
-+		t.Fatal(err)
-+	}
-+	if actions != 1 || len(clicks) != 1 {
-+		t.Fatal("descendant button also invoked row action")
-+	}
-+	r, _ := tt.Find("row 0")
-+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-+	if len(clicks) != 3 || submits != 1 {
-+		t.Fatal("double click added a third submit action")
-+	}
-+	tt.ClickAtWith(Cmd, r.X+r.W/2, r.Y+r.H/2)
-+	if len(clicks) != 3 {
-+		t.Fatal("modified selection click activated the row")
-+	}
-+}
---- a/ui/outline.go
-+++ b/ui/outline.go
-@@ -23,6 +23,11 @@
- 	List ListState
- 	// Open holds the items showing their children.
- 	Open Selection[K]
-+	// OnOpenChange runs once for each changed item from native pointer,
-+	// keyboard or accessibility expansion input. Rendering never calls it.
-+	OnOpenChange func(item K, open bool)
-+	// ReduceMotion makes the default disclosure arrow turn immediately.
-+	ReduceMotion bool
- 	// Indent is the width in DIPs each level adds before a row's arrow,
- 	// without a Prefix, the theme's Space(4) when zero. It must not be
- 	// negative.
-@@ -106,10 +111,14 @@
- 
- // setOpen opens or closes an item, and with all its children's children.
- func (s *OutlineState[K]) setOpen(item K, open, all bool, children func(K) []K) {
-+	wasOpen := s.Open.Has(item)
- 	if open {
- 		s.Open.Add(item)
- 	} else {
- 		s.Open.Remove(item)
-+	}
-+	if wasOpen != open && s.OnOpenChange != nil {
-+		s.OnOpenChange(item, open)
- 	}
- 	if all {
- 		for _, kid := range children(item) {
-@@ -247,7 +256,10 @@
- 	}
- 	a := arrow().Size(t.Space(4), t.Space(4))
- 	if r.branch {
--		turn := a.Animate("open", 90*b2f(open), 150*time.Millisecond)
-+		turn := 90 * b2f(open)
-+		if !s.ReduceMotion {
-+			turn = a.Animate("open", turn, 150*time.Millisecond)
-+		}
- 		rtl := a.rtl()
- 		a.Draw(func(p *Painter, rect Rect) {
- 			p.StrokePath(disclosurePath(rect, turn, rtl), 1.5, arrowColor(t, item))
-@@ -316,6 +328,9 @@
- // the accent's text on the item chosen.
- func arrowColor(t *Theme, item *node) Color {
- 	if item != nil && item.checked == 2 {
-+		if item.ts.set&setColor != 0 {
-+			return item.ts.color
-+		}
- 		return t.AccentText
- 	}
- 	return t.TextMuted
---- /dev/null
-+++ b/ui/outline_reveal_test.go
-@@ -0,0 +1,146 @@
-+package ui
-+
-+import (
-+	"fmt"
-+	"testing"
-+	"time"
-+)
-+
-+func TestOutlineExpansionInputCallback(t *testing.T) {
-+	selected := 0
-+	events := []string{}
-+	s := OutlineState[string]{List: ListState{Selected: &selected}, OnOpenChange: func(id string, open bool) { events = append(events, fmt.Sprint(id, ":", open)) }}
-+	children := func(id string) []string {
-+		if id == "a" {
-+			return []string{"child"}
-+		}
-+		return nil
-+	}
-+	tt := coreNewTester(func(c *context) {
-+		coreOutlineTable(c, &s, []TableColumn{{Title: "Name"}}, []string{"a", "z"}, children, func(id string, col int) { coreText(c, id) }).Fill()
-+	}, 300, 200)
-+	tt.Click("a")
-+	tt.Key(0, KeyRight)
-+	if len(events) != 1 || events[0] != "a:true" {
-+		t.Fatalf("missing native expansion event: %v", events)
-+	}
-+	tt.Frame()
-+	tt.Frame()
-+	if len(events) != 1 {
-+		t.Fatal("rendering repeated event")
-+	}
-+	tt.Key(0, KeyLeft)
-+	if len(events) != 2 || events[1] != "a:false" {
-+		t.Fatalf("missing collapse event: %v", events)
-+	}
-+}
-+
-+func TestOutlineRowRevealGhostsAndScrollCancellation(t *testing.T) {
-+	selected := 0
-+	s := OutlineState[string]{List: ListState{Selected: &selected, ReorderAnimation: &Snappy, RevealRows: true, KeepOffset: true}}
-+	children := func(id string) []string {
-+		if id == "a" {
-+			return []string{"a1", "a2"}
-+		}
-+		return nil
-+	}
-+	nodes := map[string]*node{}
-+	tt, now := clockTester(func(c *context) {
-+		coreOutlineTable(c, &s, []TableColumn{{Title: "Name"}}, []string{"a", "z"}, children, func(id string, col int) {
-+			for n := c.parent; n != nil; n = n.parent {
-+				if n.listRow {
-+					nodes[id] = n
-+					break
-+				}
-+			}
-+			coreText(c, id)
-+		}).Fill()
-+	}, 300, 200)
-+	tt.Click("a")
-+	tt.Key(0, KeyRight)
-+	*now = now.Add(60 * time.Millisecond)
-+	tt.Frame()
-+	if r := tt.rt.trans[nodes["a1"].id]; r == nil || r.t.Enter == nil {
-+		t.Fatal("new child has no reveal transition")
-+	}
-+	tt.Key(0, KeyDown)
-+	bounds := nodes["a"].Bounds()
-+	tt.ClickAt(bounds.X+18, bounds.Y+16)
-+	if s.Open.Has("a") || selected != 0 {
-+		t.Fatal("collapse failed to return current row to ancestor")
-+	}
-+	ghosts := 0
-+	for _, r := range tt.rt.trans {
-+		if r.ghost != nil {
-+			ghosts++
-+		}
-+	}
-+	if ghosts == 0 {
-+		t.Fatal("removed children have no exit copies")
-+	}
-+	s.List.ReorderAnimation, s.List.RevealRows = nil, false
-+	tt.Frame()
-+	for _, r := range tt.rt.trans {
-+		if r.ghost != nil {
-+			t.Fatal("disabling motion kept an already departing row")
-+		}
-+	}
-+	*now = now.Add(time.Second)
-+	tt.Frame()
-+	tt.Frame()
-+	if tt.FramePending() {
-+		t.Fatal("reveal failed to settle")
-+	}
-+	// Virtual materialization from scrolling must never create exit trails.
-+	state := ListState{ReorderAnimation: &Snappy, RevealRows: true, KeepOffset: true, Key: func(i int) any { return i }}
-+	view, clock := clockTester(func(c *context) {
-+		coreTable(c, &state, []TableColumn{{Title: "N"}}, 1000, func(i, col int) { coreText(c, fmt.Sprint(i)).Height(30) }).Fill()
-+	}, 300, 200)
-+	state.ScrollTo(500, Start)
-+	view.Frame()
-+	for _, r := range view.rt.trans {
-+		if r.ghost != nil {
-+			t.Fatal("scroll left an exit copy")
-+		}
-+	}
-+	*clock = clock.Add(time.Second)
-+	view.Frame()
-+	state.RevealRows = false
-+	state.ReorderAnimation = nil
-+	view.Frame()
-+	for _, r := range view.rt.trans {
-+		if r.ghost != nil {
-+			t.Fatal("reduced row motion retained a copy")
-+		}
-+	}
-+}
-+
-+func TestOutlineScrollCancelsAlreadyDepartingRows(t *testing.T) {
-+	s := OutlineState[string]{List: ListState{ReorderAnimation: &Snappy, RevealRows: true, KeepOffset: true}}
-+	s.Open.Add("a")
-+	children := func(id string) []string {
-+		if id == "a" {
-+			return []string{"a1", "a2", "a3", "a4", "a5", "a6"}
-+		}
-+		return nil
-+	}
-+	tt, _ := clockTester(func(c *context) {
-+		coreOutlineTable(c, &s, []TableColumn{{Title: "Name"}}, []string{"a", "z", "z1", "z2", "z3", "z4", "z5"}, children, func(id string, col int) { coreText(c, id).Height(30) }).Fill()
-+	}, 300, 200)
-+	s.Open.Remove("a")
-+	tt.Frame()
-+	ghost := false
-+	for _, r := range tt.rt.trans {
-+		ghost = ghost || r.ghost != nil
-+	}
-+	if !ghost {
-+		t.Fatal("test requires an active departing row")
-+	}
-+	s.List.ScrollToEnd()
-+	tt.Frame()
-+	for _, r := range tt.rt.trans {
-+		if r.ghost != nil {
-+			t.Fatal("scrolling retained a departing row")
-+		}
-+	}
-+}
---- a/ui/value_input.go
-+++ b/ui/value_input.go
-@@ -351,7 +351,7 @@
- 			f.owner.Focus()
- 		}
- 	}
--	if n.DoubleClicked() {
-+	if n.DoubleClicked() && f.s.OnRowClick == nil {
- 		f.owner.st.markSubmitted()
- 	}
- 	if !st.pressed {
---- /dev/null
-+++ b/ui/text_motion_test.go
-@@ -0,0 +1,73 @@
-+package ui
-+
-+import (
-+	"bytes"
-+	"fmt"
-+	"testing"
-+	"time"
-+)
-+
-+func TestTextMotionUsesSpanLocalClustersWithoutRelayout(t *testing.T) {
-+	frame := TextMotionFrame{Glyphs: []TextGlyphMotion{{Opacity: 1}, {Opacity: 1}}, Active: true}
-+	builds := 0
-+	tt := NewTester(func(c *Context) {
-+		builds++
-+		RichText(c, Span{Text: "xx"}, Span{Text: "AB", Motion: &frame}).FontSize(20).
-+			Draw(func(p *Painter, _ Rect) { p.AnimationFrameRate(30) })
-+	}, 200, 80)
-+	r, ok := tt.Find("xxAB")
-+	if !ok {
-+		t.Fatal("missing native text")
-+	}
-+	initial := append([]byte(nil), tt.Image().Pix...)
-+	count := builds
-+	frame.Glyphs[0] = TextGlyphMotion{Opacity: 0}
-+	frame.Glyphs[1] = TextGlyphMotion{Opacity: .7, OffsetY: 4, Blur: 1}
-+	tt.Advance(34 * time.Millisecond)
-+	after, _ := tt.Find("xxAB")
-+	if builds != count || after != r || !tt.HasText("xxAB") || bytes.Equal(initial, tt.Image().Pix) {
-+		t.Fatal("glyph motion rebuilt, changed geometry/semantics, or did not paint")
-+	}
-+	// The first span has no motion frame; source indices in the second span
-+	// must be rebased before looking up its two local poses.
-+	for y := 0; y < 40; y++ {
-+		for x := 0; x < 16; x++ {
-+			i := tt.Image().PixOffset(x, y)
-+			if !bytes.Equal(initial[i:i+4], tt.Image().Pix[i:i+4]) {
-+				t.Fatal("a later span's pose affected the prefix")
-+			}
-+		}
-+	}
-+	frame.Glyphs = nil
-+	tt.Advance(34 * time.Millisecond)
-+	if !bytes.Equal(initial, tt.Image().Pix) {
-+		t.Fatal("missing poses did not restore the ordinary glyphs")
-+	}
-+}
-+
-+func TestTextMotionRetainedLayoutMatchesNativeSingleLine(t *testing.T) {
-+	for _, direction := range []Direction{LeftToRight, RightToLeft} {
-+		for _, label := range []string{"A long status that needs native truncation", "第一行\n第二行\n第三行"} {
-+			for _, marker := range []string{"", "..."} {
-+				t.Run(fmt.Sprintf("%s/%s/%q", direction, label, marker), func(t *testing.T) {
-+					frame := &TextMotionFrame{}
-+					native := NewTester(func(c *Context) {
-+						Column(c).Size(200, 80).Direction(direction).Children(func() {
-+							RichText(c, Span{Text: label, Motion: frame}).Width(92).SingleLine().Ellipsis(marker).FontSize(14).FontWeight(500)
-+						})
-+					}, 200, 80)
-+					retained := NewTester(func(c *Context) {
-+						Column(c).Size(200, 80).Direction(direction).Children(func() {
-+							layout := ShapeRichTextWith([]Span{{Text: label, Motion: frame}}, Font{Family: c.Theme().Font, Size: 14, Weight: 500}, TextShape{Width: 92, MaxLines: 1, Ellipsis: marker, Direction: direction})
-+							_, h := layout.Size()
-+							Box(c).Size(92, h).Draw(func(p *Painter, r Rect) { p.TextLayout(layout, r.X, r.Y, p.Theme().Text) })
-+						})
-+					}, 200, 80)
-+					if !bytes.Equal(native.Image().Pix, retained.Image().Pix) {
-+						t.Fatal("retained truncation differs from native single-line text")
-+					}
-+				})
-+			}
-+		}
-+	}
-+}
---- a/ui/text_layout.go
-+++ b/ui/text_layout.go
-@@ -97,6 +97,11 @@
- type TextShape struct {
- 	// Width wraps lines at it, in DIPs; zero only breaks at newlines.
- 	Width float32
-+	// MaxLines limits displayed lines, using the same native truncation as
-+	// Element.MaxLines. Zero leaves the line count unlimited.
-+	MaxLines int
-+	// Ellipsis ends truncated text; empty uses the native default "…".
-+	Ellipsis string
- 	// Align aligns the lines within Width: Start (the default, the right
- 	// in right-to-left paragraphs, and of a right-to-left Direction),
- 	// Center or End.
-@@ -147,7 +152,8 @@
- 
- func shapeTextAligned(s string, font Font, shape TextShape, spans []Span) *TextLayout {
- 	params := text.Params{Text: s, Style: font.style(), Width: shape.Width, KeepSpaces: true, Spans: encodeSpans(spans), RTL: shape.Direction == RightToLeft,
--		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty}
-+		Justify: shape.Justify, Indent: shape.Indent, NoBreakWords: shape.NoBreakWords, Balance: shape.Balance, Pretty: shape.Pretty,
-+		MaxLines: shape.MaxLines, Ellipsis: shape.Ellipsis}
- 	if shape.Justify {
- 		text.Shared().UseJustify()
- 	}
---- /dev/null
-+++ b/ui/repaint_rate_test.go
-@@ -0,0 +1,138 @@
-+package ui
-+
-+import (
-+	"fmt"
-+	"testing"
-+	"time"
-+
-+	"github.com/egoist/mygo/internal/platform"
-+)
-+
-+func TestAnimationFrameRateUnknownRefresh(t *testing.T) {
-+	for _, hz := range []int{60, 90, 120} {
-+		t.Run(fmt.Sprint(hz), func(t *testing.T) {
-+			draws := 0
-+			tt := newRepaintTester(func(c *context) {
-+				coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) {
-+					draws++
-+					p.AnimationFrameRate(30)
-+				})
-+			})
-+			tt.h.hz = 0
-+			tt.rt.changed()
-+			tt.frame(0)
-+			start, builds := draws, tt.builds
-+			for range hz * 2 {
-+				if built, more := tt.frame(time.Second / time.Duration(hz)); built || !more {
-+					t.Fatalf("pure repaint built=%v, requested=%v", built, more)
-+				}
-+			}
-+			if got := draws - start; got != 60 || tt.builds != builds {
-+				t.Fatalf("unknown refresh with %d callbacks/s: %d paints, %d extra builds; want 60 paints over 2s and no builds", hz, got, tt.builds-builds)
-+			}
-+		})
-+	}
-+}
-+
-+func TestAnimationFrameRateUnknownRefreshChanges(t *testing.T) {
-+	rate, full, moving := float32(30), false, true
-+	draws := 0
-+	tt := newRepaintTester(func(c *context) {
-+		coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) {
-+			draws++
-+			if moving {
-+				p.AnimationFrameRate(30)
-+			}
-+		})
-+		coreBox(c).Size(10, 10).Draw(func(p *Painter, _ Rect) {
-+			if moving {
-+				p.AnimationFrameRate(rate)
-+			}
-+			if full {
-+				p.AnimationFrame()
-+			}
-+		})
-+	})
-+	tt.h.hz = 0
-+	reset := func() { tt.rt.changed(); tt.frame(0) }
-+	reset()
-+	before := draws
-+	tt.frame(time.Second / 60)
-+	if draws != before {
-+		t.Fatal("painted before the 30fps deadline")
-+	}
-+	tt.rt.event(platform.SurfaceEvent{Kind: platform.PointerMove, X: 150, Y: 50})
-+	if built, _ := tt.frame(time.Millisecond); !built || draws == before {
-+		t.Fatal("pacing delayed input")
-+	}
-+	tt.rt.changed()
-+	if built, _ := tt.frame(time.Millisecond); !built {
-+		t.Fatal("pacing delayed an application update")
-+	}
-+	// A second painter's higher rate wins; unrestricted paint requests win too.
-+	for _, unrestricted := range []bool{false, true} {
-+		full = unrestricted
-+		rate = 60
-+		if full {
-+			rate = 30
-+		}
-+		reset()
-+		start := draws
-+		for range 60 {
-+			tt.frame(time.Second / 60)
-+		}
-+		if draws-start != 60 {
-+			t.Fatal("pacing ignored a faster painter")
-+		}
-+	}
-+	full = false
-+	rate = 30
-+	reset()
-+	// Finite view animation must not inherit pure-paint pacing.
-+	tt.rt.animating = true
-+	tt.rt.next()
-+	if tt.rt.paceSkips() {
-+		t.Fatal("paced a view animation")
-+	}
-+	tt.rt.animating = false
-+	reset()
-+	tt.h.hidden = true
-+	before = draws
-+	tt.frame(time.Second / 60)
-+	if !tt.rt.held || draws != before {
-+		t.Fatal("hidden animation kept painting")
-+	}
-+	tt.h.hidden = false
-+	reset()
-+	moving = false
-+	reset()
-+	if tt.FramePending() {
-+		t.Fatal("static/reduced-motion drawing kept requesting frames")
-+	}
-+}
-+
-+func TestAnimationFrameRateUnknownRefreshImmediateSurface(t *testing.T) {
-+	draws := 0
-+	tt := newRepaintTester(func(c *context) {
-+		coreBox(c).Size(100, 20).Draw(func(p *Painter, _ Rect) { draws++; p.AnimationFrameRate(30) })
-+	})
-+	tt.h.hz = 0
-+	tt.h.atOnce = true
-+	tt.rt.changed()
-+	tt.frame(0)
-+	before := draws
-+	if _, more := tt.frame(time.Millisecond); more || tt.rt.repaintDue.IsZero() || draws != before {
-+		t.Fatal("immediate surface did not wait on its repaint timer")
-+	}
-+	due := tt.rt.repaintDue
-+	tt.frame(due.Sub(tt.clock))
-+	if draws != before+1 {
-+		t.Fatal("timer deadline did not repaint")
-+	}
-+	// A late timer must not retain a deadline far behind the current clock.
-+	tt.frame(time.Millisecond)
-+	tt.frame(time.Second)
-+	if tt.clock.Sub(tt.rt.pacedAt) > time.Second/30 {
-+		t.Fatal("late timer left pacing in the past")
-+	}
-+}
