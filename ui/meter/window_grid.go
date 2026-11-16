@@ -94,6 +94,12 @@ func (g contextWindowGeometry) at(x, y float32) int {
 	return row*contextWindowColumns + col
 }
 
+// Rebase interrupted transitions at the same stagger used by the painter.
+func contextWindowCellProgress(i int, progress float32) float32 {
+	lag := float32(i) / contextWindowCells * .18
+	return max(0, min(1, (progress-lag)/(1-lag)))
+}
+
 func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced bool) {
 	grid := ui.Box(c).FillWidth().MinWidth(0).AspectRatio(float32(contextWindowColumns) / contextWindowRows)
 	label := i18n.Text(c, "usageContext", nil) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
@@ -154,8 +160,7 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 		running := false
 		for i, cell := range s.cells {
 			box := s.grid.cell(i)
-			lag := float32(i) / contextWindowCells * .18
-			progress := max(0, min(1, (s.progress-lag)/(1-lag)))
+			progress := contextWindowCellProgress(i, s.progress)
 			color := s.fromColors[i].Mix(cell.color, progress)
 			if phase == ContextCompactionRunning && affected[i] && !reduced {
 				t := p.Now().Sub(epoch).Seconds() - math.Min(.36, float64(i)/contextWindowCells*.36)

@@ -122,7 +122,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		s.receiptReveal = false
 		s.from = contextWindowLerp(s.from, s.target, s.progress)
 		for i := range cells {
-			s.fromColors[i] = s.fromColors[i].Mix(s.cells[i].color, s.progress)
+			s.fromColors[i] = s.fromColors[i].Mix(s.cells[i].color, contextWindowCellProgress(i, s.progress))
 		}
 		s.target = target
 		s.cells = cells
@@ -191,7 +191,14 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 					label = i18n.Text(c, "windowCell", map[string]any{"amount": contextUsageAmount(ContextAmount{Known: true, Amount: v.Window.Amount / contextWindowCells})})
 				}
 				if active >= 0 {
-					label = items[active].label + " · " + contextUsageAmount(ContextAmount{Known: true, Amount: items[active].value})
+					value := v.Used
+					for _, row := range rows {
+						if row.key == items[active].key {
+							value = row.value
+							break
+						}
+					}
+					label = items[active].label + " · " + contextUsageAmount(value)
 				}
 				ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				if contextWindowThreshold(o.Threshold) {
