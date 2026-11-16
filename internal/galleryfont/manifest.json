@@ -1,0 +1,44 @@
+[
+  {
+    "source": "geist.ttf",
+    "file": "geist.woff2",
+    "family": "Mila UI Geist",
+    "style": "normal",
+    "weight": "100 900",
+    "release": "v1.9.2",
+    "font_version": "Version 1.900",
+    "url": "https://github.com/vercel/geist-font/releases/tag/v1.9.2",
+    "source_bytes": 169056,
+    "bytes": 69828,
+    "source_sha256": "b34955a09f71d9ac4b67e54cedb1825d3d5264c7992dbbafa0802080d617e241",
+    "sha256": "e173c6d8fb0a339c7ad6c82e3773100cfe1347f39c8da1cdd44c94d2e3c17ca1"
+  },
+  {
+    "source": "geist-italic.ttf",
+    "file": "geist-italic.woff2",
+    "family": "Mila UI Geist",
+    "style": "italic",
+    "weight": "100 900",
+    "release": "v1.9.2",
+    "font_version": "Version 1.900",
+    "url": "https://github.com/vercel/geist-font/releases/tag/v1.9.2",
+    "source_bytes": 174584,
+    "bytes": 73044,
+    "source_sha256": "4eeb1676258a06e609dda278e569081919249872daa5aa10f95bff485e9bbdf4",
+    "sha256": "01115bfdb15e9aacfe1c950d81544061e0b0d2a5228755ec0b9e9ba3ab2c36a9"
+  },
+  {
+    "source": "noto-sc.ttf",
+    "file": "noto-sc.woff2",
+    "family": "Mila UI Noto Sans SC",
+    "style": "normal",
+    "weight": "100 900",
+    "release": "2.004-H2",
+    "font_version": "Version 2.004-H2;hotconv 1.0.118;makeotfexe 2.5.65603",
+    "url": "https://github.com/google/fonts/tree/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc",
+    "source_bytes": 17772300,
+    "bytes": 7782072,
+    "source_sha256": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+    "sha256": "aef8c34277afad81ecd0227138a830263c0caea65b7aea66d1195395f097b55a"
+  }
+]

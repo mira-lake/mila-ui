@@ -9,6 +9,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import time
@@ -73,8 +74,30 @@ def confirms_version(url, expected):
                for key in ('version', 'commit', 'working_tree_dirty', 'wasm_sha256'))
 
 
+def copy_typeface_assets(public):
+    """Package full, licensed host fonts separately from the Wasm module."""
+    source = ROOT / 'internal/galleryfont'
+    faces = json.loads((source / 'manifest.json').read_text())
+    for face in faces:
+        data = (source / 'assets' / face['file']).read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        if digest != face['sha256']:
+            raise RuntimeError('Font checksum mismatch: ' + face['file'])
+        filename = Path(face['file']).stem + '.' + digest[:12] + '.woff2'
+        face['asset'] = 'assets/' + filename
+        (public / face['asset']).write_bytes(data)
+    (public / 'fonts.json').write_text(json.dumps(faces, indent=2) + '\n')
+    shutil.copytree(ROOT / 'licenses/interface-fonts', public / 'font-licenses')
+    script = 'window.milaFontFaces=' + json.dumps(faces) + ';\n'
+    script += (ROOT / 'scripts/web-typeface.js').read_text()
+    filename = 'typeface.' + hashlib.sha256(script.encode()).hexdigest()[:12] + '.js'
+    (public / 'assets' / filename).write_text(script)
+    return filename
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--font-trial', action='store_true', help='include optional Geist/Noto host fonts and a system-font comparison')
     parser.add_argument('--build-only', action='store_true', help='build without publishing')
     parser.add_argument('--config', type=Path, help='optional local configuration; required for publishing')
     parser.add_argument('--output', type=Path, help='preview records/output directory')
@@ -136,8 +159,16 @@ const source=new Response(response.body.pipeThrough(new DecompressionStream('gzi
 const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.importObject);await go.run(app.instance);
 }catch(error){const p=document.createElement('div');p.id='error';p.textContent='组件展厅暂时未能载入，请刷新重试。\\n'+error;document.body.replaceChildren(p)}})();
 </script></body></html>'''.replace('VERSION', version).replace('RUNTIME', runtime_name).replace('WASM', wasm_name)
+    if args.font_trial:
+        typeface_name = copy_typeface_assets(public)
+        bar = '<aside id="font-trial"><span id="typeface-status"></span> · <a id="font-system">系统</a> / <a id="font-geist">方案 2</a> · <a href="fonts.json" target="_blank" rel="noopener">字体来源</a></aside>'
+        style = '#font-trial{position:fixed;bottom:0;right:8px;z-index:999;font:11px/20px system-ui;background:#1e1e1e;color:#ccc;padding:0 6px}#font-trial a{color:#a8c9f0}'
+        html = html.replace('</style>', style + '</style>').replace('<body>', '<body>' + bar)
+        html = html.replace('<script>\n', '<script src="assets/' + typeface_name + '"></script><script>\n', 1)
+        links = "for(const name of ['system','geist']){const u=new URL(location.href);u.searchParams.set('font',name);u.searchParams.delete('font-fail');document.getElementById('font-'+name).href=u.href;}\n"
+        html = html.replace('(async()=>{try{', links + '(async()=>{try{\nawait window.prepareMilaTypeface();', 1)
     (public/'index.html').write_text(html)
-    info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty}
+    info = {'version': version, 'build_number': build_number, 'commit': commit, 'built_at': now.isoformat(), 'scope': 'components-only', 'wasm_sha256': hashlib.sha256(wasm).hexdigest(), 'wasm_bytes': len(wasm), 'download_bytes': len(compressed), 'working_tree_dirty': dirty, 'font_trial': args.font_trial}
     (public/'version.json').write_text(json.dumps(info, indent=2)+'\n')
     if not args.build_only:
         (record/'version.json').write_text(json.dumps(info, indent=2)+'\n')
@@ -176,7 +207,7 @@ const go=new Go();const app=await WebAssembly.instantiateStreaming(source,go.imp
         api('/pages/assets/upload', jwt, 'POST', pending)
     api('/pages/assets/upsert-hashes', jwt, 'POST', {'hashes': list(manifest.values())})
     boundary = 'mila-'+uuid.uuid4().hex
-    fields = {'manifest': json.dumps(manifest), 'branch': 'main', 'commit_hash': commit, 'commit_message': 'Component preview '+version, 'commit_dirty': str(dirty).lower()}
+    fields = {'manifest': json.dumps(manifest), 'branch': config.get('branch', 'main'), 'commit_hash': commit, 'commit_message': 'Component preview '+version, 'commit_dirty': str(dirty).lower()}
     parts = [(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n').encode() for name, value in fields.items()]
     parts.append((f'--{boundary}\r\nContent-Disposition: form-data; name="_headers"; filename="_headers"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()+(public/'_headers').read_bytes()+b'\r\n')
     parts.append(f'--{boundary}--\r\n'.encode())

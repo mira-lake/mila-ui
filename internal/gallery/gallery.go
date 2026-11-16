@@ -52,6 +52,7 @@ type State struct {
 	closed         bool
 	update         func(func())
 
+	fontFamily              string
 	Appearance              *theme.Appearance
 	Dark                    bool
 	Page                    int
@@ -165,6 +166,9 @@ func New() *State {
 func (s *State) AdoptAppearance(a *theme.Appearance) {
 	if a == nil {
 		return
+	}
+	if s.fontFamily != "" {
+		a.Theme.Font = s.fontFamily
 	}
 	s.Appearance = a
 	s.Dark = a.Theme.Dark
