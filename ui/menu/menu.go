@@ -306,9 +306,9 @@ func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
 	if title == "" && detail == "" {
 		return
 	}
-	ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+	ui.Row(c).FillWidth().MinWidth(0).Padding(8, 10).AlignItems(ui.Center).Gap(menuItemGap).Children(func() {
 		if icon != nil {
-			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+			ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 			if title != "" {
