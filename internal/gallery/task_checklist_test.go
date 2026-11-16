@@ -95,3 +95,48 @@ func TestTaskChecklistDirectoryPreviewFitsItsRealSlot(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *testing.T) {
+	d := newStepperDemo(7)
+	d.Reduced = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(360).Children(func() { renderStepper(c, 7, &d) })
+	}, 390, 650)
+	tt.SetLocale("en")
+	first := d.Model.Items[0]
+	label := stepCopy("en", "Inspect") + ": " + first.Title
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if d.InspectedID != first.ID || d.Model.Items[0].State != first.State || !tt.HasText("This list: 1 of 4 completed") {
+		t.Fatal("projected action changed host state or lost the original task ID")
+	}
+	d.Disabled, d.InspectedID = true, ""
+	tt.Frame()
+	action, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok || !action.Disabled {
+		t.Fatalf("projection did not inherit its returned group's disabled setting: %+v", action)
+	}
+	tt.ClickAt(action.Bounds.X+action.Bounds.W/2, action.Bounds.Y+action.Bounds.H/2)
+	tt.Key(0, ui.KeyEnter)
+	if d.InspectedID != "" {
+		t.Fatal("disabled projection delivered an inspection")
+	}
+	d.Disabled, d.Details = false, false
+	d.advance()
+	tt.Frame()
+	if !tt.HasText("This list: 2 of 4 completed") {
+		t.Fatal("explicit host advance was not reflected in the checklist projection")
+	}
+	current := d.Model.Items[2]
+	marker, ok := tt.AccessByRole(ui.RoleStatus, current.Title+", In progress")
+	if !ok || marker.Description != "" {
+		t.Fatalf("hidden projection detail was retained: %+v", marker)
+	}
+	if err := tt.Click(stepCopy("en", "Inspect") + ": " + current.Title); err != nil {
+		t.Fatal(err)
+	}
+	if d.InspectedID != current.ID || d.Model.Items[2].State != status.StatusRunning {
+		t.Fatal("updated projection activated another task or completed it")
+	}
+}
