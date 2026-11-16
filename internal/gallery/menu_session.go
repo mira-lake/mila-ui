@@ -103,7 +103,7 @@ func renderSessionMenu(c *ui.Context, d *menuDemo) {
 			ui.Text(c, menuCopy(c.Locale(), "SessionTitle")).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
 			ui.Text(c, menuCopy(c.Locale(), "SessionDetail")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)
 		})
-		menu.ActionMenu(c, &d.Object, menu.ActionMenuOptions{ObjectID: "example-session", Title: menuCopy(c.Locale(), "SessionTitle"), Detail: menuCopy(c.Locale(), "SessionDetail"), HeaderIcon: brands.OpenAI(), TriggerLabel: menuCopy(c.Locale(), "SessionTrigger"), Actions: actions, MaxHeight: 640}, ui.Element{})
+		menu.ActionMenu(c, &d.Object, menu.ActionMenuOptions{ObjectID: "example-session", Title: menuCopy(c.Locale(), "SessionTitle"), Detail: menuCopy(c.Locale(), "SessionDetail"), HeaderIcon: brands.OpenAI(), TriggerLabel: menuCopy(c.Locale(), "SessionTrigger"), Actions: actions}, ui.Element{})
 	})
 }
 func sessionMenuCode(c *ui.Context, d *menuDemo) string {
@@ -121,6 +121,6 @@ func sessionMenuCode(c *ui.Context, d *menuDemo) string {
 	if d.ShowHints {
 		b.WriteString("c.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, \"rename\") })\nc.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, \"export\") })\n")
 	}
-	fmt.Fprintf(&b, "ui.Row(c).FillWidth().MinWidth(0).MinHeight(48).AlignItems(ui.Center).Gap(12).Children(func() {\n    ui.Box(c).Size(36, 36).Shrink(0).Radius(10).Background(c.Theme().TextMuted.Alpha(.1)).Center().Children(func() {\n        ui.Icon(c, brands.OpenAI()).Size(20, 20).TextColor(c.Theme().TextMuted).AccessHidden(true)\n    })\n    ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)\n    })\n    menu.ActionMenu(c, &model.Menu, menu.ActionMenuOptions{\n        ObjectID: originalObjectID, Title: %q, Detail: %q, HeaderIcon: brands.OpenAI(),\n        TriggerLabel: %q, MaxHeight: 640, Actions: actions,\n    }, ui.Element{})\n})", menuCopy(c.Locale(), "SessionTitle"), menuCopy(c.Locale(), "SessionDetail"), menuCopy(c.Locale(), "SessionTitle"), menuCopy(c.Locale(), "SessionDetail"), menuCopy(c.Locale(), "SessionTrigger"))
+	fmt.Fprintf(&b, "ui.Row(c).FillWidth().MinWidth(0).MinHeight(48).AlignItems(ui.Center).Gap(12).Children(func() {\n    ui.Box(c).Size(36, 36).Shrink(0).Radius(10).Background(c.Theme().TextMuted.Alpha(.1)).Center().Children(func() {\n        ui.Icon(c, brands.OpenAI()).Size(20, 20).TextColor(c.Theme().TextMuted).AccessHidden(true)\n    })\n    ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)\n    })\n    menu.ActionMenu(c, &model.Menu, menu.ActionMenuOptions{\n        ObjectID: originalObjectID, Title: %q, Detail: %q, HeaderIcon: brands.OpenAI(),\n        TriggerLabel: %q, Actions: actions,\n    }, ui.Element{})\n})", menuCopy(c.Locale(), "SessionTitle"), menuCopy(c.Locale(), "SessionDetail"), menuCopy(c.Locale(), "SessionTitle"), menuCopy(c.Locale(), "SessionDetail"), menuCopy(c.Locale(), "SessionTrigger"))
 	return b.String()
 }
