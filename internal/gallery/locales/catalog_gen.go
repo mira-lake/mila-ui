@@ -31609,3 +31609,115 @@ func RelatedWorking() string { return In(i18n.Locale()).RelatedWorking() }
 func (msgs Messages) RelatedWorking() string {
 	return Catalog.Format(msgs.locale, "relatedWorking", nil)
 }
+
+// UsageBarName returns a localized message.
+func UsageBarName() string { return In(i18n.Locale()).UsageBarName() }
+
+// UsageBarName returns a localized message.
+func (msgs Messages) UsageBarName() string {
+	return Catalog.Format(msgs.locale, "usageBarName", nil)
+}
+
+// UsageRowsName returns a localized message.
+func UsageRowsName() string { return In(i18n.Locale()).UsageRowsName() }
+
+// UsageRowsName returns a localized message.
+func (msgs Messages) UsageRowsName() string {
+	return Catalog.Format(msgs.locale, "usageRowsName", nil)
+}
+
+// UsageCycleName returns a localized message.
+func UsageCycleName() string { return In(i18n.Locale()).UsageCycleName() }
+
+// UsageCycleName returns a localized message.
+func (msgs Messages) UsageCycleName() string {
+	return Catalog.Format(msgs.locale, "usageCycleName", nil)
+}
+
+// UsageBarDescription returns a localized message.
+func UsageBarDescription() string { return In(i18n.Locale()).UsageBarDescription() }
+
+// UsageBarDescription returns a localized message.
+func (msgs Messages) UsageBarDescription() string {
+	return Catalog.Format(msgs.locale, "usageBarDescription", nil)
+}
+
+// UsageRowsDescription returns a localized message.
+func UsageRowsDescription() string { return In(i18n.Locale()).UsageRowsDescription() }
+
+// UsageRowsDescription returns a localized message.
+func (msgs Messages) UsageRowsDescription() string {
+	return Catalog.Format(msgs.locale, "usageRowsDescription", nil)
+}
+
+// UsageCycleDescription returns a localized message.
+func UsageCycleDescription() string { return In(i18n.Locale()).UsageCycleDescription() }
+
+// UsageCycleDescription returns a localized message.
+func (msgs Messages) UsageCycleDescription() string {
+	return Catalog.Format(msgs.locale, "usageCycleDescription", nil)
+}
+
+// UsageConsume returns a localized message.
+func UsageConsume() string { return In(i18n.Locale()).UsageConsume() }
+
+// UsageConsume returns a localized message.
+func (msgs Messages) UsageConsume() string {
+	return Catalog.Format(msgs.locale, "usageConsume", nil)
+}
+
+// UsageArchive returns a localized message.
+func UsageArchive() string { return In(i18n.Locale()).UsageArchive() }
+
+// UsageArchive returns a localized message.
+func (msgs Messages) UsageArchive() string {
+	return Catalog.Format(msgs.locale, "usageArchive", nil)
+}
+
+// UsageMedia returns a localized message.
+func UsageMedia() string { return In(i18n.Locale()).UsageMedia() }
+
+// UsageMedia returns a localized message.
+func (msgs Messages) UsageMedia() string {
+	return Catalog.Format(msgs.locale, "usageMedia", nil)
+}
+
+// UsagePrimary returns a localized message.
+func UsagePrimary() string { return In(i18n.Locale()).UsagePrimary() }
+
+// UsagePrimary returns a localized message.
+func (msgs Messages) UsagePrimary() string {
+	return Catalog.Format(msgs.locale, "usagePrimary", nil)
+}
+
+// UsageWeekly returns a localized message.
+func UsageWeekly() string { return In(i18n.Locale()).UsageWeekly() }
+
+// UsageWeekly returns a localized message.
+func (msgs Messages) UsageWeekly() string {
+	return Catalog.Format(msgs.locale, "usageWeekly", nil)
+}
+
+// UsageRemaining61 returns a localized message.
+func UsageRemaining61() string { return In(i18n.Locale()).UsageRemaining61() }
+
+// UsageRemaining61 returns a localized message.
+func (msgs Messages) UsageRemaining61() string {
+	return Catalog.Format(msgs.locale, "usageRemaining61", nil)
+}
+
+// UsageRemainingFormat returns a localized message.
+func UsageRemainingFormat() string { return In(i18n.Locale()).UsageRemainingFormat() }
+
+// UsageRemainingFormat returns a localized message.
+func (msgs Messages) UsageRemainingFormat() string {
+	return Catalog.Format(msgs.locale, "usageRemainingFormat", nil)
+}
+
+// UsageCycleMeaning returns a localized message.
+func UsageCycleMeaning() string { return In(i18n.Locale()).UsageCycleMeaning() }
+
+// UsageCycleMeaning returns a localized message.
+func (msgs Messages) UsageCycleMeaning() string {
+	return Catalog.Format(msgs.locale, "usageCycleMeaning", nil)
+}

@@ -7149,5 +7149,19 @@
   "relatedStatusIndicator": "单项任务或操作的状态。",
   "relatedActivityIndicator": "活动过程的视觉指示。",
   "relatedSessionStatus": "会话生命周期与协作状态。",
-  "relatedWorking": "工作过程、读数与阶段反馈。"
+  "relatedWorking": "工作过程、读数与阶段反馈。",
+  "usageBarName": "容量条",
+  "usageRowsName": "对齐读数行",
+  "usageCycleName": "周期读数行",
+  "usageBarDescription": "可独立放置的容量轨道。",
+  "usageRowsDescription": "标签、轨道与尾值对齐的独立读数。",
+  "usageCycleDescription": "消耗填充与周期时间刻度共用同一坐标。",
+  "usageConsume": "消耗容量",
+  "usageArchive": "归档",
+  "usageMedia": "图片与影音资料库",
+  "usagePrimary": "主额度",
+  "usageWeekly": "周额度",
+  "usageRemaining61": "剩余 61%",
+  "usageRemainingFormat": "剩余 %.1f%%",
+  "usageCycleMeaning": "填充：已消耗 · 竖标：7天周期已过30% · 4.9天后重置。主额度周期未知，不显示刻度。"
 }

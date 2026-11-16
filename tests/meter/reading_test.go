@@ -1,0 +1,128 @@
+package meter_test
+
+import (
+	"bytes"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"math"
+	"testing"
+	"time"
+)
+
+func TestCapacityBarCoordinatesAndTruth(t *testing.T) {
+	for _, width := range []int{32, 100, 237} {
+		for _, v := range []float64{0, 30, 95.8, 100, 112} {
+			ref := 30.0
+			o := meter.CapacityBarOptions{Value: v, Capacity: 100, Reference: &ref, Label: "Quota", Text: "remaining"}
+			views := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				views++
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).FillWidth().Children(func() { meter.CapacityBar(c, o) })
+			}, width, 200)
+			tt.Move(0, 180)
+			tt.Advance(time.Second)
+			img := tt.Image()
+			accent := theme.Theme(false).Accent
+			for _, x := range []int{width / 5, width * 4 / 5} {
+				r, g, b, _ := img.At(x, 7).RGBA()
+				filled := uint8(r>>8) == accent.R && uint8(g>>8) == accent.G && uint8(b>>8) == accent.B
+				if filled != (float64(x)+.5 < float64(width)*math.Min(1, v/100)) {
+					t.Fatalf("width %d value %g: wrong fill at %d", width, v, x)
+				}
+			}
+			o.Value = 10
+			tt.Frame()
+			before := views
+			tt.Advance(50 * time.Millisecond)
+			current := append([]byte(nil), tt.Image().Pix...)
+			if views != before {
+				t.Fatal("paint motion rebuilt View")
+			}
+			o.Value = 80
+			tt.Frame()
+			if !bytes.Equal(current, tt.Image().Pix) {
+				t.Fatal("retarget jumped from current pose")
+			}
+			before = views
+			tt.Advance(time.Second)
+			if views != before {
+				t.Fatal("retargeted paint motion rebuilt View")
+			}
+
+			idle := views
+			tt.Advance(time.Second)
+			if views != idle {
+				t.Fatal("idle rebuild loop")
+			}
+			for _, edge := range []float64{0, 100} {
+				ref = edge
+				tt.Frame()
+				im := tt.Image()
+				x := 0
+				if edge == 100 {
+					x = width - 1
+				}
+				r, g, b, _ := im.At(x, 2).RGBA()
+				ink := theme.Theme(false).Text
+				if uint8(r>>8) != ink.R || uint8(g>>8) != ink.G || uint8(b>>8) != ink.B {
+					t.Fatal("reference missing at boundary")
+				}
+			}
+		}
+	}
+}
+
+func TestReadingRowsAlignmentUnknownAndOverage(t *testing.T) {
+	for _, width := range []int{220, 460} {
+		o := meter.CapacityBarOptions{Capacity: 100, Value: 112}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(float32(width)).Children(func() {
+				meter.ReadingRow(c, meter.ReadingRowOptions{Label: "较长的中文名称 Archive", ValueText: "112 / 100 GB", Bar: o})
+				meter.ReadingRow(c, meter.ReadingRowOptions{Label: "Zero", ValueText: "0% remaining", Bar: meter.CapacityBarOptions{Capacity: 100}})
+			})
+		}, 500, 160)
+		a, _ := tt.Find("112 / 100 GB")
+		b, _ := tt.Find("0% remaining")
+		if a.X+a.W != b.X+b.W || a.X+a.W > float32(width) {
+			t.Fatal("tail columns not aligned")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleMeter, "较长的中文名称 Archive · 112.0% · 112 / 100 GB"); !ok {
+			t.Fatal("overage truth lost")
+		}
+		for _, value := range []float64{math.NaN(), math.Inf(1), -1} {
+			o.Value = value
+			tt.Frame()
+			if tt.HasText("112 / 100 GB") || !tt.HasText("—") {
+				t.Fatal("invalid reading pretended known")
+			}
+		}
+	}
+}
+
+func TestCapacityBarReducedMotionAndInvalidReference(t *testing.T) {
+	ref := math.NaN()
+	o := meter.CapacityBarOptions{Value: 20, Capacity: 100, Reference: &ref, Label: "Storage"}
+	views := 0
+	tt := ui.NewTester(func(c *ui.Context) { views++; c.SetTheme(theme.Theme(false)); meter.CapacityBar(c, o) }, 100, 40)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.SetZoom(1.25)
+	o.Value = 80
+	tt.Frame()
+	before := views
+	tt.Advance(time.Second)
+	if views != before || tt.FramePending() {
+		t.Fatal("reduced motion scheduled work")
+	}
+	// Invalid reference cannot appear at zero; the top lane stays unpainted.
+	ink := theme.Theme(false).Text
+	for _, bad := range []float64{math.NaN(), math.Inf(1), -1, 101} {
+		ref = bad
+		tt.Frame()
+		r, g, b, _ := tt.Image().At(0, 2).RGBA()
+		if uint8(r>>8) == ink.R && uint8(g>>8) == ink.G && uint8(b>>8) == ink.B {
+			t.Fatal("invalid reference invented a zero mark")
+		}
+	}
+}

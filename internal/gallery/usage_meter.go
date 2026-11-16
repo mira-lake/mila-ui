@@ -12,8 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage"}
-var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context"}
+var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings"}
+var usageMeterNames = []string{"Basic", "Segmented", "Compact", "Near", "Over", "Unknown", "Context", "Bar", "Rows", "Cycle"}
 
 func usageMeterIndex(id string) int       { return slices.Index(usageMeterIDs, id) }
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
@@ -26,7 +26,7 @@ type usageDemo struct {
 	Added, Known, Expanded, FilesOpen, Estimates, Unknown, initialized bool
 	code                                                               exampleCodeCache[usageCodeKey]
 }
-type usageFamily struct{ Forms, Previews [7]usageDemo }
+type usageFamily struct{ Forms, Previews [10]usageDemo }
 
 func (d *usageDemo) init() {
 	if !d.initialized {
@@ -129,7 +129,9 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 		width = 360
 	}
 	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).AlignSelf(ui.Start).Children(func() {
-		if index == 6 {
+		if index >= 7 {
+			renderCapacityReading(c, index, d)
+		} else if index == 6 {
 			meter.ContextUsagePanel(c, usageContext(d, c.Locale()), usageContextOptions(d))
 		} else {
 			meter.UsageMeter(c, usageOptions(index, d, c.Locale()))
@@ -139,6 +141,9 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 
 func usageMeterSource(index int, d *usageDemo, locale string) string {
 	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Estimates: d.Estimates, Unknown: d.Unknown}, func() string {
+		if index >= 7 {
+			return capacityReadingSource(index, d, locale)
+		}
 		if index == 6 {
 			v := usageContext(d, locale)
 			o := usageContextOptions(d)
@@ -185,7 +190,10 @@ func (s *State) usageMeterSections(index int) []documentSection {
 				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
-				if index == 5 {
+				if index >= 7 {
+					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}})
+					checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})
+				} else if index == 5 {
 					checkbox.Checkbox(c, &d.Known, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
 				} else {
 					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Add"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
@@ -206,7 +214,11 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 	if index == 6 {
 		group, module = "AI 组件", "上下文与用量"
 	}
-	return CatalogEntry{Index: 238 + index, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Doc: "docs/components/usage-meter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	page := 238 + index
+	if index >= 7 {
+		page = 480 + index - 7
+	}
+	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Doc: "docs/components/usage-meter.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.usageMeterSections(index) {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {

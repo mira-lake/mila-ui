@@ -2974,5 +2974,19 @@
   "relatedStatusIndicator": "State of one task or operation.",
   "relatedActivityIndicator": "Visual indication of ongoing activity.",
   "relatedSessionStatus": "Session lifecycle and collaboration state.",
-  "relatedWorking": "Work progress, readings and phase feedback."
+  "relatedWorking": "Work progress, readings and phase feedback.",
+  "usageBarName": "Capacity bar",
+  "usageRowsName": "Aligned readings",
+  "usageCycleName": "Cycle readings",
+  "usageBarDescription": "A standalone capacity track without a panel.",
+  "usageRowsDescription": "Independent readings with aligned labels, tracks and values.",
+  "usageCycleDescription": "Consumed capacity and elapsed time share one coordinate.",
+  "usageConsume": "Consume capacity",
+  "usageArchive": "Archive",
+  "usageMedia": "Media library",
+  "usagePrimary": "Primary",
+  "usageWeekly": "Weekly",
+  "usageRemaining61": "61% left",
+  "usageRemainingFormat": "%.1f%% left",
+  "usageCycleMeaning": "Fill: consumed · mark: 30% of 7-day cycle elapsed · resets in 4.9 days. Primary cycle unknown: no mark."
 }
