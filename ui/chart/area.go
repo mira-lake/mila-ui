@@ -66,8 +66,12 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 	n := len(s.data.Points)
 	g := &areaChartGeometry{revision: s.revision, visibility: s.visibility, mode: mode, low: make([][]float64, len(s.data.Series)), high: make([][]float64, len(s.data.Series)), total: make([]float64, n), complete: make([]bool, n), valid: mode <= AreaNormalized}
 	input := make([][]float64, len(s.data.Series))
+	visible := false
+	for _, series := range s.data.Series {
+		visible = visible || !s.hidden[series.ID]
+	}
 	for i := range n {
-		g.complete[i] = true
+		g.complete[i] = visible
 	}
 	for k, series := range s.data.Series {
 		input[k] = make([]float64, n)
@@ -95,17 +99,25 @@ func (s *LineChartState) areaGeometry(mode AreaChartMode) *areaChartGeometry {
 			g.high[k] = series.Values
 		}
 	} else {
-		how := chart.StackStandard
-		if mode == AreaNormalized {
-			how = chart.StackNormalized
-		}
-		stacks := chart.Stack(input, how)
+		// Preserve native signed boundaries, but divide directly below: the
+		// SDK's reciprocal-total normalization overflows for subnormal totals.
+		stacks := chart.Stack(input, chart.StackStandard)
 		for k, stack := range stacks {
 			g.low[k], g.high[k] = make([]float64, n), make([]float64, n)
 			for i, segment := range stack {
 				g.low[k][i], g.high[k][i] = segment.Lo, segment.Hi
 				if input[k][i] < 0 {
 					g.low[k][i], g.high[k][i] = segment.Hi, segment.Lo
+				}
+				// A small signed sum does not bound either side of a stack.
+				for _, bound := range []float64{segment.Lo, segment.Hi} {
+					if !lineFinite(bound) || math.Abs(bound) > math.MaxFloat64/8 {
+						g.valid = false
+					}
+				}
+				if mode == AreaNormalized && g.total[i] > 0 {
+					g.low[k][i] /= g.total[i]
+					g.high[k][i] /= g.total[i]
 				}
 				if !g.complete[i] {
 					g.low[k][i], g.high[k][i] = math.NaN(), math.NaN()
@@ -148,7 +160,12 @@ func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.
 			hi += pad
 		}
 	}
-	y := chart.NewLinear(lo, hi).Nice(4)
+	y := chart.NewLinear(lo, hi)
+	// Native round-tick reciprocals can overflow below the normal range.
+	// Keep the actual domain rather than adopting a collapsed/NaN nice scale.
+	if hi-lo >= 4*0x1p-1022 {
+		y = y.Nice(4)
+	}
 	if o.Range != nil {
 		y = chart.NewLinear(o.Range.Min, o.Range.Max)
 	}
@@ -157,7 +174,20 @@ func (g *areaChartGeometry) scale(s *LineChartState, o AreaChartOptions) (chart.
 		y = chart.NewLinear(0, 1)
 		y.Format = func(v float64) string { return fmt.Sprintf("%.0f%%", 100*v) }
 	}
-	return y, y.Ticks(4)
+	var ticks []chart.Tick
+	if y.Hi-y.Lo >= 4*0x1p-1022 {
+		ticks = y.Ticks(4)
+	}
+	if len(ticks) == 0 {
+		for _, value := range []float64{y.Lo, y.Hi} {
+			label := fmt.Sprintf("%g", value)
+			if y.Format != nil {
+				label = y.Format(value)
+			}
+			ticks = append(ticks, chart.Tick{At: y.At(value), Value: value, Label: label})
+		}
+	}
+	return y, ticks
 }
 
 func areaValue(c *ui.Context, s *LineChartState, g *areaChartGeometry, k, i int, format func(float64) string) string {
@@ -173,7 +203,7 @@ func areaValue(c *ui.Context, s *LineChartState, g *areaChartGeometry, k, i int,
 		if g.total[i] == 0 {
 			return text + " · —"
 		}
-		return text + fmt.Sprintf(" · %.1f%%", 100*value/g.total[i])
+		return text + fmt.Sprintf(" · %.1f%%", 100*(value/g.total[i]))
 	}
 	return text
 }

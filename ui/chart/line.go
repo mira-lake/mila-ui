@@ -98,12 +98,17 @@ func trendChart(c *ui.Context, s *LineChartState, o LineChartOptions, areaOption
 		chart.Plot(c, chart.Axes{Left: ticks, Bottom: xTicks, Label: label}, func(area ui.Element) {
 			area.Key("line-plot").Role(ui.RoleGroup).Label(o.Label).Description(o.Description).Disabled(o.Disabled)
 			if !o.Disabled {
-				chart.Select(c, area, &s.selected, xs, func(i int) string {
+				describe := func(i int) string {
 					if areaGeometry != nil {
 						return areaReading(c, s, areaGeometry, i, format, o.Unit)
 					}
 					return s.lineReading(c, i, format, o.Unit)
-				})
+				}
+				if areaGeometry != nil {
+					areaSelect(c, area, &s.selected, xs, describe)
+				} else {
+					chart.Select(c, area, &s.selected, xs, describe)
+				}
 			}
 			if o.OnActivate != nil && !o.Disabled && s.SelectedID() != "" && (area.Clicked() || area.Shortcut(0, ui.KeyEnter)) {
 				activated = s.SelectedID()
