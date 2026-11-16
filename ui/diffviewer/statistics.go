@@ -1,7 +1,6 @@
 package diffviewer
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -53,22 +52,6 @@ type DiffStatsOptions struct {
 	Label          string
 }
 
-func statsText(c *ui.Context, o DiffStatsOptions) (value, detail string, counted bool) {
-	keys := [...]string{"inlineStatsUnknown", "inlineStatsComplete", "inlineStatsPartial", "inlineStatsPending", "inlineStatsBinary", "inlineStatsUncountable"}
-	status := o.Status
-	if int(status) >= len(keys) {
-		status = StatsUnknown
-	}
-	detail = i18n.Text(c, keys[status], nil)
-	counted = status == StatsComplete || status == StatsPartial
-	if !counted {
-		return detail, detail, false
-	}
-	value = fmt.Sprintf("+%d −%d", o.Added, o.Deleted)
-	detail += ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": strconv.FormatUint(o.Added, 10), "deleted": strconv.FormatUint(o.Deleted, 10)})
-	return value, detail, true
-}
-
 func compactCount(n uint64) string {
 	for _, unit := range []struct {
 		div    uint64
@@ -99,9 +82,9 @@ func statsCells(added, deleted uint64) (green, red int) {
 	return green, filled - green
 }
 
-func groupedCount(n uint64) string {
-	digits := strconv.FormatUint(n, 10)
+func groupedCount(digits string) string {
 	var b strings.Builder
+	b.Grow(len(digits) + (len(digits)-1)/3)
 	for i := range digits {
 		if i > 0 && (len(digits)-i)%3 == 0 {
 			b.WriteByte(',')
@@ -135,7 +118,20 @@ func statisticsBar(c *ui.Context, o DiffStatsOptions) {
 // No DiffState, document, clock or business action is created. Key each instance
 // before construction; retain no returned element beyond the current build.
 func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
-	value, detail, counted := statsText(c, o)
+	keys := [...]string{"inlineStatsUnknown", "inlineStatsComplete", "inlineStatsPartial", "inlineStatsPending", "inlineStatsBinary", "inlineStatsUncountable"}
+	if int(o.Status) >= len(keys) {
+		o.Status = StatsUnknown
+	}
+	statusText := i18n.Text(c, keys[o.Status], nil)
+	value, detail := statusText, statusText
+	counted := o.Status == StatsComplete || o.Status == StatsPartial
+	var added, deleted string
+	if counted {
+		// Share decimal strings within this build, never across caller updates.
+		added, deleted = strconv.FormatUint(o.Added, 10), strconv.FormatUint(o.Deleted, 10)
+		value = "+" + added + " −" + deleted
+		detail += ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": added, "deleted": deleted})
+	}
 	t, services := c.Theme(), c.Services()
 	label := o.Label
 	if label == "" {
@@ -176,10 +172,6 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 					text = i18n.Text(c, "inlineStatsUncountableShort", nil)
 				case StatsUnknown:
 					text = "—"
-				default:
-					if o.Status > StatsUncountable {
-						text = "—"
-					}
 				}
 			}
 			e := ui.Text(c, text).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
@@ -194,9 +186,9 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 		if o.Variant == StatsBar {
 			statisticsBar(c, o)
 		} else {
-			added, deleted := strconv.FormatUint(o.Added, 10), strconv.FormatUint(o.Deleted, 10)
+			addText, deleteText := added, deleted
 			if o.Variant == StatsCompact {
-				added, deleted = compactCount(o.Added), compactCount(o.Deleted)
+				addText, deleteText = compactCount(o.Added), compactCount(o.Deleted)
 			}
 			addInk, deleteInk := t.TextMuted, t.TextMuted
 			if o.Added > 0 {
@@ -205,8 +197,8 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 			if o.Deleted > 0 {
 				deleteInk = t.Danger
 			}
-			ui.Text(c, "+"+added).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
-			ui.Text(c, "−"+deleted).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
+			ui.Text(c, "+"+addText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
+			ui.Text(c, "−"+deleteText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
 		}
 	})
 	if interactive {
@@ -218,11 +210,7 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 			display := detail
 			if counted {
-				key := "inlineStatsComplete"
-				if o.Status == StatsPartial {
-					key = "inlineStatsPartial"
-				}
-				display = i18n.Text(c, key, nil) + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": groupedCount(o.Added), "deleted": groupedCount(o.Deleted)})
+				display = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": groupedCount(added), "deleted": groupedCount(deleted)})
 			}
 			ui.Text(c, display).MinWidth(0).FontSize(theme.FontBody).FontFeatures("tnum").Selectable()
 			copied := value
