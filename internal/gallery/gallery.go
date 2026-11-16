@@ -109,6 +109,7 @@ type State struct {
 	Links                   linkFamily
 	Menus                   menuFamily
 	IdentityMenus           identityMenuFamily
+	DescriptiveMenus        descriptiveMenuFamily
 	HoldMenus               holdMenuFamily
 	Sliders                 sliderFamily
 	Selects                 selectFamily

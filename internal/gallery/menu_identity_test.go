@@ -39,3 +39,25 @@ func TestIdentityMenuGallerySelectionAndIsolation(t *testing.T) {
 		}
 	}
 }
+
+func TestDescriptiveMenuUsageAndOriginalAction(t *testing.T) {
+	s := New()
+	defer s.Close()
+	d := &s.DescriptiveMenus.Form
+	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Padding(20).Children(func() { renderDescriptiveMenu(c, d) }) }, 500, 500)
+	if err := tt.Click(descriptiveMenuCopy("zh-Hans", "Add")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(descriptiveMenuCopy("zh-Hans", "Plan")); err != nil {
+		t.Fatal(err)
+	}
+	if d.Last != "plan" || s.DescriptiveMenus.Preview.Last != "" {
+		t.Fatal("descriptive menu action leaked")
+	}
+	for _, language := range []string{"zh-Hans", "en"} {
+		code := descriptiveMenuCode(language)
+		if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

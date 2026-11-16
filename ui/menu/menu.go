@@ -41,11 +41,14 @@ type MenuShortcut struct {
 // Children open a native submenu and do not invoke the parent action.
 type MenuEntry struct {
 	ID, Label, Prefix, Description string
-	Icon, TrailingIcon             *ui.SVG
-	IconBadge, Badge               *badge.BadgeOptions
-	Shortcut                       *MenuShortcut
-	Disabled, Danger, KeepOpen     bool
-	Checked                        *bool
+	// InlineDescription puts Description after Label on the same baseline.
+	// Both use body size; weight and color distinguish their roles.
+	InlineDescription          bool
+	Icon, TrailingIcon         *ui.SVG
+	IconBadge, Badge           *badge.BadgeOptions
+	Shortcut                   *MenuShortcut
+	Disabled, Danger, KeepOpen bool
+	Checked                    *bool
 	// Selected is a read-only radio state; OnAction owns exclusive selection.
 	// Checked takes precedence when both are supplied.
 	Selected  *bool
@@ -164,7 +167,7 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 					}
 					shown = true
 					if group.Label != "" {
-						ui.Text(c, group.Label).Padding(8, 10, 6).FontSize(theme.FontCaption).FontWeight(500).TextColor(c.Theme().TextMuted)
+						ui.Text(c, group.Label).Padding(8, 10, 6).FontSize(theme.FontCaption).FontWeight(400).TextColor(c.Theme().TextMuted)
 					}
 					for _, entry := range group.Items {
 						c.Key(entry.ID)

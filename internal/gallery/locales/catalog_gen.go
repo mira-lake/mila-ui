@@ -6288,6 +6288,22 @@ func (msgs Messages) CatalogMenuDecorationPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_menu_decoration_purpose", nil)
 }
 
+// CatalogMenuDescriptiveName returns a localized message.
+func CatalogMenuDescriptiveName() string { return In(i18n.Locale()).CatalogMenuDescriptiveName() }
+
+// CatalogMenuDescriptiveName returns a localized message.
+func (msgs Messages) CatalogMenuDescriptiveName() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_descriptive_name", nil)
+}
+
+// CatalogMenuDescriptivePurpose returns a localized message.
+func CatalogMenuDescriptivePurpose() string { return In(i18n.Locale()).CatalogMenuDescriptivePurpose() }
+
+// CatalogMenuDescriptivePurpose returns a localized message.
+func (msgs Messages) CatalogMenuDescriptivePurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_descriptive_purpose", nil)
+}
+
 // CatalogMenuGroupedName returns a localized message.
 func CatalogMenuGroupedName() string { return In(i18n.Locale()).CatalogMenuGroupedName() }
 
@@ -18846,6 +18862,144 @@ func MenuDeleteConfirm() string { return In(i18n.Locale()).MenuDeleteConfirm() }
 // MenuDeleteConfirm returns a localized message.
 func (msgs Messages) MenuDeleteConfirm() string {
 	return Catalog.Format(msgs.locale, "menuDeleteConfirm", nil)
+}
+
+// MenuDescriptiveAdd returns a localized message.
+func MenuDescriptiveAdd() string { return In(i18n.Locale()).MenuDescriptiveAdd() }
+
+// MenuDescriptiveAdd returns a localized message.
+func (msgs Messages) MenuDescriptiveAdd() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveAdd", nil)
+}
+
+// MenuDescriptiveAttachments returns a localized message.
+func MenuDescriptiveAttachments() string { return In(i18n.Locale()).MenuDescriptiveAttachments() }
+
+// MenuDescriptiveAttachments returns a localized message.
+func (msgs Messages) MenuDescriptiveAttachments() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveAttachments", nil)
+}
+
+// MenuDescriptiveCode returns a localized message.
+func MenuDescriptiveCode() string { return In(i18n.Locale()).MenuDescriptiveCode() }
+
+// MenuDescriptiveCode returns a localized message.
+func (msgs Messages) MenuDescriptiveCode() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveCode", nil)
+}
+
+// MenuDescriptiveCodeDetail returns a localized message.
+func MenuDescriptiveCodeDetail() string { return In(i18n.Locale()).MenuDescriptiveCodeDetail() }
+
+// MenuDescriptiveCodeDetail returns a localized message.
+func (msgs Messages) MenuDescriptiveCodeDetail() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveCodeDetail", nil)
+}
+
+// MenuDescriptiveDocument returns a localized message.
+func MenuDescriptiveDocument() string { return In(i18n.Locale()).MenuDescriptiveDocument() }
+
+// MenuDescriptiveDocument returns a localized message.
+func (msgs Messages) MenuDescriptiveDocument() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveDocument", nil)
+}
+
+// MenuDescriptiveDocumentDetail returns a localized message.
+func MenuDescriptiveDocumentDetail() string { return In(i18n.Locale()).MenuDescriptiveDocumentDetail() }
+
+// MenuDescriptiveDocumentDetail returns a localized message.
+func (msgs Messages) MenuDescriptiveDocumentDetail() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveDocumentDetail", nil)
+}
+
+// MenuDescriptiveGoal returns a localized message.
+func MenuDescriptiveGoal() string { return In(i18n.Locale()).MenuDescriptiveGoal() }
+
+// MenuDescriptiveGoal returns a localized message.
+func (msgs Messages) MenuDescriptiveGoal() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveGoal", nil)
+}
+
+// MenuDescriptiveGoalDetail returns a localized message.
+func MenuDescriptiveGoalDetail() string { return In(i18n.Locale()).MenuDescriptiveGoalDetail() }
+
+// MenuDescriptiveGoalDetail returns a localized message.
+func (msgs Messages) MenuDescriptiveGoalDetail() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveGoalDetail", nil)
+}
+
+// MenuDescriptivePlan returns a localized message.
+func MenuDescriptivePlan() string { return In(i18n.Locale()).MenuDescriptivePlan() }
+
+// MenuDescriptivePlan returns a localized message.
+func (msgs Messages) MenuDescriptivePlan() string {
+	return Catalog.Format(msgs.locale, "menuDescriptivePlan", nil)
+}
+
+// MenuDescriptivePlanDetail returns a localized message.
+func MenuDescriptivePlanDetail() string { return In(i18n.Locale()).MenuDescriptivePlanDetail() }
+
+// MenuDescriptivePlanDetail returns a localized message.
+func (msgs Messages) MenuDescriptivePlanDetail() string {
+	return Catalog.Format(msgs.locale, "menuDescriptivePlanDetail", nil)
+}
+
+// MenuDescriptivePurpose returns a localized message.
+func MenuDescriptivePurpose() string { return In(i18n.Locale()).MenuDescriptivePurpose() }
+
+// MenuDescriptivePurpose returns a localized message.
+func (msgs Messages) MenuDescriptivePurpose() string {
+	return Catalog.Format(msgs.locale, "menuDescriptivePurpose", nil)
+}
+
+// MenuDescriptiveSlides returns a localized message.
+func MenuDescriptiveSlides() string { return In(i18n.Locale()).MenuDescriptiveSlides() }
+
+// MenuDescriptiveSlides returns a localized message.
+func (msgs Messages) MenuDescriptiveSlides() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveSlides", nil)
+}
+
+// MenuDescriptiveSlidesDetail returns a localized message.
+func MenuDescriptiveSlidesDetail() string { return In(i18n.Locale()).MenuDescriptiveSlidesDetail() }
+
+// MenuDescriptiveSlidesDetail returns a localized message.
+func (msgs Messages) MenuDescriptiveSlidesDetail() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveSlidesDetail", nil)
+}
+
+// MenuDescriptiveSpreadsheet returns a localized message.
+func MenuDescriptiveSpreadsheet() string { return In(i18n.Locale()).MenuDescriptiveSpreadsheet() }
+
+// MenuDescriptiveSpreadsheet returns a localized message.
+func (msgs Messages) MenuDescriptiveSpreadsheet() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveSpreadsheet", nil)
+}
+
+// MenuDescriptiveSpreadsheetDetail returns a localized message.
+func MenuDescriptiveSpreadsheetDetail() string {
+	return In(i18n.Locale()).MenuDescriptiveSpreadsheetDetail()
+}
+
+// MenuDescriptiveSpreadsheetDetail returns a localized message.
+func (msgs Messages) MenuDescriptiveSpreadsheetDetail() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveSpreadsheetDetail", nil)
+}
+
+// MenuDescriptiveTitle returns a localized message.
+func MenuDescriptiveTitle() string { return In(i18n.Locale()).MenuDescriptiveTitle() }
+
+// MenuDescriptiveTitle returns a localized message.
+func (msgs Messages) MenuDescriptiveTitle() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveTitle", nil)
+}
+
+// MenuDescriptiveTools returns a localized message.
+func MenuDescriptiveTools() string { return In(i18n.Locale()).MenuDescriptiveTools() }
+
+// MenuDescriptiveTools returns a localized message.
+func (msgs Messages) MenuDescriptiveTools() string {
+	return Catalog.Format(msgs.locale, "menuDescriptiveTools", nil)
 }
 
 // MenuDetails returns a localized message.

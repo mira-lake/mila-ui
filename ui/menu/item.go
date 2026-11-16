@@ -112,14 +112,26 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 				if e.Prefix != "" {
 					ui.Text(c, e.Prefix).Font("monospace").FontSize(theme.FontCaption).TextColor(foreground).Width(prefixWidth).Shrink(0).SingleLine().AccessHidden(true)
 				}
-				ui.Text(c, e.Label).MinWidth(0).Shrink(1).SingleLine().FontWeight(500)
+				if e.InlineDescription && e.Description != "" {
+					description := e.Description
+					if badgeDesc != "" {
+						description += " · " + badgeDesc
+					}
+					item.Description(description)
+					ui.RichText(c,
+						ui.Span{Text: e.Label, Weight: 600},
+						ui.Span{Text: "  " + e.Description, Weight: 400, Color: secondary},
+					).MinWidth(0).Shrink(1).SingleLine().AccessHidden(true)
+				} else {
+					ui.Text(c, e.Label).MinWidth(0).Shrink(1).SingleLine().FontWeight(600)
+				}
 			})
-			if e.Description != "" {
+			if e.Description != "" && !e.InlineDescription {
 				descText := e.Description
 				if badgeDesc != "" {
 					item.Description(descText + " · " + badgeDesc)
 				}
-				descNode := ui.Text(c, descText).FontSize(theme.FontCaption).TextColor(secondary).LineHeight(1.5)
+				descNode := ui.Text(c, descText).FontSize(theme.FontCaption).FontWeight(400).TextColor(secondary).LineHeight(1.5)
 				if badgeDesc == "" {
 					item.DescribedBy(descNode)
 				} else {
@@ -177,7 +189,7 @@ func menuCommandWidth(c *ui.Context, command string) float32 {
 }
 
 func menuCommandRowWidth(c *ui.Context, e MenuEntry, prefixWidth float32) float32 {
-	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: 500})
+	label, _ := c.MeasureText(0, ui.Span{Text: e.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: 600})
 	// Row padding, leading icon slot, panel padding/border and scrollbar allowance.
 	leading := theme.IconDefault
 	if e.Avatar != nil {
