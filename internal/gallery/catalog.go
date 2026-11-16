@@ -161,7 +161,14 @@ func buildGroupSubsections(group string, entries []CatalogEntry) []catalogSubsec
 	if group == pendingGroup {
 		return []catalogSubsection{{key: pendingGroup, entries: entries}}
 	}
-	modules := navigationModules[group]
+	// Entries already carry this query's stable ranking. First occurrence gives
+	// each module its best descendant without flattening the ownership tree.
+	var modules []string
+	for _, e := range entries {
+		if !slices.Contains(modules, e.NavigationModule) {
+			modules = append(modules, e.NavigationModule)
+		}
+	}
 	out := make([]catalogSubsection, 0, len(modules))
 	for _, module := range modules {
 		var sub []CatalogEntry
@@ -187,7 +194,7 @@ var catalogSearch struct {
 	byModule           map[string][]CatalogEntry
 	moduleSlugs        map[string]string
 	slugModules        map[string]string
-	text               map[string]string
+	fields             map[string]catalogSearchFields
 }
 
 var searchCategoryAliases = map[string]string{
@@ -233,29 +240,34 @@ func prepareCatalogSearch() {
 				catalogSearch.byGroupSubsections[group] = buildGroupSubsections(group, entries)
 			}
 		}
-		catalogSearch.text = make(map[string]string, len(catalogSearch.numeric))
+		catalogSearch.fields = make(map[string]catalogSearchFields, len(catalogSearch.numeric))
 		for _, e := range catalogSearch.numeric {
-			english := catalogText("en", e, "name") + " " + catalogText("en", e, "purpose") + " " + e.EnglishName + " " + e.Code + " " + e.ID + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule]
-			catalogSearch.text[e.ID] = strings.ToLower(english + " " + fmt.Sprintf("%d %s %s %s %s %s %s %s", e.Index, e.Name, browserName(e), e.Category, e.Purpose, e.Doc, navigationGroup(e), e.NavigationModule))
-			labels := ""
+			f := catalogSearchFields{
+				identity:    strings.ToLower(fmt.Sprintf("%s %s %d", e.Code, e.ID, e.Index)),
+				names:       []string{strings.ToLower(e.Name), strings.ToLower(e.EnglishName)},
+				module:      strings.ToLower(e.Category + " " + navigationGroup(e) + " " + e.NavigationModule + " " + navigationEnglishNames[navigationGroup(e)] + " " + navigationEnglishNames[e.NavigationModule] + " " + retainedNavigationNames[e.NavigationModule] + " " + retainedNavigationNames[navigationGroup(e)] + " " + retainedFormNames[e.Code]),
+				description: strings.ToLower(e.Purpose + " " + e.Doc),
+			}
 			for _, language := range galleryCatalog.Languages() {
-				labels += " " + navigationLocalizedText(language, navigationGroup(e)) + " " + navigationLocalizedText(language, e.NavigationModule)
+				f.names = append(f.names, strings.ToLower(catalogText(language, e, "name")), strings.ToLower(browserName(e)))
+				f.module += " " + strings.ToLower(navigationLocalizedText(language, navigationGroup(e))+" "+navigationLocalizedText(language, e.NavigationModule))
+				f.description += " " + strings.ToLower(catalogText(language, e, "purpose"))
 			}
 			for alias, target := range catalogModuleAliases {
 				if target == browserModuleKey(navigationGroup(e), e.NavigationModule) {
-					labels += " " + alias
+					f.module += " " + strings.ToLower(alias)
 				}
 			}
 			if navigationGroup(e) == "AI 组件" {
-				labels += " AI组件"
+				f.module += " ai组件"
 			}
 			for alias, code := range catalogCodeAliases {
 				if code == e.Code {
-					labels += " " + alias
+					f.identity += " " + alias
 				}
 			}
-			catalogSearch.text[e.ID] += strings.ToLower(labels)
-
+			f.locators = strings.Fields(f.identity)
+			catalogSearch.fields[e.ID] = f
 		}
 	})
 }
@@ -335,7 +347,8 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 	if alias, ok := searchCategoryAliases[category]; ok {
 		category = alias
 	}
-	words := strings.Fields(strings.ToLower(query))
+	query = strings.TrimSpace(strings.ToLower(query))
+	words := strings.Fields(query)
 	navigationFilter := false
 	for _, group := range browserGroups {
 		navigationFilter = navigationFilter || category == group
@@ -348,6 +361,7 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 		return slices.Clone(entries)
 	}
 	var out []CatalogEntry
+	scores := make(map[string]int)
 	for _, e := range entries {
 		if navigationFilter && navigationGroup(e) != category {
 			continue
@@ -355,18 +369,85 @@ func searchCatalog(query, category string, navigation bool) []CatalogEntry {
 		if !navigationFilter && category != "" && category != "全部分类" && category != e.Category {
 			continue
 		}
-		match := true
-		for _, word := range words {
-			if !strings.Contains(catalogSearch.text[e.ID], word) {
-				match = false
+		if len(words) == 0 {
+			out = append(out, e)
+		} else if score := catalogMatchScore(e, words, query); score > 0 {
+			out = append(out, e)
+			scores[e.ID] = score
+		}
+	}
+	if len(words) > 0 {
+		// Start in original navigation order so ties are independent of numeric
+		// aliases, registration order and map iteration.
+		sortNavigationEntries(out)
+		sort.SliceStable(out, func(i, j int) bool { return scores[out[i].ID] > scores[out[j].ID] })
+	}
+	return out
+}
+
+// A bounded immutable field index; query scores never retain UI or query history.
+type catalogSearchFields struct {
+	identity, module, description string
+	locators                      []string
+	names                         []string
+}
+
+func catalogMatchScore(e CatalogEntry, words []string, query string) int {
+	f := catalogSearch.fields[e.ID]
+	best, total := 0, 0
+	for _, word := range words {
+		rank := 0
+		if strings.Contains(f.description, word) {
+			rank = 1
+		}
+		if strings.Contains(f.module, word) {
+			rank = 2
+		}
+		for _, name := range f.names {
+			if strings.Contains(name, word) {
+				rank = 3
 				break
 			}
 		}
-		if match {
-			out = append(out, e)
+		if strings.Contains(f.identity, word) {
+			rank = max(rank, 2)
+		}
+		if rank == 0 {
+			return 0
+		}
+		best = max(best, rank)
+		total += rank
+	}
+	if slices.Contains(f.locators, query) {
+		return 10000
+	}
+	for _, name := range f.names {
+		if query == name {
+			return 5000
 		}
 	}
-	return out
+	return best*1000 + total*100/len(words)
+}
+
+// Stable first occurrence in ranked results determines group order. Empty
+// groups stay present for hidden edited preview retention in the overview.
+func catalogQueryGroups(query, category string) []string {
+	if strings.TrimSpace(query) == "" {
+		return browserGroups
+	}
+	var groups []string
+	for _, e := range browserMatches(query, category) {
+		g := navigationGroup(e)
+		if !slices.Contains(groups, g) {
+			groups = append(groups, g)
+		}
+	}
+	for _, g := range browserGroups {
+		if !slices.Contains(groups, g) {
+			groups = append(groups, g)
+		}
+	}
+	return groups
 }
 
 func splitBrowserModuleKey(modKey string) (group, module string) {

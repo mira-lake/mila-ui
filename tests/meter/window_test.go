@@ -555,3 +555,26 @@ func TestContextWindowDirectGridPressPinsWithoutPriorHover(t *testing.T) {
 		t.Fatal("following Escape did not fold and focus the header")
 	}
 }
+
+func TestContextWindowThresholdIsHostPolicy(t *testing.T) {
+	v := windowSnapshot(false)
+	v.Used.Amount = 450000 // Already beyond the supplied threshold.
+	open, files, calls := true, false, 0
+	o := windowOptions(&open, &files)
+	o.OnCompact = func() { calls++ }
+	tt := windowTester(&v, &o)
+	tt.SetLocale("en")
+	if !tt.HasText("Compaction threshold: 80%") {
+		t.Fatal("missing host threshold caption", tt.Texts())
+	}
+	tt.Advance(time.Second)
+	if calls != 0 {
+		t.Fatal("crossing threshold executed compaction")
+	}
+	if err := tt.Click("Compact context"); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || v.Used.Amount != 450000 {
+		t.Fatal("explicit host intent changed snapshot or callback count")
+	}
+}

@@ -599,7 +599,7 @@
   "windowOver": "Usage exceeds the context window; the grid shows window capacity.",
   "windowReleased": "Freed {amount}",
   "windowRunning": "Summarizing older messages",
-  "windowThreshold": "Compacts at {percent}%",
+  "windowThreshold": "Compaction threshold: {percent}%",
   "tagInputDuplicate": "{label} is already added.",
   "@tagInputDuplicate": {
     "placeholders": {
