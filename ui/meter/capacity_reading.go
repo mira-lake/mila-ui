@@ -19,9 +19,6 @@ type CapacityReadingOptions struct {
 // observations replace the value with a dash while preserving any qualifier.
 func CapacityReading(c *ui.Context, o CapacityReadingOptions) ui.Element {
 	bar := o.Bar
-	if bar.Size != CapacityBarCompact && bar.Size != CapacityBarRegular {
-		bar.Size = CapacityBarRegular
-	}
 	value := o.ValueText
 	if _, known := capacityRatio(bar); !known {
 		value = "—"

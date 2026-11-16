@@ -191,7 +191,7 @@ func TestReadingRowSingleLineTooltipAndFiniteHover(t *testing.T) {
 	tt.Advance(time.Second)
 	label, _ := tt.Find(name)
 	value, _ := tt.Find("112 / 100 GB")
-	if label.H != value.H || label.H > 20 {
+	if label.H != value.H || label.H > theme.FontBody*theme.LineHeightCaption {
 		t.Fatal("long label wrapped instead of staying on one line")
 	}
 	tt.Move(label.X+4, label.Y+label.H/2)
@@ -242,7 +242,7 @@ func TestCapacityBarReferenceGapAndScale(t *testing.T) {
 		img := tt.Image()
 		ink := theme.Theme(false).Text
 		first, last := -1, -1
-		y := int(2 * zoom)
+		y := int(3 * zoom)
 		for x := 0; x < img.Bounds().Dx(); x++ {
 			r, g, b, _ := img.At(x, y).RGBA()
 			if uint8(r>>8) == ink.R && uint8(g>>8) == ink.G && uint8(b>>8) == ink.B {
@@ -252,7 +252,7 @@ func TestCapacityBarReferenceGapAndScale(t *testing.T) {
 				last = x
 			}
 		}
-		if first < 0 || last-first+1 < 2 || math.Abs(float64(first+last+1)/2-30) > 1 {
+		if first < 0 || last-first+1 != max(1, int(math.Round(float64(zoom)))) || math.Abs(float64(first+last+1)/2-30) > 1 {
 			// The bar fills the zoomed viewport: its coordinate remains 30% of100px.
 			t.Fatalf("zoom %g: reference is not crisp on the shared coordinate: %d..%d", zoom, first, last)
 		}
