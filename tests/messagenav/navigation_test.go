@@ -100,22 +100,28 @@ func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 	}, 400, 240)
 	width := func() int {
 		img := tt.Image()
-		bg := img.RGBAAt(2, 81)
+		row, ok := tt.Find("4")
+		if !ok {
+			t.Fatal("wave target row missing")
+		}
+		y := int(row.Y + row.H/2)
+		bg := img.RGBAAt(390, y)
 		count := 0
-		for x := 4; x < 60; x++ {
-			if img.RGBAAt(x, 81) != bg {
+		for x := int(row.X); x < int(row.X+row.W); x++ {
+			if img.RGBAAt(x, y) != bg {
 				count++
 			}
 		}
 		return count
 	}
 	rest := width()
-	tt.Move(10, 81)
+	row, _ := tt.Find("4")
+	tt.Move(row.X+row.W/2, row.Y+row.H/2)
 	tt.Advance(60 * time.Millisecond)
 	moving := width()
 	tt.Advance(240 * time.Millisecond)
 	peak := width()
-	if rest < 10 || moving <= rest || peak < moving {
+	if rest < 8 || rest > 12 || moving <= rest || peak < moving || peak > 28 {
 		t.Fatalf("wave widths rest=%d moving=%d peak=%d", rest, moving, peak)
 	}
 	reduced = true
@@ -127,6 +133,66 @@ func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	if tt.FramePending() {
 		t.Fatal("resting rail continues requesting frames")
+	}
+}
+
+func TestRailKeepsHostSurfaceAndCompactAlignedMarks(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		var state messagenav.State
+		entries := []messagenav.Entry{{ID: "a", Label: "Opening"}, {ID: "b", Label: "Next"}, {ID: "chapter", Label: "Stage", Kind: messagenav.Chapter}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			if dark {
+				c.SetTheme(ui.DarkTheme())
+			} else {
+				c.SetTheme(ui.LightTheme())
+			}
+			ui.Column(c).Fill().Background(c.Theme().Surface).Children(func() { messagenav.Rail(c, &state, entries, messagenav.Options{ActiveID: "a", ReducedMotion: true}) })
+		}, 200, 200)
+		row, ok := tt.Find("Opening")
+		if !ok || row.W > 36 {
+			t.Fatalf("oversized rail: %+v", row)
+		}
+		img := tt.Image()
+		for _, p := range [][2]int{{1, 2}, {34, 2}, {1, 20}, {34, 35}} {
+			if got, want := img.RGBAAt(p[0], p[1]), img.RGBAAt(190, p[1]); got != want {
+				t.Fatalf("dark=%v rail paints a separate surface at %v: %v != %v", dark, p, got, want)
+			}
+		}
+		for _, label := range []string{"Opening", "Next", "Stage"} {
+			r, _ := tt.Find(label)
+			y := int(r.Y + r.H/2)
+			bg := img.RGBAAt(190, y)
+			left, right := 200, -1
+			for x := 0; x < int(r.W); x++ {
+				if img.RGBAAt(x, y) != bg {
+					left = min(left, x)
+					right = max(right, x)
+				}
+			}
+			if right < left || float32(left+right+1)/2 != r.X+r.W/2 {
+				t.Fatalf("%s mark is not on the common center: %d..%d in %+v", label, left, right, r)
+			}
+		}
+	}
+}
+
+func TestNavigatorRetainsCoarsePointerTargets(t *testing.T) {
+	var state messagenav.NavigatorState
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Navigator(c, &state, []messagenav.Entry{{ID: "a", Label: "Opening"}, {ID: "b", Label: "Next"}}, messagenav.NavigatorOptions{})
+	}, 400, 400)
+	tt.SetLocale("en")
+	tt.SetPreferences(ui.Preferences{Pointer: ui.PointerCoarse})
+	var previous ui.Rect
+	for _, label := range []string{"Open turn directory", "Opening", "Next"} {
+		info, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || info.Bounds.W < 44 || info.Bounds.H < 44 {
+			t.Fatalf("coarse target %s is too small: %+v", label, info.Bounds)
+		}
+		if previous.H > 0 && info.Bounds.Y < previous.Y+previous.H {
+			t.Fatalf("coarse targets overlap: %+v %+v", previous, info.Bounds)
+		}
+		previous = info.Bounds
 	}
 }
 

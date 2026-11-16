@@ -64,12 +64,20 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 			shown = append(shown, e)
 		}
 	}
-	root := ui.Column(c).Width(64).Gap(8).AlignItems(ui.Start).Role(ui.RoleNavigation).Label(label)
+	railWidth, _ := railDimensions(c)
+	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(6).AlignItems(ui.Center).Role(ui.RoleNavigation).Label(label)
 	ui.Local(root, "navigator-mount", func() navigatorMount { return navigatorMount{s} })
 	var anchor ui.Element
 	root.Children(func() {
 		triggerOptions := button.ButtonOptions{Icon: icons.ListTree(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReducedMotion}}
 		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(32, 32).HasPopup(ui.PopupDialog).Expanded(s.Open)
+		if c.Preferences().Pointer == ui.PointerCoarse {
+			anchor.Size(44, 44)
+		}
+		anchor.TextColor(c.Theme().TextMuted)
+		if s.Open || anchor.Hovered() {
+			anchor.TextColor(c.Theme().Text)
+		}
 		button.RenderContent(c, anchor, text("Open"), triggerOptions)
 		if !s.Open {
 			anchor.Tooltip(text("Open"))

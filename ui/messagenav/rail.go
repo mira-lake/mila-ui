@@ -9,6 +9,13 @@ import (
 
 var wave = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(.23, 1, .32, 1)}
 
+func railDimensions(c *ui.Context) (width, pitch float32) {
+	if c.Preferences().Pointer == ui.PointerCoarse {
+		return 44, 44
+	}
+	return 36, 14
+}
+
 // Rail renders a windowed column of quiet turn ticks and longer chapter marks.
 // Hover expands nearby ticks without moving their hit areas. Native list keys
 // inspect and navigate; Enter repeats a jump. Previews contain supplied text.
@@ -18,19 +25,17 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 	if height <= 0 {
 		height = 320
 	}
-	pitch := float32(18)
-	if c.Preferences().Pointer == ui.PointerCoarse {
-		pitch = 44
-	}
+	railWidth, pitch := railDimensions(c)
 	height = min(height, max(pitch, float32(len(entries))*pitch))
 	t := c.Theme()
 	quiet := *t
 	quiet.Accent, quiet.InactiveAccent = ui.Transparent, ui.Transparent
+	quiet.Background = ui.Transparent
 	quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
 	quiet.TooltipDelay = 70 * time.Millisecond
-	root := ui.Themed(c, &quiet).Column().Width(64).Height(height).Role(ui.RoleNavigation).Label(o.Label)
+	root := ui.Themed(c, &quiet).Column().Background(ui.Transparent).Width(railWidth).Height(height).Role(ui.RoleNavigation).Label(o.Label)
 	root.Children(func() {
-		list := ui.List(c.Key("ticks"), &s.list, len(entries)).Fill().MinHeight(0).ItemKey(func(i int) any { return entries[i].ID }).Label(o.Label)
+		list := ui.List(c.Key("ticks"), &s.list, len(entries)).Background(ui.Transparent).Fill().MinHeight(0).ItemKey(func(i int) any { return entries[i].ID }).Label(o.Label)
 		choose := func() {
 			if s.cursor >= 0 && s.cursor < len(entries) {
 				s.inspected = entries[s.cursor].ID
@@ -41,10 +46,6 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 		}
 		list.OnChange(func() { s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() { s.preview = false })
 		_, _, over := list.PointerPosition()
-		pitch := float32(18)
-		if c.Preferences().Pointer == ui.PointerCoarse {
-			pitch = 44
-		}
 		list.Rows(func(row ui.ListRow) {
 			entry := entries[row.Index]
 			b := ui.ButtonBase(row.Context.Key(entry.ID)).FillWidth().Height(pitch).TabStop(false).KeepFocus().Label(entry.Label).Description(entry.Meta + " · " + entry.Detail)
@@ -65,35 +66,30 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 			}
 			x := float32(1 + 1.8*math.Exp(-distance*distance/5))
 			if o.ReducedMotion || c.Preferences().ReduceMotion {
-				x = 1
-			}
-			x = b.AnimateTo("wave", x, wave)
-			if o.ReducedMotion || c.Preferences().ReduceMotion {
 				x = b.Jump("wave", 1)
+			} else {
+				x = b.AnimateTo("wave", x, wave)
 			}
-			ink := t.TextMuted.Alpha(.45)
-			width, thickness := float32(12), float32(2)
+			ink := t.Text.Alpha(.28)
+			width, thickness := float32(10), float32(1.5)
 			if entry.Kind == Chapter {
-				ink, width, thickness = t.Accent, 20, 3
+				ink, width, thickness = t.Accent.Alpha(.72), 14, 2
 			}
 			if current {
-				ink, thickness = t.Text, 3
+				ink, width, thickness = t.Text.Alpha(.9), 16, 2
 			}
 			if current && entry.Kind == Chapter {
 				ink = t.Accent
 			}
 			if entry.ID == o.PendingID && o.PendingID != "" {
-				ink = t.Accent
+				ink, width = t.Accent, 16
 			}
 			if distance < .55 && entry.Kind != Chapter {
-				ink = t.Text
+				ink = t.Text.Alpha(.85)
 			}
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
-				w := min(r.W-14, width*x)
-				p.Fill(ui.Rect{X: r.X + 4, Y: r.Y + (r.H-thickness)/2, W: w, H: thickness}, ink, thickness/2)
-				if current {
-					p.Fill(ui.Rect{X: r.X + r.W - 5, Y: r.Y + r.H/2 - 1.5, W: 3, H: 3}, t.Accent, 1.5)
-				}
+				w := min(float32(28), min(r.W-8, width*x))
+				p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-thickness)/2, W: w, H: thickness}, ink, thickness/2)
 			})
 			if focused {
 				ui.Overlay(row.Context, func() { preview(row.Context, b, entry) })
