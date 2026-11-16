@@ -48,65 +48,67 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 	if d.center.UnreadCount() == 1 {
 		summary = ncText(c, "SummaryOne")
 	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Text(c, ncText(c, "Workspace")).Grow(1).FontWeight(600)
-		c.Key("center")
-		notificationcenter.Center(c, &d.center, notificationcenter.Options{
-			Labels: notificationcenter.Labels{Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"), MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"), Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"), Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount")},
-			OnIntent: func(intent notificationcenter.Intent) {
-				if d.reject {
-					return
-				}
-				if intent.Remove {
-					d.items = slices.DeleteFunc(d.items, func(i notificationcenter.Item) bool { return slices.Contains(intent.IDs, i.ID) })
-				} else {
-					for i := range d.items {
-						if slices.Contains(intent.IDs, d.items[i].ID) {
-							d.items[i].Read = intent.Read
+	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+			ui.Text(c, ncText(c, "Workspace")).Grow(1).FontWeight(600)
+			c.Key("center")
+			notificationcenter.Center(c, &d.center, notificationcenter.Options{
+				Labels: notificationcenter.Labels{Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"), MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"), Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"), Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount")},
+				OnIntent: func(intent notificationcenter.Intent) {
+					if d.reject {
+						return
+					}
+					if intent.Remove {
+						d.items = slices.DeleteFunc(d.items, func(i notificationcenter.Item) bool { return slices.Contains(intent.IDs, i.ID) })
+					} else {
+						for i := range d.items {
+							if slices.Contains(intent.IDs, d.items[i].ID) {
+								d.items[i].Read = intent.Read
+							}
 						}
+					}
+					d.adopt()
+				},
+				OnAction: func(id string) { d.selected = id; d.center.Open = false },
+			})
+		})
+		ui.Column(c).FillWidth().MinHeight(130).Padding(16).Gap(8).Border(1, c.Theme().Border).Radius(8).Children(func() {
+			found := false
+			for _, item := range d.items {
+				if item.ID == d.selected {
+					found = true
+					ui.Text(c, item.Title).FontWeight(600)
+					ui.Text(c, item.Detail).Selectable()
+				}
+			}
+			if !found {
+				ui.Text(c, ncText(c, "ObjectTitle")).FontWeight(600)
+				ui.Text(c, ncText(c, "ObjectBody")).TextColor(c.Theme().TextMuted)
+			}
+		})
+		ui.Row(c).Wrap().Gap(8).Children(func() {
+			button.Button(c, ncText(c, "Add"), button.ButtonOptions{Style: button.ButtonStyle{Disabled: len(d.items) >= notificationcenter.MaxItems}}).OnClick(func() {
+				d.serial++
+				id := fmt.Sprintf("update-%d", d.serial)
+				d.items = append([]notificationcenter.Item{{ID: id, Title: fmt.Sprintf("%s %d", ncText(c, "Index"), d.serial), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: ncText(c, "Now"), Action: ncText(c, "View"), Icon: icons.FileText()}}, d.items...)
+				d.adopt()
+			})
+			button.Button(c, ncText(c, "Update"), button.ButtonOptions{}).OnClick(func() {
+				for i := range d.items {
+					if d.items[i].ID == "task" {
+						d.completed = true
+						d.items[i].Title = ncText(c, "Recovered")
+						d.items[i].Preview = ncText(c, "IndexPreview")
+						d.items[i].Detail = ncText(c, "RecoveredBody")
+						d.items[i].Read = false
+						d.items[i].Tone = notificationcenter.Success
+						d.items[i].Icon = icons.Check()
 					}
 				}
 				d.adopt()
-			},
-			OnAction: func(id string) { d.selected = id; d.center.Open = false },
+			})
+			button.ToggleButton(c, &d.reject, ncText(c, "Reject"), button.ButtonOptions{})
 		})
-	})
-	ui.Column(c).FillWidth().MinHeight(130).Padding(16).Gap(8).Border(1, c.Theme().Border).Radius(8).Children(func() {
-		found := false
-		for _, item := range d.items {
-			if item.ID == d.selected {
-				found = true
-				ui.Text(c, item.Title).FontWeight(600)
-				ui.Text(c, item.Detail).Selectable()
-			}
-		}
-		if !found {
-			ui.Text(c, ncText(c, "ObjectTitle")).FontWeight(600)
-			ui.Text(c, ncText(c, "ObjectBody")).TextColor(c.Theme().TextMuted)
-		}
-	})
-	ui.Row(c).Wrap().Gap(8).Children(func() {
-		button.Button(c, ncText(c, "Add"), button.ButtonOptions{Style: button.ButtonStyle{Disabled: len(d.items) >= notificationcenter.MaxItems}}).OnClick(func() {
-			d.serial++
-			id := fmt.Sprintf("update-%d", d.serial)
-			d.items = append([]notificationcenter.Item{{ID: id, Title: fmt.Sprintf("%s %d", ncText(c, "Index"), d.serial), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: ncText(c, "Now"), Action: ncText(c, "View"), Icon: icons.FileText()}}, d.items...)
-			d.adopt()
-		})
-		button.Button(c, ncText(c, "Update"), button.ButtonOptions{}).OnClick(func() {
-			for i := range d.items {
-				if d.items[i].ID == "task" {
-					d.completed = true
-					d.items[i].Title = ncText(c, "Recovered")
-					d.items[i].Preview = ncText(c, "IndexPreview")
-					d.items[i].Detail = ncText(c, "RecoveredBody")
-					d.items[i].Read = false
-					d.items[i].Tone = notificationcenter.Success
-					d.items[i].Icon = icons.Check()
-				}
-			}
-			d.adopt()
-		})
-		button.ToggleButton(c, &d.reject, ncText(c, "Reject"), button.ButtonOptions{})
 	})
 }
 
