@@ -7128,5 +7128,10 @@
   "toggleGroupReduced": "减少动态效果",
   "toggleGroupReverse": "反转选项顺序",
   "toggleGroupContractTitle": "状态与键盘约束",
-  "toggleGroupContract": "调用方拥有各项稳定 ID 与 *bool 状态，允许全关或多个同时开启。整组仅占一个 Tab 停靠点；左右方向键与 Home/End 仅在可用项之间移动焦点而不改值，Space、Enter 或点击才切换状态。互斥单选请继续使用 Segmented。"
+  "toggleGroupContract": "调用方拥有各项稳定 ID 与 *bool 状态，允许全关或多个同时开启。整组仅占一个 Tab 停靠点；左右方向键与 Home/End 仅在可用项之间移动焦点而不改值，Space、Enter 或点击才切换状态。互斥单选请继续使用 Segmented。",
+  "catalog_select_tree_multiple_name": "树形多选",
+  "catalog_select_tree_multiple_purpose": "独立勾选多个资源",
+  "catalog_select_tree_cascade_name": "联动树形多选",
+  "catalog_select_tree_cascade_purpose": "整组选择资源并显示半选",
+  "treeMultiContract": "方向键导航与展开，勾选行改变选择；收起分支保留选择。字段用首项名称与数量收纳，打开后可逐一移除所有标签，包括不可用资源。联动父项仅汇总启用且可选的叶子。"
 }

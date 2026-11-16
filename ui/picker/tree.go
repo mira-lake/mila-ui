@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -42,6 +43,7 @@ type TreeSelectState struct {
 	hadTreeFocus bool
 	shown        bool
 	trigger      ui.Handle
+	popup        ui.Handle
 	nodes        map[string]*treeSelectNodeState
 }
 
@@ -76,40 +78,81 @@ func (s *TreeSelectState) SetExpanded(id string, expanded bool) { s.node(id).ope
 // Space or a selectable row confirms. Disclosure arrows never confirm. Escape,
 // Tab away and outside presses dismiss without changing the value.
 func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes []TreeSelectNode, o TreeSelectOptions) ui.Element {
+	return treeSelect(c, selected, nil, state, nodes, o, false)
+}
+
+func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *TreeSelectState, nodes []TreeSelectNode, o TreeSelectOptions, cascade bool) ui.Element {
 	options := SelectOptions{OnChange: o.OnChange, Label: o.Label, Placeholder: o.Placeholder,
 		Clearable: o.Clearable, Disabled: o.Disabled, Invalid: o.Invalid, Loading: o.Loading,
 		Error: o.Error, MissingLabels: o.MissingLabels, Appearance: o.Appearance}
 	frame := selectFrame(c, options)
 	label, glyph := treeSelectLabel(*selected, nodes, o.MissingLabels)
+	firstLabel := label
+	if multiple != nil && len(*multiple) > 1 {
+		label += " +" + fmt.Sprint(len(*multiple)-1)
+	}
 	wasOpen := state.shown
 	var trigger ui.Element
 	frame.Children(func() {
-		c.Key("trigger")
-		trigger = ui.ButtonBase(c).Bind(&state.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
-			Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
-			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
-			MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8)
-		trigger.OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
-		trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
-		trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
-		trigger.Children(func() {
-			if glyph != nil {
-				ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+		buildValue := func() {
+			c.Key("trigger")
+			trigger = ui.ButtonBase(c).Bind(&state.trigger).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
+				Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
+				Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
+				MinWidth(0).Grow(1).Height(button.Medium.Height()-2).Padding(0, 12).Gap(8)
+			trigger.OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
+			trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
+			trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
+			trigger.Children(func() {
+				if glyph != nil {
+					ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+				}
+				text := label
+				if multiple != nil {
+					text = firstLabel
+				}
+				if *selected == "" {
+					text = selectPlaceholder(c, options)
+				}
+				value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
+				if *selected == "" {
+					value.TextColor(c.Theme().TextMuted)
+				}
+				if multiple != nil && len(*multiple) > 1 {
+					ui.Text(c, "+"+fmt.Sprint(len(*multiple)-1)).Shrink(0).AccessHidden(true)
+				}
+			})
+			if multiple != nil && len(*multiple) > 0 {
+				id := (*multiple)[0]
+				c.Key("remove-first")
+				selectAction(c, i18n.Text(c, "selectRemove", map[string]any{"label": firstLabel}), icons.X(), o.Disabled || o.Loading || o.Error != "", options.Variant).OnClick(func() {
+					treeMultiRemove(multiple, id, o.OnChange)
+					state.trigger.Focus(c)
+				})
 			}
-			text := label
-			if *selected == "" {
-				text = selectPlaceholder(c, options)
+		}
+		if multiple == nil {
+			buildValue()
+		} else {
+			c.Key("value-chip")
+			chip := ui.Row(c).MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Radius(4)
+			if len(*multiple) > 0 {
+				chip.Background(c.Theme().SurfacePressed)
 			}
-			value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
-			if *selected == "" {
-				value.TextColor(c.Theme().TextMuted)
-			}
-		})
+			chip.Children(buildValue)
+		}
 		var ids []string
 		if *selected != "" {
 			ids = []string{*selected}
 		}
-		selectClear(c, frame, options, ids, func() { *selected = ""; state.open = false; state.trigger.Focus(c) })
+		selectClear(c, frame, options, ids, func() {
+			*selected = ""
+			if multiple != nil {
+				*multiple = nil
+			}
+			state.open = false
+			state.trigger.Focus(c)
+		})
 		c.Key("disclose")
 		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, options.Variant).TabStop(false).
 			OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
@@ -119,7 +162,7 @@ func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes [
 	}
 	// Native focus is committed independently of construction order. Reconcile
 	// hidden descendants before building the tree, without touching selection.
-	treeFocused := false
+	treeFocused := multiple != nil && state.popup.FocusWithin(c)
 	for id, n := range state.nodes {
 		treeFocused = treeFocused || n.handle.FocusWithin(c)
 		if n.handle.Focused(c) {
@@ -131,11 +174,15 @@ func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes [
 	// cannot linger until a later native frame. Do not reclaim the new focus.
 	unavailable := target == "" || o.Loading || o.Error != ""
 	leavingTree := state.hadTreeFocus && !treeFocused && !frame.PressedInside()
-	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin()) {
+	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin() && !(multiple != nil && treeFocused)) {
 		state.open = false
 	}
 	confirm := func(id string) {
 		if o.Disabled || o.Loading || o.Error != "" {
+			return
+		}
+		if multiple != nil {
+			treeMultiToggle(multiple, nodes, id, cascade, o.OnChange)
 			return
 		}
 		state.open = false
@@ -150,19 +197,45 @@ func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes [
 		ui.Overlay(c, func() {
 			// Tooltips and other overlays must not shift this tree's identity.
 			c.Key(state)
-			panel = ui.Box(c).Role(ui.RolePopup).OnClick(func() {})
+			panel = ui.Box(c).Bind(&state.popup).Role(ui.RolePopup).OnClick(func() {})
 			panel.Children(func() {
 				selectPopup(c, panel, frame, options, func() {
 					if selectStatus(c, options) {
 						return
 					}
-					tree := ui.TreeBase(c)
-					trigger.Controls(tree.Root)
-					tree.Root.Label(o.Label).FillWidth().MinWidth(0).Children(func() {
-						treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
-					})
-					if len(nodes) == 0 {
-						ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+					treeBody := func() {
+						c.Key("tree")
+						tree := ui.TreeBase(c)
+						trigger.Controls(tree.Root)
+						tree.Root.Label(o.Label).Multiselectable(multiple != nil).FillWidth().MinWidth(0).Children(func() {
+							if multiple == nil {
+								treeSelectRows(c, tree, nodes, state, *selected, false, 0, confirm)
+							} else {
+								treeMultiRows(c, tree, nodes, state, *multiple, cascade, false, 0, confirm)
+							}
+						})
+						if len(nodes) == 0 {
+							ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(c.Theme().TextMuted)
+						}
+					}
+					if multiple == nil {
+						treeBody()
+					} else {
+						ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+							tagHeight := float32(0)
+							if len(*multiple) > 0 {
+								treeMultiTags(c, multiple, nodes, o)
+								tagHeight = float32(min(len(*multiple), 2)*32 + 4)
+								ui.Box(c).FillWidth().Height(1).Shrink(0).Background(c.Theme().Border).AccessHidden(true)
+							}
+							_, height := c.Size()
+							room := max(float32(64), min(float32(280), height-40))
+							if tagHeight > 0 {
+								room -= tagHeight + 13
+							}
+							c.Key("tree-viewport")
+							ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(room).Shrink(0).Children(treeBody)
+						})
 					}
 				})
 			})

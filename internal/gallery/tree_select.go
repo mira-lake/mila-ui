@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"strings"
 )
 
 func treeSelectChoices(language string) []picker.TreeSelectNode {
@@ -55,4 +56,20 @@ picker.TreeSelect(c, &model.SelectedID, &model.Tree, nodes, picker.TreeSelectOpt
     Label: %q, Placeholder: %q, Clearable: true,
     Disabled: %t, Loading: %t, Error: %q,
 })`, nodes[0].Label, nodes[0].Children[0].Label, nodes[0].Children[0].Children[0].Label, nodes[0].Children[0].Children[1].Label, nodes[0].Children[1].Label, nodes[0].Children[1].Children[0].Label, nodes[0].Children[1].Children[1].Label, nodes[1].Label, o.Label, o.Placeholder, o.Disabled, o.Loading, o.Error)
+}
+
+func renderTreeMultiSelect(c *ui.Context, index int, d *selectDemo) {
+	picker.TreeMultiSelect(c, &d.Multiple, &d.Tree, treeSelectChoices(c.Locale()), picker.TreeMultiSelectOptions{
+		TreeSelectOptions: treeSelectOptions(d, c.Locale()), Cascade: index == 10,
+	})
+}
+func treeMultiSelectCode(index int, d *selectDemo, language string) string {
+	code := treeSelectCode(d, language)
+	code = strings.Replace(code, "model.SelectedID and model.Tree", "model.SelectedIDs ([]string) and model.Tree", 1)
+	code = strings.Replace(code, "// Only explicitly Selectable nodes confirm; category labels disclose.", "// Arrows disclose; checks toggle. Cascade returns enabled selectable leaf IDs.", 1)
+	start := strings.Index(code, "picker.TreeSelect(c,")
+	return code[:start] + fmt.Sprintf(`picker.TreeMultiSelect(c, &model.SelectedIDs, &model.Tree, nodes, picker.TreeMultiSelectOptions{
+    TreeSelectOptions: picker.TreeSelectOptions{Label: %q, Clearable: true, Disabled: %t, Loading: %t, Error: %q},
+    Cascade: %t,
+})`, treeSelectOptions(d, language).Label, d.Disabled, d.Loading, treeSelectOptions(d, language).Error, index == 10)
 }

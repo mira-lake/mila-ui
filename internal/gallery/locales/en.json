@@ -2948,5 +2948,10 @@
   "toggleGroupReduced": "Reduce motion",
   "toggleGroupReverse": "Reverse item order",
   "toggleGroupContractTitle": "State and Keyboard Contract",
-  "toggleGroupContract": "The caller owns stable item IDs and *bool pointers, supporting all-off and multiple-on states. Each group is one Tab stop; Left/Right and Home/End move focus across enabled items without toggling, while Space, Enter, or Click toggles. Keep Segmented for exclusive single choice."
+  "toggleGroupContract": "The caller owns stable item IDs and *bool pointers, supporting all-off and multiple-on states. Each group is one Tab stop; Left/Right and Home/End move focus across enabled items without toggling, while Space, Enter, or Click toggles. Keep Segmented for exclusive single choice.",
+  "catalog_select_tree_multiple_name": "Tree Multiple Select",
+  "catalog_select_tree_multiple_purpose": "Choose individual resources",
+  "catalog_select_tree_cascade_name": "Cascade Tree Select",
+  "catalog_select_tree_cascade_purpose": "Select resource groups with mixed states",
+  "treeMultiContract": "Arrows navigate and expand. Check rows to select; selections remain when branches fold. The first name and count keep the field compact. Open the field to remove any selected tag, including unavailable resources. Cascade groups summarize enabled selectable leaves only."
 }
