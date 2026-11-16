@@ -28,6 +28,7 @@ annotation.Review(c.Key("feedback"), &model.Notes, document, annotation.ReviewOp
 	"docs/components/inline-edit.md":        `inlineedit.View(c, &model.Edit, inlineedit.Options{Text: document, OnRequest: requestRewrite, OnCancel: cancelRewrite, OnAccept: acceptRewrite})`,
 	"docs/components/text-diff.md":          `textdiff.View(c, comparison, textdiff.Options{Description: "Text comparison"})`,
 	"docs/components/project-navigation.md": sidebarFormCode(projectNavigationFormIndex, &sidebarForm{WithIcons: true}, "en"),
+	"docs/components/drawer.md":             drawerSource(0),
 	"docs/components/dialog.md":             (&dialogDemo{}).source(0, "en"),
 	"docs/components/spoiler.md":            `spoiler.Text(c, &model.Value, "reader@example.com", spoiler.Options{Label: "Account", Variant: spoiler.Veil})`,
 	"docs/components/speech-bubble.md": `c.Key("message-73")

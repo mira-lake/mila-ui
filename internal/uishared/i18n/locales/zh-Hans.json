@@ -888,5 +888,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "drawerClose": "关闭面板"
 }

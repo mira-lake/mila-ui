@@ -6715,5 +6715,18 @@
   "tocTitle": "长文目录",
   "tocLabel": "本文目录",
   "tocPurpose": "跟随真实正文阅读位置，在层级目录中定位章节。",
-  "navContents": "文章目录"
+  "navContents": "文章目录",
+  "navDrawer": "抽屉",
+  "drawerOpen": "打开面板",
+  "drawerTitle": "阅读偏好",
+  "drawerDescription": "为接下来的阅读安排舒适的工作空间。",
+  "drawerField": "工作区名称",
+  "drawerSave": "保存偏好",
+  "drawerSaved": "偏好已保存",
+  "drawerSection": "阅读与整理",
+  "drawerParagraph": "将相关资料集中到工作区，为每一份笔记保留清晰的标题与来源。按主题安排阅读顺序，在需要时继续上次的进度。",
+  "catalog_drawer_right_name": "右侧抽屉",
+  "catalog_drawer_right_purpose": "固定标题与动作，独立滚动的阅读与编辑面板。",
+  "catalog_drawer_left_name": "左侧抽屉",
+  "catalog_drawer_left_purpose": "从左侧打开的工作区偏好面板。"
 }
