@@ -6571,5 +6571,6 @@
   "catalog_notification_center_purpose": "查看工作台更新并处理未读消息",
   "ncSummary": "{count} 条更新待查看",
   "ncReadCount": "{count} 条已读",
-  "ncSummaryOne": "1 条更新待查看"
+  "ncSummaryOne": "1 条更新待查看",
+  "ncDismiss": "移除通知"
 }

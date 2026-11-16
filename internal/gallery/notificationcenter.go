@@ -53,7 +53,7 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 			ui.Text(c, ncText(c, "Workspace")).Grow(1).FontWeight(600)
 			c.Key("center")
 			notificationcenter.Center(c, &d.center, notificationcenter.Options{
-				Labels: notificationcenter.Labels{Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"), MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"), Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"), Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount")},
+				Labels: notificationcenter.Labels{Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"), MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"), Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"), Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount"), Dismiss: ncText(c, "Dismiss"), View: ncText(c, "View")},
 				OnIntent: func(intent notificationcenter.Intent) {
 					if d.reject {
 						return

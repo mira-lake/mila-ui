@@ -220,9 +220,15 @@ func TestMotionSettlesAndPanelFitsShortWindow(t *testing.T) {
 			if popup.Bounds.X < 0 || popup.Bounds.Y < 0 || popup.Bounds.X+popup.Bounds.W > float32(size[0])+1 || popup.Bounds.Y+popup.Bounds.H > float32(size[1])+1 {
 				t.Fatalf("popup overflow: %+v", popup.Bounds)
 			}
-			click(t, tt, items[0].Title)
+			a, _ := tt.AccessByRole(ui.RoleButton, items[0].Title)
+			tt.ClickAt(a.Bounds.X+12, a.Bounds.Y+a.Bounds.H/2)
+			tt.Advance(time.Second)
 			if !tt.HasText(items[0].Detail) {
-				t.Fatal("long details absent")
+				viewport, _ := tt.AccessByRole(ui.RoleScroll, "Notifications")
+				tt.Wheel(viewport.Bounds.X+viewport.Bounds.W/2, viewport.Bounds.Y+viewport.Bounds.H/2, 0, 400)
+				if !tt.HasText(items[0].Detail) {
+					t.Fatal("long details cannot be reached by inner scrolling")
+				}
 			}
 			tt.Advance(2 * time.Second)
 			if tt.FramePending() {
@@ -259,7 +265,7 @@ func TestEscapeDoesNotCloseParentDialog(t *testing.T) {
 	}
 }
 
-func TestClosingDetailsWithdrawsActionsBeforeMotionEnds(t *testing.T) {
+func TestRowActionsRemainAvailableAfterCollapse(t *testing.T) {
 	var s notificationcenter.State
 	if err := s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Alpha", Detail: "Full details", Action: "View object"}}); err != nil {
 		t.Fatal(err)
@@ -275,8 +281,12 @@ func TestClosingDetailsWithdrawsActionsBeforeMotionEnds(t *testing.T) {
 	}
 	a, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
 	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "View object"); !ok {
+		t.Fatal("collapsing detail hid the independent row action")
+	}
+	click(t, tt, "All")
 	if _, ok := tt.AccessByRole(ui.RoleButton, "View object"); ok {
-		t.Fatal("closing action remains accessible during animation")
+		t.Fatal("inactive row exposes hidden toolbar")
 	}
 	tt.Advance(2 * time.Second)
 	if tt.FramePending() {
@@ -434,5 +444,111 @@ func TestRollingUnreadBadgeNeverHasBlankFrame(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("counter never settles")
+	}
+}
+
+func TestHoverIconsEmitIndependentIntentsAndCenterTime(t *testing.T) {
+	var s notificationcenter.State
+	item := notificationcenter.Item{ID: "a", Title: "Alpha", Preview: "Two lines", Detail: "Details", Time: "2m", Action: "View object"}
+	if err := s.SetItems([]notificationcenter.Item{item}); err != nil {
+		t.Fatal(err)
+	}
+	var intents []notificationcenter.Intent
+	var target string
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true, OnIntent: func(i notificationcenter.Intent) { intents = append(intents, i) }, OnAction: func(id string) { target = id }})
+		})
+	}, 640, 720)
+	click(t, tt, "Notifications, 1 Unread")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Mark read"); ok {
+		t.Fatal("idle toolbar is accessible")
+	}
+	row, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
+	tt.Move(row.Bounds.X+12, row.Bounds.Y+row.Bounds.H/2)
+	for _, label := range []string{"Mark read", "Dismiss notification", "View object"} {
+		if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
+			t.Fatalf("hover action missing: %s", label)
+		}
+	}
+	stamp, ok := tt.Find("2m")
+	if !ok {
+		t.Fatal("time not rendered")
+	}
+	delta := (stamp.Y + stamp.H/2) - (row.Bounds.Y + row.Bounds.H/2)
+	if delta > 1 || delta < -1 {
+		t.Fatalf("time is not centered on row: delta %f", delta)
+	}
+	click(t, tt, "Mark read")
+	if len(intents) != 1 || !intents[0].Read || !slices.Equal(intents[0].IDs, []string{"a"}) || s.UnreadCount() != 1 {
+		t.Fatal("read intent bypassed host adoption")
+	}
+	if r, _ := tt.AccessByRole(ui.RoleButton, "Alpha"); r.Expanded {
+		t.Fatal("read icon also expanded row")
+	}
+	item.Read = true
+	if err := s.SetItems([]notificationcenter.Item{item}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	click(t, tt, "Mark unread")
+	if intents[len(intents)-1].Read {
+		t.Fatal("read fact did not switch icon intent")
+	}
+	click(t, tt, "View object")
+	if target != "a" {
+		t.Fatal("view icon lost stable object ID")
+	}
+	click(t, tt, "Dismiss notification")
+	last := intents[len(intents)-1]
+	if !last.Remove || !slices.Equal(last.IDs, []string{"a"}) {
+		t.Fatal("dismiss emitted wrong intent")
+	}
+	if r, ok := tt.AccessByRole(ui.RoleButton, "Alpha"); !ok || r.Expanded {
+		t.Fatal("unadopted dismiss removed or expanded the row")
+	}
+	if err := s.SetItems(nil); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a, _ := tt.AccessByRole(ui.RoleButton, "All"); !a.Focused {
+		t.Fatal("accepted dismissal lost focus fallback")
+	}
+}
+
+func TestKeyboardFocusRevealsRowIconsWithoutExpanding(t *testing.T) {
+	var s notificationcenter.State
+	if err := s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Alpha", Action: "View object"}}); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			notificationcenter.Center(c, &s, notificationcenter.Options{ReduceMotion: true, OnIntent: func(notificationcenter.Intent) {}, OnAction: func(string) {}})
+		})
+	}, 640, 720)
+	click(t, tt, "Notifications, 1 Unread")
+	found := false
+	for i := 0; i < 12; i++ {
+		tt.Key(0, ui.KeyTab)
+		a, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
+		if a.Focused {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("row cannot be reached by Tab")
+	}
+	for _, label := range []string{"Mark read", "Dismiss notification", "View object"} {
+		tt.Key(0, ui.KeyTab)
+		a, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || !a.Focused {
+			t.Fatalf("keyboard action unavailable: %s", label)
+		}
+	}
+	if a, _ := tt.AccessByRole(ui.RoleButton, "Alpha"); a.Expanded {
+		t.Fatal("focus reveal expanded details")
 	}
 }

@@ -18,6 +18,8 @@ type Labels struct {
 	Title, All, Unread, MarkRead, MarkUnread, MarkAll, Clear, Empty, CaughtUp, Close string
 	// Summary and ReadCount accept a {count} placeholder for accepted facts.
 	Summary, ReadCount string
+	// Dismiss and View name the compact row actions.
+	Dismiss, View string
 }
 
 // Options configures presentation and host intent handlers. Nil handlers disable
@@ -60,6 +62,12 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		return ui.Element{}
 	}
 	l := labels(o.Labels)
+	if l.Dismiss == "" {
+		l.Dismiss = "Dismiss notification"
+	}
+	if l.View == "" {
+		l.View = "View notification"
+	}
 	if l.Summary == "" {
 		l.Summary = "{count} updates waiting for you"
 		if s.UnreadCount() == 1 {
@@ -199,34 +207,37 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 	}
 	root.Transition(transition)
 	root.Children(func() {
-		c.Key("disclosure")
-		b := button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).Bind(&r.trigger).FillWidth().MinWidth(0).Padding(0).Gap(12).Label(item.Title).Background(ui.Transparent).BorderWidth(0).Expanded(r.expanded)
-		if item.Read {
-			b.Description(l.MarkUnread)
-		} else {
-			b.Description(l.Unread)
-		}
-		if b.Hovered() && !r.expanded {
+		showActions := root.Hovered() || r.root.FocusWithin(c)
+		if showActions && !r.expanded {
 			root.Background(c.Theme().Text.Alpha(.025))
 		}
-		b.OnClick(func() {
-			r.expanded = !r.expanded
-			s.detailChanging = true
-			s.revealID = ""
-			s.revealFinal = false
-			if r.expanded {
-				s.revealID = item.ID
+		var b ui.Element
+		c.Key("header")
+		ui.Row(c).FillWidth().MinWidth(0).Children(func() {
+			c.Key("disclosure")
+			b = button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).Bind(&r.trigger).FillWidth().MinWidth(0).MinHeight(36).Padding(0).Gap(12).Label(item.Title).Background(ui.Transparent).BorderWidth(0).Expanded(r.expanded)
+			if item.Read {
+				b.Description(l.MarkUnread)
+			} else {
+				b.Description(l.Unread)
 			}
-		})
-		b.Children(func() {
-			glyph := item.Icon
-			if glyph == nil {
-				glyph = icons.Bell()
-			}
-			ui.Box(c).Size(28, 28).Shrink(0).Center().Children(func() { ui.Icon(c, glyph).Size(18, 18).TextColor(itemInk(c, item.Tone)) })
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
-					ui.Row(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+			b.OnClick(func() {
+				r.expanded = !r.expanded
+				s.detailChanging = true
+				s.revealID = ""
+				s.revealFinal = false
+				if r.expanded {
+					s.revealID = item.ID
+				}
+			})
+			b.Children(func() {
+				glyph := item.Icon
+				if glyph == nil {
+					glyph = icons.Bell()
+				}
+				ui.Box(c).Size(28, 28).Shrink(0).Center().Children(func() { ui.Icon(c, glyph).Size(18, 18).TextColor(itemInk(c, item.Tone)) })
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 						weight := 400
 						if !item.Read {
 							weight = 500
@@ -239,9 +250,30 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 							ui.Text(c, "•").FontSize(12).Shrink(0).TextColor(c.Theme().Text).AccessHidden(true)
 						}
 					})
-					ui.Text(c, item.Time).SingleLine().Shrink(0).FontSize(11).TextColor(c.Theme().TextMuted)
+					ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(12).TextColor(c.Theme().TextMuted)
 				})
-				ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(12).TextColor(c.Theme().TextMuted)
+				// Reserve the toolbar's footprint so hover never moves copy or time.
+				ui.Box(c).Size(76, 24).Shrink(0).AccessHidden(true)
+				ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(11).TextAlign(ui.End).TextColor(c.Theme().TextMuted)
+			})
+			// This toolbar is a sibling of the disclosure, never a nested button.
+			c.Key("actions")
+			toolbar := ui.Row(c).Absolute().Right(60).TopPercent(50).TranslatePercent(0, -50).Gap(2).AlignItems(ui.Center).Disabled(!showActions).DimDisabled(false).AccessHidden(!showActions)
+			if !showActions {
+				toolbar.Opacity(0)
+			}
+			toolbar.Children(func() {
+				label := l.MarkRead
+				if item.Read {
+					label = l.MarkUnread
+				}
+				rowIcon(c, "read", label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Read: !item.Read}) })
+				rowIcon(c, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Remove: true}) })
+				label = item.Action
+				if label == "" {
+					label = l.View
+				}
+				rowIcon(c, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion, func() { o.OnAction(item.ID) })
 			})
 		})
 		progress := float32(0)
@@ -263,16 +295,6 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 			clip.Children(func() {
 				inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 0, 0, 40).Gap(10).Children(func() {
 					ui.Text(c, item.Detail).FontSize(12).LineHeight(1.6).Selectable()
-					ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-						label := l.MarkRead
-						if item.Read {
-							label = l.MarkUnread
-						}
-						rowAction(c, label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Read: !item.Read}) })
-						if item.Action != "" {
-							rowAction(c, item.Action, icons.ArrowUpRight(), o.OnAction == nil, o.ReduceMotion, func() { o.OnAction(item.ID) })
-						}
-					})
 				})
 			})
 			if progress < 1 {
@@ -287,11 +309,11 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 	return moving
 }
 
-func rowAction(c *ui.Context, label string, icon *ui.SVG, disabled, reduced bool, fn func()) {
-	c.Key(label)
-	b := button.Button(c, label, button.ButtonOptions{Icon: icon, Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: disabled, ReduceMotion: reduced}}).FontSize(12).Height(28).BorderColor(c.Theme().Border.Alpha(.6)).OnClick(fn)
-	if !b.Hovered() && !b.Pressed() {
-		b.Background(ui.Transparent)
+func rowIcon(c *ui.Context, key, label string, glyph *ui.SVG, disabled, reduced bool, fn func()) {
+	c.Key(key)
+	b := button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: reduced}).Size(24, 24).Padding(0).OnClick(fn)
+	if !b.Hovered() && !b.Focused() {
+		b.TextColor(c.Theme().TextMuted)
 	}
 }
 

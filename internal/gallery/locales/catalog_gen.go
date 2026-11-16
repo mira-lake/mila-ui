@@ -28125,3 +28125,11 @@ func NcSummaryOne() string { return In(i18n.Locale()).NcSummaryOne() }
 func (msgs Messages) NcSummaryOne() string {
 	return Catalog.Format(msgs.locale, "ncSummaryOne", nil)
 }
+
+// NcDismiss returns a localized message.
+func NcDismiss() string { return In(i18n.Locale()).NcDismiss() }
+
+// NcDismiss returns a localized message.
+func (msgs Messages) NcDismiss() string {
+	return Catalog.Format(msgs.locale, "ncDismiss", nil)
+}

@@ -2365,5 +2365,6 @@
   "catalog_notification_center_purpose": "Read and act on workspace updates",
   "ncSummary": "{count} updates waiting for you",
   "ncReadCount": "{count} read",
-  "ncSummaryOne": "One update waiting for you"
+  "ncSummaryOne": "One update waiting for you",
+  "ncDismiss": "Dismiss notification"
 }
