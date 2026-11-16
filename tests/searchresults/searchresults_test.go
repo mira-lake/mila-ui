@@ -304,3 +304,88 @@ func TestEscapeStaysInsideOuterDialog(t *testing.T) {
 		t.Fatal("result Escape escaped its scope")
 	}
 }
+
+func TestHoverDoesNotImpersonateCurrentMatch(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit\nhit")
+		rows := hits(t, doc, "hit")
+		var s searchresults.State
+		s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(dark))
+			searchresults.Panel(c, &s, searchresults.Options{Width: 900, ReduceMotion: true})
+		}, 900, 500)
+		first, ok := tt.Find("copy.go · ui/copy.go · 1:1")
+		if !ok {
+			t.Fatal("first row missing")
+		}
+		second, ok := tt.Find("copy.go · ui/copy.go · 2:1")
+		if !ok {
+			t.Fatal("second row missing")
+		}
+		tt.Move(second.X+6, second.Y+20)
+		tt.Advance(time.Second)
+		img := tt.Image()
+		current := img.RGBAAt(int(first.X+6), int(first.Y+20))
+		hovered := img.RGBAAt(int(second.X+6), int(second.Y+20))
+		if current == hovered {
+			t.Fatalf("dark=%v: hovered row looks identical to current match", dark)
+		}
+		if selected, _ := s.Selected(); selected.ID() != rows[0].ID() {
+			t.Fatal("hover changed selection")
+		}
+	}
+}
+
+func TestStateHintsRetryAndPreviewIdentity(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "copy.go", "nested/original/copy.go", "hit\nhit")
+	rows := hits(t, doc, "hit")
+	var s searchresults.State
+	submissions := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		searchresults.Panel(c, &s, searchresults.Options{Width: 430, ReduceMotion: true, OnSearch: func(searchresults.Request) { submissions++ }, OnOpen: func(searchresults.Result) {}})
+	}, 450, 500)
+	tt.SetLocale("en")
+	request := s.Begin("hit")
+	tt.Frame()
+	if !tt.HasText("Searching “hit”…") {
+		t.Fatal("empty loading pretended to know its count")
+	}
+	assertNoNavigation := func() {
+		t.Helper()
+		text := strings.Join(tt.Texts(), " ")
+		if strings.Contains(text, "Enter Preview") || strings.Contains(text, "Alt+Enter") || strings.Contains(text, "Select a match") {
+			t.Fatal("unavailable navigation advertised")
+		}
+	}
+	assertNoNavigation()
+	s.Apply(request, searchresults.Batch{Error: "Source unavailable"})
+	tt.Frame()
+	assertNoNavigation()
+	if err := tt.Click("Retry search"); err != nil {
+		t.Fatal(err)
+	}
+	if submissions != 1 || !s.Loading() || !tt.Focused("Search files") {
+		t.Fatal("retry did not emit exactly one fresh search")
+	}
+	s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
+	tt.Frame()
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText(doc.Path()) || !tt.HasText("1 / 2") {
+		t.Fatal("narrow preview lost source identity")
+	}
+	text := strings.Join(tt.Texts(), " ")
+	if strings.Contains(text, "Enter Preview") || !strings.Contains(text, "Esc Results") {
+		t.Fatal("reader hints describe a hidden list")
+	}
+	s.Apply(s.Begin("hit"), searchresults.Batch{Complete: true})
+	tt.Frame()
+	assertNoNavigation()
+	if !tt.HasText("No matching text. Try another query.") {
+		t.Fatal("empty replacement stayed in an unavailable reader")
+	}
+}

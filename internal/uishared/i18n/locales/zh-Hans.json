@@ -877,13 +877,18 @@
   "searchResultsLoading": "%d 处命中 · 正在搜索 “%s”…",
   "searchResultsEdited": "输入已更改 · 当前结果属于 “%s”",
   "searchResultsEmpty": "没有匹配文本，试试其他关键词。",
-  "searchResultsRetry": "重新搜索以重试。",
+  "searchResultsRetry": "重试搜索",
   "searchResultsMatches": "文本命中",
-  "searchResultsBack": "← 结果",
+  "searchResultsBack": "← 搜索结果",
   "searchResultsOpen": "打开原文 ↗",
   "searchResultsSelect": "选择一处命中以阅读原文。",
   "searchResultsKeys": "↓ 结果   ↑ ↓ 浏览   Enter 预览   Esc 返回   Alt+Enter 打开",
   "searchResultsPrevious": "上一处命中",
   "searchResultsNext": "下一处命中",
-  "searchResultsPartial": "%d 处命中 · “%s” 尚未完成"
+  "searchResultsPartial": "%d 处命中 · “%s” 尚未完成",
+  "searchResultsSearching": "正在搜索 “%s”…",
+  "searchResultsKeysSearch": "Enter 搜索",
+  "searchResultsKeysList": "↓ 结果   ↑ ↓ 浏览   Enter 预览",
+  "searchResultsKeysPreview": "Esc 返回结果",
+  "searchResultsKeysOpen": "Alt+Enter 打开"
 }

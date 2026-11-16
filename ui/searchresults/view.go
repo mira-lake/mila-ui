@@ -2,12 +2,13 @@ package searchresults
 
 import (
 	"fmt"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // Preview describes the currently selected version-bound hit. Reveal changes
@@ -44,6 +45,10 @@ type Options struct {
 // Shortcuts are scoped to their region and do not capture other editors' keys.
 func Panel(c *ui.Context, s *State, o Options) ui.Element {
 	s.observeQuery()
+	if _, ok := s.Selected(); !ok {
+		s.preview = false
+		s.focusReader = false
+	}
 	if len(s.results) == 0 && s.list.Handle.FocusWithin(c) {
 		s.input.Focus(c)
 	}
@@ -73,6 +78,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			o.OnOpen(r)
 		}
 	}
+	readerFocused := false
 	root.Children(func() {
 		ui.Row(c.Key("search-bar")).FillWidth().Height(50).Shrink(0).Padding(6, 12).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			ui.Icon(c, icons.Search()).Size(16, 16).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
@@ -93,7 +99,10 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			status = fmt.Sprintf(text("Partial"), len(s.results), s.ran)
 		}
 		if s.loading {
-			status = fmt.Sprintf(text("Loading"), len(s.results), s.ran)
+			status = fmt.Sprintf(text("Searching"), s.ran)
+			if len(s.results) > 0 {
+				status = fmt.Sprintf(text("Loading"), len(s.results), s.ran)
+			}
 		}
 		if s.failure != "" {
 			status = s.failure
@@ -104,7 +113,7 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 		ui.Text(c.Key("status"), status).FillWidth().Height(32).Shrink(0).Padding(8, 12).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(status).Role(ui.RoleStatus)
 		ui.Row(c.Key("body")).FillWidth().Grow(1).MinHeight(0).Children(func() {
 			neutral := *t
-			neutral.Accent, neutral.InactiveAccent, neutral.AccentText = t.SurfaceHover, t.SurfaceHover, t.Text
+			neutral.Accent, neutral.InactiveAccent, neutral.AccentText = t.SurfacePressed, t.SurfacePressed, t.Text
 			left := ui.Themed(c.Key("matches"), &neutral).Column().MinWidth(0).FillHeight().Clip().Hidden(narrow && s.preview)
 			if narrow {
 				left.Grow(1)
@@ -114,22 +123,34 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			FadePreview(c, left, s.batch, o.ReduceMotion)
 			left.Children(func() {
 				if len(s.results) == 0 {
-					ui.Column(c.Key("empty")).Fill().Padding(12).Gap(0).Children(func() {
+					empty := ui.Column(c.Key("empty")).Fill().Gap(0)
+					if s.loading {
+						empty.Padding(4)
+					} else {
+						empty.Padding(12)
+					}
+					empty.Children(func() {
 						if s.loading {
 							for i := 0; i < 3; i++ {
-								ui.Column(c.Key(i)).FillWidth().Height(80).Padding(10, 8).Gap(10).Children(func() {
-									ui.Box(c).WidthPercent(48).Height(13).Radius(3).Background(t.SurfaceHover)
-									ui.Box(c).WidthPercent(78).Height(10).Radius(3).Background(t.SurfaceHover)
-									ui.Box(c).WidthPercent(95).Height(12).Radius(3).Background(t.SurfaceHover)
+								ui.Row(c.Key(i)).FillWidth().Height(80).Padding(10).Gap(8).AlignItems(ui.Start).Children(func() {
+									ui.Box(c).Size(14, 18).Shrink(0).Radius(2).Background(t.SurfaceHover)
+									ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
+										ui.Box(c).WidthPercent(48).Height(16).Radius(3).Background(t.SurfaceHover)
+										ui.Box(c).WidthPercent(78).Height(12).Radius(3).Background(t.SurfaceHover)
+										ui.Box(c).WidthPercent(95).Height(12).Radius(3).Background(t.SurfaceHover)
+									})
+								})
+							}
+						} else if s.failure != "" {
+							if o.OnSearch != nil {
+								ui.Row(c).Padding(8).Children(func() {
+									button.StyleButton(c, ui.Button(c.Key("retry"), text("Retry")), button.ButtonStyle{Variant: button.Neutral, Size: button.Small}).OnClick(func() { submit(); s.input.Focus(c) })
 								})
 							}
 						} else {
 							message := text("Empty")
 							if s.ran == "" {
 								message = text("Ready")
-							}
-							if s.failure != "" {
-								message = text("Retry")
 							}
 							ui.Text(c, message).FontSize(theme.FontBody).TextColor(t.TextMuted).LineHeight(1.5).Padding(8)
 						}
@@ -170,10 +191,11 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 				}
 			})
 			right := ui.Column(c.Key("reader")).Grow(1).MinWidth(0).FillHeight().Clip().Hidden(narrow && !s.preview)
+			readerFocused = right.FocusWithin()
 			right.OnShortcut(0, ui.KeyEscape, back).OnShortcut(ui.Alt, ui.KeyEnter, open)
 			right.Children(func() {
 				r, ok := s.Selected()
-				ui.Row(c.Key("reader-tools")).FillWidth().Height(38).Shrink(0).Padding(3, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("reader-tools")).Hidden(!ok).FillWidth().Height(38).Shrink(0).Padding(3, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 					button.StyleButton(c, ui.Button(c.Key("back"), text("Back")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(back)
 					ui.Spacer(c)
 					for _, step := range []int{-1, 1} {
@@ -185,20 +207,41 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 					}
 					button.StyleButton(c, ui.Button(c.Key("open"), text("Open")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Disabled(!ok || o.OnOpen == nil).OnClick(open)
 				})
+				ui.Row(c.Key("source-identity")).FillWidth().Height(24).Shrink(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).Hidden(!ok).Children(func() {
+					if ok {
+						path := r.document.path
+						if path == "" {
+							path = r.document.title
+						}
+						ui.Text(c.Key("source-path"), path).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(path)
+						ui.Text(c.Key("match-position"), fmt.Sprintf("%d / %d", s.selected+1, len(s.results))).Shrink(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+					}
+				})
 				ui.Column(c.Key("content")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Padding(0, 8, 8, 8).Children(func() {
 					if ok && o.Preview != nil {
-						reader := o.Preview(c, Preview{r, s.serial, !narrow || s.preview, max(40, height-154)})
+						reader := o.Preview(c, Preview{r, s.serial, !narrow || s.preview, max(40, height-178)})
 						if s.focusReader && (!narrow || s.preview) {
 							reader.Focus()
 							s.focusReader = false
 						}
-					} else {
-						ui.Text(c, text("Select")).FontSize(theme.FontBody).TextColor(t.TextMuted).Padding(12)
 					}
 				})
 			})
 		})
-		ui.Text(c.Key("keys"), text("Keys")).Height(26).Shrink(0).FillWidth().Padding(6, 12).FontSize(11).TextColor(t.TextMuted).SingleLine().Ellipsis("…").BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
+		hint := ""
+		if o.OnSearch != nil {
+			hint = text("KeysSearch")
+		}
+		if _, ok := s.Selected(); ok {
+			hint = text("KeysList")
+			if (narrow && s.preview) || readerFocused {
+				hint = text("KeysPreview")
+			}
+			if o.OnOpen != nil {
+				hint += "   " + text("KeysOpen")
+			}
+		}
+		ui.Text(c.Key("keys"), hint).Height(26).Shrink(0).FillWidth().Padding(6, 12).FontSize(11).TextColor(t.TextMuted).SingleLine().Ellipsis("…").BorderWidth(1, 0, 0, 0).BorderColor(t.Border)
 	})
 	return root
 }

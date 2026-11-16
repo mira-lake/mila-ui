@@ -180,7 +180,9 @@ func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, red
 			}
 			doc := d.Opened
 			r := d.reader(doc)
-			button.StyleButton(c, ui.Button(c, text("Return")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Opened = nil; d.Search.FocusQuery(c) })
+			ui.Row(c.Key("source-tools")).FillWidth().Height(38).AlignItems(ui.Center).Children(func() {
+				button.StyleButton(c, ui.Button(c, text("Return")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Opened = nil; d.Search.FocusQuery(c) })
+			})
 			ui.Text(c, doc.Path()).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FillWidth().SingleLine().Ellipsis("…").Tooltip(doc.Path())
 			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.CodeEditorOptions{Title: doc.Title(), Label: text("Source"), Height: 350, Controls: true, Copy: true})
 			if d.FocusSource {

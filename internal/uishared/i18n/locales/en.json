@@ -703,13 +703,18 @@
   "searchResultsLoading": "%d matches · Searching “%s”…",
   "searchResultsEdited": "Input changed · Results for “%s”",
   "searchResultsEmpty": "No matching text. Try another query.",
-  "searchResultsRetry": "Search again to retry.",
+  "searchResultsRetry": "Retry search",
   "searchResultsMatches": "Text matches",
-  "searchResultsBack": "← Results",
+  "searchResultsBack": "← Search results",
   "searchResultsOpen": "Open source ↗",
   "searchResultsSelect": "Select a match to read its source.",
   "searchResultsKeys": "↓ Results   ↑ ↓ Browse   Enter Preview   Esc Back   Alt+Enter Open",
   "searchResultsPrevious": "Previous match",
   "searchResultsNext": "Next match",
-  "searchResultsPartial": "%d matches · Incomplete “%s”"
+  "searchResultsPartial": "%d matches · Incomplete “%s”",
+  "searchResultsSearching": "Searching “%s”…",
+  "searchResultsKeysSearch": "Enter Search",
+  "searchResultsKeysList": "↓ Results   ↑ ↓ Browse   Enter Preview",
+  "searchResultsKeysPreview": "Esc Results",
+  "searchResultsKeysOpen": "Alt+Enter Open"
 }
