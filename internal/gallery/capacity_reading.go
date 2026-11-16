@@ -33,18 +33,27 @@ func capacityReadingOptions(index int, d *usageDemo, locale string) []meter.Read
 
 func renderCapacityReading(c *ui.Context, index int, d *usageDemo) {
 	rows := capacityReadingOptions(index, d, c.Locale())
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-		for i, row := range rows {
-			c.Key(i)
-			if index == 7 {
-				bar := row.Bar
-				bar.Label = row.Label
-				bar.Text = row.ValueText
-				meter.CapacityBar(c, bar)
-			} else {
-				meter.ReadingRow(c, row)
+	gap := theme.SpaceMicro
+	if index == 9 {
+		gap = theme.SpaceSection
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+		ui.Column(c).FillWidth().MinWidth(0).Gap(gap).Children(func() {
+			for i, row := range rows {
+				c.Key(i)
+				switch index {
+				case 7:
+					bar := row.Bar
+					bar.Label = row.Label
+					bar.Text = row.ValueText
+					meter.CapacityBar(c, bar)
+				case 9:
+					meter.CapacityReading(c, meter.CapacityReadingOptions{Label: row.Label, ValueLabel: row.ValueLabel, ValueText: row.ValueText, Bar: row.Bar})
+				default:
+					meter.ReadingRow(c, row)
+				}
 			}
-		}
+		})
 		if index == 9 {
 			meaning := usageCopy(c.Locale(), "CycleMeaning")
 			ui.Text(c, strings.ReplaceAll(meaning, "\n", " ")).SingleLine().Tooltip(meaning).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -65,7 +74,11 @@ func capacityReadingSource(index int, d *usageDemo, locale string) string {
 		if index == 7 {
 			fmt.Fprintf(&b, "meter.CapacityBar(c, %s, Label: %q, Text: %q})\n", bar, row.Label, row.ValueText)
 		} else {
-			fmt.Fprintf(&b, "meter.ReadingRow(c, meter.ReadingRowOptions{Label: %q, ValueText: %q, ", row.Label, row.ValueText)
+			component := "ReadingRow"
+			if index == 9 {
+				component = "CapacityReading"
+			}
+			fmt.Fprintf(&b, "meter.%s(c, meter.%sOptions{Label: %q, ValueText: %q, ", component, component, row.Label, row.ValueText)
 			if row.ValueLabel != "" {
 				fmt.Fprintf(&b, "ValueLabel: %q, ", row.ValueLabel)
 			}

@@ -9,6 +9,18 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// CapacityBarSize selects a compact rail or a full-height capacity track.
+type CapacityBarSize uint8
+
+const (
+	// CapacityBarDefault uses the containing reading's default size.
+	CapacityBarDefault CapacityBarSize = iota
+	// CapacityBarCompact is a six-DIP rail with a protruding reference mark.
+	CapacityBarCompact
+	// CapacityBarRegular is a sixteen-DIP track with an inset reference mark.
+	CapacityBarRegular
+)
+
 // CapacityBarOptions describes one observed value against a positive capacity.
 // Reference is optional and uses the same units and coordinate as Value.
 // Unknown and invalid values have no fill; invalid references are omitted.
@@ -20,13 +32,26 @@ type CapacityBarOptions struct {
 	Reference       *float64
 	Label, Text     string
 	Color           ui.Color
+	Size            CapacityBarSize
+}
+
+type capacityBarGeometry struct {
+	track, lane, radius, mark float32
+}
+
+func capacityGeometry(size CapacityBarSize) capacityBarGeometry {
+	if size == CapacityBarRegular {
+		return capacityBarGeometry{track: 16, lane: 16, radius: 4, mark: 10}
+	}
+	return capacityBarGeometry{track: 6, lane: 14, radius: 3, mark: 12}
 }
 
 func capacityRatio(o CapacityBarOptions) (float64, bool) {
 	return o.Value / o.Capacity, !o.Unknown && usageValid(o.Value, o.Capacity)
 }
 
-// CapacityBar draws a standalone six-DIP track in a fourteen-DIP marker lane.
+// CapacityBar draws a standalone track, compact by default. Regular size uses
+// sixteen-DIP height with an inset mark; compact size has a fourteen-DIP lane.
 // Geometry clamps to capacity while the native value and text retain overage.
 // Fill changes use finite paint-only translation; no timer or View loop is added.
 func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
@@ -34,6 +59,9 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 }
 
 func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Element {
+	geometry := capacityGeometry(o.Size)
+	trackTop := (geometry.lane - geometry.track) / 2
+	markTop := (geometry.lane - geometry.mark) / 2
 	ratio, known := capacityRatio(o)
 	label := o.Label
 	if known {
@@ -44,7 +72,7 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 	if o.Text != "" {
 		label += " · " + o.Text
 	}
-	root := ui.Box(c).FillWidth().MinWidth(0).Height(14).Role(ui.RoleGroup).Label(label)
+	root := ui.Box(c).FillWidth().MinWidth(0).Height(geometry.lane).Role(ui.RoleGroup).Label(label)
 	if known {
 		root.Role(ui.RoleMeter).Range(0, math.Max(o.Capacity, o.Value), o.Value)
 	}
@@ -62,15 +90,15 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 		share = float32(math.Min(1, ratio))
 	}
 	root.Children(func() {
-		ui.Box(c).Absolute().Left(0).Top(4).WidthPercent(100).Height(6).Radius(3).Clip().Background(c.Theme().Border).AccessHidden(true).Children(func() {
-			fill := ui.Box(c).FillWidth().Height(6).Radius(3).Background(ink)
+		ui.Box(c).Absolute().Left(0).Top(trackTop).WidthPercent(100).Height(geometry.track).Radius(geometry.radius).Clip().Background(c.Theme().Border).AccessHidden(true).Children(func() {
+			fill := ui.Box(c).FillWidth().Height(geometry.track).Radius(geometry.radius).Background(ink)
 			if known {
 				fill.AnimatePose(ui.Pose{XPercent: (share - 1) * 100}, ui.Animation{Duration: 220 * time.Millisecond})
 			} else {
 				fill.TranslatePercent(-100, 0)
 			}
 			fill.Children(func() {
-				ui.Box(c).FillWidth().Height(6).Radius(3).Background(c.Theme().Text.Alpha(.12)).IgnoreInput(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+				ui.Box(c).FillWidth().Height(geometry.track).Radius(geometry.radius).Background(c.Theme().Text.Alpha(.12)).IgnoreInput(true).AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
 			})
 		})
 	})
@@ -89,8 +117,10 @@ func capacityBar(c *ui.Context, o CapacityBarOptions, highlighted bool) ui.Eleme
 			x := float32(math.Round(float64((r.X+r.W*float32(ref)-width/2)*scale))) / scale
 			x = max(r.X, min(r.X+r.W-width, x))
 			left, right := max(r.X, x-gap), min(r.X+r.W, x+width+gap)
-			p.Fill(ui.Rect{X: left, Y: r.Y + 4, W: right - left, H: 6}, border, 0)
-			p.Fill(ui.Rect{X: x, Y: r.Y + 1, W: width, H: 12}, text, 0)
+			gapTop := max(trackTop, markTop)
+			gapHeight := min(trackTop+geometry.track, markTop+geometry.mark) - gapTop
+			p.Fill(ui.Rect{X: left, Y: r.Y + gapTop, W: right - left, H: gapHeight}, border, 0)
+			p.Fill(ui.Rect{X: x, Y: r.Y + markTop, W: width, H: geometry.mark}, text, 0)
 		})
 	}
 	root.Tooltip(label)

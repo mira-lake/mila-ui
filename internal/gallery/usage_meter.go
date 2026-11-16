@@ -128,7 +128,11 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 	if index == 6 {
 		width = 360
 	}
-	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).AlignSelf(ui.Start).Children(func() {
+	root := ui.Column(c).FillWidth().MinWidth(0).AlignSelf(ui.Start)
+	if index != 9 {
+		root.MaxWidth(width)
+	}
+	root.Children(func() {
 		if index >= 7 {
 			renderCapacityReading(c, index, d)
 		} else if index == 6 {
