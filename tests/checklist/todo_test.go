@@ -2,6 +2,7 @@ package checklist_test
 
 import (
 	"fmt"
+	"image"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,40 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestTodoSegmentRailUsesEachItemStateAndOrder(t *testing.T) {
+	state := checklist.TodoState{Open: true}
+	items := []checklist.TodoItem{{ID: "first", Title: "First"}, {ID: "second", Title: "Second", Status: checklist.TodoCompleted}, {ID: "third", Title: "Third"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(20).Justify(ui.End).Children(func() {
+			checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items, ReduceMotion: true})
+		})
+	}, 440, 500)
+	panel, _ := tt.AccessByRole(ui.RolePopup, "任务清单")
+	// Locate the decorative rail by its pixel pattern: three equal slots and
+	// two clear gaps, with the supplied middle item complete. This also rejects
+	// the old continuous aggregate fraction, which would light the first third.
+	read := func(img *image.RGBA, x, y float32) uint8 { return img.RGBAAt(int(x), int(y)).R }
+	var railY float32
+	w := panel.Bounds.W - 38
+	for y := panel.Bounds.Y + 40; y < panel.Bounds.Y+70; y++ {
+		left, middle, right := read(tt.Image(), panel.Bounds.X+19+w/6, y), read(tt.Image(), panel.Bounds.X+19+w/2, y), read(tt.Image(), panel.Bounds.X+19+w*5/6, y)
+		gap := read(tt.Image(), panel.Bounds.X+19+w/3, y)
+		if middle > left+60 && middle > right+60 && left > gap+5 {
+			railY = y
+			break
+		}
+	}
+	if railY == 0 {
+		t.Fatal("no per-item segmented rail: the middle completion was not shown independently")
+	}
+	items[0], items[1] = items[1], items[0]
+	tt.Frame()
+	if read(tt.Image(), panel.Bounds.X+19+w/6, railY) <= read(tt.Image(), panel.Bounds.X+19+w/2, railY)+60 {
+		t.Fatal("segments followed old visual indices after host reordering")
+	}
+}
 
 func TestTodoPopoverExternalReadOnlyUpdatesAndDismissal(t *testing.T) {
 	var popup checklist.TodoState

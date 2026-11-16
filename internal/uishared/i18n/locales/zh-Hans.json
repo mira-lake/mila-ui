@@ -1034,5 +1034,6 @@
   "todoRunning": "进行中",
   "todoCompleted": "已完成",
   "todoUnknown": "状态未知",
-  "todoItem": "{title}，{status}"
+  "todoItem": "{title}，{status}",
+  "spinnerLoading": "正在加载"
 }

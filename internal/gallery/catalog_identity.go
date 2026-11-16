@@ -44,6 +44,7 @@ var navigationEnglishNames = map[string]string{
 	"变更统计":         "Change Statistics",
 	"抽屉":           "Drawer",
 	"对话框":          "Dialog",
+	"加载圈":          "Spinner",
 	"骨架屏":          "Skeleton",
 	"饼环图":          "Pie & Donut",
 	"柱状图":          "Bar Chart",

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -107,8 +108,9 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	w, h := c.Size()
 	bounds := trigger.Bounds()
 	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
+	panelWidth := min(float32(388), max(float32(1), w-24))
 	panel := ui.PopoverBase(c, trigger, &s.Open, func(panel ui.Element) {
-		panel.Column().Width(min(388, max(1, w-24))).MaxHeight(max(1, min(480, room))).MinWidth(0).
+		panel.Column().Width(panelWidth).MaxHeight(max(1, min(480, room))).MinWidth(0).
 			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(8, 0, 0, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, c.Theme().Border.Alpha(.65))
@@ -120,13 +122,21 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 					OnClick(func() { s.Open = false; s.trigger.Focus(c) })
 			})
 			if len(o.Items) > 0 {
-				fraction := float32(done) / float32(len(o.Items))
-				rail := ui.Box(c).FillWidth().Height(2).Radius(1).Background(c.Theme().Text.Alpha(.09)).AccessHidden(true)
-				if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-					fraction = rail.AnimateTo("done-count", fraction, ui.Animation{Duration: 180 * time.Millisecond})
-				}
-				rail.Children(func() {
-					ui.Box(c).WidthPercent(fraction * 100).Height(2).Radius(1).Background(c.Theme().Text.Alpha(.7))
+				ui.Row(c).FillWidth().MinWidth(0).Height(2).Gap(min(4, max(0, panelWidth-38)/float32(len(o.Items))*.18)).AccessHidden(true).Children(func() {
+					for _, item := range o.Items {
+						c.Key(item.ID)
+						segment := ui.Box(c).Width(0).Grow(1).MinWidth(0).Height(2).Radius(1)
+						alpha := float32(.10)
+						if item.Status == TodoCompleted {
+							alpha = .72
+						} else if item.Status == TodoInProgress {
+							alpha = .32
+						}
+						if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+							alpha = segment.AnimateTo("item-status", alpha, ui.Animation{Duration: 180 * time.Millisecond})
+						}
+						segment.Background(c.Theme().Text.Alpha(alpha))
+					}
 				})
 			}
 		})
@@ -218,13 +228,12 @@ func todoMarker(c *ui.Context, marker ui.Element, state TodoStatus, reduced bool
 				p.StrokePolyline(points[:], 1.6, paper)
 			}
 		})
-	} else if state == TodoInProgress && !reduced {
-		marker.Children(func() { ui.Spinner(c).Size(16, 16).TextColor(ink).AccessHidden(true) })
+	} else if state == TodoInProgress {
+		marker.Children(func() {
+			spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: ink, ReduceMotion: reduced}).AccessHidden(true)
+		})
 	} else {
 		marker.Border(1.25, ink.Alpha(.3))
-		if state == TodoInProgress {
-			marker.Children(func() { ui.Box(c).Size(6, 6).Radius(3).Background(ink) })
-		}
 	}
 	*previous = state
 }

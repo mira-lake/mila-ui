@@ -101,7 +101,7 @@ func (s *State) todoSections() []documentSection {
 }
 
 func todoCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 730, ID: "ai-todo-popover", Name: galleryText("zh-Hans", "aiTodoName"), ShortName: galleryText("zh-Hans", "aiTodoName"), Purpose: galleryText("zh-Hans", "aiTodoPurpose"),
+	return CatalogEntry{Index: 730, ID: "ai-todo-popover", Name: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), ShortName: galleryText("zh-Hans", "catalog_ai_todo_popover_name"), Purpose: galleryText("zh-Hans", "catalog_ai_todo_popover_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "AI 任务清单", Doc: "docs/components/task-checklist.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection { return s.todoSections() },
 		render: func(s *State, c *ui.Context, d demoSize) {

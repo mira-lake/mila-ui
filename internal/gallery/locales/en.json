@@ -3075,8 +3075,6 @@
   "workingTitle6": "Mila Five-Line Mark",
   "workingTitle7": "Fluid Orb",
   "workingTitle9": "Particle Orb",
-  "aiTodoName": "AI Todo Popover",
-  "aiTodoPurpose": "Open a task list from an external count button to read current and completed steps.",
   "aiTodoExample": "External task popover",
   "aiTodoWorkspace": "Interface update",
   "aiTodoWorkspaceBody": "Layout, keyboard interaction and delivery checks",
@@ -3098,5 +3096,15 @@
   "aiTodoTaskdeliver": "Prepare delivery notes",
   "aiTodoActivedeliver": "Preparing delivery notes",
   "aiTodoLongTask": "Review section {number}: layout, long titles and text wrapping in narrow windows",
-  "aiTodoLongDetail": "Keep the original content order and check that the detail matches the current task."
+  "aiTodoLongDetail": "Keep the original content order and check that the detail matches the current task.",
+  "spinnerExample": "Arc light and sizes",
+  "spinnerSaving": "Saving changes",
+  "spinnerHideTrack": "Hide track",
+  "spinnerReduced": "Reduce motion",
+  "catalog_ai_todo_popover_name": "AI Todo Popover",
+  "catalog_ai_todo_popover_purpose": "Open a task list from an external count button to read current and completed steps.",
+  "catalog_ai_todo_popover_short": "AI Todo Popover",
+  "catalog_spinner_arc_name": "Arc Glow Spinner",
+  "catalog_spinner_arc_purpose": "A crisp arc and soft trailing light in five sizes for work in progress.",
+  "catalog_spinner_arc_short": "Arc Glow Spinner"
 }

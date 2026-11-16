@@ -860,5 +860,6 @@
   "todoRunning": "In progress",
   "todoCompleted": "Completed",
   "todoUnknown": "Unknown status",
-  "todoItem": "{title}, {status}"
+  "todoItem": "{title}, {status}",
+  "spinnerLoading": "Loading"
 }

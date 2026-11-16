@@ -57,6 +57,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "计时器", "timer", strings.Fields("Timer-01 Timer-02 Timer-03 Timer-04 Timer-05 Timer-06 Timer-07")},
 	{"基础控件", "相对时间", "relative-time", strings.Fields("RelativeTime-01 RelativeTime-02")},
 	{"基础控件", "状态指示器", "status-indicator", strings.Fields("StatusIndicator-01")},
+	{"基础控件", "加载圈", "spinner", strings.Fields("Spinner-01")},
 	{"基础控件", "骨架屏", "skeleton", strings.Fields("Skeleton-01 Skeleton-02 Skeleton-03 Skeleton-04 Skeleton-05 Skeleton-06 Skeleton-07 Skeleton-08")},
 	{"基础控件", "通知提醒", "notification", strings.Fields("Notification-01 Notification-02 Notification-03 Notification-04 Notification-05 Notification-06 Notification-07 NotificationCenter-01")},
 	{"基础控件", "长文本折叠", "expandable-text", strings.Fields("ExpandableText-01 ExpandableText-02 ExpandableText-03")},

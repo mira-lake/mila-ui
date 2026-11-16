@@ -68,6 +68,7 @@ type State struct {
 	TaskChecklist           taskChecklistFamily
 	AITodo                  todoDemo
 	AITodoPreview           todoDemo
+	Spinner                 spinnerDemo
 	Steppers                stepperFamily
 	Tabs                    tabsFamily
 	Breadcrumbs             breadcrumbFamily

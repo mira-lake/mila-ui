@@ -7248,8 +7248,6 @@
   "workingUsage": "经典工作状态",
   "workingWaitForReply": "等待用户回复",
   "workingWaiting": "等待回复",
-  "aiTodoName": "AI Todo 弹窗",
-  "aiTodoPurpose": "从外部计数按钮打开任务清单，查看当前步骤与已完成项。",
   "aiTodoExample": "外部任务弹窗",
   "aiTodoWorkspace": "界面更新",
   "aiTodoWorkspaceBody": "布局、键盘交互与交付检查",
@@ -7271,5 +7269,15 @@
   "aiTodoTaskdeliver": "整理交付说明",
   "aiTodoActivedeliver": "正在整理交付说明",
   "aiTodoLongTask": "复核第 {number} 节的布局、长标题和窄窗口中的文字换行",
-  "aiTodoLongDetail": "保留原来的内容顺序，核对说明与当前任务是否匹配。"
+  "aiTodoLongDetail": "保留原来的内容顺序，核对说明与当前任务是否匹配。",
+  "spinnerExample": "弧光与尺寸",
+  "spinnerSaving": "正在保存更改",
+  "spinnerHideTrack": "隐藏轨道",
+  "spinnerReduced": "减少动态",
+  "catalog_ai_todo_popover_name": "AI Todo 弹窗",
+  "catalog_ai_todo_popover_purpose": "从外部计数按钮打开任务清单，查看当前步骤与已完成项。",
+  "catalog_ai_todo_popover_short": "AI Todo 弹窗",
+  "catalog_spinner_arc_name": "弧光加载圈",
+  "catalog_spinner_arc_purpose": "清晰弧线与柔和彗尾，五种尺寸表达持续进行中的工作。",
+  "catalog_spinner_arc_short": "弧光加载圈"
 }

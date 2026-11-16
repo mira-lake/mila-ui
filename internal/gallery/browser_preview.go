@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -444,6 +445,15 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if e.ID == keybindingsSettingsID {
 		renderKeybindingsPreview(c, s.Keybindings.owner(true, false))
+		return
+	}
+	if e.ID == "spinner-arc" {
+		ui.Row(c).FillWidth().Center().Gap(24).Children(func() {
+			for _, size := range []spinner.Size{spinner.Small, spinner.Medium, spinner.Large} {
+				c.Key(size)
+				spinner.Spinner(c, spinner.Options{Size: size, Color: c.Theme().Text})
+			}
+		})
 		return
 	}
 	if e.ID == "ai-todo-popover" {

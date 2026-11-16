@@ -32276,22 +32276,6 @@ func (msgs Messages) WorkingWaiting() string {
 	return Catalog.Format(msgs.locale, "workingWaiting", nil)
 }
 
-// AiTodoName returns a localized message.
-func AiTodoName() string { return In(i18n.Locale()).AiTodoName() }
-
-// AiTodoName returns a localized message.
-func (msgs Messages) AiTodoName() string {
-	return Catalog.Format(msgs.locale, "aiTodoName", nil)
-}
-
-// AiTodoPurpose returns a localized message.
-func AiTodoPurpose() string { return In(i18n.Locale()).AiTodoPurpose() }
-
-// AiTodoPurpose returns a localized message.
-func (msgs Messages) AiTodoPurpose() string {
-	return Catalog.Format(msgs.locale, "aiTodoPurpose", nil)
-}
-
 // AiTodoExample returns a localized message.
 func AiTodoExample() string { return In(i18n.Locale()).AiTodoExample() }
 
@@ -32466,4 +32450,84 @@ func AiTodoLongDetail() string { return In(i18n.Locale()).AiTodoLongDetail() }
 // AiTodoLongDetail returns a localized message.
 func (msgs Messages) AiTodoLongDetail() string {
 	return Catalog.Format(msgs.locale, "aiTodoLongDetail", nil)
+}
+
+// SpinnerExample returns a localized message.
+func SpinnerExample() string { return In(i18n.Locale()).SpinnerExample() }
+
+// SpinnerExample returns a localized message.
+func (msgs Messages) SpinnerExample() string {
+	return Catalog.Format(msgs.locale, "spinnerExample", nil)
+}
+
+// SpinnerSaving returns a localized message.
+func SpinnerSaving() string { return In(i18n.Locale()).SpinnerSaving() }
+
+// SpinnerSaving returns a localized message.
+func (msgs Messages) SpinnerSaving() string {
+	return Catalog.Format(msgs.locale, "spinnerSaving", nil)
+}
+
+// SpinnerHideTrack returns a localized message.
+func SpinnerHideTrack() string { return In(i18n.Locale()).SpinnerHideTrack() }
+
+// SpinnerHideTrack returns a localized message.
+func (msgs Messages) SpinnerHideTrack() string {
+	return Catalog.Format(msgs.locale, "spinnerHideTrack", nil)
+}
+
+// SpinnerReduced returns a localized message.
+func SpinnerReduced() string { return In(i18n.Locale()).SpinnerReduced() }
+
+// SpinnerReduced returns a localized message.
+func (msgs Messages) SpinnerReduced() string {
+	return Catalog.Format(msgs.locale, "spinnerReduced", nil)
+}
+
+// CatalogAiTodoPopoverName returns a localized message.
+func CatalogAiTodoPopoverName() string { return In(i18n.Locale()).CatalogAiTodoPopoverName() }
+
+// CatalogAiTodoPopoverName returns a localized message.
+func (msgs Messages) CatalogAiTodoPopoverName() string {
+	return Catalog.Format(msgs.locale, "catalog_ai_todo_popover_name", nil)
+}
+
+// CatalogAiTodoPopoverPurpose returns a localized message.
+func CatalogAiTodoPopoverPurpose() string { return In(i18n.Locale()).CatalogAiTodoPopoverPurpose() }
+
+// CatalogAiTodoPopoverPurpose returns a localized message.
+func (msgs Messages) CatalogAiTodoPopoverPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_ai_todo_popover_purpose", nil)
+}
+
+// CatalogAiTodoPopoverShort returns a localized message.
+func CatalogAiTodoPopoverShort() string { return In(i18n.Locale()).CatalogAiTodoPopoverShort() }
+
+// CatalogAiTodoPopoverShort returns a localized message.
+func (msgs Messages) CatalogAiTodoPopoverShort() string {
+	return Catalog.Format(msgs.locale, "catalog_ai_todo_popover_short", nil)
+}
+
+// CatalogSpinnerArcName returns a localized message.
+func CatalogSpinnerArcName() string { return In(i18n.Locale()).CatalogSpinnerArcName() }
+
+// CatalogSpinnerArcName returns a localized message.
+func (msgs Messages) CatalogSpinnerArcName() string {
+	return Catalog.Format(msgs.locale, "catalog_spinner_arc_name", nil)
+}
+
+// CatalogSpinnerArcPurpose returns a localized message.
+func CatalogSpinnerArcPurpose() string { return In(i18n.Locale()).CatalogSpinnerArcPurpose() }
+
+// CatalogSpinnerArcPurpose returns a localized message.
+func (msgs Messages) CatalogSpinnerArcPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spinner_arc_purpose", nil)
+}
+
+// CatalogSpinnerArcShort returns a localized message.
+func CatalogSpinnerArcShort() string { return In(i18n.Locale()).CatalogSpinnerArcShort() }
+
+// CatalogSpinnerArcShort returns a localized message.
+func (msgs Messages) CatalogSpinnerArcShort() string {
+	return Catalog.Format(msgs.locale, "catalog_spinner_arc_short", nil)
 }
