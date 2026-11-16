@@ -124,3 +124,30 @@ func TestReceivingConversationDoesNotRepeatSourceReply(t *testing.T) {
 		t.Fatal("receiver lacks its own acknowledgement")
 	}
 }
+
+func TestTaskcardFormSwitchDoesNotReuseOtherEndpointHost(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TaskCard-01")
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1000)
+	tt.SetLocale("en")
+	tt.Frame()
+	if !tt.HasText(taskCopy("en", "Reply")) {
+		t.Fatal("sent form did not start at source")
+	}
+	if err := tt.Click("Received Task Card"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(taskCopy("en", "ReceivedReply")) || tt.HasText(taskCopy("en", "Reply")) {
+		t.Fatal("received form reused the source endpoint host")
+	}
+	if err := tt.Click("Sent Task Card"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(taskCopy("en", "Reply")) || tt.HasText(taskCopy("en", "ReceivedReply")) {
+		t.Fatal("sent form reused the receiving endpoint host")
+	}
+}

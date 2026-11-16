@@ -110,7 +110,11 @@ func renderDispatchHost(c *ui.Context, h *dispatchHost) {
 				if side == taskcard.Received {
 					label = text("Target")
 				}
-				button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { h.Side = side; h.Location = "" })
+				style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small}
+				if h.Side == side {
+					style.Variant = button.Neutral
+				}
+				button.Button(c, label, button.ButtonOptions{Style: style}).Selected(h.Side == side).OnClick(func() { h.Side = side; h.Location = "" })
 			}
 		})
 		// Both keyed endpoints remain mounted when hidden, retaining native selection.
@@ -271,6 +275,7 @@ taskcard.Card(c, &reading, taskcard.Options{
 
 func (s *State) taskcardSections(index int) []documentSection {
 	return []documentSection{{ID: "usage", Title: taskCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
+		c.Key(fmt.Sprintf("taskcard-host-%d", index))
 		root := ui.Column(c).FillWidth().MinWidth(0)
 		host := ui.Local(root, "dispatch-host", func() dispatchHost { return newDispatchHost(c.Locale(), taskcard.Side(index)) })
 		root.Children(func() {
