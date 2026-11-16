@@ -118,6 +118,7 @@ func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
 			c.Key("message")
 			speechbubble.Bubble(c, speechbubble.Options{
 				Text: "Here are the files.", Expanded: &expanded,
+				AttachmentCount: count,
 				Attachments: func() {
 					for i := range count {
 						c.Key(i)
@@ -169,7 +170,7 @@ func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
 	count = 1
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.HasText("Read more") || tt.HasText("Show less") {
+	if tt.HasText("Read more") || tt.HasText("Show less") || tt.HasText("1 attachment") {
 		t.Fatal("a short message with one small attachment was unnecessarily folded")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "first.pdf"); !ok || tt.FramePending() {

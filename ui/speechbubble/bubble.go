@@ -42,6 +42,10 @@ type Options struct {
 	// Attachments builds native attachment controls after the body text/content.
 	// It runs synchronously and folds together with the text or custom content.
 	Attachments func()
+	// AttachmentCount is the host's total number of attachments, including images.
+	// Positive values add a localized count beside the complete-message disclosure.
+	// Zero or negative values omit it; the component does not inspect slot children.
+	AttachmentCount int
 }
 
 // Bubble renders a content-sized message with a quiet, rounded surface and an

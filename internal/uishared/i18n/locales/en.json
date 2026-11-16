@@ -851,5 +851,6 @@
   "capacityWindow": "Window",
   "capacityWindowShare": "{percent} of window",
   "speechBubbleMore": "Read more",
-  "speechBubbleLess": "Show less"
+  "speechBubbleLess": "Show less",
+  "speechBubbleAttachments": "{count, plural, one {# attachment} other {# attachments}}"
 }

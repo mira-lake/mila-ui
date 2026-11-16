@@ -169,14 +169,20 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 				alignment = speechbubble.Start
 			}
 			body := messageCopy(c.Locale(), fmt.Sprintf("Body%d", side))
+			images := d.images(m)
+			attachmentCount := len(images)
+			if d.IncludeFiles {
+				attachmentCount += len(m.Files)
+			}
 			speechbubble.Bubble(c, speechbubble.Options{Text: body, Expanded: &m.Expanded, Alignment: alignment, MaxWidth: 334,
-				Metadata: messageCopy(c.Locale(), fmt.Sprintf("Meta%d", side)),
+				AttachmentCount: attachmentCount,
+				Metadata:        messageCopy(c.Locale(), fmt.Sprintf("Meta%d", side)),
 				Actions: func() {
 					button.CopyButton(c, messageCopy(c.Locale(), "Copy"), body, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 				},
 				Attachments: func() {
 					ui.Column(c).Width(300).MaxWidthPercent(100).MinWidth(0).Gap(12).Children(func() {
-						for _, im := range d.images(m) {
+						for _, im := range images {
 							renderMessageThumbnail(c, d, m, im)
 						}
 						if d.IncludeFiles {
@@ -248,8 +254,9 @@ func (s *State) messageImagesSections() []documentSection {
 }
 
 func messageImagesSource(d *messageImagesDemo) string {
-	file := ""
+	file, countFiles := "", ""
 	if d.IncludeFiles {
+		countFiles = "\nattachmentCount += len(message.Files)"
 		file = `
             for _, file := range message.Files {
                 c.Key(file.ID)
@@ -257,13 +264,16 @@ func messageImagesSource(d *messageImagesDemo) string {
             }`
 	}
 	return fmt.Sprintf(`// Retain message expansion, viewer and trigger handles per window.
+images := message.Images[:%d]
+attachmentCount := len(images)%s
 c.Key(message.ID)
 speechbubble.Bubble(c, speechbubble.Options{
     Text: body, Expanded: &message.Expanded, PreviewLines: 6,
     Alignment: speechbubble.End, MaxWidth: 334,
+    AttachmentCount: attachmentCount,
     Attachments: func() {
         ui.Column(c).Width(300).MaxWidthPercent(100).MinWidth(0).Gap(12).Children(func() {
-            for _, original := range message.Images[:%d] {
+            for _, original := range images {
                 c.Key(original.ID)
                 speechbubble.Attachment(c, speechbubble.AttachmentOptions{
                     Name: original.Name, Metadata: original.Size, Image: original.Image,
@@ -278,7 +288,7 @@ speechbubble.Bubble(c, speechbubble.Options{
         })
     },
 })
-imageviewer.Viewer(c, &viewer, imageviewer.Options{})`, int(d.ImageCount), file)
+imageviewer.Viewer(c, &viewer, imageviewer.Options{})`, int(d.ImageCount), countFiles, file)
 }
 
 func messageImagesCatalogEntry() CatalogEntry {

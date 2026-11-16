@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -44,6 +45,9 @@ func TestMessageImagesComposition(t *testing.T) {
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
 			m := d.Messages[0]
+			if !tt.HasText(fmt.Sprintf("%d attachments", int(count)+len(m.Files))) {
+				t.Fatal("folded message count omitted images or files")
+			}
 			mustClick(t, tt, "Read more")
 			tt.Advance(time.Second)
 			for _, im := range d.images(m) {
@@ -183,6 +187,9 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	tt.Advance(time.Second)
 	if d.Viewer.IsOpen() || d.Viewer.Apply(old, d.item(m, m.Images[7], "en")) || tt.HasText("design-spec.pdf") {
 		t.Fatal("configuration left a removed attachment/viewer live")
+	}
+	if !tt.HasText("1 attachment") || tt.HasText("11 attachments") {
+		t.Fatal("removing files left a stale attachment summary")
 	}
 	if !strings.Contains(messageImagesSource(d), "message.Images[:1]") || strings.Contains(messageImagesSource(d), "message.Files") {
 		t.Fatal("copied usage does not match attachment settings")

@@ -98,27 +98,41 @@ func messageContent(c *ui.Context, expanded *bool, o Options) {
 		if !overflow {
 			return
 		}
-		label := i18n.Text(c, "speechBubbleMore", nil)
+		more, less := i18n.Text(c, "speechBubbleMore", nil), i18n.Text(c, "speechBubbleLess", nil)
+		label := more
 		glyph := icons.ChevronDown()
 		if open {
-			label = i18n.Text(c, "speechBubbleLess", nil)
+			label = less
 			glyph = icons.ChevronUp()
 		}
-		c.Key("toggle")
-		b := ui.ButtonBase(c).AlignSelf(ui.Start).MinHeight(28).Padding(2, 4).Gap(5).
-			AlignItems(ui.Center).Label(label).Expanded(open).Bind(&state.toggle).Cursor(ui.CursorPointer)
-		ink := c.Theme().TextMuted
-		if b.Pressed() {
-			ink = c.Theme().Text
-			b.Background(c.Theme().SurfacePressed)
-		} else if b.Hovered() {
-			ink = c.Theme().Text
-			b.Background(c.Theme().SurfaceHover)
-		}
-		b.Radius(c.Theme().Radius).Children(func() {
-			ui.Text(c, label).FontSize(13).TextColor(ink)
-			ui.Icon(c, glyph).Size(12, 12).TextColor(ink)
+		// Keep content-sized messages at the same width across the label swap;
+		// otherwise geometry changes would jump the height transition to its end.
+		font.Size = 13
+		moreWidth, _ := ui.ShapeText(more, font, 0).Size()
+		lessWidth, _ := ui.ShapeText(less, font, 0).Size()
+		c.Key("disclosure")
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
+			c.Key("toggle")
+			b := ui.ButtonBase(c).Shrink(0).MinWidth(max(moreWidth, lessWidth)+12+5+8).MinHeight(28).Padding(2, 4).Gap(5).
+				AlignItems(ui.Center).Justify(ui.Start).Label(label).Expanded(open).Bind(&state.toggle).Cursor(ui.CursorPointer)
+			ink := c.Theme().TextMuted
+			if b.Pressed() {
+				ink = c.Theme().Text
+				b.Background(c.Theme().SurfacePressed)
+			} else if b.Hovered() {
+				ink = c.Theme().Text
+				b.Background(c.Theme().SurfaceHover)
+			}
+			b.Radius(c.Theme().Radius).Children(func() {
+				ui.Text(c, label).FontSize(13).TextColor(ink)
+				ui.Icon(c, glyph).Size(12, 12).TextColor(ink)
+			})
+			b.OnClick(func() { *expanded = !*expanded })
+			if o.AttachmentCount > 0 {
+				c.Key("attachment-count")
+				ui.Text(c, i18n.Text(c, "speechBubbleAttachments", map[string]any{"count": o.AttachmentCount})).
+					MinWidth(0).MaxWidthPercent(100).SingleLine().Ellipsis("…").FontSize(13).TextColor(c.Theme().TextMuted)
+			}
 		})
-		b.OnClick(func() { *expanded = !*expanded })
 	})
 }
