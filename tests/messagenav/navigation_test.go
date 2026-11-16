@@ -143,7 +143,7 @@ func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 		c.SetTheme(ui.LightTheme())
 		messagenav.Rail(c, &state, entries, messagenav.Options{Height: 180, ReducedMotion: reduced})
 	}, 400, 240)
-	width := func() int {
+	mark := func() (int, int) {
 		img := tt.Image()
 		row, ok := tt.Find("4")
 		if !ok {
@@ -151,28 +151,40 @@ func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 		}
 		y := int(row.Y + row.H/2)
 		bg := img.RGBAAt(390, y)
-		count := 0
+		left, count := -1, 0
 		for x := int(row.X); x < int(row.X+row.W); x++ {
 			if img.RGBAAt(x, y) != bg {
+				if left < 0 {
+					left = x
+				}
 				count++
 			}
 		}
-		return count
+		return left, count
 	}
-	rest := width()
+	restLeft, rest := mark()
 	row, _ := tt.Find("4")
 	tt.Move(row.X+row.W/2, row.Y+row.H/2)
 	tt.Advance(60 * time.Millisecond)
-	moving := width()
+	movingLeft, moving := mark()
 	tt.Advance(240 * time.Millisecond)
-	peak := width()
+	peakLeft, peak := mark()
 	if rest < 8 || rest > 12 || moving <= rest || peak < moving || peak > 28 {
 		t.Fatalf("wave widths rest=%d moving=%d peak=%d", rest, moving, peak)
 	}
+	tt.Move(350, 220)
+	tt.Advance(60 * time.Millisecond)
+	leavingLeft, leaving := mark()
+	if restLeft != movingLeft || restLeft != peakLeft || restLeft != leavingLeft {
+		t.Fatalf("wave moves its left edge: rest=%d moving=%d peak=%d leaving=%d", restLeft, movingLeft, peakLeft, leavingLeft)
+	}
+	if leaving < rest || leaving >= peak {
+		t.Fatalf("wave does not contract on exit: rest=%d leaving=%d peak=%d", rest, leaving, peak)
+	}
 	reduced = true
 	tt.Frame()
-	if got := width(); got != rest {
-		t.Fatalf("reduced width=%d want=%d", got, rest)
+	if left, got := mark(); left != restLeft || got != rest {
+		t.Fatalf("reduced mark left=%d width=%d want=%d/%d", left, got, restLeft, rest)
 	}
 	tt.Move(350, 220)
 	tt.Advance(2 * time.Second)
@@ -203,6 +215,7 @@ func TestRailKeepsHostSurfaceAndCompactAlignedMarks(t *testing.T) {
 				t.Fatalf("dark=%v rail paints a separate surface at %v: %v != %v", dark, p, got, want)
 			}
 		}
+		baseline := -1
 		for _, label := range []string{"Opening", "Next", "Stage"} {
 			r, _ := tt.Find(label)
 			y := int(r.Y + r.H/2)
@@ -214,8 +227,11 @@ func TestRailKeepsHostSurfaceAndCompactAlignedMarks(t *testing.T) {
 					right = max(right, x)
 				}
 			}
-			if right < left || float32(left+right+1)/2 != r.X+r.W/2 {
-				t.Fatalf("%s mark is not on the common center: %d..%d in %+v", label, left, right, r)
+			if baseline < 0 {
+				baseline = left
+			}
+			if right < left || left != baseline {
+				t.Fatalf("%s mark does not share the left baseline: %d..%d want left=%d", label, left, right, baseline)
 			}
 		}
 	}

@@ -70,10 +70,12 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	var anchor ui.Element
 	root.Children(func() {
 		triggerOptions := button.ButtonOptions{Icon: icons.ListTree(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReducedMotion}}
-		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(32, 32).HasPopup(ui.PopupDialog).Expanded(s.Open)
+		triggerSize := float32(32)
 		if c.Preferences().Pointer == ui.PointerCoarse {
-			anchor.Size(44, 44)
+			triggerSize = 44
 		}
+		anchor = button.StyleButton(c, ui.Button(c.Key("directory-trigger"), ""), triggerOptions.Style).Label(text("Open")).Bind(&s.trigger).Size(triggerSize, triggerSize).HasPopup(ui.PopupDialog).Expanded(s.Open)
+		anchor.Justify(ui.Start).Padding(0, railInset-(railWidth-triggerSize)/2)
 		anchor.TextColor(c.Theme().TextMuted)
 		if s.Open || anchor.Hovered() {
 			anchor.TextColor(c.Theme().Text)

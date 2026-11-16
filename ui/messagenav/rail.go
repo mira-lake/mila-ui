@@ -9,6 +9,8 @@ import (
 
 var wave = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.CubicBezier(.23, 1, .32, 1)}
 
+const railInset float32 = 4
+
 func railDimensions(c *ui.Context) (width, pitch float32) {
 	if c.Preferences().Pointer == ui.PointerCoarse {
 		return 44, 44
@@ -17,8 +19,9 @@ func railDimensions(c *ui.Context) (width, pitch float32) {
 }
 
 // Rail renders a windowed column of quiet turn ticks and longer chapter marks.
-// Hover expands nearby ticks without moving their hit areas. Native list keys
-// inspect and navigate; Enter repeats a jump. Previews contain supplied text.
+// Hover extends nearby ticks right from a fixed left edge without moving their
+// hit areas. Native list keys inspect and navigate; Enter repeats a jump.
+// Previews contain supplied text.
 func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 	s.inspect(entries, o.ActiveID)
 	height := o.Height
@@ -88,8 +91,8 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 				ink = t.Text.Alpha(.85)
 			}
 			b.Draw(func(p *ui.Painter, r ui.Rect) {
-				w := min(float32(28), min(r.W-8, width*x))
-				p.Fill(ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-thickness)/2, W: w, H: thickness}, ink, thickness/2)
+				w := min(float32(28), min(r.W-2*railInset, width*x))
+				p.Fill(ui.Rect{X: r.X + railInset, Y: r.Y + (r.H-thickness)/2, W: w, H: thickness}, ink, thickness/2)
 			})
 			if focused {
 				ui.Overlay(row.Context, func() { preview(row.Context, b, entry) })
