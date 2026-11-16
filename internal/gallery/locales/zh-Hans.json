@@ -7163,5 +7163,18 @@
   "usageWeekly": "周额度",
   "usageRemaining61": "剩余 61%",
   "usageRemainingFormat": "剩余 %.1f%%",
-  "usageCycleMeaning": "填充：已消耗 · 竖标：7天周期已过30% · 4.9天后重置。主额度周期未知，不显示刻度。"
+  "usageCycleMeaning": "填充：已消耗 · 竖标：7天周期已过30% · 4.9天后重置。主额度周期未知，不显示刻度。",
+  "catalog_capacity_bar_name": "容量条",
+  "catalog_capacity_bar_short": "容量条",
+  "catalog_capacity_bar_purpose": "可独立放置的容量轨道。",
+  "catalog_reading_rows_name": "对齐读数行",
+  "catalog_reading_rows_short": "对齐读数行",
+  "catalog_reading_rows_purpose": "标签、轨道与尾值对齐的独立读数。",
+  "catalog_cycle_readings_name": "周期读数行",
+  "catalog_cycle_readings_short": "周期读数行",
+  "catalog_cycle_readings_purpose": "消耗填充与周期时间刻度共用同一坐标。",
+  "usageReadingExample": "用法示例",
+  "usageReadingUnknown": "观察值未知",
+  "usageReadingContractTitle": "读数口径",
+  "usageReadingContract": "宿主提供观察值、容量、参考值含义与格式化文案。填充表示已消耗容量，可选竖标共用同一坐标。几何在容量边界裁剪，真实超额保留在文案中；未知读数显示破折号，未知周期不画刻度。读数行不编辑数据，也不持有时钟。"
 }

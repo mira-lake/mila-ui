@@ -2988,5 +2988,18 @@
   "usageWeekly": "Weekly",
   "usageRemaining61": "61% left",
   "usageRemainingFormat": "%.1f%% left",
-  "usageCycleMeaning": "Fill: consumed · mark: 30% of 7-day cycle elapsed · resets in 4.9 days. Primary cycle unknown: no mark."
+  "usageCycleMeaning": "Fill: consumed · mark: 30% of 7-day cycle elapsed · resets in 4.9 days. Primary cycle unknown: no mark.",
+  "catalog_capacity_bar_name": "Capacity bar",
+  "catalog_capacity_bar_short": "Capacity bar",
+  "catalog_capacity_bar_purpose": "A standalone capacity track without a panel.",
+  "catalog_reading_rows_name": "Aligned readings",
+  "catalog_reading_rows_short": "Aligned readings",
+  "catalog_reading_rows_purpose": "Independent readings with aligned labels, tracks and values.",
+  "catalog_cycle_readings_name": "Cycle readings",
+  "catalog_cycle_readings_short": "Cycle readings",
+  "catalog_cycle_readings_purpose": "Consumed capacity and elapsed time share one coordinate.",
+  "usageReadingExample": "Usage",
+  "usageReadingUnknown": "Observation unavailable",
+  "usageReadingContractTitle": "Reading contract",
+  "usageReadingContract": "The host supplies values, capacity, reference meaning and formatted text. Fill means consumed capacity; the optional mark shares that coordinate. Geometry clips at capacity while text retains overage. Missing observations show a dash; an unknown cycle has no mark. Rows do not edit data or own a clock."
 }

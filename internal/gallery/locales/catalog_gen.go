@@ -31721,3 +31721,107 @@ func UsageCycleMeaning() string { return In(i18n.Locale()).UsageCycleMeaning() }
 func (msgs Messages) UsageCycleMeaning() string {
 	return Catalog.Format(msgs.locale, "usageCycleMeaning", nil)
 }
+
+// CatalogCapacityBarName returns a localized message.
+func CatalogCapacityBarName() string { return In(i18n.Locale()).CatalogCapacityBarName() }
+
+// CatalogCapacityBarName returns a localized message.
+func (msgs Messages) CatalogCapacityBarName() string {
+	return Catalog.Format(msgs.locale, "catalog_capacity_bar_name", nil)
+}
+
+// CatalogCapacityBarShort returns a localized message.
+func CatalogCapacityBarShort() string { return In(i18n.Locale()).CatalogCapacityBarShort() }
+
+// CatalogCapacityBarShort returns a localized message.
+func (msgs Messages) CatalogCapacityBarShort() string {
+	return Catalog.Format(msgs.locale, "catalog_capacity_bar_short", nil)
+}
+
+// CatalogCapacityBarPurpose returns a localized message.
+func CatalogCapacityBarPurpose() string { return In(i18n.Locale()).CatalogCapacityBarPurpose() }
+
+// CatalogCapacityBarPurpose returns a localized message.
+func (msgs Messages) CatalogCapacityBarPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_capacity_bar_purpose", nil)
+}
+
+// CatalogReadingRowsName returns a localized message.
+func CatalogReadingRowsName() string { return In(i18n.Locale()).CatalogReadingRowsName() }
+
+// CatalogReadingRowsName returns a localized message.
+func (msgs Messages) CatalogReadingRowsName() string {
+	return Catalog.Format(msgs.locale, "catalog_reading_rows_name", nil)
+}
+
+// CatalogReadingRowsShort returns a localized message.
+func CatalogReadingRowsShort() string { return In(i18n.Locale()).CatalogReadingRowsShort() }
+
+// CatalogReadingRowsShort returns a localized message.
+func (msgs Messages) CatalogReadingRowsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_reading_rows_short", nil)
+}
+
+// CatalogReadingRowsPurpose returns a localized message.
+func CatalogReadingRowsPurpose() string { return In(i18n.Locale()).CatalogReadingRowsPurpose() }
+
+// CatalogReadingRowsPurpose returns a localized message.
+func (msgs Messages) CatalogReadingRowsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_reading_rows_purpose", nil)
+}
+
+// CatalogCycleReadingsName returns a localized message.
+func CatalogCycleReadingsName() string { return In(i18n.Locale()).CatalogCycleReadingsName() }
+
+// CatalogCycleReadingsName returns a localized message.
+func (msgs Messages) CatalogCycleReadingsName() string {
+	return Catalog.Format(msgs.locale, "catalog_cycle_readings_name", nil)
+}
+
+// CatalogCycleReadingsShort returns a localized message.
+func CatalogCycleReadingsShort() string { return In(i18n.Locale()).CatalogCycleReadingsShort() }
+
+// CatalogCycleReadingsShort returns a localized message.
+func (msgs Messages) CatalogCycleReadingsShort() string {
+	return Catalog.Format(msgs.locale, "catalog_cycle_readings_short", nil)
+}
+
+// CatalogCycleReadingsPurpose returns a localized message.
+func CatalogCycleReadingsPurpose() string { return In(i18n.Locale()).CatalogCycleReadingsPurpose() }
+
+// CatalogCycleReadingsPurpose returns a localized message.
+func (msgs Messages) CatalogCycleReadingsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_cycle_readings_purpose", nil)
+}
+
+// UsageReadingExample returns a localized message.
+func UsageReadingExample() string { return In(i18n.Locale()).UsageReadingExample() }
+
+// UsageReadingExample returns a localized message.
+func (msgs Messages) UsageReadingExample() string {
+	return Catalog.Format(msgs.locale, "usageReadingExample", nil)
+}
+
+// UsageReadingUnknown returns a localized message.
+func UsageReadingUnknown() string { return In(i18n.Locale()).UsageReadingUnknown() }
+
+// UsageReadingUnknown returns a localized message.
+func (msgs Messages) UsageReadingUnknown() string {
+	return Catalog.Format(msgs.locale, "usageReadingUnknown", nil)
+}
+
+// UsageReadingContractTitle returns a localized message.
+func UsageReadingContractTitle() string { return In(i18n.Locale()).UsageReadingContractTitle() }
+
+// UsageReadingContractTitle returns a localized message.
+func (msgs Messages) UsageReadingContractTitle() string {
+	return Catalog.Format(msgs.locale, "usageReadingContractTitle", nil)
+}
+
+// UsageReadingContract returns a localized message.
+func UsageReadingContract() string { return In(i18n.Locale()).UsageReadingContract() }
+
+// UsageReadingContract returns a localized message.
+func (msgs Messages) UsageReadingContract() string {
+	return Catalog.Format(msgs.locale, "usageReadingContract", nil)
+}

@@ -184,15 +184,19 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 func (s *State) usageMeterSections(index int) []documentSection {
 	d := &s.UsageMeters.Forms[index]
 	d.init()
+	exampleKey, contractKey, contractTitleKey := "Example", "Contract", "ContractTitle"
+	if index >= 7 {
+		exampleKey, contractKey, contractTitleKey = "ReadingExample", "ReadingContract", "ReadingContractTitle"
+	}
 	return []documentSection{
-		{ID: "usage", Title: usageCopy(s.locale, "Example"), Body: func(c *ui.Context, width float32) {
+		{ID: "usage", Title: usageCopy(s.locale, exampleKey), Body: func(c *ui.Context, width float32) {
 			if !s.Browser.ModuleStageOnly {
 				ui.Text(c, usageCopy(c.Locale(), usageMeterNames[index]+"Description")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
 			s.documentExample(c, documentExampleOptions{ID: usageMeterIDs[index], Label: usageCopy(c.Locale(), usageMeterNames[index]+"Name"), Code: usageMeterSource(index, d, c.Locale()), Preview: func() { renderUsageMeter(c, index, d) }, Settings: func() {
 				if index >= 7 {
 					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}})
-					checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})
+					checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "ReadingUnknown")})
 				} else if index == 5 {
 					checkbox.Checkbox(c, &d.Known, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
 				} else {
@@ -204,8 +208,8 @@ func (s *State) usageMeterSections(index int) []documentSection {
 				}
 			}})
 		}},
-		{ID: "contract", Title: usageCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {
-			ui.Text(c, usageCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
+		{ID: "contract", Title: usageCopy(s.locale, contractTitleKey), Body: func(c *ui.Context, width float32) {
+			ui.Text(c, usageCopy(c.Locale(), contractKey)).FontSize(theme.FontBody).LineHeight(1.7)
 		}},
 	}
 }
