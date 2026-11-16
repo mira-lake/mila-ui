@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
 
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -235,6 +236,19 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := expandableTextIndex(e.ID); index >= 0 {
 		renderExpandableText(c, index)
+		return
+	}
+	if e.ID == "taskcard-sent" || e.ID == "taskcard-received" {
+		side := taskcard.Sent
+		if e.ID == "taskcard-received" {
+			side = taskcard.Received
+		}
+		root := ui.Column(c).FillWidth().MinWidth(0).Disabled(true).DimDisabled(false)
+		host := ui.Local(root, "taskcard-preview", func() dispatchHost { return newDispatchHost(c.Locale(), side) })
+		r := &host.Records[0]
+		root.Children(func() {
+			taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Labels: taskLabels(c.Locale()), ReduceMotion: true})
+		})
 		return
 	}
 	if index := speechBubbleIndex(e.ID); index >= 0 {

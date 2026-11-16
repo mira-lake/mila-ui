@@ -7,6 +7,8 @@ import (
 // catalogEntries is the sole registration source. IDs and legacy indices are explicit;
 // physical row order never determines navigation, documentation, measure or rendering.
 var catalogEntries = organizeCatalog([]CatalogEntry{
+	catalogIdentity("TaskCard-01", "Sent Task Card", taskcardCatalogEntry(0)),
+	catalogIdentity("TaskCard-02", "Received Task Card", taskcardCatalogEntry(1)),
 	catalogIdentity("TableOfContents-01", "Article Table of Contents", contentsCatalogEntry()),
 	catalogIdentity("TagInput-01", "Free Tag Input", tagInputCatalogEntry()),
 	catalogIdentity("TagInput-02", "Tag Suggestions", tagSuggestionsCatalogEntry()),

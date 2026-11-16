@@ -28,6 +28,7 @@ var navigationEnglishNames = map[string]string{
 	"任务清单":   "Task Checklist",
 	"可撤销操作":  "Reversible Actions",
 	"流式回复":   "Streaming Replies",
+	"派工卡片":   "Task Cards",
 	"消息气泡":   "Speech Bubbles",
 	"命令面板":   "Command Palette",
 

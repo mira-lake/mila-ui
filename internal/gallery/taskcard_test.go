@@ -1,0 +1,113 @@
+package gallery
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"testing"
+	"time"
+)
+
+func TestDispatchHostReceiptOrderingAndRetry(t *testing.T) {
+	h := newDispatchHost("en", taskcard.Sent)
+	original := h.Records[0].Envelope
+	fact := taskcard.Observation{Phase: taskcard.Running, Attention: "Confirm layout"}
+	if !h.apply(original.TaskID, original.ID, 3, fact) {
+		t.Fatal("fresh observation rejected")
+	}
+	if h.apply(original.TaskID, original.ID, 2, taskcard.Observation{Phase: taskcard.Returned}) || h.apply("wrong", original.ID, 4, fact) || h.apply(original.TaskID, "missing", 4, fact) {
+		t.Fatal("stale/foreign receipt adopted")
+	}
+	h.adopt(taskcard.Intent{TaskID: original.TaskID, AttemptID: original.ID, Kind: taskcard.OpenSession})
+	if h.Side != taskcard.Received || h.Location != original.ID {
+		t.Fatal("endpoint not located")
+	}
+	h.adopt(taskcard.Intent{TaskID: original.TaskID, AttemptID: original.ID, Kind: taskcard.OpenOrigin})
+	if h.Side != taskcard.Sent || h.Location != original.ID {
+		t.Fatal("origin message not located")
+	}
+	h.Records[0].Fact = taskcard.Observation{Phase: taskcard.Returned, Result: "Old work returned", Unread: true}
+	if h.apply(original.TaskID, original.ID, 100, taskcard.Observation{Phase: taskcard.Running}) {
+		t.Fatal("terminal attempt restarted")
+	}
+	h.adopt(taskcard.Intent{TaskID: original.TaskID, AttemptID: original.ID, Kind: taskcard.Retry})
+	fresh := &h.Records[2]
+	if fresh.Envelope.ID == original.ID || fresh.Envelope.PreviousID != original.ID || fresh.Envelope.Instruction != original.Instruction {
+		t.Fatal("retry overwrote original envelope")
+	}
+	h.apply(original.TaskID, fresh.Envelope.ID, 2, taskcard.Observation{Phase: taskcard.Running})
+	if h.Records[0].Fact.Phase != taskcard.Returned || h.Records[0].Fact.Result != "Old work returned" {
+		t.Fatal("new attempt relit old card")
+	}
+}
+
+func TestDispatchHostRealNavigationAndAttentionAdoption(t *testing.T) {
+	h := newDispatchHost("en", taskcard.Sent)
+	tt := ui.NewTester(func(c *ui.Context) { ui.Scroll(c).Fill().Children(func() { renderDispatchHost(c, &h); h.controls(c) }) }, 760, 1600)
+	tt.SetLocale("en")
+	if err := tt.Click("Start execution"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Request confirmation"); err != nil {
+		t.Fatal(err)
+	}
+	if h.Records[0].Fact.Phase != taskcard.Running || h.Records[0].Fact.Attention == "" {
+		t.Fatal("attention replaced execution")
+	}
+	if err := tt.Click("Respond"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(h.Records[0].Envelope.Instruction) || h.Detail != "navigation-1" {
+		t.Fatal("details did not expose original")
+	}
+	if err := tt.Click("Confirm arrow-key behavior"); err != nil {
+		t.Fatal(err)
+	}
+	if h.Records[0].Fact.Attention != "" || h.Records[0].Fact.Phase != taskcard.Running {
+		t.Fatal("confirmation did not resume")
+	}
+	if err := tt.Click("Close details"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Return work"); err != nil {
+		t.Fatal(err)
+	}
+	if !h.Records[0].Fact.Unread || h.Records[0].Fact.Result == "" {
+		t.Fatal("return missing receipt")
+	}
+	if err := tt.Click("Open target ↗"); err != nil {
+		t.Fatal(err)
+	}
+	if h.Side != taskcard.Received || h.Location != "navigation-1" || !h.Records[0].Fact.Unread {
+		t.Fatal("navigation marked receipt read")
+	}
+}
+
+func TestTaskcardRoutesAndHiddenIdle(t *testing.T) {
+	for _, code := range []string{"TaskCard-01", "TaskCard-02"} {
+		s := New()
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/" + code)
+		builds := 0
+		tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Advance(time.Second)
+		if !tt.HasText(taskCopy("zh-Hans", "Task")) && !tt.HasText(taskCopy("en", "Task")) {
+			t.Fatalf("%s did not mount the shared card: %q", code, tt.Texts())
+		}
+		n := builds
+		tt.Advance(time.Second)
+		if builds != n {
+			t.Fatal("inactive task detail rebuilt")
+		}
+		s.RestoreBrowserLocation("#components/DesignFoundation-01")
+		tt.Frame()
+		tt.Advance(time.Second)
+		n = builds
+		tt.Advance(time.Second)
+		if builds != n {
+			t.Fatal("hidden host rebuilt")
+		}
+		s.Close()
+	}
+}

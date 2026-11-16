@@ -41,6 +41,7 @@ var navigationMessageKeys = map[string]string{
 	"任务清单":   "navOrganizedtask_checklist",
 	"可撤销操作":  "navOrganizedreversible_actions",
 	"流式回复":   "navOrganizedstreaming_replies",
+	"派工卡片":   "navOrganizedtask_cards",
 	"消息气泡":   "navOrganizedspeech_bubbles",
 	"搜索结果":   "navSearchResults",
 	"命令面板":   "navCommandPalette",

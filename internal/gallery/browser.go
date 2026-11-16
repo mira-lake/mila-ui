@@ -1308,6 +1308,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ChevronDown()
 	case "遮盖文本":
 		return icons.EyeOff()
+	case "派工卡片":
+		return icons.GitBranch()
 	case "消息与过程", "消息气泡":
 		return icons.MessageSquare()
 	case "会话输入区":
