@@ -44,7 +44,11 @@ func SplitLayout(c *ui.Context, o SplitOptions, main, side func()) ui.Element {
 		// full hit band and focus ring visible. Keeping content outside the rail
 		// wrappers lets a single pane fill the container without reparenting it.
 		c.Key("rail")
-		ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Direction(ui.RightToLeft).Hidden(o.Mode != SplitBoth).Children(func() {
+		// Hidden removes hit testing and focus, but MyGo can still deliver an
+		// already captured drag. Disable its input actions while hidden so they
+		// cannot overwrite the caller's saved width.
+		ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Direction(ui.RightToLeft).
+			Hidden(o.Mode != SplitBoth).Disabled(o.Mode != SplitBoth).Children(func() {
 			ui.Split(c, o.SideWidth, func() {}, func() {}).SplitReset(o.Reset).Fill()
 		})
 		c.Key("panes")
