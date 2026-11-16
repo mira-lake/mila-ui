@@ -6224,6 +6224,22 @@ func (msgs Messages) CatalogMarkdownStreamSelectionPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_markdown_stream_selection_purpose", nil)
 }
 
+// CatalogMenuAccountName returns a localized message.
+func CatalogMenuAccountName() string { return In(i18n.Locale()).CatalogMenuAccountName() }
+
+// CatalogMenuAccountName returns a localized message.
+func (msgs Messages) CatalogMenuAccountName() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_account_name", nil)
+}
+
+// CatalogMenuAccountPurpose returns a localized message.
+func CatalogMenuAccountPurpose() string { return In(i18n.Locale()).CatalogMenuAccountPurpose() }
+
+// CatalogMenuAccountPurpose returns a localized message.
+func (msgs Messages) CatalogMenuAccountPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_account_purpose", nil)
+}
+
 // CatalogMenuBasicName returns a localized message.
 func CatalogMenuBasicName() string { return In(i18n.Locale()).CatalogMenuBasicName() }
 
@@ -6400,6 +6416,22 @@ func CatalogMenuSubmenuPurpose() string { return In(i18n.Locale()).CatalogMenuSu
 // CatalogMenuSubmenuPurpose returns a localized message.
 func (msgs Messages) CatalogMenuSubmenuPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_menu_submenu_purpose", nil)
+}
+
+// CatalogMenuTeamName returns a localized message.
+func CatalogMenuTeamName() string { return In(i18n.Locale()).CatalogMenuTeamName() }
+
+// CatalogMenuTeamName returns a localized message.
+func (msgs Messages) CatalogMenuTeamName() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_team_name", nil)
+}
+
+// CatalogMenuTeamPurpose returns a localized message.
+func CatalogMenuTeamPurpose() string { return In(i18n.Locale()).CatalogMenuTeamPurpose() }
+
+// CatalogMenuTeamPurpose returns a localized message.
+func (msgs Messages) CatalogMenuTeamPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_menu_team_purpose", nil)
 }
 
 // CatalogMenubarBasicName returns a localized message.
