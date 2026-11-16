@@ -57,6 +57,9 @@ func TestCodexDotFootprintCycleAndNativeSamples(t *testing.T) {
 			if !changed || builds != before {
 				t.Fatalf("paint-only dot did not animate independently: changed=%v builds=%d/%d", changed, before, builds)
 			}
+			// The exact cycle endpoint can fall between paced paint deadlines.
+			// Preserve the paint-only assertion above, then sample that instant.
+			tt.Frame()
 			if !bytes.Equal(initial, tt.Image().Pix) {
 				t.Fatal("two-second cycle did not return to the original frame")
 			}
