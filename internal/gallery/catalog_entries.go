@@ -208,7 +208,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("UsageMeter-06", "Unknown Usage Meter", usageMeterCatalogEntry(5)),
 	catalogIdentity("CapacityBar-01", "Capacity Bar", usageMeterCatalogEntry(7)),
 	catalogIdentity("ReadingRow-01", "Aligned Reading Rows", usageMeterCatalogEntry(8)),
-	catalogIdentity("ReadingRow-02", "Cycle Capacity", usageMeterCatalogEntry(9)),
+	catalogIdentity("ReadingRow-02", "Cycle Meter", usageMeterCatalogEntry(9)),
 	catalogIdentity("ContextUsage-01", "Context Usage Breakdown", usageMeterCatalogEntry(6)),
 	catalogIdentity("ExpandableCard-01", "Compact Information Card", expandableCardCatalogEntry(0)),
 	catalogIdentity("ExpandableCard-02", "Descriptive Information Card", expandableCardCatalogEntry(1)),
