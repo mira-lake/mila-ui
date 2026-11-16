@@ -371,6 +371,10 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("TextAnnotation-04", "Rich Text Annotations", annotationCatalogEntry(3)),
 	catalogIdentity("TextAnnotation-05", "Overlapping Text Annotations", annotationCatalogEntry(4)),
 	catalogIdentity("TextAnnotation-06", "Version-bound Text Annotations", annotationCatalogEntry(5)),
+	catalogIdentity("ExpandableText-01", "Expandable Text", expandableTextCatalogEntry(0)),
+	catalogIdentity("ExpandableText-02", "Compact Instructions", expandableTextCatalogEntry(1)),
+	catalogIdentity("ExpandableText-03", "Multi-paragraph Text", expandableTextCatalogEntry(2)),
+
 	catalogIdentity("Spoiler-01", "Grain Spoiler Text", spoilerCatalogEntry(0)),
 	catalogIdentity("Spoiler-02", "Frosted Blur Spoiler Text", spoilerCatalogEntry(1)),
 	catalogIdentity("SpeechBubble-01", "User Speech Bubble", speechBubbleCatalogEntry(0)),

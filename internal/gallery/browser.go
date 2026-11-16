@@ -1270,6 +1270,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Activity()
 	case "活动指示器":
 		return icons.Circle()
+	case "长文本折叠":
+		return icons.ChevronDown()
 	case "遮盖文本":
 		return icons.EyeOff()
 	case "消息与过程", "消息气泡":
