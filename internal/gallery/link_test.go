@@ -75,13 +75,27 @@ func TestDocumentLinkKeepsOriginalVersionAndDocument(t *testing.T) {
 	s.PreviewCommit = "first-version"
 	entry, _ := LookupCatalogCode("Link-01")
 	tt := ui.NewTester(func(c *ui.Context) { s.documentLink(c, entry) }, 600, 160)
-	for _, item := range []struct{ ref, doc string }{{"first-version", "docs/components/link.md"}, {"second-version", "docs/components/link.md"}, {"second-version", "docs/components/menu.md"}} {
+	for _, item := range []struct{ ref, doc, language string }{
+		{"first-version", "docs/components/link.md", "zh-Hans"},
+		{"second-version", "docs/components/link.md", "en"},
+		{"second-version", "docs/components/menu.md", "zh-Hans"},
+		{"", "docs/components/link.md", "en"},
+	} {
 		s.PreviewCommit = item.ref
 		entry.Doc = item.doc
-		tt.Frame()
-		mustClick(t, tt, galleryText("zh-Hans", "documentLink01"))
+		tt.SetLocale(item.language)
+		label := galleryText(item.language, "documentLink01")
+		a, ok := tt.AccessByRole(ui.RoleLink, label)
+		if !ok || a.Disabled || a.Description == "" {
+			t.Fatalf("current footer metadata: %+v", a)
+		}
+		mustClick(t, tt, label)
 		opened := tt.OpenedURLs()
-		if opened[len(opened)-1] != "https://github.com/mira-lake/mila-ui/blob/"+item.ref+"/"+item.doc {
+		ref := item.ref
+		if ref == "" {
+			ref = "main"
+		}
+		if opened[len(opened)-1] != "https://github.com/mira-lake/mila-ui/blob/"+ref+"/"+item.doc {
 			t.Fatal("footer uses a stale version/document target")
 		}
 	}
