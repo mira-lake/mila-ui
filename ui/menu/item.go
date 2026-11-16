@@ -16,7 +16,8 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 	t := c.Theme()
 	StyleMenuItem(c, item).Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(theme.FontBody).AlignItems(ui.Center)
 	foreground, secondary := t.Text, t.TextMuted
-	iconColor := theme.Colors(t.Dark).Secondary
+	iconColor := t.TextMuted
+	highlighted := item.Highlighted() && !item.IsDisabled()
 	cutout := t.Surface
 	item.Background(ui.Transparent)
 	if e.Danger {
@@ -27,9 +28,10 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 		item.Background(t.SurfaceHover)
 		cutout = t.SurfaceHover
 	}
-	if item.Highlighted() && !item.IsDisabled() {
+	if highlighted {
 		item.Background(t.SurfaceHover)
 		cutout = t.SurfaceHover
+		iconColor = foreground
 		if e.Danger {
 			p := theme.Colors(t.Dark)
 			item.Background(p.DestructiveFill)
@@ -79,12 +81,12 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 				menuAvatar(c, *e.Avatar, 28, disabled, cutout)
 				return
 			}
-			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().AccessHidden(true).Children(func() {
+			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).Center().TextColor(iconColor).AccessHidden(true).Children(func() {
 				switch {
 				case e.Checked != nil && *e.Checked:
-					ui.Icon(c, icons.Check()).Size(theme.IconDefault, theme.IconDefault)
+					menuGlyph(c, icons.Check(), theme.IconDefault, foreground, highlighted)
 				case e.Icon != nil:
-					ui.Icon(c, e.Icon).Size(theme.IconDefault, theme.IconDefault).TextColor(iconColor)
+					menuGlyph(c, e.Icon, theme.IconDefault, iconColor, highlighted)
 				case legacyIcon != nil:
 					legacyIcon(c)
 				}
@@ -178,7 +180,11 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 			}
 			ui.Icon(c, chevron).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
 		} else if e.TrailingIcon != nil {
-			ui.Icon(c, e.TrailingIcon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(secondary).AccessHidden(true)
+			ink := secondary
+			if highlighted {
+				ink = foreground
+			}
+			menuGlyph(c, e.TrailingIcon, theme.IconSmall, ink, highlighted)
 		}
 	})
 }

@@ -76,7 +76,12 @@ func menuFooter(c *ui.Context, parts ui.MenuParts, actions []MenuFooterAction, i
 				Border(1, c.Theme().Border.Alpha(.65)).FontSize(theme.FontCaption).FontWeight(500)
 			item.Children(func() {
 				if action.Icon != nil {
-					ui.Icon(c, action.Icon).Size(14, 14).AccessHidden(true)
+					highlighted := item.Highlighted() && !item.IsDisabled()
+					ink := c.Theme().TextMuted
+					if highlighted {
+						ink = c.Theme().AccentText
+					}
+					menuGlyph(c, action.Icon, 14, ink, highlighted)
 				}
 				ui.Text(c, action.Label).SingleLine().MinWidth(0)
 			})
