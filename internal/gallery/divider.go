@@ -98,7 +98,7 @@ func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
 					label, icon = "HideEarlier", icons.ChevronDown()
 				}
 				button.Button(c, dividerCopy(locale, label), button.ButtonOptions{
-					Icon: icon, Style: button.ButtonStyle{Size: button.Small, Variant: button.Neutral},
+					Icon: icon, Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
 				}).OnClick(func() { d.Expanded = !d.Expanded })
 			}})
 			activity("latest", "Latest")
@@ -139,7 +139,7 @@ divider.Divider(c, divider.Options{
         }
         button.Button(c, label, button.ButtonOptions{
             Icon: icon,
-            Style: button.ButtonStyle{Size: button.Small, Variant: button.Neutral},
+            Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
         }).OnClick(func() { model.Expanded = !model.Expanded })
     },
 })
