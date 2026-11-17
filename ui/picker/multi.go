@@ -66,6 +66,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			values.Tooltip(summary)
 		}
 		values.Children(func() {
+			var selectedIcon, selectedText ui.Element
 			if removable {
 				for _, id := range ids {
 					c.Key("tag:" + id)
@@ -87,12 +88,12 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				if single != nil {
 					_, glyph := selectLabel(c, *single, choices, o)
 					if glyph != nil {
-						ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
+						selectedIcon = ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
 					}
 				}
-				text := ui.Text(c, summary).FontSize(font).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
+				selectedText = ui.Text(c, summary).FontSize(font).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
 				if compactEditor {
-					text.MaxWidthPercent(100)
+					selectedText.MaxWidthPercent(100)
 				}
 			}
 			c.Key("query")
@@ -104,18 +105,26 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			cb.Input.Height(inputHeight).Padding(0).FontSize(font).Label(o.Label).Description(summary).
 				Placeholder(placeholder).ReadOnly(o.Query == nil).Disabled(o.Disabled).Busy(o.Loading).Invalid(o.Invalid || o.Error != "").FocusRing(false).AutoComplete(ui.AutoCompleteList)
 			if o.Variant == SelectMinimal {
-				if compactEditor {
+				composing := cb.Input.Composing()
+				if composing && single != nil {
+					// Preedit text is not in query until the input method commits it.
+					// Give it the same space as typed search without changing the ID.
+					selectedIcon.Hidden(true)
+					selectedText.Hidden(true)
+					values.PaddingEnd(6).Tooltip("")
+				}
+				if compactEditor && !composing {
 					// Keep the native editor mounted, so focus and query identity survive
 					// the transition from a quiet selected value to editable search.
 					cb.Input.MinWidth(0).Width(2).Shrink(0)
 				} else {
 					display := *query
-					if display == "" && len(ids) == 0 {
+					if display == "" && len(ids) == 0 && !composing {
 						display = placeholder
 					}
 					tw, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: font})
 					target := float32(math.Ceil(float64(tw))) + 2
-					if *query != "" || (multiple != nil && frame.FocusWithin()) {
+					if composing || *query != "" || (multiple != nil && frame.FocusWithin()) {
 						target = max(float32(math.Ceil(float64(tw)))+6, 72)
 					}
 					cb.Input.MinWidth(0).Width(target)

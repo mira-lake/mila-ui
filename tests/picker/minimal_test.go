@@ -260,7 +260,11 @@ func TestMinimalSearchFocusPreservesCompactWidthAndBreathingRoom(t *testing.T) {
 				if initial == "preview" {
 					label = "Preview — extended seasonal observations and reference appendices"
 				}
-				if textRect, found := tt.Find(label); found && textRect.X-idle.Bounds.X < 7 {
+				textRect, found := tt.Find(label)
+				if !found {
+					t.Fatalf("initial=%q width=%d missing selected label", initial, width)
+				}
+				if textRect.X-idle.Bounds.X < 7 {
 					t.Fatalf("initial=%q width=%d lacks leading hover breathing room: group=%v text=%v", initial, width, idle.Bounds, textRect)
 				}
 			}
@@ -282,34 +286,78 @@ func TestMinimalSearchFocusPreservesCompactWidthAndBreathingRoom(t *testing.T) {
 }
 
 func TestMinimalDisabledDoesNotHighlightOnHover(t *testing.T) {
-	for _, search := range []bool{false, true} {
-		selected, query := "stable", ""
-		disabled := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Column(c).Fill().Background(c.Theme().Surface).Padding(12).Children(func() {
-				o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Disabled: disabled}
-				if search {
-					o.Query = &query
+	for _, inherited := range []bool{false, true} {
+		for _, search := range []bool{false, true} {
+			t.Run(fmt.Sprintf("inherited=%v/search=%v", inherited, search), func(t *testing.T) {
+				selected, query := "stable", ""
+				disabled := true
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(true))
+					ui.Column(c).Fill().Background(c.Theme().Surface).Padding(12).Disabled(inherited && disabled).Children(func() {
+						o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Disabled: !inherited && disabled}
+						if search {
+							o.Query = &query
+						}
+						picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, o)
+					})
+				}, 320, 120)
+				grp, ok := tt.AccessByRole(ui.RoleGroup, "Channel")
+				if !ok || !grp.Disabled {
+					t.Fatal("missing disabled channel group")
 				}
-				picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, o)
+				px, py := int(grp.Bounds.X+3), int(grp.Bounds.Y+3)
+				resting := tt.Image().RGBAAt(px, py)
+				tt.Move(grp.Bounds.X+16, grp.Bounds.Y+12)
+				if got := tt.Image().RGBAAt(px, py); got != resting {
+					t.Fatalf("disabled minimal select changed background on hover: %v -> %v", resting, got)
+				}
+				disabled = false
+				tt.Frame()
+				tt.Move(grp.Bounds.X+16, grp.Bounds.Y+12)
+				if got := tt.Image().RGBAAt(px, py); got == resting {
+					t.Fatal("enabled minimal select did not show hover background at left breathing room")
+				}
 			})
-		}, 320, 120)
-		grp, ok := tt.AccessByRole(ui.RoleGroup, "Channel")
-		if !ok {
-			t.Fatal("missing channel group")
 		}
-		px, py := int(grp.Bounds.X+3), int(grp.Bounds.Y+3)
-		resting := tt.Image().RGBAAt(px, py)
-		tt.Move(grp.Bounds.X+16, grp.Bounds.Y+12)
-		if got := tt.Image().RGBAAt(px, py); got != resting {
-			t.Fatalf("search=%v disabled minimal select changed background on hover: %v -> %v", search, resting, got)
-		}
-		disabled = false
-		tt.Frame()
-		tt.Move(grp.Bounds.X+16, grp.Bounds.Y+12)
-		if got := tt.Image().RGBAAt(px, py); got == resting {
-			t.Fatalf("search=%v enabled minimal select did not show hover background at left breathing room", search)
+	}
+}
+
+func TestMinimalSearchReservesEditorSpaceDuringComposition(t *testing.T) {
+	for _, initial := range []string{"stable", "long", ""} {
+		for _, width := range []int{160, 320} {
+			t.Run(fmt.Sprintf("selected=%q/width=%d", initial, width), func(t *testing.T) {
+				selected, query, changes := initial, "", 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Column(c).Fill().Padding(12).Children(func() {
+						picker.Select(c, &selected, []picker.SelectOption{
+							{ID: "stable", Label: "Stable"},
+							{ID: "long", Label: "A long selected label that fills the available row"},
+							{ID: "preview", Label: "预览"},
+						}, picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Query: &query, Clearable: true, OnChange: func() { changes++ }})
+					})
+				}, width, 240)
+				pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
+				before, _ := tt.AccessByRole(ui.RoleComboBox, "Channel")
+				tt.Compose("预览", 2)
+				composing, _ := tt.AccessByRole(ui.RoleComboBox, "Channel")
+				if composing.Bounds.W < 72 || composing.Bounds.H != 24 || composing.Bounds.X+composing.Bounds.W > float32(width-12) {
+					t.Fatalf("composition has no bounded editing space: %v", composing.Bounds)
+				}
+				if query != "" || selected != initial || changes != 0 {
+					t.Fatalf("preedit changed values: %q/%q/%d", query, selected, changes)
+				}
+				tt.Compose("", 0)
+				cancelled, _ := tt.AccessByRole(ui.RoleComboBox, "Channel")
+				if cancelled.Bounds != before.Bounds {
+					t.Fatalf("cancelled composition did not restore compact bounds: %v -> %v", before.Bounds, cancelled.Bounds)
+				}
+				tt.Compose("预览", 2)
+				tt.Type("预览")
+				tt.Key(0, ui.KeyEnter)
+				if selected != "preview" || query != "" || changes != 1 {
+					t.Fatalf("committed composition could not select normally: %q/%q/%d", selected, query, changes)
+				}
+			})
 		}
 	}
 }
