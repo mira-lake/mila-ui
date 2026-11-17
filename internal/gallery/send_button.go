@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -120,15 +119,14 @@ func renderSendButtonComposer(c *ui.Context, d *sendButtonDemo) {
 	d.advance(c)
 	t := c.Theme()
 	ui.Column(c).FillWidth().Gap(10).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.End).Gap(8).Children(func() {
-			c.Key("draft")
-			textarea.TextArea(c, &d.Draft, textarea.TextAreaOptions{
-				Label:       sendButtonCopy(c.Locale(), "ComposerLabel"),
-				Placeholder: sendButtonCopy(c.Locale(), "Placeholder"),
-				MinLines:    2,
-				MaxLines:    4,
-				Disabled:    d.Disabled,
-			}).Grow(1).MinWidth(0)
+		c.Key("draft")
+		ui.TextInput(c, &d.Draft).Label(sendButtonCopy(c.Locale(), "ComposerLabel")).
+			Placeholder(sendButtonCopy(c.Locale(), "Placeholder")).Disabled(d.Disabled).FillWidth()
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Text(c, d.hint(c.Locale())).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			button.Button(c, sendButtonCopy(c.Locale(), "Reset"), button.ButtonOptions{
+				Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
+			}).OnClick(func() { d.reset(c.Locale()) })
 			c.Key("send")
 			button.SendButton(c, button.SendButtonOptions{
 				Status:       d.Status,
@@ -146,12 +144,6 @@ func renderSendButtonComposer(c *ui.Context, d *sendButtonDemo) {
 					d.until = time.Time{}
 				},
 			})
-		})
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, d.hint(c.Locale())).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
-			button.Button(c, sendButtonCopy(c.Locale(), "Reset"), button.ButtonOptions{
-				Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
-			}).OnClick(func() { d.reset(c.Locale()) })
 		})
 	})
 }
