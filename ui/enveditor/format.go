@@ -65,15 +65,28 @@ func Validate(pairs []Pair) []Problem {
 }
 
 func validText(s string) bool {
-	if !utf8.ValidString(s) {
-		return false
-	}
-	for _, r := range s {
-		if r < 32 && r != '\n' && r != '\r' && r != '\t' || r == 127 {
-			return false
+	line, _ := invalidTextLocation(s)
+	return line == 0
+}
+
+// invalidTextLocation counts Unicode characters, including malformed UTF-8's
+// first offending byte, rather than treating byte offsets as display columns.
+func invalidTextLocation(s string) (line, column int) {
+	line, column = 1, 1
+	for len(s) > 0 {
+		r, size := utf8.DecodeRuneInString(s)
+		if r == utf8.RuneError && size == 1 || r < 32 && r != '\n' && r != '\r' && r != '\t' || r == 127 {
+			return line, column
 		}
+		if r == '\n' {
+			line++
+			column = 1
+		} else {
+			column++
+		}
+		s = s[size:]
 	}
-	return true
+	return 0, 0
 }
 
 // Format produces canonical LF-terminated assignments, always double quoted.
@@ -105,8 +118,8 @@ func Format(pairs []Pair) (string, error) {
 // are returned, and Problem locates the first error for correction.
 func Parse(text string) ([]Pair, error) {
 	p := envParser{text: strings.ReplaceAll(text, "\r\n", "\n"), line: 1, column: 1}
-	if !validText(p.text) {
-		return nil, &Problem{Line: 1, Column: 1, Code: "text"}
+	if line, column := invalidTextLocation(p.text); line != 0 {
+		return nil, &Problem{Line: line, Column: column, Code: "text"}
 	}
 	var pairs []Pair
 	seen := map[string]bool{}

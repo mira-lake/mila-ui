@@ -24,10 +24,11 @@ type State struct {
 	add, paste, pasteInput ui.Handle
 	importing              bool
 	pasteText, importError string
+	pendingImport          []Variable
 }
 type rowState struct {
-	key, value string
-	keyHandle  ui.Handle
+	key, value             string
+	keyHandle, valueHandle ui.Handle
 }
 
 func (s *State) sync(values []Variable) {

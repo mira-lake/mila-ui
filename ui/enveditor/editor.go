@@ -3,6 +3,7 @@ package enveditor
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -16,7 +17,9 @@ import (
 // Options describes the editor and its synchronous adoption callback.
 // OnChange receives a detached complete replacement list after edits, add,
 // remove or successful import. Adopt it in the host to change values; otherwise
-// the next build restores host values. A nil callback makes the editor read-only.
+// the next build restores host values. An import closes only when the next
+// build receives the exact proposed list; otherwise its paste draft is retained.
+// A nil callback makes the editor read-only.
 // Environment opts into .env name/duplicate validation and copy/paste actions.
 // Ordinary key/value mode imposes no .env rules. Values are always plaintext.
 type Options struct {
@@ -37,6 +40,17 @@ type Options struct {
 func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 	s.sync(values)
 	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
+	if s.pendingImport != nil {
+		adopted := slices.Equal(values, s.pendingImport)
+		s.pendingImport = nil
+		if adopted {
+			s.importing, s.pasteText, s.importError = false, "", ""
+			s.paste.Focus(c)
+		} else {
+			s.importError = text("NotAdopted")
+			s.pasteInput.Focus(c)
+		}
+	}
 	writable := o.OnChange != nil && !o.ReadOnly && !o.Disabled
 	idsOK := validIDs(values)
 	emit := func(next []Variable) {
@@ -83,6 +97,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 			for i, v := range values {
 				r := s.rows[v.ID]
 				p, invalid := issues[i]
+				keyInvalid, valueInvalid := invalid && p.Code != "text", invalid && p.Code == "text"
 				c.Key(v.ID)
 				ui.Column(c).FillWidth().MinWidth(0).Gap(5).Padding(8, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
@@ -90,7 +105,7 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 						c.Key("key-slot")
 						ui.Column(c).Basis(0).Grow(1).MinWidth(0).Children(func() {
 							c.Key("key")
-							input.Input(c, &r.key, input.InputOptions{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: invalid}).Bind(&r.keyHandle).
+							input.Input(c, &r.key, input.InputOptions{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: keyInvalid}).Bind(&r.keyHandle).
 								OnChange(func() { emit(s.snapshot(values)) })
 							if s.focus == v.ID {
 								r.keyHandle.Focus(c)
@@ -102,9 +117,12 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 							c.Key("value")
 							// Short values stay compact; long or multiline values grow to
 							// three lines, then scroll without changing native identity.
-							input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(theme.FontBody).LineHeight(1.4).
-								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).
+							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(theme.FontBody).LineHeight(1.4).
+								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).Bind(&r.valueHandle).
 								OnChange(func() { emit(s.snapshot(values)) })
+							if valueInvalid {
+								valueEditor.BorderColor(c.Theme().Danger)
+							}
 						})
 						c.Key("remove")
 						button.IconButton(c, text("Remove")+": "+label, icons.Trash2(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}).OnClick(func() {
@@ -121,8 +139,11 @@ func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
 					if invalid {
 						c.Key("problem")
 						message := ui.Text(c, text(problemLabel(p.Code))).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
-						// Associate this row's explanation with its actual name editor.
-						c.Resolve(r.keyHandle).DescribedBy(message)
+						target := r.keyHandle
+						if valueInvalid {
+							target = r.valueHandle
+						}
+						c.Resolve(target).DescribedBy(message)
 					}
 				})
 			}
@@ -184,13 +205,27 @@ func problemLabel(code string) string {
 }
 func importPanel(c *ui.Context, s *State, values []Variable, emit func([]Variable)) {
 	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
-	close := func() { s.importing = false; s.pasteText = ""; s.importError = ""; s.paste.Focus(c) }
+	close := func() {
+		s.importing = false
+		s.pasteText = ""
+		s.importError = ""
+		s.pendingImport = nil
+		s.paste.Focus(c)
+	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
 		ui.Text(c, text("PasteTitle")).FontSize(theme.FontBody).FontWeight(500)
 		ui.Text(c, text("PasteHelp")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		c.Key("paste-text")
-		textarea.TextArea(c, &s.pasteText, textarea.TextAreaOptions{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
-			OnChange(func() { s.importError = "" }).OnShortcut(0, ui.KeyEscape, close)
+		editor := textarea.TextArea(c, &s.pasteText, textarea.TextAreaOptions{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
+			OnChange(func() { s.importError = "" })
+		composing := editor.Composing()
+		editor.OnTextKey(func(k ui.TextKey) bool {
+			if k.Key == ui.KeyEscape && !composing {
+				close()
+				return true
+			}
+			return false
+		})
 		if s.importError != "" {
 			c.Key("import-error")
 			ui.Text(c, s.importError).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
@@ -229,8 +264,8 @@ func importPanel(c *ui.Context, s *State, values []Variable, emit func([]Variabl
 				for _, p := range parsed {
 					next = append(next, Variable{ID: s.id(next), Key: p.Key, Value: p.Value})
 				}
+				s.pendingImport = slices.Clone(next)
 				emit(next)
-				close()
 			})
 		})
 	})

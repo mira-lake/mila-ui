@@ -222,3 +222,68 @@ func TestEditorIsQuietAtRestAndHidden(t *testing.T) {
 		t.Fatal("hidden editor rebuilds")
 	}
 }
+
+func TestImportRequiresHostAdoptionAndCanRetry(t *testing.T) {
+	f, tt := setup()
+	f.adopt = false
+	click(t, tt, "Paste .env")
+	tt.Type("NEW=value\nEMPTY=")
+	click(t, tt, "Import variables")
+	tt.Frame()
+	pasted, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !open || pasted.Value != "NEW=value\nEMPTY=" || !pasted.Focused || len(f.values) != 2 || f.changes != 1 {
+		t.Fatalf("rejection lost draft or changed source: field=%+v open=%v values=%+v changes=%d", pasted, open, f.values, f.changes)
+	}
+	if _, ok := tt.Access("Import was not accepted. Your pasted text is unchanged."); !ok {
+		t.Fatal("non-adoption not explained")
+	}
+	f.adopt = true
+	click(t, tt, "Import variables")
+	if len(f.values) != 4 || f.values[2].Key != "NEW" || f.values[3].Key != "EMPTY" || f.changes != 2 {
+		t.Fatalf("retry duplicated or lost data: %+v", f.values)
+	}
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file"); open || !tt.Focused("Paste .env") {
+		t.Fatal("adopted import did not close and return focus")
+	}
+	click(t, tt, "Paste .env")
+	pasted, _ = tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if pasted.Value != "" {
+		t.Fatal("accepted text not cleared")
+	}
+}
+
+func TestEscapeDuringCompositionPreservesPasteDraft(t *testing.T) {
+	f, tt := setup()
+	click(t, tt, "Paste .env")
+	tt.Type("NEW=value")
+	tt.Compose("中文", 2)
+	tt.Key(0, ui.KeyEscape)
+	pasted, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if !open || pasted.Value != "NEW=value" || !pasted.Focused || f.changes != 0 {
+		t.Fatalf("IME Escape canceled paste: %+v open=%v", pasted, open)
+	}
+	tt.Compose("", 0)
+	tt.Key(0, ui.KeyEscape)
+	if _, open := tt.AccessByRole(ui.RoleTextField, "Paste a .env file"); open || !tt.Focused("Paste .env") || len(f.values) != 2 {
+		t.Fatal("ordinary Escape did not cancel without changing rows")
+	}
+}
+
+func TestValueErrorBelongsToValueEditor(t *testing.T) {
+	f, tt := setup()
+	f.values[0].Value = "bad\x00"
+	tt.Frame()
+	key, _ := tt.AccessByRole(ui.RoleTextField, "Variable name 1")
+	value, _ := tt.AccessByRole(ui.RoleTextField, "Variable value 1")
+	if key.Invalid || key.Description != "" || !value.Invalid || value.Description != "Unsupported control character or invalid text." {
+		t.Fatalf("wrong error owner: key=%+v value=%+v", key, value)
+	}
+	f.values[0].Value = "fixed"
+	f.values[0].Key = "3BAD"
+	tt.Frame()
+	key, _ = tt.AccessByRole(ui.RoleTextField, "Variable name 1")
+	value, _ = tt.AccessByRole(ui.RoleTextField, "Variable value 1")
+	if !key.Invalid || key.Description == "" || value.Invalid || value.Description != "" {
+		t.Fatalf("error did not move/clear: key=%+v value=%+v", key, value)
+	}
+}

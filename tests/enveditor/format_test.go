@@ -63,3 +63,24 @@ func FuzzLiteralRoundTrip(f *testing.F) {
 		}
 	})
 }
+
+func TestUnsupportedTextReportsActualUnicodeLocation(t *testing.T) {
+	for _, tc := range []struct {
+		text         string
+		line, column int
+	}{
+		{"GOOD=first\nSECOND=good\nTHIRD=bad\x00", 3, 10},
+		{"GOOD=ok\r\n# 中文🙂\r\nVALUE=前缀\x00", 3, 9},
+		{"GOOD=ok\nVALUE=中文\xff", 2, 9},
+		{"# comment\nA=\"中文\x7f\"", 2, 6},
+	} {
+		got, err := enveditor.Parse(tc.text)
+		var p *enveditor.Problem
+		if got != nil || !errors.As(err, &p) || p.Code != "text" || p.Line != tc.line || p.Column != tc.column {
+			t.Errorf("Parse(%q)=%+v, %v; want %d:%d", tc.text, got, err, tc.line, tc.column)
+		}
+	}
+	if _, err := enveditor.Parse("TEXT=\"中文�\"\n"); err != nil {
+		t.Fatalf("valid replacement character rejected: %v", err)
+	}
+}

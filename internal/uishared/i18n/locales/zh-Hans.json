@@ -1158,5 +1158,6 @@
   "envIDs": "每一行需要非空且唯一的稳定 ID。",
   "envUnclosedError": "引号未闭合。",
   "envEscapeError": "不支持此转义，请检查反斜线后的字符。",
-  "envTrailingError": "结束引号后有多余内容。"
+  "envTrailingError": "结束引号后有多余内容。",
+  "envNotAdopted": "导入未被采纳，粘贴内容已保留。"
 }

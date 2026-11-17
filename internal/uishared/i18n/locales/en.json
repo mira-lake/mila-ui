@@ -984,5 +984,6 @@
   "envIDs": "Each row needs a nonempty, unique stable ID.",
   "envUnclosedError": "Unclosed quote.",
   "envEscapeError": "Unsupported escape. Check the character after the backslash.",
-  "envTrailingError": "Unexpected text after the closing quote."
+  "envTrailingError": "Unexpected text after the closing quote.",
+  "envNotAdopted": "Import was not accepted. Your pasted text is unchanged."
 }
