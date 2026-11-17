@@ -30,7 +30,7 @@ type sendButtonDemo struct {
 	code             exampleCodeCache[sendButtonCodeKey]
 }
 
-type sendButtonFamily struct{ Form, Module, Preview sendButtonDemo }
+type sendButtonFamily struct{ Form, Module sendButtonDemo }
 
 func sendButtonCopy(locale, key string) string { return galleryText(locale, "sendButton"+key) }
 
@@ -87,6 +87,7 @@ func (d *sendButtonDemo) hint(locale string) string {
 }
 
 func (d *sendButtonDemo) source(locale string) string {
+	d.init(locale)
 	empty := strings.TrimSpace(d.Draft) == ""
 	return d.code.get(sendButtonCodeKey{locale, d.Status, empty, d.ReduceMotion, d.Disabled}, func() string {
 		status := "button.SendIdle"
@@ -166,7 +167,7 @@ func sendButtonSizeWord(locale string, size button.Size) string {
 	}
 }
 
-func renderSendButtonVariants(c *ui.Context) {
+func renderSendButtonVariants(c *ui.Context, d *sendButtonDemo) {
 	t := c.Theme()
 	labels := sendButtonCopy(c.Locale(), "SendWord")
 	ui.Column(c).FillWidth().Gap(14).Children(func() {
@@ -215,7 +216,7 @@ func renderSendButtonVariants(c *ui.Context) {
 						word = sendButtonCopy(c.Locale(), "StopWord")
 					}
 					button.SendButton(c, button.SendButtonOptions{
-						Status: state.status, Empty: state.empty, ReduceMotion: true,
+						Status: state.status, Empty: state.empty, ReduceMotion: d.ReduceMotion,
 						Labels: button.SendButtonLabels{
 							Send:       state.label + " " + word,
 							Stop:       state.label + " " + word,
@@ -264,7 +265,7 @@ func (s *State) sendButtonSections() []documentSection {
     OnSend: send,
     OnStop: stop,
 })`,
-				Preview: func() { renderSendButtonVariants(c) },
+				Preview: func() { renderSendButtonVariants(c, d) },
 			})
 		}},
 		{ID: "send-button-contract", Title: sendButtonCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, width float32) {

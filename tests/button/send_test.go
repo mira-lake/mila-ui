@@ -227,6 +227,30 @@ func TestSendButtonReducedMotionSubmittingStaysStill(t *testing.T) {
 	}
 }
 
+func TestSendButtonUnknownStatusFallsBackToIdle(t *testing.T) {
+	sends := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(20).Children(func() {
+			c.Key("send")
+			button.SendButton(c, button.SendButtonOptions{
+				Status: button.SendStatus(99), Labels: sendLabels(),
+				OnSend: func() { sends++ }, OnStop: func() {},
+			})
+		})
+	}, 280, 120)
+	info, ok := tt.AccessByRole(ui.RoleButton, "Send message")
+	if !ok || info.Disabled {
+		t.Fatalf("unknown status = %+v, found=%v", info, ok)
+	}
+	if err := tt.Click("Send message"); err != nil {
+		t.Fatal(err)
+	}
+	if sends != 1 {
+		t.Fatalf("unknown status dispatched send %d times", sends)
+	}
+}
+
 func TestSendButtonCrossfadesWithReducedMotion(t *testing.T) {
 	for _, mode := range []string{"animated", "local-reduced", "system-reduced"} {
 		t.Run(mode, func(t *testing.T) {

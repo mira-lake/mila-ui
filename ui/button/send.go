@@ -66,9 +66,18 @@ const sendButtonTransition = 150 * time.Millisecond
 // An empty Idle button stays focusable and readable but is unavailable to
 // assistive technology and activation, so focus survives stopping a request
 // when the draft is empty. The accessible name follows the visible state.
-// ReduceMotion and the system preference keep the crossfade but remove the
-// arrow lift, glyph scaling and blur. Press feedback follows ButtonStyle.
+// Unsupported Status values use Idle.
+//
+// While Submitting, normal motion paints an arc and glow without rebuilding
+// the view. ReduceMotion and the system preference keep the crossfade but
+// remove the arrow lift, glyph scaling and blur, and show a static loader glyph
+// instead of the arc. Press feedback follows ButtonStyle.
 func SendButton(c *ui.Context, o SendButtonOptions) ui.Element {
+	switch o.Status {
+	case SendIdle, SendSubmitting, SendStreaming:
+	default:
+		o.Status = SendIdle
+	}
 	idle := o.Status == SendIdle
 	submitting := o.Status == SendSubmitting
 	streaming := o.Status == SendStreaming
@@ -238,8 +247,8 @@ func sendProgressSize(size Size) float32 {
 }
 
 // sendArc adapts the arc and glow painting introduced for the AI Todo rail
-// spinner. The send button keeps a local copy until that public package lands,
-// so ui/button has no dependency on an unmerged branch.
+// spinner. The send button keeps a local copy until ui/spinner lands, so
+// ui/button has no dependency on an unmerged branch.
 func sendArc(c *ui.Context, diameter float32, ink ui.Color) {
 	paused := c.WindowHidden() || !c.WindowActive()
 	ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
