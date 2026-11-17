@@ -133,57 +133,67 @@ func TestBreadcrumbReorderedPathUsesCurrentTreeAndCallback(t *testing.T) {
 }
 
 func TestBreadcrumbOriginalDestinationDispatch(t *testing.T) {
-	for _, target := range []string{"../next?q=a%2Fb#part", "?q=a%2Fb", "https://example.com/a%2Fb?q=c%20d#part", "//example.com/a", "mailto:hello@example.com", "https://example.com/%zz"} {
-		for _, dispatch := range []string{"service", "router"} {
-			for _, activation := range []string{"click", "enter"} {
-				t.Run(target+"/"+dispatch+"/"+activation, func(t *testing.T) {
-					routed := dispatch == "router"
-					router := ui.NewRouter("/base/start")
-					router.Transition = ui.TransitionNone
-					build := func(c *ui.Context) {
-						breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{
-							{ID: "menu", Label: "Locations", URL: "/never", Children: []breadcrumb.BreadcrumbItem{{ID: "target", Label: "Destination", URL: target}}},
-							{ID: "current", Label: "Current"},
-						}, breadcrumb.BreadcrumbOptions{})
-					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						if routed {
-							router.View(c, func(*ui.Route) { build(c) })
+	for _, presentation := range []string{"link", "menu"} {
+		for _, target := range []string{"../next?q=a%2Fb#part", "?q=a%2Fb", "https://example.com/a%2Fb?q=c%20d#part", "//example.com/a", "mailto:hello@example.com", "https://example.com/%zz"} {
+			for _, dispatch := range []string{"service", "router"} {
+				for _, activation := range []string{"click", "enter"} {
+					t.Run(presentation+"/"+target+"/"+dispatch+"/"+activation, func(t *testing.T) {
+						routed := dispatch == "router"
+						router := ui.NewRouter("/base/start")
+						router.Transition = ui.TransitionNone
+						build := func(c *ui.Context) {
+							ancestor := breadcrumb.BreadcrumbItem{ID: "target", Label: "Destination", URL: target}
+							if presentation == "menu" {
+								ancestor = breadcrumb.BreadcrumbItem{ID: "menu", Label: "Locations", URL: "/never", Children: []breadcrumb.BreadcrumbItem{ancestor}}
+							}
+							breadcrumb.Breadcrumb(c, []breadcrumb.BreadcrumbItem{
+								ancestor,
+								{ID: "current", Label: "Current"},
+							}, breadcrumb.BreadcrumbOptions{})
+						}
+						tt := ui.NewTester(func(c *ui.Context) {
+							if routed {
+								router.View(c, func(*ui.Route) { build(c) })
+							} else {
+								build(c)
+							}
+						}, 390, 360)
+						if activation == "enter" {
+							tt.Key(0, ui.KeyTab)
+							tt.Key(0, ui.KeyEnter)
+							if presentation == "menu" {
+								tt.Key(0, ui.KeyDown)
+								tt.Key(0, ui.KeyEnter)
+							}
 						} else {
-							build(c)
+							if presentation == "menu" {
+								if err := tt.Click("Locations"); err != nil {
+									t.Fatal(err)
+								}
+							}
+							if err := tt.Click("Destination"); err != nil {
+								t.Fatal(err)
+							}
 						}
-					}, 390, 360)
-					if activation == "enter" {
-						tt.Key(0, ui.KeyTab)
-						tt.Key(0, ui.KeyEnter)
-						tt.Key(0, ui.KeyDown)
-						tt.Key(0, ui.KeyEnter)
-					} else {
-						if err := tt.Click("Locations"); err != nil {
-							t.Fatal(err)
+						tt.Frame()
+						relative := target == "../next?q=a%2Fb#part" || target == "?q=a%2Fb"
+						if routed && relative {
+							want := "/next?q=a%2Fb"
+							if target[0] == '?' {
+								want = "/base/start?q=a%2Fb"
+							}
+							if router.Location() != want || len(tt.OpenedURLs()) != 0 {
+								t.Fatalf("Router dispatch: location %q, opened %v", router.Location(), tt.OpenedURLs())
+							}
+							router.Back()
+							if router.Location() != "/base/start" || router.CanGoBack() {
+								t.Fatal("activation pushed more than one Router entry")
+							}
+						} else if got := tt.OpenedURLs(); !slices.Equal(got, []string{target}) || router.Location() != "/base/start" {
+							t.Fatalf("service must receive original target once: location %q, opened %v", router.Location(), got)
 						}
-						if err := tt.Click("Destination"); err != nil {
-							t.Fatal(err)
-						}
-					}
-					tt.Frame()
-					relative := target == "../next?q=a%2Fb#part" || target == "?q=a%2Fb"
-					if routed && relative {
-						want := "/next?q=a%2Fb"
-						if target[0] == '?' {
-							want = "/base/start?q=a%2Fb"
-						}
-						if router.Location() != want || len(tt.OpenedURLs()) != 0 {
-							t.Fatalf("Router dispatch: location %q, opened %v", router.Location(), tt.OpenedURLs())
-						}
-						router.Back()
-						if router.Location() != "/base/start" || router.CanGoBack() {
-							t.Fatal("activation pushed more than one Router entry")
-						}
-					} else if got := tt.OpenedURLs(); !slices.Equal(got, []string{target}) || router.Location() != "/base/start" {
-						t.Fatalf("service must receive original target once: location %q, opened %v", router.Location(), got)
-					}
-				})
+					})
+				}
 			}
 		}
 	}

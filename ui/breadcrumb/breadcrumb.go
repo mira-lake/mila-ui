@@ -5,7 +5,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/link"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"net/url"
@@ -55,7 +54,7 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 		label = i18n.Text(c, "breadcrumbLabel", nil)
 	}
 	root := ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).
-		Gap(theme.SpaceInline).Role(ui.RoleNavigation).Label(label).Disabled(o.Disabled)
+		Gap(theme.SpaceMicro).Role(ui.RoleNavigation).Label(label).Disabled(o.Disabled)
 	openID := ui.Local(root, "open-menu", func() breadcrumbKey { return breadcrumbKey{} })
 	previous := *openID
 	var popups []breadcrumbPopup
@@ -72,7 +71,7 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 			// The role prefix keeps the synthetic fold key separate from host IDs.
 			key := breadcrumbKey{item.ID, fold}
 			c.Key(key)
-			ui.Row(c).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+			ui.Row(c).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 				if i > 0 {
 					breadcrumbSeparator(c, o.Separator)
 				}
@@ -99,7 +98,7 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 					}
 
 				case item.URL != "":
-					link.Navigation(c, item.Label, item.URL, link.LinkOptions{Icon: item.Icon, Disabled: item.Disabled}, true).MinWidth(0).FontSize(theme.FontBody)
+					breadcrumbLink(c, item)
 				default:
 					breadcrumbText(c, item, false)
 				}
@@ -132,11 +131,14 @@ func Breadcrumb(c *ui.Context, items []BreadcrumbItem, o BreadcrumbOptions) ui.E
 
 func breadcrumbTrigger(c *ui.Context, open *bool, item BreadcrumbItem, fold bool) ui.MenuParts {
 	if fold {
-		return button.MenuButton(c, open, item.Label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, IconOnly: true, ReduceMotion: true}, Icon: icons.Ellipsis()})
+		parts := button.MenuButton(c, open, item.Label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, IconOnly: true, ReduceMotion: true}, Icon: icons.Ellipsis()})
+		breadcrumbFace(c, parts.Trigger, *open)
+		return parts
 	}
 	parts := ui.MenuBase(c, open)
 	button.StyleButton(c, parts.Trigger, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: item.Disabled, ReduceMotion: true}).
-		Label(item.Label).Tooltip(item.Label).Padding(0, theme.SpaceMicro).MinWidth(0).MaxWidthPercent(100).Shrink(1)
+		Label(item.Label).Tooltip(item.Label).Padding(0, theme.SpaceInline).MinWidth(0).MaxWidthPercent(100).Shrink(1)
+	breadcrumbFace(c, parts.Trigger, *open)
 	parts.Trigger.Children(func() {
 		if item.Icon != nil {
 			ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
@@ -147,8 +149,46 @@ func breadcrumbTrigger(c *ui.Context, open *bool, item BreadcrumbItem, fold bool
 	return parts
 }
 
+func breadcrumbFace(c *ui.Context, e ui.Element, open bool) {
+	t := c.Theme()
+	color, background := t.TextMuted, ui.Transparent
+	if !e.IsDisabled() {
+		e.Cursor(ui.CursorPointer)
+		switch {
+		case e.Pressed():
+			color, background = t.Text, t.SurfacePressed
+		case open || e.Hovered() || e.FocusVisible():
+			color, background = t.Text, t.SurfaceHover
+		}
+	} else {
+		e.Cursor(ui.CursorDefault)
+	}
+	e.Background(background).TextColor(color).FontSize(theme.FontBody).FontWeight(400).Radius(t.Radius)
+}
+
+func breadcrumbLink(c *ui.Context, item BreadcrumbItem) {
+	// A native row with the link role retains Enter activation and Space scrolling.
+	// Own its face here: the SDK Link unconditionally adds a hover underline.
+	router, services := c.Router(), c.Services()
+	e := ui.Row(c).Role(ui.RoleLink).Label(item.Label).Focusable().
+		Disabled(item.Disabled).MinWidth(0).MaxWidthPercent(100).
+		MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
+		Gap(theme.SpaceInline).AlignItems(ui.Center).
+		OnClick(func() { breadcrumbOpenURL(router, services, item.URL) })
+	breadcrumbFace(c, e, false)
+	// Center the whole content block, including wrapped text. Font metrics must
+	// not turn vertical padding into a taller target than native menu triggers.
+	e.Children(func() {
+		if item.Icon != nil {
+			ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+		}
+		ui.Text(c, item.Label).MinWidth(0)
+	})
+}
+
 func breadcrumbText(c *ui.Context, item BreadcrumbItem, current bool) {
-	row := ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Role(ui.RoleGroup).Label(item.Label)
+	row := ui.Row(c).MinWidth(0).MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
+		Gap(theme.SpaceInline).AlignItems(ui.Center).Role(ui.RoleGroup).Label(item.Label)
 	color, weight := c.Theme().TextMuted, 400
 	if current {
 		row.Current(ui.CurrentPage)
@@ -182,14 +222,18 @@ func breadcrumbMenu(c *ui.Context, parts ui.MenuParts, item BreadcrumbItem, disa
 	groups := []menupkg.MenuGroup{{ID: "destinations", Items: breadcrumbEntries(item.Children, disabled)}}
 	menupkg.BuildPopup(c, parts, groups, menupkg.MenuOptions{Label: item.Label, Width: 240, OnAction: func(id string) {
 		if target, ok := breadcrumbDestination(item.Children, id); ok && target != "" {
-			u, err := url.Parse(target)
-			if router != nil && err == nil && u.Scheme == "" && u.Host == "" && u.Opaque == "" {
-				router.Push(target)
-			} else {
-				services.OpenURL(target)
-			}
+			breadcrumbOpenURL(router, services, target)
 		}
 	}}, true)
+}
+
+func breadcrumbOpenURL(router *ui.Router, services ui.Services, target string) {
+	u, err := url.Parse(target)
+	if router != nil && err == nil && u.Scheme == "" && u.Host == "" && u.Opaque == "" {
+		router.Push(target)
+	} else {
+		services.OpenURL(target)
+	}
 }
 
 func breadcrumbEntries(items []BreadcrumbItem, disabled bool) []menupkg.MenuEntry {
