@@ -33974,22 +33974,6 @@ func (msgs Messages) UsageSwitchSnapshot() string {
 	return Catalog.Format(msgs.locale, "usageSwitchSnapshot", nil)
 }
 
-// UsageNativeInput returns a localized message.
-func UsageNativeInput() string { return In(i18n.Locale()).UsageNativeInput() }
-
-// UsageNativeInput returns a localized message.
-func (msgs Messages) UsageNativeInput() string {
-	return Catalog.Format(msgs.locale, "usageNativeInput", nil)
-}
-
-// UsageNativeOutput returns a localized message.
-func UsageNativeOutput() string { return In(i18n.Locale()).UsageNativeOutput() }
-
-// UsageNativeOutput returns a localized message.
-func (msgs Messages) UsageNativeOutput() string {
-	return Catalog.Format(msgs.locale, "usageNativeOutput", nil)
-}
-
 // UsageNativeSource returns a localized message.
 func UsageNativeSource() string { return In(i18n.Locale()).UsageNativeSource() }
 
@@ -34004,4 +33988,60 @@ func UsageObserved() string { return In(i18n.Locale()).UsageObserved() }
 // UsageObserved returns a localized message.
 func (msgs Messages) UsageObserved() string {
 	return Catalog.Format(msgs.locale, "usageObserved", nil)
+}
+
+// UsageContextTools returns a localized message.
+func UsageContextTools() string { return In(i18n.Locale()).UsageContextTools() }
+
+// UsageContextTools returns a localized message.
+func (msgs Messages) UsageContextTools() string {
+	return Catalog.Format(msgs.locale, "usageContextTools", nil)
+}
+
+// UsageContextInstructions returns a localized message.
+func UsageContextInstructions() string { return In(i18n.Locale()).UsageContextInstructions() }
+
+// UsageContextInstructions returns a localized message.
+func (msgs Messages) UsageContextInstructions() string {
+	return Catalog.Format(msgs.locale, "usageContextInstructions", nil)
+}
+
+// UsageContextMessages returns a localized message.
+func UsageContextMessages() string { return In(i18n.Locale()).UsageContextMessages() }
+
+// UsageContextMessages returns a localized message.
+func (msgs Messages) UsageContextMessages() string {
+	return Catalog.Format(msgs.locale, "usageContextMessages", nil)
+}
+
+// UsageContextSkills returns a localized message.
+func UsageContextSkills() string { return In(i18n.Locale()).UsageContextSkills() }
+
+// UsageContextSkills returns a localized message.
+func (msgs Messages) UsageContextSkills() string {
+	return Catalog.Format(msgs.locale, "usageContextSkills", nil)
+}
+
+// UsageContextFiles returns a localized message.
+func UsageContextFiles() string { return In(i18n.Locale()).UsageContextFiles() }
+
+// UsageContextFiles returns a localized message.
+func (msgs Messages) UsageContextFiles() string {
+	return Catalog.Format(msgs.locale, "usageContextFiles", nil)
+}
+
+// UsageContextEnvironment returns a localized message.
+func UsageContextEnvironment() string { return In(i18n.Locale()).UsageContextEnvironment() }
+
+// UsageContextEnvironment returns a localized message.
+func (msgs Messages) UsageContextEnvironment() string {
+	return Catalog.Format(msgs.locale, "usageContextEnvironment", nil)
+}
+
+// UsageContextOther returns a localized message.
+func UsageContextOther() string { return In(i18n.Locale()).UsageContextOther() }
+
+// UsageContextOther returns a localized message.
+func (msgs Messages) UsageContextOther() string {
+	return Catalog.Format(msgs.locale, "usageContextOther", nil)
 }

@@ -3425,9 +3425,14 @@
   "messageNavRevertedReply": "This layout was reverted. The photographs remain with each day’s notes.",
   "messageNavRevertedMeta": "Reverted · Turn 5",
   "usageSwitchSnapshot": "Switch usage snapshot",
-  "usageNativeInput": "Input context",
-  "usageNativeOutput": "Request output",
-  "usageNativeSource": "Codex native statistics",
-  "usageObserved": "Latest confirmed reading",
-  "usageContextDescription": "Inspect Codex native context usage: input, output and remaining window capacity, with snapshot time and source."
+  "usageNativeSource": "Request trace",
+  "usageObserved": "Captured request",
+  "usageContextDescription": "Inspect readable request composition: estimated tools, instructions, messages, skills and other content, independently of native occupancy.",
+  "usageContextTools": "Tool definitions",
+  "usageContextInstructions": "Base instructions",
+  "usageContextMessages": "Messages and tool results",
+  "usageContextSkills": "Loaded skills",
+  "usageContextFiles": "Memory and instruction files",
+  "usageContextEnvironment": "Environment",
+  "usageContextOther": "Other content"
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 	"strings"
 	"time"
 )
@@ -182,8 +181,15 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		card.ExpandableCard(c, o.Usage.Expanded, card.ExpandableCardOptions{Title: i18n.Text(c, "usageContext", nil), Icon: icons.CircleDot(), Summary: summary, Overview: func() {
 			clearInspection()
 			contextWindowSummary(c, v, display, open)
-			if !open && contextWindowAmountValid(v.Used) && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
-				usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &s.inspection, &hovered, &focused, usageTrackGeometry{Height: 4, Gap: 1})
+			if v.CategoriesEstimated {
+				contextUsageEstimateCaption(c)
+			}
+			used, limit, known := contextUsageTrackReading(v, items)
+			if !open && known {
+				track, _ := usageTrack(c, items, limit, UsageMeterOptions{Used: used, Limit: v.Window.Amount}, &s.inspection, &hovered, &focused, usageTrackGeometry{Height: 4, Gap: 1})
+				if v.CategoriesEstimated {
+					track.Background(c.Theme().Border).Radius(capacityTrackRadius(4))
+				}
 			}
 		}}, func() {
 			clearInspection()

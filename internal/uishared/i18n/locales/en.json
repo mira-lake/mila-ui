@@ -961,5 +961,9 @@
         "type": "int"
       }
     }
-  }
+  },
+  "usageReadableComposition": "Readable composition · Estimated",
+  "usageWindowShare": "Of window",
+  "usageReadableUnavailable": "Readable composition unavailable; supplied categories are retained.",
+  "usageObservedBudget": "Window budget"
 }

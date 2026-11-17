@@ -79,33 +79,33 @@ func contextDemoColorSlot(id string) int {
 	}
 }
 
-// These are sanitized numeric observations from Codex native token_count events.
-// last_token_usage.total_tokens includes input and output; cached input and
-// reasoning output are already included in those fields and are not added again.
-// This source does not supply semantic prompt categories or a reserve amount.
 func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
-	input, output := 423254.0, 672.0
-	at := "2026-11-17 17:19:26 UTC"
-	snapshotID := "native-usage-1"
+	values := []float64{16000, 8000, 240000, 10000, 4000, 160, 80}
+	used := 320000.0
+	at := "2025-01-01 09:00 UTC"
+	snapshotID := "context-breakdown-1"
 	if d.Added {
-		input, output = 332958, 788
-		at = "2026-11-17 17:07:05 UTC"
-		snapshotID = "native-usage-2"
+		values = []float64{16000, 8000, 390000, 5000, 6000, 160, 80}
+		used = 460000
+		at = "2025-01-01 09:15 UTC"
+		snapshotID = "context-breakdown-2"
 	}
-	used, window := input+output, 500000.0
 	amount := func(value float64) meter.ContextAmount {
 		return meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value)}
 	}
 	v := meter.ContextSnapshot{
-		Ref:   meter.ContextRef{Program: "editor", Session: "workspace", Snapshot: snapshotID},
+		Ref:   meter.ContextRef{Program: "editor", Session: "workspace", Snapshot: snapshotID, Request: snapshotID},
 		Scope: "Editor", Basis: usageCopy(locale, "Observed"), At: at,
 		SourceLabel: usageCopy(locale, "NativeSource"),
-		Used:        amount(used), Window: amount(window), Remaining: amount(window - used),
-		CategoriesComparable: true,
-		Categories: []meter.ContextCategory{
-			{ID: "input", Name: usageCopy(locale, "NativeInput"), Value: amount(input), Color: meter.UsageColor(1)},
-			{ID: "output", Name: usageCopy(locale, "NativeOutput"), Value: amount(output), Color: meter.UsageColor(2)},
-		},
+		Used:        amount(used), Window: amount(500000), Remaining: amount(500000 - used),
+		CategoriesComparable: true, CategoriesEstimated: true,
+	}
+	ids := []string{"tools", "instructions", "messages", "skills", "files", "environment", "other"}
+	names := []string{"ContextTools", "ContextInstructions", "ContextMessages", "ContextSkills", "ContextFiles", "ContextEnvironment", "ContextOther"}
+	for i, value := range values {
+		quantity := amount(value)
+		quantity.Quality = "≈"
+		v.Categories = append(v.Categories, meter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: quantity, Color: meter.UsageColor(i)})
 	}
 	v.Used.Known, v.Remaining.Known = !d.Unknown, !d.Unknown
 	return v
@@ -155,9 +155,9 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 			v := usageContext(d, locale)
 			var b strings.Builder
 			b.WriteString("// Retain model.Expanded=true on the original object/window.\n")
-			fmt.Fprintf(&b, "snapshot := meter.ContextSnapshot{\n    Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q},\n    Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+			fmt.Fprintf(&b, "snapshot := meter.ContextSnapshot{\n    Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n    Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true, CategoriesEstimated: true,\n    Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
 			for i, cat := range v.Categories {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: meter.UsageColor(%d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, i+1, cat.Value.Amount, cat.Value.Text)
+				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: meter.UsageColor(%d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, i, cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
 			}
 			b.WriteString("    },\n}\nmeter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{Expanded: &model.Expanded})")
 			return b.String()

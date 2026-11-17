@@ -16,6 +16,9 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 	sum := 0.0
 	comparable := v.CategoriesComparable && len(v.Categories) > 0
 	for i, cat := range v.Categories {
+		if v.CategoriesEstimated && cat.Value.Quality == "" {
+			cat.Value.Quality = "≈"
+		}
 		color := cat.Color
 		if color == ui.Transparent {
 			color = UsageColor(i)
@@ -35,10 +38,21 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		sum += cat.Value.Amount
 		parts = append(parts, usageTrackItem{key, cat.Name, cat.Value.Amount, color})
 	}
-	rows = append(rows, contextUsageRow{usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, c.Theme().Border, contextUsagePercent(v.Remaining, v.Window)})
-	if o.Buffer != nil {
-		rows = append(rows, contextUsageRow{usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, c.Theme().TextMuted, contextUsagePercent(*o.Buffer, v.Window)})
+	if v.CategoriesEstimated {
+		// Readable estimates are a separate scope from native occupancy and its
+		// budget. The difference is not an observed unclassified token count.
+		if !comparable || !v.Window.Known || !usageValid(sum, v.Window.Amount) || sum > v.Window.Amount {
+			return rows, nil, i18n.Text(c, "usageReadableUnavailable", nil)
+		}
+		if !v.Used.Known || !contextFinite(v.Used.Amount) || v.Used.Amount < 0 {
+			return rows, parts, i18n.Text(c, "usageContextUnknown", nil)
+		}
+		if v.Used.Amount > v.Window.Amount {
+			return rows, parts, i18n.Text(c, overKey, nil)
+		}
+		return rows, parts, ""
 	}
+	rows = appendContextUsageBudgetRows(c, rows, v, o)
 	if !v.Used.Known || !v.Window.Known || !usageValid(v.Used.Amount, v.Window.Amount) {
 		return rows, nil, i18n.Text(c, "usageContextUnknown", nil)
 	}
@@ -78,4 +92,22 @@ func contextUsageDataFor(c *ui.Context, v ContextSnapshot, o ContextUsageOptions
 		parts[len(parts)-2], parts[len(parts)-1] = parts[len(parts)-1], parts[len(parts)-2]
 	}
 	return rows, parts, note
+}
+
+func appendContextUsageBudgetRows(c *ui.Context, rows []contextUsageRow, v ContextSnapshot, o ContextUsageOptions) []contextUsageRow {
+	rows = append(rows, contextUsageRow{usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), v.Remaining, c.Theme().Border, contextUsagePercent(v.Remaining, v.Window)})
+	if o.Buffer != nil {
+		rows = append(rows, contextUsageRow{usageItemKey{kind: 3}, i18n.Text(c, "usageBuffer", nil), *o.Buffer, c.Theme().TextMuted, contextUsagePercent(*o.Buffer, v.Window)})
+	}
+	return rows
+}
+
+func contextUsageTrackReading(v ContextSnapshot, items []usageTrackItem) (used, limit float64, known bool) {
+	if v.CategoriesEstimated {
+		for _, item := range items {
+			used += item.value
+		}
+		return used, v.Window.Amount, len(items) > 0 && v.Window.Known && usageValid(used, v.Window.Amount)
+	}
+	return v.Used.Amount, math.Max(v.Window.Amount, v.Used.Amount), v.Used.Known && v.Window.Known && usageValid(v.Used.Amount, v.Window.Amount)
 }

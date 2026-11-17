@@ -48,7 +48,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/ContextUsage-01")
 	tt.Frame()
-	if !tt.HasText("89.2%") {
+	if !tt.HasText("67.0%") {
 		t.Fatal("missing context summary")
 	}
 	toggle, ok := tt.AccessByRole(ui.RoleDisclosure, "上下文")
@@ -64,12 +64,12 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/ContextUsage-01")
 	tt.Frame()
-	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("423.9k / 475.0k") {
+	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("318.4k / 475.0k") {
 		t.Fatal("returning to context reset its local disclosure or lost the larger reading")
 	}
 }
 
-func TestContextUsageGalleryNativePartition(t *testing.T) {
+func TestContextUsageGalleryCapturedComposition(t *testing.T) {
 	for _, alternate := range []bool{false, true} {
 		d := usageDemo{Added: alternate}
 		v, o := usageContext(&d, "en"), usageContextOptions(&d)
@@ -77,8 +77,8 @@ func TestContextUsageGalleryNativePartition(t *testing.T) {
 		for _, category := range v.Categories {
 			sum += category.Value.Amount
 		}
-		if sum != v.Used.Amount || v.Used.Amount+v.Remaining.Amount != v.Window.Amount || v.Used.Amount/v.Window.Amount < .7 || o.Buffer != nil {
-			t.Fatal("native observation lost its partition or acquired a fabricated reserve")
+		if sum >= v.Used.Amount || !v.CategoriesEstimated || len(v.Categories) != 7 || v.Used.Amount+v.Remaining.Amount != v.Window.Amount || o.Buffer != nil {
+			t.Fatal("captured composition lost its independent scope or acquired a fabricated reserve")
 		}
 	}
 }
@@ -157,12 +157,12 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	tt := ui.NewTester(s.View, 1280, 1100)
 	d := &s.UsageMeters.Forms[6]
 	code := usageMeterSource(6, d, "zh-Hans")
-	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || strings.Contains(code, "Files") || strings.Contains(code, "Buffer:") {
+	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || !strings.Contains(code, "CategoriesEstimated: true") || !strings.Contains(code, `Quality: "≈"`) || strings.Contains(code, "Files:") || strings.Contains(code, "Buffer:") {
 		t.Fatal("panel snippet omitted provenance or retained unsupported metadata")
 	}
 	contextPanelEvidence(t, tt, "context-native")
 	mustClick(t, tt, usageCopy("zh-Hans", "SwitchSnapshot"))
-	if !d.Added || s.UsageMeters.Previews[6].Added || !tt.HasText("70.3%") || code == usageMeterSource(6, d, "zh-Hans") {
+	if !d.Added || s.UsageMeters.Previews[6].Added || !tt.HasText("94.3%") || code == usageMeterSource(6, d, "zh-Hans") {
 		t.Fatal("switching captured observations lost ownership, reading or source")
 	}
 	contextPanelEvidence(t, tt, "context-alternate")

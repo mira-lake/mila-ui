@@ -7,7 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 	"strings"
 )
 
@@ -65,14 +64,21 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		card.ExpandableCard(c, o.Expanded, card.ExpandableCardOptions{Title: title, Icon: icons.CircleDot(), OverviewStyle: card.OverviewStrip, Overview: func() {
 			clearInspection()
 			contextUsageSummary(c, v, o.Expanded == nil || *o.Expanded)
-			known := v.Used.Known && v.Window.Known && usageValid(v.Used.Amount, v.Window.Amount)
+			used, limit, known := contextUsageTrackReading(v, items)
 			if known {
-				track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount, Compact: true}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: theme.CapacityTrackCompactHeight, Gap: 1})
-				track.Role(ui.RoleMeter).Range(0, math.Max(v.Window.Amount, v.Used.Amount), v.Used.Amount).
-					Label(title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window))
+				track, parts := usageTrack(c, items, limit, UsageMeterOptions{Used: used, Limit: v.Window.Amount, Compact: true}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: theme.CapacityTrackCompactHeight, Gap: 1})
+				label := title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
+				if v.CategoriesEstimated {
+					label = i18n.Text(c, "usageReadableComposition", nil) + " · " + contextUsageAmount(ContextAmount{Known: true, Amount: used, Quality: "≈"}) + " / " + contextUsageAmount(v.Window)
+					track.Background(c.Theme().Border).Radius(capacityTrackRadius(theme.CapacityTrackCompactHeight))
+				}
+				track.Role(ui.RoleMeter).Range(0, limit, used).Label(label)
 				cells = parts
 			} else {
 				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(c.Theme().Border).Label(i18n.Text(c, "usageUnknown", nil))
+			}
+			if v.CategoriesEstimated {
+				contextUsageEstimateCaption(c)
 			}
 			if note != "" {
 				tone := c.Theme().TextMuted
@@ -84,6 +90,12 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		}}, func() {
 			clearInspection()
 			roots, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
+			if v.CategoriesEstimated && (v.Remaining.Known || o.Buffer != nil) {
+				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Padding(theme.SpaceInline, 0, 0).Children(func() {
+					ui.Text(c, i18n.Text(c, "usageObservedBudget", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					contextUsageTable(c, appendContextUsageBudgetRows(c, nil, v, o), nil, &local.inspection, &hovered, &focused)
+				})
+			}
 		})
 		active := local.inspection.active(items, hovered, focused)
 		for i, e := range cells {
@@ -105,6 +117,13 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		if len(meta) > 0 {
 			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 		}
+	})
+}
+
+func contextUsageEstimateCaption(c *ui.Context) {
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).Children(func() {
+		ui.Text(c, i18n.Text(c, "usageReadableComposition", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, i18n.Text(c, "usageWindowShare", nil)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 	})
 }
 

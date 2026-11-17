@@ -45,6 +45,9 @@ type ContextCategory struct {
 // Readable controls full reading independently of each category.
 // Percent optionally supplies host formatting for the same Used/Window reading.
 // Remaining is supplied by the host, never inferred from category estimates.
+// CategoriesEstimated makes ContextUsage and ContextWindow chart the independent
+// readable-content estimate against Window, without reconciling it to Used or
+// labelling unfilled space as available. CategoriesComparable is still required.
 type ContextSnapshot struct {
 	Readable                                             bool
 	Ref                                                  ContextRef
@@ -52,6 +55,7 @@ type ContextSnapshot struct {
 	Used, Window, Remaining                              ContextAmount
 	Categories                                           []ContextCategory
 	CategoriesComparable                                 bool
+	CategoriesEstimated                                  bool
 }
 
 // ContextRead is an immutable reading intent for the original snapshot. Empty
