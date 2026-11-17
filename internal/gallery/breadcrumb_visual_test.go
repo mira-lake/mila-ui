@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
 )
 
 func TestBreadcrumbGalleryVisualStates(t *testing.T) {
@@ -15,10 +16,14 @@ func TestBreadcrumbGalleryVisualStates(t *testing.T) {
 	if directory == "" {
 		t.Skip("explicit visual capture only")
 	}
+	if err := galleryfont.Register(); err != nil {
+		t.Fatal(err)
+	}
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{390, 1440} {
 			for index, id := range breadcrumbIDs {
 				s := New()
+				s.ConfigureTypeface(galleryfont.Family)
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/" + id)
 				tt := ui.NewTester(s.View, width, 900)
@@ -31,6 +36,9 @@ func TestBreadcrumbGalleryVisualStates(t *testing.T) {
 				a, ok := tt.AccessByRole(role, label)
 				if !ok {
 					t.Fatalf("missing form %s target %s", id, label)
+				}
+				if a.Bounds.H != 28 {
+					t.Fatalf("%s target height with the interface font: %v", id, a.Bounds.H)
 				}
 				tt.Move(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
 				save := func(state string) {
@@ -58,6 +66,28 @@ func TestBreadcrumbGalleryVisualStates(t *testing.T) {
 				tt.Move(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
 				save("disabled")
 				s.Close()
+			}
+		}
+	}
+}
+
+func TestBreadcrumbGalleryTypefaceTargetHeights(t *testing.T) {
+	if err := galleryfont.Register(); err != nil {
+		t.Fatal(err)
+	}
+	for index := range breadcrumbIDs {
+		for _, locale := range []string{"zh-Hans", "en"} {
+			tt := ui.NewTester(func(c *ui.Context) {
+				th := ui.LightTheme()
+				th.Font = galleryfont.Family
+				c.SetTheme(th)
+				renderBreadcrumb(c, index, &breadcrumbDemo{})
+			}, 390, 100)
+			tt.SetLocale(locale)
+			for _, role := range []ui.Role{ui.RoleLink, ui.RoleMenuButton} {
+				if item, ok := tt.AccessByRole(role, ""); ok && item.Bounds.H != 28 {
+					t.Fatalf("form %d / %s: %s height = %v", index+1, locale, item.Name, item.Bounds.H)
+				}
 			}
 		}
 	}

@@ -149,7 +149,7 @@ func breadcrumbTrigger(c *ui.Context, open *bool, item BreadcrumbItem, fold bool
 	return parts
 }
 
-func breadcrumbFace(c *ui.Context, e ui.Element, open bool) ui.Color {
+func breadcrumbFace(c *ui.Context, e ui.Element, open bool) {
 	t := c.Theme()
 	color, background := t.TextMuted, ui.Transparent
 	if !e.IsDisabled() {
@@ -164,34 +164,30 @@ func breadcrumbFace(c *ui.Context, e ui.Element, open bool) ui.Color {
 		e.Cursor(ui.CursorDefault)
 	}
 	e.Background(background).TextColor(color).FontSize(theme.FontBody).FontWeight(400).Radius(t.Radius)
-	return color
 }
 
 func breadcrumbLink(c *ui.Context, item BreadcrumbItem) {
-	// Native text with the link role retains Enter activation and Space scrolling.
+	// A native row with the link role retains Enter activation and Space scrolling.
 	// Own its face here: the SDK Link unconditionally adds a hover underline.
 	router, services := c.Router(), c.Services()
-	e := ui.Text(c, item.Label).Role(ui.RoleLink).Label(item.Label).Focusable().
+	e := ui.Row(c).Role(ui.RoleLink).Label(item.Label).Focusable().
 		Disabled(item.Disabled).MinWidth(0).MaxWidthPercent(100).
-		MinHeight(button.Small.Height()).Padding(theme.SpaceMicro, theme.SpaceInline).
+		MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
+		Gap(theme.SpaceInline).AlignItems(ui.Center).
 		OnClick(func() { breadcrumbOpenURL(router, services, item.URL) })
-	color := breadcrumbFace(c, e, false)
-	if item.Icon == nil {
-		return
-	}
-	e.PaddingStart(theme.SpaceInline + theme.IconSmall + theme.SpaceInline)
-	rtl := c.Direction() == ui.RightToLeft
-	e.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		x := r.X + theme.SpaceInline
-		if rtl {
-			x = r.X + r.W - theme.SpaceInline - theme.IconSmall
+	breadcrumbFace(c, e, false)
+	// Center the whole content block, including wrapped text. Font metrics must
+	// not turn vertical padding into a taller target than native menu triggers.
+	e.Children(func() {
+		if item.Icon != nil {
+			ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
 		}
-		p.Icon(item.Icon, ui.Rect{X: x, Y: r.Y + (r.H-theme.IconSmall)/2, W: theme.IconSmall, H: theme.IconSmall}, color)
+		ui.Text(c, item.Label).MinWidth(0)
 	})
 }
 
 func breadcrumbText(c *ui.Context, item BreadcrumbItem, current bool) {
-	row := ui.Row(c).MinWidth(0).MinHeight(button.Small.Height()).Padding(theme.SpaceMicro, theme.SpaceInline).
+	row := ui.Row(c).MinWidth(0).MinHeight(button.Small.Height()).Padding(0, theme.SpaceInline).
 		Gap(theme.SpaceInline).AlignItems(ui.Center).Role(ui.RoleGroup).Label(item.Label)
 	color, weight := c.Theme().TextMuted, 400
 	if current {
