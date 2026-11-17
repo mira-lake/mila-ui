@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"fmt"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -26,6 +28,10 @@ func (s *State) threadInfoSections() []documentSection {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
 				renderThreadInfo(c, d, 960).MaxWidth(width)
 				if !s.Browser.ModuleStageOnly {
+					if id := d.Collaboration.Requested; id != "" {
+						ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "NavigationRequest"), threadInfoText(c.Locale(), threadInfoCollaboratorByID(id).Title))).
+							FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+					}
 					ui.Row(c).Wrap().Gap(16).Children(func() {
 						checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: threadInfoText(c.Locale(), "Narrow")})
 						checkbox.Checkbox(c, &d.Extras, checkbox.CheckboxOptions{Label: threadInfoText(c.Locale(), "RelatedSections")})
@@ -37,7 +43,7 @@ func (s *State) threadInfoSections() []documentSection {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
 				for _, item := range []struct{ Code, Key string }{
 					{"Descriptions-07", "UseMetadata"}, {"Select-10", "UsePicker"}, {"ExpandableCard-07", "UseSections"},
-					{"List-01", "UseList"}, {"Timeline-01", "UseTimeline"}, {"DiffStats-02", "UseStats"}, {"RelativeTime-01", "UseTime"}, {"SessionStatus-01", "UseCollaboration"},
+					{"List-01", "UseList"}, {"FileTree-07", "UseFileTree"}, {"Timeline-01", "UseTimeline"}, {"DiffStats-02", "UseStats"}, {"RelativeTime-01", "UseTime"}, {"SessionStatus-01", "UseCollaboration"},
 				} {
 					ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 						button.Button(c, item.Code, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: s.ThreadInfoNavigate == nil}}).Width(170).Justify(ui.Start).OnClick(func() {

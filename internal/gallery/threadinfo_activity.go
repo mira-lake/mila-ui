@@ -1,9 +1,7 @@
 package gallery
 
 import (
-	"fmt"
 	"math"
-	"path"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -13,6 +11,23 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
+
+func renderThreadInfoGit(c *ui.Context, d *threadInfoModel) {
+	ui.Column(c.Key("git")).FillWidth().MinWidth(0).
+		Role(ui.RoleGroup).Label("Git").
+		BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Mix(c.Theme().Surface, .45)).
+		Children(func() {
+			ui.Text(c, "Git").FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted).Padding(10, 12, 0)
+			if d.Extras {
+				renderThreadInfoForks(c, d)
+			}
+			renderThreadInfoCommits(c, d)
+			renderThreadInfoFileSection(c, d, "files", threadInfoText(c.Locale(), "FilesChanged"), threadInfoText(c.Locale(), "CommittedStats"), threadInfoCommittedFiles)
+			if d.Extras {
+				renderThreadInfoUncommitted(c, d)
+			}
+		})
+}
 
 func threadInfoTimestamp(c *ui.Context, d *threadInfoModel, minutes int) {
 	timer.RelativeTime(c, timer.RelativeTimeOptions{Time: d.Now.Add(-time.Duration(minutes) * time.Minute), Now: d.Now, Label: threadInfoText(c.Locale(), "Updated")})
@@ -31,7 +46,7 @@ func renderThreadInfoForks(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	title := t("Forks")
 	items := []list.Item{{ID: "comparison", Title: t("ForkTitle"), Icon: icons.GitFork(), Trailing: func(c *ui.Context) { threadInfoTimestamp(c, d, 4) }}}
-	d.section(c, "forks", title, len(items), nil, func() { d.rows(c, "forks", title, items, false, threadInfoTimestampWidth(c, d, 4)) })
+	d.section(c, "forks", title, len(items), nil, func() { d.rows(c, "forks", title, items, false, threadInfoTimestampWidth(c, d, 4)) }).BorderWidth(0)
 }
 
 func renderThreadInfoCommits(c *ui.Context, d *threadInfoModel) {
@@ -44,40 +59,31 @@ func renderThreadInfoCommits(c *ui.Context, d *threadInfoModel) {
 	}
 	d.section(c, "commits", t("Commits"), len(items), nil, func() {
 		d.rows(c, "commits", t("Commits"), items, true, timeWidth)
-		added, deleted := threadInfoFileTotals(threadInfoCommittedFiles)
-		files := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Margin(8, 0, 0).PaddingStart(10).
-			BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border.Alpha(.65))
-		if c.Direction() == ui.RightToLeft {
-			files.BorderWidth(0, 1, 0, 0)
-		}
-		files.Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, fmt.Sprintf("%s %d", t("FilesChanged"), len(threadInfoCommittedFiles))).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine()
-				diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: added, Deleted: deleted, Status: diffviewer.StatsComplete, Label: t("CommittedStats")})
-			})
-			renderThreadInfoFiles(c, d, "files", threadInfoCommittedFiles)
-		})
-	})
+	}).BorderWidth(0)
 }
 
-func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files []threadInfoFile) {
-	items := make([]list.Item, 0, len(files))
-	for _, file := range files {
-		items = append(items, list.Item{ID: file.Path, Title: path.Base(file.Path), Context: path.Dir(file.Path) + "/", Icon: icons.File(), Trailing: func(c *ui.Context) {
-			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: file.Added, Deleted: file.Deleted, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact, Label: file.Path})
-		}})
+func renderThreadInfoFileSection(c *ui.Context, d *threadInfoModel, id, title, statsLabel string, files []threadInfoFile) {
+	added, deleted := threadInfoFileTotals(files)
+	d.section(c, id, title, len(files), func() {
+		ui.Row(c).PaddingEnd(8).Children(func() { threadInfoFileStats(c, added, deleted, statsLabel, false) })
+	}, func() {
+		renderThreadInfoFiles(c, d, id, files)
+	}).BorderWidth(0)
+}
+
+func threadInfoFileStats(c *ui.Context, added, deleted uint64, label string, interactive bool) {
+	variant := diffviewer.StatsNumbers
+	if interactive {
+		variant = diffviewer.StatsCompact
 	}
-	d.rows(c, id, threadInfoText(c.Locale(), "FilesChanged"), items, false, 72)
+	diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{
+		Added: added, Deleted: deleted, Status: diffviewer.StatsComplete,
+		Variant: variant, Label: label, CountWidth: 32,
+	}).Padding(0, 4).BorderWidth(0).Height(24)
 }
 
 func renderThreadInfoUncommitted(c *ui.Context, d *threadInfoModel) {
-	d.section(c, "uncommitted", threadInfoText(c.Locale(), "Uncommitted"), len(threadInfoWorkingFiles), nil, func() {
-		added, deleted := threadInfoFileTotals(threadInfoWorkingFiles)
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: added, Deleted: deleted, Status: diffviewer.StatsComplete, Label: threadInfoText(c.Locale(), "WorkingStats")})
-		})
-		renderThreadInfoFiles(c, d, "working-files", threadInfoWorkingFiles)
-	})
+	renderThreadInfoFileSection(c, d, "uncommitted", threadInfoText(c.Locale(), "Uncommitted"), threadInfoText(c.Locale(), "WorkingStats"), threadInfoWorkingFiles)
 }
 
 func renderThreadInfoAutomations(c *ui.Context, d *threadInfoModel) {

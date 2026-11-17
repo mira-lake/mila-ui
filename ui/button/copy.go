@@ -77,7 +77,10 @@ func CopyButton(c *ui.Context, label, content string, o CopyButtonOptions) ui.El
 			}
 		})
 	}
-	if b.Clicked() {
+	// Claim Enter at the control so an enclosing native list cannot submit its
+	// own selected row instead. Register it even on pointer-activation frames.
+	enter := b.Shortcut(0, ui.KeyEnter)
+	if b.Clicked() || enter {
 		s.generation++
 		generation := s.generation
 		s.pending, s.result, s.until = true, 0, time.Time{}

@@ -17,7 +17,7 @@ import (
 // Width and ExpandedWidth are optional width caps; zero fills the host. Omit
 // ExpandedWidth to keep a stable column. No slot performs library-owned I/O.
 // Flat selects a compact, transparent section with only a bottom divider, for
-// continuous stacks. Its summary follows the title; its arrow stays at the end.
+// continuous stacks. Its summary follows the title; its arrow defaults to the end.
 // Flat sections use Width and ignore ExpandedWidth.
 type ExpandableCardOptions struct {
 	Title, Description                          string
@@ -25,6 +25,11 @@ type ExpandableCardOptions struct {
 	Leading, Summary, Actions, Overview, Footer func()
 	Width, ExpandedWidth                        float32
 	Flat                                        bool
+	// LeadingDisclosure places the disclosure before the title in flat sections.
+	LeadingDisclosure bool
+	// RevealActions keeps the header actions' layout slots but reveals them only
+	// on header hover or focus within. Leave false while an action is active.
+	RevealActions bool
 }
 
 type expandableCardLocal struct {
@@ -104,6 +109,9 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			}
 			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 			trigger.Children(func() {
+				if o.Flat && o.LeadingDisclosure {
+					expandableCardArrow(c.Key("leading-arrow"), expanded != nil && content != nil, progress, trigger, o)
+				}
 				if o.Leading != nil {
 					c.Key("leading")
 					leading := ui.Row(c).Shrink(0).Center().AccessHidden(true)
@@ -137,30 +145,26 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					c.Key("summary")
 					expandableCardSummary(c, o)
 				}
-				c.Key("arrow")
-				arrow, rotation := icons.ChevronRight(), 90*progress
-				if o.Flat && c.Direction() == ui.RightToLeft {
-					arrow, rotation = icons.ChevronLeft(), -90*progress
-				}
-				chevron := ui.Icon(c, arrow).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
-					TextColor(t.TextMuted).Rotate(rotation).Hidden(expanded == nil || content == nil)
-				if o.Flat {
-					chevron.Size(12, 12).TextColor(t.TextMuted.Alpha(.75))
-					if trigger.Hovered() || trigger.FocusVisible() {
-						chevron.TextColor(t.Text.Mix(t.TextMuted, .4))
-					}
+				if !o.Flat || !o.LeadingDisclosure {
+					expandableCardArrow(c.Key("arrow"), expanded != nil && content != nil, progress, trigger, o)
 				}
 			})
 			c.Key("actions")
 			actions := ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).PaddingEnd(theme.SpaceInline).Hidden(o.Actions == nil)
 			if o.Flat {
 				actions.PaddingEnd(0)
+				if o.LeadingDisclosure {
+					actions.PaddingEnd(8)
+				}
 			}
 			actions.Children(func() {
 				if o.Actions != nil {
 					o.Actions()
 				}
 			})
+			if o.RevealActions && !header.Hovered() && !header.FocusWithin() {
+				actions.Opacity(0).IgnoreInput(true)
+			}
 		})
 		if expanded != nil && *expanded {
 			c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; local.trigger.Focus(c) })
@@ -212,6 +216,30 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			}
 		})
 	})
+}
+
+func expandableCardArrow(c *ui.Context, visible bool, progress float32, trigger ui.Element, o ExpandableCardOptions) {
+	t := c.Theme()
+	arrow, rotation := icons.ChevronRight(), 90*progress
+	if o.Flat && c.Direction() == ui.RightToLeft {
+		arrow, rotation = icons.ChevronLeft(), -90*progress
+	}
+	draw := func() {
+		chevron := ui.Icon(c, arrow).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
+			TextColor(t.TextMuted).Rotate(rotation).Hidden(!visible).AccessHidden(true)
+		if o.Flat {
+			chevron.Size(12, 12).TextColor(t.TextMuted.Alpha(.75))
+			if trigger.Hovered() || trigger.FocusVisible() {
+				chevron.TextColor(t.Text.Mix(t.TextMuted, .4))
+			}
+		}
+	}
+	if o.Flat && o.LeadingDisclosure {
+		// Match the compact list's 14-DIP marker slot, not the glyph's bounds.
+		ui.Box(c).Size(14, 14).Shrink(0).Center().Hidden(!visible).AccessHidden(true).Children(draw)
+	} else {
+		draw()
+	}
 }
 
 func expandableCardSummary(c *ui.Context, o ExpandableCardOptions) {

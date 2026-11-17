@@ -19,6 +19,17 @@ func threadInfoTester(d *threadInfoModel, width int, dark bool, language string)
 	return tt
 }
 
+// Hover-revealed controls require a pointer move before the input target exists.
+func threadInfoClick(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	target, ok := tt.Access(label)
+	if !ok {
+		t.Fatalf("missing control %q", label)
+	}
+	tt.Move(target.Bounds.X+target.Bounds.W/2, target.Bounds.Y+target.Bounds.H/2)
+	mustClick(t, tt, label)
+}
+
 func TestThreadInfoNativeComposition(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		for _, dark := range []bool{true, false} {
@@ -42,7 +53,7 @@ func TestThreadInfoNativeComposition(t *testing.T) {
 						t.Fatal("collaboration or artifact records missing")
 					}
 					saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), fmt.Sprintf("info-%s-%d-dark-%v.png", language, width, dark))
-					mustClick(t, tt, label("CopyDirectory"))
+					threadInfoClick(t, tt, label("CopyDirectory"))
 					if tt.Clipboard() != "/workspace/atlas/worktrees/review-markers" {
 						t.Fatal("path copy lost original value")
 					}
@@ -87,18 +98,18 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	if _, ok := tt.Access("Notify parent"); !ok {
 		t.Fatal("parent notifications did not appear")
 	}
-	if d.Expanded["commits"] || d.Expanded["files"] {
-		t.Fatal("list windows unexpectedly expanded")
+	if d.Expanded["commits"] || !tt.HasText("legacy.go") || !tt.HasText("review.md") {
+		t.Fatal("commit window or complete file index has the wrong initial state")
 	}
-	// The two independent lists each reveal two records, not one shared window.
-	more, ok := tt.AccessByRole(ui.RoleButton, "2 more")
+	// Expanding commit history must not affect the complete, separately folded file index.
+	more, ok := tt.AccessByRole(ui.RoleButton, "Show 2 more")
 	if !ok {
 		t.Fatal("missing commit disclosure")
 	}
 	tt.ClickAt(more.Bounds.X+10, more.Bounds.Y+more.Bounds.H/2)
 	saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), "parent-more.png")
-	if !d.Expanded["commits"] || d.Expanded["files"] {
-		t.Fatalf("commit disclosure changed the file window: %v at %v", d.Expanded, more.Bounds)
+	if !d.Expanded["commits"] || !*d.Open["files"] {
+		t.Fatalf("commit disclosure changed the file section: %v at %v", d.Expanded, more.Bounds)
 	}
 	mustClick(t, tt, "Commits")
 	tt.Advance(time.Second)
@@ -107,15 +118,96 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	if !d.Expanded["commits"] {
 		t.Fatal("folding discarded the list window")
 	}
-	mustClick(t, tt, "Search artifacts")
+	threadInfoClick(t, tt, "Search artifacts")
 	d.Artifacts.Query = "keyboard"
 	tt.Frame()
-	if !tt.HasText("Keyboard verification report") || !d.Collaboration.normal.Open.Has("revision") {
+	if !tt.HasText("Keyboard verification report") || !*d.Collaboration.Open["revision"] {
 		t.Fatal("artifact search failed or crossed collaboration state")
 	}
 	mustClick(t, tt, "Close artifact search")
-	if d.Artifacts.Query != "" || !d.Collaboration.normal.Open.Has("revision") {
+	if d.Artifacts.Query != "" || !*d.Collaboration.Open["revision"] {
 		t.Fatal("closing artifact search changed collaboration state")
+	}
+}
+
+func TestThreadInfoGitPeerSectionsAndFileHierarchy(t *testing.T) {
+	d := threadInfoModel{}
+	tt := threadInfoTester(&d, 300, true, "en")
+	for _, name := range []string{"legacy.go · +0 −18", "review.md · +58 −12"} {
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok {
+			t.Fatalf("the seven-file index hid %s behind another list window", name)
+		}
+	}
+	mustClick(t, tt, "Commits")
+	tt.Advance(time.Second)
+	if *d.Open["commits"] || !*d.Open["files"] || !tt.HasText("legacy.go") || !tt.HasText("docs") {
+		t.Fatal("folding history also hid its peer file index")
+	}
+	if tt.HasText("Show less") || tt.HasText("Show 2 more") {
+		t.Fatal("the file index retained a redundant list disclosure")
+	}
+	file, ok := tt.AccessByRole(ui.RoleTreeItem, "review.md · +58 −12")
+	if !ok {
+		t.Fatal("missing document row")
+	}
+	tt.ClickAt(file.Bounds.X+7, file.Bounds.Y+14)
+	if d.Selected["files"] != "docs/review.md" {
+		t.Fatal("directory grouping lost the original file identity")
+	}
+	tt.Key(0, ui.KeyUp)
+	if d.Selected["files"] != "docs" {
+		t.Fatal("native navigation skipped the directory row")
+	}
+	tt.Key(0, ui.KeyUp)
+	if d.Selected["files"] != "internal/review/legacy.go" {
+		t.Fatal("keyboard navigation did not cross the directory boundary")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
+	if d.Selected["files"] != "docs/review.md" {
+		t.Fatal("native navigation lost the original file")
+	}
+	mustClick(t, tt, "Files changed")
+	tt.Advance(time.Second)
+	stats, ok := tt.AccessByRole(ui.RoleGroup, "Committed file statistics")
+	if !ok || stats.Value != "+318 −74" || tt.HasText("legacy.go") || *d.Open["files"] {
+		t.Fatalf("folded file header lost its summary or kept rows visible: %+v", stats)
+	}
+	mustClick(t, tt, "Files changed")
+	tt.Advance(time.Second)
+	if d.Selected["files"] != "docs/review.md" || !tt.HasText("legacy.go") || !tt.HasText("review.md") {
+		t.Fatal("file disclosure discarded selection or directory contents")
+	}
+	deep, ok := tt.AccessByRole(ui.RoleTreeItem, "filter.go · +22 −10")
+	if !ok || deep.Level != 4 {
+		t.Fatalf("fixture lacks real nested ancestry: %+v", deep)
+	}
+	mustClick(t, tt, "state")
+	tt.Key(0, ui.KeyLeft)
+	if tt.HasText("filter.go") || tt.HasText("store.go") || !tt.HasText("review_test.go") {
+		t.Fatal("folder collapse crossed a sibling or left descendants visible")
+	}
+	mustClick(t, tt, "Files changed")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "Files changed")
+	tt.Advance(time.Second)
+	if tt.HasText("filter.go") {
+		t.Fatal("section folding discarded folder disclosure")
+	}
+	mustClick(t, tt, "state")
+	tt.Key(0, ui.KeyRight)
+	if !tt.HasText("filter.go") || !tt.HasText("store.go") {
+		t.Fatal("folder expansion did not restore nested contents")
+	}
+	selected := d.Selected["files"]
+	mustClick(t, tt, "internal/review/state/cache/filter.go")
+	mustClick(t, tt, "Copy exact counts")
+	if tt.Clipboard() != "+22 −10" || d.Selected["files"] != selected {
+		t.Fatal("nested statistics lost their original values or selected the file")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !*d.Open["files"] {
+		t.Fatal("closing file statistics folded the containing section")
 	}
 }
 
@@ -152,7 +244,7 @@ func TestThreadInfoGalleryOwnersAndRoute(t *testing.T) {
 func TestThreadInfoDisclosureFromInitialFrame(t *testing.T) {
 	d := threadInfoModel{}
 	tt := threadInfoTester(&d, 420, true, "en")
-	b, ok := tt.AccessByRole(ui.RoleButton, "2 more")
+	b, ok := tt.AccessByRole(ui.RoleButton, "Show 2 more")
 	if !ok {
 		t.Fatal("no disclosure")
 	}
@@ -169,6 +261,7 @@ func TestThreadInfoOriginalActionsAndWorkingSummary(t *testing.T) {
 	if !ok {
 		t.Fatal("quiet copy action is no longer discoverable")
 	}
+	tt.Move(copy.Bounds.X+copy.Bounds.W/2, copy.Bounds.Y+copy.Bounds.H/2)
 	tt.ClickAt(copy.Bounds.X+copy.Bounds.W/2, copy.Bounds.Y+copy.Bounds.H/2)
 	if tt.Clipboard() != threadInfoCommits[0].SHA || d.Selected["commits"] != "" {
 		t.Fatal("independent copy lost original SHA or selected the row")

@@ -50,6 +50,9 @@ type DiffStatsOptions struct {
 	Status         StatsStatus
 	Variant        StatsVariant
 	Label          string
+	// CountWidth reserves a minimum width for each numeric column, right aligned.
+	// Use one measured width across a summary and its rows; zero fits each value.
+	CountWidth float32
 }
 
 func compactCount(n uint64) string {
@@ -148,8 +151,11 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	if o.Variant == StatsBar {
 		root.Gap(2)
 	}
-	root.Label(label).Value(value).Description(detail).Tooltip(detail)
+	root.Label(label).Value(value).Description(detail)
 	open := ui.Local(root, "statistics-detail", func() bool { return false })
+	if !interactive || !*open {
+		root.Tooltip(detail)
+	}
 	if interactive && *open {
 		root.Background(t.SurfaceHover)
 	}
@@ -197,12 +203,27 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 			if o.Deleted > 0 {
 				deleteInk = t.Danger
 			}
-			ui.Text(c, "+"+addText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
-			ui.Text(c, "−"+deleteText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
+			addLabel := ui.Text(c, "+"+addText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
+			deleteLabel := ui.Text(c, "−"+deleteText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
+			if o.CountWidth > 0 {
+				addLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
+				deleteLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
+			}
 		}
 	})
 	if interactive {
-		root.Expanded(*open).OnClick(func() { *open = !*open })
+		toggle := func() { *open = !*open }
+		root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+		if *open {
+			// Pointer/keyboard opening keeps focus on the trigger. Consume
+			// Escape here before an enclosing collapsible section sees it.
+			root.OnShortcut(0, ui.KeyEscape, func() { *open = false })
+		}
+		// Overlay siblings (including focus tooltips) appear and disappear.
+		// Key the popup to its retained owner rather than its overlay position.
+		if *open {
+			c.Key(open)
+		}
 		ui.PopoverBase(c, root, open, func(panel ui.Element) {
 			w, _ := c.Size()
 			surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(280, w-24))).MinWidth(0).

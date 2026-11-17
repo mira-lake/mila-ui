@@ -47,6 +47,12 @@ type FileTreeOptions struct {
 	MonochromeIcons bool
 	HideIgnored     bool
 	HideDotFiles    bool
+	// Trailing builds caller-owned metadata or independent controls for the
+	// original item, synchronously during row construction. It must not retain
+	// Context or elements. TrailingWidth reserves its slot on every row; zero
+	// uses 76 DIP. Built-in status accessories remain before this slot.
+	Trailing      func(*ui.Context, FileTreeItem)
+	TrailingWidth float32
 }
 
 type fileTreeDrag struct {
@@ -182,6 +188,9 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 			r.Arrow().Size(fileTreeArrow, fileTreeRowHeight(o.Density)).Shrink(0).Children(func() {
 				if r.Branch {
 					glyph := icons.ChevronRight()
+					if c.Direction() == ui.RightToLeft {
+						glyph = icons.ChevronLeft()
+					}
 					if r.Open {
 						glyph = icons.ChevronDown()
 					}
@@ -216,7 +225,11 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 				o.OnSelection(s.Selection())
 			}
 			s.fileActivate(key, false, o)
-		}).OnSubmit(func() { s.fileActivate(m.current(), true, o) })
+		}).OnSubmit(func() {
+			if m.Outline.List.Focused(c) {
+				s.fileActivate(m.current(), true, o)
+			}
+		})
 		out.OnShortcut(0, ui.KeyF2, func() {
 			if !o.ReadOnly && o.Action != nil {
 				s.Edit(m.current(), FileTreeRename)
@@ -348,15 +361,17 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 	if docked {
 		row.depth = 0
 	}
-	content := ui.Row(c).Grow(1).MinWidth(0).MinHeight(fileTreeRowHeight(o.Density)).Padding(0, fileTreeEdge, 0, 2).Gap(6).AlignItems(ui.Center).Tooltip(n.Path)
+	content := ui.Row(c).Grow(1).MinWidth(0).MinHeight(fileTreeRowHeight(o.Density)).
+		Padding(0).PaddingStart(2).PaddingEnd(fileTreeEdge).Gap(6).AlignItems(ui.Center).Tooltip(n.Path)
+	rtl := c.Direction() == ui.RightToLeft
 	if n.Ignored {
 		content.Tooltip(n.Path + "\n" + fileTreeText(c, "Ignored"))
 	}
 	if !o.HideGuides {
-		m.drawGuides(content, row, t)
+		m.drawGuides(content, row, t, rtl)
 	}
 	if m.current() == key && m.Outline.List.Focused(c) && c.WindowActive() {
-		fileTreeRowRing(content, row.depth, t.Focus)
+		fileTreeRowRing(content, row.depth, t.Focus, rtl)
 	}
 	content.Children(func() {
 		fileTreeDrawGlyph(c, fileTreeNodeGlyph(n, m.Outline.Open.Has(key), o.MonochromeIcons, t))
@@ -392,13 +407,21 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 			})
 		}
 		s.fileTreeAccessories(c, n, o, t)
+		if o.Trailing != nil {
+			width := o.TrailingWidth
+			if width <= 0 {
+				width = 76
+			}
+			ui.Row(c.Key("host-trailing")).Width(width).MinWidth(0).Shrink(0).AlignItems(ui.Center).Justify(ui.End).
+				Children(func() { o.Trailing(c, key) })
+		}
 	})
 	if docked {
 		return
 	}
 	var menuOpen = ui.Local(content, "menu", func() *bool { return new(bool) })
 	if **menuOpen {
-		fileTreeRowRing(content, row.depth, t.Focus)
+		fileTreeRowRing(content, row.depth, t.Focus, rtl)
 	}
 	services := c.Services()
 	menu.ContextMenu(c, content, *menuOpen, s.fileMenu(c, key, o), menu.ContextMenuOptions{
@@ -434,7 +457,7 @@ func (s *FileTreeState) fileRow(c *ui.Context, key FileTreeItem, o FileTreeOptio
 					m.hover = FileTreeItem{}
 				}
 			}
-			fileTreeRowRing(content, row.depth, color)
+			fileTreeRowRing(content, row.depth, color, rtl)
 		} else if m.hover == key {
 			m.hover = FileTreeItem{}
 		}

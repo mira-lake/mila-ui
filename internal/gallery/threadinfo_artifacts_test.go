@@ -39,7 +39,7 @@ func TestThreadInfoArtifactVersionsAndSourceNavigation(t *testing.T) {
 	if state.Version != "1" || !state.Open {
 		t.Fatal("revision choice did not stay with the original artifact")
 	}
-	mustClick(t, tt, "Copy artifact path")
+	threadInfoClick(t, tt, "Copy artifact path")
 	if tt.Clipboard() != "/workspace/atlas/deliverables/review-spec-v1.md" {
 		t.Fatal("copy used latest content instead of the selected revision")
 	}
@@ -53,7 +53,7 @@ func TestThreadInfoArtifactVersionsAndSourceNavigation(t *testing.T) {
 	clickThreadInfoArtifact(t, tt, "Regression results")
 	mustClick(t, tt, "Locate artifact source")
 	tt.Advance(time.Second)
-	if !*d.Open["collaboration"] || !d.Collaboration.normal.Open.Has("keyboard") || d.Collaboration.Selected != "regression" {
+	if !*d.Open["collaboration"] || !*d.Collaboration.Open["keyboard"] || d.Collaboration.Selected != "regression" {
 		t.Fatal("source navigation did not reveal the original nested producer")
 	}
 	if d.Artifacts.States["verification"].Open {
@@ -93,7 +93,7 @@ func TestThreadInfoArtifactNativeKeyboardActivation(t *testing.T) {
 func TestThreadInfoArtifactSearchAndPopupOwnership(t *testing.T) {
 	d := threadInfoModel{}
 	tt := threadInfoTester(&d, 300, false, "en")
-	mustClick(t, tt, "Search artifacts")
+	threadInfoClick(t, tt, "Search artifacts")
 	query, ok := tt.AccessByRole(ui.RoleTextField, "Search artifacts")
 	if !ok {
 		t.Fatal("no artifact query editor")
@@ -108,7 +108,10 @@ func TestThreadInfoArtifactSearchAndPopupOwnership(t *testing.T) {
 		t.Fatal("artifact popover lost its object owner")
 	}
 	saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), "artifact-narrow-light.png")
-	tt.Key(0, ui.KeyEscape)
+	mustClick(t, tt, "Close artifact details")
+	if d.Artifacts.States["keyboard-report"].Open || !*d.Open["artifacts"] {
+		t.Fatal("explicit close did not dismiss only the artifact details")
+	}
 	mustClick(t, tt, "Close artifact search")
 	if d.Artifacts.Query != "" || !tt.HasText("Review specification") {
 		t.Fatal("closing query did not restore the artifact index")

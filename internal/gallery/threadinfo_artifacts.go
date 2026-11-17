@@ -26,6 +26,8 @@ type threadInfoArtifactsModel struct {
 	States          map[string]*threadInfoArtifactState
 	Search          bool
 	Query, Selected string
+	queryField      ui.Handle
+	searchButton    ui.Handle
 }
 
 func (m *threadInfoArtifactsModel) open(id string) {
@@ -58,7 +60,12 @@ func threadInfoArtifactDetails(c *ui.Context, d *threadInfoModel, artifact threa
 			revision = version
 		}
 	}
-	ui.Text(c, t(artifact.Title)).FontSize(14).FontWeight(600).MinWidth(0)
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, threadInfoArtifactGlyph(artifact.Kind)).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted)
+		ui.Text(c, t(artifact.Title)).FontSize(14).FontWeight(500).MinWidth(0).Grow(1)
+		button.IconButton(c.Key("close-details"), t("CloseDetails"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+			Size(24, 24).OnClick(func() { state.Open = false; state.anchor.Focus(c) })
+	})
 	descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("ArtifactDetails"), Compact: true, LabelWidth: 76, Items: []descriptions.DescriptionItem{
 		{ID: "version", Label: t("ArtifactVersion"), SingleLine: true, Content: func() {
 			picker.Select(c, &state.Version, options, picker.SelectOptions{Label: t("ArtifactVersion"), Variant: picker.SelectMinimal})
@@ -85,10 +92,15 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	m := &d.Artifacts
 	d.section(c, "artifacts", t("Artifacts"), len(threadInfoArtifacts), func() {
-		threadInfoSearchAction(c, &m.Search, &m.Query, t("Search"), t("CloseSearch"))
+		threadInfoSearchAction(c, d.Open["artifacts"], &m.Search, &m.Query, &m.queryField, &m.searchButton, t("Search"), t("CloseSearch"))
 	}, func() {
 		if m.Search {
-			input.StyleInput(c, ui.SearchField(c.Key("artifact-query"), &m.Query)).Label(t("Search")).Placeholder(t("Search")).FillWidth()
+			input.StyleInput(c, ui.SearchField(c.Key("artifact-query"), &m.Query)).
+				Bind(&m.queryField).Label(t("Search")).Placeholder(t("Search")).FillWidth().
+				OnShortcut(0, ui.KeyEscape, func() {
+					m.Search, m.Query = false, ""
+					m.searchButton.Focus(c)
+				})
 		}
 		needle := strings.ToLower(strings.TrimSpace(m.Query))
 		items := make([]list.Item, 0, len(threadInfoArtifacts))
@@ -102,21 +114,27 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 				continue
 			}
 			items = append(items, list.Item{ID: artifact.ID, Title: t(artifact.Title), Icon: threadInfoArtifactGlyph(artifact.Kind), Trailing: func(c *ui.Context) {
-				anchor := button.Button(c, "v"+state.Version, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
-					Bind(&state.anchor).
-					Label(t("ArtifactDetails")+": "+t(artifact.Title)).Tooltip(t("ArtifactDetails")).Padding(0, 4).Size(32, 24).
-					FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).OnClick(func() {
+				toggle := func() {
 					if state.Open {
 						state.Open = false
 					} else {
 						m.open(artifact.ID)
 					}
-				})
-				ui.PopoverBase(c, anchor, &state.Open, func(panel ui.Element) {
+				}
+				anchor := button.Button(c, "v"+state.Version, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).
+					Bind(&state.anchor).
+					Label(t("ArtifactDetails")+": "+t(artifact.Title)).Description(t("ArtifactDetails")).Padding(0, 4).Size(32, 24).
+					FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).
+					OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+				if state.Open {
+					c.Key(state)
+				} else {
+					anchor.Tooltip(t("ArtifactDetails"))
+				}
+				popup := ui.PopoverBase(c, anchor, &state.Open, func(panel ui.Element) {
 					width, _ := c.Size()
 					surface.StyleFloating(c, panel, nil).Column().Width(min(360, width-24)).MaxWidthPercent(100).MinWidth(0).
-						Padding(12).Gap(8).Radius(8).AttachEdgeMargin(12).Label(t("ArtifactDetails")).TabStop(true).FocusRing(false).
-						OnShortcut(0, ui.KeyEscape, func() { state.Open = false; state.anchor.Focus(c) })
+						Padding(12).Gap(8).Radius(8).AttachEdgeMargin(12).Label(t("ArtifactDetails")).TabStop(true).FocusRing(false)
 					// Focus belongs to the open overlay, so Escape does not also
 					// reach the expandable section under the original title.
 					if state.focus {
@@ -125,6 +143,9 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 					}
 					threadInfoArtifactDetails(c, d, artifact, state)
 				})
+				if popup.Dismissed() && !popup.PressedOutside() {
+					state.anchor.Focus(c)
+				}
 			}})
 		}
 		list.List(c, &m.List, items, list.Options{Label: t("Artifacts"), Flush: true, TrailingWidth: 32, SelectedID: m.Selected, EmptyMessage: t("NoArtifacts"),

@@ -108,8 +108,11 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 		description += " · " + note
 	}
 	root := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
-		Height(24).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Label(label).Value(value).Description(description).Tooltip(description)
+		Height(24).Padding(0, 4).MinWidth(0).AlignSelf(ui.Start).Label(label).Value(value).Description(description)
 	open := ui.Local(root, "relative-time-detail", func() bool { return false })
+	if !*open {
+		root.Tooltip(description)
+	}
 	ink := c.Theme().TextMuted
 	if *open {
 		root.Background(c.Theme().SurfaceHover)
@@ -118,8 +121,13 @@ func RelativeTime(c *ui.Context, o RelativeTimeOptions) ui.Element {
 	root.Children(func() {
 		ui.Text(c, value).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(ink).SingleLine().AccessHidden(true)
 	})
-	root.Expanded(*open).OnClick(func() { *open = !*open })
+	toggle := func() { *open = !*open }
+	root.Expanded(*open).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
 	services := c.Services()
+	if *open {
+		root.OnShortcut(0, ui.KeyEscape, func() { *open = false })
+		c.Key(open)
+	}
 	ui.PopoverBase(c, root, open, func(panel ui.Element) {
 		w, _ := c.Size()
 		surface.StyleFloating(c, panel, nil).Column().MaxWidth(max(0, min(340, w-24))).MinWidth(0).
