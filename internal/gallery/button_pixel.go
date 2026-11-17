@@ -205,7 +205,7 @@ func renderPixelButtonPreview(c *ui.Context) {
 }
 
 func pixelButtonCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 739, ID: pixelButtonID, Name: pixelButtonCopy("zh-Hans", "Name"), ShortName: pixelButtonCopy("zh-Hans", "Name"), Purpose: pixelButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Doc: "docs/components/button.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
+	return CatalogEntry{Index: 741, ID: pixelButtonID, Name: pixelButtonCopy("zh-Hans", "Name"), ShortName: pixelButtonCopy("zh-Hans", "Name"), Purpose: pixelButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Doc: "docs/components/button.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.pixelButtonSections() {
 			c.Key(section.ID)
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {

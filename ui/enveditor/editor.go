@@ -1,0 +1,272 @@
+package enveditor
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// Options describes the editor and its synchronous adoption callback.
+// OnChange receives a detached complete replacement list after edits, add,
+// remove or successful import. Adopt it in the host to change values; otherwise
+// the next build restores host values. An import closes only when the next
+// build receives the exact proposed list; otherwise its paste draft is retained.
+// A nil callback makes the editor read-only.
+// Environment opts into .env name/duplicate validation and copy/paste actions.
+// Ordinary key/value mode imposes no .env rules. Values are always plaintext.
+type Options struct {
+	Title, Description string
+	Environment        bool
+	ReadOnly, Disabled bool
+	OnChange           func([]Variable)
+}
+
+// Editor builds compact paired native editors with stable row identities.
+// Set a stable c.Key before calling and supply unique, nonempty Variable IDs.
+// The host owns data and adoption; State owns only native bindings and the
+// temporary import text. New rows focus their key after adoption; removal
+// focuses the preceding key, then the next key, then Add variable.
+// External updates reuse surviving editors; only actually changed text is
+// synchronized, leaving unrelated selection, composition and undo intact.
+// Returned layout is valid only during this build.
+func Editor(c *ui.Context, s *State, values []Variable, o Options) ui.Element {
+	s.sync(values)
+	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
+	if s.pendingImport != nil {
+		adopted := slices.Equal(values, s.pendingImport)
+		s.pendingImport = nil
+		if adopted {
+			s.importing, s.pasteText, s.importError = false, "", ""
+			s.paste.Focus(c)
+		} else {
+			s.importError = text("NotAdopted")
+			s.pasteInput.Focus(c)
+		}
+	}
+	writable := o.OnChange != nil && !o.ReadOnly && !o.Disabled
+	idsOK := validIDs(values)
+	emit := func(next []Variable) {
+		if writable {
+			s.resync = true
+			o.OnChange(next)
+		}
+	}
+	current := s.snapshot(values)
+	issues := map[int]Problem{}
+	if o.Environment {
+		for _, p := range Validate(pairs(current)) {
+			issues[p.Row-1] = p
+		}
+	}
+	var content string
+	var exportErr error
+	if o.Environment {
+		content, exportErr = Format(pairs(current))
+	}
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusPanel).Background(c.Theme().Background).Border(1, c.Theme().Border).Disabled(o.Disabled)
+	root.Children(func() {
+		c.Key("header")
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(12).Padding(12, 16).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				if o.Title != "" {
+					ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(600)
+				}
+				if o.Description != "" {
+					ui.Text(c, o.Description).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				}
+			})
+			if o.Environment {
+				c.Key("copy")
+				button.CopyButton(c, text("Copy"), content, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: exportErr != nil || !idsOK, ReduceMotion: true}})
+			}
+		})
+		c.Key("rows")
+		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+			if !idsOK {
+				ui.Text(c, text("IDs")).Padding(12, 16).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+				return
+			}
+			for i, v := range values {
+				r := s.rows[v.ID]
+				p, invalid := issues[i]
+				keyInvalid, valueInvalid := invalid && p.Code != "text", invalid && p.Code == "text"
+				c.Key(v.ID)
+				ui.Column(c).FillWidth().MinWidth(0).Gap(5).Padding(8, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
+						label := fmt.Sprintf("%s %d", text("Key"), i+1)
+						c.Key("key-slot")
+						ui.Column(c).Basis(0).Grow(1).MinWidth(0).Children(func() {
+							c.Key("key")
+							input.Input(c, &r.key, input.InputOptions{Label: label, Placeholder: "KEY", Size: button.Small, ReadOnly: !writable, Invalid: keyInvalid}).Bind(&r.keyHandle).
+								OnChange(func() { emit(s.snapshot(values)) })
+							if s.focus == v.ID {
+								r.keyHandle.Focus(c)
+								s.focus = ""
+							}
+						})
+						c.Key("value-slot")
+						ui.Column(c).Basis(0).Grow(1.8).MinWidth(0).Children(func() {
+							c.Key("value")
+							// Short values stay compact; long or multiline values grow to
+							// three lines, then scroll without changing native identity.
+							valueEditor := input.StyleFace(c, ui.TextAreaBase(c, &r.value)).FillWidth().MinWidth(0).MinHeight(28).Lines(1, 3).Padding(4, 10).FontSize(theme.FontBody).LineHeight(1.4).
+								Label(fmt.Sprintf("%s %d", text("Value"), i+1)).Placeholder("value").ReadOnly(!writable).Invalid(valueInvalid).Bind(&r.valueHandle).
+								OnChange(func() { emit(s.snapshot(values)) })
+							if valueInvalid {
+								valueEditor.BorderColor(c.Theme().Danger)
+							}
+						})
+						c.Key("remove")
+						button.IconButton(c, text("Remove")+": "+label, icons.Trash2(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}).OnClick(func() {
+							next := s.snapshot(values)
+							next = append(next[:i:i], next[i+1:]...)
+							if len(next) > 0 {
+								s.focus = next[max(0, i-1)].ID
+							} else {
+								s.focus = "@add"
+							}
+							emit(next)
+						})
+					})
+					if invalid {
+						c.Key("problem")
+						message := ui.Text(c, text(problemLabel(p.Code))).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+						target := r.keyHandle
+						if valueInvalid {
+							target = r.valueHandle
+						}
+						c.Resolve(target).DescribedBy(message)
+					}
+				})
+			}
+		})
+		if o.Environment && s.importing && writable {
+			c.Key("import")
+			importPanel(c, s, values, emit)
+		}
+		c.Key("footer")
+		ui.Row(c).Wrap().FillWidth().MinWidth(0).Gap(8).Padding(10, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+			c.Key("add")
+			button.Button(c, text("Add"), button.ButtonOptions{Icon: icons.Plus(), Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.add).OnClick(func() {
+				next := s.snapshot(values)
+				id := s.id(next)
+				next = append(next, Variable{ID: id})
+				s.focus = id
+				emit(next)
+			})
+			if s.focus == "@add" {
+				s.add.Focus(c)
+				s.focus = ""
+			}
+			if o.Environment {
+				c.Key("paste")
+				button.Button(c, text("Paste"), button.ButtonOptions{Icon: icons.ClipboardPaste(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable || !idsOK, ReduceMotion: true}}).Bind(&s.paste).Expanded(s.importing).OnClick(func() {
+					s.importing = !s.importing
+					s.importError = ""
+					if s.importing {
+						s.pasteInput.Focus(c)
+					} else {
+						s.pasteText = ""
+					}
+				})
+			}
+		})
+	})
+	return root
+}
+
+func problemLabel(code string) string {
+	switch code {
+	case "name":
+		return "NameError"
+	case "duplicate":
+		return "DuplicateError"
+	case "text":
+		return "TextError"
+	case "conflict":
+		return "ConflictError"
+	case "unclosed":
+		return "UnclosedError"
+	case "escape":
+		return "EscapeError"
+	case "trailing":
+		return "TrailingError"
+	default:
+		return "SyntaxError"
+	}
+}
+func importPanel(c *ui.Context, s *State, values []Variable, emit func([]Variable)) {
+	text := func(key string) string { return i18n.Text(c, "env"+key, nil) }
+	close := func() {
+		s.importing = false
+		s.pasteText = ""
+		s.importError = ""
+		s.pendingImport = nil
+		s.paste.Focus(c)
+	}
+	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(12, 16).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(func() {
+		ui.Text(c, text("PasteTitle")).FontSize(theme.FontBody).FontWeight(500)
+		ui.Text(c, text("PasteHelp")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		c.Key("paste-text")
+		editor := textarea.TextArea(c, &s.pasteText, textarea.TextAreaOptions{Label: text("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, Invalid: s.importError != ""}).Bind(&s.pasteInput).
+			OnChange(func() { s.importError = "" })
+		composing := editor.Composing()
+		editor.OnTextKey(func(k ui.TextKey) bool {
+			if k.Key == ui.KeyEscape && !composing {
+				close()
+				return true
+			}
+			return false
+		})
+		if s.importError != "" {
+			c.Key("import-error")
+			ui.Text(c, s.importError).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
+		}
+		c.Key("import-actions")
+		ui.Row(c).Wrap().Gap(8).Justify(ui.End).Children(func() {
+			c.Key("cancel")
+			button.Button(c, text("Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}}).OnClick(close)
+			c.Key("confirm")
+			button.Button(c, text("Import"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small, Disabled: s.pasteText == "", ReduceMotion: true}}).OnClick(func() {
+				parsed, err := Parse(s.pasteText)
+				if err != nil {
+					var p *Problem
+					if errors.As(err, &p) {
+						s.importError = fmt.Sprintf("%s %d:%d · %s", text("Line"), p.Line, p.Column, text(problemLabel(p.Code)))
+					}
+					s.pasteInput.Focus(c)
+					return
+				}
+				if len(parsed) == 0 {
+					s.importError = text("EmptyImport")
+					return
+				}
+				next := s.snapshot(values)
+				seen := map[string]bool{}
+				for _, v := range next {
+					seen[v.Key] = true
+				}
+				for i, p := range parsed {
+					if seen[p.Key] {
+						s.importError = fmt.Sprintf("%s %d · %s: %s", text("Assignment"), i+1, p.Key, text("ConflictError"))
+						s.pasteInput.Focus(c)
+						return
+					}
+				}
+				for _, p := range parsed {
+					next = append(next, Variable{ID: s.id(next), Key: p.Key, Value: p.Value})
+				}
+				s.pendingImport = slices.Clone(next)
+				emit(next)
+			})
+		})
+	})
+}

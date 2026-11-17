@@ -7702,5 +7702,18 @@
   "pixelButtonContract": "Busy 期间文字、图标、目标尺寸与内容位置保持不变。像素只画在现有面色上，不启动宿主工作、不报告进度、也不宣称完成。请用真实的请求状态设置 Busy，并在需要解释等待时另外提供状态文本。减少动态时保留静态纹理与描边；禁用状态不产生动效。",
   "catalog_button_pixel_name": "像素场按钮",
   "catalog_button_pixel_purpose": "静止时只有极淡的像素纹理；指针经过时点阵亮起，长时间运行时两侧像素缓缓向中心折叠。",
-  "catalog_button_pixel_summary": "静止时纹理极淡，指针经过点阵亮起，长时间动作向中心折叠。"
+  "catalog_button_pixel_summary": "静止时纹理极淡，指针经过点阵亮起，长时间动作向中心折叠。",
+  "envEditorTitle": "环境变量编辑器",
+  "envEditorPurpose": "明文编辑、整组复制与粘贴导入环境变量。",
+  "envEditorHeading": "环境变量",
+  "envEditorDescription": "用于构建和运行时的公开配置。",
+  "envEditorNarrow": "窄容器",
+  "envEditorReadOnly": "只读",
+  "envEditorDisabled": "禁用",
+  "envEditorExternal": "更新区域",
+  "envEditorLong": "长值与换行",
+  "envEditorContractTitle": "数据与导入",
+  "envEditorContract": "宿主采纳每次编辑后的完整列表。粘贴内容整批追加，取消或失败不改变现有行；未完成的名称可继续编辑，修正后才能导出。",
+  "catalog_env_editor_name": "环境变量编辑器",
+  "catalog_env_editor_purpose": "明文编辑、整组复制与粘贴导入环境变量。"
 }

@@ -34719,3 +34719,107 @@ func CatalogButtonPixelSummary() string { return In(i18n.Locale()).CatalogButton
 func (msgs Messages) CatalogButtonPixelSummary() string {
 	return Catalog.Format(msgs.locale, "catalog_button_pixel_summary", nil)
 }
+
+// EnvEditorTitle returns a localized message.
+func EnvEditorTitle() string { return In(i18n.Locale()).EnvEditorTitle() }
+
+// EnvEditorTitle returns a localized message.
+func (msgs Messages) EnvEditorTitle() string {
+	return Catalog.Format(msgs.locale, "envEditorTitle", nil)
+}
+
+// EnvEditorPurpose returns a localized message.
+func EnvEditorPurpose() string { return In(i18n.Locale()).EnvEditorPurpose() }
+
+// EnvEditorPurpose returns a localized message.
+func (msgs Messages) EnvEditorPurpose() string {
+	return Catalog.Format(msgs.locale, "envEditorPurpose", nil)
+}
+
+// EnvEditorHeading returns a localized message.
+func EnvEditorHeading() string { return In(i18n.Locale()).EnvEditorHeading() }
+
+// EnvEditorHeading returns a localized message.
+func (msgs Messages) EnvEditorHeading() string {
+	return Catalog.Format(msgs.locale, "envEditorHeading", nil)
+}
+
+// EnvEditorDescription returns a localized message.
+func EnvEditorDescription() string { return In(i18n.Locale()).EnvEditorDescription() }
+
+// EnvEditorDescription returns a localized message.
+func (msgs Messages) EnvEditorDescription() string {
+	return Catalog.Format(msgs.locale, "envEditorDescription", nil)
+}
+
+// EnvEditorNarrow returns a localized message.
+func EnvEditorNarrow() string { return In(i18n.Locale()).EnvEditorNarrow() }
+
+// EnvEditorNarrow returns a localized message.
+func (msgs Messages) EnvEditorNarrow() string {
+	return Catalog.Format(msgs.locale, "envEditorNarrow", nil)
+}
+
+// EnvEditorReadOnly returns a localized message.
+func EnvEditorReadOnly() string { return In(i18n.Locale()).EnvEditorReadOnly() }
+
+// EnvEditorReadOnly returns a localized message.
+func (msgs Messages) EnvEditorReadOnly() string {
+	return Catalog.Format(msgs.locale, "envEditorReadOnly", nil)
+}
+
+// EnvEditorDisabled returns a localized message.
+func EnvEditorDisabled() string { return In(i18n.Locale()).EnvEditorDisabled() }
+
+// EnvEditorDisabled returns a localized message.
+func (msgs Messages) EnvEditorDisabled() string {
+	return Catalog.Format(msgs.locale, "envEditorDisabled", nil)
+}
+
+// EnvEditorExternal returns a localized message.
+func EnvEditorExternal() string { return In(i18n.Locale()).EnvEditorExternal() }
+
+// EnvEditorExternal returns a localized message.
+func (msgs Messages) EnvEditorExternal() string {
+	return Catalog.Format(msgs.locale, "envEditorExternal", nil)
+}
+
+// EnvEditorLong returns a localized message.
+func EnvEditorLong() string { return In(i18n.Locale()).EnvEditorLong() }
+
+// EnvEditorLong returns a localized message.
+func (msgs Messages) EnvEditorLong() string {
+	return Catalog.Format(msgs.locale, "envEditorLong", nil)
+}
+
+// EnvEditorContractTitle returns a localized message.
+func EnvEditorContractTitle() string { return In(i18n.Locale()).EnvEditorContractTitle() }
+
+// EnvEditorContractTitle returns a localized message.
+func (msgs Messages) EnvEditorContractTitle() string {
+	return Catalog.Format(msgs.locale, "envEditorContractTitle", nil)
+}
+
+// EnvEditorContract returns a localized message.
+func EnvEditorContract() string { return In(i18n.Locale()).EnvEditorContract() }
+
+// EnvEditorContract returns a localized message.
+func (msgs Messages) EnvEditorContract() string {
+	return Catalog.Format(msgs.locale, "envEditorContract", nil)
+}
+
+// CatalogEnvEditorName returns a localized message.
+func CatalogEnvEditorName() string { return In(i18n.Locale()).CatalogEnvEditorName() }
+
+// CatalogEnvEditorName returns a localized message.
+func (msgs Messages) CatalogEnvEditorName() string {
+	return Catalog.Format(msgs.locale, "catalog_env_editor_name", nil)
+}
+
+// CatalogEnvEditorPurpose returns a localized message.
+func CatalogEnvEditorPurpose() string { return In(i18n.Locale()).CatalogEnvEditorPurpose() }
+
+// CatalogEnvEditorPurpose returns a localized message.
+func (msgs Messages) CatalogEnvEditorPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_env_editor_purpose", nil)
+}

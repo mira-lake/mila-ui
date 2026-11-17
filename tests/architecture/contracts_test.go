@@ -68,6 +68,7 @@ var responsibilityLayer = map[string]int{
 	"ui/messagenav":         2,
 	"ui/pagetransition":     2,
 	"ui/selectionbar":       2,
+	"ui/enveditor":          3,
 	"ui/filter":             3, "ui/recorder": 3, "ui/dropzone": 3,
 	"ui/imageviewer": 3, "ui/taskcard": 3,
 	"ui/calendar": 3, "ui/chart": 3, "ui/codeblock": 3, "ui/codeeditor": 3,

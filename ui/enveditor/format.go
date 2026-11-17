@@ -1,0 +1,268 @@
+package enveditor
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+)
+
+// Pair is one string key/value assignment without presentation identity.
+type Pair struct{ Key, Value string }
+
+// Problem identifies an invalid assignment. Line and Column are one-based in
+// imported text; Row is one-based in editor data. Zero means not applicable.
+// Code is a stable machine-readable reason; Key never contains the value.
+type Problem struct {
+	Line, Column, Row int
+	Code, Key         string
+}
+
+// Error describes the location and reason without disclosing an assignment value.
+func (p *Problem) Error() string {
+	if p.Line > 0 {
+		return fmt.Sprintf("line %d, column %d: %s", p.Line, p.Column, p.Code)
+	}
+	return fmt.Sprintf("row %d: %s", p.Row, p.Code)
+}
+
+// ValidName reports whether key matches [A-Za-z_][A-Za-z0-9_]*. It is a .env
+// rule, not a restriction on ordinary string key/value hosts.
+func ValidName(key string) bool {
+	if key == "" {
+		return false
+	}
+	for i, b := range []byte(key) {
+		if b != '_' && !(b >= 'A' && b <= 'Z') && !(b >= 'a' && b <= 'z') && !(i > 0 && b >= '0' && b <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// Validate reports all invalid names, duplicate names and unsupported text in
+// export data. Empty values are valid; blank names are unfinished drafts.
+func Validate(pairs []Pair) []Problem {
+	var out []Problem
+	counts := map[string]int{}
+	for _, p := range pairs {
+		counts[p.Key]++
+	}
+	for i, p := range pairs {
+		code := ""
+		switch {
+		case !ValidName(p.Key):
+			code = "name"
+		case counts[p.Key] > 1:
+			code = "duplicate"
+		case !validText(p.Value):
+			code = "text"
+		}
+		if code != "" {
+			out = append(out, Problem{Row: i + 1, Code: code, Key: p.Key})
+		}
+	}
+	return out
+}
+
+func validText(s string) bool {
+	line, _ := invalidTextLocation(s)
+	return line == 0
+}
+
+// invalidTextLocation counts Unicode characters, including malformed UTF-8's
+// first offending byte, rather than treating byte offsets as display columns.
+func invalidTextLocation(s string) (line, column int) {
+	line, column = 1, 1
+	for len(s) > 0 {
+		r, size := utf8.DecodeRuneInString(s)
+		if r == utf8.RuneError && size == 1 || r < 32 && r != '\n' && r != '\r' && r != '\t' || r == 127 {
+			return line, column
+		}
+		if r == '\n' {
+			line++
+			column = 1
+		} else {
+			column++
+		}
+		s = s[size:]
+	}
+	return 0, 0
+}
+
+// Format produces canonical LF-terminated assignments, always double quoted.
+// Backslash, quote, dollar, CR, LF and tab are escaped. Invalid or duplicate
+// names and unsupported controls reject the entire export; nothing is omitted.
+// Parse(Format(pairs)) preserves every supported key/value and its order.
+func Format(pairs []Pair) (string, error) {
+	if issues := Validate(pairs); len(issues) > 0 {
+		return "", &issues[0]
+	}
+	var b strings.Builder
+	escape := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "$", "\\$", "\n", "\\n", "\r", "\\r", "\t", "\\t")
+	for _, p := range pairs {
+		b.WriteString(p.Key)
+		b.WriteString("=\"")
+		b.WriteString(escape.Replace(p.Value))
+		b.WriteString("\"\n")
+	}
+	return b.String(), nil
+}
+
+// Parse reads literal .env assignments atomically, with optional export,
+// blank/comment lines, CRLF, empty/unquoted values and single/double quotes.
+// Quoted values may span lines. Double quotes accept only \\, \", \$, \n,
+// \r and \t escapes; single quotes are literal. Unquoted inline comments start
+// at # preceded by whitespace. Unquoted quotes/backslashes and trailing quoted
+// garbage are rejected. Names must be unique. Dollars and command-like text
+// remain literal: there is no interpolation or execution. On failure no pairs
+// are returned, and Problem locates the first error for correction.
+func Parse(text string) ([]Pair, error) {
+	p := envParser{text: strings.ReplaceAll(text, "\r\n", "\n"), line: 1, column: 1}
+	if line, column := invalidTextLocation(p.text); line != 0 {
+		return nil, &Problem{Line: line, Column: column, Code: "text"}
+	}
+	var pairs []Pair
+	seen := map[string]bool{}
+	for p.i < len(p.text) {
+		p.space()
+		if p.peek() == '\n' {
+			p.take()
+			continue
+		}
+		if p.peek() == '#' {
+			p.comment()
+			continue
+		}
+		if p.i == len(p.text) {
+			break
+		}
+		line, column := p.line, p.column
+		start := p.i
+		for p.i < len(p.text) && p.peek() != '=' && p.peek() != '\n' {
+			p.take()
+		}
+		if p.peek() != '=' {
+			return nil, &Problem{Line: line, Column: column, Code: "assignment"}
+		}
+		key := strings.TrimSpace(p.text[start:p.i])
+		if strings.HasPrefix(key, "export ") || strings.HasPrefix(key, "export\t") {
+			key = strings.TrimSpace(key[6:])
+		}
+		if !ValidName(key) {
+			return nil, &Problem{Line: line, Column: column, Code: "name", Key: key}
+		}
+		if seen[key] {
+			return nil, &Problem{Line: line, Column: column, Code: "duplicate", Key: key}
+		}
+		p.take()
+		p.space()
+		value, err := p.value()
+		if err != nil {
+			return nil, err
+		}
+		seen[key] = true
+		pairs = append(pairs, Pair{key, value})
+	}
+	return pairs, nil
+}
+
+type envParser struct {
+	text            string
+	i, line, column int
+}
+
+func (p *envParser) peek() byte {
+	if p.i == len(p.text) {
+		return 0
+	}
+	return p.text[p.i]
+}
+func (p *envParser) take() byte {
+	b := p.peek()
+	p.i++
+	if b == '\n' {
+		p.line++
+		p.column = 1
+	} else if utf8.RuneStart(b) {
+		p.column++
+	}
+	return b
+}
+func (p *envParser) space() {
+	for p.peek() == ' ' || p.peek() == '\t' {
+		p.take()
+	}
+}
+func (p *envParser) comment() {
+	for p.i < len(p.text) && p.peek() != '\n' {
+		p.take()
+	}
+	if p.peek() == '\n' {
+		p.take()
+	}
+}
+func (p *envParser) problem(code string) error {
+	return &Problem{Line: p.line, Column: p.column, Code: code}
+}
+func (p *envParser) value() (string, error) {
+	quote := p.peek()
+	if quote != '\'' && quote != '"' {
+		start := p.i
+		for p.i < len(p.text) && p.peek() != '\n' {
+			b := p.peek()
+			if b == '#' && (p.i == start || p.text[p.i-1] == ' ' || p.text[p.i-1] == '\t') {
+				v := strings.TrimRight(p.text[start:p.i], " \t")
+				p.comment()
+				return v, nil
+			}
+			if b == '\'' || b == '"' || b == '\\' || b == '\r' {
+				return "", p.problem("quote")
+			}
+			p.take()
+		}
+		v := strings.TrimRight(p.text[start:p.i], " \t")
+		if p.peek() == '\n' {
+			p.take()
+		}
+		return v, nil
+	}
+	p.take()
+	var b strings.Builder
+	for p.i < len(p.text) {
+		ch := p.take()
+		if ch == quote {
+			p.space()
+			if p.peek() == '#' {
+				p.comment()
+			} else if p.peek() == '\n' {
+				p.take()
+			} else if p.i < len(p.text) {
+				return "", p.problem("trailing")
+			}
+			return b.String(), nil
+		}
+		if ch == '\\' && quote == '"' {
+			if p.i == len(p.text) {
+				return "", p.problem("escape")
+			}
+			switch p.peek() {
+			case '\\', '"', '$':
+				b.WriteByte(p.take())
+			case 'n':
+				p.take()
+				b.WriteByte('\n')
+			case 'r':
+				p.take()
+				b.WriteByte('\r')
+			case 't':
+				p.take()
+				b.WriteByte('\t')
+			default:
+				return "", p.problem("escape")
+			}
+		} else {
+			b.WriteByte(ch)
+		}
+	}
+	return "", p.problem("unclosed")
+}
