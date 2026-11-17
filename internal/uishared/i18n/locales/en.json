@@ -849,5 +849,17 @@
   "capacityUnknown": "Occupancy unavailable",
   "capacityUsed": "Used",
   "capacityWindow": "Window",
-  "capacityWindowShare": "{percent} of window"
+  "capacityWindowShare": "{percent} of window",
+  "todoTitle": "Todos",
+  "todoAllDone": "All done",
+  "todoCount": "{done} of {total} completed",
+  "todoClose": "Close todos",
+  "todoUpdating": "Updating plan…",
+  "todoEmpty": "No execution steps yet",
+  "todoPending": "Pending",
+  "todoRunning": "In progress",
+  "todoCompleted": "Completed",
+  "todoUnknown": "Unknown status",
+  "todoItem": "{title}, {status}",
+  "spinnerLoading": "Loading"
 }

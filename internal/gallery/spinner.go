@@ -1,0 +1,57 @@
+package gallery
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type spinnerDemo struct{ hideTrack, reduced bool }
+
+func renderSpinnerSizes(c *ui.Context, d *spinnerDemo) {
+	ui.Row(c).FillWidth().Wrap().Gap(28).AlignItems(ui.Center).Children(func() {
+		for _, size := range []spinner.Size{spinner.XSmall, spinner.Small, spinner.Medium, spinner.Large, spinner.XLarge} {
+			c.Key(size)
+			ui.Column(c).Width(52).AlignItems(ui.Center).Gap(16).Children(func() {
+				spinner.Spinner(c, spinner.Options{Size: size, Color: c.Theme().Text, HideTrack: d.hideTrack, ReduceMotion: d.reduced})
+				ui.Text(c, fmt.Sprintf("%d", size)).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+			})
+		}
+	})
+}
+
+func (s *State) spinnerSections() []documentSection {
+	d := &s.Spinner
+	return []documentSection{{ID: "sizes", Title: galleryText(s.locale, "spinnerExample"), Body: func(c *ui.Context, width float32) {
+		code := fmt.Sprintf("spinner.Spinner(c, spinner.Options{\n    Size: spinner.Small, Color: c.Theme().Text,\n    HideTrack: %t, ReduceMotion: %t,\n})", d.hideTrack, d.reduced)
+		s.documentExample(c, documentExampleOptions{ID: "spinner-sizes", Label: galleryText(c.Locale(), "spinnerExample"), Code: code, Preview: func() {
+			ui.Column(c).FillWidth().Padding(20).Gap(32).Children(func() {
+				renderSpinnerSizes(c, d)
+				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+					spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: c.Theme().Text, HideTrack: d.hideTrack, ReduceMotion: d.reduced}).AccessHidden(true)
+					ui.Text(c, galleryText(c.Locale(), "spinnerSaving")).FontSize(theme.FontBody)
+				})
+			})
+		}, Settings: func() {
+			ui.Row(c).Wrap().Gap(16).Children(func() {
+				checkbox.Checkbox(c, &d.hideTrack, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "spinnerHideTrack")})
+				checkbox.Checkbox(c, &d.reduced, checkbox.CheckboxOptions{Label: galleryText(c.Locale(), "spinnerReduced")})
+			})
+		}})
+	}}}
+}
+
+func spinnerCatalogEntry() CatalogEntry {
+	return CatalogEntry{Index: 731, ID: "spinner-arc", Name: galleryText("zh-Hans", "catalog_spinner_arc_name"), ShortName: galleryText("zh-Hans", "catalog_spinner_arc_name"), Purpose: galleryText("zh-Hans", "catalog_spinner_arc_purpose"),
+		NavigationGroup: "基础控件", NavigationModule: "加载圈", Doc: "docs/components/spinner.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) []documentSection { return s.spinnerSections() },
+		render: func(s *State, c *ui.Context, d demoSize) {
+			for _, section := range s.spinnerSections() {
+				section.Body(c, d.ContentWidth)
+			}
+		},
+	}
+}

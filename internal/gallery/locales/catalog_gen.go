@@ -32927,3 +32927,259 @@ func WorkingWaiting() string { return In(i18n.Locale()).WorkingWaiting() }
 func (msgs Messages) WorkingWaiting() string {
 	return Catalog.Format(msgs.locale, "workingWaiting", nil)
 }
+
+// AiTodoExample returns a localized message.
+func AiTodoExample() string { return In(i18n.Locale()).AiTodoExample() }
+
+// AiTodoExample returns a localized message.
+func (msgs Messages) AiTodoExample() string {
+	return Catalog.Format(msgs.locale, "aiTodoExample", nil)
+}
+
+// AiTodoWorkspace returns a localized message.
+func AiTodoWorkspace() string { return In(i18n.Locale()).AiTodoWorkspace() }
+
+// AiTodoWorkspace returns a localized message.
+func (msgs Messages) AiTodoWorkspace() string {
+	return Catalog.Format(msgs.locale, "aiTodoWorkspace", nil)
+}
+
+// AiTodoWorkspaceBody returns a localized message.
+func AiTodoWorkspaceBody() string { return In(i18n.Locale()).AiTodoWorkspaceBody() }
+
+// AiTodoWorkspaceBody returns a localized message.
+func (msgs Messages) AiTodoWorkspaceBody() string {
+	return Catalog.Format(msgs.locale, "aiTodoWorkspaceBody", nil)
+}
+
+// AiTodoPlanLabel returns a localized message.
+func AiTodoPlanLabel() string { return In(i18n.Locale()).AiTodoPlanLabel() }
+
+// AiTodoPlanLabel returns a localized message.
+func (msgs Messages) AiTodoPlanLabel() string {
+	return Catalog.Format(msgs.locale, "aiTodoPlanLabel", nil)
+}
+
+// AiTodoLoading returns a localized message.
+func AiTodoLoading() string { return In(i18n.Locale()).AiTodoLoading() }
+
+// AiTodoLoading returns a localized message.
+func (msgs Messages) AiTodoLoading() string {
+	return Catalog.Format(msgs.locale, "aiTodoLoading", nil)
+}
+
+// AiTodoEmpty returns a localized message.
+func AiTodoEmpty() string { return In(i18n.Locale()).AiTodoEmpty() }
+
+// AiTodoEmpty returns a localized message.
+func (msgs Messages) AiTodoEmpty() string {
+	return Catalog.Format(msgs.locale, "aiTodoEmpty", nil)
+}
+
+// AiTodoLong returns a localized message.
+func AiTodoLong() string { return In(i18n.Locale()).AiTodoLong() }
+
+// AiTodoLong returns a localized message.
+func (msgs Messages) AiTodoLong() string {
+	return Catalog.Format(msgs.locale, "aiTodoLong", nil)
+}
+
+// AiTodoAdvance returns a localized message.
+func AiTodoAdvance() string { return In(i18n.Locale()).AiTodoAdvance() }
+
+// AiTodoAdvance returns a localized message.
+func (msgs Messages) AiTodoAdvance() string {
+	return Catalog.Format(msgs.locale, "aiTodoAdvance", nil)
+}
+
+// AiTodoComplete returns a localized message.
+func AiTodoComplete() string { return In(i18n.Locale()).AiTodoComplete() }
+
+// AiTodoComplete returns a localized message.
+func (msgs Messages) AiTodoComplete() string {
+	return Catalog.Format(msgs.locale, "aiTodoComplete", nil)
+}
+
+// AiTodoReset returns a localized message.
+func AiTodoReset() string { return In(i18n.Locale()).AiTodoReset() }
+
+// AiTodoReset returns a localized message.
+func (msgs Messages) AiTodoReset() string {
+	return Catalog.Format(msgs.locale, "aiTodoReset", nil)
+}
+
+// AiTodoTaskinspect returns a localized message.
+func AiTodoTaskinspect() string { return In(i18n.Locale()).AiTodoTaskinspect() }
+
+// AiTodoTaskinspect returns a localized message.
+func (msgs Messages) AiTodoTaskinspect() string {
+	return Catalog.Format(msgs.locale, "aiTodoTaskinspect", nil)
+}
+
+// AiTodoActiveinspect returns a localized message.
+func AiTodoActiveinspect() string { return In(i18n.Locale()).AiTodoActiveinspect() }
+
+// AiTodoActiveinspect returns a localized message.
+func (msgs Messages) AiTodoActiveinspect() string {
+	return Catalog.Format(msgs.locale, "aiTodoActiveinspect", nil)
+}
+
+// AiTodoTasklayout returns a localized message.
+func AiTodoTasklayout() string { return In(i18n.Locale()).AiTodoTasklayout() }
+
+// AiTodoTasklayout returns a localized message.
+func (msgs Messages) AiTodoTasklayout() string {
+	return Catalog.Format(msgs.locale, "aiTodoTasklayout", nil)
+}
+
+// AiTodoActivelayout returns a localized message.
+func AiTodoActivelayout() string { return In(i18n.Locale()).AiTodoActivelayout() }
+
+// AiTodoActivelayout returns a localized message.
+func (msgs Messages) AiTodoActivelayout() string {
+	return Catalog.Format(msgs.locale, "aiTodoActivelayout", nil)
+}
+
+// AiTodoTaskkeyboard returns a localized message.
+func AiTodoTaskkeyboard() string { return In(i18n.Locale()).AiTodoTaskkeyboard() }
+
+// AiTodoTaskkeyboard returns a localized message.
+func (msgs Messages) AiTodoTaskkeyboard() string {
+	return Catalog.Format(msgs.locale, "aiTodoTaskkeyboard", nil)
+}
+
+// AiTodoActivekeyboard returns a localized message.
+func AiTodoActivekeyboard() string { return In(i18n.Locale()).AiTodoActivekeyboard() }
+
+// AiTodoActivekeyboard returns a localized message.
+func (msgs Messages) AiTodoActivekeyboard() string {
+	return Catalog.Format(msgs.locale, "aiTodoActivekeyboard", nil)
+}
+
+// AiTodoTaskverify returns a localized message.
+func AiTodoTaskverify() string { return In(i18n.Locale()).AiTodoTaskverify() }
+
+// AiTodoTaskverify returns a localized message.
+func (msgs Messages) AiTodoTaskverify() string {
+	return Catalog.Format(msgs.locale, "aiTodoTaskverify", nil)
+}
+
+// AiTodoActiveverify returns a localized message.
+func AiTodoActiveverify() string { return In(i18n.Locale()).AiTodoActiveverify() }
+
+// AiTodoActiveverify returns a localized message.
+func (msgs Messages) AiTodoActiveverify() string {
+	return Catalog.Format(msgs.locale, "aiTodoActiveverify", nil)
+}
+
+// AiTodoTaskdeliver returns a localized message.
+func AiTodoTaskdeliver() string { return In(i18n.Locale()).AiTodoTaskdeliver() }
+
+// AiTodoTaskdeliver returns a localized message.
+func (msgs Messages) AiTodoTaskdeliver() string {
+	return Catalog.Format(msgs.locale, "aiTodoTaskdeliver", nil)
+}
+
+// AiTodoActivedeliver returns a localized message.
+func AiTodoActivedeliver() string { return In(i18n.Locale()).AiTodoActivedeliver() }
+
+// AiTodoActivedeliver returns a localized message.
+func (msgs Messages) AiTodoActivedeliver() string {
+	return Catalog.Format(msgs.locale, "aiTodoActivedeliver", nil)
+}
+
+// AiTodoLongTask returns a localized message.
+func AiTodoLongTask(number string) string { return In(i18n.Locale()).AiTodoLongTask(number) }
+
+// AiTodoLongTask returns a localized message.
+func (msgs Messages) AiTodoLongTask(number string) string {
+	return Catalog.Format(msgs.locale, "aiTodoLongTask", map[string]any{"number": number})
+}
+
+// AiTodoLongDetail returns a localized message.
+func AiTodoLongDetail() string { return In(i18n.Locale()).AiTodoLongDetail() }
+
+// AiTodoLongDetail returns a localized message.
+func (msgs Messages) AiTodoLongDetail() string {
+	return Catalog.Format(msgs.locale, "aiTodoLongDetail", nil)
+}
+
+// SpinnerExample returns a localized message.
+func SpinnerExample() string { return In(i18n.Locale()).SpinnerExample() }
+
+// SpinnerExample returns a localized message.
+func (msgs Messages) SpinnerExample() string {
+	return Catalog.Format(msgs.locale, "spinnerExample", nil)
+}
+
+// SpinnerSaving returns a localized message.
+func SpinnerSaving() string { return In(i18n.Locale()).SpinnerSaving() }
+
+// SpinnerSaving returns a localized message.
+func (msgs Messages) SpinnerSaving() string {
+	return Catalog.Format(msgs.locale, "spinnerSaving", nil)
+}
+
+// SpinnerHideTrack returns a localized message.
+func SpinnerHideTrack() string { return In(i18n.Locale()).SpinnerHideTrack() }
+
+// SpinnerHideTrack returns a localized message.
+func (msgs Messages) SpinnerHideTrack() string {
+	return Catalog.Format(msgs.locale, "spinnerHideTrack", nil)
+}
+
+// SpinnerReduced returns a localized message.
+func SpinnerReduced() string { return In(i18n.Locale()).SpinnerReduced() }
+
+// SpinnerReduced returns a localized message.
+func (msgs Messages) SpinnerReduced() string {
+	return Catalog.Format(msgs.locale, "spinnerReduced", nil)
+}
+
+// CatalogAiTodoPopoverName returns a localized message.
+func CatalogAiTodoPopoverName() string { return In(i18n.Locale()).CatalogAiTodoPopoverName() }
+
+// CatalogAiTodoPopoverName returns a localized message.
+func (msgs Messages) CatalogAiTodoPopoverName() string {
+	return Catalog.Format(msgs.locale, "catalog_ai_todo_popover_name", nil)
+}
+
+// CatalogAiTodoPopoverPurpose returns a localized message.
+func CatalogAiTodoPopoverPurpose() string { return In(i18n.Locale()).CatalogAiTodoPopoverPurpose() }
+
+// CatalogAiTodoPopoverPurpose returns a localized message.
+func (msgs Messages) CatalogAiTodoPopoverPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_ai_todo_popover_purpose", nil)
+}
+
+// CatalogAiTodoPopoverShort returns a localized message.
+func CatalogAiTodoPopoverShort() string { return In(i18n.Locale()).CatalogAiTodoPopoverShort() }
+
+// CatalogAiTodoPopoverShort returns a localized message.
+func (msgs Messages) CatalogAiTodoPopoverShort() string {
+	return Catalog.Format(msgs.locale, "catalog_ai_todo_popover_short", nil)
+}
+
+// CatalogSpinnerArcName returns a localized message.
+func CatalogSpinnerArcName() string { return In(i18n.Locale()).CatalogSpinnerArcName() }
+
+// CatalogSpinnerArcName returns a localized message.
+func (msgs Messages) CatalogSpinnerArcName() string {
+	return Catalog.Format(msgs.locale, "catalog_spinner_arc_name", nil)
+}
+
+// CatalogSpinnerArcPurpose returns a localized message.
+func CatalogSpinnerArcPurpose() string { return In(i18n.Locale()).CatalogSpinnerArcPurpose() }
+
+// CatalogSpinnerArcPurpose returns a localized message.
+func (msgs Messages) CatalogSpinnerArcPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_spinner_arc_purpose", nil)
+}
+
+// CatalogSpinnerArcShort returns a localized message.
+func CatalogSpinnerArcShort() string { return In(i18n.Locale()).CatalogSpinnerArcShort() }
+
+// CatalogSpinnerArcShort returns a localized message.
+func (msgs Messages) CatalogSpinnerArcShort() string {
+	return Catalog.Format(msgs.locale, "catalog_spinner_arc_short", nil)
+}

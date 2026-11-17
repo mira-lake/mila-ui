@@ -1254,6 +1254,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ListChecks()
 	case "数据展示":
 		return icons.Table()
+	case "加载圈":
+		return icons.LoaderCircle()
 	case "骨架屏":
 		return icons.RectangleEllipsis()
 	case "状态与反馈", "状态指示器":
@@ -1318,7 +1320,7 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Send()
 	case "问答与审批":
 		return icons.ShieldCheck()
-	case "任务与计划", "任务清单":
+	case "AI 任务清单", "任务与计划", "任务清单":
 		return icons.ListTodo()
 	case "文件与 Git":
 		return icons.GitBranch()
