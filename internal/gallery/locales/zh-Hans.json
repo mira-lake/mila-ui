@@ -7176,9 +7176,8 @@
   "usageBasicName": "基础用量",
   "usageCompactDescription": "适合侧栏与小卡片；隐藏分类图例，保留总量、额度和余量。",
   "usageCompactName": "紧凑用量条",
-  "usageAddMessages": "增加消息用量",
   "usageConsume": "消耗容量",
-  "usageContextDescription": "紧凑查看上下文用量：分类、数量与窗口占比对齐，缓冲预留和文件明细分别展开。",
+  "usageContextDescription": "查看 Codex 原生上下文用量：输入、输出与剩余窗口容量，保留快照时间和来源。",
   "usageContextName": "上下文分类用量",
   "usageContextScope": "演示数据 · 总占用来自同一观测，分类为该快照的可读内容粗估。",
   "usageContract": "容量用量不代表任务进度。额度必须为正，未知与零分开；分类必须同单位、互不重叠。普通分类合计应等于总用量，失配时回退总量条并说明；上下文分类粗估单独对窗口作图，不按实际总占用拉伸。折叠只改变展示，更新与业务接入由宿主负责。 图例只预览分类，不更改用量。方向键及 Home／End 移动，点击或 Space／Enter 固定分类，Escape 解除预览；减少动态效果沿系统设置。",
@@ -7188,7 +7187,6 @@
   "usageCycleName": "周期条",
   "usageDocuments": "文档",
   "usageEnvironment": "环境信息",
-  "usageEstimates": "分类估算与总量未对齐",
   "usageExample": "用法示例",
   "usageFiles": "记忆与指令文件",
   "usageInstructions": "基础指令",
@@ -7568,5 +7566,10 @@
   "catalog_message_chapter_rail_purpose": "独立章节与轮次共用刻度，展开目录搜索、定位或固定查看。",
   "messageNavRevertedPrompt": "要不要把所有照片都放到第一页？",
   "messageNavRevertedReply": "这一版排布已回退，照片继续分散到每天的记录中。",
-  "messageNavRevertedMeta": "已回退 · 第 5 轮"
+  "messageNavRevertedMeta": "已回退 · 第 5 轮",
+  "usageSwitchSnapshot": "切换用量快照",
+  "usageNativeInput": "输入上下文",
+  "usageNativeOutput": "本次输出",
+  "usageNativeSource": "Codex 原生统计",
+  "usageObserved": "最近确认读数"
 }

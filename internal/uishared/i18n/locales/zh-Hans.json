@@ -750,7 +750,6 @@
   "usageEstimateScope": "分段占窗口容量；留白不代表实际剩余。",
   "usageEstimates": "可读内容组成 · 粗估",
   "usageFree": "剩余额度",
-  "usageLoadedFiles": "已加载文件",
   "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
   "usageNear": "接近额度上限",
   "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",

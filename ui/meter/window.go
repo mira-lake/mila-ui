@@ -47,26 +47,25 @@ type ContextCompaction struct {
 }
 
 // ContextWindowOptions configures an advanced context view. Usage shares the
-// basic panel's host-owned disclosure, budget and file metadata contract.
+// basic panel's host-owned disclosure and budget contract.
 // ReserveLabel optionally names Usage.Buffer more precisely; the library does
 // not infer whether it reserves output or automatic compaction. Threshold is an
-// optional fraction in (0,1], not an automatic execution policy. FilesCategoryID
-// locates an inline file disclosure by stable ID. OnCompact is an intent only;
+// optional fraction in (0,1], not an automatic execution policy. OnCompact is an intent only;
 // the host owns execution, request matching and publishing subsequent snapshots.
 // Model and Reasoning are short host-localized identity labels; ModelIcon is an
 // optional read-only brand mark. They share one noninteractive metadata tag.
 // CategoriesExpanded optionally retains the category list's independent
 // disclosure preference; nil uses window-local state, initially expanded.
 type ContextWindowOptions struct {
-	Usage                                ContextUsageOptions
-	CategoriesExpanded                   *bool
-	Model, ReserveLabel, FilesCategoryID string
-	ModelIcon                            *ui.SVG
-	Reasoning                            string
-	Threshold                            float64
-	Compaction                           ContextCompaction
-	OnCompact                            func()
-	CompactDisabled, ReduceMotion        bool
+	Usage                         ContextUsageOptions
+	CategoriesExpanded            *bool
+	Model, ReserveLabel           string
+	ModelIcon                     *ui.SVG
+	Reasoning                     string
+	Threshold                     float64
+	Compaction                    ContextCompaction
+	OnCompact                     func()
+	CompactDisabled, ReduceMotion bool
 }
 
 type contextWindowMetric struct {
@@ -76,22 +75,22 @@ type contextWindowMetric struct {
 type contextWindowMetrics [4]contextWindowMetric
 
 type contextWindowLocal struct {
-	inspection             usageInspection
-	filesOpen, initialized bool
-	categoriesOpen         bool
-	categoryTrigger        ui.Handle
-	categoryPanel          ui.Handle
-	from, target           contextWindowMetrics
-	fromColors             [contextWindowCells]ui.Color
-	cells                  [contextWindowCells]contextWindowCell
-	grid                   contextWindowGeometry
-	progress               float32
-	active                 usageItemKey
-	hasActive              bool
-	operationID            string
-	phase                  ContextCompactionPhase
-	phaseAt                time.Time
-	receiptReveal          bool
+	inspection      usageInspection
+	initialized     bool
+	categoriesOpen  bool
+	categoryTrigger ui.Handle
+	categoryPanel   ui.Handle
+	from, target    contextWindowMetrics
+	fromColors      [contextWindowCells]ui.Color
+	cells           [contextWindowCells]contextWindowCell
+	grid            contextWindowGeometry
+	progress        float32
+	active          usageItemKey
+	hasActive       bool
+	operationID     string
+	phase           ContextCompactionPhase
+	phaseAt         time.Time
+	receiptReveal   bool
 }
 
 // ContextWindow adds an approximate occupancy map and host-reported compaction
@@ -157,10 +156,6 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		s.receiptReveal = o.Compaction.Phase == ContextCompactionDone
 	}
 	open := o.Usage.Expanded == nil || *o.Usage.Expanded
-	filesOpen := o.Usage.FilesExpanded
-	if filesOpen == nil {
-		filesOpen = &s.filesOpen
-	}
 	hovered, focused := -1, -1
 	clearInspection := func() {
 		if s.inspection.hasPinned {
@@ -193,7 +188,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		}}, func() {
 			clearInspection()
 			contextWindowGrid(c, v, o, s, items, &hovered, reduced)
-			contextWindowCategories(c, v, rows, items, o, s, filesOpen, &hovered, &focused, reduced)
+			contextWindowCategories(c, v, rows, items, o, s, &hovered, &focused, reduced)
 			if note != "" {
 				ui.Text(c, note).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 			}

@@ -26,7 +26,7 @@ func windowCellSamples(tt *ui.Tester, first, second ui.Rect) (out [200]color.RGB
 
 func TestContextWindowInterruptedMapKeepsPaintedColors(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	tt := windowTester(&v, &o)
 	m, ok := tt.AccessByRole(ui.RoleMeter, "")
 	if !ok {
@@ -58,7 +58,7 @@ func TestContextWindowInterruptedMapKeepsPaintedColors(t *testing.T) {
 
 func TestContextWindowCompactionTargetsOnlyKnownPrefixes(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	tt := windowTester(&v, &o)
 	m, ok := tt.AccessByRole(ui.RoleMeter, "")
 	if !ok {
@@ -107,7 +107,7 @@ func TestContextWindowCompactionTargetsOnlyKnownPrefixes(t *testing.T) {
 
 func TestContextWindowCurrentCallbackAndExplicitRelease(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	oldCalls, calls := 0, 0
 	o.OnCompact = func() { oldCalls++ }
 	tt := windowTester(&v, &o)
@@ -149,8 +149,8 @@ func TestContextWindowCurrentCallbackAndExplicitRelease(t *testing.T) {
 func TestContextWindowCategoryAndFileIdentityAcrossReplacement(t *testing.T) {
 	v := windowSnapshot(false)
 	original := slices.Clone(v.Categories)
-	open, files := true, false
-	o := windowOptions(&open, &files)
+	open := true
+	o := windowOptions(&open)
 	tt := windowTester(&v, &o)
 	if err := tt.Click("Files, 21.2k, 4.5%"); err != nil {
 		t.Fatal(err)
@@ -172,14 +172,13 @@ func TestContextWindowCategoryAndFileIdentityAcrossReplacement(t *testing.T) {
 	if !tt.Focused("Recent messages, 258.0k, 54.3%") || !tt.HasText("Recent messages · 258.0k") {
 		t.Fatal("replacement/reorder lost original category focus or inspected stale values")
 	}
-	// A missing file category moves the same independent preference to the
-	// separate disclosure. Removing a pinned category must not pin its successor.
+	// Removing a pinned category must not pin its successor.
 	v.Categories = []meterui.ContextCategory{{ID: "replacement", Name: "Replacement", Value: v.Used}}
 	tt.Frame()
 	tt.Advance(time.Second)
 	replacement, ok := tt.Access("Replacement, 319.4k, 67.2%")
-	if !ok || replacement.Checked || tt.HasText("Recent messages · 258.0k") || !files || !tt.HasText("AGENTS.md") {
-		t.Fatal("removed IDs leaked inspection or reset independent file preference")
+	if !ok || replacement.Checked || tt.HasText("Recent messages · 258.0k") {
+		t.Fatal("removed IDs leaked inspection")
 	}
 	open = false
 	tt.Frame()
@@ -188,8 +187,8 @@ func TestContextWindowCategoryAndFileIdentityAcrossReplacement(t *testing.T) {
 	v = windowSnapshot(false)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if !files || !tt.HasText("AGENTS.md") {
-		t.Fatal("inline file preference did not survive folding and category replacement")
+	if row, ok := tt.AccessByRole(ui.RoleToggleButton, "Files, 21.2k, 4.5%"); !ok || row.Checked {
+		t.Fatal("reopening restored stale category inspection")
 	}
 }
 
@@ -270,7 +269,7 @@ func TestContextWindowCellPartitionAndBelowResolutionCategory(t *testing.T) {
 
 func TestContextWindowMapDoesNotCreateCellTabStops(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(360).Children(func() {
 			ui.Button(c, "Before")

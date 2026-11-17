@@ -11,8 +11,8 @@ import (
 
 func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testing.T) {
 	v := windowSnapshot(false)
-	outer, categories, files := true, true, false
-	o := windowOptions(&outer, &files)
+	outer, categories := true, true
+	o := windowOptions(&outer)
 	o.CategoriesExpanded = &categories
 	calls := 0
 	o.OnCompact = func() { calls++ }
@@ -29,7 +29,7 @@ func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testin
 	buttonBefore, _ := tt.AccessByRole(ui.RoleButton, "压缩上下文")
 	// The caption's leading text, far from its trailing arrow, is also a target.
 	tt.ClickAt(trigger.Bounds.X+4, trigger.Bounds.Y+trigger.Bounds.H/2)
-	if categories || !outer || !files {
+	if categories || !outer {
 		t.Fatal("category collapse changed another disclosure preference")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleToggleButton, "Messages, 257.0k, 54.1%"); ok {
@@ -43,8 +43,8 @@ func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testin
 	if !ok || after.Bounds != before.Bounds || !actionPresent || buttonAfter.Bounds.Y >= buttonDuring.Bounds.Y || buttonDuring.Bounds.Y >= buttonBefore.Bounds.Y {
 		t.Fatal("collapse hid/moved the map or did not naturally close the space above the action")
 	}
-	if tt.HasText("AGENTS.md") || !tt.HasText("128.6k 可用") || !tt.HasText("预留缓冲 · 28.0k") {
-		t.Fatal("category collapse hid the budget or left file children visible")
+	if !tt.HasText("128.6k 可用") || !tt.HasText("预留缓冲 · 28.0k") {
+		t.Fatal("category collapse hid the budget")
 	}
 	if err := tt.Click("压缩上下文"); err != nil || calls != 1 {
 		t.Fatal("compaction action became unavailable with the categories hidden")
@@ -61,15 +61,15 @@ func TestContextWindowCategoriesKeepMapActionAndIndependentPreferences(t *testin
 		}
 		tt.Advance(time.Second)
 	}
-	if categories || !files {
-		t.Fatal("outer folding replaced independent category/file preferences")
+	if categories {
+		t.Fatal("outer folding replaced the independent category preference")
 	}
 	if err := tt.Click("分类明细"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !categories || !files || !tt.HasText("AGENTS.md") || !tt.HasText("Messages, 42.0k, 8.8%") {
-		t.Fatal("reopening did not restore current categories and the file preference")
+	if !categories || !tt.HasText("Messages, 42.0k, 8.8%") {
+		t.Fatal("reopening did not restore current categories")
 	}
 }
 
@@ -77,7 +77,7 @@ func TestContextWindowCategoryDisclosureKeyboardLocalityAndReducedMotion(t *test
 	for _, mode := range []string{"animated", "instance-reduced", "system-reduced"} {
 		t.Run(mode, func(t *testing.T) {
 			v := windowSnapshot(false)
-			o := windowOptions(nil, nil)
+			o := windowOptions(nil)
 			o.ReduceMotion = mode == "instance-reduced"
 			object := "first"
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -128,7 +128,7 @@ func TestContextWindowCategoryDisclosureNarrowHoverAndFocusRecovery(t *testing.T
 	for _, dark := range []bool{false, true} {
 		v := windowSnapshot(false)
 		categories := true
-		o := windowOptions(nil, nil)
+		o := windowOptions(nil)
 		o.CategoriesExpanded = &categories
 		tt := ui.NewTester(func(c *ui.Context) {
 			c.SetTheme(theme.Theme(dark))
@@ -162,8 +162,7 @@ func TestContextWindowCategoryDisclosureNarrowHoverAndFocusRecovery(t *testing.T
 func TestContextWindowCategoryDisclosureAbsentWithoutDetails(t *testing.T) {
 	v := windowSnapshot(false)
 	v.Categories = nil
-	o := windowOptions(nil, nil)
-	o.Usage.Files = nil
+	o := windowOptions(nil)
 	categories := false
 	o.CategoriesExpanded = &categories
 	tt := windowTester(&v, &o)

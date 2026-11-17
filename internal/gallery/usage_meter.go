@@ -19,12 +19,12 @@ func usageMeterIndex(id string) int       { return slices.Index(usageMeterIDs, i
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
 
 type usageCodeKey struct {
-	Locale                           string
-	Added, Known, Estimates, Unknown bool
+	Locale                string
+	Added, Known, Unknown bool
 }
 type usageDemo struct {
-	Added, Known, Expanded, FilesOpen, Estimates, Unknown, initialized bool
-	code                                                               exampleCodeCache[usageCodeKey]
+	Added, Known, Expanded, Unknown, initialized bool
+	code                                         exampleCodeCache[usageCodeKey]
 }
 type usageFamily struct{ Forms, Previews [10]usageDemo }
 
@@ -79,37 +79,40 @@ func contextDemoColorSlot(id string) int {
 	}
 }
 
+// These are sanitized numeric observations from Codex native token_count events.
+// last_token_usage.total_tokens includes input and output; cached input and
+// reasoning output are already included in those fields and are not added again.
+// This source does not supply semantic prompt categories or a reserve amount.
 func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
-	values := []float64{200000, 140000, 110000, 80000, 60000}
-	ids := []string{"tools", "instructions", "messages", "skills", "files"}
-	names := []string{"Tools", "System", "Messages", "Skills", "Files"}
+	input, output := 423254.0, 672.0
+	at := "2026-11-17 17:19:26 UTC"
+	snapshotID := "native-usage-1"
 	if d.Added {
-		values[2] += 40000
+		input, output = 332958, 788
+		at = "2026-11-17 17:07:05 UTC"
+		snapshotID = "native-usage-2"
 	}
-	if d.Estimates {
-		values[2] -= 3500
+	used, window := input+output, 500000.0
+	amount := func(value float64) meter.ContextAmount {
+		return meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value)}
 	}
-	categories := make([]meter.ContextCategory, 0, len(values))
-	for i, value := range values {
-		quality := ""
-		if d.Estimates {
-			quality = "≈"
-		}
-		categories = append(categories, meter.ContextCategory{ID: ids[i], Name: windowCopy(locale, names[i]), Value: meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: quality}, Color: meter.UsageColor(contextDemoColorSlot(ids[i]))})
+	v := meter.ContextSnapshot{
+		Ref:   meter.ContextRef{Program: "editor", Session: "workspace", Snapshot: snapshotID},
+		Scope: "Editor", Basis: usageCopy(locale, "Observed"), At: at,
+		SourceLabel: usageCopy(locale, "NativeSource"),
+		Used:        amount(used), Window: amount(window), Remaining: amount(window - used),
+		CategoriesComparable: true,
+		Categories: []meter.ContextCategory{
+			{ID: "input", Name: usageCopy(locale, "NativeInput"), Value: amount(input), Color: meter.UsageColor(1)},
+			{ID: "output", Name: usageCopy(locale, "NativeOutput"), Value: amount(output), Color: meter.UsageColor(2)},
+		},
 	}
-	used := 590000.0
-	if d.Added {
-		used += 40000
-	}
-	return meter.ContextSnapshot{Used: meter.ContextAmount{Known: !d.Unknown, Amount: used, Text: usageSampleNumber(used)}, Window: meter.ContextAmount{Known: true, Amount: 786400, Text: "786.4k"}, Remaining: meter.ContextAmount{Known: !d.Unknown, Amount: 786400 - used - 33000, Text: usageSampleNumber(786400 - used - 33000)}, Categories: categories, CategoriesComparable: true}
+	v.Used.Known, v.Remaining.Known = !d.Unknown, !d.Unknown
+	return v
 }
 
 func usageContextOptions(d *usageDemo) meter.ContextUsageOptions {
-	buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
-	return meter.ContextUsageOptions{Expanded: &d.Expanded, Buffer: &buffer, FilesExpanded: &d.FilesOpen, Files: []meter.ContextUsageFile{
-		{ID: "agents", Name: "AGENTS.md", Value: meter.ContextAmount{Known: true, Amount: 26000, Text: "26.0k"}},
-		{ID: "memory", Name: "project-memory.md", Value: meter.ContextAmount{Known: true, Amount: 34000, Text: "34.0k"}},
-	}}
+	return meter.ContextUsageOptions{Expanded: &d.Expanded}
 }
 
 func usageSampleNumber(v float64) string {
@@ -144,24 +147,19 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 }
 
 func usageMeterSource(index int, d *usageDemo, locale string) string {
-	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Estimates: d.Estimates, Unknown: d.Unknown}, func() string {
+	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Unknown: d.Unknown}, func() string {
 		if index >= 7 {
 			return capacityReadingSource(index, d, locale)
 		}
 		if index == 6 {
 			v := usageContext(d, locale)
-			o := usageContextOptions(d)
 			var b strings.Builder
-			b.WriteString("// Keep model.Expanded=true and model.FilesOpen=false on the original object/window.\n")
-			fmt.Fprintf(&b, "buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: \"33.0k\"}\nsnapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: 786400, Text: \"786.4k\"},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Detail: %q,\n    Categories: []meter.ContextCategory{\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text, v.Detail)
-			for _, cat := range v.Categories {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: meter.UsageColor(%d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, contextDemoColorSlot(cat.ID), cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
+			b.WriteString("// Retain model.Expanded=true on the original object/window.\n")
+			fmt.Fprintf(&b, "snapshot := meter.ContextSnapshot{\n    Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q},\n    Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+			for i, cat := range v.Categories {
+				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: meter.UsageColor(%d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, i+1, cat.Value.Amount, cat.Value.Text)
 			}
-			b.WriteString("    },\n}\nmeter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{\n    Expanded: &model.Expanded, Buffer: &buffer, FilesExpanded: &model.FilesOpen,\n    Files: []meter.ContextUsageFile{\n")
-			for _, file := range o.Files {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", file.ID, file.Name, file.Value.Amount, file.Value.Text)
-			}
-			b.WriteString("    },\n})")
+			b.WriteString("    },\n}\nmeter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{Expanded: &model.Expanded})")
 			return b.String()
 		}
 		o := usageOptions(index, d, locale)
@@ -206,11 +204,10 @@ func (s *State) usageMeterSections(index int) []documentSection {
 				} else {
 					addKey := "Add"
 					if index == 6 {
-						addKey = "AddMessages"
+						addKey = "SwitchSnapshot"
 					}
 					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), addKey), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 					if index == 6 {
-						checkbox.Checkbox(c, &d.Estimates, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Estimates")})
 						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})
 					}
 				}

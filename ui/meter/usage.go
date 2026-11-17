@@ -11,28 +11,17 @@ import (
 	"strings"
 )
 
-// ContextUsageFile is caller-supplied metadata for one loaded file. Name is
-// display text, not a path to read. IDs must be stable and unique in Files.
-// Values share the snapshot's unit and window.
-type ContextUsageFile struct {
-	ID, Name string
-	Value    ContextAmount
-}
-
-// ContextUsageOptions supplies optional budget and loaded-file presentation.
+// ContextUsageOptions supplies optional budget and disclosure presentation.
 // Buffer reserves capacity; it is never added to observed Used. Nil omits it;
-// a nonnil unknown amount remains unknown. FilesExpanded belongs to the original
-// object/window. If nil, the keyed panel retains its own disclosure preference.
+// a nonnil unknown amount remains unknown. Expanded belongs to the original
+// object/window; nil keeps the details visible.
 type ContextUsageOptions struct {
-	Expanded      *bool
-	Buffer        *ContextAmount
-	Files         []ContextUsageFile
-	FilesExpanded *bool
+	Expanded *bool
+	Buffer   *ContextAmount
 }
 
 type contextUsageLocal struct {
 	inspection usageInspection
-	filesOpen  bool
 }
 
 type contextUsageRow struct {
@@ -44,24 +33,20 @@ type contextUsageRow struct {
 }
 
 // ContextUsage preserves the simple panel entry. Use ContextUsagePanel to also
-// supply reserved capacity and loaded-file metadata. A nil expanded keeps details
+// supply reserved capacity. A nil expanded keeps details
 // visible; a nonnil pointer belongs to the original object/window.
 func ContextUsage(c *ui.Context, v ContextSnapshot, expanded *bool) ui.Element {
 	return ContextUsagePanel(c, v, ContextUsageOptions{Expanded: expanded})
 }
 
 // ContextUsagePanel builds a compact capacity panel with aligned category,
-// amount and window-share columns, optional reserve and independent file
-// disclosure. Its independently interactive summary strip stays visible while
+// amount and window-share columns and optional reserve. Its independently
+// interactive summary strip stays visible while
 // details fold. Data and updates belong to the caller. Inspection and disclosure
 // perform no I/O, model request, compression or file read.
 func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ui.Element {
 	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	local := ui.Local(panel, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
-	filesOpen := o.FilesExpanded
-	if filesOpen == nil {
-		filesOpen = &local.filesOpen
-	}
 	return panel.Children(func() {
 		title := i18n.Text(c, "usageContext", nil)
 		rows, items, note := contextUsageData(c, v, o)
@@ -99,23 +84,6 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		}}, func() {
 			clearInspection()
 			roots, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
-			if len(o.Files) > 0 {
-				c.Key("context-files")
-				files := ui.CollapsibleBase(c, filesOpen)
-				contextUsageDisclosure(c, files, i18n.Text(c, "usageLoadedFiles", nil)+fmt.Sprintf(" · %d", len(o.Files)), true)
-				files.Panel(func() {
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Padding(0, 0, 0, theme.IconSmall+theme.SpaceInline).Children(func() {
-						for _, file := range o.Files {
-							c.Key(file.ID)
-							ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Children(func() {
-								ui.Icon(c, icons.FileText()).Size(theme.IconSmall, theme.IconSmall).TextColor(c.Theme().TextMuted).Shrink(0)
-								ui.Text(c, file.Name).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
-								contextUsageNumbers(c, file.Value, contextUsagePercent(file.Value, v.Window))
-							})
-						}
-					})
-				}).Gap(theme.SpaceMicro).MinWidth(0)
-			}
 		})
 		active := local.inspection.active(items, hovered, focused)
 		for i, e := range cells {
@@ -136,20 +104,6 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
 		if len(meta) > 0 {
 			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
-		}
-	})
-}
-
-func contextUsageDisclosure(c *ui.Context, p ui.CollapsibleParts, label string, secondary bool) {
-	t := p.Trigger.FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Padding(2, 0).Radius(c.Theme().Radius).Label(label).Cursor(ui.CursorPointer)
-	if t.Hovered() {
-		t.Background(c.Theme().SurfaceHover)
-	}
-	t.Children(func() {
-		ui.Icon(c, icons.ChevronRight()).Size(theme.IconSmall, theme.IconSmall).Rotate(90 * p.Progress()).TextColor(c.Theme().TextMuted).Shrink(0)
-		text := ui.Text(c, label).FontSize(theme.FontBody).FontWeight(500).MinWidth(0)
-		if secondary {
-			text.FontSize(theme.FontCaption).FontWeight(400).TextColor(c.Theme().TextMuted)
 		}
 	})
 }

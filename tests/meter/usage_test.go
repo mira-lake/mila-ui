@@ -143,26 +143,15 @@ func TestContextUsagePanelUnknownMismatchAndNoFabricatedRemainder(t *testing.T) 
 	}
 }
 
-func TestContextUsagePanelFileDisclosureAndViewingOnly(t *testing.T) {
+func TestContextUsagePanelViewingOnlyAndRetainedDisclosure(t *testing.T) {
 	v := contextPanelSnapshot()
 	buffer := meterui.ContextAmount{Known: true, Amount: 10, Text: "10"}
-	expanded, filesOpen := true, false
-	files := []meterui.ContextUsageFile{{ID: "agents", Name: "AGENTS.md", Value: meterui.ContextAmount{Known: true, Amount: 15, Text: "15"}}, {ID: "memory", Name: "project-memory.md", Value: meterui.ContextAmount{Known: true, Amount: 5, Text: "5"}}}
+	expanded := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(360).Children(func() {
-			meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &expanded, Buffer: &buffer, Files: files, FilesExpanded: &filesOpen})
+			meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &expanded, Buffer: &buffer})
 		})
 	}, 500, 600)
-	if tt.HasText("AGENTS.md") {
-		t.Fatal("file details start expanded")
-	}
-	if err := tt.Click("已加载文件 · 2"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	if !filesOpen || !tt.HasText("AGENTS.md") || !tt.HasText("15.0%") {
-		t.Fatal("native file disclosure did not show caller metadata")
-	}
 	if err := tt.Click("系统工具的较长分类名称, 40, 40.0%"); err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +162,8 @@ func TestContextUsagePanelFileDisclosureAndViewingOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if expanded || !filesOpen || tt.HasText("AGENTS.md") {
-		t.Fatal("outer disclosure replaced the independent file preference")
+	if expanded {
+		t.Fatal("outer disclosure did not fold")
 	}
 	if !tt.HasText("60.0") || !tt.HasText("60 / 100") {
 		t.Fatal("folding hid the actual summary")
@@ -186,7 +175,7 @@ func TestContextUsagePanelFileDisclosureAndViewingOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !expanded || !filesOpen || !tt.HasText("AGENTS.md") || !tt.HasText("50.0%") {
+	if !expanded || !tt.HasText("50.0%") {
 		t.Fatal("snapshot update lost disclosure preferences or the actual total")
 	}
 }

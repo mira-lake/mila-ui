@@ -31668,14 +31668,6 @@ func (msgs Messages) UsageCompactName() string {
 	return Catalog.Format(msgs.locale, "usageCompactName", nil)
 }
 
-// UsageAddMessages returns a localized message.
-func UsageAddMessages() string { return In(i18n.Locale()).UsageAddMessages() }
-
-// UsageAddMessages returns a localized message.
-func (msgs Messages) UsageAddMessages() string {
-	return Catalog.Format(msgs.locale, "usageAddMessages", nil)
-}
-
 // UsageConsume returns a localized message.
 func UsageConsume() string { return In(i18n.Locale()).UsageConsume() }
 
@@ -31762,14 +31754,6 @@ func UsageEnvironment() string { return In(i18n.Locale()).UsageEnvironment() }
 // UsageEnvironment returns a localized message.
 func (msgs Messages) UsageEnvironment() string {
 	return Catalog.Format(msgs.locale, "usageEnvironment", nil)
-}
-
-// UsageEstimates returns a localized message.
-func UsageEstimates() string { return In(i18n.Locale()).UsageEstimates() }
-
-// UsageEstimates returns a localized message.
-func (msgs Messages) UsageEstimates() string {
-	return Catalog.Format(msgs.locale, "usageEstimates", nil)
 }
 
 // UsageExample returns a localized message.
@@ -33980,4 +33964,44 @@ func MessageNavRevertedMeta() string { return In(i18n.Locale()).MessageNavRevert
 // MessageNavRevertedMeta returns a localized message.
 func (msgs Messages) MessageNavRevertedMeta() string {
 	return Catalog.Format(msgs.locale, "messageNavRevertedMeta", nil)
+}
+
+// UsageSwitchSnapshot returns a localized message.
+func UsageSwitchSnapshot() string { return In(i18n.Locale()).UsageSwitchSnapshot() }
+
+// UsageSwitchSnapshot returns a localized message.
+func (msgs Messages) UsageSwitchSnapshot() string {
+	return Catalog.Format(msgs.locale, "usageSwitchSnapshot", nil)
+}
+
+// UsageNativeInput returns a localized message.
+func UsageNativeInput() string { return In(i18n.Locale()).UsageNativeInput() }
+
+// UsageNativeInput returns a localized message.
+func (msgs Messages) UsageNativeInput() string {
+	return Catalog.Format(msgs.locale, "usageNativeInput", nil)
+}
+
+// UsageNativeOutput returns a localized message.
+func UsageNativeOutput() string { return In(i18n.Locale()).UsageNativeOutput() }
+
+// UsageNativeOutput returns a localized message.
+func (msgs Messages) UsageNativeOutput() string {
+	return Catalog.Format(msgs.locale, "usageNativeOutput", nil)
+}
+
+// UsageNativeSource returns a localized message.
+func UsageNativeSource() string { return In(i18n.Locale()).UsageNativeSource() }
+
+// UsageNativeSource returns a localized message.
+func (msgs Messages) UsageNativeSource() string {
+	return Catalog.Format(msgs.locale, "usageNativeSource", nil)
+}
+
+// UsageObserved returns a localized message.
+func UsageObserved() string { return In(i18n.Locale()).UsageObserved() }
+
+// UsageObserved returns a localized message.
+func (msgs Messages) UsageObserved() string {
+	return Catalog.Format(msgs.locale, "usageObserved", nil)
 }

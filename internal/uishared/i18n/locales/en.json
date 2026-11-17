@@ -576,7 +576,6 @@
   "usageEstimateScope": "Segments use window capacity; blank space is not actual remaining capacity.",
   "usageEstimates": "Readable composition · estimated",
   "usageFree": "Free",
-  "usageLoadedFiles": "Loaded files",
   "usageMismatch": "Breakdown differs from total; the bar shows total usage only.",
   "usageNear": "Approaching the limit",
   "usageNotComparable": "Categories cannot be combined into a ratio; values remain available.",
