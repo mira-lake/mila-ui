@@ -31,8 +31,11 @@ func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
 		t.Fatal("form page state crossed the directory preview")
 	}
 	tt.Advance(400 * time.Millisecond)
-	if !tt.HasText(pageTransitionCopy("zh-Hans", "changesTitle")) {
+	if !tt.HasText(pageTransitionCopy("zh-Hans", "ChangesTitle")) {
 		t.Fatal("changed page did not settle")
+	}
+	if tt.HasText("pageTransition") {
+		t.Fatalf("page content showed a raw locale key: %q", tt.Texts())
 	}
 	mustClick(t, tt, pageTransitionCopy("zh-Hans", "Rise"))
 	if s.PageTransitions.Forms[0].Effect != "rise" {

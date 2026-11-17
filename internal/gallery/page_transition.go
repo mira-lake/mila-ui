@@ -134,16 +134,16 @@ func pageTransitionControls(c *ui.Context, d *pageTransitionDemo, preview bool) 
 
 func pageTransitionTitle(page string) string {
 	if page == "changes" {
-		return "changesTitle"
+		return "ChangesTitle"
 	}
-	return "conversationTitle"
+	return "ConversationTitle"
 }
 
 func pageTransitionSubtitle(page string) string {
 	if page == "changes" {
-		return "changesBody"
+		return "ChangesBody"
 	}
-	return "conversationBody"
+	return "ConversationBody"
 }
 
 func pageTransitionRow(c *ui.Context, key, name, body string) {
