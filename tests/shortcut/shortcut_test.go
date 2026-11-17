@@ -27,6 +27,13 @@ func TestKeycapSlotsStayStableAcrossGlyphsAndPresses(t *testing.T) {
 			})
 		}, 480, 80)
 		tt.Frame()
+		wantW, wantH := float32(28), float32(24)
+		if size == shortcut.CapSmall {
+			wantW, wantH = 18, 18
+		}
+		if bounds[0].W != wantW || bounds[0].H != wantH {
+			t.Fatalf("size %v keycap dimensions = %+v, want %v × %v", size, bounds[0], wantW, wantH)
+		}
 		initial := slices.Clone(bounds)
 		pressed = true
 		tt.Frame()
