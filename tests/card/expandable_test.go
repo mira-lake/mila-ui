@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/progressring"
 	"testing"
 	"time"
 )
@@ -150,6 +151,35 @@ func TestExpandableCardMorphClampsAndReverses(t *testing.T) {
 	tt.Frame()
 	if bounds.X < 12 || bounds.X+bounds.W > 228 || bounds.W <= 0 {
 		t.Fatalf("morph escaped its narrow host: %+v", bounds)
+	}
+}
+
+func TestExpandableCardLeadingSlot(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(360).Children(func() {
+			card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+				Title: "Execution Plan",
+				Leading: func() {
+					progressring.Ring(c, progressring.Options{
+						Total: 5, Completed: 3, InProgress: 1,
+						Size: progressring.Large, Center: "3",
+					})
+				},
+			}, func() { ui.Text(c, "Details") })
+		})
+	}, 420, 300)
+	if !tt.HasText("3") || !tt.HasText("Execution Plan") {
+		t.Fatal("leading progress ring center numeral or title missing")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleMeter, "Progress"); ok {
+		t.Fatal("leading slot leaked nested meter role inside disclosure button")
+	}
+	if err := tt.Click("Execution Plan"); err != nil {
+		t.Fatal(err)
+	}
+	if !open {
+		t.Fatal("header with custom leading slot failed to toggle")
 	}
 }
 

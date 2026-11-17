@@ -3,8 +3,9 @@ package gallery
 import "github.com/mira-lake/mila-ui/ui/taskcard"
 
 var browserUsage = map[string]string{
-	"docs/components/spinner.md": `spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: c.Theme().Text})`,
-	"docs/components/divider.md": dividerUsage(0, &dividerDemo{}, "en"),
+	"docs/components/spinner.md":       `spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: c.Theme().Text})`,
+	"docs/components/progress-ring.md": `progressring.Ring(c, progressring.Options{Total: 5, Completed: 3, InProgress: 1, Center: "3"})`,
+	"docs/components/divider.md":       dividerUsage(0, &dividerDemo{}, "en"),
 
 	"docs/components/message-navigation.md":  messageNavUsage,
 	"docs/components/search-results.md":      searchResultsUsage,

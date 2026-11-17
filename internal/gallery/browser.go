@@ -1258,6 +1258,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Table()
 	case "加载圈":
 		return icons.LoaderCircle()
+	case "进度环":
+		return icons.CircleDot()
 	case "骨架屏":
 		return icons.RectangleEllipsis()
 	case "状态与反馈", "状态指示器":

@@ -9,21 +9,22 @@ import (
 )
 
 // ExpandableCardOptions describes a reusable information panel. Title and
-// Description are caller-localized. Summary is short, noninteractive metadata;
-// Actions builds independent header controls. Overview stays visible when the
-// details fold, for readouts that must remain available. Footer stays visible
-// below details for an operation status. All slots build now.
+// Description are caller-localized. Leading optionally replaces Icon with a
+// noninteractive custom leading indicator. Summary is short, noninteractive
+// metadata; Actions builds independent header controls. Overview stays visible
+// when the details fold, for readouts that must remain available. Footer stays
+// visible below details for an operation status. All slots build now.
 // Width and ExpandedWidth are optional width caps; zero fills the host. Omit
 // ExpandedWidth to keep a stable column. No slot performs library-owned I/O.
 // Flat selects a compact, transparent section with only a bottom divider, for
 // continuous stacks. Its summary follows the title; its arrow stays at the end.
 // Flat sections use Width and ignore ExpandedWidth.
 type ExpandableCardOptions struct {
-	Title, Description                 string
-	Icon                               *ui.SVG
-	Summary, Actions, Overview, Footer func()
-	Width, ExpandedWidth               float32
-	Flat                               bool
+	Title, Description                          string
+	Icon                                        *ui.SVG
+	Leading, Summary, Actions, Overview, Footer func()
+	Width, ExpandedWidth                        float32
+	Flat                                        bool
 }
 
 type expandableCardLocal struct {
@@ -103,12 +104,21 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			}
 			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 			trigger.Children(func() {
-				c.Key("icon")
-				icon := ui.Icon(c, o.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(t.TextMuted).Hidden(o.Icon == nil)
-				if o.Flat {
-					icon.Size(theme.IconSmall, theme.IconSmall).TextColor(t.TextMuted.Alpha(.75))
+				if o.Leading != nil {
+					c.Key("leading")
+					leading := ui.Row(c).Shrink(0).Center().AccessHidden(true)
+					if !o.Flat {
+						leading.MarginEnd(theme.SpaceInline)
+					}
+					leading.Children(o.Leading)
 				} else {
-					icon.MarginEnd(theme.SpaceInline)
+					c.Key("icon")
+					icon := ui.Icon(c, o.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(t.TextMuted).Hidden(o.Icon == nil)
+					if o.Flat {
+						icon.Size(theme.IconSmall, theme.IconSmall).TextColor(t.TextMuted.Alpha(.75))
+					} else {
+						icon.MarginEnd(theme.SpaceInline)
+					}
 				}
 				c.Key("copy")
 				ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {

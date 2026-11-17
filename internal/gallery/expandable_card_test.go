@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/meter"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,7 +56,7 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 	s.RestoreBrowserLocation("#components/ExpandableCard-03")
 	tt.Frame()
 	mustClick(t, tt, cardCopy("zh-Hans", "Advance"))
-	if !s.ExpandableCards.Forms[2].More || s.ExpandableCards.Previews[2].More || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[2].State != status.StatusDone {
+	if !s.ExpandableCards.Forms[2].More || s.ExpandableCards.Previews[2].More || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[4].Status != checklist.TodoCompleted {
 		t.Fatal("summary update disagreed with the plan or crossed instances")
 	}
 }
@@ -136,8 +136,21 @@ func TestExpandableCardIdleAndHidden(t *testing.T) {
 		tt.Advance(time.Second)
 		before := builds
 		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("idle %s did not settle", route)
+		hasRunningSpinner := route == "ExpandableCard-03" || route == "module/expandable-card"
+		if builds != before || (!hasRunningSpinner && tt.FramePending()) {
+			t.Fatalf("idle %s did not settle: builds %d->%d pending=%v", route, before, builds, tt.FramePending())
+		}
+		if hasRunningSpinner {
+			s.ExpandableCards.Forms[2].Open = false
+			tt.Frame()
+			tt.Advance(time.Second)
+			before = builds
+			tt.Advance(time.Second)
+			if builds != before || tt.FramePending() {
+				t.Fatalf("folded %s retained running spinner: builds %d->%d pending=%v", route, before, builds, tt.FramePending())
+			}
+			s.ExpandableCards.Forms[2].Open = true
+			tt.Frame()
 		}
 		s.RestoreBrowserLocation("#components/Button-01")
 		tt.Frame()

@@ -80,6 +80,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("TextArea-02", "Growing Text Area", inputCatalogEntry(112, "textarea-auto", galleryText("zh-Hans", "catalog_textarea_auto_name"), "多行输入框", galleryText("zh-Hans", "catalog_textarea_auto_purpose"))),
 	catalogIdentity("StatusIndicator-01", "Task Status Indicator", statusIndicatorCatalogEntry()),
 	catalogIdentity("Spinner-01", "Arc Glow Spinner", spinnerCatalogEntry()),
+	catalogIdentity("ProgressRing-01", "Segmented Progress Ring", progressRingCatalogEntry()),
 	catalogIdentity("TodoList-01", "AI Todo Popover", todoCatalogEntry()),
 	catalogIdentity("TaskChecklist-01", "Task Checklist", checklistCatalogEntry()),
 	catalogIdentity("Checkbox-01", "Basic Checkbox", checkboxCatalogEntry(0, "checkbox")),

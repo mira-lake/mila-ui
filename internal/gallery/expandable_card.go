@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -54,18 +54,23 @@ func cardRows(index int, d *expandableCardDemo, locale string) [][2]string {
 	return [][2]string{{cardCopy(locale, "Model"), "gpt-6.1-sol"}, {cardCopy(locale, "Node"), "Codex node"}, {cardCopy(locale, "Directory"), path}}
 }
 
-func cardPlan(d *expandableCardDemo, locale string) checklist.TaskChecklistOptions {
-	last := status.StatusPending
+func cardPlan(d *expandableCardDemo, locale string) checklist.TodoOptions {
+	fourth, fifth := checklist.TodoInProgress, checklist.TodoPending
 	if d.More {
-		last = status.StatusDone
+		fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted
 	}
-	o := checklist.TaskChecklistOptions{Title: cardCopy(locale, "PlanTitle"), Items: []checklist.TaskChecklistItem{
-		{ID: "layout", Title: cardCopy(locale, "TaskLayout"), State: status.StatusDone},
-		{ID: "motion", Title: cardCopy(locale, "TaskMotion"), State: status.StatusDone},
-		{ID: "review", Title: cardCopy(locale, "TaskReview"), State: last},
-	}}
+	o := checklist.TodoOptions{
+		Title: cardCopy(locale, "Heading2"),
+		Items: []checklist.TodoItem{
+			{ID: "tokens", Title: cardCopy(locale, "TaskTokens"), Status: checklist.TodoCompleted},
+			{ID: "layout", Title: cardCopy(locale, "TaskLayout"), Status: checklist.TodoCompleted},
+			{ID: "states", Title: cardCopy(locale, "TaskStates"), Status: checklist.TodoCompleted},
+			{ID: "motion", Title: cardCopy(locale, "TaskMotion"), ActiveTitle: cardCopy(locale, "TaskMotionActive"), Status: fourth},
+			{ID: "review", Title: cardCopy(locale, "TaskReview"), Status: fifth},
+		},
+	}
 	if d.Long {
-		o.Description = cardCopy(locale, "LongPlan")
+		o.Items[3].Detail = cardCopy(locale, "LongPlan")
 	}
 	return o
 }
@@ -78,15 +83,29 @@ func cardOptions(c *ui.Context, index int, d *expandableCardDemo) card.Expandabl
 			ui.Text(c, cardCopy(c.Locale(), "StatsSummary")).FontSize(theme.FontCaption).SingleLine().FontFeatures("tnum")
 		}
 	} else if index == 2 {
-		o.Icon = icons.ListTodo()
+		plan := cardPlan(d, c.Locale())
+		done, active := 0, 0
+		for _, item := range plan.Items {
+			if item.Status == checklist.TodoCompleted {
+				done++
+			} else if item.Status == checklist.TodoInProgress {
+				active++
+			}
+		}
+		o.Icon = nil
+		o.Leading = func() {
+			progressring.Ring(c, progressring.Options{
+				Total:      len(plan.Items),
+				Completed:  done,
+				InProgress: active,
+				Size:       progressring.Large,
+				Center:     fmt.Sprint(done),
+			})
+		}
 		o.Description = cardCopy(c.Locale(), "PlanDescription")
 		o.Summary = func() {
-			count := 2
-			if d.More {
-				count = 3
-			}
-			ui.Text(c, fmt.Sprint(count)).FontSize(theme.FontCaption).FontFeatures("tnum").ContentTransition(ui.ContentTransition{Numeric: true, Down: !d.More})
-			ui.Text(c, "/ 3").FontSize(theme.FontCaption).FontFeatures("tnum")
+			ui.Text(c, fmt.Sprint(done)).FontSize(theme.FontCaption).FontFeatures("tnum").ContentTransition(ui.ContentTransition{Numeric: true, Down: !d.More})
+			ui.Text(c, fmt.Sprintf("/ %d", len(plan.Items))).FontSize(theme.FontCaption).FontFeatures("tnum")
 		}
 	} else if index == 3 {
 		o.Icon = icons.Package()
@@ -119,7 +138,7 @@ func renderExpandableCard(c *ui.Context, index int, d *expandableCardDemo) {
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(width).AlignSelf(ui.Start).Children(func() {
 		card.ExpandableCard(c, &d.Open, cardOptions(c, index, d), func() {
 			if index == 2 {
-				checklist.TaskChecklist(c, cardPlan(d, c.Locale()))
+				checklist.TodoList(c, cardPlan(d, c.Locale()))
 				return
 			}
 			for i, pair := range cardRows(index, d, c.Locale()) {
@@ -144,18 +163,32 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 			b.WriteString("// Initialize model.Version to 1. Refresh changes local example data.\n")
 		}
 		if index == 2 {
-			b.WriteString("count, last := 2, status.StatusPending\nif model.More { count, last = 3, status.StatusDone }\n")
+			b.WriteString("done, active, fourth, fifth := 3, 1, checklist.TodoInProgress, checklist.TodoPending\nif model.More { done, active, fourth, fifth = 5, 0, checklist.TodoCompleted, checklist.TodoCompleted }\n")
+			o := cardPlan(d, locale)
+			fmt.Fprintf(&b, "plan := checklist.TodoOptions{Title: %q, Items: []checklist.TodoItem{\n", o.Title)
+			for i, item := range o.Items {
+				state := "checklist.TodoCompleted"
+				if i == 3 {
+					state = "fourth"
+				} else if i == 4 {
+					state = "fifth"
+				}
+				fmt.Fprintf(&b, "    {ID: %q, Title: %q, ActiveTitle: %q, Detail: %q, Status: %s},\n", item.ID, item.Title, item.ActiveTitle, item.Detail, state)
+			}
+			b.WriteString("}}\n")
 		}
-		fmt.Fprintf(&b, "card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{\n    Title: %q, Icon: icons.", cardCopy(locale, fmt.Sprintf("Heading%d", index)))
-		icon := "Monitor"
-		if index == 0 {
-			icon = "ChartNoAxesCombined"
-		} else if index == 2 {
-			icon = "ListTodo"
-		} else if index == 3 {
-			icon = "Package"
+		fmt.Fprintf(&b, "card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{\n    Title: %q,\n", cardCopy(locale, fmt.Sprintf("Heading%d", index)))
+		if index == 2 {
+			b.WriteString("    Leading: func() {\n        progressring.Ring(c, progressring.Options{Total: 5, Completed: done, InProgress: active, Size: progressring.Large, Center: fmt.Sprint(done)})\n    },\n")
+		} else {
+			icon := "Monitor"
+			if index == 0 {
+				icon = "ChartNoAxesCombined"
+			} else if index == 3 {
+				icon = "Package"
+			}
+			fmt.Fprintf(&b, "    Icon: icons.%s(),\n", icon)
 		}
-		fmt.Fprintf(&b, "%s(),\n", icon)
 		if index == 1 || index == 4 {
 			fmt.Fprintf(&b, "    Description: %q,\n", cardCopy(locale, "EnvironmentDescription"))
 		} else if index == 2 {
@@ -169,7 +202,7 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 		case 0:
 			fmt.Fprintf(&b, "        ui.Text(c, %q).FontSize(theme.FontCaption).SingleLine().FontFeatures(\"tnum\")\n", cardCopy(locale, "StatsSummary"))
 		case 2:
-			b.WriteString("        ui.Text(c, fmt.Sprint(count)).FontSize(theme.FontCaption).FontFeatures(\"tnum\").ContentTransition(ui.ContentTransition{Numeric: true, Down: !model.More})\n        ui.Text(c, \"/ 3\").FontSize(theme.FontCaption).FontFeatures(\"tnum\")\n")
+			b.WriteString("        ui.Text(c, fmt.Sprint(done)).FontSize(theme.FontCaption).FontFeatures(\"tnum\").ContentTransition(ui.ContentTransition{Numeric: true, Down: !model.More})\n        ui.Text(c, \"/ 5\").FontSize(theme.FontCaption).FontFeatures(\"tnum\")\n")
 		case 3:
 			b.WriteString("        ui.Text(c, fmt.Sprintf(\"v%d\", model.Version)).FontSize(theme.FontCaption).SingleLine().FontFeatures(\"tnum\")\n")
 		default:
@@ -181,16 +214,7 @@ func expandableCardSource(index int, d *expandableCardDemo, locale string) strin
 		}
 		b.WriteString("}, func() {\n")
 		if index == 2 {
-			o := cardPlan(d, locale)
-			fmt.Fprintf(&b, "    checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: %q, Description: %q, Items: []checklist.TaskChecklistItem{\n", o.Title, o.Description)
-			for i, item := range o.Items {
-				state := "status.StatusDone"
-				if i == 2 {
-					state = "last"
-				}
-				fmt.Fprintf(&b, "        {ID: %q, Title: %q, State: %s},\n", item.ID, item.Title, state)
-			}
-			b.WriteString("    }})\n")
+			b.WriteString("    checklist.TodoList(c, plan)\n")
 		} else {
 			for i, pair := range cardRows(index, d, locale) {
 				value := fmt.Sprintf("%q", pair[1])

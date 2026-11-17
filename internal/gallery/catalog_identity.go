@@ -47,6 +47,7 @@ var navigationEnglishNames = map[string]string{
 	"抽屉":           "Drawer",
 	"对话框":          "Dialog",
 	"加载圈":          "Spinner",
+	"进度环":          "Progress Ring",
 	"骨架屏":          "Skeleton",
 	"饼环图":          "Pie & Donut",
 	"柱状图":          "Bar Chart",

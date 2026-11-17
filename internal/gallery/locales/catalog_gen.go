@@ -13132,12 +13132,36 @@ func (msgs Messages) ExpandCardTaskMotion() string {
 	return Catalog.Format(msgs.locale, "expandCardTaskMotion", nil)
 }
 
+// ExpandCardTaskMotionActive returns a localized message.
+func ExpandCardTaskMotionActive() string { return In(i18n.Locale()).ExpandCardTaskMotionActive() }
+
+// ExpandCardTaskMotionActive returns a localized message.
+func (msgs Messages) ExpandCardTaskMotionActive() string {
+	return Catalog.Format(msgs.locale, "expandCardTaskMotionActive", nil)
+}
+
 // ExpandCardTaskReview returns a localized message.
 func ExpandCardTaskReview() string { return In(i18n.Locale()).ExpandCardTaskReview() }
 
 // ExpandCardTaskReview returns a localized message.
 func (msgs Messages) ExpandCardTaskReview() string {
 	return Catalog.Format(msgs.locale, "expandCardTaskReview", nil)
+}
+
+// ExpandCardTaskStates returns a localized message.
+func ExpandCardTaskStates() string { return In(i18n.Locale()).ExpandCardTaskStates() }
+
+// ExpandCardTaskStates returns a localized message.
+func (msgs Messages) ExpandCardTaskStates() string {
+	return Catalog.Format(msgs.locale, "expandCardTaskStates", nil)
+}
+
+// ExpandCardTaskTokens returns a localized message.
+func ExpandCardTaskTokens() string { return In(i18n.Locale()).ExpandCardTaskTokens() }
+
+// ExpandCardTaskTokens returns a localized message.
+func (msgs Messages) ExpandCardTaskTokens() string {
+	return Catalog.Format(msgs.locale, "expandCardTaskTokens", nil)
 }
 
 // ExpandCardTokens returns a localized message.
@@ -33088,6 +33112,70 @@ func CatalogSpinnerArcShort() string { return In(i18n.Locale()).CatalogSpinnerAr
 // CatalogSpinnerArcShort returns a localized message.
 func (msgs Messages) CatalogSpinnerArcShort() string {
 	return Catalog.Format(msgs.locale, "catalog_spinner_arc_short", nil)
+}
+
+// ProgressRingExample returns a localized message.
+func ProgressRingExample() string { return In(i18n.Locale()).ProgressRingExample() }
+
+// ProgressRingExample returns a localized message.
+func (msgs Messages) ProgressRingExample() string {
+	return Catalog.Format(msgs.locale, "progressRingExample", nil)
+}
+
+// ProgressRingAdvance returns a localized message.
+func ProgressRingAdvance() string { return In(i18n.Locale()).ProgressRingAdvance() }
+
+// ProgressRingAdvance returns a localized message.
+func (msgs Messages) ProgressRingAdvance() string {
+	return Catalog.Format(msgs.locale, "progressRingAdvance", nil)
+}
+
+// ProgressRingCycleTotal returns a localized message.
+func ProgressRingCycleTotal() string { return In(i18n.Locale()).ProgressRingCycleTotal() }
+
+// ProgressRingCycleTotal returns a localized message.
+func (msgs Messages) ProgressRingCycleTotal() string {
+	return Catalog.Format(msgs.locale, "progressRingCycleTotal", nil)
+}
+
+// ProgressRingActive returns a localized message.
+func ProgressRingActive() string { return In(i18n.Locale()).ProgressRingActive() }
+
+// ProgressRingActive returns a localized message.
+func (msgs Messages) ProgressRingActive() string {
+	return Catalog.Format(msgs.locale, "progressRingActive", nil)
+}
+
+// ProgressRingReduced returns a localized message.
+func ProgressRingReduced() string { return In(i18n.Locale()).ProgressRingReduced() }
+
+// ProgressRingReduced returns a localized message.
+func (msgs Messages) ProgressRingReduced() string {
+	return Catalog.Format(msgs.locale, "progressRingReduced", nil)
+}
+
+// CatalogProgressRingName returns a localized message.
+func CatalogProgressRingName() string { return In(i18n.Locale()).CatalogProgressRingName() }
+
+// CatalogProgressRingName returns a localized message.
+func (msgs Messages) CatalogProgressRingName() string {
+	return Catalog.Format(msgs.locale, "catalog_progress_ring_name", nil)
+}
+
+// CatalogProgressRingPurpose returns a localized message.
+func CatalogProgressRingPurpose() string { return In(i18n.Locale()).CatalogProgressRingPurpose() }
+
+// CatalogProgressRingPurpose returns a localized message.
+func (msgs Messages) CatalogProgressRingPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_progress_ring_purpose", nil)
+}
+
+// CatalogProgressRingShort returns a localized message.
+func CatalogProgressRingShort() string { return In(i18n.Locale()).CatalogProgressRingShort() }
+
+// CatalogProgressRingShort returns a localized message.
+func (msgs Messages) CatalogProgressRingShort() string {
+	return Catalog.Format(msgs.locale, "catalog_progress_ring_short", nil)
 }
 
 // SendButtonName returns a localized message.

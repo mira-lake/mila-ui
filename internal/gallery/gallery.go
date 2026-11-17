@@ -73,6 +73,7 @@ type State struct {
 	AITodoModule            todoDemo
 	AITodoPreview           todoDemo
 	Spinner                 spinnerDemo
+	ProgressRing            progressRingDemo
 	Steppers                stepperFamily
 	Tabs                    tabsFamily
 	Breadcrumbs             breadcrumbFamily

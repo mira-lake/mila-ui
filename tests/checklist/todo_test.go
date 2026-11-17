@@ -1,8 +1,12 @@
 package checklist_test
 
 import (
+	"bytes"
 	"fmt"
 	"image"
+	"image/png"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -14,35 +18,30 @@ import (
 )
 
 func TestTodoSegmentRailUsesEachItemStateAndOrder(t *testing.T) {
-	state := checklist.TodoState{Open: true}
 	items := []checklist.TodoItem{{ID: "first", Title: "First"}, {ID: "second", Title: "Second", Status: checklist.TodoCompleted}, {ID: "third", Title: "Third"}}
+	var railBounds ui.Rect
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(20).Justify(ui.End).Children(func() {
-			checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items, ReduceMotion: true})
+		ui.Column(c).Width(360).Padding(20).Children(func() {
+			railBounds = checklist.TodoRail(c, checklist.TodoOptions{Items: items, ReduceMotion: true}).Bounds()
 		})
-	}, 440, 500)
-	panel, _ := tt.AccessByRole(ui.RolePopup, "任务清单")
+	}, 400, 80)
+	tt.Frame()
 	// Locate the decorative rail by its pixel pattern: three equal slots and
 	// two clear gaps, with the supplied middle item complete. This also rejects
-	// the old continuous aggregate fraction, which would light the first third.
+	// a continuous aggregate fraction, which would light the first third.
 	read := func(img *image.RGBA, x, y float32) uint8 { return img.RGBAAt(int(x), int(y)).R }
-	var railY float32
-	w := panel.Bounds.W - 38
-	for y := panel.Bounds.Y + 40; y < panel.Bounds.Y+70; y++ {
-		left, middle, right := read(tt.Image(), panel.Bounds.X+19+w/6, y), read(tt.Image(), panel.Bounds.X+19+w/2, y), read(tt.Image(), panel.Bounds.X+19+w*5/6, y)
-		gap := read(tt.Image(), panel.Bounds.X+19+w/3, y)
-		if middle > left+60 && middle > right+60 && left > gap+5 {
-			railY = y
-			break
-		}
-	}
-	if railY == 0 {
+	y := railBounds.Y + 1
+	left := read(tt.Image(), railBounds.X+railBounds.W/6, y)
+	middle := read(tt.Image(), railBounds.X+railBounds.W/2, y)
+	right := read(tt.Image(), railBounds.X+railBounds.W*5/6, y)
+	gap := read(tt.Image(), railBounds.X+railBounds.W/3, y)
+	if middle <= left+60 || middle <= right+60 || left <= gap+5 {
 		t.Fatal("no per-item segmented rail: the middle completion was not shown independently")
 	}
 	items[0], items[1] = items[1], items[0]
 	tt.Frame()
-	if read(tt.Image(), panel.Bounds.X+19+w/6, railY) <= read(tt.Image(), panel.Bounds.X+19+w/2, railY)+60 {
+	if read(tt.Image(), railBounds.X+railBounds.W/6, y) <= read(tt.Image(), railBounds.X+railBounds.W/2, y)+60 {
 		t.Fatal("segments followed old visual indices after host reordering")
 	}
 }
@@ -228,5 +227,155 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("closed popup retained its running animation")
+	}
+}
+
+func TestTodoRailAndTodoListInlineComposition(t *testing.T) {
+	items := []checklist.TodoItem{
+		{ID: "a", Title: "First", Status: checklist.TodoCompleted},
+		{ID: "b", Title: "Second", ActiveTitle: "Running second", Detail: "Verify detail", Status: checklist.TodoInProgress},
+		{ID: "c", Title: "Third", Status: checklist.TodoPending},
+	}
+	loading := false
+	var railBounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(360).Padding(16).Gap(12).Children(func() {
+			railBounds = checklist.TodoRail(c, checklist.TodoOptions{Items: items, ReduceMotion: true}).Bounds()
+			checklist.TodoList(c, checklist.TodoOptions{Title: "Plan", Items: items, Loading: loading, ReduceMotion: true})
+		})
+	}, 400, 420)
+	tt.SetLocale("en")
+	if railBounds.W <= 0 || railBounds.H != 2 {
+		t.Fatalf("inline TodoRail did not size to host: %+v", railBounds)
+	}
+	if _, ok := tt.AccessByRole(ui.RoleList, "Plan"); !ok {
+		t.Fatal("inline TodoList did not expose named list role")
+	}
+	active, ok := tt.AccessByRole(ui.RoleListItem, "Running second, In progress")
+	if !ok || active.Description != "Verify detail" {
+		t.Fatalf("inline TodoList missed active title or detail: %+v", active)
+	}
+	read := func(img *image.RGBA, x, y float32) uint8 { return img.RGBAAt(int(x), int(y)).R }
+	y := railBounds.Y + 1
+	if read(tt.Image(), railBounds.X+railBounds.W/6, y) <= read(tt.Image(), railBounds.X+railBounds.W*5/6, y)+60 {
+		t.Fatal("inline TodoRail did not highlight completed item before pending item")
+	}
+	slices.Reverse(items)
+	loading = true
+	tt.Frame()
+	if !tt.HasText("Updating plan…") {
+		t.Fatal("inline TodoList did not show loading announcement")
+	}
+	if read(tt.Image(), railBounds.X+railBounds.W*5/6, y) <= read(tt.Image(), railBounds.X+railBounds.W/6, y)+60 {
+		t.Fatal("inline TodoRail did not follow reordered items")
+	}
+	loading, items = false, nil
+	tt.Frame()
+	if !tt.HasText("No execution steps yet") {
+		t.Fatal("empty inline TodoList did not show empty message")
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("empty inline TodoList did not settle")
+	}
+}
+
+func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
+	var state checklist.TodoState
+	var items []checklist.TodoItem
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(20).Justify(ui.End).Children(func() {
+			checklist.TodoPopover(c, &state, checklist.TodoOptions{Items: items})
+		})
+	}, 440, 500)
+	tt.SetLocale("en")
+	if tt.FramePending() {
+		t.Fatal("empty TodoPopover started an unrequested animation")
+	}
+	emptyImg := bytes.Clone(tt.Image().Pix)
+
+	items = []checklist.TodoItem{
+		{ID: "a", Title: "First", Status: checklist.TodoCompleted},
+		{ID: "b", Title: "Second", Status: checklist.TodoInProgress},
+		{ID: "c", Title: "Third", Status: checklist.TodoPending},
+		{ID: "d", Title: "Fourth", Status: checklist.TodoPending},
+		{ID: "e", Title: "Fifth", Status: checklist.TodoPending},
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("nonempty TodoPopover trigger did not settle")
+	}
+	if !tt.HasText("1 / 5") || bytes.Equal(emptyImg, tt.Image().Pix) {
+		t.Fatal("trigger did not switch from empty icon to segmented ProgressRing and ratio")
+	}
+
+	oneDoneTrigger := bytes.Clone(tt.Image().Pix)
+	items[1].Status = checklist.TodoCompleted
+	items[2].Status = checklist.TodoInProgress
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("updated trigger ring did not settle")
+	}
+	if !tt.HasText("2 / 5") || bytes.Equal(oneDoneTrigger, tt.Image().Pix) {
+		t.Fatal("trigger ring did not reflect progress update")
+	}
+
+	if err := tt.Click("Todos"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(250 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RolePopup, "Todos"); !ok || !tt.HasText("2") {
+		t.Fatal("open popup header did not render ProgressRing center count")
+	}
+	openTwoDone := bytes.Clone(tt.Image().Pix)
+	items[2].Status = checklist.TodoCompleted
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("live popup update without running items did not settle")
+	}
+	if !tt.HasText("3 / 5") || bytes.Equal(openTwoDone, tt.Image().Pix) {
+		t.Fatal("open popup header ring did not reflect progress update")
+	}
+
+	if dir := os.Getenv("MILA_TODO_EVIDENCE"); dir != "" {
+		save := func(name string, dark, open bool, list []checklist.TodoItem) {
+			st := checklist.TodoState{Open: open}
+			ev := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(dark))
+				ui.Column(c).Fill().Padding(20).Justify(ui.End).AlignItems(ui.End).Children(func() {
+					checklist.TodoPopover(c, &st, checklist.TodoOptions{Items: list, ReduceMotion: true})
+				})
+			}, 440, 420)
+			ev.Frame()
+			f, err := os.Create(filepath.Join(dir, name+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = png.Encode(f, ev.Image())
+			closeErr := f.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if closeErr != nil {
+				t.Fatal(closeErr)
+			}
+		}
+		five := []checklist.TodoItem{
+			{ID: "1", Title: "检查现有界面", Status: checklist.TodoCompleted},
+			{ID: "2", Title: "调整布局与间距", Status: checklist.TodoCompleted},
+			{ID: "3", Title: "验证键盘交互", Status: checklist.TodoCompleted},
+			{ID: "4", Title: "运行回归检查", ActiveTitle: "正在运行回归检查", Status: checklist.TodoInProgress},
+			{ID: "5", Title: "整理交付说明", Status: checklist.TodoPending},
+		}
+		save("todo-trigger-empty-dark", true, false, nil)
+		save("todo-trigger-5-dark", true, false, five)
+		save("todo-trigger-5-light", false, false, five)
+		save("todo-popover-5-dark", true, true, five)
+		save("todo-popover-5-light", false, true, five)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -61,19 +62,19 @@ func (m *todoMount) Close() error {
 	return nil
 }
 
-// TodoPopover builds a count button and a native anchored popup outside the
-// message stream. Opening, closing and animation never edit or complete items.
-// The panel prefers the space above the trigger and flips when necessary.
-// Escape, outside presses and the close button dismiss it; explicit close and
-// Escape return focus to the trigger. Closed popups build no task rows.
-func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
-	if s == nil {
-		return ui.Element{}
-	}
-	done := 0
+type todoCountState struct {
+	initialized bool
+	lastDone    int
+}
+
+func todoSummary(c *ui.Context, o TodoOptions) (string, int, int) {
+	done, active := 0, 0
 	for _, item := range o.Items {
-		if item.Status == TodoCompleted {
+		switch item.Status {
+		case TodoCompleted:
 			done++
+		case TodoInProgress:
+			active++
 		}
 	}
 	title := o.Title
@@ -84,6 +85,34 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 		}
 		title = i18n.Text(c, key, nil)
 	}
+	return title, done, active
+}
+
+// TodoRail builds the decorative two-DIP segmented status rail for a finite
+// Todo list. Each segment follows the caller's item order and status; empty
+// lists build nothing.
+func TodoRail(c *ui.Context, o TodoOptions) ui.Element {
+	return todoRail(c, o, 0)
+}
+
+// TodoList builds a read-only inline Todo list using the shared monochrome
+// markers, optional active titles, details, loading announcement and empty
+// state. The host owns items, order and execution.
+func TodoList(c *ui.Context, o TodoOptions) ui.Element {
+	title, _, _ := todoSummary(c, o)
+	return todoList(c, o, title, 6).Disabled(o.Disabled)
+}
+
+// TodoPopover builds a progress button and a native anchored popup outside the
+// message stream. Opening, closing and animation never edit or complete items.
+// The panel prefers the space above the trigger and flips when necessary.
+// Escape, outside presses and the close button dismiss it; explicit close and
+// Escape return focus to the trigger. Closed popups build no task rows.
+func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
+	if s == nil {
+		return ui.Element{}
+	}
+	title, done, active := todoSummary(c, o)
 	count := fmt.Sprintf("%d / %d", done, len(o.Items))
 	if len(o.Items) == 0 {
 		count = "—"
@@ -95,8 +124,35 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 			summary = i18n.Text(c, "todoUpdating", nil)
 		}
 	}
-	trigger := button.Button(c, count, button.ButtonOptions{Icon: icons.ListTodo(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}}).
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	trigger := button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}).
 		Bind(&s.trigger).FontFeatures("tnum").Label(title).Description(summary).HasPopup(ui.PopupDialog).Expanded(s.Open)
+	countState := ui.Local(trigger, "todo-count", func() todoCountState { return todoCountState{} })
+	down := countState.initialized && done < countState.lastDone
+	countState.initialized, countState.lastDone = true, done
+	if len(o.Items) > 0 {
+		trigger.Gap(6)
+	}
+	trigger.Children(func() {
+		if len(o.Items) > 0 {
+			c.Key("ring")
+			progressring.Ring(c, progressring.Options{
+				Total:        len(o.Items),
+				Completed:    done,
+				InProgress:   active,
+				Size:         18,
+				ReduceMotion: o.ReduceMotion,
+			}).AccessHidden(true)
+		} else {
+			c.Key("button-icon")
+			size := button.Small.IconSize()
+			ui.Icon(c, icons.ListTodo()).Size(size, size).AccessHidden(true)
+		}
+		txt := ui.Text(c, count).SingleLine().FontFeatures("tnum")
+		if len(o.Items) > 0 && !reduced {
+			txt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
+		}
+	})
 	trigger.OnClick(func() { s.Open = !s.Open })
 	ui.Local(trigger, "todo-mount", func() todoMount { return todoMount{s} })
 	if trigger.IsDisabled() || c.WindowHidden() {
@@ -114,47 +170,31 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 			Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(8, 0, 0, 0).
 			AttachTo(trigger, ui.AnchorTopEnd, ui.AnchorBottomEnd).Label(title)
 		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, c.Theme().Border.Alpha(.65))
-		ui.Column(c).FillWidth().Shrink(0).Padding(16, 18, 14, 18).Gap(12).Children(func() {
+		ui.Column(c).FillWidth().Shrink(0).Padding(14, 18, 12, 18).
+			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.35)).Children(func() {
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(10).Children(func() {
+				if len(o.Items) > 0 {
+					c.Key("ring")
+					progressring.Ring(c, progressring.Options{
+						Total:        len(o.Items),
+						Completed:    done,
+						InProgress:   active,
+						Size:         progressring.Medium,
+						Center:       fmt.Sprint(done),
+						ReduceMotion: o.ReduceMotion,
+					}).AccessHidden(true)
+				}
 				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(600).Grow(1).MinWidth(0)
-				ui.Text(c, count).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Description(summary)
+				cnt := ui.Text(c, count).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Description(summary)
+				if len(o.Items) > 0 && !reduced {
+					cnt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
+				}
 				button.IconButton(c, i18n.Text(c, "todoClose", nil), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}).Size(24, 24).
 					OnClick(func() { s.Open = false; s.trigger.Focus(c) })
 			})
-			if len(o.Items) > 0 {
-				ui.Row(c).FillWidth().MinWidth(0).Height(2).Gap(min(4, max(0, panelWidth-38)/float32(len(o.Items))*.18)).AccessHidden(true).Children(func() {
-					for _, item := range o.Items {
-						c.Key(item.ID)
-						segment := ui.Box(c).Width(0).Grow(1).MinWidth(0).Height(2).Radius(1)
-						alpha := float32(.10)
-						if item.Status == TodoCompleted {
-							alpha = .72
-						} else if item.Status == TodoInProgress {
-							alpha = .32
-						}
-						if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-							alpha = segment.AnimateTo("item-status", alpha, ui.Animation{Duration: 180 * time.Millisecond})
-						}
-						segment.Background(c.Theme().Text.Alpha(alpha))
-					}
-				})
-			}
 		})
 		ui.Scroll(c).FillWidth().MinHeight(0).MaxHeight(max(1, min(380, room-80))).TrackScroll(&s.scroll).Scrollbars(true).Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(0, 18, 18, 18).Gap(4).Children(func() {
-				if o.Loading {
-					ui.Text(c, i18n.Text(c, "todoUpdating", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(4, 0, 8, 0)
-				}
-				ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleList).Label(title).Children(func() {
-					if len(o.Items) == 0 && !o.Loading {
-						ui.Text(c, i18n.Text(c, "todoEmpty", nil)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Padding(12, 0)
-					}
-					for _, item := range o.Items {
-						c.Key(item.ID)
-						todoRow(c, item, o.ReduceMotion)
-					}
-				})
-			})
+			todoList(c, o, title, 9).Padding(8, 18, 18, 18)
 		})
 	})
 	// Outside presses may focus a different control. Return only focus that
@@ -165,7 +205,55 @@ func TodoPopover(c *ui.Context, s *TodoState, o TodoOptions) ui.Element {
 	return trigger
 }
 
-func todoRow(c *ui.Context, item TodoItem, reduced bool) {
+func todoRail(c *ui.Context, o TodoOptions, widthHint float32) ui.Element {
+	if len(o.Items) == 0 {
+		return ui.Element{}
+	}
+	row := ui.Row(c).FillWidth().MinWidth(0).Height(2).AccessHidden(true)
+	width := widthHint
+	if width <= 0 {
+		width = row.Bounds().W
+		if width <= 0 {
+			width = 340
+		}
+	}
+	row.Gap(min(4, max(0, width)/float32(len(o.Items))*.18))
+	return row.Children(func() {
+		for _, item := range o.Items {
+			c.Key(item.ID)
+			segment := ui.Box(c).Width(0).Grow(1).MinWidth(0).Height(2).Radius(1)
+			alpha := float32(.10)
+			if item.Status == TodoCompleted {
+				alpha = .72
+			} else if item.Status == TodoInProgress {
+				alpha = .32
+			}
+			if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+				alpha = segment.AnimateTo("item-status", alpha, ui.Animation{Duration: 180 * time.Millisecond})
+			}
+			segment.Background(c.Theme().Text.Alpha(alpha))
+		}
+	})
+}
+
+func todoList(c *ui.Context, o TodoOptions, title string, rowPad float32) ui.Element {
+	return ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+		if o.Loading {
+			ui.Text(c, i18n.Text(c, "todoUpdating", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus).Padding(4, 0, 8, 0)
+		}
+		ui.Column(c).FillWidth().MinWidth(0).Role(ui.RoleList).Label(title).Children(func() {
+			if len(o.Items) == 0 && !o.Loading {
+				ui.Text(c, i18n.Text(c, "todoEmpty", nil)).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).Padding(12, 0)
+			}
+			for _, item := range o.Items {
+				c.Key(item.ID)
+				todoRow(c, item, o.ReduceMotion, rowPad)
+			}
+		})
+	})
+}
+
+func todoRow(c *ui.Context, item TodoItem, reduced bool, rowPad float32) {
 	text, key := item.Title, "todoUnknown"
 	switch item.Status {
 	case TodoPending:
@@ -179,7 +267,7 @@ func todoRow(c *ui.Context, item TodoItem, reduced bool) {
 		key = "todoCompleted"
 	}
 	name := i18n.Text(c, "todoItem", map[string]any{"title": text, "status": i18n.Text(c, key, nil)})
-	row := ui.Row(c).FillWidth().MinWidth(0).Padding(9, 0).Gap(12).AlignItems(ui.Start).Role(ui.RoleListItem).Label(name).Description(item.Detail)
+	row := ui.Row(c).FillWidth().MinWidth(0).Padding(rowPad, 0).Gap(12).AlignItems(ui.Start).Role(ui.RoleListItem).Label(name).Description(item.Detail)
 	row.Children(func() {
 		c.Key("marker")
 		marker := ui.Box(c).Size(16, 16).Margin(3, 0, 0, 0).Shrink(0).Radius(8).Center().AccessHidden(true)

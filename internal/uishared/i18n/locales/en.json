@@ -862,6 +862,18 @@
   "todoUnknown": "Unknown status",
   "todoItem": "{title}, {status}",
   "spinnerLoading": "Loading",
+  "progressRingLabel": "Progress",
+  "@progressRingCount": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "progressRingCount": "{done} / {total}",
   "@sendButtonSend": {
     "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
   },
