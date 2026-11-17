@@ -542,6 +542,10 @@ func (st *viewState) para(i int, base spanStyle) *para {
 	sb.block = i
 	sb.fade = st.fade
 	sb.tailBlur = st.o.Tail != nil
+	sb.revealBlur, sb.revealRise = 0, 0
+	if st.o.Reveal != nil && !sb.tailBlur {
+		sb.revealBlur, sb.revealRise = st.o.Reveal.Blur, st.o.Reveal.Rise
+	}
 	sb.notes = st.noteNumber
 	sb.math = st.o.InlineMath
 	sb.linkIcon = st.o.LinkIcon

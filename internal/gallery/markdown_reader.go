@@ -141,7 +141,7 @@ func (d *markdownReaderDemo) start(now time.Time, index int) {
 	if index == 14 {
 		unit = markdown.AtOnce
 	}
-	d.Reader.Native.Reveal = &markdown.Reveal{Unit: unit, CatchUp: 140 * time.Millisecond, Fade: 180 * time.Millisecond}
+	d.Reader.Native.Reveal = &markdown.Reveal{Unit: unit, CatchUp: 140 * time.Millisecond, Fade: 700 * time.Millisecond}
 }
 func (d *markdownReaderDemo) advance(c *ui.Context, active bool) {
 	if !d.Running {

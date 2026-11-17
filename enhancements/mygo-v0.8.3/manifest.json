@@ -59,6 +59,18 @@
     },
     {
       "kind": "sdk-derived",
+      "path": "ui/markdown/reveal.go",
+      "before": "7b1b96deffc3295076a152185d9457edcf18b715ca684e225eebbe7a4db07e46",
+      "after": "77ca09830bb138a34771d51f29d8f8495e16c0a93141c4ca3b0f1fd9a1ccb6e7"
+    },
+    {
+      "kind": "sdk-derived",
+      "path": "ui/markdown/reveal_motion_test.go",
+      "before": null,
+      "after": "de008eb09a9e4c0faa969358b284630ee084d6822111f8c14332d4a3ba95900a"
+    },
+    {
+      "kind": "sdk-derived",
       "path": "ui/markdown/review_motion_test.go",
       "before": null,
       "after": "0722a4d38dcd93d2215f804eb06685245a8b2fb5e5f14cbf4804a9fffb29127f"
@@ -73,7 +85,7 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/spans.go",
       "before": "c1ef9f281deb42fa2cbbe7d1ec33adf0c8c549998b4e461167b00f21b55edf36",
-      "after": "75689404f13b8e984ffe39876cc24581930b1a17943d7bf6ada83a522da91d27"
+      "after": "a96f8cdde9d0baf54fd442a8e741702e1947ffe7312638d15bc44fdfd7ad5b3c"
     },
     {
       "kind": "sdk-derived",
@@ -91,7 +103,7 @@
       "kind": "sdk-derived",
       "path": "ui/markdown/view.go",
       "before": "21cdde4f7a969bfeeba771835f638b45304417eb9cc0bc2e673c2c912563295a",
-      "after": "99605719ba077d7dcd2e22e416f4ac050706f50e3a801887206252e890309129"
+      "after": "a4449836379c8919250eacc2c393a0df240e88605dc3ac04a4b712283a04c1ef"
     },
     {
       "kind": "sdk-derived",

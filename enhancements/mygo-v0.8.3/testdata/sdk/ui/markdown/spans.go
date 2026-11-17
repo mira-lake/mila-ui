@@ -72,15 +72,16 @@ type spanStyle struct {
 }
 
 type spanBuilder struct {
-	d        *parser.Document
-	th       *Theme
-	block    int
-	in       []parser.Inline
-	p        *para
-	cur      *piece
-	tailBlur bool
-	fade     func(src int) float32 // the opacity of text at a source offset, while revealing
-	style    spanStyle
+	d                      *parser.Document
+	th                     *Theme
+	block                  int
+	in                     []parser.Inline
+	p                      *para
+	cur                    *piece
+	tailBlur               bool
+	revealBlur, revealRise float32
+	fade                   func(src int) float32 // the opacity of text at a source offset, while revealing
+	style                  spanStyle
 	// html is the stack of inline HTML tags open, as <b>.
 	html []string
 	// notes numbers footnotes by their definitions' order.
@@ -239,7 +240,19 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	if s.color.A > 0 {
 		sp.Color = s.color
 	}
-	if alpha < 1 {
+	motion := (sb.revealBlur > 0 || sb.revealRise > 0) && alpha < 1 && !sb.tailBlur
+	if motion {
+		pose := ui.TextGlyphMotion{Opacity: rawAlpha, OffsetY: sb.revealRise * sp.Size * (1 - rawAlpha)}
+		// The shadow atlas uses a diameter, CSS blur() uses Gaussian sigma.
+		// Bound mask variants while keeping opacity and baseline movement smooth.
+		pose.Blur = float32(int(2*sb.revealBlur*(1-rawAlpha)*4+.5)) / 4
+		frame := &ui.TextMotionFrame{Glyphs: make([]ui.TextGlyphMotion, utf8.RuneCountInString(text))}
+		for i := range frame.Glyphs {
+			frame.Glyphs[i] = pose
+		}
+		sp.Motion = frame
+	}
+	if alpha < 1 && !motion {
 		// Not quite transparent: a color of alpha 0 is none, the text's.
 		alpha = max(alpha, 0.02)
 		if sp.Color.A == 0 {

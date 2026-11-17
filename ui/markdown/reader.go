@@ -92,7 +92,9 @@ func MarkdownReader(c *ui.Context, s *MarkdownState, source string, o MarkdownRe
 	}
 	// Reveal is a caller-owned configuration, never copied with the Options map.
 	reveal := s.Native.Reveal
-	if o.Paused || c.WindowHidden() {
+	soft := readerReveal(reveal, s.face.Dark)
+	s.Native.Reveal = &soft
+	if o.Paused || c.WindowHidden() || c.Preferences().ReduceMotion {
 		s.Native.Reveal = &markdownStillReveal
 	}
 	defer func() { s.Native.Reveal = reveal }()

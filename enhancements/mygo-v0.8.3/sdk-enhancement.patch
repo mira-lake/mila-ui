@@ -633,6 +633,177 @@
 +		}
 +	}
 +}
+--- a/ui/markdown/reveal.go
++++ b/ui/markdown/reveal.go
+@@ -22,6 +22,11 @@
+ 	// Fade is how long text takes to fade in: 300 ms when zero, none when
+ 	// negative, nor when the desktop asks for less motion.
+ 	Fade time.Duration
++	// Blur is the initial Gaussian blur in DIPs; zero keeps ordinary fading.
++	Blur float32
++	// Rise is the initial downward offset in ems, settling onto the baseline.
++	// Blur or Rise enables the soft reveal curve without changing text geometry.
++	Rise float32
+ }
+ 
+ // RevealUnit is what Reveal shows at a time.
+@@ -83,6 +88,9 @@
+ 	pending := rs.revealing && rs.shown < len(rs.src) && !edited
+ 	rs.src = src
+ 	if !streaming && !pending || r.Unit == AtOnce || edited {
++		if edited {
++			rs.marks = rs.marks[:0]
++		}
+ 		rs.shown, rs.last, rs.revealing = len(src), now, streaming
+ 		return rs.shown, false
+ 	}
+@@ -127,7 +135,7 @@
+ 	next := min(rs.shown+n, target)
+ 	next = snap(src, next, target, r.Unit)
+ 	if next > rs.shown {
+-		rs.marks = append(rs.marks, revealMark{rs.shown, now})
++		rs.marks = append(rs.marks, revealMark{at: rs.shown, t: now})
+ 		rs.shown = next
+ 	}
+ 	return rs.shown, rs.shown < len(src)
+@@ -231,6 +239,17 @@
+ 	}
+ 	rs.fade = fade
+ 	marks := rs.marks
++	// A source lookup happens for every byte while spans split. Resolve the
++	// animation curve once per reveal mark, rather than once per source byte.
++	alphas := make([]float32, len(marks))
++	for i := range marks {
++		a := float32(now.Sub(marks[i].t)) / float32(fade)
++		if r.Blur > 0 || r.Rise > 0 {
++			alphas[i] = softRevealEase(a)
++		} else {
++			alphas[i] = min(1, float32(int(easeOut(a)*16))/16)
++		}
++	}
+ 	return func(src int) float32 {
+ 		if src < marks[0].at {
+ 			return 1
+@@ -245,10 +264,7 @@
+ 				hi = m
+ 			}
+ 		}
+-		age := now.Sub(marks[lo-1].t)
+-		a := float32(age) / float32(fade)
+-		// Quantized, so that the spans of text alike stay one.
+-		return min(1, float32(int(easeOut(a)*16))/16)
++		return alphas[lo-1]
+ 	}
+ }
+ 
+@@ -263,3 +279,26 @@
+ 
+ // revealed reports whether all of the source shows, done fading in.
+ func (rs *revealState) revealed() bool { return rs.shown >= len(rs.src) && !rs.fading() }
++
++// softRevealEase solves cubic-bezier(0.2, 0.7, 0.2, 1). Invert x first:
++// using elapsed time as the Bezier parameter gives a different arrival rhythm.
++func softRevealEase(t float32) float32 {
++	if t <= 0 {
++		return 0
++	}
++	if t >= 1 {
++		return 1
++	}
++	lo, hi := float32(0), float32(1)
++	for range 16 {
++		u := (lo + hi) / 2
++		x := .6*u - .6*u*u + u*u*u
++		if x < t {
++			lo = u
++		} else {
++			hi = u
++		}
++	}
++	u := (lo + hi) / 2
++	return 2.1*u - 1.2*u*u + .1*u*u*u
++}
+--- /dev/null
++++ b/ui/markdown/reveal_motion_test.go
+@@ -0,0 +1,78 @@
++package markdown
++
++import (
++	"bytes"
++	"math"
++	"testing"
++	"time"
++
++	"github.com/egoist/mygo/ui"
++)
++
++func TestSoftRevealCurveAndSourceCorrection(t *testing.T) {
++	// At Bezier parameter .5, x=.275 and y=.7625. Elapsed time is x.
++	if v := softRevealEase(.275); math.Abs(float64(v-.7625)) > .0001 {
++		t.Fatalf("curve=%v", v)
++	}
++	if softRevealEase(0) != 0 || softRevealEase(1) != 1 {
++		t.Fatal("curve endpoints drift")
++	}
++	now := time.Unix(1, 0)
++	rs := revealState{src: "original", shown: 8, marks: []revealMark{{0, now}}}
++	tt := ui.NewTester(func(c *ui.Context) { rs.step(c, "replacement", true, &Reveal{Blur: 8, Rise: .35}) }, 400, 100)
++	_ = tt
++	if rs.fading() {
++		t.Fatal("source correction reused old reveal marks")
++	}
++}
++
++func TestSoftRevealUsesNativeGlyphMotionAndReturnsToExactText(t *testing.T) {
++	for _, dark := range []bool{false, true} {
++		source, streaming := "Stable.\n\n", false
++		o := Options{Reveal: &Reveal{Fade: 700 * time.Millisecond, Blur: 8, Rise: .35}}
++		var st *viewState
++		tt := ui.NewTester(func(c *ui.Context) {
++			var e ui.Element
++			if streaming {
++				e = Stream(c, source, &o)
++			} else {
++				e = View(c, source, &o)
++			}
++			st = *ui.Local(e, stateKey{}, newState)
++		}, 600, 300)
++		tt.SetDark(dark)
++		streaming = true
++		source += "New **words** 中文."
++		tt.Frame()
++		tt.Advance(120 * time.Millisecond)
++		found := false
++		for _, pc := range st.paras {
++			for _, piece := range pc.p.pieces {
++				for _, span := range piece.spans {
++					if span.Motion != nil {
++						for _, pose := range span.Motion.Glyphs {
++							if pose.Opacity > 0 && pose.Opacity < 1 && pose.OffsetY > 0 && pose.Blur > 0 {
++								found = true
++							}
++						}
++					}
++				}
++			}
++		}
++		if !found {
++			t.Fatal("text had no blurred, rising native glyphs")
++		}
++		streaming = false
++		tt.Frame()
++		tt.Advance(time.Second)
++		if st.reveal.fading() {
++			t.Fatal("reveal did not finish")
++		}
++		settled := append([]byte(nil), tt.Image().Pix...)
++		o.Reveal = &Reveal{Fade: -1}
++		tt.Frame()
++		if !bytes.Equal(settled, tt.Image().Pix) {
++			t.Fatal("settled effect differs from ordinary native rendering")
++		}
++	}
++}
 --- /dev/null
 +++ b/ui/markdown/review_motion_test.go
 @@ -0,0 +1,25 @@
@@ -706,7 +877,7 @@
 +}
 --- a/ui/markdown/spans.go
 +++ b/ui/markdown/spans.go
-@@ -72,14 +72,15 @@
+@@ -72,14 +72,16 @@
  }
  
  type spanBuilder struct {
@@ -718,19 +889,20 @@
 -	cur   *piece
 -	fade  func(src int) float32 // the opacity of text at a source offset, while revealing
 -	style spanStyle
-+	d        *parser.Document
-+	th       *Theme
-+	block    int
-+	in       []parser.Inline
-+	p        *para
-+	cur      *piece
-+	tailBlur bool
-+	fade     func(src int) float32 // the opacity of text at a source offset, while revealing
-+	style    spanStyle
++	d                      *parser.Document
++	th                     *Theme
++	block                  int
++	in                     []parser.Inline
++	p                      *para
++	cur                    *piece
++	tailBlur               bool
++	revealBlur, revealRise float32
++	fade                   func(src int) float32 // the opacity of text at a source offset, while revealing
++	style                  spanStyle
  	// html is the stack of inline HTML tags open, as <b>.
  	html []string
  	// notes numbers footnotes by their definitions' order.
-@@ -205,6 +206,7 @@
+@@ -205,6 +207,7 @@
  }
  
  func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyle, link int, alpha float32) {
@@ -738,7 +910,28 @@
  	th := sb.th
  	sp := ui.Span{Text: text, Font: th.Font, Size: th.FontSize, Weight: s.weight, Italic: s.italic, Strikethrough: s.strike, Underline: s.underline}
  	if s.size != 0 {
-@@ -251,6 +253,12 @@
+@@ -237,7 +240,19 @@
+ 	if s.color.A > 0 {
+ 		sp.Color = s.color
+ 	}
+-	if alpha < 1 {
++	motion := (sb.revealBlur > 0 || sb.revealRise > 0) && alpha < 1 && !sb.tailBlur
++	if motion {
++		pose := ui.TextGlyphMotion{Opacity: rawAlpha, OffsetY: sb.revealRise * sp.Size * (1 - rawAlpha)}
++		// The shadow atlas uses a diameter, CSS blur() uses Gaussian sigma.
++		// Bound mask variants while keeping opacity and baseline movement smooth.
++		pose.Blur = float32(int(2*sb.revealBlur*(1-rawAlpha)*4+.5)) / 4
++		frame := &ui.TextMotionFrame{Glyphs: make([]ui.TextGlyphMotion, utf8.RuneCountInString(text))}
++		for i := range frame.Glyphs {
++			frame.Glyphs[i] = pose
++		}
++		sp.Motion = frame
++	}
++	if alpha < 1 && !motion {
+ 		// Not quite transparent: a color of alpha 0 is none, the text's.
+ 		alpha = max(alpha, 0.02)
+ 		if sp.Color.A == 0 {
+@@ -251,6 +266,12 @@
  	}
  	if sb.fade != nil {
  		sb.p.fading = sb.p.fading || alpha < 1
@@ -751,7 +944,7 @@
  	}
  	pc := sb.piece(link)
  	pc.spans = append(pc.spans, sp)
-@@ -312,11 +320,7 @@
+@@ -312,11 +333,7 @@
  			cs.code = true
  			// The code's text is its source's bytes but for the spaces
  			// stripped at its ends and line endings as spaces.
@@ -764,7 +957,7 @@
  		case parser.Emphasis:
  			cs := s
  			cs.italic = true
-@@ -356,7 +360,7 @@
+@@ -356,7 +373,7 @@
  			}
  			sb.add("["+alt+"]", n.Start, n.End, false, cs, link)
  		case parser.HTML:
@@ -773,7 +966,7 @@
  				sb.add(n.Text, n.Start, n.End, true, s, link)
  			}
  		case parser.Math:
-@@ -487,7 +491,7 @@
+@@ -487,7 +504,7 @@
  // inlineHTML applies the inline HTML tags of formatting language models
  // write, <b>, <i>, <code>, <br> and the like, and reports whether tag was
  // one: others show as text.
@@ -782,7 +975,7 @@
  	t := strings.ToLower(strings.Trim(tag, "<>/ \t\n"))
  	if i := strings.IndexAny(t, " \t\n"); i >= 0 {
  		t = t[:i]
-@@ -495,7 +499,7 @@
+@@ -495,7 +512,7 @@
  	closing := strings.HasPrefix(tag, "</")
  	switch t {
  	case "br":
@@ -791,7 +984,7 @@
  		return true
  	case "b", "strong", "i", "em", "u", "ins", "s", "del", "strike", "code", "kbd", "samp", "mark", "sub", "sup", "small":
  	default:
-@@ -591,3 +595,79 @@
+@@ -591,3 +608,79 @@
  	}
  	return off
  }
@@ -1346,15 +1539,19 @@
  		return
  	}
  	switch b.Kind {
-@@ -490,6 +541,7 @@
+@@ -490,6 +541,11 @@
  	sb := &st.sb
  	sb.block = i
  	sb.fade = st.fade
 +	sb.tailBlur = st.o.Tail != nil
++	sb.revealBlur, sb.revealRise = 0, 0
++	if st.o.Reveal != nil && !sb.tailBlur {
++		sb.revealBlur, sb.revealRise = st.o.Reveal.Blur, st.o.Reveal.Rise
++	}
  	sb.notes = st.noteNumber
  	sb.math = st.o.InlineMath
  	sb.linkIcon = st.o.LinkIcon
-@@ -552,7 +604,7 @@
+@@ -552,7 +608,7 @@
  			}
  		})
  	}
@@ -1363,7 +1560,7 @@
  	return el
  }
  
-@@ -800,3 +852,437 @@
+@@ -800,3 +856,437 @@
  		})
  	}
  }
