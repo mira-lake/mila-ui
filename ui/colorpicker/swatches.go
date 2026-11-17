@@ -17,11 +17,26 @@ type swatchItemKey struct {
 	ord   int
 }
 
+type swatchFocus struct {
+	order []ui.Color // snapshot of the proposed caller-owned list
+	index int        // -1 restores focus to the add button
+}
+
+func (f *swatchFocus) adopted(swatches []ui.Color, index int) bool {
+	return f != nil && f.index == index && slices.Equal(f.order, swatches)
+}
+
 var swatchItemSpring = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.08},
 }
 
 func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions, reduced bool) {
+	focus := state.swatchFocus
+	state.swatchFocus = nil
+	canMutate := !o.Disabled && !o.ReadOnly && o.OnSwatchesChange != nil
+	if !canMutate || len(o.Swatches) == 0 {
+		state.dragSwatchTo = 0
+	}
 	maxSwatches := o.MaxSwatches
 	if maxSwatches <= 0 {
 		maxSwatches = 7
@@ -33,7 +48,12 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 	t := c.Theme()
 	rtl := c.Direction() == ui.RightToLeft
 	editable := !o.Disabled && !o.ReadOnly
-	canMutate := editable && o.OnSwatchesChange != nil
+	current := color.SRGB()
+	propose := func(next []ui.Color, focusIndex int) {
+		// Move focus on the next build only if the host adopts this order.
+		state.swatchFocus = &swatchFocus{order: slices.Clone(next), index: focusIndex}
+		o.OnSwatchesChange(next)
+	}
 
 	c.Key("swatches-divider")
 	ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.65)).AccessHidden(true)
@@ -42,21 +62,21 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 	row := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).
 		Role(ui.RoleGroup).Label(i18n.Text(c, "colorPickerSwatchesLabel", nil))
 
+	var dragOrder []ui.Color
+	dragIndex := 0
 	row.Children(func() {
 		anyHeld := false
 		const swatchSize float32 = 28
 		const swatchPitch float32 = 34 // 28 + 6 gap
 
+		ordinals := make(map[ui.Color]int, len(o.Swatches))
 		for i, sw := range o.Swatches {
-			ord := 0
-			for j := range i {
-				if o.Swatches[j] == sw {
-					ord++
-				}
-			}
+			ord := ordinals[sw]
+			ordinals[sw] = ord + 1
 			c.Key(swatchItemKey{color: sw, ord: ord})
-			hexName := FormatColor(sw, FormatHex)
-			selected := sw.SRGB() == color.SRGB()
+			projected := sw.SRGB()
+			hexName := FormatColor(projected, FormatHex)
+			selected := projected == current
 
 			btn := ui.ButtonBase(c).Size(swatchSize, swatchSize).Shrink(0).Radius(7).
 				Label(i18n.Text(c, "colorPickerSwatchSelect", map[string]any{"color": hexName})).
@@ -77,30 +97,24 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 				btn.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 			}
 
-			if state.focusSwatchIdx == i {
+			if editable && focus.adopted(o.Swatches, i) {
 				btn.Focus()
-				state.focusSwatchIdx = -1
 			}
 
 			if editable {
-				swColor := sw
 				btn.OnClick(func() {
-					state.hsv = colorcore.FromRGBA8WithFallback(toCoreRGBA(swColor), state.hsv.H, state.hsv.S)
-					state.applyHSV(state.hsv, color, o.OnChange)
+					hsv := colorcore.FromRGBA8WithFallback(toCoreRGBA(projected), state.hsv.H, state.hsv.S)
+					state.applyHSV(hsv, color, o.OnChange)
 				})
 			}
 
 			if canMutate {
 				idx := i
-				_, _, _ = btn.Dragged()
-				px, _, _ := btn.PointerPosition()
-				pBtn, held := btn.PressedButton()
-				if held && pBtn == 0 {
+				dx, _, held := btn.Dragged()
+				if held {
 					anyHeld = true
-					if state.dragSwatchFrom < 0 {
-						state.dragSwatchFrom = idx
-					}
-					if state.dragSwatchFrom == idx {
+					if dx != 0 {
+						px, _, _ := btn.PointerPosition()
 						delta := px - swatchSize/2
 						if rtl {
 							delta = -delta
@@ -112,26 +126,20 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 							shift = -1
 						}
 						targetIdx := max(0, min(len(o.Swatches)-1, idx+shift))
-						if targetIdx != idx {
+						if targetIdx != idx && state.dragSwatchTo != targetIdx+1 {
 							next := slices.Clone(o.Swatches)
 							item := next[idx]
 							copy(next[idx:], next[idx+1:])
 							next = slices.Insert(next[:len(next)-1], targetIdx, item)
-							state.dragSwatchFrom = targetIdx
-							state.focusSwatchIdx = targetIdx
-							o.OnSwatchesChange(next)
+							dragOrder, dragIndex = next, targetIdx
 						}
+						state.dragSwatchTo = targetIdx + 1
 					}
 				}
 
 				removeAt := func() {
 					next := slices.Delete(slices.Clone(o.Swatches), idx, idx+1)
-					if len(next) > 0 {
-						state.focusSwatchIdx = min(idx, len(next)-1)
-					} else {
-						state.focusAddBtn = true
-					}
-					o.OnSwatchesChange(next)
+					propose(next, min(idx, len(next)-1))
 				}
 				stepOrder := func(delta int) {
 					dst := idx + delta
@@ -140,8 +148,7 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 					}
 					next := slices.Clone(o.Swatches)
 					next[idx], next[dst] = next[dst], next[idx]
-					state.focusSwatchIdx = dst
-					o.OnSwatchesChange(next)
+					propose(next, dst)
 				}
 
 				earlierKey, laterKey := ui.KeyLeft, ui.KeyRight
@@ -188,14 +195,13 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 			}
 			btn.Scale(hoverScale, hoverScale)
 
-			swColor := sw
 			focusVis := btn.FocusVisible()
 			dark := t.Dark
 			btn.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintColorWell(p, r, 7, swColor, dark)
+				paintColorWell(p, r, 7, projected, dark)
 				if selected {
 					ring := ui.RGB(255, 255, 255)
-					if colorcore.RelativeLuminance(toCoreRGBA(swColor)) > 0.45 && swColor.A > 140 {
+					if projected.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(projected)) > 0.45 {
 						ring = ui.RGB(24, 24, 22)
 					}
 					inset := ui.Rect{X: r.X + 3.5, Y: r.Y + 3.5, W: r.W - 7, H: r.H - 7}
@@ -208,7 +214,7 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 		}
 
 		if !anyHeld {
-			state.dragSwatchFrom = -1
+			state.dragSwatchTo = 0
 		}
 
 		if o.OnSwatchesChange != nil && len(o.Swatches) < maxSwatches {
@@ -219,9 +225,8 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 				Disabled(!canMutate).DimDisabled(o.Disabled).
 				Background(theme.Colors(t.Dark).Inset).
 				Border(1, t.Border)
-			if state.focusAddBtn {
+			if canMutate && focus.adopted(o.Swatches, -1) {
 				addBtn.Focus()
-				state.focusAddBtn = false
 			}
 			if canMutate {
 				if addBtn.Pressed() {
@@ -239,6 +244,10 @@ func swatchesStrip(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 			})
 		}
 	})
+	if dragOrder != nil {
+		// The host may update its slice in place, so finish reading it first.
+		propose(dragOrder, dragIndex)
+	}
 }
 
 func swatchMenuItem(c *ui.Context, item ui.Element, label string, icon *ui.SVG, disabled, danger bool, action func()) {
@@ -262,7 +271,5 @@ func swatchMenuItem(c *ui.Context, item ui.Element, label string, icon *ui.SVG, 
 		ui.Icon(c, icon).Size(14, 14).TextColor(fg).AccessHidden(true)
 		ui.Text(c, label).FontSize(12.5).TextColor(fg).SingleLine().AccessHidden(true)
 	})
-	if !disabled && item.Clicked() {
-		action()
-	}
+	item.OnClick(action)
 }

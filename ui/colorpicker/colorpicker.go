@@ -41,7 +41,8 @@ type ColorPickerOptions struct {
 // editor, background-composited WCAG contrast readout, and saved-swatch strip.
 // Set c.Key before calling and retain state and color on the window/object
 // model so label, value, working hue, and active draft survive appearance,
-// locale, and viewport width changes.
+// locale, and viewport width changes. OnChange reports interactive changes
+// to the 8-bit sRGB value after writing them to color.
 func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorPickerOptions) ui.Element {
 	if state == nil || color == nil {
 		panic("mila: colorpicker requires non-nil state and color")
@@ -57,8 +58,12 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 	if label == "" {
 		label = i18n.Text(c, "colorPickerLabel", nil)
 	}
-	hexCode := FormatColor(*color, FormatHex)
-	formatted := formatWorkingColor(state.hsv, toCoreRGBA(*color), state.Format)
+	current := color.SRGB()
+	hexCode := FormatColor(current, FormatHex)
+	formatted := hexCode
+	if state.Format != FormatHex {
+		formatted = FormatColor(current, state.Format)
+	}
 
 	c.Key("trigger")
 	trigger := ui.ButtonBase(c).
@@ -87,7 +92,6 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 		})
 	}
 
-	current := *color
 	dark := t.Dark
 	trigger.Children(func() {
 		c.Key("well")
@@ -145,8 +149,7 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 			panel.Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
 		}
 
-		canonical := formatWorkingColor(state.hsv, toCoreRGBA(*color), state.Format)
-		if (state.invalid || state.draft != canonical) && panel.Shortcut(0, ui.KeyEscape) {
+		if (state.invalid || state.draft != formatted) && panel.Shortcut(0, ui.KeyEscape) {
 			// Cancel an unnormalized or invalid draft anywhere in the panel
 			// before PopoverBase's OverlayShortcut dismisses the overlay.
 			state.ResetDraft(*color)
@@ -178,12 +181,12 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 			hdr.Children(func() {
 				c.Key("hdr-well")
 				ui.Box(c).Size(32, 32).Shrink(0).Radius(8).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-					paintColorWell(p, r, 8, *color, dark)
+					paintColorWell(p, r, 8, current, dark)
 				})
 				c.Key("hdr-meta")
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).AlignItems(ui.Start).AccessHidden(true).Children(func() {
 					ui.Text(c, label).FontSize(13).FontWeight(600).LineHeight(1.2).TextColor(t.Text).SingleLine().MinWidth(0)
-					ui.Text(c, FormatColor(*color, FormatHex)).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+					ui.Text(c, hexCode).FontSize(11.5).FontFeatures("tnum").LineHeight(1.2).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 				})
 				ui.Icon(c, chevron).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true)
 			})
@@ -229,8 +232,13 @@ func ColorPicker(c *ui.Context, state *ColorPickerState, color *ui.Color, o Colo
 	if state.Open != state.wasOpen {
 		if !state.Open {
 			state.editorFocused = false
+			state.spectrumPress = spectrumPress{}
+			state.hueInput = railInput{}
+			state.opacityInput = railInput{}
+			state.dragSwatchTo = 0
+			state.swatchFocus = nil
 			if !o.Disabled && !o.ReadOnly && !state.invalid && state.manualDraft {
-				state.normalizeValidDraft(*color)
+				state.normalizeDraft(*color)
 			}
 		}
 		state.wasOpen = state.Open
@@ -271,10 +279,7 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 					next := state.Format.Next()
 					state.Format = next
 					state.lastFormat = next
-					state.draft = formatWorkingColor(state.hsv, toCoreRGBA(*color), next)
-					state.manualDraft = false
-					state.invalid = false
-					state.gamutClamped = false
+					state.normalizeDraft(*color)
 					if o.OnFormatChange != nil {
 						o.OnFormatChange(next)
 					}
@@ -299,7 +304,6 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 			if state.Format == FormatOKLCH {
 				inputFontSize = 11.5
 			}
-			canonical := formatWorkingColor(state.hsv, toCoreRGBA(*color), state.Format)
 			frame.Children(func() {
 				c.Key("draft-editor")
 				editor = ui.TextInputBase(c, &state.draft).
@@ -312,7 +316,7 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 				focused := editor.Focused()
 				if state.editorFocused && !focused && editable && !state.invalid && state.manualDraft {
 					prevDraft := state.draft
-					state.normalizeValidDraft(*color)
+					state.normalizeDraft(*color)
 					if state.draft != prevDraft {
 						c.Invalidate()
 					}
@@ -321,9 +325,9 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 
 				editor.OnTextKey(func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEscape && k.Mods == 0 {
-						if state.invalid || k.Text() != canonical {
-							k.SetText(canonical)
+						if state.invalid || k.Text() != FormatColor(*color, state.Format) {
 							state.ResetDraft(*color)
+							k.SetText(state.Draft())
 							return true
 						}
 					}
@@ -355,18 +359,11 @@ func formatAndInputSection(c *ui.Context, state *ColorPickerState, color *ui.Col
 						} else {
 							state.hsv = colorcore.FromRGBA8WithFallback(parsed.RGBA, state.hsv.H, state.hsv.S)
 						}
-						state.alphaPct = state.hsv.A * 100
-						next := fromCoreRGBA(parsed.RGBA)
-						changed := *color != next
-						*color = next
-						state.lastColor = next
-						if changed && o.OnChange != nil {
-							o.OnChange(next)
-						}
+						state.adoptColor(color, fromCoreRGBA(parsed.RGBA), o.OnChange)
 					})
 					editor.OnSubmit(func() {
 						if !state.invalid {
-							state.normalizeValidDraft(*color)
+							state.normalizeDraft(*color)
 						}
 					})
 				}
@@ -411,7 +408,7 @@ func contrastSection(c *ui.Context, foreground ui.Color, o ColorPickerOptions) {
 		Children(func() {
 			ui.Row(c).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
 				if reading.Grade != ContrastUnknown && o.Background != nil {
-					bg := *o.Background
+					bg := o.Background.SRGB()
 					comp := reading.Composited
 					dark := t.Dark
 					ui.Box(c).Size(14, 14).Shrink(0).Radius(4).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
