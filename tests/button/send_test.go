@@ -2,12 +2,13 @@ package button_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func sendLabels() button.SendButtonLabels {
@@ -134,6 +135,145 @@ func TestSendButtonNilCallbacksStayInert(t *testing.T) {
 	}
 }
 
+func TestSendButtonRejectsPressAcrossActionChanges(t *testing.T) {
+	type phase struct {
+		status   button.SendStatus
+		empty    bool
+		disabled bool
+	}
+	ready := phase{status: button.SendIdle}
+	stop := phase{status: button.SendStreaming}
+	submitting := phase{status: button.SendSubmitting}
+	empty := phase{status: button.SendIdle, empty: true}
+	disabled := phase{status: button.SendIdle, disabled: true}
+	for _, test := range []struct {
+		name   string
+		start  phase
+		during []phase
+		end    phase
+	}{
+		{"send-to-stop", ready, []phase{stop}, stop},
+		{"stop-to-send", stop, []phase{ready}, ready},
+		{"submitting-to-stop", submitting, []phase{stop}, stop},
+		{"empty-to-send", empty, []phase{ready}, ready},
+		{"disabled-to-send", disabled, []phase{ready}, ready},
+		{"temporarily-disabled", ready, []phase{disabled, ready}, ready},
+		{"temporarily-submitting", ready, []phase{submitting, ready}, ready},
+		{"phase-changes-on-release-build", stop, nil, ready},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			current := test.start
+			sends, stops := 0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(20).Children(func() {
+					c.Key("send")
+					button.SendButton(c, button.SendButtonOptions{
+						Status: current.status, Empty: current.empty, Disabled: current.disabled,
+						Labels: sendLabels(), OnSend: func() { sends++ }, OnStop: func() { stops++ },
+					})
+				})
+			}, 280, 120)
+			startLabel := sendLabels().Send
+			switch test.start.status {
+			case button.SendSubmitting:
+				startLabel = sendLabels().Submitting
+			case button.SendStreaming:
+				startLabel = sendLabels().Stop
+			}
+			rect, ok := tt.Find(startLabel)
+			if !ok {
+				t.Fatalf("button %q missing", startLabel)
+			}
+			x, y := rect.X+rect.W/2, rect.Y+rect.H/2
+			tt.Press(x, y)
+			for _, next := range test.during {
+				current = next
+				tt.Frame()
+			}
+			current = test.end
+			tt.Release(x, y)
+			if sends != 0 || stops != 0 {
+				t.Fatalf("stale release dispatched send=%d stop=%d", sends, stops)
+			}
+			tt.ClickAt(x, y)
+			tt.Key(0, ui.KeySpace)
+			tt.Key(0, ui.KeyEnter)
+			wantSends, wantStops := 3, 0
+			if current.status == button.SendStreaming {
+				wantSends, wantStops = 0, 3
+			}
+			if sends != wantSends || stops != wantStops {
+				t.Fatalf("fresh activations dispatched send=%d stop=%d, want %d, %d", sends, stops, wantSends, wantStops)
+			}
+		})
+	}
+}
+
+func TestSendButtonRemountDropsThePriorPress(t *testing.T) {
+	shown, sends := true, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Padding(20).Children(func() {
+			if shown {
+				c.Key("send")
+				button.SendButton(c, button.SendButtonOptions{
+					Labels: sendLabels(), OnSend: func() { sends++ },
+				})
+			}
+		})
+	}, 280, 120)
+	r, ok := tt.Find("Send message")
+	if !ok {
+		t.Fatal("send button is missing")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	shown = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("unmounted button kept a frame pending")
+	}
+	shown = true
+	tt.Frame()
+	tt.Release(x, y)
+	if sends != 0 {
+		t.Fatal("release after remount activated the new button")
+	}
+	tt.ClickAt(x, y)
+	if sends != 1 {
+		t.Fatalf("fresh click after remount sent %d times", sends)
+	}
+}
+
+func TestSendButtonKeyRepeatDoesNotActivateNewAction(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		status := button.SendIdle
+		sends, stops := 0, 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			button.SendButton(c, button.SendButtonOptions{
+				Status: status, Labels: sendLabels(),
+				OnSend: func() { sends++ }, OnStop: func() { stops++ },
+			})
+		}, 280, 120)
+		tt.Key(0, ui.KeyTab)
+		tt.KeyDown(key)
+		if sends != 1 {
+			t.Fatalf("%v did not send once on key-down, got %d", key, sends)
+		}
+		status = button.SendStreaming
+		tt.Frame()
+		tt.KeyRepeat(0, key)
+		tt.KeyUp(key)
+		if stops != 0 {
+			t.Fatalf("%v held from Send stopped the new stream", key)
+		}
+		tt.Key(0, key)
+		if stops != 1 {
+			t.Fatalf("fresh %v activation stopped %d times", key, stops)
+		}
+	}
+}
+
 func TestSendButtonGeometryStaysFixedAcrossShapesSizesAndStates(t *testing.T) {
 	for _, shape := range []button.SendShape{button.SendRound, button.SendSquare} {
 		for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
@@ -189,24 +329,35 @@ func TestSendButtonSubmittingArcPaintsWithoutViewRebuilds(t *testing.T) {
 			})
 		})
 	}, 280, 120)
-	before := builds
-	first := append([]byte(nil), tt.Image().Pix...)
-	tt.Advance(300 * time.Millisecond)
-	if bytes.Equal(first, tt.Image().Pix) {
-		t.Fatal("submitting arc did not paint")
+	assertArc := func(moving bool) {
+		t.Helper()
+		before := builds
+		first := bytes.Clone(tt.Image().Pix)
+		tt.Advance(300 * time.Millisecond)
+		if moved := !bytes.Equal(first, tt.Image().Pix); moved != moving || tt.FramePending() != moving {
+			t.Fatalf("arc moved=%v, pending frame=%v, want both %v", moved, tt.FramePending(), moving)
+		}
+		if builds != before {
+			t.Fatalf("arc paint rebuilt the view %d times", builds-before)
+		}
 	}
-	if builds != before {
-		t.Fatalf("arc paint rebuilt the view %d times", builds-before)
-	}
-
+	assertArc(true)
+	tt.SetWindowActive(false)
+	assertArc(false)
+	tt.SetWindowActive(true)
+	assertArc(true)
+	tt.SetWindowHidden(true)
+	assertArc(false)
+	tt.SetWindowHidden(false)
+	assertArc(true)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	assertArc(false)
+	tt.SetPreferences(ui.Preferences{})
+	assertArc(true)
 	status = button.SendStreaming
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
-	settled := append([]byte(nil), tt.Image().Pix...)
-	tt.Advance(300 * time.Millisecond)
-	if !bytes.Equal(settled, tt.Image().Pix) || tt.FramePending() {
-		t.Fatal("arc kept painting after leaving submitting")
-	}
+	assertArc(false)
 }
 
 func TestSendButtonReducedMotionSubmittingStaysStill(t *testing.T) {
@@ -269,9 +420,13 @@ func TestSendButtonCrossfadesWithReducedMotion(t *testing.T) {
 			if mode == "system-reduced" {
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			}
+			ready := bytes.Clone(tt.Image().Pix)
 			status = button.SendStreaming
 			tt.Frame()
 			before := append([]byte(nil), tt.Image().Pix...)
+			if mode != "animated" && !bytes.Equal(ready, before) {
+				t.Fatal("outgoing glyph moved before its opacity changed")
+			}
 			tt.Advance(75 * time.Millisecond)
 			during := append([]byte(nil), tt.Image().Pix...)
 			if bytes.Equal(before, during) {
@@ -282,6 +437,13 @@ func TestSendButtonCrossfadesWithReducedMotion(t *testing.T) {
 			tt.Advance(100 * time.Millisecond)
 			if !bytes.Equal(settled, tt.Image().Pix) {
 				t.Fatalf("%s crossfade did not settle", mode)
+			}
+			if mode != "animated" {
+				status = button.SendIdle
+				tt.Frame()
+				if !bytes.Equal(settled, tt.Image().Pix) {
+					t.Fatal("outgoing stop glyph changed size before its opacity changed")
+				}
 			}
 		})
 	}
