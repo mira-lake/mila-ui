@@ -18,7 +18,7 @@ type contentGeometry struct {
 // messageContent clips the combined message, including attachment controls.
 // A cropped preview is inert: invisible or partially painted controls cannot
 // receive pointer, keyboard or accessibility actions before expansion finishes.
-func messageContent(c *ui.Context, expanded *bool, o Options) {
+func messageContent(c *ui.Context, expanded *bool, o Options, background ui.Color) {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Role(ui.RoleGroup)
 	state := ui.Local(root, "geometry", func() contentGeometry { return contentGeometry{} })
 	root.Children(func() {
@@ -92,7 +92,7 @@ func messageContent(c *ui.Context, expanded *bool, o Options) {
 			// the same appearance without masking every descendant. Translucent
 			// custom surfaces keep the hard preview clip instead of hiding them
 			// behind an invented opaque background.
-			bg := c.Theme().Surface
+			bg := background
 			// A trimmed text edge ends on a complete line, not a partial card.
 			// Keep that line readable; fade only while travelling beyond it.
 			if bg.A == 255 && (!trimmed || height > limit+.5) {

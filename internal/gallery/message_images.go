@@ -174,7 +174,7 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 			if d.IncludeFiles {
 				attachmentCount += len(m.Files)
 			}
-			speechbubble.Bubble(c, speechbubble.Options{Text: body, Expanded: &m.Expanded, Alignment: alignment, MaxWidth: 334,
+			speechbubble.Bubble(c, speechbubble.Options{Text: body, Expanded: &m.Expanded, Alignment: alignment, Unframed: side == 1, MaxWidth: 334,
 				AttachmentCount: attachmentCount,
 				Metadata:        messageCopy(c.Locale(), fmt.Sprintf("Meta%d", side)),
 				Actions: func() {

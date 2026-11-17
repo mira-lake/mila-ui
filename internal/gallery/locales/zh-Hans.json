@@ -3478,7 +3478,7 @@
   "bubbleContract": "默认靠右、最大宽度 640 DIP。消息内容（正文与附件）超过预览高度后一起折叠；短消息完整显示。展开恢复附件操作；复制全文与元信息保留在气泡外。每条消息按稳定身份保存展开状态。",
   "bubbleContractTitle": "布局与职责",
   "bubbleCopy": "复制正文",
-  "bubbleDescription0": "用户发言默认靠右。浅色底面、大圆角与低对比边线承载正文；轮次和复制按钮跟随右边缘，始终可见。",
+  "bubbleDescription0": "用户发言默认靠右。暖中性底色、细腻上沿高光与柔和接触阴影带出层次；轮次和复制按钮独立留在下方。",
   "bubbleDescription1": "消息行由宿主放入阅读栏，气泡负责行内对齐。短消息按内容收宽，底部信息跟随相同的位置。",
   "bubbleDescription2": "消息默认预览六行高度，正文与附件共用一个展开入口。",
   "bubbleLongBody": "先把信息放回它应该在的位置。\n\n这一段比较长，用来观察连续文字在窄窗口中的换行。中文、English、数字 123 和标点都应该自然排列，不需要把整条消息拉满屏幕。\n\n路径也属于正文：/workspace/examples/conversations/message-layout/preview/long-unbroken-resource-name.json\n\n保留空行，让每段意思之间有停顿。复制时得到的是原始正文，不带轮次，也不带按钮标签。",

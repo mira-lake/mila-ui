@@ -691,7 +691,7 @@
   "bubbleContract": "Trailing alignment and a 640 DIP cap are defaults. Text and attachments share one preview-height budget and disclosure. Short complete messages stay open. Expansion restores attachment actions; full copy and metadata remain outside. State follows the stable message identity.",
   "bubbleContractTitle": "Layout and ownership",
   "bubbleCopy": "Copy message",
-  "bubbleDescription0": "User messages align to the trailing edge. A soft surface, generous corners and a quiet outline frame the text; metadata and copy stay visible below it.",
+  "bubbleDescription0": "User messages align to the trailing edge. A warm neutral material, fine top highlight and soft contact shadow give the bubble depth; metadata and copy stay visible below it.",
   "bubbleDescription1": "The host places the message row in its reading column. The bubble owns alignment inside that row and fits short messages to their content.",
   "bubbleDescription2": "Preview six lines of message height. Text and attachments share one disclosure.",
   "bubbleLongBody": "Put each piece of information where it belongs.\n\nThis longer paragraph demonstrates wrapping in a narrow window. English, 中文, numbers 123 and punctuation should remain readable without stretching the message across an entire wide screen.\n\nPaths are part of the message too: /workspace/examples/conversations/message-layout/preview/long-unbroken-resource-name.json\n\nKeep blank lines between ideas. Copy returns the original body, without the turn number or button labels.",
