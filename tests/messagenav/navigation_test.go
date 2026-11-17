@@ -158,6 +158,43 @@ func TestRailKeyboardInspectionOwnsOnePreview(t *testing.T) {
 		list, _ := tt.AccessByRole(ui.RoleList, "")
 		t.Fatalf("keyboard/pointer preview handoff: chosen=%s focused=%v %v", chosen, list.Focused, tt.Texts())
 	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if tt.HasText("Second source detail") || tt.HasText("Third source detail") {
+		t.Fatal("Escape reopens the resting pointer preview")
+	}
+	first, _ := tt.Find("First")
+	tt.Move(first.X+first.W/2, first.Y+first.H/2)
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText("First source detail") {
+		t.Fatal("moving to another source did not restore pointer previews")
+	}
+	tt.Move(third.X+third.W/2, third.Y+third.H/2)
+	tt.Advance(300 * time.Millisecond)
+	if !tt.HasText("Third source detail") {
+		t.Fatal("returning to the dismissed source kept its preview suppressed")
+	}
+}
+
+func TestRailLongPreviewStaysWithinItsSurface(t *testing.T) {
+	var state messagenav.State
+	entries := []messagenav.Entry{{ID: "a", Meta: strings.Repeat("Source context ", 80), Label: strings.Repeat("An original source prompt\n", 35), Detail: strings.Repeat("Original response detail\n", 35)}}
+	tt := ui.NewTester(func(c *ui.Context) { messagenav.Rail(c, &state, entries, messagenav.Options{}) }, 500, 600)
+	tt.Move(18, 7)
+	tt.Advance(time.Second)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || tip.Bounds.W <= 0 || tip.Bounds.H <= 0 || tip.Bounds.H > 300 {
+		t.Fatalf("preview missing or exceeds its bounded height: %+v", tip.Bounds)
+	}
+	img := tt.Image()
+	for y := int(tip.Bounds.Y+tip.Bounds.H) + 12; y < 600; y++ {
+		background := img.RGBAAt(490, y)
+		for x := int(tip.Bounds.X) + 16; x < int(tip.Bounds.X+tip.Bounds.W)-16; x++ {
+			if img.RGBAAt(x, y) != background {
+				t.Fatalf("preview text escapes its surface at %d,%d", x, y)
+			}
+		}
+	}
 }
 
 func TestRailHoveredChapterIsTheUniqueWavePeak(t *testing.T) {
@@ -222,12 +259,22 @@ func TestDirectoryFilteringRemovesTheOldScrollFade(t *testing.T) {
 	}
 	var state messagenav.State
 	tt := newDirectory(&state)
-	list, _ := tt.AccessByRole(ui.RoleList, "")
+	list, ok := tt.AccessByRole(ui.RoleList, "")
+	if !ok || list.Bounds.W <= 0 || list.Bounds.H <= 0 {
+		t.Fatal("source list missing before scrolling")
+	}
 	tt.Wheel(list.Bounds.X+100, list.Bounds.Y+100, 0, 10000)
 	state.Query = "Paper"
 	tt.Frame()
 	reference := newDirectory(&messagenav.State{Query: "Paper"})
-	row, _ := reference.Find("Paper and binding")
+	row, ok := reference.Find("Paper and binding")
+	if !ok || row.W <= 0 || row.H <= 0 {
+		t.Fatal("reference source missing")
+	}
+	actual, ok := tt.Find("Paper and binding")
+	if !ok || actual != row {
+		t.Fatalf("filtered source missing or misplaced: actual=%+v want=%+v", actual, row)
+	}
 	got, want := tt.Image(), reference.Image()
 	for y := int(row.Y); y < int(row.Y+row.H); y++ {
 		for x := int(row.X); x < int(row.X+row.W); x++ {

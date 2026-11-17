@@ -27,14 +27,15 @@ type Entry struct {
 // State retains native viewport, keyboard inspection and local search text.
 // Keep one state per mounted navigation surface/window; do not copy after use.
 type State struct {
-	Query     string
-	list      ui.ListState
-	viewport  ui.ScrollState
-	cursor    int
-	inspected string
-	input     ui.Handle
-	revealed  string
-	preview   bool
+	Query          string
+	list           ui.ListState
+	viewport       ui.ScrollState
+	cursor         int
+	inspected      string
+	input          ui.Handle
+	revealed       string
+	preview        bool
+	dismissedHover string
 }
 
 // Options configures a bounded navigator. ActiveID and PendingID describe

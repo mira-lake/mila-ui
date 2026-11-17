@@ -47,8 +47,15 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 				}
 			}
 		}
-		list.OnChange(func() { s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() { s.preview = false })
+		hoveredID := ""
+		list.OnChange(func() { s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() {
+			s.preview = false
+			s.dismissedHover = hoveredID
+		})
 		_, _, over := list.PointerPosition()
+		if !over {
+			s.dismissedHover = ""
+		}
 		list.Rows(func(row ui.ListRow) {
 			keyboard := s.preview && row.ListFocused()
 			entry := entries[row.Index]
@@ -59,7 +66,13 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 			}
 			b.Busy(entry.ID == o.PendingID && o.PendingID != "")
 			b.OnClick(func() { s.preview = false; s.cursor = row.Index; choose(); s.list.Focus(c) })
-			_, y, _ := b.PointerPosition()
+			_, y, hovered := b.PointerPosition()
+			if hovered {
+				hoveredID = entry.ID
+				if entry.ID != s.dismissedHover {
+					s.dismissedHover = ""
+				}
+			}
 			distance := math.Abs(float64((y - pitch/2) / pitch))
 			if !over {
 				distance = 100
@@ -101,7 +114,7 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 			})
 			if focused {
 				ui.Overlay(row.Context, func() { preview(row.Context, b, entry) })
-			} else if !keyboard {
+			} else if !keyboard && (s.dismissedHover == "" || entry.ID != s.dismissedHover) {
 				ui.TooltipBase(row.Context, b, func(tip ui.Element) { previewContent(row.Context, tip, b, entry) })
 			}
 		})
@@ -119,10 +132,10 @@ func previewContent(c *ui.Context, tip, anchor ui.Element, entry Entry) {
 	w, _ := c.Size()
 	tip.AttachTo(anchor, ui.AnchorEnd, ui.AnchorStart).MarginStart(12).Width(min(280, max(80, w-80))).Padding(12, 16).Gap(6).Radius(12).Background(t.Surface).Border(1, t.Border).TextColor(t.Text)
 	tip.Children(func() {
-		ui.Text(c, entry.Meta).FontSize(11).TextColor(t.TextMuted)
-		ui.Text(c, entry.Label).FontSize(13).FontWeight(600).FillWidth().MinWidth(0).MaxHeight(64).Clip()
+		ui.Text(c, entry.Meta).FontSize(11).TextColor(t.TextMuted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
+		ui.Text(c, entry.Label).FontSize(13).FontWeight(600).FillWidth().MinWidth(0).MaxLines(3).Ellipsis("…")
 		if entry.Detail != "" {
-			ui.Text(c, entry.Detail).FontSize(12).TextColor(t.TextMuted).FillWidth().MinWidth(0).MaxHeight(120).Clip()
+			ui.Text(c, entry.Detail).FontSize(12).TextColor(t.TextMuted).FillWidth().MinWidth(0).MaxLines(6).Ellipsis("…")
 		}
 	})
 }
