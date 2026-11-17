@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
 func threadInfoCopy(c *ui.Context, label, value string) ui.Element {
@@ -27,7 +26,12 @@ func threadInfoPath(c *ui.Context, value, label string) {
 		ui.Themed(c, &code).Background(ui.Transparent).Grow(1).MinWidth(0).Children(func() {
 			descriptions.PathValue(c, value, descriptions.PathValueOptions{Compact: true})
 		})
-		sidebar.StyleRowAction(row, threadInfoCopy(c.Key("copy"), label, value), row.FocusWithin())
+		action := threadInfoCopy(c.Key("copy"), label, value)
+		if !row.Hovered() && !row.FocusWithin() {
+			// Unlike a navigation row, this read-only field has no keyboard
+			// stop that can reveal the action first. Keep the button tabbable.
+			action.Opacity(0)
+		}
 	})
 }
 

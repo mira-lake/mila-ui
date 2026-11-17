@@ -140,7 +140,7 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 						o.OnSelect(items[state.cursor].ID)
 					}
 				}).OnSubmit(func() {
-					if state.cursor >= 0 && state.cursor < count && !items[state.cursor].Disabled && o.OnActivate != nil {
+					if state.native.Focused(c) && state.cursor >= 0 && state.cursor < count && !items[state.cursor].Disabled && o.OnActivate != nil {
 						o.OnActivate(items[state.cursor].ID)
 					}
 				})

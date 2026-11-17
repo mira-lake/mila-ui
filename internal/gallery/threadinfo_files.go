@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"path"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/filetree"
@@ -10,9 +11,10 @@ import (
 )
 
 type threadInfoFileTree struct {
-	state  filetree.FileTreeState
-	files  map[string]threadInfoFile
-	counts map[string]int
+	state    filetree.FileTreeState
+	files    map[string]threadInfoFile
+	counts   map[string]int
+	snapshot []threadInfoFile
 }
 
 // Build one retained snapshot from the supplied comparison, without filesystem
@@ -21,6 +23,7 @@ func newThreadInfoFileTree(id string, files []threadInfoFile) *threadInfoFileTre
 	tree := &threadInfoFileTree{
 		state: filetree.FileTreeState{Ref: filetree.FileRef{Root: "/workspace/atlas", Source: "git", Window: id}},
 		files: make(map[string]threadInfoFile), counts: make(map[string]int),
+		snapshot: slices.Clone(files),
 	}
 	directories := make(map[string]*filetree.FileNode)
 	var directory func(string) *filetree.FileNode
@@ -68,6 +71,10 @@ func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files [
 	if tree == nil {
 		tree = newThreadInfoFileTree(id, files)
 		d.FileTrees[id] = tree
+	} else if !slices.Equal(tree.snapshot, files) {
+		next := newThreadInfoFileTree(id, files)
+		tree.state.Replace(next.state.Nodes)
+		tree.files, tree.counts, tree.snapshot = next.files, next.counts, next.snapshot
 	}
 	filetree.FileTree(c.Key(id), &tree.state, filetree.FileTreeOptions{
 		Label: threadInfoText(c.Locale(), "FilesChanged"), HideHeader: true, FitContent: true, Height: 800,
@@ -88,4 +95,6 @@ func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files [
 			}
 		},
 	}).BorderWidth(0).Radius(0)
+	// Replace can clear a removed cursor without an input-driven OnSelection.
+	d.Selected[id] = tree.state.Selected
 }

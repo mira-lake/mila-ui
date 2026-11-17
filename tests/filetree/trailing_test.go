@@ -80,3 +80,30 @@ func TestHierarchyGuideMirrorsWithNativeDirection(t *testing.T) {
 		t.Fatalf("guide did not mirror: LTR=%v RTL=%v", ink, mirrored)
 	}
 }
+
+func TestTrailingEnterDoesNotOpenAnotherSelectedFile(t *testing.T) {
+	s := filetree.FileTreeState{Selected: "a", Nodes: []*filetree.FileNode{
+		{ID: "a", Name: "a.go", Path: "/a.go"}, {ID: "b", Name: "b.go", Path: "/b.go"},
+	}}
+	var opened []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+			HideHeader: true, FitContent: true,
+			Activate: func(item filetree.FileTreeItem, permanent bool) {
+				if permanent {
+					opened = append(opened, item.ID)
+				}
+			},
+			Trailing: func(c *ui.Context, item filetree.FileTreeItem) {
+				ui.Button(c, "Action "+item.ID).OnClick(func() {})
+			},
+		})
+	}, 320, 180)
+	if err := tt.Click("Action b"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(opened) != 0 || s.Selected != "a" {
+		t.Fatalf("a trailing control submitted the tree's unrelated cursor: %v", opened)
+	}
+}

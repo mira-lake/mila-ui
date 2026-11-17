@@ -109,7 +109,7 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 			if o.OnActivate != nil {
 				name := ui.ButtonBase(c).Label(item.Title).Description(detail).Tooltip(tooltip).Height(rowHeight).
 					Width(titleWidth).MinWidth(0).Shrink(1).Radius(t.Radius).FontWeight(500).TextColor(t.Text).FocusRingOffset(0).
-					OnClick(o.OnActivate)
+					OnClick(o.OnActivate).OnShortcut(0, ui.KeyEnter, o.OnActivate)
 				highlight := !name.IsDisabled() && (name.Hovered() || name.FocusVisible())
 				if highlight && !o.Selected {
 					name.TextColor(theme.EmphasisColor(c, ui.Transparent))

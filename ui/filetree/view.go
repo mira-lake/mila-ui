@@ -225,7 +225,11 @@ func FileTree(c *ui.Context, s *FileTreeState, o FileTreeOptions) ui.Element {
 				o.OnSelection(s.Selection())
 			}
 			s.fileActivate(key, false, o)
-		}).OnSubmit(func() { s.fileActivate(m.current(), true, o) })
+		}).OnSubmit(func() {
+			if m.Outline.List.Focused(c) {
+				s.fileActivate(m.current(), true, o)
+			}
+		})
 		out.OnShortcut(0, ui.KeyF2, func() {
 			if !o.ReadOnly && o.Action != nil {
 				s.Edit(m.current(), FileTreeRename)

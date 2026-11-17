@@ -66,7 +66,7 @@ func threadInfoDescendants(id string) int {
 	return total
 }
 
-func threadInfoSearchAction(c *ui.Context, open *bool, query *string, target, trigger *ui.Handle, label, closeLabel string) {
+func threadInfoSearchAction(c *ui.Context, sectionOpen, open *bool, query *string, target, trigger *ui.Handle, label, closeLabel string) {
 	glyph := icons.Search()
 	if *open {
 		glyph, label = icons.X(), closeLabel
@@ -76,6 +76,7 @@ func threadInfoSearchAction(c *ui.Context, open *bool, query *string, target, tr
 		if !*open {
 			*query = ""
 		} else {
+			*sectionOpen = true
 			target.Focus(c)
 		}
 	})
@@ -94,7 +95,7 @@ func renderThreadInfoCollaboration(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	m := &d.Collaboration
 	d.section(c, "collaboration", t("Collaboration"), len(threadInfoCollaborators), func() {
-		threadInfoSearchAction(c, &m.Search, &m.Query, &m.queryField, &m.searchButton, t("SearchCollaboration"), t("CloseCollaborationSearch"))
+		threadInfoSearchAction(c, d.Open["collaboration"], &m.Search, &m.Query, &m.queryField, &m.searchButton, t("SearchCollaboration"), t("CloseCollaborationSearch"))
 	}, func() {
 		if m.Search {
 			input.StyleInput(c, ui.SearchField(c.Key("collaboration-query"), &m.Query)).
