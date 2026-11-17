@@ -34509,3 +34509,213 @@ func UsageContextOther() string { return In(i18n.Locale()).UsageContextOther() }
 func (msgs Messages) UsageContextOther() string {
 	return Catalog.Format(msgs.locale, "usageContextOther", nil)
 }
+
+// PixelButtonName returns a localized message.
+func PixelButtonName() string { return In(i18n.Locale()).PixelButtonName() }
+
+// PixelButtonName returns a localized message.
+func (msgs Messages) PixelButtonName() string {
+	return Catalog.Format(msgs.locale, "pixelButtonName", nil)
+}
+
+// PixelButtonPurpose returns a localized message.
+func PixelButtonPurpose() string { return In(i18n.Locale()).PixelButtonPurpose() }
+
+// PixelButtonPurpose returns a localized message.
+func (msgs Messages) PixelButtonPurpose() string {
+	return Catalog.Format(msgs.locale, "pixelButtonPurpose", nil)
+}
+
+// PixelButtonExampleTitle returns a localized message.
+func PixelButtonExampleTitle() string { return In(i18n.Locale()).PixelButtonExampleTitle() }
+
+// PixelButtonExampleTitle returns a localized message.
+func (msgs Messages) PixelButtonExampleTitle() string {
+	return Catalog.Format(msgs.locale, "pixelButtonExampleTitle", nil)
+}
+
+// PixelButtonDescription returns a localized message.
+func PixelButtonDescription() string { return In(i18n.Locale()).PixelButtonDescription() }
+
+// PixelButtonDescription returns a localized message.
+func (msgs Messages) PixelButtonDescription() string {
+	return Catalog.Format(msgs.locale, "pixelButtonDescription", nil)
+}
+
+// PixelButtonAction returns a localized message.
+func PixelButtonAction() string { return In(i18n.Locale()).PixelButtonAction() }
+
+// PixelButtonAction returns a localized message.
+func (msgs Messages) PixelButtonAction() string {
+	return Catalog.Format(msgs.locale, "pixelButtonAction", nil)
+}
+
+// PixelButtonDone returns a localized message.
+func PixelButtonDone() string { return In(i18n.Locale()).PixelButtonDone() }
+
+// PixelButtonDone returns a localized message.
+func (msgs Messages) PixelButtonDone() string {
+	return Catalog.Format(msgs.locale, "pixelButtonDone", nil)
+}
+
+// PixelButtonReadyHint returns a localized message.
+func PixelButtonReadyHint() string { return In(i18n.Locale()).PixelButtonReadyHint() }
+
+// PixelButtonReadyHint returns a localized message.
+func (msgs Messages) PixelButtonReadyHint() string {
+	return Catalog.Format(msgs.locale, "pixelButtonReadyHint", nil)
+}
+
+// PixelButtonBusyHint returns a localized message.
+func PixelButtonBusyHint() string { return In(i18n.Locale()).PixelButtonBusyHint() }
+
+// PixelButtonBusyHint returns a localized message.
+func (msgs Messages) PixelButtonBusyHint() string {
+	return Catalog.Format(msgs.locale, "pixelButtonBusyHint", nil)
+}
+
+// PixelButtonDoneHint returns a localized message.
+func PixelButtonDoneHint() string { return In(i18n.Locale()).PixelButtonDoneHint() }
+
+// PixelButtonDoneHint returns a localized message.
+func (msgs Messages) PixelButtonDoneHint() string {
+	return Catalog.Format(msgs.locale, "pixelButtonDoneHint", nil)
+}
+
+// PixelButtonLongRun returns a localized message.
+func PixelButtonLongRun() string { return In(i18n.Locale()).PixelButtonLongRun() }
+
+// PixelButtonLongRun returns a localized message.
+func (msgs Messages) PixelButtonLongRun() string {
+	return Catalog.Format(msgs.locale, "pixelButtonLongRun", nil)
+}
+
+// PixelButtonReduceMotion returns a localized message.
+func PixelButtonReduceMotion() string { return In(i18n.Locale()).PixelButtonReduceMotion() }
+
+// PixelButtonReduceMotion returns a localized message.
+func (msgs Messages) PixelButtonReduceMotion() string {
+	return Catalog.Format(msgs.locale, "pixelButtonReduceMotion", nil)
+}
+
+// PixelButtonDisabled returns a localized message.
+func PixelButtonDisabled() string { return In(i18n.Locale()).PixelButtonDisabled() }
+
+// PixelButtonDisabled returns a localized message.
+func (msgs Messages) PixelButtonDisabled() string {
+	return Catalog.Format(msgs.locale, "pixelButtonDisabled", nil)
+}
+
+// PixelButtonReset returns a localized message.
+func PixelButtonReset() string { return In(i18n.Locale()).PixelButtonReset() }
+
+// PixelButtonReset returns a localized message.
+func (msgs Messages) PixelButtonReset() string {
+	return Catalog.Format(msgs.locale, "pixelButtonReset", nil)
+}
+
+// PixelButtonSettingsNote returns a localized message.
+func PixelButtonSettingsNote() string { return In(i18n.Locale()).PixelButtonSettingsNote() }
+
+// PixelButtonSettingsNote returns a localized message.
+func (msgs Messages) PixelButtonSettingsNote() string {
+	return Catalog.Format(msgs.locale, "pixelButtonSettingsNote", nil)
+}
+
+// PixelButtonVariantsTitle returns a localized message.
+func PixelButtonVariantsTitle() string { return In(i18n.Locale()).PixelButtonVariantsTitle() }
+
+// PixelButtonVariantsTitle returns a localized message.
+func (msgs Messages) PixelButtonVariantsTitle() string {
+	return Catalog.Format(msgs.locale, "pixelButtonVariantsTitle", nil)
+}
+
+// PixelButtonVariantsDescription returns a localized message.
+func PixelButtonVariantsDescription() string {
+	return In(i18n.Locale()).PixelButtonVariantsDescription()
+}
+
+// PixelButtonVariantsDescription returns a localized message.
+func (msgs Messages) PixelButtonVariantsDescription() string {
+	return Catalog.Format(msgs.locale, "pixelButtonVariantsDescription", nil)
+}
+
+// PixelButtonSizes returns a localized message.
+func PixelButtonSizes() string { return In(i18n.Locale()).PixelButtonSizes() }
+
+// PixelButtonSizes returns a localized message.
+func (msgs Messages) PixelButtonSizes() string {
+	return Catalog.Format(msgs.locale, "pixelButtonSizes", nil)
+}
+
+// PixelButtonFaces returns a localized message.
+func PixelButtonFaces() string { return In(i18n.Locale()).PixelButtonFaces() }
+
+// PixelButtonFaces returns a localized message.
+func (msgs Messages) PixelButtonFaces() string {
+	return Catalog.Format(msgs.locale, "pixelButtonFaces", nil)
+}
+
+// PixelButtonSmall returns a localized message.
+func PixelButtonSmall() string { return In(i18n.Locale()).PixelButtonSmall() }
+
+// PixelButtonSmall returns a localized message.
+func (msgs Messages) PixelButtonSmall() string {
+	return Catalog.Format(msgs.locale, "pixelButtonSmall", nil)
+}
+
+// PixelButtonMedium returns a localized message.
+func PixelButtonMedium() string { return In(i18n.Locale()).PixelButtonMedium() }
+
+// PixelButtonMedium returns a localized message.
+func (msgs Messages) PixelButtonMedium() string {
+	return Catalog.Format(msgs.locale, "pixelButtonMedium", nil)
+}
+
+// PixelButtonLarge returns a localized message.
+func PixelButtonLarge() string { return In(i18n.Locale()).PixelButtonLarge() }
+
+// PixelButtonLarge returns a localized message.
+func (msgs Messages) PixelButtonLarge() string {
+	return Catalog.Format(msgs.locale, "pixelButtonLarge", nil)
+}
+
+// PixelButtonContractTitle returns a localized message.
+func PixelButtonContractTitle() string { return In(i18n.Locale()).PixelButtonContractTitle() }
+
+// PixelButtonContractTitle returns a localized message.
+func (msgs Messages) PixelButtonContractTitle() string {
+	return Catalog.Format(msgs.locale, "pixelButtonContractTitle", nil)
+}
+
+// PixelButtonContract returns a localized message.
+func PixelButtonContract() string { return In(i18n.Locale()).PixelButtonContract() }
+
+// PixelButtonContract returns a localized message.
+func (msgs Messages) PixelButtonContract() string {
+	return Catalog.Format(msgs.locale, "pixelButtonContract", nil)
+}
+
+// CatalogButtonPixelName returns a localized message.
+func CatalogButtonPixelName() string { return In(i18n.Locale()).CatalogButtonPixelName() }
+
+// CatalogButtonPixelName returns a localized message.
+func (msgs Messages) CatalogButtonPixelName() string {
+	return Catalog.Format(msgs.locale, "catalog_button_pixel_name", nil)
+}
+
+// CatalogButtonPixelPurpose returns a localized message.
+func CatalogButtonPixelPurpose() string { return In(i18n.Locale()).CatalogButtonPixelPurpose() }
+
+// CatalogButtonPixelPurpose returns a localized message.
+func (msgs Messages) CatalogButtonPixelPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_button_pixel_purpose", nil)
+}
+
+// CatalogButtonPixelSummary returns a localized message.
+func CatalogButtonPixelSummary() string { return In(i18n.Locale()).CatalogButtonPixelSummary() }
+
+// CatalogButtonPixelSummary returns a localized message.
+func (msgs Messages) CatalogButtonPixelSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_button_pixel_summary", nil)
+}

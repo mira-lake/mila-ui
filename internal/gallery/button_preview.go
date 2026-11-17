@@ -10,6 +10,10 @@ import (
 // Directory instances keep their own state; trying a card never changes the
 // document's example or navigates away. Only explicit usage links navigate.
 func (s *State) buttonFamilyPreview(c *ui.Context, id string) {
+	if id == pixelButtonID {
+		renderPixelButtonPreview(c)
+		return
+	}
 	d := buttonExampleState(&s.ButtonFamily.Previews, id)
 	if isUndoButton(id) {
 		renderUndoButton(c, id, d)
