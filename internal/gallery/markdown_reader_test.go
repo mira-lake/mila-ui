@@ -127,7 +127,7 @@ func TestMarkdownStreamReplayStartsFromOriginalSource(t *testing.T) {
 			base := d.StreamBase
 			tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, i, d, true) }, 620, 500)
 			for run := 1; run <= 2; run++ {
-				d.start(tt.Now(), i)
+				d.start(tt.Now())
 				if d.Source != base {
 					t.Fatalf("run %d started from stale source: %q", run, d.Source)
 				}
@@ -151,7 +151,7 @@ func TestMarkdownReaderStreamAndOriginalOwner(t *testing.T) {
 	d := newMarkdownReaderDemo(12)
 	active := true
 	tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 12, d, active) }, 620, 500)
-	d.start(tt.Now(), 12)
+	d.start(tt.Now())
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	if d.Chunk == 0 {
@@ -322,4 +322,45 @@ func TestMarkdownFindFixtureAndRegistration(t *testing.T) {
 		t.Fatal("find fixture lost long formatted document")
 	}
 	t.Logf("find fixture: %d source bytes, 18 reading stages, 7 visible keyword matches", len(source))
+}
+
+func TestMarkdownStreamSelectionFormAnimatesAndRetainsCopy(t *testing.T) {
+	d := newMarkdownReaderDemo(14)
+	tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, 14, d, true) }, 760, 500)
+	r, ok := tt.Find(strings.TrimSpace(d.StreamBase))
+	if !ok {
+		t.Fatal("selection form's original text missing")
+	}
+	tt.Press(r.X+2, r.Y+10)
+	tt.Move(r.X+90, r.Y+10)
+	tt.Release(r.X+90, r.Y+10)
+	tt.Key(ui.Cmd, ui.KeyC)
+	selected := tt.Clipboard()
+	if selected == "" {
+		t.Fatal("selection form has no native selection")
+	}
+	d.start(tt.Now())
+	tt.Frame()
+	tt.Advance(150 * time.Millisecond)
+	if d.Chunk == 0 || d.Revealed {
+		t.Fatal("selection form skipped the new text's entrance")
+	}
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != selected {
+		t.Fatal("selection form lost original copy while animating")
+	}
+	markdownImage(t, tt, "stream-selection-arrival")
+	for n := 0; n < 40 && !d.Done; n++ {
+		tt.Advance(150 * time.Millisecond)
+	}
+	tt.Advance(time.Second)
+	if !d.Done || !d.Revealed {
+		t.Fatal("selection form did not finish its entrance")
+	}
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != selected {
+		t.Fatal("selection form lost original copy after completion")
+	}
 }

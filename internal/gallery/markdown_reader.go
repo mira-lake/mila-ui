@@ -126,7 +126,7 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 	return d
 }
 func markdownCopy(locale, key string) string { return galleryText(locale, "markdownReader"+key) }
-func (d *markdownReaderDemo) start(now time.Time, index int) {
+func (d *markdownReaderDemo) start(now time.Time) {
 	d.Running, d.Done, d.Chunk, d.Due, d.PausedAt = true, false, 0, now.Add(110*time.Millisecond), time.Time{}
 	d.Source = d.StreamBase
 	unit := markdown.ByWord
@@ -136,9 +136,6 @@ func (d *markdownReaderDemo) start(now time.Time, index int) {
 	case "line":
 		unit = markdown.ByLine
 	case "once":
-		unit = markdown.AtOnce
-	}
-	if index == 14 {
 		unit = markdown.AtOnce
 	}
 	d.Reader.Native.Reveal = &markdown.Reveal{Unit: unit, CatchUp: 140 * time.Millisecond, Fade: 700 * time.Millisecond}
@@ -436,7 +433,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 						picker.Select(c, &d.Reveal, opts, picker.SelectOptions{Label: markdownCopy(c.Locale(), "Reveal")}).Width(220)
 					}
 					now := c.Now()
-					button.Button(c, markdownCopy(c.Locale(), "Start"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral}}).AlignSelf(ui.Start).KeepFocus().Disabled(d.Running).OnClick(func() { d.start(now, i) })
+					button.Button(c, markdownCopy(c.Locale(), "Start"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral}}).AlignSelf(ui.Start).KeepFocus().Disabled(d.Running).OnClick(func() { d.start(now) })
 				}
 			}
 		}
