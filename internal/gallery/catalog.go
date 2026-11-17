@@ -88,6 +88,8 @@ func LookupCatalogID(id string) (CatalogEntry, bool) {
 	switch id {
 	case "message-images-compact", "message-images-collected", "message-attachments-mixed":
 		id = messageAttachmentsID
+	case "message-search", "message-chapter-directory":
+		id = "message-chapter-rail"
 	}
 	if id == "mila-code-03" {
 		id = "shell-layout"

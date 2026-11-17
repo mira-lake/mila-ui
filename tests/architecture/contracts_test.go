@@ -65,6 +65,7 @@ var responsibilityLayer = map[string]int{
 	"ui/reorderlist": 2, "ui/stepper": 2, "ui/surface": 2, "ui/tableofcontents": 2, "ui/tabs": 2, "ui/toolbar": 2, "ui/speechbubble": 2, "internal/uishared/codechrome": 2,
 	"ui/notificationcenter": 2,
 	"ui/searchresults":      2,
+	"ui/messagenav":         2,
 	"ui/selectionbar":       2,
 	"ui/filter":             3, "ui/recorder": 3, "ui/dropzone": 3,
 	"ui/imageviewer": 3, "ui/taskcard": 3,
@@ -76,6 +77,7 @@ var responsibilityLayer = map[string]int{
 }
 
 var peerComposition = map[string]map[string]bool{
+	"ui/messagenav":                   {"ui/surface": true},
 	"internal/uishared/terrainnative": {"internal/uikernel/terraincore": true},
 	"ui/editabletext":                 {"ui/button": true},
 	"ui/input":                        {"ui/button": true},

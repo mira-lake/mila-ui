@@ -33405,3 +33405,333 @@ func BubblePreviewLines() string { return In(i18n.Locale()).BubblePreviewLines()
 func (msgs Messages) BubblePreviewLines() string {
 	return Catalog.Format(msgs.locale, "bubblePreviewLines", nil)
 }
+
+// MessageNavName0 returns a localized message.
+func MessageNavName0() string { return In(i18n.Locale()).MessageNavName0() }
+
+// MessageNavName0 returns a localized message.
+func (msgs Messages) MessageNavName0() string {
+	return Catalog.Format(msgs.locale, "messageNavName0", nil)
+}
+
+// MessageNavName1 returns a localized message.
+func MessageNavName1() string { return In(i18n.Locale()).MessageNavName1() }
+
+// MessageNavName1 returns a localized message.
+func (msgs Messages) MessageNavName1() string {
+	return Catalog.Format(msgs.locale, "messageNavName1", nil)
+}
+
+// MessageNavPurpose0 returns a localized message.
+func MessageNavPurpose0() string { return In(i18n.Locale()).MessageNavPurpose0() }
+
+// MessageNavPurpose0 returns a localized message.
+func (msgs Messages) MessageNavPurpose0() string {
+	return Catalog.Format(msgs.locale, "messageNavPurpose0", nil)
+}
+
+// MessageNavPurpose1 returns a localized message.
+func MessageNavPurpose1() string { return In(i18n.Locale()).MessageNavPurpose1() }
+
+// MessageNavPurpose1 returns a localized message.
+func (msgs Messages) MessageNavPurpose1() string {
+	return Catalog.Format(msgs.locale, "messageNavPurpose1", nil)
+}
+
+// MessageNavConversation returns a localized message.
+func MessageNavConversation() string { return In(i18n.Locale()).MessageNavConversation() }
+
+// MessageNavConversation returns a localized message.
+func (msgs Messages) MessageNavConversation() string {
+	return Catalog.Format(msgs.locale, "messageNavConversation", nil)
+}
+
+// MessageNavReading returns a localized message.
+func MessageNavReading() string { return In(i18n.Locale()).MessageNavReading() }
+
+// MessageNavReading returns a localized message.
+func (msgs Messages) MessageNavReading() string {
+	return Catalog.Format(msgs.locale, "messageNavReading", nil)
+}
+
+// MessageNavTurn returns a localized message.
+func MessageNavTurn() string { return In(i18n.Locale()).MessageNavTurn() }
+
+// MessageNavTurn returns a localized message.
+func (msgs Messages) MessageNavTurn() string {
+	return Catalog.Format(msgs.locale, "messageNavTurn", nil)
+}
+
+// MessageNavChapterMeta returns a localized message.
+func MessageNavChapterMeta() string { return In(i18n.Locale()).MessageNavChapterMeta() }
+
+// MessageNavChapterMeta returns a localized message.
+func (msgs Messages) MessageNavChapterMeta() string {
+	return Catalog.Format(msgs.locale, "messageNavChapterMeta", nil)
+}
+
+// MessageNavLabel returns a localized message.
+func MessageNavLabel() string { return In(i18n.Locale()).MessageNavLabel() }
+
+// MessageNavLabel returns a localized message.
+func (msgs Messages) MessageNavLabel() string {
+	return Catalog.Format(msgs.locale, "messageNavLabel", nil)
+}
+
+// MessageNavLatest returns a localized message.
+func MessageNavLatest() string { return In(i18n.Locale()).MessageNavLatest() }
+
+// MessageNavLatest returns a localized message.
+func (msgs Messages) MessageNavLatest() string {
+	return Catalog.Format(msgs.locale, "messageNavLatest", nil)
+}
+
+// MessageNavPrompt1 returns a localized message.
+func MessageNavPrompt1() string { return In(i18n.Locale()).MessageNavPrompt1() }
+
+// MessageNavPrompt1 returns a localized message.
+func (msgs Messages) MessageNavPrompt1() string {
+	return Catalog.Format(msgs.locale, "messageNavPrompt1", nil)
+}
+
+// MessageNavReply1 returns a localized message.
+func MessageNavReply1() string { return In(i18n.Locale()).MessageNavReply1() }
+
+// MessageNavReply1 returns a localized message.
+func (msgs Messages) MessageNavReply1() string {
+	return Catalog.Format(msgs.locale, "messageNavReply1", nil)
+}
+
+// MessageNavPrompt2 returns a localized message.
+func MessageNavPrompt2() string { return In(i18n.Locale()).MessageNavPrompt2() }
+
+// MessageNavPrompt2 returns a localized message.
+func (msgs Messages) MessageNavPrompt2() string {
+	return Catalog.Format(msgs.locale, "messageNavPrompt2", nil)
+}
+
+// MessageNavReply2 returns a localized message.
+func MessageNavReply2() string { return In(i18n.Locale()).MessageNavReply2() }
+
+// MessageNavReply2 returns a localized message.
+func (msgs Messages) MessageNavReply2() string {
+	return Catalog.Format(msgs.locale, "messageNavReply2", nil)
+}
+
+// MessageNavChapter1 returns a localized message.
+func MessageNavChapter1() string { return In(i18n.Locale()).MessageNavChapter1() }
+
+// MessageNavChapter1 returns a localized message.
+func (msgs Messages) MessageNavChapter1() string {
+	return Catalog.Format(msgs.locale, "messageNavChapter1", nil)
+}
+
+// MessageNavChapterDetail1 returns a localized message.
+func MessageNavChapterDetail1() string { return In(i18n.Locale()).MessageNavChapterDetail1() }
+
+// MessageNavChapterDetail1 returns a localized message.
+func (msgs Messages) MessageNavChapterDetail1() string {
+	return Catalog.Format(msgs.locale, "messageNavChapterDetail1", nil)
+}
+
+// MessageNavPrompt3 returns a localized message.
+func MessageNavPrompt3() string { return In(i18n.Locale()).MessageNavPrompt3() }
+
+// MessageNavPrompt3 returns a localized message.
+func (msgs Messages) MessageNavPrompt3() string {
+	return Catalog.Format(msgs.locale, "messageNavPrompt3", nil)
+}
+
+// MessageNavReply3 returns a localized message.
+func MessageNavReply3() string { return In(i18n.Locale()).MessageNavReply3() }
+
+// MessageNavReply3 returns a localized message.
+func (msgs Messages) MessageNavReply3() string {
+	return Catalog.Format(msgs.locale, "messageNavReply3", nil)
+}
+
+// MessageNavPrompt4 returns a localized message.
+func MessageNavPrompt4() string { return In(i18n.Locale()).MessageNavPrompt4() }
+
+// MessageNavPrompt4 returns a localized message.
+func (msgs Messages) MessageNavPrompt4() string {
+	return Catalog.Format(msgs.locale, "messageNavPrompt4", nil)
+}
+
+// MessageNavReply4 returns a localized message.
+func MessageNavReply4() string { return In(i18n.Locale()).MessageNavReply4() }
+
+// MessageNavReply4 returns a localized message.
+func (msgs Messages) MessageNavReply4() string {
+	return Catalog.Format(msgs.locale, "messageNavReply4", nil)
+}
+
+// MessageNavChapter2 returns a localized message.
+func MessageNavChapter2() string { return In(i18n.Locale()).MessageNavChapter2() }
+
+// MessageNavChapter2 returns a localized message.
+func (msgs Messages) MessageNavChapter2() string {
+	return Catalog.Format(msgs.locale, "messageNavChapter2", nil)
+}
+
+// MessageNavChapterDetail2 returns a localized message.
+func MessageNavChapterDetail2() string { return In(i18n.Locale()).MessageNavChapterDetail2() }
+
+// MessageNavChapterDetail2 returns a localized message.
+func (msgs Messages) MessageNavChapterDetail2() string {
+	return Catalog.Format(msgs.locale, "messageNavChapterDetail2", nil)
+}
+
+// MessageNavChapter3 returns a localized message.
+func MessageNavChapter3() string { return In(i18n.Locale()).MessageNavChapter3() }
+
+// MessageNavChapter3 returns a localized message.
+func (msgs Messages) MessageNavChapter3() string {
+	return Catalog.Format(msgs.locale, "messageNavChapter3", nil)
+}
+
+// MessageNavChapterDetail3 returns a localized message.
+func MessageNavChapterDetail3() string { return In(i18n.Locale()).MessageNavChapterDetail3() }
+
+// MessageNavChapterDetail3 returns a localized message.
+func (msgs Messages) MessageNavChapterDetail3() string {
+	return Catalog.Format(msgs.locale, "messageNavChapterDetail3", nil)
+}
+
+// MessageNavPrompt5 returns a localized message.
+func MessageNavPrompt5() string { return In(i18n.Locale()).MessageNavPrompt5() }
+
+// MessageNavPrompt5 returns a localized message.
+func (msgs Messages) MessageNavPrompt5() string {
+	return Catalog.Format(msgs.locale, "messageNavPrompt5", nil)
+}
+
+// MessageNavReply5 returns a localized message.
+func MessageNavReply5() string { return In(i18n.Locale()).MessageNavReply5() }
+
+// MessageNavReply5 returns a localized message.
+func (msgs Messages) MessageNavReply5() string {
+	return Catalog.Format(msgs.locale, "messageNavReply5", nil)
+}
+
+// MessageNavPrompt6 returns a localized message.
+func MessageNavPrompt6() string { return In(i18n.Locale()).MessageNavPrompt6() }
+
+// MessageNavPrompt6 returns a localized message.
+func (msgs Messages) MessageNavPrompt6() string {
+	return Catalog.Format(msgs.locale, "messageNavPrompt6", nil)
+}
+
+// MessageNavReply6 returns a localized message.
+func MessageNavReply6() string { return In(i18n.Locale()).MessageNavReply6() }
+
+// MessageNavReply6 returns a localized message.
+func (msgs Messages) MessageNavReply6() string {
+	return Catalog.Format(msgs.locale, "messageNavReply6", nil)
+}
+
+// MessageNavChapter4 returns a localized message.
+func MessageNavChapter4() string { return In(i18n.Locale()).MessageNavChapter4() }
+
+// MessageNavChapter4 returns a localized message.
+func (msgs Messages) MessageNavChapter4() string {
+	return Catalog.Format(msgs.locale, "messageNavChapter4", nil)
+}
+
+// MessageNavChapterDetail4 returns a localized message.
+func MessageNavChapterDetail4() string { return In(i18n.Locale()).MessageNavChapterDetail4() }
+
+// MessageNavChapterDetail4 returns a localized message.
+func (msgs Messages) MessageNavChapterDetail4() string {
+	return Catalog.Format(msgs.locale, "messageNavChapterDetail4", nil)
+}
+
+// MessageNavPrompt7 returns a localized message.
+func MessageNavPrompt7() string { return In(i18n.Locale()).MessageNavPrompt7() }
+
+// MessageNavPrompt7 returns a localized message.
+func (msgs Messages) MessageNavPrompt7() string {
+	return Catalog.Format(msgs.locale, "messageNavPrompt7", nil)
+}
+
+// MessageNavReply7 returns a localized message.
+func MessageNavReply7() string { return In(i18n.Locale()).MessageNavReply7() }
+
+// MessageNavReply7 returns a localized message.
+func (msgs Messages) MessageNavReply7() string {
+	return Catalog.Format(msgs.locale, "messageNavReply7", nil)
+}
+
+// MessageNavPrompt8 returns a localized message.
+func MessageNavPrompt8() string { return In(i18n.Locale()).MessageNavPrompt8() }
+
+// MessageNavPrompt8 returns a localized message.
+func (msgs Messages) MessageNavPrompt8() string {
+	return Catalog.Format(msgs.locale, "messageNavPrompt8", nil)
+}
+
+// MessageNavReply8 returns a localized message.
+func MessageNavReply8() string { return In(i18n.Locale()).MessageNavReply8() }
+
+// MessageNavReply8 returns a localized message.
+func (msgs Messages) MessageNavReply8() string {
+	return Catalog.Format(msgs.locale, "messageNavReply8", nil)
+}
+
+// CatalogMessageTurnRailName returns a localized message.
+func CatalogMessageTurnRailName() string { return In(i18n.Locale()).CatalogMessageTurnRailName() }
+
+// CatalogMessageTurnRailName returns a localized message.
+func (msgs Messages) CatalogMessageTurnRailName() string {
+	return Catalog.Format(msgs.locale, "catalog_message_turn_rail_name", nil)
+}
+
+// CatalogMessageTurnRailPurpose returns a localized message.
+func CatalogMessageTurnRailPurpose() string { return In(i18n.Locale()).CatalogMessageTurnRailPurpose() }
+
+// CatalogMessageTurnRailPurpose returns a localized message.
+func (msgs Messages) CatalogMessageTurnRailPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_message_turn_rail_purpose", nil)
+}
+
+// CatalogMessageChapterRailName returns a localized message.
+func CatalogMessageChapterRailName() string { return In(i18n.Locale()).CatalogMessageChapterRailName() }
+
+// CatalogMessageChapterRailName returns a localized message.
+func (msgs Messages) CatalogMessageChapterRailName() string {
+	return Catalog.Format(msgs.locale, "catalog_message_chapter_rail_name", nil)
+}
+
+// CatalogMessageChapterRailPurpose returns a localized message.
+func CatalogMessageChapterRailPurpose() string {
+	return In(i18n.Locale()).CatalogMessageChapterRailPurpose()
+}
+
+// CatalogMessageChapterRailPurpose returns a localized message.
+func (msgs Messages) CatalogMessageChapterRailPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_message_chapter_rail_purpose", nil)
+}
+
+// MessageNavRevertedPrompt returns a localized message.
+func MessageNavRevertedPrompt() string { return In(i18n.Locale()).MessageNavRevertedPrompt() }
+
+// MessageNavRevertedPrompt returns a localized message.
+func (msgs Messages) MessageNavRevertedPrompt() string {
+	return Catalog.Format(msgs.locale, "messageNavRevertedPrompt", nil)
+}
+
+// MessageNavRevertedReply returns a localized message.
+func MessageNavRevertedReply() string { return In(i18n.Locale()).MessageNavRevertedReply() }
+
+// MessageNavRevertedReply returns a localized message.
+func (msgs Messages) MessageNavRevertedReply() string {
+	return Catalog.Format(msgs.locale, "messageNavRevertedReply", nil)
+}
+
+// MessageNavRevertedMeta returns a localized message.
+func MessageNavRevertedMeta() string { return In(i18n.Locale()).MessageNavRevertedMeta() }
+
+// MessageNavRevertedMeta returns a localized message.
+func (msgs Messages) MessageNavRevertedMeta() string {
+	return Catalog.Format(msgs.locale, "messageNavRevertedMeta", nil)
+}

@@ -100,6 +100,7 @@ var catalogModules = []catalogModule{
 	{"AI 组件", "AI 任务清单", "ai-todo", strings.Fields("TodoList-01")},
 	{"AI 组件", "派工卡片", "task-cards", strings.Fields("TaskCard-01 TaskCard-02")},
 	{"AI 组件", "消息气泡", "speech-bubbles", strings.Fields("SpeechBubble-01 SpeechBubble-02 SpeechBubble-03 SpeechBubble-04")},
+	{"AI 组件", "轮次与章节", "message-navigation", strings.Fields("MessageNavigation-01 MessageNavigation-02")},
 	{"AI 组件", "流式回复", "streaming-replies", strings.Fields("MarkdownStream-01 MarkdownStream-02 MarkdownStream-03 MarkdownStream-04")},
 	{"AI 组件", "发送按钮", "send-button", strings.Fields("Button-19")},
 	{"AI 组件", "AI 行内编辑", "ai-inline-edit", strings.Fields("AIInlineEdit-01 AIInlineEdit-02 AIInlineEdit-03 AIInlineEdit-04 AIInlineEdit-05 AIInlineEdit-06")},
