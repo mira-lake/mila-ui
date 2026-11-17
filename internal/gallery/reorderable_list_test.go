@@ -147,6 +147,97 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 	}
 }
 
+func TestVisibilityGroupedReorderSwitchAndDrag(t *testing.T) {
+	entry, ok := LookupCatalogCode("ReorderableList-05")
+	if !ok || entry.Index != 608 || entry.ID != "reorderable-list-visibility" ||
+		entry.NavigationModule != "拖拽排序列表" {
+		t.Fatalf("unexpected ReorderableList-05 registration: %+v (ok=%t)", entry, ok)
+	}
+
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	tt := ui.NewTester(s.View, 960, 1100)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := &s.ReorderLists.Forms[4]
+	if len(d.Groups) != 2 || d.Groups[0].ID != "visible" || d.Groups[1].ID != "hidden" {
+		t.Fatalf("unexpected visibility groups: %+v", d.Groups)
+	}
+	if len(d.Groups[0].Items) != 3 || len(d.Groups[1].Items) != 2 {
+		t.Fatalf("unexpected initial visibility membership: visible=%d hidden=%d", len(d.Groups[0].Items), len(d.Groups[1].Items))
+	}
+	if group := d.visibilityGroupOf("model-gpt"); group != "visible" || !d.Visible[1] {
+		t.Fatalf("model-gpt should start visible: group=%q visible=%t", group, d.Visible[1])
+	}
+
+	name := reorderListCopy("en", "Model1Title")
+	mustClick(t, tt, reorderListCopy("en", "VisibilityHideAction", map[string]any{"name": name}))
+	tt.Frame()
+	if group := d.visibilityGroupOf("model-gpt"); group != "hidden" || d.Visible[1] {
+		t.Fatalf("switch did not hide model-gpt: group=%q visible=%t", group, d.Visible[1])
+	}
+
+	mustClick(t, tt, reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": name}))
+	tt.Frame()
+	if group := d.visibilityGroupOf("model-gpt"); group != "visible" || !d.Visible[1] {
+		t.Fatalf("switch did not show model-gpt: group=%q visible=%t", group, d.Visible[1])
+	}
+	if last := d.Groups[0].Items[len(d.Groups[0].Items)-1].ID; last != "model-gpt" {
+		t.Fatalf("switch move did not append to the visible group: last=%q", last)
+	}
+
+	// A keyboard transfer across the section boundary updates the same membership
+	// source and therefore the row's switch state.
+	d.State.FocusHandle(nil, "model-opus")
+	tt.Frame()
+	tt.Key(0, ui.KeyEnd)
+	tt.Advance(700 * time.Millisecond)
+	if group := d.visibilityGroupOf("model-opus"); group != "hidden" || d.Visible[0] {
+		t.Fatalf("cross-group keyboard move did not hide model-opus: group=%q visible=%t", group, d.Visible[0])
+	}
+	if !strings.Contains(d.LastReceipt, reorderListCopy("en", "Model0Title")) {
+		t.Fatalf("cross-group transfer receipt lost the model name: %q", d.LastReceipt)
+	}
+
+	mustClick(t, tt, reorderListCopy("en", "VisibilityHideAll"))
+	tt.Frame()
+	if len(d.Groups[0].Items) != 0 || len(d.Groups[1].Items) != 5 {
+		t.Fatalf("Hide all produced wrong membership: visible=%d hidden=%d", len(d.Groups[0].Items), len(d.Groups[1].Items))
+	}
+	geminiName := reorderListCopy("en", "Model2Title")
+	mustClick(t, tt, reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": geminiName}))
+	tt.Frame()
+	if group := d.visibilityGroupOf("model-gemini"); group != "visible" || !d.Visible[2] || len(d.Groups[0].Items) != 1 {
+		t.Fatalf("switch could not enter an empty visible group: group=%q visible=%t visibleCount=%d", group, d.Visible[2], len(d.Groups[0].Items))
+	}
+	mustClick(t, tt, reorderListCopy("en", "VisibilityShowAll"))
+	tt.Frame()
+	if len(d.Groups[0].Items) != 5 || len(d.Groups[1].Items) != 0 {
+		t.Fatalf("Show all produced wrong membership: visible=%d hidden=%d", len(d.Groups[0].Items), len(d.Groups[1].Items))
+	}
+
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	zhName := reorderListCopy("zh-Hans", "Model0Title")
+	mustClick(t, tt, reorderListCopy("zh-Hans", "VisibilityHideAction", map[string]any{"name": zhName}))
+	tt.Frame()
+	if group := d.visibilityGroupOf("model-opus"); group != "hidden" {
+		t.Fatalf("localized switch did not hide model-opus: group=%q", group)
+	}
+	mustClick(t, tt, reorderListCopy("zh-Hans", "Reset"))
+	tt.Frame()
+	if len(d.Groups[0].Items) != 3 || len(d.Groups[1].Items) != 2 {
+		t.Fatalf("Reset did not restore initial visibility membership: visible=%d hidden=%d", len(d.Groups[0].Items), len(d.Groups[1].Items))
+	}
+	tt.Advance(900 * time.Millisecond)
+	if tt.FramePending() {
+		t.Fatal("ReorderableList-05 continues requesting frames after settling")
+	}
+}
+
 func TestCompactGroupedReorderRoutesAndHostAdoption(t *testing.T) {
 	for index, code := range []string{"ReorderableList-03", "ReorderableList-04"} {
 		entry, ok := LookupCatalogCode(code)

@@ -286,6 +286,49 @@
       }
     }
   },
+  "@reorderListDemoVisibilityHideAction": {
+    "description": "Accessible label for the switch that hides a model from the picker.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoVisibilityHiddenReceipt": {
+    "description": "Feedback receipt after a model leaves the picker.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoVisibilityShowAction": {
+    "description": "Accessible label for the switch that shows a model in the picker.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoVisibilityShownReceipt": {
+    "description": "Feedback receipt after a model enters the picker.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoVisibilitySummary": {
+    "description": "Summary of total and hidden models above the visibility groups.",
+    "placeholders": {
+      "hidden": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@selectionToolbarArchivedMany": {
     "placeholders": {
       "count": {
@@ -2513,6 +2556,7 @@
   "reorderListDemoPurpose1": "Reorder personal quick commands inside a bounded viewport with trailing shortcut tags, independent row switches, a locked entry, and bounded edge auto-scroll.",
   "reorderListDemoPurpose2": "Arrange quick access commands in one line with independent switches.",
   "reorderListDemoPurpose3": "Move commands between favorites, available and later; empty groups receive items.",
+  "reorderListDemoPurpose4": "Keep models in the picker or hide them with a row switch; drag orders either group and crossing a boundary updates visibility.",
   "reorderListDemoReduceMotion": "Reduce motion",
   "reorderListDemoRejectIncoming": "Favorites reject incoming",
   "reorderListDemoRemoveAction": "Remove {name}",
@@ -2523,11 +2567,26 @@
   "reorderListDemoSection1": "Quick command order",
   "reorderListDemoSection2": "Quick access",
   "reorderListDemoSection3": "Personal commands",
+  "reorderListDemoSection4": "Model visibility",
   "reorderListDemoTitle0": "Priority reorderable list",
   "reorderListDemoTitle1": "Actionable reorderable list",
   "reorderListDemoTitle2": "Compact reorderable list",
   "reorderListDemoTitle3": "Grouped reorderable list",
+  "reorderListDemoTitle4": "Visibility groups",
   "reorderListDemoToggleAction": "Enable {name}",
+  "reorderListDemoVisibilityHideAction": "Hide {name} from picker",
+  "reorderListDemoVisibilityHideAll": "Hide all",
+  "reorderListDemoVisibilityHiddenAllReceipt": "All models hidden from the picker",
+  "reorderListDemoVisibilityHiddenGroup": "Hidden from picker",
+  "reorderListDemoVisibilityHiddenReceipt": "Hidden {name} from the picker",
+  "reorderListDemoVisibilityMode": "Fast mode",
+  "reorderListDemoVisibilityMovedReceipt": "Model order updated",
+  "reorderListDemoVisibilityShowAction": "Show {name} in picker",
+  "reorderListDemoVisibilityShowAll": "Show all",
+  "reorderListDemoVisibilityShownAllReceipt": "All models shown in the picker",
+  "reorderListDemoVisibilityShownReceipt": "Shown {name} in the picker",
+  "reorderListDemoVisibilitySummary": "{total} models · {hidden} hidden",
+  "reorderListDemoVisibilityVisibleGroup": "In picker",
   "reorderListDemoWide": "Full width",
   "reorderListDemoWrap": "Wrap text",
   "searchQuery": "Search: {query}",
