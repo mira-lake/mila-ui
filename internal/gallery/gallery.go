@@ -13,8 +13,9 @@ import (
 )
 
 type State struct {
-	Dividers  dividerFamily
-	TagInputs tagInputFamily
+	EnvEditors envEditorFamily
+	Dividers   dividerFamily
+	TagInputs  tagInputFamily
 
 	EditableTexts      [2]editableTextDemo
 	EditableModules    [2]editableTextDemo

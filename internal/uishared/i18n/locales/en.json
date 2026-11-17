@@ -962,5 +962,27 @@
         "type": "int"
       }
     }
-  }
+  },
+  "envCopy": "Copy .env",
+  "envAdd": "Add variable",
+  "envPaste": "Paste .env",
+  "envKey": "Variable name",
+  "envValue": "Variable value",
+  "envRemove": "Remove",
+  "envPasteTitle": "Paste a .env file",
+  "envPasteHelp": "Import appends to the current variables. Resolve duplicate names or invalid lines first.",
+  "envCancel": "Cancel",
+  "envImport": "Import variables",
+  "envLine": "Line",
+  "envAssignment": "Assignment",
+  "envNameError": "Use letters, numbers and underscores; start with a letter or underscore.",
+  "envDuplicateError": "Duplicate name. Use a unique name.",
+  "envTextError": "Unsupported control character or invalid text.",
+  "envSyntaxError": "Invalid assignment. Use KEY=value and check the quotes.",
+  "envConflictError": "Name already exists. Nothing was imported.",
+  "envEmptyImport": "No variables found. Paste at least one assignment.",
+  "envIDs": "Each row needs a nonempty, unique stable ID.",
+  "envUnclosedError": "Unclosed quote.",
+  "envEscapeError": "Unsupported escape. Check the character after the backslash.",
+  "envTrailingError": "Unexpected text after the closing quote."
 }

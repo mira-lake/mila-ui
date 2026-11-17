@@ -7558,5 +7558,18 @@
   "catalog_message_chapter_rail_purpose": "独立章节与轮次共用刻度，展开目录搜索、定位或固定查看。",
   "messageNavRevertedPrompt": "要不要把所有照片都放到第一页？",
   "messageNavRevertedReply": "这一版排布已回退，照片继续分散到每天的记录中。",
-  "messageNavRevertedMeta": "已回退 · 第 5 轮"
+  "messageNavRevertedMeta": "已回退 · 第 5 轮",
+  "envEditorTitle": "环境变量编辑器",
+  "envEditorPurpose": "明文编辑、整组复制与粘贴导入环境变量。",
+  "envEditorHeading": "环境变量",
+  "envEditorDescription": "用于构建和运行时的公开配置。",
+  "envEditorNarrow": "窄容器",
+  "envEditorReadOnly": "只读",
+  "envEditorDisabled": "禁用",
+  "envEditorExternal": "更新区域",
+  "envEditorLong": "长值与换行",
+  "envEditorContractTitle": "数据与导入",
+  "envEditorContract": "宿主采纳每次编辑后的完整列表。粘贴内容整批追加，取消或失败不改变现有行；未完成的名称可继续编辑，修正后才能导出。",
+  "catalog_env_editor_name": "环境变量编辑器",
+  "catalog_env_editor_purpose": "明文编辑、整组复制与粘贴导入环境变量。"
 }

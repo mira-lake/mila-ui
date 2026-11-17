@@ -1,0 +1,224 @@
+package enveditor_test
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/enveditor"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"testing"
+)
+
+type fixture struct {
+	state      enveditor.State
+	values     []enveditor.Variable
+	env, adopt bool
+	changes    int
+}
+
+func setup() (*fixture, *ui.Tester) {
+	f := &fixture{values: []enveditor.Variable{{ID: "a", Key: "APP", Value: "first"}, {ID: "b", Key: "REGION", Value: "west"}}, env: true, adopt: true}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		c.Key("editor")
+		enveditor.Editor(c, &f.state, f.values, enveditor.Options{Title: "Environment variables", Environment: f.env, OnChange: func(next []enveditor.Variable) {
+			f.changes++
+			if f.adopt {
+				f.values = next
+			}
+		}})
+	}, 680, 700)
+	tt.SetLocale("en")
+	return f, tt
+}
+func click(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+}
+func TestStableRowsFocusAndAdoption(t *testing.T) {
+	f, tt := setup()
+	click(t, tt, "Variable value 1")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("edited")
+	if f.values[0].Value != "edited" {
+		t.Fatalf("host missed edit: %+v", f.values)
+	}
+
+	click(t, tt, "Add variable")
+	if len(f.values) != 3 || !tt.Focused("Variable name 3") {
+		t.Fatalf("add focus: %+v", f.values)
+	}
+
+	tt.Type("APP")
+	if _, ok := tt.Access("Duplicate name. Use a unique name."); !ok {
+		t.Fatal("duplicate not reported")
+	}
+	click(t, tt, "Remove: Variable name 3")
+	if !tt.Focused("Variable name 2") {
+		t.Fatal("remove did not focus previous row")
+	}
+	click(t, tt, "Variable value 1")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if f.values[0].Value != "first" {
+		t.Fatalf("unrelated changes lost undo: %+v", f.values)
+	}
+	f.values[1].Value = "east"
+	tt.Frame()
+	if !tt.Focused("Variable value 1") {
+		t.Fatal("external update remounted/stole focus")
+	}
+	f.adopt = false
+	tt.Type("rejected")
+	tt.Frame()
+	if f.values[0].Value != "first" {
+		t.Fatal("unadopted edit changed host")
+	}
+	got, _ := tt.Access("Variable value 1")
+	if got.Value != "first" {
+		t.Fatalf("unadopted edit persisted: %+v", got)
+	}
+}
+func TestImportCancelErrorsAndAtomicAppend(t *testing.T) {
+	f, tt := setup()
+	click(t, tt, "Paste .env")
+	if !tt.Focused("Paste a .env file") {
+		t.Fatal("paste not focused")
+	}
+	tt.Type("NEW=one\nBROKEN")
+	click(t, tt, "Import variables")
+	if len(f.values) != 2 {
+		t.Fatal("partial import")
+	}
+	pasted, _ := tt.AccessByRole(ui.RoleTextField, "Paste a .env file")
+	if pasted.Value != "NEW=one\nBROKEN" {
+		t.Fatalf("failure discarded text: %+v", pasted)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("APP=collision")
+	click(t, tt, "Import variables")
+	if len(f.values) != 2 {
+		t.Fatal("conflict appended")
+	}
+	click(t, tt, "Cancel")
+	if len(f.values) != 2 || !tt.Focused("Paste .env") {
+		t.Fatal("cancel changed data/focus")
+	}
+	click(t, tt, "Paste .env")
+	tt.Type("NEW=\"a=b #c\\nsecond\"\nEMPTY=\n")
+	click(t, tt, "Import variables")
+	if len(f.values) != 4 || f.values[2].Value != "a=b #c\nsecond" || f.values[3].Key != "EMPTY" {
+		t.Fatalf("wrong import: %+v", f.values)
+	}
+	click(t, tt, "Add variable")
+	tt.Type("draft")
+	id := f.values[4].ID
+	click(t, tt, "Paste .env")
+	tt.Type("ANOTHER=yes")
+	click(t, tt, "Import variables")
+	if len(f.values) != 6 || f.values[4].ID != id || f.values[4].Key != "draft" {
+		t.Fatal("import overwrote draft")
+	}
+}
+func TestOrdinaryPairsDoNotImposeEnvRules(t *testing.T) {
+	f, tt := setup()
+	f.env = false
+	f.values[0].Key = "content-type"
+	f.values[1].Key = "content-type"
+	tt.Frame()
+	if _, ok := tt.Access("Copy .env"); ok {
+		t.Fatal("generic editor has env action")
+	}
+	if _, ok := tt.Access("Duplicate name. Use a unique name."); ok {
+		t.Fatal("generic editor imposed env rules")
+	}
+}
+
+func TestSelectionCompositionAndReorder(t *testing.T) {
+	f, tt := setup()
+	click(t, tt, "Variable value 1")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	f.values = append([]enveditor.Variable{{ID: "before", Key: "BEFORE", Value: "new"}}, f.values...)
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyC)
+	if tt.Clipboard() != "first" || !tt.Focused("Variable value 2") {
+		t.Fatal("insert before lost selection/identity")
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Compose("中文", 2)
+	f.values[2].Value = "changed elsewhere"
+	tt.Frame()
+	tt.Compose("", 0)
+	tt.Type("中文")
+	if f.values[1].Value != "first中文" {
+		t.Fatalf("composition moved to wrong row: %+v", f.values)
+	}
+	f.values[0], f.values[1] = f.values[1], f.values[0]
+	tt.Frame()
+	if !tt.Focused("Variable value 1") {
+		t.Fatal("reorder lost focus")
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if f.values[0].Value != "first" {
+		t.Fatal("reorder lost native undo")
+	}
+}
+func TestCopyCurrentDataAndDraftBlocking(t *testing.T) {
+	f, tt := setup()
+	f.values[0].Value = "a=b #c\nquoted \"x\""
+	tt.Frame()
+	click(t, tt, "Copy .env")
+	got, err := enveditor.Parse(tt.Clipboard())
+	if err != nil || len(got) != 2 || got[0].Value != f.values[0].Value {
+		t.Fatalf("copy not current/roundtrippable: %q (%v)", tt.Clipboard(), err)
+	}
+	click(t, tt, "Add variable")
+	b, _ := tt.Access("Copy .env")
+	if !b.Disabled {
+		t.Fatal("copy allowed unfinished blank draft")
+	}
+}
+
+func TestInvalidIdentityAndReadOnly(t *testing.T) {
+	f, tt := setup()
+	f.values[1].ID = f.values[0].ID
+	tt.Frame()
+	if _, ok := tt.Access("Variable name 1"); ok {
+		t.Fatal("ambiguous editor mounted")
+	}
+	if b, _ := tt.Access("Add variable"); !b.Disabled {
+		t.Fatal("ambiguous add enabled")
+	}
+	var state enveditor.State
+	values := []enveditor.Variable{{ID: "a", Key: "A", Value: "unchanged"}}
+	ro := ui.NewTester(func(c *ui.Context) { enveditor.Editor(c, &state, values, enveditor.Options{Environment: true}) }, 500, 300)
+	ro.SetLocale("en")
+	if field, _ := ro.AccessByRole(ui.RoleTextField, "Variable value 1"); !field.ReadOnly || field.Password {
+		t.Fatal("nil callback must retain plaintext read-only editor")
+	}
+}
+
+func TestEditorIsQuietAtRestAndHidden(t *testing.T) {
+	var state enveditor.State
+	builds := 0
+	hidden := false
+	values := []enveditor.Variable{{ID: "a", Key: "A", Value: "value"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Hidden(hidden).Children(func() {
+			enveditor.Editor(c, &state, values, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { values = next }})
+		})
+	}, 500, 400)
+	tt.Advance(1000000000)
+	before := builds
+	tt.Advance(1000000000)
+	if builds != before || tt.FramePending() {
+		t.Fatal("idle editor rebuilds")
+	}
+	hidden = true
+	tt.Frame()
+	before = builds
+	tt.Advance(1000000000)
+	if builds != before || tt.FramePending() {
+		t.Fatal("hidden editor rebuilds")
+	}
+}

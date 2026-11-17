@@ -29,7 +29,7 @@ func (s *State) retainsHiddenCatalogPreview(e CatalogEntry) bool {
 	if !e.LivePreview || !s.Browser.VisitedCatalogCards[e.Index] || !s.Browser.InteractedCatalogCards[e.Index] {
 		return false
 	}
-	if e.Index == 2 || e.ID == "slider-input" {
+	if e.Index == 2 || e.ID == "slider-input" || e.ID == "env-editor" {
 		return true
 	}
 	if !e.Legacy && (e.Doc == "docs/components/input.md" || e.Doc == "docs/components/textarea.md") {
@@ -139,6 +139,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := dividerIndex(e.ID); index >= 0 {
 		renderDivider(c, index, s.Dividers.demo(index, true, false), true)
+		return
+	}
+	if e.ID == "env-editor" {
+		renderEnvEditor(c, &s.EnvEditors.Preview)
 		return
 	}
 	for index, id := range editableTextIDs {

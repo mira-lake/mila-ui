@@ -1,0 +1,65 @@
+package enveditor_test
+
+import (
+	"errors"
+	"github.com/mira-lake/mila-ui/ui/enveditor"
+	"reflect"
+	"testing"
+)
+
+func TestLiteralEnvGrammar(t *testing.T) {
+	text := "# public settings\r\nexport URL = https://example.com/a?x=y#part # comment\r\nEMPTY=\r\nSINGLE='a # b = \"c\"\n尾'\nDOUBLE=\"a\\n\\r\\t\\\"\\\\\\$HOME\"\nLITERAL=$(command)\n"
+	want := []enveditor.Pair{{Key: "URL", Value: "https://example.com/a?x=y#part"}, {Key: "EMPTY"}, {Key: "SINGLE", Value: "a # b = \"c\"\n尾"}, {Key: "DOUBLE", Value: "a\n\r\t\"\\$HOME"}, {Key: "LITERAL", Value: "$(command)"}}
+	got, err := enveditor.Parse(text)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Parse = %#v, %v; want %#v", got, err, want)
+	}
+	out, err := enveditor.Format(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := enveditor.Parse(out)
+	if err != nil || !reflect.DeepEqual(again, want) {
+		t.Fatalf("round trip = %#v, %v", again, err)
+	}
+}
+func TestRejectWholeImportWithLocation(t *testing.T) {
+	for _, tc := range []struct {
+		text, code string
+		line       int
+	}{
+		{"OK=1\nnot an assignment", "assignment", 2}, {"OK=1\n3BAD=x", "name", 2},
+		{"A=1\nA=2", "duplicate", 2}, {"OK=1\nA=\"unfinished", "unclosed", 2},
+		{"A=\"x\" garbage", "trailing", 1}, {`A="bad\q"`, "escape", 1},
+		{`A=unquoted\path`, "quote", 1}, {"A=x\x00", "text", 1},
+	} {
+		got, err := enveditor.Parse(tc.text)
+		var p *enveditor.Problem
+		if got != nil || !errors.As(err, &p) || p.Code != tc.code || p.Line != tc.line || p.Column < 1 {
+			t.Errorf("Parse(%q) = %#v, %v", tc.text, got, err)
+		}
+	}
+}
+func TestExportNeverDropsDrafts(t *testing.T) {
+	for _, values := range [][]enveditor.Pair{{{Key: "", Value: "draft"}}, {{Key: "A"}, {Key: "A", Value: "second"}}, {{Key: "A", Value: "\x00"}}, {{Key: "3BAD"}}} {
+		if out, err := enveditor.Format(values); err == nil || out != "" {
+			t.Errorf("invalid export succeeded: %q %v", out, err)
+		}
+	}
+}
+func FuzzLiteralRoundTrip(f *testing.F) {
+	for _, value := range []string{"", "a=b#c", "\"\\$HOME\n\r\t", "中文🙂"} {
+		f.Add(value)
+	}
+	f.Fuzz(func(t *testing.T, value string) {
+		values := []enveditor.Pair{{Key: "VALUE", Value: value}}
+		text, err := enveditor.Format(values)
+		if err != nil {
+			return
+		}
+		got, err := enveditor.Parse(text)
+		if err != nil || !reflect.DeepEqual(got, values) {
+			t.Fatalf("round trip %#v -> %q -> %#v (%v)", values, text, got, err)
+		}
+	})
+}
