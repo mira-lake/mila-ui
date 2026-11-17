@@ -185,6 +185,9 @@ func TestVisibilityGroupedReorderSwitchAndDrag(t *testing.T) {
 	if group := d.visibilityGroupOf("model-gpt"); group != "visible" || !d.Visible[1] {
 		t.Fatalf("switch did not show model-gpt: group=%q visible=%t", group, d.Visible[1])
 	}
+	if last := d.Groups[0].Items[len(d.Groups[0].Items)-1].ID; last != "model-gpt" {
+		t.Fatalf("switch move did not append to the visible group: last=%q", last)
+	}
 
 	// A keyboard transfer across the section boundary updates the same membership
 	// source and therefore the row's switch state.
@@ -203,6 +206,12 @@ func TestVisibilityGroupedReorderSwitchAndDrag(t *testing.T) {
 	tt.Frame()
 	if len(d.Groups[0].Items) != 0 || len(d.Groups[1].Items) != 5 {
 		t.Fatalf("Hide all produced wrong membership: visible=%d hidden=%d", len(d.Groups[0].Items), len(d.Groups[1].Items))
+	}
+	geminiName := reorderListCopy("en", "Model2Title")
+	mustClick(t, tt, reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": geminiName}))
+	tt.Frame()
+	if group := d.visibilityGroupOf("model-gemini"); group != "visible" || !d.Visible[2] || len(d.Groups[0].Items) != 1 {
+		t.Fatalf("switch could not enter an empty visible group: group=%q visible=%t visibleCount=%d", group, d.Visible[2], len(d.Groups[0].Items))
 	}
 	mustClick(t, tt, reorderListCopy("en", "VisibilityShowAll"))
 	tt.Frame()

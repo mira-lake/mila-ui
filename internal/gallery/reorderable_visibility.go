@@ -121,6 +121,7 @@ func (d *reorderListDemo) toggleVisibility(language string, slot int) {
 		d.syncVisibility()
 		return
 	}
+	d.State.Reveal(id)
 	d.setVisibilityReceipt(language, slot, target == "visible")
 }
 
@@ -238,7 +239,8 @@ func visibilityReorderSource(d *reorderListDemo, language string) string {
 	b.WriteString("        for i, item := range group.Items {\n            if item.ID == id {\n                fromGroup, from = group.ID, i\n            }\n        }\n    }\n")
 	b.WriteString("    if fromGroup == \"\" || fromGroup == target {\n        return\n    }\n")
 	b.WriteString("    m.Groups = reorderlist.ApplyGroupMove(m.Groups, reorderlist.GroupMove{\n")
-	b.WriteString("        ID: id, FromGroup: fromGroup, ToGroup: target, From: from, To: to,\n    })\n}\n\n")
+	b.WriteString("        ID: id, FromGroup: fromGroup, ToGroup: target, From: from, To: to,\n    })\n")
+	b.WriteString("    m.SyncVisible()\n}\n\n")
 	b.WriteString("func (m *ModelPrefs) SyncVisible() {\n")
 	b.WriteString("    for _, group := range m.Groups {\n")
 	b.WriteString("        for _, item := range group.Items {\n")
