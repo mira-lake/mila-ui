@@ -84,7 +84,7 @@ var peerComposition = map[string]map[string]bool{
 	"ui/segmented":                    {"ui/button": true},
 	"ui/shortcut":                     {"ui/button": true},
 	"ui/slider":                       {"ui/input": true},
-	"ui/status":                       {"ui/button": true, "ui/input": true},
+	"ui/status":                       {"ui/button": true, "ui/input": true, "ui/spinner": true},
 	"ui/textarea":                     {"ui/input": true},
 	"ui/checkboxcard":                 {"ui/checkbox": true},
 	"ui/toggle":                       {"ui/button": true, "ui/checkbox": true, "ui/status": true},

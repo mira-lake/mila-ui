@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"time"
 )
@@ -33,7 +34,7 @@ type StatusIndicatorOptions struct {
 }
 
 // StatusIndicator presents a fixed-size circular marker with wrapping text.
-// Running uses the native spinner; entering Done gently reveals the check.
+// Running uses the shared arc-glow spinner; entering Done gently reveals the check.
 // Motion never advances state, dispatches work or claims an authoritative result.
 // Use a stable Context key per task/window; retain no returned Element past this
 // build. This is a status, not a checkbox, button or numerical progress bar.
@@ -51,7 +52,14 @@ func StatusIndicator(c *ui.Context, o StatusIndicatorOptions) ui.Element {
 		// The 24-DIP marker keeps every phase aligned with ordinary body text.
 		c.Key("marker")
 		marker := ui.Box(c).Size(IndicatorSize, IndicatorSize).Shrink(0).Radius(IndicatorSize / 2).Center().Background(color.Alpha(.14)).AccessHidden(true)
-		Symbol(c, marker, o.State, glyph, "", color, theme.IconDefault, reduced)
+		if o.State == StatusRunning && !reduced {
+			marker.Jump("completion", 0)
+			marker.Children(func() {
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: color}).AccessHidden(true)
+			})
+		} else {
+			Symbol(c, marker, o.State, glyph, "", color, theme.IconDefault, reduced)
+		}
 		ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.6).MinWidth(0).Grow(1).AccessHidden(true)
 	})
 	return row
