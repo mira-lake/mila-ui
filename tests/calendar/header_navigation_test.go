@@ -51,3 +51,28 @@ func TestCalendarSingleVisibleMonthKeepsForwardNavigation(t *testing.T) {
 		})
 	}
 }
+
+func TestCalendarHeadingLeavesHeaderWhitespaceInactive(t *testing.T) {
+	var state calendar.CalendarState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.Calendar(c, &state, calendar.CalendarOptions{Today: calDay(2026, 11, 12)})
+	}, 390, 500)
+	tt.SetLocale("en")
+	heading, ok := tt.AccessByRole(ui.RoleButton, "November 2026")
+	if !ok {
+		t.Fatal("missing month heading")
+	}
+	previous, ok := tt.AccessByRole(ui.RoleButton, "Previous page")
+	if !ok || previous.Bounds.X-heading.Bounds.X-heading.Bounds.W < 24 {
+		t.Fatal("month heading still consumes the header whitespace", heading.Bounds, previous.Bounds)
+	}
+	x := (heading.Bounds.X + heading.Bounds.W + previous.Bounds.X) / 2
+	tt.ClickAt(x, heading.Bounds.Y+heading.Bounds.H/2)
+	if !tt.HasText("November 2026") || tt.HasText("Jan") {
+		t.Fatal("header whitespace opened month navigation")
+	}
+	tt.ClickAt(heading.Bounds.X+heading.Bounds.W/2, heading.Bounds.Y+heading.Bounds.H/2)
+	if !tt.HasText("Jan") || !tt.HasText("Dec") {
+		t.Fatal("fitted heading no longer opens month navigation", tt.Texts())
+	}
+}

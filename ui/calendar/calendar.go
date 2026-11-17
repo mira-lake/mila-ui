@@ -239,7 +239,9 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 		if o.Mode >= CalendarMonth {
 			ui.Text(c, title).Grow(1).FontSize(theme.FontBody).FontWeight(600)
 		} else {
-			button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Grow(1).Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0).OnClick(func() { s.zoom = !s.zoom; s.unitCursor = int(s.cursor.Month()) - 1; s.unitFocus = s.zoom })
+			heading := button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0)
+			calendarHeaderText(c, heading).OnClick(func() { s.zoom = !s.zoom; s.unitCursor = int(s.cursor.Month()) - 1; s.unitFocus = s.zoom })
+			ui.Box(c).MinWidth(0).Grow(1)
 		}
 		if index == months-1 {
 			if o.ShowToday {
@@ -249,6 +251,20 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 			arrow(false)
 		}
 	})
+}
+
+func calendarHeaderText(c *ui.Context, b ui.Element) ui.Element {
+	// Text actions stay on the header surface; native focus rings remain intact.
+	// The title's adjacent spacer owns flexible room, not its hit/hover region.
+	b.Background(ui.Transparent)
+	if !b.IsDisabled() {
+		if b.Pressed() {
+			b.TextColor(c.Theme().AccentPressed)
+		} else if b.Hovered() {
+			b.TextColor(c.Theme().Accent)
+		}
+	}
+	return b
 }
 
 func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, months int, pick func(time.Time)) {
@@ -277,7 +293,8 @@ func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, m
 		disabled = disabled || o.ReadOnly || !o.Constraints.AllowsRange(dateUnit(today, o.Mode, first))
 	}
 	c.Key("today")
-	button.Button(c, calendarText(c, key), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(theme.FontCaption).Padding(0, theme.SpaceMicro).TextColor(c.Theme().TextMuted).OnClick(func() {
+	action := button.Button(c, calendarText(c, key), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(theme.FontCaption).Padding(0, theme.SpaceMicro).TextColor(c.Theme().TextMuted)
+	calendarHeaderText(c, action).OnClick(func() {
 		if !navigate {
 			pick(today)
 		}
