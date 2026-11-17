@@ -12,21 +12,21 @@ import (
 // Empty Category browses all groups. Keep State outside the view.
 // The zero value is ready to use.
 type State struct {
-	Open                   bool
-	Query, Category        string
-	list                   ui.ListState
-	trigger, search, panel ui.Handle
-	cursor                 int
-	active                 string
-	reveal                 bool
-	results                []int
-	groups                 []groupRange
-	rows                   []iconRow
-	itemRows               []int
-	columns                int
-	catalog                *Catalog
-	query, category        string
-	shown, hadFocus        bool
+	Open                         bool
+	Query, Category              string
+	list                         ui.ListState
+	trigger, search, panel, grid ui.Handle
+	cursor                       int
+	active                       string
+	reveal                       bool
+	results                      []int
+	groups                       []groupRange
+	rows                         []iconRow
+	itemRows                     []int
+	columns                      int
+	catalog                      *Catalog
+	query, category              string
+	shown, hadFocus              bool
 }
 
 type groupRange struct{ group, from, to int }
@@ -53,7 +53,8 @@ func (s *State) reconcile(cat *Catalog) {
 		from := len(s.results)
 		for _, i := range members {
 			e := cat.entries[i]
-			if s.Category != "" && !slices.Contains(e.Categories, s.Category) {
+			if s.Category != "" && !slices.Contains(e.Categories, s.Category) &&
+				!(s.Category == otherCategoryID && len(e.Categories) == 0) {
 				continue
 			}
 			matched := true

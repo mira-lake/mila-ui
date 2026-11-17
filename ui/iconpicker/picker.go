@@ -43,7 +43,6 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	if cat == nil {
 		cat = DefaultCatalog()
 	}
-	s.reconcile(cat)
 	text := func(v, f string) string {
 		if v != "" {
 			return v
@@ -55,12 +54,16 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	if o.Disabled {
 		s.Open = false
 	}
-	if s.Open && s.shown && s.hadFocus && !s.panel.FocusWithin(c) && !s.trigger.Focused(c) {
-		s.Open = false
-	}
 	c.Key("trigger")
 	b := ui.ButtonBase(c).Bind(&s.trigger).Row().Height(36).MinWidth(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).
-		Background(t.Surface).Border(1, t.Border).Radius(t.Radius).Label(label).Value(*value).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Expanded(s.Open).Disabled(o.Disabled)
+		Background(t.Surface).Border(1, t.Border).Radius(t.Radius).Label(label).Value(*value).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog).Disabled(o.Disabled)
+	// Let a pointer press on the trigger finish its toggle. Tab to the trigger
+	// is a focus exit, just like Tab to any other control outside the panel.
+	wasOpen := s.Open
+	if s.Open && s.shown && s.hadFocus && !s.panel.FocusWithin(c) && !b.Pressed() {
+		s.Open = false
+	}
+	b.Expanded(s.Open)
 	if o.IconOnly {
 		b.Width(36).Padding(0).Center()
 		if *value == "" {
@@ -70,7 +73,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			b.Tooltip(label)
 		}
 	}
-	b.OnClick(func() { s.Open = !s.Open }).OnShortcut(0, ui.KeyDown, func() { s.Open = true })
+	b.OnClick(func() { s.Open = !wasOpen }).OnShortcut(0, ui.KeyDown, func() { s.Open = true })
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
 	}
@@ -121,6 +124,7 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 	}
 	c.Key("popup")
 	p := ui.PopoverBase(c, b, &s.Open, func(panel ui.Element) {
+		s.reconcile(cat)
 		w, h := c.Size()
 		bounds := s.trigger.Bounds(c)
 		room := max(h-bounds.Y-bounds.H-12, bounds.Y-12)
@@ -134,8 +138,13 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 			c.Key("search")
 			edit := input.StyleInput(c, ui.TextInputBase(c, &s.Query)).Bind(&s.search).Grow(1).MinWidth(0).Height(32).Label(text(o.SearchLabel, "Search icons")).Placeholder(text(o.SearchLabel, "Search icons"))
+			composing := edit.Composing()
+			edit.OnTextKey(func(k ui.TextKey) bool {
+				// Keep preedit Escape out of the popover's dismissal shortcut.
+				return composing && k.Mods == 0 && k.Key == ui.KeyEscape
+			})
 			edit.OnShortcut(0, ui.KeyDown, func() {
-				if len(s.results) > 0 {
+				if !composing && len(s.results) > 0 {
 					s.highlight(c, max(0, s.cursor))
 				}
 			})
@@ -155,6 +164,9 @@ func picker(c *ui.Context, value *string, s *State, o Options) ui.Element {
 			bodyHeight = 28 + float32(int((bodyHeight-28)/42))*42
 		}
 		if len(s.results) == 0 {
+			if s.grid.FocusWithin(c) {
+				s.search.Focus(c)
+			}
 			c.Key("empty")
 			ui.Box(c).FillWidth().Height(min(float32(112), bodyHeight)).Center().Children(func() {
 				ui.Text(c, text(o.EmptyText, "No matching icons")).Role(ui.RoleStatus).FontSize(12).TextColor(t.TextMuted)
