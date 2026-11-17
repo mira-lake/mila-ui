@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -84,6 +85,11 @@ func TestSkeletonSettingsAndModuleIsolation(t *testing.T) {
 }
 
 func TestSkeletonCopiedUsageMatchesNativeComposition(t *testing.T) {
+	// Match the font registry in both processes so earlier visual tests cannot
+	// alter fallback glyphs on only one side of the image comparison.
+	if err := galleryfont.Register(); err != nil {
+		t.Fatal(err)
+	}
 	var b strings.Builder
 	b.WriteString(`package input_test
 import (
@@ -91,8 +97,12 @@ import (
     "fmt"
     "testing"
     "github.com/egoist/mygo/ui"
+    "github.com/mira-lake/mila-ui/internal/galleryfont"
 )
 func TestCopiedSkeletons(t *testing.T) {
+    if err := galleryfont.Register(); err != nil {
+        t.Fatal(err)
+    }
 `)
 	for _, locale := range []string{"zh-Hans", "en"} {
 		for index := range skeletonIDs {
