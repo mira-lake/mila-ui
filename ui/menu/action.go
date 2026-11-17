@@ -1,11 +1,12 @@
 package menu
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // ActionItem is a caller-provided capability. Section order is organizing,
@@ -21,12 +22,15 @@ type ActionItem struct {
 	HoldDuration     time.Duration
 	Section          int
 	Danger, Disabled bool
-	Icon             func(*ui.Context)
-	Shortcut         *MenuShortcut
-	TrailingIcon     *ui.SVG
-	Highlight        *MenuHighlight
-	Children         []ActionItem
-	Invoke           func(string)
+	// LeadingIcon receives the shared SVG highlight treatment and takes
+	// precedence over the legacy Icon content callback when both are supplied.
+	LeadingIcon  *ui.SVG
+	Icon         func(*ui.Context)
+	Shortcut     *MenuShortcut
+	TrailingIcon *ui.SVG
+	Highlight    *MenuHighlight
+	Children     []ActionItem
+	Invoke       func(string)
 }
 
 type actionMenuKey struct {
@@ -156,7 +160,7 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 							item.KeepOpen()
 						}
 						item.Disabled(a.Disabled || (a.Invoke == nil && len(a.Children) == 0) || s.Dispatched == a.ID)
-						menuEntryContent(c, item, MenuEntry{Label: label, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, prefixWidth)
+						menuEntryContent(c, item, MenuEntry{Label: label, Icon: a.LeadingIcon, Prefix: a.Command, Description: a.Reason, Danger: a.Danger, Shortcut: a.Shortcut, TrailingIcon: a.TrailingIcon, Highlight: a.Highlight}, a.Icon, len(a.Children) > 0, prefixWidth)
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
 								_, commandPanelWidth := objectMenuCommandLayout(c, a.Children)

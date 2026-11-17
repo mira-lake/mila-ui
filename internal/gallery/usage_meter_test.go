@@ -76,7 +76,11 @@ func TestUsageMeterGalleryLayoutsAndEvidence(t *testing.T) {
 				s.Dark = dark
 				s.RestoreBrowserLocation("#components/" + entry.Code)
 				tt := ui.NewTester(s.View, width, 1000)
-				if !tt.HasText(entry.Code) || !tt.HasText(usageCopy("zh-Hans", "Example")) {
+				exampleKey := "Example"
+				if i >= 7 {
+					exampleKey = "ReadingExample"
+				}
+				if !tt.HasText(entry.Code) || !tt.HasText(usageCopy("zh-Hans", exampleKey)) {
 					t.Fatalf("missing detail %s at %d", entry.Code, width)
 				}
 				if dir != "" && (i == 1 || i == 4 || i == 6) {

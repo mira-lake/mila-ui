@@ -1,6 +1,10 @@
 package gallery
 
+import "github.com/mira-lake/mila-ui/ui/taskcard"
+
 var browserUsage = map[string]string{
+	"docs/components/spinner.md":             `spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: c.Theme().Text})`,
+	"docs/components/divider.md":             dividerUsage(0, &dividerDemo{}, "en"),
 	"docs/components/search-results.md":      searchResultsUsage,
 	"docs/components/table-of-contents.md":   `tableofcontents.Navigation(c, &directory, headings, reading, tableofcontents.Options{Label: "Contents", OnNavigate: navigate})`,
 	"docs/components/notification-center.md": notificationCenterSource,
@@ -40,7 +44,8 @@ annotation.Review(c.Key("feedback"), &model.Notes, document, annotation.ReviewOp
 	"docs/components/spoiler.md":            `spoiler.Text(c, &model.Value, "reader@example.com", spoiler.Options{Label: "Account", Variant: spoiler.Veil})`,
 	"docs/components/speech-bubble.md": `c.Key("message-73")
 speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", Metadata: "Turn 73"})`,
-	"docs/components/timer.md": `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
+	"docs/components/task-card.md": taskcardSource(false, taskcard.Sent),
+	"docs/components/timer.md":     `timer.Timer(c, timer.TimerOptions{Label: "Elapsed", Duration: elapsed, Format: timer.Decimal, Status: timer.Running})`,
 	"docs/components/skeleton.md": `style := skeleton.Style{Animation: skeleton.Pulse}
 skeleton.Group(c, "Loading report", func() {
     skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 4})

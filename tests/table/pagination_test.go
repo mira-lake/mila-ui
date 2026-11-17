@@ -3,6 +3,7 @@ package table_test
 import (
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -463,6 +464,126 @@ func TestPageNavLargeRangeStaysBounded(t *testing.T) {
 	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"996", "997", "998", "999", "1000"}) {
 		t.Fatalf("settled 1000-page window = %v, want [996 997 998 999 1000]", got)
 	}
+}
+
+// TestPageNavLargePageGeometry turns the review's logging probe into assertions.
+func TestPageNavLargePageGeometry(t *testing.T) {
+	for _, page := range []int{100, 10_000_000, 1_000_000_000, int(^uint(0) >> 1)} {
+		t.Run(fmt.Sprint(page), func(t *testing.T) {
+			count := page
+			if page < int(^uint(0)>>1)-10 {
+				count += 10
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				table.PageNav(c, table.PageNavOptions{Page: page, PageCount: count, ReduceMotion: true, OnPageChange: func(int) {}})
+			}, 500, 100)
+			start := min(page-2, count-4)
+			assertPageNavPitch(t, tt, start, 5)
+			if tt.FramePending() {
+				t.Fatal("reduced-motion geometry left a pending frame")
+			}
+		})
+	}
+}
+
+func TestPageNavLargePageMotionGeometry(t *testing.T) {
+	for _, base := range []int{100, 10_000_000, 1_000_000_000, int(^uint(0)>>1) - 10} {
+		t.Run(fmt.Sprint(base), func(t *testing.T) {
+			page := base
+			tt := ui.NewTester(func(c *ui.Context) {
+				table.PageNav(c.Key("pager"), table.PageNavOptions{Page: page, PageCount: base + 10, OnPageChange: func(next int) { page = next }})
+			}, 500, 100)
+			// One/two-slot shifts, reversals before rest, then far jumps both
+			// locally and across the entire page range.
+			for _, next := range []int{base + 1, base, base + 2, base, base + 8, base + 10, base - 8, 1, base} {
+				old := page
+				page = next
+				tt.Frame()
+				if !tt.FramePending() {
+					t.Fatalf("%d -> %d did not animate", old, next)
+				}
+				var earlyX float32
+				for frame := range 4 {
+					tt.Advance(20 * time.Millisecond)
+					start := min(max(page-2, 1), base+6)
+					assertPageNavPitch(t, tt, start, 5)
+					middle, _ := tt.Find("第 " + groupPageDigits(start+2) + " 页")
+					if frame == 0 {
+						earlyX = middle.X
+					} else if frame == 3 && pageNavTestAbs(middle.X-earlyX) < .1 {
+						t.Fatalf("%d -> %d belt did not move between frames", old, next)
+					}
+					numerals := pageNumerals(tt.Texts())
+					if len(numerals) > 11 {
+						t.Fatalf("unbounded numeral count: %v", numerals)
+					}
+					for _, text := range numerals {
+						p, err := strconv.Atoi(text)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if p < start-3 || p-start > 7 {
+							t.Fatalf("jump to %d swept unrelated page %d", page, p)
+						}
+						// Includes transient outgoing numerals, whose geometry must
+						// share the same local reference as interactive buttons.
+						r, ok := tt.Find(text)
+						anchor, found := tt.Find(fmt.Sprint(start + 2))
+						if !ok || !found {
+							t.Fatalf("missing numeral %d or anchor", p)
+						}
+						if pageNavTestAbs(r.W-anchor.W) < .01 && pageNavTestAbs((r.X+r.W/2)-(anchor.X+anchor.W/2)-float32(p-(start+2))*36) > .02 {
+							t.Fatalf("page %d transit geometry: rect=%+v anchor=%+v", p, r, anchor)
+						}
+					}
+				}
+				if old == base && next == base+1 && !tt.HasText(fmt.Sprint(base-2)) {
+					t.Fatal("near jump lost the outgoing numeral")
+				}
+			}
+			tt.Advance(time.Second)
+			assertPageNavPitch(t, tt, base-2, 5)
+			info, ok := tt.AccessByRole(ui.RoleButton, "第 "+groupPageDigits(base)+" 页")
+			if !ok || info.Current != ui.CurrentPage || tt.FramePending() || len(pageNumerals(tt.Texts())) != 5 {
+				t.Fatalf("failed to converge: current=%+v texts=%v pending=%v", info, tt.Texts(), tt.FramePending())
+			}
+		})
+	}
+}
+
+func assertPageNavPitch(t *testing.T, tt *ui.Tester, start, count int) {
+	t.Helper()
+	var previous float32
+	previousIndex, pairs := -1, 0
+	for i := range count {
+		page := start + i
+		r, ok := tt.Find("第 " + groupPageDigits(page) + " 页")
+		if !ok {
+			t.Fatalf("missing page %d", page)
+		}
+		if r.W < 33.99 { // Find returns clipped bounds for entering/leaving slots.
+			continue
+		}
+		center := r.X + r.W/2
+		if previousIndex >= 0 && pageNavTestAbs(center-previous-float32(i-previousIndex)*36) > .01 {
+			t.Fatalf("page %d center pitch = %g DIP, want 36 (centers %g, %g)", page, center-previous, previous, center)
+		}
+		if previousIndex >= 0 {
+			pairs++
+		}
+		previous, previousIndex = center, i
+	}
+	if pairs < 1 {
+		t.Fatal("fewer than two full slots available for pitch measurement")
+	}
+}
+
+func groupPageDigits(page int) string {
+	s := strconv.Itoa(page)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 func pageNumerals(texts []string) []string {

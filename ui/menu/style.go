@@ -24,7 +24,7 @@ func StyleMenuPanel(c *ui.Context, panel ui.Element, appearance ...*theme.Appear
 	}
 	menuPanelGap(panel, at, self)
 	return surface.StyleFloating(c, panel, appearance).MinWidth(min(120, limit)).MaxWidth(limit).
-		Padding(4).Radius(c.Theme().Radius+2).Border(1, c.Theme().Border)
+		Padding(6).Radius(theme.RadiusPanel+2).Border(1, c.Theme().Border.Alpha(.65))
 }
 
 func menuPanelGap(panel ui.Element, at, self ui.Anchor) {

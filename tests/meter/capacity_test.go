@@ -195,8 +195,8 @@ func TestContextTrackUsesWindowWithoutNormalizingEstimates(t *testing.T) {
 	}
 	v.Window.Known = false
 	tt.Frame()
-	if !tt.HasText("容量比例未知或超出窗口") {
-		t.Fatal("unknown denominator fabricated a track")
+	if !tt.HasText("占用比例未知") || tt.Image().At(50, 4) != base {
+		t.Fatal("unknown denominator must retain an empty rail with an unavailable reading")
 	}
 }
 

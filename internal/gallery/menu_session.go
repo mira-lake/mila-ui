@@ -2,19 +2,22 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
 )
 
 type sessionMenuSpec struct {
-	entry   menu.MenuEntry
-	section int
-	confirm string
+	entry        menu.MenuEntry
+	section      int
+	confirm      string
+	holdDuration time.Duration
 }
 
 func sessionMenuSpecs(d *menuDemo, language string) []sessionMenuSpec {
@@ -55,20 +58,36 @@ func sessionMenuSpecs(d *menuDemo, language string) []sessionMenuSpec {
 	}
 	return specs
 }
+
+func sessionCommandSpecs(d *menuDemo, language string) []sessionMenuSpec {
+	specs := sessionMenuSpecs(d, language)
+	for i := range specs {
+		if specs[i].entry.ID == "delete" {
+			specs[i].entry.Label = menuCopy(language, "HoldDelete")
+			specs[i].confirm = ""
+			specs[i].holdDuration = 600 * time.Millisecond
+		}
+	}
+	return specs
+}
+
 func renderSessionMenu(c *ui.Context, d *menuDemo) {
-	specs := sessionMenuSpecs(d, c.Locale())
+	specs := sessionCommandSpecs(d, c.Locale())
 	actions := make([]menu.ActionItem, 0, len(specs))
 	invoke := func(id string) {
 		for _, x := range specs {
 			if x.entry.ID == id {
 				d.Last = x.entry.Label
+				if id == "delete" {
+					d.Last = menuCopy(c.Locale(), "Delete")
+				}
 			}
 		}
 	}
 	groups := []menu.MenuGroup{{ID: "bindings"}}
 	for _, x := range specs {
 		e := x.entry
-		actions = append(actions, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, ConfirmLabel: x.confirm, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, Icon: func(c *ui.Context) { ui.Icon(c, e.Icon).Size(theme.IconDefault, theme.IconDefault) }, Invoke: func(objectID string) {
+		actions = append(actions, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, HoldDuration: x.holdDuration, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, LeadingIcon: e.Icon, Invoke: func(objectID string) {
 			if objectID == "example-session" {
 				invoke(e.ID)
 			}
@@ -76,21 +95,32 @@ func renderSessionMenu(c *ui.Context, d *menuDemo) {
 		groups[0].Items = append(groups[0].Items, e)
 	}
 	menuBindHints(c, groups, invoke)
-	ui.Row(c).AlignSelf(ui.Start).Children(func() {
-		menu.ActionMenu(c, &d.Object, menu.ActionMenuOptions{ObjectID: "example-session", Title: menuCopy(c.Locale(), "SessionTitle"), HeaderIcon: brands.OpenAI(), TriggerLabel: menuCopy(c.Locale(), "SessionTrigger"), CancelLabel: menuCopy(c.Locale(), "CancelConfirm"), Actions: actions, MaxHeight: 640}, ui.Element{})
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(48).AlignItems(ui.Center).Gap(12).Children(func() {
+		ui.Box(c).Size(36, 36).Shrink(0).Radius(10).Background(c.Theme().TextMuted.Alpha(.1)).Center().Children(func() {
+			ui.Icon(c, brands.OpenAI()).Size(20, 20).TextColor(c.Theme().TextMuted).AccessHidden(true)
+		})
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Text(c, menuCopy(c.Locale(), "SessionTitle")).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)
+			ui.Text(c, menuCopy(c.Locale(), "SessionDetail")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)
+		})
+		menu.ActionMenu(c, &d.Object, menu.ActionMenuOptions{ObjectID: "example-session", Title: menuCopy(c.Locale(), "SessionTitle"), Detail: menuCopy(c.Locale(), "SessionDetail"), HeaderIcon: brands.OpenAI(), TriggerLabel: menuCopy(c.Locale(), "SessionTrigger"), Actions: actions}, ui.Element{})
 	})
 }
 func sessionMenuCode(c *ui.Context, d *menuDemo) string {
 	var b strings.Builder
 	b.WriteString("// Retain model.Menu (menu.ActionMenuState) per original object/window.\n// requestOriginal receives the original object ID and action ID.\nc.Key(originalObjectID)\nactions := []menu.ActionItem{\n")
-	for _, x := range sessionMenuSpecs(d, c.Locale()) {
+	for _, x := range sessionCommandSpecs(d, c.Locale()) {
 		e := x.entry
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t, ConfirmLabel: %q,\n Icon: func(c *ui.Context) { ui.Icon(c, %s).Size(theme.IconDefault, theme.IconDefault) },\n Shortcut: %s, TrailingIcon: %s,\n Invoke: func(id string) { requestOriginal(id, %q) }},\n", e.ID, e.Label, e.Prefix, x.section, e.Danger, x.confirm, menuIconCode(e.Icon), menuShortcutCode(e.Shortcut), menuIconCode(e.TrailingIcon), e.ID)
+		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t,\n LeadingIcon: %s, Shortcut: %s, TrailingIcon: %s,\n", e.ID, e.Label, e.Prefix, x.section, e.Danger, menuIconCode(e.Icon), menuShortcutCode(e.Shortcut), menuIconCode(e.TrailingIcon))
+		if x.holdDuration > 0 {
+			fmt.Fprintf(&b, " HoldDuration: %d * time.Millisecond,\n", x.holdDuration/time.Millisecond)
+		}
+		fmt.Fprintf(&b, " Invoke: func(id string) { requestOriginal(id, %q) }},\n", e.ID)
 	}
 	b.WriteString("}\n")
 	if d.ShowHints {
 		b.WriteString("c.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, \"rename\") })\nc.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, \"export\") })\n")
 	}
-	fmt.Fprintf(&b, "menu.ActionMenu(c, &model.Menu, menu.ActionMenuOptions{\n    ObjectID: originalObjectID, Title: %q, HeaderIcon: brands.OpenAI(),\n    TriggerLabel: %q, CancelLabel: %q, MaxHeight: 640,\n    Actions: actions,\n}, ui.Element{})", menuCopy(c.Locale(), "SessionTitle"), menuCopy(c.Locale(), "SessionTrigger"), menuCopy(c.Locale(), "CancelConfirm"))
+	fmt.Fprintf(&b, "ui.Row(c).FillWidth().MinWidth(0).MinHeight(48).AlignItems(ui.Center).Gap(12).Children(func() {\n    ui.Box(c).Size(36, 36).Shrink(0).Radius(10).Background(c.Theme().TextMuted.Alpha(.1)).Center().Children(func() {\n        ui.Icon(c, brands.OpenAI()).Size(20, 20).TextColor(c.Theme().TextMuted).AccessHidden(true)\n    })\n    ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {\n        ui.Text(c, %q).FontSize(theme.FontBody).FontWeight(600).SingleLine().MinWidth(0)\n        ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)\n    })\n    menu.ActionMenu(c, &model.Menu, menu.ActionMenuOptions{\n        ObjectID: originalObjectID, Title: %q, Detail: %q, HeaderIcon: brands.OpenAI(),\n        TriggerLabel: %q, Actions: actions,\n    }, ui.Element{})\n})", menuCopy(c.Locale(), "SessionTitle"), menuCopy(c.Locale(), "SessionDetail"), menuCopy(c.Locale(), "SessionTitle"), menuCopy(c.Locale(), "SessionDetail"), menuCopy(c.Locale(), "SessionTrigger"))
 	return b.String()
 }

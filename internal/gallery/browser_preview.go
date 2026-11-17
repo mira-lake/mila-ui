@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 
+	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -135,6 +137,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		}
 		return
 	}
+	if index := dividerIndex(e.ID); index >= 0 {
+		renderDivider(c, index, s.Dividers.demo(index, true, false), true)
+		return
+	}
 	for index, id := range editableTextIDs {
 		if e.ID == id {
 			renderEditableText(c, index, &s.EditablePreviews[index])
@@ -235,6 +241,19 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if index := expandableTextIndex(e.ID); index >= 0 {
 		renderExpandableText(c, index)
+		return
+	}
+	if e.ID == "taskcard-sent" || e.ID == "taskcard-received" {
+		side := taskcard.Sent
+		if e.ID == "taskcard-received" {
+			side = taskcard.Received
+		}
+		root := ui.Column(c).FillWidth().MinWidth(0).Disabled(true).DimDisabled(false)
+		host := ui.Local(root, "taskcard-preview", func() dispatchHost { return newDispatchHost(c.Locale(), side) })
+		r := &host.Records[0]
+		root.Children(func() {
+			taskcard.Card(c, &r.Reading[side], taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Side: side, Labels: taskLabels(c.Locale()), ReduceMotion: true})
+		})
 		return
 	}
 	if index := speechBubbleIndex(e.ID); index >= 0 {
@@ -408,9 +427,19 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderHoldMenu(c, &s.HoldMenus.Preview)
 		return
 	}
+	if e.ID == descriptiveMenuID {
+		renderDescriptiveMenu(c, &s.DescriptiveMenus.Preview)
+		return
+	}
 	if index := menuIndex(e.ID); index >= 0 {
 		renderMenu(c, index, &s.Menus.Previews[index])
 		return
+	}
+	for index, id := range identityMenuIDs {
+		if e.ID == id {
+			renderIdentityMenu(c, index, &s.IdentityMenus.Previews[index])
+			return
+		}
 	}
 	if index := sliderIndex(e.ID); index >= 0 {
 		renderSlider(c, index, &s.Sliders.Previews[index])
@@ -434,6 +463,22 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 	}
 	if e.ID == keybindingsSettingsID {
 		renderKeybindingsPreview(c, s.Keybindings.owner(true, false))
+		return
+	}
+	if e.ID == "spinner-arc" {
+		ui.Row(c).FillWidth().Center().Gap(24).Children(func() {
+			for _, size := range []spinner.Size{spinner.Small, spinner.Medium, spinner.Large} {
+				c.Key(size)
+				spinner.Spinner(c, spinner.Options{Size: size, Color: c.Theme().Text})
+			}
+		})
+		return
+	}
+	if e.ID == "ai-todo-popover" {
+		ui.Column(c).FillWidth().Center().Gap(12).Children(func() {
+			ui.Text(c, galleryText(c.Locale(), "aiTodoPlanLabel")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			checklist.TodoPopover(c, &s.AITodoPreview.popup, s.AITodoPreview.options(c.Locale()))
+		})
 		return
 	}
 	if e.ID == "task-checklist" {

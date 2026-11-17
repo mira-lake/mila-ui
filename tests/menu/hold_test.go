@@ -1,11 +1,53 @@
 package menu_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/menu"
+	"bytes"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/menu"
 )
+
+func TestActionMenuHoldProgressEachRefresh(t *testing.T) {
+	state := menu.ActionMenuState{}
+	builds, calls := 0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		menu.ActionMenu(c, &state, menu.ActionMenuOptions{
+			ObjectID: "original", TriggerLabel: "Actions",
+			Actions: []menu.ActionItem{{
+				ID: "delete", Label: "Hold delete", Danger: true,
+				HoldDuration: 600 * time.Millisecond,
+				Invoke:       func(string) { calls++ },
+			}},
+		}, ui.Element{})
+	}, 400, 200)
+	menuClick(t, tt, "Actions")
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyEnd)
+	tt.KeyDown(ui.KeySpace)
+	before := builds
+	previous := bytes.Clone(tt.Image().Pix)
+	// The Tester's default refresh is 60 Hz. Essential, short hold feedback
+	// must advance on each refresh, without rebuilding the menu to do so.
+	for frame := range 12 {
+		tt.Advance(time.Second / 60)
+		current := tt.Image().Pix
+		if bytes.Equal(previous, current) {
+			t.Fatalf("hold progress skipped refresh %d", frame+1)
+		}
+		copy(previous, current)
+	}
+	if builds != before || calls != 0 {
+		t.Fatalf("progress rebuilt the view or confirmed early: builds %d -> %d, calls %d", before, builds, calls)
+	}
+	tt.KeyUp(ui.KeySpace)
+	tt.Advance(time.Second)
+	if calls != 0 || tt.FramePending() {
+		t.Fatal("released hold confirmed or kept requesting frames")
+	}
+}
 
 func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 	for _, context := range []bool{false, true} {

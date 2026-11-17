@@ -29,7 +29,7 @@ func TestCatalogOrderIndependentOfLocatorsAndPhysicalOrder(t *testing.T) {
 
 func TestMixedFamilyModulePositionsSurviveFiltering(t *testing.T) {
 	for _, item := range []struct{ code, badge string }{
-		{"Checkbox-04", "04"}, {"CheckboxGroup-01", "05"}, {"ActionMenu-01", "10"}, {"WorkingState-01", "11"}, {"Working-01", "01"},
+		{"Checkbox-04", "04"}, {"CheckboxGroup-01", "05"}, {"ActionMenu-01", "13"}, {"WorkingState-01", "11"}, {"Working-01", "01"},
 	} {
 		e, ok := LookupCatalogCode(item.code)
 		if !ok || sidebarBadge(e) != item.badge {

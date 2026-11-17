@@ -220,7 +220,8 @@ func (s *State) browserDocument(c *ui.Context, width float32, sections []documen
 				section.Body(c, max(float32(0), width-2*pad))
 			})
 		}
-		s.documentLink(c, catalogEntry(s.Page))
+		s.relatedControls(c, entry)
+		s.documentLink(c, entry)
 	})
 	s.trackDocumentScroll(c, d, width, sections)
 }
@@ -512,4 +513,39 @@ func (s *usageSyntax) set(source string) {
 		newline = "\n"
 	}
 	s.Source, s.Markdown, s.Ready = source, fence+"go\n"+source+newline+fence+"\n", true
+}
+
+// A few contextual links reuse canonical registrations and ordinary navigation;
+// they belong to the detail explanation, never the module's variant stage.
+func (s *State) relatedControls(c *ui.Context, entry CatalogEntry) {
+	var codes []string
+	switch {
+	case entry.Code == "Button-16" || entry.Code == "Button-17":
+		codes = []string{"Button-18"}
+	case strings.HasPrefix(entry.Code, "Toolbar-"):
+		codes = []string{"SelectionToolbar-01"}
+	case entry.Code == "SelectionToolbar-01":
+		codes = []string{"Toolbar-01"}
+	case strings.HasPrefix(entry.Code, "StatusIndicator-") || strings.HasPrefix(entry.Code, "ActivityIndicator-") || strings.HasPrefix(entry.Code, "SessionStatus-") || strings.HasPrefix(entry.Code, "Working-") || entry.Code == "WorkingState-01":
+		codes = []string{"StatusIndicator-01", "ActivityIndicator-01", "SessionStatus-01", "Working-01"}
+	}
+	for _, code := range codes {
+		if code == entry.Code {
+			continue
+		}
+		target, ok := LookupCatalogCode(code)
+		if !ok {
+			continue
+		}
+		key := "related" + strings.Split(code, "-")[0]
+		color := c.Theme().Accent
+		if c.Theme().Dark {
+			color = c.Theme().Focus
+		}
+		c.Key("related:" + code)
+		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+			uibutton.StyleButton(c, ui.Button(c, code+" · "+sidebarLabel(c.Locale(), target)), uibutton.ButtonStyle{Variant: uibutton.Quiet, Size: uibutton.Small}).TextColor(color).OnClick(func() { s.browserNavigate(target.Index, "~") })
+			ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		})
+	}
 }

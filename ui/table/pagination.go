@@ -160,9 +160,10 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	visible := min(pageNavMaxWindow, pageCount)
 	maxStart := max(1, pageCount-visible+1)
 	windowStart := min(max(page-2, 1), maxStart)
-	windowEnd := windowStart + visible - 1
+	windowEnd := windowStart + (visible - 1)
 
-	beltTarget := float32(windowStart-1) * pageNavPitch
+	// The belt is always relative to the target window, never the global page.
+	const beltTarget float32 = 0
 	markTarget := float32(page-windowStart) * pageNavPitch
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 
@@ -174,12 +175,18 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		delta := windowStart - motion.windowStart
 		if delta > 2 || delta < -2 {
 			// Far jumps enter near the destination instead of sweeping unrelated pages.
-			direction := float32(1)
+			entry := -1.5 * pageNavPitch
 			if delta < 0 {
-				direction = -1
+				entry = 1.5 * pageNavPitch
 			}
-			entry := beltTarget - direction*1.5*pageNavPitch
-			root.Jump("belt-x", min(max(entry, 0), float32(maxStart-1)*pageNavPitch))
+			// Clamp in local units before adding any global page numbers.
+			entry = min(max(entry, -float32(min(windowStart-1, 2))*pageNavPitch), float32(min(maxStart-windowStart, 2))*pageNavPitch)
+			root.Jump("belt-x", entry)
+		} else if delta != 0 {
+			// Sample at this frame's time before rebasing. Jump at the same time
+			// preserves the spring velocity, including a mid-flight reversal.
+			x := root.Spring("belt-x", beltTarget, pageNavBeltSpring)
+			root.Jump("belt-x", x-float32(delta)*pageNavPitch)
 		}
 		beltX = root.Spring("belt-x", beltTarget, pageNavBeltSpring)
 		markX = root.Spring("mark-x", markTarget, pageNavMarkSpring)
@@ -214,13 +221,14 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 				Size(clipW, clipH).Clip().HitTest(pageNavNoHitTest)
 			belt.Children(func() {
 				if !beltSettled {
-					visMin := max(1, int(math.Floor(float64(beltX-pageNavFadeSpan)/float64(pageNavPitch)))+1)
-					visMax := min(pageCount, int(math.Ceil(float64(beltX+maxSlotX+pageNavFadeSpan)/float64(pageNavPitch)))+1)
-					for p := visMin; p <= visMax; p++ {
+					visMin := max(1-windowStart, int(math.Floor(float64(beltX-pageNavFadeSpan)/float64(pageNavPitch))))
+					visMax := min(pageCount-windowStart, int(math.Ceil(float64(beltX+maxSlotX+pageNavFadeSpan)/float64(pageNavPitch))))
+					for offset := visMin; offset <= visMax; offset++ {
+						p := windowStart + offset
 						if p >= windowStart && p <= windowEnd {
 							continue
 						}
-						slotX := float32(p-1)*pageNavPitch - beltX
+						slotX := float32(offset)*pageNavPitch - beltX
 						alpha := pageNavEdgeAlpha(slotX, maxSlotX)
 						if alpha <= 0.01 {
 							continue
@@ -230,9 +238,9 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 					}
 				}
 
-				for p := windowStart; p <= windowEnd; p++ {
-					targetPage := p
-					slotX := float32(targetPage-1)*pageNavPitch - beltX
+				for offset := range visible {
+					targetPage := windowStart + offset
+					slotX := float32(offset)*pageNavPitch - beltX
 					alpha := float32(1)
 					if !beltSettled {
 						alpha = pageNavEdgeAlpha(slotX, maxSlotX)
@@ -245,7 +253,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		})
 
 		c.Key("next")
-		nextTarget := page + 1
+		nextTarget := min(page, pageCount-1) + 1
 		nextBoundary := page >= pageCount
 		pageNavArrowButton(c, i18n.Text(c, "paginationNext", nil), icons.ChevronRight(), !interactive || nextBoundary, o.Disabled || nextBoundary || onChange == nil, func() {
 			onChange(nextTarget)

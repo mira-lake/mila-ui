@@ -43,6 +43,7 @@ func (s *State) Close() {
 	s.Browser.CatalogRowHeights = nil
 	s.Browser.CatalogMountedRows = nil
 	s.Browser.CatalogTitleOverflow = nil
+	s.Browser.CatalogFilterGroups = nil
 	s.Browser.CatalogFilterReady = false
 	s.Browser.CatalogFilterEntries = nil
 	s.Browser.CatalogFilterSubsections = nil

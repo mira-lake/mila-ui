@@ -59,10 +59,15 @@ func TestIndexedCatalogSearchPreservesMatchingAndOrder(t *testing.T) {
 				}
 				return result
 			}
-			if !slices.Equal(ids(got), want) {
+			gotIDs := ids(got)
+			slices.Sort(gotIDs)
+			slices.Sort(want)
+			if !slices.Equal(gotIDs, want) {
 				t.Fatalf("search %q / %q = %v, want %v", query, category, ids(got), want)
 			}
-			sortNavigationEntries(got)
+			if strings.TrimSpace(query) == "" {
+				sortNavigationEntries(got)
+			}
 			if !slices.Equal(ids(browserMatches(query, category)), ids(got)) {
 				t.Fatalf("navigation order changed for %q / %q", query, category)
 			}

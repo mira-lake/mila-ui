@@ -1,0 +1,282 @@
+package taskcard_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/taskcard"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestNilReadingStateShowsOriginalWithoutInertDisclosure(t *testing.T) {
+	const title = "Original dispatch"
+	const original = "Keep the entire instruction 中文 🧭."
+	tt := ui.NewTester(func(c *ui.Context) {
+		taskcard.Card(c, nil, taskcard.Options{Attempt: taskcard.Attempt{Title: title, Instruction: original}})
+	}, 440, 400)
+	if !tt.HasText(original) {
+		t.Fatal("nil reading state must keep the original open")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, title); ok {
+		t.Fatal("fixed-open reading must not advertise an inert disclosure button")
+	}
+	if err := tt.Click("Copy instructions"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != original || !tt.HasText(original) {
+		t.Fatal("fixed-open original lost reading or copying")
+	}
+}
+
+func TestEndpointsRetainReadingAndOriginalCopy(t *testing.T) {
+	original := strings.Repeat("原文 🧭 é — preserve the complete instruction.\n", 40)
+	attempt := taskcard.Attempt{TaskID: "task", ID: "attempt-1", Title: "Keyboard navigation", Instruction: original, Source: "Planning", Target: "Implementation"}
+	states := [2]taskcard.State{}
+	fact := taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true}
+	side := 0
+	var adopted taskcard.Intent
+	view := func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			for i := range states {
+				c.Key(i)
+				ui.Column(c).FillWidth().Hidden(i != side).Children(func() {
+					taskcard.Card(c, &states[i], taskcard.Options{Attempt: attempt, Observation: fact, Side: taskcard.Side(i), ReduceMotion: true, Actions: taskcard.Actions{Session: "Other endpoint", Details: "Details", OnIntent: func(v taskcard.Intent) { adopted = v; side = 1 - side }}})
+				})
+			}
+		})
+	}
+	tt := ui.NewTester(view, 440, 600)
+	if err := tt.Click(attempt.Title); err != nil {
+		t.Fatal(err)
+	}
+	if !states[0].Expanded || states[1].Expanded {
+		t.Fatal("disclosure was shared")
+	}
+	states[0].Scroll.Y = 160
+	tt.Frame()
+	if states[0].Scroll.MaxY <= 160 {
+		t.Fatalf("instruction not independently scrollable: %+v", states[0].Scroll)
+	}
+	before := states[0].Scroll.Y
+	if err := tt.Click("Copy instructions"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != original {
+		t.Fatal("copy truncated Unicode instructions")
+	}
+	if err := tt.Click("Other endpoint"); err != nil {
+		t.Fatal(err)
+	}
+	if adopted.TaskID != "task" || adopted.AttemptID != "attempt-1" || adopted.Kind != taskcard.OpenSession || side != 1 {
+		t.Fatalf("wrong intent: %+v", adopted)
+	}
+	if states[1].Expanded || !states[0].Expanded {
+		t.Fatal("navigation toggled disclosure")
+	}
+	if err := tt.Click("Copy instructions"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != original {
+		t.Fatal("receiver lost original")
+	}
+	side = 0
+	fact.Phase = taskcard.Returned
+	tt.Frame()
+	if !states[0].Expanded || states[0].Scroll.Y != before || !fact.Unread {
+		t.Fatal("fact update stole reading state or acknowledged unread")
+	}
+	if err := tt.Click("Copy instructions"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if states[0].Expanded {
+		t.Fatal("Escape did not close")
+	}
+	if tt.HasText(original) {
+		t.Fatal("folded original remained exposed")
+	}
+}
+
+func TestSelectionFocusAndOperationsSurviveFactUpdate(t *testing.T) {
+	original := "中文 🧭 é\n\nPreserve the original instructions."
+	state := taskcard.State{Expanded: true}
+	fact := taskcard.Observation{Phase: taskcard.Running}
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{TaskID: "t", ID: "a", Title: "Task", Instruction: original}, Observation: fact, ReduceMotion: true, Actions: taskcard.Actions{Details: "Inspect", OnIntent: func(taskcard.Intent) { calls++ }}})
+		})
+	}, 460, 500)
+	r, ok := tt.Find(original)
+	if !ok {
+		t.Fatal("missing original")
+	}
+	for range 3 {
+		tt.ClickAt(r.X+10, r.Y+10)
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	fact.Attention = true
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != original || !state.Expanded {
+		t.Fatalf("update lost selection or body click folded: %q", tt.Clipboard())
+	}
+	if err := tt.Click("Inspect"); err != nil {
+		t.Fatal(err)
+	}
+	fact.Phase = taskcard.Failed
+	tt.Frame()
+	tt.Key(0, ui.KeySpace)
+	if calls != 2 || !state.Expanded {
+		t.Fatal("update lost operation focus or action folded body")
+	}
+}
+
+func TestAttentionGroupsWithExecutionAndUnreadStaysTrailing(t *testing.T) {
+	for _, side := range []taskcard.Side{taskcard.Sent, taskcard.Received} {
+		state := taskcard.State{}
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(12).Children(func() {
+				taskcard.Card(c, &state, taskcard.Options{
+					Attempt:      taskcard.Attempt{Title: "Task"},
+					Observation:  taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true},
+					Side:         side,
+					ReduceMotion: true,
+				})
+			})
+		}, 320, 200)
+		phase, phaseOK := tt.Find("Running · Needs attention · Unread update")
+		attention, attentionOK := tt.Find("Needs attention")
+		unread, unreadOK := tt.Find("Unread update")
+		if !phaseOK || !attentionOK || !unreadOK {
+			t.Fatal("execution, attention and unread must remain separately named")
+		}
+		if attention.X <= phase.X || attention.X-phase.X > 40 || unread.X-attention.X < 100 {
+			t.Fatalf("side=%v execution=%+v attention=%+v unread=%+v", side, phase, attention, unread)
+		}
+	}
+}
+
+func TestNarrowAndIdleLifecycle(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{240, 360, 700} {
+			state := taskcard.State{Expanded: true}
+			hidden := false
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				c.SetTheme(theme.Theme(dark))
+				ui.Column(c).Fill().Padding(12).Hidden(hidden).Children(func() {
+					taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "A long but stable task title", Instruction: strings.Repeat("Long text 中文 🧭\n", 30), Source: "Project planning", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Running, Attention: true, Unread: true}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}, ReduceMotion: false})
+				})
+			}, width, 800)
+			for _, label := range []string{"Copy instructions", "Open conversation", "View details"} {
+				r, ok := tt.Find(label)
+				if !ok || r.X < 12 || r.X+r.W > float32(width-12)+1 {
+					t.Fatalf("%d clipped %s: %+v", width, label, r)
+				}
+			}
+			tt.Advance(time.Second)
+			n := builds
+			tt.Advance(2 * time.Second)
+			if builds != n {
+				t.Fatal("static running view rebuilt at idle")
+			}
+			hidden = true
+			tt.Frame()
+			tt.Advance(time.Second)
+			n = builds
+			tt.Advance(time.Second)
+			if builds != n {
+				t.Fatal("hidden card kept rebuilding")
+			}
+		}
+	}
+}
+
+func BenchmarkLongInstructionRebuild(b *testing.B) {
+	state := taskcard.State{Expanded: true}
+	attempt := taskcard.Attempt{Title: "Review navigation", Instruction: strings.Repeat("Review 中文 instructions and retain them.\n", 200)}
+	tt := ui.NewTester(func(c *ui.Context) {
+		taskcard.Card(c, &state, taskcard.Options{Attempt: attempt, Observation: taskcard.Observation{Phase: taskcard.Returned}})
+	}, 500, 500)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		tt.Frame()
+	}
+}
+
+func TestSynchronousContentKeepsIntentAndOriginal(t *testing.T) {
+	state := taskcard.State{Expanded: true}
+	bodyCalls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "Instructions", Instruction: "完整原文 🧭"}, Content: func() {
+			ui.Text(c, "Rich instruction").Selectable()
+			ui.Button(c, "Body action").OnClick(func() { bodyCalls++ })
+		}})
+	}, 400, 420)
+	if err := tt.Click("Body action"); err != nil {
+		t.Fatal(err)
+	}
+	if bodyCalls != 1 || !state.Expanded {
+		t.Fatal("content action crossed disclosure")
+	}
+	if err := tt.Click("Copy instructions"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != "完整原文 🧭" {
+		t.Fatal("rich rendering replaced original copy")
+	}
+}
+
+func TestReceivedInstructionsOccupyTrailingInputSide(t *testing.T) {
+	var sent, received ui.Rect
+	states := [2]taskcard.State{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			for side := taskcard.Sent; side <= taskcard.Received; side++ {
+				c.Key(side)
+				card := taskcard.Card(c, &states[side], taskcard.Options{Side: side, Attempt: taskcard.Attempt{Title: "Same task", Instruction: "Same full original", Source: "Planning", Target: "Implementation"}})
+				if side == taskcard.Sent {
+					sent = card.Bounds()
+				} else {
+					received = card.Bounds()
+				}
+			}
+		})
+	}, 700, 500)
+	tt.Frame()
+	tt.Frame()
+	if sent.X != 20 || sent.W != 560 {
+		t.Fatalf("sent card left its assistant column: %+v", sent)
+	}
+	if received.X <= sent.X || received.X+received.W != 680 || received.W != sent.W {
+		t.Fatalf("received input did not align right: sent=%+v received=%+v", sent, received)
+	}
+}
+
+func TestCompactDispatchRetainsOriginalDetails(t *testing.T) {
+	state := taskcard.State{}
+	var bounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			card := taskcard.Card(c, &state, taskcard.Options{Attempt: taskcard.Attempt{Title: "Task", Instruction: "Original instructions", Target: "Implementation"}, Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Actions: taskcard.Actions{Session: "Open conversation", Details: "View details", OnIntent: func(taskcard.Intent) {}}})
+			bounds = card.Bounds()
+		})
+	}, 700, 700)
+	tt.Frame()
+	tt.Frame()
+	if bounds.H > 88 {
+		t.Fatalf("ordinary dispatch grew into a caption stack: %+v", bounds)
+	}
+	if err := tt.Click("Task"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("Original instructions") {
+		t.Fatal("folding replaced or discarded original instructions")
+	}
+}

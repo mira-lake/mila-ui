@@ -1,8 +1,9 @@
 package hold
 
 import (
-	"github.com/egoist/mygo/ui"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 type Gesture struct {
@@ -24,7 +25,9 @@ func Fill(b ui.Element, start time.Time, duration time.Duration, radius float32,
 			p.Fill(fill, color, 0)
 		})
 		if fraction < 1 {
-			p.AnimationFrameRate(30)
+			// A short confirmation fill needs each display refresh; a lower
+			// repaint rate makes its leading edge visibly jump between steps.
+			p.AnimationFrame()
 		}
 	})
 }

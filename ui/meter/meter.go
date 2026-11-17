@@ -81,7 +81,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		}
 		if o.Unknown || !usageValid(o.Used, o.Limit) {
 			ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(c.Theme().TextMuted)
-			ui.Box(c).FillWidth().Height(usageTrackHeight).Radius(usageTrackHeight / 2).Background(c.Theme().Border)
+			capacityTrack(c, usageTrackHeight).Background(c.Theme().Border)
 			return
 		}
 		ratio := o.Used / o.Limit

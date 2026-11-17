@@ -32,7 +32,7 @@ type switchDemo struct {
 	pending                          status.PreferenceRequest
 	due                              time.Time
 	outcome                          status.SaveState
-	code                             exampleCodeCache[switchCodeKey]
+	code, iconCode                   exampleCodeCache[switchCodeKey]
 }
 type switchFamily struct{ Forms, Previews [10]switchDemo }
 
@@ -108,6 +108,7 @@ func switchOptions(index int, d *switchDemo, language string) toggle.SwitchOptio
 		o.OffIcon = icons.Check()
 		o.TrackIcon = true
 	case 3:
+		o.Label = galleryText(language, "switchDarkMode")
 		o.OnIcon = icons.Moon()
 		o.OffIcon = icons.Sun()
 	case 4:
@@ -244,9 +245,25 @@ func buildSwitchCode(index int, d *switchDemo, language string) string {
 	}
 	return b.String()
 }
+
+func switchIconCode(d *switchDemo, language string) string {
+	key := switchCodeKey{index: 3, language: language, disabled: d.Disabled, reduced: d.Reduced}
+	return d.iconCode.get(key, func() string {
+		return fmt.Sprintf(`// Keep model.Values [5]bool in the caller, outside the view.
+c.Key("notifications") // stable instance/window identity
+toggle.SwitchRow(c, &model.Values[1], toggle.SwitchRowOptions{
+    Icon: icons.Bell(),
+    Title: %q,
+    Description: %q,
+    Card: true,
+    Switch: toggle.SwitchOptions{Disabled: %t, ReduceMotion: %t},
+})`, galleryText(language, "switchIconRowTitle"), galleryText(language, "switchIconRowDescription"), d.Disabled, d.Reduced)
+	})
+}
+
 func (s *State) switchSections(index int) []documentSection {
 	d := &s.Switches.Forms[index]
-	return []documentSection{
+	sections := []documentSection{
 		{ID: "usage", Title: galleryText(s.locale, "switchUsage"), Body: func(c *ui.Context, width float32) {
 			s.documentExample(c, documentExampleOptions{ID: "usage", Label: galleryText(c.Locale(), "switchUsage"), Code: switchCode(index, d, c.Locale()), Preview: func() {
 				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSwitch(c, index, d, false) })
@@ -261,14 +278,32 @@ func (s *State) switchSections(index int) []documentSection {
 				})
 			}})
 		}},
-		{ID: "contract", Title: galleryText(s.locale, "switchContractTitle"), Body: func(c *ui.Context, width float32) {
-			key := "switchContract"
-			if index == 7 {
-				key = "switchAutoContract"
-			}
-			ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
-		}},
 	}
+	if index == 3 {
+		sections = append(sections, documentSection{ID: "icon-row", Title: galleryText(s.locale, "switchIconSectionTitle"), Body: func(c *ui.Context, width float32) {
+			if !s.Browser.ModuleStageOnly {
+				ui.Text(c, galleryText(c.Locale(), "switchIconSectionDescription")).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
+			}
+			s.documentExample(c, documentExampleOptions{ID: "icon-row", Label: galleryText(c.Locale(), "switchIconSectionTitle"), Code: switchIconCode(d, c.Locale()), Preview: func() {
+				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() {
+					toggle.SwitchRow(c, &d.Values[1], toggle.SwitchRowOptions{
+						Icon:        icons.Bell(),
+						Title:       galleryText(c.Locale(), "switchIconRowTitle"),
+						Description: galleryText(c.Locale(), "switchIconRowDescription"),
+						Card:        true,
+						Switch:      toggle.SwitchOptions{Label: galleryText(c.Locale(), "switchIconRowTitle"), Disabled: d.Disabled, ReduceMotion: d.Reduced},
+					})
+				})
+			}})
+		}})
+	}
+	return append(sections, documentSection{ID: "contract", Title: galleryText(s.locale, "switchContractTitle"), Body: func(c *ui.Context, width float32) {
+		key := "switchContract"
+		if index == 7 {
+			key = "switchAutoContract"
+		}
+		ui.Text(c, galleryText(c.Locale(), key)).FontSize(theme.FontBody).LineHeight(1.7)
+	}})
 }
 func switchCatalogEntry(index int, id string) CatalogEntry {
 	group, module := "基础控件", "开关"

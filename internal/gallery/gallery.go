@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	Dividers  dividerFamily
 	TagInputs tagInputFamily
 
 	EditableTexts      [2]editableTextDemo
@@ -67,6 +68,10 @@ type State struct {
 	Skeletons               skeletonFamily
 	StatusIndicator         statusIndicatorDemo
 	TaskChecklist           taskChecklistFamily
+	AITodo                  todoDemo
+	AITodoModule            todoDemo
+	AITodoPreview           todoDemo
+	Spinner                 spinnerDemo
 	Steppers                stepperFamily
 	Tabs                    tabsFamily
 	Breadcrumbs             breadcrumbFamily
@@ -109,6 +114,8 @@ type State struct {
 	Paginations             paginationFamily
 	Links                   linkFamily
 	Menus                   menuFamily
+	IdentityMenus           identityMenuFamily
+	DescriptiveMenus        descriptiveMenuFamily
 	HoldMenus               holdMenuFamily
 	Sliders                 sliderFamily
 	Selects                 selectFamily
@@ -145,6 +152,9 @@ func New() *State {
 		Switches:      newSwitchFamily(),
 		Checkboxes:    newCheckboxFamily(),
 		TaskChecklist: newTaskChecklists(),
+		AITodo:        todoDemo{completed: 1},
+		AITodoModule:  todoDemo{completed: 1},
+		AITodoPreview: todoDemo{completed: 1},
 		Appearance:    theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
 		Scroll:        make([]ui.ScrollState, len(pageNames)),
 		Dark:          true,

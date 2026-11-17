@@ -56,6 +56,7 @@ type browserState struct {
 	CatalogLayoutFont                                       string
 	CatalogTitleOverflow                                    map[int]bool
 	CatalogTitleLayout                                      catalogTitleLayout
+	CatalogFilterGroups                                     []string
 	CatalogFilterReady                                      bool
 	CatalogFilterQuery, CatalogFilterCategory               string
 	CatalogFilterTotal                                      int
@@ -619,7 +620,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 	}
 	b.NavigationSelected = target
 
-	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || (s.Query == "" && b.Expanded == nil) {
+	if b.navNodes == nil || b.navLocale != locale || b.navQuery != s.Query || (strings.TrimSpace(s.Query) == "" && b.Expanded == nil) {
 		prepareCatalogSearch()
 		searchOpen := func(key string) *bool {
 			if b.SearchExpanded == nil {
@@ -633,9 +634,9 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 		}
 		nodes := make([]sidebar.SidebarNode, 0, 1+len(browserGroups))
 		nodes = append(nodes, sidebar.SidebarNode{ID: "catalog-overview", Label: galleryText(locale, "shellAll"), Icon: icons.LayoutGrid()})
-		for _, group := range browserGroups {
+		for _, group := range catalogQueryGroups(s.Query, "") {
 			var entries []CatalogEntry
-			if s.Query == "" {
+			if strings.TrimSpace(s.Query) == "" {
 				entries = catalogSearch.byGroup[group]
 			} else {
 				entries = browserMatches(s.Query, group)
@@ -650,7 +651,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 				Open:     s.browserGroupOpen(group),
 				Children: []sidebar.SidebarNode{},
 			}
-			if s.Query != "" {
+			if strings.TrimSpace(s.Query) != "" {
 				g.Open = searchOpen(group)
 			}
 			if group == pendingGroup {
@@ -659,7 +660,8 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 					g.Children = append(g.Children, sidebar.SidebarNode{ID: e.ID, Label: sidebarLabel(locale, e), Badge: sidebarBadge(e)})
 				}
 			} else {
-				for _, module := range navigationModules[group] {
+				for _, sub := range buildGroupSubsections(group, entries) {
+					module := sub.module
 					modKey := browserModuleKey(group, module)
 					child := sidebar.SidebarNode{
 						ID:         modKey,
@@ -668,7 +670,7 @@ func (s *State) browserSidebar(c *ui.Context) ui.Element {
 						Selectable: true,
 						Open:       s.browserModuleOpen(group, module),
 					}
-					if s.Query != "" {
+					if strings.TrimSpace(s.Query) != "" {
 						child.Open = searchOpen(modKey)
 					}
 					for _, e := range entries {
@@ -842,6 +844,7 @@ func (s *State) cachedCatalogGroupSubsections() (int, func(string) ([]CatalogEnt
 				subsMap[group] = subs
 			}
 		}
+		b.CatalogFilterGroups = catalogQueryGroups(s.Query, category)
 		b.CatalogFilterReady = true
 		b.CatalogFilterQuery = s.Query
 		b.CatalogFilterCategory = category
@@ -879,6 +882,10 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 		return
 	}
 	total, groupSubsections := s.cachedCatalogGroupSubsections()
+	groups := browserGroups
+	if strings.TrimSpace(s.Query) != "" {
+		groups = b.CatalogFilterGroups
+	}
 	hasFilterBar := s.Query != "" || s.Category != ""
 	if hasFilterBar {
 		ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
@@ -930,7 +937,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 	}
 	estCursorY := baseCursorY
 	firstGroup := true
-	for _, group := range browserGroups {
+	for _, group := range groups {
 		entries, subsections := groupSubsections(group)
 		if len(entries) == 0 {
 			continue
@@ -975,7 +982,7 @@ func (s *State) browserCatalog(c *ui.Context, width, fallbackHeight float32) {
 
 	cursorY := baseCursorY
 	firstGroup = true
-	for _, group := range browserGroups {
+	for _, group := range groups {
 		entries, subsections := groupSubsections(group)
 		if len(entries) == 0 {
 			s.renderHiddenCatalogGroup(c, group)
@@ -1215,6 +1222,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Menu()
 	case "菜单栏":
 		return icons.PanelTop()
+	case "分隔线":
+		return icons.SeparatorHorizontal()
 	case "工具栏":
 		return icons.LayoutPanelTop()
 	case "链接":
@@ -1247,6 +1256,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ListChecks()
 	case "数据展示":
 		return icons.Table()
+	case "加载圈":
+		return icons.LoaderCircle()
 	case "骨架屏":
 		return icons.RectangleEllipsis()
 	case "状态与反馈", "状态指示器":
@@ -1303,13 +1314,15 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ChevronDown()
 	case "遮盖文本":
 		return icons.EyeOff()
+	case "派工卡片":
+		return icons.GitBranch()
 	case "消息与过程", "消息气泡":
 		return icons.MessageSquare()
 	case "会话输入区":
 		return icons.Send()
 	case "问答与审批":
 		return icons.ShieldCheck()
-	case "任务与计划", "任务清单":
+	case "AI 任务清单", "任务与计划", "任务清单":
 		return icons.ListTodo()
 	case "文件与 Git":
 		return icons.GitBranch()

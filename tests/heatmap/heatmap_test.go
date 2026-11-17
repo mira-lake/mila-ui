@@ -1,6 +1,7 @@
 package heatmap_test
 
 import (
+	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
@@ -10,6 +11,55 @@ import (
 	"testing"
 	"time"
 )
+
+func TestActivityHeatmapLargeCellsRetainSelectionAndScroll(t *testing.T) {
+	for _, width := range []int{390, 1660} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			var s heatmap.ActivityHeatmapState
+			if err := s.Replace("2025-01-01", "2025-12-31", nil); err != nil {
+				t.Fatal(err)
+			}
+			o := heatmap.ActivityHeatmapOptions{ReduceMotion: true, ShowLegend: true}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(24).Children(func() { heatmap.ActivityHeatmap(c, &s, o) })
+			}, width, 450)
+			if err := tt.Click("2025-01-01 · 0"); err != nil {
+				t.Fatal(err)
+			}
+			weekday, _ := tt.Find("一")
+			for _, size := range []float32{24, 16, 9, 32} {
+				o.CellSize = size
+				tt.Frame()
+				first, _ := tt.Find("2025-01-01 · 0")
+				if math.Abs(float64(first.W-size)) > .01 || math.Abs(float64(first.H-size)) > .01 || s.Selected != "2025-01-01" {
+					t.Fatalf("size %g lost geometry or selection: %+v, %s", size, first, s.Selected)
+				}
+				monday, _ := tt.Find("一")
+				day, _ := tt.Find("2025-01-06 · 0")
+				if math.Abs(float64(monday.Y+monday.H/2-day.Y-day.H/2)) > 1 {
+					t.Fatalf("weekday no longer centered: %v, %v", monday, day)
+				}
+			}
+			o.CellSize = 24
+			tt.Frame()
+			tt.Key(0, ui.KeyEnd)
+			last, _ := tt.Find("2025-12-31 · 0")
+			readout, ok := tt.AccessByRole(ui.RoleTooltip, "2025-12-31 · 0")
+			month, _ := tt.Find("12月")
+			after, _ := tt.Find("一")
+			if last.X < 24 || last.X+last.W > float32(width)-24+1 || after.X != weekday.X {
+				t.Fatalf("final day or fixed weekday escaped viewport: %v, %v", last, after)
+			}
+			if !ok || readout.Bounds.Y+readout.Bounds.H > month.Y || readout.Bounds.X < 24 || readout.Bounds.X+readout.Bounds.W > float32(width)-24+1 {
+				t.Fatalf("large-cell readout left its reserved area: %+v, %v", readout, month)
+			}
+			tt.Key(0, ui.KeyEnter)
+			if s.Selected != "2025-12-31" {
+				t.Fatal("large-cell keyboard selection failed")
+			}
+		})
+	}
+}
 
 func TestActivityHeatmapRetainedSnapshotStatusKeepsControlsStill(t *testing.T) {
 	for _, width := range []int{300, 850} {
