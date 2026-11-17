@@ -2,11 +2,14 @@ package chart
 
 import (
 	"fmt"
+	"math"
+	"slices"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 )
 
 // PieChartOptions configures chart presentation and caller callbacks.
@@ -76,12 +79,9 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		if o.Donut {
 			innerRatio = .63
 		}
-		reading := func(id string) string { return pieReading(c, s, g, id, format, o.Unit) }
+		announce := false
 		if !o.Disabled {
-			pieSelect(c, area, s, g, motion.angles(c.Now()), innerRatio, reading)
-			if s.inspected != "" && (area.Clicked() || area.Shortcut(0, ui.KeyEnter)) {
-				activated = s.inspected
-			}
+			activated, announce = pieSelect(c.Now(), area, s, g, motion, innerRatio)
 		}
 		if highlight == "" {
 			highlight = s.inspected
@@ -95,15 +95,14 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		}
 		selected := o.SelectedID
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
-			outer := max(float32(0), min(r.W, r.H)/2-8)
-			inner := outer * innerRatio
-			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			if status != "" {
+				inner, outer := pieRadii(r, innerRatio)
+				cx, cy := r.X+r.W/2, r.Y+r.H/2
 				p.FillPath(chart.Sector(cx, cy, inner, outer, chart.Slice{End: 2 * math.Pi}), t.Border.Alpha(.35))
 				return
 			}
 			q := motion.progress(p.Now())
-			for i, slice := range motion.angles(p.Now()) {
+			for i, path := range motion.sectorPaths(q, r, innerRatio) {
 				color := colors[i]
 				if highlight != "" && highlight != g.ids[i] {
 					color = color.Alpha(.3)
@@ -111,7 +110,6 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 				if motion.enter && q < 1 {
 					color = color.Alpha(float32(.5 + .5*q))
 				}
-				path := chart.Sector(cx, cy, inner, outer, slice)
 				p.FillPath(path, color)
 				if selected == g.ids[i] {
 					p.StrokePath(path, 2, t.Text)
@@ -128,7 +126,7 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 					label = i18n.Text(c, "pieTotal", nil)
 				}
 				value := i18n.Text(c, "lineMissing", nil)
-				if g.complete {
+				if g.complete && len(g.visible) > 0 {
 					value = format(g.total)
 				}
 				chart.Anchor(c, .5, .5, ui.Center, ui.Center, func() {
@@ -144,7 +142,13 @@ func PieChart(c *ui.Context, s *PieChartState, o PieChartOptions) ui.Element {
 		})
 		text := status
 		if s.inspected != "" {
-			text = reading(s.inspected)
+			text = pieReading(c, s, g, s.inspected, format, o.Unit)
+			if !o.Disabled {
+				area.Value(text)
+				if announce && before != s.inspected {
+					c.Announce(text)
+				}
+			}
 		} else if text == "" {
 			text = i18n.Text(c, "pieTotal", nil) + "  " + format(g.total) + " " + o.Unit
 		}
@@ -189,21 +193,20 @@ type pieInput struct {
 	x, y               float32
 }
 
-func pieSelect(c *ui.Context, area ui.Element, s *PieChartState, g *pieChartGeometry, angles []chart.Slice, innerRatio float32, describe func(string) string) {
+func pieSelect(now time.Time, area ui.Element, s *PieChartState, g *pieChartGeometry, motion *pieChartPaint, innerRatio float32) (activated string, announce bool) {
 	area.Focusable()
 	st := ui.Local(area, "pie-input", func() pieInput { return pieInput{} })
-	index := -1
-	for i, k := range g.visible {
-		if s.legend.data.Series[k].ID == s.inspected {
-			index = i
-		}
-	}
-	keyboard := false
+	// MyGo otherwise turns Enter and Space into indistinguishable clicks.
+	enter := area.Shortcut(0, ui.KeyEnter)
+	area.Shortcut(0, ui.KeySpace)
+	clicked := area.Clicked()
+	keyboard := enter
 	move := func(i int) {
-		s.inspected = s.legend.data.Series[g.visible[max(0, min(len(g.visible)-1, i))]].ID
-		keyboard, st.keyboard = true, true
+		s.inspected = g.visible[max(0, min(len(g.visible)-1, i))]
+		keyboard, announce = true, true
 	}
 	if len(g.visible) > 0 {
+		index := slices.Index(g.visible, s.inspected)
 		switch {
 		case area.Shortcut(0, ui.KeyRight), area.Shortcut(0, ui.KeyDown):
 			move(index + 1)
@@ -218,18 +221,28 @@ func pieSelect(c *ui.Context, area ui.Element, s *PieChartState, g *pieChartGeom
 			move(len(g.visible) - 1)
 		case area.Shortcut(0, ui.KeyEscape):
 			s.inspected = ""
-			keyboard, st.keyboard = true, true
+			keyboard = true
+		}
+	}
+	if keyboard {
+		st.keyboard = true
+		if enter {
+			activated = s.inspected
 		}
 	}
 	if x, y, over := area.PointerPosition(); over {
 		r := area.Bounds()
 		absX, absY := r.X+x, r.Y+y
-		if !keyboard && (area.Clicked() || (!st.hovering && !st.keyboard) || absX != st.x || absY != st.y) {
+		if !keyboard && (clicked || (!st.hovering && !st.keyboard) || absX != st.x || absY != st.y) {
 			s.inspected = ""
-			outer := max(float32(0), min(r.W, r.H)/2-8)
+			inner, outer := pieRadii(r, innerRatio)
 			px, py := x-r.W/2, y-r.H/2
-			if i, hit := chart.SliceAt(angles, px, py, outer*innerRatio, outer); hit && chart.Sector(0, 0, outer*innerRatio, outer, angles[i]).Contains(px, py) {
+			angles := motion.angles(motion.progress(now))
+			if i, hit := chart.SliceAt(angles, px, py, inner, outer); hit && chart.Sector(0, 0, inner, outer, angles[i]).Contains(px, py) {
 				s.inspected = g.ids[i]
+				if clicked {
+					activated = s.inspected
+				}
 			}
 			st.keyboard = false
 		}
@@ -240,11 +253,5 @@ func pieSelect(c *ui.Context, area ui.Element, s *PieChartState, g *pieChartGeom
 			s.inspected = ""
 		}
 	}
-	if s.inspected != "" {
-		text := describe(s.inspected)
-		area.Value(text)
-		if keyboard {
-			c.Announce(text)
-		}
-	}
+	return activated, announce
 }

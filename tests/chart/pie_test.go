@@ -1,11 +1,14 @@
 package chart_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/chart"
+	"bytes"
 	"math"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/chart"
 )
 
 func pieData() chart.PieChartSnapshot {
@@ -78,7 +81,7 @@ func TestPieChartMissingZeroAndVisibilityAreDistinct(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("总量为 0") || tt.HasText("0.0%") || tt.HasText("100.0%") {
+	if !tt.HasText("总量为 0") || !slices.Contains(tt.Texts(), "0") || tt.HasText("0.0%") || tt.HasText("100.0%") {
 		t.Fatal("zero denominator acquired a share", tt.Texts())
 	}
 	s.SetItemVisible("a", false)
@@ -86,6 +89,9 @@ func TestPieChartMissingZeroAndVisibilityAreDistinct(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("所有序列已隐藏") {
 		t.Fatal("all-hidden state missing", tt.Texts())
+	}
+	if !slices.Contains(tt.Texts(), "缺测") || slices.Contains(tt.Texts(), "0") {
+		t.Fatal("all-hidden donut center did not show a missing total", tt.Texts())
 	}
 }
 
@@ -205,6 +211,183 @@ func TestPieChartMotionSettlesAndActivationMayReplaceSnapshot(t *testing.T) {
 	tt.Frame()
 	if activated != "a" || s.InspectedID() != "" {
 		t.Fatal("activation cannot safely replace its snapshot", activated)
+	}
+}
+
+func TestPieChartKeyboardAndPointerActivateTheirOwnCategory(t *testing.T) {
+	var s chart.PieChartState
+	if err := s.Replace(pieData()); err != nil {
+		t.Fatal(err)
+	}
+	var activations []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.PieChart(c, &s, chart.PieChartOptions{
+			Label: "Composition", HideLegend: true, Donut: true, ReduceMotion: true,
+			OnActivate: func(id string) { activations = append(activations, id) },
+		})
+	}, 500, 480)
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+	if !ok {
+		t.Fatal("missing native plot")
+	}
+	r := plot.Bounds
+	outer := min(r.W, r.H)/2 - 8
+	x, y := r.X+r.W/2+outer*.60, r.Y+r.H/2-outer*.60 // Alpha, clockwise from twelve.
+	tt.ClickAt(x, y)
+	if !slices.Equal(activations, []string{"a"}) {
+		t.Fatalf("first sector click activated %v, want [a]", activations)
+	}
+	tt.Key(0, ui.KeyEnd)
+	if got := s.InspectedID(); got != "z" {
+		t.Fatalf("End inspected %q, want z", got)
+	}
+	tt.Key(0, ui.KeySpace)
+	if !slices.Equal(activations, []string{"a"}) || s.InspectedID() != "z" {
+		t.Errorf("Space changed inspection or activated: inspection %q, activations %v", s.InspectedID(), activations)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if got := activations[len(activations)-1]; got != "z" || s.InspectedID() != "z" {
+		t.Errorf("Enter used the stationary pointer: inspection %q, activated %q, want z", s.InspectedID(), got)
+	}
+	count := len(activations)
+	tt.ClickAt(x, y)
+	if !slices.Equal(activations[count:], []string{"a"}) || s.InspectedID() != "a" {
+		t.Errorf("fresh pointer click did not retake inspection: inspection %q, new activations %v", s.InspectedID(), activations[count:])
+	}
+}
+
+func TestPieChartReplacingStateAtTheSameKey(t *testing.T) {
+	var first, second, empty chart.PieChartState
+	if err := first.Replace(pieData()); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{{ID: "new", Label: "New category", Value: 1}}}); err != nil {
+		t.Fatal(err)
+	}
+	state := &first
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("composition")
+		chart.PieChart(c, state, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: true})
+	}, 500, 480)
+	state = &second
+	tt.Frame()
+	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+	if !ok {
+		t.Fatal("missing replacement plot")
+	}
+	r := plot.Bounds
+	tt.ClickAt(r.X+r.W/2+40, r.Y+r.H/2+40)
+	if state.InspectedID() != "new" || !tt.HasText("100.0%") {
+		t.Fatal("replacement geometry does not match replacement snapshot", state.InspectedID(), tt.Texts())
+	}
+	state = &empty
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Composition"); ok {
+		t.Fatal("empty snapshot retained a native plot")
+	}
+	state = &second
+	tt.Frame()
+	if !tt.HasText("100.0%") || second.InspectedID() != "new" {
+		t.Fatal("remount discarded the caller-retained inspection", tt.Texts())
+	}
+}
+
+func TestPieChartSumLimitRegardlessOfItemOrder(t *testing.T) {
+	for _, reverse := range []bool{false, true} {
+		var s chart.PieChartState
+		if err := s.Replace(pieData()); err != nil {
+			t.Fatal(err)
+		}
+		s.Inspect("a")
+		items := []chart.PieChartItem{{ID: "tiny", Value: 1}, {ID: "limit", Value: math.MaxFloat64 / 8}}
+		if reverse {
+			slices.Reverse(items)
+		}
+		if err := s.Replace(chart.PieChartSnapshot{Items: items}); err == nil || s.InspectedID() != "a" {
+			t.Errorf("reverse=%t: above-limit sum did not preserve accepted snapshot, error %v, inspected %q", reverse, err, s.InspectedID())
+		}
+		items[0].Value = math.MaxFloat64/8 - math.Nextafter(math.MaxFloat64/8, 0)
+		items[1].Value = math.Nextafter(math.MaxFloat64/8, 0)
+		if reverse {
+			slices.Reverse(items)
+		}
+		if err := s.Replace(chart.PieChartSnapshot{Items: items}); err != nil {
+			t.Errorf("reverse=%t: exact limit rejected: %v", reverse, err)
+		}
+	}
+}
+
+func TestPieChartVisibilitySnapsAnActiveValueTransition(t *testing.T) {
+	var s chart.PieChartState
+	if err := s.Replace(pieData()); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.PieChart(c, &s, chart.PieChartOptions{HideLegend: true, HideReadout: true})
+	}, 500, 480)
+	tt.Advance(time.Second)
+	data := pieData()
+	data.Items[0].Value = 30
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("value change did not animate")
+	}
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame() // Sample at the same fake-clock instant as the replacement.
+	interrupted := tt.Image().Pix
+	data.Items[0].Value = 40
+	if err := s.Replace(data); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !bytes.Equal(interrupted, tt.Image().Pix) {
+		t.Fatal("replacement jumped away from the currently painted angles")
+	}
+	// Zero has no path, but a change in visibility must still snap the plot.
+	s.SetItemVisible("z", false)
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("visibility change restarted a transition instead of snapping")
+	}
+}
+
+func TestPieChartPathsFollowPlotBoundsAndDonutHole(t *testing.T) {
+	var s chart.PieChartState
+	ink := ui.RGB(231, 30, 47)
+	if err := s.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{{ID: "a", Value: 1, Color: ink}}}); err != nil {
+		t.Fatal(err)
+	}
+	loading, donut := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		chart.PieChart(c, &s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: true, Loading: loading, Donut: donut})
+	}, 400, 480)
+	for _, step := range []struct {
+		width          int
+		loading, donut bool
+	}{{400, false, false}, {580, true, false}, {580, true, true}, {580, true, false}} {
+		loading, donut = step.loading, step.donut
+		tt.SetSize(step.width, 480)
+		tt.Frame()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
+		if !ok {
+			t.Fatal("missing native plot")
+		}
+		r := plot.Bounds
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		outer := min(r.W, r.H)/2 - 8
+		img := tt.Image()
+		isInk := func(x float32) bool {
+			pixel := img.RGBAAt(int(x), int(cy))
+			return pixel.R == 231 && pixel.G == 30 && pixel.B == 47
+		}
+		if !isInk(cx+outer*.8) || isInk(cx+outer*.2) == donut {
+			t.Errorf("width=%d loading=%t donut=%t: stale painted sector at %v", step.width, loading, donut, r)
+		}
 	}
 }
 
