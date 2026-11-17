@@ -3161,6 +3161,7 @@
   "usageArchive": "Archive",
   "usageBarDescription": "A standalone capacity track without a panel.",
   "usageBarName": "Capacity bar",
+  "usageAddMessages": "Increase message usage",
   "usageConsume": "Consume capacity",
   "usageCycleDescription": "Aligned labels and readings above full-width capacity tracks.",
   "usageCycleMeaning": "Fill: consumed · mark: 30% of the 7-day cycle elapsed.\nWeekly resets in 4.9 days; primary cycle unknown, no mark.",

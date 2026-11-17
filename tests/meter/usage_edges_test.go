@@ -33,7 +33,8 @@ func TestContextUsagePixelEdgesAndTinySpans(t *testing.T) {
 				b := meter.Bounds
 				img := tt.Image()
 				y := int((b.Y + b.H/2) * scale)
-				background := theme.Theme(dark).Surface
+				// Gutters reveal the summary band, not the outer card surface.
+				background := img.RGBAAt(int((b.X+4)*scale), int((b.Y-2)*scale))
 				reservedStart := int(math.Round(float64((b.X + b.W*float32(1-buffer.Amount/v.Window.Amount)) * scale)))
 				gap, gaps := 0, 0
 				for x := int((b.X + 4) * scale); x < int((b.X+b.W-4)*scale); x++ {

@@ -31668,6 +31668,14 @@ func (msgs Messages) UsageCompactName() string {
 	return Catalog.Format(msgs.locale, "usageCompactName", nil)
 }
 
+// UsageAddMessages returns a localized message.
+func UsageAddMessages() string { return In(i18n.Locale()).UsageAddMessages() }
+
+// UsageAddMessages returns a localized message.
+func (msgs Messages) UsageAddMessages() string {
+	return Catalog.Format(msgs.locale, "usageAddMessages", nil)
+}
+
 // UsageConsume returns a localized message.
 func UsageConsume() string { return In(i18n.Locale()).UsageConsume() }
 

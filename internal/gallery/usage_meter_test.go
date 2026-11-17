@@ -48,7 +48,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/ContextUsage-01")
 	tt.Frame()
-	if !tt.HasText("9.8%") {
+	if !tt.HasText("75.0%") {
 		t.Fatal("missing context summary")
 	}
 	toggle, ok := tt.AccessByRole(ui.RoleDisclosure, "上下文")
@@ -59,6 +59,37 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	tt.Advance(time.Second)
 	if s.UsageMeters.Forms[6].Expanded {
 		t.Fatal("actual context disclosure did not close")
+	}
+	s.RestoreBrowserLocation("#components/ExpandableCard-08")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/ContextUsage-01")
+	tt.Frame()
+	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("590.0k / 786.4k") {
+		t.Fatal("returning to context reset its local disclosure or lost the larger reading")
+	}
+}
+
+func TestContextUsageGalleryLargeReadablePartition(t *testing.T) {
+	for _, added := range []bool{false, true} {
+		d := usageDemo{Added: added}
+		v, o := usageContext(&d, "en"), usageContextOptions(&d)
+		sum, fileCategory := 0.0, 0.0
+		for _, category := range v.Categories {
+			sum += category.Value.Amount
+			if category.Value.Amount/v.Window.Amount < .05 {
+				t.Fatal("a gallery category is too small to inspect comfortably")
+			}
+			if category.ID == "files" {
+				fileCategory = category.Value.Amount
+			}
+		}
+		files := 0.0
+		for _, file := range o.Files {
+			files += file.Value.Amount
+		}
+		if sum != v.Used.Amount || files != fileCategory || v.Used.Amount+v.Remaining.Amount+o.Buffer.Amount != v.Window.Amount || v.Used.Amount/v.Window.Amount < .7 {
+			t.Fatal("larger gallery values lost their common observed partition")
+		}
 	}
 }
 

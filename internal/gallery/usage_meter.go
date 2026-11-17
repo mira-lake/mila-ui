@@ -80,7 +80,7 @@ func contextDemoColorSlot(id string) int {
 }
 
 func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
-	values := []float64{43900, 15600, 14000, 3500, 400}
+	values := []float64{200000, 140000, 110000, 80000, 60000}
 	ids := []string{"tools", "instructions", "messages", "skills", "files"}
 	names := []string{"Tools", "System", "Messages", "Skills", "Files"}
 	if d.Added {
@@ -97,7 +97,7 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 		}
 		categories = append(categories, meter.ContextCategory{ID: ids[i], Name: windowCopy(locale, names[i]), Value: meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: quality}, Color: meter.UsageColor(contextDemoColorSlot(ids[i]))})
 	}
-	used := 77400.0
+	used := 590000.0
 	if d.Added {
 		used += 40000
 	}
@@ -107,8 +107,8 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 func usageContextOptions(d *usageDemo) meter.ContextUsageOptions {
 	buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
 	return meter.ContextUsageOptions{Expanded: &d.Expanded, Buffer: &buffer, FilesExpanded: &d.FilesOpen, Files: []meter.ContextUsageFile{
-		{ID: "agents", Name: "AGENTS.md", Value: meter.ContextAmount{Known: true, Amount: 240, Text: "240"}},
-		{ID: "memory", Name: "project-memory.md", Value: meter.ContextAmount{Known: true, Amount: 160, Text: "160"}},
+		{ID: "agents", Name: "AGENTS.md", Value: meter.ContextAmount{Known: true, Amount: 26000, Text: "26.0k"}},
+		{ID: "memory", Name: "project-memory.md", Value: meter.ContextAmount{Known: true, Amount: 34000, Text: "34.0k"}},
 	}}
 }
 
@@ -204,7 +204,11 @@ func (s *State) usageMeterSections(index int) []documentSection {
 				} else if index == 5 {
 					checkbox.Checkbox(c, &d.Known, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
 				} else {
-					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Add"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					addKey := "Add"
+					if index == 6 {
+						addKey = "AddMessages"
+					}
+					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), addKey), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
 					if index == 6 {
 						checkbox.Checkbox(c, &d.Estimates, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Estimates")})
 						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})

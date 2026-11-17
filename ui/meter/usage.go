@@ -52,7 +52,8 @@ func ContextUsage(c *ui.Context, v ContextSnapshot, expanded *bool) ui.Element {
 
 // ContextUsagePanel builds a compact capacity panel with aligned category,
 // amount and window-share columns, optional reserve and independent file
-// disclosure. Data and updates belong to the caller. Inspection and disclosure
+// disclosure. Its independently interactive summary strip stays visible while
+// details fold. Data and updates belong to the caller. Inspection and disclosure
 // perform no I/O, model request, compression or file read.
 func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ui.Element {
 	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
@@ -76,12 +77,12 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 				})
 			}
 		}
-		card.ExpandableCard(c, o.Expanded, card.ExpandableCardOptions{Title: title, Icon: icons.CircleDot(), Overview: func() {
+		card.ExpandableCard(c, o.Expanded, card.ExpandableCardOptions{Title: title, Icon: icons.CircleDot(), OverviewStyle: card.OverviewStrip, Overview: func() {
 			clearInspection()
 			contextUsageSummary(c, v, o.Expanded == nil || *o.Expanded)
 			known := v.Used.Known && v.Window.Known && usageValid(v.Used.Amount, v.Window.Amount)
 			if known {
-				track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: theme.CapacityTrackCompactHeight, Gap: 1})
+				track, parts := usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount, Compact: true}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: theme.CapacityTrackCompactHeight, Gap: 1})
 				track.Role(ui.RoleMeter).Range(0, math.Max(v.Window.Amount, v.Used.Amount), v.Used.Amount).
 					Label(title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window))
 				cells = parts

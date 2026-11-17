@@ -7176,6 +7176,7 @@
   "usageBasicName": "基础用量",
   "usageCompactDescription": "适合侧栏与小卡片；隐藏分类图例，保留总量、额度和余量。",
   "usageCompactName": "紧凑用量条",
+  "usageAddMessages": "增加消息用量",
   "usageConsume": "消耗容量",
   "usageContextDescription": "紧凑查看上下文用量：分类、数量与窗口占比对齐，缓冲预留和文件明细分别展开。",
   "usageContextName": "上下文分类用量",
