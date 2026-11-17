@@ -3,6 +3,7 @@ package commandpalette_test
 import (
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,57 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestShortcutColumnsAndFooterWrapping(t *testing.T) {
+	for _, width := range []int{320, 960} {
+		for _, locale := range []string{"en", "zh-Hans"} {
+			t.Run(fmt.Sprintf("%d-%s", width, locale), func(t *testing.T) {
+				s := commandpalette.State{Open: true}
+				items := []commandpalette.Item{
+					{ID: "home", Label: "Home", Shortcut: []string{"G", "H"}},
+					{ID: "inbox", Label: "Inbox", Shortcut: []string{"G", "I"}},
+					{ID: "notes", Label: "Notes", Shortcut: []string{"G", "N"}},
+					{ID: "workspace", Label: "Workspace", Shortcut: []string{"G", "W"}},
+				}
+				tt := ui.NewTester(func(c *ui.Context) {
+					commandpalette.Palette(c, &s, items, commandpalette.Options{OnSearch: func(string) {}})
+				}, width, 500)
+				tt.SetLocale(locale)
+				find := func(text string) ui.Rect {
+					t.Helper()
+					r, ok := tt.Find(text)
+					if !ok {
+						t.Fatalf("missing visible text %q", text)
+					}
+					return r
+				}
+				var firstX, lastCenter float32
+				for i, item := range items {
+					s.Query = item.ID
+					tt.Frame()
+					first, last := find("G"), find(item.Shortcut[1])
+					center := last.X + last.W/2
+					if i == 0 {
+						firstX, lastCenter = first.X, center
+					}
+					if math.Abs(float64(first.X-firstX)) > 0.5 || math.Abs(float64(center-lastCenter)) > 0.5 {
+						t.Fatalf("shortcut columns moved for %s: first=%v last center=%v; want %v, %v", item.ID, first.X, center, firstX, lastCenter)
+					}
+				}
+				labels := []string{"navigate", "select", "search mode"}
+				if locale == "zh-Hans" {
+					labels = []string{"导航", "确认", "搜索模式"}
+				}
+				for i, key := range []string{"↓", "↵", "Tab"} {
+					cap, label := find(key), find(labels[i])
+					if math.Abs(float64(cap.Y+cap.H/2-label.Y-label.H/2)) > 0.5 {
+						t.Fatalf("footer key %s separated from %s: cap=%+v label=%+v", key, labels[i], cap, label)
+					}
+				}
+			})
+		}
+	}
+}
 
 func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 	var s commandpalette.State

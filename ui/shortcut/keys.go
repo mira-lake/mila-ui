@@ -1,6 +1,8 @@
 package shortcut
 
 import (
+	"unicode/utf8"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -101,6 +103,11 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 		Background(bg).
 		Border(1, border).
 		BorderWidth(1, 1, bottomBorder, 1)
+	// A single glyph has a stable slot, independent of the font's advance width.
+	// Named keys keep their horizontal padding and expand to fit their text.
+	if utf8.RuneCountInString(text) == 1 {
+		capBox.Width(o.Size.minWidth()).Padding(topPad, 0, 0, 0)
+	}
 
 	spoken := o.SpokenLabel
 	if spoken == "" && !decorative {
