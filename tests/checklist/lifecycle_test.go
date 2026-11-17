@@ -188,10 +188,11 @@ func TestTaskChecklistMotionSchedulesPaintNotRepeatedBuilds(t *testing.T) {
 	if slices.Equal(pixels, tt.Image().Pix) {
 		t.Fatal("running checklist did not repaint its shared native spinner")
 	}
-	for _, mode := range []string{"local-reduced", "system-reduced", "hidden-parent", "hidden-window", "settled-done"} {
+	for _, mode := range []string{"local-reduced", "system-reduced", "hidden-parent", "hidden-window", "inactive-window", "settled-done"} {
 		t.Run(mode, func(t *testing.T) {
 			hidden, reduced, state = false, false, status.StatusRunning
 			tt.SetWindowHidden(false)
+			tt.SetWindowActive(true)
 			tt.SetPreferences(ui.Preferences{})
 			switch mode {
 			case "local-reduced":
@@ -202,6 +203,8 @@ func TestTaskChecklistMotionSchedulesPaintNotRepeatedBuilds(t *testing.T) {
 				hidden = true
 			case "hidden-window":
 				tt.SetWindowHidden(true)
+			case "inactive-window":
+				tt.SetWindowActive(false)
 			case "settled-done":
 				state = status.StatusDone
 			}
@@ -210,7 +213,8 @@ func TestTaskChecklistMotionSchedulesPaintNotRepeatedBuilds(t *testing.T) {
 			before := builds
 			pixels := slices.Clone(tt.Image().Pix)
 			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() || !slices.Equal(pixels, tt.Image().Pix) || calls != 0 {
+			moving := mode == "local-reduced" || mode == "system-reduced"
+			if builds != before || tt.FramePending() || slices.Equal(pixels, tt.Image().Pix) == moving || calls != 0 {
 				t.Fatalf("resting checklist kept working: builds %d -> %d, pending %t, calls %d", before, builds, tt.FramePending(), calls)
 			}
 		})

@@ -130,54 +130,53 @@ func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int
 	}
 	header.MaxWidth(240).Children(func() {
 		stepMarker(c, item, index, o)
-		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
+		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
 	})
 	return header
 }
 func stepMarker(c *ui.Context, item StepItem, index int, o StepperOptions) {
-	_, glyph, color := status.Presentation(c, item.State)
-	if item.State == status.StatusDone || item.ID == o.CurrentID {
-		color = theme.EmphasisColor(c, ui.Transparent)
-	}
-	if item.State == status.StatusFailed {
-		color = c.Theme().Danger
-	}
-	if o.Style == StepperDots {
-		ui.Box(c).Size(stepperMarkerSize, stepperMarkerSize).Center().AccessHidden(true).Children(func() {
-			dot := ui.Box(c).Size(10, 10).Radius(5).Background(color)
-			if item.State == status.StatusPending || item.State == status.StatusUnknown {
-				dot.Background(ui.Transparent).Border(2, color)
+	ui.Box(c).Size(stepperMarkerSize, stepperMarkerSize).Shrink(0).Center().AccessHidden(true).Children(func() {
+		if o.Style == StepperDots && item.State != status.StatusRunning {
+			ink := c.Theme().Text
+			dot := ui.Box(c).Size(10, 10).Radius(5)
+			switch item.State {
+			case status.StatusDone:
+				dot.Background(ink)
+			case status.StatusFailed:
+				dot.Background(c.Theme().Danger)
+			default:
+				dot.Border(1.25, ink.Alpha(.3))
 			}
-		})
-		return
-	}
-	text := ""
-	if o.Style == StepperIcons && item.Icon != nil && item.State != status.StatusFailed && item.State != status.StatusRunning {
-		glyph = item.Icon
-	} else if item.State == status.StatusPending || item.State == status.StatusUnknown {
-		text = strconv.Itoa(index + 1)
-	}
-	marker := ui.Box(c).Size(stepperMarkerSize, stepperMarkerSize).Shrink(0).Center().AccessHidden(true)
-	if o.Style != StepperIcons {
-		marker.Radius(stepperMarkerSize/2).Background(color.Alpha(.12)).Border(1, color.Alpha(.4))
-	}
-	status.Symbol(c, marker, item.State, glyph, text, color, theme.IconDefault, o.ReduceMotion || c.Preferences().ReduceMotion)
+			return
+		}
+		marker := status.TaskMarkerOptions{State: item.State, ReduceMotion: o.ReduceMotion}
+		if o.Style == StepperIcons {
+			marker.Icon = item.Icon
+		} else if item.State == status.StatusPending || item.State == status.StatusUnknown {
+			marker.Text = strconv.Itoa(index + 1)
+		}
+		status.TaskMarker(c, marker)
+	})
 }
 func stepTextColor(c *ui.Context, item StepItem, o StepperOptions) ui.Color {
 	if item.State == status.StatusFailed {
 		return c.Theme().Danger
 	}
-	if item.State == status.StatusDone || item.ID == o.CurrentID {
+	if item.State == status.StatusRunning || item.ID == o.CurrentID {
 		return c.Theme().Text
 	}
 	return c.Theme().TextMuted
 }
 func stepConnectorColor(c *ui.Context, state status.StatusState) ui.Color {
+	alpha := float32(.10)
 	if state == status.StatusDone {
-		return theme.EmphasisColor(c, ui.Transparent)
+		alpha = .72
+	} else if state == status.StatusRunning {
+		alpha = .32
 	}
-	return c.Theme().Border
+	return c.Theme().Text.Alpha(alpha)
 }
+
 func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, align ui.Align, o StepperOptions) {
 	if item.Detail == "" && item.Caption == "" && o.Style != StepperDots {
 		return
@@ -205,7 +204,7 @@ func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, 
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Padding(0, 0, theme.SpaceSection, 0).Children(func() {
 			if o.OnSelect == nil {
 				ui.Column(c).FillWidth().MinHeight(button.Medium.Height()).Justify(ui.Center).Children(func() {
-					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).TextColor(stepTextColor(c, item, o))
+					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o))
 				})
 			} else {
 				b := button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(4, 0).Label(title).Description(stateName).OnClick(func() { o.OnSelect(item.ID) })
@@ -236,7 +235,7 @@ func belowStep(c *ui.Context, item StepItem, title, stateName string, index int,
 		ui.Box(c).Grow(1).Height(1).Background(after).AccessHidden(true)
 	})
 	ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceMicro, theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).TextColor(stepTextColor(c, item, o)).MaxWidth(160)
+		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o)).MaxWidth(160)
 		stepDetail(c, item, stateName, 0, ui.Center, o)
 	})
 }
@@ -245,4 +244,11 @@ func currentStep(current bool) ui.Current {
 		return ui.CurrentStep
 	}
 	return ui.CurrentNone
+}
+
+func stepTitleWeight(state status.StatusState) int {
+	if state == status.StatusRunning {
+		return 500
+	}
+	return 400
 }
