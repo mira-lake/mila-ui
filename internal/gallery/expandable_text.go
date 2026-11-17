@@ -35,11 +35,11 @@ func (s expandableTextSettings) width() int {
 }
 
 func renderExpandableText(c *ui.Context, index int) {
-	renderExpandableTextConfigured(c, index, expandableTextSettings{Duration: expandableTextDefaultDuration})
+	renderExpandableTextConfigured(c, index, expandableTextSettings{Duration: expandableTextDefaultDuration}, browserCatalogSurface(c.Theme().Dark))
 }
 
-func renderExpandableTextConfigured(c *ui.Context, index int, settings expandableTextSettings) {
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+func renderExpandableTextConfigured(c *ui.Context, index int, settings expandableTextSettings, background ui.Color) {
+	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12).Background(background)
 	open := ui.Local(root, "expanded", func() bool { return false })
 	value := galleryText(c.Locale(), "etBody")
 	root.Children(func() {
@@ -47,7 +47,11 @@ func renderExpandableTextConfigured(c *ui.Context, index int, settings expandabl
 			button.CopyButton(c, galleryText(c.Locale(), "etCopy"), value, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}})
 		})
 		c.Key("message")
-		expandabletext.Text(c, open, value, expandabletext.Options{Duration: time.Duration(settings.Duration) * time.Millisecond, Lines: expandableTextLines(index), MoreLabel: galleryText(c.Locale(), "etMore"), LessLabel: galleryText(c.Locale(), "etLess")}).Width(float32(settings.width())).MaxWidthPercent(100)
+		expandabletext.Text(c, open, value, expandabletext.Options{
+			Duration: time.Duration(settings.Duration) * time.Millisecond,
+			Lines:    expandableTextLines(index), FadeBackground: background,
+			MoreLabel: galleryText(c.Locale(), "etMore"), LessLabel: galleryText(c.Locale(), "etLess"),
+		}).Width(float32(settings.width())).MaxWidthPercent(100)
 	})
 }
 
@@ -68,12 +72,21 @@ func expandableTextSource(index int, language string) string {
 }
 
 func expandableTextSourceSettings(index int, language string, settings expandableTextSettings) string {
-	return fmt.Sprintf(`// Keep message with its original window and stable ID.
+	light, dark := browserStageColor(false), browserStageColor(true)
+	return fmt.Sprintf(`// Match the fade to the opaque surface hosting the text.
+background := ui.RGB(%d, %d, %d)
+if c.Theme().Dark {
+    background = ui.RGB(%d, %d, %d)
+}
+// Keep message with its original window and stable ID.
 c.Key(message.ID)
-expandabletext.Text(c, &message.Expanded, message.Text, expandabletext.Options{
-    Duration: %d * time.Millisecond,
-    Lines: %d, MoreLabel: %q, LessLabel: %q,
-}).Width(%d).MaxWidthPercent(100)`, int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"), settings.width())
+ui.Column(c).Background(background).Children(func() {
+    c.Key("text")
+    expandabletext.Text(c, &message.Expanded, message.Text, expandabletext.Options{
+        Duration: %d * time.Millisecond,
+        Lines: %d, FadeBackground: background, MoreLabel: %q, LessLabel: %q,
+    }).Width(%d).MaxWidthPercent(100)
+})`, light.R, light.G, light.B, dark.R, dark.G, dark.B, int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"), settings.width())
 }
 
 func (s *State) expandableTextSections(index int) []documentSection {
@@ -81,7 +94,7 @@ func (s *State) expandableTextSections(index int) []documentSection {
 		root := ui.Column(c).FillWidth().MinWidth(0)
 		settings := ui.Local(root, "settings", func() expandableTextSettings { return expandableTextSettings{Duration: expandableTextDefaultDuration} })
 		root.Children(func() {
-			s.documentExample(c, documentExampleOptions{ID: expandableTextIDs[index], Label: galleryText(c.Locale(), "etUsage"), Code: expandableTextSourceSettings(index, c.Locale(), *settings), Preview: func() { renderExpandableTextConfigured(c, index, *settings) }, Settings: func() { renderExpandableTextSettings(c, settings) }})
+			s.documentExample(c, documentExampleOptions{ID: expandableTextIDs[index], Label: galleryText(c.Locale(), "etUsage"), Code: expandableTextSourceSettings(index, c.Locale(), *settings), Preview: func() { renderExpandableTextConfigured(c, index, *settings, browserStageColor(c.Theme().Dark)) }, Settings: func() { renderExpandableTextSettings(c, settings) }})
 		})
 	}}, {ID: "contract", Title: galleryText(s.locale, "etContractTitle"), Body: func(c *ui.Context, _ float32) {
 		ui.Text(c, galleryText(c.Locale(), "etContract")).FontSize(theme.FontBody).LineHeight(1.7)
