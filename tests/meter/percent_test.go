@@ -9,6 +9,47 @@ import (
 	"time"
 )
 
+func TestContextWindowPercentBackgroundSharesOccupancyTone(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, tc := range []struct {
+			used  float64
+			known bool
+			text  string
+		}{
+			{69.999, true, "70.0%"}, {70, true, "70.0%"},
+			{89.999, true, "90.0%"}, {90, true, "90.0%"},
+			{110, true, "110.0%"}, {0, true, "0.0%"}, {0, false, "—"},
+		} {
+			v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: tc.known, Amount: tc.used}, Window: meter.ContextAmount{Known: true, Amount: 100}}
+			// Folding places the unknown percent before the compound amount label,
+			// keeping the dash lookup independent of other unknown readouts.
+			open := tc.known
+			var want ui.Color
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(themeui.Theme(dark))
+				alpha := float32(.11)
+				if dark {
+					alpha = .16
+				}
+				want = c.Theme().Surface.Mix(meter.ContextPercentColor(c, v), alpha)
+				ui.Column(c).Width(360).Children(func() {
+					meter.ContextWindow(c, v, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &open}})
+				})
+			}, 400, 900)
+			bounds, ok := tt.Find(tc.text)
+			if !ok {
+				t.Fatalf("missing percent %s", tc.text)
+			}
+			got := tt.Image().RGBAAt(int(bounds.X)+2, int(bounds.Y+bounds.H/2))
+			for i, pair := range [][2]uint8{{got.R, want.R}, {got.G, want.G}, {got.B, want.B}} {
+				if math.Abs(float64(pair[0])-float64(pair[1])) > 1 {
+					t.Fatalf("dark=%v used=%v known=%v channel=%d: background=%v want=%v", dark, tc.used, tc.known, i, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestContextPercentBandsAndUnknown(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		theme := themeui.Theme(dark)

@@ -588,6 +588,7 @@
   "usageUsed": "used",
   "windowAvailable": "{amount} available",
   "windowCancelled": "Compaction cancelled",
+  "windowCategories": "Context categories",
   "windowCell": "About {amount} per cell",
   "windowCellUnknown": "Distribution unknown",
   "windowCompact": "Compact context",

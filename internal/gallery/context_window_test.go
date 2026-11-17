@@ -22,8 +22,8 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 		}
 		d := contextWindowDemo{}
 		source := contextWindowSource(i, &d, "zh-Hans")
-		if !strings.Contains(source, "meter.ContextWindow") {
-			t.Fatal("missing public usage")
+		if !strings.Contains(source, "meter.ContextWindow") || !strings.Contains(source, `ModelIcon: brands.OpenAI(), Reasoning: "xhigh"`) {
+			t.Fatal("missing public usage or model identity")
 		}
 		if n := testing.AllocsPerRun(20, func() { contextWindowSource(i, &d, "zh-Hans") }); n != 0 {
 			t.Fatalf("cached source allocated %g", n)
