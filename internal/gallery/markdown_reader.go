@@ -229,7 +229,11 @@ func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, activ
 	if i == 9 {
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
 			// A named reader/source composition; each mode owns its scroll.
-			button.Button(c, markdownCopy(c.Locale(), "SourceToggle"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Raw = !d.Raw })
+			label := "ViewSource"
+			if d.Raw {
+				label = "ViewRendered"
+			}
+			button.Button(c, markdownCopy(c.Locale(), label), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Raw = !d.Raw })
 			ui.Column(c.Key("rendered")).FillWidth().Hidden(d.Raw).Children(func() {
 				local := o
 				local.Paused = local.Paused || d.Raw
@@ -302,6 +306,11 @@ reader := markdown.MarkdownState{}
 var sourceScroll ui.ScrollState
 showSource := false
 // In View:
+label := "View source"
+if showSource { label = "View rendered" }
+button.Button(c, label, button.ButtonOptions{
+    Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
+}).KeepFocus().OnClick(func() { showSource = !showSource })
 ui.Column(c.Key("rendered")).Hidden(showSource).Children(func() {
     markdown.MarkdownReader(c, &reader, originalSource, markdown.MarkdownReaderOptions{
         Title:"README.md", Height:220, BodySize:16,

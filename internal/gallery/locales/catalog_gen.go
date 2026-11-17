@@ -17008,12 +17008,20 @@ func (msgs Messages) MarkdownReaderSourceHint() string {
 	return Catalog.Format(msgs.locale, "markdownReaderSourceHint", nil)
 }
 
-// MarkdownReaderSourceToggle returns a localized message.
-func MarkdownReaderSourceToggle() string { return In(i18n.Locale()).MarkdownReaderSourceToggle() }
+// MarkdownReaderViewSource returns a localized message.
+func MarkdownReaderViewSource() string { return In(i18n.Locale()).MarkdownReaderViewSource() }
 
-// MarkdownReaderSourceToggle returns a localized message.
-func (msgs Messages) MarkdownReaderSourceToggle() string {
-	return Catalog.Format(msgs.locale, "markdownReaderSourceToggle", nil)
+// MarkdownReaderViewSource returns a localized message.
+func (msgs Messages) MarkdownReaderViewSource() string {
+	return Catalog.Format(msgs.locale, "markdownReaderViewSource", nil)
+}
+
+// MarkdownReaderViewRendered returns a localized message.
+func MarkdownReaderViewRendered() string { return In(i18n.Locale()).MarkdownReaderViewRendered() }
+
+// MarkdownReaderViewRendered returns a localized message.
+func (msgs Messages) MarkdownReaderViewRendered() string {
+	return Catalog.Format(msgs.locale, "markdownReaderViewRendered", nil)
 }
 
 // MarkdownReaderStart returns a localized message.

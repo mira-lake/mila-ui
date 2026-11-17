@@ -125,13 +125,20 @@ func TestMarkdownReaderSourceModeAndIncompleteSyntax(t *testing.T) {
 	if tt.Clipboard() != d.Source {
 		t.Fatal("exact source changed")
 	}
-	tt.Click(markdownCopy("zh-Hans", "SourceToggle"))
-	if !d.Raw || !tt.HasText(d.Source) {
+	tt.Click(markdownCopy("zh-Hans", "ViewSource"))
+	if !d.Raw || !tt.HasText(d.Source) || !tt.HasText(markdownCopy("zh-Hans", "ViewRendered")) {
 		t.Fatal("raw composition did not show original source")
 	}
-	tt.Click(markdownCopy("zh-Hans", "SourceToggle"))
-	if d.Raw || !tt.HasText("原始文稿") {
+	tt.Click(markdownCopy("zh-Hans", "ViewRendered"))
+	if d.Raw || !tt.HasText("原始文稿") || !tt.HasText(markdownCopy("zh-Hans", "ViewSource")) {
 		t.Fatal("rendered mode did not return")
+	}
+	tt.SetLocale("en")
+	if err := tt.Click(markdownCopy("en", "ViewSource")); err != nil || !d.Raw || !tt.HasText(markdownCopy("en", "ViewRendered")) {
+		t.Fatal("English source action did not match the mode", err)
+	}
+	if err := tt.Click(markdownCopy("en", "ViewRendered")); err != nil || d.Raw {
+		t.Fatal("English rendered action did not return", err)
 	}
 	for _, p := range markdownPartial {
 		d = newMarkdownReaderDemo(13)
