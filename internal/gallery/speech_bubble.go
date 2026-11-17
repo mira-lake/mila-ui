@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -38,6 +39,10 @@ func speechBubbleOptions(index int, language string) speechbubble.Options {
 }
 
 func renderSpeechBubble(c *ui.Context, index int, preview bool) {
+	renderSpeechBubbleLines(c, index, preview, 6)
+}
+
+func renderSpeechBubbleLines(c *ui.Context, index int, preview bool, lines int) {
 	ui.Column(c).FillWidth().MinWidth(0).Gap(20).Children(func() {
 		if preview {
 			speechbubble.Bubble(c, speechbubble.Options{Text: bubbleCopy(c.Locale(), "ShortBody"), Metadata: bubbleCopy(c.Locale(), "Turn")})
@@ -51,6 +56,7 @@ func renderSpeechBubble(c *ui.Context, index int, preview bool) {
 			return
 		}
 		o := speechBubbleOptions(index, c.Locale())
+		o.PreviewLines = lines
 		o.Actions = func() {
 			button.CopyButton(c, bubbleCopy(c.Locale(), "Copy"), o.Text, button.CopyButtonOptions{
 				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
@@ -78,7 +84,7 @@ var speechBubbleUsage = sync.OnceValue(func() map[string][3]string {
 			o := speechBubbleOptions(index, language)
 			forms[index] = fmt.Sprintf(`c.Key("message-73")
 speechbubble.Bubble(c, speechbubble.Options{
-    Text: %q, Metadata: %q, MaxWidth: 640,
+    Text: %q, Metadata: %q, MaxWidth: 640, PreviewLines: 6,
     Actions: func() {
         button.CopyButton(c, %q, %q, button.CopyButtonOptions{
             Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
@@ -105,7 +111,21 @@ func (s *State) speechBubbleSections(index int) []documentSection {
 			if !s.Browser.ModuleStageOnly {
 				ui.Text(c, bubbleCopy(c.Locale(), fmt.Sprintf("Description%d", index))).FontSize(theme.FontBody).LineHeight(1.6).TextColor(c.Theme().TextMuted)
 			}
-			s.documentExample(c, documentExampleOptions{ID: speechBubbleIDs[index], Label: bubbleCopy(c.Locale(), "Usage"), Code: speechBubbleSource(index, c.Locale()), Preview: func() { renderSpeechBubble(c, index, false) }})
+			root := ui.Column(c).FillWidth().MinWidth(0)
+			lines := ui.Local(root, "preview-lines", func() float64 { return 6 })
+			root.Children(func() {
+				o := documentExampleOptions{ID: speechBubbleIDs[index], Label: bubbleCopy(c.Locale(), "Usage"),
+					Code:    strings.Replace(speechBubbleSource(index, c.Locale()), "PreviewLines: 6", fmt.Sprintf("PreviewLines: %d", int(*lines)), 1),
+					Preview: func() { renderSpeechBubbleLines(c, index, false, int(*lines)) },
+				}
+				if index == 2 {
+					o.Settings = func() {
+						ui.Text(c, bubbleCopy(c.Locale(), "PreviewLines"))
+						slider.Slider(c, lines, 2, 12, slider.SliderOptions{Label: bubbleCopy(c.Locale(), "PreviewLines"), Step: 1})
+					}
+				}
+				s.documentExample(c, o)
+			})
 		}},
 		{ID: "contract", Title: bubbleCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
 			ui.Text(c, bubbleCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)

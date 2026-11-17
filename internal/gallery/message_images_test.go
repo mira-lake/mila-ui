@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,115 +13,112 @@ import (
 )
 
 func TestMessageImagesRoutes(t *testing.T) {
-	for i, id := range messageImageIDs {
-		code := fmt.Sprintf("SpeechBubble-%02d", i+4)
-		e, ok := LookupCatalogCode(code)
-		if !ok || e.ID != id || e.NavigationModule != "消息气泡" {
-			t.Fatalf("missing %s: %+v", code, e)
-		}
+	for _, locator := range []string{
+		"SpeechBubble-04", "SpeechBubble-05", "SpeechBubble-06", "SpeechBubble-07",
+		"message-images-single", "message-images-compact", "message-images-collected", "message-attachments-mixed",
+		"632", "633", "634", "711",
+	} {
 		s := New()
-		s.RestoreBrowserLocation("#components/" + code)
-		if s.Page != 632+i {
-			t.Fatal("wrong route")
+		s.RestoreBrowserLocation("#components/" + locator)
+		if s.Page != 632 || s.BrowserLocation() != "#components/SpeechBubble-04" {
+			t.Fatalf("retired locator did not reach unified attachments: %s %s", locator, s.BrowserLocation())
 		}
 		s.Close()
 	}
+	for _, e := range Catalog() {
+		if e.Code == "SpeechBubble-05" || e.Code == "SpeechBubble-06" || e.Code == "SpeechBubble-07" {
+			t.Fatalf("content-count form remains discoverable: %s", e.Code)
+		}
+	}
 }
+
 func TestMessageImagesComposition(t *testing.T) {
 	for _, width := range []int{260, 740} {
-		for index := range 3 {
+		for _, count := range []float64{1, 3, 8} {
 			d := &messageImagesDemo{}
+			d.seed()
+			d.ImageCount = count
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(8).Children(func() { renderMessageImages(c, d, index) })
-			}, width, 1100)
+				ui.Scroll(c).Fill().Padding(8).Children(func() { renderMessageImages(c, d) })
+			}, width, 1600)
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
-			for _, m := range d.Messages {
-				for _, im := range m.Images[:min(4, len(m.Images))] {
-					if im.Image == nil {
-						continue
-					}
-					r, _ := tt.Find(messageCopy("en", "Open", map[string]any{"message": m.ID, "id": im.ID}))
-					if r.W <= 0 || r.H < 100 || r.X < 0 || r.X+r.W > float32(width)+1 {
-						t.Fatalf("width=%d index=%d invalid thumb %+v", width, index, r)
-					}
-				}
-			}
 			m := d.Messages[0]
+			if !tt.HasText(fmt.Sprintf("%d attachments", int(count)+len(m.Files))) {
+				t.Fatal("folded message count omitted images or files")
+			}
+			mustClick(t, tt, "Show all")
+			tt.Advance(time.Second)
+			for _, im := range d.images(m) {
+				if im.Image == nil {
+					continue
+				}
+				r, ok := tt.Find(messageImageLabel("en", m, im))
+				if !ok || r.W <= 0 || r.H < 60 || r.X < 0 || r.X+r.W > float32(width)+1 {
+					t.Fatalf("width=%d count=%v invalid card %+v", width, count, r)
+				}
+			}
+			if tt.HasText("Show all 8 images") || tt.HasText("Scroll for all 8 images") {
+				t.Fatal("attachment count acquired a separate disclosure")
+			}
+			for _, name := range []string{"design-spec.pdf", "project-notes.docx", "trace.json"} {
+				if !tt.HasText(name) {
+					t.Fatalf("missing mixed attachment %s", name)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleButton, name); ok {
+					t.Fatal("file without a destination became interactive")
+				}
+			}
 			im := m.Images[0]
-			label := messageCopy("en", "Open", map[string]any{"message": m.ID, "id": im.ID})
-			mustClick(t, tt, label)
+			mustClick(t, tt, messageImageLabel("en", m, im))
 			tt.Advance(time.Second)
-			if d.Viewer.Current().Origin != d.origin(m, im) {
-				t.Fatal("wrong original")
-			}
 			old := d.Viewer.Request()
-			if len(m.Images) > 1 {
-				if width < 390 {
-					d.step(1, "en")
-					tt.Frame()
-				} else {
-					mustClick(t, tt, messageCopy("en", "Next"))
-				}
-				tt.Advance(time.Second)
-				if d.Viewer.Current().Origin != d.origin(m, m.Images[1]) {
-					t.Fatal("switch crossed message")
-				}
-				if d.Viewer.Apply(old, d.item(m, im, "en")) {
-					t.Fatal("late result accepted")
-				}
-			}
-			tt.Key(0, ui.KeyEscape)
-			tt.Advance(time.Second)
-			if d.Viewer.IsOpen() {
-				t.Fatal("escape")
-			}
-			target := m.Images[0]
-			if len(m.Images) > 1 {
-				target = m.Images[1]
-			}
-			if !tt.Focused(messageCopy("en", "Open", map[string]any{"message": m.ID, "id": target.ID})) {
-				t.Fatal("close did not focus current original")
-			}
-			if index == 2 {
-				before, _ := tt.Find(messageCopy("en", "Expand", map[string]any{"count": 8}))
-				mustClick(t, tt, messageCopy("en", "Expand", map[string]any{"count": 8}))
-				tt.Advance(time.Second)
-				after, _ := tt.Find(messageCopy("en", "Collapse", map[string]any{"count": 8}))
-				if before.Y != after.Y || !m.Expanded {
-					t.Fatal("expansion moved reading position")
-				}
-				// Open the last original through host switching; keep the message scope.
-				d.Viewer.Open(d.item(m, m.Images[6], "en"))
-				tt.Advance(time.Second)
+			if count > 1 {
 				d.step(1, "en")
 				tt.Frame()
 				tt.Advance(time.Second)
-				if d.Viewer.Current().Origin.Item != "figure-7" {
-					t.Fatal("last original inaccessible")
+				if d.Viewer.Current().Origin != d.origin(m, m.Images[1]) || d.Viewer.Apply(old, d.item(m, im, "en")) {
+					t.Fatal("switch lost message scope or accepted an old generation")
 				}
-				tt.Key(0, ui.KeyEscape)
+				im = m.Images[1]
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+			if d.Viewer.IsOpen() || !tt.Focused(messageImageLabel("en", m, im)) {
+				t.Fatal("Escape did not return to the current attachment")
+			}
+			if count == 8 {
+				failed := m.Images[3]
+				label := messageCopy("en", "RetryNamed", map[string]any{"name": failed.Name})
+				before, _ := tt.Find(label)
+				mustClick(t, tt, label)
 				tt.Advance(time.Second)
-				mustClick(t, tt, messageCopy("en", "Collapse", map[string]any{"count": 8}))
-				tt.Advance(time.Second)
-				if m.Expanded {
-					t.Fatal("collapse")
+				after, _ := tt.Find(messageImageLabel("en", m, failed))
+				if failed.Image == nil || failed.Failed || before != after {
+					t.Fatal("retry changed occurrence geometry")
 				}
 			}
+			mustClick(t, tt, messageCopy("en", "Copy"))
+			if tt.Clipboard() != messageCopy("en", "Body0") {
+				t.Fatal("collapsed message copy lost the full text")
+			}
 			tt.Move(0, 0)
-			tt.Advance(3 * time.Second)
+			tt.Advance(4 * time.Second)
 			if tt.FramePending() {
-				t.Fatal("idle frame loop")
+				t.Fatal("idle attachment message keeps drawing")
 			}
 		}
 	}
 }
+
 func TestMessageImagesIdentityAndRemoval(t *testing.T) {
 	d := &messageImagesDemo{}
-	d.seed(2)
+	d.seed()
+	d.ImageCount = 8
 	other := &messageImagesDemo{}
-	other.seed(2)
+	other.seed()
+	other.ImageCount = 8
 	m := d.Messages[0]
 	im := m.Images[0]
 	req := d.Viewer.Open(d.item(m, im, "en"))
@@ -148,65 +146,63 @@ func TestMessageImagesIdentityAndRemoval(t *testing.T) {
 	}
 }
 
-func TestMessageImagesRevealAndViewerPosition(t *testing.T) {
+func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	d := &messageImagesDemo{}
-	var viewport ui.Rect
+	d.seed()
+	d.ImageCount = 8
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
-		renderMessageImages(c, d, 2)
-		viewport = d.Messages[0].Scroll.Bounds(c)
+		ui.Scroll(c).Fill().Children(func() { renderMessageImages(c, d) })
 	}, 390, 1100)
 	tt.SetLocale("en")
 	m := d.Messages[0]
-	mustClick(t, tt, messageCopy("en", "Open", map[string]any{"message": m.ID, "id": m.Images[1].ID}))
+	mustClick(t, tt, "Show all")
+	tt.Advance(time.Second)
+	mustClick(t, tt, messageImageLabel("en", m, m.Images[1]))
 	tt.Advance(time.Second)
 	mustClick(t, tt, messageCopy("en", "Next"))
 	tt.Advance(time.Second)
-	if !m.Expanded || d.Viewer.Current().Origin.Item != "figure-4" || d.Viewer.Current().Title != "Image 5 of 8" || d.Viewer.Current().Metadata != "You · 10:42" {
-		t.Fatalf("wrong position: %+v", d.Viewer.Current())
+	if d.Viewer.Current().Origin.Item != "figure-4" || d.Viewer.Current().Title != "Image 5 of 8" || d.Viewer.Current().Metadata != "You · 10:42" || !m.Expanded {
+		t.Fatalf("switch changed message disclosure or lost image position: %+v", d.Viewer.Current())
 	}
+	// A host may fold the source while the modal is open; return reveals it.
+	m.Expanded = false
+	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	label := messageCopy("en", "Open", map[string]any{"message": m.ID, "id": "figure-4"})
-	r, ok := tt.Find(label)
-	if !ok || !tt.Focused(label) || r.Y < viewport.Y-.5 || r.Y+r.H > viewport.Y+viewport.H+.5 {
-		t.Fatalf("focused original outside viewport: thumb=%+v viewport=%+v", r, viewport)
+	label := messageImageLabel("en", m, m.Images[4])
+	if !tt.Focused(label) {
+		t.Fatal("focus did not return to the current card")
 	}
-	// Switching to the end leaves no enabled forward target; unavailable slots
-	// are skipped and do not count as selectable originals.
 	d.Viewer.Open(d.item(m, m.Images[7], "en"))
-	d.Return = d.origin(m, m.Images[7])
 	tt.Frame()
 	tt.Advance(time.Second)
-	req := d.Viewer.Request()
 	next, ok := tt.AccessByRole(ui.RoleButton, messageCopy("en", "Next"))
 	if !ok || !next.Disabled {
-		t.Fatal("last next button remained enabled")
+		t.Fatal("last image has an enabled next action")
 	}
-	mustClick(t, tt, messageCopy("en", "Next"))
-	if d.Viewer.Request() != req {
-		t.Fatal("disabled next advanced generation")
-	}
-	mustClick(t, tt, messageCopy("en", "Previous"))
-	tt.Advance(time.Second)
-	if d.Viewer.Current().Title != "Image 7 of 8" {
-		t.Fatal("wrong reverse position")
-	}
-	d.Viewer.Open(d.item(m, m.Images[0], "en"))
+	old := d.Viewer.Request()
+	d.ImageCount, d.IncludeFiles = 1, false
 	tt.Frame()
 	tt.Advance(time.Second)
-	previous, ok := tt.AccessByRole(ui.RoleButton, messageCopy("en", "Previous"))
-	if !ok || !previous.Disabled {
-		t.Fatal("first previous remained enabled")
+	if d.Viewer.IsOpen() || d.Viewer.Apply(old, d.item(m, m.Images[7], "en")) || tt.HasText("design-spec.pdf") {
+		t.Fatal("configuration left a removed attachment/viewer live")
+	}
+	if !tt.HasText("1 attachment") || tt.HasText("11 attachments") {
+		t.Fatal("removing files left a stale attachment summary")
+	}
+	if !strings.Contains(messageImagesSource(d), "message.Images[:1]") || strings.Contains(messageImagesSource(d), "message.Files") {
+		t.Fatal("copied usage does not match attachment settings")
 	}
 }
 
 func TestMessageImagesSwitchResetsViewportAndDrag(t *testing.T) {
 	d := &messageImagesDemo{}
-	d.seed(1)
+	d.seed()
+	d.ImageCount = 3
 	m := d.Messages[0]
 	d.Viewer.Open(d.item(m, m.Images[0], "en"))
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); renderMessageImages(c, d, 1) }, 1000, 800)
+	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); renderMessageImages(c, d) }, 1000, 800)
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
 	d.Viewer.ActualSize()

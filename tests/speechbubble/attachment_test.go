@@ -1,0 +1,91 @@
+package speechbubble_test
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func TestAttachmentBoundsAndAccessibleFilename(t *testing.T) {
+	name := strings.Repeat("项目资料-layout-", 10) + ".pdf"
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{220, 390} {
+			t.Run(fmt.Sprintf("%v/%d", dark, width), func(t *testing.T) {
+				calls := 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(dark))
+					ui.Column(c).Fill().Padding(12).Children(func() {
+						speechbubble.Bubble(c, speechbubble.Options{Content: func() {
+							ui.Column(c).Width(300).MaxWidthPercent(100).MinWidth(0).Children(func() {
+								speechbubble.Attachment(c, speechbubble.AttachmentOptions{
+									Name: name, Metadata: "1.8 MB", OnOpen: func() { calls++ },
+								})
+							})
+						}})
+					})
+				}, width, 250)
+				card, ok := tt.AccessByRole(ui.RoleButton, name)
+				if !ok || card.Bounds.W <= 0 || card.Bounds.X < 12 || card.Bounds.X+card.Bounds.W > float32(width-12)+1 {
+					t.Fatalf("full accessible filename or parent bounds lost: %+v", card)
+				}
+				if err := tt.Click(name); err != nil {
+					t.Fatal(err)
+				}
+				if calls != 1 {
+					t.Fatalf("open calls = %d", calls)
+				}
+			})
+		}
+	}
+}
+
+func TestAttachmentKeyboardDisabledAndAvailability(t *testing.T) {
+	calls := 0
+	ready, disabled := false, false
+	var handle ui.Handle
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			c.Key("attachment-occurrence")
+			meta := "Loading…"
+			if ready {
+				meta = "24 KB"
+			}
+			speechbubble.Attachment(c, speechbubble.AttachmentOptions{
+				Name: "trace.json", Metadata: meta, Disabled: disabled,
+				OnOpen: func() { calls++ },
+			}).Bind(&handle)
+			speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "archive.unknown", Metadata: "340 KB"})
+		})
+	}, 320, 240)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("trace.json") {
+		t.Fatal("attachment is not keyboard reachable")
+	}
+	ready = true
+	tt.Frame()
+	if !tt.Focused("trace.json") || !tt.HasText("24 KB") {
+		t.Fatal("availability update lost focus or metadata")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if calls != 1 {
+		t.Fatal("Enter did not open exactly once")
+	}
+	disabled = true
+	tt.Frame()
+	if err := tt.Click("trace.json"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if calls != 1 {
+		t.Fatal("disabled action executed")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "archive.unknown"); ok {
+		t.Fatal("attachment without a host action acquired a button")
+	}
+}

@@ -1051,5 +1051,9 @@
   "@sendButtonEmpty": {
     "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
   },
-  "sendButtonEmpty": "输入内容后发送"
+  "sendButtonEmpty": "输入内容后发送",
+  "speechBubbleMore": "展开全文",
+  "speechBubbleLess": "收起",
+  "speechBubbleAttachments": "附件 {count} 个",
+  "speechBubbleMoreContent": "展开全部"
 }

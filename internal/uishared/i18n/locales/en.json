@@ -877,5 +877,9 @@
   "@sendButtonEmpty": {
     "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
   },
-  "sendButtonEmpty": "Type a message before sending"
+  "sendButtonEmpty": "Type a message before sending",
+  "speechBubbleMore": "Read more",
+  "speechBubbleLess": "Show less",
+  "speechBubbleAttachments": "{count, plural, one {# attachment} other {# attachments}}",
+  "speechBubbleMoreContent": "Show all"
 }

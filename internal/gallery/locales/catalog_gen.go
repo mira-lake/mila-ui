@@ -6612,46 +6612,6 @@ func (msgs Messages) CatalogMenubarSubmenuPurpose() string {
 	return Catalog.Format(msgs.locale, "catalog_menubar_submenu_purpose", nil)
 }
 
-// CatalogMessageImagesCollectedName returns a localized message.
-func CatalogMessageImagesCollectedName() string {
-	return In(i18n.Locale()).CatalogMessageImagesCollectedName()
-}
-
-// CatalogMessageImagesCollectedName returns a localized message.
-func (msgs Messages) CatalogMessageImagesCollectedName() string {
-	return Catalog.Format(msgs.locale, "catalog_message_images_collected_name", nil)
-}
-
-// CatalogMessageImagesCollectedPurpose returns a localized message.
-func CatalogMessageImagesCollectedPurpose() string {
-	return In(i18n.Locale()).CatalogMessageImagesCollectedPurpose()
-}
-
-// CatalogMessageImagesCollectedPurpose returns a localized message.
-func (msgs Messages) CatalogMessageImagesCollectedPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_message_images_collected_purpose", nil)
-}
-
-// CatalogMessageImagesCompactName returns a localized message.
-func CatalogMessageImagesCompactName() string {
-	return In(i18n.Locale()).CatalogMessageImagesCompactName()
-}
-
-// CatalogMessageImagesCompactName returns a localized message.
-func (msgs Messages) CatalogMessageImagesCompactName() string {
-	return Catalog.Format(msgs.locale, "catalog_message_images_compact_name", nil)
-}
-
-// CatalogMessageImagesCompactPurpose returns a localized message.
-func CatalogMessageImagesCompactPurpose() string {
-	return In(i18n.Locale()).CatalogMessageImagesCompactPurpose()
-}
-
-// CatalogMessageImagesCompactPurpose returns a localized message.
-func (msgs Messages) CatalogMessageImagesCompactPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_message_images_compact_purpose", nil)
-}
-
 // CatalogMessageImagesSingleName returns a localized message.
 func CatalogMessageImagesSingleName() string {
 	return In(i18n.Locale()).CatalogMessageImagesSingleName()
@@ -19844,56 +19804,12 @@ func (msgs Messages) MessageImagesBody1() string {
 	return Catalog.Format(msgs.locale, "messageImagesBody1", nil)
 }
 
-// MessageImagesCollapse returns a localized message.
-func MessageImagesCollapse(count string) string {
-	return In(i18n.Locale()).MessageImagesCollapse(count)
-}
-
-// MessageImagesCollapse returns a localized message.
-func (msgs Messages) MessageImagesCollapse(count string) string {
-	return Catalog.Format(msgs.locale, "messageImagesCollapse", map[string]any{"count": count})
-}
-
-// MessageImagesCollected returns a localized message.
-func MessageImagesCollected(count string) string {
-	return In(i18n.Locale()).MessageImagesCollected(count)
-}
-
-// MessageImagesCollected returns a localized message.
-func (msgs Messages) MessageImagesCollected(count string) string {
-	return Catalog.Format(msgs.locale, "messageImagesCollected", map[string]any{"count": count})
-}
-
 // MessageImagesCopy returns a localized message.
 func MessageImagesCopy() string { return In(i18n.Locale()).MessageImagesCopy() }
 
 // MessageImagesCopy returns a localized message.
 func (msgs Messages) MessageImagesCopy() string {
 	return Catalog.Format(msgs.locale, "messageImagesCopy", nil)
-}
-
-// MessageImagesExpand returns a localized message.
-func MessageImagesExpand(count string) string { return In(i18n.Locale()).MessageImagesExpand(count) }
-
-// MessageImagesExpand returns a localized message.
-func (msgs Messages) MessageImagesExpand(count string) string {
-	return Catalog.Format(msgs.locale, "messageImagesExpand", map[string]any{"count": count})
-}
-
-// MessageImagesFailed returns a localized message.
-func MessageImagesFailed() string { return In(i18n.Locale()).MessageImagesFailed() }
-
-// MessageImagesFailed returns a localized message.
-func (msgs Messages) MessageImagesFailed() string {
-	return Catalog.Format(msgs.locale, "messageImagesFailed", nil)
-}
-
-// MessageImagesFigure returns a localized message.
-func MessageImagesFigure(id string) string { return In(i18n.Locale()).MessageImagesFigure(id) }
-
-// MessageImagesFigure returns a localized message.
-func (msgs Messages) MessageImagesFigure(id string) string {
-	return Catalog.Format(msgs.locale, "messageImagesFigure", map[string]any{"id": id})
 }
 
 // MessageImagesLoading returns a localized message.
@@ -19929,13 +19845,13 @@ func (msgs Messages) MessageImagesNext() string {
 }
 
 // MessageImagesOpen returns a localized message.
-func MessageImagesOpen(message string, id string) string {
-	return In(i18n.Locale()).MessageImagesOpen(message, id)
+func MessageImagesOpen(name string, sender string) string {
+	return In(i18n.Locale()).MessageImagesOpen(name, sender)
 }
 
 // MessageImagesOpen returns a localized message.
-func (msgs Messages) MessageImagesOpen(message string, id string) string {
-	return Catalog.Format(msgs.locale, "messageImagesOpen", map[string]any{"message": message, "id": id})
+func (msgs Messages) MessageImagesOpen(name string, sender string) string {
+	return Catalog.Format(msgs.locale, "messageImagesOpen", map[string]any{"name": name, "sender": sender})
 }
 
 // MessageImagesPosition returns a localized message.
@@ -19954,24 +19870,6 @@ func MessageImagesPrevious() string { return In(i18n.Locale()).MessageImagesPrev
 // MessageImagesPrevious returns a localized message.
 func (msgs Messages) MessageImagesPrevious() string {
 	return Catalog.Format(msgs.locale, "messageImagesPrevious", nil)
-}
-
-// MessageImagesRetry returns a localized message.
-func MessageImagesRetry() string { return In(i18n.Locale()).MessageImagesRetry() }
-
-// MessageImagesRetry returns a localized message.
-func (msgs Messages) MessageImagesRetry() string {
-	return Catalog.Format(msgs.locale, "messageImagesRetry", nil)
-}
-
-// MessageImagesScrollHint returns a localized message.
-func MessageImagesScrollHint(count string) string {
-	return In(i18n.Locale()).MessageImagesScrollHint(count)
-}
-
-// MessageImagesScrollHint returns a localized message.
-func (msgs Messages) MessageImagesScrollHint(count string) string {
-	return Catalog.Format(msgs.locale, "messageImagesScrollHint", map[string]any{"count": count})
 }
 
 // MessageImagesUsage returns a localized message.
@@ -33464,4 +33362,46 @@ func SendButtonContract() string { return In(i18n.Locale()).SendButtonContract()
 // SendButtonContract returns a localized message.
 func (msgs Messages) SendButtonContract() string {
 	return Catalog.Format(msgs.locale, "sendButtonContract", nil)
+}
+
+// MessageImagesFailedRetry returns a localized message.
+func MessageImagesFailedRetry() string { return In(i18n.Locale()).MessageImagesFailedRetry() }
+
+// MessageImagesFailedRetry returns a localized message.
+func (msgs Messages) MessageImagesFailedRetry() string {
+	return Catalog.Format(msgs.locale, "messageImagesFailedRetry", nil)
+}
+
+// MessageImagesRetryNamed returns a localized message.
+func MessageImagesRetryNamed(name string) string {
+	return In(i18n.Locale()).MessageImagesRetryNamed(name)
+}
+
+// MessageImagesRetryNamed returns a localized message.
+func (msgs Messages) MessageImagesRetryNamed(name string) string {
+	return Catalog.Format(msgs.locale, "messageImagesRetryNamed", map[string]any{"name": name})
+}
+
+// MessageImagesImageCount returns a localized message.
+func MessageImagesImageCount() string { return In(i18n.Locale()).MessageImagesImageCount() }
+
+// MessageImagesImageCount returns a localized message.
+func (msgs Messages) MessageImagesImageCount() string {
+	return Catalog.Format(msgs.locale, "messageImagesImageCount", nil)
+}
+
+// MessageImagesIncludeFiles returns a localized message.
+func MessageImagesIncludeFiles() string { return In(i18n.Locale()).MessageImagesIncludeFiles() }
+
+// MessageImagesIncludeFiles returns a localized message.
+func (msgs Messages) MessageImagesIncludeFiles() string {
+	return Catalog.Format(msgs.locale, "messageImagesIncludeFiles", nil)
+}
+
+// BubblePreviewLines returns a localized message.
+func BubblePreviewLines() string { return In(i18n.Locale()).BubblePreviewLines() }
+
+// BubblePreviewLines returns a localized message.
+func (msgs Messages) BubblePreviewLines() string {
+	return Catalog.Format(msgs.locale, "bubblePreviewLines", nil)
 }

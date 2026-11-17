@@ -280,6 +280,9 @@ func sidebarBadge(entry CatalogEntry) string {
 // LookupCatalogCode resolves an exact component code independently of locale,
 // current classification, display order or retained numeric page aliases.
 var catalogCodeAliases = map[string]string{
+	"speechbubble-05":   "SpeechBubble-04",
+	"speechbubble-06":   "SpeechBubble-04",
+	"speechbubble-07":   "SpeechBubble-04",
 	"sessionmenu-02":    "ActionMenu-01",
 	"sessionmenu-03":    "ActionMenu-02",
 	"legacy-001":        "DesignFoundation-01",

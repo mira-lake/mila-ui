@@ -1,3 +1,3 @@
-// Package speechbubble provides selectable message surfaces with aligned metadata
-// and caller-owned actions for MyGo conversations.
+// Package speechbubble provides message surfaces with complete-content disclosure,
+// compact attachment cards, aligned metadata and caller-owned actions for MyGo.
 package speechbubble

@@ -71,6 +71,10 @@ func catalogEntry(page int) CatalogEntry {
 
 // LookupCatalogPage resolves retained numeric locators, including retired aliases.
 func LookupCatalogPage(page int) (CatalogEntry, bool) {
+	switch page {
+	case 633, 634, 711:
+		page = 632 // Attachment count is content, not a separate form.
+	}
 	if page == 223 {
 		page = 222 // Retired static-fluid numeric locator.
 	}
@@ -81,6 +85,10 @@ func LookupCatalogPage(page int) (CatalogEntry, bool) {
 
 // LookupCatalogID resolves stable component identity without depending on row order.
 func LookupCatalogID(id string) (CatalogEntry, bool) {
+	switch id {
+	case "message-images-compact", "message-images-collected", "message-attachments-mixed":
+		id = messageAttachmentsID
+	}
 	if id == "mila-code-03" {
 		id = "shell-layout"
 	}
