@@ -11,8 +11,10 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const messageAttachmentsID = "message-images-single"
@@ -32,7 +34,6 @@ type messageFile struct {
 	Card speechbubble.AttachmentOptions
 }
 type imageMessage struct {
-	Side     int
 	ID       string
 	Expanded bool
 	Images   []*messageImage
@@ -43,6 +44,7 @@ type messageImagesDemo struct {
 	IncludeFiles bool
 	Window       string
 	Messages     []*imageMessage
+	ReplyReader  markdown.MarkdownState
 	Viewer       imageviewer.State
 	WasOpen      bool
 	Return       imageviewer.Origin
@@ -65,27 +67,25 @@ func (d *messageImagesDemo) seed() {
 	d.Window = fmt.Sprintf("message-window-%d", messageWindowSequence.Add(1))
 	a := sharedImageViewerAssets()
 	assets := []ui.ImageSource{a.standard, a.tall, a.wide, a.compact, a.wide, a.standard, a.tall, a.compact}
-	for side := range 2 {
-		m := &imageMessage{ID: fmt.Sprintf("message-%d", side), Side: side}
-		for i := range 8 {
-			asset := assets[(i+side)%len(assets)]
-			im := &messageImage{ID: fmt.Sprintf("figure-%d", i), Name: fmt.Sprintf("layout-%02d.png", i+1), Size: "2.4 MB", Image: asset}
-			if i == 2 {
-				im.Image = nil
-			}
-			if i == 3 {
-				im.Image = nil
-				im.Failed = true
-			}
-			m.Images = append(m.Images, im)
+	m := &imageMessage{ID: "message-0"}
+	for i := range 8 {
+		asset := assets[i]
+		im := &messageImage{ID: fmt.Sprintf("figure-%d", i), Name: fmt.Sprintf("layout-%02d.png", i+1), Size: "2.4 MB", Image: asset}
+		if i == 2 {
+			im.Image = nil
 		}
-		m.Files = []messageFile{
-			{ID: "spec", Card: speechbubble.AttachmentOptions{Name: "design-spec.pdf", Metadata: "1.8 MB"}},
-			{ID: "notes", Card: speechbubble.AttachmentOptions{Name: "project-notes.docx", Metadata: "340 KB"}},
-			{ID: "trace", Card: speechbubble.AttachmentOptions{Name: "trace.json", Metadata: "24 KB"}},
+		if i == 3 {
+			im.Image = nil
+			im.Failed = true
 		}
-		d.Messages = append(d.Messages, m)
+		m.Images = append(m.Images, im)
 	}
+	m.Files = []messageFile{
+		{ID: "spec", Card: speechbubble.AttachmentOptions{Name: "design-spec.pdf", Metadata: "1.8 MB"}},
+		{ID: "notes", Card: speechbubble.AttachmentOptions{Name: "project-notes.docx", Metadata: "340 KB"}},
+		{ID: "trace", Card: speechbubble.AttachmentOptions{Name: "trace.json", Metadata: "24 KB"}},
+	}
+	d.Messages = append(d.Messages, m)
 }
 func (d *messageImagesDemo) images(m *imageMessage) []*messageImage {
 	n := min(max(int(d.ImageCount), 1), len(m.Images))
@@ -110,9 +110,8 @@ func (d *messageImagesDemo) find(o imageviewer.Origin) (*imageMessage, *messageI
 	return nil, nil
 }
 func (d *messageImagesDemo) item(m *imageMessage, im *messageImage, locale string) imageviewer.Item {
-	meta := fmt.Sprintf("Meta%d", m.Side)
 	return imageviewer.Item{Origin: d.origin(m, im), Image: im.Image, Trigger: &im.Trigger,
-		Title: messageCopy(locale, "Position", map[string]any{"number": slices.Index(d.images(m), im) + 1, "count": len(d.images(m))}), Metadata: messageCopy(locale, meta)}
+		Title: messageCopy(locale, "Position", map[string]any{"number": slices.Index(d.images(m), im) + 1, "count": len(d.images(m))}), Metadata: messageCopy(locale, "Meta0")}
 }
 
 // adjacent resolves available originals in this message only, including gaps.
@@ -162,21 +161,16 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 	d.reconcile(c)
 	ui.Column(c).FillWidth().MinWidth(0).Gap(24).Focusable().TabStop(false).Bind(&d.Fallback).Children(func() {
 		for _, m := range d.Messages {
-			side := m.Side
 			c.Key(m.ID)
-			alignment := speechbubble.End
-			if side == 1 {
-				alignment = speechbubble.Start
-			}
-			body := messageCopy(c.Locale(), fmt.Sprintf("Body%d", side))
+			body := messageCopy(c.Locale(), "Body0")
 			images := d.images(m)
 			attachmentCount := len(images)
 			if d.IncludeFiles {
 				attachmentCount += len(m.Files)
 			}
-			speechbubble.Bubble(c, speechbubble.Options{Text: body, Expanded: &m.Expanded, Alignment: alignment, Unframed: side == 1, MaxWidth: 334,
+			speechbubble.Bubble(c, speechbubble.Options{Text: body, Expanded: &m.Expanded, MaxWidth: 334,
 				AttachmentCount: attachmentCount,
-				Metadata:        messageCopy(c.Locale(), fmt.Sprintf("Meta%d", side)),
+				Metadata:        messageCopy(c.Locale(), "Meta0"),
 				Actions: func() {
 					button.CopyButton(c, messageCopy(c.Locale(), "Copy"), body, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 				},
@@ -195,6 +189,15 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 				},
 			})
 		}
+		c.Key("assistant-reply")
+		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).AlignSelf(ui.Start).Gap(8).Children(func() {
+			body := messageCopy(c.Locale(), "Body1")
+			markdown.MarkdownReader(c, &d.ReplyReader, body, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: theme.FontBody})
+			ui.Row(c).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, messageCopy(c.Locale(), "Meta1")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				button.CopyButton(c, messageCopy(c.Locale(), "CopyReply"), body, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+			})
+		})
 	})
 	c.Key("message-viewer")
 	imageviewer.Viewer(c, &d.Viewer, imageviewer.Options{Actions: func() {
@@ -213,7 +216,7 @@ func renderMessageImages(c *ui.Context, d *messageImagesDemo) {
 }
 func messageImageLabel(locale string, m *imageMessage, im *messageImage) string {
 	return messageCopy(locale, "Open", map[string]any{
-		"name": im.Name, "sender": messageCopy(locale, fmt.Sprintf("Meta%d", m.Side)),
+		"name": im.Name, "sender": messageCopy(locale, "Meta0"),
 	})
 }
 func renderMessageThumbnail(c *ui.Context, d *messageImagesDemo, m *imageMessage, im *messageImage) {
@@ -245,7 +248,7 @@ func (s *State) messageImagesSections() []documentSection {
 	}
 	d.seed()
 	return []documentSection{{ID: "usage", Title: messageCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
-		s.documentExample(c, documentExampleOptions{ID: messageAttachmentsID, Label: messageCopy(c.Locale(), "Usage"), Code: messageImagesSource(d), Preview: func() { renderMessageImages(c, d) }, Settings: func() {
+		s.documentExample(c, documentExampleOptions{ID: messageAttachmentsID, Label: messageCopy(c.Locale(), "Usage"), Code: messageImagesSource(d, c.Locale()), Preview: func() { renderMessageImages(c, d) }, Settings: func() {
 			ui.Text(c, messageCopy(c.Locale(), "ImageCount"))
 			slider.Slider(c, &d.ImageCount, 1, 8, slider.SliderOptions{Label: messageCopy(c.Locale(), "ImageCount"), Step: 1})
 			checkbox.Checkbox(c, &d.IncludeFiles, checkbox.CheckboxOptions{Label: messageCopy(c.Locale(), "IncludeFiles")})
@@ -253,7 +256,7 @@ func (s *State) messageImagesSections() []documentSection {
 	}}}
 }
 
-func messageImagesSource(d *messageImagesDemo) string {
+func messageImagesSource(d *messageImagesDemo, locale string) string {
 	file, countFiles := "", ""
 	if d.IncludeFiles {
 		countFiles = "\nattachmentCount += len(message.Files)"
@@ -263,7 +266,7 @@ func messageImagesSource(d *messageImagesDemo) string {
                 speechbubble.Attachment(c, file.Card)
             }`
 	}
-	return fmt.Sprintf(`// Retain message expansion, viewer and trigger handles per window.
+	return fmt.Sprintf(`// Retain message expansion, replyReader, viewer and trigger handles per window.
 images := message.Images[:%d]
 attachmentCount := len(images)%s
 c.Key(message.ID)
@@ -288,7 +291,22 @@ speechbubble.Bubble(c, speechbubble.Options{
         })
     },
 })
-imageviewer.Viewer(c, &viewer, imageviewer.Options{})`, int(d.ImageCount), countFiles, file)
+// The assistant reply is ordinary Markdown, outside the user message.
+c.Key("assistant-reply")
+ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).AlignSelf(ui.Start).Gap(8).Children(func() {
+    reply := %q
+    markdown.MarkdownReader(c, &replyReader, reply, markdown.MarkdownReaderOptions{
+        HideHeader: true, BodySize: 14,
+    })
+    ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+        ui.Text(c, %q).FontSize(12).TextColor(c.Theme().TextMuted)
+        button.CopyButton(c, %q, reply, button.CopyButtonOptions{
+            Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+        })
+    })
+})
+imageviewer.Viewer(c, &viewer, imageviewer.Options{})`, int(d.ImageCount), countFiles, file,
+		messageCopy(locale, "Body1"), messageCopy(locale, "Meta1"), messageCopy(locale, "CopyReply"))
 }
 
 func messageImagesCatalogEntry() CatalogEntry {
