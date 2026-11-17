@@ -127,7 +127,7 @@ func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
 }
 
 func TestExpandableCardIdleAndHidden(t *testing.T) {
-	for _, route := range []string{"ExpandableCard-01", "ExpandableCard-02", "ExpandableCard-03", "ExpandableCard-04", "ExpandableCard-05", "ExpandableCard-06", "ExpandableCard-07", "module/expandable-card"} {
+	for _, route := range []string{"ExpandableCard-01", "ExpandableCard-02", "ExpandableCard-03", "ExpandableCard-04", "ExpandableCard-05", "ExpandableCard-06", "ExpandableCard-07", "ExpandableCard-08", "module/expandable-card"} {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)

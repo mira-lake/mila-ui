@@ -8,6 +8,17 @@ import (
 	"time"
 )
 
+// OverviewStyle selects the presentation of an always-visible card overview.
+type OverviewStyle uint8
+
+const (
+	// OverviewInline keeps the overview on the header's surface.
+	OverviewInline OverviewStyle = iota
+	// OverviewStrip gives the overview its own inset, surface and top divider.
+	// Its controls remain independent of the header disclosure.
+	OverviewStrip
+)
+
 // ExpandableCardOptions describes a reusable information panel. Title and
 // Description are caller-localized. Leading optionally replaces Icon with a
 // noninteractive custom leading indicator. Summary is short, noninteractive
@@ -25,6 +36,9 @@ type ExpandableCardOptions struct {
 	Leading, Summary, Actions, Overview, Footer func()
 	Width, ExpandedWidth                        float32
 	Flat                                        bool
+	// OverviewStyle applies to a nonnil Overview in a framed card. Flat sections
+	// retain their existing presentation. The zero value is OverviewInline.
+	OverviewStyle OverviewStyle
 	// LeadingDisclosure places the disclosure before the title in flat sections.
 	LeadingDisclosure bool
 	// RevealActions keeps the header actions' layout slots but reveals them only
@@ -173,6 +187,11 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		overview := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Padding(0, theme.SpaceControl, theme.SpaceControl).Hidden(o.Overview == nil)
 		if o.Flat {
 			overview.Padding(2, theme.SpaceControl, 6).Gap(8)
+		} else if o.OverviewStyle == OverviewStrip {
+			overview.Padding(8, theme.SpaceControl).Background(t.Surface.Mix(t.Background, .25))
+			overview.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, edge, 0)
+			})
 		}
 		overview.Children(func() {
 			if o.Overview != nil {

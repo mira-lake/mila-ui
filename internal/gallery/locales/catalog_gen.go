@@ -12794,6 +12794,84 @@ func (msgs Messages) ExampleCount(count int) string {
 	return Catalog.Format(msgs.locale, "exampleCount", map[string]any{"count": count})
 }
 
+// ExpandCardHeading7 returns a localized message.
+func ExpandCardHeading7() string { return In(i18n.Locale()).ExpandCardHeading7() }
+
+// ExpandCardHeading7 returns a localized message.
+func (msgs Messages) ExpandCardHeading7() string {
+	return Catalog.Format(msgs.locale, "expandCardHeading7", nil)
+}
+
+// ExpandCardName7 returns a localized message.
+func ExpandCardName7() string { return In(i18n.Locale()).ExpandCardName7() }
+
+// ExpandCardName7 returns a localized message.
+func (msgs Messages) ExpandCardName7() string {
+	return Catalog.Format(msgs.locale, "expandCardName7", nil)
+}
+
+// ExpandCardPurpose7 returns a localized message.
+func ExpandCardPurpose7() string { return In(i18n.Locale()).ExpandCardPurpose7() }
+
+// ExpandCardPurpose7 returns a localized message.
+func (msgs Messages) ExpandCardPurpose7() string {
+	return Catalog.Format(msgs.locale, "expandCardPurpose7", nil)
+}
+
+// ExpandCardStripDescription returns a localized message.
+func ExpandCardStripDescription() string { return In(i18n.Locale()).ExpandCardStripDescription() }
+
+// ExpandCardStripDescription returns a localized message.
+func (msgs Messages) ExpandCardStripDescription() string {
+	return Catalog.Format(msgs.locale, "expandCardStripDescription", nil)
+}
+
+// ExpandCardStripMore returns a localized message.
+func ExpandCardStripMore() string { return In(i18n.Locale()).ExpandCardStripMore() }
+
+// ExpandCardStripMore returns a localized message.
+func (msgs Messages) ExpandCardStripMore() string {
+	return Catalog.Format(msgs.locale, "expandCardStripMore", nil)
+}
+
+// ExpandCardStripContract returns a localized message.
+func ExpandCardStripContract() string { return In(i18n.Locale()).ExpandCardStripContract() }
+
+// ExpandCardStripContract returns a localized message.
+func (msgs Messages) ExpandCardStripContract() string {
+	return Catalog.Format(msgs.locale, "expandCardStripContract", nil)
+}
+
+// CatalogExpandableCardSummaryStripName returns a localized message.
+func CatalogExpandableCardSummaryStripName() string {
+	return In(i18n.Locale()).CatalogExpandableCardSummaryStripName()
+}
+
+// CatalogExpandableCardSummaryStripName returns a localized message.
+func (msgs Messages) CatalogExpandableCardSummaryStripName() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_card_summary_strip_name", nil)
+}
+
+// CatalogExpandableCardSummaryStripShort returns a localized message.
+func CatalogExpandableCardSummaryStripShort() string {
+	return In(i18n.Locale()).CatalogExpandableCardSummaryStripShort()
+}
+
+// CatalogExpandableCardSummaryStripShort returns a localized message.
+func (msgs Messages) CatalogExpandableCardSummaryStripShort() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_card_summary_strip_short", nil)
+}
+
+// CatalogExpandableCardSummaryStripPurpose returns a localized message.
+func CatalogExpandableCardSummaryStripPurpose() string {
+	return In(i18n.Locale()).CatalogExpandableCardSummaryStripPurpose()
+}
+
+// CatalogExpandableCardSummaryStripPurpose returns a localized message.
+func (msgs Messages) CatalogExpandableCardSummaryStripPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_expandable_card_summary_strip_purpose", nil)
+}
+
 // ExpandCardAdvance returns a localized message.
 func ExpandCardAdvance() string { return In(i18n.Locale()).ExpandCardAdvance() }
 
