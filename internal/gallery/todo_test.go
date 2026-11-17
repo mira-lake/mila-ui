@@ -64,3 +64,31 @@ func TestAITodoDirectoryPreviewUsesIndependentPublicControl(t *testing.T) {
 		t.Fatal("directory card does not mount the genuine Todo control")
 	}
 }
+
+func TestAITodoModuleAndDetailKeepIndependentOwners(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TodoList-01")
+	tt := ui.NewTester(s.View, 1200, 900)
+	tt.SetLocale("en")
+	entry, _ := LookupCatalogCode("TodoList-01")
+	module := browserModuleSlug(browserModuleKey(entry.NavigationGroup, entry.NavigationModule))
+	s.RestoreBrowserLocation("#components/module/" + module)
+	tt.Frame()
+	mustClick(t, tt, "Todos")
+	if !s.AITodoModule.popup.Open || s.AITodo.popup.Open || s.AITodoPreview.popup.Open {
+		t.Fatal("module popup reused another presentation's owner")
+	}
+	s.AITodoModule.completed = 4
+	tt.Frame()
+	if !tt.HasText("4 / 5") || s.AITodo.completed != 1 {
+		t.Fatal("module updates leaked into the detail fixture")
+	}
+	s.RestoreBrowserLocation("#components/TodoList-01")
+	tt.Frame()
+	mustClick(t, tt, "Todos")
+	if !s.AITodo.popup.Open || !tt.HasText("1 / 5") {
+		t.Fatal("detail round trip lost its independent popup or task facts")
+	}
+}
