@@ -58,6 +58,33 @@ func TestCalendarGallerySourceUsesPublicPackage(t *testing.T) {
 	}
 }
 
+func TestCalendarGalleryCurrentShortcutDefaultsAndSource(t *testing.T) {
+	for i, code := range calendarCodes {
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			tt := ui.NewTester(s.View, 1280, 900)
+			d := &s.Calendars.Forms[i]
+			want := i < 8 || i >= 11
+			setting, ok := tt.AccessByRole(ui.RoleCheckBox, "当前日期入口")
+			if !ok || setting.Checked != want || d.ShowToday != want {
+				t.Fatal("wrong current-date action default", setting, d.ShowToday)
+			}
+			if !strings.Contains(d.source(i, "zh-Hans"), fmt.Sprintf("ShowToday: %t", want)) {
+				t.Fatal("initial snippet does not match the rendered configuration")
+			}
+			if err := tt.Click("当前日期入口"); err != nil {
+				t.Fatal(err)
+			}
+			if d.ShowToday == want || !strings.Contains(d.source(i, "zh-Hans"), fmt.Sprintf("ShowToday: %t", !want)) {
+				t.Fatal("changing the action option did not update the matching source")
+			}
+		})
+	}
+}
+
 // The overview's 176-DIP cards cannot contain a full calendar. Keep native
 // snapshots there and the actual interactive grid on module/detail pages.
 func TestCalendarPreviewAssets(t *testing.T) {

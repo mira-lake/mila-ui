@@ -16,13 +16,17 @@ import (
 // local until Apply. ReadOnly allows inspection but blocks changes and clear.
 type DatePickerOptions struct {
 	// OnChange runs after a valid pick, Apply or Clear, including same-value adoption.
-	OnChange                                          func(time.Time)
-	Label, Placeholder                                string
-	Mode                                              CalendarMode
-	Constraints                                       DateConstraints
-	Today                                             time.Time
-	WeekStartsOn                                      *time.Weekday
-	Disabled, ReadOnly, Clearable, Confirm, ShowToday bool
+	OnChange                               func(time.Time)
+	Label, Placeholder                     string
+	Mode                                   CalendarMode
+	Constraints                            DateConstraints
+	Today                                  time.Time
+	WeekStartsOn                           *time.Weekday
+	Disabled, ReadOnly, Clearable, Confirm bool
+
+	// ShowToday adds a current-day/unit pick. Confirm keeps it in the draft;
+	// otherwise it adopts and closes. DateRangePicker uses navigation only.
+	ShowToday bool
 }
 
 // DateRangePreset is a caller-labelled, inclusive range. The host computes

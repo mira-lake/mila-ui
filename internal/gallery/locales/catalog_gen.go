@@ -2346,6 +2346,14 @@ func (msgs Messages) CalDisabled() string {
 	return Catalog.Format(msgs.locale, "calDisabled", nil)
 }
 
+// CalCurrentShortcut returns a localized message.
+func CalCurrentShortcut() string { return In(i18n.Locale()).CalCurrentShortcut() }
+
+// CalCurrentShortcut returns a localized message.
+func (msgs Messages) CalCurrentShortcut() string {
+	return Catalog.Format(msgs.locale, "calCurrentShortcut", nil)
+}
+
 // CalLast7 returns a localized message.
 func CalLast7() string { return In(i18n.Locale()).CalLast7() }
 
