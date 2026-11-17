@@ -1013,5 +1013,21 @@
   "inlineTimePast": "{time}前",
   "calendarReelTimeLabel": "时间",
   "calendarReelTimePlaceholder": "选择时间",
-  "calendarReelTimeClear": "清除时间"
+  "calendarReelTimeClear": "清除时间",
+  "@sendButtonSend": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonSend": "发送",
+  "@sendButtonStop": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonStop": "停止",
+  "@sendButtonSubmitting": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonSubmitting": "正在发送",
+  "@sendButtonEmpty": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonEmpty": "输入内容后发送"
 }

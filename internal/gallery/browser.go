@@ -1139,6 +1139,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.Mic()
 	case "会话状态":
 		return icons.CircleDot()
+	case "发送按钮":
+		return icons.ArrowUp()
 	case "设计基础":
 		return icons.Palette()
 	case "状态定义", "工作状态":

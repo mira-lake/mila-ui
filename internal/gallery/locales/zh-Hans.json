@@ -7142,5 +7142,145 @@
   "catalog_select_tree_multiple_purpose": "独立勾选多个资源",
   "catalog_select_tree_cascade_name": "联动树形多选",
   "catalog_select_tree_cascade_purpose": "整组选择资源并显示半选",
-  "treeMultiContract": "方向键导航与展开，勾选行改变选择；收起分支保留选择。字段用首项名称与数量收纳，打开后可逐一移除所有标签，包括不可用资源。联动父项仅汇总启用且可选的叶子。"
+  "treeMultiContract": "方向键导航与展开，勾选行改变选择；收起分支保留选择。字段用首项名称与数量收纳，打开后可逐一移除所有标签，包括不可用资源。联动父项仅汇总启用且可选的叶子。",
+  "@sendButtonName": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonName": "发送按钮",
+  "@sendButtonPurpose": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonPurpose": "在同一位置切换发送、发送中与停止生成。",
+  "@catalog_send_button_standard_summary": {
+    "description": "Send and stop button gallery copy."
+  },
+  "catalog_send_button_standard_summary": "发送消息，生成时停止。",
+  "@sendButtonExampleTitle": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonExampleTitle": "发送与打断",
+  "@sendButtonDescription": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonDescription": "输入消息后发送；请求进行中时，同一按钮变为停止。空状态仍保留焦点。",
+  "@sendButtonDraft": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonDraft": "检查这次发布前的改动，并指出风险。",
+  "@sendButtonComposerLabel": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonComposerLabel": "消息",
+  "@sendButtonPlaceholder": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonPlaceholder": "说说你想完成的事…",
+  "@sendButtonReadyHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonReadyHint": "消息已准备好",
+  "@sendButtonEmptyHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonEmptyHint": "输入内容后即可发送",
+  "@sendButtonSubmittingHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSubmittingHint": "正在发送…",
+  "@sendButtonStreamingHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStreamingHint": "正在生成，点击方块停止",
+  "@sendButtonStoppedHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStoppedHint": "已停止生成",
+  "@sendButtonDisabledHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonDisabledHint": "发送暂不可用",
+  "@sendButtonReset": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonReset": "重置",
+  "@sendButtonReduceMotion": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonReduceMotion": "减少动态效果",
+  "@sendButtonDisabled": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonDisabled": "禁用按钮",
+  "@sendButtonVariantsTitle": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonVariantsTitle": "形状与尺寸",
+  "@sendButtonVariantsDescription": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonVariantsDescription": "圆形或方形，配合 28、36、44 DIP 三种标准高度；状态切换不改变占位。",
+  "@sendButtonShapes": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonShapes": "形状",
+  "@sendButtonSizes": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSizes": "尺寸",
+  "@sendButtonStates": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStates": "状态",
+  "@sendButtonRound": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonRound": "圆形",
+  "@sendButtonSquare": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSquare": "方形",
+  "@sendButtonSmall": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSmall": "小号",
+  "@sendButtonMedium": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonMedium": "中号",
+  "@sendButtonLarge": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonLarge": "大号",
+  "@sendButtonSendWord": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSendWord": "发送",
+  "@sendButtonStopWord": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStopWord": "停止",
+  "@sendButtonStateEmpty": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStateEmpty": "空",
+  "@sendButtonStateReady": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStateReady": "就绪",
+  "@sendButtonStateSubmitting": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStateSubmitting": "发送中",
+  "@sendButtonStateStreaming": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStateStreaming": "生成中",
+  "@sendButtonContractTitle": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonContractTitle": "使用契约",
+  "@sendButtonContract": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonContract": "Status 与 Empty 由调用方持有。发送中不派发动作；停止只在生成中有效。空状态和发送中保持可聚焦，但辅助技术不会按下它们。OnSend 与 OnStop 在构建期间运行，应调度工作而不是阻塞界面；真正的请求结果与取消回执由调用方提供。形状、尺寸与主题强调色随宿主界面一致。"
 }

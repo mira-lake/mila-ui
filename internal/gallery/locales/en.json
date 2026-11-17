@@ -2962,5 +2962,145 @@
   "catalog_button_menu_summary": "Open the actions available for an object.",
   "catalog_button_split_summary": "Run the default action or choose another option.",
   "catalog_button_loading_summary": "Show a pending action and prevent repeat submissions.",
-  "catalog_button_motion_summary": "Rotate an icon in response to an action or state change."
+  "catalog_button_motion_summary": "Rotate an icon in response to an action or state change.",
+  "@sendButtonName": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonName": "Send Button",
+  "@sendButtonPurpose": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonPurpose": "Send, show progress and stop in one fixed footprint.",
+  "@catalog_send_button_standard_summary": {
+    "description": "Send and stop button gallery copy."
+  },
+  "catalog_send_button_standard_summary": "Send a message and stop generation.",
+  "@sendButtonExampleTitle": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonExampleTitle": "Send and interrupt",
+  "@sendButtonDescription": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonDescription": "Send a message, then stop generation from the same control while the request is running. The empty state keeps keyboard focus.",
+  "@sendButtonDraft": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonDraft": "Review the changes before this release and call out risks.",
+  "@sendButtonComposerLabel": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonComposerLabel": "Message",
+  "@sendButtonPlaceholder": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonPlaceholder": "Describe what you want to do…",
+  "@sendButtonReadyHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonReadyHint": "Message is ready",
+  "@sendButtonEmptyHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonEmptyHint": "Type a message to send",
+  "@sendButtonSubmittingHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSubmittingHint": "Sending…",
+  "@sendButtonStreamingHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStreamingHint": "Generating. Press the square to stop.",
+  "@sendButtonStoppedHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStoppedHint": "Generation stopped",
+  "@sendButtonDisabledHint": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonDisabledHint": "Sending is unavailable",
+  "@sendButtonReset": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonReset": "Reset",
+  "@sendButtonReduceMotion": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonReduceMotion": "Reduce motion",
+  "@sendButtonDisabled": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonDisabled": "Disable button",
+  "@sendButtonVariantsTitle": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonVariantsTitle": "Shapes and sizes",
+  "@sendButtonVariantsDescription": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonVariantsDescription": "Round or square at the 28, 36 and 44 DIP control heights. Every state keeps the same footprint.",
+  "@sendButtonShapes": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonShapes": "Shape",
+  "@sendButtonSizes": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSizes": "Size",
+  "@sendButtonStates": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStates": "State",
+  "@sendButtonRound": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonRound": "Round",
+  "@sendButtonSquare": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSquare": "Square",
+  "@sendButtonSmall": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSmall": "Small",
+  "@sendButtonMedium": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonMedium": "Medium",
+  "@sendButtonLarge": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonLarge": "Large",
+  "@sendButtonSendWord": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonSendWord": "Send",
+  "@sendButtonStopWord": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStopWord": "Stop",
+  "@sendButtonStateEmpty": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStateEmpty": "Empty",
+  "@sendButtonStateReady": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStateReady": "Ready",
+  "@sendButtonStateSubmitting": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStateSubmitting": "Sending",
+  "@sendButtonStateStreaming": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonStateStreaming": "Streaming",
+  "@sendButtonContractTitle": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonContractTitle": "Contract",
+  "@sendButtonContract": {
+    "description": "Send and stop button gallery copy."
+  },
+  "sendButtonContract": "Status and Empty are owned by the caller. Submitting dispatches no action; Stop is available only while streaming. Empty and submitting stay focusable, but assistive technology cannot press them. OnSend and OnStop run during construction: schedule work rather than blocking, and keep the real request and cancellation receipts with the caller. Shape, size and the primary accent follow the host interface."
 }

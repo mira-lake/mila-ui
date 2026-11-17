@@ -839,5 +839,21 @@
   "inlineTimePast": "{time}",
   "calendarReelTimeLabel": "Time",
   "calendarReelTimePlaceholder": "Select time",
-  "calendarReelTimeClear": "Clear time"
+  "calendarReelTimeClear": "Clear time",
+  "@sendButtonSend": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonSend": "Send",
+  "@sendButtonStop": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonStop": "Stop",
+  "@sendButtonSubmitting": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonSubmitting": "Sending",
+  "@sendButtonEmpty": {
+    "description": "Accessible name for button.SendButton states; Empty explains an idle button with no draft."
+  },
+  "sendButtonEmpty": "Type a message before sending"
 }

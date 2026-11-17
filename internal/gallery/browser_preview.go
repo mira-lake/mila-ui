@@ -288,6 +288,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderSessionStatus(c, &s.SessionStatuses.Preview)
 		return
 	}
+	if e.ID == sendButtonID {
+		renderSendButtonPreview(c)
+		return
+	}
 	if e.ID == "tag-input-suggestions" {
 		renderTagInputMode(c, &s.TagInputs.SuggestionsPreview, true)
 		return

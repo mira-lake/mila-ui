@@ -31553,3 +31553,285 @@ func TreeMultiContract() string { return In(i18n.Locale()).TreeMultiContract() }
 func (msgs Messages) TreeMultiContract() string {
 	return Catalog.Format(msgs.locale, "treeMultiContract", nil)
 }
+
+// SendButtonName returns a localized message.
+func SendButtonName() string { return In(i18n.Locale()).SendButtonName() }
+
+// SendButtonName returns a localized message.
+func (msgs Messages) SendButtonName() string {
+	return Catalog.Format(msgs.locale, "sendButtonName", nil)
+}
+
+// SendButtonPurpose returns a localized message.
+func SendButtonPurpose() string { return In(i18n.Locale()).SendButtonPurpose() }
+
+// SendButtonPurpose returns a localized message.
+func (msgs Messages) SendButtonPurpose() string {
+	return Catalog.Format(msgs.locale, "sendButtonPurpose", nil)
+}
+
+// CatalogSendButtonStandardSummary returns a localized message.
+func CatalogSendButtonStandardSummary() string {
+	return In(i18n.Locale()).CatalogSendButtonStandardSummary()
+}
+
+// CatalogSendButtonStandardSummary returns a localized message.
+func (msgs Messages) CatalogSendButtonStandardSummary() string {
+	return Catalog.Format(msgs.locale, "catalog_send_button_standard_summary", nil)
+}
+
+// SendButtonExampleTitle returns a localized message.
+func SendButtonExampleTitle() string { return In(i18n.Locale()).SendButtonExampleTitle() }
+
+// SendButtonExampleTitle returns a localized message.
+func (msgs Messages) SendButtonExampleTitle() string {
+	return Catalog.Format(msgs.locale, "sendButtonExampleTitle", nil)
+}
+
+// SendButtonDescription returns a localized message.
+func SendButtonDescription() string { return In(i18n.Locale()).SendButtonDescription() }
+
+// SendButtonDescription returns a localized message.
+func (msgs Messages) SendButtonDescription() string {
+	return Catalog.Format(msgs.locale, "sendButtonDescription", nil)
+}
+
+// SendButtonDraft returns a localized message.
+func SendButtonDraft() string { return In(i18n.Locale()).SendButtonDraft() }
+
+// SendButtonDraft returns a localized message.
+func (msgs Messages) SendButtonDraft() string {
+	return Catalog.Format(msgs.locale, "sendButtonDraft", nil)
+}
+
+// SendButtonComposerLabel returns a localized message.
+func SendButtonComposerLabel() string { return In(i18n.Locale()).SendButtonComposerLabel() }
+
+// SendButtonComposerLabel returns a localized message.
+func (msgs Messages) SendButtonComposerLabel() string {
+	return Catalog.Format(msgs.locale, "sendButtonComposerLabel", nil)
+}
+
+// SendButtonPlaceholder returns a localized message.
+func SendButtonPlaceholder() string { return In(i18n.Locale()).SendButtonPlaceholder() }
+
+// SendButtonPlaceholder returns a localized message.
+func (msgs Messages) SendButtonPlaceholder() string {
+	return Catalog.Format(msgs.locale, "sendButtonPlaceholder", nil)
+}
+
+// SendButtonReadyHint returns a localized message.
+func SendButtonReadyHint() string { return In(i18n.Locale()).SendButtonReadyHint() }
+
+// SendButtonReadyHint returns a localized message.
+func (msgs Messages) SendButtonReadyHint() string {
+	return Catalog.Format(msgs.locale, "sendButtonReadyHint", nil)
+}
+
+// SendButtonEmptyHint returns a localized message.
+func SendButtonEmptyHint() string { return In(i18n.Locale()).SendButtonEmptyHint() }
+
+// SendButtonEmptyHint returns a localized message.
+func (msgs Messages) SendButtonEmptyHint() string {
+	return Catalog.Format(msgs.locale, "sendButtonEmptyHint", nil)
+}
+
+// SendButtonSubmittingHint returns a localized message.
+func SendButtonSubmittingHint() string { return In(i18n.Locale()).SendButtonSubmittingHint() }
+
+// SendButtonSubmittingHint returns a localized message.
+func (msgs Messages) SendButtonSubmittingHint() string {
+	return Catalog.Format(msgs.locale, "sendButtonSubmittingHint", nil)
+}
+
+// SendButtonStreamingHint returns a localized message.
+func SendButtonStreamingHint() string { return In(i18n.Locale()).SendButtonStreamingHint() }
+
+// SendButtonStreamingHint returns a localized message.
+func (msgs Messages) SendButtonStreamingHint() string {
+	return Catalog.Format(msgs.locale, "sendButtonStreamingHint", nil)
+}
+
+// SendButtonStoppedHint returns a localized message.
+func SendButtonStoppedHint() string { return In(i18n.Locale()).SendButtonStoppedHint() }
+
+// SendButtonStoppedHint returns a localized message.
+func (msgs Messages) SendButtonStoppedHint() string {
+	return Catalog.Format(msgs.locale, "sendButtonStoppedHint", nil)
+}
+
+// SendButtonDisabledHint returns a localized message.
+func SendButtonDisabledHint() string { return In(i18n.Locale()).SendButtonDisabledHint() }
+
+// SendButtonDisabledHint returns a localized message.
+func (msgs Messages) SendButtonDisabledHint() string {
+	return Catalog.Format(msgs.locale, "sendButtonDisabledHint", nil)
+}
+
+// SendButtonReset returns a localized message.
+func SendButtonReset() string { return In(i18n.Locale()).SendButtonReset() }
+
+// SendButtonReset returns a localized message.
+func (msgs Messages) SendButtonReset() string {
+	return Catalog.Format(msgs.locale, "sendButtonReset", nil)
+}
+
+// SendButtonReduceMotion returns a localized message.
+func SendButtonReduceMotion() string { return In(i18n.Locale()).SendButtonReduceMotion() }
+
+// SendButtonReduceMotion returns a localized message.
+func (msgs Messages) SendButtonReduceMotion() string {
+	return Catalog.Format(msgs.locale, "sendButtonReduceMotion", nil)
+}
+
+// SendButtonDisabled returns a localized message.
+func SendButtonDisabled() string { return In(i18n.Locale()).SendButtonDisabled() }
+
+// SendButtonDisabled returns a localized message.
+func (msgs Messages) SendButtonDisabled() string {
+	return Catalog.Format(msgs.locale, "sendButtonDisabled", nil)
+}
+
+// SendButtonVariantsTitle returns a localized message.
+func SendButtonVariantsTitle() string { return In(i18n.Locale()).SendButtonVariantsTitle() }
+
+// SendButtonVariantsTitle returns a localized message.
+func (msgs Messages) SendButtonVariantsTitle() string {
+	return Catalog.Format(msgs.locale, "sendButtonVariantsTitle", nil)
+}
+
+// SendButtonVariantsDescription returns a localized message.
+func SendButtonVariantsDescription() string { return In(i18n.Locale()).SendButtonVariantsDescription() }
+
+// SendButtonVariantsDescription returns a localized message.
+func (msgs Messages) SendButtonVariantsDescription() string {
+	return Catalog.Format(msgs.locale, "sendButtonVariantsDescription", nil)
+}
+
+// SendButtonShapes returns a localized message.
+func SendButtonShapes() string { return In(i18n.Locale()).SendButtonShapes() }
+
+// SendButtonShapes returns a localized message.
+func (msgs Messages) SendButtonShapes() string {
+	return Catalog.Format(msgs.locale, "sendButtonShapes", nil)
+}
+
+// SendButtonSizes returns a localized message.
+func SendButtonSizes() string { return In(i18n.Locale()).SendButtonSizes() }
+
+// SendButtonSizes returns a localized message.
+func (msgs Messages) SendButtonSizes() string {
+	return Catalog.Format(msgs.locale, "sendButtonSizes", nil)
+}
+
+// SendButtonStates returns a localized message.
+func SendButtonStates() string { return In(i18n.Locale()).SendButtonStates() }
+
+// SendButtonStates returns a localized message.
+func (msgs Messages) SendButtonStates() string {
+	return Catalog.Format(msgs.locale, "sendButtonStates", nil)
+}
+
+// SendButtonRound returns a localized message.
+func SendButtonRound() string { return In(i18n.Locale()).SendButtonRound() }
+
+// SendButtonRound returns a localized message.
+func (msgs Messages) SendButtonRound() string {
+	return Catalog.Format(msgs.locale, "sendButtonRound", nil)
+}
+
+// SendButtonSquare returns a localized message.
+func SendButtonSquare() string { return In(i18n.Locale()).SendButtonSquare() }
+
+// SendButtonSquare returns a localized message.
+func (msgs Messages) SendButtonSquare() string {
+	return Catalog.Format(msgs.locale, "sendButtonSquare", nil)
+}
+
+// SendButtonSmall returns a localized message.
+func SendButtonSmall() string { return In(i18n.Locale()).SendButtonSmall() }
+
+// SendButtonSmall returns a localized message.
+func (msgs Messages) SendButtonSmall() string {
+	return Catalog.Format(msgs.locale, "sendButtonSmall", nil)
+}
+
+// SendButtonMedium returns a localized message.
+func SendButtonMedium() string { return In(i18n.Locale()).SendButtonMedium() }
+
+// SendButtonMedium returns a localized message.
+func (msgs Messages) SendButtonMedium() string {
+	return Catalog.Format(msgs.locale, "sendButtonMedium", nil)
+}
+
+// SendButtonLarge returns a localized message.
+func SendButtonLarge() string { return In(i18n.Locale()).SendButtonLarge() }
+
+// SendButtonLarge returns a localized message.
+func (msgs Messages) SendButtonLarge() string {
+	return Catalog.Format(msgs.locale, "sendButtonLarge", nil)
+}
+
+// SendButtonSendWord returns a localized message.
+func SendButtonSendWord() string { return In(i18n.Locale()).SendButtonSendWord() }
+
+// SendButtonSendWord returns a localized message.
+func (msgs Messages) SendButtonSendWord() string {
+	return Catalog.Format(msgs.locale, "sendButtonSendWord", nil)
+}
+
+// SendButtonStopWord returns a localized message.
+func SendButtonStopWord() string { return In(i18n.Locale()).SendButtonStopWord() }
+
+// SendButtonStopWord returns a localized message.
+func (msgs Messages) SendButtonStopWord() string {
+	return Catalog.Format(msgs.locale, "sendButtonStopWord", nil)
+}
+
+// SendButtonStateEmpty returns a localized message.
+func SendButtonStateEmpty() string { return In(i18n.Locale()).SendButtonStateEmpty() }
+
+// SendButtonStateEmpty returns a localized message.
+func (msgs Messages) SendButtonStateEmpty() string {
+	return Catalog.Format(msgs.locale, "sendButtonStateEmpty", nil)
+}
+
+// SendButtonStateReady returns a localized message.
+func SendButtonStateReady() string { return In(i18n.Locale()).SendButtonStateReady() }
+
+// SendButtonStateReady returns a localized message.
+func (msgs Messages) SendButtonStateReady() string {
+	return Catalog.Format(msgs.locale, "sendButtonStateReady", nil)
+}
+
+// SendButtonStateSubmitting returns a localized message.
+func SendButtonStateSubmitting() string { return In(i18n.Locale()).SendButtonStateSubmitting() }
+
+// SendButtonStateSubmitting returns a localized message.
+func (msgs Messages) SendButtonStateSubmitting() string {
+	return Catalog.Format(msgs.locale, "sendButtonStateSubmitting", nil)
+}
+
+// SendButtonStateStreaming returns a localized message.
+func SendButtonStateStreaming() string { return In(i18n.Locale()).SendButtonStateStreaming() }
+
+// SendButtonStateStreaming returns a localized message.
+func (msgs Messages) SendButtonStateStreaming() string {
+	return Catalog.Format(msgs.locale, "sendButtonStateStreaming", nil)
+}
+
+// SendButtonContractTitle returns a localized message.
+func SendButtonContractTitle() string { return In(i18n.Locale()).SendButtonContractTitle() }
+
+// SendButtonContractTitle returns a localized message.
+func (msgs Messages) SendButtonContractTitle() string {
+	return Catalog.Format(msgs.locale, "sendButtonContractTitle", nil)
+}
+
+// SendButtonContract returns a localized message.
+func SendButtonContract() string { return In(i18n.Locale()).SendButtonContract() }
+
+// SendButtonContract returns a localized message.
+func (msgs Messages) SendButtonContract() string {
+	return Catalog.Format(msgs.locale, "sendButtonContract", nil)
+}

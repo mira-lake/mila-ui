@@ -62,6 +62,7 @@ type State struct {
 	Scroll                  []ui.ScrollState
 	Sidebar                 sidebarDemo
 	ButtonFamily            buttonFamilyDemo
+	SendButtons             sendButtonFamily
 	InputFamily             inputFamilyDemo
 	Skeletons               skeletonFamily
 	StatusIndicator         statusIndicatorDemo
