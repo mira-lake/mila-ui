@@ -20,6 +20,7 @@ type threadInfoModel struct {
 	Artifacts                                    threadInfoArtifactsModel
 	Open                                         map[string]*bool
 	Lists                                        map[string]*list.State
+	FileLists                                    map[string]*threadInfoFileList
 	Expanded                                     map[string]bool
 	Selected                                     map[string]string
 	Now                                          time.Time
@@ -36,6 +37,7 @@ func (d *threadInfoModel) init() {
 	d.Now = time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
 	d.Open = make(map[string]*bool)
 	d.Lists = make(map[string]*list.State)
+	d.FileLists = make(map[string]*threadInfoFileList)
 	d.Expanded = make(map[string]bool)
 	d.Selected = make(map[string]string)
 	d.Collaboration.Open = map[string]*bool{}
@@ -49,7 +51,7 @@ func (d *threadInfoModel) init() {
 
 func threadInfoText(language, key string) string { return galleryText(language, "threadInfo"+key) }
 
-func (d *threadInfoModel) section(c *ui.Context, id, title string, count int, actions, body func()) {
+func (d *threadInfoModel) section(c *ui.Context, id, title string, count int, actions, body func()) ui.Element {
 	open := d.Open[id]
 	if open == nil {
 		value := true
@@ -59,13 +61,14 @@ func (d *threadInfoModel) section(c *ui.Context, id, title string, count int, ac
 	c.Key(id)
 	section := card.ExpandableCard(c, open, card.ExpandableCardOptions{
 		Title: title, Flat: true, LeadingDisclosure: true,
-		RevealActions: !(id == "collaboration" && d.Collaboration.Search || id == "artifacts" && d.Artifacts.Search),
+		RevealActions: !(id == "files" || id == "uncommitted" || id == "collaboration" && d.Collaboration.Search || id == "artifacts" && d.Artifacts.Search),
 		Summary:       func() { ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted) },
 		Actions:       actions,
 	}, body)
 	if id == "artifacts" {
 		section.BorderWidth(0)
 	}
+	return section
 }
 
 func (d *threadInfoModel) rows(c *ui.Context, id, label string, items []list.Item, timeline bool, trailing float32) {
@@ -104,13 +107,7 @@ func renderThreadInfo(c *ui.Context, d *threadInfoModel, height float32) ui.Elem
 					renderThreadInfoAutomations(c, d)
 				}
 				renderThreadInfoCollaboration(c, d)
-				if d.Extras {
-					renderThreadInfoForks(c, d)
-				}
-				renderThreadInfoCommits(c, d)
-				if d.Extras {
-					renderThreadInfoUncommitted(c, d)
-				}
+				renderThreadInfoGit(c, d)
 				renderThreadInfoArtifacts(c, d)
 			})
 		})

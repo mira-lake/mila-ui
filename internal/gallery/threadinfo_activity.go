@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"fmt"
 	"math"
 	"path"
 	"time"
@@ -13,6 +12,23 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
+
+func renderThreadInfoGit(c *ui.Context, d *threadInfoModel) {
+	ui.Column(c.Key("git")).FillWidth().MinWidth(0).
+		Role(ui.RoleGroup).Label("Git").
+		BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Mix(c.Theme().Surface, .45)).
+		Children(func() {
+			ui.Text(c, "Git").FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted).Padding(10, 12, 0)
+			if d.Extras {
+				renderThreadInfoForks(c, d)
+			}
+			renderThreadInfoCommits(c, d)
+			renderThreadInfoFileSection(c, d, "files", threadInfoText(c.Locale(), "FilesChanged"), threadInfoText(c.Locale(), "CommittedStats"), threadInfoCommittedFiles)
+			if d.Extras {
+				renderThreadInfoUncommitted(c, d)
+			}
+		})
+}
 
 func threadInfoTimestamp(c *ui.Context, d *threadInfoModel, minutes int) {
 	timer.RelativeTime(c, timer.RelativeTimeOptions{Time: d.Now.Add(-time.Duration(minutes) * time.Minute), Now: d.Now, Label: threadInfoText(c.Locale(), "Updated")})
@@ -31,7 +47,7 @@ func renderThreadInfoForks(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	title := t("Forks")
 	items := []list.Item{{ID: "comparison", Title: t("ForkTitle"), Icon: icons.GitFork(), Trailing: func(c *ui.Context) { threadInfoTimestamp(c, d, 4) }}}
-	d.section(c, "forks", title, len(items), nil, func() { d.rows(c, "forks", title, items, false, threadInfoTimestampWidth(c, d, 4)) })
+	d.section(c, "forks", title, len(items), nil, func() { d.rows(c, "forks", title, items, false, threadInfoTimestampWidth(c, d, 4)) }).BorderWidth(0)
 }
 
 func renderThreadInfoCommits(c *ui.Context, d *threadInfoModel) {
@@ -44,30 +60,114 @@ func renderThreadInfoCommits(c *ui.Context, d *threadInfoModel) {
 	}
 	d.section(c, "commits", t("Commits"), len(items), nil, func() {
 		d.rows(c, "commits", t("Commits"), items, true, timeWidth)
-		added, deleted := threadInfoFileTotals(threadInfoCommittedFiles)
-		files := ui.Column(c).FillWidth().MinWidth(0).Gap(4).Margin(8, 0, 0).MarginStart(7).PaddingStart(12).
-			BorderWidth(0, 0, 0, 1).BorderColor(c.Theme().Border)
-		if c.Direction() == ui.RightToLeft {
-			files.BorderWidth(0, 1, 0, 0)
+	}).BorderWidth(0)
+}
+
+func renderThreadInfoFileSection(c *ui.Context, d *threadInfoModel, id, title, statsLabel string, files []threadInfoFile) {
+	added, deleted := threadInfoFileTotals(files)
+	d.section(c, id, title, len(files), func() {
+		threadInfoFileStats(c, added, deleted, statsLabel, false)
+	}, func() {
+		renderThreadInfoFiles(c, d, id, files)
+	}).BorderWidth(0)
+}
+
+type threadInfoFileGroup struct {
+	directory string
+	files     []threadInfoFile
+}
+
+type threadInfoFileList struct {
+	native ui.ListState
+	cursor int
+}
+
+type threadInfoFileRow struct {
+	directory string
+	file      threadInfoFile
+}
+
+// Keep supplied directory and file order while showing each directory once.
+func threadInfoFileGroups(files []threadInfoFile) []threadInfoFileGroup {
+	var groups []threadInfoFileGroup
+	indices := make(map[string]int)
+	for _, file := range files {
+		directory := path.Dir(file.Path)
+		index, exists := indices[directory]
+		if !exists {
+			index = len(groups)
+			indices[directory] = index
+			groups = append(groups, threadInfoFileGroup{directory: directory})
 		}
-		files.Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Height(28).PaddingStart(20).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, fmt.Sprintf("%s %d", t("FilesChanged"), len(threadInfoCommittedFiles))).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine()
-				threadInfoFileStats(c, added, deleted, t("CommittedStats"), false)
-			})
-			renderThreadInfoFiles(c, d, "files", threadInfoCommittedFiles)
-		})
-	})
+		groups[index].files = append(groups[index].files, file)
+	}
+	return groups
 }
 
 func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files []threadInfoFile) {
-	items := make([]list.Item, 0, len(files))
-	for _, file := range files {
-		items = append(items, list.Item{ID: file.Path, Title: path.Base(file.Path), Context: path.Dir(file.Path) + "/", Icon: icons.File(), Trailing: func(c *ui.Context) {
-			threadInfoFileStats(c, file.Added, file.Deleted, file.Path, true)
-		}})
+	state := d.FileLists[id]
+	if state == nil {
+		state = &threadInfoFileList{}
+		d.FileLists[id] = state
 	}
-	d.rows(c, id, threadInfoText(c.Locale(), "FilesChanged"), items, false, 76)
+	groups := threadInfoFileGroups(files)
+	rows := make([]threadInfoFileRow, 0, len(files)+len(groups))
+	state.cursor = -1
+	for _, group := range groups {
+		rows = append(rows, threadInfoFileRow{directory: group.directory})
+		for _, file := range group.files {
+			if file.Path == d.Selected[id] {
+				state.cursor = len(rows)
+			}
+			rows = append(rows, threadInfoFileRow{file: file})
+		}
+	}
+	state.native.Selected = &state.cursor
+	state.native.Header = func(i int) bool { return rows[i].directory != "" }
+	state.native.Label = func(i int) string {
+		if rows[i].directory != "" {
+			return rows[i].directory + "/"
+		}
+		return path.Base(rows[i].file.Path)
+	}
+	t := c.Theme()
+	quiet := *t
+	quiet.Accent, quiet.AccentText = t.Surface.Mix(t.Accent, .14), t.Text
+	quiet.InactiveAccent = t.SurfaceHover
+	// One native list keeps arrow-key movement continuous across directory
+	// headers, which are skipped by selection and introduce no extra Tab stops.
+	ui.Themed(c.Key(id), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).
+		Height(float32(len(files)*28 + len(groups)*24)).Children(func() {
+		native := ui.List(c, &state.native, len(rows)).Fill().MinWidth(0).
+			Label(threadInfoText(c.Locale(), "FilesChanged")).
+			ItemKey(func(i int) any {
+				if rows[i].directory != "" {
+					return "directory:" + rows[i].directory
+				}
+				return rows[i].file.Path
+			})
+		native.Rows(func(r ui.ListRow) {
+			entry := rows[r.Index]
+			if entry.directory != "" {
+				ui.Row(r.Context).Height(24).FillWidth().MinWidth(0).PaddingStart(20).AlignItems(ui.Center).Children(func() {
+					ui.Text(r.Context, entry.directory+"/").Font("monospace").FontSize(12).TextColor(t.TextMuted).
+						FillWidth().MinWidth(0).SingleLine().Ellipsis("…").Tooltip(entry.directory + "/")
+				})
+				return
+			}
+			file := entry.file
+			ui.Themed(r.Context, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
+				list.Row(r.Context, list.Item{ID: file.Path, Title: path.Base(file.Path), Icon: icons.File(), Trailing: func(c *ui.Context) {
+					threadInfoFileStats(c, file.Added, file.Deleted, file.Path, true)
+				}}, list.RowOptions{Flush: true, Selected: r.Selected(), TrailingWidth: 76})
+			})
+		})
+		native.OnChange(func() {
+			if state.cursor >= 0 && state.cursor < len(rows) && rows[state.cursor].directory == "" {
+				d.Selected[id] = rows[state.cursor].file.Path
+			}
+		})
+	})
 }
 
 func threadInfoFileStats(c *ui.Context, added, deleted uint64, label string, interactive bool) {
@@ -82,13 +182,7 @@ func threadInfoFileStats(c *ui.Context, added, deleted uint64, label string, int
 }
 
 func renderThreadInfoUncommitted(c *ui.Context, d *threadInfoModel) {
-	d.section(c, "uncommitted", threadInfoText(c.Locale(), "Uncommitted"), len(threadInfoWorkingFiles), nil, func() {
-		added, deleted := threadInfoFileTotals(threadInfoWorkingFiles)
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			threadInfoFileStats(c, added, deleted, threadInfoText(c.Locale(), "WorkingStats"), false)
-		})
-		renderThreadInfoFiles(c, d, "working-files", threadInfoWorkingFiles)
-	})
+	renderThreadInfoFileSection(c, d, "uncommitted", threadInfoText(c.Locale(), "Uncommitted"), threadInfoText(c.Locale(), "WorkingStats"), threadInfoWorkingFiles)
 }
 
 func renderThreadInfoAutomations(c *ui.Context, d *threadInfoModel) {

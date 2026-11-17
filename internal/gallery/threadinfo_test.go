@@ -98,18 +98,18 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	if _, ok := tt.Access("Notify parent"); !ok {
 		t.Fatal("parent notifications did not appear")
 	}
-	if d.Expanded["commits"] || d.Expanded["files"] {
-		t.Fatal("list windows unexpectedly expanded")
+	if d.Expanded["commits"] || !tt.HasText("legacy.go") || !tt.HasText("review.md") {
+		t.Fatal("commit window or complete file index has the wrong initial state")
 	}
-	// The two independent lists each reveal two records, not one shared window.
+	// Expanding commit history must not affect the complete, separately folded file index.
 	more, ok := tt.AccessByRole(ui.RoleButton, "Show 2 more")
 	if !ok {
 		t.Fatal("missing commit disclosure")
 	}
 	tt.ClickAt(more.Bounds.X+10, more.Bounds.Y+more.Bounds.H/2)
 	saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), "parent-more.png")
-	if !d.Expanded["commits"] || d.Expanded["files"] {
-		t.Fatalf("commit disclosure changed the file window: %v at %v", d.Expanded, more.Bounds)
+	if !d.Expanded["commits"] || !*d.Open["files"] {
+		t.Fatalf("commit disclosure changed the file section: %v at %v", d.Expanded, more.Bounds)
 	}
 	mustClick(t, tt, "Commits")
 	tt.Advance(time.Second)
@@ -127,6 +127,51 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	mustClick(t, tt, "Close artifact search")
 	if d.Artifacts.Query != "" || !*d.Collaboration.Open["revision"] {
 		t.Fatal("closing artifact search changed collaboration state")
+	}
+}
+
+func TestThreadInfoGitPeerSectionsAndGroupedFiles(t *testing.T) {
+	d := threadInfoModel{}
+	tt := threadInfoTester(&d, 300, true, "en")
+	for _, name := range []string{"legacy.go", "review.md"} {
+		if _, ok := tt.AccessByRole(ui.RoleListItem, name); !ok {
+			t.Fatalf("the seven-file index hid %s behind another list window", name)
+		}
+	}
+	mustClick(t, tt, "Commits")
+	tt.Advance(time.Second)
+	if *d.Open["commits"] || !*d.Open["files"] || !tt.HasText("legacy.go") || !tt.HasText("docs/") {
+		t.Fatal("folding history also hid its peer file index")
+	}
+	if tt.HasText("Show less") || tt.HasText("Show 2 more") {
+		t.Fatal("the file index retained a redundant list disclosure")
+	}
+	file, ok := tt.AccessByRole(ui.RoleListItem, "review.md")
+	if !ok {
+		t.Fatal("missing document row")
+	}
+	tt.ClickAt(file.Bounds.X+7, file.Bounds.Y+14)
+	if d.Selected["files"] != "docs/review.md" {
+		t.Fatal("directory grouping lost the original file identity")
+	}
+	tt.Key(0, ui.KeyUp)
+	if d.Selected["files"] != "internal/review/legacy.go" {
+		t.Fatal("keyboard navigation did not cross the directory header")
+	}
+	tt.Key(0, ui.KeyDown)
+	if d.Selected["files"] != "docs/review.md" {
+		t.Fatal("a directory header intercepted file selection")
+	}
+	mustClick(t, tt, "Files changed")
+	tt.Advance(time.Second)
+	stats, ok := tt.AccessByRole(ui.RoleGroup, "Committed file statistics")
+	if !ok || stats.Value != "+318 −74" || tt.HasText("legacy.go") || *d.Open["files"] {
+		t.Fatalf("folded file header lost its summary or kept rows visible: %+v", stats)
+	}
+	mustClick(t, tt, "Files changed")
+	tt.Advance(time.Second)
+	if d.Selected["files"] != "docs/review.md" || !tt.HasText("legacy.go") || !tt.HasText("review.md") {
+		t.Fatal("file disclosure discarded selection or directory contents")
 	}
 }
 
