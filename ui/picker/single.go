@@ -22,16 +22,16 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 		c.Key("trigger")
 		sel = ui.SelectBase(c, selected)
 		label, glyph := selectLabel(c, *selected, choices, o)
-		height, inset := button.Medium.Height()-2, float32(12)
+		height, insetStart, insetEnd, gap, iconSize := button.Medium.Height()-2, float32(12), float32(12), float32(8), float32(16)
 		if o.Variant == SelectMinimal {
-			height, inset = 24, 0
+			height, insetStart, insetEnd, gap, iconSize = 24, 8, 6, 6, 14
 			sel.Trigger.FontSize(13)
 		}
-		sel.Trigger.MinWidth(0).Grow(1).Height(height).Padding(0, inset).Gap(8).Label(o.Label).Value(label).Tooltip(label).
+		sel.Trigger.MinWidth(0).Grow(1).Height(height).Padding(0).PaddingStart(insetStart).PaddingEnd(insetEnd).Gap(gap).Label(o.Label).Value(label).Tooltip(label).
 			Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
 			OnChange(func() { selectChanged(o) }).Children(func() {
 			if glyph != nil {
-				ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+				ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
 			}
 			text := label
 			if *selected == "" {

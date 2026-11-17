@@ -505,7 +505,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 													OnChange: func() {
 														d.LastChange = fmt.Sprintf(txt("ScopeUpdatedFeedback"), itemTitle, item.Scope)
 													},
-												}).Font("monospace").FontSize(theme.FontCaption).Padding(0, 6).Radius(5)
+												}).Font("monospace").FontSize(theme.FontCaption).Radius(5)
 												if !sel.Hovered() && !sel.FocusWithin() {
 													sel.Background(theme.Colors(t.Dark).Inset).Border(1, t.Border.Alpha(0.5)).TextColor(t.TextMuted)
 												} else {

@@ -231,3 +231,85 @@ func TestMinimalSingleSearchWithoutClearKeepsLongValueOnOneRow(t *testing.T) {
 		}
 	}
 }
+
+func TestMinimalSearchFocusPreservesCompactWidthAndBreathingRoom(t *testing.T) {
+	for _, initial := range []string{"stable", "preview", ""} {
+		for _, width := range []int{200, 640} {
+			selected, query := initial, ""
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Column(c).Fill().Padding(12).Children(func() {
+					picker.Select(c, &selected, []picker.SelectOption{
+						{ID: "stable", Label: "Stable"},
+						{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices"},
+					}, picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Query: &query, Clearable: true})
+				})
+			}, width, 240)
+			idle, ok := tt.AccessByRole(ui.RoleGroup, "Channel")
+			if !ok || idle.Bounds.H != 24 {
+				t.Fatalf("initial=%q width=%d unexpected idle bounds: %v", initial, width, idle.Bounds)
+			}
+			if initial == "" && idle.Bounds.W > 140 {
+				t.Fatalf("width=%d empty minimal search bloated to %v", width, idle.Bounds)
+			}
+			if initial == "stable" && idle.Bounds.W > 140 {
+				t.Fatalf("width=%d short minimal search bloated to %v", width, idle.Bounds)
+			}
+			if initial != "" {
+				label := "Stable"
+				if initial == "preview" {
+					label = "Preview — extended seasonal observations and reference appendices"
+				}
+				if textRect, found := tt.Find(label); found && textRect.X-idle.Bounds.X < 7 {
+					t.Fatalf("initial=%q width=%d lacks leading hover breathing room: group=%v text=%v", initial, width, idle.Bounds, textRect)
+				}
+			}
+			pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
+			focused, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+			if focused.Bounds != idle.Bounds {
+				t.Fatalf("initial=%q width=%d focus inflated/wrapped trigger: %v -> %v", initial, width, idle.Bounds, focused.Bounds)
+			}
+			tt.Type("Pre")
+			typing, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+			if typing.Bounds.H != 24 {
+				t.Fatalf("initial=%q width=%d typing wrapped: %v", initial, width, typing.Bounds)
+			}
+			if width == 640 && typing.Bounds.W > 180 {
+				t.Fatalf("initial=%q short query bloated trigger: %v", initial, typing.Bounds)
+			}
+		}
+	}
+}
+
+func TestMinimalDisabledDoesNotHighlightOnHover(t *testing.T) {
+	for _, search := range []bool{false, true} {
+		selected, query := "stable", ""
+		disabled := true
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Column(c).Fill().Background(c.Theme().Surface).Padding(12).Children(func() {
+				o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Disabled: disabled}
+				if search {
+					o.Query = &query
+				}
+				picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, o)
+			})
+		}, 320, 120)
+		grp, ok := tt.AccessByRole(ui.RoleGroup, "Channel")
+		if !ok {
+			t.Fatal("missing channel group")
+		}
+		px, py := int(grp.Bounds.X+3), int(grp.Bounds.Y+3)
+		resting := tt.Image().RGBAAt(px, py)
+		tt.Move(grp.Bounds.X+16, grp.Bounds.Y+12)
+		if got := tt.Image().RGBAAt(px, py); got != resting {
+			t.Fatalf("search=%v disabled minimal select changed background on hover: %v -> %v", search, resting, got)
+		}
+		disabled = false
+		tt.Frame()
+		tt.Move(grp.Bounds.X+16, grp.Bounds.Y+12)
+		if got := tt.Image().RGBAAt(px, py); got == resting {
+			t.Fatalf("search=%v enabled minimal select did not show hover background at left breathing room", search)
+		}
+	}
+}

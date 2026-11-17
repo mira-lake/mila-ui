@@ -1,12 +1,14 @@
 package picker
 
 import (
+	"math"
+	"slices"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"slices"
-	"strings"
 )
 
 // MultiSelect edits an ordered caller-owned set of IDs. Native ComboboxBase
@@ -33,25 +35,35 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 	}
 	summary := selectSummary(c, ids, choices, o)
 	font := theme.FontBody
-	inputHeight, chipHeight := float32(28), float32(28)
+	inputHeight, chipHeight, iconSize := float32(28), float32(28), float32(16)
 	if o.Variant == SelectMinimal {
 		font = 13
-		inputHeight, chipHeight = 24, 24
+		inputHeight, chipHeight, iconSize = 24, 24, 14
 	}
-	compactSummary := o.Variant == SelectMinimal && single != nil && len(ids) > 0 && *query == "" && !frame.FocusWithin()
+	compactSingle := o.Variant == SelectMinimal && single != nil && len(ids) > 0 && *query == ""
+	compactMulti := o.Variant == SelectMinimal && multiple != nil && len(ids) > 0 && *query == "" && !frame.FocusWithin()
+	compactEditor := compactSingle || compactMulti
 	var cb ui.ComboboxParts
 	frame.Children(func() {
-		vertical, inset := float32(4), float32(12)
+		vertical, insetStart, insetEnd, gap := float32(4), float32(12), float32(12), theme.SpaceMicro
 		if o.Variant == SelectMinimal {
-			vertical, inset = 0, 0
+			vertical, insetStart, insetEnd = 0, 8, 6
+			if removable && len(ids) > 0 {
+				insetStart = 4
+			}
+			if compactSingle {
+				// Summary text + 4px gap + 2px editor slot matches Select-09's 6px trailing inset.
+				insetEnd = 0
+			}
 		}
-		values := ui.Row(c).MinWidth(0).Grow(1).Gap(theme.SpaceMicro).Padding(vertical, inset).AlignItems(ui.Center)
-		// An inline single value without a clear action keeps its retained
-		// editor on the same row. Wrapping the one-DIP idle editor after a
-		// long summary shifts subsequent fields
-		// when focus leaves the picker, moving the pointer target mid-click.
-		if o.Variant != SelectMinimal || single == nil || o.Clearable {
+		values := ui.Row(c).MinWidth(0).Grow(1).Gap(gap).Padding(vertical, 0).PaddingStart(insetStart).PaddingEnd(insetEnd).AlignItems(ui.Center)
+		// Single-choice SelectMinimal stays on one 24-DIP row regardless of Clearable,
+		// so the retained editor never wraps below a long label when focused.
+		if o.Variant != SelectMinimal || single == nil {
 			values.Wrap()
+		}
+		if o.Variant == SelectMinimal && single != nil && summary != "" && *query == "" {
+			values.Tooltip(summary)
 		}
 		values.Children(func() {
 			if removable {
@@ -75,11 +87,11 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 				if single != nil {
 					_, glyph := selectLabel(c, *single, choices, o)
 					if glyph != nil {
-						ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
+						ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
 					}
 				}
 				text := ui.Text(c, summary).FontSize(font).SingleLine().MinWidth(0).MaxWidthPercent(75).Shrink(1).AccessHidden(true)
-				if compactSummary {
+				if compactEditor {
 					text.MaxWidthPercent(100)
 				}
 			}
@@ -89,12 +101,27 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			if len(ids) > 0 {
 				placeholder = ""
 			}
-			cb.Input.MinWidth(36).Grow(1).Height(inputHeight).Padding(0).FontSize(font).Label(o.Label).Description(summary).
+			cb.Input.Height(inputHeight).Padding(0).FontSize(font).Label(o.Label).Description(summary).
 				Placeholder(placeholder).ReadOnly(o.Query == nil).Disabled(o.Disabled).Busy(o.Loading).Invalid(o.Invalid || o.Error != "").FocusRing(false).AutoComplete(ui.AutoCompleteList)
-			if compactSummary {
-				// Keep the native editor mounted, so focus and query identity survive
-				// the transition from a quiet selected value to editable search.
-				cb.Input.MinWidth(0).Width(1).Grow(0).Shrink(0)
+			if o.Variant == SelectMinimal {
+				if compactEditor {
+					// Keep the native editor mounted, so focus and query identity survive
+					// the transition from a quiet selected value to editable search.
+					cb.Input.MinWidth(0).Width(2).Shrink(0)
+				} else {
+					display := *query
+					if display == "" && len(ids) == 0 {
+						display = placeholder
+					}
+					tw, _ := c.MeasureText(0, ui.Span{Text: display, Font: c.Theme().Font, Size: font})
+					target := float32(math.Ceil(float64(tw))) + 2
+					if *query != "" || (multiple != nil && frame.FocusWithin()) {
+						target = max(float32(math.Ceil(float64(tw)))+6, 72)
+					}
+					cb.Input.MinWidth(0).Width(target)
+				}
+			} else {
+				cb.Input.MinWidth(36).Grow(1)
 			}
 		})
 		selectClear(c, frame, o, ids, func() {

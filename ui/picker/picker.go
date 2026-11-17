@@ -78,7 +78,7 @@ func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
 	frame := ui.Row(c).MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
 		Radius(c.Theme().Radius).Background(theme.Colors(c.Theme().Dark).Inset).Border(1, c.Theme().Border).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
 	if o.Variant == SelectMinimal {
-		frame.MinHeight(24).Gap(0).Radius(5).BorderWidth(0).Background(ui.Color{}).MaxWidthPercent(100).AlignSelf(ui.Start)
+		frame.MinHeight(24).Gap(0).PaddingEnd(2).Radius(c.Theme().Radius).BorderWidth(0).Background(ui.Color{}).MaxWidthPercent(100).AlignSelf(ui.Start)
 	} else {
 		frame.FillWidth()
 	}
@@ -94,17 +94,19 @@ func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions) {
 	}
 	frame.BorderColor(edge)
 	if o.Variant == SelectMinimal {
-		if frame.Hovered() {
-			frame.Background(c.Theme().SurfaceHover)
+		focused := frame.FocusWithin() && !o.Disabled
+		hovered := frame.Hovered() && !o.Disabled
+		invalid := o.Invalid || o.Error != ""
+		if focused {
+			frame.Background(c.Theme().Text.Alpha(.045))
 		}
-		if frame.FocusWithin() {
-			frame.Background(c.Theme().Surface)
+		if hovered {
+			frame.Background(c.Theme().Text.Alpha(.065))
 		}
-		if frame.FocusWithin() || o.Invalid || o.Error != "" {
-			// An outer outline leaves breathing room around the first glyph while
-			// preserving the host's shared text edge for inline values.
+		if focused || invalid {
+			radius := c.Theme().Radius
 			frame.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Stroke(ui.Rect{X: r.X - 2, Y: r.Y - 2, W: r.W + 4, H: r.H + 4}, edge, 7, 1)
+				p.Stroke(r, edge, radius, 1)
 			})
 		}
 	}
@@ -119,8 +121,15 @@ func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, var
 	action := button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: true}).
 		Size(28, 28).Padding(0).BorderWidth(0).KeepFocus()
 	if variant == SelectMinimal {
-		action.Size(24, 24)
-		if !action.Hovered() && !action.Focused() {
+		action.Size(20, 20).Radius(4)
+		if !action.IsDisabled() {
+			if action.Pressed() {
+				action.Background(c.Theme().Text.Alpha(.14))
+			} else if action.Hovered() {
+				action.Background(c.Theme().Text.Alpha(.09))
+			}
+		}
+		if action.IsDisabled() || (!action.Hovered() && !action.Focused()) {
 			action.TextColor(c.Theme().TextMuted)
 		}
 	}
@@ -133,8 +142,11 @@ func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string,
 		if o.Variant == SelectMinimal {
 			glyph = icons.X()
 		}
-		selectAction(c, i18n.Text(c, "selectClear", nil), glyph, o.Disabled || o.Loading, o.Variant).
+		action := selectAction(c, i18n.Text(c, "selectClear", nil), glyph, o.Disabled || o.Loading, o.Variant).
 			OnClick(func() { clear(); selectChanged(o) })
+		if o.Variant == SelectMinimal {
+			action.MarginEnd(2)
+		}
 	}
 }
 func selectPopup(c *ui.Context, panel, frame ui.Element, o SelectOptions, body func()) {
