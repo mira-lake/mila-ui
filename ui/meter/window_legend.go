@@ -6,7 +6,105 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"strings"
+	"time"
 )
+
+func contextWindowCategories(c *ui.Context, v ContextSnapshot, rows []contextUsageRow, items []usageTrackItem, o ContextWindowOptions, s *contextWindowLocal, filesOpen *bool, hovered, focused *int, reduced bool) {
+	if len(v.Categories) == 0 && len(o.Usage.Files) == 0 {
+		active := s.inspection.active(items, *hovered, *focused)
+		s.hasActive = active >= 0
+		if s.hasActive {
+			s.active = items[active].key
+		}
+		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).Justify(ui.SpaceBetween).Children(func() {
+			contextWindowCategoryCaption(c, v, rows, items, o, s)
+		})
+		return
+	}
+	expanded := o.CategoriesExpanded
+	if expanded == nil {
+		expanded = &s.categoriesOpen
+	}
+	c.Key("categories")
+	ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+		c.Key("trigger")
+		trigger := ui.ButtonBase(c).Bind(&s.categoryTrigger).Role(ui.RoleDisclosure).
+			Label(i18n.Text(c, "windowCategories", nil)).Expanded(*expanded).
+			FillWidth().MinWidth(0).MinHeight(24).Padding(3, 0).Gap(theme.SpaceInline).
+			AlignItems(ui.Center).Radius(c.Theme().Radius).Cursor(ui.CursorPointer).
+			OnClick(func() { *expanded = !*expanded })
+		target := float32(0)
+		if *expanded {
+			target = 1
+		}
+		progress := target
+		if reduced {
+			trigger.Jump("categories-open", target)
+		} else {
+			progress = trigger.Animate("categories-open", target, 200*time.Millisecond)
+		}
+		if trigger.Pressed() {
+			trigger.Background(c.Theme().Text.Alpha(.06))
+		} else if trigger.Hovered() {
+			trigger.Background(c.Theme().Text.Alpha(.035))
+		}
+		trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
+		c.Key("list")
+		clip := ui.Column(c).Bind(&s.categoryPanel).FillWidth().MinWidth(0).Shrink(0).ClipY().
+			Disabled(!*expanded).DimDisabled(false).AccessHidden(!*expanded).
+			Hidden(!*expanded && progress == 0)
+		var inner ui.Element
+		clip.Children(func() {
+			inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(theme.SpaceInline, 0, 0)
+			inner.Children(func() { contextWindowLegend(c, rows, items, o, s, filesOpen, hovered, focused) })
+		})
+		if progress < 1 {
+			clip.Height(progress * inner.Bounds().H)
+		}
+		inner.Opacity(.7 + .3*progress)
+		if !*expanded && s.categoryPanel.FocusWithin(c) && (o.Usage.Expanded == nil || *o.Usage.Expanded) {
+			s.categoryTrigger.Focus(c)
+		}
+		// Build the caption after the legend so this frame's category inspection
+		// reaches the existing reading. The trigger itself stays before the list.
+		trigger.Children(func() {
+			ui.Row(c).Grow(1).MinWidth(0).Wrap().Gap(theme.SpaceInline).Justify(ui.SpaceBetween).Children(func() {
+				contextWindowCategoryCaption(c, v, rows, items, o, s)
+			})
+			ui.Icon(c, icons.ChevronRight()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
+				TextColor(c.Theme().TextMuted).Rotate(90 * progress).AccessHidden(true)
+		})
+	})
+}
+
+func contextWindowCategoryCaption(c *ui.Context, v ContextSnapshot, rows []contextUsageRow, items []usageTrackItem, o ContextWindowOptions, s *contextWindowLocal) {
+	label := i18n.Text(c, "windowCellUnknown", nil)
+	if contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
+		label = i18n.Text(c, "windowCell", map[string]any{"amount": contextUsageAmount(ContextAmount{Known: true, Amount: v.Window.Amount / contextWindowCells})})
+	}
+	if s.hasActive {
+		for _, item := range items {
+			if item.key != s.active {
+				continue
+			}
+			value := v.Used
+			for _, row := range rows {
+				if row.key == item.key {
+					value = row.value
+					break
+				}
+			}
+			label = item.label + " · " + contextUsageAmount(value)
+			break
+		}
+	}
+	ui.Text(c, label).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+	if contextWindowThreshold(o.Threshold) {
+		ui.Text(c, i18n.Text(c, "windowThreshold", map[string]any{"percent": strings.TrimSuffix(fmt.Sprintf("%.1f", o.Threshold*100), ".0")})).
+			Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+	}
+}
 
 func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, o ContextWindowOptions, s *contextWindowLocal, filesOpen *bool, hovered, focused *int) {
 	var roots, backgrounds []ui.Element
@@ -40,7 +138,7 @@ func contextWindowLegend(c *ui.Context, rows []contextUsageRow, items []usageTra
 					root = ui.Row(c)
 				}
 				root.FillWidth().MinWidth(0).Padding(0).Radius(c.Theme().Radius).Label(row.label + ", " + contextUsageAmount(row.value) + ", " + row.percent)
-				if index >= 0 {
+				if index >= 0 && !root.IsDisabled() {
 					root.Cursor(ui.CursorPointer)
 					if root.Hovered() {
 						*hovered = index

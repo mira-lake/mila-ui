@@ -762,6 +762,7 @@
   "usageUsed": "已使用",
   "windowAvailable": "{amount} 可用",
   "windowCancelled": "已取消整理",
+  "windowCategories": "分类明细",
   "windowCell": "每格约 {amount}",
   "windowCellUnknown": "分布未知",
   "windowCompact": "压缩上下文",

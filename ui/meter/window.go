@@ -1,7 +1,6 @@
 package meter
 
 import (
-	"fmt"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -56,8 +55,11 @@ type ContextCompaction struct {
 // the host owns execution, request matching and publishing subsequent snapshots.
 // Model and Reasoning are short host-localized identity labels; ModelIcon is an
 // optional read-only brand mark. They share one noninteractive metadata tag.
+// CategoriesExpanded optionally retains the category list's independent
+// disclosure preference; nil uses window-local state, initially expanded.
 type ContextWindowOptions struct {
 	Usage                                ContextUsageOptions
+	CategoriesExpanded                   *bool
 	Model, ReserveLabel, FilesCategoryID string
 	ModelIcon                            *ui.SVG
 	Reasoning                            string
@@ -76,6 +78,9 @@ type contextWindowMetrics [4]contextWindowMetric
 type contextWindowLocal struct {
 	inspection             usageInspection
 	filesOpen, initialized bool
+	categoriesOpen         bool
+	categoryTrigger        ui.Handle
+	categoryPanel          ui.Handle
 	from, target           contextWindowMetrics
 	fromColors             [contextWindowCells]ui.Color
 	cells                  [contextWindowCells]contextWindowCell
@@ -115,6 +120,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 	target := contextWindowValues(v, o.Usage.Buffer)
 	if !s.initialized {
 		s.initialized = true
+		s.categoriesOpen = true
 		s.from = target
 		s.target = target
 		s.cells = cells
@@ -187,37 +193,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		}}, func() {
 			clearInspection()
 			contextWindowGrid(c, v, o, s, items, &hovered, reduced)
-			noteRow := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).Justify(ui.SpaceBetween)
-			contextWindowLegend(c, rows, items, o, s, filesOpen, &hovered, &focused)
-			noteRow.Children(func() {
-				active := -1
-				if s.hasActive {
-					for i, item := range items {
-						if item.key == s.active {
-							active = i
-							break
-						}
-					}
-				}
-				label := i18n.Text(c, "windowCellUnknown", nil)
-				if contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
-					label = i18n.Text(c, "windowCell", map[string]any{"amount": contextUsageAmount(ContextAmount{Known: true, Amount: v.Window.Amount / contextWindowCells})})
-				}
-				if active >= 0 {
-					value := v.Used
-					for _, row := range rows {
-						if row.key == items[active].key {
-							value = row.value
-							break
-						}
-					}
-					label = items[active].label + " · " + contextUsageAmount(value)
-				}
-				ui.Text(c, label).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				if contextWindowThreshold(o.Threshold) {
-					ui.Text(c, i18n.Text(c, "windowThreshold", map[string]any{"percent": strings.TrimSuffix(fmt.Sprintf("%.1f", o.Threshold*100), ".0")})).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-				}
-			})
+			contextWindowCategories(c, v, rows, items, o, s, filesOpen, &hovered, &focused, reduced)
 			if note != "" {
 				ui.Text(c, note).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 			}
