@@ -21,7 +21,10 @@ type Options struct {
 	Label, SelectedID, EmptyMessage string
 	Disabled, Timeline              bool
 	// Flush leaves row and expansion-control horizontal insets to the host.
-	Flush                       bool
+	Flush bool
+	// RevealActions reveals reserved action slots on row hover or keyboard focus.
+	// Focus inside an action keeps it visible independently of the pointer.
+	RevealActions               bool
 	Limit                       int
 	Expanded                    bool
 	MoreLabel, LessLabel        string
@@ -119,7 +122,9 @@ func List(c *ui.Context, state *State, items []Item, o Options) ui.Element {
 					}
 					ui.Themed(r.Context, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
 						Row(r.Context, item, RowOptions{Timeline: o.Timeline, First: r.Index == 0, Last: r.Index == count-1,
-							ReserveLeading: leading, Flush: o.Flush, Selected: r.Selected(), TrailingWidth: o.TrailingWidth, ActionsWidth: o.ActionsWidth, OnActivate: activate})
+							ReserveLeading: leading, Flush: o.Flush, Selected: r.Selected(), RevealActions: o.RevealActions,
+							ActionsRevealed: r.Selected() && r.ListFocused(),
+							TrailingWidth:   o.TrailingWidth, ActionsWidth: o.ActionsWidth, OnActivate: activate})
 					})
 				})
 				// The SDK also follows its previous selection key when the

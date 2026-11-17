@@ -50,6 +50,9 @@ type DiffStatsOptions struct {
 	Status         StatsStatus
 	Variant        StatsVariant
 	Label          string
+	// CountWidth reserves a minimum width for each numeric column, right aligned.
+	// Use one measured width across a summary and its rows; zero fits each value.
+	CountWidth float32
 }
 
 func compactCount(n uint64) string {
@@ -197,8 +200,12 @@ func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 			if o.Deleted > 0 {
 				deleteInk = t.Danger
 			}
-			ui.Text(c, "+"+addText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
-			ui.Text(c, "−"+deleteText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
+			addLabel := ui.Text(c, "+"+addText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
+			deleteLabel := ui.Text(c, "−"+deleteText).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
+			if o.CountWidth > 0 {
+				addLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
+				deleteLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
+			}
 		}
 	})
 	if interactive {

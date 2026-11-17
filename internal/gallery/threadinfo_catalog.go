@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"fmt"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -26,6 +28,10 @@ func (s *State) threadInfoSections() []documentSection {
 			ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
 				renderThreadInfo(c, d, 960).MaxWidth(width)
 				if !s.Browser.ModuleStageOnly {
+					if id := d.Collaboration.Requested; id != "" {
+						ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "NavigationRequest"), threadInfoText(c.Locale(), threadInfoCollaboratorByID(id).Title))).
+							FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+					}
 					ui.Row(c).Wrap().Gap(16).Children(func() {
 						checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: threadInfoText(c.Locale(), "Narrow")})
 						checkbox.Checkbox(c, &d.Extras, checkbox.CheckboxOptions{Label: threadInfoText(c.Locale(), "RelatedSections")})

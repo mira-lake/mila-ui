@@ -23,6 +23,8 @@ type threadInfoModel struct {
 	Expanded                                     map[string]bool
 	Selected                                     map[string]string
 	Now                                          time.Time
+	// OpenSession reports navigation to the host; it never stands in for a reader.
+	OpenSession func(string)
 }
 
 func (d *threadInfoModel) init() {
@@ -36,8 +38,9 @@ func (d *threadInfoModel) init() {
 	d.Lists = make(map[string]*list.State)
 	d.Expanded = make(map[string]bool)
 	d.Selected = make(map[string]string)
-	d.Collaboration.cursor, d.Collaboration.searchCursor = -1, -1
-	d.Collaboration.normal.Open.Add("revision")
+	d.Collaboration.Open = map[string]*bool{}
+	d.Collaboration.FilterOpen = map[string]*bool{}
+	*d.Collaboration.disclosure("revision", false) = true
 	d.Artifacts.States = make(map[string]*threadInfoArtifactState)
 	for _, artifact := range threadInfoArtifacts {
 		d.Artifacts.States[artifact.ID] = &threadInfoArtifactState{Version: artifact.Revisions[len(artifact.Revisions)-1].ID}
@@ -55,9 +58,10 @@ func (d *threadInfoModel) section(c *ui.Context, id, title string, count int, ac
 	}
 	c.Key(id)
 	section := card.ExpandableCard(c, open, card.ExpandableCardOptions{
-		Title: title, Flat: true,
-		Summary: func() { ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted) },
-		Actions: actions,
+		Title: title, Flat: true, LeadingDisclosure: true,
+		RevealActions: !(id == "collaboration" && d.Collaboration.Search || id == "artifacts" && d.Artifacts.Search),
+		Summary:       func() { ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted) },
+		Actions:       actions,
 	}, body)
 	if id == "artifacts" {
 		section.BorderWidth(0)
@@ -78,6 +82,9 @@ func (d *threadInfoModel) rows(c *ui.Context, id, label string, items []list.Ite
 	list.List(c, state, items, list.Options{
 		Label: label, SelectedID: d.Selected[id], Timeline: timeline, Flush: true,
 		Limit: limit, Expanded: d.Expanded[id], TrailingWidth: trailing, ActionsWidth: 24,
+		RevealActions:    true,
+		MoreLabel:        fmt.Sprintf(threadInfoText(c.Locale(), "MoreItems"), max(0, len(items)-limit)),
+		LessLabel:        threadInfoText(c.Locale(), "LessItems"),
 		OnSelect:         func(key string) { d.Selected[id] = key },
 		OnExpandedChange: func(value bool) { d.Expanded[id] = value },
 	})

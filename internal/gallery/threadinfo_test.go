@@ -19,6 +19,17 @@ func threadInfoTester(d *threadInfoModel, width int, dark bool, language string)
 	return tt
 }
 
+// Hover-revealed controls require a pointer move before the input target exists.
+func threadInfoClick(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	target, ok := tt.Access(label)
+	if !ok {
+		t.Fatalf("missing control %q", label)
+	}
+	tt.Move(target.Bounds.X+target.Bounds.W/2, target.Bounds.Y+target.Bounds.H/2)
+	mustClick(t, tt, label)
+}
+
 func TestThreadInfoNativeComposition(t *testing.T) {
 	for _, language := range []string{"zh-Hans", "en"} {
 		for _, dark := range []bool{true, false} {
@@ -42,7 +53,7 @@ func TestThreadInfoNativeComposition(t *testing.T) {
 						t.Fatal("collaboration or artifact records missing")
 					}
 					saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), fmt.Sprintf("info-%s-%d-dark-%v.png", language, width, dark))
-					mustClick(t, tt, label("CopyDirectory"))
+					threadInfoClick(t, tt, label("CopyDirectory"))
 					if tt.Clipboard() != "/workspace/atlas/worktrees/review-markers" {
 						t.Fatal("path copy lost original value")
 					}
@@ -91,7 +102,7 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 		t.Fatal("list windows unexpectedly expanded")
 	}
 	// The two independent lists each reveal two records, not one shared window.
-	more, ok := tt.AccessByRole(ui.RoleButton, "2 more")
+	more, ok := tt.AccessByRole(ui.RoleButton, "Show 2 more")
 	if !ok {
 		t.Fatal("missing commit disclosure")
 	}
@@ -107,14 +118,14 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	if !d.Expanded["commits"] {
 		t.Fatal("folding discarded the list window")
 	}
-	mustClick(t, tt, "Search artifacts")
+	threadInfoClick(t, tt, "Search artifacts")
 	d.Artifacts.Query = "keyboard"
 	tt.Frame()
-	if !tt.HasText("Keyboard verification report") || !d.Collaboration.normal.Open.Has("revision") {
+	if !tt.HasText("Keyboard verification report") || !*d.Collaboration.Open["revision"] {
 		t.Fatal("artifact search failed or crossed collaboration state")
 	}
 	mustClick(t, tt, "Close artifact search")
-	if d.Artifacts.Query != "" || !d.Collaboration.normal.Open.Has("revision") {
+	if d.Artifacts.Query != "" || !*d.Collaboration.Open["revision"] {
 		t.Fatal("closing artifact search changed collaboration state")
 	}
 }
@@ -152,7 +163,7 @@ func TestThreadInfoGalleryOwnersAndRoute(t *testing.T) {
 func TestThreadInfoDisclosureFromInitialFrame(t *testing.T) {
 	d := threadInfoModel{}
 	tt := threadInfoTester(&d, 420, true, "en")
-	b, ok := tt.AccessByRole(ui.RoleButton, "2 more")
+	b, ok := tt.AccessByRole(ui.RoleButton, "Show 2 more")
 	if !ok {
 		t.Fatal("no disclosure")
 	}
@@ -169,6 +180,7 @@ func TestThreadInfoOriginalActionsAndWorkingSummary(t *testing.T) {
 	if !ok {
 		t.Fatal("quiet copy action is no longer discoverable")
 	}
+	tt.Move(copy.Bounds.X+copy.Bounds.W/2, copy.Bounds.Y+copy.Bounds.H/2)
 	tt.ClickAt(copy.Bounds.X+copy.Bounds.W/2, copy.Bounds.Y+copy.Bounds.H/2)
 	if tt.Clipboard() != threadInfoCommits[0].SHA || d.Selected["commits"] != "" {
 		t.Fatal("independent copy lost original SHA or selected the row")

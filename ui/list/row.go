@@ -37,6 +37,9 @@ type RowOptions struct {
 	ReserveLeading bool
 	// Flush leaves horizontal insets to the containing surface.
 	Flush bool
+	// RevealActions hides action ink at rest, without changing the slot width.
+	// ActionsRevealed lets a native host reveal actions for its keyboard row.
+	RevealActions, ActionsRevealed bool
 	// Selected emphasizes the marker of the caller's inspection selection.
 	Selected                    bool
 	TrailingWidth, ActionsWidth float32
@@ -46,7 +49,8 @@ type RowOptions struct {
 // Row builds a 28-DIP information row. The title has priority over auxiliary
 // context; both elide on one line and expose their full text through tooltips.
 // Use a stable c.Key before construction when composing standalone rows.
-// Action controls remain visible and retain their slots on hover and focus.
+// Action controls retain their slots. RevealActions optionally hides their ink
+// until row hover or focus; the default keeps them visible.
 func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 	t := c.Theme()
 	muted := t.TextMuted
@@ -152,7 +156,11 @@ func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
 				width = 28
 			}
 			c.Key("actions")
-			ui.Row(c).Width(width).Shrink(0).AlignItems(ui.Center).Disabled(childDisabled).Children(func() { item.Actions(c) })
+			actions := ui.Row(c).Width(width).Shrink(0).AlignItems(ui.Center).Disabled(childDisabled).
+				Children(func() { item.Actions(c) })
+			if o.RevealActions && !o.ActionsRevealed && !row.Hovered() && !row.FocusWithin() {
+				actions.Opacity(0).IgnoreInput(true)
+			}
 		}
 	})
 	return row

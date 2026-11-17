@@ -8,23 +8,26 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
-func threadInfoCopy(c *ui.Context, label, value string) {
+func threadInfoCopy(c *ui.Context, label, value string) ui.Element {
 	b := button.CopyButton(c, label, value, button.CopyButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
 	if !b.Hovered() && !b.FocusVisible() {
 		b.TextColor(c.Theme().TextMuted)
 	}
+	return b
 }
 
 func threadInfoPath(c *ui.Context, value, label string) {
-	ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
+	row := ui.Row(c).FillWidth().MinWidth(0).Gap(4).AlignItems(ui.Center)
+	row.Children(func() {
 		code := *c.Theme()
 		code.Font = "monospace"
 		ui.Themed(c, &code).Background(ui.Transparent).Grow(1).MinWidth(0).Children(func() {
 			descriptions.PathValue(c, value, descriptions.PathValueOptions{Compact: true})
 		})
-		threadInfoCopy(c.Key("copy"), label, value)
+		sidebar.StyleRowAction(row, threadInfoCopy(c.Key("copy"), label, value), row.FocusWithin())
 	})
 }
 

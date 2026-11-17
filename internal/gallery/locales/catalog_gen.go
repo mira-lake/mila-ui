@@ -29506,12 +29506,52 @@ func (msgs Messages) ThreadInfoCloseSearch() string {
 	return Catalog.Format(msgs.locale, "threadInfoCloseSearch", nil)
 }
 
+// ThreadInfoCloseDetails returns a localized message.
+func ThreadInfoCloseDetails() string { return In(i18n.Locale()).ThreadInfoCloseDetails() }
+
+// ThreadInfoCloseDetails returns a localized message.
+func (msgs Messages) ThreadInfoCloseDetails() string {
+	return Catalog.Format(msgs.locale, "threadInfoCloseDetails", nil)
+}
+
 // ThreadInfoCollaboration returns a localized message.
 func ThreadInfoCollaboration() string { return In(i18n.Locale()).ThreadInfoCollaboration() }
 
 // ThreadInfoCollaboration returns a localized message.
 func (msgs Messages) ThreadInfoCollaboration() string {
 	return Catalog.Format(msgs.locale, "threadInfoCollaboration", nil)
+}
+
+// ThreadInfoMoreItems returns a localized message.
+func ThreadInfoMoreItems() string { return In(i18n.Locale()).ThreadInfoMoreItems() }
+
+// ThreadInfoMoreItems returns a localized message.
+func (msgs Messages) ThreadInfoMoreItems() string {
+	return Catalog.Format(msgs.locale, "threadInfoMoreItems", nil)
+}
+
+// ThreadInfoLessItems returns a localized message.
+func ThreadInfoLessItems() string { return In(i18n.Locale()).ThreadInfoLessItems() }
+
+// ThreadInfoLessItems returns a localized message.
+func (msgs Messages) ThreadInfoLessItems() string {
+	return Catalog.Format(msgs.locale, "threadInfoLessItems", nil)
+}
+
+// ThreadInfoOpenSession returns a localized message.
+func ThreadInfoOpenSession() string { return In(i18n.Locale()).ThreadInfoOpenSession() }
+
+// ThreadInfoOpenSession returns a localized message.
+func (msgs Messages) ThreadInfoOpenSession() string {
+	return Catalog.Format(msgs.locale, "threadInfoOpenSession", nil)
+}
+
+// ThreadInfoNavigationRequest returns a localized message.
+func ThreadInfoNavigationRequest() string { return In(i18n.Locale()).ThreadInfoNavigationRequest() }
+
+// ThreadInfoNavigationRequest returns a localized message.
+func (msgs Messages) ThreadInfoNavigationRequest() string {
+	return Catalog.Format(msgs.locale, "threadInfoNavigationRequest", nil)
 }
 
 // ThreadInfoCollapseFolders returns a localized message.

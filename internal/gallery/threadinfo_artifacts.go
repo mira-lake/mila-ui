@@ -26,6 +26,8 @@ type threadInfoArtifactsModel struct {
 	States          map[string]*threadInfoArtifactState
 	Search          bool
 	Query, Selected string
+	queryField      ui.Handle
+	searchButton    ui.Handle
 }
 
 func (m *threadInfoArtifactsModel) open(id string) {
@@ -58,7 +60,12 @@ func threadInfoArtifactDetails(c *ui.Context, d *threadInfoModel, artifact threa
 			revision = version
 		}
 	}
-	ui.Text(c, t(artifact.Title)).FontSize(14).FontWeight(600).MinWidth(0)
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, threadInfoArtifactGlyph(artifact.Kind)).Size(16, 16).Shrink(0).TextColor(c.Theme().TextMuted)
+		ui.Text(c, t(artifact.Title)).FontSize(14).FontWeight(500).MinWidth(0).Grow(1)
+		button.IconButton(c.Key("close-details"), t("CloseDetails"), icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
+			Size(24, 24).OnClick(func() { state.Open = false; state.anchor.Focus(c) })
+	})
 	descriptions.Descriptions(c, descriptions.DescriptionsOptions{Label: t("ArtifactDetails"), Compact: true, LabelWidth: 76, Items: []descriptions.DescriptionItem{
 		{ID: "version", Label: t("ArtifactVersion"), SingleLine: true, Content: func() {
 			picker.Select(c, &state.Version, options, picker.SelectOptions{Label: t("ArtifactVersion"), Variant: picker.SelectMinimal})
@@ -85,10 +92,15 @@ func renderThreadInfoArtifacts(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	m := &d.Artifacts
 	d.section(c, "artifacts", t("Artifacts"), len(threadInfoArtifacts), func() {
-		threadInfoSearchAction(c, &m.Search, &m.Query, t("Search"), t("CloseSearch"))
+		threadInfoSearchAction(c, &m.Search, &m.Query, &m.queryField, &m.searchButton, t("Search"), t("CloseSearch"))
 	}, func() {
 		if m.Search {
-			input.StyleInput(c, ui.SearchField(c.Key("artifact-query"), &m.Query)).Label(t("Search")).Placeholder(t("Search")).FillWidth()
+			input.StyleInput(c, ui.SearchField(c.Key("artifact-query"), &m.Query)).
+				Bind(&m.queryField).Label(t("Search")).Placeholder(t("Search")).FillWidth().
+				OnShortcut(0, ui.KeyEscape, func() {
+					m.Search, m.Query = false, ""
+					m.searchButton.Focus(c)
+				})
 		}
 		needle := strings.ToLower(strings.TrimSpace(m.Query))
 		items := make([]list.Item, 0, len(threadInfoArtifacts))

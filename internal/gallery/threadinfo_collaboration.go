@@ -8,15 +8,35 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 type threadInfoCollaboration struct {
-	normal, filtered           ui.OutlineState[string]
-	cursor, searchCursor       int
-	Search                     bool
-	Query, filterKey, Selected string
-	reveal                     string
+	Open, FilterOpen                    map[string]*bool
+	Search                              bool
+	Query, filterKey, Selected, Current string
+	Requested, reveal                   string
+	queryField                          ui.Handle
+	searchButton                        ui.Handle
+}
+
+func (m *threadInfoCollaboration) disclosure(id string, filtered bool) *bool {
+	flags := m.Open
+	if filtered {
+		flags = m.FilterOpen
+	}
+	if flags[id] == nil {
+		flags[id] = new(bool)
+	}
+	return flags[id]
+}
+
+func (d *threadInfoModel) openCollaborator(id string) {
+	d.Collaboration.Requested = id
+	if d.OpenSession != nil {
+		d.OpenSession(id)
+	}
 }
 
 func threadInfoCollaboratorByID(id string) threadInfoCollaborator {
@@ -46,15 +66,17 @@ func threadInfoDescendants(id string) int {
 	return total
 }
 
-func threadInfoSearchAction(c *ui.Context, open *bool, query *string, label, closeLabel string) {
+func threadInfoSearchAction(c *ui.Context, open *bool, query *string, target, trigger *ui.Handle, label, closeLabel string) {
 	glyph := icons.Search()
 	if *open {
 		glyph, label = icons.X(), closeLabel
 	}
-	button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(24, 24).OnClick(func() {
+	button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Bind(trigger).Size(24, 24).OnClick(func() {
 		*open = !*open
 		if !*open {
 			*query = ""
+		} else {
+			target.Focus(c)
 		}
 	})
 }
@@ -63,25 +85,28 @@ func (d *threadInfoModel) revealCollaborator(id string) {
 	m := &d.Collaboration
 	m.Query, m.Search, m.reveal = "", false, id
 	for parent := threadInfoCollaboratorByID(id).Parent; parent != ""; parent = threadInfoCollaboratorByID(parent).Parent {
-		m.normal.Open.Add(parent)
+		*m.disclosure(parent, false) = true
 	}
 	*d.Open["collaboration"] = true
-	d.Scroll.Y = 0
 }
 
 func renderThreadInfoCollaboration(c *ui.Context, d *threadInfoModel) {
 	t := func(key string) string { return threadInfoText(c.Locale(), key) }
 	m := &d.Collaboration
 	d.section(c, "collaboration", t("Collaboration"), len(threadInfoCollaborators), func() {
-		threadInfoSearchAction(c, &m.Search, &m.Query, t("SearchCollaboration"), t("CloseCollaborationSearch"))
+		threadInfoSearchAction(c, &m.Search, &m.Query, &m.queryField, &m.searchButton, t("SearchCollaboration"), t("CloseCollaborationSearch"))
 	}, func() {
 		if m.Search {
-			input.StyleInput(c, ui.SearchField(c.Key("collaboration-query"), &m.Query)).Label(t("SearchCollaboration")).Placeholder(t("SearchCollaboration")).FillWidth()
+			input.StyleInput(c, ui.SearchField(c.Key("collaboration-query"), &m.Query)).
+				Bind(&m.queryField).Label(t("SearchCollaboration")).Placeholder(t("SearchCollaboration")).FillWidth().
+				OnShortcut(0, ui.KeyEscape, func() {
+					m.Search, m.Query = false, ""
+					m.searchButton.Focus(c)
+				})
 		}
 		roots, children := threadInfoChildren(""), threadInfoChildren
-		outline, cursor := &m.normal, &m.cursor
-		if strings.TrimSpace(m.Query) != "" {
-			outline, cursor = &m.filtered, &m.searchCursor
+		filtered := strings.TrimSpace(m.Query) != ""
+		if filtered {
 			projection := make(map[string][]string)
 			needle := strings.ToLower(strings.TrimSpace(m.Query))
 			var project func(string) bool
@@ -104,9 +129,9 @@ func renderThreadInfoCollaboration(c *ui.Context, d *threadInfoModel) {
 			key := c.Locale() + ":" + needle
 			if m.filterKey != key {
 				m.filterKey = key
-				outline.Open.Clear()
+				m.FilterOpen = make(map[string]*bool)
 				for id := range projection {
-					outline.Open.Add(id)
+					*m.disclosure(id, true) = true
 				}
 			}
 		} else {
@@ -116,69 +141,80 @@ func renderThreadInfoCollaboration(c *ui.Context, d *threadInfoModel) {
 			ui.Text(c, t("NoCollaborators")).FontSize(13).TextColor(c.Theme().TextMuted).Padding(6, 0)
 			return
 		}
-		outline.List.Selected = cursor
-		labels := make(map[string]string, len(threadInfoCollaborators))
-		for _, item := range threadInfoCollaborators {
-			label := t(item.Title) + " · " + status.SessionStatusText(c, item.Tone)
-			if count := threadInfoDescendants(item.ID); count > 0 {
-				label += " · " + fmt.Sprintf(t("TreeCounts"), len(threadInfoChildren(item.ID)), count)
-			}
-			labels[item.ID] = label
+		key := "collaboration-tree"
+		if filtered {
+			key += "-search"
 		}
-		outline.List.Label = func(i int) string {
-			return labels[outline.Item(i)]
-		}
-		outline.Prefix = func(row ui.OutlineRow) {
-			ui.Box(c).Width(float32(row.Depth) * 16).Shrink(0)
-			row.Arrow().Size(16, 28).Center().Children(func() {
-				if row.Branch {
-					glyph := icons.ChevronRight()
-					if c.Direction() == ui.RightToLeft {
-						glyph = icons.ChevronLeft()
-					}
-					if row.Open {
-						glyph = icons.ChevronDown()
-					}
-					ui.Icon(c, glyph).Size(12, 12).TextColor(c.Theme().TextMuted).AccessHidden(true)
-				}
-			})
-		}
-		quiet := *c.Theme()
-		quiet.Accent, quiet.AccentText = c.Theme().Surface.Mix(c.Theme().Accent, .14), c.Theme().Text
-		quiet.InactiveAccent = c.Theme().SurfaceHover
-		ui.Themed(c, &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).MaxHeight(224).Children(func() {
-			key := "collaboration-tree"
-			if outline == &m.filtered {
-				key += "-search"
-			}
-			tree := ui.Outline(c.Key(key), outline, roots, children, func(id string) {
+		tree := ui.TreeBase(c.Key(key))
+		tree.Root.Label(t("Collaboration")).FillWidth().MinWidth(0).Gap(2).Children(func() {
+			var build func(string)
+			build = func(id string) {
 				item := threadInfoCollaboratorByID(id)
+				kids := children(id)
+				var open *bool
+				if len(kids) > 0 {
+					open = m.disclosure(id, filtered)
+				}
+				part := tree.Item(open)
+				row := sidebar.StyleNavigationRow(c, part.Row, 0, m.Current == id).
+					Height(28).Padding(0).PaddingStart(float32(part.Depth()) * 16).
+					Gap(6).Label(t(item.Title)).TextColor(c.Theme().Text).FontWeight(400).
+					OnClick(func() { d.openCollaborator(id) })
 				count := threadInfoDescendants(id)
 				label := status.SessionStatusText(c, item.Tone)
-				ui.Row(c).FillWidth().MinWidth(0).Height(28).Gap(6).AlignItems(ui.Center).Children(func() {
+				row.Description(label)
+				if m.Current == id {
+					row.Background(c.Theme().Text.Alpha(.055))
+				}
+				if row.Focused() {
+					m.Selected = id
+					// Source location also needs a visible focus cue after a
+					// pointer action, without asserting the host's current session.
+					if !row.FocusVisible() {
+						ink, radius := c.Theme().Border, c.Theme().Radius
+						row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ink, radius, 1) })
+					}
+				}
+				row.Children(func() {
+					arrow := ui.Box(c.Key("disclosure")).Size(14, 28).Shrink(0).Center().AccessHidden(true)
+					if open != nil {
+						arrow.Cursor(ui.CursorPointer).OnClick(func() { *open = !*open })
+						glyph := icons.ChevronRight()
+						if c.Direction() == ui.RightToLeft {
+							glyph = icons.ChevronLeft()
+						}
+						if *open {
+							glyph = icons.ChevronDown()
+						}
+						arrow.Children(func() { ui.Icon(c, glyph).Size(12, 12).TextColor(c.Theme().TextMuted) })
+					}
 					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: item.Tone})
-					ui.Text(c, t(item.Title)).FontSize(13).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0).Grow(1).Tooltip(t(item.Title) + "\n" + label)
+					title := ui.Text(c, t(item.Title)).FontSize(13).FontWeight(400).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+					width, _ := c.MeasureText(0, ui.Span{Text: t(item.Title), Font: c.Theme().Font, Size: 13, Weight: 400})
+					if bounds := title.Bounds(); bounds.W > 0 && bounds.W < width {
+						title.Tooltip(t(item.Title))
+					}
 					if count > 0 {
-						ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Shrink(0).
+						ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Width(16).TextAlign(ui.End).Shrink(0).
 							Tooltip(fmt.Sprintf(t("TreeCounts"), len(threadInfoChildren(id)), count))
 					}
+					sidebar.RowAction(c.Key("open-session"), row, t("OpenSession")+": "+t(item.Title), icons.ArrowUpRight()).
+						Size(24, 24).OnClick(func() { d.openCollaborator(id) })
 				})
-			}).FillWidth().MinHeight(0).Grow(1).Label(t("Collaboration"))
-			tree.OnChange(func() {
-				if *cursor >= 0 && *cursor < outline.Rows() {
-					m.Selected = outline.Item(*cursor)
+				if m.reveal == id && !filtered {
+					row.Focus().ScrollIntoView()
+					m.Selected, m.reveal = id, ""
 				}
-			})
-			if m.reveal != "" && outline == &m.normal {
-				for i := range outline.Rows() {
-					if outline.Item(i) == m.reveal {
-						*cursor, m.Selected = i, m.reveal
-						outline.List.ScrollIntoView(i)
-						tree.Focus()
-						break
+				part.Group(func() {
+					for _, child := range kids {
+						c.Key(child)
+						build(child)
 					}
-				}
-				m.reveal = ""
+				}).Gap(2)
+			}
+			for _, root := range roots {
+				c.Key(root)
+				build(root)
 			}
 		})
 	})
