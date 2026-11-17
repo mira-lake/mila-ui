@@ -22604,6 +22604,106 @@ func (msgs Messages) PageTransitionChangesBody() string {
 	return Catalog.Format(msgs.locale, "pageTransitionChangesBody", nil)
 }
 
+// PageTransitionDraft returns a localized message.
+func PageTransitionDraft() string { return In(i18n.Locale()).PageTransitionDraft() }
+
+// PageTransitionDraft returns a localized message.
+func (msgs Messages) PageTransitionDraft() string {
+	return Catalog.Format(msgs.locale, "pageTransitionDraft", nil)
+}
+
+// PageTransitionConversationMeta returns a localized message.
+func PageTransitionConversationMeta() string {
+	return In(i18n.Locale()).PageTransitionConversationMeta()
+}
+
+// PageTransitionConversationMeta returns a localized message.
+func (msgs Messages) PageTransitionConversationMeta() string {
+	return Catalog.Format(msgs.locale, "pageTransitionConversationMeta", nil)
+}
+
+// PageTransitionOpenQuestion returns a localized message.
+func PageTransitionOpenQuestion() string { return In(i18n.Locale()).PageTransitionOpenQuestion() }
+
+// PageTransitionOpenQuestion returns a localized message.
+func (msgs Messages) PageTransitionOpenQuestion() string {
+	return Catalog.Format(msgs.locale, "pageTransitionOpenQuestion", nil)
+}
+
+// PageTransitionOpenQuestionBody returns a localized message.
+func PageTransitionOpenQuestionBody() string {
+	return In(i18n.Locale()).PageTransitionOpenQuestionBody()
+}
+
+// PageTransitionOpenQuestionBody returns a localized message.
+func (msgs Messages) PageTransitionOpenQuestionBody() string {
+	return Catalog.Format(msgs.locale, "pageTransitionOpenQuestionBody", nil)
+}
+
+// PageTransitionChangesMeta returns a localized message.
+func PageTransitionChangesMeta() string { return In(i18n.Locale()).PageTransitionChangesMeta() }
+
+// PageTransitionChangesMeta returns a localized message.
+func (msgs Messages) PageTransitionChangesMeta() string {
+	return Catalog.Format(msgs.locale, "pageTransitionChangesMeta", nil)
+}
+
+// PageTransitionFile1Body returns a localized message.
+func PageTransitionFile1Body() string { return In(i18n.Locale()).PageTransitionFile1Body() }
+
+// PageTransitionFile1Body returns a localized message.
+func (msgs Messages) PageTransitionFile1Body() string {
+	return Catalog.Format(msgs.locale, "pageTransitionFile1Body", nil)
+}
+
+// PageTransitionFile2Body returns a localized message.
+func PageTransitionFile2Body() string { return In(i18n.Locale()).PageTransitionFile2Body() }
+
+// PageTransitionFile2Body returns a localized message.
+func (msgs Messages) PageTransitionFile2Body() string {
+	return Catalog.Format(msgs.locale, "pageTransitionFile2Body", nil)
+}
+
+// PageTransitionFile3Body returns a localized message.
+func PageTransitionFile3Body() string { return In(i18n.Locale()).PageTransitionFile3Body() }
+
+// PageTransitionFile3Body returns a localized message.
+func (msgs Messages) PageTransitionFile3Body() string {
+	return Catalog.Format(msgs.locale, "pageTransitionFile3Body", nil)
+}
+
+// PageTransitionPrepared returns a localized message.
+func PageTransitionPrepared() string { return In(i18n.Locale()).PageTransitionPrepared() }
+
+// PageTransitionPrepared returns a localized message.
+func (msgs Messages) PageTransitionPrepared() string {
+	return Catalog.Format(msgs.locale, "pageTransitionPrepared", nil)
+}
+
+// PageTransitionTwoMin returns a localized message.
+func PageTransitionTwoMin() string { return In(i18n.Locale()).PageTransitionTwoMin() }
+
+// PageTransitionTwoMin returns a localized message.
+func (msgs Messages) PageTransitionTwoMin() string {
+	return Catalog.Format(msgs.locale, "pageTransitionTwoMin", nil)
+}
+
+// PageTransitionOneMin returns a localized message.
+func PageTransitionOneMin() string { return In(i18n.Locale()).PageTransitionOneMin() }
+
+// PageTransitionOneMin returns a localized message.
+func (msgs Messages) PageTransitionOneMin() string {
+	return Catalog.Format(msgs.locale, "pageTransitionOneMin", nil)
+}
+
+// PageTransitionJustNow returns a localized message.
+func PageTransitionJustNow() string { return In(i18n.Locale()).PageTransitionJustNow() }
+
+// PageTransitionJustNow returns a localized message.
+func (msgs Messages) PageTransitionJustNow() string {
+	return Catalog.Format(msgs.locale, "pageTransitionJustNow", nil)
+}
+
 // PageTransitionMessage1 returns a localized message.
 func PageTransitionMessage1() string { return In(i18n.Locale()).PageTransitionMessage1() }
 

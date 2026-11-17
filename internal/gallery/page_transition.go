@@ -8,6 +8,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/pagetransition"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -146,26 +147,52 @@ func pageTransitionSubtitle(page string) string {
 	return "ConversationBody"
 }
 
-func pageTransitionRow(c *ui.Context, key, name, body string) {
+func pageTransitionPill(c *ui.Context, background ui.Color, body func()) {
+	ui.Row(c).Padding(3, 8).Radius(8).Background(background).AlignItems(ui.Center).Children(body)
+}
+
+func pageTransitionAvatar(c *ui.Context, name string, tone ui.Color) {
+	initial := name
+	if runes := []rune(name); len(runes) > 0 {
+		initial = string(runes[0])
+	}
+	ui.Box(c).Size(28, 28).Shrink(0).Radius(14).Background(tone.Alpha(.14)).Center().Children(func() {
+		ui.Text(c, initial).FontSize(11).FontWeight(600).TextColor(tone)
+	})
+}
+
+func pageTransitionRow(c *ui.Context, key, name, when, body string, tone ui.Color) {
 	c.Key(key)
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Width(26).Height(26).Radius(13).Background(c.Theme().Accent.Alpha(.14)).Children(func() {
-			ui.Text(c, name[:1]).FontSize(10).FontWeight(600).TextColor(c.Theme().Accent)
-		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Text(c, name).FontSize(12).FontWeight(500).SingleLine().Ellipsis("…")
+	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
+		pageTransitionAvatar(c, name, tone)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+				ui.Text(c, name).FontSize(13).FontWeight(600)
+				ui.Text(c, when).FontSize(11).TextColor(c.Theme().TextMuted)
+			})
 			ui.Text(c, body).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…")
 		})
 	})
 }
 
-func pageTransitionFile(c *ui.Context, key, name string, added, deleted int) {
+func pageTransitionFile(c *ui.Context, key, name, description string, added, deleted int) {
 	c.Key(key)
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, name).FontSize(12).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-		ui.Text(c, fmt.Sprintf("+%d", added)).FontSize(12).TextColor(c.Theme().Success)
-		ui.Text(c, fmt.Sprintf("−%d", deleted)).FontSize(12).TextColor(c.Theme().Danger)
+	ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, icons.FileCode()).Size(14, 14).Shrink(0).TextColor(c.Theme().TextMuted).AccessHidden(true)
+		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+			ui.Text(c, name).FontSize(12).FontWeight(500).SingleLine().Ellipsis("…")
+			ui.Text(c, description).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…")
+		})
+		ui.Text(c, fmt.Sprintf("+%d", added)).FontSize(11).TextColor(c.Theme().Success)
+		ui.Text(c, fmt.Sprintf("−%d", deleted)).FontSize(11).TextColor(c.Theme().Danger).Width(34).TextAlign(ui.End)
 	})
+}
+
+func pageTransitionMeta(page string) string {
+	if page == "changes" {
+		return "ChangesMeta"
+	}
+	return "ConversationMeta"
 }
 
 func pageTransitionPage(c *ui.Context, page string, compact bool) {
@@ -181,28 +208,52 @@ func pageTransitionPage(c *ui.Context, page string, compact bool) {
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Width(3).Height(barHeight).Radius(2).Background(t.Accent)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, pageTransitionCopy(locale, pageTransitionTitle(page))).FontSize(titleSize).FontWeight(600)
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+					ui.Text(c, pageTransitionCopy(locale, pageTransitionTitle(page))).FontSize(titleSize).FontWeight(600).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+					if page == "changes" {
+						pageTransitionPill(c, t.Text.Alpha(.05), func() {
+							ui.Text(c, "+192").FontSize(11).FontWeight(500).TextColor(t.Success)
+							ui.Text(c, " −12").FontSize(11).FontWeight(500).TextColor(t.Danger)
+						})
+					} else {
+						pageTransitionPill(c, t.Accent.Alpha(.12), func() {
+							ui.Text(c, pageTransitionCopy(locale, "Draft")).FontSize(11).FontWeight(500).TextColor(t.Accent)
+						})
+					}
+				})
 				ui.Text(c, pageTransitionCopy(locale, pageTransitionSubtitle(page))).FontSize(12).TextColor(t.TextMuted)
 			})
 		})
-		ui.Box(c).FillWidth().Height(1).Background(t.Border)
 		if compact {
+			ui.Box(c).FillWidth().Height(1).Background(t.Border)
 			return
 		}
+		ui.Text(c, pageTransitionCopy(locale, pageTransitionMeta(page))).FontSize(11).TextColor(t.TextMuted)
+		ui.Box(c).FillWidth().Height(1).Background(t.Border)
 		if page == "changes" {
-			pageTransitionFile(c, "file1", "ui/pagetransition/page.go", 38, 4)
-			pageTransitionFile(c, "file2", "ui/pagetransition/motion.go", 62, 0)
-			pageTransitionFile(c, "file3", "tests/pagetransition/page_test.go", 92, 8)
+			pageTransitionFile(c, "file1", "ui/pagetransition/page.go", pageTransitionCopy(locale, "File1Body"), 38, 4)
+			pageTransitionFile(c, "file2", "ui/pagetransition/motion.go", pageTransitionCopy(locale, "File2Body"), 62, 0)
+			pageTransitionFile(c, "file3", "tests/pagetransition/page_test.go", pageTransitionCopy(locale, "File3Body"), 92, 8)
+			ui.Box(c).Grow(1)
+			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(t.Success)
+				ui.Text(c, pageTransitionCopy(locale, "Prepared")).FontSize(11).TextColor(t.TextMuted)
+			})
 			return
 		}
-		pageTransitionRow(c, "row1", "Nora", pageTransitionCopy(locale, "Message1"))
-		pageTransitionRow(c, "row2", "Rowan", pageTransitionCopy(locale, "Message2"))
-		pageTransitionRow(c, "row3", "Nora", pageTransitionCopy(locale, "Message3"))
+		pageTransitionRow(c, "row1", "Nora", pageTransitionCopy(locale, "TwoMin"), pageTransitionCopy(locale, "Message1"), t.Accent)
+		pageTransitionRow(c, "row2", "Rowan", pageTransitionCopy(locale, "OneMin"), pageTransitionCopy(locale, "Message2"), t.Warning)
+		pageTransitionRow(c, "row3", "Nora", pageTransitionCopy(locale, "JustNow"), pageTransitionCopy(locale, "Message3"), t.Accent)
+		ui.Box(c).Grow(1)
+		ui.Column(c).FillWidth().Padding(8, 10).Gap(2).Radius(8).Background(t.Accent.Alpha(.06)).Border(1, t.Accent.Alpha(.16)).Children(func() {
+			ui.Text(c, pageTransitionCopy(locale, "OpenQuestion")).FontSize(10).FontWeight(600).TextColor(t.Accent)
+			ui.Text(c, pageTransitionCopy(locale, "OpenQuestionBody")).FontSize(12).TextColor(t.Text)
+		})
 	})
 }
 
 func renderPageTransition(c *ui.Context, d *pageTransitionDemo, preview bool) {
-	height, gap := float32(300), float32(12)
+	height, gap := float32(320), float32(12)
 	if preview {
 		height, gap = 96, 8
 	}
