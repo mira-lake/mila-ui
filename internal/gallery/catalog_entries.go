@@ -245,6 +245,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Button-17", "Undo Button with Text", undoButtonCatalogEntry(411, "button-undo-text")),
 	catalogIdentity("Button-18", "Undo Archive Row", undoButtonCatalogEntry(412, "button-undo-row")),
 	catalogIdentity("Button-19", "Send and Stop Button", sendButtonCatalogEntry()),
+	catalogIdentity("Button-20", "Pixel Field Button", pixelButtonCatalogEntry()),
 	catalogIdentity("Segmented-01", "Text Segmented", segmentedCatalogEntry(0)),
 	catalogIdentity("Segmented-02", "Icon and Text Segmented", segmentedCatalogEntry(1)),
 	catalogIdentity("Segmented-03", "Icon Only Segmented", segmentedCatalogEntry(2)),

@@ -65,6 +65,7 @@ type State struct {
 	Sidebar                 sidebarDemo
 	ButtonFamily            buttonFamilyDemo
 	SendButtons             sendButtonFamily
+	PixelButtons            pixelButtonFamily
 	InputFamily             inputFamilyDemo
 	Skeletons               skeletonFamily
 	StatusIndicator         statusIndicatorDemo
