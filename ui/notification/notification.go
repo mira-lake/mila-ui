@@ -49,8 +49,22 @@ type NotificationOptions struct {
 // Keep rendering NotificationViewport even when the originating page is hidden.
 type NotificationState struct {
 	clocks            []*notificationClock
+	controls          [notificationLimit]notificationControls
 	keyboardFocusedID string
 	focusNext         string
+}
+
+const notificationLimit = 3
+
+// MyGo v0.8.3 keeps each bound handle registered until the window closes.
+// Reuse the bindings across notices so focus work is bounded by stack capacity.
+type notificationControls struct {
+	close, action ui.Handle
+	inUse         bool
+}
+
+func (v *notificationControls) focused(c *ui.Context) bool {
+	return v != nil && (v.close.Focused(c) || v.action.Focused(c))
 }
 
 type notificationClock struct {
@@ -59,7 +73,7 @@ type notificationClock struct {
 	life, left     time.Duration
 	at             time.Time
 	paused, active bool
-	close, action  ui.Handle
+	controls       *notificationControls
 }
 
 // Show opens or replaces a notice. At most three are retained; opening a fourth
@@ -78,9 +92,12 @@ func (s *NotificationState) Show(c *ui.Context, o NotificationOptions) string {
 	if index >= 0 {
 		old := s.clocks[index]
 		old.active = false
-		clock.close, clock.action = old.close, old.action
-		if s.keyboardFocusedID == old.id && old.action.Focused(c) && o.Action == "" {
-			s.focusNext = old.id
+		clock.controls, old.controls = old.controls, nil
+		if clock.controls != nil && o.Action == "" {
+			clock.controls.action.CancelFocus(c)
+			if s.keyboardFocusedID == old.id && clock.controls.action.Focused(c) {
+				s.focusNext = old.id
+			}
 		}
 		s.clocks[index] = clock
 	} else {
@@ -90,17 +107,23 @@ func (s *NotificationState) Show(c *ui.Context, o NotificationOptions) string {
 		ID: o.ID, Title: o.Title, Description: o.Description, Timeout: -1,
 		Action: o.Action, OnAction: o.OnAction, Data: clock,
 		OnClose: func() {
+			focused := s.keyboardFocusedID == clock.id && clock.controls.focused(c)
+			if clock.controls != nil {
+				clock.controls.close.CancelFocus(c)
+				clock.controls.action.CancelFocus(c)
+				clock.controls.inUse = false
+				clock.controls = nil
+			}
 			clock.active = false
 			if i := slices.Index(s.clocks, clock); i >= 0 {
 				s.clocks = slices.Delete(s.clocks, i, i+1)
 				if s.keyboardFocusedID == clock.id {
+					s.keyboardFocusedID = ""
+				}
+				if focused || s.focusNext == clock.id {
+					s.focusNext = ""
 					if len(s.clocks) > 0 {
-						next := s.clocks[min(i, len(s.clocks)-1)]
-						s.focusNext = next.id
-						s.keyboardFocusedID = next.id
-					} else {
-						s.focusNext = ""
-						s.keyboardFocusedID = ""
+						s.focusNext = s.clocks[min(i, len(s.clocks)-1)].id
 					}
 				}
 			}
@@ -109,8 +132,17 @@ func (s *NotificationState) Show(c *ui.Context, o NotificationOptions) string {
 			}
 		},
 	})
-	if len(s.clocks) > 3 {
+	if len(s.clocks) > notificationLimit {
 		c.CloseToast(s.clocks[0].id)
+	}
+	if clock.active && clock.controls == nil {
+		for i := range s.controls {
+			if !s.controls[i].inUse {
+				clock.controls = &s.controls[i]
+				clock.controls.inUse = true
+				break
+			}
+		}
 	}
 	return clock.id
 }
@@ -134,16 +166,21 @@ func (s *NotificationState) hasFocus(c *ui.Context) bool {
 		return true
 	}
 	for _, clock := range s.clocks {
-		if clock.active && (clock.close.Focused(c) || clock.action.Focused(c)) {
+		if clock.controls.focused(c) {
 			return true
 		}
 	}
 	return false
 }
 
-func (s *NotificationState) tick(c *ui.Context, hover, extraFocus bool) bool {
+func (s *NotificationState) tick(c *ui.Context, toasts []ui.Toast, hover, extraFocus bool) bool {
 	if s == nil {
 		return extraFocus
+	}
+	// Native toasts share the three visible slots. A handoff to a card
+	// outside that window must not keep the visible stack paused.
+	if s.focusNext != "" && !slices.ContainsFunc(toasts, func(toast ui.Toast) bool { return toast.ID == s.focusNext }) {
+		s.focusNext = ""
 	}
 	focused := extraFocus || s.hasFocus(c)
 	if !focused && s.focusNext == "" {
@@ -201,7 +238,6 @@ type notificationCardFace struct {
 	depth       int
 	tucked      bool
 	collapsible bool
-	bottom      bool
 }
 
 func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock *notificationClock, face notificationCardFace) ui.Element {
@@ -256,9 +292,9 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 					if utf8.RuneCountInString(toast.Action) > 20 {
 						b.Tooltip(toast.Action)
 					}
-					if clock != nil {
-						b.Bind(&clock.action)
-						if b.FocusVisible() && s != nil {
+					if clock != nil && clock.controls != nil {
+						b.Bind(&clock.controls.action)
+						if s != nil && b.FocusVisible() {
 							s.keyboardFocusedID = clock.id
 						}
 					}
@@ -268,21 +304,21 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 			c.Key("close")
 			b := button.StyleButton(c, parts.CloseButton(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
 				Size(24, 24).Shrink(0).Label(i18n.Text(c, "notificationClose", nil))
-			if clock != nil {
-				b.Bind(&clock.close)
-				if b.FocusVisible() && s != nil {
+			if clock != nil && clock.controls != nil {
+				b.Bind(&clock.controls.close)
+				if s != nil && b.FocusVisible() {
 					s.keyboardFocusedID = clock.id
 				}
 			}
 			button.RenderContent(c, b, "", button.ButtonOptions{Icon: icons.X(), Style: button.ButtonStyle{IconOnly: true, Size: button.Small}})
 		})
 	})
-	if s != nil && clock != nil && s.focusNext != "" && s.focusNext == clock.id && !face.tucked {
+	if s != nil && clock != nil && clock.controls != nil && s.focusNext == clock.id && !face.tucked {
 		s.focusNext = ""
 		if toast.Action != "" {
-			clock.action.Focus(c)
+			clock.controls.action.Focus(c)
 		} else {
-			clock.close.Focus(c)
+			clock.controls.close.Focus(c)
 		}
 	}
 	if !face.tucked && clock != nil && clock.active && clock.life > 0 && clock.options.ShowProgress {

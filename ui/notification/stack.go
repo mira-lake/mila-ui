@@ -54,6 +54,29 @@ var collapsibleStackSpring = ui.Animation{
 	Spring: ui.SpringOptions{Duration: 260 * time.Millisecond},
 }
 
+// notificationFocusLifetime is owned by the custom scroll container.
+// MyGo can keep its fallback toast viewport mounted after this one leaves.
+type notificationFocusLifetime struct {
+	state *NotificationState
+}
+
+// Close discards focus bookkeeping when the custom viewport unmounts.
+func (v notificationFocusLifetime) Close() error {
+	v.state.keyboardFocusedID = ""
+	v.state.focusNext = ""
+	return nil
+}
+
+func notificationScroll(c *ui.Context, s *NotificationState, margin NotificationInsets) ui.Element {
+	w, h := c.Size()
+	c.Key("stack-scroll")
+	scroll := ui.Scroll(c).Width(min(400, max(0, w-16-margin.Left-margin.Right))).MaxHeight(max(0, h-16-margin.Top-margin.Bottom)).MinHeight(0)
+	if s != nil {
+		ui.Local(scroll, "notification-focus", func() notificationFocusLifetime { return notificationFocusLifetime{s} })
+	}
+	return scroll
+}
+
 // NotificationViewportWithOptions styles the window's one native toast viewport
 // with the selected stack presentation, placement and optional appearance.
 // Call once in the window's root view, outside conditional pages.
@@ -66,18 +89,17 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 	bottom := o.Placement == NotificationBottomEnd
 	if o.Stack != NotificationStackCollapsible {
 		return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
-			w, h := c.Size()
 			justify := ui.Start
 			if bottom {
 				justify = ui.End
 			}
 			viewport.Padding(8+margin.Top, 8+margin.Right, 8+margin.Bottom, 8+margin.Left).Justify(justify).AlignItems(ui.End).Gap(12)
-			s.tick(c, viewport.Hovered(), viewport.FocusWithin())
+			s.tick(c, toasts, viewport.Hovered(), viewport.FocusWithin())
 			if len(toasts) == 0 {
 				return
 			}
 			// Keep long content and stacked cards reachable at small window heights.
-			scroll := ui.Scroll(c).Width(min(400, max(0, w-16-margin.Left-margin.Right))).MaxHeight(max(0, h-16-margin.Top-margin.Bottom)).MinHeight(0).Padding(8).Gap(12)
+			scroll := notificationScroll(c, s, margin).Padding(8).Gap(12)
 			if bottom {
 				scroll.Reverse()
 			}
@@ -108,12 +130,15 @@ func NotificationViewportWithOptions(c *ui.Context, s *NotificationState, o Noti
 
 func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom bool, margin NotificationInsets, appearance []*theme.Appearance) ui.Element {
 	return ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
-		w, h := c.Size()
 		justify := ui.Start
 		if bottom {
 			justify = ui.End
 		}
 		viewport.Padding(8+margin.Top, 8+margin.Right, 8+margin.Bottom, 8+margin.Left).Justify(justify).AlignItems(ui.End)
+
+		scroll := notificationScroll(c, s, margin)
+		hovered := len(toasts) > 0 && (scroll.Hovered() || viewport.Hovered())
+		focused := s.tick(c, toasts, hovered, scroll.FocusWithin())
 
 		var active []ui.Toast
 		for _, toast := range toasts {
@@ -124,8 +149,6 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 			active = append(active, toast)
 		}
 
-		c.Key("stack-scroll")
-		scroll := ui.Scroll(c).Width(min(400, max(0, w-16-margin.Left-margin.Right))).MaxHeight(max(0, h-16-margin.Top-margin.Bottom)).MinHeight(0)
 		if len(active) == 0 {
 			scroll.Padding(0).PassThrough().IgnoreInput(true)
 		} else {
@@ -138,8 +161,6 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 			})
 		}
 
-		hovered := len(active) > 0 && (scroll.Hovered() || viewport.Hovered())
-		focused := s.tick(c, hovered, scroll.FocusWithin())
 		expanded := len(active) > 1 && (hovered || focused)
 
 		scroll.Children(func() {
@@ -182,7 +203,6 @@ func collapsibleNotificationViewport(c *ui.Context, s *NotificationState, bottom
 						depth:       depth,
 						tucked:      tucked,
 						collapsible: true,
-						bottom:      bottom,
 					})
 					root.ZIndex(10-depth).Clip().TransformOrigin(.5, originY)
 					if tucked {

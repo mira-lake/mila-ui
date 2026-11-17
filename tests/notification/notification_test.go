@@ -2,15 +2,16 @@ package notification_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/notification"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/notification"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestNotificationCountdownHoverFocusAndIdle(t *testing.T) {
@@ -236,5 +237,101 @@ func TestNotificationCloseCallbackReplacementSurvivesOldExpiry(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	if !tt.HasText("Replacement") || tt.HasText("First") || tt.HasText("Second") {
 		t.Fatal("expiry of an old notice closed its callback's fresh replacement")
+	}
+}
+
+func TestNotificationClosePreservesNativeToastFocus(t *testing.T) {
+	var state notification.NotificationState
+	seed, closeManaged := true, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		if seed {
+			seed = false
+			state.Show(c, notification.NotificationOptions{ID: "first", Title: "First", Action: "First action", Duration: -1})
+			state.Show(c, notification.NotificationOptions{ID: "second", Title: "Second", Action: "Second action", Duration: -1})
+			c.AddToast(ui.Toast{ID: "native", Title: "Native", Action: "Native action", Timeout: -1})
+		}
+		if closeManaged {
+			closeManaged = false
+			state.Close(c, "second")
+		}
+		notification.NotificationViewport(c, &state)
+	}, 640, 400)
+	for i := 0; i < 5; i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("Native action") {
+		t.Fatal("expected Tab to move from the managed notice to the native toast")
+	}
+	closeManaged = true
+	tt.Frame()
+	if tt.HasText("Second") || !tt.Focused("Native action") {
+		t.Fatal("closing the previous notice stole focus from the native toast")
+	}
+}
+
+func TestNotificationHiddenHandoffDoesNotPauseCountdown(t *testing.T) {
+	var state notification.NotificationState
+	seed := true
+	closed := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		if seed {
+			seed = false
+			state.Show(c, notification.NotificationOptions{ID: "older", Title: "Hidden under native toasts", Duration: -1})
+			for _, id := range []string{"native-a", "native-b", "native-c"} {
+				c.AddToast(ui.Toast{ID: id, Title: id, Timeout: -1})
+			}
+			state.Show(c, notification.NotificationOptions{ID: "front", Title: "Front", Action: "Front action", Duration: -1, OnClose: func() {
+				state.Show(c, notification.NotificationOptions{Title: "Follow-up", Duration: time.Second, OnClose: func() { closed++ }})
+			}})
+		}
+		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
+	}, 640, 400)
+	tt.Move(2, 390)
+	tt.Advance(300 * time.Millisecond)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Front action") {
+		t.Fatal("front notice did not receive keyboard focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(300 * time.Millisecond)
+	if tt.HasText("Front") || !tt.HasText("Follow-up") {
+		t.Fatal("Escape did not replace the front notice with its follow-up")
+	}
+	tt.Advance(2 * time.Second)
+	if tt.HasText("Follow-up") || closed != 1 {
+		t.Fatalf("handoff to an invisible notice paused the follow-up: closes=%d", closed)
+	}
+}
+
+func TestNotificationSameIDRemovedActionHandsOffToClose(t *testing.T) {
+	var state notification.NotificationState
+	seed, replace := true, false
+	closed := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		if seed {
+			seed = false
+			state.Show(c, notification.NotificationOptions{ID: "notice", Title: "Before", Action: "Inspect", Duration: -1, OnClose: func() { t.Error("replacement dismissed old notice") }})
+		}
+		if replace {
+			replace = false
+			state.Show(c, notification.NotificationOptions{ID: "notice", Title: "After", Duration: time.Second, OnClose: func() { closed++ }})
+		}
+		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
+	}, 640, 400)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Move(2, 390)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Inspect") {
+		t.Fatal("action did not receive keyboard focus")
+	}
+	replace = true
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	if !tt.HasText("After") || tt.HasText("Inspect") || closed != 0 {
+		t.Fatal("replacement should pause with its close control focused")
+	}
+	tt.Key(0, ui.KeySpace)
+	if closed != 1 || tt.HasText("After") {
+		t.Fatal("Space did not dismiss the replacement through its close control")
 	}
 }

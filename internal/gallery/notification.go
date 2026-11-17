@@ -85,7 +85,12 @@ func (s *State) renderNotification(c *ui.Context, index int) {
 	neutral := func(key, labelKey string, fn func()) {
 		button(key, noticeCopy(language, labelKey), uibutton.Neutral, fn)
 	}
-	ui.Row(c).FillWidth().Wrap().Justify(ui.SpaceBetween).Gap(10).AlignItems(ui.Center).Children(func() {
+	justify := ui.SpaceBetween
+	if index == 4 {
+		// Keep Clear beside its trigger and outside the trailing toast column.
+		justify = ui.Start
+	}
+	ui.Row(c).FillWidth().Wrap().Justify(justify).Gap(10).AlignItems(ui.Center).Children(func() {
 		switch index {
 		case 0:
 			neutral("open", "Open", func() {

@@ -70,6 +70,36 @@ func TestNotificationGalleryGlobalViewportAndPageChange(t *testing.T) {
 	}
 }
 
+func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
+	for _, width := range []int{390, 1280} {
+		for _, locale := range []string{"zh-Hans", "en"} {
+			t.Run(fmt.Sprintf("%s/%d", locale, width), func(t *testing.T) {
+				s := New()
+				defer s.Close()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/Notification-05")
+				tt := ui.NewTester(s.View, width, 900)
+				tt.SetLocale(locale)
+				stackTitle := noticeCopy(locale, "StackTitle")
+				if err := tt.Click(noticeCopy(locale, "OpenStack")); err != nil {
+					t.Fatal(err)
+				}
+				if _, ok := tt.Find(fmt.Sprintf("%s 4", stackTitle)); !ok {
+					t.Fatal("stack trigger did not show the latest notice")
+				}
+				if err := tt.Click(noticeCopy(locale, "Clear")); err != nil {
+					t.Fatal(err)
+				}
+				for i := 1; i <= 4; i++ {
+					if _, ok := tt.Find(fmt.Sprintf("%s %d", stackTitle, i)); ok {
+						t.Fatalf("notice %d remained after Clear", i)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestNotificationCollapsibleGalleryStageAndMorph(t *testing.T) {
 	s := New()
 	defer s.Close()
