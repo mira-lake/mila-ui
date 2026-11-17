@@ -9,10 +9,13 @@ import (
 )
 
 // SwitchRowOptions adds wrapping caller-owned text to the same native switch.
-// The whole row is one input target and one Tab stop. Card adds a shared border
-// and selected surface; Error is associated with the switch and implies Invalid.
+// The whole row is one input target and one Tab stop. Icon is optional leading
+// decoration for scanning a settings list and never becomes another input or
+// focus stop. Card adds a shared border and selected surface; Error is associated
+// with the switch and implies Invalid.
 type SwitchRowOptions struct {
 	Switch                    SwitchOptions
+	Icon                      *ui.SVG
 	Title, Description, Error string
 	Card                      bool
 }
@@ -31,20 +34,27 @@ func SwitchRow(c *ui.Context, on *bool, o SwitchRowOptions) ui.Element {
 		}
 	}
 	e.Children(func() {
-		ui.Column(c).MinWidth(0).Grow(1).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
-			title := ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5)
-			if o.Switch.Invalid {
-				title.TextColor(t.Danger)
+		ui.Row(c).MinWidth(0).Grow(1).Gap(theme.SpaceControl).AlignItems(ui.Start).Children(func() {
+			if o.Icon != nil {
+				ui.Box(c).Height(36).Center().Shrink(0).Children(func() {
+					ui.Icon(c, o.Icon).Size(theme.IconLarge, theme.IconLarge).TextColor(t.TextMuted).AccessHidden(true)
+				})
 			}
-			e.LabelledBy(title)
-			if o.Description != "" {
-				help := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
-				e.DescribedBy(help)
-			}
-			if o.Error != "" {
-				err := ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.Danger)
-				e.ErrorMessage(err)
-			}
+			ui.Column(c).MinWidth(0).Grow(1).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
+				title := ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5)
+				if o.Switch.Invalid {
+					title.TextColor(t.Danger)
+				}
+				e.LabelledBy(title)
+				if o.Description != "" {
+					help := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
+					e.DescribedBy(help)
+				}
+				if o.Error != "" {
+					err := ui.Text(c, o.Error).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.Danger)
+					e.ErrorMessage(err)
+				}
+			})
 		})
 		ui.Box(c).Height(36).Center().Shrink(0).AccessHidden(true).Children(func() { switchFace(c, e, *on, o.Switch) })
 	})

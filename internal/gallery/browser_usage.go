@@ -3,6 +3,7 @@ package gallery
 import "github.com/mira-lake/mila-ui/ui/taskcard"
 
 var browserUsage = map[string]string{
+	"docs/components/divider.md":             dividerUsage(0, &dividerDemo{}, "en"),
 	"docs/components/search-results.md":      searchResultsUsage,
 	"docs/components/table-of-contents.md":   `tableofcontents.Navigation(c, &directory, headings, reading, tableofcontents.Options{Label: "Contents", OnNavigate: navigate})`,
 	"docs/components/notification-center.md": notificationCenterSource,

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ type heatmapFamily struct{ Forms [6]*heatmapDemo }
 type heatmapDemo struct {
 	Chart        heatmap.ActivityHeatmapState
 	Year         int
+	CellSize     float32
 	Reduced      bool
 	Tone, Status int
 	locale       string
@@ -31,13 +33,18 @@ type heatmapDemo struct {
 type heatmapSourceKey struct {
 	Year, Form, Tone, Status int
 	Reduced                  bool
+	CellSize                 float32
 	Locale                   string
 }
 
 func (f *heatmapFamily) form(index int) *heatmapDemo {
 	forms := &f.Forms
 	if forms[index] == nil {
-		forms[index] = &heatmapDemo{Year: 2025}
+		cellSize := float32(9)
+		if index == 0 || index == 1 {
+			cellSize = 24
+		}
+		forms[index] = &heatmapDemo{Year: 2025, CellSize: cellSize}
 	}
 	return forms[index]
 }
@@ -49,12 +56,9 @@ func (d *heatmapDemo) adopt(index int, language string) {
 	start, _ := time.Parse(time.DateOnly, first)
 	end, _ := time.Parse(time.DateOnly, last)
 	points := []heatmap.HeatmapDay{}
+	rng := rand.New(rand.NewPCG(uint64(d.Year), 19))
 	for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
-		i := date.YearDay()
-		value := float64((i*17 + i*i + 13*d.Year) % 19)
-		if i%9 < 3 || date.Weekday() == time.Sunday {
-			value = 0
-		}
+		value := float64(1 + rng.IntN(19))
 		if index == 1 {
 			value *= 12000
 		}
@@ -95,7 +99,7 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 	if index == 1 {
 		unit = fmt.Sprintf("tokens · %d", d.Year)
 	}
-	o := heatmap.ActivityHeatmapOptions{Label: heatmapCopy(c.Locale(), "ChartLabel"), Unit: unit, ShowLegend: true, ReduceMotion: d.Reduced, FormatValue: heatmapNumber}
+	o := heatmap.ActivityHeatmapOptions{Label: heatmapCopy(c.Locale(), "ChartLabel"), Unit: unit, ShowLegend: true, ReduceMotion: d.Reduced, FormatValue: heatmapNumber, CellSize: d.CellSize}
 	if index == 2 {
 		o.Thresholds = [3]float64{3, 6, 10}
 		o.WeekStartsOn = time.Monday
@@ -147,7 +151,7 @@ func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
 	})
 }
 func (d *heatmapDemo) source(index int, language string) string {
-	return d.code.get(heatmapSourceKey{Year: d.Year, Form: index, Tone: d.Tone, Status: d.Status, Reduced: d.Reduced, Locale: language}, func() string {
+	return d.code.get(heatmapSourceKey{Year: d.Year, Form: index, Tone: d.Tone, Status: d.Status, Reduced: d.Reduced, CellSize: d.CellSize, Locale: language}, func() string {
 		start, end := fmt.Sprintf("%d-01-01", d.Year), fmt.Sprintf("%d-12-31", d.Year)
 		if index == 4 {
 			start, end = fmt.Sprintf("%d-09-01", d.Year), fmt.Sprintf("%d-11-30", d.Year)
@@ -162,6 +166,9 @@ func (d *heatmapDemo) source(index int, language string) string {
 			extra += []string{"    Color: c.Theme().Focus,\n", "    Color: theme.Colors(c.Theme().Dark).Brand,\n", "    Color: ui.Hex(\"#9671c9\"),\n"}[d.Tone]
 		case 5:
 			extra += fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status == 1, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status == 2])
+		}
+		if d.CellSize > 0 {
+			extra += fmt.Sprintf("    CellSize: %g,\n", d.CellSize)
 		}
 		return fmt.Sprintf(`// Keep chart on the window model. Adopt host data outside rendering.
 var chart heatmap.ActivityHeatmapState
@@ -181,6 +188,17 @@ func (s *State) heatmapSections(index int) []documentSection {
 	return []documentSection{{ID: "usage", Title: heatmapCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
 		o := documentExampleOptions{ID: heatmapIDs[index], Label: heatmapCopy(c.Locale(), "Usage"), Code: d.source(index, c.Locale()), Preview: func() { renderHeatmap(c, index, d) }, Settings: func() {
 			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+				if index == 0 || index == 1 {
+					for i, size := range []float32{9, 16, 24} {
+						variant := button.Quiet
+						if d.CellSize == size {
+							variant = button.Primary
+						}
+						label := heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i])
+						c.Key(size)
+						button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: variant}}).OnClick(func() { d.CellSize = size })
+					}
+				}
 				checkbox.Checkbox(c, &d.Reduced, checkbox.CheckboxOptions{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
 				if index == 3 {
 					for tone, key := range []string{"Blue", "Clay", "Violet"} {

@@ -43,7 +43,7 @@ type markdownReaderDemo struct {
 	Reader                                      uimarkdown.MarkdownState
 	Messages                                    [2]uimarkdown.MarkdownState
 	Handles                                     [3]ui.Handle
-	Source                                      string
+	Source, StreamBase                          string
 	Raw                                         bool
 	SourceScroll                                ui.ScrollState
 	Style, Mode, Body, Choice, Reveal, Feedback string
@@ -102,13 +102,16 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 	if i >= 12 && i <= 15 {
 		d.Done = false
 		d.Reader.Native.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
+		d.StreamBase = "## 一份正在形成的回复\n\n"
 		d.Source = "## 一份正在形成的回复\n\n已经到达的内容可以先读，也可以选择和复制。\n\n"
 		d.Chunks = []string{"先保留原文。", " 再接上原生阅读与选择。\n\n", "### 一段代码\n\n", "```go\n", "func greet() string {\n", "\treturn \"hello\"\n", "}\n", "```\n\n", "- 已有内容继续可读\n", "- 新内容按原回复追加\n\n", "**现在，这份示例回复完成了。**\n"}
 		if i == 13 {
-			d.Source = markdownPartial[0].Open
+			d.StreamBase = markdownPartial[0].Open
+			d.Source = d.StreamBase
 		}
 		if i == 14 {
-			d.Source = "先选中这段中文与 English，再开始追加。选区应保留，复制仍来自选中的原有文字。\n\n"
+			d.StreamBase = "先选中这段中文与 English，再开始追加。选区应保留，复制仍来自选中的原有文字。\n\n"
+			d.Source = d.StreamBase
 		}
 		if i == 15 {
 			d.List.FollowEnd = true
@@ -125,9 +128,7 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 func markdownCopy(locale, key string) string { return galleryText(locale, "markdownReader"+key) }
 func (d *markdownReaderDemo) start(now time.Time, index int) {
 	d.Running, d.Done, d.Chunk, d.Due, d.PausedAt = true, false, 0, now.Add(110*time.Millisecond), time.Time{}
-	if index != 14 {
-		d.Source = "## 一份正在形成的回复\n\n"
-	}
+	d.Source = d.StreamBase
 	unit := markdown.ByWord
 	switch d.Reveal {
 	case "character":
@@ -379,10 +380,7 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 	} else {
 		d = s.MarkdownReaders.form(i, false)
 	}
-	active := s.Mode == "" && s.Page == 258+i
-	if i == 16 {
-		active = s.Mode == "" && s.Page == 613
-	}
+	active := s.Mode == "" && s.Page == markdownReaderPage(i)
 	if module {
 		active = s.Mode == "module"
 	}
@@ -472,12 +470,16 @@ func (s *State) markdownReaderSections(i int) []documentSection {
 		ui.Text(c, markdownCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
 	}}}
 }
+func markdownReaderPage(i int) int {
+	if i == 16 {
+		return 613
+	}
+	return 356 + i
+}
+
 func markdownReaderCatalogEntry(i int) CatalogEntry {
 	id := markdownReaderIDs[i]
-	page := 356 + i
-	if i == 16 {
-		page = 613
-	}
+	page := markdownReaderPage(i)
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Doc: "docs/components/markdown-reader.md", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
 		for _, section := range s.markdownReaderSections(i) {

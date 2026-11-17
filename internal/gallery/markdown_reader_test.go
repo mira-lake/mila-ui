@@ -73,6 +73,80 @@ func TestMarkdownReaderGalleryForms(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkdownStreamStartsFromItsCatalogPage(t *testing.T) {
+	for _, i := range []int{12, 14, 15} {
+		t.Run(markdownReaderIDs[i], func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Markdown" + fmt.Sprintf("Stream-%02d", i-11))
+			tt := ui.NewTester(s.View, 1440, 1050)
+			d := s.MarkdownReaders.Forms[i]
+			if d == nil || s.Page != markdownReaderPage(i) {
+				t.Fatalf("detail page did not own streaming demo: page=%d", s.Page)
+			}
+			if err := tt.Click(markdownCopy("zh-Hans", "Start")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			for n := 0; n < 40 && !d.Done; n++ {
+				tt.Advance(150 * time.Millisecond)
+			}
+			tt.Advance(time.Second)
+			if !d.Done || d.Chunk == 0 || !d.Revealed || !strings.Contains(d.Source, "完成了") {
+				t.Fatalf("detail page stream did not finish: chunk=%d done=%t revealed=%t", d.Chunk, d.Done, d.Revealed)
+			}
+		})
+	}
+}
+
+func TestMarkdownStreamCompletesIncompleteSyntaxOnDetailPage(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/MarkdownStream-02")
+	tt := ui.NewTester(s.View, 1440, 1050)
+	d := s.MarkdownReaders.Forms[13]
+	if d == nil || s.Page != markdownReaderPage(13) {
+		t.Fatalf("detail page did not own syntax demo: page=%d", s.Page)
+	}
+	if err := tt.Click(markdownCopy("zh-Hans", "CompleteSyntax")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !d.Done || !d.Revealed || !strings.Contains(d.Source, "现在完成了") {
+		t.Fatalf("detail syntax completion did not reveal: done=%t revealed=%t", d.Done, d.Revealed)
+	}
+}
+
+func TestMarkdownStreamReplayStartsFromOriginalSource(t *testing.T) {
+	for _, i := range []int{12, 14, 15} {
+		t.Run(markdownReaderIDs[i], func(t *testing.T) {
+			d := newMarkdownReaderDemo(i)
+			base := d.StreamBase
+			tt := ui.NewTester(func(c *ui.Context) { renderMarkdownReader(c, i, d, true) }, 620, 500)
+			for run := 1; run <= 2; run++ {
+				d.start(tt.Now(), i)
+				if d.Source != base {
+					t.Fatalf("run %d started from stale source: %q", run, d.Source)
+				}
+				tt.Frame()
+				for n := 0; n < 40 && !d.Done; n++ {
+					tt.Advance(150 * time.Millisecond)
+				}
+				tt.Advance(time.Second)
+				if !d.Done || !d.Revealed {
+					t.Fatalf("run %d did not finish: done=%t revealed=%t", run, d.Done, d.Revealed)
+				}
+				if got := strings.Count(d.Source, "先保留原文"); got != 1 {
+					t.Fatalf("run %d duplicated the reply: %d occurrences", run, got)
+				}
+			}
+		})
+	}
+}
+
 func TestMarkdownReaderStreamAndOriginalOwner(t *testing.T) {
 	d := newMarkdownReaderDemo(12)
 	active := true

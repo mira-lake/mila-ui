@@ -48,6 +48,29 @@ func TestSwitchCatalogFormsCodeAndIsolation(t *testing.T) {
 		}
 	}
 }
+func TestSwitchLeadingIconExample(t *testing.T) {
+	s := New()
+	defer s.Close()
+	hasSection := func(index int, id string) bool {
+		for _, section := range s.switchSections(index) {
+			if section.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasSection(3, "icon-row") || hasSection(2, "icon-row") {
+		t.Fatal("leading-icon example is not scoped to Switch-04")
+	}
+	code := switchIconCode(&s.Switches.Forms[3], "zh-Hans")
+	if !strings.Contains(code, "Icon: icons.Bell()") || !strings.Contains(code, "Card: true") {
+		t.Fatalf("leading-icon code missed its contract:\n%s", code)
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSwitchMockAutoSaveClockAndWindowDisposal(t *testing.T) {
 	s := New()
 	d := &s.Switches.Forms[7]
