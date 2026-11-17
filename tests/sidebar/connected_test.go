@@ -232,3 +232,103 @@ func TestConnectedSidebarGroupMarkersPersistAcrossDisclosure(t *testing.T) {
 		}
 	}
 }
+
+// Moving to B before C has been reached must never light C's elbow.
+func TestConnectedSidebarRetargetKeepsVisibleTrunk(t *testing.T) {
+	nodes := []sidebar.SidebarNode{{ID: "group", Label: "Group", Expanded: true, Children: []sidebar.SidebarNode{
+		{ID: "a", Label: "A"}, {ID: "b", Label: "B"}, {ID: "c", Label: "C"},
+	}}}
+	selected := "a"
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: true, SelectedID: selected}).Width(300).Height(210)
+	}, 300, 210)
+	first, ok := tt.AccessByRole(ui.RoleTreeItem, "A")
+	last, found := tt.AccessByRole(ui.RoleTreeItem, "C")
+	if !ok || !found {
+		t.Fatal("missing destination rows")
+	}
+	trunkX, trunkY := int(first.Bounds.X+14), int(first.Bounds.Y+first.Bounds.H/2-3)
+	elbowX, elbowY := int(last.Bounds.X+24), int(last.Bounds.Y+last.Bounds.H/2)
+	shared := tt.Image().RGBAAt(trunkX, trunkY)
+	quiet := tt.Image().RGBAAt(elbowX, elbowY)
+
+	selected = "c"
+	tt.Frame()
+	tt.Advance(24 * time.Millisecond)
+	selected = "b"
+	tt.Frame()
+	for range 18 {
+		frame := tt.Image()
+		if frame.RGBAAt(elbowX, elbowY) != quiet || frame.RGBAAt(trunkX, trunkY) != shared {
+			t.Fatal("retarget flashed an unreached elbow or dimmed the shared trunk")
+		}
+		tt.Advance(16 * time.Millisecond)
+	}
+	if tt.FramePending() {
+		t.Fatal("retarget animation did not settle")
+	}
+
+	nodes[0].Children = nodes[0].Children[1:]
+	tt.Frame()
+	last, _ = tt.AccessByRole(ui.RoleTreeItem, "C")
+	frame := tt.Image()
+	y := int(last.Bounds.Y + last.Bounds.H/2 - 3)
+	if frame.RGBAAt(trunkX, y) == shared || tt.FramePending() {
+		t.Fatal("removing a preceding sibling retargeted the trunk beyond the current row")
+	}
+}
+
+func TestConnectedSidebarHeadingFeedbackAndMarkerGutter(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		t.Run(fmt.Sprint(direction), func(t *testing.T) {
+			nodes := []sidebar.SidebarNode{{ID: "group", Label: "Group", Children: []sidebar.SidebarNode{{ID: "item", Label: "Item"}}}}
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+					TreeGuides: true, HideDisclosure: true, Disabled: disabled, SelectedID: "item",
+					ContentPadding: [4]float32{20, 0, 20, 0},
+				}).Width(300).Height(160)
+			}, 300, 160)
+			tt.SetDirection(direction)
+			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Group")
+			if !ok {
+				t.Fatal("missing group")
+			}
+			markerX := row.Bounds.X - 8
+			if direction == ui.RightToLeft {
+				markerX = row.Bounds.X + row.Bounds.W + 8
+			}
+			x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
+			marker := tt.Image().RGBAAt(int(markerX), int(y))
+			rest := tt.Image().RGBAAt(int(x), int(y))
+			if markerX < 0 || markerX >= 300 || marker == rest {
+				t.Fatal("zero horizontal padding hid the current group marker")
+			}
+			tt.Move(x, y)
+			hover := tt.Image().RGBAAt(int(x), int(y))
+			if hover == rest || tt.Image().RGBAAt(int(markerX), int(y)) != marker {
+				t.Fatal("hover must show a row surface without changing the group marker")
+			}
+			tt.Press(x, y)
+			pressed := tt.Image().RGBAAt(int(x), int(y))
+			if pressed == rest || pressed == hover || nodes[0].Expanded {
+				t.Fatal("press feedback must be distinct before activation")
+			}
+			tt.Release(x, y)
+			if !nodes[0].Expanded {
+				t.Fatal("releasing the heading did not disclose the group")
+			}
+			tt.Move(0, 0)
+			disabled = true
+			tt.Frame()
+			disabledRest := tt.Image().RGBAAt(int(x), int(y))
+			tt.Move(x, y)
+			tt.ClickAt(x, y)
+			if !nodes[0].Expanded || tt.Image().RGBAAt(int(x), int(y)) != disabledRest {
+				t.Fatal("disabled heading still reacts to pointer input")
+			}
+		})
+	}
+}

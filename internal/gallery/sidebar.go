@@ -299,7 +299,8 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	case 1:
 		return 460
 	case 6, 7:
-		return 300
+		// Both groups fit when opened; keep the controls below the preview steady.
+		return 332
 	case projectNavigationFormIndex:
 		return 448
 	default:

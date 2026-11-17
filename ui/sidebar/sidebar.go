@@ -78,7 +78,8 @@ type SidebarOptions struct {
 	SelectOnFocus       bool
 	// ContentPadding insets the scrollable tree (top, right, bottom, left) inside
 	// the full-bleed scroll pane so the right-edge scrollbar never overlaps rows.
-	// Leave zero for the default SpaceControl (12 DIP) inset on all sides.
+	// Leave zero for the default inset. TreeGuides keeps at least 10 DIP at
+	// the leading edge for group markers.
 	ContentPadding [4]float32
 	Scroll         *ui.ScrollState
 	OnSelect       func(string)
@@ -122,6 +123,13 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 		if o.TreeGuides {
 			pad = [4]float32{20, 16, 20, 16}
 		}
+	}
+	if o.TreeGuides {
+		leading := 3
+		if c.Direction() == ui.RightToLeft {
+			leading = 1
+		}
+		pad[leading] = max(guideLeadingPadding, pad[leading])
 	}
 
 	var pendingSelect string
@@ -217,18 +225,29 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 						}
 						guideIndex := -1
+						connectedFill := ui.Transparent
 						if o.TreeGuides {
-							styleConnectedRow(c, row, depth)
+							interactive := !rowDisabled && (collapsible || !branch || n.Selectable)
+							connectedFill = styleConnectedRow(c, row, depth, interactive)
 							if depth == 0 && above {
 								row.Margin(20, 0, 0, 0)
 							}
 							handle := ui.Local(row, "guide-handle", guideHandle)
 							row.Bind(handle)
 							guideIndex = len(guideRows)
-							guideRows = append(guideRows, guideRow{handle: handle, id: n.ID, parent: parentGuide, last: -1, depth: depth, branch: branch, command: command, current: selected || activeBranch})
+							current := selected || activeBranch
+							guide := guideRow{handle: handle, depth: depth, group: branch && depth == 0, current: current}
 							if parentGuide >= 0 && !command {
-								guideRows[parentGuide].last = guideIndex
+								parent := &guideRows[parentGuide]
+								parent.children = append(parent.children, guideIndex)
+								target := float32(0)
+								if current {
+									target = 1
+									parent.target = guideTarget{childID: n.ID, stop: float32(len(parent.children))}
+								}
+								guide.elbow = row.AnimateTo("guide-elbow", target, guideAnimation)
 							}
+							guideRows = append(guideRows, guide)
 						}
 						if command {
 							row.Height(32)
@@ -343,6 +362,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 									bo.Disabled = bo.Disabled || rowDisabled
 									if bo.CutoutColor.A == 0 && !bo.NoCutout {
 										bo.CutoutColor = sidebarRowCutout(t, topSection, n.Fixed, selected, hovered)
+										if o.TreeGuides {
+											bo.CutoutColor = t.Background.Mix(connectedFill.Alpha(1), float32(connectedFill.A)/255)
+										}
 									}
 									c.Key("icon-badge")
 									badge.BadgeBox(c, bo, func() {
@@ -492,11 +514,24 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 								build(n.Children, depth+1, childIndent, rowDisabled, guideIndex)
 							})
 						}
+						if guideIndex >= 0 {
+							guide := &guideRows[guideIndex]
+							if branch {
+								guide.trunk = animateGuideTrunk(row, guide.target)
+							}
+							if (branch && depth > 0) || (!branch && depth == 0) {
+								target := float32(0)
+								if (selected && depth == 0) || (activeBranch && collapsible && !*open) {
+									target = 1
+								}
+								guide.marker = row.AnimateTo("guide-marker", target, guideAnimation)
+							}
+						}
 					}
 				}
 				build(nodes, 0, 0, o.Disabled, -1)
 				if o.TreeGuides {
-					drawTreeGuides(c, tree.Root, guideRows, o.SelectedID)
+					drawTreeGuides(c, tree.Root, guideRows)
 				}
 
 				if lastFocused != nil {
