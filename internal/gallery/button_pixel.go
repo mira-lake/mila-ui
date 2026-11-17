@@ -13,15 +13,10 @@ import (
 
 const pixelButtonID = "button-pixel"
 
-type pixelButtonCodeKey struct {
-	Locale                        string
-	Busy, Done, Disabled, Reduced bool
-}
-
 type pixelButtonDemo struct {
 	Busy, Done, Long, ReduceMotion, Disabled bool
 	due                                      time.Time
-	code                                     exampleCodeCache[pixelButtonCodeKey]
+	code                                     exampleCodeCache[string]
 }
 
 type pixelButtonFamily struct{ Form, Module pixelButtonDemo }
@@ -69,7 +64,7 @@ func (d *pixelButtonDemo) hint(locale string) string {
 }
 
 func (d *pixelButtonDemo) source(locale string) string {
-	return d.code.get(pixelButtonCodeKey{locale, d.Busy, d.Done, d.Disabled, d.ReduceMotion}, func() string {
+	return d.code.get(locale, func() string {
 		return fmt.Sprintf(`c.Key("summary")
 button.PixelButton(c, %q, button.PixelButtonOptions{
     Icon: icons.Sparkles(), // swap in a check after the host result
@@ -108,7 +103,9 @@ func renderPixelButtonState(c *ui.Context, d *pixelButtonDemo) {
 	ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 		renderPixelButtonExample(c, d)
 		if hint := d.hint(c.Locale()); hint != "" {
-			ui.Text(c, hint).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			// The status sentence is the live region the guide asks hosts to
+			// provide; the field itself carries no text.
+			ui.Text(c, hint).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		}
 	})
 }

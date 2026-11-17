@@ -3436,7 +3436,7 @@
   "pixelButtonSmall": "Small",
   "pixelButtonMedium": "Medium",
   "pixelButtonLarge": "Large",
-  "pixelButtonContractTitle": "Behaviour",
+  "pixelButtonContractTitle": "Behavior",
   "pixelButtonContract": "The label, icon, target size and content positions stay fixed while Busy. The field paints on the existing face and never runs host work, reports progress or claims completion. Set Busy from the host's real request state and provide a separate status sentence when the wait needs explanation. Reduced motion keeps a static texture and outline; the disabled state never animates.",
   "catalog_button_pixel_name": "Pixel Field Button",
   "catalog_button_pixel_purpose": "A quiet pixel texture that wakes under the pointer and folds while a long action runs.",

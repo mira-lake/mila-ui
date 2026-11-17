@@ -104,6 +104,25 @@ func TestPixelButtonPaintsMotionWithoutRebuildingContent(t *testing.T) {
 			if calls != 2 {
 				t.Fatalf("busy accepted activation: calls=%d", calls)
 			}
+
+			// A long busy window stays paint-only, and passes keep returning
+			// after the field has slept between them: no still gap reaches
+			// the longest random pause.
+			longBuilds := builds
+			var woke bool
+			for i := range 80 {
+				frame := bytes.Clone(tt.Image().Pix)
+				tt.Advance(100 * time.Millisecond)
+				if i >= 45 && !bytes.Equal(frame, tt.Image().Pix) {
+					woke = true
+				}
+			}
+			if builds != longBuilds {
+				t.Fatal("long busy window rebuilt the view")
+			}
+			if !woke {
+				t.Fatal("folds stopped returning after sleeping between passes")
+			}
 		})
 	}
 }

@@ -141,9 +141,36 @@ func (f *pixelField) paint(p *ui.Painter, r ui.Rect) {
 		}
 	}
 	f.draw(p, r)
-	if !f.reduced && f.awake() {
+	if f.reduced {
+		return
+	}
+	// A busy field with nothing left to fade sleeps until its next pass, so a
+	// minutes-long host action paints nothing between passes.
+	if f.sleeping(now) {
+		if delay := f.foldNext.Sub(now); delay > 0 {
+			p.After(delay)
+			return
+		}
+		p.AnimationFrameRate(30)
+		return
+	}
+	if f.awake() {
 		p.AnimationFrameRate(30)
 	}
+}
+
+// sleeping reports a busy field between passes: no fold is crossing, no ripple
+// is alive and every cell has faded back to its rest texture.
+func (f *pixelField) sleeping(now time.Time) bool {
+	if !f.busy || f.foldActive || len(f.ripples) > 0 {
+		return false
+	}
+	for i := range f.cells {
+		if f.cells[i].lit > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func (f *pixelField) ensureSize(r ui.Rect) {
