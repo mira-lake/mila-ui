@@ -276,7 +276,7 @@ func (d *dropzoneDemo) recordStored(name string) {
 	d.HostStored = append(d.HostStored, name)
 }
 
-func (d *dropzoneDemo) uploadHandler(nowFn func() time.Time) dropzone.UploadHandler {
+func (d *dropzoneDemo) uploadHandler(now time.Time) dropzone.UploadHandler {
 	if d.Delivery == "local" {
 		return nil
 	}
@@ -289,7 +289,7 @@ func (d *dropzoneDemo) uploadHandler(nowFn func() time.Time) dropzone.UploadHand
 		job := &dropzoneUploadJob{
 			attempt:  attempt,
 			name:     item.Name,
-			started:  nowFn(),
+			started:  now,
 			duration: 720 * time.Millisecond,
 			fail:     failNext,
 		}
@@ -333,14 +333,14 @@ func (d *dropzoneDemo) stepUploads(now time.Time, language string) {
 	}
 }
 
-func (d *dropzoneDemo) rules(language string, nowFn func() time.Time) dropzone.Rules {
+func (d *dropzoneDemo) rules(language string, now time.Time) dropzone.Rules {
 	return dropzone.Rules{
 		Accept:     d.acceptPattern(),
 		SingleFile: d.SingleFile,
 		MaxFiles:   d.maxFiles(),
 		MaxSize:    d.maxSizeBytes(),
 		Locale:     language,
-		OnUpload:   d.uploadHandler(nowFn),
+		OnUpload:   d.uploadHandler(now),
 	}
 }
 
@@ -419,9 +419,11 @@ func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
 			pickLocale = "zh-Hans"
 		}
 		pickFn = func(req dropzone.PickerRequest) {
-			if d.picking {
+			state := d.State
+			if d.picking || state == nil {
 				return
 			}
+			epoch := state.Epoch()
 			d.picking = true
 			s.Dropzones.pick(req, func(paths []string) {
 				var prepared []dropzone.Candidate
@@ -433,18 +435,20 @@ func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
 					if len(prepared) == 0 {
 						return
 					}
-					if d.State == nil {
-						var disposed dropzone.State
-						disposed.Close()
-						disposed.AddCandidates(prepared)
+					if d.State != state || state.Epoch() != epoch {
+						for _, candidate := range prepared {
+							if candidate.Thumbnail != nil {
+								candidate.Thumbnail.ReleasePixels()
+							}
+						}
 						return
 					}
 					lang := d.lastLocale
 					if lang == "" {
 						lang = "zh-Hans"
 					}
-					d.State.Configure(d.rules(lang, func() time.Time { return time.Time{} }))
-					added := d.State.AddCandidates(prepared)
+					state.Configure(d.rules(lang, time.Time{}))
+					added := state.AddCandidates(prepared)
 					if len(added) > 0 {
 						d.LastSummary = dropzoneCopy(lang, "PickedReceipt", map[string]any{"count": len(added)})
 					}
@@ -489,7 +493,7 @@ func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
 			ReduceMotion:             d.Reduced,
 			OnPickFiles:              pickFn,
 			PickerUnavailableMessage: dropzoneCopy(locale, "WasmPickerBoundary"),
-			OnUpload:                 d.uploadHandler(func() time.Time { return c.Now() }),
+			OnUpload:                 d.uploadHandler(now),
 			OnChange: func(items []dropzone.Item) {
 				d.LastSummary = dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": len(items)})
 			},

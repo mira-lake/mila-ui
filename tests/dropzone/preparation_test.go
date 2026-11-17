@@ -1,9 +1,11 @@
 package dropzone_test
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,11 +22,13 @@ var preparationFormatOnce sync.Once
 var preparationProbe atomic.Pointer[decodeProbe]
 
 type decodeProbe struct {
-	started chan struct{}
-	release chan struct{}
-	calls   atomic.Int32
-	decoded atomic.Int32
-	size    int
+	started       chan struct{}
+	release       chan struct{}
+	secondStarted chan struct{}
+	secondRelease chan struct{}
+	calls         atomic.Int32
+	decoded       atomic.Int32
+	size          int
 }
 
 // A registered synthetic image format blocks exactly at metadata decoding.
@@ -36,11 +40,20 @@ func blockPreparation(t *testing.T) *decodeProbe {
 		image.RegisterFormat("mila-dropzone-test", "mila-dz-test", func(io.Reader) (image.Image, error) {
 			preparationProbe.Load().decoded.Add(1)
 			return image.NewRGBA(image.Rect(0, 0, 2, 2)), nil
-		}, func(io.Reader) (image.Config, error) {
+		}, func(r io.Reader) (image.Config, error) {
 			p := preparationProbe.Load()
 			p.calls.Add(1)
-			p.started <- struct{}{}
-			<-p.release
+			var suffix []byte
+			if p.secondStarted != nil {
+				suffix, _ = io.ReadAll(r)
+			}
+			if bytes.HasSuffix(suffix, []byte("-second")) {
+				close(p.secondStarted)
+				<-p.secondRelease
+			} else {
+				p.started <- struct{}{}
+				<-p.release
+			}
 			return image.Config{ColorModel: color.RGBAModel, Width: p.size, Height: p.size}, nil
 		})
 	})
@@ -79,7 +92,7 @@ func waitForDecoders(t *testing.T, p *decodeProbe, n int) {
 }
 
 func TestPreparationAdmissionAndCancellationAcrossInstances(t *testing.T) {
-	for _, action := range []string{"clear", "replace", "close"} {
+	for _, action := range []string{"clear", "replace", "close", "single-file"} {
 		t.Run(action, func(t *testing.T) {
 			p := blockPreparation(t)
 			a, b := dropzone.NewState(), dropzone.NewState()
@@ -112,6 +125,10 @@ func TestPreparationAdmissionAndCancellationAcrossInstances(t *testing.T) {
 			case "close":
 				a.Close()
 				b.Close()
+			case "single-file":
+				a.Configure(dropzone.Rules{SingleFile: true})
+				a.AddCandidates([]dropzone.Candidate{{Name: "new.txt"}})
+				b.Clear()
 			}
 			// Release the two already running operations. Queued batches and
 			// the second file of each running batch must never enter decoding.
@@ -123,7 +140,7 @@ func TestPreparationAdmissionAndCancellationAcrossInstances(t *testing.T) {
 				t.Fatalf("cancellation allowed obsolete decoding: got %d calls", got)
 			}
 			want := 0
-			if action == "replace" {
+			if action == "replace" || action == "single-file" {
 				want = 1
 			}
 			if a.Len() != want || b.Len() != 0 || a.PendingAsync() || b.PendingAsync() || a.OwnedThumbnailCount() != 0 {
@@ -138,6 +155,74 @@ func TestPreparationAdmissionAndCancellationAcrossInstances(t *testing.T) {
 			fresh.FlushAsync()
 			if fresh.Len() != 1 || fresh.Error() != "" {
 				t.Fatal("canceled work did not release admission capacity")
+			}
+		})
+	}
+}
+
+func TestPreparationAdoptsInInputOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		single bool
+		reject bool
+		want   []string
+	}{
+		{name: "first fills available room", want: []string{"cover.png"}},
+		{name: "latest valid replacement", single: true, want: []string{"cover.png", "scan.jpg"}},
+		{name: "rejected replacement leaves earlier selection", single: true, reject: true, want: []string{"cover.png"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := blockPreparation(t)
+			p.secondStarted, p.secondRelease = make(chan struct{}), make(chan struct{})
+			releaseSecond := sync.OnceFunc(func() { close(p.secondRelease) })
+			s := dropzone.NewState()
+			t.Cleanup(func() {
+				s.Close()
+				close(p.release)
+				releaseSecond()
+				s.FlushAsync()
+			})
+			var adopted []string
+			accept := "image/*"
+			view := ui.NewTester(func(c *ui.Context) {
+				dropzone.View(c, s, dropzone.Options{
+					Label: "Attachments", Accept: accept, SingleFile: tc.single, MaxFiles: 1, ReduceMotion: true,
+					OnChange: func(items []dropzone.Item) { adopted = append(adopted, items[0].Name) },
+				})
+			}, 640, 480)
+			dir := t.TempDir()
+			dropPreparation(t, view, writeTempFile(t, dir, "cover.png", []byte("mila-dz-test")))
+			waitForDecoders(t, p, 1)
+			dropPreparation(t, view, writeTempFile(t, dir, "scan.jpg", []byte("mila-dz-test-second")))
+			select {
+			case <-p.secondStarted:
+			case <-time.After(3 * time.Second):
+				t.Fatal("second batch did not reach decoder")
+			}
+			if tc.reject {
+				accept = ".png"
+			}
+			// Release the second decoder after DropFiles finishes its frames so
+			// only background completion can request this next frame.
+			releaseSecond()
+			deadline := time.Now().Add(3 * time.Second)
+			for !view.FramePending() {
+				if time.Now().After(deadline) {
+					t.Fatal("second batch did not finish preparing")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			view.Frame()
+			if len(adopted) != 0 || s.Error() != "" {
+				t.Fatalf("applied selection %v or error %q before the first batch was ready", adopted, s.Error())
+			}
+			p.release <- struct{}{}
+			s.FlushAsync()
+			if !slices.Equal(adopted, tc.want) || s.Len() != 1 || s.Items()[0].Name != tc.want[len(tc.want)-1] || s.PendingAsync() {
+				t.Fatalf("adopted %v with final selection %+v, want %v", adopted, s.Items(), tc.want)
+			}
+			if wantsError := tc.reject || !tc.single; (s.Error() != "") != wantsError {
+				t.Fatalf("error after adopting in order = %q; want error: %t", s.Error(), wantsError)
 			}
 		})
 	}

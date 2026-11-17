@@ -245,6 +245,84 @@ func TestSameNameDistinctIdentityAndStaleUploadRejection(t *testing.T) {
 	}
 }
 
+func TestUploadCancellationRejectsSynchronousReceipt(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	var active, completed bool
+	var canceled int
+	var sizes []int
+	s.Configure(dropzone.Rules{
+		OnUpload: func(_ dropzone.Item, attempt dropzone.UploadAttempt) func() {
+			return func() {
+				canceled++
+				active = attempt.Active()
+				completed = attempt.Complete()
+			}
+		},
+		OnChange: func(items []dropzone.Item) { sizes = append(sizes, len(items)) },
+	})
+	item := s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}})[0]
+	if !s.Remove(item.ID) || active || completed || canceled != 1 || !slices.Equal(sizes, []int{1, 0}) {
+		t.Fatalf("Remove allowed a canceled receipt: active=%v completed=%v cancels=%d selection sizes=%v", active, completed, canceled, sizes)
+	}
+}
+
+func TestReplacementDuringUploadStartRunsLateCancel(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	var canceled int
+	s.Configure(dropzone.Rules{OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
+		s.Replace([]dropzone.Item{{ID: item.ID, Name: "replacement.txt"}})
+		return func() {
+			canceled++
+			if attempt.Complete() {
+				t.Error("obsolete upload wrote into replacement")
+			}
+		}
+	}})
+	s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}})
+	if got := s.Items(); len(got) != 1 || got[0].Name != "replacement.txt" || got[0].Status != dropzone.StatusNone || canceled != 1 {
+		t.Fatalf("replacement = %+v, cancels = %d", got, canceled)
+	}
+}
+
+func TestClearAfterSynchronousUploadCompletionDoesNotCancel(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	canceled := false
+	s.Configure(dropzone.Rules{
+		OnUpload: func(_ dropzone.Item, attempt dropzone.UploadAttempt) func() {
+			attempt.Complete()
+			return func() { canceled = true }
+		},
+		OnChange: func(items []dropzone.Item) {
+			if len(items) > 0 && items[0].Status == dropzone.StatusUploaded {
+				s.Clear()
+			}
+		},
+	})
+	s.AddCandidates([]dropzone.Candidate{{Name: "notes.txt"}})
+	if s.Len() != 0 || canceled {
+		t.Fatalf("completed upload followed by Clear: selection = %d, canceled = %t", s.Len(), canceled)
+	}
+}
+
+func TestRetryPublishesStartBeforeSynchronousResult(t *testing.T) {
+	s := dropzone.NewStateWithItems([]dropzone.Item{{ID: "notes", Name: "notes.txt", Status: dropzone.StatusFailed, Retryable: true}})
+	defer s.Close()
+	var changes []dropzone.Status
+	s.Configure(dropzone.Rules{
+		OnUpload: func(_ dropzone.Item, attempt dropzone.UploadAttempt) func() {
+			attempt.Complete()
+			return nil
+		},
+		OnChange: func(items []dropzone.Item) { changes = append(changes, items[0].Status) },
+	})
+	if !s.Retry("notes") || !slices.Equal(changes, []dropzone.Status{dropzone.StatusUploading, dropzone.StatusUploaded}) {
+		t.Fatalf("retry notifications = %v, want uploading then uploaded", changes)
+	}
+}
+
 func TestExplicitIDCollisionAvoidanceWebPPixelCapAndDataOwnership(t *testing.T) {
 	// H1: Restoring explicit "dz-1" / mixed empty+explicit IDs must never collide with later auto-allocated IDs.
 	st := dropzone.NewStateWithItems([]dropzone.Item{

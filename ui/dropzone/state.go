@@ -104,7 +104,8 @@ type Item struct {
 	Error string
 	// Retryable reports whether a failed row may be retried through UploadHandler.
 	Retryable bool
-	// Thumbnail holds an optional preview bitmap for image items.
+	// Thumbnail holds an optional preview bitmap for image items. Snapshots share
+	// the bitmap with the selection and may pass it back to the same State.
 	Thumbnail *ui.Bitmap
 
 	attemptSeq uint64
@@ -217,9 +218,9 @@ const (
 )
 
 type asyncPreparedBatch struct {
-	epoch      uint64
 	candidates []Candidate
 	lease      *preparationLease
+	ready      bool
 }
 
 // State owns the local selection, validation feedback, preview bitmap lifetimes,
@@ -227,7 +228,7 @@ type asyncPreparedBatch struct {
 // Retain one State per component instance on its owning window and call Close when disposed.
 type State struct {
 	items        []Item
-	ownedThumbs  map[string]*ui.Bitmap
+	ownedThumbs  map[*ui.Bitmap]int // Number of selected rows using each managed bitmap.
 	cancels      map[string]func()
 	rules        Rules
 	nextID       uint64
@@ -243,20 +244,18 @@ type State struct {
 	pendingFocusPrompt bool
 
 	// Background file/image preparation queue draining onto the UI thread.
+	asyncDraining bool // UI-thread only, including calls from host callbacks.
 	asyncMu       sync.Mutex
 	asyncCond     *sync.Cond
 	asyncInFlight int
-	asyncReady    []asyncPreparedBatch
-	asyncEpoch    uint64
-	asyncClosed   bool
+	asyncBatches  []*asyncPreparedBatch // Admission order, including batches still preparing.
 	asyncCancel   chan struct{}
 }
 
 // NewState creates an empty FileDropzone state.
 func NewState() *State {
 	return &State{
-		ownedThumbs: make(map[string]*ui.Bitmap),
-		cancels:     make(map[string]func()),
+		cancels: make(map[string]func()),
 	}
 }
 
@@ -264,7 +263,7 @@ func NewState() *State {
 // Initial items render immediately in place without playing arrival animations.
 func NewStateWithItems(initial []Item) *State {
 	s := NewState()
-	s.setNormalizedItems(initial, false)
+	s.setNormalizedItems(initial)
 	return s
 }
 
@@ -374,7 +373,7 @@ func (s *State) Configure(rules Rules) {
 }
 
 // Epoch returns the current selection generation counter.
-// Explicit Replace, Clear, and Close advance Epoch to invalidate stale async receipts.
+// Replace, Clear, Close, and successful single-file selections advance Epoch.
 func (s *State) Epoch() uint64 {
 	if s == nil {
 		return 0
@@ -468,14 +467,14 @@ func (s *State) OwnedThumbnailCount() int {
 }
 
 // PendingAsync reports whether background file or image preparation work is in flight
-// or waiting to be drained onto the UI thread.
+// or waiting to be drained onto the UI thread. Automatic batches apply in input order.
 func (s *State) PendingAsync() bool {
 	if s == nil {
 		return false
 	}
 	s.asyncMu.Lock()
 	defer s.asyncMu.Unlock()
-	return s.asyncInFlight > 0 || len(s.asyncReady) > 0
+	return s.asyncInFlight > 0 || len(s.asyncBatches) > 0
 }
 
 // FlushAsync waits for any in-flight background file or image preparation jobs
@@ -523,17 +522,14 @@ func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
 // AddCandidates validates candidates against Accept, SingleFile, MaxFiles, and MaxSize,
 // assigns unique item identities, decodes bounded image thumbnails, and starts uploads when configured.
 func (s *State) AddCandidates(incoming []Candidate) []Item {
+	return s.addCandidates(incoming, false)
+}
+
+func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) []Item {
 	if s == nil || s.closed || len(incoming) == 0 {
 		releasePreparedCandidates(incoming)
 		return nil
 	}
-	if s.ownedThumbs == nil {
-		s.ownedThumbs = make(map[string]*ui.Bitmap)
-	}
-	if s.cancels == nil {
-		s.cancels = make(map[string]func())
-	}
-
 	matching := make([]Candidate, 0, len(incoming))
 	for _, cand := range incoming {
 		name := strings.TrimSpace(cand.Name)
@@ -555,6 +551,7 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 	}
 
 	single := s.rules.SingleFile
+	upload := s.rules.OnUpload
 	maxFiles := s.effectiveMaxFiles()
 	var kept []Item
 	if !single {
@@ -624,8 +621,8 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 		cand.Data = dataCopy
 
 		thumb, owned := s.resolveThumbnail(cand)
-		if owned && thumb != nil {
-			s.ownedThumbs[id] = thumb
+		if owned || s.ownedThumbs[thumb] > 0 {
+			s.retainThumbnail(thumb)
 		}
 
 		tooLarge := s.rules.MaxSize > 0 && cand.Size > s.rules.MaxSize
@@ -641,7 +638,7 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 			status = StatusFailed
 			errReason = s.msg("dropzoneTooLarge", map[string]any{"size": FormatFileSize(s.rules.MaxSize)})
 			retryable = false
-		} else if s.rules.OnUpload != nil {
+		} else if upload != nil {
 			status = StatusUploading
 		}
 
@@ -697,17 +694,23 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 	}
 
 	if single {
-		// Explicit single-file selection directly replaces any prior attachment,
-		// canceling superseded uploads and releasing owned thumbnails immediately.
-		s.bumpEpoch()
-		s.cancelAllUploads()
+		s.epoch++
+		// Ordered preparation may still contain newer selections. An imperative
+		// replacement supersedes all preparation already queued by the view.
+		if !fromPreparationQueue {
+			s.cancelPreparation()
+		}
 		for _, old := range s.items {
-			s.releaseOwnedThumb(old.ID)
+			s.releaseOwnedThumb(old.Thumbnail)
 		}
 		clear(s.items)
 		s.items = append(s.items[:0], added...)
 	} else {
 		s.items = append(s.items, added...)
+	}
+	epoch := s.epoch
+	if single {
+		s.cancelAllUploads()
 	}
 
 	var failedParts []string
@@ -723,13 +726,21 @@ func (s *State) AddCandidates(incoming []Candidate) []Item {
 	if len(failedParts) > 0 {
 		baseAnnounce += " " + strings.Join(failedParts, ". ") + "."
 	}
-	s.setAnnouncement(baseAnnounce)
-	s.notifyChange()
+	if s.epoch == epoch {
+		s.setAnnouncement(baseAnnounce)
+		s.notifyChange()
+	}
 
 	for _, it := range added {
-		if it.Status == StatusUploading {
-			s.beginUpload(it.ID)
+		if s.epoch != epoch {
+			break // A host callback may have replaced the selection with reused IDs.
 		}
+		if it.Status == StatusUploading {
+			s.beginUpload(it.ID, upload, false)
+		}
+	}
+	if fromPreparationQueue {
+		return nil // The view observes State directly and needs no extra data copies.
 	}
 
 	out := make([]Item, len(added))
@@ -755,11 +766,9 @@ func (s *State) Remove(id string) bool {
 		return false
 	}
 	removed := s.items[idx]
-	if len(removed.Data) > 0 {
-		removed.Data = bytes.Clone(removed.Data)
-	}
-	s.cancelItemUpload(id)
-	s.releaseOwnedThumb(id)
+	cancel := s.cancels[id]
+	delete(s.cancels, id)
+	s.releaseOwnedThumb(removed.Thumbnail)
 
 	neighborID := ""
 	if idx+1 < len(s.items) {
@@ -779,8 +788,14 @@ func (s *State) Remove(id string) bool {
 		s.pendingFocusPrompt = true
 	}
 
+	// A cancellation callback can deliver a receipt synchronously. Detach the
+	// row first so the attempt is already inactive when the host sees it.
+	if cancel != nil {
+		cancel()
+	}
 	s.notifyChange()
 	if s.rules.OnRemove != nil {
+		removed.Data = bytes.Clone(removed.Data)
 		s.rules.OnRemove(removed)
 	}
 	return true
@@ -802,8 +817,7 @@ func (s *State) Retry(id string) bool {
 	s.setAnnouncement(s.msg("dropzoneAnnounceRetrying", map[string]any{"name": it.Name}))
 	s.pendingFocusID = id
 	s.pendingFocusPrompt = false
-	s.beginUpload(id)
-	s.notifyChange()
+	s.beginUpload(id, s.rules.OnUpload, true)
 	return true
 }
 
@@ -814,13 +828,13 @@ func (s *State) Replace(items []Item) {
 	if s == nil || s.closed {
 		return
 	}
-	s.bumpEpoch()
-	s.cancelAllUploads()
-	s.releaseAllOwnedThumbs()
+	s.epoch++
+	s.cancelPreparation()
 	s.errText = ""
 	s.pendingFocusID = ""
 	s.pendingFocusPrompt = false
-	s.setNormalizedItems(items, false)
+	s.setNormalizedItems(items)
+	s.cancelAllUploads()
 	s.notifyChange()
 }
 
@@ -838,18 +852,12 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
-	s.bumpEpoch()
-	s.asyncMu.Lock()
-	s.asyncClosed = true
-	stale := s.asyncReady
-	s.asyncReady = nil
-	s.asyncMu.Unlock()
-	for _, batch := range stale {
-		releasePreparedBatch(batch)
-	}
-	s.cancelAllUploads()
+	s.epoch++
+	s.cancelPreparation()
 	s.releaseAllOwnedThumbs()
 	s.items = nil
+	s.rules = Rules{}
+	s.cancelAllUploads()
 }
 
 func (s *State) condLocked() *sync.Cond {
@@ -859,76 +867,71 @@ func (s *State) condLocked() *sync.Cond {
 	return s.asyncCond
 }
 
-func (s *State) bumpEpoch() {
-	s.epoch++
+func (s *State) cancelPreparation() {
 	s.asyncMu.Lock()
-	s.asyncEpoch = s.epoch
 	if s.asyncCancel != nil {
 		close(s.asyncCancel)
 		s.asyncCancel = nil
 	}
-	stale := s.asyncReady
-	s.asyncReady = nil
+	stale := s.asyncBatches
+	s.asyncBatches = nil
 	s.asyncMu.Unlock()
 	for _, batch := range stale {
-		releasePreparedBatch(batch)
+		// Workers from the superseded epoch no longer write to these slots.
+		if batch.ready {
+			releasePreparedBatch(batch)
+		}
 	}
 }
 
-func (s *State) finishAsyncBatch(svc ui.Services, epoch uint64, prepared []Candidate, lease *preparationLease) {
-	var discard []Candidate
-	shouldWake := false
-
+func (s *State) finishAsyncBatch(svc ui.Services, batch *asyncPreparedBatch, prepared []Candidate) {
 	s.asyncMu.Lock()
-	if s.asyncClosed || epoch != s.asyncEpoch {
-		discard = prepared
-	} else if len(prepared) > 0 {
-		s.asyncReady = append(s.asyncReady, asyncPreparedBatch{
-			epoch:      epoch,
-			candidates: prepared,
-			lease:      lease,
-		})
-		shouldWake = true
+	current := !batch.lease.canceled()
+	if current {
+		batch.candidates = prepared
+		batch.ready = true
+	} else {
+		s.asyncMu.Unlock()
+		releasePreparedCandidates(prepared)
+		batch.lease.release()
+		s.asyncMu.Lock()
 	}
-	s.asyncMu.Unlock()
-
-	if !shouldWake {
-		releasePreparedCandidates(discard)
-		lease.release()
-	}
-	s.asyncMu.Lock()
 	s.asyncInFlight--
 	s.condLocked().Broadcast()
 	s.asyncMu.Unlock()
-	if shouldWake {
+	if current {
 		svc.Invalidate()
 	}
 }
 
 func (s *State) drainAsync() bool {
-	if s == nil || s.closed {
+	if s == nil || s.closed || s.asyncDraining {
 		return false
 	}
-	s.asyncMu.Lock()
-	if len(s.asyncReady) == 0 {
-		s.asyncMu.Unlock()
-		return false
-	}
-	batches := s.asyncReady
-	s.asyncReady = nil
-	s.asyncMu.Unlock()
+	s.asyncDraining = true
+	defer func() { s.asyncDraining = false }()
 
 	applied := false
-	for _, batch := range batches {
-		if s.closed || batch.epoch != s.epoch {
-			releasePreparedBatch(batch)
-			continue
+	for {
+		s.asyncMu.Lock()
+		if len(s.asyncBatches) == 0 || !s.asyncBatches[0].ready {
+			s.asyncMu.Unlock()
+			return applied
 		}
-		s.AddCandidates(batch.candidates)
+		batch := s.asyncBatches[0]
+		s.asyncBatches[0] = nil
+		s.asyncBatches = s.asyncBatches[1:]
+		if len(s.asyncBatches) == 0 {
+			s.asyncBatches = nil
+		}
+		s.asyncMu.Unlock()
+
+		if len(batch.candidates) > 0 {
+			s.addCandidates(batch.candidates, true)
+			applied = true
+		}
 		batch.lease.release()
-		applied = true
 	}
-	return applied
 }
 
 func (s *State) setAnnouncement(msg string) {
@@ -938,11 +941,7 @@ func (s *State) setAnnouncement(msg string) {
 	}
 }
 
-func (s *State) beginUpload(id string) {
-	if s.rules.OnUpload == nil {
-		return
-	}
-	s.cancelItemUpload(id)
+func (s *State) beginUpload(id string, upload UploadHandler, notifyStart bool) {
 	idx := s.indexOf(id)
 	if idx < 0 {
 		return
@@ -964,22 +963,36 @@ func (s *State) beginUpload(id string) {
 		epoch:  epoch,
 		seq:    seq,
 	}
-	cancel := s.rules.OnUpload(snapshot, attempt)
-	// OnUpload may complete or fail synchronously before returning; only retain cancel if still uploading.
-	if cur := s.indexOf(id); cur >= 0 && s.epoch == epoch && s.items[cur].attemptSeq == seq && s.items[cur].Status == StatusUploading && cancel != nil {
-		s.cancels[id] = cancel
+	if notifyStart {
+		s.notifyChange()
+		if !attempt.Active() {
+			return
+		}
+	}
+	if s.cancels == nil {
+		s.cancels = make(map[string]func())
+	}
+	// The host may detach the row before returning its cancel callback.
+	// Terminal receipts remove this marker before notifying the host.
+	canceled := false
+	s.cancels[id] = func() { canceled = true }
+	cancel := upload(snapshot, attempt)
+	if attempt.Active() {
+		if cancel == nil {
+			delete(s.cancels, id)
+		} else {
+			s.cancels[id] = cancel
+		}
+	} else if canceled && cancel != nil {
+		cancel()
 	}
 }
 
-func (s *State) setNormalizedItems(incoming []Item, fresh bool) {
+func (s *State) setNormalizedItems(incoming []Item) {
+	previousThumbs := s.ownedThumbs
+	s.ownedThumbs = nil
 	clear(s.items)
 	s.items = s.items[:0]
-	if len(incoming) == 0 {
-		return
-	}
-	if s.ownedThumbs == nil {
-		s.ownedThumbs = make(map[string]*ui.Bitmap)
-	}
 	// First pass: reserve all explicit non-empty IDs and advance nextID past any "dz-<n>" IDs
 	// so auto-generated IDs never collide with caller-supplied or restored items.
 	reserved := make(map[string]bool, len(incoming))
@@ -1016,11 +1029,18 @@ func (s *State) setNormalizedItems(incoming []Item, fresh bool) {
 		if cp.Thumbnail == nil && decodableBitmapExtension(cp.Name, cp.MIMEType) {
 			if bmp := decodeCandidateBytes(cp.Path, cp.Data); bmp != nil {
 				cp.Thumbnail = bmp
-				s.ownedThumbs[cp.ID] = bmp
+				s.retainThumbnail(bmp)
 			}
+		} else if previousThumbs[cp.Thumbnail] > 0 {
+			s.retainThumbnail(cp.Thumbnail)
 		}
-		cp.fresh = fresh
+		cp.fresh = false
 		s.items = append(s.items, cp)
+	}
+	for bmp := range previousThumbs {
+		if s.ownedThumbs[bmp] == 0 {
+			bmp.ReleasePixels()
+		}
 	}
 }
 
@@ -1123,15 +1143,6 @@ func releasePreparedCandidates(candidates []Candidate) {
 	}
 }
 
-func (s *State) cancelItemUpload(id string) {
-	if cancel, ok := s.cancels[id]; ok {
-		delete(s.cancels, id)
-		if cancel != nil {
-			cancel()
-		}
-	}
-}
-
 func (s *State) cancelAllUploads() {
 	if len(s.cancels) == 0 {
 		return
@@ -1148,22 +1159,27 @@ func (s *State) cancelAllUploads() {
 	}
 }
 
-func (s *State) releaseOwnedThumb(id string) {
-	if bmp, ok := s.ownedThumbs[id]; ok {
-		delete(s.ownedThumbs, id)
-		if bmp != nil {
-			bmp.ReleasePixels()
-		}
+func (s *State) retainThumbnail(bmp *ui.Bitmap) {
+	if s.ownedThumbs == nil {
+		s.ownedThumbs = make(map[*ui.Bitmap]int)
+	}
+	s.ownedThumbs[bmp]++
+}
+
+func (s *State) releaseOwnedThumb(bmp *ui.Bitmap) {
+	if n := s.ownedThumbs[bmp]; n == 1 {
+		delete(s.ownedThumbs, bmp)
+		bmp.ReleasePixels()
+	} else if n > 1 {
+		s.ownedThumbs[bmp]--
 	}
 }
 
 func (s *State) releaseAllOwnedThumbs() {
-	for id, bmp := range s.ownedThumbs {
-		delete(s.ownedThumbs, id)
-		if bmp != nil {
-			bmp.ReleasePixels()
-		}
+	for bmp := range s.ownedThumbs {
+		bmp.ReleasePixels()
 	}
+	s.ownedThumbs = nil
 }
 
 func (s *State) effectiveMaxFiles() int {
@@ -1188,9 +1204,6 @@ func (s *State) allocIDAvoiding(reserved, used map[string]bool) string {
 		s.nextID++
 		cand := fmt.Sprintf("dz-%d", s.nextID)
 		if reserved[cand] || used[cand] || s.indexOf(cand) >= 0 {
-			continue
-		}
-		if _, hasThumb := s.ownedThumbs[cand]; hasThumb {
 			continue
 		}
 		if _, hasCancel := s.cancels[cand]; hasCancel {

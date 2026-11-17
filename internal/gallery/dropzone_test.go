@@ -216,7 +216,7 @@ func TestDropzoneFoldingAndCompanionInputPasteIsolation(t *testing.T) {
 					// Move focus out of TextInput so its caret-blink timer stops, then add two files
 					// to trigger CompactAt=2 folding + 5 MB size rejection and let springs settle.
 					tt.Key(0, ui.KeyTab)
-					d.State.Configure(d.rules(language, func() time.Time { return time.Time{} }))
+					d.State.Configure(d.rules(language, time.Time{}))
 					d.State.AddPaths([]string{validDoc, oversizedPDF})
 					tt.Frame()
 					tt.Advance(1500 * time.Millisecond)
@@ -234,5 +234,58 @@ func TestDropzoneFoldingAndCompanionInputPasteIsolation(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestDropzonePickerDropsSupersededResults(t *testing.T) {
+	picked := writePortableTestPNG(t, t.TempDir(), "picked.png")
+	for _, action := range []string{"Clear selection", "Replace with starter kit"} {
+		t.Run(action, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			var published func()
+			var deliver func([]string)
+			s.ConfigureHost(func(fn func()) { published = fn })
+			s.ConfigureFilePicker(func(_ dropzone.PickerRequest, fn func([]string)) { deliver = fn })
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/FileDropzone-01")
+			tt := ui.NewTester(s.View, 1180, 1320)
+			tt.SetLocale("en")
+			openPicker := func() {
+				t.Helper()
+				trigger, ok := tt.AccessByRole(ui.RoleButton, "Add files")
+				if !ok {
+					t.Fatal("picker trigger is missing")
+				}
+				b := trigger.Bounds
+				tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+			}
+			openPicker()
+			if deliver == nil {
+				t.Fatal("picker did not open")
+			}
+			deliver([]string{picked})
+			if published == nil {
+				t.Fatal("picker did not queue its result on the host")
+			}
+			mustClick(t, tt, action)
+			d := s.Dropzones.Forms[0]
+			count, receipt := d.State.Len(), d.LastSummary
+			published()
+			tt.Advance(time.Second)
+			if d.State.Len() != count || d.LastSummary != receipt || d.State.OwnedThumbnailCount() != 0 || slices.Contains(d.HostStored, "picked.png") {
+				t.Fatalf("stale picker result modified attachments, preview ownership or host receipt: %+v / %q", d.State.Items(), d.LastSummary)
+			}
+			deliver, published = nil, nil
+			openPicker()
+			if deliver == nil {
+				t.Fatal("stale picker completion prevented reopening the picker")
+			}
+			deliver(nil)
+			published()
+			if d.State.Len() != count || d.LastSummary != receipt {
+				t.Fatal("canceling the next picker changed selection or receipt")
+			}
+		})
 	}
 }

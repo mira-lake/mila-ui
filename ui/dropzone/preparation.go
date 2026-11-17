@@ -74,7 +74,7 @@ func (l *preparationLease) canceled() bool {
 	return false
 }
 
-func releasePreparedBatch(batch asyncPreparedBatch) {
+func releasePreparedBatch(batch *asyncPreparedBatch) {
 	releasePreparedCandidates(batch.candidates)
 	batch.lease.release()
 }
@@ -100,7 +100,8 @@ func (s *State) enqueueDropPaths(svc ui.Services, paths []string) {
 	for i, path := range paths {
 		copied[i] = strings.Clone(path)
 	}
-	locale, rules := s.effectiveLocale(), s.rules
+	locale := s.effectiveLocale()
+	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
 	s.startPreparation(svc, lease, func() []Candidate {
 		return preparePaths(copied, locale, rules, lease)
 	})
@@ -116,7 +117,8 @@ func (s *State) enqueueClipboardPNG(svc ui.Services, pngBytes []byte) {
 		return
 	}
 	copied := bytes.Clone(pngBytes)
-	locale, rules := s.effectiveLocale(), s.rules
+	locale := s.effectiveLocale()
+	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
 	s.startPreparation(svc, lease, func() []Candidate {
 		if cand, ok := preparePNGBytes("", copied, locale, rules, lease); ok {
 			return []Candidate{cand}
@@ -127,16 +129,12 @@ func (s *State) enqueueClipboardPNG(svc ui.Services, pngBytes []byte) {
 
 func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepare func() []Candidate) {
 	s.asyncMu.Lock()
-	if s.asyncClosed {
-		s.asyncMu.Unlock()
-		lease.release()
-		return
-	}
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})
 	}
 	lease.cancel = s.asyncCancel
-	epoch := s.asyncEpoch
+	batch := &asyncPreparedBatch{lease: lease}
+	s.asyncBatches = append(s.asyncBatches, batch)
 	s.asyncInFlight++
 	_ = s.condLocked()
 	s.asyncMu.Unlock()
@@ -153,6 +151,6 @@ func (s *State) startPreparation(svc ui.Services, lease *preparationLease, prepa
 			<-prepareWorkerSem
 		case <-lease.cancel:
 		}
-		s.finishAsyncBatch(svc, epoch, prepared, lease)
+		s.finishAsyncBatch(svc, batch, prepared)
 	}()
 }
