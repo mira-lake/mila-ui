@@ -116,8 +116,9 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 					c.Key("text")
 					expandabletext.Text(c, expanded, o.Text, expandabletext.Options{
 						Lines: lines, FontSize: theme.FontBody, LineHeight: 1.6,
-						MoreLabel: i18n.Text(c, "speechBubbleMore", nil),
-						LessLabel: i18n.Text(c, "speechBubbleLess", nil),
+						FadeBackground: background,
+						MoreLabel:      i18n.Text(c, "speechBubbleMore", nil),
+						LessLabel:      i18n.Text(c, "speechBubbleLess", nil),
 					})
 				}
 			})

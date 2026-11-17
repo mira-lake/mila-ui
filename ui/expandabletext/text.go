@@ -19,6 +19,9 @@ type Options struct {
 	FontSize, LineHeight       float32
 	Font, MoreLabel, LessLabel string
 	ReduceMotion               bool
+	// FadeBackground uses a painted edge over this opaque host surface instead
+	// of masking the entire text viewport. Translucent values keep the alpha mask.
+	FadeBackground ui.Color
 	// Duration sets the height transition time; nonpositive values use 240 ms.
 	Duration time.Duration
 	// Ease uses native easing; nil uses ui.EaseOut. Use a monotone 0..1 curve.
@@ -122,11 +125,19 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		// Coverage fades the glyphs themselves, so every underlying surface works.
 		if overflow && height < full {
 			fade := min(float32(1), (full-height)/max(1, cache.fadeHeight))
-			start := max(float32(0), 1-cache.fadeHeight/max(1, height))
-			clip.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-				{Color: ui.RGB(255, 255, 255), At: 0}, {Color: ui.RGB(255, 255, 255), At: start},
-				{Color: ui.RGB(255, 255, 255).Alpha(1 - fade), At: 1},
-			}})
+			if bg := o.FadeBackground; bg.A == 255 {
+				clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					h := min(cache.fadeHeight, r.H)
+					r.Y, r.H = r.Y+r.H-h, h
+					p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg.Alpha(fade), Angle: 180}, 0)
+				})
+			} else {
+				start := max(float32(0), 1-cache.fadeHeight/max(1, height))
+				clip.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+					{Color: ui.RGB(255, 255, 255), At: 0}, {Color: ui.RGB(255, 255, 255), At: start},
+					{Color: ui.RGB(255, 255, 255).Alpha(1 - fade), At: 1},
+				}})
+			}
 		}
 		if !overflow {
 			return
