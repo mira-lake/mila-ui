@@ -7,10 +7,60 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestRadioCardsGalleryPrimaryFormsReorderAndRevisit(t *testing.T) {
+	forms := []struct {
+		code, first, last string
+	}{
+		{"RadioCards-01", "Compact", "Focus"},
+		{"RadioCards-02", "Compact", "Focus"},
+		{"RadioCards-03", "Local", "Dedicated"},
+	}
+	for i, form := range forms {
+		t.Run(form.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			route := "#components/" + form.code
+			s.RestoreBrowserLocation(route)
+			tt := ui.NewTester(s.View, 1280, 1000)
+			label := func(key string) string { return radioCopy("zh-Hans", key) }
+			demo := &s.RadioCards.Forms[i]
+			mustClick(t, tt, label(form.first))
+			mustClick(t, tt, label("Reverse"))
+			if demo.Selected != "compact" || !demo.Reversed {
+				t.Fatalf("reorder lost original ID: selected %q, reversed %v", demo.Selected, demo.Reversed)
+			}
+			mustClick(t, tt, label(form.first))
+			tt.Key(0, ui.KeyHome)
+			if demo.Selected != "focus" || !tt.Focused(label(form.last)) {
+				t.Fatalf("Home did not choose the new first option: %q", demo.Selected)
+			}
+			mustClick(t, tt, label("Disable"))
+			info, ok := tt.AccessByRole(ui.RoleRadio, label(form.last))
+			if !ok || !info.Disabled || !info.Checked {
+				t.Fatalf("disabled group lost checked semantics: %+v", info)
+			}
+			s.RestoreBrowserLocation("#components")
+			tt.Frame()
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("radio motion kept the catalog active after leaving the form")
+			}
+			s.RestoreBrowserLocation(route)
+			tt.Frame()
+			info, ok = tt.AccessByRole(ui.RoleRadio, label(form.last))
+			if !ok || !info.Checked || !info.Disabled || s.RadioCards.Previews[i].Selected != "balanced" {
+				t.Fatalf("state after revisiting the form: radio %+v, preview %q", info, s.RadioCards.Previews[i].Selected)
+			}
+		})
+	}
+}
 
 func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 	for i, id := range radioCardIDs {
