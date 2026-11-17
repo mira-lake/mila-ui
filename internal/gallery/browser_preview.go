@@ -500,16 +500,16 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		s.buttonFamilyPreview(c, e.ID)
 		return
 	}
-	ui.Column(c).FillWidth().Gap(14).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		switch e.Index {
 		case 0:
-			ui.Text(c, "Aa  清楚的层级").FontSize(22).FontWeight(600)
+			ui.Text(c, "Aa  清楚的层级").FontSize(22).FixedLineHeight(26).FontWeight(600)
 			ui.Row(c).Gap(8).Children(func() {
 				for _, color := range []ui.Color{c.Theme().Text, theme.Colors(s.Dark).Secondary, theme.Colors(s.Dark).Brand, c.Theme().Accent} {
 					ui.Box(c).Size(38, 26).Radius(6).Background(color)
 				}
 			})
-			ui.Text(c, "标题 / 正文 / 辅助").FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Text(c, "标题 / 正文 / 辅助").FontSize(12).FixedLineHeight(18).TextColor(c.Theme().TextMuted)
 		}
 	})
 }

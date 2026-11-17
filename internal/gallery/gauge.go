@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -82,7 +83,7 @@ func renderGauge(c *ui.Context, index int, d *gaugeDemo) {
 			ui.Text(c, gaugeCopy(c.Locale(), "Context")).FontSize(theme.FontBody).FontWeight(500)
 			c.Key(d.Replay)
 			gauge.Gauge(c, o).AlignSelf(ui.Start)
-			ui.Text(c, fmt.Sprintf("%.0f / 200,000 tokens", o.Value)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, fmt.Sprintf("%s / 200,000 tokens", i18n.FormatNumber("en", o.Value, i18n.NumberOptions{Integer: true}))).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		})
 	} else {
 		c.Key(d.Replay)
@@ -124,7 +125,7 @@ func (d *gaugeDemo) source(index int, language string) string {
 		if index == 5 {
 			inner := strings.ReplaceAll(b.String(), "\n", "\n    ")
 			b.Reset()
-			fmt.Fprintf(&b, "ui.Column(c).Gap(theme.SpaceControl).Children(func() {\n    ui.Text(c, %q).FontSize(theme.FontBody).FontWeight(500)\n    %s.AlignSelf(ui.Start)\n    ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)\n})", o.Label, inner, fmt.Sprintf("%.0f / 200,000 tokens", o.Value))
+			fmt.Fprintf(&b, "ui.Column(c).Gap(theme.SpaceControl).Children(func() {\n    ui.Text(c, %q).FontSize(theme.FontBody).FontWeight(500)\n    %s.AlignSelf(ui.Start)\n    ui.Text(c, %q).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)\n})", o.Label, inner, fmt.Sprintf("%s / 200,000 tokens", i18n.FormatNumber("en", o.Value, i18n.NumberOptions{Integer: true})))
 		}
 		return b.String()
 	})

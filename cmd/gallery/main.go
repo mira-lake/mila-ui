@@ -23,9 +23,15 @@ func main() {
 	light := flag.Bool("light", false, "light theme")
 	buttons := flag.Bool("buttons", false, "open buttons page")
 	page := flag.Int("page", -1, "gallery page index; overrides buttons")
+	font := flag.String("font", "system", "interface font: system or geist")
 	flag.Parse()
+	family, err := configureTypeface(*font)
+	if err != nil {
+		log.Printf("Interface font unavailable; using system font: %v", err)
+	}
 
 	s := gallery.New()
+	s.ConfigureTypeface(family)
 	s.ConfigureLanguage(mygo.App.SetLocale)
 	s.ComponentsOnly = *componentsOnly
 	if s.ComponentsOnly {

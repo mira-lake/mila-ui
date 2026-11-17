@@ -112,7 +112,7 @@ func buildSteps(c *ui.Context, items []StepItem, o StepperOptions) {
 						ui.Box(c).Grow(1).MinWidth(theme.SpaceSection).Height(1).Background(stepConnectorColor(c, item.State)).AccessHidden(true)
 					}
 				})
-				stepDetail(c, item, stateName, stepperMarkerSize+theme.SpaceControl, o)
+				stepDetail(c, item, stateName, stepperMarkerSize+theme.SpaceControl, ui.Start, o)
 			})
 		}
 	})
@@ -178,19 +178,19 @@ func stepConnectorColor(c *ui.Context, state status.StatusState) ui.Color {
 	}
 	return c.Theme().Border
 }
-func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, o StepperOptions) {
+func stepDetail(c *ui.Context, item StepItem, stateName string, indent float32, align ui.Align, o StepperOptions) {
 	if item.Detail == "" && item.Caption == "" && o.Style != StepperDots {
 		return
 	}
-	ui.Column(c).FillWidth().MinWidth(0).PaddingStart(indent).Gap(theme.SpaceMicro).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).PaddingStart(indent).Gap(theme.SpaceMicro).AlignItems(align).Children(func() {
 		if item.Caption != "" {
-			ui.Text(c, item.Caption).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			ui.Text(c, item.Caption).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).TextAlign(align)
 		}
 		if o.Style == StepperDots {
-			ui.Text(c, stateName).FontSize(theme.FontCaption).TextColor(stepTextColor(c, item, o))
+			ui.Text(c, stateName).FontSize(theme.FontCaption).TextColor(stepTextColor(c, item, o)).TextAlign(align)
 		}
 		if item.Detail != "" {
-			ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(stepTextColor(c, item, o))
+			ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(stepTextColor(c, item, o)).TextAlign(align)
 		}
 	})
 }
@@ -213,7 +213,7 @@ func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, 
 					b.Current(ui.CurrentStep)
 				}
 			}
-			stepDetail(c, item, stateName, 0, o)
+			stepDetail(c, item, stateName, 0, ui.Start, o)
 		})
 	})
 }
@@ -237,7 +237,7 @@ func belowStep(c *ui.Context, item StepItem, title, stateName string, index int,
 	})
 	ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceMicro, theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(500).TextColor(stepTextColor(c, item, o)).MaxWidth(160)
-		stepDetail(c, item, stateName, 0, o)
+		stepDetail(c, item, stateName, 0, ui.Center, o)
 	})
 }
 func currentStep(current bool) ui.Current {

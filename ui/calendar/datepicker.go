@@ -154,7 +154,12 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			surface.StylePopover(c, panel).Width(min(width, w-24)).Label(o.Label)
 			r := anchor.Bounds()
 			room := max(r.Y, h-r.Y-r.H) - 62
-			ui.Scroll(c).MaxHeight(max(80, room)).MinHeight(0).MinWidth(0).Gap(theme.SpaceControl).Children(func() {
+			if o.Confirm {
+				// Bound the whole composition so draft updates cannot push its
+				// fixed actions beyond the attached popup's visible height.
+				panel.MaxHeight(max(80, room))
+			}
+			ui.Scroll(c).MaxHeight(max(80, room)).MinHeight(0).MinWidth(0).Shrink(1).Clip().Gap(theme.SpaceControl).Children(func() {
 				if len(presets) > 0 {
 					ui.Row(c).Wrap().Gap(theme.SpaceMicro).Children(func() {
 						for _, p := range presets {
@@ -173,7 +178,9 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 						}
 					},
 				})
-				if o.Confirm {
+			})
+			if o.Confirm {
+				ui.Column(c.Key("footer")).FillWidth().Shrink(0).Gap(theme.SpaceControl).Children(func() {
 					if !s.draft.Start.IsZero() {
 						summary := dateDisplay(c, s.draft.Start, o.Mode)
 						if o.Mode == CalendarRange {
@@ -190,8 +197,8 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 						c.Key("apply")
 						button.Button(c, calendarText(c, "Apply"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Primary, Disabled: o.ReadOnly || !o.Constraints.AllowsRange(s.draft.DateRange)}}).OnClick(func() { adopt(s.draft); s.Open = false })
 					})
-				}
-			})
+				})
+			}
 		})
 	})
 	return anchor

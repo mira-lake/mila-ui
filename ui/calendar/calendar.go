@@ -116,7 +116,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 				c.Key(m)
 				ui.Column(c).Width(280).Gap(theme.SpaceMicro).Children(func() {
 					month := s.month.AddDate(0, m, 0)
-					calendarHeader(c, s, o, month, m)
+					calendarHeader(c, s, o, month, m, months)
 					if o.Mode >= CalendarMonth || s.zoom {
 						calendarUnits(c, s, o, month, pick)
 						return
@@ -207,7 +207,7 @@ func calendarCell(c *ui.Context, text, label string, selected, inside, today, ou
 	b.Children(func() { ui.Text(c, text).FontSize(theme.FontBody).FontWeight(500).FontFeatures("tnum").TextColor(fg) })
 	return b
 }
-func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month time.Time, index int) {
+func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month time.Time, index, months int) {
 	ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 		arrow := func(back bool) {
 			key, label, icon := "next", calendarText(c, "Next"), icons.ChevronRight()
@@ -246,7 +246,11 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 		} else {
 			button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Grow(1).OnClick(func() { s.zoom = !s.zoom; s.unitCursor = int(s.cursor.Month()) - 1; s.unitFocus = s.zoom })
 		}
-		arrow(false)
+		if index == months-1 {
+			arrow(false)
+		} else {
+			ui.Box(c).Size(28, 28)
+		}
 	})
 }
 func calendarAllows(o CalendarOptions, first time.Weekday, day time.Time) bool {
