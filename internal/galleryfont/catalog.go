@@ -1,4 +1,4 @@
-// Package galleryfont owns the gallery host's optional interface font assets.
+// Package galleryfont owns the gallery host's default interface font assets.
 // Consumers of ui/theme do not embed these files or change their default font.
 package galleryfont
 

@@ -1,7 +1,7 @@
 // The host owns font loading. MyGo's Canvas engine starts only after this gate.
 window.prepareMilaTypeface = async function () {
   const params = new URLSearchParams(location.search);
-  const requested = params.get('font') || 'system';
+  const requested = params.get('font') || 'geist';
   const state = window.milaTypeface = {requested, selected: 'system', ready: false, faces: [], error: null};
   const label = document.getElementById('typeface-status');
   const show = text => { if (label) label.textContent = text; };
@@ -46,7 +46,7 @@ window.prepareMilaTypeface = async function () {
   } catch (error) {
     faces.forEach(face => document.fonts.delete(face));
     state.error = String(error);
-    show('候选字体加载失败 · 已使用系统字体');
+    show('字体加载失败 · 已使用系统字体');
   } finally {
     clearTimeout(timer);
     finish();

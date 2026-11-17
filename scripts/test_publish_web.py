@@ -114,8 +114,11 @@ class LocalPreviewTest(unittest.TestCase):
                     publisher.main()
                 public = output_root/'build-1/public'
                 self.assertTrue((public/'index.html').is_file())
-                self.assertNotIn('prepareMilaTypeface', (public/'index.html').read_text())
-                self.assertFalse((public/'fonts.json').exists())
+                html = (public/'index.html').read_text()
+                self.assertLess(html.index('await window.prepareMilaTypeface();'), html.index('new Go()'))
+                self.assertNotIn('font-trial', (public/'index.html').read_text())
+                self.assertTrue((public/'fonts.json').is_file())
+                self.assertEqual(json.loads((public/'version.json').read_text())['interface_font'], 'geist-noto-sc')
                 self.assertEqual(len(list((public/'assets').glob('*.wasm.gz'))), 1)
                 self.assertEqual(json.loads((public/'version.json').read_text())['commit'], 'source-sha')
                 self.assertFalse((output_root/'build-1/deployment.json').exists())

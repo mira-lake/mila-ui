@@ -1,8 +1,8 @@
-# Optional gallery interface fonts
+# Gallery interface fonts
 
-These SIL Open Font License 1.1 fonts belong to the gallery host's opt-in
-`--font=geist` / Web `?font=geist` trial. Importing `ui/theme` does not include
-these assets or select them. The system font remains the library default.
+These SIL Open Font License 1.1 fonts provide the gallery's default interface
+family: Geist for Latin/digits, Noto Sans SC for Chinese. Importing `ui/theme`
+does not embed assets; consuming hosts own their registration and selection.
 
 - **Geist**: [official v1.9.2 release](https://github.com/vercel/geist-font/releases/tag/v1.9.2),
   `Geist/variable/Geist[wght].ttf` and `Geist-Italic[wght].ttf` in the official archive.
