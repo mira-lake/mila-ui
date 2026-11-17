@@ -196,7 +196,7 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 					})
 				}
 			}
-			c.Key("editor")
+			c.Key(0) // Tag keys are strings, including user-entered "editor".
 			var editor ui.Element
 			if completion {
 				cb = ui.ComboboxBase(c, &state.Draft)
@@ -254,10 +254,10 @@ func Input(c *ui.Context, state *State, values *[]string, o Options) ui.Element 
 		if !editable || state.composing {
 			cb.SetOpen(false)
 		}
-		suggestionPopup(c, cb, field, state, *values, o.Suggestions)
-		if value, chosen := cb.Chosen(); chosen && editable && !state.composing {
-			matches, create := suggestionValues(o.Suggestions, *values, state.Draft)
-			if !slices.Contains(matches, value) && !(create && value == strings.TrimSpace(state.Draft)) {
+		suggestionPopup(c, cb, field, *values, o.Suggestions, state.Draft)
+		if choice, chosen := cb.Chosen(); chosen && editable && !state.composing {
+			value, valid := suggestionChoice(choice, o.Suggestions, *values, state.Draft)
+			if !valid {
 				return root
 			}
 			state.Draft = value

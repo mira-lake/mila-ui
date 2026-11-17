@@ -3,6 +3,7 @@ package taginput
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -10,34 +11,78 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	candidatePrefix = "candidate:"
+	createPrefix    = "create:"
+)
+
+// fold returns a representative of each rune's EqualFold class. Using the
+// same fold for substrings and identity keeps the first directory spelling.
+func fold(value string) string {
+	return strings.Map(func(r rune) rune {
+		if r > unicode.MaxASCII {
+			first := r
+			for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+				first = min(first, next)
+			}
+			r = first
+		}
+		if r >= 'A' && r <= 'Z' {
+			return r + ('a' - 'A')
+		}
+		return r
+	}, value)
+}
+
 // suggestionValues projects the current host directory without mutating it.
 // Exact matches come first, and suppress the separate creation action.
-func suggestionValues(directory, selected []string, draft string) (matches []string, create bool) {
-	query := strings.TrimSpace(draft)
-	contains := func(values []string, value string) bool {
-		return slices.ContainsFunc(values, func(v string) bool { return strings.EqualFold(strings.TrimSpace(v), value) })
+func suggestionValues(directory, selected []string, query string) (matches []string, create bool) {
+	foldedQuery := fold(query)
+	seen := make(map[string]struct{}, len(selected))
+	for _, value := range selected {
+		seen[fold(strings.TrimSpace(value))] = struct{}{}
 	}
-	if query != "" && contains(selected, query) {
+	if _, exists := seen[foldedQuery]; query != "" && exists {
 		return nil, false
 	}
-	exact := contains(directory, query)
+	var exact string
 	for _, raw := range directory {
 		value := strings.TrimSpace(raw)
-		if value == "" || contains(selected, value) || contains(matches, value) || (!strings.EqualFold(value, query) && !strings.Contains(strings.ToLower(value), strings.ToLower(query))) {
+		if value == "" {
 			continue
 		}
-		if strings.EqualFold(value, query) {
-			matches = append([]string{value}, matches...)
+		key := fold(value)
+		if _, exists := seen[key]; exists || !strings.Contains(key, foldedQuery) {
+			continue
+		}
+		seen[key] = struct{}{}
+		if key == foldedQuery {
+			exact = value
 		} else {
 			matches = append(matches, value)
 		}
 	}
-	return matches, query != "" && !exact
+	if exact != "" {
+		matches = slices.Insert(matches, 0, exact)
+	}
+	return matches, query != "" && exact == ""
 }
 
-func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, state *State, selected, directory []string) {
-	matches, create := suggestionValues(directory, selected, state.Draft)
+// suggestionChoice rechecks the action against current host values. A row
+// pressed before a directory change cannot change from choosing to creating.
+func suggestionChoice(choice string, directory, selected []string, draft string) (string, bool) {
+	query := strings.TrimSpace(draft)
+	matches, create := suggestionValues(directory, selected, query)
+	if value, ok := strings.CutPrefix(choice, candidatePrefix); ok {
+		return value, slices.Contains(matches, value)
+	}
+	return query, create && choice == createPrefix+query
+}
+
+func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selected, directory []string, draft string) {
 	cb.Popup(func(panel ui.Element) {
+		query := strings.TrimSpace(draft)
+		matches, create := suggestionValues(directory, selected, query)
 		t := c.Theme()
 		width, height := c.Size()
 		// Native anchoring keeps a four-DIP edge gutter; bound explicit width
@@ -47,19 +92,19 @@ func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, state
 			AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).Radius(t.Radius).Border(1, t.Border).
 			Role(ui.RoleListBox)
 		ui.Scroll(c).FillWidth().MaxHeight(min(float32(280), max(float32(64), height-40))).Children(func() {
-			row := func(value, label string) {
-				c.Key(value)
-				item := cb.Item(value).Role(ui.RoleOption).Label(label).FillWidth().MinWidth(0).Padding(8, 12).Radius(t.Radius)
+			row := func(choice, label string) {
+				c.Key(choice)
+				item := cb.Item(choice).Role(ui.RoleOption).Label(label).FillWidth().MinWidth(0).Padding(8, 12).Radius(t.Radius)
 				if item.Highlighted() {
 					item.Background(t.Accent).TextColor(t.AccentText)
 				}
 				item.Children(func() { ui.Text(c, label).FontSize(theme.FontBody).MinWidth(0).LineHeight(1.5).AccessHidden(true) })
 			}
 			for _, value := range matches {
-				row(value, value)
+				row(candidatePrefix+value, value)
 			}
 			if create {
-				row(strings.TrimSpace(state.Draft), i18n.Text(c, "tagInputCreate", map[string]any{"label": strings.TrimSpace(state.Draft)}))
+				row(createPrefix+query, i18n.Text(c, "tagInputCreate", map[string]any{"label": query}))
 			}
 			if len(matches) == 0 && !create {
 				ui.Text(c, i18n.Text(c, "selectEmpty", nil)).FontSize(theme.FontBody).Padding(8, 12).TextColor(t.TextMuted)
