@@ -192,3 +192,58 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 		t.Fatal("navigation discarded the host-owned multiline draft")
 	}
 }
+
+func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
+	for _, tc := range []struct {
+		id, title, bounds string
+	}{
+		{"textarea-fixed", "固定高度", "MinLines: 4, MaxLines: 4"},
+		{"textarea-auto", "随内容增高", "MinLines: 3, MaxLines: 8"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.id)
+			tt := ui.NewTester(s.View, 1440, 900)
+			mustClick(t, tt, "多行正文")
+			draft := "e\u0301 👩‍💻\n第二行"
+			tt.SetClipboard(draft)
+			tt.Command("paste")
+			mustClick(t, tt, "展示错误状态")
+			editor, ok := tt.Access("多行正文")
+			if !ok || !editor.Multiline || !editor.Invalid || editor.Value != draft {
+				t.Fatalf("validation mark changed the draft or editor semantics: %+v", editor)
+			}
+			copyLabel := galleryText("zh-Hans", "codeAction", map[string]any{
+				"action": galleryText("zh-Hans", "documentCodeCopy"), "example": tc.title,
+			})
+			mustClick(t, tt, copyLabel)
+			source := tt.Clipboard()
+			if !strings.Contains(source, "textarea.TextArea(") || !strings.Contains(source, "Invalid: true") || !strings.Contains(source, tc.bounds) {
+				t.Fatalf("copied code did not match the active editor: %s", source)
+			}
+			mustClick(t, tt, "展示错误状态")
+			editor, ok = tt.Access("多行正文")
+			if !ok || editor.Invalid || editor.Value != draft {
+				t.Fatalf("clearing validation changed the draft or left it invalid: %+v", editor)
+			}
+		})
+	}
+}
+
+func BenchmarkTextAreaGalleryWarmFrame(b *testing.B) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/textarea-auto")
+	tt := ui.NewTester(s.View, 1440, 900)
+	if err := tt.Click("多行正文"); err != nil {
+		b.Fatal(err)
+	}
+	tt.Type("正文\nSecond line 👩‍💻")
+	b.ReportAllocs()
+	for b.Loop() {
+		tt.Frame()
+	}
+}
