@@ -1,0 +1,184 @@
+package hovercard_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
+)
+
+func TestPendingHoverRestartsAfterUnavailable(t *testing.T) {
+	for _, mode := range []string{"disabled", "nil content", "hidden window"} {
+		t.Run(mode, func(t *testing.T) {
+			var scope hovercard.Scope
+			unavailable := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.Key("trigger")
+				b := button.Button(c, "reference", button.ButtonOptions{})
+				content := func() { ui.Text(c, "Preview") }
+				if mode == "nil content" && unavailable {
+					content = nil
+				}
+				hovercard.HoverCard(c, b, hovercard.Options{
+					Scope: &scope, Disabled: mode == "disabled" && unavailable, ReduceMotion: true,
+				}, content)
+			}, 440, 260)
+
+			moveToHoverTrigger(t, tt, "reference")
+			tt.Advance(hovercard.DefaultOpenDelay / 2)
+			unavailable = true
+			if mode == "hidden window" {
+				tt.SetWindowHidden(true)
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			if scope.IsOpen() || tt.FramePending() {
+				t.Fatal("unavailable trigger left an open preview or scheduled frames")
+			}
+
+			unavailable = false
+			if mode == "hidden window" {
+				tt.SetWindowHidden(false)
+			}
+			moveToHoverTrigger(t, tt, "reference")
+			tt.Frame()
+			tt.Advance(hovercard.DefaultOpenDelay - 20*time.Millisecond)
+			if scope.IsOpen() {
+				t.Fatal("restored trigger reused hover time from before it was unavailable")
+			}
+			tt.Advance(25 * time.Millisecond)
+			if !scope.IsOpen() {
+				t.Fatal("restored trigger did not open after a fresh hover delay")
+			}
+		})
+	}
+}
+
+func TestKeyboardPreviewSurvivesCancelledWarmHandoff(t *testing.T) {
+	for _, names := range [][]string{{"focused", "successor"}, {"successor", "focused"}} {
+		t.Run(names[0]+" first", func(t *testing.T) {
+			var scope hovercard.Scope
+			var events []bool
+			cancel := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).Padding(24).Gap(20).Children(func() {
+					for _, name := range names {
+						c.Key(name)
+						b := button.Button(c, name, button.ButtonOptions{})
+						o := hovercard.Options{ID: name, Scope: &scope, ReduceMotion: true}
+						if name == "successor" {
+							o.Disabled = cancel
+						} else {
+							o.OnOpenChange = func(open bool) { events = append(events, open) }
+						}
+						hovercard.HoverCard(c, b, o, func() { ui.Text(c, name+" preview") })
+					}
+				})
+			}, 550, 320)
+			tt.Key(0, ui.KeyTab)
+			if names[0] == "successor" {
+				tt.Key(0, ui.KeyTab)
+			}
+			if scope.ActiveID() != "focused" {
+				t.Fatalf("setup: active preview = %q, want focused", scope.ActiveID())
+			}
+			moveToHoverTrigger(t, tt, "successor")
+			cancel = true
+			tt.Advance(hovercard.DefaultWarmDelay + 5*time.Millisecond)
+			if scope.ActiveID() != "focused" || !tt.HasText("focused preview") || !slices.Equal(events, []bool{true}) {
+				t.Fatalf("cancelled successor displaced focused preview: active=%q events=%v", scope.ActiveID(), events)
+			}
+		})
+	}
+}
+
+func moveToHoverTrigger(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	b, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok {
+		t.Fatalf("missing %q trigger", label)
+	}
+	tt.Move(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+}
+
+func TestWarmWindowCanDisableWarmHandoff(t *testing.T) {
+	var scope hovercard.Scope
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Padding(24).Gap(20).Children(func() {
+			for _, name := range []string{"first", "second"} {
+				c.Key(name)
+				b := button.Button(c, name, button.ButtonOptions{})
+				hovercard.HoverCard(c, b, hovercard.Options{
+					ID: name, Scope: &scope, WarmWindow: -1, ReduceMotion: true,
+				}, func() { ui.Text(c, name+" preview") })
+			}
+		})
+	}, 550, 320)
+	tt.Key(0, ui.KeyTab)
+	moveToHoverTrigger(t, tt, "second")
+	tt.Advance(hovercard.DefaultWarmDelay + 5*time.Millisecond)
+	if scope.ActiveID() != "first" {
+		t.Fatalf("warm timing used with warm handoff disabled: active=%q", scope.ActiveID())
+	}
+	tt.Advance(hovercard.DefaultOpenDelay)
+	if scope.ActiveID() != "second" {
+		t.Fatalf("cold hover did not hand off at its deadline: active=%q", scope.ActiveID())
+	}
+}
+
+func TestIndependentScopesCanReusePreviewID(t *testing.T) {
+	var scopes [2]hovercard.Scope
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).Padding(24).Gap(220).Children(func() {
+			for i, name := range []string{"first", "second"} {
+				c.Key(name)
+				b := button.Button(c, name, button.ButtonOptions{})
+				hovercard.HoverCard(c, b, hovercard.Options{
+					ID: "reference", Scope: &scopes[i], Width: 130, ReduceMotion: true,
+				}, func() { ui.Text(c, name+" preview") })
+			}
+		})
+	}, 550, 320)
+	tt.Key(0, ui.KeyTab)
+	moveToHoverTrigger(t, tt, "second")
+	tt.Advance(hovercard.DefaultOpenDelay + 5*time.Millisecond)
+	if !scopes[0].IsOpen() || !scopes[1].IsOpen() ||
+		!tt.HasText("first preview") || !tt.HasText("second preview") {
+		t.Fatal("independent scopes did not render both previews with the same public ID")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !scopes[0].IsOpen() || scopes[1].IsOpen() ||
+		!tt.HasText("first preview") || tt.HasText("second preview") {
+		t.Fatal("Escape did not dismiss only the top preview")
+	}
+}
+
+func TestClippedKeyboardTriggerDoesNotReopen(t *testing.T) {
+	var scope hovercard.Scope
+	var scroll ui.ScrollState
+	var events []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Scroll(c).Fill().TrackScroll(&scroll).Padding(20).Children(func() {
+			c.Key("trigger")
+			b := button.Button(c, "reference", button.ButtonOptions{})
+			hovercard.HoverCard(c, b, hovercard.Options{
+				Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) { events = append(events, open) },
+			}, func() { ui.Text(c, "Preview") })
+			ui.Box(c).Size(100, 800)
+		})
+	}, 480, 320)
+	tt.Key(0, ui.KeyTab)
+	if !scope.IsOpen() {
+		t.Fatal("setup: keyboard focus did not open preview")
+	}
+	scroll.Y = 200
+	for range 5 {
+		tt.Frame()
+	}
+	if scope.IsOpen() || !slices.Equal(events, []bool{true, false}) {
+		t.Fatalf("clipped trigger retained or reopened its preview: open=%v events=%v", scope.IsOpen(), events)
+	}
+}

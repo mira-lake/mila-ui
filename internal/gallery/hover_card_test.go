@@ -185,3 +185,62 @@ func TestCopiedHoverCardSnippet%d(t *testing.T) {
 		t.Fatalf("copied hovercard snippets failed: %v\n%s", err, output)
 	}
 }
+
+func TestHoverCardBrowserDetailRemountAndIdle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.locale = "en"
+	s.RestoreBrowserLocation("#components/HoverCard-03")
+	s.HoverCards.Forms[2].ensureSeeded()
+	s.HoverCards.Forms[2].Placement = "end"
+	s.HoverCards.Forms[2].Reduced = true
+	builds := 0
+	tt := ui.NewTesterWith(func(c *ui.Context) {
+		builds++
+		s.View(c)
+	}, 560, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+
+	scope := &s.HoverCards.Forms[2].Scope
+	openLog := func() {
+		t.Helper()
+		log, ok := tt.AccessByRole(ui.RoleButton, hoverCardCopy("en", "LogTrigger"))
+		if !ok {
+			t.Fatal("missing log trigger in placement detail")
+		}
+		tt.Move(log.Bounds.X+log.Bounds.W/2, log.Bounds.Y+log.Bounds.H/2)
+		tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
+		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+		if !ok || scope.ActiveID() != "verification-log" {
+			t.Fatalf("placement detail did not open log preview: active=%q bounds=%+v", scope.ActiveID(), tip.Bounds)
+		}
+		if tip.Bounds.X < 11.5 || tip.Bounds.X+tip.Bounds.W > 548.5 ||
+			tip.Bounds.Y < 11.5 || tip.Bounds.Y+tip.Bounds.H > 788.5 {
+			t.Fatalf("log preview escaped narrow window margins: %+v", tip.Bounds)
+		}
+	}
+	assertIdle := func() {
+		t.Helper()
+		before := builds
+		tt.Advance(time.Second)
+		if builds != before || tt.FramePending() {
+			t.Fatalf("placement detail kept scheduling work: builds %d -> %d, pending=%v", before, builds, tt.FramePending())
+		}
+	}
+
+	openLog()
+	assertIdle()
+	s.RestoreBrowserLocation("#components")
+	tt.Frame()
+	if scope.IsOpen() {
+		t.Fatal("hidden placement detail retained an open hover card")
+	}
+	assertIdle()
+
+	s.RestoreBrowserLocation("#components/HoverCard-03")
+	tt.Move(1, 1)
+	tt.Frame()
+	openLog()
+	assertIdle()
+}
