@@ -3,6 +3,7 @@ package gallery
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -27,15 +28,23 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 				}, width, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				label := d.ItemLabels["conversation-tests"]
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+idleText)
-				if !ok || row.Bounds.H != 44 {
+				if !ok || row.Bounds.H != projectNavigationRowHeight {
 					t.Fatal("long title lost its full accessible name or single row height")
 				}
 				text, ok := tt.Find(label)
-				if !ok || text.X+text.W > row.Bounds.X+row.Bounds.W-64 {
+				if !ok || text.X+text.W > row.Bounds.X+row.Bounds.W-80 {
 					t.Fatal("long title overlaps the reserved status/action area")
 				}
 				shot(t, tt, fmt.Sprintf("long-title-%d-dark-%t", width, dark))
-				x, y := int(row.Bounds.X+row.Bounds.W-58), int(row.Bounds.Y+row.Bounds.H/2)
+				x, y := int(row.Bounds.X+row.Bounds.W-62), int(row.Bounds.Y+row.Bounds.H/2)
+				_, ok = tt.AccessByRole(ui.RoleTreeItem, "展开更多 · 2 · 隐藏的未读会话 · 1")
+				if !ok {
+					t.Fatal("More lost its accessible hidden-unread count")
+				}
+				count, ok := tt.Find("1")
+				if !ok || math.Abs(float64(count.X+count.W/2-float32(x))) > 1 {
+					t.Fatalf("hidden-unread count and resident dot are in different columns: count=%+v dot=%d", count, x)
+				}
 				resident := tt.Image().RGBAAt(x, y)
 				if resident == tt.Image().RGBAAt(x, y+6) {
 					t.Fatal("resident idle conversation lost its solid gray dot")
@@ -397,8 +406,8 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			if !ok {
 				t.Fatal("conversation title missing")
 			}
-			icon := ui.Rect{X: text.X - 28, Y: text.Y + (text.H-16)/2, W: 16, H: 16}
-			dot := ui.Rect{X: row.Bounds.X + row.Bounds.W - 64, Y: row.Bounds.Y + row.Bounds.H/2 - 7, W: 12, H: 14}
+			icon := ui.Rect{X: text.X - 24, Y: text.Y + (text.H-16)/2, W: 16, H: 16}
+			dot := ui.Rect{X: row.Bounds.X + row.Bounds.W - 68, Y: row.Bounds.Y + row.Bounds.H/2 - 7, W: 12, H: 14}
 			pixels := func(r ui.Rect) []byte {
 				var out []byte
 				for y := int(r.Y); y < int(r.Y+r.H); y++ {

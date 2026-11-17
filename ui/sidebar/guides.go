@@ -2,79 +2,123 @@ package sidebar
 
 import "github.com/egoist/mygo/ui"
 
-const connectedIndent = 28
+const (
+	connectedIndent     float32 = 40
+	guideMarkerInset    float32 = 8
+	guideLeadingPadding         = guideMarkerInset + 2
+)
 
-type treeGuideStyle struct {
-	inset, step, elbow, gap, stem float32
-	stroke, active                ui.Color
+// Only handles cross the build/paint boundary. Their committed geometry keeps
+// the rails attached during native disclosure, scrolling and row removal.
+type guideRow struct {
+	handle               *ui.Handle
+	depth                int
+	children             []int
+	target               guideTarget
+	trunk, elbow, marker float32
+	group, current       bool
 }
 
-// path records whether each visible ancestor level has a following sibling.
-// Painting inside the existing row preserves its full-width hit target and
-// native tree navigation; the last child ends its connector at the elbow.
-func drawTreeGuides(c *ui.Context, row ui.Element, path []bool, active, expanded bool, style treeGuideStyle) {
-	if len(path) == 0 && !expanded {
-		return
+// The SDK retains bound handles until the window closes. A pool at the
+// window root reuses geometry slots across disclosure and sidebar remounts.
+type guideHandlePoolKey uint64
+
+func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool) ui.Color {
+	t := c.Theme()
+	fill := ui.Transparent
+	switch {
+	case interactive && row.Pressed():
+		fill = t.SurfacePressed.Alpha(.72)
+	case interactive && row.Hovered():
+		fill = t.SurfaceHover.Alpha(.55)
 	}
+	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
+		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(8).Radius(6).Background(ui.Transparent)
+	if fill.A != 0 {
+		row.Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, fill, 6) })
+	}
+	if row.FocusVisible() {
+		row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Focus, 6, 1) })
+	}
+	return fill
+}
+
+func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow) {
+	t := c.Theme()
 	rtl := c.Direction() == ui.RightToLeft
-	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if expanded {
-			x := style.inset + float32(len(path))*style.step
-			if rtl {
-				x = r.W - x
-			}
-			p.Fill(ui.Rect{X: r.X + x - .5, Y: r.Y + r.H/2 + style.stem, W: 1, H: r.H/2 - style.stem + style.gap/2}, style.stroke, 0)
+	root.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+		bounds := make([]ui.Rect, len(rows))
+		for i, row := range rows {
+			bounds[i] = row.handle.Bounds(c)
 		}
-		for level, continues := range path {
-			direct := level == len(path)-1
-			if !continues && !direct {
+		xAt := func(i int, inset float32) float32 {
+			r := bounds[i]
+			x := float32(rows[i].depth)*connectedIndent + inset
+			if rtl {
+				return r.X + r.W - x
+			}
+			return r.X + x
+		}
+		center := func(i int) float32 { return bounds[i].Y + bounds[i].H/2 }
+		vertical := func(x, y, end, width float32, ink ui.Color) {
+			if end > y {
+				p.Fill(ui.Rect{X: x - width/2, Y: y, W: width, H: end - y}, ink, 0)
+			}
+		}
+		horizontal := func(x, end, y, width float32, ink ui.Color) {
+			p.Fill(ui.Rect{X: min(x, end), Y: y - width/2, W: max(x, end) - min(x, end), H: width}, ink, 0)
+		}
+		marker := func(i int, ink ui.Color) {
+			y := center(i)
+			vertical(xAt(i, -guideMarkerInset), y-6, y+6, 1.5, ink)
+		}
+
+		base := t.Text.Alpha(.18)
+		for i, row := range rows {
+			if row.group {
+				ink := t.Text.Alpha(.28)
+				if row.current {
+					ink = t.Text
+				}
+				marker(i, ink)
+			} else if row.marker > 0 {
+				marker(i, t.Text.Alpha(row.marker))
+			}
+			if len(row.children) == 0 {
 				continue
 			}
-			color := style.stroke
-			if direct && active {
-				color = style.active
-			}
-			x := style.inset + float32(level)*style.step
-			if rtl {
-				x = r.W - x
-			}
-			h := r.H + style.gap
-			if direct && !continues {
-				h = r.H/2 + style.gap/2
-			}
-			p.Fill(ui.Rect{X: r.X + x - .5, Y: r.Y - style.gap/2, W: 1, H: h}, color, 0)
-			if direct {
-				if rtl {
-					x -= style.elbow
-				}
-				p.Fill(ui.Rect{X: r.X + x, Y: r.Y + r.H/2, W: style.elbow, H: 1}, color, 0)
+			start := bounds[i].Y + bounds[i].H
+			x := xAt(i, 14)
+			last := row.children[len(row.children)-1]
+			vertical(x, start, center(last), 1, base)
+			for _, child := range row.children {
+				horizontal(x, xAt(child, -guideMarkerInset), center(child), 1, base)
 			}
 		}
-	})
-}
 
-// Keep the rail in its own gutter, outside the quieter selection surface.
-func styleConnectedRow(c *ui.Context, row ui.Element, depth int, selected bool) {
-	t := c.Theme()
-	row.Height(44).Padding(0, 16).PaddingStart(16 + float32(depth)*connectedIndent).Gap(12).Background(ui.Transparent)
-	inset := float32(depth)*connectedIndent + 4
-	color := ui.Transparent
-	if selected {
-		color = t.Accent.Alpha(.09)
-	} else if row.Hovered() {
-		color = t.SurfaceHover.Alpha(.65)
-	}
-	focus, rtl := row.FocusVisible(), c.Direction() == ui.RightToLeft
-	row.Draw(func(p *ui.Painter, r ui.Rect) {
-		pill := ui.Rect{X: r.X + inset, Y: r.Y + 2, W: r.W - inset - 4, H: r.H - 4}
-		if rtl {
-			pill.X = r.X + 4
-		}
-		if color.A > 0 {
-			p.Fill(pill, color, 8)
-		}
-		if focus {
-			p.Stroke(pill, t.Focus, 8, 1)
+		// A trunk has one animated endpoint. Direct-child junctions are its
+		// stops, so a retarget keeps the already-lit portion and follows reflow.
+		for i, row := range rows {
+			if len(row.children) == 0 || row.trunk <= 0 {
+				continue
+			}
+			start := bounds[i].Y + bounds[i].H
+			x := xAt(i, 14)
+			reach := min(row.trunk, float32(len(row.children)))
+			stop := int(reach)
+			end := start
+			if stop > 0 {
+				end = center(row.children[stop-1])
+			}
+			if stop < len(row.children) {
+				end += (center(row.children[stop]) - end) * (reach - float32(stop))
+			}
+			vertical(x, start, end, 1.5, t.Text)
+			for _, child := range row.children[:stop] {
+				if ink := rows[child].elbow; ink > 0 {
+					horizontal(x, xAt(child, -guideMarkerInset), center(child), 1.5, t.Text.Alpha(ink))
+				}
+			}
 		}
 	})
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -16,7 +17,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
-const projectNavigationFormIndex = 8
+const (
+	projectNavigationFormIndex   = 8
+	projectNavigationRowHeight   = 38
+	projectNavigationStatusWidth = 20
+	projectNavigationActionWidth = 28
+	projectNavigationTailGap     = 8
+	projectNavigationTailWidth   = projectNavigationStatusWidth + projectNavigationTailGap + projectNavigationActionWidth
+)
 
 var projectNavigationArchiveTransition = ui.ElementTransition{
 	Duration: 200 * time.Millisecond, ExitDuration: 100 * time.Millisecond,
@@ -65,12 +73,25 @@ func projectNavigationText(language, id string) string {
 	}
 }
 
-func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element) {
+func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui.Element, moreBadge badge.BadgeOptions) {
 	if remaining := d.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
 		row.Transition(projectNavigationArchiveTransition)
 		c.After(remaining)
 	}
 	if strings.HasPrefix(id, "project-more:") {
+		row.Margin(4, 0, 0, 0)
+		if moreBadge.Count > 0 {
+			row.Label(moreBadge.Label)
+		}
+		ui.Row(c).Width(projectNavigationTailWidth).Height(projectNavigationActionWidth).Shrink(0).Gap(projectNavigationTailGap).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Width(projectNavigationStatusWidth).Center().Shrink(0).Children(func() {
+				if moreBadge.Count > 0 {
+					moreBadge.Decorative = true
+					moreBadge.Disabled = row.IsDisabled()
+					badge.Badge(c, moreBadge)
+				}
+			})
+		})
 		return
 	}
 	label := d.ItemLabels[id]
@@ -111,16 +132,18 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 		}
 		archiveState = d.Archives[id]
 	}
-	ui.Row(c).Width(48).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-		if conversation && observation.Tone != status.SessionOffline {
-			c.Key("observation")
-			status.SessionStatusDot(c, observation)
-		} else if conversation {
-			ui.Box(c).Size(12, 14).Shrink(0).AccessHidden(true)
+	ui.Row(c).Width(projectNavigationTailWidth).Height(projectNavigationActionWidth).Shrink(0).Gap(projectNavigationTailGap).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+		if conversation {
+			ui.Box(c).Width(projectNavigationStatusWidth).Center().Shrink(0).Children(func() {
+				if observation.Tone != status.SessionOffline {
+					c.Key("observation")
+					status.SessionStatusDot(c, observation)
+				}
+			})
 		}
 		c.Key("primary-action")
 		if conversation {
-			archive := button.UndoButton(c, archiveState, primary+" · "+label, button.UndoButtonOptions{
+			archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
 				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icon,
 				UndoLabel:    projectNavigationText(c.Locale(), "undo") + " · " + label,
 				SuccessLabel: projectNavigationText(c.Locale(), "archived") + " · " + label,
@@ -135,9 +158,12 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 					}
 				},
 			})
+			if archiveState.Phase() == button.UndoIdle {
+				archive.Label(primary + " · " + label)
+			}
 			sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
 		} else {
-			sidebar.RowAction(c, row, primary+" · "+label, icon).OnClick(func() { d.Last = "new · " + id })
+			sidebar.RowAction(c, row, primary, icon).Label(primary + " · " + label).OnClick(func() { d.Last = "new · " + id })
 		}
 	})
 	if conversation && archiveState.Settled() {
@@ -205,7 +231,21 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         row.Transition(archiveTransition)
         c.After(remaining)
     }
-    if strings.HasPrefix(id, "project-more:") { return }
+    if strings.HasPrefix(id, "project-more:") {
+        row.Margin(4, 0, 0, 0)
+        moreBadge := moreBadges[id]
+        if moreBadge.Count > 0 { row.Label(moreBadge.Label) }
+        ui.Row(c).Width(56).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
+            ui.Box(c).Width(20).Center().Shrink(0).Children(func() {
+                if moreBadge.Count > 0 {
+                    moreBadge.Decorative = true
+                    moreBadge.Disabled = row.IsDisabled()
+                    badge.Badge(c, moreBadge)
+                }
+            })
+        })
+        return
+    }
     label := model.Labels[id]
     observation := model.Observations[id]
     conversation := true
@@ -227,16 +267,18 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         if model.Archives[id] == nil { model.Archives[id] = new(button.UndoButtonState) }
         archiveState = model.Archives[id]
     }
-    ui.Row(c).Width(48).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-        if conversation && observation.Tone != status.SessionOffline {
-            c.Key("observation")
-            status.SessionStatusDot(c, observation)
-        } else if conversation {
-            ui.Box(c).Size(12, 14).Shrink(0).AccessHidden(true)
+    ui.Row(c).Width(56).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+        if conversation {
+            ui.Box(c).Width(20).Center().Shrink(0).Children(func() {
+                if observation.Tone != status.SessionOffline {
+                    c.Key("observation")
+                    status.SessionStatusDot(c, observation)
+                }
+            })
         }
         c.Key("primary-action")
         if conversation {
-            archive := button.UndoButton(c, archiveState, primary + " · " + label, button.UndoButtonOptions{
+            archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
                 Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icon,
                 UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
                 // The host delivers this receipt on the UI thread.
@@ -247,9 +289,10 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
                     })
                 },
             })
+            if archiveState.Phase() == button.UndoIdle { archive.Label(primary + " · " + label) }
             sidebar.StyleRowAction(row, archive, archiveState.Phase() != button.UndoIdle)
         } else {
-            sidebar.RowAction(c, row, primary + " · " + label, icon).OnClick(func() { requestOriginalObject(id, "new") })
+            sidebar.RowAction(c, row, primary, icon).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
         }
     })
     if conversation && archiveState.Settled() {

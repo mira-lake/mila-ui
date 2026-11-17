@@ -14,8 +14,9 @@ import (
 
 // Project nodes retain the complete list; only this presentation is limited.
 // The selected conversation consumes one of the same five visible seats.
-func (d *sidebarForm) projectNavigationWindow(c *ui.Context) []sidebar.SidebarNode {
+func (d *sidebarForm) projectNavigationWindow(c *ui.Context) ([]sidebar.SidebarNode, map[string]badge.BadgeOptions) {
 	display := slices.Clone(d.Nodes)
+	moreBadges := make(map[string]badge.BadgeOptions)
 	for i := range display {
 		project := &display[i]
 		projectID := project.ID
@@ -59,16 +60,17 @@ func (d *sidebarForm) projectNavigationWindow(c *ui.Context) []sidebar.SidebarNo
 			OnActivate: func() { d.ShowAll[projectID] = !d.ShowAll[projectID] },
 		}
 		if unread > 0 {
-			more.TrailingBadge = &badge.BadgeOptions{Count: unread, Color: status.SessionUnreadColor(c.Theme()), Label: galleryText(c.Locale(), "projectNavigationhiddenUnread", map[string]any{"count": unread})}
+			moreBadges[more.ID] = badge.BadgeOptions{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()), Label: label + " · " + galleryText(c.Locale(), "projectNavigationhiddenUnread", map[string]any{"count": unread})}
 		}
 		project.Children = append(project.Children, more)
 	}
-	return display
+	return display, moreBadges
 }
 
 func projectNavigationWindowCode(language string) string {
 	source := `// Project disclosure stays with the original model; the visible list is a projection.
 displayNodes := slices.Clone(model.Nodes)
+moreBadges := make(map[string]badge.BadgeOptions)
 for i := range displayNodes {
     project := &displayNodes[i]
     projectID := project.ID
@@ -96,8 +98,8 @@ for i := range displayNodes {
         OnActivate: func() { model.ShowAll[projectID] = !model.ShowAll[projectID] },
     }
     if unread > 0 {
-        more.TrailingBadge = &badge.BadgeOptions{Count: unread, Color: status.SessionUnreadColor(c.Theme()),
-            Label: HIDDEN_UNREAD_LABEL + " · " + strconv.Itoa(unread)}
+        moreBadges[more.ID] = badge.BadgeOptions{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()),
+            Label: label + " · " + HIDDEN_UNREAD_LABEL + " · " + strconv.Itoa(unread)}
     }
     project.Children = append(project.Children, more)
 }

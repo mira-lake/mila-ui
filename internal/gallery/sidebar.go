@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -299,11 +300,23 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	case 1:
 		return 460
 	case 6, 7:
-		return 420
+		// Both groups fit when opened; keep the controls below the preview steady.
+		return 380
 	case projectNavigationFormIndex:
-		return 520
+		return 490
 	default:
 		return 360
+	}
+}
+
+func sidebarFormWidth(index int) int {
+	switch index {
+	case 6, 7:
+		return 384
+	case projectNavigationFormIndex:
+		return 408
+	default:
+		return 320
 	}
 }
 
@@ -353,36 +366,36 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 		}
 	}
 	o := sidebar.SidebarOptions{
-		Label:          sidebarFormLabel(index, c.Locale()),
-		TreeGuides:     index >= 6,
-		HideDisclosure: index >= 7,
-		AnimateChanges: index == projectNavigationFormIndex,
-		SelectedID:     d.Selected,
-		Disabled:       d.Disabled,
-		Accordion:      index == 3,
-		SelectOnFocus:  index <= 1,
+		Label:            sidebarFormLabel(index, c.Locale()),
+		TreeGuides:       index >= 6,
+		HideDisclosure:   index >= 7,
+		AnimateChanges:   index >= 6,
+		NeutralSelection: index >= 6,
+		SelectedID:       d.Selected,
+		Disabled:         d.Disabled,
+		Accordion:        index == 3,
+		SelectOnFocus:    index <= 1,
 		OnSelect: func(id string) {
 			d.Selected = id
 			d.Changes++
 			d.Last = "view · " + id
 		},
 	}
-	if index == projectNavigationFormIndex {
-		o.Trailing = d.projectNavigationTrailing
-		o.NeutralSelection = true
-		o.Scroll = &d.Scroll
-	}
-	height := sidebarFormHeight(index, compact)
-	c.Key("sidebar")
-	paneWidth := float32(320)
-	if index >= 6 {
-		paneWidth = 352
+	if index >= 6 && !compact {
+		o.ContentPadding = [4]float32{26, 24, 26, 24}
 	}
 	nodes := d.Nodes
 	if index == projectNavigationFormIndex {
-		nodes = d.projectNavigationWindow(c)
+		var moreBadges map[string]badge.BadgeOptions
+		nodes, moreBadges = d.projectNavigationWindow(c)
+		o.GuideRowHeight = projectNavigationRowHeight
+		o.Trailing = func(c *ui.Context, id string, row ui.Element) {
+			d.projectNavigationTrailing(c, id, row, moreBadges[id])
+		}
+		o.Scroll = &d.Scroll
 	}
-	pane := sidebar.Sidebar(c, nodes, o).Width(paneWidth).MaxWidthPercent(100).Height(height)
+	c.Key("sidebar")
+	pane := sidebar.Sidebar(c, nodes, o).Width(float32(sidebarFormWidth(index))).MaxWidthPercent(100).Height(sidebarFormHeight(index, compact))
 	if !compact {
 		pane.Background(c.Theme().Background).Radius(theme.RadiusPanel).BorderWidth(1).BorderColor(c.Theme().Border.Alpha(.5))
 		if index >= 6 {
@@ -445,7 +458,6 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		}
 		b.WriteString("}\n\n")
 		if index == projectNavigationFormIndex {
-			b.WriteString(projectNavigationTrailingCode(language))
 			b.WriteString(`for i := range model.Nodes {
     model.Nodes[i].Children = slices.DeleteFunc(model.Nodes[i].Children, func(n sidebar.SidebarNode) bool { return model.Archived[n.ID] })
     for j := range model.Nodes[i].Children {
@@ -461,17 +473,18 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		nodesExpr := "model.Nodes"
 		if index == projectNavigationFormIndex {
 			b.WriteString(projectNavigationWindowCode(language))
+			b.WriteString(projectNavigationTrailingCode(language))
 			nodesExpr = "displayNodes"
 		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, %s, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", nodesExpr, sidebarFormLabel(index, language), d.Disabled)
 		if index >= 6 {
-			b.WriteString(", TreeGuides: true")
+			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{26, 24, 26, 24}")
 		}
 		if index >= 7 {
 			b.WriteString(", HideDisclosure: true")
 		}
 		if index == projectNavigationFormIndex {
-			b.WriteString(", Trailing: buildTrailing, AnimateChanges: true, NeutralSelection: true, Scroll: &model.Scroll")
+			fmt.Fprintf(&b, ", GuideRowHeight: %d, Trailing: buildTrailing, Scroll: &model.Scroll", projectNavigationRowHeight)
 		}
 		if index == 3 {
 			b.WriteString(", Accordion: true")
@@ -480,11 +493,7 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 			b.WriteString(", SelectOnFocus: true")
 		}
 		b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
-		width := 320
-		if index >= 6 {
-			width = 352
-		}
-		fmt.Fprintf(&b, "}).Width(%d).MaxWidthPercent(100).Height(%d)\n", width, int(sidebarFormHeight(index, false)))
+		fmt.Fprintf(&b, "}).Width(%d).MaxWidthPercent(100).Height(%d)\n", sidebarFormWidth(index), int(sidebarFormHeight(index, false)))
 		return b.String()
 	})
 }
