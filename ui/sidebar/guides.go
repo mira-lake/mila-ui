@@ -7,11 +7,11 @@ const connectedIndent float32 = 40
 // Only handles cross the build/paint boundary. Their committed geometry keeps
 // the rails attached during native disclosure, scrolling and row removal.
 type guideRow struct {
-	handle           *ui.Handle
-	id               string
-	parent, last     int
-	depth            int
-	command, current bool
+	handle                   *ui.Handle
+	id                       string
+	parent, last             int
+	depth                    int
+	branch, command, current bool
 }
 
 func guideHandle() ui.Handle { return ui.Handle{} }
@@ -60,6 +60,16 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, selected st
 		}
 		base := t.Text.Alpha(.18)
 		for i, row := range rows {
+			if row.branch && row.parent < 0 {
+				// Every top-level group owns the same marker, whether open or
+				// closed. Current location changes ink, never its presence.
+				ink := t.Text.Alpha(.28)
+				if row.current {
+					ink = t.Text
+				}
+				r := bounds[i]
+				vertical(xAt(i, -8), r.Y+r.H/2-6, r.Y+r.H/2+6, 1.5, ink)
+			}
 			if row.last >= 0 {
 				last := bounds[row.last]
 				vertical(xAt(i, 14), bounds[i].Y+bounds[i].H, last.Y+last.H/2, 1, base)
@@ -84,9 +94,10 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, selected st
 			if leaf < 0 {
 				return
 			}
-			// A folded current branch keeps a short position mark beside its
-			// title, without changing the caller's disclosure state.
-			if rows[leaf].id != id || rows[leaf].parent < 0 {
+			// Nested folded branches and standalone destinations retain a local
+			// cue; top-level group markers are drawn consistently above.
+			topGroup := rows[leaf].branch && rows[leaf].parent < 0
+			if !topGroup && (rows[leaf].id != id || rows[leaf].parent < 0) {
 				r := bounds[leaf]
 				vertical(xAt(leaf, -8), r.Y+r.H/2-6, r.Y+r.H/2+6, 1.5, t.Text.Alpha(amount))
 			}

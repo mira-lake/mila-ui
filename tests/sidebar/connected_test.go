@@ -2,6 +2,7 @@ package sidebar_test
 
 import (
 	"fmt"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -171,5 +172,63 @@ func TestConnectedSidebarAnchorsCurrentPathAndFiniteMotion(t *testing.T) {
 				t.Fatal("reduced motion kept a path animation alive")
 			}
 		})
+	}
+}
+
+// A current item in a closed sibling must not make only that heading acquire a
+// marker. Markers occupy the same slots before and after either group folds.
+func TestConnectedSidebarGroupMarkersPersistAcrossDisclosure(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, rtl := range []bool{false, true} {
+			t.Run(fmt.Sprintf("dark=%t/rtl=%t", dark, rtl), func(t *testing.T) {
+				nodes := []sidebar.SidebarNode{
+					{ID: "components", Label: "Components", Expanded: true, Children: []sidebar.SidebarNode{{ID: "buttons", Label: "Buttons"}}},
+					{ID: "resources", Label: "Resources", Children: []sidebar.SidebarNode{{ID: "files", Label: "Files"}}},
+				}
+				selected := "files"
+				tt := ui.NewTesterWith(func(c *ui.Context) {
+					c.SetTheme(theme.Theme(dark))
+					sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{TreeGuides: true, SelectedID: selected, AnimateChanges: true}).Width(300).Height(260)
+				}, 320, 280, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				if rtl {
+					tt.SetDirection(ui.RightToLeft)
+				}
+				marker := func(name string) color.RGBA {
+					t.Helper()
+					row, ok := tt.AccessByRole(ui.RoleTreeItem, name)
+					if !ok {
+						t.Fatalf("missing group %q", name)
+					}
+					x := row.Bounds.X - 8
+					if rtl {
+						x = row.Bounds.X + row.Bounds.W + 8
+					}
+					return tt.Image().RGBAAt(int(x), int(row.Bounds.Y+row.Bounds.H/2))
+				}
+				quiet, current := marker("Components"), marker("Resources")
+				background := tt.Image().RGBAAt(0, 0)
+				if quiet == background || current == background || quiet == current {
+					t.Fatal("both groups need visible markers with distinct current ink")
+				}
+				for _, label := range []string{"Components", "Resources", "Resources", "Components"} {
+					if err := tt.Click(label); err != nil {
+						t.Fatal(err)
+					}
+					if marker("Components") != quiet || marker("Resources") != current || selected != "files" {
+						t.Fatalf("folding %s changed marker presence/ink or caller selection", label)
+					}
+				}
+				selected = "buttons"
+				tt.Frame()
+				if marker("Components") != current || marker("Resources") != quiet {
+					t.Fatal("changing current item did not swap group emphasis")
+				}
+				selected = "unavailable"
+				tt.Frame()
+				if marker("Components") != quiet || marker("Resources") != quiet || tt.FramePending() {
+					t.Fatal("missing current destination removed a marker or retained motion")
+				}
+			})
+		}
 	}
 }

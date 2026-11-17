@@ -188,7 +188,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						}
 
 						selected := !command && (!branch || n.Selectable) && n.ID == o.SelectedID
-						activeBranch := branch && !selected && !topSection && sidebarContainsID(n.Children, o.SelectedID)
+						activeBranch := branch && !selected && (!topSection || o.TreeGuides) && sidebarContainsID(n.Children, o.SelectedID)
 						row := part.Row.Level(depth + 1).Disabled(n.Disabled).Selected(selected)
 						if !o.TreeGuides {
 							row = StyleNavigationRow(c, row, 0, selected).Padding(0, 10).PaddingStart(10 + indent)
@@ -225,7 +225,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							handle := ui.Local(row, "guide-handle", guideHandle)
 							row.Bind(handle)
 							guideIndex = len(guideRows)
-							guideRows = append(guideRows, guideRow{handle: handle, id: n.ID, parent: parentGuide, last: -1, depth: depth, command: command, current: selected || activeBranch})
+							guideRows = append(guideRows, guideRow{handle: handle, id: n.ID, parent: parentGuide, last: -1, depth: depth, branch: branch, command: command, current: selected || activeBranch})
 							if parentGuide >= 0 && !command {
 								guideRows[parentGuide].last = guideIndex
 							}
