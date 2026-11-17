@@ -38,6 +38,13 @@ func TestSummaryStripGalleryInspectionAndUpdate(t *testing.T) {
 	if !d.More || d.Open || stripCardUsage(d, "zh-Hans").Used != 16.4 || s.ExpandableCards.Previews[7].More {
 		t.Fatal("usage update lost disclosure or crossed the preview's identity")
 	}
+	s.RestoreBrowserLocation("#components/ExpandableCard-02")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/ExpandableCard-08")
+	tt.Frame()
+	if d.Open || !d.More {
+		t.Fatal("returning to the same form reset its locally retained disclosure or data")
+	}
 }
 
 func TestSummaryStripCopiedUsage(t *testing.T) {
@@ -50,7 +57,6 @@ func TestSummaryStripCopiedUsage(t *testing.T) {
 	for i, locale := range []string{"zh-Hans", "en"} {
 		source := fmt.Sprintf(`package card_test
 import (
- "fmt"
  "testing"
  "time"
  "github.com/egoist/mygo/ui"

@@ -137,3 +137,35 @@ func TestSummaryStripHoverBoundariesAndReducedMotion(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandableCardCallerOwnedDisclosureAcrossSessionAndLocation(t *testing.T) {
+	type preferences struct{ open bool }
+	bySession := map[string]*preferences{"first": {open: true}, "second": {open: true}}
+	session, location := "first", "sidebar"
+	visible := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		if !visible {
+			ui.Text(c, "Another destination")
+			return
+		}
+		c.Key(session + "/" + location)
+		card.ExpandableCard(c, &bySession[session].open, card.ExpandableCardOptions{Title: "Details"}, func() { ui.Text(c, session) })
+	}, 400, 300)
+	if err := tt.Click("Details"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	session = "second"
+	tt.Frame()
+	if !bySession[session].open || !tt.HasText("second") {
+		t.Fatal("one session's preference leaked into another")
+	}
+	visible = false
+	tt.Frame()
+	session, location, visible = "first", "inspector", true
+	tt.Frame()
+	tt.Advance(time.Second)
+	if bySession[session].open || tt.HasText("first") {
+		t.Fatal("remounting the same session at another location reset its disclosure")
+	}
+}

@@ -4841,7 +4841,7 @@
   "expandCardPurpose7": "独立交互的常驻摘要条与传统卡头组合，折叠仅收起详情。",
   "expandCardStripDescription": "项目文件与附件",
   "expandCardStripMore": "增加照片用量",
-  "expandCardStripContract": "标题与箭头负责展开和收起；摘要条始终可见。悬停色块查看分类，点击固定读数，Escape 清除检查。摘要条内的操作不会切换折叠；详情折叠后仍保留原生状态。",
+  "expandCardStripContract": "标题与箭头负责展开和收起；摘要条始终可见。悬停色块与明细分类可双向高亮，点击任一处固定读数。Escape 先清除固定检查，再收起详情。切换位置不应重置同一 session 与区块的本地折叠偏好。",
   "catalog_expandable_card_summary_strip_name": "带摘要条的卡片",
   "catalog_expandable_card_summary_strip_short": "带摘要条的卡片",
   "catalog_expandable_card_summary_strip_purpose": "独立交互的常驻摘要条与传统卡头组合，折叠仅收起详情。",

@@ -1438,7 +1438,7 @@
   "expandCardPurpose7": "An independently interactive summary strip stays visible while the traditional header folds only the details.",
   "expandCardStripDescription": "Project files and attachments",
   "expandCardStripMore": "Increase photo usage",
-  "expandCardStripContract": "The title and arrow expand or fold details; the summary strip stays visible. Hover a segment to inspect its category, click to pin its reading, and use Escape to clear inspection. Summary controls do not toggle disclosure. Folded details retain native state.",
+  "expandCardStripContract": "The title and arrow fold details while the summary strip stays visible. Hover a segment or breakdown item to highlight both; click either to pin its reading. Escape clears pinned inspection before folding details. Navigation retains local disclosure preferences for the same session and section.",
   "catalog_expandable_card_summary_strip_name": "Summary Strip Card",
   "catalog_expandable_card_summary_strip_short": "Summary Strip Card",
   "catalog_expandable_card_summary_strip_purpose": "An independently interactive summary strip stays visible while the traditional header folds only the details.",

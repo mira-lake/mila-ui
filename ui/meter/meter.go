@@ -26,6 +26,13 @@ type UsageMeterOptions struct {
 	Segments         []UsageSegment
 	// WarnAt defaults to 0.9; it is a fraction of Limit.
 	WarnAt float64
+	// Layout optionally places the overview and breakdown in separate regions.
+	// Build overview once and breakdown at most once, synchronously in this call;
+	// retain neither function. Both share hover, focus and pinned inspection.
+	// Compact still omits breakdown content. A custom layout also keeps track
+	// inspection keyboard-reachable when its breakdown is folded or omitted.
+	// Nil preserves the default layout and keyboard order.
+	Layout func(overview, breakdown func())
 }
 
 var usageColors = [...]ui.Color{ui.Hex("#d99072"), ui.Hex("#c6ac67"), ui.Hex("#6b9ed8"), ui.Hex("#67aa91"), ui.Hex("#b09acb"), ui.Hex("#86a5ac"), ui.Hex("#92928b")}
@@ -76,12 +83,22 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
 	state := ui.Local(root, "usage-inspection", func() usageInspection { return usageInspection{} })
 	return root.Children(func() {
-		if o.Label != "" {
-			ui.Text(c, o.Label).FontWeight(500).MinWidth(0)
+		label := func() {
+			if o.Label != "" {
+				ui.Text(c, o.Label).FontWeight(500).MinWidth(0)
+			}
 		}
 		if o.Unknown || !usageValid(o.Used, o.Limit) {
-			ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(c.Theme().TextMuted)
-			capacityTrack(c, usageTrackHeight).Background(c.Theme().Border)
+			overview := func() {
+				label()
+				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(c.Theme().TextMuted)
+				capacityTrack(c, usageTrackHeight).Background(c.Theme().Border)
+			}
+			if o.Layout == nil {
+				overview()
+			} else {
+				o.Layout(overview, func() {})
+			}
 			return
 		}
 		ratio := o.Used / o.Limit
@@ -105,19 +122,40 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		}
 		items := usageTrackItems(c, o, comparable)
 		state.reconcile(items)
-		c.OnShortcut(0, ui.KeyEscape, func() { state.hasPinned = false; state.suppressFocus = true })
-		// Build the headline slot first, then fill it after native hover/focus queries.
-		// These elements remain local to this build; no UI value enters retained state.
-		headline := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
-		hovered, focused := -1, -1
-		track, cells := usageTrack(c, items, denominator, o, state, &hovered, &focused, usageTrackGeometry{Height: usageTrackHeight, Gap: usageTrackGap})
-		track.Role(ui.RoleMeter).Range(0, denominator, o.Used).Label(o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status)
-		ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
-		if len(o.Segments) > 0 && !comparable {
-			ui.Text(c, i18n.Text(c, "usageMismatch", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		clearInspection := func() {
+			if o.Layout != nil && !state.hasPinned {
+				return
+			}
+			c.OnShortcut(0, ui.KeyEscape, func() { state.hasPinned = false; state.suppressFocus = true })
 		}
-		var legends, backgrounds []ui.Element
-		if !o.Compact && len(o.Segments) > 0 {
+		hovered, focused := -1, -1
+		// Both regions build in this pass; apply inspection after both queried input.
+		// No element or slot function enters retained state.
+		var headline ui.Element
+		var cells, legends, backgrounds []ui.Element
+		overview := func() {
+			label()
+			clearInspection()
+			headline = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
+			trackOptions := o
+			if o.Layout != nil {
+				trackOptions.Compact = true
+			}
+			var track ui.Element
+			track, cells = usageTrack(c, items, denominator, trackOptions, state, &hovered, &focused, usageTrackGeometry{Height: usageTrackHeight, Gap: usageTrackGap})
+			track.Role(ui.RoleMeter).Range(0, denominator, o.Used).Label(o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status)
+			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
+			if len(o.Segments) > 0 && !comparable {
+				ui.Text(c, i18n.Text(c, "usageMismatch", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+			}
+		}
+		breakdown := func() {
+			if o.Compact || len(o.Segments) == 0 {
+				return
+			}
+			if o.Layout != nil {
+				clearInspection()
+			}
 			if comparable {
 				legends, backgrounds = usageInteractiveLegend(c, items, o, state, &hovered, &focused)
 			} else {
@@ -135,6 +173,12 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 					usageLegend(c, segment.Label, value, color)
 				}
 			}
+		}
+		if o.Layout == nil {
+			overview()
+			breakdown()
+		} else {
+			o.Layout(overview, breakdown)
 		}
 		active := state.active(items, hovered, focused)
 		usageInspectionHeadline(c, headline, o, items, active, state)
