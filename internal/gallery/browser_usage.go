@@ -97,6 +97,7 @@ notices.Show(c, notification.NotificationOptions{
 	"docs/components/toolbar.md":           `toolbar.Toolbar(c, &bar, groups, toolbar.Options{Label: "Actions"})`,
 	"docs/components/selection-toolbar.md": `selectionbar.Bar(c, selectionbar.Options{Count: selection.Len(), Total: len(rows), Actions: actions, OnClear: selection.Clear, ReturnFocus: &tableFocus})`,
 	"docs/components/stepper.md":           `stepper.Stepper(c, model.Items, stepper.StepperOptions{CurrentID: model.CurrentID})`,
+	"docs/components/page-transition.md":   `pagetransition.Region(c, model.Page, pagetransition.Options{Effect: pagetransition.Slide, Direction: pagetransition.Forward}, pageBody).Grow(1).MinHeight(0)`,
 	"docs/components/tabs.md":              `tabs.Tabs(c, &model.SelectedID, pages, tabs.TabsOptions{Label: "Content tabs"})`,
 	"docs/components/breadcrumb.md":        `breadcrumb.Breadcrumb(c, items, breadcrumb.BreadcrumbOptions{Label: "Page path"})`,
 	"docs/components/link.md":              `link.Link(c, "Project", "https://github.com/mira-lake/mila-ui", link.LinkOptions{Underline: true})`,

@@ -66,6 +66,7 @@ var responsibilityLayer = map[string]int{
 	"ui/notificationcenter": 2,
 	"ui/searchresults":      2,
 	"ui/messagenav":         2,
+	"ui/pagetransition":     2,
 	"ui/selectionbar":       2,
 	"ui/filter":             3, "ui/recorder": 3, "ui/dropzone": 3,
 	"ui/imageviewer": 3, "ui/taskcard": 3,

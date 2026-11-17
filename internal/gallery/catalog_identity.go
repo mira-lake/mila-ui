@@ -102,6 +102,7 @@ var navigationEnglishNames = map[string]string{
 	"标签页":          "Tabs",
 	"导航菜单":         "Navigation Menu",
 	"步骤条":          "Stepper",
+	"页面过渡":         "Page Transition",
 	"导航":           "Navigation",
 	"侧边栏":          "Sidebar",
 	"分组侧栏":         "Sidebar",

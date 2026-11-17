@@ -44,6 +44,7 @@ var catalogModules = []catalogModule{
 	{"基础控件", "标签页", "tabs", strings.Fields("Tabs-01 Tabs-02 Tabs-03 Tabs-04 Tabs-05 Tabs-06 Tabs-07")},
 	{"基础控件", "侧边栏", "sidebar", strings.Fields("Sidebar-01 Sidebar-02 Sidebar-03 Sidebar-04 Sidebar-05 Sidebar-06 Sidebar-07 Sidebar-08")},
 	{"基础控件", "步骤条", "stepper", strings.Fields("Stepper-01 Stepper-02 Stepper-03 Stepper-04 Stepper-05 Stepper-06 Stepper-07")},
+	{"基础控件", "页面过渡", "page-transition", strings.Fields("PageTransition-01")},
 	{"基础控件", "任务清单", "task-checklist", strings.Fields("TaskChecklist-01 TaskChecklist-02")},
 	{"基础控件", "列表与时间线", "lists-timelines", strings.Fields("List-01 List-02 List-03 Timeline-01")},
 	{"基础控件", "拖拽排序列表", "reorderable-list", strings.Fields("ReorderableList-01 ReorderableList-02 ReorderableList-03 ReorderableList-04")},

@@ -78,6 +78,7 @@ type State struct {
 	Tabs                    tabsFamily
 	Breadcrumbs             breadcrumbFamily
 	Segmented               segmentedFamily
+	PageTransitions         pageTransitionFamily
 	ToggleGroup             toggleGroupFamily
 	Layouts                 layoutFamily
 	CheckboxCards           checkboxCardFamily
@@ -133,34 +134,35 @@ type State struct {
 // New returns the initial gallery model.
 func New() *State {
 	s := &State{
-		Shortcuts:     newShortcutFamily(),
-		Metadata:      newMetadataFamily(),
-		Skeletons:     newSkeletonFamily(),
-		Layouts:       newLayoutFamily(),
-		Segmented:     newSegmentedFamily(),
-		ToggleGroup:   newToggleGroupFamily(),
-		Sidebar:       newSidebarDemo(),
-		Steppers:      newStepperFamily(),
-		Tabs:          newTabsFamily(),
-		Tags:          newTagFamily(),
-		CheckboxCards: newCheckboxCardFamily(),
-		RadioCards:    newRadioCardFamily(),
-		Badges:        newBadgeFamily(),
-		Links:         newLinkFamily(),
-		Menus:         newMenuFamily(),
-		HoldMenus:     newHoldMenuFamily(),
-		Sliders:       newSliderFamily(),
-		Selects:       newSelectFamily(),
-		Switches:      newSwitchFamily(),
-		Checkboxes:    newCheckboxFamily(),
-		TaskChecklist: newTaskChecklists(),
-		AITodo:        todoDemo{completed: 1},
-		AITodoModule:  todoDemo{completed: 1},
-		AITodoPreview: todoDemo{completed: 1},
-		Appearance:    theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
-		Scroll:        make([]ui.ScrollState, len(pageNames)),
-		Dark:          true,
-		Last:          "尚未触发示例动作",
+		Shortcuts:       newShortcutFamily(),
+		Metadata:        newMetadataFamily(),
+		Skeletons:       newSkeletonFamily(),
+		Layouts:         newLayoutFamily(),
+		Segmented:       newSegmentedFamily(),
+		PageTransitions: newPageTransitionFamily(),
+		ToggleGroup:     newToggleGroupFamily(),
+		Sidebar:         newSidebarDemo(),
+		Steppers:        newStepperFamily(),
+		Tabs:            newTabsFamily(),
+		Tags:            newTagFamily(),
+		CheckboxCards:   newCheckboxCardFamily(),
+		RadioCards:      newRadioCardFamily(),
+		Badges:          newBadgeFamily(),
+		Links:           newLinkFamily(),
+		Menus:           newMenuFamily(),
+		HoldMenus:       newHoldMenuFamily(),
+		Sliders:         newSliderFamily(),
+		Selects:         newSelectFamily(),
+		Switches:        newSwitchFamily(),
+		Checkboxes:      newCheckboxFamily(),
+		TaskChecklist:   newTaskChecklists(),
+		AITodo:          todoDemo{completed: 1},
+		AITodoModule:    todoDemo{completed: 1},
+		AITodoPreview:   todoDemo{completed: 1},
+		Appearance:      theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
+		Scroll:          make([]ui.ScrollState, len(pageNames)),
+		Dark:            true,
+		Last:            "尚未触发示例动作",
 	}
 	s.ThreadInfoNavigate = func(code string) {
 		if entry, ok := LookupCatalogCode(code); ok {

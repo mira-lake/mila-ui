@@ -45,6 +45,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("WorkingState-01", "Working State Definitions", workingStateCatalogEntry()),
 	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: "统一配色、文字、间距与控件尺度。", Doc: "docs/components/foundation.md", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, sections: func(s *State) []documentSection { return s.designFoundationSections() }},
 	catalogIdentity("Sidebar-01", "Grouped Sidebar", sidebarCatalogEntry(0)),
+	catalogIdentity("PageTransition-01", "Page Transition", pageTransitionCatalogEntry()),
 	catalogIdentity("Divider-01", "Single Line Divider", dividerCatalogEntry(0)),
 	catalogIdentity("Divider-02", "Double Line Divider", dividerCatalogEntry(1)),
 	catalogIdentity("Divider-03", "Filled Divider", dividerCatalogEntry(2)),

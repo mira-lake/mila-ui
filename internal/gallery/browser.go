@@ -1234,6 +1234,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.PanelsTopLeft()
 	case "步骤条":
 		return icons.ListOrdered()
+	case "页面过渡":
+		return icons.ArrowLeftRight()
 	case "侧边栏":
 		return icons.PanelLeft()
 	case "导航":

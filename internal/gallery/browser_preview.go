@@ -183,6 +183,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderBreadcrumb(c, index, &s.Breadcrumbs.Previews[index])
 		return
 	}
+	if e.ID == pageTransitionID {
+		renderPageTransition(c, &s.PageTransitions.Previews[0], true)
+		return
+	}
 	if index := segmentedIndex(e.ID); index >= 0 {
 		renderSegmented(c, index, &s.Segmented.Previews[index])
 		return
