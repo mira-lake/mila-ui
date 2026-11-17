@@ -3,13 +3,14 @@ package calendar_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 )
 
 func TestCalendarConfirmedRangeFooterStaysVisible(t *testing.T) {
-	for _, viewport := range []struct{ width, height, offset int }{{1280, 900, 340}, {900, 500, 160}, {390, 650, 220}} {
+	for _, viewport := range []struct{ width, height, offset int }{{1280, 900, 340}, {900, 500, 160}, {390, 650, 220}, {320, 650, 220}, {320, 400, 146}} {
 		t.Run(fmt.Sprintf("%dx%d", viewport.width, viewport.height), func(t *testing.T) {
 			var state calendar.DateFieldState
 			today := calDay(2026, 11, 12)
@@ -54,6 +55,41 @@ func TestCalendarConfirmedRangeFooterStaysVisible(t *testing.T) {
 			tt.ClickAt(apply.Bounds.X+apply.Bounds.W/2, apply.Bounds.Y+apply.Bounds.H/2)
 			if state.Open || value.Start != today || value.End != today {
 				t.Fatalf("visible confirmation action did not adopt the draft: open=%v value=%v today=%v apply=%v texts=%v", state.Open, value, today, apply.Bounds, tt.Texts())
+			}
+		})
+	}
+}
+
+func TestCalendarNarrowPopupKeepsLastColumnUsable(t *testing.T) {
+	for _, tc := range []struct {
+		mode calendar.CalendarMode
+		cell string
+		want time.Time
+	}{
+		{calendar.CalendarDay, "November 14, 2026", calDay(2026, 11, 14)}, // Saturday is the rightmost column.
+		{calendar.CalendarMonth, "Dec", calDay(2026, 12, 1)},
+	} {
+		t.Run(tc.cell, func(t *testing.T) {
+			var state calendar.DateFieldState
+			value := calDay(2026, 11, 12)
+			first := time.Sunday
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(12).Children(func() {
+					calendar.DatePicker(c, &state, &value, calendar.DatePickerOptions{
+						Label: "Due", Today: value, Mode: tc.mode, WeekStartsOn: &first, ShowToday: true,
+					})
+				})
+			}, 320, 650)
+			tt.SetLocale("en")
+			calClick(t, tt, "Due")
+			popup, popupOK := tt.AccessByRole(ui.RolePopup, "Due")
+			cell, cellOK := tt.AccessByRole(ui.RoleButton, tc.cell)
+			if !popupOK || !cellOK || cell.Bounds.W < 32 || cell.Bounds.X+cell.Bounds.W > popup.Bounds.X+popup.Bounds.W-12 {
+				t.Fatalf("last column does not fit inside the popup padding: cell=%+v popup=%+v", cell.Bounds, popup.Bounds)
+			}
+			tt.ClickAt(cell.Bounds.X+cell.Bounds.W/2, cell.Bounds.Y+cell.Bounds.H/2)
+			if !value.Equal(tc.want) || state.Open {
+				t.Fatal("last column pick did not adopt and close", value, state.Open)
 			}
 		})
 	}

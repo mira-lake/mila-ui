@@ -138,8 +138,11 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			anchor.OnClick(func() {
 				if !s.Open {
 					s.draft = value
-					s.calendar = CalendarState{}
+					// Reset the visible date and draft while reusing the window's
+					// bound focus slots across popup lifetimes.
+					s.calendar.month = time.Time{}
 					s.calendar.sync(value, today, o.Mode)
+					s.calendar.unitFocus = false
 					s.calendar.focus = true
 				}
 				s.Open = !s.Open

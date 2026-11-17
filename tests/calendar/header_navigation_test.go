@@ -76,3 +76,25 @@ func TestCalendarHeadingLeavesHeaderWhitespaceInactive(t *testing.T) {
 		t.Fatal("fitted heading no longer opens month navigation", tt.Texts())
 	}
 }
+
+func TestCalendarReadOnlySecondHeadingOpensItsYear(t *testing.T) {
+	today := calDay(2026, 12, 12)
+	value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}}
+	var state calendar.CalendarState
+	var picks int
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.Calendar(c, &state, calendar.CalendarOptions{
+			Today: today, Value: value, Months: 2, ReadOnly: true,
+			OnChange: func(calendar.CalendarValue) { picks++ },
+		})
+	}, 900, 500)
+	tt.SetLocale("en")
+	calClick(t, tt, "January 2027")
+	if !tt.HasText("2027") || !tt.Focused("Jan") {
+		t.Fatal("second month did not open its year and focus itself", tt.Texts())
+	}
+	calClick(t, tt, "Mar")
+	if !tt.HasText("March 2027") || picks != 0 {
+		t.Fatal("read-only month navigation did not return to the day grid", tt.Texts(), picks)
+	}
+}

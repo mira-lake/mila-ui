@@ -115,10 +115,10 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 	}
 	root := ui.Column(c).Role(ui.RoleTable).MinWidth(0).Gap(theme.SpaceControl).Label(o.Label).Disabled(o.Disabled).Bind(&s.grid)
 	root.Children(func() {
-		ui.Row(c).Gap(theme.SpaceSection).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceSection).Children(func() {
 			for m := range months {
 				c.Key(m)
-				ui.Column(c).Width(280).Gap(theme.SpaceMicro).Children(func() {
+				ui.Column(c).Width(280).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 					month := s.month.AddDate(0, m, 0)
 					calendarHeader(c, s, o, month, m, months, pick)
 					if o.Mode >= CalendarMonth || s.zoom {
@@ -128,7 +128,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 					names := s.labels.week
 					ui.Row(c).Children(func() {
 						for j := range 7 {
-							ui.Text(c, names[(int(first)+j)%7]).Width(40).Height(28).TextAlign(ui.Center).FontSize(theme.FontCaption).TextColor(theme.Colors(c.Theme().Dark).Secondary).Role(ui.RoleColumnHeader)
+							ui.Text(c, names[(int(first)+j)%7]).Width(40).MinWidth(0).Height(28).TextAlign(ui.Center).FontSize(theme.FontCaption).TextColor(theme.Colors(c.Theme().Dark).Secondary).Role(ui.RoleColumnHeader)
 						}
 					})
 					start := month.AddDate(0, 0, -(int(month.Weekday())-int(first)+7)%7)
@@ -140,7 +140,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 								day := start.AddDate(0, 0, row*7+col)
 								c.Key(col)
 								if months == 2 && day.Month() != month.Month() {
-									ui.Box(c).Size(40, 36)
+									ui.Box(c).Size(40, 36).MinWidth(0)
 									continue
 								}
 								disabled := !calendarAllows(o, first, day)
@@ -171,7 +171,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 func calendarCell(c *ui.Context, text, label string, selected, inside, today, outside, disabled, readOnly bool) ui.Element {
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
-	b := ui.ButtonBase(c).Size(40, 36).Padding(0).Center().Radius(c.Theme().Radius).Label(label).AccessSelected(selected || inside).Disabled(disabled).ReadOnly(readOnly)
+	b := ui.ButtonBase(c).Size(40, 36).MinWidth(0).Shrink(1).Padding(0).Center().Radius(t.Radius).Label(label).AccessSelected(selected || inside).Disabled(disabled).ReadOnly(readOnly)
 	fg, bg := t.Text, ui.Transparent
 	if outside {
 		fg = p.Tertiary
@@ -242,7 +242,17 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 			ui.Text(c, title).Grow(1).FontSize(theme.FontBody).FontWeight(600)
 		} else {
 			heading := button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0)
-			calendarHeaderText(c, heading).OnClick(func() { s.zoom = !s.zoom; s.unitCursor = int(s.cursor.Month()) - 1; s.unitFocus = s.zoom })
+			calendarHeaderText(c, heading).OnClick(func() {
+				s.zoom = !s.zoom
+				if s.zoom {
+					s.month = month
+					if !sameDate(monthStart(s.cursor), month) {
+						s.cursor = month
+					}
+					s.unitCursor = int(month.Month()) - 1
+					s.unitFocus = true
+				}
+			})
 			ui.Box(c).MinWidth(0).Grow(1)
 		}
 		if index == months-1 {
@@ -416,11 +426,11 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 					variant = button.Primary
 				}
 				c.Key(col)
-				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: variant}}).Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).Height(48).Disabled(o.Disabled || !enabled[n])
+				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: variant}}).Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).MinWidth(0).Shrink(1).Height(48).Disabled(o.Disabled || !enabled[n]).AccessSelected(selected)
 				if selected {
 					b.FocusRingColor(c.Theme().Text)
 				}
-				b.Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly)
+				b.Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly && !s.zoom)
 				if s.unitFocus && n == s.unitCursor {
 					s.units[n].Focus(c)
 					s.unitFocus = false
