@@ -1,7 +1,6 @@
 package progressring
 
 import (
-	"fmt"
 	"math"
 	"time"
 
@@ -23,12 +22,24 @@ const (
 
 const defaultMaxSegments = 8
 
+const (
+	segmentDuration = 180 * time.Millisecond
+	arcDuration     = 200 * time.Millisecond
+	activeLevel     = .42
+)
+
+var centerAnimation = ui.Animation{Duration: arcDuration}
+
 // Options configures a discrete-or-continuous progress ring. Total is the
 // caller-supplied step count (<= 0 draws an empty track; 1 draws an unbroken
-// ring; 2..MaxSegments draws evenly spaced arc segments; > MaxSegments degrades
-// smoothly to a continuous progress arc). Completed and InProgress are clamped
-// to Total. Center optionally displays short text (such as the completed count)
-// inside rings at least 22 DIP wide. Color defaults to the theme accent.
+// ring; larger totals draw up to MaxSegments evenly spaced arcs if the
+// diameter and stroke allow visible gaps). Completed clamps to [0, Total] and
+// InProgress to the remaining slots after completion. Size defaults to Large
+// and positive finite sizes clamp to 16–64 DIP. StrokeWidth defaults to a
+// proportional width and is capped at one quarter of the diameter. Center
+// optionally displays short text (such as the completed count) inside rings at
+// least 22 DIP wide. Label names the accessible indicator. Color defaults to
+// the theme accent.
 type Options struct {
 	Total, Completed, InProgress int
 	MaxSegments                  int
@@ -40,14 +51,19 @@ type Options struct {
 }
 
 type ringState struct {
-	initialized              bool
-	lastTotal, lastCompleted int
+	lastSegmentCount  int
+	lastDone, lastEnd float32
+	lastCompleted     int
+	lastCenter        string
+	centerDown        bool
 }
 
-// Ring renders a compact progress ring with smooth value transitions and zero
-// idle frame overhead. Segments light clockwise starting from twelve o'clock.
-// When Total exceeds MaxSegments (default 8, or 6 below 22 DIP), the ring
-// switches automatically to a continuous arc so notches never collapse into dots.
+type segmentKey int
+
+// Ring renders a compact progress ring with smooth value transitions and no
+// idle frame scheduling. Segments light clockwise starting from twelve o'clock.
+// MaxSegments defaults to 8, or 6 below 22 DIP. The ring switches to a
+// continuous arc when the count or stroke leaves too little space for gaps.
 func Ring(c *ui.Context, o Options) ui.Element {
 	diameter := o.Size
 	if diameter <= 0 || math.IsNaN(float64(diameter)) || math.IsInf(float64(diameter), 0) {
@@ -81,7 +97,6 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			accent = t.Accent.Mix(t.Focus, .38)
 		}
 	}
-	accent = accent.Alpha(1)
 	track := t.Text.Alpha(.12)
 
 	label := o.Label
@@ -98,97 +113,94 @@ func Ring(c *ui.Context, o Options) ui.Element {
 
 	state := ui.Local(box, "ring-state", func() ringState { return ringState{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	down := state.initialized && completed < state.lastCompleted
+	if o.Center != state.lastCenter {
+		state.lastCenter = o.Center
+		state.centerDown = completed < state.lastCompleted
+	}
+	state.lastCompleted = completed
 
-	segmented := total >= 2 && total <= maxSegments
+	gap := segmentGap(total, maxSegments, diameter, stroke)
+	var doneTarget, endTarget float32
+	if total > 0 {
+		doneTarget = float32(float64(completed) / float64(total))
+		endTarget = float32(float64(completed+inProgress) / float64(total))
+	}
 	var segLevels []float32
-	var doneFrac, activeFrac float32
-	if segmented {
+	var doneFrac, endFrac float32
+	if gap > 0 {
 		segLevels = make([]float32, total)
-		animateSeg := state.initialized && !reduced && state.lastTotal == total
+		animate := !reduced && state.lastSegmentCount == total
 		for i := range total {
 			target := float32(0)
 			if i < completed {
 				target = 1
 			} else if i < completed+inProgress {
-				target = .42
+				target = activeLevel
 			}
-			key := fmt.Sprintf("seg-%d", i)
-			if animateSeg {
-				segLevels[i] = box.AnimateTo(key, target, ui.Animation{Duration: 180 * time.Millisecond})
+			key := segmentKey(i)
+			if animate {
+				segLevels[i] = box.AnimateTo(key, target, ui.Animation{Duration: segmentDuration})
 			} else {
-				box.Jump(key, target)
-				segLevels[i] = target
+				segLevels[i] = box.Jump(key, target)
 			}
 		}
+		state.lastSegmentCount = total
 	} else {
-		var doneTarget, activeTarget float32
-		if total > 0 {
-			doneTarget = float32(completed) / float32(total)
-			activeTarget = float32(completed+inProgress) / float32(total)
-		}
-		if state.initialized && !reduced {
-			doneFrac = box.AnimateTo("done-frac", doneTarget, ui.Animation{Duration: 200 * time.Millisecond})
-			activeFrac = box.AnimateTo("active-frac", activeTarget, ui.Animation{Duration: 200 * time.Millisecond})
+		if reduced || total == 0 {
+			doneFrac = box.Jump("done-frac", doneTarget)
+			endFrac = box.Jump("end-frac", endTarget)
 		} else {
-			box.Jump("done-frac", doneTarget)
-			box.Jump("active-frac", activeTarget)
-			doneFrac, activeFrac = doneTarget, activeTarget
+			if state.lastSegmentCount > 0 {
+				// Start from the last split ring's ratios. Its arc channels
+				// may be absent or hold values from an earlier continuous ring.
+				box.Jump("done-frac", state.lastDone)
+				box.Jump("end-frac", state.lastEnd)
+			}
+			doneFrac = box.AnimateTo("done-frac", doneTarget, ui.Animation{Duration: arcDuration})
+			endFrac = box.AnimateTo("end-frac", endTarget, ui.Animation{Duration: arcDuration})
 		}
+		state.lastSegmentCount = 0
 	}
-
-	state.initialized, state.lastTotal, state.lastCompleted = true, total, completed
+	state.lastDone, state.lastEnd = doneTarget, endTarget
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		side := min(r.W, r.H)
-		if side <= 0 {
-			return
-		}
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		radius := (side - stroke) / 2
 		if radius <= 0 {
 			return
 		}
-		circle := ui.Rect{X: cx - radius, Y: cy - radius, W: radius * 2, H: radius * 2}
 
-		if segmented {
+		if gap > 0 {
 			step := 2 * math.Pi / float64(total)
-			gapDIP := stroke + max(2.2, side*.09)
-			gapAngle := min(float64(gapDIP)/float64(radius), step*.42)
 			for i, level := range segLevels {
-				start := -math.Pi/2 + float64(i)*step + gapAngle/2
-				end := -math.Pi/2 + float64(i+1)*step - gapAngle/2
-				color := track
-				if level > 0 {
-					color = track.Mix(accent, level)
-				}
-				paintArc(p, cx, cy, radius, stroke, start, end, color)
+				start := -math.Pi/2 + float64(i)*step + gap/2
+				end := -math.Pi/2 + float64(i+1)*step - gap/2
+				paintArc(p, cx, cy, radius, stroke, start, end, track.Mix(accent, level))
 			}
 			return
 		}
 
+		// Stroke draws inside its bounds. Match the outside of the
+		// centerline-stroked arcs, including at the last frame of a fill.
+		circle := ui.Rect{X: cx - side/2, Y: cy - side/2, W: side, H: side}
 		if total == 1 {
-			level := max(doneFrac, (activeFrac-doneFrac)*.42)
-			color := track
-			if level > 0 {
-				color = track.Mix(accent, level)
-			}
-			p.Stroke(circle, color, circle.W/2, stroke)
+			level := doneFrac + max(0, endFrac-doneFrac)*activeLevel
+			p.Stroke(circle, track.Mix(accent, level), side/2, stroke)
 			return
 		}
 
-		p.Stroke(circle, track, circle.W/2, stroke)
-		if activeFrac > doneFrac {
-			end := -math.Pi/2 + 2*math.Pi*float64(min(activeFrac, 1))
-			paintArc(p, cx, cy, radius, stroke, -math.Pi/2, end, accent.Alpha(.38))
+		p.Stroke(circle, track, side/2, stroke)
+		const start = -math.Pi / 2
+		doneAngle := start + 2*math.Pi*float64(doneFrac)
+		if endFrac > doneFrac {
+			endAngle := start + 2*math.Pi*float64(endFrac)
+			paintArc(p, cx, cy, radius, stroke, doneAngle, endAngle, accent.Alpha(.38))
 		}
-		if doneFrac > 0 {
-			end := -math.Pi/2 + 2*math.Pi*float64(min(doneFrac, 1))
-			if doneFrac >= .999 {
-				p.Stroke(circle, accent, circle.W/2, stroke)
-			} else {
-				paintArc(p, cx, cy, radius, stroke, -math.Pi/2, end, accent)
-			}
+		if doneFrac == 1 {
+			p.Stroke(circle, accent, side/2, stroke)
+		} else if doneFrac > 0 {
+			paintArc(p, cx, cy, radius, stroke, start, doneAngle, accent)
 		}
 	})
 
@@ -199,11 +211,28 @@ func Ring(c *ui.Context, o Options) ui.Element {
 			txt := ui.Text(c, o.Center).FontSize(fontSize).FontWeight(600).FontFeatures("tnum").
 				TextColor(textColor).SingleLine().AccessHidden(true)
 			if !reduced {
-				txt.ContentTransition(ui.ContentTransition{Numeric: true, Down: down})
+				txt.ContentTransition(ui.ContentTransition{
+					Numeric: true, Down: state.centerDown, Animation: &centerAnimation,
+				})
 			}
 		})
 	}
 	return box
+}
+
+func segmentGap(total, maxSegments int, diameter, stroke float32) float64 {
+	if total < 2 || total > maxSegments {
+		return 0
+	}
+	radius := float64(diameter-stroke) / 2
+	step := 2 * math.Pi / float64(total)
+	gap := min(float64(stroke+max(2.2, diameter*.09))/radius, step*.42)
+	// Round caps consume one stroke width of the chord between endpoints.
+	const minClearance = .75
+	if 2*radius*math.Sin(gap/2) < float64(stroke)+minClearance {
+		return 0
+	}
+	return gap
 }
 
 func paintArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color) {
