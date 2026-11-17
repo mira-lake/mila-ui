@@ -61,9 +61,12 @@ type SidebarNode struct {
 // UI only; Trailing can attach Menu or ActionMenu to the current-build row,
 // keyed to its original ID.
 type SidebarOptions struct {
-	// TreeGuides draws rectilinear parent/child paths with 40-DIP indentation and 32-DIP rows.
+	// TreeGuides draws rectilinear parent/child paths with 40-DIP indentation.
 	// It changes presentation only; selection never forces a branch open.
 	TreeGuides bool
+	// GuideRowHeight sets the height of connected navigation rows and scales
+	// the space between groups. Values below 32 keep the default 32 DIP.
+	GuideRowHeight float32
 	// AnimateChanges enables finite native row and disclosure transitions.
 	// Exiting content is inert; system ReduceMotion makes changes immediate.
 	AnimateChanges bool
@@ -132,6 +135,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 		pad[leading] = max(guideLeadingPadding, pad[leading])
 	}
 
+	guideRowHeight := max(32, o.GuideRowHeight)
 	var pendingSelect string
 	root := ui.Column(c).FillWidth().MinWidth(0).Disabled(o.Disabled)
 	root.Children(func() {
@@ -228,9 +232,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						connectedFill := ui.Transparent
 						if o.TreeGuides {
 							interactive := !rowDisabled && (collapsible || !branch || n.Selectable)
-							connectedFill = styleConnectedRow(c, row, depth, interactive)
+							connectedFill = styleConnectedRow(c, row, depth, guideRowHeight, interactive)
 							if depth == 0 && above {
-								row.Margin(20, 0, 0, 0)
+								row.Margin(20+guideRowHeight-32, 0, 0, 0)
 							}
 							handle := ui.Local(row, "guide-handle", guideHandle)
 							row.Bind(handle)

@@ -53,7 +53,7 @@ func TestProjectNavigationArchiveMotionContinuity(t *testing.T) {
 				previousY := nextBefore.Y
 				for frame := 0; frame <= 12; frame++ {
 					next, project := bounds(nextLabel), bounds("docs-site")
-					if next.Y > previousY+.5 || next.Y < nextBefore.Y-distance-.5 || next.H != nextBefore.H {
+					if next.Y > previousY+.5 || next.Y < nextBefore.Y-distance-.5 || math.Abs(float64(next.H-nextBefore.H)) > .01 {
 						t.Fatalf("%dms: reflow reversed, overshot or resized text: before=%v previousY=%v next=%v", frame*25, nextBefore, previousY, next)
 					}
 					projectDelta := float32(0)

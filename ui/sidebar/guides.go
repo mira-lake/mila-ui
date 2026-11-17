@@ -21,7 +21,7 @@ type guideRow struct {
 
 func guideHandle() ui.Handle { return ui.Handle{} }
 
-func styleConnectedRow(c *ui.Context, row ui.Element, depth int, interactive bool) ui.Color {
+func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool) ui.Color {
 	t := c.Theme()
 	fill := ui.Transparent
 	switch {
@@ -30,7 +30,7 @@ func styleConnectedRow(c *ui.Context, row ui.Element, depth int, interactive boo
 	case interactive && row.Hovered():
 		fill = t.SurfaceHover.Alpha(.55)
 	}
-	row.FillWidth().MinWidth(0).Height(32).Shrink(0).AlignItems(ui.Center).
+	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
 		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(8).Radius(6).Background(ui.Transparent)
 	if fill.A != 0 {
 		row.Draw(func(p *ui.Painter, r ui.Rect) { p.Fill(r, fill, 6) })
