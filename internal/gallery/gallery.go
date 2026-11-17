@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	Dividers  dividerFamily
 	TagInputs tagInputFamily
 
 	EditableTexts      [2]editableTextDemo
