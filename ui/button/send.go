@@ -1,6 +1,7 @@
 package button
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -197,8 +198,7 @@ func sendButtonFace(c *ui.Context, b ui.Element, o SendButtonOptions, active, re
 						ui.Icon(c, icons.LoaderCircle()).Size(sendProgressSize(o.Size), sendProgressSize(o.Size)).
 							TextColor(ink).AccessHidden(true)
 					} else {
-						ui.Spinner(c).Size(sendProgressSize(o.Size), sendProgressSize(o.Size)).
-							TextColor(ink).AccessHidden(true)
+						sendArc(c, sendProgressSize(o.Size), ink)
 					}
 				})
 			}
@@ -229,11 +229,61 @@ func sendGlyphSize(size Size) float32 {
 func sendProgressSize(size Size) float32 {
 	switch size {
 	case Small:
-		return 14
+		return 16
 	case Large:
-		return 22
+		return 24
 	default:
-		return 18
+		return 20
+	}
+}
+
+// sendArc adapts the arc and glow painting introduced for the AI Todo rail
+// spinner. The send button keeps a local copy until that public package lands,
+// so ui/button has no dependency on an unmerged branch.
+func sendArc(c *ui.Context, diameter float32, ink ui.Color) {
+	paused := c.WindowHidden() || !c.WindowActive()
+	ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		const period = 1200 * time.Millisecond
+		head := -math.Pi / 2
+		if !paused {
+			head += float64(p.Now().UnixNano()%int64(period)) / float64(period) * 2 * math.Pi
+			p.AnimationFrameRate(60)
+		}
+		sendArcPaint(p, r, ink, head)
+	})
+}
+
+func sendArcPaint(p *ui.Painter, r ui.Rect, ink ui.Color, head float64) {
+	diameter := min(r.W, r.H)
+	if diameter <= 0 {
+		return
+	}
+	stroke := max(1.1, diameter*.075)
+	radius := float64((diameter - stroke*3.4) / 2)
+	cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)
+	inset := stroke * 1.2
+	track := ui.Rect{X: float32(cx) - diameter/2 + inset, Y: float32(cy) - diameter/2 + inset, W: diameter - 2*inset, H: diameter - 2*inset}
+	p.Stroke(track, ink.Alpha(.12), track.W/2, stroke)
+	const pieces = 32
+	const sweep = 1.35 * math.Pi
+	for _, layer := range [...]struct {
+		width, alpha float32
+		lag          float64
+	}{
+		{stroke * 3.4, .045, .18},
+		{stroke * 2, .15, .09},
+		{stroke, 1, 0},
+	} {
+		for i := range pieces {
+			t := float64(i+1) / pieces
+			a := head - layer.lag - sweep*(1-float64(i)/pieces)
+			b := head - layer.lag - sweep*(1-t)
+			points := [2][2]float32{
+				{float32(cx + radius*math.Cos(a)), float32(cy + radius*math.Sin(a))},
+				{float32(cx + radius*math.Cos(b)), float32(cy + radius*math.Sin(b))},
+			}
+			p.StrokePolyline(points[:], layer.width, ink.Alpha(layer.alpha*float32(t*t)))
+		}
 	}
 }
 

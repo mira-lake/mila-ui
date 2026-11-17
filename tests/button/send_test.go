@@ -175,6 +175,58 @@ func TestSendButtonGeometryStaysFixedAcrossShapesSizesAndStates(t *testing.T) {
 	}
 }
 
+func TestSendButtonSubmittingArcPaintsWithoutViewRebuilds(t *testing.T) {
+	builds := 0
+	status := button.SendSubmitting
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Padding(20).Children(func() {
+			c.Key("send")
+			button.SendButton(c, button.SendButtonOptions{
+				Status: status, Labels: sendLabels(),
+				OnSend: func() {}, OnStop: func() {},
+			})
+		})
+	}, 280, 120)
+	before := builds
+	first := append([]byte(nil), tt.Image().Pix...)
+	tt.Advance(300 * time.Millisecond)
+	if bytes.Equal(first, tt.Image().Pix) {
+		t.Fatal("submitting arc did not paint")
+	}
+	if builds != before {
+		t.Fatalf("arc paint rebuilt the view %d times", builds-before)
+	}
+
+	status = button.SendStreaming
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	settled := append([]byte(nil), tt.Image().Pix...)
+	tt.Advance(300 * time.Millisecond)
+	if !bytes.Equal(settled, tt.Image().Pix) || tt.FramePending() {
+		t.Fatal("arc kept painting after leaving submitting")
+	}
+}
+
+func TestSendButtonReducedMotionSubmittingStaysStill(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Padding(20).Children(func() {
+			c.Key("send")
+			button.SendButton(c, button.SendButtonOptions{
+				Status: button.SendSubmitting, ReduceMotion: true, Labels: sendLabels(),
+				OnSend: func() {}, OnStop: func() {},
+			})
+		})
+	}, 280, 120)
+	first := append([]byte(nil), tt.Image().Pix...)
+	tt.Advance(300 * time.Millisecond)
+	if !bytes.Equal(first, tt.Image().Pix) || tt.FramePending() {
+		t.Fatal("reduced-motion submitting state animated")
+	}
+}
+
 func TestSendButtonCrossfadesWithReducedMotion(t *testing.T) {
 	for _, mode := range []string{"animated", "local-reduced", "system-reduced"} {
 		t.Run(mode, func(t *testing.T) {
