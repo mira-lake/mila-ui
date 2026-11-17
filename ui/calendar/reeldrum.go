@@ -128,7 +128,7 @@ func (m *reelMetricsCache) ensure(c *ui.Context, fontSize float32) {
 		time.Date(2026, time.November, 28, 12, 0, 0, 0, time.UTC),
 		time.Date(2026, time.December, 23, 12, 0, 0, 0, time.UTC),
 	} {
-		s := i18n.FormatDate(locale, sample, i18n.DateOptions{Skeleton: "MMMEd"})
+		s := formatReelDate(locale, sample, "MMMEd")
 		m.relDayW = max(m.relDayW, measure(s))
 	}
 }
@@ -497,7 +497,7 @@ func formatSlotEntry(c *ui.Context, m *reelMetricsCache, sp reelColSpec, idx int
 		if d.Year() != p.today.Year() && diffAbsDays(p.today, d) > 300 {
 			skel = "yMMMd"
 		}
-		return i18n.FormatDate(locale, d, i18n.DateOptions{Skeleton: skel}), dimmed
+		return formatReelDate(locale, d, skel), dimmed
 	case reelColMonth:
 		mo := time.Month(idx + 1)
 		text = m.monthsShort[idx]

@@ -92,7 +92,10 @@ func renderCalendarForm(c *ui.Context, index int, d *calendarDemo) {
 	first := time.Monday
 	o := calendar.DatePickerOptions{Label: calCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Mode: mode, Today: demoToday(), WeekStartsOn: &first, ShowToday: d.ShowToday, Disabled: d.Disabled, ReadOnly: d.ReadOnly, Constraints: calConstraints(index), Clearable: index == 4, Confirm: index == 6}
 	if index < 3 {
-		calendar.Calendar(c, &d.Inline, calendar.CalendarOptions{Label: o.Label, Value: d.Value, Mode: mode, Today: o.Today, WeekStartsOn: &first, ShowToday: o.ShowToday, Disabled: d.Disabled, ReadOnly: d.ReadOnly, OnChange: func(v calendar.CalendarValue) { d.Value = v }})
+		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+			c.Key("calendar")
+			calendar.Calendar(c, &d.Inline, calendar.CalendarOptions{Label: o.Label, Value: d.Value, Mode: mode, Today: o.Today, WeekStartsOn: &first, ShowToday: o.ShowToday, Disabled: d.Disabled, ReadOnly: d.ReadOnly, OnChange: func(v calendar.CalendarValue) { d.Value = v }}).Width(280)
+		})
 	} else if index < 11 {
 		calendar.DatePicker(c, &d.Field, &d.Day, o)
 	} else {
@@ -112,7 +115,7 @@ func (d *calendarDemo) source(index int, language string) string {
 		common := fmt.Sprintf("Label: %q, Today: today, WeekStartsOn: &first,\n    ShowToday: %t, Disabled: %t, ReadOnly: %t,", calCopy(language, fmt.Sprintf("Title%d", index)), d.ShowToday, d.Disabled, d.ReadOnly)
 		modes := map[calendar.CalendarMode]string{calendar.CalendarDay: "CalendarDay", calendar.CalendarMultiple: "CalendarMultiple", calendar.CalendarRange: "CalendarRange", calendar.CalendarWeek: "CalendarWeek", calendar.CalendarMonth: "CalendarMonth", calendar.CalendarQuarter: "CalendarQuarter", calendar.CalendarYear: "CalendarYear"}
 		if index < 3 {
-			return "// Window model: state calendar.CalendarState, value calendar.CalendarValue.\n// Initialize today in the intended location, outside View.\n" + first + "c.Key(\"calendar\")\ncalendar.Calendar(c, &state, calendar.CalendarOptions{\n    " + common + "\n    Value: value, Mode: calendar." + modes[calMode(index)] + ",\n    OnChange: func(next calendar.CalendarValue) { value = next },\n})"
+			return "// Window model: state calendar.CalendarState, value calendar.CalendarValue.\n// Initialize today in the intended location, outside View.\n" + first + "ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {\n    c.Key(\"calendar\")\n    calendar.Calendar(c, &state, calendar.CalendarOptions{\n        " + common + "\n        Value: value, Mode: calendar." + modes[calMode(index)] + ",\n        OnChange: func(next calendar.CalendarValue) { value = next },\n    }).Width(280)\n})"
 		}
 		constraints := ""
 		if index == 5 {

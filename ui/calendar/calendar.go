@@ -188,6 +188,8 @@ func calendarCell(c *ui.Context, text, label string, selected, inside, today, ou
 	if selected {
 		bg = t.Accent
 		fg = t.AccentText
+		// The native ring must remain distinct from the selected accent face.
+		b.FocusRingColor(t.Text)
 	}
 	if b.Pressed() && !disabled && !readOnly {
 		if selected {
@@ -415,6 +417,9 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 				}
 				c.Key(col)
 				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: variant}}).Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).Height(48).Disabled(o.Disabled || !enabled[n])
+				if selected {
+					b.FocusRingColor(c.Theme().Text)
+				}
 				b.Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly)
 				if s.unitFocus && n == s.unitCursor {
 					s.units[n].Focus(c)
