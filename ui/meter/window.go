@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
 	"strings"
@@ -53,9 +54,13 @@ type ContextCompaction struct {
 // optional fraction in (0,1], not an automatic execution policy. FilesCategoryID
 // locates an inline file disclosure by stable ID. OnCompact is an intent only;
 // the host owns execution, request matching and publishing subsequent snapshots.
+// Model and Reasoning are short host-localized identity labels; ModelIcon is an
+// optional read-only brand mark. They share one noninteractive metadata tag.
 type ContextWindowOptions struct {
 	Usage                                ContextUsageOptions
 	Model, ReserveLabel, FilesCategoryID string
+	ModelIcon                            *ui.SVG
+	Reasoning                            string
 	Threshold                            float64
 	Compaction                           ContextCompaction
 	OnCompact                            func()
@@ -158,11 +163,19 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 	}
 	var summary func()
 	if o.Model != "" {
-		summary = func() { ui.Text(c, o.Model).FontSize(theme.FontCaption).SingleLine() }
-	}
-	var footer func()
-	if o.Compaction.Phase != ContextCompactionIdle || o.Compaction.Detail != "" {
-		footer = func() { contextWindowStatus(c, o.Compaction, reduced) }
+		summary = func() {
+			label := o.Model
+			if o.Reasoning != "" {
+				label += " · " + o.Reasoning
+			}
+			tag.Tag(c, o.Model, tag.TagOptions{Icon: o.ModelIcon, Borderless: true}).
+				MinHeight(20).Background(c.Theme().Text.Alpha(.06)).Tooltip(label).Children(func() {
+				if o.Reasoning != "" {
+					ui.Text(c, "· "+o.Reasoning).FontSize(theme.FontCaption).
+						TextColor(c.Theme().TextMuted).SingleLine().Shrink(0)
+				}
+			})
+		}
 	}
 	return root.Children(func() {
 		card.ExpandableCard(c, o.Usage.Expanded, card.ExpandableCardOptions{Title: i18n.Text(c, "usageContext", nil), Icon: icons.CircleDot(), Summary: summary, Overview: func() {
@@ -171,7 +184,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			if !open && contextWindowAmountValid(v.Used) && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
 				usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &s.inspection, &hovered, &focused, usageTrackGeometry{Height: 4, Gap: 1})
 			}
-		}, Footer: footer}, func() {
+		}}, func() {
 			clearInspection()
 			contextWindowGrid(c, v, o, s, items, &hovered, reduced)
 			noteRow := ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).Justify(ui.SpaceBetween)
@@ -221,15 +234,22 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				})
 				if o.OnCompact != nil {
 					label := i18n.Text(c, "windowCompact", nil)
-					if o.Compaction.Phase == ContextCompactionRunning {
-						label = i18n.Text(c, "windowCompacting", nil)
-					} else if o.Compaction.Phase == ContextCompactionDone && o.CompactDisabled {
-						label = i18n.Text(c, "windowDone", nil)
+					glyph := icons.Minimize2()
+					if o.Compaction.Phase == ContextCompactionDone {
+						glyph = icons.Check()
+					} else if o.Compaction.Phase == ContextCompactionFailed {
+						glyph = icons.CircleAlert()
 					}
-					button.Button(c, label, button.ButtonOptions{Icon: icons.Minimize2(), Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).MinWidth(112).Disabled(o.CompactDisabled || o.Compaction.Phase == ContextCompactionRunning).OnClick(o.OnCompact)
+					button.LoadingButton(c, label, button.ButtonOptions{Icon: glyph, Style: button.ButtonStyle{
+						Variant: button.Neutral, Size: button.Small,
+						Busy: o.Compaction.Phase == ContextCompactionRunning, Disabled: o.CompactDisabled, ReduceMotion: reduced,
+					}}).MinWidth(112).OnClick(o.OnCompact)
 				}
 			})
 		})
+		if o.Compaction.Phase != ContextCompactionIdle || o.Compaction.Detail != "" {
+			contextWindowStatus(c, o.Compaction)
+		}
 
 		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
 		if len(meta) > 0 {
@@ -306,51 +326,49 @@ func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetri
 		if !expanded {
 			c.Key("context-percent")
 			// The shared numeric progress already interpolates this reading.
-			contextPercent(c, reading, false).FontSize(theme.FontSection).FontWeight(600)
+			contextWindowPercent(c, reading).FontSize(theme.FontSection).FontWeight(600)
 			ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			ui.Text(c, contextUsageAmount(used)+" / "+contextUsageAmount(window)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
 		} else {
 			ui.Text(c, contextUsageAmount(used)).FontSize(theme.FontTitle).FontWeight(600).FontFeatures("tnum")
 			ui.Text(c, "/ "+contextUsageAmount(window)).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).FontFeatures("tnum")
 			c.Key("context-percent")
-			contextPercent(c, reading, false).FontSize(theme.FontCaption)
+			contextWindowPercent(c, reading)
 		}
 	})
 }
 
-func contextWindowStatus(c *ui.Context, o ContextCompaction, reduced bool) {
-	label, color, glyph := i18n.Text(c, "indicatorUnknown", nil), c.Theme().TextMuted, icons.Info()
+func contextWindowPercent(c *ui.Context, v ContextSnapshot) ui.Element {
+	alpha := float32(.11)
+	if c.Theme().Dark {
+		alpha = .16
+	}
+	return contextPercent(c, v, false).FontSize(theme.FontCaption).Shrink(0).
+		Padding(2, 6).Radius(5).Background(ContextPercentColor(c, v).Alpha(alpha))
+}
+
+func contextWindowStatus(c *ui.Context, o ContextCompaction) {
+	label := i18n.Text(c, "indicatorUnknown", nil)
 	if o.Phase == ContextCompactionIdle {
 		label = o.Detail
 	}
 	switch o.Phase {
 	case ContextCompactionRunning:
 		label = i18n.Text(c, "windowRunning", nil)
-		glyph = icons.LoaderCircle()
 	case ContextCompactionDone:
 		label = i18n.Text(c, "windowCompleted", nil)
-		color = c.Theme().Success
-		glyph = icons.CircleCheck()
 		if contextWindowAmountValid(o.Released) {
 			label = i18n.Text(c, "windowReleased", map[string]any{"amount": contextUsageAmount(o.Released)})
 		}
 	case ContextCompactionFailed:
 		label = i18n.Text(c, "windowFailed", nil)
-		color = c.Theme().Danger
-		glyph = icons.CircleAlert()
 	case ContextCompactionCancelled:
 		label = i18n.Text(c, "windowCancelled", nil)
-		glyph = icons.CircleMinus()
 	}
 	if o.Detail != "" && o.Phase != ContextCompactionIdle {
 		label += " · " + o.Detail
 	}
-	ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Role(ui.RoleStatus).Label(label).Children(func() {
-		if o.Phase == ContextCompactionRunning && !reduced {
-			ui.Spinner(c).Size(theme.IconSmall, theme.IconSmall).TextColor(color).AccessHidden(true)
-		} else {
-			ui.Icon(c, glyph).Size(theme.IconSmall, theme.IconSmall).TextColor(color).Shrink(0).AccessHidden(true)
-		}
-		ui.Text(c, label).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(color).AccessHidden(true)
-	})
+	// Retain the explicit receipt for assistive technology without a visible
+	// result row, a second spinner or any contribution to the card's geometry.
+	ui.Box(c).Absolute().Size(0, 0).Role(ui.RoleStatus).Label(label)
 }

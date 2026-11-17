@@ -1,8 +1,10 @@
 package meter_test
 
 import (
+	"bytes"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	meterui "github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"math"
@@ -12,6 +14,74 @@ import (
 	"testing"
 	"time"
 )
+
+func TestContextWindowModelTagKeepsReasoningAtNarrowWidths(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil, nil)
+	o.Model, o.Reasoning, o.ModelIcon = "A model with a deliberately long name", "xhigh", brands.OpenAI()
+	for _, width := range []int{260, 380} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(float32(width)).Children(func() { meterui.ContextWindow(c, v, o) })
+		}, width, 900)
+		name, ok := tt.Find(o.Model)
+		if !ok {
+			t.Fatal("missing model identity")
+		}
+		reasoning, ok := tt.Find("· xhigh")
+		if !ok || reasoning.W < 35 || reasoning.X < name.X+name.W || reasoning.X+reasoning.W > float32(width)-12 {
+			t.Fatalf("model displaced reasoning at width %d: model=%v reasoning=%v", width, name, reasoning)
+		}
+		o.Model = ""
+		tt.Frame()
+		if tt.HasText("· xhigh") {
+			t.Fatal("missing model left an orphan identity tag")
+		}
+		o.Model = "A model with a deliberately long name"
+	}
+}
+
+func TestContextWindowCompactionOutlineWithoutVisibleReceipt(t *testing.T) {
+	v := windowSnapshot(false)
+	o := windowOptions(nil, nil)
+	calls := 0
+	o.OnCompact = func() {
+		calls++
+		o.Compaction = meterui.ContextCompaction{ID: "request", Phase: meterui.ContextCompactionRunning}
+	}
+	tt := windowTester(&v, &o)
+	idle, _ := tt.AccessByRole(ui.RoleButton, "压缩上下文")
+	if err := tt.Click("压缩上下文"); err != nil {
+		t.Fatal(err)
+	}
+	busy, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文")
+	if !ok || !busy.Busy || !busy.Disabled || busy.Bounds != idle.Bounds {
+		t.Fatalf("running changed geometry or lost native busy state: %+v", busy)
+	}
+	if err := tt.Click("压缩上下文"); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatal("busy action emitted another intent")
+	}
+	tt.Move(490, 890)
+	tt.Advance(time.Second)
+	before := bytes.Clone(tt.Image().Pix)
+	tt.Advance(time.Second)
+	if bytes.Equal(before, tt.Image().Pix) {
+		t.Fatal("running button without map targets did not animate its outline")
+	}
+	for _, phase := range []meterui.ContextCompactionPhase{meterui.ContextCompactionDone, meterui.ContextCompactionFailed, meterui.ContextCompactionCancelled} {
+		o.Compaction.Phase = phase
+		o.Compaction.Detail = "Receipt detail"
+		tt.Frame()
+		tt.Advance(time.Second)
+		action, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文")
+		status, hasStatus := tt.AccessByRole(ui.RoleStatus, "")
+		if !ok || action.Busy || action.Bounds != idle.Bounds || !hasStatus || status.Bounds.W != 0 || status.Bounds.H != 0 || tt.FramePending() {
+			t.Fatalf("phase %v added visible results, changed the action or kept animating", phase)
+		}
+	}
+}
 
 func windowSnapshot(done bool) meterui.ContextSnapshot {
 	used, summary, messages := 318400.0, 0.0, 257000.0
