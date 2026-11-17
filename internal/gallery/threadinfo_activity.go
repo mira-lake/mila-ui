@@ -68,7 +68,13 @@ func renderThreadInfoFileSection(c *ui.Context, d *threadInfoModel, id, title, s
 	d.section(c, id, title, len(files), func() {
 		threadInfoFileStats(c, added, deleted, statsLabel, false)
 	}, func() {
-		renderThreadInfoFiles(c, d, id, files)
+		ink := c.Theme().Border
+		ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Stretch).Children(func() {
+			ui.Box(c).Width(14).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(ui.Rect{X: r.X + r.W/2 - .5, Y: r.Y, W: 1, H: r.H}, ink, 0)
+			})
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() { renderThreadInfoFiles(c, d, id, files) })
+		})
 	}).BorderWidth(0)
 }
 
