@@ -347,14 +347,30 @@ func formatReelHeadline(c *ui.Context, t, today time.Time, twentyFour bool) stri
 		if t.Year() != today.Year() {
 			skel = "yMMMEd"
 		}
-		dayPart = i18n.FormatDate(locale, t, i18n.DateOptions{Skeleton: skel})
+		dayPart = formatReelDate(locale, t, skel)
 	}
 	timePart := formatReelTime(c, t, twentyFour)
 	return reelText(c, "At", map[string]any{"day": dayPart, "time": timePart})
 }
 
 func formatReelDetail(c *ui.Context, t time.Time) string {
-	return i18n.FormatDate(reelLocale(c), t, i18n.DateOptions{Skeleton: "yMMMMEEEEd"})
+	return formatReelDate(reelLocale(c), t, "yMMMMEEEEd")
+}
+
+// Chinese CLDR patterns join dates and weekdays without whitespace. Separate
+// those reading groups consistently in the summary, drum and width measurement.
+func formatReelDate(locale string, t time.Time, skeleton string) string {
+	if strings.EqualFold(locale, "zh") || strings.HasPrefix(strings.ToLower(locale), "zh-") {
+		weekday := "EEE"
+		if strings.Contains(skeleton, "EEEE") {
+			weekday = "EEEE"
+		}
+		if strings.Contains(skeleton, "E") {
+			date := i18n.FormatDate(locale, t, i18n.DateOptions{Skeleton: strings.ReplaceAll(skeleton, "E", "")})
+			return date + " · " + i18n.FormatDate(locale, t, i18n.DateOptions{Skeleton: weekday})
+		}
+	}
+	return i18n.FormatDate(locale, t, i18n.DateOptions{Skeleton: skeleton})
 }
 
 func formatReelFieldText(c *ui.Context, t time.Time, twentyFour bool) string {

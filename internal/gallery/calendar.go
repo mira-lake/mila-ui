@@ -19,20 +19,20 @@ func calendarIndex(id string) int         { return slices.Index(calendarIDs, id)
 func calCopy(language, key string) string { return galleryText(language, "cal"+key) }
 
 type calendarCodeKey struct {
-	Index              int
-	Language           string
-	Disabled, ReadOnly bool
+	Index                         int
+	Language                      string
+	Disabled, ReadOnly, ShowToday bool
 }
 
 type calendarDemo struct {
-	initialized        bool
-	Inline             calendar.CalendarState
-	Field              calendar.DateFieldState
-	Value              calendar.CalendarValue
-	Day                time.Time
-	Range              calendar.DateRange
-	Disabled, ReadOnly bool
-	code               exampleCodeCache[calendarCodeKey]
+	initialized                   bool
+	Inline                        calendar.CalendarState
+	Field                         calendar.DateFieldState
+	Value                         calendar.CalendarValue
+	Day                           time.Time
+	Range                         calendar.DateRange
+	Disabled, ReadOnly, ShowToday bool
+	code                          exampleCodeCache[calendarCodeKey]
 }
 type calendarFamily struct{ Forms, Previews, Modules [14]calendarDemo }
 
@@ -44,6 +44,7 @@ func (d *calendarDemo) init(index int) {
 		return
 	}
 	d.initialized = true
+	d.ShowToday = index < 8 || index >= 11
 	d.Day = demoToday()
 	d.Range = calendar.DateRange{Start: d.Day.AddDate(0, 0, -6), End: d.Day}
 	d.Value = calendar.CalendarValue{DateRange: calendar.DateRange{Start: d.Day, End: d.Day}}
@@ -89,9 +90,12 @@ func renderCalendarForm(c *ui.Context, index int, d *calendarDemo) {
 	d.init(index)
 	mode := calMode(index)
 	first := time.Monday
-	o := calendar.DatePickerOptions{Label: calCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Mode: mode, Today: demoToday(), WeekStartsOn: &first, ShowToday: true, Disabled: d.Disabled, ReadOnly: d.ReadOnly, Constraints: calConstraints(index), Clearable: index == 4, Confirm: index == 6}
+	o := calendar.DatePickerOptions{Label: calCopy(c.Locale(), fmt.Sprintf("Title%d", index)), Mode: mode, Today: demoToday(), WeekStartsOn: &first, ShowToday: d.ShowToday, Disabled: d.Disabled, ReadOnly: d.ReadOnly, Constraints: calConstraints(index), Clearable: index == 4, Confirm: index == 6}
 	if index < 3 {
-		calendar.Calendar(c, &d.Inline, calendar.CalendarOptions{Label: o.Label, Value: d.Value, Mode: mode, Today: o.Today, WeekStartsOn: &first, ShowToday: true, Disabled: d.Disabled, ReadOnly: d.ReadOnly, OnChange: func(v calendar.CalendarValue) { d.Value = v }})
+		ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+			c.Key("calendar")
+			calendar.Calendar(c, &d.Inline, calendar.CalendarOptions{Label: o.Label, Value: d.Value, Mode: mode, Today: o.Today, WeekStartsOn: &first, ShowToday: o.ShowToday, Disabled: d.Disabled, ReadOnly: d.ReadOnly, OnChange: func(v calendar.CalendarValue) { d.Value = v }}).Width(280)
+		})
 	} else if index < 11 {
 		calendar.DatePicker(c, &d.Field, &d.Day, o)
 	} else {
@@ -104,13 +108,14 @@ func renderCalendarForm(c *ui.Context, index int, d *calendarDemo) {
 	}
 }
 func (d *calendarDemo) source(index int, language string) string {
-	key := calendarCodeKey{index, language, d.Disabled, d.ReadOnly}
+	d.init(index)
+	key := calendarCodeKey{index, language, d.Disabled, d.ReadOnly, d.ShowToday}
 	return d.code.get(key, func() string {
 		first := "first := time.Monday\n"
-		common := fmt.Sprintf("Label: %q, Today: today, WeekStartsOn: &first,\n    ShowToday: true, Disabled: %t, ReadOnly: %t,", calCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled, d.ReadOnly)
+		common := fmt.Sprintf("Label: %q, Today: today, WeekStartsOn: &first,\n    ShowToday: %t, Disabled: %t, ReadOnly: %t,", calCopy(language, fmt.Sprintf("Title%d", index)), d.ShowToday, d.Disabled, d.ReadOnly)
 		modes := map[calendar.CalendarMode]string{calendar.CalendarDay: "CalendarDay", calendar.CalendarMultiple: "CalendarMultiple", calendar.CalendarRange: "CalendarRange", calendar.CalendarWeek: "CalendarWeek", calendar.CalendarMonth: "CalendarMonth", calendar.CalendarQuarter: "CalendarQuarter", calendar.CalendarYear: "CalendarYear"}
 		if index < 3 {
-			return "// Window model: state calendar.CalendarState, value calendar.CalendarValue.\n// Initialize today in the intended location, outside View.\n" + first + "c.Key(\"calendar\")\ncalendar.Calendar(c, &state, calendar.CalendarOptions{\n    " + common + "\n    Value: value, Mode: calendar." + modes[calMode(index)] + ",\n    OnChange: func(next calendar.CalendarValue) { value = next },\n})"
+			return "// Window model: state calendar.CalendarState, value calendar.CalendarValue.\n// Initialize today in the intended location, outside View.\n" + first + "ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {\n    c.Key(\"calendar\")\n    calendar.Calendar(c, &state, calendar.CalendarOptions{\n        " + common + "\n        Value: value, Mode: calendar." + modes[calMode(index)] + ",\n        OnChange: func(next calendar.CalendarValue) { value = next },\n    }).Width(280)\n})"
 		}
 		constraints := ""
 		if index == 5 {
@@ -149,6 +154,8 @@ func (s *State) calendarSections(index int) []documentSection {
 					checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: calCopy(c.Locale(), "Disabled")})
 					c.Key("readonly")
 					checkbox.Checkbox(c, &d.ReadOnly, checkbox.CheckboxOptions{Label: calCopy(c.Locale(), "ReadOnly")})
+					c.Key("current-shortcut")
+					checkbox.Checkbox(c, &d.ShowToday, checkbox.CheckboxOptions{Label: calCopy(c.Locale(), "CurrentShortcut")})
 				})
 			}})
 		}},

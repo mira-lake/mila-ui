@@ -8,7 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/calendar"
 )
 
-func TestCalendarPairNavigatesOnlyFromOuterArrows(t *testing.T) {
+func TestCalendarPairSharesTrailingNavigation(t *testing.T) {
 	var state calendar.CalendarState
 	tt := ui.NewTester(func(c *ui.Context) {
 		calendar.Calendar(c, &state, calendar.CalendarOptions{Months: 2, Today: calDay(2026, 11, 12)})
@@ -17,19 +17,22 @@ func TestCalendarPairNavigatesOnlyFromOuterArrows(t *testing.T) {
 	if !tt.HasText("2026年11月") || !tt.HasText("2026年12月") {
 		t.Fatal("missing initial month pair", tt.Texts())
 	}
-	// The first month's trailing header slot is between the two months. It
-	// must not be a second forward control, even if accessibility de-duplicates it.
-	tt.ClickAt(266, 14)
-	if !tt.HasText("2026年11月") || !tt.HasText("2026年12月") {
-		t.Fatal("middle header slot unexpectedly changed the month pair", tt.Texts())
+	// Both arrows belong to the second header and navigate the shared pair.
+	previous, ok := tt.AccessByRole(ui.RoleButton, "上一页")
+	if !ok || previous.Bounds.X < 280 {
+		t.Fatal("previous arrow is not in the shared trailing group", previous.Bounds)
 	}
-	calClick(t, tt, "下一页")
+	next, ok := tt.AccessByRole(ui.RoleButton, "下一页")
+	if !ok || next.Bounds.X <= previous.Bounds.X || next.Bounds.Y != previous.Bounds.Y {
+		t.Fatal("navigation arrows are not grouped", previous.Bounds, next.Bounds)
+	}
+	tt.ClickAt(next.Bounds.X+next.Bounds.W/2, next.Bounds.Y+next.Bounds.H/2)
 	if !tt.HasText("2026年12月") || !tt.HasText("2027年1月") {
-		t.Fatal("outer forward arrow did not advance the pair", tt.Texts())
+		t.Fatal("forward arrow did not advance the pair", tt.Texts())
 	}
 	calClick(t, tt, "上一页")
 	if !tt.HasText("2026年11月") || !tt.HasText("2026年12月") {
-		t.Fatal("outer back arrow did not restore the pair", tt.Texts())
+		t.Fatal("back arrow did not restore the pair", tt.Texts())
 	}
 }
 
@@ -46,5 +49,52 @@ func TestCalendarSingleVisibleMonthKeepsForwardNavigation(t *testing.T) {
 				t.Fatal("single visible month lost forward navigation", tt.Texts())
 			}
 		})
+	}
+}
+
+func TestCalendarHeadingLeavesHeaderWhitespaceInactive(t *testing.T) {
+	var state calendar.CalendarState
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.Calendar(c, &state, calendar.CalendarOptions{Today: calDay(2026, 11, 12)})
+	}, 390, 500)
+	tt.SetLocale("en")
+	heading, ok := tt.AccessByRole(ui.RoleButton, "November 2026")
+	if !ok {
+		t.Fatal("missing month heading")
+	}
+	previous, ok := tt.AccessByRole(ui.RoleButton, "Previous page")
+	if !ok || previous.Bounds.X-heading.Bounds.X-heading.Bounds.W < 24 {
+		t.Fatal("month heading still consumes the header whitespace", heading.Bounds, previous.Bounds)
+	}
+	x := (heading.Bounds.X + heading.Bounds.W + previous.Bounds.X) / 2
+	tt.ClickAt(x, heading.Bounds.Y+heading.Bounds.H/2)
+	if !tt.HasText("November 2026") || tt.HasText("Jan") {
+		t.Fatal("header whitespace opened month navigation")
+	}
+	tt.ClickAt(heading.Bounds.X+heading.Bounds.W/2, heading.Bounds.Y+heading.Bounds.H/2)
+	if !tt.HasText("Jan") || !tt.HasText("Dec") {
+		t.Fatal("fitted heading no longer opens month navigation", tt.Texts())
+	}
+}
+
+func TestCalendarReadOnlySecondHeadingOpensItsYear(t *testing.T) {
+	today := calDay(2026, 12, 12)
+	value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}}
+	var state calendar.CalendarState
+	var picks int
+	tt := ui.NewTester(func(c *ui.Context) {
+		calendar.Calendar(c, &state, calendar.CalendarOptions{
+			Today: today, Value: value, Months: 2, ReadOnly: true,
+			OnChange: func(calendar.CalendarValue) { picks++ },
+		})
+	}, 900, 500)
+	tt.SetLocale("en")
+	calClick(t, tt, "January 2027")
+	if !tt.HasText("2027") || !tt.Focused("Jan") {
+		t.Fatal("second month did not open its year and focus itself", tt.Texts())
+	}
+	calClick(t, tt, "Mar")
+	if !tt.HasText("March 2027") || picks != 0 {
+		t.Fatal("read-only month navigation did not return to the day grid", tt.Texts(), picks)
 	}
 }

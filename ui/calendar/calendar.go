@@ -14,15 +14,19 @@ import (
 // caller-owned. Today is an optional deterministic local-day seed, otherwise
 // the window clock is used. WeekStartsOn nil follows Context.Region.
 type CalendarOptions struct {
-	Label                         string
-	Value                         CalendarValue
-	Mode                          CalendarMode
-	Constraints                   DateConstraints
-	Today                         time.Time
-	WeekStartsOn                  *time.Weekday
-	Months                        int
-	Disabled, ReadOnly, ShowToday bool
-	OnChange                      func(CalendarValue)
+	Label              string
+	Value              CalendarValue
+	Mode               CalendarMode
+	Constraints        DateConstraints
+	Today              time.Time
+	WeekStartsOn       *time.Weekday
+	Months             int
+	Disabled, ReadOnly bool
+
+	// ShowToday adds a current-day/unit pick for single selection, or a
+	// navigation-only Back to today action for multiple/range selection.
+	ShowToday bool
+	OnChange  func(CalendarValue)
 }
 
 func calendarText(c *ui.Context, key string) string { return i18n.Text(c, "calendar"+key, nil) }
@@ -111,12 +115,12 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 	}
 	root := ui.Column(c).Role(ui.RoleTable).MinWidth(0).Gap(theme.SpaceControl).Label(o.Label).Disabled(o.Disabled).Bind(&s.grid)
 	root.Children(func() {
-		ui.Row(c).Gap(theme.SpaceSection).Children(func() {
+		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceSection).Children(func() {
 			for m := range months {
 				c.Key(m)
-				ui.Column(c).Width(280).Gap(theme.SpaceMicro).Children(func() {
+				ui.Column(c).Width(280).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 					month := s.month.AddDate(0, m, 0)
-					calendarHeader(c, s, o, month, m, months)
+					calendarHeader(c, s, o, month, m, months, pick)
 					if o.Mode >= CalendarMonth || s.zoom {
 						calendarUnits(c, s, o, month, pick)
 						return
@@ -124,7 +128,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 					names := s.labels.week
 					ui.Row(c).Children(func() {
 						for j := range 7 {
-							ui.Text(c, names[(int(first)+j)%7]).Width(40).Height(28).TextAlign(ui.Center).FontSize(theme.FontCaption).TextColor(theme.Colors(c.Theme().Dark).Secondary).Role(ui.RoleColumnHeader)
+							ui.Text(c, names[(int(first)+j)%7]).Width(40).MinWidth(0).Height(28).TextAlign(ui.Center).FontSize(theme.FontCaption).TextColor(theme.Colors(c.Theme().Dark).Secondary).Role(ui.RoleColumnHeader)
 						}
 					})
 					start := month.AddDate(0, 0, -(int(month.Weekday())-int(first)+7)%7)
@@ -136,7 +140,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 								day := start.AddDate(0, 0, row*7+col)
 								c.Key(col)
 								if months == 2 && day.Month() != month.Month() {
-									ui.Box(c).Size(40, 36)
+									ui.Box(c).Size(40, 36).MinWidth(0)
 									continue
 								}
 								disabled := !calendarAllows(o, first, day)
@@ -160,10 +164,6 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 				})
 			}
 		})
-		if o.ShowToday {
-			c.Key("today")
-			button.Button(c, calendarText(c, "Today"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).Disabled(o.Disabled).OnClick(func() { s.cursor = today; s.month = monthStart(today); s.zoom = false; s.focus = true })
-		}
 	})
 	return root
 }
@@ -171,7 +171,7 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 func calendarCell(c *ui.Context, text, label string, selected, inside, today, outside, disabled, readOnly bool) ui.Element {
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
-	b := ui.ButtonBase(c).Size(40, 36).Padding(0).Center().Radius(c.Theme().Radius).Label(label).AccessSelected(selected || inside).Disabled(disabled).ReadOnly(readOnly)
+	b := ui.ButtonBase(c).Size(40, 36).MinWidth(0).Shrink(1).Padding(0).Center().Radius(t.Radius).Label(label).AccessSelected(selected || inside).Disabled(disabled).ReadOnly(readOnly)
 	fg, bg := t.Text, ui.Transparent
 	if outside {
 		fg = p.Tertiary
@@ -188,6 +188,8 @@ func calendarCell(c *ui.Context, text, label string, selected, inside, today, ou
 	if selected {
 		bg = t.Accent
 		fg = t.AccentText
+		// The native ring must remain distinct from the selected accent face.
+		b.FocusRingColor(t.Text)
 	}
 	if b.Pressed() && !disabled && !readOnly {
 		if selected {
@@ -207,7 +209,7 @@ func calendarCell(c *ui.Context, text, label string, selected, inside, today, ou
 	b.Children(func() { ui.Text(c, text).FontSize(theme.FontBody).FontWeight(500).FontFeatures("tnum").TextColor(fg) })
 	return b
 }
-func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month time.Time, index, months int) {
+func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month time.Time, index, months int, pick func(time.Time)) {
 	ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
 		arrow := func(back bool) {
 			key, label, icon := "next", calendarText(c, "Next"), icons.ChevronRight()
@@ -227,11 +229,6 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 				s.month = ShiftMonth(s.month, n)
 			})
 		}
-		if index == 0 {
-			arrow(true)
-		} else {
-			ui.Box(c).Size(28, 28)
-		}
 		title := s.labels.titles[index]
 		if o.Mode >= CalendarMonth || s.zoom {
 			title = fmt.Sprint(month.Year())
@@ -242,17 +239,90 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 		}
 		c.Key("heading")
 		if o.Mode >= CalendarMonth {
-			ui.Text(c, title).Grow(1).FontSize(theme.FontBody).FontWeight(600).TextAlign(ui.Center)
+			ui.Text(c, title).Grow(1).FontSize(theme.FontBody).FontWeight(600)
 		} else {
-			button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Grow(1).OnClick(func() { s.zoom = !s.zoom; s.unitCursor = int(s.cursor.Month()) - 1; s.unitFocus = s.zoom })
+			heading := button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0)
+			calendarHeaderText(c, heading).OnClick(func() {
+				s.zoom = !s.zoom
+				if s.zoom {
+					s.month = month
+					if !sameDate(monthStart(s.cursor), month) {
+						s.cursor = month
+					}
+					s.unitCursor = int(month.Month()) - 1
+					s.unitFocus = true
+				}
+			})
+			ui.Box(c).MinWidth(0).Grow(1)
 		}
 		if index == months-1 {
+			if o.ShowToday {
+				calendarCurrentAction(c, s, o, months, pick)
+			}
+			arrow(true)
 			arrow(false)
-		} else {
-			ui.Box(c).Size(28, 28)
 		}
 	})
 }
+
+func calendarHeaderText(c *ui.Context, b ui.Element) ui.Element {
+	// Text actions stay on the header surface; native focus rings remain intact.
+	// The title's adjacent spacer owns flexible room, not its hit/hover region.
+	b.Background(ui.Transparent)
+	if !b.IsDisabled() {
+		if b.Pressed() {
+			b.TextColor(c.Theme().AccentPressed)
+		} else if b.Hovered() {
+			b.TextColor(c.Theme().Accent)
+		}
+	}
+	return b
+}
+
+func calendarCurrentAction(c *ui.Context, s *CalendarState, o CalendarOptions, months int, pick func(time.Time)) {
+	today := calendarToday(c, o.Today)
+	first := calendarFirst(c, o.WeekStartsOn)
+	key := "Today"
+	switch o.Mode {
+	case CalendarWeek:
+		key = "ThisWeek"
+	case CalendarMonth:
+		key = "ThisMonth"
+	case CalendarQuarter:
+		key = "ThisQuarter"
+	case CalendarYear:
+		key = "ThisYear"
+	case CalendarMultiple, CalendarRange:
+		key = "BackToToday"
+	}
+	navigate := o.Mode == CalendarMultiple || o.Mode == CalendarRange
+	disabled := o.Disabled
+	if navigate {
+		// The current day is already visible anywhere in the normalized month
+		// pair. Keep a stable, disabled action rather than a no-effect jump.
+		disabled = disabled || !s.zoom && dateNumber(today) >= dateNumber(s.month) && dateNumber(today) < dateNumber(s.month.AddDate(0, months, 0))
+	} else {
+		disabled = disabled || o.ReadOnly || !o.Constraints.AllowsRange(dateUnit(today, o.Mode, first))
+	}
+	c.Key("today")
+	action := button.Button(c, calendarText(c, key), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).FontSize(theme.FontCaption).Padding(0, theme.SpaceMicro).TextColor(c.Theme().TextMuted)
+	calendarHeaderText(c, action).OnClick(func() {
+		if !navigate {
+			pick(today)
+		}
+		s.cursor = today
+		s.month = monthStart(today)
+		s.zoom = false
+		s.focus = calendarAllows(o, first, today)
+		s.unitCursor = int(today.Month()) - 1
+		if o.Mode == CalendarQuarter {
+			s.unitCursor /= 3
+		} else if o.Mode == CalendarYear {
+			s.unitCursor = today.Year() % 12
+		}
+	})
+}
+
 func calendarAllows(o CalendarOptions, first time.Weekday, day time.Time) bool {
 	if !o.Constraints.allows(day) {
 		return false
@@ -356,8 +426,11 @@ func calendarUnits(c *ui.Context, s *CalendarState, o CalendarOptions, month tim
 					variant = button.Primary
 				}
 				c.Key(col)
-				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: variant}}).Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).Height(48).Disabled(o.Disabled || !enabled[n])
-				b.Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly)
+				b := button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: variant}}).Width((280 - float32(columns-1)*theme.SpaceMicro) / float32(columns)).MinWidth(0).Shrink(1).Height(48).Disabled(o.Disabled || !enabled[n]).AccessSelected(selected)
+				if selected {
+					b.FocusRingColor(c.Theme().Text)
+				}
+				b.Bind(&s.units[n]).TabStop(n == s.unitCursor).ReadOnly(o.ReadOnly && !s.zoom)
 				if s.unitFocus && n == s.unitCursor {
 					s.units[n].Focus(c)
 					s.unitFocus = false

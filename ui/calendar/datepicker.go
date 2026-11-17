@@ -16,13 +16,17 @@ import (
 // local until Apply. ReadOnly allows inspection but blocks changes and clear.
 type DatePickerOptions struct {
 	// OnChange runs after a valid pick, Apply or Clear, including same-value adoption.
-	OnChange                                          func(time.Time)
-	Label, Placeholder                                string
-	Mode                                              CalendarMode
-	Constraints                                       DateConstraints
-	Today                                             time.Time
-	WeekStartsOn                                      *time.Weekday
-	Disabled, ReadOnly, Clearable, Confirm, ShowToday bool
+	OnChange                               func(time.Time)
+	Label, Placeholder                     string
+	Mode                                   CalendarMode
+	Constraints                            DateConstraints
+	Today                                  time.Time
+	WeekStartsOn                           *time.Weekday
+	Disabled, ReadOnly, Clearable, Confirm bool
+
+	// ShowToday adds a current-day/unit pick. Confirm keeps it in the draft;
+	// otherwise it adopts and closes. DateRangePicker uses navigation only.
+	ShowToday bool
 }
 
 // DateRangePreset is a caller-labelled, inclusive range. The host computes
@@ -134,8 +138,11 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			anchor.OnClick(func() {
 				if !s.Open {
 					s.draft = value
-					s.calendar = CalendarState{}
+					// Reset the visible date and draft while reusing the window's
+					// bound focus slots across popup lifetimes.
+					s.calendar.month = time.Time{}
 					s.calendar.sync(value, today, o.Mode)
+					s.calendar.unitFocus = false
 					s.calendar.focus = true
 				}
 				s.Open = !s.Open
@@ -181,17 +188,15 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			})
 			if o.Confirm {
 				ui.Column(c.Key("footer")).FillWidth().Shrink(0).Gap(theme.SpaceControl).Children(func() {
-					if !s.draft.Start.IsZero() {
-						summary := dateDisplay(c, s.draft.Start, o.Mode)
-						if o.Mode == CalendarRange {
-							summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + calendarText(c, "End")
-							if !s.draft.End.IsZero() {
-								summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + dateDisplay(c, s.draft.End, CalendarDay)
-							}
+					ui.Box(c).FillWidth().Height(1).Shrink(0).Background(c.Theme().Border)
+					if o.Mode == CalendarRange && !s.draft.Start.IsZero() {
+						summary := dateDisplay(c, s.draft.Start, CalendarDay) + " – " + calendarText(c, "End")
+						if !s.draft.End.IsZero() {
+							summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + dateDisplay(c, s.draft.End, CalendarDay)
 						}
 						ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 					}
-					button.ActionGroup(c).Children(func() {
+					button.ActionGroup(c).FillWidth().Justify(ui.End).Children(func() {
 						c.Key("cancel")
 						button.Button(c, calendarText(c, "Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}}).OnClick(func() { s.Open = false })
 						c.Key("apply")

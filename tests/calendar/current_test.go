@@ -1,0 +1,182 @@
+package calendar_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/calendar"
+)
+
+func TestCalendarCurrentUnitShortcutAdoption(t *testing.T) {
+	for _, tc := range []struct {
+		mode  calendar.CalendarMode
+		label string
+		month time.Month
+		day   int
+	}{
+		{calendar.CalendarDay, "Today", time.November, 12},
+		{calendar.CalendarWeek, "This week", time.November, 9},
+		{calendar.CalendarMonth, "This month", time.November, 1},
+		{calendar.CalendarQuarter, "This quarter", time.October, 1},
+		{calendar.CalendarYear, "This year", time.January, 1},
+	} {
+		for _, confirm := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/confirm=%t", tc.label, confirm), func(t *testing.T) {
+				today, original := calDay(2026, 11, 12), calDay(2026, 4, 1)
+				if tc.mode == calendar.CalendarWeek {
+					original = calDay(2026, 4, 6)
+				} else if tc.mode == calendar.CalendarYear {
+					original = calDay(2025, 1, 1)
+				}
+				value, events := original, 0
+				var state calendar.DateFieldState
+				first := time.Monday
+				tt := ui.NewTester(func(c *ui.Context) {
+					ui.Column(c).Padding(16).Children(func() {
+						calendar.DatePicker(c, &state, &value, calendar.DatePickerOptions{
+							Label: "Due", Mode: tc.mode, Today: today, ShowToday: true,
+							WeekStartsOn: &first, Confirm: confirm,
+							OnChange: func(d time.Time) {
+								events++
+								if d != value {
+									t.Fatal("callback before binding")
+								}
+							},
+						})
+					})
+				}, 390, 650)
+				tt.SetLocale("en")
+				calClick(t, tt, "Due")
+				calClick(t, tt, tc.label)
+				if confirm {
+					if value != original || events != 0 || !state.Open {
+						t.Fatal("shortcut adopted before confirmation", value, events, state.Open)
+					}
+					calClick(t, tt, "Cancel")
+					calClick(t, tt, "Due")
+					calClick(t, tt, "Apply")
+					if value != original {
+						t.Fatal("cancelled shortcut survived reopening", value)
+					}
+					events = 0
+					calClick(t, tt, "Due")
+					calClick(t, tt, tc.label)
+					calClick(t, tt, "Apply")
+				}
+				want := calDay(2026, tc.month, tc.day)
+				if !value.Equal(want) || value.Location() != today.Location() || events != 1 || state.Open {
+					t.Fatal("current-unit shortcut did not adopt and close", value, want, events, state.Open)
+				}
+				// Explicit same-value adoption still notifies the host exactly once.
+				calClick(t, tt, "Due")
+				calClick(t, tt, tc.label)
+				if confirm {
+					calClick(t, tt, "Apply")
+				}
+				if !value.Equal(want) || events != 2 || state.Open {
+					t.Fatal("same-value adoption", value, events, state.Open)
+				}
+			})
+		}
+	}
+}
+
+func TestCalendarCurrentShortcutValidatesWholeUnit(t *testing.T) {
+	for _, tc := range []struct {
+		name, label        string
+		mode               calendar.CalendarMode
+		constraints        calendar.DateConstraints
+		readOnly, disabled bool
+	}{
+		{"day", "Today", calendar.CalendarDay, calendar.DateConstraints{Min: calDay(2026, 11, 13)}, false, false},
+		{"week", "This week", calendar.CalendarWeek, calendar.DateConstraints{Max: calDay(2026, 11, 13)}, false, false},
+		{"month", "This month", calendar.CalendarMonth, calendar.DateConstraints{DisabledDate: func(d time.Time) bool { return d.Day() == 20 }}, false, false},
+		{"quarter", "This quarter", calendar.CalendarQuarter, calendar.DateConstraints{MaxDays: 7}, false, false},
+		{"year", "This year", calendar.CalendarYear, calendar.DateConstraints{Min: calDay(2026, 2, 1)}, false, false},
+		{"read-only", "Today", calendar.CalendarDay, calendar.DateConstraints{}, true, false},
+		{"disabled", "Today", calendar.CalendarDay, calendar.DateConstraints{}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state calendar.CalendarState
+			events := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.Calendar(c, &state, calendar.CalendarOptions{
+					Mode: tc.mode, Today: calDay(2026, 11, 12), ShowToday: true,
+					Constraints: tc.constraints, ReadOnly: tc.readOnly, Disabled: tc.disabled,
+					OnChange: func(calendar.CalendarValue) { events++ },
+				})
+			}, 390, 650)
+			tt.SetLocale("en")
+			b, ok := tt.AccessByRole(ui.RoleButton, tc.label)
+			if !ok || !b.Disabled {
+				t.Fatal("invalid current-unit shortcut is enabled", b, tt.Texts())
+			}
+			tt.ClickAt(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+			if events != 0 {
+				t.Fatal("disabled shortcut emitted a selection", events)
+			}
+		})
+	}
+}
+
+func TestCalendarCollectionCurrentActionOnlyNavigates(t *testing.T) {
+	for _, mode := range []calendar.CalendarMode{calendar.CalendarMultiple, calendar.CalendarRange} {
+		t.Run(fmt.Sprint(mode), func(t *testing.T) {
+			var state calendar.CalendarState
+			original := calendar.CalendarValue{DateRange: calendar.DateRange{Start: calDay(2025, 1, 3)}, Days: []time.Time{calDay(2025, 1, 3)}}
+			value, events := original, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.Calendar(c, &state, calendar.CalendarOptions{
+					Mode: mode, Value: value, Today: calDay(2026, 11, 12), ShowToday: true, Months: 2,
+					ReadOnly: true, OnChange: func(v calendar.CalendarValue) { value = v; events++ },
+				})
+			}, 900, 500)
+			tt.SetLocale("en")
+			calClick(t, tt, "Back to today")
+			if value.DateRange != original.DateRange || !slices.Equal(value.Days, original.Days) || events != 0 {
+				t.Fatal("collection navigation changed a selection", value, events)
+			}
+			if !tt.HasText("November 2026") {
+				t.Fatal("navigation did not return to today", tt.Texts())
+			}
+			action, ok := tt.AccessByRole(ui.RoleButton, "Back to today")
+			if !ok || !action.Disabled {
+				t.Fatal("already-visible navigation is still enabled", action)
+			}
+			calClick(t, tt, "Next page")
+			action, ok = tt.AccessByRole(ui.RoleButton, "Back to today")
+			if !ok || action.Disabled {
+				t.Fatal("navigation stayed disabled after leaving today", action)
+			}
+		})
+	}
+}
+
+func TestCalendarCurrentShortcutWeekStartAndZoom(t *testing.T) {
+	for _, first := range []time.Weekday{time.Sunday, time.Monday} {
+		t.Run(first.String(), func(t *testing.T) {
+			var state calendar.CalendarState
+			var value calendar.CalendarValue
+			today := calDay(2027, 1, 3) // Sunday; Monday-first week begins in 2026.
+			tt := ui.NewTester(func(c *ui.Context) {
+				calendar.Calendar(c, &state, calendar.CalendarOptions{
+					Mode: calendar.CalendarWeek, Today: today, ShowToday: true, WeekStartsOn: &first,
+					Value: value, OnChange: func(v calendar.CalendarValue) { value = v },
+				})
+			}, 390, 650)
+			tt.SetLocale("en")
+			calClick(t, tt, "January 2027") // The month navigation view must not change shortcut semantics.
+			calClick(t, tt, "This week")
+			want := today
+			if first == time.Monday {
+				want = calDay(2026, 12, 28)
+			}
+			if !value.Start.Equal(want) || !value.End.Equal(want.AddDate(0, 0, 6)) {
+				t.Fatal("wrong week boundary", value)
+			}
+		})
+	}
+}
