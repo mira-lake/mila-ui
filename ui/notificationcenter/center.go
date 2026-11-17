@@ -36,9 +36,7 @@ type mount struct{ state *State }
 
 // Close dismisses presentation when the trigger unmounts.
 func (m *mount) Close() error {
-	m.state.Open = false
-	m.state.retired = nil
-	m.state.revealID = ""
+	m.state.resetPresentation()
 	return nil
 }
 
@@ -77,6 +75,10 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	if l.ReadCount == "" {
 		l.ReadCount = "{count} read"
 	}
+	hidden := c.WindowHidden()
+	if o.Disabled || hidden {
+		s.Open = false
+	}
 	var anchor ui.Element
 	wrap := ui.Row(c).Shrink(0).Center().Children(func() {
 		angle := float32(0)
@@ -88,27 +90,20 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		unreadBadge(c, s.UnreadCount(), o.ReduceMotion)
 	})
 	ui.Local(wrap, "mount", func() mount { return mount{s} })
-	if o.Disabled || c.WindowHidden() {
-		s.Open = false
-	}
 	if !s.Open {
-		if s.wasOpen && !o.Disabled {
+		if s.wasOpen && !o.Disabled && !hidden {
 			s.trigger.Focus(c)
 		}
-		s.wasOpen = false
-		s.revealID = ""
-		s.retired = nil
+		s.resetPresentation()
 		return wrap
 	}
-	for _, r := range s.retired {
-		if r != nil && r.root.FocusWithin(c) {
-			s.filter.Focus(c)
-		}
-	}
-	s.retired = nil
-	if len(s.unread) == 0 && s.markAll.Focused(c) || len(s.readIDs) == 0 && s.clear.Focused(c) {
-		s.filter.Focus(c)
-	}
+	markDisabled := len(s.unread) == 0 || o.OnIntent == nil
+	clearDisabled := len(s.readIDs) == 0 || o.OnIntent == nil
+	batchLostFocus := markDisabled && s.markAll.Focused(c) || clearDisabled && s.clear.Focused(c)
+	// The viewport still reports committed focus. Compare it with the rows
+	// about to render, even if the host refreshed several times since that frame.
+	checkRowFocus := s.viewport.FocusWithin(c)
+	keepsRowFocus := false
 	w, h := c.Size()
 	bounds := anchor.Bounds()
 	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
@@ -130,10 +125,12 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 			ui.Row(c).FillWidth().Gap(4).Margin(12, 0, 0, 0).Children(func() {
 				for _, unread := range []bool{false, true} {
 					name := l.All
+					key := "view-all"
 					if unread {
 						name = l.Unread
+						key = "view-unread"
 					}
-					c.Key(name)
+					c.Key(key)
 					b := button.Button(c, name, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).FontSize(12).MinWidth(58).BorderWidth(0).AccessSelected(s.UnreadOnly == unread)
 					if s.UnreadOnly == unread {
 						b.Background(c.Theme().Surface).TextColor(c.Theme().Text)
@@ -147,20 +144,30 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 				}
 				ui.Box(c).Grow(1).MinWidth(0)
 				c.Key("mark-all")
-				button.Button(c, l.MarkAll, button.ButtonOptions{Icon: icons.CheckCheck(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: len(s.unread) == 0 || o.OnIntent == nil, ReduceMotion: o.ReduceMotion}}).Bind(&s.markAll).FontSize(12).TextColor(c.Theme().TextMuted).OnClick(func() { o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true}) })
+				button.Button(c, l.MarkAll, button.ButtonOptions{Icon: icons.CheckCheck(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: markDisabled, ReduceMotion: o.ReduceMotion}}).Bind(&s.markAll).FontSize(12).TextColor(c.Theme().TextMuted).OnClick(func() { o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true}) })
 			})
 		})
 		ui.Scroll(c).Bind(&s.viewport).Label(l.Title).Scrollbars(true).KeepScrollbars(true).TrackScroll(&s.scroll).FillWidth().MinHeight(0).MaxHeight(max(24, min(414, room-164))).Children(func() {
 			ui.Column(c).FillWidth().Padding(8, 10).Gap(2).Children(func() {
 				n := 0
 				moving := false
+				revealVisible := false
 				for _, item := range s.items {
 					if s.UnreadOnly && item.Read {
 						continue
 					}
 					n++
+					r := s.rows[item.ID]
+					if checkRowFocus && !keepsRowFocus {
+						keepsRowFocus = r.root.FocusWithin(c)
+					}
+					revealVisible = revealVisible || s.revealID == item.ID && r.expanded
 					c.Key(item.ID)
-					moving = renderRow(c, s, item, o, l) || moving
+					moving = renderRow(c, s, r, item, o, l) || moving
+				}
+				if !revealVisible {
+					s.revealID = ""
+					s.revealFinal = false
 				}
 				s.detailChanging = moving
 				if n == 0 {
@@ -174,24 +181,22 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		})
 		ui.Row(c).FillWidth().Shrink(0).Padding(8, 16, 8, 20).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
 			ui.Text(c, strings.ReplaceAll(l.ReadCount, "{count}", fmt.Sprint(len(s.readIDs)))).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1)
-			action(c, l.Clear, len(s.readIDs) == 0 || o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true}) }).Bind(&s.clear)
+			button.Button(c, l.Clear, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: clearDisabled, ReduceMotion: o.ReduceMotion}}).Bind(&s.clear).FontSize(12).TextColor(c.Theme().TextMuted).OnClick(func() { o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true}) })
 		})
 	})
 	s.wasOpen = s.Open
 	if panel.Dismissed() {
-		s.trigger.Focus(c)
+		if !panel.PressedOutside() {
+			s.trigger.Focus(c)
+		}
+	} else if batchLostFocus || checkRowFocus && !keepsRowFocus {
+		s.filter.Focus(c)
 	}
 	return wrap
 }
 
-func action(c *ui.Context, label string, disabled, reduced bool, fn func()) ui.Element {
-	c.Key(label)
-	return button.Button(c, label, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: reduced}}).FontSize(12).TextColor(c.Theme().TextMuted).OnClick(fn)
-}
-
-func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
+func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Labels) bool {
 	moving := false
-	r := s.rows[item.ID]
 	root := ui.Column(c).Bind(&r.root).Role(ui.RoleGroup).Label(item.Title).FillWidth().MinWidth(0).Padding(10, 12).Gap(0).Radius(10)
 	if r.expanded {
 		root.Background(c.Theme().Text.Alpha(.035))
@@ -215,7 +220,7 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 		c.Key("header")
 		ui.Row(c).FillWidth().MinWidth(0).Children(func() {
 			c.Key("disclosure")
-			b = button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).Bind(&r.trigger).FillWidth().MinWidth(0).MinHeight(36).Padding(0).Gap(12).Label(item.Title).Background(ui.Transparent).BorderWidth(0).Expanded(r.expanded)
+			b = button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).FillWidth().MinWidth(0).MinHeight(36).Padding(0).Gap(12).Label(item.Title).Background(ui.Transparent).BorderWidth(0).Expanded(r.expanded)
 			if item.Read {
 				b.Description(l.MarkUnread)
 			} else {
@@ -267,25 +272,27 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 				if item.Read {
 					label = l.MarkUnread
 				}
-				rowIcon(c, "read", label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Read: !item.Read}) })
-				rowIcon(c, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Remove: true}) })
+				readLostFocus := rowIcon(c, "read", label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Read: !item.Read}) })
+				dismissLostFocus := rowIcon(c, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Remove: true}) })
 				label = item.Action
 				if label == "" {
 					label = l.View
 				}
-				rowIcon(c, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion, func() { o.OnAction(item.ID) })
+				viewLostFocus := rowIcon(c, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion, func() { o.OnAction(item.ID) })
+				if readLostFocus || dismissLostFocus || viewLostFocus {
+					b.Focus()
+				}
 			})
 		})
-		progress := float32(0)
-		if r.expanded {
-			progress = 1
-		}
-		if !o.ReduceMotion && !c.Preferences().ReduceMotion {
-			progress = b.AnimateTo("detail-open", progress, ui.Animation{Duration: 180 * time.Millisecond})
-		}
 		target := float32(0)
 		if r.expanded {
 			target = 1
+		}
+		var progress float32
+		if o.ReduceMotion || c.Preferences().ReduceMotion {
+			progress = b.Jump("detail-open", target)
+		} else {
+			progress = b.AnimateTo("detail-open", target, ui.Animation{Duration: 180 * time.Millisecond})
 		}
 		moving = progress != target
 		if r.expanded || progress > 0 {
@@ -309,12 +316,15 @@ func renderRow(c *ui.Context, s *State, item Item, o Options, l Labels) bool {
 	return moving
 }
 
-func rowIcon(c *ui.Context, key, label string, glyph *ui.SVG, disabled, reduced bool, fn func()) {
+// rowIcon reports whether an action that owned focus is now disabled.
+func rowIcon(c *ui.Context, key, label string, glyph *ui.SVG, disabled, reduced bool, fn func()) bool {
 	c.Key(key)
 	b := button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: reduced}).Size(24, 24).Padding(0).OnClick(fn)
-	if !b.Hovered() && !b.Focused() {
+	focused := b.Focused()
+	if !b.Hovered() && !focused {
 		b.TextColor(c.Theme().TextMuted)
 	}
+	return disabled && focused
 }
 
 func itemInk(c *ui.Context, tone Tone) ui.Color {

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -41,5 +42,76 @@ func TestNotificationCenterTaskUpdateSurvivesLocaleChange(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	if d.items[2].Title != galleryText("zh-Hans", "ncRecovered") || d.items[2].Preview != galleryText("zh-Hans", "ncIndexPreview") {
 		t.Fatal("locale adoption lost completion facts")
+	}
+}
+
+func TestNotificationCenterDetailHostOwnsIntentsAndRefresh(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/NotificationCenter-01")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	tt.SetLocale("en")
+	d := &s.NotificationCenter[0]
+
+	mustClick(t, tt, "Hold state changes")
+	mustClick(t, tt, "Notification center, 3 Unread")
+	mustClick(t, tt, "Mark all read")
+	if !d.center.Open || d.center.UnreadCount() != 3 {
+		t.Fatal("held bulk change altered accepted host facts")
+	}
+	tt.Key(0, ui.KeyEscape)
+	mustClick(t, tt, "Hold state changes")
+	mustClick(t, tt, "Add update")
+	mustClick(t, tt, "Notification center, 4 Unread")
+	mustClick(t, tt, "Mark all read")
+	if d.center.UnreadCount() != 0 || len(d.items) != 5 {
+		t.Fatal("accepted batch did not mark all current arrivals read")
+	}
+	tt.Key(0, ui.KeyEscape)
+	mustClick(t, tt, "Complete index task")
+	mustClick(t, tt, "Notification center, 1 Unread")
+	mustClick(t, tt, "Unread")
+	tt.Advance(time.Second)
+	row, ok := tt.AccessByRole(ui.RoleButton, "Index task completed")
+	if !ok {
+		t.Fatal("same-ID refresh did not appear in Unread")
+	}
+	tt.Move(row.Bounds.X+12, row.Bounds.Y+row.Bounds.H/2)
+	mustClick(t, tt, "View result")
+	if d.center.Open || d.selected != "task" || d.center.UnreadCount() != 1 || !tt.HasText("Index task completed") {
+		t.Fatal("object navigation changed accepted read facts or missed its stable ID")
+	}
+
+	mustClick(t, tt, "Notification center, 1 Unread")
+	mustClick(t, tt, "Clear read")
+	if len(d.items) != 1 || d.items[0].ID != "task" {
+		t.Fatal("Clear read removed the refreshed unread item")
+	}
+	mustClick(t, tt, "Mark all read")
+	tt.Key(0, ui.KeyEscape)
+	complete, ok := tt.AccessByRole(ui.RoleButton, "Complete index task")
+	if !ok {
+		t.Fatal("missing completion action")
+	}
+	tt.ClickAt(complete.Bounds.X+complete.Bounds.W/2, complete.Bounds.Y+complete.Bounds.H/2)
+	if d.center.UnreadCount() != 0 {
+		t.Fatal("repeating completion restored a read notification to Unread")
+	}
+	if !complete.Disabled {
+		t.Fatal("already completed action is still available")
+	}
+
+	mustClick(t, tt, "Notification center, 0 Unread")
+	s.RestoreBrowserLocation("#components/module/notification")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.center.Open || s.Mode != "module" {
+		t.Fatal("navigating to the module left the detail overlay open")
+	}
+	s.RestoreBrowserLocation("#components/NotificationCenter-01")
+	tt.Frame()
+	if d.center.Open || len(d.items) != 1 || !d.items[0].Read || d.selected != "task" {
+		t.Fatal("return to detail reset host facts or reopened the overlay")
 	}
 }

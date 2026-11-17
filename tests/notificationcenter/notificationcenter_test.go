@@ -79,6 +79,11 @@ func TestHostAdoptionAndIntentSnapshots(t *testing.T) {
 	if !clear.Remove || !slices.Equal(clear.IDs, []string{"a", "b"}) {
 		t.Fatalf("clear: %+v", clear)
 	}
+	clear.IDs[0] = "edited by host"
+	click(t, tt, "Clear read")
+	if next := intents[len(intents)-1]; !next.Remove || !slices.Equal(next.IDs, []string{"a", "b"}) {
+		t.Fatalf("editing returned intent changed the accepted read projection: %+v", next)
+	}
 	if err := s.SetItems(nil); err != nil {
 		t.Fatal(err)
 	}
