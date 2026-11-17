@@ -168,18 +168,27 @@ func pageTransitionFile(c *ui.Context, key, name string, added, deleted int) {
 	})
 }
 
-func pageTransitionPage(c *ui.Context, page string) {
+func pageTransitionPage(c *ui.Context, page string, compact bool) {
 	locale := c.Locale()
 	t := c.Theme()
-	ui.Column(c).Fill().Clip().Padding(20).Gap(14).Background(t.Background).Children(func() {
+	padding, gap := float32(20), float32(14)
+	titleSize, barHeight := float32(18), float32(34)
+	if compact {
+		padding, gap = 16, 10
+		titleSize, barHeight = 17, 30
+	}
+	ui.Column(c).Fill().Clip().Padding(padding).Gap(gap).Background(t.Background).Children(func() {
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(3).Height(34).Radius(2).Background(t.Accent)
+			ui.Box(c).Width(3).Height(barHeight).Radius(2).Background(t.Accent)
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, pageTransitionCopy(locale, pageTransitionTitle(page))).FontSize(18).FontWeight(600)
+				ui.Text(c, pageTransitionCopy(locale, pageTransitionTitle(page))).FontSize(titleSize).FontWeight(600)
 				ui.Text(c, pageTransitionCopy(locale, pageTransitionSubtitle(page))).FontSize(12).TextColor(t.TextMuted)
 			})
 		})
 		ui.Box(c).FillWidth().Height(1).Background(t.Border)
+		if compact {
+			return
+		}
 		if page == "changes" {
 			pageTransitionFile(c, "file1", "ui/pagetransition/page.go", 38, 4)
 			pageTransitionFile(c, "file2", "ui/pagetransition/motion.go", 62, 0)
@@ -193,15 +202,15 @@ func pageTransitionPage(c *ui.Context, page string) {
 }
 
 func renderPageTransition(c *ui.Context, d *pageTransitionDemo, preview bool) {
-	height := float32(300)
+	height, gap := float32(300), float32(12)
 	if preview {
-		height = 116
+		height, gap = 96, 8
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).Gap(gap).Children(func() {
 		pageTransitionControls(c, d, preview)
 		ui.Column(c).FillWidth().Height(height).Border(1, c.Theme().Border).Radius(theme.RadiusPanel).Clip().Children(func() {
 			pagetransition.Region(c, d.Page, pageTransitionOptions(d), func() {
-				pageTransitionPage(c, d.Page)
+				pageTransitionPage(c, d.Page, preview)
 			}).Grow(1)
 		})
 	})
