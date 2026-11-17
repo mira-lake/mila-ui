@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -200,7 +201,7 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 						ui.Text(c, item.Meta).SingleLine().MaxWidth(120).Shrink(1).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 					}
 					if len(item.Shortcut) > 0 {
-						ui.Row(c).Shrink(0).Gap(4).AccessHidden(true).Children(func() {
+						ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
 							for _, k := range item.Shortcut {
 								keycap(c, k)
 							}
@@ -211,21 +212,27 @@ func Palette(c *ui.Context, s *State, items []Item, o Options) ui.Element {
 		}
 		ui.Row(c).Shrink(0).MinHeight(40).Padding(8, 14).Gap(6).Wrap().AlignItems(ui.Center).
 			BorderWidth(1, 0, 0, 0).BorderColor(t.Border).Children(func() {
-			keycap(c, "↑")
-			keycap(c, "↓")
-			ui.Text(c, i18n.Text(c, "paletteNavigate", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).PaddingEnd(8)
-			keycap(c, "↵")
-			ui.Text(c, i18n.Text(c, "paletteSelect", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted).PaddingEnd(8)
+			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
+				keycap(c, "↑")
+				keycap(c, "↓")
+				ui.Text(c, i18n.Text(c, "paletteNavigate", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			})
+			ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingEnd(8).Children(func() {
+				keycap(c, "↵")
+				ui.Text(c, i18n.Text(c, "paletteSelect", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			})
 			if o.OnSearch != nil {
-				keycap(c, "Tab")
-				ui.Text(c, i18n.Text(c, "paletteSearch", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				ui.Row(c).Shrink(0).Gap(6).AlignItems(ui.Center).Children(func() {
+					keycap(c, "Tab")
+					ui.Text(c, i18n.Text(c, "paletteSearch", nil)).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+				})
 			}
 		})
 	})
 }
 
 func keycap(c *ui.Context, label string) {
-	ui.Text(c, label).FontSize(10).TextColor(c.Theme().TextMuted).Padding(2, 5).Radius(4).Border(1, c.Theme().Border).AccessHidden(true)
+	shortcut.Kbd(c, label, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
 }
 
 func project(items []Item, query string, prepared bool) []row {

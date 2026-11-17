@@ -1,6 +1,8 @@
 package shortcut
 
 import (
+	"unicode/utf8"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,41 +14,41 @@ type CapSize uint8
 const (
 	// CapMedium renders standard 24 DIP keycaps for settings rows and recorders.
 	CapMedium CapSize = iota
-	// CapSmall renders compact 20 DIP keycaps for menus, palettes, and inline hints.
+	// CapSmall renders flat 18 DIP keycaps for menus, palettes, and inline hints.
 	CapSmall
 )
 
 func (s CapSize) height() float32 {
 	if s == CapSmall {
-		return 20
+		return 18
 	}
 	return 24
 }
 
 func (s CapSize) minWidth() float32 {
 	if s == CapSmall {
-		return 24
+		return 18
 	}
 	return 28
 }
 
 func (s CapSize) padX() float32 {
 	if s == CapSmall {
-		return 6
+		return 4
 	}
 	return 7
 }
 
 func (s CapSize) radius() float32 {
 	if s == CapSmall {
-		return 5
+		return 3
 	}
 	return 6
 }
 
 func (s CapSize) fontSize() float32 {
 	if s == CapSmall {
-		return 11
+		return 10
 	}
 	return theme.FontCaption
 }
@@ -77,6 +79,13 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 	}
 	fg := t.Text
 	bottomBorder := float32(2)
+	weight := 600
+	if o.Size == CapSmall {
+		bg = t.SurfaceHover.Alpha(0.35)
+		border = t.Border
+		bottomBorder = 1
+		weight = 500
+	}
 	topPad := float32(0)
 	if o.Pressed {
 		accent := theme.EmphasisColor(c, ui.Color{})
@@ -101,6 +110,11 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 		Background(bg).
 		Border(1, border).
 		BorderWidth(1, 1, bottomBorder, 1)
+	// A single glyph has a stable slot, independent of the font's advance width.
+	// Named keys keep their horizontal padding and expand to fit their text.
+	if utf8.RuneCountInString(text) == 1 {
+		capBox.Width(o.Size.minWidth()).Padding(topPad, 0, 0, 0)
+	}
 
 	spoken := o.SpokenLabel
 	if spoken == "" && !decorative {
@@ -118,7 +132,7 @@ func renderKbd(c *ui.Context, text string, o KbdOptions, decorative bool) ui.Ele
 	capBox.Children(func() {
 		lbl := ui.Text(c, text).
 			FontSize(o.Size.fontSize()).
-			FontWeight(600).
+			FontWeight(weight).
 			FontFeatures("tnum").
 			TextColor(fg).
 			SingleLine()

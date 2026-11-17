@@ -11,6 +11,47 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func TestKeycapSlotsStayStableAcrossGlyphsAndPresses(t *testing.T) {
+	for _, size := range []shortcut.CapSize{shortcut.CapSmall, shortcut.CapMedium} {
+		labels := []string{"H", "I", "N", "W", "⇧", "⌘", "Ctrl", "Space"}
+		handles := make([]ui.Handle, len(labels))
+		bounds := make([]ui.Rect, len(labels))
+		pressed := false
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Row(c).Gap(4).Children(func() {
+				for i, label := range labels {
+					c.Key(label)
+					shortcut.Kbd(c, label, shortcut.KbdOptions{Size: size, Pressed: pressed}).Bind(&handles[i])
+					bounds[i] = handles[i].Bounds(c)
+				}
+			})
+		}, 480, 80)
+		tt.Frame()
+		wantW, wantH := float32(28), float32(24)
+		if size == shortcut.CapSmall {
+			wantW, wantH = 18, 18
+		}
+		if bounds[0].W != wantW || bounds[0].H != wantH {
+			t.Fatalf("size %v keycap dimensions = %+v, want %v × %v", size, bounds[0], wantW, wantH)
+		}
+		initial := slices.Clone(bounds)
+		pressed = true
+		tt.Frame()
+		tt.Frame()
+		for i, rect := range bounds {
+			if rect.W <= 0 || rect.H <= 0 || rect.W != initial[i].W || rect.H != initial[i].H {
+				t.Fatalf("size %v key %s moved on press: before=%+v after=%+v", size, labels[i], initial[i], rect)
+			}
+			if i < 6 && rect.W != bounds[0].W {
+				t.Fatalf("size %v key %s has inconsistent width: %v vs %v", size, labels[i], rect.W, bounds[0].W)
+			}
+			if i >= 6 && rect.W <= bounds[0].W {
+				t.Fatalf("size %v named key %s did not expand: %+v", size, labels[i], rect)
+			}
+		}
+	}
+}
+
 func TestChordParseFormatSpokenAndReserved(t *testing.T) {
 	empty, ok := shortcut.ParseChord("   ")
 	if !ok || !empty.IsZero() || empty.String() != "" {
