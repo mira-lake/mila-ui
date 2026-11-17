@@ -28,7 +28,7 @@ func newHarness(t *testing.T, effect pagetransition.Effect, direction pagetransi
 		c.SetTheme(theme.Theme(false))
 		ui.Column(c).Fill().MinWidth(0).MinHeight(0).Children(func() {
 			pagetransition.Region(c, h.page, pagetransition.Options{
-				Effect: effectFor(h), Direction: h.direction, ReduceMotion: h.reduced,
+				Effect: h.effect, Direction: h.direction, ReduceMotion: h.reduced,
 			}, func() {
 				ui.Column(c).Fill().Background(c.Theme().Surface).Padding(24).Gap(12).Children(func() {
 					ui.Text(c, "Page "+h.page).FontSize(24)
@@ -39,9 +39,6 @@ func newHarness(t *testing.T, effect pagetransition.Effect, direction pagetransi
 	}, 480, 360)
 	return h
 }
-
-// effectFor reads the mutable effect so one harness can change it.
-func effectFor(h *harness) pagetransition.Effect { return h.effect }
 
 func (h *harness) goTo(page string) {
 	h.page = page
@@ -188,6 +185,30 @@ func TestInvalidEffectUsesFade(t *testing.T) {
 	h.tester.Advance(150 * time.Millisecond)
 	if !h.tester.HasText("Page b") {
 		t.Fatal("fallback fade did not reveal the new page")
+	}
+}
+
+func TestNoneStaysInstantUnderReducedMotion(t *testing.T) {
+	h := newHarness(t, pagetransition.None, pagetransition.Forward)
+	h.reduced = true
+	h.tester.Frame() // rebuild the current page with the reduced-motion preset
+	h.goTo("b")
+	if !h.tester.HasText("Page b") || h.tester.HasText("Page a") {
+		t.Fatal("instance reduced motion made a None region animate")
+	}
+	if h.tester.FramePending() {
+		t.Fatal("instance reduced motion asked a None region for frames")
+	}
+
+	h = newHarness(t, pagetransition.None, pagetransition.Forward)
+	h.tester.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	h.tester.Frame() // rebuild the current page with the reduced-motion preset
+	h.goTo("b")
+	if !h.tester.HasText("Page b") || h.tester.HasText("Page a") {
+		t.Fatal("system reduced motion made a None region animate")
+	}
+	if h.tester.FramePending() {
+		t.Fatal("system reduced motion asked a None region for frames")
 	}
 }
 

@@ -45,7 +45,8 @@ type Options struct {
 	// Effect chooses the motion. Values outside the declared effects use
 	// Fade.
 	Effect Effect
-	// Direction chooses the side for Slide. The zero value is Forward.
+	// Direction chooses the side for Slide. The zero value is Forward;
+	// values outside the declared directions also use Forward.
 	Direction Direction
 	// ReduceMotion forces the reduced-motion fade even when the desktop does
 	// not ask for less motion. The system preference is always respected.
