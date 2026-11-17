@@ -299,9 +299,9 @@ func sidebarFormHeight(index int, compact bool) float32 {
 	case 1:
 		return 460
 	case 6, 7:
-		return 420
+		return 300
 	case projectNavigationFormIndex:
-		return 520
+		return 448
 	default:
 		return 360
 	}
@@ -353,14 +353,15 @@ func renderSidebarForm(c *ui.Context, index int, d *sidebarForm, compact bool) {
 		}
 	}
 	o := sidebar.SidebarOptions{
-		Label:          sidebarFormLabel(index, c.Locale()),
-		TreeGuides:     index >= 6,
-		HideDisclosure: index >= 7,
-		AnimateChanges: index == projectNavigationFormIndex,
-		SelectedID:     d.Selected,
-		Disabled:       d.Disabled,
-		Accordion:      index == 3,
-		SelectOnFocus:  index <= 1,
+		Label:            sidebarFormLabel(index, c.Locale()),
+		TreeGuides:       index >= 6,
+		HideDisclosure:   index >= 7,
+		AnimateChanges:   index >= 6,
+		NeutralSelection: index >= 6,
+		SelectedID:       d.Selected,
+		Disabled:         d.Disabled,
+		Accordion:        index == 3,
+		SelectOnFocus:    index <= 1,
 		OnSelect: func(id string) {
 			d.Selected = id
 			d.Changes++
@@ -465,13 +466,13 @@ func sidebarFormCode(index int, d *sidebarForm, language string) string {
 		}
 		fmt.Fprintf(&b, "sidebar.Sidebar(c, %s, sidebar.SidebarOptions{\n    Label: %q, SelectedID: selectedID, Disabled: %t", nodesExpr, sidebarFormLabel(index, language), d.Disabled)
 		if index >= 6 {
-			b.WriteString(", TreeGuides: true")
+			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true")
 		}
 		if index >= 7 {
 			b.WriteString(", HideDisclosure: true")
 		}
 		if index == projectNavigationFormIndex {
-			b.WriteString(", Trailing: buildTrailing, AnimateChanges: true, NeutralSelection: true, Scroll: &model.Scroll")
+			b.WriteString(", Trailing: buildTrailing, Scroll: &model.Scroll")
 		}
 		if index == 3 {
 			b.WriteString(", Accordion: true")

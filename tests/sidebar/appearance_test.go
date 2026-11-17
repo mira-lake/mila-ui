@@ -48,7 +48,7 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 			}
 			x, y := int(row.Bounds.X+row.Bounds.W-8), int(row.Bounds.Y+5)
 			background := tt.Image().RGBAAt(x, y)
-			icon := ui.Rect{X: label.X - 28, Y: label.Y + (label.H-16)/2, W: 16, H: 16}
+			icon := ui.Rect{X: label.X - 24, Y: label.Y + (label.H-16)/2, W: 16, H: 16}
 			beforeIcon := inkCount(icon, tint)
 			neutral = true
 			tt.Frame()

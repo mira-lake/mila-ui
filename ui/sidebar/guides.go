@@ -2,79 +2,125 @@ package sidebar
 
 import "github.com/egoist/mygo/ui"
 
-const connectedIndent = 28
+const connectedIndent float32 = 40
 
-type treeGuideStyle struct {
-	inset, step, elbow, gap, stem float32
-	stroke, active                ui.Color
+// Only handles cross the build/paint boundary. Their committed geometry keeps
+// the rails attached during native disclosure, scrolling and row removal.
+type guideRow struct {
+	handle           *ui.Handle
+	id               string
+	parent, last     int
+	depth            int
+	command, current bool
 }
 
-// path records whether each visible ancestor level has a following sibling.
-// Painting inside the existing row preserves its full-width hit target and
-// native tree navigation; the last child ends its connector at the elbow.
-func drawTreeGuides(c *ui.Context, row ui.Element, path []bool, active, expanded bool, style treeGuideStyle) {
-	if len(path) == 0 && !expanded {
-		return
-	}
-	rtl := c.Direction() == ui.RightToLeft
-	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if expanded {
-			x := style.inset + float32(len(path))*style.step
-			if rtl {
-				x = r.W - x
-			}
-			p.Fill(ui.Rect{X: r.X + x - .5, Y: r.Y + r.H/2 + style.stem, W: 1, H: r.H/2 - style.stem + style.gap/2}, style.stroke, 0)
-		}
-		for level, continues := range path {
-			direct := level == len(path)-1
-			if !continues && !direct {
-				continue
-			}
-			color := style.stroke
-			if direct && active {
-				color = style.active
-			}
-			x := style.inset + float32(level)*style.step
-			if rtl {
-				x = r.W - x
-			}
-			h := r.H + style.gap
-			if direct && !continues {
-				h = r.H/2 + style.gap/2
-			}
-			p.Fill(ui.Rect{X: r.X + x - .5, Y: r.Y - style.gap/2, W: 1, H: h}, color, 0)
-			if direct {
-				if rtl {
-					x -= style.elbow
-				}
-				p.Fill(ui.Rect{X: r.X + x, Y: r.Y + r.H/2, W: style.elbow, H: 1}, color, 0)
-			}
-		}
-	})
-}
+func guideHandle() ui.Handle { return ui.Handle{} }
 
-// Keep the rail in its own gutter, outside the quieter selection surface.
-func styleConnectedRow(c *ui.Context, row ui.Element, depth int, selected bool) {
+func styleConnectedRow(c *ui.Context, row ui.Element, depth int) {
 	t := c.Theme()
-	row.Height(44).Padding(0, 16).PaddingStart(16 + float32(depth)*connectedIndent).Gap(12).Background(ui.Transparent)
-	inset := float32(depth)*connectedIndent + 4
-	color := ui.Transparent
-	if selected {
-		color = t.Accent.Alpha(.09)
-	} else if row.Hovered() {
-		color = t.SurfaceHover.Alpha(.65)
+	row.FillWidth().MinWidth(0).Height(32).Shrink(0).AlignItems(ui.Center).
+		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(8).Background(ui.Transparent)
+	if row.FocusVisible() {
+		row.Draw(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Focus, 4, 1) })
 	}
-	focus, rtl := row.FocusVisible(), c.Direction() == ui.RightToLeft
-	row.Draw(func(p *ui.Painter, r ui.Rect) {
-		pill := ui.Rect{X: r.X + inset, Y: r.Y + 2, W: r.W - inset - 4, H: r.H - 4}
-		if rtl {
-			pill.X = r.X + 4
+}
+
+func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, selected string) {
+	t := c.Theme()
+	rtl := c.Direction() == ui.RightToLeft
+	motion := ui.Local(root, "guide-selection", func() guideSelection { return guideSelection{current: selected} })
+	if motion.current != selected {
+		motion.previous, motion.current = motion.current, selected
+		root.Jump("guide-reveal", 0)
+	}
+	progress := root.AnimateTo("guide-reveal", 1, guideAnimation)
+	previous := motion.previous
+	root.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+		bounds := make([]ui.Rect, len(rows))
+		for i, row := range rows {
+			bounds[i] = row.handle.Bounds(c)
 		}
-		if color.A > 0 {
-			p.Fill(pill, color, 8)
+		// A parent's trunk ends at its last real child. Local commands such as
+		// Show more remain outside the structure and never extend its rail.
+		xAt := func(i int, inset float32) float32 {
+			r := bounds[i]
+			x := float32(rows[i].depth)*connectedIndent + inset
+			if rtl {
+				return r.X + r.W - x
+			}
+			return r.X + x
 		}
-		if focus {
-			p.Stroke(pill, t.Focus, 8, 1)
+		vertical := func(x, y, end, width float32, ink ui.Color) {
+			if end > y {
+				p.Fill(ui.Rect{X: x - width/2, Y: y, W: width, H: end - y}, ink, 0)
+			}
 		}
+		horizontal := func(x, end, y, width float32, ink ui.Color) {
+			p.Fill(ui.Rect{X: min(x, end), Y: y - width/2, W: max(x, end) - min(x, end), H: width}, ink, 0)
+		}
+		base := t.Text.Alpha(.18)
+		for i, row := range rows {
+			if row.last >= 0 {
+				last := bounds[row.last]
+				vertical(xAt(i, 14), bounds[i].Y+bounds[i].H, last.Y+last.H/2, 1, base)
+			}
+			if row.parent >= 0 && !row.command {
+				horizontal(xAt(row.parent, 14), xAt(i, -8), bounds[i].Y+bounds[i].H/2, 1, base)
+			}
+		}
+		drawReach := func(id string, amount float32) {
+			if id == "" || amount <= 0 {
+				return
+			}
+			leaf := -1
+			for i, row := range rows {
+				if !row.command && (row.id == id || id == selected && row.current && row.last < 0) {
+					leaf = i
+					if row.id == id {
+						break
+					}
+				}
+			}
+			if leaf < 0 {
+				return
+			}
+			// A folded current branch keeps a short position mark beside its
+			// title, without changing the caller's disclosure state.
+			if rows[leaf].id != id || rows[leaf].parent < 0 {
+				r := bounds[leaf]
+				vertical(xAt(leaf, -8), r.Y+r.H/2-6, r.Y+r.H/2+6, 1.5, t.Text.Alpha(amount))
+			}
+			var chain []int
+			for i := leaf; rows[i].parent >= 0; i = rows[i].parent {
+				chain = append(chain, i)
+			}
+			total := float32(0)
+			for _, i := range chain {
+				parent := rows[i].parent
+				total += max(0, bounds[i].Y+bounds[i].H/2-bounds[parent].Y-bounds[parent].H) + 18
+			}
+			remaining := total * amount
+			for j := len(chain) - 1; j >= 0 && remaining > 0; j-- {
+				i := chain[j]
+				parent := rows[i].parent
+				x := xAt(parent, 14)
+				start, end := bounds[parent].Y+bounds[parent].H, bounds[i].Y+bounds[i].H/2
+				length := max(0, end-start)
+				vertical(x, start, start+min(length, remaining), 1.5, t.Text)
+				remaining -= length
+				if remaining > 0 {
+					distance := min(float32(18), remaining)
+					if rtl {
+						distance = -distance
+					}
+					horizontal(x, x+distance, end, 1.5, t.Text)
+					remaining -= 18
+				}
+			}
+		}
+		if progress < 1 {
+			drawReach(previous, 1-progress)
+		}
+		drawReach(selected, progress)
 	})
 }

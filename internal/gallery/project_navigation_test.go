@@ -27,7 +27,7 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 				}, width, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				label := d.ItemLabels["conversation-tests"]
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+idleText)
-				if !ok || row.Bounds.H != 44 {
+				if !ok || row.Bounds.H != 32 {
 					t.Fatal("long title lost its full accessible name or single row height")
 				}
 				text, ok := tt.Find(label)
@@ -397,7 +397,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			if !ok {
 				t.Fatal("conversation title missing")
 			}
-			icon := ui.Rect{X: text.X - 28, Y: text.Y + (text.H-16)/2, W: 16, H: 16}
+			icon := ui.Rect{X: text.X - 24, Y: text.Y + (text.H-16)/2, W: 16, H: 16}
 			dot := ui.Rect{X: row.Bounds.X + row.Bounds.W - 64, Y: row.Bounds.Y + row.Bounds.H/2 - 7, W: 12, H: 14}
 			pixels := func(r ui.Rect) []byte {
 				var out []byte
