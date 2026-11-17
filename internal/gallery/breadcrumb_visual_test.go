@@ -1,0 +1,64 @@
+package gallery
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestBreadcrumbGalleryVisualStates(t *testing.T) {
+	directory := os.Getenv("MILA_BREADCRUMB_EVIDENCE")
+	if directory == "" {
+		t.Skip("explicit visual capture only")
+	}
+	for _, dark := range []bool{false, true} {
+		for _, width := range []int{390, 1440} {
+			for index, id := range breadcrumbIDs {
+				s := New()
+				s.ComponentsOnly, s.Dark = true, dark
+				s.RestoreBrowserLocation("#components/" + id)
+				tt := ui.NewTester(s.View, width, 900)
+				label, role := breadcrumbCopy("zh-Hans", "Components"), ui.RoleLink
+				if index == 3 {
+					role = ui.RoleMenuButton
+				} else if index == 4 {
+					label, role = "更多层级", ui.RoleMenuButton
+				}
+				a, ok := tt.AccessByRole(role, label)
+				if !ok {
+					t.Fatalf("missing form %s target %s", id, label)
+				}
+				tt.Move(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+				save := func(state string) {
+					t.Helper()
+					name := fmt.Sprintf("breadcrumb-%02d-%d-dark%t-%s.png", index+1, width, dark, state)
+					f, err := os.Create(filepath.Join(directory, name))
+					if err != nil {
+						t.Fatal(err)
+					}
+					err = png.Encode(f, tt.Image())
+					f.Close()
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				save("hover")
+				if role == ui.RoleMenuButton {
+					mustClick(t, tt, label)
+					tt.Move(0, 0)
+					save("open")
+					tt.Key(0, ui.KeyEscape)
+				}
+				s.Breadcrumbs.Forms[index].Disabled = true
+				tt.Frame()
+				tt.Move(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+				save("disabled")
+				s.Close()
+			}
+		}
+	}
+}
