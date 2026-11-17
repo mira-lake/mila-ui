@@ -99,12 +99,23 @@ func sidebarNodeOpen(n *SidebarNode) *bool {
 	return &n.Expanded
 }
 
-func sidebarContainsID(items []SidebarNode, target string) bool {
+func (n *SidebarNode) isDestination() bool {
+	if n.Children != nil {
+		return n.Selectable
+	}
+	return n.OnActivate == nil
+}
+
+func sidebarContainsDestination(items []SidebarNode, target string) bool {
 	if target == "" {
 		return false
 	}
 	for i := range items {
-		if items[i].ID == target || sidebarContainsID(items[i].Children, target) {
+		n := &items[i]
+		if n.ID == target {
+			return n.isDestination()
+		}
+		if sidebarContainsDestination(n.Children, target) {
 			return true
 		}
 	}
@@ -166,6 +177,10 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 			}
 			tree.Root.Label(o.Label).FillWidth().MinWidth(0).Gap(rowGap).Children(func() {
 				var guideRows []guideRow
+				var handles *[]*ui.Handle
+				if o.TreeGuides {
+					handles = ui.Local(c.Root(), guideHandlePoolKey(root.ID()), func() []*ui.Handle { return nil })
+				}
 				var build func([]SidebarNode, int, float32, bool, int)
 				build = func(siblings []SidebarNode, depth int, indent float32, parentDisabled bool, parentGuide int) {
 					siblingHasLeafIcon := false
@@ -199,8 +214,8 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							closeSidebarPeers(siblings, n.ID)
 						}
 
-						selected := !command && (!branch || n.Selectable) && n.ID == o.SelectedID
-						activeBranch := branch && !selected && (!topSection || o.TreeGuides) && sidebarContainsID(n.Children, o.SelectedID)
+						selected := n.ID == o.SelectedID && n.isDestination()
+						activeBranch := branch && !selected && (!topSection || o.TreeGuides) && sidebarContainsDestination(n.Children, o.SelectedID)
 						row := part.Row.Level(depth + 1).Disabled(n.Disabled).Selected(selected)
 						if !o.TreeGuides {
 							row = StyleNavigationRow(c, row, 0, selected).Padding(0, 10).PaddingStart(10 + indent)
@@ -236,9 +251,12 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							if depth == 0 && above {
 								row.Margin(20+guideRowHeight-32, 0, 0, 0)
 							}
-							handle := ui.Local(row, "guide-handle", guideHandle)
-							row.Bind(handle)
 							guideIndex = len(guideRows)
+							if guideIndex == len(*handles) {
+								*handles = append(*handles, new(ui.Handle))
+							}
+							handle := (*handles)[guideIndex]
+							row.Bind(handle)
 							current := selected || activeBranch
 							guide := guideRow{handle: handle, depth: depth, group: branch && depth == 0, current: current}
 							if parentGuide >= 0 && !command {
@@ -427,9 +445,9 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 
 							title := ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-							if o.TreeGuides {
+							if o.TreeGuides && row.LayoutBounds().W > 0 {
 								width, _ := c.MeasureText(0, ui.Span{Text: n.Label, Font: t.Font, Size: fontSize, Weight: fontWeight})
-								if bounds := title.Bounds(); bounds.W > 0 && width > bounds.W {
+								if width > title.LayoutBounds().W {
 									row.Tooltip(n.Label)
 								}
 							}

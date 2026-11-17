@@ -87,6 +87,7 @@ func (d *sidebarForm) projectNavigationTrailing(c *ui.Context, id string, row ui
 			ui.Box(c).Width(projectNavigationStatusWidth).Center().Shrink(0).Children(func() {
 				if moreBadge.Count > 0 {
 					moreBadge.Decorative = true
+					moreBadge.Disabled = row.IsDisabled()
 					badge.Badge(c, moreBadge)
 				}
 			})
@@ -236,7 +237,11 @@ buildTrailing := func(c *ui.Context, id string, row ui.Element) {
         if moreBadge.Count > 0 { row.Label(moreBadge.Label) }
         ui.Row(c).Width(56).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
             ui.Box(c).Width(20).Center().Shrink(0).Children(func() {
-                if moreBadge.Count > 0 { moreBadge.Decorative = true; badge.Badge(c, moreBadge) }
+                if moreBadge.Count > 0 {
+                    moreBadge.Decorative = true
+                    moreBadge.Disabled = row.IsDisabled()
+                    badge.Badge(c, moreBadge)
+                }
             })
         })
         return

@@ -183,7 +183,11 @@ func TestConnectedSidebarGroupMarkersPersistAcrossDisclosure(t *testing.T) {
 			t.Run(fmt.Sprintf("dark=%t/rtl=%t", dark, rtl), func(t *testing.T) {
 				nodes := []sidebar.SidebarNode{
 					{ID: "components", Label: "Components", Expanded: true, Children: []sidebar.SidebarNode{{ID: "buttons", Label: "Buttons"}}},
-					{ID: "resources", Label: "Resources", Children: []sidebar.SidebarNode{{ID: "files", Label: "Files"}}},
+					{ID: "resources", Label: "Resources", Children: []sidebar.SidebarNode{
+						{ID: "files", Label: "Files"},
+						{ID: "more", Label: "More", OnActivate: func() {}},
+						{ID: "heading", Label: "Heading", Children: []sidebar.SidebarNode{}},
+					}},
 				}
 				selected := "files"
 				tt := ui.NewTesterWith(func(c *ui.Context) {
@@ -223,10 +227,12 @@ func TestConnectedSidebarGroupMarkersPersistAcrossDisclosure(t *testing.T) {
 				if marker("Components") != current || marker("Resources") != quiet {
 					t.Fatal("changing current item did not swap group emphasis")
 				}
-				selected = "unavailable"
-				tt.Frame()
-				if marker("Components") != quiet || marker("Resources") != quiet || tt.FramePending() {
-					t.Fatal("missing current destination removed a marker or retained motion")
+				for _, invalid := range []string{"unavailable", "more", "heading"} {
+					selected = invalid
+					tt.Frame()
+					if marker("Components") != quiet || marker("Resources") != quiet || tt.FramePending() {
+						t.Fatalf("non-destination %q changed the markers or retained motion", invalid)
+					}
 				}
 			})
 		}
@@ -330,5 +336,36 @@ func TestConnectedSidebarHeadingFeedbackAndMarkerGutter(t *testing.T) {
 				t.Fatal("disabled heading still reacts to pointer input")
 			}
 		})
+	}
+}
+
+func TestConnectedSidebarFullyClippedTitleKeepsTooltip(t *testing.T) {
+	const title = "A full conversation title"
+	const accessibleName = title + " · detail"
+	nodes := []sidebar.SidebarNode{{ID: "group", Label: "Group", Expanded: true, Children: []sidebar.SidebarNode{{ID: "item", Label: title}}}}
+	width := float32(155)
+	tt := ui.NewTester(func(c *ui.Context) {
+		sidebar.Sidebar(c, nodes, sidebar.SidebarOptions{
+			TreeGuides: true,
+			Trailing: func(c *ui.Context, id string, row ui.Element) {
+				if id == "item" {
+					row.Label(accessibleName)
+					ui.Box(c).Width(56).Shrink(0)
+				}
+			},
+		}).Width(width).Height(210)
+	}, 500, 210)
+	tt.Frame()
+	box, ok := tt.Find(title)
+	row, found := tt.AccessByRole(ui.RoleTreeItem, accessibleName)
+	if !ok || !found || box.W != 0 || row.Description != title {
+		t.Fatalf("fully clipped title lost its tooltip: box=%v description=%q", box, row.Description)
+	}
+	width = 500
+	tt.Frame()
+	tt.Frame()
+	row, _ = tt.AccessByRole(ui.RoleTreeItem, accessibleName)
+	if row.Description != "" {
+		t.Fatalf("fully visible title kept a redundant tooltip: %q", row.Description)
 	}
 }

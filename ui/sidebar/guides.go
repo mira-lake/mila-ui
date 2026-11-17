@@ -19,7 +19,9 @@ type guideRow struct {
 	group, current       bool
 }
 
-func guideHandle() ui.Handle { return ui.Handle{} }
+// The SDK retains bound handles until the window closes. A pool at the
+// window root reuses geometry slots across disclosure and sidebar remounts.
+type guideHandlePoolKey uint64
 
 func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive bool) ui.Color {
 	t := c.Theme()
