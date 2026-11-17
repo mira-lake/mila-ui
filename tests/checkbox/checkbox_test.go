@@ -2,13 +2,15 @@ package checkbox_test
 
 import (
 	"bytes"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"slices"
-	"strings"
-	"testing"
 )
 
 func checkboxAccess(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
@@ -98,6 +100,135 @@ func TestCheckboxMixedAndIconSemantics(t *testing.T) {
 	tt.Key(0, ui.KeySpace)
 	if on {
 		t.Fatal("icon is not keyboard toggleable")
+	}
+}
+
+func TestIconCheckboxTooltipDoesNotRepeatAccessibleName(t *testing.T) {
+	const label = "Favorite"
+	var checked bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		checkbox.IconCheckbox(c, &checked, checkbox.IconCheckboxOptions{Label: label})
+	}, 200, 120)
+	a := checkboxAccess(t, tt, label)
+	if a.Description != "" {
+		t.Errorf("description = %q, want empty because the tooltip repeats the name", a.Description)
+	}
+	tooltipVisible := func() bool {
+		_, present := tt.AccessByRole(ui.RoleTooltip, label)
+		return present
+	}
+	tt.Move(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	tt.Advance(time.Second)
+	if !tooltipVisible() {
+		t.Fatal("hover did not show the tooltip")
+	}
+	tt.Move(180, 100)
+	tt.Key(0, ui.KeyTab)
+	if !checkboxAccess(t, tt, label).Focused || !tooltipVisible() {
+		t.Fatal("keyboard focus did not show the tooltip")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if tooltipVisible() || checked {
+		t.Fatal("Escape did not dismiss the tooltip without toggling")
+	}
+}
+
+func TestCheckboxStateColorsUseOpaqueFill(t *testing.T) {
+	accent := ui.RGBA(10, 20, 30, .25)
+	for _, tc := range []struct {
+		name                 string
+		color, fill, markInk ui.Color
+	}{
+		{"custom", ui.RGBA(235, 225, 215, .125), ui.RGB(235, 225, 215), ui.RGB(0, 0, 0)},
+		{"accent fallback", ui.Color{}, ui.RGB(10, 20, 30), ui.RGB(255, 255, 255)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := ui.CheckMixed
+			var fill, ink ui.Color
+			palette := theme.Theme(false)
+			palette.Accent = accent
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(palette)
+				fill, ink = checkbox.StateColors(c, tc.color)
+				checkbox.CheckboxState(c, &state, checkbox.CheckboxOptions{Label: "Select all", Color: tc.color, HideLabel: true})
+			}, 100, 100)
+			if fill != tc.fill || ink != tc.markInk {
+				t.Errorf("StateColors = (%v, %v), want (%v, %v)", fill, ink, tc.fill, tc.markInk)
+			}
+			a := checkboxAccess(t, tt, "Select all")
+			for _, wantState := range []ui.CheckState{ui.CheckMixed, ui.CheckOn} {
+				if state != wantState {
+					t.Fatalf("state = %v, want %v", state, wantState)
+				}
+				pixel := tt.Image().RGBAAt(int(a.Bounds.X+9), int(a.Bounds.Y+13))
+				if pixel.R != tc.fill.R || pixel.G != tc.fill.G || pixel.B != tc.fill.B {
+					t.Errorf("state %v mark fill pixel = %v, want %v", state, pixel, tc.fill)
+				}
+				checkboxClick(t, tt, "Select all")
+			}
+		})
+	}
+}
+
+func TestCheckboxStateAdoptsValueAfterInterruptedPress(t *testing.T) {
+	for _, interruption := range []string{"disabled", "unmounted"} {
+		t.Run(interruption, func(t *testing.T) {
+			const label = "Select all"
+			adopted := ui.CheckMixed
+			changes := 0
+			mounted, disabled := true, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				if mounted {
+					derived := adopted
+					checkbox.CheckboxState(c.Key("all"), &derived, checkbox.CheckboxOptions{
+						Label: label, HideLabel: true, Disabled: disabled,
+					}).OnClick(func() {
+						adopted = derived
+						changes++
+					})
+				}
+				ui.Button(c, "Next")
+			}, 150, 100)
+			a := checkboxAccess(t, tt, label)
+			x, y := a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2
+			tt.Press(x, y)
+			if interruption == "disabled" {
+				disabled = true
+				tt.Frame()
+				a := checkboxAccess(t, tt, label)
+				if !a.Disabled || !a.Mixed || a.Focusable {
+					t.Fatalf("disabled accessibility state = %+v", a)
+				}
+				tt.Key(0, ui.KeySpace)
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Next") {
+					t.Fatal("Tab did not leave the disabled checkbox")
+				}
+			} else {
+				mounted = false
+				tt.Frame()
+				tt.Frame()
+				if _, present := tt.AccessByRole(ui.RoleCheckBox, label); present {
+					t.Fatal("unmounted checkbox remains in the accessibility tree")
+				}
+				mounted = true
+				tt.Frame()
+			}
+			tt.Release(x, y)
+			if adopted != ui.CheckMixed || changes != 0 {
+				t.Fatalf("interrupted press adopted %v with %d callbacks", adopted, changes)
+			}
+			disabled = false
+			tt.Frame()
+			checkboxClick(t, tt, label)
+			if a := checkboxAccess(t, tt, label); adopted != ui.CheckOn || changes != 1 || !a.Checked || !a.Focused {
+				t.Fatalf("fresh click adopted %v with %d callbacks, accessibility = %+v", adopted, changes, a)
+			}
+			tt.Key(0, ui.KeySpace)
+			if adopted != ui.CheckOff || changes != 2 {
+				t.Fatalf("Space adopted %v with %d callbacks", adopted, changes)
+			}
+		})
 	}
 }
 func TestCheckboxGroupDerivesMixedSkipsDisabledAndNotifiesOnce(t *testing.T) {
