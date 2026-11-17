@@ -45,9 +45,27 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 			shot(t, tt, name)
 		}
 		if i == 5 {
-			form.Document = form.Next
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + id)
+			tt := ui.NewTester(s.View, 1440, 1600)
+			tt.SetLocale("en")
+			if err := tt.Click("Submit feedback"); err != nil || form.Receipt == "" {
+				t.Fatalf("version form did not collect current feedback: %v", err)
+			}
+			if err := tt.Click("Show a new document version"); err != nil {
+				t.Fatal(err)
+			}
+			if action, ok := tt.Access("Submit feedback"); !ok || !action.Disabled {
+				t.Fatal("version form left stale feedback submission enabled")
+			}
 			if _, err := form.Notes.Feedback(form.Document); err != annotation.ErrDocumentChanged || len(form.Notes.Notes()) != 2 {
 				t.Fatal("new document adopted old notes")
+			}
+			if err := tt.Click("Reset this example"); err != nil {
+				t.Fatal(err)
+			}
+			if form.Document.Revision() != "v1" || form.Receipt != "" {
+				t.Fatal("reset did not restore the original version form")
 			}
 		}
 	}

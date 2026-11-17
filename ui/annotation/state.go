@@ -53,9 +53,10 @@ type paragraphRuns struct {
 }
 
 // State retains one document's notes, current selection comment and overall
-// message. Its zero value binds on the first Reader call or Reset. Keep one per
-// document/window; do not copy after use. All mutations run on the owning UI
-// thread. Hidden controls keep this state; the host owns persistence and sending.
+// message. Its zero value binds on the first Reader call, successful Select,
+// or Reset with a document. Keep one per document/window. Do not copy after use.
+// All mutations run on the owning UI thread. Hidden controls keep this state.
+// The host owns persistence and sending.
 type State struct {
 	Draft, Message string
 	document       *Document
@@ -106,14 +107,14 @@ func (s *State) Select(d *Document, r Range) error {
 	if d == nil {
 		return fmt.Errorf("annotation: document is required")
 	}
-	if s.document == nil {
-		s.Reset(d)
-	}
-	if !s.document.same(d) {
+	if s.document != nil && !s.document.same(d) {
 		return ErrDocumentChanged
 	}
 	if _, err := d.Quote(r); err != nil {
 		return err
+	}
+	if s.document == nil {
+		s.document = d
 	}
 	s.selection, s.Draft, s.open = &r, "", true
 	s.rebuild()

@@ -33,15 +33,12 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 	if s == nil || d == nil {
 		return root
 	}
-	if s.document == nil {
-		s.Reset(d)
-	}
-	s.labels(c)
-	current := s.document.same(d)
+	current := s.document == nil || s.document.same(d)
 	if current && s.document != d {
 		s.document = d
 		s.rebuild()
 	}
+	s.labels(c)
 
 	size, height := o.FontSize, o.LineHeight
 	if size <= 0 {
@@ -55,10 +52,24 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			sourceChangedNotice(c)
 		}
 		scope := ui.Column(c.Key("selection")).FillWidth().MinWidth(0).Gap(14).Selectable().Bind(&s.reader).Description(o.Label)
-		capture := func() {
-			if current && !o.ReadOnly {
-				s.capture = true
-			}
+		if current && !o.ReadOnly {
+			capture := func() { s.capture = true }
+			scope.OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
+			// Observe the selection region so a drag can end in the space
+			// between paragraphs. Marker presses and native copy menus do
+			// not collect the source selection left by an earlier gesture.
+			scope.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind != ui.InputPointerUp || ev.Button != 0 || ev.Canceled ||
+					!s.reader.FocusWithin(c) || s.reader.Focused(c) {
+					return
+				}
+				for i := range s.notes {
+					if s.notes[i].marker.Focused(c) {
+						return
+					}
+				}
+				capture()
+			})
 		}
 		if s.capture {
 			s.capture = false
@@ -81,7 +92,6 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			}
 		}
 		var enterInput func()
-		scope.OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
 		if current && s.selection != nil && s.open && !o.ReadOnly {
 			enterInput = func() { s.editor.Focus(c) }
 			if s.reader.Focused(c) {
@@ -96,11 +106,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		}
 		var anchor ui.Element
 		view := paragraphRenderer{state: s, current: current, compact: readerWidth(c, root, 0) < 480,
-			size: size, lineHeight: height, options: o, onTab: enterInput, onInput: func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputPointerUp && !ev.Canceled {
-					capture()
-				}
-			}}
+			size: size, lineHeight: height, options: o, onTab: enterInput}
 		scope.Children(func() {
 			for i, p := range d.paragraphs {
 				if part := view.render(c.Key(p.ID), p, i); part.Valid() {

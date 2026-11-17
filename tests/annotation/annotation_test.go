@@ -174,3 +174,19 @@ func TestCrossEmptyParagraphsAndSpanBoundariesPreserveQuoteAndCopy(t *testing.T)
 		t.Fatalf("annotation changed native copy: %q -> %q", before, after)
 	}
 }
+
+func TestInitialSelectionDoesNotDiscardFeedbackOrBindOnFailure(t *testing.T) {
+	var s annotation.State
+	s.Message = "Overall feedback written before selecting"
+	if err := s.Select(document(t, "v1"), selected("first", 0, 99)); err == nil {
+		t.Fatal("accepted an invalid range")
+	}
+	d := document(t, "v2")
+	if err := s.Select(d, selected("first", 0, 4)); err != nil {
+		t.Fatalf("failed selection bound the state to another revision: %v", err)
+	}
+	f, err := s.Feedback(d)
+	if err != nil || f.Message != "Overall feedback written before selecting" {
+		t.Fatalf("binding lost the existing feedback: %+v, %v", f, err)
+	}
+}
