@@ -195,6 +195,9 @@ func TestVisibilityGroupedReorderSwitchAndDrag(t *testing.T) {
 	if group := d.visibilityGroupOf("model-opus"); group != "hidden" || d.Visible[0] {
 		t.Fatalf("cross-group keyboard move did not hide model-opus: group=%q visible=%t", group, d.Visible[0])
 	}
+	if !strings.Contains(d.LastReceipt, reorderListCopy("en", "Model0Title")) {
+		t.Fatalf("cross-group transfer receipt lost the model name: %q", d.LastReceipt)
+	}
 
 	mustClick(t, tt, reorderListCopy("en", "VisibilityHideAll"))
 	tt.Frame()
@@ -209,6 +212,12 @@ func TestVisibilityGroupedReorderSwitchAndDrag(t *testing.T) {
 
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
+	zhName := reorderListCopy("zh-Hans", "Model0Title")
+	mustClick(t, tt, reorderListCopy("zh-Hans", "VisibilityHideAction", map[string]any{"name": zhName}))
+	tt.Frame()
+	if group := d.visibilityGroupOf("model-opus"); group != "hidden" {
+		t.Fatalf("localized switch did not hide model-opus: group=%q", group)
+	}
 	mustClick(t, tt, reorderListCopy("zh-Hans", "Reset"))
 	tt.Frame()
 	if len(d.Groups[0].Items) != 3 || len(d.Groups[1].Items) != 2 {

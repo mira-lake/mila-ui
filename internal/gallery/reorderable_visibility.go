@@ -57,9 +57,15 @@ func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
 			reorderlist.Groups(c, &d.State, d.Groups, reorderlist.GroupOptions{
 				List: opts,
 				OnMove: func(m reorderlist.GroupMove) {
+					beforeGroup := d.visibilityGroupOf(m.ID)
 					d.Groups = reorderlist.ApplyGroupMove(d.Groups, m)
 					d.syncVisibility()
-					d.LastReceipt = reorderListCopy(lang, "VisibilityMovedReceipt")
+					afterGroup := d.visibilityGroupOf(m.ID)
+					if slot := visibilityModelSlot(m.ID); slot >= 0 && beforeGroup != afterGroup {
+						d.setVisibilityReceipt(lang, slot, afterGroup == "visible")
+					} else {
+						d.LastReceipt = reorderListCopy(lang, "VisibilityMovedReceipt")
+					}
 				},
 			})
 		})
@@ -115,8 +121,12 @@ func (d *reorderListDemo) toggleVisibility(language string, slot int) {
 		d.syncVisibility()
 		return
 	}
+	d.setVisibilityReceipt(language, slot, target == "visible")
+}
+
+func (d *reorderListDemo) setVisibilityReceipt(language string, slot int, visible bool) {
 	key := "VisibilityHiddenReceipt"
-	if target == "visible" {
+	if visible {
 		key = "VisibilityShownReceipt"
 	}
 	d.LastReceipt = reorderListCopy(language, key, map[string]any{
