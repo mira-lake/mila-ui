@@ -28,8 +28,12 @@ func TestContextUsageReadableCompositionIndependentOfNativeTotal(t *testing.T) {
 	}, 400, 600)
 	label := "可读内容组成 · 粗估 · ≈ 50 / 100"
 	track, ok := tt.AccessByRole(ui.RoleMeter, label)
-	if !ok || track.Now != 50 || track.Max != 100 || !tt.HasText("60 / 100") || !tt.HasText("占窗口容量") {
+	if !ok || track.Now != 50 || track.Max != 100 || !tt.HasText("60 / 100") || !tt.HasText("占窗口 50.0%") {
 		t.Fatal("readable estimates replaced native occupancy or lost their own scope")
+	}
+	headline, ok := tt.AccessByRole(ui.RoleText, "60.0%")
+	if !ok {
+		t.Fatal("missing native occupancy percentage")
 	}
 	if tt.HasText("分类与总量未对齐") || !tt.HasText("窗口预算") {
 		t.Fatal("readable estimates were reconciled with the native budget")
@@ -56,15 +60,31 @@ func TestContextUsageReadableCompositionIndependentOfNativeTotal(t *testing.T) {
 			t.Fatal("readable row hover did not inspect the summary composition")
 		}
 	}
-	if err := tt.Click("Messages, ≈ 20, 20.0%"); err != nil {
-		t.Fatal(err)
-	}
 	if err := tt.Click("上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleMeter, label); !ok || open {
-		t.Fatal("folding hid or changed the independent readable composition")
+	if folded, ok := tt.AccessByRole(ui.RoleMeter, label); !ok || open || folded.Bounds != b {
+		t.Fatal("folding moved or hid the independent readable composition")
+	}
+	if folded, ok := tt.AccessByRole(ui.RoleText, "60.0%"); !ok || folded.Bounds != headline.Bounds {
+		t.Fatal("folding moved or resized the native occupancy percentage")
+	}
+	x, y := b.X+b.W*.35, b.Y+b.H/2
+	tt.Move(x, y)
+	tt.Advance(time.Second)
+	if !tt.HasText("Messages") || !tt.HasText("≈ 20") || !tt.HasText("60 / 100") {
+		t.Fatal("a folded segment did not show its own estimate alongside native occupancy")
+	}
+	tt.ClickAt(x, y)
+	tt.Move(b.X+b.W*.75, y)
+	tt.Advance(time.Second)
+	if open || !tt.HasText("Messages") {
+		t.Fatal("pinning a folded segment did not retain its caption without opening the details")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open || !tt.HasText("占窗口 50.0%") {
+		t.Fatal("clearing a pinned category did not restore the readable share")
 	}
 	v.Used.Known = false
 	tt.Frame()

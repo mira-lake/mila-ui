@@ -2,12 +2,13 @@ package meter
 
 import (
 	"fmt"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
 )
 
 // ContextUsageOptions supplies optional budget and disclosure presentation.
@@ -50,8 +51,10 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		title := i18n.Text(c, "usageContext", nil)
 		rows, items, note := contextUsageData(c, v, o)
 		local.inspection.reconcile(items)
+		used, limit, known := contextUsageTrackReading(v, items)
 		hovered, focused := -1, -1
-		var cells, roots, backgrounds []ui.Element
+		var estimate ui.Element
+		var cells, marks, backgrounds []ui.Element
 		var indices []int
 		clearInspection := func() {
 			if local.inspection.hasPinned {
@@ -63,8 +66,10 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 		}
 		card.ExpandableCard(c, o.Expanded, card.ExpandableCardOptions{Title: title, Icon: icons.CircleDot(), OverviewStyle: card.OverviewStrip, Overview: func() {
 			clearInspection()
-			contextUsageSummary(c, v, o.Expanded == nil || *o.Expanded)
-			used, limit, known := contextUsageTrackReading(v, items)
+			contextUsageSummary(c, v)
+			if v.CategoriesEstimated {
+				estimate = ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center)
+			}
 			if known {
 				track, parts := usageTrack(c, items, limit, UsageMeterOptions{Used: used, Limit: v.Window.Amount, Compact: true}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: theme.CapacityTrackCompactHeight, Gap: 1})
 				label := title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
@@ -77,9 +82,6 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			} else {
 				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(c.Theme().Border).Label(i18n.Text(c, "usageUnknown", nil))
 			}
-			if v.CategoriesEstimated {
-				contextUsageEstimateCaption(c)
-			}
 			if note != "" {
 				tone := c.Theme().TextMuted
 				if known && v.Used.Amount > v.Window.Amount {
@@ -89,7 +91,7 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			}
 		}}, func() {
 			clearInspection()
-			roots, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
+			marks, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
 			if v.CategoriesEstimated && (v.Remaining.Known || o.Buffer != nil) {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Padding(theme.SpaceInline, 0, 0).Children(func() {
 					ui.Text(c, i18n.Text(c, "usageObservedBudget", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
@@ -98,15 +100,27 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			}
 		})
 		active := local.inspection.active(items, hovered, focused)
-		for i, e := range cells {
-			usageHighlight(e, active >= 0 && i != active)
+		if v.CategoriesEstimated {
+			label := i18n.Text(c, "usageReadableCompositionCaption", nil)
+			value := i18n.Text(c, "usageUnknownValue", nil)
+			if active >= 0 {
+				// The estimated track and its rows have the same category order.
+				label, value = rows[active].label, contextUsageAmount(rows[active].value)
+			} else if known {
+				share := contextUsagePercent(ContextAmount{Known: true, Amount: used}, v.Window)
+				value = i18n.Text(c, "usageReadableWindowShare", map[string]any{"percent": share})
+			}
+			contextUsageInspectionCaption(c, estimate, label, value)
 		}
-		for i, e := range roots {
+		for i, e := range cells {
+			contextUsageDim(e, active >= 0 && i != active)
+		}
+		for i, mark := range marks {
 			index := indices[i]
 			if index < 0 {
 				continue
 			}
-			usageHighlight(e, active >= 0 && active != index)
+			contextUsageDim(mark, active >= 0 && active != index)
 			fade := float32(1)
 			if active == index {
 				fade = 0
@@ -127,12 +141,24 @@ func contextUsageEstimateCaption(c *ui.Context) {
 	})
 }
 
-func contextUsageSummary(c *ui.Context, v ContextSnapshot, expanded bool) {
+func contextUsageInspectionCaption(c *ui.Context, slot ui.Element, label, value string) {
+	slot.Children(func() {
+		ui.Text(c, label).Grow(1).MinWidth(0).SingleLine().FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+		ui.Text(c, value).MinWidth(0).Shrink(1).SingleLine().TextAlign(ui.End).FontSize(theme.FontCaption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+	})
+}
+
+func contextUsageDim(e ui.Element, dim bool) {
+	fade := float32(0)
+	if dim {
+		fade = .45
+	}
+	e.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
+}
+
+func contextUsageSummary(c *ui.Context, v ContextSnapshot) {
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-		percent := ContextPercent(c, v).Shrink(0)
-		if !expanded {
-			percent.FontSize(theme.FontSection).FontWeight(600)
-		}
+		ContextPercent(c, v).Shrink(0).FontSize(theme.FontSection).FontWeight(600)
 		ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 		ui.Text(c, contextUsageAmount(v.Used)+" / "+contextUsageAmount(v.Window)).Grow(1).MinWidth(0).FontSize(theme.FontCaption).FontFeatures("tnum").TextAlign(ui.End).TextColor(c.Theme().TextMuted)
 	})
@@ -171,7 +197,7 @@ func contextUsageNumbers(c *ui.Context, value ContextAmount, percent string) {
 }
 
 func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrackItem, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element, []int) {
-	var roots, backgrounds []ui.Element
+	var marks, backgrounds []ui.Element
 	var indices []int
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).FocusGroup(ui.Vertical | ui.Horizontal).Children(func() {
 		for _, row := range rows {
@@ -205,6 +231,7 @@ func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrack
 				}
 				ui.Row(c).FillWidth().MinWidth(0).MinHeight(22).Gap(theme.SpaceInline).AlignItems(ui.Center).ZIndex(1).Children(func() {
 					mark := ui.Box(c).Size(7, 7).Radius(2).Shrink(0)
+					marks = append(marks, mark)
 					if row.key.kind == 3 {
 						surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
 						mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, row.color, surface, 2) })
@@ -215,11 +242,10 @@ func contextUsageTable(c *ui.Context, rows []contextUsageRow, items []usageTrack
 					contextUsageNumbers(c, row.value, row.percent)
 				})
 			})
-			roots = append(roots, root)
 			indices = append(indices, index)
 		}
 	})
-	return roots, backgrounds, indices
+	return marks, backgrounds, indices
 }
 
 func nonemptyStrings(items ...string) []string {

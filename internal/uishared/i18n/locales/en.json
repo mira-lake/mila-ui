@@ -159,6 +159,13 @@
       }
     }
   },
+  "@usageReadableWindowShare": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "@usageOver": {
     "placeholders": {
       "amount": {
@@ -963,7 +970,9 @@
     }
   },
   "usageReadableComposition": "Readable composition · Estimated",
+  "usageReadableCompositionCaption": "Readable mix · Estimate",
   "usageWindowShare": "Of window",
+  "usageReadableWindowShare": "{percent} of window",
   "usageReadableUnavailable": "Readable composition unavailable; supplied categories are retained.",
   "usageObservedBudget": "Window budget"
 }

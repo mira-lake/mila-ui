@@ -322,6 +322,13 @@
       }
     }
   },
+  "@usageReadableWindowShare": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "@usageOver": {
     "placeholders": {
       "amount": {
@@ -1137,7 +1144,9 @@
     }
   },
   "usageReadableComposition": "可读内容组成 · 粗估",
+  "usageReadableCompositionCaption": "可读组成 · 粗估",
   "usageWindowShare": "占窗口容量",
+  "usageReadableWindowShare": "占窗口 {percent}",
   "usageReadableUnavailable": "可读组成不可用；保留已提供的分类。",
   "usageObservedBudget": "窗口预算"
 }
