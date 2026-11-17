@@ -154,3 +154,33 @@ func TestBubbleWidthDefaultsAndFooterWrap(t *testing.T) {
 		}
 	}
 }
+
+func TestBubbleUnframedRetainsReadingAndFooter(t *testing.T) {
+	body := "Read directly on the conversation canvas."
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			speechbubble.Bubble(c, speechbubble.Options{
+				Text: body, Unframed: true, Alignment: speechbubble.Start,
+				Metadata: "Assistant · 10:43",
+				Actions: func() {
+					button.CopyButton(c, "Copy response", body, button.CopyButtonOptions{})
+				},
+			})
+		})
+	}, 500, 300)
+	text, ok := tt.Find(body)
+	if !ok || text.X != 16 || text.Y != 16 {
+		t.Fatalf("unframed response retained bubble padding: %+v", text)
+	}
+	meta, ok := tt.Find("Assistant · 10:43")
+	if !ok || meta.Y < text.Y+text.H+8 {
+		t.Fatalf("response footer lost its separation: %+v", meta)
+	}
+	if err := tt.Click("Copy response"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != body {
+		t.Fatal("unframed response copy changed its content")
+	}
+}

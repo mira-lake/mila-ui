@@ -32,6 +32,11 @@ type Options struct {
 	Alignment        Alignment
 	MaxWidth         float32
 	Content, Actions func()
+	// Unframed omits the message surface and its padding for responses that
+	// read directly on their host canvas. Disclosure and footer stay intact;
+	// cropped content uses a plain clip without an opaque preview fade.
+	// Alignment remains independent; use Start for assistant responses.
+	Unframed bool
 	// PreviewLines sets the complete message preview budget; zero uses six.
 	// Plain text uses measured lines. Content and attachments share the same
 	// typography-derived reading height. A negative value keeps everything open.
@@ -73,15 +78,34 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 		expanded = ui.Local(root, "expanded", func() bool { return false })
 	}
 	return root.Children(func() {
-		ui.Column(c).MinWidth(0).MaxWidth(width).Shrink(1).Gap(theme.SpaceMicro).Children(func() {
+		ui.Column(c).MinWidth(0).MaxWidth(width).Shrink(1).Gap(8).Children(func() {
 			c.Key("body")
-			body := ui.Column(c).MinWidth(0).Padding(theme.SpaceControl, 16).
-				Gap(theme.SpaceControl).Radius(20).Background(t.Surface).
-				Border(1, t.Border.Mix(t.Surface, .65)).TextColor(t.Text).
+			body := ui.Column(c).MinWidth(0).Gap(theme.SpaceControl).TextColor(t.Text).
 				FontSize(theme.FontBody).LineHeight(1.6)
+			background := ui.Transparent
+			if !o.Unframed {
+				background = t.Surface
+				edge, highlight := t.Text.Alpha(.07), ui.RGB(255, 255, 255).Alpha(.75)
+				contact, lift := float32(.07), float32(.035)
+				if t.Dark {
+					edge, highlight = t.Text.Alpha(.09), t.Text.Alpha(.045)
+					contact, lift = .24, .12
+				} else {
+					background = t.Background.Mix(ui.RGB(255, 255, 255), .7)
+				}
+				body.Padding(theme.SpaceControl, 16).Radius(22).Background(background).
+					Border(1, edge).InsetShadow(0, 1, 0, 0, highlight).
+					Shadow(0, 2, 3, -1, ui.RGBA(0, 0, 0, contact)).
+					Shadow(0, 4, 10, -2, ui.RGBA(0, 0, 0, lift))
+				if o.Alignment == Start {
+					body.Radius(22, 22, 22, 8)
+				} else if o.Alignment != Center {
+					body.Radius(22, 22, 8, 22)
+				}
+			}
 			body.Children(func() {
 				if o.Content != nil || o.Attachments != nil {
-					messageContent(c, expanded, o)
+					messageContent(c, expanded, o, background)
 				} else if o.PreviewLines < 0 {
 					ui.Text(c, o.Text).MinWidth(0).Selectable()
 				} else if o.Text != "" {
@@ -92,8 +116,9 @@ func Bubble(c *ui.Context, o Options) ui.Element {
 					c.Key("text")
 					expandabletext.Text(c, expanded, o.Text, expandabletext.Options{
 						Lines: lines, FontSize: theme.FontBody, LineHeight: 1.6,
-						MoreLabel: i18n.Text(c, "speechBubbleMore", nil),
-						LessLabel: i18n.Text(c, "speechBubbleLess", nil),
+						FadeBackground: background,
+						MoreLabel:      i18n.Text(c, "speechBubbleMore", nil),
+						LessLabel:      i18n.Text(c, "speechBubbleLess", nil),
 					})
 				}
 			})

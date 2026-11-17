@@ -137,7 +137,9 @@ func TestMessageImagesIdentityAndRemoval(t *testing.T) {
 	if d.Viewer.IsOpen() || d.Viewer.Apply(req, d.item(m, im, "en")) {
 		t.Fatal("deleted original remained live")
 	}
-	d.Viewer.Open(d.item(d.Messages[1], d.Messages[1].Images[0], "en"))
+	removed := &imageMessage{ID: "removed-message", Images: []*messageImage{{ID: "original", Image: im.Image}}}
+	d.Messages = append(d.Messages, removed)
+	d.Viewer.Open(d.item(removed, removed.Images[0], "en"))
 	d.Messages = d.Messages[:1]
 	tt.Frame()
 	tt.Advance(time.Second)
@@ -191,7 +193,7 @@ func TestMessageImagesViewerPositionAndConfiguration(t *testing.T) {
 	if !tt.HasText("1 attachment") || tt.HasText("11 attachments") {
 		t.Fatal("removing files left a stale attachment summary")
 	}
-	if !strings.Contains(messageImagesSource(d), "message.Images[:1]") || strings.Contains(messageImagesSource(d), "message.Files") {
+	if !strings.Contains(messageImagesSource(d, "en"), "message.Images[:1]") || strings.Contains(messageImagesSource(d, "en"), "message.Files") {
 		t.Fatal("copied usage does not match attachment settings")
 	}
 }
@@ -233,5 +235,49 @@ func TestMessageImagesSwitchResetsViewportAndDrag(t *testing.T) {
 	tt.Release(680, 500)
 	if !d.Viewer.IsOpen() {
 		t.Fatal("old gesture release dismissed new original")
+	}
+}
+
+func TestMessageImagesReplyIsCompleteMarkdown(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		for _, width := range []int{260, 740} {
+			d := &messageImagesDemo{}
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Scroll(c).Fill().Padding(8).Children(func() { renderMessageImages(c, d) })
+			}, width, 1600)
+			tt.SetLocale(locale)
+			tt.Advance(time.Second)
+			if len(d.Messages) != 1 {
+				t.Fatal("assistant reply retained an attachment-message model")
+			}
+			source := messageCopy(locale, "Body1")
+			paragraphs := strings.Split(source, "\n\n")
+			if !tt.HasText(strings.Trim(paragraphs[0], "*")) || !tt.HasText(paragraphs[1]) || tt.HasText(source) {
+				t.Fatal("assistant reply was folded or Markdown markers rendered literally")
+			}
+			mustClick(t, tt, messageCopy(locale, "CopyReply"))
+			if tt.Clipboard() != source {
+				t.Fatal("assistant copy did not preserve the original Markdown")
+			}
+			d.Messages[0].Expanded = true
+			d.ImageCount, d.IncludeFiles = 8, false
+			tt.Frame()
+			tt.Advance(time.Second)
+			more, all := "展开全文", "展开全部"
+			if locale == "en" {
+				more, all = "Read more", "Show all"
+			}
+			if tt.HasText(more) || tt.HasText(all) {
+				t.Fatal("assistant reply acquired its own disclosure")
+			}
+			if !tt.HasText(paragraphs[1]) {
+				t.Fatal("attachment settings changed the complete assistant reply")
+			}
+			snippet := messageImagesSource(d, locale)
+			if !strings.Contains(snippet, fmt.Sprintf("%q", source)) || !strings.Contains(snippet, "markdown.MarkdownReader") {
+				t.Fatal("copied usage omitted the localized Markdown reply")
+			}
+		}
 	}
 }

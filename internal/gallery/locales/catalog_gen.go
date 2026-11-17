@@ -19836,6 +19836,14 @@ func (msgs Messages) MessageImagesBody1() string {
 	return Catalog.Format(msgs.locale, "messageImagesBody1", nil)
 }
 
+// MessageImagesCopyReply returns a localized message.
+func MessageImagesCopyReply() string { return In(i18n.Locale()).MessageImagesCopyReply() }
+
+// MessageImagesCopyReply returns a localized message.
+func (msgs Messages) MessageImagesCopyReply() string {
+	return Catalog.Format(msgs.locale, "messageImagesCopyReply", nil)
+}
+
 // MessageImagesCopy returns a localized message.
 func MessageImagesCopy() string { return In(i18n.Locale()).MessageImagesCopy() }
 
