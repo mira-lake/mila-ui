@@ -132,7 +132,7 @@ func TestContextPercentInkAcrossConsumers(t *testing.T) {
 func TestContextPercentHierarchyAndSettling(t *testing.T) {
 	v := windowSnapshot(false)
 	open := true
-	o := windowOptions(&open, nil)
+	o := windowOptions(&open)
 	tt := windowTester(&v, &o)
 	before, ok := tt.Find("67.0%")
 	if !ok {

@@ -179,45 +179,6 @@ func TestContextUsagePreservesIndependentFormattingAndZero(t *testing.T) {
 	}
 }
 
-func TestContextUsageLocalFilesBelongToKeyedPanel(t *testing.T) {
-	v, object := contextPanelSnapshot(), "first"
-	open := true
-	files := []meterui.ContextUsageFile{
-		{ID: "one", Name: "first.md", Value: meterui.ContextAmount{Known: true, Amount: 15}},
-		{ID: "two", Name: "second.md", Value: meterui.ContextAmount{Known: true, Amount: 5}},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key(object)
-		meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &open, Files: files})
-	}, 360, 600)
-	if err := tt.Click("已加载文件 · 2"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	files[0], files[1] = files[1], files[0]
-	files[1].Name = "renamed.md"
-	files[1].Value = meterui.ContextAmount{Known: true, Amount: 10, Text: "ten", Quality: "≈"}
-	v.Categories = v.Categories[1:]
-	tt.Frame()
-	if !tt.HasText("renamed.md") || !tt.HasText("≈ ten") || !tt.HasText("10.0%") {
-		t.Fatal("independent file disclosure lost preference or current metadata")
-	}
-	open = false
-	tt.Frame()
-	tt.Advance(time.Second)
-	open = true
-	tt.Frame()
-	tt.Advance(time.Second)
-	if !tt.HasText("renamed.md") {
-		t.Fatal("outer folding reset the local file preference")
-	}
-	object = "second"
-	tt.Frame()
-	if tt.HasText("renamed.md") {
-		t.Fatal("another keyed object inherited the original file preference")
-	}
-}
-
 func BenchmarkContextUsagePresentation(b *testing.B) {
 	for _, expanded := range []bool{true, false} {
 		name := "open"
@@ -227,11 +188,7 @@ func BenchmarkContextUsagePresentation(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			v := contextPanelSnapshot()
 			buffer := meterui.ContextAmount{Known: true, Amount: 10}
-			filesOpen := true
-			o := meterui.ContextUsageOptions{Expanded: &expanded, Buffer: &buffer, FilesExpanded: &filesOpen, Files: []meterui.ContextUsageFile{
-				{ID: "instructions", Name: "AGENTS.md", Value: meterui.ContextAmount{Known: true, Amount: 10}},
-				{ID: "notes", Name: "project-notes.md", Value: meterui.ContextAmount{Known: true, Amount: 10}},
-			}}
+			o := meterui.ContextUsageOptions{Expanded: &expanded, Buffer: &buffer}
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
 				ui.Column(c).Width(360).Children(func() { meterui.ContextUsagePanel(c, v, o) })

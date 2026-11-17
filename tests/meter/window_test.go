@@ -17,7 +17,7 @@ import (
 
 func TestContextWindowModelTagKeepsReasoningAtNarrowWidths(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	o.Model, o.Reasoning, o.ModelIcon = "A model with a deliberately long name", "xhigh", brands.OpenAI()
 	for _, width := range []int{260, 380} {
 		tt := ui.NewTester(func(c *ui.Context) {
@@ -42,7 +42,7 @@ func TestContextWindowModelTagKeepsReasoningAtNarrowWidths(t *testing.T) {
 
 func TestContextWindowCompactionOutlineWithoutVisibleReceipt(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	calls := 0
 	o.OnCompact = func() {
 		calls++
@@ -97,9 +97,9 @@ func windowSnapshot(done bool) meterui.ContextSnapshot {
 	}
 	return v
 }
-func windowOptions(open, files *bool) meterui.ContextWindowOptions {
+func windowOptions(open *bool) meterui.ContextWindowOptions {
 	reserve := meterui.ContextAmount{Known: true, Amount: 28000}
-	return meterui.ContextWindowOptions{Usage: meterui.ContextUsageOptions{Expanded: open, Buffer: &reserve, FilesExpanded: files, Files: []meterui.ContextUsageFile{{ID: "agents", Name: "AGENTS.md", Value: meterui.ContextAmount{Known: true, Amount: 3400}}}}, FilesCategoryID: "files", Threshold: .8}
+	return meterui.ContextWindowOptions{Usage: meterui.ContextUsageOptions{Expanded: open, Buffer: &reserve}, Threshold: .8}
 }
 func windowTester(v *meterui.ContextSnapshot, o *meterui.ContextWindowOptions) *ui.Tester {
 	return ui.NewTester(func(c *ui.Context) {
@@ -161,10 +161,10 @@ func windowGridRow(t *testing.T, tt *ui.Tester, b ui.Rect, scale float32) []ui.R
 	return cells
 }
 
-func TestContextWindowIntentFilesAndRetainedStatus(t *testing.T) {
+func TestContextWindowIntentAndRetainedStatus(t *testing.T) {
 	v := windowSnapshot(false)
-	open, files, calls := true, false, 0
-	o := windowOptions(&open, &files)
+	open, calls := true, 0
+	o := windowOptions(&open)
 	o.OnCompact = func() { calls++ }
 	tt := windowTester(&v, &o)
 	if err := tt.Click("压缩上下文"); err != nil {
@@ -178,8 +178,8 @@ func TestContextWindowIntentFilesAndRetainedStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !files || !tt.HasText("AGENTS.md") {
-		t.Fatal("inline file disclosure did not open")
+	if row, ok := tt.AccessByRole(ui.RoleToggleButton, "Files, 21.2k, 4.5%"); !ok || !row.Checked {
+		t.Fatal("category inspection did not pin")
 	}
 	o.Compaction = meterui.ContextCompaction{ID: "request-1", Phase: meterui.ContextCompactionRunning, Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}}}
 	tt.Frame()
@@ -187,8 +187,8 @@ func TestContextWindowIntentFilesAndRetainedStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if open || !files || tt.HasText("AGENTS.md") || !tt.HasText("318.4k") {
-		t.Fatal("fold lost file preference or hid total")
+	if open || !tt.HasText("318.4k") {
+		t.Fatal("fold hid total")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "正在整理较早消息"); !ok {
 		t.Fatal("fold hid an ongoing operation")
@@ -201,14 +201,14 @@ func TestContextWindowIntentFilesAndRetainedStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !files || !tt.HasText("AGENTS.md") {
-		t.Fatal("reopening lost file details")
+	if row, ok := tt.AccessByRole(ui.RoleToggleButton, "Files, 21.2k, 4.5%"); !ok || !row.Checked {
+		t.Fatal("reopening lost pinned inspection")
 	}
 }
 
 func TestContextWindowReceiptAndConservedReadouts(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	tt := windowTester(&v, &o)
 	v = windowSnapshot(true)
 	o.Compaction = meterui.ContextCompaction{ID: "success", Phase: meterui.ContextCompactionDone, Released: meterui.ContextAmount{Known: true, Amount: 1000}, SummaryCategoryID: "summary"}
@@ -245,7 +245,7 @@ func TestContextWindowReceiptAndConservedReadouts(t *testing.T) {
 
 func TestContextWindowFailureCancelAndObjectIdentity(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	object := "first"
 	calls := 0
 	o.OnCompact = func() { calls++ }
@@ -277,7 +277,7 @@ func TestContextWindowFailureCancelAndObjectIdentity(t *testing.T) {
 
 func TestContextWindowUnknownMismatchAndInvalidData(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	v.Used.Known = false
 	v.Remaining.Known = false
 	tt := windowTester(&v, &o)
@@ -309,7 +309,7 @@ func TestContextWindowUnknownMismatchAndInvalidData(t *testing.T) {
 func TestContextWindowInspectionAndPaintLifecycle(t *testing.T) {
 	v := windowSnapshot(false)
 	open := true
-	o := windowOptions(&open, nil)
+	o := windowOptions(&open)
 	hidden := false
 	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -360,7 +360,7 @@ func TestContextWindowInspectionAndPaintLifecycle(t *testing.T) {
 
 func TestContextWindowInspectionCrossesInternalGaps(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	tt := windowTester(&v, &o)
 	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
 	if !ok {
@@ -415,7 +415,7 @@ func BenchmarkContextWindowRebuild(b *testing.B) {
 		}
 		b.Run(name, func(b *testing.B) {
 			v := windowSnapshot(false)
-			o := windowOptions(nil, nil)
+			o := windowOptions(nil)
 			if running {
 				o.Compaction = meterui.ContextCompaction{ID: "benchmark", Phase: meterui.ContextCompactionRunning, Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}}}
 			}
@@ -451,7 +451,7 @@ func TestContextWindowMixedSquaresSharePhysicalRowEdges(t *testing.T) {
 	for _, width := range []int{220, 390} {
 		for _, scale := range []float32{1, 1.25, 2} {
 			v := windowSnapshot(false)
-			o := windowOptions(nil, nil)
+			o := windowOptions(nil)
 			tt := ui.NewTester(func(c *ui.Context) {
 				c.SetTheme(theme.Theme(false))
 				ui.Column(c).Width(float32(width)).Children(func() { meterui.ContextWindow(c, v, o) })
@@ -524,7 +524,7 @@ func TestContextWindowMixedSquaresSharePhysicalRowEdges(t *testing.T) {
 
 func TestContextWindowGridInspectionAfterScaleAndResize(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	width := float32(360)
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(false))
@@ -553,31 +553,9 @@ func TestContextWindowGridInspectionAfterScaleAndResize(t *testing.T) {
 	}
 }
 
-func TestContextWindowOmittedFileCategoryRemainsIndependent(t *testing.T) {
-	v := windowSnapshot(false)
-	v.Categories = []meterui.ContextCategory{{ID: "", Name: "Uncategorized", Value: v.Used}}
-	files := false
-	o := windowOptions(nil, &files)
-	o.FilesCategoryID = ""
-	tt := windowTester(&v, &o)
-	if err := tt.Click("Uncategorized, 318.4k, 67.0%"); err != nil {
-		t.Fatal(err)
-	}
-	if files || tt.HasText("AGENTS.md") {
-		t.Fatal("an omitted category binding implicitly attached files")
-	}
-	if err := tt.Click("已加载文件 · 1"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	if !files || !tt.HasText("AGENTS.md") {
-		t.Fatal("independent file disclosure was missing")
-	}
-}
-
 func TestContextWindowLaterSnapshotDoesNotReplaySummaryArrival(t *testing.T) {
 	v := windowSnapshot(true)
-	o := windowOptions(nil, nil)
+	o := windowOptions(nil)
 	o.Compaction = meterui.ContextCompaction{ID: "finished", Phase: meterui.ContextCompactionDone, SummaryCategoryID: "summary"}
 	tt := windowTester(&v, &o)
 	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 122.0k / 475k")
@@ -601,7 +579,7 @@ func TestContextWindowLaterSnapshotDoesNotReplaySummaryArrival(t *testing.T) {
 func TestContextWindowDirectGridPressPinsWithoutPriorHover(t *testing.T) {
 	v := windowSnapshot(false)
 	open := true
-	o := windowOptions(&open, nil)
+	o := windowOptions(&open)
 	tt := windowTester(&v, &o)
 	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
 	if !ok {
@@ -629,8 +607,8 @@ func TestContextWindowDirectGridPressPinsWithoutPriorHover(t *testing.T) {
 func TestContextWindowThresholdIsHostPolicy(t *testing.T) {
 	v := windowSnapshot(false)
 	v.Used.Amount = 450000 // Already beyond the supplied threshold.
-	open, files, calls := true, false, 0
-	o := windowOptions(&open, &files)
+	open, calls := true, 0
+	o := windowOptions(&open)
 	o.OnCompact = func() { calls++ }
 	tt := windowTester(&v, &o)
 	tt.SetLocale("en")

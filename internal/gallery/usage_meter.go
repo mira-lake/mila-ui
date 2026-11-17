@@ -19,12 +19,12 @@ func usageMeterIndex(id string) int       { return slices.Index(usageMeterIDs, i
 func usageCopy(locale, key string) string { return galleryText(locale, "usage"+key) }
 
 type usageCodeKey struct {
-	Locale                           string
-	Added, Known, Estimates, Unknown bool
+	Locale                string
+	Added, Known, Unknown bool
 }
 type usageDemo struct {
-	Added, Known, Expanded, FilesOpen, Estimates, Unknown, initialized bool
-	code                                                               exampleCodeCache[usageCodeKey]
+	Added, Known, Expanded, Unknown, initialized bool
+	code                                         exampleCodeCache[usageCodeKey]
 }
 type usageFamily struct{ Forms, Previews [10]usageDemo }
 
@@ -80,36 +80,39 @@ func contextDemoColorSlot(id string) int {
 }
 
 func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
-	values := []float64{43900, 15600, 14000, 3500, 400}
-	ids := []string{"tools", "instructions", "messages", "skills", "files"}
-	names := []string{"Tools", "System", "Messages", "Skills", "Files"}
+	values := []float64{16000, 8000, 240000, 10000, 4000, 160, 80}
+	used := 320000.0
+	at := "2025-01-01 09:00 UTC"
+	snapshotID := "context-breakdown-1"
 	if d.Added {
-		values[2] += 40000
+		values = []float64{16000, 8000, 390000, 5000, 6000, 160, 80}
+		used = 460000
+		at = "2025-01-01 09:15 UTC"
+		snapshotID = "context-breakdown-2"
 	}
-	if d.Estimates {
-		values[2] -= 3500
+	amount := func(value float64) meter.ContextAmount {
+		return meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value)}
 	}
-	categories := make([]meter.ContextCategory, 0, len(values))
+	v := meter.ContextSnapshot{
+		Ref:   meter.ContextRef{Program: "editor", Session: "workspace", Snapshot: snapshotID, Request: snapshotID},
+		Scope: "Editor", Basis: usageCopy(locale, "Observed"), At: at,
+		SourceLabel: usageCopy(locale, "NativeSource"),
+		Used:        amount(used), Window: amount(500000), Remaining: amount(500000 - used),
+		CategoriesComparable: true, CategoriesEstimated: true,
+	}
+	ids := []string{"tools", "instructions", "messages", "skills", "files", "environment", "other"}
+	names := []string{"ContextTools", "ContextInstructions", "ContextMessages", "ContextSkills", "ContextFiles", "ContextEnvironment", "ContextOther"}
 	for i, value := range values {
-		quality := ""
-		if d.Estimates {
-			quality = "≈"
-		}
-		categories = append(categories, meter.ContextCategory{ID: ids[i], Name: windowCopy(locale, names[i]), Value: meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value), Quality: quality}, Color: meter.UsageColor(contextDemoColorSlot(ids[i]))})
+		quantity := amount(value)
+		quantity.Quality = "≈"
+		v.Categories = append(v.Categories, meter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: quantity, Color: meter.UsageColor(i)})
 	}
-	used := 77400.0
-	if d.Added {
-		used += 40000
-	}
-	return meter.ContextSnapshot{Used: meter.ContextAmount{Known: !d.Unknown, Amount: used, Text: usageSampleNumber(used)}, Window: meter.ContextAmount{Known: true, Amount: 786400, Text: "786.4k"}, Remaining: meter.ContextAmount{Known: !d.Unknown, Amount: 786400 - used - 33000, Text: usageSampleNumber(786400 - used - 33000)}, Categories: categories, CategoriesComparable: true}
+	v.Used.Known, v.Remaining.Known = !d.Unknown, !d.Unknown
+	return v
 }
 
 func usageContextOptions(d *usageDemo) meter.ContextUsageOptions {
-	buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
-	return meter.ContextUsageOptions{Expanded: &d.Expanded, Buffer: &buffer, FilesExpanded: &d.FilesOpen, Files: []meter.ContextUsageFile{
-		{ID: "agents", Name: "AGENTS.md", Value: meter.ContextAmount{Known: true, Amount: 240, Text: "240"}},
-		{ID: "memory", Name: "project-memory.md", Value: meter.ContextAmount{Known: true, Amount: 160, Text: "160"}},
-	}}
+	return meter.ContextUsageOptions{Expanded: &d.Expanded}
 }
 
 func usageSampleNumber(v float64) string {
@@ -144,24 +147,19 @@ func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
 }
 
 func usageMeterSource(index int, d *usageDemo, locale string) string {
-	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Estimates: d.Estimates, Unknown: d.Unknown}, func() string {
+	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Unknown: d.Unknown}, func() string {
 		if index >= 7 {
 			return capacityReadingSource(index, d, locale)
 		}
 		if index == 6 {
 			v := usageContext(d, locale)
-			o := usageContextOptions(d)
 			var b strings.Builder
-			b.WriteString("// Keep model.Expanded=true and model.FilesOpen=false on the original object/window.\n")
-			fmt.Fprintf(&b, "buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: \"33.0k\"}\nsnapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: 786400, Text: \"786.4k\"},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Detail: %q,\n    Categories: []meter.ContextCategory{\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text, v.Detail)
-			for _, cat := range v.Categories {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: meter.UsageColor(%d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, contextDemoColorSlot(cat.ID), cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
+			b.WriteString("// Retain model.Expanded=true on the original object/window.\n")
+			fmt.Fprintf(&b, "snapshot := meter.ContextSnapshot{\n    Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n    Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true, CategoriesEstimated: true,\n    Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+			for i, cat := range v.Categories {
+				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: meter.UsageColor(%d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q, Quality: %q}},\n", cat.ID, cat.Name, i, cat.Value.Amount, cat.Value.Text, cat.Value.Quality)
 			}
-			b.WriteString("    },\n}\nmeter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{\n    Expanded: &model.Expanded, Buffer: &buffer, FilesExpanded: &model.FilesOpen,\n    Files: []meter.ContextUsageFile{\n")
-			for _, file := range o.Files {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", file.ID, file.Name, file.Value.Amount, file.Value.Text)
-			}
-			b.WriteString("    },\n})")
+			b.WriteString("    },\n}\nmeter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{Expanded: &model.Expanded})")
 			return b.String()
 		}
 		o := usageOptions(index, d, locale)
@@ -204,9 +202,12 @@ func (s *State) usageMeterSections(index int) []documentSection {
 				} else if index == 5 {
 					checkbox.Checkbox(c, &d.Known, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Known")})
 				} else {
-					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Add"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					addKey := "Add"
 					if index == 6 {
-						checkbox.Checkbox(c, &d.Estimates, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "Estimates")})
+						addKey = "SwitchSnapshot"
+					}
+					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), addKey), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					if index == 6 {
 						checkbox.Checkbox(c, &d.Unknown, checkbox.CheckboxOptions{Label: usageCopy(c.Locale(), "UnknownContext")})
 					}
 				}

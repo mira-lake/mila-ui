@@ -235,6 +235,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ExpandableCard-05", "Morphing Information Card", expandableCardCatalogEntry(4)),
 	catalogIdentity("ExpandableCard-06", "Flat Information Section", expandableCardCatalogEntry(5)),
 	catalogIdentity("ExpandableCard-07", "Stacked Information Sections", expandableCardCatalogEntry(6)),
+	catalogIdentity("ExpandableCard-08", "Summary Strip Card", expandableCardCatalogEntry(7)),
 	catalogIdentity("ContextWindow-01", "Detailed Context Window", contextWindowCatalogEntry(0)),
 	catalogIdentity("ContextWindow-02", "Context Compaction", contextWindowCatalogEntry(1)),
 	catalogIdentity("ContextPercent-01", "Context Percent", contextPercentCatalogEntry()),

@@ -48,7 +48,7 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/ContextUsage-01")
 	tt.Frame()
-	if !tt.HasText("9.8%") {
+	if !tt.HasText("67.0%") {
 		t.Fatal("missing context summary")
 	}
 	toggle, ok := tt.AccessByRole(ui.RoleDisclosure, "上下文")
@@ -59,6 +59,27 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	tt.Advance(time.Second)
 	if s.UsageMeters.Forms[6].Expanded {
 		t.Fatal("actual context disclosure did not close")
+	}
+	s.RestoreBrowserLocation("#components/ExpandableCard-08")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/ContextUsage-01")
+	tt.Frame()
+	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("318.4k / 475.0k") {
+		t.Fatal("returning to context reset its local disclosure or lost the larger reading")
+	}
+}
+
+func TestContextUsageGalleryCapturedComposition(t *testing.T) {
+	for _, alternate := range []bool{false, true} {
+		d := usageDemo{Added: alternate}
+		v, o := usageContext(&d, "en"), usageContextOptions(&d)
+		sum := 0.0
+		for _, category := range v.Categories {
+			sum += category.Value.Amount
+		}
+		if sum >= v.Used.Amount || !v.CategoriesEstimated || len(v.Categories) != 7 || v.Used.Amount+v.Remaining.Amount != v.Window.Amount || o.Buffer != nil {
+			t.Fatal("captured composition lost its independent scope or acquired a fabricated reserve")
+		}
 	}
 }
 
@@ -136,23 +157,15 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	tt := ui.NewTester(s.View, 1280, 1100)
 	d := &s.UsageMeters.Forms[6]
 	code := usageMeterSource(6, d, "zh-Hans")
-	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "FilesExpanded:") {
-		t.Fatal("panel snippet omitted public reserve/remainder/disclosure wiring")
+	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || !strings.Contains(code, "CategoriesEstimated: true") || !strings.Contains(code, `Quality: "≈"`) || strings.Contains(code, "Files:") || strings.Contains(code, "Buffer:") {
+		t.Fatal("panel snippet omitted provenance or retained unsupported metadata")
 	}
-	mustClick(t, tt, "已加载文件 · 2")
-	tt.Advance(time.Second)
-	if !d.FilesOpen || s.UsageMeters.Previews[6].FilesOpen {
-		t.Fatal("file disclosure crossed preview/consumer state")
+	contextPanelEvidence(t, tt, "context-native")
+	mustClick(t, tt, usageCopy("zh-Hans", "SwitchSnapshot"))
+	if !d.Added || s.UsageMeters.Previews[6].Added || !tt.HasText("94.3%") || code == usageMeterSource(6, d, "zh-Hans") {
+		t.Fatal("switching captured observations lost ownership, reading or source")
 	}
-	contextPanelEvidence(t, tt, "context-files-expanded")
-	if code != usageMeterSource(6, d, "zh-Hans") {
-		t.Fatal("presentation disclosure regenerated data source")
-	}
-	mustClick(t, tt, usageCopy("zh-Hans", "Estimates"))
-	if !tt.HasText("分类与总量未对齐") || !strings.Contains(usageMeterSource(6, d, "zh-Hans"), `Quality: "≈"`) {
-		t.Fatal("mismatch setting did not follow data and source")
-	}
-	contextPanelEvidence(t, tt, "context-mismatch")
+	contextPanelEvidence(t, tt, "context-alternate")
 	mustClick(t, tt, usageCopy("zh-Hans", "UnknownContext"))
 	if !tt.HasText("总量未知") || !strings.Contains(usageMeterSource(6, d, "zh-Hans"), "Used: meter.ContextAmount{Known: false") {
 		t.Fatal("unknown setting fabricated a known total")

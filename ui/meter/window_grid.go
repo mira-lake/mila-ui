@@ -103,9 +103,13 @@ func contextWindowCellProgress(i int, progress float32) float32 {
 func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced bool) {
 	grid := ui.Box(c).FillWidth().MinWidth(0).AspectRatio(float32(contextWindowColumns) / contextWindowRows)
 	label := i18n.Text(c, "usageContext", nil) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
+	used, limit, known := contextUsageTrackReading(v, items)
+	if v.CategoriesEstimated {
+		label = i18n.Text(c, "usageReadableComposition", nil) + " · " + contextUsageAmount(ContextAmount{Known: known, Amount: used, Quality: "≈"}) + " / " + contextUsageAmount(v.Window)
+	}
 	grid.Label(label).Role(ui.RoleGroup)
-	if contextWindowAmountValid(v.Used) && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
-		grid.Role(ui.RoleMeter).Range(0, math.Max(v.Used.Amount, v.Window.Amount), v.Used.Amount)
+	if known {
+		grid.Role(ui.RoleMeter).Range(0, limit, used)
 	}
 	if x, y, over := grid.PointerPosition(); over {
 		bounds := grid.Bounds()

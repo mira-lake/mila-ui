@@ -143,26 +143,15 @@ func TestContextUsagePanelUnknownMismatchAndNoFabricatedRemainder(t *testing.T) 
 	}
 }
 
-func TestContextUsagePanelFileDisclosureAndViewingOnly(t *testing.T) {
+func TestContextUsagePanelViewingOnlyAndRetainedDisclosure(t *testing.T) {
 	v := contextPanelSnapshot()
 	buffer := meterui.ContextAmount{Known: true, Amount: 10, Text: "10"}
-	expanded, filesOpen := true, false
-	files := []meterui.ContextUsageFile{{ID: "agents", Name: "AGENTS.md", Value: meterui.ContextAmount{Known: true, Amount: 15, Text: "15"}}, {ID: "memory", Name: "project-memory.md", Value: meterui.ContextAmount{Known: true, Amount: 5, Text: "5"}}}
+	expanded := true
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(360).Children(func() {
-			meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &expanded, Buffer: &buffer, Files: files, FilesExpanded: &filesOpen})
+			meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &expanded, Buffer: &buffer})
 		})
 	}, 500, 600)
-	if tt.HasText("AGENTS.md") {
-		t.Fatal("file details start expanded")
-	}
-	if err := tt.Click("已加载文件 · 2"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Advance(time.Second)
-	if !filesOpen || !tt.HasText("AGENTS.md") || !tt.HasText("15.0%") {
-		t.Fatal("native file disclosure did not show caller metadata")
-	}
 	if err := tt.Click("系统工具的较长分类名称, 40, 40.0%"); err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +162,8 @@ func TestContextUsagePanelFileDisclosureAndViewingOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if expanded || !filesOpen || tt.HasText("AGENTS.md") {
-		t.Fatal("outer disclosure replaced the independent file preference")
+	if expanded {
+		t.Fatal("outer disclosure did not fold")
 	}
 	if !tt.HasText("60.0") || !tt.HasText("60 / 100") {
 		t.Fatal("folding hid the actual summary")
@@ -186,7 +175,7 @@ func TestContextUsagePanelFileDisclosureAndViewingOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !expanded || !filesOpen || !tt.HasText("AGENTS.md") || !tt.HasText("50.0%") {
+	if !expanded || !tt.HasText("50.0%") {
 		t.Fatal("snapshot update lost disclosure preferences or the actual total")
 	}
 }
@@ -207,5 +196,74 @@ func TestContextUsageInspectionEscapeBeforeFolding(t *testing.T) {
 	tt.Advance(time.Second)
 	if open || !tt.Focused("上下文") {
 		t.Fatal("second Escape did not fold and restore header focus")
+	}
+}
+
+func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		v, open := contextPanelSnapshot(), true
+		buffer := meterui.ContextAmount{Known: true, Amount: 10}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(dark))
+			ui.Column(c).Width(360).Children(func() {
+				meterui.ContextUsagePanel(c, v, meterui.ContextUsageOptions{Expanded: &open, Buffer: &buffer})
+			})
+		}, 400, 500)
+		tt.Advance(time.Second)
+		header, ok := tt.AccessByRole(ui.RoleDisclosure, "上下文")
+		if !ok {
+			t.Fatal("missing disclosure")
+		}
+		track, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100")
+		if !ok {
+			t.Fatal("missing actual observed total")
+		}
+		b := track.Bounds
+		sx, sy := b.X+2, b.Y-3
+		stripIdle := usagePixel(tt.Image(), sx, sy)
+		tt.Move(header.Bounds.X+header.Bounds.W/2, header.Bounds.Y+header.Bounds.H/2)
+		tt.Advance(time.Second)
+		if usagePixel(tt.Image(), sx, sy) != stripIdle {
+			t.Fatal("header hover painted the independent summary strip")
+		}
+		tools, ok := tt.AccessByRole(ui.RoleToggleButton, "系统工具的较长分类名称, 40, 40.0%")
+		if !ok {
+			t.Fatal("missing category row")
+		}
+		rx, ry := tools.Bounds.X+tools.Bounds.W/2, tools.Bounds.Y+2
+		rowIdle := usagePixel(tt.Image(), rx, ry)
+		toolX, toolY := b.X+b.W*.2, b.Y+b.H/2
+		toolIdle := usagePixel(tt.Image(), toolX, toolY)
+		tt.Move(toolX, toolY)
+		tt.Advance(time.Second)
+		if usagePixel(tt.Image(), rx, ry) == rowIdle {
+			t.Fatal("summary span hover did not highlight its category row")
+		}
+		files, ok := tt.AccessByRole(ui.RoleToggleButton, "记忆文件, 20, 20.0%")
+		if !ok {
+			t.Fatal("missing file category")
+		}
+		tt.Move(files.Bounds.X+files.Bounds.W/2, files.Bounds.Y+files.Bounds.H/2)
+		tt.Advance(time.Second)
+		if usagePixel(tt.Image(), toolX, toolY) == toolIdle {
+			t.Fatal("category hover did not dim unrelated summary spans")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 60.0% · 60 / 100"); !ok {
+			t.Fatal("inspection replaced the observed total with a category amount")
+		}
+		if err := tt.Click("上下文"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+		if err := tt.Click("记忆文件, 20"); err != nil {
+			t.Fatal(err)
+		}
+		if !tt.Focused("记忆文件, 20") || open {
+			t.Fatal("folded summary lost independent native inspection input")
+		}
+		tt.Key(0, ui.KeyEscape)
+		if open || v.Used.Amount != 60 || v.Categories[1].Value.Amount != 20 {
+			t.Fatal("summary Escape toggled disclosure or changed observed data")
+		}
 	}
 }

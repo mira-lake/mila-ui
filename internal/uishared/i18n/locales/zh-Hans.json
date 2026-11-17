@@ -322,6 +322,13 @@
       }
     }
   },
+  "@usageReadableWindowShare": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "@usageOver": {
     "placeholders": {
       "amount": {
@@ -755,7 +762,6 @@
   "usageEstimateScope": "分段占窗口容量；留白不代表实际剩余。",
   "usageEstimates": "可读内容组成 · 粗估",
   "usageFree": "剩余额度",
-  "usageLoadedFiles": "已加载文件",
   "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
   "usageNear": "接近额度上限",
   "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",
@@ -1141,5 +1147,12 @@
         "type": "int"
       }
     }
-  }
+  },
+  "usageReadableComposition": "可读内容组成 · 粗估",
+  "usageReadableCompositionCaption": "可读组成 · 粗估",
+  "usageWindowShare": "占窗口容量",
+  "usageReadableWindowShare": "占窗口 {percent}",
+  "usageReadableUnavailable": "可读组成不可用；保留已提供的分类。",
+  "usageObservedOver": "实际用量已超过上下文窗口。",
+  "usageObservedBudget": "窗口预算"
 }

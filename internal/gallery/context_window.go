@@ -24,15 +24,15 @@ type contextWindowSnapshotKey struct {
 	Completed, Unknown, Mismatch bool
 }
 type contextWindowDemo struct {
-	snapshotKey                                                           contextWindowSnapshotKey
-	snapshot                                                              meter.ContextSnapshot
-	snapshotReady                                                         bool
-	Open, CategoriesOpen, FilesOpen, Unknown, Mismatch, Fail, initialized bool
-	Compaction                                                            meter.ContextCompaction
-	Completed                                                             bool
-	request                                                               int
-	due                                                                   time.Time
-	code                                                                  exampleCodeCache[contextWindowCodeKey]
+	snapshotKey                                                contextWindowSnapshotKey
+	snapshot                                                   meter.ContextSnapshot
+	snapshotReady                                              bool
+	Open, CategoriesOpen, Unknown, Mismatch, Fail, initialized bool
+	Compaction                                                 meter.ContextCompaction
+	Completed                                                  bool
+	request                                                    int
+	due                                                        time.Time
+	code                                                       exampleCodeCache[contextWindowCodeKey]
 }
 type contextWindowCodeKey struct {
 	Index  int
@@ -99,14 +99,12 @@ func contextWindowSnapshot(d *contextWindowDemo, locale string) meter.ContextSna
 	d.snapshotKey, d.snapshot, d.snapshotReady = key, v, true
 	return v
 }
-func contextWindowFiles() []meter.ContextUsageFile {
-	return []meter.ContextUsageFile{{ID: "agents", Name: "AGENTS.md", Value: meter.ContextAmount{Known: true, Amount: 3400}}, {ID: "readme", Name: "README.md", Value: meter.ContextAmount{Known: true, Amount: 6800}}, {ID: "notes", Name: "project-notes.md", Value: meter.ContextAmount{Known: true, Amount: 11000}}}
-}
+
 func renderContextWindow(c *ui.Context, index int, d *contextWindowDemo) {
 	d.init()
 	d.advance(c)
 	reserve := meter.ContextAmount{Known: true, Amount: 28000}
-	o := meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &d.Open, Buffer: &reserve, Files: contextWindowFiles(), FilesExpanded: &d.FilesOpen}, CategoriesExpanded: &d.CategoriesOpen, Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh", ReserveLabel: windowCopy(c.Locale(), "Reserve"), FilesCategoryID: "files", Threshold: .8}
+	o := meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: &d.Open, Buffer: &reserve}, CategoriesExpanded: &d.CategoriesOpen, Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh", ReserveLabel: windowCopy(c.Locale(), "Reserve"), Threshold: .8}
 	if index == 1 {
 		o.Compaction = d.Compaction
 		o.OnCompact = d.start
@@ -117,8 +115,8 @@ func renderContextWindow(c *ui.Context, index int, d *contextWindowDemo) {
 func contextWindowSource(index int, d *contextWindowDemo, locale string) string {
 	return d.code.get(contextWindowCodeKey{index, locale}, func() string {
 		var b strings.Builder
-		b.WriteString("// Keep model.Snapshot, preferences and compaction receipt on the original window.\n// A snapshot uses one common unit and source; unknown amounts remain unknown.\nc.Key(model.ID)\nmeter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{\n    Usage: meter.ContextUsageOptions{\n        Expanded: &model.Open, Buffer: &model.Reserve,\n        Files: model.Files, FilesExpanded: &model.FilesOpen,\n    },\n")
-		fmt.Fprintf(&b, "    Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n    ReserveLabel: %q, FilesCategoryID: \"files\", Threshold: 0.8,\n", windowCopy(locale, "Reserve"))
+		b.WriteString("// Keep model.Snapshot, preferences and compaction receipt on the original window.\n// A snapshot uses one common unit and source; unknown amounts remain unknown.\nc.Key(model.ID)\nmeter.ContextWindow(c, model.Snapshot, meter.ContextWindowOptions{\n    Usage: meter.ContextUsageOptions{\n        Expanded: &model.Open, Buffer: &model.Reserve,\n    },\n")
+		fmt.Fprintf(&b, "    Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n    ReserveLabel: %q, Threshold: 0.8,\n", windowCopy(locale, "Reserve"))
 		b.WriteString("    CategoriesExpanded: &model.CategoriesOpen, // initialize true outside View\n")
 		if index == 1 {
 			b.WriteString("    Compaction: model.Compaction,\n    CompactDisabled: model.NoOlderMessages,\n    OnCompact: model.RequestCompact,\n")

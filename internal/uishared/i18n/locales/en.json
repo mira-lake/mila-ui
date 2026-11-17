@@ -159,6 +159,13 @@
       }
     }
   },
+  "@usageReadableWindowShare": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "@usageOver": {
     "placeholders": {
       "amount": {
@@ -581,7 +588,6 @@
   "usageEstimateScope": "Segments use window capacity; blank space is not actual remaining capacity.",
   "usageEstimates": "Readable composition · estimated",
   "usageFree": "Free",
-  "usageLoadedFiles": "Loaded files",
   "usageMismatch": "Breakdown differs from total; the bar shows total usage only.",
   "usageNear": "Approaching the limit",
   "usageNotComparable": "Categories cannot be combined into a ratio; values remain available.",
@@ -967,5 +973,12 @@
         "type": "int"
       }
     }
-  }
+  },
+  "usageReadableComposition": "Readable composition · Estimated",
+  "usageReadableCompositionCaption": "Readable mix · Estimate",
+  "usageWindowShare": "Of window",
+  "usageReadableWindowShare": "{percent} of window",
+  "usageReadableUnavailable": "Readable composition unavailable; supplied categories are retained.",
+  "usageObservedOver": "Observed usage exceeds the context window.",
+  "usageObservedBudget": "Window budget"
 }

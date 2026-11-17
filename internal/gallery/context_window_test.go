@@ -46,8 +46,8 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 		t.Fatal("intent crossed consumer/preview ownership")
 	}
 	tt.Advance(1800 * time.Millisecond)
-	if !d.Completed || !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") || !d.FilesOpen || !tt.HasText("AGENTS.md") {
-		t.Fatal("successful receipt lost snapshot or file preference")
+	if !d.Completed || !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") {
+		t.Fatal("successful receipt lost snapshot")
 	}
 	mustClick(t, tt, windowCopy("zh-Hans", "Reset"))
 	tt.Advance(time.Second)
@@ -65,30 +65,6 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	}
 }
 
-func TestContextDemosShareCategoryNamesAndColors(t *testing.T) {
-	for _, locale := range []string{"zh-Hans", "en"} {
-		basic := usageContext(&usageDemo{}, locale)
-		advanced := contextWindowSnapshot(&contextWindowDemo{}, locale)
-		for _, category := range basic.Categories {
-			id := category.ID
-			if id == "instructions" {
-				id = "system"
-			}
-			matched := false
-			for _, other := range advanced.Categories {
-				if other.ID == id {
-					matched = true
-					if category.Name != other.Name || category.Color != other.Color {
-						t.Fatalf("context category %s changed meaning between demos", id)
-					}
-				}
-			}
-			if !matched {
-				t.Fatalf("missing advanced category %s", id)
-			}
-		}
-	}
-}
 func contextWindowEvidence(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	dir := os.Getenv("MILA_CONTEXT_EVIDENCE")
@@ -125,10 +101,6 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 				}
 				contextWindowEvidence(t, tt, name+"initial")
 				if index == 0 {
-					d.FilesOpen = true
-					tt.Frame()
-					tt.Advance(time.Second)
-					contextWindowEvidence(t, tt, name+"files")
 					d.Open = false
 					tt.Frame()
 					tt.Advance(time.Second)

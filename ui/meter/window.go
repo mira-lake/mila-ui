@@ -8,7 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 	"strings"
 	"time"
 )
@@ -47,26 +46,25 @@ type ContextCompaction struct {
 }
 
 // ContextWindowOptions configures an advanced context view. Usage shares the
-// basic panel's host-owned disclosure, budget and file metadata contract.
+// basic panel's host-owned disclosure and budget contract.
 // ReserveLabel optionally names Usage.Buffer more precisely; the library does
 // not infer whether it reserves output or automatic compaction. Threshold is an
-// optional fraction in (0,1], not an automatic execution policy. FilesCategoryID
-// locates an inline file disclosure by stable ID. OnCompact is an intent only;
+// optional fraction in (0,1], not an automatic execution policy. OnCompact is an intent only;
 // the host owns execution, request matching and publishing subsequent snapshots.
 // Model and Reasoning are short host-localized identity labels; ModelIcon is an
 // optional read-only brand mark. They share one noninteractive metadata tag.
 // CategoriesExpanded optionally retains the category list's independent
 // disclosure preference; nil uses window-local state, initially expanded.
 type ContextWindowOptions struct {
-	Usage                                ContextUsageOptions
-	CategoriesExpanded                   *bool
-	Model, ReserveLabel, FilesCategoryID string
-	ModelIcon                            *ui.SVG
-	Reasoning                            string
-	Threshold                            float64
-	Compaction                           ContextCompaction
-	OnCompact                            func()
-	CompactDisabled, ReduceMotion        bool
+	Usage                         ContextUsageOptions
+	CategoriesExpanded            *bool
+	Model, ReserveLabel           string
+	ModelIcon                     *ui.SVG
+	Reasoning                     string
+	Threshold                     float64
+	Compaction                    ContextCompaction
+	OnCompact                     func()
+	CompactDisabled, ReduceMotion bool
 }
 
 type contextWindowMetric struct {
@@ -76,22 +74,22 @@ type contextWindowMetric struct {
 type contextWindowMetrics [4]contextWindowMetric
 
 type contextWindowLocal struct {
-	inspection             usageInspection
-	filesOpen, initialized bool
-	categoriesOpen         bool
-	categoryTrigger        ui.Handle
-	categoryPanel          ui.Handle
-	from, target           contextWindowMetrics
-	fromColors             [contextWindowCells]ui.Color
-	cells                  [contextWindowCells]contextWindowCell
-	grid                   contextWindowGeometry
-	progress               float32
-	active                 usageItemKey
-	hasActive              bool
-	operationID            string
-	phase                  ContextCompactionPhase
-	phaseAt                time.Time
-	receiptReveal          bool
+	inspection      usageInspection
+	initialized     bool
+	categoriesOpen  bool
+	categoryTrigger ui.Handle
+	categoryPanel   ui.Handle
+	from, target    contextWindowMetrics
+	fromColors      [contextWindowCells]ui.Color
+	cells           [contextWindowCells]contextWindowCell
+	grid            contextWindowGeometry
+	progress        float32
+	active          usageItemKey
+	hasActive       bool
+	operationID     string
+	phase           ContextCompactionPhase
+	phaseAt         time.Time
+	receiptReveal   bool
 }
 
 // ContextWindow adds an approximate occupancy map and host-reported compaction
@@ -102,7 +100,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	s := ui.Local(root, "context-window", func() contextWindowLocal { return contextWindowLocal{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	rows, items, note := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
+	rows, items, notices := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
 	if o.ReserveLabel != "" {
 		for i := range rows {
 			if rows[i].key.kind == 3 {
@@ -157,10 +155,6 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		s.receiptReveal = o.Compaction.Phase == ContextCompactionDone
 	}
 	open := o.Usage.Expanded == nil || *o.Usage.Expanded
-	filesOpen := o.Usage.FilesExpanded
-	if filesOpen == nil {
-		filesOpen = &s.filesOpen
-	}
 	hovered, focused := -1, -1
 	clearInspection := func() {
 		if s.inspection.hasPinned {
@@ -187,15 +181,25 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		card.ExpandableCard(c, o.Usage.Expanded, card.ExpandableCardOptions{Title: i18n.Text(c, "usageContext", nil), Icon: icons.CircleDot(), Summary: summary, Overview: func() {
 			clearInspection()
 			contextWindowSummary(c, v, display, open)
-			if !open && contextWindowAmountValid(v.Used) && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
-				usageTrack(c, items, math.Max(v.Window.Amount, v.Used.Amount), UsageMeterOptions{Used: v.Used.Amount, Limit: v.Window.Amount}, &s.inspection, &hovered, &focused, usageTrackGeometry{Height: 4, Gap: 1})
+			if v.CategoriesEstimated {
+				contextUsageEstimateCaption(c)
+			}
+			used, limit, known := contextUsageTrackReading(v, items)
+			if !open && known {
+				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount})
+				if v.CategoriesEstimated {
+					track.Background(c.Theme().Border).Radius(capacityTrackRadius(4))
+				}
+			}
+			if v.CategoriesEstimated {
+				notices.render(c)
 			}
 		}}, func() {
 			clearInspection()
 			contextWindowGrid(c, v, o, s, items, &hovered, reduced)
-			contextWindowCategories(c, v, rows, items, o, s, filesOpen, &hovered, &focused, reduced)
-			if note != "" {
-				ui.Text(c, note).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			contextWindowCategories(c, v, rows, items, o, s, &hovered, &focused, reduced)
+			if !v.CategoriesEstimated {
+				notices.render(c)
 			}
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Padding(theme.SpaceInline, 0, 0).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
