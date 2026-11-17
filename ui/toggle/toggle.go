@@ -1,16 +1,19 @@
 package toggle
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // SwitchOptions styles a native immediate-setting switch. Label is its caller-
 // localized accessible name and tooltip. Text and icons are decoration, never
-// the value. A zero OnColor uses the theme accent; zero OffColor uses the border.
+// the value. Fully transparent OnColor and OffColor select the theme accent
+// and tinted border, respectively.
+// Custom track colors draw opaque.
 // Icons normally sit in the thumb; TrackIcon puts them beside it in the track.
 // Busy blocks input and shows progress in the thumb without asserting success.
 type SwitchOptions struct {
@@ -38,12 +41,14 @@ func switchInput(c *ui.Context, on *bool, o SwitchOptions) ui.Element {
 
 func switchFace(c *ui.Context, owner ui.Element, on bool, o SwitchOptions) {
 	t := c.Theme()
-	active, _ := checkbox.StateColors(c, o.OnColor)
-	inactive := o.OffColor
+	active, inactive := o.OnColor, o.OffColor
+	if active.A == 0 {
+		active = t.Accent
+	}
 	if inactive.A == 0 {
 		inactive = t.Border.Mix(t.Text, .2)
 	}
-	inactive = inactive.Alpha(1)
+	active.A, inactive.A = 255, 255
 	target := float32(0)
 	if on {
 		target = 1

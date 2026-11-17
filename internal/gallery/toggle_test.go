@@ -96,21 +96,56 @@ func TestSwitchMockAutoSaveClockAndWindowDisposal(t *testing.T) {
 	}
 	d.Unknown = true
 	click()
+	if d.Unknown {
+		t.Fatal("next-save override was not consumed")
+	}
 	tt.Advance(time.Second)
 	if d.Field.State != status.SaveUnknown {
 		t.Fatal("unknown was confirmed")
 	}
+	if d.unacknowledged != d.Field.PendingRequest() || !d.Field.Stored {
+		t.Fatal("fixture lost the original write or certified it before reconciliation")
+	}
 	if err := tt.Click("核对保存结果"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Field.State != status.Confirmed {
+	if d.Field.State != status.Confirmed || d.Field.Stored || d.unacknowledged.Request != 0 {
 		t.Fatal("check did not reconcile")
 	}
-	d.Unknown = false
+	d.Fail = true
+	click()
+	if d.Fail {
+		t.Fatal("next-save failure was not consumed")
+	}
+	tt.Advance(time.Second)
+	if d.Field.State != status.SaveFailed || d.Field.Stored {
+		t.Fatal("failure changed the stored value")
+	}
+	if err := tt.Click("重试保存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if d.Field.State != status.Confirmed || !d.Field.Stored {
+		t.Fatal("retry inherited a previous outcome override")
+	}
 	click()
 	pending := d.pending
 	s.Close()
 	if d.Field.Receive(pending, status.Confirmed, "late", "") {
 		t.Fatal("disposed demo accepted receipt")
+	}
+}
+
+func TestSwitchMockCheckRequiresAnAppliedWrite(t *testing.T) {
+	d := &switchDemo{Field: status.PreferenceField[bool]{Known: true}}
+	d.Field.Edit(true)
+	request := d.Field.Begin("save").PreferenceRequest
+	d.Field.Receive(request, status.SaveUnknown, "", "")
+	tt := ui.NewTester(func(c *ui.Context) { renderSwitch(c, 7, d, false) }, 420, 320)
+	if err := tt.Click("核对保存结果"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Field.State != status.SaveUnknown || d.Field.Stored || d.Field.PendingRequest() != request {
+		t.Fatal("check certified a request with no matching applied write")
 	}
 }

@@ -30,6 +30,7 @@ type switchDemo struct {
 	Disabled, Reduced, Fail, Unknown bool
 	Field                            status.PreferenceField[bool]
 	pending                          status.PreferenceRequest
+	unacknowledged                   status.PreferenceRequest
 	due                              time.Time
 	outcome                          status.SaveState
 	code, iconCode                   exampleCodeCache[switchCodeKey]
@@ -60,6 +61,8 @@ func (f *switchFamily) close() {
 		f.Previews[i].Field.Close()
 		f.Forms[i].pending = status.PreferenceRequest{}
 		f.Previews[i].pending = status.PreferenceRequest{}
+		f.Forms[i].unacknowledged = status.PreferenceRequest{}
+		f.Previews[i].unacknowledged = status.PreferenceRequest{}
 	}
 }
 
@@ -75,6 +78,10 @@ func (d *switchDemo) advance(c *ui.Context) {
 	if c.Now().Before(d.due) {
 		c.After(d.due.Sub(c.Now()))
 		return
+	}
+	if d.outcome == status.SaveUnknown {
+		// The write applied in this fixture, but its acknowledgement was lost.
+		d.unacknowledged = d.pending
 	}
 	d.Field.Receive(d.pending, d.outcome, galleryText(c.Locale(), "switchMockReceipt"), "")
 	d.pending = status.PreferenceRequest{}
@@ -92,10 +99,14 @@ func switchAutoOptions(d *switchDemo, c *ui.Context) toggle.AutoSaveSwitchOption
 			if d.Unknown {
 				d.outcome = status.SaveUnknown
 			}
+			d.Fail, d.Unknown = false, false
 		},
 		OnCheck: func(request status.PreferenceRequest) {
-			// The mock host verifies its original request in memory; no write is replayed.
+			if request.Request == 0 || request != d.unacknowledged {
+				return
+			}
 			d.Field.Receive(request, status.Confirmed, checkedDetail, "")
+			d.unacknowledged = status.PreferenceRequest{}
 		},
 	}
 }
