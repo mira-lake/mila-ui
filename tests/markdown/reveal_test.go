@@ -19,6 +19,18 @@ func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 		builds++
 		revealed = native.Revealed(markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Streaming: streaming, BodySize: 20}))
 	}, 600, 300)
+	r, ok := tt.Find("Already read.")
+	if !ok {
+		t.Fatal("historical text missing")
+	}
+	tt.Press(r.X+1, r.Y+r.H/2)
+	tt.Move(r.X+55, r.Y+r.H/2)
+	tt.Release(r.X+55, r.Y+r.H/2)
+	tt.Key(ui.Cmd, ui.KeyC)
+	selection := tt.Clipboard()
+	if selection == "" {
+		t.Fatal("historical selection missing")
+	}
 	history := append([]byte(nil), tt.Image().Pix...)
 	streaming = true
 	source += "New **中文** and English."
@@ -26,6 +38,11 @@ func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 	tt.Advance(160 * time.Millisecond)
 	if revealed {
 		t.Fatal("fresh text skipped its soft arrival")
+	}
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != selection {
+		t.Fatal("soft arrival replaced historical selection")
 	}
 	bounds, ok := tt.Find("New 中文 and English.")
 	if !ok {
@@ -47,6 +64,11 @@ func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 	tt.Advance(time.Second)
 	if !revealed {
 		t.Fatal("final glyphs never settled")
+	}
+	tt.SetClipboard("")
+	tt.Key(ui.Cmd, ui.KeyC)
+	if tt.Clipboard() != selection {
+		t.Fatal("completion replaced historical selection")
 	}
 	settled, _ := tt.Find("New 中文 and English.")
 	if bounds != settled {
