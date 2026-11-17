@@ -27,26 +27,26 @@ func TestUsageMeterSplitLayoutLinksInspectionAcrossDisclosure(t *testing.T) {
 	if !ok {
 		t.Fatal("missing capacity track")
 	}
-	docs, ok := tt.AccessByRole(ui.RoleToggleButton, "Documents, 4.0 GB")
-	if !ok || docs.Bounds.Y <= track.Bounds.Y+track.Bounds.H {
+	// The span and the detail have the same accessible name. Their visible
+	// legend text identifies the detail for the two-direction pointer check.
+	d, ok := tt.Find("Documents")
+	if !ok || d.Y <= track.Bounds.Y+track.Bounds.H {
 		t.Fatal("breakdown is not separately placed below the summary track")
 	}
-	cache, ok := tt.AccessByRole(ui.RoleToggleButton, "Cache, 2.0 GB")
+	k, ok := tt.Find("Cache")
 	if !ok {
 		t.Fatal("missing separately interactive breakdown")
 	}
 	b := track.Bounds
 	docPointX, docPointY := b.X+b.W*.2, b.Y+b.H/2
 	idleTrack := usagePixel(tt.Image(), docPointX, docPointY)
-	d := docs.Bounds
-	dx, dy := d.X+d.W-3, d.Y+d.H-3
+	dx, dy := d.X-2, d.Y+d.H/2
 	idleLegend := usagePixel(tt.Image(), dx, dy)
 	tt.Move(docPointX, docPointY)
 	tt.Advance(time.Second)
 	if !tt.HasText("Documents · 占额度 40.0%") || usagePixel(tt.Image(), dx, dy) == idleLegend {
 		t.Fatal("track hover did not highlight its breakdown and reading")
 	}
-	k := cache.Bounds
 	tt.Move(k.X+k.W/2, k.Y+k.H/2)
 	tt.Advance(time.Second)
 	if !tt.HasText("Cache · 占额度 20.0%") || usagePixel(tt.Image(), docPointX, docPointY) == idleTrack {
@@ -61,16 +61,18 @@ func TestUsageMeterSplitLayoutLinksInspectionAcrossDisclosure(t *testing.T) {
 	if open || !tt.HasText("Cache · 占额度 20.0%") {
 		t.Fatal("folding lost pinned breakdown inspection")
 	}
+	if span, ok := tt.AccessByRole(ui.RoleToggleButton, "Cache, 2.0 GB"); !ok || !span.Focusable || !span.Checked {
+		t.Fatal("folded pinned span is missing from the native accessibility tree")
+	}
 	if err := tt.Click("Resources"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	cache, ok = tt.AccessByRole(ui.RoleToggleButton, "Cache, 2.0 GB")
-	if !ok || !cache.Checked {
+	if cache, ok := tt.AccessByRole(ui.RoleToggleButton, "Cache, 2.0 GB"); !ok || !cache.Checked {
 		t.Fatal("opening details lost the native checked inspection state")
 	}
-	tt.ClickAt(cache.Bounds.X+cache.Bounds.W/2, cache.Bounds.Y+cache.Bounds.H/2)
-	tt.ClickAt(cache.Bounds.X+cache.Bounds.W/2, cache.Bounds.Y+cache.Bounds.H/2)
+	tt.ClickAt(k.X+k.W/2, k.Y+k.H/2)
+	tt.ClickAt(k.X+k.W/2, k.Y+k.H/2)
 	tt.Move(410, 440)
 	tt.Key(0, ui.KeyEscape)
 	if !open || !tt.HasText("60.0% 已使用") {

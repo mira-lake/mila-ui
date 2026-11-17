@@ -100,7 +100,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	s := ui.Local(root, "context-window", func() contextWindowLocal { return contextWindowLocal{} })
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	rows, items, note := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
+	rows, items, notices := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
 	if o.ReserveLabel != "" {
 		for i := range rows {
 			if rows[i].key.kind == 3 {
@@ -186,17 +186,20 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 			used, limit, known := contextUsageTrackReading(v, items)
 			if !open && known {
-				track, _ := usageTrack(c, items, limit, UsageMeterOptions{Used: used, Limit: v.Window.Amount}, &s.inspection, &hovered, &focused, usageTrackGeometry{Height: 4, Gap: 1})
+				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount})
 				if v.CategoriesEstimated {
 					track.Background(c.Theme().Border).Radius(capacityTrackRadius(4))
 				}
+			}
+			if v.CategoriesEstimated {
+				notices.render(c)
 			}
 		}}, func() {
 			clearInspection()
 			contextWindowGrid(c, v, o, s, items, &hovered, reduced)
 			contextWindowCategories(c, v, rows, items, o, s, &hovered, &focused, reduced)
-			if note != "" {
-				ui.Text(c, note).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+			if !v.CategoriesEstimated {
+				notices.render(c)
 			}
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Padding(theme.SpaceInline, 0, 0).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {

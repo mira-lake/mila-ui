@@ -255,10 +255,10 @@ func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Advance(time.Second)
-		if err := tt.Click("记忆文件, 20.0"); err != nil {
+		if err := tt.Click("记忆文件, 20"); err != nil {
 			t.Fatal(err)
 		}
-		if !tt.Focused("记忆文件, 20.0") || open {
+		if !tt.Focused("记忆文件, 20") || open {
 			t.Fatal("folded summary lost independent native inspection input")
 		}
 		tt.Key(0, ui.KeyEscape)

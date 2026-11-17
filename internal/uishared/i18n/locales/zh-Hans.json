@@ -1148,5 +1148,6 @@
   "usageWindowShare": "占窗口容量",
   "usageReadableWindowShare": "占窗口 {percent}",
   "usageReadableUnavailable": "可读组成不可用；保留已提供的分类。",
+  "usageObservedOver": "实际用量已超过上下文窗口。",
   "usageObservedBudget": "窗口预算"
 }

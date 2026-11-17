@@ -27,6 +27,8 @@ type ContextAmount struct {
 }
 
 // ContextCategory is a non-overlapping estimate from the snapshot's scope.
+// ID must be nonempty, unique within the snapshot, and stable across updates.
+// Unaddressable categories are displayed without category actions.
 // Percent is caller formatted against the maximum window, never category sum.
 // Color may be transparent to use the shared theme sequence.
 // Readable alone is insufficient: the host must also provide a Read callback.
@@ -158,8 +160,10 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 			if len(v.Categories) > 0 {
 				c.Key("context-categories")
 				ui.Collapsible(c, i18n.Text(c, "usageBreakdown", nil), &s.expanded, func() {
+					counts := contextCategoryIDCounts(v.Categories)
 					for i, cat := range v.Categories {
-						c.Key(cat.ID)
+						key, addressable := contextCategoryKey(i, cat.ID, counts)
+						c.Key(key)
 						ui.Column(c).Gap(theme.SpaceMicro).Children(func() {
 							value := contextCapacityAmount(cat.Value)
 							label := cat.Name + " · " + value
@@ -171,7 +175,7 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 							}
 							ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 								ui.Box(c).Size(7, 7).Radius(2).Shrink(0).Background(contextCapacityCategoryColor(i, cat)).AccessHidden(true)
-								if cat.Readable && read != nil {
+								if addressable && cat.Readable && read != nil {
 									button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet}).Grow(1).MinWidth(0).Padding(theme.SpaceInline).Label(label).Justify(ui.Start).Children(func() { ui.Text(c, label).MinWidth(0) }).OnClick(func() { read(ContextRead{Ref: v.Ref, Category: cat.ID}) })
 								} else {
 									ui.Text(c, label).MinWidth(0).Selectable()

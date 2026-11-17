@@ -49,7 +49,7 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 	local := ui.Local(panel, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
 	return panel.Children(func() {
 		title := i18n.Text(c, "usageContext", nil)
-		rows, items, note := contextUsageData(c, v, o)
+		rows, items, notices := contextUsageData(c, v, o)
 		local.inspection.reconcile(items)
 		used, limit, known := contextUsageTrackReading(v, items)
 		hovered, focused := -1, -1
@@ -71,24 +71,21 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 				estimate = ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center)
 			}
 			if known {
-				track, parts := usageTrack(c, items, limit, UsageMeterOptions{Used: used, Limit: v.Window.Amount, Compact: true}, &local.inspection, &hovered, &focused, usageTrackGeometry{Height: theme.CapacityTrackCompactHeight, Gap: 1})
 				label := title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
 				if v.CategoriesEstimated {
 					label = i18n.Text(c, "usageReadableComposition", nil) + " · " + contextUsageAmount(ContextAmount{Known: true, Amount: used, Quality: "≈"}) + " / " + contextUsageAmount(v.Window)
+				}
+				track, parts := usageTrack(c, items, limit, &local.inspection, &hovered, &focused, usageTrackOptions{
+					Height: theme.CapacityTrackCompactHeight, Gap: 1, Used: used, Limit: v.Window.Amount, Label: label, Keyboard: true,
+				})
+				if v.CategoriesEstimated {
 					track.Background(c.Theme().Border).Radius(capacityTrackRadius(theme.CapacityTrackCompactHeight))
 				}
-				track.Role(ui.RoleMeter).Range(0, limit, used).Label(label)
 				cells = parts
 			} else {
 				capacityTrack(c, theme.CapacityTrackCompactHeight).Background(c.Theme().Border).Label(i18n.Text(c, "usageUnknown", nil))
 			}
-			if note != "" {
-				tone := c.Theme().TextMuted
-				if known && v.Used.Amount > v.Window.Amount {
-					tone = c.Theme().Danger
-				}
-				ui.Text(c, note).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
-			}
+			notices.render(c)
 		}}, func() {
 			clearInspection()
 			marks, backgrounds, indices = contextUsageTable(c, rows, items, &local.inspection, &hovered, &focused)
@@ -132,6 +129,15 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			ui.Text(c, strings.Join(meta, " · ")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Selectable()
 		}
 	})
+}
+
+func (n contextUsageNotices) render(c *ui.Context) {
+	if n.overflow != "" {
+		ui.Text(c, n.overflow).FontSize(theme.FontCaption).TextColor(c.Theme().Danger).Role(ui.RoleStatus)
+	}
+	if n.detail != "" {
+		ui.Text(c, n.detail).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+	}
 }
 
 func contextUsageEstimateCaption(c *ui.Context) {

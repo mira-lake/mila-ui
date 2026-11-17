@@ -17,14 +17,16 @@ const (
 )
 
 type usageItemKey struct {
-	ID   string
-	kind uint8
+	ID       string
+	kind     uint8
+	fallback int // one-based position for a display-only category with an invalid ID
 }
 type usageTrackItem struct {
-	key   usageItemKey
-	label string
-	value float64
-	color ui.Color
+	key         usageItemKey
+	label       string
+	value       float64
+	color       ui.Color
+	amountLabel string
 }
 type usageInspection struct {
 	pinned, lastFocus                  usageItemKey
@@ -91,21 +93,26 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usag
 			if color == ui.Transparent {
 				color = UsageColor(i)
 			}
-			items = append(items, usageTrackItem{usageItemKey{ID: segment.ID}, segment.Label, segment.Value, color})
+			items = append(items, usageTrackItem{key: usageItemKey{ID: segment.ID}, label: segment.Label, value: segment.Value, color: color})
 		}
 	} else {
-		items = append(items, usageTrackItem{usageItemKey{kind: 2}, i18n.Text(c, "usageUsed", nil), o.Used, c.Theme().Accent})
+		items = append(items, usageTrackItem{key: usageItemKey{kind: 2}, label: i18n.Text(c, "usageUsed", nil), value: o.Used, color: c.Theme().Accent})
 	}
 	// Keep the zero remainder keyed while crossing the allowance, so its native
 	// width transition can shrink to zero instead of disappearing mid-flight.
-	items = append(items, usageTrackItem{usageItemKey{kind: 1}, i18n.Text(c, "usageFree", nil), math.Max(0, o.Limit-o.Used), c.Theme().Border})
+	items = append(items, usageTrackItem{key: usageItemKey{kind: 1}, label: i18n.Text(c, "usageFree", nil), value: math.Max(0, o.Limit-o.Used), color: c.Theme().Border})
 	return items
 }
 
-type usageTrackGeometry struct{ Height, Gap float32 }
+type usageTrackOptions struct {
+	Height, Gap float32
+	Used, Limit float64
+	Label, Unit string
+	Keyboard    bool
+}
 
-func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o UsageMeterOptions, s *usageInspection, hovered, focused *int, geometry usageTrackGeometry) (ui.Element, []ui.Element) {
-	root := ui.Box(c).FillWidth().MinWidth(0).Height(geometry.Height).FocusGroup(ui.Horizontal | ui.Vertical)
+func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *usageInspection, hovered, focused *int, o usageTrackOptions) (ui.Element, []ui.Element) {
+	root := ui.Box(c).FillWidth().MinWidth(0).Height(o.Height).FocusGroup(ui.Horizontal | ui.Vertical)
 	var rail ui.Rect
 	var needsLeadingGap bool
 	// Draw runs before the children on each paint. All spans share this vertical
@@ -114,7 +121,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 	var parts []ui.Element
 	surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
 	root.Children(func() {
-		capacityTrack(c, geometry.Height).Children(func() {
+		capacityTrack(c, o.Height).Children(func() {
 			end := 0.0
 			for i, item := range items {
 				end += item.value
@@ -126,8 +133,15 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 				}
 				c.Key(item.key)
 				chosen := s.hasPinned && s.pinned == item.key
-				cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(geometry.Height).MinWidth(0).Shrink(0).Padding(0).
-					Label(item.label + ", " + usageQuantity(item.value, o.Unit)).TabStop(o.Compact).AccessHidden(!o.Compact).
+				amountLabel := item.amountLabel
+				if amountLabel == "" {
+					amountLabel = usageQuantity(item.value, o.Unit)
+				}
+				// Keep zero spans for width transitions without leaving an invisible focus stop.
+				keyboard := o.Keyboard && item.value > 0
+				cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(o.Height).MinWidth(0).Shrink(0).Padding(0).
+					Label(item.label + ", " + amountLabel).TabStop(keyboard).AccessHidden(!keyboard).
+					Disabled(item.value == 0).DimDisabled(false).
 					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) }).
 					Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond}}})
 				if cell.Hovered() {
@@ -151,7 +165,7 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 					if width <= 0 {
 						return
 					}
-					gap := max(1, float32(math.Round(float64(geometry.Gap*scale))))
+					gap := max(1, float32(math.Round(float64(o.Gap*scale))))
 					left, right := float32(0), float32(0)
 					// A narrow span keeps its visible pixel. Its following neighbor
 					// supplies the gutter instead of erasing it and widening the hole.
@@ -174,11 +188,18 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, o Us
 				parts = append(parts, cell)
 			}
 		})
+		if o.Label != "" {
+			// MyGo exposes a meter as a leaf. Give its reading a separate node
+			// so the track's actionable segments stay in the accessibility tree.
+			c.Key("reading")
+			ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).Height(o.Height).IgnoreInput(true).
+				Role(ui.RoleMeter).Range(0, denominator, o.Used).Label(o.Label)
+		}
 	})
 	if o.Used > o.Limit {
 		ink, background, share := c.Theme().Text, c.Theme().Background, o.Limit/denominator
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			capacityReference(p, r, share, capacityMarkHeight(geometry.Height), background, ink)
+			capacityReference(p, r, share, capacityMarkHeight(o.Height), background, ink)
 		})
 	}
 	return root, parts

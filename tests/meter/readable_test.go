@@ -131,3 +131,116 @@ func TestContextWindowReadableMapUsesItsOwnEstimate(t *testing.T) {
 		t.Fatal("the shared readable map claimed to represent native occupancy")
 	}
 }
+
+func TestContextUsageFoldedCategoriesExposeKeyboardFocus(t *testing.T) {
+	v, open := readableSnapshot(), false
+	v.Categories[0].Value.Amount = 0
+	v.Categories[1].Value.Text = "20 tokens"
+	tt := ui.NewTester(func(c *ui.Context) { meterui.ContextUsage(c, v, &open) }, 400, 400)
+	if _, ok := tt.AccessByRole(ui.RoleMeter, ""); !ok {
+		t.Fatal("interactive track lost its independent meter reading")
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	label := "Messages, ≈ 20 tokens"
+	if node, ok := tt.AccessByRole(ui.RoleToggleButton, label); !ok || !node.Focused {
+		t.Fatal("folded focus skipped the visible segment or lacks its accessible node")
+	}
+	tt.Key(0, ui.KeySpace)
+	if node, ok := tt.AccessByRole(ui.RoleToggleButton, label); !ok || !node.Checked || open {
+		t.Fatal("keyboard pin did not expose its state or opened the details")
+	}
+}
+
+func TestContextUsageReadableOverflowIsIndependent(t *testing.T) {
+	for _, window := range []bool{false, true} {
+		v, open := readableSnapshot(), true
+		v.Used = meterui.ContextAmount{Known: true, Amount: 110}
+		tt := ui.NewTester(func(c *ui.Context) {
+			if window {
+				meterui.ContextWindow(c, v, meterui.ContextWindowOptions{Usage: meterui.ContextUsageOptions{Expanded: &open}})
+			} else {
+				meterui.ContextUsage(c, v, &open)
+			}
+		}, 400, 600)
+		warning := "实际用量已超过上下文窗口。"
+		if reading, ok := tt.AccessByRole(ui.RoleMeter, ""); !ok || reading.Now != 50 || reading.Max != 100 || !tt.HasText(warning) || tt.HasText("条形按总用量展示") {
+			t.Fatal("valid chart misrepresents observed overflow or readable scope")
+		}
+		open, v.CategoriesComparable = false, false
+		tt.Frame()
+		tt.Advance(time.Second)
+		if !tt.HasText(warning) || !tt.HasText("可读组成不可用") {
+			t.Fatal("unavailable composition erased the independent overflow warning")
+		}
+	}
+}
+
+func TestContextUsageInvalidCategoryIDsKeepReadingsWithoutActions(t *testing.T) {
+	for _, id := range []string{"", "duplicate"} {
+		for _, window := range []bool{false, true} {
+			v := readableSnapshot()
+			v.Categories[0].ID, v.Categories[1].ID = id, id
+			tt := ui.NewTester(func(c *ui.Context) {
+				if window {
+					meterui.ContextWindow(c, v, meterui.ContextWindowOptions{})
+				} else {
+					meterui.ContextUsage(c, v, nil)
+				}
+			}, 400, 600)
+			if !tt.HasText("可读组成不可用") || !tt.HasText("≈ 30") || !tt.HasText("≈ 20") {
+				t.Fatal("invalid identities erased the supplied category readings")
+			}
+			if _, ok := tt.AccessByRole(ui.RoleToggleButton, ""); ok {
+				t.Fatal("invalid identities acquired ambiguous category actions")
+			}
+		}
+	}
+}
+
+func TestContextCapacityInvalidCategoryIDsCannotRequestContent(t *testing.T) {
+	v := readableSnapshot()
+	for i := range v.Categories {
+		v.Categories[i].ID = ""
+		v.Categories[i].Readable = true
+	}
+	s := meterui.NewContextCapacityState(v)
+	reads := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		meterui.ContextCapacity(c, s, func(meterui.ContextRead) { reads++ })
+	}, 400, 600)
+	for _, label := range []string{"上下文容量 60.0%", "分类明细"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(time.Second)
+	}
+	for _, label := range []string{"Tools · 30", "Messages · 20"} {
+		if !tt.HasText(label) {
+			t.Fatalf("lost category reading %q", label)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
+			t.Fatalf("unaddressable row %q can request content", label)
+		}
+	}
+	if reads != 0 {
+		t.Fatal("opening category readings requested context")
+	}
+}
+
+func TestContextUsageReadableWindowToleratesRoundingOnly(t *testing.T) {
+	v := readableSnapshot()
+	v.Window = meterui.ContextAmount{Known: true, Amount: .3, Text: "0.3"}
+	v.Used = v.Window
+	v.Categories[0].Value.Amount, v.Categories[0].Value.Text = .1, "0.1"
+	v.Categories[1].Value.Amount, v.Categories[1].Value.Text = .2, "0.2"
+	tt := ui.NewTester(func(c *ui.Context) { meterui.ContextUsage(c, v, nil) }, 400, 400)
+	if reading, ok := tt.AccessByRole(ui.RoleMeter, ""); !ok || reading.Now != .3 || reading.Max != .3 {
+		t.Fatal("rounded full composition was rejected or declared outside its range")
+	}
+	v.Categories[1].Value.Amount = .2001
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleMeter, ""); ok || !tt.HasText("可读组成不可用") {
+		t.Fatal("a genuine excess was accepted as rounding")
+	}
+}

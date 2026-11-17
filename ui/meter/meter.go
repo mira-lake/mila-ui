@@ -65,6 +65,8 @@ func usageValid(used, limit float64) bool {
 	return contextFinite(used) && contextFinite(limit) && used >= 0 && limit > 0 && contextFinite(used/limit*100)
 }
 
+const usageRelativeTolerance = 1e-9
+
 func usageSegmentTotal(o UsageMeterOptions) (float64, bool) {
 	sum := 0.0
 	for _, segment := range o.Segments {
@@ -73,7 +75,7 @@ func usageSegmentTotal(o UsageMeterOptions) (float64, bool) {
 		}
 		sum += segment.Value
 	}
-	return sum, contextFinite(sum) && math.Abs(sum-o.Used) <= 1e-9*o.Used
+	return sum, contextFinite(sum) && math.Abs(sum-o.Used) <= usageRelativeTolerance*o.Used
 }
 
 // UsageMeter shows the actual used/limit pair with optional colored categories.
@@ -137,13 +139,11 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			label()
 			clearInspection()
 			headline = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
-			trackOptions := o
-			if o.Layout != nil {
-				trackOptions.Compact = true
-			}
-			var track ui.Element
-			track, cells = usageTrack(c, items, denominator, trackOptions, state, &hovered, &focused, usageTrackGeometry{Height: usageTrackHeight, Gap: usageTrackGap})
-			track.Role(ui.RoleMeter).Range(0, denominator, o.Used).Label(o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status)
+			_, cells = usageTrack(c, items, denominator, state, &hovered, &focused, usageTrackOptions{
+				Height: usageTrackHeight, Gap: usageTrackGap, Used: o.Used, Limit: o.Limit,
+				Label: o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status,
+				Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil,
+			})
 			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
 			if len(o.Segments) > 0 && !comparable {
 				ui.Text(c, i18n.Text(c, "usageMismatch", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)

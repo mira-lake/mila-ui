@@ -974,5 +974,6 @@
   "usageWindowShare": "Of window",
   "usageReadableWindowShare": "{percent} of window",
   "usageReadableUnavailable": "Readable composition unavailable; supplied categories are retained.",
+  "usageObservedOver": "Observed usage exceeds the context window.",
   "usageObservedBudget": "Window budget"
 }
