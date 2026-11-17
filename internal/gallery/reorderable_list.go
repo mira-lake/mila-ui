@@ -15,25 +15,27 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-var reorderListPages = []int{600, 601, 606, 607}
+var reorderListPages = []int{600, 601, 606, 607, 608}
 
 var reorderListIDs = []string{
 	"reorderable-list-priority",
 	"reorderable-list-actions",
 	"reorderable-list-compact",
 	"reorderable-list-groups",
+	"reorderable-list-visibility",
 }
 
 var reorderModelSpecs = [...]struct {
 	id   string
+	slug string
 	key  string
 	icon func() *ui.SVG
 }{
-	{id: "model-opus", key: "Model0", icon: icons.Sparkles},
-	{id: "model-gpt", key: "Model1", icon: icons.Cpu},
-	{id: "model-gemini", key: "Model2", icon: icons.Compass},
-	{id: "model-sonnet", key: "Model3", icon: icons.Zap},
-	{id: "model-local", key: "Model4", icon: icons.Terminal},
+	{id: "model-opus", slug: "claude-opus-4.6", key: "Model0", icon: icons.Sparkles},
+	{id: "model-gpt", slug: "gpt-5.4-thinking", key: "Model1", icon: icons.Cpu},
+	{id: "model-gemini", slug: "gemini-3.1-pro", key: "Model2", icon: icons.Compass},
+	{id: "model-sonnet", slug: "claude-sonnet-4.6", key: "Model3", icon: icons.Zap},
+	{id: "model-local", slug: "qwen-3-coder-local", key: "Model4", icon: icons.Terminal},
 }
 
 var reorderCommandSpecs = [...]struct {
@@ -64,6 +66,7 @@ type reorderListDemo struct {
 	Ready          bool
 	Order          []int
 	Enabled        [8]bool
+	Visible        [5]bool
 	Disabled       bool
 	Wrap           bool
 	HideNumbers    bool
@@ -76,7 +79,7 @@ type reorderListDemo struct {
 }
 
 type reorderListFamily struct {
-	Forms, Modules, Previews [4]reorderListDemo
+	Forms, Modules, Previews [5]reorderListDemo
 }
 
 func (d *reorderListDemo) ensure(index int) {
@@ -88,6 +91,20 @@ func (d *reorderListDemo) ensure(index int) {
 		d.Order = []int{0, 1, 2, 3, 4}
 		for i := range d.Enabled {
 			d.Enabled[i] = true
+		}
+		if index == 4 {
+			d.Visible = [5]bool{true, true, false, true, false}
+			d.Groups = []reorderlist.Group{
+				{ID: "visible", Items: []reorderlist.Item{
+					{ID: reorderModelSpecs[0].id},
+					{ID: reorderModelSpecs[1].id},
+					{ID: reorderModelSpecs[3].id},
+				}},
+				{ID: "hidden", Items: []reorderlist.Item{
+					{ID: reorderModelSpecs[2].id},
+					{ID: reorderModelSpecs[4].id},
+				}},
+			}
 		}
 		return
 	}
@@ -205,6 +222,10 @@ func (d *reorderListDemo) items(index int, language string, compact bool) []reor
 }
 
 func renderReorderableList(c *ui.Context, index int, d *reorderListDemo, compact bool) {
+	if index == 4 {
+		renderVisibilityReorder(c, d, compact)
+		return
+	}
 	if index >= 2 {
 		renderCompactReorder(c, index, d, compact)
 		return
@@ -283,7 +304,7 @@ func (s *State) reorderListSections(index int) []documentSection {
 								checkbox.Checkbox(c, &d.Disabled, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Disabled")})
 								if index < 2 {
 									checkbox.Checkbox(c, &d.Wrap, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Wrap")})
-								} else {
+								} else if index < 4 {
 									checkbox.Checkbox(c, &d.Narrow, checkbox.CheckboxOptions{Label: reorderListCopy(lang, "Narrow")})
 								}
 								if index == 0 || index == 3 {
@@ -307,6 +328,10 @@ func (s *State) reorderListSections(index int) []documentSection {
 								button.Button(c, reorderListCopy(lang, "FocusFirst"), button.ButtonOptions{
 									Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
 								}).OnClick(func() {
+									if index == 4 {
+										d.State.FocusHandle(c, d.firstVisibilityID())
+										return
+									}
 									items := d.items(index, lang, false)
 									for _, it := range items {
 										if !it.Disabled {
@@ -329,6 +354,21 @@ func (s *State) reorderListSections(index int) []documentSection {
 									}).OnClick(func() {
 										d.Order = []int{}
 										d.LastReceipt = ""
+									})
+								} else if index == 4 {
+									c.Key("hide-all")
+									button.Button(c, reorderListCopy(lang, "VisibilityHideAll"), button.ButtonOptions{
+										Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+									}).OnClick(func() {
+										d.setAllVisible(false)
+										d.LastReceipt = reorderListCopy(lang, "VisibilityHiddenAllReceipt")
+									})
+									c.Key("show-all")
+									button.Button(c, reorderListCopy(lang, "VisibilityShowAll"), button.ButtonOptions{
+										Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
+									}).OnClick(func() {
+										d.setAllVisible(true)
+										d.LastReceipt = reorderListCopy(lang, "VisibilityShownAllReceipt")
 									})
 								} else {
 									c.Key("locate")
@@ -397,6 +437,9 @@ func reorderListCatalogEntry(index int) CatalogEntry {
 }
 
 func reorderListSource(index int, language string, d *reorderListDemo) string {
+	if index == 4 {
+		return visibilityReorderSource(d, language)
+	}
 	if index >= 2 {
 		return compactReorderSource(index, d)
 	}

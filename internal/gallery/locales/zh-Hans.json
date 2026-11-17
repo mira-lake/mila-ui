@@ -2553,6 +2553,49 @@
       }
     }
   },
+  "@reorderListDemoVisibilityHideAction": {
+    "description": "Accessible label for the switch that hides a model from the picker.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoVisibilityHiddenReceipt": {
+    "description": "Feedback receipt after a model leaves the picker.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoVisibilityShowAction": {
+    "description": "Accessible label for the switch that shows a model in the picker.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoVisibilityShownReceipt": {
+    "description": "Feedback receipt after a model enters the picker.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@reorderListDemoVisibilitySummary": {
+    "description": "Summary of total and hidden models above the visibility groups.",
+    "placeholders": {
+      "hidden": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@searchQuery": {
     "description": "Component browser"
   },
@@ -6318,6 +6361,7 @@
   "reorderListDemoPurpose1": "在有界视口内重排个人快捷指令，保留行尾快捷键标签、独立启用开关与锁定条目，拖动靠近边缘自动平滑滚入。",
   "reorderListDemoPurpose2": "用单行排列快捷命令，独立控制启用状态。",
   "reorderListDemoPurpose3": "在常用、备选和稍后分组间移动命令，空组也可接收。",
+  "reorderListDemoPurpose4": "用行内开关决定模型是否进入选择器；拖拽可排序任一组，跨组拖拽同时更新可见性。",
   "reorderListDemoReduceMotion": "减少动态",
   "reorderListDemoRejectIncoming": "常用组不接收移入",
   "reorderListDemoRemoveAction": "移除 {name}",
@@ -6328,11 +6372,26 @@
   "reorderListDemoSection1": "快捷指令顺序",
   "reorderListDemoSection2": "快捷入口",
   "reorderListDemoSection3": "个人命令分组",
+  "reorderListDemoSection4": "模型可见性",
   "reorderListDemoTitle0": "优先级拖拽排序",
   "reorderListDemoTitle1": "带行内操作的拖拽排序",
   "reorderListDemoTitle2": "紧凑单行排序列表",
   "reorderListDemoTitle3": "分组拖拽排序列表",
+  "reorderListDemoTitle4": "可见性分组",
   "reorderListDemoToggleAction": "启用 {name}",
+  "reorderListDemoVisibilityHideAction": "从选择器隐藏 {name}",
+  "reorderListDemoVisibilityHideAll": "全部隐藏",
+  "reorderListDemoVisibilityHiddenAllReceipt": "所有模型已从选择器隐藏",
+  "reorderListDemoVisibilityHiddenGroup": "已从选择器隐藏",
+  "reorderListDemoVisibilityHiddenReceipt": "已将 {name} 从选择器隐藏",
+  "reorderListDemoVisibilityMode": "快速模式",
+  "reorderListDemoVisibilityMovedReceipt": "模型顺序已更新",
+  "reorderListDemoVisibilityShowAction": "在选择器中显示 {name}",
+  "reorderListDemoVisibilityShowAll": "全部显示",
+  "reorderListDemoVisibilityShownAllReceipt": "所有模型已在选择器中显示",
+  "reorderListDemoVisibilityShownReceipt": "已在选择器中显示 {name}",
+  "reorderListDemoVisibilitySummary": "共 {total} 个模型 · {hidden} 个已隐藏",
+  "reorderListDemoVisibilityVisibleGroup": "选择器中显示",
   "reorderListDemoWide": "通栏宽度",
   "reorderListDemoWrap": "长文本换行",
   "searchQuery": "搜索「{query}」",

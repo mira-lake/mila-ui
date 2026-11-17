@@ -445,6 +445,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("ReorderableList-02", "Actionable Reorderable List", reorderListCatalogEntry(1)),
 	catalogIdentity("ReorderableList-03", "Compact Reorderable List", reorderListCatalogEntry(2)),
 	catalogIdentity("ReorderableList-04", "Grouped Reorderable List", reorderListCatalogEntry(3)),
+	catalogIdentity("ReorderableList-05", "Visibility Groups", reorderListCatalogEntry(4)),
 
 	catalogIdentity("Sparkline-01", "Metric Sparkline", sparklineCatalogEntry(0)),
 	catalogIdentity("Sparkline-02", "Inline Row Sparkline", sparklineCatalogEntry(1)),
