@@ -181,17 +181,15 @@ func dateField(c *ui.Context, s *DateFieldState, value CalendarValue, o DatePick
 			})
 			if o.Confirm {
 				ui.Column(c.Key("footer")).FillWidth().Shrink(0).Gap(theme.SpaceControl).Children(func() {
-					if !s.draft.Start.IsZero() {
-						summary := dateDisplay(c, s.draft.Start, o.Mode)
-						if o.Mode == CalendarRange {
-							summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + calendarText(c, "End")
-							if !s.draft.End.IsZero() {
-								summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + dateDisplay(c, s.draft.End, CalendarDay)
-							}
+					ui.Box(c).FillWidth().Height(1).Shrink(0).Background(c.Theme().Border)
+					if o.Mode == CalendarRange && !s.draft.Start.IsZero() {
+						summary := dateDisplay(c, s.draft.Start, CalendarDay) + " – " + calendarText(c, "End")
+						if !s.draft.End.IsZero() {
+							summary = dateDisplay(c, s.draft.Start, CalendarDay) + " – " + dateDisplay(c, s.draft.End, CalendarDay)
 						}
 						ui.Text(c, summary).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 					}
-					button.ActionGroup(c).Children(func() {
+					button.ActionGroup(c).FillWidth().Justify(ui.End).Children(func() {
 						c.Key("cancel")
 						button.Button(c, calendarText(c, "Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet}}).OnClick(func() { s.Open = false })
 						c.Key("apply")

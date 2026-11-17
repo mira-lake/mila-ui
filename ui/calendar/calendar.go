@@ -160,10 +160,6 @@ func Calendar(c *ui.Context, s *CalendarState, o CalendarOptions) ui.Element {
 				})
 			}
 		})
-		if o.ShowToday {
-			c.Key("today")
-			button.Button(c, calendarText(c, "Today"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).Disabled(o.Disabled).OnClick(func() { s.cursor = today; s.month = monthStart(today); s.zoom = false; s.focus = true })
-		}
 	})
 	return root
 }
@@ -227,11 +223,6 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 				s.month = ShiftMonth(s.month, n)
 			})
 		}
-		if index == 0 {
-			arrow(true)
-		} else {
-			ui.Box(c).Size(28, 28)
-		}
 		title := s.labels.titles[index]
 		if o.Mode >= CalendarMonth || s.zoom {
 			title = fmt.Sprint(month.Year())
@@ -242,14 +233,29 @@ func calendarHeader(c *ui.Context, s *CalendarState, o CalendarOptions, month ti
 		}
 		c.Key("heading")
 		if o.Mode >= CalendarMonth {
-			ui.Text(c, title).Grow(1).FontSize(theme.FontBody).FontWeight(600).TextAlign(ui.Center)
+			ui.Text(c, title).Grow(1).FontSize(theme.FontBody).FontWeight(600)
 		} else {
-			button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Grow(1).OnClick(func() { s.zoom = !s.zoom; s.unitCursor = int(s.cursor.Month()) - 1; s.unitFocus = s.zoom })
+			button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).Grow(1).Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0).OnClick(func() { s.zoom = !s.zoom; s.unitCursor = int(s.cursor.Month()) - 1; s.unitFocus = s.zoom })
 		}
 		if index == months-1 {
+			if o.ShowToday {
+				today := calendarToday(c, o.Today)
+				c.Key("today")
+				button.Button(c, calendarText(c, "Today"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled}}).TextColor(c.Theme().TextMuted).OnClick(func() {
+					s.cursor = today
+					s.month = monthStart(today)
+					s.zoom = false
+					s.focus = true
+					s.unitCursor = int(today.Month()) - 1
+					if o.Mode == CalendarQuarter {
+						s.unitCursor /= 3
+					} else if o.Mode == CalendarYear {
+						s.unitCursor = today.Year() % 12
+					}
+				})
+			}
+			arrow(true)
 			arrow(false)
-		} else {
-			ui.Box(c).Size(28, 28)
 		}
 	})
 }
