@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -96,17 +97,99 @@ func TestToggleGroupGalleryFormsCodeAndIsolation(t *testing.T) {
 		t.Fatal("toggling Regex on ToggleGroup-02 did not update live match specimen to 2 / 4")
 	}
 
-	// Verify ToggleGroup-03 groups maintain independent boolean models instead of coupling all 5 strips.
+	// Verify ToggleGroup-03 starts with distinct models for its size examples.
 	f2 := &s.ToggleGroup.Forms[2]
 	if f2.LargeFormat.Bold || !f2.LargeFormat.Italic || !f2.LargeFormat.Underline || !f2.MediumFormat.Bold {
 		t.Fatalf("unexpected initial independent group states on ToggleGroup-03: medium=%+v large=%+v", f2.MediumFormat, f2.LargeFormat)
 	}
 }
 
+func TestToggleGroupGalleryPaintTailAndRemount(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ToggleGroup-03")
+	var builds, paints int
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Box(c).Fill().Draw(func(*ui.Painter, ui.Rect) { paints++ }).Children(func() {
+			s.View(c)
+		})
+	}, 1280, 960)
+
+	form := &s.ToggleGroup.Forms[2]
+	label := toggleGroupCopy("zh-Hans", "Underline")
+	mustClick(t, tt, label)
+	if !form.Underline || form.MediumFormat.Underline || !form.LargeFormat.Underline || form.ToolbarFormat.Underline ||
+		s.ToggleGroup.Previews[2].Underline {
+		t.Fatal("activating the small strip changed another size, toolbar, or preview model")
+	}
+	if !tt.FramePending() {
+		t.Fatal("interaction did not start a real Gallery paint tail")
+	}
+	afterInputBuilds, afterInputPaints := builds, paints
+	for frame := 0; frame < 10 && tt.FramePending(); frame++ {
+		tt.Advance(time.Second / 60)
+	}
+	if tt.FramePending() || builds != afterInputBuilds || paints != afterInputPaints {
+		t.Fatalf("Gallery tail pending=%v, View builds=%d, unrelated paints=%d",
+			tt.FramePending(), builds-afterInputBuilds, paints-afterInputPaints)
+	}
+
+	mustClick(t, tt, label)
+	if form.Underline || !tt.FramePending() {
+		t.Fatal("second click did not begin the split before navigation")
+	}
+	tt.Move(1, 1)
+	s.RestoreBrowserLocation("#components/ToggleGroup-02")
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("leaving the detail page kept animation frames pending")
+	}
+	s.RestoreBrowserLocation("#components/ToggleGroup-03")
+	tt.Frame()
+	item, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+	if !ok || item.Checked || tt.FramePending() || !form.LargeFormat.Underline {
+		t.Fatalf("remount lost the adopted values or replayed animation: item=%+v pending=%v", item, tt.FramePending())
+	}
+}
+
+func BenchmarkToggleGroupGallery(b *testing.B) {
+	for _, phase := range []string{"rebuild", "paint-tail"} {
+		b.Run(phase, func(b *testing.B) {
+			s := New()
+			b.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/ToggleGroup-03")
+			tt := ui.NewTester(s.View, 1280, 960)
+			label := toggleGroupCopy("zh-Hans", "Underline")
+			b.ReportAllocs()
+			for b.Loop() {
+				if phase == "rebuild" {
+					tt.Frame()
+					continue
+				}
+				if !tt.FramePending() {
+					b.StopTimer()
+					if err := tt.Click(label); err != nil {
+						b.Fatal(err)
+					}
+					if !tt.FramePending() {
+						b.Fatal("click did not start a paint tail")
+					}
+					b.StartTimer()
+				}
+				tt.Advance(time.Second / 60)
+			}
+		})
+	}
+}
+
 func TestCopiedToggleGroupSamplesUsePublicPackages(t *testing.T) {
 	var views strings.Builder
 	for i := range toggleGroupIDs {
-		fmt.Fprintf(&views, "c.Key(%d)\nui.Column(c).Children(func() {\n%s\n})\n", i, toggleGroupCode(i, &toggleGroupDemo{Reduced: true}, "en"))
+		fmt.Fprintf(&views, "if showSizes == %t {\nc.Key(%d)\nui.Column(c).Children(func() {\n%s\n})\n}\n",
+			i == 2, i, toggleGroupCode(i, &toggleGroupDemo{Reduced: true}, "en"))
 	}
 	source := `package input_test
 
@@ -119,16 +202,28 @@ import (
 )
 
 func TestCopiedToggleGroupSamples(t *testing.T) {
-	model := struct {
+	type formatState struct {
 		Bold, Italic, Underline, Strikethrough bool
-		MatchCase, WholeWord, Regex            bool
-	}{Bold: true, Italic: true, MatchCase: true}
+	}
+	model := struct {
+		formatState
+		MatchCase, WholeWord, Regex bool
+		Formats                     [3]formatState
+	}{formatState: formatState{Bold: true, Italic: true}, MatchCase: true}
+	showSizes := false
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Width(560).Children(func() {
 ` + views.String() + `
 		})
 	}, 640, 600)
+	showSizes = true
 	tt.Frame()
+	if err := tt.Click("Bold"); err != nil {
+		t.Fatal(err)
+	}
+	if !model.Formats[0].Bold || model.Formats[1].Bold || model.Formats[2].Bold || !model.Bold {
+		t.Fatal("copied size example did not keep independent formatting state")
+	}
 }
 `
 	testCopiedUsage(t, source, "TestCopiedToggleGroupSamples")

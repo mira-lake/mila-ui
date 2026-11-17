@@ -355,16 +355,22 @@ func toggleGroupCode(index int, d *toggleGroupDemo, locale string) string {
 			return b.String()
 		}
 
-		b.WriteString("items := []button.ToggleItem{\n")
+		indent, owner := "", "model"
+		if index == 2 {
+			b.WriteString("// Retain a distinct formatting state in model.Formats for each size.\n")
+			b.WriteString("for i, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
+			indent, owner = "    ", "model.Formats[i]"
+		}
+		fmt.Fprintf(&b, "%sitems := []button.ToggleItem{\n", indent)
 		iconNames := map[string]string{"bold": "Bold", "italic": "Italic", "underline": "Underline", "strike": "Strikethrough"}
 		fieldNames := map[string]string{"bold": "Bold", "italic": "Italic", "underline": "Underline", "strike": "Strikethrough"}
 		for _, item := range toggleGroupFormatItems(d, locale) {
-			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Icon: icons.%s(), On: &model.%s, Disabled: %t},\n",
-				item.ID, item.Label, iconNames[item.ID], fieldNames[item.ID], item.Disabled)
+			fmt.Fprintf(&b, "%s    {ID: %q, Label: %q, Icon: icons.%s(), On: &%s.%s, Disabled: %t},\n",
+				indent, item.ID, item.Label, iconNames[item.ID], owner, fieldNames[item.ID], item.Disabled)
 		}
-		b.WriteString("}\n")
+		fmt.Fprintf(&b, "%s}\n", indent)
 		if index == 2 {
-			b.WriteString("for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n    c.Key(size)\n")
+			b.WriteString("    c.Key(size)\n")
 			fmt.Fprintf(&b, "    button.ToggleGroup(c, items, button.ToggleGroupOptions{\n        Label: %q,\n        Size: size,\n        IconOnly: true,\n        Disabled: %t, ReduceMotion: %t,\n    })\n}",
 				toggleGroupCopy(locale, "FormatGroup"), d.Disabled, d.Reduced)
 			return b.String()
