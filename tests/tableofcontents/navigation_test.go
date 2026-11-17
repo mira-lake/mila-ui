@@ -35,6 +35,15 @@ func TestNavigationIdentityKeyboardAndIdle(t *testing.T) {
 	if chosen != "b" {
 		t.Fatal(chosen)
 	}
+	// Reordering the live headings preserves focus by ID.
+	items[1], items[2] = items[2], items[1]
+	items[1].Position, items[2].Position = 400, 800
+	tt.Frame()
+	chosen = ""
+	tt.Key(0, ui.KeyEnter)
+	if chosen != "b" {
+		t.Fatalf("focus followed the previous index: activated %q", chosen)
+	}
 	tt.Key(0, ui.KeyHome)
 	tt.Key(0, ui.KeyEnter)
 	if chosen != "a" {
