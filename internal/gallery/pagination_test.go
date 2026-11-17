@@ -57,14 +57,13 @@ func TestPaginationCatalogIdentitiesAndLocalization(t *testing.T) {
 }
 
 func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
-	var demo paginationDemo
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			renderPaginationStage(c, &demo, 0)
-			renderPaginationSettings(c, &demo, 0)
-		})
-	}, 800, 480)
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Pagination-01")
+	tt := ui.NewTester(s.View, 1280, 1000)
 	tt.SetLocale("en")
+	demo := &s.Paginations.Forms[0]
 
 	initial := demo.source(0, "en")
 	if browserUsage["docs/components/pagination.md"] != initial {
@@ -131,5 +130,72 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 	state.Paginations.Forms[0].Page = 5
 	if state.Paginations.Modules[0].Page != 2 || state.Paginations.Previews[0].Page != 2 {
 		t.Fatal("Forms, Modules and Previews must keep independent pagination state")
+	}
+}
+
+func TestPaginationLoadMoreFormModesAndIdle(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Pagination-02")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	tt.SetLocale("en")
+
+	assertStatus := func(want string) {
+		t.Helper()
+		if !tt.HasText(want) {
+			t.Fatalf("missing collection status %q", want)
+		}
+	}
+	assertAction := func(label string, disabled bool) ui.AccessInfo {
+		t.Helper()
+		a, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || a.Disabled != disabled {
+			t.Fatalf("%s disabled=%v, got %+v (found=%v)", label, disabled, a, ok)
+		}
+		return a
+	}
+	assertStatus("Page 1 · 10 per page · 10 loaded · Total unknown")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Previous page"); ok {
+		t.Fatal("append mode exposed a previous-page action")
+	}
+	mustClick(t, tt, "Busy")
+	load := assertAction("Load more", true)
+	tt.ClickAt(load.Bounds.X+load.Bounds.W/2, load.Bounds.Y+load.Bounds.H/2)
+	assertStatus("Page 1 · 10 per page · 10 loaded · Total unknown")
+	mustClick(t, tt, "Busy")
+	mustClick(t, tt, "Load more")
+	assertStatus("Page 2 · 10 per page · 20 loaded · Total unknown")
+	mustClick(t, tt, "Load more")
+	assertStatus("Page 3 · 10 per page · 30 loaded · Total unknown")
+	assertAction("Load more", true)
+	mustClick(t, tt, "Known total (30)")
+	assertStatus("Page 3 · 10 per page · 30 loaded · 30 total")
+	mustClick(t, tt, "Previous/next mode")
+	assertAction("Next page", true)
+	mustClick(t, tt, "Previous page")
+	assertStatus("Page 2 · 10 per page · 30 loaded · 30 total")
+	assertAction("Next page", false)
+	mustClick(t, tt, "Next page")
+	assertAction("Next page", true)
+
+	s.RestoreBrowserLocation("#components/Pagination-01")
+	tt.Frame()
+	mustClick(t, tt, "Page 5")
+	if !tt.FramePending() {
+		t.Fatal("PageNav in the registered detail did not animate")
+	}
+	s.RestoreBrowserLocation("#components/Pagination-02")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("switching away from moving PageNav left pending frames")
+	}
+	assertStatus("Page 3 · 10 per page · 30 loaded · 30 total")
+	s.RestoreBrowserLocation("#components/Pagination-01")
+	tt.Frame()
+	p, ok := tt.AccessByRole(ui.RoleButton, "Page 5")
+	if !ok || p.Current != ui.CurrentPage || tt.FramePending() {
+		t.Fatalf("return to PageNav did not restore the settled page: %+v", p)
 	}
 }
