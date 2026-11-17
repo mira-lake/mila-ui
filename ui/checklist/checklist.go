@@ -26,7 +26,7 @@ type TaskChecklistOptions struct {
 	Action                    func(id string)
 }
 
-// TaskChecklist composes StatusIndicator, shared buttons and native list semantics.
+// TaskChecklist composes shared task markers, buttons and native list semantics.
 // The host owns items, order, state and any work. Rendering, clicks and animation
 // never mutate those facts. Give the whole checklist a stable task-group/window
 // key. Every supplied item is constructed; large histories need a separately
@@ -68,8 +68,24 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 					c.Key("main")
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 						c.Key("status")
-						status = statuspkg.StatusIndicator(c, statuspkg.StatusIndicatorOptions{State: item.State, Label: item.Title, ReduceMotion: o.ReduceMotion}).
-							Grow(1).Padding((button.Small.Height()-statuspkg.IndicatorSize)/2, 0)
+						stateKey, _, _ := statuspkg.Presentation(c, item.State)
+						status = ui.Row(c).Grow(1).MinWidth(0).MinHeight(button.Small.Height()).AlignItems(ui.Start).Gap(12).
+							Padding(3, 0).Role(ui.RoleStatus).
+							Label(i18n.Text(c, "indicatorAccessible", map[string]any{"label": item.Title, "state": i18n.Text(c, stateKey, nil)})).Children(func() {
+							c.Key("marker")
+							statuspkg.TaskMarker(c, statuspkg.TaskMarkerOptions{State: item.State, ReduceMotion: o.ReduceMotion}).Margin(3, 0, 0, 0)
+							label := ui.Text(c, item.Title).FontSize(theme.FontBody).LineHeight(1.55).MinWidth(0).Grow(1).AccessHidden(true)
+							switch item.State {
+							case statuspkg.StatusDone:
+								label.TextColor(c.Theme().TextMuted).Strikethrough()
+							case statuspkg.StatusRunning:
+								label.FontWeight(500)
+							case statuspkg.StatusFailed:
+								label.TextColor(c.Theme().Danger)
+							default:
+								label.TextColor(c.Theme().TextMuted)
+							}
+						})
 						if item.ActionLabel != "" {
 							c.Key("action")
 							button.Button(c, item.ActionLabel, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Action == nil, ReduceMotion: o.ReduceMotion}}).
@@ -84,7 +100,7 @@ func TaskChecklist(c *ui.Context, o TaskChecklistOptions) ui.Element {
 					if item.Detail != "" {
 						c.Key("detail")
 						status.DescribedBy(ui.Text(c, item.Detail).FontSize(theme.FontCaption).LineHeight(1.6).
-							TextColor(c.Theme().TextMuted).PaddingStart(statuspkg.IndicatorSize + theme.SpaceControl))
+							TextColor(c.Theme().TextMuted).PaddingStart(statuspkg.TaskMarkerSize + theme.SpaceControl))
 					}
 				})
 			}

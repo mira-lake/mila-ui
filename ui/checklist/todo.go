@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
-	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -270,8 +270,16 @@ func todoRow(c *ui.Context, item TodoItem, reduced bool, rowPad float32) {
 	row := ui.Row(c).FillWidth().MinWidth(0).Padding(rowPad, 0).Gap(12).AlignItems(ui.Start).Role(ui.RoleListItem).Label(name).Description(item.Detail)
 	row.Children(func() {
 		c.Key("marker")
-		marker := ui.Box(c).Size(16, 16).Margin(3, 0, 0, 0).Shrink(0).Radius(8).Center().AccessHidden(true)
-		todoMarker(c, marker, item.Status, reduced || c.Preferences().ReduceMotion)
+		state := status.StatusUnknown
+		switch item.Status {
+		case TodoPending:
+			state = status.StatusPending
+		case TodoInProgress:
+			state = status.StatusRunning
+		case TodoCompleted:
+			state = status.StatusDone
+		}
+		status.TaskMarker(c, status.TaskMarkerOptions{State: state, ReduceMotion: reduced}).Margin(3, 0, 0, 0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).AccessHidden(true).Children(func() {
 			label := ui.Text(c, text).FontSize(theme.FontBody).LineHeight(1.55).MinWidth(0)
 			switch item.Status {
@@ -287,41 +295,4 @@ func todoRow(c *ui.Context, item TodoItem, reduced bool, rowPad float32) {
 			}
 		})
 	})
-}
-
-func todoMarker(c *ui.Context, marker ui.Element, state TodoStatus, reduced bool) {
-	ink := c.Theme().Text
-	previous := ui.Local(marker, "previous-status", func() TodoStatus { return state })
-	progress := float32(1)
-	if state == TodoCompleted {
-		if *previous != TodoCompleted {
-			marker.Jump("check", 0)
-		}
-		if reduced {
-			marker.Jump("check", 1)
-		} else {
-			progress = marker.AnimateTo("check", 1, ui.Animation{Duration: 180 * time.Millisecond})
-		}
-		marker.Background(ink)
-		paper := theme.OverlaySurfaceColor(c.Theme())
-		marker.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			// Draw the check's two segments at a uniform speed.
-			points := [3][2]float32{{r.X + 4, r.Y + 8}, {r.X + 7, r.Y + 11}, {r.X + 12, r.Y + 5}}
-			if progress < .36 {
-				points[1] = [2]float32{points[0][0] + 3*progress/.36, points[0][1] + 3*progress/.36}
-				p.StrokePolyline(points[:2], 1.6, paper)
-			} else {
-				part := (progress - .36) / .64
-				points[2] = [2]float32{points[1][0] + 5*part, points[1][1] - 6*part}
-				p.StrokePolyline(points[:], 1.6, paper)
-			}
-		})
-	} else if state == TodoInProgress {
-		marker.Children(func() {
-			spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: ink, ReduceMotion: reduced}).AccessHidden(true)
-		})
-	} else {
-		marker.Border(1.25, ink.Alpha(.3))
-	}
-	*previous = state
 }

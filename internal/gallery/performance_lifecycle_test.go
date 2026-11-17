@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestBrowserIdleDoesNotRebuild(t *testing.T) {
@@ -106,6 +107,24 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
+			if route == "#components/task-checklist" || slices.Contains(stepperIDs, strings.TrimPrefix(route, "#components/")) {
+				// This fixture checks a quiescent presentation. Reduced-motion
+				// task arcs still orbit; active/hidden paint is checked separately.
+				for i := range s.Steppers.Forms {
+					for j := range s.Steppers.Forms[i].Model.Items {
+						if s.Steppers.Forms[i].Model.Items[j].State == status.StatusRunning {
+							s.Steppers.Forms[i].Model.Items[j].State = status.StatusPending
+						}
+					}
+				}
+				for _, d := range []*taskChecklistDemo{&s.TaskChecklist.Standard, &s.TaskChecklist.Narrow} {
+					for i, phase := range d.States {
+						if phase == status.StatusRunning {
+							d.States[i] = status.StatusPending
+						}
+					}
+				}
+			}
 			if strings.HasPrefix(route, "#components/skeleton-") || route == "#components/module/skeleton" {
 				// This fixture checks quiescent presentations. Active skeletons
 				// legitimately request paint frames; their separate regression
@@ -139,6 +158,34 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 			tt.Advance(2 * time.Second)
 			if builds != before || tt.FramePending() {
 				t.Fatal("hidden detail keeps rebuilding the catalog")
+			}
+		})
+	}
+}
+
+func TestBrowserTaskArcPaintsWithoutRebuildAndStopsWhenHidden(t *testing.T) {
+	for _, id := range []string{"stepper-basic", "stepper-dots", "task-plan-updates", "task-checklist"} {
+		t.Run(id, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + id)
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+			tt.Advance(time.Second)
+			before := builds
+			pixels := slices.Clone(tt.Image().Pix)
+			tt.Advance(300 * time.Millisecond)
+			if builds != before || slices.Equal(pixels, tt.Image().Pix) {
+				t.Fatal("visible task arc stopped painting or rebuilt its view")
+			}
+			s.browserNavigate(-1, "~")
+			tt.Frame()
+			tt.Advance(time.Second)
+			before = builds
+			tt.Advance(time.Second)
+			if builds != before || tt.FramePending() {
+				t.Fatal("hidden task arc kept drawing or rebuilding the catalog")
 			}
 		})
 	}
