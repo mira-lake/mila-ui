@@ -130,23 +130,23 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	}
 }
 
-func TestThreadInfoGitPeerSectionsAndGroupedFiles(t *testing.T) {
+func TestThreadInfoGitPeerSectionsAndFileHierarchy(t *testing.T) {
 	d := threadInfoModel{}
 	tt := threadInfoTester(&d, 300, true, "en")
-	for _, name := range []string{"legacy.go", "review.md"} {
-		if _, ok := tt.AccessByRole(ui.RoleListItem, name); !ok {
+	for _, name := range []string{"legacy.go · +0 −18", "review.md · +58 −12"} {
+		if _, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok {
 			t.Fatalf("the seven-file index hid %s behind another list window", name)
 		}
 	}
 	mustClick(t, tt, "Commits")
 	tt.Advance(time.Second)
-	if *d.Open["commits"] || !*d.Open["files"] || !tt.HasText("legacy.go") || !tt.HasText("docs/") {
+	if *d.Open["commits"] || !*d.Open["files"] || !tt.HasText("legacy.go") || !tt.HasText("docs") {
 		t.Fatal("folding history also hid its peer file index")
 	}
 	if tt.HasText("Show less") || tt.HasText("Show 2 more") {
 		t.Fatal("the file index retained a redundant list disclosure")
 	}
-	file, ok := tt.AccessByRole(ui.RoleListItem, "review.md")
+	file, ok := tt.AccessByRole(ui.RoleTreeItem, "review.md · +58 −12")
 	if !ok {
 		t.Fatal("missing document row")
 	}
@@ -155,12 +155,17 @@ func TestThreadInfoGitPeerSectionsAndGroupedFiles(t *testing.T) {
 		t.Fatal("directory grouping lost the original file identity")
 	}
 	tt.Key(0, ui.KeyUp)
+	if d.Selected["files"] != "docs" {
+		t.Fatal("native navigation skipped the directory row")
+	}
+	tt.Key(0, ui.KeyUp)
 	if d.Selected["files"] != "internal/review/legacy.go" {
-		t.Fatal("keyboard navigation did not cross the directory header")
+		t.Fatal("keyboard navigation did not cross the directory boundary")
 	}
 	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyDown)
 	if d.Selected["files"] != "docs/review.md" {
-		t.Fatal("a directory header intercepted file selection")
+		t.Fatal("native navigation lost the original file")
 	}
 	mustClick(t, tt, "Files changed")
 	tt.Advance(time.Second)
@@ -172,6 +177,37 @@ func TestThreadInfoGitPeerSectionsAndGroupedFiles(t *testing.T) {
 	tt.Advance(time.Second)
 	if d.Selected["files"] != "docs/review.md" || !tt.HasText("legacy.go") || !tt.HasText("review.md") {
 		t.Fatal("file disclosure discarded selection or directory contents")
+	}
+	deep, ok := tt.AccessByRole(ui.RoleTreeItem, "filter.go · +22 −10")
+	if !ok || deep.Level != 4 {
+		t.Fatalf("fixture lacks real nested ancestry: %+v", deep)
+	}
+	mustClick(t, tt, "state")
+	tt.Key(0, ui.KeyLeft)
+	if tt.HasText("filter.go") || tt.HasText("store.go") || !tt.HasText("review_test.go") {
+		t.Fatal("folder collapse crossed a sibling or left descendants visible")
+	}
+	mustClick(t, tt, "Files changed")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "Files changed")
+	tt.Advance(time.Second)
+	if tt.HasText("filter.go") {
+		t.Fatal("section folding discarded folder disclosure")
+	}
+	mustClick(t, tt, "state")
+	tt.Key(0, ui.KeyRight)
+	if !tt.HasText("filter.go") || !tt.HasText("store.go") {
+		t.Fatal("folder expansion did not restore nested contents")
+	}
+	selected := d.Selected["files"]
+	mustClick(t, tt, "internal/review/state/cache/filter.go")
+	mustClick(t, tt, "Copy exact counts")
+	if tt.Clipboard() != "+22 −10" || d.Selected["files"] != selected {
+		t.Fatal("nested statistics lost their original values or selected the file")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !*d.Open["files"] {
+		t.Fatal("closing file statistics folded the containing section")
 	}
 }
 

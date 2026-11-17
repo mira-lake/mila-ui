@@ -153,7 +153,7 @@ func fileTreeSpans(text, query string, highlight ui.Color) []ui.Span {
 	return spans
 }
 
-func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, t *ui.Theme) {
+func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, t *ui.Theme, rtl bool) {
 	if row.depth == 0 {
 		return
 	}
@@ -167,15 +167,22 @@ func (m *fileTreeModel) drawGuides(content ui.Element, row fileTreeRow, t *ui.Th
 				color = t.TextMuted.Alpha(.75)
 			}
 			x := r.X - float32(row.depth-level)*fileTreeIndent - fileTreeArrow/2
+			if rtl {
+				x = r.X + r.W + float32(row.depth-level)*fileTreeIndent + fileTreeArrow/2
+			}
 			p.Fill(ui.Rect{X: x - .5, Y: r.Y, W: 1, H: r.H}, color, 0)
 			parent = m.Rows[parent].parent
 		}
 	})
 }
 
-func fileTreeRowRing(content ui.Element, depth int, color ui.Color) {
+func fileTreeRowRing(content ui.Element, depth int, color ui.Color, rtl bool) {
 	content.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		left := 6 + float32(depth)*fileTreeIndent + fileTreeArrow
-		p.Stroke(ui.Rect{X: r.X - left + .5, Y: r.Y + .5, W: r.W + left - 1, H: r.H - 1}, color, 2, 1)
+		x := r.X - left
+		if rtl {
+			x = r.X
+		}
+		p.Stroke(ui.Rect{X: x + .5, Y: r.Y + .5, W: r.W + left - 1, H: r.H - 1}, color, 2, 1)
 	})
 }

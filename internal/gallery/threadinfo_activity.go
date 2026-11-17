@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"math"
-	"path"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -66,114 +65,10 @@ func renderThreadInfoCommits(c *ui.Context, d *threadInfoModel) {
 func renderThreadInfoFileSection(c *ui.Context, d *threadInfoModel, id, title, statsLabel string, files []threadInfoFile) {
 	added, deleted := threadInfoFileTotals(files)
 	d.section(c, id, title, len(files), func() {
-		threadInfoFileStats(c, added, deleted, statsLabel, false)
+		ui.Row(c).PaddingEnd(8).Children(func() { threadInfoFileStats(c, added, deleted, statsLabel, false) })
 	}, func() {
-		ink := c.Theme().Border
-		ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Stretch).Children(func() {
-			ui.Box(c).Width(14).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(ui.Rect{X: r.X + r.W/2 - .5, Y: r.Y, W: 1, H: r.H}, ink, 0)
-			})
-			ui.Column(c).Grow(1).MinWidth(0).Children(func() { renderThreadInfoFiles(c, d, id, files) })
-		})
+		renderThreadInfoFiles(c, d, id, files)
 	}).BorderWidth(0)
-}
-
-type threadInfoFileGroup struct {
-	directory string
-	files     []threadInfoFile
-}
-
-type threadInfoFileList struct {
-	native ui.ListState
-	cursor int
-}
-
-type threadInfoFileRow struct {
-	directory string
-	file      threadInfoFile
-}
-
-// Keep supplied directory and file order while showing each directory once.
-func threadInfoFileGroups(files []threadInfoFile) []threadInfoFileGroup {
-	var groups []threadInfoFileGroup
-	indices := make(map[string]int)
-	for _, file := range files {
-		directory := path.Dir(file.Path)
-		index, exists := indices[directory]
-		if !exists {
-			index = len(groups)
-			indices[directory] = index
-			groups = append(groups, threadInfoFileGroup{directory: directory})
-		}
-		groups[index].files = append(groups[index].files, file)
-	}
-	return groups
-}
-
-func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files []threadInfoFile) {
-	state := d.FileLists[id]
-	if state == nil {
-		state = &threadInfoFileList{}
-		d.FileLists[id] = state
-	}
-	groups := threadInfoFileGroups(files)
-	rows := make([]threadInfoFileRow, 0, len(files)+len(groups))
-	state.cursor = -1
-	for _, group := range groups {
-		rows = append(rows, threadInfoFileRow{directory: group.directory})
-		for _, file := range group.files {
-			if file.Path == d.Selected[id] {
-				state.cursor = len(rows)
-			}
-			rows = append(rows, threadInfoFileRow{file: file})
-		}
-	}
-	state.native.Selected = &state.cursor
-	state.native.Header = func(i int) bool { return rows[i].directory != "" }
-	state.native.Label = func(i int) string {
-		if rows[i].directory != "" {
-			return rows[i].directory + "/"
-		}
-		return path.Base(rows[i].file.Path)
-	}
-	t := c.Theme()
-	quiet := *t
-	quiet.Accent, quiet.AccentText = t.Surface.Mix(t.Accent, .14), t.Text
-	quiet.InactiveAccent = t.SurfaceHover
-	// One native list keeps arrow-key movement continuous across directory
-	// headers, which are skipped by selection and introduce no extra Tab stops.
-	ui.Themed(c.Key(id), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).
-		Height(float32(len(files)*28 + len(groups)*24)).Children(func() {
-		native := ui.List(c, &state.native, len(rows)).Fill().MinWidth(0).
-			Label(threadInfoText(c.Locale(), "FilesChanged")).
-			ItemKey(func(i int) any {
-				if rows[i].directory != "" {
-					return "directory:" + rows[i].directory
-				}
-				return rows[i].file.Path
-			})
-		native.Rows(func(r ui.ListRow) {
-			entry := rows[r.Index]
-			if entry.directory != "" {
-				ui.Row(r.Context).Height(24).FillWidth().MinWidth(0).PaddingStart(20).AlignItems(ui.Center).Children(func() {
-					ui.Text(r.Context, entry.directory+"/").Font("monospace").FontSize(12).TextColor(t.TextMuted).
-						FillWidth().MinWidth(0).SingleLine().Ellipsis("…").Tooltip(entry.directory + "/")
-				})
-				return
-			}
-			file := entry.file
-			ui.Themed(r.Context, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-				list.Row(r.Context, list.Item{ID: file.Path, Title: path.Base(file.Path), Icon: icons.File(), Trailing: func(c *ui.Context) {
-					threadInfoFileStats(c, file.Added, file.Deleted, file.Path, true)
-				}}, list.RowOptions{Flush: true, Selected: r.Selected(), TrailingWidth: 76})
-			})
-		})
-		native.OnChange(func() {
-			if state.cursor >= 0 && state.cursor < len(rows) && rows[state.cursor].directory == "" {
-				d.Selected[id] = rows[state.cursor].file.Path
-			}
-		})
-	})
 }
 
 func threadInfoFileStats(c *ui.Context, added, deleted uint64, label string, interactive bool) {

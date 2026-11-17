@@ -24,16 +24,16 @@ type threadInfoFile struct {
 
 var threadInfoCommittedFiles = []threadInfoFile{
 	{"internal/review/view.go", 88, 20},
-	{"internal/review/state.go", 46, 8},
-	{"internal/review/revision.go", 39, 6},
-	{"internal/review/filter.go", 22, 10},
-	{"internal/review/review_test.go", 65, 0},
+	{"internal/review/state/store.go", 46, 8},
+	{"internal/review/state/revision.go", 39, 6},
+	{"internal/review/state/cache/filter.go", 22, 10},
+	{"internal/review/tests/review_test.go", 65, 0},
 	{"internal/review/legacy.go", 0, 18},
 	{"docs/review.md", 58, 12},
 }
 var threadInfoWorkingFiles = []threadInfoFile{
 	{"internal/review/view.go", 18, 4},
-	{"internal/review/keyboard_test.go", 21, 0},
+	{"internal/review/tests/keyboard_test.go", 21, 0},
 	{"docs/review.md", 3, 5},
 }
 

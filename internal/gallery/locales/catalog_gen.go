@@ -29706,6 +29706,14 @@ func (msgs Messages) ThreadInfoFilesChanged() string {
 	return Catalog.Format(msgs.locale, "threadInfoFilesChanged", nil)
 }
 
+// ThreadInfoChangedFileCount returns a localized message.
+func ThreadInfoChangedFileCount() string { return In(i18n.Locale()).ThreadInfoChangedFileCount() }
+
+// ThreadInfoChangedFileCount returns a localized message.
+func (msgs Messages) ThreadInfoChangedFileCount() string {
+	return Catalog.Format(msgs.locale, "threadInfoChangedFileCount", nil)
+}
+
 // ThreadInfoForkTitle returns a localized message.
 func ThreadInfoForkTitle() string { return In(i18n.Locale()).ThreadInfoForkTitle() }
 
@@ -29978,6 +29986,14 @@ func ThreadInfoUseList() string { return In(i18n.Locale()).ThreadInfoUseList() }
 // ThreadInfoUseList returns a localized message.
 func (msgs Messages) ThreadInfoUseList() string {
 	return Catalog.Format(msgs.locale, "threadInfoUseList", nil)
+}
+
+// ThreadInfoUseFileTree returns a localized message.
+func ThreadInfoUseFileTree() string { return In(i18n.Locale()).ThreadInfoUseFileTree() }
+
+// ThreadInfoUseFileTree returns a localized message.
+func (msgs Messages) ThreadInfoUseFileTree() string {
+	return Catalog.Format(msgs.locale, "threadInfoUseFileTree", nil)
 }
 
 // ThreadInfoUseMetadata returns a localized message.

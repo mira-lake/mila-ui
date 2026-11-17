@@ -20,7 +20,7 @@ type threadInfoModel struct {
 	Artifacts                                    threadInfoArtifactsModel
 	Open                                         map[string]*bool
 	Lists                                        map[string]*list.State
-	FileLists                                    map[string]*threadInfoFileList
+	FileTrees                                    map[string]*threadInfoFileTree
 	Expanded                                     map[string]bool
 	Selected                                     map[string]string
 	Now                                          time.Time
@@ -37,7 +37,7 @@ func (d *threadInfoModel) init() {
 	d.Now = time.Date(2026, 11, 14, 18, 0, 0, 0, time.FixedZone("UTC+8", 8*60*60))
 	d.Open = make(map[string]*bool)
 	d.Lists = make(map[string]*list.State)
-	d.FileLists = make(map[string]*threadInfoFileList)
+	d.FileTrees = make(map[string]*threadInfoFileTree)
 	d.Expanded = make(map[string]bool)
 	d.Selected = make(map[string]string)
 	d.Collaboration.Open = map[string]*bool{}

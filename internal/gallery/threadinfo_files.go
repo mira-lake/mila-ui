@@ -1,0 +1,91 @@
+package gallery
+
+import (
+	"fmt"
+	"path"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/icons"
+)
+
+type threadInfoFileTree struct {
+	state  filetree.FileTreeState
+	files  map[string]threadInfoFile
+	counts map[string]int
+}
+
+// Build one retained snapshot from the supplied comparison, without filesystem
+// reads. Full paths identify files; compact directory labels are presentation.
+func newThreadInfoFileTree(id string, files []threadInfoFile) *threadInfoFileTree {
+	tree := &threadInfoFileTree{
+		state: filetree.FileTreeState{Ref: filetree.FileRef{Root: "/workspace/atlas", Source: "git", Window: id}},
+		files: make(map[string]threadInfoFile), counts: make(map[string]int),
+	}
+	directories := make(map[string]*filetree.FileNode)
+	var directory func(string) *filetree.FileNode
+	directory = func(name string) *filetree.FileNode {
+		if name == "." {
+			return nil
+		}
+		if node := directories[name]; node != nil {
+			return node
+		}
+		parent := directory(path.Dir(name))
+		node := &filetree.FileNode{ID: name, Name: path.Base(name), Path: name, Directory: true, Loaded: true, Expanded: true}
+		directories[name] = node
+		if parent == nil {
+			tree.state.Nodes = append(tree.state.Nodes, node)
+		} else {
+			parent.Children = append(parent.Children, node)
+		}
+		return node
+	}
+	for _, file := range files {
+		tree.files[file.Path] = file
+		parent := directory(path.Dir(file.Path))
+		node := &filetree.FileNode{
+			ID: file.Path, Name: path.Base(file.Path), Path: file.Path, Icon: icons.File(),
+			StatusLabel: fmt.Sprintf("+%d −%d", file.Added, file.Deleted),
+		}
+		if parent == nil {
+			tree.state.Nodes = append(tree.state.Nodes, node)
+		} else {
+			parent.Children = append(parent.Children, node)
+		}
+		for dir := path.Dir(file.Path); dir != "."; dir = path.Dir(dir) {
+			tree.counts[dir]++
+		}
+	}
+	for name, node := range directories {
+		node.StatusLabel = fmt.Sprint(tree.counts[name])
+	}
+	return tree
+}
+
+func renderThreadInfoFiles(c *ui.Context, d *threadInfoModel, id string, files []threadInfoFile) {
+	tree := d.FileTrees[id]
+	if tree == nil {
+		tree = newThreadInfoFileTree(id, files)
+		d.FileTrees[id] = tree
+	}
+	filetree.FileTree(c.Key(id), &tree.state, filetree.FileTreeOptions{
+		Label: threadInfoText(c.Locale(), "FilesChanged"), HideHeader: true, FitContent: true, Height: 800,
+		Compact: true, ReadOnly: true, MonochromeIcons: true,
+		OnSelection: func(items []filetree.FileTreeItem) {
+			if len(items) == 1 {
+				d.Selected[id] = items[0].Ref.Path
+			}
+		},
+		TrailingWidth: 76,
+		Trailing: func(c *ui.Context, item filetree.FileTreeItem) {
+			if file, ok := tree.files[item.Ref.Path]; ok {
+				threadInfoFileStats(c, file.Added, file.Deleted, file.Path, true)
+			} else {
+				count := tree.counts[item.Ref.Path]
+				ui.Text(c, fmt.Sprint(count)).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).PaddingEnd(4).
+					Tooltip(fmt.Sprintf(threadInfoText(c.Locale(), "ChangedFileCount"), count))
+			}
+		},
+	}).BorderWidth(0).Radius(0)
+}
