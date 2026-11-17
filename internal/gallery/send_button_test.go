@@ -10,7 +10,7 @@ import (
 )
 
 func TestSendButtonCatalogRegistration(t *testing.T) {
-	entry, ok := LookupCatalogPage(711)
+	entry, ok := LookupCatalogPage(735)
 	if !ok || entry.Code != "Button-19" || entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "发送按钮" || entry.Doc != "docs/components/send-button.md" {
 		t.Fatalf("unexpected send button registration: %+v found=%v", entry, ok)
 	}

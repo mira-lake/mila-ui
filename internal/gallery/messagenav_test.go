@@ -75,10 +75,23 @@ func TestMessageNavWithdrawnFormsResolveToIntegratedDirectory(t *testing.T) {
 			t.Fatal("withdrawn form remains active")
 		}
 	}
-	for _, locator := range []string{"MessageNavigation-03", "MessageNavigation-04", "message-search", "message-chapter-directory", "722", "723"} {
+	for _, locator := range []string{"MessageNavigation-03", "MessageNavigation-04", "message-search", "message-chapter-directory"} {
 		entry, ok := catalogLocator(locator)
 		if !ok || entry.Code != "MessageNavigation-02" {
 			t.Fatalf("withdrawn locator %s resolved to %+v", locator, entry)
+		}
+	}
+}
+
+func TestIntegratedNumericLocatorsKeepTheirOwners(t *testing.T) {
+	for page, code := range map[int]string{
+		711: "SpeechBubble-04", 720: "TaskCard-01", 721: "TaskCard-02",
+		722: "Divider-01", 723: "Divider-02", 735: "Button-19",
+		736: "MessageNavigation-01", 737: "MessageNavigation-02",
+	} {
+		entry, ok := LookupCatalogPage(page)
+		if !ok || entry.Code != code {
+			t.Fatalf("page %d resolved to %q, want %q", page, entry.Code, code)
 		}
 	}
 }
