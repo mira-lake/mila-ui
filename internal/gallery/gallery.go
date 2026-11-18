@@ -71,6 +71,7 @@ type State struct {
 	Skeletons               skeletonFamily
 	StatusIndicator         statusIndicatorDemo
 	TaskChecklist           taskChecklistFamily
+	toolCall                toolCallDemo
 	AITodo                  todoDemo
 	AITodoModule            todoDemo
 	AITodoPreview           todoDemo

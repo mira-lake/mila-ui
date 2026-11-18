@@ -83,6 +83,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("StatusIndicator-01", "Task Status Indicator", statusIndicatorCatalogEntry()),
 	catalogIdentity("Spinner-01", "Arc Glow Spinner", spinnerCatalogEntry()),
 	catalogIdentity("ProgressRing-01", "Segmented Progress Ring", progressRingCatalogEntry()),
+	catalogIdentity("ToolCall-01", "Tool Call", toolCallEntry()),
 	catalogIdentity("TodoList-01", "AI Todo Popover", todoCatalogEntry()),
 	catalogIdentity("TaskChecklist-01", "Task Checklist", checklistCatalogEntry()),
 	catalogIdentity("Checkbox-01", "Basic Checkbox", checkboxCatalogEntry(0, "checkbox")),

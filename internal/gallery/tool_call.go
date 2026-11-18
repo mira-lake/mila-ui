@@ -1,0 +1,113 @@
+package gallery
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+)
+
+type toolCallDemo struct {
+	scenario           int
+	expanded, rejected bool
+	started            time.Time
+}
+
+const (
+	callCheck = iota
+	callFail
+	callWrite
+	callPlan
+)
+
+func (d *toolCallDemo) render(c *ui.Context) {
+	text := func(k string) string { return galleryText(c.Locale(), k) }
+	now := c.Now()
+	elapsed := now.Sub(d.started)
+	running := !d.started.IsZero() && elapsed < 2400*time.Millisecond
+	waiting := d.scenario == callWrite && d.started.IsZero() && !d.rejected
+	t := c.Theme()
+	o := card.ToolCallOptions{Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), StatusIcon: icons.Check(), Elapsed: "2.4 s"}
+	preface, result := "callCheckIntro", "callCheckOutput"
+	switch d.scenario {
+	case callFail:
+		preface, result = "callFailIntro", "callFailOutput"
+		o.Status, o.StatusIcon, o.Failed = text("callError"), icons.CircleAlert(), true
+	case callWrite:
+		preface, result = "callWriteIntro", "callWriteOutput"
+		o.Name, o.Icon, o.Summary = text("callWriteName"), icons.FilePenLine(), "notes/review.md"
+	case callPlan:
+		preface, result = "callPlanIntro", "callPlanOutput"
+		o.Name, o.Icon, o.Summary = text("callPlanName"), icons.ListTodo(), text("callPlanSummary")
+	}
+	if running {
+		o.Busy, o.Failed, o.Status, o.Elapsed, o.StatusIcon = true, false, text("callBusy"), "", icons.Clock()
+		if elapsed < 700*time.Millisecond {
+			result = "callStarting"
+			if d.scenario == callCheck || d.scenario == callFail {
+				o.Summary = "go test"
+			}
+			c.After(700*time.Millisecond - elapsed)
+		} else {
+			result = []string{"callCheckProgress", "callCheckProgress", "callWriteProgress", "callPlanProgress"}[d.scenario]
+		}
+		c.After(2400*time.Millisecond - elapsed)
+	} else if waiting {
+		o.Status, o.Elapsed, o.Attention, o.StatusIcon = text("callWaiting"), "", true, icons.ShieldCheck()
+		result = "callWriteContent"
+		o.Actions = func() {
+			ui.Text(c, text("callWriteContent")).FontSize(12).TextColor(t.TextMuted).FillWidth()
+			button.Button(c, text("callAllow"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { d.started = c.Now() })
+			button.Button(c, text("callDeny"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.rejected = true })
+		}
+	} else if d.rejected {
+		o.Status, o.Elapsed, o.StatusIcon = text("callDenied"), "", icons.Minus()
+		result = "callDeniedOutput"
+	}
+	o.Detail = func() {
+		ui.Text(c, o.Summary).FontSize(12).FontWeight(600)
+		output := text(result)
+		if !running && !waiting && !d.rejected {
+			switch d.scenario {
+			case callCheck:
+				output = "PASS · TestExportOrder\nok   tests/export"
+			case callFail:
+				output = "FAIL · TestExportOrder\nwant: [B A]\n got: [A B]\nexit status 1"
+			case callWrite:
+				output = "+ " + text("callCheckOutput")
+			case callPlan:
+				output = text("callPlanDetail")
+			}
+		}
+		ui.Text(c, output).FontSize(12).TextColor(t.TextMuted)
+	}
+	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Padding(16).Gap(14).Children(func() {
+		ui.Text(c, text(preface)).FontSize(15).LineHeight(1.5)
+		card.ToolCall(c.Key("invocation"), &d.expanded, o)
+		if !running && !waiting {
+			ui.Text(c, text(result)).FontSize(14).LineHeight(1.5)
+		}
+		ui.Divider(c)
+		ui.Row(c).FillWidth().Wrap().Gap(5).Children(func() {
+			for i, k := range []string{"callCheckAction", "callFailAction", "callWriteAction", "callPlanAction"} {
+				button.Button(c, text(k), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+					d.scenario, d.started, d.rejected, d.expanded = i, c.Now(), false, false
+					if i == callWrite {
+						d.started = time.Time{}
+					}
+				})
+			}
+		})
+	})
+}
+
+func toolCallEntry() CatalogEntry {
+	return CatalogEntry{Index: 750, ID: "tool-call", Name: galleryText("zh-Hans", "catalog_tool_call_name"), ShortName: galleryText("zh-Hans", "catalog_tool_call_name"), Purpose: galleryText("zh-Hans", "catalog_tool_call_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Doc: "tool-call", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+		sections: func(s *State) []documentSection {
+			return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "catalog_tool_call_name"), Body: func(c *ui.Context, width float32) { s.toolCall.render(c) }}}
+		},
+		render: func(s *State, c *ui.Context, d demoSize) { s.toolCall.render(c) },
+	}
+}
