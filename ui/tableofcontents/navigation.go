@@ -1,10 +1,11 @@
 package tableofcontents
 
 import (
-	"github.com/egoist/mygo/ui"
 	"math"
 	"slices"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // State retains directory focus, measured rows and a finite reading animation.
@@ -12,7 +13,7 @@ import (
 type State struct {
 	rows          map[string]*ui.Handle
 	scroll        ui.ScrollState
-	last          int
+	lastActive    activeRow
 	value         float32
 	stamp         time.Time
 	manualUntil   time.Time
@@ -21,6 +22,12 @@ type State struct {
 	lane          laneGeometry
 	viewportSize  ui.Rect
 	revealPending bool
+}
+
+type activeRow struct {
+	handle      *ui.Handle
+	index       int
+	top, height float32
 }
 
 // Options configures navigation. OnNavigate receives a heading identity; the
@@ -84,7 +91,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 		}
 		viewport.HandleInput(func(ev ui.InputEvent) bool {
 			if ev.Kind == ui.InputScroll {
-				s.manualUntil = now.Add(2 * time.Second)
+				s.manualUntil = ev.Time.Add(2 * time.Second)
 			}
 			return false
 		})
@@ -96,17 +103,31 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 				if handle := s.rows[h.ID]; handle != nil {
 					points[i] = handle.Bounds(c)
 					points[i].Y -= origin.Y
-					if cached, ok := s.geometry[h.ID]; ok {
+					if cached, ok := s.geometry[h.ID]; ok && points[i].H > 0 {
 						points[i] = cached
 					}
 				}
 			}
-			if active >= 0 && active < len(points) && (active != s.last || s.revealPending) && now.After(s.manualUntil) && points[active].H > 0 {
-				s.revealRow(c, s.rows[items[active].ID])
-				s.revealPending = false
-			}
-			if len(items) > 0 && origin.H == 0 {
-				c.AnimationFrame()
+			needsLayout := len(items) > 0 && origin.H == 0
+			if active < 0 || origin.H <= 0 {
+				s.lastActive = activeRow{}
+			} else if row := points[active]; row.H > 0 {
+				current := activeRow{s.rows[items[active].ID], active, row.Y, row.H}
+				previous := s.lastActive
+				// A retained handle still reports its old box during a reorder.
+				// Sample again after the new order has been committed.
+				needsLayout = current.handle == previous.handle && current.index != previous.index
+				// Ignore subpixel drift from subtracting scrolled window coordinates.
+				moved := math.Abs(float64(current.top-previous.top)) > .25 || math.Abs(float64(current.height-previous.height)) > .25
+				if current.handle != previous.handle || moved || s.revealPending {
+					if now.Before(s.manualUntil) {
+						s.lastActive = current
+					} else if s.revealRow(c, current.handle) {
+						s.lastActive = current
+						s.revealPending = false
+					}
+				}
+				s.lastActive.index = active
 			}
 			base, accent := c.Theme().Border, c.Theme().Accent
 			s.lane.prepare(items, points)
@@ -121,6 +142,7 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 					if handle == nil {
 						handle = &ui.Handle{}
 						s.rows[item.ID] = handle
+						needsLayout = true
 					}
 					index := i
 					h := item
@@ -162,6 +184,9 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 					handle.OnShortcut(c, 0, ui.KeyEnd, func() { move(len(items) - 1) })
 				}
 			})
+			if needsLayout && !c.WindowHidden() {
+				c.AnimationFrame()
+			}
 		})
 	})
 	for id := range s.rows {
@@ -170,7 +195,6 @@ func Navigation(c *ui.Context, s *State, items []Item, r Reading, o Options) ui.
 		}
 	}
 	observeRows(c, s, items)
-	s.last = active
 	return root
 }
 
@@ -267,16 +291,17 @@ func drawLane(p *ui.Painter, g *laneGeometry, value float32, base, accent ui.Col
 	}
 }
 
-// revealRow changes only the directory scroll, leaving the article untouched.
-func (s *State) revealRow(c *ui.Context, handle *ui.Handle) {
+// revealRow reports whether committed directory geometry is available.
+func (s *State) revealRow(c *ui.Context, handle *ui.Handle) bool {
 	row, viewport := handle.Bounds(c), s.scroll.Bounds(c)
 	const inset = float32(6)
-	if viewport.H <= 0 {
-		return
+	if row.H <= 0 || viewport.H <= 0 {
+		return false
 	}
 	if row.Y < viewport.Y+inset || row.H > viewport.H-2*inset {
 		s.scroll.ScrollTo(0, s.scroll.Y+row.Y-viewport.Y-inset, ui.Smooth)
 	} else if row.Y+row.H > viewport.Y+viewport.H-inset {
 		s.scroll.ScrollTo(0, s.scroll.Y+row.Y+row.H-viewport.Y-viewport.H+inset, ui.Smooth)
 	}
+	return true
 }
