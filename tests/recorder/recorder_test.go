@@ -621,3 +621,190 @@ func TestRecorderAutoInitialActiveMountAndStableDirection(t *testing.T) {
 		t.Fatal("reduced recorder kept measuring after returning idle")
 	}
 }
+
+func TestRecorderKeyboardHandoffWithUnavailableActions(t *testing.T) {
+	t.Run("processing", func(t *testing.T) {
+		phase, cancels := recorder.Idle, 0
+		tt := ui.NewTester(func(c *ui.Context) {
+			recorder.Recorder(c, recorder.RecorderOptions{
+				Phase: phase, ReduceMotion: true,
+				OnStart:   func() { phase = recorder.Recording },
+				OnConfirm: func() { phase = recorder.Processing },
+				OnCancel:  func() { phase = recorder.Idle; cancels++ },
+			})
+		}, 360, 100)
+		tt.SetLocale("en")
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyEnter)
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("Finish recording") {
+			t.Fatal("finish did not receive keyboard focus")
+		}
+		tt.Key(0, ui.KeyEnter)
+		if phase != recorder.Processing || !tt.Focused("Cancel recording") {
+			t.Error("processing lost focus when Finish became disabled")
+		}
+		tt.Key(0, ui.KeyEscape)
+		if cancels != 1 || phase != recorder.Idle || !tt.Focused("Start recording") {
+			t.Fatal("Escape could not cancel processing and restore trigger focus")
+		}
+	})
+	t.Run("no Cancel", func(t *testing.T) {
+		phase := recorder.Idle
+		var cancel func()
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Children(func() {
+				recorder.Recorder(c, recorder.RecorderOptions{
+					Phase: phase, ReduceMotion: true, OnCancel: cancel,
+					OnStart:   func() { phase = recorder.Recording },
+					OnConfirm: func() { phase = recorder.Idle },
+				})
+				ui.Button(c, "Outside")
+			})
+		}, 360, 120)
+		tt.SetLocale("en")
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyEnter)
+		if !tt.Focused("Finish recording") {
+			t.Error("opening did not focus the enabled Finish action")
+		}
+		if err := tt.Click("Outside"); err != nil {
+			t.Fatal(err)
+		}
+		cancel = func() { phase = recorder.Idle }
+		tt.Frame()
+		if !tt.Focused("Outside") {
+			t.Fatal("enabling Cancel stole focus via an old request")
+		}
+	})
+}
+
+func TestRecorderReopeningDropsPreviousWaveform(t *testing.T) {
+	phase, samples := recorder.Recording, make([]float32, 20)
+	samples[12] = .8
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		recorder.Recorder(c, recorder.RecorderOptions{Phase: phase, Samples: samples})
+	}, 360, 100)
+	peak := func() bool {
+		for x := 65; x < 250; x++ {
+			if tt.Image().RGBAAt(x, 12).R < 180 {
+				return true
+			}
+		}
+		return false
+	}
+	if !peak() {
+		t.Fatal("fixture waveform did not paint its peak")
+	}
+	clear(samples)
+	phase, samples = recorder.Idle, nil
+	tt.Frame()
+	if !peak() {
+		t.Fatal("closing did not retain the previous waveform snapshot")
+	}
+	phase = recorder.Recording
+	tt.Frame()
+	if peak() {
+		t.Fatal("reopening showed the previous capture's peak in the new empty history")
+	}
+}
+
+func TestRecorderReducedMotionToggleKeepsSettledWidth(t *testing.T) {
+	phase, reduced := recorder.Idle, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		recorder.Recorder(c, recorder.RecorderOptions{Phase: phase, ReduceMotion: reduced})
+	}, 360, 100)
+	tt.SetLocale("en")
+	phase, reduced = recorder.Recording, true
+	tt.Frame()
+	expanded, ok := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+	if !ok || expanded.Bounds.W != 320 {
+		t.Fatal("reduced-motion recording did not expand immediately")
+	}
+	reduced = false
+	tt.Frame()
+	current, _ := tt.AccessByRole(ui.RoleGroup, "Voice recorder")
+	if current.Bounds != expanded.Bounds || tt.FramePending() {
+		t.Fatal("re-enabling motion replayed an already completed expansion")
+	}
+}
+
+func TestRecorderPhaseSwapDoesNotTransferPointerPress(t *testing.T) {
+	phase, starts, finishes, cancels := recorder.Idle, 0, 0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Row(c).FillWidth().Padding(10).Justify(ui.End).Children(func() {
+			recorder.Recorder(c, recorder.RecorderOptions{
+				Phase: phase, Expansion: recorder.SlideLeft, ReduceMotion: true,
+				OnStart:   func() { starts++ },
+				OnConfirm: func() { finishes++ },
+				OnCancel:  func() { cancels++ },
+			})
+			ui.Button(c, "Outside")
+		})
+	}, 420, 120)
+	tt.SetLocale("en")
+	tt.Advance(time.Millisecond)
+	if err := tt.Click("Outside"); err != nil {
+		t.Fatal(err)
+	}
+	phase = recorder.Recording
+	tt.Frame()
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Outside") || cancels != 0 {
+		t.Fatal("external opening captured another control's focus or Escape")
+	}
+	finish, ok := tt.Find("Finish recording")
+	if !ok {
+		t.Fatal("missing finish action")
+	}
+	x, y := finish.X+finish.W/2, finish.Y+finish.H/2
+	tt.Press(x, y)
+	phase = recorder.Idle
+	tt.Frame()
+	tt.Release(x, y)
+	if finishes != 0 || starts != 0 {
+		t.Fatalf("releasing an obsolete finish press invoked an action: starts=%d finishes=%d", starts, finishes)
+	}
+	if err := tt.Click("Start recording"); err != nil {
+		t.Fatal(err)
+	}
+	if starts != 1 {
+		t.Fatal("returning microphone did not accept a new press")
+	}
+}
+
+func TestRecorderProcessingStopsPaintWhileHiddenOrUnmounted(t *testing.T) {
+	shown, mounted, calls := true, true, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(!shown).Children(func() {
+			if mounted {
+				recorder.Recorder(c, recorder.RecorderOptions{
+					Phase: recorder.Processing, OnCancel: func() { calls++ },
+				})
+			}
+		})
+	}, 400, 120)
+	tt.SetLocale("en")
+	for _, hide := range []func(bool){
+		func(hidden bool) { shown = !hidden },
+		func(hidden bool) { mounted = !hidden },
+	} {
+		if !tt.FramePending() {
+			t.Fatal("visible processing did not request paint")
+		}
+		hide(true)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Key(0, ui.KeyEscape)
+		if tt.FramePending() || calls != 0 {
+			t.Fatal("hidden or removed processing continued to schedule or take input")
+		}
+		hide(false)
+		tt.Frame()
+		status, ok := tt.AccessByRole(ui.RoleStatus, "Processing")
+		if !tt.FramePending() || !ok || !status.Busy {
+			t.Fatal("returning processing did not resume the host's busy presentation")
+		}
+	}
+}

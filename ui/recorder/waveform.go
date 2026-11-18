@@ -101,7 +101,7 @@ func (m *waveformMotion) update(next [waveformBars]float32, count int, now time.
 	m.target, m.count, m.changed = next, count, now
 }
 
-func waveform(c *ui.Context, samples []float32, reduced bool, ink ui.Color) {
+func waveform(c *ui.Context, samples []float32, reduced, reset bool, ink ui.Color) {
 	root := ui.Box(c).Grow(1).MinWidth(0).Height(28).ClipX().AccessHidden(true)
 	muted := c.Theme().TextMuted.Alpha(.35)
 	if c.Preferences().HighContrast {
@@ -118,7 +118,7 @@ func waveform(c *ui.Context, samples []float32, reduced bool, ink ui.Color) {
 	m := ui.Local(root, "waveform", func() waveformMotion {
 		return waveformMotion{target: next, count: n, changed: c.Now()}
 	})
-	if reduced {
+	if reduced || reset {
 		*m = waveformMotion{target: next, count: n, changed: c.Now()}
 	} else if next != m.target || n != m.count {
 		m.update(next, n, c.Now())

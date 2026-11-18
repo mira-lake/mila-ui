@@ -249,3 +249,49 @@ func TestRecorderToolbarPlacementEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderGalleryResumesSyntheticClockAfterRemount(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Recorder-01")
+	tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	mustClick(t, tt, "开始录音")
+	tt.Advance(time.Second)
+	d := &s.Recorders.Forms[0]
+	if d.Phase != recorder.Recording || d.Elapsed < 900*time.Millisecond {
+		t.Fatalf("synthetic capture did not start: phase=%v elapsed=%v", d.Phase, d.Elapsed)
+	}
+
+	tt.SetWindowHidden(true)
+	frozen := d.Elapsed
+	tt.Advance(time.Second)
+	if tt.FramePending() || d.Elapsed != frozen {
+		t.Fatal("hidden gallery kept updating the synthetic recorder")
+	}
+	tt.SetWindowHidden(false)
+	tt.Advance(time.Second)
+	if d.Elapsed <= frozen {
+		t.Fatal("visible gallery did not resume updating its synthetic recorder")
+	}
+	s.RestoreBrowserLocation("#components/Button-01")
+	tt.Frame()
+	tt.Advance(time.Second)
+	frozen = d.Elapsed
+	tt.Advance(time.Second)
+	if d.Elapsed != frozen {
+		t.Fatal("unmounted gallery recorder kept updating its elapsed readout")
+	}
+	s.RestoreBrowserLocation("#components/Recorder-01")
+	tt.Frame()
+	resumed := d.Elapsed
+	tt.Advance(time.Second)
+	if d.Phase != recorder.Recording || d.Elapsed <= resumed {
+		t.Fatalf("remounted recorder did not resume its synthetic clock: phase=%v elapsed=%v remount=%v", d.Phase, d.Elapsed, resumed)
+	}
+	mustClick(t, tt, "取消录音")
+	tt.Advance(time.Second)
+	if d.Phase != recorder.Idle || tt.FramePending() {
+		t.Fatal("cancelled synthetic recorder did not settle")
+	}
+}
