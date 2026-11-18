@@ -102,7 +102,7 @@ func TestTagClosablePreventDefaultCheckableAndDynamicEditing(t *testing.T) {
 	mustClick(t, tt, "New Tag")
 	tt.Type("graphql")
 	tt.Key(0, ui.KeyEnter)
-	if len(s.Tags.Forms[5].Items) != countBefore || s.Tags.Forms[5].Notice == "" {
+	if len(s.Tags.Forms[5].Items) != countBefore || !tt.HasText(`Tag "GraphQL" already exists.`) {
 		t.Fatal("duplicate tag was not rejected with notice")
 	}
 
@@ -146,5 +146,57 @@ func TestTagCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 				t.Fatalf("tagCode(2) did not invalidate on Spin setting change: %s", afterSpin)
 			}
 		}
+	}
+}
+
+func TestTagEditableNarrowCloseAndLocalizedDuplicate(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Tag-06")
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetLocale("en")
+	mustClick(t, tt, "New Tag")
+	tt.Type("design tokens")
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText(`Tag "Design Tokens" already exists.`) {
+		t.Fatal("missing English duplicate notice")
+	}
+	tt.SetLocale("zh-Hans")
+	if !tt.HasText("标签“Design Tokens”已存在，未重复添加。") {
+		t.Error("duplicate notice did not follow the active locale")
+	}
+	tt.SetLocale("en")
+	mustClick(t, tt, "New Tag")
+	tt.Type(strings.Repeat("Long classification ", 8))
+	tt.Key(0, ui.KeyEnter)
+	label := strings.TrimSpace(strings.Repeat("Long classification ", 8))
+	closeName := "Remove " + label
+	info, ok := tt.AccessByRole(ui.RoleButton, closeName)
+	if !ok || info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > 390 {
+		t.Fatalf("new tag close does not fit narrow gallery: %+v (found=%v)", info.Bounds, ok)
+	}
+	mustClick(t, tt, closeName)
+	if !tt.HasText("MyGo") || tt.HasText(label) {
+		t.Fatal("closing the new tag did not remove just the intended entry")
+	}
+}
+
+func TestTagEditableEscapeFromConfirm(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Tag-06")
+	tt := ui.NewTester(s.View, 390, 844)
+	tt.SetLocale("en")
+	mustClick(t, tt, "New Tag")
+	tt.Type("Pending tag")
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Add") {
+		t.Fatal("Tab did not focus the inline Add button")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.HasText("New Tag") || tt.HasText("Pending tag") || s.Tags.Forms[5].Editing || s.Tags.Forms[5].Draft != "" {
+		t.Fatal("Escape on Add did not cancel the inline edit")
 	}
 }

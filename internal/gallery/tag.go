@@ -51,12 +51,12 @@ type tagDemo struct {
 	Checked [5]bool
 
 	// Tag-06 dynamic editable state
-	Items   []editableTagItem
-	NextSeq int
-	Editing bool
-	Draft   string
-	Notice  string
-	Focus   ui.Handle
+	Items          []editableTagItem
+	NextSeq        int
+	Editing        bool
+	Draft          string
+	DuplicateLabel string
+	Focus          ui.Handle
 
 	code exampleCodeCache[tagCodeKey]
 }
@@ -112,24 +112,23 @@ func (d *tagDemo) selectedVariant() tag.TagVariant {
 	return tag.TagSubtle
 }
 
-func (d *tagDemo) commitDraft(language string) {
+func (d *tagDemo) commitDraft() {
 	trimmed := strings.TrimSpace(d.Draft)
 	d.Draft = ""
 	d.Editing = false
+	d.DuplicateLabel = ""
 	if trimmed == "" {
-		d.Notice = ""
 		return
 	}
 	for _, existing := range d.Items {
 		if strings.EqualFold(existing.Label, trimmed) {
-			d.Notice = tagCopy(language, "DuplicateNotice", map[string]any{"label": existing.Label})
+			d.DuplicateLabel = existing.Label
 			return
 		}
 	}
 	id := fmt.Sprintf("custom-%d", d.NextSeq)
 	d.NextSeq++
 	d.Items = append(d.Items, editableTagItem{ID: id, Label: trimmed})
-	d.Notice = ""
 }
 
 func renderStatusRow(c *ui.Context, variant tag.TagVariant, d *tagDemo) {
@@ -376,30 +375,30 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 						Disabled:   d.Disabled,
 						OnClose: func() {
 							d.Items = slices.DeleteFunc(d.Items, func(x editableTagItem) bool { return x.ID == id })
-							d.Notice = ""
+							d.DuplicateLabel = ""
 						},
 					})
 				}
 				// Keep the inline editor keyed and mounted under Hidden so opening
 				// focuses immediately and language switches preserve draft/undo.
 				c.Key("new-tag-editor")
-				ui.Row(c).Hidden(!d.Editing).Gap(6).AlignItems(ui.Center).Children(func() {
+				editor := ui.Row(c).Hidden(!d.Editing).Disabled(d.Disabled).Gap(6).AlignItems(ui.Center)
+				editor.OnShortcut(0, ui.KeyEscape, func() {
+					d.Draft = ""
+					d.Editing = false
+				})
+				editor.Children(func() {
 					c.Key("input")
 					input.StyleInput(c, ui.TextInput(c, &d.Draft)).
 						Bind(&d.Focus).
 						Width(132).Height(26).Padding(0, 8).FontSize(theme.FontCaption).
 						Label(tagCopy(locale, "NewTagInputLabel")).
 						Placeholder(tagCopy(locale, "NewTagPlaceholder")).
-						Disabled(d.Disabled).
-						OnSubmit(func() { d.commitDraft(locale) }).
-						OnShortcut(0, ui.KeyEscape, func() {
-							d.Draft = ""
-							d.Editing = false
-						})
+						OnSubmit(d.commitDraft)
 					c.Key("confirm")
 					button.Button(c, tagCopy(locale, "AddConfirm"), button.ButtonOptions{
-						Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small, Disabled: d.Disabled},
-					}).Height(26).Padding(0, 8).OnClick(func() { d.commitDraft(locale) })
+						Style: button.ButtonStyle{Variant: button.Primary, Size: button.Small},
+					}).Height(26).Padding(0, 8).OnClick(d.commitDraft)
 				})
 				if !d.Editing {
 					c.Key("new-tag-trigger")
@@ -421,13 +420,14 @@ func renderTag(c *ui.Context, index int, d *tagDemo, compact bool) {
 						ui.Text(c, tagCopy(locale, "NewTagButton")).FontSize(theme.FontCaption).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
 					}).OnClick(func() {
 						d.Editing = true
-						d.Notice = ""
+						d.DuplicateLabel = ""
 						d.Focus.Focus(c)
 					})
 				}
 			})
-			if !compact && d.Notice != "" {
-				ui.Text(c, d.Notice).FontSize(theme.FontCaption).TextColor(muted)
+			if !compact && d.DuplicateLabel != "" {
+				ui.Text(c, tagCopy(locale, "DuplicateNotice", map[string]any{"label": d.DuplicateLabel})).
+					FontSize(theme.FontCaption).TextColor(muted)
 			}
 		})
 	}

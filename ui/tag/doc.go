@@ -1,2 +1,3 @@
-// Package tag provides compact categorical tags, checkable filter pills, closable tokens, and inline editable tag lists.
+// Package tag provides compact status and category tags, link tags, checkable
+// filter pills, and host-removable tokens.
 package tag
