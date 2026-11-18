@@ -68,7 +68,6 @@ var navigationEnglishNames = map[string]string{
 	"切换按钮组":        "Toggle Group",
 	"可调分栏":         "Resizable Panels",
 	"多选卡片":         "Checkbox Cards",
-	"单选按钮":         "Radio Buttons",
 	"单选卡片":         "Radio Cards",
 	"外观设置":         "Appearance Settings",
 	"计时器":          "Timer",

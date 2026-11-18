@@ -7,22 +7,19 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
-	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, answer string) {
-	ui.Column(c).FillWidth().MinWidth(0).Padding(3, 4, 2).Gap(14).Children(func() {
-		ui.Text(c, q.Question).FillWidth().MinWidth(0).FontSize(17).FontWeight(550).LineHeight(1.42)
-		switch r.phase {
-		case questionPending:
-			r.editor(c, q)
-		case questionParked:
+	ui.Column(c).FillWidth().MinWidth(0).Padding(3, 4, 2).Gap(12).Children(func() {
+		ui.Text(c, q.Question).FillWidth().MinWidth(0).FontSize(15).FontWeight(550).LineHeight(1.5)
+		if r.phase == questionParked {
 			if draft := r.answer(q); draft != "" {
-				ui.Text(c, draft).FillWidth().MinWidth(0).FontSize(14).TextColor(c.Theme().TextMuted)
+				ui.Text(c, draft).FillWidth().MinWidth(0).FontSize(theme.FontBody).TextColor(c.Theme().TextMuted)
 			}
-		default:
-			speechbubble.Bubble(c.Key("answer"), speechbubble.Options{Text: answer, MaxWidth: 540, PreviewLines: -1}).Label(galleryText(c.Locale(), "callAnswerLabel"))
+		} else {
+			r.choices(c, q, answer)
 		}
 		r.footer(c, q)
 	})
@@ -61,46 +58,24 @@ func (r *questionReplay) hint(c *ui.Context, q *recordedQuestion) string {
 }
 
 func (r *questionReplay) footer(c *ui.Context, q *recordedQuestion) {
-	settled := r.phase == questionHistory || r.phase == questionDelivered
 	hint := r.hint(c, q)
-	if settled && hint != "" {
-		ui.Text(c, hint).FillWidth().MinWidth(0).TextAlign(ui.End).FontSize(11).TextColor(c.Theme().TextMuted)
-	}
 	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.63)).AccessHidden(true)
 		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(6).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-			if settled && len(q.Options) > 0 {
-				label := galleryText(c.Locale(), "callAskOriginalChoices", map[string]any{"count": len(q.Options)})
-				ui.Row(c).Grow(1).MinWidth(0).Children(func() {
-					trigger := ui.CollapsibleBase(c.Key("source-choices"), &r.showOptions).Trigger
-					button.StyleButton(c, trigger, button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).
-						Label(label).TextColor(c.Theme().TextMuted).FontSize(12)
-					trigger.Children(func() {
-						chevron := icons.ChevronRight()
-						if r.showOptions {
-							chevron = icons.ChevronDown()
-						}
-						ui.Icon(c, chevron).Size(13, 13).AccessHidden(true)
-						ui.Text(c, label)
-					})
-				})
-			} else if hint != "" {
+			if hint != "" {
 				ui.Text(c, hint).MinWidth(0).Basis(170).Grow(1).FontSize(12).LineHeight(1.4).TextColor(c.Theme().TextMuted)
 			}
 			if r.phase != questionQueued {
 				ui.Row(c).MinWidth(0).MaxWidthPercent(100).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(6).Children(func() { r.actions(c, q) })
 			}
 		})
-		if settled && r.showOptions {
-			r.originalOptions(c, q)
-		}
 	})
 }
 
 func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 	action := func(key string, primary, enabled bool, icon *ui.SVG, click func()) {
 		b := button.Button(c.Key(key), galleryText(c.Locale(), key), button.ButtonOptions{Icon: icon, Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !enabled}})
-		b.FontSize(12).Radius(14)
+		b.FontSize(13).Radius(14)
 		if primary {
 			t := c.Theme()
 			fill := t.Text
@@ -131,7 +106,16 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 	}
 }
 
-func (r *questionReplay) editor(c *ui.Context, q *recordedQuestion) {
+func (r *questionReplay) choices(c *ui.Context, q *recordedQuestion, answer string) {
+	locked := r.phase != questionPending
+	binding := &r.choice
+	if locked {
+		snapshot := r.choice
+		if r.phase == questionHistory {
+			snapshot = q.recordedChoice()
+		}
+		binding = &snapshot
+	}
 	var options []radiocard.RadioCardOption
 	descriptive := false
 	for i, opt := range q.Options {
@@ -139,23 +123,29 @@ func (r *questionReplay) editor(c *ui.Context, q *recordedQuestion) {
 		options = append(options, radiocard.RadioCardOption{ID: strconv.Itoa(i + 1), Label: opt.Label, Description: desc})
 		descriptive = descriptive || desc != ""
 	}
-	if (q.AllowCustomAnswer != nil && *q.AllowCustomAnswer) || (q.AllowCustomAnswer == nil && q.message()) {
+	if q.allowsWriteIn() && len(options) > 0 {
 		options = append(options, radiocard.RadioCardOption{ID: "free", Label: galleryText(c.Locale(), "callAskFree"), Icon: icons.PencilLine()})
 	}
 	label := galleryText(c.Locale(), "callAskChoices")
 	if descriptive {
-		radiocard.RadioCards(c.Key("options"), &r.choice, options, radiocard.RadioCardsOptions{Label: label, MinCardWidth: 184})
-	} else {
+		radiocard.RadioCards(c.Key("options"), binding, options, radiocard.RadioCardsOptions{Label: label, MinCardWidth: 184, DescriptionSize: 13, Disabled: locked})
+	} else if len(options) > 0 {
 		ui.RadioGroup(c.Key("options"), func() {
 			for _, option := range options {
-				chip := ui.RadioBase(c.Key(option.ID), &r.choice, option.ID).Label(option.Label).
-					MinWidth(0).MaxWidthPercent(100).MinHeight(34).Gap(6).Padding(6, 12).Radius(17).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+				chip := ui.RadioBase(c.Key(option.ID), binding, option.ID).Label(option.Label).Disabled(locked).DimDisabled(false).
+					MinWidth(0).MaxWidthPercent(100).MinHeight(34).Gap(6).Padding(6, 12).Radius(17).AlignItems(ui.Center)
+				if !locked {
+					chip.Cursor(ui.CursorPointer)
+				}
 				t := c.Theme()
-				chosen := r.choice == option.ID
+				chosen := *binding == option.ID
 				fill, edge, ink := t.Surface, t.Border, t.Text
 				if chosen {
 					fill, edge, ink = t.Focus.Alpha(.105), t.Focus.Mix(t.Border, .25), t.Focus
-				} else if chip.Hovered() {
+					if locked {
+						fill, edge, ink = t.TextMuted.Alpha(.08), t.TextMuted, t.Text
+					}
+				} else if !locked && chip.Hovered() {
 					fill = t.SurfaceHover
 				}
 				chip.Background(fill).Border(1, edge).TextColor(ink).Children(func() {
@@ -167,50 +157,22 @@ func (r *questionReplay) editor(c *ui.Context, q *recordedQuestion) {
 						glyph = icons.Check()
 					}
 					ui.Icon(c, glyph).Size(14, 14).Shrink(0).AccessHidden(true)
-					ui.Text(c, option.Label).MinWidth(0).FontSize(13).LineHeight(1.35).AccessHidden(true)
+					ui.Text(c, option.Label).MinWidth(0).FontSize(theme.FontBody).LineHeight(1.4).AccessHidden(true)
 				})
 			}
-		}).Label(label).Row().Wrap().FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6)
+		}).Label(label).Disabled(locked).DimDisabled(false).Row().Wrap().FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6)
 	}
-	if r.choice == "free" {
+	// An old receipt may contain text without enough evidence to identify a
+	// particular suggestion. Show its exact value without marking an option.
+	free := *binding == "free" || (len(q.Options) == 0 && q.allowsWriteIn())
+	if free || (locked && answer != "" && *binding == "") {
 		label := galleryText(c.Locale(), "callAskDraft")
-		textarea.TextArea(c.Key("draft"), &r.draft, textarea.TextAreaOptions{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5}).FillWidth().MinWidth(0)
-	}
-}
-
-// Mark the original choice only when the record identifies it unambiguously.
-func (r *questionReplay) originalOptions(c *ui.Context, q *recordedQuestion) {
-	chosen := r.choice
-	if r.phase == questionHistory && q.AllowCustomAnswer != nil && !*q.AllowCustomAnswer {
-		for i, opt := range q.Options {
-			if opt.Label == q.Answer {
-				if chosen != "" {
-					chosen = ""
-					break
-				}
-				chosen = strconv.Itoa(i + 1)
-			}
+		value := &r.draft
+		if locked {
+			label = galleryText(c.Locale(), "callAnswerLabel")
+			value = &answer
 		}
+		textarea.TextArea(c.Key("draft"), value, textarea.TextAreaOptions{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5, ReadOnly: locked}).
+			FillWidth().MinWidth(0).FontSize(theme.FontBody)
 	}
-	t := c.Theme()
-	ui.Column(c).FillWidth().MinWidth(0).Padding(4, 8).Gap(8).Children(func() {
-		for i, opt := range q.Options {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
-				selected := chosen == strconv.Itoa(i+1)
-				mark := ui.Box(c).Size(14, 18).Center().Shrink(0)
-				if selected {
-					mark.Label(galleryText(c.Locale(), "callAnswerLabel")).Children(func() { ui.Icon(c, icons.Check()).Size(13, 13).TextColor(t.Text) })
-				}
-				ui.Column(c).MinWidth(0).Grow(1).Gap(2).Children(func() {
-					label := ui.Text(c, opt.Label).FillWidth().MinWidth(0).FontSize(13).TextColor(t.TextMuted)
-					if selected {
-						label.FontWeight(600).TextColor(t.Text)
-					}
-					if desc := opt.description(); desc != "" {
-						ui.Text(c, desc).FillWidth().MinWidth(0).FontSize(12).TextColor(t.TextMuted)
-					}
-				})
-			})
-		}
-	})
 }

@@ -30,6 +30,30 @@ func (o questionOption) description() string {
 
 func (q *recordedQuestion) message() bool { return q.ResponseCapability == "message" }
 
+func (q *recordedQuestion) allowsWriteIn() bool {
+	return q.AllowCustomAnswer == nil || *q.AllowCustomAnswer
+}
+
+// A text-only receipt establishes an option only for an unambiguous closed choice.
+func (q *recordedQuestion) recordedChoice() string {
+	if q.Answer == "" {
+		return ""
+	}
+	match := ""
+	for i, option := range q.Options {
+		if option.Label == q.Answer {
+			if match != "" || q.allowsWriteIn() {
+				return ""
+			}
+			match = strconv.Itoa(i + 1)
+		}
+	}
+	if match == "" && q.allowsWriteIn() {
+		return "free"
+	}
+	return match
+}
+
 // Playback can advance without input only when this message's asking turn
 // actually finished before the reply. A live host supplies its own turn events.
 func (q *recordedQuestion) independentTurnDuration() time.Duration {
@@ -73,7 +97,6 @@ type questionReplay struct {
 	open                      bool
 	phase                     questionPhase
 	choice                    string // An ordinal from the original question, or "free".
-	showOptions               bool
 	draft, submitted, receipt string
 }
 
@@ -81,7 +104,7 @@ func (r *questionReplay) answer(q *recordedQuestion) string {
 	if n, err := strconv.Atoi(r.choice); err == nil && n > 0 && n <= len(q.Options) {
 		return q.Options[n-1].Label
 	}
-	if r.choice == "free" && strings.TrimSpace(r.draft) != "" {
+	if q.allowsWriteIn() && (r.choice == "free" || len(q.Options) == 0) && strings.TrimSpace(r.draft) != "" {
 		return r.draft
 	}
 	return ""
@@ -103,7 +126,7 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) 
 	if answer == "" {
 		return
 	}
-	r.submitted, r.open = answer, false
+	r.submitted = answer
 	if queue {
 		r.phase = questionQueued
 		return

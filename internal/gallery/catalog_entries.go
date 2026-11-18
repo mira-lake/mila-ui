@@ -215,7 +215,6 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("CheckboxCards-01", "Icon Checkbox Cards", checkboxCardCatalogEntry(0)),
 	catalogIdentity("CheckboxCards-02", "Metadata Checkbox Cards", checkboxCardCatalogEntry(1)),
 	catalogIdentity("CheckboxCards-03", "List Checkbox Cards", checkboxCardCatalogEntry(2)),
-	catalogIdentity("Radio-01", "Basic Radio", radioCatalogEntry()),
 	catalogIdentity("RadioCards-01", "Basic Radio Cards", radioCardCatalogEntry(0)),
 	catalogIdentity("RadioCards-02", "Icon Radio Cards", radioCardCatalogEntry(1)),
 	catalogIdentity("RadioCards-03", "Metadata Radio Cards", radioCardCatalogEntry(2)),

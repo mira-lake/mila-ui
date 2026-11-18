@@ -34,86 +34,6 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
-// NavRadioButtons returns a localized message.
-func NavRadioButtons() string { return In(i18n.Locale()).NavRadioButtons() }
-
-// NavRadioButtons returns a localized message.
-func (msgs Messages) NavRadioButtons() string {
-	return Catalog.Format(msgs.locale, "navRadioButtons", nil)
-}
-
-// CatalogRadioBasicName returns a localized message.
-func CatalogRadioBasicName() string { return In(i18n.Locale()).CatalogRadioBasicName() }
-
-// CatalogRadioBasicName returns a localized message.
-func (msgs Messages) CatalogRadioBasicName() string {
-	return Catalog.Format(msgs.locale, "catalog_radio_basic_name", nil)
-}
-
-// CatalogRadioBasicShort returns a localized message.
-func CatalogRadioBasicShort() string { return In(i18n.Locale()).CatalogRadioBasicShort() }
-
-// CatalogRadioBasicShort returns a localized message.
-func (msgs Messages) CatalogRadioBasicShort() string {
-	return Catalog.Format(msgs.locale, "catalog_radio_basic_short", nil)
-}
-
-// CatalogRadioBasicPurpose returns a localized message.
-func CatalogRadioBasicPurpose() string { return In(i18n.Locale()).CatalogRadioBasicPurpose() }
-
-// CatalogRadioBasicPurpose returns a localized message.
-func (msgs Messages) CatalogRadioBasicPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_radio_basic_purpose", nil)
-}
-
-// RadioNotify returns a localized message.
-func RadioNotify() string { return In(i18n.Locale()).RadioNotify() }
-
-// RadioNotify returns a localized message.
-func (msgs Messages) RadioNotify() string {
-	return Catalog.Format(msgs.locale, "radioNotify", nil)
-}
-
-// RadioNotifyAll returns a localized message.
-func RadioNotifyAll() string { return In(i18n.Locale()).RadioNotifyAll() }
-
-// RadioNotifyAll returns a localized message.
-func (msgs Messages) RadioNotifyAll() string {
-	return Catalog.Format(msgs.locale, "radioNotifyAll", nil)
-}
-
-// RadioNotifyAllHint returns a localized message.
-func RadioNotifyAllHint() string { return In(i18n.Locale()).RadioNotifyAllHint() }
-
-// RadioNotifyAllHint returns a localized message.
-func (msgs Messages) RadioNotifyAllHint() string {
-	return Catalog.Format(msgs.locale, "radioNotifyAllHint", nil)
-}
-
-// RadioNotifyMentions returns a localized message.
-func RadioNotifyMentions() string { return In(i18n.Locale()).RadioNotifyMentions() }
-
-// RadioNotifyMentions returns a localized message.
-func (msgs Messages) RadioNotifyMentions() string {
-	return Catalog.Format(msgs.locale, "radioNotifyMentions", nil)
-}
-
-// RadioNotifyMentionsHint returns a localized message.
-func RadioNotifyMentionsHint() string { return In(i18n.Locale()).RadioNotifyMentionsHint() }
-
-// RadioNotifyMentionsHint returns a localized message.
-func (msgs Messages) RadioNotifyMentionsHint() string {
-	return Catalog.Format(msgs.locale, "radioNotifyMentionsHint", nil)
-}
-
-// RadioNotifyNone returns a localized message.
-func RadioNotifyNone() string { return In(i18n.Locale()).RadioNotifyNone() }
-
-// RadioNotifyNone returns a localized message.
-func (msgs Messages) RadioNotifyNone() string {
-	return Catalog.Format(msgs.locale, "radioNotifyNone", nil)
-}
-
 // CallAskReplay returns a localized message.
 func CallAskReplay() string { return In(i18n.Locale()).CallAskReplay() }
 
@@ -290,16 +210,6 @@ func CallAskIdleHint() string { return In(i18n.Locale()).CallAskIdleHint() }
 // CallAskIdleHint returns a localized message.
 func (msgs Messages) CallAskIdleHint() string {
 	return Catalog.Format(msgs.locale, "callAskIdleHint", nil)
-}
-
-// CallAskOriginalChoices returns a localized message.
-func CallAskOriginalChoices(count string) string {
-	return In(i18n.Locale()).CallAskOriginalChoices(count)
-}
-
-// CallAskOriginalChoices returns a localized message.
-func (msgs Messages) CallAskOriginalChoices(count string) string {
-	return Catalog.Format(msgs.locale, "callAskOriginalChoices", map[string]any{"count": count})
 }
 
 // CallAskChoices returns a localized message.

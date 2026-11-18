@@ -654,7 +654,7 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 					}
 				case "semantic":
 					mustClick(t, tt, label("callHeadAsk"))
-					if _, ok := tt.AccessByRole(ui.RoleText, "callHeadAsk"); !ok {
+					if a, ok := tt.AccessByRole(ui.RoleTextField, text("callAnswerLabel")); !ok || !a.ReadOnly || a.Value != "callHeadAsk" {
 						t.Fatal("missing captured answer")
 					}
 					if _, ok := tt.AccessByRole(ui.RoleTextField, "Output"); ok {

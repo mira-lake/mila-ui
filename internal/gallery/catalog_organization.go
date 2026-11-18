@@ -31,7 +31,6 @@ var catalogModules = []catalogModule{
 	{"基础控件", "文件投放区", "file-dropzone", strings.Fields("FileDropzone-01 FileDropzone-02")},
 	{"基础控件", "复选框", "checkbox", strings.Fields("Checkbox-01 Checkbox-02 Checkbox-03 Checkbox-04 CheckboxGroup-01 CheckboxGroup-02")},
 	{"基础控件", "多选卡片", "checkbox-cards", strings.Fields("CheckboxCards-01 CheckboxCards-02 CheckboxCards-03")},
-	{"基础控件", "单选按钮", "radio", strings.Fields("Radio-01")},
 	{"基础控件", "单选卡片", "radio-cards", strings.Fields("RadioCards-01 RadioCards-02 RadioCards-03 RadioCards-04 RadioCards-05 RadioCards-06")},
 	{"基础控件", "开关", "switch", strings.Fields("Switch-01 Switch-02 Switch-03 Switch-04 Switch-05 Switch-06 Switch-07")},
 	{"基础控件", "分段选择器", "segmented", strings.Fields("Segmented-01 Segmented-02 Segmented-03 Segmented-04 Segmented-05 Segmented-06 Segmented-07")},

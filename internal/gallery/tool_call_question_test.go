@@ -72,7 +72,10 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			}
 			click("callAskQueue")
 			queuedSummary := m.Summary + " · review before sending"
-			mustClick(t, tt, header(queuedSummary, "callAskQueued"))
+			frozen, ok := tt.AccessByRole(ui.RoleTextField, text("callAnswerLabel"))
+			if !r.open || !ok || !frozen.ReadOnly || frozen.Value != "  review before sending" {
+				t.Fatal("queued write-in did not lock in place", frozen)
+			}
 			if !tt.HasText(text("callAskQueuedHint")) || r.phase != questionQueued || r.receipt != "" {
 				t.Fatal("queued answer presented as delivered")
 			}
@@ -103,25 +106,23 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				if idle {
 					status = "callAskNext"
 				}
-				mustClick(t, tt, header(m.Summary+" · "+m.question.Options[0].Label, status))
+				if !tt.HasText(header(m.Summary+" · "+m.question.Options[0].Label, status)) || !r.open {
+					t.Fatal("submitted answer did not stay open in place")
+				}
 			}
 			mustClick(t, tt, header(m.Summary+" · "+m.question.Options[0].Label, "callAskNext"))
 			mustClick(t, tt, header(n.headerSummary(tc.locale), "callAskOriginal"))
-			if _, interactive := tt.AccessByRole(ui.RoleRadio, n.question.Answer); interactive {
-				t.Fatal("recorded answer is interactive")
-			}
-			if tt.HasText(n.question.Options[0].Description) {
-				t.Fatal("history opened as a completed form")
-			}
-			shot(t, tt, "question-recorded-"+tc.locale)
-			optsLabel := galleryText(tc.locale, "callAskOriginalChoices", map[string]any{"count": len(n.question.Options)})
-			mustClick(t, tt, optsLabel)
-			for _, opt := range n.question.Options {
-				if !tt.HasText(opt.Label) || !tt.HasText(opt.Description) {
-					t.Fatal("missing original choice", opt.Label)
+			checkLocked := func(chosen string) {
+				t.Helper()
+				for _, opt := range n.question.Options {
+					row, ok := tt.AccessByRole(ui.RoleRadio, opt.Label)
+					if !ok || !row.Disabled || row.Checked != (opt.Label == chosen) || !tt.HasText(opt.Description) {
+						t.Fatalf("locked choice %q lost its state or description: %+v", opt.Label, row)
+					}
 				}
 			}
-			mustClick(t, tt, optsLabel)
+			checkLocked(n.question.Answer)
+			shot(t, tt, "question-recorded-"+tc.locale)
 			click("callAskReplay")
 			checkSend(true)
 			if tt.HasText(text("callAskQueue")) || tt.HasText(text("callAskFree")) || tt.HasText(text("callAskLater")) {
@@ -141,7 +142,13 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			}
 			shot(t, tt, "question-native-"+tc.locale)
 			click("callAskSend")
-			mustClick(t, tt, header(n.Summary+" · "+n.question.Options[0].Label, "callAskOriginal"))
+			checkLocked(n.question.Options[0].Label)
+			lockedRow, _ := tt.AccessByRole(ui.RoleRadio, n.question.Options[2].Label)
+			tt.ClickAt(lockedRow.Bounds.X+8, lockedRow.Bounds.Y+8)
+			checkLocked(n.question.Options[0].Label)
+			if _, offered := tt.AccessByRole(ui.RoleButton, text("callAskSend")); offered {
+				t.Fatal("a second submit was offered")
+			}
 			if !tt.HasText(text("callAskNativeReceipt")) || !tt.HasText(header(m.Summary+" · "+m.question.Options[0].Label, "callAskNext")) {
 				t.Fatal("answer altered the other question")
 			}
@@ -186,6 +193,45 @@ func TestToolCallQuestionRequiresIndependentTurnForQueuing(t *testing.T) {
 			mustClick(t, tt, "Reply")
 			if r.phase != questionDelivered || r.submitted != source.Options[0].Label {
 				t.Fatal("could not answer in place")
+			}
+		})
+	}
+}
+
+func TestToolCallQuestionWriteInCapability(t *testing.T) {
+	yes, no := true, false
+	for _, tc := range []struct {
+		name  string
+		allow *bool
+		want  bool
+	}{{"unspecified", nil, true}, {"allowed", &yes, true}, {"fixed choices", &no, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			record := *inventoryMaterials["callHeadAsk"].Related
+			q := *record.question
+			q.AllowCustomAnswer = tc.allow
+			record.question = &q
+			r := questionReplay{phase: questionPending, open: true}
+			tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, &record) }, 640, 600)
+			tt.SetLocale("en")
+			if tt.HasText("Write my own answer") != tc.want {
+				t.Fatal("unexpected write-in availability")
+			}
+			if !tc.want {
+				r.choice, r.draft = "free", "unsupported"
+				r.submit(&q, false, tt.Now())
+				if r.phase != questionPending {
+					t.Fatal("fixed-choice request accepted free text")
+				}
+				return
+			}
+			mustClick(t, tt, "Write my own answer")
+			mustClick(t, tt, galleryText("en", "callAskDraft"))
+			tt.Type(q.Options[0].Label)
+			mustClick(t, tt, "Reply")
+			free, ok := tt.AccessByRole(ui.RoleRadio, "Write my own answer")
+			field, found := tt.AccessByRole(ui.RoleTextField, galleryText("en", "callAnswerLabel"))
+			if !ok || !free.Disabled || !free.Checked || !found || !field.ReadOnly || field.Value != q.Options[0].Label {
+				t.Fatal("a written answer matching a suggestion lost its provenance", free, field)
 			}
 		})
 	}
