@@ -23,6 +23,12 @@
     },
     {
       "kind": "sdk-derived",
+      "path": "ui/indicators.go",
+      "before": "07c9212e764c7bf0b94f6510942c9c7fb1f7939c7edcad39ecf1401cb0e2dce0",
+      "after": "b80479f0016523a8ad55d5a57b996190acb84219b953182f005a97235d388646"
+    },
+    {
+      "kind": "sdk-derived",
       "path": "ui/input.go",
       "before": "c7fc6a27a9e5a58663a0a60c29274eef3cdc39c0fc9da27df63ee8438b38d7d9",
       "after": "82df58289b2533aaaa9f734408df0c34c0929810c34910684b6d13178d6fe1bc"
