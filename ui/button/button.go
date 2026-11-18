@@ -1,9 +1,10 @@
 package button
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // Variant selects an action's visual emphasis, without changing its behavior.
@@ -98,12 +99,22 @@ func StyleButton(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 
 // StyleFace applies button appearance and disabled/busy feedback to this build's
 // element without imposing a fixed height. The caller supplies content, identity
-// and actions; Busy blocks activation without starting or completing work.
+// and actions. Existing native disabled state is preserved. Busy blocks activation
+// without starting or completing work.
 func StyleFace(c *ui.Context, b ui.Element, o ButtonStyle) ui.Element {
 	t := c.Theme()
 	// Busy blocks activation but keeps work in progress readable; unavailable
 	// actions still use native dimming, including an enclosing disabled group.
-	b.Disabled(o.Disabled || o.Busy).DimDisabled(o.Disabled || !o.Busy).Busy(o.Busy).Shrink(0).
+	dim := o.Disabled || !o.Busy
+	if !dim && b.IsDisabled() {
+		// Busy reapplies the local flag below. Let a disabled ancestor
+		// supply its own dimming rather than applying opacity twice.
+		dim = !b.Disabled(false).IsDisabled()
+	}
+	if o.Disabled || o.Busy {
+		b.Disabled(true)
+	}
+	b.DimDisabled(dim).Busy(o.Busy).Shrink(0).
 		Radius(t.Radius).FontSize(t.FontSize).FontWeight(500)
 	bg, fg, edge := t.Surface, t.Text, t.Border
 	hover, press := t.SurfaceHover, t.SurfacePressed

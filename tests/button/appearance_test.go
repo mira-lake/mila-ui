@@ -116,6 +116,12 @@ func TestBusyFaceHonorsExplicitAndInheritedDisable(t *testing.T) {
 			if face() == idle {
 				t.Fatal("busy action ignored its disabled parent")
 			}
+			inherited := face()
+			busy = false
+			tt.Frame()
+			if face() != inherited {
+				t.Fatal("busy applied extra dimming inside a disabled parent")
+			}
 		})
 	}
 }

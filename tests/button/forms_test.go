@@ -3,13 +3,14 @@ package button_test
 import (
 	"bytes"
 	"fmt"
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	menuui "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
-	"time"
 )
 
 func TestSplitButtonProgressRespectsMotionPreference(t *testing.T) {
@@ -255,5 +256,59 @@ func TestSplitButtonKeepsJoinedFaceWithoutChangingStandaloneIcons(t *testing.T) 
 				})
 			}
 		}
+	}
+}
+
+func TestSplitButtonAvailabilityClosesOpenMenuBeforeDispatch(t *testing.T) {
+	for _, mode := range []string{"busy", "disabled", "ancestor"} {
+		t.Run(mode, func(t *testing.T) {
+			var open, unavailable bool
+			var mainCalls, menuCalls int
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Disabled(unavailable && mode == "ancestor").Children(func() {
+					action, menu := button.SplitButton(c, &open, "Export", "Export options", button.ButtonOptions{
+						Style: button.ButtonStyle{
+							Busy: unavailable && mode == "busy", Disabled: unavailable && mode == "disabled",
+						},
+					})
+					action.OnClick(func() { mainCalls++ })
+					menu.Popup(func(panel ui.Element) {
+						menuui.StyleMenuPanel(c, panel)
+						menu.Item().Label("JSON").Children(func() { ui.Text(c, "JSON") }).OnClick(func() { menuCalls++ })
+					})
+				})
+			}, 380, 240)
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Export") {
+				t.Fatal("main action is not the first Tab stop")
+			}
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Export options") {
+				t.Fatal("menu trigger is not the second Tab stop")
+			}
+			tt.Key(0, ui.KeyDown)
+			if !open || !tt.HasText("JSON") {
+				t.Fatal("menu did not open")
+			}
+
+			unavailable = true
+			tt.Key(0, ui.KeyEnter)
+			trigger, ok := tt.AccessByRole(ui.RoleMenuButton, "Export options")
+			if open || tt.HasText("JSON") || menuCalls != 0 || mainCalls != 0 || !ok || !trigger.Disabled || trigger.Expanded {
+				t.Fatalf("unavailable split left an actionable menu: open=%v main=%d menu=%d trigger=%+v", open, mainCalls, menuCalls, trigger)
+			}
+
+			unavailable = false
+			tt.Frame()
+			if err := tt.Click("Export options"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.Click("JSON"); err != nil {
+				t.Fatal(err)
+			}
+			if open || menuCalls != 1 || mainCalls != 0 {
+				t.Fatalf("re-enabled split did not recover: open=%v main=%d menu=%d", open, mainCalls, menuCalls)
+			}
+		})
 	}
 }
