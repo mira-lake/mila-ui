@@ -1,9 +1,10 @@
 package card
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"strings"
 )
 
 // ToolCallOptions describes a single invocation. All displayed strings are
@@ -11,9 +12,13 @@ import (
 // Busy enables a small activity marker; Attention tints a pending decision.
 // Succeeded presents an idle successful result with a quiet checkmark; Status
 // still supplies its accessible description.
+// NameWidth sets the preferred tool-name column in DIP (default 92). Supply
+// the same width to adjacent calls to align their summaries. Narrow rows cap
+// the name column at 30 percent.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
 	Name, Summary, Status, Elapsed     string
+	NameWidth                          float32
 	Icon, StatusIcon                   *ui.SVG
 	Busy, Attention, Failed, Succeeded bool
 	Detail, Actions                    func()
@@ -24,10 +29,10 @@ type ToolCallOptions struct {
 // stay visible while folded. The caller owns execution, timing and approvals.
 func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	t := c.Theme()
-	fill, edge, ink := t.Surface, t.Border.Mix(t.Surface, .32), t.TextMuted
+	fill, edge, ink := ui.Color{}, t.Border.Alpha(.68), t.TextMuted
 	if o.Attention {
-		fill = fill.Mix(t.Warning, .055)
-		edge = edge.Mix(t.Warning, .32)
+		fill = t.Warning.Alpha(.06)
+		edge = t.Border.Mix(t.Warning, .32)
 		ink = t.Warning.Mix(t.Text, .32)
 	}
 	if o.Failed {
@@ -48,13 +53,19 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			head.Background(t.Text.Alpha(.032))
 		}
 		head.Children(func() {
+			nameWidth := o.NameWidth
+			if nameWidth <= 0 {
+				nameWidth = 92
+			}
 			if o.Icon != nil {
 				ui.Icon(c, o.Icon).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+			} else {
+				ui.Box(c).Size(14, 14).Shrink(0).AccessHidden(true)
 			}
-			ui.Text(c, o.Name).FontSize(13).FontWeight(600).MinWidth(0).SingleLine()
-			ui.Text(c, o.Summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Grow(1).SingleLine()
+			ui.Text(c, o.Name).FontSize(13).FontWeight(600).Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
+			ui.Text(c, o.Summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(o.Summary)
 			if o.Elapsed != "" {
-				ui.Text(c, o.Elapsed).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+				ui.Text(c, o.Elapsed).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).Shrink(0)
 			}
 			success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
 			if !success && o.Status != "" {

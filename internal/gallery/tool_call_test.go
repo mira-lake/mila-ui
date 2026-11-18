@@ -1,10 +1,13 @@
 package gallery
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
@@ -48,5 +51,48 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	tt.Advance(3 * time.Second)
 	if !tt.HasText("检查结论已追加到审阅记录。") {
 		t.Fatal("approved invocation did not complete")
+	}
+}
+
+func TestToolCallReadingColumns(t *testing.T) {
+	if err := galleryfont.Register(); err != nil {
+		t.Fatal(err)
+	}
+	for _, locale := range []string{"en", "zh-Hans"} {
+		for _, viewport := range []struct {
+			width int
+			dark  bool
+		}{{780, true}, {360, false}} {
+			t.Run(fmt.Sprintf("%s/%d", locale, viewport.width), func(t *testing.T) {
+				var d toolCallDemo
+				tt := ui.NewTester(func(c *ui.Context) {
+					palette := theme.Theme(viewport.dark)
+					palette.Font = galleryfont.Family
+					c.SetTheme(palette)
+					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.render(c) })
+				}, viewport.width, 540)
+				tt.SetLocale(locale)
+				first, ok := tt.Find("TestExportOrder")
+				if !ok || first.W <= 0 {
+					t.Fatal("missing first summary")
+				}
+				for _, summary := range []string{"tests/export/order_test.go", "export/order.go", "go test ./tests/export"} {
+					r, ok := tt.Find(summary)
+					if !ok || r.X != first.X || r.W <= 0 {
+						t.Fatalf("%q bounds %v, first summary %v", summary, r, first)
+					}
+				}
+				head, ok := tt.Find(galleryText(locale, "callTraceSearch") + " TestExportOrder " + galleryText(locale, "callDone") + " 0.3 s")
+				if !ok {
+					t.Fatal("missing search disclosure")
+				}
+				x := int(head.X + head.W/2)
+				img := tt.Image()
+				if img.RGBAAt(x, int(head.Y)+2) != img.RGBAAt(x, int(head.Y)-4) {
+					t.Fatal("idle card paints over the conversation background")
+				}
+				shot(t, tt, fmt.Sprintf("tool-call-%s-%d", locale, viewport.width))
+			})
+		}
 	}
 }

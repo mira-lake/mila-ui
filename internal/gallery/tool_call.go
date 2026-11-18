@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -30,7 +31,12 @@ func (d *toolCallDemo) render(c *ui.Context) {
 	running := !d.started.IsZero() && elapsed < 2400*time.Millisecond
 	waiting := d.scenario == callWrite && d.started.IsZero() && !d.rejected
 	t := c.Theme()
-	o := card.ToolCallOptions{Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), StatusIcon: icons.Check(), Elapsed: "2.4 s"}
+	var nameWidth float32
+	for _, key := range []string{"callTraceSearch", "callTraceRead", "callCommand", "callWriteName", "callPlanName"} {
+		w, _ := c.MeasureText(0, ui.Span{Text: text(key), Font: t.Font, Size: 13, Weight: 600})
+		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
+	}
+	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), StatusIcon: icons.Check(), Elapsed: "2.4 s"}
 	preface, result := "callCheckIntro", "callCheckOutput"
 	switch d.scenario {
 	case callFail:
@@ -89,7 +95,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		paragraph := func(k string) { ui.Text(c, text(k)).FontSize(15).LineHeight(1.5) }
 		history := func(index int, name, summary string, icon *ui.SVG, elapsed, detail string) {
 			card.ToolCall(c.Key(summary), &d.historyOpen[index], card.ToolCallOptions{
-				Name: text(name), Summary: summary, Icon: icon, Succeeded: true, Status: text("callDone"), Elapsed: elapsed,
+				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, Succeeded: true, Status: text("callDone"), Elapsed: elapsed,
 				Detail: func() { ui.Text(c, detail).FontSize(12).TextColor(t.TextMuted) },
 			})
 		}
