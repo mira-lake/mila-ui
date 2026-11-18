@@ -128,7 +128,7 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 	return ui.Row(c).AlignSelf(ui.Start).Children(func() {
 		c.Key("context-capacity")
 		b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).AlignSelf(ui.Start).Bind(&s.anchor).
-			Label(i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})).Children(func() {
+			Label(i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})).HasPopup(ui.PopupDialog).Expanded(s.open).Children(func() {
 			ContextRing(c, v)
 			ContextPercent(c, v)
 		}).OnClick(func() { s.open = !s.open })
