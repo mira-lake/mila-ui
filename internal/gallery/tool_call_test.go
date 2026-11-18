@@ -141,3 +141,32 @@ func TestToolCallElapsedPrecision(t *testing.T) {
 		}
 	}
 }
+
+func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
+	var d toolCallDemo
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		d.render(c)
+	}, 780, 1000)
+	tt.SetLocale("zh-Hans")
+	initial := "更新待办 组件审阅 · 2/5 已更新"
+	if _, found := tt.Find(initial); !found {
+		t.Fatal("missing initial plan")
+	}
+	shot(t, tt, "todo-folded")
+	mustClick(t, tt, initial)
+	mustClick(t, tt, "更新清单")
+	mustClick(t, tt, "更新待办 组件审阅 · 3/5 已更新")
+	if !d.planOpen[0] || !d.planOpen[1] || !tt.HasText("检查并发问题 · 待办") || !tt.HasText("检查并发问题 · 已完成") {
+		t.Fatal("appending an update changed the earlier plan or its disclosure")
+	}
+	mustClick(t, tt, initial)
+	if !d.planOpen[1] || !tt.HasText("执行命令 go test ./tests/export") {
+		t.Fatal("lost another transcript entry")
+	}
+	shot(t, tt, "todo-expanded")
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("settled plan requested another frame")
+	}
+}

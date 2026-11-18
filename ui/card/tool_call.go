@@ -16,13 +16,15 @@ import (
 // NameWidth sets the preferred tool-name column in DIP (default 92). Supply
 // the same width to adjacent calls to align their summaries. Narrow rows cap
 // the name column at 30 percent.
+// ResultMark optionally provides a 16-DIP decorative mark for a successful
+// invocation, such as a segmented plan-progress ring.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
 	Name, Summary, Status, Elapsed     string
 	NameWidth                          float32
 	Icon, StatusIcon                   *ui.SVG
 	Busy, Attention, Failed, Succeeded bool
-	Detail, Actions                    func()
+	Detail, Actions, ResultMark        func()
 }
 
 // ToolCall renders one disclosure row. Keep expanded with the invocation so
@@ -78,7 +80,9 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 				ui.Text(c, o.Elapsed).Font("monospace").FontSize(11).TextColor(t.TextMuted).
 					MinWidth(56).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 			}
-			if success {
+			if success && o.ResultMark != nil {
+				ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(o.ResultMark)
+			} else if success {
 				ui.Icon(c, icons.CircleCheck()).Size(16, 16).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 			} else if o.Busy {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)

@@ -74,14 +74,6 @@ func (msgs Messages) CallTraceExpectation() string {
 	return Catalog.Format(msgs.locale, "callTraceExpectation", nil)
 }
 
-// CallPlanDetail returns a localized message.
-func CallPlanDetail() string { return In(i18n.Locale()).CallPlanDetail() }
-
-// CallPlanDetail returns a localized message.
-func (msgs Messages) CallPlanDetail() string {
-	return Catalog.Format(msgs.locale, "callPlanDetail", nil)
-}
-
 // CatalogToolCallName returns a localized message.
 func CatalogToolCallName() string { return In(i18n.Locale()).CatalogToolCallName() }
 
@@ -226,12 +218,68 @@ func (msgs Messages) CallDeniedOutput() string {
 	return Catalog.Format(msgs.locale, "callDeniedOutput", nil)
 }
 
-// CallPlanIntro returns a localized message.
-func CallPlanIntro() string { return In(i18n.Locale()).CallPlanIntro() }
+// CallPlanTitle returns a localized message.
+func CallPlanTitle() string { return In(i18n.Locale()).CallPlanTitle() }
 
-// CallPlanIntro returns a localized message.
-func (msgs Messages) CallPlanIntro() string {
-	return Catalog.Format(msgs.locale, "callPlanIntro", nil)
+// CallPlanTitle returns a localized message.
+func (msgs Messages) CallPlanTitle() string {
+	return Catalog.Format(msgs.locale, "callPlanTitle", nil)
+}
+
+// CallPlanRecorded returns a localized message.
+func CallPlanRecorded() string { return In(i18n.Locale()).CallPlanRecorded() }
+
+// CallPlanRecorded returns a localized message.
+func (msgs Messages) CallPlanRecorded() string {
+	return Catalog.Format(msgs.locale, "callPlanRecorded", nil)
+}
+
+// CallTaskPending returns a localized message.
+func CallTaskPending() string { return In(i18n.Locale()).CallTaskPending() }
+
+// CallTaskPending returns a localized message.
+func (msgs Messages) CallTaskPending() string {
+	return Catalog.Format(msgs.locale, "callTaskPending", nil)
+}
+
+// CallTaskLocate returns a localized message.
+func CallTaskLocate() string { return In(i18n.Locale()).CallTaskLocate() }
+
+// CallTaskLocate returns a localized message.
+func (msgs Messages) CallTaskLocate() string {
+	return Catalog.Format(msgs.locale, "callTaskLocate", nil)
+}
+
+// CallTaskOrder returns a localized message.
+func CallTaskOrder() string { return In(i18n.Locale()).CallTaskOrder() }
+
+// CallTaskOrder returns a localized message.
+func (msgs Messages) CallTaskOrder() string {
+	return Catalog.Format(msgs.locale, "callTaskOrder", nil)
+}
+
+// CallTaskRace returns a localized message.
+func CallTaskRace() string { return In(i18n.Locale()).CallTaskRace() }
+
+// CallTaskRace returns a localized message.
+func (msgs Messages) CallTaskRace() string {
+	return Catalog.Format(msgs.locale, "callTaskRace", nil)
+}
+
+// CallTaskFuzz returns a localized message.
+func CallTaskFuzz() string { return In(i18n.Locale()).CallTaskFuzz() }
+
+// CallTaskFuzz returns a localized message.
+func (msgs Messages) CallTaskFuzz() string {
+	return Catalog.Format(msgs.locale, "callTaskFuzz", nil)
+}
+
+// CallTaskVerify returns a localized message.
+func CallTaskVerify() string { return In(i18n.Locale()).CallTaskVerify() }
+
+// CallTaskVerify returns a localized message.
+func (msgs Messages) CallTaskVerify() string {
+	return Catalog.Format(msgs.locale, "callTaskVerify", nil)
 }
 
 // CallPlanName returns a localized message.
@@ -240,30 +288,6 @@ func CallPlanName() string { return In(i18n.Locale()).CallPlanName() }
 // CallPlanName returns a localized message.
 func (msgs Messages) CallPlanName() string {
 	return Catalog.Format(msgs.locale, "callPlanName", nil)
-}
-
-// CallPlanSummary returns a localized message.
-func CallPlanSummary() string { return In(i18n.Locale()).CallPlanSummary() }
-
-// CallPlanSummary returns a localized message.
-func (msgs Messages) CallPlanSummary() string {
-	return Catalog.Format(msgs.locale, "callPlanSummary", nil)
-}
-
-// CallPlanProgress returns a localized message.
-func CallPlanProgress() string { return In(i18n.Locale()).CallPlanProgress() }
-
-// CallPlanProgress returns a localized message.
-func (msgs Messages) CallPlanProgress() string {
-	return Catalog.Format(msgs.locale, "callPlanProgress", nil)
-}
-
-// CallPlanOutput returns a localized message.
-func CallPlanOutput() string { return In(i18n.Locale()).CallPlanOutput() }
-
-// CallPlanOutput returns a localized message.
-func (msgs Messages) CallPlanOutput() string {
-	return Catalog.Format(msgs.locale, "callPlanOutput", nil)
 }
 
 // CallStarting returns a localized message.

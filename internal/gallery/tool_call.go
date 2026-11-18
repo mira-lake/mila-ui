@@ -9,11 +9,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 type toolCallDemo struct {
 	historyOpen        [4]bool
+	planUpdates        int
+	planOpen           [4]bool
 	scenario           int
 	expanded, rejected bool
 	started            time.Time
@@ -23,7 +26,6 @@ const (
 	callCheck = iota
 	callFail
 	callWrite
-	callPlan
 )
 
 func toolCallElapsed(elapsed time.Duration) string {
@@ -59,9 +61,6 @@ func (d *toolCallDemo) render(c *ui.Context) {
 	case callWrite:
 		preface, result = "callWriteIntro", "callWriteOutput"
 		o.Name, o.Icon, o.Summary = text("callWriteName"), icons.FilePenLine(), "notes/review.md"
-	case callPlan:
-		preface, result = "callPlanIntro", "callPlanOutput"
-		o.Name, o.Icon, o.Summary = text("callPlanName"), icons.ListTodo(), text("callPlanSummary")
 	}
 	if running {
 		o.Busy, o.Failed, o.Status, o.Elapsed, o.StatusIcon = true, false, text("callBusy"), toolCallElapsed(elapsed), icons.Clock()
@@ -73,7 +72,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 			}
 			c.After(700*time.Millisecond - elapsed)
 		} else {
-			result = []string{"callCheckProgress", "callCheckProgress", "callWriteProgress", "callPlanProgress"}[d.scenario]
+			result = []string{"callCheckProgress", "callCheckProgress", "callWriteProgress"}[d.scenario]
 		}
 		c.After(duration - elapsed)
 	} else if waiting {
@@ -100,8 +99,6 @@ func (d *toolCallDemo) render(c *ui.Context) {
 				output = "FAIL · TestExportOrder\nwant: [B A]\n got: [A B]\nexit status 1"
 			case callWrite:
 				output = "+ " + text("callCheckOutput")
-			case callPlan:
-				output = text("callPlanDetail")
 			}
 		}
 		ui.Text(c, output).FontSize(12).TextColor(t.TextMuted)
@@ -114,10 +111,36 @@ func (d *toolCallDemo) render(c *ui.Context) {
 				Detail: func() { ui.Text(c, detail).FontSize(12).TextColor(t.TextMuted) },
 			})
 		}
+		// Each invocation keeps the plan it recorded, including its own disclosure.
+		tasks := [...]string{"callTaskLocate", "callTaskOrder", "callTaskRace", "callTaskFuzz", "callTaskVerify"}
+		plan := func(index int) {
+			done := index + 2
+			summary := fmt.Sprintf("%s · %d/%d", text("callPlanTitle"), done, len(tasks))
+			card.ToolCall(c.Key(fmt.Sprintf("plan-%d", index)), &d.planOpen[index], card.ToolCallOptions{
+				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), Summary: summary,
+				Status: text("callPlanRecorded"), Succeeded: true,
+				ResultMark: func() {
+					progressring.Ring(c, progressring.Options{Total: len(tasks), Completed: done, Size: 16, Color: t.TextMuted, ReduceMotion: true})
+				},
+				Detail: func() {
+					for i, key := range tasks {
+						mark, state := icons.Circle(), text("callTaskPending")
+						if i < done {
+							mark, state = icons.CircleCheck(), text("callDone")
+						}
+						ui.Row(c).Gap(7).AlignItems(ui.Center).Label(text(key) + " · " + state).Children(func() {
+							ui.Icon(c, mark).Size(13, 13).TextColor(t.TextMuted).AccessHidden(true)
+							ui.Text(c, text(key)).FontSize(12)
+						})
+					}
+				},
+			})
+		}
 		paragraph("callTraceIntro")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), 300*time.Millisecond, "tests/export/order_test.go:24")
 			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), 100*time.Millisecond, text("callTraceExpectation"))
+			plan(0)
 		})
 		paragraph("callTraceFinding")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
@@ -129,9 +152,16 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		if !running && !waiting {
 			ui.Text(c, text(result)).FontSize(14).LineHeight(1.5)
 		}
+		if d.planUpdates > 0 {
+			ui.Column(c).FillWidth().Gap(5).Children(func() {
+				for i := 1; i <= d.planUpdates; i++ {
+					plan(i)
+				}
+			})
+		}
 		ui.Divider(c)
 		ui.Row(c).FillWidth().Wrap().Gap(5).Children(func() {
-			for i, k := range []string{"callCheckAction", "callFailAction", "callWriteAction", "callPlanAction"} {
+			for i, k := range []string{"callCheckAction", "callFailAction", "callWriteAction"} {
 				button.Button(c, text(k), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
 					d.scenario, d.started, d.rejected, d.expanded = i, c.Now(), false, false
 					if i == callWrite {
@@ -139,6 +169,9 @@ func (d *toolCallDemo) render(c *ui.Context) {
 					}
 				})
 			}
+			button.Button(c, text("callPlanAction"), button.ButtonOptions{Style: button.ButtonStyle{
+				Size: button.Small, Variant: button.Quiet, Disabled: d.planUpdates+2 >= len(tasks),
+			}}).OnClick(func() { d.planUpdates++ })
 		})
 	})
 }
