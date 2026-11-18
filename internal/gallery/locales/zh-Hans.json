@@ -1,4 +1,13 @@
 {
+  "callApprovalCommands": "运行 {count} 行命令",
+  "callApprovalDescription": "检查图表源码并删除临时预览文件。",
+  "callApprovalDirectory": "工作目录",
+  "callApprovalFile": "文件",
+  "callApprovalReplay": "重放审批",
+  "callApprovalOnce": "允许一次",
+  "callApprovalAllowedOnce": "已允许 · 仅本次",
+  "callApprovalCommandBlock": "Command",
+  "callApprovalNoteBlock": "Markdown",
   "callHostCapture": "示例",
   "callFamilies": "示例",
   "callReferences": "示例",

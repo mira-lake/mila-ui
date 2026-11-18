@@ -87,6 +87,8 @@ type inventoryMaterial struct {
 	Equivalent                             bool
 	Plan                                   *struct{ Completed, Total int }
 	Related                                *inventoryMaterial
+	Execution                              *sessionEntry
+	approval                               commandApproval
 	facts                                  []toolCallFact
 }
 
@@ -104,6 +106,13 @@ var inventoryMaterials = func() map[string]inventoryMaterial {
 		panic(err)
 	}
 	for key, m := range materials {
+		if key == "callHeadPermission" {
+			for _, payload := range []string{m.Input, m.Output} {
+				if err := json.Unmarshal([]byte(payload), &m.approval); err != nil {
+					panic(err)
+				}
+			}
+		}
 		m.facts = inventoryFacts(key, m)
 		materials[key] = m
 	}
@@ -144,6 +153,10 @@ func (h recordedToolHead) inCustomView(m inventoryMaterial) bool {
 }
 
 func (m inventoryMaterial) headerSummary(locale string) string {
+	if m.approval.Prompt != "" {
+		count := 1 + strings.Count(strings.TrimRight(m.approval.Prompt, "\n"), "\n")
+		return galleryText(locale, "callApprovalCommands", map[string]any{"count": count})
+	}
 	if m.Tool == "mila.capacity_retry" && len(m.facts) != 0 {
 		parts := make([]string, 0, len(m.facts))
 		for _, fact := range m.facts {
@@ -174,6 +187,9 @@ func inventoryStatus(m inventoryMaterial) string {
 		}
 		return "callSessionFailure"
 	case "approved":
+		if m.approval.Decision == "accept" {
+			return "callApprovalAllowedOnce"
+		}
 		return "callAllowed"
 	case "denied":
 		return "callDenied"
@@ -206,6 +222,10 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	if state == nil {
 		state = &sessionRowState{}
 		d.replay[key] = state
+	}
+	if head.key == "callHeadPermission" && d.source == "families" {
+		d.commandApproval.render(c, nameWidth, m, state)
+		return
 	}
 	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon()}
 	if (m.Status == "waiting" || m.Status == "pending") && head.key != "callHeadPermission" && head.key != "callHeadAsk" && head.key != "callHeadSecret" {

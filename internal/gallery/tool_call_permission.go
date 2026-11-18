@@ -1,0 +1,102 @@
+package gallery
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+)
+
+// The projection keeps the proposed prompt and its decision in separate records.
+type commandApproval struct {
+	Prompt, Reason, Decision string
+}
+
+// Empty outcome displays the original decision. Replay disclosures and choices
+// are separate from the original record shared by the reference views.
+type commandApprovalReplay struct {
+	outcome            string
+	request, execution sessionRowState
+}
+
+func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventoryMaterial, original *sessionRowState) {
+	text := func(key string) string { return galleryText(c.Locale(), key) }
+	outcome, row := m.Status, original
+	if r.outcome != "" {
+		outcome, row = r.outcome, &r.request
+	}
+	view := m
+	view.Status = outcome
+	o := card.ToolCallOptions{
+		NameWidth: width, Name: text("callHeadPermissionName"), Icon: icons.Shield(),
+		Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(view)),
+		Detail: func() {
+			description := m.approval.Reason
+			if description == "" {
+				description = text("callApprovalDescription")
+			}
+			proposal := permissionProposal{
+				description: description, targetLabel: text("callApprovalDirectory"), target: m.Execution.Item.Cwd,
+				title: text("callApprovalCommandBlock"), language: "sh", body: m.approval.Prompt,
+			}
+			proposal.render(c, row)
+		},
+	}
+	applyToolCallOutcome(c, &o, outcome)
+	if row.open {
+		o.Actions = func() {
+			if outcome == "pending" {
+				permissionDecisions(c, func(allow bool) {
+					if r.outcome != "pending" {
+						return
+					}
+					r.outcome = "denied"
+					if allow {
+						r.outcome = "approved"
+					}
+					r.request.open = false
+				})
+				return
+			}
+			permissionFooter(c, func() {
+				button.Button(c.Key("replay"), text("callApprovalReplay"), button.ButtonOptions{Icon: icons.RotateCcw(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+					*r = commandApprovalReplay{outcome: "pending", request: sessionRowState{open: true}}
+				})
+			})
+		}
+	}
+	card.ToolCall(c.Key("command-approval"), &row.open, o)
+	if r.outcome == "approved" {
+		entry := m.Execution
+		exec := entry.header(c.Locale())
+		exec.NameWidth, exec.Summary = width, o.Summary
+		exec.Detail = func() { entry.Item.detail(c, &r.execution) }
+		card.ToolCall(c.Key("approved-execution"), &r.execution.open, exec)
+	}
+}
+
+type permissionProposal struct {
+	description, targetLabel, target string
+	title, language, body            string
+	wrap                             bool
+}
+
+func (p permissionProposal) render(c *ui.Context, row *sessionRowState) {
+	ui.Text(c, p.description).FontSize(13).LineHeight(1.45).FillWidth().MinWidth(0)
+	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Baseline).Children(func() {
+		ui.Text(c, p.targetLabel).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0)
+		ui.Text(c, p.target).Font("monospace").FontSize(12).MinWidth(0)
+	})
+	row.block(c, "proposal", p.title, p.language, p.body, p.wrap)
+}
+
+func permissionFooter(c *ui.Context, body func()) {
+	ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.End).Gap(6).Children(body)
+}
+
+func permissionDecisions(c *ui.Context, choose func(bool)) {
+	permissionFooter(c, func() {
+		button.Button(c.Key("deny"), galleryText(c.Locale(), "callDeny"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { choose(false) })
+		button.Button(c.Key("allow"), galleryText(c.Locale(), "callApprovalOnce"), button.ButtonOptions{Icon: icons.Check(), Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { choose(true) })
+	})
+}

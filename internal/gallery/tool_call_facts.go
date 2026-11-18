@@ -24,7 +24,7 @@ func (f toolCallFact) value(locale string) string {
 
 func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 	var request struct {
-		Prompt, Question      string
+		Question              string
 		Attempt, DelaySeconds int
 	}
 	var result struct {
@@ -43,7 +43,7 @@ func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 			facts = append(facts, toolCallFact{text: step.Text, taskStatus: step.Status})
 		}
 		return facts
-	case "callHeadPermission", "callHeadAsk", "callHeadSecret", "callHeadRetry":
+	case "callHeadAsk", "callHeadSecret", "callHeadRetry":
 		if err := json.Unmarshal([]byte(m.Input), &request); err != nil {
 			panic(err)
 		}
@@ -55,8 +55,6 @@ func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 		panic(err)
 	}
 	switch key {
-	case "callHeadPermission":
-		return []toolCallFact{{label: "callRequestLabel", text: request.Prompt}, {label: "callDecisionLabel", message: inventoryStatus(m)}}
 	case "callHeadAsk":
 		return []toolCallFact{{label: "callQuestionLabel", text: request.Question}, {label: "callAnswerLabel", text: result.Answer}}
 	case "callHeadSecret":

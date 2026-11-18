@@ -65,13 +65,13 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 		t.Fatal("denied write was not preserved")
 	}
 	mustClick(t, tt, "请求写入")
-	mustClick(t, tt, "允许写入")
+	mustClick(t, tt, "允许一次")
 	tt.Advance(3 * time.Second)
-	if !tt.HasText("写入授权 notes/review.md 已允许") || !tt.HasText("写入授权 notes/review.md 已拒绝") || !tt.HasText("追加记录 notes/review.md 已完成") || !tt.HasText("检查结论已追加到审阅记录。") {
+	if !tt.HasText("写入授权 notes/review.md 已允许 · 仅本次") || !tt.HasText("写入授权 notes/review.md 已拒绝") || !tt.HasText("追加记录 notes/review.md 已完成") || !tt.HasText("检查结论已追加到审阅记录。") {
 		t.Fatal("approved invocation did not complete")
 	}
-	mustClick(t, tt, "写入授权 notes/review.md 已允许")
-	if !tt.HasText("拟追加") || tt.HasText("允许写入") {
+	mustClick(t, tt, "写入授权 notes/review.md 已允许 · 仅本次")
+	if !tt.HasText("拟追加") || tt.HasText("允许一次") {
 		t.Fatal("recorded approval lost the proposal or still accepts input")
 	}
 	shot(t, tt, "permission-recorded")
@@ -643,6 +643,75 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 						t.Fatal("missing recorded retry receipt")
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestToolCallCommandApprovalReplay(t *testing.T) {
+	if err := galleryfont.Register(); err != nil {
+		t.Fatal(err)
+	}
+	m := inventoryMaterials["callHeadPermission"]
+	entry := m.Execution
+	if entry == nil || entry.Item.ID != m.Event || entry.Item.shellCommand() != m.approval.Prompt || entry.Line != 2433 {
+		t.Fatal("proposal and execution must identify the same captured command")
+	}
+	lines := strings.Split(m.approval.Prompt, "\n")
+	if len(lines) != 6 || !strings.HasPrefix(lines[5], "rm -f -- ") || entry.Item.Exit == nil || *entry.Item.Exit != 0 {
+		t.Fatal("incomplete captured cleanup or execution receipt")
+	}
+	for _, tc := range []struct {
+		locale string
+		width  int
+	}{{"zh-Hans", 780}, {"en", 360}} {
+		t.Run(tc.locale, func(t *testing.T) {
+			var d toolCallDemo
+			tt := ui.NewTester(func(c *ui.Context) {
+				palette := theme.Theme(tc.width > 360)
+				palette.Font = galleryfont.Family
+				c.SetTheme(palette)
+				ui.Column(c).Fill().Background(palette.Background).Children(func() { d.render(c) })
+			}, tc.width, 1000)
+			tt.SetLocale(tc.locale)
+			text := func(k string) string { return galleryText(tc.locale, k) }
+			header := func(status string) string {
+				return strings.Join([]string{text("callHeadPermissionName"), m.headerSummary(tc.locale), text(status)}, " ")
+			}
+			execution := entry.header(tc.locale)
+			executionLabel := strings.Join([]string{text("callCommand"), m.headerSummary(tc.locale), execution.Status, execution.Elapsed}, " ")
+			mustClick(t, tt, text("callFamilySemantic"))
+			mustClick(t, tt, header("callApprovalAllowedOnce"))
+			mustClick(t, tt, text("callApprovalReplay"))
+			replay := &d.commandApproval
+			if replay.request.blocks["proposal"].Wrap || replay.request.blocks["proposal"].Source() != m.approval.Prompt || !tt.HasText(entry.Item.Cwd) || tt.HasText(executionLabel) {
+				t.Fatal("pending approval lost its payload or exposed an execution")
+			}
+			allow, ok := tt.Find(text("callApprovalOnce"))
+			deny, found := tt.Find(text("callDeny"))
+			head, visible := tt.Find(header("callWaiting"))
+			if !ok || !found || !visible || deny.X >= allow.X || deny.Y != allow.Y || head.X+head.W-allow.X-allow.W > 18 {
+				t.Fatalf("expected trailing approval actions: header %v deny %v allow %v", head, deny, allow)
+			}
+			shot(t, tt, "command-approval-"+tc.locale)
+			mustClick(t, tt, text("callDeny"))
+			if replay.request.open || tt.HasText(executionLabel) {
+				t.Fatal("denial must end this replay")
+			}
+			mustClick(t, tt, header("callDenied"))
+			mustClick(t, tt, text("callApprovalReplay"))
+			mustClick(t, tt, text("callApprovalOnce"))
+			if replay.request.open || tt.HasText(text("callApprovalOnce")) {
+				t.Fatal("approval still accepts input")
+			}
+			mustClick(t, tt, executionLabel)
+			if replay.execution.blocks["out"].Source() != *entry.Item.Output || !tt.HasText("exit 0") {
+				t.Fatal("missing execution receipt")
+			}
+			mustClick(t, tt, text("callReferences"))
+			mustClick(t, tt, text("callSessionInventory"))
+			if !tt.HasText(header("callApprovalAllowedOnce")) || tt.HasText(text("callApprovalReplay")) {
+				t.Fatal("reference must remain the historical decision")
 			}
 		})
 	}

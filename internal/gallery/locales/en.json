@@ -1,4 +1,13 @@
 {
+  "callApprovalCommands": "Run a {count}-line command",
+  "callApprovalDescription": "Check chart sources and remove the temporary preview file.",
+  "callApprovalDirectory": "Directory",
+  "callApprovalFile": "File",
+  "callApprovalReplay": "Replay approval",
+  "callApprovalOnce": "Allow once",
+  "callApprovalAllowedOnce": "Allowed · Once",
+  "callApprovalCommandBlock": "Command",
+  "callApprovalNoteBlock": "Markdown",
   "callHostCapture": "Example",
   "callFamilies": "Example",
   "callReferences": "Example",

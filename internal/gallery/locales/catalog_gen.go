@@ -34,6 +34,78 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallApprovalCommands returns a localized message.
+func CallApprovalCommands(count string) string { return In(i18n.Locale()).CallApprovalCommands(count) }
+
+// CallApprovalCommands returns a localized message.
+func (msgs Messages) CallApprovalCommands(count string) string {
+	return Catalog.Format(msgs.locale, "callApprovalCommands", map[string]any{"count": count})
+}
+
+// CallApprovalDescription returns a localized message.
+func CallApprovalDescription() string { return In(i18n.Locale()).CallApprovalDescription() }
+
+// CallApprovalDescription returns a localized message.
+func (msgs Messages) CallApprovalDescription() string {
+	return Catalog.Format(msgs.locale, "callApprovalDescription", nil)
+}
+
+// CallApprovalDirectory returns a localized message.
+func CallApprovalDirectory() string { return In(i18n.Locale()).CallApprovalDirectory() }
+
+// CallApprovalDirectory returns a localized message.
+func (msgs Messages) CallApprovalDirectory() string {
+	return Catalog.Format(msgs.locale, "callApprovalDirectory", nil)
+}
+
+// CallApprovalFile returns a localized message.
+func CallApprovalFile() string { return In(i18n.Locale()).CallApprovalFile() }
+
+// CallApprovalFile returns a localized message.
+func (msgs Messages) CallApprovalFile() string {
+	return Catalog.Format(msgs.locale, "callApprovalFile", nil)
+}
+
+// CallApprovalReplay returns a localized message.
+func CallApprovalReplay() string { return In(i18n.Locale()).CallApprovalReplay() }
+
+// CallApprovalReplay returns a localized message.
+func (msgs Messages) CallApprovalReplay() string {
+	return Catalog.Format(msgs.locale, "callApprovalReplay", nil)
+}
+
+// CallApprovalOnce returns a localized message.
+func CallApprovalOnce() string { return In(i18n.Locale()).CallApprovalOnce() }
+
+// CallApprovalOnce returns a localized message.
+func (msgs Messages) CallApprovalOnce() string {
+	return Catalog.Format(msgs.locale, "callApprovalOnce", nil)
+}
+
+// CallApprovalAllowedOnce returns a localized message.
+func CallApprovalAllowedOnce() string { return In(i18n.Locale()).CallApprovalAllowedOnce() }
+
+// CallApprovalAllowedOnce returns a localized message.
+func (msgs Messages) CallApprovalAllowedOnce() string {
+	return Catalog.Format(msgs.locale, "callApprovalAllowedOnce", nil)
+}
+
+// CallApprovalCommandBlock returns a localized message.
+func CallApprovalCommandBlock() string { return In(i18n.Locale()).CallApprovalCommandBlock() }
+
+// CallApprovalCommandBlock returns a localized message.
+func (msgs Messages) CallApprovalCommandBlock() string {
+	return Catalog.Format(msgs.locale, "callApprovalCommandBlock", nil)
+}
+
+// CallApprovalNoteBlock returns a localized message.
+func CallApprovalNoteBlock() string { return In(i18n.Locale()).CallApprovalNoteBlock() }
+
+// CallApprovalNoteBlock returns a localized message.
+func (msgs Messages) CallApprovalNoteBlock() string {
+	return Catalog.Format(msgs.locale, "callApprovalNoteBlock", nil)
+}
+
 // CallHostCapture returns a localized message.
 func CallHostCapture() string { return In(i18n.Locale()).CallHostCapture() }
 

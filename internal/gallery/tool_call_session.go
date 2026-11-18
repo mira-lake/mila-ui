@@ -36,13 +36,13 @@ type sessionEntry struct {
 type parsedSessionCommand struct{ Type, Path, Query string }
 
 type sessionItem struct {
-	ID, Type, Status string
-	Command          []string
-	Parsed           []parsedSessionCommand `json:"parsed_cmd"`
-	Output           *string                `json:"aggregated_output"`
-	Exit             *int                   `json:"exit_code"`
-	Duration         *struct{ Secs, Nanos int64 }
-	Changes          map[string]struct {
+	ID, Type, Status, Cwd string
+	Command               []string
+	Parsed                []parsedSessionCommand `json:"parsed_cmd"`
+	Output                *string                `json:"aggregated_output"`
+	Exit                  *int                   `json:"exit_code"`
+	Duration              *struct{ Secs, Nanos int64 }
+	Changes               map[string]struct {
 		Type, Content string
 		Diff          string `json:"unified_diff"`
 		MovePath      string `json:"move_path"`

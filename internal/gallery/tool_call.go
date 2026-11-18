@@ -20,11 +20,12 @@ type toolCallDemo struct {
 	reference string
 	replay    map[string]*sessionRowState
 
-	history     [4]sessionRowState
-	initial     toolCallRecord
-	planOpen    [4]bool
-	planUpdates int
-	events      []*toolCallRecord
+	commandApproval commandApprovalReplay
+	history         [4]sessionRowState
+	initial         toolCallRecord
+	planOpen        [4]bool
+	planUpdates     int
+	events          []*toolCallRecord
 }
 
 type toolCallRecord struct {
@@ -242,21 +243,27 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 					}
 					options := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
 						Icon: icons.Shield(), Status: text(label),
-						Detail: func() { ui.Text(c, text("callWriteContent")).FontSize(12).TextColor(t.TextMuted) },
+						Detail: func() {
+							proposal := permissionProposal{
+								description: text("callWriteContent"), targetLabel: text("callApprovalFile"), target: "notes/review.md",
+								title: text("callApprovalNoteBlock"), language: "markdown", body: text("callCheckOutput"), wrap: true,
+							}
+							proposal.render(c, &record.reader)
+						},
 					}
 					applyToolCallOutcome(c, &options, outcome)
 					if pending && record.expanded {
 						options.Actions = func() {
-							button.Button(c, text("callAllow"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
+							permissionDecisions(c, func(allow bool) {
 								if record.decision != "" {
 									return
 								}
-								record.decision, record.expanded = "callAllowed", false
-								d.events = append(d.events, &toolCallRecord{kind: callWrite, started: c.Now()})
-							})
-							button.Button(c, text("callDeny"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
-								if record.decision == "" {
-									record.decision, record.expanded = "callDenied", false
+								record.expanded = false
+								if allow {
+									record.decision = "callApprovalAllowedOnce"
+									d.events = append(d.events, &toolCallRecord{kind: callWrite, started: c.Now()})
+								} else {
+									record.decision = "callDenied"
 								}
 							})
 						}
