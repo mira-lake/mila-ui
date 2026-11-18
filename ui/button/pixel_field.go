@@ -18,6 +18,8 @@ const (
 	pixelFoldBand   = float32(4.5)
 	pixelFoldTail   = float32(9)
 	pixelDecay      = 420 * time.Millisecond
+	pixelMaxCols    = 512
+	pixelMaxRows    = 16
 )
 
 type pixelFieldKey struct{}
@@ -47,8 +49,7 @@ type pixelField struct {
 	px, py         float32
 	pointerPressed bool
 	busy           bool
-	reduced        bool
-	disabled       bool
+	still          bool
 
 	ripples    []pixelRipple
 	foldActive bool
@@ -57,46 +58,51 @@ type pixelField struct {
 	foldNext   time.Time
 }
 
-// prepare records pointer and state edges during a build. Painting only reads
-// the stored values, so a repaint never has to rebuild the view.
-func (f *pixelField) prepare(c *ui.Context, b ui.Element, style ButtonStyle) {
-	now := c.Now()
-	reduced := style.ReduceMotion || c.Preferences().ReduceMotion
-	if f.busy != style.Busy {
-		f.busy = style.Busy
-		if style.Busy {
-			f.foldActive = false
-			f.foldNext = now
-			if !reduced {
-				f.addRipple(now, f.w/2, f.h/2, .85)
+// prepare records input and host state during a build so repainting only needs
+// local field state.
+func (f *pixelField) prepare(now time.Time, b ui.Element, busy, still bool) {
+	wasBusy, wasStill := f.busy, f.still
+	f.busy, f.still = busy, still
+	if still {
+		if !wasStill {
+			f.hovering, f.pointerPressed, f.foldActive = false, false, false
+			f.ripples = f.ripples[:0]
+			for i := range f.cells {
+				f.cells[i].lit = 0
 			}
-		} else if !reduced {
-			f.addRipple(now, f.w/2, f.h/2, .7)
 		}
+		return
 	}
-	f.reduced = reduced
-	f.disabled = style.Disabled || (b.IsDisabled() && !style.Busy)
-	if f.reduced || f.disabled {
-		f.hovering = false
-		f.pointerPressed = false
+	if busy && (!wasBusy || wasStill) {
+		f.foldActive = false
+		f.foldNext = now
+	}
+	if !wasStill && busy != wasBusy {
+		strength := float32(.7)
+		if busy {
+			strength = .85
+		}
+		f.addRipple(now, f.w/2, f.h/2, strength)
+	}
+	if busy {
+		f.hovering, f.pointerPressed = false, false
 		return
 	}
 	x, y, over := b.PointerPosition()
-	if over && !f.hovering && !f.busy {
+	if over && !f.hovering {
 		f.addRipple(now, x, y, .55)
 	}
 	f.hovering, f.px, f.py = over, x, y
-	if b.PressedInside() {
-		f.pointerPressed = true
+	mouseButton, pressed := b.PressedButton()
+	primary := pressed && mouseButton == 0
+	if primary && !f.pointerPressed && b.PressedInside() {
 		f.addRipple(now, x, y, 1)
 	}
-	if b.Clicked() && !f.pointerPressed {
+	if b.Clicked() && !primary && !f.pointerPressed {
 		// Keyboard activation has no pointer origin; center the receipt.
 		f.addRipple(now, f.w/2, f.h/2, 1)
 	}
-	if !b.Pressed() {
-		f.pointerPressed = false
-	}
+	f.pointerPressed = primary
 }
 
 func (f *pixelField) addRipple(now time.Time, x, y, strength float32) {
@@ -110,11 +116,16 @@ func (f *pixelField) addRipple(now time.Time, x, y, strength float32) {
 }
 
 func (f *pixelField) paint(p *ui.Painter, r ui.Rect) {
-	if r.W <= 0 || r.H <= 0 {
+	if !(r.W > 0 && r.H > 0) || math.IsInf(float64(r.W+r.H), 0) {
 		return
 	}
 	f.ensureSize(r)
 	now := p.Now()
+	if f.still {
+		f.last = now
+		f.draw(p, r)
+		return
+	}
 	dt := float32(0)
 	if !f.last.IsZero() {
 		dt = float32(now.Sub(f.last).Seconds())
@@ -132,21 +143,11 @@ func (f *pixelField) paint(p *ui.Painter, r ui.Rect) {
 			f.cells[i].lit = 0
 		}
 	}
-	if !f.reduced {
-		f.animate(now, norm)
-	} else {
-		f.ripples = f.ripples[:0]
-		for i := range f.cells {
-			f.cells[i].lit = 0
-		}
-	}
+	f.animate(now, norm)
 	f.draw(p, r)
-	if f.reduced {
-		return
-	}
 	// A busy field with nothing left to fade sleeps until its next pass, so a
 	// minutes-long host action paints nothing between passes.
-	if f.sleeping(now) {
+	if f.sleeping() {
 		if delay := f.foldNext.Sub(now); delay > 0 {
 			p.After(delay)
 			return
@@ -161,7 +162,7 @@ func (f *pixelField) paint(p *ui.Painter, r ui.Rect) {
 
 // sleeping reports a busy field between passes: no fold is crossing, no ripple
 // is alive and every cell has faded back to its rest texture.
-func (f *pixelField) sleeping(now time.Time) bool {
+func (f *pixelField) sleeping() bool {
 	if !f.busy || f.foldActive || len(f.ripples) > 0 {
 		return false
 	}
@@ -179,15 +180,20 @@ func (f *pixelField) ensureSize(r ui.Rect) {
 	}
 	f.w, f.h = r.W, r.H
 	f.cells = f.cells[:0]
-	cols := int(math.Ceil(float64(f.w / pixelPitch)))
-	rows := int(math.Ceil(float64(f.h / pixelPitch)))
-	offsetX := (f.w - float32(cols)*pixelPitch) / 2
-	offsetY := (f.h - float32(rows)*pixelPitch) / 2
+	// Fluent size overrides can produce a large box even in a small scroll
+	// viewport. Spread the capped grid across it while retaining the normal
+	// 4-DIP pitch for standard buttons.
+	cols := int(min(math.Ceil(float64(f.w)/float64(pixelPitch)), pixelMaxCols))
+	rows := int(min(math.Ceil(float64(f.h)/float64(pixelPitch)), pixelMaxRows))
+	pitchX := max(pixelPitch, f.w/float32(cols))
+	pitchY := max(pixelPitch, f.h/float32(rows))
+	offsetX := (f.w - float32(cols)*pitchX + pitchX - pixelPitch) / 2
+	offsetY := (f.h - float32(rows)*pitchY + pitchY - pixelPitch) / 2
 	for row := range rows {
 		for col := range cols {
 			f.cells = append(f.cells, pixelCell{
-				x:     offsetX + float32(col)*pixelPitch,
-				y:     offsetY + float32(row)*pixelPitch,
+				x:     offsetX + float32(col)*pitchX,
+				y:     offsetY + float32(row)*pitchY,
 				base:  pixelBaseAlpha(),
 				level: pixelSparkLevel(),
 			})
@@ -230,8 +236,9 @@ func (f *pixelField) animate(now time.Time, norm float32) {
 	f.animateRipples(now, norm)
 	if f.busy {
 		f.animateFold(now, norm)
-		if rand.Float32() < .008*norm {
-			f.spark(rand.IntN(len(f.cells)), 1)
+		if f.foldActive && rand.Float32() < .008*norm {
+			cell := &f.cells[rand.IntN(len(f.cells))]
+			f.light(cell, cell.level)
 		}
 	}
 }
@@ -318,14 +325,6 @@ func (f *pixelField) animateFold(now time.Time, norm float32) {
 			}
 		}
 	}
-}
-
-func (f *pixelField) spark(index int, scale float32) {
-	if len(f.cells) == 0 {
-		return
-	}
-	cell := &f.cells[index%len(f.cells)]
-	f.light(cell, cell.level*scale)
 }
 
 func (f *pixelField) light(cell *pixelCell, value float32) {
