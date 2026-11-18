@@ -9,12 +9,14 @@ import (
 // ToolCallOptions describes a single invocation. All displayed strings are
 // caller-localized. Detail and Actions build synchronously on this frame.
 // Busy enables a small activity marker; Attention tints a pending decision.
+// Succeeded presents an idle successful result with a quiet checkmark; Status
+// still supplies its accessible description.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
-	Name, Summary, Status, Elapsed string
-	Icon, StatusIcon               *ui.SVG
-	Busy, Attention, Failed        bool
-	Detail, Actions                func()
+	Name, Summary, Status, Elapsed     string
+	Icon, StatusIcon                   *ui.SVG
+	Busy, Attention, Failed, Succeeded bool
+	Detail, Actions                    func()
 }
 
 // ToolCall renders one disclosure row. Keep expanded with the invocation so
@@ -31,7 +33,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	if o.Failed {
 		ink = t.Danger.Mix(t.Text, .22)
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Radius(9).Background(fill).Border(1, edge).Role(ui.RoleGroup)
+	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
 	return root.Children(func() {
 		c.Key("head")
 		var head ui.Element
@@ -41,24 +43,29 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		} else {
 			head = ui.Row(c)
 		}
-		head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))).FillWidth().MinWidth(0).MinHeight(42).Padding(6, 10).Gap(8).Radius(8).AlignItems(ui.Center)
+		head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))).FillWidth().MinWidth(0).MinHeight(26).Padding(2, 8).Gap(6).Radius(5).AlignItems(ui.Center)
 		if disclose && head.Hovered() {
 			head.Background(t.Text.Alpha(.032))
 		}
 		head.Children(func() {
 			if o.Icon != nil {
-				ui.Box(c).Size(24, 24).Radius(6).Background(t.Text.Alpha(.045)).Center().Shrink(0).Children(func() { ui.Icon(c, o.Icon).Size(14, 14).TextColor(t.TextMuted).AccessHidden(true) })
+				ui.Icon(c, o.Icon).Size(14, 14).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 			}
 			ui.Text(c, o.Name).FontSize(13).FontWeight(600).MinWidth(0).SingleLine()
 			ui.Text(c, o.Summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Grow(1).SingleLine()
-			if o.Busy && !c.Preferences().ReduceMotion {
-				ui.Spinner(c).Size(12, 12).TextColor(ink).AccessHidden(true)
-			} else if o.StatusIcon != nil {
-				ui.Icon(c, o.StatusIcon).Size(13, 13).TextColor(ink).AccessHidden(true)
-			}
-			ui.Text(c, o.Status).FontSize(11).TextColor(ink).Shrink(0).SingleLine()
 			if o.Elapsed != "" {
 				ui.Text(c, o.Elapsed).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+			}
+			success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
+			if !success && o.Status != "" {
+				ui.Text(c, o.Status).FontSize(11).TextColor(ink).Shrink(0).SingleLine()
+			}
+			if success {
+				ui.Icon(c, icons.Check()).Size(13, 13).TextColor(t.Success.Mix(t.TextMuted, .3)).Shrink(0).AccessHidden(true)
+			} else if o.Busy && !c.Preferences().ReduceMotion {
+				ui.Spinner(c).Size(13, 13).Shrink(0).TextColor(ink).AccessHidden(true)
+			} else if o.StatusIcon != nil {
+				ui.Icon(c, o.StatusIcon).Size(13, 13).Shrink(0).TextColor(ink).AccessHidden(true)
 			}
 			if disclose {
 				arrow := icons.ChevronRight()

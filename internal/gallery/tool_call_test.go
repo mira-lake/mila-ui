@@ -13,6 +13,12 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-01")
 	tt := ui.NewTester(s.View, 1100, 720)
+	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
+	body, bodyFound := tt.Find(galleryText("zh-Hans", "callCheckIntro"))
+	if !found || !bodyFound || body.H <= 0 || head.H+2 > 1.5*body.H {
+		t.Fatalf("folded header plus border exceeds 1.5 body lines: head=%v body=%v", head, body)
+	}
+	t.Logf("folded card including border %.1f DIP, one line of assistant text %.1f DIP", head.H+2, body.H)
 	shot(t, tt, "single-call")
 	mustClick(t, tt, "复现失败")
 	tt.Advance(800 * time.Millisecond)

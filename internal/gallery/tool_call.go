@@ -66,6 +66,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		o.Status, o.Elapsed, o.StatusIcon = text("callDenied"), "", icons.Minus()
 		result = "callDeniedOutput"
 	}
+	o.Succeeded = !running && !waiting && !d.rejected && !o.Failed
 	o.Detail = func() {
 		ui.Text(c, o.Summary).FontSize(12).FontWeight(600)
 		output := text(result)
