@@ -536,10 +536,11 @@ func TestSidebarSelectableBranchNavigatesAndFoldsIndependently(t *testing.T) {
 
 func TestSidebarOrdinaryTooltipOnlyForClippedTitle(t *testing.T) {
 	const title = "A title long enough to be clipped by a narrow navigation rail"
+	currentTitle := title
 	tt := ui.NewTester(func(c *ui.Context) {
 		sidebar.Sidebar(c, []sidebar.SidebarNode{
 			{ID: "short", Label: "Overview"},
-			{ID: "long", Label: title},
+			{ID: "long", Label: currentTitle},
 		}, sidebar.SidebarOptions{}).Width(180).Height(180)
 	}, 390, 240)
 	tt.Frame()
@@ -555,5 +556,11 @@ func TestSidebarOrdinaryTooltipOnlyForClippedTitle(t *testing.T) {
 		if a.Description != want {
 			t.Errorf("%q tooltip metadata = %q, want %q", label, a.Description, want)
 		}
+	}
+	currentTitle = "Short"
+	tt.Frame()
+	tt.Frame()
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, currentTitle); !ok || row.Description != "" {
+		t.Fatalf("renaming a clipped item retained its tooltip: %+v", row)
 	}
 }

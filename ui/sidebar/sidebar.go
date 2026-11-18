@@ -453,8 +453,12 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 
 							title := ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 							if row.LayoutBounds().W > 0 {
-								width, _ := c.MeasureText(0, ui.Span{Text: n.Label, Font: t.Font, Size: fontSize, Weight: fontWeight})
-								if width > title.LayoutBounds().W {
+								measured := ui.Local(row, "title-measurement", func() sidebarTitleMeasurement { return sidebarTitleMeasurement{} })
+								if measured.label != n.Label || measured.font != t.Font || measured.size != fontSize || measured.weight != fontWeight {
+									width, _ := c.MeasureText(0, ui.Span{Text: n.Label, Font: t.Font, Size: fontSize, Weight: fontWeight})
+									*measured = sidebarTitleMeasurement{label: n.Label, font: t.Font, size: fontSize, weight: fontWeight, width: width}
+								}
+								if measured.width > title.LayoutBounds().W {
 									row.Tooltip(n.Label)
 								}
 							}
@@ -604,6 +608,13 @@ func closeSidebarPeers(nodes []SidebarNode, keepID string) {
 		}
 		*sidebarNodeOpen(peer) = false
 	}
+}
+
+type sidebarTitleMeasurement struct {
+	label, font string
+	size        float32
+	weight      int
+	width       float32
 }
 
 const sidebarRowGap = 8
