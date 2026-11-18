@@ -2,12 +2,13 @@ package tabs_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/tabs"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
 func TestTabsNativeSelectionAndCloseIsolation(t *testing.T) {
@@ -46,6 +47,9 @@ func TestTabsNativeSelectionAndCloseIsolation(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("panel three") || tt.HasText("panel one") {
 		t.Fatal("host selection")
+	}
+	if !tt.Focused("one") {
+		t.Fatal("host selection moved keyboard focus")
 	}
 }
 
@@ -288,5 +292,46 @@ func TestTabsCloseRequestPreservesHostSelectionAndCanBeDeclined(t *testing.T) {
 	tt.Key(0, ui.KeyDelete)
 	if requests != 2 || selected != "one" || len(ids) != 2 || !tt.Focused("one") {
 		t.Fatal("component overwrote host-selected close destination")
+	}
+}
+
+func TestTabsInactivePointerCloseKeepsEditorFocus(t *testing.T) {
+	selected, draft, request := "one", "", ""
+	accept := false
+	items := []tabs.TabItem{
+		{ID: "one", Label: "One", Content: func(c *ui.Context) {
+			input.Input(c, &draft, input.InputOptions{Label: "Draft"})
+		}},
+		{ID: "two", Label: "Two", Closable: true},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		tabs.Tabs(c, &selected, items, tabs.TabsOptions{OnClose: func(id string) {
+			request = id
+			if accept {
+				items = items[:1]
+			}
+		}})
+	}, 390, 260)
+	if err := tt.Click("Draft"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("first")
+	if err := tt.Click("关闭Two"); err != nil {
+		t.Fatal(err)
+	}
+	if request != "two" || selected != "one" || !tt.Focused("Draft") {
+		t.Fatalf("declined close interrupted active editing: request=%q, selected=%q, editor focused=%t", request, selected, tt.Focused("Draft"))
+	}
+	tt.Type(" second")
+	if draft != "first second" {
+		t.Fatalf("typing after a declined close wrote %q", draft)
+	}
+	accept = true
+	request = ""
+	if err := tt.Click("关闭Two"); err != nil {
+		t.Fatal(err)
+	}
+	if request != "two" || len(items) != 1 || selected != "one" || !tt.Focused("Draft") {
+		t.Fatalf("approved inactive close interrupted editing: request=%q, pages=%d, selected=%q, editor focused=%t", request, len(items), selected, tt.Focused("Draft"))
 	}
 }

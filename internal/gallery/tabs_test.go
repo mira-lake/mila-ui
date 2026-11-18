@@ -53,6 +53,11 @@ func TestTabsGalleryFormsLocalesAndSettings(t *testing.T) {
 				if !ok || !strings.Contains(a.Description, "Plan updated") {
 					t.Fatal("attention missing native metadata")
 				}
+				tt.Move(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+				tt.Advance(time.Second)
+				if !tt.HasText("Plan\n" + tabsCopy("en", "PlanNotice")) {
+					t.Fatal("hovering the marked page did not reveal the reason")
+				}
 				mustClick(t, tt, "Reveal plan")
 				if s.Tabs.Forms[index].Selected != "plan" || s.Tabs.Forms[index].Notice {
 					t.Fatal("host reveal did not select plan")
@@ -210,5 +215,76 @@ func TestTabsMessagesHaveBothLanguages(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestTabsGalleryResetOrderPreservesOpenPages(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Tabs-07")
+	tt := ui.NewTester(s.View, 1440, 844)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Close Plan")
+	mustClick(t, tt, "Add tab")
+	mustClick(t, tt, "Page notes")
+	tt.Type("new page draft")
+	mustClick(t, tt, "Tab 1")
+	tt.Key(ui.Alt|ui.Shift, ui.KeyLeft)
+	d := &s.Tabs.Forms[6]
+	if d.Pages[len(d.Pages)-2].ID != "extra-1" {
+		t.Fatal("keyboard reorder did not move the added page")
+	}
+	mustClick(t, tt, "Reset tab order")
+	var ids []string
+	for _, p := range d.Pages {
+		ids = append(ids, p.ID)
+	}
+	if got := strings.Join(ids, ","); got != "overview,notes,files,history,extra-1" {
+		t.Fatalf("reset order changed open pages: %s", got)
+	}
+	if d.Selected != "extra-1" || d.Pages[4].Draft != "new page draft" {
+		t.Fatalf("reset lost the selected draft: selected=%q, page=%+v", d.Selected, d.Pages[4])
+	}
+	mustClick(t, tt, "Page notes")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if d.Pages[4].Draft != "" {
+		t.Fatal("reset order discarded native undo")
+	}
+}
+
+func TestTabsGalleryRouteChangeClearsPreviousTabFocus(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Tabs-01")
+	tt := ui.NewTester(s.View, 1440, 844)
+	tt.SetLocale("en")
+	plan, ok := tt.AccessByRole(ui.RoleTab, "Plan")
+	if !ok {
+		t.Fatal("no Plan tab")
+	}
+	tt.Move(plan.Bounds.X+plan.Bounds.W/2, plan.Bounds.Y+plan.Bounds.H/2)
+	tt.Advance(time.Second)
+	mustClick(t, tt, "Plan")
+	mustClick(t, tt, "Page notes")
+	tt.Type("plan draft")
+	mustClick(t, tt, "Plan")
+	if !tt.Focused("Plan") {
+		t.Fatal("plan was not focused on the original form")
+	}
+	s.RestoreBrowserLocation("#components/Tabs-04")
+	tt.Frame()
+	if tt.Focused("Plan") {
+		t.Fatal("focused tab leaked into another form")
+	}
+	tt.Key(0, ui.KeyDelete)
+	if len(s.Tabs.Forms[3].Pages) != 3 || s.Tabs.Forms[3].Selected != "overview" {
+		t.Fatal("keyboard input acted on the previous form's focused identity")
+	}
+	s.RestoreBrowserLocation("#components/Tabs-01")
+	tt.Frame()
+	if s.Tabs.Forms[0].Selected != "plan" || s.Tabs.Forms[0].Pages[1].Draft != "plan draft" {
+		t.Fatal("route change discarded the original form's host state")
 	}
 }

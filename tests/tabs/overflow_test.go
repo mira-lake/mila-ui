@@ -109,3 +109,45 @@ func TestTabsOverflowLongLabelsDoNotOscillate(t *testing.T) {
 		}
 	}
 }
+
+func TestTabsNarrowRTLHostSelectionAndClose(t *testing.T) {
+	const width = 180
+	selected := "overview"
+	items := []tabs.TabItem{
+		{ID: "overview", Label: "Overview"},
+		{ID: "before", Label: "Before"},
+		{ID: "plan", Label: "An intentionally long plan label", Closable: true},
+		{ID: "disabled", Label: "Disabled", Disabled: true},
+		{ID: "after", Label: "After"},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+			Variant: tabs.TabsCard,
+			OnClose: func(id string) {
+				if id != "plan" {
+					t.Errorf("close request targeted %q", id)
+				}
+				items = append(items[:2], items[3:]...)
+			},
+			OnAdd: func() {},
+		})
+	}, width, 240)
+	tt.SetLocale("en")
+	tt.SetDirection(ui.RightToLeft)
+	selected = "plan"
+	tt.Frame()
+	tt.Advance(time.Second)
+	closeLabel := "Close An intentionally long plan label"
+	close, found := tt.Find(closeLabel)
+	earlier, e := tt.AccessByRole(ui.RoleButton, "Scroll to earlier tabs")
+	later, l := tt.AccessByRole(ui.RoleButton, "Scroll to later tabs")
+	if !found || !e || !l || close.X < later.Bounds.X+later.Bounds.W || close.X+close.W > earlier.Bounds.X {
+		t.Fatalf("close target outside RTL viewport: close=%+v, later=%+v, earlier=%+v", close, later.Bounds, earlier.Bounds)
+	}
+	if err := tt.Click(closeLabel); err != nil {
+		t.Fatal(err)
+	}
+	if selected != "after" || !tt.Focused("After") {
+		t.Fatalf("close did not skip disabled neighbor to restore focus: selected=%q, focused=%t", selected, tt.Focused("After"))
+	}
+}

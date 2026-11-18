@@ -550,3 +550,74 @@ func TestTabsRapidConsecutiveDragsMidSpringAndNilSelectedID(t *testing.T) {
 		t.Fatal("pending frames remained after rapid consecutive drags settled")
 	}
 }
+
+func TestTabsDragCancelsWhenHostReordersDuringPress(t *testing.T) {
+	selected := "a"
+	order := []string{"a", "b", "c", "d"}
+	reorders := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		items := make([]tabs.TabItem, len(order))
+		for i, id := range order {
+			items[i] = tabs.TabItem{ID: id, Label: "Document " + id}
+		}
+		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+			Variant: tabs.TabsDeck, ReduceMotion: true,
+			OnReorder: func(string, int) { reorders++ },
+		})
+	}, 540, 200)
+	x, y, _ := tabCenter(t, tt, "Document b")
+	_, _, last := tabCenter(t, tt, "Document d")
+	drop := last.X + last.W - 8
+	tt.Press(x, y)
+	tt.Move(drop, y)
+	order = []string{"a", "b", "d", "c"}
+	selected = "d"
+	tt.Frame()
+	tt.Release(drop, y)
+	tt.Advance(time.Second)
+	if reorders != 0 || selected != "d" || tt.FramePending() {
+		t.Fatalf("stale drag survived host changes: reorder calls=%d, selected=%q, pending=%t", reorders, selected, tt.FramePending())
+	}
+
+	x, y, _ = tabCenter(t, tt, "Document b")
+	_, _, last = tabCenter(t, tt, "Document c")
+	tt.Press(x, y)
+	tt.Move(last.X+last.W-8, y)
+	tt.Release(last.X+last.W-8, y)
+	if reorders != 1 || selected != "d" {
+		t.Fatalf("fresh drag did not recover: reorder calls=%d, selected=%q", reorders, selected)
+	}
+}
+
+func TestTabsHostMoveRevealsSelectionAfterDeclinedDrag(t *testing.T) {
+	selected := "a"
+	order := []string{"a", "b", "c", "d", "e", "f"}
+	requests := 0
+	const width = 310
+	tt := ui.NewTester(func(c *ui.Context) {
+		items := make([]tabs.TabItem, len(order))
+		for i, id := range order {
+			items[i] = tabs.TabItem{ID: id, Label: "Document " + id}
+		}
+		tabs.Tabs(c, &selected, items, tabs.TabsOptions{
+			Variant: tabs.TabsDeck, ReduceMotion: true,
+			OnReorder: func(string, int) { requests++ },
+		})
+	}, width, 200)
+	x, y, _ := tabCenter(t, tt, "Document b")
+	_, _, last := tabCenter(t, tt, "Document c")
+	tt.Press(x, y)
+	tt.Move(last.X+last.W-8, y)
+	tt.Release(last.X+last.W-8, y)
+	if requests != 1 || selected != "a" {
+		t.Fatalf("declined inactive drag: requests=%d, selected=%q", requests, selected)
+	}
+
+	order = []string{"b", "c", "d", "e", "f", "a"}
+	tt.Frame()
+	tt.Advance(time.Second)
+	a, ok := tt.AccessByRole(ui.RoleTab, "Document a")
+	if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > width {
+		t.Fatalf("independent host move left selected tab offscreen: %+v", a.Bounds)
+	}
+}
