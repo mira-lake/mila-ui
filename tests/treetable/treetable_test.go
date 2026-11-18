@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -207,6 +208,121 @@ func TestTreeTableReplacementDoesNotRestoreObsoleteParentClick(t *testing.T) {
 	disabled.SetAllChecked(true)
 	if disabled.CanSelect("group") || disabled.AllCheckState() != ui.CheckOn {
 		t.Fatal("unavailable group blocked aggregate selection")
+	}
+}
+
+func TestTreeTableRefreshUsesKnownSelectionUntilReply(t *testing.T) {
+	s := treeState(t)
+	s.SetChecked("prod", true)
+	req, ok := s.RequestChildren("api")
+	if !ok {
+		t.Fatal("could not refresh a loaded branch")
+	}
+	s.SetChecked("stage", true)
+	if got := s.CheckState("api"); got != ui.CheckOn {
+		t.Errorf("checking all retained children during refresh gave %v, want checked", got)
+	}
+	if got := s.PendingBranchIDs(); len(got) != 0 {
+		t.Errorf("refresh of a known snapshot reported unknown branches: %v", got)
+	}
+	if err := s.ReceiveChildren(req, []treetable.TreeTableRow{{ID: "prod"}, {ID: "stage"}, {ID: "new"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.CheckState("new"); got != ui.CheckOn {
+		t.Errorf("new child received %v after all retained children were checked", got)
+	}
+
+	s.SetChecked("api", true)
+	req, ok = s.RequestChildren("api")
+	if !ok {
+		t.Fatal("could not refresh again")
+	}
+	if got := s.PendingBranchIDs(); len(got) != 0 {
+		t.Errorf("a checked branch with retained children became pending: %v", got)
+	}
+	s.SetChecked("stage", false)
+	if err := s.ReceiveChildren(req, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.CheckState("api"); got != ui.CheckOff {
+		t.Errorf("empty reply revived an obsolete check: %v", got)
+	}
+}
+
+func TestTreeTableSortKeepsCurrentAcrossLargeReorder(t *testing.T) {
+	rows := benchmarkTreeRows(1200)[0].Children
+	s, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var activated []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}, nil, treetable.TreeTableOptions{
+			ReduceMotion: true,
+			Compare:      func(_, a, b string) int { return strings.Compare(a, b) },
+			OnActivate:   func(id string) { activated = append(activated, id) },
+		}).Fill()
+	}, 600, 400)
+	clickTreeRow(t, tt, rows[0].Label)
+	activated = nil
+	s.Sort = ui.SortOrder{Column: "name", Descending: true}
+	tt.Frame()
+	if got := s.CurrentID(); got != rows[0].ID {
+		t.Errorf("current row after reverse sort = %q, want %q", got, rows[0].ID)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !reflect.DeepEqual(activated, []string{rows[0].ID}) {
+		t.Errorf("Enter after reverse sort activated %v, want %q", activated, rows[0].ID)
+	}
+}
+
+func TestTreeTableExpansionAboveCurrentKeepsRowIdentity(t *testing.T) {
+	rows := append(benchmarkTreeRows(1200), treetable.TreeTableRow{ID: "current", Label: "Current"})
+	s, err := treetable.NewTreeTableState(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.TreeTableOptions{ReduceMotion: true}).Fill()
+	}, 600, 400)
+	clickTreeRow(t, tt, "Current")
+	s.SetExpanded("root", true)
+	tt.Frame()
+	if got := s.CurrentID(); got != "current" {
+		t.Errorf("current row after expanding above it = %q, want current", got)
+	}
+}
+
+func TestTreeTableEmptySnapshotClearsCurrentRow(t *testing.T) {
+	s := treeState(t)
+	var activated []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.TreeTableOptions{
+			ReduceMotion: true,
+			OnActivate:   func(id string) { activated = append(activated, id) },
+		}).Fill()
+	}, 600, 400)
+	clickTreeRow(t, tt, "Platform")
+	if got := s.CurrentID(); got != "platform" {
+		t.Fatalf("current row = %q, want platform", got)
+	}
+	if err := s.ReplaceRows(nil); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := s.ReplaceRows([]treetable.TreeTableRow{{ID: "unrelated"}}); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := s.CurrentID(); got != "" {
+		t.Errorf("repopulated tree moved the current row to %q", got)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if len(activated) != 0 {
+		t.Errorf("Enter activated an unrelated row: %v", activated)
 	}
 }
 

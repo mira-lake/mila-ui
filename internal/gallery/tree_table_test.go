@@ -53,6 +53,9 @@ func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
 	if d.Model.CheckedLeafCount() != 4 {
 		t.Fatal("sorting changed checked IDs")
 	}
+	if got := d.Model.CurrentID(); got != "platform" {
+		t.Fatalf("sorting moved the current row to %q", got)
+	}
 	saveTreeEvidence(t, tt, "tree-selection-sorted.png")
 	s.RestoreBrowserLocation("#components/module/table")
 	tt.Frame()
@@ -75,17 +78,25 @@ func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
 }
 
 func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
-	d := newTreeTableDemo(2)
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TreeTable-03")
+	d := s.TreeTables.demo(2, false, false)
 	d.Reduced = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(20).Children(func() { renderTreeTable(c, 2, d, false) })
-	}, 1000, 700)
+	tt := ui.NewTester(s.View, 1440, 1050)
+	legacy, ok := tt.Find("Legacy services")
+	if !ok {
+		t.Fatal("lazy route did not mount the resource rows")
+	}
+	scrollTree := func(delta float32) {
+		tt.Scroll(legacy.X+120, legacy.Y+legacy.H/2, 0, delta)
+	}
 	mustClick(t, tt, "选择 Legacy services")
 	clickGalleryTreeRow(t, tt, "Legacy services")
 	tt.Key(0, ui.KeyRight)
 	if d.Pending.Token == 0 {
-		tt.Scroll(180, 420, 0, 100)
+		scrollTree(100)
 		tt.Advance(time.Second)
 		mustClick(t, tt, "读取子项")
 	}
@@ -98,7 +109,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 		t.Fatal("failed load missing retry")
 	}
 	// The notice is below the last root; use the native table's viewport.
-	tt.Scroll(180, 420, 0, 200)
+	scrollTree(200)
 	tt.Advance(time.Second)
 	saveTreeEvidence(t, tt, "tree-lazy-failed.png")
 	mustClick(t, tt, "重试读取")
@@ -112,7 +123,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 	if d.Model.PendingBranchCount() != 0 {
 		t.Fatal("known children still reported unknown")
 	}
-	tt.Scroll(180, 420, 0, 100)
+	scrollTree(100)
 	tt.Advance(time.Second)
 	if !tt.HasText("Legacy API") || !tt.HasText("Legacy jobs") {
 		t.Fatal("loaded rows missing")
@@ -122,8 +133,6 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 	if tt.FramePending() {
 		t.Fatal("completed load keeps scheduling frames")
 	}
-	d.Model.Close()
-	d.Pending = treetable.TreeTableRequest{}
 }
 
 func TestTreeTableGalleryNarrowThemesAndEvidence(t *testing.T) {
