@@ -41,24 +41,23 @@ type notificationFamily struct {
 	Forms       [7]notificationDemo
 }
 
-func (f *notificationFamily) viewportOptions(app *theme.Appearance, componentsOnly bool) notification.NotificationViewportOptions {
-	if !f.Collapsible {
-		return notification.NotificationViewportOptions{Appearance: app}
-	}
-	placement := notification.NotificationBottomEnd
-	if f.TopEnd {
-		placement = notification.NotificationTopEnd
-	}
-	margin := notification.NotificationInsets{}
-	if componentsOnly && f.TopEnd {
-		margin.Top = 52
-	}
-	return notification.NotificationViewportOptions{
-		Margin:     margin,
-		Stack:      notification.NotificationStackCollapsible,
-		Placement:  placement,
+func (f *notificationFamily) viewportOptions(app *theme.Appearance, toolbarHeight, width, height float32) notification.NotificationViewportOptions {
+	options := notification.NotificationViewportOptions{
+		Margin:     notification.NotificationInsets{Top: toolbarHeight},
 		Appearance: app,
 	}
+	if f.Collapsible {
+		options.Stack = notification.NotificationStackCollapsible
+		if !f.TopEnd {
+			options.Placement = notification.NotificationBottomEnd
+		}
+	} else if width < browserNarrowWidth {
+		// Leave room for page actions when expanded cards span most of the window.
+		const visibleStackHeight = 280
+		const viewportGutters = 16
+		options.Margin.Bottom = max(0, height-toolbarHeight-viewportGutters-visibleStackHeight)
+	}
+	return options
 }
 
 func notificationIndex(id string) int        { return slices.Index(notificationIDs, id) }

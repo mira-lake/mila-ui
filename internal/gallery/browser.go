@@ -97,6 +97,11 @@ var browserModuleKeys = func() map[[2]string]string {
 	return keys
 }()
 
+const (
+	browserToolbarHeight float32 = 56
+	browserNarrowWidth   float32 = 900
+)
+
 func browserModuleKey(group, module string) string {
 	if key, ok := browserModuleKeys[[2]string{group, module}]; ok {
 		return key
@@ -327,7 +332,7 @@ func (s *State) browserView(c *ui.Context) {
 	const navigationWidth = 280
 	const contentsWidth = 208
 	workspaceWidth := min(w, navigationWidth+exampleMeasure+48+contentsWidth)
-	narrow := w < 900
+	narrow := w < browserNarrowWidth
 	wide := w >= 1200
 	b := &s.Browser
 	// Hidden preserves native editor state but still runs Children. Delay an
@@ -347,7 +352,7 @@ func (s *State) browserView(c *ui.Context) {
 	if s.Category == "全部分类" {
 		s.Category = ""
 	}
-	toolbarHeight := float32(56)
+	toolbarHeight := browserToolbarHeight
 	toolbarPad, toolbarGap := float32(24), float32(12)
 	if narrow {
 		toolbarPad, toolbarGap = 16, 8
