@@ -209,14 +209,24 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						}
 
 						c.Key(n.ID)
-						part := tree.Item(open)
+						var part ui.TreeItemParts
+						var row ui.Element
+						if rowDisabled {
+							// TreeBase includes every Item in its arrow-key order,
+							// even though disabled items cannot handle the next key.
+							row = ui.Row(c).Role(ui.RoleTreeItem).Shrink(0).IgnoreInput(true).
+								Expanded(collapsible && *open)
+						} else {
+							part = tree.Item(open)
+							row = part.Row
+						}
 						if collapsible && !before && *open && o.Accordion {
 							closeSidebarPeers(siblings, n.ID)
 						}
 
 						selected := n.ID == o.SelectedID && n.isDestination()
 						activeBranch := branch && !selected && (!topSection || o.TreeGuides) && sidebarContainsDestination(n.Children, o.SelectedID)
-						row := part.Row.Level(depth + 1).Disabled(n.Disabled).Selected(selected)
+						row.Level(depth + 1).Disabled(n.Disabled).Selected(selected)
 						if !o.TreeGuides {
 							row = StyleNavigationRow(c, row, 0, selected).Padding(0, 10).PaddingStart(10 + indent)
 						}
@@ -518,23 +528,29 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							step = connectedIndent
 						}
 						childIndent := indent + step
-						if collapsible {
-							group := part.Group(func() { build(n.Children, depth+1, childIndent, rowDisabled, guideIndex) }).Gap(rowGap).Disabled(n.Disabled)
+						var group ui.Element
+						if collapsible && !rowDisabled {
+							group = part.Group(func() { build(n.Children, depth+1, childIndent, false, guideIndex) })
+						} else if (collapsible && *open) || (branch && n.Fixed && len(n.Children) > 0) {
+							// Match TreeItemParts.Group's key so the child rows keep
+							// their identity when the host changes disclosure policy.
+							c.Key(row.ID())
+							group = ui.Column(c).Shrink(0).Disabled(n.Disabled)
+							if n.Fixed {
+								group.FillWidth().MinWidth(0)
+							}
+							group.Children(func() {
+								build(n.Children, depth+1, childIndent, rowDisabled, guideIndex)
+							})
+						}
+						if group.Valid() {
+							group.Gap(rowGap)
 							if o.TreeGuides {
 								group.Margin(6, 0, 6, 0)
 							}
-							if o.AnimateChanges {
+							if o.AnimateChanges && collapsible {
 								group.Transition(sidebarChangeTransition)
 							}
-						} else if branch && n.Fixed && len(n.Children) > 0 {
-							c.Key(n.ID + ":fixed")
-							fixedGroup := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(rowGap).Disabled(n.Disabled)
-							if o.TreeGuides {
-								fixedGroup.Margin(6, 0, 6, 0)
-							}
-							fixedGroup.Children(func() {
-								build(n.Children, depth+1, childIndent, rowDisabled, guideIndex)
-							})
 						}
 						if guideIndex >= 0 {
 							guide := &guideRows[guideIndex]
