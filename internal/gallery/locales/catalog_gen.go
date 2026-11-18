@@ -292,6 +292,16 @@ func (msgs Messages) CallAskIdleHint() string {
 	return Catalog.Format(msgs.locale, "callAskIdleHint", nil)
 }
 
+// CallAskOriginalChoices returns a localized message.
+func CallAskOriginalChoices(count string) string {
+	return In(i18n.Locale()).CallAskOriginalChoices(count)
+}
+
+// CallAskOriginalChoices returns a localized message.
+func (msgs Messages) CallAskOriginalChoices(count string) string {
+	return Catalog.Format(msgs.locale, "callAskOriginalChoices", map[string]any{"count": count})
+}
+
 // CallAskChoices returns a localized message.
 func CallAskChoices() string { return In(i18n.Locale()).CallAskChoices() }
 

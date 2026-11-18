@@ -45,6 +45,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				}
 			}
 			checkSend(true)
+			shot(t, tt, "question-quick-replies-"+tc.locale)
 			click("callAskFree")
 			mustClick(t, tt, text("callAskDraft"))
 			tt.Type("  ")
@@ -109,7 +110,18 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			if _, interactive := tt.AccessByRole(ui.RoleRadio, n.question.Answer); interactive {
 				t.Fatal("recorded answer is interactive")
 			}
+			if tt.HasText(n.question.Options[0].Description) {
+				t.Fatal("history opened as a completed form")
+			}
 			shot(t, tt, "question-recorded-"+tc.locale)
+			optsLabel := galleryText(tc.locale, "callAskOriginalChoices", map[string]any{"count": len(n.question.Options)})
+			mustClick(t, tt, optsLabel)
+			for _, opt := range n.question.Options {
+				if !tt.HasText(opt.Label) || !tt.HasText(opt.Description) {
+					t.Fatal("missing original choice", opt.Label)
+				}
+			}
+			mustClick(t, tt, optsLabel)
 			click("callAskReplay")
 			checkSend(true)
 			if tt.HasText(text("callAskQueue")) || tt.HasText(text("callAskFree")) || tt.HasText(text("callAskLater")) {
@@ -120,12 +132,20 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			if tt.HasText(text("callAskQueue")) || !tt.HasText(header(n.Summary, "callAskWait")) {
 				t.Fatal("waiting for native input incorrectly advanced the turn")
 			}
+			first, ok := tt.AccessByRole(ui.RoleRadio, n.question.Options[0].Label)
+			last, found := tt.AccessByRole(ui.RoleRadio, n.question.Options[2].Label)
+			send, active := tt.AccessByRole(ui.RoleButton, text("callAskSend"))
+			head, _ := tt.AccessByRole(ui.RoleDisclosure, header(n.Summary, "callAskWait"))
+			if !ok || !found || !active || (first.Bounds.Y == last.Bounds.Y) != (tc.width == 780) || send.Bounds.X+send.Bounds.W > head.Bounds.X+head.Bounds.W-10 {
+				t.Fatalf("unexpected choice or action layout: first %v last %v send %v header %v", first.Bounds, last.Bounds, send.Bounds, head.Bounds)
+			}
 			shot(t, tt, "question-native-"+tc.locale)
 			click("callAskSend")
 			mustClick(t, tt, header(n.Summary+" · "+n.question.Options[0].Label, "callAskOriginal"))
 			if !tt.HasText(text("callAskNativeReceipt")) || !tt.HasText(header(m.Summary+" · "+m.question.Options[0].Label, "callAskNext")) {
 				t.Fatal("answer altered the other question")
 			}
+			shot(t, tt, "question-answered-"+tc.locale)
 		})
 	}
 }

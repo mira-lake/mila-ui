@@ -31,6 +31,7 @@
   "callAskResume": "Resume answer",
   "callAskQueue": "Send next turn",
   "callAskIdleHint": "The asking turn has ended. Replying now starts a new turn.",
+  "callAskOriginalChoices": "Example",
   "callAskChoices": "Choices",
   "callAskRelated": "Related question record",
   "callTodoCurrent": "In progress",

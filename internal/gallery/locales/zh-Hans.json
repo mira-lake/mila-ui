@@ -31,6 +31,7 @@
   "callAskResume": "继续回答",
   "callAskQueue": "下一轮发送",
   "callAskIdleHint": "提问回合已结束。现在回答会开启下一轮。",
+  "callAskOriginalChoices": "示例",
   "callAskChoices": "选项",
   "callAskRelated": "关联问答原件",
   "callTodoCurrent": "进行中",
