@@ -74,6 +74,11 @@ func newStepperDemo(index int) stepperDemo {
 		items[2].State = status.StatusRunning
 		current = ids[2]
 	}
+	if index == 1 {
+		for i, icon := range [...]*ui.SVG{icons.UserRound(), icons.BadgeCheck(), icons.CreditCard(), icons.Smile()} {
+			items[i].Icon = icon
+		}
+	}
 	if index == 4 {
 		items[1].State = status.StatusFailed
 		d.detailKeys[ids[1]] = "Failure"
@@ -144,15 +149,13 @@ func (d *stepperDemo) advance() {
 	}
 	d.revision++
 }
-func stepperItems(index int, d *stepperDemo) []stepper.StepItem {
+func stepperItems(d *stepperDemo) []stepper.StepItem {
+	if d.Details {
+		return d.Model.Items
+	}
 	items := slices.Clone(d.Model.Items)
 	for i := range items {
-		if !d.Details {
-			items[i].Detail = ""
-		}
-		if index == 1 {
-			items[i].Icon = []*ui.SVG{icons.UserRound(), icons.BadgeCheck(), icons.CreditCard(), icons.Smile()}[i%4]
-		}
+		items[i].Detail = ""
 	}
 	return items
 }
@@ -197,7 +200,7 @@ func renderStepper(c *ui.Context, index int, d *stepperDemo) {
 	if index == 7 {
 		checklist.TaskChecklist(c, checklist.TaskChecklistOptions{Title: stepCopy(c.Locale(), "TodoTitle"), Description: stepCopy(c.Locale(), "TodoDescription"), Items: d.checklistItems(), ShowSummary: true, ReduceMotion: d.Reduced, Action: func(id string) { d.InspectedID = id }}).Disabled(d.Disabled)
 	} else {
-		stepper.Stepper(c, stepperItems(index, d), stepperOptions(index, d, c.Locale()))
+		stepper.Stepper(c, stepperItems(d), stepperOptions(index, d, c.Locale()))
 	}
 }
 func stepperCode(index int, d *stepperDemo, language string) string {
@@ -206,7 +209,7 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain model (stepper.StepperState) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n    if err := model.Replace([]stepper.StepItem{\n")
-		for _, item := range stepperItems(index, d) {
+		for _, item := range stepperItems(d) {
 			symbol := "status.StatusUnknown"
 			switch item.State {
 			case status.StatusPending:

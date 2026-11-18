@@ -42,6 +42,16 @@ func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
 			if tt.FramePending() || !bytes.Equal(pixels, tt.Image().Pix) {
 				t.Fatal("inactive stepper kept painting")
 			}
+			items[0].State = status.StatusDone
+			tt.SetWindowActive(true)
+			tt.Frame()
+			tt.Advance(time.Second)
+			before = builds
+			pixels = bytes.Clone(tt.Image().Pix)
+			tt.Advance(time.Second)
+			if builds != before || tt.FramePending() || !bytes.Equal(pixels, tt.Image().Pix) {
+				t.Fatal("completed stepper did not settle")
+			}
 		}
 	}
 }

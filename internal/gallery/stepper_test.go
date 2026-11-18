@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/stepper"
 )
 
 func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
@@ -72,9 +73,23 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			}
 			if index == 5 {
 				before := d.Model.Items[0].State
+				current := d.Model.CurrentID
 				stepperClick(t, tt, width, 1000, "Login")
 				if d.InspectedID != "login" || d.Model.Items[0].State != before || !tt.HasText("Viewing: Login") {
 					t.Fatal("selection completed a task or lost original ID")
+				}
+				tt.Key(0, ui.KeyTab)
+				tt.Key(0, ui.KeyTab)
+				if !tt.Focused("Pay") {
+					t.Fatal("Tab did not reach Pay in the horizontal sequence")
+				}
+				tt.Key(0, ui.KeyEnter)
+				if d.InspectedID != "pay" || d.Model.CurrentID != current || !tt.HasText("Viewing: Pay") {
+					t.Fatal("keyboard inspection did not preserve the host's current step")
+				}
+				tt.Key(0, ui.KeyTab)
+				if tt.Focused("Done") {
+					t.Fatal("disabled step took focus")
 				}
 				stepperClick(t, tt, width, 1000, "Disable viewing actions")
 				d.InspectedID = ""
@@ -158,6 +173,27 @@ func TestStepperClearedDetailSurvivesLocaleAndInspectionDoesNotRegenerateCode(t 
 	after := stepperCode(5, &d, "en")
 	if before != after {
 		t.Fatal("view feedback changed source")
+	}
+}
+
+func TestStepperIconProjectionPreservesOriginalItems(t *testing.T) {
+	d := newStepperDemo(1)
+	d.localize("en")
+	pay := d.Model.Items[2]
+	if err := d.Model.Replace([]stepper.StepItem{pay, d.Model.Items[0]}, pay.ID); err != nil {
+		t.Fatal(err)
+	}
+	masked := stepperItems(&d)
+	if pay.Icon == nil || masked[0].Icon != pay.Icon || masked[0].Detail != "" || d.Model.Items[0].Detail != pay.Detail || pay.Detail == "" {
+		t.Fatal("masking details lost the original item icon or changed the host model")
+	}
+	d.Details = true
+	var shown []stepper.StepItem
+	if allocs := testing.AllocsPerRun(100, func() { shown = stepperItems(&d) }); allocs != 0 {
+		t.Fatalf("unmasked projection allocated %.1f objects per build", allocs)
+	}
+	if shown[0].Detail != pay.Detail || shown[0].Icon != pay.Icon {
+		t.Fatal("unmasked projection changed the host detail or icon")
 	}
 }
 

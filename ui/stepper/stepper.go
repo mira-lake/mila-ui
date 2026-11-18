@@ -1,12 +1,13 @@
 package stepper
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strconv"
 )
 
 // StepItem is one original, caller-localized step. State is a supplied fact;
@@ -117,22 +118,21 @@ func buildSteps(c *ui.Context, items []StepItem, o StepperOptions) {
 		}
 	})
 }
-func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int, o StepperOptions) ui.Element {
+func stepHeader(c *ui.Context, item StepItem, title, stateName string, index int, o StepperOptions) {
 	var header ui.Element
 	if o.OnSelect == nil {
 		header = ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceControl).MinHeight(button.Medium.Height()).MinWidth(0)
 	} else {
 		header = button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).BorderWidth(0).Padding(4, 0).Gap(theme.SpaceControl)
-		header.Label(title).Description(stateName).Tooltip(title).OnClick(func() { o.OnSelect(item.ID) })
-		if item.ID == o.CurrentID {
-			header.Current(ui.CurrentStep)
-		}
+		stepAction(c, header, item.ID, title, stateName, o).Tooltip(title)
 	}
 	header.MaxWidth(240).Children(func() {
 		stepMarker(c, item, index, o)
-		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
+		text := ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).MaxWidth(150).MinWidth(0).TextColor(stepTextColor(c, item, o)).AccessHidden(true)
+		if o.OnSelect != nil {
+			text.SingleLine()
+		}
 	})
-	return header
 }
 func stepMarker(c *ui.Context, item StepItem, index int, o StepperOptions) {
 	ui.Box(c).Size(stepperMarkerSize, stepperMarkerSize).Shrink(0).Center().AccessHidden(true).Children(func() {
@@ -207,10 +207,8 @@ func verticalStep(c *ui.Context, item StepItem, title, stateName string, index, 
 					ui.Text(c, title).FontSize(theme.FontBody).FontWeight(stepTitleWeight(item.State)).TextColor(stepTextColor(c, item, o))
 				})
 			} else {
-				b := button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(4, 0).Label(title).Description(stateName).OnClick(func() { o.OnSelect(item.ID) })
-				if item.ID == o.CurrentID {
-					b.Current(ui.CurrentStep)
-				}
+				b := button.Button(c, title, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}}).Padding(4, 0)
+				stepAction(c, b, item.ID, title, stateName, o)
 			}
 			stepDetail(c, item, stateName, 0, ui.Start, o)
 		})
@@ -226,7 +224,8 @@ func belowStep(c *ui.Context, item StepItem, title, stateName string, index int,
 		if o.OnSelect == nil {
 			stepMarker(c, item, index, o)
 		} else {
-			button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).Padding(4).Label(title).Description(stateName).Current(currentStep(item.ID == o.CurrentID)).Children(func() { stepMarker(c, item, index, o) }).OnClick(func() { o.OnSelect(item.ID) })
+			b := button.StyleButton(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, Disabled: item.Disabled, ReduceMotion: o.ReduceMotion}).Padding(4)
+			stepAction(c, b, item.ID, title, stateName, o).Children(func() { stepMarker(c, item, index, o) })
 		}
 		after := ui.Transparent
 		if index < len(items)-1 {
@@ -239,11 +238,20 @@ func belowStep(c *ui.Context, item StepItem, title, stateName string, index int,
 		stepDetail(c, item, stateName, 0, ui.Center, o)
 	})
 }
-func currentStep(current bool) ui.Current {
-	if current {
-		return ui.CurrentStep
+func stepAction(c *ui.Context, b ui.Element, id, title, stateName string, o StepperOptions) ui.Element {
+	if !o.Vertical {
+		// Native focus reveal aligns the button box to the scroll viewport.
+		// Paint the ring inside that box so it survives the viewport clip.
+		width := c.Theme().FocusRingWidth
+		if width <= 0 {
+			width = 2 // MyGo's default ring width.
+		}
+		b.FocusRingOffset(-width)
 	}
-	return ui.CurrentNone
+	if id == o.CurrentID {
+		b.Current(ui.CurrentStep)
+	}
+	return b.Label(title).Description(stateName).OnClick(func() { o.OnSelect(id) })
 }
 
 func stepTitleWeight(state status.StatusState) int {
