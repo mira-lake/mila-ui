@@ -48,9 +48,15 @@ type Options struct {
 	// Direction chooses the side for Slide. The zero value is Forward;
 	// values outside the declared directions also use Forward.
 	Direction Direction
-	// ReduceMotion forces the reduced-motion fade even when the desktop does
-	// not ask for less motion. The system preference is always respected.
+	// ReduceMotion selects the reduced-motion fade for new swaps even when
+	// the desktop does not ask for less motion. An in-flight slide can finish.
+	// The system preference is always respected.
 	ReduceMotion bool
+}
+
+type regionState struct {
+	page     any
+	layerKey bool
 }
 
 // Region builds the current page inside a clipped, growing region and
@@ -67,10 +73,11 @@ type Options struct {
 // pages, so a page that does not paint its own background lets the page behind
 // show through. The region does not move keyboard focus by itself; keep focus
 // on navigation outside the region, or move it into the new page with a host
-// handle.
+// handle once the page is visible. In MyGo v0.8.3, the fade-through hold can
+// discard a focus request made on a descendant before it appears.
 //
 // The region owns only presentation: a rebuild that keeps the same page
-// identity does not animate, and reduced motion keeps only the fade.
+// identity does not start a transition.
 func Region(c *ui.Context, page any, o Options, body func()) ui.Element {
 	effect := o.Effect
 	if effect > None {
@@ -80,11 +87,25 @@ func Region(c *ui.Context, page any, o Options, body func()) ui.Element {
 		effect = Fade
 	}
 	root := ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Clip()
-	root.ChildExit(exitMotion(effect, o.Direction))
+	state := ui.Local(root, "page-transition", func() regionState { return regionState{page: page} })
+	if effect == None && state.page != page {
+		// Exit timing belongs to the old page. Removing its motion parent also
+		// drops copies from earlier swaps, even if they were still moving.
+		state.layerKey = !state.layerKey
+	}
+	state.page = page
+	motion := transition(effect, slideSign(o.Direction, c.Direction()))
 	root.Children(func() {
-		view := ui.Column(c.Key(page)).Absolute().Top(0).Left(0).Fill().MinWidth(0).MinHeight(0)
-		view.Transition(transition(effect, o.Direction))
-		view.Children(body)
+		layer := ui.Column(c.Key(state.layerKey)).Fill().MinWidth(0).MinHeight(0)
+		if motion.Exit != nil {
+			// The navigation action supplies the exit direction for this swap.
+			layer.ChildExit(*motion.Exit)
+		}
+		layer.Children(func() {
+			view := ui.Column(c.Key(page)).Absolute().Top(0).Left(0).Fill().MinWidth(0).MinHeight(0)
+			view.Transition(motion)
+			view.Children(body)
+		})
 	})
 	return root
 }
