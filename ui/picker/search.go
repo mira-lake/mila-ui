@@ -44,6 +44,10 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 	}
 	cb := ui.ComboboxBase(c, query)
 	in := input.StyleInput(c, cb.Input).Label(o.Label).Placeholder(copyOr(o.Placeholder, "搜索候选…")).AutoComplete(ui.AutoCompleteList).Disabled(o.Disabled).Busy(o.Loading)
+	disabled := in.IsDisabled()
+	if disabled {
+		cb.SetOpen(false)
+	}
 	t := c.Theme()
 	width, height := c.Size()
 	cb.Popup(func(panel ui.Element) {
@@ -121,7 +125,7 @@ func SearchSelect(c *ui.Context, query *string, selectedID string, options []Sea
 				break
 			}
 		}
-		chosen = valid && !o.Disabled && (!o.Loading && o.Error == "" || o.RetainOptions) && o.BlockedReason[id] == ""
+		chosen = valid && !disabled && (!o.Loading && o.Error == "" || o.RetainOptions) && o.BlockedReason[id] == ""
 	}
 	return in, id, chosen
 }

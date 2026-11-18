@@ -16,11 +16,15 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 	if o.Query != nil {
 		return selectCombo(c, selected, nil, choices, o, false)
 	}
+	// Native keyboard confirmation can read candidates from the previous frame.
+	// Validate that choice against the current host data before publishing it.
+	candidate := *selected
 	frame := selectFrame(c, o)
+	disabled := frame.IsDisabled()
 	var sel ui.SelectParts[string]
 	frame.Children(func() {
 		c.Key("trigger")
-		sel = ui.SelectBase(c, selected)
+		sel = ui.SelectBase(c, &candidate)
 		label, glyph := selectLabel(c, *selected, choices, o)
 		height, insetStart, insetEnd, gap, iconSize := button.Medium.Height()-2, float32(12), float32(12), float32(8), float32(16)
 		if o.Variant == SelectMinimal {
@@ -29,7 +33,18 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 		}
 		sel.Trigger.MinWidth(0).Grow(1).Height(height).Padding(0).PaddingStart(insetStart).PaddingEnd(insetEnd).Gap(gap).Label(o.Label).Value(label).Tooltip(label).
 			Disabled(o.Disabled).Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
-			OnChange(func() { selectChanged(o) }).Children(func() {
+			OnChange(func() {
+				if candidate == *selected || disabled || o.Loading || o.Error != "" {
+					return
+				}
+				for _, choice := range choices {
+					if choice.ID == candidate && !choice.Disabled {
+						*selected = candidate
+						selectChanged(o)
+						return
+					}
+				}
+			}).Children(func() {
 			if glyph != nil {
 				ui.Icon(c, glyph).Size(iconSize, iconSize).Shrink(0).AccessHidden(true)
 			}
@@ -49,7 +64,7 @@ func Select(c *ui.Context, selected *string, choices []SelectOption, o SelectOpt
 		selectClear(c, frame, o, ids, func() { *selected = ""; sel.SetOpen(false) })
 		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, o.Variant).TabStop(false).OnClick(func() { sel.SetOpen(!sel.Open()) })
 	})
-	if o.Disabled {
+	if disabled {
 		sel.SetOpen(false)
 	}
 	sel.Popup(func(panel ui.Element) {

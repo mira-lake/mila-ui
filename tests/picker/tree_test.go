@@ -422,3 +422,83 @@ func TestTreeSelectFocusSurvivesUnrelatedOverlay(t *testing.T) {
 		}
 	}
 }
+
+func TestTreeSelectOpenPopupSurvivesHostAvailabilityChanges(t *testing.T) {
+	for _, replacement := range []string{"loading", "error", "empty"} {
+		t.Run(replacement, func(t *testing.T) {
+			f := newTreeFixture()
+			f.value = "a"
+			f.state.SetExpanded("group", true)
+			f.tt.Frame()
+			f.open(t)
+			treeFocused(t, f.tt, "Alpha")
+
+			f.value = "host-only"
+			f.options.MissingLabels = map[string]string{"host-only": "Host choice"}
+			switch replacement {
+			case "loading":
+				f.options.Loading = true
+			case "error":
+				f.options.Error = "Unavailable"
+			case "empty":
+				f.nodes = nil
+			}
+			f.tt.Frame()
+			treeOpen(t, f, true)
+			trigger, _ := f.tt.AccessByRole(ui.RolePopUpButton, "Choice")
+			if !trigger.Focused || trigger.Value != "Host choice" {
+				t.Fatalf("missing restored trigger focus or host label: %+v", trigger)
+			}
+			if replacement == "empty" {
+				if !f.tt.HasText("没有匹配项") {
+					t.Fatal("missing empty state")
+				}
+			} else if _, ok := f.tt.AccessByRole(ui.RoleStatus, ""); !ok {
+				t.Fatal("missing availability status")
+			}
+			if f.value != "host-only" || f.changes != 0 {
+				t.Fatalf("host update changed selection: %q (%d callbacks)", f.value, f.changes)
+			}
+
+			f.nodes = []picker.TreeSelectNode{
+				{ID: "x", Label: "Duplicate", Selectable: true},
+				{ID: "y", Label: "Duplicate", Selectable: true},
+			}
+			f.options.Loading, f.options.Error = false, ""
+			f.tt.Frame()
+			treeOpen(t, f, true)
+			f.tt.Key(0, ui.KeyEnd)
+			f.tt.Key(0, ui.KeyEnter)
+			if f.value != "y" || f.changes != 1 {
+				t.Fatalf("replacement confirmation selected %q (%d callbacks), want y once", f.value, f.changes)
+			}
+		})
+	}
+}
+
+func TestTreeSelectDeepChoiceFitsNarrowPopup(t *testing.T) {
+	var state picker.TreeSelectState
+	var selected string
+	nodes := []picker.TreeSelectNode{{ID: "leaf", Label: "Deep leaf", Selectable: true}}
+	for id := 'a'; id <= 'l'; id++ {
+		key := string(id)
+		nodes = []picker.TreeSelectNode{{ID: key, Label: key, Children: nodes}}
+		state.SetExpanded(key, true)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(180).Children(func() {
+			picker.TreeSelect(c, &selected, &state, nodes, picker.TreeSelectOptions{Label: "Choice"})
+		})
+	}, 220, 320)
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
+	tt.Key(0, ui.KeyEnd)
+	row, ok := tt.AccessByRole(ui.RoleTreeItem, "Deep leaf")
+	panel, _ := tt.AccessByRole(ui.RolePopup, "")
+	if !ok || !row.Focused || row.Offscreen || row.Bounds.X+row.Bounds.W > panel.Bounds.X+panel.Bounds.W {
+		t.Fatalf("deep row escaped narrow popup: row=%+v panel=%v", row, panel.Bounds)
+	}
+	pickerClickRole(t, tt, ui.RoleTreeItem, "Deep leaf")
+	if selected != "leaf" {
+		t.Fatalf("deep row click selected %q", selected)
+	}
+}

@@ -102,14 +102,35 @@ func treeMultiRemove(selected *[]string, id string, changed func()) {
 	}
 }
 
-func treeMultiTags(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o TreeSelectOptions) {
-	if len(*selected) == 0 {
-		return
-	}
-	c.Key("selected-tags")
+func treeMultiPopupBody(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o TreeSelectOptions, room float32, treeBody func()) {
+	const regionGap, dividerHeight = 6, 1
+	const separator = 2*regionGap + dividerHeight
+	ui.Column(c).FillWidth().MinWidth(0).Gap(regionGap).Children(func() {
+		treeRoom := room
+		if count := len(*selected); count > 0 {
+			tagHeight := treeMultiTagHeight(min(count, 2))
+			if tagHeight+separator+selectRowMinHeight > room {
+				tagHeight = treeMultiTagHeight(1)
+			}
+			treeMultiTags(c, selected, nodes, o, tagHeight)
+			treeRoom -= tagHeight + separator
+			ui.Box(c).FillWidth().Height(dividerHeight).Shrink(0).Background(c.Theme().Border).AccessHidden(true)
+		}
+		// Keep room for a complete tree row. In very short windows the outer
+		// viewport can scroll the tag strip and tree viewport together.
+		c.Key("tree-viewport")
+		ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(max(selectRowMinHeight, treeRoom)).Shrink(0).Children(treeBody)
+	})
+}
+
+func treeMultiTagHeight(rows int) float32 {
 	// Size to complete 28-DIP tags and their spacing; clipping halfway through
 	// the next tag makes the following tree appear to paint over the selection.
-	height := float32(min(len(*selected), 2)*32 + 4)
+	return float32(rows*32 + 4)
+}
+
+func treeMultiTags(c *ui.Context, selected *[]string, nodes []TreeSelectNode, o TreeSelectOptions, height float32) {
+	c.Key("selected-tags")
 	ui.Scroll(c).FillWidth().MinWidth(0).Height(height).Shrink(0).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Padding(4).Children(func() {
 			for _, id := range *selected {
@@ -195,7 +216,7 @@ func treeMultiRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s *
 		if check == ui.CheckMixed {
 			row.Mixed()
 		}
-		row.PaddingStart(12 + min(float32(64), 16*float32(depth)))
+		row.PaddingStart(12 + min(treeMaxIndent, treeIndent*float32(depth)))
 		if highlighted {
 			row.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
 		}

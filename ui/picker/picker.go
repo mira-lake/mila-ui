@@ -11,6 +11,13 @@ import (
 	"strings"
 )
 
+const (
+	selectPopupPadding   = 4
+	selectPopupBorder    = 1
+	selectPopupMaxHeight = 280
+	selectRowMinHeight   = 36
+)
+
 // SelectOption is a finite caller-owned choice. IDs are unique and nonempty;
 // labels may repeat. Contiguous groups receive nonselectable headings.
 // Icons are read-only; business/provider identity remains with the host.
@@ -151,14 +158,19 @@ func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string,
 }
 func selectPopup(c *ui.Context, panel, frame ui.Element, o SelectOptions, body func()) {
 	w, h := c.Size()
+	selectPopupViewport(c, panel, frame, o, w, max(64, min(selectPopupMaxHeight, h-40)), body)
+}
+
+func selectPopupViewport(c *ui.Context, panel, frame ui.Element, o SelectOptions, width, maxHeight float32, body func()) {
 	minimum := float32(160)
 	if o.Variant == SelectMinimal {
 		minimum = 280
 	}
-	width := min(max(minimum, frame.Bounds().W), max(float32(80), w-32))
+	width = min(max(minimum, frame.Bounds().W), max(float32(80), width-32))
 	surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).MinWidth(0).Width(width).
-		AttachTo(frame, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
-	ui.Scroll(c).FillWidth().MaxHeight(max(float32(64), min(float32(280), h-40))).Children(body)
+		AttachTo(frame, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).
+		Padding(selectPopupPadding).Radius(c.Theme().Radius).Border(selectPopupBorder, c.Theme().Border)
+	ui.Scroll(c).FillWidth().MaxHeight(maxHeight).Children(body)
 }
 func selectStatus(c *ui.Context, o SelectOptions) bool {
 	if o.Loading {
@@ -194,7 +206,7 @@ func selectOptionFace(c *ui.Context, item ui.Element, choice SelectOption, selec
 
 func selectOptionFacePrefix(c *ui.Context, item ui.Element, choice SelectOption, selected, multi bool, prefix func()) {
 	t := c.Theme()
-	item.Label(choice.Label).Description(choice.Description).Padding(8, 12).MinHeight(36).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(t.Radius).
+	item.Label(choice.Label).Description(choice.Description).Padding(8, 12).MinHeight(selectRowMinHeight).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(t.Radius).
 		Checked(selected).Disabled(choice.Disabled)
 	if selected {
 		item.Background(t.Accent.Alpha(.14))
