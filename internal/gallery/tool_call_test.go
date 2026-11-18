@@ -17,7 +17,8 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-01")
 	tt := ui.NewTester(s.View, 1100, 3600)
-	mustClick(t, tt, galleryText("zh-Hans", "callSessionInventory"))
+	mustClick(t, tt, galleryText("zh-Hans", "callReferences"))
+	mustClick(t, tt, galleryText("zh-Hans", "callInventoryAuthored"))
 	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
 	body, bodyFound := tt.Find(galleryText("zh-Hans", "callCheckIntro"))
 	if !found || !bodyFound || body.H <= 0 || head.H+2 > 1.5*body.H {
@@ -42,10 +43,13 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 		}
 	}
 	sameClockEdge("0.8 s")
+	if r, visible := tt.Find("运行中"); visible && r.W > 16 {
+		t.Fatal("generic running status is repeated beside the spinner")
+	}
 	shot(t, tt, "tool-call-running")
 	mustClick(t, tt, "执行命令 go test ./tests/export 运行中 0.8 s")
 	tt.Advance(2 * time.Second)
-	if !s.toolCall.events[0].expanded || !tt.HasText("退出码 1") {
+	if !s.toolCall.events[0].expanded || !tt.HasText("exit 1") {
 		t.Fatal("running disclosure lost its expanded failure result")
 	}
 	sameClockEdge("2.4 s")
@@ -180,7 +184,7 @@ func TestToolCallInventoryStatusMarks(t *testing.T) {
 					if center != bg {
 						t.Fatal("lost the segmented progress ring")
 					}
-				case m.Status == "submitted":
+				case m.Status == "submitted" || m.Status == "accepted":
 					if center != bg {
 						t.Fatal("submission lost its hollow center")
 					}
@@ -313,6 +317,7 @@ func TestCustomToolCardsAlsoAppearInTheInventory(t *testing.T) {
 	var d toolCallDemo
 	tt := ui.NewTester(d.render, 780, 3700)
 	tt.SetLocale("zh-Hans")
+	mustClick(t, tt, galleryText("zh-Hans", "callReferences"))
 	mustClick(t, tt, galleryText("zh-Hans", "callSessionInventory"))
 	for _, h := range recordedToolHeads {
 		if d.replay["inventory/"+h.key] == nil {
@@ -324,7 +329,7 @@ func TestCustomToolCardsAlsoAppearInTheInventory(t *testing.T) {
 		"callHeadPlanMode": true, "callPlanName": true, "callHeadAsk": true, "callHeadResources": true,
 		"callHeadUnrecognized": true, "callHeadProposal": true, "callHeadPermission": true, "callHeadNotebook": true,
 		"callHeadDesign": true, "callHeadSecret": true, "callHeadWorkflow": true, "callHeadMode": true,
-		"callHeadChannel": true, "callHeadNotify": true,
+		"callHeadChannel": true, "callHeadNotify": true, "callHeadRetry": true, "callHeadServerError": true,
 	}
 
 	for _, h := range recordedToolHeads {
@@ -362,9 +367,10 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			var d toolCallDemo
 			tt := ui.NewTester(d.render, 780, 2200)
 			tt.SetLocale(locale)
-			if d.source != "session" || tt.HasText("TestExportOrder") {
-				t.Fatal("expected only the captured session on entry")
+			if d.source != "families" || d.family != "native" {
+				t.Fatal("expected native tools on entry")
 			}
+			mustClick(t, tt, galleryText(locale, "callReferences"))
 			mustClick(t, tt, galleryText(locale, "callSessionDirectory"))
 			open := func(e sessionEntry) *sessionRowState {
 				t.Helper()
@@ -427,7 +433,8 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			var d toolCallDemo
 			tt := ui.NewTester(d.render, 780, 2400)
 			tt.SetLocale(locale)
-			if d.source != "session" || tt.HasText("ui/messagenav/directory.go") {
+			mustClick(t, tt, galleryText(locale, "callReferences"))
+			if d.reference != "session" || tt.HasText("ui/messagenav/directory.go") {
 				t.Fatal("menu session is not the default")
 			}
 			open := func(e sessionEntry) *sessionRowState {
@@ -462,7 +469,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 				t.Fatal("expected a quiet vet invocation")
 			}
 			row = open(quiet)
-			if !row.open || row.blocks["cmd"].Source() != quiet.Item.shellCommand() || !tt.HasText(galleryText(locale, "callSessionEmptyOutput")) {
+			if !row.open || !tt.HasText("exit 0") || row.blocks["cmd"].Source() != quiet.Item.shellCommand() || !tt.HasText(galleryText(locale, "callSessionEmptyOutput")) {
 				t.Fatal("quiet invocation lost its command or empty output state")
 			}
 
@@ -583,5 +590,60 @@ func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("已完成，无输出") || tt.HasText("未记录输出") {
 		t.Fatal("empty output was confused with missing data")
+	}
+}
+
+func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			var d toolCallDemo
+			tt := ui.NewTester(d.render, 360, 2300)
+			tt.SetLocale(locale)
+			text := func(key string) string { return galleryText(locale, key) }
+			label := func(key string) string {
+				m := inventoryMaterials[key]
+				return strings.Join([]string{text((recordedToolHead{key: key}).nameKey()), m.headerSummary(locale), text(inventoryStatus(m))}, " ")
+			}
+			for _, family := range []struct{ id, title string }{
+				{"native", "callFamilyNative"}, {"semantic", "callFamilySemantic"}, {"host", "callFamilyHost"},
+			} {
+				mustClick(t, tt, text(family.title))
+				for _, head := range recordedToolHeads {
+					_, found := tt.AccessByRole(ui.RoleDisclosure, label(head.key))
+					if found != (head.family() == family.id) {
+						t.Fatalf("%s visible=%t in %s", head.key, found, family.id)
+					}
+				}
+				switch family.id {
+				case "native":
+					if r, ok := tt.Find(text("callInventorySubmitted")); ok && r.W > 16 {
+						t.Fatal("generic submission text takes a header slot")
+					}
+					if r, ok := tt.Find(text("callTaskAccepted")); !ok || r.W <= 16 {
+						t.Fatal("lost explicit asynchronous acceptance")
+					}
+				case "semantic":
+					mustClick(t, tt, label("callHeadAsk"))
+					if _, ok := tt.AccessByRole(ui.RoleText, "callHeadAsk"); !ok {
+						t.Fatal("missing captured answer")
+					}
+					if _, ok := tt.AccessByRole(ui.RoleTextField, "Output"); ok {
+						t.Fatal("question used a raw result reader")
+					}
+					mustClick(t, tt, label("callHeadAsk"))
+					for _, key := range []string{"callInventoryRecorded", "callDone"} {
+						// Tester also indexes the accessible name of the 16-DIP status mark.
+						if r, ok := tt.Find(text(key)); ok && r.W > 16 {
+							t.Fatal("routine status visible", key, r)
+						}
+					}
+				case "host":
+					mustClick(t, tt, label("callHeadRetry"))
+					if _, ok := tt.AccessByRole(ui.RoleText, text("callRetrySent")); !ok {
+						t.Fatal("missing recorded retry receipt")
+					}
+				}
+			}
+		})
 	}
 }

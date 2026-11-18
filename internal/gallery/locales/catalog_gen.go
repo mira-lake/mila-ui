@@ -34,6 +34,200 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallHostCapture returns a localized message.
+func CallHostCapture() string { return In(i18n.Locale()).CallHostCapture() }
+
+// CallHostCapture returns a localized message.
+func (msgs Messages) CallHostCapture() string {
+	return Catalog.Format(msgs.locale, "callHostCapture", nil)
+}
+
+// CallFamilies returns a localized message.
+func CallFamilies() string { return In(i18n.Locale()).CallFamilies() }
+
+// CallFamilies returns a localized message.
+func (msgs Messages) CallFamilies() string {
+	return Catalog.Format(msgs.locale, "callFamilies", nil)
+}
+
+// CallReferences returns a localized message.
+func CallReferences() string { return In(i18n.Locale()).CallReferences() }
+
+// CallReferences returns a localized message.
+func (msgs Messages) CallReferences() string {
+	return Catalog.Format(msgs.locale, "callReferences", nil)
+}
+
+// CallFamilyNative returns a localized message.
+func CallFamilyNative() string { return In(i18n.Locale()).CallFamilyNative() }
+
+// CallFamilyNative returns a localized message.
+func (msgs Messages) CallFamilyNative() string {
+	return Catalog.Format(msgs.locale, "callFamilyNative", nil)
+}
+
+// CallFamilySemantic returns a localized message.
+func CallFamilySemantic() string { return In(i18n.Locale()).CallFamilySemantic() }
+
+// CallFamilySemantic returns a localized message.
+func (msgs Messages) CallFamilySemantic() string {
+	return Catalog.Format(msgs.locale, "callFamilySemantic", nil)
+}
+
+// CallFamilyHost returns a localized message.
+func CallFamilyHost() string { return In(i18n.Locale()).CallFamilyHost() }
+
+// CallFamilyHost returns a localized message.
+func (msgs Messages) CallFamilyHost() string {
+	return Catalog.Format(msgs.locale, "callFamilyHost", nil)
+}
+
+// CallHeadServerErrorName returns a localized message.
+func CallHeadServerErrorName() string { return In(i18n.Locale()).CallHeadServerErrorName() }
+
+// CallHeadServerErrorName returns a localized message.
+func (msgs Messages) CallHeadServerErrorName() string {
+	return Catalog.Format(msgs.locale, "callHeadServerErrorName", nil)
+}
+
+// CallHeadRetryName returns a localized message.
+func CallHeadRetryName() string { return In(i18n.Locale()).CallHeadRetryName() }
+
+// CallHeadRetryName returns a localized message.
+func (msgs Messages) CallHeadRetryName() string {
+	return Catalog.Format(msgs.locale, "callHeadRetryName", nil)
+}
+
+// CallCapacityReason returns a localized message.
+func CallCapacityReason() string { return In(i18n.Locale()).CallCapacityReason() }
+
+// CallCapacityReason returns a localized message.
+func (msgs Messages) CallCapacityReason() string {
+	return Catalog.Format(msgs.locale, "callCapacityReason", nil)
+}
+
+// CallUnavailableTool returns a localized message.
+func CallUnavailableTool() string { return In(i18n.Locale()).CallUnavailableTool() }
+
+// CallUnavailableTool returns a localized message.
+func (msgs Messages) CallUnavailableTool() string {
+	return Catalog.Format(msgs.locale, "callUnavailableTool", nil)
+}
+
+// CallTaskAccepted returns a localized message.
+func CallTaskAccepted() string { return In(i18n.Locale()).CallTaskAccepted() }
+
+// CallTaskAccepted returns a localized message.
+func (msgs Messages) CallTaskAccepted() string {
+	return Catalog.Format(msgs.locale, "callTaskAccepted", nil)
+}
+
+// CallNeedsAnswer returns a localized message.
+func CallNeedsAnswer() string { return In(i18n.Locale()).CallNeedsAnswer() }
+
+// CallNeedsAnswer returns a localized message.
+func (msgs Messages) CallNeedsAnswer() string {
+	return Catalog.Format(msgs.locale, "callNeedsAnswer", nil)
+}
+
+// CallNeedsInput returns a localized message.
+func CallNeedsInput() string { return In(i18n.Locale()).CallNeedsInput() }
+
+// CallNeedsInput returns a localized message.
+func (msgs Messages) CallNeedsInput() string {
+	return Catalog.Format(msgs.locale, "callNeedsInput", nil)
+}
+
+// CallRetryWait returns a localized message.
+func CallRetryWait(attempt string, seconds string) string {
+	return In(i18n.Locale()).CallRetryWait(attempt, seconds)
+}
+
+// CallRetryWait returns a localized message.
+func (msgs Messages) CallRetryWait(attempt string, seconds string) string {
+	return Catalog.Format(msgs.locale, "callRetryWait", map[string]any{"attempt": attempt, "seconds": seconds})
+}
+
+// CallRetrySent returns a localized message.
+func CallRetrySent() string { return In(i18n.Locale()).CallRetrySent() }
+
+// CallRetrySent returns a localized message.
+func (msgs Messages) CallRetrySent() string {
+	return Catalog.Format(msgs.locale, "callRetrySent", nil)
+}
+
+// CallQuestionLabel returns a localized message.
+func CallQuestionLabel() string { return In(i18n.Locale()).CallQuestionLabel() }
+
+// CallQuestionLabel returns a localized message.
+func (msgs Messages) CallQuestionLabel() string {
+	return Catalog.Format(msgs.locale, "callQuestionLabel", nil)
+}
+
+// CallAnswerLabel returns a localized message.
+func CallAnswerLabel() string { return In(i18n.Locale()).CallAnswerLabel() }
+
+// CallAnswerLabel returns a localized message.
+func (msgs Messages) CallAnswerLabel() string {
+	return Catalog.Format(msgs.locale, "callAnswerLabel", nil)
+}
+
+// CallDecisionLabel returns a localized message.
+func CallDecisionLabel() string { return In(i18n.Locale()).CallDecisionLabel() }
+
+// CallDecisionLabel returns a localized message.
+func (msgs Messages) CallDecisionLabel() string {
+	return Catalog.Format(msgs.locale, "callDecisionLabel", nil)
+}
+
+// CallRequestLabel returns a localized message.
+func CallRequestLabel() string { return In(i18n.Locale()).CallRequestLabel() }
+
+// CallRequestLabel returns a localized message.
+func (msgs Messages) CallRequestLabel() string {
+	return Catalog.Format(msgs.locale, "callRequestLabel", nil)
+}
+
+// CallReasonLabel returns a localized message.
+func CallReasonLabel() string { return In(i18n.Locale()).CallReasonLabel() }
+
+// CallReasonLabel returns a localized message.
+func (msgs Messages) CallReasonLabel() string {
+	return Catalog.Format(msgs.locale, "callReasonLabel", nil)
+}
+
+// CallEventLabel returns a localized message.
+func CallEventLabel() string { return In(i18n.Locale()).CallEventLabel() }
+
+// CallEventLabel returns a localized message.
+func (msgs Messages) CallEventLabel() string {
+	return Catalog.Format(msgs.locale, "callEventLabel", nil)
+}
+
+// CallTimeLabel returns a localized message.
+func CallTimeLabel() string { return In(i18n.Locale()).CallTimeLabel() }
+
+// CallTimeLabel returns a localized message.
+func (msgs Messages) CallTimeLabel() string {
+	return Catalog.Format(msgs.locale, "callTimeLabel", nil)
+}
+
+// CallReceiptLabel returns a localized message.
+func CallReceiptLabel() string { return In(i18n.Locale()).CallReceiptLabel() }
+
+// CallReceiptLabel returns a localized message.
+func (msgs Messages) CallReceiptLabel() string {
+	return Catalog.Format(msgs.locale, "callReceiptLabel", nil)
+}
+
+// CallRetryWaitLabel returns a localized message.
+func CallRetryWaitLabel() string { return In(i18n.Locale()).CallRetryWaitLabel() }
+
+// CallRetryWaitLabel returns a localized message.
+func (msgs Messages) CallRetryWaitLabel() string {
+	return Catalog.Format(msgs.locale, "callRetryWaitLabel", nil)
+}
+
 // CallCompletedNoOutput returns a localized message.
 func CallCompletedNoOutput() string { return In(i18n.Locale()).CallCompletedNoOutput() }
 

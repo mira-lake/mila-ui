@@ -215,18 +215,29 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 			o.Summary = galleryText(locale, "callSessionFiles", map[string]any{"file": paths[0], "count": len(paths)})
 		}
 	case "Reasoning":
+		o.HideStatusText = true
 		o.Name, o.Icon, o.Status = text("callHeadApproachName"), icons.Sparkles(), text("callHeadApproachStatus")
 		if len(i.Summary) > 0 {
 			o.Summary = strings.TrimSpace(strings.Trim(i.Summary[0], "*"))
 		}
 	}
+	switch i.Status {
+	case "running", "inProgress":
+		o.Busy, o.Status, o.HideStatusText = true, text("callBusy"), true
+	case "canceled", "cancelled", "interrupted":
+		o.Status, o.HideStatusText = text("callHeadDeleteStatus"), false
+	}
 	if i.Status == "failed" || (i.Exit != nil && *i.Exit != 0) {
-		o.Succeeded, o.Failed, o.Status = false, true, text("callSessionFailure")
-		if i.Exit != nil {
+		o.Succeeded, o.Failed, o.Status, o.HideStatusText = false, true, text("callSessionFailure"), false
+		if i.Exit != nil && *i.Exit != 0 {
 			o.Status = galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
 		}
 	}
 	return o
+}
+
+func toolCallExit(c *ui.Context, code int) {
+	ui.Text(c, galleryText(c.Locale(), "callSessionExit", map[string]any{"code": code})).Font("monospace").FontSize(11).TextColor(c.Theme().TextMuted)
 }
 
 func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
@@ -245,6 +256,9 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 			toolCallNotice(c, text("callFeedbackBlock"), text(message))
 		default:
 			row.feedback(c, "out", i.readLanguage(), *i.Output)
+		}
+		if i.Exit != nil {
+			toolCallExit(c, *i.Exit)
 		}
 	case "FileChange":
 		for _, path := range slices.Sorted(maps.Keys(i.Changes)) {

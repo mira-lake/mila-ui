@@ -15,8 +15,10 @@ import (
 )
 
 type toolCallDemo struct {
-	source string
-	replay map[string]*sessionRowState
+	source    string
+	family    string
+	reference string
+	replay    map[string]*sessionRowState
 
 	history     [4]sessionRowState
 	initial     toolCallRecord
@@ -52,24 +54,39 @@ func toolCallElapsed(elapsed time.Duration) string {
 
 func (d *toolCallDemo) render(c *ui.Context) {
 	if d.source == "" {
-		d.source = "session"
+		d.source = "families"
+		d.family = "native"
+		d.reference = "session"
 	}
 	text := func(k string) string { return galleryText(c.Locale(), k) }
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(4).Children(func() {
-		ui.Row(c).FillWidth().Padding(0, 16).Children(func() {
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(6).Children(func() {
+		ui.Column(c.Key("navigation")).FillWidth().Padding(0, 16).Gap(8).AlignItems(ui.Start).Children(func() {
 			segmented.Segmented(c.Key("source"), &d.source, []segmented.SegmentOption{
-				{ID: "session", Label: text("callSessionHistory")},
-				{ID: "directory", Label: text("callSessionDirectory")},
-				{ID: "inventory", Label: text("callSessionInventory")},
-				{ID: "authored", Label: text("callInventoryAuthored")},
+				{ID: "families", Label: text("callFamilies")},
+				{ID: "reference", Label: text("callReferences")},
 			}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionSource")})
+			if d.source == "families" {
+				segmented.Segmented(c.Key("family"), &d.family, []segmented.SegmentOption{
+					{ID: "native", Label: text("callFamilyNative")},
+					{ID: "semantic", Label: text("callFamilySemantic")},
+					{ID: "host", Label: text("callFamilyHost")},
+				}, segmented.SegmentedOptions{Size: button.Small, Label: text("callFamilies")})
+			} else {
+				segmented.Segmented(c.Key("reference"), &d.reference, []segmented.SegmentOption{
+					{ID: "session", Label: text("callSessionHistory")},
+					{ID: "directory", Label: text("callSessionDirectory")},
+					{ID: "inventory", Label: text("callSessionInventory")},
+					{ID: "authored", Label: text("callInventoryAuthored")},
+				}, segmented.SegmentedOptions{Size: button.Small, Label: text("callReferences")})
+			}
 		})
-		if d.source == "inventory" || d.source == "authored" {
-			d.renderInventory(c.Key("inventory"))
-		} else if d.source == "directory" {
-			d.renderSession(c.Key("directory"), directorySession)
-		} else {
+		switch {
+		case d.source == "reference" && d.reference == "session":
 			d.renderSession(c.Key("session"), menuSession)
+		case d.source == "reference" && d.reference == "directory":
+			d.renderSession(c.Key("directory"), directorySession)
+		default:
+			d.renderInventory(c.Key("inventory"))
 		}
 	})
 }
@@ -155,6 +172,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			}
 			if running {
 				o.Busy, o.Failed, o.Status, o.Elapsed = true, false, text("callBusy"), toolCallElapsed(elapsed)
+				o.HideStatusText = true
 				c.After(100*time.Millisecond - elapsed%(100*time.Millisecond))
 				if elapsed < 700*time.Millisecond {
 					result = "callStarting"
@@ -190,6 +208,13 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 					}
 				}
 				record.reader.feedback(c, "out", "", output)
+				if !running && record.kind != callWrite {
+					code := 0
+					if record.kind == callFail {
+						code = 1
+					}
+					toolCallExit(c, code)
+				}
 			}
 			if record.kind != callWrite {
 				ui.Text(c, text(preface)).FontSize(15).LineHeight(1.5)

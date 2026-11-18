@@ -13,10 +13,13 @@ func applyToolCallOutcome(c *ui.Context, o *card.ToolCallOptions, outcome string
 	switch outcome {
 	case "completed", "succeeded":
 		o.Succeeded = true
-	case "submitted":
+	case "submitted", "accepted":
 		o.StatusIcon = icons.CircleSmall()
+		o.HideStatusText = outcome == "submitted"
+	case "recorded":
+		o.HideStatusText = true
 	case "running":
-		o.Busy = true
+		o.Busy, o.HideStatusText = true, true
 	case "waiting", "pending":
 		o.Attention = true
 	case "approved":
@@ -44,7 +47,7 @@ var toolCallStateGroups = []struct {
 	rows  []toolCallSpecimen
 }{
 	{"callStatesExecution", []toolCallSpecimen{
-		{"submitted", "callInventorySubmitted", "callMeaningSubmitted", "callHeadTaskName", "export/check", "callInventorySubmitted", icons.ListTodo},
+		{"accepted", "callTaskAccepted", "callMeaningSubmitted", "callHeadTaskName", "export/check", "callTaskAccepted", icons.ListTodo},
 		{"running", "callBusy", "callMeaningRunning", "callCommand", "go test ./export", "callBusy", icons.Terminal},
 		{"completed", "callStateSettled", "callMeaningSettled", "callTraceRead", "export/order.go", "callDone", icons.FileText},
 		{"failed", "callSessionFailure", "callMeaningFailed", "callCommand", "go test ./export", "callError", icons.Terminal},

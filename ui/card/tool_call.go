@@ -14,6 +14,7 @@ import (
 // Busy enables a small activity marker; Attention tints a pending decision.
 // Succeeded presents a settled result with a quiet gray session dot. Status
 // supplies its accessible description and hover text.
+// HideStatusText leaves Status available to hover and assistive technology.
 // NameWidth sets the preferred tool-name column in DIP (default 92). Supply
 // the same width to adjacent calls to align their summaries. Narrow rows cap
 // the name column at 30 percent.
@@ -31,6 +32,7 @@ type ToolCallOptions struct {
 	Icon, StatusIcon                   *ui.SVG
 	StatusColor                        ui.Color
 	Busy, Attention, Failed, Succeeded bool
+	HideStatusText                     bool
 	Detail, Actions, ResultMark        func()
 }
 
@@ -81,7 +83,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			ui.Text(c, o.Name).FontSize(13).FontWeight(600).Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 			ui.Text(c, o.Summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(o.Summary)
 			success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
-			if !success && o.Status != "" {
+			if !success && !o.HideStatusText && o.Status != "" {
 				ui.Text(c, o.Status).FontSize(11).TextColor(ink).MaxWidthPercent(28).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
 			}
 			if o.Elapsed != "" {
