@@ -6,9 +6,68 @@ import (
 	"go/token"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
+	for _, index := range []int{6, 7} {
+		code := fmt.Sprintf("Sidebar-%02d", index+1)
+		t.Run(code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + code)
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+			tt.SetLocale("en")
+			d := &s.Sidebar.Forms[index]
+			group, destination := d.Nodes[1].Label, d.Nodes[1].Children[1].Label
+			clickRow := func(label string) {
+				t.Helper()
+				row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+				if !ok || row.Bounds.W == 0 || row.Bounds.H == 0 {
+					t.Fatalf("missing visible tree row %q: %+v", label, row)
+				}
+				tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+			}
+			clickRow(destination)
+			clickRow(group)
+			tt.Advance(time.Second)
+			if _, visible := tt.AccessByRole(ui.RoleTreeItem, destination); visible || d.Nodes[1].Expanded || d.Selected != "fields" || d.Changes != 1 {
+				t.Fatalf("folding the live example: %q open=%v selected=%q changes=%d", group, d.Nodes[1].Expanded, d.Selected, d.Changes)
+			}
+			tt.Key(0, ui.KeyRight)
+			tt.Advance(time.Second)
+			row, ok := tt.AccessByRole(ui.RoleTreeItem, destination)
+			if !d.Nodes[1].Expanded || !ok || !row.Selected || d.Changes != 1 {
+				t.Fatalf("keyboard reopening lost the live example selection: %+v", row)
+			}
+			tt.Move(0, 0)
+			assertIdle := func() {
+				t.Helper()
+				tt.Advance(time.Second)
+				before := builds
+				tt.Advance(time.Second)
+				if builds != before || tt.FramePending() {
+					t.Fatalf("idle gallery kept building: %d to %d, pending=%v", before, builds, tt.FramePending())
+				}
+			}
+			assertIdle()
+			s.browserNavigate(-1, "~")
+			tt.Frame()
+			assertIdle()
+			s.BrowserBack()
+			tt.Frame()
+			row, ok = tt.AccessByRole(ui.RoleTreeItem, destination)
+			if !ok || !row.Selected || !d.Nodes[1].Expanded || d.Changes != 1 {
+				t.Fatalf("returning to the form discarded its state: %+v", row)
+			}
+			assertIdle()
+		})
+	}
+}
 
 func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 	for index, id := range sidebarFormIDs {
