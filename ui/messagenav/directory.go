@@ -105,11 +105,12 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				if len(visible) == 0 {
 					return
 				}
-				if s.cursor < 0 {
+				if query != "" || s.cursor < 0 {
 					s.cursor = 0
 				}
-				choose()
+				s.list.ScrollIntoView(s.cursor)
 				s.list.Focus(c)
+				choose()
 			}
 			editor.OnShortcut(0, ui.KeyDown, enter).OnSubmit(enter)
 			if o.OnDismiss != nil {
@@ -158,7 +159,11 @@ func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.
 				if current {
 					b.Current(ui.CurrentLocation).Background(t.Accent.Alpha(.08))
 				}
-				b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() { s.cursor = row.Index; choose(); s.list.Focus(c) })
+				b.Busy(e.ID == o.PendingID && o.PendingID != "").OnClick(func() {
+					s.cursor = row.Index
+					s.list.Focus(c)
+					choose()
+				})
 				b.Children(func() {
 					if o.Numbered {
 						sourceRow(row.Context, e, query, t)

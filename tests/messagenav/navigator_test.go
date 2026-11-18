@@ -2,6 +2,7 @@ package messagenav_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -209,6 +210,70 @@ func TestNavigatorUnmountDismissesItsPanel(t *testing.T) {
 	tt.Frame()
 	if state.Open {
 		t.Fatal("remount reopened old popup")
+	}
+}
+
+func TestNavigatorSearchStartsAtFirstMatchWithPinnedFocus(t *testing.T) {
+	state := messagenav.NavigatorState{Pinned: true}
+	var chosen []string
+	entries := []messagenav.Entry{
+		{ID: "first", Round: 4, Label: "Original turn"},
+		{ID: "chapter", Round: 4, Label: "Later chapter", Kind: messagenav.Chapter},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{
+			Label: "Turns", ActiveID: "chapter", ReducedMotion: true,
+			OnNavigate: func(id string) { chosen = append(chosen, id) },
+		}})
+	}, 360, 540)
+	tt.SetLocale("en")
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	if editor, ok := tt.AccessByRole(ui.RoleTextField, "Search conversation"); !ok || !editor.Focused {
+		t.Fatal("opening did not focus search")
+	}
+	tt.Type("#4")
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyDown)
+	if !slices.Equal(chosen, []string{"first", "chapter"}) || !state.Open {
+		t.Fatalf("search and list navigation = %v, open = %v", chosen, state.Open)
+	}
+	if err := tt.Click("Search conversation"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if !slices.Equal(chosen, []string{"first", "chapter", "first"}) {
+		t.Fatalf("returning to search retained the later source: %v", chosen)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if trigger, ok := tt.AccessByRole(ui.RoleButton, "Open turn directory"); state.Open || !ok || !trigger.Focused {
+		t.Fatal("Escape did not close the pinned panel and focus its trigger")
+	}
+}
+
+func TestNavigatorEscapeFromRailClosesPinnedPanel(t *testing.T) {
+	state := messagenav.NavigatorState{Pinned: true}
+	entries := []messagenav.Entry{{ID: "original", Label: "Original source"}}
+	var chosen []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{Options: messagenav.Options{
+			Label: "Turns", ReducedMotion: true, OnNavigate: func(id string) { chosen = append(chosen, id) },
+		}})
+	}, 800, 550)
+	tt.SetLocale("en")
+	if err := tt.Click("Open turn directory"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Original source"); err != nil {
+		t.Fatal(err)
+	}
+	if !state.Open || !slices.Equal(chosen, []string{"original"}) {
+		t.Fatalf("rail click while pinned: open=%v navigations=%v", state.Open, chosen)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if trigger, ok := tt.AccessByRole(ui.RoleButton, "Open turn directory"); state.Open || !ok || !trigger.Focused {
+		t.Fatal("Escape from the rail did not close the pinned panel and focus its trigger")
 	}
 }
 

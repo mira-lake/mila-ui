@@ -69,6 +69,44 @@ func TestMessageNavSearchAndCompactComposition(t *testing.T) {
 	}
 }
 
+func TestMessageNavHidingLocatedHistoryReleasesReadingSource(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		elapsed time.Duration
+		moving  bool
+	}{
+		{"during jump", 100 * time.Millisecond, true},
+		{"after jump", 3 * time.Second, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &messageNavDemo{}
+			tt := ui.NewTester(func(c *ui.Context) { d.render(c, 420, 1) }, 420, 800)
+			tt.SetLocale("en")
+			for _, label := range []string{"Open turn directory", "Pin directory", "Include reverted history", "Search conversation"} {
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tt.Type(galleryText("en", "messageNavRevertedPrompt"))
+			tt.Key(0, ui.KeyEnter)
+			tt.Advance(tc.elapsed)
+			if d.active != "reverted-5" || d.scroll.Y <= 0 || d.scroll.Scrolling() != tc.moving {
+				t.Fatalf("history jump: active=%q scroll=%g moving=%v", d.active, d.scroll.Y, d.scroll.Scrolling())
+			}
+			if err := tt.Click("Include reverted history"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+			if d.selected != "" || d.active == "reverted-5" || !d.nav.Open || d.scroll.Scrolling() {
+				t.Fatalf("hiding history: selected=%q active=%q open=%v moving=%v", d.selected, d.active, d.nav.Open, d.scroll.Scrolling())
+			}
+			if tc.moving && d.active == "turn-5" {
+				t.Fatal("interrupted jump continued to the removed source's location")
+			}
+		})
+	}
+}
+
 func TestMessageNavWithdrawnFormsResolveToIntegratedDirectory(t *testing.T) {
 	for _, entry := range Catalog() {
 		if entry.Code == "MessageNavigation-03" || entry.Code == "MessageNavigation-04" {

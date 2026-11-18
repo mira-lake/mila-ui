@@ -23,6 +23,10 @@ func railDimensions(c *ui.Context) (width, pitch float32) {
 // hit areas. Native list keys inspect and navigate; Enter repeats a jump.
 // Previews contain supplied text.
 func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
+	return rail(c, s, entries, o, nil)
+}
+
+func rail(c *ui.Context, s *State, entries []Entry, o Options, dismiss func()) ui.Element {
 	s.inspect(entries, o.ActiveID)
 	height := o.Height
 	if height <= 0 {
@@ -51,6 +55,9 @@ func Rail(c *ui.Context, s *State, entries []Entry, o Options) ui.Element {
 		list.OnChange(func() { s.preview = true; choose() }).OnSubmit(choose).OnShortcut(0, ui.KeyEscape, func() {
 			s.preview = false
 			s.dismissedHover = hoveredID
+			if dismiss != nil {
+				dismiss()
+			}
 		})
 		_, _, over := list.PointerPosition()
 		if !over {

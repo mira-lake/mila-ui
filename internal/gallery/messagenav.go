@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
@@ -149,7 +150,21 @@ func (d *messageNavDemo) render(c *ui.Context, width float32, variant int) {
 			messagenav.Navigator(c.Key("navigator"), &d.nav, entries, messagenav.NavigatorOptions{
 				Options:    messagenav.Options{Label: messageNavText(c, "Label"), Height: 320, ActiveID: d.active, OnNavigate: navigate},
 				TotalTurns: 8, SavedTurns: 9, OnLatest: func() { navigate("turn-8") },
-				OnRefresh: func() { d.selected = "" },
+				OnIncludeRevertedChange: func(include bool) {
+					if include {
+						return
+					}
+					for _, b := range blocks {
+						if b.entry.Reverted && b.entry.ID == d.selected {
+							d.selected = ""
+							if d.scroll.Scrolling() {
+								// Stop the glide at the viewport shown when the source was hidden.
+								d.scroll.ScrollTo(d.scroll.X, d.scroll.Y, ui.Animation{Duration: time.Millisecond})
+							}
+							return
+						}
+					}
+				},
 			})
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(showReader)
 		})

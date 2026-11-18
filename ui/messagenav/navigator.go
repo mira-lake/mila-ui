@@ -67,6 +67,11 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	railWidth, _ := railDimensions(c)
 	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(6).AlignItems(ui.Center).Role(ui.RoleNavigation).Label(label)
 	ui.Local(root, "navigator-mount", func() navigatorMount { return navigatorMount{s} })
+	dismiss := func() {
+		s.Open = false
+		s.returnFocus = true
+		s.trigger.Focus(c)
+	}
 	var anchor ui.Element
 	root.Children(func() {
 		triggerOptions := button.ButtonOptions{Icon: icons.ListTree(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReducedMotion}}
@@ -87,10 +92,12 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 		anchor.OnClick(func() { s.Open = !s.Open })
 		railOptions := o.Options
 		railOptions.Label = label
+		var dismissFromRail func()
 		if s.Open {
 			s.Rail.preview = false
+			dismissFromRail = dismiss
 		}
-		Rail(c.Key("rail"), &s.Rail, shown, railOptions)
+		rail(c.Key("rail"), &s.Rail, shown, railOptions, dismissFromRail)
 	})
 	if c.WindowHidden() {
 		s.Open = false
@@ -105,13 +112,6 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 	}
 	opening := !s.wasOpen
 	s.wasOpen = true
-	closePanel := func(focus bool) {
-		s.Open = false
-		if focus {
-			s.returnFocus = true
-			s.trigger.Focus(c)
-		}
-	}
 	w, h := c.Size()
 	width, height := o.Width, o.PanelHeight
 	if width <= 0 {
@@ -147,7 +147,7 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(24, 24).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(o.OnRefresh)
 				}
 				button.ToggleButton(c.Key("pin"), &s.Pinned, text("Pin"), button.ButtonOptions{Icon: icons.Pin(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReducedMotion}}).Size(24, 24)
-				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(24, 24).OnClick(func() { closePanel(true) })
+				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(24, 24).OnClick(dismiss)
 			})
 			summary := i18n.Text(c, "messageNavIndex", map[string]any{"indexed": indexed, "total": o.TotalTurns, "saved": o.SavedTurns})
 			if o.TotalTurns < 0 || o.SavedTurns < 0 {
@@ -163,14 +163,14 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 				summary = o.Error
 			}
 			directoryOptions := DirectoryOptions{Options: o.Options, Search: true, Numbered: true, Summary: summary}
-			directoryOptions.OnDismiss = func() { closePanel(true) }
+			directoryOptions.OnDismiss = dismiss
 			directoryOptions.Label = label
 			directoryOptions.OnNavigate = func(id string) {
 				if o.OnNavigate != nil {
 					o.OnNavigate(id)
 				}
 				if !s.Pinned {
-					closePanel(true)
+					dismiss()
 				}
 			}
 			ui.Column(c.Key("directory-body")).FillWidth().Grow(1).MinHeight(0).Padding(0, 12, 8).Clip().Children(func() {
@@ -196,15 +196,15 @@ func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOpt
 						o.OnLatest()
 					}
 					if !s.Pinned {
-						closePanel(true)
+						dismiss()
 					}
 				})
 			})
 		})
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
-			closePanel(true)
+			dismiss()
 		} else if !s.Pinned && panel.PressedOutside() {
-			closePanel(false)
+			s.Open = false
 		}
 	})
 	return root
