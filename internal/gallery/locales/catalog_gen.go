@@ -34,6 +34,54 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallTraceIntro returns a localized message.
+func CallTraceIntro() string { return In(i18n.Locale()).CallTraceIntro() }
+
+// CallTraceIntro returns a localized message.
+func (msgs Messages) CallTraceIntro() string {
+	return Catalog.Format(msgs.locale, "callTraceIntro", nil)
+}
+
+// CallTraceSearch returns a localized message.
+func CallTraceSearch() string { return In(i18n.Locale()).CallTraceSearch() }
+
+// CallTraceSearch returns a localized message.
+func (msgs Messages) CallTraceSearch() string {
+	return Catalog.Format(msgs.locale, "callTraceSearch", nil)
+}
+
+// CallTraceRead returns a localized message.
+func CallTraceRead() string { return In(i18n.Locale()).CallTraceRead() }
+
+// CallTraceRead returns a localized message.
+func (msgs Messages) CallTraceRead() string {
+	return Catalog.Format(msgs.locale, "callTraceRead", nil)
+}
+
+// CallTraceFinding returns a localized message.
+func CallTraceFinding() string { return In(i18n.Locale()).CallTraceFinding() }
+
+// CallTraceFinding returns a localized message.
+func (msgs Messages) CallTraceFinding() string {
+	return Catalog.Format(msgs.locale, "callTraceFinding", nil)
+}
+
+// CallTraceExpectation returns a localized message.
+func CallTraceExpectation() string { return In(i18n.Locale()).CallTraceExpectation() }
+
+// CallTraceExpectation returns a localized message.
+func (msgs Messages) CallTraceExpectation() string {
+	return Catalog.Format(msgs.locale, "callTraceExpectation", nil)
+}
+
+// CallTraceImplementation returns a localized message.
+func CallTraceImplementation() string { return In(i18n.Locale()).CallTraceImplementation() }
+
+// CallTraceImplementation returns a localized message.
+func (msgs Messages) CallTraceImplementation() string {
+	return Catalog.Format(msgs.locale, "callTraceImplementation", nil)
+}
+
 // CallPlanDetail returns a localized message.
 func CallPlanDetail() string { return In(i18n.Locale()).CallPlanDetail() }
 

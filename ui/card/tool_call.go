@@ -43,7 +43,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		} else {
 			head = ui.Row(c)
 		}
-		head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))).FillWidth().MinWidth(0).MinHeight(26).Padding(2, 8).Gap(6).Radius(5).AlignItems(ui.Center)
+		head.Label(strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))).FillWidth().MinWidth(0).MinHeight(28).Padding(3, 8).Gap(6).Radius(5).AlignItems(ui.Center)
 		if disclose && head.Hovered() {
 			head.Background(t.Text.Alpha(.032))
 		}

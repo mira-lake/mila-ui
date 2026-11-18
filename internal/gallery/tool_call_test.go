@@ -12,7 +12,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-01")
-	tt := ui.NewTester(s.View, 1100, 720)
+	tt := ui.NewTester(s.View, 1100, 900)
 	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
 	body, bodyFound := tt.Find(galleryText("zh-Hans", "callCheckIntro"))
 	if !found || !bodyFound || body.H <= 0 || head.H+2 > 1.5*body.H {
@@ -20,6 +20,12 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	}
 	t.Logf("folded card including border %.1f DIP, one line of assistant text %.1f DIP", head.H+2, body.H)
 	shot(t, tt, "single-call")
+	read := "读取文件 tests/export/order_test.go 已完成 0.1 s"
+	mustClick(t, tt, read)
+	if !s.toolCall.historyOpen[1] || s.toolCall.historyOpen[0] || s.toolCall.expanded {
+		t.Fatal("history row did not expand independently")
+	}
+	mustClick(t, tt, read)
 	mustClick(t, tt, "复现失败")
 	tt.Advance(800 * time.Millisecond)
 	mustClick(t, tt, "执行命令 go test ./tests/export 运行中")

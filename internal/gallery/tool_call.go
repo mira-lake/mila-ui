@@ -10,6 +10,7 @@ import (
 )
 
 type toolCallDemo struct {
+	historyOpen        [3]bool
 	scenario           int
 	expanded, rejected bool
 	started            time.Time
@@ -85,7 +86,21 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		ui.Text(c, output).FontSize(12).TextColor(t.TextMuted)
 	}
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Padding(16).Gap(14).Children(func() {
-		ui.Text(c, text(preface)).FontSize(15).LineHeight(1.5)
+		paragraph := func(k string) { ui.Text(c, text(k)).FontSize(15).LineHeight(1.5) }
+		history := func(index int, name, summary string, icon *ui.SVG, elapsed, detail string) {
+			card.ToolCall(c.Key(summary), &d.historyOpen[index], card.ToolCallOptions{
+				Name: text(name), Summary: summary, Icon: icon, Succeeded: true, Status: text("callDone"), Elapsed: elapsed,
+				Detail: func() { ui.Text(c, detail).FontSize(12).TextColor(t.TextMuted) },
+			})
+		}
+		paragraph("callTraceIntro")
+		ui.Column(c).FillWidth().Gap(5).Children(func() {
+			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), "0.3 s", "tests/export/order_test.go:24")
+			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), "0.1 s", text("callTraceExpectation"))
+		})
+		paragraph("callTraceFinding")
+		history(2, "callTraceRead", "export/order.go", icons.FileText(), "0.2 s", text("callTraceImplementation"))
+		paragraph(preface)
 		card.ToolCall(c.Key("invocation"), &d.expanded, o)
 		if !running && !waiting {
 			ui.Text(c, text(result)).FontSize(14).LineHeight(1.5)

@@ -1,4 +1,10 @@
 {
+  "callTraceIntro": "我先找出同名条目的排序约定。",
+  "callTraceSearch": "搜索代码",
+  "callTraceRead": "读取文件",
+  "callTraceFinding": "测试要求同名时保留输入顺序。我先检查并发问题，再用随机输入连续测 26 小时。",
+  "callTraceExpectation": "输入 B、A，同名时预期仍为 B、A。",
+  "callTraceImplementation": "示例",
   "callPlanDetail": "示例",
   "catalog_tool_call_name": "工具调用",
   "catalog_tool_call_purpose": "查看单次调用的输入、进展和结果。",
