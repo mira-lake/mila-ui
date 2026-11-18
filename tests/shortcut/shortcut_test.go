@@ -82,6 +82,12 @@ func TestChordParseFormatSpokenAndReserved(t *testing.T) {
 	if got := mac.Format(shortcut.PlatformMac); got != "⌥⇧⌘K" {
 		t.Fatalf("unexpected mac format: %q", got)
 	}
+	for _, glyphs := range []string{"⌘⇧P", "⌘+⇧P", "⌘+⇧+P"} {
+		want := shortcut.NewChord(shortcut.PrimaryModifier(shortcut.PlatformMac)|ui.Shift, ui.KeyP)
+		if got, ok := shortcut.ParseChordFor(glyphs, shortcut.PlatformMac); !ok || !got.Equal(want) {
+			t.Errorf("ParseChordFor(%q, PlatformMac) = %v, %v; want %v", glyphs, got, ok, want)
+		}
+	}
 	if got := mac.Spoken(shortcut.PlatformMac); got != "Option + Shift + Command + K" {
 		t.Fatalf("unexpected mac spoken: %q", got)
 	}
@@ -100,6 +106,9 @@ func TestChordParseFormatSpokenAndReserved(t *testing.T) {
 	}
 	if ctrlTab, ok := shortcut.ParseChordFor("Ctrl+Tab", shortcut.PlatformStandard); !ok || ctrlTab.Key != ui.KeyTab {
 		t.Fatalf("Ctrl+Tab should parse as a valid chord: %+v ok=%v", ctrlTab, ok)
+	}
+	if unknownTab := shortcut.NewChord(ui.Modifiers(1<<7), ui.KeyTab); unknownTab != (shortcut.Chord{}) {
+		t.Errorf("Tab with only an unknown modifier normalized to %#v; want zero Chord", unknownTab)
 	}
 
 	for _, bad := range []string{"Ctrl+", "Ctrl+Ctrl+K", "UnknownKey", "Ctrl+K+P"} {
@@ -252,7 +261,7 @@ func TestRecorderCaptureSuppressesWindowAndOverlayShortcutsAndRestoresAfter(t *t
 	if !state.Recording() {
 		t.Fatal("recorder did not enter recording state")
 	}
-	tt.Key(0, ui.KeyEscape)
+	tt.KeyDown(ui.KeyEscape)
 	if state.Recording() {
 		t.Fatal("Escape did not cancel recording")
 	}
@@ -262,6 +271,11 @@ func TestRecorderCaptureSuppressesWindowAndOverlayShortcutsAndRestoresAfter(t *t
 	if !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyK)) {
 		t.Fatalf("Escape modified bound value: %v", bound)
 	}
+	tt.KeyRepeat(0, ui.KeyEscape)
+	if overlayEscapeHits != 0 {
+		t.Fatalf("holding the same Escape press dismissed the enclosing overlay: %d", overlayEscapeHits)
+	}
+	tt.KeyUp(ui.KeyEscape)
 
 	// After recording ends, window shortcut Ctrl+K fires again and overlay Escape works again.
 	tt.Key(ui.Ctrl, ui.KeyK)
@@ -702,6 +716,10 @@ func TestRecorderPhysicalAndCodeFallbackAndIMESafety(t *testing.T) {
 	tt.CodeUp(ui.Ctrl, ui.CodeKeyK)
 	if !state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
 		t.Fatalf("raw key during active IME composition should be ignored: recording=%v bound=%v", state.Recording(), bound)
+	}
+	tt.Key(ui.Ctrl, ui.KeyK)
+	if !state.Recording() || !bound.Equal(shortcut.NewChord(ui.Ctrl, ui.KeyEqual)) {
+		t.Fatalf("named key during active IME composition changed capture: recording=%v bound=%v", state.Recording(), bound)
 	}
 	tt.Compose("", 0)
 	tt.Type("你")

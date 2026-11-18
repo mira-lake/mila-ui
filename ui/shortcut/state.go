@@ -68,10 +68,11 @@ type RecorderState struct {
 	justStarted   bool
 	armedLayout   bool
 	focusTrigger  bool
+	escapeHeld    bool
 	composing     bool
 	hasFallback   bool
-	fallbackChord Chord
 	hasConflict   bool
+	fallbackChord Chord
 	pending       Chord
 	conflict      Conflict
 	notice        RecorderNotice
@@ -107,6 +108,7 @@ func (s *RecorderState) Start() {
 	s.justStarted = true
 	s.armedLayout = false
 	s.focusTrigger = true
+	s.escapeHeld = false
 	s.composing = false
 	s.hasFallback = false
 	s.fallbackChord = Chord{}
@@ -128,6 +130,7 @@ func (s *RecorderState) Cancel() {
 	s.justStarted = false
 	s.armedLayout = false
 	s.focusTrigger = false
+	s.escapeHeld = false
 	s.composing = false
 	s.hasFallback = false
 	s.fallbackChord = Chord{}
@@ -137,6 +140,12 @@ func (s *RecorderState) Cancel() {
 	if s.notice == NoticeModifierRequired {
 		s.notice = NoticeNone
 	}
+}
+
+func (s *RecorderState) cancelWithEscape(restoreFocus bool) {
+	s.Cancel()
+	s.escapeHeld = true
+	s.focusTrigger = restoreFocus
 }
 
 // HasConflict reports whether a recorded candidate is awaiting conflict confirmation.

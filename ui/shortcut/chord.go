@@ -2,6 +2,7 @@ package shortcut
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -52,6 +53,7 @@ type Chord struct {
 
 // NewChord returns a normalized Chord, clearing modifiers when key is unassigned or unrecordable.
 func NewChord(mods ui.Modifiers, key ui.Key) Chord {
+	mods &= knownModifiers
 	if !IsRecordableKey(key) {
 		return Chord{}
 	}
@@ -59,7 +61,7 @@ func NewChord(mods ui.Modifiers, key ui.Key) Chord {
 		// Plain Tab and Shift+Tab remain focus navigation rather than shortcut bindings.
 		return Chord{}
 	}
-	return Chord{Modifiers: mods & knownModifiers, Key: key}
+	return Chord{Modifiers: mods, Key: key}
 }
 
 // IsZero reports whether c has no assigned shortcut key.
@@ -393,6 +395,22 @@ func MustParseChord(text string) Chord {
 func splitChordTokens(s string) []string {
 	// Support "+"-joined tokens while preserving "+" / "plus" as a trailing key token (e.g. "Ctrl++").
 	var out []string
+	appendToken := func(token string) {
+		token = strings.TrimSpace(token)
+		// macOS modifier glyphs can be adjacent to each other and the key.
+		for token != "" {
+			r, size := utf8.DecodeRuneInString(token)
+			if !strings.ContainsRune("⌃⌥⇧⌘", r) {
+				break
+			}
+			out = append(out, token[:size])
+			token = strings.TrimSpace(token[size:])
+			if token == "" {
+				return
+			}
+		}
+		out = append(out, token)
+	}
 	var cur strings.Builder
 	runes := []rune(s)
 	for i := 0; i < len(runes); i++ {
@@ -402,14 +420,14 @@ func splitChordTokens(s string) []string {
 				out = append(out, "+")
 				continue
 			}
-			out = append(out, cur.String())
+			appendToken(cur.String())
 			cur.Reset()
 			continue
 		}
 		cur.WriteRune(r)
 	}
 	if cur.Len() > 0 {
-		out = append(out, cur.String())
+		appendToken(cur.String())
 	}
 	return out
 }
