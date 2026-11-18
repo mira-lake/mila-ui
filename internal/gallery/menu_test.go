@@ -1,11 +1,13 @@
 package gallery
 
 import (
-	"github.com/egoist/mygo/ui"
 	"go/parser"
 	"go/token"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 func TestMenuCatalogFormsAndUsage(t *testing.T) {
@@ -49,6 +51,69 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 			_ = tt2
 			s.Close()
 		}
+	}
+}
+
+func TestHoverMenuGalleryTypeahead(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Menu-03")
+	tt := ui.NewTester(s.View, 1440, 900)
+	tt.SetLocale("en")
+	name := menuCopy("en", "Trigger")
+	trigger, ok := tt.AccessByRole(ui.RoleMenuButton, name)
+	if !ok {
+		t.Fatal("missing Menu-03 trigger")
+	}
+	r := trigger.Bounds
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Advance(120 * time.Millisecond)
+	form := &s.Menus.Forms[menuIndex("menu-hover")]
+	if !form.Open {
+		t.Fatal("hover did not open the menu")
+	}
+	tt.Key(0, ui.KeyE)
+	tt.Move(2, 2)
+	tt.Advance(250 * time.Millisecond)
+	if !form.Open || form.Last != "" {
+		t.Fatal("pointer leave dismissed the menu or dispatch occurred without activation")
+	}
+	tt.Key(0, ui.KeyEnter)
+	trigger, ok = tt.AccessByRole(ui.RoleMenuButton, name)
+	if form.Open || form.Last != menuCopy("en", "Export") || !ok || !trigger.Focused {
+		t.Fatalf("typeahead activation or focus return failed: open=%t feedback=%q focused=%t", form.Open, form.Last, trigger.Focused)
+	}
+}
+
+func TestNestedMenuGalleryKeyboardFocus(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Menu-08")
+	tt := ui.NewTester(s.View, 390, 844)
+	name := menuCopy("zh-Hans", "Trigger")
+	mustClick(t, tt, name)
+	form := &s.Menus.Forms[menuIndex("menu-submenu")]
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeySpace)
+	if !tt.Focused(menuCopy("zh-Hans", "MoreProjects")) || form.Last != "" {
+		t.Fatal("opening the deepest level did not transfer focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	_, hasDeepest := tt.AccessByRole(ui.RoleMenu, menuCopy("zh-Hans", "MoreProjects"))
+	if focused := tt.Focused(menuCopy("zh-Hans", "Move")); !focused || !form.Open || hasDeepest {
+		t.Fatalf("Escape did not restore focus to the parent level: focused=%t open=%t deepest=%t", focused, form.Open, hasDeepest)
+	}
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	trigger, ok := tt.AccessByRole(ui.RoleMenuButton, name)
+	if form.Open || form.Last != "Archive" || !ok || !trigger.Focused {
+		t.Fatalf("nested leaf activation or focus return failed: open=%t feedback=%q focused=%t", form.Open, form.Last, trigger.Focused)
 	}
 }
 func TestMenuDemoRealShortcutsAndStableSelection(t *testing.T) {

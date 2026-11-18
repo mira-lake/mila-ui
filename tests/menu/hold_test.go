@@ -121,7 +121,7 @@ func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 }
 
 func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
-	for _, mode := range []string{"release", "leave", "escape", "tab", "up", "disabled", "close", "switch-object", "window-hidden"} {
+	for _, mode := range []string{"release", "leave", "escape", "tab", "up", "disabled", "close", "switch-object", "window-hidden", "key-blur", "pointer-cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			state := menu.ActionMenuState{}
 			objectID := "original"
@@ -137,7 +137,7 @@ func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 			}, 600, 400)
 			menuClick(t, tt, "Actions")
 			r := menuAccess(t, tt, ui.RoleMenuItem, "Hold delete").Bounds
-			keyboard := mode == "up"
+			keyboard := mode == "up" || mode == "key-blur"
 			if keyboard {
 				tt.Key(0, ui.KeyEnd)
 				tt.KeyDown(ui.KeySpace)
@@ -165,6 +165,12 @@ func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 				objectID = "replacement"
 			case "window-hidden":
 				tt.SetWindowHidden(true)
+			case "key-blur":
+				tt.SetFocused(false)
+				tt.SetFocused(true)
+				tt.KeyRepeat(0, ui.KeySpace)
+			case "pointer-cancel":
+				tt.CancelPress()
 			}
 			tt.Frame()
 			tt.Advance(time.Second)

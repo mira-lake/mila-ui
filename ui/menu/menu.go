@@ -1,11 +1,12 @@
 package menu
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 // MenuPlacement requests a side and alignment; native attachment still flips
@@ -93,7 +94,7 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) 
 	hover := ui.Local(root, "hover", func() menuHoverState { return menuHoverState{} })
 	over := root.Hovered()
 	hoverEnabled := o.Hover && !o.Trigger.Style.Disabled && !o.Trigger.Style.Busy && c.Preferences().Hover()
-	hover.before(c, open, hoverEnabled, over)
+	openedByHover := hover.before(c, open, hoverEnabled, over)
 	var trigger ui.Element
 	inside := false
 	root.Children(func() {
@@ -105,7 +106,12 @@ func DropdownMenu(c *ui.Context, open *bool, groups []MenuGroup, o MenuOptions) 
 			styleIdentityTrigger(c, m.Trigger, *o.TriggerIdentity, o, m.Open())
 		}
 		trigger = m.Trigger
-		inside = BuildPopup(c, m, groups, o, true)
+		if openedByHover && m.Open() {
+			// Native Popup remembers the focused opener. Hover has no
+			// trigger press to give it that focus.
+			trigger.Focus()
+		}
+		inside = buildPopup(c, m, groups, o, true, nil, hover)
 	})
 	hover.after(c, open, hoverEnabled, over || inside)
 	return trigger
@@ -122,6 +128,10 @@ func BuildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 // once for the root panel when supplied. The callback receives the panel and
 // whether it contains a submenu; native submenus retain their keyboard navigation.
 func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool)) bool {
+	return buildPopup(c, m, groups, o, button, navigate, nil)
+}
+
+func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions, button bool, navigate func(ui.Element, bool), hover *menuHoverState) bool {
 	inside := false
 	m.Popup(func(panel ui.Element) {
 		_, commandPanelWidth := menuCommandLayout(c, groups)
@@ -138,6 +148,7 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 			attachMenu(panel, m.Trigger, width, o.Placement)
 		}
 		panel.Label(o.Label)
+		hover.observePanel(panel)
 		inside = panel.Hovered()
 		if o.HeaderIdentity != nil {
 			ui.Row(c).FillWidth().MinWidth(0).Padding(10).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -200,9 +211,8 @@ func BuildPopupNavigation(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o M
 								}
 								width := menuPanelWidth(c, requested, true)
 								styleMenuPopup(c, panel, width, o.MaxHeight, o.Appearance)
-								// Equal edge anchors also permit native shifting when
-								// neither side of an offset parent has enough room.
-								panel.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(width)
+								attachSubmenu(panel, item, width, 0)
+								hover.observePanel(panel)
 								inside = inside || panel.Hovered()
 								build(entry.Children, false)
 							})
@@ -302,6 +312,12 @@ func attachMenu(panel, trigger ui.Element, width float32, placement MenuPlacemen
 	}
 }
 
+func attachSubmenu(panel, item ui.Element, width, gap float32) {
+	// Equal edge anchors let native positioning shift the panel when
+	// neither side of the parent item has enough room.
+	panel.AttachTo(item, ui.AnchorTopEnd, ui.AnchorTopEnd).MarginStart(width + gap)
+}
+
 func menuHeader(c *ui.Context, title, detail string, icon *ui.SVG) {
 	if title == "" && detail == "" {
 		return
@@ -348,14 +364,15 @@ type menuHoverState struct {
 	enter, leave  time.Time
 }
 
-func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) {
+func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) bool {
 	if !enabled {
 		*s = menuHoverState{}
-		return
+		return false
 	}
 	if over && !s.over && !*open {
 		s.enter = c.Now().Add(120 * time.Millisecond)
 	}
+	s.over = over
 	if !over || *open {
 		s.enter = time.Time{}
 	}
@@ -364,20 +381,35 @@ func (s *menuHoverState) before(c *ui.Context, open *bool, enabled, over bool) {
 			*open = true
 			s.session = true
 			s.enter = time.Time{}
+			return true
 		} else {
 			c.After(s.enter.Sub(c.Now()))
 		}
 	}
-	s.over = over
-	// Native menu keys still do their work; they take over from hover dismissal.
-	if *open {
-		for _, key := range []ui.Key{ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyEnter, ui.KeySpace, ui.KeyTab, ui.KeyEscape} {
-			if c.KeyDown(key) {
+	return false
+}
+
+func (s *menuHoverState) observePanel(panel ui.Element) {
+	if s == nil || !s.session {
+		return
+	}
+	panel.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputKeyDown || ev.Mods&^ui.Shift != 0 {
+			return
+		}
+		// Leave navigation and typeahead to MyGo. The focused level's
+		// input only changes ownership of the hover dismissal deadline.
+		switch ev.Key {
+		case ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyHome, ui.KeyEnd, ui.KeyEnter, ui.KeySpace, ui.KeyTab, ui.KeyEscape:
+			s.session = false
+		default:
+			if ev.Key >= ui.KeyA && ev.Key <= ui.KeyZ || ev.Key >= ui.Key0 && ev.Key <= ui.Key9 {
 				s.session = false
 			}
 		}
-	}
+	})
 }
+
 func (s *menuHoverState) after(c *ui.Context, open *bool, enabled, inside bool) {
 	if !enabled || !*open {
 		s.session = false
