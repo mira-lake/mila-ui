@@ -34,6 +34,30 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallSessionEmptyOutput returns a localized message.
+func CallSessionEmptyOutput() string { return In(i18n.Locale()).CallSessionEmptyOutput() }
+
+// CallSessionEmptyOutput returns a localized message.
+func (msgs Messages) CallSessionEmptyOutput() string {
+	return Catalog.Format(msgs.locale, "callSessionEmptyOutput", nil)
+}
+
+// CallSessionDirectory returns a localized message.
+func CallSessionDirectory() string { return In(i18n.Locale()).CallSessionDirectory() }
+
+// CallSessionDirectory returns a localized message.
+func (msgs Messages) CallSessionDirectory() string {
+	return Catalog.Format(msgs.locale, "callSessionDirectory", nil)
+}
+
+// CallSessionAdded returns a localized message.
+func CallSessionAdded(file string) string { return In(i18n.Locale()).CallSessionAdded(file) }
+
+// CallSessionAdded returns a localized message.
+func (msgs Messages) CallSessionAdded(file string) string {
+	return Catalog.Format(msgs.locale, "callSessionAdded", map[string]any{"file": file})
+}
+
 // CallSessionHistory returns a localized message.
 func CallSessionHistory() string { return In(i18n.Locale()).CallSessionHistory() }
 

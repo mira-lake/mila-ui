@@ -58,13 +58,16 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		ui.Row(c).FillWidth().Padding(0, 16).Children(func() {
 			segmented.Segmented(c.Key("source"), &d.source, []segmented.SegmentOption{
 				{ID: "session", Label: text("callSessionHistory")},
+				{ID: "directory", Label: text("callSessionDirectory")},
 				{ID: "inventory", Label: text("callSessionInventory")},
 			}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionSource")})
 		})
 		if d.source == "inventory" {
 			d.renderInventory(c.Key("inventory"))
+		} else if d.source == "directory" {
+			d.renderSession(c.Key("directory"), directorySession)
 		} else {
-			d.renderSession(c.Key("session"))
+			d.renderSession(c.Key("session"), menuSession)
 		}
 	})
 }

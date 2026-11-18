@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -13,11 +14,15 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/markdown"
 )
 
 //
 //go:embed recordings/tool-session.json
 var toolSessionJSON []byte
+
+//go:embed recordings/menu-session.json
+var menuSessionJSON []byte
 
 type sessionEntry struct {
 	Line      int
@@ -27,12 +32,14 @@ type sessionEntry struct {
 	Item      sessionItem
 }
 
+type parsedSessionCommand struct{ Type, Path, Query string }
+
 type sessionItem struct {
 	ID, Type, Status string
 	Command          []string
-	Parsed           []struct{ Type, Path, Query string } `json:"parsed_cmd"`
-	Output           string                               `json:"aggregated_output"`
-	Exit             *int                                 `json:"exit_code"`
+	Parsed           []parsedSessionCommand `json:"parsed_cmd"`
+	Output           string                 `json:"aggregated_output"`
+	Exit             *int                   `json:"exit_code"`
 	Duration         *struct{ Secs, Nanos int64 }
 	Changes          map[string]struct {
 		Type, Content string
@@ -44,13 +51,18 @@ type sessionItem struct {
 	Content        []struct{ Text string }
 }
 
-var toolSession = func() []sessionEntry {
+var (
+	directorySession = readSession(toolSessionJSON)
+	menuSession      = readSession(menuSessionJSON)
+)
+
+func readSession(data []byte) []sessionEntry {
 	var entries []sessionEntry
-	if err := json.Unmarshal(toolSessionJSON, &entries); err != nil {
+	if err := json.Unmarshal(data, &entries); err != nil {
 		panic(err)
 	}
 	return entries
-}()
+}
 
 type sessionRowState struct {
 	open   bool
@@ -78,6 +90,9 @@ func (i *sessionItem) shellCommand() string {
 	return strings.Join(i.Command, " ")
 }
 
+// Ignore plain shell environment assignments in the visual summary only.
+var sessionEnvPrefix = regexp.MustCompile(`^([A-Za-z_][A-Za-z_0-9]*=[^[:space:]"';|&()]+[[:blank:]]+)+`)
+
 func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 	i := &entry.Item
 	text := func(k string) string { return galleryText(locale, k) }
@@ -100,6 +115,16 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 		// after any environment setup. The reader always has the full command.
 		if n := strings.LastIndexByte(o.Summary, '\n'); n >= 0 {
 			o.Summary = o.Summary[n+1:]
+		}
+		o.Summary = sessionEnvPrefix.ReplaceAllString(o.Summary, "")
+		o.Summary = strings.TrimPrefix(o.Summary, "python3 scripts/build_job.py -- ")
+		if len(i.Parsed) > 1 && i.Parsed[0].Type == "read" && !slices.ContainsFunc(i.Parsed, func(p parsedSessionCommand) bool { return p.Type != "read" }) {
+			o.Name, o.Icon = text("callTraceRead"), icons.FileText()
+			paths := make(map[string]bool)
+			for _, p := range i.Parsed {
+				paths[p.Path] = true
+			}
+			o.Summary = galleryText(locale, "callSessionFiles", map[string]any{"file": i.Parsed[0].Path, "count": len(paths)})
 		}
 		if len(i.Parsed) == 1 {
 			p := i.Parsed[0]
@@ -147,7 +172,11 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 	switch i.Type {
 	case "CommandExecution":
 		row.block(c, "cmd", text("callSessionCommand"), "sh", i.shellCommand())
-		row.block(c, "out", text("callSessionOutput"), "", i.Output)
+		if i.Output == "" {
+			ui.Text(c, text("callSessionEmptyOutput")).FontSize(12).TextColor(c.Theme().TextMuted)
+		} else {
+			row.block(c, "out", text("callSessionOutput"), "", i.Output)
+		}
 	case "FileChange":
 		for _, path := range slices.Sorted(maps.Keys(i.Changes)) {
 			change := i.Changes[path]
@@ -155,7 +184,10 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 			if change.MovePath != "" {
 				title += " → " + change.MovePath
 			}
-			if change.Type != "update" {
+			if change.Type == "add" {
+				title = galleryText(c.Locale(), "callSessionAdded", map[string]any{"file": path})
+				body, lang = change.Content, ""
+			} else if change.Type == "delete" {
 				body, lang = change.Content, ""
 			}
 			row.block(c, path, title, lang, body)
@@ -173,7 +205,7 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 	}
 }
 
-func (d *toolCallDemo) renderSession(c *ui.Context) {
+func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 	if d.replay == nil {
 		d.replay = make(map[string]*sessionRowState)
 	}
@@ -183,12 +215,16 @@ func (d *toolCallDemo) renderSession(c *ui.Context) {
 		width = max(width, float32(math.Ceil(float64(w))))
 	}
 	ui.Column(c).FillWidth().MinWidth(0).Padding(16).Gap(5).Children(func() {
-		for _, entry := range toolSession {
+		for _, entry := range entries {
 			i := &entry.Item
 			if i.Type == "AgentMessage" {
-				for _, part := range i.Content {
-					ui.Text(c, strings.TrimSpace(part.Text)).FontSize(15).LineHeight(1.5).Padding(8, 0, 4)
-				}
+				message := ui.Column(c.Key(i.ID)).FillWidth().MinWidth(0).Padding(8, 0, 4)
+				message.Children(func() {
+					for index, part := range i.Content {
+						state := ui.Local(message, index, func() markdown.MarkdownState { return markdown.MarkdownState{} })
+						markdown.MarkdownReader(c.Key(index), state, part.Text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
+					}
+				})
 				continue
 			}
 			row := d.replay[i.ID]

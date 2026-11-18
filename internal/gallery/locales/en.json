@@ -1,4 +1,7 @@
 {
+  "callSessionEmptyOutput": "No output",
+  "callSessionDirectory": "Directory regression · Failure and recovery",
+  "callSessionAdded": "{file} · Added",
   "callSessionHistory": "Menu changes · Batch reads and edits",
   "callSessionInventory": "Example",
   "callSessionSource": "Tool call source",

@@ -206,8 +206,8 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 	byLine := make(map[int]sessionEntry)
 	ids := map[string]bool{}
 	last := 0
-	for _, e := range toolSession {
-		if e.Line <= last || e.Item.ID == "" || ids[e.Item.ID] || e.Turn == "" || e.Turn != toolSession[0].Turn {
+	for _, e := range directorySession {
+		if e.Line <= last || e.Item.ID == "" || ids[e.Item.ID] || e.Turn == "" || e.Turn != directorySession[0].Turn {
 			t.Fatalf("untraceable or reordered record at line %d", e.Line)
 		}
 		last = e.Line
@@ -227,6 +227,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			if d.source != "session" || tt.HasText("TestExportOrder") {
 				t.Fatal("expected only the captured session on entry")
 			}
+			mustClick(t, tt, galleryText(locale, "callSessionDirectory"))
 			open := func(e sessionEntry) *sessionRowState {
 				t.Helper()
 				o := e.header(locale)
@@ -259,10 +260,71 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 				t.Fatal("failed execution lost its exit or original output")
 			}
 			mustClick(t, tt, galleryText(locale, "callSessionInventory"))
-			mustClick(t, tt, galleryText(locale, "callSessionHistory"))
+			mustClick(t, tt, galleryText(locale, "callSessionDirectory"))
 			if !d.replay[fail.Item.ID].open || tt.HasText("TestExportOrder") {
 				t.Fatal("switching sources blended their history")
 			}
+		})
+	}
+}
+
+func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
+	const added = "internal/gallery/menu_descriptive.go"
+	read, patch := menuSession[0], menuSession[7]
+	if read.Line != 956 || patch.Line != 990 || read.Turn != patch.Turn || len(read.Item.Parsed) != 4 || len(patch.Item.Changes) != 7 {
+		t.Fatal("missing native batch read and subsequent seven-file change")
+	}
+	if read.Item.Parsed[0].Path != "ui/menu/item.go" || patch.Item.Changes["ui/menu/item.go"].Diff == "" || patch.Item.Changes[added].Type != "add" {
+		t.Fatal("lost read/edit relationship or new-file payload")
+	}
+	last := 0
+	for _, e := range menuSession {
+		if e.Turn != read.Turn || e.Line <= last || e.Item.ID == "" {
+			t.Fatal("menu excerpt mixed turns or lost source order")
+		}
+		last = e.Line
+	}
+	for _, locale := range []string{"zh-Hans", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			var d toolCallDemo
+			tt := ui.NewTester(d.render, 780, 2400)
+			tt.SetLocale(locale)
+			if d.source != "session" || tt.HasText("ui/messagenav/directory.go") {
+				t.Fatal("menu session is not the default")
+			}
+			open := func(e sessionEntry) *sessionRowState {
+				t.Helper()
+				o := e.header(locale)
+				mustClick(t, tt, strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " ")))
+				return d.replay[e.Item.ID]
+			}
+			shot(t, tt, "menu-session-"+locale)
+			row := open(read)
+			if !row.open || len(row.blocks) != 2 || row.blocks["out"].Source() != read.Item.Output {
+				t.Fatal("batch read split or lost its single output")
+			}
+			open(read)
+			row = open(patch)
+			newFile := patch.Item.Changes[added]
+			if !row.open || !strings.HasPrefix(newFile.Content, "package gallery\n") || row.blocks[added].Source() != newFile.Content || len(row.blocks) != 8 {
+				t.Fatal("missing created-file body, sibling changes or receipt")
+			}
+			for path, change := range patch.Item.Changes {
+				if change.Type == "update" && row.blocks[path].Source() != change.Diff {
+					t.Fatalf("lost patch for %s", path)
+				}
+			}
+			open(patch)
+			quiet := menuSession[12]
+			head := quiet.header(locale)
+			if quiet.Line != 1081 || !strings.HasPrefix(head.Summary, "go tool mygo vet") || quiet.Item.Output != "" {
+				t.Fatal("expected a quiet vet invocation")
+			}
+			row = open(quiet)
+			if !row.open || row.blocks["cmd"].Source() != quiet.Item.shellCommand() || !tt.HasText(galleryText(locale, "callSessionEmptyOutput")) {
+				t.Fatal("quiet invocation lost its command or empty output state")
+			}
+
 		})
 	}
 }

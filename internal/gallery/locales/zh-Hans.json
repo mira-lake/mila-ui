@@ -1,4 +1,7 @@
 {
+  "callSessionEmptyOutput": "无输出",
+  "callSessionDirectory": "目录回归 · 失败与修正",
+  "callSessionAdded": "{file} · 新增",
   "callSessionHistory": "菜单改造 · 批量读写",
   "callSessionInventory": "示例",
   "callSessionSource": "工具卡来源",
