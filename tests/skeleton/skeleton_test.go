@@ -26,6 +26,7 @@ func TestGroupNamesFocusAndHostReplacement(t *testing.T) {
 						ui.Row(c).FillWidth().Height(84).Gap(12).Children(func() {
 							skeleton.Circle(c, 40, skeleton.Style{})
 							skeleton.Paragraph(c, skeleton.ParagraphOptions{})
+							ui.Box(c).Size(8, 8).Role(ui.RoleImage).Label("Decorative label")
 						})
 					})
 				}
@@ -38,8 +39,11 @@ func TestGroupNamesFocusAndHostReplacement(t *testing.T) {
 			name = "Loading content"
 		}
 		status, ok := tt.AccessByRole(ui.RoleStatus, name)
-		if !ok || status.Focusable || status.Bounds.W != 280 || status.Bounds.H != 84 {
+		if !ok || status.Focusable || status.Busy || status.Bounds.W != 280 || status.Bounds.H != 84 {
 			t.Fatalf("invalid loading semantics or slot: %+v", status)
+		}
+		if _, ok := tt.Access("Decorative label"); ok {
+			t.Fatal("loading status exposed a decorative descendant")
 		}
 		tt.Key(0, ui.KeyTab)
 		if !tt.Focused("Before") {
@@ -92,15 +96,7 @@ func TestMotionOnlyPaintsAndReducedMotionFreezes(t *testing.T) {
 						}
 					})
 				}, 260, 140)
-				initial, before := bytes.Clone(tt.Image().Pix), builds
-				changed := false
-				for range 5 {
-					tt.Advance(100 * time.Millisecond)
-					changed = changed || !bytes.Equal(initial, tt.Image().Pix)
-				}
-				if !changed || builds != before {
-					t.Fatalf("motion must change pixels without rebuilding: %d -> %d", before, builds)
-				}
+				assertMoving(t, tt, &builds)
 				style.ReduceMotion = true
 				tt.Frame()
 				assertStill(t, tt, &builds)
@@ -111,11 +107,30 @@ func TestMotionOnlyPaintsAndReducedMotionFreezes(t *testing.T) {
 				hidden = true
 				tt.Frame()
 				assertStill(t, tt, &builds)
-				hidden, removed = false, true
+				hidden = false
+				tt.Frame()
+				assertMoving(t, tt, &builds)
+				removed = true
 				tt.Frame()
 				assertStill(t, tt, &builds)
+				removed = false
+				tt.Frame()
+				assertMoving(t, tt, &builds)
 			})
 		}
+	}
+}
+
+func assertMoving(t *testing.T, tt *ui.Tester, builds *int) {
+	t.Helper()
+	initial, before := bytes.Clone(tt.Image().Pix), *builds
+	changed := false
+	for range 5 {
+		tt.Advance(100 * time.Millisecond)
+		changed = changed || !bytes.Equal(initial, tt.Image().Pix)
+	}
+	if !changed || *builds != before {
+		t.Fatalf("motion must change pixels without rebuilding: builds %d -> %d, changed=%t", before, *builds, changed)
 	}
 }
 
@@ -123,8 +138,9 @@ func assertStill(t *testing.T, tt *ui.Tester, builds *int) {
 	t.Helper()
 	initial, before := bytes.Clone(tt.Image().Pix), *builds
 	tt.Advance(time.Second)
-	if !bytes.Equal(initial, tt.Image().Pix) || *builds != before || tt.FramePending() {
-		t.Fatal("still/hidden/removed placeholder kept changing or rebuilding")
+	changed, pending := !bytes.Equal(initial, tt.Image().Pix), tt.FramePending()
+	if changed || *builds != before || pending {
+		t.Fatalf("placeholder failed to settle: builds %d -> %d, changed=%t, pending=%t", before, *builds, changed, pending)
 	}
 }
 
@@ -201,15 +217,7 @@ func TestStaticShapesDefaultsAndOffscreenLifetime(t *testing.T) {
 	}
 	offscreen = false
 	tt.Frame()
-	initial := bytes.Clone(tt.Image().Pix)
-	changed := false
-	for range 5 {
-		tt.Advance(100 * time.Millisecond)
-		changed = changed || !bytes.Equal(initial, tt.Image().Pix)
-	}
-	if !changed {
-		t.Fatal("visible skeleton failed to resume animation")
-	}
+	assertMoving(t, tt, &builds)
 	// Invalid dimensions fall back before reaching native layout or paint.
 	ui.NewTester(func(c *ui.Context) {
 		skeleton.Group(c, "Invalid dimensions", func() {
@@ -238,4 +246,114 @@ func TestZeroWidthPlaceholdersStayIdle(t *testing.T) {
 		}
 		assertStill(t, tt, &builds)
 	}
+}
+
+func TestParagraphPaintStaysWithinResolvedHeight(t *testing.T) {
+	for _, height := range []float32{0, 28} {
+		t.Run(fmt.Sprint(height), func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Width(160).Children(func() {
+					skeleton.Paragraph(c, skeleton.ParagraphOptions{
+						Style: skeleton.Style{Animation: skeleton.Static},
+					}).Height(height)
+					ui.Box(c).Height(62)
+				})
+			}, 160, 100)
+			pixels := tt.Image()
+			background := pixels.RGBAAt(80, 99)
+			if height > 0 && (pixels.RGBAAt(80, 7) == background || pixels.RGBAAt(80, 26) == background) {
+				t.Fatal("visible lines did not fill their reserved slots")
+			}
+			for y := int(height); y < 100; y++ {
+				if pixels.RGBAAt(80, y) != background {
+					t.Fatalf("paragraph painted below height %v at y=%d", height, y)
+				}
+			}
+		})
+	}
+}
+
+func TestParagraphDefaultsWhenCombinedDimensionsOverflow(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		skeleton.Group(c, "Loading report", func() {
+			skeleton.Paragraph(c, skeleton.ParagraphOptions{
+				Style: skeleton.Style{Animation: skeleton.Static},
+				Lines: 4, LineHeight: math.MaxFloat32, Gap: math.MaxFloat32,
+			})
+		})
+	}, 160, 100)
+	status, ok := tt.AccessByRole(ui.RoleStatus, "Loading report")
+	if !ok || status.Bounds.H != 86 {
+		t.Fatalf("overflowed paragraph did not reserve four default-sized lines: %+v", status.Bounds)
+	}
+	pixels := tt.Image()
+	if pixels.RGBAAt(80, 79) == pixels.RGBAAt(80, 99) {
+		t.Fatal("last default-sized line did not paint")
+	}
+}
+
+func TestMotionStopsWhenNoPlaceholderPixelsCanShow(t *testing.T) {
+	for _, fixture := range []struct {
+		name string
+		draw func(*ui.Context)
+		y    float32
+	}{
+		{"block just outside clip", func(c *ui.Context) { skeleton.Block(c, skeleton.BlockOptions{}) }, 101},
+		{"paragraph just outside clip", func(c *ui.Context) { skeleton.Paragraph(c, skeleton.ParagraphOptions{}) }, 101},
+		// A 7-DIP scroll clip spans only the gap after the first line.
+		{"only a paragraph gap in clip", func(c *ui.Context) { skeleton.Paragraph(c, skeleton.ParagraphOptions{}) }, -15},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				height := float32(100)
+				if fixture.y < 0 {
+					height = 7
+				}
+				ui.Column(c).Width(160).Height(height).Clip().Children(func() {
+					ui.Column(c).Translate(0, fixture.y).Shrink(0).Children(func() { fixture.draw(c) })
+				})
+			}, 160, 120)
+			assertStill(t, tt, &builds)
+		})
+	}
+}
+
+func TestShimmerSharesClockAndFollowsReadingDirection(t *testing.T) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		ui.Row(c).Children(func() {
+			for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+				ui.Column(c).Width(120).Direction(direction).Children(func() {
+					style := skeleton.Style{Animation: skeleton.Shimmer}
+					skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 20})
+					skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 1, LineHeight: 20, LastLineWidth: 1})
+				})
+			}
+		})
+	}, 240, 50)
+	const cycleMillis = 1600
+	at := func(phaseMillis int64) {
+		delta := (cycleMillis + phaseMillis - tt.Now().UnixMilli()%cycleMillis) % cycleMillis
+		tt.Advance(time.Duration(delta) * time.Millisecond)
+		tt.Frame()
+	}
+	check := func(peaks, opposite [2]int) {
+		t.Helper()
+		img := tt.Image()
+		for i, x := range peaks {
+			peak := img.RGBAAt(x, 10)
+			if peak.R <= img.RGBAAt(opposite[i], 10).R || peak != img.RGBAAt(x, 30) {
+				t.Fatalf("block and paragraph did not share the sweep toward x=%d", x)
+			}
+		}
+	}
+	early, late := [2]int{30, 210}, [2]int{90, 150}
+	at(550)
+	check(early, late)
+	at(1050)
+	check(late, early)
+	at(550)
+	check(early, late)
 }

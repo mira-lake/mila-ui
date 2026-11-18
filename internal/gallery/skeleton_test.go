@@ -179,28 +179,37 @@ func TestSkeletonDirectoryExcerptsFitAndStayStill(t *testing.T) {
 
 func TestSkeletonGalleryAnimationOnlyPaintsAndHiddenStops(t *testing.T) {
 	for _, route := range []string{"#components/Skeleton-03", "#components/module/skeleton"} {
-		s := New()
-		s.ComponentsOnly = true
-		s.RestoreBrowserLocation(route)
-		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
-		before, pixels := builds, bytes.Clone(tt.Image().Pix)
-		changed := false
-		for range 5 {
-			tt.Advance(100 * time.Millisecond)
-			changed = changed || !bytes.Equal(pixels, tt.Image().Pix)
-		}
-		if !changed || builds != before {
-			t.Fatalf("active gallery %s did not animate only its paint", route)
-		}
-		s.browserNavigate(-1, "~")
-		tt.Frame()
-		tt.Advance(time.Second)
-		before = builds
-		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
-			t.Fatal("hidden skeleton kept the directory active")
-		}
-		s.Close()
+		t.Run(route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation(route)
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+			assertMoving := func() {
+				t.Helper()
+				before, pixels := builds, bytes.Clone(tt.Image().Pix)
+				changed := false
+				for range 5 {
+					tt.Advance(100 * time.Millisecond)
+					changed = changed || !bytes.Equal(pixels, tt.Image().Pix)
+				}
+				if !changed || builds != before {
+					t.Fatal("active gallery did not animate only its paint")
+				}
+			}
+			assertMoving()
+			s.browserNavigate(-1, "~")
+			tt.Frame()
+			tt.Advance(time.Second)
+			before := builds
+			tt.Advance(time.Second)
+			if builds != before || tt.FramePending() {
+				t.Fatal("hidden skeleton kept the directory active")
+			}
+			s.RestoreBrowserLocation(route)
+			tt.Frame()
+			assertMoving()
+		})
 	}
 }
