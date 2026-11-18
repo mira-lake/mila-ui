@@ -36,7 +36,7 @@ func TestSidebarThreeLevelSectionsRetainSelectionAndIndependentDisclosure(t *tes
 			root, _ := tt.Find("Foundation")
 			module, _ := tt.Find("Buttons")
 			leaf, _ := tt.Find("Text button")
-			if !(root.X < module.X && module.X < leaf.X) {
+			if module.X-root.X < 12 || leaf.X-module.X < 12 {
 				t.Fatalf("levels have no progressive indent: %v / %v / %v", root, module, leaf)
 			}
 			heading, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
@@ -531,5 +531,29 @@ func TestSidebarSelectableBranchNavigatesAndFoldsIndependently(t *testing.T) {
 	tt.ClickAt(heading.Bounds.X+heading.Bounds.W-16, heading.Bounds.Y+heading.Bounds.H/2)
 	if inner || selected != "text" || changes != 1 {
 		t.Fatalf("chevron click navigated instead of folding in place: open=%v selected=%q changes=%d", inner, selected, changes)
+	}
+}
+
+func TestSidebarOrdinaryTooltipOnlyForClippedTitle(t *testing.T) {
+	const title = "A title long enough to be clipped by a narrow navigation rail"
+	tt := ui.NewTester(func(c *ui.Context) {
+		sidebar.Sidebar(c, []sidebar.SidebarNode{
+			{ID: "short", Label: "Overview"},
+			{ID: "long", Label: title},
+		}, sidebar.SidebarOptions{}).Width(180).Height(180)
+	}, 390, 240)
+	tt.Frame()
+	for _, label := range []string{"Overview", title} {
+		a, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+		if !ok {
+			t.Fatalf("missing tree item %q", label)
+		}
+		want := ""
+		if label == title {
+			want = title
+		}
+		if a.Description != want {
+			t.Errorf("%q tooltip metadata = %q, want %q", label, a.Description, want)
+		}
 	}
 }

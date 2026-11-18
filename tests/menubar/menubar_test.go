@@ -465,3 +465,51 @@ func menuClick(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(err)
 	}
 }
+
+func TestMenuBarPaintsOnlyActiveTriggerAfterKeyboardSwitch(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		open := ""
+		style := theme.Theme(dark)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(style)
+			ui.Column(c).Fill().Padding(20).Background(style.Background).Children(func() {
+				menubar.MenuBar(c, &open, barMenus(nil), menubar.MenuBarOptions{OnAction: func(string) {}})
+			})
+		}, 390, 320)
+		file := menuAccess(t, tt, ui.RoleMenuItem, "File").Bounds
+		face := func(r ui.Rect) (int, int) { return int(r.X + 5), int(r.Y + r.H/2) }
+		x, y := face(file)
+		idle := tt.Image().RGBAAt(x, y)
+		menuClick(t, tt, "File")
+		tt.Key(0, ui.KeyRight)
+		if open != "edit" {
+			t.Fatalf("keyboard switch opened %q", open)
+		}
+		img := tt.Image()
+		if img.RGBAAt(x, y) != idle {
+			t.Fatalf("stationary pointer retained a second active face in dark=%t", dark)
+		}
+		edit := menuAccess(t, tt, ui.RoleMenuItem, "Edit").Bounds
+		ex, ey := face(edit)
+		if img.RGBAAt(ex, ey) == idle {
+			t.Fatal("open trigger has no active face")
+		}
+		tt.Key(0, ui.KeyEscape)
+		if !tt.Focused("Edit") {
+			t.Fatal("closing the menu lost its keyboard target")
+		}
+		img = tt.Image()
+		if img.RGBAAt(x, y) != idle {
+			t.Fatal("stationary pointer stole emphasis after Escape")
+		}
+		pixel := img.RGBAAt(int(edit.X+edit.W/2), int(edit.Y))
+		if pixel.R != style.Focus.R || pixel.G != style.Focus.G || pixel.B != style.Focus.B {
+			t.Fatalf("returned focus was not visible: %v", pixel)
+		}
+		// Moving the pointer restores normal closed-bar hover.
+		tt.Move(file.X+file.W/2+2, file.Y+file.H/2)
+		if tt.Image().RGBAAt(x, y) == idle {
+			t.Fatal("moving the pointer did not restore hover")
+		}
+	}
+}

@@ -148,11 +148,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 						item := item
 						i := i
 						c.Key(item.ID)
-						tip := item.Label
-						if item.Attention != "" {
-							tip += "\n" + item.Attention
-						}
-						tab := tabs.Tab(i).Label(item.Label).Tooltip(tip).Description(item.Attention).Disabled(item.Disabled)
+						tab := tabs.Tab(i).Label(item.Label).Description(item.Attention).Disabled(item.Disabled)
 						elements[i] = tab
 						hovered[i] = tab.Hovered() && !item.Disabled && !o.Disabled
 						on := selected >= 0 && index == i
@@ -209,7 +205,25 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 									ic.TextColor(theme.EmphasisColor(c, o.Accent))
 								}
 							}
-							ui.Text(c, item.Label).MinWidth(0).SingleLine()
+							label := ui.Text(c, item.Label).MinWidth(0).SingleLine()
+							tip := ""
+							if item.Attention != "" {
+								tip = item.Label + "\n" + item.Attention
+							} else if tab.LayoutBounds().W > 0 {
+								weight := 500
+								if on && (o.Variant == TabsDeck || !tab.IsDisabled()) {
+									weight = 600
+								}
+								width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: c.Theme().Font, Size: theme.FontBody, Weight: weight})
+								if width > label.LayoutBounds().W+.5 {
+									tip = item.Label
+								}
+							}
+							if tip != "" {
+								tab.Tooltip(tip)
+								// The full name is already supplied by Label.
+								tab.Description(item.Attention)
+							}
 							if item.Attention != "" {
 								ui.Text(c, "\u2022").TextColor(theme.EmphasisColor(c, o.Accent)).Shrink(0).AccessHidden(true)
 							}
