@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-01")
 	tt := ui.NewTester(s.View, 1100, 3600)
+	mustClick(t, tt, galleryText("zh-Hans", "callSessionInventory"))
 	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
 	body, bodyFound := tt.Find(galleryText("zh-Hans", "callCheckIntro"))
 	if !found || !bodyFound || body.H <= 0 || head.H+2 > 1.5*body.H {
@@ -94,7 +96,7 @@ func TestToolCallReadingColumns(t *testing.T) {
 					palette := theme.Theme(viewport.dark)
 					palette.Font = galleryfont.Family
 					c.SetTheme(palette)
-					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.render(c) })
+					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderInventory(c) })
 				}, viewport.width, 2400)
 				tt.SetLocale(locale)
 				first, ok := tt.Find("TestExportOrder")
@@ -152,7 +154,7 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 	var d toolCallDemo
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		d.render(c)
+		d.renderInventory(c)
 	}, 780, 2600)
 	tt.SetLocale("zh-Hans")
 	initial := "更新待办 组件审阅 · 2/5 已更新"
@@ -180,7 +182,7 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "en"} {
 		var d toolCallDemo
-		tt := ui.NewTester(d.render, 780, 3200)
+		tt := ui.NewTester(d.renderInventory, 780, 3200)
 		tt.SetLocale(lang)
 		for i, row := range recordedToolHeads {
 			name := galleryText(lang, row.key+"Name")
@@ -196,5 +198,71 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 			}
 			mustClick(t, tt, label)
 		}
+	}
+}
+
+func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
+	const path = "ui/messagenav/directory.go"
+	byLine := make(map[int]sessionEntry)
+	ids := map[string]bool{}
+	last := 0
+	for _, e := range toolSession {
+		if e.Line <= last || e.Item.ID == "" || ids[e.Item.ID] || e.Turn == "" || e.Turn != toolSession[0].Turn {
+			t.Fatalf("untraceable or reordered record at line %d", e.Line)
+		}
+		last = e.Line
+		ids[e.Item.ID] = true
+		byLine[e.Line] = e
+	}
+	read, edit, multi, fail := byLine[1422], byLine[1441], byLine[1456], byLine[1460]
+	if len(read.Item.Parsed) != 1 || read.Item.Parsed[0].Path != path || !strings.HasPrefix(read.Item.Output, "package messagenav\n") ||
+		!strings.Contains(edit.Item.Changes[path].Diff, "@@") || len(multi.Item.Changes) != 3 || !strings.Contains(fail.Item.Output, "--- FAIL:") {
+		t.Fatal("lost the read, edit, multi-file patch, or failing test from the selected turn")
+	}
+	for _, locale := range []string{"zh-Hans", "en"} {
+		t.Run(locale, func(t *testing.T) {
+			var d toolCallDemo
+			tt := ui.NewTester(d.render, 780, 2200)
+			tt.SetLocale(locale)
+			if d.source != "session" || tt.HasText("TestExportOrder") {
+				t.Fatal("expected only the captured session on entry")
+			}
+			open := func(e sessionEntry) *sessionRowState {
+				t.Helper()
+				o := e.header(locale)
+				mustClick(t, tt, strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " ")))
+				return d.replay[e.Item.ID]
+			}
+			shot(t, tt, "session-folded-"+locale)
+			row := open(read)
+			if !row.open || row.blocks["out"].Source() != read.Item.Output || row.blocks["cmd"].Source() != read.Item.shellCommand() {
+				t.Fatal("read disclosure does not expose the recorded command and complete output")
+			}
+			open(read)
+			one := open(edit)
+			if one.blocks[path].Source() != edit.Item.Changes[path].Diff {
+				t.Fatal("single-file patch lost its hunks")
+			}
+			open(edit)
+			many := open(multi)
+			for path, change := range multi.Item.Changes {
+				if many.blocks[path].Source() != change.Diff {
+					t.Fatalf("wrong patch for %s", path)
+				}
+			}
+			if many.blocks["stdout"].Source() != multi.Item.Stdout || one.open || row.open {
+				t.Fatal("file invocation lost its own receipt or disclosure")
+			}
+			shot(t, tt, "session-multifile-"+locale)
+			open(multi)
+			if got := open(fail); !got.open || got.blocks["out"].Source() != fail.Item.Output || !fail.header(locale).Failed {
+				t.Fatal("failed execution lost its exit or original output")
+			}
+			mustClick(t, tt, galleryText(locale, "callSessionInventory"))
+			mustClick(t, tt, galleryText(locale, "callSessionHistory"))
+			if !d.replay[fail.Item.ID].open || tt.HasText("TestExportOrder") {
+				t.Fatal("switching sources blended their history")
+			}
+		})
 	}
 }

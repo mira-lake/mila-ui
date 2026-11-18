@@ -1,4 +1,13 @@
 {
+  "callSessionHistory": "菜单改造 · 批量读写",
+  "callSessionInventory": "示例",
+  "callSessionSource": "工具卡来源",
+  "callSessionExit": "exit {code}",
+  "callSessionFiles": "{file} 等 {count} 个文件",
+  "callSessionFailure": "失败",
+  "callSessionOutput": "输出",
+  "callSessionReceipt": "执行回执",
+  "callSessionCommand": "命令",
   "callHeadDeleteStatus": "已取消",
   "callHeadSkillName": "加载技能",
   "callHeadSkillTarget": "导出格式规范",

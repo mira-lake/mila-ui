@@ -34,6 +34,80 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallSessionHistory returns a localized message.
+func CallSessionHistory() string { return In(i18n.Locale()).CallSessionHistory() }
+
+// CallSessionHistory returns a localized message.
+func (msgs Messages) CallSessionHistory() string {
+	return Catalog.Format(msgs.locale, "callSessionHistory", nil)
+}
+
+// CallSessionInventory returns a localized message.
+func CallSessionInventory() string { return In(i18n.Locale()).CallSessionInventory() }
+
+// CallSessionInventory returns a localized message.
+func (msgs Messages) CallSessionInventory() string {
+	return Catalog.Format(msgs.locale, "callSessionInventory", nil)
+}
+
+// CallSessionSource returns a localized message.
+func CallSessionSource() string { return In(i18n.Locale()).CallSessionSource() }
+
+// CallSessionSource returns a localized message.
+func (msgs Messages) CallSessionSource() string {
+	return Catalog.Format(msgs.locale, "callSessionSource", nil)
+}
+
+// CallSessionExit returns a localized message.
+func CallSessionExit(code string) string { return In(i18n.Locale()).CallSessionExit(code) }
+
+// CallSessionExit returns a localized message.
+func (msgs Messages) CallSessionExit(code string) string {
+	return Catalog.Format(msgs.locale, "callSessionExit", map[string]any{"code": code})
+}
+
+// CallSessionFiles returns a localized message.
+func CallSessionFiles(file string, count string) string {
+	return In(i18n.Locale()).CallSessionFiles(file, count)
+}
+
+// CallSessionFiles returns a localized message.
+func (msgs Messages) CallSessionFiles(file string, count string) string {
+	return Catalog.Format(msgs.locale, "callSessionFiles", map[string]any{"file": file, "count": count})
+}
+
+// CallSessionFailure returns a localized message.
+func CallSessionFailure() string { return In(i18n.Locale()).CallSessionFailure() }
+
+// CallSessionFailure returns a localized message.
+func (msgs Messages) CallSessionFailure() string {
+	return Catalog.Format(msgs.locale, "callSessionFailure", nil)
+}
+
+// CallSessionOutput returns a localized message.
+func CallSessionOutput() string { return In(i18n.Locale()).CallSessionOutput() }
+
+// CallSessionOutput returns a localized message.
+func (msgs Messages) CallSessionOutput() string {
+	return Catalog.Format(msgs.locale, "callSessionOutput", nil)
+}
+
+// CallSessionReceipt returns a localized message.
+func CallSessionReceipt() string { return In(i18n.Locale()).CallSessionReceipt() }
+
+// CallSessionReceipt returns a localized message.
+func (msgs Messages) CallSessionReceipt() string {
+	return Catalog.Format(msgs.locale, "callSessionReceipt", nil)
+}
+
+// CallSessionCommand returns a localized message.
+func CallSessionCommand() string { return In(i18n.Locale()).CallSessionCommand() }
+
+// CallSessionCommand returns a localized message.
+func (msgs Messages) CallSessionCommand() string {
+	return Catalog.Format(msgs.locale, "callSessionCommand", nil)
+}
+
 // CallHeadDeleteStatus returns a localized message.
 func CallHeadDeleteStatus() string { return In(i18n.Locale()).CallHeadDeleteStatus() }
 

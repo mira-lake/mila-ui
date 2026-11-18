@@ -1,4 +1,13 @@
 {
+  "callSessionHistory": "Menu changes · Batch reads and edits",
+  "callSessionInventory": "Example",
+  "callSessionSource": "Tool call source",
+  "callSessionExit": "exit {code}",
+  "callSessionFiles": "{file} · {count} files",
+  "callSessionFailure": "Failed",
+  "callSessionOutput": "Output",
+  "callSessionReceipt": "Result",
+  "callSessionCommand": "Command",
   "callHeadDeleteStatus": "Canceled",
   "callHeadSkillName": "Load skill",
   "callHeadSkillTarget": "Export format guidelines",

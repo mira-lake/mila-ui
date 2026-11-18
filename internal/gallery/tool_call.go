@@ -10,10 +10,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 type toolCallDemo struct {
+	source       string
+	replay       map[string]*sessionRowState
 	recordedOpen [len(recordedToolHeads)]bool
 	historyOpen  [4]bool
 	initial      toolCallRecord
@@ -47,6 +50,26 @@ func toolCallElapsed(elapsed time.Duration) string {
 }
 
 func (d *toolCallDemo) render(c *ui.Context) {
+	if d.source == "" {
+		d.source = "session"
+	}
+	text := func(k string) string { return galleryText(c.Locale(), k) }
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(4).Children(func() {
+		ui.Row(c).FillWidth().Padding(0, 16).Children(func() {
+			segmented.Segmented(c.Key("source"), &d.source, []segmented.SegmentOption{
+				{ID: "session", Label: text("callSessionHistory")},
+				{ID: "inventory", Label: text("callSessionInventory")},
+			}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionSource")})
+		})
+		if d.source == "inventory" {
+			d.renderInventory(c.Key("inventory"))
+		} else {
+			d.renderSession(c.Key("session"))
+		}
+	})
+}
+
+func (d *toolCallDemo) renderInventory(c *ui.Context) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	t := c.Theme()
 	var nameWidth float32
