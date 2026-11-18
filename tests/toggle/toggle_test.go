@@ -246,3 +246,35 @@ func TestAutoSaveSwitchUnknownReadOnlyAndEnglish(t *testing.T) {
 		t.Fatal("save feedback not localized")
 	}
 }
+
+func TestAutoSaveSwitchRecoveryActionsKeepTheirIdentity(t *testing.T) {
+	f := status.PreferenceField[bool]{Known: true}
+	f.Edit(true)
+	first := f.Begin("save")
+	f.Receive(first.PreferenceRequest, status.SaveFailed, "", "")
+	saves, checks := 0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		toggle.AutoSaveSwitch(c, &f, toggle.AutoSaveSwitchOptions{
+			Title: "Setting", ReduceMotion: true,
+			OnSave:  func(status.PreferenceChange) { saves++ },
+			OnCheck: func(status.PreferenceRequest) { checks++ },
+		})
+	}, 300, 220)
+	tt.SetLocale("en")
+	retry, ok := tt.AccessByRole(ui.RoleButton, "Retry save")
+	if !ok {
+		t.Fatal("missing retry action")
+	}
+	x, y := retry.Bounds.X+10, retry.Bounds.Y+retry.Bounds.H/2
+	tt.Press(x, y)
+	second := f.Begin("save")
+	f.Receive(second.PreferenceRequest, status.SaveUnknown, "", "")
+	tt.Frame()
+	tt.Release(x, y)
+	if saves != 0 || checks != 0 {
+		t.Fatalf("replaced recovery action inherited a press: saves=%d checks=%d", saves, checks)
+	}
+	if err := tt.Click("Check save result"); err != nil || checks != 1 {
+		t.Fatalf("explicit check: err=%v checks=%d", err, checks)
+	}
+}
