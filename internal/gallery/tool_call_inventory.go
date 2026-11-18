@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
-	"github.com/mira-lake/mila-ui/ui/progressring"
 )
 
 type recordedToolHead struct {
@@ -156,27 +155,13 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	}
 	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon()}
 	o.Status = text(inventoryStatus(m))
-	o.Succeeded = m.Status == "completed" || m.Status == "succeeded"
-	o.Failed = m.Status == "failed"
-	if m.Plan != nil {
-		o.ResultMark = func() {
-			progressring.Ring(c, progressring.Options{Total: m.Plan.Total, Completed: m.Plan.Completed, Size: 16, Color: c.Theme().TextMuted, ReduceMotion: true})
-		}
+	outcome := m.Status
+	if (outcome == "waiting" || outcome == "pending") && head.key != "callHeadPermission" && head.key != "callHeadAsk" && head.key != "callHeadSecret" {
+		outcome = "submitted"
 	}
-	switch m.Status {
-	case "submitted":
-		o.StatusIcon = icons.CircleSmall()
-	case "waiting", "pending":
-		switch head.key {
-		case "callHeadPermission", "callHeadAsk", "callHeadSecret":
-			o.Attention = true
-		default:
-			o.StatusIcon = icons.CircleSmall()
-		}
-	case "approved":
-		o.StatusColor = c.Theme().Success.Mix(c.Theme().TextMuted, .18)
-	case "denied":
-		o.StatusColor = c.Theme().Danger.Mix(c.Theme().TextMuted, .28)
+	applyToolCallOutcome(c, &o, outcome)
+	if m.Plan != nil {
+		o.ResultMark = toolCallPlanMark(c, m.Plan.Completed, m.Plan.Total)
 	}
 	o.Detail = func() {
 		ui.Text(c, m.Provider+" · "+m.Tool).FontSize(12).FontWeight(600)

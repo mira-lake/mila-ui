@@ -1,0 +1,95 @@
+package gallery
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/progressring"
+)
+
+// Recorded materials and the reference card use the same outcome styling.
+// Each caller supplies the actual status text, such as an exit code.
+func applyToolCallOutcome(c *ui.Context, o *card.ToolCallOptions, outcome string) {
+	switch outcome {
+	case "completed", "succeeded":
+		o.Succeeded = true
+	case "submitted":
+		o.StatusIcon = icons.CircleSmall()
+	case "running":
+		o.Busy = true
+	case "waiting", "pending":
+		o.Attention = true
+	case "approved":
+		o.StatusColor = c.Theme().Success.Mix(c.Theme().TextMuted, .18)
+	case "denied":
+		o.StatusColor = c.Theme().Danger.Mix(c.Theme().TextMuted, .28)
+	case "failed":
+		o.Failed = true
+	}
+}
+
+func toolCallPlanMark(c *ui.Context, completed, total int) func() {
+	return func() {
+		progressring.Ring(c, progressring.Options{Total: total, Completed: completed, Size: 16, Color: c.Theme().TextMuted, ReduceMotion: true})
+	}
+}
+
+type toolCallSpecimen struct {
+	outcome, title, meaning, tool, summary, status string
+	icon                                           func() *ui.SVG
+}
+
+var toolCallStateGroups = []struct {
+	title string
+	rows  []toolCallSpecimen
+}{
+	{"callStatesExecution", []toolCallSpecimen{
+		{"submitted", "callInventorySubmitted", "callMeaningSubmitted", "callHeadTaskName", "export/check", "callInventorySubmitted", icons.ListTodo},
+		{"running", "callBusy", "callMeaningRunning", "callCommand", "go test ./export", "callBusy", icons.Terminal},
+		{"completed", "callStateSettled", "callMeaningSettled", "callTraceRead", "export/order.go", "callDone", icons.FileText},
+		{"failed", "callSessionFailure", "callMeaningFailed", "callCommand", "go test ./export", "callError", icons.Terminal},
+		{"unknown", "callStateUnknown", "callMeaningUnknown", "callHeadMcpName", "export/check", "", icons.Plug},
+	}},
+	{"callStatesDecisions", []toolCallSpecimen{
+		{"waiting", "callStateNeedsInput", "callMeaningWaiting", "callPermissionName", "export/order.go", "callWaiting", icons.Shield},
+		{"approved", "callAllowed", "callMeaningApproved", "callPermissionName", "export/order.go", "callAllowed", icons.Shield},
+		{"denied", "callDenied", "callMeaningDenied", "callPermissionName", "export/order.go", "callDenied", icons.Shield},
+	}},
+	{"callStatesProgress", []toolCallSpecimen{
+		{"plan", "callStateTodo", "callMeaningTodo", "callPlanName", "2/3", "callPlanRecorded", icons.ListTodo},
+	}},
+}
+
+func (r toolCallSpecimen) card(c *ui.Context) {
+	text := func(key string) string { return galleryText(c.Locale(), key) }
+	o := card.ToolCallOptions{Name: text(r.tool), Icon: r.icon(), Summary: r.summary}
+	if r.status != "" {
+		o.Status = text(r.status)
+	}
+	applyToolCallOutcome(c, &o, r.outcome)
+	if r.outcome == "plan" {
+		o.Succeeded = true
+		o.ResultMark = toolCallPlanMark(c, 2, 3)
+	}
+	card.ToolCall(c, nil, o)
+}
+
+func renderToolCallStates(c *ui.Context) {
+	text := func(key string) string { return galleryText(c.Locale(), key) }
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(22).Children(func() {
+		for _, group := range toolCallStateGroups {
+			ui.Column(c.Key(group.title)).FillWidth().MinWidth(0).Gap(10).Children(func() {
+				ui.Text(c, text(group.title)).FontSize(14).FontWeight(600)
+				for _, row := range group.rows {
+					ui.Row(c.Key(row.outcome)).FillWidth().MinWidth(0).Wrap().GapX(20).GapY(4).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Basis(292).Grow(1).MinWidth(0).Children(func() { row.card(c) })
+						ui.Column(c).Basis(235).Grow(1).MinWidth(0).Gap(2).Children(func() {
+							ui.Text(c, text(row.title)).FontSize(13).FontWeight(600)
+							ui.Text(c, text(row.meaning)).FontSize(12).LineHeight(1.5).TextColor(c.Theme().TextMuted)
+						})
+					})
+				}
+			})
+		}
+	})
+}

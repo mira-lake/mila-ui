@@ -3,13 +3,13 @@ package gallery
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/progressring"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -101,9 +101,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			card.ToolCall(c.Key(fmt.Sprintf("plan-%d", index)), &d.planOpen[index], card.ToolCallOptions{
 				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), Summary: summary,
 				Status: text("callPlanRecorded"), Succeeded: true,
-				ResultMark: func() {
-					progressring.Ring(c, progressring.Options{Total: len(tasks), Completed: done, Size: 16, Color: t.TextMuted, ReduceMotion: true})
-				},
+				ResultMark: toolCallPlanMark(c, done, len(tasks)),
 				Detail: func() {
 					for i, key := range tasks {
 						mark, state := icons.Circle(), text("callTaskPending")
@@ -195,17 +193,17 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 				case callPermission:
 					paragraph("callWriteIntro")
 					pending := record.decision == ""
-					color := t.Success.Mix(t.TextMuted, .18)
-					label := record.decision
+					label, outcome := record.decision, "approved"
 					if pending {
-						label = "callWaiting"
+						label, outcome = "callWaiting", "waiting"
 					} else if record.decision == "callDenied" {
-						color = t.Danger.Mix(t.TextMuted, .28)
+						outcome = "denied"
 					}
 					options := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
-						Icon: icons.Shield(), StatusColor: color, Attention: pending, Status: text(label),
+						Icon: icons.Shield(), Status: text(label),
 						Detail: func() { ui.Text(c, text("callWriteContent")).FontSize(12).TextColor(t.TextMuted) },
 					}
+					applyToolCallOutcome(c, &options, outcome)
 					if pending && record.expanded {
 						options.Actions = func() {
 							button.Button(c, text("callAllow"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() {
@@ -249,11 +247,13 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 	})
 }
 
-func toolCallEntry() CatalogEntry {
-	return CatalogEntry{Index: 750, ID: "tool-call", Name: galleryText("zh-Hans", "catalog_tool_call_name"), ShortName: galleryText("zh-Hans", "catalog_tool_call_name"), Purpose: galleryText("zh-Hans", "catalog_tool_call_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Doc: "tool-call", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
+func toolCallEntry(index int, id, sectionKey string, body func(*State, *ui.Context)) CatalogEntry {
+	prefix := "catalog_" + strings.ReplaceAll(id, "-", "_")
+	name := galleryText("zh-Hans", prefix+"_name")
+	return CatalogEntry{Index: index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", prefix+"_purpose"), NavigationGroup: "AI 组件", NavigationModule: "工具调用", Doc: "tool-call", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) []documentSection {
-			return []documentSection{{ID: "invocation", Title: galleryText(s.locale, "catalog_tool_call_name"), Body: func(c *ui.Context, width float32) { s.toolCall.render(c) }}}
+			return []documentSection{{ID: "invocation", Title: galleryText(s.locale, sectionKey), Body: func(c *ui.Context, width float32) { body(s, c) }}}
 		},
-		render: func(s *State, c *ui.Context, d demoSize) { s.toolCall.render(c) },
+		render: func(s *State, c *ui.Context, d demoSize) { body(s, c) },
 	}
 }

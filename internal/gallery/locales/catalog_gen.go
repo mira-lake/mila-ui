@@ -34,6 +34,286 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallNavigation returns a localized message.
+func CallNavigation() string { return In(i18n.Locale()).CallNavigation() }
+
+// CallNavigation returns a localized message.
+func (msgs Messages) CallNavigation() string {
+	return Catalog.Format(msgs.locale, "callNavigation", nil)
+}
+
+// CatalogToolCallName returns a localized message.
+func CatalogToolCallName() string { return In(i18n.Locale()).CatalogToolCallName() }
+
+// CatalogToolCallName returns a localized message.
+func (msgs Messages) CatalogToolCallName() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_name", nil)
+}
+
+// CatalogToolCallPurpose returns a localized message.
+func CatalogToolCallPurpose() string { return In(i18n.Locale()).CatalogToolCallPurpose() }
+
+// CatalogToolCallPurpose returns a localized message.
+func (msgs Messages) CatalogToolCallPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_purpose", nil)
+}
+
+// CatalogToolCallStatesName returns a localized message.
+func CatalogToolCallStatesName() string { return In(i18n.Locale()).CatalogToolCallStatesName() }
+
+// CatalogToolCallStatesName returns a localized message.
+func (msgs Messages) CatalogToolCallStatesName() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_states_name", nil)
+}
+
+// CatalogToolCallStatesPurpose returns a localized message.
+func CatalogToolCallStatesPurpose() string { return In(i18n.Locale()).CatalogToolCallStatesPurpose() }
+
+// CatalogToolCallStatesPurpose returns a localized message.
+func (msgs Messages) CatalogToolCallStatesPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_states_purpose", nil)
+}
+
+// CatalogToolCallStoryName returns a localized message.
+func CatalogToolCallStoryName() string { return In(i18n.Locale()).CatalogToolCallStoryName() }
+
+// CatalogToolCallStoryName returns a localized message.
+func (msgs Messages) CatalogToolCallStoryName() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_story_name", nil)
+}
+
+// CatalogToolCallStoryPurpose returns a localized message.
+func CatalogToolCallStoryPurpose() string { return In(i18n.Locale()).CatalogToolCallStoryPurpose() }
+
+// CatalogToolCallStoryPurpose returns a localized message.
+func (msgs Messages) CatalogToolCallStoryPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_story_purpose", nil)
+}
+
+// CallOverviewSection returns a localized message.
+func CallOverviewSection() string { return In(i18n.Locale()).CallOverviewSection() }
+
+// CallOverviewSection returns a localized message.
+func (msgs Messages) CallOverviewSection() string {
+	return Catalog.Format(msgs.locale, "callOverviewSection", nil)
+}
+
+// CallStatesSection returns a localized message.
+func CallStatesSection() string { return In(i18n.Locale()).CallStatesSection() }
+
+// CallStatesSection returns a localized message.
+func (msgs Messages) CallStatesSection() string {
+	return Catalog.Format(msgs.locale, "callStatesSection", nil)
+}
+
+// CallStatesExecution returns a localized message.
+func CallStatesExecution() string { return In(i18n.Locale()).CallStatesExecution() }
+
+// CallStatesExecution returns a localized message.
+func (msgs Messages) CallStatesExecution() string {
+	return Catalog.Format(msgs.locale, "callStatesExecution", nil)
+}
+
+// CallStatesDecisions returns a localized message.
+func CallStatesDecisions() string { return In(i18n.Locale()).CallStatesDecisions() }
+
+// CallStatesDecisions returns a localized message.
+func (msgs Messages) CallStatesDecisions() string {
+	return Catalog.Format(msgs.locale, "callStatesDecisions", nil)
+}
+
+// CallStatesProgress returns a localized message.
+func CallStatesProgress() string { return In(i18n.Locale()).CallStatesProgress() }
+
+// CallStatesProgress returns a localized message.
+func (msgs Messages) CallStatesProgress() string {
+	return Catalog.Format(msgs.locale, "callStatesProgress", nil)
+}
+
+// CallStateSettled returns a localized message.
+func CallStateSettled() string { return In(i18n.Locale()).CallStateSettled() }
+
+// CallStateSettled returns a localized message.
+func (msgs Messages) CallStateSettled() string {
+	return Catalog.Format(msgs.locale, "callStateSettled", nil)
+}
+
+// CallStateUnknown returns a localized message.
+func CallStateUnknown() string { return In(i18n.Locale()).CallStateUnknown() }
+
+// CallStateUnknown returns a localized message.
+func (msgs Messages) CallStateUnknown() string {
+	return Catalog.Format(msgs.locale, "callStateUnknown", nil)
+}
+
+// CallStateNeedsInput returns a localized message.
+func CallStateNeedsInput() string { return In(i18n.Locale()).CallStateNeedsInput() }
+
+// CallStateNeedsInput returns a localized message.
+func (msgs Messages) CallStateNeedsInput() string {
+	return Catalog.Format(msgs.locale, "callStateNeedsInput", nil)
+}
+
+// CallStateTodo returns a localized message.
+func CallStateTodo() string { return In(i18n.Locale()).CallStateTodo() }
+
+// CallStateTodo returns a localized message.
+func (msgs Messages) CallStateTodo() string {
+	return Catalog.Format(msgs.locale, "callStateTodo", nil)
+}
+
+// CallMeaningSubmitted returns a localized message.
+func CallMeaningSubmitted() string { return In(i18n.Locale()).CallMeaningSubmitted() }
+
+// CallMeaningSubmitted returns a localized message.
+func (msgs Messages) CallMeaningSubmitted() string {
+	return Catalog.Format(msgs.locale, "callMeaningSubmitted", nil)
+}
+
+// CallMeaningRunning returns a localized message.
+func CallMeaningRunning() string { return In(i18n.Locale()).CallMeaningRunning() }
+
+// CallMeaningRunning returns a localized message.
+func (msgs Messages) CallMeaningRunning() string {
+	return Catalog.Format(msgs.locale, "callMeaningRunning", nil)
+}
+
+// CallMeaningSettled returns a localized message.
+func CallMeaningSettled() string { return In(i18n.Locale()).CallMeaningSettled() }
+
+// CallMeaningSettled returns a localized message.
+func (msgs Messages) CallMeaningSettled() string {
+	return Catalog.Format(msgs.locale, "callMeaningSettled", nil)
+}
+
+// CallMeaningFailed returns a localized message.
+func CallMeaningFailed() string { return In(i18n.Locale()).CallMeaningFailed() }
+
+// CallMeaningFailed returns a localized message.
+func (msgs Messages) CallMeaningFailed() string {
+	return Catalog.Format(msgs.locale, "callMeaningFailed", nil)
+}
+
+// CallMeaningUnknown returns a localized message.
+func CallMeaningUnknown() string { return In(i18n.Locale()).CallMeaningUnknown() }
+
+// CallMeaningUnknown returns a localized message.
+func (msgs Messages) CallMeaningUnknown() string {
+	return Catalog.Format(msgs.locale, "callMeaningUnknown", nil)
+}
+
+// CallMeaningWaiting returns a localized message.
+func CallMeaningWaiting() string { return In(i18n.Locale()).CallMeaningWaiting() }
+
+// CallMeaningWaiting returns a localized message.
+func (msgs Messages) CallMeaningWaiting() string {
+	return Catalog.Format(msgs.locale, "callMeaningWaiting", nil)
+}
+
+// CallMeaningApproved returns a localized message.
+func CallMeaningApproved() string { return In(i18n.Locale()).CallMeaningApproved() }
+
+// CallMeaningApproved returns a localized message.
+func (msgs Messages) CallMeaningApproved() string {
+	return Catalog.Format(msgs.locale, "callMeaningApproved", nil)
+}
+
+// CallMeaningDenied returns a localized message.
+func CallMeaningDenied() string { return In(i18n.Locale()).CallMeaningDenied() }
+
+// CallMeaningDenied returns a localized message.
+func (msgs Messages) CallMeaningDenied() string {
+	return Catalog.Format(msgs.locale, "callMeaningDenied", nil)
+}
+
+// CallMeaningTodo returns a localized message.
+func CallMeaningTodo() string { return In(i18n.Locale()).CallMeaningTodo() }
+
+// CallMeaningTodo returns a localized message.
+func (msgs Messages) CallMeaningTodo() string {
+	return Catalog.Format(msgs.locale, "callMeaningTodo", nil)
+}
+
+// CallStoryTitle returns a localized message.
+func CallStoryTitle() string { return In(i18n.Locale()).CallStoryTitle() }
+
+// CallStoryTitle returns a localized message.
+func (msgs Messages) CallStoryTitle() string {
+	return Catalog.Format(msgs.locale, "callStoryTitle", nil)
+}
+
+// CallStoryScenario returns a localized message.
+func CallStoryScenario() string { return In(i18n.Locale()).CallStoryScenario() }
+
+// CallStoryScenario returns a localized message.
+func (msgs Messages) CallStoryScenario() string {
+	return Catalog.Format(msgs.locale, "callStoryScenario", nil)
+}
+
+// CallStoryOpening returns a localized message.
+func CallStoryOpening() string { return In(i18n.Locale()).CallStoryOpening() }
+
+// CallStoryOpening returns a localized message.
+func (msgs Messages) CallStoryOpening() string {
+	return Catalog.Format(msgs.locale, "callStoryOpening", nil)
+}
+
+// CallStoryOpeningBody returns a localized message.
+func CallStoryOpeningBody() string { return In(i18n.Locale()).CallStoryOpeningBody() }
+
+// CallStoryOpeningBody returns a localized message.
+func (msgs Messages) CallStoryOpeningBody() string {
+	return Catalog.Format(msgs.locale, "callStoryOpeningBody", nil)
+}
+
+// CallStoryActivity returns a localized message.
+func CallStoryActivity() string { return In(i18n.Locale()).CallStoryActivity() }
+
+// CallStoryActivity returns a localized message.
+func (msgs Messages) CallStoryActivity() string {
+	return Catalog.Format(msgs.locale, "callStoryActivity", nil)
+}
+
+// CallStoryActivityBody returns a localized message.
+func CallStoryActivityBody() string { return In(i18n.Locale()).CallStoryActivityBody() }
+
+// CallStoryActivityBody returns a localized message.
+func (msgs Messages) CallStoryActivityBody() string {
+	return Catalog.Format(msgs.locale, "callStoryActivityBody", nil)
+}
+
+// CallStoryDecision returns a localized message.
+func CallStoryDecision() string { return In(i18n.Locale()).CallStoryDecision() }
+
+// CallStoryDecision returns a localized message.
+func (msgs Messages) CallStoryDecision() string {
+	return Catalog.Format(msgs.locale, "callStoryDecision", nil)
+}
+
+// CallStoryDecisionBody returns a localized message.
+func CallStoryDecisionBody() string { return In(i18n.Locale()).CallStoryDecisionBody() }
+
+// CallStoryDecisionBody returns a localized message.
+func (msgs Messages) CallStoryDecisionBody() string {
+	return Catalog.Format(msgs.locale, "callStoryDecisionBody", nil)
+}
+
+// CallStoryClose returns a localized message.
+func CallStoryClose() string { return In(i18n.Locale()).CallStoryClose() }
+
+// CallStoryClose returns a localized message.
+func (msgs Messages) CallStoryClose() string {
+	return Catalog.Format(msgs.locale, "callStoryClose", nil)
+}
+
+// CallStoryCloseBody returns a localized message.
+func CallStoryCloseBody() string { return In(i18n.Locale()).CallStoryCloseBody() }
+
+// CallStoryCloseBody returns a localized message.
+func (msgs Messages) CallStoryCloseBody() string {
+	return Catalog.Format(msgs.locale, "callStoryCloseBody", nil)
+}
+
 // CallInventoryEquivalent returns a localized message.
 func CallInventoryEquivalent() string { return In(i18n.Locale()).CallInventoryEquivalent() }
 
@@ -1298,22 +1578,6 @@ func CallTraceExpectation() string { return In(i18n.Locale()).CallTraceExpectati
 // CallTraceExpectation returns a localized message.
 func (msgs Messages) CallTraceExpectation() string {
 	return Catalog.Format(msgs.locale, "callTraceExpectation", nil)
-}
-
-// CatalogToolCallName returns a localized message.
-func CatalogToolCallName() string { return In(i18n.Locale()).CatalogToolCallName() }
-
-// CatalogToolCallName returns a localized message.
-func (msgs Messages) CatalogToolCallName() string {
-	return Catalog.Format(msgs.locale, "catalog_tool_call_name", nil)
-}
-
-// CatalogToolCallPurpose returns a localized message.
-func CatalogToolCallPurpose() string { return In(i18n.Locale()).CatalogToolCallPurpose() }
-
-// CatalogToolCallPurpose returns a localized message.
-func (msgs Messages) CatalogToolCallPurpose() string {
-	return Catalog.Format(msgs.locale, "catalog_tool_call_purpose", nil)
 }
 
 // CallCommand returns a localized message.

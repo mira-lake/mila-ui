@@ -99,7 +99,7 @@ var catalogModules = []catalogModule{
 	{"场景组合", "可撤销操作", "reversible-actions", strings.Fields("Button-18")},
 	{"AI 组件", "项目与会话导航", "projects-sessions", strings.Fields("ProjectNavigation-01")},
 	{"AI 组件", "会话状态", "session-status", strings.Fields("SessionStatus-01")},
-	{"AI 组件", "工具调用", "tool-calls", strings.Fields("ToolCall-01")},
+	{"AI 组件", "工具调用", "tool-calls", strings.Fields("ToolCall-01 ToolCall-02 ToolCall-03")},
 	{"AI 组件", "AI 任务清单", "ai-todo", strings.Fields("TodoList-01")},
 	{"AI 组件", "派工卡片", "task-cards", strings.Fields("TaskCard-01 TaskCard-02")},
 	{"AI 组件", "消息气泡", "speech-bubbles", strings.Fields("SpeechBubble-01 SpeechBubble-02 SpeechBubble-03 SpeechBubble-04")},

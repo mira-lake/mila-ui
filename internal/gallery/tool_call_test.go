@@ -463,3 +463,42 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 		})
 	}
 }
+
+func TestToolCallStateReferenceAndNarrative(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	for _, locale := range []string{"zh-Hans", "en"} {
+		for _, width := range []int{360, 780} {
+			entry, ok := LookupCatalogCode("ToolCall-02")
+			if !ok {
+				t.Fatal("missing state reference")
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				entry.sections(s)[0].Body(c, float32(width))
+			}, width, 1600)
+			tt.SetLocale(locale)
+			for _, group := range toolCallStateGroups {
+				for _, row := range group.rows {
+					label := galleryText(locale, row.meaning)
+					r, found := tt.Find(label)
+					if !found || r.X < 0 || r.X+r.W > float32(width)+1 {
+						t.Fatalf("%s at %d: definition for %s outside the reading area: %v", locale, width, row.outcome, r)
+					}
+				}
+			}
+			shot(t, tt, fmt.Sprintf("state-reference-%s-%d", locale, width))
+		}
+		entry, ok := LookupCatalogCode("ToolCall-03")
+		if !ok {
+			t.Fatal("missing narrative definition")
+		}
+		tt := ui.NewTester(func(c *ui.Context) { entry.sections(s)[0].Body(c, 450) }, 450, 1250)
+		tt.SetLocale(locale)
+		for _, part := range toolCallNarrative {
+			if !tt.HasText(galleryText(locale, part.body)) {
+				t.Fatalf("narrative missing %s in %s", part.title, locale)
+			}
+		}
+		shot(t, tt, "narrative-definition-"+locale)
+	}
+}
