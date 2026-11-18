@@ -1,10 +1,11 @@
 package checkbox
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
 )
 
 // CheckboxOptions supplies caller-localized text and an optional selection color.
@@ -64,8 +65,31 @@ func IconCheckbox(c *ui.Context, checked *bool, o IconCheckboxOptions) ui.Elemen
 			glyph = icons.SquareCheck()
 		}
 	}
-	e := ui.CheckboxBase(c, checked).Disabled(o.Disabled).Tooltip(o.Label)
+	e := ui.CheckboxBase(c, checked).Disabled(o.Disabled)
+	if o.Label != "" {
+		iconCheckboxTooltip(c, e, o.Label)
+	}
 	return checkboxFace(c, e, state, CheckboxOptions{Label: o.Label, Color: o.Color, Disabled: o.Disabled}, glyph)
+}
+
+func iconCheckboxTooltip(c *ui.Context, anchor ui.Element, label string) {
+	// Element.Tooltip would also expose its text as a description. The
+	// tooltip here repeats the accessible name, so only draw it visually.
+	ui.TooltipBase(c, anchor, func(tip ui.Element) {
+		t := c.Theme()
+		fill, ink := t.Inverse, t.InverseText
+		if fill == ui.Transparent {
+			fill = t.Text
+		}
+		if ink == ui.Transparent {
+			ink = t.Background
+		}
+		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
+			Background(fill).TextColor(ink).FontSize(t.FontSize-1).
+			Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, .2)).
+			AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, t.Space(1.5), 0).
+			Children(func() { ui.Text(c, label) })
+	})
 }
 
 // StateColors returns an opaque checked fill and the higher-contrast black or
@@ -74,7 +98,7 @@ func StateColors(c *ui.Context, color ui.Color) (ui.Color, ui.Color) {
 	if color.A == 0 {
 		color = c.Theme().Accent
 	}
-	color = color.Alpha(1)
+	color.A = 255
 	linear := func(v uint8) float64 {
 		s := float64(v) / 255
 		if s <= .04045 {
@@ -97,15 +121,14 @@ func checkboxFace(c *ui.Context, e ui.Element, state ui.CheckState, o CheckboxOp
 		e.Children(func() { checkboxSquare(c, e, state, o) })
 		return e
 	}
-	color, _ := StateColors(c, o.Color)
 	e.Label(o.Label).MinWidth(0).MaxWidthPercent(100).Gap(theme.SpaceControl).AlignItems(ui.Start).MinHeight(36).Radius(t.Radius)
 	e.Children(func() {
 		if glyph != nil {
 			e.Size(36, 36).Center()
 			tone := t.TextMuted
 			if state == ui.CheckOn {
-				tone = color
-				e.Background(color.Alpha(.14))
+				tone, _ = StateColors(c, o.Color)
+				e.Background(tone.Alpha(.14))
 			} else if e.Hovered() {
 				e.Background(t.SurfaceHover)
 			}
