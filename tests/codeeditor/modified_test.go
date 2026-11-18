@@ -47,25 +47,36 @@ func TestCodeEditorModifiedOverrideControlsStatus(t *testing.T) {
 }
 
 func TestCodeEditorModifiedOverrideSkipsEditedBufferComparison(t *testing.T) {
-	state := editor.State{Buffer: modifiedOverrideBuffer(true)}
-	if !state.Buffer.Modified() {
-		t.Fatal("fixture is not natively modified")
-	}
 	authoritative := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 260, Modified: &authoritative})
-	}, 620, 400)
-	tt.Frame()
-	const frames = 16
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
-	for range frames {
-		tt.Frame()
-	}
-	runtime.ReadMemStats(&after)
-	bytesPerFrame := (after.TotalAlloc - before.TotalAlloc) / frames
-	if bytesPerFrame > 64*1024 {
-		t.Fatalf("authoritative override allocated %d bytes per warm frame on an edited 10000-line buffer; want at most 65536", bytesPerFrame)
+	for _, tc := range []struct {
+		name       string
+		modified   *bool
+		hideStatus bool
+	}{
+		{name: "override", modified: &authoritative},
+		{name: "hidden status", hideStatus: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := editor.State{Buffer: modifiedOverrideBuffer(true)}
+			if !state.Buffer.Modified() {
+				t.Fatal("fixture is not natively modified")
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 260, Modified: tc.modified, HideStatus: tc.hideStatus})
+			}, 620, 400)
+			tt.Frame()
+			const frames = 16
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			for range frames {
+				tt.Frame()
+			}
+			runtime.ReadMemStats(&after)
+			bytesPerFrame := (after.TotalAlloc - before.TotalAlloc) / frames
+			if bytesPerFrame > 64*1024 {
+				t.Fatalf("allocated %d bytes per warm frame on an edited 10000-line buffer; want at most 65536", bytesPerFrame)
+			}
+		})
 	}
 }
 
@@ -80,6 +91,29 @@ func BenchmarkCodeEditorModifiedOverride(b *testing.B) {
 			authoritative := false
 			tt := ui.NewTester(func(c *ui.Context) {
 				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 260, Modified: &authoritative})
+			}, 620, 400)
+			tt.Frame()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				tt.Frame()
+			}
+		})
+	}
+}
+
+func BenchmarkCodeEditorNativeModified(b *testing.B) {
+	for _, tc := range []struct {
+		name       string
+		hideStatus bool
+	}{
+		{name: "visible"},
+		{name: "hidden", hideStatus: true},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			state := editor.State{Buffer: modifiedOverrideBuffer(true)}
+			tt := ui.NewTester(func(c *ui.Context) {
+				codeeditor.CodeEditor(c, &state, codeeditor.CodeEditorOptions{Controls: true, Copy: true, Height: 260, HideStatus: tc.hideStatus})
 			}, 620, 400)
 			tt.Frame()
 			b.ReportAllocs()

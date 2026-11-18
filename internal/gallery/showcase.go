@@ -23,6 +23,7 @@ func (s *State) View(c *ui.Context) {
 	}
 	s.advanceWorkingSimulation(c)
 	s.advanceLineSimulation(c)
+	s.CodeEditors.advanceSaves(c)
 	if s.Appearance.Theme.Dark != s.Dark {
 		mode := theme.AppearanceLight
 		if s.Dark {

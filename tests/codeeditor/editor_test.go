@@ -267,7 +267,7 @@ func TestCodeEditorSaveIntentIsScopedAndHostGated(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().Children(func() {
 			codeeditor.CodeEditor(c.Key("left"), &left, codeeditor.CodeEditorOptions{Title: "left", Height: 100, Modified: &hostModified, SaveDisabled: blocked, Save: func() { calls[0]++ }})
-			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.CodeEditorOptions{Title: "right", Height: 100, Save: func() { calls[1]++ }})
+			codeeditor.CodeEditor(c.Key("right"), &right, codeeditor.CodeEditorOptions{Title: "right", Height: 100, HideStatus: true, Save: func() { calls[1]++ }})
 		})
 	}, 600, 500)
 	focusNativeCode(t, tt, "left")
@@ -288,7 +288,13 @@ func TestCodeEditorSaveIntentIsScopedAndHostGated(t *testing.T) {
 	focusNativeCode(t, tt, "right")
 	tt.Key(ui.Ctrl, ui.KeyS)
 	if calls != [2]int{1, 1} {
-		t.Fatal("second editor did not retain its own save intent")
+		t.Fatal("second editor did not retain its own save intent with hidden status")
+	}
+	right.Buffer.MarkSaved()
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyS)
+	if calls != [2]int{1, 1} {
+		t.Fatal("save ignored the host's new native baseline")
 	}
 }
 

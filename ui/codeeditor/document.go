@@ -1,14 +1,16 @@
 package codeeditor
 
 import (
+	"strings"
+	"sync/atomic"
+	"unicode/utf8"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	markdownpkg "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/status"
-	"strings"
-	"unicode/utf8"
 )
 
 // FileContent describes the completeness or failure of host-read file content.
@@ -54,8 +56,8 @@ type FileSave struct {
 }
 
 // FileSaveReply is the host's write receipt, not an optimistic UI result.
-// Confirmed requires a nonempty authoritative Version; SaveUnknown retains the
-// original request for reconciliation. Conflict optionally supplies observed disk content.
+// Confirmed requires a new, nonempty authoritative Version; SaveUnknown retains
+// the original request for reconciliation. Conflict optionally supplies observed disk content.
 type FileSaveReply struct {
 	State           status.SaveState
 	Version, Detail string
@@ -78,12 +80,15 @@ type FileDocument struct {
 	Detail, ReadError, ReadOnlyReason, LocationFeedback string
 	Conflict                                            *FileSnapshot
 	baseline                                            string
-	serial                                              uint64
+	crlf                                                bool
 	lastLocation                                        string
 	read                                                FileRead
 	saving                                              FileSave
 	closed                                              bool
 }
+
+// Request IDs distinguish different open instances of the same file reference.
+var fileRequestID atomic.Uint64
 
 // NewFileDocument initializes independent editable/source buffers and reading
 // options for ref. Retain the returned owner for this file/window; do not
@@ -96,20 +101,24 @@ func NewFileDocument(ref filetree.FileRef) *FileDocument {
 }
 
 // BeginRead supersedes the previous read attempt and returns a token for the
-// host's next read. It performs no I/O or cancellation of host work. Use it on
-// an open document and return the snapshot through ApplyRead.
+// host's next read. It performs no I/O or cancellation of host work. Return the
+// snapshot through ApplyRead. A closed or uninitialized document returns a zero token.
 func (d *FileDocument) BeginRead() FileRead {
-	d.serial++
-	d.read = FileRead{d.Ref, d.serial}
+	if d.closed || d.Code.Buffer == nil {
+		return FileRead{}
+	}
+	d.read = FileRead{Ref: d.Ref, Request: fileRequestID.Add(1)}
 	return d.read
 }
 
 // CancelRead invalidates pending reading without cancelling a save or clearing draft.
-func (d *FileDocument) CancelRead() { d.serial++; d.read = FileRead{} }
+func (d *FileDocument) CancelRead() { d.read = FileRead{} }
 
 // Dirty reports whether the current normalized editor text differs from the
 // last adopted or confirmed baseline. It does not inspect the filesystem.
-func (d *FileDocument) Dirty() bool { return d.Editor.Buffer.String() != d.baseline }
+func (d *FileDocument) Dirty() bool {
+	return d.Editor.Buffer != nil && d.Editor.Buffer.String() != d.baseline
+}
 
 // Protected reports whether a local draft, active save or unknown save outcome
 // prevents a read from automatically replacing the editor buffer.
@@ -151,6 +160,11 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 		d.LocationFeedback = "原定位版本已变化；请显式重新定位"
 	}
 	d.Detail = ""
+	// A refresh of our just-confirmed single-line text has no line ending
+	// to observe. Keep the convention used for that version's write.
+	if s.Version != d.Disk.Version || s.Text != d.Disk.Text || s.State != d.Disk.State {
+		d.crlf = strings.Contains(s.Text, "\r\n")
+	}
 	d.Disk = s
 	d.ReadOnlyReason = fileTextReason(s)
 	d.ReadError = ""
@@ -171,7 +185,7 @@ func (d *FileDocument) adopt(s FileSnapshot) {
 // ApplyRead rejects late identities; failed refresh keeps the prior disk and draft.
 // Protected content receives a conflict observation without replacing its buffer.
 func (d *FileDocument) ApplyRead(t FileRead, s FileSnapshot) bool {
-	if d.closed || t != d.read || t.Ref != d.Ref || s.Ref != d.Ref {
+	if d.closed || t.Request == 0 || t != d.read || t.Ref != d.Ref || s.Ref != d.Ref {
 		return false
 	}
 	d.read = FileRead{}
@@ -206,11 +220,10 @@ func (d *FileDocument) BeginSave() (FileSave, bool) {
 		return FileSave{}, false
 	}
 	text := d.Editor.Buffer.String()
-	if strings.Contains(d.Disk.Text, "\r\n") {
+	if d.crlf {
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
-	d.serial++
-	d.saving = FileSave{d.Ref, d.Disk.Version, d.serial, text}
+	d.saving = FileSave{Ref: d.Ref, Version: d.Disk.Version, Request: fileRequestID.Add(1), Text: text}
 	d.Feedback = status.Saving
 	d.Detail = ""
 	return d.saving, true
@@ -221,13 +234,13 @@ func (d *FileDocument) BeginSave() (FileSave, bool) {
 // a new read. Already observed external conflicts remain available. Unknown
 // retains this same request for explicit host reconciliation.
 func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
-	if d.closed || t != d.saving || t.Ref != d.Ref || (d.Feedback != status.Saving && d.Feedback != status.SaveUnknown) {
+	if d.closed || t.Request == 0 || t != d.saving || t.Ref != d.Ref || (d.Feedback != status.Saving && d.Feedback != status.SaveUnknown) {
 		return false
 	}
 	if r.State != status.Confirmed && r.State != status.SaveFailed && r.State != status.SaveUnknown {
 		return false
 	}
-	if r.State == status.Confirmed && r.Version == "" {
+	if r.State == status.Confirmed && (r.Version == "" || r.Version == t.Version) {
 		return false
 	}
 	d.Feedback = r.State
@@ -266,12 +279,13 @@ func (d *FileDocument) ApplySave(t FileSave, r FileSaveReply) bool {
 // unknown and needs explicit host reconciliation. The boolean is false during
 // ordinary Saving; it is not a general in-flight indicator.
 func (d *FileDocument) PendingSave() (FileSave, bool) {
-	return d.saving, d.Feedback == status.SaveUnknown
+	return d.saving, d.saving.Request != 0 && d.Feedback == status.SaveUnknown
 }
 
-// Discard is an explicit user action, unavailable during unresolved writes.
+// Discard is an explicit user action on an open document, unavailable during
+// unresolved writes.
 func (d *FileDocument) Discard() bool {
-	if d.Feedback == status.Saving || d.Feedback == status.SaveUnknown {
+	if d.closed || d.Code.Buffer == nil || d.Feedback == status.Saving || d.Feedback == status.SaveUnknown {
 		return false
 	}
 	s := d.Disk
@@ -287,7 +301,6 @@ func (d *FileDocument) Discard() bool {
 // guards before closing and releases this owner to reclaim retained buffers.
 func (d *FileDocument) Close() {
 	d.closed = true
-	d.serial++
 	d.read = FileRead{}
 	d.saving = FileSave{}
 }
