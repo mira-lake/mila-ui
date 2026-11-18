@@ -4659,7 +4659,7 @@
   "contextWindowReset": "重置示例",
   "contextWindowRetained": "最近消息已保留",
   "contextWindowSession": "当前会话",
-  "contextWindowSimulation": "本例在约 0.9 秒后返回模拟回执；真实执行、取消和结果匹配由宿主负责。",
+  "contextWindowSimulation": "摘要生成后保留最近消息，可继续压缩较早内容。",
   "contextWindowSkills": "已加载技能",
   "contextWindowSummary": "历史摘要",
   "contextWindowSystem": "系统指令",

@@ -49,6 +49,15 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	if !d.Completed || !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") {
 		t.Fatal("successful receipt lost snapshot")
 	}
+	firstID := d.Compaction.ID
+	mustClick(t, tt, "压缩上下文")
+	if d.Compaction.ID == firstID || d.Compaction.Phase != uimeter.ContextCompactionRunning {
+		t.Fatal("second compaction did not start a new request")
+	}
+	tt.Advance(9 * time.Second)
+	if d.Compaction.Released.Amount != 15000 || !tt.HasText("107.0k") {
+		t.Fatal("second compaction did not update the retained snapshot")
+	}
 	mustClick(t, tt, windowCopy("zh-Hans", "Reset"))
 	tt.Advance(time.Second)
 	mustClick(t, tt, "压缩上下文")

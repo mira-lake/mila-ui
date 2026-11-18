@@ -22,6 +22,7 @@ func windowCopy(locale, key string) string { return galleryText(locale, "context
 type contextWindowSnapshotKey struct {
 	Locale                       string
 	Completed, Unknown, Mismatch bool
+	ExtraReleased                int
 }
 type contextWindowDemo struct {
 	snapshotKey                                                contextWindowSnapshotKey
@@ -30,6 +31,7 @@ type contextWindowDemo struct {
 	Open, CategoriesOpen, Unknown, Mismatch, Fail, initialized bool
 	Compaction                                                 meter.ContextCompaction
 	Completed                                                  bool
+	extraReleased                                              int
 	request                                                    int
 	due                                                        time.Time
 	code                                                       exampleCodeCache[contextWindowCodeKey]
@@ -49,7 +51,12 @@ func (d *contextWindowDemo) init() {
 }
 func (d *contextWindowDemo) start() {
 	d.request++
-	d.Compaction = meter.ContextCompaction{ID: fmt.Sprintf("compact-%d", d.request), Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}}, SummaryCategoryID: "summary"}
+	target := 215000
+	if d.Completed {
+		// Keep the newest 12k messages and fold half the remaining older prefix.
+		target = (30000 - d.extraReleased + 1) / 2
+	}
+	d.Compaction = meter.ContextCompaction{ID: fmt.Sprintf("compact-%d", d.request), Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: float64(target)}}, SummaryCategoryID: "summary"}
 	d.due = time.Time{}
 }
 func (d *contextWindowDemo) advance(c *ui.Context) {
@@ -67,21 +74,26 @@ func (d *contextWindowDemo) advance(c *ui.Context) {
 		d.Compaction.Phase = meter.ContextCompactionFailed
 		d.Compaction.Detail = windowCopy(c.Locale(), "FailureDetail")
 	} else {
+		released := 196400
+		if d.Completed {
+			released = int(d.Compaction.Targets[0].Amount)
+			d.extraReleased += released
+		}
 		d.Completed = true
 		d.Compaction.Phase = meter.ContextCompactionDone
-		d.Compaction.Released = meter.ContextAmount{Known: true, Amount: 196400}
+		d.Compaction.Released = meter.ContextAmount{Known: true, Amount: float64(released)}
 		d.Compaction.Detail = windowCopy(c.Locale(), "Retained")
 	}
 	d.due = time.Time{}
 }
 func contextWindowSnapshot(d *contextWindowDemo, locale string) meter.ContextSnapshot {
-	key := contextWindowSnapshotKey{locale, d.Completed, d.Unknown, d.Mismatch}
+	key := contextWindowSnapshotKey{locale, d.Completed, d.Unknown, d.Mismatch, d.extraReleased}
 	if d.snapshotReady && d.snapshotKey == key {
 		return d.snapshot
 	}
 	used, summary, messages := 318400.0, 0.0, 257000.0
 	if d.Completed {
-		used, summary, messages = 122000, 18600, 42000
+		used, summary, messages = 122000-float64(d.extraReleased), 18600, 42000-float64(d.extraReleased)
 	}
 	values := []float64{12000, 19000, 21200, 9200, summary, messages}
 	ids := []string{"system", "tools", "files", "skills", "summary", "messages"}
@@ -108,7 +120,7 @@ func renderContextWindow(c *ui.Context, index int, d *contextWindowDemo) {
 	if index == 1 {
 		o.Compaction = d.Compaction
 		o.OnCompact = d.start
-		o.CompactDisabled = d.Completed || d.Unknown || d.Mismatch
+		o.CompactDisabled = d.Unknown || d.Mismatch
 	}
 	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).AlignSelf(ui.Start).Children(func() { meter.ContextWindow(c, contextWindowSnapshot(d, c.Locale()), o) })
 }
@@ -142,7 +154,12 @@ func (s *State) contextWindowSections(index int) []documentSection {
 				checkbox.Checkbox(c, &d.Fail, checkbox.CheckboxOptions{Label: windowCopy(c.Locale(), "FailNext")})
 				ui.Row(c).Wrap().Gap(theme.SpaceInline).Children(func() {
 					button.Button(c, windowCopy(c.Locale(), "Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).OnClick(func() { d.Compaction.Phase = meter.ContextCompactionCancelled; d.due = time.Time{} })
-					button.Button(c, windowCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() { d.Completed = false; d.Compaction = meter.ContextCompaction{}; d.due = time.Time{} })
+					button.Button(c, windowCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						d.Completed = false
+						d.extraReleased = 0
+						d.Compaction = meter.ContextCompaction{}
+						d.due = time.Time{}
+					})
 				})
 				ui.Text(c, windowCopy(c.Locale(), "Simulation")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}

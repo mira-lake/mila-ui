@@ -215,9 +215,7 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 				if o.OnCompact != nil {
 					label := i18n.Text(c, "windowCompact", nil)
 					glyph := icons.Minimize2()
-					if o.Compaction.Phase == ContextCompactionDone {
-						glyph = icons.Check()
-					} else if o.Compaction.Phase == ContextCompactionFailed {
+					if o.Compaction.Phase == ContextCompactionFailed {
 						glyph = icons.CircleAlert()
 					}
 					if o.Compaction.Phase == ContextCompactionRunning {
