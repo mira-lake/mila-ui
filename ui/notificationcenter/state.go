@@ -42,8 +42,8 @@ type Intent struct {
 }
 
 type rowState struct {
-	expanded      bool
-	root, trigger ui.Handle
+	expanded bool
+	root     ui.Handle
 }
 
 // State owns one window's presentation and a copied, validated host snapshot.
@@ -55,7 +55,6 @@ type State struct {
 	items            []Item
 	rows             map[string]*rowState
 	unread, readIDs  []string
-	retired          []*rowState
 	trigger, filter  ui.Handle
 	markAll, clear   ui.Handle
 	viewport         ui.Handle
@@ -66,7 +65,7 @@ type State struct {
 
 // SetItems atomically adopts a snapshot, preserving expansion by stable ID.
 // Invalid IDs or capacity leave the previous snapshot unchanged. Call on the UI
-// thread when data changes, not each View. Strings and read-only icons are copied.
+// thread when data changes. The slice is copied; icons are shared read-only resources.
 func (s *State) SetItems(items []Item) error {
 	if len(items) > MaxItems {
 		return fmt.Errorf("notificationcenter: %d items exceeds capacity %d", len(items), MaxItems)
@@ -91,14 +90,6 @@ func (s *State) SetItems(items []Item) error {
 			unread = append(unread, item.ID)
 		}
 	}
-	for _, item := range s.items {
-		if rows[item.ID] == nil || s.UnreadOnly && slices.Contains(read, item.ID) {
-			s.retired = append(s.retired, s.rows[item.ID])
-		}
-	}
-	if rows[s.revealID] == nil || s.UnreadOnly && slices.Contains(read, s.revealID) {
-		s.revealID = ""
-	}
 	s.items = slices.Clone(items)
 	s.rows = rows
 	s.unread = unread
@@ -108,3 +99,11 @@ func (s *State) SetItems(items []Item) error {
 
 // UnreadCount returns the accepted unread total, independently of panel visibility.
 func (s *State) UnreadCount() int { return len(s.unread) }
+
+func (s *State) resetPresentation() {
+	s.Open = false
+	s.wasOpen = false
+	s.detailChanging = false
+	s.revealID = ""
+	s.revealFinal = false
+}

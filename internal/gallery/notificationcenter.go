@@ -2,12 +2,13 @@ package gallery
 
 import (
 	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
-	"slices"
-	"strings"
 )
 
 type notificationCenterDemo struct {
@@ -93,18 +94,16 @@ func (d *notificationCenterDemo) render(c *ui.Context) {
 				d.items = append([]notificationcenter.Item{{ID: id, Title: fmt.Sprintf("%s %d", ncText(c, "Index"), d.serial), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: ncText(c, "Now"), Action: ncText(c, "View"), Icon: icons.FileText()}}, d.items...)
 				d.adopt()
 			})
-			button.Button(c, ncText(c, "Update"), button.ButtonOptions{}).OnClick(func() {
-				for i := range d.items {
-					if d.items[i].ID == "task" {
-						d.completed = true
-						d.items[i].Title = ncText(c, "Recovered")
-						d.items[i].Preview = ncText(c, "IndexPreview")
-						d.items[i].Detail = ncText(c, "RecoveredBody")
-						d.items[i].Read = false
-						d.items[i].Tone = notificationcenter.Success
-						d.items[i].Icon = icons.Check()
-					}
-				}
+			task := slices.IndexFunc(d.items, func(item notificationcenter.Item) bool { return item.ID == "task" })
+			button.Button(c, ncText(c, "Update"), button.ButtonOptions{Style: button.ButtonStyle{Disabled: d.completed || task < 0}}).OnClick(func() {
+				d.completed = true
+				item := &d.items[task]
+				item.Title = ncText(c, "Recovered")
+				item.Preview = ncText(c, "IndexPreview")
+				item.Detail = ncText(c, "RecoveredBody")
+				item.Read = false
+				item.Tone = notificationcenter.Success
+				item.Icon = icons.Check()
 				d.adopt()
 			})
 			button.ToggleButton(c, &d.reject, ncText(c, "Reject"), button.ButtonOptions{})
@@ -117,7 +116,13 @@ func notificationCenterCatalogEntry() CatalogEntry {
 		render: func(s *State, c *ui.Context, size demoSize) { s.NotificationCenter[1].render(c) },
 		sections: func(s *State) []documentSection {
 			return []documentSection{{ID: "usage", Title: galleryText(s.locale, "ncTitle"), Body: func(c *ui.Context, width float32) {
-				s.documentExample(c, documentExampleOptions{ID: "notification-center", Label: ncText(c, "Title"), Code: notificationCenterSource, Preview: func() { s.notificationCenterOwner().render(c) }})
+				s.documentExample(c, documentExampleOptions{ID: "notification-center", Label: ncText(c, "Title"), Code: notificationCenterSource, Preview: func() {
+					// The browser retains hidden detail content. Unmount this
+					// overlay trigger when leaving it, retaining the host model.
+					if s.Browser.ModuleStageOnly || s.Mode == "" {
+						s.notificationCenterOwner().render(c)
+					}
+				}})
 			}}}
 		},
 	}
