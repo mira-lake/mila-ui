@@ -1,12 +1,59 @@
 package radiocard_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestRadioCardsOptionDisabledBeforeRelease(t *testing.T) {
+	selected := "a"
+	var changes []string
+	accept := false
+	options := []radiocard.RadioCardOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		radiocard.RadioCards(c, &selected, options, radiocard.RadioCardsOptions{
+			Label: "Plan",
+			OnChange: func(id string) {
+				if selected != id {
+					t.Fatalf("callback ran before the binding updated: selected %q, callback %q", selected, id)
+				}
+				changes = append(changes, id)
+				if !accept {
+					selected = "a"
+				}
+			},
+		})
+	}, 460, 150)
+	b := radioMotionBounds(t, tt, "Beta")
+	x, y := b.X+b.W/2, b.Y+b.H/2
+	tt.Press(x, y)
+	// Availability can change before the frame that handles the release.
+	options[1].DisabledReason = "No longer available"
+	tt.Release(x, y)
+	info, ok := tt.AccessByRole(ui.RoleRadio, "Beta")
+	if selected != "a" || len(changes) != 0 || !ok || !info.Disabled || info.Checked {
+		t.Fatalf("disabled option accepted release: selected %q, callbacks %v, radio %+v", selected, changes, info)
+	}
+	options[1].DisabledReason = ""
+	tt.Frame()
+	if err := tt.Click("Beta"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	info, ok = tt.AccessByRole(ui.RoleRadio, "Beta")
+	if selected != "a" || !slices.Equal(changes, []string{"b"}) || !ok || info.Checked || !tt.Focused("Beta") {
+		t.Fatalf("host rejection did not preserve the model and focus: selected %q, callbacks %v, radio %+v", selected, changes, info)
+	}
+	accept = true
+	tt.Key(0, ui.KeySpace)
+	if selected != "b" || !slices.Equal(changes, []string{"b", "b"}) {
+		t.Fatalf("re-enabled option failed to accept Space: selected %q, callbacks %v", selected, changes)
+	}
+}
 
 func TestDisabledSelectionKeepsItsMarkWithoutAnActiveAccent(t *testing.T) {
 	for _, dark := range []bool{false, true} {

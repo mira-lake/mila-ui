@@ -1,11 +1,12 @@
 package radiocard
 
 import (
+	"strings"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
-	"time"
 )
 
 // RadioCardOption describes a finite choice. IDs must be nonempty and unique;
@@ -57,10 +58,19 @@ func RadioCards[T ~string](c *ui.Context, selected *T, options []RadioCardOption
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	group.Children(func() {
 		for _, option := range options {
+			unavailable := option.Disabled || option.DisabledReason != ""
+			binding := selected
+			if unavailable {
+				// RadioBase can handle a click before .Disabled is applied.
+				// Keep its checked state while isolating a queued activation
+				// for an option the host has just made unavailable.
+				snapshot := *selected
+				binding = &snapshot
+			}
 			c.Key(option.ID)
-			card := ui.RadioBase(c, selected, T(option.ID)).
+			card := ui.RadioBase(c, binding, T(option.ID)).
 				Label(option.Label).Description(strings.Join(nonemptyStrings(option.Description, option.Meta, option.DisabledReason), "; ")).
-				Disabled(o.Disabled || option.Disabled || option.DisabledReason != "").DimDisabled(false).
+				Disabled(unavailable).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
 				Radius(theme.RadiusPanel).Border(1, t.Border).Background(t.Background).FocusRingOffset(2)
 			if o.Layout == RadioCardsList {
