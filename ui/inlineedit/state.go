@@ -77,11 +77,10 @@ type State struct {
 	open        bool
 	capture     bool
 	conflict    bool
-	focusPrompt bool
-	focusReview bool
+	focusBar    bool
+	focusReply  bool
 	body        ui.Handle
-	prompt      ui.Handle
-	accept      ui.Handle
+	bar         ui.Handle
 }
 
 // Phase returns the current interaction phase.
@@ -102,7 +101,7 @@ func (s *State) EditInstruction() bool {
 	if s.phase == Idle || s.phase == Generating {
 		return false
 	}
-	s.phase, s.open, s.focusPrompt, s.focusReview = Prompt, true, true, false
+	s.phase, s.open, s.focusBar = Prompt, true, true
 	return true
 }
 
@@ -132,7 +131,7 @@ func (s *State) Select(document string, selection Selection) error {
 	s.Discard()
 	s.source, s.selection = document, selection
 	s.before, s.selected, s.after = document[:start], document[start:end], document[end:]
-	s.phase, s.open, s.focusPrompt = Prompt, true, true
+	s.phase, s.open, s.focusBar = Prompt, true, true
 	s.attempt = -1
 	return nil
 }
@@ -193,7 +192,7 @@ func (s *State) Resolve(r Request, comparison *textdiff.Comparison) error {
 		return err
 	}
 	s.proposal, s.preview, s.pending, s.phase = comparison, nil, Request{}, Review
-	s.focusReview = true
+	s.focusReply = true
 	return nil
 }
 
@@ -204,7 +203,7 @@ func (s *State) Fail(r Request, message string) bool {
 		return false
 	}
 	s.preview, s.pending, s.phase, s.problem = nil, Request{}, Failed, message
-	s.focusPrompt = true
+	s.focusReply = true
 	return true
 }
 
@@ -221,8 +220,7 @@ func (s *State) Stop() (Request, bool) {
 	if s.proposal != nil {
 		s.phase = Review
 	}
-	s.open, s.focusPrompt = true, s.proposal == nil
-	s.focusReview = s.proposal != nil
+	s.open, s.focusBar = true, true
 	return r, true
 }
 
@@ -235,8 +233,8 @@ func (s *State) Discard() (Request, bool) {
 	s.Instruction, s.source, s.before, s.selected, s.after, s.problem = "", "", "", "", "", ""
 	s.phase, s.selection, s.pending = Idle, Selection{}, Request{}
 	s.proposal, s.preview = nil, nil
-	s.open, s.capture, s.conflict, s.focusPrompt = false, false, false, false
-	s.focusReview = false
+	s.open, s.capture, s.conflict, s.focusBar = false, false, false, false
+	s.focusReply = false
 	return r, pending
 }
 

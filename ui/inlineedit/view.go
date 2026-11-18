@@ -71,6 +71,12 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		s.conflict = true
 		c.After(0)
 	}
+	if s.focusReply {
+		// Move focus with a replaced bar control only if the user is still
+		// working in the bar. A provider reply can arrive while focus is elsewhere.
+		s.focusBar = s.focusBar || s.bar.FocusWithin(c)
+		s.focusReply = false
+	}
 	label := func(override, key string) string {
 		if override != "" {
 			return override
@@ -78,25 +84,20 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		return i18n.Text(c, "inlineEdit"+key, nil)
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
-	capture := func() {
-		if !o.ReadOnly && (s.phase == Idle || s.phase == Prompt) {
-			s.capture = true
-		}
-	}
 	root.Children(func() {
 		var anchor ui.Element
 		var body ui.Element
 		scope := ui.Column(c.Key("selection-scope")).FillWidth().MinWidth(0).Selectable()
+		canCapture := !o.ReadOnly && (s.phase == Idle || s.phase == Prompt)
 		// SelectedTexts reads the committed frame. Capture before constructing
 		// the body so this same build includes the new selection's anchor.
-		if s.capture {
-			s.capture = false
+		capturePending := s.capture
+		s.capture = false
+		if canCapture && capturePending {
 			parts := scope.SelectedTexts()
 			if len(parts) == 1 && parts[0].Text == o.Text {
 				selection := Selection{Start: parts[0].Start, End: parts[0].End}
-				if err := s.Select(o.Text, selection); err == nil {
-					s.focusPrompt = true
-				}
+				_ = s.Select(o.Text, selection)
 			}
 		}
 		scope.Children(func() {
@@ -121,11 +122,14 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				ui.Text(c.Key("after"), s.after)
 			})
 		})
-		scope.ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerUp && !ev.Canceled && !o.ReadOnly && (s.phase == Idle || s.phase == Prompt) {
-				s.capture = true
-			}
-		}).OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
+		if canCapture {
+			capture := func() { s.capture = true }
+			scope.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp && !ev.Canceled {
+					capture()
+				}
+			}).OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
+		}
 		if s.phase == Idle {
 			if s.conflict {
 				ui.Text(c.Key("conflict"), label(o.Labels.Conflict, "Conflict")).TextColor(c.Theme().Danger).Role(ui.RoleAlert)
@@ -142,6 +146,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				return
 			}
 			if r, err := s.Begin(); err == nil {
+				s.focusBar = true
 				o.OnRequest(r)
 			}
 		}
@@ -159,6 +164,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 		if o.Embedded {
 			panel := ui.Column(c.Key("bar")).FillWidth().MinWidth(0).Padding(12).Gap(8).
 				Background(theme.OverlaySurfaceColor(c.Theme())).Border(1, c.Theme().Border).Radius(12).
+				Bind(&s.bar).
 				OnShortcut(ui.Ctrl, ui.KeyEnter, accept).OnShortcut(ui.Super, ui.KeyEnter, accept).
 				OnShortcut(0, ui.KeyEscape, func() {
 					if s.phase == Generating {
@@ -173,6 +179,7 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 			// Overlays share the window's parent scope, so use this document's
 			// native identity rather than a repeated local string key.
 			panel := ui.PopoverBase(c.Key(body.ID()), anchor, &s.open, func(panel ui.Element) {
+				panel.Bind(&s.bar)
 				width := root.Bounds().W
 				if width <= 0 {
 					w, _ := c.Size()
@@ -196,7 +203,9 @@ func View(c *ui.Context, s *State, o Options) ui.Element {
 				}
 			})
 			if panel.Dismissed() {
-				discard()
+				// The outside press may have focused another control.
+				cancel(s.Discard())
+				c.After(0)
 			}
 		}
 	})
@@ -227,7 +236,13 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 				ui.Spinner(c).Size(16, 16)
 			}
 			ui.Text(c, label(o.Labels.Generating, "Generating")).Grow(1).MinWidth(0).Role(ui.RoleStatus).Busy(true)
-			button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.ButtonOptions{Style: quiet, Icon: icons.Square()}).OnClick(stop)
+			stopButton := button.Button(c.Key("stop"), label(o.Labels.Stop, "Stop"), button.ButtonOptions{Style: quiet, Icon: icons.Square()}).OnClick(stop)
+			// Submitting removes the input or retry button. Keep the new
+			// bar in the keyboard scope so Escape can still stop the attempt.
+			if s.focusBar {
+				stopButton.Focus()
+				s.focusBar = false
+			}
 		})
 		// Reserve a bounded stream viewport from the first response onward.
 		// Incomplete prefixes are new text, not deletions of the unseen tail.
@@ -260,10 +275,10 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 		editor := input.ActionInput(c.Key("instruction"), &s.Instruction, input.ActionInputOptions{
 			Input:  input.InputOptions{Label: label(o.Labels.Instruction, "Instruction"), Placeholder: label(o.Labels.Placeholder, "Placeholder")},
 			Action: label(o.Labels.Submit, "Submit"), Icon: icons.ArrowUp(), IconOnly: true, Submit: submit,
-		}).Bind(&s.prompt)
-		if s.focusPrompt {
+		})
+		if s.focusBar {
 			editor.Focus()
-			s.focusPrompt = false
+			s.focusBar = false
 		}
 		presets := o.Presets
 		if presets == nil {
@@ -285,10 +300,10 @@ func renderBar(c *ui.Context, s *State, o Options, label func(string, string) st
 			ui.Text(c.Key("unchanged"), label(o.Labels.Unchanged, "Unchanged")).FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
 		}
 		ui.Row(c.Key("review")).Wrap().Gap(4).Children(func() {
-			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).Bind(&s.accept).OnClick(accept)
-			if s.focusReview {
+			acceptButton := button.Button(c.Key("accept"), label(o.Labels.Accept, "Accept"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Primary, Disabled: o.OnAccept == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.Check()}).OnClick(accept)
+			if s.focusBar {
 				acceptButton.Focus()
-				s.focusReview = false
+				s.focusBar = false
 			}
 			button.Button(c.Key("discard"), label(o.Labels.Discard, "Discard"), button.ButtonOptions{Style: quiet}).OnClick(discard)
 			button.Button(c.Key("retry"), label(o.Labels.Retry, "Retry"), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.OnRequest == nil, ReduceMotion: o.ReduceMotion}, Icon: icons.RotateCcw()}).OnClick(run)

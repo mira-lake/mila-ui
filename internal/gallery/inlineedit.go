@@ -167,9 +167,6 @@ func (d *inlineEditDemo) advance(c *ui.Context) {
 }
 
 func renderInlineEdit(c *ui.Context, d *inlineEditDemo, preview bool) {
-	if !preview {
-		d.advance(c)
-	}
 	options := inlineedit.Options{Text: d.Text, Description: galleryText(c.Locale(), "inlineEditBody"), Embedded: d.Embedded, ReadOnly: preview,
 		OnRequest: d.request,
 		OnCancel: func(r inlineedit.Request) {
@@ -246,6 +243,9 @@ inlineedit.View(c.Key("edit"), &edit, inlineedit.Options{
 func (s *State) inlineEditSections(i int) []documentSection {
 	d := s.InlineEdits.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
 	return []documentSection{{ID: "usage", Title: galleryText(s.locale, "inlineEditUsage"), Body: func(c *ui.Context, width float32) {
+		// Publish before building the example so its controls and source use
+		// the same phase, including on the last scheduled stream frame.
+		d.advance(c)
 		inset := float32(0)
 		if width < 600 {
 			inset = 12
