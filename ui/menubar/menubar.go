@@ -46,6 +46,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 		Label(o.Label).FocusGroup(ui.Horizontal).Disabled(o.Disabled).
 		Padding(3).Radius(c.Theme().Radius).Border(1, c.Theme().Border)
 	hover := ui.Local(bar, "hover", func() menuBarHover { return menuBarHover{} })
+	lastActive := ui.Local(bar, "active-menu", func() string { return "" })
 	parts := make([]ui.MenuParts, len(menus))
 	opened := make([]bool, len(menus))
 	previous := *openID
@@ -162,14 +163,18 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 			opened[i] = i == active
 		}
 		if active < 0 {
+			*lastActive = ""
 			return
 		}
 		*openID = menus[active].ID
 		trigger := parts[active].Trigger
-		if *openID != previous {
-			// The new overlay must remember a surviving trigger as its opener,
-			// rather than the old menu panel that is about to disappear.
+		if *openID != *lastActive {
+			// Native overlays remember the focus at creation. This also covers
+			// a host changing openID while focus is in the outgoing popup.
 			trigger.Focus()
+			*lastActive = *openID
+		}
+		if *openID != previous {
 			// A hovered trigger initializes its native popup on the next pass.
 			c.After(time.Nanosecond)
 		}
@@ -192,7 +197,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 			if step == 0 {
 				return
 			}
-			for n := 1; n <= len(menus); n++ {
+			for n := 1; n < len(menus); n++ {
 				i := (active + step*n + len(menus)) % len(menus)
 				if !menus[i].Disabled {
 					*openID = menus[i].ID
@@ -207,6 +212,7 @@ func MenuBar(c *ui.Context, openID *string, menus []MenuBarMenu, o MenuBarOption
 		}, true, navigate)
 		if *openID == menus[active].ID && !opened[active] {
 			*openID = ""
+			*lastActive = ""
 		}
 	})
 	return bar

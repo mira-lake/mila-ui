@@ -371,6 +371,58 @@ func TestMenuBarUsesCurrentCheckedValueAndAction(t *testing.T) {
 	}
 }
 
+func TestMenuBarHostSwitchReturnsFocusToCurrentTrigger(t *testing.T) {
+	open, checked := "", false
+	menus := barMenus(&checked)
+	var actions []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{
+				Label: "Application", OnAction: func(id string) { actions = append(actions, id) },
+			})
+		})
+	}, 500, 400)
+	menuClick(t, tt, "File")
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyRight)
+	if !tt.HasText("Project") {
+		t.Fatal("File submenu did not open")
+	}
+	open = "edit"
+	tt.Frame()
+	if !tt.HasText("Copy") || tt.HasText("Project") || len(actions) != 0 {
+		t.Fatalf("host switch did not replace the open menu: open=%q actions=%v", open, actions)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open != "" || !tt.Focused("Edit") {
+		t.Fatalf("Escape did not return focus to Edit: open=%q File focused=%t", open, tt.Focused("File"))
+	}
+}
+
+func TestMenuBarRootArrowsKeepFocusWithOnlyOneEnabledMenu(t *testing.T) {
+	open, action, checked := "", "", false
+	menus := barMenus(&checked)[:2] // File and a disabled peer.
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(20).Children(func() {
+			menubar.MenuBar(c, &open, menus, menubar.MenuBarOptions{
+				Label: "Application", OnAction: func(id string) { action = id },
+			})
+		})
+	}, 500, 400)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyDown)
+	for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight} {
+		tt.Key(0, key)
+		if open != "file" || action != "" || menuAccess(t, tt, ui.RoleMenuItem, "File").Focused {
+			t.Fatalf("root arrow %v stole popup focus: open=%q action=%q", key, open, action)
+		}
+	}
+	tt.Key(0, ui.KeyEnter)
+	if open != "" || action != "new" || !menuAccess(t, tt, ui.RoleMenuItem, "File").Focused {
+		t.Fatalf("highlighted row did not activate and return focus: open=%q action=%q", open, action)
+	}
+}
+
 func TestMenuBarRootAndNestedPanelsStayInWindow(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		open, checked := "", false
