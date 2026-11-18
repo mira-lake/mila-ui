@@ -1,11 +1,12 @@
 package status
 
 import (
+	"math"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"time"
 )
 
 // SessionTone is the host-supplied primary observation for a conversation.
@@ -27,8 +28,9 @@ const (
 )
 
 // SessionStatusOptions describes presentation of a supplied observation.
-// Label optionally adds the host's exact context. Neither motion nor viewing
-// changes execution or acknowledges unread replies.
+// Label optionally replaces the localized status wording. Unread remains
+// part of the accessible name and tooltip. Neither motion nor viewing changes
+// execution or acknowledges unread replies.
 type SessionStatusOptions struct {
 	Tone         SessionTone
 	Unread       bool
@@ -116,7 +118,8 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 	if label == "" {
 		label = SessionStatusText(c, tone)
 	}
-	if SessionHasUnread(o.Tone, o.Unread) && tone != SessionUnread {
+	// The default SessionUnread text already names unread replies.
+	if SessionHasUnread(o.Tone, o.Unread) && (o.Label != "" || tone != SessionUnread) {
 		label = i18n.Text(c, "sessionWithUnread", map[string]any{"status": label})
 	}
 	pal := sessionStatusColors(c.Theme())
@@ -147,11 +150,20 @@ func SessionStatusDot(c *ui.Context, o SessionStatusOptions) ui.Element {
 		}
 		alpha := float32(1)
 		if !reduced && (tone == SessionRunning || tone == SessionInterrupting) {
+			halo := ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}
+			clip := p.Visible()
+			// MyGo can call Draw just beyond the clip. Schedule only when
+			// some of the animated ink intersects the visible area.
+			if clip.W <= 0 || clip.H <= 0 ||
+				halo.X >= clip.X+clip.W || halo.X+halo.W <= clip.X ||
+				halo.Y >= clip.Y+clip.H || halo.Y+halo.H <= clip.Y {
+				return
+			}
 			const period = 2200 * time.Millisecond
 			phase := float64(p.Now().UnixNano()%int64(period)) / float64(period)
 			wave := float32((1 - math.Cos(phase*2*math.Pi)) / 2)
 			alpha = .72 + .28*wave
-			p.Fill(ui.Rect{X: box.X - 2, Y: box.Y - 2, W: 11, H: 11}, color.Alpha(.05+.13*wave), 5.5)
+			p.Fill(halo, color.Alpha(.05+.13*wave), 5.5)
 			p.AnimationFrameRate(30)
 		}
 		if tone == SessionInterrupting {
