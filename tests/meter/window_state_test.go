@@ -120,7 +120,7 @@ func TestContextWindowCurrentCallbackAndExplicitRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 3 {
-		if err := tt.Click("压缩上下文"); err != nil {
+		if err := tt.Click("正在生成摘要"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeySpace)

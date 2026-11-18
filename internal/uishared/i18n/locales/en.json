@@ -602,6 +602,7 @@
   "windowCategories": "Context categories",
   "windowCell": "About {amount} per cell",
   "windowCellUnknown": "Distribution unknown",
+  "windowSummarizing": "Summarizing…",
   "windowCompact": "Compact context",
   "windowCompacting": "Compacting",
   "windowCompleted": "Context compacted",

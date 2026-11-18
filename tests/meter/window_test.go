@@ -40,7 +40,7 @@ func TestContextWindowModelTagKeepsReasoningAtNarrowWidths(t *testing.T) {
 	}
 }
 
-func TestContextWindowCompactionOutlineWithoutVisibleReceipt(t *testing.T) {
+func TestContextWindowCompactionGlyphWithoutVisibleReceipt(t *testing.T) {
 	v := windowSnapshot(false)
 	o := windowOptions(nil)
 	calls := 0
@@ -53,11 +53,11 @@ func TestContextWindowCompactionOutlineWithoutVisibleReceipt(t *testing.T) {
 	if err := tt.Click("压缩上下文"); err != nil {
 		t.Fatal(err)
 	}
-	busy, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文")
+	busy, ok := tt.AccessByRole(ui.RoleButton, "正在生成摘要")
 	if !ok || !busy.Busy || !busy.Disabled || busy.Bounds != idle.Bounds {
 		t.Fatalf("running changed geometry or lost native busy state: %+v", busy)
 	}
-	if err := tt.Click("压缩上下文"); err != nil {
+	if err := tt.Click("正在生成摘要"); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 1 {
@@ -68,7 +68,7 @@ func TestContextWindowCompactionOutlineWithoutVisibleReceipt(t *testing.T) {
 	before := bytes.Clone(tt.Image().Pix)
 	tt.Advance(time.Second)
 	if bytes.Equal(before, tt.Image().Pix) {
-		t.Fatal("running button without map targets did not animate its outline")
+		t.Fatal("running button without map targets did not animate its summary glyph")
 	}
 	for _, phase := range []meterui.ContextCompactionPhase{meterui.ContextCompactionDone, meterui.ContextCompactionFailed, meterui.ContextCompactionCancelled} {
 		o.Compaction.Phase = phase

@@ -220,10 +220,13 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 					} else if o.Compaction.Phase == ContextCompactionFailed {
 						glyph = icons.CircleAlert()
 					}
-					button.LoadingButton(c, label, button.ButtonOptions{Icon: glyph, Style: button.ButtonStyle{
+					if o.Compaction.Phase == ContextCompactionRunning {
+						label = i18n.Text(c, "windowSummarizing", nil)
+					}
+					button.PixelButton(c, label, button.PixelButtonOptions{SummaryGlyph: true, Icon: glyph, Style: button.ButtonStyle{
 						Variant: button.Neutral, Size: button.Small,
 						Busy: o.Compaction.Phase == ContextCompactionRunning, Disabled: o.CompactDisabled, ReduceMotion: reduced,
-					}}).MinWidth(112).OnClick(o.OnCompact)
+					}}).MinWidth(148).OnClick(o.OnCompact)
 				}
 			})
 		})

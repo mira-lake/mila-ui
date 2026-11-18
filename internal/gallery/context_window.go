@@ -57,7 +57,7 @@ func (d *contextWindowDemo) advance(c *ui.Context) {
 		return
 	}
 	if d.due.IsZero() {
-		d.due = c.Now().Add(900 * time.Millisecond)
+		d.due = c.Now().Add(8 * time.Second)
 	}
 	if c.Now().Before(d.due) {
 		c.After(d.due.Sub(c.Now()))

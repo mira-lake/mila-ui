@@ -45,7 +45,7 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	if d.Compaction.Phase != uimeter.ContextCompactionRunning || s.ContextWindows.Previews[1].Compaction.Phase != uimeter.ContextCompactionIdle {
 		t.Fatal("intent crossed consumer/preview ownership")
 	}
-	tt.Advance(1800 * time.Millisecond)
+	tt.Advance(9 * time.Second)
 	if !d.Completed || !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") {
 		t.Fatal("successful receipt lost snapshot")
 	}
@@ -53,13 +53,13 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	tt.Advance(time.Second)
 	mustClick(t, tt, "压缩上下文")
 	mustClick(t, tt, windowCopy("zh-Hans", "Cancel"))
-	tt.Advance(2 * time.Second)
+	tt.Advance(9 * time.Second)
 	if d.Completed || d.Compaction.Phase != uimeter.ContextCompactionCancelled || !tt.HasText("318.4k") {
 		t.Fatal("cancel was overwritten by a former scheduled receipt")
 	}
 	mustClick(t, tt, windowCopy("zh-Hans", "FailNext"))
 	mustClick(t, tt, "压缩上下文")
-	tt.Advance(2 * time.Second)
+	tt.Advance(9 * time.Second)
 	if d.Completed || d.Compaction.Phase != uimeter.ContextCompactionFailed || !tt.HasText("318.4k") {
 		t.Fatal("failure changed observed usage")
 	}
@@ -111,7 +111,7 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 				tt.Frame()
 				tt.Advance(250 * time.Millisecond)
 				contextWindowEvidence(t, tt, name+"running")
-				tt.Advance(850 * time.Millisecond)
+				tt.Advance(8 * time.Second)
 				contextWindowEvidence(t, tt, name+"releasing")
 				tt.Advance(time.Second)
 				contextWindowEvidence(t, tt, name+"completed")

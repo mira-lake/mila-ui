@@ -38,12 +38,13 @@ type pixelRipple struct {
 }
 
 type pixelField struct {
-	motion PixelMotion
-	cells  []pixelCell
-	w, h   float32
-	radius float32
-	base   ui.Color
-	lit    ui.Color
+	summary bool
+	motion  PixelMotion
+	cells   []pixelCell
+	w, h    float32
+	radius  float32
+	base    ui.Color
+	lit     ui.Color
 
 	last           time.Time
 	hovering       bool
@@ -78,7 +79,7 @@ func (f *pixelField) prepare(now time.Time, b ui.Element, busy, still bool) {
 		f.foldActive = false
 		f.foldNext = now
 	}
-	if !wasStill && busy != wasBusy {
+	if !wasStill && busy != wasBusy && (!f.summary || busy) {
 		strength := float32(.7)
 		if busy {
 			strength = .85
@@ -164,7 +165,7 @@ func (f *pixelField) paint(p *ui.Painter, r ui.Rect) {
 // sleeping reports a busy field between passes: no fold is crossing, no ripple
 // is alive and every cell has faded back to its rest texture.
 func (f *pixelField) sleeping() bool {
-	if !f.busy || f.foldActive || len(f.ripples) > 0 {
+	if f.summary || !f.busy || f.foldActive || len(f.ripples) > 0 {
 		return false
 	}
 	for i := range f.cells {
@@ -235,7 +236,7 @@ func (f *pixelField) animate(now time.Time, norm float32) {
 		f.animateHover(norm)
 	}
 	f.animateRipples(now, norm)
-	if f.busy {
+	if f.busy && !f.summary {
 		f.animateFold(now, norm)
 		if f.foldActive && rand.Float32() < .008*norm {
 			cell := &f.cells[rand.IntN(len(f.cells))]
@@ -371,7 +372,7 @@ func (f *pixelField) draw(p *ui.Painter, r ui.Rect) {
 }
 
 func (f *pixelField) awake() bool {
-	if f.busy || f.hovering {
+	if (f.busy && !f.summary) || f.hovering {
 		return true
 	}
 	if len(f.ripples) > 0 {
