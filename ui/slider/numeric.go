@@ -1,13 +1,14 @@
 package slider
 
 import (
+	"math"
+	"strconv"
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"strconv"
-	"strings"
 )
 
 // SliderInputOptions adds a native text editor to the slider. InputLabel names
@@ -21,14 +22,17 @@ type SliderInputOptions struct {
 type sliderInputState struct {
 	text         string
 	last         float64
-	focused, bad bool
+	focused      bool
+	dirty        bool
+	bad          bool
+	sliderIntent bool
 }
 
 // SliderInput shares one host value between a slider and a labelled native input.
-// Valid in-range edits apply immediately; with Step they must land on a stop.
-// Incomplete/invalid text remains editable without changing the value. Enter or
-// leaving the editor formats valid text and exposes invalid text's error. A new
-// slider or external value replaces the editor draft. No action saves or sends.
+// Enter or leaving the editor applies and formats a valid numeric draft.
+// Invalid drafts stay editable with an associated error and leave the value
+// unchanged. Slider adjustments apply immediately and supersede the draft,
+// as does an external value change.
 // Hiding a retained composition preserves its draft without finishing the edit.
 // Key the composition to retain its local draft and native editing identity.
 func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputOptions) ui.Element {
@@ -37,32 +41,20 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 		return sliderInputState{text: sliderNumber(*value), last: *value}
 	})
 	if state.last != *value {
-		state.text, state.last, state.bad = sliderNumber(*value), *value, false
+		state.replace(*value)
 	}
-	parse := func() (float64, bool) {
-		v, err := strconv.ParseFloat(strings.TrimSpace(state.text), 64)
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < min || v > max {
-			return 0, false
+	commit := func() {
+		if !state.dirty {
+			return
 		}
-		if o.Step > 0 {
-			steps := (v - min) / o.Step
-			if math.Abs(steps-math.Round(steps)) > 1e-8 {
-				return 0, false
-			}
-		}
-		return v, true
-	}
-	apply := func(finish bool) {
-		v, valid := parse()
-		state.bad = finish && !valid
-		if !valid || o.Disabled {
+		v, valid := parseSliderNumber(state.text, min, max, o.Step)
+		state.bad = !valid
+		if !valid {
 			return
 		}
 		changed := *value != v
-		*value, state.last = v, v
-		if finish {
-			state.text = sliderNumber(v)
-		}
+		*value = v
+		state.replace(v)
 		if changed && o.OnChange != nil {
 			o.OnChange()
 		}
@@ -72,21 +64,28 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
 			c.Key("slider")
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-				// Native input is applied during construction. Replace the old
-				// draft before blur can adopt it over the slider's new value.
-				if Slider(c, value, min, max, o.SliderOptions).Changed() {
-					state.text, state.last, state.bad = sliderNumber(*value), *value, false
+				control := Slider(c, value, min, max, o.SliderOptions).ObserveInput(state.observeSlider)
+				// Clear the draft before building the editor, including when a
+				// press selects the current value or a key reaches a bound.
+				if control.Changed() || (state.sliderIntent && !control.IsDisabled()) {
+					state.replace(*value)
 				}
+				state.sliderIntent = false
 			})
 			c.Key("number")
 			ui.Box(c).Width(80).Shrink(0).Children(func() {
 				input := inputpkg.Input(c, &state.text, inputpkg.InputOptions{Label: o.InputLabel, Disabled: o.Disabled, Invalid: state.bad})
-				input.OnChange(func() { apply(false) }).OnSubmit(func() { apply(true) })
-				focused := input.Focused()
+				if input.Changed() {
+					state.dirty, state.bad = true, false
+				}
+				input.OnSubmit(commit)
+				// FocusWithin also tracks the editor while its window has
+				// temporarily lost keyboard focus.
+				focused := input.FocusWithin()
 				// Hiding clears native focus and committed bounds, but is not
 				// an editing gesture: keep the draft and undo when it returns.
-				if state.focused && !focused && !input.IsDisabled() && input.LayoutBounds().W > 0 {
-					apply(true)
+				if state.focused && !focused && !input.IsDisabled() && !c.WindowHidden() && input.LayoutBounds().W > 0 {
+					commit()
 				}
 				state.focused = focused
 				input.Invalid(state.bad)
@@ -104,6 +103,36 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 		}
 	})
 	return root
+}
+
+func (s *sliderInputState) observeSlider(e ui.InputEvent) {
+	if e.Kind == ui.InputPointerDown && e.Button == 0 {
+		s.sliderIntent = true
+	}
+	if e.Kind == ui.InputKeyDown && e.Mods == 0 {
+		switch e.Key {
+		case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown:
+			s.sliderIntent = true
+		}
+	}
+}
+
+func (s *sliderInputState) replace(v float64) {
+	s.text, s.last, s.dirty, s.bad = sliderNumber(v), v, false, false
+}
+
+func parseSliderNumber(text string, min, max, step float64) (float64, bool) {
+	v, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	if err != nil || math.IsNaN(v) || v < min || v > max {
+		return 0, false
+	}
+	if step > 0 {
+		steps := (v - min) / step
+		if math.Abs(steps-math.Round(steps)) > 1e-8 {
+			return 0, false
+		}
+	}
+	return v, true
 }
 
 func sliderNumber(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }
