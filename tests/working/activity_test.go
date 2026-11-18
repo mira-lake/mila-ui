@@ -104,7 +104,6 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 			if !tt.HasText("1000") {
 				t.Fatal("value update closed original detail")
 			}
-			tt.Key(0, ui.KeyEscape)
 			next, _ := tt.Find("详情")
 			if next != detail {
 				t.Fatal("value update moved detail")
@@ -112,7 +111,7 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 			o.Visible = false
 			tt.Frame()
 			next, _ = tt.Find("Host action")
-			if next != host || tt.HasText("详情") {
+			if next != host || tt.HasText("详情") || tt.HasText("第 4 轮") {
 				t.Fatal("hidden bar moved surrounding content or retained detail")
 			}
 			o.Visible = true

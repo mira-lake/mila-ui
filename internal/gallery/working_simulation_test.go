@@ -58,6 +58,17 @@ func TestWorkingSimulationUpdatesOriginalDetailAndResumesWithoutCatchup(t *testi
 	if d.Tick != tick+3 {
 		t.Fatal("window resume caught up inactive time")
 	}
+	tick = d.Tick
+	tt.SetWindowHidden(true)
+	tt.Advance(5 * time.Second)
+	if d.Tick != tick {
+		t.Fatal("hidden window kept the simulation running")
+	}
+	tt.SetWindowHidden(false)
+	tt.Advance(time.Second)
+	if d.Tick != tick+1 {
+		t.Fatal("window resume caught up hidden time")
+	}
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
 	tick = d.Tick
