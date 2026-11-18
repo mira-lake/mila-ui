@@ -111,7 +111,7 @@ func treeTableCheckbox(c *ui.Context, s *TreeTableState, id string, o TreeTableO
 // content. The host cell callback receives original row IDs and column indexes.
 // Internal load notices never reach it. Bound Height/Grow on the result.
 func TreeTable(c *ui.Context, s *TreeTableState, columns []ui.TableColumn, cell func(id string, col int), o TreeTableOptions) ui.Element {
-	s.prepareOrder(o.Compare)
+	s.prepareRows(o.Compare)
 	s.outline.List.Selected = &s.cursor
 	s.outline.List.Sort = &s.Sort
 	s.outline.List.KeepOffset = true
