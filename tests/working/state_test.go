@@ -80,3 +80,52 @@ func TestWorkingValuesKeepTheirAnchorsAcrossDigitChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkingBarsKeepCallerKeysAcrossRemount(t *testing.T) {
+	visible := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("first")
+		working.WorkingBar(c, working.WorkingBarOptions{Visible: visible, Status: "First task", Execution: working.ExecutionReady})
+		c.Key("second")
+		working.WorkingBar(c, working.WorkingBarOptions{Visible: true, Status: "Second task", Execution: working.ExecutionReady})
+	}, 320, 100)
+	if !tt.HasText("First task") || !tt.HasText("Second task") {
+		t.Fatal("caller-keyed status bars did not mount independently")
+	}
+	visible = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.HasText("First task") || !tt.HasText("Second task") || tt.FramePending() {
+		t.Fatal("hidden slot retained content or disturbed the idle sibling")
+	}
+	visible = true
+	tt.Frame()
+	if !tt.HasText("First task") || !tt.HasText("Second task") || tt.FramePending() {
+		t.Fatal("remounted slot did not display its own idle status")
+	}
+}
+
+func TestWorkingDetailsCloseWhenReadingsAreRemoved(t *testing.T) {
+	ref := working.MetricsRef{Round: "4"}
+	readings := []working.Metric{{ID: "total", Label: "Total", Value: "42", Known: true}}
+	o := working.WorkingBarOptions{Visible: true, Execution: working.ExecutionReady,
+		MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: readings}},
+	}
+	tt := ui.NewTester(func(c *ui.Context) { working.WorkingBar(c, o) }, 400, 300)
+	if err := tt.Click("详情"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText("第 4 轮") {
+		t.Fatal("detail did not open")
+	}
+	o.Snapshot.Metrics = nil
+	tt.Frame()
+	if tt.HasText("详情") || tt.HasText("第 4 轮") || !tt.HasText("待机") {
+		t.Fatal("status-only observation retained a detail target or lost its status")
+	}
+	o.Snapshot.Metrics = readings
+	tt.Frame()
+	if !tt.HasText("详情") || tt.HasText("第 4 轮") {
+		t.Fatal("restoring readings reopened a dismissed detail")
+	}
+}

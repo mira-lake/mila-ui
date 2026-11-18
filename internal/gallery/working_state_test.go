@@ -69,3 +69,55 @@ func TestWorkingDemoKeepsResultsAcrossDisconnectAndStartsANewRound(t *testing.T)
 		t.Fatal("reply wait became a terminal fact or a decoration permission")
 	}
 }
+
+func TestWorkingLifecycleWaitingAfterEndingUsesNewRound(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Working-01")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	d := &s.WorkingBars.Forms[5]
+	tt.Advance(time.Second)
+	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
+	ended := d.options(5, "zh-Hans").Snapshot
+	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
+	if d.options(5, "zh-Hans").Snapshot.Ref != ended.Ref || d.Tick != 1 {
+		t.Fatal("reselecting the same ending discarded the observed round")
+	}
+
+	mustClick(t, tt, workCopy("zh-Hans", "Waiting"))
+	waiting := d.options(5, "zh-Hans")
+	if waiting.Execution != working.ExecutionWaiting || waiting.Snapshot.Terminal || waiting.Snapshot.Ref == ended.Ref || d.Tick != 0 {
+		t.Fatalf("waiting reused the ended round: ref=%+v terminal=%v tick=%d", waiting.Snapshot.Ref, waiting.Snapshot.Terminal, d.Tick)
+	}
+	tt.Advance(3 * time.Second)
+	if d.Tick != 0 {
+		t.Fatal("reply wait advanced the observation clock")
+	}
+	mustClick(t, tt, workCopy("zh-Hans", "Running"))
+	tt.Advance(time.Second)
+	if d.Tick != 1 || d.options(5, "zh-Hans").Snapshot.Ref != waiting.Snapshot.Ref {
+		t.Fatal("reply did not resume the same round from its retained readings")
+	}
+
+	mustClick(t, tt, workCopy("zh-Hans", "Stopped"))
+	stopped := d.options(5, "zh-Hans").Snapshot
+	if stopped.Ref != waiting.Snapshot.Ref || !stopped.Terminal || d.Tick != 1 {
+		t.Fatal("ending discarded the running round's observed readings")
+	}
+	mustClick(t, tt, workCopy("zh-Hans", "Failed"))
+	failed := d.options(5, "zh-Hans").Snapshot
+	if failed.Ref == stopped.Ref || !failed.Terminal || failed.Outcome == stopped.Outcome || d.Tick != 0 {
+		t.Fatal("selecting a different ending rewrote the confirmed round")
+	}
+
+	mustClick(t, tt, workCopy("zh-Hans", "Empty"))
+	if _, ok := tt.AccessByRole(ui.RoleButton, "详情"); ok {
+		t.Fatal("unobserved slot exposed the previous round's detail")
+	}
+	mustClick(t, tt, workCopy("zh-Hans", "Waiting"))
+	remounted := d.options(5, "zh-Hans")
+	if !remounted.Visible || remounted.Snapshot.Ref == failed.Ref || remounted.Snapshot.Terminal {
+		t.Fatal("the first reply-wait observation did not mount a fresh round")
+	}
+}

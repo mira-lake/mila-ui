@@ -164,7 +164,8 @@ func (d *workingBarDemo) beginRound() {
 }
 
 func (d *workingBarDemo) setMode(mode int) {
-	if mode < 2 && (d.Mode >= 3 || d.Empty) {
+	// Any different observation after a confirmed ending belongs to a new round.
+	if d.Empty || (d.Mode >= 3 && mode != d.Mode) {
 		d.beginRound()
 	}
 	d.Mode = mode

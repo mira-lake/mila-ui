@@ -40,7 +40,7 @@ func (d *workingBarDemo) settings(c *ui.Context, index int) {
 			ui.Row(c).Wrap().Gap(8).Children(func() {
 				for mode, key := range labels {
 					c.Key(key)
-					workingChoice(c, workCopy(c.Locale(), key), d.Mode == mode, func() { d.setMode(mode) })
+					workingChoice(c, workCopy(c.Locale(), key), !d.Empty && d.Mode == mode, func() { d.setMode(mode) })
 				}
 			})
 		})

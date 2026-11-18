@@ -213,17 +213,21 @@ type WorkingBarOptions struct {
 
 // WorkingBar keeps status, the scrolling metrics and fixed detail in one row.
 func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
-	root := ui.Row(c).Height(36).Shrink(0).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(7)
-	root.Key(struct {
-		Kind string
-		Ref  MetricsRef
-	}{"working", o.Snapshot.Ref})
+	slot := ui.Box(c).Height(36).Shrink(0).FillWidth().MinWidth(0)
+	if !o.Visible || o.Slot != o.Snapshot.Ref {
+		return slot
+	}
+	return slot.Children(func() {
+		// Retain the caller's slot key and scope the mounted content to its round.
+		c.Key(o.Snapshot.Ref)
+		renderWorkingBar(c, o)
+	})
+}
+
+func renderWorkingBar(c *ui.Context, o WorkingBarOptions) {
+	root := ui.Row(c).Fill().MinWidth(0).AlignItems(ui.Center).Gap(7)
 	open := ui.Local(root, "metrics-open", func() bool { return false })
-	return root.Children(func() {
-		if !o.Visible || o.Slot != o.Snapshot.Ref {
-			*open = false
-			return
-		}
+	root.Children(func() {
 		phase, running := o.presentation()
 		motion := c.WindowActive() && !o.ReduceMotion && !c.Preferences().ReduceMotion
 		status := o.Status
@@ -261,6 +265,7 @@ func WorkingBar(c *ui.Context, o WorkingBarOptions) ui.Element {
 		}
 		workingStatusText(c, status, statusColor, running && o.AnimateActivity, motion && o.AnimateActivity && !o.Disconnected).Width(workingStatusWidth).Shrink(0).SingleLine().Ellipsis("…").Tooltip(status).FontSize(themepkg.FontBody).FontWeight(500).Role(ui.RoleStatus)
 		if len(o.Snapshot.Metrics) == 0 {
+			*open = false
 			return
 		}
 		ids := o.IDs
