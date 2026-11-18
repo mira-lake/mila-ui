@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"math"
 	"time"
 
@@ -8,10 +9,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 type toolCallDemo struct {
-	historyOpen        [3]bool
+	historyOpen        [4]bool
 	scenario           int
 	expanded, rejected bool
 	started            time.Time
@@ -23,6 +25,14 @@ const (
 	callWrite
 	callPlan
 )
+
+func toolCallElapsed(elapsed time.Duration) string {
+	if elapsed >= time.Minute {
+		return timer.FormatDuration(elapsed, timer.Clock)
+	}
+	tenths := max(0, elapsed) / (100 * time.Millisecond)
+	return fmt.Sprintf("%d.%d s", tenths/10, tenths%10)
+}
 
 func (d *toolCallDemo) render(c *ui.Context) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
@@ -36,7 +46,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		w, _ := c.MeasureText(0, ui.Span{Text: text(key), Font: t.Font, Size: 13, Weight: 600})
 		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
 	}
-	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), StatusIcon: icons.Check(), Elapsed: "2.4 s"}
+	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), StatusIcon: icons.Check(), Elapsed: toolCallElapsed(2400 * time.Millisecond)}
 	preface, result := "callCheckIntro", "callCheckOutput"
 	switch d.scenario {
 	case callFail:
@@ -50,7 +60,8 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		o.Name, o.Icon, o.Summary = text("callPlanName"), icons.ListTodo(), text("callPlanSummary")
 	}
 	if running {
-		o.Busy, o.Failed, o.Status, o.Elapsed, o.StatusIcon = true, false, text("callBusy"), "", icons.Clock()
+		o.Busy, o.Failed, o.Status, o.Elapsed, o.StatusIcon = true, false, text("callBusy"), toolCallElapsed(elapsed), icons.Clock()
+		c.After(100*time.Millisecond - elapsed%(100*time.Millisecond))
 		if elapsed < 700*time.Millisecond {
 			result = "callStarting"
 			if d.scenario == callCheck || d.scenario == callFail {
@@ -93,19 +104,22 @@ func (d *toolCallDemo) render(c *ui.Context) {
 	}
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Padding(16).Gap(14).Children(func() {
 		paragraph := func(k string) { ui.Text(c, text(k)).FontSize(15).LineHeight(1.5) }
-		history := func(index int, name, summary string, icon *ui.SVG, elapsed, detail string) {
+		history := func(index int, name, summary string, icon *ui.SVG, elapsed time.Duration, detail string) {
 			card.ToolCall(c.Key(summary), &d.historyOpen[index], card.ToolCallOptions{
-				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, Succeeded: true, Status: text("callDone"), Elapsed: elapsed,
+				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, Succeeded: true, Status: text("callDone"), Elapsed: toolCallElapsed(elapsed),
 				Detail: func() { ui.Text(c, detail).FontSize(12).TextColor(t.TextMuted) },
 			})
 		}
 		paragraph("callTraceIntro")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
-			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), "0.3 s", "tests/export/order_test.go:24")
-			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), "0.1 s", text("callTraceExpectation"))
+			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), 300*time.Millisecond, "tests/export/order_test.go:24")
+			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), 100*time.Millisecond, text("callTraceExpectation"))
 		})
 		paragraph("callTraceFinding")
-		history(2, "callTraceRead", "export/order.go", icons.FileText(), "0.2 s", text("callTraceImplementation"))
+		ui.Column(c).FillWidth().Gap(5).Children(func() {
+			history(2, "callCommand", "go test -race ./tests/export", icons.Terminal(), 3*time.Minute+7*time.Second, "PASS · TestExportOrder")
+			history(3, "callCommand", "go test -fuzz=FuzzExportOrder -fuzztime=26h ./tests/export", icons.Terminal(), 26*time.Hour+4*time.Minute+12*time.Second, "PASS · FuzzExportOrder")
+		})
 		paragraph(preface)
 		card.ToolCall(c.Key("invocation"), &d.expanded, o)
 		if !running && !waiting {

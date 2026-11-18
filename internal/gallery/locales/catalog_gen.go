@@ -74,14 +74,6 @@ func (msgs Messages) CallTraceExpectation() string {
 	return Catalog.Format(msgs.locale, "callTraceExpectation", nil)
 }
 
-// CallTraceImplementation returns a localized message.
-func CallTraceImplementation() string { return In(i18n.Locale()).CallTraceImplementation() }
-
-// CallTraceImplementation returns a localized message.
-func (msgs Messages) CallTraceImplementation() string {
-	return Catalog.Format(msgs.locale, "callTraceImplementation", nil)
-}
-
 // CallPlanDetail returns a localized message.
 func CallPlanDetail() string { return In(i18n.Locale()).CallPlanDetail() }
 

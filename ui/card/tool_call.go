@@ -64,12 +64,15 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			}
 			ui.Text(c, o.Name).FontSize(13).FontWeight(600).Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 			ui.Text(c, o.Summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(o.Summary)
-			if o.Elapsed != "" {
-				ui.Text(c, o.Elapsed).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).Shrink(0)
-			}
 			success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
 			if !success && o.Status != "" {
-				ui.Text(c, o.Status).FontSize(11).TextColor(ink).Shrink(0).SingleLine()
+				ui.Text(c, o.Status).FontSize(11).TextColor(ink).MaxWidthPercent(28).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Status)
+			}
+			if o.Elapsed != "" {
+				// Keep eight clock characters available across live updates. Longer
+				// values grow toward the summary, leaving the trailing icons anchored.
+				ui.Text(c, o.Elapsed).Font("monospace").FontSize(11).TextColor(t.TextMuted).
+					MinWidth(56).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 			}
 			if success {
 				ui.Icon(c, icons.Check()).Size(13, 13).TextColor(t.Success.Mix(t.TextMuted, .3)).Shrink(0).AccessHidden(true)
@@ -77,6 +80,8 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 				ui.Spinner(c).Size(13, 13).Shrink(0).TextColor(ink).AccessHidden(true)
 			} else if o.StatusIcon != nil {
 				ui.Icon(c, o.StatusIcon).Size(13, 13).Shrink(0).TextColor(ink).AccessHidden(true)
+			} else {
+				ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
 			}
 			if disclose {
 				arrow := icons.ChevronRight()
@@ -84,6 +89,8 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 					arrow = icons.ChevronDown()
 				}
 				ui.Icon(c, arrow).Size(13, 13).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
+			} else {
+				ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
 			}
 		})
 		if o.Detail != nil && (expanded == nil || *expanded) {

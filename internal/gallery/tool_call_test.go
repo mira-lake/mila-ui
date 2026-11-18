@@ -31,11 +31,21 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	mustClick(t, tt, read)
 	mustClick(t, tt, "复现失败")
 	tt.Advance(800 * time.Millisecond)
-	mustClick(t, tt, "执行命令 go test ./tests/export 运行中")
+	sameClockEdge := func(value string) {
+		t.Helper()
+		ref, ok := tt.Find("0.3 s")
+		r, found := tt.Find(value)
+		if !ok || !found || ref.X+ref.W != r.X+r.W {
+			t.Fatalf("duration %q moved across states: %v, reference %v", value, r, ref)
+		}
+	}
+	sameClockEdge("0.8 s")
+	mustClick(t, tt, "执行命令 go test ./tests/export 运行中 0.8 s")
 	tt.Advance(2 * time.Second)
 	if !s.toolCall.expanded || !tt.HasText("退出码 1") {
 		t.Fatal("running disclosure lost its expanded failure result")
 	}
+	sameClockEdge("2.4 s")
 	shot(t, tt, "single-call-failure")
 	mustClick(t, tt, "请求写入")
 	tt.Advance(4 * time.Second)
@@ -76,10 +86,20 @@ func TestToolCallReadingColumns(t *testing.T) {
 				if !ok || first.W <= 0 {
 					t.Fatal("missing first summary")
 				}
-				for _, summary := range []string{"tests/export/order_test.go", "export/order.go", "go test ./tests/export"} {
+				for _, summary := range []string{"tests/export/order_test.go", "go test -race ./tests/export", "go test -fuzz=FuzzExportOrder -fuzztime=26h ./tests/export", "go test ./tests/export"} {
 					r, ok := tt.Find(summary)
 					if !ok || r.X != first.X || r.W <= 0 {
 						t.Fatalf("%q bounds %v, first summary %v", summary, r, first)
+					}
+				}
+				short, ok := tt.Find("0.3 s")
+				if !ok {
+					t.Fatal("missing subsecond duration")
+				}
+				for _, duration := range []string{"0.1 s", "03:07", "26:04:12", "2.4 s"} {
+					r, ok := tt.Find(duration)
+					if !ok || r.X+r.W != short.X+short.W {
+						t.Fatalf("duration %q at %v, expected trailing edge %v", duration, r, short.X+short.W)
 					}
 				}
 				head, ok := tt.Find(galleryText(locale, "callTraceSearch") + " TestExportOrder " + galleryText(locale, "callDone") + " 0.3 s")
@@ -93,6 +113,22 @@ func TestToolCallReadingColumns(t *testing.T) {
 				}
 				shot(t, tt, fmt.Sprintf("tool-call-%s-%d", locale, viewport.width))
 			})
+		}
+	}
+}
+
+func TestToolCallElapsedPrecision(t *testing.T) {
+	for _, tc := range []struct {
+		elapsed time.Duration
+		want    string
+	}{
+		{0, "0.0 s"}, {100 * time.Millisecond, "0.1 s"}, {59*time.Second + 999*time.Millisecond, "59.9 s"},
+		{time.Minute, "01:00"}, {time.Hour - time.Millisecond, "59:59"},
+		{time.Hour, "1:00:00"}, {26*time.Hour + 4*time.Minute + 12*time.Second, "26:04:12"},
+		{123 * time.Hour, "123:00:00"},
+	} {
+		if got := toolCallElapsed(tc.elapsed); got != tc.want {
+			t.Errorf("elapsed %v rendered as %q, want %q", tc.elapsed, got, tc.want)
 		}
 	}
 }

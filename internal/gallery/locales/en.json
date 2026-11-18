@@ -4,7 +4,6 @@
   "callTraceRead": "Read file",
   "callTraceFinding": "The test expects equal names to keep their input order. I’ll check for races, then fuzz the exporter for 26 hours.",
   "callTraceExpectation": "For equal names, input B, A should stay B, A.",
-  "callTraceImplementation": "Example",
   "callPlanDetail": "Example",
   "catalog_tool_call_name": "Tool Calls",
   "catalog_tool_call_purpose": "Inspect one invocation and its progress.",
