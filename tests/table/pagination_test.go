@@ -2,6 +2,7 @@ package table_test
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -611,4 +612,190 @@ func pageNavTestAbs(v float32) float32 {
 		return -v
 	}
 	return v
+}
+
+func TestPageNavSkipsFadedPagesInKeyboardOrder(t *testing.T) {
+	page := 1
+	var intents []int
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(24).Children(func() {
+			table.PageNav(c.Key("pager"), table.PageNavOptions{
+				Page: page, PageCount: 100,
+				OnPageChange: func(next int) { intents = append(intents, next) },
+			})
+		})
+	}, 520, 200)
+
+	page = 50
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "第 52 页"); ok {
+		t.Error("fully faded page 52 exposed as a button during far-jump entry")
+	}
+	// The forward arrow follows Previous and the four incoming visible pages.
+	for range 6 {
+		tt.Key(0, ui.KeyTab)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !reflect.DeepEqual(intents, []int{51}) {
+		t.Fatalf("Tab and Enter activated %v, want the forward arrow (51)", intents)
+	}
+
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("far jump left pending frames after settling")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	last, ok := tt.AccessByRole(ui.RoleButton, "第 52 页")
+	if !ok || !last.Focused {
+		t.Fatalf("page 52 did not join the tab order after entry: %+v", last)
+	}
+	tt.Key(0, ui.KeySpace)
+	if !reflect.DeepEqual(intents, []int{51, 52}) {
+		t.Fatalf("visible incoming page did not activate: %v", intents)
+	}
+	current, _ := tt.AccessByRole(ui.RoleButton, "第 50 页")
+	if current.Current != ui.CurrentPage || tt.FramePending() {
+		t.Fatal("host rejection changed the current page or started motion")
+	}
+
+	page = 100
+	tt.Frame()
+	current, ok = tt.AccessByRole(ui.RoleButton, "第 100 页")
+	if !ok || current.Current != ui.CurrentPage {
+		t.Fatalf("host's current page was hidden during entry: %+v", current)
+	}
+}
+
+func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
+	o := table.PageNavOptions{Page: math.MaxInt - 1, PageCount: math.MaxInt, ReduceMotion: true}
+	var intents []int
+	accept := false
+	onChange := func(next int) {
+		intents = append(intents, next)
+		if accept {
+			o.Page = next
+		}
+	}
+	o.OnPageChange = onChange
+	tt := ui.NewTester(func(c *ui.Context) {
+		table.PageNav(c.Key("pager"), o)
+	}, 520, 200)
+
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := func(page int) {
+		t.Helper()
+		info, ok := tt.AccessByRole(ui.RoleButton, "第 "+groupPageDigits(page)+" 页")
+		if !ok || info.Current != ui.CurrentPage {
+			t.Fatalf("page %d is not current: %+v", page, info)
+		}
+	}
+	click("下一页")
+	current(math.MaxInt - 1)
+	if !reflect.DeepEqual(intents, []int{math.MaxInt}) {
+		t.Fatalf("host rejection got intents %v", intents)
+	}
+	for _, state := range []struct {
+		busy, disabled bool
+		callback       func(int)
+	}{
+		{true, false, onChange},
+		{true, true, onChange},
+		{false, true, onChange},
+		{false, false, nil},
+	} {
+		o.Busy, o.Disabled, o.OnPageChange = state.busy, state.disabled, state.callback
+		tt.Frame()
+		nav, ok := tt.AccessByRole(ui.RoleNavigation, "分页导航")
+		next, hasNext := tt.AccessByRole(ui.RoleButton, "下一页")
+		if !ok || nav.Busy != state.busy || nav.Disabled != state.disabled || !hasNext || !next.Disabled {
+			t.Fatalf("availability state mismatch: nav=%+v next=%+v", nav, next)
+		}
+		tt.ClickAt(next.Bounds.X+next.Bounds.W/2, next.Bounds.Y+next.Bounds.H/2)
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyEnter)
+		if len(intents) != 1 {
+			t.Fatalf("unavailable navigation emitted extra intents: %v", intents)
+		}
+	}
+
+	accept = true
+	o.OnPageChange = onChange
+	tt.Frame()
+	click("下一页")
+	current(math.MaxInt)
+	last, ok := tt.AccessByRole(ui.RoleButton, "下一页")
+	if !ok || !last.Disabled || !reflect.DeepEqual(intents, []int{math.MaxInt, math.MaxInt}) {
+		t.Fatalf("MaxInt boundary: next=%+v intents=%v", last, intents)
+	}
+
+	o.Page = math.MinInt
+	tt.Frame()
+	current(1)
+	if o.Page != math.MinInt || len(intents) != 2 || tt.FramePending() {
+		t.Fatal("clamping MinInt mutated the host, emitted an intent, or left pending motion")
+	}
+}
+
+func TestPageNavMotionRestartsFromRest(t *testing.T) {
+	for _, reset := range []string{"option", "preference", "empty", "unmount", "page count"} {
+		t.Run(reset, func(t *testing.T) {
+			page, count := 2, 12
+			reduced, mounted := false, true
+			tt := ui.NewTester(func(c *ui.Context) {
+				if mounted {
+					table.PageNav(c.Key("pager"), table.PageNavOptions{
+						Page: page, PageCount: count, ReduceMotion: reduced,
+					})
+				}
+			}, 520, 200)
+			page = 5
+			tt.Frame()
+			tt.Advance(50 * time.Millisecond)
+			if !tt.FramePending() {
+				t.Fatal("fixture did not start a spring")
+			}
+
+			switch reset {
+			case "option":
+				reduced = true
+			case "preference":
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			case "empty":
+				count = 0
+			case "unmount":
+				mounted = false
+			case "page count":
+				count = 10
+			}
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatalf("%s kept the old spring running", reset)
+			}
+			tt.Advance(16 * time.Millisecond)
+
+			page = 7
+			count, reduced, mounted = 12, false, true
+			if reset == "preference" {
+				tt.SetPreferences(ui.Preferences{})
+			}
+			tt.Frame()
+			if tt.FramePending() || !reflect.DeepEqual(pageNumerals(tt.Texts()), []string{"5", "6", "7", "8", "9"}) {
+				t.Fatalf("restart replayed old motion: pending=%v texts=%v", tt.FramePending(), tt.Texts())
+			}
+			page = 8
+			tt.Frame()
+			if !tt.FramePending() {
+				t.Fatal("ordinary navigation stopped animating after restart")
+			}
+			tt.Advance(time.Second)
+			if tt.FramePending() {
+				t.Fatal("restarted spring did not return to idle")
+			}
+		})
+	}
 }

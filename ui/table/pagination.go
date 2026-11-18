@@ -119,12 +119,7 @@ var (
 	pageNavBeltSpring = ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.04, Precision: 0.05}
 )
 
-type pageNavMotion struct {
-	initialized bool
-	pageCount   int
-	visible     int
-	windowStart int
-}
+type pageNavMotionKey int
 
 type pageNavItemKey struct {
 	page int
@@ -149,9 +144,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	if o.Busy && !o.Disabled {
 		root.Opacity(.72)
 	}
-	motion := ui.Local(root, "mila-pagenav-motion", func() pageNavMotion { return pageNavMotion{} })
 	if o.PageCount <= 0 {
-		*motion = pageNavMotion{}
 		return root
 	}
 
@@ -162,41 +155,16 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 	windowStart := min(max(page-2, 1), maxStart)
 	windowEnd := windowStart + (visible - 1)
 
-	// The belt is always relative to the target window, never the global page.
-	const beltTarget float32 = 0
-	markTarget := float32(page-windowStart) * pageNavPitch
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-
-	var beltX, markX float32
-	if !motion.initialized || reduced || motion.pageCount != pageCount || motion.visible != visible {
-		beltX = root.Jump("belt-x", beltTarget)
-		markX = root.Jump("mark-x", markTarget)
-	} else {
-		delta := windowStart - motion.windowStart
-		if delta > 2 || delta < -2 {
-			// Far jumps enter near the destination instead of sweeping unrelated pages.
-			entry := -1.5 * pageNavPitch
-			if delta < 0 {
-				entry = 1.5 * pageNavPitch
-			}
-			// Clamp in local units before adding any global page numbers.
-			entry = min(max(entry, -float32(min(windowStart-1, 2))*pageNavPitch), float32(min(maxStart-windowStart, 2))*pageNavPitch)
-			root.Jump("belt-x", entry)
-		} else if delta != 0 {
-			// Sample at this frame's time before rebasing. Jump at the same time
-			// preserves the spring velocity, including a mid-flight reversal.
-			x := root.Spring("belt-x", beltTarget, pageNavBeltSpring)
-			root.Jump("belt-x", x-float32(delta)*pageNavPitch)
-		}
-		beltX = root.Spring("belt-x", beltTarget, pageNavBeltSpring)
-		markX = root.Spring("mark-x", markTarget, pageNavMarkSpring)
-	}
-	*motion = pageNavMotion{initialized: true, pageCount: pageCount, visible: visible, windowStart: windowStart}
-
 	interactive := !o.Disabled && !o.Busy && o.OnPageChange != nil
 	onChange := o.OnPageChange
 
 	root.Children(func() {
+		markX := float32(page-windowStart) * pageNavPitch
+		var beltX float32
+		if !o.ReduceMotion && !c.Preferences().ReduceMotion {
+			beltX, markX = pageNavMotionOffsets(c, pageCount, windowStart, maxStart, markX)
+		}
+
 		c.Key("previous")
 		prevTarget := page - 1
 		prevBoundary := page <= 1
@@ -206,7 +174,7 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 
 		viewportW := float32(visible)*pageNavSlotSize + float32(visible-1)*pageNavSlotGap
 		maxSlotX := float32(visible-1) * pageNavPitch
-		beltSettled := pageNavAbs(beltX-beltTarget) <= 0.05
+		beltSettled := pageNavAbs(beltX) <= 0.05
 
 		c.Key("viewport")
 		viewport := ui.Box(c).Shrink(0).Size(viewportW, pageNavSlotSize).ZIndex(0)
@@ -260,6 +228,35 @@ func PageNav(c *ui.Context, o PageNavOptions) ui.Element {
 		})
 	})
 	return root
+}
+
+func pageNavMotionOffsets(c *ui.Context, pageCount, windowStart, maxStart int, markTarget float32) (beltX, markX float32) {
+	// Retire the tracks when structure or motion preference changes. A fresh
+	// native spring starts at its target, with no velocity from a previous jump.
+	track := ui.Box(c.Key(pageNavMotionKey(pageCount))).Absolute().Size(0, 0).Invisible()
+	previousStart := ui.Local(track, "window-start", func() int { return windowStart })
+	delta := windowStart - *previousStart
+	*previousStart = windowStart
+
+	// The belt is always relative to the target window, never the global page.
+	const beltTarget float32 = 0
+	switch {
+	case delta > 2 || delta < -2:
+		// Far jumps enter near the destination instead of sweeping unrelated pages.
+		entry := -1.5 * pageNavPitch
+		if delta < 0 {
+			entry = 1.5 * pageNavPitch
+		}
+		// Clamp in local units before adding any global page numbers.
+		entry = min(max(entry, -float32(min(windowStart-1, 2))*pageNavPitch), float32(min(maxStart-windowStart, 2))*pageNavPitch)
+		track.Jump("belt-x", entry)
+	case delta != 0:
+		// Sample at this frame's time before rebasing. Jump at the same time
+		// preserves the spring velocity, including a mid-flight reversal.
+		x := track.Spring("belt-x", beltTarget, pageNavBeltSpring)
+		track.Jump("belt-x", x-float32(delta)*pageNavPitch)
+	}
+	return track.Spring("belt-x", beltTarget, pageNavBeltSpring), track.Spring("mark-x", markTarget, pageNavMarkSpring)
 }
 
 func pageNavArrowButton(c *ui.Context, label string, icon *ui.SVG, disabled, dim bool, onClick func()) {
@@ -321,6 +318,11 @@ func pageNavPageButton(c *ui.Context, page int, active bool, slotX, alpha float3
 		Center().Shrink(0).FocusRingOffset(-2).
 		Label(i18n.Text(c, "paginationPage", map[string]any{"page": page})).
 		Disabled(!interactive).DimDisabled(false)
+	if alpha <= 0 {
+		// Opacity alone leaves native input active. Keep the host's current
+		// page readable to assistive technology even while its numeral enters.
+		btn.IgnoreInput(true).AccessHidden(!active)
+	}
 	if groupDisabled {
 		if active {
 			alpha *= .78
