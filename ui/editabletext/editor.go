@@ -120,7 +120,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 				if display == "" {
 					display = o.Placeholder
 				}
-				editor = ui.Text(c, display).SingleLine().Focusable().Tooltip(s.draft).Description(s.draft).
+				editor = ui.Text(c, display).SingleLine().Focusable().Tooltip(s.draft).
 					OnShortcut(0, ui.KeyEnter, begin).OnShortcut(0, ui.KeyF2, begin)
 				if s.draft == "" {
 					editor.TextColor(c.Theme().TextMuted)
@@ -152,7 +152,7 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 						}
 						return false
 					}
-					if k.Key == ui.KeyEscape && composing {
+					if (k.Key == ui.KeyEnter || k.Key == ui.KeyEscape) && textKeyComposing(k, composing) {
 						return true
 					}
 					if k.Key == ui.KeyEscape {
@@ -192,6 +192,8 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 			}
 			// Both modes reserve two 28 DIP action slots so wrapping never changes
 			// simply because the editor was activated.
+			// Key the actions separately so an old press cannot click a new draft's action.
+			c.Key(struct{ actionEpoch uint64 }{epoch})
 			ui.Row(c).Width(60).Height(max(float32(30), fontSize*1.5+8)).AlignItems(ui.Center).Gap(4).Children(func() {
 				style := button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: !writable, ReduceMotion: true}
 				if s.editing {
@@ -207,4 +209,13 @@ func Text(c *ui.Context, s *State, source Source, o Options) ui.Element {
 		}
 	})
 	return root
+}
+
+func textKeyComposing(k ui.TextKey, composing bool) bool {
+	// The enhanced SDK can see IME updates since the last build. The official
+	// SDK exposes composition on the element during the build only.
+	if live, ok := any(k).(interface{ Composing() bool }); ok {
+		return live.Composing()
+	}
+	return composing
 }

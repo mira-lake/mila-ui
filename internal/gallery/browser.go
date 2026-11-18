@@ -766,6 +766,10 @@ func (s *State) catalogTitleOverflows(c *ui.Context, page int, name string, card
 // Everything else keeps the full preview viewport, including captured consumers.
 func catalogPreviewHeight(e CatalogEntry) float32 {
 	if e.LivePreview {
+		if e.ID == editableTextIDs[0] {
+			// Editable Names stacks two full fields and their actions.
+			return 184
+		}
 		switch e.NavigationModule {
 		case "按钮":
 			return 88

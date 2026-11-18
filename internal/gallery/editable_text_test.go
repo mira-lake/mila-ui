@@ -117,3 +117,66 @@ func TestEditableTextLivePreviewEditsIndependentlyFromDetail(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestEditableTextGalleryRoutesKeepSeparateOwners(t *testing.T) {
+	for index, id := range editableTextIDs {
+		t.Run(id, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			entry, ok := LookupCatalogID(id)
+			if !ok {
+				t.Fatal("form missing from catalog")
+			}
+			catalog := "#components?q=" + entry.Code
+			s.RestoreBrowserLocation(catalog)
+			tt := ui.NewTester(s.View, 1440, 1050)
+			tt.SetLocale("en")
+			label := editableCopy("en", "NameLabel")
+			mods := ui.Modifiers(0)
+			if index == 1 {
+				label, mods = editableCopy("en", "DescriptionLabel"), ui.Ctrl
+			}
+			edit := func(label, value string, d *editableTextDemo, field int) {
+				t.Helper()
+				mustClick(t, tt, "Edit text: "+label)
+				if !d.Fields[field].Editing() {
+					t.Fatalf("could not edit %s in %s", label, s.Mode)
+				}
+				tt.Type(value)
+				tt.Key(mods, ui.KeyEnter)
+				if got := d.Sources[field].Value; got != value {
+					t.Fatalf("%s adoption got %q, want %q", label, got, value)
+				}
+			}
+
+			preview, detail, module := &s.EditablePreviews[index], &s.EditableTexts[index], &s.EditableModules[index]
+			edit(label, "Value in the card", preview, 0)
+			if index == 0 {
+				edit(editableCopy("en", "ProjectLabel"), "Project in the card", preview, 1)
+			}
+			s.RestoreBrowserLocation("#components/" + id)
+			tt.Frame()
+			edit(label, "Value in the detail", detail, 0)
+			mustClick(t, tt, "Edit text: "+label)
+			tt.Type("Unconfirmed detail draft")
+
+			s.RestoreBrowserLocation("#components/module/input")
+			tt.Frame()
+			title := sidebarBadge(entry) + " · " + sidebarLabel("en", entry)
+			mustClick(t, tt, galleryText("en", "browserContents01", map[string]any{"section": title}))
+			edit(label, "Value in the module", module, 0)
+			s.RestoreBrowserLocation("#components/" + id)
+			tt.Frame()
+			if detail.Fields[0].Editing() || detail.Fields[0].Draft() != "Value in the detail" {
+				t.Fatalf("return to detail resurrected departed draft: %q", detail.Fields[0].Draft())
+			}
+
+			s.RestoreBrowserLocation(catalog)
+			tt.Frame()
+			if preview.Sources[0].Value != "Value in the card" || detail.Sources[0].Value != "Value in the detail" || module.Sources[0].Value != "Value in the module" {
+				t.Fatal("catalog, detail and module shared adoption state")
+			}
+		})
+	}
+}
