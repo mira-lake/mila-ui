@@ -869,38 +869,6 @@ func autoScrollViewportOnDrag(c *ui.Context, scroll *ui.ScrollState, list ui.Ele
 	c.After(autoScrollInitDT)
 }
 
-func revealItemInScroll(c *ui.Context, scroll *ui.ScrollState, list ui.Element, rows []ui.Element, idx int, reduced bool) {
-	if idx < 0 || idx >= len(rows) {
-		return
-	}
-	vp := scroll.Bounds(c)
-	lb := list.Bounds()
-	if vp.H <= 0 || lb.H <= vp.H {
-		return
-	}
-	rb := rows[idx].Bounds()
-	if rb.H <= 0 {
-		return
-	}
-	itemTop := rb.Y - lb.Y
-	itemBottom := itemTop + rb.H
-	pad := float32(6)
-	nextY := scroll.Y
-	if itemTop-pad < scroll.Y {
-		nextY = max(0, itemTop-pad)
-	} else if itemBottom+pad > scroll.Y+vp.H {
-		nextY = min(lb.H-vp.H, itemBottom+pad-vp.H)
-	}
-	if abs32(nextY-scroll.Y) < .5 {
-		return
-	}
-	if reduced {
-		scroll.Y = nextY
-	} else {
-		scroll.ScrollTo(scroll.X, nextY, settleSpring)
-	}
-}
-
 func abs32(v float32) float32 {
 	if v < 0 {
 		return -v

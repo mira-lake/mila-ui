@@ -122,6 +122,42 @@ func TestGroupMoveValidationAndCopy(t *testing.T) {
 	}
 }
 
+func TestGroupsRevealAfterHostTransferUsesDestinationBounds(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced motion %t", reduced), func(t *testing.T) {
+			var state reorderlist.State
+			groups := []reorderlist.Group{
+				{ID: "shown", Title: "Shown", Items: []reorderlist.Item{{ID: "a", Title: "Alpha"}}},
+				{ID: "hidden", Title: "Hidden", Items: []reorderlist.Item{{ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}, {ID: "d", Title: "Delta"}}},
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				reorderlist.Groups(c, &state, groups, reorderlist.GroupOptions{
+					List:   reorderlist.Options{Height: 145, Compact: true, ReduceMotion: reduced},
+					OnMove: func(reorderlist.GroupMove) { t.Error("host transfer emitted a move intent") },
+				})
+			}, 400, 300)
+			tt.SetLocale("en")
+			tt.Frame()
+			_, _, before := gripCenter(t, tt, "Alpha", 1, 4)
+			if before.Y+before.H > 145 {
+				t.Fatalf("source should start inside the viewport: %v", before)
+			}
+
+			groups = reorderlist.ApplyGroupMove(groups, reorderlist.GroupMove{ID: "a", FromGroup: "shown", ToGroup: "hidden", To: 3})
+			state.Reveal("a")
+			tt.Frame()
+			tt.Advance(time.Second)
+			_, _, after := gripCenter(t, tt, "Alpha", 4, 4)
+			if after.Y < 0 || after.Y+after.H > 146 {
+				t.Fatalf("destination grip was not revealed in the viewport: %v", after)
+			}
+			if tt.Focused("Alpha, item 4 of 4") || tt.FramePending() {
+				t.Fatal("host reveal changed focus or left pending frames")
+			}
+		})
+	}
+}
+
 func TestCompactSingleLineAndIndependentAction(t *testing.T) {
 	var state reorderlist.State
 	clicks, moves := 0, 0

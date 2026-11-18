@@ -147,7 +147,7 @@ func TestReorderableListGalleryGuardTopAndInlineActions(t *testing.T) {
 	}
 }
 
-func TestVisibilityGroupedReorderSwitchAndDrag(t *testing.T) {
+func TestVisibilityGroupedReorderSwitchAndKeyboard(t *testing.T) {
 	entry, ok := LookupCatalogCode("ReorderableList-05")
 	if !ok || entry.Index != 608 || entry.ID != "reorderable-list-visibility" ||
 		entry.NavigationModule != "拖拽排序列表" {
@@ -235,6 +235,121 @@ func TestVisibilityGroupedReorderSwitchAndDrag(t *testing.T) {
 	tt.Advance(900 * time.Millisecond)
 	if tt.FramePending() {
 		t.Fatal("ReorderableList-05 continues requesting frames after settling")
+	}
+}
+
+func TestVisibilityGroupedPointerDropAndSwitchShareMembership(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	tt := ui.NewTester(s.View, 960, 1100)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := &s.ReorderLists.Forms[4]
+	name := reorderListCopy("en", "Model0Title")
+	show := reorderListCopy("en", "VisibilityShowAction", map[string]any{"name": name})
+	hide := reorderListCopy("en", "VisibilityHideAction", map[string]any{"name": name})
+	grip, ok := tt.AccessByRole(ui.RoleButton, name+", item 1 of 5")
+	if !ok {
+		t.Fatal("original grip missing")
+	}
+	boundary, ok := tt.AccessByRole(ui.RoleHeading, reorderListCopy("en", "VisibilityHiddenGroup")+" · 2")
+	if !ok {
+		t.Fatal("hidden group header missing")
+	}
+	x, y := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+	toY := boundary.Bounds.Y + 12
+	tt.Press(x, y)
+	tt.Move(x, toY)
+	if !d.State.Dragging() || d.visibilityGroupOf("model-opus") != "visible" || !d.Visible[0] || d.LastReceipt != "" {
+		t.Fatal("pointer preview changed authoritative membership or did not lift")
+	}
+	tt.Release(x, toY)
+	tt.Advance(time.Second)
+	if first := d.Groups[1].Items[0].ID; first != "model-opus" || d.Visible[0] {
+		t.Fatalf("pointer drop did not insert Opus first in the hidden group: first=%q, visible=%t", first, d.Visible[0])
+	}
+	if want := reorderListCopy("en", "VisibilityHiddenReceipt", map[string]any{"name": name}); d.LastReceipt != want {
+		t.Fatalf("pointer receipt = %q, want %q", d.LastReceipt, want)
+	}
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, show); !ok || sw.Checked {
+		t.Fatalf("switch did not reflect the pointer drop: %+v", sw)
+	}
+	mustClick(t, tt, show)
+	tt.Advance(time.Second)
+	if last := d.Groups[0].Items[len(d.Groups[0].Items)-1].ID; last != "model-opus" || !d.Visible[0] {
+		t.Fatalf("switch did not append Opus to the visible group: last=%q, visible=%t", last, d.Visible[0])
+	}
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, hide); !ok || !sw.Checked || !sw.Focused {
+		t.Fatalf("moved switch lost its checked state or focus: %+v", sw)
+	}
+	if tt.FramePending() {
+		t.Fatal("pointer and switch transfers left pending frames")
+	}
+}
+
+func TestVisibilityGroupedCatalogRetainsPreviewButCancelsHiddenDrag(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	const route = "#components?q=ReorderableList-05"
+	s.RestoreBrowserLocation(route)
+	tt := ui.NewTester(s.View, 1280, 900)
+	tt.SetLocale("en")
+	tt.Frame()
+	d := &s.ReorderLists.Previews[4]
+	label := reorderListCopy("en", "Model0Title") + ", item 1 of 5"
+	grip, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok {
+		t.Fatal("catalog preview grip missing")
+	}
+	x, y := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+	tt.Press(x, y)
+	tt.Move(x, y+25)
+	if !d.State.Dragging() || !s.Browser.InteractedCatalogCards[608] {
+		t.Fatal("catalog preview did not start a retained drag")
+	}
+	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	tt.Frame()
+	if s.Browser.LastFrameHiddenPreviews == 0 || d.State.Dragging() || d.State.ActiveID() != "" {
+		t.Fatal("the retained catalog preview did not cancel its gesture when hidden")
+	}
+	s.RestoreBrowserLocation(route)
+	tt.Frame()
+	tt.Release(x, y+25)
+	tt.Advance(time.Second)
+	if d.State.Dragging() || d.Groups[0].Items[0].ID != "model-opus" || d.LastReceipt != "" || tt.FramePending() {
+		t.Fatal("the restored catalog preview resumed an obsolete gesture")
+	}
+}
+
+func TestVisibilityGroupedSwitchRevealsMovedRowInNarrowViewport(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ReorderableList-05")
+	tt := ui.NewTester(s.View, 390, 1100)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	name := map[string]any{"name": reorderListCopy("en", "Model0Title")}
+	hide := reorderListCopy("en", "VisibilityHideAction", name)
+	show := reorderListCopy("en", "VisibilityShowAction", name)
+	mustClick(t, tt, hide)
+	tt.Advance(time.Second)
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, show); !ok || sw.Offscreen || sw.Checked || !sw.Focused {
+		t.Fatalf("moved switch is not visible, focused and unchecked: %+v", sw)
+	}
+	// The relocated switch remains the keyboard target in its new group.
+	tt.Key(0, ui.KeySpace)
+	tt.Advance(time.Second)
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, hide); !ok || sw.Offscreen || !sw.Checked || !sw.Focused {
+		t.Fatalf("keyboard switch return did not restore a visible checked control: %+v", sw)
+	}
+	if tt.FramePending() {
+		t.Fatal("narrow switch transfers left pending frames")
 	}
 }
 
