@@ -343,3 +343,111 @@ func TestViewportMarginOffsetsAndFits(t *testing.T) {
 		}
 	}
 }
+
+func TestCollapsibleStackRemountAndIdle(t *testing.T) {
+	var state notification.NotificationState
+	mounted, seed := true, true
+	builds, closes := 0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		if seed {
+			seed = false
+			state.Show(c, notification.NotificationOptions{ID: "transient", Title: "Transient", Duration: time.Second, ShowProgress: true, OnClose: func() { closes++ }})
+			state.Show(c, notification.NotificationOptions{ID: "persistent", Title: "Persistent", Action: "Inspect", Duration: -1})
+		}
+		if mounted {
+			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
+		}
+	}, 500, 320)
+	tt.Move(2, 300)
+	tt.Advance(300 * time.Millisecond)
+	mounted = false
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	mounted = true
+	tt.Frame()
+	tt.Advance(500 * time.Millisecond)
+	if tt.HasText("Transient") || !tt.HasText("Persistent") || closes != 1 {
+		t.Fatalf("remount should reconcile elapsed time and preserve persistent notices: closes=%d", closes)
+	}
+	before := builds
+	tt.Advance(time.Second)
+	if builds != before || tt.FramePending() {
+		t.Fatalf("persistent stack did not settle after remount: builds %d -> %d", before, builds)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Inspect") {
+		t.Fatal("remounted persistent notice lost keyboard access")
+	}
+}
+
+func TestCollapsibleStackRemountDoesNotRestoreDismissedFocus(t *testing.T) {
+	var state notification.NotificationState
+	mounted, seed := true, true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Button(c, "Mount").OnClick(func() { mounted = true })
+		c.OnShortcut(0, ui.KeyF8, func() { state.Close(c, "newer") })
+		if seed {
+			seed = false
+			state.Show(c, notification.NotificationOptions{Title: "Older", Duration: -1, Action: "Inspect"})
+			state.Show(c, notification.NotificationOptions{ID: "newer", Title: "Newer", Duration: -1, Action: "Review", OnClose: func() { mounted = false }})
+		}
+		if mounted {
+			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
+		}
+	}, 500, 320)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Review") {
+		t.Fatal("front notice did not receive keyboard focus")
+	}
+	tt.Key(0, ui.KeyF8)
+	if mounted || tt.HasText("Newer") {
+		t.Fatal("closing the front notice did not unmount the viewport")
+	}
+	if err := tt.Click("Mount"); err != nil {
+		t.Fatal(err)
+	}
+	if !mounted || !tt.Focused("Mount") || !tt.HasText("Older") {
+		t.Fatal("viewport remount should keep focus on the host control")
+	}
+}
+
+func BenchmarkNotificationStackAfterChurn(b *testing.B) {
+	for _, tc := range []struct {
+		name    string
+		history int
+	}{{"fresh", 0}, {"after_4096", 4096}} {
+		b.Run(tc.name, func(b *testing.B) {
+			var state notification.NotificationState
+			show, closeNotice := false, false
+			mode := notification.NotificationStackExpanded
+			tt := ui.NewTester(func(c *ui.Context) {
+				if show {
+					show = false
+					state.Show(c, notification.NotificationOptions{ID: "notice", Title: "Ready", Action: "Open", Duration: -1})
+				}
+				if closeNotice {
+					closeNotice = false
+					state.Close(c, "notice")
+				}
+				notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: mode})
+			}, 240, 120)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			for i := 0; i < tc.history; i++ {
+				show = true
+				tt.Frame()
+				closeNotice = true
+				tt.Frame()
+			}
+			// Churn in the non-animated viewport to isolate historical focus
+			// registrations from retained exit layers in the measured frames.
+			mode = notification.NotificationStackCollapsible
+			tt.Frame()
+			for b.Loop() {
+				tt.Frame()
+			}
+		})
+	}
+}
