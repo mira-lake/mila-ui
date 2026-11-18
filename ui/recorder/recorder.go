@@ -81,15 +81,16 @@ type RecorderOptions struct {
 }
 
 type recorderMotion struct {
-	phase                Phase
-	scope, start, cancel ui.Handle
-	exitPhase            Phase
-	exitElapsed          time.Duration
-	exitSamples          [waveformBars]float32
-	processingAt         time.Time
-	hovered, suppressTip bool
-	slideRight, slideSet bool
-	windowWidth          float32
+	phase                 Phase
+	scope, anchor, cancel ui.Handle
+	exitPhase             Phase
+	exitElapsed           time.Duration
+	exitSamples           [waveformBars]float32
+	exitCount             int
+	processingAt          time.Time
+	hovered, suppressTip  bool
+	slideRight, slideSet  bool
+	windowWidth           float32
 }
 
 // Recorder renders a 40-DIP microphone that expands into a recording capsule.
@@ -102,10 +103,11 @@ type recorderMotion struct {
 // Sliding forms must not be placed inside an ancestor that clips their reveal.
 //
 // Tab navigates native buttons; Enter or Space activates them. Escape cancels
-// while focus is inside the active strip. Opening moves existing trigger focus
-// to Cancel; returning to Idle restores it to the microphone. Disabled blocks
-// input without changing caller state. Removing or hiding this presentation
-// does not cancel host capture or accept a result. The caller owns that lifetime.
+// while focus is inside the active strip. Opening transfers trigger focus to
+// Cancel, or to Finish if Cancel is unavailable. Processing moves focus from
+// Finish to Cancel when available. Closing returns strip focus to the microphone.
+// Disabled blocks input without changing caller state. The caller owns capture
+// and result handling, including when the presentation is hidden or removed.
 // System or explicit reduced motion removes expansion, smoothing and shimmer.
 func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 	phase := o.Phase
@@ -125,7 +127,8 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 		Label(recorderLabel(c, o.Label, "recorderLabel")).Disabled(o.Disabled).Busy(phase == Processing)
 	m := ui.Local(root, "recorder-motion", func() recorderMotion { return recorderMotion{} })
 	root.Bind(&m.scope)
-	focus := m.scope.FocusWithin(c)
+	phaseChanged := phase != m.phase
+	moveFocus := phaseChanged && m.scope.FocusWithin(c)
 	if phase == Processing && m.phase != Processing {
 		m.processingAt = c.Now()
 	}
@@ -133,7 +136,10 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 	if active {
 		amount = 1
 	}
-	if !reduced {
+	if reduced {
+		// Keep the spring in sync while its motion is suppressed.
+		root.Jump("recorder-expand", amount)
+	} else {
 		amount = root.AnimateTo("recorder-expand", amount, ui.Animation{
 			Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0},
 		})
@@ -150,14 +156,15 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 	}
 	if active {
 		m.exitPhase, m.exitElapsed = phase, o.Elapsed
-		m.exitSamples = [waveformBars]float32{}
-		n := min(len(o.Samples), waveformBars)
-		copy(m.exitSamples[waveformBars-n:], o.Samples[len(o.Samples)-n:])
+		if phase == Recording {
+			m.exitCount = min(len(o.Samples), waveformBars)
+			copy(m.exitSamples[:], o.Samples[len(o.Samples)-m.exitCount:])
+		}
 	}
 	visiblePhase, elapsed, samples := phase, o.Elapsed, o.Samples
 	showStrip := active || amount > .001
 	if !active && showStrip {
-		visiblePhase, elapsed, samples = m.exitPhase, m.exitElapsed, m.exitSamples[:]
+		visiblePhase, elapsed, samples = m.exitPhase, m.exitElapsed, m.exitSamples[:m.exitCount]
 	}
 	t := c.Theme()
 	fill, edge := t.Surface, t.Border.Mix(t.Surface, .35)
@@ -209,8 +216,8 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 				strip.Children(func() {
 					cancel := func() {
 						c.Key("cancel")
-						recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced).Bind(&m.cancel)
-						if m.phase == Idle && active && focus {
+						b := recorderButton(c, recorderLabel(c, o.CancelLabel, "recorderCancel"), icons.X(), o.OnCancel, reduced).Bind(&m.cancel)
+						if moveFocus && (m.phase == Idle || phase == Processing) && !b.IsDisabled() && !m.cancel.Focused(c) {
 							m.cancel.Focus(c)
 						}
 					}
@@ -222,7 +229,8 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 						if visiblePhase == Processing {
 							processingLabel(c, recorderLabel(c, o.BusyLabel, "recorderBusy"), reduced, m.processingAt, right)
 						} else {
-							waveform(c, samples, reduced, t.Text)
+							// A new recording can reopen before the old strip has finished closing.
+							waveform(c, samples, reduced, phase == Recording && phaseChanged, t.Text)
 						}
 					}
 					seconds := int64(max(0, elapsed) / time.Second)
@@ -261,11 +269,9 @@ func Recorder(c *ui.Context, o RecorderOptions) ui.Element {
 			} else {
 				anchor.Right(0)
 			}
-			if !active {
-				anchor.Bind(&m.start)
-				if m.phase != Idle && focus {
-					m.start.Focus(c)
-				}
+			anchor.Bind(&m.anchor)
+			if moveFocus && !anchor.IsDisabled() && (!active || m.phase == Idle && o.OnCancel == nil) {
+				m.anchor.Focus(c)
 			}
 		})
 	})
