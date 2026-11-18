@@ -1,8 +1,12 @@
 package gallery
 
 import (
+	"fmt"
 	"go/parser"
 	"go/token"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,6 +41,35 @@ func TestIdentityMenuGallerySelectionAndIsolation(t *testing.T) {
 		if !ok || navigationGroup(e) == pendingGroup {
 			t.Fatal("unregistered identity menu")
 		}
+	}
+}
+
+func TestWorkspaceMenuCopiedIconUsageCompiles(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{"test", "-count=1"}
+	for index, language := range []string{"zh-Hans", "en"} {
+		src := fmt.Sprintf(`package example
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/menu"
+)
+
+func workspaceMenu%d(c *ui.Context, model *struct{ Open bool }, requestedAction func(string)) {
+%s
+}
+`, index, identityMenuCode(language, 0, &identityMenuDemo{}))
+		file := filepath.Join(dir, language+".go")
+		if err := os.WriteFile(file, []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
+	}
+	if output, err := exec.Command("go", files...).CombinedOutput(); err != nil {
+		t.Fatalf("copied workspace menu examples failed to compile: %v\n%s", err, output)
 	}
 }
 
