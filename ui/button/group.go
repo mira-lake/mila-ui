@@ -44,20 +44,20 @@ type ToggleGroupOptions struct {
 }
 
 // ToggleGroup builds a single-row bordered multiple-selection toggle strip.
-// Each item binds directly to its caller-owned On pointer through native
+// Each enabled item binds directly to its caller-owned On pointer through native
 // ToggleBase semantics, allowing zero or multiple active items simultaneously
 // without double-inverting in OnClick. Adjacent active items bridge their gap
 // and square inner corners into one continuous fill via paint-driven motion,
 // splitting cleanly when separated without rebuilding surrounding views. The
-// strip is a single Tab stop; Left/Right and Home/End move focus among enabled
-// items without toggling, and Space, Enter, or Click toggles. Set c.Key before
-// calling. For exclusive single choice, use segmented.Segmented.
+// strip is a single Tab stop, entering at the last focused enabled item, the
+// first enabled active item, or the first enabled item, in that order. Left/Right
+// and Home/End move focus without toggling. Space, Enter, or Click toggles.
+// Set c.Key before calling. For exclusive single choice, use segmented.Segmented.
 func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Element {
 	t := c.Theme()
 	innerRadius := t.Radius
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	rtl := c.Direction() == ui.RightToLeft
-	now := c.Now()
 
 	itemHeight := o.Size.Height()
 	iconSize := o.Size.IconSize()
@@ -73,23 +73,56 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 		activeFill = t.SurfacePressed.Mix(t.Text, .06)
 	}
 
-	group := ui.ToggleGroup(c, func() {
+	// Configure the native track before building its members so its
+	// disabled state and retained focus are available during input.
+	group := ui.ToggleGroup(c, func() {}).
+		Role(ui.RoleGroup).
+		Label(o.Label).
+		FocusGroup(ui.Horizontal).
+		Orientation(ui.Horizontal).
+		AlignSelf(ui.Start).
+		MinWidth(0).
+		MaxWidthPercent(100).
+		Padding(toggleGroupPad).
+		Gap(toggleGroupGap).
+		Radius(innerRadius+toggleGroupPad).
+		Background(trackBg).
+		Border(1, t.Border.Alpha(.62)).
+		Disabled(o.Disabled).
+		DimDisabled(o.Disabled)
+	if !t.Dark {
+		group.InsetShadow(0, 1, 1, 0, t.Text.Alpha(.045))
+	}
+
+	lastFocused := ui.Local(group, "mila-tg-focus", func() string { return "" })
+	group.Children(func() {
+		var first, firstActive, focused ui.Element
 		for i, item := range items {
-			value := item.On
-			if value == nil {
-				value = new(bool)
-			}
-			on := *value
-			prevOn := i > 0 && toggleItemActive(items[i-1])
-			nextOn := i+1 < len(items) && toggleItemActive(items[i+1])
-			overlapNext := nextOn && (o.Disabled || !items[i+1].Disabled)
 			disabled := o.Disabled || item.Disabled || item.On == nil
+			on := toggleItemActive(item)
+			tgt := toggleFaceTarget{on: on, rtl: rtl, radius: innerRadius}
+			if i > 0 {
+				prev := items[i-1]
+				tgt.prevID, tgt.prevOn = prev.ID, toggleItemActive(prev)
+			}
+			if i+1 < len(items) {
+				next := items[i+1]
+				tgt.nextID, tgt.nextOn = next.ID, toggleItemActive(next)
+				tgt.overlapNext = tgt.nextOn && (o.Disabled || !next.Disabled)
+			}
 
 			c.Key(item.ID)
-			btn := ui.ToggleBase(c, value).
+			var btn ui.Element
+			if disabled {
+				// ToggleBase can take input before fluent options run. An
+				// unavailable item presents its value without binding it.
+				btn = ui.ButtonBase(c).Role(ui.RoleToggleButton).Checked(on).Disabled(true)
+			} else {
+				btn = ui.ToggleBase(c, item.On)
+			}
+			btn.
 				Label(item.Label).
 				Description(item.Description).
-				Disabled(disabled).
 				DimDisabled(!o.Disabled).
 				Shrink(0).
 				MinWidth(itemHeight).
@@ -119,6 +152,19 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			enabled := !btn.IsDisabled()
 			focusVisible := enabled && btn.FocusVisible()
 			if enabled {
+				btn.TabStop(false)
+				if !first.Valid() {
+					first = btn
+				}
+				if on && !firstActive.Valid() {
+					firstActive = btn
+				}
+				if btn.Focused() {
+					*lastFocused = item.ID
+				}
+				if *lastFocused == item.ID {
+					focused = btn
+				}
 				btn.Cursor(ui.CursorPointer)
 				if btn.Hovered() || focusVisible {
 					btn.TextColor(t.Text)
@@ -127,7 +173,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 					btn.Background(t.Text.Alpha(.035))
 				}
 			}
-			if o.OnChange != nil && item.On != nil {
+			if o.OnChange != nil && enabled {
 				id := item.ID
 				ptr := item.On
 				btn.OnChange(func() {
@@ -136,7 +182,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			}
 
 			if focusVisible {
-				joinedRun := on && (prevOn || nextOn)
+				joinedRun := on && (tgt.prevOn || tgt.nextOn)
 				focusColor := t.Focus
 				ringRadius := max(innerRadius-1, 2)
 				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -161,14 +207,7 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 			}
 
 			pressed := enabled && btn.Pressed()
-			tgt := toggleFaceTarget{
-				on:          on,
-				prevOn:      prevOn,
-				nextOn:      nextOn,
-				overlapNext: overlapNext,
-				rtl:         rtl,
-				radius:      innerRadius,
-			}
+			settle := reduced || !btn.InView()
 
 			btn.Children(func() {
 				c.Key("fill")
@@ -180,11 +219,15 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				motion := ui.Local(fill, "mila-tg-face", func() toggleFaceMotion {
 					return toggleFaceMotion{}
 				})
-				motion.sync(now, tgt, reduced)
+				motion.next = tgt
 
 				baseAlpha := float32(activeFill.A) / 255
 				fill.Draw(func(p *ui.Painter, r ui.Rect) {
-					moving := motion.advance(p.Now())
+					now := p.Now()
+					// Only a painted target can start motion. Discarded input
+					// passes and hidden builds do not advance the face.
+					motion.sync(now, motion.next, settle)
+					moving := motion.advance(now)
 					if motion.curOpacity > .001 {
 						box, radii := motion.geometry(r)
 						p.FillRadii(box, radii, activeFill.Alpha(baseAlpha*motion.curOpacity))
@@ -213,30 +256,23 @@ func ToggleGroup(c *ui.Context, items []ToggleItem, o ToggleGroupOptions) ui.Ele
 				})
 			})
 		}
+		// The native group keeps arrow navigation over all its enabled
+		// members. Give it one Tab entry, including the active fallback
+		// that MyGo otherwise reserves for radios and tabs.
+		switch {
+		case focused.Valid():
+			focused.TabStop(true)
+		case firstActive.Valid():
+			firstActive.TabStop(true)
+		case first.Valid():
+			first.TabStop(true)
+		}
 	})
-
-	group.
-		Role(ui.RoleGroup).
-		Label(o.Label).
-		FocusGroup(ui.Horizontal).
-		Orientation(ui.Horizontal).
-		AlignSelf(ui.Start).
-		MinWidth(0).
-		MaxWidthPercent(100).
-		Padding(toggleGroupPad).
-		Gap(toggleGroupGap).
-		Radius(innerRadius+toggleGroupPad).
-		Background(trackBg).
-		Border(1, t.Border.Alpha(.62)).
-		Disabled(o.Disabled).
-		DimDisabled(o.Disabled)
-	if !t.Dark {
-		group.InsetShadow(0, 1, 1, 0, t.Text.Alpha(.045))
-	}
 	return group
 }
 
 type toggleFaceTarget struct {
+	prevID, nextID     string
 	on, prevOn, nextOn bool
 	overlapNext        bool
 	rtl                bool
@@ -247,6 +283,7 @@ type toggleFaceMotion struct {
 	inited  bool
 	moving  bool
 	target  toggleFaceTarget
+	next    toggleFaceTarget
 	startAt time.Time
 
 	fromOpacity, curOpacity, toOpacity float32
@@ -279,9 +316,15 @@ func (m *toggleFaceMotion) desired(tgt toggleFaceTarget) (opacity, scaleX, scale
 	return 1, 1, 1, startR, endR, bridge
 }
 
-func (m *toggleFaceMotion) sync(now time.Time, tgt toggleFaceTarget, reduced bool) {
+func (m *toggleFaceMotion) sync(now time.Time, tgt toggleFaceTarget, settle bool) {
+	// A bridge is only valid for the neighbors and direction it was
+	// painted against. Reorder and direction changes settle the new edges.
+	settle = settle || m.target.prevID != tgt.prevID || m.target.nextID != tgt.nextID || m.target.rtl != tgt.rtl
+	if m.inited && !settle && m.target == tgt {
+		return
+	}
 	wantOpacity, wantScaleX, wantScaleY, wantStartR, wantEndR, wantBridge := m.desired(tgt)
-	if !m.inited || reduced {
+	if !m.inited || settle {
 		m.inited = true
 		m.moving = false
 		m.target = tgt
@@ -293,9 +336,6 @@ func (m *toggleFaceMotion) sync(now time.Time, tgt toggleFaceTarget, reduced boo
 		m.curEndR, m.toEndR = wantEndR, wantEndR
 		m.curBridge, m.toBridge = wantBridge, wantBridge
 		m.anchorX = .5
-		return
-	}
-	if m.target == tgt {
 		return
 	}
 	if m.moving && !m.startAt.IsZero() && !now.IsZero() {

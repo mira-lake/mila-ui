@@ -191,6 +191,111 @@ func TestToggleGroupMultipleSelectionKeyboardAndStableIdentity(t *testing.T) {
 	}
 }
 
+func TestToggleGroupUsesActiveEntryAndMirrorsArrows(t *testing.T) {
+	first, blocked, active, last := false, true, true, false
+	items := []button.ToggleItem{
+		{ID: "first", Label: "First", On: &first},
+		{ID: "blocked", Label: "Blocked", On: &blocked, Disabled: true},
+		{ID: "active", Label: "Active", On: &active},
+		{ID: "last", Label: "Last", On: &last},
+	}
+	var changes int
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Direction(ui.RightToLeft).Children(func() {
+			ui.Button(c, "Before")
+			c.Key("group")
+			button.ToggleGroup(c, items, button.ToggleGroupOptions{
+				Label: "Options", OnChange: func(string, bool) { changes++ },
+			})
+			ui.Button(c, "After")
+		})
+	}, 500, 160)
+
+	for _, step := range []struct {
+		mods  ui.Modifiers
+		key   ui.Key
+		focus string
+	}{
+		{0, ui.KeyTab, "Before"},
+		{0, ui.KeyTab, "Active"},
+		{0, ui.KeyRight, "First"},
+		{0, ui.KeyRight, "Last"},
+		{0, ui.KeyLeft, "First"},
+		{0, ui.KeyLeft, "Active"},
+		{0, ui.KeyEnd, "Last"},
+		{0, ui.KeyTab, "After"},
+		{ui.Shift, ui.KeyTab, "Last"},
+	} {
+		tt.Key(step.mods, step.key)
+		if !tt.Focused(step.focus) {
+			t.Fatalf("key %v (mods %v) did not focus %q", step.key, step.mods, step.focus)
+		}
+	}
+	if first || !blocked || !active || last || changes != 0 {
+		t.Fatalf("focus traversal changed toggle state or reported %d changes", changes)
+	}
+	tt.Key(0, ui.KeyTab)
+	items[3].Disabled = true
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyTab)
+	if !tt.Focused("Active") {
+		t.Fatal("Tab did not fall back to the active item after the last focus was disabled")
+	}
+}
+
+func TestToggleGroupHostAdoption(t *testing.T) {
+	var on, disabled bool
+	reject := true
+	var changes []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("group")
+		button.ToggleGroup(c, []button.ToggleItem{{ID: "pin", Label: "Pin", On: &on, Disabled: disabled}}, button.ToggleGroupOptions{
+			Label: "Options",
+			OnChange: func(_ string, next bool) {
+				if on != next {
+					t.Errorf("callback observed on=%v, input reported %v", on, next)
+				}
+				changes = append(changes, next)
+				if reject {
+					on = !next
+				}
+			},
+		})
+	}, 280, 100)
+
+	if err := tt.Click("Pin"); err != nil {
+		t.Fatal(err)
+	}
+	pin, ok := tt.AccessByRole(ui.RoleToggleButton, "Pin")
+	if !ok || pin.Checked || on || !slices.Equal(changes, []bool{true}) {
+		t.Fatalf("host rejection left checked=%v, on=%v, events=%v", pin.Checked, on, changes)
+	}
+	if tt.FramePending() {
+		t.Error("host rejection started a paint tail")
+	}
+
+	reject = false
+	x, y := pin.Bounds.X+pin.Bounds.W/2, pin.Bounds.Y+pin.Bounds.H/2
+	tt.Press(x, y)
+	disabled = true
+	tt.Release(x, y)
+	pin, _ = tt.AccessByRole(ui.RoleToggleButton, "Pin")
+	if !pin.Disabled || pin.Checked || on || !slices.Equal(changes, []bool{true}) {
+		t.Fatalf("release while disabling left disabled=%v, checked=%v, on=%v, events=%v",
+			pin.Disabled, pin.Checked, on, changes)
+	}
+	disabled = false
+	tt.Frame()
+	if err := tt.Click("Pin"); err != nil {
+		t.Fatal(err)
+	}
+	pin, _ = tt.AccessByRole(ui.RoleToggleButton, "Pin")
+	if pin.Disabled || !pin.Checked || !on || !slices.Equal(changes, []bool{true, true}) || !tt.FramePending() {
+		t.Fatalf("enabled click left disabled=%v, checked=%v, on=%v, events=%v, pending=%v",
+			pin.Disabled, pin.Checked, on, changes, tt.FramePending())
+	}
+}
+
 func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 	for _, rtl := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rtl=%v", rtl), func(t *testing.T) {
@@ -334,13 +439,100 @@ func TestToggleGroupConnectedFillSplitMotionAndReduction(t *testing.T) {
 			}
 
 			// Hiding the control leaves zero background wakeups.
+			tt.SetPreferences(ui.Preferences{})
+			if err := tt.Click("Italic"); err != nil {
+				t.Fatal(err)
+			}
+			if !tt.FramePending() {
+				t.Fatal("expected animation before hiding")
+			}
 			hidden = true
+			tt.Frame()
+			if tt.FramePending() {
+				t.Fatal("hiding ToggleGroup did not stop its animation")
+			}
+			i = false
 			tt.Frame()
 			tt.Advance(time.Second)
 			if tt.FramePending() {
 				t.Fatal("hidden ToggleGroup continues requesting frames")
 			}
+			i = true
+			tt.Frame()
+			hidden = false
+			tt.Frame()
+			if tt.FramePending() || restSeam-seamLuma(rb, ri) < 14 {
+				t.Fatal("showing ToggleGroup did not settle directly at the latest hidden state")
+			}
 		})
+	}
+}
+
+func TestToggleGroupReorderAndRemountSettleNewNeighbors(t *testing.T) {
+	bold, italic, underline := true, true, false
+	items := []button.ToggleItem{
+		{ID: "b", Label: "Bold", Icon: icons.Bold(), On: &bold},
+		{ID: "i", Label: "Italic", Icon: icons.Italic(), On: &italic},
+		{ID: "u", Label: "Underline", Icon: icons.Underline(), On: &underline},
+	}
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(16).Children(func() {
+			if mounted {
+				c.Key("formatting")
+				button.ToggleGroup(c, items, button.ToggleGroupOptions{Label: "Formatting", IconOnly: true})
+			}
+		})
+	}, 360, 140)
+
+	sample := func(label string) [4]uint8 {
+		t.Helper()
+		member, ok := tt.AccessByRole(ui.RoleToggleButton, label)
+		if !ok {
+			t.Fatalf("missing %s", label)
+		}
+		r := member.Bounds
+		px := tt.Image().RGBAAt(int(r.X+r.W), int(r.Y+r.H/2))
+		return [4]uint8{px.R, px.G, px.B, px.A}
+	}
+	track := sample("Italic") // Italic ends at the unjoined gap before Underline.
+	items[1], items[2] = items[2], items[1]
+	tt.Frame()
+	if got := sample("Bold"); got != track || tt.FramePending() {
+		t.Errorf("reordering left the old bridge over a new inactive neighbor: gap=%v, want %v, pending=%v",
+			got, track, tt.FramePending())
+	}
+
+	underline = true
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("changing a visible item did not start its paint tail")
+	}
+	mounted = false
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("unmounted group left pending paint")
+	}
+	italic, underline = false, false
+	mounted = true
+	tt.Frame()
+	if got := sample("Bold"); got != track || tt.FramePending() {
+		t.Fatalf("remount did not paint its current state immediately: gap=%v, want %v, pending=%v",
+			got, track, tt.FramePending())
+	}
+
+	underline = true
+	tt.Frame()
+	if !tt.FramePending() {
+		t.Fatal("expected paint tail before mirroring the track")
+	}
+	tt.SetDirection(ui.RightToLeft)
+	first, _ := tt.AccessByRole(ui.RoleToggleButton, "Bold")
+	second, _ := tt.AccessByRole(ui.RoleToggleButton, "Underline")
+	if first.Bounds.X <= second.Bounds.X || tt.FramePending() {
+		t.Fatalf("direction change did not settle mirrored geometry: first=%v, second=%v, pending=%v",
+			first.Bounds, second.Bounds, tt.FramePending())
 	}
 }
 
@@ -530,13 +722,18 @@ func BenchmarkToggleGroupPaintStep(b *testing.B) {
 		c.Key("tg")
 		button.ToggleGroup(c, items, button.ToggleGroupOptions{Label: "Formatting", IconOnly: true})
 	}, 320, 100)
-	_ = tt.Click("Italic")
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		if !tt.FramePending() {
-			_ = tt.Click("Italic")
+			b.StopTimer()
+			if err := tt.Click("Italic"); err != nil {
+				b.Fatal(err)
+			}
+			if !tt.FramePending() {
+				b.Fatal("click did not start a paint tail")
+			}
+			b.StartTimer()
 		}
-		tt.Advance(time.Second / 120)
+		tt.Advance(time.Second / 60)
 	}
 }
