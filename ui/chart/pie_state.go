@@ -2,9 +2,11 @@ package chart
 
 import (
 	"fmt"
+	"math"
+	"math/big"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
-	"math"
 )
 
 // PieChartItem is one nonnegative category. NaN means unknown, never zero.
@@ -15,7 +17,7 @@ type PieChartItem struct {
 	Color     ui.Color
 }
 
-// PieChartSnapshot defines a chart model or configuration value.
+// PieChartSnapshot contains the categories in clockwise order from twelve o'clock.
 type PieChartSnapshot struct{ Items []PieChartItem }
 
 // PieChartState holds one detached snapshot and local reading/visibility state.
@@ -26,6 +28,8 @@ type PieChartState struct {
 	geometry  *pieChartGeometry
 }
 
+const pieValueLimit = math.MaxFloat64 / 8
+
 // Replace atomically adopts categories, preserving reading and visibility by ID.
 // Invalid updates keep the previous snapshot. Empty Items clears the chart.
 func (s *PieChartState) Replace(data PieChartSnapshot) error {
@@ -33,15 +37,22 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 	if len(data.Items) > 0 {
 		next.Points = []LineChartPoint{{ID: "composition"}}
 	}
-	total := 0.0
+	upper := 0.0
 	for _, item := range data.Items {
 		if !math.IsNaN(item.Value) {
-			if item.Value < 0 || !lineFinite(item.Value) || item.Value > math.MaxFloat64/8-total {
+			if item.Value < 0 || item.Value > pieValueLimit {
 				return fmt.Errorf("pie chart: unsupported value for %q", item.ID)
 			}
-			total += item.Value
+			if item.Value > 0 {
+				upper = math.Nextafter(upper+item.Value, math.Inf(1))
+			}
 		}
 		next.Series = append(next.Series, LineChartSeries{ID: item.ID, Label: item.Label, Values: []float64{item.Value}, Color: item.Color})
+	}
+	// The rounded-up bound handles ordinary data. Near the limit, compare the
+	// exact sum so adding a tiny value to a large one cannot depend on order.
+	if upper > pieValueLimit && pieSumExceedsLimit(data.Items) {
+		return fmt.Errorf("pie chart: sum exceeds supported range")
 	}
 	if err := s.legend.Replace(next); err != nil {
 		return fmt.Errorf("pie chart: %w", err)
@@ -51,6 +62,20 @@ func (s *PieChartState) Replace(data PieChartSnapshot) error {
 	}
 	s.geometry = nil
 	return nil
+}
+
+func pieSumExceedsLimit(items []PieChartItem) bool {
+	var total, value big.Rat
+	limit := new(big.Rat).SetFloat64(pieValueLimit)
+	for _, item := range items {
+		if item.Value > 0 {
+			total.Add(&total, value.SetFloat64(item.Value))
+			if total.Cmp(limit) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // InspectedID performs the InspectedID operation on this chart state.
@@ -84,7 +109,7 @@ type pieChartGeometry struct {
 	revision, visibility uint64
 	total                float64
 	complete             bool
-	visible              []int
+	visible              []string
 	ids                  []string
 	indices              []int
 	slices               []chart.Slice
@@ -100,7 +125,7 @@ func (s *PieChartState) composition() *pieChartGeometry {
 		if s.legend.hidden[item.ID] {
 			continue
 		}
-		g.visible = append(g.visible, i)
+		g.visible = append(g.visible, item.ID)
 		v := item.Values[0]
 		if math.IsNaN(v) {
 			g.complete = false
