@@ -96,6 +96,23 @@ func TestBoundedFallbackAndLocalChanges(t *testing.T) {
 	}
 }
 
+func TestFineComparisonBudgetBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		oldCount, newCount int
+		coarse             bool
+	}{
+		{8191, 1, false},
+		{8192, 1, true},
+		{1024, 1024, false},
+		{1024, 1025, true},
+	} {
+		r := verify(t, strings.Repeat("甲", tc.oldCount), strings.Repeat("乙", tc.newCount), false)
+		if r.Coarse != tc.coarse {
+			t.Errorf("%d by %d tokens: coarse = %v, want %v", tc.oldCount, tc.newCount, r.Coarse, tc.coarse)
+		}
+	}
+}
+
 func TestEqualInputsRetainRangesAndValidation(t *testing.T) {
 	for _, words := range []bool{false, true} {
 		for _, text := range []string{"", " \t正文 e\u0301 👩‍💻\r\n  ", strings.Repeat("x", 256<<10)} {

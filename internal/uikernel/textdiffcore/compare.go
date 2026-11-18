@@ -146,7 +146,7 @@ func tokens(text string, words bool) []string {
 		start, end, inWord = g.OffsetInBytes, g.OffsetInBytes+g.LengthInBytes, word
 		if !word {
 			last := len(out) - 1
-			if words && (r == ' ' || r == '\t') && last >= 0 && out[last][0] != '\r' && out[last][0] != '\n' {
+			if words && len(g.Text) == 1 && (r == ' ' || r == '\t') && last >= 0 && !hardBreak(out[last]) {
 				// Extend the original slice, rather than repeatedly copying a
 				// long run of whitespace. Line boundaries stay separate.
 				out[last] = text[start-len(out[last]) : end]
@@ -159,4 +159,12 @@ func tokens(text string, words bool) []string {
 		out = append(out, text[start:end])
 	}
 	return out
+}
+
+func hardBreak(token string) bool {
+	switch token {
+	case "\r", "\n", "\r\n", "\v", "\f", "\u0085", "\u2028", "\u2029":
+		return true
+	}
+	return false
 }
