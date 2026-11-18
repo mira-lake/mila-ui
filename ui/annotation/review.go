@@ -96,11 +96,9 @@ func Review(c *ui.Context, s *State, current *Document, o ReviewOptions) ui.Elem
 							}
 						})
 					}
-					if s.toCard == note.ID {
+					if valid && s.toCard == note.ID {
 						quote.ScrollIntoView()
-						if valid {
-							quote.Focus()
-						}
+						quote.Focus()
 						s.toCard = 0
 					}
 					label, icon := "annotationExpandQuote", icons.ChevronDown()

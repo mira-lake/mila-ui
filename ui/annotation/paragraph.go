@@ -14,7 +14,6 @@ type paragraphRenderer struct {
 	current, compact bool
 	size, lineHeight float32
 	options          ReaderOptions
-	onInput          func(ui.InputEvent)
 	onTab            func()
 }
 
@@ -38,11 +37,8 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int) (anchor
 		}
 		if v.current {
 			s.ids[text.ID()] = p.ID
-			if !v.options.ReadOnly {
-				text.ObserveInput(v.onInput)
-				if v.onTab != nil {
-					text.OnShortcut(0, ui.KeyTab, v.onTab)
-				}
+			if v.onTab != nil {
+				text.OnShortcut(0, ui.KeyTab, v.onTab)
 			}
 		}
 		text.Children(func() {

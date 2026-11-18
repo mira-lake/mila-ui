@@ -314,11 +314,14 @@ func TestMarkerTabWhileSelectionDraftIsOpen(t *testing.T) {
 func TestChangedSourceShortcutsLeaveHiddenDraftIntact(t *testing.T) {
 	original := document(t, "v1")
 	shown := original
+	readOnly := false
+	hostShortcuts := 0
 	var s annotation.State
 	s.Select(original, selected("first", 0, 4))
 	s.Draft = "Uncollected current opinion"
 	tt := ui.NewTester(func(c *ui.Context) {
-		annotation.Reader(c, &s, shown, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
+		c.OnShortcut(ui.Ctrl, ui.KeyK, func() { hostShortcuts++ })
+		annotation.Reader(c, &s, shown, annotation.ReaderOptions{Embedded: true, ReadOnly: readOnly, ReduceMotion: true})
 	}, 420, 900)
 	tt.SetLocale("en")
 	shown = document(t, "v2")
@@ -328,12 +331,182 @@ func TestChangedSourceShortcutsLeaveHiddenDraftIntact(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Key(0, ui.KeyTab)
+	if err := tt.Click("Same text."); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyK)
+	if hostShortcuts != 1 {
+		t.Fatal("changed reader intercepted the host shortcut")
+	}
 	if s.Draft != "Uncollected current opinion" {
 		t.Fatal("a changed source's shortcut changed the hidden draft")
 	}
 	shown = original
+	readOnly = true
+	tt.Frame()
+	if err := tt.Click("Same text."); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyK)
+	if hostShortcuts != 2 {
+		t.Fatal("read-only reader intercepted the host shortcut")
+	}
+	readOnly = false
 	tt.Frame()
 	if _, ok := tt.Find("Annotation comment"); !ok || tt.Focused("Annotation comment") {
 		t.Fatal("returning lost the draft input or consumed hidden focus")
+	}
+}
+
+func TestReviewBeforeReaderKeepsOverallFeedbackOnFirstBinding(t *testing.T) {
+	d := document(t, "v1")
+	var s annotation.State
+	showReader := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		if showReader {
+			annotation.Reader(c.Key("reader"), &s, d, annotation.ReaderOptions{ReduceMotion: true})
+		}
+		annotation.Review(c.Key("review"), &s, d, annotation.ReviewOptions{ReduceMotion: true})
+	}, 420, 900)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	tt.Type("Overall feedback written before reading")
+	if s.Message != "Overall feedback written before reading" {
+		t.Fatalf("could not enter feedback in the review: %q", s.Message)
+	}
+	showReader = true
+	tt.Frame()
+	f, err := s.Feedback(d)
+	if err != nil || f.Message != "Overall feedback written before reading" {
+		t.Fatalf("mounting the reader lost typed feedback: %+v, %v", f, err)
+	}
+}
+
+func TestReviewLocationWaitsForOriginalSource(t *testing.T) {
+	original := document(t, "v1")
+	shown := document(t, "v2")
+	var s annotation.State
+	s.Reset(original)
+	note, err := s.Add(selected("first", 0, 4), "Current comment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	showReview := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		if showReview {
+			annotation.Review(c.Key("review"), &s, shown, annotation.ReviewOptions{ReduceMotion: true})
+		}
+	}, 420, 900)
+	tt.SetLocale("en")
+	if !s.LocateNote(note.ID) {
+		t.Fatal("location request missing")
+	}
+	showReview = true
+	tt.Frame()
+	if tt.Focused("Original quote") {
+		t.Fatal("location focused a historical quote")
+	}
+	shown = original
+	tt.Frame()
+	if !tt.Focused("Locate source for annotation 1") {
+		t.Fatal("historical review consumed the pending note location")
+	}
+}
+
+func TestSelectionEscapeDuringIME(t *testing.T) {
+	for _, embedded := range []bool{false, true} {
+		d := document(t, "v1")
+		var s annotation.State
+		if err := s.Select(d, selected("first", 0, 4)); err != nil {
+			t.Fatal(err)
+		}
+		tt := ui.NewTester(func(c *ui.Context) {
+			annotation.Reader(c, &s, d, annotation.ReaderOptions{Embedded: embedded, ReduceMotion: true})
+		}, 420, 900)
+		tt.SetLocale("en")
+		if err := tt.Click("Annotation comment"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Type("Draft")
+		tt.Compose("中文", 2)
+		tt.Key(0, ui.KeyEscape)
+		if !tt.Focused("Annotation comment") || s.Draft != "Draft" {
+			t.Fatalf("IME Escape closed or changed annotation draft (embedded=%v): %q", embedded, s.Draft)
+		}
+	}
+}
+
+func TestSelectionDragCanEndInParagraphGap(t *testing.T) {
+	d := document(t, "v1")
+	var s annotation.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Reader(c, &s, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
+	}, 420, 900)
+	tt.SetLocale("en")
+	first, ok := tt.Find("Same text.")
+	if !ok {
+		t.Fatal("source missing")
+	}
+	x, y := first.X+1, first.Y+first.H/2
+	tt.Press(x, y)
+	tt.Move(first.X+first.W-1, y)
+	tt.Release(first.X+first.W-1, first.Y+first.H+5)
+	if _, ok := tt.Find("Annotation comment"); !ok {
+		t.Fatalf("selection input missing after releasing in paragraph gap: %v", tt.Texts())
+	}
+}
+
+func TestCopyContextMenuDoesNotOpenSelectionDraft(t *testing.T) {
+	d := document(t, "v1")
+	var s annotation.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Reader(c, &s, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
+	}, 420, 900)
+	tt.SetLocale("en")
+	if err := tt.Click("Same text."); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	if err := tt.RightClick("Same text."); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.Find("Annotation comment"); ok {
+		t.Fatal("opening source copy menu also opened a draft")
+	}
+}
+
+func TestNativeUnicodeSelectionSurvivesFormattingSnapshot(t *testing.T) {
+	d := document(t, "v1")
+	var s annotation.State
+	tt := ui.NewTester(func(c *ui.Context) {
+		annotation.Reader(c, &s, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
+	}, 420, 900)
+	tt.SetLocale("en")
+	if err := tt.Click("Same text."); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Key(ui.Ctrl, ui.KeyK)
+	if err := tt.Click("Annotation comment"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("保留 👩‍💻")
+	var err error
+	d, err = annotation.NewDocument("document", "v1", []annotation.Paragraph{
+		{ID: "first", Heading: 2, Spans: []ui.Span{{Text: "Same text."}}},
+		{ID: "second", Spans: []ui.Span{{Text: "Same text. 中文 ", Italic: true}, {Text: "e\u0301 👩‍💻\r\n"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("Annotation comment") || s.Draft != "保留 👩‍💻" {
+		t.Fatalf("formatting update disturbed the active draft: %q", s.Draft)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	f, err := s.Feedback(d)
+	if err != nil || len(f.Notes) != 1 || f.Notes[0].Comment != "保留 👩‍💻" ||
+		f.Notes[0].Quote != "Same text.\n\nSame text. 中文 e\u0301 👩‍💻\r\n" {
+		t.Fatalf("wrong exact feedback against the equivalent snapshot: %+v, %v", f, err)
 	}
 }
