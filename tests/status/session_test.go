@@ -2,11 +2,12 @@ package status_test
 
 import (
 	"bytes"
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
-	"time"
 )
 
 func TestSessionStatusNamesGeometryAndIndependentUnread(t *testing.T) {
@@ -72,6 +73,41 @@ func sessionStatusPixels(tt *ui.Tester, r ui.Rect) []byte {
 	return pixels
 }
 
+func TestSessionStatusCustomLabelPreservesUnread(t *testing.T) {
+	for _, locale := range []struct{ tag, unread string }{
+		{"en", "Unread replies"},
+		{"zh-Hans", "有未读回复"},
+	} {
+		for _, observation := range []struct {
+			tone   status.SessionTone
+			unread bool
+		}{
+			{status.SessionIdle, true},
+			{status.SessionUnread, false},
+			{status.SessionRunning, true},
+			{status.SessionUnknown, true},
+			{status.SessionIdle, false},
+		} {
+			o := status.SessionStatusOptions{
+				Tone: observation.tone, Unread: observation.unread,
+				Label: "Review", ReduceMotion: true,
+			}
+			tt := ui.NewTester(func(c *ui.Context) {
+				status.SessionStatusDot(c, o)
+			}, 60, 40)
+			tt.SetLocale(locale.tag)
+			want := o.Label
+			if o.Unread || o.Tone == status.SessionUnread {
+				want += " · " + locale.unread
+			}
+			info, ok := tt.AccessByRole(ui.RoleStatus, "")
+			if !ok || info.Name != want || info.Focusable {
+				t.Errorf("%s, tone %q, unread %v: found=%v, name=%q, focusable=%v; want noninteractive %q", locale.tag, o.Tone, o.Unread, ok, info.Name, info.Focusable, want)
+			}
+		}
+	}
+}
+
 func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 	for _, tone := range []status.SessionTone{status.SessionRunning, status.SessionInterrupting} {
 		builds, visible, unread := 0, true, true
@@ -84,6 +120,10 @@ func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 		initial := builds
 		before := append([]byte(nil), tt.Image().Pix...)
 		tt.Advance(550 * time.Millisecond)
+		if bytes.Equal(before, tt.Image().Pix) {
+			// The first sample can match when the wave turns between frames.
+			tt.Advance(550 * time.Millisecond)
+		}
 		if builds != initial || bytes.Equal(before, tt.Image().Pix) || !unread {
 			t.Fatal("breathing rebuilt the view, stayed static or acknowledged unread")
 		}
@@ -113,5 +153,30 @@ func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 	offscreen.Advance(time.Second)
 	if offscreen.FramePending() {
 		t.Fatal("an offscreen status marker kept requesting frames")
+	}
+}
+
+func TestSessionStatusClippedMotionSettlesAndResumes(t *testing.T) {
+	for _, tone := range []status.SessionTone{status.SessionRunning, status.SessionInterrupting} {
+		t.Run(string(tone), func(t *testing.T) {
+			var spacer float32 = 41
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				ui.Scroll(c).Size(60, 40).Children(func() {
+					ui.Box(c).Height(spacer).Shrink(0)
+					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone})
+				})
+			}, 60, 40)
+			for _, y := range []float32{41, 39, 35, 39} {
+				spacer = y
+				tt.Frame()
+				start := builds
+				tt.Advance(2 * time.Second)
+				if pending, want := tt.FramePending(), y == 35; pending != want || builds != start {
+					t.Errorf("marker slot at y=%g: pending = %v, want %v; extra builds = %d", y, pending, want, builds-start)
+				}
+			}
+		})
 	}
 }
