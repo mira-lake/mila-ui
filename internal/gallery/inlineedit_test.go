@@ -27,7 +27,10 @@ func TestInlineEditFormsOwnersAndStreaming(t *testing.T) {
 		if preview.Text == form.Text || module.Text == form.Text {
 			t.Fatal("draft escaped original owner")
 		}
-		tt := ui.NewTester(func(c *ui.Context) { renderInlineEdit(c, module, false) }, 820, 760)
+		tt := ui.NewTester(func(c *ui.Context) {
+			module.advance(c)
+			renderInlineEdit(c, module, false)
+		}, 820, 760)
 		tt.SetLocale("en")
 		if i == 2 {
 			tt.Advance(4 * time.Second)
@@ -43,7 +46,10 @@ func TestInlineEditStopDiscardsPendingAndResetKeepsOwner(t *testing.T) {
 	s := New()
 	defer s.Close()
 	d := s.InlineEdits.owner(2, false, false, "en")
-	tt := ui.NewTester(func(c *ui.Context) { renderInlineEdit(c, d, false) }, 820, 760)
+	tt := ui.NewTester(func(c *ui.Context) {
+		d.advance(c)
+		renderInlineEdit(c, d, false)
+	}, 820, 760)
 	tt.SetLocale("en")
 	tt.Advance(400 * time.Millisecond)
 	if err := tt.Click("Stop"); err != nil {
@@ -159,5 +165,64 @@ func BenchmarkInlineEditUsageWhileTyping(b *testing.B) {
 		d.Edit.Instruction = instructions[i%len(instructions)]
 		inlineEditUsage(d)
 		i++
+	}
+}
+
+func TestInlineEditDetailStreamKeepsUsageAndAdoptionInSync(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/inline-edit-stream")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	d := s.InlineEdits.Forms[2]
+	if d == nil || d.Edit.Phase() != inlineedit.Generating || !d.code.ready {
+		t.Fatal("stream detail did not mount its live form and usage")
+	}
+	// The floating bar dismisses on the press. The same press must still
+	// let the host's document setting receive typing.
+	sourceLabel := galleryText("zh-Hans", "inlineEditSource")
+	sourceInput, ok := tt.AccessByRole(ui.RoleTextField, sourceLabel)
+	if !ok {
+		t.Fatal("stream detail did not mount the host's source field")
+	}
+	tt.ClickAt(sourceInput.Bounds.X+sourceInput.Bounds.W/2, sourceInput.Bounds.Y+sourceInput.Bounds.H/2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("Host document edit")
+	if d.Edit.Phase() != inlineedit.Idle || d.Pending != nil || d.Text != "Host document edit" {
+		t.Fatalf("outside press did not cancel and hand focus to the host: phase=%v, text=%q", d.Edit.Phase(), d.Text)
+	}
+	mustClick(t, tt, galleryText("zh-Hans", "inlineEditReset"))
+	before := d.Text
+	pending := d.Pending
+	if pending == nil || d.Edit.Phase() != inlineedit.Generating {
+		t.Fatal("reset did not start a new attempt")
+	}
+	s.RestoreBrowserLocation("#components/inline-edit-selection")
+	tt.Frame()
+	step := pending.Step
+	tt.Advance(time.Second)
+	if pending.Step != step || d.Pending != pending {
+		t.Fatal("detached detail ran the retained stream")
+	}
+	s.RestoreBrowserLocation("#components/inline-edit-stream")
+	tt.Frame()
+	if s.InlineEdits.Forms[2] != d {
+		t.Fatal("remount replaced the stream's original owner")
+	}
+	tt.Advance(4 * time.Second)
+	if d.Edit.Phase() != inlineedit.Review || d.Pending != nil {
+		t.Fatal("detail stream did not resolve")
+	}
+	if !strings.Contains(d.code.text, "edit.Resolve(request, comparison)") {
+		t.Fatal("completed detail still shows the generating usage")
+	}
+	if d.Text != before {
+		t.Fatal("stream applied before host acceptance")
+	}
+	mustClick(t, tt, "接受")
+	_, rest, _ := strings.Cut(before, "\n")
+	if d.Text != galleryText("zh-Hans", "inlineEditResult")+"\n"+rest || d.Edit.Phase() != inlineedit.Idle {
+		t.Fatalf("detail acceptance changed the wrong source: %q", d.Text)
 	}
 }
