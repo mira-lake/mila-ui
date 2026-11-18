@@ -2,15 +2,16 @@ package tag_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/tag"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"image"
 	"image/png"
 	"math"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/tag"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func encodeSubImage(t *testing.T, img image.Image, r ui.Rect) []byte {
@@ -358,5 +359,110 @@ func TestCheckableTagToggleKeyboardAndDisabled(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Next") {
 		t.Fatal("disabled and nil CheckableTags did not skip Tab focus to Next")
+	}
+}
+
+func TestTagSpinStopsWhenDisabledByAncestor(t *testing.T) {
+	for _, checkable := range []bool{false, true} {
+		name := "status"
+		if checkable {
+			name = "checkable"
+		}
+		t.Run(name, func(t *testing.T) {
+			disabled := false
+			checked := true
+			opts := tag.TagOptions{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true}
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).Padding(16).Disabled(disabled).Children(func() {
+					if checkable {
+						tag.CheckableTag(c, &checked, "Processing", opts)
+					} else {
+						tag.Tag(c, "Processing", opts)
+					}
+				})
+			}, 150, 60)
+			before := bytes.Clone(tt.Image().Pix)
+			tt.Advance(200 * time.Millisecond)
+			if bytes.Equal(before, tt.Image().Pix) {
+				t.Fatal("enabled tag did not animate")
+			}
+			disabled = true
+			tt.Frame()
+			before = bytes.Clone(tt.Image().Pix)
+			tt.Advance(200 * time.Millisecond)
+			if !bytes.Equal(before, tt.Image().Pix) {
+				t.Fatal("tag animated inside a disabled ancestor")
+			}
+		})
+	}
+}
+
+func TestTagSolidInkContrast(t *testing.T) {
+	glyph, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M0 0H16V16H0Z"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		tone tag.TagTone
+		fill ui.Color
+	}{
+		{name: "custom gray", fill: ui.Hex("#777777")},
+		{name: "warning", tone: tag.TagWarning},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(true))
+				ui.Row(c).Padding(16).Children(func() {
+					tag.LinkTag(c, "Status", "/status", tag.LinkTagOptions{
+						Icon: glyph, Variant: tag.TagSolid, Tone: tc.tone, Color: tc.fill, ReduceMotion: true,
+					})
+				})
+			}, 150, 60)
+			link, ok := tt.AccessByRole(ui.RoleLink, "Status")
+			if !ok {
+				t.Fatal("missing Status link")
+			}
+			x, y := int(link.Bounds.X), int(link.Bounds.Y+link.Bounds.H/2)
+			assertContrast := func(state string) {
+				t.Helper()
+				img := tt.Image()
+				// Sample the opaque glyph and the fill in the gap before the label.
+				ink, fill := img.RGBAAt(x+12, y), img.RGBAAt(x+21, y)
+				a := theme.RelativeLuminance(ui.RGB(ink.R, ink.G, ink.B))
+				b := theme.RelativeLuminance(ui.RGB(fill.R, fill.G, fill.B))
+				if ratio := (max(a, b) + .05) / (min(a, b) + .05); ratio < 4.5 {
+					t.Errorf("%s contrast = %.2f, want >= 4.5 (ink=%v fill=%v)", state, ratio, ink, fill)
+				}
+			}
+			assertContrast("resting")
+			tt.Move(float32(x+12), float32(y))
+			assertContrast("hovered")
+			tt.Press(float32(x+12), float32(y))
+			assertContrast("pressed")
+		})
+	}
+}
+
+func TestTagNarrowWrappingCloseTarget(t *testing.T) {
+	const label = "A long classification label that has to truncate"
+	for _, width := range []int{110, 40} {
+		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+			closed := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).Width(float32(width)).Wrap().Children(func() {
+					tag.Tag(c, label, tag.TagOptions{Icon: icons.Tag(), CloseLabel: "Remove item", OnClose: func() { closed++ }})
+				})
+			}, width, 70)
+			tt.SetDirection(dir)
+			info, ok := tt.AccessByRole(ui.RoleButton, "Remove item")
+			if !ok || info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > float32(width) {
+				t.Errorf("width=%d direction=%v close bounds=%+v found=%v", width, dir, info.Bounds, ok)
+				continue
+			}
+			if err := tt.Click("Remove item"); err != nil || closed != 1 {
+				t.Errorf("width=%d direction=%v close count=%d err=%v", width, dir, closed, err)
+			}
+		}
 	}
 }

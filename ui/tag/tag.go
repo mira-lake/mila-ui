@@ -1,11 +1,12 @@
 package tag
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
 )
 
 const (
@@ -19,6 +20,10 @@ const (
 	tagIconPad       float32 = 6
 	tagClosePad      float32 = 3
 	tagGap           float32 = 4
+
+	solidMinContrast = 4.5
+	solidHoverMix    = .10
+	solidPressMix    = .18
 )
 
 // TagVariant selects a tag's surface treatment without changing its behavior.
@@ -84,10 +89,16 @@ type tagFaceColors struct {
 
 func tagContrastInk(fill ui.Color) ui.Color {
 	lum := theme.RelativeLuminance(fill)
-	if (lum+.05)/.05 >= 1.05/(lum+.05) {
-		return theme.Colors(true).Inset
+	if (lum+.05)/.05 < 1.05/(lum+.05) {
+		return ui.RGB(255, 255, 255)
 	}
-	return ui.RGB(255, 255, 255)
+	inset := theme.Colors(true).Inset
+	// The black/white crossover guarantees 4.5:1 with black, but the warmer
+	// inset can fall short on fills around that crossover.
+	if (lum+.05)/(theme.RelativeLuminance(inset)+.05) < solidMinContrast {
+		return ui.RGB(0, 0, 0)
+	}
+	return inset
 }
 
 func tagReadableForeground(base ui.Color, dark bool) ui.Color {
@@ -116,8 +127,8 @@ func resolveTagColors(c *ui.Context, tone TagTone, variant TagVariant, custom ui
 				bg:      base,
 				fg:      ink,
 				edge:    base,
-				hoverBg: base.Mix(ink, .10),
-				pressBg: base.Mix(ink, .18),
+				hoverBg: base.Mix(ink, solidHoverMix),
+				pressBg: base.Mix(ink, solidPressMix),
 			}
 		case TagOutline:
 			out = tagFaceColors{
@@ -182,8 +193,8 @@ func resolveTagColors(c *ui.Context, tone TagTone, variant TagVariant, custom ui
 			}
 			out = tagFaceColors{bg: t.Text, fg: ink, edge: t.Text}
 		}
-		out.hoverBg = out.bg.Mix(out.fg, .10)
-		out.pressBg = out.bg.Mix(out.fg, .18)
+		out.hoverBg = out.bg.Mix(out.fg, solidHoverMix)
+		out.pressBg = out.bg.Mix(out.fg, solidPressMix)
 
 	case TagOutline:
 		fg, edge := p.Secondary, t.Border
@@ -258,6 +269,28 @@ func applyTagDisabled(colors tagFaceColors) tagFaceColors {
 	return colors
 }
 
+func tagInteractionFill(colors tagFaceColors, solid, pressed bool) ui.Color {
+	fill, amount := colors.hoverBg, float32(solidHoverMix)
+	if pressed {
+		fill, amount = colors.pressBg, solidPressMix
+	}
+	if !solid {
+		return fill
+	}
+	ink := theme.RelativeLuminance(colors.fg) + .05
+	press := theme.RelativeLuminance(colors.pressBg) + .05
+	if max(ink, press) >= solidMinContrast*min(ink, press) {
+		return fill
+	}
+	// Move both feedback fills away from the ink when blending toward it
+	// would make the pressed label fail contrast.
+	toward := ui.RGB(0, 0, 0)
+	if ink < theme.RelativeLuminance(colors.bg)+.05 {
+		toward = ui.RGB(255, 255, 255)
+	}
+	return colors.bg.Mix(toward, amount)
+}
+
 func tagPressMotion(c *ui.Context, e ui.Element, reduceMotion bool) {
 	if reduceMotion || c.Preferences().ReduceMotion {
 		return
@@ -320,10 +353,18 @@ func Tag(c *ui.Context, label string, o TagOptions) ui.Element {
 		Background(colors.bg).Border(1, colors.edge).Disabled(o.Disabled)
 
 	row.Children(func() {
-		spin := o.Spin && !o.Disabled && !o.ReduceMotion && !c.Preferences().ReduceMotion
-		tagLeadingIcon(c, o.Icon, colors.fg, spin)
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).LineHeight(1.33).
-			TextColor(colors.fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1)
+		renderLabel := func() {
+			spin := o.Spin && !row.IsDisabled() && !o.ReduceMotion && !c.Preferences().ReduceMotion
+			tagLeadingIcon(c, o.Icon, colors.fg, spin)
+			ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).LineHeight(1.33).
+				TextColor(colors.fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1)
+		}
+		if o.Icon != nil && o.OnClose != nil {
+			// Shrink the label group first to keep the close button reachable.
+			ui.Row(c).MinWidth(0).Shrink(1).Gap(tagGap).AlignItems(ui.Center).ClipX().Children(renderLabel)
+		} else {
+			renderLabel()
+		}
 		if o.OnClose != nil {
 			closeLabel := o.CloseLabel
 			if closeLabel == "" {
@@ -382,9 +423,9 @@ func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 		bg, fg, edge = disabledColors.bg, disabledColors.fg, disabledColors.edge
 		link.Cursor(ui.CursorDefault)
 	case link.Pressed():
-		bg = colors.pressBg
+		bg = tagInteractionFill(colors, o.Variant == TagSolid, true)
 	case link.Hovered():
-		bg = colors.hoverBg
+		bg = tagInteractionFill(colors, o.Variant == TagSolid, false)
 	}
 	link.Background(bg).TextColor(fg).Border(1, edge)
 	if o.External {
@@ -429,7 +470,7 @@ func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 }
 
 // CheckableTag edits a boolean filter or category selection with native checkbox
-// semantics (RoleCheckBox, Space and pointer toggle, Changed/OnClick notices).
+// semantics (RoleCheckBox, Space and pointer toggle, Changed/OnChange notices).
 // Unchecked tags rest in a quiet neutral state; checked tags adopt Tone or Color
 // (defaulting to TagProcessing when Tone is TagNeutral and Color is unset).
 func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.Element {
@@ -483,9 +524,9 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.E
 		disabledColors := applyTagDisabled(colors)
 		bg, fg, edge = disabledColors.bg, disabledColors.fg, disabledColors.edge
 	case cb.Pressed():
-		bg = colors.pressBg
+		bg = tagInteractionFill(colors, on && o.Variant == TagSolid, true)
 	case cb.Hovered():
-		bg = colors.hoverBg
+		bg = tagInteractionFill(colors, on && o.Variant == TagSolid, false)
 		if !on {
 			fg = c.Theme().Text
 		}
@@ -494,7 +535,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.E
 	tagPressMotion(c, cb, o.ReduceMotion)
 
 	cb.Children(func() {
-		spin := o.Spin && on && !disabled && !o.ReduceMotion && !c.Preferences().ReduceMotion
+		spin := o.Spin && on && !cb.IsDisabled() && !o.ReduceMotion && !c.Preferences().ReduceMotion
 		tagLeadingIcon(c, o.Icon, fg, spin)
 		weight := 500
 		if on {
