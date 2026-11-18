@@ -17,16 +17,24 @@ type PixelButtonOptions struct {
 // only. Busy blocks activation and never claims progress or success. Reduced
 // motion keeps a static texture and outline. Set c.Key before construction.
 func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
-	b := Button(c, label, ButtonOptions{Style: o.Style, Icon: o.Icon, EndIcon: o.EndIcon})
+	b := ui.Button(c, "")
+	// Read inherited availability before StyleButton disables a merely busy face.
+	disabled := o.Style.Disabled || b.IsDisabled()
+	StyleButton(c, b, o.Style).Label(label)
+	RenderContent(c, b, label, ButtonOptions{Style: o.Style, Icon: o.Icon, EndIcon: o.EndIcon})
+	if o.Style.IconOnly {
+		b.Tooltip(label)
+	}
 	t := c.Theme()
+	reduced := o.Style.ReduceMotion || c.Preferences().ReduceMotion
 	f := ui.Local(b, pixelFieldKey{}, func() pixelField { return pixelField{} })
 	f.base, f.lit = pixelFieldInk(t, o.Style)
 	f.radius = t.Radius
-	f.prepare(c, b, o.Style)
+	f.prepare(c.Now(), b, o.Style.Busy, reduced || disabled)
 	b.Draw(func(p *ui.Painter, r ui.Rect) { f.paint(p, r) })
 	// A reduced-motion Busy state keeps the family's static outline, since the
 	// field itself no longer moves.
-	if o.Style.Busy && (o.Style.ReduceMotion || c.Preferences().ReduceMotion) {
+	if o.Style.Busy && reduced {
 		buttonProgress(c, b, o.Style)
 	}
 	return b

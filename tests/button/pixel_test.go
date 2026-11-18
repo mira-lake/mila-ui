@@ -184,3 +184,161 @@ func TestPixelButtonDisabledStaysStill(t *testing.T) {
 		t.Fatal("disabled button painted pointer movement")
 	}
 }
+
+func TestPixelButtonDisablingStopsActiveField(t *testing.T) {
+	for _, inherited := range []bool{false, true} {
+		name := "style"
+		if inherited {
+			name = "ancestor"
+		}
+		t.Run(name, func(t *testing.T) {
+			disabled := false
+			calls := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(14).Disabled(inherited && disabled).Children(func() {
+					button.PixelButton(c, "Work", button.PixelButtonOptions{
+						Style: button.ButtonStyle{Busy: true, Disabled: !inherited && disabled},
+					}).MinWidth(156).OnClick(func() { calls++ })
+				})
+			}, 200, 100)
+			tt.Advance(time.Second) // disable during a running fold
+			disabled = true
+			tt.Frame()
+			info, ok := tt.AccessByRole(ui.RoleButton, "Work")
+			if !ok || !info.Disabled || !info.Busy {
+				t.Fatalf("disabled busy button = %+v found=%v", info, ok)
+			}
+			tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+			tt.Key(0, ui.KeyTab)
+			tt.Key(0, ui.KeyEnter)
+			if calls != 0 || tt.Focused("Work") {
+				t.Fatalf("disabled action accepted input: calls=%d focused=%v", calls, tt.Focused("Work"))
+			}
+			frame := bytes.Clone(tt.Image().Pix)
+			tt.Advance(500 * time.Millisecond)
+			if !bytes.Equal(frame, tt.Image().Pix) || tt.FramePending() {
+				t.Fatal("disabling a busy button left the field in motion")
+			}
+			disabled = false
+			tt.Frame()
+			frame = bytes.Clone(tt.Image().Pix)
+			tt.Advance(500 * time.Millisecond)
+			if bytes.Equal(frame, tt.Image().Pix) {
+				t.Fatal("re-enabled busy field did not resume")
+			}
+		})
+	}
+}
+
+func TestPixelButtonFocusActivationAndUnmount(t *testing.T) {
+	mounted, busy := true, false
+	calls, builds := 0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Fill().Padding(14).Children(func() {
+			if mounted {
+				c.Key("pixel")
+				button.PixelButton(c, "Work", button.PixelButtonOptions{
+					Style: button.ButtonStyle{Busy: busy},
+				}).MinWidth(156).OnClick(func() { calls++ })
+			}
+		})
+	}, 200, 100)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Work") {
+		t.Fatal("Tab did not focus the pixel action")
+	}
+	for i, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		tt.Advance(3 * time.Second)
+		tt.Key(0, key)
+		frame := bytes.Clone(tt.Image().Pix)
+		tt.Advance(150 * time.Millisecond)
+		if calls != i+1 || !tt.Focused("Work") || bytes.Equal(frame, tt.Image().Pix) {
+			t.Fatalf("key %v: calls=%d focused=%v, want one activation with a visible ripple", key, calls, tt.Focused("Work"))
+		}
+	}
+	busy = true
+	tt.Frame()
+	tt.Advance(time.Second)
+	mounted = false
+	tt.Frame()
+	before := builds
+	frame := bytes.Clone(tt.Image().Pix)
+	tt.Advance(6 * time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Work"); ok || builds != before || tt.FramePending() || !bytes.Equal(frame, tt.Image().Pix) {
+		t.Fatal("unmounted busy action retained input, build or paint work")
+	}
+	mounted = true
+	tt.Frame()
+	frame = bytes.Clone(tt.Image().Pix)
+	tt.Advance(500 * time.Millisecond)
+	if info, ok := tt.AccessByRole(ui.RoleButton, "Work"); !ok || !info.Busy || !info.Disabled || bytes.Equal(frame, tt.Image().Pix) {
+		t.Fatalf("remounted busy action did not resume: %+v found=%v", info, ok)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	frame = bytes.Clone(tt.Image().Pix)
+	tt.Advance(6 * time.Second)
+	if !bytes.Equal(frame, tt.Image().Pix) || tt.FramePending() {
+		t.Fatal("turning on system reduced motion left a pending field animation")
+	}
+}
+
+func BenchmarkPixelButtonBusyPaint(b *testing.B) {
+	for _, tc := range []struct {
+		name  string
+		width float32
+	}{{"typical", 156}, {"clipped-wide", 32768}} {
+		b.Run(tc.name, func(b *testing.B) {
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Fill().Clip().Children(func() {
+					button.PixelButton(c, "Work", button.PixelButtonOptions{
+						Style: button.ButtonStyle{Busy: true},
+					}).Width(tc.width)
+				})
+			}, 240, 100)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				tt.Advance(time.Second / 30)
+			}
+		})
+	}
+}
+
+func TestPixelButtonSecondaryPressDoesNotSendRipple(t *testing.T) {
+	calls := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Fill().Padding(14).Children(func() {
+			button.PixelButton(c, "Work", button.PixelButtonOptions{}).Width(156).
+				OnClick(func() { calls++ })
+		})
+	}, 200, 100)
+	buttonInfo, ok := tt.AccessByRole(ui.RoleButton, "Work")
+	if !ok {
+		t.Fatal("pixel button is missing")
+	}
+	r := buttonInfo.Bounds
+	x, y := r.X+12, r.Y+r.H/2
+	tt.Move(x, y)
+	tt.Advance(3 * time.Second) // let the initial entry ripple fade
+	// The far side cannot be lit by the continuing local hover response.
+	farEdge := func() []byte {
+		img := tt.Image()
+		from := img.PixOffset(int(r.X)+72, int(r.Y)+6)
+		to := img.PixOffset(int(r.X+r.W)-8, int(r.Y)+6)
+		return img.Pix[from:to]
+	}
+	still := bytes.Clone(farEdge())
+	tt.PressButton(1, x, y)
+	for range 6 {
+		tt.Advance(60 * time.Millisecond)
+		if !bytes.Equal(still, farEdge()) {
+			t.Fatal("secondary press sent a ripple across the face")
+		}
+	}
+	tt.ReleaseButton(1, x, y)
+	if calls != 0 || tt.Focused("Work") {
+		t.Fatalf("secondary press activated or focused the action: calls=%d focused=%v", calls, tt.Focused("Work"))
+	}
+}

@@ -35,12 +35,14 @@ func (d *pixelButtonDemo) start(c *ui.Context) {
 	d.due = c.Now().Add(d.duration())
 }
 
-func (d *pixelButtonDemo) advance(c *ui.Context) {
+func (d *pixelButtonDemo) advance(c *ui.Context, visible bool) {
 	if !d.Busy || d.due.IsZero() {
 		return
 	}
 	if c.Now().Before(d.due) {
-		c.After(d.due.Sub(c.Now()))
+		if visible {
+			c.After(d.due.Sub(c.Now()))
+		}
 		return
 	}
 	d.Busy, d.Done, d.due = false, true, time.Time{}
@@ -79,7 +81,6 @@ button.PixelButton(c, %q, button.PixelButtonOptions{
 }
 
 func renderPixelButtonExample(c *ui.Context, d *pixelButtonDemo) {
-	d.advance(c)
 	label := pixelButtonCopy(c.Locale(), "Action")
 	icon := icons.Sparkles()
 	if d.Done {
@@ -160,8 +161,13 @@ func (s *State) pixelButtonSections() []documentSection {
 			}
 			s.documentExample(c, documentExampleOptions{
 				ID: pixelButtonID, Label: pixelButtonCopy(c.Locale(), "Name"),
-				Code:    d.source(c.Locale()),
-				Preview: func() { renderPixelButtonState(c, d) },
+				Code: d.source(c.Locale()),
+				Preview: func() {
+					// The detail tree stays mounted when the gallery shows the
+					// directory. Reconcile its deadline without waking it there.
+					d.advance(c, s.Mode == "" || s.Browser.ModuleStageOnly)
+					renderPixelButtonState(c, d)
+				},
 				Settings: func() {
 					ui.Row(c).Wrap().Gap(16).Children(func() {
 						checkbox.Checkbox(c, &d.Long, checkbox.CheckboxOptions{Label: pixelButtonCopy(c.Locale(), "LongRun")})
