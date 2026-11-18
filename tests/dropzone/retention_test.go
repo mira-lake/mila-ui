@@ -2,6 +2,7 @@ package dropzone_test
 
 import (
 	"fmt"
+	"image/color"
 	"runtime"
 	"testing"
 
@@ -79,5 +80,32 @@ func TestReplaceFromSnapshotPreservesCallerData(t *testing.T) {
 	snapshot[0].Data[0] = 9
 	if s.Items()[0].Data[0] != 1 {
 		t.Fatal("replacement retained caller-owned data")
+	}
+}
+
+func TestRepeatedSnapshotReplacementRetainsManagedPreview(t *testing.T) {
+	s := dropzone.NewState()
+	defer s.Close()
+	data := encodeSamplePNG(t, 2, 2, color.RGBA{R: 90, A: 255})
+	item, ok := s.AddPNGBytes("cover.png", data)
+	if !ok || item.Thumbnail == nil || s.OwnedThumbnailCount() != 1 {
+		t.Fatal("PNG did not produce a managed preview")
+	}
+	for range 3 {
+		snapshot := s.Items()
+		snapshot[0].ID = "cover"
+		s.Replace(snapshot)
+		if s.Items()[0].Thumbnail != item.Thumbnail || s.OwnedThumbnailCount() != 1 {
+			t.Fatal("replacing a snapshot lost ownership of the retained preview")
+		}
+	}
+	snapshot := s.Items()
+	s.Replace(append(snapshot, snapshot[0]))
+	if !s.Remove("cover") || s.Len() != 1 || s.OwnedThumbnailCount() != 1 {
+		t.Fatal("removing one row released a preview still used by another row")
+	}
+	s.Clear()
+	if s.OwnedThumbnailCount() != 0 {
+		t.Fatal("clearing the last row kept ownership of its preview")
 	}
 }
