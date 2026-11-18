@@ -106,6 +106,44 @@ func TestImageViewerGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 	}
 }
 
+func TestImageViewerHistoryNavigationClosesModal(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	route := "#components/" + imageViewerIDs[0]
+	s.RestoreBrowserLocation(route)
+	tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	label := "Inspect image: " + imageViewerCopy("en", "StdTitle")
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	viewer := &s.ImageViewers.Forms[0].Viewer
+	if !viewer.IsOpen() {
+		t.Fatal("image viewer did not open on its detail route")
+	}
+	s.RestoreBrowserLocation("#components?q=image")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if viewer.IsOpen() {
+		t.Error("history navigation left the detail viewer open")
+	}
+	if _, ok := tt.Access("Close image viewer"); ok {
+		t.Error("detail dialog still overlays the catalog")
+	}
+	s.RestoreBrowserLocation(route)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if viewer.IsOpen() || tt.FramePending() {
+		t.Fatalf("detail remounted with open=%v pending=%v", viewer.IsOpen(), tt.FramePending())
+	}
+	if err := tt.Click(label); err != nil || !viewer.IsOpen() {
+		t.Fatalf("could not reopen the image after returning to its route: %v", err)
+	}
+}
+
 func TestImageViewerCopiedSnippetsCompileAndRun(t *testing.T) {
 	root, err := filepath.Abs("../..")
 	if err != nil {

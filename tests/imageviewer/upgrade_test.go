@@ -96,13 +96,14 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 						checkUpgradeWidth(t, tt, &s, 2400, want)
 						before := s.EffectiveScale()
 						tt.Pinch(550, 420, 0.8)
-						if s.EffectiveScale() > before {
-							t.Fatal("pinch out reversed below manual floor")
+						wantOut := min(before, max(float32(0.1), before*0.8))
+						if got := s.EffectiveScale(); math.Abs(float64(got-wantOut)) > 1e-6 {
+							t.Fatalf("pinch out reached scale %g, want %g", got, wantOut)
 						}
 						before = s.EffectiveScale()
 						tt.Pinch(550, 420, 1.1)
-						if s.EffectiveScale() < before {
-							t.Fatal("pinch in reversed below manual floor")
+						if want := before * 1.1; math.Abs(float64(s.EffectiveScale()-want)) > 1e-6 {
+							t.Fatalf("small pinch below manual floor jumped: got %g want %g", s.EffectiveScale(), want)
 						}
 						before = s.EffectiveScale()
 						s.ZoomOut()

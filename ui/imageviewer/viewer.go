@@ -229,9 +229,9 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		cur := state.currentScale(fit)
 		switch state.pending {
 		case actionStepIn:
-			state.setScaleCentered(max(cur, min(maxManualScale, cur*zoomStepFactor)))
+			state.setScaleCentered(clampZoom(cur*zoomStepFactor, cur))
 		case actionStepOut:
-			state.setScaleCentered(min(cur, max(minManualScale, cur/zoomStepFactor)))
+			state.setScaleCentered(clampZoom(cur/zoomStepFactor, cur))
 		case actionSetActual:
 			state.setScaleCentered(1)
 		}
@@ -257,10 +257,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	state.panX = clampPanAxis(state.panX, targetW, stageW)
 	state.panY = clampPanAxis(state.panY, targetH, stageH)
 
-	zoomOutScale := min(scale, max(minManualScale, scale/zoomStepFactor))
-	zoomInScale := max(scale, min(maxManualScale, scale*zoomStepFactor))
-	canZoomOut := hasImage && math.Abs(float64(zoomOutScale-scale)) > 1e-4
-	canZoomIn := hasImage && math.Abs(float64(zoomInScale-scale)) > 1e-4
+	zoomOutScale := clampZoom(scale/zoomStepFactor, scale)
+	zoomInScale := clampZoom(scale*zoomStepFactor, scale)
+	canZoomOut := hasImage && zoomOutScale < scale
+	canZoomIn := hasImage && zoomInScale > scale
 	canPan := hasImage && (targetW > stageW+0.5 || targetH > stageH+0.5)
 	atFit := state.mode == zoomFit && math.Abs(float64(state.panX)) < 0.5 && math.Abs(float64(state.panY)) < 0.5
 	atActual := hasImage && math.Abs(float64(scale-1)) < 0.005
@@ -270,13 +270,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			return
 		}
 		cur := state.currentScale(fit)
-		// A carried resolution scale must approach the manual range gradually;
-		// clamping an outward gesture must never reverse its direction.
-		if next < cur {
-			next = min(cur, clampScale(next, fit))
-		} else if next > cur {
-			next = max(cur, clampScale(next, fit))
-		}
+		next = clampZoom(next, cur)
 		if cur > 0 {
 			relX := px - (stageCX + state.panX)
 			relY := py - (stageCY + state.panY)
@@ -435,6 +429,22 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 
 	// Overlay 3 (top): Modal dialog shell for focus trap, Escape dismissal, stage gestures,
 	// and crisp Mila-themed floating controls above both scrim and zoomed image.
+	generation := state.req.Generation
+	dismiss := func() {
+		if !state.open || state.req.Generation != generation {
+			return
+		}
+		// The dialog remembers its original opener; the live occurrence may
+		// have changed. Actions run after all triggers have been built, so
+		// focusing this pass's element never leaves a request on a missing one.
+		if trigger := state.item.Trigger; trigger != nil {
+			control := c.Resolve(*trigger)
+			if control.Valid() && !control.IsDisabled() {
+				control.Focus()
+			}
+		}
+		state.Close()
+	}
 	panel := ui.DialogBase(c, &state.open, func(back, p ui.Element) {
 		back.Background(ui.Transparent).Transition(chromeFade)
 		p.Size(w, h).MinWidth(0).Label(label)
@@ -443,9 +453,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 	})
 	if !state.open {
-		state.finishDismiss()
+		state.Close()
 		return panel
 	}
+	panel.OnShortcut(0, ui.KeyEscape, dismiss)
 
 	if hasImage {
 		if panel.Shortcut(0, ui.KeyEqual) || panel.Shortcut(ui.Shift, ui.KeyEqual) {
@@ -489,7 +500,10 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	// opener recorded by MyGo for focus restoration on dismissal.
 	return panel.Children(func() {
 		c.Key("stage-surface")
-		stage := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
+		stage := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).KeepFocus()
+		if state.backdropTap {
+			stage.OnClick(dismiss)
+		}
 		if state.dragActive && canPan {
 			stage.Cursor(ui.CursorGrabbing)
 		} else if canPan {
@@ -497,11 +511,15 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 		}
 
 		stage.HandleInput(func(ev ui.InputEvent) bool {
+			if !state.open || state.req.Generation != generation {
+				return false
+			}
 			switch ev.Kind {
 			case ui.InputPointerDown:
 				if ev.Button != 0 {
 					return false
 				}
+				state.backdropTap = false
 				onImage := hasImage && imgRect.Contains(ev.X, ev.Y)
 				if ev.Clicks >= 2 && onImage {
 					state.dragActive = false
@@ -542,9 +560,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				onImage := state.dragOnImage
 				state.dragActive = false
 				state.dragMoved = false
-				if !ev.Canceled && !moved && !onImage {
-					state.Close()
-				}
+				state.backdropTap = !ev.Canceled && !moved && !onImage
 				return true
 
 			case ui.InputZoom:
@@ -719,7 +735,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				AutoFocus().
 				Label(i18n.Text(c, "imageViewerClose", nil)).
 				Children(func() { ui.Icon(c, icons.Must("x")).Size(15, 15) }).
-				OnClick(func() { state.Close() })
+				OnClick(dismiss)
 		})
 
 		// Quiet bottom caption / metadata pill when caller provides descriptive text.

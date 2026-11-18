@@ -85,6 +85,7 @@ type State struct {
 	dragStartY     float32
 	dragOriginPanX float32
 	dragOriginPanY float32
+	backdropTap    bool
 }
 
 // Open freezes item's occurrence identity, increments the request generation,
@@ -99,6 +100,7 @@ func (s *State) Open(item Item) Request {
 	s.lastEffective = 0
 	s.dragActive = false
 	s.dragMoved = false
+	s.backdropTap = false
 	return s.req
 }
 
@@ -106,14 +108,11 @@ func (s *State) Open(item Item) Request {
 // fail, and releases references to the opened item and trigger handle.
 func (s *State) Close() {
 	s.open = false
-	s.finishDismiss()
-}
-
-func (s *State) finishDismiss() {
 	s.req.Generation++
 	s.item = Item{}
 	s.dragActive = false
 	s.dragMoved = false
+	s.backdropTap = false
 	s.pending = actionNone
 }
 
@@ -219,8 +218,7 @@ func (s *State) ZoomIn() {
 	}
 	if s.lastEffective > 0 {
 		cur := s.currentScale(s.lastFitScale)
-		next := max(cur, min(maxManualScale, cur*zoomStepFactor))
-		s.setScaleCentered(next)
+		s.setScaleCentered(clampZoom(cur*zoomStepFactor, cur))
 		return
 	}
 	s.pending = actionStepIn
@@ -234,8 +232,7 @@ func (s *State) ZoomOut() {
 	}
 	if s.lastEffective > 0 {
 		cur := s.currentScale(s.lastFitScale)
-		next := min(cur, max(minManualScale, cur/zoomStepFactor))
-		s.setScaleCentered(next)
+		s.setScaleCentered(clampZoom(cur/zoomStepFactor, cur))
 		return
 	}
 	s.pending = actionStepOut
@@ -285,6 +282,12 @@ func clampScale(v, fit float32) float32 {
 		hi = max(hi, fit)
 	}
 	return max(lo, min(hi, v))
+}
+
+// A fitted or resolution-preserving scale can lie outside manual limits.
+// Allow steps back toward those limits without jumping to the nearest limit.
+func clampZoom(next, current float32) float32 {
+	return max(min(minManualScale, current), min(max(maxManualScale, current), next))
 }
 
 func clampPanAxis(pan, imgSpan, stageSpan float32) float32 {
