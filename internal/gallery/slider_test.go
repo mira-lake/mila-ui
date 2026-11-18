@@ -95,7 +95,7 @@ func TestSliderInputGalleryDraftReplacement(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("059.0")
 	number, ok := tt.AccessByRole(ui.RoleTextField, label)
-	if !ok || number.Value != "059.0" || s.Sliders.Forms[5].Value != 59 {
+	if !ok || number.Value != "059.0" || s.Sliders.Forms[5].Value != 60 {
 		t.Fatalf("real caller lost numeric draft: %+v value=%g", number, s.Sliders.Forms[5].Value)
 	}
 	control, ok := tt.AccessByRole(ui.RoleSlider, galleryText("zh-Hans", "sliderLabel"))

@@ -6649,7 +6649,7 @@
   "sliderElasticContract": "点按定位，拖动连续调节；方向键、Page Up/Down 与 Home/End 沿原生滑块。格栅在悬停处起伏，按住鼓起，拖过两端会产生阻力并在松手后弹回；数值始终限制在 0–100。减少动态效果保留即时读数和填充，禁用后不能编辑。音量是本例的本地演示值。",
   "sliderElasticReduced": "减少动态效果",
   "sliderElasticStep": "5% 步进",
-  "sliderInputContract": "滑块和右侧数值框共享音量。0–100 的整数立即生效；空白、未完成或无效输入暂留在数值框，保留上次有效值。回车或离开数值框后显示错误；调整滑块会重新同步数值。这里只调整本地值。",
+  "sliderInputContract": "拖动滑块会立即调整音量。可在右侧输入 0–100 的整数，按回车或离开数值框时生效。输入无效时会显示错误并保留原值。",
   "sliderInputLabel": "音量数值",
   "sliderLabel": "音量",
   "sliderRangeContract": "两个滑块分别设置下限和上限，始终保持下限不大于上限。点击滑轨移动较近的一端；Tab 切换端点，方向键、Home／End 调整当前端点。",
