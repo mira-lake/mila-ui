@@ -22,7 +22,8 @@ type CodeLineRange struct{ First, Last int }
 // Style and ColorMode scope one block independently of its enclosing window;
 // Theme optionally overrides the native code palette and its chrome roles.
 // Compact shows a short header with the title, an optional leading disclosure,
-// and soft wrap. Short snapshots use a content-sized viewport.
+// and soft wrap. Controls adds native find and line numbers in both layouts.
+// Short compact snapshots use a content-sized viewport.
 type CodeBlockOptions struct {
 	Title, Language, Label      string
 	Copy, Collapsible, Controls bool
@@ -101,6 +102,13 @@ func CodeBlock(c *ui.Context, s *CodeBlockState, source string, o CodeBlockOptio
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(o.Collapsible && s.Collapsed).Children(func() {
 			if o.Controls && !o.HideHeader {
 				view, panels := codechrome.ViewWithPanels(c.Key("code"), &s.view)
+				if o.Compact && o.Height <= 0 && panels.FindOpen() {
+					// Leave space for the two find rows and a visible matching line.
+					height = max(height, 104)
+					if o.MaxHeight > 0 {
+						height = min(height, o.MaxHeight)
+					}
+				}
 				view.FillWidth().MinWidth(0).Height(height)
 				panels.Bind(c, &s.view, find, ui.Element{}, ui.Element{})
 			} else {
@@ -137,6 +145,8 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 			} else {
 				ui.Spacer(c)
 			}
+		}
+		if !o.Compact || (o.Controls && s.view.Buffer.Language() != nil) {
 			language := o.Language
 			if l := s.view.Buffer.Language(); l != nil {
 				language = l.Name
@@ -159,7 +169,7 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 				return b
 			}
 			if o.Controls {
-				find = button("find", i18n.Text(c, "codeBlockFind", nil), icons.Search(), false, nil)
+				find = button("find", i18n.Text(c, "codeBlockFind", nil), icons.Search(), false, nil).Disabled(o.Collapsible && s.Collapsed)
 			}
 			if o.Compact || o.Controls {
 				wrap := button("wrap", i18n.Text(c, "codeBlockWrap", nil), icons.WrapText(), s.Wrap, func() { s.Wrap = !s.Wrap })
@@ -168,7 +178,10 @@ func codeBlockHeader(c *ui.Context, s *CodeBlockState, o CodeBlockOptions) (find
 				}
 			}
 			if o.Controls {
-				button("numbers", i18n.Text(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers, func() { s.LineNumbers = !s.LineNumbers })
+				numbers := button("numbers", i18n.Text(c, "codeBlockNumbers", nil), icons.ListOrdered(), s.LineNumbers, func() { s.LineNumbers = !s.LineNumbers })
+				if o.Compact {
+					numbers.Role(ui.RoleCheckBox).Checked(s.LineNumbers)
+				}
 			}
 			if o.Actions != nil {
 				ui.Row(c.Key("host")).Gap(2).Shrink(0).AlignItems(ui.Center).Children(func() { o.Actions(c) })

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -66,30 +67,73 @@ func readSession(data []byte) []sessionEntry {
 
 type sessionRowState struct {
 	open   bool
-	blocks map[string]*codeblock.CodeBlockState
+	blocks map[string]*sessionBlock
+}
+
+type sessionBlock struct {
+	codeblock.CodeBlockState
+	inferredLanguage string
+}
+
+func snapshotLanguage(value string) string {
+	content := strings.TrimSpace(value)
+	switch {
+	case strings.HasPrefix(content, "diff --git "):
+		return "diff"
+	case (strings.HasPrefix(content, "{") || strings.HasPrefix(content, "[")) && json.Valid([]byte(content)):
+		return "json"
+	}
+	return ""
 }
 
 func (s *sessionRowState) input(c *ui.Context, key, language, value string) {
 	s.block(c, key, galleryText(c.Locale(), "callInputBlock"), language, value, true)
 }
 
-func (s *sessionRowState) feedback(c *ui.Context, key, value string) {
-	s.block(c, key, galleryText(c.Locale(), "callFeedbackBlock"), "", value, false)
+func (s *sessionRowState) feedback(c *ui.Context, key, language, value string) {
+	s.block(c, key, galleryText(c.Locale(), "callFeedbackBlock"), language, value, false)
 }
 
 func (s *sessionRowState) block(c *ui.Context, key, title, language, value string, wrap bool) {
 	if s.blocks == nil {
-		s.blocks = make(map[string]*codeblock.CodeBlockState)
+		s.blocks = make(map[string]*sessionBlock)
 	}
+	multiline := strings.Contains(strings.TrimSuffix(value, "\n"), "\n")
 	state := s.blocks[key]
 	if state == nil {
-		state = &codeblock.CodeBlockState{Wrap: wrap}
+		state = &sessionBlock{}
+		state.Wrap, state.LineNumbers = wrap, multiline
 		s.blocks[key] = state
 	}
-	codeblock.CodeBlock(c.Key(key), state, value, codeblock.CodeBlockOptions{
-		Title: title, Label: title, Language: language, Copy: true, Compact: true, MaxHeight: 232,
-		Collapsible: strings.Contains(strings.TrimSuffix(value, "\n"), "\n"),
+	if state.Source() != value {
+		state.inferredLanguage = snapshotLanguage(value)
+	}
+	if language == "" {
+		language = state.inferredLanguage
+	}
+	codeblock.CodeBlock(c.Key(key), &state.CodeBlockState, value, codeblock.CodeBlockOptions{
+		Title: title, Label: title, Language: language, Controls: true, Copy: true, Compact: true,
+		MaxHeight: 232, Collapsible: multiline,
 	})
+}
+
+// A combined read has one source language only when every path agrees.
+func (i *sessionItem) readLanguage() string {
+	if len(i.Parsed) == 0 || i.Status != "completed" || (i.Exit != nil && *i.Exit != 0) {
+		return ""
+	}
+	var language string
+	for _, command := range i.Parsed {
+		if command.Type != "read" {
+			return ""
+		}
+		l := editor.LanguageFor(command.Path)
+		if l == nil || (language != "" && l.Name != language) {
+			return ""
+		}
+		language = l.Name
+	}
+	return language
 }
 
 // A receipt without a payload still occupies its place below the call.
@@ -201,7 +245,7 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 			}
 			toolCallNotice(c, text("callFeedbackBlock"), text(message))
 		default:
-			row.feedback(c, "out", *i.Output)
+			row.feedback(c, "out", i.readLanguage(), *i.Output)
 		}
 	case "FileChange":
 		for _, path := range slices.Sorted(maps.Keys(i.Changes)) {
@@ -212,14 +256,17 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 			}
 			if change.Type == "add" {
 				title = galleryText(c.Locale(), "callSessionAdded", map[string]any{"file": path})
+			}
+			if change.Type == "add" || change.Type == "delete" {
 				body, lang = change.Content, ""
-			} else if change.Type == "delete" {
-				body, lang = change.Content, ""
+				if l := editor.LanguageFor(path); l != nil {
+					lang = l.Name
+				}
 			}
 			row.block(c, path, title, lang, body, false)
 		}
 		if i.Stdout != "" {
-			row.feedback(c, "stdout", i.Stdout)
+			row.feedback(c, "stdout", "", i.Stdout)
 		}
 		if i.Stderr != "" {
 			row.block(c, "stderr", "stderr", "", i.Stderr, false)

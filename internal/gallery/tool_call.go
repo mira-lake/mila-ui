@@ -92,8 +92,12 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			card.ToolCall(c.Key(summary), &d.history[index].open, card.ToolCallOptions{
 				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, Succeeded: true, Status: text("callDone"), Elapsed: toolCallElapsed(elapsed),
 				Detail: func() {
-					d.history[index].input(c, "cmd", "", summary)
-					d.history[index].feedback(c, "out", detail)
+					var language string
+					if name == "callCommand" {
+						language = "sh"
+					}
+					d.history[index].input(c, "cmd", language, summary)
+					d.history[index].feedback(c, "out", "", detail)
 				},
 			})
 		}
@@ -165,7 +169,11 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			}
 			o.Succeeded = !running && !o.Failed
 			o.Detail = func() {
-				record.reader.input(c, "cmd", "", o.Summary)
+				language := "sh"
+				if record.kind == callWrite {
+					language = ""
+				}
+				record.reader.input(c, "cmd", language, o.Summary)
 				if running && result == "callStarting" {
 					toolCallNotice(c, text("callFeedbackBlock"), text("callAwaitingOutput"))
 					return
@@ -181,7 +189,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 						output = "+ " + text("callCheckOutput")
 					}
 				}
-				record.reader.feedback(c, "out", output)
+				record.reader.feedback(c, "out", "", output)
 			}
 			if record.kind != callWrite {
 				ui.Text(c, text(preface)).FontSize(15).LineHeight(1.5)

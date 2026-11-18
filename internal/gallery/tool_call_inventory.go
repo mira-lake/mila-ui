@@ -87,6 +87,14 @@ type inventoryMaterial struct {
 	Related                                *inventoryMaterial
 }
 
+func (m inventoryMaterial) inputLanguage() string {
+	switch m.Tool {
+	case "exec_command", "exec_command · Python / Jupyter", "git worktree add", "publish-web.py":
+		return "sh"
+	}
+	return ""
+}
+
 var inventoryMaterials = func() map[string]inventoryMaterial {
 	var materials map[string]inventoryMaterial
 	if err := json.Unmarshal(inventoryJSON, &materials); err != nil {
@@ -174,7 +182,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		ref := m.Session + " / " + m.Event
 		ui.Text(c, ref).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Tooltip(ref)
 		if m.Input != "" {
-			state.input(c, "in", "", m.Input)
+			state.input(c, "in", m.inputLanguage(), m.Input)
 		}
 		if head.key == "callHeadApproach" {
 			container := ui.Column(c.Key("thought")).FillWidth().MinWidth(0)
@@ -186,7 +194,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			if head.key == "callHeadImageView" {
 				ui.Image(c, capturedToolImage()).FillWidth().Height(240).Fit(ui.Contain).Label(m.Summary)
 			}
-			state.feedback(c, "out", m.Output)
+			state.feedback(c, "out", "", m.Output)
 		}
 		if related := m.Related; related != nil {
 			source := " · "
@@ -196,8 +204,8 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			ui.Text(c, text(source)+" · "+related.Provider+" · "+related.Tool).FontSize(12).FontWeight(600)
 			reference := related.Session + " / " + related.Event
 			ui.Text(c, reference).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Tooltip(reference)
-			state.input(c, "related-in", "", related.Input)
-			state.feedback(c, "related-out", related.Output)
+			state.input(c, "related-in", related.inputLanguage(), related.Input)
+			state.feedback(c, "related-out", "", related.Output)
 		}
 		if head.customInteraction() {
 			ui.Text(c, text("callInventoryAuthoredMark")).FontSize(11).TextColor(c.Theme().TextMuted)

@@ -341,11 +341,27 @@ func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
 	var s codeblock.CodeBlockState
 	source := "ok"
 	tt := ui.NewTester(func(c *ui.Context) {
-		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Compact: true, Title: "Result", MaxHeight: 140})
+		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Compact: true, Controls: true, Title: "Result", MaxHeight: 140})
 	}, 360, 360)
 	body, ok := tt.AccessByRole(ui.RoleTextField, "Result")
 	if !ok || body.Bounds.H < 19 || body.Bounds.H > 40 {
 		t.Fatalf("single-line compact viewport: %v", body.Bounds)
+	}
+	atRest := body.Bounds.H
+	tt.Click("查找代码 · Result")
+	panel, found := tt.Find("下一个匹配")
+	body, ok = tt.AccessByRole(ui.RoleTextField, "Result")
+	if !ok || !found || panel.Y+panel.H > body.Bounds.Y+body.Bounds.H {
+		t.Fatalf("find controls clipped in a single-line reader: %v in %v", panel, body.Bounds)
+	}
+	tt.Type("ok")
+	if n, _ := s.Editor().FindMatches(); n != 1 {
+		t.Fatalf("short result has %d matches", n)
+	}
+	tt.Key(0, ui.KeyEscape)
+	body, _ = tt.AccessByRole(ui.RoleTextField, "Result")
+	if body.Bounds.H != atRest {
+		t.Fatal("short result kept the find panel space after dismissal")
 	}
 	source = strings.Repeat("result\n", 100)
 	tt.Frame()

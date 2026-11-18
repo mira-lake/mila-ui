@@ -281,6 +281,9 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 			if m.Input != "" && row.blocks["in"].Source() != m.Input {
 				t.Fatal("lost recorded input", head.key)
 			}
+			if head.key == "callHeadTask" && (!tt.HasText("JSON") || row.blocks["out"].Editor().Buffer.Language() != row.blocks["in"].Editor().Buffer.Language()) {
+				t.Fatal("structured task invocation and receipt should both render as JSON")
+			}
 			if x := m.Related; x != nil && (x.Session == "" || x.Event == "" || x.Input == "" || x.Output == "" || row.blocks["related-in"].Source() != x.Input || row.blocks["related-out"].Source() != x.Output) {
 				t.Fatal("lost alternate recording", head.key)
 			}
@@ -391,7 +394,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			}
 			shot(t, tt, "session-multifile-"+locale)
 			open(multi)
-			if got := open(fail); !got.open || got.blocks["out"].Source() != *fail.Item.Output || !fail.header(locale).Failed {
+			if got := open(fail); !got.open || got.blocks["out"].Source() != *fail.Item.Output || got.blocks["out"].Editor().Buffer.Language() != nil || !fail.header(locale).Failed {
 				t.Fatal("failed execution lost its exit or original output")
 			}
 			mustClick(t, tt, galleryText(locale, "callSessionInventory"))
@@ -443,6 +446,9 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			newFile := patch.Item.Changes[added]
 			if !row.open || !strings.HasPrefix(newFile.Content, "package gallery\n") || row.blocks[added].Source() != newFile.Content || len(row.blocks) != 8 {
 				t.Fatal("missing created-file body, sibling changes or receipt")
+			}
+			if row.blocks[added].Editor().Buffer.Language().Name != "Go" || row.blocks["ui/menu/item.go"].Editor().Buffer.Language().Name != "Diff" {
+				t.Fatal("new file and patch should use different native grammars")
 			}
 			for path, change := range patch.Item.Changes {
 				if change.Type == "update" && row.blocks[path].Source() != change.Diff {
@@ -510,6 +516,24 @@ func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 		ui.Column(c).FillWidth().Gap(6).Children(func() { i.detail(c, &row) })
 	}, 360, 800)
 	tt.SetLocale("zh-Hans")
+	input, output := row.blocks["cmd"], row.blocks["out"]
+	if input.Editor().Buffer.Language().Name != "Shell" || output.Editor().Buffer.Language().Name != "Go" {
+		t.Fatal("recorded command and combined Go source lost their native grammars")
+	}
+	if !output.LineNumbers {
+		t.Fatal("multiline result opened without line numbers")
+	}
+	before := input.LineNumbers
+	mustClick(t, tt, "显示行号 · 反馈")
+	if output.LineNumbers || input.LineNumbers != before {
+		t.Fatal("line number toggle changed the wrong reader")
+	}
+	mustClick(t, tt, "查找代码 · 反馈")
+	tt.Type("package menu")
+	if n, _ := output.Editor().FindMatches(); n != strings.Count(*i.Output, "package menu") || n == 0 {
+		t.Fatalf("native result search returned %d matches", n)
+	}
+	tt.Key(0, ui.KeyEscape)
 	if !row.blocks["cmd"].Wrap || row.blocks["out"].Wrap {
 		t.Fatal("input should wrap by default and output should preserve its lines")
 	}
