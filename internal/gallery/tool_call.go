@@ -21,6 +21,7 @@ type toolCallDemo struct {
 	replay    map[string]*sessionRowState
 
 	commandApproval commandApprovalReplay
+	questions       map[string]*questionReplay
 	history         [4]sessionRowState
 	initial         toolCallRecord
 	planOpen        [4]bool

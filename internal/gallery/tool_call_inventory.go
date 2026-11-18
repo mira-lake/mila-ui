@@ -92,6 +92,7 @@ type inventoryMaterial struct {
 	Related   *inventoryMaterial
 	Execution *sessionEntry
 	approval  commandApproval
+	question  *recordedQuestion
 	facts     []toolCallFact
 }
 
@@ -113,6 +114,16 @@ var inventoryMaterials = func() map[string]inventoryMaterial {
 			for _, payload := range []string{m.Input, m.Output} {
 				if err := json.Unmarshal([]byte(payload), &m.approval); err != nil {
 					panic(err)
+				}
+			}
+		}
+		if key == "callHeadAsk" {
+			for q := &m; q != nil; q = q.Related {
+				q.question = &recordedQuestion{}
+				for _, payload := range []string{q.Input, q.Output} {
+					if err := json.Unmarshal([]byte(payload), q.question); err != nil {
+						panic(err)
+					}
 				}
 			}
 		}
@@ -164,6 +175,9 @@ func (m inventoryMaterial) headerSummary(locale string) string {
 	if m.Plan != nil {
 		return m.Plan.steps.summary(locale, m.Plan.PreviousSteps)
 	}
+	if m.question != nil && m.question.Answer != "" {
+		return m.Summary + " · " + m.question.Answer
+	}
 	if m.approval.Prompt != "" {
 		count := 1 + strings.Count(strings.TrimRight(m.approval.Prompt, "\n"), "\n")
 		return galleryText(locale, "callApprovalCommands", map[string]any{"count": count})
@@ -182,6 +196,9 @@ func (m inventoryMaterial) headerSummary(locale string) string {
 }
 
 func inventoryStatus(m inventoryMaterial) string {
+	if m.question != nil {
+		return m.question.receipt()
+	}
 	switch m.Status {
 	case "completed", "succeeded":
 		return "callDone"
@@ -238,6 +255,20 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		d.commandApproval.render(c, nameWidth, m, state)
 		return
 	}
+	if head.key == "callHeadAsk" && d.source == "families" {
+		if d.questions == nil {
+			d.questions = make(map[string]*questionReplay)
+		}
+		for source := &m; source != nil; source = source.Related {
+			r := d.questions[source.Event]
+			if r == nil {
+				r = &questionReplay{}
+				d.questions[source.Event] = r
+			}
+			r.render(c, nameWidth, source)
+		}
+		return
+	}
 	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon()}
 	if (m.Status == "waiting" || m.Status == "pending") && head.key != "callHeadPermission" && head.key != "callHeadAsk" && head.key != "callHeadSecret" {
 		m.Status = "submitted"
@@ -292,6 +323,8 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			source := " · "
 			if related.Origin == "probe" {
 				source = "callInventoryProtocol"
+			} else if related.Origin == "history" {
+				source = "callAskRelated"
 			}
 			ui.Text(c, text(source)+" · "+related.Provider+" · "+related.Tool).FontSize(12).FontWeight(600)
 			reference := related.Session + " / " + related.Event

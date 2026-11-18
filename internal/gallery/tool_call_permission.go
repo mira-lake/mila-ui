@@ -58,7 +58,7 @@ func (r *commandApprovalReplay) render(c *ui.Context, width float32, m inventory
 				})
 				return
 			}
-			permissionFooter(c, func() {
+			toolCallFooter(c, func() {
 				button.Button(c.Key("replay"), text("callApprovalReplay"), button.ButtonOptions{Icon: icons.RotateCcw(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 					*r = commandApprovalReplay{outcome: "pending", request: sessionRowState{open: true}}
 				})
@@ -90,12 +90,12 @@ func (p permissionProposal) render(c *ui.Context, row *sessionRowState) {
 	row.block(c, "proposal", p.title, p.language, p.body, p.wrap)
 }
 
-func permissionFooter(c *ui.Context, body func()) {
+func toolCallFooter(c *ui.Context, body func()) {
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.End).Gap(6).Children(body)
 }
 
 func permissionDecisions(c *ui.Context, choose func(bool)) {
-	permissionFooter(c, func() {
+	toolCallFooter(c, func() {
 		button.Button(c.Key("deny"), galleryText(c.Locale(), "callDeny"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { choose(false) })
 		button.Button(c.Key("allow"), galleryText(c.Locale(), "callApprovalOnce"), button.ButtonOptions{Icon: icons.Check(), Style: button.ButtonStyle{Size: button.Small}}).OnClick(func() { choose(true) })
 	})

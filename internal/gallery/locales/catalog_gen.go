@@ -34,6 +34,208 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallAskReplay returns a localized message.
+func CallAskReplay() string { return In(i18n.Locale()).CallAskReplay() }
+
+// CallAskReplay returns a localized message.
+func (msgs Messages) CallAskReplay() string {
+	return Catalog.Format(msgs.locale, "callAskReplay", nil)
+}
+
+// CallAskWait returns a localized message.
+func CallAskWait() string { return In(i18n.Locale()).CallAskWait() }
+
+// CallAskWait returns a localized message.
+func (msgs Messages) CallAskWait() string {
+	return Catalog.Format(msgs.locale, "callAskWait", nil)
+}
+
+// CallAskAsync returns a localized message.
+func CallAskAsync() string { return In(i18n.Locale()).CallAskAsync() }
+
+// CallAskAsync returns a localized message.
+func (msgs Messages) CallAskAsync() string {
+	return Catalog.Format(msgs.locale, "callAskAsync", nil)
+}
+
+// CallAskParked returns a localized message.
+func CallAskParked() string { return In(i18n.Locale()).CallAskParked() }
+
+// CallAskParked returns a localized message.
+func (msgs Messages) CallAskParked() string {
+	return Catalog.Format(msgs.locale, "callAskParked", nil)
+}
+
+// CallAskQueued returns a localized message.
+func CallAskQueued() string { return In(i18n.Locale()).CallAskQueued() }
+
+// CallAskQueued returns a localized message.
+func (msgs Messages) CallAskQueued() string {
+	return Catalog.Format(msgs.locale, "callAskQueued", nil)
+}
+
+// CallAskOriginal returns a localized message.
+func CallAskOriginal() string { return In(i18n.Locale()).CallAskOriginal() }
+
+// CallAskOriginal returns a localized message.
+func (msgs Messages) CallAskOriginal() string {
+	return Catalog.Format(msgs.locale, "callAskOriginal", nil)
+}
+
+// CallAskCurrent returns a localized message.
+func CallAskCurrent() string { return In(i18n.Locale()).CallAskCurrent() }
+
+// CallAskCurrent returns a localized message.
+func (msgs Messages) CallAskCurrent() string {
+	return Catalog.Format(msgs.locale, "callAskCurrent", nil)
+}
+
+// CallAskNext returns a localized message.
+func CallAskNext() string { return In(i18n.Locale()).CallAskNext() }
+
+// CallAskNext returns a localized message.
+func (msgs Messages) CallAskNext() string {
+	return Catalog.Format(msgs.locale, "callAskNext", nil)
+}
+
+// CallAskNativeHint returns a localized message.
+func CallAskNativeHint() string { return In(i18n.Locale()).CallAskNativeHint() }
+
+// CallAskNativeHint returns a localized message.
+func (msgs Messages) CallAskNativeHint() string {
+	return Catalog.Format(msgs.locale, "callAskNativeHint", nil)
+}
+
+// CallAskAsyncHint returns a localized message.
+func CallAskAsyncHint() string { return In(i18n.Locale()).CallAskAsyncHint() }
+
+// CallAskAsyncHint returns a localized message.
+func (msgs Messages) CallAskAsyncHint() string {
+	return Catalog.Format(msgs.locale, "callAskAsyncHint", nil)
+}
+
+// CallAskParkedHint returns a localized message.
+func CallAskParkedHint() string { return In(i18n.Locale()).CallAskParkedHint() }
+
+// CallAskParkedHint returns a localized message.
+func (msgs Messages) CallAskParkedHint() string {
+	return Catalog.Format(msgs.locale, "callAskParkedHint", nil)
+}
+
+// CallAskQueuedHint returns a localized message.
+func CallAskQueuedHint() string { return In(i18n.Locale()).CallAskQueuedHint() }
+
+// CallAskQueuedHint returns a localized message.
+func (msgs Messages) CallAskQueuedHint() string {
+	return Catalog.Format(msgs.locale, "callAskQueuedHint", nil)
+}
+
+// CallAskTurnReceipt returns a localized message.
+func CallAskTurnReceipt(asked string, answered string) string {
+	return In(i18n.Locale()).CallAskTurnReceipt(asked, answered)
+}
+
+// CallAskTurnReceipt returns a localized message.
+func (msgs Messages) CallAskTurnReceipt(asked string, answered string) string {
+	return Catalog.Format(msgs.locale, "callAskTurnReceipt", map[string]any{"asked": asked, "answered": answered})
+}
+
+// CallAskNativeReceipt returns a localized message.
+func CallAskNativeReceipt() string { return In(i18n.Locale()).CallAskNativeReceipt() }
+
+// CallAskNativeReceipt returns a localized message.
+func (msgs Messages) CallAskNativeReceipt() string {
+	return Catalog.Format(msgs.locale, "callAskNativeReceipt", nil)
+}
+
+// CallAskFree returns a localized message.
+func CallAskFree() string { return In(i18n.Locale()).CallAskFree() }
+
+// CallAskFree returns a localized message.
+func (msgs Messages) CallAskFree() string {
+	return Catalog.Format(msgs.locale, "callAskFree", nil)
+}
+
+// CallAskDraft returns a localized message.
+func CallAskDraft() string { return In(i18n.Locale()).CallAskDraft() }
+
+// CallAskDraft returns a localized message.
+func (msgs Messages) CallAskDraft() string {
+	return Catalog.Format(msgs.locale, "callAskDraft", nil)
+}
+
+// CallAskSend returns a localized message.
+func CallAskSend() string { return In(i18n.Locale()).CallAskSend() }
+
+// CallAskSend returns a localized message.
+func (msgs Messages) CallAskSend() string {
+	return Catalog.Format(msgs.locale, "callAskSend", nil)
+}
+
+// CallAskLater returns a localized message.
+func CallAskLater() string { return In(i18n.Locale()).CallAskLater() }
+
+// CallAskLater returns a localized message.
+func (msgs Messages) CallAskLater() string {
+	return Catalog.Format(msgs.locale, "callAskLater", nil)
+}
+
+// CallAskResume returns a localized message.
+func CallAskResume() string { return In(i18n.Locale()).CallAskResume() }
+
+// CallAskResume returns a localized message.
+func (msgs Messages) CallAskResume() string {
+	return Catalog.Format(msgs.locale, "callAskResume", nil)
+}
+
+// CallAskQueue returns a localized message.
+func CallAskQueue() string { return In(i18n.Locale()).CallAskQueue() }
+
+// CallAskQueue returns a localized message.
+func (msgs Messages) CallAskQueue() string {
+	return Catalog.Format(msgs.locale, "callAskQueue", nil)
+}
+
+// CallAskAdvance returns a localized message.
+func CallAskAdvance() string { return In(i18n.Locale()).CallAskAdvance() }
+
+// CallAskAdvance returns a localized message.
+func (msgs Messages) CallAskAdvance() string {
+	return Catalog.Format(msgs.locale, "callAskAdvance", nil)
+}
+
+// CallAskEndTurn returns a localized message.
+func CallAskEndTurn() string { return In(i18n.Locale()).CallAskEndTurn() }
+
+// CallAskEndTurn returns a localized message.
+func (msgs Messages) CallAskEndTurn() string {
+	return Catalog.Format(msgs.locale, "callAskEndTurn", nil)
+}
+
+// CallAskIdleHint returns a localized message.
+func CallAskIdleHint() string { return In(i18n.Locale()).CallAskIdleHint() }
+
+// CallAskIdleHint returns a localized message.
+func (msgs Messages) CallAskIdleHint() string {
+	return Catalog.Format(msgs.locale, "callAskIdleHint", nil)
+}
+
+// CallAskChoices returns a localized message.
+func CallAskChoices() string { return In(i18n.Locale()).CallAskChoices() }
+
+// CallAskChoices returns a localized message.
+func (msgs Messages) CallAskChoices() string {
+	return Catalog.Format(msgs.locale, "callAskChoices", nil)
+}
+
+// CallAskRelated returns a localized message.
+func CallAskRelated() string { return In(i18n.Locale()).CallAskRelated() }
+
+// CallAskRelated returns a localized message.
+func (msgs Messages) CallAskRelated() string {
+	return Catalog.Format(msgs.locale, "callAskRelated", nil)
+}
+
 // CallTodoCurrent returns a localized message.
 func CallTodoCurrent() string { return In(i18n.Locale()).CallTodoCurrent() }
 

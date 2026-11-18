@@ -22,16 +22,15 @@ func (f toolCallFact) value(locale string) string {
 
 func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 	var request struct {
-		Question              string
 		Attempt, DelaySeconds int
 	}
 	var result struct {
-		Answer, CompletedAt, Title, Message, Summary string
-		Sent                                         bool
+		CompletedAt, Title, Message, Summary string
+		Sent                                 bool
 	}
 	// Only read the schema for cards with their own presentation.
 	switch key {
-	case "callHeadAsk", "callHeadSecret", "callHeadRetry":
+	case "callHeadSecret", "callHeadRetry":
 		if err := json.Unmarshal([]byte(m.Input), &request); err != nil {
 			panic(err)
 		}
@@ -43,8 +42,6 @@ func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 		panic(err)
 	}
 	switch key {
-	case "callHeadAsk":
-		return []toolCallFact{{label: "callQuestionLabel", text: request.Question}, {label: "callAnswerLabel", text: result.Answer}}
 	case "callHeadSecret":
 		return []toolCallFact{{label: "callDecisionLabel", message: inventoryStatus(m)}, {label: "callTimeLabel", text: result.CompletedAt}}
 	case "callHeadCompact":
