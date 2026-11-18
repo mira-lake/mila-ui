@@ -151,6 +151,7 @@ func (s *State) RestoreBrowserLocation(fragment string) {
 		return
 	}
 	s.Recorders.stopMicrophones()
+	s.ImageViewers.close()
 	s.Mode = "catalog"
 	if modTarget != "" {
 		if s.Browser.Module != modTarget {
@@ -236,6 +237,7 @@ func (s *State) browserGroupOpen(group string) *bool {
 
 func (s *State) browserNavigate(page int, group string) {
 	s.Recorders.stopMicrophones()
+	s.ImageViewers.close()
 	s.browserRemember(true)
 	s.Mode = "catalog"
 	if page >= 0 {
@@ -260,6 +262,7 @@ func (s *State) browserNavigateModule(modKey string) {
 		return
 	}
 	s.Recorders.stopMicrophones()
+	s.ImageViewers.close()
 	s.browserRemember(true)
 	if s.Mode != "module" || s.Browser.Module != modKey {
 		s.Browser.InfoScroll.Y = 0

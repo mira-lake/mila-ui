@@ -204,6 +204,116 @@ func TestModalDismissalAndFocusReturn(t *testing.T) {
 	}
 }
 
+func TestReplacementDismissalReturnsFocusToLiveTrigger(t *testing.T) {
+	for _, tc := range []struct {
+		name, method  string
+		hide, disable bool
+	}{
+		{name: "escape", method: "escape"},
+		{name: "close", method: "close"},
+		{name: "backdrop", method: "backdrop"},
+		{name: "missing trigger", method: "escape", hide: true},
+		{name: "disabled trigger", method: "escape", disable: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state imageviewer.State
+			var replacementTrigger ui.Handle
+			first := imageviewer.Item{
+				Origin: imageviewer.Origin{Window: "w", Source: "page", Item: "first"},
+				Image:  solidBitmap(64, 64),
+				Title:  "First image",
+			}
+			replacement := imageviewer.Item{
+				Origin:  imageviewer.Origin{Window: "w", Source: "page", Item: "second"},
+				Image:   solidBitmap(64, 64),
+				Title:   "Replacement image",
+				Trigger: &replacementTrigger,
+			}
+			hide, disable := false, false
+			tt := ui.NewTester(func(c *ui.Context) {
+				imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
+				ui.Row(c).Gap(16).Padding(24).Children(func() {
+					c.Key("first")
+					imageviewer.Thumbnail(c, &state, first, imageviewer.ThumbnailOptions{})
+					if !hide {
+						c.Key("second")
+						imageviewer.Thumbnail(c, &state, replacement, imageviewer.ThumbnailOptions{Disabled: disable})
+					}
+				})
+			}, 800, 600)
+			tt.SetLocale("en")
+			if err := tt.Click("Inspect image: First image"); err != nil {
+				t.Fatal(err)
+			}
+
+			state.Open(replacement)
+			hide, disable = tc.hide, tc.disable
+			tt.Frame()
+			tt.Advance(250 * time.Millisecond)
+			switch tc.method {
+			case "escape":
+				tt.Key(0, ui.KeyEscape)
+			case "close":
+				if err := tt.Click("Close image viewer"); err != nil {
+					t.Fatal(err)
+				}
+			case "backdrop":
+				tt.ClickAt(12, 320)
+			}
+			tt.Advance(250 * time.Millisecond)
+			hide, disable = false, false
+			tt.Frame()
+			wantFocus := "Inspect image: Replacement image"
+			if tc.hide || tc.disable {
+				wantFocus = "Inspect image: First image"
+			}
+			if state.IsOpen() || !tt.Focused(wantFocus) {
+				t.Fatalf("after dismissal: open=%v, want closed and focus on %q", state.IsOpen(), wantFocus)
+			}
+			if tt.FramePending() {
+				t.Fatal("dismissed viewer did not settle")
+			}
+		})
+	}
+}
+
+func TestStageDismissalAfterCanceledPressAndRemount(t *testing.T) {
+	var state imageviewer.State
+	state.Open(imageviewer.Item{Image: solidBitmap(64, 64)})
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		if mounted {
+			imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
+		}
+	}, 800, 600)
+	tt.Advance(250 * time.Millisecond)
+
+	tt.Press(12, 320)
+	tt.Release(400, 320)
+	if !state.IsOpen() {
+		t.Fatal("release far from the press was treated as a backdrop tap")
+	}
+	tt.Press(12, 320)
+	tt.CancelPress()
+	if !state.IsOpen() {
+		t.Fatal("canceled press dismissed viewer")
+	}
+	tt.Press(12, 320)
+	mounted = false
+	tt.Frame()
+	mounted = true
+	tt.Frame()
+	tt.Release(12, 320)
+	if !state.IsOpen() {
+		t.Fatal("press from the previous mount dismissed viewer")
+	}
+	tt.ClickAt(12, 320)
+	tt.Advance(250 * time.Millisecond)
+	if state.IsOpen() || tt.FramePending() {
+		t.Fatal("fresh backdrop tap after remount did not close and settle viewer")
+	}
+}
+
 func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 	cases := []struct {
 		name  string

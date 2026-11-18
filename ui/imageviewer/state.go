@@ -85,6 +85,7 @@ type State struct {
 	dragStartY     float32
 	dragOriginPanX float32
 	dragOriginPanY float32
+	backdropTap    bool
 }
 
 // Open freezes item's occurrence identity, increments the request generation,
@@ -99,6 +100,7 @@ func (s *State) Open(item Item) Request {
 	s.lastEffective = 0
 	s.dragActive = false
 	s.dragMoved = false
+	s.backdropTap = false
 	return s.req
 }
 
@@ -106,14 +108,11 @@ func (s *State) Open(item Item) Request {
 // fail, and releases references to the opened item and trigger handle.
 func (s *State) Close() {
 	s.open = false
-	s.finishDismiss()
-}
-
-func (s *State) finishDismiss() {
 	s.req.Generation++
 	s.item = Item{}
 	s.dragActive = false
 	s.dragMoved = false
+	s.backdropTap = false
 	s.pending = actionNone
 }
 
@@ -135,12 +134,15 @@ func (s *State) Apply(req Request, item Item) bool {
 	if !s.open || req != s.req || item.Origin != req.Origin {
 		return false
 	}
-	oldW, _ := ui.ImageSize(s.item.Image)
-	newW, _ := ui.ImageSize(item.Image)
+	oldW, oldH := ui.ImageSize(s.item.Image)
+	newW, newH := ui.ImageSize(item.Image)
 	if item.Trigger == nil {
 		item.Trigger = s.item.Trigger
 	}
-	if s.mode == zoomCustom && oldW > 0 && newW > 0 && oldW != newW {
+	if s.mode == zoomFit && (oldW != newW || oldH != newH) {
+		// A zoom command before the next layout must use the new fit scale.
+		s.lastFitScale = 0
+	} else if s.mode == zoomCustom && oldW > 0 && newW > 0 && oldW != newW {
 		adjusted := s.scale * (oldW / newW)
 		if finitePositive(adjusted) {
 			s.scale = adjusted
@@ -217,10 +219,9 @@ func (s *State) ZoomIn() {
 	if !s.open {
 		return
 	}
-	if s.lastEffective > 0 {
+	if s.lastFitScale > 0 {
 		cur := s.currentScale(s.lastFitScale)
-		next := max(cur, min(maxManualScale, cur*zoomStepFactor))
-		s.setScaleCentered(next)
+		s.setScaleCentered(clampZoom(cur*zoomStepFactor, cur))
 		return
 	}
 	s.pending = actionStepIn
@@ -232,10 +233,9 @@ func (s *State) ZoomOut() {
 	if !s.open {
 		return
 	}
-	if s.lastEffective > 0 {
+	if s.lastFitScale > 0 {
 		cur := s.currentScale(s.lastFitScale)
-		next := min(cur, max(minManualScale, cur/zoomStepFactor))
-		s.setScaleCentered(next)
+		s.setScaleCentered(clampZoom(cur/zoomStepFactor, cur))
 		return
 	}
 	s.pending = actionStepOut
@@ -285,6 +285,12 @@ func clampScale(v, fit float32) float32 {
 		hi = max(hi, fit)
 	}
 	return max(lo, min(hi, v))
+}
+
+// A fitted or resolution-preserving scale can lie outside manual limits.
+// Allow steps back toward those limits without jumping to the nearest limit.
+func clampZoom(next, current float32) float32 {
+	return max(min(minManualScale, current), min(max(maxManualScale, current), next))
 }
 
 func clampPanAxis(pan, imgSpan, stageSpan float32) float32 {
