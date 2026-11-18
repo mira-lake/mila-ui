@@ -262,9 +262,11 @@ func resolveTagColors(c *ui.Context, tone TagTone, variant TagVariant, custom ui
 	return out
 }
 
-func applyTagDisabled(colors tagFaceColors) tagFaceColors {
-	colors.fg = theme.ScaleAlpha(colors.fg, .48)
-	colors.bg = theme.ScaleAlpha(colors.bg, .55)
+func applyTagDisabled(t *ui.Theme, colors tagFaceColors) tagFaceColors {
+	// Keep the metadata readable against the softened fill, including solid
+	// tags whose enabled ink was chosen for an opaque semantic color.
+	colors.fg = t.TextMuted.Mix(t.Text, .4)
+	colors.bg = colors.bg.Alpha(min(float32(colors.bg.A)/255, .12))
 	colors.edge = theme.ScaleAlpha(colors.edge, .55)
 	return colors
 }
@@ -336,9 +338,6 @@ func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
 // expire after this build pass.
 func Tag(c *ui.Context, label string, o TagOptions) ui.Element {
 	colors := resolveTagColors(c, o.Tone, o.Variant, o.Color, o.Borderless)
-	if o.Disabled {
-		colors = applyTagDisabled(colors)
-	}
 	padStart := tagPadX
 	if o.Icon != nil {
 		padStart = tagIconPad
@@ -349,8 +348,11 @@ func Tag(c *ui.Context, label string, o TagOptions) ui.Element {
 	}
 	row := ui.Row(c).MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
 		Padding(0, tagPadX).PaddingStart(padStart).PaddingEnd(padEnd).
-		Gap(tagGap).AlignItems(ui.Center).Radius(tagRadius).
-		Background(colors.bg).Border(1, colors.edge).Disabled(o.Disabled)
+		Gap(tagGap).AlignItems(ui.Center).Radius(tagRadius).Disabled(o.Disabled).DimDisabled(false)
+	if row.IsDisabled() {
+		colors = applyTagDisabled(c.Theme(), colors)
+	}
+	row.Background(colors.bg).Border(1, colors.edge)
 
 	row.Children(func() {
 		renderLabel := func() {
@@ -410,7 +412,7 @@ func Tag(c *ui.Context, label string, o TagOptions) ui.Element {
 func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 	disabled := o.Disabled || url == ""
 	colors := resolveTagColors(c, o.Tone, o.Variant, o.Color, o.Borderless)
-	link := ui.Link(c, label, url).Label(label).Disabled(disabled).
+	link := ui.Link(c, label, url).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
 		Padding(3, tagPadX).Radius(tagRadius).
 		FontSize(theme.FontCaption).FontWeight(500).LineHeight(1.34).
@@ -419,7 +421,7 @@ func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
 	bg, fg, edge := colors.bg, colors.fg, colors.edge
 	switch {
 	case link.IsDisabled():
-		disabledColors := applyTagDisabled(colors)
+		disabledColors := applyTagDisabled(c.Theme(), colors)
 		bg, fg, edge = disabledColors.bg, disabledColors.fg, disabledColors.edge
 		link.Cursor(ui.CursorDefault)
 	case link.Pressed():
@@ -508,7 +510,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.E
 		}
 	}
 
-	cb := ui.CheckboxBase(c, checked).Label(label).Disabled(disabled).
+	cb := ui.CheckboxBase(c, checked).Label(label).Disabled(disabled).DimDisabled(false).
 		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
 		Gap(tagGap).AlignItems(ui.Center).Radius(tagRadius)
 
@@ -521,7 +523,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.E
 	bg, fg, edge := colors.bg, colors.fg, colors.edge
 	switch {
 	case cb.IsDisabled():
-		disabledColors := applyTagDisabled(colors)
+		disabledColors := applyTagDisabled(c.Theme(), colors)
 		bg, fg, edge = disabledColors.bg, disabledColors.fg, disabledColors.edge
 	case cb.Pressed():
 		bg = tagInteractionFill(colors, on && o.Variant == TagSolid, true)
@@ -537,11 +539,7 @@ func CheckableTag(c *ui.Context, checked *bool, label string, o TagOptions) ui.E
 	cb.Children(func() {
 		spin := o.Spin && on && !cb.IsDisabled() && !o.ReduceMotion && !c.Preferences().ReduceMotion
 		tagLeadingIcon(c, o.Icon, fg, spin)
-		weight := 500
-		if on {
-			weight = 600
-		}
-		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(weight).LineHeight(1.33).
+		ui.Text(c, label).FontSize(theme.FontCaption).FontWeight(500).LineHeight(1.33).
 			TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).AccessHidden(true)
 	})
 	return cb
