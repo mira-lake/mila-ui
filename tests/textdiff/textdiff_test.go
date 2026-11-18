@@ -53,10 +53,14 @@ func TestNativeWrappingSelectionAndDisplay(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		display := textdiff.Combined
 		width := float32(600)
+		appearance := dark
+		mounted := true
 		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(dark))
+			c.SetTheme(theme.Theme(appearance))
 			ui.Column(c).Width(width).Padding(20).Children(func() {
-				textdiff.View(c.Key("diff"), cmp, textdiff.Options{Description: "Text comparison", Display: display})
+				if mounted {
+					textdiff.View(c.Key("diff"), cmp, textdiff.Options{Description: "Text comparison", Display: display})
+				}
 			})
 		}, 680, 480)
 		if !tt.HasText("明天") || !tt.HasText("下周") {
@@ -69,12 +73,22 @@ func TestNativeWrappingSelectionAndDisplay(t *testing.T) {
 			t.Fatal("missing insertion role")
 		}
 		wide, _ := tt.Find(combined)
+		if err := tt.Click(combined); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(ui.Ctrl, ui.KeyA)
 		width = 260
+		appearance = !dark
 		tt.Frame()
 		narrow, _ := tt.Find(combined)
 		if narrow.H <= wide.H {
 			t.Fatalf("no native wrapping: %v -> %v", wide, narrow)
 		}
+		tt.Key(ui.Ctrl, ui.KeyC)
+		if got := tt.Clipboard(); got != combined {
+			t.Fatalf("resize and appearance change lost selection: %q", got)
+		}
+		appearance = dark
 		for _, mode := range []textdiff.Display{textdiff.Combined, textdiff.OriginalOnly, textdiff.ReplacementOnly} {
 			display = mode
 			tt.Frame()
@@ -94,6 +108,12 @@ func TestNativeWrappingSelectionAndDisplay(t *testing.T) {
 				t.Fatalf("display %v copied %q, want %q", mode, tt.Clipboard(), want)
 			}
 		}
+		mounted = false
+		tt.Frame()
+		if tt.HasText(combined) || tt.HasText(after) {
+			t.Fatal("unmounted diff remained in the text tree")
+		}
+		mounted = true
 		display = textdiff.Combined
 		tt.Frame()
 		if err := tt.Click(combined); err != nil {

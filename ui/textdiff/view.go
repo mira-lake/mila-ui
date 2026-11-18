@@ -40,19 +40,28 @@ func View(c *ui.Context, comparison *Comparison, o Options) ui.Element {
 	if lineHeight <= 0 {
 		lineHeight = 1.7
 	}
-	root := ui.Text(c, "").FillWidth().MinWidth(0).FontSize(size).LineHeight(lineHeight).Selectable()
+	var source string
+	var segments []Segment
+	if comparison != nil {
+		switch o.Display {
+		case OriginalOnly:
+			source = comparison.Original()
+		case ReplacementOnly:
+			source = comparison.Replacement()
+		default:
+			segments = comparison.segments
+		}
+	}
+	root := ui.Text(c, source).FillWidth().MinWidth(0).FontSize(size).LineHeight(lineHeight).Selectable()
 	if o.Description != "" {
 		root.Description(o.Description)
 	}
-	if comparison == nil {
+	if len(segments) == 0 {
 		return root
 	}
 	root.Children(func() {
-		for i, s := range comparison.segments {
-			if o.Display == OriginalOnly && s.Kind == Inserted || o.Display == ReplacementOnly && s.Kind == Deleted {
-				continue
-			}
-			if o.Display == OriginalOnly || o.Display == ReplacementOnly || s.Kind == Unchanged {
+		for i, s := range segments {
+			if s.Kind == Unchanged {
 				ui.Text(c.Key(i), s.Text)
 				continue
 			}
