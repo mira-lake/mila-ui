@@ -39,8 +39,8 @@ const (
 )
 
 // SelectOptions styles both single and multiple choice fields. Query enables
-// native editable search when non-nil; retain it outside rendering. Typing is
-// not selection and never creates a new option. Clearable enables an explicit
+// native editable search when non-nil; retain it outside rendering. Closing
+// the popup clears the query. Typing is not selection and never creates a new option. Clearable enables an explicit
 // clear action. MissingLabels retains host-known names of out-of-catalog IDs.
 // Loading/Error suppress candidates without changing existing selections.
 type SelectOptions struct {

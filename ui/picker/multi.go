@@ -45,6 +45,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 	compactMulti := o.Variant == SelectMinimal && multiple != nil && len(ids) > 0 && *query == "" && !frame.FocusWithin()
 	compactEditor := compactSingle || compactMulti
 	var cb ui.ComboboxParts
+	wasOpen := ui.Local(frame, "searchOpen", func() bool { return false })
 	frame.Children(func() {
 		vertical, insetStart, insetEnd, gap := float32(4), float32(12), float32(12), theme.SpaceMicro
 		if o.Variant == SelectMinimal {
@@ -144,7 +145,14 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			cb.SetOpen(false)
 		})
 		c.Key("disclose")
-		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, o.Variant).OnClick(func() { cb.SetOpen(!cb.Open()); cb.Input.Focus() })
+		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, o.Variant).OnClick(func() {
+			open := !cb.Open()
+			if !open {
+				*query = ""
+			}
+			cb.SetOpen(open)
+			cb.Input.Focus()
+		})
 	})
 	frame.OnClick(func() {
 		if !disabled {
@@ -218,6 +226,11 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 			}
 		}
 	}
+	// MyGo may dismiss the popup before constructing the next set of parts.
+	if *wasOpen && !cb.Open() {
+		*query = ""
+	}
+	*wasOpen = cb.Open()
 	selectFrameState(c, frame, o)
 	return frame
 }
