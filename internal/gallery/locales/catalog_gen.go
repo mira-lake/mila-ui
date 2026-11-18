@@ -98,6 +98,14 @@ func (msgs Messages) CallAskNext() string {
 	return Catalog.Format(msgs.locale, "callAskNext", nil)
 }
 
+// CallAskReplyHere returns a localized message.
+func CallAskReplyHere() string { return In(i18n.Locale()).CallAskReplyHere() }
+
+// CallAskReplyHere returns a localized message.
+func (msgs Messages) CallAskReplyHere() string {
+	return Catalog.Format(msgs.locale, "callAskReplyHere", nil)
+}
+
 // CallAskNativeHint returns a localized message.
 func CallAskNativeHint() string { return In(i18n.Locale()).CallAskNativeHint() }
 
@@ -194,22 +202,6 @@ func CallAskQueue() string { return In(i18n.Locale()).CallAskQueue() }
 // CallAskQueue returns a localized message.
 func (msgs Messages) CallAskQueue() string {
 	return Catalog.Format(msgs.locale, "callAskQueue", nil)
-}
-
-// CallAskAdvance returns a localized message.
-func CallAskAdvance() string { return In(i18n.Locale()).CallAskAdvance() }
-
-// CallAskAdvance returns a localized message.
-func (msgs Messages) CallAskAdvance() string {
-	return Catalog.Format(msgs.locale, "callAskAdvance", nil)
-}
-
-// CallAskEndTurn returns a localized message.
-func CallAskEndTurn() string { return In(i18n.Locale()).CallAskEndTurn() }
-
-// CallAskEndTurn returns a localized message.
-func (msgs Messages) CallAskEndTurn() string {
-	return Catalog.Format(msgs.locale, "callAskEndTurn", nil)
 }
 
 // CallAskIdleHint returns a localized message.

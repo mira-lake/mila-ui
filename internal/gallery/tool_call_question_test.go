@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
@@ -75,17 +76,24 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				t.Fatal("queued answer presented as delivered")
 			}
 			shot(t, tt, "question-queue-"+tc.locale)
-			click("callAskAdvance")
-			mustClick(t, tt, header(queuedSummary, "callAskNext"))
+			remaining := r.turnEndsAt.Sub(tt.Now())
+			tt.Advance(remaining - time.Millisecond)
+			if r.phase != questionQueued {
+				t.Fatal("answer was delivered before the asking turn ended")
+			}
+			tt.Advance(time.Millisecond)
+			if r.phase != questionDelivered || !r.open || !tt.HasText(header(queuedSummary, "callAskNext")) {
+				t.Fatal("queued answer needs another user action, or receipt closed itself")
+			}
 			for _, idle := range []bool{false, true} {
 				click("callAskReplay")
 				mustClick(t, tt, m.question.Options[0].Label)
 				if idle {
 					click("callAskLater")
 					mustClick(t, tt, header(m.Summary, "callAskParked"))
-					click("callAskEndTurn")
+					tt.Advance(r.turnEndsAt.Sub(tt.Now()))
 					click("callAskResume")
-					if !tt.HasText(text("callAskIdleHint")) {
+					if !tt.HasText(text("callAskIdleHint")) || tt.HasText(text("callAskQueue")) {
 						t.Fatal("end of asking turn lost")
 					}
 				}
@@ -104,11 +112,56 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				t.Fatal("native form exposed message actions")
 			}
 			mustClick(t, tt, n.question.Options[0].Label)
+			tt.Advance(time.Hour)
+			if tt.HasText(text("callAskQueue")) || !tt.HasText(header(n.Summary, "callAskWait")) {
+				t.Fatal("waiting for native input incorrectly advanced the turn")
+			}
 			shot(t, tt, "question-native-"+tc.locale)
 			click("callAskSend")
 			mustClick(t, tt, header(n.Summary+" · "+n.question.Options[0].Label, "callAskOriginal"))
 			if !tt.HasText(text("callAskNativeReceipt")) || !tt.HasText(header(m.Summary+" · "+m.question.Options[0].Label, "callAskNext")) {
 				t.Fatal("answer altered the other question")
+			}
+		})
+	}
+}
+
+func TestToolCallQuestionRequiresIndependentTurnForQueuing(t *testing.T) {
+	m := inventoryMaterials["callHeadAsk"]
+	q := *m.question
+	if got := q.independentTurnDuration(); got != 7917*time.Millisecond {
+		t.Fatalf("recorded turn ended after %v", got)
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*recordedQuestion)
+	}{
+		{"explicitly blocked", func(q *recordedQuestion) { q.IsBlocking = true }},
+		{"waiting on original request", func(q *recordedQuestion) { q.ResponseCapability = "live" }},
+		{"unknown turn end", func(q *recordedQuestion) { q.AskingTurnCompletedAt = time.Time{} }},
+		{"answer preceded turn end", func(q *recordedQuestion) { q.AnswerReceivedAt = q.AskedAt }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			record := m
+			source := q
+			tc.change(&source)
+			record.question = &source
+			r := questionReplay{open: true}
+			tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, &record) }, 780, 480)
+			tt.SetLocale("en")
+			mustClick(t, tt, "Replay question")
+			mustClick(t, tt, source.Options[0].Label)
+			if source.independentTurnDuration() != 0 || tt.HasText("Send next turn") || tt.HasText("Answer later") {
+				t.Fatal("pending question exposed a deferred route")
+			}
+			r.submit(&source, true, tt.Now())
+			tt.Advance(time.Minute)
+			if r.phase != questionPending || !r.open || r.submitted != "" {
+				t.Fatal("guard accepted a deferred submit or synthesized a turn end")
+			}
+			mustClick(t, tt, "Reply")
+			if r.phase != questionDelivered || r.submitted != source.Options[0].Label {
+				t.Fatal("could not answer in place")
 			}
 		})
 	}

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -11,13 +12,26 @@ import (
 )
 
 type recordedQuestion struct {
-	Question, ResponseCapability, Answer, Status string
-	QuestionTurn, AnswerTurn                     int
-	AllowCustomAnswer                            *bool
-	Options                                      []struct{ Label, Description string }
+	Question, ResponseCapability, Answer, Status     string
+	QuestionTurn, AnswerTurn                         int
+	AllowCustomAnswer                                *bool
+	IsBlocking                                       bool
+	AskedAt, AskingTurnCompletedAt, AnswerReceivedAt time.Time
+	Options                                          []struct{ Label, Description string }
 }
 
 func (q *recordedQuestion) message() bool { return q.ResponseCapability == "message" }
+
+// Playback can advance without input only when this message's asking turn
+// actually finished before the reply. A live host supplies its own turn events.
+func (q *recordedQuestion) independentTurnDuration() time.Duration {
+	if !q.message() || q.IsBlocking || q.AskedAt.IsZero() ||
+		!q.AskingTurnCompletedAt.After(q.AskedAt) || !q.AnswerReceivedAt.After(q.AskingTurnCompletedAt) ||
+		q.QuestionTurn <= 0 || q.AnswerTurn <= q.QuestionTurn {
+		return 0
+	}
+	return q.AskingTurnCompletedAt.Sub(q.AskedAt)
+}
 
 func (q *recordedQuestion) receipt() string {
 	switch {
@@ -47,7 +61,7 @@ const (
 // A replay belongs to one question event. The submitted text is frozen before
 // queuing, independently of the editable selection and the historical receipt.
 type questionReplay struct {
-	turnEnded                 bool
+	turnEndsAt                time.Time
 	open                      bool
 	phase                     questionPhase
 	choice                    int // 0 is unselected, -1 is the free-text option.
@@ -64,8 +78,16 @@ func (r *questionReplay) answer(q *recordedQuestion) string {
 	return ""
 }
 
-func (r *questionReplay) submit(q *recordedQuestion, queue bool) {
-	if r.phase != questionPending || (queue && !q.message()) {
+func (r *questionReplay) canQueue(q *recordedQuestion, now time.Time) bool {
+	return q.message() && !q.IsBlocking && now.Before(r.turnEndsAt)
+}
+
+func (r *questionReplay) turnEnded(now time.Time) bool {
+	return !r.turnEndsAt.IsZero() && !now.Before(r.turnEndsAt)
+}
+
+func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) {
+	if r.phase != questionPending || (queue && !r.canQueue(q, now)) {
 		return
 	}
 	answer := r.answer(q)
@@ -79,16 +101,28 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool) {
 	}
 	r.phase, r.receipt = questionDelivered, "callAskOriginal"
 	if q.message() {
-		// The replay starts with an active turn that accepts steering.
-		r.receipt = "callAskCurrent"
-		if r.turnEnded {
+		switch {
+		case r.turnEnded(now):
 			r.receipt = "callAskNext"
+		case r.canQueue(q, now):
+			r.receipt = "callAskCurrent"
+		default:
+			r.receipt = "callHeadAskStatus"
 		}
 	}
 }
 
 func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial) {
 	q := m.question
+	now := c.Now()
+	switch r.phase {
+	case questionPending, questionParked, questionQueued:
+		if r.canQueue(q, now) {
+			c.After(r.turnEndsAt.Sub(now))
+		} else if r.phase == questionQueued && r.turnEnded(now) {
+			r.phase, r.receipt = questionDelivered, "callAskNext"
+		}
+	}
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	answer, status := "", ""
 	o := card.ToolCallOptions{NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle()}
@@ -96,9 +130,12 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	case questionHistory:
 		answer, status = q.Answer, q.receipt()
 	case questionPending:
-		if q.message() {
+		switch {
+		case r.turnEnded(now):
+			status = "callNeedsAnswer"
+		case r.canQueue(q, now):
 			status = "callAskAsync"
-		} else {
+		default:
 			status, o.Attention = "callAskWait", true
 		}
 	case questionParked:
@@ -113,7 +150,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 	}
 	o.Status = text(status)
 	o.Detail = func() { r.detail(c, q, answer) }
-	if r.open {
+	if r.open && r.phase != questionQueued {
 		o.Actions = func() { toolCallFooter(c, func() { r.actions(c, q) }) }
 	}
 
@@ -128,16 +165,19 @@ func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, answer strin
 	switch r.phase {
 	case questionPending:
 		r.editor(c, q)
-		hint = text("callAskNativeHint")
-		if q.message() {
+		switch {
+		case r.turnEnded(c.Now()):
+			hint = text("callAskIdleHint")
+		case r.canQueue(q, c.Now()):
 			hint = text("callAskAsyncHint")
-			if r.turnEnded {
-				hint = text("callAskIdleHint")
-			}
+		case q.message():
+			hint = text("callAskReplyHere")
+		default:
+			hint = text("callAskNativeHint")
 		}
 	case questionParked:
 		hint = text("callAskParkedHint")
-		if r.turnEnded {
+		if r.turnEnded(c.Now()) {
 			hint += " " + text("callAskIdleHint")
 		}
 	default:
@@ -174,20 +214,20 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 	switch r.phase {
 	case questionPending:
 		valid := r.answer(q) != ""
-		if q.message() {
+		if r.canQueue(q, c.Now()) {
 			action("callAskLater", button.Quiet, true, func() { r.phase, r.open = questionParked, false })
-			action("callAskQueue", button.Quiet, valid, func() { r.submit(q, true) })
+			action("callAskQueue", button.Quiet, valid, func() { r.submit(q, true, c.Now()) })
 		}
-		action("callAskSend", button.Primary, valid, func() { r.submit(q, false) })
+		action("callAskSend", button.Primary, valid, func() { r.submit(q, false, c.Now()) })
 	case questionParked:
-		if !r.turnEnded {
-			action("callAskEndTurn", button.Quiet, true, func() { r.turnEnded = true })
-		}
 		action("callAskResume", button.Primary, true, func() { r.phase = questionPending })
-	case questionQueued:
-		action("callAskAdvance", button.Quiet, true, func() { r.phase, r.receipt, r.open = questionDelivered, "callAskNext", false })
-	default:
-		action("callAskReplay", button.Quiet, true, func() { *r = questionReplay{open: true, phase: questionPending} })
+	case questionHistory, questionDelivered:
+		action("callAskReplay", button.Quiet, true, func() {
+			*r = questionReplay{open: true, phase: questionPending}
+			if duration := q.independentTurnDuration(); duration > 0 {
+				r.turnEndsAt = c.Now().Add(duration)
+			}
+		})
 	}
 }
 
