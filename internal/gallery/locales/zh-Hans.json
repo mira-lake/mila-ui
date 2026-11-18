@@ -5451,6 +5451,7 @@
   "keybindingsCmd_TerminalNew": "新建终端会话",
   "keybindingsCmd_TerminalToggle": "切换底部终端",
   "keybindingsCmd_ThemeToggle": "切换明暗主题",
+  "keybindingsConflictRejected": "此快捷键将与「%s」冲突。请先清除或改用其他快捷键。",
   "keybindingsContractBody": "本页在宿主侧组合 ui/input 搜索框、ui/button 工具栏动作、ui/picker 最小化适用条件选择器、ui/surface 对话框、ui.Scroll 长列表与 ui/shortcut.Recorder。分组列表、搜索词、When 表达式求值及自定义覆盖 JSON 完全归调用方持有，不向基础录入器塞入整页设置模型；每一行以稳定命令 ID 设键，筛选隐藏录入中的行时自动取消捕获且不串行。",
   "keybindingsContractTitle": "页面组合与状态归属",
   "keybindingsCopyJSON": "复制 JSON",

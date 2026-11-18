@@ -51,7 +51,7 @@ ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Childr
             })
             ui.Column(c).FillWidth().Radius(theme.RadiusPanel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Clip().Children(func() {
                 for pos, idx := range group.Indices {
-                    item := &host.Items[idx]
+                    item := host.Items[idx] // Each row has a stable address across append and reset.
                     c.Key(item.ID) // Stable binding ID preserves state across search filtering
                     row := ui.Column(c).FillWidth().Gap(8).Padding(12, 18)
                     if pos > 0 {
@@ -68,8 +68,7 @@ ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Childr
                         Clearable:          true,
                         HasReset:           !item.Custom,
                         ResetValue:         item.Default,
-                        Bindings:           host.ActiveBindings(),
-                        ScopesOverlap:      host.ScopesOverlap,
+                        ConflictFunc:       host.FindConflict,
                         OnChange: func(d shortcut.ChangeDetail) {
                             host.ApplyKeybindingChange(d, %t)
                         },
@@ -81,9 +80,11 @@ ui.Scroll(c).TrackScroll(&host.Scroll).FillWidth().MaxHeight(520).Gap(20).Childr
                                 ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
                                     ui.Text(c, %s).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
                                     c.Key("when")
-                                    picker.Select(c, &item.Scope, host.WhenOptions, picker.SelectOptions{
-                                        Variant: picker.SelectMinimal,
-                                        Label:   item.Title + " When",
+                                    scope := item.Scope
+                                    picker.Select(c, &scope, host.WhenOptions, picker.SelectOptions{
+                                        Variant:  picker.SelectMinimal,
+                                        Label:    item.Title + " When",
+                                        OnChange: func() { host.ChangeScope(item, scope) },
                                     }).Font("monospace").FontSize(theme.FontCaption)
                                 })
                             })
