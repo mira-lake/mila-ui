@@ -910,6 +910,9 @@
     }
   },
   "drawerClose": "关闭面板",
+  "panelFullTitle": "查看完整标题：{title}",
+  "panelExpand": "放大面板",
+  "panelRestore": "恢复面板",
   "markdownFind": "文内查找",
   "imageViewerLabel": "图片查看器",
   "imageViewerOpen": "放大查看",

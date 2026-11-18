@@ -3,6 +3,7 @@ package surface
 import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -27,10 +28,13 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 	return ui.Row(c).Height(44).Shrink(0).Padding(0, 12).Gap(theme.SpaceMicro).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() {
 		c.Key("panel-title")
-		title := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(32).Justify(ui.Start).Label("查看完整标题：" + o.Title)
+		title := ui.ButtonBase(c).Grow(1).MinWidth(0).Height(32).Justify(ui.Start).
+			Label(i18n.Text(c, "panelFullTitle", map[string]any{"title": o.Title}))
 		show := ui.Local(title, "full-title", func() bool { return false })
-		title.Children(func() { ui.Text(c, o.Title).SingleLine().MinWidth(0).FontWeight(600) }).OnClick(func() { *show = !*show })
-		Popover(c, title, show, func() { ui.Text(c, o.Title).Selectable() })
+		title.HasPopup(ui.PopupDialog).Expanded(*show).
+			Children(func() { ui.Text(c, o.Title).SingleLine().MinWidth(0).FontWeight(600) }).
+			OnClick(func() { *show = !*show })
+		Popover(c, title, show, func() { ui.Text(c, o.Title).Selectable() }).Role(ui.RoleDialog).Label(o.Title)
 		if o.Status != "" {
 			ui.Text(c, o.Status).FontSize(theme.FontCaption).TextColor(theme.Colors(c.Theme().Dark).Secondary).SingleLine().MaxWidth(90)
 		}
@@ -46,25 +50,33 @@ func PanelHeader(c *ui.Context, o PanelHeaderOptions) ui.Element {
 			b.Children(func() { ui.Icon(c, icon).Size(16, 16) }).OnClick(fn)
 		}
 		if o.Expand != nil {
-			label, icon := "放大面板", panelExpand
+			message, icon := "panelExpand", panelExpand
 			if o.Expanded {
-				label, icon = "恢复面板", panelRestore
+				message, icon = "panelRestore", panelRestore
 			}
-			iconAction("panel-expand", label, icon, o.Expand)
+			iconAction("panel-expand", i18n.Text(c, message, nil), icon, o.Expand)
 		}
 		if o.Close != nil {
-			iconAction("panel-close", "关闭面板", panelClose, o.Close)
+			iconAction("panel-close", i18n.Text(c, "drawerClose", nil), panelClose, o.Close)
 		}
 	})
 }
 
-// StylePopover styles a native PopoverBase panel as a surface. Build a ui.Scroll child for long content; AttachTo keeps the native edge/available-height constraints.
+const (
+	popoverEdge    = 12
+	popoverGap     = 6
+	popoverPadding = 16
+	popoverBorder  = 1
+)
+
+// StylePopover styles a native PopoverBase panel as a surface. Size the panel
+// for the available room and build a ui.Scroll child for long content.
 func StylePopover(c *ui.Context, panel ui.Element, appearance ...*theme.Appearance) ui.Element {
 	w, h := c.Size()
 	panel = styleOverlaySurface(panel, c.Theme().Surface, appearance)
-	return panel.Column().Width(min(340, w-24)).MaxHeight(max(80, h-24)).MinWidth(0).
-		AttachEdgeMargin(12).Margin(6, 0, 0, 0).Padding(16).Gap(theme.SpaceControl).Radius(theme.RadiusPanel).
-		Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .2))
+	return panel.Column().Width(min(340, w-2*popoverEdge)).MaxHeight(max(80, h-2*popoverEdge)).MinWidth(0).
+		AttachEdgeMargin(popoverEdge).Margin(popoverGap, 0, 0, 0).Padding(popoverPadding).Gap(theme.SpaceControl).Radius(theme.RadiusPanel).
+		Border(popoverBorder, c.Theme().Border).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .2))
 }
 
 // SurfaceOptions selects local dialog/drawer geometry without changing identity.
@@ -75,12 +87,19 @@ type SurfaceOptions struct {
 	Appearance       *theme.Appearance
 }
 
+type overlayKey uint64
+
 // Surface uses native DialogBase for modal focus, top-layer dismissal and return
 // focus. It only changes *open; submission, cancellation and persistence belong
-// to the caller. Key before calling; body callbacks run only while open.
+// to the caller. Key before calling. Callbacks build while the panel is mounted.
 func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer func(), scroll *ui.ScrollState) ui.Element {
+	// Consume the caller's key in its own scope whether the overlay is open or closed.
+	identity := ui.Box(c).Hidden(true)
+	if !*open {
+		return ui.Element{}
+	}
 	w, h := c.Size()
-	return ui.DialogBase(c, open, func(back, panel ui.Element) {
+	panel := ui.DialogBase(c.Key(overlayKey(identity.ID())), open, func(back, panel ui.Element) {
 		back.Background(ui.RGBA(0, 0, 0, .4))
 		pw, ph := min(float32(560), w-24), min(float32(620), h-24)
 		full := o.Expanded || (o.Drawer && w < 720)
@@ -95,6 +114,9 @@ func Surface(c *ui.Context, open *bool, o SurfaceOptions, header, body, footer f
 		if o.Drawer || full {
 			panel.Radius(0)
 		}
+	})
+	// DialogBase records the opener before an AutoFocus descendant is built.
+	return panel.Children(func() {
 		if header != nil {
 			header()
 		}
@@ -144,14 +166,36 @@ func Card(c *ui.Context, kind CardKind) ui.Element {
 
 // Popover builds interactive content in a native anchored popover with a
 // scrolling body limited to the larger available side of the anchor.
-// Key the anchor first and keep open/draft data on the window model.
+// Key the anchor before building it. Also key the popover if its position
+// among siblings can change. Keep open/draft data on the window model.
 func Popover(c *ui.Context, anchor ui.Element, open *bool, body func(), appearance ...*theme.Appearance) ui.Element {
-	_, h := c.Size()
+	// Scope the popup's identity to its call site so another overlay can open
+	// or close without moving this popup's focus and scroll state.
+	identity := ui.Box(c).Hidden(true)
+	if !*open {
+		return ui.Element{}
+	}
+	w, h := c.Size()
 	r := anchor.Bounds()
-	room := max(r.Y, h-r.Y-r.H) - 62
-	return ui.PopoverBase(c, anchor, open, func(panel ui.Element) {
-		StylePopover(c, panel, appearance...)
-		ui.Scroll(c).MaxHeight(max(24, room)).MinHeight(0).Gap(theme.SpaceControl).Children(body)
+	side := max(r.Y, h-r.Y-r.H)
+	room := max(0, min(h-2*popoverEdge, side-popoverEdge-popoverGap))
+	// Give a typical action room before spending any spare height on padding.
+	const actionHeight = 32
+	padding := min(popoverPadding, max(0, (room-2*popoverBorder-actionHeight)/2))
+	panel := ui.PopoverBase(c.Key(overlayKey(identity.ID())), anchor, open, func(panel ui.Element) {
+		// Bounds reads the previous layout. Recompute after the anchor
+		// commits its new bounds when the popup opens or the window resizes.
+		size := [2]float32{w, h}
+		previous := ui.Local(panel, "surface-viewport", func() [2]float32 { return [2]float32{} })
+		if *previous != size {
+			*previous = size
+			c.Invalidate()
+		}
+		StylePopover(c, panel, appearance...).Padding(padding, popoverPadding).MaxHeight(room)
+	})
+	// Build after PopoverBase saves the opener, as with Surface.
+	return panel.Children(func() {
+		ui.Scroll(c).MaxHeight(max(0, room-2*popoverBorder-2*padding)).MinHeight(0).Gap(theme.SpaceControl).Children(body)
 	})
 }
 
