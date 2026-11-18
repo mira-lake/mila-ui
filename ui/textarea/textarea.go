@@ -3,6 +3,7 @@ package textarea
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TextAreaOptions describes an ordinary multiline editor. MinLines and MaxLines
@@ -31,7 +32,20 @@ func TextArea(c *ui.Context, value *string, o TextAreaOptions) ui.Element {
 		maxLines = 8
 	}
 	maxLines = max(minLines, maxLines)
-	return input.StyleFace(c, ui.TextArea(c, value)).MinHeight(0).LineHeight(1.5).
+	const gutter, inlinePadding = 8, 12
+	return input.StyleFace(c, ui.TextArea(c, value)).Padding(gutter, inlinePadding).MinHeight(0).LineHeight(1.5).
 		Lines(minLines, maxLines).Label(o.Label).Placeholder(o.Placeholder).
-		Disabled(o.Disabled).ReadOnly(o.ReadOnly).Invalid(o.Invalid)
+		Disabled(o.Disabled).ReadOnly(o.ReadOnly).Invalid(o.Invalid).
+		DrawOver(func(p *ui.Painter, r ui.Rect) {
+			// MyGo paints scrolled text through the padding up to the border.
+			// Cover that spill while keeping its editor, edge and scrollbar.
+			width := r.W - 2*inlinePadding
+			height := min(float32(gutter), (r.H-2)/2)
+			if width <= 0 || height <= 0 {
+				return
+			}
+			inset := theme.Colors(p.Theme().Dark).Inset
+			p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, inset, 0)
+			p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, inset, 0)
+		})
 }

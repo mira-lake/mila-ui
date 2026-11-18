@@ -134,8 +134,8 @@ type DecimalInputOptions struct {
 // DecimalInput uses MyGo's exact-decimal editor and minus/plus controls.
 // Its native contract retains invalid typed text separately, formats valid text
 // on blur, and restores the last value after an empty edit loses focus.
-// The compact native parts share one enclosing field; the local theme does not
-// change other controls. Keep native focus and error feedback on the actual editor.
+// The native field displays the editor's validation reason below the stepper.
+// Explicit stepping from an invalid draft starts from the last accepted value.
 func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Element {
 	step := o.Step
 	if step == "" {
@@ -145,16 +145,20 @@ func DecimalInput(c *ui.Context, value *string, o DecimalInputOptions) ui.Elemen
 	inner := *t
 	inner.Surface = theme.Colors(t.Dark).Inset
 	inner.Border = ui.Transparent
+	inner.Accent = t.Focus
 	inner.Radius = max(float32(0), t.Radius-4)
 	var field ui.Element
-	ui.Themed(c, &inner).AlignSelf(ui.Start).MinWidth(0).Shrink(1).Children(func() {
-		field = ui.DecimalInput(c, value, o.Min, o.Max, step).
-			MinWidth(0).Shrink(1).Height(buttonpkg.Medium.Height()).Padding(4).Gap(4).
-			Background(inner.Surface).Border(1, t.Border).Radius(t.Radius).
-			Label(o.Label).Disabled(o.Disabled)
-		if field.FocusWithin() {
-			field.BorderColor(t.Focus)
-		}
-	})
+	// A private form lets the empty label collapse horizontally and keeps it
+	// out of the label alignment of any enclosing host form.
+	ui.Form(c, func() {
+		ui.Field(c, "", func() {
+			ui.Themed(c, &inner).AlignSelf(ui.Start).MinWidth(0).Shrink(1).Children(func() {
+				field = ui.DecimalInput(c, value, o.Min, o.Max, step).
+					MinWidth(0).Shrink(1).Height(buttonpkg.Medium.Height()).Padding(4).Gap(4).
+					Background(inner.Surface).Border(1, t.Border).Radius(t.Radius).
+					Label(o.Label).Disabled(o.Disabled)
+			})
+		}).Gap(0).MinWidth(0)
+	}).MinWidth(0).AlignSelf(ui.Start)
 	return field
 }

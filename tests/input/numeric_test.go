@@ -1,11 +1,13 @@
 package input_test
 
 import (
+	"image/color"
 	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDecimalInputRetainsInvalidDraftAndReportsOnlyValidChanges(t *testing.T) {
@@ -64,5 +66,66 @@ func TestDecimalInputRetainsInvalidDraftAndReportsOnlyValidChanges(t *testing.T)
 	tt.Type("0.50")
 	if value != "0.25" || len(changes) != 2 {
 		t.Fatal("disabled numeric composite changed its value")
+	}
+}
+
+func TestDecimalInputShowsNativeReasonAndStepsFromLastAcceptedValue(t *testing.T) {
+	value := "12.50"
+	var changes []string
+	th := theme.Theme(true)
+	var frame ui.Handle
+	var bounds ui.Rect
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(th)
+		ui.Column(c).Width(230).Padding(8).Children(func() {
+			ui.Form(c, func() {
+				ui.Field(c, "Amount", func() {
+					input.DecimalInput(c, &value, input.DecimalInputOptions{
+						Min: "0.00", Max: "20.00", Step: "0.05",
+					}).Bind(&frame).OnChange(func() { changes = append(changes, value) })
+					bounds = frame.Bounds(c)
+				})
+			})
+		})
+	}, 240, 140)
+	tt.SetLocale("en")
+	editor, ok := tt.AccessByRole(ui.RoleTextField, "Amount")
+	if !ok {
+		t.Fatal("host form label no longer names the numeric editor")
+	}
+	tt.ClickAt(editor.Bounds.X+10, editor.Bounds.Y+10)
+	wantEdge := color.RGBA{R: th.Border.R, G: th.Border.G, B: th.Border.B, A: 255}
+	for _, tc := range []struct{ draft, reason string }{
+		{"25.00", "Enter 20.00 or less"},
+		{"3.14159", "Use at most 2 decimal places"},
+		{"abc", "Enter a number"},
+	} {
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type(tc.draft)
+		editor, _ := tt.AccessByRole(ui.RoleTextField, "Amount")
+		reason, shown := tt.AccessByRole(ui.RoleText, tc.reason)
+		if !editor.Invalid || editor.Description != tc.reason || !shown ||
+			reason.Bounds.Y < editor.Bounds.Y+editor.Bounds.H || reason.Bounds.X+reason.Bounds.W > 230 ||
+			value != "12.50" || len(changes) != 0 {
+			t.Fatalf("draft %q: editor=%+v reason=%+v value=%q changes=%v", tc.draft, editor, reason, value, changes)
+		}
+		if edge := tt.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)); edge != wantEdge {
+			t.Fatalf("draft %q has a competing outer focus edge: got %v, want %v", tc.draft, edge, wantEdge)
+		}
+	}
+	tt.Key(0, ui.KeyDown)
+	editor, _ = tt.AccessByRole(ui.RoleTextField, "Amount")
+	_, shown := tt.AccessByRole(ui.RoleText, "Enter a number")
+	if editor.Invalid || shown || editor.Value != "12.45" || !slices.Equal(changes, []string{"12.45"}) {
+		t.Fatalf("Down did not replace the invalid draft: editor=%+v changes=%v", editor, changes)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("abc")
+	if err := tt.Click("Increase"); err != nil {
+		t.Fatal(err)
+	}
+	editor, _ = tt.AccessByRole(ui.RoleTextField, "Amount")
+	if editor.Invalid || editor.Value != "12.50" || !slices.Equal(changes, []string{"12.45", "12.50"}) {
+		t.Fatalf("Increase did not replace the invalid draft: editor=%+v changes=%v", editor, changes)
 	}
 }

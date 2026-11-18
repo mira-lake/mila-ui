@@ -42,9 +42,6 @@ func SwitchRow(c *ui.Context, on *bool, o SwitchRowOptions) ui.Element {
 			}
 			ui.Column(c).MinWidth(0).Grow(1).Padding(7, 0).Gap(theme.SpaceMicro).Children(func() {
 				title := ui.Text(c, o.Title).FontSize(theme.FontBody).FontWeight(500).LineHeight(1.5)
-				if o.Switch.Invalid {
-					title.TextColor(t.Danger)
-				}
 				e.LabelledBy(title)
 				if o.Description != "" {
 					help := ui.Text(c, o.Description).FontSize(theme.FontCaption).LineHeight(1.6).TextColor(t.TextMuted)
@@ -93,7 +90,7 @@ func AutoSaveSwitch(c *ui.Context, field *status.PreferenceField[bool], o AutoSa
 			return
 		}
 		c.Key("switch")
-		SwitchRow(c, &field.Value, SwitchRowOptions{Title: o.Title, Description: o.Description, Card: o.Card, Switch: SwitchOptions{
+		row := SwitchRow(c, &field.Value, SwitchRowOptions{Title: o.Title, Description: o.Description, Card: o.Card, Switch: SwitchOptions{
 			Disabled: disabled || field.State == status.SaveUnknown, Busy: field.State == status.Saving, Invalid: field.State == status.SaveFailed, ReduceMotion: o.ReduceMotion,
 		}}).OnChange(func() {
 			if disabled || field.State == status.Saving || field.State == status.SaveUnknown {
@@ -102,16 +99,24 @@ func AutoSaveSwitch(c *ui.Context, field *status.PreferenceField[bool], o AutoSa
 			field.Edit(field.Value)
 			send()
 		})
+		if field.State == status.SaveUnknown {
+			row.DimDisabled(disabled)
+			if o.Card {
+				row.BorderColor(c.Theme().Warning)
+			}
+		}
 		if field.State != status.Unchanged || field.Detail != "" {
-			status.SaveFeedback(c, field.State, field.Detail)
+			row.DescribedBy(status.SaveFeedback(c, field.State, field.Detail))
 		}
 		if field.State == status.SaveFailed || field.State == status.Unsaved {
 			c.Key("retry")
-			button.Button(c, i18n.Text(c, "switchRetry", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled}}).Padding(0).BorderWidth(0).MinWidth(44).AlignSelf(ui.Start).Justify(ui.Start).OnClick(send)
+			button.Button(c, i18n.Text(c, "switchRetry", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: disabled, ReduceMotion: o.ReduceMotion}}).
+				AlignSelf(ui.Start).OnClick(send)
 		}
 		if field.State == status.SaveUnknown && o.OnCheck != nil {
 			c.Key("check")
-			button.Button(c, i18n.Text(c, "switchCheck", nil), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: o.Disabled || field.Closed()}}).Padding(0).BorderWidth(0).MinWidth(44).AlignSelf(ui.Start).Justify(ui.Start).
+			button.Button(c, i18n.Text(c, "switchCheck", nil), button.ButtonOptions{Style: button.ButtonStyle{Size: button.Small, Disabled: o.Disabled || field.Closed(), ReduceMotion: o.ReduceMotion}}).
+				AlignSelf(ui.Start).
 				OnClick(func() { o.OnCheck(field.PendingRequest()) })
 		}
 	})
