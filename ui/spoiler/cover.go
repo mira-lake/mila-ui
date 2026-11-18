@@ -12,6 +12,7 @@ type coverStyle struct {
 	origin         ui.Point
 	ink, secondary ui.Color
 	rtl, animate   bool
+	fromPointer    bool
 	hovered        bool
 	epoch          time.Time
 }
@@ -60,7 +61,7 @@ func (s coverStyle) wave(r ui.Rect) (ui.Point, float32) {
 	if s.rtl {
 		at.X = r.W - 8
 	}
-	if s.origin != (ui.Point{}) {
+	if s.fromPointer {
 		at = s.origin
 	}
 	at.X, at.Y = min(r.W, max(0, at.X)), min(r.H, max(0, at.Y))

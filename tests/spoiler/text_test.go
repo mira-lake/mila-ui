@@ -285,3 +285,82 @@ func TestVariantsLayoutDisabledNilAndReducedMotion(t *testing.T) {
 		t.Fatal("default control chrome did not follow the locale")
 	}
 }
+
+func TestConcealedShortcutLeavesEscapeToHost(t *testing.T) {
+	var state spoiler.State
+	escapes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+			spoiler.Text(c, &state, "Original value", spoiler.Options{Label: "Field", ReduceMotion: true})
+		})
+	}, 320, 120)
+	tt.SetLocale("en")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeySpace)
+	tt.Key(0, ui.KeyEscape)
+	if state.Revealed || escapes != 0 || !tt.Focused("Show Field") {
+		t.Fatal("focused, revealed control failed to conceal and retain focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if escapes != 1 {
+		t.Fatal("already concealed control consumed the host's Escape")
+	}
+}
+
+func TestNarrowSpoilerClipsToItsWidth(t *testing.T) {
+	var state spoiler.State
+	mounted := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Padding(12).Children(func() {
+			ui.Column(c).Width(18).MinWidth(0).Children(func() {
+				if mounted {
+					spoiler.Text(c, &state, "Field", spoiler.Options{Label: "Field", ReduceMotion: true})
+				}
+			})
+		})
+	}, 150, 60)
+	tt.SetLocale("en")
+	info, ok := tt.AccessByRole(ui.RoleButton, "Show Field")
+	if !ok || info.Bounds.W != 18 {
+		t.Fatalf("unexpected disclosure bounds: %+v", info)
+	}
+	with := tt.Image()
+	mounted = false
+	tt.Frame()
+	without := tt.Image()
+	for y := range with.Bounds().Dy() {
+		for x := 30; x < with.Bounds().Dx(); x++ {
+			if with.RGBAAt(x, y) != without.RGBAAt(x, y) {
+				t.Fatalf("disclosure painted past the layout boundary at (%d, %d)", x, y)
+			}
+		}
+	}
+}
+
+func TestPointerGestureDoesNotCrossValueReplacement(t *testing.T) {
+	var state spoiler.State
+	value := "Original value"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Padding(12).Children(func() {
+			c.Key("field")
+			spoiler.Text(c, &state, value, spoiler.Options{Label: "Field", ReduceMotion: true})
+		})
+	}, 320, 120)
+	tt.SetLocale("en")
+	tt.Press(75, 30)
+	value = "Replacement value"
+	tt.Frame()
+	tt.Release(75, 30)
+	if state.Revealed || tt.HasText(value) {
+		t.Fatal("release from the previous value disclosed the replacement")
+	}
+	tt.Press(75, 30)
+	tt.CancelPress()
+	if state.Revealed {
+		t.Fatal("a canceled press disclosed the field")
+	}
+	tt.ClickAt(75, 30)
+	if !state.Revealed || !tt.HasText(value) {
+		t.Fatal("the replacement did not accept a fresh native click")
+	}
+}

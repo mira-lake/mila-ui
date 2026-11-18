@@ -19,7 +19,7 @@ type spoilerDemo struct {
 }
 
 type spoilerFamily struct {
-	Details, Previews [2]spoilerDemo
+	Details, Modules, Previews [2]spoilerDemo
 }
 
 func spoilerIndex(id string) int { return slices.Index(spoilerIDs, id) }
@@ -131,9 +131,13 @@ func spoilerSource(index int, language string) string {
 func (s *State) spoilerSections(index int) []documentSection {
 	return []documentSection{
 		{ID: "usage", Title: spoilerCopy(s.locale, "Usage"), Body: func(c *ui.Context, _ float32) {
+			d := &s.Spoilers.Details[index]
+			if s.Browser.ModuleStageOnly {
+				d = &s.Spoilers.Modules[index]
+			}
 			s.documentExample(c, documentExampleOptions{
 				ID: spoilerIDs[index], Label: spoilerCopy(c.Locale(), "Usage"), Code: spoilerSource(index, c.Locale()),
-				Preview: func() { renderSpoiler(c, index, &s.Spoilers.Details[index], false) },
+				Preview: func() { renderSpoiler(c, index, d, false) },
 			})
 		}},
 		{ID: "contract", Title: spoilerCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {

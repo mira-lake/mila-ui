@@ -76,3 +76,100 @@ func TestConcealedMotionPaintsWithoutRebuildingAndPauses(t *testing.T) {
 		assertResting("with system reduced motion")
 	}
 }
+
+func TestKeyboardRevealStartsAtReadingEdge(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		reveal := func(x float32, pointer bool) []byte {
+			t.Helper()
+			var state spoiler.State
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Padding(16).Children(func() {
+					spoiler.Text(c, &state, "A concealed field for the reveal wave", spoiler.Options{Label: "Field"})
+				})
+			}, 320, 160)
+			tt.SetLocale("en")
+			tt.SetDirection(direction)
+			tt.Key(0, ui.KeyTab)
+			if pointer {
+				tt.ClickAt(x, 35)
+			} else {
+				tt.Move(x, 35)
+				tt.Key(0, ui.KeyEnter)
+			}
+			if !state.Revealed {
+				t.Fatal("activation did not disclose the field")
+			}
+			tt.Move(0, 0)
+			tt.Advance(140 * time.Millisecond)
+			return snapshot(t, tt)
+		}
+		if !bytes.Equal(reveal(65, false), reveal(204, false)) {
+			t.Fatalf("direction %v: keyboard wave followed the hovering pointer", direction)
+		}
+		if bytes.Equal(reveal(65, true), reveal(204, true)) {
+			t.Fatalf("direction %v: distinct pointer positions gave the same wave", direction)
+		}
+	}
+}
+
+func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
+	for _, scenario := range []string{"reduced", "disabled", "retained hidden", "offscreen", "unmounted"} {
+		t.Run(scenario, func(t *testing.T) {
+			var state spoiler.State
+			options := spoiler.Options{Label: "Field", Variant: spoiler.Veil}
+			hidden, offscreen, unmounted := false, false, false
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				ui.Scroll(c).Fill().Children(func() {
+					if !unmounted {
+						if offscreen {
+							c.Key("spacer")
+							ui.Box(c).Height(400).Shrink(0)
+						}
+						c.Key("host")
+						ui.Column(c).Hidden(hidden).Children(func() {
+							spoiler.Text(c, &state, "Original value", options)
+						})
+					}
+				})
+			}, 320, 120)
+			tt.SetLocale("en")
+			if err := tt.Click("Show Field"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Move(0, 0)
+			tt.Advance(80 * time.Millisecond)
+			switch scenario {
+			case "reduced":
+				options.ReduceMotion = true
+			case "disabled":
+				options.Disabled = true
+			case "retained hidden":
+				hidden = true
+			case "offscreen":
+				offscreen = true
+			case "unmounted":
+				unmounted = true
+			}
+			tt.Frame()
+			// InView reads committed geometry, allowing one frame to observe a new clip.
+			tt.Advance(50 * time.Millisecond)
+			before := builds
+			tt.Advance(100 * time.Millisecond)
+			if tt.FramePending() || builds != before {
+				t.Fatal("interrupted reveal kept requesting builds")
+			}
+			options.ReduceMotion, options.Disabled = false, false
+			hidden, offscreen, unmounted = false, false, false
+			tt.Frame()
+			info, ok := tt.AccessByRole(ui.RoleButton, "Hide Field")
+			if !ok || !info.Expanded || !state.Revealed {
+				t.Fatal("host visibility was lost when the control returned")
+			}
+			if tt.FramePending() {
+				t.Fatal("stale reveal animation resumed")
+			}
+		})
+	}
+}
