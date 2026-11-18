@@ -574,7 +574,6 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 		return list, rows
 	}
 
-	var listEl ui.Element
 	var rowEls []ui.Element
 	root.Children(func() {
 		if boundedScroll {
@@ -589,6 +588,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			} else if maxH {
 				scroller.MaxHeight(o.MaxHeight)
 			}
+			var listEl ui.Element
 			scroller.Children(func() {
 				c.Key("list")
 				listEl, rowEls = buildStack()
@@ -623,7 +623,7 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 			})
 		} else {
 			c.Key("list")
-			listEl, rowEls = buildStack()
+			_, rowEls = buildStack()
 		}
 	})
 
@@ -637,7 +637,13 @@ func renderList(c *ui.Context, state *State, items []Item, o Options, config lis
 	if state.revealID != "" {
 		idx := itemIndexByID(items, state.revealID)
 		if boundedScroll && idx >= 0 {
-			revealItemInScroll(c, &state.scroll, listEl, rowEls, idx, reduced)
+			// A host transfer can change the keyed row's slot this frame.
+			// Resolve its new layout before revealing it.
+			options := ui.ScrollIntoViewOptions{}
+			if !reduced {
+				options.Animation = &settleSpring
+			}
+			rowEls[idx].ScrollIntoView(options)
 		}
 		state.revealID = ""
 	}

@@ -32,10 +32,10 @@ func (s *State) FocusHandle(c *ui.Context, id string) {
 	}
 }
 
-// Reveal requests scrolling a bounded list (Options.Height > 0 or
-// Options.MaxHeight > 0) so the item with the given stable ID is visible on
-// the next build. Reveal changes neither keyboard focus nor item order; an
-// empty or missing ID clears any pending request.
+// Reveal brings the item with the given stable ID into view after the next
+// layout of a bounded list (Options.Height > 0 or Options.MaxHeight > 0).
+// It can also scroll enclosing viewports. Reveal changes neither keyboard
+// focus nor item order; an empty or missing ID clears any pending request.
 func (s *State) Reveal(id string) {
 	if s == nil {
 		return

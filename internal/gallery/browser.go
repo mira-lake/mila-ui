@@ -858,6 +858,9 @@ func (s *State) cachedCatalogGroupSubsections() (int, func(string) ([]CatalogEnt
 }
 
 func (s *State) renderHiddenCatalogPreview(c *ui.Context, e CatalogEntry) {
+	if index := reorderListIndex(e.ID); index >= 0 {
+		s.ReorderLists.Previews[index].State.Cancel()
+	}
 	s.Browser.LastFrameHiddenPreviews++
 	hdl := s.Browser.cardHandles(e.Index)
 	c.Key(e.Index)
