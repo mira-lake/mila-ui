@@ -88,6 +88,13 @@ func TestDialogNestedAndIndependentInstances(t *testing.T) {
 	if d.Open || !tt.Focused(dialogCopy("zh-Hans", "Open")) {
 		t.Fatal("parent dismissal lost trigger")
 	}
+	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))
+	mustClick(t, tt, dialogCopy("zh-Hans", "OpenChild"))
+	tt.ClickAt(2, 2)
+	if !d.Open || d.Child || !tt.Focused(dialogCopy("zh-Hans", "OpenChild")) {
+		t.Fatal("child backdrop did not dismiss only the child and restore its trigger")
+	}
+	tt.Key(0, ui.KeyEscape)
 	s.RestoreBrowserLocation("#components/module/dialog")
 	tt.Frame()
 	for i := range s.Dialogs.Modules {
@@ -131,11 +138,36 @@ func TestCopiedDialogUsage(t *testing.T) {
 			for _, demo := range configurations {
 				number := len(replacements)
 				name := fmt.Sprintf("DialogExample%d", number)
+				init := "&" + name + "{}"
+				if demo.Busy {
+					init = "New" + name + "()"
+				}
 				source := "package surface_test\n" + strings.Replace(demo.source(index, language), "import (", "import (\n\"testing\"", 1)
 				source = strings.ReplaceAll(source, "DialogExample", name)
+				if index == 2 {
+					source += fmt.Sprintf(`
+func TestDialogCopyForm%d(t *testing.T) {
+ m := %s
+ tt := ui.NewTester(m.View, 820, 680)
+ tt.SetLocale(%q)
+ if err := tt.Click(%q); err != nil { t.Fatal(err) }
+ checkBusy := func(want bool) {
+    t.Helper()
+    submit, ok := tt.AccessByRole(ui.RoleButton, %q)
+    if !ok || submit.Busy != want || submit.Disabled != want {
+        t.Fatalf("submit busy=%%t disabled=%%t found=%%t, want busy and disabled=%%t", submit.Busy, submit.Disabled, ok, want)
+    }
+ }
+ checkBusy(%t)
+ m.Busy = !m.Busy
+ tt.Frame()
+ checkBusy(%t)
+}
+`, number, init, language, dialogCopy(language, "Open"), dialogCopy(language, "Submit"), demo.Busy, !demo.Busy)
+				}
 				source += fmt.Sprintf(`
 func TestDialogCopy%d(t *testing.T) {
- m := %s{}
+ m := %s
  tt := ui.NewTester(m.View, 820, 680)
  tt.SetLocale(%q)
  if err := tt.Click(%q); err != nil { t.Fatal(err) }
@@ -143,7 +175,7 @@ func TestDialogCopy%d(t *testing.T) {
  tt.Key(0, ui.KeyEscape)
  if m.Open || m.Confirmed { t.Fatal("dismissal submitted an action") }
 }
-`, number, name, language, dialogCopy(language, "Open"))
+`, number, init, language, dialogCopy(language, "Open"))
 				file := filepath.Join(dir, fmt.Sprintf("dialog_%d_test.go", number))
 				if err := os.WriteFile(file, []byte(source), 0600); err != nil {
 					t.Fatal(err)
@@ -244,7 +276,7 @@ func TestDialogSettingsUpdateSourceAndPreview(t *testing.T) {
 	mustClick(t, tt, dialogCopy("zh-Hans", "Busy"))
 	d = &s.Dialogs.Forms[2]
 	source := d.source(2, "en")
-	if !strings.Contains(source, "Width: 640") || !strings.Contains(source, "m.Busy = true") {
+	if !strings.Contains(source, "Width: 640") || !strings.Contains(source, "Busy: true") {
 		t.Fatal("source ignored form settings")
 	}
 	mustClick(t, tt, dialogCopy("zh-Hans", "Open"))

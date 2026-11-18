@@ -82,6 +82,15 @@ func (d *dialogDemo) source(index int, language string) string {
 		if index == 3 {
 			imports = append(imports, `"fmt"`)
 		}
+		constructor := ""
+		if index == 2 && d.Busy {
+			constructor = `
+// NewDialogExample starts with a pending operation. Update Busy as work finishes.
+func NewDialogExample() *DialogExample {
+    return &DialogExample{Busy: true}
+}
+`
+		}
 		return fmt.Sprintf(`import (
     %s
 )
@@ -93,10 +102,9 @@ type DialogExample struct {
     ChildTrigger ui.Handle
     Value string
     Scroll, ChildScroll ui.ScrollState
-}
+}%s
 
 func (m *DialogExample) View(c *ui.Context) {
-    m.Busy = %t // Caller-supplied pending state.
     ui.Row(c).Children(func() {
         button.StyleButton(c, ui.Button(c, %q), button.ButtonStyle{}).OnClick(func() { m.Open = true })
     })
@@ -114,6 +122,6 @@ func (m *DialogExample) submit() {
     m.Attempted = true%s
     // This example records local intent only.
     m.Confirmed, m.Open = true, false
-}`, strings.Join(imports, "\n    "), d.Busy, dialogCopy(language, "Open"), entry, o.Title, o.Description, o.Width, icon, body, actions, validation)
+}`, strings.Join(imports, "\n    "), constructor, dialogCopy(language, "Open"), entry, o.Title, o.Description, o.Width, icon, body, actions, validation)
 	})
 }
