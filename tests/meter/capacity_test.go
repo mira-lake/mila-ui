@@ -104,6 +104,8 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 		t.Fatal("wrong category intent")
 	}
 	next.Ref.Snapshot = "2"
+	next.Ref.Request = "latest"
+	next.Categories[0].ID = "messages"
 	if !s.Update(v.Ref, next) {
 		t.Fatal("new snapshot rejected")
 	}
@@ -124,10 +126,19 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	if s.Snapshot().Categories[0].Name == "mutated" {
 		t.Fatal("borrowed categories")
 	}
+	var latestReads []meter.ContextRead
+	callback = func(r meter.ContextRead) { latestReads = append(latestReads, r) }
+	tt.Frame()
+	if err := tt.Click("工具定义 · ≈100 · 估算 · 占窗 10%"); err != nil {
+		t.Fatal(err)
+	}
+	if len(reads) != 2 || len(latestReads) != 1 || latestReads[0] != (meter.ContextRead{Ref: next.Ref, Category: "messages"}) {
+		t.Fatalf("replacement did not use the displayed ref and current host callback: old=%+v current=%+v", reads, latestReads)
+	}
 	callback = nil
 	tt.Frame()
 	_ = tt.Click("查看完整上下文")
-	if len(reads) != 2 {
+	if len(reads) != 2 || len(latestReads) != 1 {
 		t.Fatal("nil capability dispatched")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -135,13 +146,13 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	if s.Open() {
 		t.Fatal("Escape did not dismiss")
 	}
-	var focused bool
-	check := ui.NewTester(func(c *ui.Context) { meter.ContextCapacity(c, s, nil); focused = s.AnchorFocused(c) }, 390, 844)
-	_ = check.Click("上下文容量 46.4%")
-	check.Key(0, ui.KeyEscape)
-	check.Frame()
-	if !focused {
-		t.Fatal("focus did not return to original native anchor")
+	if err := tt.Click("上下文容量 46.4%"); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	tt.Frame()
+	if s.Open() || !s.Expanded() {
+		t.Fatal("host dismissal did not preserve disclosure preference")
 	}
 }
 
@@ -170,6 +181,73 @@ func TestContextIndependentReadingCapabilities(t *testing.T) {
 	if len(reads) != 1 || reads[0].Category != "tools" {
 		t.Fatal("independent category reading blocked")
 	}
+}
+
+func TestContextCapacityKeyboardDismissRestoresAnchorAndSettles(t *testing.T) {
+	s := meter.NewContextCapacityState(contextTestSnapshot())
+	show := true
+	var anchorFocused bool
+	var reads []meter.ContextRead
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Padding(12).Children(func() {
+			if show {
+				c.Key("capacity")
+				meter.ContextCapacity(c, s, func(r meter.ContextRead) { reads = append(reads, r) })
+			}
+			c.Key("other")
+			ui.Button(c, "Next control").AlignSelf(ui.End)
+		})
+		anchorFocused = s.AnchorFocused(c)
+	}, 540, 600)
+	assertPopupState := func(open bool) {
+		t.Helper()
+		trigger, ok := tt.AccessByRole(ui.RoleButton, "上下文容量 46.4%")
+		if !ok || trigger.HasPopup != ui.PopupDialog || trigger.Expanded != open {
+			t.Fatalf("capacity trigger accessibility state while open=%t: %+v", open, trigger)
+		}
+	}
+	assertPopupState(false)
+	tt.Key(0, ui.KeyTab)
+	if !anchorFocused {
+		t.Fatal("Tab did not reach the capacity trigger")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Advance(time.Second)
+	if !s.Open() || tt.FramePending() {
+		t.Fatal("opened popup failed to settle")
+	}
+	assertPopupState(true)
+	if err := tt.Click("查看完整上下文"); err != nil {
+		t.Fatal(err)
+	}
+	if len(reads) != 1 || !tt.Focused("查看完整上下文") || anchorFocused {
+		t.Fatal("the reading action was not activated and focused in the popup")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if s.Open() || !anchorFocused || tt.FramePending() {
+		t.Fatalf("dismissal left open=%t, anchor focused=%t, pending frame=%t", s.Open(), anchorFocused, tt.FramePending())
+	}
+	assertPopupState(false)
+	tt.Key(0, ui.KeyEnter)
+	if !s.Open() {
+		t.Fatal("restored trigger could not reopen the popup")
+	}
+	if err := tt.Click("Next control"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Open() || !tt.Focused("Next control") {
+		t.Fatal("light dismissal did not let the outside control receive focus")
+	}
+	show = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if tt.HasText("46.4%") || anchorFocused || tt.FramePending() {
+		t.Fatal("unmounted capacity remained visible, focused, or active")
+	}
+	show = true
+	tt.Frame()
+	assertPopupState(false)
 }
 
 func TestContextTrackUsesWindowWithoutNormalizingEstimates(t *testing.T) {

@@ -31,15 +31,20 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 2 || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "snapshot.Categories") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), `Text: "49.2"`) {
 		t.Fatal("category setting did not update the actual popup snapshot and public usage")
 	}
-	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))
-	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 0 {
-		t.Fatal("category toggle retained stale popup data")
-	}
 	mustClick(t, tt, "上下文容量 82.0%")
 	if !tt.HasText(percentCopy("zh-Hans", "Body")) {
 		t.Fatal("the original ring no longer opens its native capacity summary")
 	}
+	mustClick(t, tt, "分类明细")
+	tt.Advance(time.Second)
+	if !tt.HasText(percentCopy("zh-Hans", "Messages") + " · 49.2") {
+		t.Fatal("category disclosure did not show the copied amount")
+	}
 	tt.Key(0, ui.KeyEscape)
+	mustClick(t, tt, percentCopy("zh-Hans", "Categories"))
+	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 0 {
+		t.Fatal("category toggle retained stale popup data")
+	}
 	mustClick(t, tt, percentCopy("zh-Hans", "Overflow"))
 	tt.Advance(time.Second)
 	if !tt.HasText("110.0%") {
@@ -48,6 +53,15 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	source := contextPercentSource(&s.ContextPercents.Form, "zh-Hans")
 	if !strings.Contains(source, "Amount: 110") || !strings.Contains(source, "meter.ContextPercent(c, snapshot)") || !strings.Contains(source, `Remaining: meter.ContextAmount{Known: true, Amount: 0, Text: "0.0"}`) {
 		t.Fatal("usage did not match the current example")
+	}
+	for _, field := range []string{"Scope", "Basis", "At", "SourceLabel", "Body"} {
+		key := field
+		if field == "SourceLabel" {
+			key = "Source"
+		}
+		if !strings.Contains(source, fmt.Sprintf("%s: %q", field, percentCopy("zh-Hans", key))) {
+			t.Errorf("copied usage omitted %s from the running capacity popup", field)
+		}
 	}
 	if n := testing.AllocsPerRun(20, func() { contextPercentSource(&s.ContextPercents.Form, "zh-Hans") }); n != 0 {
 		t.Fatalf("unchanged usage source allocated %g", n)

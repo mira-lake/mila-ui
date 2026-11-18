@@ -81,7 +81,20 @@ func contextPercentSource(d *contextPercentDemo, locale string) string {
 	d.init()
 	return d.code.get(contextPercentCodeKey{locale, d.Used, d.Unknown, d.Categories}, func() string {
 		v := d.snapshot(locale, "percent-form")
-		code := fmt.Sprintf("snapshot := meter.ContextSnapshot{\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: 100, Text: %q},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n}\n", v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+		code := fmt.Sprintf(`snapshot := meter.ContextSnapshot{
+    Scope: %q,
+    Basis: %q,
+    At: %q,
+    SourceLabel: %q,
+    Body: %q,
+    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
+    Window: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
+    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
+}
+`, v.Scope, v.Basis, v.At, v.SourceLabel, v.Body,
+			v.Used.Known, v.Used.Amount, v.Used.Text,
+			v.Window.Known, v.Window.Amount, v.Window.Text,
+			v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
 		if len(v.Categories) > 0 {
 			code += "snapshot.CategoriesComparable = true\nsnapshot.Categories = []meter.ContextCategory{\n"
 			for _, cat := range v.Categories {
