@@ -59,7 +59,7 @@ var toolCallStateGroups = []struct {
 		{"denied", "callDenied", "callMeaningDenied", "callPermissionName", "export/order.go", "callDenied", icons.Shield},
 	}},
 	{"callStatesProgress", []toolCallSpecimen{
-		{"plan", "callStateTodo", "callMeaningTodo", "callPlanName", "2/3", "callPlanRecorded", icons.ListTodo},
+		{"plan", "callStateTodo", "callMeaningTodo", "callPlanName", "", "callPlanRecorded", icons.ListTodo},
 	}},
 }
 
@@ -72,7 +72,9 @@ func (r toolCallSpecimen) card(c *ui.Context) {
 	applyToolCallOutcome(c, &o, r.outcome)
 	if r.outcome == "plan" {
 		o.Succeeded = true
-		o.ResultMark = toolCallPlanMark(c, 2, 3)
+		steps := exercisePlan(c.Locale(), 2)[:3]
+		o.Summary = steps.summary(c.Locale(), nil)
+		o.ResultMark = toolCallPlanMark(c, steps.completed(), len(steps))
 	}
 	card.ToolCall(c, nil, o)
 }

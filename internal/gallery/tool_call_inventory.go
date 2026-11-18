@@ -85,11 +85,14 @@ type inventoryMaterial struct {
 	Summary, Input, Output, Status         string
 	StartedAt, CompletedAt                 string
 	Equivalent                             bool
-	Plan                                   *struct{ Completed, Total int }
-	Related                                *inventoryMaterial
-	Execution                              *sessionEntry
-	approval                               commandApproval
-	facts                                  []toolCallFact
+	Plan                                   *struct {
+		PreviousSteps toolPlanSteps
+		steps         toolPlanSteps
+	}
+	Related   *inventoryMaterial
+	Execution *sessionEntry
+	approval  commandApproval
+	facts     []toolCallFact
 }
 
 func (m inventoryMaterial) inputLanguage() string {
@@ -111,6 +114,11 @@ var inventoryMaterials = func() map[string]inventoryMaterial {
 				if err := json.Unmarshal([]byte(payload), &m.approval); err != nil {
 					panic(err)
 				}
+			}
+		}
+		if m.Plan != nil {
+			if err := json.Unmarshal([]byte(m.Output), &m.Plan.steps); err != nil {
+				panic(err)
 			}
 		}
 		m.facts = inventoryFacts(key, m)
@@ -153,6 +161,9 @@ func (h recordedToolHead) inCustomView(m inventoryMaterial) bool {
 }
 
 func (m inventoryMaterial) headerSummary(locale string) string {
+	if m.Plan != nil {
+		return m.Plan.steps.summary(locale, m.Plan.PreviousSteps)
+	}
 	if m.approval.Prompt != "" {
 		count := 1 + strings.Count(strings.TrimRight(m.approval.Prompt, "\n"), "\n")
 		return galleryText(locale, "callApprovalCommands", map[string]any{"count": count})
@@ -234,7 +245,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	o.Status = text(inventoryStatus(m))
 	applyToolCallOutcome(c, &o, m.Status)
 	if m.Plan != nil {
-		o.ResultMark = toolCallPlanMark(c, m.Plan.Completed, m.Plan.Total)
+		o.ResultMark = toolCallPlanMark(c, m.Plan.steps.completed(), len(m.Plan.steps))
 	}
 	o.Detail = func() {
 		classified := d.source == "families"
@@ -252,7 +263,11 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			ui.Text(c, m.Provider+" · "+text("callInventoryProtocol")).FontSize(11).TextColor(c.Theme().TextMuted)
 		}
 		if classified && head.family() != "native" && head.key != "callHeadApproach" {
-			renderToolCallFacts(c, m)
+			if m.Plan != nil {
+				m.Plan.steps.render(c)
+			} else {
+				renderToolCallFacts(c, m)
+			}
 			return
 		}
 		if m.Input != "" {
@@ -287,10 +302,9 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		if head.customInteraction() {
 			ui.Text(c, text("callInventoryAuthoredMark")).FontSize(11).TextColor(c.Theme().TextMuted)
 			if head.key == "callPlanName" {
-				ui.Text(c, text("callPlanTitle")+" · 2/5").FontSize(13).FontWeight(600)
-				for _, task := range []string{"callTaskLocate", "callTaskOrder", "callTaskRace", "callTaskFuzz", "callTaskVerify"} {
-					ui.Text(c, text(task)).FontSize(13)
-				}
+				steps := exercisePlan(c.Locale(), 2)
+				ui.Text(c, steps.summary(c.Locale(), nil)).FontSize(13).FontWeight(600)
+				steps.render(c)
 			} else {
 				ui.Text(c, text(head.key+"Target")).FontSize(13).FontWeight(600)
 				ui.Text(c, text(head.key+"Detail")).FontSize(13)

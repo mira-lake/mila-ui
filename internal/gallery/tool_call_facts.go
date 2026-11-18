@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
 // Facts are drawn from the recorded request and receipt. The reference view
@@ -12,7 +11,6 @@ import (
 type toolCallFact struct {
 	label, text, message string
 	args                 map[string]any
-	taskStatus           string
 }
 
 func (f toolCallFact) value(locale string) string {
@@ -33,16 +31,6 @@ func inventoryFacts(key string, m inventoryMaterial) []toolCallFact {
 	}
 	// Only read the schema for cards with their own presentation.
 	switch key {
-	case "callPlanName":
-		var steps []struct{ Text, Status string }
-		if err := json.Unmarshal([]byte(m.Output), &steps); err != nil {
-			panic(err)
-		}
-		var facts []toolCallFact
-		for _, step := range steps {
-			facts = append(facts, toolCallFact{text: step.Text, taskStatus: step.Status})
-		}
-		return facts
 	case "callHeadAsk", "callHeadSecret", "callHeadRetry":
 		if err := json.Unmarshal([]byte(m.Input), &request); err != nil {
 			panic(err)
@@ -83,16 +71,7 @@ func renderToolCallFacts(c *ui.Context, m inventoryMaterial) {
 			if fact.label != "" {
 				ui.Text(c, galleryText(c.Locale(), fact.label)).FontSize(11).TextColor(c.Theme().TextMuted)
 			}
-			ui.Row(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-				if fact.taskStatus != "" {
-					glyph := icons.Circle()
-					if fact.taskStatus == "completed" {
-						glyph = icons.CircleCheck()
-					}
-					ui.Icon(c, glyph).Size(13, 13).Shrink(0).TextColor(c.Theme().TextMuted).Label(fact.taskStatus)
-				}
-				ui.Text(c, fact.value(c.Locale())).FontSize(13).MinWidth(0)
-			})
+			ui.Text(c, fact.value(c.Locale())).FontSize(13).MinWidth(0)
 		})
 	}
 }

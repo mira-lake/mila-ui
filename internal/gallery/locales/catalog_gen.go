@@ -34,6 +34,46 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallTodoCurrent returns a localized message.
+func CallTodoCurrent() string { return In(i18n.Locale()).CallTodoCurrent() }
+
+// CallTodoCurrent returns a localized message.
+func (msgs Messages) CallTodoCurrent() string {
+	return Catalog.Format(msgs.locale, "callTodoCurrent", nil)
+}
+
+// CallTodoNext returns a localized message.
+func CallTodoNext() string { return In(i18n.Locale()).CallTodoNext() }
+
+// CallTodoNext returns a localized message.
+func (msgs Messages) CallTodoNext() string {
+	return Catalog.Format(msgs.locale, "callTodoNext", nil)
+}
+
+// CallTodoLast returns a localized message.
+func CallTodoLast() string { return In(i18n.Locale()).CallTodoLast() }
+
+// CallTodoLast returns a localized message.
+func (msgs Messages) CallTodoLast() string {
+	return Catalog.Format(msgs.locale, "callTodoLast", nil)
+}
+
+// CallTodoAllDone returns a localized message.
+func CallTodoAllDone() string { return In(i18n.Locale()).CallTodoAllDone() }
+
+// CallTodoAllDone returns a localized message.
+func (msgs Messages) CallTodoAllDone() string {
+	return Catalog.Format(msgs.locale, "callTodoAllDone", nil)
+}
+
+// CallTodoEmpty returns a localized message.
+func CallTodoEmpty() string { return In(i18n.Locale()).CallTodoEmpty() }
+
+// CallTodoEmpty returns a localized message.
+func (msgs Messages) CallTodoEmpty() string {
+	return Catalog.Format(msgs.locale, "callTodoEmpty", nil)
+}
+
 // CallApprovalCommands returns a localized message.
 func CallApprovalCommands(count string) string { return In(i18n.Locale()).CallApprovalCommands(count) }
 

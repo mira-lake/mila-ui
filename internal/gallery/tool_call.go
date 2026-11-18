@@ -120,26 +120,17 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			})
 		}
 		// Each invocation keeps the plan it recorded, including its own disclosure.
-		tasks := [...]string{"callTaskLocate", "callTaskOrder", "callTaskRace", "callTaskFuzz", "callTaskVerify"}
 		plan := func(index int) {
 			done := index + 2
-			summary := fmt.Sprintf("%s · %d/%d", text("callPlanTitle"), done, len(tasks))
+			steps := exercisePlan(c.Locale(), done)
+			var previous toolPlanSteps
+			if index > 0 {
+				previous = exercisePlan(c.Locale(), done-1)
+			}
 			card.ToolCall(c.Key(fmt.Sprintf("plan-%d", index)), &d.planOpen[index], card.ToolCallOptions{
-				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), Summary: summary,
-				Status: text("callPlanRecorded"), Succeeded: true,
-				ResultMark: toolCallPlanMark(c, done, len(tasks)),
-				Detail: func() {
-					for i, key := range tasks {
-						mark, state := icons.Circle(), text("callTaskPending")
-						if i < done {
-							mark, state = icons.CircleCheck(), text("callDone")
-						}
-						ui.Row(c).Gap(7).AlignItems(ui.Center).Label(text(key) + " · " + state).Children(func() {
-							ui.Icon(c, mark).Size(13, 13).TextColor(t.TextMuted).AccessHidden(true)
-							ui.Text(c, text(key)).FontSize(12)
-						})
-					}
-				},
+				NameWidth: nameWidth, Name: text("callPlanName"), Icon: icons.ListTodo(), Summary: steps.summary(c.Locale(), previous),
+				Status: text("callPlanRecorded"), Succeeded: true, ResultMark: toolCallPlanMark(c, steps.completed(), len(steps)),
+				Detail: func() { steps.render(c) },
 			})
 		}
 		paragraph("callTraceIntro")
@@ -286,7 +277,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 				})
 			}
 			button.Button(c, text("callPlanAction"), button.ButtonOptions{Style: button.ButtonStyle{
-				Size: button.Small, Variant: button.Quiet, Disabled: d.planUpdates+2 >= len(tasks),
+				Size: button.Small, Variant: button.Quiet, Disabled: d.planUpdates+2 >= len(exerciseTaskKeys),
 			}}).OnClick(func() {
 				d.planUpdates++
 				d.events = append(d.events, &toolCallRecord{kind: callPlan, planIndex: d.planUpdates})

@@ -1,4 +1,9 @@
 {
+  "callTodoCurrent": "进行中",
+  "callTodoNext": "下一项",
+  "callTodoLast": "最后完成",
+  "callTodoAllDone": "全部完成",
+  "callTodoEmpty": "暂无待办",
   "callApprovalCommands": "运行 {count} 行命令",
   "callApprovalDescription": "检查图表源码并删除临时预览文件。",
   "callApprovalDirectory": "工作目录",

@@ -1,4 +1,9 @@
 {
+  "callTodoCurrent": "In progress",
+  "callTodoNext": "Up next",
+  "callTodoLast": "Finished last",
+  "callTodoAllDone": "All done",
+  "callTodoEmpty": "No todos",
   "callApprovalCommands": "Run a {count}-line command",
   "callApprovalDescription": "Check chart sources and remove the temporary preview file.",
   "callApprovalDirectory": "Directory",

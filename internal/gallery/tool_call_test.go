@@ -236,15 +236,15 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 		d.renderExercise(c)
 	}, 780, 2600)
 	tt.SetLocale("zh-Hans")
-	initial := "更新待办 组件审阅 · 2/5 已更新"
+	initial := "更新待办 2/5 · 进行中 · 检查并发问题 已更新"
 	if _, found := tt.Find(initial); !found {
 		t.Fatal("missing initial plan")
 	}
 	shot(t, tt, "todo-folded")
 	mustClick(t, tt, initial)
 	mustClick(t, tt, "更新清单")
-	mustClick(t, tt, "更新待办 组件审阅 · 3/5 已更新")
-	if !d.planOpen[0] || !d.planOpen[1] || !tt.HasText("检查并发问题 · 待办") || !tt.HasText("检查并发问题 · 已完成") {
+	mustClick(t, tt, "更新待办 3/5 · 进行中 · 随机测试导出器 已更新")
+	if !d.planOpen[0] || !d.planOpen[1] || !tt.HasText("检查并发问题 · 进行中") || !tt.HasText("检查并发问题 · 已完成") {
 		t.Fatal("appending an update changed the earlier plan or its disclosure")
 	}
 	mustClick(t, tt, initial)
@@ -255,6 +255,36 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("settled plan requested another frame")
+	}
+}
+
+func TestToolCallPlanSummaryDescribesItsOwnUpdate(t *testing.T) {
+	plan := inventoryMaterials["callPlanName"].Plan
+	want := "4/4 · 最后完成 · Verify focus restoration"
+	if got := inventoryMaterials["callPlanName"].headerSummary("zh-Hans"); got != want {
+		t.Fatalf("recorded card: %q", got)
+	}
+	if got := plan.PreviousSteps.summary("zh-Hans", nil); got != "3/4 · 进行中 · Verify focus restoration" {
+		t.Fatalf("preceding card: %q", got)
+	}
+	for _, tc := range []struct {
+		name              string
+		current, previous toolPlanSteps
+		want              string
+	}{
+		{"unstarted", toolPlanSteps{{"Review", "pending"}, {"Publish", "pending"}}, nil, "0/2 · Up next · Review"},
+		{"explicit active wins", toolPlanSteps{{"Review", "pending"}, {"Publish", "in_progress"}}, nil, "0/2 · In progress · Publish"},
+		{"between tasks", toolPlanSteps{{"Review", "completed"}, {"Publish", "pending"}}, nil, "1/2 · Up next · Publish"},
+		{"only final known", toolPlanSteps{{"Publish", "completed"}}, nil, "1/1 · All done"},
+		{"batch closed", toolPlanSteps{{"Review", "completed"}, {"Publish", "completed"}}, toolPlanSteps{{"Review", "pending"}, {"Publish", "pending"}}, "2/2 · All done"},
+		{"replaced step", toolPlanSteps{{"Publish", "completed"}}, toolPlanSteps{{"Review", "in_progress"}}, "1/1 · All done"},
+		{"cleared plan", nil, plan.steps, "No todos"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.current.summary("en", tc.previous); got != tc.want {
+				t.Errorf("summary %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
