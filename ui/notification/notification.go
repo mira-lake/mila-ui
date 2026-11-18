@@ -277,11 +277,15 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 			row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
 		}
 		row.Children(func() {
+			const closeSize, closeGap = 24, 10
 			if icon != nil {
 				ui.Icon(c, icon).Size(20, 20).Margin(2, 0, 0, 0).TextColor(color).Shrink(0).AccessHidden(true)
 			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
-				ui.Text(c, toast.Title).FontSize(theme.FontBody).FontWeight(600).LineHeight(1.5)
+				// Reserve the close button's column for the title only. The
+				// button stays after the action in native keyboard order.
+				ui.Text(c, toast.Title).MinWidth(0).MinHeight(closeSize).MarginEnd(closeSize + closeGap).
+					FontSize(theme.FontBody).FontWeight(600).LineHeight(1.5)
 				if toast.Description != "" {
 					ui.Text(c, toast.Description).FontSize(theme.FontBody).LineHeight(1.6).TextColor(theme.Colors(c.Theme().Dark).Secondary)
 				}
@@ -303,7 +307,7 @@ func notificationCard(c *ui.Context, s *NotificationState, toast ui.Toast, clock
 			})
 			c.Key("close")
 			b := button.StyleButton(c, parts.CloseButton(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
-				Size(24, 24).Shrink(0).Label(i18n.Text(c, "notificationClose", nil))
+				Size(closeSize, closeSize).Absolute().Top(0).End(0).Label(i18n.Text(c, "notificationClose", nil))
 			if clock != nil && clock.controls != nil {
 				b.Bind(&clock.controls.close)
 				if s != nil && b.FocusVisible() {
