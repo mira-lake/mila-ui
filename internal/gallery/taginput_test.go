@@ -52,12 +52,18 @@ func TestTagInputSuggestionsPreviewRetainsUndo(t *testing.T) {
 	if s.TagInputs.SuggestionsPreview.State.Draft != "unfinished" {
 		t.Fatal("preview input missing")
 	}
+	if _, ok := tt.AccessByRole(ui.RoleListBox, ""); !ok {
+		t.Fatal("preview popup did not open")
+	}
 	s.RestoreBrowserLocation("#components?q=no-such-component")
 	for range 3 {
 		tt.Frame()
 	}
 	if s.Browser.LastFrameHiddenPreviews != 1 {
 		t.Fatal("interacted candidate preview not retained")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleListBox, ""); ok {
+		t.Fatal("hidden preview retained its popup")
 	}
 	s.RestoreBrowserLocation("#components/button")
 	tt.Frame()
@@ -71,5 +77,29 @@ func TestTagInputSuggestionsPreviewRetainsUndo(t *testing.T) {
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
 	if s.TagInputs.SuggestionsPreview.State.Draft != "unfinished" {
 		t.Fatal("preview round trip discarded native redo")
+	}
+}
+
+func TestTagInputCanCreateTagNamedEditor(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/TagInput-02")
+	tt := ui.NewTester(s.View, 1100, 900)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Project tags")
+	tt.Type("editor")
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("editor") || !tt.Focused("Project tags") {
+		t.Fatal("creating a tag named editor changed input identity")
+	}
+	tt.Type("follow-up")
+	tt.Key(0, ui.KeyEnter)
+	if !tt.HasText("follow-up") {
+		t.Fatal("could not continue typing after creating editor")
+	}
+	mustClick(t, tt, "Remove editor")
+	if tt.HasText("editor") || !tt.Focused("Project tags") {
+		t.Fatal("removing editor tag changed input identity")
 	}
 }

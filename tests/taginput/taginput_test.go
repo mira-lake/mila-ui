@@ -439,3 +439,136 @@ func TestSuggestionsPopupFitsWindowAndField(t *testing.T) {
 		}
 	}
 }
+
+func TestSuggestionPointerDoesNotTurnRemovedOptionIntoCreation(t *testing.T) {
+	var state taginput.State
+	var values []string
+	directory := []string{"release"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", Suggestions: directory})
+	}, 360, 260)
+	tt.SetLocale("en")
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("release")
+	row, ok := tt.AccessByRole(ui.RoleOption, "release")
+	if !ok {
+		t.Fatal("missing exact directory option")
+	}
+	x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
+	tt.Press(x, y)
+	directory = []string{}
+	tt.Frame()
+	tt.Release(x, y)
+	if len(values) != 0 || state.Draft != "release" {
+		t.Fatalf("removed option activated Create: values=%q draft=%q", values, state.Draft)
+	}
+	if err := tt.Click("Create “release”"); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(values, []string{"release"}) || !tt.Focused("Tags") {
+		t.Fatalf("explicit Create: values=%q draft=%q", values, state.Draft)
+	}
+}
+
+func TestSuggestionsUseConsistentUnicodeFold(t *testing.T) {
+	var state taginput.State
+	var values []string
+	tt := ui.NewTester(func(c *ui.Context) {
+		taginput.Input(c, &state, &values, taginput.Options{Label: "Tags", Suggestions: []string{"finalς", "FINALΣ", "finalσ"}})
+	}, 360, 260)
+	tt.SetLocale("en")
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("σ")
+	if !tt.HasText("finalς") || tt.HasText("FINALΣ") || tt.HasText("finalσ") {
+		t.Fatalf("fold must find and deduplicate all forms, keeping first spelling: %q", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"finalς"}) {
+		t.Fatalf("selected spelling: %q", values)
+	}
+}
+
+func TestSuggestionsNativeEditingAndPopupLifetime(t *testing.T) {
+	var state taginput.State
+	values := []string{"existing"}
+	directory := []string{"existing", "release"}
+	readOnly, disabled := false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Children(func() {
+			taginput.Input(c, &state, &values, taginput.Options{
+				Label: "Tags", Suggestions: directory, ReadOnly: readOnly, Disabled: disabled,
+			})
+			ui.Button(c, "Outside")
+		})
+	}, 360, 340)
+	tt.SetLocale("en")
+	checkPopup := func(want bool) {
+		t.Helper()
+		if _, ok := tt.AccessByRole(ui.RoleListBox, ""); ok != want {
+			t.Fatalf("popup visible=%t, want %t; texts=%q", ok, want, tt.Texts())
+		}
+	}
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("release")
+	tt.Key(0, ui.KeyLeft)
+	if !tt.Focused("Tags") || state.Draft != "release" {
+		t.Fatal("Left on a nonempty draft must move the caret")
+	}
+	tt.Key(ui.Shift, ui.KeyLeft)
+	tt.Command("copy")
+	if got := tt.Clipboard(); got != "s" {
+		t.Fatalf("native selection copied %q, want s", got)
+	}
+	tt.SetClipboard("z")
+	tt.Command("paste")
+	if state.Draft != "releaze" {
+		t.Fatalf("clipboard replacement gave %q", state.Draft)
+	}
+	tt.Command("undo")
+	if state.Draft != "release" {
+		t.Fatalf("undo gave %q", state.Draft)
+	}
+	checkPopup(true)
+	tt.Compose("zhong", 5)
+	checkPopup(false)
+	tt.Key(0, ui.KeyDown)
+	checkPopup(false)
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(values, []string{"existing"}) {
+		t.Fatalf("composition chose a row: %q", values)
+	}
+	tt.Compose("", 0)
+	draft := state.Draft
+	tt.Key(0, ui.KeyDown)
+	checkPopup(true)
+	readOnly = true
+	tt.Frame()
+	checkPopup(false)
+	tt.Key(0, ui.KeyDown)
+	checkPopup(false)
+	readOnly = false
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	checkPopup(true)
+	disabled = true
+	tt.Frame()
+	checkPopup(false)
+	disabled = false
+	tt.Frame()
+	if err := tt.Click("Tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	checkPopup(true)
+	tt.Key(0, ui.KeyTab)
+	checkPopup(false)
+	if !tt.Focused("Outside") || state.Draft != draft || !slices.Equal(values, []string{"existing"}) {
+		t.Fatalf("focus and drafts after Tab: focused=%t values=%q draft=%q", tt.Focused("Outside"), values, state.Draft)
+	}
+}
