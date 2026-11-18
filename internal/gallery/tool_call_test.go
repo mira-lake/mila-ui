@@ -149,6 +149,7 @@ func TestToolCallInventoryStatusMarks(t *testing.T) {
 			const locale = "zh-Hans"
 			tt.SetLocale(locale)
 			img := tt.Image()
+			var settled [15 * 15]bool
 			for _, h := range recordedToolHeads {
 				m := inventoryMaterials[h.key]
 				label := strings.Join([]string{galleryText(locale, h.nameKey()), m.headerSummary(locale), galleryText(locale, inventoryStatus(m))}, " ")
@@ -161,9 +162,11 @@ func TestToolCallInventoryStatusMarks(t *testing.T) {
 				y := int(r.Y + r.H/2)
 				bg := img.RGBAAt(x, y-10)
 				painted := 0
+				var silhouette [15 * 15]bool
 				for j := y - 7; j < y+8; j++ {
 					for i := x - 7; i < x+8; i++ {
 						if img.RGBAAt(i, j) != bg {
+							silhouette[(j-y+7)*15+(i-x+7)] = true
 							painted++
 						}
 					}
@@ -171,9 +174,34 @@ func TestToolCallInventoryStatusMarks(t *testing.T) {
 				if painted == 0 {
 					t.Fatalf("%s has an empty status slot", h.key)
 				}
-				solid := img.RGBAAt(x, y) != bg
-				if (m.Status == "recorded" && !solid) || (m.Status == "submitted" && solid) {
-					t.Fatalf("%s (%s): filled center = %t", h.key, m.Status, solid)
+				center := img.RGBAAt(x, y)
+				switch {
+				case m.Plan != nil:
+					if center != bg {
+						t.Fatal("lost the segmented progress ring")
+					}
+				case m.Status == "submitted":
+					if center != bg {
+						t.Fatal("submission lost its hollow center")
+					}
+				case m.Status == "recorded" || m.Status == "completed" || m.Status == "succeeded":
+					if center == bg || painted > 64 {
+						t.Fatalf("%s lost its small solid dot", h.key)
+					}
+					if settled == ([15 * 15]bool{}) {
+						settled = silhouette
+					}
+					if silhouette != settled {
+						t.Fatalf("%s uses a different mark from the settled dot", h.key)
+					}
+				case m.Status == "approved":
+					if center.G <= center.R {
+						t.Fatal("approval lost its solid green dot")
+					}
+				case m.Status == "failed" || m.Status == "denied":
+					if center.R <= center.G {
+						t.Fatalf("%s lost its solid red dot", h.key)
+					}
 				}
 			}
 			shot(t, tt, fmt.Sprintf("status-marks-%d", tc.width))

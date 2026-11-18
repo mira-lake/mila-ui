@@ -6,21 +6,23 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 // ToolCallOptions describes a single invocation. All displayed strings are
 // caller-localized. Detail and Actions build synchronously on this frame.
 // Busy enables a small activity marker; Attention tints a pending decision.
-// Succeeded presents an idle successful result with a quiet checkmark; Status
-// still supplies its accessible description.
+// Succeeded presents a settled result with a quiet gray session dot. Status
+// supplies its accessible description and hover text.
 // NameWidth sets the preferred tool-name column in DIP (default 92). Supply
 // the same width to adjacent calls to align their summaries. Narrow rows cap
 // the name column at 30 percent.
 // ResultMark optionally provides a 16-DIP decorative mark for a successful
 // invocation, such as a segmented plan-progress ring.
-// StatusIcon sets the idle status symbol. Without one, a failure gets an alert,
-// a pending decision gets a clock, and an ordinary record gets a small solid dot.
-// StatusColor optionally tints the status text and idle status symbol.
+// StatusIcon optionally overrides the symbol for a non-successful idle call.
+// The default dots use the session idle, waiting and error appearances.
+// StatusColor optionally tints the status text and idle mark, for example
+// for an explicit approval or denial.
 // Attention and failure retain their theme colors.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
@@ -88,30 +90,29 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 				ui.Text(c, o.Elapsed).Font("monospace").FontSize(11).TextColor(t.TextMuted).
 					MinWidth(56).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 			}
-			if success && o.ResultMark != nil {
-				ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(o.ResultMark)
-			} else if success {
-				ui.Icon(c, icons.CircleCheck()).Size(16, 16).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-			} else if o.Busy {
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)
-			} else {
-				mark := o.StatusIcon
-				if mark == nil {
+			ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Tooltip(o.Status).Children(func() {
+				switch {
+				case o.Busy:
+					spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)
+				case success && o.ResultMark != nil:
+					o.ResultMark()
+				case !success && o.StatusIcon != nil:
+					ui.Icon(c, o.StatusIcon).Size(16, 16).TextColor(ink).AccessHidden(true)
+				case !success && !o.Failed && !o.Attention && o.StatusColor.A != 0:
+					ui.Box(c).Size(7, 7).Radius(3.5).Background(ink)
+				default:
+					tone := status.SessionIdle
 					switch {
 					case o.Failed:
-						mark = icons.CircleAlert()
+						tone = status.SessionError
 					case o.Attention:
-						mark = icons.Clock()
+						tone = status.SessionWaiting
+					case !success && o.Status == "":
+						tone = status.SessionUnknown
 					}
+					status.SessionStatusDot(c, status.SessionStatusOptions{Tone: tone, Label: o.Status}).AccessHidden(true)
 				}
-				if mark != nil {
-					ui.Icon(c, mark).Size(16, 16).Shrink(0).TextColor(ink).AccessHidden(true)
-				} else {
-					ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
-						ui.Box(c).Size(6, 6).Radius(3).Background(ink)
-					})
-				}
-			}
+			})
 			if disclose {
 				arrow := icons.ChevronRight()
 				if *expanded {

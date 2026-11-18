@@ -137,18 +137,18 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 				duration = 12 * time.Second
 			}
 			running := !record.started.IsZero() && elapsed < duration
-			o := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), StatusIcon: icons.Check(), Elapsed: toolCallElapsed(duration)}
+			o := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), Elapsed: toolCallElapsed(duration)}
 			preface, result := "callCheckIntro", "callCheckOutput"
 			switch record.kind {
 			case callFail:
 				preface, result = "callFailIntro", "callFailOutput"
-				o.Status, o.StatusIcon, o.Failed = text("callError"), icons.CircleAlert(), true
+				o.Status, o.Failed = text("callError"), true
 			case callWrite:
 				result = "callWriteOutput"
 				o.Name, o.Icon, o.Summary = text("callWriteName"), icons.FilePenLine(), "notes/review.md"
 			}
 			if running {
-				o.Busy, o.Failed, o.Status, o.Elapsed, o.StatusIcon = true, false, text("callBusy"), toolCallElapsed(elapsed), icons.Clock()
+				o.Busy, o.Failed, o.Status, o.Elapsed = true, false, text("callBusy"), toolCallElapsed(elapsed)
 				c.After(100*time.Millisecond - elapsed%(100*time.Millisecond))
 				if elapsed < 700*time.Millisecond {
 					result = "callStarting"
@@ -195,18 +195,15 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 				case callPermission:
 					paragraph("callWriteIntro")
 					pending := record.decision == ""
-					mark := icons.CircleCheck()
 					color := t.Success.Mix(t.TextMuted, .18)
 					label := record.decision
 					if pending {
-						mark = icons.Clock()
 						label = "callWaiting"
 					} else if record.decision == "callDenied" {
-						mark = icons.Ban()
 						color = t.Danger.Mix(t.TextMuted, .28)
 					}
 					options := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
-						Icon: icons.Shield(), StatusIcon: mark, StatusColor: color, Attention: pending, Status: text(label),
+						Icon: icons.Shield(), StatusColor: color, Attention: pending, Status: text(label),
 						Detail: func() { ui.Text(c, text("callWriteContent")).FontSize(12).TextColor(t.TextMuted) },
 					}
 					if pending && record.expanded {

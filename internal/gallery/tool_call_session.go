@@ -159,7 +159,7 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 		}
 	}
 	if i.Status == "failed" || (i.Exit != nil && *i.Exit != 0) {
-		o.Succeeded, o.Failed, o.StatusIcon, o.Status = false, true, icons.CircleAlert(), text("callSessionFailure")
+		o.Succeeded, o.Failed, o.Status = false, true, text("callSessionFailure")
 		if i.Exit != nil {
 			o.Status = galleryText(locale, "callSessionExit", map[string]any{"code": *i.Exit})
 		}

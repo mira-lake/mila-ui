@@ -167,15 +167,16 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	case "submitted":
 		o.StatusIcon = icons.CircleSmall()
 	case "waiting", "pending":
-		o.StatusIcon = icons.Clock()
-	case "canceled", "cancelled":
-		o.StatusIcon = icons.Ban()
+		switch head.key {
+		case "callHeadPermission", "callHeadAsk", "callHeadSecret":
+			o.Attention = true
+		default:
+			o.StatusIcon = icons.CircleSmall()
+		}
 	case "approved":
 		o.StatusColor = c.Theme().Success.Mix(c.Theme().TextMuted, .18)
-		o.StatusIcon = icons.CircleCheck()
 	case "denied":
 		o.StatusColor = c.Theme().Danger.Mix(c.Theme().TextMuted, .28)
-		o.StatusIcon = icons.Ban()
 	}
 	o.Detail = func() {
 		ui.Text(c, m.Provider+" · "+m.Tool).FontSize(12).FontWeight(600)
