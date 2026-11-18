@@ -66,6 +66,8 @@ const sendButtonTransition = 150 * time.Millisecond
 // An empty Idle button stays focusable and readable but is unavailable to
 // assistive technology and activation, so focus survives stopping a request
 // when the draft is empty. The accessible name follows the visible state.
+// A pointer press must keep the same available action until release. A held
+// Enter or Space activates only on its initial key-down.
 // Unsupported Status values use Idle.
 //
 // While Submitting, normal motion paints an arc and glow without rebuilding
@@ -132,15 +134,77 @@ func SendButton(c *ui.Context, o SendButtonOptions) ui.Element {
 	}
 
 	sendButtonFace(c, b, o, active, reduceMotion)
-	if b.Clicked() && !o.Disabled {
+	action := sendNoAction
+	if !b.IsDisabled() {
 		switch {
 		case sendable:
-			o.OnSend()
+			action = sendStartAction
 		case stoppable:
+			action = sendStopAction
+		}
+	}
+	activation := ui.Local(b, sendActivationKey{}, func() sendActivation { return sendActivation{} })
+	b.HandleInput(activation.handleInput)
+	if activation.clicked(b, action) {
+		switch action {
+		case sendStartAction:
+			o.OnSend()
+		case sendStopAction:
 			o.OnStop()
 		}
 	}
 	return b
+}
+
+type sendAction uint8
+
+const (
+	sendNoAction sendAction = iota
+	sendStartAction
+	sendStopAction
+)
+
+type sendActivationKey struct{}
+
+type sendActivation struct {
+	rendered, pressed sendAction
+	rejectRelease     bool
+}
+
+// handleInput remembers the action presented at pointer-down and consumes
+// auto-repeat. ButtonBase still owns hit testing, focus and click delivery.
+func (s *sendActivation) handleInput(ev ui.InputEvent) bool {
+	if ev.Kind == ui.InputKeyDown {
+		return ev.Repeat && ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace)
+	}
+	if ev.Button == 0 {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			s.pressed = s.rendered
+			s.rejectRelease = false
+		case ui.InputPointerUp:
+			s.rejectRelease = !ev.Canceled && (s.pressed == sendNoAction || s.pressed != s.rendered)
+			s.pressed = sendNoAction
+		}
+	}
+	return false
+}
+
+func (s *sendActivation) clicked(b ui.Element, action sendAction) bool {
+	if s.pressed != action {
+		s.pressed = sendNoAction
+	}
+	clicked := b.Clicked()
+	if s.rejectRelease {
+		// MyGo can defer a release for pending pointer motion.
+		if _, held := b.PressedButton(); !held {
+			clicked = false
+			s.rejectRelease = false
+		}
+	}
+	sameAction := action == s.rendered
+	s.rendered = action
+	return clicked && sameAction
 }
 
 func sendButtonLabel(c *ui.Context, override, key string) string {
@@ -176,8 +240,8 @@ func sendButtonFace(c *ui.Context, b ui.Element, o SendButtonOptions, active, re
 	arrowPose, stopPose := arrow, stop
 	if reduced {
 		// The fade still communicates the change; only the transform and blur
-		// become immediate, matching the reduced-motion contract.
-		arrowPose, stopPose = arrowTarget, stopTarget
+		// are suppressed, including on the outgoing glyph.
+		arrowPose, stopPose = 1, 1
 	}
 	stopScale := .5 + .5*stopPose
 	arrowScale := .9 + .1*arrowPose
@@ -204,10 +268,10 @@ func sendButtonFace(c *ui.Context, b ui.Element, o SendButtonOptions, active, re
 				ui.Box(c).Absolute().Top(0).Start(0).Size(size, size).Center().Opacity(submit).
 					Blur(blur * (1 - submit)).Children(func() {
 					if reduced {
-						ui.Icon(c, icons.LoaderCircle()).Size(sendProgressSize(o.Size), sendProgressSize(o.Size)).
+						ui.Icon(c, icons.LoaderCircle()).Size(size, size).
 							TextColor(ink).AccessHidden(true)
 					} else {
-						sendArc(c, sendProgressSize(o.Size), ink)
+						sendArc(c, size, ink)
 					}
 				})
 			}
@@ -235,20 +299,7 @@ func sendGlyphSize(size Size) float32 {
 	}
 }
 
-func sendProgressSize(size Size) float32 {
-	switch size {
-	case Small:
-		return 16
-	case Large:
-		return 24
-	default:
-		return 20
-	}
-}
-
-// sendArc adapts the arc and glow painting introduced for the AI Todo rail
-// spinner. The send button keeps a local copy until ui/spinner lands, so
-// ui/button has no dependency on an unmerged branch.
+// sendArc keeps the composer's arc/glow paint local to the button package.
 func sendArc(c *ui.Context, diameter float32, ink ui.Color) {
 	paused := c.WindowHidden() || !c.WindowActive()
 	ui.Box(c).Size(diameter, diameter).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
