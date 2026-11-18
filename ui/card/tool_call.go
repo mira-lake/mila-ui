@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/spinner"
 )
 
 // ToolCallOptions describes a single invocation. All displayed strings are
@@ -39,6 +40,9 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 		ink = t.Danger.Mix(t.Text, .22)
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
+	if o.Busy {
+		toolCallActivity(c, root)
+	}
 	return root.Children(func() {
 		c.Key("head")
 		var head ui.Element
@@ -75,13 +79,13 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 					MinWidth(56).MaxWidthPercent(35).TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 			}
 			if success {
-				ui.Icon(c, icons.Check()).Size(13, 13).TextColor(t.Success.Mix(t.TextMuted, .3)).Shrink(0).AccessHidden(true)
-			} else if o.Busy && !c.Preferences().ReduceMotion {
-				ui.Spinner(c).Size(13, 13).Shrink(0).TextColor(ink).AccessHidden(true)
+				ui.Icon(c, icons.CircleCheck()).Size(16, 16).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
+			} else if o.Busy {
+				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)
 			} else if o.StatusIcon != nil {
-				ui.Icon(c, o.StatusIcon).Size(13, 13).Shrink(0).TextColor(ink).AccessHidden(true)
+				ui.Icon(c, o.StatusIcon).Size(16, 16).Shrink(0).TextColor(ink).AccessHidden(true)
 			} else {
-				ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
+				ui.Box(c).Size(16, 16).Shrink(0).AccessHidden(true)
 			}
 			if disclose {
 				arrow := icons.ChevronRight()

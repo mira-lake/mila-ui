@@ -40,6 +40,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 		}
 	}
 	sameClockEdge("0.8 s")
+	shot(t, tt, "tool-call-running")
 	mustClick(t, tt, "执行命令 go test ./tests/export 运行中 0.8 s")
 	tt.Advance(2 * time.Second)
 	if !s.toolCall.expanded || !tt.HasText("退出码 1") {
@@ -61,6 +62,14 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	tt.Advance(3 * time.Second)
 	if !tt.HasText("检查结论已追加到审阅记录。") {
 		t.Fatal("approved invocation did not complete")
+	}
+	mustClick(t, tt, "运行检查")
+	tt.Advance(7 * time.Second)
+	sameClockEdge("7.0 s")
+	tt.Advance(5 * time.Second)
+	sameClockEdge("12.0 s")
+	if tt.HasText("运行中") {
+		t.Fatal("activity continued after the replay finished")
 	}
 }
 

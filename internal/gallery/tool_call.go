@@ -38,7 +38,11 @@ func (d *toolCallDemo) render(c *ui.Context) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	now := c.Now()
 	elapsed := now.Sub(d.started)
-	running := !d.started.IsZero() && elapsed < 2400*time.Millisecond
+	duration := 2400 * time.Millisecond
+	if d.scenario == callCheck && !d.started.IsZero() {
+		duration = 12 * time.Second
+	}
+	running := !d.started.IsZero() && elapsed < duration
 	waiting := d.scenario == callWrite && d.started.IsZero() && !d.rejected
 	t := c.Theme()
 	var nameWidth float32
@@ -46,7 +50,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		w, _ := c.MeasureText(0, ui.Span{Text: text(key), Font: t.Font, Size: 13, Weight: 600})
 		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
 	}
-	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), StatusIcon: icons.Check(), Elapsed: toolCallElapsed(2400 * time.Millisecond)}
+	o := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callCommand"), Summary: "go test ./tests/export", Icon: icons.Terminal(), Status: text("callDone"), StatusIcon: icons.Check(), Elapsed: toolCallElapsed(duration)}
 	preface, result := "callCheckIntro", "callCheckOutput"
 	switch d.scenario {
 	case callFail:
@@ -71,7 +75,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 		} else {
 			result = []string{"callCheckProgress", "callCheckProgress", "callWriteProgress", "callPlanProgress"}[d.scenario]
 		}
-		c.After(2400*time.Millisecond - elapsed)
+		c.After(duration - elapsed)
 	} else if waiting {
 		o.Status, o.Elapsed, o.Attention, o.StatusIcon = text("callWaiting"), "", true, icons.ShieldCheck()
 		result = "callWriteContent"
