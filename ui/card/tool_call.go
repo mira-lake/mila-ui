@@ -80,7 +80,8 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 			} else {
 				ui.Box(c).Size(14, 14).Shrink(0).AccessHidden(true)
 			}
-			ui.Text(c, o.Name).FontSize(13).FontWeight(600).Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
+			ui.Text(c, o.Name).FontSize(13).FontWeight(600).TextColor(t.Text.Mix(t.TextMuted, .4)).
+				Width(nameWidth).MaxWidthPercent(30).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
 			ui.Text(c, o.Summary).FontSize(12).TextColor(t.TextMuted).MinWidth(0).Basis(0).Grow(1).SingleLine().Ellipsis("…").Tooltip(o.Summary)
 			success := o.Succeeded && !o.Busy && !o.Attention && !o.Failed
 			if !success && !o.HideStatusText && o.Status != "" {
