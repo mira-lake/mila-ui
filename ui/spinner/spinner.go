@@ -61,18 +61,29 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	return ui.Box(c).Size(diameter, diameter).Shrink(0).Role(ui.RoleProgress).Range(0, 1, -1).Label(label).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			period := 1200 * time.Millisecond
-			if reduced {
-				period = 6 * time.Second
+			// MyGo allows an extra paint margin around element bounds.
+			// The spinner has no ink outside its box that needs a frame.
+			visible := p.Visible()
+			if max(r.X, visible.X) >= min(r.X+r.W, visible.X+visible.W) ||
+				max(r.Y, visible.Y) >= min(r.Y+r.H, visible.Y+visible.H) {
+				return
 			}
 			head := -math.Pi / 2
 			if !paused {
-				head += float64(p.Now().UnixNano()%int64(period)) / float64(period) * 2 * math.Pi
+				now := p.Now()
+				period := 1200 * time.Millisecond
 				if reduced {
-					p.After(100 * time.Millisecond)
+					const step = 100 * time.Millisecond
+					period = 6 * time.Second
+					// Other animations can repaint this window before After.
+					// Use the same phase until the next clock step.
+					sample := now.Truncate(step)
+					p.After(sample.Add(step).Sub(now))
+					now = sample
 				} else {
 					p.AnimationFrameRate(60)
 				}
+				head += float64(now.UnixNano()%int64(period)) / float64(period) * 2 * math.Pi
 			}
 			paint(p, r, ink, head, !o.HideTrack)
 		})
@@ -80,9 +91,6 @@ func Spinner(c *ui.Context, o Options) ui.Element {
 
 func paint(p *ui.Painter, r ui.Rect, ink ui.Color, head float64, track bool) {
 	diameter := min(r.W, r.H)
-	if diameter <= 0 {
-		return
-	}
 	stroke := max(1.1, diameter*.075)
 	radius := float64((diameter - stroke*3.4) / 2)
 	cx, cy := float64(r.X+r.W/2), float64(r.Y+r.H/2)

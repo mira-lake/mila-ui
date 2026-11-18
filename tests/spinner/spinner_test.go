@@ -23,6 +23,9 @@ func TestSpinnerSizesAndIndeterminateSemantics(t *testing.T) {
 		if !ok || n.Bounds.W != want || n.Bounds.H != want {
 			t.Fatalf("size %d: bounds=%v", size, n.Bounds)
 		}
+		if n.Min != 0 || n.Max != 1 || n.Now != -1 || n.Focusable {
+			t.Fatalf("size %d: expected an indeterminate, nonfocusable progress indicator, got %+v", size, n)
+		}
 		tt.Key(0, ui.KeyTab)
 		if tt.Focused("Saving") {
 			t.Fatal("a loading indicator became a keyboard action")
@@ -31,30 +34,132 @@ func TestSpinnerSizesAndIndeterminateSemantics(t *testing.T) {
 }
 
 func TestSpinnerPaintMotionAndWindowRest(t *testing.T) {
-	for _, reduced := range []bool{false, true} {
-		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			builds++
-			c.SetTheme(theme.Theme(true))
-			spinner.Spinner(c, spinner.Options{Size: spinner.XLarge, ReduceMotion: reduced})
-		}, 100, 100)
-		first := bytes.Clone(tt.Image().Pix)
-		before := builds
-		tt.Advance(300 * time.Millisecond)
-		if bytes.Equal(first, tt.Image().Pix) || builds != before {
-			t.Fatal("orbit stopped or its paint frames rebuilt the view")
-		}
-		for _, pause := range []func(){func() { tt.SetWindowActive(false) }, func() { tt.SetWindowHidden(true) }} {
-			pause()
-			tt.Advance(time.Second)
-			still := bytes.Clone(tt.Image().Pix)
-			tt.Advance(time.Second)
-			if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
-				t.Fatal("hidden/inactive loading indicator kept repainting")
+	for _, mode := range []struct {
+		name             string
+		instance, system bool
+	}{
+		{"regular", false, false},
+		{"instance reduced", true, false},
+		{"system reduced", false, true},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				c.SetTheme(theme.Theme(true))
+				spinner.Spinner(c, spinner.Options{Size: spinner.XLarge, ReduceMotion: mode.instance})
+			}, 100, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode.system}})
+			first := bytes.Clone(tt.Image().Pix)
+			before := builds
+			tt.Advance(300 * time.Millisecond)
+			if bytes.Equal(first, tt.Image().Pix) || builds != before {
+				t.Fatal("orbit stopped or its paint frames rebuilt the view")
 			}
-			tt.SetWindowActive(true)
-			tt.SetWindowHidden(false)
-		}
+			if want := !mode.instance && !mode.system; tt.FramePending() != want {
+				t.Fatalf("immediate frame pending=%v, want %v", tt.FramePending(), want)
+			}
+			for _, pause := range []func(){func() { tt.SetWindowActive(false) }, func() { tt.SetWindowHidden(true) }} {
+				pause()
+				tt.Advance(time.Second)
+				still := bytes.Clone(tt.Image().Pix)
+				tt.Advance(time.Second)
+				if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
+					t.Fatal("hidden/inactive loading indicator kept repainting")
+				}
+				tt.SetWindowActive(true)
+				tt.SetWindowHidden(false)
+				still = bytes.Clone(tt.Image().Pix)
+				tt.Advance(300 * time.Millisecond)
+				if bytes.Equal(still, tt.Image().Pix) {
+					t.Fatal("restored window did not resume the orbit")
+				}
+			}
+		})
+	}
+}
+
+func TestSpinnerReducedMotionAlongsideRegularMotion(t *testing.T) {
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Children(func() {
+			spinner.Spinner(c, spinner.Options{Size: spinner.XLarge, Label: "Regular"})
+			spinner.Spinner(c, spinner.Options{Size: spinner.XLarge, Label: "Reduced", ReduceMotion: true})
+		})
+	}, 100, 100)
+	regular, _ := tt.AccessByRole(ui.RoleProgress, "Regular")
+	reduced, _ := tt.AccessByRole(ui.RoleProgress, "Reduced")
+	if regular.Bounds.H != 32 || reduced.Bounds.H != 32 || regular.Bounds.Y+32 > reduced.Bounds.Y {
+		t.Fatalf("expected separate paint regions, got %v and %v", regular.Bounds, reduced.Bounds)
+	}
+	pixels := func(r ui.Rect) []byte {
+		img := tt.Image()
+		return img.Pix[int(r.Y)*img.Stride : int(r.Y+r.H)*img.Stride]
+	}
+
+	// Start just after a shared 100 ms boundary so the first advance
+	// gives the regular instance several frames within one reduced step.
+	tt.Advance(101*time.Millisecond - time.Duration(tt.Now().UnixNano()%int64(100*time.Millisecond)))
+	tt.Frame()
+	before := builds
+	fast, slow := bytes.Clone(pixels(regular.Bounds)), bytes.Clone(pixels(reduced.Bounds))
+	tt.Advance(50 * time.Millisecond)
+	if bytes.Equal(fast, pixels(regular.Bounds)) {
+		t.Fatal("the reduced instance affected the regular instance's motion")
+	}
+	if !bytes.Equal(slow, pixels(reduced.Bounds)) {
+		t.Fatal("the reduced instance changed phase inside one step")
+	}
+	tt.Advance(100 * time.Millisecond)
+	if bytes.Equal(slow, pixels(reduced.Bounds)) || builds != before {
+		t.Fatal("the reduced instance failed to advance through paint alone")
+	}
+}
+
+func TestSpinnerClippingHidingAndRemount(t *testing.T) {
+	mounted, hidden, left := true, false, float32(0)
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Box(c).Size(40, 40).Clip().Hidden(hidden).Children(func() {
+			if mounted {
+				c.Key("loading")
+				spinner.Spinner(c, spinner.Options{Size: spinner.XLarge}).Absolute().Left(left).Top(0)
+			}
+		})
+	}, 100, 100)
+	tt.SetLocale("en")
+	for _, phase := range []struct {
+		name            string
+		mounted, hidden bool
+		left            float32
+	}{
+		{"visible", true, false, 0},
+		{"partly clipped", true, false, 24},
+		{"fully clipped", true, false, 41},
+		{"visible again", true, false, 0},
+		{"hidden by parent", true, true, 0},
+		{"shown by parent", true, false, 0},
+		{"unmounted", false, false, 0},
+		{"remounted", true, false, 0},
+	} {
+		t.Run(phase.name, func(t *testing.T) {
+			mounted, hidden, left = phase.mounted, phase.hidden, phase.left
+			tt.Frame()
+			still, before := bytes.Clone(tt.Image().Pix), builds
+			tt.Advance(300 * time.Millisecond)
+			wantMotion := mounted && !hidden && left < 40
+			if moved := !bytes.Equal(still, tt.Image().Pix); moved != wantMotion || tt.FramePending() != wantMotion || builds != before {
+				t.Fatalf("want paint-only motion=%v, pixels moved=%v, pending=%v, builds %d -> %d", wantMotion, moved, tt.FramePending(), before, builds)
+			}
+			n, ok := tt.AccessByRole(ui.RoleProgress, "Loading")
+			if mounted && !hidden && left == 0 && (!ok || n.Now != -1) {
+				t.Fatalf("visible spinner lost localized indeterminate semantics: %+v", n)
+			}
+			if (!mounted || hidden) && ok {
+				t.Fatal("hidden or unmounted spinner remained accessible")
+			}
+		})
 	}
 }
 
