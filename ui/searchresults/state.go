@@ -1,8 +1,9 @@
 package searchresults
 
 import (
-	"github.com/egoist/mygo/ui"
 	"strings"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // Request identifies one explicit search in one original State. Its opaque
@@ -38,10 +39,12 @@ type State struct {
 	loading       bool
 	failure       string
 	preview       bool
+	narrow        bool
 	serial        uint64
 	batch         uint64
 	list          ui.ListState
 	input         ui.Handle
+	reader        ui.Handle
 	focusReader   bool
 	complete      bool
 	shown         string
@@ -54,14 +57,13 @@ func (s *State) Begin(query string) Request {
 	s.Query, s.observed, s.ran = query, query, query
 	s.request = Request{query: query, identity: new(byte)}
 	s.results = nil
-	s.list = ui.ListState{}
+	s.resetList()
 	s.selected = -1
 	s.failure = ""
 	s.preview = false
 	s.focusReader = false
 	s.loading = strings.TrimSpace(query) != ""
 	s.complete = !s.loading
-	s.shown = ""
 	s.serial++
 	s.batch++
 	return s.request
@@ -72,7 +74,9 @@ func (s *State) Begin(query string) Request {
 // one document and invalid hits reject the whole batch without altering state.
 // A completed or failed receipt cannot later be overwritten by that request.
 func (s *State) Apply(request Request, batch Batch) bool {
-	if request.identity == nil || request != s.request || s.Query != request.query {
+	// A receipt can observe an edit before the next Panel build.
+	s.observeQuery()
+	if request.identity == nil || request != s.request {
 		return false
 	}
 	rows := make([]Result, 0, len(batch.Results))
@@ -117,7 +121,11 @@ func (s *State) Apply(request Request, batch Batch) bool {
 	if current.id != old.id || current.document != old.document || current.match != old.match {
 		s.serial++
 	}
-	s.shown = ""
+	if current.id != old.id || s.selected != index {
+		// The native list remembers its last cursor by key. Drop that cursor on
+		// replacement so it cannot override the adopted selection or fallback.
+		s.resetList()
+	}
 	return true
 }
 
@@ -159,12 +167,22 @@ func (s *State) Select(id string) bool {
 func (s *State) Close() {
 	s.request = Request{}
 	s.results = nil
-	s.list = ui.ListState{}
+	s.input.CancelFocus()
+	s.resetList()
 	s.selected = -1
 	s.loading = false
 	s.preview = false
+	s.focusReader = false
 	s.serial++
 }
+
+func (s *State) resetList() {
+	// Keep the native binding across searches while discarding the old cursor.
+	s.list.Handle.CancelFocus()
+	s.list = ui.ListState{Handle: s.list.Handle}
+	s.shown = ""
+}
+
 func (s *State) observeQuery() {
 	if s.observed != s.Query {
 		s.request = Request{}

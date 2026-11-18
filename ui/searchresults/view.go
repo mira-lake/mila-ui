@@ -44,14 +44,6 @@ type Options struct {
 // Escape in results returns to input; Escape in preview returns to results.
 // Shortcuts are scoped to their region and do not capture other editors' keys.
 func Panel(c *ui.Context, s *State, o Options) ui.Element {
-	s.observeQuery()
-	if _, ok := s.Selected(); !ok {
-		s.preview = false
-		s.focusReader = false
-	}
-	if len(s.results) == 0 && s.list.Handle.FocusWithin(c) {
-		s.input.Focus(c)
-	}
 	t := c.Theme()
 	text := func(key string) string { return i18n.Text(c, "searchResults"+key, nil) }
 	height := o.Height
@@ -72,25 +64,44 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 			s.focusReader = true
 		}
 	}
-	back := func() { s.preview = false; s.focusReader = false; s.list.Handle.Focus(c) }
+	back := func() {
+		s.preview = false
+		s.focusReader = false
+		if _, ok := s.Selected(); ok {
+			s.list.Handle.Focus(c)
+		} else {
+			s.input.Focus(c)
+		}
+	}
 	open := func() {
 		if r, ok := s.Selected(); ok && o.OnOpen != nil {
 			o.OnOpen(r)
 		}
 	}
-	readerFocused := false
 	root.Children(func() {
 		ui.Row(c.Key("search-bar")).FillWidth().Height(50).Shrink(0).Padding(6, 12).Gap(8).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
 			ui.Icon(c, icons.Search()).Size(16, 16).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 			input := ui.TextInputBase(c.Key("query"), &s.Query).Bind(&s.input).Grow(1).MinWidth(0).Height(34).FontSize(theme.FontBody).Label(text("Query")).Placeholder(text("Placeholder")).OnSubmit(submit)
 			input.OnShortcut(0, ui.KeyDown, func() {
 				if _, ok := s.Selected(); ok {
-					s.list.Handle.Focus(c)
+					back()
 				}
 			})
 			button.StyleButton(c, ui.Button(c.Key("submit"), text("Search")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Disabled(o.OnSearch == nil).OnClick(submit)
 		})
 		s.observeQuery()
+		readerFocused := s.reader.FocusWithin(c)
+		if narrow && !s.narrow {
+			s.preview = readerFocused
+		}
+		s.narrow = narrow
+		if _, ok := s.Selected(); !ok {
+			s.preview = false
+			s.focusReader = false
+			if readerFocused || s.list.Handle.FocusWithin(c) {
+				s.input.Focus(c)
+			}
+		}
 		status := text("Ready")
 		if s.ran != "" {
 			status = fmt.Sprintf(text("Count"), len(s.results), s.ran)
@@ -166,13 +177,22 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 				list.OnChange(func() { s.serial++ }).OnSubmit(enter)
 				list.Rows(func(row ui.ListRow) {
 					r := s.results[row.Index]
-					ui.ButtonBase(c.Key(r.id)).TabStop(false).KeepFocus().AccessHidden(true).OnClick(func() {
+					content := ui.ButtonBase(c.Key(r.id)).TabStop(false).KeepFocus().AccessHidden(true)
+					double := ui.Local(content, "double-click", func() bool { return false })
+					// Use the release count when the row's click is committed.
+					content.HandleInput(func(ev ui.InputEvent) bool {
+						if ev.Kind == ui.InputPointerUp && ev.Button == 0 {
+							*double = !ev.Canceled && ev.Clicks == 2
+						}
+						return false
+					}).OnClick(func() {
 						s.Select(r.id)
-						if narrow {
+						if narrow || *double {
 							enter()
 						} else {
 							s.list.Handle.Focus(c)
 						}
+						*double = false
 					}).FillWidth().Height(80).Padding(10, 10).Gap(8).AlignItems(ui.Start).Children(func() {
 						ui.Icon(c, icons.FileCode()).Size(14, 18).Shrink(0).TextColor(t.TextMuted).AccessHidden(true)
 						ui.Column(c).Grow(1).MinWidth(0).Gap(5).Children(func() {
@@ -190,13 +210,13 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 					s.shown = r.id
 				}
 			})
-			right := ui.Column(c.Key("reader")).Grow(1).MinWidth(0).FillHeight().Clip().Hidden(narrow && !s.preview)
-			readerFocused = right.FocusWithin()
+			right := ui.Column(c.Key("reader")).Bind(&s.reader).Grow(1).MinWidth(0).FillHeight().Clip().Hidden(narrow && !s.preview)
 			right.OnShortcut(0, ui.KeyEscape, back).OnShortcut(ui.Alt, ui.KeyEnter, open)
 			right.Children(func() {
 				r, ok := s.Selected()
+				var backButton ui.Element
 				ui.Row(c.Key("reader-tools")).Hidden(!ok).FillWidth().Height(38).Shrink(0).Padding(3, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-					button.StyleButton(c, ui.Button(c.Key("back"), text("Back")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(back)
+					backButton = button.StyleButton(c, ui.Button(c.Key("back"), text("Back")), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).OnClick(back)
 					ui.Spacer(c)
 					for _, step := range []int{-1, 1} {
 						label, glyph := text("Next"), "↓"
@@ -218,12 +238,16 @@ func Panel(c *ui.Context, s *State, o Options) ui.Element {
 					}
 				})
 				ui.Column(c.Key("content")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Padding(0, 8, 8, 8).Children(func() {
+					var reader ui.Element
 					if ok && o.Preview != nil {
-						reader := o.Preview(c, Preview{r, s.serial, !narrow || s.preview, max(40, height-178)})
-						if s.focusReader && (!narrow || s.preview) {
-							reader.Focus()
-							s.focusReader = false
+						reader = o.Preview(c, Preview{r, s.serial, !narrow || s.preview, max(40, height-178)})
+					}
+					if s.focusReader && (!narrow || s.preview) {
+						if !reader.Valid() {
+							reader = backButton
 						}
+						reader.Focus()
+						s.focusReader = false
 					}
 				})
 			})

@@ -85,6 +85,9 @@ func TestSearchResultsHostFlow(t *testing.T) {
 		t.Fatalf("narrow reader focus=%v input=%v results=%v selection=%v texts=%v", tt.Focused("Match source preview"), tt.Focused("Search files"), tt.Focused("Text matches"), d.Search.Results(), tt.Texts())
 	}
 	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Text matches") {
+		t.Fatal("narrow preview Escape did not restore results focus")
+	}
 	d.Narrow = false
 	tt.Frame()
 	tt.Advance(2 * time.Second)

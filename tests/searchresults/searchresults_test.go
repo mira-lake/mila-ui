@@ -88,6 +88,10 @@ func TestRequestAdoptionAndVersionedSelection(t *testing.T) {
 	if s.Apply(r, searchresults.Batch{Results: rows}) {
 		t.Fatal("edited input accepted old results")
 	}
+	s.Query = r.Query()
+	if s.Apply(r, searchresults.Batch{Results: rows}) {
+		t.Fatal("reverting an observed edit revived its retired receipt")
+	}
 	r = s.Begin("hit")
 	if s.Apply(r, searchresults.Batch{Results: []searchresults.Result{rows[0], rows[0]}}) {
 		t.Fatal("duplicate IDs")
@@ -387,5 +391,146 @@ func TestStateHintsRetryAndPreviewIdentity(t *testing.T) {
 	assertNoNavigation()
 	if !tt.HasText("No matching text. Try another query.") {
 		t.Fatal("empty replacement stayed in an unavailable reader")
+	}
+}
+
+func TestSnapshotCoordinatesSurviveNativeBufferNormalization(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "notes", "notes", "中文\r\r\n🧭 hit\rkept\r\n")
+	buffer := editor.NewBuffer(doc.Text())
+	if got, want := buffer.String(), doc.Text(); got != want {
+		t.Fatalf("native buffer %q differs from snapshot %q", got, want)
+	}
+	rows := hits(t, doc, "\n🧭 HIT")
+	if len(rows) != 1 {
+		t.Fatalf("multiline matches = %d", len(rows))
+	}
+	reader := editor.State{Buffer: buffer, ReadOnly: true}
+	at := rows[0].Match()
+	reader.Select(at.Start, at.End)
+	if got := reader.SelectedText(); got != "\n🧭 hit" {
+		t.Fatalf("native selection = %q", got)
+	}
+	if !strings.Contains(doc.Text(), "hit\rkept") {
+		t.Fatal("standalone carriage return was removed")
+	}
+}
+
+func TestNativeResultsPreserveSelectionAndScrollAcrossReceipts(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "results", "results", strings.Repeat("hit\n", 30))
+	rows := hits(t, doc, "hit")
+	var s searchresults.State
+	req := s.Begin("hit")
+	s.Apply(req, searchresults.Batch{Results: rows})
+	tt := ui.NewTester(func(c *ui.Context) {
+		searchresults.Panel(c, &s, searchresults.Options{Width: 900, ReduceMotion: true})
+	}, 900, 500)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Removing the first hit keeps its numeric index but changes its identity.
+	s.Apply(req, searchresults.Batch{Results: rows[1:]})
+	tt.Frame()
+	if got, ok := s.Selected(); !ok || got.ID() != rows[1].ID() {
+		t.Fatalf("native fallback = %q, want %q", got.ID(), rows[1].ID())
+	}
+
+	list, ok := tt.Find("Text matches")
+	if !ok {
+		t.Fatal("results list missing")
+	}
+	tt.Wheel(list.X+30, list.Y+40, 0, 700)
+	tt.Advance(time.Second)
+	const scrolled = "results · results · 11:1"
+	before, ok := tt.Find(scrolled)
+	if !ok || before.Y < list.Y || before.Y >= list.Y+list.H {
+		t.Fatalf("scroll did not bring the expected row into view: %+v (list %+v)", before, list)
+	}
+	s.Apply(req, searchresults.Batch{Results: rows[1:], Complete: true})
+	tt.Frame()
+	after, ok := tt.Find(scrolled)
+	if !ok || after.Y != before.Y {
+		t.Fatalf("unchanged completion moved a manually scrolled list: before=%+v after=%+v", before, after)
+	}
+}
+
+func TestNativeWidePointerAndNarrowFocusRecovery(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "notes", "notes", "hit\nhit")
+	rows := hits(t, doc, "hit")
+	var s searchresults.State
+	req := s.Begin("hit")
+	s.Apply(req, searchresults.Batch{Results: rows})
+	var reader editor.State
+	reader.Buffer = editor.NewBuffer(doc.Text())
+	reader.ReadOnly = true
+	width := float32(900)
+	tt := ui.NewTester(func(c *ui.Context) {
+		searchresults.Panel(c, &s, searchresults.Options{
+			Width: width, ReduceMotion: true,
+			Preview: func(c *ui.Context, p searchresults.Preview) ui.Element {
+				return codeeditor.CodeEditor(c.Key("source"), &reader, codeeditor.CodeEditorOptions{Label: "preview", Height: 220})
+			},
+		})
+	}, 900, 500)
+	tt.SetLocale("en")
+	row, ok := tt.Find("notes · notes · 2:1")
+	if !ok {
+		t.Fatal("second row missing")
+	}
+	tt.ClickAt(row.X+20, row.Y+20)
+	if got, ok := s.Selected(); !ok || got.ID() != rows[1].ID() || !tt.Focused("Text matches") {
+		t.Fatalf("single click should select and keep list focus, got %q", got.ID())
+	}
+	tt.Advance(20 * time.Millisecond)
+	tt.ClickAt(row.X+20, row.Y+20)
+	if !tt.Focused("preview") {
+		t.Error("double click did not focus the wide preview")
+	}
+	// Direct reader focus also needs to survive a resize, without another Enter.
+	if err := tt.Click("preview"); err != nil {
+		t.Fatal(err)
+	}
+	width = 420
+	tt.Frame()
+	if !tt.Focused("preview") {
+		t.Error("width threshold hid the focused reader")
+	}
+	s.Apply(req, searchresults.Batch{Complete: true})
+	tt.Frame()
+	if !tt.Focused("Search files") {
+		t.Error("empty receipt did not restore query focus")
+	}
+}
+
+func TestControlsOnlyNarrowPreviewCanReturnWithKeyboard(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "notes", "notes", "hit")
+	var s searchresults.State
+	s.Apply(s.Begin("hit"), searchresults.Batch{Results: hits(t, doc, "hit"), Complete: true})
+	tt := ui.NewTester(func(c *ui.Context) {
+		searchresults.Panel(c, &s, searchresults.Options{Width: 430, ReduceMotion: true})
+	}, 900, 500)
+	tt.SetLocale("en")
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Key(0, ui.KeyEscape)
+	if !tt.Focused("Text matches") {
+		t.Fatal("Escape in a controls-only preview did not return to the list")
+	}
+	row, ok := tt.Find("notes · notes · 1:1")
+	if !ok {
+		t.Fatal("row missing after returning")
+	}
+	tt.ClickAt(row.X+20, row.Y+20)
+	if !tt.HasText("Esc Results") {
+		t.Fatal("single click did not enter the narrow preview")
+	}
+	if err := tt.Click("Search files"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDown)
+	if !tt.Focused("Text matches") {
+		t.Fatal("Down from the query should restore a hidden narrow list")
 	}
 }
