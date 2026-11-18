@@ -1,6 +1,7 @@
 package icons_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -28,6 +29,51 @@ func TestAllIconsParseAndCache(t *testing.T) {
 	if icons.ActivitySquare() != icons.SquareActivity() {
 		t.Fatal("expected alias ActivitySquare to return the same *ui.SVG as SquareActivity")
 	}
+}
+
+func TestCanonicalNamesAreSortedAndIndependent(t *testing.T) {
+	names := icons.Names()
+	for i := 1; i < len(names); i++ {
+		if names[i-1] >= names[i] {
+			t.Fatalf("canonical names are not strictly sorted: %q, %q", names[i-1], names[i])
+		}
+	}
+	if slices.Contains(names, "activity-square") || !slices.Contains(names, "square-activity") {
+		t.Fatal("canonical names should include square-activity and omit its historical alias")
+	}
+	first := names[0]
+	names[0] = "changed"
+	if got := icons.Names()[0]; got != first {
+		t.Fatalf("editing one Names result changed the next result: got %q, want %q", got, first)
+	}
+}
+
+func TestLookupUsesSharedCanonicalGlyph(t *testing.T) {
+	want := icons.SquareActivity()
+	for _, name := range []string{"square-activity", "activity-square", "  ACTIVITY-SQUARE\t"} {
+		if got, ok := icons.ByName(name); !ok || got != want {
+			t.Errorf("ByName(%q) = (%p, %v), want (%p, true)", name, got, ok, want)
+		}
+		if got := icons.Must(name); got != want {
+			t.Errorf("Must(%q) = %p, want %p", name, got, want)
+		}
+	}
+	if allocs := testing.AllocsPerRun(100, func() { icons.ByName("activity-square") }); allocs != 0 {
+		t.Errorf("warm canonicalized alias lookup allocates %g times per call, want 0", allocs)
+	}
+}
+
+func TestLookupOfUnknownName(t *testing.T) {
+	const unknown = "no-such-embedded-glyph"
+	if got, ok := icons.ByName(unknown); ok || got != nil {
+		t.Fatalf("ByName(%q) = (%p, %v), want (nil, false)", unknown, got, ok)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Errorf("Must(%q) did not panic", unknown)
+		}
+	}()
+	icons.Must(unknown)
 }
 
 func TestBrandIconsParseAndCache(t *testing.T) {
