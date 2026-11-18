@@ -36,14 +36,31 @@ func TestDrawerGalleryForms(t *testing.T) {
 		mustClick(t, tt, "Open panel")
 		tt.Advance(time.Second)
 		tt.Type("Night reading")
+		panel, ok := tt.AccessByRole(ui.RoleDialog, "Reading preferences")
+		if !ok {
+			t.Fatal("drawer is missing")
+		}
+		saveBefore, ok := tt.Find("Save preferences")
+		if !ok {
+			t.Fatal("fixed save action is missing")
+		}
+		tt.Wheel(panel.Bounds.X+panel.Bounds.W/2, panel.Bounds.H/2, 0, 240)
+		tt.Advance(time.Second)
+		offset := d.Scroll.Y
+		saveAfter, ok := tt.Find("Save preferences")
+		if offset <= 0 || !ok || saveAfter != saveBefore {
+			t.Fatalf("wheel did not scroll just the body: offset %v, save before %+v and after %+v", offset, saveBefore, saveAfter)
+		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Advance(time.Second)
 		if d.Open || d.Draft != "Night reading" {
 			t.Fatalf("host state: %+v", d)
 		}
-		tt.SetLocale("en")
 		mustClick(t, tt, "Open panel")
 		tt.Advance(time.Second)
+		if d.Scroll.Y != offset {
+			t.Fatalf("reopening changed scroll offset from %v to %v", offset, d.Scroll.Y)
+		}
 		mustClick(t, tt, "Save preferences")
 		tt.Advance(time.Second)
 		if !d.Saved || d.Open {

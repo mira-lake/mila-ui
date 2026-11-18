@@ -29,22 +29,25 @@ type DrawerOptions struct {
 	Appearance         *theme.Appearance
 }
 
+type drawerOverlayKey *bool
+
 // Drawer builds a full-height panel with a fixed title/close control, independently
 // scrolling body and optional fixed wrapping actions. Call every build, including
-// when closed, and give each instance a stable key before construction. Keep open,
-// draft and scroll on the host model. Callbacks build synchronously, including
-// during exit; never retain Elements or Context. Closing only changes *open.
+// when closed, and give each instance a stable key before construction and its own
+// stable open field. Keep open, draft and scroll on the host model. Callbacks
+// build synchronously, including during exit; never retain Elements or Context.
+// Closing only changes *open.
 //
 // Native DialogBase owns modal focus and focus return. The panel remains modal
 // and hit-testable until its exit finishes, then returns focus. Reopening during
 // exit retargets the native animation from its current position. Removing this
 // call discards presentation immediately. ReduceMotion makes changes immediate.
 func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), scroll *ui.ScrollState) ui.Element {
-	anchor := ui.Box(c).Size(0, 0)
+	anchor := ui.Box(c).Absolute().Size(0, 0)
 	seeded := ui.Local(anchor, "drawer-seeded", func() bool { return false })
 	animation := ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond}}
 	if !*seeded {
-		anchor.AnimateTo("drawer-progress", 0, animation)
+		anchor.Jump("drawer-progress", 0)
 		*seeded = true
 	}
 	target := float32(0)
@@ -52,7 +55,9 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 		target = 1
 	}
 	progress := anchor.AnimateTo("drawer-progress", target, animation)
-	present := *open || progress > 0
+	if !*open && progress <= 0 {
+		return ui.Element{}
+	}
 	w, h := c.Size()
 	width := o.Width
 	if width <= 0 {
@@ -62,27 +67,35 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 	if w < 720 {
 		width = w
 	}
-	sign := float32(1)
+	align, sign := ui.End, float32(1)
 	if o.Side == DrawerLeft {
-		sign = -1
+		align, sign = ui.Start, -1
 	}
-	var panel ui.Element
-	anchor.Children(func() {
-		panel = ui.DialogBase(c, &present, func(back, panel ui.Element) {
-			if !present {
-				*open = false
-			}
-			back.Background(ui.RGBA(0, 0, 0, .4*progress)).Justify(ui.Start).AlignItems(ui.End)
-			if o.Side == DrawerLeft {
-				back.AlignItems(ui.Start)
-			}
-			styleOverlaySurface(panel, c.Theme().Background, []*theme.Appearance{o.Appearance}).
-				Column().Size(width, h).MinWidth(0).Label(o.Title).Description(o.Description).
-				Translate(sign*width*(1-progress), 0)
-		})
+	if c.Direction() == ui.RightToLeft {
+		sign = -sign
+	}
+
+	// DialogBase builds in the shared overlay root. Use a stable key there too,
+	// so another overlay appearing or leaving cannot change this modal's focus.
+	c.Key(drawerOverlayKey(open))
+	present := true
+	panel := ui.DialogBase(c, &present, func(back, panel ui.Element) {
+		back.Background(ui.RGBA(0, 0, 0, .4*progress)).Justify(ui.Start).AlignItems(align)
+		styleOverlaySurface(panel, c.Theme().Background, []*theme.Appearance{o.Appearance}).
+			Column().Size(width, h).MinWidth(0).Label(o.Title).Description(o.Description).
+			Translate(sign*width*(1-progress), 0)
 	})
+	if panel.Dismissed() {
+		*open = false
+	}
+
+	// Reserve room for the close control before dividing the space among the
+	// shared gutters, header gap and title on very narrow windows.
+	closeWidth := min(width, button.Small.Height())
+	room := (width - closeWidth) / 4
+	gutter := min(20, room)
 	return panel.Children(func() {
-		ui.Row(c).Shrink(0).Padding(18, 20, 14, 20).Gap(12).AlignItems(ui.Start).
+		ui.Row(c).Shrink(0).Padding(18, gutter, 14, gutter).Gap(min(12, room)).AlignItems(ui.Start).
 			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(6).Children(func() {
 				ui.Text(c, o.Title).FontSize(theme.FontSection).FontWeight(600).MaxHeight(max(28, h*.2)).Clip()
@@ -91,13 +104,14 @@ func Drawer(c *ui.Context, open *bool, o DrawerOptions, body, actions func(), sc
 				}
 			})
 			c.Key("drawer-close")
-			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).Shrink(0).
-				Label(i18n.Text(c, "drawerClose", nil)).Children(func() { ui.Icon(c, panelClose).Size(16, 16) }).OnClick(func() { *open = false })
+			button.StyleButton(c, ui.Button(c, ""), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true}).
+				Width(closeWidth).Label(i18n.Text(c, "drawerClose", nil)).
+				Children(func() { ui.Icon(c, panelClose).Size(16, 16) }).OnClick(func() { *open = false })
 		})
 		c.Key("drawer-body")
-		ui.Scroll(c).TrackScroll(scroll).Grow(1).MinHeight(0).Padding(8, 20, 20, 20).Gap(16).Children(body)
+		ui.Scroll(c).TrackScroll(scroll).Grow(1).MinHeight(0).Padding(8, gutter, 20, gutter).Gap(16).Children(body)
 		if actions != nil {
-			ui.Row(c).Shrink(0).Wrap().Justify(ui.End).Gap(8).Padding(12, 20, 16, 20).
+			ui.Row(c).Shrink(0).Wrap().Justify(ui.End).Gap(8).Padding(12, gutter, 16, gutter).
 				BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border).Children(actions)
 		}
 	})

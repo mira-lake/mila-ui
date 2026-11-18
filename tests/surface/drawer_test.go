@@ -146,9 +146,15 @@ func TestDrawerLifecycleIsolationAndReducedMotion(t *testing.T) {
 	tt.SetWindowHidden(true)
 	open[1] = false
 	tt.SetWindowHidden(false)
-	tt.Advance(time.Second)
+	tt.Advance(60 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Panel1"); !ok {
+		t.Fatal("drawer did not resume its exit after the window was shown")
+	}
 	mounted = false
 	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Panel1"); ok {
+		t.Fatal("removed drawer finished its exit on screen")
+	}
 	tt.Advance(time.Second)
 	before := builds
 	tt.Advance(time.Second)
@@ -192,6 +198,9 @@ func TestDrawerContinuousRetargetAndBackdrop(t *testing.T) {
 		t.Fatalf("reversal jumped: %+v %+v", leaving.Bounds, reversed.Bounds)
 	}
 	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("settled open drawer kept refreshing")
+	}
 	tt.ClickAt(20, 20)
 	if open || clicks != 0 {
 		t.Fatal("backdrop did not consume initiating click")
@@ -207,5 +216,130 @@ func TestDrawerContinuousRetargetAndBackdrop(t *testing.T) {
 	}
 	if tt.FramePending() {
 		t.Fatal("animation kept refreshing at rest")
+	}
+
+	open = true
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
+	if !ok || panel.Bounds.X != 540 {
+		t.Fatalf("enabling reduced motion did not settle entrance: %+v", panel.Bounds)
+	}
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("drawer kept refreshing after enabling reduced motion")
+	}
+}
+
+func TestDrawerRetainsTopModalWhenEarlierOneCloses(t *testing.T) {
+	open := [2]bool{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Button(c, "Open first").OnClick(func() { open[0] = true })
+		c.Key("first")
+		surface.Drawer(c, &open[0], surface.DrawerOptions{Title: "First"}, func() {
+			ui.Button(c, "Open second").OnClick(func() { open[1] = true })
+		}, nil, nil)
+		c.Key("second")
+		surface.Drawer(c, &open[1], surface.DrawerOptions{Title: "Second"}, func() {
+			ui.Button(c, "Inspect").AutoFocus()
+			ui.Button(c, "Continue")
+		}, nil, nil)
+	}, 1000, 700)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	if err := tt.Click("Open first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Open second"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Continue") {
+		t.Fatal("second drawer did not take keyboard focus")
+	}
+	open[0] = false
+	tt.Frame()
+	if !tt.Focused("Continue") {
+		t.Fatal("focus changed in the second drawer when the first closed")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open[1] {
+		t.Fatal("Escape did not close the remaining drawer")
+	}
+}
+
+func TestDrawerClosedDoesNotAffectHostLayout(t *testing.T) {
+	open := false
+	mounted := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Gap(16).Children(func() {
+			ui.Button(c, "Open")
+			if mounted {
+				c.Key("drawer")
+				surface.Drawer(c, &open, surface.DrawerOptions{}, nil, nil, nil)
+			}
+			c.Key("next")
+			ui.Button(c, "Next")
+		})
+	}, 1000, 700)
+	before, ok := tt.Find("Next")
+	if !ok {
+		t.Fatal("missing host button")
+	}
+	mounted = true
+	tt.Frame()
+	after, ok := tt.Find("Next")
+	if !ok || after != before {
+		t.Fatalf("closed drawer changed host layout: before %+v, after %+v", before, after)
+	}
+}
+
+func TestDrawerCloseFitsNarrowViewport(t *testing.T) {
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.Key("drawer")
+		surface.Drawer(c, &open, surface.DrawerOptions{Title: "Reading preferences"}, nil, nil, nil)
+	}, 40, 420)
+	tt.SetLocale("en")
+	tt.Advance(time.Second)
+	close, ok := tt.Find("Close panel")
+	if !ok || close.X < 0 || close.X+close.W > 40 || close.W != 28 {
+		t.Fatalf("close control does not fit the viewport: %+v, found %v", close, ok)
+	}
+	tt.ClickAt(close.X+close.W/2, close.Y+close.H/2)
+	if open {
+		t.Fatal("visible close control did not dismiss the drawer")
+	}
+}
+
+func TestDrawerEntersFromLogicalEdgeInRTL(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		side     surface.DrawerSide
+		settledX float32
+	}{
+		{"trailing", surface.DrawerRight, 0},
+		{"leading", surface.DrawerLeft, 540},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := true
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Direction(ui.RightToLeft).Children(func() {
+					c.Key("drawer")
+					surface.Drawer(c, &open, surface.DrawerOptions{Title: "Panel", Side: tc.side}, nil, nil, nil)
+				})
+			}, 1000, 700)
+			tt.Advance(60 * time.Millisecond)
+			panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
+			delta := panel.Bounds.X - tc.settledX
+			if !ok || (tc.side == surface.DrawerRight && delta >= 0) || (tc.side == surface.DrawerLeft && delta <= 0) {
+				t.Fatalf("drawer entered from the wrong side of x=%g: %+v, found %v", tc.settledX, panel.Bounds, ok)
+			}
+			tt.Advance(time.Second)
+			panel, ok = tt.AccessByRole(ui.RoleDialog, "Panel")
+			if !ok || panel.Bounds.X != tc.settledX {
+				t.Fatalf("settled panel at wrong edge: %+v, found %v", panel.Bounds, ok)
+			}
+		})
 	}
 }
