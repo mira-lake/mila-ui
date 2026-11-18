@@ -60,17 +60,26 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 	if o.Layout == Grid {
 		group.Row().Wrap().AlignItems(ui.Stretch)
 	}
-	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
+	// Once a hidden layout commits, its box is empty. Settle the feedback
+	// on the next build so the hidden tree stops requesting frames.
+	snap := o.ReduceMotion || c.Preferences().ReduceMotion || group.LayoutBounds().W <= 0
+	groupDisabled := o.Disabled || group.IsDisabled()
 	return group.Children(func() {
 		for _, option := range options {
+			checked := option.Checked != nil && *option.Checked
+			disabled := groupDisabled || option.Disabled || option.DisabledReason != "" || option.Checked == nil
 			value := option.Checked
-			if value == nil {
-				value = new(bool)
+			if disabled {
+				// CheckboxBase may apply input from the previous frame before
+				// Disabled is set. Protect the host value on this build.
+				snapshot := checked
+				value = &snapshot
 			}
+			// IgnoreInput also releases focus if the card just became disabled.
 			c.Key(option.ID)
 			card := ui.CheckboxBase(c, value).Label(option.Label).
 				Description(strings.Join(details(option.Description, option.Meta, option.DisabledReason), "; ")).
-				Disabled(o.Disabled || option.Disabled || option.DisabledReason != "" || option.Checked == nil).DimDisabled(false).
+				Disabled(disabled).IgnoreInput(disabled).DimDisabled(false).
 				Column().Gap(theme.SpaceControl).Padding(16).MinWidth(0).MaxWidthPercent(100).
 				Radius(theme.RadiusPanel).FocusRingOffset(2)
 			if o.Layout == List {
@@ -85,11 +94,13 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 				card.Cursor(ui.CursorPointer)
 			}
 			target := float32(0)
-			if *value {
+			// Use the pre-input value. The rebuilt view sees the host's
+			// decision after OnChange, including a declined edit.
+			if checked {
 				target = 1
 			}
 			progress := target
-			if reduced {
+			if snap {
 				card.Jump("checked", target)
 			} else {
 				progress = card.AnimateTo("checked", target, ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut})
@@ -107,7 +118,7 @@ func CheckboxCards(c *ui.Context, options []Option, o Options) ui.Element {
 				base = t.Text.Alpha(.025)
 			}
 			card.Border(1, edge.Mix(tone, progress)).Background(base.Mix(tone.Alpha(strength), progress))
-			if o.OnChange != nil {
+			if !disabled && o.OnChange != nil {
 				card.OnChange(func() { o.OnChange(option.ID, *value) })
 			}
 			card.Children(func() {
