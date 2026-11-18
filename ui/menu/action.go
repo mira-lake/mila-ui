@@ -46,6 +46,7 @@ type ActionMenuState struct {
 	Open, ContextOpen bool
 	Armed, Dispatched string
 	objectID          string
+	contextTargetID   uint64
 }
 
 // ActionMenuOptions contains caller copy and authoritative actions/outcome.
@@ -69,11 +70,18 @@ type ActionMenuOptions struct {
 // select the row. contextTarget is the current-build row or a zero Element.
 // Native parts own outside/Escape/repress/submenu focus behavior.
 func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextTarget ui.Element) ui.Element {
+	targetID := contextTarget.ID()
+	if targetID == 0 || (s.contextTargetID != 0 && s.contextTargetID != targetID) {
+		// Context confirmation belongs to the native opener that received
+		// the original press. A different target needs its own opening.
+		s.ContextOpen = false
+	}
+	s.contextTargetID = targetID
 	if s.objectID != o.ObjectID || (!s.Open && !s.ContextOpen) {
 		s.Armed, s.Dispatched = "", ""
 		s.objectID = o.ObjectID
 	}
-	hasContext := contextTarget.Valid()
+	hasContext := targetID != 0
 	showTrigger := !o.ContextOnly || !hasContext
 	buttonWasOpen, contextWasOpen := s.Open, s.ContextOpen
 	var m ui.MenuParts
@@ -164,7 +172,9 @@ func ActionMenu(c *ui.Context, s *ActionMenuState, o ActionMenuOptions, contextT
 						if len(a.Children) > 0 {
 							m.Submenu(item, func(p ui.Element) {
 								_, commandPanelWidth := objectMenuCommandLayout(c, a.Children)
-								styleMenuPopup(c, p, menuPanelWidth(c, max(float32(280), commandPanelWidth), true), height, o.Appearance)
+								width := menuPanelWidth(c, max(float32(280), commandPanelWidth), true)
+								styleMenuPopup(c, p, width, height, o.Appearance)
+								attachSubmenu(p, item, width, 4)
 								actions(a.Children, p)
 							})
 						} else if a.HoldDuration > 0 {
