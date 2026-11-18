@@ -1,11 +1,13 @@
 package expandabletext_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/expandabletext"
+	"math"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/expandabletext"
 )
 
 func TestMeasuredOverflowAndHostState(t *testing.T) {
@@ -161,6 +163,105 @@ func TestEmptyAndUncontrolledStayIdle(t *testing.T) {
 		if tt.FramePending() {
 			t.Fatal("uncontrolled content keeps requesting frames")
 		}
+	}
+}
+
+func TestFirstFoldedPaintBoundsText(t *testing.T) {
+	value := strings.Repeat("Text wraps within a constrained column. ", 20)
+	for _, open := range []bool{false, true} {
+		firstPaintY := float32(-1)
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(260).Children(func() {
+				expandabletext.Text(c, &open, value, expandabletext.Options{
+					Lines: 2, FontSize: 20, LineHeight: 1.5, ReduceMotion: true,
+				})
+				ui.Box(c).Size(5, 5).Draw(func(_ *ui.Painter, r ui.Rect) {
+					if firstPaintY < 0 {
+						firstPaintY = r.Y
+					}
+				})
+			})
+		}, 500, 1500)
+		if open && firstPaintY <= 60 || !open && firstPaintY != 60 {
+			t.Fatalf("open=%v: sibling first painted at Y=%v for a 60-DIP preview", open, firstPaintY)
+		}
+		if tt.FramePending() {
+			t.Fatal("initial layout did not settle")
+		}
+	}
+}
+
+func TestOpenTextUsesNativeHeight(t *testing.T) {
+	value := strings.Repeat("A long line of native text. ", 8)
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(250).LetterSpacing(3).Children(func() {
+			expandabletext.Text(c, nil, value, expandabletext.Options{Lines: 2})
+			expandabletext.Text(c, &open, value+" Expanded.", expandabletext.Options{Lines: 2})
+			ui.Text(c, value).Label("Native uncontrolled reference").LineHeight(1.6).PreserveSpaces()
+			ui.Text(c, value+" Expanded.").Label("Native expanded reference").LineHeight(1.6).PreserveSpaces()
+		})
+	}, 400, 1300)
+	for _, tc := range []struct{ text, label string }{
+		{value, "Native uncontrolled reference"},
+		{value + " Expanded.", "Native expanded reference"},
+	} {
+		body, ok := tt.Find(tc.text)
+		native, hasReference := tt.Find(tc.label)
+		if !ok || !hasReference || math.Abs(float64(body.H-native.H)) > .01 {
+			t.Errorf("%s: component height %v, native height %v", tc.label, body.H, native.H)
+		}
+	}
+}
+
+func TestFoldedTextExcludesInheritedSelection(t *testing.T) {
+	value := "أهلاً 👩‍💻 中文\r\n\u00a0\r\n123 !؟\r\nThe last paragraph."
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(320).Selectable().Direction(ui.RightToLeft).Children(func() {
+			expandabletext.Text(c, &open, value, expandabletext.Options{
+				Lines: 2, FontSize: 20, LineHeight: 1.5, Ease: ui.Linear,
+			})
+		})
+	}, 400, 500)
+	toggle, ok := tt.Find("Read more")
+	if !ok || toggle.Y != 34 {
+		t.Fatalf("CRLF and trailing Unicode whitespace should leave one visible preview row: %+v", toggle)
+	}
+	copyBody := func() string {
+		t.Helper()
+		r, ok := tt.Find(value)
+		if !ok {
+			t.Fatal("missing original text")
+		}
+		tt.SetClipboard("")
+		tt.ClickAt(r.X+r.W-20, r.Y+10)
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Key(ui.Cmd, ui.KeyC)
+		return tt.Clipboard()
+	}
+	if got := copyBody(); got != "" {
+		t.Fatalf("folded text inherited selection: %q", got)
+	}
+	open = true
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	if got := copyBody(); got != "" {
+		t.Fatalf("opening text inherited selection: %q", got)
+	}
+	tt.Advance(240 * time.Millisecond)
+	if got := copyBody(); got != value {
+		t.Fatalf("expanded native selection changed original value: %q", got)
+	}
+	open = false
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	if got := copyBody(); got != "" {
+		t.Fatalf("closing text inherited selection: %q", got)
+	}
+	tt.Advance(240 * time.Millisecond)
+	if open || tt.FramePending() {
+		t.Fatal("host expansion intent changed or motion did not settle")
 	}
 }
 
