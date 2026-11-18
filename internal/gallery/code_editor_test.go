@@ -11,7 +11,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -104,6 +103,11 @@ func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 	focusGalleryEditor(t, tt, "main.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("original draft")
+	tt.Key(ui.Shift, ui.KeyHome)
+	selection := d.Views[0].Selection()
+	if selection.Anchor == selection.Head {
+		t.Fatal("original document did not acquire a native selection")
+	}
 	if err := tt.Click("config.json"); err != nil {
 		t.Fatal(err)
 	}
@@ -111,6 +115,9 @@ func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("config draft")
 	tt.Click("main.go")
+	if d.Views[0].Selection() != selection {
+		t.Fatal("document tab switch lost the original native selection")
+	}
 	focusGalleryEditor(t, tt, "main.go")
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if d.Views[0].Buffer.String() != codeBlockSamples["go"] || d.Views[1].Buffer.String() != "config draft" {
@@ -125,8 +132,12 @@ func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 	}
 }
 func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
-	d := newCodeEditorDemo(10)
-	tt := ui.NewTester(func(c *ui.Context) { renderCodeEditor(c, 10, d) }, 620, 480)
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-11")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	d := s.CodeEditors.Forms[10]
 	focusGalleryEditor(t, tt, "main.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("submitted\n")
@@ -157,12 +168,44 @@ func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
 	if d.Pending != nil {
 		t.Fatal("unknown request was resent")
 	}
-	// Explicitly reconcile the frozen request; newer typing must remain.
+	// Reconcile through the original route's action after further native input.
 	tt.Type("later")
-	if !d.Document.ApplySave(token, codeeditor.FileSaveReply{State: status.Confirmed, Version: "reconciled"}) || !d.Document.Dirty() || d.Views[0].Buffer.String() == strings.ReplaceAll(token.Text, "\r\n", "\n") {
+	if err := tt.Click("核对原保存结果"); err != nil {
+		t.Fatal(err)
+	}
+	if _, pending := d.Document.PendingSave(); pending || d.Document.Disk.Text != token.Text || !d.Document.Dirty() || d.Views[0].Buffer.String() == strings.ReplaceAll(token.Text, "\r\n", "\n") {
 		t.Fatal("original reconciliation overwrote newer current draft")
 	}
 	saveEditorImage(t, tt, "save-reconciled-newer-draft")
+}
+
+func TestCodeEditorGallerySaveSettlesAfterLeavingDetail(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-11")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	d := s.CodeEditors.Forms[10]
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("original submitted draft\n")
+	if err := tt.Click("保存编辑内容"); err != nil {
+		t.Fatal(err)
+	}
+	if d.Pending == nil {
+		t.Fatal("save did not start")
+	}
+	submitted := d.Pending.Token.Text
+	s.RestoreBrowserLocation("#components/CodeEditor-12")
+	tt.Advance(time.Second)
+	if d.Pending != nil || d.Document.Disk.Text != submitted || d.Document.Feedback != status.Confirmed {
+		t.Fatal("original save did not settle while another detail was active")
+	}
+	s.RestoreBrowserLocation("#components/CodeEditor-11")
+	tt.Frame()
+	if d != s.CodeEditors.Forms[10] || d.Document.Dirty() || !d.Views[0].Buffer.CanUndo() {
+		t.Fatal("return to original detail lost the confirmed owner or undo")
+	}
 }
 func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
 	d := newCodeEditorDemo(12)
@@ -179,16 +222,23 @@ func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
 		t.Fatal("native completion did not insert the host candidate")
 	}
 	saveEditorImage(t, tt, "host-completion-inserted")
-	d = newCodeEditorDemo(11)
-	tt = ui.NewTester(func(c *ui.Context) { renderCodeEditor(c, 11, d) }, 620, 480)
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-12")
+	tt = ui.NewTester(s.View, 1440, 1000)
+	d = s.CodeEditors.Forms[11]
 	focusGalleryEditor(t, tt, "report.tsx")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
-	tt.Key(0, ui.KeyBackspace)
 	tt.Type(" // edited")
-	if !strings.HasSuffix(d.Views[0].Buffer.String(), " // edited") || !d.Views[0].Buffer.CanUndo() {
+	if !strings.HasSuffix(d.Views[0].Buffer.String(), " // edited") || !d.Views[0].Buffer.CanUndo() || !d.modified() {
 		t.Fatal("large native editor truncated final-line editing")
 	}
 	saveEditorImage(t, tt, "large-editor-end")
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if d.modified() || strings.HasSuffix(d.Views[0].Buffer.String(), " // edited") {
+		t.Fatal("large editor did not return to its saved status and original content on undo")
+	}
 }
 func TestCodeEditorUsageTracksSettingsAndCache(t *testing.T) {
 	d := newCodeEditorDemo(7)
@@ -348,5 +398,21 @@ func TestCodeEditorDetailSaveReceiptStaysWithOriginalOwnerAfterModuleNavigation(
 	}
 	if module == detail || module.Document == detail.Document || module.Document.Disk.Version != "version-1" || module.Document.Disk.Text == token.Text {
 		t.Fatal("original detail receipt crossed into the module document")
+	}
+}
+
+func BenchmarkCodeEditorGalleryLargeRebuild(b *testing.B) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/CodeEditor-12")
+	tt := ui.NewTester(s.View, 1440, 1000)
+	d := s.CodeEditors.Forms[11]
+	d.Views[0].Buffer.Edit(editor.Edit{Text: "// edited\n"})
+	tt.Frame()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		tt.Frame()
 	}
 }

@@ -2,9 +2,11 @@ package codeeditor_test
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/ui/codeeditor"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/status"
 )
 
 func TestFileSaveObservedBeforeAcknowledgement(t *testing.T) {
@@ -101,5 +103,93 @@ func TestFileUnconfirmedSavePreservesPendingRead(t *testing.T) {
 				t.Fatal("unconfirmed write prevented reconciliation or lost the draft")
 			}
 		})
+	}
+}
+
+func TestFileReceiptsStayWithOriginalInstance(t *testing.T) {
+	original := fileTestDocument("old")
+	originalRead := original.BeginRead()
+	original.Editor.Buffer.Set("draft")
+	originalSave, ok := original.BeginSave()
+	if !ok {
+		t.Fatal("original save rejected")
+	}
+	if !original.ApplySave(originalSave, codeeditor.FileSaveReply{State: status.SaveUnknown}) {
+		t.Fatal("unknown save rejected")
+	}
+	original.Close()
+
+	reopened := fileTestDocument("old")
+	snapshot := reopened.Disk
+	read := reopened.BeginRead()
+	reopened.Editor.Buffer.Set("draft")
+	save, ok := reopened.BeginSave()
+	if !ok {
+		t.Fatal("reopened save rejected")
+	}
+	if reopened.ApplyRead(originalRead, snapshot) {
+		t.Error("reopened document accepted an old read")
+	}
+	reply := codeeditor.FileSaveReply{State: status.Confirmed, Version: "v2"}
+	if reopened.ApplySave(originalSave, reply) {
+		t.Error("reopened document accepted an old save")
+	}
+	if !reopened.ApplyRead(read, snapshot) || !reopened.ApplySave(save, reply) {
+		t.Error("reopened document lost its own receipts")
+	}
+	if _, pending := original.PendingSave(); pending {
+		t.Error("closed document still exposes an unknown request")
+	}
+	if original.BeginRead() != (codeeditor.FileRead{}) || original.Discard() {
+		t.Error("closed document still accepts read or discard actions")
+	}
+}
+
+func TestFileReadRequiresActiveRequest(t *testing.T) {
+	d := codeeditor.NewFileDocument(filetree.FileRef{})
+	snapshot := codeeditor.FileSnapshot{State: codeeditor.FileMissing}
+	if d.ApplyRead(codeeditor.FileRead{}, snapshot) {
+		t.Error("zero token accepted with no read in flight")
+	}
+	read := d.BeginRead()
+	d.CancelRead()
+	if d.ApplyRead(read, snapshot) || d.ApplyRead(codeeditor.FileRead{}, snapshot) {
+		t.Error("read cancellation left a usable token")
+	}
+}
+
+func TestFileSaveKeepsCRLFAcrossSingleLineConfirmation(t *testing.T) {
+	d := fileTestDocument("old\r\n")
+	d.Editor.Buffer.Set("one")
+	save, ok := d.BeginSave()
+	if !ok || save.Text != "one" {
+		t.Fatalf("first save = %+v, %v", save, ok)
+	}
+	if !d.ApplySave(save, codeeditor.FileSaveReply{State: status.Confirmed, Version: "v2"}) {
+		t.Fatal("authoritative confirmation rejected")
+	}
+	if !d.ApplyRead(d.BeginRead(), d.Disk) {
+		t.Fatal("refresh of confirmed bytes rejected")
+	}
+	d.Editor.Buffer.Set("one\ntwo\n")
+	next, ok := d.BeginSave()
+	if !ok || next.Text != "one\r\ntwo\r\n" {
+		t.Fatalf("expected CRLF after single-line save, got %q, %v", next.Text, ok)
+	}
+}
+
+func TestFileSaveConfirmationRequiresNewVersion(t *testing.T) {
+	d := fileTestDocument("old")
+	d.Editor.Buffer.Set("draft")
+	save, ok := d.BeginSave()
+	if !ok {
+		t.Fatal("save rejected")
+	}
+	if d.ApplySave(save, codeeditor.FileSaveReply{State: status.Confirmed, Version: save.Version}) {
+		t.Fatal("confirmation accepted the expected pre-write version")
+	}
+	if d.Feedback != status.Saving || !d.Dirty() ||
+		!d.ApplySave(save, codeeditor.FileSaveReply{State: status.Confirmed, Version: "v2"}) {
+		t.Fatal("invalid confirmation prevented the authoritative receipt")
 	}
 }

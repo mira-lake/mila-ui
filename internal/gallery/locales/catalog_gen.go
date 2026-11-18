@@ -10374,14 +10374,6 @@ func (msgs Messages) CodeEditorReconciledSimulation() string {
 	return Catalog.Format(msgs.locale, "codeEditorReconciledSimulation", nil)
 }
 
-// CodeEditorSaveSimulation returns a localized message.
-func CodeEditorSaveSimulation() string { return In(i18n.Locale()).CodeEditorSaveSimulation() }
-
-// CodeEditorSaveSimulation returns a localized message.
-func (msgs Messages) CodeEditorSaveSimulation() string {
-	return Catalog.Format(msgs.locale, "codeEditorSaveSimulation", nil)
-}
-
 // CodeEditorSavedSimulation returns a localized message.
 func CodeEditorSavedSimulation() string { return In(i18n.Locale()).CodeEditorSavedSimulation() }
 

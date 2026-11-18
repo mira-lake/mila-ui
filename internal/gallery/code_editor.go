@@ -133,6 +133,16 @@ func (f *codeEditorFamily) close() {
 		}
 	}
 }
+
+func (f *codeEditorFamily) advanceSaves(c *ui.Context) {
+	// Only CodeEditor-11 owns a file document in each presentation.
+	for _, d := range [3]*codeEditorDemo{f.Forms[10], f.Previews[10], f.Modules[10]} {
+		if d != nil {
+			d.advance(c)
+		}
+	}
+}
+
 func (d *codeEditorDemo) close() {
 	if d.Document != nil {
 		d.Document.Close()
@@ -141,12 +151,18 @@ func (d *codeEditorDemo) close() {
 }
 func editorCopy(locale, key string) string { return galleryText(locale, "codeEditor"+key) }
 func (d *codeEditorDemo) modified() bool {
-	if d.Document == nil {
-		return d.Views[0].Buffer.Modified()
+	buffer := d.Views[0].Buffer
+	version, disk := buffer.Version(), ""
+	if d.Document != nil {
+		disk = d.Document.Disk.Version
 	}
-	version, disk := d.Document.Editor.Buffer.Version(), d.Document.Disk.Version
 	if version != d.dirtyVersion || disk != d.dirtyDisk {
-		d.dirtyVersion, d.dirtyDisk, d.dirty = version, disk, d.Document.Dirty()
+		d.dirtyVersion, d.dirtyDisk = version, disk
+		if d.Document != nil {
+			d.dirty = d.Document.Dirty()
+		} else {
+			d.dirty = buffer.Modified()
+		}
 	}
 	return d.dirty
 }
@@ -165,7 +181,7 @@ func (d *codeEditorDemo) advance(c *ui.Context) {
 		return
 	}
 	pending := d.Pending
-	d.Pending = nil
+	d.Pending, d.Due = nil, time.Time{}
 	d.SaveSerial++
 	reply := codeeditor.FileSaveReply{State: status.Confirmed, Version: fmt.Sprintf("version-%d", d.SaveSerial+1), Detail: editorCopy(c.Locale(), "SavedSimulation")}
 	switch pending.Outcome {
@@ -194,10 +210,14 @@ func (d *codeEditorDemo) options(c *ui.Context, index int) codeeditor.CodeEditor
 		o.SaveDisabled = d.Document.Feedback == status.Saving || d.Document.Feedback == status.SaveUnknown || d.Document.Conflict != nil
 		o.Save = func() { d.beginSave(now) }
 	}
+	if index == 11 {
+		// This scratch buffer's saved baseline stays fixed throughout its lifetime.
+		modified := d.modified()
+		o.Modified = &modified
+	}
 	return o
 }
 func renderCodeEditor(c *ui.Context, index int, d *codeEditorDemo) {
-	d.advance(c)
 	if index == 7 {
 		d.Views[0].Buffer.SetLanguage(editor.LanguageNamed(d.Language))
 	}
@@ -400,7 +420,6 @@ func (s *State) codeEditorSections(index int) []documentSection {
 		if index == 10 {
 			o.Feedback = func() {
 				status.SaveFeedback(c, d.Document.Feedback, d.Document.Detail)
-				ui.Text(c, editorCopy(c.Locale(), "SaveSimulation")).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		s.documentExample(c, o)

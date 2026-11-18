@@ -1,6 +1,9 @@
 package codeeditor
 
 import (
+	"time"
+	"unicode/utf8"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -9,8 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"time"
-	"unicode/utf8"
 )
 
 // CodeEditorOptions configures an editing surface around a retained native
@@ -83,10 +84,15 @@ func CodeEditor(c *ui.Context, s *editor.State, o CodeEditorOptions) ui.Element 
 	face, syntax := local.appearance.Resolve(c.Theme(), o.Style, o.ColorMode, o.Theme)
 	s.Theme = syntax
 	modified := false
-	if o.Modified != nil {
-		modified = *o.Modified
-	} else {
-		modified = s.Buffer.Modified()
+	if !s.ReadOnly && (!o.HideStatus || (o.Save != nil && !o.SaveDisabled)) {
+		if o.Modified != nil {
+			modified = *o.Modified
+		} else {
+			modified = s.Buffer.Modified()
+		}
+	}
+	if o.HideStatus {
+		local.positionBuffer = nil
 	}
 	height := o.Height
 	if height <= 0 {
