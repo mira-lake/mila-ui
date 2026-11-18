@@ -169,3 +169,112 @@ func TestExpandableCardCallerOwnedDisclosureAcrossSessionAndLocation(t *testing.
 		t.Fatal("remounting the same session at another location reset its disclosure")
 	}
 }
+
+func TestSummaryStripCallerFoldRestoresFocus(t *testing.T) {
+	open, selected, mounted := true, false, true
+	draft := "original"
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Button(c, "Outside")
+		if !mounted {
+			return
+		}
+		c.Key("resources")
+		card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+			Title: "Resources", OverviewStyle: card.OverviewStrip,
+			Overview: func() { ui.Checkbox(c, &selected, "Inspect") },
+		}, func() { ui.TextInput(c, &draft).Label("Notes") })
+	}, 400, 450)
+
+	if err := tt.Click("Notes"); err != nil {
+		t.Fatal(err)
+	}
+	open = false
+	tt.Frame()
+	_, detailsAccessible := tt.Access("Notes")
+	if !tt.Focused("Resources") || detailsAccessible {
+		t.Fatalf("caller fold: header focused=%t, details accessible=%t", tt.Focused("Resources"), detailsAccessible)
+	}
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeySpace)
+	tt.Advance(time.Second)
+	if !open || !tt.HasText("Notes") {
+		t.Fatal("focused disclosure could not reopen the details")
+	}
+	if err := tt.Click("Inspect"); err != nil {
+		t.Fatal(err)
+	}
+	open = false
+	tt.Frame()
+	tt.Advance(time.Second)
+	if !tt.Focused("Inspect") {
+		t.Fatal("folding stole focus from the always-visible summary")
+	}
+
+	mounted = false
+	tt.Frame()
+	if err := tt.Click("Outside"); err != nil {
+		t.Fatal(err)
+	}
+	mounted = true
+	tt.Frame()
+	if !tt.Focused("Outside") || tt.HasText("Notes") {
+		t.Fatal("a remounted folded card stole focus or showed details")
+	}
+}
+
+func TestSummaryStripWithoutDetailsDoesNotConsumeEscape(t *testing.T) {
+	open, selected, showDetails, escapes := true, false, false, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.OnWindowShortcut(0, ui.KeyEscape, func() { escapes++ })
+		var details func()
+		if showDetails {
+			details = func() { ui.Text(c, "Details") }
+		}
+		card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+			Title: "Resources", OverviewStyle: card.OverviewStrip,
+			Overview: func() { ui.Checkbox(c, &selected, "Inspect") },
+		}, details)
+	}, 400, 450)
+
+	if err := tt.Click("Inspect"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !open || escapes != 1 || !tt.Focused("Inspect") {
+		t.Fatalf("static summary took Escape: open=%t escapes=%d focused=%t", open, escapes, tt.Focused("Inspect"))
+	}
+	showDetails = true
+	tt.Frame()
+	if !tt.Focused("Inspect") || !tt.HasText("Details") {
+		t.Fatal("mounting the disclosure moved focus or lost the caller's open value")
+	}
+}
+
+func TestSummaryStripDisclosureKeepsVisibleKeyboardFocus(t *testing.T) {
+	open := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		palette := theme.Theme(false)
+		palette.Focus = ui.Hex("#ff00ff")
+		c.SetTheme(palette)
+		card.ExpandableCard(c, &open, card.ExpandableCardOptions{
+			Title: "Resources", OverviewStyle: card.OverviewStrip,
+			Overview: func() { ui.Text(c, "Usage") },
+		}, func() { ui.Text(c, "Details") })
+	}, 320, 240)
+
+	tt.Key(0, ui.KeyTab)
+	disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, "Resources")
+	if !ok || !disclosure.Focused {
+		t.Fatal("Tab did not focus the disclosure")
+	}
+	ring := tt.Image()
+	x := int(disclosure.Bounds.X + disclosure.Bounds.W/2)
+	top := int(disclosure.Bounds.Y)
+	for y := top; y < top+8; y++ {
+		r, g, b, _ := ring.At(x, y).RGBA()
+		if r == 0xffff && g == 0 && b == 0xffff {
+			return
+		}
+	}
+	t.Fatal("card clip removed the upper edge of the native focus ring")
+}

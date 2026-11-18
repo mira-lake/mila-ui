@@ -81,6 +81,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 	}
 	local := ui.Local(root, "expandable-card", func() expandableCardLocal { return expandableCardLocal{} })
 	return root.Children(func() {
+		disclosable := expanded != nil && content != nil
 		progress := float32(1)
 		c.Key("header")
 		header := ui.Row(c).FillWidth().MinWidth(0).Gap(0).AlignItems(ui.Center)
@@ -92,10 +93,14 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		header.Children(func() {
 			c.Key("trigger")
 			var trigger ui.Element
-			if expanded != nil && content != nil {
+			if disclosable {
 				parts := ui.CollapsibleBase(c, expanded)
 				trigger, progress = parts.Trigger, parts.Progress()
 				trigger.Bind(&local.trigger).Label(o.Title).Cursor(ui.CursorPointer)
+				if !o.Flat {
+					// Keep the native ring inside the clipped card frame.
+					trigger.FocusRingOffset(-max(t.FocusRingWidth, 2) - 2)
+				}
 			} else {
 				trigger = ui.Row(c)
 			}
@@ -114,7 +119,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					trigger.PaddingEnd(6)
 				}
 			}
-			if expanded != nil && content != nil && trigger.Hovered() {
+			if disclosable && trigger.Hovered() {
 				if o.Flat {
 					trigger.Background(t.Text.Alpha(.025))
 				} else {
@@ -124,7 +129,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			trigger.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: 120 * time.Millisecond}})
 			trigger.Children(func() {
 				if o.Flat && o.LeadingDisclosure {
-					expandableCardArrow(c.Key("leading-arrow"), expanded != nil && content != nil, progress, trigger, o)
+					expandableCardArrow(c.Key("leading-arrow"), disclosable, progress, trigger, o)
 				}
 				if o.Leading != nil {
 					c.Key("leading")
@@ -160,7 +165,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					expandableCardSummary(c, o)
 				}
 				if !o.Flat || !o.LeadingDisclosure {
-					expandableCardArrow(c.Key("arrow"), expanded != nil && content != nil, progress, trigger, o)
+					expandableCardArrow(c.Key("arrow"), disclosable, progress, trigger, o)
 				}
 			})
 			c.Key("actions")
@@ -180,7 +185,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				actions.Opacity(0).IgnoreInput(true)
 			}
 		})
-		if expanded != nil && *expanded {
+		if disclosable && *expanded {
 			c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; local.trigger.Focus(c) })
 		}
 		c.Key("overview")
@@ -199,10 +204,14 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			}
 		})
 		c.Key("details")
-		closed := expanded != nil && !*expanded
+		closed := disclosable && !*expanded
 		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY().
 			Disabled(closed).DimDisabled(false).AccessHidden(closed).
 			Hidden(content == nil || closed && progress == 0)
+		if closed && clip.FocusWithin() {
+			// The caller can fold the card while focus is still in its details.
+			local.trigger.Focus(c)
+		}
 		var inner ui.Element
 		clip.Children(func() {
 			inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceInline).Padding(theme.SpaceControl)

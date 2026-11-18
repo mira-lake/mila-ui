@@ -21,14 +21,21 @@ func TestSummaryStripGalleryInspectionAndUpdate(t *testing.T) {
 	d := &s.ExpandableCards.Forms[7]
 	o := stripCardUsage(d, "zh-Hans")
 	segment := fmt.Sprintf("%s, %.1f GB", o.Segments[0].Label, o.Segments[0].Value)
+	title := cardCopy("zh-Hans", "Heading7")
 	mustClick(t, tt, segment)
 	if !d.Open {
 		t.Fatal("summary inspection changed disclosure")
 	}
-	mustClick(t, tt, cardCopy("zh-Hans", "Heading7"))
+	tt.Key(0, ui.KeyEscape)
+	span, ok := tt.AccessByRole(ui.RoleToggleButton, segment)
+	if !d.Open || !ok || span.Checked || !span.Focused {
+		t.Fatal("first Escape did not clear the pinned summary and preserve its focus")
+	}
+	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	if d.Open {
-		t.Fatal("header did not fold details")
+	header, ok := tt.AccessByRole(ui.RoleDisclosure, title)
+	if d.Open || !ok || header.Expanded || !header.Focused {
+		t.Fatal("second Escape did not fold details and focus the disclosure")
 	}
 	mustClick(t, tt, segment)
 	if d.Open {
@@ -44,6 +51,10 @@ func TestSummaryStripGalleryInspectionAndUpdate(t *testing.T) {
 	tt.Frame()
 	if d.Open || !d.More {
 		t.Fatal("returning to the same form reset its locally retained disclosure or data")
+	}
+	header, ok = tt.AccessByRole(ui.RoleDisclosure, title)
+	if !ok || header.Expanded {
+		t.Fatal("remounted disclosure did not expose the retained folded state")
 	}
 }
 
