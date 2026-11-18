@@ -162,6 +162,37 @@ func TestMissingActionsAndUnknownAreDisabled(t *testing.T) {
 	}
 }
 
+func TestControlsActionChangesBeforeRelease(t *testing.T) {
+	status := timer.Ending
+	starts, pauses := 0, 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		timer.Controls(c, timer.TimerOptions{Status: status}, timer.ControlOptions{
+			ReduceMotion: true,
+			OnStart:      func() { starts++ },
+			OnPause:      func() { pauses++ },
+		})
+	}, 390, 120)
+	tt.SetLocale("en")
+	pause, ok := tt.AccessByRole(ui.RoleButton, "Pause timer")
+	if !ok {
+		t.Fatal("Pause timer missing")
+	}
+	x, y := pause.Bounds.X+pause.Bounds.W/2, pause.Bounds.Y+pause.Bounds.H/2
+	tt.Press(x, y)
+	status = timer.Finished
+	tt.Frame()
+	tt.Release(x, y)
+	if starts != 0 || pauses != 0 {
+		t.Fatalf("stale pause gesture dispatched %d start and %d pause actions", starts, pauses)
+	}
+	if err := tt.Click("Start timer"); err != nil {
+		t.Fatal(err)
+	}
+	if starts != 1 {
+		t.Fatalf("fresh gesture dispatched %d start actions, want 1", starts)
+	}
+}
+
 func TestReadoutLayoutMatrix(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{390, 1280} {

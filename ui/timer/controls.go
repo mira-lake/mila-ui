@@ -48,7 +48,18 @@ func Controls(c *ui.Context, o TimerOptions, actions ControlOptions) ui.Element 
 		}
 		style := button.ButtonStyle{Size: size, Disabled: o.Disabled || o.Status >= Unknown || action == nil, ReduceMotion: actions.ReduceMotion}
 		c.Key("toggle")
-		button.IconButton(c, label, glyph, style).OnClick(action)
+		toggle := button.IconButton(c, label, glyph, style)
+		// Keep focus on the same button across phase changes. A pointer release
+		// must not turn a press on Pause into Start if the countdown expired.
+		pressActive := ui.Local(toggle, "pressed-action", func() bool { return active })
+		pointerButton, held := toggle.PressedButton()
+		primaryHeld := held && pointerButton == 0
+		if primaryHeld || *pressActive == active {
+			toggle.OnClick(action)
+		}
+		if !primaryHeld {
+			*pressActive = active
+		}
 		label = actions.ResetLabel
 		if label == "" {
 			label = i18n.Text(c, "timerReset", nil)

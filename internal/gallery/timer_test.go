@@ -120,6 +120,35 @@ func TestTimerCountdownAndStopwatchInteractions(t *testing.T) {
 	}
 }
 
+func TestTimerCountdownDoesNotRestartOnStalePause(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Timer-06")
+	tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	mustClick(t, tt, "开始计时")
+	tt.Advance(14900 * time.Millisecond)
+	pause, ok := tt.AccessByRole(ui.RoleButton, "暂停计时")
+	if !ok || pause.Disabled || pause.Offscreen {
+		t.Fatalf("pause action unavailable before deadline: %+v", pause)
+	}
+	x, y := pause.Bounds.X+pause.Bounds.W/2, pause.Bounds.Y+pause.Bounds.H/2
+	tt.Press(x, y)
+	tt.Advance(200 * time.Millisecond)
+	tt.Release(x, y)
+	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
+	if !ok || a.Value != "00:00" || a.Description != "已结束" {
+		t.Fatalf("releasing Pause after the deadline restarted the countdown: %+v", a)
+	}
+	mustClick(t, tt, "开始计时")
+	a, ok = tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
+	if !ok || a.Value != "00:15" {
+		t.Fatalf("fresh Start did not restart countdown: %+v", a)
+	}
+}
+
 func TestTimerOwnersAndHiddenClocks(t *testing.T) {
 	s := New()
 	defer s.Close()
