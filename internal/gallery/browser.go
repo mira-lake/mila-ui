@@ -352,6 +352,9 @@ func (s *State) browserView(c *ui.Context) {
 	if !narrow {
 		b.NavigationOpen = false
 	}
+	if wide {
+		b.InfoOpen = false
+	}
 	if b.Go == nil && len(b.History) == 0 {
 		b.History = []string{s.BrowserLocation()}
 	}

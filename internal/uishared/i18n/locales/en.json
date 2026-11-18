@@ -736,6 +736,9 @@
     }
   },
   "drawerClose": "Close panel",
+  "panelFullTitle": "Show full title: {title}",
+  "panelExpand": "Expand panel",
+  "panelRestore": "Restore panel",
   "markdownFind": "Find in document",
   "imageViewerLabel": "Image viewer",
   "imageViewerOpen": "Inspect image",

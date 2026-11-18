@@ -44,6 +44,23 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	}
 }
 
+func TestBrowserContentsSurfaceStaysClosedAfterWideLayout(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/input-text")
+	tt := ui.NewTester(s.View, 390, 844)
+	mustClick(t, tt, "本页目录")
+	if !s.Browser.InfoOpen {
+		t.Fatal("contents surface did not open")
+	}
+	tt.SetSize(1280, 844)
+	tt.SetSize(390, 844)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "本页目录"); ok || s.Browser.InfoOpen {
+		t.Fatal("contents surface reopened without activation")
+	}
+}
+
 func TestBrowserEmptyHistoryReturnsToCatalog(t *testing.T) {
 	s := New()
 	defer s.Close()
