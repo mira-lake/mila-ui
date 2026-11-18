@@ -662,6 +662,11 @@ func (s *State) hoverCardSections(index int) []documentSection {
 				Label: hoverCardCopy(locale, "Usage"),
 				Code:  code,
 				Preview: func() {
+					// The browser retains the detail under a hidden parent.
+					// Unmount its triggers so their preview scope can release.
+					if s.Mode != "" && !s.Browser.ModuleStageOnly {
+						return
+					}
 					switch index {
 					case 1:
 						renderHoverCardHandoff(c, d, app)

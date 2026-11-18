@@ -40,7 +40,7 @@ const (
 
 // Options configures a HoverCard trigger and its anchored read-only preview panel.
 type Options struct {
-	// ID optionally names this card for Scope.ActiveID and stable overlay keying.
+	// ID optionally names this card for Scope.ActiveID.
 	ID string
 	// Scope optionally coordinates single-open exclusivity and warm handoff with sibling cards.
 	Scope *Scope
@@ -75,6 +75,7 @@ type Options struct {
 
 type cardLocal struct {
 	token           uint64
+	panelKey        string
 	scope           *Scope
 	warmWindow      time.Duration
 	lastNow         time.Time
@@ -127,7 +128,7 @@ func resolveDuration(val, def time.Duration) time.Duration {
 	return val
 }
 
-func placementSpec(p Placement, gap float32) (at, self ui.Anchor, dx, dy float32, side bool) {
+func placementSpec(p Placement) (at, self ui.Anchor, dx, dy float32, side bool) {
 	switch p {
 	case Bottom:
 		return ui.AnchorBottom, ui.AnchorTop, 0, -3, false
@@ -148,7 +149,6 @@ func placementSpec(p Placement, gap float32) (at, self ui.Anchor, dx, dy float32
 	case Start:
 		return ui.AnchorStart, ui.AnchorEnd, 3, 0, true
 	default:
-		_ = gap
 		return ui.AnchorBottomStart, ui.AnchorTopStart, 0, -3, false
 	}
 }
@@ -163,6 +163,20 @@ func applyPlacementGap(panel ui.Element, p Placement, gap float32) {
 		panel.MarginEnd(gap)
 	default:
 		panel.Margin(gap, 0, 0, 0)
+	}
+}
+
+func handoffOffset(swapped bool, previousY, currentY float32) float32 {
+	if !swapped || previousY <= 0 || currentY <= 0 {
+		return 0
+	}
+	switch delta := currentY - previousY; {
+	case delta > 6:
+		return -5
+	case delta < -6:
+		return 5
+	default:
+		return 0
 	}
 }
 
@@ -181,7 +195,8 @@ var enterBezier = ui.CubicBezier(0.22, 1, 0.36, 1)
 // inputs, or interactive forms.
 func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.Element {
 	st := ui.Local(anchor, "mila.hovercard", func() cardLocal {
-		return cardLocal{token: nextCardToken.Add(1)}
+		token := nextCardToken.Add(1)
+		return cardLocal{token: token, panelKey: fmt.Sprintf("hovercard-panel:%d", token)}
 	})
 	if st == nil {
 		return ui.Element{}
@@ -194,9 +209,6 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	openDelay := resolveDuration(o.OpenDelay, DefaultOpenDelay)
 	closeDelay := resolveDuration(o.CloseDelay, DefaultCloseDelay)
 	warmWindow := resolveDuration(o.WarmWindow, DefaultWarmWindow)
-	if o.WarmWindow < 0 {
-		warmWindow = 0
-	}
 	warmDelay := resolveDuration(o.WarmDelay, DefaultWarmDelay)
 	id := o.ID
 	if id == "" {
@@ -213,6 +225,10 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	st.onOpenChange = o.OnOpenChange
 
 	setOpen := func(next bool, clearWarm bool) {
+		if !next {
+			st.hoverSince = time.Time{}
+			o.Scope.release(st.token, now, warmWindow, clearWarm)
+		}
 		if st.open == next {
 			return
 		}
@@ -221,10 +237,6 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		if !next {
 			st.openedByFocus = false
 			st.panelWasHovered = false
-			st.hoverSince = time.Time{}
-			if o.Scope != nil {
-				o.Scope.release(st.token, now, warmWindow, clearWarm)
-			}
 		}
 		if o.OnOpenChange != nil {
 			o.OnOpenChange(next)
@@ -232,9 +244,6 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	}
 
 	if o.Disabled || content == nil || c.WindowHidden() {
-		if o.Scope != nil {
-			o.Scope.clearPending(st.token)
-		}
 		setOpen(false, true)
 		return ui.Element{}
 	}
@@ -269,24 +278,6 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				st.hoverSuppressed = true
 			}
 		}
-		st.open = false
-		st.closingSince = time.Time{}
-		st.openedByFocus = false
-		st.panelWasHovered = false
-		st.hoverSince = time.Time{}
-		if o.OnOpenChange != nil {
-			o.OnOpenChange(false)
-		}
-	}
-
-	// Yield and release Scope on the exact frame a later sibling's warm/open timer matures.
-	if st.open && o.Scope != nil && o.Scope.preempted(st.token, now) {
-		if rawFocus {
-			st.focusSuppressed = true
-		}
-		if rawHovered {
-			st.hoverSuppressed = true
-		}
 		setOpen(false, false)
 	}
 
@@ -305,16 +296,19 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	if anchorActivated {
 		st.dismissed = true
 		st.dismissedFocus = anchorFocusVis
-		if st.open {
-			setOpen(false, true)
-		}
+		setOpen(false, true)
 		return ui.Element{}
 	}
 
 	winW, winH := c.Size()
 	bounds := anchor.Bounds()
+	if bounds.W > 0 && bounds.H > 0 && !anchor.InView() {
+		// Focus can remain on a clipped trigger across unrelated rebuilds.
+		setOpen(false, true)
+		return ui.Element{}
+	}
 
-	// Dismiss cleanly if an outer scroll container moved the trigger or clipped it out of view.
+	// Dismiss if an outer scroll container moved a still-visible trigger.
 	if st.open && bounds.W > 0 && bounds.H > 0 {
 		resized := winW != st.openWinW || winH != st.openWinH
 		if resized {
@@ -322,7 +316,9 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			st.openAnchor = bounds
 		} else if st.openAnchor.W > 0 && st.openAnchor.H > 0 {
 			moved := math.Abs(float64(bounds.X-st.openAnchor.X)) > 12 || math.Abs(float64(bounds.Y-st.openAnchor.Y)) > 12
-			if !anchor.InView() || moved {
+			if moved {
+				st.dismissed = true
+				st.dismissedFocus = focusHeld
 				setOpen(false, true)
 				return ui.Element{}
 			}
@@ -337,75 +333,44 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			st.hoverSince = time.Time{}
 			return ui.Element{}
 		}
-		computeHandoff := func(swapped bool, prevY float32) float32 {
-			if !swapped || prevY <= 0 || bounds.Y <= 0 {
-				return 0
-			}
-			delta := bounds.Y - prevY
-			if delta > 6 {
-				return -5
-			}
-			if delta < -6 {
-				return 5
-			}
-			return 0
-		}
-		if effectiveFocusVis {
-			var evicted, swapped, warm bool
-			var prevY float32
-			if o.Scope != nil {
-				evicted, swapped, warm, prevY = o.Scope.claim(st.token, id, bounds.Y, now, warmWindow)
-			}
-			st.warmEntered = warm
-			st.instantSwap = swapped
-			st.handoffDY = computeHandoff(swapped, prevY)
-			st.openedByFocus = true
-			st.openAnchor = bounds
-			st.openWinW, st.openWinH = winW, winH
-			if scroll != nil && !warm {
-				scroll.Y = 0
-			}
-			setOpen(true, false)
-			if evicted {
-				c.Invalidate()
-			}
-		} else if anchorHovered {
+		switch {
+		case effectiveFocusVis:
+		case anchorHovered:
 			if st.hoverSince.IsZero() {
 				st.hoverSince = now
 			}
 			delay := openDelay
-			if o.Scope != nil && o.Scope.isWarm(st.token, now) {
+			if warmWindow > 0 && o.Scope.isWarm(st.token, now) {
 				delay = warmDelay
 			}
-			due := st.hoverSince.Add(delay)
-			if o.Scope != nil && o.Scope.armPending(st.token, due) {
+			if o.Scope.armPending(st.token) {
+				// Let the current panel prepare its exit while the successor waits.
 				c.Invalidate()
 			}
-			if wait := due.Sub(now); wait > 0 {
+			if wait := st.hoverSince.Add(delay).Sub(now); wait > 0 {
 				c.After(wait)
 				return ui.Element{}
 			}
-			var evicted, swapped, warm bool
-			var prevY float32
-			if o.Scope != nil {
-				evicted, swapped, warm, prevY = o.Scope.claim(st.token, id, bounds.Y, now, warmWindow)
-			}
-			st.warmEntered = warm
-			st.instantSwap = swapped
-			st.handoffDY = computeHandoff(swapped, prevY)
-			st.openedByFocus = false
-			st.openAnchor = bounds
-			st.openWinW, st.openWinH = winW, winH
-			if scroll != nil && !warm {
-				scroll.Y = 0
-			}
-			setOpen(true, false)
-			if evicted {
-				c.Invalidate()
-			}
-		} else {
+		default:
 			st.hoverSince = time.Time{}
 			return ui.Element{}
+		}
+
+		// A candidate may disappear before its timer fires. Only a confirmed
+		// opening can take ownership and displace the current preview.
+		evicted, swapped, warm, prevY := o.Scope.claim(c, st.token, id, bounds.Y, now, warmWindow)
+		st.warmEntered = warm
+		st.instantSwap = swapped
+		st.handoffDY = handoffOffset(swapped, prevY, bounds.Y)
+		st.openedByFocus = effectiveFocusVis
+		st.openAnchor = bounds
+		st.openWinW, st.openWinH = winW, winH
+		if scroll != nil && !warm {
+			scroll.Y = 0
+		}
+		setOpen(true, false)
+		if evicted {
+			c.Invalidate()
 		}
 	}
 
@@ -426,7 +391,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 		gap = 6
 	}
 	placement := o.Placement
-	_, _, _, _, sidePlaced := placementSpec(placement, gap)
+	_, _, _, _, sidePlaced := placementSpec(placement)
 
 	cardW := o.Width
 	if cardW <= 0 {
@@ -462,14 +427,13 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 				sideRoom := max(bounds.X, winW-bounds.X-bounds.W) - gap - 12
 				if sideRoom > 0 {
 					placement = EndStart
-					sidePlaced = true
 					cardW = min(cardW, sideRoom)
 				}
 			}
 		}
 		panelMaxH = min(panelMaxH, availH)
 	}
-	at, self, dx, dy, sidePlaced := placementSpec(placement, gap)
+	at, self, dx, dy, _ := placementSpec(placement)
 	scrollMaxH := max(float32(0), panelMaxH-2)
 	padX := min(float32(16), max(float32(0), (cardW-2)/4))
 	padY := min(float32(16), max(float32(0), scrollMaxH/4))
@@ -477,7 +441,7 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 	reduced := o.ReduceMotion || prefs.ReduceMotion
 	var panel ui.Element
 	ui.Overlay(c, func() {
-		panel = ui.Column(c).Key("hovercard-panel:"+id).
+		panel = ui.Column(c).Key(st.panelKey).
 			Role(ui.RoleTooltip).
 			KeepFocus().
 			Cursor(ui.CursorDefault).
@@ -488,6 +452,12 @@ func HoverCard(c *ui.Context, anchor ui.Element, o Options, content func()) ui.E
 			AttachTo(anchor, at, self).
 			AttachEdgeMargin(12).
 			AttachedOrigin()
+		if o.Scope != nil {
+			handle := &o.Scope.panels[o.Scope.panelIndex]
+			if !c.Resolve(*handle).Valid() {
+				panel.Bind(handle)
+			}
+		}
 		applyPlacementGap(panel, placement, gap)
 		if o.Label != "" {
 			panel.Label(o.Label)
