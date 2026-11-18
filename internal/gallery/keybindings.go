@@ -30,24 +30,29 @@ type keybindingsDemo struct {
 	Narrow            bool
 	ReplaceOnConflict bool
 	Query             string
-	Items             []keybindingItem
+	Items             []*keybindingItem // Stable addresses for mounted recorders.
 	Scroll            ui.ScrollState
 	LastChange        string
+	searchFocus       ui.Handle
 
 	// "+ Add keybinding" modal state (caller-owned in gallery).
-	AddOpen     bool
-	AddTitle    string
-	AddGroup    string
-	AddScope    string
-	AddChord    shortcut.Chord
-	AddRecorder shortcut.RecorderState
-	AddError    string
-	AddScroll   ui.ScrollState
-	NextCustom  int
+	AddOpen            bool
+	AddTitle           string
+	AddGroup           string
+	AddScope           string
+	AddChord           shortcut.Chord
+	AddRecorder        shortcut.RecorderState
+	AddError           string
+	AddScroll          ui.ScrollState
+	NextCustom         int
+	addConfirmedChord  shortcut.Chord
+	addConfirmedScope  string
+	addConflictBlocked bool
 
 	// "{}" JSON overrides viewer modal state.
 	JSONOpen   bool
 	JSONScroll ui.ScrollState
+	jsonClose  ui.Handle
 
 	code exampleCodeCache[keybindingsCodeKey]
 }
@@ -98,8 +103,8 @@ func (d *keybindingsDemo) platform() shortcut.Platform {
 
 func (d *keybindingsDemo) modifiedCount() int {
 	n := 0
-	for i := range d.Items {
-		if d.Items[i].isModified() {
+	for _, item := range d.Items {
+		if item.isModified() {
 			n++
 		}
 	}
@@ -107,43 +112,105 @@ func (d *keybindingsDemo) modifiedCount() int {
 }
 
 func (d *keybindingsDemo) resetAll() {
-	kept := make([]keybindingItem, 0, len(d.Items))
-	for i := range d.Items {
-		d.Items[i].State.Cancel()
-		if d.Items[i].Custom {
+	kept := d.Items[:0]
+	for _, item := range d.Items {
+		item.State.Cancel()
+		item.State.DismissNotice()
+		if item.Custom {
 			continue
 		}
-		d.Items[i].Chord = d.Items[i].Default
-		d.Items[i].Scope = d.Items[i].DefaultScope
-		kept = append(kept, d.Items[i])
+		item.Chord = item.Default
+		item.Scope = item.DefaultScope
+		kept = append(kept, item)
 	}
+	clear(d.Items[len(kept):])
 	d.Items = kept
 	d.LastChange = ""
 }
 
-func (d *keybindingsDemo) activeBindings(locale string) []shortcut.Binding {
-	out := make([]shortcut.Binding, 0, len(d.Items))
-	for i := range d.Items {
-		it := &d.Items[i]
-		out = append(out, shortcut.Binding{
-			ID:    it.ID,
-			Label: it.title(locale),
-			Scope: it.Scope,
-			Chord: it.Chord,
-		})
+func (d *keybindingsDemo) firstConflict(id, scope string, chord shortcut.Chord) *keybindingItem {
+	for _, item := range d.Items {
+		if item.conflictsWith(id, scope, chord) {
+			return item
+		}
 	}
-	return out
+	return nil
+}
+
+func (d *keybindingsDemo) replaceConflicts(locale, id, scope string, chord shortcut.Chord) string {
+	if !d.ReplaceOnConflict {
+		return ""
+	}
+	var titles []string
+	for _, item := range d.Items {
+		if item.conflictsWith(id, scope, chord) {
+			item.Chord = shortcut.Chord{}
+			item.State.Cancel()
+			item.State.DismissNotice()
+			titles = append(titles, item.title(locale))
+		}
+	}
+	return strings.Join(titles, ", ")
+}
+
+func keybindingsConflictFeedback(locale string, conflict *keybindingItem) string {
+	return fmt.Sprintf(keybindingsCopy(locale, "ConflictRejected"), conflict.title(locale))
+}
+
+func (d *keybindingsDemo) changeScope(locale string, item *keybindingItem, scope string) {
+	for _, other := range d.Items {
+		if other.conflictsWith(item.ID, scope, item.Chord) && !keybindingsScopesOverlap(item.Scope, other.Scope) {
+			d.LastChange = keybindingsConflictFeedback(locale, other)
+			return
+		}
+	}
+	item.State.Cancel()
+	item.Scope = scope
+	d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ScopeUpdatedFeedback"), item.title(locale), scope)
+}
+
+func (d *keybindingsDemo) applyChordChange(locale string, item *keybindingItem, detail shortcut.ChangeDetail) {
+	var replaced string
+	if detail.Reason == shortcut.ChangeUseAnyway {
+		replaced = d.replaceConflicts(locale, item.ID, item.Scope, detail.Current)
+	}
+	item.Chord = detail.Current
+	title := item.title(locale)
+	switch {
+	case detail.Current.IsZero():
+		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ClearedFeedback"), title)
+	case replaced != "":
+		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ReplacedFeedback"), title, detail.Current.Format(d.platform()), replaced)
+	default:
+		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "UpdatedFeedback"), title, detail.Current.Format(d.platform()))
+	}
 }
 
 func (d *keybindingsDemo) openAddDialog() {
 	d.AddRecorder.Cancel()
+	d.AddRecorder.DismissNotice()
 	d.AddTitle = ""
 	d.AddGroup = "navigation"
 	d.AddScope = "Always"
 	d.AddChord = shortcut.Chord{}
+	d.addConfirmedChord = shortcut.Chord{}
+	d.addConfirmedScope = ""
+	d.addConflictBlocked = false
 	d.AddError = ""
 	d.AddScroll = ui.ScrollState{}
 	d.AddOpen = true
+}
+
+func (d *keybindingsDemo) changeAddScope(locale, scope string) {
+	if conflict := d.firstConflict("", scope, d.AddChord); conflict != nil {
+		d.AddError = keybindingsConflictFeedback(locale, conflict)
+		return
+	}
+	d.AddRecorder.Cancel()
+	d.AddScope = scope
+	d.addConfirmedChord = shortcut.Chord{}
+	d.addConfirmedScope = ""
+	d.AddError = ""
 }
 
 func (d *keybindingsDemo) submitAddDialog(locale string) bool {
@@ -153,11 +220,9 @@ func (d *keybindingsDemo) submitAddDialog(locale string) bool {
 		return false
 	}
 	if d.AddRecorder.HasConflict() {
-		d.AddError = keybindingsCopy(locale, "AddErrorResolveConflict")
+		d.addConflictBlocked = true
 		return false
 	}
-	id := fmt.Sprintf("custom.action_%d", d.NextCustom)
-	d.NextCustom++
 	group := d.AddGroup
 	if group == "" {
 		group = "navigation"
@@ -166,18 +231,16 @@ func (d *keybindingsDemo) submitAddDialog(locale string) bool {
 	if scope == "" {
 		scope = "Always"
 	}
-	var replacedTitle string
-	if d.ReplaceOnConflict && !d.AddChord.IsZero() {
-		for i := range d.Items {
-			if !d.Items[i].Chord.IsZero() && d.Items[i].Chord.Equal(d.AddChord) && keybindingsScopesOverlap(scope, d.Items[i].Scope) {
-				if replacedTitle == "" {
-					replacedTitle = d.Items[i].title(locale)
-				}
-				d.Items[i].Chord = shortcut.Chord{}
-			}
+	if d.addConfirmedScope != scope || !d.addConfirmedChord.Equal(d.AddChord) {
+		if conflict := d.firstConflict("", scope, d.AddChord); conflict != nil {
+			d.AddError = keybindingsConflictFeedback(locale, conflict)
+			return false
 		}
 	}
-	d.Items = append(d.Items, keybindingItem{
+	id := fmt.Sprintf("custom.action_%d", d.NextCustom)
+	d.NextCustom++
+	replacedTitle := d.replaceConflicts(locale, "", scope, d.AddChord)
+	d.Items = append(d.Items, &keybindingItem{
 		ID:           id,
 		Group:        group,
 		CustomTitle:  title,
@@ -213,7 +276,7 @@ func renderKeybindingsPreview(c *ui.Context, d *keybindingsDemo) {
 		ui.Column(c).FillWidth().MinWidth(0).Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).Children(func() {
 			limit := min(3, len(d.Items))
 			for idx := range limit {
-				it := &d.Items[idx]
+				it := d.Items[idx]
 				c.Key(it.ID)
 				row := ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Padding(8, 12)
 				if idx > 0 {
@@ -253,16 +316,20 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 		col.Children(body)
 	}
 
-	activeBindings := d.activeBindings(locale)
+	findConflict := func(chord shortcut.Chord, id, scope string) *shortcut.Conflict {
+		if item := d.firstConflict(id, scope, chord); item != nil {
+			return &shortcut.Conflict{ID: item.ID, Label: item.title(locale), Scope: item.Scope}
+		}
+		return nil
+	}
 	whenChoices := keybindingWhenOptions(locale)
 	modifiedCount := d.modifiedCount()
 
-	// Partition matching binding indices by group while preserving stable d.Items pointers.
-	grouped := make(map[string][]int, len(keybindingGroupOrder))
+	grouped := make(map[string][]*keybindingItem, len(keybindingGroupOrder))
 	matchedTotal := 0
-	for i := range d.Items {
-		if matchesKeybindingQuery(&d.Items[i], locale, plat, d.Query) {
-			grouped[d.Items[i].Group] = append(grouped[d.Items[i].Group], i)
+	for _, item := range d.Items {
+		if matchesKeybindingQuery(item, locale, plat, d.Query) {
+			grouped[item.Group] = append(grouped[item.Group], item)
 			matchedTotal++
 		}
 	}
@@ -295,6 +362,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					}
 					resetBtn.OnClick(func() {
 						d.resetAll()
+						d.searchFocus.Focus(c)
 					})
 				}
 			})
@@ -314,19 +382,16 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					} else {
 						searchFrame.Grow(1)
 					}
-					var searchEditor ui.Element
 					searchFrame.Children(func() {
 						ui.Row(c).Shrink(0).AlignItems(ui.Center).PaddingStart(12).PaddingEnd(8).Children(func() {
 							ui.Icon(c, icons.Search()).Size(theme.IconDefault, theme.IconDefault).TextColor(t.TextMuted).AccessHidden(true)
 						})
 						c.Key("field")
-						searchEditor = ui.TextInputBase(c, &d.Query).Grow(1).MinWidth(0).Height(button.Medium.Height()-2).
+						searchEditor := ui.TextInputBase(c, &d.Query).Bind(&d.searchFocus).Grow(1).MinWidth(0).Height(button.Medium.Height()-2).
 							Padding(0, 8, 0, 0).FontSize(theme.FontBody).Label(txt("SearchLabel")).
 							Placeholder(txt("SearchPlaceholder")).FocusRing(false)
-						if d.Query != "" && searchEditor.Focused() && searchEditor.Shortcut(0, ui.KeyEscape) {
-							d.Query = ""
-						}
 						if d.Query != "" {
+							searchEditor.OnShortcut(0, ui.KeyEscape, func() { d.Query = "" })
 							c.Key("clear-query")
 							clearLabel := txt("ClearSearch")
 							clearBtn := button.Button(c, clearLabel, button.ButtonOptions{
@@ -338,7 +403,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 							}
 							clearBtn.OnClick(func() {
 								d.Query = ""
-								searchEditor.Focus()
+								d.searchFocus.Focus(c)
 							})
 						}
 					})
@@ -407,6 +472,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 						Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
 					}).OnClick(func() {
 						d.Query = ""
+						d.searchFocus.Focus(c)
 					})
 				})
 		} else {
@@ -417,22 +483,27 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 			c.Key("kb-scroll")
 			ui.Scroll(c).TrackScroll(&d.Scroll).FillWidth().MaxHeight(520).Padding(0, 0, 4, 0).Gap(20).Children(func() {
 				for _, groupID := range keybindingGroupOrder {
-					indices := grouped[groupID]
-					if len(indices) == 0 {
+					items := grouped[groupID]
+					if len(items) == 0 {
 						continue
 					}
 					c.Key("group-" + groupID)
 					ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
 						ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Padding(0, padX).Children(func() {
 							ui.Text(c, keybindingGroupTitle(locale, groupID)).FontSize(theme.FontReading).FontWeight(600)
-							ui.Text(c, fmt.Sprint(len(indices))).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+							ui.Text(c, fmt.Sprint(len(items))).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 						})
 
 						ui.Column(c).FillWidth().MinWidth(0).
 							Radius(theme.RadiusPanel).Background(t.Surface).Border(1, t.Border).Clip().
 							Children(func() {
-								for pos, itemIdx := range indices {
-									item := &d.Items[itemIdx]
+								for pos, item := range items {
+									if pending, ok := item.State.Conflict(); ok {
+										current := findConflict(item.State.Candidate(), item.ID, item.Scope)
+										if current == nil || current.ID != pending.ID || current.Scope != pending.Scope {
+											item.State.Cancel()
+										}
+									}
 									itemTitle := item.title(locale)
 									c.Key(item.ID)
 
@@ -456,30 +527,9 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 										Clearable:          true,
 										HasReset:           !item.Custom,
 										ResetValue:         item.Default,
-										Bindings:           activeBindings,
-										ScopesOverlap:      keybindingsScopesOverlap,
+										ConflictFunc:       findConflict,
 										OnChange: func(detail shortcut.ChangeDetail) {
-											var replacedTitles []string
-											if detail.Reason == shortcut.ChangeUseAnyway && !detail.Current.IsZero() && d.ReplaceOnConflict {
-												for j := range d.Items {
-													if d.Items[j].ID == item.ID {
-														continue
-													}
-													if !d.Items[j].Chord.IsZero() && d.Items[j].Chord.Equal(detail.Current) && keybindingsScopesOverlap(item.Scope, d.Items[j].Scope) {
-														replacedTitles = append(replacedTitles, d.Items[j].title(locale))
-														d.Items[j].Chord = shortcut.Chord{}
-													}
-												}
-											}
-											replacedOther := strings.Join(replacedTitles, ", ")
-											switch {
-											case detail.Current.IsZero():
-												d.LastChange = fmt.Sprintf(txt("ClearedFeedback"), itemTitle)
-											case replacedOther != "":
-												d.LastChange = fmt.Sprintf(txt("ReplacedFeedback"), itemTitle, detail.Current.Format(plat), replacedOther)
-											default:
-												d.LastChange = fmt.Sprintf(txt("UpdatedFeedback"), itemTitle, detail.Current.Format(plat))
-											}
+											d.applyChordChange(locale, item, detail)
 										},
 									}
 
@@ -499,11 +549,12 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 											ui.Row(c).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
 												ui.Text(c, txt("WhenLabel")).FontSize(theme.FontCaption).TextColor(t.TextMuted).Shrink(0)
 												c.Key("when")
-												sel := picker.Select(c, &item.Scope, whenChoices, picker.SelectOptions{
+												scope := item.Scope
+												sel := picker.Select(c, &scope, whenChoices, picker.SelectOptions{
 													Variant: picker.SelectMinimal,
 													Label:   itemTitle + " " + txt("WhenLabel"),
 													OnChange: func() {
-														d.LastChange = fmt.Sprintf(txt("ScopeUpdatedFeedback"), itemTitle, item.Scope)
+														d.changeScope(locale, item, scope)
 													},
 												}).Font("monospace").FontSize(theme.FontCaption).Radius(5)
 												if !sel.Hovered() && !sel.FocusWithin() {
@@ -540,8 +591,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 															}
 															btn.OnClick(func() {
 																item.State.Cancel()
-																item.Chord = item.Default
-																d.LastChange = fmt.Sprintf(txt("UpdatedFeedback"), itemTitle, item.Default.Format(plat))
+																d.applyChordChange(locale, item, shortcut.ChangeDetail{Current: item.Default, Reason: shortcut.ChangeReset})
 															})
 														}
 														if !item.Chord.IsZero() {
@@ -556,8 +606,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 															}
 															btn.OnClick(func() {
 																item.State.Cancel()
-																item.Chord = shortcut.Chord{}
-																d.LastChange = fmt.Sprintf(txt("ClearedFeedback"), itemTitle)
+																d.applyChordChange(locale, item, shortcut.ChangeDetail{Reason: shortcut.ChangeCleared})
 															})
 														}
 													})
@@ -625,8 +674,10 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
 					ui.Text(c, txt("WhenLabel")).FontSize(theme.FontCaption).FontWeight(500)
 					c.Key("add-scope")
-					picker.Select(c, &d.AddScope, whenChoices, picker.SelectOptions{
-						Label: txt("WhenLabel"),
+					scope := d.AddScope
+					picker.Select(c, &scope, whenChoices, picker.SelectOptions{
+						Label:    txt("WhenLabel"),
+						OnChange: func() { d.changeAddScope(locale, scope) },
 					})
 				})
 
@@ -634,19 +685,33 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					ui.Text(c, txt("FieldShortcut")).FontSize(theme.FontCaption).FontWeight(500)
 					c.Key("add-recorder")
 					shortcut.Recorder(c, &d.AddChord, &d.AddRecorder, shortcut.RecorderOptions{
-						BindingID:     "__new_custom_binding__",
-						Scope:         d.AddScope,
-						Label:         txt("FieldShortcut"),
-						Platform:      plat,
-						Clearable:     true,
-						Bindings:      activeBindings,
-						ScopesOverlap: keybindingsScopesOverlap,
+						BindingID:    "__new_custom_binding__",
+						Scope:        d.AddScope,
+						Label:        txt("FieldShortcut"),
+						Platform:     plat,
+						Clearable:    true,
+						ConflictFunc: findConflict,
+						OnChange: func(detail shortcut.ChangeDetail) {
+							d.addConfirmedChord = shortcut.Chord{}
+							d.addConfirmedScope = ""
+							if detail.Reason == shortcut.ChangeUseAnyway {
+								d.addConfirmedChord = detail.Current
+								d.addConfirmedScope = detail.Scope
+							}
+							d.AddError = ""
+						},
 					})
 					ui.Text(c, txt("ShortcutHint")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 				})
 
-				if d.AddError != "" {
-					ui.Text(c, d.AddError).FontSize(theme.FontCaption).TextColor(t.Danger).Role(ui.RoleAlert)
+				addError := d.AddError
+				if !d.AddRecorder.HasConflict() {
+					d.addConflictBlocked = false
+				} else if d.addConflictBlocked {
+					addError = txt("AddErrorResolveConflict")
+				}
+				if addError != "" {
+					ui.Text(c, addError).FontSize(theme.FontCaption).TextColor(t.Danger).Role(ui.RoleAlert)
 				}
 			})
 		}, func() {
@@ -667,7 +732,10 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 
 		// "{}" Keybindings JSON overrides modal dialog
 		c.Key("json-dialog")
-		jsonText := formatKeybindingsJSON(d.Items)
+		var jsonText string
+		if d.JSONOpen {
+			jsonText = formatKeybindingsJSON(d.Items)
+		}
 		surface.Dialog(c, &d.JSONOpen, surface.DialogOptions{
 			Title:       txt("JSONDialogTitle"),
 			Description: txt("JSONDialogDesc"),
@@ -692,6 +760,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 					Style: button.ButtonStyle{Variant: button.Quiet},
 				}).OnClick(func() {
 					d.resetAll()
+					d.jsonClose.Focus(c)
 				})
 			}
 			c.Key("copy-json")
@@ -701,7 +770,7 @@ func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth flo
 			c.Key("close-json")
 			button.Button(c, txt("DialogClose"), button.ButtonOptions{
 				Style: button.ButtonStyle{Variant: button.Neutral},
-			}).AutoFocus().OnClick(func() {
+			}).Bind(&d.jsonClose).AutoFocus().OnClick(func() {
 				d.JSONOpen = false
 			})
 		}, &d.JSONScroll)

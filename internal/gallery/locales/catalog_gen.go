@@ -17408,6 +17408,14 @@ func (msgs Messages) KeybindingsCmdThemeToggle() string {
 	return Catalog.Format(msgs.locale, "keybindingsCmd_ThemeToggle", nil)
 }
 
+// KeybindingsConflictRejected returns a localized message.
+func KeybindingsConflictRejected() string { return In(i18n.Locale()).KeybindingsConflictRejected() }
+
+// KeybindingsConflictRejected returns a localized message.
+func (msgs Messages) KeybindingsConflictRejected() string {
+	return Catalog.Format(msgs.locale, "keybindingsConflictRejected", nil)
+}
+
 // KeybindingsContractBody returns a localized message.
 func KeybindingsContractBody() string { return In(i18n.Locale()).KeybindingsContractBody() }
 

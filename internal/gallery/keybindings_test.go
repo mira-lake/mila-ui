@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -54,6 +55,225 @@ func TestKeybindingsCatalogAndLazyOwners(t *testing.T) {
 	previewTester.Frame()
 	if zero.Keybindings.Preview == nil || len(zero.Keybindings.Preview.Items) != 28 {
 		t.Fatal("preview owner failed to initialize default 28 items")
+	}
+}
+
+func clickKeybindingsControl(t *testing.T, tt *ui.Tester, role ui.Role, label string) {
+	t.Helper()
+	node, ok := tt.AccessByRole(role, label)
+	if !ok || node.Bounds.W <= 0 || node.Bounds.H <= 0 {
+		t.Fatalf("missing visible control %q (%v)", label, role)
+	}
+	tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+}
+
+func TestKeybindingsResetKeepsMountedRecorder(t *testing.T) {
+	d := newKeybindingsDemo()
+	d.Query = "Diff Panel: Toggle"
+	d.Items[0].Chord = shortcut.NewChord(ui.Cmd, ui.KeyU)
+	tt := ui.NewTester(func(c *ui.Context) { renderKeybindingsSettings(c, d, 960) }, 960, 800)
+	tt.SetLocale("en")
+	tt.Frame()
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Reset modified")
+	if d.modifiedCount() != 0 {
+		t.Fatal("reset did not restore the default bindings")
+	}
+	if search, ok := tt.AccessByRole(ui.RoleTextField, "Search keybindings"); !ok || !search.Focused {
+		t.Fatal("focus did not return to search when the reset action disappeared")
+	}
+	d.Query = "not a command"
+	tt.Frame()
+	d.Query = "Diff Panel: Toggle"
+	tt.Frame()
+	label := "Diff Panel: Toggle: " + shortcut.NewChord(ui.Cmd, ui.KeyD).Spoken(shortcut.PlatformAuto)
+	clickKeybindingsControl(t, tt, ui.RoleButton, label)
+	tt.Key(ui.Cmd, ui.KeyU)
+	if !d.Items[0].Chord.Equal(shortcut.NewChord(ui.Cmd, ui.KeyU)) {
+		t.Fatal("the same mounted recorder could not record after reset")
+	}
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Open keybindings JSON")
+	tt.Key(ui.Shift, ui.KeyTab) // Copy JSON
+	tt.Key(ui.Shift, ui.KeyTab) // Reset modified
+	tt.Key(0, ui.KeyEnter)
+	if !d.JSONOpen || d.modifiedCount() != 0 || !tt.HasText("All keybindings currently match their defaults.") {
+		t.Fatal("keyboard reset in JSON did not restore the defaults and update the open dialog")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if d.JSONOpen {
+		t.Fatal("focus did not move to Close when the JSON reset action disappeared")
+	}
+}
+
+func TestKeybindingsAddScopeCannotReplaceWithoutConfirmation(t *testing.T) {
+	d := newKeybindingsDemo()
+	tt := ui.NewTester(func(c *ui.Context) { renderKeybindingsSettings(c, d, 960) }, 960, 800)
+	tt.SetLocale("en")
+	tt.Frame()
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Add keybinding")
+	d.AddTitle = "Workflow: Run Current"
+	d.AddScope = "terminalFocus"
+	tt.Frame()
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Shortcut: Record shortcut")
+	tt.Key(ui.Cmd, ui.KeyD)
+	if d.AddChord.IsZero() || d.AddRecorder.HasConflict() {
+		t.Fatal("a Terminal-only chord should coexist with a non-Terminal chord")
+	}
+	clickKeybindingsControl(t, tt, ui.RolePopUpButton, "When")
+	clickKeybindingsControl(t, tt, ui.RoleOption, "Always")
+	if d.AddScope != "terminalFocus" || d.AddError == "" || !tt.HasText(d.AddError) {
+		t.Error("the overlapping When choice should be rejected with visible feedback")
+	}
+	// Submit using the command field so the identically named page button is irrelevant.
+	clickKeybindingsControl(t, tt, ui.RoleTextField, "Command")
+	tt.Key(0, ui.KeyEnter)
+	if !d.Items[0].Chord.Equal(d.Items[0].Default) {
+		t.Fatal("changing the draft scope silently unbound an existing shortcut")
+	}
+	if d.AddOpen || len(d.Items) != 29 || d.Items[28].Scope != "terminalFocus" {
+		t.Fatal("the dialog failed to save the retained, disjoint scope")
+	}
+}
+
+func TestKeybindingsAddConfirmationFollowsHostPolicy(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		name := "keep existing"
+		if replace {
+			name = "replace overlaps"
+		}
+		t.Run(name, func(t *testing.T) {
+			d := newKeybindingsDemo()
+			d.ReplaceOnConflict = replace
+			tt := ui.NewTester(func(c *ui.Context) { renderKeybindingsSettings(c, d, 960) }, 960, 800)
+			tt.SetLocale("en")
+			tt.Frame()
+			clickKeybindingsControl(t, tt, ui.RoleButton, "Add keybinding")
+			d.AddTitle = "Workflow: Find"
+			tt.Frame()
+			record := func() {
+				clickKeybindingsControl(t, tt, ui.RoleButton, "Shortcut: Record shortcut")
+				tt.Key(ui.Cmd, ui.KeyF)
+			}
+			record()
+			clickKeybindingsControl(t, tt, ui.RoleTextField, "Command")
+			tt.Key(0, ui.KeyEnter)
+			pendingError := keybindingsCopy("en", "AddErrorResolveConflict")
+			if !d.AddOpen || !d.AddRecorder.HasConflict() || !tt.HasText(pendingError) || d.modifiedCount() != 0 {
+				t.Fatal("submitting a pending conflict changed the host or closed the dialog")
+			}
+			clickKeybindingsControl(t, tt, ui.RoleButton, "Keep current")
+			if !d.AddChord.IsZero() || d.AddRecorder.HasConflict() || tt.HasText(pendingError) || d.modifiedCount() != 0 {
+				t.Fatal("rejecting the candidate changed the draft or host bindings")
+			}
+			record()
+			clickKeybindingsControl(t, tt, ui.RoleButton, "Use anyway")
+			if d.modifiedCount() != 0 || d.AddError != "" {
+				t.Fatal("draft confirmation should clear the error and leave host bindings untouched until save")
+			}
+			clickKeybindingsControl(t, tt, ui.RoleTextField, "Command")
+			tt.Key(0, ui.KeyEnter)
+			chord := shortcut.NewChord(ui.Cmd, ui.KeyF)
+			if d.AddOpen || len(d.Items) != 29 || !d.Items[28].Chord.Equal(chord) {
+				t.Fatal("save did not adopt the confirmed custom binding")
+			}
+			for _, item := range d.Items[:28] {
+				want := item.Default
+				if replace && want.Equal(chord) {
+					want = shortcut.Chord{}
+				}
+				if !item.Chord.Equal(want) {
+					t.Errorf("%s = %v, want %v", item.ID, item.Chord, want)
+				}
+			}
+			d.resetAll()
+			if len(d.Items) != 28 || d.modifiedCount() != 0 {
+				t.Fatal("reset should remove the custom item and restore changed defaults")
+			}
+		})
+	}
+}
+
+func TestKeybindingsScopeEditRejectsNewOverlapAndCancelsStaleCandidate(t *testing.T) {
+	d := newKeybindingsDemo()
+	d.Query = "Editor: Find"
+	d.ReplaceOnConflict = false
+	tt := ui.NewTester(func(c *ui.Context) { renderKeybindingsSettings(c, d, 960) }, 960, 800)
+	tt.SetLocale("en")
+	tt.Frame()
+	const editorWhen = "Editor: Find When"
+	clickKeybindingsControl(t, tt, ui.RolePopUpButton, editorWhen)
+	clickKeybindingsControl(t, tt, ui.RoleOption, "terminalFocus")
+	editor := keybindingByID(t, d, "editor.find")
+	if editor.Scope != "editorFocus" || d.LastChange == "" {
+		t.Fatal("a scope edit introduced overlapping default Find bindings")
+	}
+	record := func() {
+		clickKeybindingsControl(t, tt, ui.RoleButton, "Editor: Find: "+editor.Chord.Spoken(shortcut.PlatformAuto))
+		tt.Key(ui.Cmd, ui.KeyK)
+		if !editor.State.HasConflict() {
+			t.Fatal("expected a conflict with the Command Palette, which is outside the filter")
+		}
+	}
+	record()
+	clickKeybindingsControl(t, tt, ui.RolePopUpButton, editorWhen)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	if editor.Scope != "diffFocus" || editor.State.HasConflict() || !editor.Chord.Equal(editor.Default) {
+		t.Fatalf("When edit gave scope %q, pending conflict %v and chord %v, want diffFocus, no conflict and %v", editor.Scope, editor.State.HasConflict(), editor.Chord, editor.Default)
+	}
+	d.Query = "diffFocus"
+	tt.Frame()
+	if !tt.HasText("Editor: Find") || !tt.HasText("3 of 28 bindings") {
+		t.Fatal("When filtering did not reflect the adopted scope")
+	}
+	d.Query = "Editor: Find"
+	tt.Frame()
+	record()
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Use anyway")
+	chord := shortcut.NewChord(ui.Cmd, ui.KeyK)
+	if !editor.Chord.Equal(chord) || !keybindingByID(t, d, "chat.palette").Chord.Equal(chord) {
+		t.Fatal("confirmation with replacement disabled should retain both bindings")
+	}
+}
+
+func keybindingByID(t *testing.T, d *keybindingsDemo, id string) *keybindingItem {
+	t.Helper()
+	for _, item := range d.Items {
+		if item.ID == id {
+			return item
+		}
+	}
+	t.Fatalf("missing keybinding %s", id)
+	return nil
+}
+
+func TestKeybindingsEmptySearchClearReturnsFocusAndSettles(t *testing.T) {
+	d := newKeybindingsDemo()
+	d.Query = "no such keybinding"
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		renderKeybindingsSettings(c, d, 960)
+	}, 960, 800)
+	tt.SetLocale("en")
+	tt.Frame()
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Open keybindings JSON")
+	tt.Key(0, ui.KeyEscape)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if d.Query != "" {
+		t.Fatal("keyboard activation did not clear the empty search")
+	}
+	if search, ok := tt.AccessByRole(ui.RoleTextField, "Search keybindings"); !ok || !search.Focused {
+		t.Fatal("clearing the empty state did not return keyboard focus to search")
+	}
+	// Focused text fields have a caret timer. Blur before measuring quiet time.
+	clickKeybindingsControl(t, tt, ui.RoleButton, "Add keybinding")
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	settled := builds
+	tt.Advance(time.Second)
+	if builds != settled || tt.FramePending() {
+		t.Fatal("idle keybindings page kept scheduling builds")
 	}
 }
 
@@ -240,7 +460,7 @@ func TestKeybindingsMultiConflictReplacementJSONEdgeCasesAndSnippet(t *testing.T
 
 	// 2. JSON edge cases: cleared built-in with modified Scope uses DefaultScope for unbind;
 	// unassigned custom item never emits invalid `"key": "-"`; swapped built-ins unbind both defaults.
-	edgeItems := []keybindingItem{
+	edgeItems := []*keybindingItem{
 		{
 			ID: "editor.find", DefaultScope: "editorFocus", Scope: "terminalFocus",
 			Default: shortcut.NewChord(ui.Ctrl, ui.KeyF), Chord: shortcut.Chord{},
@@ -360,5 +580,9 @@ func TestKeybindingsAddDialogEscapeIsolationAndNarrowLayout(t *testing.T) {
 	}
 	if _, hasClear := narrowTester.AccessByRole(ui.RoleButton, "Clear shortcut"); !hasClear {
 		t.Fatal("expected narrow 390x844 rows to keep Clear shortcut touch button accessible without hover")
+	}
+	clickKeybindingsControl(t, narrowTester, ui.RoleButton, "Clear shortcut")
+	if !narrowState.Keybindings.Form.Items[0].Chord.IsZero() {
+		t.Fatal("the narrow row clear action did not clear the first binding")
 	}
 }

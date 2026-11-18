@@ -1849,6 +1849,7 @@
   "keybindingsCmd_TerminalNew": "Terminal: New Session",
   "keybindingsCmd_TerminalToggle": "Terminal: Toggle",
   "keybindingsCmd_ThemeToggle": "Appearance: Toggle Theme",
+  "keybindingsConflictRejected": "This shortcut would overlap with \"%s\". Clear it or choose a different shortcut first.",
   "keybindingsContractBody": "This settings composition combines ui/input search, ui/button toolbar actions, ui/picker minimal When selectors, ui/surface dialogs, ui.Scroll grouped cards, and ui/shortcut.Recorder in caller-owned state. Group structure, search filtering, boolean When-scope overlap rules, and JSON override export stay with the host rather than bloating ui/shortcut. Each row keys by stable command ID so search filtering cancels hidden active capture cleanly without cross-row state drift.",
   "keybindingsContractTitle": "Composition and state ownership",
   "keybindingsCopyJSON": "Copy JSON",

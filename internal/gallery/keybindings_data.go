@@ -57,6 +57,10 @@ func (it *keybindingItem) isModified() bool {
 	return !it.Chord.Equal(it.Default) || it.Scope != it.DefaultScope
 }
 
+func (it *keybindingItem) conflictsWith(id, scope string, chord shortcut.Chord) bool {
+	return it.ID != id && !chord.IsZero() && it.Chord.Equal(chord) && keybindingsScopesOverlap(scope, it.Scope)
+}
+
 func keybindingGroupTitle(locale, group string) string {
 	switch group {
 	case "navigation":
@@ -204,10 +208,10 @@ func keybindingsScopesOverlap(scopeA, scopeB string) bool {
 	return false
 }
 
-func defaultKeybindingItems() []keybindingItem {
-	row := func(id, group, titleKey, scope string, mods ui.Modifiers, key ui.Key) keybindingItem {
+func defaultKeybindingItems() []*keybindingItem {
+	row := func(id, group, titleKey, scope string, mods ui.Modifiers, key ui.Key) *keybindingItem {
 		ch := shortcut.NewChord(mods, key)
-		return keybindingItem{
+		return &keybindingItem{
 			ID:           id,
 			Group:        group,
 			TitleKey:     titleKey,
@@ -217,7 +221,7 @@ func defaultKeybindingItems() []keybindingItem {
 			Chord:        ch,
 		}
 	}
-	return []keybindingItem{
+	return []*keybindingItem{
 		// Navigation (8)
 		row("nav.diffPanel", "navigation", "DiffPanelToggle", "!terminalFocus", ui.Cmd, ui.KeyD),
 		row("nav.openFavorite", "navigation", "OpenFavorite", "Always", ui.Cmd|ui.Shift, ui.KeyO),
@@ -309,10 +313,9 @@ func normalizeWhenJSON(scope string) string {
 	return s
 }
 
-func formatKeybindingsJSON(items []keybindingItem) string {
+func formatKeybindingsJSON(items []*keybindingItem) string {
 	entries := make([]keybindingJSONEntry, 0, 8)
-	for i := range items {
-		it := &items[i]
+	for _, it := range items {
 		if !it.isModified() {
 			continue
 		}
