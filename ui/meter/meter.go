@@ -94,7 +94,10 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			overview := func() {
 				label()
 				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(c.Theme().TextMuted)
-				capacityTrack(c, usageTrackHeight).Background(c.Theme().Border)
+				ink := c.Theme().TextMuted
+				capacityTrack(c, usageTrackHeight).Draw(func(p *ui.Painter, r ui.Rect) {
+					p.StrokeDashed(r, ink, capacityTrackRadius(r.H), 1)
+				})
 			}
 			if o.Layout == nil {
 				overview()
