@@ -130,3 +130,50 @@ func TestSpoilerAccountUsageUsesFrostedForm(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestSpoilerGalleryRouteVisibilityIsolation(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Spoiler-02")
+	tt := ui.NewTester(s.View, 1440, 1200)
+	account := spoilerCopy("zh-Hans", "Account")
+	subscription := spoilerCopy("zh-Hans", "Subscription")
+	mustClick(t, tt, "显示"+account)
+	mustClick(t, tt, "显示"+subscription)
+	mustClick(t, tt, spoilerCopy("zh-Hans", "CopySubscription"))
+	if tt.Clipboard() != spoilerSubscription {
+		t.Fatal("detail did not copy the revealed subscription")
+	}
+
+	navigate := func(route string) {
+		t.Helper()
+		s.RestoreBrowserLocation(route)
+		tt.Frame()
+	}
+	navigate("#components/module/spoiler-text")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "显示"+account); !ok {
+		t.Fatal("module inherited the retained detail's revealed account")
+	}
+	mustClick(t, tt, "显示"+account)
+	mustClick(t, tt, "隐藏"+account)
+
+	navigate("#components?q=Spoiler-02")
+	if _, ok := tt.AccessByRole(ui.RoleButton, "显示"+account); !ok {
+		t.Fatal("catalog preview inherited visibility from another route")
+	}
+	mustClick(t, tt, "显示"+account)
+	if !s.Spoilers.Previews[1].Value.Revealed {
+		t.Fatal("catalog activation did not reach its own state")
+	}
+	navigate("#components/Spoiler-02")
+	for _, field := range []string{account, subscription} {
+		if _, ok := tt.AccessByRole(ui.RoleButton, "隐藏"+field); !ok {
+			t.Fatalf("returning to detail lost disclosure for %q", field)
+		}
+	}
+	navigate("#components/Spoiler-03")
+	if s.BrowserLocation() != "#components/Spoiler-02" {
+		t.Fatal("legacy detail route failed to preserve canonical identity")
+	}
+}

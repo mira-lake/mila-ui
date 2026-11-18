@@ -42,18 +42,15 @@ type Options struct {
 // A nil State or empty value produces a disabled, concealed control. Returned
 // elements expire after the current build; never retain them in State.
 func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
-	missing := s == nil
-	if missing {
-		s = &State{}
+	shown, newValue := false, false
+	if s != nil {
+		newValue = !s.seen || value != s.value
+		if s.seen && newValue || value == "" {
+			s.Revealed = false
+		}
+		s.value, s.seen = value, true
+		shown = s.Revealed
 	}
-	if s.seen && value != s.value {
-		s.Revealed = false
-	}
-	s.value, s.seen = value, true
-	if value == "" {
-		s.Revealed = false
-	}
-	shown := s.Revealed && !missing
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "spoilerLabel", nil)
@@ -69,10 +66,11 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	}
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
+	const eyeSize, gap = 28, 4
 	b := ui.ButtonBase(c).Width(width).MaxWidthPercent(100).MinWidth(0).Shrink(1).
-		AlignSelf(ui.Start).AlignItems(ui.Start).Gap(4).Padding(0).Radius(4).MinHeight(28).
-		Label(actionLabel).Expanded(shown).
-		Disabled(o.Disabled || missing || value == "")
+		AlignSelf(ui.Start).AlignItems(ui.Start).Gap(gap).Padding(0).Radius(4).MinHeight(eyeSize).
+		ClipX().Label(actionLabel).Expanded(shown).
+		Disabled(o.Disabled || s == nil || value == "")
 	if shown {
 		b.Description(value)
 	} else {
@@ -82,11 +80,13 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	}
 	ink := t.Text
 	eyeBackground := ui.Transparent
-	if !b.IsDisabled() {
+	disabled := b.IsDisabled()
+	hovered := !disabled && b.Hovered()
+	if !disabled {
 		b.Cursor(ui.CursorPointer)
 		if b.Pressed() {
 			eyeBackground = t.SurfacePressed
-		} else if b.Hovered() {
+		} else if hovered {
 			eyeBackground = t.SurfaceHover
 		}
 	} else {
@@ -96,27 +96,40 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	if shown {
 		amount = 1
 	}
+	local := ui.Local(b, "spoiler-presentation", func() presentation { return presentation{epoch: c.Now()} })
+	rebound := local.owner != s || newValue
+	if rebound {
+		button, held := b.PressedButton()
+		local.owner, local.release, local.stalePress = s, activation{}, held && button == 0
+	}
+	if rebound || local.shown != shown {
+		local.shown, local.origin = shown, activation{}
+	}
 	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
-	if !reduced {
+	const revealChannel = "spoiler-reveal"
+	if rebound || reduced || disabled || !b.InView() || c.WindowHidden() {
+		// Discard interrupted motion so remounts and preference changes can
+		// start from the host's current visibility.
+		b.Jump(revealChannel, amount)
+	} else {
 		duration := 300 * time.Millisecond
 		if shown {
 			duration = 880 * time.Millisecond
 		}
-		amount = b.AnimateTo("spoiler-reveal", amount, ui.Animation{Duration: duration, Ease: ui.Linear})
+		amount = b.AnimateTo(revealChannel, amount, ui.Animation{Duration: duration, Ease: ui.Linear})
 	}
-	origin := s.origin
+	origin := local.origin.point
 	rtl := c.Direction() == ui.RightToLeft
-	if rtl && origin != (ui.Point{}) {
-		origin.X -= 32
+	if rtl && local.origin.pointer {
+		origin.X -= eyeSize + gap
 	}
 	glyph := icons.Eye()
 	if shown {
 		glyph = icons.EyeOff()
 	}
 	// Paint-only motion retains values, never the build's Context or elements.
-	epoch := *ui.Local(b, "spoiler-epoch", func() time.Time { return c.Now() })
 	cover := coverStyle{variant: o.Variant, origin: origin, ink: ink, secondary: p.Secondary,
-		rtl: rtl, animate: !reduced && !b.IsDisabled(), epoch: epoch, hovered: b.Hovered()}
+		rtl: rtl, fromPointer: local.origin.pointer, animate: !reduced && !disabled, epoch: local.epoch, hovered: hovered}
 	b.Children(func() {
 		c.Key("value")
 		body := ui.Box(c).FillWidth().MinWidth(0).Shrink(1).Padding(4, 8).
@@ -145,20 +158,30 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 			cover.paint(painter, r, amount)
 		})
 		c.Key("visibility")
-		ui.Box(c).Size(28, 28).Shrink(0).Radius(t.Radius).Background(eyeBackground).
+		ui.Box(c).Size(eyeSize, eyeSize).Shrink(0).Radius(t.Radius).Background(eyeBackground).
 			Center().AccessHidden(true).Children(func() {
 			ui.Icon(c, glyph).Size(theme.IconSmall, theme.IconSmall).TextColor(ink).AccessHidden(true)
 		})
 	})
-	x, y, over := b.PointerPosition()
-	b.OnClick(func() {
-		if over {
-			s.origin = ui.Point{X: x, Y: y}
-		} else {
-			s.origin = ui.Point{}
+	if !disabled {
+		release := local.release
+		if release.pointer {
+			// MyGo may deliver a moved press and its release in separate builds.
+			if _, held := b.PressedButton(); !held {
+				local.release = activation{}
+			}
 		}
-		s.Revealed = !s.Revealed
-	})
-	b.OnShortcut(0, ui.KeyEscape, func() { s.Revealed = false })
+		b.ObserveInput(local.observe)
+		b.OnClick(func() {
+			if rebound || release.stale {
+				return
+			}
+			s.Revealed = !s.Revealed
+			local.shown, local.origin = s.Revealed, release
+		})
+		if shown {
+			b.OnShortcut(0, ui.KeyEscape, func() { s.Revealed = false })
+		}
+	}
 	return b
 }
