@@ -69,7 +69,7 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 					part := ui.Rect{X: left, W: right - left}
 					ink := metricStripHasInk(tt.Image(), part)
 					t.Logf("%s: %s x=%.0f width=%.0f (group %.0f), ink=%t", stage, entry.label, left, part.W, group.Bounds.W, ink)
-					whole := part.W == group.Bounds.W
+					whole := group.Bounds.W-part.W <= .5
 					if ink != entry.ink || whole != entry.ink {
 						t.Errorf("%s: %q has ink=%t and whole=%t, want both %t", stage, entry.label, ink, whole, entry.ink)
 					}
@@ -77,6 +77,23 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 			}
 			const elapsed, hit = "Elapsed 1m 23s", "缓存命中 85.7 %"
 			check("initial", elapsed, hit)
+			// Native wheel settling can leave the first reading a fraction
+			// of a pixel past the edge. Keep its ink and suppress hover on
+			// the covered next reading.
+			tt.Scroll(200, 18, .125, 0)
+			check("subpixel-offset", elapsed, hit)
+			clipped, ok := tt.AccessByRole(ui.RoleGroup, hit)
+			if !ok {
+				t.Fatal("covered metric lost its accessible group")
+			}
+			tt.Move(clipped.Bounds.X+5, clipped.Bounds.Y+clipped.Bounds.H/2)
+			tt.Advance(time.Second)
+			if _, ok := tt.AccessByRole(ui.RoleTooltip, hit); ok {
+				t.Fatal("covered metric displayed a tooltip on its blank space")
+			}
+			tt.Move(0, 50)
+			scroll.X = 0
+			tt.Frame()
 			tt.Wheel(200, 18, 24, 0)
 			tt.Advance(time.Second)
 			if scroll.X != scroll.MaxX || scroll.X == 0 {

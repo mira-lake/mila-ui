@@ -95,11 +95,14 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 		for _, m := range selectedMetrics(o.Metrics, o.IDs) {
 			c.Key(m.ID)
 			summary := m.summary()
-			group := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(summary).Tooltip(summary)
+			group := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(themepkg.SpaceMicro).Role(ui.RoleGroup).Label(summary)
 			if o.fitContent {
 				group.SnapAlign(ui.Start)
 			}
 			if o.edgeFill.A == 255 {
+				// Keep the description available without popping up a tooltip
+				// from a group that might be covered at the scroll edge.
+				group.Description(summary)
 				// Cover partial groups with the same opaque face as the bar.
 				// Their native text and scroll targets keep their layout.
 				group.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -107,10 +110,14 @@ func MetricStrip(c *ui.Context, o MetricStripOptions) ui.Element {
 					// Use the current native clip, including during paint-only
 					// scrolling. An oversized reading must still be readable
 					// by panning across it.
-					if r.W <= clip.W && (r.X < clip.X || r.X+r.W > clip.X+clip.W) {
+					// Snap animation can leave a subpixel offset at rest.
+					halfPixel := .5 / p.Scale()
+					if r.W <= clip.W && (clip.X-r.X > halfPixel || r.X+r.W-(clip.X+clip.W) > halfPixel) {
 						p.Fill(r, o.edgeFill, 0)
 					}
 				})
+			} else {
+				group.Tooltip(summary)
 			}
 			group.Children(func() {
 				metricText(c, m.Label).TextColor(c.Theme().TextMuted)
