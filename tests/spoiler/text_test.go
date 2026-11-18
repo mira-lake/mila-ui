@@ -22,6 +22,39 @@ func snapshot(t *testing.T, tt *ui.Tester) []byte {
 	return b.Bytes()
 }
 
+func TestEyeHoverLeavesClearanceAtTrailingEdge(t *testing.T) {
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		var state spoiler.State
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
+				spoiler.Text(c, &state, "Record", spoiler.Options{Label: "Field", ReduceMotion: true})
+			})
+		}, 320, 140)
+		tt.SetLocale("en")
+		tt.SetDirection(direction)
+		r, ok := tt.Find("Show Field")
+		if !ok {
+			t.Fatal("missing disclosure")
+		}
+		edge, eye := int(r.X+r.W)-3, int(r.X+r.W)-20
+		if direction == ui.RightToLeft {
+			edge, eye = int(r.X)+2, int(r.X)+19
+		}
+		y := int(r.Y) + 14
+		beforeEdge, beforeEye := tt.Image().RGBAAt(edge, y), tt.Image().RGBAAt(eye, y-8)
+		tt.Move(float32(eye), float32(y))
+		tt.Frame()
+		after := tt.Image()
+		if beforeEye == after.RGBAAt(eye, y-8) {
+			t.Fatalf("direction %v: eye hover did not paint at (%d,%d), bounds=%+v, before=%v, after=%v", direction, eye, y-8, r, beforeEye, after.RGBAAt(eye, y-8))
+		}
+		if beforeEdge != after.RGBAAt(edge, y) {
+			t.Fatalf("direction %v: eye hover face reaches the disclosure edge", direction)
+		}
+	}
+}
+
 func TestDisclosureKeyboardPointerAndImmediateConcealment(t *testing.T) {
 	var state spoiler.State
 	value := "reader@example.com"

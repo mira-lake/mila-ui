@@ -66,9 +66,10 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	}
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
-	const eyeSize, gap = 28, 4
+	const eyeSize, eyeInset = 28, 4
+	// Put the eye's clearance at the focus edge without changing the text box.
 	b := ui.ButtonBase(c).Width(width).MaxWidthPercent(100).MinWidth(0).Shrink(1).
-		AlignSelf(ui.Start).AlignItems(ui.Start).Gap(gap).Padding(0).Radius(4).MinHeight(eyeSize).
+		AlignSelf(ui.Start).AlignItems(ui.Start).Padding(0).PaddingEnd(eyeInset).Radius(4).MinHeight(eyeSize).
 		ClipX().Label(actionLabel).Expanded(shown).
 		Disabled(o.Disabled || s == nil || value == "")
 	if shown {
@@ -121,7 +122,7 @@ func Text(c *ui.Context, s *State, value string, o Options) ui.Element {
 	origin := local.origin.point
 	rtl := c.Direction() == ui.RightToLeft
 	if rtl && local.origin.pointer {
-		origin.X -= eyeSize + gap
+		origin.X -= eyeSize + eyeInset
 	}
 	glyph := icons.Eye()
 	if shown {

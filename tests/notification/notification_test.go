@@ -185,6 +185,54 @@ func TestNotificationNarrowThemesAndRendering(t *testing.T) {
 	}
 }
 
+func TestNotificationDescriptionUsesSpaceBelowClose(t *testing.T) {
+	const title = "New notification"
+	const description = "最多显示三条，新通知到来时关闭最早的一条。"
+	const closeLabel = "Close notification"
+	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		var state notification.NotificationState
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(true))
+			ui.Button(c, "Show").OnClick(func() {
+				state.Show(c, notification.NotificationOptions{
+					Title: title, Description: description, Tone: notification.NotificationInfo,
+					Duration: -1, Action: "View details",
+				})
+			})
+			notification.NotificationViewport(c, &state)
+		}, 640, 400)
+		tt.SetLocale("en")
+		tt.SetDirection(direction)
+		if err := tt.Click("Show"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Move(4, 350)
+		tt.Advance(time.Second)
+		head, headOK := tt.Find(title)
+		body, bodyOK := tt.Find(description)
+		close, closeOK := tt.Find(closeLabel)
+		if !headOK || !bodyOK || !closeOK {
+			t.Fatalf("direction %v: missing card content", direction)
+		}
+		overlaps := func(r ui.Rect) bool { return r.X < close.X+close.W && r.X+r.W > close.X }
+		if overlaps(head) || !overlaps(body) || body.Y < close.Y+close.H {
+			t.Fatalf("direction %v: title must clear the close button and description must extend below it. title=%+v description=%+v close=%+v", direction, head, body, close)
+		}
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused("View details") {
+			t.Fatal("first Tab did not focus the notification action")
+		}
+		tt.Key(0, ui.KeyTab)
+		if !tt.Focused(closeLabel) {
+			t.Fatal("second Tab did not focus the notification close button")
+		}
+		tt.Key(0, ui.KeySpace)
+		if tt.HasText(title) {
+			t.Fatal("Space did not close the notification")
+		}
+	}
+}
+
 func TestNotificationIndependentHoverPoliciesAndReset(t *testing.T) {
 	var state notification.NotificationState
 	open, update := true, false

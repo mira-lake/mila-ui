@@ -68,6 +68,9 @@ func TestBubbleLongTextFooterAndNarrowWidths(t *testing.T) {
 				if !found || !ok || text.W > 606 || meta.Y < text.Y+text.H || action.Y < text.Y+text.H {
 					t.Fatalf("body/footer geometry: text=%+v meta=%+v action=%+v", text, meta, action)
 				}
+				if gap := action.X - (meta.X + meta.W); gap < 8 {
+					t.Fatalf("footer action has only %g DIP of clearance from metadata", gap)
+				}
 				if err := tt.Click("Copy message"); err != nil {
 					t.Fatal(err)
 				}
