@@ -15,7 +15,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-01")
-	tt := ui.NewTester(s.View, 1100, 900)
+	tt := ui.NewTester(s.View, 1100, 1850)
 	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
 	body, bodyFound := tt.Find(galleryText("zh-Hans", "callCheckIntro"))
 	if !found || !bodyFound || body.H <= 0 || head.H+2 > 1.5*body.H {
@@ -25,7 +25,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	shot(t, tt, "single-call")
 	read := "读取文件 tests/export/order_test.go 已完成 0.1 s"
 	mustClick(t, tt, read)
-	if !s.toolCall.historyOpen[1] || s.toolCall.historyOpen[0] || s.toolCall.expanded {
+	if !s.toolCall.historyOpen[1] || s.toolCall.historyOpen[0] || s.toolCall.initial.expanded {
 		t.Fatal("history row did not expand independently")
 	}
 	mustClick(t, tt, read)
@@ -43,26 +43,32 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	shot(t, tt, "tool-call-running")
 	mustClick(t, tt, "执行命令 go test ./tests/export 运行中 0.8 s")
 	tt.Advance(2 * time.Second)
-	if !s.toolCall.expanded || !tt.HasText("退出码 1") {
+	if !s.toolCall.events[0].expanded || !tt.HasText("退出码 1") {
 		t.Fatal("running disclosure lost its expanded failure result")
 	}
 	sameClockEdge("2.4 s")
 	shot(t, tt, "single-call-failure")
 	mustClick(t, tt, "请求写入")
 	tt.Advance(4 * time.Second)
-	if !tt.HasText("待许可") {
+	if !tt.HasText("待许可") || !tt.HasText("拟追加") || tt.HasText("追加记录 notes/review.md") {
 		t.Fatal("write ran without approval")
 	}
+	shot(t, tt, "permission-pending")
 	mustClick(t, tt, "拒绝")
-	if !tt.HasText("已拒绝") {
+	if !tt.HasText("已拒绝") || tt.HasText("追加记录 notes/review.md") {
 		t.Fatal("denied write was not preserved")
 	}
 	mustClick(t, tt, "请求写入")
 	mustClick(t, tt, "允许写入")
 	tt.Advance(3 * time.Second)
-	if !tt.HasText("检查结论已追加到审阅记录。") {
+	if !tt.HasText("写入授权 notes/review.md 已允许") || !tt.HasText("写入授权 notes/review.md 已拒绝") || !tt.HasText("追加记录 notes/review.md 已完成") || !tt.HasText("检查结论已追加到审阅记录。") {
 		t.Fatal("approved invocation did not complete")
 	}
+	mustClick(t, tt, "写入授权 notes/review.md 已允许")
+	if !tt.HasText("拟追加") || tt.HasText("允许写入") {
+		t.Fatal("recorded approval lost the proposal or still accepts input")
+	}
+	shot(t, tt, "permission-recorded")
 	mustClick(t, tt, "运行检查")
 	tt.Advance(7 * time.Second)
 	sameClockEdge("7.0 s")

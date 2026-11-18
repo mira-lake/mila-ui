@@ -10,6 +10,8 @@
   "callDone": "Done",
   "callBusy": "Running",
   "callError": "exit 1",
+  "callPermissionName": "Write approval",
+  "callAllowed": "Allowed",
   "callWaiting": "Approval needed",
   "callDenied": "Denied",
   "callCheckIntro": "I’ll check the component packages before writing up the changes.",

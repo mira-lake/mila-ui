@@ -122,6 +122,22 @@ func (msgs Messages) CallError() string {
 	return Catalog.Format(msgs.locale, "callError", nil)
 }
 
+// CallPermissionName returns a localized message.
+func CallPermissionName() string { return In(i18n.Locale()).CallPermissionName() }
+
+// CallPermissionName returns a localized message.
+func (msgs Messages) CallPermissionName() string {
+	return Catalog.Format(msgs.locale, "callPermissionName", nil)
+}
+
+// CallAllowed returns a localized message.
+func CallAllowed() string { return In(i18n.Locale()).CallAllowed() }
+
+// CallAllowed returns a localized message.
+func (msgs Messages) CallAllowed() string {
+	return Catalog.Format(msgs.locale, "callAllowed", nil)
+}
+
 // CallWaiting returns a localized message.
 func CallWaiting() string { return In(i18n.Locale()).CallWaiting() }
 

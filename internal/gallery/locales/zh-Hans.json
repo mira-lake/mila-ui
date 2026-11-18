@@ -10,6 +10,8 @@
   "callDone": "已完成",
   "callBusy": "运行中",
   "callError": "exit 1",
+  "callPermissionName": "写入授权",
+  "callAllowed": "已允许",
   "callWaiting": "待许可",
   "callDenied": "已拒绝",
   "callCheckIntro": "我先检查组件包，再整理这次修改的记录。",
