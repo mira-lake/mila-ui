@@ -2,12 +2,13 @@ package status_test
 
 import (
 	"bytes"
-	"github.com/egoist/mygo/ui"
-	statusui "github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/egoist/mygo/ui"
+	statusui "github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestStatusIndicatorNamesShapesAndNoninteractiveSemantics(t *testing.T) {
@@ -38,7 +39,7 @@ func TestStatusIndicatorNamesShapesAndNoninteractiveSemantics(t *testing.T) {
 					name = "Rename, " + labels[i]
 				}
 				status, ok := tt.AccessByRole(ui.RoleStatus, name)
-				if !ok || status.Focusable || status.Checked || status.Bounds.W <= 0 || status.Bounds.H < 24 {
+				if !ok || status.Focusable || status.Checked || status.Busy || status.Bounds.W <= 0 || status.Bounds.H < 24 {
 					t.Fatalf("status lost noninteractive semantics: %s %+v", name, status)
 				}
 				if i == 0 {
@@ -59,16 +60,61 @@ func TestStatusIndicatorNamesShapesAndNoninteractiveSemantics(t *testing.T) {
 	}
 }
 
+func TestStatusIndicatorCompletionWhileHiddenSettlesBeforeShowing(t *testing.T) {
+	state := statusui.StatusRunning
+	hidden := false
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Hidden(hidden).Children(func() {
+			c.Key("operation")
+			statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: state})
+		})
+	}, 300, 100)
+
+	hidden = true
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, ""); ok {
+		t.Fatal("hidden status is still exposed")
+	}
+	state = statusui.StatusDone
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatal("hidden completion scheduled view rebuilds")
+	}
+
+	hidden = false
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "已完成"); !ok || tt.FramePending() {
+		t.Fatal("showing a completed status did not settle immediately")
+	}
+	completed := bytes.Clone(tt.Image().Pix)
+	before := builds
+	tt.Advance(200 * time.Millisecond)
+	if builds != before || !bytes.Equal(completed, tt.Image().Pix) {
+		t.Fatal("showing a completed status requested more rendering")
+	}
+}
+
 func TestStatusIndicatorMotionNeverCompletesTheHostTask(t *testing.T) {
 	state := statusui.StatusRunning
+	mounted := true
+	builds := 0
 	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("operation")
-		statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: state})
+		builds++
+		if mounted {
+			c.Key("operation")
+			statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: state})
+		}
 	}, 300, 100)
-	before := append([]byte(nil), tt.Image().Pix...)
+	if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
+		t.Fatal("decorative spinner announced a second status")
+	}
+	before := bytes.Clone(tt.Image().Pix)
+	beforeBuilds := builds
 	tt.Advance(100 * time.Millisecond)
-	if bytes.Equal(before, tt.Image().Pix) {
-		t.Fatal("running indicator did not animate")
+	if bytes.Equal(before, tt.Image().Pix) || builds != beforeBuilds {
+		t.Fatal("running indicator did not animate through paint alone")
 	}
 	tt.Advance(5 * time.Second)
 	if state != statusui.StatusRunning || !tt.HasText("处理中") {
@@ -87,11 +133,21 @@ func TestStatusIndicatorMotionNeverCompletesTheHostTask(t *testing.T) {
 	if tt.FramePending() {
 		t.Fatal("completed status kept requesting animation frames")
 	}
+	completed := bytes.Clone(tt.Image().Pix)
 	state = statusui.StatusFailed
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	if !tt.HasText("失败") || state != statusui.StatusFailed || tt.FramePending() {
 		t.Fatal("terminal failure changed or kept a spinner active")
+	}
+	mounted = false
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	state = statusui.StatusDone
+	mounted = true
+	tt.Frame()
+	if tt.FramePending() || !bytes.Equal(completed, tt.Image().Pix) {
+		t.Fatal("remounting an already completed task replayed the reveal")
 	}
 }
 
@@ -115,4 +171,25 @@ func TestStatusIndicatorReducedMotionAndWrapping(t *testing.T) {
 			t.Fatalf("long task label did not wrap within its parent: %+v", status)
 		}
 	}
+}
+
+func BenchmarkStatusIndicatorHiddenCompletion(b *testing.B) {
+	state := statusui.StatusRunning
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		ui.Column(c).Hidden(true).Children(func() {
+			statusui.StatusIndicator(c, statusui.StatusIndicatorOptions{State: state})
+		})
+	}, 300, 100)
+	b.ReportAllocs()
+	builds = 0
+	for b.Loop() {
+		state = statusui.StatusRunning
+		tt.Frame()
+		state = statusui.StatusDone
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+	}
+	b.ReportMetric(float64(builds)/float64(b.N), "builds/op")
 }

@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"bytes"
 	"go/parser"
 	"go/token"
 	"strings"
@@ -58,5 +59,47 @@ func TestStatusIndicatorGalleryRouteControlsAndUsage(t *testing.T) {
 		if _, err := parser.ParseFile(token.NewFileSet(), "indicator.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil || !strings.Contains(source, spec.Symbol) {
 			t.Fatalf("usage does not match %s: %v", spec.ID, err)
 		}
+	}
+}
+
+func TestStatusIndicatorGalleryRunningSurvivesReturningToDetail(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/status-indicator")
+	page := s.Page
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		builds++
+		s.View(c)
+	}, 1280, 900)
+	mustClick(t, tt, "处理中")
+	name := "更新任务，处理中"
+	tt.Advance(time.Second)
+
+	s.browserNavigate(-1, "~")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleStatus, name); ok {
+		t.Fatal("catalog exposed the hidden detail's status")
+	}
+	hidden := bytes.Clone(tt.Image().Pix)
+	before := builds
+	tt.Advance(300 * time.Millisecond)
+	if builds != before || !bytes.Equal(hidden, tt.Image().Pix) {
+		t.Fatal("hidden status detail rebuilt or changed the catalog")
+	}
+
+	s.browserNavigate(page, "~")
+	tt.Frame()
+	tt.Advance(time.Second)
+	if status, ok := tt.AccessByRole(ui.RoleStatus, name); !ok || status.Offscreen {
+		t.Fatal("returning to the detail lost the visible running status")
+	}
+	running := bytes.Clone(tt.Image().Pix)
+	before = builds
+	tt.Advance(300 * time.Millisecond)
+	if builds != before || bytes.Equal(running, tt.Image().Pix) {
+		t.Fatal("returning to the detail did not resume paint-only playback")
 	}
 }
