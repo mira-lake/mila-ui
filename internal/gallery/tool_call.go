@@ -21,6 +21,7 @@ type toolCallDemo struct {
 	replay    map[string]*sessionRowState
 
 	commandApproval commandApprovalReplay
+	secretRequest   secretRequestReplay
 	questions       map[string]*questionReplay
 	history         [4]sessionRowState
 	initial         toolCallRecord

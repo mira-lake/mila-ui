@@ -34,6 +34,134 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallSecretRequest returns a localized message.
+func CallSecretRequest() string { return In(i18n.Locale()).CallSecretRequest() }
+
+// CallSecretRequest returns a localized message.
+func (msgs Messages) CallSecretRequest() string {
+	return Catalog.Format(msgs.locale, "callSecretRequest", nil)
+}
+
+// CallSecretPurpose returns a localized message.
+func CallSecretPurpose() string { return In(i18n.Locale()).CallSecretPurpose() }
+
+// CallSecretPurpose returns a localized message.
+func (msgs Messages) CallSecretPurpose() string {
+	return Catalog.Format(msgs.locale, "callSecretPurpose", nil)
+}
+
+// CallSecretField returns a localized message.
+func CallSecretField() string { return In(i18n.Locale()).CallSecretField() }
+
+// CallSecretField returns a localized message.
+func (msgs Messages) CallSecretField() string {
+	return Catalog.Format(msgs.locale, "callSecretField", nil)
+}
+
+// CallSecretFormat returns a localized message.
+func CallSecretFormat() string { return In(i18n.Locale()).CallSecretFormat() }
+
+// CallSecretFormat returns a localized message.
+func (msgs Messages) CallSecretFormat() string {
+	return Catalog.Format(msgs.locale, "callSecretFormat", nil)
+}
+
+// CallSecretGenerate returns a localized message.
+func CallSecretGenerate() string { return In(i18n.Locale()).CallSecretGenerate() }
+
+// CallSecretGenerate returns a localized message.
+func (msgs Messages) CallSecretGenerate() string {
+	return Catalog.Format(msgs.locale, "callSecretGenerate", nil)
+}
+
+// CallSecretManual returns a localized message.
+func CallSecretManual() string { return In(i18n.Locale()).CallSecretManual() }
+
+// CallSecretManual returns a localized message.
+func (msgs Messages) CallSecretManual() string {
+	return Catalog.Format(msgs.locale, "callSecretManual", nil)
+}
+
+// CallSecretEphemeral returns a localized message.
+func CallSecretEphemeral() string { return In(i18n.Locale()).CallSecretEphemeral() }
+
+// CallSecretEphemeral returns a localized message.
+func (msgs Messages) CallSecretEphemeral() string {
+	return Catalog.Format(msgs.locale, "callSecretEphemeral", nil)
+}
+
+// CallSecretScope returns a localized message.
+func CallSecretScope() string { return In(i18n.Locale()).CallSecretScope() }
+
+// CallSecretScope returns a localized message.
+func (msgs Messages) CallSecretScope() string {
+	return Catalog.Format(msgs.locale, "callSecretScope", nil)
+}
+
+// CallSecretDeny returns a localized message.
+func CallSecretDeny() string { return In(i18n.Locale()).CallSecretDeny() }
+
+// CallSecretDeny returns a localized message.
+func (msgs Messages) CallSecretDeny() string {
+	return Catalog.Format(msgs.locale, "callSecretDeny", nil)
+}
+
+// CallSecretGrant returns a localized message.
+func CallSecretGrant() string { return In(i18n.Locale()).CallSecretGrant() }
+
+// CallSecretGrant returns a localized message.
+func (msgs Messages) CallSecretGrant() string {
+	return Catalog.Format(msgs.locale, "callSecretGrant", nil)
+}
+
+// CallSecretGranted returns a localized message.
+func CallSecretGranted() string { return In(i18n.Locale()).CallSecretGranted() }
+
+// CallSecretGranted returns a localized message.
+func (msgs Messages) CallSecretGranted() string {
+	return Catalog.Format(msgs.locale, "callSecretGranted", nil)
+}
+
+// CallSecretUsed returns a localized message.
+func CallSecretUsed() string { return In(i18n.Locale()).CallSecretUsed() }
+
+// CallSecretUsed returns a localized message.
+func (msgs Messages) CallSecretUsed() string {
+	return Catalog.Format(msgs.locale, "callSecretUsed", nil)
+}
+
+// CallSecretDeclined returns a localized message.
+func CallSecretDeclined() string { return In(i18n.Locale()).CallSecretDeclined() }
+
+// CallSecretDeclined returns a localized message.
+func (msgs Messages) CallSecretDeclined() string {
+	return Catalog.Format(msgs.locale, "callSecretDeclined", nil)
+}
+
+// CallSecretGenerateError returns a localized message.
+func CallSecretGenerateError() string { return In(i18n.Locale()).CallSecretGenerateError() }
+
+// CallSecretGenerateError returns a localized message.
+func (msgs Messages) CallSecretGenerateError() string {
+	return Catalog.Format(msgs.locale, "callSecretGenerateError", nil)
+}
+
+// CallSecretSeedError returns a localized message.
+func CallSecretSeedError() string { return In(i18n.Locale()).CallSecretSeedError() }
+
+// CallSecretSeedError returns a localized message.
+func (msgs Messages) CallSecretSeedError() string {
+	return Catalog.Format(msgs.locale, "callSecretSeedError", nil)
+}
+
+// CallSecretSign returns a localized message.
+func CallSecretSign() string { return In(i18n.Locale()).CallSecretSign() }
+
+// CallSecretSign returns a localized message.
+func (msgs Messages) CallSecretSign() string {
+	return Catalog.Format(msgs.locale, "callSecretSign", nil)
+}
+
 // CallAskSkip returns a localized message.
 func CallAskSkip() string { return In(i18n.Locale()).CallAskSkip() }
 

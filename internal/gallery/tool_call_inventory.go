@@ -256,6 +256,10 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		d.commandApproval.render(c, nameWidth, m, state)
 		return
 	}
+	if head.key == "callHeadSecret" && d.source == "families" {
+		d.secretRequest.render(c, nameWidth, m)
+		return
+	}
 	if head.key == "callHeadAsk" && d.source == "families" {
 		if d.questions == nil {
 			d.questions = make(map[string]*questionReplay)
