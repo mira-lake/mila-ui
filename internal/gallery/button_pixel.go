@@ -115,6 +115,22 @@ func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
 	t := c.Theme()
 	ui.Column(c).FillWidth().Gap(14).Children(func() {
 		ui.Column(c).Gap(6).Children(func() {
+			ui.Text(c, pixelButtonCopy(c.Locale(), "Motion")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
+			ui.Row(c).Wrap().Gap(10).Children(func() {
+				for _, item := range []struct {
+					name   string
+					motion button.PixelMotion
+				}{
+					{"Thread", button.PixelThread}, {"Diamond", button.PixelDiamond}, {"Stars", button.PixelStars},
+				} {
+					c.Key(item.name)
+					button.PixelButton(c, pixelButtonCopy(c.Locale(), item.name), button.PixelButtonOptions{
+						Motion: item.motion, Style: button.ButtonStyle{Size: button.Small, ReduceMotion: d.ReduceMotion, Disabled: d.Disabled},
+					}).MinWidth(112).OnClick(func() {})
+				}
+			})
+		})
+		ui.Column(c).Gap(6).Children(func() {
 			ui.Text(c, pixelButtonCopy(c.Locale(), "Sizes")).FontSize(theme.FontCaption).TextColor(t.TextMuted)
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.End).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
@@ -190,6 +206,7 @@ func (s *State) pixelButtonSections() []documentSection {
 			s.documentExample(c, documentExampleOptions{
 				ID: "pixel-button-sizes", Label: pixelButtonCopy(c.Locale(), "VariantsTitle"),
 				Code: `button.PixelButton(c, label, button.PixelButtonOptions{
+    Motion: button.PixelThread, // PixelDiamond or PixelStars
     Icon:  icon,
     Style: button.ButtonStyle{Size: button.Large}, // Small, Medium or Large
 })`,

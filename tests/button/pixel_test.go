@@ -28,103 +28,107 @@ func pixelTextureRange(img *image.RGBA, r ui.Rect) int {
 }
 
 func TestPixelButtonPaintsMotionWithoutRebuildingContent(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
-			busy, calls := false, 0
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(14).Children(func() {
-					c.Key("pixel")
-					button.PixelButton(c, "Compact context", button.PixelButtonOptions{
-						Style: button.ButtonStyle{Size: button.Small, Busy: busy},
-						Icon:  icons.Minimize2(),
-					}).MinWidth(112).OnClick(func() { calls++ })
-				})
-			}, 200, 100)
+	for name, motion := range map[string]button.PixelMotion{"ripple": button.PixelRipple, "thread": button.PixelThread, "diamond": button.PixelDiamond, "stars": button.PixelStars} {
+		for _, dark := range []bool{false, true} {
+			t.Run(name+"/"+map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
+				busy, calls := false, 0
+				builds := 0
+				tt := ui.NewTester(func(c *ui.Context) {
+					builds++
+					c.SetTheme(theme.Theme(dark))
+					ui.Column(c).Fill().Padding(14).Children(func() {
+						c.Key("pixel")
+						button.PixelButton(c, "Compact context", button.PixelButtonOptions{
+							Motion: motion,
+							Style:  button.ButtonStyle{Size: button.Small, Busy: busy},
+							Icon:   icons.Minimize2(),
+						}).MinWidth(112).OnClick(func() { calls++ })
+					})
+				}, 200, 100)
 
-			info, ok := tt.AccessByRole(ui.RoleButton, "Compact context")
-			if !ok || info.Busy || info.Disabled {
-				t.Fatalf("idle button = %+v found=%v", info, ok)
-			}
-			bounds := info.Bounds
-			if spread := pixelTextureRange(tt.Image(), bounds); spread < 3 || spread > 26 {
-				t.Fatalf("rest texture spread = %d, want a quiet 3..26", spread)
-			}
-			if err := tt.Click("Compact context"); err != nil || calls != 1 {
-				t.Fatalf("click: err=%v calls=%d", err, calls)
-			}
-
-			r := bounds
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
-			tt.Advance(50 * time.Millisecond)
-			hoverBuilds := builds
-			hovered := bytes.Clone(tt.Image().Pix)
-			tt.Advance(250 * time.Millisecond)
-			if builds != hoverBuilds {
-				t.Fatal("hover rebuilt the view; the field must paint only")
-			}
-			if bytes.Equal(hovered, tt.Image().Pix) {
-				t.Fatal("hover did not paint the field")
-			}
-
-			tt.Press(r.X+r.W*.3, r.Y+r.H/2)
-			tt.Advance(50 * time.Millisecond)
-			pressed := bytes.Clone(tt.Image().Pix)
-			tt.Advance(120 * time.Millisecond)
-			if bytes.Equal(pressed, tt.Image().Pix) {
-				t.Fatal("press did not paint a ripple")
-			}
-			tt.Release(r.X+r.W*.3, r.Y+r.H/2)
-			tt.Advance(700 * time.Millisecond) // settle the shared press spring
-			if calls != 2 {
-				t.Fatalf("press release calls = %d", calls)
-			}
-
-			busy = true
-			tt.Frame()
-			tt.Advance(50 * time.Millisecond)
-			info, ok = tt.AccessByRole(ui.RoleButton, "Compact context")
-			if !ok || !info.Busy || !info.Disabled || info.Bounds != bounds {
-				t.Fatalf("busy button = %+v found=%v", info, ok)
-			}
-			busyBuilds := builds
-			busyFrame := bytes.Clone(tt.Image().Pix)
-			for range 3 {
-				tt.Advance(100 * time.Millisecond)
-			}
-			if builds != busyBuilds {
-				t.Fatal("busy rebuilt the view; the field must paint only")
-			}
-			if bytes.Equal(busyFrame, tt.Image().Pix) {
-				t.Fatal("busy did not paint a fold")
-			}
-			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-			if calls != 2 {
-				t.Fatalf("busy accepted activation: calls=%d", calls)
-			}
-
-			// A long busy window stays paint-only, and passes keep returning
-			// after the field has slept between them: no still gap reaches
-			// the longest random pause.
-			longBuilds := builds
-			var woke bool
-			for i := range 80 {
-				frame := bytes.Clone(tt.Image().Pix)
-				tt.Advance(100 * time.Millisecond)
-				if i >= 45 && !bytes.Equal(frame, tt.Image().Pix) {
-					woke = true
+				info, ok := tt.AccessByRole(ui.RoleButton, "Compact context")
+				if !ok || info.Busy || info.Disabled {
+					t.Fatalf("idle button = %+v found=%v", info, ok)
 				}
-			}
-			if builds != longBuilds {
-				t.Fatal("long busy window rebuilt the view")
-			}
-			if !woke {
-				t.Fatal("folds stopped returning after sleeping between passes")
-			}
-		})
+				bounds := info.Bounds
+				if spread := pixelTextureRange(tt.Image(), bounds); spread < 3 || spread > 26 {
+					t.Fatalf("rest texture spread = %d, want a quiet 3..26", spread)
+				}
+				if err := tt.Click("Compact context"); err != nil || calls != 1 {
+					t.Fatalf("click: err=%v calls=%d", err, calls)
+				}
+
+				r := bounds
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(50 * time.Millisecond)
+				hoverBuilds := builds
+				hovered := bytes.Clone(tt.Image().Pix)
+				tt.Advance(250 * time.Millisecond)
+				if builds != hoverBuilds {
+					t.Fatal("hover rebuilt the view; the field must paint only")
+				}
+				if bytes.Equal(hovered, tt.Image().Pix) {
+					t.Fatal("hover did not paint the field")
+				}
+
+				tt.Press(r.X+r.W*.3, r.Y+r.H/2)
+				tt.Advance(50 * time.Millisecond)
+				pressed := bytes.Clone(tt.Image().Pix)
+				tt.Advance(120 * time.Millisecond)
+				if bytes.Equal(pressed, tt.Image().Pix) {
+					t.Fatal("press did not paint a ripple")
+				}
+				tt.Release(r.X+r.W*.3, r.Y+r.H/2)
+				tt.Advance(700 * time.Millisecond) // settle the shared press spring
+				if calls != 2 {
+					t.Fatalf("press release calls = %d", calls)
+				}
+
+				busy = true
+				tt.Frame()
+				tt.Advance(50 * time.Millisecond)
+				info, ok = tt.AccessByRole(ui.RoleButton, "Compact context")
+				if !ok || !info.Busy || !info.Disabled || info.Bounds != bounds {
+					t.Fatalf("busy button = %+v found=%v", info, ok)
+				}
+				busyBuilds := builds
+				busyFrame := bytes.Clone(tt.Image().Pix)
+				for range 3 {
+					tt.Advance(100 * time.Millisecond)
+				}
+				if builds != busyBuilds {
+					t.Fatal("busy rebuilt the view; the field must paint only")
+				}
+				if bytes.Equal(busyFrame, tt.Image().Pix) {
+					t.Fatal("busy did not paint a fold")
+				}
+				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				if calls != 2 {
+					t.Fatalf("busy accepted activation: calls=%d", calls)
+				}
+
+				// A long busy window stays paint-only, and passes keep returning
+				// after the field has slept between them: no still gap reaches
+				// the longest random pause.
+				longBuilds := builds
+				var woke bool
+				for i := range 80 {
+					frame := bytes.Clone(tt.Image().Pix)
+					tt.Advance(100 * time.Millisecond)
+					if i >= 45 && !bytes.Equal(frame, tt.Image().Pix) {
+						woke = true
+					}
+				}
+				if builds != longBuilds {
+					t.Fatal("long busy window rebuilt the view")
+				}
+				if !woke {
+					t.Fatal("folds stopped returning after sleeping between passes")
+				}
+			})
+		}
 	}
+
 }
 
 func TestPixelButtonReducedMotionKeepsBusyStatic(t *testing.T) {

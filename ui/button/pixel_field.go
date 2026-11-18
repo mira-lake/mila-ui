@@ -38,6 +38,7 @@ type pixelRipple struct {
 }
 
 type pixelField struct {
+	motion PixelMotion
 	cells  []pixelCell
 	w, h   float32
 	radius float32
@@ -271,7 +272,25 @@ func (f *pixelField) animateRipples(now time.Time, norm float32) {
 		for i := range f.cells {
 			cell := &f.cells[i]
 			cx, cy := cell.x+pixelCellSize/2, cell.y+pixelCellSize/2
-			distance := float32(math.Hypot(float64(cx-ripple.x), float64(cy-ripple.y)))
+			dx := float32(math.Abs(float64(cx - ripple.x)))
+			dy := float32(math.Abs(float64(cy - ripple.y)))
+			var distance float32
+			switch f.motion {
+			case PixelThread:
+				if dy > pixelPitch*0.75 {
+					continue
+				}
+				distance = dx
+			case PixelDiamond:
+				distance = dx + dy
+			case PixelStars:
+				if cell.level < .22 || dx+dy > pixelHoverRange {
+					continue
+				}
+				distance = (dx + dy) * diag / pixelHoverRange
+			default:
+				distance = float32(math.Hypot(float64(dx), float64(dy)))
+			}
 			if math.Abs(float64(distance-radius)) > float64(pixelRippleBand) {
 				continue
 			}

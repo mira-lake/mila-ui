@@ -4,10 +4,25 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// PixelMotion selects the shape of the brief pixel response to input.
+type PixelMotion uint8
+
+const (
+	// PixelRipple spreads a circular wave from the input origin.
+	PixelRipple PixelMotion = iota
+	// PixelThread traces a fine horizontal line through the input origin.
+	PixelThread
+	// PixelDiamond unfolds a diamond along the grid axes.
+	PixelDiamond
+	// PixelStars lights scattered bright cells near the input origin.
+	PixelStars
+)
+
 // PixelButtonOptions selects content for a pixel-field action. Style.Busy is
 // the host-owned running state; the field paints it without changing content,
 // size or position.
 type PixelButtonOptions struct {
+	Motion        PixelMotion
 	Style         ButtonStyle
 	Icon, EndIcon *ui.SVG
 }
@@ -29,6 +44,7 @@ func PixelButton(c *ui.Context, label string, o PixelButtonOptions) ui.Element {
 	reduced := o.Style.ReduceMotion || c.Preferences().ReduceMotion
 	f := ui.Local(b, pixelFieldKey{}, func() pixelField { return pixelField{} })
 	f.base, f.lit = pixelFieldInk(t, o.Style)
+	f.motion = o.Motion
 	f.radius = t.Radius
 	f.prepare(c.Now(), b, o.Style.Busy, reduced || disabled)
 	b.Draw(func(p *ui.Painter, r ui.Rect) { f.paint(p, r) })
