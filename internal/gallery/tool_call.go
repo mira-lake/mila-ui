@@ -164,15 +164,17 @@ func (d *toolCallDemo) render(c *ui.Context) {
 					paragraph("callWriteIntro")
 					pending := record.decision == ""
 					mark := icons.CircleCheck()
+					color := t.Success.Mix(t.TextMuted, .18)
 					label := record.decision
 					if pending {
 						mark = icons.Clock()
 						label = "callWaiting"
 					} else if record.decision == "callDenied" {
 						mark = icons.Ban()
+						color = t.Danger.Mix(t.TextMuted, .28)
 					}
 					options := card.ToolCallOptions{NameWidth: nameWidth, Name: text("callPermissionName"), Summary: "notes/review.md",
-						Icon: icons.Shield(), StatusIcon: mark, Attention: pending, Status: text(label),
+						Icon: icons.Shield(), StatusIcon: mark, StatusColor: color, Attention: pending, Status: text(label),
 						Detail: func() { ui.Text(c, text("callWriteContent")).FontSize(12).TextColor(t.TextMuted) },
 					}
 					if pending && record.expanded {

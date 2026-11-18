@@ -18,11 +18,14 @@ import (
 // the name column at 30 percent.
 // ResultMark optionally provides a 16-DIP decorative mark for a successful
 // invocation, such as a segmented plan-progress ring.
+// StatusColor optionally tints the status text and supplied status icon.
+// Attention and failure retain their theme colors.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
 	Name, Summary, Status, Elapsed     string
 	NameWidth                          float32
 	Icon, StatusIcon                   *ui.SVG
+	StatusColor                        ui.Color
 	Busy, Attention, Failed, Succeeded bool
 	Detail, Actions, ResultMark        func()
 }
@@ -33,6 +36,9 @@ type ToolCallOptions struct {
 func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	t := c.Theme()
 	fill, edge, ink := ui.Color{}, t.Border.Alpha(.68), t.TextMuted
+	if o.StatusColor.A != 0 {
+		ink = o.StatusColor
+	}
 	if o.Attention {
 		fill = t.Warning.Alpha(.06)
 		edge = t.Border.Mix(t.Warning, .32)
