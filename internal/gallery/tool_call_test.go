@@ -15,7 +15,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-01")
-	tt := ui.NewTester(s.View, 1100, 1850)
+	tt := ui.NewTester(s.View, 1100, 3600)
 	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
 	body, bodyFound := tt.Find(galleryText("zh-Hans", "callCheckIntro"))
 	if !found || !bodyFound || body.H <= 0 || head.H+2 > 1.5*body.H {
@@ -95,7 +95,7 @@ func TestToolCallReadingColumns(t *testing.T) {
 					palette.Font = galleryfont.Family
 					c.SetTheme(palette)
 					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.render(c) })
-				}, viewport.width, 540)
+				}, viewport.width, 2400)
 				tt.SetLocale(locale)
 				first, ok := tt.Find("TestExportOrder")
 				if !ok || first.W <= 0 {
@@ -153,7 +153,7 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
 		d.render(c)
-	}, 780, 1000)
+	}, 780, 2600)
 	tt.SetLocale("zh-Hans")
 	initial := "更新待办 组件审阅 · 2/5 已更新"
 	if _, found := tt.Find(initial); !found {
@@ -174,5 +174,27 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("settled plan requested another frame")
+	}
+}
+
+func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
+	for _, lang := range []string{"zh-Hans", "en"} {
+		var d toolCallDemo
+		tt := ui.NewTester(d.render, 780, 3200)
+		tt.SetLocale(lang)
+		for i, row := range recordedToolHeads {
+			name := galleryText(lang, row.key+"Name")
+			target := galleryText(lang, row.key+"Target")
+			status := galleryText(lang, "callDone")
+			if row.status != "" {
+				status = galleryText(lang, row.status)
+			}
+			label := name + " " + target + " " + status
+			mustClick(t, tt, label)
+			if !d.recordedOpen[i] || !tt.HasText(galleryText(lang, row.key+"Detail")) {
+				t.Fatalf("%s: missing %s detail", lang, row.key)
+			}
+			mustClick(t, tt, label)
+		}
 	}
 }

@@ -14,11 +14,12 @@ import (
 )
 
 type toolCallDemo struct {
-	historyOpen [4]bool
-	initial     toolCallRecord
-	planOpen    [4]bool
-	planUpdates int
-	events      []*toolCallRecord
+	recordedOpen [len(recordedToolHeads)]bool
+	historyOpen  [4]bool
+	initial      toolCallRecord
+	planOpen     [4]bool
+	planUpdates  int
+	events       []*toolCallRecord
 }
 
 type toolCallRecord struct {
@@ -51,6 +52,10 @@ func (d *toolCallDemo) render(c *ui.Context) {
 	var nameWidth float32
 	for _, key := range []string{"callTraceSearch", "callTraceRead", "callCommand", "callWriteName", "callPlanName", "callPermissionName"} {
 		w, _ := c.MeasureText(0, ui.Span{Text: text(key), Font: t.Font, Size: 13, Weight: 600})
+		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
+	}
+	for _, row := range recordedToolHeads {
+		w, _ := c.MeasureText(0, ui.Span{Text: text(row.key + "Name"), Font: t.Font, Size: 13, Weight: 600})
 		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
 	}
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Padding(16).Gap(14).Children(func() {
@@ -86,12 +91,15 @@ func (d *toolCallDemo) render(c *ui.Context) {
 				},
 			})
 		}
+		d.renderRecordedStage(c, "callHeadApproach", nameWidth)
 		paragraph("callTraceIntro")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), 300*time.Millisecond, "tests/export/order_test.go:24")
 			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), 100*time.Millisecond, text("callTraceExpectation"))
 			plan(0)
 		})
+		d.renderRecordedStage(c, "callHeadList", nameWidth)
+		d.renderRecordedStage(c, "callHeadProposal", nameWidth)
 		paragraph("callTraceFinding")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			history(2, "callCommand", "go test -race ./tests/export", icons.Terminal(), 3*time.Minute+7*time.Second, "PASS · TestExportOrder")
@@ -154,6 +162,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 			}
 		}
 		renderExecution(&d.initial)
+		d.renderRecordedStage(c, "callHeadSecret", nameWidth)
 		for i, record := range d.events {
 			c.Key(fmt.Sprintf("event-%d", i))
 			ui.Column(c).FillWidth().Gap(5).Children(func() {
