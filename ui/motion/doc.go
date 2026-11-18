@@ -1,2 +1,2 @@
-// Package motion provides finite transition timing and collection row reorder motion helpers.
+// Package motion configures optional native collection row transitions and table colors.
 package motion
