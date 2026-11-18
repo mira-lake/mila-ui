@@ -17,6 +17,7 @@ type recordedQuestion struct {
 	IsBlocking                                       bool
 	AskedAt, AskingTurnCompletedAt, AnswerReceivedAt time.Time
 	Options                                          []questionOption
+	canDecline                                       bool // A live elicitation accepts a decline without answers.
 }
 
 type questionOption struct{ Label, Description string }
@@ -67,6 +68,8 @@ func (q *recordedQuestion) independentTurnDuration() time.Duration {
 
 func (q *recordedQuestion) receipt() string {
 	switch {
+	case q.Status == "declined":
+		return "callAskSkipped"
 	case q.Status != "resolved" || q.Answer == "":
 		return "callInventoryRecorded"
 	case q.ResponseCapability == "live":
@@ -88,6 +91,7 @@ const (
 	questionParked
 	questionQueued
 	questionDelivered
+	questionSkipped
 )
 
 // A replay belongs to one question event. The submitted text is frozen before
@@ -173,6 +177,8 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 		}
 	case questionParked:
 		status = "callAskParked"
+	case questionSkipped:
+		status = "callAskSkipped"
 	case questionQueued:
 		answer, status, o.StatusIcon = r.submitted, "callAskQueued", icons.CircleSmall()
 	case questionDelivered:

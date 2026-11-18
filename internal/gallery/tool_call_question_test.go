@@ -236,3 +236,34 @@ func TestToolCallQuestionWriteInCapability(t *testing.T) {
 		})
 	}
 }
+
+func TestToolCallQuestionDecline(t *testing.T) {
+	m := inventoryMaterials["callHeadAsk"]
+	if m.question.canDecline {
+		t.Fatal("message advertised an elicitation response")
+	}
+	material := m.Related
+	q := material.question
+	for _, draft := range []string{"", "1"} {
+		r := questionReplay{phase: questionPending, open: true, choice: draft}
+		tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, material) }, 360, 720)
+		tt.SetLocale("en")
+		mustClick(t, tt, "Skip question")
+		if !r.open || r.phase != questionSkipped || r.submitted != "" || !tt.HasText(galleryText("en", "callAskSkippedHint")) {
+			t.Fatal("decline did not settle without an answer", r)
+		}
+		for _, o := range q.Options {
+			item, ok := tt.AccessByRole(ui.RoleRadio, o.Label)
+			if !ok || !item.Disabled || item.Checked {
+				t.Fatalf("choice survived decline: %+v", item)
+			}
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Reply"); ok {
+			t.Fatal("declined request still accepts replies")
+		}
+		mustClick(t, tt, "Replay question")
+		if r.phase != questionPending || r.choice != "" || q.Answer != "Expanded" {
+			t.Fatal("decline affected the original record or next attempt")
+		}
+	}
+}

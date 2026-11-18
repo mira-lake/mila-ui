@@ -125,6 +125,7 @@ var inventoryMaterials = func() map[string]inventoryMaterial {
 						panic(err)
 					}
 				}
+				q.question.canDecline = q.Tool == "elicitation" && q.question.ResponseCapability == "live"
 			}
 		}
 		if m.Plan != nil {

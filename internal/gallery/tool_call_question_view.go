@@ -46,7 +46,12 @@ func (r *questionReplay) hint(c *ui.Context, q *recordedQuestion) string {
 		return text("callAskParkedHint")
 	case questionQueued:
 		return text("callAskQueuedHint")
+	case questionSkipped:
+		return text("callAskSkippedHint")
 	case questionHistory:
+		if q.Status == "declined" {
+			return text("callAskSkippedHint")
+		}
 		if q.QuestionTurn > 0 && q.AnswerTurn > 0 {
 			return galleryText(c.Locale(), "callAskTurnReceipt", map[string]any{"asked": q.QuestionTurn, "answered": q.AnswerTurn})
 		}
@@ -93,10 +98,15 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 			action("callAskLater", false, true, nil, func() { r.phase, r.open = questionParked, false })
 			action("callAskQueue", false, valid, nil, func() { r.submit(q, true, c.Now()) })
 		}
+		if q.canDecline {
+			action("callAskSkip", false, true, nil, func() {
+				*r = questionReplay{open: true, phase: questionSkipped}
+			})
+		}
 		action("callAskSend", true, valid, icons.ArrowUp(), func() { r.submit(q, false, c.Now()) })
 	case questionParked:
 		action("callAskResume", true, true, icons.PencilLine(), func() { r.phase = questionPending })
-	case questionHistory, questionDelivered:
+	case questionHistory, questionDelivered, questionSkipped:
 		action("callAskReplay", false, true, icons.RotateCcw(), func() {
 			*r = questionReplay{open: true, phase: questionPending}
 			if duration := q.independentTurnDuration(); duration > 0 {

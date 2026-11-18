@@ -34,6 +34,30 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallAskSkip returns a localized message.
+func CallAskSkip() string { return In(i18n.Locale()).CallAskSkip() }
+
+// CallAskSkip returns a localized message.
+func (msgs Messages) CallAskSkip() string {
+	return Catalog.Format(msgs.locale, "callAskSkip", nil)
+}
+
+// CallAskSkipped returns a localized message.
+func CallAskSkipped() string { return In(i18n.Locale()).CallAskSkipped() }
+
+// CallAskSkipped returns a localized message.
+func (msgs Messages) CallAskSkipped() string {
+	return Catalog.Format(msgs.locale, "callAskSkipped", nil)
+}
+
+// CallAskSkippedHint returns a localized message.
+func CallAskSkippedHint() string { return In(i18n.Locale()).CallAskSkippedHint() }
+
+// CallAskSkippedHint returns a localized message.
+func (msgs Messages) CallAskSkippedHint() string {
+	return Catalog.Format(msgs.locale, "callAskSkippedHint", nil)
+}
+
 // CallAskReplay returns a localized message.
 func CallAskReplay() string { return In(i18n.Locale()).CallAskReplay() }
 
