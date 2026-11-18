@@ -74,14 +74,6 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			body = ui.Text(c, value).FillWidth().MinWidth(0).Shrink(0).Font(font.Family).FontSize(font.Size).FontWeight(font.Weight).LineHeight(font.LineHeight).PreserveSpaces().Lang(font.Lang)
 		})
 		width := clip.LayoutBounds().W
-		services := c.Services()
-		// Bounds belong to the committed layout. Request one settling build if
-		// this frame lays out a different width; retain no element or Context.
-		clip.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if r.W != width {
-				services.Invalidate()
-			}
-		})
 		full := body.LayoutBounds().H
 		changed := width > 0 && (cache.lines != lines || cache.value != value || cache.font != font || cache.width != width)
 		if changed {
@@ -93,12 +85,17 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 			full = cache.full
 		}
 
+		open := expanded == nil || *expanded
 		limit := cache.preview
 		if width <= 0 {
 			limit = float32(lines) * size * leading
+			// Bound the first folded paint while actual wrapping is unknown.
+			// A maximum lets short text keep its natural height.
+			if !open {
+				clip.MaxHeight(limit)
+			}
 		}
 		overflow := cache.overflow && expanded != nil
-		open := expanded == nil || *expanded
 		target := full
 		if overflow && !open {
 			target = limit
@@ -113,32 +110,44 @@ func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
 		} else {
 			height = clip.AnimateTo("height", target, ui.Animation{Duration: duration, Ease: o.Ease})
 		}
-		if full > 0 {
-			clip.Height(height)
-		} else if !cache.primed {
+		if !cache.primed {
 			cache.primed = true
 			c.Invalidate()
 		}
-		if !overflow || open && height >= full {
+		if open && height >= full || width > 0 && !overflow {
 			body.Selectable()
+		} else {
+			body.Unselectable()
 		}
-		// Coverage fades the glyphs themselves, so every underlying surface works.
+		bg, fadeHeight := o.FadeBackground, cache.fadeHeight
+		fade := float32(0)
+		// Let the native text determine the resting open height, including
+		// inherited typography that ShapeText cannot measure.
 		if overflow && height < full {
-			fade := min(float32(1), (full-height)/max(1, cache.fadeHeight))
-			if bg := o.FadeBackground; bg.A == 255 {
-				clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					h := min(cache.fadeHeight, r.H)
-					r.Y, r.H = r.Y+r.H-h, h
-					p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg.Alpha(fade), Angle: 180}, 0)
-				})
-			} else {
-				start := max(float32(0), 1-cache.fadeHeight/max(1, height))
+			clip.Height(height)
+			fade = min(float32(1), (full-height)/max(1, fadeHeight))
+			if bg.A != 255 {
+				// Mask the glyph coverage so the surface underneath shows through.
+				start := max(float32(0), 1-fadeHeight/max(1, height))
 				clip.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 					{Color: ui.RGB(255, 255, 255), At: 0}, {Color: ui.RGB(255, 255, 255), At: start},
 					{Color: ui.RGB(255, 255, 255).Alpha(1 - fade), At: 1},
 				}})
 			}
 		}
+		services := c.Services()
+		// DrawOver has a single slot. Keep the width notification active
+		// even when painting the opaque edge, without retaining build values.
+		clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if r.W != width {
+				services.Invalidate()
+			}
+			if bg.A == 255 && fade > 0 {
+				h := min(fadeHeight, r.H)
+				r.Y, r.H = r.Y+r.H-h, h
+				p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg.Alpha(fade), Angle: 180}, 0)
+			}
+		})
 		if !overflow {
 			return
 		}

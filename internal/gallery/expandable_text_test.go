@@ -2,10 +2,57 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 )
+
+func TestExpandableTextGalleryRoutesSettle(t *testing.T) {
+	const catalog = "#components?q=ExpandableText-01"
+	routes := []string{catalog, "#components/module/expandable-text"}
+	for index := range expandableTextIDs {
+		routes = append(routes, fmt.Sprintf("#components/ExpandableText-%02d", index+1))
+	}
+	for _, route := range routes {
+		t.Run(route, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation(route)
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				builds++
+				s.View(c)
+			}, 1280, 900)
+			more, less := galleryText(s.locale, "etMore"), galleryText(s.locale, "etLess")
+			mustClick(t, tt, more)
+			tt.Advance(time.Second)
+			if _, ok := tt.Find(less); !ok {
+				t.Fatal("disclosure did not expand in the gallery")
+			}
+			before := builds
+			tt.Advance(time.Second)
+			if builds != before || tt.FramePending() {
+				t.Fatal("expanded gallery preview did not settle")
+			}
+			tt.Key(0, ui.KeySpace)
+			tt.Advance(80 * time.Millisecond)
+			if !tt.FramePending() {
+				t.Fatal("expected closing motion before leaving the route")
+			}
+			s.RestoreBrowserLocation("#components?q=NoSuchExpandableTextForm")
+			tt.Frame()
+			tt.Advance(time.Second)
+			before = builds
+			tt.Advance(time.Second)
+			if builds != before || tt.FramePending() {
+				t.Fatal("gallery preview kept scheduling frames after navigation")
+			}
+		})
+	}
+}
 
 func TestExpandableTextFormsAndFullCopy(t *testing.T) {
 	for _, language := range []string{"en", "zh-Hans"} {

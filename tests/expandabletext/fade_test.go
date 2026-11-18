@@ -61,3 +61,38 @@ func TestOpaqueFadeMatchesAlphaMaskThroughReversal(t *testing.T) {
 		}
 	}
 }
+
+func TestFoldedFadeRemeasuresAfterResize(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		background ui.Color
+	}{
+		{"transparent", ui.Color{}},
+		{"translucent", ui.RGBA(255, 255, 255, .5)},
+		{"opaque", ui.RGB(255, 255, 255)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			open := false
+			value := strings.Repeat("The complete sentence stays available. ", 4)
+			tt := ui.NewTester(func(c *ui.Context) {
+				expandabletext.Text(c, &open, value, expandabletext.Options{
+					Lines: 2, ReduceMotion: true, FadeBackground: tc.background,
+				}).MaxWidthPercent(100)
+			}, 180, 500)
+			if _, ok := tt.Find("Read more"); !ok {
+				t.Fatal("narrow text should overflow")
+			}
+			tt.SetSize(900, 500)
+			if _, ok := tt.Find("Read more"); ok {
+				t.Fatal("widened text kept the folded disclosure")
+			}
+			tt.SetSize(180, 500)
+			if _, ok := tt.Find("Read more"); !ok {
+				t.Fatal("narrowed text did not restore the disclosure")
+			}
+			if open || tt.FramePending() {
+				t.Fatal("resize changed host intent or kept requesting frames")
+			}
+		})
+	}
+}
