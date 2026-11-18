@@ -65,10 +65,27 @@ func TestContextWindowCompactionGlyphWithoutVisibleReceipt(t *testing.T) {
 	}
 	tt.Move(490, 890)
 	tt.Advance(time.Second)
-	before := bytes.Clone(tt.Image().Pix)
-	tt.Advance(time.Second)
-	if bytes.Equal(before, tt.Image().Pix) {
-		t.Fatal("running button without map targets did not animate its summary glyph")
+	// The top strip excludes the glyph and label: changes here require face motion.
+	faceStrip := func() []byte {
+		img := tt.Image()
+		var pixels []byte
+		for y := int(busy.Bounds.Y) + 3; y < int(busy.Bounds.Y)+6; y++ {
+			left := img.PixOffset(int(busy.Bounds.X)+5, y)
+			right := img.PixOffset(int(busy.Bounds.X+busy.Bounds.W)-5, y)
+			pixels = append(pixels, img.Pix[left:right]...)
+		}
+		return pixels
+	}
+	tt.Advance(4 * time.Second)
+	before := faceStrip()
+	for range 12 {
+		tt.Advance(50 * time.Millisecond)
+		if !bytes.Equal(before, faceStrip()) {
+			break
+		}
+	}
+	if bytes.Equal(before, faceStrip()) {
+		t.Fatal("busy face stopped animating outside the summary glyph")
 	}
 	for _, phase := range []meterui.ContextCompactionPhase{meterui.ContextCompactionDone, meterui.ContextCompactionFailed, meterui.ContextCompactionCancelled} {
 		o.Compaction.Phase = phase

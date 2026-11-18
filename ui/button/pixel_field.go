@@ -79,6 +79,13 @@ func (f *pixelField) prepare(now time.Time, b ui.Element, busy, still bool) {
 		f.foldActive = false
 		f.foldNext = now
 	}
+	if f.summary && wasBusy && !busy {
+		f.foldActive = false
+		f.ripples = f.ripples[:0]
+		for i := range f.cells {
+			f.cells[i].lit = 0
+		}
+	}
 	if !wasStill && busy != wasBusy && (!f.summary || busy) {
 		strength := float32(.7)
 		if busy {
@@ -165,7 +172,7 @@ func (f *pixelField) paint(p *ui.Painter, r ui.Rect) {
 // sleeping reports a busy field between passes: no fold is crossing, no ripple
 // is alive and every cell has faded back to its rest texture.
 func (f *pixelField) sleeping() bool {
-	if f.summary || !f.busy || f.foldActive || len(f.ripples) > 0 {
+	if !f.busy || f.foldActive || len(f.ripples) > 0 {
 		return false
 	}
 	for i := range f.cells {
@@ -236,7 +243,7 @@ func (f *pixelField) animate(now time.Time, norm float32) {
 		f.animateHover(norm)
 	}
 	f.animateRipples(now, norm)
-	if f.busy && !f.summary {
+	if f.busy {
 		f.animateFold(now, norm)
 		if f.foldActive && rand.Float32() < .008*norm {
 			cell := &f.cells[rand.IntN(len(f.cells))]
@@ -319,7 +326,11 @@ func (f *pixelField) animateFold(now time.Time, norm float32) {
 	progress := float32(now.Sub(f.foldStart)) / float32(f.foldEnd.Sub(f.foldStart))
 	if progress >= 1 {
 		f.foldActive = false
-		f.foldNext = now.Add(time.Duration((1200 + rand.Float32()*2200) * float32(time.Millisecond)))
+		if f.summary {
+			f.foldNext = now.Add(280 * time.Millisecond)
+		} else {
+			f.foldNext = now.Add(time.Duration((1200 + rand.Float32()*2200) * float32(time.Millisecond)))
+		}
 		return
 	}
 	half := f.w / 2
@@ -372,7 +383,7 @@ func (f *pixelField) draw(p *ui.Painter, r ui.Rect) {
 }
 
 func (f *pixelField) awake() bool {
-	if (f.busy && !f.summary) || f.hovering {
+	if f.busy || f.hovering {
 		return true
 	}
 	if len(f.ripples) > 0 {
