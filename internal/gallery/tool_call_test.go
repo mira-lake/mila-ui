@@ -96,7 +96,7 @@ func TestToolCallReadingColumns(t *testing.T) {
 					palette := theme.Theme(viewport.dark)
 					palette.Font = galleryfont.Family
 					c.SetTheme(palette)
-					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderInventory(c) })
+					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderExercise(c) })
 				}, viewport.width, 2400)
 				tt.SetLocale(locale)
 				first, ok := tt.Find("TestExportOrder")
@@ -154,7 +154,7 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 	var d toolCallDemo
 	tt := ui.NewTester(func(c *ui.Context) {
 		c.SetTheme(theme.Theme(true))
-		d.renderInventory(c)
+		d.renderExercise(c)
 	}, 780, 2600)
 	tt.SetLocale("zh-Hans")
 	initial := "更新待办 组件审阅 · 2/5 已更新"
@@ -180,25 +180,85 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 }
 
 func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
+	if len(inventoryMaterials) != len(recordedToolHeads) {
+		t.Fatalf("have %d materials for %d card types", len(inventoryMaterials), len(recordedToolHeads))
+	}
 	for _, lang := range []string{"zh-Hans", "en"} {
 		var d toolCallDemo
-		tt := ui.NewTester(d.renderInventory, 780, 3200)
+		tt := ui.NewTester(d.renderInventory, 780, 3600)
 		tt.SetLocale(lang)
-		for i, row := range recordedToolHeads {
-			name := galleryText(lang, row.key+"Name")
-			target := galleryText(lang, row.key+"Target")
-			status := galleryText(lang, "callDone")
-			if row.status != "" {
-				status = galleryText(lang, row.status)
+		for _, head := range recordedToolHeads {
+			m, ok := inventoryMaterials[head.key]
+			if !ok {
+				t.Fatalf("missing material for %s", head.key)
 			}
-			label := name + " " + target + " " + status
+			name, subject := galleryText(lang, head.nameKey()), m.headerSummary(lang)
+			if m.Output == "" || m.Event == "" || m.Session == "" || m.Tool == "" || subject == "" {
+				t.Fatal("incomplete recorded card", head.key)
+			}
+			status := galleryText(lang, inventoryStatus(m))
+			label := name + " " + subject + " " + status
 			mustClick(t, tt, label)
-			if !d.recordedOpen[i] || !tt.HasText(galleryText(lang, row.key+"Detail")) {
-				t.Fatalf("%s: missing %s detail", lang, row.key)
+			row := d.replay["inventory/"+head.key]
+			if row == nil || !row.open {
+				t.Fatal("missing disclosure", head.key)
+			}
+			if m.Input != "" && row.blocks["in"].Source() != m.Input {
+				t.Fatal("lost recorded input", head.key)
+			}
+			if x := m.Related; x != nil && (x.Session == "" || x.Event == "" || x.Input == "" || x.Output == "" || row.blocks["related-in"].Source() != x.Input || row.blocks["related-out"].Source() != x.Output) {
+				t.Fatal("lost alternate recording", head.key)
+			}
+			if head.key == "callHeadApproach" {
+				if !strings.Contains(m.Provider, "GLM") || len([]rune(m.Output)) < 2000 || m.StartedAt == "" || m.CompletedAt == "" || !tt.HasText("Grow") {
+					t.Fatal("long Markdown summary did not render")
+				}
+				shot(t, tt, "material-thought-"+lang)
+			} else {
+				if row.blocks["out"].Source() != m.Output {
+					t.Fatal("lost captured result", head.key)
+				}
+				if head.key == "callHeadImageView" {
+					w, h := ui.ImageSize(capturedToolImage())
+					if w != 860 || h != 820 {
+						t.Fatal("lost captured PNG", w, h)
+					}
+				}
 			}
 			mustClick(t, tt, label)
 		}
+		shot(t, tt, "material-index-"+lang)
 	}
+}
+
+func TestCustomToolCardsAlsoAppearInTheInventory(t *testing.T) {
+	var d toolCallDemo
+	tt := ui.NewTester(d.render, 780, 3700)
+	tt.SetLocale("zh-Hans")
+	mustClick(t, tt, galleryText("zh-Hans", "callSessionInventory"))
+	for _, h := range recordedToolHeads {
+		if d.replay["inventory/"+h.key] == nil {
+			t.Fatal("missing from all types", h.key)
+		}
+	}
+	mustClick(t, tt, galleryText("zh-Hans", "callInventoryAuthored"))
+	included := map[string]bool{
+		"callHeadPlanMode": true, "callPlanName": true, "callHeadAsk": true, "callHeadResources": true,
+		"callHeadUnrecognized": true, "callHeadProposal": true, "callHeadPermission": true, "callHeadNotebook": true,
+		"callHeadDesign": true, "callHeadSecret": true, "callHeadWorkflow": true, "callHeadMode": true,
+		"callHeadChannel": true, "callHeadNotify": true,
+	}
+
+	for _, h := range recordedToolHeads {
+		m := inventoryMaterials[h.key]
+		name := galleryText("zh-Hans", h.nameKey())
+		status, subject := galleryText("zh-Hans", inventoryStatus(m)), m.headerSummary("zh-Hans")
+		_, found := tt.Find(strings.Join([]string{name, subject, status}, " "))
+		if found != included[h.key] {
+			t.Fatalf("custom membership for %s: %v", h.key, found)
+		}
+	}
+	shot(t, tt, "material-custom")
 }
 
 func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {

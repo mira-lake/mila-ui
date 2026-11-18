@@ -1,4 +1,13 @@
 {
+  "callInventoryEquivalent": "Underlying tool",
+  "callInventorySubmitted": "Submitted",
+  "callInventoryProtocol": "Example",
+  "callInventoryCapturedRun": "Example",
+  "callInventoryAuthored": "Example",
+  "callInventoryAuthoredMark": "Authored example",
+  "callInventoryRecorded": "Recorded",
+  "callInventoryInput": "Recorded input",
+  "callInventoryExercises": "Execution and approval practice",
   "callSessionEmptyOutput": "No output",
   "callSessionDirectory": "Directory regression · Failure and recovery",
   "callSessionAdded": "{file} · Added",

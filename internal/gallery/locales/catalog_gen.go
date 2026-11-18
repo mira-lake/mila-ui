@@ -34,6 +34,78 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallInventoryEquivalent returns a localized message.
+func CallInventoryEquivalent() string { return In(i18n.Locale()).CallInventoryEquivalent() }
+
+// CallInventoryEquivalent returns a localized message.
+func (msgs Messages) CallInventoryEquivalent() string {
+	return Catalog.Format(msgs.locale, "callInventoryEquivalent", nil)
+}
+
+// CallInventorySubmitted returns a localized message.
+func CallInventorySubmitted() string { return In(i18n.Locale()).CallInventorySubmitted() }
+
+// CallInventorySubmitted returns a localized message.
+func (msgs Messages) CallInventorySubmitted() string {
+	return Catalog.Format(msgs.locale, "callInventorySubmitted", nil)
+}
+
+// CallInventoryProtocol returns a localized message.
+func CallInventoryProtocol() string { return In(i18n.Locale()).CallInventoryProtocol() }
+
+// CallInventoryProtocol returns a localized message.
+func (msgs Messages) CallInventoryProtocol() string {
+	return Catalog.Format(msgs.locale, "callInventoryProtocol", nil)
+}
+
+// CallInventoryCapturedRun returns a localized message.
+func CallInventoryCapturedRun() string { return In(i18n.Locale()).CallInventoryCapturedRun() }
+
+// CallInventoryCapturedRun returns a localized message.
+func (msgs Messages) CallInventoryCapturedRun() string {
+	return Catalog.Format(msgs.locale, "callInventoryCapturedRun", nil)
+}
+
+// CallInventoryAuthored returns a localized message.
+func CallInventoryAuthored() string { return In(i18n.Locale()).CallInventoryAuthored() }
+
+// CallInventoryAuthored returns a localized message.
+func (msgs Messages) CallInventoryAuthored() string {
+	return Catalog.Format(msgs.locale, "callInventoryAuthored", nil)
+}
+
+// CallInventoryAuthoredMark returns a localized message.
+func CallInventoryAuthoredMark() string { return In(i18n.Locale()).CallInventoryAuthoredMark() }
+
+// CallInventoryAuthoredMark returns a localized message.
+func (msgs Messages) CallInventoryAuthoredMark() string {
+	return Catalog.Format(msgs.locale, "callInventoryAuthoredMark", nil)
+}
+
+// CallInventoryRecorded returns a localized message.
+func CallInventoryRecorded() string { return In(i18n.Locale()).CallInventoryRecorded() }
+
+// CallInventoryRecorded returns a localized message.
+func (msgs Messages) CallInventoryRecorded() string {
+	return Catalog.Format(msgs.locale, "callInventoryRecorded", nil)
+}
+
+// CallInventoryInput returns a localized message.
+func CallInventoryInput() string { return In(i18n.Locale()).CallInventoryInput() }
+
+// CallInventoryInput returns a localized message.
+func (msgs Messages) CallInventoryInput() string {
+	return Catalog.Format(msgs.locale, "callInventoryInput", nil)
+}
+
+// CallInventoryExercises returns a localized message.
+func CallInventoryExercises() string { return In(i18n.Locale()).CallInventoryExercises() }
+
+// CallInventoryExercises returns a localized message.
+func (msgs Messages) CallInventoryExercises() string {
+	return Catalog.Format(msgs.locale, "callInventoryExercises", nil)
+}
+
 // CallSessionEmptyOutput returns a localized message.
 func CallSessionEmptyOutput() string { return In(i18n.Locale()).CallSessionEmptyOutput() }
 

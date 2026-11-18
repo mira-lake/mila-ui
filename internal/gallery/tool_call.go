@@ -15,14 +15,14 @@ import (
 )
 
 type toolCallDemo struct {
-	source       string
-	replay       map[string]*sessionRowState
-	recordedOpen [len(recordedToolHeads)]bool
-	historyOpen  [4]bool
-	initial      toolCallRecord
-	planOpen     [4]bool
-	planUpdates  int
-	events       []*toolCallRecord
+	source string
+	replay map[string]*sessionRowState
+
+	historyOpen [4]bool
+	initial     toolCallRecord
+	planOpen    [4]bool
+	planUpdates int
+	events      []*toolCallRecord
 }
 
 type toolCallRecord struct {
@@ -60,9 +60,10 @@ func (d *toolCallDemo) render(c *ui.Context) {
 				{ID: "session", Label: text("callSessionHistory")},
 				{ID: "directory", Label: text("callSessionDirectory")},
 				{ID: "inventory", Label: text("callSessionInventory")},
+				{ID: "authored", Label: text("callInventoryAuthored")},
 			}, segmented.SegmentedOptions{Size: button.Small, Label: text("callSessionSource")})
 		})
-		if d.source == "inventory" {
+		if d.source == "inventory" || d.source == "authored" {
 			d.renderInventory(c.Key("inventory"))
 		} else if d.source == "directory" {
 			d.renderSession(c.Key("directory"), directorySession)
@@ -72,7 +73,7 @@ func (d *toolCallDemo) render(c *ui.Context) {
 	})
 }
 
-func (d *toolCallDemo) renderInventory(c *ui.Context) {
+func (d *toolCallDemo) renderExercise(c *ui.Context) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	t := c.Theme()
 	var nameWidth float32
@@ -81,7 +82,7 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
 	}
 	for _, row := range recordedToolHeads {
-		w, _ := c.MeasureText(0, ui.Span{Text: text(row.key + "Name"), Font: t.Font, Size: 13, Weight: 600})
+		w, _ := c.MeasureText(0, ui.Span{Text: text(row.nameKey()), Font: t.Font, Size: 13, Weight: 600})
 		nameWidth = max(nameWidth, float32(math.Ceil(float64(w))))
 	}
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Padding(16).Gap(14).Children(func() {
@@ -117,15 +118,12 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 				},
 			})
 		}
-		d.renderRecordedStage(c, "callHeadApproach", nameWidth)
 		paragraph("callTraceIntro")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			history(0, "callTraceSearch", "TestExportOrder", icons.Search(), 300*time.Millisecond, "tests/export/order_test.go:24")
 			history(1, "callTraceRead", "tests/export/order_test.go", icons.FileText(), 100*time.Millisecond, text("callTraceExpectation"))
 			plan(0)
 		})
-		d.renderRecordedStage(c, "callHeadList", nameWidth)
-		d.renderRecordedStage(c, "callHeadProposal", nameWidth)
 		paragraph("callTraceFinding")
 		ui.Column(c).FillWidth().Gap(5).Children(func() {
 			history(2, "callCommand", "go test -race ./tests/export", icons.Terminal(), 3*time.Minute+7*time.Second, "PASS · TestExportOrder")
@@ -188,7 +186,6 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 			}
 		}
 		renderExecution(&d.initial)
-		d.renderRecordedStage(c, "callHeadSecret", nameWidth)
 		for i, record := range d.events {
 			c.Key(fmt.Sprintf("event-%d", i))
 			ui.Column(c).FillWidth().Gap(5).Children(func() {

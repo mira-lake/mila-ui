@@ -1,4 +1,13 @@
 {
+  "callInventoryEquivalent": "执行此操作的工具",
+  "callInventorySubmitted": "已提交",
+  "callInventoryProtocol": "示例",
+  "callInventoryCapturedRun": "示例",
+  "callInventoryAuthored": "示例",
+  "callInventoryAuthoredMark": "自拟示例",
+  "callInventoryRecorded": "已记录",
+  "callInventoryInput": "调用输入",
+  "callInventoryExercises": "执行与审批练习",
   "callSessionEmptyOutput": "无输出",
   "callSessionDirectory": "目录回归 · 失败与修正",
   "callSessionAdded": "{file} · 新增",
