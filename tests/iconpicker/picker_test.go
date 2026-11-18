@@ -41,6 +41,28 @@ func TestCatalogInventoryAndOwnership(t *testing.T) {
 		t.Fatal("alias accepted as canonical")
 	}
 }
+
+func TestCustomCatalogOwnsInputsAndCopies(t *testing.T) {
+	entries := []iconpicker.Entry{{Name: "heart", Categories: []string{"favorites"}, Tags: []string{"love"}}}
+	categories := []iconpicker.Category{{ID: "favorites", Label: "Favorites"}}
+	cat, err := iconpicker.NewCatalog(entries, categories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries[0].Categories[0] = "changed"
+	entries[0].Tags[0] = "changed"
+	categories[0].Label = "Changed"
+	cat.Entries()[0].Categories[0] = "changed"
+	cat.Entries()[0].Tags[0] = "changed"
+	cat.Categories()[0].Label = "Changed"
+	if e := cat.Entries()[0]; e.Categories[0] != "favorites" || e.Tags[0] != "love" {
+		t.Fatalf("catalog entry changed: %+v", e)
+	}
+	if g := cat.Categories()[0]; g.Label != "Favorites" {
+		t.Fatalf("category changed: %+v", g)
+	}
+}
+
 func TestExplicitConfirmationAndCancellation(t *testing.T) {
 	var s iconpicker.State
 	value := "folder"
@@ -91,7 +113,16 @@ func TestReplacementAndBoundedGrid(t *testing.T) {
 		t.Fatalf("mounted icons %d", built)
 	}
 	t.Logf("%d of %d canonical icons mounted", built, cat.Len())
+	tt.Key(0, ui.KeyDown)
 	var err error
+	cat, err = iconpicker.NewCatalog(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if editing, _ := tt.TextInputActive(); !s.Open || !editing || value != "folder" {
+		t.Fatalf("empty replacement stranded grid focus: open=%t, editing=%t, value=%q", s.Open, editing, value)
+	}
 	cat, err = iconpicker.NewCatalog([]iconpicker.Entry{{Name: "heart", Categories: []string{"favorites"}}}, []iconpicker.Category{{ID: "favorites", Label: "Favorites"}})
 	if err != nil {
 		t.Fatal(err)
@@ -413,5 +444,77 @@ func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
 	}
 	if value != "folder" {
 		t.Fatal("navigation adopted highlight")
+	}
+}
+
+func TestUncategorizedIconCanBeSearchedAndFilteredAsOther(t *testing.T) {
+	cat, err := iconpicker.NewCatalog([]iconpicker.Entry{{Name: "heart"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s iconpicker.State
+	var value string
+	tt := ui.NewTester(func(c *ui.Context) {
+		iconpicker.Picker(c, &value, &s, iconpicker.Options{Catalog: cat})
+	}, 380, 450)
+	click(t, tt, ui.RolePopUpButton, "Icon")
+	s.Query = "other"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "heart"); !ok {
+		t.Error("search for Other lost the uncategorized icon")
+	}
+	s.Query = ""
+	s.Category = "other"
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleButton, "heart"); !ok {
+		t.Error("Other filter lost the uncategorized icon")
+	}
+}
+
+func TestSearchCompositionKeepsFocusAndPanel(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyDown, ui.KeyEscape} {
+		var s iconpicker.State
+		value := "folder"
+		tt := ui.NewTester(func(c *ui.Context) {
+			iconpicker.Picker(c, &value, &s, iconpicker.Options{})
+		}, 380, 450)
+		click(t, tt, ui.RolePopUpButton, "Icon")
+		tt.Type("heart")
+		tt.Compose("心", 1)
+		tt.Key(0, key)
+		editing, _ := tt.TextInputActive()
+		if !s.Open || !editing || s.Query != "heart" || value != "folder" {
+			t.Errorf("key %v interrupted composition: open=%t, editing=%t, query=%q, value=%q",
+				key, s.Open, editing, s.Query, value)
+			continue
+		}
+		tt.Type("心")
+		if s.Query != "heart心" {
+			t.Errorf("key %v lost the composition commit: %q", key, s.Query)
+		}
+		tt.Key(0, ui.KeyEscape)
+		if s.Open || !tt.Focused("Icon") {
+			t.Errorf("Escape after composition did not close and focus the trigger")
+		}
+	}
+}
+
+func TestTabOntoTriggerDismissesAndPointerStillToggles(t *testing.T) {
+	var s iconpicker.State
+	value := "folder"
+	tt := ui.NewTester(func(c *ui.Context) {
+		iconpicker.Picker(c, &value, &s, iconpicker.Options{Label: "Project"})
+	}, 380, 450)
+	click(t, tt, ui.RolePopUpButton, "Project")
+	click(t, tt, ui.RolePopUpButton, "Project")
+	if s.Open {
+		t.Fatal("second trigger click did not close")
+	}
+	click(t, tt, ui.RolePopUpButton, "Project")
+	tt.Key(ui.Shift, ui.KeyTab)
+	editing, _ := tt.TextInputActive()
+	if s.Open || !tt.Focused("Project") || editing || value != "folder" {
+		t.Fatalf("Shift+Tab did not close onto trigger: open=%t, focused=%t, editing=%t, value=%q",
+			s.Open, tt.Focused("Project"), editing, value)
 	}
 }

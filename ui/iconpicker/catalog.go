@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
 // Category gives a stable category ID and its host-localized display label.
@@ -30,6 +32,11 @@ type Catalog struct {
 
 //go:embed catalog.json
 var catalogJSON []byte
+
+const otherCategoryID = "other"
+
+var canonicalNames = icons.Names()
+
 var embedded = func() *Catalog {
 	var entries []Entry
 	if err := json.Unmarshal(catalogJSON, &entries); err != nil {
@@ -52,18 +59,9 @@ func DefaultCatalog() *Catalog { return embedded }
 // An empty entries slice deliberately creates an empty candidate set.
 func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 	c := &Catalog{index: make(map[string]int)}
-	known := map[string]bool{}
-	// The embedded JSON is also the canonical inventory, without parsing SVGs.
-	var inventory []Entry
-	if err := json.Unmarshal(catalogJSON, &inventory); err != nil {
-		return nil, err
-	}
-	for _, e := range inventory {
-		known[e.Name] = true
-	}
 	groups := map[string]bool{}
 	for _, e := range entries {
-		if !known[e.Name] {
+		if _, ok := slices.BinarySearch(canonicalNames, e.Name); !ok {
 			return nil, fmt.Errorf("iconpicker: unknown canonical name %q", e.Name)
 		}
 		if _, ok := c.index[e.Name]; ok {
@@ -79,7 +77,11 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 		}
 		c.index[e.Name] = len(c.entries)
 		c.entries = append(c.entries, e)
-		c.search = append(c.search, strings.ToLower(e.Name+" "+strings.Join(e.Tags, " ")+" "+strings.Join(e.Categories, " ")))
+		categoryText := strings.Join(e.Categories, " ")
+		if len(e.Categories) == 0 {
+			categoryText = otherCategoryID
+		}
+		c.search = append(c.search, strings.ToLower(e.Name+" "+strings.Join(e.Tags, " ")+" "+categoryText))
 	}
 	if categories == nil {
 		for id := range groups {
@@ -110,9 +112,9 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 	}
 	for _, entry := range c.entries {
 		if len(entry.Categories) == 0 {
-			if _, ok := groupIndex["other"]; !ok {
-				groupIndex["other"] = len(c.categories)
-				c.categories = append(c.categories, Category{"other", "Other"})
+			if _, ok := groupIndex[otherCategoryID]; !ok {
+				groupIndex[otherCategoryID] = len(c.categories)
+				c.categories = append(c.categories, Category{otherCategoryID, "Other"})
 			}
 			break
 		}
@@ -124,7 +126,7 @@ func NewCatalog(entries []Entry, categories []Category) (*Catalog, error) {
 			group = min(group, groupIndex[id])
 		}
 		if group == len(c.categories) {
-			group = groupIndex["other"]
+			group = groupIndex[otherCategoryID]
 		}
 		c.members[group] = append(c.members[group], i)
 	}
