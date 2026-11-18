@@ -134,6 +134,53 @@ func TestToolCallReadingColumns(t *testing.T) {
 	}
 }
 
+func TestToolCallInventoryStatusMarks(t *testing.T) {
+	for _, tc := range []struct {
+		width int
+		dark  bool
+	}{{780, true}, {360, false}} {
+		t.Run(fmt.Sprint(tc.width), func(t *testing.T) {
+			var d toolCallDemo
+			tt := ui.NewTester(func(c *ui.Context) {
+				palette := theme.Theme(tc.dark)
+				c.SetTheme(palette)
+				ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderInventory(c) })
+			}, tc.width, 2000)
+			const locale = "zh-Hans"
+			tt.SetLocale(locale)
+			img := tt.Image()
+			for _, h := range recordedToolHeads {
+				m := inventoryMaterials[h.key]
+				label := strings.Join([]string{galleryText(locale, h.nameKey()), m.headerSummary(locale), galleryText(locale, inventoryStatus(m))}, " ")
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatal("missing header", h.key)
+				}
+				// The status slot sits just inside the disclosure arrow and its gap.
+				x := int(r.X+r.W) - 8 - 13 - 6 - 8
+				y := int(r.Y + r.H/2)
+				bg := img.RGBAAt(x, y-10)
+				painted := 0
+				for j := y - 7; j < y+8; j++ {
+					for i := x - 7; i < x+8; i++ {
+						if img.RGBAAt(i, j) != bg {
+							painted++
+						}
+					}
+				}
+				if painted == 0 {
+					t.Fatalf("%s has an empty status slot", h.key)
+				}
+				solid := img.RGBAAt(x, y) != bg
+				if (m.Status == "recorded" && !solid) || (m.Status == "submitted" && solid) {
+					t.Fatalf("%s (%s): filled center = %t", h.key, m.Status, solid)
+				}
+			}
+			shot(t, tt, fmt.Sprintf("status-marks-%d", tc.width))
+		})
+	}
+}
+
 func TestToolCallElapsedPrecision(t *testing.T) {
 	for _, tc := range []struct {
 		elapsed time.Duration

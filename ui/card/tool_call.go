@@ -18,7 +18,9 @@ import (
 // the name column at 30 percent.
 // ResultMark optionally provides a 16-DIP decorative mark for a successful
 // invocation, such as a segmented plan-progress ring.
-// StatusColor optionally tints the status text and supplied status icon.
+// StatusIcon sets the idle status symbol. Without one, a failure gets an alert,
+// a pending decision gets a clock, and an ordinary record gets a small solid dot.
+// StatusColor optionally tints the status text and idle status symbol.
 // Attention and failure retain their theme colors.
 // Elapsed is formatted by the caller and can be omitted while unknown.
 type ToolCallOptions struct {
@@ -92,10 +94,23 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 				ui.Icon(c, icons.CircleCheck()).Size(16, 16).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
 			} else if o.Busy {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)
-			} else if o.StatusIcon != nil {
-				ui.Icon(c, o.StatusIcon).Size(16, 16).Shrink(0).TextColor(ink).AccessHidden(true)
 			} else {
-				ui.Box(c).Size(16, 16).Shrink(0).AccessHidden(true)
+				mark := o.StatusIcon
+				if mark == nil {
+					switch {
+					case o.Failed:
+						mark = icons.CircleAlert()
+					case o.Attention:
+						mark = icons.Clock()
+					}
+				}
+				if mark != nil {
+					ui.Icon(c, mark).Size(16, 16).Shrink(0).TextColor(ink).AccessHidden(true)
+				} else {
+					ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
+						ui.Box(c).Size(6, 6).Radius(3).Background(ink)
+					})
+				}
 			}
 			if disclose {
 				arrow := icons.ChevronRight()

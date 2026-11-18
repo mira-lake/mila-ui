@@ -163,14 +163,17 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			progressring.Ring(c, progressring.Options{Total: m.Plan.Total, Completed: m.Plan.Completed, Size: 16, Color: c.Theme().TextMuted, ReduceMotion: true})
 		}
 	}
-	if o.Failed {
-		o.StatusIcon = icons.CircleAlert()
-	}
-	if m.Status == "approved" {
+	switch m.Status {
+	case "submitted":
+		o.StatusIcon = icons.CircleSmall()
+	case "waiting", "pending":
+		o.StatusIcon = icons.Clock()
+	case "canceled", "cancelled":
+		o.StatusIcon = icons.Ban()
+	case "approved":
 		o.StatusColor = c.Theme().Success.Mix(c.Theme().TextMuted, .18)
 		o.StatusIcon = icons.CircleCheck()
-	}
-	if m.Status == "denied" {
+	case "denied":
 		o.StatusColor = c.Theme().Danger.Mix(c.Theme().TextMuted, .28)
 		o.StatusIcon = icons.Ban()
 	}
