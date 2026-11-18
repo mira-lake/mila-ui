@@ -1,4 +1,9 @@
 {
+  "callCompletedNoOutput": "已完成，无输出",
+  "callAwaitingOutput": "等待输出",
+  "callInputBlock": "Input",
+  "callFeedbackBlock": "Output",
+  "callOutputUnavailable": "未记录输出",
   "callNavigation": "工具调用",
   "catalog_tool_call_name": "工具卡总览",
   "catalog_tool_call_purpose": "查看真实会话、卡型对照和自拟卡。",

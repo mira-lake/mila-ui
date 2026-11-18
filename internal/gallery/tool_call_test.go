@@ -27,7 +27,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	shot(t, tt, "single-call")
 	read := "读取文件 tests/export/order_test.go 已完成 0.1 s"
 	mustClick(t, tt, read)
-	if !s.toolCall.historyOpen[1] || s.toolCall.historyOpen[0] || s.toolCall.initial.expanded {
+	if !s.toolCall.history[1].open || s.toolCall.history[0].open || s.toolCall.initial.expanded {
 		t.Fatal("history row did not expand independently")
 	}
 	mustClick(t, tt, read)
@@ -350,8 +350,8 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 		byLine[e.Line] = e
 	}
 	read, edit, multi, fail := byLine[1422], byLine[1441], byLine[1456], byLine[1460]
-	if len(read.Item.Parsed) != 1 || read.Item.Parsed[0].Path != path || !strings.HasPrefix(read.Item.Output, "package messagenav\n") ||
-		!strings.Contains(edit.Item.Changes[path].Diff, "@@") || len(multi.Item.Changes) != 3 || !strings.Contains(fail.Item.Output, "--- FAIL:") {
+	if len(read.Item.Parsed) != 1 || read.Item.Parsed[0].Path != path || !strings.HasPrefix(*read.Item.Output, "package messagenav\n") ||
+		!strings.Contains(edit.Item.Changes[path].Diff, "@@") || len(multi.Item.Changes) != 3 || !strings.Contains(*fail.Item.Output, "--- FAIL:") {
 		t.Fatal("lost the read, edit, multi-file patch, or failing test from the selected turn")
 	}
 	for _, locale := range []string{"zh-Hans", "en"} {
@@ -371,7 +371,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			}
 			shot(t, tt, "session-folded-"+locale)
 			row := open(read)
-			if !row.open || row.blocks["out"].Source() != read.Item.Output || row.blocks["cmd"].Source() != read.Item.shellCommand() {
+			if !row.open || row.blocks["out"].Source() != *read.Item.Output || row.blocks["cmd"].Source() != read.Item.shellCommand() {
 				t.Fatal("read disclosure does not expose the recorded command and complete output")
 			}
 			open(read)
@@ -391,7 +391,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 			}
 			shot(t, tt, "session-multifile-"+locale)
 			open(multi)
-			if got := open(fail); !got.open || got.blocks["out"].Source() != fail.Item.Output || !fail.header(locale).Failed {
+			if got := open(fail); !got.open || got.blocks["out"].Source() != *fail.Item.Output || !fail.header(locale).Failed {
 				t.Fatal("failed execution lost its exit or original output")
 			}
 			mustClick(t, tt, galleryText(locale, "callSessionInventory"))
@@ -435,7 +435,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			}
 			shot(t, tt, "menu-session-"+locale)
 			row := open(read)
-			if !row.open || len(row.blocks) != 2 || row.blocks["out"].Source() != read.Item.Output {
+			if !row.open || len(row.blocks) != 2 || row.blocks["out"].Source() != *read.Item.Output {
 				t.Fatal("batch read split or lost its single output")
 			}
 			open(read)
@@ -452,7 +452,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			open(patch)
 			quiet := menuSession[12]
 			head := quiet.header(locale)
-			if quiet.Line != 1081 || !strings.HasPrefix(head.Summary, "go tool mygo vet") || quiet.Item.Output != "" {
+			if quiet.Line != 1081 || !strings.HasPrefix(head.Summary, "go tool mygo vet") || quiet.Item.Output == nil || *quiet.Item.Output != "" {
 				t.Fatal("expected a quiet vet invocation")
 			}
 			row = open(quiet)
@@ -500,5 +500,55 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 			}
 		}
 		shot(t, tt, "narrative-definition-"+locale)
+	}
+}
+
+func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
+	i := menuSession[0].Item
+	var row sessionRowState
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).FillWidth().Gap(6).Children(func() { i.detail(c, &row) })
+	}, 360, 800)
+	tt.SetLocale("zh-Hans")
+	if !row.blocks["cmd"].Wrap || row.blocks["out"].Wrap {
+		t.Fatal("input should wrap by default and output should preserve its lines")
+	}
+	mustClick(t, tt, "自动换行 · 调用")
+	mustClick(t, tt, "自动换行 · 反馈")
+	if !row.blocks["out"].Wrap || row.blocks["cmd"].Wrap {
+		t.Fatal("wrap changed the other block")
+	}
+	mustClick(t, tt, "复制原文 · 调用")
+	if tt.Clipboard() != i.shellCommand() {
+		t.Fatal("command copy changed the invocation")
+	}
+	trigger, ok := tt.AccessByRole(ui.RoleDisclosure, "反馈")
+	if !ok {
+		t.Fatal("long feedback has no disclosure")
+	}
+	b := trigger.Bounds
+	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	if !row.blocks["out"].Collapsed {
+		t.Fatal("feedback stayed open")
+	}
+	if _, found := tt.AccessByRole(ui.RoleTextField, "调用"); !found {
+		t.Fatal("collapsing feedback hid the input")
+	}
+	next := *i.Output + "\r\ncompleted\r\n"
+	i.Output = &next
+	tt.Frame()
+	mustClick(t, tt, "复制原文 · 反馈")
+	if tt.Clipboard() != next || !row.blocks["out"].Collapsed || !row.blocks["out"].Wrap {
+		t.Fatal("new snapshot lost presentation state or exact copied content")
+	}
+	i.Output = nil
+	tt.Frame()
+	if !tt.HasText("未记录输出") || tt.HasText("复制原文 · 反馈") {
+		t.Fatal("missing output should be a one-line receipt")
+	}
+	i.Output = new(string)
+	tt.Frame()
+	if !tt.HasText("已完成，无输出") || tt.HasText("未记录输出") {
+		t.Fatal("empty output was confused with missing data")
 	}
 }

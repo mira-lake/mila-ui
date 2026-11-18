@@ -34,6 +34,46 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// CallCompletedNoOutput returns a localized message.
+func CallCompletedNoOutput() string { return In(i18n.Locale()).CallCompletedNoOutput() }
+
+// CallCompletedNoOutput returns a localized message.
+func (msgs Messages) CallCompletedNoOutput() string {
+	return Catalog.Format(msgs.locale, "callCompletedNoOutput", nil)
+}
+
+// CallAwaitingOutput returns a localized message.
+func CallAwaitingOutput() string { return In(i18n.Locale()).CallAwaitingOutput() }
+
+// CallAwaitingOutput returns a localized message.
+func (msgs Messages) CallAwaitingOutput() string {
+	return Catalog.Format(msgs.locale, "callAwaitingOutput", nil)
+}
+
+// CallInputBlock returns a localized message.
+func CallInputBlock() string { return In(i18n.Locale()).CallInputBlock() }
+
+// CallInputBlock returns a localized message.
+func (msgs Messages) CallInputBlock() string {
+	return Catalog.Format(msgs.locale, "callInputBlock", nil)
+}
+
+// CallFeedbackBlock returns a localized message.
+func CallFeedbackBlock() string { return In(i18n.Locale()).CallFeedbackBlock() }
+
+// CallFeedbackBlock returns a localized message.
+func (msgs Messages) CallFeedbackBlock() string {
+	return Catalog.Format(msgs.locale, "callFeedbackBlock", nil)
+}
+
+// CallOutputUnavailable returns a localized message.
+func CallOutputUnavailable() string { return In(i18n.Locale()).CallOutputUnavailable() }
+
+// CallOutputUnavailable returns a localized message.
+func (msgs Messages) CallOutputUnavailable() string {
+	return Catalog.Format(msgs.locale, "callOutputUnavailable", nil)
+}
+
 // CallNavigation returns a localized message.
 func CallNavigation() string { return In(i18n.Locale()).CallNavigation() }
 

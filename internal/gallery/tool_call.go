@@ -18,7 +18,7 @@ type toolCallDemo struct {
 	source string
 	replay map[string]*sessionRowState
 
-	historyOpen [4]bool
+	history     [4]sessionRowState
 	initial     toolCallRecord
 	planOpen    [4]bool
 	planUpdates int
@@ -26,6 +26,7 @@ type toolCallDemo struct {
 }
 
 type toolCallRecord struct {
+	reader    sessionRowState
 	kind      int
 	expanded  bool
 	started   time.Time
@@ -88,9 +89,12 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Padding(16).Gap(14).Children(func() {
 		paragraph := func(k string) { ui.Text(c, text(k)).FontSize(15).LineHeight(1.5) }
 		history := func(index int, name, summary string, icon *ui.SVG, elapsed time.Duration, detail string) {
-			card.ToolCall(c.Key(summary), &d.historyOpen[index], card.ToolCallOptions{
+			card.ToolCall(c.Key(summary), &d.history[index].open, card.ToolCallOptions{
 				NameWidth: nameWidth, Name: text(name), Summary: summary, Icon: icon, Succeeded: true, Status: text("callDone"), Elapsed: toolCallElapsed(elapsed),
-				Detail: func() { ui.Text(c, detail).FontSize(12).TextColor(t.TextMuted) },
+				Detail: func() {
+					d.history[index].input(c, "cmd", "", summary)
+					d.history[index].feedback(c, "out", detail)
+				},
 			})
 		}
 		// Each invocation keeps the plan it recorded, including its own disclosure.
@@ -161,7 +165,11 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 			}
 			o.Succeeded = !running && !o.Failed
 			o.Detail = func() {
-				ui.Text(c, o.Summary).FontSize(12).FontWeight(600)
+				record.reader.input(c, "cmd", "", o.Summary)
+				if running && result == "callStarting" {
+					toolCallNotice(c, text("callFeedbackBlock"), text("callAwaitingOutput"))
+					return
+				}
 				output := text(result)
 				if !running {
 					switch record.kind {
@@ -173,7 +181,7 @@ func (d *toolCallDemo) renderExercise(c *ui.Context) {
 						output = "+ " + text("callCheckOutput")
 					}
 				}
-				ui.Text(c, output).FontSize(12).TextColor(t.TextMuted)
+				record.reader.feedback(c, "out", output)
 			}
 			if record.kind != callWrite {
 				ui.Text(c, text(preface)).FontSize(15).LineHeight(1.5)

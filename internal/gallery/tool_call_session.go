@@ -38,7 +38,7 @@ type sessionItem struct {
 	ID, Type, Status string
 	Command          []string
 	Parsed           []parsedSessionCommand `json:"parsed_cmd"`
-	Output           string                 `json:"aggregated_output"`
+	Output           *string                `json:"aggregated_output"`
 	Exit             *int                   `json:"exit_code"`
 	Duration         *struct{ Secs, Nanos int64 }
 	Changes          map[string]struct {
@@ -69,17 +69,36 @@ type sessionRowState struct {
 	blocks map[string]*codeblock.CodeBlockState
 }
 
-func (s *sessionRowState) block(c *ui.Context, key, title, language, value string) {
+func (s *sessionRowState) input(c *ui.Context, key, language, value string) {
+	s.block(c, key, galleryText(c.Locale(), "callInputBlock"), language, value, true)
+}
+
+func (s *sessionRowState) feedback(c *ui.Context, key, value string) {
+	s.block(c, key, galleryText(c.Locale(), "callFeedbackBlock"), "", value, false)
+}
+
+func (s *sessionRowState) block(c *ui.Context, key, title, language, value string, wrap bool) {
 	if s.blocks == nil {
 		s.blocks = make(map[string]*codeblock.CodeBlockState)
 	}
 	state := s.blocks[key]
 	if state == nil {
-		state = &codeblock.CodeBlockState{}
+		state = &codeblock.CodeBlockState{Wrap: wrap}
 		s.blocks[key] = state
 	}
 	codeblock.CodeBlock(c.Key(key), state, value, codeblock.CodeBlockOptions{
-		Title: title, Label: title, Language: language, Copy: true, MaxHeight: 240,
+		Title: title, Label: title, Language: language, Copy: true, Compact: true, MaxHeight: 232,
+		Collapsible: strings.Contains(strings.TrimSuffix(value, "\n"), "\n"),
+	})
+}
+
+// A receipt without a payload still occupies its place below the call.
+func toolCallNotice(c *ui.Context, title, message string) {
+	t := c.Theme()
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(28).Padding(4, 8).Gap(10).AlignItems(ui.Center).
+		Border(1, t.Border.Alpha(.64)).Radius(5).Children(func() {
+		ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
+		ui.Text(c, message).FontSize(12).TextColor(t.TextMuted).MinWidth(0)
 	})
 }
 
@@ -171,11 +190,18 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	switch i.Type {
 	case "CommandExecution":
-		row.block(c, "cmd", text("callSessionCommand"), "sh", i.shellCommand())
-		if i.Output == "" {
-			ui.Text(c, text("callSessionEmptyOutput")).FontSize(12).TextColor(c.Theme().TextMuted)
-		} else {
-			row.block(c, "out", text("callSessionOutput"), "", i.Output)
+		row.input(c, "cmd", "sh", i.shellCommand())
+		switch {
+		case i.Output == nil:
+			toolCallNotice(c, text("callFeedbackBlock"), text("callOutputUnavailable"))
+		case *i.Output == "":
+			message := "callSessionEmptyOutput"
+			if i.Status == "completed" && (i.Exit == nil || *i.Exit == 0) {
+				message = "callCompletedNoOutput"
+			}
+			toolCallNotice(c, text("callFeedbackBlock"), text(message))
+		default:
+			row.feedback(c, "out", *i.Output)
 		}
 	case "FileChange":
 		for _, path := range slices.Sorted(maps.Keys(i.Changes)) {
@@ -190,13 +216,13 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 			} else if change.Type == "delete" {
 				body, lang = change.Content, ""
 			}
-			row.block(c, path, title, lang, body)
+			row.block(c, path, title, lang, body, false)
 		}
 		if i.Stdout != "" {
-			row.block(c, "stdout", text("callSessionReceipt"), "", i.Stdout)
+			row.feedback(c, "stdout", i.Stdout)
 		}
 		if i.Stderr != "" {
-			row.block(c, "stderr", "stderr", "", i.Stderr)
+			row.block(c, "stderr", "stderr", "", i.Stderr, false)
 		}
 	case "Reasoning":
 		for _, s := range i.Summary {

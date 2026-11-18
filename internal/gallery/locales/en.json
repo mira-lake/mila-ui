@@ -1,4 +1,9 @@
 {
+  "callCompletedNoOutput": "Completed · No output",
+  "callAwaitingOutput": "Waiting for output",
+  "callInputBlock": "Input",
+  "callFeedbackBlock": "Output",
+  "callOutputUnavailable": "Output not recorded",
   "callNavigation": "Tool Calls",
   "catalog_tool_call_name": "Tool Card Overview",
   "catalog_tool_call_purpose": "Browse recorded turns, card types and custom cards.",

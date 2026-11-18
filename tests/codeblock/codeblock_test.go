@@ -336,3 +336,21 @@ func TestCodeBlockCollapsedCopyUsesCurrentSnapshot(t *testing.T) {
 		t.Fatal("collapsed empty-source copy feedback did not settle")
 	}
 }
+
+func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
+	var s codeblock.CodeBlockState
+	source := "ok"
+	tt := ui.NewTester(func(c *ui.Context) {
+		codeblock.CodeBlock(c, &s, source, codeblock.CodeBlockOptions{Compact: true, Title: "Result", MaxHeight: 140})
+	}, 360, 360)
+	body, ok := tt.AccessByRole(ui.RoleTextField, "Result")
+	if !ok || body.Bounds.H < 19 || body.Bounds.H > 40 {
+		t.Fatalf("single-line compact viewport: %v", body.Bounds)
+	}
+	source = strings.Repeat("result\n", 100)
+	tt.Frame()
+	body, ok = tt.AccessByRole(ui.RoleTextField, "Result")
+	if !ok || body.Bounds.H != 140 {
+		t.Fatalf("long compact viewport: %v", body.Bounds)
+	}
+}
