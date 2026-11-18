@@ -68,7 +68,7 @@ func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.BadgeOptio
 	}
 	for _, g := range overflowGroups {
 		for _, it := range g.Items {
-			if it.Disabled || o.Disabled {
+			if it.Disabled || it.Busy || o.Disabled {
 				continue
 			}
 			consider(it.IconBadge)
@@ -87,7 +87,7 @@ func summarizeOverflowBadge(overflowGroups []Group, o Options) (badge.BadgeOptio
 	}, true
 }
 
-func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, o Options) ui.MenuParts {
+func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, width float32, o Options) ui.MenuParts {
 	t := c.Theme()
 	moreLabel := o.MoreLabel
 	if moreLabel == "" {
@@ -100,15 +100,14 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, o Opti
 
 	parts := ui.MenuBase(c, open)
 	trig := parts.Trigger
-	h := o.Size.Height()
-	iconSz := o.Size.IconSize()
+	iconSz := min(o.Size.IconSize(), width)
 	button.StyleButton(c, trig, button.ButtonStyle{
 		Variant:      button.Quiet,
 		Size:         o.Size,
 		IconOnly:     true,
 		Disabled:     o.Disabled,
 		ReduceMotion: o.ReduceMotion,
-	}).Width(h).Shrink(0).Label(moreLabel).Tooltip(moreLabel).FocusRingOffset(1).FocusRingColor(t.Focus)
+	}).Width(width).MinWidth(0).Shrink(0).Label(moreLabel).Tooltip(moreLabel).FocusRingOffset(1).FocusRingColor(t.Focus)
 
 	cutout := t.Background
 	if o.Chrome {
@@ -143,8 +142,8 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, o Opti
 		}
 		if hasSummary {
 			summaryBadge.Decorative = true
-			summaryBadge.Disabled = trig.IsDisabled()
-			summaryBadge.ReduceMotion = o.ReduceMotion || c.Preferences().ReduceMotion
+			summaryBadge.Disabled = summaryBadge.Disabled || trig.IsDisabled()
+			summaryBadge.ReduceMotion = summaryBadge.ReduceMotion || o.ReduceMotion || c.Preferences().ReduceMotion
 			if summaryBadge.CutoutColor.A == 0 && !summaryBadge.NoCutout {
 				summaryBadge.CutoutColor = cutout
 			}
@@ -160,9 +159,9 @@ func renderMoreTrigger(c *ui.Context, open *bool, overflowGroups []Group, o Opti
 
 func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32 {
 	winW, _ := c.Size()
-	maxAllowed := max(float32(120), min(320, winW-24))
+	maxAllowed := max(float32(0), winW-24)
 	if o.MenuWidth > 0 {
-		return o.MenuWidth
+		return min(o.MenuWidth, maxAllowed)
 	}
 
 	t := c.Theme()
@@ -204,7 +203,7 @@ func measureOverflowPanelWidth(c *ui.Context, groups []Group, o Options) float32
 			width = max(width, rowW)
 		}
 	}
-	return min(width, maxAllowed)
+	return min(width, 320, maxAllowed)
 }
 
 func groupUsesLeadingSlot(g Group) bool {
@@ -281,14 +280,14 @@ func buildOverflowPopup(c *ui.Context, parts ui.MenuParts, overflowGroups []Grou
 						c.Key(toolbarFallbackKey{id: "ovf-item:" + entry.ID, dup: dupCount})
 					}
 
-					renderOverflowEntry(c, parts, entry, leadSlot, winW, winH, o)
+					renderOverflowEntry(c, parts, entry, nil, leadSlot, winW, winH, o)
 				}
 			})
 		}
 	})
 }
 
-func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, leadSlot bool, winW, winH float32, o Options) {
+func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, selected *bool, leadSlot bool, winW, winH float32, o Options) {
 	t := c.Theme()
 	hasSubmenu := len(entry.Children) > 0
 	isSwitch := entry.Switch && entry.Checked != nil && !hasSubmenu
@@ -300,6 +299,8 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, leadSlot
 		row = parts.SubmenuItem()
 	case isSwitch || isToggle:
 		row = parts.CheckItem(*entry.Checked)
+	case selected != nil:
+		row = parts.RadioItem(*selected)
 	default:
 		row = parts.Item()
 	}
@@ -357,7 +358,7 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, leadSlot
 					}
 				})
 			}
-			if entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) && (entry.Icon != nil || (isToggle && *entry.Checked)) {
+			if entry.IconBadge != nil && badge.BadgeVisible(*entry.IconBadge) && entry.Icon != nil {
 				bo := *entry.IconBadge
 				bo.Size = badge.BadgeSmall
 				bo.Decorative = true
@@ -414,6 +415,10 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, leadSlot
 			c.Key("toggle-check")
 			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(ink).AccessHidden(true)
 		}
+		if !hasSubmenu && !isToggle && !isSwitch && selected != nil && *selected {
+			c.Key("radio-check")
+			ui.Icon(c, icons.Check()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
+		}
 		if entry.Shortcut != nil && entry.Shortcut.Hint != "" {
 			ui.Text(c, entry.Shortcut.Hint).FontSize(theme.FontCaption).TextColor(secondary).Shrink(0).SingleLine().AccessHidden(true)
 		}
@@ -431,7 +436,7 @@ func renderOverflowEntry(c *ui.Context, parts ui.MenuParts, entry Item, leadSlot
 
 	if hasSubmenu {
 		parts.Submenu(row, func(subPanel ui.Element) {
-			subW := measureChildMenuWidth(c, entry.Children, o)
+			subW := min(measureChildMenuWidth(c, entry.Children, o), max(0, winW-24))
 			maxH := o.MenuMaxHeight
 			if maxH <= 0 {
 				maxH = 360
@@ -486,13 +491,13 @@ func buildCascadingMenuGroups(c *ui.Context, parts ui.MenuParts, groups []menu.M
 					IconBadge:   me.IconBadge,
 					Badge:       me.Badge,
 					Shortcut:    me.Shortcut,
-					Disabled:    me.Disabled,
+					Disabled:    me.Disabled || (len(me.Children) == 0 && me.Checked == nil && o.OnAction == nil),
 					Danger:      me.Danger,
 					KeepOpen:    me.KeepOpen,
 					Checked:     me.Checked,
 					Children:    me.Children,
 				}
-				renderOverflowEntry(c, parts, converted, true, winW, winH, o)
+				renderOverflowEntry(c, parts, converted, me.Selected, true, winW, winH, o)
 			}
 		})
 	}

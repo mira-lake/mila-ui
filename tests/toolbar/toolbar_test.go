@@ -156,7 +156,7 @@ func TestToolbarBadgesInlineGrowthOverflowPreservationAndSummaryNonConflation(t 
 					Items: []toolbar.Item{
 						{ID: "overview", Label: "Overview", Icon: icons.TableProperties()},
 						{ID: "reviews", Label: "Reviews", Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},
-						{ID: "runner", Label: "Runner health", Icon: icons.Terminal(), IconBadge: &runnerBadge, Disabled: disabledAlert},
+						{ID: "runner", Label: "Runner health", Icon: icons.Terminal(), IconBadge: &runnerBadge, Busy: disabledAlert},
 						{ID: "release", Label: "Release notes", Icon: icons.Sparkles(), Badge: &releaseBadge, Disabled: disabledAlert},
 					},
 				},
@@ -218,13 +218,13 @@ func TestToolbarBadgesInlineGrowthOverflowPreservationAndSummaryNonConflation(t 
 	}
 	tt.Key(0, ui.KeyEscape)
 
-	// Clear active badges & disable remaining badged items: More must NOT show summary dot even though items are hidden!
+	// Clear active badges and make the remaining badged items unavailable.
 	reviewCount = 0
 	disabledAlert = true
 	tt.Frame()
 	morePlain := mustAccess(t, tt, ui.RoleMenuButton, "More actions")
 	if strings.Contains(morePlain.Description, "Contains actions") || strings.Contains(morePlain.Description, "notifications") {
-		t.Fatalf("More showed summary indicator when only unbadged/disabled items overflowed: %q", morePlain.Description)
+		t.Fatalf("More showed a summary when only unbadged or unavailable items overflowed: %q", morePlain.Description)
 	}
 
 	// Re-enable badges but set OverflowSummaryNone: More suppresses summary while menu keeps badges.

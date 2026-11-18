@@ -123,3 +123,52 @@ func TestToolbarGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 		}
 	}
 }
+
+func TestToolbarGalleryTargetActionAcrossPartitions(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.locale = "en"
+	s.RestoreBrowserLocation("#components/Toolbar-04")
+	d := &s.Toolbars.Forms[3]
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(s.Appearance.Theme)
+		ui.Column(c).Fill().Children(func() { s.componentBody(c, 840, 24, false) })
+	}, 900, 680)
+	tt.SetLocale("en")
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+	}
+	target := func() string {
+		return toolbarCopy("en", "ActTarget", map[string]any{"env": toolbarEnvLabel("en", d.TargetEnv)})
+	}
+
+	click(toolbarCopy("en", "PresetWide"))
+	click(toolbarCopy("en", "OptSmall"))
+	click(toolbarCopy("en", "StepWider"))
+	click(toolbarCopy("en", "StepWider"))
+	if _, ok := tt.AccessByRole(ui.RoleMenuButton, target()); !ok {
+		bar, _ := tt.AccessByRole(ui.RoleToolbar, toolbarCopy("en", "BarLabel04"))
+		t.Fatalf("wide stage=%g missing inline %q; bar=%+v", d.StageWidth, target(), bar.Bounds)
+	}
+	click(target())
+	click(toolbarCopy("en", "EnvProd"))
+	if d.TargetEnv != "prod" || d.LastAction != "env:prod" || d.ActionCount != 1 {
+		t.Fatalf("inline target receipt = %+v", *d)
+	}
+
+	click(toolbarCopy("en", "PresetTight"))
+	click("More actions")
+	click(target())
+	click(toolbarCopy("en", "EnvSandbox"))
+	if d.TargetEnv != "sandbox" || d.LastAction != "env:sandbox" || d.ActionCount != 2 || d.Bar.MoreOpen {
+		t.Fatalf("overflow target receipt = %+v", *d)
+	}
+
+	tt.Advance(time.Second)
+	if tt.FramePending() {
+		t.Fatal("Toolbar-04 requested idle frames after target activation")
+	}
+}

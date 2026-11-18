@@ -21,7 +21,7 @@ type flatItem struct {
 	groupIdx int
 	itemIdx  int
 	width    float32
-	pinned   bool
+	kept     bool
 	compact  bool
 }
 
@@ -145,108 +145,112 @@ func measureInlineItemWidth(c *ui.Context, item Item, o Options) float32 {
 	return max(h, contentW+2*pad+2)
 }
 
-func calcKeptRowWidth(flat []flatItem, keep []bool, moreW float32, hasMore bool) float32 {
-	total := float32(0)
-	prevGroup := -1
-	keptCount := 0
-	for i, it := range flat {
-		if !keep[i] {
-			continue
-		}
-		if keptCount > 0 {
-			if it.groupIdx == prevGroup {
-				total += toolbarItemGap
-			} else {
-				total += toolbarGroupGap
-			}
-		}
-		total += it.width
-		prevGroup = it.groupIdx
-		keptCount++
-	}
-	if hasMore {
-		if keptCount > 0 {
-			total += toolbarItemGap
-		}
-		total += moreW
-	}
-	return total
-}
-
 // partitionToolbar splits groups deterministically into inline and overflow
-// slices for availW. Items overflow from trailing end to start, dropping
+// slices for the inner budget. Items overflow from trailing end to start, dropping
 // unpinned items before pinned items.
-func partitionToolbar(c *ui.Context, groups []Group, availW float32, o Options) (inlineGroups, overflowGroups []Group) {
-	var flat []flatItem
-	for gi, g := range groups {
-		for ii, it := range g.Items {
-			flat = append(flat, flatItem{
-				groupIdx: gi,
-				itemIdx:  ii,
-				width:    measureInlineItemWidth(c, it, o),
-				pinned:   it.Pinned,
-			})
+func partitionToolbar(c *ui.Context, groups []Group, budget, moreW float32, o Options) (inlineGroups, overflowGroups []Group) {
+	var keptItems, keptGroups int
+	for _, g := range groups {
+		keptItems += len(g.Items)
+		if len(g.Items) > 0 {
+			keptGroups++
 		}
 	}
-	if len(flat) == 0 {
+	if keptItems == 0 {
 		return nil, nil
 	}
 
-	budget := availW
-	if o.Chrome {
-		budget = max(0, budget-toolbarChromeInset)
+	flat := make([]flatItem, 0, keptItems)
+	var itemWidths float64
+	for gi, g := range groups {
+		for ii, it := range g.Items {
+			width := measureInlineItemWidth(c, it, o)
+			itemWidths += float64(width)
+			flat = append(flat, flatItem{
+				groupIdx: gi,
+				itemIdx:  ii,
+				width:    width,
+				kept:     true,
+			})
+		}
 	}
-	moreW := o.Size.Height()
 
-	keep := make([]bool, len(flat))
-	for i := range keep {
-		keep[i] = true
+	// Each adjacent pair takes an item gap. Crossing a nonempty group
+	// boundary adds a divider and one extra gap, regardless of which groups
+	// survived. Keep totals so folding each item costs constant time.
+	rowWidth := func() float64 {
+		return itemWidths + float64(max(0, keptItems-1))*float64(toolbarItemGap) +
+			float64(max(0, keptGroups-1))*float64(toolbarGroupGap-toolbarItemGap)
 	}
-
-	if calcKeptRowWidth(flat, keep, moreW, false) <= budget {
-		return filterToolbarGroups(groups, flat, keep, true), nil
+	if rowWidth() <= float64(budget) {
+		return groups, nil
+	}
+	groupCounts := make([]int, len(groups))
+	for i, g := range groups {
+		groupCounts[i] = len(g.Items)
+	}
+	drop := func(item *flatItem) {
+		item.kept = false
+		itemWidths -= float64(item.width)
+		keptItems--
+		groupCounts[item.groupIdx]--
+		if groupCounts[item.groupIdx] == 0 {
+			keptGroups--
+		}
+	}
+	fitsMore := func() bool {
+		width := rowWidth() + float64(moreW)
+		if keptItems > 0 {
+			width += float64(toolbarItemGap)
+		}
+		return width <= float64(budget)
+	}
+	split := func() ([]Group, []Group) {
+		return filterToolbarGroups(groups, flat, true), filterToolbarGroups(groups, flat, false)
 	}
 
 	// Overflow is required: drop unpinned items from trailing end first.
 	for i := len(flat) - 1; i >= 0; i-- {
-		if flat[i].pinned {
+		if groups[flat[i].groupIdx].Items[flat[i].itemIdx].Pinned {
 			continue
 		}
-		keep[i] = false
-		if calcKeptRowWidth(flat, keep, moreW, true) <= budget {
-			return filterToolbarGroups(groups, flat, keep, true), filterToolbarGroups(groups, flat, keep, false)
+		drop(&flat[i])
+		if fitsMore() {
+			return split()
 		}
 	}
 
 	// Compact pinned labeled icons before allowing them to leave the row.
 	for i := len(flat) - 1; i >= 0; i-- {
 		it := groups[flat[i].groupIdx].Items[flat[i].itemIdx]
-		if !keep[i] || !it.Pinned || it.Icon == nil || !it.ShowLabel {
+		if !flat[i].kept || it.Icon == nil || !it.ShowLabel {
 			continue
 		}
 		it.ShowLabel = false
-		flat[i].width = measureInlineItemWidth(c, it, o)
+		width := measureInlineItemWidth(c, it, o)
+		itemWidths += float64(width) - float64(flat[i].width)
+		flat[i].width = width
 		flat[i].compact = true
-		if calcKeptRowWidth(flat, keep, moreW, true) <= budget {
-			return filterToolbarGroups(groups, flat, keep, true), filterToolbarGroups(groups, flat, keep, false)
+		if fitsMore() {
+			return split()
 		}
 	}
 
 	// Still wider than budget: drop pinned items from trailing end so the row
 	// never clips or wraps past available width.
 	for i := len(flat) - 1; i >= 0; i-- {
-		if !keep[i] {
+		if !flat[i].kept {
 			continue
 		}
-		keep[i] = false
-		if calcKeptRowWidth(flat, keep, moreW, true) <= budget {
+		drop(&flat[i])
+		if fitsMore() {
 			break
 		}
 	}
-	return filterToolbarGroups(groups, flat, keep, true), filterToolbarGroups(groups, flat, keep, false)
+	return split()
 }
 
-func filterToolbarGroups(groups []Group, flat []flatItem, keep []bool, wantKept bool) []Group {
+func filterToolbarGroups(groups []Group, flat []flatItem, wantKept bool) []Group {
 	var out []Group
 	cursor := 0
 	for _, g := range groups {
@@ -256,7 +260,7 @@ func filterToolbarGroups(groups []Group, flat []flatItem, keep []bool, wantKept 
 		}
 		var picked []Item
 		for j := 0; j < n; j++ {
-			if keep[cursor+j] == wantKept {
+			if flat[cursor+j].kept == wantKept {
 				item := g.Items[j]
 				if wantKept && flat[cursor+j].compact {
 					item.ShowLabel = false

@@ -60,7 +60,8 @@ type State struct {
 	MoreOpen bool
 }
 
-// Close dismisses an open overflow menu.
+// Close dismisses an open overflow menu. Hosts retaining State across mounts
+// can call Close before unmounting to return with the menu closed.
 func (s *State) Close() {
 	if s != nil {
 		s.MoreOpen = false
@@ -126,10 +127,19 @@ type toolbarGuard struct {
 	layoutHandle  ui.Handle
 	measured      bool
 	lastWinW      float32
+	host          *State
 	localMoreOpen bool
 	wasMoreOpen   bool
 	inlineOpenID  string
+	focusIndex    int
 }
+
+type toolbarItemKey struct {
+	host *State
+	id   string
+}
+
+type toolbarMoreKey struct{ host *State }
 
 type toolbarFallbackKey struct {
 	id  string
@@ -172,6 +182,12 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	}
 
 	guard := ui.Local(root, "mila-toolbar-guard", func() toolbarGuard { return toolbarGuard{} })
+	if guard.host != state {
+		guard.host = state
+		guard.inlineOpenID = ""
+		guard.wasMoreOpen = false
+		guard.localMoreOpen = false
+	}
 	moreOpenPtr := &guard.localMoreOpen
 	if state != nil {
 		moreOpenPtr = &state.MoreOpen
@@ -201,9 +217,21 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		observeToolbarLayout(c, root, &guard.layoutHandle, availW)
 	}
 
-	inlineGroups, overflowGroups := partitionToolbar(c, groups, availW, o)
+	budget := availW
+	if o.Chrome {
+		budget -= toolbarChromeInset
+		if budget <= 0 && availW > 0 {
+			// Leave room for the trigger even when Chrome's insets alone
+			// would consume the budget.
+			root.Padding(0).Border(0, t.Border)
+			budget = availW
+		}
+	}
+	moreW := min(o.Size.Height(), max(0, budget))
+	inlineGroups, overflowGroups := partitionToolbar(c, groups, budget, moreW, o)
 	hasMore := len(overflowGroups) > 0
-	if !hasMore || o.Disabled {
+	disabled := root.IsDisabled()
+	if !hasMore || disabled {
 		*moreOpenPtr = false
 	}
 
@@ -212,19 +240,23 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 	prevInlineID := guard.inlineOpenID
 
 	var (
-		anyChildFocused      bool
-		lastEnabledInline    ui.Element
-		hasLastEnabledInline bool
-		moreParts            ui.MenuParts
-		moreOpenLocal        bool
-		inlinePopups         []inlinePopupEntry
-		inlineParts          []ui.MenuParts
+		anyChildFocused     bool
+		nearInline          ui.Element
+		lastInline          ui.Element
+		moreParts           ui.MenuParts
+		moreOpenLocal       bool
+		inlinePopups        []*inlinePopupEntry
+		inlineParts         []ui.MenuParts
+		prevInlineAvailable bool
 	)
 
 	root.Children(func() {
 		seenGroupKeys := make(map[string]int, len(inlineGroups))
 		seenItemKeys := make(map[string]int)
 		shownGroups := 0
+		inlineIndex := 0
+		focusIndex := guard.focusIndex
+		nearestDistance := 0
 
 		for _, grp := range inlineGroups {
 			if len(grp.Items) == 0 {
@@ -245,7 +277,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 				dupCount := seenItemKeys[item.ID]
 				seenItemKeys[item.ID] = dupCount + 1
 				if item.ID != "" && dupCount == 0 {
-					c.Key(item.ID)
+					c.Key(toolbarItemKey{state, item.ID})
 				} else {
 					gk := seenGroupKeys[grp.ID]
 					seenGroupKeys[grp.ID] = gk + 1
@@ -255,13 +287,13 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 				itemW := measureInlineItemWidth(c, item, o)
 				var elem ui.Element
 				if len(item.Children) > 0 {
-					openNow := !o.Disabled && !item.Disabled && !item.Busy && item.ID != "" && item.ID == prevInlineID && !*moreOpenPtr
-					inlinePopups = append(inlinePopups, inlinePopupEntry{
-						id:   item.ID,
-						item: item,
-						open: openNow,
-					})
-					slot := &inlinePopups[len(inlinePopups)-1]
+					wasOpen := item.ID != "" && item.ID == prevInlineID
+					available := !disabled && !item.Disabled && !item.Busy
+					prevInlineAvailable = prevInlineAvailable || (wasOpen && available)
+					// Give MenuBase a stable pointer for the whole pass, even
+					// when later triggers grow the slice.
+					slot := &inlinePopupEntry{id: item.ID, item: item, open: wasOpen && available && !*moreOpenPtr}
+					inlinePopups = append(inlinePopups, slot)
 					parts := renderInlineMenuTrigger(c, &slot.open, item, itemW, o)
 					inlineParts = append(inlineParts, parts)
 					elem = parts.Trigger
@@ -274,20 +306,26 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 					elem = renderInlineActionOrToggle(c, item, itemW, o)
 				}
 
-				if elem.Focused() {
-					anyChildFocused = true
-				}
 				if !elem.IsDisabled() {
-					lastEnabledInline = elem
-					hasLastEnabledInline = true
+					lastInline = elem
+					distance := max(inlineIndex-focusIndex, focusIndex-inlineIndex)
+					if !nearInline.Valid() || distance <= nearestDistance {
+						nearInline = elem
+						nearestDistance = distance
+					}
+					if elem.Focused() {
+						anyChildFocused = true
+						guard.focusIndex = inlineIndex
+					}
 				}
+				inlineIndex++
 			}
 		}
 
 		if hasMore {
-			c.Key("mila-toolbar-more")
-			moreOpenLocal = !o.Disabled && *moreOpenPtr
-			moreParts = renderMoreTrigger(c, &moreOpenLocal, overflowGroups, o)
+			c.Key(toolbarMoreKey{state})
+			moreOpenLocal = !disabled && *moreOpenPtr
+			moreParts = renderMoreTrigger(c, &moreOpenLocal, overflowGroups, moreW, o)
 			if moreParts.Trigger.IsDisabled() {
 				moreOpenLocal = false
 			}
@@ -316,7 +354,7 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 		}
 		guard.inlineOpenID = ""
 		if activeInline >= 0 {
-			slot := &inlinePopups[activeInline]
+			slot := inlinePopups[activeInline]
 			parts := inlineParts[activeInline]
 			guard.inlineOpenID = slot.id
 			*moreOpenPtr = false
@@ -352,12 +390,14 @@ func Toolbar(c *ui.Context, state *State, groups []Group, o Options) ui.Element 
 
 		// Recover focus cleanly if a focused inline item folded into More, was
 		// removed/disabled, or More itself disappeared when widening.
-		if !o.Disabled && !*moreOpenPtr && activeInline < 0 {
-			if (hadFocusWithin && !anyChildFocused) || (prevMoreOpen && !hasMore && hasLastEnabledInline) {
+		if !disabled && !*moreOpenPtr && activeInline < 0 && !anyChildFocused {
+			if hadFocusWithin || (prevMoreOpen && !hasMore) || (prevInlineID != "" && !prevInlineAvailable) {
 				if hasMore && !moreParts.Trigger.IsDisabled() {
 					moreParts.Trigger.Focus()
-				} else if hasLastEnabledInline {
-					lastEnabledInline.Focus()
+				} else if prevMoreOpen && lastInline.Valid() {
+					lastInline.Focus()
+				} else if nearInline.Valid() {
+					nearInline.Focus()
 				}
 			}
 		}
