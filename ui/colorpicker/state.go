@@ -133,20 +133,21 @@ type ColorPickerState struct {
 	Open   bool
 	Format Format
 
-	seeded         bool
-	wasOpen        bool
-	editorFocused  bool
-	hsv            colorcore.HSVA
-	alphaPct       float64
-	lastColor      ui.Color
-	lastFormat     Format
-	draft          string
-	manualDraft    bool
-	invalid        bool
-	gamutClamped   bool
-	dragSwatchFrom int
-	focusSwatchIdx int
-	focusAddBtn    bool
+	seeded        bool
+	wasOpen       bool
+	editorFocused bool
+	hsv           colorcore.HSVA
+	spectrumPress spectrumPress
+	hueInput      railInput
+	opacityInput  railInput
+	lastColor     ui.Color
+	lastFormat    Format
+	draft         string
+	manualDraft   bool
+	invalid       bool
+	gamutClamped  bool
+	dragSwatchTo  int // last proposed destination plus one, zero when idle
+	swatchFocus   *swatchFocus
 }
 
 // Draft returns the current single-line color input text.
@@ -207,30 +208,14 @@ func (s *ColorPickerState) ResetDraft(color ui.Color) {
 	if s == nil {
 		return
 	}
-	s.Format = s.Format.normalized()
-	srgb := color.SRGB()
-	rgba := toCoreRGBA(srgb)
-	s.hsv = colorcore.FromRGBA8WithFallback(rgba, s.hsv.H, s.hsv.S)
-	s.alphaPct = s.hsv.A * 100
-	s.lastColor = srgb
-	s.lastFormat = s.Format
-	s.draft = formatWorkingColor(s.hsv, rgba, s.Format)
-	s.manualDraft = false
-	s.invalid = false
-	s.gamutClamped = false
-	s.seeded = true
+	s.sync(color)
+	s.normalizeDraft(color)
 }
 
-func (s *ColorPickerState) normalizeValidDraft(color ui.Color) {
-	if s == nil || s.invalid {
-		return
-	}
-	s.Format = s.Format.normalized()
-	srgb := color.SRGB()
-	s.lastColor = srgb
-	s.lastFormat = s.Format
-	s.draft = formatWorkingColor(s.hsv, toCoreRGBA(srgb), s.Format)
+func (s *ColorPickerState) normalizeDraft(color ui.Color) {
+	s.draft = FormatColor(color, s.Format)
 	s.manualDraft = false
+	s.invalid = false
 	s.gamutClamped = false
 }
 
@@ -240,16 +225,11 @@ func (s *ColorPickerState) sync(color ui.Color) {
 	rgba := toCoreRGBA(srgb)
 	if !s.seeded {
 		s.hsv = colorcore.FromRGBA8(rgba)
-		s.alphaPct = s.hsv.A * 100
 		s.lastColor = srgb
 		s.lastFormat = s.Format
 		if !s.manualDraft {
-			s.draft = formatWorkingColor(s.hsv, rgba, s.Format)
-			s.invalid = false
-			s.gamutClamped = false
+			s.normalizeDraft(srgb)
 		}
-		s.dragSwatchFrom = -1
-		s.focusSwatchIdx = -1
 		s.seeded = true
 		return
 	}
@@ -258,38 +238,33 @@ func (s *ColorPickerState) sync(color ui.Color) {
 		// directly overwrites the active draft while preserving working hue/sat
 		// if the new color is achromatic.
 		s.hsv = colorcore.FromRGBA8WithFallback(rgba, s.hsv.H, s.hsv.S)
-		s.alphaPct = s.hsv.A * 100
 		s.lastColor = srgb
 		s.lastFormat = s.Format
-		s.draft = formatWorkingColor(s.hsv, rgba, s.Format)
-		s.manualDraft = false
-		s.invalid = false
-		s.gamutClamped = false
+		s.normalizeDraft(srgb)
 		return
 	}
 	if s.Format != s.lastFormat {
 		s.lastFormat = s.Format
 		if !s.manualDraft {
-			s.draft = formatWorkingColor(s.hsv, rgba, s.Format)
-			s.invalid = false
-			s.gamutClamped = false
+			s.normalizeDraft(srgb)
 		}
 	}
 }
 
 func (s *ColorPickerState) applyHSV(hsv colorcore.HSVA, color *ui.Color, onChange func(ui.Color)) {
 	s.hsv = clampWorkingHSV(hsv)
-	s.alphaPct = s.hsv.A * 100
-	rgba := s.hsv.ToRGBA8()
-	next := fromCoreRGBA(rgba)
-	changed := *color != next
-	*color = next
+	next := fromCoreRGBA(s.hsv.ToRGBA8())
+	s.normalizeDraft(next)
+	s.adoptColor(color, next, onChange)
+}
+
+func (s *ColorPickerState) adoptColor(color *ui.Color, next ui.Color, onChange func(ui.Color)) {
 	s.lastColor = next
-	s.draft = formatWorkingColor(s.hsv, rgba, s.Format)
-	s.manualDraft = false
-	s.invalid = false
-	s.gamutClamped = false
-	if changed && onChange != nil {
+	if color.SRGB() == next {
+		return
+	}
+	*color = next
+	if onChange != nil {
 		onChange(next)
 	}
 }
@@ -307,10 +282,6 @@ func clampWorkingHSV(x colorcore.HSVA) colorcore.HSVA {
 		V: colorcore.Clamp01(x.V),
 		A: colorcore.Clamp01(x.A),
 	}
-}
-
-func formatWorkingColor(_ colorcore.HSVA, rgba colorcore.RGBA8, f Format) string {
-	return colorcore.FormatRGBA8(rgba, f.core())
 }
 
 func toCoreRGBA(c ui.Color) colorcore.RGBA8 {

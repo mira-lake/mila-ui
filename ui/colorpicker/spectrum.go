@@ -20,6 +20,27 @@ var hueGradientStops = [7]ui.GradientStop{
 	{Color: ui.RGB(255, 0, 0), At: 1},
 }
 
+type spectrumPress struct {
+	saturation, brightness float64
+	active                 bool
+}
+
+type railInput struct {
+	value   float64
+	pressed bool
+}
+
+func (r *railInput) sync(shown float64, pressed bool) railInput {
+	previous := *r
+	// While captured, MyGo updates the binding at every pass. Retain its
+	// last input separately from the color the host displays.
+	if !pressed || !r.pressed {
+		r.value = shown
+	}
+	r.pressed = pressed
+	return previous
+}
+
 func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color ui.Color, dark bool) {
 	if r.W <= 0 || r.H <= 0 {
 		return
@@ -84,7 +105,8 @@ func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o C
 	_, _, _ = sq.Dragged()
 	px, py, over := sq.PointerPosition()
 	btn, held := sq.PressedButton()
-	dragging := editable && ((held && btn == 0) || (over && sq.Clicked()))
+	primary := editable && held && btn == 0
+	dragging := primary || (editable && over && sq.Clicked())
 	if dragging {
 		b := sq.Bounds()
 		if b.W > 0 && b.H > 0 {
@@ -93,16 +115,22 @@ func spectrumCanvas(c *ui.Context, state *ColorPickerState, color *ui.Color, o C
 				u = 1 - u
 			}
 			v := colorcore.Clamp01(1 - float64(py)/float64(b.H))
-			if math.Abs(u-state.hsv.S) > 1e-6 || math.Abs(v-state.hsv.V) > 1e-6 {
+			sample := spectrumPress{u, v, true}
+			if sample != state.spectrumPress && (math.Abs(u-state.hsv.S) > 1e-6 || math.Abs(v-state.hsv.V) > 1e-6) {
 				next := state.hsv
 				next.S = u
 				next.V = v
 				state.applyHSV(next, color, o.OnChange)
+				c.Invalidate()
 			}
+			state.spectrumPress = sample
 		}
 		if !sq.Focused() {
 			sq.Focus()
 		}
+	}
+	if !primary {
+		state.spectrumPress = spectrumPress{}
 	}
 
 	if editable {
@@ -202,16 +230,22 @@ func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorP
 	editable := !o.Disabled && !o.ReadOnly
 
 	c.Key("hue-slider")
-	s := ui.SliderBase(c, &state.hsv.H, 0, 360).
+	input := &state.hueInput
+	hue := state.hsv.H
+	s := ui.SliderBase(c, &input.value, 0, 360).
 		FillWidth().MinWidth(0).Height(24).PaddingX(thumbRadius).
-		Step(1).FocusRing(false).
+		Step(1).Range(0, 360, hue).FocusRing(false).
 		Label(i18n.Text(c, "colorPickerHueLabel", nil)).
-		Value(fmt.Sprintf("%d°", int(math.Round(state.hsv.H)))).
+		Value(fmt.Sprintf("%d°", int(math.Round(hue)))).
 		Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled)
 
+	btn, held := s.PressedButton()
+	previous := input.sync(hue, editable && held && btn == 0)
 	if editable {
 		s.OnChange(func() {
-			state.applyHSV(state.hsv, color, o.OnChange)
+			next := state.hsv
+			next.H = input.value
+			state.applyHSV(next, color, o.OnChange)
 		})
 		incKey, decKey := ui.KeyRight, ui.KeyLeft
 		if rtl {
@@ -228,7 +262,6 @@ func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorP
 		s.OnShortcut(ui.Shift, ui.KeyDown, func() { stepHue(-10) })
 	}
 
-	btn, held := s.PressedButton()
 	if px, _, over := s.PointerPosition(); editable && !held && over && s.Clicked() {
 		if b := s.Bounds(); b.W > 2*thumbRadius {
 			f := colorcore.Clamp01(float64(px-thumbRadius) / float64(b.W-2*thumbRadius))
@@ -236,7 +269,7 @@ func hueSlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o ColorP
 				f = 1 - f
 			}
 			h := math.Round(f * 360)
-			if math.Abs(h-state.hsv.H) > 1e-6 {
+			if (!previous.pressed || previous.value != h) && math.Abs(h-hue) > 1e-6 {
 				next := state.hsv
 				next.H = h
 				state.applyHSV(next, color, o.OnChange)
@@ -289,17 +322,21 @@ func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 	editable := !o.Disabled && !o.ReadOnly
 
 	c.Key("opacity-slider")
-	s := ui.SliderBase(c, &state.alphaPct, 0, 100).
+	input := &state.opacityInput
+	alphaPct := state.hsv.A * 100
+	s := ui.SliderBase(c, &input.value, 0, 100).
 		FillWidth().MinWidth(0).Height(24).PaddingX(thumbRadius).
-		Step(1).FocusRing(false).
+		Step(1).Range(0, 100, alphaPct).FocusRing(false).
 		Label(i18n.Text(c, "colorPickerOpacityLabel", nil)).
-		Value(fmt.Sprintf("%d%%", int(math.Round(state.hsv.A*100)))).
+		Value(fmt.Sprintf("%d%%", int(math.Round(alphaPct)))).
 		Disabled(o.Disabled || o.ReadOnly).DimDisabled(o.Disabled)
 
+	btn, held := s.PressedButton()
+	previous := input.sync(alphaPct, editable && held && btn == 0)
 	if editable {
 		s.OnChange(func() {
 			next := state.hsv
-			next.A = colorcore.Clamp01(state.alphaPct / 100)
+			next.A = colorcore.Clamp01(input.value / 100)
 			state.applyHSV(next, color, o.OnChange)
 		})
 		incKey, decKey := ui.KeyRight, ui.KeyLeft
@@ -317,7 +354,6 @@ func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 		s.OnShortcut(ui.Shift, ui.KeyDown, func() { stepAlpha(-0.10) })
 	}
 
-	btn, held := s.PressedButton()
 	if px, _, over := s.PointerPosition(); editable && !held && over && s.Clicked() {
 		if b := s.Bounds(); b.W > 2*thumbRadius {
 			f := colorcore.Clamp01(float64(px-thumbRadius) / float64(b.W-2*thumbRadius))
@@ -325,7 +361,7 @@ func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 				f = 1 - f
 			}
 			pct := math.Round(f * 100)
-			if math.Abs(pct-state.alphaPct) > 1e-6 {
+			if (!previous.pressed || previous.value != pct) && math.Abs(pct-alphaPct) > 1e-6 {
 				next := state.hsv
 				next.A = pct / 100
 				state.applyHSV(next, color, o.OnChange)
@@ -349,7 +385,7 @@ func opacitySlider(c *ui.Context, state *ColorPickerState, color *ui.Color, o Co
 		angle = 270
 	}
 	opaqueRGB := fromCoreRGBA((colorcore.HSVA{H: state.hsv.H, S: state.hsv.S, V: state.hsv.V, A: 1}).ToRGBA8())
-	current := *color
+	current := color.SRGB()
 	focusVis := s.FocusVisible()
 	dark := c.Theme().Dark
 
