@@ -55,19 +55,25 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 		changed := *value != v
 		*value = v
 		state.replace(v)
-		if changed && o.OnChange != nil {
-			o.OnChange()
+		if changed {
+			// The slider and host readouts may have built before the editor.
+			c.Invalidate()
+			if o.OnChange != nil {
+				o.OnChange()
+			}
 		}
 	}
 	var editor ui.Element
 	root.Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
+			sliderAdjusted := false
 			c.Key("slider")
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				control := Slider(c, value, min, max, o.SliderOptions).ObserveInput(state.observeSlider)
 				// Clear the draft before building the editor, including when a
 				// press selects the current value or a key reaches a bound.
-				if control.Changed() || (state.sliderIntent && !control.IsDisabled()) {
+				sliderAdjusted = control.Changed() || (state.sliderIntent && !control.IsDisabled())
+				if sliderAdjusted {
 					state.replace(*value)
 				}
 				state.sliderIntent = false
@@ -76,7 +82,12 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 			ui.Box(c).Width(80).Shrink(0).Children(func() {
 				input := inputpkg.Input(c, &state.text, inputpkg.InputOptions{Label: o.InputLabel, Disabled: o.Disabled, Invalid: state.bad})
 				if input.Changed() {
-					state.dirty, state.bad = true, false
+					if sliderAdjusted {
+						// Native blur may have published preedit text after the slider reset.
+						state.replace(*value)
+					} else {
+						state.dirty, state.bad = true, false
+					}
 				}
 				input.OnSubmit(commit)
 				// FocusWithin also tracks the editor while its window has

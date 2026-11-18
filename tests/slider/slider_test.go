@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func sliderAccess(t *testing.T, tt *ui.Tester, role ui.Role, label string) ui.AccessInfo {
@@ -317,6 +318,56 @@ func TestSliderInputNoOpSliderIntentReplacesDraft(t *testing.T) {
 	if value != 100 || changes != 1 || number.Value != "100" {
 		t.Fatalf("End did not update both controls once: value=%g changes=%d number=%+v", value, changes, number)
 	}
+}
+
+func TestSliderInputSameValuePressDiscardsComposition(t *testing.T) {
+	value := 0.0
+	var changes []float64
+	tt := ui.NewTester(func(c *ui.Context) {
+		slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+			SliderOptions: slider.SliderOptions{Label: "Level", Step: 1, OnChange: func() { changes = append(changes, value) }},
+			InputLabel:    "Number",
+		})
+	}, 340, 180)
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Compose("7", 1)
+	x, y := sliderPoint(sliderAccess(t, tt, ui.RoleSlider, "Level"), 0)
+	tt.Press(x, y)
+	if value != 0 || len(changes) != 0 {
+		t.Fatalf("same-value press adopted composition: value=%g changes=%v", value, changes)
+	}
+	tt.Release(x, y)
+	if number := sliderAccess(t, tt, ui.RoleTextField, "Number"); number.Value != "0" {
+		t.Fatalf("same-value press retained composition: %+v", number)
+	}
+}
+
+func TestSliderInputBlurRefreshesHostReadout(t *testing.T) {
+	value := 60.0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(300).Children(func() {
+			ui.Text(c, fmt.Sprintf("Host value: %g", value))
+			slider.SliderInput(c, &value, 0, 100, slider.SliderInputOptions{
+				SliderOptions: slider.SliderOptions{Label: "Level", Step: 1},
+				InputLabel:    "Number",
+			})
+			ui.Button(c, "Next")
+		})
+	}, 340, 180)
+	if err := tt.Click("Number"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("59")
+	tt.KeyDown(ui.KeyTab)
+	tt.Advance(20 * time.Millisecond)
+	if value != 59 || !tt.HasText("Host value: 59") {
+		t.Fatalf("blur left stale host readout: value=%g", value)
+	}
+	tt.KeyUp(ui.KeyTab)
 }
 
 func TestSliderInputDraftRetentionAndExternalReplacement(t *testing.T) {
