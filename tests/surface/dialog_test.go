@@ -94,13 +94,20 @@ func TestDialogContentSizingAndScrollBounds(t *testing.T) {
 
 func TestAlertDialogRequiresExplicitAction(t *testing.T) {
 	open, confirmed := false, false
+	dismissals, backgroundClicks := 0, 0
 	var scroll ui.ScrollState
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Button(c, "Open").OnClick(func() { open = true })
-		surface.AlertDialog(c, &open, surface.DialogOptions{Title: "Confirm"}, func() { ui.Text(c, "Review the impact") }, func() {
+		ui.Button(c, "Background").Absolute().Left(0).Top(100).Size(100, 40).
+			OnClick(func() { backgroundClicks++ })
+		c.Key("alert")
+		panel := surface.AlertDialog(c, &open, surface.DialogOptions{Title: "Confirm"}, func() { ui.Text(c, "Review the impact") }, func() {
 			ui.Button(c, "Cancel").AutoFocus().OnClick(func() { open = false })
 			ui.Button(c, "Confirm action").OnClick(func() { confirmed = true; open = false })
 		}, &scroll)
+		if panel.Dismissed() {
+			dismissals++
+		}
 	}, 390, 420)
 	if err := tt.Click("Open"); err != nil {
 		t.Fatal(err)
@@ -111,13 +118,20 @@ func TestAlertDialogRequiresExplicitAction(t *testing.T) {
 	if !tt.Focused("Cancel") {
 		t.Fatal("cancel not initially focused")
 	}
-	tt.ClickAt(2, 2)
-	if !open || confirmed {
-		t.Fatal("backdrop performed a choice")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Cancel") {
+		t.Fatal("Tab did not wrap to cancel")
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.ClickAt(30, 120)
+	if !open || confirmed || dismissals != 0 || backgroundClicks != 0 || !tt.Focused("Confirm action") {
+		t.Fatalf("backdrop: open=%t confirmed=%t dismissals=%d background clicks=%d confirm focused=%t",
+			open, confirmed, dismissals, backgroundClicks, tt.Focused("Confirm action"))
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open || confirmed || !tt.Focused("Open") {
-		t.Fatalf("escape: open=%t confirmed=%t focus=%t", open, confirmed, tt.Focused("Open"))
+	if open || confirmed || dismissals != 1 || !tt.Focused("Open") {
+		t.Fatalf("escape: open=%t confirmed=%t dismissals=%d focus=%t", open, confirmed, dismissals, tt.Focused("Open"))
 	}
 	if err := tt.Click("Open"); err != nil {
 		t.Fatal(err)
@@ -125,7 +139,79 @@ func TestAlertDialogRequiresExplicitAction(t *testing.T) {
 	if err := tt.Click("Confirm action"); err != nil {
 		t.Fatal(err)
 	}
-	if open || !confirmed {
+	if open || !confirmed || dismissals != 1 {
 		t.Fatal("explicit confirmation failed")
+	}
+}
+
+func TestDialogShortViewportKeepsActionsReachable(t *testing.T) {
+	open, submitted, tallFooter := true, false, false
+	tt := ui.NewTester(func(c *ui.Context) {
+		surface.Dialog(c, &open, surface.DialogOptions{
+			Title: "Review changes",
+			Description: "Review the changes to these settings. They update the way new projects are created and who has access to them. " +
+				"Check the details before continuing, or cancel to keep your current settings.",
+		}, func() {
+			ui.Text(c, "Project settings")
+		}, func() {
+			button.StyleButton(c, ui.Button(c, "Keep current settings"), button.ButtonStyle{})
+			if tallFooter {
+				for i := range 4 {
+					c.Key(i)
+					ui.Button(c, fmt.Sprintf("Additional action %d", i)).FillWidth()
+				}
+			}
+			button.StyleButton(c, ui.Button(c, "Apply project changes"), button.ButtonStyle{Variant: button.Primary}).
+				OnClick(func() { submitted = true })
+		}, nil)
+	}, 260, 220)
+	panel, ok := tt.AccessByRole(ui.RoleDialog, "Review changes")
+	if !ok {
+		t.Fatal("missing dialog")
+	}
+	apply, ok := tt.Find("Apply project changes")
+	if !ok || apply.H == 0 || apply.Y+apply.H > panel.Bounds.Y+panel.Bounds.H {
+		t.Fatalf("apply action outside panel: action=%+v panel=%+v", apply, panel.Bounds)
+	}
+	if err := tt.Click("Apply project changes"); err != nil {
+		t.Fatal(err)
+	}
+	if !submitted {
+		t.Fatal("apply action was not reachable")
+	}
+	tallFooter = true
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	for range 7 {
+		if tt.Focused("Apply project changes") {
+			break
+		}
+		tt.Key(0, ui.KeyTab)
+	}
+	apply, ok = tt.Find("Apply project changes")
+	if !tt.Focused("Apply project changes") || !ok || apply.H == 0 || apply.Y+apply.H > panel.Bounds.Y+panel.Bounds.H {
+		t.Fatalf("Tab did not reveal the last wrapped action: action=%+v panel=%+v", apply, panel.Bounds)
+	}
+}
+
+func TestAlertDialogWithoutEnabledActionsBlocksBackgroundTyping(t *testing.T) {
+	open := false
+	value := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.TextInput(c, &value).Label("Background input").AutoFocus()
+		c.Key("alert")
+		surface.AlertDialog(c, &open, surface.DialogOptions{Title: "Waiting"}, nil, func() {
+			ui.Button(c, "Pending").Disabled(true)
+		}, nil)
+	}, 390, 420)
+	open = true
+	tt.Frame()
+	tt.Type("should stay out")
+	if value != "" || tt.Focused("Background input") {
+		t.Fatalf("alert leaked input to the background: value=%q focused=%t", value, tt.Focused("Background input"))
+	}
+	tt.Key(0, ui.KeyEscape)
+	if open || !tt.Focused("Background input") {
+		t.Fatal("alert did not restore the original field")
 	}
 }
