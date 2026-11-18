@@ -643,3 +643,163 @@ func TestCascadeOptionIDsAreScopedToTheirField(t *testing.T) {
 		t.Fatalf("field ownership %#v", values)
 	}
 }
+
+func TestClickMenuKeyboardBackFromEmptyOptions(t *testing.T) {
+	fs := fields()
+	var state filter.State
+	var values []filter.Condition
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(v []filter.Condition) { values = v }})
+	}, 900, 800)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Add filter")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyRight)
+	access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	fs[0].Options = nil
+	tt.Frame()
+	tt.Advance(time.Second)
+	absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	tt.Key(0, ui.KeyLeft)
+	access(t, tt, ui.RoleMenuItem, "Project")
+	if len(values) != 0 {
+		t.Fatal("option refresh emitted a selection")
+	}
+}
+
+func TestCascadeKeyboardContinuesAfterFieldRemoval(t *testing.T) {
+	fs := fields()
+	var state filter.State
+	var values []filter.Condition
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fs, filter.Options{MenuStyle: filter.CascadingMenu, OnChange: func(v []filter.Condition) { values = v }})
+	}, 1000, 800)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleMenuButton, "Add filter")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyRight)
+	access(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	fs = fs[1:]
+	tt.Frame()
+	tt.Advance(time.Second)
+	absent(t, tt, ui.RoleMenuItemRadio, "Atlas")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyRight)
+	access(t, tt, ui.RoleMenuItemRadio, "Running")
+	if len(values) != 0 {
+		t.Fatal("field refresh emitted a selection")
+	}
+}
+
+func TestClickMenuClosesWhenDisabled(t *testing.T) {
+	for _, change := range []string{"disabled", "no fields"} {
+		t.Run(change, func(t *testing.T) {
+			var state filter.State
+			fs := fields()
+			disabled := false
+			tt := ui.NewTester(func(c *ui.Context) {
+				filter.Editor(c, &state, nil, fs, filter.Options{Disabled: disabled, OnChange: func([]filter.Condition) { t.Fatal("dismissal emitted a selection") }})
+			}, 900, 800)
+			tt.SetLocale("en")
+			click(t, tt, ui.RoleButton, "Add filter")
+			click(t, tt, ui.RoleMenuItem, "Project")
+			if change == "disabled" {
+				disabled = true
+			} else {
+				fs = nil
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			add := access(t, tt, ui.RoleButton, "Add filter")
+			if !add.Disabled || add.Expanded {
+				t.Fatalf("unavailable trigger reports disabled=%t expanded=%t", add.Disabled, add.Expanded)
+			}
+			absent(t, tt, ui.RoleDialog, "Add filter")
+			disabled, fs = false, fields()
+			tt.Frame()
+			absent(t, tt, ui.RoleDialog, "Add filter")
+		})
+	}
+}
+
+func TestRemovalFocusSurvivesDuplicateConditionIDs(t *testing.T) {
+	var state filter.State
+	values := []filter.Condition{
+		{ID: "duplicate", Field: "project", Operator: "eq", Values: []string{"p1"}},
+		{ID: "duplicate", Field: "status", Operator: "in", Values: []string{"running"}},
+		{ID: "duplicate", Field: "unread", Operator: "eq", Values: []string{"true"}},
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fields(), filter.Options{OnChange: func(v []filter.Condition) { values = v }})
+	}, 900, 800)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Remove Project: Atlas")
+	if !tt.Focused("Remove Run status: Running") {
+		t.Fatal("removal did not move focus to the surviving condition")
+	}
+}
+
+func TestClickMenuKeyboardKeepsOptionIdentityAfterReorder(t *testing.T) {
+	fs := fields()
+	var state filter.State
+	var values []filter.Condition
+	tt := ui.NewTester(func(c *ui.Context) {
+		filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(v []filter.Condition) { values = v }})
+	}, 900, 800)
+	tt.SetLocale("en")
+	click(t, tt, ui.RoleButton, "Add filter")
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyRight)
+	tt.Key(0, ui.KeyEnd)
+	opts := fs[0].Options
+	opts[0], opts[2] = opts[2], opts[0]
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Key(0, ui.KeyEnter)
+	if len(values) != 1 || values[0].Values[0] != "p3" {
+		t.Fatalf("reordered choices changed the active ID: %+v", values)
+	}
+}
+
+func TestEditorEmitsDetachedSnapshotAndUsesHostAdoption(t *testing.T) {
+	for _, variant := range []struct {
+		name  string
+		style filter.MenuStyle
+		role  ui.Role
+	}{
+		{"click", filter.ClickMenu, ui.RoleButton},
+		{"cascade", filter.CascadingMenu, ui.RoleMenuButton},
+	} {
+		t.Run(variant.name, func(t *testing.T) {
+			var state filter.State
+			original := []filter.Condition{{ID: "keep", Field: "status", Operator: "in", Values: []string{"running"}}}
+			values := original
+			changes := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				filter.Editor(c, &state, values, fields(), filter.Options{MenuStyle: variant.style, OnChange: func(next []filter.Condition) {
+					changes++
+					if changes == 1 {
+						if len(next) != 2 || next[1].Field != "project" || next[1].Values[0] != "p3" {
+							t.Fatalf("unexpected full snapshot: %+v", next)
+						}
+						next[0].Values[0] = "idle"
+						next[0].ID = "adopted"
+					}
+					values = next
+				}})
+			}, 1000, 800)
+			tt.SetLocale("en")
+			click(t, tt, variant.role, "Add filter")
+			tt.Key(0, ui.KeyHome)
+			tt.Key(0, ui.KeyRight)
+			click(t, tt, ui.RoleMenuItemRadio, "中文项目")
+			if original[0].ID != "keep" || original[0].Values[0] != "running" {
+				t.Fatalf("host adoption mutated original data: %+v", original)
+			}
+			click(t, tt, ui.RoleButton, "Remove Project: 中文项目")
+			if changes != 2 || len(values) != 1 || values[0].ID != "adopted" || values[0].Values[0] != "idle" {
+				t.Fatalf("removal lost host-adopted data: %+v, changes=%d", values, changes)
+			}
+		})
+	}
+}
