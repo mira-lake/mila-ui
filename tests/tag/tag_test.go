@@ -334,6 +334,12 @@ func TestCheckableTagToggleKeyboardAndDisabled(t *testing.T) {
 	if !movies || changes != 1 {
 		t.Fatalf("click toggle movies=%v changes=%d", movies, changes)
 	}
+	mChecked, _ := tt.AccessByRole(ui.RoleCheckBox, "Movies")
+	bAfter, _ := tt.AccessByRole(ui.RoleCheckBox, "Books")
+	if mChecked.Bounds != mInfo.Bounds || bAfter.Bounds != bInfo.Bounds {
+		t.Fatalf("checking changed filter layout: %v -> %v, %v -> %v",
+			mInfo.Bounds, mChecked.Bounds, bInfo.Bounds, bAfter.Bounds)
+	}
 	// Space key toggles Movies off.
 	tt.Key(0, ui.KeySpace)
 	if movies || changes != 2 {
@@ -441,6 +447,47 @@ func TestTagSolidInkContrast(t *testing.T) {
 			tt.Press(float32(x+12), float32(y))
 			assertContrast("pressed")
 		})
+	}
+}
+
+func TestDisabledTagInkContrast(t *testing.T) {
+	glyph, err := ui.ParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="currentColor" d="M0 0H16V16H0Z"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dark := range []bool{false, true} {
+		for _, form := range []string{"static", "link", "checkable"} {
+			checked := true
+			skin := theme.Theme(dark)
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(skin)
+				ui.Row(c).Padding(16).Children(func() {
+					options := tag.TagOptions{Icon: glyph, Tone: tag.TagDanger, Variant: tag.TagSolid, Disabled: true}
+					switch form {
+					case "static":
+						tag.Tag(c, "Repository", options).Label("Tag under test")
+					case "link":
+						tag.LinkTag(c, "Repository", "/docs", tag.LinkTagOptions{
+							Icon: glyph, Tone: tag.TagProcessing, Disabled: true,
+						}).Label("Tag under test")
+					case "checkable":
+						tag.CheckableTag(c, &checked, "Repository", options).Label("Tag under test")
+					}
+				})
+			}, 170, 60)
+			bounds, ok := tt.Find("Tag under test")
+			if !ok {
+				t.Fatalf("%s: missing disabled tag", form)
+			}
+			x, y := int(bounds.X), int(bounds.Y+bounds.H/2)
+			img := tt.Image()
+			ink, fill := img.RGBAAt(x+12, y), img.RGBAAt(x+21, y)
+			a := theme.RelativeLuminance(ui.RGB(ink.R, ink.G, ink.B))
+			b := theme.RelativeLuminance(ui.RGB(fill.R, fill.G, fill.B))
+			if ratio := (max(a, b) + .05) / (min(a, b) + .05); ratio < 4.5 {
+				t.Errorf("%s dark=%t disabled ink contrast = %.2f, want >= 4.5 (ink=%v fill=%v)", form, dark, ratio, ink, fill)
+			}
+		}
 	}
 }
 

@@ -32,6 +32,48 @@ func TestUsageMeterKnownUnknownAndOverage(t *testing.T) {
 	}
 }
 
+func TestUsageMeterUnknownRailDiffersFromKnownZero(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		skin := theme.Theme(dark)
+		o := meter.UsageMeterOptions{Label: "Storage", Limit: 20, Unknown: true}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(skin)
+			ui.Column(c).Padding(12).Children(func() { meter.UsageMeter(c, o) })
+		}, 230, 120)
+		label, ok := tt.Find("用量未知")
+		if !ok {
+			t.Fatal("missing unknown reading")
+		}
+		if _, ok := tt.AccessByRole(ui.RoleMeter, ""); ok {
+			t.Fatal("unknown observation acquired a numeric range")
+		}
+		top := int(label.Y + label.H + theme.SpaceControl)
+		unknown := tt.Image()
+		background := unknown.RGBAAt(0, 0)
+		var dashes, gaps int
+		for x := 22; x < 200; x++ {
+			if unknown.RGBAAt(x, top) == background {
+				gaps++
+			} else {
+				dashes++
+			}
+		}
+		if dashes == 0 || gaps == 0 || unknown.RGBAAt(100, top+int(theme.CapacityTrackHeight)/2) != background {
+			t.Fatalf("dark=%t: unavailable rail needs a dashed edge and empty center (dashes=%d gaps=%d)", dark, dashes, gaps)
+		}
+		o.Unknown = false
+		tt.Frame()
+		rail, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 0.0% · 剩余 20.0")
+		if !ok {
+			t.Fatal("known zero lost its numeric range")
+		}
+		px := tt.Image().RGBAAt(100, int(rail.Bounds.Y+rail.Bounds.H/2))
+		if px.R != skin.Border.R || px.G != skin.Border.G || px.B != skin.Border.B {
+			t.Fatalf("dark=%t: known zero should retain its continuous remaining rail, got %v", dark, px)
+		}
+	}
+}
+
 func TestUsageMeterBreakdownMismatchFallback(t *testing.T) {
 	parts := []meter.UsageSegment{{ID: "docs", Label: "Documents", Value: 4}, {ID: "cache", Label: "Cache", Value: 2}}
 	o := meter.UsageMeterOptions{Label: "Storage", Unit: "GB", Used: 6, Limit: 10, Segments: parts}

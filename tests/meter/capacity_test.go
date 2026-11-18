@@ -56,6 +56,37 @@ func TestContextRingUsesSharedOccupancyTone(t *testing.T) {
 		}
 	}
 }
+
+func TestContextRingUnknownDiffersFromKnownZero(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		skin := theme.Theme(dark)
+		v := meter.ContextSnapshot{Window: meter.ContextAmount{Known: true, Amount: 100}}
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(skin)
+			ui.Row(c).Padding(12).Children(func() { meter.ContextRing(c, v) })
+		}, 60, 60)
+		unknown := tt.Image()
+		v.Used.Known = true
+		tt.Frame()
+		zero := tt.Image()
+		var gaps, marks int
+		for y := 12; y < 12+int(theme.IconSmall); y++ {
+			for x := 12; x < 12+int(theme.IconSmall); x++ {
+				inZero, inUnknown := zero.RGBAAt(x, y), unknown.RGBAAt(x, y)
+				if inZero != zero.RGBAAt(0, 0) && inUnknown == unknown.RGBAAt(0, 0) {
+					gaps++
+				}
+				if inUnknown.R == skin.TextMuted.R && inUnknown.G == skin.TextMuted.G && inUnknown.B == skin.TextMuted.B {
+					marks++
+				}
+			}
+		}
+		if gaps == 0 || marks == 0 {
+			t.Fatalf("dark=%t: unavailable ring needs both visible marks and gaps, got %d marks and %d gaps", dark, marks, gaps)
+		}
+	}
+}
+
 func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	v := contextTestSnapshot()
 	s := meter.NewContextCapacityState(v)

@@ -190,7 +190,7 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 }
 
 // ContextRing draws a small capacity ring with its fill clamped to one turn.
-// Unknown capacity shows only the track. This decorative geometry owns no input
+// Unknown capacity shows a dashed track. This decorative geometry owns no input
 // or accessibility label; the containing control supplies those semantics.
 func ContextRing(c *ui.Context, v ContextSnapshot) {
 	ratio, known := contextPercentRatio(v)
@@ -203,8 +203,13 @@ func ContextRing(c *ui.Context, v ContextSnapshot) {
 			CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
 			CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
 			CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad)
+		if !known {
+			path.Close().Dash(0, 3, 2)
+			p.StrokePath(&path, 1.5, accent)
+			return
+		}
 		p.StrokePath(&path, 2, base)
-		if known && ratio > 0 {
+		if ratio > 0 {
 			path.Trim(0, float32(min(1, ratio)))
 			p.StrokePath(&path, 2, accent)
 		}
