@@ -160,6 +160,70 @@ func TestHostRefillReorderRemovalDuplicateNamesAndInstances(t *testing.T) {
 	}
 }
 
+func TestHostCanDeclineNativeEditWithoutStartingFeedback(t *testing.T) {
+	checked, allow := false, false
+	var changes []bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		checkboxcard.CheckboxCards(c, []checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: &checked}},
+			checkboxcard.Options{OnChange: func(id string, next bool) {
+				if id != "a" || checked != next {
+					t.Fatalf("callback got (%q, %t) with host value %t", id, next, checked)
+				}
+				changes = append(changes, next)
+				if !allow {
+					checked = false
+				}
+			}})
+	}, 400, 200)
+
+	click(t, tt, "Alpha")
+	if checked || access(t, tt, "Alpha").Checked || len(changes) != 1 || !changes[0] {
+		t.Fatalf("declined edit left host=%t, changes=%v", checked, changes)
+	}
+	if tt.FramePending() {
+		t.Error("declined edit scheduled feedback frames")
+	}
+
+	allow = true
+	tt.Key(0, ui.KeySpace)
+	if !checked || !access(t, tt, "Alpha").Checked || len(changes) != 2 || !changes[1] {
+		t.Fatalf("accepted edit left host=%t, changes=%v", checked, changes)
+	}
+	if !tt.FramePending() {
+		t.Error("accepted edit did not start feedback")
+	}
+}
+
+func TestAvailabilityChangeBeforeKeyboardInput(t *testing.T) {
+	for _, group := range []bool{false, true} {
+		name := "item"
+		if group {
+			name = "group"
+		}
+		t.Run(name, func(t *testing.T) {
+			checked, disabled := false, false
+			var changes int
+			tt := ui.NewTester(func(c *ui.Context) {
+				checkboxcard.CheckboxCards(c, []checkboxcard.Option{
+					{ID: "a", Label: "Alpha", Checked: &checked, Disabled: disabled && !group},
+				}, checkboxcard.Options{Disabled: disabled && group, OnChange: func(string, bool) { changes++ }})
+			}, 400, 200)
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Alpha") {
+				t.Fatal("card never took keyboard focus")
+			}
+			// The host can publish new availability just before the input
+			// frame builds, while the card in the previous frame had focus.
+			disabled = true
+			tt.Key(0, ui.KeySpace)
+			card := access(t, tt, "Alpha")
+			if checked || card.Checked || !card.Disabled || card.Focused || changes != 0 {
+				t.Fatalf("disabled card left host=%t, changes=%d, access=%+v", checked, changes, card)
+			}
+		})
+	}
+}
+
 func TestActualParentWidthAndLongContent(t *testing.T) {
 	for _, layout := range []checkboxcard.Layout{checkboxcard.Grid, checkboxcard.List} {
 		a, b := true, false
@@ -245,16 +309,18 @@ func TestInPlaceTransitionInterruptionReductionAndRest(t *testing.T) {
 	click(t, tt, "Alpha")
 	hidden = true
 	tt.Frame()
-	tt.Advance(time.Second)
+	tt.Advance(20 * time.Millisecond)
 	if tt.FramePending() {
 		t.Fatal("hidden cards kept refreshing")
 	}
 	hidden = false
 	tt.Frame()
 	click(t, tt, "Beta")
+	if !tt.FramePending() {
+		t.Fatal("no active feedback before unmount")
+	}
 	removed = true
 	tt.Frame()
-	tt.Advance(time.Second)
 	if tt.FramePending() {
 		t.Fatal("removed cards kept refreshing")
 	}

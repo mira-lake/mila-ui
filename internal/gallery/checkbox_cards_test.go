@@ -50,3 +50,35 @@ func TestCheckboxCardsCatalogUsageAndStateIsolation(t *testing.T) {
 		s.Close()
 	}
 }
+
+func TestCheckboxCardsDetailRejectsInputWhenHostDisables(t *testing.T) {
+	for index, id := range checkboxCardIDs {
+		t.Run(id, func(t *testing.T) {
+			entry, _ := LookupCatalogID(id)
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + entry.Code)
+			tt := ui.NewTester(s.View, 1280, 1000)
+			label := checkboxCardCopy("zh-Hans", "Desktop")
+			mustClick(t, tt, label)
+			d := &s.CheckboxCards.Forms[index]
+			if d.Desktop || !tt.Focused(label) {
+				t.Fatal("detail card did not take the edit and focus")
+			}
+
+			d.Disabled = true
+			tt.Key(0, ui.KeySpace)
+			card, ok := tt.AccessByRole(ui.RoleCheckBox, label)
+			if !ok || !card.Disabled || card.Checked || card.Focused || d.Desktop || !d.Email {
+				t.Fatalf("disabled detail accepted a stale key: desktop=%t, email=%t, access=%+v", d.Desktop, d.Email, card)
+			}
+			s.RestoreBrowserLocation("#components?q=" + entry.Code)
+			tt.Frame()
+			mustClick(t, tt, label)
+			if s.CheckboxCards.Previews[index].Desktop || d.Desktop || !d.Disabled {
+				t.Fatal("catalog preview did not edit its own enabled value")
+			}
+		})
+	}
+}
