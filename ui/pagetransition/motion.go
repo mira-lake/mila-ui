@@ -29,21 +29,20 @@ const (
 // library already uses for settled popovers and navigation rails.
 var settle = ui.CubicBezier(.23, 1, .32, 1)
 
-// slideSign returns the horizontal sign of a Slide for d.
-func slideSign(d Direction) float32 {
-	if d == Back {
+// slideSign maps a navigation direction to a physical horizontal offset.
+func slideSign(d Direction, layout ui.Direction) float32 {
+	if (d == Back) != (layout == ui.RightToLeft) {
 		return -1
 	}
 	return 1
 }
 
 // transition returns the complete transition for a page of effect e.
-func transition(e Effect, d Direction) ui.ElementTransition {
+func transition(e Effect, sign float32) ui.ElementTransition {
 	switch e {
 	case None:
 		return ui.ElementTransition{Duration: -1, ExitDuration: -1}
 	case Slide:
-		sign := slideSign(d)
 		return ui.ElementTransition{
 			Duration:     slideEnter,
 			Ease:         settle,
@@ -73,14 +72,4 @@ func transition(e Effect, d Direction) ui.ElementTransition {
 			AfterExits:   true,
 		}
 	}
-}
-
-// exitMotion returns the direction the page leaving in this frame takes. The
-// region supplies it to ChildExit because the leaving page was built with the
-// previous navigation direction, while the arrival decides the new one.
-func exitMotion(e Effect, d Direction) ui.Motion {
-	if e != Slide {
-		return ui.Motion{Opacity: 0}
-	}
-	return ui.Motion{Opacity: 0, X: -slideExitShift * slideSign(d)}
 }

@@ -46,3 +46,50 @@ func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
 		t.Fatalf("usage source does not reflect the form: %s", source)
 	}
 }
+
+func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/PageTransition-01")
+	tt := ui.NewTester(s.View, 1280, 1000)
+	form := &s.PageTransitions.Forms[0]
+	copy := func(key string) string { return pageTransitionCopy("zh-Hans", key) }
+	mustClick(t, tt, copy("ReduceMotion"))
+	if !form.Reduced || form.Effect != "slide" {
+		t.Fatal("the detail controls did not keep the selected effect and motion preference")
+	}
+	title, ok := tt.Find(copy("ConversationTitle"))
+	if !ok {
+		t.Fatal("the initial page heading is missing")
+	}
+	mustClick(t, tt, copy("Conversation"))
+	tt.Key(0, ui.KeyRight)
+	if form.Page != "changes" || !tt.Focused(copy("Changes")) {
+		t.Fatal("the keyboard switch did not select and focus Changes")
+	}
+	if tt.HasText(copy("ChangesTitle")) {
+		t.Fatal("the reduced-motion switch showed the incoming page during the exit")
+	}
+	tt.Advance(120 * time.Millisecond)
+	incoming, ok := tt.Find(copy("ChangesTitle"))
+	if !ok || incoming.X != title.X || incoming.Y != title.Y {
+		t.Fatalf("the reduced-motion page did not fade in place: before=%+v after=%+v", title, incoming)
+	}
+	tt.Key(0, ui.KeyLeft)
+	if form.Page != "conversation" || !tt.Focused(copy("Conversation")) {
+		t.Fatal("the form could not reverse the switch with the keyboard")
+	}
+	s.RestoreBrowserLocation("#components?q=PageTransition-01")
+	tt.Frame()
+	mustClick(t, tt, copy("Changes"))
+	if s.PageTransitions.Previews[0].Page != "changes" || form.Page != "conversation" || !form.Reduced {
+		t.Fatal("the catalog and detail did not retain independent host state")
+	}
+	s.RestoreBrowserLocation("#components/PageTransition-01")
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	if !tt.HasText(copy("ConversationTitle")) || tt.HasText(copy("ChangesTitle")) || tt.FramePending() {
+		t.Fatal("returning to the detail did not settle on its own page")
+	}
+}
