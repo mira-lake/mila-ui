@@ -162,6 +162,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 		var build func([]MenuGroup, bool)
 		build = func(groups []MenuGroup, root bool) {
 			prefixWidth, _ := menuCommandLayout(c, groups)
+			leadingSlot := menuHasLeadingSlot(groups)
 			shown := false
 			for _, group := range groups {
 				if len(group.Items) == 0 {
@@ -198,7 +199,7 @@ func buildPopup(c *ui.Context, m ui.MenuParts, groups []MenuGroup, o MenuOptions
 						if entry.KeepOpen {
 							item.KeepOpen()
 						}
-						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, prefixWidth)
+						menuEntryContent(c, item, entry, nil, len(entry.Children) > 0, leadingSlot, prefixWidth)
 						if len(entry.Children) > 0 {
 							if root && item.Highlighted() && !disabled {
 								rootSubmenu = true
@@ -270,6 +271,17 @@ func simpleMenu(groups []MenuGroup, o MenuOptions) bool {
 		}
 	}
 	return true
+}
+
+func menuHasLeadingSlot(groups []MenuGroup) bool {
+	for _, group := range groups {
+		for _, item := range group.Items {
+			if item.Icon != nil || item.Avatar != nil || item.Checked != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Keep adjacent native submenu levels narrow enough to fit together.

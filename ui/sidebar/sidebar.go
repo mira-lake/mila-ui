@@ -312,9 +312,6 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 							row.Label(label)
 						}
-						if !o.TreeGuides {
-							row.Tooltip(n.Label)
-						}
 
 						chevronToggled := false
 						if command {
@@ -455,7 +452,7 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 							}
 
 							title := ui.Text(c, n.Label).FontSize(fontSize).FontWeight(fontWeight).TextColor(textColor).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-							if o.TreeGuides && row.LayoutBounds().W > 0 {
+							if row.LayoutBounds().W > 0 {
 								width, _ := c.MeasureText(0, ui.Span{Text: n.Label, Font: t.Font, Size: fontSize, Weight: fontWeight})
 								if width > title.LayoutBounds().W {
 									row.Tooltip(n.Label)
@@ -521,11 +518,17 @@ func Sidebar(c *ui.Context, nodes []SidebarNode, o SidebarOptions) ui.Element {
 						})
 
 						step := float32(14)
-						if n.Icon != nil {
-							step = theme.IconDefault + 12
-						}
-						if o.TreeGuides {
+						switch {
+						case o.TreeGuides:
 							step = connectedIndent
+						default:
+							// Count the parent's decorations before the next title inset.
+							if n.Icon != nil {
+								step += theme.IconDefault + sidebarRowGap
+							}
+							if topSection {
+								step += 3 + sidebarRowGap
+							}
 						}
 						childIndent := indent + step
 						var group ui.Element
@@ -603,11 +606,13 @@ func closeSidebarPeers(nodes []SidebarNode, keepID string) {
 	}
 }
 
+const sidebarRowGap = 8
+
 // StyleNavigationRow gives sidebar destinations and tree rows a shared 40-DIP
 // full-width hit/hover/selection geometry. Apply before adding row content.
 func StyleNavigationRow(c *ui.Context, row ui.Element, depth int, selected bool) ui.Element {
 	t := c.Theme()
-	row.FillWidth().MinWidth(0).Height(40).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + 16*float32(depth)).Gap(8).Radius(t.Radius).Selected(selected)
+	row.FillWidth().MinWidth(0).Height(40).Shrink(0).AlignItems(ui.Center).Padding(0, 8).PaddingStart(8 + 16*float32(depth)).Gap(sidebarRowGap).Radius(t.Radius).Selected(selected)
 	if selected {
 		row.Background(t.Accent.Alpha(.14)).TextColor(theme.EmphasisColor(c, t.Accent))
 	} else if row.Hovered() {

@@ -12,7 +12,7 @@ const menuItemGap float32 = 10
 
 // menuEntryContent owns the same visible columns for dropdown and object menus.
 // legacyIcon preserves existing ObjectAction icon callbacks without retaining UI.
-func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon func(*ui.Context), submenu bool, prefixWidth float32) {
+func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon func(*ui.Context), submenu, leadingSlot bool, prefixWidth float32) {
 	t := c.Theme()
 	StyleMenuItem(c, item).Label(e.Label).Gap(menuItemGap).MinHeight(36).FontSize(theme.FontBody).AlignItems(ui.Center)
 	foreground, secondary := t.Text, t.TextMuted
@@ -85,6 +85,8 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 				switch {
 				case e.Checked != nil && *e.Checked:
 					menuGlyph(c, icons.Check(), theme.IconDefault, foreground, highlighted)
+				case e.Checked != nil && e.Avatar == nil && e.Icon == nil:
+					menuGlyph(c, icons.Square(), theme.IconDefault, iconColor, highlighted)
 				case e.Icon != nil:
 					menuGlyph(c, e.Icon, theme.IconDefault, iconColor, highlighted)
 				case legacyIcon != nil:
@@ -105,7 +107,7 @@ func menuEntryContent(c *ui.Context, item ui.Element, e MenuEntry, legacyIcon fu
 			}
 			c.Key("icon-badge")
 			badge.BadgeBox(c, bo, renderSlot)
-		} else {
+		} else if leadingSlot {
 			renderSlot()
 		}
 
