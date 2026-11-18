@@ -300,7 +300,10 @@ func TestLongNameReaderCopiesFullValueAndPreservesEditGeometry(t *testing.T) {
 	f, tt := setup()
 	f.source[0].Value = strings.Repeat("Quarterly release review ", 8)
 	tt.Frame()
-	before, _ := tt.Access("First")
+	before, ok := tt.Access("First")
+	if !ok || before.Description != f.source[0].Value {
+		t.Fatalf("reader description = %q, want one complete copy of the name", before.Description)
+	}
 	click(t, tt, "First")
 	tt.Key(0, ui.KeyEnter)
 	tt.Key(ui.Ctrl, ui.KeyA)
