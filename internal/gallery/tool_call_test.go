@@ -746,3 +746,65 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 		})
 	}
 }
+
+func TestToolCallRecordedSummaryPlayback(t *testing.T) {
+	for _, width := range []int{360, 780} {
+		var d toolCallDemo
+		tt := ui.NewTester(d.render, width, 1400)
+		tt.SetLocale("zh-Hans")
+		mustClick(t, tt, galleryText("zh-Hans", "callFamilySemantic"))
+		entry := sessionEntry{Item: sessionItem{Type: "Reasoning", Status: "completed", Summary: summaryStream.Summary}}
+		o := entry.header("zh-Hans")
+		header := strings.Join([]string{o.Name, o.Summary, o.Status, toolCallElapsed(time.Duration(summaryStream.DurationMS) * time.Millisecond)}, " ")
+		mustClick(t, tt, header)
+		replay := galleryText("zh-Hans", "callReplaySummary")
+		bodyLine := func(n int) string { return strings.Trim(summaryStream.Summary[n], "*") }
+		if !tt.HasText(bodyLine(2)) || tt.HasText(summaryStream.Summary[2]) {
+			t.Fatal("completed summary did not open as formatted Markdown")
+		}
+		tt.Advance(time.Minute)
+		mustClick(t, tt, replay)
+		if d.summary.applied != 1 || tt.HasText(bodyLine(1)) || tt.HasText(replay) {
+			t.Fatal("replay should begin at the first received part, even after idling")
+		}
+		tt.Advance(5200 * time.Millisecond)
+		if d.summary.applied != 2 || !tt.HasText(bodyLine(1)) || tt.HasText(bodyLine(2)) {
+			t.Fatal("missing recorded interval between the second and third parts")
+		}
+		shot(t, tt, fmt.Sprintf("summary-stream-%d", width))
+		// Use the actual disclosure while the original completion is still pending.
+		runHeader := strings.Join([]string{o.Name, o.Summary, galleryText("zh-Hans", "callBusy"), toolCallElapsed(tt.Now().Sub(d.summary.started))}, " ")
+		mustClick(t, tt, runHeader)
+		tt.Advance(3 * time.Second)
+		if d.summary.row.open || !d.summary.started.IsZero() {
+			t.Fatal("folding should preserve the disclosure choice and allow completion")
+		}
+		mustClick(t, tt, header)
+		if !tt.HasText(bodyLine(1)) || !tt.HasText(bodyLine(2)) || !tt.HasText(replay) {
+			t.Fatal("reopened card lost its completion snapshot")
+		}
+	}
+}
+
+func TestToolCallSummaryKeepsMarkdownAcrossUpdates(t *testing.T) {
+	var r summaryReplay
+	for _, d := range []summaryDelta{{Part: 0, Text: "Check **"}, {Part: 0, Text: "layout**."}, {Part: 1, Text: "- 窄屏"}} {
+		r.appendDelta(d)
+	}
+	item := sessionItem{Type: "Reasoning", Status: "inProgress", Summary: r.parts}
+	tt := ui.NewTester(func(c *ui.Context) { item.detail(c, &r.row) }, 360, 240)
+	tt.Advance(time.Second)
+	if !tt.HasText("Check layout.") || !tt.HasText("窄屏") {
+		t.Fatal("Markdown formatting was lost at a delta or part boundary")
+	}
+	item.Status = "interrupted"
+	tt.Frame()
+	if !tt.HasText("Check layout.") || !tt.HasText("窄屏") {
+		t.Fatal("interruption discarded received summary text")
+	}
+	item.Status, item.Summary = "completed", []string{"Final `receipt`"}
+	tt.Frame()
+	if tt.HasText("Check layout.") || !tt.HasText("Final receipt") {
+		t.Fatal("final snapshot should replace provisional content once")
+	}
+}

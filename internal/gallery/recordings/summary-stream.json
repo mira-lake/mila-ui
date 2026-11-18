@@ -1,0 +1,27 @@
+{
+  "itemId": "layout-check",
+  "startedAt": "2025-01-01T12:00:00Z",
+  "deltas": [
+    {
+      "atMs": 6602,
+      "part": 0,
+      "text": "**Read the column widths**"
+    },
+    {
+      "atMs": 11668,
+      "part": 1,
+      "text": "**Check the active row**"
+    },
+    {
+      "atMs": 13509,
+      "part": 2,
+      "text": "**Verify the focus outline**"
+    }
+  ],
+  "durationMs": 13523,
+  "summary": [
+    "**Read the column widths**",
+    "**Check the active row**",
+    "**Verify the focus outline**"
+  ]
+}

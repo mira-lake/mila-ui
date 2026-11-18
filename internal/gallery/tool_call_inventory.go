@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/markdown"
 )
 
 type recordedToolHead struct {
@@ -310,11 +309,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 			state.input(c, "in", m.inputLanguage(), m.Input)
 		}
 		if head.key == "callHeadApproach" {
-			container := ui.Column(c.Key("thought")).FillWidth().MinWidth(0)
-			reader := ui.Local(container, "reader", func() markdown.MarkdownState { return markdown.MarkdownState{} })
-			container.Children(func() {
-				markdown.MarkdownReader(c.Key("text"), reader, m.Output, markdown.MarkdownReaderOptions{HideHeader: true, Height: 300, BodySize: 13, Label: text(head.nameKey())})
-			})
+			state.reasoning(c, m.Output, sessionRunning(m.Status))
 		} else {
 			if head.key == "callHeadImageView" {
 				ui.Image(c, capturedToolImage()).FillWidth().Height(240).Fit(ui.Contain).Label(m.Summary)
@@ -368,6 +363,9 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 				continue
 			}
 			d.renderMaterial(c, h, width)
+			if h.key == "callHeadApproach" && d.source == "families" {
+				d.summary.render(c, width)
+			}
 		}
 	})
 	if d.source != "reference" || d.reference != "authored" {

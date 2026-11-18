@@ -68,6 +68,7 @@ func readSession(data []byte) []sessionEntry {
 type sessionRowState struct {
 	open   bool
 	blocks map[string]*sessionBlock
+	reader *markdown.MarkdownState
 }
 
 type sessionBlock struct {
@@ -84,6 +85,25 @@ func snapshotLanguage(value string) string {
 		return "json"
 	}
 	return ""
+}
+
+// Keep the reader and its scroll position with this invocation across disclosures.
+func (s *sessionRowState) reasoning(c *ui.Context, source string, streaming bool) {
+	if source == "" {
+		return
+	}
+	if s.reader == nil {
+		s.reader = &markdown.MarkdownState{}
+	}
+	ui.Scroll(c.Key("summary")).FillWidth().MinWidth(0).MaxHeight(300).TrackScroll(&s.reader.Scroll).Children(func() {
+		markdown.MarkdownReader(c.Key("text"), s.reader, source, markdown.MarkdownReaderOptions{
+			Label: galleryText(c.Locale(), "callHeadApproachName"), HideHeader: true, BodySize: 13, Streaming: streaming,
+		})
+	})
+}
+
+func sessionRunning(status string) bool {
+	return status == "running" || status == "inProgress" || status == "in_progress"
 }
 
 func (s *sessionRowState) input(c *ui.Context, key, language, value string) {
@@ -221,10 +241,10 @@ func (entry *sessionEntry) header(locale string) card.ToolCallOptions {
 			o.Summary = strings.TrimSpace(strings.Trim(i.Summary[0], "*"))
 		}
 	}
-	switch i.Status {
-	case "running", "inProgress":
+	switch {
+	case sessionRunning(i.Status):
 		o.Busy, o.Status, o.HideStatusText = true, text("callBusy"), true
-	case "canceled", "cancelled", "interrupted":
+	case i.Status == "canceled" || i.Status == "cancelled" || i.Status == "interrupted":
 		o.Status, o.HideStatusText = text("callHeadDeleteStatus"), false
 	}
 	if i.Status == "failed" || (i.Exit != nil && *i.Exit != 0) {
@@ -285,9 +305,7 @@ func (i *sessionItem) detail(c *ui.Context, row *sessionRowState) {
 			row.block(c, "stderr", "stderr", "", i.Stderr, false)
 		}
 	case "Reasoning":
-		for _, s := range i.Summary {
-			ui.Text(c, strings.Trim(strings.TrimSpace(s), "*")).FontSize(13)
-		}
+		row.reasoning(c, strings.Join(i.Summary, "\n\n"), sessionRunning(i.Status))
 	}
 }
 
@@ -320,7 +338,9 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 			}
 			o := entry.header(c.Locale())
 			o.NameWidth = width
-			o.Detail = func() { i.detail(c, row) }
+			if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
+				o.Detail = func() { i.detail(c, row) }
+			}
 			card.ToolCall(c.Key(i.ID), &row.open, o)
 		}
 	})

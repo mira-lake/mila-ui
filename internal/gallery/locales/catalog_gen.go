@@ -186,6 +186,14 @@ func (msgs Messages) CallAskSkippedHint() string {
 	return Catalog.Format(msgs.locale, "callAskSkippedHint", nil)
 }
 
+// CallReplaySummary returns a localized message.
+func CallReplaySummary() string { return In(i18n.Locale()).CallReplaySummary() }
+
+// CallReplaySummary returns a localized message.
+func (msgs Messages) CallReplaySummary() string {
+	return Catalog.Format(msgs.locale, "callReplaySummary", nil)
+}
+
 // CallAskReplay returns a localized message.
 func CallAskReplay() string { return In(i18n.Locale()).CallAskReplay() }
 
