@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/radio"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 )
 
@@ -17,7 +18,16 @@ type recordedQuestion struct {
 	AllowCustomAnswer                                *bool
 	IsBlocking                                       bool
 	AskedAt, AskingTurnCompletedAt, AnswerReceivedAt time.Time
-	Options                                          []struct{ Label, Description string }
+	Options                                          []questionOption
+}
+
+type questionOption struct{ Label, Description string }
+
+func (o questionOption) description() string {
+	if o.Label == o.Description {
+		return ""
+	}
+	return o.Description
 }
 
 func (q *recordedQuestion) message() bool { return q.ResponseCapability == "message" }
@@ -136,7 +146,8 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 		case r.canQueue(q, now):
 			status = "callAskAsync"
 		default:
-			status, o.Attention = "callAskWait", true
+			status = "callAskWait"
+			o.StatusColor = c.Theme().Warning.Mix(c.Theme().TextMuted, .22)
 		}
 	case questionParked:
 		status = "callAskParked"
@@ -160,7 +171,7 @@ func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMateri
 func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, answer string) {
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 
-	ui.Text(c, q.Question).FillWidth().MinWidth(0).FontSize(13).FontWeight(600).LineHeight(1.45)
+	ui.Text(c, q.Question).FillWidth().MinWidth(0).FontSize(14).FontWeight(600).LineHeight(1.45)
 	hint := ""
 	switch r.phase {
 	case questionPending:
@@ -181,18 +192,7 @@ func (r *questionReplay) detail(c *ui.Context, q *recordedQuestion, answer strin
 			hint += " " + text("callAskIdleHint")
 		}
 	default:
-		if r.phase == questionHistory || r.phase == questionDelivered {
-			ui.Text(c, text("callAskChoices")).FontSize(11).TextColor(c.Theme().TextMuted)
-			for _, option := range q.Options {
-				line := option.Label
-				if option.Description != "" && option.Description != option.Label {
-					line += " · " + option.Description
-				}
-				ui.Text(c, line).FontSize(12).TextColor(c.Theme().TextMuted).FillWidth().MinWidth(0)
-			}
-		}
-		ui.Text(c, text("callAnswerLabel")).FontSize(11).TextColor(c.Theme().TextMuted)
-		ui.Text(c, answer).FontSize(13).FillWidth().MinWidth(0)
+		r.answerRecord(c, q, answer)
 		switch {
 		case r.phase == questionQueued:
 			hint = text("callAskQueuedHint")
@@ -218,7 +218,7 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 			action("callAskLater", button.Quiet, true, func() { r.phase, r.open = questionParked, false })
 			action("callAskQueue", button.Quiet, valid, func() { r.submit(q, true, c.Now()) })
 		}
-		action("callAskSend", button.Primary, valid, func() { r.submit(q, false, c.Now()) })
+		action("callAskSend", button.Neutral, valid, func() { r.submit(q, false, c.Now()) })
 	case questionParked:
 		action("callAskResume", button.Primary, true, func() { r.phase = questionPending })
 	case questionHistory, questionDelivered:
@@ -234,19 +234,74 @@ func (r *questionReplay) actions(c *ui.Context, q *recordedQuestion) {
 func (r *questionReplay) editor(c *ui.Context, q *recordedQuestion) {
 	ui.RadioGroup(c.Key("options"), func() {
 		for i, option := range q.Options {
-			radio := ui.Radio(c.Key(option.Label), &r.choice, i+1, option.Label).Label(option.Label).FillWidth().MinWidth(0)
-			if option.Description != "" && option.Description != option.Label {
-				radio.Description(option.Description)
-				ui.Text(c, option.Description).FillWidth().MinWidth(0).Padding(0, 0, 0, 24).FontSize(11).TextColor(c.Theme().TextMuted)
-			}
+			radio.Radio(c.Key(i+1), &r.choice, i+1, radio.Options{Label: option.Label, Description: option.description()})
 		}
 		if (q.AllowCustomAnswer != nil && *q.AllowCustomAnswer) || (q.AllowCustomAnswer == nil && q.message()) {
 			label := galleryText(c.Locale(), "callAskFree")
-			ui.Radio(c.Key("free"), &r.choice, -1, label).Label(label).FillWidth().MinWidth(0)
+			radio.Radio(c.Key("free"), &r.choice, -1, radio.Options{Label: label})
 		}
-	}).Label(galleryText(c.Locale(), "callAskChoices")).FillWidth().MinWidth(0).Gap(4)
+	}).Label(galleryText(c.Locale(), "callAskChoices")).FillWidth().MinWidth(0).MaxWidth(480).Gap(2)
 	if r.choice == -1 {
 		label := galleryText(c.Locale(), "callAskDraft")
-		textarea.TextArea(c.Key("draft"), &r.draft, textarea.TextAreaOptions{Label: label, Placeholder: label, MinLines: 1, MaxLines: 4}).FillWidth().MinWidth(0)
+		textarea.TextArea(c.Key("draft"), &r.draft, textarea.TextAreaOptions{Label: label, Placeholder: label, MinLines: 1, MaxLines: 4}).FillWidth().MinWidth(0).MaxWidth(480)
 	}
+}
+
+// A typed answer can match a label verbatim. Only mark a selected option
+// when the source or the replay identifies which choice the user made.
+func (r *questionReplay) answerRecord(c *ui.Context, q *recordedQuestion, answer string) {
+	chosen := r.choice
+	if r.phase == questionHistory && q.AllowCustomAnswer != nil && !*q.AllowCustomAnswer {
+		for i, option := range q.Options {
+			if option.Label == answer {
+				if chosen != 0 {
+					chosen = 0
+					break
+				}
+				chosen = i + 1
+			}
+		}
+	}
+	answerLabel := galleryText(c.Locale(), "callAnswerLabel")
+	if chosen <= 0 || r.phase == questionQueued {
+		ui.Column(c.Key("answer")).FillWidth().MinWidth(0).Gap(3).Children(func() {
+			ui.Text(c, answerLabel).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(c, answer).FillWidth().MinWidth(0).FontSize(14).LineHeight(1.45)
+		})
+	}
+	if r.phase == questionQueued || len(q.Options) == 0 {
+		return
+	}
+	t := c.Theme()
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(480).Gap(2).Children(func() {
+		for i, option := range q.Options {
+			selected := chosen == i+1
+			row := ui.Row(c).FillWidth().MinWidth(0).Padding(4, 8).Gap(9).AlignItems(ui.Start).Radius(5)
+			if selected {
+				row.Background(t.Text.Alpha(.045))
+			}
+			row.Children(func() {
+				mark := ui.Box(c).Size(14, 18).Center().Shrink(0).AccessHidden(true)
+				mark.Children(func() {
+					if selected {
+						ui.Icon(c, icons.Check()).Size(13, 13).TextColor(t.Text)
+					} else {
+						ui.Box(c).Size(3, 3).Radius(1.5).Background(t.TextMuted)
+					}
+				})
+				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+					title := ui.Text(c, option.Label).FillWidth().MinWidth(0).FontSize(13).LineHeight(1.45).TextColor(t.TextMuted)
+					if selected {
+						title.FontWeight(600).TextColor(t.Text)
+					}
+					if desc := option.description(); desc != "" {
+						ui.Text(c, desc).FillWidth().MinWidth(0).FontSize(12).LineHeight(1.4).TextColor(t.TextMuted)
+					}
+				})
+				if selected {
+					ui.Text(c, answerLabel).FontSize(11).TextColor(t.TextMuted).Shrink(0)
+				}
+			})
+		}
+	})
 }

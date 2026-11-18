@@ -85,6 +85,10 @@ tone := meter.ContextPercentColor(c, snapshot)`,
 	"docs/components/segmented.md":       `segmented.Segmented(c, &model.Selected, options, segmented.SegmentedOptions{Label: "View"})`,
 	"docs/components/checkbox-cards.md":  `checkboxcard.CheckboxCards(c, options, checkboxcard.Options{Label: "Notification channels"})`,
 	"docs/components/toggle-group.md":    `button.ToggleGroup(c, items, button.ToggleGroupOptions{Label: "Text formatting", IconOnly: true})`,
+	"docs/components/radio.md": `ui.RadioGroup(c, func() {
+    radio.Radio(c.Key("all"), &model.Notifications, "all", radio.Options{Label: "All activity"})
+    radio.Radio(c.Key("mentions"), &model.Notifications, "mentions", radio.Options{Label: "Mentions", Description: "Direct mentions and replies"})
+}).Label("Notifications")`,
 	"docs/components/radio-cards.md":     `radiocard.RadioCards(c, &model.Selected, options, radiocard.RadioCardsOptions{Label: "Layout"})`,
 	"docs/components/markdown-reader.md": `markdown.MarkdownReader(c, &reader, source, markdown.MarkdownReaderOptions{CopySource:true})`,
 	"docs/components/diff-viewer.md":     `diffviewer.DiffViewer(c, &comparison, diffviewer.DiffViewerOptions{Title: "config.go", Controls: true})`,

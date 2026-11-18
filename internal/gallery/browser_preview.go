@@ -475,6 +475,9 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		return
 	}
 	switch e.ID {
+	case "radio-basic":
+		renderRadio(c)
+		return
 	case "tool-call":
 		for _, entry := range menuSession {
 			if entry.Item.Type == "CommandExecution" {

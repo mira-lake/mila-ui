@@ -106,6 +106,10 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			}
 			mustClick(t, tt, header(m.Summary+" · "+m.question.Options[0].Label, "callAskNext"))
 			mustClick(t, tt, header(n.headerSummary(tc.locale), "callAskOriginal"))
+			if _, interactive := tt.AccessByRole(ui.RoleRadio, n.question.Answer); interactive {
+				t.Fatal("recorded answer is interactive")
+			}
+			shot(t, tt, "question-recorded-"+tc.locale)
 			click("callAskReplay")
 			checkSend(true)
 			if tt.HasText(text("callAskQueue")) || tt.HasText(text("callAskFree")) || tt.HasText(text("callAskLater")) {
