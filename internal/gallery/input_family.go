@@ -187,10 +187,12 @@ func (s *State) inputSections(kind string) []documentSection {
 }
 
 func renderInputExample(c *ui.Context, id string, d *inputExample) {
+	if id == "textarea-fixed" || id == "textarea-auto" {
+		textarea.TextArea(c, &d.Value, textAreaOptions(id, d, c.Locale()))
+		return
+	}
 	o := inputOptions(id, d, c.Locale())
 	switch id {
-	case "textarea-fixed", "textarea-auto":
-		textarea.TextArea(c, &d.Value, textAreaOptions(id, d, c.Locale()))
 	case "label-help":
 		errorText := ""
 		if d.Invalid {

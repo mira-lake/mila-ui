@@ -1,10 +1,11 @@
 package textarea_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/textarea"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/textarea"
 )
 
 func TestTextAreaGrowsForWrappedTextCapsScrollsAndShrinks(t *testing.T) {
@@ -133,5 +134,130 @@ func TestTextAreaFixedHeightKeepsFullDraft(t *testing.T) {
 	after, _ := tt.Access("Draft")
 	if before.H != after.Bounds.H || after.Value != value {
 		t.Fatal("fixed height grew or truncated the draft")
+	}
+}
+
+func TestTextAreaLineBounds(t *testing.T) {
+	opts := textarea.TextAreaOptions{Label: "Draft"}
+	value := ""
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(300).Children(func() { textarea.TextArea(c, &value, opts) })
+	}, 390, 500)
+	height := func(t *testing.T, valueToSet string, minLines, maxLines int) float32 {
+		t.Helper()
+		value, opts.MinLines, opts.MaxLines = valueToSet, minLines, maxLines
+		tt.Frame()
+		editor, ok := tt.Access("Draft")
+		if !ok || editor.Value != valueToSet || value != valueToSet {
+			t.Fatalf("line bounds changed the host's draft: editor=%+v value=%q", editor, value)
+		}
+		return editor.Bounds.H
+	}
+	draft := strings.Repeat("e\u0301 👩‍💻\n", 20)
+	for _, tc := range []struct {
+		name               string
+		value              string
+		minLines, maxLines int
+		wantLines          int
+	}{
+		{"default minimum", "", -1, 0, 3},
+		{"default maximum", draft, 0, -1, 8},
+		{"maximum below minimum", draft, 4, 2, 4},
+		{"default maximum below minimum", "", 9, 0, 9},
+		{"trailing blank line", "正文\n", 1, 8, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := height(t, tc.value, tc.minLines, tc.maxLines)
+			want := height(t, "", tc.wantLines, tc.wantLines)
+			if got != want {
+				t.Fatalf("height = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestTextAreaHostValueAndComposition(t *testing.T) {
+	const initial = "e\u0301 👩‍💻"
+	value := initial
+	var changes []string
+	var composing bool
+	opts := textarea.TextAreaOptions{Label: "Draft", MinLines: 1}
+	tt := ui.NewTester(func(c *ui.Context) {
+		editor := textarea.TextArea(c.Key("draft"), &value, opts)
+		composing = editor.Composing()
+		editor.OnChange(func() { changes = append(changes, value) })
+	}, 420, 400)
+	if err := tt.Click("Draft"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Compose("zhong", 5)
+	opts.Invalid, opts.MaxLines = true, 4
+	tt.Frame()
+	if !composing || !tt.Focused("Draft") || value != initial || len(changes) != 0 {
+		t.Fatalf("preedit leaked into the host or lost focus: composing=%t value=%q changes=%q", composing, value, changes)
+	}
+	tt.Type("中")
+	if composing || value != initial+"中" || len(changes) != 1 || changes[0] != value {
+		t.Fatalf("commit did not notify once: composing=%t value=%q changes=%q", composing, value, changes)
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if value != initial {
+		t.Fatalf("one undo did not restore the previous draft: %q", value)
+	}
+
+	tt.Compose("wen", 3)
+	changes = nil
+	value = "宿主替换\n第二行"
+	tt.Frame()
+	if composing || !tt.Focused("Draft") || value != "宿主替换\n第二行" || len(changes) != 0 {
+		t.Fatalf("host replacement lost ownership: composing=%t value=%q changes=%q", composing, value, changes)
+	}
+}
+
+func TestTextAreaEditorStopsTakingInputWhenDisabledOrUnmounted(t *testing.T) {
+	first, second := "first", "second"
+	showFirst := true
+	firstOpts := textarea.TextAreaOptions{Label: "First"}
+	tt := ui.NewTester(func(c *ui.Context) {
+		if showFirst {
+			textarea.TextArea(c.Key("first"), &first, firstOpts)
+		}
+		textarea.TextArea(c.Key("second"), &second, textarea.TextAreaOptions{Label: "Second"})
+	}, 400, 400)
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Compose("pending", 7)
+	firstOpts.Disabled = true
+	tt.Frame()
+	if active, _ := tt.TextInputActive(); active {
+		t.Fatal("disabled editor still owns native input")
+	}
+	tt.Type("blocked")
+	firstOpts.Disabled = false
+	tt.Frame()
+	if err := tt.Click("First"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Compose("pending", 7)
+	showFirst = false
+	tt.Frame()
+	tt.Frame()
+	tt.Type("unmounted")
+	if first != "first" || second != "second" {
+		t.Fatalf("input reached a disabled, absent or unfocused editor: first=%q second=%q", first, second)
+	}
+	showFirst = true
+	tt.Frame()
+	if err := tt.Click("Second"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnd)
+	tt.Type("!")
+	if first != "first" || second != "second!" {
+		t.Fatalf("editor identity leaked after remount: first=%q second=%q", first, second)
 	}
 }
