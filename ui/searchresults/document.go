@@ -14,13 +14,28 @@ type Range struct{ Start, End int }
 // version; a changed source requires a new Document and a new result batch.
 type Document struct{ id, version, title, path, text string }
 
-// NewDocument creates an immutable snapshot, normalizing CRLF to LF,
-// exactly as the native editor buffer does. Identity and version must be nonempty.
+// NewDocument creates an immutable snapshot with LF line endings. It also
+// collapses repeated CRs before an LF so passing Text to a native editor buffer
+// cannot change the byte offsets. Identity and version must be nonempty.
 func NewDocument(id, version, title, path, text string) *Document {
 	if id == "" || version == "" || !utf8.ValidString(text) {
 		return nil
 	}
-	text = strings.ReplaceAll(text, "\r\n", "\n")
+	if strings.Contains(text, "\r\n") {
+		var normalized strings.Builder
+		normalized.Grow(len(text))
+		for {
+			before, rest, found := strings.Cut(text, "\r\n")
+			if !found {
+				normalized.WriteString(before)
+				break
+			}
+			normalized.WriteString(strings.TrimRight(before, "\r"))
+			normalized.WriteByte('\n')
+			text = rest
+		}
+		text = normalized.String()
+	}
 	return &Document{id, version, title, path, text}
 }
 
