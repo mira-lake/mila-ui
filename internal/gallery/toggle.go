@@ -116,7 +116,7 @@ func switchOptions(index int, d *switchDemo, language string) toggle.SwitchOptio
 	switch index {
 	case 2:
 		o.OnIcon = icons.Check()
-		o.OffIcon = icons.Check()
+		o.OffIcon = icons.Minus()
 		o.TrackIcon = true
 	case 3:
 		o.Label = galleryText(language, "switchDarkMode")
@@ -245,7 +245,10 @@ func buildSwitchCode(index int, d *switchDemo, language string) string {
 		write(1, "", "", "", o)
 		b.WriteString("})")
 	} else {
-		onIcon, offIcon := "Check", "Check"
+		onIcon, offIcon := "", ""
+		if index == 2 {
+			onIcon, offIcon = "Check", "Minus"
+		}
 		if index == 3 {
 			onIcon, offIcon = "Moon", "Sun"
 		}

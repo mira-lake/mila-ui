@@ -74,7 +74,7 @@ func timerSamples(index int, language string) []timer.TimerOptions {
 		return []timer.TimerOptions{a, b, c}
 	case 3:
 		a, b, c := base, base, base
-		a.Duration, b.Duration, c.Duration = 83450*time.Millisecond, 12800*time.Millisecond, 3723000*time.Millisecond
+		a.Duration, b.Duration, c.Duration = 3723*time.Second, 3723*time.Second, 3723*time.Second
 		a.Format, b.Format, c.Format = timer.Clock, timer.Decimal, timer.Hours
 		return []timer.TimerOptions{a, b, c}
 	case 4:
@@ -83,7 +83,10 @@ func timerSamples(index int, language string) []timer.TimerOptions {
 			out[i] = base
 			out[i].Status = sample.status
 			out[i].Caption = timerCopy(language, sample.captionKey)
-			if sample.status == timer.Finished {
+			switch sample.status {
+			case timer.Ending:
+				out[i].Duration = 4 * time.Second
+			case timer.Finished:
 				out[i].Duration = 0
 			}
 		}
