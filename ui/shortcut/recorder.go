@@ -170,9 +170,8 @@ func renderConflictBanner(c *ui.Context, value *Chord, state *RecorderState, o R
 		Border(1, t.Warning.Alpha(0.45)).
 		Role(ui.RoleAlert)
 
-	if banner.FocusWithin() && banner.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
-		state.Cancel()
-		state.focusTrigger = true
+	if banner.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
+		state.cancelWithEscape(true)
 	}
 
 	banner.Children(func() {
@@ -270,7 +269,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 	}
 
 	if o.Disabled || c.WindowHidden() {
-		if state.recording || state.hasConflict || state.focusTrigger {
+		if state.recording || state.hasConflict || state.focusTrigger || state.escapeHeld {
 			state.Cancel()
 		}
 	}
@@ -342,7 +341,7 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			btn := button.Button(c, cancelLabel, button.ButtonOptions{
 				Icon:  icons.X(),
 				Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion},
-			}).Size(26, 26).Shrink(0).Tooltip(cancelLabel)
+			}).Size(26, 26).Shrink(0).Tooltip(cancelLabel).KeepFocus()
 			btn.OnClick(func() {
 				state.Cancel()
 				state.focusTrigger = true
@@ -440,19 +439,24 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 						stoppedAt = len(recordableChords)
 						for idx, ch := range recordableChords {
 							matched := trigger.Shortcut(ch.Modifiers, ch.Key)
-							if wasRecording && matched && !c.ShortcutRepeated() {
-								captured = true
-								capMods = ch.Modifiers
-								capKey = ch.Key
-								stoppedAt = idx + 1
-								break
+							if !matched || !wasRecording || c.ShortcutRepeated() {
+								continue
 							}
+							// Keep named keys claimed during composition, especially Enter.
+							if state.composing && (ch.Modifiers != 0 || ch.Key != ui.KeyEscape) {
+								continue
+							}
+							captured = true
+							capMods = ch.Modifiers
+							capKey = ch.Key
+							stoppedAt = idx + 1
+							break
 						}
 					}
 					if captured {
 						switch {
 						case capMods == 0 && capKey == ui.KeyEscape:
-							state.Cancel()
+							state.cancelWithEscape(false)
 						case capMods == 0 && (capKey == ui.KeyBackspace || capKey == ui.KeyDelete) && o.Clearable:
 							commitChange(Chord{}, ChangeCleared, nil)
 						default:
@@ -508,10 +512,6 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 						})
 					}
 				} else {
-					if state.HasConflict() && (trigger.Focused() || outer.FocusWithin()) && trigger.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
-						state.Cancel()
-						state.focusTrigger = true
-					}
 					if o.Clearable && !value.IsZero() && trigger.Focused() {
 						if (trigger.Shortcut(0, ui.KeyBackspace) || trigger.Shortcut(0, ui.KeyDelete)) && !c.ShortcutRepeated() {
 							commitChange(Chord{}, ChangeCleared, nil)
@@ -655,6 +655,20 @@ func Recorder(c *ui.Context, value *Chord, state *RecorderState, o RecorderOptio
 			bar.Background(bg).BorderColor(edge)
 		}
 
+		// The group owns Escape while any of its controls has focus. A detached
+		// footer also claims Escape for its own buttons.
+		if state.HasConflict() {
+			if outer.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
+				state.cancelWithEscape(true)
+			}
+		} else if state.escapeHeld {
+			// Repeats from the press that canceled capture or a conflict must
+			// not dismiss the enclosing overlay as soon as the recorder is idle.
+			state.escapeHeld = c.KeyDown(ui.KeyEscape)
+			if state.escapeHeld {
+				outer.Shortcut(0, ui.KeyEscape)
+			}
+		}
 		if state.HasConflict() && !o.HideConflictBanner {
 			c.Key("conflict")
 			renderConflictBanner(c, value, state, o)
