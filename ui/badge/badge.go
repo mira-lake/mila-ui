@@ -1,14 +1,15 @@
 package badge
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // BadgeTone selects a semantic fill from the current Appearance.
@@ -92,12 +93,11 @@ const (
 // Visibility rules:
 //   - Invisible hides the badge immediately (or scales smoothly to 0 in BadgeBox)
 //     while leaving target layout dimensions completely unchanged.
-//   - Presence != PresenceNone shows a presence indicator (dot by default unless
-//     Text is non-empty or Count > 0).
-//   - Dot renders an unadorned circular indicator.
+//   - Dot renders an unadorned circular indicator, ahead of Text and Count.
 //   - Non-empty Text renders that exact short label ("NEW", "v2").
 //   - Otherwise Count > 0 (or Count == 0 && ShowZero) formats Count capped by Max
-//     (99 when Max == 0, uncapped when Max < 0). Count <= 0 without ShowZero hides.
+//     (99 when Max == 0, uncapped when Max < 0).
+//   - Presence != PresenceNone supplies a dot when there is no text or count.
 //
 // When Color is non-zero (Color.A > 0), its opaque RGB fill overrides Tone and
 // selects light or dark foreground ink automatically for WCAG contrast.
@@ -145,11 +145,11 @@ type PresenceAvatarOptions struct {
 }
 
 // PresenceBadge returns a corner BadgeOptions preconfigured for circular avatars
-// or endpoint tiles (bottom-end circular rim dot).
+// or endpoint tiles (bottom-end circular rim dot). PresenceNone hides the indicator.
 func PresenceBadge(presence BadgePresence) BadgeOptions {
 	return BadgeOptions{
 		Presence: presence,
-		Dot:      true,
+		Dot:      presence != PresenceNone,
 		Anchor:   BadgeBottomEnd,
 		Overlap:  BadgeCircular,
 	}
@@ -185,45 +185,34 @@ func FormatBadgeCount(count, maxCap int) string {
 	return strconv.Itoa(count)
 }
 
-func badgeIsDot(o BadgeOptions) bool {
-	if o.Dot {
-		return true
-	}
-	if o.Presence != PresenceNone && o.Text == "" && o.Count <= 0 && !o.ShowZero {
-		return true
-	}
-	return false
+func badgeHasCount(o BadgeOptions) bool {
+	return o.Count > 0 || (o.Count == 0 && o.ShowZero)
 }
 
 // BadgeDisplayText returns the visible text rendered inside a pill badge, or ""
 // when o renders as a dot or is currently hidden.
 func BadgeDisplayText(o BadgeOptions) string {
-	if o.Invisible || badgeIsDot(o) {
+	if o.Invisible || o.Dot {
 		return ""
 	}
 	if o.Text != "" {
 		return o.Text
 	}
-	if o.Count > 0 || (o.Count == 0 && o.ShowZero) {
-		return FormatBadgeCount(max(0, o.Count), o.Max)
+	if badgeHasCount(o) {
+		return FormatBadgeCount(o.Count, o.Max)
 	}
 	return ""
 }
 
 // BadgeVisible reports whether o currently displays a visible indicator.
 func BadgeVisible(o BadgeOptions) bool {
-	if o.Invisible {
-		return false
-	}
-	if badgeIsDot(o) {
-		return true
-	}
-	return BadgeDisplayText(o) != ""
+	return !o.Invisible && (o.Dot || o.Presence != PresenceNone || o.Text != "" || badgeHasCount(o))
 }
 
 // AccessibleSummary returns the visible badge's accessible description, preferring
 // an explicit label, then display text, presence or an unread-dot description.
-// Invisible or empty badges return an empty string.
+// Invisible or empty badges return an empty string. Decorative suppresses the
+// rendered indicator's accessibility node, so a parent can expose this summary.
 func AccessibleSummary(c *ui.Context, o BadgeOptions) string {
 	if !BadgeVisible(o) {
 		return ""
@@ -349,10 +338,10 @@ func resolveBadgeColors(c *ui.Context, o BadgeOptions) badgeResolvedColors {
 	return out
 }
 
-func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, isDot bool, cutout ui.Color, ringWidth float32) ui.Element {
+func renderBadgeIndicator(c *ui.Context, o BadgeOptions, text string, cutout ui.Color, ringWidth float32) ui.Element {
 	colors := resolveBadgeColors(c, o)
 
-	if isDot {
+	if text == "" {
 		dotD := float32(8)
 		if o.Size == BadgeSmall {
 			dotD = 7
@@ -430,29 +419,30 @@ func Badge(c *ui.Context, o BadgeOptions) ui.Element {
 	if o.CutoutColor.A != 0 && !o.NoCutout {
 		ring = 1.5
 	}
-	return renderBadgeIndicator(c, o, BadgeDisplayText(o), badgeIsDot(o), o.CutoutColor, ring)
+	return renderBadgeIndicator(c, o, BadgeDisplayText(o), o.CutoutColor, ring)
 }
 
 // StatusBadge renders an inline status dot paired with a text label (for
-// example CLI, server, worker or build status rows).
+// example CLI, server, worker or build status rows). Invisible hides the dot
+// and its inferred status, leaving the row label. Decorative hides the entire
+// row from assistive technology.
 func StatusBadge(c *ui.Context, label string, o BadgeOptions) ui.Element {
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
 	dotOpts := o
-	if !badgeIsDot(dotOpts) && dotOpts.Text == "" && dotOpts.Count == 0 {
-		dotOpts.Dot = true
-	}
 	dotOpts.Decorative = true
-	dotOpts.NoCutout = true
 
-	row := ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Disabled(o.Disabled)
+	row := ui.Row(c).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).
+		Disabled(o.Disabled).AccessHidden(o.Decorative)
 	if !o.Decorative {
 		acc := label
 		if o.Label != "" {
 			acc = o.Label
-		} else if o.Presence != PresenceNone {
+		} else if !o.Invisible && o.Presence != PresenceNone {
 			status := PresenceText(c, o.Presence)
-			if status != "" && !strings.Contains(label, status) {
+			if label == "" {
+				acc = status
+			} else if status != "" && !strings.Contains(label, status) {
 				acc = i18n.Text(c, "presenceAccessible", map[string]any{"name": label, "status": status})
 			}
 		}
@@ -467,65 +457,65 @@ func StatusBadge(c *ui.Context, label string, o BadgeOptions) ui.Element {
 	row.Children(func() {
 		if !o.Invisible {
 			c.Key("dot")
-			renderBadgeIndicator(c, dotOpts, "", true, ui.Color{}, 0)
+			renderBadgeIndicator(c, dotOpts, "", ui.Color{}, 0)
 		}
-		ui.Text(c, label).FontSize(theme.FontBody).TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(!o.Decorative)
+		ui.Text(c, label).FontSize(theme.FontBody).TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 	})
 	return row
 }
 
 type badgeExitSnapshot struct {
-	text  string
-	isDot bool
+	opts BadgeOptions
+	text string
 }
+
+// The target can create its own keyed children in the same scope.
+type badgeBoxKey string
 
 // BadgeBox wraps target without changing target's layout dimensions and anchors
 // a corner count, dot or presence badge over it. Toggling Invisible (or Count
 // dropping to zero without ShowZero) scales the badge smoothly around its
-// corner anchor and omits the overlay node once settled at zero.
+// corner anchor and omits the overlay node once settled at zero. The overlay
+// leaves pointer input to the target.
 func BadgeBox(c *ui.Context, o BadgeOptions, target func()) ui.Element {
 	wrap := ui.Row(c).Shrink(0).Center().Disabled(o.Disabled)
 
 	visible := BadgeVisible(o)
 	last := ui.Local(wrap, "mila-badge-last", func() badgeExitSnapshot { return badgeExitSnapshot{} })
-	if visible {
-		last.text = BadgeDisplayText(o)
-		last.isDot = badgeIsDot(o)
-	}
 
 	targetScale := float32(0)
 	if visible {
 		targetScale = 1
 	}
 	var scale float32
-	if o.ReduceMotion || c.Preferences().ReduceMotion {
-		scale = targetScale
+	const scaleKey = "mila-badge-scale"
+	if o.ReduceMotion {
+		scale = wrap.Jump(scaleKey, targetScale)
 	} else {
 		anim := ui.Animation{Duration: 140 * time.Millisecond}
 		if visible {
 			anim = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .12}}
 		}
-		scale = wrap.AnimateTo("mila-badge-scale", targetScale, anim)
+		scale = wrap.AnimateTo(scaleKey, targetScale, anim)
 	}
 
 	wrap.Children(func() {
 		if target != nil {
-			c.Key("target")
 			target()
 		}
 		if scale <= .01 {
+			if !visible {
+				*last = badgeExitSnapshot{}
+			}
 			return
 		}
 
-		renderOpts := o
-		renderOpts.Invisible = false
-		text := BadgeDisplayText(renderOpts)
-		isDot := badgeIsDot(renderOpts)
-		if !visible {
-			// Preserve the outgoing pill/dot glyph while scaling down to 0.
-			text = last.text
-			isDot = last.isDot
+		if visible {
+			*last = badgeExitSnapshot{opts: o, text: BadgeDisplayText(o)}
 		}
+		renderOpts := last.opts
+		// The outgoing glyph is paint-only while it scales away.
+		renderOpts.Decorative = renderOpts.Decorative || !visible
 
 		cutout := renderOpts.CutoutColor
 		if cutout.A == 0 && !renderOpts.NoCutout {
@@ -552,8 +542,8 @@ func BadgeBox(c *ui.Context, o BadgeOptions, target func()) ui.Element {
 		onRight := (anchor == BadgeTopEnd || anchor == BadgeBottomEnd) != rtl
 		onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
 
-		c.Key("badge")
-		ind := renderBadgeIndicator(c, renderOpts, text, isDot, cutout, ringWidth).Absolute().ZIndex(1)
+		c.Key(badgeBoxKey("indicator"))
+		ind := renderBadgeIndicator(c, renderOpts, last.text, cutout, ringWidth).Absolute().ZIndex(1).IgnoreInput(true)
 		tx, ty := float32(-50), float32(-50)
 		if onRight {
 			ind.RightPercent(insetPct)
@@ -567,11 +557,11 @@ func BadgeBox(c *ui.Context, o BadgeOptions, target func()) ui.Element {
 		} else {
 			ind.TopPercent(insetPct)
 		}
-		if renderOpts.Offset != ([2]float32{}) {
-			ind.Translate(renderOpts.Offset[0], renderOpts.Offset[1])
-		}
 		if scale < .999 || scale > 1.001 {
 			ind.Scale(scale, scale)
+		}
+		if renderOpts.Offset != ([2]float32{}) {
+			ind.Translate(renderOpts.Offset[0], renderOpts.Offset[1])
 		}
 		ind.TranslatePercent(tx, ty)
 	})
@@ -589,6 +579,8 @@ func avatarInitials(name string) string {
 
 // PresenceAvatar renders a circular collaborator avatar or rounded-square
 // CLI/server tile with a bottom-end presence badge and surface cutout ring.
+// Invisible hides the presence indicator and its status from the accessible
+// name while keeping the avatar visible.
 func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 	t := c.Theme()
 	p := theme.Colors(t.Dark)
@@ -642,17 +634,6 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 		ReduceMotion: o.ReduceMotion,
 	}
 
-	status := o.StatusLabel
-	if status == "" && o.Presence != PresenceNone && !o.Invisible {
-		status = PresenceText(c, o.Presence)
-	}
-	accLabel := o.Name
-	if accLabel != "" && status != "" {
-		accLabel = i18n.Text(c, "presenceAccessible", map[string]any{"name": o.Name, "status": status})
-	} else if accLabel == "" {
-		accLabel = status
-	}
-
 	box := BadgeBox(c, bo, func() {
 		host := ui.Box(c).Size(size, size).Radius(radius).Clip().Shrink(0).Center().Background(bg)
 		if o.Shape == AvatarTile {
@@ -677,8 +658,21 @@ func PresenceAvatar(c *ui.Context, o PresenceAvatarOptions) ui.Element {
 		})
 	})
 	if o.Decorative {
-		box.AccessHidden(true)
-	} else if accLabel != "" {
+		return box.AccessHidden(true)
+	}
+	accLabel := o.Name
+	if !o.Invisible {
+		status := o.StatusLabel
+		if status == "" && o.Presence != PresenceNone {
+			status = PresenceText(c, o.Presence)
+		}
+		if accLabel == "" {
+			accLabel = status
+		} else if status != "" {
+			accLabel = i18n.Text(c, "presenceAccessible", map[string]any{"name": o.Name, "status": status})
+		}
+	}
+	if accLabel != "" {
 		box.Role(ui.RoleImage).Label(accLabel)
 	}
 	return box

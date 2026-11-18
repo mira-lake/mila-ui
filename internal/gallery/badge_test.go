@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +63,17 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 		t.Fatalf("Badge-01 Set 108 failed: count=%d", s.Badges.Forms[0].LiveCount)
 	}
 
+	// Badge-02: clearing unread removes the native dot summaries.
+	s.RestoreBrowserLocation("#components/Badge-02")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Unread notification"); !ok {
+		t.Fatal("Badge-02 missing unread dots")
+	}
+	mustClick(t, tt, "Mark read")
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Unread notification"); ok || s.Badges.Forms[1].DotUnread {
+		t.Fatal("Badge-02 still exposes unread dots after marking read")
+	}
+
 	// Badge-03: Visibility switch and zero auto-hide / ShowZero.
 	s.RestoreBrowserLocation("#components/Badge-03")
 	tt.Frame()
@@ -78,9 +90,12 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 	if s.Badges.Forms[2].UnreadCount != 0 {
 		t.Fatalf("Set to 0 failed: got %d", s.Badges.Forms[2].UnreadCount)
 	}
+	if _, ok := tt.Find("0"); ok {
+		t.Fatal("zero badge rendered before enabling ShowZero")
+	}
 	mustClick(t, tt, "Display 0 when count is zero (ShowZero)")
 	tt.Advance(400 * time.Millisecond)
-	if !s.Badges.Forms[2].ShowZero || !tt.HasText("0") {
+	if _, ok := tt.Find("0"); !s.Badges.Forms[2].ShowZero || !ok {
 		t.Fatal("enabling ShowZero did not render 0 badge")
 	}
 
@@ -129,6 +144,34 @@ func TestBadgeCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 		after := badgeCode(i, &d, "en")
 		if after == before || !strings.Contains(after, "Disabled: true") {
 			t.Fatalf("badgeCode(%d) did not invalidate on Disabled setting change: %s", i, after)
+		}
+	}
+}
+
+func TestBadgeGalleryNarrowVisibleContent(t *testing.T) {
+	for _, width := range []int{320, 390} {
+		for _, locale := range []string{"zh-Hans", "en"} {
+			for i, texts := range [][]string{
+				{"999+", badgeCopy(locale, "JumpOverflow")},
+				{badgeCopy(locale, "ClearDot"), badgeCopy(locale, "StatusWebhook")},
+				{badgeCopy(locale, "VisShowZero"), badgeCopy(locale, "VisResetZero")},
+				{"99+", badgeCopy(locale, "ToneNeutral")},
+				{"Aniseed Beta", badgeCopy(locale, "ToggleGateway")},
+				{badgeCopy(locale, "NavDrafts"), badgeCopy(locale, "NavNoEvent")},
+			} {
+				s := New()
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation(fmt.Sprintf("#components/Badge-%02d", i+1))
+				tt := ui.NewTester(s.View, width, 1000)
+				tt.SetLocale(locale)
+				for _, name := range texts {
+					bounds, ok := tt.Find(name)
+					if !ok || bounds.W <= 0 || bounds.H <= 0 || bounds.X <= 0 || bounds.X+bounds.W >= float32(width) {
+						t.Errorf("Badge-%02d width=%d locale=%s: %q bounds=%v, found=%v", i+1, width, locale, name, bounds, ok)
+					}
+				}
+				s.Close()
+			}
 		}
 	}
 }
