@@ -610,6 +610,7 @@
   "windowFailed": "Compaction failed",
   "windowMismatch": "Categories do not match the total; the grid shows total usage.",
   "windowOver": "Usage exceeds the context window; the grid shows window capacity.",
+  "windowLastCompaction": "Last compaction: {receipt}",
   "windowReleased": "Freed {amount}",
   "windowRunning": "Summarizing older messages",
   "windowThreshold": "Compaction threshold: {percent}%",

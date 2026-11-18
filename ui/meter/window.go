@@ -90,6 +90,7 @@ type contextWindowLocal struct {
 	phase           ContextCompactionPhase
 	phaseAt         time.Time
 	receiptReveal   bool
+	lastReceipt     ContextCompaction
 }
 
 // ContextWindow adds an approximate occupancy map and host-reported compaction
@@ -154,6 +155,10 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		s.phaseAt = c.Now()
 		s.receiptReveal = o.Compaction.Phase == ContextCompactionDone
 	}
+	switch o.Compaction.Phase {
+	case ContextCompactionDone, ContextCompactionFailed, ContextCompactionCancelled:
+		s.lastReceipt = ContextCompaction{Phase: o.Compaction.Phase, Detail: o.Compaction.Detail, Released: o.Compaction.Released}
+	}
 	open := o.Usage.Expanded == nil || *o.Usage.Expanded
 	hovered, focused := -1, -1
 	clearInspection := func() {
@@ -186,7 +191,24 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 			used, limit, known := contextUsageTrackReading(v, items)
 			if !open && known {
-				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount})
+				options := usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount}
+				if o.Compaction.Phase == ContextCompactionRunning && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
+					epoch, surface, outline := s.phaseAt, c.Theme().Surface, c.Theme().Text.Alpha(.55)
+					options.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
+						amount := contextWindowTarget(item, o.Compaction.Targets)
+						if amount == 0 {
+							return
+						}
+						box.W *= float32(amount / item.value)
+						if reduced {
+							p.Stroke(box, outline, 1, 1/p.Scale())
+							return
+						}
+						p.Fill(box, item.color.Mix(surface, contextWindowPulse(p.Now().Sub(epoch).Seconds())), 0)
+						p.AnimationFrameRate(30)
+					}
+				}
+				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, options)
 				if v.CategoriesEstimated {
 					track.Background(c.Theme().Border).Radius(capacityTrackRadius(4))
 				}
@@ -203,7 +225,11 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Padding(theme.SpaceInline, 0, 0).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": contextWindowDisplayed(v.Remaining, display[2], s.progress)})).FontSize(theme.FontCaption).FontFeatures("tnum")
+					available := ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": contextWindowDisplayed(v.Remaining, display[2], s.progress)})).FontSize(theme.FontCaption).FontFeatures("tnum")
+					if s.lastReceipt.Phase != ContextCompactionIdle {
+						receipt := i18n.Text(c, "windowLastCompaction", map[string]any{"receipt": contextWindowReceiptText(c, s.lastReceipt)})
+						available.Focusable().TabStop(true).Description(receipt).Tooltip(receipt)
+					}
 					if o.Usage.Buffer != nil {
 						label := o.ReserveLabel
 						if label == "" {
@@ -333,7 +359,7 @@ func contextWindowPercent(c *ui.Context, v ContextSnapshot) ui.Element {
 		Padding(2, 6).Radius(5).Background(ContextPercentColor(c, v).Alpha(alpha))
 }
 
-func contextWindowStatus(c *ui.Context, o ContextCompaction) {
+func contextWindowReceiptText(c *ui.Context, o ContextCompaction) string {
 	label := i18n.Text(c, "indicatorUnknown", nil)
 	if o.Phase == ContextCompactionIdle {
 		label = o.Detail
@@ -354,7 +380,11 @@ func contextWindowStatus(c *ui.Context, o ContextCompaction) {
 	if o.Detail != "" && o.Phase != ContextCompactionIdle {
 		label += " · " + o.Detail
 	}
+	return label
+}
+
+func contextWindowStatus(c *ui.Context, o ContextCompaction) {
 	// Retain the explicit receipt for assistive technology without a visible
 	// result row, a second spinner or any contribution to the card's geometry.
-	ui.Box(c).Absolute().Size(0, 0).Role(ui.RoleStatus).Label(label)
+	ui.Box(c).Absolute().Size(0, 0).Role(ui.RoleStatus).Label(contextWindowReceiptText(c, o))
 }

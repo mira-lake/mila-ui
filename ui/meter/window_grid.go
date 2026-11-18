@@ -100,6 +100,22 @@ func contextWindowCellProgress(i int, progress float32) float32 {
 	return max(0, min(1, (progress-lag)/(1-lag)))
 }
 
+func contextWindowTarget(item usageTrackItem, targets []ContextCompactionTarget) float64 {
+	var amount float64
+	if item.key.kind == 0 && item.key.ID != "" {
+		for _, target := range targets {
+			if target.CategoryID == item.key.ID && contextFinite(target.Amount) && target.Amount > 0 && target.Amount <= item.value {
+				amount = max(amount, target.Amount)
+			}
+		}
+	}
+	return amount
+}
+
+func contextWindowPulse(seconds float64) float32 {
+	return float32(.1 + .6*math.Pow(math.Max(0, math.Sin(seconds*math.Pi*2/1.25)), 2))
+}
+
 func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions, s *contextWindowLocal, items []usageTrackItem, hovered *int, reduced bool) {
 	grid := ui.Box(c).FillWidth().MinWidth(0).AspectRatio(float32(contextWindowColumns) / contextWindowRows)
 	label := i18n.Text(c, "usageContext", nil) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
@@ -141,13 +157,11 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 		if item.key.kind != 0 {
 			continue
 		}
-		for _, target := range o.Compaction.Targets {
-			if target.CategoryID != item.key.ID || !contextFinite(target.Amount) || target.Amount <= 0 || target.Amount > item.value || !contextWindowAmountValid(v.Window) || v.Window.Amount <= 0 {
-				continue
-			}
+		amount := contextWindowTarget(item, o.Compaction.Targets)
+		if amount > 0 && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
 			for i := range affected {
 				at := (float64(i) + .5) / contextWindowCells * v.Window.Amount
-				if at >= start && at < start+target.Amount {
+				if at >= start && at < start+amount {
 					affected[i] = true
 				}
 			}
@@ -168,8 +182,7 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 			color := s.fromColors[i].Mix(cell.color, progress)
 			if phase == ContextCompactionRunning && affected[i] && !reduced {
 				t := p.Now().Sub(epoch).Seconds() - math.Min(.36, float64(i)/contextWindowCells*.36)
-				wave := math.Pow(math.Max(0, math.Sin(t*math.Pi*2/1.25)), 2)
-				color = color.Mix(surface, float32(.1+.6*wave))
+				color = color.Mix(surface, contextWindowPulse(t))
 				running = true
 			}
 			if phase == ContextCompactionDone && s.receiptReveal && summary != "" && cell.key.ID == summary && s.progress < 1 && !reduced {
@@ -182,6 +195,9 @@ func contextWindowGrid(c *ui.Context, v ContextSnapshot, o ContextWindowOptions,
 				usageReservePaint(p, box, color, surface, 2)
 			} else {
 				p.Fill(box, color, 2)
+			}
+			if phase == ContextCompactionRunning && affected[i] && reduced {
+				p.Stroke(box, border.Alpha(.65), 2, 1/p.Scale())
 			}
 			if cell.key.kind == 4 {
 				points := [2][2]float32{{box.X + 2, box.Y + 2}, {box.X + box.W - 2, box.Y + box.H - 2}}
