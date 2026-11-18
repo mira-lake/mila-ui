@@ -9,12 +9,11 @@ import (
 // menu items, styled with StyleMenuPanel/StyleMenuItem. Native MyGo owns opening,
 // keys, positioning, dismissal and focus return. Parts expire after this build.
 func MenuButton(c *ui.Context, open *bool, label string, o ButtonOptions) ui.MenuParts {
-	return menuButton(c, open, label, o, o.Style)
+	return styleMenuButton(c, ui.MenuBase(c, open), label, o, o.Style)
 }
 
 // Content can be icon-only while its face belongs to a joined action.
-func menuButton(c *ui.Context, open *bool, label string, o ButtonOptions, face ButtonStyle) ui.MenuParts {
-	p := ui.MenuBase(c, open)
+func styleMenuButton(c *ui.Context, p ui.MenuParts, label string, o ButtonOptions, face ButtonStyle) ui.MenuParts {
 	StyleButton(c, p.Trigger, face).Label(label)
 	if p.Open() && !p.Trigger.IsDisabled() {
 		t := c.Theme()
@@ -48,7 +47,8 @@ func menuButton(c *ui.Context, open *bool, label string, o ButtonOptions, face B
 
 // SplitButton joins a main action to a separate menu trigger. The main action
 // never opens the menu. menuLabel names the menu's purpose for icon-only use.
-// The caller owns open, actions and menu outcomes. Native MyGo owns focus/keys.
+// Keep open non-nil with the split's identity. When the split becomes disabled
+// or busy, its menu closes. The caller owns actions and menu outcomes.
 func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o ButtonOptions) (ui.Element, ui.MenuParts) {
 	var action ui.Element
 	var menuParts ui.MenuParts
@@ -59,7 +59,14 @@ func SplitButton(c *ui.Context, open *bool, label, menuLabel string, o ButtonOpt
 		c.Key("menu-action")
 		menu := ButtonOptions{Style: main.Style, Icon: icons.ChevronDown()}
 		menu.Style.IconOnly = true
-		menuParts = menuButton(c, open, menuLabel, menu, main.Style)
+		parts := ui.MenuBase(c, open)
+		if *open && action.IsDisabled() {
+			// MenuBase handles input against the previously built trigger.
+			// Apply this build's availability before Popup can dispatch a choice.
+			*open = false
+			parts.Trigger.Expanded(false)
+		}
+		menuParts = styleMenuButton(c, parts, menuLabel, menu, main.Style)
 		menuParts.Trigger.Scale(1, 1)
 		r := c.Theme().Radius
 		if c.Direction() == ui.RightToLeft {

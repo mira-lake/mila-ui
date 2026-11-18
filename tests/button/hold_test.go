@@ -2,11 +2,13 @@ package button_test
 
 import (
 	"bytes"
+	"fmt"
+	"testing"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
-	"time"
 )
 
 func TestHoldButtonContinuousPointerAndOnceOnly(t *testing.T) {
@@ -199,5 +201,63 @@ func TestHoldButtonResetNeedsFreshInput(t *testing.T) {
 		if calls != 2 {
 			t.Fatal("fresh input did not rearm after immediate host reset")
 		}
+	}
+}
+
+func TestHoldButtonScopedActionKeysAndEscape(t *testing.T) {
+	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
+		t.Run(fmt.Sprint(key), func(t *testing.T) {
+			var confirmed bool
+			var confirms, hostActions, escapes int
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Column(c).Children(func() {
+					c.OnShortcut(0, key, func() { hostActions++ })
+					c.OnShortcut(0, ui.KeyEscape, func() { escapes++ })
+					button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
+						OnConfirm: func() { confirms++ },
+					})
+					ui.Button(c, "Next")
+				})
+			}, 300, 120)
+			tt.Key(0, ui.KeyTab)
+			if !tt.Focused("Hold") {
+				t.Fatal("Hold did not receive focus")
+			}
+			tt.KeyDown(key)
+			tt.Advance(300 * time.Millisecond)
+			if hostActions != 0 {
+				t.Fatalf("holding the focused button fired the host action %d times", hostActions)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Advance(time.Second)
+			if confirmed || confirms != 0 || escapes != 1 {
+				t.Fatalf("Escape did not cancel and reach the host: confirmed=%v confirms=%d escapes=%d", confirmed, confirms, escapes)
+			}
+			tt.KeyUp(key)
+			tt.KeyDown(key)
+			tt.Advance(600 * time.Millisecond)
+			if !confirmed || confirms != 1 || hostActions != 0 {
+				t.Fatalf("fresh hold failed: confirmed=%v confirms=%d hostActions=%d", confirmed, confirms, hostActions)
+			}
+		})
+	}
+}
+
+func TestHoldButtonHostDisablesAsItHidesAtDeadline(t *testing.T) {
+	var hidden, confirmed bool
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Hidden(hidden).Children(func() {
+			button.HoldButton(c, &confirmed, "Hold", button.HoldButtonOptions{
+				Style: button.ButtonStyle{Disabled: hidden},
+			})
+		})
+	}, 300, 100)
+	tt.Key(0, ui.KeyTab)
+	tt.KeyDown(ui.KeyEnter)
+	tt.Advance(599 * time.Millisecond)
+	hidden = true
+	tt.Advance(time.Millisecond)
+	if confirmed {
+		t.Fatal("host disable did not cancel the hold at the deadline")
 	}
 }

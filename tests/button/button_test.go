@@ -1,10 +1,12 @@
 package button_test
 
 import (
+	"fmt"
+	"testing"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"testing"
 )
 
 func TestNativeActionsAndIdentity(t *testing.T) {
@@ -82,5 +84,47 @@ func TestNativeActionsAndIdentity(t *testing.T) {
 	}
 	if count != 3 {
 		t.Fatalf("re-enabled action count=%d", count)
+	}
+}
+
+func TestStyleButtonPreservesNativeDisabled(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("busy=%v", busy), func(t *testing.T) {
+			disabled := true
+			calls := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Padding(12).Background(c.Theme().Background).Children(func() {
+					b := ui.Button(c, "Action").Disabled(disabled)
+					button.StyleButton(c, b, button.ButtonStyle{Variant: button.Primary, Busy: busy}).OnClick(func() { calls++ })
+					ui.Button(c, "Next")
+				})
+			}, 300, 120)
+			info, ok := tt.AccessByRole(ui.RoleButton, "Action")
+			if !ok || !info.Disabled || info.Busy != busy {
+				t.Fatalf("native disabled/busy state lost: %+v, found=%v", info, ok)
+			}
+			x, y := int(info.Bounds.X)+8, int(info.Bounds.Y)+8
+			dimmed := tt.Image().RGBAAt(x, y)
+			tt.ClickAt(info.Bounds.X+30, info.Bounds.Y+18)
+			tt.Key(0, ui.KeyTab)
+			if calls != 0 || !tt.Focused("Next") {
+				t.Fatalf("disabled action took input: calls=%d, focused=%v", calls, tt.Focused("Action"))
+			}
+			tt.Move(0, 0)
+			disabled = false
+			tt.Frame()
+			if tt.Image().RGBAAt(x, y) == dimmed {
+				t.Fatal("removing native disabled state did not restore face contrast")
+			}
+			if !busy {
+				if err := tt.Click("Action"); err != nil {
+					t.Fatal(err)
+				}
+				if calls != 1 {
+					t.Fatalf("enabled action fired %d times, want 1", calls)
+				}
+			}
+		})
 	}
 }
