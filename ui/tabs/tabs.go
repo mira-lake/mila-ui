@@ -58,7 +58,7 @@ type tabsLocal struct {
 	strip              ui.ScrollState
 	reveal             bool
 	suppressRevealOnce bool
-	focusAfterClose    bool
+	closeFocusID       string
 	drag               tabDragState
 	overflow           tabOverflow
 }
@@ -148,7 +148,11 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 						item := item
 						i := i
 						c.Key(item.ID)
-						tab := tabs.Tab(i).Label(item.Label).Tooltip(item.Label).Description(item.Attention).Disabled(item.Disabled)
+						tip := item.Label
+						if item.Attention != "" {
+							tip += "\n" + item.Attention
+						}
+						tab := tabs.Tab(i).Label(item.Label).Tooltip(tip).Description(item.Attention).Disabled(item.Disabled)
 						elements[i] = tab
 						hovered[i] = tab.Hovered() && !item.Disabled && !o.Disabled
 						on := selected >= 0 && index == i
@@ -175,12 +179,16 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 							tab.KeyShortcuts(ui.Alt|ui.Shift, ui.KeyLeft).KeyShortcuts(ui.Alt|ui.Shift, ui.KeyRight)
 						}
 						closeLabel := ""
+						closeTabFocused := false
 						if item.Closable {
 							closeLabel = i18n.Text(c, "tabsClose", map[string]any{"label": item.Label})
+							closeTabFocused = tab.Focused()
 						}
 						closeTab := func() {
 							if o.OnClose != nil && !item.Disabled && !o.Disabled {
-								local.focusAfterClose = true
+								if closeTabFocused || item.ID == local.shownID {
+									local.closeFocusID = item.ID
+								}
 								o.OnClose(item.ID)
 							}
 						}
@@ -212,7 +220,7 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 									Size:         button.Small,
 									Disabled:     o.OnClose == nil,
 									ReduceMotion: true,
-								}).TabStop(false).OnClick(closeTab)
+								}).TabStop(false).KeepFocus().OnClick(closeTab)
 							}
 							if item.Closable && o.OnClose != nil {
 								c.OnShortcut(0, ui.KeyDelete, closeTab)
@@ -384,13 +392,13 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 		}
 	}
 
+	suppressReveal := local.suppressRevealOnce
+	local.suppressRevealOnce = false
 	if hasRevealTarget && !local.reveal {
 		local.reveal = true
 		c.After(0)
 	} else if selected >= 0 && (local.shownID != *selectedID || previousIndex != selected) {
-		if local.suppressRevealOnce && local.shownID == *selectedID {
-			local.suppressRevealOnce = false
-		} else {
+		if !suppressReveal || local.shownID != *selectedID {
 			// Wait for committed geometry, then reveal only inside this strip.
 			// ScrollIntoView would also move an enclosing page on first mount.
 			local.reveal = true
@@ -421,13 +429,16 @@ func Tabs(c *ui.Context, selectedID *string, items []TabItem, o TabsOptions) ui.
 		}
 	}
 	local.shownID = *selectedID
-	if local.focusAfterClose {
-		if selected >= 0 {
-			local.selected.Focus(c)
-		} else if o.OnAdd != nil {
-			local.add.Focus(c)
+	if local.closeFocusID != "" {
+		// Return focus only when the host removed the active or focused tab.
+		if !o.Disabled && tabIndexByID(items, local.closeFocusID) < 0 {
+			if selected >= 0 {
+				local.selected.Focus(c)
+			} else if o.OnAdd != nil {
+				local.add.Focus(c)
+			}
 		}
-		local.focusAfterClose = false
+		local.closeFocusID = ""
 	}
 	return root
 }

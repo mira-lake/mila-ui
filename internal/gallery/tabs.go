@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -143,24 +144,14 @@ func (d *tabsDemo) reorder(id string, toIndex int) {
 }
 
 func (d *tabsDemo) resetOrder(index int) {
-	existing := make(map[string]*tabsPage, len(d.Pages))
-	for _, p := range d.Pages {
-		existing[p.ID] = p
-	}
 	keys := defaultTabsKeys(index)
-	next := make([]*tabsPage, 0, len(keys))
-	for _, key := range keys {
-		id := strings.ToLower(key)
-		if p, ok := existing[id]; ok {
-			next = append(next, p)
-		} else {
-			next = append(next, &tabsPage{ID: id, Key: key})
+	slices.SortFunc(d.Pages, func(a, b *tabsPage) int {
+		// The original pages have number zero. Added pages follow in creation order.
+		if a.Number != b.Number {
+			return cmp.Compare(a.Number, b.Number)
 		}
-	}
-	d.Pages = next
-	if d.Selected == "" {
-		d.Selected = "overview"
-	}
+		return cmp.Compare(slices.Index(keys, a.Key), slices.Index(keys, b.Key))
+	})
 }
 
 func tabsOrderSummaryText(d *tabsDemo, language string) string {
@@ -282,7 +273,7 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 func (s *State) tabsSections(index int) []documentSection {
 	d := &s.Tabs.Forms[index]
 	return []documentSection{{ID: "usage", Title: tabsCopy(s.locale, "Usage"), Body: func(c *ui.Context, width float32) {
-		s.documentExample(c, documentExampleOptions{ID: "usage", Label: tabsCopy(c.Locale(), "Usage"), Code: tabsCode(index, d, c.Locale()), Preview: func() {
+		s.documentExample(c, documentExampleOptions{ID: tabsIDs[index], Label: tabsCopy(c.Locale(), "Usage"), Code: tabsCode(index, d, c.Locale()), Preview: func() {
 			ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).Children(func() { renderTabs(c, index, d, false) })
 		}, Settings: func() {
 			ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {

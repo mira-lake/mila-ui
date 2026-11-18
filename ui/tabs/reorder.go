@@ -129,6 +129,16 @@ func stepTabDrag(
 		} else {
 			dx, _, dragging := elements[cur].Dragged()
 			sysCanceled := elements[cur].PressCanceled()
+			if len(d.slots) > 0 && !slices.EqualFunc(d.slots, items, func(slot tabSlot, item TabItem) bool {
+				return slot.id == item.ID
+			}) {
+				// The host changed the order or membership under the pointer.
+				// Stay canceled until release so this press cannot start a new drag.
+				d.canceled = true
+				d.lifted = false
+				d.slots = nil
+				d.suppressID = d.pressID
+			}
 			if dragging {
 				if d.lifted && !d.canceled && list.Shortcut(0, ui.KeyEscape) {
 					d.canceled = true
@@ -175,33 +185,33 @@ func stepTabDrag(
 				from := cur
 				to := d.toIndex
 				visX := d.dragVisualX
-				slotsCopy := slices.Clone(d.slots)
+				slots := d.slots
 				if d.lifted || d.canceled || sysCanceled {
 					d.suppressID = releasedID
 				}
 				d.resetActive()
 
-				if wasLifted && len(slotsCopy) == len(items) {
+				if wasLifted && len(slots) == len(items) {
 					if to != from && to >= 0 && to < len(items) {
 						d.awaitCommitID = releasedID
 						d.awaitCommitFrom = from
 						d.awaitCommitTo = to
 						d.awaitVisualX = visX
-						d.awaitSlots = slotsCopy
-						local.suppressRevealOnce = releasedID != selectedID
+						d.awaitSlots = slots
 						list.SetChanged().OnChange(func() {
+							local.suppressRevealOnce = releasedID != selectedID
 							o.OnReorder(releasedID, to)
 						})
 					} else {
-						residual := visX - slotsCopy[from].x
+						residual := visX - slots[from].x
 						if !reduced && abs32(residual) > .5 {
 							d.settleID = releasedID
 							d.settleResidualX = residual
 							d.settleSeeded = false
 						}
 					}
-				} else if sysCanceled && len(slotsCopy) == len(items) {
-					residual := visX - slotsCopy[from].x
+				} else if sysCanceled && len(slots) == len(items) {
+					residual := visX - slots[from].x
 					if !reduced && abs32(residual) > .5 {
 						d.settleID = releasedID
 						d.settleResidualX = residual
