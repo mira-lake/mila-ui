@@ -9,6 +9,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+const (
+	treePopupEdge = 4
+	treePopupGap  = 5
+	treeIndent    = 16
+	treeMaxIndent = 64
+)
+
 // TreeSelectNode is a caller-owned local choice with a stable, nonempty ID,
 // unique across the whole tree. Labels may repeat. Selectable explicitly allows
 // confirmation, including on branches; its zero value makes a category only.
@@ -86,6 +93,7 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		Clearable: o.Clearable, Disabled: o.Disabled, Invalid: o.Invalid, Loading: o.Loading,
 		Error: o.Error, MissingLabels: o.MissingLabels, Appearance: o.Appearance}
 	frame := selectFrame(c, options)
+	disabled := frame.IsDisabled()
 	label, glyph := treeSelectLabel(*selected, nodes, o.MissingLabels)
 	firstLabel := label
 	if multiple != nil && len(*multiple) > 1 {
@@ -157,28 +165,37 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, options.Variant).TabStop(false).
 			OnClick(func() { state.open = !state.open; state.trigger.Focus(c) })
 	})
-	if o.Disabled {
+	if disabled {
 		state.open = false
 	}
 	// Native focus is committed independently of construction order. Reconcile
 	// hidden descendants before building the tree, without touching selection.
-	treeFocused := multiple != nil && state.popup.FocusWithin(c)
+	panelFocused := state.popup.FocusWithin(c)
+	rowFocused := false
 	for id, n := range state.nodes {
-		treeFocused = treeFocused || n.handle.FocusWithin(c)
+		panelFocused = panelFocused || n.handle.FocusWithin(c)
 		if n.handle.Focused(c) {
+			rowFocused = true
 			state.active = id
 		}
 	}
 	target, visible := treeSelectFocus(nodes, state, state.active, *selected)
 	// Resolve Tab/blur before constructing the overlay so a closed popup
 	// cannot linger until a later native frame. Do not reclaim the new focus.
-	unavailable := target == "" || o.Loading || o.Error != ""
-	leavingTree := state.hadTreeFocus && !treeFocused && !frame.PressedInside()
-	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin() && !(multiple != nil && treeFocused)) {
+	showStatus := o.Loading || o.Error != ""
+	unavailable := target == "" || showStatus
+	leavingTree := state.hadTreeFocus && !panelFocused && !frame.PressedInside()
+	if state.open && wasOpen && (leavingTree || unavailable && !frame.FocusWithin() && !panelFocused) {
 		state.open = false
 	}
+	// When host data replaces the focused tree with status or no rows, keep
+	// the popup readable and return its vanished row's focus to the trigger.
+	toTrigger := state.open && (unavailable && rowFocused || showStatus && panelFocused)
+	if toTrigger {
+		state.trigger.Focus(c)
+	}
 	confirm := func(id string) {
-		if o.Disabled || o.Loading || o.Error != "" {
+		if disabled || o.Loading || o.Error != "" {
 			return
 		}
 		if multiple != nil {
@@ -194,12 +211,17 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 	}
 	var panel ui.Element
 	if state.open {
+		width, height := c.Size()
+		anchor := state.trigger.Bounds(c)
+		// Reserve the window edge, anchor gap and panel padding/border.
+		const inset = treePopupEdge + treePopupGap + 2*(selectPopupPadding+selectPopupBorder)
+		room := max(1, min(selectPopupMaxHeight, max(anchor.Y, height-anchor.Y-anchor.H)-inset))
 		ui.Overlay(c, func() {
 			// Tooltips and other overlays must not shift this tree's identity.
 			c.Key(state)
 			panel = ui.Box(c).Bind(&state.popup).Role(ui.RolePopup).OnClick(func() {})
 			panel.Children(func() {
-				selectPopup(c, panel, frame, options, func() {
+				selectPopupViewport(c, panel, frame, options, width, room, func() {
 					if selectStatus(c, options) {
 						return
 					}
@@ -221,28 +243,14 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 					if multiple == nil {
 						treeBody()
 					} else {
-						ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-							tagHeight := float32(0)
-							if len(*multiple) > 0 {
-								treeMultiTags(c, multiple, nodes, o)
-								tagHeight = float32(min(len(*multiple), 2)*32 + 4)
-								ui.Box(c).FillWidth().Height(1).Shrink(0).Background(c.Theme().Border).AccessHidden(true)
-							}
-							_, height := c.Size()
-							room := max(float32(64), min(float32(280), height-40))
-							if tagHeight > 0 {
-								room -= tagHeight + 13
-							}
-							c.Key("tree-viewport")
-							ui.Scroll(c).FillWidth().MinWidth(0).MaxHeight(room).Shrink(0).Children(treeBody)
-						})
+						treeMultiPopupBody(c, multiple, nodes, o, room, treeBody)
 					}
 				})
 			})
 			// Tab order follows AttachTo's anchor. Keep the native anchor on the
 			// focusable trigger, while accounting for the shared frame's 1-DIP
 			// border so the popup still aligns with the complete field.
-			panel.AttachTo(trigger, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(5, 0, 0)
+			panel.AttachTo(trigger, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(treePopupGap, 0, 0).AttachEdgeMargin(treePopupEdge)
 			offset := float32(-1)
 			if c.Direction() == ui.RightToLeft {
 				offset = 1
@@ -259,10 +267,12 @@ func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *Tree
 		})
 	}
 	if state.open && !o.Loading && o.Error == "" && target != "" && (!wasOpen || !visible || state.trigger.Focused(c)) {
-		state.node(target).handle.Focus(c)
+		handle := &state.node(target).handle
+		handle.Focus(c)
+		c.Resolve(*handle).ScrollIntoView()
 		state.active = target
 	}
-	state.hadTreeFocus = state.open && panel.Valid() && panel.FocusWithin()
+	state.hadTreeFocus = state.open && !toTrigger && panel.Valid() && panel.FocusWithin()
 	state.shown = state.open
 	trigger.Expanded(state.open)
 	selectFrameState(c, frame, options)
@@ -378,7 +388,7 @@ func treeSelectRows(c *ui.Context, tree ui.TreeParts, nodes []TreeSelectNode, s 
 				arrow.Children(func() { ui.Icon(c, glyph).Size(14, 14).AccessHidden(true) })
 			}
 		})
-		row.PaddingStart(12 + 16*float32(depth)).AccessSelected(selected == n.ID)
+		row.PaddingStart(12 + min(treeMaxIndent, treeIndent*float32(depth))).AccessSelected(selected == n.ID)
 		if !blocked && (row.Hovered() || row.FocusVisible()) {
 			row.Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
 		}

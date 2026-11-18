@@ -276,3 +276,50 @@ func TestTreeMultiFirstChipRemovalPreservesIdentity(t *testing.T) {
 	f.tt.Key(0, ui.KeySpace)
 	f.want(t, []string{"a"}, 3)
 }
+
+func TestTreeMultiShortPopupKeepsFocusedRowsOnscreen(t *testing.T) {
+	const height = 145
+	var state picker.TreeSelectState
+	state.SetExpanded("group", true)
+	ids := []string{"a", "b", "missing"}
+	changes := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(180).Children(func() {
+			picker.TreeMultiSelect(c, &ids, &state, treeChoices(), picker.TreeMultiSelectOptions{
+				TreeSelectOptions: picker.TreeSelectOptions{Label: "Choices", Clearable: true, OnChange: func() { changes++ }},
+			})
+		})
+	}, 220, height)
+
+	pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
+	panel, ok := tt.AccessByRole(ui.RolePopup, "")
+	if !ok || panel.Bounds.Y < 0 || panel.Bounds.Y+panel.Bounds.H > height {
+		t.Fatalf("popup escaped viewport: %v", panel.Bounds)
+	}
+	assertFocusOnscreen := func(label string) {
+		t.Helper()
+		row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+		if !ok || !row.Focused || row.Offscreen ||
+			row.Bounds.Y < panel.Bounds.Y || row.Bounds.Y+row.Bounds.H > panel.Bounds.Y+panel.Bounds.H {
+			t.Fatalf("focused row %q is clipped: row=%+v panel=%v", label, row, panel.Bounds)
+		}
+	}
+	assertFocusOnscreen("Alpha")
+	second, ok := tt.AccessByRole(ui.RoleButton, "移除 Beta")
+	if !ok || !second.Offscreen {
+		t.Fatal("short popup should show one complete tag row")
+	}
+	tt.Scroll(panel.Bounds.X+20, panel.Bounds.Y+15, 0, 100)
+	lastTag, ok := tt.AccessByRole(ui.RoleButton, "移除 missing")
+	if !ok || lastTag.Offscreen {
+		t.Fatal("overflow tag is unreachable")
+	}
+	assertFocusOnscreen("Alpha")
+
+	tt.Key(0, ui.KeyEnd)
+	assertFocusOnscreen("Last")
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(ids, []string{"a", "b", "missing", "last"}) || changes != 1 {
+		t.Fatalf("ids=%v changes=%d", ids, changes)
+	}
+}

@@ -170,3 +170,45 @@ func TestSelectClearAndSearchShareValueAnchor(t *testing.T) {
 		t.Fatalf("value starts differ: %v", anchors)
 	}
 }
+
+func TestSelectRejectsStaleKeyboardConfirmation(t *testing.T) {
+	for _, replacement := range []string{"removed", "disabled", "loading", "error"} {
+		t.Run(replacement, func(t *testing.T) {
+			selected, changes := "a", 0
+			choices := pickerChoices()
+			options := picker.SelectOptions{Label: "Choice", OnChange: func() { changes++ }}
+			tt := ui.NewTester(func(c *ui.Context) {
+				picker.Select(c, &selected, choices, options)
+			}, 320, 400)
+
+			pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
+			tt.Key(0, ui.KeyDown) // Highlight b, skipping the disabled row.
+			// Replace host data before the same build that receives Enter.
+			switch replacement {
+			case "removed":
+				choices = choices[:2]
+			case "disabled":
+				choices[2].Disabled = true
+			case "loading":
+				options.Loading = true
+			case "error":
+				options.Error = "Unavailable"
+			}
+			tt.Key(0, ui.KeyEnter)
+			if selected != "a" || changes != 0 {
+				t.Fatalf("stale confirmation selected %q (%d callbacks)", selected, changes)
+			}
+
+			choices = pickerChoices()
+			options.Loading, options.Error = false, ""
+			tt.Frame()
+			pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
+			tt.Key(0, ui.KeyDown)
+			choices[0], choices[2] = choices[2], choices[0]
+			tt.Key(0, ui.KeyEnter)
+			if selected != "b" || changes != 1 {
+				t.Fatalf("current candidate selected %q (%d callbacks), want b once", selected, changes)
+			}
+		})
+	}
+}

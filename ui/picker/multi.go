@@ -23,6 +23,7 @@ func MultiSelect(c *ui.Context, selected *[]string, choices []SelectOption, o Mu
 
 func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []SelectOption, o SelectOptions, removable bool) ui.Element {
 	frame := selectFrame(c, o)
+	disabled := frame.IsDisabled()
 	query := o.Query
 	if query == nil {
 		query = ui.Local(frame, "query", func() string { return "" })
@@ -146,12 +147,12 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		selectAction(c, i18n.Text(c, "selectOpen", nil), icons.ChevronDown(), o.Disabled, o.Variant).OnClick(func() { cb.SetOpen(!cb.Open()); cb.Input.Focus() })
 	})
 	frame.OnClick(func() {
-		if !o.Disabled {
+		if !disabled {
 			cb.Input.Focus()
 			cb.SetOpen(true)
 		}
 	})
-	if o.Disabled {
+	if disabled {
 		cb.SetOpen(false)
 	}
 	highlighted := ""
@@ -201,7 +202,7 @@ func selectCombo(c *ui.Context, single *string, multiple *[]string, choices []Se
 		id, chosen = highlighted, true
 		cb.SetOpen(false)
 	}
-	if chosen && !o.Disabled && !o.Loading && o.Error == "" {
+	if chosen && !disabled && !o.Loading && o.Error == "" {
 		for _, choice := range choices {
 			if choice.ID == id && !choice.Disabled {
 				if multiple != nil {
