@@ -53,10 +53,10 @@ speechbubble.Bubble(c, speechbubble.Options{Text: "Keep the original message.", 
     Name: call.Name, Summary: call.Summary, Status: call.Status,
     Detail: func() {
         codeblock.CodeBlock(c.Key("call"), &row.Input, call.Command, codeblock.CodeBlockOptions{
-            Title: "Call", Language: "sh", Compact: true, Controls: true, Copy: true, MaxHeight: 232,
+            Title: "Input", Language: "sh", Controls: true, Copy: true, MaxHeight: 300,
         })
         codeblock.CodeBlock(c.Key("result"), &row.Output, call.Result, codeblock.CodeBlockOptions{
-            Title: "Result", Language: call.ResultLanguage, Compact: true, Controls: true, Copy: true, MaxHeight: 232,
+            Title: "Output", Language: call.ResultLanguage, Controls: true, Copy: true, MaxHeight: 300,
         })
     },
 })`,

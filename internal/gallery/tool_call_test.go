@@ -515,7 +515,28 @@ func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).FillWidth().Gap(6).Children(func() { i.detail(c, &row) })
 	}, 360, 800)
-	tt.SetLocale("zh-Hans")
+	for _, locale := range []string{"en", "zh-Hans"} {
+		tt.SetLocale(locale)
+		for _, title := range []string{"Input", "Output"} {
+			if _, ok := tt.AccessByRole(ui.RoleTextField, title); !ok {
+				t.Fatalf("missing visible %s reader in %s", title, locale)
+			}
+		}
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, ""); ok || tt.HasText("收起代码") || tt.HasText("Collapse code") {
+			t.Fatalf("nested disclosure in tool card details (%s)", locale)
+		}
+	}
+	// Both standard toolbars use the same action labels. Locate the named
+	// action's column and the reader title's row to operate the intended one.
+	clickAction := func(title, action string) {
+		t.Helper()
+		heading, ok := tt.AccessByRole(ui.RoleText, title)
+		button, found := tt.AccessByRole(ui.RoleButton, action)
+		if !ok || !found {
+			t.Fatalf("cannot locate %s in the %s toolbar", action, title)
+		}
+		tt.ClickAt(button.Bounds.X+button.Bounds.W/2, heading.Bounds.Y+heading.Bounds.H/2)
+	}
 	input, output := row.blocks["cmd"], row.blocks["out"]
 	if input.Editor().Buffer.Language().Name != "Shell" || output.Editor().Buffer.Language().Name != "Go" {
 		t.Fatal("recorded command and combined Go source lost their native grammars")
@@ -524,11 +545,11 @@ func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 		t.Fatal("multiline result opened without line numbers")
 	}
 	before := input.LineNumbers
-	mustClick(t, tt, "显示行号 · 反馈")
+	clickAction("Output", "显示行号")
 	if output.LineNumbers || input.LineNumbers != before {
 		t.Fatal("line number toggle changed the wrong reader")
 	}
-	mustClick(t, tt, "查找代码 · 反馈")
+	clickAction("Output", "查找代码")
 	tt.Type("package menu")
 	if n, _ := output.Editor().FindMatches(); n != strings.Count(*i.Output, "package menu") || n == 0 {
 		t.Fatalf("native result search returned %d matches", n)
@@ -537,37 +558,25 @@ func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 	if !row.blocks["cmd"].Wrap || row.blocks["out"].Wrap {
 		t.Fatal("input should wrap by default and output should preserve its lines")
 	}
-	mustClick(t, tt, "自动换行 · 调用")
-	mustClick(t, tt, "自动换行 · 反馈")
+	clickAction("Input", "自动换行")
+	clickAction("Output", "自动换行")
 	if !row.blocks["out"].Wrap || row.blocks["cmd"].Wrap {
 		t.Fatal("wrap changed the other block")
 	}
-	mustClick(t, tt, "复制原文 · 调用")
+	clickAction("Input", "复制原文")
 	if tt.Clipboard() != i.shellCommand() {
 		t.Fatal("command copy changed the invocation")
-	}
-	trigger, ok := tt.AccessByRole(ui.RoleDisclosure, "反馈")
-	if !ok {
-		t.Fatal("long feedback has no disclosure")
-	}
-	b := trigger.Bounds
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
-	if !row.blocks["out"].Collapsed {
-		t.Fatal("feedback stayed open")
-	}
-	if _, found := tt.AccessByRole(ui.RoleTextField, "调用"); !found {
-		t.Fatal("collapsing feedback hid the input")
 	}
 	next := *i.Output + "\r\ncompleted\r\n"
 	i.Output = &next
 	tt.Frame()
-	mustClick(t, tt, "复制原文 · 反馈")
-	if tt.Clipboard() != next || !row.blocks["out"].Collapsed || !row.blocks["out"].Wrap {
+	clickAction("Output", "复制原文")
+	if tt.Clipboard() != next || !output.Wrap || output.LineNumbers {
 		t.Fatal("new snapshot lost presentation state or exact copied content")
 	}
 	i.Output = nil
 	tt.Frame()
-	if !tt.HasText("未记录输出") || tt.HasText("复制原文 · 反馈") {
+	if _, found := tt.AccessByRole(ui.RoleTextField, "Output"); found || !tt.HasText("未记录输出") {
 		t.Fatal("missing output should be a one-line receipt")
 	}
 	i.Output = new(string)

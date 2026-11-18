@@ -112,8 +112,7 @@ func (s *sessionRowState) block(c *ui.Context, key, title, language, value strin
 		language = state.inferredLanguage
 	}
 	codeblock.CodeBlock(c.Key(key), &state.CodeBlockState, value, codeblock.CodeBlockOptions{
-		Title: title, Label: title, Language: language, Controls: true, Copy: true, Compact: true,
-		MaxHeight: 232, Collapsible: multiline,
+		Title: title, Language: language, Controls: true, Copy: true, MaxHeight: 300,
 	})
 }
 
