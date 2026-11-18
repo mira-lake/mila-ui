@@ -1,14 +1,16 @@
 package filter
 
 import (
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
-	"time"
 )
 
 // Labels localizes toolbar actions. Empty labels use library locale defaults.
@@ -86,15 +88,20 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		s.open, s.field, s.menuStyle = false, "", menuStyle
 		s.stage++
 	}
+	addDisabled := o.Disabled || len(fields) == 0
+	if addDisabled {
+		s.open = false
+	}
 	cascade := menuStyle == CascadingMenu
 	l := labels(c, o.Labels)
-	emit := func(next []Condition) {
+	// Mutation actions supply detached snapshots. Finish the editor's response
+	// before handing ownership to the host, which can reuse or edit the slice.
+	emit := func(next []Condition, announcement string) {
 		s.open = false
 		s.field = ""
 		s.focusAdd = true
-		if o.OnChange != nil {
-			o.OnChange(copyConditions(next))
-		}
+		s.announcement = announcement
+		o.OnChange(next)
 	}
 	root := ui.Row(c).FillWidth().MinWidth(0).Gap(12).Padding(12, 16).Radius(18).Background(c.Theme().Surface).Border(1, c.Theme().Border).Role(ui.RoleGroup).Label(l.All).Disabled(o.Disabled).Clip()
 	narrow := o.Stacked || (root.Bounds().W > 0 && root.Bounds().W < 520)
@@ -153,17 +160,11 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 					}
 					ui.RichText(c, ui.Span{Text: f.Label + " · ", Color: c.Theme().TextMuted, Weight: 400}, ui.Span{Text: value, Color: c.Theme().Text, Weight: 500}).FontSize(13).MinWidth(0).Shrink(1).LineHeight(1.4)
 					button.IconButton(c, l.Remove+" "+f.Label+": "+value, icons.X(), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil, ReduceMotion: true}).Description(description).Size(24, 24).Radius(12).Bind(handle).OnClick(func() {
-						out := copyConditions(conditions)
-						out = append(out[:i], out[i+1:]...)
-						emit(out)
-						if i+1 < len(conditions) {
-							s.focusRemove = keyAt(conditions, i+1)
-							s.focusAdd = false
-						} else if i > 0 {
-							s.focusRemove = keyAt(conditions, i-1)
-							s.focusAdd = false
+						out := slices.Delete(copyConditions(conditions), i, i+1)
+						if len(out) > 0 {
+							s.focusRemove = keyAt(out, min(i, len(out)-1))
 						}
-						s.announcement = l.Remove + ": " + f.Label
+						emit(out, l.Remove+": "+f.Label)
 					})
 				})
 			}
@@ -183,7 +184,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			} else {
 				add = ui.ButtonBase(c)
 			}
-			add = button.StyleButton(c, add, button.ButtonStyle{Size: button.Small, Variant: button.Neutral, Disabled: o.Disabled || len(fields) == 0}).Label(l.Add).Radius(16).MinHeight(30).Bind(&s.add).Children(func() { ui.Icon(c, icons.Plus()).Size(14, 14).AccessHidden(true); ui.Text(c, l.Add).FontSize(13) })
+			add = button.StyleButton(c, add, button.ButtonStyle{Size: button.Small, Variant: button.Neutral, Disabled: addDisabled}).Label(l.Add).Radius(16).MinHeight(30).Bind(&s.add).Children(func() { ui.Icon(c, icons.Plus()).Size(14, 14).AccessHidden(true); ui.Text(c, l.Add).FontSize(13) })
 			if !cascade {
 				add.HasPopup(ui.PopupMenu).Expanded(s.open).OnClick(func() {
 					if s.open {
@@ -194,7 +195,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				}).OnShortcut(0, ui.KeyDown, func() { s.begin(false); s.keyboard = true }).OnShortcut(0, ui.KeyUp, func() { s.begin(true); s.keyboard = true })
 			}
 			if len(conditions) > 0 {
-				button.StyleButton(c, ui.Button(c, l.Clear), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil}).FontSize(13).TextColor(c.Theme().TextMuted).OnClick(func() { emit(nil); s.announcement = l.Clear })
+				button.StyleButton(c, ui.Button(c, l.Clear), button.ButtonStyle{Size: button.Small, Variant: button.Quiet, Disabled: o.Disabled || o.OnChange == nil}).FontSize(13).TextColor(c.Theme().TextMuted).OnClick(func() { emit(nil, l.Clear) })
 			}
 		})
 	})
@@ -202,25 +203,26 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 	if !s.open {
 		s.field = ""
 	}
-	if s.focusAdd {
-		s.add.Focus(c)
-		s.focusAdd = false
-	} else if h := s.removers[s.focusRemove]; h != nil {
+	if h := s.removers[s.focusRemove]; h != nil && !o.Disabled && o.OnChange != nil {
 		h.Focus(c)
-		s.focusRemove = conditionKey{}
+	} else if s.focusAdd && !addDisabled {
+		s.add.Focus(c)
 	}
+	s.focusAdd = false
+	s.focusRemove = conditionKey{}
 	if s.announcement != "" {
 		c.Announce(s.announcement)
 		s.announcement = ""
 	}
 	if cascade {
-		cascadingPopup(c, cascadeMenu, root, narrow, conditions, fields, o, l, func(f Field, id string) {
-			if next, ok := s.selectValue(conditions, f, id); ok {
-				emit(next)
-				current, _ := fieldCondition(next, f.ID)
-				s.announcement = f.Label + ": " + valueSummary(f, current, i18n.Text(c, "filterValue unavailable", nil))
-			}
-		})
+		if !addDisabled {
+			cascadingPopup(c, cascadeMenu, root, narrow, conditions, fields, o, l, func(f Field, id string) {
+				if next, ok := s.selectValue(conditions, f, id); ok {
+					current, _ := fieldCondition(next, f.ID)
+					emit(next, f.Label+": "+valueSummary(f, current, i18n.Text(c, "filterValue unavailable", nil)))
+				}
+			})
+		}
 		return root
 	}
 
@@ -289,8 +291,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 			if !ok {
 				return
 			}
-			emit(out)
-			s.announcement = f.Label + ": " + r.label
+			emit(out, f.Label+": "+r.label)
 		}
 		reconcileActive(rows, active)
 		if s.lastItem {
@@ -299,7 +300,7 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 		}
 		if len(rows) == 0 {
 			ui.Text(c, i18n.Text(c, "filterNoValues", nil)).FontSize(13).TextColor(c.Theme().TextMuted).Padding(8)
-			return
+			// Keep the list in place as the keyboard target even when empty.
 		}
 		x, y, inside := c.Root().PointerPosition()
 		moved := inside && (!s.pointerKnown || x != s.pointerX || y != s.pointerY)
@@ -360,7 +361,9 @@ func Editor(c *ui.Context, s *State, conditions []Condition, fields []Field, o O
 				return
 			}
 			if s.scrollStage != s.stage || s.scrollIndex != *active {
-				listState.ScrollIntoView(*active)
+				if *active >= 0 {
+					listState.ScrollIntoView(*active)
+				}
 				s.scrollStage, s.scrollIndex = s.stage, *active
 			}
 			list.Rows(func(r ui.ListRow) {
