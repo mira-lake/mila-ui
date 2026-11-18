@@ -185,3 +185,49 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 		})
 	}
 }
+
+func TestZoomBeforeResolutionUpgradeLayout(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		actual bool
+		zoom   func(*imageviewer.State, *ui.Tester)
+		want   float32
+	}{
+		{
+			name:   "pinch",
+			actual: true,
+			zoom:   func(_ *imageviewer.State, tt *ui.Tester) { tt.Pinch(400, 320, 1.1) },
+			want:   44,
+		},
+		{
+			name:   "wheel",
+			actual: true,
+			zoom:   func(_ *imageviewer.State, tt *ui.Tester) { tt.Wheel(400, 320, 0, -120) },
+			want:   48,
+		},
+		{
+			name: "fit step",
+			zoom: func(s *imageviewer.State, tt *ui.Tester) { s.ZoomIn(); tt.Frame() },
+			want: (800 - 48) * 1.5,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var s imageviewer.State
+			req := s.Open(imageviewer.Item{Image: solidBitmap(40, 25)})
+			tt := ui.NewTester(func(c *ui.Context) {
+				imageviewer.Viewer(c, &s, imageviewer.Options{ReduceMotion: true})
+			}, 800, 600)
+			if tc.actual {
+				s.ActualSize()
+				tt.Frame()
+			}
+			if !s.Apply(req, imageviewer.Item{Image: solidBitmap(1600, 1000)}) {
+				t.Fatal("live upgrade rejected")
+			}
+			tc.zoom(&s, tt)
+			if got := 1600 * s.EffectiveScale(); math.Abs(float64(got-tc.want)) > 0.01 {
+				t.Fatalf("zoom before upgrade layout produced %g DIPs, want %g", got, tc.want)
+			}
+		})
+	}
+}

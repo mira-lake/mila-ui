@@ -216,13 +216,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	iw, ih := ui.ImageSize(item.Image)
 	hasImage := item.Image != nil && iw > 0 && ih > 0
 
-	fit := float32(1)
-	if hasImage {
-		fit = min(float32(1), min(stageW/iw, stageH/ih))
-		if !finitePositive(fit) {
-			fit = 1
-		}
-	}
+	fit := fittedScale(iw, ih, stageW, stageH)
 	state.lastFitScale = fit
 
 	if state.pending != actionNone {
@@ -265,11 +259,20 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 	atFit := state.mode == zoomFit && math.Abs(float64(state.panX)) < 0.5 && math.Abs(float64(state.panY)) < 0.5
 	atActual := hasImage && math.Abs(float64(scale-1)) < 0.005
 
-	zoomAround := func(px, py, next float32, immediate bool) {
-		if !hasImage || !finitePositive(next) {
+	zoomAround := func(px, py, next float32, relative bool) {
+		// An Apply can replace the source before the next input-driven build.
+		// Resolve the scale and bounds together against the current source.
+		width, height := ui.ImageSize(state.item.Image)
+		if width <= 0 || height <= 0 {
 			return
 		}
-		cur := state.currentScale(fit)
+		cur := state.currentScale(fittedScale(width, height, stageW, stageH))
+		if relative {
+			next *= cur
+		}
+		if !finitePositive(next) {
+			return
+		}
 		next = clampZoom(next, cur)
 		if cur > 0 {
 			relX := px - (stageCX + state.panX)
@@ -278,12 +281,13 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			state.panX += relX * (1 - ratio)
 			state.panY += relY * (1 - ratio)
 		}
-		nw, nh := iw*next, ih*next
+		nw, nh := width*next, height*next
 		state.panX = clampPanAxis(state.panX, nw, stageW)
 		state.panY = clampPanAxis(state.panY, nh, stageH)
 		state.mode = zoomCustom
 		state.scale = next
-		state.immediate = immediate
+		// Direct wheel and pinch inputs track the device without easing.
+		state.immediate = relative
 	}
 
 	togglePointZoom := func(px, py float32) {
@@ -567,7 +571,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 				if !hasImage || ev.Scale <= 0 {
 					return false
 				}
-				zoomAround(ev.X, ev.Y, scale*ev.Scale, true)
+				zoomAround(ev.X, ev.Y, ev.Scale, true)
 				return true
 
 			case ui.InputScroll:
@@ -586,7 +590,7 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 							factor = 1 / 1.2
 						}
 					}
-					zoomAround(ev.X, ev.Y, scale*factor, true)
+					zoomAround(ev.X, ev.Y, factor, true)
 					return true
 				}
 				if canPan {
@@ -794,6 +798,16 @@ func Viewer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 		}
 	})
+}
+
+func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float32 {
+	if imageWidth > 0 && imageHeight > 0 {
+		scale := min(float32(1), stageWidth/imageWidth, stageHeight/imageHeight)
+		if finitePositive(scale) {
+			return scale
+		}
+	}
+	return 1
 }
 
 func toolbarDivider(c *ui.Context) {

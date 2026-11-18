@@ -134,12 +134,15 @@ func (s *State) Apply(req Request, item Item) bool {
 	if !s.open || req != s.req || item.Origin != req.Origin {
 		return false
 	}
-	oldW, _ := ui.ImageSize(s.item.Image)
-	newW, _ := ui.ImageSize(item.Image)
+	oldW, oldH := ui.ImageSize(s.item.Image)
+	newW, newH := ui.ImageSize(item.Image)
 	if item.Trigger == nil {
 		item.Trigger = s.item.Trigger
 	}
-	if s.mode == zoomCustom && oldW > 0 && newW > 0 && oldW != newW {
+	if s.mode == zoomFit && (oldW != newW || oldH != newH) {
+		// A zoom command before the next layout must use the new fit scale.
+		s.lastFitScale = 0
+	} else if s.mode == zoomCustom && oldW > 0 && newW > 0 && oldW != newW {
 		adjusted := s.scale * (oldW / newW)
 		if finitePositive(adjusted) {
 			s.scale = adjusted
@@ -216,7 +219,7 @@ func (s *State) ZoomIn() {
 	if !s.open {
 		return
 	}
-	if s.lastEffective > 0 {
+	if s.lastFitScale > 0 {
 		cur := s.currentScale(s.lastFitScale)
 		s.setScaleCentered(clampZoom(cur*zoomStepFactor, cur))
 		return
@@ -230,7 +233,7 @@ func (s *State) ZoomOut() {
 	if !s.open {
 		return
 	}
-	if s.lastEffective > 0 {
+	if s.lastFitScale > 0 {
 		cur := s.currentScale(s.lastFitScale)
 		s.setScaleCentered(clampZoom(cur/zoomStepFactor, cur))
 		return
