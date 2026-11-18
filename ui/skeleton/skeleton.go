@@ -63,7 +63,7 @@ func Block(c *ui.Context, o BlockOptions) ui.Element {
 	}
 	paint := appearance(c, o.Style)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 {
+		if !overlaps(r, p.Visible()) {
 			return
 		}
 		paint.frame(p).fill(p, r, radius)
@@ -81,6 +81,7 @@ func Circle(c *ui.Context, diameter float32, style Style) ui.Element {
 // ParagraphOptions describes text-shaped lines. Lines defaults to 3 and is
 // capped at 64; LineHeight defaults to 14 DIPs and Gap to 10 DIPs. LastLineWidth
 // is a fraction of available width, defaults to .64, and is capped at 1.
+// If the combined height overflows, LineHeight and Gap use their defaults.
 // These are placeholders, not measured or generated text.
 type ParagraphOptions struct {
 	Style                          Style
@@ -90,6 +91,7 @@ type ParagraphOptions struct {
 
 // Paragraph renders full-width lines and a shorter final line in one paint
 // element. In right-to-left layouts the short line starts at the right edge.
+// If layout constrains the height, only the portion inside the element paints.
 // Put it inside Group to expose one status for the whole composition.
 func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
 	lines := o.Lines
@@ -97,23 +99,45 @@ func Paragraph(c *ui.Context, o ParagraphOptions) ui.Element {
 		lines = 3
 	}
 	lines = min(lines, 64)
-	height, gap := positive(o.LineHeight, 14), positive(o.Gap, 10)
+	const defaultHeight, defaultGap = 14, 10
+	height, gap := positive(o.LineHeight, defaultHeight), positive(o.Gap, defaultGap)
+	// Finite options can still overflow when combined into a layout height.
+	total := positive(float32(lines)*height+float32(lines-1)*gap, 0)
+	if total == 0 {
+		height, gap = defaultHeight, defaultGap
+		total = float32(lines*defaultHeight + (lines-1)*defaultGap)
+	}
 	last := min(positive(o.LastLineWidth, .64), 1)
 	rtl := c.Direction() == ui.RightToLeft
 	paint := appearance(c, o.Style)
-	return ui.Box(c).FillWidth().MinWidth(0).Height(float32(lines)*height + float32(lines-1)*gap).AccessHidden(true).
+	return ui.Box(c).FillWidth().MinWidth(0).Height(total).AccessHidden(true).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || lines == 1 && r.W*last <= 0 {
+			clip := p.Visible()
+			if !overlaps(r, clip) {
 				return
 			}
-			frame := paint.frame(p)
+			var frame placeholderFrame
+			painted := false
+			var offset float32
 			for i := range lines {
-				line := ui.Rect{X: r.X, Y: r.Y + float32(i)*(height+gap), W: r.W, H: height}
+				remaining := r.H - offset
+				if remaining <= 0 {
+					break
+				}
+				line := ui.Rect{X: r.X, Y: r.Y + offset, W: r.W, H: min(height, remaining)}
+				offset += height + gap
 				if i == lines-1 {
 					line.W *= last
 					if rtl {
 						line.X += r.W - line.W
 					}
+				}
+				if !overlaps(line, clip) {
+					continue
+				}
+				if !painted {
+					frame = paint.frame(p)
+					painted = true
 				}
 				frame.fill(p, line, height/2)
 			}

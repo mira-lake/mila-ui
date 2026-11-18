@@ -62,15 +62,20 @@ func (paint placeholderPaint) frame(p *ui.Painter) placeholderFrame {
 }
 
 func (frame placeholderFrame) fill(p *ui.Painter, r ui.Rect, radius float32) {
-	if r.W <= 0 || r.H <= 0 {
-		return
-	}
 	radius = min(radius, min(r.W, r.H)/2)
 	if frame.angle != 0 {
 		p.FillGradient(r, ui.LinearGradient{Angle: frame.angle, Stops: frame.stops[:]}, radius)
 	} else {
 		p.Fill(r, frame.color, radius)
 	}
+}
+
+// MyGo can call Draw just outside the clip to allow for visual overflow.
+// Placeholder fills stay inside their boxes, so only visible fills move.
+func overlaps(r, clip ui.Rect) bool {
+	return r.W > 0 && r.H > 0 && clip.W > 0 && clip.H > 0 &&
+		r.X < clip.X+clip.W && clip.X < r.X+r.W &&
+		r.Y < clip.Y+clip.H && clip.Y < r.Y+r.H
 }
 
 func positive(value, fallback float32) float32 {
