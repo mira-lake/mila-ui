@@ -103,8 +103,22 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		placeholder = i18n.Text(c, "composerPlaceholder", nil)
 	}
 
-	submitText := func(text string) bool {
-		if o.Disabled || o.ReadOnly || status == StatusSubmitting || o.OnSubmit == nil {
+	submitText := func(text string, explicitMode *SendMode) bool {
+		if o.Disabled || o.ReadOnly {
+			return false
+		}
+		if o.Orchestration.Enabled && state.HasActiveCheckout() {
+			state.Text = text
+			state.reconcileRefsWithCaret(-1)
+			if state.CommitCheckout() {
+				if o.Orchestration.OnChange != nil {
+					o.Orchestration.OnChange()
+				}
+				return true
+			}
+			return false
+		}
+		if status == StatusSubmitting || o.OnSubmit == nil {
 			return false
 		}
 		if composerAttachmentsPreparing(o, files) {
@@ -126,19 +140,27 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 				return activeFiles.ItemData(id)
 			}
 		}
+		sendMode := normalizeSendMode(state.SendMode)
+		if explicitMode != nil {
+			sendMode = normalizeSendMode(*explicitMode)
+		}
 		o.OnSubmit(SubmitEvent{
-			Text:           text,
-			Mode:           normalizeSendMode(state.SendMode),
-			PlanMode:       state.PlanMode,
-			References:     toPublicReferences(state.refs),
-			Attachments:    fileSummaries,
-			PastedSnippets: state.PastedSnippets(),
-			attachmentData: readData,
+			Text:             text,
+			Mode:             sendMode,
+			PlanMode:         state.PlanMode,
+			References:       toPublicReferences(state.refs),
+			Attachments:      fileSummaries,
+			PastedSnippets:   state.PastedSnippets(),
+			DraftAttachments: state.IncludedDraftAttachments(),
+			attachmentData:   readData,
 		})
 		return true
 	}
 
 	root.Children(func() {
+		if o.Orchestration.Enabled && o.Orchestration.Placement == OrchestrationAboveTopTray {
+			renderOrchestrationRail(c, state, o, palette, false, reduced)
+		}
 		if o.TopTray != nil {
 			c.Key("top-tray")
 			ui.Column(c).FillWidth().MinWidth(0).Children(func() {
@@ -184,6 +206,11 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 		var session completionSession
 		armedRefIdx := -1
 		card.Children(func() {
+			if o.Orchestration.Enabled && o.Orchestration.Placement == OrchestrationInsideCardTop {
+				renderOrchestrationRail(c, state, o, palette, true, reduced)
+			}
+			renderCheckoutBanner(c, state, o)
+
 			if o.Header != nil {
 				c.Key("header")
 				ui.Column(c).FillWidth().MinWidth(0).Children(func() {
@@ -192,7 +219,9 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			}
 
 			renderAttachmentErrorRow(c, state, files, o)
-			renderAttachmentsStrip(c, state, files, viewer, o, palette, preparing, reduced)
+			if !o.Toolbar.CompactDraftDock {
+				renderAttachmentsStrip(c, state, files, viewer, o, palette, preparing, reduced)
+			}
 
 			c.Key("editor-region")
 			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(4).Children(func() {
@@ -294,10 +323,12 @@ func Composer(c *ui.Context, state *State, o Options) ui.Element {
 			})
 
 			renderLeadingCommandHint(c, state, o, session, palette)
-			renderActiveReferencesStrip(c, state, o, palette, armedRefIdx)
+			if !o.Toolbar.CompactDraftDock {
+				renderActiveReferencesStrip(c, state, o, palette, armedRefIdx)
+			}
 
-			buildToolbar(c, state, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
-				submitText(state.Text)
+			buildToolbar(c, state, files, o, status, mode, draftEmpty, preparing, palette, narrow, reduced, func() {
+				submitText(state.Text, nil)
 			})
 
 			renderCardDropVeil(c, state, o, palette, reduced)
@@ -383,7 +414,7 @@ func handleTextKey(
 	status Status,
 	buildText string,
 	selStart, selEnd int,
-	submitText func(string) bool,
+	submitText func(string, *SendMode) bool,
 ) bool {
 	if k.Key == ui.KeyTab && k.Mods == ui.Shift {
 		if o.Disabled || o.ReadOnly {
@@ -401,6 +432,15 @@ func handleTextKey(
 			o.Voice.OnCancel()
 			return true
 		}
+		if o.Orchestration.Enabled && state.HasActiveCheckout() && !o.Disabled && !o.ReadOnly {
+			if state.CancelCheckout() {
+				k.SetText(state.Text)
+				if o.Orchestration.OnChange != nil {
+					o.Orchestration.OnChange()
+				}
+				return true
+			}
+		}
 		if !o.Disabled && !o.ReadOnly && k.Text() == state.Text {
 			effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
 			if armed := selectedTrackedRefIndex(state.refs, effStart, effEnd); armed >= 0 {
@@ -411,12 +451,24 @@ func handleTextKey(
 		return false
 	}
 
-	if isSubmitKey(k, o.SubmitShortcut) {
+	if isSteerShortcutKey(k, o) && !state.HasActiveCheckout() {
 		current := k.Text()
 		if state.historyActive && current != state.historyRecalled {
 			state.ResetHistoryNavigation()
 		}
-		if submitText(current) && state.Text != current {
+		steer := SendModeSteer
+		if submitText(current, &steer) && state.Text != current {
+			k.SetText(state.Text)
+		}
+		return true
+	}
+
+	if isSubmitKey(k, o.SubmitShortcut) || (o.Orchestration.Enabled && state.HasActiveCheckout() && k.Key == ui.KeyEnter && k.Mods == 0) {
+		current := k.Text()
+		if state.historyActive && current != state.historyRecalled {
+			state.ResetHistoryNavigation()
+		}
+		if submitText(current, nil) && state.Text != current {
 			k.SetText(state.Text)
 		}
 		return true

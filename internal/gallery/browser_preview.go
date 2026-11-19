@@ -163,6 +163,10 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 		renderComposerSettings(c, &s.Composers.SettingsPreview, true)
 		return
 	}
+	if e.ID == composerOrchestrationID {
+		renderComposerOrchestration(c, &s.Composers.OrchestrationPreview, true)
+		return
+	}
 	if e.ID == modelSelectorSessionID {
 		renderModelSelectorSession(c, &s.ModelSelectors.SessionPreview, true)
 		return

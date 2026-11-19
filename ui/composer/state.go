@@ -96,12 +96,13 @@ const (
 // SubmitEvent.AttachmentData or dropzone.State.ItemData); PastedSnippets holds
 // a snapshot of active collapsed long-paste cards.
 type SubmitEvent struct {
-	Text           string
-	Mode           SendMode
-	PlanMode       bool
-	References     []Reference
-	Attachments    []dropzone.ItemSummary
-	PastedSnippets []PastedSnippet
+	Text             string
+	Mode             SendMode
+	PlanMode         bool
+	References       []Reference
+	Attachments      []dropzone.ItemSummary
+	PastedSnippets   []PastedSnippet
+	DraftAttachments []QueuedAttachment
 
 	attachmentData func(id string) ([]byte, bool)
 }
@@ -201,6 +202,16 @@ type State struct {
 	viewerImage         ui.ImageSource
 	viewerFiles         *dropzone.State
 	viewerEpoch         uint64
+
+	orchestration      composercore.OrchestrationQueue
+	orchMoreOpen       bool
+	orchSelectedIDs    map[string]bool
+	orchHoveredID      string
+	orchDrag           orchDragState
+	draftAttachments   []QueuedAttachment
+	draftExcludedIDs   map[string]bool
+	dockScopeOpen      bool
+	nextDraftAttachSeq uint64
 }
 
 // NewState allocates an initialized State ready to pass to Composer.
@@ -219,6 +230,9 @@ func (s *State) DraftEmpty(hasAttachments bool) bool {
 		return true
 	}
 	if len(s.pastedSnippets) > 0 {
+		return false
+	}
+	if len(s.IncludedDraftAttachments()) > 0 {
 		return false
 	}
 	if s.internalFiles != nil && s.internalFiles.Len() > 0 {
@@ -285,6 +299,13 @@ func (s *State) Close() {
 	s.branchQuery = ""
 	s.refs = nil
 	s.selectedCommand = nil
+	s.orchMoreOpen = false
+	s.orchSelectedIDs = nil
+	s.orchHoveredID = ""
+	s.orchDrag.resetAll()
+	s.draftAttachments = nil
+	s.draftExcludedIDs = nil
+	s.dockScopeOpen = false
 	s.resetCompletionPopup()
 	s.ResetHistoryNavigation()
 }
@@ -347,7 +368,7 @@ func composerDraftEmpty(state *State, text string, o Options, files *dropzone.St
 	if o.HasAttachments || composerHasEnabledFiles(o, files) {
 		return false
 	}
-	if state != nil && len(state.pastedSnippets) > 0 {
+	if state != nil && (len(state.pastedSnippets) > 0 || len(state.IncludedDraftAttachments()) > 0) {
 		return false
 	}
 	return strings.TrimSpace(text) == ""
@@ -542,6 +563,8 @@ func (s *State) ClearDraft() {
 	s.pastedSnippets = nil
 	s.expandedSnippetID = ""
 	s.lastDropError = ""
+	s.ConsumeIncludedDraftAttachments()
+	s.dockScopeOpen = false
 	if s.internalFiles != nil {
 		s.internalFiles.Clear()
 	}
@@ -620,6 +643,7 @@ type Options struct {
 	Attachments        AttachmentOptions
 	Toolbar            ToolbarOptions
 	Workspace          WorkspaceOptions
+	Orchestration      OrchestrationOptions
 	Disabled           bool
 	ReadOnly           bool
 	ReduceMotion       bool

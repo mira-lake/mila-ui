@@ -79,9 +79,10 @@ type ContextOptions struct {
 // and the trailing compact context capacity ring. Unconfigured controls hide
 // cleanly.
 type ToolbarOptions struct {
-	Actions        []ToolbarAction
-	OnAction       func(id string)
-	OnPinnedChange func(pinned []string)
+	Actions          []ToolbarAction
+	OnAction         func(id string)
+	OnPinnedChange   func(pinned []string)
+	CompactDraftDock bool
 
 	Permissions SelectorOptions
 	Model       SelectorOptions

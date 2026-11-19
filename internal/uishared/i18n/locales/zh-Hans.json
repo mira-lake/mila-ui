@@ -1366,5 +1366,71 @@
   "composerExecSpeedLabel": "速度档位",
   "composerExecSpeedStandard": "Standard",
   "composerExecSpeedUltrafast": "Ultrafast",
-  "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度"
+  "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度",
+  "composerOrchLabel": "编排",
+  "composerOrchSummary": "{turns}轮·{messages}条",
+  "@composerOrchSummary": {
+    "placeholders": {
+      "turns": { "type": "int" },
+      "messages": { "type": "int" }
+    }
+  },
+  "composerOrchMore": "管理编排与勾选范围合并",
+  "composerOrchSteer": "立即补充发送",
+  "composerOrchSteerBarrier": "立即触发压缩",
+  "composerOrchCheckout": "撤回至输入框修改",
+  "composerOrchCancelCheckout": "取消修改并归位",
+  "composerOrchSplit": "拆分为独立方块",
+  "composerOrchRemove": "删除方块",
+  "composerOrchTurnTitle": "第 {index} 轮待发内容",
+  "@composerOrchTurnTitle": {
+    "placeholders": {
+      "index": { "type": "int" }
+    }
+  },
+  "composerOrchSingleBadge": "独立待发",
+  "composerOrchMergedBadge": "同轮合并 · {count}条",
+  "@composerOrchMergedBadge": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "composerOrchBarrierTitle": "上下文压缩闸门",
+  "composerOrchBarrierBadge": "硬屏障",
+  "composerOrchBarrierDesc": "左侧轮次全部完成后自动执行 {label}，前后轮次不会跨闸门合并。",
+  "@composerOrchBarrierDesc": {
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "composerOrchMergedSeam": "同轮合并发送",
+  "composerOrchEditingPill": "编辑中 #{index}",
+  "@composerOrchEditingPill": {
+    "placeholders": {
+      "index": { "type": "int" }
+    }
+  },
+  "composerOrchEditingBanner": "正在修改第 {index} 轮",
+  "@composerOrchEditingBanner": {
+    "placeholders": {
+      "index": { "type": "int" }
+    }
+  },
+  "composerOrchStashedHint": "已暂存原草稿",
+  "composerOrchCommitBtn": "Enter 归位",
+  "composerOrchCancelBtn": "Esc 取消",
+  "composerOrchOverviewTitle": "编排总览 · 勾选范围批量合并",
+  "composerOrchSelectedCount": "已选 {count}",
+  "@composerOrchSelectedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "composerOrchMergeSelected": "合并所选",
+  "composerOrchClearAll": "清空编排",
+  "composerOrchRejectBarrier": "不能跨越 /compact 闸门合并",
+  "composerDockScopeTooltip": "勾选本次发送携带的附件与引用",
+  "composerDockScopeTitle": "本次发送携带范围",
+  "composerDockToggleAll": "全选 / 反选",
+  "composerDockDone": "完成"
 }

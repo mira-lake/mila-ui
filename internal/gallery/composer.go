@@ -38,8 +38,9 @@ type composerFamily struct {
 	Form, Module, Preview                                  composerDemo
 	CompletionForm, CompletionModule, CompletionPreview    composerCompletionDemo
 	AttachmentsForm, AttachmentsModule, AttachmentsPreview composerAttachmentsDemo
-	ToolbarForm, ToolbarModule, ToolbarPreview             composerToolbarDemo
-	SettingsForm, SettingsModule, SettingsPreview          composerSettingsDemo
+	ToolbarForm, ToolbarModule, ToolbarPreview                   composerToolbarDemo
+	SettingsForm, SettingsModule, SettingsPreview                composerSettingsDemo
+	OrchestrationForm, OrchestrationModule, OrchestrationPreview composerOrchestrationDemo
 }
 
 func (f *composerFamily) close() {
@@ -57,6 +58,9 @@ func (f *composerFamily) close() {
 	}
 	for _, d := range []*composerSettingsDemo{&f.SettingsForm, &f.SettingsModule, &f.SettingsPreview} {
 		d.Composer.Close()
+	}
+	for _, d := range []*composerOrchestrationDemo{&f.OrchestrationForm, &f.OrchestrationModule, &f.OrchestrationPreview} {
+		d.close()
 	}
 }
 

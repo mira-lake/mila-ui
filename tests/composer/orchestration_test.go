@@ -1,0 +1,285 @@
+package composer_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type orchFixture struct {
+	state       *composer.State
+	placement   composer.OrchestrationPlacement
+	compactDock bool
+	dark        bool
+	submits     []composer.SubmitEvent
+	steers      []composer.TurnBlock
+	changes     int
+	rejects     []string
+}
+
+func setupOrchestration(width, height int, configure func(*orchFixture)) (*orchFixture, *ui.Tester) {
+	f := &orchFixture{
+		state:       composer.NewState(),
+		placement:   composer.OrchestrationAboveTopTray,
+		compactDock: true,
+	}
+	if configure != nil {
+		configure(f)
+	}
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(f.dark))
+		c.Key("orch-composer-root")
+		composer.Composer(c, f.state, composer.Options{
+			Status:             composer.StatusStreaming,
+			SendModeVisibility: composer.SendModeHidden,
+			SubmitShortcut:     composer.SubmitEnter,
+			MinLines:           3,
+			TopTray: func(c *ui.Context) {
+				ui.Text(c, "Working · 12s").FontSize(11)
+			},
+			Orchestration: composer.OrchestrationOptions{
+				Enabled:   true,
+				Placement: f.placement,
+				OnSteer: func(blk composer.TurnBlock) {
+					f.steers = append(f.steers, blk)
+				},
+				OnChange: func() {
+					f.changes++
+				},
+				OnReject: func(reason string) {
+					f.rejects = append(f.rejects, reason)
+				},
+			},
+			Toolbar: composer.ToolbarOptions{
+				CompactDraftDock: f.compactDock,
+			},
+			OnSubmit: func(ev composer.SubmitEvent) {
+				f.submits = append(f.submits, ev)
+				atts := f.state.ConsumeIncludedDraftAttachments()
+				if ev.Mode != composer.SendModeSteer {
+					f.state.EnqueueBlock(ev.Text, ev.References, atts)
+				}
+				f.state.ClearDraft()
+			},
+		})
+	}, width, height)
+	tt.SetLocale("en")
+	tt.Frame()
+	return f, tt
+}
+
+func TestOrchestrationAboveTrayAndInCardRender(t *testing.T) {
+	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+		f.state.EnqueueBlock("Check icon vertical offset", nil, []composer.QueuedAttachment{
+			{ID: "a1", Kind: "image", Name: "icon.png"},
+		})
+		b2a := f.state.EnqueueBlock("Add folder drill-down tests", nil, nil)
+		b2b := f.state.EnqueueBlock("Verify locale parity", nil, nil)
+		f.state.MergeBlocks(b2b.ID, b2a.ID)
+		f.state.EnqueueBarrier("/compact")
+	})
+
+	if !tt.HasText("Queue") {
+		t.Fatal("expected above-tray placement orchestration rail label to render")
+	}
+	if !tt.HasText("/compact") {
+		t.Fatal("expected /compact barrier pill to render")
+	}
+	if !tt.HasText("+2") {
+		t.Fatal("expected merged +2 badge to render")
+	}
+
+	// Switch to in-card placement (inside card top) and dark theme; must render cleanly.
+	f.placement = composer.OrchestrationInsideCardTop
+	f.dark = true
+	tt.Frame()
+	if !tt.HasText("Queue") || !tt.HasText("/compact") {
+		t.Fatal("expected in-card placement orchestration rail to render in dark mode")
+	}
+}
+
+func TestOrchestrationEnterEnqueuesAndCtrlEnterSteers(t *testing.T) {
+	f, tt := setupOrchestration(760, 480, nil)
+
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus composer: %v", err)
+	}
+	tt.Type("queued turn alpha")
+	tt.Key(0, ui.KeyEnter)
+
+	if len(f.submits) != 1 {
+		t.Fatalf("expected 1 submit on Enter, got %d", len(f.submits))
+	}
+	if f.submits[0].Mode != composer.SendModeQueue {
+		t.Fatalf("expected Enter mode=SendModeQueue, got %v", f.submits[0].Mode)
+	}
+	if f.state.OrchestrationTurnCount() != 1 {
+		t.Fatalf("expected 1 orchestrated turn, got %d", f.state.OrchestrationTurnCount())
+	}
+
+	tt.Type("urgent steer note")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+
+	if len(f.submits) != 2 {
+		t.Fatalf("expected 2 submits after Ctrl+Enter, got %d", len(f.submits))
+	}
+	if f.submits[1].Mode != composer.SendModeSteer {
+		t.Fatalf("expected Ctrl+Enter mode=SendModeSteer, got %v", f.submits[1].Mode)
+	}
+	if f.state.OrchestrationTurnCount() != 1 {
+		t.Fatalf("expected Ctrl+Enter steer to bypass orchestration queue, got %d turns", f.state.OrchestrationTurnCount())
+	}
+}
+
+func TestOrchestrationCheckoutAutoStashCommitAndCancel(t *testing.T) {
+	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+		f.state.ReplaceDraft("unsent main draft")
+		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "d1", Kind: "file", Name: "spec.md"})
+		f.state.EnqueueBlock("first queued turn", nil, []composer.QueuedAttachment{
+			{ID: "q1", Kind: "image", Name: "shot.png"},
+		})
+		f.state.EnqueueBlock("second queued turn", nil, nil)
+	})
+
+	blocks := f.state.OrchestrationBlocks()
+	if len(blocks) != 2 {
+		t.Fatalf("expected 2 queued blocks, got %d", len(blocks))
+	}
+
+	// Checkout head block #1 while holding an unsent main draft.
+	if !f.state.CheckoutBlock(blocks[0].ID) {
+		t.Fatal("CheckoutBlock(#1) failed")
+	}
+	tt.Frame()
+
+	if !f.state.HasActiveCheckout() || !f.state.HasStashedDraft() {
+		t.Fatalf("expected active checkout and stashed draft")
+	}
+	if f.state.Text != "first queued turn" {
+		t.Fatalf("editor did not load checked-out block text: got %q", f.state.Text)
+	}
+	if !tt.HasText("Draft stashed") {
+		t.Fatal("expected checkout banner to display auto-stash hint")
+	}
+	// Head block checkout MUST pause auto-dispatch.
+	if _, ok := f.state.PopNextBlock(); ok {
+		t.Fatal("expected PopNextBlock to pause while head block is checked out")
+	}
+
+	// Edit in main composer and press Enter to commit in-place and restore stashed draft.
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus composer during checkout: %v", err)
+	}
+	tt.Type(" updated")
+	tt.Key(0, ui.KeyEnter)
+
+	if f.state.HasActiveCheckout() {
+		t.Fatal("Enter should commit checkout and clear checkout state")
+	}
+	if len(f.submits) != 0 {
+		t.Fatalf("Enter during checkout must not trigger OnSubmit; got %d submits", len(f.submits))
+	}
+	if f.state.Text != "unsent main draft" {
+		t.Fatalf("expected stashed draft to be restored, got %q", f.state.Text)
+	}
+	if len(f.state.DraftAttachments()) != 1 || f.state.DraftAttachments()[0].Name != "spec.md" {
+		t.Fatalf("expected stashed attachment spec.md to be restored, got %+v", f.state.DraftAttachments())
+	}
+
+	// Head block is now ready to dispatch and carries the edited text.
+	next, ok := f.state.NextDispatchableBlock()
+	if !ok {
+		t.Fatal("expected head block to be dispatchable after commit")
+	}
+	if !strings.Contains(next.Messages[0].Text, "first queued turn") || !strings.Contains(next.Messages[0].Text, "updated") {
+		t.Fatalf("expected committed edit in slot #1, got %q", next.Messages[0].Text)
+	}
+
+	// Checkout block #2, edit it, then cancel via Esc -> restores both block #2 and stashed draft.
+	if !f.state.CheckoutBlock(blocks[1].ID) {
+		t.Fatal("CheckoutBlock(#2) failed")
+	}
+	tt.Frame()
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus composer for cancel test: %v", err)
+	}
+	tt.Type(" discarded")
+	tt.Key(0, ui.KeyEscape)
+
+	if f.state.HasActiveCheckout() {
+		t.Fatal("Esc should cancel active checkout")
+	}
+	if f.state.Text != "unsent main draft" {
+		t.Fatalf("Esc cancel should restore stashed draft, got %q", f.state.Text)
+	}
+	after := f.state.OrchestrationBlocks()
+	if after[1].Messages[0].Text != "second queued turn" {
+		t.Fatalf("Esc cancel should preserve block #2 verbatim, got %q", after[1].Messages[0].Text)
+	}
+}
+
+func TestOrchestrationBarrierRejectsCrossMergeAndSplitWorks(t *testing.T) {
+	f, tt := setupOrchestration(760, 480, nil)
+	b1 := f.state.EnqueueBlock("before barrier A", nil, nil)
+	b2 := f.state.EnqueueBlock("before barrier B", nil, nil)
+	f.state.EnqueueBarrier("/compact")
+	b3 := f.state.EnqueueBlock("after barrier C", nil, nil)
+	tt.Frame()
+
+	// Cross-barrier merge must fail.
+	if f.state.MergeBlocks(b3.ID, b1.ID) {
+		t.Fatal("expected cross-barrier merge to be rejected")
+	}
+
+	// Same-side merge succeeds, then SplitBlock restores two separate blocks.
+	if !f.state.MergeBlocks(b2.ID, b1.ID) {
+		t.Fatal("expected same-side merge to succeed")
+	}
+	if f.state.OrchestrationTurnCount() != 2 || f.state.OrchestrationMessageCount() != 3 {
+		t.Fatalf("unexpected counts after merge: turns=%d msgs=%d", f.state.OrchestrationTurnCount(), f.state.OrchestrationMessageCount())
+	}
+	if !f.state.SplitBlock(b1.ID) {
+		t.Fatal("expected SplitBlock to unmerge turn")
+	}
+	if f.state.OrchestrationTurnCount() != 3 {
+		t.Fatalf("expected 3 turns after split, got %d", f.state.OrchestrationTurnCount())
+	}
+}
+
+func TestOrchestrationCompactDraftDockScopeFiltering(t *testing.T) {
+	f, tt := setupOrchestration(760, 480, func(f *orchFixture) {
+		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "a1", Kind: "image", Name: "keep.png"})
+		f.state.AddDraftAttachment(composer.QueuedAttachment{ID: "a2", Kind: "file", Name: "defer.md"})
+	})
+
+	if !tt.HasText("keep.png") || !tt.HasText("defer.md") {
+		t.Fatal("expected compact toolbar dock chips to render")
+	}
+
+	// Exclude defer.md from next send.
+	if f.state.ToggleDraftAttachmentIncluded("a2") {
+		t.Fatal("expected a2 to become excluded")
+	}
+	tt.Frame()
+
+	if err := tt.Click("Message composer"); err != nil {
+		t.Fatalf("focus composer: %v", err)
+	}
+	tt.Type("ship with keep only")
+	tt.Key(0, ui.KeyEnter)
+
+	if len(f.submits) != 1 {
+		t.Fatalf("expected 1 submit, got %d", len(f.submits))
+	}
+	if len(f.submits[0].DraftAttachments) != 1 || f.submits[0].DraftAttachments[0].ID != "a1" {
+		t.Fatalf("expected only included attachment a1 in SubmitEvent, got %+v", f.submits[0].DraftAttachments)
+	}
+	// Excluded attachment defer.md must remain in the draft dock for a later turn.
+	remaining := f.state.DraftAttachments()
+	if len(remaining) != 1 || remaining[0].ID != "a2" {
+		t.Fatalf("expected excluded attachment a2 to remain in draft dock, got %+v", remaining)
+	}
+}

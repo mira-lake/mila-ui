@@ -40273,3 +40273,323 @@ func ModelSelectorToggleReduceMotion() string {
 func (msgs Messages) ModelSelectorToggleReduceMotion() string {
 	return Catalog.Format(msgs.locale, "modelSelectorToggleReduceMotion", nil)
 }
+
+// ComposerOrchTitle returns a localized message.
+func ComposerOrchTitle() string { return In(i18n.Locale()).ComposerOrchTitle() }
+
+// ComposerOrchTitle returns a localized message.
+func (msgs Messages) ComposerOrchTitle() string {
+	return Catalog.Format(msgs.locale, "composerOrchTitle", nil)
+}
+
+// ComposerOrchPurpose returns a localized message.
+func ComposerOrchPurpose() string { return In(i18n.Locale()).ComposerOrchPurpose() }
+
+// ComposerOrchPurpose returns a localized message.
+func (msgs Messages) ComposerOrchPurpose() string {
+	return Catalog.Format(msgs.locale, "composerOrchPurpose", nil)
+}
+
+// ComposerOrchDescription returns a localized message.
+func ComposerOrchDescription() string { return In(i18n.Locale()).ComposerOrchDescription() }
+
+// ComposerOrchDescription returns a localized message.
+func (msgs Messages) ComposerOrchDescription() string {
+	return Catalog.Format(msgs.locale, "composerOrchDescription", nil)
+}
+
+// ComposerOrchContractTitle returns a localized message.
+func ComposerOrchContractTitle() string { return In(i18n.Locale()).ComposerOrchContractTitle() }
+
+// ComposerOrchContractTitle returns a localized message.
+func (msgs Messages) ComposerOrchContractTitle() string {
+	return Catalog.Format(msgs.locale, "composerOrchContractTitle", nil)
+}
+
+// ComposerOrchContract returns a localized message.
+func ComposerOrchContract() string { return In(i18n.Locale()).ComposerOrchContract() }
+
+// ComposerOrchContract returns a localized message.
+func (msgs Messages) ComposerOrchContract() string {
+	return Catalog.Format(msgs.locale, "composerOrchContract", nil)
+}
+
+// ComposerOrchPlaceholder returns a localized message.
+func ComposerOrchPlaceholder() string { return In(i18n.Locale()).ComposerOrchPlaceholder() }
+
+// ComposerOrchPlaceholder returns a localized message.
+func (msgs Messages) ComposerOrchPlaceholder() string {
+	return Catalog.Format(msgs.locale, "composerOrchPlaceholder", nil)
+}
+
+// ComposerOrchSeedDraft returns a localized message.
+func ComposerOrchSeedDraft() string { return In(i18n.Locale()).ComposerOrchSeedDraft() }
+
+// ComposerOrchSeedDraft returns a localized message.
+func (msgs Messages) ComposerOrchSeedDraft() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedDraft", nil)
+}
+
+// ComposerOrchSeedTurn1 returns a localized message.
+func ComposerOrchSeedTurn1() string { return In(i18n.Locale()).ComposerOrchSeedTurn1() }
+
+// ComposerOrchSeedTurn1 returns a localized message.
+func (msgs Messages) ComposerOrchSeedTurn1() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedTurn1", nil)
+}
+
+// ComposerOrchSeedTurn2A returns a localized message.
+func ComposerOrchSeedTurn2A() string { return In(i18n.Locale()).ComposerOrchSeedTurn2A() }
+
+// ComposerOrchSeedTurn2A returns a localized message.
+func (msgs Messages) ComposerOrchSeedTurn2A() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedTurn2A", nil)
+}
+
+// ComposerOrchSeedTurn2B returns a localized message.
+func ComposerOrchSeedTurn2B() string { return In(i18n.Locale()).ComposerOrchSeedTurn2B() }
+
+// ComposerOrchSeedTurn2B returns a localized message.
+func (msgs Messages) ComposerOrchSeedTurn2B() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedTurn2B", nil)
+}
+
+// ComposerOrchSeedTurn3 returns a localized message.
+func ComposerOrchSeedTurn3() string { return In(i18n.Locale()).ComposerOrchSeedTurn3() }
+
+// ComposerOrchSeedTurn3 returns a localized message.
+func (msgs Messages) ComposerOrchSeedTurn3() string {
+	return Catalog.Format(msgs.locale, "composerOrchSeedTurn3", nil)
+}
+
+// ComposerOrchWorkingActive returns a localized message.
+func ComposerOrchWorkingActive() string { return In(i18n.Locale()).ComposerOrchWorkingActive() }
+
+// ComposerOrchWorkingActive returns a localized message.
+func (msgs Messages) ComposerOrchWorkingActive() string {
+	return Catalog.Format(msgs.locale, "composerOrchWorkingActive", nil)
+}
+
+// ComposerOrchWorkingIdle returns a localized message.
+func ComposerOrchWorkingIdle() string { return In(i18n.Locale()).ComposerOrchWorkingIdle() }
+
+// ComposerOrchWorkingIdle returns a localized message.
+func (msgs Messages) ComposerOrchWorkingIdle() string {
+	return Catalog.Format(msgs.locale, "composerOrchWorkingIdle", nil)
+}
+
+// ComposerOrchActionPlan returns a localized message.
+func ComposerOrchActionPlan() string { return In(i18n.Locale()).ComposerOrchActionPlan() }
+
+// ComposerOrchActionPlan returns a localized message.
+func (msgs Messages) ComposerOrchActionPlan() string {
+	return Catalog.Format(msgs.locale, "composerOrchActionPlan", nil)
+}
+
+// ComposerOrchActionAddBarrier returns a localized message.
+func ComposerOrchActionAddBarrier() string { return In(i18n.Locale()).ComposerOrchActionAddBarrier() }
+
+// ComposerOrchActionAddBarrier returns a localized message.
+func (msgs Messages) ComposerOrchActionAddBarrier() string {
+	return Catalog.Format(msgs.locale, "composerOrchActionAddBarrier", nil)
+}
+
+// ComposerOrchPlacementLabel returns a localized message.
+func ComposerOrchPlacementLabel() string { return In(i18n.Locale()).ComposerOrchPlacementLabel() }
+
+// ComposerOrchPlacementLabel returns a localized message.
+func (msgs Messages) ComposerOrchPlacementLabel() string {
+	return Catalog.Format(msgs.locale, "composerOrchPlacementLabel", nil)
+}
+
+// ComposerOrchPlacementAbove returns a localized message.
+func ComposerOrchPlacementAbove() string { return In(i18n.Locale()).ComposerOrchPlacementAbove() }
+
+// ComposerOrchPlacementAbove returns a localized message.
+func (msgs Messages) ComposerOrchPlacementAbove() string {
+	return Catalog.Format(msgs.locale, "composerOrchPlacementAbove", nil)
+}
+
+// ComposerOrchPlacementCard returns a localized message.
+func ComposerOrchPlacementCard() string { return In(i18n.Locale()).ComposerOrchPlacementCard() }
+
+// ComposerOrchPlacementCard returns a localized message.
+func (msgs Messages) ComposerOrchPlacementCard() string {
+	return Catalog.Format(msgs.locale, "composerOrchPlacementCard", nil)
+}
+
+// ComposerOrchBtnDispatch returns a localized message.
+func ComposerOrchBtnDispatch() string { return In(i18n.Locale()).ComposerOrchBtnDispatch() }
+
+// ComposerOrchBtnDispatch returns a localized message.
+func (msgs Messages) ComposerOrchBtnDispatch() string {
+	return Catalog.Format(msgs.locale, "composerOrchBtnDispatch", nil)
+}
+
+// ComposerOrchBtnAddTurn returns a localized message.
+func ComposerOrchBtnAddTurn() string { return In(i18n.Locale()).ComposerOrchBtnAddTurn() }
+
+// ComposerOrchBtnAddTurn returns a localized message.
+func (msgs Messages) ComposerOrchBtnAddTurn() string {
+	return Catalog.Format(msgs.locale, "composerOrchBtnAddTurn", nil)
+}
+
+// ComposerOrchBtnAddBarrier returns a localized message.
+func ComposerOrchBtnAddBarrier() string { return In(i18n.Locale()).ComposerOrchBtnAddBarrier() }
+
+// ComposerOrchBtnAddBarrier returns a localized message.
+func (msgs Messages) ComposerOrchBtnAddBarrier() string {
+	return Catalog.Format(msgs.locale, "composerOrchBtnAddBarrier", nil)
+}
+
+// ComposerOrchBtnAddAttach returns a localized message.
+func ComposerOrchBtnAddAttach() string { return In(i18n.Locale()).ComposerOrchBtnAddAttach() }
+
+// ComposerOrchBtnAddAttach returns a localized message.
+func (msgs Messages) ComposerOrchBtnAddAttach() string {
+	return Catalog.Format(msgs.locale, "composerOrchBtnAddAttach", nil)
+}
+
+// ComposerOrchBtnReset returns a localized message.
+func ComposerOrchBtnReset() string { return In(i18n.Locale()).ComposerOrchBtnReset() }
+
+// ComposerOrchBtnReset returns a localized message.
+func (msgs Messages) ComposerOrchBtnReset() string {
+	return Catalog.Format(msgs.locale, "composerOrchBtnReset", nil)
+}
+
+// ComposerOrchAddedTurnText returns a localized message.
+func ComposerOrchAddedTurnText(n string) string {
+	return In(i18n.Locale()).ComposerOrchAddedTurnText(n)
+}
+
+// ComposerOrchAddedTurnText returns a localized message.
+func (msgs Messages) ComposerOrchAddedTurnText(n string) string {
+	return Catalog.Format(msgs.locale, "composerOrchAddedTurnText", map[string]any{"n": n})
+}
+
+// ComposerOrchFeedbackIdle returns a localized message.
+func ComposerOrchFeedbackIdle(turns string, messages string) string {
+	return In(i18n.Locale()).ComposerOrchFeedbackIdle(turns, messages)
+}
+
+// ComposerOrchFeedbackIdle returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackIdle(turns string, messages string) string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackIdle", map[string]any{"turns": turns, "messages": messages})
+}
+
+// ComposerOrchFeedbackUtility returns a localized message.
+func ComposerOrchFeedbackUtility(label string) string {
+	return In(i18n.Locale()).ComposerOrchFeedbackUtility(label)
+}
+
+// ComposerOrchFeedbackUtility returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackUtility(label string) string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackUtility", map[string]any{"label": label})
+}
+
+// ComposerOrchFeedbackSteer returns a localized message.
+func ComposerOrchFeedbackSteer(label string) string {
+	return In(i18n.Locale()).ComposerOrchFeedbackSteer(label)
+}
+
+// ComposerOrchFeedbackSteer returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackSteer(label string) string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackSteer", map[string]any{"label": label})
+}
+
+// ComposerOrchFeedbackCheckout returns a localized message.
+func ComposerOrchFeedbackCheckout() string { return In(i18n.Locale()).ComposerOrchFeedbackCheckout() }
+
+// ComposerOrchFeedbackCheckout returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackCheckout() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackCheckout", nil)
+}
+
+// ComposerOrchFeedbackQueue returns a localized message.
+func ComposerOrchFeedbackQueue(turns string, messages string) string {
+	return In(i18n.Locale()).ComposerOrchFeedbackQueue(turns, messages)
+}
+
+// ComposerOrchFeedbackQueue returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackQueue(turns string, messages string) string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackQueue", map[string]any{"turns": turns, "messages": messages})
+}
+
+// ComposerOrchFeedbackRejectBarrier returns a localized message.
+func ComposerOrchFeedbackRejectBarrier() string {
+	return In(i18n.Locale()).ComposerOrchFeedbackRejectBarrier()
+}
+
+// ComposerOrchFeedbackRejectBarrier returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackRejectBarrier() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackRejectBarrier", nil)
+}
+
+// ComposerOrchFeedbackAddBarrier returns a localized message.
+func ComposerOrchFeedbackAddBarrier() string {
+	return In(i18n.Locale()).ComposerOrchFeedbackAddBarrier()
+}
+
+// ComposerOrchFeedbackAddBarrier returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackAddBarrier() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackAddBarrier", nil)
+}
+
+// ComposerOrchFeedbackEnqueued returns a localized message.
+func ComposerOrchFeedbackEnqueued(turns string, atts string) string {
+	return In(i18n.Locale()).ComposerOrchFeedbackEnqueued(turns, atts)
+}
+
+// ComposerOrchFeedbackEnqueued returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackEnqueued(turns string, atts string) string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackEnqueued", map[string]any{"turns": turns, "atts": atts})
+}
+
+// ComposerOrchFeedbackStopped returns a localized message.
+func ComposerOrchFeedbackStopped() string { return In(i18n.Locale()).ComposerOrchFeedbackStopped() }
+
+// ComposerOrchFeedbackStopped returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackStopped() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackStopped", nil)
+}
+
+// ComposerOrchFeedbackDispatched returns a localized message.
+func ComposerOrchFeedbackDispatched(label string) string {
+	return In(i18n.Locale()).ComposerOrchFeedbackDispatched(label)
+}
+
+// ComposerOrchFeedbackDispatched returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackDispatched(label string) string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackDispatched", map[string]any{"label": label})
+}
+
+// ComposerOrchFeedbackDispatchPaused returns a localized message.
+func ComposerOrchFeedbackDispatchPaused() string {
+	return In(i18n.Locale()).ComposerOrchFeedbackDispatchPaused()
+}
+
+// ComposerOrchFeedbackDispatchPaused returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackDispatchPaused() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackDispatchPaused", nil)
+}
+
+// ComposerOrchFeedbackQueueEmpty returns a localized message.
+func ComposerOrchFeedbackQueueEmpty() string {
+	return In(i18n.Locale()).ComposerOrchFeedbackQueueEmpty()
+}
+
+// ComposerOrchFeedbackQueueEmpty returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackQueueEmpty() string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackQueueEmpty", nil)
+}
+
+// ComposerOrchFeedbackAddAtt returns a localized message.
+func ComposerOrchFeedbackAddAtt(name string) string {
+	return In(i18n.Locale()).ComposerOrchFeedbackAddAtt(name)
+}
+
+// ComposerOrchFeedbackAddAtt returns a localized message.
+func (msgs Messages) ComposerOrchFeedbackAddAtt(name string) string {
+	return Catalog.Format(msgs.locale, "composerOrchFeedbackAddAtt", map[string]any{"name": name})
+}

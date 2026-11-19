@@ -4403,5 +4403,107 @@
   "modelSelectorCodexContractTitle": "Family reasoning bar architecture",
   "modelSelectorCodexContract": "slider.ReasoningSlider renders the Codex-family 24-DIP capsule bar using native SliderBase semantics, 16-DIP edge inset geometry (preventing thumb shadow clipping), and ReduceMotion compliance (zero pending frames when reduced). Pair it directly inside standalone panels or plug future family thinking bars (Claude/CC, custom effects) into ExecutionOptions.RenderLevel.",
   "modelSelectorToggleDisabled": "Toggle disabled",
-  "modelSelectorToggleReduceMotion": "Toggle ReduceMotion"
+  "modelSelectorToggleReduceMotion": "Toggle ReduceMotion",
+  "composerOrchTitle": "Input Orchestration",
+  "composerOrchPurpose": "Single-row ghost horizontal block orchestration rail above WorkingBar with zero-aiming hover actions, native drag reorder/merge, /compact barriers, in-place checkout + auto-stash, and 4+5 merged bottom toolbar dock.",
+  "composerOrchDescription": "Orchestrate multi-turn follow-ups while the agent is streaming without shifting WorkingBar or shrinking typing space. Hover any block to read full content and click inline actions (⚡ immediate steer, ↩ withdraw to edit, ⫘ split, × remove); drag onto edges to reorder or onto a turn core to merge; click ↩ while holding a draft to see automatic draft stashing and seamless restoration on Enter or Esc.",
+  "composerOrchContractTitle": "Orchestration & Zero-Loss Checkout Contract",
+  "composerOrchContract": "above-tray placement (OrchestrationAboveTopTray) keeps the composer card at constant height with 3+ breathing typing lines and never displaces WorkingBar; in-card placement (OrchestrationInsideCardTop) embeds the same single-row rail inside the card top. The bottom toolbar merges draft attachments and references onto the left fluid lane (CompactDraftDock) while pinning Context Capacity, ExecutionPicker, and Send on the right. Checking out a queued block pins its exact slot (pausing dispatch if at head), silently stashes any unsent draft, and restores it automatically on Enter commit or Esc cancel. All persistence and turn dispatch stay host-owned.",
+  "composerOrchPlaceholder": "Enter queues into orchestration · Ctrl+Enter steers immediately · Shift+Enter newline…",
+  "composerOrchSeedDraft": "Also unify the worktree switcher popover styling in the workspace footer…",
+  "composerOrchSeedTurn1": "Check the icon vertical offset (2px low) and align the bottom toolbar baseline",
+  "composerOrchSeedTurn2A": "Add Tab folder drill-down regression tests for @tests/ empty and nested folders",
+  "composerOrchSeedTurn2B": "Verify en.json and zh-Hans.json locale key parity at the same time",
+  "composerOrchSeedTurn3": "Run the composer tests and regenerate the Gallery usage examples",
+  "composerOrchWorkingActive": "Working · 12s · Inspecting ui/composer/orchestration.go",
+  "composerOrchWorkingIdle": "Idle · Ready to dispatch next orchestrated turn",
+  "composerOrchActionPlan": "Plan mode",
+  "composerOrchActionAddBarrier": "Insert /compact barrier",
+  "composerOrchPlacementLabel": "Rail placement",
+  "composerOrchPlacementAbove": "Above Working",
+  "composerOrchPlacementCard": "Inside Card",
+  "composerOrchBtnDispatch": "Complete Turn",
+  "composerOrchBtnAddTurn": "Add Turn",
+  "composerOrchBtnAddBarrier": "/compact Barrier",
+  "composerOrchBtnAddAttach": "Add Attachment",
+  "composerOrchBtnReset": "Reset",
+  "composerOrchAddedTurnText": "Follow-up task #{n}: verify keyboard shortcuts and dark theme contrast",
+  "@composerOrchAddedTurnText": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackIdle": "Ready · {turns} turns ({messages} messages) orchestrated · Hover any pill for inline actions or click ↩ to test Auto-Stash.",
+  "@composerOrchFeedbackIdle": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackUtility": "Triggered ghost utility action: {label}.",
+  "@composerOrchFeedbackUtility": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackSteer": "Steered immediately (bypassed queue): {label}",
+  "@composerOrchFeedbackSteer": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackCheckout": "Checked out turn into main editor (original draft auto-stashed · Enter saves back, Esc cancels).",
+  "composerOrchFeedbackQueue": "Orchestration updated · {turns} turns ({messages} messages) pending.",
+  "@composerOrchFeedbackQueue": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackRejectBarrier": "Merge blocked: cannot merge turns across a /compact hard barrier.",
+  "composerOrchFeedbackAddBarrier": "Inserted /compact hard barrier into orchestration rail.",
+  "composerOrchFeedbackEnqueued": "Enqueued turn #{turns} ({atts} attachment(s) carried from draft dock).",
+  "@composerOrchFeedbackEnqueued": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "atts": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackStopped": "Requested stop for active streaming turn.",
+  "composerOrchFeedbackDispatched": "Dispatched next head block: {label}",
+  "@composerOrchFeedbackDispatched": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackDispatchPaused": "Dispatch safely paused: head block is currently checked out for editing.",
+  "composerOrchFeedbackQueueEmpty": "Orchestration queue is empty.",
+  "composerOrchFeedbackAddAtt": "Added draft attachment {name} to compact toolbar dock.",
+  "@composerOrchFeedbackAddAtt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -521,3 +521,63 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 		t.Fatal("Composer-05 browserPreview did not render settings card")
 	}
 }
+
+func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
+	entry, ok := LookupCatalogCode("Composer-06")
+	if !ok {
+		t.Fatal("Composer-06 not registered")
+	}
+	if entry.ID != "composer-orchestration" || entry.Index != 761 || entry.Doc != "docs/components/composer.md" || !entry.LivePreview {
+		t.Fatalf("unexpected Composer-06 identity: %+v", entry)
+	}
+	if entry.NavigationGroup != "AI 组件" || entry.NavigationModule != "AI 输入框" {
+		t.Fatalf("unexpected Composer-06 navigation: %s / %s", entry.NavigationGroup, entry.NavigationModule)
+	}
+
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1000)
+	tt.SetLocale("en")
+
+	s.RestoreBrowserLocation("#components/Composer-06")
+	tt.Frame()
+
+	// Verify default placement renders rail, /compact barrier, and merged turn badge.
+	if !tt.HasText("Queue") || !tt.HasText("/compact") || !tt.HasText("+2") {
+		t.Fatal("Composer-06 did not render seeded orchestration rail")
+	}
+
+	// Switch placement to in-card placement and verify Form owner stays isolated from Module owner.
+	if err := tt.Click("Inside Card"); err != nil {
+		t.Fatalf("switch to in-card placement: %v", err)
+	}
+	if s.Composers.OrchestrationForm.PlacementKey != "card" || s.Composers.OrchestrationModule.PlacementKey == "card" {
+		t.Fatalf("Composer-06 placement not isolated: form=%q module=%q",
+			s.Composers.OrchestrationForm.PlacementKey, s.Composers.OrchestrationModule.PlacementKey)
+	}
+
+	// Checkout head turn #1 and click "Complete Turn" -> dispatch must pause safely.
+	blocks := s.Composers.OrchestrationForm.Composer.OrchestrationBlocks()
+	if len(blocks) == 0 || !s.Composers.OrchestrationForm.Composer.CheckoutBlock(blocks[0].ID) {
+		t.Fatal("failed to checkout seeded turn #1")
+	}
+	tt.Frame()
+	if err := tt.Click("Complete Turn"); err != nil {
+		t.Fatalf("click Complete Turn while checked out: %v", err)
+	}
+	if s.Composers.OrchestrationForm.LastAction != "dispatch-paused" {
+		t.Fatalf("expected dispatch-paused when head block is checked out, got %q", s.Composers.OrchestrationForm.LastAction)
+	}
+
+	// Verify independent Preview owner renders cleanly in browserPreview.
+	previewTester := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		s.browserPreview(c, entry)
+	}, 720, 560)
+	previewTester.SetLocale("en")
+	previewTester.Frame()
+	if !previewTester.HasText("Queue") {
+		t.Fatal("Composer-06 browserPreview did not render orchestration rail")
+	}
+}

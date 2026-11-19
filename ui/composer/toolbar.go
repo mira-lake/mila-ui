@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/recorder"
@@ -22,6 +23,7 @@ const (
 func buildToolbar(
 	c *ui.Context,
 	state *State,
+	files *dropzone.State,
 	o Options,
 	status Status,
 	mode SendMode,
@@ -92,7 +94,11 @@ func buildToolbar(
 	toolbarRect := row.Bounds()
 	row.Children(func() {
 		c.Key("leading-group")
-		ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(gap).Children(func() {
+		leading := ui.Row(c).MinWidth(0).Shrink(1).AlignItems(ui.Center).Gap(gap)
+		if o.Toolbar.CompactDraftDock {
+			leading.Grow(1)
+		}
+		leading.Children(func() {
 			renderPlusMenu(c, state, o, palette, reduced)
 			renderPinnedActions(c, state, o, palette, narrow, reduced)
 			if o.LeadingToolbar != nil {
@@ -105,15 +111,23 @@ func buildToolbar(
 			if state.PlanMode && !planPinned {
 				renderPlanModePill(c, state, o, palette, narrow, reduced)
 			}
+			if o.Toolbar.CompactDraftDock {
+				renderCompactToolbarDock(c, state, files, o, palette)
+			}
 		})
 
-		ui.Spacer(c).MinWidth(4)
+		if !o.Toolbar.CompactDraftDock {
+			ui.Spacer(c).MinWidth(4)
+		}
 
 		c.Key("trailing-group")
 		ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(gap).Children(func() {
 			if o.TrailingToolbar != nil {
 				c.Key("trailing-slot")
 				o.TrailingToolbar(c)
+			}
+			if o.Toolbar.CompactDraftDock {
+				renderContextCapacity(c, o)
 			}
 			if hasToolbarExecution(o.Toolbar) {
 				execOpts := o.Toolbar.Execution
@@ -130,14 +144,16 @@ func buildToolbar(
 			} else {
 				state.execState.Close()
 			}
-			renderContextCapacity(c, o)
+			if !o.Toolbar.CompactDraftDock {
+				renderContextCapacity(c, o)
+			}
 			if showSendModeSelector(o.SendModeVisibility, status) {
 				renderSendModeMenu(c, state, o, mode, narrow, reduced)
 			}
 			if o.Voice.Enabled {
 				renderVoiceRecorder(c, o, toolbarRect, gap, reduced)
 			}
-			renderSendButton(c, o, status, mode, draftEmpty, preparing, reduced, submit)
+			renderSendButton(c, o, status, mode, draftEmpty, preparing, o.Orchestration.Enabled && state.HasActiveCheckout(), reduced, submit)
 		})
 	})
 }
@@ -291,10 +307,13 @@ func renderVoiceRecorder(c *ui.Context, o Options, toolbarRect ui.Rect, gap floa
 	})
 }
 
-func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, draftEmpty, preparing, reduced bool, submit func()) {
+func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, draftEmpty, preparing, checkoutActive, reduced bool, submit func()) {
 	sendStatus := button.SendIdle
 	var labels button.SendButtonLabels
 	switch {
+	case checkoutActive:
+		sendStatus = button.SendIdle
+		labels.Send = i18n.Text(c, "composerOrchCommitBtn", nil)
 	case status == StatusSubmitting:
 		sendStatus = button.SendSubmitting
 	case status == StatusStreaming && draftEmpty && !preparing:
@@ -308,17 +327,22 @@ func renderSendButton(c *ui.Context, o Options, status Status, mode SendMode, dr
 		}
 	}
 	var onSend, onStop func()
-	if sendStatus == button.SendIdle && !preparing && !o.Disabled && !o.ReadOnly && !draftEmpty && status != StatusSubmitting && o.OnSubmit != nil {
+	if checkoutActive {
+		if !o.Disabled && !o.ReadOnly {
+			onSend = submit
+		}
+	} else if sendStatus == button.SendIdle && !preparing && !o.Disabled && !o.ReadOnly && !draftEmpty && status != StatusSubmitting && o.OnSubmit != nil {
 		onSend = submit
 	}
 	if sendStatus == button.SendStreaming && !o.Disabled && o.OnStop != nil {
 		onStop = o.OnStop
 	}
+	empty := draftEmpty && !preparing && !checkoutActive
 	c.Key("send-action")
 	button.SendButton(c, button.SendButtonOptions{
 		Status:       sendStatus,
-		Empty:        draftEmpty && !preparing,
-		Disabled:     o.Disabled || (preparing && sendStatus != button.SendStreaming) || (o.ReadOnly && sendStatus != button.SendStreaming),
+		Empty:        empty,
+		Disabled:     o.Disabled || (!checkoutActive && preparing && sendStatus != button.SendStreaming) || (o.ReadOnly && sendStatus != button.SendStreaming),
 		ReduceMotion: reduced,
 		Size:         button.Small,
 		Shape:        button.SendRound,

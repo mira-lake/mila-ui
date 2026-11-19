@@ -8534,5 +8534,107 @@
   "modelSelectorCodexContractTitle": "家族思考条演进架构",
   "modelSelectorCodexContract": "slider.ReasoningSlider 采用原生 SliderBase 语义与 16 DIP 边沿安全缩进，完整遵循 ReduceMotion（减弱动效时零常驻刷新帧）。后续新增 Claude / CC 家族或自定义思考条时，可直接作为模型选择器下的新三级模块沉淀，并通过 ExecutionOptions.RenderLevel 按模型家族插拔。",
   "modelSelectorToggleDisabled": "切换禁用态",
-  "modelSelectorToggleReduceMotion": "切换减弱动效"
+  "modelSelectorToggleReduceMotion": "切换减弱动效",
+  "composerOrchTitle": "输入编排",
+  "composerOrchPurpose": "WorkingBar 上方的单行幽灵态横向方块编排轨：支持零瞄准悬浮行内微操、原生拖拽排序/合并、/compact 硬屏障、原地撤回修改 + 原草稿自动暂存，以及 4+5 合并底部工具栏。",
+  "composerOrchDescription": "在 Agent 思考或流式输出期间，不顶飞 WorkingBar、不挤压主输入区，横向编排后续多轮指令。悬停任意方块可只读预览全文并直接点击行内微操（⚡ 立即补充、↩ 撤回修改、⫘ 拆分、× 删除）；拖到缝隙调整顺序，拖到方块中心自动合并；在草稿有字时点 ↩ 撤回修改，原草稿自动暂存，按 Enter 归位或 Esc 取消即无缝还原。",
+  "composerOrchContractTitle": "编排与零丢失暂存合同",
+  "composerOrchContract": "默认方案 B（OrchestrationAboveTopTray）将编排轨置于 WorkingBar 上方，保持主输入框 3 行以上呼吸感且 WorkingBar 永不跳动；方案 A（OrchestrationInsideCardTop）可将同款单行轨嵌入卡片顶部。底部工具栏开启 CompactDraftDock 后，右侧固定上下文容量环、模型与发送按钮，左侧流式承载模式胶囊、24 DIP 紧凑附件/引用条与 ··· 发送范围勾选。撤回修改时原地钉住槽位（若在队首则自动暂停派发），自动暂存主编辑器草稿，提交或取消后原样恢复。所有持久化与真实派发仍归宿主负责。",
+  "composerOrchPlaceholder": "Enter 加入编排队列 · Ctrl+Enter 立即补充插队 · Shift+Enter 换行…",
+  "composerOrchSeedDraft": "继续把 Footer 里的 Worktree 切换弹窗样式也一起统一了…",
+  "composerOrchSeedTurn1": "检查 icon 垂直居中偏下 2px，并核对底部工具栏对齐基线",
+  "composerOrchSeedTurn2A": "补全 @tests/ 文件夹 Tab 下钻回归测试，覆盖空目录与深层路径",
+  "composerOrchSeedTurn2B": "顺便检查中英文 locale key 是否完全对称",
+  "composerOrchSeedTurn3": "运行输入框测试并重新生成展厅用法示例",
+  "composerOrchWorkingActive": "Working · 12s · 正在分析 ui/composer/orchestration.go",
+  "composerOrchWorkingIdle": "空闲 · 等待派发下一轮编排指令",
+  "composerOrchActionPlan": "规划模式",
+  "composerOrchActionAddBarrier": "插入 /compact 屏障",
+  "composerOrchPlacementLabel": "编排轨位置",
+  "composerOrchPlacementAbove": "Working 上方",
+  "composerOrchPlacementCard": "卡片顶部内嵌",
+  "composerOrchBtnDispatch": "模拟本轮完成",
+  "composerOrchBtnAddTurn": "添加轮次",
+  "composerOrchBtnAddBarrier": "/compact 屏障",
+  "composerOrchBtnAddAttach": "添加附件",
+  "composerOrchBtnReset": "重置演示",
+  "composerOrchAddedTurnText": "后续任务 #{n}：复核快捷键与深浅主题对比度",
+  "@composerOrchAddedTurnText": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackIdle": "就绪 · 已编排 {turns} 轮（共 {messages} 条）· 悬停方块可预览与微操，点击 ↩ 立即体验原草稿自动暂存。",
+  "@composerOrchFeedbackIdle": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackUtility": "已触发幽灵工具栏操作：{label}。",
+  "@composerOrchFeedbackUtility": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackSteer": "已立即补充发送（绕过编排队列）：{label}",
+  "@composerOrchFeedbackSteer": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackCheckout": "已原地撤回修改（原草稿已自动暂存 · Enter 原位保存并还原，Esc 取消）。",
+  "composerOrchFeedbackQueue": "编排队列已更新 · 待发 {turns} 轮（共 {messages} 条）。",
+  "@composerOrchFeedbackQueue": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "messages": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackRejectBarrier": "已拦截合并：不可跨越 /compact 硬屏障合并轮次。",
+  "composerOrchFeedbackAddBarrier": "已在编排轨插入 /compact 硬屏障。",
+  "composerOrchFeedbackEnqueued": "已入队为第 {turns} 轮（随附 {atts} 个草稿附件）。",
+  "@composerOrchFeedbackEnqueued": {
+    "placeholders": {
+      "turns": {
+        "type": "String"
+      },
+      "atts": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackStopped": "已请求停止当前流式回复。",
+  "composerOrchFeedbackDispatched": "已派发队首方块：{label}",
+  "@composerOrchFeedbackDispatched": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "composerOrchFeedbackDispatchPaused": "自动派发已安全暂停：队首轮次正在编辑器中修改。",
+  "composerOrchFeedbackQueueEmpty": "编排队列已全部派发完毕。",
+  "composerOrchFeedbackAddAtt": "已向紧凑工具栏添加草稿附件：{name}。",
+  "@composerOrchFeedbackAddAtt": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  }
 }

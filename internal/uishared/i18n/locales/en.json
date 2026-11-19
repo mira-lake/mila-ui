@@ -1192,5 +1192,71 @@
   "composerExecSpeedLabel": "Speed tier",
   "composerExecSpeedStandard": "Standard",
   "composerExecSpeedUltrafast": "Ultrafast",
-  "composerExecUltrafastOnHint": "Ultrafast active · maximum token speed, keeps current reasoning effort"
+  "composerExecUltrafastOnHint": "Ultrafast active · maximum token speed, keeps current reasoning effort",
+  "composerOrchLabel": "Queue",
+  "composerOrchSummary": "{turns}t · {messages}m",
+  "@composerOrchSummary": {
+    "placeholders": {
+      "turns": { "type": "int" },
+      "messages": { "type": "int" }
+    }
+  },
+  "composerOrchMore": "Manage queue and batch merge",
+  "composerOrchSteer": "Send immediately",
+  "composerOrchSteerBarrier": "Compact now",
+  "composerOrchCheckout": "Withdraw to edit",
+  "composerOrchCancelCheckout": "Cancel edit and restore",
+  "composerOrchSplit": "Split merged turn",
+  "composerOrchRemove": "Remove block",
+  "composerOrchTurnTitle": "Turn #{index}",
+  "@composerOrchTurnTitle": {
+    "placeholders": {
+      "index": { "type": "int" }
+    }
+  },
+  "composerOrchSingleBadge": "Queued",
+  "composerOrchMergedBadge": "Merged · {count}",
+  "@composerOrchMergedBadge": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "composerOrchBarrierTitle": "Compaction barrier",
+  "composerOrchBarrierBadge": "Hard barrier",
+  "composerOrchBarrierDesc": "Runs {label} after prior turns finish. Turns cannot merge across this gate.",
+  "@composerOrchBarrierDesc": {
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "composerOrchMergedSeam": "Merged in same turn",
+  "composerOrchEditingPill": "Editing #{index}",
+  "@composerOrchEditingPill": {
+    "placeholders": {
+      "index": { "type": "int" }
+    }
+  },
+  "composerOrchEditingBanner": "Editing turn #{index}",
+  "@composerOrchEditingBanner": {
+    "placeholders": {
+      "index": { "type": "int" }
+    }
+  },
+  "composerOrchStashedHint": "Draft stashed",
+  "composerOrchCommitBtn": "Enter · Save",
+  "composerOrchCancelBtn": "Esc · Cancel",
+  "composerOrchOverviewTitle": "Queue overview · select to merge",
+  "composerOrchSelectedCount": "{count} selected",
+  "@composerOrchSelectedCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "composerOrchMergeSelected": "Merge selected",
+  "composerOrchClearAll": "Clear all",
+  "composerOrchRejectBarrier": "Cannot merge across /compact barrier",
+  "composerDockScopeTooltip": "Select attachments and references for next send",
+  "composerDockScopeTitle": "Include in next send",
+  "composerDockToggleAll": "Toggle all",
+  "composerDockDone": "Done"
 }
