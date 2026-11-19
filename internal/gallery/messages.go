@@ -118,6 +118,7 @@ var navigationMessageKeys = map[string]string{
 	"排版":           "navTypography",
 	"标签":           "navTag",
 	"通知提醒":         "navNotification",
+	"通知中心":         "ncTitle",
 	"徽标":           "navBadge",
 	"表格":           "navTable",
 	"分页":           "navPagination",

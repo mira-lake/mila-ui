@@ -21726,6 +21726,14 @@ func (msgs Messages) NcDismiss() string {
 	return Catalog.Format(msgs.locale, "ncDismiss", nil)
 }
 
+// NcEarlier returns a localized message.
+func NcEarlier() string { return In(i18n.Locale()).NcEarlier() }
+
+// NcEarlier returns a localized message.
+func (msgs Messages) NcEarlier() string {
+	return Catalog.Format(msgs.locale, "ncEarlier", nil)
+}
+
 // NcEmpty returns a localized message.
 func NcEmpty() string { return In(i18n.Locale()).NcEmpty() }
 
@@ -21932,6 +21940,14 @@ func NcTitle() string { return In(i18n.Locale()).NcTitle() }
 // NcTitle returns a localized message.
 func (msgs Messages) NcTitle() string {
 	return Catalog.Format(msgs.locale, "ncTitle", nil)
+}
+
+// NcToday returns a localized message.
+func NcToday() string { return In(i18n.Locale()).NcToday() }
+
+// NcToday returns a localized message.
+func (msgs Messages) NcToday() string {
+	return Catalog.Format(msgs.locale, "ncToday", nil)
 }
 
 // NcUnread returns a localized message.

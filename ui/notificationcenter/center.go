@@ -3,10 +3,11 @@ package notificationcenter
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -79,13 +80,28 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	if o.Disabled || hidden {
 		s.Open = false
 	}
+
+	dark := c.Theme().Dark
+	palette := theme.Colors(dark)
+
 	var anchor ui.Element
 	wrap := ui.Row(c).Shrink(0).Center().Children(func() {
 		angle := float32(0)
 		if s.Open {
 			angle = -12
 		}
-		anchor = button.Button(c, fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread), button.ButtonOptions{Icon: icons.Bell(), IconAngle: angle, Style: button.ButtonStyle{IconOnly: true, Disabled: o.Disabled, ReduceMotion: o.ReduceMotion}}).Bind(&s.trigger).Expanded(s.Open).Size(40, 40).Radius(10).Border(1, c.Theme().Border.Alpha(.7))
+		anchor = button.Button(c, fmt.Sprintf("%s, %d %s", l.Title, s.UnreadCount(), l.Unread), button.ButtonOptions{
+			Icon:      icons.Bell(),
+			IconAngle: angle,
+			Style: button.ButtonStyle{
+				IconOnly:     true,
+				Disabled:     o.Disabled,
+				ReduceMotion: o.ReduceMotion,
+			},
+		}).Bind(&s.trigger).Expanded(s.Open).Size(40, 40).Radius(10).Border(1, c.Theme().Border.Alpha(.75))
+		if s.Open {
+			anchor.Background(c.Theme().SurfaceHover)
+		}
 		anchor.OnClick(func() { s.Open = !s.Open })
 		unreadBadge(c, s.UnreadCount(), o.ReduceMotion)
 	})
@@ -97,6 +113,7 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 		s.resetPresentation()
 		return wrap
 	}
+
 	markDisabled := len(s.unread) == 0 || o.OnIntent == nil
 	clearDisabled := len(s.readIDs) == 0 || o.OnIntent == nil
 	batchLostFocus := markDisabled && s.markAll.Focused(c) || clearDisabled && s.clear.Focused(c)
@@ -107,55 +124,83 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	w, h := c.Size()
 	bounds := anchor.Bounds()
 	room := max(bounds.Y, h-bounds.Y-bounds.H) - 24
+	chrome := max(float32(150), s.header.Bounds(c).H+s.footer.Bounds(c).H+4)
+
 	panel := ui.PopoverBase(c, anchor, &s.Open, func(panel ui.Element) {
-		panel.Column().Width(min(424, max(1, w-24))).MaxHeight(min(590, max(80, room))).MinWidth(0).Padding(0).Gap(0).Radius(theme.RadiusPanel).AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, c.Theme().Border.Alpha(.5))
-		ui.Column(c).FillWidth().Shrink(0).Padding(18, 20, 14, 20).Gap(4).BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, l.Title).FontSize(theme.FontSection).FontWeight(600)
-				ui.Text(c, fmt.Sprint(s.UnreadCount())).FontSize(11).TextColor(c.Theme().TextMuted).Padding(2, 6).Radius(5).Background(c.Theme().Surface)
-				ui.Box(c).Grow(1)
-				button.IconButton(c, l.Close, icons.X(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}).Size(24, 24).TextColor(c.Theme().TextMuted).OnClick(func() { s.Open = false; s.trigger.Focus(c) })
+		panel.Column().Width(min(428, max(1, w-24))).MaxHeight(min(596, max(80, room))).
+			MinWidth(0).Padding(0).Gap(0).Radius(theme.RadiusPanel).
+			AttachEdgeMargin(12).Margin(6, 0, 0, 0).Label(l.Title).
+			AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+		surface.StyleFloating(c, panel, []*theme.Appearance{o.Appearance}).Border(1, c.Theme().Border.Alpha(.65))
+
+		ui.Column(c).Bind(&s.header).FillWidth().Shrink(0).Padding(14, 16, 12, 16).Gap(10).
+			BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					ui.Text(c, l.Title).FontSize(15).FontWeight(600).SingleLine()
+					summary := strings.ReplaceAll(l.Summary, "{count}", fmt.Sprint(s.UnreadCount()))
+					if s.UnreadCount() == 0 {
+						summary = l.CaughtUp
+					}
+					ui.Text(c, summary).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+				})
+				button.IconButton(c, l.Close, icons.X(), button.ButtonStyle{
+					Variant:      button.Quiet,
+					Size:         button.Small,
+					ReduceMotion: o.ReduceMotion,
+				}).Size(26, 26).Radius(6).TextColor(c.Theme().TextMuted).OnClick(func() {
+					s.Open = false
+					s.trigger.Focus(c)
+				})
 			})
-			summary := strings.ReplaceAll(l.Summary, "{count}", fmt.Sprint(s.UnreadCount()))
-			if s.UnreadCount() == 0 {
-				summary = l.CaughtUp
-			}
-			ui.Text(c, summary).FontSize(12).TextColor(c.Theme().TextMuted)
-			ui.Row(c).FillWidth().Gap(4).Margin(12, 0, 0, 0).Children(func() {
-				for _, unread := range []bool{false, true} {
-					name := l.All
-					key := "view-all"
-					if unread {
-						name = l.Unread
-						key = "view-unread"
-					}
-					c.Key(key)
-					b := button.Button(c, name, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).FontSize(12).MinWidth(58).BorderWidth(0).AccessSelected(s.UnreadOnly == unread)
-					if s.UnreadOnly == unread {
-						b.Background(c.Theme().Surface).TextColor(c.Theme().Text)
-					} else {
-						b.TextColor(c.Theme().TextMuted)
-					}
-					if !unread {
-						b.Bind(&s.filter)
-					}
-					b.OnClick(func() { s.UnreadOnly = unread; s.scroll.Y = 0; s.revealID = "" })
-				}
+
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Shrink(0).Padding(2).Gap(2).Radius(8).
+					Background(palette.Inset).Border(1, c.Theme().Border.Alpha(.45)).Children(func() {
+					renderViewFilter(c, s, palette, dark, false, l.All, o.ReduceMotion)
+					renderViewFilter(c, s, palette, dark, true, l.Unread, o.ReduceMotion)
+				})
 				ui.Box(c).Grow(1).MinWidth(0)
 				c.Key("mark-all")
-				button.Button(c, l.MarkAll, button.ButtonOptions{Icon: icons.CheckCheck(), Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: markDisabled, ReduceMotion: o.ReduceMotion}}).Bind(&s.markAll).FontSize(12).TextColor(c.Theme().TextMuted).OnClick(func() { o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true}) })
+				button.Button(c, l.MarkAll, button.ButtonOptions{
+					Icon: icons.CheckCheck(),
+					Style: button.ButtonStyle{
+						Variant:      button.Quiet,
+						Size:         button.Small,
+						Disabled:     markDisabled,
+						ReduceMotion: o.ReduceMotion,
+					},
+				}).Bind(&s.markAll).FontSize(12).Radius(7).TextColor(palette.Secondary).OnClick(func() {
+					o.OnIntent(Intent{IDs: slices.Clone(s.unread), Read: true})
+				})
 			})
 		})
-		ui.Scroll(c).Bind(&s.viewport).Label(l.Title).Scrollbars(true).KeepScrollbars(true).TrackScroll(&s.scroll).FillWidth().MinHeight(0).MaxHeight(max(24, min(414, room-164))).Children(func() {
+
+		ui.Scroll(c).Bind(&s.viewport).Label(l.Title).Scrollbars(true).KeepScrollbars(true).
+			TrackScroll(&s.scroll).FillWidth().MinHeight(0).MaxHeight(max(24, min(432, room-chrome))).Children(func() {
 			ui.Column(c).FillWidth().Padding(8, 10).Gap(2).Children(func() {
 				n := 0
+				groupCount := 0
+				lastGroup := ""
 				moving := false
 				revealVisible := false
 				for _, item := range s.items {
 					if s.UnreadOnly && item.Read {
 						continue
 					}
+					if item.Group != "" && (n == 0 || item.Group != lastGroup) {
+						c.Key("group-" + strconv.Itoa(groupCount) + "-" + item.Group)
+						groupCount++
+						topPad := float32(10)
+						if n == 0 {
+							topPad = 4
+						}
+						ui.Row(c).FillWidth().Padding(topPad, 12, 4, 12).AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Text(c, item.Group).FontSize(11).FontWeight(600).TextColor(palette.Tertiary).SingleLine()
+							ui.Box(c).Grow(1).Height(1).Background(c.Theme().Border.Alpha(.3)).AccessHidden(true)
+						})
+					}
+					lastGroup = item.Group
 					n++
 					r := s.rows[item.ID]
 					if checkRowFocus && !keepsRowFocus {
@@ -171,17 +216,25 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 				}
 				s.detailChanging = moving
 				if n == 0 {
-					text := l.Empty
-					if s.UnreadOnly {
-						text = l.CaughtUp
-					}
-					ui.Text(c, text).Padding(24, 12).TextColor(c.Theme().TextMuted)
+					renderEmptyState(c, s, palette, l)
 				}
 			})
 		})
-		ui.Row(c).FillWidth().Shrink(0).Padding(8, 16, 8, 20).BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.4)).Children(func() {
-			ui.Text(c, strings.ReplaceAll(l.ReadCount, "{count}", fmt.Sprint(len(s.readIDs)))).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1)
-			button.Button(c, l.Clear, button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: clearDisabled, ReduceMotion: o.ReduceMotion}}).Bind(&s.clear).FontSize(12).TextColor(c.Theme().TextMuted).OnClick(func() { o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true}) })
+
+		ui.Row(c).Bind(&s.footer).FillWidth().Shrink(0).Padding(8, 14, 8, 16).AlignItems(ui.Center).
+			BorderWidth(1, 0, 0, 0).BorderColor(c.Theme().Border.Alpha(.45)).Children(func() {
+			ui.Text(c, strings.ReplaceAll(l.ReadCount, "{count}", fmt.Sprint(len(s.readIDs)))).
+				FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Grow(1)
+			button.Button(c, l.Clear, button.ButtonOptions{
+				Style: button.ButtonStyle{
+					Variant:      button.Quiet,
+					Size:         button.Small,
+					Disabled:     clearDisabled,
+					ReduceMotion: o.ReduceMotion,
+				},
+			}).Bind(&s.clear).FontSize(12).Radius(7).TextColor(c.Theme().TextMuted).OnClick(func() {
+				o.OnIntent(Intent{IDs: slices.Clone(s.readIDs), Remove: true})
+			})
 		})
 	})
 	s.wasOpen = s.Open
@@ -195,154 +248,78 @@ func Center(c *ui.Context, s *State, o Options) ui.Element {
 	return wrap
 }
 
-func renderRow(c *ui.Context, s *State, r *rowState, item Item, o Options, l Labels) bool {
-	moving := false
-	root := ui.Column(c).Bind(&r.root).Role(ui.RoleGroup).Label(item.Title).FillWidth().MinWidth(0).Padding(10, 12).Gap(0).Radius(10)
-	if r.expanded {
-		root.Background(c.Theme().Text.Alpha(.035))
+func renderViewFilter(c *ui.Context, s *State, palette theme.Palette, dark, unread bool, name string, reduced bool) {
+	key := "view-all"
+	if unread {
+		key = "view-unread"
 	}
-	transition := ui.ElementTransition{Position: true, Duration: 180 * time.Millisecond, Enter: &ui.Motion{Y: 4, Opacity: 0}, Exit: &ui.Motion{Opacity: 0}, ExitDuration: 100 * time.Millisecond}
-	if o.ReduceMotion || c.Preferences().ReduceMotion || s.detailChanging {
-		// Keep the transition registered while detail layout moves. Removing it
-		// would make the previous transition snapshot appear to leave the tree.
-		transition.Duration = -1
-		transition.ExitDuration = -1
-		transition.Enter = nil
-		transition.Exit = nil
+	c.Key(key)
+	selected := s.UnreadOnly == unread
+	b := button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{
+		Variant:      button.Quiet,
+		Size:         button.Small,
+		ReduceMotion: reduced,
+	}).Height(26).MinWidth(52).Padding(0, 10).Gap(5).Radius(6).
+		AlignItems(ui.Center).Justify(ui.Center).Label(name).AccessSelected(selected)
+
+	weight := 500
+	fg := c.Theme().TextMuted
+	if selected {
+		weight = 600
+		fg = c.Theme().Text
+		activeBg := c.Theme().Background
+		if dark {
+			activeBg = c.Theme().SurfaceHover
+		}
+		b.Background(activeBg).Border(1, c.Theme().Border.Alpha(.6))
+	} else if !b.Hovered() && !b.Pressed() {
+		b.Border(1, ui.Transparent)
+	} else {
+		fg = palette.Secondary
 	}
-	root.Transition(transition)
-	root.Children(func() {
-		showActions := root.Hovered() || r.root.FocusWithin(c)
-		if showActions && !r.expanded {
-			root.Background(c.Theme().Text.Alpha(.025))
-		}
-		var b ui.Element
-		c.Key("header")
-		ui.Row(c).FillWidth().MinWidth(0).Children(func() {
-			c.Key("disclosure")
-			b = button.StyleFace(c, ui.ButtonBase(c), button.ButtonStyle{Variant: button.Quiet, ReduceMotion: o.ReduceMotion}).FillWidth().MinWidth(0).MinHeight(36).Padding(0).Gap(12).Label(item.Title).Background(ui.Transparent).BorderWidth(0).Expanded(r.expanded)
-			if item.Read {
-				b.Description(l.MarkUnread)
-			} else {
-				b.Description(l.Unread)
+	if !unread {
+		b.Bind(&s.filter)
+	}
+	b.Children(func() {
+		ui.Text(c, name).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine()
+		if unread && s.UnreadCount() > 0 {
+			pillBg := c.Theme().Text.Alpha(.08)
+			pillFg := palette.Secondary
+			if selected {
+				pillBg = c.Theme().Accent.Alpha(.15)
+				pillFg = c.Theme().Accent
 			}
-			b.OnClick(func() {
-				r.expanded = !r.expanded
-				s.detailChanging = true
-				s.revealID = ""
-				s.revealFinal = false
-				if r.expanded {
-					s.revealID = item.ID
-				}
-			})
-			b.Children(func() {
-				glyph := item.Icon
-				if glyph == nil {
-					glyph = icons.Bell()
-				}
-				ui.Box(c).Size(28, 28).Shrink(0).Center().Children(func() { ui.Icon(c, glyph).Size(18, 18).TextColor(itemInk(c, item.Tone)) })
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
-						weight := 400
-						if !item.Read {
-							weight = 500
-						}
-						title := ui.Text(c, item.Title).MinWidth(0).Shrink(1).FontSize(13).FontWeight(weight)
-						if !r.expanded {
-							title.SingleLine()
-						}
-						if !item.Read {
-							ui.Text(c, "•").FontSize(12).Shrink(0).TextColor(c.Theme().Text).AccessHidden(true)
-						}
-					})
-					ui.Text(c, item.Preview).SingleLine().MinWidth(0).FontSize(12).TextColor(c.Theme().TextMuted)
-				})
-				// Reserve the toolbar's footprint so hover never moves copy or time.
-				ui.Box(c).Size(76, 24).Shrink(0).AccessHidden(true)
-				ui.Text(c, item.Time).Width(48).Shrink(0).SingleLine().FontSize(11).TextAlign(ui.End).TextColor(c.Theme().TextMuted)
-			})
-			// This toolbar is a sibling of the disclosure, never a nested button.
-			c.Key("actions")
-			toolbar := ui.Row(c).Absolute().Right(60).TopPercent(50).TranslatePercent(0, -50).Gap(2).AlignItems(ui.Center).Disabled(!showActions).DimDisabled(false).AccessHidden(!showActions)
-			if !showActions {
-				toolbar.Opacity(0)
-			}
-			toolbar.Children(func() {
-				label := l.MarkRead
-				if item.Read {
-					label = l.MarkUnread
-				}
-				readLostFocus := rowIcon(c, "read", label, readIcon(item.Read), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Read: !item.Read}) })
-				dismissLostFocus := rowIcon(c, "dismiss", l.Dismiss, icons.X(), o.OnIntent == nil, o.ReduceMotion, func() { o.OnIntent(Intent{IDs: []string{item.ID}, Remove: true}) })
-				label = item.Action
-				if label == "" {
-					label = l.View
-				}
-				viewLostFocus := rowIcon(c, "view", label, icons.ArrowUpRight(), o.OnAction == nil || item.Action == "", o.ReduceMotion, func() { o.OnAction(item.ID) })
-				if readLostFocus || dismissLostFocus || viewLostFocus {
-					b.Focus()
-				}
-			})
-		})
-		target := float32(0)
-		if r.expanded {
-			target = 1
-		}
-		var progress float32
-		if o.ReduceMotion || c.Preferences().ReduceMotion {
-			progress = b.Jump("detail-open", target)
-		} else {
-			progress = b.AnimateTo("detail-open", target, ui.Animation{Duration: 180 * time.Millisecond})
-		}
-		moving = progress != target
-		if r.expanded || progress > 0 {
-			c.Key("details")
-			clip := ui.Column(c).FillWidth().MinWidth(0).ClipY().Shrink(0).Disabled(!r.expanded).DimDisabled(false).AccessHidden(!r.expanded)
-			var inner ui.Element
-			clip.Children(func() {
-				inner = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Padding(10, 0, 0, 40).Gap(10).Children(func() {
-					ui.Text(c, item.Detail).FontSize(12).LineHeight(1.6).Selectable()
-				})
-			})
-			if progress < 1 {
-				clip.Height(progress * inner.Bounds().H)
-			}
-			inner.Opacity(max(0, min(1, progress*1.5)))
+			ui.Text(c, badge.FormatBadgeCount(s.UnreadCount(), 0)).
+				FontSize(10).FontWeight(600).LineHeight(1).
+				Padding(2, 5).Radius(99).Background(pillBg).TextColor(pillFg).AccessHidden(true)
 		}
 	})
-	if s.revealID == item.ID && r.expanded {
-		revealExpanded(c, s, r, moving)
-	}
-	return moving
+	b.OnClick(func() {
+		s.UnreadOnly = unread
+		s.scroll.Y = 0
+		s.revealID = ""
+	})
 }
 
-// rowIcon reports whether an action that owned focus is now disabled.
-func rowIcon(c *ui.Context, key, label string, glyph *ui.SVG, disabled, reduced bool, fn func()) bool {
-	c.Key(key)
-	b := button.IconButton(c, label, glyph, button.ButtonStyle{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: reduced}).Size(24, 24).Padding(0).OnClick(fn)
-	focused := b.Focused()
-	if !b.Hovered() && !focused {
-		b.TextColor(c.Theme().TextMuted)
+func renderEmptyState(c *ui.Context, s *State, palette theme.Palette, l Labels) {
+	text := l.Empty
+	glyph := icons.Inbox()
+	ink := c.Theme().TextMuted
+	wellBg := c.Theme().Surface
+	wellBorder := c.Theme().Border.Alpha(.45)
+	if s.UnreadOnly {
+		text = l.CaughtUp
+		if len(s.items) > 0 {
+			glyph = icons.CheckCircle2()
+			ink = c.Theme().Success
+			wellBg = c.Theme().Success.Alpha(.1)
+			wellBorder = c.Theme().Success.Alpha(.22)
+		}
 	}
-	return disabled && focused
-}
-
-func itemInk(c *ui.Context, tone Tone) ui.Color {
-	switch tone {
-	case Success:
-		return c.Theme().Success
-	case Warning:
-		return c.Theme().Warning
-	case Danger:
-		return c.Theme().Danger
-	default:
-		return c.Theme().TextMuted
-	}
-}
-
-func readIcon(read bool) *ui.SVG {
-	if read {
-		return icons.Mail()
-	}
-	return icons.Check()
+	ui.Column(c).FillWidth().Padding(32, 20).AlignItems(ui.Center).Gap(10).Children(func() {
+		ui.Box(c).Size(36, 36).Radius(10).Center().Background(wellBg).Border(1, wellBorder).AccessHidden(true).Children(func() {
+			ui.Icon(c, glyph).Size(18, 18).TextColor(ink)
+		})
+		ui.Text(c, text).FontSize(13).FontWeight(500).TextColor(palette.Secondary).TextAlign(ui.Center)
+	})
 }
