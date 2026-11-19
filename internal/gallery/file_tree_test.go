@@ -251,3 +251,35 @@ func TestFileTreeCatalogRenameUndoSurvivesDetailVisit(t *testing.T) {
 		t.Fatalf("catalog visit discarded native rename undo: %s; result=%s", got, d.Last)
 	}
 }
+
+func TestFileTreeGalleryMoveRejectsNameCollision(t *testing.T) {
+	d := newFileTreeDemo(5)
+	tt := ui.NewTester(func(c *ui.Context) { renderFileTree(c, 5, d) }, 500, 500)
+	if err := tt.Click("theme.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyF2)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("logo.svg")
+	tt.Key(0, ui.KeyEnter)
+	moving, ok := tt.Find("logo.svg")
+	target, targetOK := tt.Find("assets")
+	if !ok || !targetOK {
+		t.Fatal("missing drag endpoints after rename")
+	}
+	x, y := moving.X+80, moving.Y+moving.H/2
+	tx, ty := target.X+80, target.Y+target.H/2
+	tt.Press(x, y)
+	tt.Move(x+8, y)
+	tt.Move(tx, ty)
+	tt.Release(tx, ty)
+	if got := d.Tree.Nodes[0].Children[0].Path; got != "/workspace/mila-ui/src/logo.svg" {
+		t.Fatalf("collision moved the source: %q", got)
+	}
+	if children := d.Tree.Nodes[2].Children; len(children) != 1 || children[0].ID != "logo.svg" {
+		t.Fatalf("collision changed the destination: %v", children)
+	}
+	if !tt.HasText("已存在同名文件。") {
+		t.Fatal("move did not surface the host rejection")
+	}
+}

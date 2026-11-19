@@ -136,3 +136,61 @@ func TestFileTreeRemovedCursorKeepsOtherChoicesAndPendingDraft(t *testing.T) {
 		t.Fatal("resolved missing draft could not be cancelled")
 	}
 }
+
+func TestFileTreeFilterDoesNotRetargetUnchosenCursor(t *testing.T) {
+	s := filetree.FileTreeState{Nodes: []*filetree.FileNode{
+		{ID: "a", Name: "a.go", Path: "/a.go"}, {ID: "b", Name: "b.go", Path: "/b.go"},
+	}}
+	var activated []filetree.FileTreeItem
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+			Multiple: true,
+			Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item) },
+		})
+	}, 500, 400)
+	if err := tt.Click("a.go"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ClickWith(ui.Ctrl, "a.go"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Selected != "a" || len(s.Selection()) != 0 {
+		t.Fatalf("expected a cursor independent of choice: %q %v", s.Selected, s.Selection())
+	}
+	activated = nil
+	s.Query = "b.go"
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if len(activated) != 0 || s.Selected != "" {
+		t.Fatalf("hidden cursor was not cleared: selected=%q activated=%v", s.Selected, activated)
+	}
+}
+
+func TestFileTreeSourceSwitchClearsRetainedCursor(t *testing.T) {
+	s := filetree.FileTreeState{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
+		{ID: "same", Name: "old.go", Path: "/old.go"},
+	}}
+	var activated []filetree.FileTreeItem
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+			Activate: func(item filetree.FileTreeItem, _ bool) { activated = append(activated, item) },
+		})
+	}, 400, 300)
+	if err := tt.Click("old.go"); err != nil {
+		t.Fatal(err)
+	}
+	s.Ref.Source = "other"
+	s.Replace([]*filetree.FileNode{{ID: "same", Name: "new.go", Path: "/new.go"}})
+	tt.Frame()
+	activated = nil
+	tt.Key(0, ui.KeyEnter)
+	if s.Selected != "" || len(s.Selection()) != 0 || len(activated) != 0 {
+		t.Fatalf("retained cursor followed an ID across sources: selected=%q choices=%v activated=%v", s.Selected, s.Selection(), activated)
+	}
+	if err := tt.Click("new.go"); err != nil {
+		t.Fatal(err)
+	}
+	if len(activated) != 1 || activated[0] != s.Item(s.Nodes[0]) {
+		t.Fatalf("new source could not select its original file: %v", activated)
+	}
+}

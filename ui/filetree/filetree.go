@@ -21,7 +21,8 @@ type FileNode struct {
 	// These are host facts, not inferred filesystem or Git results.
 	Ignored, Modified, ContainsChanges bool
 	LinkTarget                         string
-	Request                            uint64
+	// Request records a read attempt started by FileTreeState.Begin.
+	Request uint64
 }
 
 // FileTreeRead captures the original directory and source; Apply retains on failure.
@@ -49,6 +50,7 @@ type FileTreeState struct {
 	CWD, Query, Selected string
 	Nodes                []*FileNode
 	serial               uint64
+	reads                map[uint64]FileTreeRead
 	subscription         FileSubscription
 	view                 *fileTreeModel
 }
@@ -56,36 +58,44 @@ type FileTreeState struct {
 // Begin starts a directory read attempt and freezes its source, ID and path.
 // Call on the owning UI thread; Apply rejects canceled or superseded attempts.
 func (s *FileTreeState) Begin(n *FileNode) FileTreeRead {
+	if s.reads == nil {
+		s.reads = make(map[uint64]FileTreeRead)
+	}
+	delete(s.reads, n.Request)
 	s.serial++
 	n.Request, n.Loading = s.serial, true
-	s.Invalidate()
-	return FileTreeRead{Ref: s.Ref, Node: n.ID, Request: s.serial, Item: s.Item(n)}
+	read := FileTreeRead{Ref: s.Ref, Node: n.ID, Request: s.serial, Item: s.Item(n)}
+	s.reads[read.Request] = read
+	s.model().dirty = true
+	return read
 }
 
 // Apply accepts only the original source, node, literal path and read attempt.
 // A failed refresh retains its loaded children. Call on the owning UI thread.
 func (s *FileTreeState) Apply(t FileTreeRead, children []*FileNode, detail string) bool {
-	if t.Ref != s.Ref {
+	if original, ok := s.reads[t.Request]; !ok || original != t || t.Ref != s.Ref {
 		return false
 	}
-	var found *FileNode
-	var find func([]*FileNode)
-	find = func(ns []*FileNode) {
+	var find func([]*FileNode) *FileNode
+	find = func(ns []*FileNode) *FileNode {
 		for _, n := range ns {
-			if s.Item(n) == t.Item && n.ID == t.Node && n.Request == t.Request && n.Loading {
-				found = n
-				return
+			if n.Directory && n.Request == t.Request && n.Loading && s.Item(n) == t.Item {
+				return n
 			}
-			find(n.Children)
+			if child := find(n.Children); child != nil {
+				return child
+			}
 		}
+		return nil
 	}
-	find(s.Nodes)
+	found := find(s.Nodes)
 	if found == nil {
 		return false
 	}
+	delete(s.reads, t.Request)
 	found.Loading, found.Error = false, detail
 	if detail == "" {
-		RetainFileNodes(found.Children, children)
+		retainFileNodes(found.Children, children, s.Ref)
 		found.Children, found.Loaded, found.Partial = children, true, false
 	}
 	s.Invalidate()
@@ -121,19 +131,19 @@ func (s *FileTreeState) Subscription(visible, connected, paused bool, current st
 // that directory's pending read; unloaded or partial nodes retain it. Unloaded
 // descendants keep their own reads. It updates next, not a distinct old snapshot.
 func RetainFileNodes(old, next []*FileNode) {
-	type identity struct {
-		id, path string
-		ref      FileRef
-	}
-	previous := make(map[identity]*FileNode, len(old))
+	retainFileNodes(old, next, FileRef{})
+}
+
+func retainFileNodes(old, next []*FileNode, source FileRef) {
+	previous := make(map[FileTreeItem]*FileNode, len(old))
 	for _, n := range old {
-		key := identity{n.ID, n.Path, n.Ref}
+		key := fileNodeItem(n, source)
 		if _, exists := previous[key]; !exists {
 			previous[key] = n
 		}
 	}
 	for _, n := range next {
-		if p := previous[identity{n.ID, n.Path, n.Ref}]; p != nil {
+		if p := previous[fileNodeItem(n, source)]; p != nil && p.Directory == n.Directory {
 			n.Expanded = p.Expanded
 			if !n.Loaded || n.Partial {
 				n.Request, n.Loading = p.Request, p.Loading
@@ -147,10 +157,32 @@ func RetainFileNodes(old, next []*FileNode) {
 				n.Loaded = p.Loaded
 				n.Partial = p.Partial
 			} else {
-				RetainFileNodes(p.Children, n.Children)
+				retainFileNodes(p.Children, n.Children, source)
 			}
 		}
 	}
+}
+
+func (s *FileTreeState) reconcileReads() {
+	if len(s.reads) == 0 {
+		return
+	}
+	live := make(map[uint64]FileTreeRead, len(s.reads))
+	var visit func([]*FileNode)
+	visit = func(nodes []*FileNode) {
+		for _, n := range nodes {
+			if read, ok := s.reads[n.Request]; ok && n.Loading {
+				if n.Directory && read.Ref == s.Ref && read.Item == s.Item(n) {
+					live[n.Request] = read
+				} else {
+					n.Request, n.Loading = 0, false
+				}
+			}
+			visit(n.Children)
+		}
+	}
+	visit(s.Nodes)
+	s.reads = live
 }
 
 // CancelReads rejects pending directory results but preserves loaded rows/expansion.
@@ -164,5 +196,6 @@ func (s *FileTreeState) CancelReads() {
 		}
 	}
 	visit(s.Nodes)
+	clear(s.reads)
 	s.Invalidate()
 }

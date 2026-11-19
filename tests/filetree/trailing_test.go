@@ -107,3 +107,36 @@ func TestTrailingEnterDoesNotOpenAnotherSelectedFile(t *testing.T) {
 		t.Fatalf("a trailing control submitted the tree's unrelated cursor: %v", opened)
 	}
 }
+
+func TestTrailingFocusDoesNotRenameAnotherSelectedFile(t *testing.T) {
+	s := filetree.FileTreeState{Selected: "a", Nodes: []*filetree.FileNode{
+		{ID: "a", Name: "a.go", Path: "/a.go"}, {ID: "b", Name: "b.go", Path: "/b.go"},
+	}}
+	tt := ui.NewTester(func(c *ui.Context) {
+		filetree.FileTree(c, &s, filetree.FileTreeOptions{
+			HideHeader: true, FitContent: true,
+			Action: func(filetree.FileTreeActionRequest) {},
+			Trailing: func(c *ui.Context, item filetree.FileTreeItem) {
+				ui.Button(c, "Action "+item.ID).OnClick(func() {})
+			},
+		})
+	}, 400, 200)
+	if err := tt.Click("Action b"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Shift, ui.KeyF10)
+	if tt.HasText("重命名") {
+		t.Fatal("Shift+F10 from a trailing control opened the tree cursor's menu")
+	}
+	tt.Key(0, ui.KeyF2)
+	if tt.HasText("名称") {
+		t.Fatal("F2 from a trailing control edited the tree's unrelated cursor")
+	}
+	if err := tt.Click("a.go"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyF2)
+	if !tt.HasText("名称") {
+		t.Fatal("F2 on the outline stopped starting rename")
+	}
+}
