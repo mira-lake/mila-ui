@@ -846,6 +846,134 @@ func (msgs Messages) CallNavigation() string {
 	return Catalog.Format(msgs.locale, "callNavigation", nil)
 }
 
+// CatalogToolCallGroupsName returns a localized message.
+func CatalogToolCallGroupsName() string { return In(i18n.Locale()).CatalogToolCallGroupsName() }
+
+// CatalogToolCallGroupsName returns a localized message.
+func (msgs Messages) CatalogToolCallGroupsName() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_groups_name", nil)
+}
+
+// CatalogToolCallGroupsPurpose returns a localized message.
+func CatalogToolCallGroupsPurpose() string { return In(i18n.Locale()).CatalogToolCallGroupsPurpose() }
+
+// CatalogToolCallGroupsPurpose returns a localized message.
+func (msgs Messages) CatalogToolCallGroupsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_groups_purpose", nil)
+}
+
+// CatalogToolCallEffectsName returns a localized message.
+func CatalogToolCallEffectsName() string { return In(i18n.Locale()).CatalogToolCallEffectsName() }
+
+// CatalogToolCallEffectsName returns a localized message.
+func (msgs Messages) CatalogToolCallEffectsName() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_effects_name", nil)
+}
+
+// CatalogToolCallEffectsPurpose returns a localized message.
+func CatalogToolCallEffectsPurpose() string { return In(i18n.Locale()).CatalogToolCallEffectsPurpose() }
+
+// CatalogToolCallEffectsPurpose returns a localized message.
+func (msgs Messages) CatalogToolCallEffectsPurpose() string {
+	return Catalog.Format(msgs.locale, "catalog_tool_call_effects_purpose", nil)
+}
+
+// CallGroupReplayTitle returns a localized message.
+func CallGroupReplayTitle() string { return In(i18n.Locale()).CallGroupReplayTitle() }
+
+// CallGroupReplayTitle returns a localized message.
+func (msgs Messages) CallGroupReplayTitle() string {
+	return Catalog.Format(msgs.locale, "callGroupReplayTitle", nil)
+}
+
+// CallGroupName returns a localized message.
+func CallGroupName() string { return In(i18n.Locale()).CallGroupName() }
+
+// CallGroupName returns a localized message.
+func (msgs Messages) CallGroupName() string {
+	return Catalog.Format(msgs.locale, "callGroupName", nil)
+}
+
+// CallGroupCount returns a localized message.
+func CallGroupCount(count string) string { return In(i18n.Locale()).CallGroupCount(count) }
+
+// CallGroupCount returns a localized message.
+func (msgs Messages) CallGroupCount(count string) string {
+	return Catalog.Format(msgs.locale, "callGroupCount", map[string]any{"count": count})
+}
+
+// CallGroupFailures returns a localized message.
+func CallGroupFailures(count string) string { return In(i18n.Locale()).CallGroupFailures(count) }
+
+// CallGroupFailures returns a localized message.
+func (msgs Messages) CallGroupFailures(count string) string {
+	return Catalog.Format(msgs.locale, "callGroupFailures", map[string]any{"count": count})
+}
+
+// CallGroupReplay returns a localized message.
+func CallGroupReplay() string { return In(i18n.Locale()).CallGroupReplay() }
+
+// CallGroupReplay returns a localized message.
+func (msgs Messages) CallGroupReplay() string {
+	return Catalog.Format(msgs.locale, "callGroupReplay", nil)
+}
+
+// CallEffectsTitle returns a localized message.
+func CallEffectsTitle() string { return In(i18n.Locale()).CallEffectsTitle() }
+
+// CallEffectsTitle returns a localized message.
+func (msgs Messages) CallEffectsTitle() string {
+	return Catalog.Format(msgs.locale, "callEffectsTitle", nil)
+}
+
+// CallEffectOutline returns a localized message.
+func CallEffectOutline() string { return In(i18n.Locale()).CallEffectOutline() }
+
+// CallEffectOutline returns a localized message.
+func (msgs Messages) CallEffectOutline() string {
+	return Catalog.Format(msgs.locale, "callEffectOutline", nil)
+}
+
+// CallEffectFold returns a localized message.
+func CallEffectFold() string { return In(i18n.Locale()).CallEffectFold() }
+
+// CallEffectFold returns a localized message.
+func (msgs Messages) CallEffectFold() string {
+	return Catalog.Format(msgs.locale, "callEffectFold", nil)
+}
+
+// CallEffectWave returns a localized message.
+func CallEffectWave() string { return In(i18n.Locale()).CallEffectWave() }
+
+// CallEffectWave returns a localized message.
+func (msgs Messages) CallEffectWave() string {
+	return Catalog.Format(msgs.locale, "callEffectWave", nil)
+}
+
+// CallEffectBeam returns a localized message.
+func CallEffectBeam() string { return In(i18n.Locale()).CallEffectBeam() }
+
+// CallEffectBeam returns a localized message.
+func (msgs Messages) CallEffectBeam() string {
+	return Catalog.Format(msgs.locale, "callEffectBeam", nil)
+}
+
+// CallEffectPlay returns a localized message.
+func CallEffectPlay(name string) string { return In(i18n.Locale()).CallEffectPlay(name) }
+
+// CallEffectPlay returns a localized message.
+func (msgs Messages) CallEffectPlay(name string) string {
+	return Catalog.Format(msgs.locale, "callEffectPlay", map[string]any{"name": name})
+}
+
+// CallEffectIdle returns a localized message.
+func CallEffectIdle() string { return In(i18n.Locale()).CallEffectIdle() }
+
+// CallEffectIdle returns a localized message.
+func (msgs Messages) CallEffectIdle() string {
+	return Catalog.Format(msgs.locale, "callEffectIdle", nil)
+}
+
 // CatalogToolCallName returns a localized message.
 func CatalogToolCallName() string { return In(i18n.Locale()).CatalogToolCallName() }
 

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/icons"
 
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -490,6 +491,14 @@ func (s *State) browserPreview(c *ui.Context, e CatalogEntry) {
 				row.card(c.Key(row.outcome))
 			}
 		})
+		return
+	case "tool-call-groups":
+		o := groupHeader(c, groupRecording[1:len(groupRecording)-1], true)
+		card.ToolCall(c, nil, o)
+		return
+	case "tool-call-effects":
+		card.ToolCall(c, nil, card.ToolCallOptions{Name: galleryText(c.Locale(), "callCommand"), Icon: icons.Terminal(),
+			Summary: galleryText(c.Locale(), "callEffectOutline"), Status: galleryText(c.Locale(), "callEffectIdle"), HideStatusText: true})
 		return
 	case "tool-call-story":
 		ui.Text(c, galleryText(c.Locale(), "callStoryScenario")).FontSize(13).LineHeight(1.5)

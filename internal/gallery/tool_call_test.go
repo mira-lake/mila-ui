@@ -15,7 +15,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	s.RestoreBrowserLocation("#components/ToolCall-01")
+	s.RestoreBrowserLocation("#components/ToolCall-02")
 	tt := ui.NewTester(s.View, 1100, 3600)
 	mustClick(t, tt, galleryText("zh-Hans", "callReferences"))
 	mustClick(t, tt, galleryText("zh-Hans", "callInventoryAuthored"))
@@ -512,7 +512,7 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 	t.Cleanup(s.Close)
 	for _, locale := range []string{"zh-Hans", "en"} {
 		for _, width := range []int{360, 780} {
-			entry, ok := LookupCatalogCode("ToolCall-02")
+			entry, ok := LookupCatalogCode("ToolCall-01")
 			if !ok {
 				t.Fatal("missing state reference")
 			}
@@ -531,7 +531,7 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 			}
 			shot(t, tt, fmt.Sprintf("state-reference-%s-%d", locale, width))
 		}
-		entry, ok := LookupCatalogCode("ToolCall-03")
+		entry, ok := LookupCatalogCode("ToolCall-04")
 		if !ok {
 			t.Fatal("missing narrative definition")
 		}
@@ -937,7 +937,7 @@ func TestToolCallUnconfirmedCommandKeepsUnknownState(t *testing.T) {
 func TestToolCallOverviewContentsFollowTheVisibleFamily(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
-	e, found := LookupCatalogCode("ToolCall-01")
+	e, found := LookupCatalogCode("ToolCall-02")
 	if !found {
 		t.Fatal("missing overview")
 	}

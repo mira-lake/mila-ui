@@ -25,6 +25,8 @@ type toolCallDemo struct {
 	compaction      compactionReplay
 	recap           recapReplay
 	retryReplay     capacityRetryReplay
+	group           executionGroupDemo
+	effects         executionEffectsDemo
 	summary         summaryReplay
 	questions       map[string]*questionReplay
 	history         [4]sessionRowState

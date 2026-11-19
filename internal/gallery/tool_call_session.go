@@ -325,13 +325,7 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 		for _, entry := range entries {
 			i := &entry.Item
 			if i.Type == "AgentMessage" {
-				message := ui.Column(c.Key(i.ID)).FillWidth().MinWidth(0).Padding(8, 0, 4)
-				message.Children(func() {
-					for index, part := range i.Content {
-						state := ui.Local(message, index, func() markdown.MarkdownState { return markdown.MarkdownState{} })
-						markdown.MarkdownReader(c.Key(index), state, part.Text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
-					}
-				})
+				i.renderMessage(c)
 				continue
 			}
 			row := d.replay[i.ID]
@@ -339,12 +333,27 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 				row = &sessionRowState{}
 				d.replay[i.ID] = row
 			}
-			o := entry.header(c.Locale())
-			o.NameWidth = width
-			if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
-				o.Detail = func() { i.detail(c, row) }
-			}
-			card.ToolCall(c.Key(i.ID), &row.open, o)
+			entry.renderRow(c, row, width)
 		}
 	})
+}
+
+func (i *sessionItem) renderMessage(c *ui.Context) {
+	message := ui.Column(c.Key(i.ID)).FillWidth().MinWidth(0).Padding(8, 0, 4)
+	message.Children(func() {
+		for index, part := range i.Content {
+			state := ui.Local(message, index, func() markdown.MarkdownState { return markdown.MarkdownState{} })
+			markdown.MarkdownReader(c.Key(index), state, part.Text, markdown.MarkdownReaderOptions{HideHeader: true, BodySize: 15})
+		}
+	})
+}
+
+func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32) ui.Element {
+	i := &entry.Item
+	o := entry.header(c.Locale())
+	o.NameWidth = width
+	if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
+		o.Detail = func() { i.detail(c, row) }
+	}
+	return card.ToolCall(c.Key(i.ID), &row.open, o)
 }
