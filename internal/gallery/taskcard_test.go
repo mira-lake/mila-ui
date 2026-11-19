@@ -201,6 +201,11 @@ func TestToolCallDispatchOpensRecordedReceiverAndReturnsToOriginal(t *testing.T)
 			if !r.Reading[taskcard.Sent].Expanded || d.dispatch.side() != taskcard.Sent || !tt.HasText(a.Instruction) {
 				t.Fatal("disclosure navigated or lost instructions", key)
 			}
+			title, visible := tt.Find(a.Title)
+			if !visible || title.X < 0 || title.X+title.W > 361 || !tt.HasText(r.Envelope.DispatchedAt) {
+				t.Fatal("expanded task lost its readable title or dispatch time", key, title)
+			}
+			shot(t, tt, "dispatch-"+key+"-"+locale)
 			jump := taskCopy(locale, "OpenTarget") + " · " + a.Target
 			link, ok := tt.Find(jump)
 			summary, found := tt.Find(head)

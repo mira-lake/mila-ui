@@ -1,6 +1,8 @@
 package gallery
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 )
@@ -25,7 +27,11 @@ func (d *toolCallDemo) renderDispatch(c *ui.Context, head recordedToolHead, name
 			if receipt.Status == "running" {
 				phase = taskcard.Running
 			}
-			h.Records = append(h.Records, dispatchRecord{ReceiptKey: receiptKey, Envelope: *m.Dispatch, Fact: taskcard.Observation{Phase: phase}, Version: 1})
+			envelope := *m.Dispatch
+			if instant, err := time.Parse(time.RFC3339, envelope.DispatchedAt); err == nil {
+				envelope.DispatchedAt = instant.UTC().Format("2006-01-02 15:04 UTC")
+			}
+			h.Records = append(h.Records, dispatchRecord{ReceiptKey: receiptKey, Envelope: envelope, Fact: taskcard.Observation{Phase: phase}, Version: 1})
 		}
 	}
 	m := inventoryMaterials[head.key]

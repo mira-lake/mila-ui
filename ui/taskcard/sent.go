@@ -37,6 +37,9 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 		row.Children(func() {
 			phase := o.Observation.Phase
 			heading := card.ToolCallOptions{Name: o.ToolName, NameWidth: o.NameWidth, Summary: o.Attempt.Title, Icon: icons.Send(), Status: phaseLabel(o.Observation, l)}
+			if o.Attempt.Target != "" {
+				heading.ExpandedSummary = l.To + " " + o.Attempt.Target
+			}
 			switch phase {
 			case Dispatched, Queued:
 				heading.StatusColor = t.TextMuted
@@ -82,8 +85,8 @@ func sentCall(c *ui.Context, state *State, o Options) ui.Element {
 			}
 		})
 		ui.Column(c.Key("body")).FillWidth().MinWidth(0).Hidden(!open).Padding(6, 12, 8).Gap(6).Children(func() {
-			if o.Attempt.Target != "" {
-				ui.Text(c, l.To+" "+o.Attempt.Target).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
+			if o.Attempt.Title != "" {
+				ui.Text(c, o.Attempt.Title).FillWidth().MinWidth(0).FontSize(theme.FontBody).FontWeight(500)
 			}
 			dispatchBody(c, state, o, l)
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
