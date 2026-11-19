@@ -39,8 +39,10 @@ type ToolCallOptions struct {
 	HideStatusText                     bool
 	// CompactionField gives the disclosure the pixel surface used for context compaction.
 	CompactionField bool
-	// PixelOutline replaces the busy outline highlight with a short trail of
-	// neutral gray squares. Open cards carry the trail around their heading.
+	// RetryField paints a continuous neutral pixel sweep across the busy header.
+	RetryField bool
+	// PixelOutline selects RetryField for callers using the earlier preview.
+	// Deprecated: use RetryField.
 	PixelOutline                bool
 	Detail, Actions, ResultMark func()
 }
@@ -57,9 +59,9 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	activeOutline := o.Busy && (!o.CompactionField || o.PixelOutline)
+	activeOutline := o.Busy && !o.CompactionField && !o.RetryField && !o.PixelOutline
 	if activeOutline && !showingDetail {
-		toolCallActivity(c, root, o.PixelOutline)
+		toolCallActivity(c, root)
 	}
 	return root.Children(func() {
 		var disclosure *bool
@@ -110,10 +112,14 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if disclose && head.Hovered() {
 		head.Background(t.Text.Alpha(.032))
 	}
-	if o.CompactionField && !o.PixelOutline {
+	retry := o.RetryField || o.PixelOutline
+	switch {
+	case retry && o.Busy:
+		button.RetryField(c, head)
+	case o.CompactionField && !retry:
 		button.SummaryField(c, head, o.Busy)
-	} else if o.Busy && showingDetail {
-		toolCallActivity(c, head, o.PixelOutline)
+	case o.Busy && showingDetail:
+		toolCallActivity(c, head)
 	}
 	head.Children(func() {
 		nameWidth := o.NameWidth
@@ -146,8 +152,8 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 			switch {
 			case o.Busy:
 				ink := t.Focus
-				if o.PixelOutline {
-					ink = toolCallGray(t.TextMuted)
+				if retry {
+					ink = t.TextMuted
 				}
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: ink}).AccessHidden(true)
 			case success && o.ResultMark != nil:

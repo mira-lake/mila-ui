@@ -67,13 +67,14 @@ func TestToolCallExpandedOutputStaysStillDuringExecution(t *testing.T) {
 	}
 }
 
-func TestRetrySquaresTravelAlongAllFourHeaderEdges(t *testing.T) {
+func TestRetryFieldLivesAcrossTheHeaderUntilTheWaitEnds(t *testing.T) {
 	for _, open := range []bool{false, true} {
 		for _, reduced := range []bool{false, true} {
-			busy := false
+			busy, builds := false, 0
 			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
 				ui.Column(c).Fill().Padding(12).Children(func() {
-					card.ToolCall(c, &open, card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Status: "Retrying", HideStatusText: true, Busy: busy, PixelOutline: true,
+					card.ToolCall(c, &open, card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Status: "Retrying", HideStatusText: true, Busy: busy, RetryField: true,
 						Detail: func() { ui.Text(c, "HTTP 503").Height(60) }})
 				})
 			}, 320, 130, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
@@ -81,70 +82,51 @@ func TestRetrySquaresTravelAlongAllFourHeaderEdges(t *testing.T) {
 			if !ok {
 				t.Fatal("missing retry header")
 			}
-			left, right, top, bottom := int(header.X), int(header.X+header.W), int(header.Y), int(header.Y+header.H)
 			rest := bytes.Clone(tt.Image().Pix)
 			busy = true
 			tt.Frame()
-			var seen [4]bool
-			maxRuns := 0
-			var firstEdge []byte
-			moved := false
-			for step := range 51 {
+			first := bytes.Clone(tt.Image().Pix)
+			busyBuilds := builds
+			// Sample the interior above and below the glyphs, clear of the border
+			// and spinner. The wave should reach every third of the header.
+			var changed [2][3]bool
+			for range 10 {
+				tt.Advance(400 * time.Millisecond)
 				frame := tt.Image()
-				edge := make([]byte, 0, 2400)
-				for y := top - 1; y <= bottom; y++ {
-					runs := 0
-					wasLit := false
-					for x := left - 1; x <= right; x++ {
-						if x > left+2 && x < right-3 && y > top+2 && y < bottom-3 {
-							continue
+				for row, y := range []int{int(header.Y) + 3, int(header.Y+header.H) - 5} {
+					for col := range 3 {
+						x := int(header.X + header.W*(float32(col)+.5)/3)
+						textured := false
+						for dy := range 2 {
+							i, j := frame.PixOffset(x-6, y+dy), frame.PixOffset(x+6, y+dy)
+							textured = textured || !bytes.Equal(first[i:j], rest[i:j])
+							changed[row][col] = changed[row][col] || !bytes.Equal(first[i:j], frame.Pix[i:j])
 						}
-						i := frame.PixOffset(x, y)
-						edge = append(edge, frame.Pix[i:i+4]...)
-						lit := !bytes.Equal(rest[i:i+4], frame.Pix[i:i+4])
-						if lit {
-							if y <= top+1 && x > left+6 && x < right-6 {
-								seen[0] = true
-							}
-							if x >= right-2 && y > top+6 && y < bottom-6 {
-								seen[1] = true
-							}
-							if y >= bottom-2 && x > left+6 && x < right-6 {
-								seen[2] = true
-							}
-							if x <= left+1 && y > top+6 && y < bottom-6 {
-								seen[3] = true
-							}
-							if !wasLit {
-								runs++
-							}
+						if !textured {
+							t.Fatalf("missing retry texture at row %d, column %d", row, col)
 						}
-						wasLit = lit
 					}
-					maxRuns = max(maxRuns, runs)
 				}
-				if step == 50 && !reduced && bytes.Equal(firstEdge, edge) {
-					t.Fatal("middle squares repeated exactly when the head completed its lap")
+				cut := frame.PixOffset(0, int(header.Y+header.H)+1)
+				if !bytes.Equal(rest[cut:], frame.Pix[cut:]) {
+					t.Fatal("retry field painted below the header")
 				}
-				if step == 0 {
-					firstEdge = edge
-				} else if !bytes.Equal(edge, firstEdge) {
-					moved = true
-				}
-				cut := frame.PixOffset(0, bottom+2)
-				if !bytes.Equal(frame.Pix[cut:], rest[cut:]) {
-					t.Fatal("retry trail moved into the detail body")
-				}
-				tt.Advance(120 * time.Millisecond)
 			}
-			if moved == reduced || maxRuns < 6 || (!reduced && (maxRuns < 20 || seen != [4]bool{true, true, true, true})) {
-				t.Fatalf("open=%t reduced=%t moved=%t edges=%v separated runs=%d", open, reduced, moved, seen, maxRuns)
+			for _, row := range changed {
+				for _, moved := range row {
+					if moved == reduced {
+						t.Fatalf("open=%t reduced=%t, interior motion %v", open, reduced, changed)
+					}
+				}
+			}
+			if builds != busyBuilds {
+				t.Fatal("animating rebuilt the view")
 			}
 			busy = false
 			tt.Frame()
 			tt.Advance(2 * time.Second)
 			if tt.FramePending() || !bytes.Equal(rest, tt.Image().Pix) {
-				t.Fatal("retry outline did not settle")
+				t.Fatal("retry field did not settle")
 			}
 		}
 	}
