@@ -115,6 +115,21 @@ func buildToolbar(
 				c.Key("trailing-slot")
 				o.TrailingToolbar(c)
 			}
+			if hasToolbarExecution(o.Toolbar) {
+				execOpts := o.Toolbar.Execution
+				execOpts.Disabled = o.Disabled || o.ReadOnly || execOpts.Disabled
+				execOpts.ReduceMotion = reduced || execOpts.ReduceMotion
+				if narrow {
+					execOpts.CompactTrigger = true
+				}
+				if execOpts.Appearance == nil {
+					execOpts.Appearance = o.Appearance
+				}
+				c.Key("execution-picker")
+				ExecutionPicker(c, &state.execState, execOpts)
+			} else {
+				state.execState.Close()
+			}
 			renderContextCapacity(c, o)
 			if showSendModeSelector(o.SendModeVisibility, status) {
 				renderSendModeMenu(c, state, o, mode, narrow, reduced)

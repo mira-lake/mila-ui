@@ -157,6 +157,7 @@ type State struct {
 	sendMenuOpen       bool
 	plusMenuOpen       bool
 	quotaPopoverOpen   bool
+	execState          ExecutionState
 	permQuery          string
 	modelQuery         string
 	effortQuery        string
@@ -276,6 +277,7 @@ func (s *State) Close() {
 	s.sendMenuOpen = false
 	s.plusMenuOpen = false
 	s.quotaPopoverOpen = false
+	s.execState.Close()
 	s.permQuery = ""
 	s.modelQuery = ""
 	s.effortQuery = ""

@@ -1312,5 +1312,13 @@
   "composerBranchLabel": "分支与工作树",
   "composerBranchSearch": "搜索分支…",
   "composerQuotaTitle": "订阅额度",
-  "composerQuotaRefresh": "刷新额度"
+  "composerQuotaRefresh": "刷新额度",
+  "composerExecLabel": "会话执行设置",
+  "composerExecFast": "Fast",
+  "composerExecFastOnHint": "Fast 加速已开启 · 保持当前思考深度",
+  "composerExecFastUnsupported": "当前模型不支持 Fast 加速",
+  "composerExecEffortHint": "拖动或按方向键调节当前会话推理深度",
+  "composerExecEffortUnsupported": "该模型自动推理 · 无需调节思考等级",
+  "composerExecModelEmpty": "未找到匹配模型",
+  "composerExecSelectModel": "选择模型"
 }

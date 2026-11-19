@@ -8,34 +8,43 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const composerToolbarID = "composer-toolbar"
 
 type composerToolbarDemo struct {
-	Composer composer.State
-	Context  *meter.ContextCapacityState
+	Composer          composer.State
+	StandalonePanel   composer.ExecutionState
+	StandaloneTrigger composer.ExecutionState
+	Context           *meter.ContextCapacityState
 
-	Permission     string
-	Model          string
-	Effort         string
-	Branch         string
-	WidthKey       string
-	WebSearch      bool
-	BrowserTools   bool
-	MCPServers     bool
-	QuotaRefreshes int
-	LastAction     string
-	LastDetail     string
-	Seeded         bool
+	Permission        string
+	Model             string
+	Effort            string
+	Fast              bool
+	ShowPermInTrigger bool
+	PanelWidthKey     string
+	Branch            string
+	WidthKey          string
+	WebSearch         bool
+	BrowserTools      bool
+	MCPServers        bool
+	QuotaRefreshes    int
+	LastAction        string
+	LastDetail        string
+	Seeded            bool
 }
 
 func (d *composerToolbarDemo) close() {
 	d.Composer.Close()
+	d.StandalonePanel.Close()
+	d.StandaloneTrigger.Close()
 	if d.Context != nil {
 		d.Context.Close()
 	}
@@ -50,9 +59,11 @@ func (d *composerToolbarDemo) seed(locale string) {
 		return
 	}
 	d.Seeded = true
-	d.Permission = "auto-safe"
+	d.Permission = "ask"
 	d.Model = "gpt-5.4"
 	d.Effort = "high"
+	d.Fast = false
+	d.PanelWidthKey = "wide"
 	d.Branch = "feat/ai-composer"
 	d.WidthKey = "regular"
 	d.WebSearch = true
@@ -84,57 +95,188 @@ func (d *composerToolbarDemo) seed(locale string) {
 	})
 }
 
-func composerToolbarPermissionChoices(locale string) []picker.SelectOption {
-	return []picker.SelectOption{
+func composerToolbarExecutionModels(locale string) []composer.ExecutionModel {
+	low := composerToolbarCopy(locale, "EffortLow")
+	med := composerToolbarCopy(locale, "EffortMedium")
+	high := composerToolbarCopy(locale, "EffortHigh")
+	xhigh := composerToolbarCopy(locale, "EffortXHigh")
+	maxLbl := composerToolbarCopy(locale, "EffortMax")
+	ultraWarn := composerToolbarCopy(locale, "EffortUltraWarn")
+
+	gptLevels := []slider.ReasoningLevel{
+		{ID: "low", Label: low},
+		{ID: "medium", Label: med},
+		{ID: "high", Label: high},
+		{ID: "xhigh", Label: xhigh, ShortLabel: maxLbl, Ultra: true, Warning: ultraWarn},
+	}
+	claudeLevels := []slider.ReasoningLevel{
+		{ID: "low", Label: low},
+		{ID: "medium", Label: med},
+		{ID: "high", Label: high},
+		{ID: "max", Label: maxLbl, Ultra: true, Warning: ultraWarn},
+	}
+	stdLevels := []slider.ReasoningLevel{
+		{ID: "low", Label: low},
+		{ID: "medium", Label: med},
+		{ID: "high", Label: high},
+	}
+
+	return []composer.ExecutionModel{
 		{
-			ID:          "auto-safe",
-			Label:       composerToolbarCopy(locale, "PermSafe"),
-			Description: composerToolbarCopy(locale, "PermSafeDesc"),
-			Icon:        icons.ShieldCheck(),
+			ID:               "gpt-5.4",
+			Label:            "GPT-5.4",
+			ShortLabel:       "GPT-5.4",
+			Provider:         "OpenAI",
+			Meta:             "1M ctx",
+			Icon:             brands.OpenAI(),
+			SupportedEfforts: gptLevels,
+			DefaultEffort:    "high",
+			SupportsFast:     true,
+		},
+		{
+			ID:               "claude-opus-4-6",
+			Label:            "Claude Opus 4.6",
+			ShortLabel:       "Opus 4.6",
+			Provider:         "Anthropic",
+			Meta:             "200k ctx",
+			Icon:             brands.Claude(),
+			SupportedEfforts: claudeLevels,
+			DefaultEffort:    "high",
+			SupportsFast:     true,
+		},
+		{
+			ID:               "gemini-3.1-pro",
+			Label:            "Gemini 3.1 Pro",
+			ShortLabel:       "Gemini Pro",
+			Provider:         "Google",
+			Meta:             "1M ctx",
+			Icon:             brands.Gemini(),
+			SupportedEfforts: stdLevels,
+			DefaultEffort:    "high",
+			SupportsFast:     true,
+		},
+		{
+			ID:               "kimi-k2.5",
+			Label:            "Kimi K2.5",
+			ShortLabel:       "Kimi K2.5",
+			Provider:         "Moonshot",
+			Meta:             "256k ctx",
+			Icon:             brands.Kimi(),
+			SupportedEfforts: stdLevels,
+			DefaultEffort:    "medium",
+			SupportsFast:     false,
+		},
+		{
+			ID:           "qwen3-coder-flash",
+			Label:        "Qwen3 Coder Flash",
+			ShortLabel:   "Qwen3 Flash",
+			Provider:     "Qwen",
+			Meta:         "128k ctx",
+			Icon:         brands.Qwen(),
+			SupportsFast: false,
+		},
+	}
+}
+
+func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPermission {
+	return []composer.ExecutionPermission{
+		{
+			ID:          "read-only",
+			Label:       composerToolbarCopy(locale, "PermReadOnly"),
+			ShortLabel:  composerToolbarCopy(locale, "PermReadOnlyShort"),
+			Description: composerToolbarCopy(locale, "PermReadOnlyDesc"),
+			Icon:        icons.Eye(),
+			Tone:        composer.PermissionToneMuted,
 		},
 		{
 			ID:          "ask",
 			Label:       composerToolbarCopy(locale, "PermAsk"),
+			ShortLabel:  composerToolbarCopy(locale, "PermAskShort"),
 			Description: composerToolbarCopy(locale, "PermAskDesc"),
 			Icon:        icons.Shield(),
+			Tone:        composer.PermissionToneDefault,
 		},
 		{
-			ID:          "read-only",
-			Label:       composerToolbarCopy(locale, "PermReadOnly"),
-			Description: composerToolbarCopy(locale, "PermReadOnlyDesc"),
+			ID:          "full",
+			Label:       composerToolbarCopy(locale, "PermFull"),
+			ShortLabel:  composerToolbarCopy(locale, "PermFullShort"),
+			Description: composerToolbarCopy(locale, "PermFullDesc"),
 			Icon:        icons.ShieldAlert(),
+			Tone:        composer.PermissionToneWarning,
 		},
 	}
 }
 
-func composerToolbarModelChoices() []picker.SelectOption {
-	return []picker.SelectOption{
-		{ID: "gpt-5.4", Label: "gpt-5.4", Group: "OpenAI", Meta: "200k"},
-		{ID: "gpt-5.4-mini", Label: "gpt-5.4-mini", Group: "OpenAI", Meta: "200k"},
-		{ID: "claude-4.5-sonnet", Label: "claude-4.5-sonnet", Group: "Anthropic", Meta: "200k"},
-		{ID: "gemini-4-neon", Label: "gemini-4-neon", Group: "Google", Meta: "1M"},
-		{ID: "deepseek-v4.1-flash", Label: "deepseek-v4.1-flash", Group: "DeepSeek", Meta: "128k"},
+func (d *composerToolbarDemo) syncModelEffort(models []composer.ExecutionModel) {
+	for _, m := range models {
+		if m.ID != d.Model {
+			continue
+		}
+		if len(m.SupportedEfforts) == 0 {
+			return
+		}
+		for _, lvl := range m.SupportedEfforts {
+			if lvl.ID == d.Effort {
+				return
+			}
+		}
+		if m.DefaultEffort != "" {
+			d.Effort = m.DefaultEffort
+		} else {
+			d.Effort = m.SupportedEfforts[0].ID
+		}
+		return
 	}
 }
 
-func composerToolbarEffortChoices(model string) []picker.SelectOption {
-	switch model {
-	case "deepseek-v4.1-flash":
-		// Model without reasoning-effort control hides the selector completely.
-		return nil
-	case "claude-4.5-sonnet":
-		return []picker.SelectOption{
-			{ID: "medium", Label: "medium"},
-			{ID: "high", Label: "high"},
-			{ID: "max", Label: "max"},
-		}
-	default:
-		return []picker.SelectOption{
-			{ID: "low", Label: "low"},
-			{ID: "medium", Label: "medium"},
-			{ID: "high", Label: "high"},
-			{ID: "xhigh", Label: "xhigh"},
-		}
+func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
+	models := composerToolbarExecutionModels(locale)
+	d.syncModelEffort(models)
+	return composer.ExecutionOptions{
+		Models:  models,
+		ModelID: d.Model,
+		OnModelChange: func(id string) {
+			d.Model = id
+			d.syncModelEffort(models)
+			d.LastAction = "model"
+			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
+				"field": composerToolbarCopy(locale, "FieldModel"),
+				"value": id,
+			})
+		},
+		Effort: d.Effort,
+		OnEffortChange: func(id string) {
+			d.Effort = id
+			d.LastAction = "effort"
+			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
+				"field": composerToolbarCopy(locale, "FieldEffort"),
+				"value": id,
+			})
+		},
+		Fast: d.Fast,
+		OnFastChange: func(on bool) {
+			d.Fast = on
+			d.LastAction = "fast"
+			val := composerToolbarCopy(locale, "FastOff")
+			if on {
+				val = composerToolbarCopy(locale, "FastOn")
+			}
+			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
+				"field": composerToolbarCopy(locale, "FieldFast"),
+				"value": val,
+			})
+		},
+		Permissions:  composerToolbarExecutionPermissions(locale),
+		PermissionID: d.Permission,
+		OnPermissionChange: func(id string) {
+			d.Permission = id
+			d.LastAction = "permission"
+			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
+				"field": composerToolbarCopy(locale, "FieldPermission"),
+				"value": id,
+			})
+		},
+		ShowPermissionInTrigger: d.ShowPermInTrigger,
 	}
 }
 
@@ -224,8 +366,11 @@ func (d *composerToolbarDemo) feedback(locale string) string {
 		pinned = composerToolbarCopy(locale, "None")
 	}
 	effort := d.Effort
-	if len(composerToolbarEffortChoices(d.Model)) == 0 {
-		effort = composerToolbarCopy(locale, "EffortHidden")
+	for _, m := range composerToolbarExecutionModels(locale) {
+		if m.ID == d.Model && len(m.SupportedEfforts) == 0 {
+			effort = composerToolbarCopy(locale, "EffortHidden")
+			break
+		}
 	}
 	return galleryText(locale, "composerToolbarFeedbackIdle", map[string]any{
 		"model":  d.Model,
@@ -238,20 +383,6 @@ func (d *composerToolbarDemo) feedback(locale string) string {
 func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview bool) {
 	locale := c.Locale()
 	d.seed(locale)
-
-	effortChoices := composerToolbarEffortChoices(d.Model)
-	if len(effortChoices) > 0 {
-		valid := false
-		for _, ch := range effortChoices {
-			if ch.ID == d.Effort {
-				valid = true
-				break
-			}
-		}
-		if !valid {
-			d.Effort = effortChoices[0].ID
-		}
-	}
 
 	opts := composer.Options{
 		Placeholder: composerToolbarCopy(locale, "Placeholder"),
@@ -283,46 +414,7 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 					"pinned": joined,
 				})
 			},
-			Permissions: composer.SelectorOptions{
-				Value:      d.Permission,
-				Choices:    composerToolbarPermissionChoices(locale),
-				PopupWidth: 248,
-				OnChange: func(id string) {
-					d.Permission = id
-					d.LastAction = "permission"
-					d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-						"field": composerToolbarCopy(locale, "FieldPermission"),
-						"value": id,
-					})
-				},
-			},
-			Model: composer.SelectorOptions{
-				Value:      d.Model,
-				Choices:    composerToolbarModelChoices(),
-				Searchable: true,
-				PopupWidth: 276,
-				OnChange: func(id string) {
-					d.Model = id
-					d.LastAction = "model"
-					d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-						"field": composerToolbarCopy(locale, "FieldModel"),
-						"value": id,
-					})
-				},
-			},
-			Effort: composer.SelectorOptions{
-				Value:      d.Effort,
-				Choices:    effortChoices,
-				PopupWidth: 168,
-				OnChange: func(id string) {
-					d.Effort = id
-					d.LastAction = "effort"
-					d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
-						"field": composerToolbarCopy(locale, "FieldEffort"),
-						"value": id,
-					})
-				},
-			},
+			Execution: d.executionOptions(locale),
 			Context: composer.ContextOptions{
 				State: d.Context,
 				Read: func(r meter.ContextRead) {
@@ -437,6 +529,47 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 	})
 }
 
+func renderStandaloneExecutionBox(c *ui.Context, d *composerToolbarDemo) {
+	locale := c.Locale()
+	d.seed(locale)
+	execOpts := d.executionOptions(locale)
+	panelW := float32(520)
+	if d.PanelWidthKey == "narrow" {
+		panelW = 340
+	}
+
+	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(16).Children(func() {
+		// Synced collapsed capsule bar so users can test the real upward popover too.
+		ui.Row(c).Width(panelW).MaxWidthPercent(100).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).
+			Padding(8, 12).Radius(10).Background(c.Theme().Surface.Alpha(0.6)).Border(1, c.Theme().Border.Alpha(0.5)).
+			Children(func() {
+				ui.Text(c, composerToolbarCopy(locale, "ExecTriggerLabel")).
+					Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine()
+				c.Key("standalone-trigger")
+				composer.ExecutionPicker(c, &d.StandaloneTrigger, execOpts)
+			})
+
+		// Direct expanded standalone ExecutionPanel for immediate inspection & interaction.
+		c.Key("standalone-panel")
+		composer.ExecutionPanel(c, &d.StandalonePanel, execOpts, panelW)
+	})
+}
+
+func composerExecutionUsageSnippet() string {
+	return `composer.ExecutionPicker(c, &execState, composer.ExecutionOptions{
+	Models:             models, // each with SupportedEfforts []slider.ReasoningLevel & SupportsFast
+	ModelID:            modelID,
+	OnModelChange:      setModel,
+	Effort:             effortID,
+	OnEffortChange:     setEffort,
+	Fast:               fastOn,
+	OnFastChange:       setFast,
+	Permissions:        permissions,
+	PermissionID:       permID,
+	OnPermissionChange: setPerm,
+})`
+}
+
 func composerToolbarUsageSnippet() string {
 	return `composer.Composer(c, state, composer.Options{
 	Toolbar: composer.ToolbarOptions{
@@ -446,10 +579,19 @@ func composerToolbarUsageSnippet() string {
 		},
 		OnAction:       handleAction,
 		OnPinnedChange: savePinnedIDs,
-		Permissions:    composer.SelectorOptions{Value: perm, Choices: permChoices, OnChange: setPerm},
-		Model:          composer.SelectorOptions{Value: model, Choices: modelChoices, Searchable: true, OnChange: setModel},
-		Effort:         composer.SelectorOptions{Value: effort, Choices: effortChoicesFor(model), OnChange: setEffort},
-		Context:        composer.ContextOptions{State: ctxState, Read: openContext},
+		Execution: composer.ExecutionOptions{
+			Models:             models,
+			ModelID:            model,
+			OnModelChange:      setModel,
+			Effort:             effort,
+			OnEffortChange:     setEffort,
+			Fast:               fast,
+			OnFastChange:       setFast,
+			Permissions:        permissions,
+			PermissionID:       perm,
+			OnPermissionChange: setPerm,
+		},
+		Context: composer.ContextOptions{State: ctxState, Read: openContext},
 	},
 	Workspace: composer.WorkspaceOptions{
 		Host:   "west-dev · ssh",
@@ -465,8 +607,70 @@ func (s *State) composerToolbarSections() []documentSection {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.ToolbarModule
 	}
-	return []documentSection{
-		{ID: "usage", Title: composerToolbarCopy(s.locale, "Title"), Body: func(c *ui.Context, _ float32) {
+	sections := make([]documentSection, 0, 3)
+
+	if !s.Browser.ModuleStageOnly {
+		sections = append(sections, documentSection{
+			ID:    "execution",
+			Title: composerToolbarCopy(s.locale, "ExecSectionTitle"),
+			Body: func(c *ui.Context, _ float32) {
+				locale := c.Locale()
+				d.seed(locale)
+				ui.Text(c, composerToolbarCopy(locale, "ExecSectionDesc")).
+					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				s.documentExample(c, documentExampleOptions{
+					ID:    "composer-execution-box",
+					Label: composerToolbarCopy(locale, "ExecSectionTitle"),
+					Code:  composerExecutionUsageSnippet(),
+					Preview: func() {
+						renderStandaloneExecutionBox(c, d)
+					},
+					Settings: func() {
+						c.Key("exec-panel-layout")
+						ui.Column(c).FillWidth().Gap(6).Children(func() {
+							ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
+								FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+							segmented.Segmented(c, &d.PanelWidthKey, []segmented.SegmentOption{
+								{ID: "wide", Label: composerToolbarCopy(locale, "ExecLayoutWide")},
+								{ID: "narrow", Label: composerToolbarCopy(locale, "ExecLayoutNarrow")},
+							}, segmented.SegmentedOptions{
+								Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
+								Size:     button.Small,
+								OnChange: func(string) { c.After(0) },
+							})
+						})
+
+						c.Key("exec-quick-toggles")
+						ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+							c.Key("toggle-perm-label")
+							button.Button(c, composerToolbarCopy(locale, "ExecShowPerm"), button.ButtonOptions{
+								Style: button.ButtonStyle{Size: button.Small},
+							}).OnClick(func() {
+								d.ShowPermInTrigger = !d.ShowPermInTrigger
+							})
+							c.Key("preset-ultra-fast")
+							button.Button(c, "Ultra + Fast", button.ButtonOptions{
+								Style: button.ButtonStyle{Size: button.Small},
+							}).OnClick(func() {
+								d.Model = "gpt-5.4"
+								d.Effort = "xhigh"
+								d.Fast = true
+							})
+						})
+					},
+					Feedback: func() {
+						ui.Text(c, d.feedback(c.Locale())).
+							Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+					},
+				})
+			},
+		})
+	}
+
+	sections = append(sections, documentSection{
+		ID:    "usage",
+		Title: composerToolbarCopy(s.locale, "Title"),
+		Body: func(c *ui.Context, _ float32) {
 			locale := c.Locale()
 			d.seed(locale)
 			code := ""
@@ -520,10 +724,10 @@ func (s *State) composerToolbarSections() []documentSection {
 							button.Button(c, composerToolbarCopy(locale, "SwitchNoEffort"), button.ButtonOptions{
 								Style: button.ButtonStyle{Size: button.Small},
 							}).OnClick(func() {
-								if d.Model == "deepseek-v4.1-flash" {
+								if d.Model == "qwen3-coder-flash" {
 									d.Model = "gpt-5.4"
 								} else {
-									d.Model = "deepseek-v4.1-flash"
+									d.Model = "qwen3-coder-flash"
 								}
 								d.LastAction = "model"
 								d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
@@ -539,11 +743,18 @@ func (s *State) composerToolbarSections() []documentSection {
 						Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 				},
 			})
-		}},
-		{ID: "contract", Title: composerToolbarCopy(s.locale, "ContractTitle"), Body: func(c *ui.Context, _ float32) {
+		},
+	})
+
+	sections = append(sections, documentSection{
+		ID:    "contract",
+		Title: composerToolbarCopy(s.locale, "ContractTitle"),
+		Body: func(c *ui.Context, _ float32) {
 			ui.Text(c, composerToolbarCopy(c.Locale(), "Contract")).FontSize(theme.FontBody).LineHeight(1.7)
-		}},
-	}
+		},
+	})
+
+	return sections
 }
 
 func composerToolbarCatalogEntry() CatalogEntry {

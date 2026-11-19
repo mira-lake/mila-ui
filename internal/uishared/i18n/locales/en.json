@@ -1138,5 +1138,13 @@
   "composerBranchLabel": "Branch or worktree",
   "composerBranchSearch": "Search branches…",
   "composerQuotaTitle": "Subscription quota",
-  "composerQuotaRefresh": "Refresh quota"
+  "composerQuotaRefresh": "Refresh quota",
+  "composerExecLabel": "Session execution settings",
+  "composerExecFast": "Fast",
+  "composerExecFastOnHint": "Fast mode active · keeps current reasoning effort",
+  "composerExecFastUnsupported": "Fast mode is not available for this model",
+  "composerExecEffortHint": "Drag or use arrow keys to adjust reasoning depth",
+  "composerExecEffortUnsupported": "This model adjusts reasoning automatically",
+  "composerExecModelEmpty": "No matching models",
+  "composerExecSelectModel": "Select model"
 }

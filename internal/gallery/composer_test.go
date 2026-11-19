@@ -314,10 +314,27 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1900)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/Composer-04")
 	tt.Frame()
+
+	// Interact with the standalone Session Execution Box at the top of Composer-04.
+	if err := tt.Click("Fast"); err != nil {
+		t.Fatalf("toggle Fast in standalone Session Execution Box: %v", err)
+	}
+	if !s.Composers.ToolbarForm.Fast {
+		t.Fatal("expected ToolbarForm.Fast to become true")
+	}
+	if s.Composers.ToolbarModule.Fast || s.Composers.ToolbarPreview.Fast {
+		t.Fatal("ToolbarForm.Fast leaked into Module or Preview owners")
+	}
+	if err := tt.Click("Full"); err != nil {
+		t.Fatalf("select Full permission in standalone Session Execution Box: %v", err)
+	}
+	if s.Composers.ToolbarForm.Permission != "full" {
+		t.Fatalf("ToolbarForm.Permission = %q, want full", s.Composers.ToolbarForm.Permission)
+	}
 
 	// Pin Plan mode via "+" menu on Detail Form owner.
 	if err := tt.Click("More actions"); err != nil {

@@ -65,9 +65,11 @@ type ContextOptions struct {
 }
 
 // ToolbarOptions configures the built-in inner bottom toolbar controls: the
-// leading "+" action menu with Pin-to-Toolbar, permission/model/effort
-// selectors, and the trailing compact context capacity ring. Unconfigured
-// controls hide cleanly.
+// leading "+" action menu with Pin-to-Toolbar, optional legacy left-side
+// permission/model/effort selectors, the unified right-side Session Execution
+// picker (model + reasoning effort slider + Fast toggle + permission posture),
+// and the trailing compact context capacity ring. Unconfigured controls hide
+// cleanly.
 type ToolbarOptions struct {
 	Actions        []ToolbarAction
 	OnAction       func(id string)
@@ -76,6 +78,7 @@ type ToolbarOptions struct {
 	Permissions SelectorOptions
 	Model       SelectorOptions
 	Effort      SelectorOptions
+	Execution   ExecutionOptions
 	Context     ContextOptions
 }
 
@@ -121,6 +124,10 @@ type WorkspaceOptions struct {
 
 func hasToolbarSelectors(o ToolbarOptions) bool {
 	return len(o.Permissions.Choices) > 0 || len(o.Model.Choices) > 0 || len(o.Effort.Choices) > 0
+}
+
+func hasToolbarExecution(o ToolbarOptions) bool {
+	return len(o.Execution.Models) > 0 || len(o.Execution.Permissions) > 0
 }
 
 func hasPinnedPlanAction(state *State, actions []ToolbarAction) bool {
