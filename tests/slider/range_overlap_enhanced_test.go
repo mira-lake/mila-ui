@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -132,11 +133,18 @@ func TestRangeSliderOverlapContinuousGrab(t *testing.T) {
 		t.Fatalf("first leftward move did not select low thumb: %g–%g, %d callbacks", low, high, changes)
 	}
 	tt.CancelPress()
+	low, high = 45, 85
+	tt.Frame()
 	tt.Move(x+5, y)
-	if changes != 1 {
-		t.Fatal("pointer moved a thumb after cancel")
+	tt.Advance(time.Second)
+	if low != 45 || high != 85 || changes != 1 || tt.FramePending() {
+		t.Fatalf("canceled capture interfered with host values or settling: %g–%g, callbacks=%d, pending=%t",
+			low, high, changes, tt.FramePending())
 	}
-	low = high
+	if !sliderAccess(t, tt, ui.RoleSlider, "Budget minimum").Focused {
+		t.Fatal("cancel or external value update moved the selected thumb's focus")
+	}
+	low, high = 20, 20
 	tt.Frame()
 	tt.Press(x, y)
 	tt.Release(x+1, y)

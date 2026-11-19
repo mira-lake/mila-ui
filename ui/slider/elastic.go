@@ -37,7 +37,10 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	// at its edge and would lose the rubber-band feedback.
 	button, heldByPointer := e.PressedButton()
 	pressed := heldByPointer && button == 0
-	x, _, over := e.PointerPosition()
+	x, _, inside := e.PointerPosition()
+	// PointerPosition checks geometry. Native hover also respects which
+	// control has the pointer, including while another control is pressed.
+	over := inside && e.Hovered()
 	width := e.LayoutBounds().W
 	at := float32((*value - lo) / (hi - lo))
 	if c.Direction() == ui.RightToLeft {
@@ -49,11 +52,10 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	}
 	pull := float32(0)
 	if pressed && !reduced && width > 0 {
-		// Work in float64 pixel distances: multiplying a distant finite
-		// float32 pointer by the stretch factor can overflow before saturation.
 		outside := float64(x) - float64(max(0, min(width, x)))
-		// Saturate the visible extension at 12 DIP, independently of range.
-		pull = float32(12 * outside / (48 + math.Abs(outside)))
+		// A finite window coordinate can become infinite in local space
+		// under a scale transform. The limiting stretch is still 12 DIP.
+		pull = float32(math.Copysign(12*(1-48/(48+math.Abs(outside))), outside))
 	}
 	animate := func(key string, target float32, direct bool) float32 {
 		if reduced || direct {
@@ -62,7 +64,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		return e.AnimateTo(key, target, elasticSliderSpring)
 	}
 	amount := float32(0)
-	if pressed || (over && !disabled) {
+	if pressed || over {
 		amount = 1
 	}
 	held := float32(0)

@@ -188,16 +188,16 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 			tt.Move(370, 48)
 			reduced = true
 			tt.Frame()
-			if got := elasticInk(tt, dark); got != base {
-				t.Fatalf("instance reduced motion deforms: %+v base %+v", got, base)
+			if got := elasticInk(tt, dark); got != base || tt.FramePending() {
+				t.Fatalf("instance reduced motion did not snap to rest: got %+v base %+v pending=%t", got, base, tt.FramePending())
 			}
 			tt.Release(370, 48)
 			reduced = false
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Press(302, 48)
 			tt.Move(370, 48)
-			if got := elasticInk(tt, dark); got != base {
-				t.Fatal("system reduced motion deforms")
+			if got := elasticInk(tt, dark); got != base || tt.FramePending() {
+				t.Fatalf("system reduced motion did not stay at rest: got %+v base %+v pending=%t", got, base, tt.FramePending())
 			}
 			tt.Release(370, 48)
 			tt.SetPreferences(ui.Preferences{})
@@ -238,22 +238,34 @@ func TestElasticSliderDensityChangeRetainsFocusAndValue(t *testing.T) {
 }
 
 func TestElasticSliderFiniteDistantPointer(t *testing.T) {
-	value := 50.0
-	tt := ui.NewTester(func(c *ui.Context) {
-		slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{Label: "Level"}).Width(280)
-	}, 400, 120)
-	tt.Press(140, 24)
-	for _, x := range []float32{math.MaxFloat32, -math.MaxFloat32} {
-		tt.Move(x, 24)
-		tt.Image()
-		if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 100 {
-			t.Fatalf("distant pointer changed numeric bounds: %g", value)
+	for _, scale := range []float32{1, .5} {
+		for _, slim := range []bool{false, true} {
+			t.Run(fmt.Sprintf("scale=%g/slim=%t", scale, slim), func(t *testing.T) {
+				value := 50.0
+				tt := ui.NewTester(func(c *ui.Context) {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{Label: "Level", Slim: slim}).
+						Width(280).Scale(scale, 1)
+				}, 400, 120)
+				r := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+				y := r.Y + r.H/2
+				tt.Press(r.X+r.W/2, y)
+				for _, endpoint := range []struct {
+					x    float32
+					want float64
+				}{{math.MaxFloat32, 100}, {-math.MaxFloat32, 0}} {
+					tt.Move(endpoint.x, y)
+					tt.Image()
+					if value != endpoint.want {
+						t.Fatalf("distant pointer set value to %g, want %g", value, endpoint.want)
+					}
+				}
+				tt.CancelPress()
+				tt.Advance(2 * time.Second)
+				if value != 0 || tt.FramePending() {
+					t.Fatalf("cancel did not preserve endpoint and settle: value=%g pending=%t", value, tt.FramePending())
+				}
+			})
 		}
-	}
-	tt.Release(350, 90)
-	tt.Advance(2 * time.Second)
-	if tt.FramePending() {
-		t.Fatal("distant pointer return did not settle")
 	}
 }
 
@@ -325,5 +337,52 @@ func TestElasticSliderPartialSegmentAndFocusedStretch(t *testing.T) {
 				tt.Release(outside, y)
 			})
 		}
+	}
+}
+
+func TestElasticSliderHoverFollowsPointerOwnership(t *testing.T) {
+	for _, slim := range []bool{false, true} {
+		t.Run(fmt.Sprintf("slim=%t", slim), func(t *testing.T) {
+			value, changes := 100.0, 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				c.SetTheme(theme.Theme(false))
+				ui.Column(c).Fill().Padding(24).Background(c.Theme().Background).Children(func() {
+					slider.ElasticSlider(c, &value, 0, 100, slider.ElasticSliderOptions{
+						Label: "Level", Slim: slim, OnChange: func() { changes++ },
+					}).Width(280)
+					ui.Box(c).Height(24)
+					ui.Button(c, "Other")
+				})
+			}, 420, 150)
+			base := elasticInk(tt, false)
+			a := sliderAccess(t, tt, ui.RoleSlider, "Level").Bounds
+			x, y := a.X+a.W/2, a.Y+a.H/2
+			button := sliderAccess(t, tt, ui.RoleButton, "Other").Bounds
+			tt.Press(button.X+button.W/2, button.Y+button.H/2)
+			tt.Move(x, y)
+			tt.Frame()
+			tt.Advance(time.Second)
+			if got := elasticInk(tt, false); got != base || tt.FramePending() {
+				t.Fatalf("foreign capture deformed bars: got %v, resting %v, pending %t", got, base, tt.FramePending())
+			}
+			tt.Release(x, y)
+			tt.Advance(time.Second)
+			if got := elasticInk(tt, false); got == base || tt.FramePending() {
+				t.Fatalf("ordinary hover did not settle at a crest: got %v, resting %v, pending %t", got, base, tt.FramePending())
+			}
+			if value != 100 || changes != 0 || tt.Focused("Level") {
+				t.Fatalf("foreign capture or hover edited/focused the slider: value=%g changes=%d", value, changes)
+			}
+			for _, button := range []int{1, 2} {
+				tt.PressButton(button, x, y)
+				tt.Move(a.X-16, y)
+				tt.Advance(time.Second)
+				if got := elasticInk(tt, false); got != base || tt.FramePending() || value != 100 || changes != 0 {
+					t.Fatalf("button %d pulled or edited the slider: bounds=%v resting=%v value=%g changes=%d pending=%t",
+						button, got, base, value, changes, tt.FramePending())
+				}
+				tt.ReleaseButton(button, a.X-16, y)
+			}
+		})
 	}
 }

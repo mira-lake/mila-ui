@@ -116,3 +116,70 @@ func TestSliderInputGalleryDraftReplacement(t *testing.T) {
 		t.Fatalf("external update failed or leaked across owners: %+v", number)
 	}
 }
+
+func TestElasticSliderGalleryLiveInput(t *testing.T) {
+	for _, forms := range [][2]int{{6, 7}, {7, 6}} {
+		form, other := forms[0], forms[1]
+		t.Run(sliderIDs[form], func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + sliderIDs[form])
+			tt := ui.NewTester(s.View, 390, 844)
+			label := galleryText("zh-Hans", "sliderLabel")
+			control, ok := tt.AccessByRole(ui.RoleSlider, label)
+			if !ok {
+				t.Fatal("missing live elastic slider")
+			}
+			r := control.Bounds
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			tt.Press(x, y)
+			tt.Move(r.X+r.W+25, y)
+			tt.Release(r.X+r.W+25, y)
+			d := &s.Sliders.Forms[form]
+			if d.Value != 100 || !tt.HasText("100%") {
+				t.Fatalf("endpoint pull did not update the real readout: %g", d.Value)
+			}
+			tt.Key(0, ui.KeyLeft)
+			if d.Value != 99 || !tt.HasText("99%") || !tt.Focused(label) {
+				t.Fatalf("keyboard did not edit the focused preview after the drag: %g", d.Value)
+			}
+			s.RestoreBrowserLocation("#components/module/slider")
+			tt.Frame()
+			tt.Advance(time.Second)
+			if tt.FramePending() || d.Value != 99 || s.Sliders.Previews[form].Value != 60 || s.Sliders.Forms[other].Value != 60 {
+				t.Fatal("leaving the slider detail did not settle or preserve independent values")
+			}
+			s.RestoreBrowserLocation("#components/" + sliderIDs[form])
+			tt.Frame()
+			if !tt.HasText("99%") {
+				t.Fatal("returning to detail did not restore the readout")
+			}
+		})
+	}
+}
+
+func TestSliderRangeGalleryTrackAndKeys(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Slider-05")
+	tt := ui.NewTester(s.View, 390, 844)
+	label := galleryText("zh-Hans", "sliderRangeLabel")
+	group, ok := tt.AccessByRole(ui.RoleGroup, label)
+	if !ok {
+		t.Fatal("missing range control")
+	}
+	r := group.Bounds
+	tt.ClickAt(r.X+r.W*.35, r.Y+r.H/2)
+	d := &s.Sliders.Forms[4]
+	minimum, _ := tt.AccessByRole(ui.RoleSlider, label+" minimum")
+	if d.Low != 35 || d.High != 80 || !minimum.Focused || !tt.HasText("35 – 80") {
+		t.Fatalf("track click failed to edit and focus the nearer thumb: %g–%g, focused=%t", d.Low, d.High, minimum.Focused)
+	}
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyRight)
+	if d.Low != 35 || d.High != 85 || !tt.HasText("35 – 85") {
+		t.Fatalf("keyboard did not edit the other thumb: %g–%g", d.Low, d.High)
+	}
+}
