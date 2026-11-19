@@ -33,6 +33,7 @@ type contextWindowDemo struct {
 	Completed                                                  bool
 	extraReleased                                              int
 	request                                                    int
+	generation                                                 int
 	due                                                        time.Time
 	code                                                       exampleCodeCache[contextWindowCodeKey]
 }
@@ -49,13 +50,20 @@ func (d *contextWindowDemo) init() {
 		d.CategoriesOpen = true
 	}
 }
-func (d *contextWindowDemo) start() {
-	d.request++
-	target := 215000
-	if d.Completed {
-		// Keep the newest 12k messages and fold half the remaining older prefix.
-		target = (30000 - d.extraReleased + 1) / 2
+func (d *contextWindowDemo) compactTarget() int {
+	if !d.Completed {
+		return 215000
 	}
+	// Keep the newest 12k messages and fold half the remaining older prefix.
+	return (30000 - d.extraReleased + 1) / 2
+}
+
+func (d *contextWindowDemo) start() {
+	target := d.compactTarget()
+	if target <= 0 {
+		return
+	}
+	d.request++
 	d.Compaction = meter.ContextCompaction{ID: fmt.Sprintf("compact-%d", d.request), Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: float64(target)}}, SummaryCategoryID: "summary"}
 	d.due = time.Time{}
 }
@@ -120,9 +128,12 @@ func renderContextWindow(c *ui.Context, index int, d *contextWindowDemo) {
 	if index == 1 {
 		o.Compaction = d.Compaction
 		o.OnCompact = d.start
-		o.CompactDisabled = d.Unknown || d.Mismatch
+		o.CompactDisabled = d.Unknown || d.Mismatch || d.compactTarget() <= 0
 	}
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).AlignSelf(ui.Start).Children(func() { meter.ContextWindow(c, contextWindowSnapshot(d, c.Locale()), o) })
+	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).AlignSelf(ui.Start).Children(func() {
+		c.Key(d.generation)
+		meter.ContextWindow(c, contextWindowSnapshot(d, c.Locale()), o)
+	})
 }
 func contextWindowSource(index int, d *contextWindowDemo, locale string) string {
 	return d.code.get(contextWindowCodeKey{index, locale}, func() string {
@@ -155,6 +166,8 @@ func (s *State) contextWindowSections(index int) []documentSection {
 				ui.Row(c).Wrap().Gap(theme.SpaceInline).Children(func() {
 					button.Button(c, windowCopy(c.Locale(), "Cancel"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).Disabled(d.Compaction.Phase != meter.ContextCompactionRunning).OnClick(func() { d.Compaction.Phase = meter.ContextCompactionCancelled; d.due = time.Time{} })
 					button.Button(c, windowCopy(c.Locale(), "Reset"), button.ButtonOptions{Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						// Reset starts a fresh fixture, including the window's retained receipt.
+						d.generation++
 						d.Completed = false
 						d.extraReleased = 0
 						d.Compaction = meter.ContextCompaction{}
