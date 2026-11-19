@@ -1,40 +1,49 @@
 package gallery
 
 import (
-	"fmt"
 	"math"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/picker"
-	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-const toolIconGroupNone = "none"
+type toolSemanticSection int
+
+const (
+	toolSectionCore toolSemanticSection = iota
+	toolSectionEvents
+)
 
 type toolSemanticCategory struct {
 	id          string
+	section     toolSemanticSection
 	nameKey     string
 	examplesKey string
 	icon        func() *ui.SVG
-	defaultGrp  string
+	defaultTone card.ToolIconTone
 }
 
+// Flat 13-category tool-head taxonomy for read/search/edit/command/web/MCP/agent/
+// reasoning/planning and event categories. Every category is independently
+// tintable; defaults keep resting chrome restrained to four quiet hue families
+// plus monochrome for neutral/event categories.
 var toolSemanticCategories = [...]toolSemanticCategory{
-	{"read", "callIconCatRead", "callIconCatReadEx", icons.FileText, "inspect"},
-	{"search", "callIconCatSearch", "callIconCatSearchEx", icons.Search, "inspect"},
-	{"web", "callIconCatWeb", "callIconCatWebEx", icons.Globe, "inspect"},
-	{"edit", "callIconCatEdit", "callIconCatEditEx", icons.FilePenLine, "mutate"},
-	{"dispatch", "callIconCatDispatch", "callIconCatDispatchEx", icons.Send, "mutate"},
-	{"command", "callIconCatCommand", "callIconCatCommandEx", icons.Terminal, "execute"},
-	{"mcp", "callIconCatMCP", "callIconCatMCPEx", icons.Plug, "execute"},
-	{"think", "callIconCatThink", "callIconCatThinkEx", icons.Sparkles, "think"},
-	{"system", "callIconCatSystem", "callIconCatSystemEx", icons.Shield, toolIconGroupNone},
+	{"read", toolSectionCore, "callIconCatRead", "callIconCatReadEx", icons.FileText, card.ToolIconInspect},
+	{"search", toolSectionCore, "callIconCatSearch", "callIconCatSearchEx", icons.Search, card.ToolIconInspect},
+	{"edit", toolSectionCore, "callIconCatEdit", "callIconCatEditEx", icons.FilePenLine, card.ToolIconMutate},
+	{"command", toolSectionCore, "callIconCatCommand", "callIconCatCommandEx", icons.Terminal, card.ToolIconExecute},
+	{"web", toolSectionCore, "callIconCatWeb", "callIconCatWebEx", icons.Globe, card.ToolIconTeal},
+	{"mcp", toolSectionCore, "callIconCatMCP", "callIconCatMCPEx", icons.Plug, card.ToolIconIndigo},
+	{"agent", toolSectionCore, "callIconCatAgent", "callIconCatAgentEx", icons.Send, card.ToolIconMutate},
+	{"think", toolSectionCore, "callIconCatThink", "callIconCatThinkEx", icons.Sparkles, card.ToolIconThink},
+	{"plan", toolSectionCore, "callIconCatPlan", "callIconCatPlanEx", icons.ListTodo, card.ToolIconThink},
+	{"media", toolSectionEvents, "callIconCatMedia", "callIconCatMediaEx", icons.Image, card.ToolIconNeutral},
+	{"interaction", toolSectionEvents, "callIconCatInteraction", "callIconCatInteractionEx", icons.Shield, card.ToolIconNeutral},
+	{"system", toolSectionEvents, "callIconCatSystem", "callIconCatSystemEx", icons.Layers, card.ToolIconNeutral},
+	{"other", toolSectionEvents, "callIconCatOther", "callIconCatOtherEx", icons.Box, card.ToolIconNeutral},
 }
 
 func toolSemanticCategoryIndex(id string) int {
@@ -46,29 +55,10 @@ func toolSemanticCategoryIndex(id string) int {
 	return -1
 }
 
-type toolColorGroup struct {
-	id         string
-	builtInKey string
-	customName string
-	tone       card.ToolIconTone
-	enabled    bool
-}
-
-func (g *toolColorGroup) label(locale string) string {
-	if g.customName != "" {
-		return g.customName
-	}
-	return galleryText(locale, g.builtInKey)
-}
-
 type toolCallIconSettings struct {
 	initialized   bool
 	globalEnabled bool
-	tab           string
-	newGroupName  string
-	nextCustomID  int
-	groups        []*toolColorGroup
-	assignments   [len(toolSemanticCategories)]string
+	tones         [len(toolSemanticCategories)]card.ToolIconTone
 }
 
 func (s *toolCallIconSettings) ensureInit() {
@@ -81,19 +71,8 @@ func (s *toolCallIconSettings) ensureInit() {
 func (s *toolCallIconSettings) reset() {
 	s.initialized = true
 	s.globalEnabled = true
-	if s.tab == "" {
-		s.tab = "colors"
-	}
-	s.newGroupName = ""
-	s.nextCustomID = 1
-	s.groups = []*toolColorGroup{
-		{id: "inspect", builtInKey: "callIconGroupInspect", tone: card.ToolIconInspect, enabled: true},
-		{id: "mutate", builtInKey: "callIconGroupMutate", tone: card.ToolIconMutate, enabled: true},
-		{id: "execute", builtInKey: "callIconGroupExecute", tone: card.ToolIconExecute, enabled: true},
-		{id: "think", builtInKey: "callIconGroupThink", tone: card.ToolIconThink, enabled: true},
-	}
 	for i, cat := range toolSemanticCategories {
-		s.assignments[i] = cat.defaultGrp
+		s.tones[i] = cat.defaultTone
 	}
 }
 
@@ -101,42 +80,29 @@ func (s *toolCallIconSettings) isDefault() bool {
 	if !s.initialized {
 		return true
 	}
-	if !s.globalEnabled || len(s.groups) != 4 {
+	if !s.globalEnabled {
 		return false
 	}
-	defaults := [4]struct {
-		id   string
-		tone card.ToolIconTone
-	}{
-		{"inspect", card.ToolIconInspect},
-		{"mutate", card.ToolIconMutate},
-		{"execute", card.ToolIconExecute},
-		{"think", card.ToolIconThink},
-	}
-	for i, want := range defaults {
-		g := s.groups[i]
-		if g.id != want.id || g.customName != "" || g.tone != want.tone || !g.enabled {
-			return false
-		}
-	}
 	for i, cat := range toolSemanticCategories {
-		if s.assignments[i] != cat.defaultGrp {
+		if s.tones[i] != cat.defaultTone {
 			return false
 		}
 	}
 	return true
 }
 
-func (s *toolCallIconSettings) findGroup(id string) *toolColorGroup {
-	if id == "" || id == toolIconGroupNone {
-		return nil
+func (s *toolCallIconSettings) tintedCount() int {
+	s.ensureInit()
+	if !s.globalEnabled {
+		return 0
 	}
-	for _, g := range s.groups {
-		if g.id == id {
-			return g
+	n := 0
+	for _, tone := range s.tones {
+		if tone != card.ToolIconNeutral {
+			n++
 		}
 	}
-	return nil
+	return n
 }
 
 func (s *toolCallIconSettings) colorForCategory(t *ui.Theme, catID string) ui.Color {
@@ -148,68 +114,7 @@ func (s *toolCallIconSettings) colorForCategory(t *ui.Theme, catID string) ui.Co
 	if idx < 0 {
 		return ui.Color{}
 	}
-	g := s.findGroup(s.assignments[idx])
-	if g == nil || !g.enabled || g.tone == card.ToolIconNeutral {
-		return ui.Color{}
-	}
-	return card.ToolIconColor(t, g.tone)
-}
-
-func (s *toolCallIconSettings) members(groupID string) []toolSemanticCategory {
-	var out []toolSemanticCategory
-	for i, cat := range toolSemanticCategories {
-		if s.assignments[i] == groupID {
-			out = append(out, cat)
-		}
-	}
-	return out
-}
-
-func (s *toolCallIconSettings) nextUnusedTone() card.ToolIconTone {
-	used := make(map[card.ToolIconTone]bool, len(s.groups))
-	for _, g := range s.groups {
-		used[g.tone] = true
-	}
-	for _, tone := range card.ToolIconTones() {
-		if !used[tone] {
-			return tone
-		}
-	}
-	tones := card.ToolIconTones()
-	return tones[len(s.groups)%len(tones)]
-}
-
-func (s *toolCallIconSettings) addGroup(name string) bool {
-	s.ensureInit()
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return false
-	}
-	id := fmt.Sprintf("custom-%d", s.nextCustomID)
-	s.nextCustomID++
-	s.groups = append(s.groups, &toolColorGroup{
-		id:         id,
-		customName: name,
-		tone:       s.nextUnusedTone(),
-		enabled:    true,
-	})
-	s.newGroupName = ""
-	return true
-}
-
-func (s *toolCallIconSettings) deleteGroup(id string) {
-	s.ensureInit()
-	for i, g := range s.groups {
-		if g.id == id {
-			s.groups = append(s.groups[:i], s.groups[i+1:]...)
-			break
-		}
-	}
-	for i, assigned := range s.assignments {
-		if assigned == id {
-			s.assignments[i] = toolIconGroupNone
-		}
-	}
+	return card.ToolIconColor(t, s.tones[idx])
 }
 
 func toolIconSwatchNameKey(tone card.ToolIconTone) string {
@@ -266,21 +171,9 @@ func (s *toolCallIconSettings) render(c *ui.Context) {
 		// Live real ToolCall preview strip.
 		s.renderLivePreview(c)
 
-		// 2-Tab switcher: Group colors (default) vs Semantic groups.
-		tabs := []segmented.SegmentOption{
-			{ID: "colors", Label: text("callIconTabColors"), Icon: icons.Palette()},
-			{ID: "groups", Label: text("callIconTabGroups"), Icon: icons.Layers()},
-		}
-		segmented.Segmented(c.Key("settings-tabs"), &s.tab, tabs, segmented.SegmentedOptions{
-			Label: text("callIconSettingsTitle"),
-			Size:  button.Small,
-		})
-
-		if s.tab == "groups" {
-			s.renderGroupsTab(c)
-		} else {
-			s.renderColorsTab(c)
-		}
+		// Single-page flat per-category swatch picker (two quiet visual sections).
+		s.renderSection(c, "core", text("callIconSectionCore"), toolSectionCore)
+		s.renderSection(c, "events", text("callIconSectionEvents"), toolSectionEvents)
 	})
 }
 
@@ -299,7 +192,8 @@ func (s *toolCallIconSettings) renderLivePreview(c *ui.Context) {
 		{"read", "callTraceRead", "ui/card/tool_call.go", "0.1 s", icons.FileText},
 		{"edit", "callHeadEditName", "ui/card/tool_call.go", "0.2 s", icons.FilePenLine},
 		{"command", "callCommand", "go test ./tests/card", "1.4 s", icons.Terminal},
-		{"mcp", "callHeadMcpName", "memory.search", "0.3 s", icons.Plug},
+		{"web", "callHeadWebSearchName", "mygo ui.Theme", "0.4 s", icons.Globe},
+		{"mcp", "callHeadMcpName", "studio-memory.search", "0.3 s", icons.Plug},
 		{"think", "callHeadApproachName", text("callIconPreviewThinkSummary"), "0.8 s", icons.Sparkles},
 	}
 	var nameWidth float32
@@ -312,15 +206,18 @@ func (s *toolCallIconSettings) renderLivePreview(c *ui.Context) {
 	if !t.Dark {
 		surface = t.Surface.Alpha(.46)
 	}
+	statusText := galleryText(locale, "callIconPreviewStateOff")
+	if s.globalEnabled {
+		statusText = galleryText(locale, "callIconPreviewStateOn", map[string]any{
+			"tinted": s.tintedCount(),
+			"total":  len(toolSemanticCategories),
+		})
+	}
 	ui.Column(c.Key("preview")).FillWidth().MinWidth(0).Padding(10, 12, 12).Gap(6).Radius(10).
 		Background(surface).Border(1, t.Border.Alpha(.52)).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
 			ui.Text(c, text("callIconPreviewLabel")).FontSize(11).FontWeight(600).TextColor(t.TextMuted)
-			statusKey := "callIconPreviewStateOn"
-			if !s.globalEnabled {
-				statusKey = "callIconPreviewStateOff"
-			}
-			ui.Text(c, text(statusKey)).FontSize(11).TextColor(t.TextMuted.Alpha(.84))
+			ui.Text(c, statusText).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(.84))
 		})
 		ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 			for _, sample := range samples {
@@ -339,232 +236,98 @@ func (s *toolCallIconSettings) renderLivePreview(c *ui.Context) {
 	})
 }
 
-func (s *toolCallIconSettings) renderColorsTab(c *ui.Context) {
+func (s *toolCallIconSettings) renderSection(c *ui.Context, key, title string, section toolSemanticSection) {
 	t := c.Theme()
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
-	ui.Column(c.Key("colors-tab")).FillWidth().MinWidth(0).Gap(10).Children(func() {
-		if len(s.groups) == 0 {
-			ui.Row(c).FillWidth().MinWidth(0).Padding(14, 14).Radius(8).Border(1, t.Border.Alpha(.54)).
-				AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, text("callIconNoGroups")).FontSize(13).TextColor(t.TextMuted)
-				button.Button(c.Key("go-groups"), text("callIconTabGroups"), button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Neutral, Size: button.Small},
-				}).OnClick(func() { s.tab = "groups" })
-			})
-		} else {
-			ui.Column(c.Key("group-list")).FillWidth().MinWidth(0).Radius(8).Border(1, t.Border.Alpha(.62)).Children(func() {
-				for i, g := range s.groups {
-					group := g
-					row := ui.Column(c.Key(group.id)).FillWidth().MinWidth(0).Padding(10, 12).Gap(8)
-					if i > 0 {
-						row.BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.42))
-					}
-					row.Children(func() {
-						members := s.members(group.id)
-						memberNames := make([]string, 0, len(members))
-						for _, m := range members {
-							memberNames = append(memberNames, text(m.nameKey))
-						}
-						memberSummary := text("callIconGroupEmpty")
-						if len(memberNames) > 0 {
-							memberSummary = strings.Join(memberNames, " · ")
-						}
-						activeTint := card.ToolIconColor(t, group.tone)
-						effectiveActive := s.globalEnabled && group.enabled && activeTint.A != 0
-						dotColor := t.TextMuted.Alpha(.42)
-						if effectiveActive {
-							if t.Dark {
-								dotColor = activeTint.Mix(t.TextMuted, .34)
-							} else {
-								dotColor = activeTint.Mix(t.TextMuted, .28)
-							}
-						}
-						groupName := group.label(locale)
-
-						// Row header: dot + title + members + edit members shortcut + per-group switch.
-						ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Box(c).Size(9, 9).Radius(4.5).Background(dotColor).Shrink(0).AccessHidden(true)
-							ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-								ui.Text(c, groupName).FontSize(13).FontWeight(600).SingleLine().Ellipsis("…")
-								ui.Text(c, memberSummary).FontSize(11).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(memberSummary)
-							})
-							manageLabel := galleryText(locale, "callIconManageMembers", map[string]any{"count": len(members)})
-							button.Button(c.Key("manage"), manageLabel, button.ButtonOptions{
-								Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-							}).OnClick(func() { s.tab = "groups" })
-							toggle.Switch(c.Key("enabled"), &group.enabled, toggle.SwitchOptions{
-								Label:    galleryText(locale, "callIconGroupToggleLabel", map[string]any{"group": groupName}),
-								Disabled: !s.globalEnabled,
-							})
-						})
-
-						// Swatch picker row: Neutral ("none") + 8 curated dual-theme tones.
-						ui.Row(c.Key("swatches")).FillWidth().MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-							swatch := func(tone card.ToolIconTone) {
-								swatchName := text(toolIconSwatchNameKey(tone))
-								selected := group.tone == tone
-								label := groupName + " · " + swatchName
-								btn := ui.ButtonBase(c.Key(int(tone))).Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(swatchName).
-									Size(24, 24).Radius(12).Center().Cursor(ui.CursorPointer).Disabled(!s.globalEnabled)
-								base := card.ToolIconColor(t, tone)
-								dim := !s.globalEnabled || !group.enabled
-								if selected {
-									ring := t.TextMuted.Alpha(.65)
-									bg := t.Text.Alpha(.07)
-									if base.A != 0 && !dim {
-										ring = base.Alpha(.82)
-										bg = base.Alpha(.14)
-									}
-									btn.Border(1.5, ring).Background(bg)
-								} else if btn.Hovered() {
-									btn.Background(t.Text.Alpha(.06))
-								}
-								btn.OnClick(func() {
-									group.tone = tone
-									if tone != card.ToolIconNeutral {
-										group.enabled = true
-									}
-								})
-								btn.Children(func() {
-									if tone == card.ToolIconNeutral {
-										ink := t.TextMuted.Alpha(.72)
-										if dim {
-											ink = t.TextMuted.Alpha(.38)
-										}
-										ui.Icon(c, icons.Ban()).Size(12, 12).TextColor(ink).AccessHidden(true)
-									} else {
-										fill := base.Mix(t.TextMuted, .22)
-										if dim {
-											fill = fill.Alpha(.42)
-										}
-										ui.Box(c).Size(12, 12).Radius(6).Background(fill).AccessHidden(true)
-									}
-								})
-							}
-							swatch(card.ToolIconNeutral)
-							for _, tone := range card.ToolIconTones() {
-								swatch(tone)
-							}
-							caption := text(toolIconSwatchNameKey(group.tone))
-							if !s.globalEnabled || !group.enabled {
-								caption = text("callIconSwatchPaused")
-							}
-							ui.Text(c, caption).FontSize(11).TextColor(t.TextMuted).PaddingStart(4)
-						})
-					})
-				}
-			})
-		}
-
-		// Quiet summary for unassigned categories that stay neutral.
-		unassigned := s.members(toolIconGroupNone)
-		if len(unassigned) > 0 {
-			names := make([]string, 0, len(unassigned))
-			for _, cat := range unassigned {
-				names = append(names, text(cat.nameKey))
-			}
-			summary := strings.Join(names, " · ")
-			ui.Row(c.Key("unassigned")).FillWidth().MinWidth(0).Padding(8, 12).Gap(8).Radius(8).
-				Background(t.Surface.Alpha(.28)).Border(1, t.Border.Alpha(.42)).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Text(c, galleryText(locale, "callIconUnassignedSummary", map[string]any{"items": summary})).
-					FontSize(12).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(summary)
-				button.Button(c.Key("assign-btn"), text("callIconAssignAction"), button.ButtonOptions{
-					Style: button.ButtonStyle{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { s.tab = "groups" })
-			})
-		}
-	})
-}
-
-func (s *toolCallIconSettings) renderGroupsTab(c *ui.Context) {
-	t := c.Theme()
-	locale := c.Locale()
-	text := func(key string) string { return galleryText(locale, key) }
-
-	ui.Column(c.Key("groups-tab")).FillWidth().MinWidth(0).Gap(12).Children(func() {
-		// Create new custom semantic group.
-		ui.Row(c.Key("create-group")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			field := input.Input(c.Key("new-name"), &s.newGroupName, input.InputOptions{
-				Label:       text("callIconNewGroupLabel"),
-				Placeholder: text("callIconNewGroupPlaceholder"),
-				Size:        button.Small,
-				MaxLength:   24,
-			})
-			field.Grow(1).MinWidth(0).OnSubmit(func() { s.addGroup(s.newGroupName) })
-			button.Button(c.Key("add-group"), text("callIconNewGroupAdd"), button.ButtonOptions{
-				Icon: icons.Plus(),
-				Style: button.ButtonStyle{
-					Variant:  button.Neutral,
-					Size:     button.Small,
-					Disabled: strings.TrimSpace(s.newGroupName) == "",
-				},
-			}).OnClick(func() { s.addGroup(s.newGroupName) })
-		})
-
-		// Existing group chips with member counts and delete action.
-		if len(s.groups) > 0 {
-			ui.Row(c.Key("group-chips")).FillWidth().MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-				for _, g := range s.groups {
-					groupID := g.id
-					groupName := g.label(locale)
-					count := len(s.members(groupID))
-					dot := t.TextMuted.Alpha(.48)
-					if col := card.ToolIconColor(t, g.tone); col.A != 0 && g.enabled && s.globalEnabled {
-						dot = col.Mix(t.TextMuted, .28)
-					}
-					ui.Row(c.Key("chip-"+groupID)).Padding(3, 6, 3, 9).Gap(6).Radius(6).
-						Background(t.Surface.Alpha(.56)).Border(1, t.Border.Alpha(.54)).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(7, 7).Radius(3.5).Background(dot).Shrink(0).AccessHidden(true)
-						ui.Text(c, fmt.Sprintf("%s · %d", groupName, count)).FontSize(12).FontWeight(500).FontFeatures("tnum")
-						delLabel := galleryText(locale, "callIconDeleteGroup", map[string]any{"group": groupName})
-						button.IconButton(c.Key("del"), delLabel, icons.X(), button.ButtonStyle{
-							Variant: button.Quiet,
-							Size:    button.Small,
-						}).Size(20, 20).Tooltip(delLabel).OnClick(func() { s.deleteGroup(groupID) })
-					})
-				}
-			})
-		}
-
-		// Semantic category -> group assignment table (pure click/select, zero fragile dragging).
-		choices := make([]picker.SelectOption, 0, len(s.groups)+1)
-		for _, g := range s.groups {
-			choices = append(choices, picker.SelectOption{ID: g.id, Label: g.label(locale)})
-		}
-		choices = append(choices, picker.SelectOption{ID: toolIconGroupNone, Label: text("callIconGroupNone")})
-
-		ui.Column(c.Key("cat-list")).FillWidth().MinWidth(0).Radius(8).Border(1, t.Border.Alpha(.62)).Children(func() {
+	ui.Column(c.Key("section-" + key)).FillWidth().MinWidth(0).Gap(6).Children(func() {
+		ui.Text(c, title).FontSize(11).FontWeight(600).TextColor(t.TextMuted).PaddingStart(2)
+		ui.Column(c.Key("list")).FillWidth().MinWidth(0).Radius(8).Border(1, t.Border.Alpha(.62)).Children(func() {
+			first := true
 			for i, cat := range toolSemanticCategories {
+				if cat.section != section {
+					continue
+				}
 				idx := i
-				catID := cat.id
 				catName := text(cat.nameKey)
 				examples := text(cat.examplesKey)
-				row := ui.Row(c.Key(catID)).FillWidth().MinWidth(0).Wrap().Padding(8, 12).Gap(10).AlignItems(ui.Center).Justify(ui.SpaceBetween)
-				if i > 0 {
-					row.BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.42))
+				curTone := s.tones[idx]
+
+				row := ui.Row(c.Key(cat.id)).FillWidth().MinWidth(0).Wrap().Padding(9, 12).Gap(10).
+					AlignItems(ui.Center).Justify(ui.SpaceBetween)
+				if !first {
+					row.BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(.40))
 				}
+				first = false
+
 				row.Children(func() {
+					// Live resting icon matches card.ToolCall damping so every category previews in place.
 					iconInk := t.TextMuted.Alpha(.88)
-					if col := s.colorForCategory(t, catID); col.A != 0 {
+					if col := s.colorForCategory(t, cat.id); col.A != 0 {
 						if t.Dark {
 							iconInk = col.Mix(t.TextMuted, .52)
 						} else {
 							iconInk = col.Mix(t.TextMuted, .48)
 						}
 					}
-					ui.Row(c).Grow(1).MinWidth(180).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Grow(1).MinWidth(210).Gap(9).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, cat.icon()).Size(14, 14).Shrink(0).TextColor(iconInk).AccessHidden(true)
 						ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 							ui.Text(c, catName).FontSize(13).FontWeight(600).SingleLine().Ellipsis("…")
 							ui.Text(c, examples).FontSize(11).TextColor(t.TextMuted).SingleLine().Ellipsis("…").Tooltip(examples)
 						})
 					})
-					ui.Box(c).Width(164).Shrink(0).Children(func() {
-						picker.Select(c.Key("assign"), &s.assignments[idx], choices, picker.SelectOptions{
-							Label: galleryText(locale, "callIconAssignLabel", map[string]any{"category": catName}),
-						})
+
+					// Neutral ("none") + 8 curated dual-theme swatches + compact current tone name.
+					ui.Row(c.Key("swatches")).Shrink(0).Wrap().Gap(5).AlignItems(ui.Center).Children(func() {
+						swatch := func(tone card.ToolIconTone) {
+							swatchName := text(toolIconSwatchNameKey(tone))
+							selected := curTone == tone
+							label := catName + " · " + swatchName
+							btn := ui.ButtonBase(c.Key(int(tone))).Role(ui.RoleRadio).Checked(selected).Label(label).Tooltip(swatchName).
+								Size(22, 22).Radius(11).Center().Cursor(ui.CursorPointer).Disabled(!s.globalEnabled)
+							base := card.ToolIconColor(t, tone)
+							dim := !s.globalEnabled
+							if selected {
+								ring := t.TextMuted.Alpha(.65)
+								bg := t.Text.Alpha(.07)
+								if base.A != 0 && !dim {
+									ring = base.Alpha(.82)
+									bg = base.Alpha(.14)
+								}
+								btn.Border(1.5, ring).Background(bg)
+							} else if btn.Hovered() {
+								btn.Background(t.Text.Alpha(.06))
+							}
+							btn.OnClick(func() {
+								s.tones[idx] = tone
+							})
+							btn.Children(func() {
+								if tone == card.ToolIconNeutral {
+									ink := t.TextMuted.Alpha(.72)
+									if dim {
+										ink = t.TextMuted.Alpha(.38)
+									}
+									ui.Icon(c, icons.Ban()).Size(11, 11).TextColor(ink).AccessHidden(true)
+								} else {
+									fill := base.Mix(t.TextMuted, .22)
+									if dim {
+										fill = fill.Alpha(.40)
+									}
+									ui.Box(c).Size(11, 11).Radius(5.5).Background(fill).AccessHidden(true)
+								}
+							})
+						}
+						swatch(card.ToolIconNeutral)
+						for _, tone := range card.ToolIconTones() {
+							swatch(tone)
+						}
+						caption := text(toolIconSwatchNameKey(curTone))
+						if !s.globalEnabled {
+							caption = text("callIconSwatchOff")
+						}
+						ui.Text(c, caption).FontSize(11).TextColor(t.TextMuted).MinWidth(38).PaddingStart(3).SingleLine()
 					})
 				})
 			}

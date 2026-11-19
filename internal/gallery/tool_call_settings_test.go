@@ -12,7 +12,7 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	var s toolCallIconSettings
 	tt := ui.NewTesterWith(func(c *ui.Context) {
 		ui.Column(c).Fill().Children(func() { s.render(c) })
-	}, 780, 1080, ui.TesterOptions{
+	}, 780, 1280, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
@@ -20,60 +20,72 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	dark := ui.DarkTheme()
 	light := ui.LightTheme()
 
-	// Defaults: 4 built-in semantic groups active, system unassigned (monochrome).
-	if !s.isDefault() || !s.globalEnabled || len(s.groups) != 4 {
-		t.Fatalf("unexpected initial state: default=%v global=%v groups=%d", s.isDefault(), s.globalEnabled, len(s.groups))
+	// Defaults: 13 canonical categories, 9 core categories tinted, 4 neutral event categories monochrome.
+	if len(toolSemanticCategories) != 13 {
+		t.Fatalf("expected 13 canonical categories, got %d", len(toolSemanticCategories))
+	}
+	if !s.isDefault() || !s.globalEnabled || s.tintedCount() != 9 {
+		t.Fatalf("unexpected initial state: default=%v global=%v tinted=%d", s.isDefault(), s.globalEnabled, s.tintedCount())
 	}
 	if got, want := s.colorForCategory(dark, "read"), card.ToolIconColor(dark, card.ToolIconInspect); got != want {
 		t.Fatalf("read tint = %v, want %v", got, want)
 	}
-	if got := s.colorForCategory(dark, "system"); got != (ui.Color{}) {
-		t.Fatalf("unassigned system category should stay monochrome, got %v", got)
+	if got, want := s.colorForCategory(dark, "web"), card.ToolIconColor(dark, card.ToolIconTeal); got != want {
+		t.Fatalf("web tint = %v, want %v", got, want)
 	}
-	if !tt.HasText("Tinting on") || !tt.HasText("Inspect & read") || !tt.HasText("Unassigned (monochrome): Approval & system") {
-		t.Fatalf("missing default colors-tab copy: %v", tt.Texts())
+	if got, want := s.colorForCategory(dark, "mcp"), card.ToolIconColor(dark, card.ToolIconIndigo); got != want {
+		t.Fatalf("mcp tint = %v, want %v", got, want)
+	}
+	for _, neutralID := range []string{"media", "interaction", "system", "other"} {
+		if got := s.colorForCategory(dark, neutralID); got != (ui.Color{}) {
+			t.Fatalf("%s should default to monochrome, got %v", neutralID, got)
+		}
+	}
+	if !tt.HasText("On · 9/13 tinted") || !tt.HasText("Core tool heads") || !tt.HasText("Media, interaction & system events") {
+		t.Fatalf("missing default flat settings copy: %v", tt.Texts())
 	}
 
-	// Pick a different curated swatch (Teal) for Inspect & read.
-	swatch, ok := tt.AccessByRole(ui.RoleRadio, "Inspect & read · Teal")
+	// Pick a different curated swatch (Moss) for MCP / Extension directly in one click.
+	moss, ok := tt.AccessByRole(ui.RoleRadio, "MCP / Extension · Moss")
 	if !ok {
-		t.Fatalf("missing Teal swatch radio for Inspect & read")
+		t.Fatal("missing Moss swatch radio for MCP / Extension")
 	}
-	tt.ClickAt(swatch.Bounds.X+swatch.Bounds.W/2, swatch.Bounds.Y+swatch.Bounds.H/2)
-	if s.groups[0].tone != card.ToolIconTeal {
-		t.Fatalf("group tone = %v, want ToolIconTeal", s.groups[0].tone)
+	tt.ClickAt(moss.Bounds.X+moss.Bounds.W/2, moss.Bounds.Y+moss.Bounds.H/2)
+	mcpIdx := toolSemanticCategoryIndex("mcp")
+	if s.tones[mcpIdx] != card.ToolIconMoss {
+		t.Fatalf("mcp tone = %v, want ToolIconMoss", s.tones[mcpIdx])
 	}
-	if got, want := s.colorForCategory(light, "read"), card.ToolIconColor(light, card.ToolIconTeal); got != want {
-		t.Fatalf("read light tint after swatch = %v, want %v", got, want)
+	if got, want := s.colorForCategory(light, "mcp"), card.ToolIconColor(light, card.ToolIconMoss); got != want {
+		t.Fatalf("mcp light tint after swatch = %v, want %v", got, want)
 	}
 	if s.isDefault() {
 		t.Fatal("settings should no longer report default after swatch change")
 	}
 
-	// Pause just the Inspect & read group while leaving other groups active.
-	grpSwitch, ok := tt.AccessByRole(ui.RoleSwitch, "Enable tinting for Inspect & read")
+	// Turn off tinting for Thinking alone by clicking its Neutral ("None") swatch.
+	thinkNone, ok := tt.AccessByRole(ui.RoleRadio, "Thinking · None")
 	if !ok {
-		t.Fatal("missing per-group switch")
+		t.Fatal("missing None swatch radio for Thinking")
 	}
-	tt.ClickAt(grpSwitch.Bounds.X+grpSwitch.Bounds.W/2, grpSwitch.Bounds.Y+grpSwitch.Bounds.H/2)
-	if s.groups[0].enabled {
-		t.Fatal("per-group switch did not pause Inspect & read")
+	tt.ClickAt(thinkNone.Bounds.X+thinkNone.Bounds.W/2, thinkNone.Bounds.Y+thinkNone.Bounds.H/2)
+	if got := s.colorForCategory(dark, "think"); got != (ui.Color{}) {
+		t.Fatalf("thinking should be monochrome after clicking None, got %v", got)
 	}
-	if got := s.colorForCategory(dark, "read"); got != (ui.Color{}) {
-		t.Fatalf("paused group should render monochrome, got %v", got)
-	}
-	if got := s.colorForCategory(dark, "edit"); got == (ui.Color{}) {
-		t.Fatal("other active groups should remain tinted")
+	if s.tintedCount() != 8 || !tt.HasText("On · 8/13 tinted") {
+		t.Fatalf("expected 8/13 tinted after clearing Thinking, got %d (%v)", s.tintedCount(), tt.Texts())
 	}
 
-	// Picking a tinted swatch re-enables the paused group.
-	indigo, ok := tt.AccessByRole(ui.RoleRadio, "Inspect & read · Indigo")
+	// Tint a default-neutral category (Media & artifact -> Sand).
+	mediaSand, ok := tt.AccessByRole(ui.RoleRadio, "Media & artifact · Sand")
 	if !ok {
-		t.Fatal("missing Indigo swatch")
+		t.Fatal("missing Sand swatch radio for Media & artifact")
 	}
-	tt.ClickAt(indigo.Bounds.X+indigo.Bounds.W/2, indigo.Bounds.Y+indigo.Bounds.H/2)
-	if !s.groups[0].enabled || s.groups[0].tone != card.ToolIconIndigo {
-		t.Fatalf("picking color swatch should re-enable group, got enabled=%v tone=%v", s.groups[0].enabled, s.groups[0].tone)
+	tt.ClickAt(mediaSand.Bounds.X+mediaSand.Bounds.W/2, mediaSand.Bounds.Y+mediaSand.Bounds.H/2)
+	if got, want := s.colorForCategory(dark, "media"), card.ToolIconColor(dark, card.ToolIconSand); got != want {
+		t.Fatalf("media tint = %v, want %v", got, want)
+	}
+	if s.tintedCount() != 9 {
+		t.Fatalf("expected 9/13 tinted after tinting Media, got %d", s.tintedCount())
 	}
 
 	// Master switch turns all tinting off at once.
@@ -91,74 +103,12 @@ func TestToolCallIconSettingsDefaultsAndInteractions(t *testing.T) {
 	if got := s.colorForCategory(dark, "edit"); got != (ui.Color{}) {
 		t.Fatalf("global off should zero every category tint, got %v", got)
 	}
-	// Turn master back on for Tab 2 checks.
-	tt.ClickAt(master.Bounds.X+master.Bounds.W/2, master.Bounds.Y+master.Bounds.H/2)
-	if !s.globalEnabled {
-		t.Fatal("master switch did not re-enable tinting")
-	}
 
-	// Switch to Tab 2: Semantic groups.
-	mustClick(t, tt, "Semantic groups")
-	if s.tab != "groups" {
-		t.Fatalf("tab = %q, want groups", s.tab)
-	}
-
-	// Create a new custom group and verify it auto-picks an unused curated tone.
-	nameField, ok := tt.AccessByRole(ui.RoleTextField, "New semantic group")
-	if !ok {
-		t.Fatal("missing new semantic group input")
-	}
-	tt.ClickAt(nameField.Bounds.X+12, nameField.Bounds.Y+nameField.Bounds.H/2)
-	tt.Type("High risk")
-	mustClick(t, tt, "Add group")
-	if len(s.groups) != 5 {
-		t.Fatalf("expected 5 groups after add, got %d", len(s.groups))
-	}
-	custom := s.groups[4]
-	if custom.customName != "High risk" || custom.tone == card.ToolIconNeutral || !custom.enabled {
-		t.Fatalf("unexpected custom group: %+v", custom)
-	}
-	if !tt.HasText("High risk · 0") {
-		t.Fatalf("missing custom group chip: %v", tt.Texts())
-	}
-
-	// Reassign Shell command into the new High risk group via native picker.Select.
-	cmdPicker, ok := tt.AccessByRole(ui.RoleGroup, "Assign group for Shell command")
-	if !ok {
-		t.Fatal("missing Shell command assignment picker")
-	}
-	tt.ClickAt(cmdPicker.Bounds.X+cmdPicker.Bounds.W/2, cmdPicker.Bounds.Y+cmdPicker.Bounds.H/2)
-	tt.Frame()
-	opt, ok := tt.AccessByRole(ui.RoleOption, "High risk")
-	if !ok {
-		t.Fatalf("missing High risk option in select popup: %v", tt.Texts())
-	}
-	tt.ClickAt(opt.Bounds.X+opt.Bounds.W/2, opt.Bounds.Y+opt.Bounds.H/2)
-	tt.Frame()
-	cmdIdx := toolSemanticCategoryIndex("command")
-	if s.assignments[cmdIdx] != custom.id {
-		t.Fatalf("command assignment = %q, want %q", s.assignments[cmdIdx], custom.id)
-	}
-	if got, want := s.colorForCategory(dark, "command"), card.ToolIconColor(dark, custom.tone); got != want {
-		t.Fatalf("command tint = %v, want %v", got, want)
-	}
-
-	// Delete the custom group and confirm Shell command safely returns to unassigned neutral.
-	mustClick(t, tt, "Delete High risk group")
-	if len(s.groups) != 4 {
-		t.Fatalf("expected 4 groups after delete, got %d", len(s.groups))
-	}
-	if s.assignments[cmdIdx] != toolIconGroupNone {
-		t.Fatalf("deleted group member should reset to %q, got %q", toolIconGroupNone, s.assignments[cmdIdx])
-	}
-	if got := s.colorForCategory(dark, "command"); got != (ui.Color{}) {
-		t.Fatalf("unassigned command should be monochrome, got %v", got)
-	}
-
-	// Reset defaults restores all groups, tones, and assignments.
+	// Reset defaults restores master toggle and all 13 default tones.
 	mustClick(t, tt, "Reset defaults")
-	if !s.isDefault() || s.assignments[cmdIdx] != "execute" || s.groups[0].tone != card.ToolIconInspect {
-		t.Fatalf("reset did not restore defaults: default=%v cmd=%q firstTone=%v", s.isDefault(), s.assignments[cmdIdx], s.groups[0].tone)
+	if !s.isDefault() || !s.globalEnabled || s.tones[mcpIdx] != card.ToolIconIndigo || s.tintedCount() != 9 {
+		t.Fatalf("reset did not restore defaults: default=%v global=%v mcp=%v tinted=%d",
+			s.isDefault(), s.globalEnabled, s.tones[mcpIdx], s.tintedCount())
 	}
 }
 
@@ -175,8 +125,8 @@ func TestToolCallIconSettingsBilingualAndNarrowLayouts(t *testing.T) {
 	}{
 		{"en-wide-dark", "en", 780, true, "Enable tool icon tinting"},
 		{"zh-wide-dark", "zh-Hans", 780, true, "启用工具卡图标染色"},
-		{"en-narrow-light", "en", 360, false, "Group colors"},
-		{"zh-narrow-light", "zh-Hans", 360, false, "分组上色"},
+		{"en-narrow-light", "en", 360, false, "Core tool heads"},
+		{"zh-narrow-light", "zh-Hans", 360, false, "常用工具头"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var s toolCallIconSettings
@@ -188,20 +138,14 @@ func TestToolCallIconSettingsBilingualAndNarrowLayouts(t *testing.T) {
 			tt := ui.NewTesterWith(func(c *ui.Context) {
 				c.SetTheme(theme)
 				ui.Column(c).Fill().Background(theme.Background).Padding(16).Children(func() { s.render(c) })
-			}, tc.width, 980, ui.TesterOptions{
+			}, tc.width, 1280, ui.TesterOptions{
 				Preferences: ui.Preferences{ReduceMotion: true},
 			})
 			tt.SetLocale(tc.locale)
 			if !tt.HasText(tc.want) {
 				t.Fatalf("missing %q in %s: %v", tc.want, tc.name, tt.Texts())
 			}
-			shot(t, tt, "toolcall06-"+tc.name+"-colors")
-			s.tab = "groups"
-			tt.Frame()
-			if len(tt.Texts()) == 0 {
-				t.Fatalf("empty groups tab in %s", tc.name)
-			}
-			shot(t, tt, "toolcall06-"+tc.name+"-groups")
+			shot(t, tt, "toolcall06-"+tc.name)
 		})
 	}
 }
