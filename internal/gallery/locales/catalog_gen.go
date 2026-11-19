@@ -36401,3 +36401,215 @@ func ComposerToolbarCustomSlotHint() string { return In(i18n.Locale()).ComposerT
 func (msgs Messages) ComposerToolbarCustomSlotHint() string {
 	return Catalog.Format(msgs.locale, "composerToolbarCustomSlotHint", nil)
 }
+
+// ModelSelectorFieldSpeed returns a localized message.
+func ModelSelectorFieldSpeed() string { return In(i18n.Locale()).ModelSelectorFieldSpeed() }
+
+// ModelSelectorFieldSpeed returns a localized message.
+func (msgs Messages) ModelSelectorFieldSpeed() string {
+	return Catalog.Format(msgs.locale, "modelSelectorFieldSpeed", nil)
+}
+
+// ModelSelectorSessionTitle returns a localized message.
+func ModelSelectorSessionTitle() string { return In(i18n.Locale()).ModelSelectorSessionTitle() }
+
+// ModelSelectorSessionTitle returns a localized message.
+func (msgs Messages) ModelSelectorSessionTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorSessionTitle", nil)
+}
+
+// ModelSelectorSessionPurpose returns a localized message.
+func ModelSelectorSessionPurpose() string { return In(i18n.Locale()).ModelSelectorSessionPurpose() }
+
+// ModelSelectorSessionPurpose returns a localized message.
+func (msgs Messages) ModelSelectorSessionPurpose() string {
+	return Catalog.Format(msgs.locale, "modelSelectorSessionPurpose", nil)
+}
+
+// ModelSelectorSessionDesc returns a localized message.
+func ModelSelectorSessionDesc() string { return In(i18n.Locale()).ModelSelectorSessionDesc() }
+
+// ModelSelectorSessionDesc returns a localized message.
+func (msgs Messages) ModelSelectorSessionDesc() string {
+	return Catalog.Format(msgs.locale, "modelSelectorSessionDesc", nil)
+}
+
+// ModelSelectorSessionContractTitle returns a localized message.
+func ModelSelectorSessionContractTitle() string {
+	return In(i18n.Locale()).ModelSelectorSessionContractTitle()
+}
+
+// ModelSelectorSessionContractTitle returns a localized message.
+func (msgs Messages) ModelSelectorSessionContractTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorSessionContractTitle", nil)
+}
+
+// ModelSelectorSessionContract returns a localized message.
+func ModelSelectorSessionContract() string { return In(i18n.Locale()).ModelSelectorSessionContract() }
+
+// ModelSelectorSessionContract returns a localized message.
+func (msgs Messages) ModelSelectorSessionContract() string {
+	return Catalog.Format(msgs.locale, "modelSelectorSessionContract", nil)
+}
+
+// ModelSelectorSessionFeedbackIdle returns a localized message.
+func ModelSelectorSessionFeedbackIdle(provider string, model string, effort string, speed string, permission string) string {
+	return In(i18n.Locale()).ModelSelectorSessionFeedbackIdle(provider, model, effort, speed, permission)
+}
+
+// ModelSelectorSessionFeedbackIdle returns a localized message.
+func (msgs Messages) ModelSelectorSessionFeedbackIdle(provider string, model string, effort string, speed string, permission string) string {
+	return Catalog.Format(msgs.locale, "modelSelectorSessionFeedbackIdle", map[string]any{"provider": provider, "model": model, "effort": effort, "speed": speed, "permission": permission})
+}
+
+// ModelSelectorPreviewTrigger returns a localized message.
+func ModelSelectorPreviewTrigger() string { return In(i18n.Locale()).ModelSelectorPreviewTrigger() }
+
+// ModelSelectorPreviewTrigger returns a localized message.
+func (msgs Messages) ModelSelectorPreviewTrigger() string {
+	return Catalog.Format(msgs.locale, "modelSelectorPreviewTrigger", nil)
+}
+
+// ModelSelectorCodexTitle returns a localized message.
+func ModelSelectorCodexTitle() string { return In(i18n.Locale()).ModelSelectorCodexTitle() }
+
+// ModelSelectorCodexTitle returns a localized message.
+func (msgs Messages) ModelSelectorCodexTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexTitle", nil)
+}
+
+// ModelSelectorCodexPurpose returns a localized message.
+func ModelSelectorCodexPurpose() string { return In(i18n.Locale()).ModelSelectorCodexPurpose() }
+
+// ModelSelectorCodexPurpose returns a localized message.
+func (msgs Messages) ModelSelectorCodexPurpose() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexPurpose", nil)
+}
+
+// ModelSelectorCodexDesc returns a localized message.
+func ModelSelectorCodexDesc() string { return In(i18n.Locale()).ModelSelectorCodexDesc() }
+
+// ModelSelectorCodexDesc returns a localized message.
+func (msgs Messages) ModelSelectorCodexDesc() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexDesc", nil)
+}
+
+// ModelSelectorCodexHintDefault returns a localized message.
+func ModelSelectorCodexHintDefault() string { return In(i18n.Locale()).ModelSelectorCodexHintDefault() }
+
+// ModelSelectorCodexHintDefault returns a localized message.
+func (msgs Messages) ModelSelectorCodexHintDefault() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexHintDefault", nil)
+}
+
+// ModelSelectorCodexHintFast returns a localized message.
+func ModelSelectorCodexHintFast() string { return In(i18n.Locale()).ModelSelectorCodexHintFast() }
+
+// ModelSelectorCodexHintFast returns a localized message.
+func (msgs Messages) ModelSelectorCodexHintFast() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexHintFast", nil)
+}
+
+// ModelSelectorCodexHintUltrafast returns a localized message.
+func ModelSelectorCodexHintUltrafast() string {
+	return In(i18n.Locale()).ModelSelectorCodexHintUltrafast()
+}
+
+// ModelSelectorCodexHintUltrafast returns a localized message.
+func (msgs Messages) ModelSelectorCodexHintUltrafast() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexHintUltrafast", nil)
+}
+
+// ModelSelectorCodexPresetLabel returns a localized message.
+func ModelSelectorCodexPresetLabel() string { return In(i18n.Locale()).ModelSelectorCodexPresetLabel() }
+
+// ModelSelectorCodexPresetLabel returns a localized message.
+func (msgs Messages) ModelSelectorCodexPresetLabel() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexPresetLabel", nil)
+}
+
+// ModelSelectorCodexPreset6 returns a localized message.
+func ModelSelectorCodexPreset6() string { return In(i18n.Locale()).ModelSelectorCodexPreset6() }
+
+// ModelSelectorCodexPreset6 returns a localized message.
+func (msgs Messages) ModelSelectorCodexPreset6() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexPreset6", nil)
+}
+
+// ModelSelectorCodexPreset4 returns a localized message.
+func ModelSelectorCodexPreset4() string { return In(i18n.Locale()).ModelSelectorCodexPreset4() }
+
+// ModelSelectorCodexPreset4 returns a localized message.
+func (msgs Messages) ModelSelectorCodexPreset4() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexPreset4", nil)
+}
+
+// ModelSelectorCodexPresetFlex returns a localized message.
+func ModelSelectorCodexPresetFlex() string { return In(i18n.Locale()).ModelSelectorCodexPresetFlex() }
+
+// ModelSelectorCodexPresetFlex returns a localized message.
+func (msgs Messages) ModelSelectorCodexPresetFlex() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexPresetFlex", nil)
+}
+
+// ModelSelectorCodexFeedback returns a localized message.
+func ModelSelectorCodexFeedback(effort string, speed string) string {
+	return In(i18n.Locale()).ModelSelectorCodexFeedback(effort, speed)
+}
+
+// ModelSelectorCodexFeedback returns a localized message.
+func (msgs Messages) ModelSelectorCodexFeedback(effort string, speed string) string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexFeedback", map[string]any{"effort": effort, "speed": speed})
+}
+
+// ModelSelectorCodexStatesTitle returns a localized message.
+func ModelSelectorCodexStatesTitle() string { return In(i18n.Locale()).ModelSelectorCodexStatesTitle() }
+
+// ModelSelectorCodexStatesTitle returns a localized message.
+func (msgs Messages) ModelSelectorCodexStatesTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexStatesTitle", nil)
+}
+
+// ModelSelectorCodexStatesDesc returns a localized message.
+func ModelSelectorCodexStatesDesc() string { return In(i18n.Locale()).ModelSelectorCodexStatesDesc() }
+
+// ModelSelectorCodexStatesDesc returns a localized message.
+func (msgs Messages) ModelSelectorCodexStatesDesc() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexStatesDesc", nil)
+}
+
+// ModelSelectorCodexContractTitle returns a localized message.
+func ModelSelectorCodexContractTitle() string {
+	return In(i18n.Locale()).ModelSelectorCodexContractTitle()
+}
+
+// ModelSelectorCodexContractTitle returns a localized message.
+func (msgs Messages) ModelSelectorCodexContractTitle() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexContractTitle", nil)
+}
+
+// ModelSelectorCodexContract returns a localized message.
+func ModelSelectorCodexContract() string { return In(i18n.Locale()).ModelSelectorCodexContract() }
+
+// ModelSelectorCodexContract returns a localized message.
+func (msgs Messages) ModelSelectorCodexContract() string {
+	return Catalog.Format(msgs.locale, "modelSelectorCodexContract", nil)
+}
+
+// ModelSelectorToggleDisabled returns a localized message.
+func ModelSelectorToggleDisabled() string { return In(i18n.Locale()).ModelSelectorToggleDisabled() }
+
+// ModelSelectorToggleDisabled returns a localized message.
+func (msgs Messages) ModelSelectorToggleDisabled() string {
+	return Catalog.Format(msgs.locale, "modelSelectorToggleDisabled", nil)
+}
+
+// ModelSelectorToggleReduceMotion returns a localized message.
+func ModelSelectorToggleReduceMotion() string {
+	return In(i18n.Locale()).ModelSelectorToggleReduceMotion()
+}
+
+// ModelSelectorToggleReduceMotion returns a localized message.
+func (msgs Messages) ModelSelectorToggleReduceMotion() string {
+	return Catalog.Format(msgs.locale, "modelSelectorToggleReduceMotion", nil)
+}

@@ -702,3 +702,107 @@ func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
 		t.Fatalf("expected 11th provider auto-scrolled into visible rail area, got bounds=%+v", p11Btn.Bounds)
 	}
 }
+
+func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
+	if composer.UltrafastIcon() == nil {
+		t.Fatalf("expected non-nil UltrafastIcon SVG")
+	}
+	execState := &composer.ExecutionState{}
+	pickerState := &composer.ExecutionState{}
+	gptSpeeds := []composer.ExecutionSpeedMode{
+		{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
+		{ID: "fast", Label: "Fast", Speed: slider.ReasoningSpeedFast},
+		{ID: "ultrafast", Label: "Ultrafast", Speed: slider.ReasoningSpeedUltrafast},
+	}
+	models := []composer.ExecutionModel{
+		{
+			ID:               "gpt-6.2-sol",
+			Label:            "GPT-6.2 Sol",
+			ShortLabel:       "GPT-6.2 Sol",
+			Provider:         "Codex",
+			Meta:             "1M ctx",
+			Icon:             brands.OpenAI(),
+			SupportedEfforts: sampleExecutionModels()[0].SupportedEfforts,
+			DefaultEffort:    "high",
+			SupportedSpeeds:  gptSpeeds,
+			DefaultSpeed:     "standard",
+		},
+	}
+	effort := "high"
+	speedID := "standard"
+	var lastFast bool
+	var ctxSpeed slider.ReasoningSpeed
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		opts := composer.ExecutionOptions{
+			Models:         models,
+			ModelID:        "gpt-6.2-sol",
+			Effort:         effort,
+			OnEffortChange: func(id string) { effort = id },
+			Speed:          speedID,
+			OnSpeedChange:  func(id string) { speedID = id },
+			OnFastChange:   func(on bool) { lastFast = on },
+			ReduceMotion:   true,
+			RenderLevel: func(c *ui.Context, ctx composer.ExecutionLevelContext) {
+				ctxSpeed = ctx.Speed
+				val := ctx.SelectedID
+				c.Key("test-slider")
+				slider.ReasoningSlider(c, &val, ctx.Levels, slider.ReasoningSliderOptions{
+					Label:        "Effort",
+					Speed:        ctx.Speed,
+					ReduceMotion: true,
+					OnChange:     ctx.OnSelect,
+				})
+			},
+		}
+		ui.Column(c).FillWidth().Padding(12).Gap(12).Children(func() {
+			c.Key("picker-speed")
+			composer.ExecutionPicker(c, pickerState, opts)
+			c.Key("panel-speed")
+			composer.ExecutionPanel(c, execState, opts, 520)
+		})
+	}, 620, 440)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// All 3 speed radio buttons must be present without the duplicate legacy Fast switch.
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, "Fast"); ok {
+		t.Fatalf("expected legacy binary Fast switch hidden when model declares multi-tier SupportedSpeeds")
+	}
+	ultraSpeed, ok := tt.AccessByRole(ui.RoleRadio, "Ultrafast")
+	if !ok {
+		t.Fatalf("missing Ultrafast speed radio segment")
+	}
+	tt.ClickAt(ultraSpeed.Bounds.X+ultraSpeed.Bounds.W/2, ultraSpeed.Bounds.Y+ultraSpeed.Bounds.H/2)
+	tt.Frame()
+
+	if speedID != "ultrafast" {
+		t.Fatalf("clicking Ultrafast: got speedID=%q want ultrafast", speedID)
+	}
+	if !lastFast {
+		t.Fatalf("expected OnFastChange(true) when selecting Ultrafast")
+	}
+	if ctxSpeed != slider.ReasoningSpeedUltrafast {
+		t.Fatalf("expected ExecutionLevelContext.Speed == ReasoningSpeedUltrafast, got %v", ctxSpeed)
+	}
+	if effort != "high" {
+		t.Fatalf("changing speed tier must not alter reasoning effort, got %q", effort)
+	}
+
+	// Trigger capsule tooltip/accessible label should include Ultrafast.
+	if _, ok := tt.AccessByRole(ui.RoleButton, "GPT-6.2 Sol · High · Ultrafast"); !ok {
+		t.Fatalf("expected trigger accessible label to reflect Ultrafast speed tier")
+	}
+
+	// Switching back to Standard keeps effort intact and updates OnFastChange(false).
+	stdSpeed, ok := tt.AccessByRole(ui.RoleRadio, "Standard")
+	if !ok {
+		t.Fatalf("missing Standard speed radio segment")
+	}
+	tt.ClickAt(stdSpeed.Bounds.X+stdSpeed.Bounds.W/2, stdSpeed.Bounds.Y+stdSpeed.Bounds.H/2)
+	tt.Frame()
+	if speedID != "standard" || lastFast || ctxSpeed != slider.ReasoningSpeedStandard {
+		t.Fatalf("expected Standard reset: speedID=%q lastFast=%v ctxSpeed=%v", speedID, lastFast, ctxSpeed)
+	}
+}

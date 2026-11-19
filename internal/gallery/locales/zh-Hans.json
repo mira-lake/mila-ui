@@ -8024,5 +8024,59 @@
   "composerToolbarFieldProvider": "Provider",
   "composerToolbarFastOn": "开启",
   "composerToolbarFastOff": "关闭",
-  "composerToolbarCustomSlotHint": "自定义 RenderLevel 栏位已生效 · 未来可按模型替换星空/流光特效"
+  "composerToolbarCustomSlotHint": "自定义 RenderLevel 栏位已生效 · 未来可按模型替换星空/流光特效",
+  "@modelSelectorSessionFeedbackIdle": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      },
+      "effort": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      },
+      "permission": {
+        "type": "String"
+      }
+    }
+  },
+  "@modelSelectorCodexFeedback": {
+    "placeholders": {
+      "effort": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "modelSelectorFieldSpeed": "速度档位",
+  "modelSelectorSessionTitle": "会话模型选择器",
+  "modelSelectorSessionPurpose": "三栏一体化会话模型选择器：左侧多渠道服务商图标轨与常用收藏，中栏跨渠道模型搜索，右侧可插拔思考条、三档速度条与四权限网格。",
+  "modelSelectorSessionDesc": "独立展示的会话模型选择器（ExecutionPanel 与上方联动的收起态胶囊 ExecutionPicker）。最左侧提供 11 个真实服务商与置顶 ★ 常用收藏，超出 6 个自动隐藏滚动条并以渐隐与悬停微箭头引导滚动；GPT / Codex 家族内置 Standard / Fast / Ultrafast 三档速度条；右侧集成可替换的思考等级栏位与 2×2 权限网格。",
+  "modelSelectorSessionContractTitle": "统一会话选择与多渠道扩展合同",
+  "modelSelectorSessionContract": "ExecutionPicker 与 ExecutionPanel 共享同一套三栏引擎：44 DIP 服务商图标轨（窄屏自动切为横向滚条）、跨渠道全局搜索模型列表、可替换的思考等级栏位（默认加载 Codex Ultra 思考条 + 三档速度条或二态 Fast 开关），以及自适应权限区（3 项以内单行分段，4 项及以上自动 2 列卡片网格）。所有模型目录、收藏、速度档位与权限均由宿主持有。",
+  "modelSelectorSessionFeedbackIdle": "当前：{provider} / {model} · 思考：{effort} · 速度：{speed} · 权限：{permission}。",
+  "modelSelectorPreviewTrigger": "收起态胶囊",
+  "modelSelectorCodexTitle": "Codex Ultra 思考条",
+  "modelSelectorCodexPurpose": "OpenAI / Codex 家族 24 DIP 胶囊思考条，支持 Ultra 蓝紫星尘与独立的 Standard / Fast / Ultrafast 三档速度动效。",
+  "modelSelectorCodexDesc": "Codex 家族专用 24 DIP 胶囊思考条（slider.ReasoningSlider）与三档速度胶囊条（Standard | Fast | Ultrafast）的独立工作台。思考深度与速度档位完全解耦：Ultra 档激活蓝紫渐变与柔和光池，Fast 档触发 14 颗白点从右向左流动，Ultrafast 档加速为电光青拖尾流星流。",
+  "modelSelectorCodexHintDefault": "拖动圆钮、点击档位标签或按方向键调节推理深度",
+  "modelSelectorCodexHintFast": "Fast 加速已开启 · 14 颗粒子从右向左流动，保持当前思考档位",
+  "modelSelectorCodexHintUltrafast": "Ultrafast 极速档已开启 · 极速拖尾流星流，保持当前思考档位",
+  "modelSelectorCodexPresetLabel": "档位预设",
+  "modelSelectorCodexPreset6": "Codex 6 档（low..ultra）",
+  "modelSelectorCodexPreset4": "精简 4 档",
+  "modelSelectorCodexPresetFlex": "Flex 6 档（none..max）",
+  "modelSelectorCodexFeedback": "当前档位：{effort} · 速度档位：{speed}。",
+  "modelSelectorCodexStatesTitle": "速度档位与 Ultra 状态对照",
+  "modelSelectorCodexStatesDesc": "同屏对照 Standard、Fast、Ultrafast 与 Ultra + Ultrafast 的色彩与粒子流差异；普通档位静止时保持零额外帧开销。",
+  "modelSelectorCodexContractTitle": "家族思考条演进架构",
+  "modelSelectorCodexContract": "slider.ReasoningSlider 采用原生 SliderBase 语义与 16 DIP 边沿安全缩进，完整遵循 ReduceMotion（减弱动效时零常驻刷新帧）。后续新增 Claude / CC 家族或自定义思考条时，可直接作为模型选择器下的新三级模块沉淀，并通过 ExecutionOptions.RenderLevel 按模型家族插拔。",
+  "modelSelectorToggleDisabled": "切换禁用态",
+  "modelSelectorToggleReduceMotion": "切换减弱动效"
 }

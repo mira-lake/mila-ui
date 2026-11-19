@@ -784,6 +784,9 @@ func catalogPreviewHeight(e CatalogEntry) float32 {
 		// Composer-04 displays narrow selector + action toolbars and outer workspace footer.
 		return 236
 	}
+	if e.ID == modelSelectorSessionID || e.ID == modelSelectorCodexID {
+		return 184
+	}
 	if e.LivePreview {
 		if e.ID == editableTextIDs[0] {
 			// Editable Names stacks two full fields and their actions.
@@ -1176,6 +1179,8 @@ func browserModuleIcon(module string) *ui.SVG {
 		return icons.ArrowUp()
 	case "AI 输入框":
 		return icons.MessageSquare()
+	case "模型选择器":
+		return icons.SlidersHorizontal()
 	case "设计基础":
 		return icons.Palette()
 	case "状态定义", "工作状态":

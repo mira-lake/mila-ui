@@ -245,3 +245,44 @@ func TestReasoningSliderSixStopsLayoutAndUltraOnly(t *testing.T) {
 		t.Fatalf("expected active ambient animation on Ultra stop")
 	}
 }
+
+func TestReasoningSliderUltrafastSpeedAndReduceMotion(t *testing.T) {
+	levels := sampleReasoningLevels()
+	selected := "high"
+	speed := slider.ReasoningSpeedStandard
+	reduceMotion := false
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(true))
+		ui.Column(c).Width(288).Padding(16).Children(func() {
+			c.Key("reasoning-speed")
+			slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{
+				Label:        "Effort",
+				Speed:        speed,
+				ReduceMotion: reduceMotion,
+			})
+		})
+	}, 340, 140)
+
+	tt.Frame()
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatalf("expected zero idle frames on Standard speed")
+	}
+
+	speed = slider.ReasoningSpeedUltrafast
+	tt.Frame()
+	if selected != "high" {
+		t.Fatalf("Ultrafast speed mutated selected stop: %q", selected)
+	}
+	if !tt.FramePending() {
+		t.Fatalf("expected active warp stream frames on Ultrafast speed")
+	}
+
+	reduceMotion = true
+	tt.Frame()
+	tt.Frame()
+	if tt.FramePending() {
+		t.Fatalf("expected zero pending frames on Ultrafast when ReduceMotion=true")
+	}
+}

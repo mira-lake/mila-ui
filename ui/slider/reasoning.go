@@ -18,16 +18,41 @@ type ReasoningLevel struct {
 	Warning    string
 }
 
+// ReasoningSpeed selects the speed-tier visual treatment on ReasoningSlider.
+// Speed is independent of the selected reasoning effort level: Standard keeps
+// the calm track fill, Fast streams 14 white particles right-to-left across
+// the filled track, and Ultrafast accelerates into a hyper-speed cyan/plasma
+// stream with subtle comet tails.
+type ReasoningSpeed int
+
+const (
+	ReasoningSpeedStandard ReasoningSpeed = iota
+	ReasoningSpeedFast
+	ReasoningSpeedUltrafast
+)
+
 // ReasoningSliderOptions configures the 24-DIP capsule reasoning effort slider.
-// Fast is independent of the selected effort level: when enabled, 14 white
-// particles stream linearly right-to-left across the filled track without
-// altering the selected stop.
+// Speed (or the legacy Fast boolean) is independent of the selected effort
+// level: enabling Fast or Ultrafast animates the filled track without altering
+// the selected stop. When Speed is ReasoningSpeedStandard and Fast is true,
+// ReasoningSlider treats the effective speed as ReasoningSpeedFast.
 type ReasoningSliderOptions struct {
 	Label        string
 	Fast         bool
+	Speed        ReasoningSpeed
 	Disabled     bool
 	ReduceMotion bool
 	OnChange     func(id string)
+}
+
+func (o ReasoningSliderOptions) effectiveSpeed() ReasoningSpeed {
+	if o.Speed != ReasoningSpeedStandard {
+		return o.Speed
+	}
+	if o.Fast {
+		return ReasoningSpeedFast
+	}
+	return ReasoningSpeedStandard
 }
 
 type reasoningParticle struct {
@@ -54,12 +79,15 @@ var (
 	reasoningSlideAnim = ui.Animation{Duration: 260 * time.Millisecond}
 	reasoningThumbAnim = ui.Animation{Duration: 180 * time.Millisecond}
 	reasoningFadeAnim  = ui.Animation{Duration: 220 * time.Millisecond}
+	reasoningCyan      = ui.RGB(0, 194, 255)   // #00c2ff
+	reasoningSky       = ui.RGB(24, 158, 255)  // #189eff
 	reasoningBlue      = ui.RGB(2, 133, 255)   // #0285ff
 	reasoningIndigo    = ui.RGB(95, 100, 235)  // #5f64eb
 	reasoningViolet    = ui.RGB(152, 89, 239)  // #9859ef
 	reasoningGlowA     = ui.RGB(189, 164, 255) // #bda4ff
 	reasoningGlowB     = ui.RGB(116, 93, 238)  // #745dee
 	reasoningGlowC     = ui.RGB(230, 179, 255) // #e6b3ff
+	reasoningGlowCyan  = ui.RGB(125, 232, 255) // #7de8ff
 	reasoningParticles = buildReasoningParticles()
 )
 
@@ -168,6 +196,10 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		btn, held := e.PressedButton()
 		dragging := held && btn == 0 && !disabled
 
+		speed := o.effectiveSpeed()
+		isUltrafast := speed == ReasoningSpeedUltrafast
+		hasSpeed := speed != ReasoningSpeedStandard
+
 		targetFrac := float32(0)
 		if hasSelection {
 			if len(levels) == 1 {
@@ -184,8 +216,12 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		if isUltra {
 			targetUltra = 1
 		}
+		targetUltrafast := float32(0)
+		if isUltrafast {
+			targetUltrafast = 1
+		}
 		targetParticles := float32(0)
-		if hasSelection && (isUltra || o.Fast) && !disabled {
+		if hasSelection && (isUltra || hasSpeed) && !disabled {
 			targetParticles = 1
 		}
 
@@ -198,14 +234,15 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		frac := anim("reasoning-frac", targetFrac, reasoningSlideAnim)
 		thumbSize := anim("reasoning-thumb", targetThumb, reasoningThumbAnim)
 		ultraBlend := anim("reasoning-ultra", targetUltra, reasoningFadeAnim)
+		ultrafastBlend := anim("reasoning-ultrafast", targetUltrafast, reasoningFadeAnim)
 		particleAlpha := anim("reasoning-particles", targetParticles, reasoningFadeAnim)
 
 		dark := c.Theme().Dark
 		rtl := c.Direction() == ui.RightToLeft
 		windowActive := c.WindowActive()
-		streamFast := o.Fast && hasSelection && !disabled
-		driftUltra := isUltra && !o.Fast && !disabled
-		shouldTick := windowActive && !reduced && (streamFast || driftUltra)
+		streamSpeed := hasSpeed && hasSelection && !disabled
+		driftUltra := isUltra && !hasSpeed && !disabled
+		shouldTick := windowActive && !reduced && (streamSpeed || driftUltra)
 		nStops := len(levels)
 		textColor := c.Theme().Text
 
@@ -269,16 +306,32 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 							}
 							p.Fill(trackRect, baseColor, trackRadius)
 
+							angle := float32(90)
+							if rtl {
+								angle = 270
+							}
+
+							if ultrafastBlend > 0.01 && !disabled {
+								p.FillGradient(trackRect, ui.LinearGradient{
+									Angle: angle,
+									Stops: []ui.GradientStop{
+										{At: 0.00, Color: reasoningCyan.Alpha(ultrafastBlend)},
+										{At: 0.52, Color: reasoningSky.Alpha(ultrafastBlend)},
+										{At: 1.00, Color: reasoningBlue.Alpha(ultrafastBlend)},
+									},
+								}, trackRadius)
+							}
+
 							if ultraBlend > 0.01 && !disabled {
-								angle := float32(90)
-								if rtl {
-									angle = 270
+								startColor := reasoningBlue
+								if ultrafastBlend > 0.01 {
+									startColor = reasoningCyan
 								}
 								p.FillGradient(trackRect, ui.LinearGradient{
 									Angle: angle,
 									Stops: []ui.GradientStop{
-										{At: 0.00, Color: reasoningBlue.Alpha(ultraBlend)},
-										{At: 0.68, Color: reasoningIndigo.Alpha(ultraBlend)},
+										{At: 0.00, Color: startColor.Alpha(ultraBlend)},
+										{At: 0.64, Color: reasoningIndigo.Alpha(ultraBlend)},
 										{At: 1.00, Color: reasoningViolet.Alpha(ultraBlend)},
 									},
 								}, trackRadius)
@@ -294,12 +347,16 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 									Y: trackRect.Y - 14,
 									W: 84, H: 52,
 								}
+								glowAColor := reasoningGlowA
+								if ultrafastBlend > 0.5 {
+									glowAColor = reasoningGlowCyan
+								}
 								p.FillRadialGradient(glowA, ui.RadialGradient{
 									Center: ui.Point{X: 0.5, Y: 0.5},
 									Radius: 42,
 									Stops: []ui.GradientStop{
-										{At: 0, Color: reasoningGlowA.Alpha(0.45 * ultraBlend)},
-										{At: 1, Color: reasoningGlowA.Alpha(0)},
+										{At: 0, Color: glowAColor.Alpha(0.45 * ultraBlend)},
+										{At: 1, Color: glowAColor.Alpha(0)},
 									},
 								}, 0)
 								glowB := ui.Rect{
@@ -330,18 +387,20 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 								}, 0)
 							}
 
-							// 4. 14 fine white particles: streaming right-to-left in Fast mode,
-							// or gently drifting in place in Ultra mode.
+							// 4. 14 fine white particles: streaming right-to-left in Fast / Ultrafast mode
+							// (with warp-velocity comet streaks in Ultrafast), or gently drifting in Ultra mode.
 							if particleAlpha > 0.01 && !reduced {
 								if shouldTick {
 									p.AnimationFrameRate(60)
 								}
 								nowSec := float64(p.Now().UnixNano()) / 1e9
+								velMul := 1.0 + 0.85*float64(ultrafastBlend)
 								for _, pt := range reasoningParticles {
 									var px, py, env float32
 									py = trackRect.Y + pt.top*trackRect.H
-									if streamFast {
-										cycle := math.Mod(nowSec+pt.delay, pt.duration) / pt.duration
+									if streamSpeed {
+										effDur := pt.duration / velMul
+										cycle := math.Mod(nowSec+pt.delay, effDur) / effDur
 										// Travel right-to-left in LTR (left-to-right in RTL).
 										travel := float32(1 - cycle)
 										if rtl {
@@ -369,6 +428,23 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 										continue
 									}
 									dotR := 1.65 * pt.scale
+									if streamSpeed && ultrafastBlend > 0.05 {
+										tailLen := (9 + 8*pt.scale) * ultrafastBlend
+										tailH := dotR * 1.35
+										tailRect := ui.Rect{X: px, Y: py - tailH/2, W: tailLen, H: tailH}
+										tailAngle := float32(90)
+										if rtl {
+											tailRect.X = px - tailLen
+											tailAngle = 270
+										}
+										p.FillGradient(tailRect, ui.LinearGradient{
+											Angle: tailAngle,
+											Stops: []ui.GradientStop{
+												{At: 0.0, Color: ui.RGBA(255, 255, 255, 0.72*a*ultrafastBlend)},
+												{At: 1.0, Color: ui.RGBA(255, 255, 255, 0)},
+											},
+										}, tailH/2)
+									}
 									haloR := dotR * 2.4
 									halo := ui.Rect{X: px - haloR, Y: py - haloR, W: haloR * 2, H: haloR * 2}
 									p.Fill(halo, ui.RGBA(255, 255, 255, 0.24*a), haloR)
@@ -381,7 +457,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				}
 			}
 
-			// 5. 4-DIP stop ticks sharing the exact 14-DIP inset range.
+			// 5. 4-DIP stop ticks sharing the exact 16-DIP inset range.
 			tickR := reasoningTickSize / 2
 			for i := range nStops {
 				stopFrac := float32(0)
@@ -404,7 +480,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 					}
 					tickColor = ui.RGBA(255, 255, 255, 0.42*fade)
 				} else {
-					if isUltra && !o.Fast && !reduced {
+					if isUltra && !hasSpeed && !reduced {
 						fade := 1 - particleAlpha
 						if fade <= 0.02 {
 							continue

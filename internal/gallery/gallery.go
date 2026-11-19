@@ -13,10 +13,11 @@ import (
 )
 
 type State struct {
-	Composers  composerFamily
-	EnvEditors envEditorFamily
-	Dividers   dividerFamily
-	TagInputs  tagInputFamily
+	Composers      composerFamily
+	ModelSelectors modelSelectorFamily
+	EnvEditors     envEditorFamily
+	Dividers       dividerFamily
+	TagInputs      tagInputFamily
 
 	EditableTexts      [2]editableTextDemo
 	EditableModules    [2]editableTextDemo

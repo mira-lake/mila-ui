@@ -109,6 +109,7 @@ var catalogModules = []catalogModule{
 	{"AI 组件", "工作状态", "working-state", strings.Fields("Working-01 Working-02 Working-03 Working-04 Working-05 Working-06 Working-07 Working-08 Working-09 Working-10 WorkingState-01")},
 	{"AI 组件", "上下文", "context", strings.Fields("ContextPercent-01 ContextUsage-01 ContextGauge-01 ContextWindow-01 ContextWindow-02")},
 	{"AI 组件", "AI 输入框", "composer", strings.Fields("Composer-01 Composer-02 Composer-03 Composer-04")},
+	{"AI 组件", "模型选择器", "model-selector", strings.Fields("ModelSelector-01 ModelSelector-02")},
 	{"editor组件", "布局默认", "default-layout", strings.Fields("ShellLayout-01")},
 	{"editor组件", "A2区", "a2-area", strings.Fields("SessionMenu-01")},
 	{"editor组件", "C1区", "c1-area", strings.Fields("ThreadInfo-01")},

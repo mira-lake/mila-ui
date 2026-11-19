@@ -1348,5 +1348,9 @@
     }
   },
   "composerExecProviderScrollUp": "向上滚动服务商",
-  "composerExecProviderScrollDown": "向下滚动服务商"
+  "composerExecProviderScrollDown": "向下滚动服务商",
+  "composerExecSpeedLabel": "速度档位",
+  "composerExecSpeedStandard": "Standard",
+  "composerExecSpeedUltrafast": "Ultrafast",
+  "composerExecUltrafastOnHint": "Ultrafast 极速档已开启 · 极速输出，保持当前思考深度"
 }

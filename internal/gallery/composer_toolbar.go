@@ -19,35 +19,29 @@ import (
 const composerToolbarID = "composer-toolbar"
 
 type composerToolbarDemo struct {
-	Composer          composer.State
-	StandalonePanel   composer.ExecutionState
-	StandaloneTrigger composer.ExecutionState
-	Context           *meter.ContextCapacityState
+	Composer composer.State
+	Context  *meter.ContextCapacityState
 
-	Provider          string
-	Permission        string
-	Model             string
-	Effort            string
-	Fast              bool
-	Favorites         map[string]bool
-	ShowPermInTrigger bool
-	PanelWidthKey     string
-	LevelSlotKey      string
-	Branch            string
-	WidthKey          string
-	WebSearch         bool
-	BrowserTools      bool
-	MCPServers        bool
-	QuotaRefreshes    int
-	LastAction        string
-	LastDetail        string
-	Seeded            bool
+	Provider       string
+	Permission     string
+	Model          string
+	Effort         string
+	Speed          string
+	Fast           bool
+	Favorites      map[string]bool
+	Branch         string
+	WidthKey       string
+	WebSearch      bool
+	BrowserTools   bool
+	MCPServers     bool
+	QuotaRefreshes int
+	LastAction     string
+	LastDetail     string
+	Seeded         bool
 }
 
 func (d *composerToolbarDemo) close() {
 	d.Composer.Close()
-	d.StandalonePanel.Close()
-	d.StandaloneTrigger.Close()
 	if d.Context != nil {
 		d.Context.Close()
 	}
@@ -66,6 +60,7 @@ func (d *composerToolbarDemo) seed(locale string) {
 	d.Permission = "auto-review"
 	d.Model = "gpt-6.2-sol"
 	d.Effort = "xhigh"
+	d.Speed = "standard"
 	d.Fast = false
 	d.Favorites = map[string]bool{
 		"gpt-6.2-sol":        true,
@@ -74,8 +69,6 @@ func (d *composerToolbarDemo) seed(locale string) {
 		"gu/gemini-4-carbon": true,
 		"kimi-code/k3.1-pro": true,
 	}
-	d.PanelWidthKey = "wide"
-	d.LevelSlotKey = "default"
 	d.Branch = "feat/ai-composer"
 	d.WidthKey = "regular"
 	d.WebSearch = true
@@ -174,23 +167,27 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 		{ID: "high", Label: "high", ShortLabel: "high"},
 		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true, Warning: ultraWarn},
 	}
+	gptSpeeds := gptExecutionSpeedModes()
 
 	models := []composer.ExecutionModel{
-		// Codex (OpenAI)
+		// Codex (OpenAI) — 3-tier speed pill bar (Standard | Fast | Ultrafast)
 		{
 			ID: "gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
 			ProviderID: "codex", Provider: "Codex", Meta: "1M ctx", Icon: brands.OpenAI(),
-			SupportedEfforts: codexLevels, DefaultEffort: "xhigh", SupportsFast: true,
+			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "codex", Provider: "Codex", Meta: "400k ctx", Icon: brands.OpenAI(),
-			SupportedEfforts: codexLevels, DefaultEffort: "high", SupportsFast: true,
+			SupportedEfforts: codexLevels, DefaultEffort: "high",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "gpt-6.1-terra", Label: "GPT-6.1 Terra", ShortLabel: "GPT-6.1 Terra",
 			ProviderID: "codex", Provider: "Codex", Meta: "256k ctx", Icon: brands.OpenAI(),
-			SupportedEfforts: codexLevels, DefaultEffort: "medium", SupportsFast: true,
+			SupportedEfforts: codexLevels, DefaultEffort: "medium",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 
 		// Claude (Anthropic)
@@ -219,32 +216,38 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 		{
 			ID: "openai/gpt-6.1-terra-flex", Label: "GPT-6.1 Terra Flex", ShortLabel: "Terra Flex",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 256k", Icon: brands.OpenAI(),
-			SupportedEfforts: flexLevels, DefaultEffort: "medium", SupportsFast: true,
+			SupportedEfforts: flexLevels, DefaultEffort: "medium",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-sol", Label: "GPT-6.2 Sol", ShortLabel: "GPT-6.2 Sol",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 1M", Icon: brands.OpenAI(),
-			SupportedEfforts: codexLevels, DefaultEffort: "high", SupportsFast: true,
+			SupportedEfforts: codexLevels, DefaultEffort: "high",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-astra", Label: "GPT-6.2 Astra", ShortLabel: "GPT-6.2 Astra",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 400k", Icon: brands.OpenAI(),
-			SupportedEfforts: codexLevels, DefaultEffort: "high", SupportsFast: true,
+			SupportedEfforts: codexLevels, DefaultEffort: "high",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-fast", Label: "GPT-6.2 Astra Fast", ShortLabel: "Astra Fast",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · fast", Icon: brands.OpenAI(),
-			SupportedEfforts: stdLevels, DefaultEffort: "medium", SupportsFast: true,
+			SupportedEfforts: stdLevels, DefaultEffort: "medium",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "fast", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-pro", Label: "GPT-6.2 Astra Pro", ShortLabel: "Astra Pro",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · 1M", Icon: brands.OpenAI(),
-			SupportedEfforts: codexLevels, DefaultEffort: "xhigh", SupportsFast: true,
+			SupportedEfforts: codexLevels, DefaultEffort: "xhigh",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 		{
 			ID: "openai/gpt-6.2-astra-ultrafast", Label: "GPT-6.2 Astra Ultrafast", ShortLabel: "Astra UltraFast",
 			ProviderID: "opencode", Provider: "OpenCode", Meta: "openai · ultra-low latency", Icon: brands.OpenAI(),
-			SupportedEfforts: stdLevels, DefaultEffort: "low", SupportsFast: true,
+			SupportedEfforts: stdLevels, DefaultEffort: "low",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "ultrafast", SupportsFast: true,
 		},
 		{
 			ID: "opencode-go/deepseek-v4.1-flash", Label: "DeepSeek V4.1 Flash", ShortLabel: "DeepSeek 4.1",
@@ -386,7 +389,8 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 		{
 			ID: "cw/gpt-6.2-sol", Label: "GPT-6.2 Sol (Work)", ShortLabel: "Sol (CW)",
 			ProviderID: "codex-work", Provider: "Codex Work", Meta: "1M ctx", Icon: brands.OpenAI(),
-			SupportedEfforts: codexLevels, DefaultEffort: "high", SupportsFast: true,
+			SupportedEfforts: codexLevels, DefaultEffort: "high",
+			SupportedSpeeds: gptSpeeds, DefaultSpeed: "standard", SupportsFast: true,
 		},
 
 		// Claude Team [CT]
@@ -451,28 +455,6 @@ func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPerm
 			Icon:        icons.ShieldAlert(),
 			Tone:        composer.PermissionToneWarning,
 		},
-	}
-}
-
-func (d *composerToolbarDemo) syncModelEffort(models []composer.ExecutionModel) {
-	for _, m := range models {
-		if m.ID != d.Model {
-			continue
-		}
-		if len(m.SupportedEfforts) == 0 {
-			return
-		}
-		for _, lvl := range m.SupportedEfforts {
-			if lvl.ID == d.Effort {
-				return
-			}
-		}
-		if m.DefaultEffort != "" {
-			d.Effort = m.DefaultEffort
-		} else {
-			d.Effort = m.SupportedEfforts[0].ID
-		}
-		return
 	}
 }
 
@@ -568,12 +550,7 @@ func renderDemoCustomLevelSlot(locale string) composer.ExecutionLevelRenderer {
 
 func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
 	models := composerToolbarExecutionModels(locale, d.Favorites)
-	d.syncModelEffort(models)
-
-	var customRenderer composer.ExecutionLevelRenderer
-	if d.LevelSlotKey == "custom" {
-		customRenderer = renderDemoCustomLevelSlot(locale)
-	}
+	syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
 
 	return composer.ExecutionOptions{
 		Providers:  composerToolbarExecutionProviders(locale),
@@ -590,7 +567,7 @@ func (d *composerToolbarDemo) executionOptions(locale string) composer.Execution
 		ModelID: d.Model,
 		OnModelChange: func(id string) {
 			d.Model = id
-			d.syncModelEffort(models)
+			syncExecutionModelSelection(models, d.Model, &d.Effort, &d.Speed, &d.Fast)
 			d.LastAction = "model"
 			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
 				"field": composerToolbarCopy(locale, "FieldModel"),
@@ -612,10 +589,24 @@ func (d *composerToolbarDemo) executionOptions(locale string) composer.Execution
 				"value": id,
 			})
 		},
-		RenderLevel: customRenderer,
-		Fast:        d.Fast,
+		Speed: d.Speed,
+		OnSpeedChange: func(id string) {
+			d.Speed = id
+			d.Fast = id != "standard"
+			d.LastAction = "speed"
+			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{
+				"field": modelSelectorCopy(locale, "FieldSpeed"),
+				"value": id,
+			})
+		},
+		Fast: d.Fast,
 		OnFastChange: func(on bool) {
 			d.Fast = on
+			if !on {
+				d.Speed = "standard"
+			} else if d.Speed == "standard" || d.Speed == "" {
+				d.Speed = "fast"
+			}
 			d.LastAction = "fast"
 			val := composerToolbarCopy(locale, "FastOff")
 			if on {
@@ -636,7 +627,6 @@ func (d *composerToolbarDemo) executionOptions(locale string) composer.Execution
 				"value": id,
 			})
 		},
-		ShowPermissionInTrigger: d.ShowPermInTrigger,
 	}
 }
 
@@ -889,52 +879,6 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 	})
 }
 
-func renderStandaloneExecutionBox(c *ui.Context, d *composerToolbarDemo) {
-	locale := c.Locale()
-	d.seed(locale)
-	execOpts := d.executionOptions(locale)
-	panelW := float32(600)
-	if d.PanelWidthKey == "narrow" {
-		panelW = 340
-	}
-
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(16).Children(func() {
-		// Synced collapsed capsule bar so users can test the real upward popover too.
-		ui.Row(c).Width(panelW).MaxWidthPercent(100).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).
-			Padding(8, 12).Radius(10).Background(c.Theme().Surface.Alpha(0.6)).Border(1, c.Theme().Border.Alpha(0.5)).
-			Children(func() {
-				ui.Text(c, composerToolbarCopy(locale, "ExecTriggerLabel")).
-					Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted).SingleLine()
-				c.Key("standalone-trigger")
-				composer.ExecutionPicker(c, &d.StandaloneTrigger, execOpts)
-			})
-
-		// Direct expanded standalone ExecutionPanel for immediate inspection & interaction.
-		c.Key("standalone-panel")
-		composer.ExecutionPanel(c, &d.StandalonePanel, execOpts, panelW)
-	})
-}
-
-func composerExecutionUsageSnippet() string {
-	return `composer.ExecutionPicker(c, &execState, composer.ExecutionOptions{
-	Providers:          providers, // vertical icon rail + ★ Favorites
-	ProviderID:         providerID,
-	OnProviderChange:   setProvider,
-	Models:             models,    // 6-stop efforts, Favorite, optional per-model RenderLevel
-	ModelID:            modelID,
-	OnModelChange:      setModel,
-	OnToggleFavorite:   toggleFav,
-	Effort:             effortID,
-	OnEffortChange:     setEffort,
-	RenderLevel:        nil,       // nil = default 24-DIP capsule ReasoningSlider
-	Fast:               fastOn,
-	OnFastChange:       setFast,
-	Permissions:        permissions, // <=3 segmented bar; 4+ auto 2x2 radio grid
-	PermissionID:       permID,
-	OnPermissionChange: setPerm,
-})`
-}
-
 func composerToolbarUsageSnippet() string {
 	return `composer.Composer(c, state, composer.Options{
 	Toolbar: composer.ToolbarOptions{
@@ -952,8 +896,8 @@ func composerToolbarUsageSnippet() string {
 			OnToggleFavorite:   toggleFav,
 			Effort:             effort,
 			OnEffortChange:     setEffort,
-			Fast:               fast,
-			OnFastChange:       setFast,
+			Speed:              speed,
+			OnSpeedChange:      setSpeed,
 			Permissions:        permissions,
 			PermissionID:       perm,
 			OnPermissionChange: setPerm,
@@ -974,86 +918,7 @@ func (s *State) composerToolbarSections() []documentSection {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Composers.ToolbarModule
 	}
-	sections := make([]documentSection, 0, 3)
-
-	if !s.Browser.ModuleStageOnly {
-		sections = append(sections, documentSection{
-			ID:    "execution",
-			Title: composerToolbarCopy(s.locale, "ExecSectionTitle"),
-			Body: func(c *ui.Context, _ float32) {
-				locale := c.Locale()
-				d.seed(locale)
-				ui.Text(c, composerToolbarCopy(locale, "ExecSectionDesc")).
-					FontSize(theme.FontBody).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-				s.documentExample(c, documentExampleOptions{
-					ID:    "composer-execution-box",
-					Label: composerToolbarCopy(locale, "ExecSectionTitle"),
-					Code:  composerExecutionUsageSnippet(),
-					Preview: func() {
-						renderStandaloneExecutionBox(c, d)
-					},
-					Settings: func() {
-						c.Key("exec-panel-layout")
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
-								FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-							segmented.Segmented(c, &d.PanelWidthKey, []segmented.SegmentOption{
-								{ID: "wide", Label: composerToolbarCopy(locale, "ExecLayoutWide")},
-								{ID: "narrow", Label: composerToolbarCopy(locale, "ExecLayoutNarrow")},
-							}, segmented.SegmentedOptions{
-								Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
-								Size:     button.Small,
-								OnChange: func(string) { c.After(0) },
-							})
-						})
-
-						c.Key("exec-level-slot-mode")
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Text(c, composerToolbarCopy(locale, "ExecLevelSlot")).
-								FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-							segmented.Segmented(c, &d.LevelSlotKey, []segmented.SegmentOption{
-								{ID: "default", Label: composerToolbarCopy(locale, "ExecLevelDefault")},
-								{ID: "custom", Label: composerToolbarCopy(locale, "ExecLevelCustom")},
-							}, segmented.SegmentedOptions{
-								Label:    composerToolbarCopy(locale, "ExecLevelSlot"),
-								Size:     button.Small,
-								OnChange: func(string) { c.After(0) },
-							})
-						})
-
-						c.Key("exec-quick-toggles")
-						ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-							c.Key("toggle-perm-label")
-							button.Button(c, composerToolbarCopy(locale, "ExecShowPerm"), button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
-							}).OnClick(func() {
-								d.ShowPermInTrigger = !d.ShowPermInTrigger
-							})
-							c.Key("preset-ultra-fast")
-							button.Button(c, "Ultra + Fast", button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
-							}).OnClick(func() {
-								d.Provider = "codex"
-								d.Model = "gpt-6.2-sol"
-								d.Effort = "ultra"
-								d.Fast = true
-							})
-							c.Key("preset-opencode")
-							button.Button(c, "OpenCode (18)", button.ButtonOptions{
-								Style: button.ButtonStyle{Size: button.Small},
-							}).OnClick(func() {
-								d.Provider = "opencode"
-							})
-						})
-					},
-					Feedback: func() {
-						ui.Text(c, d.feedback(c.Locale())).
-							Role(ui.RoleStatus).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
-					},
-				})
-			},
-		})
-	}
+	sections := make([]documentSection, 0, 2)
 
 	sections = append(sections, documentSection{
 		ID:    "usage",

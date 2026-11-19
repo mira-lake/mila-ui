@@ -319,34 +319,26 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Composer-04")
 	tt.Frame()
 
-	// Interact with the standalone Session Execution Box at the top of Composer-04.
-	if err := tt.Click("Fast"); err != nil {
-		t.Fatalf("toggle Fast in standalone Session Execution Box: %v", err)
+	// Open the embedded ExecutionPicker capsule inside Composer-04 toolbar and test 3-tier speed + permission.
+	if err := tt.Click("GPT-6.2 Sol · xhigh · Auto Review"); err != nil {
+		t.Fatalf("open embedded ExecutionPicker on Composer-04: %v", err)
 	}
-	if !s.Composers.ToolbarForm.Fast {
-		t.Fatal("expected ToolbarForm.Fast to become true")
+	if err := tt.Click("Ultrafast"); err != nil {
+		t.Fatalf("select Ultrafast speed tier in Composer-04 popover: %v", err)
+	}
+	if s.Composers.ToolbarForm.Speed != "ultrafast" || !s.Composers.ToolbarForm.Fast {
+		t.Fatalf("expected ToolbarForm.Speed=ultrafast and Fast=true, got speed=%q fast=%v", s.Composers.ToolbarForm.Speed, s.Composers.ToolbarForm.Fast)
 	}
 	if s.Composers.ToolbarModule.Fast || s.Composers.ToolbarPreview.Fast {
 		t.Fatal("ToolbarForm.Fast leaked into Module or Preview owners")
 	}
 	if err := tt.Click("Full Access"); err != nil {
-		t.Fatalf("select Full Access permission in standalone Session Execution Box: %v", err)
+		t.Fatalf("select Full Access permission in Composer-04 popover: %v", err)
 	}
 	if s.Composers.ToolbarForm.Permission != "full-access" {
 		t.Fatalf("ToolbarForm.Permission = %q, want full-access", s.Composers.ToolbarForm.Permission)
 	}
-	if err := tt.Click("OpenCode"); err != nil {
-		t.Fatalf("switch provider rail to OpenCode in Composer-04: %v", err)
-	}
-	if s.Composers.ToolbarForm.Provider != "opencode" {
-		t.Fatalf("ToolbarForm.Provider = %q, want opencode", s.Composers.ToolbarForm.Provider)
-	}
-	if err := tt.Click("Custom step blocks"); err != nil {
-		t.Fatalf("switch Level Slot to custom step blocks in Composer-04: %v", err)
-	}
-	if s.Composers.ToolbarForm.LevelSlotKey != "custom" {
-		t.Fatalf("ToolbarForm.LevelSlotKey = %q, want custom", s.Composers.ToolbarForm.LevelSlotKey)
-	}
+	tt.Key(0, ui.KeyEscape)
 
 	// Pin Plan mode via "+" menu on Detail Form owner.
 	if err := tt.Click("More actions"); err != nil {

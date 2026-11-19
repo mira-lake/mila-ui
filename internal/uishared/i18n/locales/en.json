@@ -1174,5 +1174,9 @@
     }
   },
   "composerExecProviderScrollUp": "Scroll providers up",
-  "composerExecProviderScrollDown": "Scroll providers down"
+  "composerExecProviderScrollDown": "Scroll providers down",
+  "composerExecSpeedLabel": "Speed tier",
+  "composerExecSpeedStandard": "Standard",
+  "composerExecSpeedUltrafast": "Ultrafast",
+  "composerExecUltrafastOnHint": "Ultrafast active · maximum token speed, keeps current reasoning effort"
 }
