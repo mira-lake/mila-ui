@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -35,15 +36,17 @@ type composerToolbarDemo struct {
 	WebSearch      bool
 	BrowserTools   bool
 	MCPServers     bool
-	QuotaRefreshes int
-	Compacting     bool
-	CompactDue     time.Time
-	CompactFrom    string
-	CompactTo      string
-	CompactNext    meter.ContextSnapshot
-	LastAction     string
-	LastDetail     string
-	Seeded         bool
+	QuotaRefreshes  int
+	Compaction      meter.ContextCompaction
+	CompactRequest  int
+	CompactDue      time.Time
+	CompactFrom     string
+	CompactTo       string
+	CompactReleased float64
+	CompactNext     meter.ContextSnapshot
+	LastAction      string
+	LastDetail      string
+	Seeded          bool
 }
 
 func (d *composerToolbarDemo) close() {
@@ -89,16 +92,17 @@ func (d *composerToolbarDemo) seed(locale string) {
 			Request:  "req-18",
 			Source:   "observed",
 		},
-		Percent:              "67.0%",
-		Used:                 meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
+		Percent:              "78.0%",
+		Used:                 meter.ContextAmount{Known: true, Amount: 156000, Text: "156k"},
 		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
-		Remaining:            meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+		Remaining:            meter.ContextAmount{Known: true, Amount: 28000, Text: "28k"},
 		CategoriesComparable: true,
 		Categories: []meter.ContextCategory{
-			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: 20000, Text: "20k"}, Readable: true},
-			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}, Readable: true},
-			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: 42000, Text: "42k"}, Readable: true},
-			{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: 24000, Text: "24k"}, Readable: true},
+			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
+			{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: 28000, Text: "28k"}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
+			{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
+			{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}, Color: meter.UsageColor(contextDemoColorSlot("summary")), Readable: false},
+			{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: 94000, Text: "94k"}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
 		},
 	})
 }
@@ -730,22 +734,28 @@ func (d *composerToolbarDemo) feedback(locale string) string {
 }
 
 func (d *composerToolbarDemo) advanceCompaction(c *ui.Context, locale string) {
-	if !d.Compacting {
+	if d.Compaction.Phase != meter.ContextCompactionRunning {
 		return
 	}
 	if d.CompactDue.IsZero() {
-		d.CompactDue = c.Now().Add(1500 * time.Millisecond)
+		d.CompactDue = c.Now().Add(contextPercentCompactDelay)
 	}
 	if remaining := d.CompactDue.Sub(c.Now()); remaining > 0 {
 		c.After(remaining)
 		return
 	}
-	d.Compacting = false
 	d.CompactDue = time.Time{}
 	if d.Context != nil {
 		snap := d.Context.Snapshot()
 		d.Context.Update(snap.Ref, d.CompactNext)
 	}
+	d.Compaction.Phase = meter.ContextCompactionDone
+	d.Compaction.Released = meter.ContextAmount{
+		Known:  true,
+		Amount: d.CompactReleased,
+		Text:   formatContextTokens(d.CompactReleased),
+	}
+	d.Compaction.Detail = windowCopy(locale, "Retained")
 	d.LastAction = "context-compact"
 	d.LastDetail = galleryText(locale, "composerToolbarFeedbackCompact", map[string]any{
 		"from": d.CompactFrom,
@@ -790,9 +800,10 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 			},
 			Execution: d.executionOptions(locale),
 			Context: composer.ContextOptions{
-				State:      d.Context,
-				Buffer:     &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
-				Compacting: d.Compacting,
+				State:        d.Context,
+				Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+				ReserveLabel: windowCopy(locale, "Reserve"),
+				Compaction:   d.Compaction,
 				Read: func(r meter.ContextRead) {
 					target := r.Category
 					if target == "" {
@@ -804,7 +815,7 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 					})
 				},
 				OnCompact: func() {
-					if d.Context == nil || d.Compacting {
+					if d.Context == nil || d.Compaction.Phase == meter.ContextCompactionRunning {
 						return
 					}
 					snap := d.Context.Snapshot()
@@ -812,34 +823,58 @@ func renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview
 					if from == "" {
 						from = fmt.Sprintf("%.1f%%", snap.Used.Amount/snap.Window.Amount*100)
 					}
-					nextUsed := snap.Used.Amount * 0.36
-					if nextUsed < 28000 {
-						nextUsed = 28000
+					var sys, files, tools, summary, hist float64
+					for _, cat := range snap.Categories {
+						switch cat.ID {
+						case "system":
+							sys = cat.Value.Amount
+						case "files":
+							files = cat.Value.Amount
+						case "tools":
+							tools = cat.Value.Amount
+						case "summary":
+							summary = cat.Value.Amount
+						case "history":
+							hist = cat.Value.Amount
+						}
 					}
+					fold := math.Round(max(0, hist-10000) * 0.85)
+					if fold < 4000 && hist > 4000 {
+						fold = math.Round(hist * 0.5)
+					}
+					summaryAdd := math.Round(fold * 0.14)
+					released := max(0, fold-summaryAdd)
+					nextHist := max(0, hist-fold)
+					nextSummary := summary + summaryAdd
+					nextUsed := sys + files + tools + nextSummary + nextHist
 					nextPct := fmt.Sprintf("%.1f%%", nextUsed/snap.Window.Amount*100)
-					sys := nextUsed * 0.28
-					files := nextUsed * 0.28
-					hist := nextUsed * 0.26
-					tools := max(0, nextUsed-sys-files-hist)
 					rem := max(0, snap.Window.Amount-nextUsed-16000)
 					next := snap
 					next.Percent = nextPct
 					next.Used = meter.ContextAmount{Known: true, Amount: nextUsed, Text: formatContextTokens(nextUsed)}
 					next.Remaining = meter.ContextAmount{Known: true, Amount: rem, Text: formatContextTokens(rem)}
 					next.Categories = []meter.ContextCategory{
-						{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Readable: true},
-						{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Readable: true},
-						{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: hist, Text: formatContextTokens(hist)}, Readable: true},
-						{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Readable: true},
+						{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: sys, Text: formatContextTokens(sys)}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
+						{ID: "files", Name: composerToolbarCopy(locale, "CatFiles"), Value: meter.ContextAmount{Known: true, Amount: files, Text: formatContextTokens(files)}, Color: meter.UsageColor(contextDemoColorSlot("files")), Readable: true},
+						{ID: "tools", Name: composerToolbarCopy(locale, "CatTools"), Value: meter.ContextAmount{Known: true, Amount: tools, Text: formatContextTokens(tools)}, Color: meter.UsageColor(contextDemoColorSlot("tools")), Readable: true},
+						{ID: "summary", Name: windowCopy(locale, "Summary"), Value: meter.ContextAmount{Known: true, Amount: nextSummary, Text: formatContextTokens(nextSummary)}, Color: meter.UsageColor(contextDemoColorSlot("summary")), Readable: nextSummary > 0},
+						{ID: "history", Name: composerToolbarCopy(locale, "CatHistory"), Value: meter.ContextAmount{Known: true, Amount: nextHist, Text: formatContextTokens(nextHist)}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
 					}
-					d.Compacting = true
-					d.CompactDue = c.Now().Add(1500 * time.Millisecond)
+					d.CompactRequest++
+					d.Compaction = meter.ContextCompaction{
+						ID:                fmt.Sprintf("composer-compact-%d", d.CompactRequest),
+						Phase:             meter.ContextCompactionRunning,
+						Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}},
+						SummaryCategoryID: "summary",
+					}
+					d.CompactDue = c.Now().Add(contextPercentCompactDelay)
 					d.CompactFrom = from
 					d.CompactTo = nextPct
+					d.CompactReleased = released
 					d.CompactNext = next
 					d.LastAction = "context-compacting"
 					d.LastDetail = composerToolbarCopy(locale, "FeedbackCompacting")
-					c.After(1500 * time.Millisecond)
+					c.After(contextPercentCompactDelay)
 				},
 			},
 		},

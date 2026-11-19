@@ -58,13 +58,18 @@ type SelectorOptions struct {
 }
 
 // ContextOptions configures the compact 28-DIP context-capacity ring in the
-// trailing inner toolbar. When State is nil, the ring is omitted.
+// trailing inner toolbar. When State is nil, the ring is omitted. Compaction
+// shares meter.ContextWindow's host-owned compaction lifecycle contract.
 type ContextOptions struct {
-	State      *meter.ContextCapacityState
-	Read       func(meter.ContextRead)
-	OnCompact  func()
-	Compacting bool
-	Buffer     *meter.ContextAmount
+	State           *meter.ContextCapacityState
+	Read            func(meter.ContextRead)
+	Compaction      meter.ContextCompaction
+	OnCompact       func()
+	CompactDisabled bool
+	Compacting      bool
+	Buffer          *meter.ContextAmount
+	ReserveLabel    string
+	ReduceMotion    bool
 }
 
 // ToolbarOptions configures the built-in inner bottom toolbar controls: the
@@ -543,13 +548,17 @@ func renderContextCapacity(c *ui.Context, o Options) {
 	c.Key("context-capacity-wrap")
 	ui.Row(c).Shrink(0).AlignItems(ui.Center).Disabled(o.Disabled).Children(func() {
 		meter.ContextCapacityWith(c, o.Toolbar.Context.State, meter.ContextCapacityOptions{
-			Read:       o.Toolbar.Context.Read,
-			OnCompact:  o.Toolbar.Context.OnCompact,
-			Compacting: o.Toolbar.Context.Compacting,
-			Buffer:     o.Toolbar.Context.Buffer,
-			Compact:    true,
-			Placement:  surface.PopoverAboveEnd,
-			Appearance: o.Appearance,
+			Read:            o.Toolbar.Context.Read,
+			Compaction:      o.Toolbar.Context.Compaction,
+			OnCompact:       o.Toolbar.Context.OnCompact,
+			CompactDisabled: o.Toolbar.Context.CompactDisabled,
+			Compacting:      o.Toolbar.Context.Compacting,
+			Buffer:          o.Toolbar.Context.Buffer,
+			ReserveLabel:    o.Toolbar.Context.ReserveLabel,
+			ReduceMotion:    o.Toolbar.Context.ReduceMotion,
+			Compact:         true,
+			Placement:       surface.PopoverAboveEnd,
+			Appearance:      o.Appearance,
 		})
 	})
 }

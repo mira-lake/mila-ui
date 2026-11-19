@@ -2,6 +2,7 @@ package meter_test
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -477,11 +478,12 @@ func TestContextCapacityTwoStageQuickCompactAutoCloseAndCompacting(t *testing.T)
 	tt.Advance(time.Second)
 
 	// Level 1: compact hero + ratio + segmented track + footer actions, no defensive prose or dead read button.
+	texts := tt.Texts()
 	if !tt.HasText("134k / 200k") || !tt.HasText("展开明细") || !tt.HasText("压缩上下文") {
-		t.Fatalf("missing Level 1 chrome: %v", tt.Texts())
+		t.Fatalf("missing Level 1 chrome: %v", texts)
 	}
-	if tt.HasText("查看完整上下文") || tt.HasText("剩余可用") || tt.HasText("50k") || tt.HasText("收起明细") || s.Expanded() {
-		t.Fatalf("Level 1 leaked Level 2 or disabled read button: %v", tt.Texts())
+	if tt.HasText("查看完整上下文") || slices.Contains(texts, "剩余可用") || slices.Contains(texts, "50k") || slices.Contains(texts, "系统指令") || tt.HasText("收起明细") || s.Expanded() {
+		t.Fatalf("Level 1 leaked Level 2 or disabled read button: %v", texts)
 	}
 
 	// Level 2: expand breakdown + reserve buffer + remaining.
@@ -489,9 +491,10 @@ func TestContextCapacityTwoStageQuickCompactAutoCloseAndCompacting(t *testing.T)
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
+	texts = tt.Texts()
 	for _, want := range []string{"收起明细", "系统指令", "引用文件", "对话历史", "工具输出", "预留缓冲", "16k", "剩余可用", "50k"} {
-		if !tt.HasText(want) {
-			t.Fatalf("Level 2 missing %q in %v", want, tt.Texts())
+		if !slices.Contains(texts, want) {
+			t.Fatalf("Level 2 missing %q in %v", want, texts)
 		}
 	}
 
@@ -507,16 +510,16 @@ func TestContextCapacityTwoStageQuickCompactAutoCloseAndCompacting(t *testing.T)
 		t.Fatal("clicking quick compact did not automatically close the popover")
 	}
 
-	// While Compacting is true, button shows busy label and ignores clicks without closing.
+	// While Compaction is Running, reopening the popover shows compacting badge + PixelButton busy label and ignores clicks.
 	compacting = true
 	if err := tt.Click("上下文容量 67.0%"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if !tt.HasText("压缩中…") {
-		t.Fatalf("expected busy compacting label, got %v", tt.Texts())
+	if !tt.HasText("正在压缩") || !tt.HasText("正在生成摘要") {
+		t.Fatalf("expected reopened compacting badge and PixelButton busy label, got %v", tt.Texts())
 	}
-	_ = tt.Click("压缩中…")
+	_ = tt.Click("正在生成摘要")
 	if compacts != 1 || !s.Open() {
 		t.Fatalf("compacting button should remain disabled: compacts=%d open=%v", compacts, s.Open())
 	}
@@ -564,7 +567,7 @@ func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
 	low := high
 	low.Used = meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}
 	s := meter.NewContextCapacityState(high)
-	compacting := false
+	compaction := meter.ContextCompaction{}
 	var reads []meter.ContextRead
 
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -572,9 +575,11 @@ func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
 		ui.Row(c).Padding(16).Children(func() {
 			meter.ContextCapacityWith(c, s, meter.ContextCapacityOptions{
 				Compact:    true,
-				Compacting: compacting,
+				Compaction: compaction,
 				Read:       func(r meter.ContextRead) { reads = append(reads, r) },
-				OnCompact:  func() { compacting = true },
+				OnCompact: func() {
+					compaction = meter.ContextCompaction{ID: "c-1", Phase: meter.ContextCompactionRunning}
+				},
 			})
 		})
 	}, 420, 420)
@@ -594,23 +599,24 @@ func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
 		t.Fatalf("direct Level 1 read icon failed: %+v", reads)
 	}
 
-	// Trigger compact: closes popover and animates the compact ring continuously while Compacting is true.
+	// Trigger compact: closes popover and animates the compact ring continuously while Running.
 	if err := tt.Click("压缩上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if s.Open() || !compacting || !tt.FramePending() {
-		t.Fatalf("compacting waiting animation did not activate: open=%v compacting=%v pending=%v", s.Open(), compacting, tt.FramePending())
+	if s.Open() || compaction.Phase != meter.ContextCompactionRunning || !tt.FramePending() {
+		t.Fatalf("compacting waiting animation did not activate: open=%v phase=%v pending=%v", s.Open(), compaction.Phase, tt.FramePending())
 	}
 	img1 := tt.Image()
-	tt.Advance(180 * time.Millisecond)
+	tt.Advance(240 * time.Millisecond)
 	img2 := tt.Image()
 	if bytesEqualImage(img1.Pix, img2.Pix) {
 		t.Fatal("compacting ring did not animate across frames while waiting")
 	}
 
 	// Complete compaction: drop occupancy 82% -> 24%; ring smoothly retracts and settles cleanly.
-	compacting = false
+	compaction.Phase = meter.ContextCompactionDone
+	compaction.Released = meter.ContextAmount{Known: true, Amount: 116000, Text: "116k"}
 	if !s.Update(ref, low) {
 		t.Fatal("failed to update snapshot after compaction")
 	}
@@ -619,7 +625,7 @@ func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
 		t.Fatal("ring did not schedule smooth retraction animation when usage dropped")
 	}
 	midImg := tt.Image()
-	tt.Advance(1200 * time.Millisecond)
+	tt.Advance(1800 * time.Millisecond)
 	endImg := tt.Image()
 	if bytesEqualImage(midImg.Pix, endImg.Pix) {
 		t.Fatal("ring did not visibly retract from high to low occupancy")

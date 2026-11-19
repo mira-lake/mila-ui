@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -23,7 +22,11 @@ const (
 )
 
 type contextCapacityLocal struct {
-	inspection usageInspection
+	inspection  usageInspection
+	operationID string
+	phase       ContextCompactionPhase
+	phaseAt     time.Time
+	lastReceipt ContextCompaction
 }
 
 // ContextRef identifies the original program, session, window incarnation and
@@ -132,20 +135,35 @@ func ContextRatio(v ContextSnapshot) (float64, bool) {
 func contextFinite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
 // ContextCapacityOptions configures ContextCapacityWith. Compact renders a
-// 28-DIP ring-only icon trigger with an automatic occupancy tooltip. OnCompact
-// exposes a direct quick-compact button in the popover footer that closes the
-// popover and invokes the callback; Compacting renders a busy disabled state.
-// Buffer optionally shows reserved capacity in the track and expanded budget
-// rows without adding it to observed Used. Placement and Appearance forward
-// directly to surface.PopoverWith.
+// 28-DIP ring-only icon trigger with an automatic occupancy tooltip.
+// Compaction, OnCompact, CompactDisabled, ReserveLabel and ReduceMotion share
+// ContextWindowOptions's host-owned compaction contract; Compacting remains a
+// shorthand for ContextCompactionRunning when Compaction.Phase is Idle.
+// Activating the PixelButton quick-compact action closes the popover and
+// invokes OnCompact; reopening the popover while running displays the active
+// compacting state and target pulse. Buffer optionally shows reserved capacity
+// in the track and expanded budget rows without adding it to observed Used.
+// Placement and Appearance forward directly to surface.PopoverWith.
 type ContextCapacityOptions struct {
-	Read       func(ContextRead)
-	OnCompact  func()
-	Compacting bool
-	Buffer     *ContextAmount
-	Compact    bool
-	Placement  surface.PopoverPlacement
-	Appearance *theme.Appearance
+	Read            func(ContextRead)
+	Compaction      ContextCompaction
+	OnCompact       func()
+	CompactDisabled bool
+	Compacting      bool
+	Buffer          *ContextAmount
+	ReserveLabel    string
+	Compact         bool
+	ReduceMotion    bool
+	Placement       surface.PopoverPlacement
+	Appearance      *theme.Appearance
+}
+
+func contextCapacityCompaction(o ContextCapacityOptions) ContextCompaction {
+	comp := o.Compaction
+	if comp.Phase == ContextCompactionIdle && o.Compacting {
+		comp.Phase = ContextCompactionRunning
+	}
+	return comp
 }
 
 // ContextCapacity builds a native focusable capacity button and anchored short
@@ -265,38 +283,65 @@ func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacit
 	}
 
 	var bufRow *contextCapacityBudgetRow
+	bufKey := usageItemKey{kind: 3}
+	bufLabel := ""
+	bufAmt := ""
+	bufTrackValid := false
+	bufVal := 0.0
 	if o.Buffer != nil {
-		bufKey := usageItemKey{kind: 3}
-		bufTrackIdx := -1
-		if known && ratio <= 1 && o.Buffer.Known && contextFinite(o.Buffer.Amount) && o.Buffer.Amount > 0 && v.Used.Amount+o.Buffer.Amount <= v.Window.Amount*(1+usageRelativeTolerance) {
-			bufTrackIdx = len(items)
-			items = append(items, usageTrackItem{
-				key:         bufKey,
-				label:       i18n.Text(c, "usageBuffer", nil),
-				value:       o.Buffer.Amount,
-				color:       t.TextMuted,
-				amountLabel: contextCapacityAmount(*o.Buffer),
-			})
+		bufLabel = o.ReserveLabel
+		if bufLabel == "" {
+			bufLabel = i18n.Text(c, "usageBuffer", nil)
+		}
+		bufAmt = contextCapacityAmount(*o.Buffer)
+		if known && ratio <= 1 && o.Buffer.Known && contextFinite(o.Buffer.Amount) && o.Buffer.Amount >= 0 && v.Used.Amount+o.Buffer.Amount <= v.Window.Amount*(1+usageRelativeTolerance) {
+			bufTrackValid = o.Buffer.Amount > 0
+			bufVal = o.Buffer.Amount
 		}
 		bufRow = &contextCapacityBudgetRow{
 			key:        bufKey,
-			trackIndex: bufTrackIdx,
-			label:      i18n.Text(c, "usageBuffer", nil),
-			amount:     contextCapacityAmount(*o.Buffer),
+			trackIndex: -1,
+			label:      bufLabel,
+			amount:     bufAmt,
 			share:      contextUsagePercent(*o.Buffer, v.Window),
 			isReserve:  true,
 		}
 	}
 
 	var remRow *contextCapacityBudgetRow
+	remKey := usageItemKey{kind: 1}
 	if v.Remaining.Known && contextWindowAmountValid(v.Remaining) {
+		remLabel := i18n.Text(c, "capacityAvailable", nil)
+		remAmt := contextCapacityAmount(v.Remaining)
 		remRow = &contextCapacityBudgetRow{
-			key:        usageItemKey{kind: 1},
+			key:        remKey,
 			trackIndex: -1,
-			label:      i18n.Text(c, "capacityAvailable", nil),
-			amount:     contextCapacityAmount(v.Remaining),
+			label:      remLabel,
+			amount:     remAmt,
 			share:      contextUsagePercent(v.Remaining, v.Window),
 		}
+		if known && ratio <= 1 && !v.CategoriesEstimated && (o.Buffer == nil || (o.Buffer.Known && contextFinite(o.Buffer.Amount) && o.Buffer.Amount >= 0)) &&
+			math.Abs(v.Used.Amount+bufVal+v.Remaining.Amount-v.Window.Amount) <= usageRelativeTolerance*v.Window.Amount {
+			remRow.trackIndex = len(items)
+			items = append(items, usageTrackItem{
+				key:         remKey,
+				label:       remLabel,
+				value:       v.Remaining.Amount,
+				color:       t.Border.Alpha(0.65),
+				amountLabel: remAmt,
+			})
+		}
+	}
+
+	if bufRow != nil && bufTrackValid {
+		bufRow.trackIndex = len(items)
+		items = append(items, usageTrackItem{
+			key:         bufKey,
+			label:       bufLabel,
+			value:       bufVal,
+			color:       t.TextMuted,
+			amountLabel: bufAmt,
+		})
 	}
 
 	hasDetails := len(catRows) > 0 || bufRow != nil || remRow != nil || v.Detail != ""
@@ -319,11 +364,22 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 	ratio, known := contextPercentRatio(v)
 	percent := contextPercentText(c, v, ratio, known)
 	label := i18n.Text(c, "capacityTrigger", map[string]any{"percent": percent})
+	comp := contextCapacityCompaction(o)
+	running := comp.Phase == ContextCompactionRunning
 
 	root := ui.Row(c).Shrink(0).AlignItems(ui.Center)
 	local := ui.Local(root, "context-capacity", func() contextCapacityLocal { return contextCapacityLocal{} })
 	if !s.open {
 		local.inspection = usageInspection{}
+	}
+	if local.operationID != comp.ID || local.phase != comp.Phase {
+		local.operationID = comp.ID
+		local.phase = comp.Phase
+		local.phaseAt = c.Now()
+	}
+	switch comp.Phase {
+	case ContextCompactionDone, ContextCompactionFailed, ContextCompactionCancelled:
+		local.lastReceipt = ContextCompaction{Phase: comp.Phase, Detail: comp.Detail, Released: comp.Released}
 	}
 
 	return root.Children(func() {
@@ -336,7 +392,7 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 		}
 		if o.Compact && !s.open {
 			tip := label
-			if o.Compacting {
+			if running {
 				tip = i18n.Text(c, "capacityCompactingTooltip", nil)
 			} else if known && v.Used.Text != "" && v.Window.Text != "" {
 				tip += " · " + v.Used.Text + " / " + v.Window.Text
@@ -344,11 +400,15 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			b.Tooltip(tip)
 		}
 		b.Children(func() {
-			contextRingRender(c, v, o.Compacting)
+			contextRingRender(c, v, running, o.ReduceMotion)
 			if !o.Compact {
 				ContextPercent(c, v)
 			}
 		}).OnClick(func() { s.open = !s.open })
+
+		if comp.Phase != ContextCompactionIdle || comp.Detail != "" {
+			contextWindowStatus(c, comp)
+		}
 
 		c.Key("popover")
 		surface.PopoverWith(c, b, &s.open, surface.PopoverOptions{
@@ -358,14 +418,17 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			Gap:        10,
 			Appearance: o.Appearance,
 		}, func() {
-			renderContextCapacityPopover(c, s, v, o, ratio, known, &local.inspection)
+			renderContextCapacityPopover(c, s, v, o, comp, local, ratio, known)
 		})
 	})
 }
 
-func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, o ContextCapacityOptions, ratio float64, known bool, inspect *usageInspection) {
+func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, o ContextCapacityOptions, comp ContextCompaction, local *contextCapacityLocal, ratio float64, known bool) {
 	t := c.Theme()
 	read := o.Read
+	inspect := &local.inspection
+	running := comp.Phase == ContextCompactionRunning
+	reduced := o.ReduceMotion || c.Preferences().ReduceMotion
 	data := buildContextCapacityData(c, v, o, ratio, known)
 	inspect.reconcile(data.items)
 
@@ -378,16 +441,21 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	}
 	var rowTargets []rowHighlightTarget
 
-	// Level 1 · Hero header: percentage + semantic tag/over-limit badge on left, used / window on right.
+	// Level 1 · Hero header: percentage + semantic tag/compacting/over-limit badge on left, used / window on right.
 	c.Key("hero")
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(8).Children(func() {
 		ui.Row(c).AlignItems(ui.Baseline).Gap(6).Shrink(0).Children(func() {
 			ContextPercent(c, v).FontSize(20).FontWeight(600).Shrink(0).SingleLine()
-			if known && ratio > 1 {
+			switch {
+			case running:
+				ui.Box(c).Padding(1, 6).Radius(99).Background(t.Accent.Alpha(0.14)).Shrink(0).Children(func() {
+					ui.Text(c, i18n.Text(c, "windowCompacting", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Accent).SingleLine()
+				})
+			case known && ratio > 1:
 				ui.Box(c).Padding(1, 6).Radius(99).Background(t.Danger.Alpha(0.14)).Shrink(0).Children(func() {
 					ui.Text(c, i18n.Text(c, "capacityOverBadge", nil)).FontSize(10.5).FontWeight(600).TextColor(t.Danger).SingleLine()
 				})
-			} else {
+			default:
 				ui.Text(c, i18n.Text(c, "capacityContextLabel", nil)).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 			}
 		})
@@ -411,24 +479,38 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		} else {
 			meterLabel := i18n.Text(c, "capacityContextLabel", nil) + " · " + contextPercentText(c, v, ratio, known) + " · " + contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
 			trackOpts := usageTrackOptions{
-				Height:   contextCapacityTrackHeight,
-				Gap:      1.5,
-				Used:     min(v.Used.Amount, data.denominator),
-				Limit:    data.denominator,
-				Label:    meterLabel,
-				Keyboard: false,
+				Height:             contextCapacityTrackHeight,
+				Gap:                1.5,
+				Used:               min(v.Used.Amount, data.denominator),
+				Limit:              data.denominator,
+				Label:              meterLabel,
+				Keyboard:           false,
+				ReduceMotion:       reduced,
+				TransitionDuration: 1100 * time.Millisecond,
 			}
-			if o.Compacting {
+			if running {
 				paused := c.WindowHidden() || !c.WindowActive()
-				reduced := c.Preferences().ReduceMotion
-				surfaceCol := t.Surface
+				epoch, surfaceCol, outline := local.phaseAt, t.Surface, t.Text.Alpha(.55)
+				targets := comp.Targets
 				trackOpts.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem) {
-					if item.key.kind == 3 || reduced || paused {
+					if item.key.kind == 1 || item.key.kind == 3 {
 						return
 					}
-					sec := float64(p.Now().UnixNano()) / 1e9
-					wave := float32(0.18 + 0.24*(0.5+0.5*math.Sin(2*math.Pi*sec/1.05)))
-					p.Fill(box, item.color.Mix(surfaceCol, wave), 0)
+					if len(targets) > 0 {
+						amount := contextWindowTarget(item, targets)
+						if amount == 0 {
+							return
+						}
+						box.W *= float32(amount / item.value)
+					}
+					if reduced {
+						p.Stroke(box, outline, 1, 1/p.Scale())
+						return
+					}
+					if paused {
+						return
+					}
+					p.Fill(box, item.color.Mix(surfaceCol, contextWindowPulse(p.Now().Sub(epoch).Seconds())), 0)
 					p.AnimationFrameRate(30)
 				}
 			}
@@ -511,6 +593,10 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 					br := brow
 					c.Key(br.key)
 					rowEl := ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Radius(6)
+					if !br.isReserve && local.lastReceipt.Phase != ContextCompactionIdle {
+						receipt := i18n.Text(c, "windowLastCompaction", map[string]any{"receipt": contextWindowReceiptText(c, local.lastReceipt)})
+						rowEl.Focusable().TabStop(true).Description(receipt).Tooltip(receipt)
+					}
 					if br.trackIndex >= 0 && rowEl.Hovered() {
 						hovered = br.trackIndex
 					}
@@ -587,7 +673,8 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		target.bg.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: usageHoverDuration})
 	}
 
-	// Footer action strip: compact tooltip icon buttons (details + full context) on left, quick-compact CTA on right.
+	// Footer action strip: 28-DIP tooltip icon buttons (details + full context) on left,
+	// unified PixelButton quick-compact CTA aligned with ContextWindow-02 on right.
 	canReadFull := read != nil && v.Readable
 	if data.hasDetails || canReadFull || o.OnCompact != nil {
 		c.Key("footer-sep")
@@ -603,7 +690,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 						if s.expanded {
 							toggleLabel = i18n.Text(c, "capacityCollapseDetails", nil)
 						}
-						tb := ui.ButtonBase(c).Size(26, 26).Radius(6).
+						tb := ui.ButtonBase(c).Size(28, 28).Radius(t.Radius).
 							AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).
 							Label(toggleLabel).Tooltip(toggleLabel).Expanded(s.expanded)
 						fg := t.TextMuted
@@ -630,7 +717,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 					if canReadFull {
 						c.Key("read-context")
 						readLabel := i18n.Text(c, "capacityRead", nil)
-						rb := ui.ButtonBase(c).Size(26, 26).Radius(6).
+						rb := ui.ButtonBase(c).Size(28, 28).Radius(t.Radius).
 							AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).
 							Label(readLabel).Tooltip(readLabel)
 						fg := t.TextMuted
@@ -642,7 +729,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 							fg = t.Text
 						}
 						rb.Children(func() {
-							ui.Icon(c, icons.Maximize2()).Size(13.5, 13.5).TextColor(fg).Shrink(0).AccessHidden(true)
+							ui.Icon(c, icons.Maximize2()).Size(14, 14).TextColor(fg).Shrink(0).AccessHidden(true)
 						}).OnClick(func() { read(ContextRead{Ref: v.Ref}) })
 					}
 				})
@@ -652,72 +739,40 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 
 			if o.OnCompact != nil {
 				c.Key("compact-context")
-				compactDisabled := !known || o.Compacting
-				compactLabel := i18n.Text(c, "capacityCompact", nil)
-				if o.Compacting {
-					compactLabel = i18n.Text(c, "capacityCompacting", nil)
-				}
-				cb := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(7).
-					AlignItems(ui.Center).Gap(5).Label(compactLabel).Disabled(compactDisabled)
-				if !compactDisabled {
-					cb.Cursor(ui.CursorPointer)
-				}
-				var bg, border, fg ui.Color
-				switch {
-				case known && ratio >= .9:
-					fg = t.Danger
-					border = t.Danger.Alpha(0.42)
-					bg = t.Danger.Alpha(0.14)
-					if !compactDisabled {
-						if cb.Pressed() {
-							bg = t.Danger.Alpha(0.28)
-						} else if cb.Hovered() || cb.Focused() {
-							bg = t.Danger.Alpha(0.22)
-						}
+				compactLabel := i18n.Text(c, "windowCompact", nil)
+				glyph := icons.Minimize2()
+				if comp.Phase == ContextCompactionDone {
+					if remaining := local.phaseAt.Add(850 * time.Millisecond).Sub(c.Now()); remaining > 0 {
+						glyph = icons.Check()
+						c.After(remaining)
 					}
-				case known && ratio >= .7:
-					fg = t.Warning
-					border = t.Warning.Alpha(0.42)
-					bg = t.Warning.Alpha(0.14)
-					if !compactDisabled {
-						if cb.Pressed() {
-							bg = t.Warning.Alpha(0.28)
-						} else if cb.Hovered() || cb.Focused() {
-							bg = t.Warning.Alpha(0.22)
-						}
-					}
-				default:
-					fg = t.Text
-					border = t.Border
-					bg = t.SurfaceHover
-					if !compactDisabled {
-						if cb.Pressed() {
-							bg = t.SurfacePressed
-						} else if cb.Hovered() || cb.Focused() {
-							bg = t.SurfaceHover.Mix(t.Text, 0.08)
-						}
-					}
+				} else if comp.Phase == ContextCompactionFailed {
+					glyph = icons.CircleAlert()
 				}
-				cb.Background(bg).Border(1, border)
-				if o.Compacting {
-					cb.Opacity(0.75)
-				} else if compactDisabled {
-					cb.Opacity(0.45)
+				if running {
+					compactLabel = i18n.Text(c, "windowSummarizing", nil)
 				}
-				cb.Children(func() {
-					if o.Compacting {
-						spinner.Spinner(c, spinner.Options{Size: spinner.XSmall, Color: fg, HideTrack: true}).AccessHidden(true)
-					} else {
-						ui.Icon(c, icons.FoldVertical()).Size(13, 13).TextColor(fg).Shrink(0).AccessHidden(true)
+				compactDisabled := !known || o.CompactDisabled
+				onCompact := o.OnCompact
+				cb := button.PixelButton(c, compactLabel, button.PixelButtonOptions{
+					SummaryGlyph: true,
+					Icon:         glyph,
+					Style: button.ButtonStyle{
+						Variant:      button.Neutral,
+						Size:         button.Small,
+						Busy:         running,
+						Disabled:     compactDisabled,
+						ReduceMotion: reduced,
+					},
+				}).MinWidth(148).OnClick(func() {
+					if running || compactDisabled {
+						return
 					}
-					ui.Text(c, compactLabel).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine().AccessHidden(true)
+					s.open = false
+					onCompact()
 				})
-				if !compactDisabled {
-					onCompact := o.OnCompact
-					cb.OnClick(func() {
-						s.open = false
-						onCompact()
-					})
+				if comp.Phase == ContextCompactionFailed && comp.Detail != "" {
+					cb.Tooltip(contextWindowReceiptText(c, comp))
 				}
 			}
 		})
@@ -739,10 +794,10 @@ type contextRingLocal struct {
 // Unknown capacity shows a dashed track. This decorative geometry owns no input
 // or accessibility label; the containing control supplies those semantics.
 func ContextRing(c *ui.Context, v ContextSnapshot) {
-	contextRingRender(c, v, false)
+	contextRingRender(c, v, false, false)
 }
 
-func contextRingRender(c *ui.Context, v ContextSnapshot, compacting bool) {
+func contextRingRender(c *ui.Context, v ContextSnapshot, compacting, reduceMotion bool) {
 	ratio, known := contextPercentRatio(v)
 	clamped := float64(0)
 	if known {
@@ -750,7 +805,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting bool) {
 	}
 	t := c.Theme()
 	base, accent := t.Border, ContextPercentColor(c, v)
-	reduced := c.Preferences().ReduceMotion
+	reduced := reduceMotion || c.Preferences().ReduceMotion
 	paused := c.WindowHidden() || !c.WindowActive()
 
 	box := ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0)
@@ -769,7 +824,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting bool) {
 		if rl.lastKnown != known || reduced {
 			box.Jump("ring-ratio", float32(clamped))
 		}
-		if known && !reduced && ((rl.lastKnown && clamped <= rl.lastRatio-0.05) || (rl.lastCompacting && !compacting && clamped < rl.lastRatio)) {
+		if known && !reduced && !compacting && ((rl.lastKnown && clamped <= rl.lastRatio-0.05) || (rl.lastCompacting && clamped < rl.lastRatio)) {
 			rl.settleAt = c.Now()
 			rl.settleColor = accent
 		}
@@ -791,13 +846,13 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting bool) {
 	if reduced {
 		displayRatio = box.Jump("ring-ratio", float32(clamped))
 	} else {
-		displayRatio = box.AnimateTo("ring-ratio", float32(clamped), ui.Animation{Spring: ui.SpringOptions{Duration: 620 * time.Millisecond}})
+		displayRatio = box.AnimateTo("ring-ratio", float32(clamped), ui.Animation{Spring: ui.SpringOptions{Duration: 1300 * time.Millisecond}})
 	}
 	var colorT float32
 	if reduced {
 		colorT = box.Jump("ring-color", 1)
 	} else {
-		colorT = box.AnimateTo("ring-color", 1, ui.Animation{Duration: 420 * time.Millisecond})
+		colorT = box.AnimateTo("ring-color", 1, ui.Animation{Duration: 950 * time.Millisecond})
 	}
 	strokeColor := rl.fromColor.Mix(accent, colorT)
 	pulseColor := strokeColor
@@ -833,7 +888,7 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting bool) {
 				}
 			}
 			sec := float64(now.UnixNano()) / 1e9
-			pulse := 0.5 + 0.5*math.Sin(2*math.Pi*sec/1.05)
+			pulse := 0.5 + 0.5*math.Sin(2*math.Pi*sec/1.6)
 
 			// Soft breathing halo around the ring while compaction runs.
 			haloR := rad + 0.4
@@ -855,12 +910,12 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting bool) {
 						CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
 						CubeTo(x-k*rad, y+rad, x-rad, y+k*rad, x-rad, y).
 						CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad).Trim(0, min(1, max(0, displayRatio)))
-					p.StrokePath(&fillPath, 2, strokeColor.Alpha(float32(0.32+0.46*pulse)))
+					p.StrokePath(&fillPath, 2, strokeColor.Alpha(float32(0.30+0.48*pulse)))
 				}
 			}
 
 			// Orbiting luminous sweep indicating active compaction progress.
-			orbitPeriod := 0.95
+			orbitPeriod := 1.45
 			if reduced {
 				orbitPeriod = 4.5
 			}
@@ -889,12 +944,12 @@ func contextRingRender(c *ui.Context, v ContextSnapshot, compacting bool) {
 		// Optional 1-shot completion ripple when occupancy retracts significantly.
 		if !settleAt.IsZero() && !reduced && !paused {
 			elapsed := p.Now().Sub(settleAt).Seconds()
-			const settleDuration = 0.72
+			const settleDuration = 1.35
 			if elapsed >= 0 && elapsed < settleDuration {
 				p.AnimationFrameRate(60)
 				u := float32(elapsed / settleDuration)
 				ease := 1 - (1-u)*(1-u)
-				hr := rad + 1.2*ease
+				hr := rad + 1.3*ease
 				halo := ui.Rect{X: x - hr, Y: y - hr, W: hr * 2, H: hr * 2}
 				p.Stroke(halo, settleColor.Alpha(0.38*(1-u)), halo.W/2, 1.6*(1-0.4*u))
 			}

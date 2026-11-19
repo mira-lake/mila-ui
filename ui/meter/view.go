@@ -105,11 +105,13 @@ func usageTrackItems(c *ui.Context, o UsageMeterOptions, comparable bool) []usag
 }
 
 type usageTrackOptions struct {
-	decorate    func(*ui.Painter, ui.Rect, usageTrackItem)
-	Height, Gap float32
-	Used, Limit float64
-	Label, Unit string
-	Keyboard    bool
+	decorate           func(*ui.Painter, ui.Rect, usageTrackItem)
+	Height, Gap        float32
+	Used, Limit        float64
+	Label, Unit        string
+	Keyboard           bool
+	ReduceMotion       bool
+	TransitionDuration time.Duration
 }
 
 func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *usageInspection, hovered, focused *int, o usageTrackOptions) (ui.Element, []ui.Element) {
@@ -121,6 +123,10 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 	root.Draw(func(_ *ui.Painter, r ui.Rect) { rail, needsLeadingGap = r, false })
 	var parts []ui.Element
 	surface := c.Theme().Surface.Mix(c.Theme().Background, .5)
+	trackDur := o.TransitionDuration
+	if trackDur <= 0 {
+		trackDur = 350 * time.Millisecond
+	}
 	root.Children(func() {
 		capacityTrack(c, o.Height).Children(func() {
 			end := 0.0
@@ -143,8 +149,10 @@ func usageTrack(c *ui.Context, items []usageTrackItem, denominator float64, s *u
 				cell := ui.ToggleBase(c, &chosen).WidthPercent(float32(item.value / denominator * 100)).Height(o.Height).MinWidth(0).Shrink(0).Padding(0).
 					Label(item.label + ", " + amountLabel).TabStop(keyboard).AccessHidden(!keyboard).
 					Disabled(item.value == 0).DimDisabled(false).
-					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) }).
-					Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond}}})
+					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(item.key) })
+				if !o.ReduceMotion {
+					cell.Transition(ui.ElementTransition{Position: true, Width: true, Animation: &ui.Animation{Spring: ui.SpringOptions{Duration: trackDur}}})
+				}
 				if cell.Hovered() {
 					*hovered = i
 				}
