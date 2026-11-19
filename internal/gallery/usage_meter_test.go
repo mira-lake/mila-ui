@@ -69,6 +69,33 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	}
 }
 
+func TestUsageMeterGalleryUnknownAndMeasuredZero(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/UsageMeter-06")
+	tt := ui.NewTester(s.View, 390, 980)
+	d := &s.UsageMeters.Forms[5]
+	control := usageCopy("zh-Hans", "Known")
+	for step, known := range []bool{false, true, false} {
+		reading, hasRange := tt.AccessByRole(ui.RoleMeter, "")
+		unavailable := !known
+		if hasRange != known || tt.HasText("用量未知") != unavailable {
+			t.Fatalf("known=%t: missing and measured readings are conflated", known)
+		}
+		code := usageMeterSource(5, d, "zh-Hans")
+		if !strings.Contains(code, "Used: 0, Limit: 20") || strings.Contains(code, "Unknown: true") != unavailable {
+			t.Fatalf("known=%t: copied usage differs from the live state", known)
+		}
+		if known && (reading.Now != 0 || reading.Max != 20) {
+			t.Fatalf("measured zero lost its native range: %+v", reading)
+		}
+		if step < 2 {
+			mustClick(t, tt, control)
+		}
+	}
+}
+
 func TestContextUsageGalleryCapturedComposition(t *testing.T) {
 	for _, alternate := range []bool{false, true} {
 		d := usageDemo{Added: alternate}

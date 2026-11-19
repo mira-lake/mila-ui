@@ -763,6 +763,7 @@
   "usageEstimates": "可读内容组成 · 粗估",
   "usageFree": "剩余额度",
   "usageMismatch": "分类合计与总用量不一致；条形仅展示总用量。",
+  "usageUnidentifiedSegments": "无法识别各分类；条形仅展示总用量。",
   "usageNear": "接近额度上限",
   "usageNotComparable": "分类暂不可合并为比例；保留各项数值。",
   "usageOver": "超出额度 {amount} · 竖线为额度上限",

@@ -9,7 +9,8 @@ import (
 )
 
 // UsageSegment is a non-overlapping part in the same unit as Used and Limit.
-// Keep ID stable when reordering. A transparent Color uses the shared sequence.
+// Give each segment a unique, nonempty ID and keep it stable when reordering.
+// A transparent Color uses the shared sequence.
 type UsageSegment struct {
 	ID, Label string
 	Value     float64
@@ -67,6 +68,17 @@ func usageValid(used, limit float64) bool {
 
 const usageRelativeTolerance = 1e-9
 
+func usageSegmentIDsValid(segments []UsageSegment) bool {
+	seen := make(map[string]struct{}, len(segments))
+	for _, segment := range segments {
+		if _, exists := seen[segment.ID]; segment.ID == "" || exists {
+			return false
+		}
+		seen[segment.ID] = struct{}{}
+	}
+	return true
+}
+
 func usageSegmentTotal(o UsageMeterOptions) (float64, bool) {
 	sum := 0.0
 	for _, segment := range o.Segments {
@@ -120,7 +132,8 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			status = i18n.Text(c, "usageNear", nil)
 			tone = c.Theme().Warning
 		}
-		sum, comparable := usageSegmentTotal(o)
+		sum, aligned := usageSegmentTotal(o)
+		comparable := aligned && usageSegmentIDsValid(o.Segments)
 		denominator := math.Max(o.Limit, o.Used)
 		if comparable {
 			denominator = math.Max(denominator, sum)
@@ -145,11 +158,16 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			_, cells = usageTrack(c, items, denominator, state, &hovered, &focused, usageTrackOptions{
 				Height: usageTrackHeight, Gap: usageTrackGap, Used: o.Used, Limit: o.Limit,
 				Label: o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status,
-				Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil,
+				Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil || len(o.Segments) == 0 || !comparable,
+				WatchWidth: true,
 			})
 			ui.Text(c, status).FontSize(theme.FontCaption).TextColor(tone).Role(ui.RoleStatus)
 			if len(o.Segments) > 0 && !comparable {
-				ui.Text(c, i18n.Text(c, "usageMismatch", nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
+				key := "usageMismatch"
+				if aligned {
+					key = "usageUnidentifiedSegments"
+				}
+				ui.Text(c, i18n.Text(c, key, nil)).FontSize(theme.FontCaption).TextColor(c.Theme().TextMuted)
 			}
 		}
 		breakdown := func() {
@@ -164,7 +182,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			} else {
 				// Invalid estimates stay readable; they cannot select fabricated geometry.
 				for i, segment := range o.Segments {
-					c.Key(segment.ID)
+					c.Key(usageItemKey{fallback: i + 1})
 					value := i18n.Text(c, "usageUnknown", nil)
 					if contextFinite(segment.Value) && segment.Value >= 0 {
 						value = usageQuantity(segment.Value, o.Unit)
