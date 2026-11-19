@@ -367,7 +367,7 @@ func (d *toolCallDemo) renderSession(c *ui.Context, entries []sessionEntry) {
 				row = &sessionRowState{}
 				d.replay[i.ID] = row
 			}
-			entry.renderRow(c, row, width, false)
+			entry.renderRow(c, row, width)
 		}
 	})
 }
@@ -382,11 +382,10 @@ func (i *sessionItem) renderMessage(c *ui.Context) ui.Element {
 	})
 }
 
-func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32, markerOnly bool) ui.Element {
+func (entry *sessionEntry) renderRow(c *ui.Context, row *sessionRowState, width float32) ui.Element {
 	i := &entry.Item
 	o := entry.header(c.Locale())
 	o.NameWidth = width
-	o.ActivityMarkerOnly = markerOnly
 	if i.Type != "Reasoning" || slices.ContainsFunc(i.Summary, func(part string) bool { return strings.TrimSpace(part) != "" }) {
 		o.Detail = func() { i.detail(c, row) }
 	}

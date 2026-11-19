@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 	"testing"
@@ -8,6 +9,43 @@ import (
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
+	d := executionGroupDemo{source: "parallel"}
+	tt := ui.NewTester(d.render, 620, 540)
+	tt.SetLocale("en")
+	tt.Advance(3 * time.Second)
+	first := tt.Image()
+	before := bytes.Clone(first.Pix)
+	tt.Advance(900 * time.Millisecond)
+	after := tt.Image()
+	changed := func(left, top, right, bottom int) bool {
+		for y := top; y < bottom; y++ {
+			begin, end := after.PixOffset(left, y), after.PixOffset(right, y)
+			if !bytes.Equal(before[begin:end], after.Pix[begin:end]) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, entry := range parallelCommands {
+		entry = entry.runningCommand()
+		o := entry.header("en")
+		row, ok := tt.Find(strings.Join([]string{o.Name, o.Summary, o.Status}, " "))
+		if !ok {
+			t.Fatalf("missing running command %q", o.Summary)
+		}
+		// Sample the upper edge away from text, the spinner and the corners.
+		right, top := int(row.X+row.W), int(row.Y)
+		if !changed(int(row.X)+12, top-1, right-12, top+2) {
+			t.Fatalf("running command %q lost its animated outline", o.Summary)
+		}
+		middle := int(row.Y + row.H/2)
+		if !changed(right-48, middle-7, right-22, middle+7) {
+			t.Fatalf("running command %q lost its spinner", o.Summary)
+		}
+	}
+}
 
 func TestExecutionGroupTracksEachParallelReceipt(t *testing.T) {
 	var d executionGroupDemo

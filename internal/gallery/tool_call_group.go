@@ -215,7 +215,7 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 						row = &sessionRowState{}
 						d.rows[id] = row
 					}
-					node := entry.renderRow(c, row, nameWidth, true)
+					node := entry.renderRow(c, row, nameWidth)
 					// Animate newly arriving receipts only. Revisiting or manually
 					// reopening the group restores existing rows in place.
 					if directory && !following && j == len(items)-1 && elapsed%groupArrivalStep < 180*time.Millisecond && !c.Preferences().ReduceMotion {
