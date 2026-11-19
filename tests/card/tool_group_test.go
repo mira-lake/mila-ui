@@ -1,6 +1,7 @@
 package card_test
 
 import (
+	"bytes"
 	"math"
 	"testing"
 	"time"
@@ -8,6 +9,44 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 )
+
+func TestToolGroupMovesActivityToTheVisibleLevel(t *testing.T) {
+	var state card.ToolGroupState
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Padding(12).Children(func() {
+			card.ToolGroup(c, &state, card.ToolGroupOptions{
+				Header: card.ToolCallOptions{Name: "Group", Status: "Running", Busy: true, HideStatusText: true},
+				Rows: func() {
+					card.ToolCall(c, nil, card.ToolCallOptions{Name: "Process", Status: "Running", Busy: true, ActivityMarkerOnly: true, HideStatusText: true})
+				},
+			})
+		})
+	}, 410, 180)
+	const label = "Group  Running"
+	header, ok := tt.Find(label)
+	if !ok {
+		t.Fatal("missing group heading")
+	}
+	pixels := func(y0, y1 int) []byte {
+		im := tt.Image()
+		return bytes.Clone(im.Pix[y0*im.Stride : y1*im.Stride])
+	}
+	top, bottom := int(header.Y)-1, int(header.Y+header.H)+1
+	beforeHead, beforeRows := pixels(top, bottom), pixels(bottom, 155)
+	tt.Advance(180 * time.Millisecond)
+	if !bytes.Equal(beforeHead, pixels(top, bottom)) || bytes.Equal(beforeRows, pixels(bottom, 155)) {
+		t.Fatal("the running child alone should animate while expanded")
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	beforeHead = pixels(top, bottom)
+	tt.Advance(180 * time.Millisecond)
+	if bytes.Equal(beforeHead, pixels(top, bottom)) {
+		t.Fatal("the collapsed group should carry the running marker")
+	}
+}
 
 func TestToolGroupFoldsOnlyAtAnUnprotectedProseBoundary(t *testing.T) {
 	for _, mode := range []string{"automatic", "reader", "permission", "reopened"} {

@@ -1,11 +1,46 @@
 package gallery
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestExecutionGroupTracksEachParallelReceipt(t *testing.T) {
+	var d executionGroupDemo
+	tt := ui.NewTesterWith(d.render, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Parallel commands · 8×")
+	for _, sample := range []struct {
+		ms, shown, active int
+	}{{0, 1, 1}, {2200, 3, 3}, {8500, 3, 2}, {10000, 3, 1}, {13000, 3, 0}} {
+		tt.Advance(d.start.Add(time.Duration(sample.ms) * time.Millisecond).Sub(tt.Now()))
+		want := fmt.Sprintf("Execution Calls · %d Done", sample.shown)
+		if sample.active > 0 {
+			want = fmt.Sprintf("Execution %d running · Calls · %d Running", sample.active, sample.shown)
+		}
+		if group, ok := tt.AccessByRole(ui.RoleDisclosure, want); !ok || !group.Expanded {
+			t.Fatalf("at %dms expected open %q", sample.ms, want)
+		}
+		for i, entry := range parallelCommands[:sample.shown] {
+			if i >= sample.shown-sample.active {
+				entry = entry.runningCommand()
+			}
+			o := entry.header("en")
+			label := strings.TrimSpace(strings.Join([]string{o.Name, o.Summary, o.Status, o.Elapsed}, " "))
+			if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok {
+				t.Fatalf("at %dms missing command %d with status %s", sample.ms, i, o.Status)
+			}
+		}
+	}
+	mustClick(t, tt, "Replay this stage")
+	if d.source != "parallel" || len(d.rows) != 1 {
+		t.Fatal("replay did not restart the parallel recording")
+	}
+}
 
 func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.T) {
 	if len(groupRecording) != 7 || groupRecording[5].Item.Type != "Reasoning" {
@@ -15,6 +50,9 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 		var d executionGroupDemo
 		tt := ui.NewTesterWith(d.render, 420, 1300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execution Calls · 1 Recorded"); !ok {
+			t.Fatal("waiting for the next recorded arrival must leave the group idle")
+		}
 		for i, line := range []int{1483, 1486, 1490, 1513} {
 			if i > 0 {
 				tt.Advance(1600 * time.Millisecond)
@@ -23,8 +61,12 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 				t.Fatal("wrong receipt order", line, len(d.rows))
 			}
 			if keep && i == 1 {
-				o := groupRecording[2].header("en")
-				mustClick(t, tt, o.Name+" "+o.Summary+" "+o.Status+" "+o.Elapsed)
+				live := groupRecording[2].runningCommand()
+				o := live.header("en")
+				mustClick(t, tt, o.Name+" "+o.Summary+" "+o.Status)
+				if tt.HasText("exit 1") || !tt.HasText("Waiting for output") {
+					t.Fatal("running test leaked its final receipt")
+				}
 			}
 		}
 		tt.Advance(1600 * time.Millisecond)

@@ -85,7 +85,14 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			if len(o.Filters) != 0 {
 				filters = func() { state.renderFilters(c, o) }
 			}
-			head = toolCallHeader(c.Key("head"), &state.open, o.Header, progress, filters)
+			header := o.Header
+			if state.open && header.Busy {
+				// The visible invocations own the motion. Keep the aggregate
+				// status readable even when a filter hides the running rows.
+				header.Busy = false
+				header.StatusColor = c.Theme().Focus.Mix(c.Theme().TextMuted, .55)
+			}
+			head = toolCallHeader(c.Key("head"), &state.open, header, progress, filters)
 		})
 		// The gap belongs to the moving panel. At zero height the next
 		// paragraph lands at its final baseline without a last-frame hop.

@@ -1006,6 +1006,30 @@ func (msgs Messages) CallGroupName() string {
 	return Catalog.Format(msgs.locale, "callGroupName", nil)
 }
 
+// CallGroupParallel returns a localized message.
+func CallGroupParallel() string { return In(i18n.Locale()).CallGroupParallel() }
+
+// CallGroupParallel returns a localized message.
+func (msgs Messages) CallGroupParallel() string {
+	return Catalog.Format(msgs.locale, "callGroupParallel", nil)
+}
+
+// CallGroupRunning returns a localized message.
+func CallGroupRunning(count string) string { return In(i18n.Locale()).CallGroupRunning(count) }
+
+// CallGroupRunning returns a localized message.
+func (msgs Messages) CallGroupRunning(count string) string {
+	return Catalog.Format(msgs.locale, "callGroupRunning", map[string]any{"count": count})
+}
+
+// CallGroupAwaitOutput returns a localized message.
+func CallGroupAwaitOutput() string { return In(i18n.Locale()).CallGroupAwaitOutput() }
+
+// CallGroupAwaitOutput returns a localized message.
+func (msgs Messages) CallGroupAwaitOutput() string {
+	return Catalog.Format(msgs.locale, "callGroupAwaitOutput", nil)
+}
+
 // CallGroupCount returns a localized message.
 func CallGroupCount(count string) string { return In(i18n.Locale()).CallGroupCount(count) }
 

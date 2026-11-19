@@ -100,8 +100,11 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 }
 
 func groupHeader(c *ui.Context, events []sessionEntry, settled bool) card.ToolCallOptions {
-	count, failures := 0, 0
+	count, failures, running := 0, 0, 0
 	for _, e := range events {
+		if sessionRunning(e.Item.Status) {
+			running++
+		}
 		if e.Item.Type == "Reasoning" {
 			continue
 		}
@@ -111,17 +114,50 @@ func groupHeader(c *ui.Context, events []sessionEntry, settled bool) card.ToolCa
 		}
 	}
 	countText := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": count})
+	if running > 0 {
+		countText = galleryText(c.Locale(), "callGroupRunning", map[string]any{"count": running}) + " · " + countText
+	}
 	summary := countText
 	if failures > 0 {
 		summary += " · " + galleryText(c.Locale(), "callGroupFailures", map[string]any{"count": failures})
 	}
-	status := "callBusy"
-	if settled {
+	status := "callInventoryRecorded"
+	if running > 0 {
+		status = "callBusy"
+	} else if settled {
 		status = "callDone"
 	}
 	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(),
 		Summary: summary, ExpandedSummary: countText, Status: galleryText(c.Locale(), status),
-		Succeeded: settled, HideStatusText: true, Busy: !settled}
+		Succeeded: settled && running == 0, HideStatusText: true, Busy: running > 0}
+}
+
+const groupArrivalStep = 1600 * time.Millisecond
+
+// The directory example shortens the gaps between calls. Each started
+// command still finishes after its recorded duration, even across arrivals.
+func directoryGroupStage(elapsed time.Duration) (items []sessionEntry, following bool, next time.Duration) {
+	recording := groupRecording[1 : len(groupRecording)-1]
+	beat := int(elapsed / groupArrivalStep)
+	following = beat >= len(recording)
+	items = slices.Clone(recording[:min(1+beat, len(recording))])
+	if !following {
+		next = groupArrivalStep - elapsed%groupArrivalStep
+	}
+	for j, entry := range items {
+		if entry.Item.Type != "CommandExecution" || entry.Started == nil || entry.Completed == nil {
+			continue
+		}
+		duration := time.Duration(*entry.Completed-*entry.Started) * time.Millisecond
+		remaining := time.Duration(j)*groupArrivalStep + duration - elapsed
+		if remaining > 0 {
+			items[j] = entry.runningCommand()
+			if next == 0 || remaining < next {
+				next = remaining
+			}
+		}
+	}
+	return items, following, next
 }
 
 func (d *executionGroupDemo) render(c *ui.Context) {
@@ -130,6 +166,7 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 	}
 	segmented.Segmented(c.Key("source"), &d.source, []segmented.SegmentOption{
 		{ID: "directory", Label: galleryText(c.Locale(), "callGroupShort")},
+		{ID: "parallel", Label: galleryText(c.Locale(), "callGroupParallel")},
 		{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
 	}, segmented.SegmentedOptions{Size: button.Small, Label: galleryText(c.Locale(), "callSessionSource"),
 		OnChange: func(id string) { *d = executionGroupDemo{source: id} },
@@ -139,37 +176,35 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 		d.start = now
 		d.rows = make(map[string]*sessionRowState)
 	}
-	// Recorded receipts retain their order, content and durations. Only the
-	// gallery's arrival intervals are paced for a single reading pass.
-	const step = 1600 * time.Millisecond
 	elapsed := max(time.Duration(0), now.Sub(d.start))
-	items := groupRecording[1 : len(groupRecording)-1]
-	dense := d.source == "navigation"
-	if dense {
-		items = navigationReview
+	var items []sessionEntry
+	var following bool
+	var next time.Duration
+	directory := d.source == "directory"
+	switch d.source {
+	case "navigation":
+		items, following = navigationReview, true
+	case "parallel":
+		items, next = parallelCommandStage(elapsed)
+	default:
+		items, following, next = directoryGroupStage(elapsed)
 	}
-	beat := int(elapsed / step)
-	if dense {
-		beat = len(items)
-	}
-	shown := min(1+beat, len(items))
-	following := beat >= len(items)
-	if !following && !c.WindowHidden() {
-		c.After(step - elapsed%step)
+	if next > 0 && !c.WindowHidden() {
+		c.After(next)
 	}
 	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(10).Children(func() {
-		if !dense {
+		if directory {
 			groupRecording[0].Item.renderMessage(c)
 		}
 		reading := false
 		for _, row := range d.rows {
 			reading = reading || row.open
 		}
-		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Header: groupHeader(c, items[:shown], following),
-			Filters: groupFilters(c.Locale(), items[:shown]), FilterLabel: galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
+		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Header: groupHeader(c, items, next == 0),
+			Filters: groupFilters(c.Locale(), items), FilterLabel: galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
 			FollowingText: following, Reading: reading, Rows: func() {
 				nameWidth := sessionToolNameWidth(c)
-				for j := range shown {
+				for j := range items {
 					entry := &items[j]
 					if selected := d.group.Filter(); selected != "" && selected != entry.Item.groupCategory() {
 						continue
@@ -180,19 +215,19 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 						row = &sessionRowState{}
 						d.rows[id] = row
 					}
-					node := entry.renderRow(c, row, nameWidth)
+					node := entry.renderRow(c, row, nameWidth, true)
 					// Animate newly arriving receipts only. Revisiting or manually
 					// reopening the group restores existing rows in place.
-					if !following && j == shown-1 && elapsed%step < 180*time.Millisecond && !c.Preferences().ReduceMotion {
+					if directory && !following && j == len(items)-1 && elapsed%groupArrivalStep < 180*time.Millisecond && !c.Preferences().ReduceMotion {
 						node.Transition(ui.ElementTransition{Duration: 160 * time.Millisecond,
 							Enter: &ui.Motion{Y: -4, Opacity: .18, Collapse: true}})
 					}
 				}
 			}})
-		if dense {
+		if d.source == "navigation" {
 			return
 		}
-		if following {
+		if directory && following {
 			paragraph := groupRecording[len(groupRecording)-1].Item.renderMessage(c)
 			if !reading && !c.Preferences().ReduceMotion {
 				paragraph.Transition(ui.ElementTransition{Duration: 210 * time.Millisecond, Ease: ui.EaseInOut,
@@ -202,7 +237,7 @@ func (d *executionGroupDemo) render(c *ui.Context) {
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
 			button.Button(c.Key("replay"), galleryText(c.Locale(), "callGroupReplay"), button.ButtonOptions{
 				Icon: icons.RotateCcw(), Style: button.ButtonStyle{Size: button.Small, Variant: button.Quiet},
-			}).OnClick(func() { *d = executionGroupDemo{} })
+			}).OnClick(func() { *d = executionGroupDemo{source: d.source} })
 		})
 	})
 }

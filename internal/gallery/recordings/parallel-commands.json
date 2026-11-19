@@ -1,0 +1,68 @@
+[
+  {
+    "line": 11577,
+    "turn_id": "parallel-commands-turn",
+    "started_at_ms": 1735732800000,
+    "completed_at_ms": 1735732865960,
+    "item": {
+      "id": "parallel-commands-1",
+      "type": "CommandExecution",
+      "status": "completed",
+      "command": [
+        "sh",
+        "-c",
+        "go tool mygo generate ."
+      ],
+      "aggregated_output": "Generated locale accessors.",
+      "duration": {
+        "secs": 65,
+        "nanos": 959838841
+      },
+      "exit_code": 0
+    }
+  },
+  {
+    "line": 11583,
+    "turn_id": "parallel-commands-turn",
+    "started_at_ms": 1735732815707,
+    "completed_at_ms": 1735732875034,
+    "item": {
+      "id": "parallel-commands-2",
+      "type": "CommandExecution",
+      "status": "completed",
+      "command": [
+        "sh",
+        "-c",
+        "go build ./cmd/gallery"
+      ],
+      "aggregated_output": "",
+      "duration": {
+        "secs": 59,
+        "nanos": 326144412
+      },
+      "exit_code": 0
+    }
+  },
+  {
+    "line": 11599,
+    "turn_id": "parallel-commands-turn",
+    "started_at_ms": 1735732815707,
+    "completed_at_ms": 1735732900734,
+    "item": {
+      "id": "parallel-commands-3",
+      "type": "CommandExecution",
+      "status": "completed",
+      "command": [
+        "sh",
+        "-c",
+        "go test ./tests/menu"
+      ],
+      "aggregated_output": "ok  github.com/mira-lake/mila-ui/tests/menu",
+      "duration": {
+        "secs": 85,
+        "nanos": 26740207
+      },
+      "exit_code": 0
+    }
+  }
+]

@@ -37,6 +37,9 @@ type ToolCallOptions struct {
 	StatusColor                        ui.Color
 	Busy, Attention, Failed, Succeeded bool
 	HideStatusText                     bool
+	// ActivityMarkerOnly suppresses the ordinary animated outline around a
+	// running call. The status spinner still identifies the active row.
+	ActivityMarkerOnly bool
 	// CompactionField gives the disclosure the pixel surface used for context compaction.
 	CompactionField bool
 	// RecapBeam gives a generating conversation recap a narrow light along the lower header edge.
@@ -61,7 +64,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	activeOutline := o.Busy && !o.RecapBeam && !o.CompactionField && !o.RetryField && !o.PixelOutline
+	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField && !o.PixelOutline
 	if activeOutline && !showingDetail {
 		toolCallActivity(c, root)
 	}
@@ -143,7 +146,7 @@ func toolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions, openness f
 		button.RetryField(c, head)
 	case o.CompactionField && !retry:
 		button.SummaryField(c, head, o.Busy)
-	case o.Busy && showingDetail:
+	case o.Busy && showingDetail && !o.ActivityMarkerOnly:
 		toolCallActivity(c, head)
 	}
 	face.Children(func() {
