@@ -476,15 +476,14 @@ func (d *codexUltraBarDemo) seed() {
 	d.PresetKey = "codex6"
 }
 
-func codexReasoningLevels(locale, preset string) []slider.ReasoningLevel {
-	ultraWarn := composerToolbarCopy(locale, "EffortUltraWarn")
+func codexReasoningLevels(preset string) []slider.ReasoningLevel {
 	switch preset {
 	case "compact4":
 		return []slider.ReasoningLevel{
 			{ID: "low", Label: "low", ShortLabel: "low"},
 			{ID: "medium", Label: "medium", ShortLabel: "med"},
 			{ID: "high", Label: "high", ShortLabel: "high"},
-			{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh", Ultra: true, Warning: ultraWarn},
+			{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh", Ultra: true},
 		}
 	case "flex6":
 		return []slider.ReasoningLevel{
@@ -502,7 +501,7 @@ func codexReasoningLevels(locale, preset string) []slider.ReasoningLevel {
 			{ID: "high", Label: "high", ShortLabel: "high"},
 			{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
 			{ID: "max", Label: "max", ShortLabel: "max"},
-			{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true, Warning: ultraWarn},
+			{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
 		}
 	}
 }
@@ -640,7 +639,7 @@ func renderCodexUltraBar(c *ui.Context, d *codexUltraBarDemo, compactPreview boo
 	d.seed()
 	t := c.Theme()
 	dark := t.Dark
-	levels := codexReasoningLevels(locale, d.PresetKey)
+	levels := codexReasoningLevels(d.PresetKey)
 
 	// Keep effort valid across preset switches.
 	var activeLevel slider.ReasoningLevel
@@ -727,36 +726,13 @@ func renderCodexUltraBar(c *ui.Context, d *codexUltraBarDemo, compactPreview boo
 						d.LastAction = fmt.Sprintf("%s · %s", id, d.Speed)
 					},
 				})
-
-				// Calm live hint line.
-				note := modelSelectorCopy(locale, "CodexHintDefault")
-				noteColor := t.TextMuted.Alpha(0.85)
-				if isUltra && activeLevel.Warning != "" {
-					note = activeLevel.Warning
-					noteColor = ui.RGB(135, 86, 232)
-					if dark {
-						noteColor = ui.RGB(189, 164, 255)
-					}
-				} else if speed == slider.ReasoningSpeedUltrafast {
-					note = modelSelectorCopy(locale, "CodexHintUltrafast")
-					noteColor = ui.RGB(0, 132, 199)
-					if dark {
-						noteColor = ui.RGB(108, 224, 255)
-					}
-				} else if speed == slider.ReasoningSpeedFast {
-					note = modelSelectorCopy(locale, "CodexHintFast")
-					noteColor = ui.RGB(2, 133, 255)
-				}
-				ui.Box(c).FillWidth().MinHeight(16).Children(func() {
-					ui.Text(c, note).FontSize(11).TextColor(noteColor).SingleLine()
-				})
 			})
 	})
 }
 
 func renderCodexStateMatrix(c *ui.Context, locale string, reduceMotion bool) {
 	t := c.Theme()
-	levels := codexReasoningLevels(locale, "codex6")
+	levels := codexReasoningLevels("codex6")
 	type presetCard struct {
 		key    string
 		title  string
@@ -802,7 +778,7 @@ func codexUltraUsageSnippet() string {
 	{ID: "high", Label: "high", ShortLabel: "high"},
 	{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
 	{ID: "max", Label: "max", ShortLabel: "max"},
-	{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true, Warning: "Uses more tokens and takes longer"},
+	{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
 }
 
 slider.ReasoningSlider(c, &effort, levels, slider.ReasoningSliderOptions{

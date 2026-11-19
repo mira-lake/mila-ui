@@ -23,7 +23,7 @@ const (
 	execPopoverModelListWidth    float32 = 224
 	execPopoverNarrowBreak       float32 = 556
 	execPopoverProviderBreak     float32 = 640
-	execModelListMaxHeight       float32 = 256
+	execModelListMaxHeight       float32 = 224
 	execModelListNarrowMax       float32 = 148
 	execTriggerHeight            float32 = 28
 
@@ -670,7 +670,7 @@ func renderExecutionPanelContent(c *ui.Context, state *ExecutionState, o Executi
 
 		// Column 3: Right Control Stage (Model Hero + Pluggable Level Slot + Adaptive Permissions).
 		c.Key("exec-control-stage")
-		stage := ui.Column(c).MinWidth(0).Padding(16).Gap(14)
+		stage := ui.Column(c).MinWidth(0).Padding(15, 16).Gap(12)
 		if narrow || len(o.Models) == 0 {
 			stage.FillWidth()
 		} else {
@@ -1184,10 +1184,10 @@ func renderExecutionModelList(
 						if disabled {
 							txtColor = t.TextMuted
 						}
-						ui.Text(c, model.Label).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().AccessHidden(true)
+						ui.Text(c, model.Label).FontSize(12.5).FontWeight(weight).TextColor(txtColor).SingleLine().Ellipsis("…").AccessHidden(true)
 						sub := executionModelRowSubtitle(model, showProviderInSubtitle)
 						if sub != "" {
-							ui.Text(c, sub).FontSize(10.5).TextColor(t.TextMuted).SingleLine().AccessHidden(true)
+							ui.Text(c, sub).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Ellipsis("…").AccessHidden(true)
 						}
 					})
 					if selected {
@@ -1252,7 +1252,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 					if activeModel.Icon != nil {
 						ui.Icon(c, activeModel.Icon).Size(17, 17).TextColor(t.Text).Shrink(0).AccessHidden(true)
 					}
-					ui.Text(c, activeModel.Label).FontSize(14.5).FontWeight(600).TextColor(t.Text).SingleLine()
+					ui.Text(c, activeModel.Label).FontSize(14.5).FontWeight(600).TextColor(t.Text).SingleLine().Ellipsis("…")
 				})
 				if hasEffort {
 					effortName := activeEffort.Label
@@ -1284,7 +1284,7 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 			})
 			sub := executionModelSubtitle(activeModel)
 			if sub != "" {
-				ui.Text(c, sub).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, sub).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Ellipsis("…")
 			}
 		})
 	}
@@ -1365,8 +1365,6 @@ func renderExecutionControlStage(c *ui.Context, o ExecutionOptions, narrow bool)
 
 func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label string) {
 	t := c.Theme()
-	dark := t.Dark
-	isUltra := ctx.HasActiveLevel && ctx.ActiveLevel.Ultra
 
 	if len(ctx.Levels) > 0 {
 		effortVal := ctx.SelectedID
@@ -1379,37 +1377,11 @@ func renderDefaultExecutionLevel(c *ui.Context, ctx ExecutionLevelContext, label
 			ReduceMotion: ctx.ReduceMotion,
 			OnChange:     ctx.OnSelect,
 		})
-
-		// Fixed-height calm note line (Ultra warning / Ultrafast / Fast status / keyboard hint).
-		noteText := i18n.Text(c, "composerExecEffortHint", nil)
-		noteColor := t.TextMuted.Alpha(0.85)
-		if isUltra && ctx.ActiveLevel.Warning != "" {
-			noteText = ctx.ActiveLevel.Warning
-			if dark {
-				noteColor = execUltraTextDrk
-			} else {
-				noteColor = execUltraTextLgt
-			}
-		} else if ctx.Speed == slider.ReasoningSpeedUltrafast {
-			noteText = i18n.Text(c, "composerExecUltrafastOnHint", nil)
-			if dark {
-				noteColor = execUltrafastTextDrk
-			} else {
-				noteColor = execUltrafastTextLgt
-			}
-		} else if ctx.Speed == slider.ReasoningSpeedFast || ctx.Fast {
-			noteText = i18n.Text(c, "composerExecFastOnHint", nil)
-			noteColor = execFastBlue
-		}
-		c.Key("exec-reasoning-note")
-		ui.Box(c).FillWidth().MinHeight(16).Children(func() {
-			ui.Text(c, noteText).FontSize(11).TextColor(noteColor).SingleLine()
-		})
 		return
 	}
 
 	c.Key("exec-reasoning-unsupported")
-	ui.Row(c).FillWidth().Height(58).Padding(0, 12).Gap(8).Radius(10).
+	ui.Row(c).FillWidth().Height(56).Padding(0, 12).Gap(8).Radius(10).
 		AlignItems(ui.Center).Justify(ui.Center).
 		Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
 		Children(func() {
@@ -1562,22 +1534,12 @@ func renderExecutionSpeedToggles(c *ui.Context, modes []ExecutionSpeedMode, sele
 
 func renderExecutionPermissions(c *ui.Context, o ExecutionOptions, narrow bool) {
 	t := c.Theme()
-	activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
 	permLabel := i18n.Text(c, "composerPermissionLabel", nil)
 
 	c.Key("exec-perm-section")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(7).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			ui.Text(c, permLabel).
-				FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine().Shrink(0)
-			if hasPerm && activePerm.Description != "" {
-				descColor := executionPermToneColor(c, activePerm.Tone)
-				if activePerm.Tone == PermissionToneDefault {
-					descColor = t.TextMuted
-				}
-				ui.Text(c, activePerm.Description).MinWidth(0).FontSize(11).TextColor(descColor).SingleLine()
-			}
-		})
+		ui.Text(c, permLabel).
+			FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 
 		// Up to 3 permissions on desktop: sleek single-row segmented bar.
 		if len(o.Permissions) <= 3 && !narrow {
@@ -1644,10 +1606,6 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 	if display == "" {
 		display = p.ShortLabel
 	}
-	accLabel := p.ShortLabel
-	if accLabel == "" {
-		accLabel = p.Label
-	}
 
 	c.Key(p.ID)
 	tile := ui.RadioBase(c, selected, p.ID).
@@ -1662,9 +1620,6 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		Disabled(disabled).
 		Label(display).
 		Description(p.Description)
-	if accLabel != display {
-		tile.Tooltip(display)
-	}
 
 	bg := t.Surface.Alpha(0.55)
 	border := t.Border.Alpha(0.55)
@@ -1675,7 +1630,6 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 	if active {
 		weight = 600
 		fg = t.Text
-		tone := executionPermToneColor(c, p.Tone)
 		switch p.Tone {
 		case PermissionToneWarning:
 			bg = t.Warning.Alpha(0.11)
@@ -1693,7 +1647,6 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 			bg = t.Accent.Alpha(0.11)
 			border = t.Accent.Alpha(0.42)
 			iconColor = t.Accent
-			_ = tone
 		}
 	} else if !disabled {
 		tile.Cursor(ui.CursorPointer)
@@ -1723,7 +1676,7 @@ func renderExecutionPermTile(c *ui.Context, selected *string, p ExecutionPermiss
 		if p.Icon != nil {
 			ui.Icon(c, p.Icon).Size(13, 13).TextColor(iconColor).Shrink(0).AccessHidden(true)
 		}
-		ui.Text(c, display).Grow(1).MinWidth(0).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine().AccessHidden(true)
+		ui.Text(c, display).Grow(1).MinWidth(0).FontSize(12).FontWeight(weight).TextColor(fg).SingleLine().Ellipsis("…").AccessHidden(true)
 		if active {
 			checkColor := iconColor
 			if p.Tone == PermissionToneMuted {

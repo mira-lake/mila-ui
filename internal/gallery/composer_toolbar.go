@@ -123,8 +123,6 @@ func composerToolbarExecutionProviders(locale string) []composer.ExecutionProvid
 }
 
 func composerToolbarExecutionModels(locale string, favs map[string]bool) []composer.ExecutionModel {
-	ultraWarn := composerToolbarCopy(locale, "EffortUltraWarn")
-
 	// Authentic vendor effort levels for the available providers.
 	// Only genuine ultra / ultrathink stops set Ultra: true.
 	codexLevels := []slider.ReasoningLevel{
@@ -133,7 +131,7 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 		{ID: "high", Label: "high", ShortLabel: "high"},
 		{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
 		{ID: "max", Label: "max", ShortLabel: "max"},
-		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true, Warning: ultraWarn},
+		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
 	}
 	claudeLevels := []slider.ReasoningLevel{
 		{ID: "low", Label: "low", ShortLabel: "low"},
@@ -141,7 +139,7 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 		{ID: "high", Label: "high", ShortLabel: "high"},
 		{ID: "xhigh", Label: "xhigh", ShortLabel: "xhigh"},
 		{ID: "max", Label: "max", ShortLabel: "max"},
-		{ID: "ultrathink", Label: "ultrathink", ShortLabel: "ultra", Ultra: true, Warning: ultraWarn},
+		{ID: "ultrathink", Label: "ultrathink", ShortLabel: "ultra", Ultra: true},
 	}
 	flexLevels := []slider.ReasoningLevel{
 		{ID: "none", Label: "none", ShortLabel: "none"},
@@ -165,7 +163,7 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 	kimiLevels := []slider.ReasoningLevel{
 		{ID: "low", Label: "low", ShortLabel: "low"},
 		{ID: "high", Label: "high", ShortLabel: "high"},
-		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true, Warning: ultraWarn},
+		{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true},
 	}
 	gptSpeeds := gptExecutionSpeedModes()
 
@@ -424,36 +422,32 @@ func composerToolbarExecutionModels(locale string, favs map[string]bool) []compo
 func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPermission {
 	return []composer.ExecutionPermission{
 		{
-			ID:          "read-only",
-			Label:       composerToolbarCopy(locale, "PermReadOnly"),
-			ShortLabel:  composerToolbarCopy(locale, "PermReadOnlyShort"),
-			Description: composerToolbarCopy(locale, "PermReadOnlyDesc"),
-			Icon:        icons.Eye(),
-			Tone:        composer.PermissionToneMuted,
+			ID:         "read-only",
+			Label:      composerToolbarCopy(locale, "PermReadOnly"),
+			ShortLabel: composerToolbarCopy(locale, "PermReadOnlyShort"),
+			Icon:       icons.Eye(),
+			Tone:       composer.PermissionToneMuted,
 		},
 		{
-			ID:          "ask",
-			Label:       composerToolbarCopy(locale, "PermAsk"),
-			ShortLabel:  composerToolbarCopy(locale, "PermAskShort"),
-			Description: composerToolbarCopy(locale, "PermAskDesc"),
-			Icon:        icons.Shield(),
-			Tone:        composer.PermissionToneDefault,
+			ID:         "ask",
+			Label:      composerToolbarCopy(locale, "PermAsk"),
+			ShortLabel: composerToolbarCopy(locale, "PermAskShort"),
+			Icon:       icons.Shield(),
+			Tone:       composer.PermissionToneDefault,
 		},
 		{
-			ID:          "auto-review",
-			Label:       composerToolbarCopy(locale, "PermAuto"),
-			ShortLabel:  composerToolbarCopy(locale, "PermAutoShort"),
-			Description: composerToolbarCopy(locale, "PermAutoDesc"),
-			Icon:        icons.ShieldCheck(),
-			Tone:        composer.PermissionToneDefault,
+			ID:         "auto-review",
+			Label:      composerToolbarCopy(locale, "PermAuto"),
+			ShortLabel: composerToolbarCopy(locale, "PermAutoShort"),
+			Icon:       icons.ShieldCheck(),
+			Tone:       composer.PermissionToneDefault,
 		},
 		{
-			ID:          "full-access",
-			Label:       composerToolbarCopy(locale, "PermFull"),
-			ShortLabel:  composerToolbarCopy(locale, "PermFullShort"),
-			Description: composerToolbarCopy(locale, "PermFullDesc"),
-			Icon:        icons.ShieldAlert(),
-			Tone:        composer.PermissionToneWarning,
+			ID:         "full-access",
+			Label:      composerToolbarCopy(locale, "PermFull"),
+			ShortLabel: composerToolbarCopy(locale, "PermFullShort"),
+			Icon:       icons.ShieldAlert(),
+			Tone:       composer.PermissionToneWarning,
 		},
 	}
 }
