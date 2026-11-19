@@ -77,7 +77,15 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 					checklist.TodoList(c, checklist.TodoOptions{Items: []checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}})
 				})
 			}, 320, 400)
-			tt.Advance(300 * time.Millisecond)
+			if phase.state == status.StatusRunning {
+				// Compare the four arcs at a fixed point in the spinner's orbit.
+				// The tester starts at wall time and Advance may end between paints.
+				const orbit = 1200 * time.Millisecond
+				tt.Advance(orbit - time.Duration(tt.Now().UnixNano()%int64(orbit)))
+				tt.Frame()
+			} else {
+				tt.Advance(300 * time.Millisecond)
+			}
 			pixels := tt.Image()
 
 			crop := func(x, y float32) []byte {
