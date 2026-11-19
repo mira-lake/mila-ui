@@ -38,7 +38,10 @@ type ToolCallOptions struct {
 	Busy, Attention, Failed, Succeeded bool
 	HideStatusText                     bool
 	// CompactionField gives the disclosure the pixel surface used for context compaction.
-	CompactionField             bool
+	CompactionField bool
+	// PixelOrbit renders busy activity as a traveling arc of separated squares in
+	// the status slot. The rest of the row stays still.
+	PixelOrbit                  bool
 	Detail, Actions, ResultMark func()
 }
 
@@ -54,7 +57,7 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(6).Background(fill).Border(1, edge).Role(ui.RoleGroup)
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
-	activeOutline := o.Busy && !o.CompactionField
+	activeOutline := o.Busy && !o.CompactionField && !o.PixelOrbit
 	if activeOutline && !showingDetail {
 		toolCallActivity(c, root)
 	}
@@ -107,9 +110,9 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if disclose && head.Hovered() {
 		head.Background(t.Text.Alpha(.032))
 	}
-	if o.CompactionField {
+	if o.CompactionField && !o.PixelOrbit {
 		button.SummaryField(c, head, o.Busy)
-	} else if o.Busy && showingDetail {
+	} else if o.Busy && showingDetail && !o.PixelOrbit {
 		toolCallActivity(c, head)
 	}
 	head.Children(func() {
@@ -141,6 +144,8 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 		}
 		ui.Box(c).Size(16, 16).Shrink(0).Center().AccessHidden(true).Tooltip(statusLabel).Children(func() {
 			switch {
+			case o.Busy && o.PixelOrbit:
+				toolCallPixelOrbit(c)
 			case o.Busy:
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: t.Focus}).AccessHidden(true)
 			case success && o.ResultMark != nil:

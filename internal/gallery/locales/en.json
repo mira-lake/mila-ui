@@ -83,6 +83,8 @@
   "callNeedsAnswer": "Awaiting answer",
   "callNeedsInput": "Awaiting input",
   "callRetryWait": "Retry {attempt} after {seconds} s",
+  "callRetryReplay": "Replay retry · ⅛×",
+  "callRetryActive": "Auto-retrying",
   "callRetrySent": "Resent",
   "callQuestionLabel": "Question",
   "callAnswerLabel": "Answer",

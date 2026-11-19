@@ -66,3 +66,45 @@ func TestToolCallExpandedOutputStaysStillDuringExecution(t *testing.T) {
 		t.Fatal("activity should be visible only in the running header")
 	}
 }
+
+func TestPixelOrbitPaintsOnlyTheStatusSlot(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		for _, reduced := range []bool{false, true} {
+			busy := true
+			builds := 0
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				builds++
+				ui.Column(c).Fill().Padding(12).Children(func() {
+					card.ToolCall(c, &open, card.ToolCallOptions{Name: "Retry", Summary: "Attempt 2", Busy: busy, PixelOrbit: true, Succeeded: !busy, Detail: func() { ui.Text(c, "HTTP 503").Height(60) }})
+				})
+			}, 320, 130, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
+			first := bytes.Clone(tt.Image().Pix)
+			before := builds
+			tt.Advance(300 * time.Millisecond)
+			after := tt.Image()
+			changed := 0
+			for y := range after.Bounds().Dy() {
+				for x := range after.Bounds().Dx() {
+					i := after.PixOffset(x, y)
+					if bytes.Equal(first[i:i+4], after.Pix[i:i+4]) {
+						continue
+					}
+					changed++
+					if x < 260 || x >= 284 || y < 16 || y > 38 {
+						t.Fatalf("pixel moved outside retry mark at %d,%d", x, y)
+					}
+				}
+			}
+			if (changed > 0) == reduced || builds != before {
+				t.Fatalf("reduced=%v changed=%d builds=%d", reduced, changed, builds-before)
+			}
+			busy = false
+			tt.Frame()
+			still := bytes.Clone(tt.Image().Pix)
+			tt.Advance(2 * time.Second)
+			if tt.FramePending() || !bytes.Equal(still, tt.Image().Pix) {
+				t.Fatal("settled retry still requested activity")
+			}
+		}
+	}
+}

@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
 
@@ -17,19 +19,32 @@ func decodeRecord(payload string, dest any) {
 
 type capacityRetry struct {
 	Attempt, DelaySeconds int
-	TurnID                string
-	sent                  bool
+	TurnID, Event         string
+	waiting, sent         bool
 }
 
 func readCapacityRetry(m inventoryMaterial) *capacityRetry {
 	var r capacityRetry
 	var receipt struct {
-		TurnID string
-		Sent   bool
+		TurnID, Event string
+		Sent          bool
 	}
 	decodeRecord(m.Input, &r)
-	decodeRecord(m.Output, &receipt)
-	r.sent = receipt.Sent && receipt.TurnID != "" && receipt.TurnID == r.TurnID
+	if m.Output != "" {
+		decodeRecord(m.Output, &receipt)
+	}
+	if r.Event == "capacity_wait_started" && r.TurnID != "" {
+		if receipt.TurnID == r.TurnID {
+			switch receipt.Event {
+			case "capacity_retry_finished":
+				r.sent = receipt.Sent
+				return &r
+			case "capacity_retry_failed":
+				return &r
+			}
+		}
+		r.waiting = m.Status == "waiting" || m.Status == "pending" || m.Status == "running"
+	}
 	return &r
 }
 
@@ -44,17 +59,62 @@ func (r capacityRetry) summary(locale string) string {
 	return r.schedule(locale)
 }
 
-func (r capacityRetry) render(c *ui.Context, session string, cause inventoryMaterial) {
+func (r capacityRetry) render(c *ui.Context, session string, cause inventoryMaterial, replay func()) {
 	if session != "" && cause.Session == session && r.TurnID != "" && cause.Event == r.TurnID && cause.eventMessage != "" {
 		renderEventMessage(c, cause, cause.eventMessage)
 	}
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Padding(0, 4).Children(func() {
+	ui.Row(c).FillWidth().MinWidth(0).MinHeight(26).Wrap().AlignItems(ui.Center).Gap(6).Padding(0, 4).Children(func() {
 		ui.Text(c, r.schedule(c.Locale())).FontSize(12).TextColor(c.Theme().TextMuted)
 		if r.sent {
 			ui.Icon(c, icons.ArrowRight()).Size(12, 12).TextColor(c.Theme().TextMuted).AccessHidden(true)
 			ui.Text(c, galleryText(c.Locale(), "callRetrySent")).FontSize(12).FontWeight(500)
 		}
+		if replay != nil {
+			ui.Box(c).Grow(1)
+			label := galleryText(c.Locale(), "callRetryReplay")
+			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.ButtonStyle{Variant: button.Quiet, Size: button.Small}).Size(26, 26).Tooltip(label).OnClick(replay)
+		}
 	})
+}
+
+// Playback slows the one recorded waiting interval for visual inspection.
+// A live wait has no playback deadline and follows its host receipt instead.
+type capacityRetryReplay struct {
+	requested bool
+	until     time.Time
+}
+
+func (p *capacityRetryReplay) render(c *ui.Context, row *sessionRowState, o card.ToolCallOptions, m inventoryMaterial) {
+	r := *m.retry
+	now := c.Now()
+	if p.requested {
+		p.requested = false
+		p.until = now.Add(time.Duration(r.DelaySeconds) * 4 * time.Second)
+	}
+	if r.sent && now.Before(p.until) {
+		r.waiting, r.sent = true, false
+		if !c.WindowHidden() {
+			c.After(p.until.Sub(now))
+		}
+	}
+	o.Summary = r.summary(c.Locale())
+	o.ExpandedSummary = m.Provider
+	o.Attention = false
+	o.Busy = r.waiting
+	o.Succeeded = r.sent
+	o.PixelOrbit = true
+	if r.waiting {
+		o.Status = galleryText(c.Locale(), "callRetryActive")
+		o.HideStatusText = true
+	}
+	o.Detail = func() {
+		var replay func()
+		if r.sent {
+			replay = func() { p.requested = true }
+		}
+		r.render(c, m.Session, inventoryMaterials["callHeadServerError"], replay)
+	}
+	card.ToolCall(c, &row.open, o)
 }
 
 func secretRequestTimes(c *ui.Context, m inventoryMaterial) {

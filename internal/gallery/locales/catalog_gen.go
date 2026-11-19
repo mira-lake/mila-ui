@@ -710,6 +710,22 @@ func (msgs Messages) CallRetryWait(attempt string, seconds string) string {
 	return Catalog.Format(msgs.locale, "callRetryWait", map[string]any{"attempt": attempt, "seconds": seconds})
 }
 
+// CallRetryReplay returns a localized message.
+func CallRetryReplay() string { return In(i18n.Locale()).CallRetryReplay() }
+
+// CallRetryReplay returns a localized message.
+func (msgs Messages) CallRetryReplay() string {
+	return Catalog.Format(msgs.locale, "callRetryReplay", nil)
+}
+
+// CallRetryActive returns a localized message.
+func CallRetryActive() string { return In(i18n.Locale()).CallRetryActive() }
+
+// CallRetryActive returns a localized message.
+func (msgs Messages) CallRetryActive() string {
+	return Catalog.Format(msgs.locale, "callRetryActive", nil)
+}
+
 // CallRetrySent returns a localized message.
 func CallRetrySent() string { return In(i18n.Locale()).CallRetrySent() }
 

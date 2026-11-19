@@ -83,6 +83,8 @@
   "callNeedsAnswer": "待回答",
   "callNeedsInput": "待输入",
   "callRetryWait": "第 {attempt} 次重试，等待 {seconds} 秒",
+  "callRetryReplay": "重放重试 · ⅛×",
+  "callRetryActive": "自动重试中",
   "callRetrySent": "已重新发送",
   "callQuestionLabel": "问题",
   "callAnswerLabel": "回答",

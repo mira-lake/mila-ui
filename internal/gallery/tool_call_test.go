@@ -914,7 +914,7 @@ func TestToolCallRetryOnlyLinksTheOriginalTurn(t *testing.T) {
 		} else {
 			other.Event += "-unrelated"
 		}
-		tt := ui.NewTester(func(c *ui.Context) { m.retry.render(c, m.Session, other) }, 360, 200)
+		tt := ui.NewTester(func(c *ui.Context) { m.retry.render(c, m.Session, other, nil) }, 360, 200)
 		if tt.HasText(cause.eventMessage) || tt.HasText("HTTP 503") {
 			t.Fatal("attached an unrelated error", changed)
 		}
@@ -966,5 +966,60 @@ func TestToolCallWaitingReceiptDistinguishesWhoCanAct(t *testing.T) {
 		if got := inventoryStatus(m); got != want {
 			t.Fatalf("%s: got %s, want %s", tool, got, want)
 		}
+	}
+}
+
+func TestCapacityRetryFollowsHostReceipts(t *testing.T) {
+	m := inventoryMaterials["callHeadRetry"]
+	output := m.Output
+	m.Status, m.Output = "waiting", ""
+	if !readCapacityRetry(m).waiting {
+		t.Fatal("host wait missing before a receipt")
+	}
+	m.Output = strings.Replace(output, m.retry.TurnID, "other-turn", 1)
+	if !readCapacityRetry(m).waiting {
+		t.Fatal("another turn stopped the orbit")
+	}
+	for _, receipt := range []string{output, strings.Replace(output, "true", "false", 1), strings.Replace(output, "capacity_retry_finished", "capacity_retry_failed", 1)} {
+		m.Output = receipt
+		if r := readCapacityRetry(m); r.waiting || r.sent != (receipt == output) {
+			t.Fatal("terminal receipt misread", receipt)
+		}
+	}
+	m.Status, m.Output = "canceled", ""
+	if readCapacityRetry(m).waiting {
+		t.Fatal("canceled retry still active")
+	}
+	m.Status, m.Input = "running", strings.Replace(m.Input, "capacity_wait_started", "turn/completed", 1)
+	if readCapacityRetry(m).waiting {
+		t.Fatal("provider error alone started retry activity")
+	}
+}
+
+func TestRecordedRetryReplaysWithoutChangingTheReceipt(t *testing.T) {
+	m := inventoryMaterials["callHeadRetry"]
+	var d toolCallDemo
+	d.page = "host"
+	tt := ui.NewTester(d.render, 580, 680)
+	tt.SetLocale("en")
+	label := galleryText("en", "callHeadRetryName") + " " + m.retry.summary("en") + " " + galleryText("en", "callDone")
+	mustClick(t, tt, label)
+	mustClick(t, tt, galleryText("en", "callRetryReplay"))
+	waitLabel := galleryText("en", "callHeadRetryName") + " " + m.retry.schedule("en") + " " + galleryText("en", "callRetryActive")
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, waitLabel); !ok || tt.HasText(galleryText("en", "callRetrySent")) {
+		t.Fatal("receipt arrived before the recorded wait")
+	}
+	mustClick(t, tt, waitLabel)
+	tt.Advance(time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, waitLabel); !ok {
+		t.Fatal("closing stopped the active retry")
+	}
+	tt.Advance(3 * time.Second)
+	if _, ok := tt.AccessByRole(ui.RoleDisclosure, label); !ok || !m.retry.sent {
+		t.Fatal("recorded delivery did not settle the same row")
+	}
+	mustClick(t, tt, label)
+	if !tt.HasText("HTTP 503") || !tt.HasText(galleryText("en", "callRetrySent")) {
+		t.Fatal("lost historical cause or receipt")
 	}
 }

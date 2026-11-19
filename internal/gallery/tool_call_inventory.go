@@ -341,9 +341,7 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 		o.ResultMark = toolCallPlanMark(c, m.Plan.steps.completed(), len(m.Plan.steps))
 	}
 	if classified && m.retry != nil {
-		o.ExpandedSummary = m.Provider
-		o.Detail = func() { m.retry.render(c, m.Session, inventoryMaterials["callHeadServerError"]) }
-		card.ToolCall(c.Key(head.key), &state.open, o)
+		d.retryReplay.render(c.Key(head.key), state, o, m)
 		return
 	}
 	if classified && (head.key == "callHeadNotify" || head.key == "callHeadServerError") {

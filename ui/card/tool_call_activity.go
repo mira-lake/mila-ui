@@ -48,3 +48,28 @@ func toolCallActivity(c *ui.Context, root ui.Element) {
 		p.AnimationFrameRate(30)
 	})
 }
+
+// The squares are the entire mark. Each travels on the same orbit, with space
+// between its edges and the next square even on the diagonal.
+func toolCallPixelOrbit(c *ui.Context) {
+	const period = 1200 * time.Millisecond
+	const diameter, side, radius = 16, 2, 6.25
+	ink := c.Theme().Focus
+	still := c.Preferences().ReduceMotion || c.WindowHidden() || !c.WindowActive()
+	ui.Box(c).Size(diameter, diameter).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		visible := p.Visible()
+		if max(r.X, visible.X) >= min(r.X+r.W, visible.X+visible.W) || max(r.Y, visible.Y) >= min(r.Y+r.H, visible.Y+visible.H) {
+			return
+		}
+		head := -math.Pi / 2
+		if !still {
+			head += 2 * math.Pi * float64(p.Now().UnixNano()%int64(period)) / float64(period)
+			p.AnimationFrameRate(30)
+		}
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		for i, alpha := range [...]float32{1, .86, .67, .48, .32, .18} {
+			sin, cos := math.Sincos(head - float64(i)*math.Pi/5)
+			p.Fill(ui.Rect{X: cx + radius*float32(cos) - side/2, Y: cy + radius*float32(sin) - side/2, W: side, H: side}, ink.Alpha(alpha), 0)
+		}
+	})
+}
